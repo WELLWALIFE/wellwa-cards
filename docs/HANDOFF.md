@@ -131,7 +131,9 @@ Read this first. It is the state of the project on 12 Oct 2026, written for a se
    their live design; the Showroom appears in their 12 the next time the choose screen fills. The editor treats it like the bridal
    store (fixed layout, no section mixer). Checked: fixedSpecs on Vipin's card → 1 Showroom spec; bridal 12 unchanged; clinic 0.
    Local preview: .claude/launch.json "next-dev-wsl"; edits made from Windows are NOT picked up by the WSL dev server — restart it.
-   Showroom section designs (29 Nov 2026, NOT DEPLOYED yet; owner: "purane design par nahi lautna, isi design ko edit wale option ke
+   Showroom section designs (29 Nov 2026, DEPLOYED the same day on the owner's "haan, deploy karo" — first try stopped at the source
+   rsync (io timeout, nothing changed on the server), second run ✓; live: /c/vipin-thakkar 200 drawn as data-hd="float"
+   data-hero="stage" (his look unchanged), new CSS and editor words in the build; the editor panel not yet opened live; owner: "purane design par nahi lautna, isi design ko edit wale option ke
    saath perfect match karo"): spec.parts = { header: float|bar|center, hero: stage|cover|split, models: feature|grid|rail }
    (lib/site-advanced.ts SHOWROOM_PARTS / cleanParts; first id = the original look). Editor → "Section designs" now opens for the
    Showroom with three rows of sketched choices (showroomPicker, ShowroomSketch); saved through advancedLook.parts
