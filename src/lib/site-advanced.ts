@@ -264,7 +264,34 @@ export type AdvancedSpec = {
   motion: Motion;
   /** The designer's one-paragraph reasoning ("why this layout for this business"); never shown to visitors. */
   notes: string;
+  /** A whole-page design's own parts (the Showroom: header, hero, models), picked in the editor's Section designs. */
+  parts?: ShowroomParts;
 };
+
+/* ================= the Showroom's own parts (showroom.tsx) ================= */
+
+/** The Showroom draws its whole page itself, so the per-section variants above do not reach it. These are its own choices
+ *  (owner, 29 Nov 2026: "isi design ko edit wale option ke saath perfect match karo"); the first id of each is the original look. */
+export const SHOWROOM_PARTS = {
+  header: ["float", "bar", "center"],
+  hero: ["stage", "cover", "split"],
+  models: ["feature", "grid", "rail"],
+} as const;
+export type ShowroomPartKey = keyof typeof SHOWROOM_PARTS;
+export type ShowroomParts = { [K in ShowroomPartKey]?: (typeof SHOWROOM_PARTS)[K][number] };
+/** The editor's words for each part and each choice: [English, Hindi]. */
+export const SHOWROOM_PART_LABELS: Record<ShowroomPartKey, { name: [string, string]; opts: Record<string, [string, string]> }> = {
+  header: { name: ["Header (top bar)", "हेडर (ऊपर की पट्टी)"], opts: { float: ["Floating bar", "तैरती पट्टी"], bar: ["Full-width bar", "पूरी चौड़ी पट्टी"], center: ["Logo in the middle", "बीच में लोगो"] } },
+  hero: { name: ["Home banner", "होम बैनर"], opts: { stage: ["Headline above the photo", "ऊपर लाइन, नीचे फ़ोटो"], cover: ["Words on a full photo", "पूरी फ़ोटो पर लाइन"], split: ["Words left, photo right", "बाएँ लाइन, दाएँ फ़ोटो"] } },
+  models: { name: ["Models / products", "मॉडल / प्रोडक्ट"], opts: { feature: ["One big, the rest in pairs", "एक बड़ा, बाकी जोड़ी में"], grid: ["Equal grid of three", "तीन-तीन की बराबर ग्रिड"], rail: ["Sliding row", "खिसकने वाली लाइन"] } },
+};
+/** Any input -> only known part ids (unknown keys and values dropped); undefined when nothing is left. */
+export function cleanParts(v: unknown): ShowroomParts | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  const o = v as Record<string, unknown>; const out: Record<string, string> = {};
+  for (const k of Object.keys(SHOWROOM_PARTS) as ShowroomPartKey[]) { const x = o[k]; if (typeof x === "string" && (SHOWROOM_PARTS[k] as readonly string[]).includes(x)) out[k] = x; }
+  return Object.keys(out).length ? out as ShowroomParts : undefined;
+}
 
 /** The variant a section wears: the spec's choice, else the section's first id. */
 export function variantOf<K extends SectionKey>(spec: AdvancedSpec, key: K): string {
@@ -334,6 +361,7 @@ export function validateSpec(input: unknown, fallbackSeed = "adv"): AdvancedSpec
     sections: sections as SectionVariants,
     motion: pick(MOTIONS, o.motion, SAFE_SPEC.motion),
     notes: clean(o.notes, 600),
+    ...(cleanParts(o.parts) ? { parts: cleanParts(o.parts) } : {}),
   };
 }
 

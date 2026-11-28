@@ -10,7 +10,7 @@
 // Everything is read from the card (SiteContent + the items); a part with nothing to show is left out.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Card } from "@/lib/types";
-import type { AdvItem, AdvancedSpec } from "@/lib/site-advanced";
+import type { AdvItem, AdvancedSpec, ShowroomParts } from "@/lib/site-advanced";
 import type { SiteContent } from "@/components/site-adv/content";
 import type { AdvCtxPlus, AdvPageEntry } from "@/components/site-adv/nav";
 import type { AdvRoute } from "@/components/site-adv/pages";
@@ -22,7 +22,9 @@ import { cleanPoints } from "@/lib/site-points";
 /** The spec of the Showroom design (the fixed template "<group>-showroom"). */
 export const isShowroom = (spec: AdvancedSpec): boolean => typeof spec.seed === "string" && /\|fix:[a-z]+-showroom\b/.test(spec.seed);
 
-type Props = { card: Card; c: SiteContent; x: AdvCtxPlus; items: AdvItem[]; route: AdvRoute; open: (slug: string) => void; logo: ReactNode; lang: ReactNode; fallback: ReactNode };
+type Props = { card: Card; c: SiteContent; x: AdvCtxPlus; items: AdvItem[]; route: AdvRoute; open: (slug: string) => void; logo: ReactNode; lang: ReactNode; fallback: ReactNode;
+  /** The owner's pick per part (editor → Section designs); a part left out wears its first, original look. */
+  parts?: ShowroomParts };
 
 const MOTORS = /^(auto|bike|car|ev|showroom|garage|tyre|transport|motors?)/;
 /** "+919024088376" → "+91 90240 88376"; anything else as written. */
@@ -108,7 +110,7 @@ function Footer({ s }: { s: S }) {
 
 /* ================= home ================= */
 
-function Hero({ s }: { s: S }) {
+function Hero({ s, look }: { s: S; look?: ShowroomParts["hero"] }) {
   const { c, x, card, cat, go } = s;
   const slides = useMemo(() => {
     const own = (card.site?.hero?.slides ?? []).filter((sl) => sl && (sl.imageUrl || sl.headline)).slice(0, 4)
@@ -128,21 +130,40 @@ function Hero({ s }: { s: S }) {
   // "Since 2012"), else the hero's line. Never a list.
   const fact = c.facts[0] ? `${x.t(c.facts[0].value)} ${x.t(c.facts[0].label)}` : "";
   const proof = sl.sub || c.highlights.find((h) => /dealer|authori[sz]ed|official|since|से/i.test(h)) || fact || c.hm.sub;
+  const pics = slides.map((x0, i) => <div key={i} className="sr-hero-slide" data-on={i === at ? "" : undefined} aria-hidden={i !== at}>{x0.img ? <Photo src={x0.img} alt="" eager={i === 0} priority={i === 0} sizes={look === "split" ? "(min-width:900px) 700px, 100vw" : look === "cover" ? "100vw" : "(min-width:1200px) 1160px, 100vw"} /> : null}</div>);
+  const words = (<>
+    <h1 key={`h${at}`} className="sr-h1">{x.t(sl.title)}</h1>
+    {proof && <p className="sr-proof">{x.t(proof.replace(/^[^\p{L}\p{N}]+/u, ""))}</p>}
+  </>);
+  const btns = (
+    <div className="sr-hero-btns">
+      {x.wa && <a className="sr-pill sr-pill-dark" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("sr-hero-primary")}>{s.primary}</a>}
+      {cat && s.models.length > 0 && <a className="sr-pill sr-pill-light" href={cat.href} onClick={go(cat.slug)}>{s.motors ? x.ui("Explore models", "मॉडल देखें") : x.ui("See all", "सब देखें")}</a>}
+    </div>
+  );
+  const dots = n > 1 ? <div className="sr-dots">{slides.map((_, i) => <button key={i} type="button" data-on={i === at ? "" : undefined} onClick={() => setAt(i)} aria-label={`${i + 1} / ${n}`} />)}</div> : null;
+  // Words on a full-width photo, at its foot (the floating header floats over its top).
+  if (look === "cover") return (
+    <section className="sr-cover">
+      <div className="sr-cover-pic">{pics}</div>
+      <div className="sr-wrap sr-cover-txt">{words}{btns}</div>
+      {dots}
+    </section>
+  );
+  // Words on the left, the photo on the right (on a phone: the words, then the photo).
+  if (look === "split") return (
+    <section className="sr-split">
+      <div className="sr-wrap sr-split-in">
+        <div className="sr-split-txt">{words}{btns}</div>
+        <div className="sr-split-pic">{pics}{dots}</div>
+      </div>
+    </section>
+  );
   return (
     <section className="sr-hero">
-      <div className="sr-wrap sr-hero-txt">
-        <h1 key={`h${at}`} className="sr-h1">{x.t(sl.title)}</h1>
-        {proof && <p className="sr-proof">{x.t(proof.replace(/^[^\p{L}\p{N}]+/u, ""))}</p>}
-      </div>
+      <div className="sr-wrap sr-hero-txt">{words}</div>
       <div className="sr-wrap">
-        <div className="sr-hero-pic">
-          {slides.map((x0, i) => <div key={i} className="sr-hero-slide" data-on={i === at ? "" : undefined} aria-hidden={i !== at}>{x0.img ? <Photo src={x0.img} alt="" eager={i === 0} priority={i === 0} sizes="(min-width:1200px) 1160px, 100vw" /> : null}</div>)}
-          <div className="sr-hero-btns">
-            {x.wa && <a className="sr-pill sr-pill-dark" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("sr-hero-primary")}>{s.primary}</a>}
-            {cat && s.models.length > 0 && <a className="sr-pill sr-pill-light" href={cat.href} onClick={go(cat.slug)}>{s.motors ? x.ui("Explore models", "मॉडल देखें") : x.ui("See all", "सब देखें")}</a>}
-          </div>
-          {n > 1 && <div className="sr-dots">{slides.map((_, i) => <button key={i} type="button" data-on={i === at ? "" : undefined} onClick={() => setAt(i)} aria-label={`${i + 1} / ${n}`} />)}</div>}
-        </div>
+        <div className="sr-hero-pic">{pics}{btns}{dots}</div>
       </div>
     </section>
   );
@@ -195,20 +216,39 @@ function ModelCard({ s, it, big = false, shared }: { s: S; it: AdvItem; big?: bo
   );
 }
 
-function Models({ s }: { s: S }) {
+function Models({ s, look }: { s: S; look?: ShowroomParts["models"] }) {
   const { x, c, cat, go, models } = s;
   if (!models.length) return null;
-  const [first, ...rest] = models.slice(0, 7);
+  const max = look === "grid" ? 9 : look === "rail" ? 12 : 7;
+  const [first, ...rest] = models.slice(0, max);
   const lines = models.map((m) => oneLine(m.item.desc).toLowerCase()).filter(Boolean);
   const shared = new Set(lines.filter((l, i) => lines.indexOf(l) !== i));
   const title = s.motors ? x.ui(`The ${c.name} range`, `${c.name} के मॉडल`) : x.t(c.offerings?.title || x.ui("What we offer", "हमारे प्रोडक्ट"));
+  const more = cat && models.length > max ? <p className="sr-c sr-more"><a className="sr-pill sr-pill-light" href={cat.href} onClick={go(cat.slug)}>{x.ui(`See all ${models.length}`, `सभी ${models.length} देखें`)}</a></p> : null;
+  const all = [first, ...rest];
+  // A sliding row: cards side by side, swiped on a phone, the arrows on a computer.
+  if (look === "rail") {
+    const slide = (dir: 1 | -1) => (e: React.MouseEvent<HTMLButtonElement>) => { const el = e.currentTarget.closest("section")?.querySelector<HTMLElement>(".sr-rail"); if (el) el.scrollBy({ left: dir * Math.min(el.clientWidth * 0.8, 720), behavior: "smooth" }); };
+    return (
+      <section className="sr-sec" id="sr-models">
+        <div className="sr-wrap sr-rail-head">
+          <h2 className="sr-h2">{title}</h2>
+          {all.length > 2 && <div className="sr-rail-arrows"><button type="button" className="sr-round sr-flip" onClick={slide(-1)} aria-label={x.ui("Previous", "पिछला")}><Icon name="arrow-right" size={18} /></button><button type="button" className="sr-round" onClick={slide(1)} aria-label={x.ui("Next", "अगला")}><Icon name="arrow-right" size={18} /></button></div>}
+        </div>
+        <div className="sr-rail">{all.map((it) => <ModelCard key={it.slug} s={s} it={it} shared={shared} />)}</div>
+        <div className="sr-wrap">{more}</div>
+      </section>
+    );
+  }
   return (
     <section className="sr-sec" id="sr-models">
       <div className="sr-wrap">
         <h2 className="sr-h2">{title}</h2>
-        <ModelCard s={s} it={first} big shared={shared} />
-        {rest.length > 0 && <div className="sr-models">{rest.map((it) => <ModelCard key={it.slug} s={s} it={it} shared={shared} />)}</div>}
-        {cat && models.length > 7 && <p className="sr-c sr-more"><a className="sr-pill sr-pill-light" href={cat.href} onClick={go(cat.slug)}>{x.ui(`See all ${models.length}`, `सभी ${models.length} देखें`)}</a></p>}
+        {look === "grid" ? <div className="sr-models sr-models-3">{all.map((it) => <ModelCard key={it.slug} s={s} it={it} shared={shared} />)}</div> : (<>
+          <ModelCard s={s} it={first} big shared={shared} />
+          {rest.length > 0 && <div className="sr-models">{rest.map((it) => <ModelCard key={it.slug} s={s} it={it} shared={shared} />)}</div>}
+        </>)}
+        {more}
       </div>
     </section>
   );
@@ -317,16 +357,17 @@ function Talk({ s }: { s: S }) {
   );
 }
 
-function Home({ s }: { s: S }) {
-  return (<><Hero s={s} /><QuickActions s={s} /><Models s={s} /><Advantage s={s} /><Gallery s={s} /><Reviews s={s} /><Visit s={s} /><Faq s={s} /><Talk s={s} /></>);
+function Home({ s, parts }: { s: S; parts: ShowroomParts }) {
+  return (<><Hero s={s} look={parts.hero} /><QuickActions s={s} /><Models s={s} look={parts.models} /><Advantage s={s} /><Gallery s={s} /><Reviews s={s} /><Visit s={s} /><Faq s={s} /><Talk s={s} /></>);
 }
 
 export function Showroom(props: Props) {
   const s = useShowroom(props);
   const { route, fallback } = props;
-  const body: ReactNode = route.kind === "home" ? <Home s={s} /> : fallback;
+  const parts = props.parts ?? {};
+  const body: ReactNode = route.kind === "home" ? <Home s={s} parts={parts} /> : fallback;
   return (
-    <div className="sr">
+    <div className="sr" data-hd={parts.header ?? "float"} data-hero={parts.hero ?? "stage"}>
       <Header s={s} logo={props.logo} lang={props.lang} />
       <main id="adv-main" tabIndex={-1} key={route.kind === "item" ? route.item.slug : route.kind === "page" ? route.entry.slug : "home"} className={route.kind === "home" ? "" : "sr-inner"}>{body}</main>
       <Footer s={s} />
@@ -440,6 +481,45 @@ export const SHOWROOM_CSS = `
 .sr-ft-bottom{margin-top:28px;font-size:13px;color:var(--mu)}
 .sr-wa-float{position:fixed;right:18px;bottom:18px;z-index:45;width:56px;height:56px;border-radius:999px;display:grid;place-items:center;background:#25d366;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.18)}
 .sr-inner{padding-top:16px}
+/* ---- header looks (data-hd): float = the bar floating over the page (above); bar = full width, flat; center = logo in the middle, the pages under it ---- */
+.sr[data-hd=bar] .sr-hd,.sr[data-hd=center] .sr-hd{padding:0;background:rgba(255,255,255,.95);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--ln)}
+.sr[data-hd=bar] .sr-hd-bar,.sr[data-hd=center] .sr-hd-bar{background:none;box-shadow:none;border-radius:0;backdrop-filter:none;-webkit-backdrop-filter:none;height:68px;padding:0 20px}
+.sr[data-hd=bar] .sr-menu,.sr[data-hd=center] .sr-menu{margin:0 auto 12px}
+.sr[data-hd=center] .sr-hd-bar{display:grid;grid-template-columns:1fr auto 1fr;grid-template-areas:". logo r" "nav nav nav";height:auto;padding:14px 20px 0;row-gap:2px}
+.sr[data-hd=center] .sr-logo{grid-area:logo;justify-content:center}
+.sr[data-hd=center] .sr-logo img{max-height:44px}
+.sr[data-hd=center] .sr-logo .hero-wordmark b{font-size:22px}
+.sr[data-hd=center] .sr-hd-r,.sr[data-hd=center] .sr-nav+.sr-hd-r{grid-area:r;justify-self:end;margin-left:0}
+.sr[data-hd=center] .sr-nav{grid-area:nav;justify-content:center;margin:0;padding:12px 0 14px;gap:34px}
+/* ---- banner: words on a full photo ---- */
+.sr-cover{position:relative;min-height:clamp(480px,82vh,800px);display:flex;align-items:flex-end;color:#fff;overflow:hidden;background:#2a2a2a}
+.sr[data-hd=float] .sr-cover{margin-top:-72px}
+.sr-cover-pic{position:absolute;inset:0}
+.sr-cover:after{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(180deg,rgba(0,0,0,.18) 0%,rgba(0,0,0,0) 30%,rgba(0,0,0,.66) 100%);pointer-events:none}
+.sr-cover-txt{position:relative;z-index:2;width:100%;padding-bottom:72px}
+.sr-cover .sr-h1{color:#fff;max-width:780px}
+.sr-cover .sr-proof{color:rgba(255,255,255,.9);margin:14px 0 0}
+.sr-cover .sr-hero-btns,.sr-split .sr-hero-btns{position:static;justify-content:flex-start;padding:0;margin-top:28px}
+.sr-cover .sr-dots{bottom:28px}
+.sr-cover:before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(90deg,rgba(0,0,0,.5) 0%,rgba(0,0,0,0) 62%);pointer-events:none}
+.sr-cover .sr-pill-dark{background:#fff;color:var(--ink)}.sr-cover .sr-pill-dark:hover{background:#ececec}
+.sr-cover .sr-pill-light{background:transparent;color:#fff;border-color:rgba(255,255,255,.6)}.sr-cover .sr-pill-light:hover{border-color:#fff}
+/* ---- banner: words left, photo right ---- */
+.sr-split{padding:44px 0 8px}
+.sr-split-in{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:48px;align-items:center}
+.sr-split .sr-h1{font-size:clamp(34px,4.6vw,62px)}
+.sr-split .sr-proof{margin:16px 0 0}
+.sr-split-pic{position:relative;aspect-ratio:4/3;border-radius:var(--r);overflow:hidden;background:#e6e6e3}
+/* ---- models: an equal grid of three / a sliding row ---- */
+.sr-models-3{grid-template-columns:repeat(3,1fr)}
+.sr-models-3 .sr-model-txt{padding:20px}
+.sr-models-3 .sr-model h3{font-size:21px}
+.sr-rail-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
+.sr-rail-arrows{display:flex;gap:8px;margin-bottom:24px}
+.sr-flip svg{transform:scaleX(-1)}
+.sr-rail{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;padding:0 max(20px,calc((100vw - 1160px)/2)) 6px;scrollbar-width:none;scroll-padding:0 max(20px,calc((100vw - 1160px)/2))}
+.sr-rail::-webkit-scrollbar{display:none}
+.sr-rail>.sr-model{flex:0 0 min(360px,82vw);scroll-snap-align:start}
 /* The card chat's "Ask" button (card-chat.tsx: fixed, bottom 24px; 76px on a phone) sits in the same corner: the WhatsApp button goes above it. */
 .site:has(> .shadow-float) .sr-wa-float{bottom:84px;right:24px}
 @media (max-width:767px){.site:has(> .shadow-float) .sr-wa-float{bottom:136px;right:16px}}
@@ -467,5 +547,17 @@ export const SHOWROOM_CSS = `
   .sr-visit{grid-template-columns:1fr;padding:24px}
   .sr-sec{padding-top:44px}
   .sr-hd-cta{display:none}
+  .sr[data-hd=center] .sr-hd-bar{grid-template-areas:". logo r";height:64px;padding:0 12px 0 16px;align-items:center}
+  .sr[data-hd=bar] .sr-hd-bar{height:64px;padding:0 12px 0 16px}
+  .sr-cover{min-height:min(78svh,640px)}
+  .sr[data-hd=float] .sr-cover{margin-top:-72px}
+  .sr-cover-txt{padding-bottom:56px}
+  .sr-cover .sr-hero-slide{border-radius:0}
+  .sr-cover .sr-hero-btns,.sr-split .sr-hero-btns{flex-direction:column;align-items:stretch}
+  .sr-split{padding-top:28px}
+  .sr-split-in{grid-template-columns:1fr;gap:22px}
+  .sr-models-3{grid-template-columns:1fr}
+  .sr-rail-arrows{display:none}
 }
+@media (min-width:601px) and (max-width:900px){.sr-models-3{grid-template-columns:repeat(2,1fr)}}
 `;

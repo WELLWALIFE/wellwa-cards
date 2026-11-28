@@ -17,7 +17,7 @@ import { goBack } from "@/lib/nav-back";
 import { SITE_PHOTO_CREDITS } from "@/lib/site-pricing";
 import { CreditPrice, UnlockDialog, useAiAccess } from "@/lib/ai-access";
 import { SITE_PALETTES, FONT_PAIRS, HERO_LAYOUTS, RADII, brandPalette, type SitePalette } from "@/lib/site-style";
-import { ADV_HERO_NAMES, HEADING_FONTS, HERO_IDS, SHAPES, VARIANT_IDS, homeSlugOf, repairOrder, type SectionKey } from "@/lib/site-advanced";
+import { ADV_HERO_NAMES, HEADING_FONTS, HERO_IDS, SHAPES, SHOWROOM_PARTS, SHOWROOM_PART_LABELS, VARIANT_IDS, homeSlugOf, repairOrder, type SectionKey, type ShowroomPartKey } from "@/lib/site-advanced";
 import { variantName } from "@/lib/site-advanced-names";
 import { LayoutThumb } from "@/components/site-adv/layout-thumb";
 import { allowedByFit, fitOf, groupOfCard, tradeAllows } from "@/lib/site-advanced-archetypes";
@@ -467,6 +467,8 @@ export default function WebsiteEditPage() {
   const adv = (site as { advancedOn?: boolean }).advancedOn !== false && site.advanced ? site.advanced as { palette?: { key?: string; color?: string } } & Record<string, unknown> : null;
   // The whole-page designs (bridal store1.tsx, the Showroom showroom.tsx) draw their own home page.
   const storeDesign = !!adv && typeof adv.seed === "string" && /\|fix:(bridal-(couture-house|lookbook)|[a-z]+-showroom)\b/.test(adv.seed);
+  /** The Showroom: a whole-page design with its own header / banner / models looks (lib/site-advanced.ts SHOWROOM_PARTS). */
+  const showroomDesign = !!adv && typeof adv.seed === "string" && /\|fix:[a-z]+-showroom\b/.test(adv.seed);
   // The Premium home page, top to bottom, as the website draws it (its design owns the order — the sections of "Text & pages" feed it but do
   // not order it; owner, 19 Nov 2026: "right side ka sequence screen jaisa nahi hai"). Only the sections that have something to show.
   // Where each design section is REALLY drawn — the first page that draws it, Home first, read with the renderer's own rule (flowParts:
@@ -658,6 +660,35 @@ export default function WebsiteEditPage() {
     : style.palette && SITE_PALETTES.some((p) => p.key === style.palette) ? style.palette : "brand";
   /** A change to the Premium design itself (fonts, the top, corners): shown in the window at once, saved with Save like the rest. */
   const setAdv = (patch: Record<string, unknown>) => { if (!adv) return; focus({ top: true }); set({ advanced: { ...adv, ...patch } as NonNullable<Card["site"]>["advanced"] }); };
+  /** The Showroom's own parts: header, banner, models — each a few looks, drawn as a small sketch. Shown at once, saved with Save. */
+  const setShowroomPart = (k: ShowroomPartKey, id: string) => {
+    if (!adv) return; focus({ top: k !== "models" });
+    set({ advanced: { ...adv, parts: { ...((adv.parts as Record<string, string> | undefined) ?? {}), [k]: id } } as NonNullable<Card["site"]>["advanced"] });
+  };
+  const showroomPicker = () => (
+    <div className="space-y-4">
+      <p className="text-[11px] text-muted">{hi ? "हर हिस्से का रूप चुनें — preview तुरंत बदलेगा। रंग, अक्षर, शब्द और फ़ोटो वही रहेंगे। Save दबाकर website पर लगाएँ।" : "Pick a look for each part — the preview changes at once. Colours, letters, words and photos stay. Press Save to put it on the website."}</p>
+      {(Object.keys(SHOWROOM_PARTS) as ShowroomPartKey[]).map((k) => {
+        const cur = (adv?.parts as Record<string, string> | undefined)?.[k] ?? SHOWROOM_PARTS[k][0];
+        const L = SHOWROOM_PART_LABELS[k];
+        return (
+          <div key={k}>
+            <p className="text-sm font-semibold">{hi ? L.name[1] : L.name[0]}</p>
+            <div className="mt-2 grid grid-cols-3 gap-2">
+              {SHOWROOM_PARTS[k].map((id) => (
+                // eslint-disable-next-line react-hooks/refs -- the pick runs on the tap, never while drawing
+                <button key={id} type="button" onClick={() => setShowroomPart(k, id)} aria-pressed={cur === id}
+                  className={`rounded-xl border p-1.5 text-left transition ${cur === id ? "border-brand bg-brand-soft/50 ring-2 ring-brand/30" : "border-border bg-surface hover:border-brand/50"}`}>
+                  <ShowroomSketch part={k} id={id} />
+                  <span className="mt-1 block text-[11px] font-semibold leading-tight">{hi ? L.opts[id][1] : L.opts[id][0]}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
   /** One part of the home page takes another layout; the window moves to that part so the change is seen. */
   const setAdvSection = (k: SectionKey, id: string) => { if (!adv || k === "hero") return; remember(k, (adv.sections as Record<string, string> | undefined)?.[k] ?? VARIANT_IDS[k][0]); mixHold.current = true; setMixHeld(true); set({ advanced: { ...adv, sections: { ...((adv.sections as Record<string, string> | undefined) ?? {}), [k]: id } } as NonNullable<Card["site"]>["advanced"] }); showAdv(k); };
   /** Which screen holds the words of a part of the home page (and the section inside "Text & pages", when it is one of those). */
@@ -847,7 +878,7 @@ export default function WebsiteEditPage() {
         })(),
         ...(from || touched.current.has("homeBlocks") ? { homeBlocks: ((from ?? card).pages.find((p) => p.slug === homeSlugOf(from ?? card))?.blocks ?? []).map((b) => b.id) } : {}),
         ...(adv?.palette?.key ? { advancedPalette: { key: adv.palette.key, ...(adv.palette.color ? { color: adv.palette.color } : {}), ...((adv.palette as { own?: boolean }).own ? { own: true } : {}) } } : {}),
-        ...(adv ? { advancedLook: { heading: (adv.fonts as { heading?: string } | undefined)?.heading, hero: adv.hero, shape: adv.shape, tone: (adv.palette as { tone?: string } | undefined)?.tone, ...((adv.palette as { corners?: boolean } | undefined)?.corners ? { corners: true } : {}), ...(Array.isArray(adv.order) ? { order: adv.order as string[] } : {}), ...(adv.sections && typeof adv.sections === "object" ? { sections: adv.sections as Record<string, string> } : {}) } } : {}),
+        ...(adv ? { advancedLook: { heading: (adv.fonts as { heading?: string } | undefined)?.heading, hero: adv.hero, shape: adv.shape, tone: (adv.palette as { tone?: string } | undefined)?.tone, ...((adv.palette as { corners?: boolean } | undefined)?.corners ? { corners: true } : {}), ...(Array.isArray(adv.order) ? { order: adv.order as string[] } : {}), ...(adv.sections && typeof adv.sections === "object" ? { sections: adv.sections as Record<string, string> } : {}), ...(adv.parts && typeof adv.parts === "object" ? { parts: adv.parts as Record<string, string> } : {}) } } : {}),
       } });
       if (!r.ok) { say("save", r.data.error ?? (hi ? "Save नहीं हुआ। दोबारा try करें।" : "Could not save.")); return; }
       setDirty(false); touched.current.clear(); lastSaved.current = c; setHistReset((n) => n + 1); mixHold.current = false; setMixHeld(false);
@@ -1301,7 +1332,7 @@ export default function WebsiteEditPage() {
         {/* A website still on one of the older looks (no Premium design): the same editor, but the section designs come with the new
             designs — said plainly, with the way there (owner, 24 Nov 2026: "Haryana wali id me kuch aur dikhta hai, Sunita wali me kuch aur"). */}
         {/* The two whole-store designs (bridal couture house / lookbook) draw the page their own fixed way: no design per section. */}
-        {adv && storeDesign && (rtab === "sections" || rtab === "design") && (
+        {adv && storeDesign && !showroomDesign && (rtab === "sections" || rtab === "design") && (
           <div className="flex items-start gap-3 rounded-2xl border border-brand/30 bg-brand-soft/40 px-3.5 py-3">
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-brand-ink" />
             <div className="min-w-0 flex-1">
@@ -1375,7 +1406,7 @@ export default function WebsiteEditPage() {
         {rtab === "design" && <div className={BOX}>
           <Link href="/poster/site/choose?all=1" className={ROW}><span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand-ink"><LayoutGrid className="h-4 w-4" /></span><span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-ink">{hi ? "पूरा layout बदलें" : "Change the whole layout"}</span><span className="block truncate text-[12px] text-muted">{hi ? "दूसरे तैयार designs देखें — हर design के sections भी बदल सकते हैं" : "See the other ready designs — each one's sections can be changed too"}</span></span><ChevronLeft className="h-4 w-4 rotate-180 text-muted" /></Link>
           <EdRow Icon={Palette} title={LABEL.look[0]} sub={LABEL.look[1]} onClick={() => { openPart("look"); setLookMode("style"); }} />
-          {adv && !storeDesign && <EdRow Icon={LayoutTemplate} title="Section designs" sub="The design of the home banner and of each section" onClick={() => { openPart("look"); setLookMode("sections"); }} />}
+          {adv && (!storeDesign || showroomDesign) && <EdRow Icon={LayoutTemplate} title="Section designs" sub={showroomDesign ? "The design of the header, the home banner and the models" : "The design of the home banner and of each section"} onClick={() => { openPart("look"); setLookMode("sections"); }} />}
         </div>}
 
         {(rtab === "info" || rtab === "settings") && <div className={BOX}>
@@ -1507,7 +1538,7 @@ export default function WebsiteEditPage() {
             </div>
             {/* The two whole-store designs have one top of their own: the list changed nothing there (owner, 19 Nov 2026), so it is not offered. */}
             {/* A section's layout is picked on that section (Sections tab), the top section included: one job, one place (final review, 24 Nov 2026). */}
-            {lookMode !== "sections" ? null : storeDesign ? <p className="rounded-xl bg-surface2 px-3 py-2 text-xs text-muted">{hi ? "इस design का ऊपर का हिस्सा तय है। उसे बदलना हो तो Premium design में दूसरा design चुनें।" : "This design has its own top of the page. To change it, pick another design in Premium design."}</p> : <div>
+            {lookMode !== "sections" ? null : showroomDesign ? showroomPicker() : storeDesign ? <p className="rounded-xl bg-surface2 px-3 py-2 text-xs text-muted">{hi ? "इस design का ऊपर का हिस्सा तय है। उसे बदलना हो तो Premium design में दूसरा design चुनें।" : "This design has its own top of the page. To change it, pick another design in Premium design."}</p> : <div>
               <p className="text-sm font-semibold flex items-center gap-1.5"><LayoutTemplate className="h-4 w-4 text-brand" /> {hi ? "ऊपर का हिस्सा कैसा सजे" : "Home banner design"}</p>
               <div className="mt-2">
                 {/* eslint-disable-next-line react-hooks/refs -- the pick runs on the tap, never while drawing */}
@@ -1828,4 +1859,25 @@ function FoldGroups({ prefix, is, tap, children }: { prefix: string; is: (id: st
     const id = `${prefix}:${n}`, first = n === 0; n += 1;
     return <Fold key={i} title={(head.props as { children?: React.ReactNode }).children} open={is(id, first)} onToggle={() => tap(id, first)}>{kids.slice(1)}</Fold>;
   })}</>;
+}
+
+/** A small drawing of one Showroom look (editor → Section designs): grey blocks for photos, dark for words and buttons. */
+function ShowroomSketch({ part, id }: { part: ShowroomPartKey; id: string }) {
+  const P = "#cfd3d8", D = "#1f2328", L = "#9aa1a9", B = "#f4f5f6";
+  const body = (() => {
+    if (part === "header") {
+      if (id === "float") return (<><rect x="0" y="0" width="96" height="56" fill={B} /><rect x="6" y="6" width="84" height="12" rx="4" fill="#fff" stroke={P} /><rect x="10" y="10" width="14" height="4" rx="1" fill={D} /><rect x="58" y="10" width="14" height="4" rx="2" fill={D} /><circle cx="80" cy="12" r="3" fill={L} /><rect x="6" y="24" width="84" height="28" rx="4" fill={P} /></>);
+      if (id === "bar") return (<><rect x="0" y="0" width="96" height="56" fill={B} /><rect x="0" y="0" width="96" height="16" fill="#fff" /><line x1="0" y1="16" x2="96" y2="16" stroke={P} /><rect x="6" y="6" width="14" height="4" rx="1" fill={D} /><rect x="38" y="7" width="22" height="2" fill={L} /><rect x="68" y="5" width="14" height="5" rx="2.5" fill={D} /><circle cx="88" cy="8" r="3" fill={L} /><rect x="6" y="22" width="84" height="30" rx="4" fill={P} /></>);
+      return (<><rect x="0" y="0" width="96" height="56" fill={B} /><rect x="0" y="0" width="96" height="22" fill="#fff" /><line x1="0" y1="22" x2="96" y2="22" stroke={P} /><rect x="38" y="4" width="20" height="6" rx="1" fill={D} /><circle cx="88" cy="7" r="3" fill={L} /><rect x="22" y="15" width="52" height="2" fill={L} /><rect x="6" y="27" width="84" height="25" rx="4" fill={P} /></>);
+    }
+    if (part === "hero") {
+      if (id === "stage") return (<><rect x="0" y="0" width="96" height="56" fill={B} /><rect x="26" y="5" width="44" height="6" rx="1" fill={D} /><rect x="32" y="13" width="32" height="2" fill={L} /><rect x="6" y="20" width="84" height="32" rx="4" fill={P} /><rect x="30" y="42" width="16" height="5" rx="2.5" fill={D} /><rect x="50" y="42" width="16" height="5" rx="2.5" fill="#fff" /></>);
+      if (id === "cover") return (<><rect x="0" y="0" width="96" height="56" fill="#8b929a" /><rect x="0" y="30" width="96" height="26" fill="#4b5157" /><rect x="8" y="30" width="40" height="6" rx="1" fill="#fff" /><rect x="8" y="38" width="30" height="2" fill="#dfe2e5" /><rect x="8" y="44" width="16" height="5" rx="2.5" fill="#fff" /><rect x="27" y="44" width="16" height="5" rx="2.5" fill="none" stroke="#fff" /></>);
+      return (<><rect x="0" y="0" width="96" height="56" fill={B} /><rect x="6" y="16" width="30" height="6" rx="1" fill={D} /><rect x="6" y="25" width="24" height="2" fill={L} /><rect x="6" y="32" width="14" height="5" rx="2.5" fill={D} /><rect x="22" y="32" width="14" height="5" rx="2.5" fill="#fff" stroke={P} /><rect x="42" y="8" width="48" height="40" rx="4" fill={P} /></>);
+    }
+    if (id === "feature") return (<><rect x="0" y="0" width="96" height="56" fill={B} /><rect x="6" y="4" width="84" height="22" rx="3" fill="#fff" stroke={P} /><rect x="10" y="8" width="44" height="14" rx="2" fill={P} /><rect x="60" y="12" width="24" height="5" rx="2.5" fill={D} /><rect x="6" y="30" width="41" height="22" rx="3" fill={P} /><rect x="49" y="30" width="41" height="22" rx="3" fill={P} /></>);
+    if (id === "grid") return (<><rect x="0" y="0" width="96" height="56" fill={B} />{[6, 35, 64].map((x) => <rect key={`a${x}`} x={x} y="4" width="26" height="22" rx="3" fill={P} />)}{[6, 35, 64].map((x) => <rect key={`b${x}`} x={x} y="30" width="26" height="22" rx="3" fill={P} />)}</>);
+    return (<><rect x="0" y="0" width="96" height="56" fill={B} /><rect x="6" y="5" width="30" height="5" rx="1" fill={D} /><circle cx="78" cy="8" r="3" fill={L} /><circle cx="87" cy="8" r="3" fill={L} />{[6, 38, 70].map((x) => <rect key={x} x={x} y="16" width="30" height="36" rx="3" fill={P} />)}</>);
+  })();
+  return <svg viewBox="0 0 96 56" className="block w-full overflow-hidden rounded-lg" aria-hidden>{body}</svg>;
 }

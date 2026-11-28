@@ -131,6 +131,12 @@ Read this first. It is the state of the project on 12 Oct 2026, written for a se
    their live design; the Showroom appears in their 12 the next time the choose screen fills. The editor treats it like the bridal
    store (fixed layout, no section mixer). Checked: fixedSpecs on Vipin's card → 1 Showroom spec; bridal 12 unchanged; clinic 0.
    Local preview: .claude/launch.json "next-dev-wsl"; edits made from Windows are NOT picked up by the WSL dev server — restart it.
+   Showroom section designs (29 Nov 2026, NOT DEPLOYED yet; owner: "purane design par nahi lautna, isi design ko edit wale option ke
+   saath perfect match karo"): spec.parts = { header: float|bar|center, hero: stage|cover|split, models: feature|grid|rail }
+   (lib/site-advanced.ts SHOWROOM_PARTS / cleanParts; first id = the original look). Editor → "Section designs" now opens for the
+   Showroom with three rows of sketched choices (showroomPicker, ShowroomSketch); saved through advancedLook.parts
+   (api/site/status → site-server.ts). showroom.tsx reads it as data-hd / data-hero and the Models look. Checked locally on Vipin's
+   card: desktop screenshots of all looks, phone measured (no sideways scroll). The editor panel itself was not opened locally (needs login).
 6. Server keys — DONE (28 Nov 2026). /root/.ssh/authorized_keys now holds exactly two keys: omnibook-deploy-2 (this laptop, deploys)
    and tusharydv@Mac.lan (owner: keep). Removed: jsrao@JSRAOs-Air.lan (backup authorized_keys.bak-2026-11-28) and codex-wellwa-deploy
    (owner's "haan hatao"; backup authorized_keys.bak-2026-11-28T11-46-56). A fresh login from omnibook was checked after each removal.
