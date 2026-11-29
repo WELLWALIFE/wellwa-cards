@@ -3,7 +3,7 @@
 // sections (order, show/hide, trust facts) and the pages shown — with a live desktop preview above the controls.
 // Everything here changes card.site.* only; the phone card, the pages and their text are untouched (those are
 // edited in the full editor). One Save writes it all through PATCH /api/site/status.
-import { checkSite, siteDepth } from "@/lib/site-quality";
+import { bannerPhotos, checkSite, siteDepth } from "@/lib/site-quality";
 import { isShubhoraSellerCard, sellerBaked, withoutFreeCard } from "@/lib/shubhora-page";
 import { Children, Fragment, isValidElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -352,6 +352,19 @@ export default function WebsiteEditPage() {
       }
       setS(r.data);
       if (r.data.hasCard && r.data.card) { setCard(r.data.card); lastSaved.current = r.data.card; setDirty(false); touched.current.clear(); }
+      // The banner photos are looked at once each (round 3: a printed poster / flyer is kept out of the banner and named in the health
+      // line). Only the answers come back into this copy — nothing the owner is editing changes, and no Save is needed.
+      const c0 = r.data.hasCard ? r.data.card : null;
+      if (c0 && bannerPhotos(c0).some((u) => !c0.site?.photoKinds?.[u])) {
+        const cid = (r.data as { cardId?: string }).cardId;
+        void api<{ kinds?: Record<string, "photo" | "poster" | "cutout"> }>("/api/site/photo-check", { method: "POST", json: cid ? { cardId: cid } : {} }).then((p) => {
+          const kinds = p?.ok ? p.data.kinds : undefined;
+          if (!kinds || !Object.keys(kinds).length) return;
+          const withKinds = (c: Card | null) => (c ? { ...c, site: { ...(c.site ?? { enabled: true }), photoKinds: kinds } } : c);
+          setCard((c) => withKinds(c));
+          if (lastSaved.current) lastSaved.current = withKinds(lastSaved.current);
+        }).catch(() => undefined);
+      }
     } catch { setErr("No internet — tap to try again"); }
   }, []);
   // Replace, not push: Back from the login page must not land here again and bounce straight back to it.

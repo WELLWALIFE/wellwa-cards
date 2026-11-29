@@ -11,6 +11,21 @@ stale `.next/dev/types/validator.ts` (dev-server cache; nothing uploaded) — re
 Vipin's site and the editor 200; /api/card/versions 401 without sign-in; in the editor (admin view of @VipinThakkar) the clock
 button opens "Earlier versions" with "No earlier version yet" (so the table exists), status reads "Live on the website ✓", the
 health line shows "Next: Timings & address is empty". A real restore not tried yet.
+**Round 3 built (30 Nov 2026, NOT DEPLOYED; no migration):**
+- Poster / flyer in the banner: src/lib/media/photo-kind.ts (one Gemini vision call per photo → photo | poster | cutout), POST
+  /api/site/photo-check (owner; ≤6 new photos a call, 10 calls/h) stores card.site.photoKinds {url: kind} for the banner slides,
+  hero photo, cover and the first 4 gallery photos (src/lib/site-quality.ts bannerPhotos). The website editor calls it once on
+  load when a photo is unknown and folds the answers into its copy (no Save, no dirty). Showroom hero: a poster slide shows a
+  clean photo instead (cleanBannerPhoto: a known photograph first, else one not known to be a poster). Health line: the poster
+  banner is the FIRST note ("Fix" opens the banner). The other designs' heroes do not use photoKinds yet.
+- Studio photo in the editor: components/editor/studio-photo.tsx beside a product's photos in block-editor — the Products page's
+  tool (api/card/product-photo, 1 credit, owner's tap only), on a photo already saved to the owner's storage; the result goes
+  first, the original stays second.
+- Light / crop / size on upload already existed (api/poster/upload: rotate, resize, gentle normalise / saturation / sharpen) —
+  nothing added.
+- Tests: card-versions.test.mjs +1 (banner photos). NOT checked: the detector itself — the local .env.local has no
+  GEMINI_API_KEY (the server has); photos download fine. To verify after deploy: open Vipin's editor once, then his site's
+  banner should show a non-poster photo and the health line "A banner photo is a printed poster".
 **Round 2 DEPLOYED 30 Nov 2026** on the owner's "haan, deploy karo" (dev cache cleared first; build ✓, health ✓). Live: Vipin's
 site 200 with "Book a test ride" and the booking CSS in the page; GET /api/book/vipin-thakkar → 7 days and 12 free hours;
 a POST from another origin → 403. A real booking end to end (Bookings tab row, owner alert) still to be tried with a test name.

@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { ChevronUp, ChevronDown, Trash2, Plus, X, Upload, FileText, GripVertical } from "lucide-react";
 import type { CardBlock } from "@/lib/types";
 import { ImageUpload } from "./image-upload";
+import { StudioPhoto } from "./studio-photo";
 import { AiTextarea } from "./ai-fields";
 import { usePathname } from "next/navigation";
 import { useT } from "@/lib/poster-i18n";
@@ -199,6 +200,10 @@ export function BlockEditor({
                       })}
                     </div>
                     <p className="text-[10px] text-faint mt-1">The first photo is the main one. Visitors can tap a photo to see it bigger.</p>
+                    <div className="mt-1.5">
+                      <StudioPhoto url={(p.images ?? (p.imageUrl ? [p.imageUrl] : []))[0]} product={p.name}
+                        onDone={(u) => { const imgs = [u, ...(p.images ?? (p.imageUrl ? [p.imageUrl] : [])).filter((x) => x !== u)].slice(0, 3); setP({ images: imgs, imageUrl: imgs[0] }); }} />
+                    </div>
                   </div>
 
                   <label className="ed-lab"><span>{lab("Product name")}</span><input className="ed-input" value={p.name} placeholder="Product name"

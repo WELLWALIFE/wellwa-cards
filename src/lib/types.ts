@@ -404,6 +404,9 @@ export interface Card {
     advancedReadyAt?: string;
     /** Set by the cron when it sent the "your website is live" message, so it is sent once. */
     liveToldAt?: string;
+    /** What each banner photo is (round 3 of docs/website-framework.md; src/lib/media/photo-kind.ts): a poster / flyer is kept out
+     *  of the top banner. Filled by /api/site/photo-check, by photo URL; a cache — losing it only means a photo is looked at again. */
+    photoKinds?: Record<string, "photo" | "poster" | "cutout">;
     /** Never stored: the public read sets it from the cards.site_paused column (Super Admin → Websites → Pause; migration 0085). */
     paused?: boolean;
     /** Kept out of search engines whatever the plan: a demo account's websites (set by the builder) are shown to people, never listed. */

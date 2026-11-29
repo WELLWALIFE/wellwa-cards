@@ -50,6 +50,21 @@ test("depth: a full website has nothing to say", () => {
   assert.deepEqual(q.siteDepth(card), []);
 });
 
+test("banner photos: a poster is named first and a clean photo stands in for it", () => {
+  const card = base([{ id: "g", kind: "gallery", title: "", images: [{ url: "https://x/g1.jpg" }, { url: "https://x/g2.jpg" }] }], {
+    coverUrl: "https://x/cover.jpg",
+    site: { hero: { slides: [{ headline: "A", imageUrl: "https://x/flyer.jpg" }, { headline: "B", imageUrl: "https://x/shop.jpg" }] },
+      photoKinds: { "https://x/flyer.jpg": "poster", "https://x/g2.jpg": "photo", "https://x/cover.jpg": "poster" } },
+  });
+  assert.deepEqual(q.bannerPhotos(card), ["https://x/flyer.jpg", "https://x/shop.jpg", "https://x/cover.jpg", "https://x/g1.jpg", "https://x/g2.jpg"]);
+  assert.equal(q.cleanBannerPhoto(card, ["https://x/cover.jpg", "https://x/g1.jpg", "https://x/g2.jpg"]), "https://x/g2.jpg", "a known photograph first");
+  assert.equal(q.cleanBannerPhoto(card, ["https://x/cover.jpg", "https://x/g1.jpg"]), "https://x/g1.jpg", "else one not known to be a poster");
+  assert.equal(q.cleanBannerPhoto(card, ["https://x/cover.jpg"]), undefined);
+  const notes = q.siteDepth(card);
+  assert.equal(notes[0].part, "hero", "the poster banner is the first thing to fix");
+  assert.match(notes[0].en, /^A banner photo is a printed poster/);
+});
+
 test("depth: sample reviews and sample products do not count; a map link alone is enough for 'where'", () => {
   const card = base([
     { id: "p", kind: "product", title: "", items: [{ name: "S", features: [], specs: [], sample: true }, { name: "S2", features: [], specs: [], sample: true }] },

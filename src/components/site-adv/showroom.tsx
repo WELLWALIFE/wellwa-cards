@@ -19,6 +19,7 @@ import { Icon } from "@/components/site-icons";
 import { linkHref } from "@/components/link-icon";
 import { cleanPoints } from "@/lib/site-points";
 import { BookTime } from "@/components/site-adv/book-time";
+import { cleanBannerPhoto } from "@/lib/site-quality";
 
 /** The spec of the Showroom design (the fixed template "<group>-showroom"). */
 export const isShowroom = (spec: AdvancedSpec): boolean => typeof spec.seed === "string" && /\|fix:[a-z]+-showroom\b/.test(spec.seed);
@@ -114,10 +115,14 @@ function Footer({ s }: { s: S }) {
 function Hero({ s, look }: { s: S; look?: ShowroomParts["hero"] }) {
   const { c, x, card, cat, go } = s;
   const slides = useMemo(() => {
+    // A banner photo that is a printed poster / flyer (site.photoKinds, round 3) gives way to a clean photo of the business.
+    const kinds = card.site?.photoKinds ?? {};
+    const clean = cleanBannerPhoto(card, [c.hm.photo?.src, ...c.photos].filter((u) => !(card.site?.hero?.slides ?? []).some((sl) => !!u && sl.imageUrl === u && kinds[u] === "poster")));
+    const pic = (u?: string) => (u && kinds[u] === "poster" && clean ? clean : u);
     const own = (card.site?.hero?.slides ?? []).filter((sl) => sl && (sl.imageUrl || sl.headline)).slice(0, 4)
-      .map((sl) => ({ img: sl.imageUrl || c.hm.photo?.src, title: (sl.headline ?? "").trim() || c.hm.headline, sub: (sl.sub ?? "").trim() }));
+      .map((sl) => ({ img: pic(sl.imageUrl || c.hm.photo?.src), title: (sl.headline ?? "").trim() || c.hm.headline, sub: (sl.sub ?? "").trim() }));
     if (own.length) return own;
-    return [{ img: c.hm.photo?.src ?? c.photos[0], title: c.hm.headline, sub: "" }];
+    return [{ img: pic(c.hm.photo?.src ?? c.photos[0]), title: c.hm.headline, sub: "" }];
   }, [card, c]);
   const [at, setAt] = useState(0);
   const n = slides.length;

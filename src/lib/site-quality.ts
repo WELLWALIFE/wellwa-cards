@@ -89,6 +89,22 @@ function hasPicture(b: CardBlock): boolean {
 
 const title = (b: CardBlock) => ("title" in b ? (b.title ?? "").trim() : "");
 
+/** The photos that can open the website — the banner slides, the one banner, the card's cover — and the first gallery photos,
+ *  which stand in for a banner photo that is a poster (round 3 of docs/website-framework.md; api/site/photo-check looks at them). */
+export function bannerPhotos(card: Card): string[] {
+  const hero = card.site?.hero;
+  const gallery = (card.pages ?? []).flatMap((p) => p.blocks ?? []).flatMap((b) => (b.kind === "gallery" ? b.images.map((i) => i.url) : [])).slice(0, 4);
+  const list = [...(hero?.slides ?? []).map((s) => s.imageUrl), hero?.imageUrl, card.coverUrl, ...gallery];
+  return [...new Set(list.filter((u): u is string => !!u && /^https:\/\//.test(u)))].slice(0, 10);
+}
+
+/** A clean photo to stand in for a banner photo that is a poster: a known photograph first, else one not known to be a poster. */
+export function cleanBannerPhoto(card: Card, candidates: (string | undefined)[]): string | undefined {
+  const k = card.site?.photoKinds ?? {};
+  const list = candidates.filter((u): u is string => !!u);
+  return list.find((u) => k[u] === "photo") ?? list.find((u) => k[u] !== "poster");
+}
+
 /**
  * How full the website is, beyond "is each part there" (edit-status.ts completeness): what a visitor expects of a complete
  * business website and finds missing (round 1 of docs/website-framework.md, owner 29 Nov 2026 — Vipin's site had a price on one
@@ -136,6 +152,15 @@ export function siteDepth(card: Card): QualityNote[] {
     level: "todo", page: "Website", part: "where",
     en: "No opening hours — visitors do not know when to come or call.",
     hi: "खुलने का समय नहीं है — लोगों को पता नहीं कब आएँ या फ़ोन करें।",
+  });
+  // The banner itself (round 3): a printed poster / flyer as the first thing a visitor sees.
+  const kinds = card.site?.photoKinds ?? {};
+  const heroPics = [...(card.site?.hero?.slides ?? []).map((sl) => sl.imageUrl), card.site?.hero?.imageUrl].filter((u): u is string => !!u);
+  const posters = heroPics.filter((u) => kinds[u] === "poster").length;
+  if (posters) out.unshift({
+    level: "todo", page: "Website", part: "hero",
+    en: `${posters === 1 ? "A banner photo is" : `${posters} banner photos are`} a printed poster / ad. A clean photo of your shop or product looks far better — the website shows another photo there meanwhile.`,
+    hi: `Banner की ${posters === 1 ? "एक photo" : `${posters} photos`} छपे हुए poster / विज्ञापन जैसी है। दुकान या product की साफ़ photo कहीं अच्छी लगती है — तब तक website वहाँ दूसरी photo दिखा रही है।`,
   });
   const about = (card.about ?? "").trim() || blocks.map((b) => (b.kind === "about" ? (b.body ?? "") : "")).join(" ").trim();
   if (words(about) < 25) out.push({
