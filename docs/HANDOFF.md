@@ -2,6 +2,11 @@
 
 Read this first. It is the state of the project on 12 Oct 2026, written for a session running on the owner's Mac.
 
+## NEXT BIG PIECE OF WORK (29 Nov 2026): one website framework for every business
+Plan only, nothing built: **docs/website-framework.md** — content / modules / designs kept apart, eight design families,
+an editor that matches the page (draft / publish, undo, Site score), photos, Google, owner's numbers, in eight rounds.
+Waiting on the owner: the top 3–4 trades, and a yes for round 1.
+
 ## NOW: the project runs on the Windows laptop (28 Nov 2026) — read this before "Where things are"
 - Machine: Windows laptop `nitin-omnibook`, Ubuntu (WSL), Node 22 (nvm). The Mac no longer deploys (its server key was removed).
 - **The real project is now `C:\Projects\wellwa-cards`** (WSL: `/mnt/c/Projects/wellwa-cards`; owner's call, 28 Nov 2026).
