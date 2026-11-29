@@ -128,6 +128,17 @@ Read this first. It is the state of the project on 12 Oct 2026, written for a se
    time the app asks /api/wa (any screen's status bar). tsc, eslint, 59 bridge tests pass; not run against live Razorpay; no
    `next build` run here (deploy.sh builds).
    tsc, eslint, bridge tests (57) pass; the admin and AI Training screens were not opened in a browser.
+8b. Website "Install app" button, as near one tap as each phone allows (29 Nov 2026, NOT DEPLOYED yet; owner: "button dabane par
+   direct app install honi chahiye — Android aur iPhone alag, koshish karo one tap"). src/components/site-adv/install-app.tsx:
+   Android Chrome: the browser's install box; a tap before Chrome has it ready waits up to 4 s, then a picture guide (⋮ → Install).
+   Android inside WhatsApp / Instagram / Facebook: one tap opens the page in Chrome (intent://…;package=com.android.chrome;
+   browser_fallback_url) with ?install=1, which shows a bottom bar "बस एक tap और" — two taps in all. iPhone Safari: Apple has no
+   install API — three picture steps at the top and a bobbing arrow to Share at the bottom. iPhone inside WhatsApp: "Safari में
+   खोलें" (x-safari-https://, iOS 17+) + copy link. Counted on the site's clicks: adv-install-tap-<env>, -open-chrome,
+   -open-safari, -done. Manifest (app/c/[username]/manifest.webmanifest): on a business's own domain id / scope / start_url are "/"
+   so the app opens the domain, not /c/<username>. Checked locally on a temporary page in a 390 px frame with faked phone user
+   agents (iPhone, iPhone-WhatsApp, Android, Android-WhatsApp, return bar). NOT checked on real phones: the Chrome intent,
+   x-safari-https, and the real install box.
 9. Website quality pass (DEPLOYED 28 Nov 2026 on the owner's "haan, deploy karo"; live check: Vipin's site no longer shows "Trusted by
    many customers", the repeated "Why choose us" or "Genuine parts, bill given"; 5 pages 200, no new app errors; the pre-live check
    runs with the hourly site-live cron, not triggered by hand; owner: "duplicate si website… dekhte hi kahe wah"; owner keeps stock photos —
