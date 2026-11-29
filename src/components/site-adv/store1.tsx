@@ -4,9 +4,9 @@
 // category menu under it, a sliding banner, arched category frames, the wedding-occasion jharokhas, wide gold-edged banners, a shop-by-budget
 // row, real reviews only, the product grid; a collection page with filters and sorting, a product page (photos left, buying right), about
 // and visit pages. Everything is read from the card (SiteContent + the items): a section with nothing to show is left out.
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Card } from "@/lib/types";
-import type { AdvItem, AdvancedSpec } from "@/lib/site-advanced";
+import { STORE_SECTIONS, showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts } from "@/lib/site-advanced";
 import type { SiteContent } from "@/components/site-adv/content";
 import type { AdvCtxPlus, AdvPageEntry } from "@/components/site-adv/nav";
 import type { AdvRoute } from "@/components/site-adv/pages";
@@ -21,7 +21,8 @@ export const isStore1 = (spec: AdvancedSpec): boolean => typeof spec.seed === "s
 export const isStore2 = (spec: AdvancedSpec): boolean => typeof spec.seed === "string" && spec.seed.includes("|fix:bridal-lookbook");
 export type StoreLook = "store" | "studio";
 
-type Props = { card: Card; c: SiteContent; x: AdvCtxPlus; items: AdvItem[]; route: AdvRoute; open: (slug: string) => void; logo: ReactNode; lang: ReactNode; fallback: ReactNode; look?: StoreLook; /** The owner's own colour (hue, chroma) and corners, when chosen in the editor. */ tint?: { h: number; c: number } | null; corners?: string };
+type Props = { card: Card; c: SiteContent; x: AdvCtxPlus; items: AdvItem[]; route: AdvRoute; open: (slug: string) => void; logo: ReactNode; lang: ReactNode; fallback: ReactNode; look?: StoreLook;
+  /** The owner's order of the home sections and the hidden ones (editor → Sections; site-advanced.ts STORE_SECTIONS). */ parts?: ShowroomParts; /** The owner's own colour (hue, chroma) and corners, when chosen in the editor. */ tint?: { h: number; c: number } | null; corners?: string };
 
 const amount = (s?: string): number | null => { const m = /\d[\d,]*(?:\.\d+)?/.exec(s ?? ""); if (!m) return null; const n = Number(m[0].replace(/,/g, "")); return Number.isFinite(n) && n > 0 ? n : null; };
 const inr = (n: number) => { const s = String(Math.round(n)); return s.length <= 3 ? `₹${s}` : `₹${s.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ",")},${s.slice(-3)}`; };
@@ -50,7 +51,7 @@ function useStore(props: Props) {
   });
   const wa = (text?: string) => x.waHref(text);
   const call = x.phone ? linkHref(x.phone.type, x.phone.value) : "";
-  return { card, c, x, cat, about, contact, go, shop, items, wa, call };
+  return { card, c, x, cat, about, contact, go, shop, items, wa, call, parts: props.parts };
 }
 type S = ReturnType<typeof useStore>;
 
@@ -166,6 +167,28 @@ function Home({ s }: { s: S }) {
   const bandImg = pool[3] ?? pool[0];
   const trialImg = c.about?.image ?? pool[4] ?? pool[1];
   const slide = slides[at] ? at : 0;
+  // The sections under the banner in the owner's order, the hidden ones left out (editor → Sections, 30 Nov 2026).
+  const parts = s.parts ?? {};
+  const hide = new Set(parts.hide ?? []);
+  const draw = {
+    cats: (cats.length >= 3 && <section className="s1-sec"><div className="s1-wrap s1-cats">{cats.slice(0, 6).map((k, i) => (
+        <a key={i} className="s1-cat" href={k.slug ? x.hrefFor(k.slug) : catHref} onClick={go(k.slug ?? s.cat?.slug)}><div className="s1-arch"><Pic src={imgsOf(k.it)[0]} ratio="4/5" sizes="200px" name={k.label} /></div><span>{x.t(k.label)}</span></a>))}</div></section>),
+    occasions: (occ.length > 0 && <section className="s1-sec"><h2 className="s1-st">{x.ui("Wedding occasion wardrobe", "शादी के हर मौके के लिए")}</h2><div className="s1-wrap s1-occ">{occ.map(([en, hi], i) => (
+        <a key={en} className="s1-jh" href={catHref} onClick={toCat}><span className="s1-marigold" aria-hidden="true" /><Pic src={pool[i % pool.length]} ratio="4/5" sizes="(min-width:1024px) 30vw, 50vw" name={en} /><b>{x.ui(en, hi)}</b></a>))}</div></section>),
+    arrived: (bandImg && <section className="s1-sec"><div className="s1-wrap"><a className="s1-band" href={catHref} onClick={toCat}><Pic src={bandImg} ratio="3/1" sizes="100vw" name={c.name} />
+        <div className="s1-band-txt"><p className="s1-script">{x.ui("Just arrived", "अभी-अभी आया")}</p><h2>{c.offer ? x.t(c.offer.title || c.offer.text) : x.ui("The New Collection", "नया कलेक्शन")}</h2><span className="s1-btn s1-btn-light">{x.ui("Shop now", "अभी देखें")}</span></div></a></div></section>),
+    budgets: (budgets.length >= 3 && <section className="s1-sec"><h2 className="s1-st">{x.ui("Shop by budget", "बजट के हिसाब से")}</h2><div className="s1-wrap s1-bud">{budgets.map((b) => (
+        <a key={b} className="s1-budc" href={catHref} onClick={toCat}><small>{x.ui("Under", "तक")}</small><b>{inr(b)}</b><span>{x.ui("Shop now →", "देखें →")}</span></a>))}</div></section>),
+    trial: (x.wa && <section className="s1-sec"><div className="s1-wrap"><a className="s1-band" href={s.wa(x.ui("Hi, I'd like to book a trial appointment", "नमस्ते, मुझे ट्रायल अपॉइंटमेंट बुक करना है"))} target="_blank" rel="noreferrer" onClick={() => x.track("s1-trial")}>
+        <Pic src={trialImg} ratio="3/1" sizes="100vw" name={c.name} /><div className="s1-band-txt l"><p className="s1-script">{x.ui("Your day, your fit", "आपका दिन, आपकी फ़िटिंग")}</p><h2>{x.ui("Book a Trial Appointment", "ट्रायल अपॉइंटमेंट बुक करें")}</h2><span className="s1-btn s1-btn-light">{x.ui("Book on WhatsApp", "WhatsApp पर बुक करें")}</span></div></a></div></section>),
+    reviews: (revs.length > 0 && <section className="s1-sec"><h2 className="s1-st">{x.ui("What our customers say", "हमारे ग्राहक क्या कहते हैं")}</h2><div className="s1-wrap s1-rev">{revs.slice(0, 6).map((r, i) => (
+        <div key={i} className="s1-revc"><span className="s1-stars">{"★★★★★".slice(0, Math.max(1, Math.round(r.rating || 5)))}</span><p>“{x.t(r.text)}”</p><b>{x.t(r.name).toUpperCase()}</b></div>))}</div></section>),
+    bestsellers: (shop.length > 0 && <section className="s1-sec"><h2 className="s1-st">{x.ui("Bestsellers", "सबसे ज़्यादा पसंद")}</h2><div className="s1-grid5" data-n={best}>{shop.slice(0, best).map((it, i) => <Card1 key={it.slug} s={s} it={it} eager={i < 5} />)}</div>
+        {s.cat && shop.length > best && <div className="s1-center"><a className="s1-btn s1-btn-outline" href={catHref} onClick={toCat}>{x.ui("View all", "सभी देखें")}</a></div>}</section>),
+    about: (c.about && <section className="s1-sec"><div className="s1-wrap s1-about"><div><h2 className="s1-st l">{x.t(c.about.title)}</h2>{c.about.paras.slice(0, 2).map((p, i) => <p key={i}>{x.t(p)}</p>)}
+        {s.about && <a className="s1-btn s1-btn-outline" href={s.about.href} onClick={go(s.about.slug)}>{x.ui("Our story", "हमारी कहानी")}</a>}</div>
+        <Pic src={c.about.image ?? pool[2]} ratio="4/3" sizes="50vw" name={c.name} /></div></section>),
+  };
   return (
     <>
       <section className="s1-hero">
@@ -181,30 +204,7 @@ function Home({ s }: { s: S }) {
         {slides.length > 1 && <div className="s1-dots">{slides.map((_, i) => <button key={i} type="button" data-on={i === slide ? "" : undefined} onClick={() => setAt(i)} aria-label={`${i + 1}`} />)}</div>}
       </section>
 
-      {cats.length >= 3 && <section className="s1-sec"><div className="s1-wrap s1-cats">{cats.slice(0, 6).map((k, i) => (
-        <a key={i} className="s1-cat" href={k.slug ? x.hrefFor(k.slug) : catHref} onClick={go(k.slug ?? s.cat?.slug)}><div className="s1-arch"><Pic src={imgsOf(k.it)[0]} ratio="4/5" sizes="200px" name={k.label} /></div><span>{x.t(k.label)}</span></a>))}</div></section>}
-
-      {occ.length > 0 && <section className="s1-sec"><h2 className="s1-st">{x.ui("Wedding occasion wardrobe", "शादी के हर मौके के लिए")}</h2><div className="s1-wrap s1-occ">{occ.map(([en, hi], i) => (
-        <a key={en} className="s1-jh" href={catHref} onClick={toCat}><span className="s1-marigold" aria-hidden="true" /><Pic src={pool[i % pool.length]} ratio="4/5" sizes="(min-width:1024px) 30vw, 50vw" name={en} /><b>{x.ui(en, hi)}</b></a>))}</div></section>}
-
-      {bandImg && <section className="s1-sec"><div className="s1-wrap"><a className="s1-band" href={catHref} onClick={toCat}><Pic src={bandImg} ratio="3/1" sizes="100vw" name={c.name} />
-        <div className="s1-band-txt"><p className="s1-script">{x.ui("Just arrived", "अभी-अभी आया")}</p><h2>{c.offer ? x.t(c.offer.title || c.offer.text) : x.ui("The New Collection", "नया कलेक्शन")}</h2><span className="s1-btn s1-btn-light">{x.ui("Shop now", "अभी देखें")}</span></div></a></div></section>}
-
-      {budgets.length >= 3 && <section className="s1-sec"><h2 className="s1-st">{x.ui("Shop by budget", "बजट के हिसाब से")}</h2><div className="s1-wrap s1-bud">{budgets.map((b) => (
-        <a key={b} className="s1-budc" href={catHref} onClick={toCat}><small>{x.ui("Under", "तक")}</small><b>{inr(b)}</b><span>{x.ui("Shop now →", "देखें →")}</span></a>))}</div></section>}
-
-      {x.wa && <section className="s1-sec"><div className="s1-wrap"><a className="s1-band" href={s.wa(x.ui("Hi, I'd like to book a trial appointment", "नमस्ते, मुझे ट्रायल अपॉइंटमेंट बुक करना है"))} target="_blank" rel="noreferrer" onClick={() => x.track("s1-trial")}>
-        <Pic src={trialImg} ratio="3/1" sizes="100vw" name={c.name} /><div className="s1-band-txt l"><p className="s1-script">{x.ui("Your day, your fit", "आपका दिन, आपकी फ़िटिंग")}</p><h2>{x.ui("Book a Trial Appointment", "ट्रायल अपॉइंटमेंट बुक करें")}</h2><span className="s1-btn s1-btn-light">{x.ui("Book on WhatsApp", "WhatsApp पर बुक करें")}</span></div></a></div></section>}
-
-      {revs.length > 0 && <section className="s1-sec"><h2 className="s1-st">{x.ui("What our customers say", "हमारे ग्राहक क्या कहते हैं")}</h2><div className="s1-wrap s1-rev">{revs.slice(0, 6).map((r, i) => (
-        <div key={i} className="s1-revc"><span className="s1-stars">{"★★★★★".slice(0, Math.max(1, Math.round(r.rating || 5)))}</span><p>“{x.t(r.text)}”</p><b>{x.t(r.name).toUpperCase()}</b></div>))}</div></section>}
-
-      {shop.length > 0 && <section className="s1-sec"><h2 className="s1-st">{x.ui("Bestsellers", "सबसे ज़्यादा पसंद")}</h2><div className="s1-grid5" data-n={best}>{shop.slice(0, best).map((it, i) => <Card1 key={it.slug} s={s} it={it} eager={i < 5} />)}</div>
-        {s.cat && shop.length > best && <div className="s1-center"><a className="s1-btn s1-btn-outline" href={catHref} onClick={toCat}>{x.ui("View all", "सभी देखें")}</a></div>}</section>}
-
-      {c.about && <section className="s1-sec"><div className="s1-wrap s1-about"><div><h2 className="s1-st l">{x.t(c.about.title)}</h2>{c.about.paras.slice(0, 2).map((p, i) => <p key={i}>{x.t(p)}</p>)}
-        {s.about && <a className="s1-btn s1-btn-outline" href={s.about.href} onClick={go(s.about.slug)}>{x.ui("Our story", "हमारी कहानी")}</a>}</div>
-        <Pic src={c.about.image ?? pool[2]} ratio="4/3" sizes="50vw" name={c.name} /></div></section>}
+      {showroomOrder(parts, STORE_SECTIONS).filter((k) => !hide.has(k)).map((k) => <Fragment key={k}>{draw[k as keyof typeof draw]}</Fragment>)}
     </>
   );
 }

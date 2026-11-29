@@ -17,7 +17,7 @@ import { goBack } from "@/lib/nav-back";
 import { SITE_PHOTO_CREDITS } from "@/lib/site-pricing";
 import { CreditPrice, UnlockDialog, useAiAccess } from "@/lib/ai-access";
 import { SITE_PALETTES, FONT_PAIRS, HERO_LAYOUTS, RADII, brandPalette, type SitePalette } from "@/lib/site-style";
-import { ADV_HERO_NAMES, HEADING_FONTS, HERO_IDS, SHAPES, SHOWROOM_PARTS, SHOWROOM_PART_LABELS, VARIANT_IDS, homeSlugOf, repairOrder, type SectionKey, type ShowroomPartKey } from "@/lib/site-advanced";
+import { ADV_HERO_NAMES, HEADING_FONTS, HERO_IDS, SHAPES, SHOWROOM_PARTS, SHOWROOM_PART_LABELS, SHOWROOM_SECTION_LABELS, SHOWROOM_SECTIONS, STORE_SECTIONS, showroomOrder, type ShowroomParts, VARIANT_IDS, homeSlugOf, repairOrder, type SectionKey, type ShowroomPartKey } from "@/lib/site-advanced";
 import { variantName } from "@/lib/site-advanced-names";
 import { LayoutThumb } from "@/components/site-adv/layout-thumb";
 import { allowedByFit, fitOf, groupOfCard, tradeAllows } from "@/lib/site-advanced-archetypes";
@@ -678,8 +678,17 @@ export default function WebsiteEditPage() {
   /** The Showroom's own parts: header, banner, models — each a few looks, drawn as a small sketch. Shown at once, saved with Save. */
   const setShowroomPart = (k: ShowroomPartKey, id: string) => {
     if (!adv) return; focus({ top: k !== "models" });
-    set({ advanced: { ...adv, parts: { ...((adv.parts as Record<string, string> | undefined) ?? {}), [k]: id } } as NonNullable<Card["site"]>["advanced"] });
+    set({ advanced: { ...adv, parts: { ...((adv.parts as ShowroomParts | undefined) ?? {}), [k]: id } } as unknown as NonNullable<Card["site"]>["advanced"] });
   };
+  /** The Showroom's home sections: its own order and hidden ones (site-advanced.ts SHOWROOM_SECTIONS), shown in the preview at once and
+   *  saved with Save like every other change (owner, 30 Nov 2026: "edit options proper kaam karein jaise doosri sites par"). */
+  const srParts = ((adv?.parts as ShowroomParts | undefined) ?? {});
+  // The Showroom's sections, or the bridal store's (the other whole-page design).
+  const srList = showroomOrder(srParts, showroomDesign ? SHOWROOM_SECTIONS : STORE_SECTIONS);
+  const srHide = new Set(srParts.hide ?? []);
+  const setSr = (patch: Partial<ShowroomParts>) => { if (!adv) return; set({ advanced: { ...adv, parts: { ...srParts, ...patch } } as unknown as NonNullable<Card["site"]>["advanced"] }); };
+  const srMove = (k: (typeof srList)[number], dir: -1 | 1) => { const l = [...srList]; const a = l.indexOf(k), b = a + dir; if (a < 0 || b < 0 || b >= l.length) return; [l[a], l[b]] = [l[b], l[a]]; setSr({ order: l }); };
+  const srToggle = (k: (typeof srList)[number]) => setSr({ hide: srHide.has(k) ? [...srHide].filter((x) => x !== k) : [...srHide, k] });
   const showroomPicker = () => (
     <div className="space-y-4">
       <p className="text-[11px] text-muted">{hi ? "हर हिस्से का रूप चुनें — preview तुरंत बदलेगा। रंग, अक्षर, शब्द और फ़ोटो वही रहेंगे। Save दबाकर website पर लगाएँ।" : "Pick a look for each part — the preview changes at once. Colours, letters, words and photos stay. Press Save to put it on the website."}</p>
@@ -1385,7 +1394,26 @@ export default function WebsiteEditPage() {
             <Link href="/poster/site/choose?all=1" className="shrink-0 rounded-lg bg-brand px-3 py-2 text-[12px] font-bold text-white">Choose a design</Link>
           </div>
         )}
-        {rtab === "sections" && (homeRows.length > 0 ? <>
+        {/* The Showroom draws its own home page: the list is ITS sections, and hiding / moving them changes the page. */}
+        {rtab === "sections" && storeDesign && curSlug === homeSlugOf(card) ? <>
+          <p className="px-1 text-[13px] font-semibold text-ink">{curName} page — top to bottom</p>
+          <div className={BOX}>
+            <EdRow Icon={ImageIcon} title="Home banner" sub="Heading and photos · always on top" onClick={() => openPart("hero")}><button type="button" aria-label="Edit" onClick={() => openPart("hero")} className={IB}><Pencil className="h-4 w-4" /></button></EdRow>
+            {srList.map((k, i) => {
+              const off = srHide.has(k);
+              const [en, hiName, part] = SHOWROOM_SECTION_LABELS[k];
+              return (
+                <EdRow key={k} title={hi ? hiName : en} dim={off} sub={off ? (hi ? "छिपा है — website पर नहीं" : "Hidden — not on the website") : undefined} onClick={() => openPart(part)}>
+                  <button type="button" aria-label="Move up" disabled={i === 0} onClick={() => srMove(k, -1)} className={IB}><ChevronUp className="h-4 w-4" /></button>
+                  <button type="button" aria-label="Move down" disabled={i === srList.length - 1} onClick={() => srMove(k, 1)} className={IB}><ChevronDown className="h-4 w-4" /></button>
+                  <button type="button" aria-label={off ? "Show this section" : "Hide this section"} title={off ? "Hidden — tap to show" : "Shown on the website — tap to hide"} onClick={() => srToggle(k)} className={IB}>{off ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
+                  <button type="button" aria-label="Edit" onClick={() => openPart(part)} className={IB}><Pencil className="h-4 w-4" /></button>
+                </EdRow>
+              );
+            })}
+          </div>
+          <p className="px-1 text-[11px] text-muted">{showroomDesign ? (hi ? "शब्द और फ़ोटो ✏️ से बदलें; हेडर, banner और models का रूप “Section designs” में।" : "Words and photos with ✏️; the look of the header, banner and models in “Section designs”.") : (hi ? "शब्द और फ़ोटो ✏️ से बदलें। कोई हिस्सा तभी दिखता है जब उसमें कुछ भरा हो (जैसे बजट के लिए 3 दाम)।" : "Words and photos with ✏️. A section shows once it has something in it (e.g. three prices for “Shop by budget”).")}</p>
+        </> : rtab === "sections" && (homeRows.length > 0 ? <>
           <div className="flex items-center justify-between px-1">
             <p className="text-[13px] font-semibold text-ink">{curName} page — top to bottom</p>
             <button type="button" onClick={() => sheetGo(0)} className="text-[12px] font-semibold text-brand-ink hover:underline">Review one by one</button>

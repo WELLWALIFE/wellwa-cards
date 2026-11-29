@@ -18,6 +18,19 @@ fixed in round 4.
 photo three times; every Showroom section carries data-sec; /c/vipin-thakkar/p-chitraka-active-star opens in the shop layout with
 "PRODUCTS", ₹1,21,000, "Book a test ride" and Compare. (The clean photo itself is a showroom wall full of signboards — the
 detector calls it a photo; a better photo from Vipin is the real fix.)
+**Whole-page designs: hide / order really work (30 Nov 2026, NOT DEPLOYED; owner: "edit options proper kaam kar rahe hain puri
+site pe jaise doosri sites par?" → "yes").** The Showroom and the bridal store draw their own home pages; the editor showed the
+older designs' block list there, whose eye / ↑↓ changed nothing. Now:
+- Data: spec.parts.hide / parts.order (site-advanced.ts SHOWROOM_SECTIONS quick·models·why·gallery·reviews·visit·faq·talk;
+  STORE_SECTIONS cats·occasions·arrived·budgets·trial·reviews·bestsellers·about; showroomOrder(parts, list) = the owner's order,
+  then any unnamed section in its first order; cleanParts keeps an empty hide list so un-hiding reaches the server). Saved with
+  Save through advancedLook.parts like the header / banner / models looks.
+- Pages: showroom.tsx Home and store1.tsx Home draw their sections from that order, hidden ones left out (the banner stays first).
+  store1 Home's sections were split into a named map (same JSX).
+- Editor (storeDesign, Home page): the list is the design's own sections, each with ↑↓, eye and ✏️ (opens its words screen:
+  SHOWROOM_SECTION_LABELS[k][2]); the banner row on top.
+- Tests 14/14. Checked locally on Vipin's card: Showroom with quick + faq hidden and a new order; the bridal store (couture
+  house) in its first order and with bestsellers / about moved up and trial hidden. NOT checked: the logged-in editor list.
 **Round 4 contents:** most of "editor match" already existed (✏️ on every section of the
 preview opens its part — preview/site/view.tsx; eye show/hide on every Home section; AI write for the banner). Added / fixed:
 - Banner slides (site-quality.ts bannerSlides): a poster slide is dropped while a clean slide is left; all posters → ONE slide with

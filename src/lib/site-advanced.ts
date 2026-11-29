@@ -278,7 +278,43 @@ export const SHOWROOM_PARTS = {
   models: ["feature", "grid", "rail"],
 } as const;
 export type ShowroomPartKey = keyof typeof SHOWROOM_PARTS;
-export type ShowroomParts = { [K in ShowroomPartKey]?: (typeof SHOWROOM_PARTS)[K][number] };
+/** The Showroom home page's sections under the banner, in their first order (owner, 30 Nov 2026: "edit options proper kaam karein
+ *  jaise doosri sites par" — hide / show and move up / down, as on every other design). The banner stays on top. */
+export const SHOWROOM_SECTIONS = ["quick", "models", "why", "gallery", "reviews", "visit", "faq", "talk"] as const;
+/** The bridal store's home sections (store1.tsx), the same way. */
+export const STORE_SECTIONS = ["cats", "occasions", "arrived", "budgets", "trial", "reviews", "bestsellers", "about"] as const;
+export type ShowroomSection = (typeof SHOWROOM_SECTIONS)[number] | (typeof STORE_SECTIONS)[number];
+const ALL_WHOLE = [...new Set<string>([...SHOWROOM_SECTIONS, ...STORE_SECTIONS])];
+export type ShowroomParts = { [K in ShowroomPartKey]?: (typeof SHOWROOM_PARTS)[K][number] } & {
+  /** Sections taken off the home page. */
+  hide?: ShowroomSection[];
+  /** The owner's order of the sections (each once); a section it leaves out keeps its first place. */
+  order?: ShowroomSection[];
+};
+/** The sections in the order the page draws them: the owner's order, then any section it does not name, in its first order. */
+export function showroomOrder(parts?: ShowroomParts, list: readonly ShowroomSection[] = SHOWROOM_SECTIONS): ShowroomSection[] {
+  const own = (parts?.order ?? []).filter((k, i, a) => list.includes(k) && a.indexOf(k) === i);
+  // The editor always saves the whole list; a section it does not name (one added to the design later) follows, in its first order.
+  return [...own, ...list.filter((k) => !own.includes(k))];
+}
+/** Each section's name in the editor and the screen that holds its words: [English, Hindi, part]. */
+export const SHOWROOM_SECTION_LABELS: Record<ShowroomSection, [string, string, string]> = {
+  cats: ["Categories", "कैटेगरी", "products"],
+  occasions: ["Wedding occasions", "शादी के मौके", "products"],
+  arrived: ["Just arrived (photo band)", "अभी-अभी आया (फ़ोटो पट्टी)", "photos"],
+  budgets: ["Shop by budget", "बजट के हिसाब से", "products"],
+  trial: ["Book a trial (photo band)", "ट्रायल बुक करें (फ़ोटो पट्टी)", "you"],
+  bestsellers: ["Bestsellers", "सबसे ज़्यादा पसंद", "products"],
+  about: ["About us", "हमारे बारे में", "about"],
+  quick: ["Quick actions", "जल्दी करें (बटन)", "you"],
+  models: ["Models / products", "मॉडल / प्रोडक्ट", "products"],
+  why: ["Why us", "हम ही क्यों", "details"],
+  gallery: ["Photos from the showroom", "शोरूम की फ़ोटो", "photos"],
+  reviews: ["Customer reviews", "ग्राहकों की राय", "reviews"],
+  visit: ["Visit / address", "शोरूम आइए / पता", "where"],
+  faq: ["Questions and answers", "सवाल-जवाब", "text"],
+  talk: ["Talk to us (last band)", "बात करें (आख़िरी पट्टी)", "you"],
+};
 /** The editor's words for each part and each choice: [English, Hindi]. */
 export const SHOWROOM_PART_LABELS: Record<ShowroomPartKey, { name: [string, string]; opts: Record<string, [string, string]> }> = {
   header: { name: ["Header (top bar)", "हेडर (ऊपर की पट्टी)"], opts: { float: ["Floating bar", "तैरती पट्टी"], bar: ["Full-width bar", "पूरी चौड़ी पट्टी"], center: ["Logo in the middle", "बीच में लोगो"] } },
@@ -290,7 +326,12 @@ export function cleanParts(v: unknown): ShowroomParts | undefined {
   if (!v || typeof v !== "object") return undefined;
   const o = v as Record<string, unknown>; const out: Record<string, string> = {};
   for (const k of Object.keys(SHOWROOM_PARTS) as ShowroomPartKey[]) { const x = o[k]; if (typeof x === "string" && (SHOWROOM_PARTS[k] as readonly string[]).includes(x)) out[k] = x; }
-  return Object.keys(out).length ? out as ShowroomParts : undefined;
+  const secs = (v: unknown) => (Array.isArray(v) ? v.filter((k, i, a): k is ShowroomSection => ALL_WHOLE.includes(k) && a.indexOf(k) === i) : []);
+  const res = out as ShowroomParts;
+  // An empty list is kept: it says "nothing hidden any more", over an older list on the server (site-server.ts merges parts).
+  if (Array.isArray(o.hide)) res.hide = secs(o.hide);
+  if (Array.isArray(o.order) && secs(o.order).length) res.order = secs(o.order);
+  return Object.keys(res).length ? res : undefined;
 }
 
 /** The variant a section wears: the spec's choice, else the section's first id. */

@@ -8,9 +8,9 @@
 //   • a clear next step everywhere: a test ride / an enquiry on WhatsApp, a call, the way to the showroom;
 //   • one quiet type face, a pale page, black pill buttons, much air.
 // Everything is read from the card (SiteContent + the items); a part with nothing to show is left out.
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Card } from "@/lib/types";
-import type { AdvItem, AdvancedSpec, ShowroomParts } from "@/lib/site-advanced";
+import { showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
 import type { SiteContent } from "@/components/site-adv/content";
 import type { AdvCtxPlus, AdvPageEntry } from "@/components/site-adv/nav";
 import type { AdvRoute } from "@/components/site-adv/pages";
@@ -372,8 +372,14 @@ function Talk({ s }: { s: S }) {
   );
 }
 
+/** The home page: the banner, then the sections in the owner's order without the hidden ones (editor → Sections). */
 function Home({ s, parts }: { s: S; parts: ShowroomParts }) {
-  return (<><Hero s={s} look={parts.hero} /><QuickActions s={s} /><Models s={s} look={parts.models} /><Advantage s={s} /><Gallery s={s} /><Reviews s={s} /><Visit s={s} /><Faq s={s} /><Talk s={s} /></>);
+  const hide = new Set(parts.hide ?? []);
+  const draw: Partial<Record<ShowroomSection, ReactNode>> = {
+    quick: <QuickActions s={s} />, models: <Models s={s} look={parts.models} />, why: <Advantage s={s} />, gallery: <Gallery s={s} />,
+    reviews: <Reviews s={s} />, visit: <Visit s={s} />, faq: <Faq s={s} />, talk: <Talk s={s} />,
+  };
+  return (<><Hero s={s} look={parts.hero} />{showroomOrder(parts).filter((k) => !hide.has(k)).map((k) => <Fragment key={k}>{draw[k]}</Fragment>)}</>);
 }
 
 export function Showroom(props: Props) {

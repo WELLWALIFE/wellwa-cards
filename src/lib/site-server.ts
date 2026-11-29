@@ -390,7 +390,7 @@ export type SitePatch = {
    *  with a #rrggbb colour. Applied to site.advanced.palette when the card has a Premium design. */
   advancedPalette?: { key: string; color?: string; /** Picked by the owner (see AdvancedSpec.palette.own). */ own?: boolean };
   /** The Premium design's own letters, top and corners (website editor, 25 Oct 2026). Checked against the lists in lib/site-advanced.ts. */
-  advancedLook?: { heading?: string; hero?: string; shape?: string; tone?: "light" | "dark"; corners?: boolean; order?: string[]; sections?: Record<string, string>; parts?: Record<string, string> };
+  advancedLook?: { heading?: string; hero?: string; shape?: string; tone?: "light" | "dark"; corners?: boolean; order?: string[]; sections?: Record<string, string>; parts?: Record<string, unknown> };
   /** The ids of the Home page's sections in the order the owner wants; a section not named keeps its place. */
   homeBlocks?: string[];
   /** The other pages' sections in the order the owner wants, page by page (slug → ids). */

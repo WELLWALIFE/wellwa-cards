@@ -93,6 +93,18 @@ test("price: an MRP alone is the price, never 'on request'", async () => {
   assert.equal(p.priceOf({ mrp: "₹1,21,000" }).price, "₹1,21,000");
 });
 
+test("whole-page designs: the owner's order and hidden sections are kept and cleaned", async () => {
+  const a = await jiti.import("./site-advanced.ts");
+  assert.deepEqual(a.showroomOrder({}), ["quick", "models", "why", "gallery", "reviews", "visit", "faq", "talk"]);
+  // reviews moved above models; the sections it does not name keep their place
+  assert.deepEqual(a.showroomOrder({ order: ["quick", "reviews", "models"] }), ["quick", "reviews", "models", "why", "gallery", "visit", "faq", "talk"]);
+  assert.deepEqual(a.showroomOrder({ order: ["bestsellers", "cats"] }, a.STORE_SECTIONS).slice(0, 3), ["bestsellers", "cats", "occasions"]);
+  // saved through the editor → api/site/status → cleanParts: unknown keys out, an empty "hide" kept (it un-hides on the server)
+  assert.deepEqual(a.cleanParts({ header: "bar", hide: ["faq", "bogus", "faq"], order: ["talk", "x"] }), { header: "bar", hide: ["faq"], order: ["talk"] });
+  assert.deepEqual(a.cleanParts({ hide: [] }), { hide: [] });
+  assert.equal(a.cleanParts({ order: ["x"] }), undefined);
+});
+
 test("depth: sample reviews and sample products do not count; a map link alone is enough for 'where'", () => {
   const card = base([
     { id: "p", kind: "product", title: "", items: [{ name: "S", features: [], specs: [], sample: true }, { name: "S2", features: [], specs: [], sample: true }] },
