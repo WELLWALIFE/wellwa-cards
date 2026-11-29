@@ -72,7 +72,9 @@ Read this first. It is the state of the project on 12 Oct 2026, written for a se
    (card.botMenu, AI Training → "मेरा मेनू", "Shubhora वाला वापस"). Bridge reads it on its 5-minute refresh; card chat at once.
    Single services in the facts and the menu (owner chose the example prices): WhatsApp AI ₹1,499, CRM ₹999, posters + auto-post
    ₹1,499, Google reviews ₹699 a month; Growth Plan ₹2,999 = all + broadcasts + monthly report.
-   29 Nov 2026 (NOT DEPLOYED yet; owner's "haan, go"): (a) FIX — owner's test: a "Hi" on a chat that had started earlier got an
+   29 Nov 2026 (DEPLOYED the same day on the owner's "haan, deploy karo"; live: app + bridge restarted 07:02 UTC on the new
+   code, all 4 numbers reconnected, /api/health 200, /api/shubhora/menu {} = built-in, editor words in the build; the
+   logged-in editors not opened live yet): (a) FIX — owner's test: a "Hi" on a chat that had started earlier got an
    AI answer, so 1–6 all went to the AI, which wrote its own text without the plan video and PDF. Now a bare number (1–9, ६,
    6️⃣) is the menu choice unless our last message asked a question (shubhora-agent.mjs step 5). (b) Menu shaping, partner
    (AI Training → मेरा मेनू) and Super Admin alike, one shared editor src/components/menu-builder.tsx: rename / rewrite /
