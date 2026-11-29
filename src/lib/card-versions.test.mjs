@@ -1,0 +1,62 @@
+// Run: node --test src/lib/card-versions.test.mjs
+// Round 1 of docs/website-framework.md: what a restore writes back, and the website's depth checks (the editor's "Next:" line).
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createJiti } from "jiti";
+const jiti = createJiti(import.meta.url, { alias: { "@": new URL("..", import.meta.url).pathname } });
+const v = await jiti.import("./card-versions.ts");
+const q = await jiti.import("./site-quality.ts");
+
+test("restore: the old card comes back, but the link, the 24-hour wait and Premium's expiry stay as they are now", () => {
+  const now = { id: "c1", username: "vipin-new", name: "Vipin", site: { readyAt: "2026-12-01", advancedOn: false, hero: { headline: "Now" } } };
+  const old = { id: "c1", username: "vipin-old", name: "Vipin Thakkar", site: { advancedOn: true, liveToldAt: "2026-11-01", hero: { headline: "Before" } } };
+  const r = v.restoreData(now, old);
+  assert.equal(r.name, "Vipin Thakkar");
+  assert.equal(r.site.hero.headline, "Before");
+  assert.equal(r.username, "vipin-new", "a renamed link keeps working");
+  assert.equal(r.site.readyAt, "2026-12-01");
+  assert.equal(r.site.liveToldAt, undefined, "a server field that is gone now does not come back");
+  assert.equal(r.site.advancedOn, false, "an old version never switches a lapsed Premium website back on");
+  const on = v.restoreData({ ...now, site: { advancedOn: true } }, { ...old, site: { advancedOn: false } });
+  assert.equal(on.site.advancedOn, false, "the owner's own old 'off' is kept");
+});
+
+test("version summary: pages, items, design, banner line", () => {
+  const s = v.versionSummary({ pages: [{ slug: "home", blocks: [{ kind: "product", items: [{}, {}] }] }, { slug: "x", hidden: true, blocks: [{ kind: "product", items: [{}] }] }],
+    site: { advanced: { archetype: "The Showroom" }, hero: { slides: [{ headline: "Ride electric" }] } } });
+  assert.deepEqual(s, { pages: 1, items: 2, design: "The Showroom", headline: "Ride electric" });
+  assert.deepEqual(v.versionSummary(null), { pages: 0, items: 0, design: "", headline: "" });
+});
+
+const base = (blocks, extra = {}) => ({ name: "Vipin", about: "", links: [], seo: { categoryKey: "auto" }, pages: [{ slug: "home", blocks }], ...extra });
+const product = (n, priced) => ({ id: "p", kind: "product", title: "Models", items: Array.from({ length: n }, (_, i) => ({ name: `M${i}`, features: [], specs: [], ...(i < priced ? { price: "₹1,00,000" } : {}) })) });
+
+test("depth: Vipin's site — prices on one model of five, no map, no reviews, few photos, no hours, a short about", () => {
+  const notes = q.siteDepth(base([product(5, 1), { id: "l", kind: "location", title: "Visit", address: "Rewari" }, { id: "g", kind: "gallery", title: "", images: [{ url: "a" }, { url: "b" }, { url: "c" }] }]));
+  const parts = notes.map((n) => n.part);
+  assert.deepEqual(parts, ["where", "products", "reviews", "photos", "where", "about"]);
+  assert.match(notes[1].en, /^4 of 5 products have no price/);
+  assert.match(notes[2].hi, /कोई customer review नहीं/);
+});
+
+test("depth: a full website has nothing to say", () => {
+  const card = base([
+    product(3, 3),
+    { id: "l", kind: "location", title: "", address: "Shop 4, Delhi Road, Rewari", mapUrl: "https://maps.app.goo.gl/x" },
+    { id: "h", kind: "hours", title: "", rows: [{ day: "Mon-Sat", time: "10-8" }] },
+    { id: "t", kind: "testimonials", title: "", items: [1, 2, 3].map((i) => ({ name: `C${i}`, text: "Good service", rating: 5 })) },
+    { id: "g", kind: "gallery", title: "", images: [1, 2, 3, 4].map((i) => ({ url: `u${i}` })) },
+  ], { about: "Authorised Chitraka EV dealer in Rewari since 2019. We sell, service and rent electric scooters, with test rides at the showroom and home delivery in Rewari and nearby towns for every model." });
+  assert.deepEqual(q.siteDepth(card), []);
+});
+
+test("depth: sample reviews and sample products do not count; a map link alone is enough for 'where'", () => {
+  const card = base([
+    { id: "p", kind: "product", title: "", items: [{ name: "S", features: [], specs: [], sample: true }, { name: "S2", features: [], specs: [], sample: true }] },
+    { id: "t", kind: "testimonials", title: "", items: [{ name: "x", text: "y", rating: 5, sample: true }] },
+  ], { links: [{ type: "location", value: "https://maps.app.goo.gl/x" }] });
+  const parts = q.siteDepth(card).map((n) => n.part);
+  assert.ok(!parts.includes("products"), "sample items are not the owner's products");
+  assert.ok(parts.includes("reviews"));
+  assert.equal(parts.filter((p) => p === "where").length, 1, "only the hours are missing");
+});

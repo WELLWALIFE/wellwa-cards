@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Minus, Plus } from "lucide-react";
 import type { AdvItem, AdvancedSpec } from "@/lib/site-advanced";
+import type { ProductItem } from "@/lib/types";
 import { catalogLabel, recipeFor } from "@/lib/site-recipes";
 import { Pic } from "@/components/pic";
 import { Icon, iconFor, type IconName } from "@/components/site-icons";
@@ -250,6 +251,26 @@ function Highlights({ feats, x, id, title }: { feats: string[]; x: AdvCtxPlus; i
   );
 }
 
+/** The colours / sizes an item comes in (ProductItem.variants): a swatch for a colour, the variant's own price when it has one. */
+function Variants({ it, x }: { it: ProductItem; x: AdvCtxPlus }) {
+  const list = (it.variants ?? []).filter((v) => v.name?.trim()).slice(0, 8);
+  if (!list.length) return null;
+  const colours = list.some((v) => /^#[0-9a-f]{6}$/i.test(v.color ?? ""));
+  return (
+    <div className="pd-vars">
+      <p className="pd-vars-k">{colours ? x.ui(`${list.length} colours`, `${list.length} रंग`) : x.ui("Available in", "इनमें मिलता है")}</p>
+      <ul>
+        {list.map((v, i) => (
+          <li key={i}>
+            {/^#[0-9a-f]{6}$/i.test(v.color ?? "") && <span className="pd-sw" style={{ background: v.color }} aria-hidden="true" />}
+            <span>{x.t(v.name)}</span>{v.price?.trim() && <b>{v.price.trim()}</b>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function Specs({ specs, x, id, title, tiles = false }: { specs: { label: string; value: string }[]; x: AdvCtxPlus; id: string; title: string; tiles?: boolean }) {
   if (!specs.length) return null;
   return (
@@ -451,6 +472,7 @@ function Shop({ c, x, item, entry, label, photos, pr, feats, specs, word, cat, w
               <p className="kicker">{x.t(it.category || entry?.label || word)}</p>
               <h1 id="pd-title" className="pd-title">{label}</h1>
               <PriceBlock pr={pr} x={x} />
+              <Variants it={it} x={x} />
               {it.desc && <p className="pd-desc">{x.t(it.desc)}</p>}
               {wantQty && <Qty v={o.qty} set={o.setQty} x={x} total={o.total} />}
               <Acts x={x} c={c} it={it} cat={cat} link={o.link} label={label} share={`${label} — ${c.name}`} />
@@ -559,6 +581,7 @@ function Offer({ c, x, item, entry, label, photos, pr, feats, specs, word, cat, 
               <p className="kicker">{x.t(it.category || (item.kind === "service" ? c.trade : word))}</p>
               <h1 id="pd-title" className="pd-title">{label}</h1>
               {it.desc && <p className="pd-desc">{x.t(it.desc)}</p>}
+              <Variants it={it} x={x} />
               {it.badge && <p className="pd-offer-badge">{x.t(it.badge)}</p>}
             </div>
             <aside className="pd-ticket" aria-label={x.ui("Price and booking", "दाम और बुकिंग")}>
@@ -654,6 +677,12 @@ export const PRODUCT_CSS = `
 .pd-title{font-family:var(--font-display);font-weight:var(--display-w);font-size:clamp(2.1rem,5vw,3.9rem);line-height:1.02;letter-spacing:var(--display-tr);text-wrap:balance;overflow-wrap:anywhere;margin:0}
 .site:lang(hi) .pd-title{line-height:1.25;letter-spacing:0;font-weight:var(--display-w-hi)}
 .pd .kicker{margin:0}
+.pd-vars{display:flex;flex-direction:column;gap:8px}
+.pd-vars-k{margin:0;font-size:13px;font-weight:600;color:var(--muted)}
+.pd-vars ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.pd-vars li{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border:1px solid var(--line,rgba(0,0,0,.12));border-radius:999px;font-size:13px}
+.pd-vars li b{font-weight:600}
+.pd-sw{width:16px;height:16px;border-radius:999px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.18);flex:none}
 .pd-desc{margin:0;font-size:var(--t-sub);line-height:1.6;color:var(--muted);text-wrap:pretty;max-width:54ch}
 .pd-h{font-family:var(--font-text);font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:0 0 var(--s4);display:flex;align-items:center;gap:var(--s3)}
 .pd-h::after{content:"";flex:1;height:1px;background:var(--line)}

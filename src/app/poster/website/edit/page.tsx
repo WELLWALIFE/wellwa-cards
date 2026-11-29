@@ -3,7 +3,7 @@
 // sections (order, show/hide, trust facts) and the pages shown — with a live desktop preview above the controls.
 // Everything here changes card.site.* only; the phone card, the pages and their text are untouched (those are
 // edited in the full editor). One Save writes it all through PATCH /api/site/status.
-import { checkSite } from "@/lib/site-quality";
+import { checkSite, siteDepth } from "@/lib/site-quality";
 import { isShubhoraSellerCard, sellerBaked, withoutFreeCard } from "@/lib/shubhora-page";
 import { Children, Fragment, isValidElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -30,9 +30,10 @@ import { DomainConnect } from "@/components/domain-connect";
 import { usePlan } from "@/lib/plan";
 import { EmbedPane } from "@/components/poster/embed-pane";
 import { EditFocus } from "@/components/poster/edit-focus";
-import { completeness, partFor, partState } from "@/lib/edit-status";
+import { PART_NAME, completeness, partFor, partState } from "@/lib/edit-status";
 import { editHref, partParam, rememberEdit } from "@/lib/edit-nav";
 import { useEditHistory } from "@/lib/use-edit-history";
+import { VersionHistory } from "@/components/poster/version-history";
 import { type Scope } from "@/components/poster/edit-parts";
 import { AdvancedEntry } from "@/components/poster/advanced-entry";
 import { homeSections, sectionLabel, trustFacts, isEmptyBlock } from "@/lib/site-home";
@@ -1128,7 +1129,9 @@ export default function WebsiteEditPage() {
           </div>
           <button type="button" onClick={history.undo} disabled={!history.canUndo} aria-label="Undo" title="Undo" className={TB}><Undo2 className="h-4 w-4" /></button>
           <button type="button" onClick={history.redo} disabled={!history.canRedo} aria-label="Redo" title="Redo" className={TB}><Redo2 className="h-4 w-4" /></button>
-          <span className={`hidden whitespace-nowrap text-[12px] font-medium xl:inline ${unsaved ? "text-[#b45309]" : "text-muted"}`}>{busy === "save" ? "Saving…" : unsaved ? "Unsaved changes" : "All changes saved"}</span>
+          <span className={`hidden whitespace-nowrap text-[12px] font-medium xl:inline ${unsaved ? "text-[#b45309]" : "text-muted"}`}>{busy === "save" ? "Saving…" : unsaved ? (hi ? "Draft · अभी website पर नहीं" : "Draft · not on the website yet") : (hi ? "Website पर live ✓" : "Live on the website ✓")}</span>
+          {/* Every earlier version of the card and website, kept by the database (0102) — the undo that outlives this page. */}
+          {s.hasCard && <VersionHistory cardId={s.cardId} hi={hi} disabled={unsaved || busy === "save"} onRestored={() => { setUndo(null); void load(s.cardId).then(() => say("save", hi ? "✅ पुराना version वापस आ गया — आज वाला भी “पुराने versions” में रखा है।" : "✅ The earlier version is back — today's is kept under Earlier versions.", false)); }} className={TB} />}
           {undo && !unsaved && <button type="button" onClick={() => void save(undo)} className={TBW.replace("inline-flex", "hidden sm:inline-flex")} title="Put back the website as it was before the last Save"><RotateCcw className="h-3.5 w-3.5" /> <span className="hidden xl:inline">Undo save</span></button>}
           <a href={unsaved ? `/preview/site?k=${PREVIEW_KEY}` : liveUrl} target="_blank" rel="noreferrer" className={TBW.replace("inline-flex", "hidden sm:inline-flex")} title="View site"><ExternalLink className="h-3.5 w-3.5" /> <span className="hidden xl:inline">View site</span></a>
           <button type="button" onClick={doSave} disabled={!unsaved || busy === "save"} className="h-9 shrink-0 rounded-lg bg-brand px-4 text-sm font-bold text-white shadow-sm transition hover:brightness-110 shadow-[0_2px_6px_rgba(16,24,40,0.25)] disabled:opacity-40 disabled:shadow-none">{busy === "save" ? "Saving…" : "Save"}</button>
@@ -1307,7 +1310,15 @@ export default function WebsiteEditPage() {
             (b.kind === "product" && b.items.length > 0 && !b.items.some((x) => x.imageUrl || x.images?.length)) ||
             // only a section the design draws as tiles: numbered steps ("How to shop") need no photo
             (!!adv && b.kind === "services" && homeRows.find((r) => r.blk === b.id)?.sec === "services" && b.items.length > 0 && !b.items.some((x) => x.imageUrl))));
-          const toFix = comp.empty.length + todo.length + bare.length;
+          // What a complete business website has and this one lacks (prices, a map, reviews, photos, hours, about) — the part already
+          // counted as empty above is not said twice. Round 1 of docs/website-framework.md.
+          const depth = siteDepth(card).filter((n) => !n.part || !comp.empty.includes(n.part));
+          const toFix = comp.empty.length + todo.length + bare.length + depth.length;
+          // The single most useful next step, said on the closed line (owner, 29 Nov 2026: "site score — agla kya bharna hai").
+          const next: { text: string; part?: string; blockId?: string } | null = comp.empty[0] ? { text: hi ? `${PART_NAME[comp.empty[0]]?.[1] ?? comp.empty[0]} खाली है` : `${PART_NAME[comp.empty[0]]?.[0] ?? comp.empty[0]} is empty`, part: comp.empty[0] }
+            : depth[0] ? { text: hi ? depth[0].hi : depth[0].en, part: depth[0].part }
+            : todo[0] ? { text: hi ? todo[0].hi : todo[0].en, part: todo[0].part, blockId: todo[0].blockId }
+            : null;
           const FIX = "shrink-0 rounded-lg border border-border px-2.5 py-1 text-[12px] font-semibold text-brand-ink hover:bg-surface2";
           return (
             <section className="rounded-2xl border border-border bg-surface shadow-[0_1px_2px_rgba(16,24,40,0.06),0_12px_28px_-10px_rgba(16,24,40,0.18)]">
@@ -1317,10 +1328,18 @@ export default function WebsiteEditPage() {
                 <span className={`whitespace-nowrap text-[12px] font-semibold ${toFix ? "text-[#b45309]" : "text-good"}`}>{toFix ? `${toFix} to fix` : "All good"}</span>
                 {toFix > 0 && <ChevronDown className={`h-4 w-4 text-muted transition-transform ${healthOpen ? "rotate-180" : ""}`} />}
               </button>
+              {next && !healthOpen && (
+                <div className="flex items-center gap-2 border-t border-border px-3.5 py-2 text-[12.5px]">
+                  <span className="shrink-0 font-bold text-brand-ink">{hi ? "अगला:" : "Next:"}</span>
+                  <span className="min-w-0 flex-1 truncate text-ink">{next.text}</span>
+                  <button type="button" onClick={() => { if (next.blockId) sheetOpen("text", next.blockId); else if (next.part) openPart(next.part); }} className={FIX}>{hi ? "भरें" : "Fix"}</button>
+                </div>
+              )}
               {healthOpen && toFix > 0 && (
                 <ul className="space-y-2 border-t border-border px-3.5 py-3">
                   {comp.empty.map((k) => <li key={k} className="flex items-center gap-2 text-[13px]"><span className="min-w-0 flex-1"><span className="font-semibold">{LABEL[k]?.[0] ?? k}</span> is empty</span><button type="button" onClick={() => openPart(k)} className={FIX}>Fix</button></li>)}
                   {bare.map((b) => <li key={b.id} className="flex items-center gap-2 text-[13px]"><span className="min-w-0 flex-1"><span className="font-semibold">{("title" in b && b.title?.trim()) || KIND_NAME[b.kind]}</span> has no photos — the website shows letters instead</span><button type="button" onClick={() => { if (b.kind === "product") openPart("products"); else sheetOpen("text", b.id); }} className={FIX}>Add photos</button></li>)}
+                  {depth.map((n, j) => <li key={`d${j}`} className="flex items-start gap-2 text-[13px]"><span className="min-w-0 flex-1">{hi ? n.hi : n.en}</span>{n.part && <button type="button" onClick={() => openPart(n.part!)} className={FIX}>Fix</button>}</li>)}
                   {todo.map((n, j) => <li key={j} className="flex items-start gap-2 text-[13px]"><span className="min-w-0 flex-1"><span className="font-semibold">{n.page}:</span> {n.en}</span>{(n.blockId || n.part) && <button type="button" onClick={() => { if (n.blockId) sheetOpen("text", n.blockId); else if (n.part) openPart(n.part); }} className={FIX}>Fix</button>}</li>)}
                 </ul>
               )}

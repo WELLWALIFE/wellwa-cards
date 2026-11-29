@@ -89,6 +89,63 @@ function hasPicture(b: CardBlock): boolean {
 
 const title = (b: CardBlock) => ("title" in b ? (b.title ?? "").trim() : "");
 
+/**
+ * How full the website is, beyond "is each part there" (edit-status.ts completeness): what a visitor expects of a complete
+ * business website and finds missing (round 1 of docs/website-framework.md, owner 29 Nov 2026 — Vipin's site had a price on one
+ * model of five, no address on a map, no reviews). Most useful first; the editor's health line shows the first as "Next:".
+ */
+export function siteDepth(card: Card): QualityNote[] {
+  const out: QualityNote[] = [];
+  const hiddenPages = new Set(card.site?.hidden ?? []);
+  const pages = (card.pages ?? []).filter((p) => !p.hidden && !hiddenPages.has(p.slug));
+  const blocks = pages.flatMap((p) => p.blocks ?? []);
+  const personal = card.seo?.categoryKey === "personal";
+  const loc = blocks.find(isLoc);
+  const mapped = !!loc?.mapUrl || (card.links ?? []).some((l) => l.type === "location" && l.value?.trim());
+  if (!personal && (!loc || !loc.address?.trim() || townOnly(loc.address)) && !mapped) out.push({
+    level: "todo", page: "Website", part: "where",
+    en: "No full address or map link: customers cannot find the way, and Google shows you lower nearby.",
+    hi: "पूरा पता या नक्शे का link नहीं है: ग्राहक रास्ता नहीं ढूँढ पाते, और Google आस-पास वालों में नीचे दिखाता है।",
+  });
+  else if (!personal && loc && !loc.mapUrl && !mapped) out.push({
+    level: "todo", page: "Website", part: "where",
+    en: "Add your Google Maps link — the “Directions” button appears with it.",
+    hi: "अपना Google Maps link जोड़ें — उसी से “रास्ता देखें” बटन बनता है।",
+  });
+  const items = blocks.flatMap((b) => (b.kind === "product" ? b.items.filter((i) => !i.sample) : []));
+  const noPrice = items.filter((i) => !(i.price ?? "").trim() && !(i.mrp ?? "").trim());
+  if (items.length >= 2 && noPrice.length > 0 && noPrice.length >= items.length / 3) out.push({
+    level: "todo", page: "Website", part: "products",
+    en: `${noPrice.length} of ${items.length} products have no price. A price (or "from ₹…") brings far more enquiries.`,
+    hi: `${items.length} में से ${noPrice.length} products पर दाम नहीं है। दाम (या “₹… से शुरू”) लिखने से enquiry कहीं ज़्यादा आती हैं।`,
+  });
+  const reviews = blocks.flatMap((b) => (b.kind === "testimonials" ? b.items.filter((r) => !r.sample && r.text?.trim()) : []));
+  if (!personal && reviews.length < 3) out.push({
+    level: "todo", page: "Website", part: "reviews",
+    en: reviews.length ? `Only ${reviews.length} review${reviews.length === 1 ? "" : "s"}. Three or more real reviews make people trust you.` : "No customer reviews yet. Three real reviews make people trust you.",
+    hi: reviews.length ? `सिर्फ़ ${reviews.length} review। तीन या ज़्यादा असली reviews से लोग भरोसा करते हैं।` : "अभी कोई customer review नहीं है। तीन असली reviews से लोग भरोसा करते हैं।",
+  });
+  const photos = blocks.reduce((n, b) => n + (b.kind === "gallery" || b.kind === "carousel" ? b.images.length : 0), 0);
+  if (photos < 4) out.push({
+    level: "todo", page: "Website", part: "photos",
+    en: `${photos ? `Only ${photos} photo${photos === 1 ? "" : "s"}` : "No photos"} of your place and work. Four or more real ones show you are real.`,
+    hi: `${photos ? `आपकी जगह और काम की सिर्फ़ ${photos} photo` : "आपकी जगह और काम की कोई photo नहीं"}। चार या ज़्यादा असली photos से भरोसा बनता है।`,
+  });
+  const hours = blocks.some((b) => b.kind === "hours" && b.rows.length > 0);
+  if (!personal && !hours) out.push({
+    level: "todo", page: "Website", part: "where",
+    en: "No opening hours — visitors do not know when to come or call.",
+    hi: "खुलने का समय नहीं है — लोगों को पता नहीं कब आएँ या फ़ोन करें।",
+  });
+  const about = (card.about ?? "").trim() || blocks.map((b) => (b.kind === "about" ? (b.body ?? "") : "")).join(" ").trim();
+  if (words(about) < 25) out.push({
+    level: "todo", page: "Website", part: "about",
+    en: "The “about us” is very short. Two or three lines on who you are and since when build trust.",
+    hi: "“हमारे बारे में” बहुत छोटा है। आप कौन हैं और कब से, इस पर 2-3 लाइनें भरोसा बनाती हैं।",
+  });
+  return out;
+}
+
 export function checkSite(card: Card): QualityNote[] {
   const out: QualityNote[] = [];
   const hiddenPages = new Set(card.site?.hidden ?? []);

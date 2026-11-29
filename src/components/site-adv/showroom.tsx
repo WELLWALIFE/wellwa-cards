@@ -204,6 +204,10 @@ function ModelCard({ s, it, big = false, shared }: { s: S; it: AdvItem; big?: bo
       </a>
       <div className="sr-model-txt">
         <h3>{x.t(it.item.name)}</h3>
+        {(() => {
+          const sw = (it.item.variants ?? []).filter((v) => /^#[0-9a-f]{6}$/i.test(v.color ?? "")).slice(0, 6);
+          return sw.length > 1 ? <p className="sr-sws" aria-label={x.ui(`${sw.length} colours`, `${sw.length} रंग`)}>{sw.map((v, i) => <span key={i} title={v.name} style={{ background: v.color }} />)}<small>{x.ui(`${sw.length} colours`, `${sw.length} रंग`)}</small></p> : null;
+        })()}
         {line && <p className="sr-model-line">{x.t(line)}</p>}
         {price ? <p className="sr-model-price"><span>{x.ui("Price", "प्राइस")}</span> <b>{price}</b>{mrp && mrp !== price ? <s>{mrp}</s> : null}</p>
           : mrp ? <p className="sr-model-price"><span>MRP</span> <b>{mrp}</b></p> : null}
@@ -436,6 +440,9 @@ export const SHOWROOM_CSS = `
 .sr-model-big .sr-model-btns{grid-row:1/4;grid-column:2}
 .sr-model h3{font:500 24px/1.2 var(--font-display);margin:0}
 .sr-model-big h3{font-size:clamp(26px,3vw,34px)}
+.sr-sws{display:flex;align-items:center;gap:6px;margin:8px 0 0}
+.sr-sws span{width:14px;height:14px;border-radius:999px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.2)}
+.sr-sws small{margin-left:4px;font-size:12px;color:var(--mu)}
 .sr-model-line{margin:6px 0 0;color:var(--mu);font-size:15px}
 .sr-model-price{margin:10px 0 0;font-size:15px;color:var(--mu)}
 .sr-model-price b{color:var(--ink);font-size:20px;font-weight:600;margin-left:4px}

@@ -5,7 +5,23 @@ Read this first. It is the state of the project on 12 Oct 2026, written for a se
 ## NEXT BIG PIECE OF WORK (29 Nov 2026): one website framework for every business
 Plan only, nothing built: **docs/website-framework.md** — content / modules / designs kept apart, eight design families,
 an editor that matches the page (draft / publish, undo, Site score), photos, Google, owner's numbers, in eight rounds.
-Waiting on the owner: the top 3–4 trades, and a yes for round 1.
+Waiting on the owner: the top 3–4 trades.
+**Round 1 built (29 Nov 2026, NOT DEPLOYED; migration 0102 NOT run yet):**
+- Versions: `supabase/migrations/0102_card_versions.sql` — table card_versions + BEFORE UPDATE trigger on cards that stores the
+  OLD data whenever `data` changes (every writer at once: publishCard, /api/site/status, AI, cron, admin); a burst of saves keeps
+  one version (2-minute window), 40 per card. `GET/POST /api/card/versions` lists / restores (src/lib/card-versions.ts
+  restoreData keeps the link, readyAt / advancedReadyAt / liveToldAt and an expired Premium's advancedOn:false). Website editor
+  top bar: a clock button "Earlier versions" (src/components/poster/version-history.tsx). Before the migration runs the sheet
+  says so and nothing breaks.
+- Draft / publish: the website editor already held every change (its own and the embedded screens') until Save; only its words
+  changed: "Draft · not on the website yet" / "Live on the website ✓". No separate draft store was built.
+- Item fields: ProductItem.variants ({name, color?, price?}, up to 8) — edited in components/editor/block-editor.tsx
+  ("Colours / sizes it comes in"), drawn as chips on the product page (site-adv/product.tsx Variants) and swatches on a
+  Showroom model card. syncProductsToCard keeps them (it spreads the old item). Specs existed already.
+- Site score: the editor's existing health line ("N% ready · N to fix") now also counts siteDepth (src/lib/site-quality.ts:
+  full address / map link, prices on products, ≥3 real reviews, ≥4 photos, hours, about ≥25 words) and shows "Next: …" with
+  a Fix button on the closed line. Tests: src/lib/card-versions.test.mjs (5). Checked locally: swatches and product-page
+  chips on Vipin's card with sample colours. NOT checked: the logged-in editor (versions button, Next line), a real restore.
 
 ## NOW: the project runs on the Windows laptop (28 Nov 2026) — read this before "Where things are"
 - Machine: Windows laptop `nitin-omnibook`, Ubuntu (WSL), Node 22 (nvm). The Mac no longer deploys (its server key was removed).

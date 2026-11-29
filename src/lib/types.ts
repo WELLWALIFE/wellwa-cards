@@ -79,6 +79,14 @@ export interface SpecRow {
   value: string; // e.g. "7", "8.5–10.5", "5 years"
 }
 
+/** One colour / size / model of an item (round 1 of docs/website-framework.md, 29 Nov 2026): its name, a colour swatch (#rrggbb) for
+ *  a colour, and its own price when it costs differently. */
+export interface ItemVariant {
+  name: string;
+  color?: string;
+  price?: string;
+}
+
 // A full product entry for a professional product page.
 export interface ProductItem {
   name: string;
@@ -92,6 +100,8 @@ export interface ProductItem {
   specs: SpecRow[];    // technical specification rows
   ctaLabel?: string;   // button text, e.g. "Book demo", "Order on WhatsApp"
   category?: string;   // the kind of thing it is ("Barfi", "Sofas") — the website's category tabs, from six products up
+  /** Colours / sizes / models it comes in (up to 8), shown as chips on its page and as swatches on a model card. */
+  variants?: ItemVariant[];
   /** A sample item put in by the build because the owner has no products yet (owner, 14 Nov 2026: "dummy lagao, user ko final website
    *  dikhni chahiye"): the trade's usual item with a stock photo of it and no price. It goes the moment the owner adds a product of their
    *  own (card-personalize.ts syncProductsToCard), and is never listed as a product for Google (lib/seo.ts). */
