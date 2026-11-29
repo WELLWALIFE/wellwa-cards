@@ -6,7 +6,12 @@ Read this first. It is the state of the project on 12 Oct 2026, written for a se
 Plan only, nothing built: **docs/website-framework.md** — content / modules / designs kept apart, eight design families,
 an editor that matches the page (draft / publish, undo, Site score), photos, Google, owner's numbers, in eight rounds.
 Waiting on the owner: the top 3–4 trades.
-**Round 1 built (29 Nov 2026, NOT DEPLOYED; migration 0102 NOT run yet):**
+**Round 1 DEPLOYED 29 Nov 2026 18:25 UTC** on the owner's yes, after the owner ran migration **0102**. First build stopped on a
+stale `.next/dev/types/validator.ts` (dev-server cache; nothing uploaded) — removed `.next/dev`, second run ✓. Live: /api/health,
+Vipin's site and the editor 200; /api/card/versions 401 without sign-in; in the editor (admin view of @VipinThakkar) the clock
+button opens "Earlier versions" with "No earlier version yet" (so the table exists), status reads "Live on the website ✓", the
+health line shows "Next: Timings & address is empty". A real restore not tried yet.
+**Round 1 contents:**
 - Versions: `supabase/migrations/0102_card_versions.sql` — table card_versions + BEFORE UPDATE trigger on cards that stores the
   OLD data whenever `data` changes (every writer at once: publishCard, /api/site/status, AI, cron, admin); a burst of saves keeps
   one version (2-minute window), 40 per card. `GET/POST /api/card/versions` lists / restores (src/lib/card-versions.ts
