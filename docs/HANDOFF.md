@@ -128,7 +128,9 @@ Read this first. It is the state of the project on 12 Oct 2026, written for a se
    time the app asks /api/wa (any screen's status bar). tsc, eslint, 59 bridge tests pass; not run against live Razorpay; no
    `next build` run here (deploy.sh builds).
    tsc, eslint, bridge tests (57) pass; the admin and AI Training screens were not opened in a browser.
-8b. Website "Install app" button, as near one tap as each phone allows (29 Nov 2026, NOT DEPLOYED yet; owner: "button dabane par
+8b. Website "Install app" button, as near one tap as each phone allows (DEPLOYED 29 Nov 2026 10:16 UTC on the owner's "haan, deploy
+   karo"; live: /api/health 200, Vipin's site 200, its manifest unchanged on shubhora.com (scope /c/vipin-thakkar), the new code in
+   the build; the own-domain manifest was not checked live — no own-domain Premium site known at hand; owner: "button dabane par
    direct app install honi chahiye — Android aur iPhone alag, koshish karo one tap"). src/components/site-adv/install-app.tsx:
    Android Chrome: the browser's install box; a tap before Chrome has it ready waits up to 4 s, then a picture guide (⋮ → Install).
    Android inside WhatsApp / Instagram / Facebook: one tap opens the page in Chrome (intent://…;package=com.android.chrome;
