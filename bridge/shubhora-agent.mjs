@@ -1101,7 +1101,12 @@ export async function agentTurn(input) {
 
   // 5. A number (or option name) answering the menu or one of its answers. With the partner programme off the Direct Selling
   //    Plan is not on the menu, so "partner" / "plan" words go to the AI, whose first rule says this number has none.
-  if (choice && (menuLive || (!wa && fresh))) {
+  //    A bare number ("6", "६", "6️⃣") is a menu choice too in a running chat, unless our last message asked a question
+  //    (owner, 29 Nov 2026: a "Hi" in a chat that had started earlier got an AI answer, so 1–6 all went to the AI, which wrote
+  //    its own text and left out the plan video and the PDF).
+  const bareNumber = /^\s*[1-9१-९]\s*(?:️?⃣)?\s*[.)]?\s*$/u.test(String(text || ""));
+  const askedUs = !!lastBot && /[?？]\s*$/.test(String(lastBot.content || "").trim());
+  if (choice && (menuLive || (!wa && fresh) || (bareNumber && !askedUs))) {
     const item = items[choice - 1];
     if (item.call) {
       if (!wa) return done({ reply: callAskNumber(seller, lang === "en" ? "en" : "hi"), reason: `menu option ${choice} (talk to a person) → asked for the number` });

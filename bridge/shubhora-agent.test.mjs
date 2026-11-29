@@ -523,6 +523,22 @@ test("returning next day: no menu, continues from history", async () => {
   assert.doesNotMatch(r.out.reply, /1️⃣/);
 });
 
+test("returning chat: Hi → AI, then a bare number still gets the fixed answer with the plan video and the PDF", async () => {
+  const c = newConvo();
+  await say(c, "Hello");
+  await say(c, "Hi", { dt: 26 * H, answers: ["बढ़िया! बताइए, आज आपके बिज़नेस के लिए क्या मदद करूँ।"] });
+  const r = await say(c, "6");
+  assert.equal(r.calls.length, 0, "no AI: the fixed text goes out");
+  assert.match(r.out.reply, /प्लान का वीडियो \(हिंदी\): https:\/\/drive\.google\.com\//);
+  assert.match(r.out.reply, /\[MEDIA\] https:\/\/shubhora\.com\/api\/stock\/demo\/shubhora-presentation-2026-11\.pdf$/);
+  // our own question answered with a number is an answer, not a menu choice
+  const q = newConvo();
+  await say(q, "Hello");
+  await say(q, "kitni shops hain aapki", { dt: 26 * H, answers: ["अच्छा! आपकी कितनी दुकानें हैं?"] });
+  const r2 = await say(q, "2", { answers: ["बढ़िया, दो दुकानों के लिए…"] });
+  assert.equal(r2.calls.length, 1, "after our question, '2' goes to the AI");
+});
+
 test("custom software: no price, one quote line with an alert", async () => {
   const c = newConvo();
   const r = await say(c, "mujhe school ke liye app banwana hai", { answers: ["ज़रूर बन जाएगा! ऐप में क्या-क्या चाहिए — अटेंडेंस, फीस या रिज़ल्ट?"] });
@@ -595,7 +611,7 @@ test("follow-up: written by the AI in the contact's language, never a call; pers
   assert.match(k.calls[0].system, /Their V-Card is live/);
 });
 
-test("stage: option 6 marks the partner plan; another number after a fixed answer is that option; after an AI reply it is not", async () => {
+test("stage: option 6 marks the partner plan; another number is that option; after the AI's question it is an answer", async () => {
   const c = newConvo();
   await say(c, "Hi");
   await say(c, "6");
@@ -604,8 +620,12 @@ test("stage: option 6 marks the partner plan; another number after a fixed answe
   assert.equal(r.calls.length, 0, "the last answer ended with '0 = मेनू', so 1 is the website option");
   assert.match(r.out.reply, /^आपकी अपनी वेबसाइट और डिजिटल V-Card/);
   await say(c, "kirana hai", { answers: ["किराना के लिए रेट लिस्ट और WhatsApp ऑर्डर बटन बढ़िया रहेगा।"] });
+  r = await say(c, "2");
+  assert.equal(r.calls.length, 0, "a bare number after a statement is the menu (owner, 29 Nov 2026)");
+  assert.match(r.out.reply, /^Growth Plan/);
+  await say(c, "kitne product daal sakte hain", { answers: ["जितने चाहें! शुरुआत कितने प्रोडक्ट से करेंगे?"] });
   r = await say(c, "2", { answers: ["जी, 2 प्रोडक्ट से भी शुरू कर सकते हैं।"] });
-  assert.equal(r.calls.length, 1, "the last message is the AI's, so the AI reads the chat");
+  assert.equal(r.calls.length, 1, "our last message asked a question, so '2' is its answer: the AI reads the chat");
 });
 
 test("0 brings the menu back; 7 tells the partner (WhatsApp) or asks for the number (website)", async () => {
