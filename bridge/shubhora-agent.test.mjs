@@ -752,6 +752,14 @@ test("welcome line and photo, the partner's own 'talk to a person' line, languag
   const mir = { ...ctx, card: { ...card, botRules: { lang: "mirror" } } };
   assert.match((await agentTurn({ channel: "whatsapp", text: "Hi", history: [], state: {}, contact: {}, ctx: mir, now: T0, complete: fakeModel("x").complete })).reply, /^नमस्ते जी/);
   assert.equal((await agentTurn({ channel: "whatsapp", text: "What is the price of the website plan please", history: [], state: {}, contact: {}, ctx: mir, now: T0, complete: fakeModel("The Website Standard plan is ₹2,999 a year.").complete })).lang, "en");
+  // the customer's own language: Gujarati script → Gujarati, kept for a following "ok"; Roman Hindi → Hindi
+  const gu = await agentTurn({ channel: "whatsapp", text: "વેબસાઇટ નો ભાવ શું છે?", history: [], state: {}, contact: {}, ctx: mir, now: T0, complete: fakeModel("વેબસાઇટ Standard ₹2,999 વર્ષે છે.").complete });
+  assert.equal(gu.lang, "gu");
+  const ok = await agentTurn({ channel: "whatsapp", text: "ok", history: [{ role: "user", content: "વેબસાઇટ નો ભાવ શું છે?", at: T0 }, { role: "assistant", content: "વેબસાઇટ Standard ₹2,999 વર્ષે છે.", at: T0 }], state: gu.state, contact: {}, ctx: mir, now: T0 + 60_000, complete: fakeModel("સારું 🙏").complete });
+  assert.equal(ok.lang, "gu", "a short ok keeps the chat's language");
+  assert.equal((await agentTurn({ channel: "whatsapp", text: "website kitne ki hai", history: [], state: {}, contact: {}, ctx: mir, now: T0, complete: fakeModel("Website Standard ₹2,999 साल का है।").complete })).lang, "hi");
+  // without the choice, Gujarati still gets Hindi (the old way)
+  assert.equal((await agentTurn({ channel: "whatsapp", text: "વેબસાઇટ નો ભાવ શું છે?", history: [], state: {}, contact: {}, ctx, now: T0, complete: fakeModel("वेबसाइट ₹2,999 साल।").complete })).lang, "hi");
   // name and never-say reach the AI, on top of the playbook
   const m = fakeModel("जी, बताइए।");
   await agentTurn({ channel: "whatsapp", text: "delivery kab tak", history: [], state: {}, contact: {}, ctx: { ...ctx, card: { ...card, botRules: { name: "Priya", never: "Never promise a refund." } } }, now: T0, complete: m.complete });

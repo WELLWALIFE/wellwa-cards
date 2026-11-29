@@ -102,6 +102,14 @@ Read this first. It is the state of the project on 12 Oct 2026, written for a se
    shubhora.com/google-check?by=<card> ("talk to a person" is now 8; number words go up to 9). ai-messages.tsx takes
    part="first" | "later". Tests 42/42. Checked locally on a temporary copy of the page with a sample card (partner and
    other business): steps, auto-open, contents per kind. NOT checked: the real logged-in page, uploads, the WhatsApp test send.
+   Test note (DEPLOYED 29 Nov 2026 08:33 UTC on the owner's "haan, deploy karo"): the owner's menu test went to the linked
+   number's own "Message yourself" chat (no notification); the bridge now returns `to` and both test buttons say "…70333 वाले
+   WhatsApp में Message yourself chat खोलें" (poster-client sentToMeNote). Live: app + bridge restarted, 4 numbers back.
+   Customer's own language for a partner (NOT DEPLOYED yet; owner: "as per user feed language ka option nahi hai"): step 5
+   chip "Customer की भाषा में (गुजराती, मराठी, English…)" = botRules.lang "mirror"; the agent answers in the script the
+   customer writes (gu, mr, pa, bn, ta, te, kn, ml, or, hi) or English for real English sentences, a short "ok" keeps the
+   chat's language; Roman Hindi → Hindi. Fixed menu texts exist in hi / en only: other languages get the AI's own words.
+   Kept apart from the 08:33 deploy with git stash while it uploaded, then brought back.
 8. Single services sold alone (DEPLOYED 28 Nov 2026 on the owner's "ha karo", after the owner ran migration **0101** — columns,
    payment_requests.service and svc_ledger checked live; pages 200, no new app errors). Migration 0101: profiles.svc_{wa_ai,crm,posters,google}_until, payment_requests kind 'service' + `service`, svc_ledger, apply_service();
    the billing guard now also covers 0087's package / package_until (users could write those from the app before).

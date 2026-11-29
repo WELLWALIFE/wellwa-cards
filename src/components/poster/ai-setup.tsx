@@ -118,7 +118,7 @@ export function AiQuickSetup(props: P & { partner?: boolean }) {
   const t = r.tasks ?? {};
   const setTask = (k: "order" | "booking" | "callback") => tap({ ...r, tasks: { ...t, [k]: t[k] === false } });
   const LANGS: [NonNullable<BotRules["lang"]>, string, string][] = partner
-    ? [["hi", "Hindi for everyone", "सबसे हिंदी में"], ["mirror", "English to those who write English", "English लिखने वाले से English"], ["en", "English for everyone", "सबसे English में"]]
+    ? [["hi", "Hindi for everyone", "सबसे हिंदी में"], ["mirror", "The customer's language (Gujarati, Marathi, English…)", "Customer की भाषा में (गुजराती, मराठी, English…)"], ["en", "English for everyone", "सबसे English में"]]
     : [["hi", "Hindi for everyone", "सबसे हिंदी में"], ["mirror", "The customer's language", "Customer की भाषा में"], ["en", "English", "English"], ["hinglish", "Hinglish (Roman letters)", "Hinglish (Roman में)"]];
   const cur = partner && r.lang === "hinglish" ? "hi" : r.lang ?? "hi";
   return (

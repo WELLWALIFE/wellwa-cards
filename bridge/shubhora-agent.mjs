@@ -1077,12 +1077,18 @@ export async function agentTurn(input) {
   // A number answers the menu while the last thing we sent is the menu or one of its fixed answers (they end "0 = मेनू").
   const menuLive = !!lastBot && (MENU_MARK.test(lastBot.content || "") || FOOT_MARK.test(lastBot.content || "")) && (!lastBot.at || now - lastBot.at < 7 * DAY);
   const L = replyLanguage(text, state);
-  // The partner's own choice (card.botRules.lang, AI Training): "en" = English for everyone, "mirror" = English to a customer
-  // who writes real English sentences; otherwise Hindi as always. A customer who asks for a language still gets that one.
+  // The partner's own choice (card.botRules.lang, AI Training): "en" = English for everyone; "mirror" = the customer's own
+  // language — the script they write in (Gujarati, Marathi, Punjabi, Bengali, Tamil, Telugu, Kannada, Malayalam, Odia, Hindi)
+  // or English when they write real English sentences; a short "ok" / number keeps the language the chat is in (owner, 29 Nov
+  // 2026: "as per user feed language ka option nahi hai"). Otherwise Hindi as always. A customer who asks for a language
+  // still gets that one.
   if (!L.explicit) {
     const pref = ctx.card?.botRules?.lang;
     if (pref === "en") L.code = "en";
-    else if (pref === "mirror" && (looksEnglish(text) || (state.lang === "en" && !scriptLanguage(text) && !isRomanHindi(text)))) L.code = "en";
+    else if (pref === "mirror") {
+      const seen = scriptLanguage(text) || (looksEnglish(text) ? "en" : isRomanHindi(text) ? "hi" : "");
+      L.code = seen || (state.lang && LANG_NAMES[state.lang] ? state.lang : "hi");
+    }
   }
   const lang = L.code;
   if (L.explicit) { state.lang = lang; state.langExplicit = true; }
