@@ -45,19 +45,24 @@ function useRules({ card, onSaved, hi }: P, keys: (keyof BotRules)[]) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
   const dirty = own(r) !== base;
-  async function save() {
+  /** `over`: the rules to save (a tap saves at once with the value it just set); without it, what is on the screen. */
+  async function save(over?: BotRules) {
+    const src = over ?? r;
     setBusy(true); setNote(null);
     const merged: BotRules = { ...(card.botRules ?? {}) };
-    for (const k of keys) (merged as Record<string, unknown>)[k] = r[k];
+    for (const k of keys) (merged as Record<string, unknown>)[k] = src[k];
     const rules = clean(merged);
     const next: Card = { ...card, botRules: rules };
     const res = await publishCard(next).catch(() => ({ ok: false }));
     setBusy(false);
     if (!res.ok) { setNote({ text: T("Could not save — try again.", "Save नहीं हुआ — दोबारा try करें।"), bad: true }); return; }
-    setBase(own(r)); onSaved(next);
+    setBase(own(src)); onSaved(next);
     setNote({ text: T("✅ Saved. The website chat follows it now, WhatsApp within 5 minutes.", "✅ Save हो गया। Website chat में अभी से, WhatsApp पर 5 मिनट में।") });
   }
-  return { r, setR, dirty, busy, note, save, T };
+  /** A tap on a chip or a switch: shown and saved at once (owner, 29 Nov 2026: one way of saving everywhere — a tap saves, typed
+   *  words wait for Save). */
+  const tap = (next: BotRules) => { setR(next); void save(next); };
+  return { r, setR, tap, dirty, busy, note, save, T };
 }
 
 function SaveBar({ dirty, busy, note, save, T }: { dirty: boolean; busy: boolean; note: { text: string; bad?: boolean } | null; save: () => void; T: (en: string, h: string) => string }) {
@@ -69,9 +74,9 @@ function SaveBar({ dirty, busy, note, save, T }: { dirty: boolean; busy: boolean
   );
 }
 
-/** The five things most owners want to set, one tap each. */
-export function AiQuickSetup(props: P) {
-  const { r, setR, dirty, busy, note, save, T } = useRules(props, ["lang", "tasks", "price"]);
+/** AI replies on WhatsApp, on / off — beside "Link WhatsApp" (step 1), since it only means something on a linked number. */
+export function AiSwitch({ hi, onState }: { hi: boolean; onState?: (s: { linked: boolean; on: boolean }) => void }) {
+  const T = (en: string, h: string) => (hi ? h : en);
   const [on, setOn] = useState<boolean | null>(null);
   const [swBusy, setSwBusy] = useState(false);
   useEffect(() => {
@@ -81,71 +86,98 @@ export function AiQuickSetup(props: P) {
       const st = await api<{ state?: string }>("/api/wa/status").catch(() => null);
       const linked = !!st?.ok && st.data.state === "connected";
       const x = linked ? await api<{ enabled?: boolean }>("/api/wa/config").catch(() => null) : null;
-      if (live) setOn(linked && x?.ok ? x.data.enabled !== false : null);
+      const v = linked && x?.ok ? x.data.enabled !== false : null;
+      if (live) { setOn(v); onState?.({ linked, on: v === true }); }
     })();
     return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   async function master() {
     if (on === null) return;
     setSwBusy(true);
     const x = await api<{ enabled?: boolean }>("/api/wa/config", { method: "POST", json: { enabled: !on } }).catch(() => null);
     setSwBusy(false);
-    if (x?.ok) setOn(x.data.enabled !== false);
+    if (x?.ok) { const v = x.data.enabled !== false; setOn(v); onState?.({ linked: true, on: v }); }
   }
+  return (
+    <div className="flex items-start gap-3 rounded-2xl border border-border bg-surface p-3.5">
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-bold">{T("AI replies on WhatsApp", "WhatsApp पर AI जवाब")}<Help k="aiOnOff" /></p>
+        <p className="text-[11px] text-muted">{on === null ? T("Link WhatsApp first (the row above).", "पहले ऊपर से WhatsApp जोड़ें।") : on ? T("On — the AI answers your customers.", "चालू — AI आपके customers को जवाब दे रहा है।") : T("Off — nothing is sent; messages are still saved as enquiries.", "बंद — कुछ नहीं जाता; messages enquiry में save होते रहते हैं।")}</p>
+      </div>
+      <button type="button" role="switch" aria-checked={!!on} disabled={on === null || swBusy} onClick={() => void master()} className={`${sw(!!on)} disabled:opacity-40`} aria-label={T("On / off", "चालू / बंद")}><span className={knob(!!on)} /></button>
+    </div>
+  );
+}
+
+/** Language, what the AI may do, prices — one tap each, saved at once. `partner`: a Shubhora partner's number, whose assistant
+ *  follows the language only (it sells Shubhora at Shubhora's prices; orders and bookings are not its work). */
+export function AiQuickSetup(props: P & { partner?: boolean }) {
+  const { partner = false } = props;
+  const { r, tap, busy, note, T } = useRules(props, partner ? ["lang"] : ["lang", "tasks", "price"]);
   const t = r.tasks ?? {};
-  const setTask = (k: "order" | "booking" | "callback") => setR({ ...r, tasks: { ...t, [k]: t[k] === false } });
-  const LANGS: [NonNullable<BotRules["lang"]>, string, string][] = [
-    ["hi", "Hindi for everyone", "सबसे हिंदी में"], ["mirror", "The customer's language", "Customer की भाषा में"],
-    ["en", "English", "English"], ["hinglish", "Hinglish (Roman letters)", "Hinglish (Roman में)"],
-  ];
+  const setTask = (k: "order" | "booking" | "callback") => tap({ ...r, tasks: { ...t, [k]: t[k] === false } });
+  const LANGS: [NonNullable<BotRules["lang"]>, string, string][] = partner
+    ? [["hi", "Hindi for everyone", "सबसे हिंदी में"], ["mirror", "English to those who write English", "English लिखने वाले से English"], ["en", "English for everyone", "सबसे English में"]]
+    : [["hi", "Hindi for everyone", "सबसे हिंदी में"], ["mirror", "The customer's language", "Customer की भाषा में"], ["en", "English", "English"], ["hinglish", "Hinglish (Roman letters)", "Hinglish (Roman में)"]];
+  const cur = partner && r.lang === "hinglish" ? "hi" : r.lang ?? "hi";
   return (
     <div className="space-y-3 rounded-2xl border border-border bg-surface p-3.5">
-      <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-bold">{T("AI replies on WhatsApp", "WhatsApp पर AI जवाब")}<Help k="aiOnOff" /></p>
-          <p className="text-[11px] text-muted">{on === null ? T("Link WhatsApp first (section 3).", "पहले WhatsApp जोड़ें (section 3)।") : on ? T("On — the AI answers your customers.", "चालू — AI आपके customers को जवाब दे रहा है।") : T("Off — nothing is sent; messages are still saved as enquiries.", "बंद — कुछ नहीं जाता; messages enquiry में save होते रहते हैं।")}</p>
-        </div>
-        <button type="button" role="switch" aria-checked={!!on} disabled={on === null || swBusy} onClick={() => void master()} className={`${sw(!!on)} disabled:opacity-40`} aria-label={T("On / off", "चालू / बंद")}><span className={knob(!!on)} /></button>
-      </div>
-
-      <div className="border-t border-border pt-3">
+      <div>
         <p className="text-sm font-bold">{T("Language", "भाषा")}<Help k="aiLang" /></p>
-        <div className="mt-1.5 flex flex-wrap gap-2">{LANGS.map(([k, en, h]) => <button key={k} type="button" onClick={() => setR({ ...r, lang: k })} className={chip((r.lang ?? "hi") === k)}>{T(en, h)}</button>)}</div>
+        <div className="mt-1.5 flex flex-wrap gap-2">{LANGS.map(([k, en, h]) => <button key={k} type="button" disabled={busy} onClick={() => tap({ ...r, lang: k })} className={chip(cur === k)}>{T(en, h)}</button>)}</div>
         <p className="mt-1 text-[11px] text-muted">{T("If a customer asks for another language, the AI switches for them.", "Customer कोई और भाषा माँगे, तो AI उसी में बात करेगा।")}</p>
       </div>
 
-      <div className="border-t border-border pt-3">
+      {!partner && <div className="border-t border-border pt-3">
         <p className="text-sm font-bold">{T("What the AI may do", "AI क्या-क्या करे")}<Help k="aiTasks" /></p>
         <div className="mt-1.5 space-y-2">
           {([["order", "Take orders", "Order ले"], ["booking", "Book appointments", "Appointment / booking ले"], ["callback", "Take call-back requests", "Call-back के लिए number ले"]] as const).map(([k, en, h]) => (
             <div key={k} className="flex items-center gap-3">
               <span className="flex-1 text-sm">{T(en, h)}</span>
-              <button type="button" role="switch" aria-checked={t[k] !== false} onClick={() => setTask(k)} className={sw(t[k] !== false)} aria-label={T(en, h)}><span className={knob(t[k] !== false)} /></button>
+              <button type="button" role="switch" aria-checked={t[k] !== false} disabled={busy} onClick={() => setTask(k)} className={sw(t[k] !== false)} aria-label={T(en, h)}><span className={knob(t[k] !== false)} /></button>
             </div>
           ))}
         </div>
         <p className="mt-1 text-[11px] text-muted">{T("Each one taken goes to your Customers list. Turned off: the AI gives your number instead.", "हर order / booking आपकी Customers list में जाता है। बंद हो, तो AI आपका number दे देता है।")}</p>
-      </div>
+      </div>}
 
-      <div className="border-t border-border pt-3">
+      {!partner && <div className="border-t border-border pt-3">
         <p className="text-sm font-bold">{T("Prices", "दाम")}<Help k="aiPrice" /></p>
         <div className="mt-1.5 flex flex-wrap gap-2">
-          <button type="button" onClick={() => setR({ ...r, price: "tell" })} className={chip(r.price !== "call")}>{T("Tell the prices on my card", "Card पर लिखे दाम बताए")}</button>
-          <button type="button" onClick={() => setR({ ...r, price: "call" })} className={chip(r.price === "call")}>{T("Never tell — I will quote", "दाम न बताए — मैं खुद बताऊँगा")}</button>
+          <button type="button" disabled={busy} onClick={() => tap({ ...r, price: "tell" })} className={chip(r.price !== "call")}>{T("Tell the prices on my card", "Card पर लिखे दाम बताए")}</button>
+          <button type="button" disabled={busy} onClick={() => tap({ ...r, price: "call" })} className={chip(r.price === "call")}>{T("Never tell — I will quote", "दाम न बताए — मैं खुद बताऊँगा")}</button>
         </div>
+      </div>}
+      {note && <p className={`text-xs font-semibold ${note.bad ? "text-danger" : "text-good"}`}>{note.text}</p>}
+    </div>
+  );
+}
+
+/** "At night": outside the message hours the customer gets one line and the AI waits for morning. Sits with "shop closed" (step 6):
+ *  both are "I am not here now". Not on a Shubhora partner's number (its assistant answers day and night). */
+export function AiNight(props: P) {
+  const { r, setR, tap, dirty, busy, note, save, T } = useRules(props, ["night"]);
+  return (
+    <div className="space-y-2 rounded-2xl border border-border bg-surface p-3.5">
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1"><p className="text-sm font-bold">{T("Every night", "हर रात")}<Help k="aiNight" /></p><p className="text-[11px] text-muted">{T("Off: the AI answers day and night. On: outside your message hours (step 4) customers get this line once, and the AI waits for morning.", "बंद: AI दिन-रात जवाब देता है। चालू: आपके message के समय (step 4) के बाहर customer को यह line एक बार जाती है, और AI सुबह तक रुकता है।")}</p></div>
+        <button type="button" role="switch" aria-checked={!!r.night?.on} disabled={busy} onClick={() => { const next = { ...r, night: { text: r.night?.text ?? "", on: !r.night?.on } }; if (next.night.on && !next.night.text.trim()) setR(next); else tap(next); }} className={sw(!!r.night?.on)} aria-label={T("On / off", "चालू / बंद")}><span className={knob(!!r.night?.on)} /></button>
       </div>
-      <SaveBar dirty={dirty} busy={busy} note={note} save={() => void save()} T={T} />
+      {r.night?.on && <textarea value={r.night.text} onChange={(e) => setR({ ...r, night: { on: true, text: e.target.value } })} rows={2} maxLength={400} placeholder={T("e.g. Thank you {naam} 🙏 We will reply in the morning after 10.", "जैसे: धन्यवाद {naam} 🙏 हम सुबह 10 बजे के बाद जवाब देंगे।")} className={field} />}
+      {(dirty || note) && <SaveBar dirty={dirty} busy={busy} note={note} save={() => void save()} T={T} />}
     </div>
   );
 }
 
 /** Everything else, folded away until wanted. */
-export function AiMoreSettings(props: P) {
-  const { r, setR, dirty, busy, note, save, T } = useRules(props, ["name", "ask", "askOwn", "alertOn", "discount", "pay", "never", "night", "rateFirst", "tags"]);
+export function AiMoreSettings(props: P & { partner?: boolean }) {
+  const { partner = false } = props;
+  const { r, setR, tap, dirty, busy, note, save, T } = useRules(props, partner ? ["name", "never"] : ["name", "ask", "askOwn", "alertOn", "discount", "pay", "never", "rateFirst", "tags"]);
   const [open, setOpen] = useState(false);
   const toggle = <K extends "ask" | "alertOn" | "pay">(k: K, v: NonNullable<BotRules[K]>[number]) => {
     const cur = (r[k] ?? []) as string[];
-    setR({ ...r, [k]: cur.includes(v as string) ? cur.filter((x) => x !== v) : [...cur, v] });
+    tap({ ...r, [k]: cur.includes(v as string) ? cur.filter((x) => x !== v) : [...cur, v] });
   };
   const has = (k: "ask" | "alertOn" | "pay", v: string) => ((r[k] ?? []) as string[]).includes(v);
   return (
@@ -153,7 +185,7 @@ export function AiMoreSettings(props: P) {
       <div className="flex items-center gap-1 pr-3.5">
       <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-2 p-3.5 text-left">
         <ChevronDown className={`h-4 w-4 text-brand transition-transform ${open ? "" : "-rotate-90"}`} />
-        <span className="flex-1"><b className="block text-sm">{T("More settings", "और settings")}</b><span className="block text-[11px] text-muted">{T("AI's name, what to ask, when to call you, discount, payment, never say, night", "AI का नाम, क्या पूछे, कब बुलाए, छूट, payment, क्या न कहे, रात")}</span></span>
+        <span className="flex-1"><b className="block text-sm">{T("More settings", "और settings")}</b><span className="block text-[11px] text-muted">{partner ? T("AI's name, what it must never say", "AI का नाम, क्या न कहे") : T("AI's name, what to ask, when to call you, discount, payment, never say", "AI का नाम, क्या पूछे, कब बुलाए, छूट, payment, क्या न कहे")}</span></span>
       </button>
       <Help k="aiMore" />
       </div>
@@ -163,6 +195,7 @@ export function AiMoreSettings(props: P) {
             <input value={r.name ?? ""} onChange={(e) => setR({ ...r, name: e.target.value })} maxLength={30} placeholder={T("e.g. Priya", "जैसे: Priya")} className={`${field} mt-1`} />
             <span className="mt-1 block text-[11px] text-muted">{T("Empty: the AI calls itself your assistant.", "खाली: AI खुद को आपका assistant बताता है।")}</span></label>
 
+{!partner && <>
           <div><p className="text-sm font-bold">{T("Find out from a new customer", "नए customer से पूछे")}<Help k="aiAsk" /></p>
             <div className="mt-1.5 flex flex-wrap gap-2">{([["name", "Name", "नाम"], ["city", "City / area", "शहर / इलाक़ा"], ["budget", "Budget", "Budget"], ["when", "When they need it", "कब चाहिए"]] as const).map(([k, en, h]) => <button key={k} type="button" onClick={() => toggle("ask", k)} className={chip(has("ask", k))}>{has("ask", k) ? "✓ " : ""}{T(en, h)}</button>)}</div>
             <input value={r.askOwn ?? ""} onChange={(e) => setR({ ...r, askOwn: e.target.value })} maxLength={120} placeholder={T("One more question of yours, e.g. Which size do you need?", "आपका एक और सवाल, जैसे: कौन सा size चाहिए?")} className={`${field} mt-2`} />
@@ -173,23 +206,20 @@ export function AiMoreSettings(props: P) {
             <div className="mt-1.5 flex flex-wrap gap-2">{([["big", "Also for a big order", "बड़े order पर भी"], ["every", "Also for every new enquiry", "हर नई enquiry पर भी"]] as const).map(([k, en, h]) => <button key={k} type="button" onClick={() => toggle("alertOn", k)} className={chip(has("alertOn", k))}>{has("alertOn", k) ? "✓ " : ""}{T(en, h)}</button>)}</div></div>
 
           <div><p className="text-sm font-bold">{T("Discount when a customer bargains", "मोल-भाव पर छूट")}<Help k="aiDiscount" /></p>
-            <div className="mt-1.5 flex flex-wrap gap-2">{[0, 5, 10, 15, 20].map((d) => <button key={d} type="button" onClick={() => setR({ ...r, discount: d })} className={chip((r.discount ?? 0) === d)}>{d === 0 ? T("Never", "कभी नहीं") : T(`Up to ${d}%`, `${d}% तक`)}</button>)}</div></div>
+            <div className="mt-1.5 flex flex-wrap gap-2">{[0, 5, 10, 15, 20].map((d) => <button key={d} type="button" onClick={() => tap({ ...r, discount: d })} className={chip((r.discount ?? 0) === d)}>{d === 0 ? T("Never", "कभी नहीं") : T(`Up to ${d}%`, `${d}% तक`)}</button>)}</div></div>
 
           <div><p className="text-sm font-bold">{T("How customers can pay", "Customer कैसे pay करे")}</p>
             <div className="mt-1.5 flex flex-wrap gap-2">{([["upi", "UPI", "UPI"], ["cod", "Cash on delivery", "Cash on delivery"], ["shop", "At the shop", "दुकान पर"], ["card", "Card", "Card"]] as const).map(([k, en, h]) => <button key={k} type="button" onClick={() => toggle("pay", k)} className={chip(has("pay", k))}>{has("pay", k) ? "✓ " : ""}{T(en, h)}</button>)}</div></div>
 
+          </>}
+
           <label className="block"><span className="text-sm font-bold">{T("The AI must never say", "AI यह कभी न कहे")}<Help k="aiNever" /></span>
             <textarea value={r.never ?? ""} onChange={(e) => setR({ ...r, never: e.target.value })} rows={2} maxLength={400} placeholder={T("e.g. Never promise same-day delivery. Never talk about other shops.", "जैसे: उसी दिन delivery का वादा न करे। दूसरी दुकानों की बात न करे।")} className={`${field} mt-1`} /></label>
 
-          <div><div className="flex items-start gap-3">
-              <div className="min-w-0 flex-1"><p className="text-sm font-bold">{T("At night", "रात को")}<Help k="aiNight" /></p><p className="text-[11px] text-muted">{T("Off: the AI answers day and night. On: outside your message hours (section 5) customers get this line once, and the AI waits for morning.", "बंद: AI दिन-रात जवाब देता है। चालू: आपके message के समय (section 5) के बाहर customer को यह line एक बार जाती है, और AI सुबह तक रुकता है।")}</p></div>
-              <button type="button" role="switch" aria-checked={!!r.night?.on} onClick={() => setR({ ...r, night: { text: r.night?.text ?? "", on: !r.night?.on } })} className={sw(!!r.night?.on)} aria-label={T("On / off", "चालू / बंद")}><span className={knob(!!r.night?.on)} /></button>
-            </div>
-            {r.night?.on && <textarea value={r.night.text} onChange={(e) => setR({ ...r, night: { on: true, text: e.target.value } })} rows={2} maxLength={400} placeholder={T("e.g. Thank you {naam} 🙏 We will reply in the morning after 10.", "जैसे: धन्यवाद {naam} 🙏 हम सुबह 10 बजे के बाद जवाब देंगे।")} className={`${field} mt-2`} />}</div>
-
+{!partner && <>
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1"><p className="text-sm font-bold">{T("Ask for a rating first", "पहले rating पूछे")}</p><p className="text-[11px] text-muted">{T("After the work is handed over, the customer is asked “how was it, 1 to 5?”. 4–5: they get your Google review link. 1–3: no link — you get a WhatsApp alert to talk to them. Off: the review link goes straight away, as now.", "काम देने के बाद customer से पूछा जाता है “कैसा लगा, 1 से 5?”। 4–5: उन्हें आपका Google review link जाता है। 1–3: link नहीं — आपको WhatsApp पर alert आता है कि उनसे बात करें। बंद: review link सीधे जाता है, जैसा अभी है।")}</p></div>
-            <button type="button" role="switch" aria-checked={!!r.rateFirst} onClick={() => setR({ ...r, rateFirst: !r.rateFirst })} className={sw(!!r.rateFirst)} aria-label={T("On / off", "चालू / बंद")}><span className={knob(!!r.rateFirst)} /></button>
+            <button type="button" role="switch" aria-checked={!!r.rateFirst} onClick={() => tap({ ...r, rateFirst: !r.rateFirst })} className={sw(!!r.rateFirst)} aria-label={T("On / off", "चालू / बंद")}><span className={knob(!!r.rateFirst)} /></button>
           </div>
 
           <div><p className="text-sm font-bold">{T("Tags by the customer's words", "Customer के शब्दों से tag")}</p>
@@ -203,6 +233,8 @@ export function AiMoreSettings(props: P) {
             ))}
             {(r.tags ?? []).length < 12 && <button type="button" onClick={() => setR({ ...r, tags: [...(r.tags ?? []), { tag: "", words: "" }] })} className="mt-1.5 text-sm font-semibold text-brand-ink">+ {T("Add a tag", "Tag जोड़ें")}</button>}
           </div>
+
+          </>}
 
           <SaveBar dirty={dirty} busy={busy} note={note} save={() => void save()} T={T} />
         </div>

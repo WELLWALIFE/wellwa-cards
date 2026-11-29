@@ -1,21 +1,25 @@
 "use client";
 
-// AI Training → "मेरा मेनू" for a Shubhora partner (owner, 28 Nov 2026: "shubhora partner ki site me auto sari cheez lag jaaye,
-// but agar wo change karta hai to change apply hona chahiye"). Every option and link comes from Shubhora (Super Admin) by itself;
-// the partner may rename, rewrite, take out, add or reorder options and rename, switch off or add links for their own number
-// (29 Nov 2026), and bring Shubhora's back with one tap. Only the change is stored on the card (card.botMenu) — whatever they
-// never touched keeps following Shubhora's latest text. The editor itself: components/menu-builder.tsx.
+// AI Training for a Shubhora partner (owner, 28 Nov 2026: "shubhora partner ki site me auto sari cheez lag jaaye, but agar wo
+// change karta hai to change apply hona chahiye"). Everything comes from Shubhora (Super Admin) by itself; the partner may change
+// it for their own number and bring Shubhora's back with one tap. Only the change is stored on the card (card.botMenu).
+// Two halves of the same editor (components/menu-builder.tsx), placed in two steps of the page (29 Nov 2026):
+//   show="options" — step 2 "पहला message": the welcome line + photo, the options, a test on the partner's own WhatsApp;
+//   show="links"   — step 3 "AI क्या जानता है": Shubhora's PDF and videos, beside the partner's own files.
 import { useEffect, useMemo, useState } from "react";
-import { ListOrdered, LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
 import { publishCard } from "@/lib/cloud";
+import { api, uploadImage } from "@/lib/poster-client";
 import type { Card } from "@/lib/types";
 import { MenuBuilder, type MenuLayer } from "@/components/menu-builder";
 import { cleanMenuConfig, resolveMenu } from "../../../bridge/shubhora-menu.mjs";
+import { callReply, menuText } from "../../../bridge/shubhora-agent.mjs";
 
 type BotMenu = NonNullable<Card["botMenu"]>;
 
-export function AiShubhoraMenu({ card, onSaved, hi }: { card: Card; onSaved: (c: Card) => void; hi: boolean }) {
+export function AiShubhoraMenu({ card, onSaved, hi, show }: { card: Card; onSaved: (c: Card) => void; hi: boolean; show: "options" | "links" }) {
   const T = (en: string, h: string) => (hi ? h : en);
+  const lang = hi ? "hi" : "en";
   const [platform, setPlatform] = useState<Record<string, unknown> | null>(null);
 
   useEffect(() => {
@@ -23,6 +27,8 @@ export function AiShubhoraMenu({ card, onSaved, hi }: { card: Card; onSaved: (c:
   }, []);
 
   const below = useMemo(() => resolveMenu(platform ?? {}, {}), [platform]);
+  const seller = /^shubhora$/i.test((card.name ?? "").trim()) ? "" : (card.name ?? "").trim().split(/\s+/)[0] ?? "";
+  const partner = card.partnerPlan !== false;
 
   async function onSave(next: MenuLayer): Promise<string | null> {
     const clean = cleanMenuConfig(next) as BotMenu;
@@ -32,20 +38,23 @@ export function AiShubhoraMenu({ card, onSaved, hi }: { card: Card; onSaved: (c:
     onSaved(c);
     return null;
   }
+  // The menu exactly as a new customer gets it, to the partner's own WhatsApp ("message yourself") — never to a customer.
+  async function onTest(): Promise<{ text: string; bad?: boolean }> {
+    const menu = resolveMenu(platform ?? {}, card.botMenu ?? {});
+    const text = menuText({ lang, seller, cardUrl: null, partner, menu });
+    const r = await api<{ message?: string | null; sent?: boolean }>("/api/wa/followups/test", { method: "POST", json: { step: -1, toMe: true, raw: true, text, imageUrl: menu.welcomeImage || "" } }).catch(() => null);
+    if (!r || !r.ok) return { text: T("WhatsApp is not linked — link it first (step 1).", "WhatsApp जुड़ा नहीं है — पहले step 1 से जोड़ें।"), bad: true };
+    return { text: r.data.sent ? T("Sent to your WhatsApp ✓ — open the chat with yourself.", "आपके WhatsApp पर भेजा ✓ — अपने ही नंबर वाली chat देखें।") : `${T("Preview (WhatsApp not linked, not sent):", "Preview (WhatsApp जुड़ा नहीं, भेजा नहीं):")}\n${text}` };
+  }
 
   if (platform === null) return <div className="grid place-items-center rounded-2xl border border-border bg-surface p-5"><LoaderCircle className="h-5 w-5 animate-spin text-muted" /></div>;
 
   return (
-    <div className="rounded-2xl border border-border bg-surface p-3.5 space-y-3">
-      <div className="flex items-start gap-2.5">
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-ai/10 text-ai"><ListOrdered className="h-5 w-5" /></span>
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold leading-tight">{T("My menu", "मेरा मेनू")}</p>
-          <p className="mt-0.5 text-xs text-muted">{T("A new Hi gets this menu; each number gets its answer. All set by Shubhora — rename, rewrite, remove, add or reorder for your number.", "नए Hi पर यह मेनू जाता है, हर नंबर पर उसका जवाब। सब Shubhora से लगा है — चाहें तो नाम, जवाब बदलें, हटाएँ, नया जोड़ें या ↑↓ से क्रम बदलें।")}</p>
-        </div>
-      </div>
+    <div className="rounded-2xl border border-border bg-surface p-3.5">
       <MenuBuilder layer={(card.botMenu ?? {}) as MenuLayer} resolve={(l) => resolveMenu(platform, l)} below={below} mine="own"
-        lang={hi ? "hi" : "en"} hi={hi} partner={card.partnerPlan !== false} onSave={onSave} />
+        lang={lang} hi={hi} partner={partner} onSave={onSave} show={show}
+        onUpload={(f) => uploadImage(f, "wide")} onTest={show === "options" ? onTest : undefined} callDefault={callReply(seller, lang)}
+        extraInsert={(card.botFiles ?? []).map((f) => ({ name: f.label, url: f.url, file: f.kind === "image" || f.kind === "pdf" }))} />
     </div>
   );
 }

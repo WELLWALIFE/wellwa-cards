@@ -13,7 +13,8 @@
 // Plain JS on purpose: the WhatsApp bridge is not compiled; the app imports the same file (card chat, admin, AI Training).
 
 /** Placeholders a reply may use. A line whose placeholder has no value (e.g. no PDF on this number) is left out. */
-export const MENU_PLACEHOLDERS = ["join", "tutorial", "productVideo", "planVideo", "pdf", "card", "seller"];
+// {check} = the free Google check (shubhora.com/google-check) with the partner's card on it, so the lead is theirs.
+export const MENU_PLACEHOLDERS = ["join", "tutorial", "productVideo", "planVideo", "pdf", "card", "seller", "check"];
 
 /** The Shubhora links every partner's assistant may send (built-in values; Super Admin and the partner may change each). */
 export const MENU_LINKS = [
@@ -200,6 +201,39 @@ export const MENU_ITEMS = [
     },
   },
   {
+    // Owner, 29 Nov 2026: "menu me ek point aur — why you need Shubhora? Reply achha likho, Google par test karne wala link ho,
+    // taaki user ko pata chale wo market me kahan stand karta hai."
+    id: "why",
+    title: { hi: "आपको Shubhora क्यों चाहिए?", en: "Why do you need Shubhora?" },
+    chip: { hi: "Shubhora क्यों?", en: "Why Shubhora?" },
+    reply: {
+      hi: [
+        "आज ग्राहक दुकान पर आने से पहले Google पर ढूँढता है 🔍",
+        "• जो Google पर ऊपर दिखता है, कॉल और ग्राहक उसी के पास जाते हैं",
+        "• लोग rating और reviews देखकर ही भरोसा करते हैं",
+        "• अपनी वेबसाइट, WhatsApp पर तुरंत जवाब और रोज़ की पोस्ट — फर्क यहीं से पड़ता है",
+        "Shubhora यह सब एक जगह से सँभालता है, ताकि आपका बिज़नेस ऑनलाइन आगे दिखे।",
+        "",
+        "पहले खुद देखिए कि आपका बिज़नेस Google पर अभी कहाँ खड़ा है — 1 मिनट का फ्री टेस्ट (rating, reviews, Maps पर नंबर, आस-पास के competitors और 100 में से score):",
+        "👉 {check}",
+        "",
+        "Score आ जाए तो यहाँ भेजिए — मैं बताऊँगा कि उसे कैसे बढ़ाएँ।",
+      ].join("\n"),
+      en: [
+        "Today a customer looks on Google before walking into a shop 🔍",
+        "• Whoever shows up higher on Google gets the calls and the customers",
+        "• People trust a business by its rating and reviews",
+        "• Your own website, instant replies on WhatsApp and a post every day — that is where the difference comes from",
+        "Shubhora takes care of all of it from one place, so your business shows up ahead online.",
+        "",
+        "First see for yourself where your business stands on Google right now — a free 1-minute test (rating, reviews, Maps rank, nearby competitors and a score out of 100):",
+        "👉 {check}",
+        "",
+        "Send me your score once you have it — I'll tell you how to raise it.",
+      ].join("\n"),
+    },
+  },
+  {
     id: "human",
     call: true,
     title: { hi: "इंसान से बात करें", en: "Talk to a person" },
@@ -207,6 +241,15 @@ export const MENU_ITEMS = [
     reply: { hi: "", en: "" },
   },
 ];
+
+/** The first line of the menu a new chat gets ({seller} = the partner's first name). A partner or Super Admin may write their
+ *  own (owner, 29 Nov 2026: "welcome message ko edit karna hai to kahan option hai"); the question line and the options follow it. */
+export const MENU_WELCOME = {
+  hi: "नमस्ते जी! 🙏 मैं {seller} जी का AI असिस्टेंट हूँ।",
+  en: "Hello! 🙏 I'm {seller}'s AI assistant.",
+};
+const MAX_WELCOME = 400;
+const okPhoto = (u) => /^https:\/\/\S+$/i.test(u);
 
 const ITEM_IDS = new Set(MENU_ITEMS.map((i) => i.id));
 const LINK_KEYS = new Set(MENU_LINKS.map((l) => l.key));
@@ -294,6 +337,10 @@ export function cleanMenuConfig(raw) {
   const linkOff = {};
   for (const [k, v] of Object.entries(raw.linkOff && typeof raw.linkOff === "object" ? raw.linkOff : {})) if (linkKey(k) && typeof v === "boolean") linkOff[k] = v;
   if (Object.keys(linkOff).length) out.linkOff = linkOff;
+  // The welcome line (per language) and the photo that goes with the menu ("" = no photo, even if the layer below has one).
+  const welcome = text2(raw.welcome, MAX_WELCOME);
+  if (Object.keys(welcome).length) out.welcome = welcome;
+  if (typeof raw.welcomeImage === "string") { const u = raw.welcomeImage.trim().slice(0, 500); if (u === "" || okPhoto(u)) out.welcomeImage = u; }
   return out;
 }
 
@@ -304,7 +351,8 @@ export function cleanMenuConfig(raw) {
  *   chip: Text2, title: Text2, reply: Text2, src: { title: Record<string, Src>, reply: Record<string, Src> } }} MenuItem
  * @typedef {{ key: string, custom: boolean, origin: Src, name: string, nameSrc: Src, url: string, urlSrc: Src, off: boolean,
  *   offSrc: Src, partner: boolean }} MenuLink
- * @typedef {{ items: MenuItem[], links: Record<string, string>, linkSrc: Record<string, string>, linkList: MenuLink[] }} Menu
+ * @typedef {{ items: MenuItem[], links: Record<string, string>, linkSrc: Record<string, string>, linkList: MenuLink[],
+ *   welcome: Text2, welcomeSrc: Record<string, Src>, welcomeImage: string, welcomeImageSrc: Src }} Menu
  */
 
 /**
@@ -374,7 +422,15 @@ export function resolveMenu(platform = {}, own = {}, site = "https://shubhora.co
       url, urlSrc: /** @type {Src} */ (urlSrc), off, offSrc: typeof oo === "boolean" ? "own" : typeof po === "boolean" ? "shubhora" : "built-in",
     });
   }
-  return { items, links, linkSrc, linkList };
+  const w = (lang) => { const o = O.welcome?.[lang], p = P.welcome?.[lang]; return o ? { v: o, src: "own" } : p ? { v: p, src: "shubhora" } : { v: MENU_WELCOME[lang], src: "built-in" }; };
+  const wh = w("hi"), we = w("en");
+  const oi = O.welcomeImage, pi = P.welcomeImage;
+  return {
+    items, links, linkSrc, linkList,
+    welcome: { hi: wh.v, en: we.v }, welcomeSrc: { hi: /** @type {Src} */ (wh.src), en: /** @type {Src} */ (we.src) },
+    welcomeImage: typeof oi === "string" ? oi : typeof pi === "string" ? pi : "",
+    welcomeImageSrc: /** @type {Src} */ (typeof oi === "string" ? "own" : typeof pi === "string" ? "shubhora" : "built-in"),
+  };
 }
 
 /** The options shown to this card's customers, in order: hidden ones and (with the partner programme off) the Direct Selling
@@ -427,6 +483,20 @@ export function editItemHidden(layer, id, hidden) {
   c.items = c.items || {};
   const it = c.items[id] = c.items[id] || {};
   if (hidden === null) delete it.hidden; else it.hidden = hidden;
+  return tidy(c);
+}
+/** The welcome line in one language; `value` null (or equal to the layer below) takes the change out. */
+export function editWelcome(layer, lang, value, below = "") {
+  const c = clone(layer);
+  const v = value == null ? "" : String(value).trim();
+  c.welcome = { ...(c.welcome || {}) };
+  if (!v || v === String(below || "").trim()) delete c.welcome[lang]; else c.welcome[lang] = v;
+  return tidy(c);
+}
+/** The photo sent with the menu: a URL, "" = no photo here even if the layer below has one, null = follow the layer below. */
+export function editWelcomeImage(layer, url) {
+  const c = clone(layer);
+  if (url == null) delete c.welcomeImage; else c.welcomeImage = String(url).trim();
   return tidy(c);
 }
 /** A new option of this layer, placed just before "talk to a person". Returns { layer, id }. */

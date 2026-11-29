@@ -19,7 +19,7 @@
 // The one outside call — the AI model — is passed in as `complete`, so the tests can run without it.
 
 import { SHUBHORA_SUPPORT, ownNotes, ownPersona, shubhoraTraining } from "./shubhora-kb.mjs";
-import { MENU_ITEMS, fillTemplate, resolveMenu, visibleItems } from "./shubhora-menu.mjs";
+import { MENU_ITEMS, MENU_WELCOME, fillTemplate, resolveMenu, visibleItems } from "./shubhora-menu.mjs";
 
 export const AGENT_VERSION = "2026-09-27";
 
@@ -108,6 +108,8 @@ export function agentLinks({ site, cardUrl, ownerUsername, joinFallback, extraTe
     planVideo: SHUBHORA_MEDIA.planVideo,
     tutorial: SHUBHORA_MEDIA.tutorial,
     gallery: `${s}/templates`,
+    // The free Google check, opened from this partner's card (a card on shubhora.com/c/<username>): the lead it brings is theirs.
+    check: `${s}/google-check${/\/c\/([A-Za-z0-9_.-]+)\/?$/.test(String(cardUrl || "")) ? `?by=${encodeURIComponent(/\/c\/([A-Za-z0-9_.-]+)\/?$/.exec(String(cardUrl))[1])}` : ""}`,
     pricing: `${s}/pricing`,
     disclosures: `${s}/partners/legal/disclosures`,
     templates: [...byKey.values()],
@@ -264,9 +266,9 @@ const ACKS = new Set([
   "अच्छा", "अच्छा जी", "great", "nice", "good", "super", "cool", "noted", "sure", "fine",
 ]);
 const MENU_NUMBER = {
-  "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 7, "१": 1, "२": 2, "३": 3, "४": 4, "५": 5, "६": 6, "७": 7,
-  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, ek: 1, teen: 3, char: 4, chaar: 4, paanch: 5, panch: 5,
-  chhe: 6, chhah: 6, saat: 7, "एक": 1, "दो": 2, "तीन": 3, "चार": 4, "पांच": 5, "पाँच": 5, "छह": 6, "छः": 6, "सात": 7,
+  "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 7, "8": 8, "9": 9, "१": 1, "२": 2, "३": 3, "४": 4, "५": 5, "६": 6, "७": 7, "८": 8, "९": 9,
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ek: 1, teen: 3, char: 4, chaar: 4, paanch: 5, panch: 5,
+  chhe: 6, chhah: 6, saat: 7, aath: 8, nau: 9, "एक": 1, "दो": 2, "तीन": 3, "चार": 4, "पांच": 5, "पाँच": 5, "छह": 6, "छः": 6, "सात": 7, "आठ": 8, "नौ": 9,
 };
 /** "0" / "menu" in a running chat → the menu again (each fixed answer ends with "0 = मेनू"). */
 const MENU_AGAIN_RE = /^\s*(0|०|0️⃣|zero|menu|main\s*menu|मेनू|मेन्यू)\s*[.!]?\s*$/i;
@@ -379,6 +381,18 @@ export function faqWithoutPartner(text) {
   return blocks.filter((b) => !(b.startsWith("Q:") && PARTNER_Q.test(b.split("\n")[0]))).join("\n");
 }
 
+/** The partner's own two rules from AI Training (card.botRules): the assistant's name and what it must never say. They go on
+ *  top of the playbook, so they win over its wording — never over its facts or prices. */
+export function ownRules(card) {
+  const r = card?.botRules || {};
+  const name = String(r.name || "").replace(/[\n\r]/g, " ").trim().slice(0, 30);
+  const never = String(r.never || "").replace(/\s+/g, " ").trim().slice(0, 400);
+  const lines = [];
+  if (name) lines.push(`Your own name is ${name}: when you introduce yourself or are asked who you are, you are ${name}, the AI assistant.`);
+  if (never) lines.push(`THE SELLER'S OWN RULE — never say or promise any of this, whatever the customer asks: ${never}`);
+  return lines.length ? `${lines.join("\n")}\n\n` : "";
+}
+
 /* ================================ fixed texts ================================ */
 
 // The menu (owner, 28 Nov 2026): seven options, text and links editable in Super Admin and per partner (shubhora-menu.mjs).
@@ -400,17 +414,24 @@ const LANG_LINE = "🌐 You can reply in any language (हिंदी, English,
 
 /** Menu for a new chat. `hi` for Hindi-reading languages, `en` otherwise. Web chat: no card link (they are on it).
  *  `offerLanguage` false drops the language line (they have just chosen a language). `menu`: menuFor(ctx).
- *  @param {{ lang?: string, seller?: string, cardUrl?: string | null, web?: boolean, offerLanguage?: boolean, partner?: boolean, menu?: any }} [opts] */
-export function menuText({ lang = "hi", seller, cardUrl, web = false, offerLanguage = true, partner = true, menu } = {}) {
+ *  `pic` true = add the welcome photo (a new chat only).
+ *  @param {{ lang?: string, seller?: string, cardUrl?: string | null, web?: boolean, offerLanguage?: boolean, partner?: boolean, menu?: any, pic?: boolean }} [opts] */
+export function menuText({ lang = "hi", seller, cardUrl, web = false, offerLanguage = true, partner = true, menu, pic = false } = {}) {
   const L = menuLangOf(lang);
   const opts = visibleItems(menu, partner).map((o, i) => `${NUM[i]} ${o.title[L]}`).join("\n");
   const tail = [];
   if (!web && cardUrl) tail.push(L === "en" ? `🔗 ${seller ? `${seller}'s` : "Our"} card: ${cardUrl}` : `🔗 ${seller ? `${seller} जी का` : "हमारा"} कार्ड: ${cardUrl}`);
   if (offerLanguage) tail.push(LANG_LINE);
-  const head = L === "en"
-    ? [`Hello! 🙏 I'm ${seller ? `${seller}'s` : "the"} AI assistant.`, "What would you like to know about? (send a number):"]
-    : [`नमस्ते जी! 🙏 मैं ${seller ? `${seller} जी का` : "आपका"} AI असिस्टेंट हूँ।`, "आप किस बारे में जानना चाहते हैं? (नंबर भेजें):"];
-  return [...head, "", opts, ...(tail.length ? ["", ...tail] : [])].join("\n");
+  // The first line: the partner's (or Super Admin's) own welcome, else the built-in one. Without a seller name the built-in
+  // line says "आपका / the"; an own line keeps its words and {seller} becomes "हमारी टीम / our team".
+  const own = menu?.welcomeSrc && menu.welcomeSrc[L] !== "built-in" ? String(menu.welcome?.[L] || "").trim() : "";
+  const hello = own
+    ? own.replace(/\{seller\}/g, seller || (L === "en" ? "our team" : "हमारी टीम"))
+    : seller ? MENU_WELCOME[L].replace(/\{seller\}/g, seller) : (L === "en" ? "Hello! 🙏 I'm the AI assistant." : "नमस्ते जी! 🙏 मैं आपका AI असिस्टेंट हूँ।");
+  const ask = L === "en" ? "What would you like to know about? (send a number):" : "आप किस बारे में जानना चाहते हैं? (नंबर भेजें):";
+  // The welcome photo goes with the menu of a new chat on WhatsApp only (`pic`), as a file after the text.
+  const photo = pic && !web && /^https:\/\//.test(String(menu?.welcomeImage || "")) ? [`[MEDIA] ${menu.welcomeImage}`] : [];
+  return [hello, ask, "", opts, ...(tail.length ? ["", ...tail] : []), ...photo].join("\n");
 }
 // Hindi, Marathi, Gujarati and Punjabi readers get the Hindi menu; the rest the English one.
 const menuLangOf = (lang) => (["hi", "mr", "gu", "pa"].includes(lang) ? "hi" : "en");
@@ -897,7 +918,7 @@ export function wrongScript(text, lang) {
 export function cleanLinks(text, links, fromCustomer = "") {
   const theirs = String(fromCustomer || "").match(/https?:\/\/[^\s)\]]+/g) || [];
   const allowed = new Set([links.card, links.join, links.pdf, links.productVideo, links.planVideo, links.tutorial,
-    links.gallery, links.pricing, links.disclosures, links.site, ...(links.templates || []).map((t) => t.url), ...(links.own || []),
+    links.gallery, links.check, links.pricing, links.disclosures, links.site, ...(links.templates || []).map((t) => t.url), ...(links.own || []),
     // links and PDFs added to the menu (Super Admin or the partner: keys "x…")
     ...Object.entries(links).filter(([k, v]) => /^x[a-z0-9]{3,8}$/.test(k) && typeof v === "string").map(([, v]) => v),
     ...theirs.map((u) => u.replace(/[.,!?;:'")\]]+$/, ""))].filter(Boolean));
@@ -1056,6 +1077,13 @@ export async function agentTurn(input) {
   // A number answers the menu while the last thing we sent is the menu or one of its fixed answers (they end "0 = मेनू").
   const menuLive = !!lastBot && (MENU_MARK.test(lastBot.content || "") || FOOT_MARK.test(lastBot.content || "")) && (!lastBot.at || now - lastBot.at < 7 * DAY);
   const L = replyLanguage(text, state);
+  // The partner's own choice (card.botRules.lang, AI Training): "en" = English for everyone, "mirror" = English to a customer
+  // who writes real English sentences; otherwise Hindi as always. A customer who asks for a language still gets that one.
+  if (!L.explicit) {
+    const pref = ctx.card?.botRules?.lang;
+    if (pref === "en") L.code = "en";
+    else if (pref === "mirror" && (looksEnglish(text) || (state.lang === "en" && !scriptLanguage(text) && !isRomanHindi(text)))) L.code = "en";
+  }
   const lang = L.code;
   if (L.explicit) { state.lang = lang; state.langExplicit = true; }
   else if (!state.langExplicit) state.lang = lang;
@@ -1094,7 +1122,7 @@ export async function agentTurn(input) {
   //    sees the ad in the message) and a generic "I want to know more about …" — the same start, in Hindi.
   const adStart = fresh && (!!contact.fromAd || (!contact.known && isAdOpener(text)));
   if (adStart || (fresh && (q.kind === "opener" || q.kind === "social") && !contact.known)) {
-    return done({ reply: menuText({ lang, seller, cardUrl: links.card, web: !wa, partner, menu }), reason: adStart ? "ad / know-more lead → menu" : "new chat, greeting → menu" });
+    return done({ reply: menuText({ lang, seller, cardUrl: links.card, web: !wa, partner, menu, pic: true }), reason: adStart ? "ad / know-more lead → menu" : "new chat, greeting → menu" });
   }
 
   // 4b. "0" / "menu" in a running chat → the menu again.
@@ -1113,7 +1141,8 @@ export async function agentTurn(input) {
     const item = items[choice - 1];
     if (item.call) {
       if (!wa) return done({ reply: callAskNumber(seller, lang === "en" ? "en" : "hi"), reason: `menu option ${choice} (talk to a person) → asked for the number` });
-      return done({ reply: callReply(seller, lang === "en" ? "en" : "hi"), alert: "Wants to talk to you (chose it from the menu)", reason: `menu option ${choice} (talk to a person) → partner told` });
+      const ownCall = fillTemplate(item.reply?.[lang === "en" ? "en" : "hi"], { ...links, seller: seller || "" });
+      return done({ reply: ownCall || callReply(seller, lang === "en" ? "en" : "hi"), alert: "Wants to talk to you (chose it from the menu)", reason: `menu option ${choice} (talk to a person) → partner told` });
     }
     const fixed = optionReply(choice, { lang, seller, links, partner, menu });
     if (fixed) return done({ reply: fixed, reason: `menu option ${choice} (${item.id})` });
@@ -1167,7 +1196,7 @@ Reply as WHAT YOU DO 2e says. No [[ALERT]] for this.`);
     if (fresh && contact.known && (q.kind === "opener" || q.kind === "social")) nudges.push(`This person had chats with ${seller} before${contact.saved ? ` and is saved as "${contact.saved}"` : ""}. A personal hello → [[PERSONAL]]; otherwise → [[MENU]].`);
     const shared = Object.entries(state.sent).filter(([, t]) => now - t < FRESH_AFTER).map(([k]) => k);
     for (const m of recent) if (m.role === "assistant") for (const k of linkKeys(m.content, links)) if (!shared.includes(k)) shared.push(k);
-    const system = buildAgentSystem({
+    const system = ownRules(ctx.card) + buildAgentSystem({
       channel, seller, card: ctx.card, links, override: ctx.override, lang, now,
       chat: { fresh, gapMs, known: !!contact.known, saved: contact.saved || "", menuShown, shared },
       directive: nudges.join("\n"),

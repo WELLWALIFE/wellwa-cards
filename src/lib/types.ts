@@ -306,6 +306,9 @@ export interface Card {
     linkNames?: Record<string, string>;
     linkOff?: Record<string, boolean>;
     extraLinks?: { key: string; name: string; url: string }[];
+    /** The first line of the menu ({seller} = the partner's first name) and the photo sent with it on a new chat. */
+    welcome?: { hi?: string; en?: string };
+    welcomeImage?: string;
   };
   /** What this card sells beyond its own content.
    *  "shubhora": the whole card is a Shubhora partner's — its assistant also gets Shubhora's own,
@@ -443,7 +446,7 @@ export interface Lead {
 export type BotFollowStep = { on: boolean; mode: "ai" | "own"; text?: string; after: number; imageUrl?: string };
 export type BotFollow = {
   /** The first message to a new customer: the AI's own greeting, or the owner's words sent before the AI answers. */
-  welcome?: { mode: "ai" | "own"; text?: string };
+  welcome?: { mode: "ai" | "own"; text?: string; imageUrl?: string };
   /** Messages 2, 3 and 4. */
   steps?: BotFollowStep[];
   /** The weekly check-in after the last step (default on). */

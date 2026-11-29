@@ -1692,7 +1692,9 @@ async function ownWelcome(jid, name, text, firstContact) {
   if (!firstContact || !w || w.mode !== "own" || !String(w.text || "").trim() || isShubhoraCard(cardContext?.data)) return false;
   const line = ownText(w.text, name);
   rememberTurn(jid, "assistant", line);
-  await deliver(jid, line);
+  // The owner's photo with the welcome (AI Training → "पहला message", 29 Nov 2026): sent as a picture after the text.
+  const pic = /^https:\/\/\S+$/.test(String(w.imageUrl || "")) ? String(w.imageUrl) : "";
+  await deliver(jid, pic ? `${line}\n[MEDIA] ${pic}` : line);
   const k = quickRead(text).kind;
   return k === "opener" || k === "social" || k === "ack";
 }
@@ -2717,9 +2719,10 @@ const server = createServer(async (req, res) => {
     if (req.method === "POST" && url.pathname === "/followups/test") {
       // AI Training → "Test": `toMe` sends it to the owner's own WhatsApp ("message yourself"), never to a customer. `text` = the
       // owner's own words for that step (not saved yet), `step` -1 = the welcome. Without `text` the AI writes it as it would.
-      const { step = 0, lastMsg = "", to, toMe = false, outreach = false, name = "", text = "", imageUrl = "" } = await readBody(req);
+      const { step = 0, lastMsg = "", to, toMe = false, outreach = false, name = "", text = "", imageUrl = "", raw = false } = await readBody(req);
       const own = String(text || "").trim();
-      const msg = own ? ownText(own, name || "Rahul") : Number(step) < 0 ? null : await followupMessage({ step: Number(step) || 0, lastMsg, outreach, name });
+      // `raw`: the text as it is (a menu keeps its blank lines; ownText would join them).
+      const msg = own ? (raw ? own : ownText(own, name || "Rahul")) : Number(step) < 0 ? null : await followupMessage({ step: Number(step) || 0, lastMsg, outreach, name });
       const meNum = String(me?.id || "").split(":")[0].split("@")[0];
       const dest = toMe ? meNum : String(to || "").replace(/[^0-9]/g, "");
       let sent = false;

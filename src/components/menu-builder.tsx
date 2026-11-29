@@ -5,9 +5,9 @@
 // menu ka naam change karna chahta hai — links bhi editable: naam change, hatana". Every change is saved at once as a small
 // layer over the one below (bridge/shubhora-menu.mjs): what is not changed here keeps following the layer below.
 import { useState } from "react";
-import { ArrowDown, ArrowUp, Check, ChevronDown, EyeOff, Link2, LoaderCircle, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronDown, EyeOff, ImagePlus, Link2, LoaderCircle, Plus, RotateCcw, Send, Trash2, X } from "lucide-react";
 import {
-  MAX_MENU_ITEMS, addItem, addLink, editItemHidden, editItemText, editLink, moveItem, removeLink, visibleItems,
+  MAX_MENU_ITEMS, addItem, addLink, editItemHidden, editItemText, editLink, editWelcome, editWelcomeImage, moveItem, removeLink, visibleItems,
 } from "../../bridge/shubhora-menu.mjs";
 
 type Lang = "hi" | "en";
@@ -15,7 +15,7 @@ type Src = "built-in" | "shubhora" | "own";
 export type MenuLayer = Record<string, unknown>;
 type Item = { id: string; custom: boolean; origin: Src; partner: boolean; call: boolean; hidden: boolean; hiddenSrc: Src; chip: Record<Lang, string>; title: Record<Lang, string>; reply: Record<Lang, string>; src: { title: Record<Lang, Src>; reply: Record<Lang, Src> } };
 type LinkRow = { key: string; custom: boolean; origin: Src; partner: boolean; name: string; nameSrc: Src; url: string; urlSrc: Src; off: boolean; offSrc: Src };
-type Menu = { items: Item[]; links: Record<string, string>; linkSrc: Record<string, string>; linkList: LinkRow[] };
+type Menu = { items: Item[]; links: Record<string, string>; linkSrc: Record<string, string>; linkList: LinkRow[]; welcome: Record<Lang, string>; welcomeSrc: Record<string, Src>; welcomeImage: string; welcomeImageSrc: Src };
 
 type Props = {
   /** This layer as stored (the partner's botMenu, or Super Admin's shubhora_menu). */
@@ -34,9 +34,23 @@ type Props = {
   onSave: (next: MenuLayer) => Promise<string | null>;
   /** The option opened (for a preview beside the editor). */
   onOpen?: (id: string) => void;
+  /** Which half to draw: the welcome line and the options, the links, or both (default). */
+  show?: "options" | "links" | "all";
+  /** Upload a photo and return its https URL (absent: no photo buttons). */
+  onUpload?: (f: File) => Promise<string | null>;
+  /** The owner's own files and links (AI Training → files), offered as "+ name" chips beside the menu's links. */
+  extraInsert?: { name: string; url: string; file?: boolean }[];
+  /** Send the menu as it stands to the owner's own WhatsApp; returns the line to show. */
+  onTest?: () => Promise<{ text: string; bad?: boolean }>;
+  /** What "talk to a person" answers when its box is left empty (shown as the placeholder). */
+  callDefault?: string;
 };
 
-export function MenuBuilder({ layer, resolve, below, mine, lang, hi, partner, onSave, onOpen }: Props) {
+const IMG_LINE = /^\[MEDIA\]\s+(https:\/\/\S+)$/i;
+const isPdf = (u: string) => /\.pdf(\?|#|$)/i.test(u);
+const isPic = (u: string) => /\.(jpe?g|png|webp|gif)(\?|#|$)/i.test(u);
+
+export function MenuBuilder({ layer, resolve, below, mine, lang, hi, partner, onSave, onOpen, show = "all", onUpload, extraInsert = [], onTest, callDefault = "" }: Props) {
   const T = (en: string, h: string) => (hi ? h : en);
   const menu = resolve(layer);
   const [open, setOpenRaw] = useState("");
@@ -47,6 +61,8 @@ export function MenuBuilder({ layer, resolve, below, mine, lang, hi, partner, on
   const [newUrl, setNewUrl] = useState("");
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
+  const [hello, setHello] = useState<string | null>(null);
+  const [tested, setTested] = useState<{ text: string; bad?: boolean } | null>(null);
 
   const all = menu.items.filter((i) => partner || !i.partner);
   const shown = visibleItems(menu, partner) as Item[];
@@ -80,14 +96,26 @@ export function MenuBuilder({ layer, resolve, below, mine, lang, hi, partner, on
   function saveItem(it: Item) {
     const b = belowItem(it.id);
     let next = editItemText(layer, it.id, "title", lang, draft.title, b?.title[lang] ?? "");
-    if (!it.call) next = editItemText(next, it.id, "reply", lang, draft.reply, b?.reply[lang] ?? "");
+    next = editItemText(next, it.id, "reply", lang, draft.reply, b?.reply[lang] ?? "");
     void save(next, saved, it.id);
   }
-  function insert(key: string, url: string) {
-    const file = /\.pdf(\?|$)/i.test(url);
-    const add = file ? `[MEDIA] {${key}}` : `{${key}}`;
-    setDraft((d) => ({ ...d, reply: `${d.reply.replace(/\s+$/, "")}\n${add}` }));
+  const addLine = (line: string) => setDraft((d) => ({ ...d, reply: `${d.reply.replace(/\s+$/, "")}${d.reply.trim() ? "\n" : ""}${line}` }));
+  // A PDF or a photo goes as a file ([MEDIA]); anything else as the link itself.
+  const insert = (key: string, url: string) => addLine(isPdf(url) || isPic(url) ? `[MEDIA] {${key}}` : `{${key}}`);
+  const insertUrl = (url: string, file?: boolean) => addLine(file || isPdf(url) || isPic(url) ? `[MEDIA] ${url}` : url);
+  async function upload(f: File | undefined, key: string): Promise<string | null> {
+    if (!f || !onUpload) return null;
+    setBusy(key); setNote(null);
+    const url = await onUpload(f).catch(() => null);
+    setBusy("");
+    if (!url) setNote({ text: T("The photo did not upload — try again.", "Photo upload नहीं हुई — दोबारा try करें।"), bad: true });
+    return url;
   }
+  // The photos in the open answer: the "[MEDIA] https://…" lines that are not a PDF, shown as small pictures.
+  const pics = draft.reply.split("\n").map((l) => IMG_LINE.exec(l.trim())?.[1] ?? "").filter((u) => u && !isPdf(u));
+  const dropPic = (u: string) => setDraft((d) => ({ ...d, reply: d.reply.split("\n").filter((l) => IMG_LINE.exec(l.trim())?.[1] !== u).join("\n") }));
+  const helloNow = hello ?? menu.welcome[lang];
+  const helloMine = menu.welcomeSrc[lang] === mine || menu.welcomeImageSrc === mine;
 
   const row = (it: Item, n: number | null) => {
     const isOpen = open === it.id;
@@ -119,9 +147,13 @@ export function MenuBuilder({ layer, resolve, below, mine, lang, hi, partner, on
               <input value={draft.title} maxLength={60} onChange={(e) => setDraft({ ...draft, title: e.target.value })}
                 className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm font-normal text-ink outline-none focus:border-brand" />
             </label>
-            {it.call ? (
-              <p className="text-[11px] text-muted">{T("This number tells you (an alert) and the customer gets “I'll let them know — you'll get a call”.", "इस नंबर पर आपको alert जाता है और customer को “मैं बता देता हूँ — आपको कॉल आएगा” जाता है।")}</p>
-            ) : (<>
+            {it.call ? (<>
+              <label className="block text-[11px] font-semibold text-muted">{T("What the customer gets", "Customer को क्या जाए")}
+                <textarea value={draft.reply} onChange={(e) => setDraft({ ...draft, reply: e.target.value })} rows={3} maxLength={600} placeholder={callDefault}
+                  className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-[13px] font-normal leading-snug text-ink outline-none focus:border-brand" />
+              </label>
+              <p className="text-[11px] text-muted">{T("This number also sends you an alert on WhatsApp. Leave the box empty for the usual line (shown in grey).", "इस नंबर पर आपको WhatsApp पर alert भी जाता है। खाली छोड़ें तो ऊपर grey में दिख रही line जाएगी।")}</p>
+            </>) : (<>
               <label className="block text-[11px] font-semibold text-muted">{T("Answer to this number", "इस नंबर का जवाब")}
                 <textarea value={draft.reply} onChange={(e) => setDraft({ ...draft, reply: e.target.value })} rows={9} maxLength={1500}
                   className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-[13px] font-normal leading-snug text-ink outline-none focus:border-brand" />
@@ -132,11 +164,31 @@ export function MenuBuilder({ layer, resolve, below, mine, lang, hi, partner, on
                 {linksShown.filter((l) => !l.off).map((l) => (
                   <button key={l.key} type="button" onClick={() => insert(l.key, l.url)} className="rounded-full border border-border px-2 py-0.5 text-[11px]">+ {l.name}</button>
                 ))}
+                {extraInsert.map((f) => (
+                  <button key={f.url} type="button" onClick={() => insertUrl(f.url, f.file)} className="rounded-full border border-border px-2 py-0.5 text-[11px]">+ {f.name}</button>
+                ))}
               </div>
+              {(onUpload || pics.length > 0) && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {pics.map((u) => (
+                    <span key={u} className="inline-flex items-center gap-1 rounded-xl border border-border p-1 pr-1.5">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={u} alt="" className="h-10 w-10 rounded-lg object-cover" />
+                      <button type="button" onClick={() => dropPic(u)} className="text-muted" aria-label={T("Remove the photo", "Photo हटाएँ")}><X className="h-4 w-4" /></button>
+                    </span>
+                  ))}
+                  {onUpload && pics.length < 3 && (
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-semibold">
+                      {busy === `pic-${it.id}` ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <ImagePlus className="h-3.5 w-3.5" />} {T("Add a photo", "Photo लगाएँ")}
+                      <input type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; const u = await upload(f, `pic-${it.id}`); if (u) insertUrl(u, true); }} />
+                    </label>
+                  )}
+                </div>
+              )}
               <p className="text-[11px] text-muted">{T("{join} = your joining link. A PDF goes as a file ([MEDIA]). A line whose link is switched off is left out by itself.", "{join} = आपका joining link। PDF फ़ाइल बनकर जाती है ([MEDIA])। जिस link को बंद किया है, उसकी लाइन अपने-आप हट जाती है।")}</p>
             </>)}
             <div className="flex flex-wrap items-center gap-2">
-              <button type="button" disabled={!!busy || !draft.title.trim() || (draft.title.trim() === it.title[lang].trim() && (it.call || draft.reply.trim() === it.reply[lang].trim()))}
+              <button type="button" disabled={!!busy || !draft.title.trim() || (draft.title.trim() === it.title[lang].trim() && draft.reply.trim() === it.reply[lang].trim())}
                 onClick={() => saveItem(it)} className="inline-flex items-center gap-1.5 rounded-lg grad-brand px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-50">
                 {busy === it.id ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />} {T("Save", "सेव करें")}
               </button>
@@ -160,8 +212,53 @@ export function MenuBuilder({ layer, resolve, below, mine, lang, hi, partner, on
     );
   };
 
+  const optionsOn = show !== "links", linksOn = show !== "options";
   return (
     <div className="space-y-3">
+      {optionsOn && (<>
+      {/* The welcome: the first line of the menu, and a photo that goes with it on a new chat. */}
+      <div className="space-y-2 rounded-xl border border-border bg-bg p-2.5">
+        <div className="flex items-center gap-2">
+          <p className="min-w-0 flex-1 text-sm font-semibold">{T("Welcome line", "Welcome की लाइन")}</p>
+          {tag(helloMine)}
+        </div>
+        <textarea value={helloNow} onChange={(e) => setHello(e.target.value)} rows={2} maxLength={400}
+          className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-[13px] leading-snug outline-none focus:border-brand" />
+        <p className="text-[11px] text-muted">{T("{seller} = your first name. The question “what would you like to know?” and the options below follow it by themselves.", "{seller} = आपका नाम। इसके नीचे “आप किस बारे में जानना चाहते हैं?” और नीचे वाले options अपने-आप लगते हैं।")}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          {menu.welcomeImage ? (
+            <span className="inline-flex items-center gap-1 rounded-xl border border-border p-1 pr-1.5">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={menu.welcomeImage} alt="" className="h-10 w-10 rounded-lg object-cover" />
+              <button type="button" disabled={!!busy} onClick={() => void save(editWelcomeImage(layer, below.welcomeImage ? "" : null), T("✅ Photo removed.", "✅ Photo हटा दी।"), "hello-pic")} className="text-muted" aria-label={T("Remove the photo", "Photo हटाएँ")}><X className="h-4 w-4" /></button>
+            </span>
+          ) : onUpload ? (
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-semibold">
+              {busy === "hello-pic" ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <ImagePlus className="h-3.5 w-3.5" />} {T("Add a welcome photo", "Welcome photo लगाएँ")}
+              <input type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; const u = await upload(f, "hello-pic"); if (u) void save(editWelcomeImage(layer, u), T("✅ Photo saved — it goes with the menu on a new chat.", "✅ Photo save हो गई — नई chat में मेनू के साथ जाएगी।"), "hello-pic"); }} />
+            </label>
+          ) : null}
+          {hello !== null && hello.trim() && hello.trim() !== menu.welcome[lang].trim() && (
+            <button type="button" disabled={!!busy} onClick={async () => { if (await save(editWelcome(layer, lang, hello, below.welcome[lang]), saved, "hello")) setHello(null); }}
+              className="inline-flex items-center gap-1.5 rounded-lg grad-brand px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-50">
+              {busy === "hello" ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />} {T("Save", "सेव करें")}
+            </button>
+          )}
+          {menu.welcomeSrc[lang] === mine && (
+            <button type="button" disabled={!!busy} onClick={async () => { if (await save(editWelcome(layer, lang, null), mine === "own" ? T("✅ Shubhora's line is back.", "✅ Shubhora वाली लाइन वापस।") : T("✅ Built-in line is back.", "✅ Built-in लाइन वापस।"), "hello")) setHello(null); }}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-muted underline"><RotateCcw className="h-3.5 w-3.5" /> {mine === "own" ? T("Shubhora's line", "Shubhora वाली वापस") : T("Built-in line", "Built-in वापस")}</button>
+          )}
+          {onTest && (
+            <button type="button" disabled={!!busy} onClick={async () => { setBusy("test"); setTested(null); const r = await onTest().catch(() => ({ text: T("Could not send — try again.", "नहीं भेज पाया — दोबारा try करें।"), bad: true })); setBusy(""); setTested(r); }}
+              className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-semibold disabled:opacity-50">
+              {busy === "test" ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />} {T("Test on my WhatsApp", "मेरे WhatsApp पर test करें")}
+            </button>
+          )}
+        </div>
+        {tested && <p className={`whitespace-pre-line rounded-xl px-3 py-2 text-xs ${tested.bad ? "bg-danger/10 text-danger" : "bg-good/10 text-ink"}`}>{tested.text}</p>}
+      </div>
+
+      <p className="text-[11px] font-semibold text-muted">{T("Options — tap one to change its name and answer", "Options — नाम और जवाब बदलने के लिए किसी पर टैप करें")}</p>
       <ul className="space-y-1.5">{shown.map((it, n) => row(it, n + 1))}</ul>
 
       {adding === "item" ? (
@@ -191,8 +288,11 @@ export function MenuBuilder({ layer, resolve, below, mine, lang, hi, partner, on
         </div>
       )}
 
-      <div className="space-y-1.5 border-t border-border pt-3">
-        <p className="flex items-center gap-1.5 text-xs font-semibold"><Link2 className="h-3.5 w-3.5 text-brand" /> {T("PDF and videos the AI sends", "AI जो PDF और video भेजता है")}</p>
+      </>)}
+
+      {linksOn && (
+      <div className={`space-y-1.5 ${optionsOn ? "border-t border-border pt-3" : ""}`}>
+        <p className="flex items-center gap-1.5 text-xs font-semibold"><Link2 className="h-3.5 w-3.5 text-brand" /> {mine === "own" ? T("From Shubhora — its PDF and videos", "Shubhora से लगे हुए — PDF और video") : T("PDF and videos the AI sends", "AI जो PDF और video भेजता है")}</p>
         {linksShown.map((l) => {
           const d = linkDraft[l.key];
           const name = d?.name ?? l.name, url = d?.url ?? l.url;
@@ -258,6 +358,7 @@ export function MenuBuilder({ layer, resolve, below, mine, lang, hi, partner, on
           </button>
         )}
       </div>
+      )}
       {note && <p className={`text-xs font-semibold ${note.bad ? "text-danger" : "text-good"}`}>{note.text}</p>}
     </div>
   );

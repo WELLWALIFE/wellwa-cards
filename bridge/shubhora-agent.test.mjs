@@ -11,7 +11,7 @@ import {
   fixRomanWords, dropPlaceholders, defersToSeller, dropDeferring, callAskNumber, callNoted, phoneIn, dropDisclaimers, hasDisclaimer,
   tooLong, isAdOpener, menuFor,
 } from "./shubhora-agent.mjs";
-import { addItem, cleanMenuConfig, editItemHidden, editItemText, editLink, fillTemplate, moveItem, removeLink, resolveMenu, visibleItems } from "./shubhora-menu.mjs";
+import { addItem, cleanMenuConfig, editItemHidden, editItemText, editLink, editWelcome, editWelcomeImage, fillTemplate, moveItem, removeLink, resolveMenu, visibleItems } from "./shubhora-menu.mjs";
 import { SHUBHORA_FAQ, SHUBHORA_KNOWLEDGE, SHUBHORA_PERSONA, ownPersona } from "./shubhora-kb.mjs";
 
 const links = agentLinks({ site: "https://shubhora.com", cardUrl: "https://shubhora.com/c/niteen", ownerUsername: "Delhi" });
@@ -124,7 +124,9 @@ test("quick reads: openers, social, acks, menu numbers, topics, calls", () => {
   assert.equal(menuChoice("WhatsApp AI"), 4);
   assert.equal(menuChoice("अन्य जानकारी"), 0);
   assert.equal(menuChoice("Website + V-Card"), 1);
-  assert.equal(menuChoice("8"), 0);
+  assert.equal(menuChoice("8"), 8, "talk to a person, now the eighth option");
+  assert.equal(menuChoice("Why Shubhora?"), 7);
+  assert.equal(menuChoice("9"), 0);
   assert.equal(menuChoice("12"), 0);
   assert.ok(quickRead("pdf bhejo").topics.includes("pdf"));
   assert.ok(!quickRead("school app ki details").topics.includes("pdf"));
@@ -147,7 +149,8 @@ test("menu: the owner's format, card link, language line", () => {
     "4️⃣ WhatsApp AI 24×7",
     "5️⃣ CRM",
     "6️⃣ Direct Selling Plan",
-    "7️⃣ इंसान से बात करें",
+    "7️⃣ आपको Shubhora क्यों चाहिए?",
+    "8️⃣ इंसान से बात करें",
     "",
     "🔗 Niteen जी का कार्ड: https://shubhora.com/c/niteen",
     "🌐 You can reply in any language (हिंदी, English, मराठी, Gujarati, etc.)",
@@ -175,8 +178,12 @@ test("menu options: each number answers its own option, with prices, links and t
   assert.match(o6, /फ्री रजिस्ट्रेशन यहाँ से 👉 https:\/\/shubhora.com\/join\/Delhi/);
   assert.match(o6, /रजिस्ट्रेशन में कोई दिक्कत आए तो बताइए — मैं मदद करता हूँ।/);
   assert.match(o6, /0 = मेनू\n\[MEDIA\] https:\/\/shubhora.com\/api\/stock\/demo\/shubhora-presentation-2026-11.pdf$/, "the PDF still goes last");
-  assert.equal(optionReply(7, { lang: "hi", seller: "Niteen", links }), null, "talk to a person is not a fixed text");
-  assert.equal(optionReply(8, { lang: "hi", seller: "Niteen", links }), null);
+  const o7 = optionReply(7, { lang: "hi", seller: "Niteen", links });
+  assert.match(o7, /Google पर अभी कहाँ खड़ा है/);
+  assert.match(o7, /👉 https:\/\/shubhora\.com\/google-check\?by=niteen\n/, "the free Google check, opened from this partner's card");
+  assert.match(optionReply(7, { lang: "en", seller: "Niteen", links }), /where your business stands on Google[\s\S]*google-check\?by=niteen/);
+  assert.equal(optionReply(8, { lang: "hi", seller: "Niteen", links }), null, "talk to a person is not a fixed text");
+  assert.equal(optionReply(9, { lang: "hi", seller: "Niteen", links }), null);
   assert.doesNotMatch(o1 + o6, /फ्री कार्ड|₹3,00,000/);
   for (let n = 1; n <= 6; n++) for (const lang of ["hi", "en"]) {
     const r = optionReply(n, { lang, seller: "Niteen", links });
@@ -246,7 +253,7 @@ test("prompt: answers itself, facts, links, examples, no template tone", () => {
   assert.ok(s.includes("My office: Jaipur"));
   assert.doesNotMatch(s, /for ever/i);
   assert.doesNotMatch(s, /₹3,00,000 a month|फ्री कार्ड में न पैसा|Shubhora डोमेन नहीं देता।/);
-  assert.ok(s.includes("numbered menu (1 वेबसाइट + डिजिटल V-Card · 2 Growth Plan (सब कुछ एक साथ) · 3 कस्टम सॉफ्टवेयर और ऑटोमेशन · 4 WhatsApp AI 24×7 · 5 CRM · 6 Direct Selling Plan · 7 इंसान से बात करें)"));
+  assert.ok(s.includes("numbered menu (1 वेबसाइट + डिजिटल V-Card · 2 Growth Plan (सब कुछ एक साथ) · 3 कस्टम सॉफ्टवेयर और ऑटोमेशन · 4 WhatsApp AI 24×7 · 5 CRM · 6 Direct Selling Plan · 7 आपको Shubhora क्यों चाहिए? · 8 इंसान से बात करें)"));
   assert.ok(s.includes("WhatsApp AI ₹1,499, CRM ₹999, daily posters + auto-post ₹1,499, Google reviews ₹699"));
   const web = buildAgentSystem({ channel: "web", seller: "Niteen", card, links, lang: "en", now: T0 });
   assert.ok(!web.includes("[[PERSONAL]]"));
@@ -628,19 +635,19 @@ test("stage: option 6 marks the partner plan; another number is that option; aft
   assert.equal(r.calls.length, 1, "our last message asked a question, so '2' is its answer: the AI reads the chat");
 });
 
-test("0 brings the menu back; 7 tells the partner (WhatsApp) or asks for the number (website)", async () => {
+test("0 brings the menu back; 8 tells the partner (WhatsApp) or asks for the number (website)", async () => {
   const c = newConvo();
   await say(c, "Hi");
   await say(c, "2");
   let r = await say(c, "0");
   assert.equal(r.calls.length, 0);
-  assert.match(r.out.reply, /1️⃣ वेबसाइट \+ डिजिटल V-Card[\s\S]*7️⃣ इंसान से बात करें/);
+  assert.match(r.out.reply, /1️⃣ वेबसाइट \+ डिजिटल V-Card[\s\S]*8️⃣ इंसान से बात करें/);
   assert.doesNotMatch(r.out.reply, /🌐/);
-  r = await say(c, "7");
+  r = await say(c, "8");
   assert.equal(strip(r.out.reply), strip(callReply("Niteen", "hi")));
   assert.match(r.out.alert, /Wants to talk to you/);
   const w = newConvo();
-  r = await say(w, "7", { channel: "web" });
+  r = await say(w, "8", { channel: "web" });
   assert.equal(r.out.reply, callAskNumber("Niteen", "hi"));
   assert.equal(r.out.alert, null);
   r = await say(newConvo(), "0", { answers: ["जी, बताइए 🙂"] });
@@ -686,8 +693,8 @@ test("a partner shapes the menu: renames, takes out, adds, reorders; links renam
   menu = resolveMenu(P, O);
   const pctx = { ...ctx, card: { ...card, botMenu: O }, override: { menu: P } };
   const m = menuText({ lang: "hi", seller: "Niteen", cardUrl: links.card, menu: menuFor(pctx) });
-  assert.match(m, /1️⃣ मेरा कोर्स\n2️⃣ मेरी वेबसाइट\n3️⃣ Growth Plan \(सब कुछ एक साथ\)\n4️⃣ Direct Selling Plan\n5️⃣ ऑफ़र\n6️⃣ इंसान से बात करें\n/);
-  assert.doesNotMatch(m, /CRM|कस्टम सॉफ्टवेयर|7️⃣/);
+  assert.match(m, /1️⃣ मेरा कोर्स\n2️⃣ मेरी वेबसाइट\n3️⃣ Growth Plan \(सब कुछ एक साथ\)\n4️⃣ Direct Selling Plan\n5️⃣ आपको Shubhora क्यों चाहिए\?\n6️⃣ ऑफ़र\n7️⃣ इंसान से बात करें\n/);
+  assert.doesNotMatch(m, /CRM|कस्टम सॉफ्टवेयर|8️⃣/);
   const hist = [{ role: "user", content: "hi", at: T0 }, { role: "assistant", content: m, at: T0 }];
   const turn = (t) => agentTurn({ channel: "whatsapp", text: t, history: hist, state: {}, contact: {}, ctx: pctx, now: T0 + 60_000, complete: fakeModel("x").complete });
   let r = await turn("1");
@@ -695,9 +702,9 @@ test("a partner shapes the menu: renames, takes out, adds, reorders; links renam
   r = await turn("4");
   assert.doesNotMatch(r.reply, /प्लान का वीडियो|drive\.google/, "the switched-off link's line is left out");
   assert.match(r.reply, /\[MEDIA\] https:\/\/shubhora\.com\/api\/stock\/demo\/shubhora-presentation-2026-11\.pdf$/);
-  r = await turn("5");
-  assert.match(r.reply, /^आज का ऑफ़र 👉 https:\/\/shubhora\.com\/join\/Delhi/, "Super Admin's added option");
   r = await turn("6");
+  assert.match(r.reply, /^आज का ऑफ़र 👉 https:\/\/shubhora\.com\/join\/Delhi/, "Super Admin's added option");
+  r = await turn("7");
   assert.match(r.alert, /Wants to talk to you/);
   assert.equal(menu.linkList.find((l) => l.key === "pdf").name, "मेरी PDF");
   // a partner's own option is deleted (not hidden); Super Admin's is hidden; bring a hidden one back
@@ -717,6 +724,38 @@ test("a partner shapes the menu: renames, takes out, adds, reorders; links renam
   assert.equal(resolveMenu(P, {}).items.find((i) => i.id === "crm").hidden, true);
   assert.equal(resolveMenu(P, { items: { crm: { hidden: false } } }).items.find((i) => i.id === "crm").hidden, false);
   assert.equal(removeLink({ extraLinks: [{ key: "xabc1", name: "a", url: "https://a.b" }] }, "xabc1").extraLinks, undefined);
+});
+
+test("welcome line and photo, the partner's own 'talk to a person' line, language, name and never-say", async () => {
+  let O = editWelcome({}, "hi", "राधे राधे 🙏 {seller} की टीम में आपका स्वागत है।", "x");
+  O = editWelcomeImage(O, "https://cdn.example.com/hello.jpg");
+  O = editItemText(O, "human", "reply", "hi", "जी, {seller} जी 10 मिनट में कॉल करेंगे 🙏");
+  const pctx = { ...ctx, card: { ...card, botMenu: O }, override: {} };
+  let r = await agentTurn({ channel: "whatsapp", text: "Hi", history: [], state: {}, contact: {}, ctx: pctx, now: T0, complete: fakeModel("x").complete });
+  assert.match(r.reply, /^राधे राधे 🙏 Niteen की टीम में आपका स्वागत है।\nआप किस बारे में जानना चाहते हैं\? \(नंबर भेजें\):\n\n1️⃣ /);
+  assert.match(r.reply, /\n\[MEDIA\] https:\/\/cdn\.example\.com\/hello\.jpg$/, "the photo goes with the menu of a new chat");
+  const hist = [{ role: "user", content: "Hi", at: T0 }, { role: "assistant", content: r.reply, at: T0 }];
+  const again = await agentTurn({ channel: "whatsapp", text: "0", history: hist, state: {}, contact: {}, ctx: pctx, now: T0 + 60_000, complete: fakeModel("x").complete });
+  assert.doesNotMatch(again.reply, /\[MEDIA\]/, "not again with '0'");
+  assert.doesNotMatch(menuText({ lang: "hi", seller: "Niteen", web: true, menu: menuFor(pctx), pic: true }), /\[MEDIA\]/, "never on the website chat");
+  r = await agentTurn({ channel: "whatsapp", text: "8", history: hist, state: {}, contact: {}, ctx: pctx, now: T0 + 60_000, complete: fakeModel("x").complete });
+  assert.equal(strip(r.reply), "जी, Niteen जी 10 मिनट में कॉल करेंगे 🙏");
+  assert.ok(r.alert);
+  // "" takes the photo off even when Shubhora set one; null follows Shubhora again
+  const P = { welcomeImage: "https://cdn.example.com/s.jpg" };
+  assert.equal(resolveMenu(P, {}).welcomeImage, "https://cdn.example.com/s.jpg");
+  assert.equal(resolveMenu(P, editWelcomeImage({}, "")).welcomeImage, "");
+  assert.equal(cleanMenuConfig({ welcomeImage: "javascript:alert(1)" }).welcomeImage, undefined);
+  // language: English for everyone / English to those who write English
+  const en = await agentTurn({ channel: "whatsapp", text: "Hi", history: [], state: {}, contact: {}, ctx: { ...ctx, card: { ...card, botRules: { lang: "en" } } }, now: T0, complete: fakeModel("x").complete });
+  assert.match(en.reply, /^Hello! 🙏 I'm Niteen's AI assistant\./);
+  const mir = { ...ctx, card: { ...card, botRules: { lang: "mirror" } } };
+  assert.match((await agentTurn({ channel: "whatsapp", text: "Hi", history: [], state: {}, contact: {}, ctx: mir, now: T0, complete: fakeModel("x").complete })).reply, /^नमस्ते जी/);
+  assert.equal((await agentTurn({ channel: "whatsapp", text: "What is the price of the website plan please", history: [], state: {}, contact: {}, ctx: mir, now: T0, complete: fakeModel("The Website Standard plan is ₹2,999 a year.").complete })).lang, "en");
+  // name and never-say reach the AI, on top of the playbook
+  const m = fakeModel("जी, बताइए।");
+  await agentTurn({ channel: "whatsapp", text: "delivery kab tak", history: [], state: {}, contact: {}, ctx: { ...ctx, card: { ...card, botRules: { name: "Priya", never: "Never promise a refund." } } }, now: T0, complete: m.complete });
+  assert.match(m.calls[0].system, /^Your own name is Priya[\s\S]*THE SELLER'S OWN RULE — never say or promise any of this[^\n]*Never promise a refund\./);
 });
 
 test("menu config is cleaned: unknown items and languages dropped, bad links refused, text capped", () => {
@@ -739,11 +778,11 @@ test("links used in replies are remembered", () => {
 });
 
 /* ---- partner programme switched off (22 Nov 2026): a Shubhora number that sells software and websites only ---- */
-test("partner off: six-option menu without the Direct Selling Plan", () => {
+test("partner off: seven-option menu without the Direct Selling Plan", () => {
   const m = menuText({ lang: "hi", seller: "JS", cardUrl: links.card, partner: false });
   assert.doesNotMatch(m, /पार्टनर|Direct Selling/);
-  assert.match(m, /5️⃣ CRM\n6️⃣ इंसान से बात करें/);
-  assert.doesNotMatch(m, /7️⃣/);
+  assert.match(m, /5️⃣ CRM\n6️⃣ आपको Shubhora क्यों चाहिए\?\n7️⃣ इंसान से बात करें/);
+  assert.doesNotMatch(m, /8️⃣/);
   assert.match(menuText({ lang: "hi", seller: "JS", cardUrl: links.card }), /6️⃣ Direct Selling Plan/);
 });
 
@@ -754,7 +793,7 @@ test("partner off: the prompt has no plan, a first rule, and the seller's own li
   assert.doesNotMatch(sys, /Matching Bonus|Rank Rewards|Sponsor Bonus/);
   assert.doesNotMatch(sys, new RegExp(links.planVideo.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   assert.match(sys, /network\.shubhora\.com/);
-  assert.match(sys, /· 5 CRM · 6 इंसान से बात करें\)/);
+  assert.match(sys, /· 5 CRM · 6 आपको Shubhora क्यों चाहिए\? · 7 इंसान से बात करें\)/);
   assert.doesNotMatch(sys, /Direct Selling Plan\)/);
   // everyone else keeps the plan
   assert.match(buildAgentSystem({ channel: "whatsapp", seller: "Niteen", card, links, override: {}, lang: "hi" }), /PARTNER PROGRAMME/);
@@ -766,19 +805,19 @@ test("the seller's own link survives cleaning; an invented shubhora.com page sti
   assert.match(cleanLinks("देखिए https://shubhora.com/made-up", l), new RegExp(links.card));
 });
 
-test("partner off: 6 is talk to a person, 7 is nothing, the word 'partner' gets the no-programme answer", async () => {
+test("partner off: 7 is talk to a person, 8 is nothing, the word 'partner' gets the no-programme answer", async () => {
   const off = { ...card, partnerPlan: false };
   const octx = { ...ctx, card: off };
   const menu = menuText({ lang: "hi", seller: "Niteen", cardUrl: links.card, partner: false });
   const history = [{ role: "user", content: "hi", at: T0 }, { role: "assistant", content: menu, at: T0 }];
-  const six = await agentTurn({ channel: "whatsapp", text: "6", history, state: {}, contact: {}, ctx: octx, now: T0 + 60_000, complete: fakeModel("x").complete });
+  const six = await agentTurn({ channel: "whatsapp", text: "7", history, state: {}, contact: {}, ctx: octx, now: T0 + 60_000, complete: fakeModel("x").complete });
   assert.equal(strip(six.reply), strip(callReply("Niteen", "hi")));
   assert.ok(six.alert);
   const four = await agentTurn({ channel: "whatsapp", text: "4", history, state: {}, contact: {}, ctx: octx, now: T0 + 60_000, complete: fakeModel("x").complete });
   assert.equal(four.reply, optionReply(4, { lang: "hi", seller: "Niteen", links, partner: false }));
   const seven = fakeModel("जी, बताइए 🙂");
-  await agentTurn({ channel: "whatsapp", text: "7", history, state: {}, contact: {}, ctx: octx, now: T0 + 60_000, complete: seven.complete });
-  assert.equal(seven.calls.length, 1, "no 7th option on this menu");
+  await agentTurn({ channel: "whatsapp", text: "8", history, state: {}, contact: {}, ctx: octx, now: T0 + 60_000, complete: seven.complete });
+  assert.equal(seven.calls.length, 1, "no 8th option on this menu");
   const m = fakeModel("ये नंबर सिर्फ़ सॉफ्टवेयर और वेबसाइट के लिए है जी।");
   const p = await agentTurn({ channel: "whatsapp", text: "पार्टनर प्रोग्राम", history, state: {}, contact: {}, ctx: octx, now: T0 + 60_000, complete: m.complete });
   assert.doesNotMatch(p.reply, /Bonus|बोनस/);

@@ -84,6 +84,22 @@ Read this first. It is the state of the project on 12 Oct 2026, written for a se
    .hidden, extra, order, linkNames, linkOff, extraLinks; edit helpers editItemText / editItemHidden / addItem / moveItem /
    editLink / addLink / removeLink). Tests 41/41. Editor checked locally on a temporary page (not the logged-in screens).
    Not changed: a returning chat's "Hi" still continues the talk (no menu) — the owner was asked, no answer yet.
+   AI Training rebuilt as six steps (29 Nov 2026, NOT DEPLOYED yet; owner: "naye user ko guide karne ki zaroorat na pade… final
+   list" → "haan, go"). src/app/poster/ai/page.tsx: a status strip (WhatsApp linked / AI on, "N of 6 set") and steps 1 Link
+   WhatsApp (+ AI on/off, AiSwitch) → 2 First message → 3 What the AI knows and sends → 4 Later messages → 5 How the AI talks →
+   6 When it stays quiet; then "Try your AI" and Report. One step open at a time, "Next: step N" at the foot, bodies stay mounted.
+   Same steps for a partner and for any other business; a partner sees only what bridge/shubhora-agent.mjs really follows:
+   step 2 = the menu editor (welcome line + photo, options, own "talk to a person" line, test on own WhatsApp, partner switch);
+   step 5 = language (hi / mirror / en), manner, AI's name, never-say (now read by the agent: botRules.lang, ownRules());
+   orders, prices, discount, payment, night are hidden for partners. Others: step 2 = AI / own message (+ photo,
+   botFollow.welcome.imageUrl) / number menu. Repeats removed: language only in step 5 (tone chips lost their two language chips),
+   "night" moved beside "shop closed" (AiNight), AI switch in step 1, Shubhora's links in step 3 under the owner's own files
+   (MenuBuilder show="links"; "+ name" chips in step 2 offer both). Photos: "Add a photo" in a menu answer uploads and inserts a
+   "[MEDIA] url" line (thumbnails shown). Saving: a tap (chip / switch) saves at once, typed words wait for Save (useRules.tap);
+   the later-messages box still has one Save for its chips. New menu option 7 "आपको Shubhora क्यों चाहिए?" with {check} =
+   shubhora.com/google-check?by=<card> ("talk to a person" is now 8; number words go up to 9). ai-messages.tsx takes
+   part="first" | "later". Tests 42/42. Checked locally on a temporary copy of the page with a sample card (partner and
+   other business): steps, auto-open, contents per kind. NOT checked: the real logged-in page, uploads, the WhatsApp test send.
 8. Single services sold alone (DEPLOYED 28 Nov 2026 on the owner's "ha karo", after the owner ran migration **0101** — columns,
    payment_requests.service and svc_ledger checked live; pages 200, no new app errors). Migration 0101: profiles.svc_{wa_ai,crm,posters,google}_until, payment_requests kind 'service' + `service`, svc_ledger, apply_service();
    the billing guard now also covers 0087's package / package_until (users could write those from the app before).

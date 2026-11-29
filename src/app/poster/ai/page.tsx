@@ -1,19 +1,22 @@
 "use client";
 // "AI Training" (owner, 14 Oct 2026: "brand ke niche ek tab banao AI Training, aur AI related sab is tab me dal do"): every
-// setting that teaches or drives the AI, in one place and in the order a person thinks of it — what the AI bot knows and
-// can send, changing the website by talking, the WhatsApp AI replies, and writing the whole website again. These used to
-// sit on the Card & Website page, between the link and the edit tiles.
-import { useCallback, useEffect, useState } from "react";
+// setting that teaches or drives the AI, in one place.
+// Laid out as six steps in the order a new owner does them (owner, 29 Nov 2026: "naye user ko guide karne ki zaroorat na pade,
+// dekh ke hi samajh jaaye — iske baad ye, iske baad ye"): 1 link WhatsApp → 2 the first message → 3 what the AI knows →
+// 4 the later messages → 5 how the AI talks → 6 when it stays quiet. A strip on top says where things stand; one step is open at a
+// time and each ends with "next step". The same six steps for a Shubhora partner and for any other business — a partner sees the
+// Shubhora menu in step 2 and only the settings its assistant really follows (bridge/shubhora-agent.mjs), nothing that does nothing.
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Bot, ChevronRight, LoaderCircle, MessageCircle } from "lucide-react";
+import { Bot, Check, ChevronDown, ChevronRight, LoaderCircle, MessageCircle } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { fetchMyCardsStrict } from "@/lib/cloud";
 import { useT } from "@/lib/poster-i18n";
 import { BotSiteBox } from "@/components/poster/bot-site-box";
 import { AiMessages } from "@/components/poster/ai-messages";
 import { AiAway, AiReport, AiWho } from "@/components/poster/ai-guard";
-import { AiMoreSettings, AiQuickSetup } from "@/components/poster/ai-setup";
+import { AiMoreSettings, AiNight, AiQuickSetup, AiSwitch } from "@/components/poster/ai-setup";
 import { Help, type HelpKey } from "@/components/poster/field-help";
 import { CardChat } from "@/components/card-chat";
 import { AiShubhoraMenu } from "@/components/poster/ai-shubhora-menu";
@@ -29,6 +32,10 @@ export default function AiTrainingPage() {
   const [status, setStatus] = useState<Status | null>(null);
   const [card, setCard] = useState<Card | null>(null);
   const [err, setErr] = useState("");
+  const [wa, setWa] = useState<{ linked: boolean; on: boolean } | null>(null);
+  const [open, setOpen] = useState<number | null>(null);
+  // Once the owner opens a step themselves, the page never opens another one by itself (a ref: the WhatsApp check answers later).
+  const picked = useRef(false);
 
   const load = useCallback(async () => {
     setErr("");
@@ -43,89 +50,147 @@ export default function AiTrainingPage() {
   // replace, not push: Back from the login screen must not land here and bounce straight back to it.
   useEffect(() => { (async () => { if (!(await isLoggedIn())) { router.replace("/login?next=/poster/ai"); return; } void load(); })(); }, [router, load]);
 
-  const HELP_OF: Record<number, HelpKey> = { 1: "aiQuick", 2: "aiKnows", 3: "aiWhatsapp", 4: "aiWho", 5: "aiMessages", 6: "aiTone", 7: "aiAway", 8: "aiReport", 9: "aiChat" };
-  const sec = (n: number, title: string, sub: string) => (
-    <div className="mb-2"><h2 className="text-base font-bold">{n}. {title}{HELP_OF[n] && <Help k={HELP_OF[n]} />}</h2><p className="text-xs text-muted">{sub}</p></div>
-  );
-  const row = "flex w-full items-center gap-3 rounded-2xl border border-border bg-surface p-3.5 text-left";
-
   if (!status) return err
     ? <div className="py-16 text-center space-y-3"><p className="font-semibold">{err}</p><button type="button" onClick={() => void load()} className="rounded-xl grad-brand px-5 py-3 text-sm font-semibold text-white">{T("Try again", "दोबारा try करें")}</button></div>
     : <div className="py-20 grid place-items-center"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
 
-  return (
+  const head = (
+    <div>
+      <h1 className="flex items-center gap-2 text-lg font-bold"><Bot className="h-5 w-5 text-brand" /> {T("AI Training", "AI Training")}</h1>
+      <p className="mt-1 text-sm text-muted">{T("Six small steps. Do them top to bottom — or skip any: the AI already answers from your card.", "छह छोटे steps। ऊपर से नीचे करते जाइए — या कोई भी छोड़ दीजिए: AI आपके card से जवाब देता ही है।")}</p>
+    </div>
+  );
+  if (!status.hasCard || !card) return (
     <div className="space-y-5">
-      <div>
-        <h1 className="flex items-center gap-2 text-lg font-bold"><Bot className="h-5 w-5 text-brand" /> {T("AI Training", "AI Training")}</h1>
-        <p className="mt-1 text-sm text-muted">{T("Teach your AI what it should know and what it can do for you.", "अपने AI को सिखाइए कि उसे क्या पता होना चाहिए और वह आपके लिए क्या करे।")}</p>
+      {head}
+      <section className="space-y-3 rounded-xl border border-border p-4 text-center">
+        <p className="text-sm text-muted">{T("Make your card first — the AI learns from it.", "पहले अपना card बनाएँ — AI उसी से सीखता है।")}</p>
+        <Link href="/poster/card/build" className="inline-block rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white">{T("Make my card →", "मेरा card बनाएँ →")}</Link>
+      </section>
+    </div>
+  );
+
+  const partner = sellsShubhora(card);
+  const f = card.botFollow, r = card.botRules, m = card.botMenu;
+  // What the owner has set themselves, step by step (the rest the AI handles its own way).
+  const done: Record<number, boolean> = {
+    1: !!wa?.linked,
+    2: partner ? !!m && Object.keys(m).some((k) => !["links", "linkNames", "linkOff", "extraLinks"].includes(k)) : f?.welcome?.mode === "own",
+    3: (card.botFiles?.length ?? 0) > 0 || (partner ? !!(m?.links || m?.linkNames || m?.linkOff || m?.extraLinks) : (card.botKnowledge ?? "").trim().length > 0),
+    4: !!f && (Array.isArray(f.steps) || f.weekly === false || f.start !== undefined),
+    5: !!(card.botPersona ?? "").trim() || !!r && Object.keys(r).some((k) => k !== "night"),
+    6: !!f?.onlyNew || !!f?.away?.on || !!r?.night?.on,
+  };
+  const count = [1, 2, 3, 4, 5, 6].filter((n) => done[n]).length;
+  const HELP_OF: Record<number, HelpKey> = { 1: "aiWhatsapp", 2: "aiFirst", 3: "aiKnows", 4: "aiMessages", 5: "aiTone", 6: "aiWho" };
+  const row = "flex w-full items-center gap-3 rounded-2xl border border-border bg-surface p-3.5 text-left";
+  const isOpen = (n: number) => open === n;
+  const go = (n: number | null) => { picked.current = true; setOpen(n); if (n) setTimeout(() => document.getElementById(`ai-step-${n}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60); };
+
+  /** One step: its number (a tick once the owner set something), what it is in one line, where it stands, and its body. The body
+   *  stays mounted while closed, so words typed in it are not lost. */
+  const step = (n: number, title: string, sub: string, body: ReactNode) => (
+    <section id={`ai-step-${n}`} key={n} className={`scroll-mt-20 rounded-2xl border ${isOpen(n) ? "border-brand/50 bg-brand-soft/20" : "border-border bg-surface"}`}>
+      <div className="flex items-center gap-1 pr-2">
+        <button type="button" onClick={() => go(isOpen(n) ? null : n)} aria-expanded={isOpen(n)} className="flex min-w-0 flex-1 items-center gap-3 p-3.5 text-left">
+          <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-sm font-bold ${done[n] ? "bg-good text-white" : n === 1 && wa && !wa.linked ? "bg-amber text-white" : "bg-surface2 text-muted"}`}>{done[n] ? <Check className="h-4 w-4" /> : n}</span>
+          <span className="min-w-0 flex-1">
+            <b className="block text-[15px] leading-tight">{title}</b>
+            <span className="block text-xs text-muted">{sub}</span>
+          </span>
+          <span className={`hidden shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold sm:inline ${done[n] ? "bg-good/15 text-good" : n === 1 && wa && !wa.linked ? "bg-amber/15 text-amber" : "bg-surface2 text-muted"}`}>
+            {done[n] ? T("Set by you", "आपने set किया") : n === 1 ? (wa ? T("To do", "बाकी है") : "…") : partner && (n === 2 || n === 3) ? T("Ready from Shubhora", "Shubhora से तैयार") : T("AI handles it", "AI खुद सँभाल रहा है")}
+          </span>
+          <ChevronDown className={`h-5 w-5 shrink-0 text-muted transition-transform ${isOpen(n) ? "rotate-180" : ""}`} />
+        </button>
+        {HELP_OF[n] && <Help k={HELP_OF[n]} />}
+      </div>
+      <div className={isOpen(n) ? "space-y-3 border-t border-border/70 p-3.5" : "hidden"}>
+        {body}
+        {n < 6
+          ? <button type="button" onClick={() => go(n + 1)} className="inline-flex items-center gap-1 rounded-xl border border-brand/50 px-4 py-2 text-sm font-semibold text-brand-ink">{T(`Next: step ${n + 1}`, `आगे: step ${n + 1}`)} <ChevronRight className="h-4 w-4" /></button>
+          : <button type="button" onClick={() => { go(null); document.getElementById("ai-try")?.scrollIntoView({ behavior: "smooth" }); }} className="inline-flex items-center gap-1 rounded-xl border border-brand/50 px-4 py-2 text-sm font-semibold text-brand-ink">{T("Done — now try your AI", "हो गया — अब अपने AI को आज़माएँ")} <ChevronRight className="h-4 w-4" /></button>}
+      </div>
+    </section>
+  );
+
+  return (
+    <div className="space-y-4">
+      {head}
+
+      {/* Where things stand, in one strip. */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-border bg-surface px-3.5 py-3 text-sm">
+        <span className="inline-flex items-center gap-1.5 font-semibold">
+          <span className={`h-2.5 w-2.5 rounded-full ${!wa ? "bg-border" : wa.linked ? (wa.on ? "bg-good" : "bg-amber") : "bg-danger"}`} />
+          {!wa ? T("Checking WhatsApp…", "WhatsApp देख रहा हूँ…") : !wa.linked ? T("WhatsApp is not linked", "WhatsApp जुड़ा नहीं है") : wa.on ? T("WhatsApp linked · AI is answering", "WhatsApp जुड़ा है · AI जवाब दे रहा है") : T("WhatsApp linked · AI is off", "WhatsApp जुड़ा है · AI बंद है")}
+        </span>
+        <span className="text-xs text-muted">{T(`You have set ${count} of 6 — the AI handles the rest its own way.`, `आपने 6 में से ${count} set किए — बाकी AI अपने तरीके से सँभाल रहा है।`)}</span>
+        {wa && !wa.linked && <button type="button" onClick={() => go(1)} className="ml-auto rounded-lg grad-brand px-3 py-1.5 text-xs font-semibold text-white">{T("Start with step 1", "Step 1 से शुरू करें")}</button>}
       </div>
 
-      {!status.hasCard || !card ? (
-        <section className="space-y-3 rounded-xl border border-border p-4 text-center">
-          <p className="text-sm text-muted">{T("Make your card first — the AI learns from it.", "पहले अपना card बनाएँ — AI उसी से सीखता है।")}</p>
-          <Link href="/poster/card/build" className="inline-block rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white">{T("Make my card →", "मेरा card बनाएँ →")}</Link>
-        </section>
-      ) : (
-        <>
-          <section>
-            {sec(1, T("Quick setup", "जल्दी setup"), T("Five taps. Skip it and the AI still answers from your card.", "पाँच tap। छोड़ दें तो भी AI आपके card से जवाब देता है।"))}
-            <AiQuickSetup card={card} onSaved={setCard} hi={hi} />
-          </section>
+      {step(1, T("Link WhatsApp", "WhatsApp जोड़ें"), T("Link your number once; the AI answers your customers there.", "अपना number एक बार जोड़िए; AI वहीं ग्राहकों को जवाब देगा।"), <>
+        <Link href="/poster/connect" className={row}>
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-soft text-brand"><MessageCircle className="h-5 w-5" /></span>
+          <span className="min-w-0 flex-1"><b className="block text-sm">{wa?.linked ? T("WhatsApp is linked ✓ — open Connections", "WhatsApp जुड़ा है ✓ — Connections खोलें") : T("Link WhatsApp (scan a QR once)", "WhatsApp जोड़ें (एक बार QR scan)")}</b><span className="block text-xs text-muted">{T("Facebook, Instagram and Google live in Connections too.", "Facebook, Instagram और Google भी Connections में हैं।")}</span></span>
+          <ChevronRight className="h-5 w-5 text-muted" />
+        </Link>
+        <AiSwitch hi={hi} onState={(s) => { setWa(s); if (!picked.current) setOpen(s.linked ? ([2, 3, 4, 5, 6].find((n) => !done[n]) ?? null) : 1); }} />
+      </>)}
 
-          <section>
-            {sec(2, T("What your AI knows and sends", "आपका AI क्या जानता और भेजता है"), T("Prices, details, common questions, brochures, a demo video.", "दाम, जानकारी, आम सवाल-जवाब, brochure, demo video।"))}
-            <BotSiteBox card={card} trainOnly onChanged={(c) => { setCard(c); void load(); }} />
-            {sellsShubhora(card) && <div className="mt-3"><AiShubhoraMenu card={card} onSaved={setCard} hi={hi} /></div>}
-            {sellsShubhora(card) && <div className="mt-3"><AiPartnerSwitch card={card} onSaved={setCard} hi={hi} /></div>}
-          </section>
+      {step(2, T("The first message", "पहला message"), partner
+        ? T("The welcome and the numbered menu a new customer gets.", "नए customer को जाने वाला welcome और number वाला मेनू।")
+        : T("What a new customer gets when they first write to you.", "नया customer पहली बार लिखे तो उसे क्या जाए।"), partner ? <>
+        <AiShubhoraMenu card={card} onSaved={setCard} hi={hi} show="options" />
+        <AiPartnerSwitch card={card} onSaved={setCard} hi={hi} />
+      </> : <AiMessages card={card} onSaved={setCard} part="first" />)}
 
-          <section>
-            {sec(3, T("Link WhatsApp", "WhatsApp जोड़ें"), T("Link your number once; the AI answers your customers there.", "अपना number एक बार जोड़िए; AI वहीं ग्राहकों को जवाब देगा।"))}
-            <Link href="/poster/connect" className={row}>
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-soft text-brand"><MessageCircle className="h-5 w-5" /></span>
-              <span className="min-w-0 flex-1"><b className="block text-sm">{T("Link WhatsApp and turn on AI replies", "WhatsApp जोड़ें और AI जवाब चालू करें")}</b><span className="block text-xs text-muted">{T("Also Facebook, Instagram and Google live in Connections.", "Facebook, Instagram और Google भी Connections में हैं।")}</span></span>
-              <ChevronRight className="h-5 w-5 text-muted" />
-            </Link>
-          </section>
+      {step(3, T("What your AI knows and sends", "AI क्या जानता और भेजता है"), T("Prices, details, common questions — and the files, photos and links it may send.", "दाम, जानकारी, आम सवाल-जवाब — और वे फ़ाइलें, photos और links जो वह भेज सकता है।"), <>
+        <BotSiteBox card={card} trainOnly onChanged={(c) => { setCard(c); void load(); }} />
+        {partner && <AiShubhoraMenu card={card} onSaved={setCard} hi={hi} show="links" />}
+        {partner && <p className="text-[11px] text-muted">{T("Everything in this step can be put into a menu answer in step 2 with the “+ name” buttons.", "इस step की हर चीज़ step 2 में मेनू के किसी जवाब में “+ नाम” वाले बटन से लग जाती है।")}</p>}
+      </>)}
 
-          <section>
-            {sec(4, T("Who the AI answers", "AI किसे जवाब दे"), T("Keep family and friends away from the AI on a personal number.", "Personal number पर परिवार और दोस्तों को AI से दूर रखें।"))}
-            <AiWho card={card} onSaved={setCard} hi={hi} />
-          </section>
+      {step(4, T("The later messages", "बाद के messages"), T("Second, third and fourth message on the days you choose, if the customer goes quiet.", "Customer चुप हो जाए तो दूसरा, तीसरा और चौथा message — आपके चुने दिनों पर।"),
+        <AiMessages card={card} onSaved={setCard} part="later" />)}
 
-          <section>
-            {sec(5, T("AI's messages, one after another", "AI के messages — एक के बाद एक"), T("The first message, then the next ones on the days you choose. All optional.", "पहला message, फिर अगले messages आपके चुने दिनों पर। सब ज़रूरी नहीं।"))}
-            <AiMessages card={card} onSaved={setCard} />
-          </section>
+      {step(5, T("How your AI talks", "AI कैसे बात करे"), partner
+        ? T("Language, manner, its name, and what it must never say.", "भाषा, अंदाज़, उसका नाम, और क्या कभी न कहे।")
+        : T("Language, what it may do, prices and manner.", "भाषा, क्या-क्या करे, दाम और अंदाज़।"), <>
+        <AiQuickSetup card={card} onSaved={setCard} hi={hi} partner={partner} />
+        <AiTone card={card} onSaved={setCard} hi={hi} />
+        <AiMoreSettings card={card} onSaved={setCard} hi={hi} partner={partner} />
+      </>)}
 
-          <section>
-            {sec(6, T("How your AI talks", "आपका AI कैसे बात करे"), T("Language and manner. Leave empty and it talks like a polite shop assistant.", "भाषा और अंदाज़। खाली छोड़ें तो AI एक विनम्र दुकान वाले की तरह बात करता है।"))}
-            <AiTone card={card} onSaved={setCard} hi={hi} />
-            <div className="mt-3"><AiMoreSettings card={card} onSaved={setCard} hi={hi} /></div>
-          </section>
-
-          <section>
-            {sec(7, T("Shop closed or on leave", "दुकान बंद या छुट्टी"), T("One line of yours while you are away.", "जब आप न हों, तब आपकी एक line।"))}
+      {step(6, T("When the AI stays quiet", "AI कब जवाब न दे"), partner ? T("Family and friends, a closed shop or leave.", "परिवार और दोस्त, दुकान बंद या छुट्टी।") : T("Family and friends, a closed shop or leave, the night.", "परिवार और दोस्त, दुकान बंद या छुट्टी, रात।"), <>
+        <AiWho card={card} onSaved={setCard} hi={hi} />
+        <div>
+          <p className="mb-1.5 text-sm font-bold">{T("When you are not there", "जब आप न हों")}</p>
+          <div className="space-y-2">
             <AiAway card={card} onSaved={setCard} hi={hi} />
-          </section>
+            {!partner && <AiNight card={card} onSaved={setCard} hi={hi} />}
+          </div>
+        </div>
+      </>)}
 
-          <section>
-            {sec(8, T("Report", "Report"), T("What the AI did this week, and where it needed you.", "इस हफ़्ते AI ने क्या किया, और कहाँ उसे आपकी ज़रूरत पड़ी।"))}
-            <AiReport card={card} onSaved={setCard} hi={hi} />
-          </section>
+      {/* Not steps: looking at what the AI did, and trying it. */}
+      <section id="ai-try" className="scroll-mt-20 space-y-2 pt-2">
+        <h2 className="text-base font-bold">{T("Try your AI", "अपने AI को आज़माएँ")}<Help k="aiChat" /></h2>
+        <p className="text-xs text-muted">{T("Ask it something as a customer would — the chat button at the bottom right, or your website.", "Customer की तरह कुछ पूछिए — नीचे दाएँ कोने का chat button, या अपनी website पर।")}</p>
+        {status.url && <a href={`${status.url}?view=site`} target="_blank" rel="noreferrer" className={row}>
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-soft text-brand"><Bot className="h-5 w-5" /></span>
+          <span className="min-w-0 flex-1"><b className="block text-sm">{T("Open my website and chat with the AI", "मेरी website खोलकर AI से बात करें")}</b><span className="block text-xs text-muted">{T("The same AI answers on WhatsApp.", "WhatsApp पर भी यही AI जवाब देता है।")}</span></span>
+          <ChevronRight className="h-5 w-5 text-muted" />
+        </a>}
+        <CardChat username={card.username} name={card.name} theme={card.themeColor || "#2f5bf5"} />
+      </section>
 
-          <section>
-            {sec(9, T("Talk to your AI", "अपने AI से बात करके देखें"), T("Ask it something as a customer would — the chat button at the bottom right.", "Customer की तरह कुछ पूछिए — नीचे दाएँ कोने का chat button दबाइए।"))}
-            {status.url && <a href={`${status.url}?view=site`} target="_blank" rel="noreferrer" className={row}>
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-soft text-brand"><Bot className="h-5 w-5" /></span>
-              <span className="min-w-0 flex-1"><b className="block text-sm">{T("Open my website and chat with the AI", "मेरी website खोलकर AI से बात करें")}</b><span className="block text-xs text-muted">{T("The same AI answers on WhatsApp.", "WhatsApp पर भी यही AI जवाब देता है।")}</span></span>
-              <ChevronRight className="h-5 w-5 text-muted" />
-            </a>}
-            <CardChat username={card.username} name={card.name} theme={card.themeColor || "#2f5bf5"} />
-          </section>
-          <p className="text-[11px] text-muted">{T("Changing the website (by talking, or writing it again) is on Card & Website.", "Website बदलना (बोलकर, या दोबारा लिखवाना) Card & Website में है।")} <a href="/poster/site" className="font-semibold text-brand-ink underline">{T("Open", "खोलें")}</a></p>
-        </>
-      )}
+      <section className="space-y-2">
+        <h2 className="text-base font-bold">{T("Report", "Report")}<Help k="aiReport" /></h2>
+        <p className="text-xs text-muted">{T("What the AI did this week, and where it needed you.", "इस हफ़्ते AI ने क्या किया, और कहाँ उसे आपकी ज़रूरत पड़ी।")}</p>
+        <AiReport card={card} onSaved={setCard} hi={hi} />
+      </section>
+
+      <p className="text-[11px] text-muted">{T("Changing the website (by talking, or writing it again) is on Card & Website.", "Website बदलना (बोलकर, या दोबारा लिखवाना) Card & Website में है।")} <a href="/poster/site" className="font-semibold text-brand-ink underline">{T("Open", "खोलें")}</a></p>
     </div>
   );
 }
@@ -165,10 +230,9 @@ function AiPartnerSwitch({ card, onSaved, hi }: { card: Card; onSaved: (c: Card)
   );
 }
 
-/** The AI's manner (card.botPersona): a few taps, or the owner's own words. */
+/** The AI's manner (card.botPersona): a few taps, or the owner's own words. The language is not here any more (29 Nov 2026: it was
+ *  asked twice) — it is chosen once, in the box above. */
 const TONES: [string, string, string][] = [
-  ["hindi", "Always reply in simple Hindi (Devanagari).", "हमेशा आसान हिंदी"],
-  ["mirror", "Reply in the customer's own language.", "Customer की भाषा में"],
   ["friendly", "Warm and friendly, like a family shop.", "दोस्ताना, घर की दुकान जैसा"],
   ["pro", "Polite and professional.", "विनम्र और professional"],
   ["short", "Keep replies short: two or three lines.", "छोटे जवाब — 2-3 line"],
