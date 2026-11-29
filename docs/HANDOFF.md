@@ -84,7 +84,9 @@ Read this first. It is the state of the project on 12 Oct 2026, written for a se
    .hidden, extra, order, linkNames, linkOff, extraLinks; edit helpers editItemText / editItemHidden / addItem / moveItem /
    editLink / addLink / removeLink). Tests 41/41. Editor checked locally on a temporary page (not the logged-in screens).
    Not changed: a returning chat's "Hi" still continues the talk (no menu) — the owner was asked, no answer yet.
-   AI Training rebuilt as six steps (29 Nov 2026, NOT DEPLOYED yet; owner: "naye user ko guide karne ki zaroorat na pade… final
+   AI Training rebuilt as six steps (29 Nov 2026, DEPLOYED the same day on the owner's "haan, deploy karo"; live: app + bridge
+   restarted 07:49 UTC on the new code, 4 numbers reconnected, /api/health /google-check /poster/ai 200, page words in the
+   build; the logged-in page, a photo upload and the WhatsApp test send still to be tried by the owner; owner: "naye user ko guide karne ki zaroorat na pade… final
    list" → "haan, go"). src/app/poster/ai/page.tsx: a status strip (WhatsApp linked / AI on, "N of 6 set") and steps 1 Link
    WhatsApp (+ AI on/off, AiSwitch) → 2 First message → 3 What the AI knows and sends → 4 Later messages → 5 How the AI talks →
    6 When it stays quiet; then "Try your AI" and Report. One step open at a time, "Next: step N" at the foot, bodies stay mounted.
