@@ -391,7 +391,8 @@ export function webChips({ partner = true, menu } = {}) {
 }
 export const WEB_CHIPS = webChips();
 const NUM = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣"];
-const MENU_MARK = /1️⃣[^\n]*\n2️⃣[^\n]*\n3️⃣/;
+// The menu: its first option on a line of its own (a partner may keep one, two or nine options — AI Training → मेरा मेनू).
+const MENU_MARK = /(^|\n)1️⃣ [^\n]+(\n|$)/;
 // The last line of every fixed answer: another number still works, "0" brings the menu back.
 const OPTION_FOOT = { hi: "किसी और के बारे में जानने के लिए उसका नंबर भेजें · 0 = मेनू", en: "Send another number to know about it · 0 = menu" };
 const FOOT_MARK = /0 = मेनू|0 = menu/;
@@ -897,6 +898,8 @@ export function cleanLinks(text, links, fromCustomer = "") {
   const theirs = String(fromCustomer || "").match(/https?:\/\/[^\s)\]]+/g) || [];
   const allowed = new Set([links.card, links.join, links.pdf, links.productVideo, links.planVideo, links.tutorial,
     links.gallery, links.pricing, links.disclosures, links.site, ...(links.templates || []).map((t) => t.url), ...(links.own || []),
+    // links and PDFs added to the menu (Super Admin or the partner: keys "x…")
+    ...Object.entries(links).filter(([k, v]) => /^x[a-z0-9]{3,8}$/.test(k) && typeof v === "string").map(([, v]) => v),
     ...theirs.map((u) => u.replace(/[.,!?;:'")\]]+$/, ""))].filter(Boolean));
   const siteHost = hostOf(links.site);
   const cardHost = hostOf(links.card);

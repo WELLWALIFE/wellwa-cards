@@ -1,7 +1,9 @@
 // The Shubhora partner assistant's numbered menu (owner, 28 Nov 2026): a hello gets the menu, a number gets that option's
 // fixed answer, and the AI answers only what falls outside it.
 //
-// Three layers, the first one that has a value wins, per item and per link:
+// Three layers, the first one that has a value wins, per item and per link (and, since 29 Nov 2026, per name, per "taken out
+// of the menu", per added option / link and for the order — owner: "koi 3 menu bhejna chahta hai, koi ek aur add karna chahta
+// hai, koi naam change karna chahta hai"):
 //   1. the partner's own change (card.botMenu — AI Training → "मेरा मेनू"),
 //   2. Shubhora's text set in Super Admin → Shubhora AI → Menu (platform_settings.shubhora_menu),
 //   3. the built-in text below.
@@ -210,54 +212,106 @@ const ITEM_IDS = new Set(MENU_ITEMS.map((i) => i.id));
 const LINK_KEYS = new Set(MENU_LINKS.map((l) => l.key));
 const MAX_TITLE = 60;
 const MAX_REPLY = 1500;
+const MAX_LINK_NAME = 60;
+/** The most options a customer sees (the menu numbers run 1️⃣–9️⃣). */
+export const MAX_MENU_ITEMS = 9;
+/** Per layer (Super Admin / a partner): own options and own links that can be added. */
+export const MAX_EXTRA_ITEMS = 6;
+export const MAX_EXTRA_LINKS = 8;
+/** An added option's id ("c" + 3–8 letters/digits) and an added link's key ("x" + 3–8): the key is also its placeholder, {xab12}. */
+export const CUSTOM_ITEM_RE = /^c[a-z0-9]{3,8}$/;
+export const CUSTOM_LINK_RE = /^x[a-z0-9]{3,8}$/;
 
 const str = (v, max) => (typeof v === "string" ? v.replace(/\r\n?/g, "\n").trim().slice(0, max) : "");
 const okUrl = (u) => /^https?:\/\/\S+$/i.test(u) || /^\/[^\s]*$/.test(u);
+const text2 = (src, max) => {
+  const o = {};
+  if (!src || typeof src !== "object") return o;
+  for (const lang of ["hi", "en"]) { const t = str(src[lang], max); if (t) o[lang] = t; }
+  return o;
+};
 
 /**
- * A stored menu (Super Admin's or a partner's) made safe: only known items, languages and links; text trimmed and capped;
- * links must be http(s) (or a path on our own site); empty values dropped. Returns {} for anything unusable.
+ * A stored menu (Super Admin's or a partner's) made safe. Every part is optional; whatever is unusable is dropped:
+ *   items      { [id]: { title?, reply?, hidden? } }  — a change to an option (built-in, or one added by a layer below)
+ *   extra      [{ id, title, reply }]                 — options this layer added (id "c…")
+ *   order      [id, …]                                — the order this layer wants (unknown ids dropped later)
+ *   links      { [key]: url }                         — a link's address (built-in keys or added "x…" keys)
+ *   linkNames  { [key]: name }                        — a link's name as shown in the editor
+ *   linkOff    { [key]: true | false }                — true = this link is not sent (its lines are left out of answers)
+ *   extraLinks [{ key, name, url }]                   — links / PDFs this layer added (key "x…", used as {xab12})
+ * `hidden: false` / `linkOff: false` are kept: they bring back what the layer below took out.
  * @param {any} raw
- * @returns {{ items?: Record<string, { title?: Partial<Text2>, reply?: Partial<Text2> }>, links?: Record<string, string> }}
  */
 export function cleanMenuConfig(raw) {
-  /** @type {{ items?: Record<string, any>, links?: Record<string, string> }} */
+  /** @type {any} */
   const out = {};
   if (!raw || typeof raw !== "object") return out;
+  const extra = [];
+  for (const e of Array.isArray(raw.extra) ? raw.extra : []) {
+    if (!e || typeof e !== "object" || !CUSTOM_ITEM_RE.test(String(e.id)) || extra.some((x) => x.id === e.id)) continue;
+    const title = text2(e.title, MAX_TITLE);
+    if (!title.hi && !title.en) continue;
+    extra.push({ id: e.id, title, reply: text2(e.reply, MAX_REPLY) });
+    if (extra.length >= MAX_EXTRA_ITEMS) break;
+  }
+  if (extra.length) out.extra = extra;
   const items = {};
   for (const [id, v] of Object.entries(raw.items && typeof raw.items === "object" ? raw.items : {})) {
-    if (!ITEM_IDS.has(id) || !v || typeof v !== "object") continue;
+    if (!(ITEM_IDS.has(id) || CUSTOM_ITEM_RE.test(id)) || !v || typeof v !== "object") continue;
     const it = {};
-    for (const part of ["title", "reply"]) {
-      const src = v[part];
-      if (!src || typeof src !== "object") continue;
-      const o = {};
-      for (const lang of ["hi", "en"]) { const t = str(src[lang], part === "title" ? MAX_TITLE : MAX_REPLY); if (t) o[lang] = t; }
-      if (Object.keys(o).length) it[part] = o;
-    }
+    for (const part of ["title", "reply"]) { const o = text2(v[part], part === "title" ? MAX_TITLE : MAX_REPLY); if (Object.keys(o).length) it[part] = o; }
+    if (typeof v.hidden === "boolean") it.hidden = v.hidden;
     if (Object.keys(it).length) items[id] = it;
   }
   if (Object.keys(items).length) out.items = items;
+  if (Array.isArray(raw.order)) {
+    const order = [...new Set(raw.order.filter((id) => typeof id === "string" && (ITEM_IDS.has(id) || CUSTOM_ITEM_RE.test(id))))].slice(0, 30);
+    if (order.length) out.order = order;
+  }
+  const extraLinks = [];
+  for (const l of Array.isArray(raw.extraLinks) ? raw.extraLinks : []) {
+    if (!l || typeof l !== "object" || !CUSTOM_LINK_RE.test(String(l.key)) || extraLinks.some((x) => x.key === l.key)) continue;
+    const url = str(l.url, 500), name = str(l.name, MAX_LINK_NAME);
+    if (!url || !okUrl(url) || !name) continue;
+    extraLinks.push({ key: l.key, name, url });
+    if (extraLinks.length >= MAX_EXTRA_LINKS) break;
+  }
+  if (extraLinks.length) out.extraLinks = extraLinks;
+  const linkKey = (k) => LINK_KEYS.has(k) || CUSTOM_LINK_RE.test(k);
   const links = {};
   for (const [k, v] of Object.entries(raw.links && typeof raw.links === "object" ? raw.links : {})) {
     const u = str(v, 500);
-    if (LINK_KEYS.has(k) && u && okUrl(u)) links[k] = u;
+    if (linkKey(k) && u && okUrl(u)) links[k] = u;
   }
   if (Object.keys(links).length) out.links = links;
+  const linkNames = {};
+  for (const [k, v] of Object.entries(raw.linkNames && typeof raw.linkNames === "object" ? raw.linkNames : {})) {
+    const n = str(v, MAX_LINK_NAME);
+    if (linkKey(k) && n) linkNames[k] = n;
+  }
+  if (Object.keys(linkNames).length) out.linkNames = linkNames;
+  const linkOff = {};
+  for (const [k, v] of Object.entries(raw.linkOff && typeof raw.linkOff === "object" ? raw.linkOff : {})) if (linkKey(k) && typeof v === "boolean") linkOff[k] = v;
+  if (Object.keys(linkOff).length) out.linkOff = linkOff;
   return out;
 }
 
 /**
  * @typedef {{ hi: string, en: string }} Text2
- * @typedef {{ id: string, partner: boolean, call: boolean, chip: Text2, title: Text2, reply: Text2,
- *   src: { title: Record<string, string>, reply: Record<string, string> } }} MenuItem
- * @typedef {{ items: MenuItem[], links: Record<string, string>, linkSrc: Record<string, string> }} Menu
+ * @typedef {"built-in" | "shubhora" | "own"} Src
+ * @typedef {{ id: string, custom: boolean, origin: Src, partner: boolean, call: boolean, hidden: boolean, hiddenSrc: Src,
+ *   chip: Text2, title: Text2, reply: Text2, src: { title: Record<string, Src>, reply: Record<string, Src> } }} MenuItem
+ * @typedef {{ key: string, custom: boolean, origin: Src, name: string, nameSrc: Src, url: string, urlSrc: Src, off: boolean,
+ *   offSrc: Src, partner: boolean }} MenuLink
+ * @typedef {{ items: MenuItem[], links: Record<string, string>, linkSrc: Record<string, string>, linkList: MenuLink[] }} Menu
  */
 
 /**
- * The menu in force for one card: every item with its title and reply in both languages and where each came from
- * ("own" = the partner's change, "shubhora" = Super Admin, "built-in"), and the four links (full URLs; `site` turns a
- * path into one). `platform` = Super Admin's config, `own` = the card's botMenu.
+ * The menu in force for one card. `platform` = Super Admin's layer, `own` = the card's botMenu; for each value the first
+ * layer that has one wins (own → Super Admin → built-in). Items come in the order asked (own order → Super Admin's →
+ * built-in, with "talk to a person" last and anything new before it), hidden ones included (flagged `hidden`).
+ * `links` holds each link's full URL ("" when it is switched off); `linkSrc` where it came from ("off" when switched off).
  * @param {any} [platform] @param {any} [own] @param {string} [site]
  * @returns {Menu}
  */
@@ -265,41 +319,159 @@ export function resolveMenu(platform = {}, own = {}, site = "https://shubhora.co
   const P = cleanMenuConfig(platform), O = cleanMenuConfig(own);
   const base = String(site || "https://shubhora.com").replace(/\/$/, "");
   const abs = (u) => (u.startsWith("/") ? base + u : u);
-  const pick = (id, part, lang) => {
+  /** @type {{ def: any, origin: Src }[]} */
+  const defs = MENU_ITEMS.filter((i) => !i.call).map((def) => ({ def, origin: "built-in" }));
+  for (const e of P.extra || []) defs.push({ def: e, origin: "shubhora" });
+  for (const e of O.extra || []) { const at = defs.findIndex((d) => d.def.id === e.id); if (at >= 0) defs.splice(at, 1); defs.push({ def: e, origin: "own" }); }
+  for (const def of MENU_ITEMS.filter((i) => i.call)) defs.push({ def, origin: "built-in" });
+  // An added option written in one language only answers in that language for both (a built-in one keeps its own two).
+  const pickText = (id, def, part, lang) => {
     const o = O.items?.[id]?.[part]?.[lang], p = P.items?.[id]?.[part]?.[lang];
-    const b = MENU_ITEMS.find((i) => i.id === id)?.[part]?.[lang] ?? "";
+    const b = def[part]?.[lang] || (part === "title" || !ITEM_IDS.has(id) ? def[part]?.[lang === "hi" ? "en" : "hi"] : "") || "";
     return o ? { v: o, src: "own" } : p ? { v: p, src: "shubhora" } : { v: b, src: "built-in" };
   };
-  const items = MENU_ITEMS.map((i) => {
-    const t = { hi: pick(i.id, "title", "hi"), en: pick(i.id, "title", "en") };
-    const r = { hi: pick(i.id, "reply", "hi"), en: pick(i.id, "reply", "en") };
+  let items = defs.map(({ def, origin }) => {
+    const t = { hi: pickText(def.id, def, "title", "hi"), en: pickText(def.id, def, "title", "en") };
+    const r = { hi: pickText(def.id, def, "reply", "hi"), en: pickText(def.id, def, "reply", "en") };
+    const oh = O.items?.[def.id]?.hidden, ph = P.items?.[def.id]?.hidden;
+    const named = origin !== "built-in" || t.hi.src !== "built-in" || t.en.src !== "built-in";
     return {
-      id: i.id, partner: !!i.partner, call: !!i.call, chip: i.chip,
+      id: def.id, custom: origin !== "built-in", origin, partner: !!def.partner, call: !!def.call,
+      hidden: typeof oh === "boolean" ? oh : typeof ph === "boolean" ? ph : false,
+      hiddenSrc: /** @type {Src} */ (typeof oh === "boolean" ? "own" : typeof ph === "boolean" ? "shubhora" : "built-in"),
+      chip: named ? { hi: t.hi.v, en: t.en.v } : def.chip,
       title: { hi: t.hi.v, en: t.en.v }, reply: { hi: r.hi.v, en: r.en.v },
       src: { title: { hi: t.hi.src, en: t.en.src }, reply: { hi: r.hi.src, en: r.en.src } },
     };
   });
+  const order = O.order || P.order;
+  if (order) {
+    const rank = new Map(order.map((id, n) => [id, n]));
+    // An id the order names takes its place; one it does not name (added later) goes in just before "talk to a person".
+    const pos = (i, n) => (rank.has(i.id) ? rank.get(i.id) : i.call ? 1000 : 500 + n);
+    items = items.map((i, n) => ({ i, k: pos(i, n), n })).sort((a, b) => a.k - b.k || a.n - b.n).map((x) => x.i);
+  }
   /** @type {Record<string, string>} */ const links = {};
   /** @type {Record<string, string>} */ const linkSrc = {};
-  for (const l of MENU_LINKS) {
-    const o = O.links?.[l.key], p = P.links?.[l.key];
-    links[l.key] = abs(o || p || l.def);
-    linkSrc[l.key] = o ? "own" : p ? "shubhora" : "built-in";
+  /** @type {MenuLink[]} */ const linkList = [];
+  const ldefs = [
+    ...MENU_LINKS.map((l) => ({ key: l.key, name: { hi: l.hi, en: l.en }, url: l.def, origin: "built-in", partner: l.key === "pdf" || l.key === "planVideo" })),
+    ...(P.extraLinks || []).map((l) => ({ key: l.key, name: { hi: l.name, en: l.name }, url: l.url, origin: "shubhora", partner: false })),
+  ];
+  for (const l of O.extraLinks || []) { const at = ldefs.findIndex((d) => d.key === l.key); if (at >= 0) ldefs.splice(at, 1); ldefs.push({ key: l.key, name: { hi: l.name, en: l.name }, url: l.url, origin: "own", partner: false }); }
+  for (const d of ldefs) {
+    const ou = O.links?.[d.key], pu = P.links?.[d.key];
+    const on = O.linkNames?.[d.key], pn = P.linkNames?.[d.key];
+    const oo = O.linkOff?.[d.key], po = P.linkOff?.[d.key];
+    const url = abs(ou || pu || d.url);
+    const off = typeof oo === "boolean" ? oo : typeof po === "boolean" ? po : false;
+    const urlSrc = ou ? "own" : pu ? "shubhora" : d.origin;
+    links[d.key] = off ? "" : url;
+    linkSrc[d.key] = off ? "off" : urlSrc;
+    linkList.push({
+      key: d.key, custom: d.origin !== "built-in", origin: /** @type {Src} */ (d.origin), partner: d.partner,
+      name: on || pn || d.name.hi, nameSrc: on ? "own" : pn ? "shubhora" : /** @type {Src} */ (d.origin),
+      url, urlSrc: /** @type {Src} */ (urlSrc), off, offSrc: typeof oo === "boolean" ? "own" : typeof po === "boolean" ? "shubhora" : "built-in",
+    });
   }
-  return { items, links, linkSrc };
+  return { items, links, linkSrc, linkList };
 }
 
-/** The options shown to this card's customers, in order (the Direct Selling Plan left out when the programme is off).
+/** The options shown to this card's customers, in order: hidden ones and (with the partner programme off) the Direct Selling
+ *  Plan left out, at most nine.
  *  @param {Menu | undefined | null} menu @param {boolean} [partner] @returns {MenuItem[]} */
 export function visibleItems(menu, partner = true) {
-  return (menu?.items || resolveMenu().items).filter((i) => partner || !i.partner);
+  return (menu?.items || resolveMenu().items).filter((i) => !i.hidden && (partner || !i.partner)).slice(0, MAX_MENU_ITEMS);
 }
 
-/** A reply template with its placeholders filled; a line whose placeholder has no value is dropped. */
+/** Is `k` a placeholder an answer may use: a built-in one, or an added link's key. */
+const isPlaceholder = (k) => MENU_PLACEHOLDERS.includes(k) || CUSTOM_LINK_RE.test(k);
+
+/** A reply template with its placeholders filled; a line whose placeholder has no value (a link switched off, no PDF on
+ *  this number) is dropped. */
 export function fillTemplate(text, values = {}) {
   return String(text || "").split("\n").filter((line) => {
-    const keys = [...line.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).filter((k) => MENU_PLACEHOLDERS.includes(k));
+    const keys = [...line.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).filter(isPlaceholder);
     return keys.every((k) => String(values[k] ?? "").trim());
-  }).map((line) => line.replace(/\{(\w+)\}/g, (m, k) => (MENU_PLACEHOLDERS.includes(k) ? String(values[k]).trim() : m)))
+  }).map((line) => line.replace(/\{(\w+)\}/g, (m, k) => (isPlaceholder(k) ? String(values[k]).trim() : m)))
     .join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+/* ================= edits (the editors in AI Training and Super Admin build the next layer with these) ================= */
+
+const clone = (x) => JSON.parse(JSON.stringify(x || {}));
+const tidy = (c) => cleanMenuConfig(c);
+
+/** One option's name or answer in one language; `value` null (or equal to the layer below, `below`) takes the change out. */
+export function editItemText(layer, id, part, lang, value, below = "") {
+  const c = clone(layer);
+  const v = value == null ? "" : String(value).trim();
+  const ex = (c.extra || []).find((e) => e.id === id);
+  if (ex) { ex[part] = { ...(ex[part] || {}), [lang]: v }; return tidy(c); }
+  c.items = c.items || {};
+  const it = c.items[id] = c.items[id] || {};
+  it[part] = { ...(it[part] || {}) };
+  if (!v || v === String(below || "").trim()) delete it[part][lang]; else it[part][lang] = v;
+  return tidy(c);
+}
+/** Take an option out of the menu (true), bring it back (false), or follow the layer below again (null). An option this layer
+ *  added is deleted instead of hidden. */
+export function editItemHidden(layer, id, hidden) {
+  const c = clone(layer);
+  if (hidden === true && (c.extra || []).some((e) => e.id === id)) {
+    c.extra = c.extra.filter((e) => e.id !== id);
+    if (c.items) delete c.items[id];
+    if (c.order) c.order = c.order.filter((x) => x !== id);
+    return tidy(c);
+  }
+  c.items = c.items || {};
+  const it = c.items[id] = c.items[id] || {};
+  if (hidden === null) delete it.hidden; else it.hidden = hidden;
+  return tidy(c);
+}
+/** A new option of this layer, placed just before "talk to a person". Returns { layer, id }. */
+export function addItem(layer, title, reply = { hi: "", en: "" }, ids = []) {
+  const c = clone(layer);
+  let id = "";
+  do id = "c" + Math.random().toString(36).slice(2, 7).padEnd(5, "0"); while (ids.includes(id) || (c.extra || []).some((e) => e.id === id));
+  c.extra = [...(c.extra || []), { id, title, reply }];
+  if (c.order) { const h = c.order.indexOf("human"); if (h >= 0) c.order.splice(h, 0, id); else c.order.push(id); }
+  return { layer: tidy(c), id };
+}
+/** Move an option one place up (-1) or down (+1) in the order `ids` (every option, hidden ones too, as shown). */
+export function moveItem(layer, ids, id, dir) {
+  const c = clone(layer);
+  const list = [...ids];
+  const a = list.indexOf(id), b = a + dir;
+  if (a < 0 || b < 0 || b >= list.length) return tidy(c);
+  [list[a], list[b]] = [list[b], list[a]];
+  c.order = list;
+  return tidy(c);
+}
+/** One link's address, name or on/off; `value` null (or equal to the layer below) takes the change out. A link this layer
+ *  added is changed in place. */
+export function editLink(layer, key, field, value, below) {
+  const c = clone(layer);
+  const ex = (c.extraLinks || []).find((l) => l.key === key);
+  if (ex && field !== "off") { ex[field === "name" ? "name" : "url"] = String(value ?? "").trim(); return tidy(c); }
+  const bag = field === "url" ? "links" : field === "name" ? "linkNames" : "linkOff";
+  c[bag] = c[bag] || {};
+  if (value == null || value === below || (typeof value === "string" && (!value.trim() || value.trim() === String(below ?? "").trim()))) delete c[bag][key];
+  else c[bag][key] = typeof value === "string" ? value.trim() : value;
+  return tidy(c);
+}
+/** A link / PDF this layer adds. Returns { layer, key } (key is its placeholder: {key}). */
+export function addLink(layer, name, url, keys = []) {
+  const c = clone(layer);
+  let key = "";
+  do key = "x" + Math.random().toString(36).slice(2, 7).padEnd(5, "0"); while (keys.includes(key) || (c.extraLinks || []).some((l) => l.key === key));
+  c.extraLinks = [...(c.extraLinks || []), { key, name, url }];
+  return { layer: tidy(c), key };
+}
+/** Delete a link this layer added. */
+export function removeLink(layer, key) {
+  const c = clone(layer);
+  c.extraLinks = (c.extraLinks || []).filter((l) => l.key !== key);
+  for (const bag of ["links", "linkNames", "linkOff"]) if (c[bag]) delete c[bag][key];
+  return tidy(c);
 }

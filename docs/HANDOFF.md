@@ -72,6 +72,16 @@ Read this first. It is the state of the project on 12 Oct 2026, written for a se
    (card.botMenu, AI Training → "मेरा मेनू", "Shubhora वाला वापस"). Bridge reads it on its 5-minute refresh; card chat at once.
    Single services in the facts and the menu (owner chose the example prices): WhatsApp AI ₹1,499, CRM ₹999, posters + auto-post
    ₹1,499, Google reviews ₹699 a month; Growth Plan ₹2,999 = all + broadcasts + monthly report.
+   29 Nov 2026 (NOT DEPLOYED yet; owner's "haan, go"): (a) FIX — owner's test: a "Hi" on a chat that had started earlier got an
+   AI answer, so 1–6 all went to the AI, which wrote its own text without the plan video and PDF. Now a bare number (1–9, ६,
+   6️⃣) is the menu choice unless our last message asked a question (shubhora-agent.mjs step 5). (b) Menu shaping, partner
+   (AI Training → मेरा मेनू) and Super Admin alike, one shared editor src/components/menu-builder.tsx: rename / rewrite /
+   take out ("Bring back") / add (ids "c…", 9 shown at most, added before "talk to a person") / ↑↓ reorder options; links
+   renamed, switched On/Off (a switched-off link's lines leave every answer), added (keys "x…", used as {xab12}; a PDF goes as
+   [MEDIA]); "+ link" chips insert a link into an answer. Stored as layers (bridge/shubhora-menu.mjs cleanMenuConfig: items
+   .hidden, extra, order, linkNames, linkOff, extraLinks; edit helpers editItemText / editItemHidden / addItem / moveItem /
+   editLink / addLink / removeLink). Tests 41/41. Editor checked locally on a temporary page (not the logged-in screens).
+   Not changed: a returning chat's "Hi" still continues the talk (no menu) — the owner was asked, no answer yet.
 8. Single services sold alone (DEPLOYED 28 Nov 2026 on the owner's "ha karo", after the owner ran migration **0101** — columns,
    payment_requests.service and svc_ledger checked live; pages 200, no new app errors). Migration 0101: profiles.svc_{wa_ai,crm,posters,google}_until, payment_requests kind 'service' + `service`, svc_ledger, apply_service();
    the billing guard now also covers 0087's package / package_until (users could write those from the app before).

@@ -296,8 +296,17 @@ export interface Card {
   botFiles?: { label: string; url: string; kind: "image" | "pdf" | "video" | "link" }[];
   /** A Shubhora partner's own change to the menu their assistant sends (AI Training → "मेरा मेनू", 28 Nov 2026): per item
    *  title / reply in hi / en, and the PDF / video links. Wins over Super Admin's text for that item only; an empty value
-   *  falls back (bridge/shubhora-menu.mjs resolveMenu). */
-  botMenu?: { items?: Record<string, { title?: { hi?: string; en?: string }; reply?: { hi?: string; en?: string } }>; links?: Record<string, string> };
+   *  falls back (bridge/shubhora-menu.mjs resolveMenu). Since 29 Nov 2026 also: options taken out (hidden) or added (extra),
+   *  their order, and links renamed (linkNames), switched off (linkOff) or added (extraLinks) — cleanMenuConfig keeps it safe. */
+  botMenu?: {
+    items?: Record<string, { title?: { hi?: string; en?: string }; reply?: { hi?: string; en?: string }; hidden?: boolean }>;
+    extra?: { id: string; title: { hi?: string; en?: string }; reply: { hi?: string; en?: string } }[];
+    order?: string[];
+    links?: Record<string, string>;
+    linkNames?: Record<string, string>;
+    linkOff?: Record<string, boolean>;
+    extraLinks?: { key: string; name: string; url: string }[];
+  };
   /** What this card sells beyond its own content.
    *  "shubhora": the whole card is a Shubhora partner's — its assistant also gets Shubhora's own,
    *  always-current facts (bridge/shubhora-kb.mjs, or the Super Admin override). Set by the

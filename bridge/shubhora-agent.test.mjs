@@ -11,7 +11,7 @@ import {
   fixRomanWords, dropPlaceholders, defersToSeller, dropDeferring, callAskNumber, callNoted, phoneIn, dropDisclaimers, hasDisclaimer,
   tooLong, isAdOpener, menuFor,
 } from "./shubhora-agent.mjs";
-import { cleanMenuConfig, fillTemplate, resolveMenu } from "./shubhora-menu.mjs";
+import { addItem, cleanMenuConfig, editItemHidden, editItemText, editLink, fillTemplate, moveItem, removeLink, resolveMenu, visibleItems } from "./shubhora-menu.mjs";
 import { SHUBHORA_FAQ, SHUBHORA_KNOWLEDGE, SHUBHORA_PERSONA, ownPersona } from "./shubhora-kb.mjs";
 
 const links = agentLinks({ site: "https://shubhora.com", cardUrl: "https://shubhora.com/c/niteen", ownerUsername: "Delhi" });
@@ -666,6 +666,57 @@ test("menu text and links: Super Admin's change reaches every partner; a partner
   r = await agentTurn({ channel: "whatsapp", text: "video bhejo", history: [], state: {}, contact: {}, ctx: sctx, now: T0, complete: m.complete });
   assert.match(r.reply, /https:\/\/youtu\.be\/NEWVIDEO/);
   assert.match(m.calls[0].system, /Shubhora explained \(Hindi video, 3½ min\): https:\/\/youtu\.be\/NEWVIDEO/);
+});
+
+test("a partner shapes the menu: renames, takes out, adds, reorders; links renamed, switched off, added", async () => {
+  // Super Admin adds an option; the partner renames 1, takes 3, 4 and 5 out, adds their own, moves it first.
+  let P = addItem({}, { hi: "ऑफ़र", en: "Offer" }, { hi: "आज का ऑफ़र 👉 {join}" }).layer;
+  const sid = P.extra[0].id;
+  let O = editItemText({}, "website", "title", "hi", "मेरी वेबसाइट", "वेबसाइट + डिजिटल V-Card");
+  for (const id of ["software", "whatsapp", "crm"]) O = editItemHidden(O, id, true);
+  const add = addItem(O, { hi: "मेरा कोर्स" }, { hi: "कोर्स की डिटेल: {xabc1}\n[MEDIA] {xabc1}" });
+  O = add.layer;
+  O = { ...O, extraLinks: [{ key: "xabc1", name: "Course PDF", url: "https://example.com/course.pdf" }] };
+  let menu = resolveMenu(P, O);
+  O = moveItem(O, menu.items.map((i) => i.id), add.id, -1);
+  for (let k = 0; k < 8; k++) O = moveItem(O, resolveMenu(P, O).items.map((i) => i.id), add.id, -1);
+  // the plan video switched off: its line leaves option 6's answer; the PDF renamed
+  O = editLink(O, "planVideo", "off", true, false);
+  O = editLink(O, "pdf", "name", "मेरी PDF", "Shubhora presentation PDF");
+  menu = resolveMenu(P, O);
+  const pctx = { ...ctx, card: { ...card, botMenu: O }, override: { menu: P } };
+  const m = menuText({ lang: "hi", seller: "Niteen", cardUrl: links.card, menu: menuFor(pctx) });
+  assert.match(m, /1️⃣ मेरा कोर्स\n2️⃣ मेरी वेबसाइट\n3️⃣ Growth Plan \(सब कुछ एक साथ\)\n4️⃣ Direct Selling Plan\n5️⃣ ऑफ़र\n6️⃣ इंसान से बात करें\n/);
+  assert.doesNotMatch(m, /CRM|कस्टम सॉफ्टवेयर|7️⃣/);
+  const hist = [{ role: "user", content: "hi", at: T0 }, { role: "assistant", content: m, at: T0 }];
+  const turn = (t) => agentTurn({ channel: "whatsapp", text: t, history: hist, state: {}, contact: {}, ctx: pctx, now: T0 + 60_000, complete: fakeModel("x").complete });
+  let r = await turn("1");
+  assert.match(r.reply, /^कोर्स की डिटेल: https:\/\/example\.com\/course\.pdf\n\n.*0 = मेनू\n\[MEDIA\] https:\/\/example\.com\/course\.pdf$/);
+  r = await turn("4");
+  assert.doesNotMatch(r.reply, /प्लान का वीडियो|drive\.google/, "the switched-off link's line is left out");
+  assert.match(r.reply, /\[MEDIA\] https:\/\/shubhora\.com\/api\/stock\/demo\/shubhora-presentation-2026-11\.pdf$/);
+  r = await turn("5");
+  assert.match(r.reply, /^आज का ऑफ़र 👉 https:\/\/shubhora\.com\/join\/Delhi/, "Super Admin's added option");
+  r = await turn("6");
+  assert.match(r.alert, /Wants to talk to you/);
+  assert.equal(menu.linkList.find((l) => l.key === "pdf").name, "मेरी PDF");
+  // a partner's own option is deleted (not hidden); Super Admin's is hidden; bring a hidden one back
+  O = editItemHidden(O, add.id, true);
+  assert.ok(!(O.extra || []).some((e) => e.id === add.id));
+  O = editItemHidden(O, sid, true);
+  O = editItemHidden(O, "crm", false);
+  const ids = visibleItems(resolveMenu(P, O)).map((i) => i.id);
+  assert.equal(ids.at(-1), "human");
+  assert.ok(ids.includes("crm") && !ids.includes(sid) && !ids.includes("software"));
+  // nine at most
+  let big = {};
+  for (let k = 0; k < 6; k++) big = addItem(big, { hi: `ज़्यादा ${k}` }).layer;
+  assert.equal(visibleItems(resolveMenu({}, big)).length, 9);
+  // Super Admin's taken-out option can be brought back by a partner; a link removed is gone
+  P = editItemHidden(P, "crm", true);
+  assert.equal(resolveMenu(P, {}).items.find((i) => i.id === "crm").hidden, true);
+  assert.equal(resolveMenu(P, { items: { crm: { hidden: false } } }).items.find((i) => i.id === "crm").hidden, false);
+  assert.equal(removeLink({ extraLinks: [{ key: "xabc1", name: "a", url: "https://a.b" }] }, "xabc1").extraLinks, undefined);
 });
 
 test("menu config is cleaned: unknown items and languages dropped, bad links refused, text capped", () => {
