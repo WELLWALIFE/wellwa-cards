@@ -11,7 +11,10 @@ stale `.next/dev/types/validator.ts` (dev-server cache; nothing uploaded) — re
 Vipin's site and the editor 200; /api/card/versions 401 without sign-in; in the editor (admin view of @VipinThakkar) the clock
 button opens "Earlier versions" with "No earlier version yet" (so the table exists), status reads "Live on the website ✓", the
 health line shows "Next: Timings & address is empty". A real restore not tried yet.
-**Round 2 built (30 Nov 2026, NOT DEPLOYED; no migration needed):**
+**Round 2 DEPLOYED 30 Nov 2026** on the owner's "haan, deploy karo" (dev cache cleared first; build ✓, health ✓). Live: Vipin's
+site 200 with "Book a test ride" and the booking CSS in the page; GET /api/book/vipin-thakkar → 7 days and 12 free hours;
+a POST from another origin → 403. A real booking end to end (Bookings tab row, owner alert) still to be tried with a test name.
+**Round 2 contents:**
 - Booking a time on the website: `src/app/api/book/[username]/route.ts` (public GET free hours / POST a booking; same-origin,
   rate limit, honeypot). Slots = src/lib/booking-slots.ts (the WhatsApp desk's rule: 9 am–8 pm IST hourly, 1 per hour, 7 days,
   today from the next hour). A POST writes a CRM lead + a `bookings` row (source "website" — the column has no check, the type
