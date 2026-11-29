@@ -82,6 +82,16 @@ export async function api<T>(path: string, init?: RequestInit & { json?: unknown
 
 /** kind: "photo" = 600×600 face crop · "logo" = small PNG · "product" = PNG up to 1400 px ·
  *  "wide" = a shop or work photo, JPEG up to 1600 px, never cropped. Null on any failure (also offline). */
+/** Where a "test on my WhatsApp" message landed, said plainly: the linked number (its last five digits) and the chat's name.
+ *  A message from a number to itself gives no notification and does not jump to the top of the chat list. */
+export function sentToMeNote(to: string | undefined, hi: boolean): string {
+  const d = String(to ?? "").replace(/\D/g, "");
+  const tail = d.length >= 10 ? `${d.slice(-10, -5)} ${d.slice(-5)}` : "";
+  return hi
+    ? `भेज दिया ✓ — ${tail ? `${tail} वाले WhatsApp में ` : "अपने जुड़े हुए WhatsApp में "}“Message yourself” (You / खुद को message) वाली chat खोलें। इसका notification नहीं आता — search में अपना नाम या “You” लिखें।`
+    : `Sent ✓ — open the “Message yourself” (You) chat ${tail ? `in the WhatsApp of ${tail}` : "in your linked WhatsApp"}. It gives no notification — type your own name or “You” in search.`;
+}
+
 export async function uploadImage(file: File, kind: "photo" | "logo" | "product" | "wide"): Promise<string | null> {
   try {
     const headers = await authHeaders();

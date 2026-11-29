@@ -2733,7 +2733,9 @@ const server = createServer(async (req, res) => {
         else await sock.sendMessage(jid, { text: msg + BOT_MARKER });
         sent = true;
       }
-      return json(res, 200, { message: msg, sent, connected: state === "connected" });
+      // `to`: the owner's own number a "to me" test went to — the screen names it, since that chat gives no notification
+      // (owner, 29 Nov 2026: "test message nahi aaya, kyon?" — it was in "Message yourself").
+      return json(res, 200, { message: msg, sent, connected: state === "connected", ...(toMe && sent ? { to: meNum } : {}) });
     }
     if (req.method === "POST" && url.pathname === "/notify-lead") {
       if (!planActive()) return json(res, 402, { error: "plan_expired" });

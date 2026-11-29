@@ -9,7 +9,7 @@ import { Help } from "@/components/poster/field-help";
 import { Check, ImagePlus, LoaderCircle, MessageCircle, Send, X } from "lucide-react";
 import type { BotFollow, BotFollowStep, Card } from "@/lib/types";
 import { publishCard } from "@/lib/cloud";
-import { api, uploadImage } from "@/lib/poster-client";
+import { api, sentToMeNote, uploadImage } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { AiMenuSheet } from "@/components/poster/ai-menu";
 
@@ -96,13 +96,13 @@ export function AiMessages({ card, onSaved, part }: { card: Card; onSaved: (c: C
     const own = i < 0 ? (plan.welcome.mode === "own" ? plan.welcome.text : "") : plan.steps[i].mode === "own" ? plan.steps[i].text ?? "" : "";
     if (i < 0 && !own.trim()) { setTests((t) => ({ ...t, [i]: { at: Date.now(), text: T("The AI greets each customer in its own words — choose “My own message” to write yours.", "AI हर customer को अपने शब्दों में नमस्ते करता है — अपना लिखना हो तो “मेरा message” चुनें।") } })); return; }
     setBusy(`t${i}`);
-    const r = await api<{ message?: string | null; sent?: boolean; connected?: boolean; error?: string }>("/api/wa/followups/test", { method: "POST", json: { step: i, toMe: true, text: own, imageUrl: i >= 0 ? plan.steps[i].imageUrl ?? "" : plan.welcome.imageUrl ?? "", name: hi ? "राहुल" : "Rahul" } }).catch(() => null);
+    const r = await api<{ message?: string | null; sent?: boolean; connected?: boolean; error?: string; to?: string }>("/api/wa/followups/test", { method: "POST", json: { step: i, toMe: true, text: own, imageUrl: i >= 0 ? plan.steps[i].imageUrl ?? "" : plan.welcome.imageUrl ?? "", name: hi ? "राहुल" : "Rahul" } }).catch(() => null);
     setBusy("");
     if (!r || !r.ok) { setTests((t) => ({ ...t, [i]: { at: Date.now(), text: T("WhatsApp is not linked — link it first (step 1).", "WhatsApp जुड़ा नहीं है — पहले step 1 से जोड़ें।"), bad: true } })); return; }
     const msg = (r.data.message ?? "").trim();
     setTests((t) => ({ ...t, [i]: !msg
       ? { at: Date.now(), text: T("The AI could not write it right now — try again in a minute.", "AI अभी नहीं लिख पाया — एक मिनट बाद दोबारा try करें।"), bad: true }
-      : { at: Date.now(), text: `${r.data.sent ? T("Sent to your WhatsApp ✓", "आपके WhatsApp पर भेजा ✓") : T("Preview (WhatsApp not linked, not sent):", "Preview (WhatsApp जुड़ा नहीं, भेजा नहीं):")}\n${msg}` } }));
+      : { at: Date.now(), text: `${r.data.sent ? sentToMeNote(r.data.to, hi) : T("Preview (WhatsApp not linked, not sent):", "Preview (WhatsApp जुड़ा नहीं, भेजा नहीं):")}\n${msg}` } }));
   }
 
   async function addPic(i: number, f: File | undefined) {

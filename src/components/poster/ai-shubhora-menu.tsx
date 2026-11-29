@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import { publishCard } from "@/lib/cloud";
-import { api, uploadImage } from "@/lib/poster-client";
+import { api, sentToMeNote, uploadImage } from "@/lib/poster-client";
 import type { Card } from "@/lib/types";
 import { MenuBuilder, type MenuLayer } from "@/components/menu-builder";
 import { cleanMenuConfig, resolveMenu } from "../../../bridge/shubhora-menu.mjs";
@@ -42,9 +42,9 @@ export function AiShubhoraMenu({ card, onSaved, hi, show }: { card: Card; onSave
   async function onTest(): Promise<{ text: string; bad?: boolean }> {
     const menu = resolveMenu(platform ?? {}, card.botMenu ?? {});
     const text = menuText({ lang, seller, cardUrl: null, partner, menu });
-    const r = await api<{ message?: string | null; sent?: boolean }>("/api/wa/followups/test", { method: "POST", json: { step: -1, toMe: true, raw: true, text, imageUrl: menu.welcomeImage || "" } }).catch(() => null);
+    const r = await api<{ message?: string | null; sent?: boolean; to?: string }>("/api/wa/followups/test", { method: "POST", json: { step: -1, toMe: true, raw: true, text, imageUrl: menu.welcomeImage || "" } }).catch(() => null);
     if (!r || !r.ok) return { text: T("WhatsApp is not linked — link it first (step 1).", "WhatsApp जुड़ा नहीं है — पहले step 1 से जोड़ें।"), bad: true };
-    return { text: r.data.sent ? T("Sent to your WhatsApp ✓ — open the chat with yourself.", "आपके WhatsApp पर भेजा ✓ — अपने ही नंबर वाली chat देखें।") : `${T("Preview (WhatsApp not linked, not sent):", "Preview (WhatsApp जुड़ा नहीं, भेजा नहीं):")}\n${text}` };
+    return { text: r.data.sent ? sentToMeNote(r.data.to, hi) : `${T("Preview (WhatsApp not linked, not sent):", "Preview (WhatsApp जुड़ा नहीं, भेजा नहीं):")}\n${text}` };
   }
 
   if (platform === null) return <div className="grid place-items-center rounded-2xl border border-border bg-surface p-5"><LoaderCircle className="h-5 w-5 animate-spin text-muted" /></div>;
