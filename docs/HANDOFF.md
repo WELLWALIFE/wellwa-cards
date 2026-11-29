@@ -18,7 +18,9 @@ fixed in round 4.
 photo three times; every Showroom section carries data-sec; /c/vipin-thakkar/p-chitraka-active-star opens in the shop layout with
 "PRODUCTS", ₹1,21,000, "Book a test ride" and Compare. (The clean photo itself is a showroom wall full of signboards — the
 detector calls it a photo; a better photo from Vipin is the real fix.)
-**Whole-page designs: hide / order really work (30 Nov 2026, NOT DEPLOYED; owner: "edit options proper kaam kar rahe hain puri
+**Whole-page designs: hide / order — DEPLOYED 30 Nov 2026** on the owner's yes. Live in Vipin's editor (admin view): the list is
+the Showroom's own nine rows; tapping the eye on "Quick actions" took it out of the preview at once ("Draft · not on the website
+yet"), Undo brought it back ("Live on the website ✓", Save greyed) — nothing was saved. (Owner: "edit options proper kaam kar rahe hain puri
 site pe jaise doosri sites par?" → "yes").** The Showroom and the bridal store draw their own home pages; the editor showed the
 older designs' block list there, whose eye / ↑↓ changed nothing. Now:
 - Data: spec.parts.hide / parts.order (site-advanced.ts SHOWROOM_SECTIONS quick·models·why·gallery·reviews·visit·faq·talk;
