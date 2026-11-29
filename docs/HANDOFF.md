@@ -14,7 +14,11 @@ health line shows "Next: Timings & address is empty". A real restore not tried y
 **Round 3 DEPLOYED 30 Nov 2026** on the owner's yes. Live check in Vipin's editor: the photo check ran by itself and the health
 line said "2 banner photos are a printed poster / ad"; his live banner then showed the one clean photo on all three slides →
 fixed in round 4.
-**Round 4 built (30 Nov 2026, NOT DEPLOYED; no migration):** most of "editor match" already existed (✏️ on every section of the
+**Round 4 DEPLOYED 30 Nov 2026** on the owner's yes. Live: Vipin's banner is ONE slide (the clean showroom photo), not the same
+photo three times; every Showroom section carries data-sec; /c/vipin-thakkar/p-chitraka-active-star opens in the shop layout with
+"PRODUCTS", ₹1,21,000, "Book a test ride" and Compare. (The clean photo itself is a showroom wall full of signboards — the
+detector calls it a photo; a better photo from Vipin is the real fix.)
+**Round 4 contents:** most of "editor match" already existed (✏️ on every section of the
 preview opens its part — preview/site/view.tsx; eye show/hide on every Home section; AI write for the banner). Added / fixed:
 - Banner slides (site-quality.ts bannerSlides): a poster slide is dropped while a clean slide is left; all posters → ONE slide with
   the clean photo. Never the same photo on every slide.
