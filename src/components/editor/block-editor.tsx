@@ -265,12 +265,20 @@ export function BlockEditor({
                           onChange={(e) => { const variants = (p.variants ?? []).slice(); variants[vi] = { ...v, name: e.target.value }; setP({ variants }); }} /></label>
                         <label className="ed-lab w-28 shrink-0"><span>{lab("Own price")}</span><input className="ed-input" value={v.price ?? ""} placeholder="(same)"
                           onChange={(e) => { const variants = (p.variants ?? []).slice(); variants[vi] = { ...v, price: e.target.value }; setP({ variants }); }} /></label>
+                        {(p.images ?? (p.imageUrl ? [p.imageUrl] : [])).length > 1 && (
+                          <label className="block w-16 shrink-0"><span className="text-[10px] text-muted">Photo</span>
+                            <select className="ed-input px-1" value={Number.isInteger(v.photo) ? String(v.photo) : ""} aria-label="Which photo shows it"
+                              onChange={(e) => { const variants = (p.variants ?? []).slice(); const n = e.target.value === "" ? undefined : Number(e.target.value); const { photo: _p, ...rest } = v; void _p; variants[vi] = n === undefined ? rest : { ...rest, photo: n }; setP({ variants }); }}>
+                              <option value="">—</option>
+                              {(p.images ?? (p.imageUrl ? [p.imageUrl] : [])).map((_, k) => <option key={k} value={k}>{k + 1}</option>)}
+                            </select></label>
+                        )}
                         {v.color && <button className="ed-icon shrink-0 text-[10px]" title="No colour (a size or a model)" onClick={() => { const variants = (p.variants ?? []).slice(); const { color: _c, ...rest } = v; void _c; variants[vi] = rest; setP({ variants }); }}>⊘</button>}
                         <button className="ed-icon hover:text-danger shrink-0" onClick={() => setP({ variants: (p.variants ?? []).filter((_, x) => x !== vi) })}><X className="h-4 w-4" /></button>
                       </div>
                     ))}
                     {(p.variants ?? []).length < 8 && <button className="ed-add" onClick={() => setP({ variants: [...(p.variants ?? []), { name: "" }] })}><Plus className="h-3.5 w-3.5" /> Add colour / size</button>}
-                    <p className="text-[10px] text-faint">A colour gets a small dot on the website. Leave the price empty when it costs the same.</p>
+                    <p className="text-[10px] text-faint">A colour gets a small dot on the website. Leave the price empty when it costs the same. “Photo” = which of the photos above shows it: tapping the colour on the website shows that photo.</p>
                   </div>
 
                   <label className="block">

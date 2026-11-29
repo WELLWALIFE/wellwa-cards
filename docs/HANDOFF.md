@@ -11,6 +11,25 @@ stale `.next/dev/types/validator.ts` (dev-server cache; nothing uploaded) — re
 Vipin's site and the editor 200; /api/card/versions 401 without sign-in; in the editor (admin view of @VipinThakkar) the clock
 button opens "Earlier versions" with "No earlier version yet" (so the table exists), status reads "Live on the website ✓", the
 health line shows "Next: Timings & address is empty". A real restore not tried yet.
+**Round 2 built (30 Nov 2026, NOT DEPLOYED; no migration needed):**
+- Booking a time on the website: `src/app/api/book/[username]/route.ts` (public GET free hours / POST a booking; same-origin,
+  rate limit, honeypot). Slots = src/lib/booking-slots.ts (the WhatsApp desk's rule: 9 am–8 pm IST hourly, 1 per hour, 7 days,
+  today from the next hour). A POST writes a CRM lead + a `bookings` row (source "website" — the column has no check, the type
+  now allows it; Bookings tab label "booked on the website") and tells the owner (alertNewLead). The customer is NOT messaged
+  (ban risk): the "Booked ✓" screen offers "Confirm on WhatsApp" with a ready line they send themself. UI:
+  src/components/site-adv/book-time.tsx (BookTime + BOOK_CSS, in every advanced render's CSS). Showroom: a dealer's hero /
+  model card / end band "Test ride" open it. Product page: BookBtn for a vehicle dealer (test ride), a "book" trade or a service;
+  the old day/time chips (WhatsApp text only) are hidden where BookBtn shows. No UPI advance (no way to verify a payment yet).
+- Money tools on the product page (src/lib/emi.ts): "EMI from ₹…/month" (≥ ₹15,000; 20 % down, 48 months, 12 %) with a calculator
+  (down %, 12–60 months), and for an EV business "Saves ₹…/month" over petrol (km a day slider). Both labelled as estimates.
+- Compare: "Compare with…" on the product page (both layouts): price, colours, every spec row side by side.
+- Variant picker: colours are buttons; a pick shows its photo first (ItemVariant.photo = which photo, chosen in the block editor),
+  its own price, and its name in the enquiry.
+- Tests: src/lib/booking-slots.test.mjs (4) + card-versions (5). Checked locally on Vipin's card (sample colours): booking sheet
+  reads real free hours from the database (NOT submitted — the card is real), colour pick → price ₹1,24,000, EMI from ₹2,549 /
+  ₹3,215 at 36 months, saves ₹1,880, compare table with real specs. NOT checked: a real booking end to end, the owner alert,
+  the Bookings tab row. Seen in passing, not changed: Vipin's model pages use the "offer" layout, whose kicker reads
+  "SERVICES 01" for a scooter.
 **Round 1 contents:**
 - Versions: `supabase/migrations/0102_card_versions.sql` — table card_versions + BEFORE UPDATE trigger on cards that stores the
   OLD data whenever `data` changes (every writer at once: publishCard, /api/site/status, AI, cron, admin); a burst of saves keeps

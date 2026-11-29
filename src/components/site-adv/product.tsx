@@ -13,6 +13,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ChevronLeft, ChevronRight, Minus, Plus } from "lucide-react";
 import type { AdvItem, AdvancedSpec } from "@/lib/site-advanced";
 import type { ProductItem } from "@/lib/types";
+import { EMI_DEFAULTS, emi, emiFrom, evSavings, isEvBusiness, rupees } from "@/lib/emi";
+import { BookTime } from "@/components/site-adv/book-time";
 import { catalogLabel, recipeFor } from "@/lib/site-recipes";
 import { Pic } from "@/components/pic";
 import { Icon, iconFor, type IconName } from "@/components/site-icons";
@@ -251,22 +253,115 @@ function Highlights({ feats, x, id, title }: { feats: string[]; x: AdvCtxPlus; i
   );
 }
 
-/** The colours / sizes an item comes in (ProductItem.variants): a swatch for a colour, the variant's own price when it has one. */
-function Variants({ it, x }: { it: ProductItem; x: AdvCtxPlus }) {
-  const list = (it.variants ?? []).filter((v) => v.name?.trim()).slice(0, 8);
+/** Money on an item's page (round 2 of docs/website-framework.md): "EMI from ₹…/month" with a small calculator for an item that
+ *  costs ₹15,000 or more, and, for an electric vehicle, what it saves over petrol a month. Both are said as estimates. */
+function MoneyTools({ it, x, cat, biz }: { it: ProductItem; x: AdvCtxPlus; cat?: string; biz: string }) {
+  const price = rupees(it.price) || rupees(it.mrp);
+  const from = emiFrom(price);
+  const ev = isEvBusiness(cat, biz, it.name);
+  const [open, setOpen] = useState<"" | "emi" | "ev">("");
+  const [down, setDown] = useState(EMI_DEFAULTS.downPct);
+  const [months, setMonths] = useState(EMI_DEFAULTS.months);
+  const [km, setKm] = useState(30);
+  if (!from && !ev) return null;
+  const inr = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
+  const loan = price * (1 - down / 100);
+  const save = evSavings(km);
+  return (
+    <div className="pd-money">
+      <div className="pd-money-tabs">
+        {from > 0 && <button type="button" aria-expanded={open === "emi"} onClick={() => setOpen(open === "emi" ? "" : "emi")}>{x.ui("EMI from", "EMI")} <b>{inr(from)}{x.ui("/month", "/महीना से")}</b></button>}
+        {ev && <button type="button" aria-expanded={open === "ev"} onClick={() => setOpen(open === "ev" ? "" : "ev")}>{x.ui("Saves", "पेट्रोल से बचत")} <b>{inr(evSavings(30).saved)}{x.ui("/month", "/महीना")}</b></button>}
+      </div>
+      {open === "emi" && (
+        <div className="pd-money-box">
+          <label><span>{x.ui("Down payment", "डाउन पेमेंट")}: <b>{inr(price * down / 100)}</b> ({down}%)</span>
+            <input type="range" min={0} max={50} step={5} value={down} onChange={(e) => setDown(Number(e.target.value))} /></label>
+          <div className="pd-money-chips" role="radiogroup" aria-label={x.ui("Months", "महीने")}>
+            {[12, 24, 36, 48, 60].map((m) => <button key={m} type="button" role="radio" aria-checked={months === m} onClick={() => setMonths(m)}>{m} {x.ui("months", "महीने")}</button>)}
+          </div>
+          <p className="pd-money-out">{x.ui("About", "लगभग")} <b>{inr(emi(loan, EMI_DEFAULTS.rate, months))}</b>{x.ui(" a month", " हर महीने")}</p>
+          <p className="pd-money-note">{x.ui(`An estimate at ${EMI_DEFAULTS.rate}% a year on a loan of ${inr(loan)}. The bank or finance company tells the exact EMI.`, `${inr(loan)} के loan पर ${EMI_DEFAULTS.rate}% सालाना से अनुमान। असली EMI bank या finance company बताएगी।`)}</p>
+        </div>
+      )}
+      {open === "ev" && (
+        <div className="pd-money-box">
+          <label><span>{x.ui("You ride", "आप रोज़ चलाते हैं")}: <b>{km} km</b>{x.ui(" a day", "")}</span>
+            <input type="range" min={10} max={100} step={5} value={km} onChange={(e) => setKm(Number(e.target.value))} /></label>
+          <p className="pd-money-out">{x.ui("Petrol", "पेट्रोल")} {inr(save.petrol)} · {x.ui("electric", "बिजली")} {inr(save.ev)} → <b>{inr(save.saved)}</b>{x.ui(" saved a month", " हर महीने बचत")}</p>
+          <p className="pd-money-note">{x.ui("An estimate: petrol ₹105/litre at 45 km/litre against about ₹0.25 of electricity a km.", "अनुमान: पेट्रोल ₹105/लीटर, 45 km/लीटर, और बिजली लगभग ₹0.25 प्रति km।")}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** "Compare with…" (round 2): this item and one more of its kind side by side — price, MRP, colours, and every detail row. */
+function Compare({ it, items, x, self }: { it: ProductItem; items: AdvItem[]; x: AdvCtxPlus; self: AdvItem }) {
+  const others = items.filter((o) => o.slug !== self.slug && o.kind === self.kind && !o.twin);
+  const [with2, setWith2] = useState("");
+  if (!others.length) return null;
+  const b = others.find((o) => o.slug === with2)?.item;
+  const rows: [string, string, string][] = [];
+  if (b) {
+    const val = (p: ProductItem, k: string) => (p.specs ?? []).find((r) => r.label.trim().toLowerCase() === k.toLowerCase())?.value ?? "—";
+    rows.push([x.ui("Price", "दाम"), it.price?.trim() || it.mrp?.trim() || "—", b.price?.trim() || b.mrp?.trim() || "—"]);
+    const colours = (p: ProductItem) => { const n = (p.variants ?? []).filter((v) => v.name?.trim()).length; return n ? String(n) : "—"; };
+    if ((it.variants?.length ?? 0) + (b.variants?.length ?? 0) > 0) rows.push([x.ui("Colours / options", "रंग / विकल्प"), colours(it), colours(b)]);
+    const keys: string[] = [];
+    for (const r of [...(it.specs ?? []), ...(b.specs ?? [])]) { const k = r.label.trim(); if (k && r.value?.trim() && !keys.some((q) => q.toLowerCase() === k.toLowerCase())) keys.push(k); }
+    for (const k of keys.slice(0, 12)) rows.push([k, val(it, k), val(b, k)]);
+  }
+  return (
+    <section className="pd-sec pd-cmp" aria-label={x.ui("Compare", "तुलना")}>
+      <h2 className="pd-h">{x.ui("Compare", "तुलना करें")}</h2>
+      <label className="pd-cmp-pick"><span>{x.t(it.name)} {x.ui("with", "के साथ")}</span>
+        <select value={with2} onChange={(e) => setWith2(e.target.value)}>
+          <option value="">{x.ui("Choose another…", "दूसरा चुनें…")}</option>
+          {others.slice(0, 30).map((o) => <option key={o.slug} value={o.slug}>{x.t(o.item.name)}</option>)}
+        </select></label>
+      {b && (
+        <div className="pd-cmp-scroll">
+          <table>
+            <thead><tr><th /><th>{x.t(it.name)}</th><th>{x.t(b.name)}</th></tr></thead>
+            <tbody>{rows.map(([k, a, c], i) => <tr key={i}><th scope="row">{x.t(k)}</th><td>{x.t(a)}</td><td>{x.t(c)}</td></tr>)}</tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** A vehicle dealer (a test ride) or a trade that books a time: the page offers "Book a test ride" / "Book a time". */
+const rideTrade = (cat: string | undefined, biz: string, name: string) => isEvBusiness(cat, biz, name) || /^(auto|bike|car|showroom)/.test(cat ?? "");
+function BookBtn({ x, cat, biz, it, kind }: { x: AdvCtxPlus; cat?: string; biz: string; it: ProductItem; kind: AdvItem["kind"] }) {
+  const ride = rideTrade(cat, biz, it.name);
+  if (!ride && recipeFor(cat ?? "").cta !== "book" && kind !== "service") return null;
+  return <BookTime username={x.card.username} x={x} service={`${ride ? x.ui("Test ride", "टेस्ट राइड") : x.ui("Visit", "विज़िट")} — ${it.name}`}
+    label={ride ? x.ui("Book a test ride", "टेस्ट राइड बुक करें") : x.ui("Book a time", "समय बुक करें")} className="pd-book" />;
+}
+
+/** The item's colours / sizes worth showing (ProductItem.variants with a name), at most eight. */
+const variantsOf = (it: ProductItem) => (it.variants ?? []).filter((v) => v.name?.trim()).slice(0, 8);
+
+/** The colours / sizes an item comes in, to pick (round 2 of docs/website-framework.md): a swatch for a colour, the variant's own
+ *  price when it has one. Picking one shows its photo first, its price, and puts it in the enquiry. */
+function Variants({ it, x, pick, onPick }: { it: ProductItem; x: AdvCtxPlus; pick: number; onPick: (i: number) => void }) {
+  const list = variantsOf(it);
   if (!list.length) return null;
   const colours = list.some((v) => /^#[0-9a-f]{6}$/i.test(v.color ?? ""));
+  const on = pick >= 0 ? list[pick] : undefined;
   return (
     <div className="pd-vars">
-      <p className="pd-vars-k">{colours ? x.ui(`${list.length} colours`, `${list.length} रंग`) : x.ui("Available in", "इनमें मिलता है")}</p>
-      <ul>
+      <p className="pd-vars-k">{on ? <>{colours ? x.ui("Colour", "रंग") : x.ui("Chosen", "चुना")}: <b>{x.t(on.name)}</b></> : colours ? x.ui(`${list.length} colours — tap one`, `${list.length} रंग — कोई चुनें`) : x.ui("Available in — tap one", "इनमें मिलता है — कोई चुनें")}</p>
+      <div role="radiogroup" aria-label={colours ? x.ui("Colour", "रंग") : x.ui("Option", "विकल्प")}>
         {list.map((v, i) => (
-          <li key={i}>
+          <button key={i} type="button" role="radio" aria-checked={pick === i} onClick={() => onPick(pick === i ? -1 : i)}>
             {/^#[0-9a-f]{6}$/i.test(v.color ?? "") && <span className="pd-sw" style={{ background: v.color }} aria-hidden="true" />}
             <span>{x.t(v.name)}</span>{v.price?.trim() && <b>{v.price.trim()}</b>}
-          </li>
+          </button>
         ))}
-      </ul>
+      </div>
     </div>
   );
 }
@@ -405,12 +500,19 @@ function Tabs({ tabs, x }: { tabs: { id: string; label: string }[]; x: AdvCtxPlu
 
 export function ProductPage({ c, x: x0, item, items, entry }: Props) {
   const x = itemCtx(x0);
-  const it = item.item;
-  const photos = photosOf(it);
+  const it0 = item.item;
+  // The colour / size picked on this page (-1 = none): its photo comes first, its own price shows, and the enquiry names it.
+  const [pick, setPick] = useState(-1);
+  useEffect(() => { setPick(-1); }, [item.slug]);
+  const v = pick >= 0 ? variantsOf(it0)[pick] : undefined;
+  const all = photosOf(it0);
+  const vp = v && Number.isInteger(v.photo) && all[v.photo!] ? v.photo! : -1;
+  const photos = vp >= 0 ? [all[vp], ...all.filter((_, i) => i !== vp)] : all;
+  const it: ProductItem = v ? { ...it0, name: `${it0.name} (${v.name})`, ...(v.price?.trim() ? { price: v.price.trim() } : {}) } : it0;
   const pr = priceOf(it);
   const cat = x.card.seo?.categoryKey;
-  const mode = modeOf(item, cat, photos);
-  const label = x.t(it.name);
+  const mode = modeOf(item, cat, all);
+  const label = x.t(it0.name);
   const feats = (it.features ?? []).map((f) => f.trim()).filter(Boolean);
   const specs = (it.specs ?? []).filter((s) => s.label?.trim() && s.value?.trim());
   const word = catalogLabel(recipeFor(cat ?? "").catalog, x.hi ? "hi" : "en");
@@ -425,7 +527,7 @@ export function ProductPage({ c, x: x0, item, items, entry }: Props) {
   const trail = [...(catEntry ? [{ label: x.t(catEntry.label), slug: catEntry.slug }] : [{ label: word }]), { label }];
   // Its place among the items of its page, for the big numeral of the offer stage.
   const num = Math.max(1, items.filter((o) => o.page === item.page && o.kind === item.kind && (!o.twin || o.slug === item.slug)).findIndex((o) => o.slug === item.slug) + 1);
-  const ctx = { c, x, item, items, entry: catEntry, label, photos, pr, feats, specs, word, cat, wantQty, related, trail, mode, num };
+  const ctx = { c, x, item: v ? { ...item, item: it } : item, items, entry: catEntry, label, photos, pr, feats, specs, word, cat, wantQty, related, trail, mode, num, pick, onPick: setPick, base: it0 };
   // The phone's sticky enquiry bar is for when the page's own button has scrolled away: while that button is on screen the bar steps
   // aside (a flag on <body> that the CSS reads), so the first screen never shows two enquiry buttons.
   useEffect(() => {
@@ -446,11 +548,13 @@ export function ProductPage({ c, x: x0, item, items, entry }: Props) {
 type Ctx = {
   c: SiteContent; x: AdvCtxPlus; item: AdvItem; items: AdvItem[]; entry?: AdvPageEntry; label: string; photos: string[]; pr: Money;
   feats: string[]; specs: { label: string; value: string }[]; word: string; cat?: string; wantQty: boolean; related: AdvItem[]; trail: { label: string; slug?: string }[]; mode: Mode; num: number;
+  /** The colour / size picked (-1 none) and the item as written (its variants); `item.item` carries the pick in its name and price. */
+  pick: number; onPick: (i: number) => void; base: ProductItem;
 };
 
 /* ---------- shop ---------- */
 
-function Shop({ c, x, item, entry, label, photos, pr, feats, specs, word, cat, wantQty, related, trail }: Ctx) {
+function Shop({ c, x, item, entry, label, photos, pr, feats, specs, word, cat, wantQty, related, trail, pick, onPick, base }: Ctx) {
   const it = item.item;
   const o = useOrder(x, c, it.name, pr);
   const tabs = [
@@ -467,15 +571,17 @@ function Shop({ c, x, item, entry, label, photos, pr, feats, specs, word, cat, w
         <div className="adv-wrap adv-wide">
           <div className="pd-crumb"><Crumbs x={x} trail={trail} /></div>
           <div className="pd-grid">
-            <div className="pd-gal"><Gallery photos={photos} label={label} x={x} tags={<Tags badge={it.badge} off={pr.off} x={x} />} /></div>
+            <div className="pd-gal"><Gallery key={photos[0] ?? ""} photos={photos} label={label} x={x} tags={<Tags badge={it.badge} off={pr.off} x={x} />} /></div>
             <div className="pd-pan">
               <p className="kicker">{x.t(it.category || entry?.label || word)}</p>
               <h1 id="pd-title" className="pd-title">{label}</h1>
               <PriceBlock pr={pr} x={x} />
-              <Variants it={it} x={x} />
+              <Variants it={base} x={x} pick={pick} onPick={onPick} />
               {it.desc && <p className="pd-desc">{x.t(it.desc)}</p>}
               {wantQty && <Qty v={o.qty} set={o.setQty} x={x} total={o.total} />}
               <Acts x={x} c={c} it={it} cat={cat} link={o.link} label={label} share={`${label} — ${c.name}`} />
+              <BookBtn x={x} cat={cat} biz={c.name} it={base} kind={item.kind} />
+              <MoneyTools it={it} x={x} cat={cat} biz={c.name} />
               <Trust c={c} x={x} />
               <Fold c={c} x={x} mode="shop" />
             </div>
@@ -554,7 +660,7 @@ function Dish({ c, x, item, entry, label, photos, pr, feats, specs, word, cat, w
 const DAYS: [string, string][] = [["Today", "आज"], ["Tomorrow", "कल"], ["This weekend", "इस वीकेंड"], ["Any day", "कोई भी दिन"]];
 const TIMES: [string, string][] = [["Morning", "सुबह"], ["Afternoon", "दोपहर"], ["Evening", "शाम"]];
 
-function Offer({ c, x, item, entry, label, photos, pr, feats, specs, word, cat, related, trail, num }: Ctx) {
+function Offer({ c, x, item, items, entry, label, photos, pr, feats, specs, word, cat, related, trail, num, pick, onPick, base: it0 }: Ctx) {
   const it = item.item;
   const [day, setDay] = useState(-1);
   const [time, setTime] = useState(-1);
@@ -564,7 +670,9 @@ function Offer({ c, x, item, entry, label, photos, pr, feats, specs, word, cat, 
   const link = x.wa ? x.waHref(text) : "";
   const book = cat && recipeFor(cat).cta === "book";
   // Day and time chips make sense for work done at a time (a service, a treatment, a class), not for a thing you buy.
-  const scheduled = item.kind === "service" || !(["products", "menu"] as string[]).includes(recipeFor(cat ?? "").catalog);
+  // Not when the page books a real time (BookBtn, round 2): the chips only fill a WhatsApp line, two ways would confuse.
+  const booksTime = rideTrade(cat, c.name, it0.name) || recipeFor(cat ?? "").cta === "book" || item.kind === "service";
+  const scheduled = !booksTime && (item.kind === "service" || !(["products", "menu"] as string[]).includes(recipeFor(cat ?? "").catalog));
   const faq = c.faq.slice(0, 4);
   const steps = c.steps.slice(0, 5);
   const pic = photos[0];
@@ -581,7 +689,7 @@ function Offer({ c, x, item, entry, label, photos, pr, feats, specs, word, cat, 
               <p className="kicker">{x.t(it.category || (item.kind === "service" ? c.trade : word))}</p>
               <h1 id="pd-title" className="pd-title">{label}</h1>
               {it.desc && <p className="pd-desc">{x.t(it.desc)}</p>}
-              <Variants it={it} x={x} />
+              <Variants it={it0} x={x} pick={pick} onPick={onPick} />
               {it.badge && <p className="pd-offer-badge">{x.t(it.badge)}</p>}
             </div>
             <aside className="pd-ticket" aria-label={x.ui("Price and booking", "दाम और बुकिंग")}>
@@ -589,6 +697,8 @@ function Offer({ c, x, item, entry, label, photos, pr, feats, specs, word, cat, 
               {(pr.price || pr.mrp)
                 ? <PriceBlock pr={pr} x={x} big />
                 : <p className="pd-ticket-ask">{x.ui("On request - tell us what you need and we will quote it", "बताइए क्या चाहिए, हम दाम बताएँगे")}</p>}
+              <BookBtn x={x} cat={cat} biz={c.name} it={it0} kind={item.kind} />
+              <MoneyTools it={it} x={x} cat={cat} biz={c.name} />
               {(x.wa || x.phone) && (
                 <>
                   {scheduled && (
@@ -626,6 +736,7 @@ function Offer({ c, x, item, entry, label, photos, pr, feats, specs, word, cat, 
               </section>
             )}
             <Specs specs={specs} x={x} id="pd-specs" title={x.ui("Details", "विवरण")} tiles />
+            <Compare it={it} items={items} x={x} self={item} />
             {steps.length >= 2 && (
               <section id="pd-steps" className="pd-sec" aria-labelledby="pd-steps-h">
                 <h2 id="pd-steps-h" className="pd-h">{x.ui("How it works", "कैसे काम होता है")}</h2>
@@ -677,11 +788,34 @@ export const PRODUCT_CSS = `
 .pd-title{font-family:var(--font-display);font-weight:var(--display-w);font-size:clamp(2.1rem,5vw,3.9rem);line-height:1.02;letter-spacing:var(--display-tr);text-wrap:balance;overflow-wrap:anywhere;margin:0}
 .site:lang(hi) .pd-title{line-height:1.25;letter-spacing:0;font-weight:var(--display-w-hi)}
 .pd .kicker{margin:0}
+.pd-book{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 20px;border:0;border-radius:999px;background:var(--accent,#111);color:var(--on-accent,#fff);font:inherit;font-weight:700;cursor:pointer}
+.pd-money{display:flex;flex-direction:column;gap:10px}
+.pd-money-tabs{display:flex;flex-wrap:wrap;gap:8px}
+.pd-money-tabs button{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border:1px solid var(--line,rgba(127,127,127,.35));border-radius:12px;background:transparent;color:inherit;font:inherit;font-size:14px;cursor:pointer}
+.pd-money-tabs button[aria-expanded=true]{border-color:currentColor}
+.pd-money-box{display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid var(--line,rgba(127,127,127,.35));border-radius:16px}
+.pd-money-box label{display:flex;flex-direction:column;gap:6px;font-size:14px}
+.pd-money-box input[type=range]{width:100%;accent-color:var(--accent,#111)}
+.pd-money-chips{display:flex;flex-wrap:wrap;gap:6px}
+.pd-money-chips button{padding:6px 10px;border:1px solid var(--line,rgba(127,127,127,.35));border-radius:999px;background:transparent;color:inherit;font:inherit;font-size:13px;cursor:pointer}
+.pd-money-chips button[aria-checked=true]{background:var(--accent,#111);color:var(--on-accent,#fff);border-color:var(--accent,#111)}
+.pd-money-out{margin:0;font-size:15px}.pd-money-out b{font-size:20px}
+.pd-money-note{margin:0;font-size:12px;opacity:.7}
+.pd-cmp{display:flex;flex-direction:column;gap:12px;margin-top:8px}
+.pd-cmp-pick{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:14px}
+.pd-cmp-pick select{padding:8px 10px;border:1px solid var(--line,rgba(127,127,127,.35));border-radius:10px;font:inherit;background:transparent;color:inherit;max-width:100%}
+.pd-cmp-scroll{overflow-x:auto}
+.pd-cmp table{width:100%;border-collapse:collapse;font-size:14px}
+.pd-cmp th,.pd-cmp td{padding:10px 8px;border-bottom:1px solid var(--line,rgba(127,127,127,.25));text-align:left;vertical-align:top}
+.pd-cmp thead th{font-weight:700}
+.pd-cmp tbody th{font-weight:500;opacity:.75;white-space:nowrap}
 .pd-vars{display:flex;flex-direction:column;gap:8px}
 .pd-vars-k{margin:0;font-size:13px;font-weight:600;color:var(--muted)}
-.pd-vars ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
-.pd-vars li{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border:1px solid var(--line,rgba(0,0,0,.12));border-radius:999px;font-size:13px}
-.pd-vars li b{font-weight:600}
+.pd-vars-k b{color:var(--ink,inherit)}
+.pd-vars [role=radiogroup]{display:flex;flex-wrap:wrap;gap:8px}
+.pd-vars [role=radio]{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border:1px solid var(--line,rgba(127,127,127,.35));border-radius:999px;font:inherit;font-size:13px;background:transparent;color:inherit;cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.pd-vars [role=radio][aria-checked=true]{border-color:currentColor;box-shadow:0 0 0 1px currentColor}
+.pd-vars [role=radio] b{font-weight:600}
 .pd-sw{width:16px;height:16px;border-radius:999px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.18);flex:none}
 .pd-desc{margin:0;font-size:var(--t-sub);line-height:1.6;color:var(--muted);text-wrap:pretty;max-width:54ch}
 .pd-h{font-family:var(--font-text);font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:0 0 var(--s4);display:flex;align-items:center;gap:var(--s3)}

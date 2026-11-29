@@ -6,7 +6,7 @@ export type BookingStatus = "booked" | "done" | "cancelled" | "no_show";
 export type Booking = {
   id: string; owner_id: string; card_id: string | null; lead_id: string | null;
   name: string; phone: string; service: string; starts_at: string; duration_min: number; note: string;
-  status: BookingStatus; source: "chat" | "whatsapp" | "owner";
+  status: BookingStatus; source: "chat" | "whatsapp" | "owner" | "website";
   reminded_customer_24h: string | null; reminded_customer_2h: string | null; reminded_owner_at: string | null;
   created_at: string; updated_at: string;
 };

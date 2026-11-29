@@ -85,6 +85,8 @@ export interface ItemVariant {
   name: string;
   color?: string;
   price?: string;
+  /** Which of the item's photos shows this colour (0-based); picking the colour on the website shows that photo (round 2). */
+  photo?: number;
 }
 
 // A full product entry for a professional product page.

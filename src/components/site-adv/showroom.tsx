@@ -18,6 +18,7 @@ import { Photo } from "@/components/site-adv/shared";
 import { Icon } from "@/components/site-icons";
 import { linkHref } from "@/components/link-icon";
 import { cleanPoints } from "@/lib/site-points";
+import { BookTime } from "@/components/site-adv/book-time";
 
 /** The spec of the Showroom design (the fixed template "<group>-showroom"). */
 export const isShowroom = (spec: AdvancedSpec): boolean => typeof spec.seed === "string" && /\|fix:[a-z]+-showroom\b/.test(spec.seed);
@@ -137,7 +138,8 @@ function Hero({ s, look }: { s: S; look?: ShowroomParts["hero"] }) {
   </>);
   const btns = (
     <div className="sr-hero-btns">
-      {x.wa && <a className="sr-pill sr-pill-dark" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("sr-hero-primary")}>{s.primary}</a>}
+      {s.motors ? <BookTime username={s.card.username} x={x} service={x.ui("Test ride", "टेस्ट राइड")} label={s.primary} className="sr-pill sr-pill-dark" icon={false} onOpen={() => x.track("sr-hero-primary")} />
+        : x.wa && <a className="sr-pill sr-pill-dark" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("sr-hero-primary")}>{s.primary}</a>}
       {cat && s.models.length > 0 && <a className="sr-pill sr-pill-light" href={cat.href} onClick={go(cat.slug)}>{s.motors ? x.ui("Explore models", "मॉडल देखें") : x.ui("See all", "सब देखें")}</a>}
     </div>
   );
@@ -212,7 +214,8 @@ function ModelCard({ s, it, big = false, shared }: { s: S; it: AdvItem; big?: bo
         {price ? <p className="sr-model-price"><span>{x.ui("Price", "प्राइस")}</span> <b>{price}</b>{mrp && mrp !== price ? <s>{mrp}</s> : null}</p>
           : mrp ? <p className="sr-model-price"><span>MRP</span> <b>{mrp}</b></p> : null}
         <div className="sr-model-btns">
-          {x.wa && <a className="sr-pill sr-pill-dark" href={s.ask(it.item.name)} target="_blank" rel="noreferrer" onClick={() => x.track("sr-model-wa")}>{s.motors ? x.ui("Test ride", "टेस्ट राइड") : x.ui("Enquire", "पूछें")}</a>}
+          {s.motors ? <BookTime username={s.card.username} x={x} service={`${x.ui("Test ride", "टेस्ट राइड")} — ${it.item.name}`} label={x.ui("Test ride", "टेस्ट राइड")} className="sr-pill sr-pill-dark" icon={false} onOpen={() => x.track("sr-model-wa")} />
+            : x.wa && <a className="sr-pill sr-pill-dark" href={s.ask(it.item.name)} target="_blank" rel="noreferrer" onClick={() => x.track("sr-model-wa")}>{x.ui("Enquire", "पूछें")}</a>}
           <a className="sr-pill sr-pill-light" href={x.hrefFor(it.slug)} onClick={go(it.slug)}>{x.ui("Explore", "देखें")}</a>
         </div>
       </div>
@@ -352,7 +355,9 @@ function Talk({ s }: { s: S }) {
           <h2>{s.motors ? x.ui("Ready for a ride?", "राइड के लिए तैयार?") : x.ui("Let's talk", "बात करें")}</h2>
           <p>{x.ui(`${c.name} answers on WhatsApp and phone.`, `${c.name} WhatsApp और फ़ोन पर जवाब देते हैं।`)}</p>
           <div className="sr-talk-btns">
-            {x.wa && <a className="sr-pill sr-pill-white" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("sr-talk-wa")}><Icon name="whatsapp" size={18} />{s.primary}</a>}
+            {s.motors ? <BookTime username={s.card.username} x={x} service={x.ui("Test ride", "टेस्ट राइड")} label={s.primary} className="sr-pill sr-pill-white" onOpen={() => x.track("sr-talk-wa")} />
+              : x.wa && <a className="sr-pill sr-pill-white" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("sr-talk-wa")}><Icon name="whatsapp" size={18} />{s.primary}</a>}
+            {s.motors && x.wa && <a className="sr-pill sr-pill-ghost" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("sr-talk-wa2")}><Icon name="whatsapp" size={18} />WhatsApp</a>}
             {s.call && <a className="sr-pill sr-pill-ghost" href={s.call} onClick={() => x.track("sr-talk-call")}><Icon name="phone" size={18} />{x.ui("Call now", "अभी कॉल करें")}</a>}
           </div>
         </div>

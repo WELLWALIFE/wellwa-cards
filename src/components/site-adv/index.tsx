@@ -42,6 +42,7 @@ import { SeeMore } from "@/components/site-adv/page-parts";
 import { shotsOf } from "@/components/site-adv/page-more";
 import { STORE1_CSS, Store1, isStore1, isStore2 } from "@/components/site-adv/store1";
 import { SHOWROOM_CSS, Showroom, isShowroom } from "@/components/site-adv/showroom";
+import { BOOK_CSS } from "@/components/site-adv/book-time";
 
 /** The layout of words a photo-led products layout gives way to when the list it draws has no photo (slotWith below). */
 const NO_PHOTO_LAYOUT: Record<string, string> = { "edit-tiles": "index-rows", lookbook: "price-list", magazine: "index-rows", scroller: "price-list", "feature-cards": "listing-rows", "shop-grid": "grid" };
@@ -249,7 +250,7 @@ export function AdvancedSite({ card, spec: rawSpec, qr, brand, shareUrl, free = 
   if (isShowroom(spec)) {
     return (
       <TranslateCtx.Provider value={t}>
-        <style dangerouslySetInnerHTML={{ __html: `${SMART_CSS}${HERO_CSS}.site[data-adv]{${advancedVars(card, spec)}}${ADV_BASE_CSS}${PAGES_CSS}${VARIANT_CSS}${INSTALL_APP_CSS}${SHOWROOM_CSS}` }} />
+        <style dangerouslySetInnerHTML={{ __html: `${SMART_CSS}${HERO_CSS}.site[data-adv]{${advancedVars(card, spec)}}${ADV_BASE_CSS}${PAGES_CSS}${VARIANT_CSS}${INSTALL_APP_CSS}${SHOWROOM_CSS}${BOOK_CSS}` }} />
         <div ref={rootRef} lang={L.lang} className="site min-h-screen flex flex-col" data-adv="" data-motion={spec.motion} data-shape={spec.shape} data-density={spec.density} data-page={route.kind === "page" ? route.entry.role : route.kind}>
           <NoticeBar card={card} hi={hi} />
           <Showroom card={card} c={c} x={x} items={items} route={route} open={open} logo={logo} lang={lang} parts={spec.parts}
@@ -271,7 +272,7 @@ export function AdvancedSite({ card, spec: rawSpec, qr, brand, shareUrl, free = 
   if (isStore1(spec) || isStore2(spec)) {
     return (
       <TranslateCtx.Provider value={t}>
-        <style dangerouslySetInnerHTML={{ __html: `${SMART_CSS}${HERO_CSS}.site[data-adv]{${advancedVars(card, spec)}}${ADV_BASE_CSS}${PAGES_CSS}${VARIANT_CSS}${INSTALL_APP_CSS}${STORE1_CSS}` }} />
+        <style dangerouslySetInnerHTML={{ __html: `${SMART_CSS}${HERO_CSS}.site[data-adv]{${advancedVars(card, spec)}}${ADV_BASE_CSS}${PAGES_CSS}${VARIANT_CSS}${INSTALL_APP_CSS}${STORE1_CSS}${BOOK_CSS}` }} />
         <div ref={rootRef} lang={L.lang} className="site min-h-screen flex flex-col" data-adv="" data-motion={spec.motion} data-shape={spec.shape} data-density={spec.density} data-page={route.kind === "page" ? route.entry.role : route.kind}>
           <NoticeBar card={card} hi={hi} />
           <Store1 card={card} c={c} x={x} items={items} route={route} open={open} logo={logo} lang={lang} look={isStore2(spec) ? "studio" : "store"}
@@ -291,7 +292,7 @@ export function AdvancedSite({ card, spec: rawSpec, qr, brand, shareUrl, free = 
 
   return (
     <TranslateCtx.Provider value={t}>
-      <style dangerouslySetInnerHTML={{ __html: `${SMART_CSS}${HERO_CSS}.site[data-adv]{${advancedVars(card, spec)}}${ADV_BASE_CSS}${CHROME_CSS}${NAV_CSS}${PAGES_CSS}${VARIANT_CSS}${INSTALL_APP_CSS}` }} />
+      <style dangerouslySetInnerHTML={{ __html: `${SMART_CSS}${HERO_CSS}.site[data-adv]{${advancedVars(card, spec)}}${ADV_BASE_CSS}${CHROME_CSS}${NAV_CSS}${PAGES_CSS}${VARIANT_CSS}${INSTALL_APP_CSS}${BOOK_CSS}` }} />
       <div ref={rootRef} lang={L.lang} className="site min-h-screen flex flex-col" data-adv="" data-motion={spec.motion} data-shape={spec.shape} data-density={spec.density} data-page={route.kind === "page" ? route.entry.role : route.kind}>
         <a href="#adv-main" className="nv-skip" onClick={(e) => { e.preventDefault(); const m = document.getElementById("adv-main"); m?.focus({ preventScroll: true }); m?.scrollIntoView({ block: "start" }); }}>{hi ? "सीधे कंटेंट पर जाएँ" : "Skip to content"}</a>
         {barLive && !barClosed && (

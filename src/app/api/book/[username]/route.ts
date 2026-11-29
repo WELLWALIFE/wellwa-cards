@@ -1,0 +1,81 @@
+// Booking a time from a business's website (round 2 of docs/website-framework.md, owner 29 Nov 2026): a test ride, an appointment,
+// a table, a site visit — a real row in `bookings` (the owner's Bookings tab, the 24 h / 2 h reminders), a lead in the CRM, and the
+// owner told at once. Public (no sign-in): same-origin, rate-limited, a honeypot.
+//
+// GET  ?day=YYYY-MM-DD → { days: [...], day, free: [9…20] }  the days offered and the free hours of that day (src/lib/booking-slots.ts)
+// POST { name, phone, day, hour, service?, note?, website? } → { ok, when, waText }
+//        The customer is NOT messaged from here — a number that never wrote to the business must not get an automatic WhatsApp (it can
+//        get the owner's number banned; src/lib/lead-in.ts). The page instead offers "confirm on WhatsApp": the customer sends the
+//        prepared line themself, and the owner's AI answers in that chat.
+import { NextResponse } from "next/server";
+import { clientKey, rateLimited, sameOrigin } from "@/lib/api-security";
+import { restAsService } from "@/lib/poster-server";
+import { createBooking } from "@/lib/bookings-server";
+import { alertNewLead } from "@/lib/lead-in";
+import { bookDays, freeSlots, hourLabel, mobileOf, slotInstant } from "@/lib/booking-slots";
+import { fmtWhen } from "@/lib/bookings";
+
+type CardRow = { id: string; owner_id: string; active: boolean; data: { name?: string; company?: string; language?: string } };
+
+async function cardOf(username: string): Promise<CardRow | null> {
+  const u = username.toLowerCase().replace(/[^a-z0-9_.-]/g, "").slice(0, 40);
+  if (!u) return null;
+  const r = await restAsService<CardRow[]>(`cards?username=eq.${encodeURIComponent(u)}&select=id,owner_id,active,data`);
+  const c = r.data?.[0];
+  return c && c.active !== false ? c : null;
+}
+async function takenOn(ownerId: string, day: string): Promise<string[]> {
+  const from = new Date(`${day}T00:00:00+05:30`).toISOString(), to = new Date(`${day}T23:59:59+05:30`).toISOString();
+  const r = await restAsService<{ starts_at: string }[]>(`bookings?owner_id=eq.${ownerId}&status=eq.booked&starts_at=gte.${from}&starts_at=lte.${to}&select=starts_at`);
+  return (r.data ?? []).map((b) => b.starts_at);
+}
+
+export async function GET(req: Request, { params }: { params: Promise<{ username: string }> }) {
+  const { username } = await params;
+  if (rateLimited(clientKey(req, "book-get"), 60, 10 * 60_000)) return NextResponse.json({ error: "Please try again later." }, { status: 429 });
+  const card = await cardOf(username);
+  if (!card) return NextResponse.json({ error: "not found" }, { status: 404 });
+  const days = bookDays();
+  const want = new URL(req.url).searchParams.get("day") ?? "";
+  const day = days.includes(want) ? want : days[0];
+  const free = day ? freeSlots(day, await takenOn(card.owner_id, day)) : [];
+  return NextResponse.json({ days, day, free }, { headers: { "cache-control": "no-store" } });
+}
+
+export async function POST(req: Request, { params }: { params: Promise<{ username: string }> }) {
+  if (!sameOrigin(req)) return NextResponse.json({ ok: false }, { status: 403 });
+  if (rateLimited(clientKey(req, "book-post"), 5, 10 * 60_000)) return NextResponse.json({ ok: false, error: "Please try again later." }, { status: 429 });
+  if (Number(req.headers.get("content-length") ?? 0) > 5000) return NextResponse.json({ ok: false, error: "Request too large." }, { status: 413 });
+  const { username } = await params;
+  const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  if (b.website) return NextResponse.json({ ok: true }); // honeypot
+  const name = String(b.name ?? "").trim().slice(0, 80);
+  const phone = mobileOf(b.phone);
+  const day = String(b.day ?? "");
+  const hour = Number(b.hour);
+  const service = String(b.service ?? "").trim().slice(0, 120);
+  const note = String(b.note ?? "").trim().slice(0, 300);
+  if (!name || !phone) return NextResponse.json({ ok: false, error: "name_phone" }, { status: 400 });
+  const card = await cardOf(username);
+  if (!card) return NextResponse.json({ ok: false, error: "not found" }, { status: 404 });
+  if (!Number.isInteger(hour) || !freeSlots(day, await takenOn(card.owner_id, day)).includes(hour)) {
+    return NextResponse.json({ ok: false, error: "slot_taken" }, { status: 409 });
+  }
+  const at = slotInstant(day, hour);
+  const hindi = card.data?.language !== "en";
+  const when = fmtWhen(at.toISOString(), hindi);
+  const what = service || (hindi ? "बुकिंग" : "booking");
+  // The CRM lead first (the booking points at it), then the booking.
+  const lead = await restAsService<{ id: string }[]>("leads", {
+    method: "POST", headers: { Prefer: "return=representation" },
+    body: JSON.stringify({ card_id: card.id, owner_id: card.owner_id, name, phone: `+91${phone}`, message: `📅 ${what} — ${when}${note ? ` · ${note}` : ""}`, source: "form" }),
+  });
+  const id = await createBooking({ ownerId: card.owner_id, cardId: card.id, leadId: lead.data?.[0]?.id ?? null, name, phone: `+91${phone}`, service: what, startsAt: at, note, source: "website" });
+  if (!id) return NextResponse.json({ ok: false, error: "save" }, { status: 502 });
+  void alertNewLead(card.owner_id, { name, phone: `+91${phone}`, message: `📅 ${what} — ${when}`, source: "website booking" });
+  const biz = (card.data?.company || card.data?.name || "").trim();
+  const waText = hindi
+    ? `नमस्ते${biz ? ` ${biz}` : ""} 🙏 मैंने website से बुक किया है: ${what}, ${when}। नाम: ${name}।`
+    : `Hello${biz ? ` ${biz}` : ""} 🙏 I booked on your website: ${what}, ${when}. Name: ${name}.`;
+  return NextResponse.json({ ok: true, when, slot: hourLabel(hour, hindi), waText });
+}
