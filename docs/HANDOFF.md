@@ -105,7 +105,8 @@ Read this first. It is the state of the project on 12 Oct 2026, written for a se
    Test note (DEPLOYED 29 Nov 2026 08:33 UTC on the owner's "haan, deploy karo"): the owner's menu test went to the linked
    number's own "Message yourself" chat (no notification); the bridge now returns `to` and both test buttons say "…70333 वाले
    WhatsApp में Message yourself chat खोलें" (poster-client sentToMeNote). Live: app + bridge restarted, 4 numbers back.
-   Customer's own language for a partner (NOT DEPLOYED yet; owner: "as per user feed language ka option nahi hai"): step 5
+   Customer's own language for a partner (DEPLOYED 29 Nov 2026 08:53 UTC on the owner's "haan, deploy karo"; live: app + bridge
+   restarted on the new code, 4 numbers back, the chip's words in the build; not yet tried with a real Gujarati chat; owner: "as per user feed language ka option nahi hai"): step 5
    chip "Customer की भाषा में (गुजराती, मराठी, English…)" = botRules.lang "mirror"; the agent answers in the script the
    customer writes (gu, mr, pa, bn, ta, te, kn, ml, or, hi) or English for real English sentences, a short "ok" keeps the
    chat's language; Roman Hindi → Hindi. Fixed menu texts exist in hi / en only: other languages get the AI's own words.
