@@ -44,10 +44,14 @@ const WORDS: [RegExp, string][] = [
 const byWords = (text: string) => WORDS.find(([re]) => re.test(text))?.[1];
 
 export type PartTarget = { key: string; blockId?: string };
+/** A part of a whole-page design (the Showroom, round 4 of docs/website-framework.md) tapped in the preview: its section key
+ *  (data-sec) names the screen, whatever its heading says ("The Chitraka EV range" is the products). */
+const SEC_PART: Record<string, string> = { services: "products", trust: "details", gallery: "photos", proof: "reviews", visit: "where", about: "about", cta: "you", faq: "text" };
 /** The part to open for a ✏️ tapped in the preview: a card part (profile, buttons, a block) or a website section by its heading.
  *  A block without its own screen ("Our promise", "How to order" …) opens Text & pages scrolled to that very block. */
-export function partFor(c: Card, t: { kind: string; blockId?: string; text?: string }, site: boolean): PartTarget {
+export function partFor(c: Card, t: { kind: string; blockId?: string; text?: string; sec?: string }, site: boolean): PartTarget {
   if (t.kind === "profile") return { key: "you" };
+  if (t.kind !== "block" && t.kind !== "hero" && t.kind !== "footer" && t.sec && SEC_PART[t.sec]) return { key: SEC_PART[t.sec] };
   if (t.kind === "links") return { key: "buttons" };
   if (t.kind === "hero") return { key: site ? "hero" : "photos" };
   if (t.kind === "footer") return { key: "where" };

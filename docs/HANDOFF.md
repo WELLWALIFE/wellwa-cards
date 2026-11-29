@@ -11,7 +11,23 @@ stale `.next/dev/types/validator.ts` (dev-server cache; nothing uploaded) — re
 Vipin's site and the editor 200; /api/card/versions 401 without sign-in; in the editor (admin view of @VipinThakkar) the clock
 button opens "Earlier versions" with "No earlier version yet" (so the table exists), status reads "Live on the website ✓", the
 health line shows "Next: Timings & address is empty". A real restore not tried yet.
-**Round 3 built (30 Nov 2026, NOT DEPLOYED; no migration):**
+**Round 3 DEPLOYED 30 Nov 2026** on the owner's yes. Live check in Vipin's editor: the photo check ran by itself and the health
+line said "2 banner photos are a printed poster / ad"; his live banner then showed the one clean photo on all three slides →
+fixed in round 4.
+**Round 4 built (30 Nov 2026, NOT DEPLOYED; no migration):** most of "editor match" already existed (✏️ on every section of the
+preview opens its part — preview/site/view.tsx; eye show/hide on every Home section; AI write for the banner). Added / fixed:
+- Banner slides (site-quality.ts bannerSlides): a poster slide is dropped while a clean slide is left; all posters → ONE slide with
+  the clean photo. Never the same photo on every slide.
+- The photo cache (site.photoKinds) is kept out of the editor's Undo snapshot (it lit Undo up on load) and kept by Undo.
+- Showroom sections carry data-sec (hero, cta, services, trust, gallery, proof, visit, faq); view.tsx treats data-sec="hero" as the
+  top; edit-status.ts partFor maps a tapped part by its sec (services → Products, trust → details, gallery → Photos, proof →
+  Reviews, visit → Address & hours, cta → name & number, faq → Text) whatever its heading says.
+- A vehicle dealer's product page uses the shop layout (modeOf: auto/bike/car/ev/showroom/motor trades or an EV name) — no more
+  "SERVICES 01" over a scooter; the shop layout now has "Compare with…" too (round 2 had put it in the offer layout only).
+- priceOf: an MRP alone is the price (it read "Price on request" in the shop layout).
+- Tests 13/13. Checked locally on Vipin's card: ✏️ targets for all 9 parts, the scooter page in shop layout with ₹1,21,000,
+  colours, test ride, EMI, savings, compare.
+**Round 3 contents:**
 - Poster / flyer in the banner: src/lib/media/photo-kind.ts (one Gemini vision call per photo → photo | poster | cutout), POST
   /api/site/photo-check (owner; ≤6 new photos a call, 10 calls/h) stores card.site.photoKinds {url: kind} for the banner slides,
   hero photo, cover and the first 4 gallery photos (src/lib/site-quality.ts bannerPhotos). The website editor calls it once on

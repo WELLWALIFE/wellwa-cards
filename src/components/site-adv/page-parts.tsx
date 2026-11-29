@@ -19,7 +19,9 @@ import { Crumbs, type AdvCtxPlus, type Chrome } from "@/components/site-adv/nav"
 
 /** "₹58,900" with its struck-through "₹64,500" and the saving as a percentage, when both are numbers and the offer is lower. */
 export function priceOf(it: { price?: string; mrp?: string }) {
-  const price = (it.price ?? "").trim(), mrp = (it.mrp ?? "").trim();
+  // Only an MRP written (no offer price): that MRP IS the price — never "Price on request" (Vipin's models, 30 Nov 2026).
+  const mrp0 = (it.mrp ?? "").trim();
+  const price = (it.price ?? "").trim() || mrp0, mrp = (it.price ?? "").trim() ? mrp0 : "";
   const p = parsePrice(price), m = parsePrice(mrp);
   const off = p && m && m > p ? Math.round(((m - p) / m) * 100) : 0;
   return { price, mrp: off ? mrp : "", off, num: p };

@@ -211,7 +211,7 @@ function PreviewInner() {
         b.type = "button"; b.dataset.pvChip = "1"; b.textContent = "✏️ Edit"; b.style.cssText = css;
         b.onclick = (e) => {
           e.preventDefault(); e.stopPropagation();
-          const isTop = el.tagName === "HEADER" || el.id === "adv-hero" || (i === 0 && !!el.querySelector("h1"));
+          const isTop = el.tagName === "HEADER" || el.id === "adv-hero" || el.dataset.sec === "hero" || (i === 0 && !!el.querySelector("h1"));
           const head = el.querySelector("h2, h3")?.textContent?.trim() ?? "";
           // The owner's own section (flow.tsx): opened by its id, whatever its heading says.
           const blk = el.parentElement?.closest<HTMLElement>("[data-blk]")?.dataset.blk ?? "";

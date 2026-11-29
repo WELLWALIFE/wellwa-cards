@@ -77,7 +77,8 @@ type Group = "design" | "content" | "photos" | "contact" | "settings";
 /** Off: nothing in the editor goes live by itself any more — Save puts it on the website (owner, 24 Nov 2026). */
 const AUTO_SAVE = false as boolean;
 /** What Undo / Redo step through: the website settings, each page's order of sections and each page's top. */
-const snapOf = (c: Card) => JSON.stringify({ site: c.site ?? null, orders: Object.fromEntries(c.pages.map((p) => [p.slug, p.blocks.map((b) => b.id)])), heads: Object.fromEntries(c.pages.map((p) => [p.slug, { label: p.label, head: p.head ?? null }])) });
+// photoKinds is a cache the photo check fills (round 3), not an owner's change: kept out, so it never lights up Undo.
+const snapOf = (c: Card) => JSON.stringify({ site: c.site ? { ...c.site, photoKinds: undefined } : null, orders: Object.fromEntries(c.pages.map((p) => [p.slug, p.blocks.map((b) => b.id)])), heads: Object.fromEntries(c.pages.map((p) => [p.slug, { label: p.label, head: p.head ?? null }])) });
 /** Which group each part sits in (the list's GROUPS, for a part opened from the preview). */
 /** The editor's names (final review, 24 Nov 2026 — https://claude.ai/artifact/HkXgzpjpzf9AgS5oP1bp8h): short, in English, one name per thing. */
 const LABEL: Record<string, [string, string]> = {
@@ -286,7 +287,7 @@ export default function WebsiteEditPage() {
         const { head: _was, ...bare } = p; void _was;
         return { ...bare, label: h.label, ...(h.head ? { head: h.head } : {}) };
       });
-      return { ...cur, site: o.site, pages };
+      return { ...cur, site: o.site ? { ...o.site, ...(cur.site?.photoKinds ? { photoKinds: cur.site.photoKinds } : {}) } : o.site, pages };
     });
     // Back to exactly what is saved → nothing to save (owner, 25 Nov 2026: Undo to the start still said "Unsaved changes").
     const saved = lastSaved.current;

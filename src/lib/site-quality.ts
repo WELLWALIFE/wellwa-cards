@@ -105,6 +105,17 @@ export function cleanBannerPhoto(card: Card, candidates: (string | undefined)[])
   return list.find((u) => k[u] === "photo") ?? list.find((u) => k[u] !== "poster");
 }
 
+/** The banner's slides without posters (round 3, fixed 30 Nov 2026 — swapping each poster for the one clean photo showed the same
+ *  photo on every slide): a poster slide is dropped while one clean slide is left; when every slide is a poster, ONE slide stays,
+ *  with the clean stand-in photo when there is one. A slide whose photo is not known to be a poster always stays. */
+export function bannerSlides<T extends { img?: string }>(card: Card, slides: T[], clean?: string): T[] {
+  const k = card.site?.photoKinds ?? {};
+  const poster = (s: T) => !!s.img && k[s.img] === "poster";
+  const keep = slides.filter((s) => !poster(s));
+  if (keep.length) return keep;
+  return slides.length ? [{ ...slides[0], ...(clean ? { img: clean } : {}) }] : slides;
+}
+
 /**
  * How full the website is, beyond "is each part there" (edit-status.ts completeness): what a visitor expects of a complete
  * business website and finds missing (round 1 of docs/website-framework.md, owner 29 Nov 2026 — Vipin's site had a price on one

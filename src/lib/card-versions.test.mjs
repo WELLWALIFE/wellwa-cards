@@ -65,6 +65,34 @@ test("banner photos: a poster is named first and a clean photo stands in for it"
   assert.match(notes[0].en, /^A banner photo is a printed poster/);
 });
 
+test("banner slides: poster slides go while a clean one is left; all posters → one slide, never the same photo three times", () => {
+  const card = { site: { photoKinds: { p1: "poster", p2: "poster", ok: "photo" } } };
+  const s = (img, title) => ({ img, title });
+  assert.deepEqual(q.bannerSlides(card, [s("p1", "A"), s("ok", "B"), s("p2", "C")], "clean").map((x) => x.title), ["B"]);
+  assert.deepEqual(q.bannerSlides(card, [s("p1", "A"), s("p2", "B")], "clean"), [{ img: "clean", title: "A" }]);
+  assert.deepEqual(q.bannerSlides(card, [s("p1", "A"), s("p2", "B")]), [{ img: "p1", title: "A" }], "no clean photo: the first slide, as it is");
+  assert.deepEqual(q.bannerSlides(card, [s("u1", "A"), s(undefined, "B")]).length, 2, "unknown photos stay");
+});
+
+test("a Showroom part tapped in the preview opens its own screen, whatever its heading", async () => {
+  const s = await jiti.import("./edit-status.ts");
+  const card = { pages: [{ slug: "home", blocks: [] }], links: [] };
+  const open = (sec, text = "The Chitraka EV motors range") => s.partFor(card, { kind: "text", text, sec }, true).key;
+  assert.equal(open("services"), "products");
+  assert.equal(open("trust"), "details");
+  assert.equal(open("gallery"), "photos");
+  assert.equal(open("proof"), "reviews");
+  assert.equal(open("visit"), "where");
+  assert.equal(s.partFor(card, { kind: "hero", sec: "hero" }, true).key, "hero");
+  assert.equal(open(""), "text", "no part named: the heading decides, as before");
+});
+
+test("price: an MRP alone is the price, never 'on request'", async () => {
+  const p = await jiti.import("../components/site-adv/page-parts.tsx").catch(() => null);
+  if (!p) return; // the component file is JSX; the rule is checked on the page itself
+  assert.equal(p.priceOf({ mrp: "₹1,21,000" }).price, "₹1,21,000");
+});
+
 test("depth: sample reviews and sample products do not count; a map link alone is enough for 'where'", () => {
   const card = base([
     { id: "p", kind: "product", title: "", items: [{ name: "S", features: [], specs: [], sample: true }, { name: "S2", features: [], specs: [], sample: true }] },

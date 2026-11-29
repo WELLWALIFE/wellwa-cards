@@ -19,7 +19,7 @@ import { Icon } from "@/components/site-icons";
 import { linkHref } from "@/components/link-icon";
 import { cleanPoints } from "@/lib/site-points";
 import { BookTime } from "@/components/site-adv/book-time";
-import { cleanBannerPhoto } from "@/lib/site-quality";
+import { bannerSlides, cleanBannerPhoto } from "@/lib/site-quality";
 
 /** The spec of the Showroom design (the fixed template "<group>-showroom"). */
 export const isShowroom = (spec: AdvancedSpec): boolean => typeof spec.seed === "string" && /\|fix:[a-z]+-showroom\b/.test(spec.seed);
@@ -115,14 +115,15 @@ function Footer({ s }: { s: S }) {
 function Hero({ s, look }: { s: S; look?: ShowroomParts["hero"] }) {
   const { c, x, card, cat, go } = s;
   const slides = useMemo(() => {
-    // A banner photo that is a printed poster / flyer (site.photoKinds, round 3) gives way to a clean photo of the business.
+    // A banner photo that is a printed poster / flyer (site.photoKinds, round 3): its slide goes while a clean one is left; when all
+    // are posters, one slide stays with a clean photo of the business (src/lib/site-quality.ts bannerSlides) — never the same photo
+    // on every slide.
     const kinds = card.site?.photoKinds ?? {};
-    const clean = cleanBannerPhoto(card, [c.hm.photo?.src, ...c.photos].filter((u) => !(card.site?.hero?.slides ?? []).some((sl) => !!u && sl.imageUrl === u && kinds[u] === "poster")));
-    const pic = (u?: string) => (u && kinds[u] === "poster" && clean ? clean : u);
+    const clean = cleanBannerPhoto(card, [c.hm.photo?.src, ...c.photos].filter((u) => !(u && kinds[u] === "poster")));
     const own = (card.site?.hero?.slides ?? []).filter((sl) => sl && (sl.imageUrl || sl.headline)).slice(0, 4)
-      .map((sl) => ({ img: pic(sl.imageUrl || c.hm.photo?.src), title: (sl.headline ?? "").trim() || c.hm.headline, sub: (sl.sub ?? "").trim() }));
-    if (own.length) return own;
-    return [{ img: pic(c.hm.photo?.src ?? c.photos[0]), title: c.hm.headline, sub: "" }];
+      .map((sl) => ({ img: sl.imageUrl || c.hm.photo?.src, title: (sl.headline ?? "").trim() || c.hm.headline, sub: (sl.sub ?? "").trim() }));
+    if (own.length) return bannerSlides(card, own, clean);
+    return bannerSlides(card, [{ img: c.hm.photo?.src ?? c.photos[0], title: c.hm.headline, sub: "" }], clean);
   }, [card, c]);
   const [at, setAt] = useState(0);
   const n = slides.length;
@@ -151,7 +152,7 @@ function Hero({ s, look }: { s: S; look?: ShowroomParts["hero"] }) {
   const dots = n > 1 ? <div className="sr-dots">{slides.map((_, i) => <button key={i} type="button" data-on={i === at ? "" : undefined} onClick={() => setAt(i)} aria-label={`${i + 1} / ${n}`} />)}</div> : null;
   // Words on a full-width photo, at its foot (the floating header floats over its top).
   if (look === "cover") return (
-    <section className="sr-cover">
+    <section data-sec="hero" className="sr-cover">
       <div className="sr-cover-pic">{pics}</div>
       <div className="sr-wrap sr-cover-txt">{words}{btns}</div>
       {dots}
@@ -159,7 +160,7 @@ function Hero({ s, look }: { s: S; look?: ShowroomParts["hero"] }) {
   );
   // Words on the left, the photo on the right (on a phone: the words, then the photo).
   if (look === "split") return (
-    <section className="sr-split">
+    <section data-sec="hero" className="sr-split">
       <div className="sr-wrap sr-split-in">
         <div className="sr-split-txt">{words}{btns}</div>
         <div className="sr-split-pic">{pics}{dots}</div>
@@ -167,7 +168,7 @@ function Hero({ s, look }: { s: S; look?: ShowroomParts["hero"] }) {
     </section>
   );
   return (
-    <section className="sr-hero">
+    <section data-sec="hero" className="sr-hero">
       <div className="sr-wrap sr-hero-txt">{words}</div>
       <div className="sr-wrap">
         <div className="sr-hero-pic">{pics}{btns}{dots}</div>
@@ -185,7 +186,7 @@ function QuickActions({ s }: { s: S }) {
   if (cat && s.models.length) acts.push({ key: "cat", icon: "tag", label: x.ui("Prices", "प्राइस"), href: cat.href, onClick: go(cat.slug) });
   if (acts.length < 2) return null;
   return (
-    <section className="sr-sec sr-qa-sec">
+    <section data-sec="cta" className="sr-sec sr-qa-sec">
       <div className="sr-wrap">
         <h2 className="sr-h2 sr-c">{x.ui("Quick actions", "जल्दी करें")}</h2>
         <div className="sr-qa" data-n={acts.length}>
@@ -242,7 +243,7 @@ function Models({ s, look }: { s: S; look?: ShowroomParts["models"] }) {
   if (look === "rail") {
     const slide = (dir: 1 | -1) => (e: React.MouseEvent<HTMLButtonElement>) => { const el = e.currentTarget.closest("section")?.querySelector<HTMLElement>(".sr-rail"); if (el) el.scrollBy({ left: dir * Math.min(el.clientWidth * 0.8, 720), behavior: "smooth" }); };
     return (
-      <section className="sr-sec" id="sr-models">
+      <section data-sec="services" className="sr-sec" id="sr-models">
         <div className="sr-wrap sr-rail-head">
           <h2 className="sr-h2">{title}</h2>
           {all.length > 2 && <div className="sr-rail-arrows"><button type="button" className="sr-round sr-flip" onClick={slide(-1)} aria-label={x.ui("Previous", "पिछला")}><Icon name="arrow-right" size={18} /></button><button type="button" className="sr-round" onClick={slide(1)} aria-label={x.ui("Next", "अगला")}><Icon name="arrow-right" size={18} /></button></div>}
@@ -253,7 +254,7 @@ function Models({ s, look }: { s: S; look?: ShowroomParts["models"] }) {
     );
   }
   return (
-    <section className="sr-sec" id="sr-models">
+    <section data-sec="services" className="sr-sec" id="sr-models">
       <div className="sr-wrap">
         <h2 className="sr-h2">{title}</h2>
         {look === "grid" ? <div className="sr-models sr-models-3">{all.map((it) => <ModelCard key={it.slug} s={s} it={it} shared={shared} />)}</div> : (<>
@@ -273,7 +274,7 @@ function Advantage({ s }: { s: S }) {
   const points = cleanPoints(c.highlights).slice(0, 4);
   if (facts.length + points.length < 2) return null;
   return (
-    <section className="sr-sec sr-adv">
+    <section data-sec="trust" className="sr-sec sr-adv">
       <div className="sr-wrap">
         <h2 className="sr-h2">{x.ui(`Why ${c.name}`, `${c.name} ही क्यों`)}</h2>
         <div className="sr-adv-grid">
@@ -291,7 +292,7 @@ function Gallery({ s }: { s: S }) {
   if (shots.length < 3) return null;
   const urls = shots.map((g) => g.url);
   return (
-    <section className="sr-sec">
+    <section data-sec="gallery" className="sr-sec">
       <div className="sr-wrap"><h2 className="sr-h2">{x.ui("At the showroom", "शोरूम से")}</h2></div>
       <div className="sr-strip" role="list">
         {shots.slice(0, 9).map((g, i) => <button key={g.url} type="button" role="listitem" className="sr-strip-pic" onClick={() => x.zoom(urls, i, g.label)} aria-label={g.label || `${x.ui("Photo", "फ़ोटो")} ${i + 1}`}><Photo src={g.url} alt={g.label} sizes="(min-width:900px) 380px, 80vw" /></button>)}
@@ -305,7 +306,7 @@ function Reviews({ s }: { s: S }) {
   const revs = c.reviews.items.filter((r) => !r.sample && (r.text ?? "").trim());
   if (revs.length < 2) return null;
   return (
-    <section className="sr-sec">
+    <section data-sec="proof" className="sr-sec">
       <div className="sr-wrap">
         <h2 className="sr-h2">{c.reviews.total >= 3 ? x.ui(`${c.reviews.avg.toFixed(1)}★ from ${c.reviews.total} customers`, `${c.reviews.total} ग्राहकों से ${c.reviews.avg.toFixed(1)}★`) : x.ui("What customers say", "ग्राहक क्या कहते हैं")}</h2>
         <div className="sr-revs">{revs.slice(0, 3).map((r, i) => <figure key={i} className="sr-rev"><blockquote>{x.t(r.text)}</blockquote><figcaption>{r.name}</figcaption></figure>)}</div>
@@ -319,7 +320,7 @@ function Visit({ s }: { s: S }) {
   const v = c.visit;
   if (!v && !s.call) return null;
   return (
-    <section className="sr-sec">
+    <section data-sec="visit" className="sr-sec">
       <div className="sr-wrap">
         <div className="sr-visit">
           <div>
@@ -341,7 +342,7 @@ function Faq({ s }: { s: S }) {
   const { c, x } = s;
   if (c.faq.length < 2) return null;
   return (
-    <section className="sr-sec">
+    <section data-sec="faq" className="sr-sec">
       <div className="sr-wrap sr-narrow">
         <h2 className="sr-h2 sr-c">{x.ui("Frequently asked questions", "अक्सर पूछे जाने वाले सवाल")}</h2>
         <div className="sr-faq">{c.faq.slice(0, 6).map((f, i) => <details key={i}><summary>{x.t(f.q)}</summary><p>{x.t(f.a)}</p></details>)}</div>
@@ -354,7 +355,7 @@ function Talk({ s }: { s: S }) {
   const { c, x } = s;
   if (!x.wa && !s.call) return null;
   return (
-    <section className="sr-sec">
+    <section data-sec="cta" className="sr-sec">
       <div className="sr-wrap">
         <div className="sr-talk">
           <h2>{s.motors ? x.ui("Ready for a ride?", "राइड के लिए तैयार?") : x.ui("Let's talk", "बात करें")}</h2>

@@ -43,6 +43,9 @@ const pad2 = (n: number) => String(n).padStart(2, "0");
 /** What the item is, from the trade's catalogue word and whether it has a photo. */
 function modeOf(item: AdvItem, cat: string | undefined, photos: string[]): Mode {
   if (!photos.length || item.kind === "service") return "offer";
+  // A vehicle a dealer sells is a thing you buy, though the "auto" trade's recipe lists services (a garage): the shop layout, not
+  // the offer one ("SERVICES 01" over a scooter, owner's review of Vipin's site, 29 Nov 2026).
+  if (item.kind === "product" && (/^(auto|bike|car|ev|showroom|motor)/.test(cat ?? "") || isEvBusiness(cat, item.item.name))) return "shop";
   const word = recipeFor(cat ?? "").catalog;
   // Food gets the dish stage, things you buy get the shop layout; a treatment, course, plan or project reads as an offer.
   return word === "menu" ? "dish" : word === "products" ? "shop" : "offer";
@@ -554,7 +557,7 @@ type Ctx = {
 
 /* ---------- shop ---------- */
 
-function Shop({ c, x, item, entry, label, photos, pr, feats, specs, word, cat, wantQty, related, trail, pick, onPick, base }: Ctx) {
+function Shop({ c, x, item, items, entry, label, photos, pr, feats, specs, word, cat, wantQty, related, trail, pick, onPick, base }: Ctx) {
   const it = item.item;
   const o = useOrder(x, c, it.name, pr);
   const tabs = [
@@ -588,6 +591,7 @@ function Shop({ c, x, item, entry, label, photos, pr, feats, specs, word, cat, w
             <div className="pd-more">
               <Highlights feats={feats} x={x} id="pd-feats" title={x.ui("Why you will like it", "क्यों पसंद आएगा")} />
               <Specs specs={specs} x={x} id="pd-specs" title={x.ui("Details", "विवरण")} />
+              <Compare it={base} items={items} x={x} self={item} />
               <Reviews c={c} x={x} id="pd-revs" />
             </div>
           </div>
