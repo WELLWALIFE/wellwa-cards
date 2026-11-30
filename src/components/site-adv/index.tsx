@@ -269,7 +269,7 @@ export function AdvancedSite({ card, spec: rawSpec, qr, brand, shareUrl, free = 
     const Whole = wholeDesign.Site;
     return (
       <TranslateCtx.Provider value={t}>
-  // The Kitchen (food.tsx, 30 Nov 2026): the same shell for a food business — sweets, bakery, restaurant, dhaba, cafe.
+        <style dangerouslySetInnerHTML={{ __html: `${SMART_CSS}${HERO_CSS}.site[data-adv]{${advancedVars(card, spec)}}${ADV_BASE_CSS}${PAGES_CSS}${VARIANT_CSS}${INSTALL_APP_CSS}${wholeDesign.css}${BOOK_CSS}` }} />
         <div ref={rootRef} lang={L.lang} className="site min-h-screen flex flex-col" data-adv="" data-motion={spec.motion} data-shape={spec.shape} data-density={spec.density} data-page={route.kind === "page" ? route.entry.role : route.kind}>
           <NoticeBar card={card} hi={hi} />
           <Whole card={card} c={c} x={x} items={items} route={route} open={open} logo={logo} lang={lang} parts={spec.parts}
