@@ -16,7 +16,18 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
-## STATUS 30 Nov 2026 evening (owner away; work continued on its own; NOTHING of this deployed — owner: deploy only whole tested pieces)
+## DEPLOYED 1 Dec 2026 (owner: "डिजाइन अपने आप लग जाए और डिप्लॉय हो जाए"): everything up to 8500677f is LIVE
+* Phases 1–6 + Phase 3 (quality gate, branch claude/quality-gate-d6a6aa merged at 8500677f; 11 tests) + on-page editor rounds 1–6.
+* By the owner's choice the six new whole-page designs are the FIRST design of a new website of their trades (advanced route:
+  `fixed[0]`). Existing websites keep their saved design. The owner has not looked at each design yet — expect taste changes.
+* Checked live after the deploy: /, /login, /templates, /c/mamta-s-wedding-zone (bridal store), /c/jai-dev-rajwal, /c/demo1 → 200, no
+  console errors, no broken photos; /api/bench and /preview/bench → 404; /api/admin/v2/site-quality → 401 without sign-in.
+* NOT checked live: the signed-in editor's on-page bar (needs the owner's login), a real new build with a new design, the quality
+  gate's first run on the server (watch `pm2 logs` for "[quality]"; `QUALITY_GATE=0` in the server env turns it off).
+* Phase 7 round 1 (recipes, generic renderer, usage scores, Super Admin inbox) is being built by an agent on branch
+  `phase7-kit-grows` (worktree .claude/worktrees/agent-a9a30b28be4d866b0) — not merged, not deployed; its migration is a file only.
+
+## STATUS 30 Nov 2026 evening (history: written before the 1 Dec deploy)
 * Phase 1 (bench fixes) 16b0eff8 · Phase 2 slots eb6a17a5 … a72bcdee (editable 91%) · On-page editor round 1 (section bar ✏️ ↑ ↓ 👁 +
   hidden strip) 3e8f9c79 · round 2 (type the owner's words on the page, lib/slot-target.ts) e70f93a7 · rounds 3–6 (photo, 🪄 AI,
   🎨 looks, ➕ add / pages strip, versions say what changed) d3b41861 … 96b9ba4e · Phase 5 (three different designs, no copy of a
