@@ -37,6 +37,7 @@ import { VersionHistory } from "@/components/poster/version-history";
 import { type Scope } from "@/components/poster/edit-parts";
 import { AdvancedEntry } from "@/components/poster/advanced-entry";
 import { homeSections, sectionLabel, trustFacts, isEmptyBlock } from "@/lib/site-home";
+import { textSlotTarget } from "@/lib/slot-target";
 import type { Card, CardBlock, CardPage, HeroSlide, SiteStyle } from "@/lib/types";
 
 const PREVIEW_KEY = "site-edit";
@@ -916,11 +917,24 @@ export default function WebsiteEditPage() {
   useEffect(() => { barSent.current = barSig; sendBar(frame.current, barSig); }, [barSig]);
   const barActRef = useRef(barAct);
   useEffect(() => { barActRef.current = barAct; });
+  /** Round 2: words typed on the page itself ("preview-text"), written into the card where that slot's words live (lib/slot-target.ts). */
+  function slotText(slotName: string, words: string, page?: string, blockId?: string) {
+    if (!card) return;
+    const t = textSlotTarget(card, slotName, page || undefined, blockId);
+    if (!t) return;
+    const next = t.write(card, words);
+    if (slotName.startsWith("hero.")) touched.current.add("hero");
+    setNote((n) => (n?.k === "save" ? null : n));
+    setCard(next); setDirty(true);
+  }
+  const slotTextRef = useRef(slotText);
+  useEffect(() => { slotTextRef.current = slotText; });
   useEffect(() => {
     const on = (e: MessageEvent) => {
-      const d = e.data as { type?: string; key?: string; id?: string; act?: string } | null;
+      const d = e.data as { type?: string; key?: string; id?: string; act?: string; slot?: string; text?: string; page?: string; blockId?: string } | null;
       if (e.origin !== window.location.origin || !d || d.key !== PREVIEW_KEY) return;
       if (d.type === "preview-bar-ask") { sendBar(frame.current, barSent.current); return; }
+      if (d.type === "preview-text" && typeof d.slot === "string" && typeof d.text === "string") { slotTextRef.current(d.slot, d.text.slice(0, 4000), d.page, d.blockId); return; }
       if (d.type === "preview-act" && typeof d.id === "string" && (d.act === "up" || d.act === "down" || d.act === "hide" || d.act === "show")) barActRef.current(d.id, d.act);
     };
     window.addEventListener("message", on);

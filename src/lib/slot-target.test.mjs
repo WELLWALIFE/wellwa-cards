@@ -1,0 +1,75 @@
+// Run: node --test src/lib/slot-target.test.mjs
+// On-page editor round 2: a tapped word's slot finds its card field and writes the owner's new words back (lib/slot-target.ts).
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createJiti } from "jiti";
+const jiti = createJiti(import.meta.url, { alias: { "@": new URL("..", import.meta.url).pathname } });
+const { textSlotTarget } = await jiti.import("./slot-target.ts");
+
+const card = () => ({
+  id: "c", username: "test", name: "Test", company: "TEST Clinic", about: "Card about", links: [],
+  site: { enabled: true, hero: { headline: "Old headline", sub: "Old line", kicker: "Clinic" } },
+  pages: [
+    { id: "h", slug: "home", label: "Home", blocks: [
+      { id: "ab", kind: "about", title: "Our story", body: "First.\n\nSecond." },
+      { id: "st", kind: "services", title: "How it works", items: [{ name: "1. Call us", desc: "We pick up" }, { name: "2. Visit", desc: "Come in" }] },
+      { id: "fq0", kind: "faq", title: "Questions", items: [{ q: "Empty?", a: "" }, { q: "Open Sunday?", a: "No." }] },
+    ] },
+    { id: "p2", slug: "more", label: "More", blocks: [
+      { id: "fq1", kind: "faq", title: "More questions", items: [{ q: "Parking?", a: "Yes." }] },
+      { id: "of", kind: "offer", title: "Diwali offer", text: "10% off" },
+    ] },
+    { id: "p3", slug: "old", label: "Old", hidden: true, blocks: [{ id: "fqh", kind: "faq", title: "Hidden", items: [{ q: "Hidden q", a: "Hidden a" }] }] },
+  ],
+});
+
+test("banner words: read and written into site.hero, kept within the limit", () => {
+  const c = card();
+  const t = textSlotTarget(c, "hero.title");
+  assert.equal(t.value, "Old headline");
+  const out = t.write(c, "  New   headline  ");
+  assert.equal(out.site.hero.headline, "New headline");
+  assert.equal(out.site.hero.sub, "Old line", "the other banner words stay");
+  const long = textSlotTarget(c, "hero.title").write(c, "x".repeat(200)).site.hero.headline;
+  assert.equal(Array.from(long).length, 70, "hero.title stops at its 70 characters");
+  assert.equal(c.site.hero.headline, "Old headline", "the card given is not changed");
+});
+
+test("About: the first About block's title and text (paragraphs kept)", () => {
+  const c = card();
+  assert.equal(textSlotTarget(c, "about.title").value, "Our story");
+  const out = textSlotTarget(c, "about.text").write(c, "One.\n\n\nTwo.");
+  assert.equal(out.pages[0].blocks[0].body, "One.\n\nTwo.");
+});
+
+test("questions are numbered across visible pages, answered ones only", () => {
+  const c = card();
+  // faq.1 = "Open Sunday?" (the empty-answer one is not drawn), faq.2 = "Parking?" on the second page; the hidden page is skipped.
+  assert.equal(textSlotTarget(c, "faq.1.q").value, "Open Sunday?");
+  assert.equal(textSlotTarget(c, "faq.2.a").value, "Yes.");
+  assert.equal(textSlotTarget(c, "faq.3.q"), null);
+  const out = textSlotTarget(c, "faq.2.q").write(c, "Is there parking?");
+  assert.equal(out.pages[1].blocks[0].items[0].q, "Is there parking?");
+});
+
+test("steps keep their number prefix", () => {
+  const c = card();
+  const t = textSlotTarget(c, "step.2.name");
+  assert.equal(t.value, "Visit");
+  assert.equal(t.write(c, "Walk in").pages[0].blocks[1].items[1].name, "2. Walk in");
+  assert.equal(textSlotTarget(c, "step.1.text").write(c, "We answer").pages[0].blocks[1].items[0].desc, "We answer");
+});
+
+test("an owner's block by its id, else by its place on the page", () => {
+  const c = card();
+  assert.equal(textSlotTarget(c, "block.2.title", "more", "of").value, "Diwali offer");
+  assert.equal(textSlotTarget(c, "block.2.text", "more").value, "10% off");
+  assert.equal(textSlotTarget(c, "block.2.text", "more").write(c, "15% off").pages[1].blocks[1].text, "15% off");
+});
+
+test("shop data and unknown slots are not written from the page", () => {
+  const c = card();
+  assert.equal(textSlotTarget(c, "item.1.price"), null, "a price opens its own field");
+  assert.equal(textSlotTarget(c, "visit.address"), null);
+  assert.equal(textSlotTarget(c, "nothing.title"), null);
+});

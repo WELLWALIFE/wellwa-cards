@@ -12,6 +12,8 @@ import type { Card } from "@/lib/types";
 import { isShubhoraSellerCard, sellerDrawsPremium, withoutFreeCard, withoutShubhoraLeaks } from "@/lib/shubhora-page";
 import { withQuality } from "@/lib/site-quality";
 import { activeAdvanced, advancedItemStubs, withAdvancedPages } from "@/lib/site-advanced";
+import { textSlotTarget } from "@/lib/slot-target";
+import { slotDef } from "@/lib/site-slots";
 
 const KEY = "vcard-preview";
 /** The website editor (/poster/website/edit) previews under its own key, passed as ?k=, so it never
@@ -210,6 +212,52 @@ function PreviewInner() {
     try { window.parent.postMessage({ type: "preview-bar-ask", key }, window.location.origin); } catch { /* ignore */ }
     return () => window.removeEventListener("message", on);
   }, [tap, asCard]);
+
+  // Round 2 (docs/on-page-editor.md): a tap on the owner's own words in the edit window types them in place. The slot the words sit in
+  // (data-slot) finds their card field (lib/slot-target.ts); the shop's data and design words are not typed here (✏️ opens those).
+  // Enter (or a tap elsewhere) keeps the words and tells the editor, Esc puts the old ones back; the editor writes them into the card.
+  useEffect(() => {
+    if (!tap || asCard || !card) return;
+    const key = storageKey();
+    const onClick = (e: MouseEvent) => {
+      const el = (e.target as HTMLElement | null)?.closest?.<HTMLElement>("[data-slot]");
+      if (!el || el.isContentEditable || el.closest("[data-pv-chip], #pv-hidden, [data-ui]")) return;
+      const name = el.dataset.slot ?? "";
+      const blockId = el.closest<HTMLElement>("[data-blk]")?.dataset.blk ?? el.closest<HTMLElement>("[data-hk]")?.dataset.hk;
+      const page = pageParam() ?? "";
+      const target = textSlotTarget(card, name, page || undefined, blockId);
+      if (!target) return;
+      e.preventDefault(); e.stopPropagation();
+      const shown = el.innerText;
+      // The words as stored (not a translation or a fallback line the website wrote) when there are some.
+      if (target.value.trim() && target.value.trim() !== shown.trim()) el.innerText = target.value;
+      const start = el.innerText;
+      const max = slotDef(name)?.max;
+      const multi = (max ?? 0) > 300;
+      el.contentEditable = "true"; el.spellcheck = true;
+      const o = el.style.outline, off = el.style.outlineOffset;
+      el.style.outline = "4px solid #ffb400"; el.style.outlineOffset = "4px";
+      el.focus();
+      try { const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); const s = window.getSelection(); s?.removeAllRanges(); s?.addRange(r); } catch { /* ignore */ }
+      const finish = (keep: boolean) => {
+        el.removeEventListener("blur", onBlur); el.removeEventListener("keydown", onKey);
+        el.contentEditable = "false"; el.style.outline = o; el.style.outlineOffset = off;
+        const text = el.innerText.trim();
+        if (keep && text !== start.trim()) { try { window.parent.postMessage({ type: "preview-text", key, slot: name, page, blockId, text }, window.location.origin); } catch { /* ignore */ } }
+        else el.innerText = shown;
+      };
+      const onBlur = () => finish(true);
+      const onKey = (k: KeyboardEvent) => {
+        if (k.key === "Escape") { k.preventDefault(); finish(false); }
+        // Enter keeps the words; in a long text (About) Shift+Enter starts a new line.
+        else if (k.key === "Enter" && !(multi && k.shiftKey)) { k.preventDefault(); el.blur(); }
+        else if (max && k.key.length === 1 && Array.from(el.innerText).length >= max && !window.getSelection()?.toString()) k.preventDefault();
+      };
+      el.addEventListener("blur", onBlur); el.addEventListener("keydown", onKey);
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, [tap, asCard, card]);
 
   // The website in the edit window: on each section a bar — ✏️ Edit, ⬆️ ⬇️ to move it, 👁️ to hide it (owner, 30 Nov 2026: "jahan
   // edit karna hai wahin edit ka button, upar le jana, neeche le jana") — sized for the scaled-down window. ✏️ names the section (by its
