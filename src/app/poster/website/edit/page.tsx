@@ -38,6 +38,8 @@ import { type Scope } from "@/components/poster/edit-parts";
 import { AdvancedEntry } from "@/components/poster/advanced-entry";
 import { homeSections, sectionLabel, trustFacts, isEmptyBlock } from "@/lib/site-home";
 import { photoSlotTarget, textSlotTarget } from "@/lib/slot-target";
+import { slotDef } from "@/lib/site-slots";
+import { SLOT_AI_QUICK } from "@/lib/slot-ai";
 import type { Card, CardBlock, CardPage, HeroSlide, SiteStyle } from "@/lib/types";
 
 const PREVIEW_KEY = "site-edit";
@@ -956,6 +958,25 @@ export default function WebsiteEditPage() {
   };
   const slotPhotoRef = useRef(slotPhotoAsk);
   useEffect(() => { slotPhotoRef.current = slotPhotoAsk; });
+  /** Round 3: 🪄 on a line of the page — three AI versions of that line only (api/site/slot-ai), the owner keeps one with ✓. */
+  const [slotAi, setSlotAi] = useState<{ slot: string; words: string; page?: string; blockId?: string; busy?: boolean; options?: string[]; err?: string; ask?: string } | null>(null);
+  const slotAiOpen = (slot: string, shown: string, page?: string, blockId?: string) => {
+    if (!card) return;
+    const t = textSlotTarget(card, slot, page || undefined, blockId);
+    if (!t) return;
+    setSlotAi({ slot, words: t.value.trim() || shown.trim(), page, blockId });
+  };
+  const slotAiOpenRef = useRef(slotAiOpen);
+  useEffect(() => { slotAiOpenRef.current = slotAiOpen; });
+  async function slotAiRun(ask: string) {
+    const at = slotAi;
+    if (!at || !ask.trim()) return;
+    setSlotAi({ ...at, busy: true, options: undefined, err: undefined, ask });
+    const r = await api<{ options?: string[]; error?: string }>("/api/site/slot-ai", { method: "POST", json: { cardId: s && s.hasCard ? s.cardId : undefined, slot: at.slot, words: at.words, ask, lang: card?.language === "hi" ? "hi" : "en" } }).catch(() => null);
+    const opts = r?.ok ? r.data.options ?? [] : [];
+    const err = !r?.ok ? (r?.data?.error ?? (hi ? "AI अभी नहीं चल पाया।" : "The AI could not answer now.")) : opts.length ? undefined : (hi ? "इस बार कोई नया version नहीं बना — दूसरे शब्द आज़माएँ।" : "No new version this time — try other words.");
+    setSlotAi((cur) => (cur && cur.slot === at.slot ? { ...cur, busy: false, options: opts, err } : cur));
+  }
   useEffect(() => {
     const on = (e: MessageEvent) => {
       const d = e.data as { type?: string; key?: string; id?: string; act?: string; slot?: string; text?: string; page?: string; blockId?: string } | null;
@@ -963,6 +984,7 @@ export default function WebsiteEditPage() {
       if (d.type === "preview-bar-ask") { sendBar(frame.current, barSent.current); return; }
       if (d.type === "preview-text" && typeof d.slot === "string" && typeof d.text === "string") { slotTextRef.current(d.slot, d.text.slice(0, 4000), d.page, d.blockId); return; }
       if (d.type === "preview-photo" && typeof d.slot === "string") { slotPhotoRef.current(d.slot, d.page, d.blockId); return; }
+      if (d.type === "preview-ai" && typeof d.slot === "string") { slotAiOpenRef.current(d.slot, typeof d.text === "string" ? d.text.slice(0, 2000) : "", d.page, d.blockId); return; }
       if (d.type === "preview-act" && typeof d.id === "string" && (d.act === "up" || d.act === "down" || d.act === "hide" || d.act === "show")) barActRef.current(d.id, d.act);
     };
     window.addEventListener("message", on);
@@ -1241,6 +1263,36 @@ export default function WebsiteEditPage() {
       <EditFocus />
       {/* A photo tapped in the website window is replaced from here (round 2: the phone's photos or camera). */}
       <input ref={slotPhotoInput} type="file" accept="image/*" hidden aria-hidden tabIndex={-1} onChange={(e) => { void slotPhotoFile(e.target.files?.[0] ?? null); e.target.value = ""; }} />
+      {/* 🪄 for one line of the page (round 3): quick asks or the owner's own words → three versions → ✓ keeps one. */}
+      {slotAi && (
+        <div className="fixed inset-x-0 bottom-0 z-[80] mx-auto max-w-lg rounded-t-2xl border border-border bg-surface p-4 shadow-2xl" role="dialog" aria-label={hi ? "AI से बदलें" : "Change with AI"}>
+          <div className="mb-2 flex items-center gap-2">
+            <p className="flex-1 text-sm font-semibold text-ink">🪄 {hi ? "AI से बदलें" : "Change with AI"} · <span className="text-muted">{(() => { const d0 = slotDef(slotAi.slot); return d0 ? (hi ? d0.hi : d0.en) : slotAi.slot; })()}</span></p>
+            <button type="button" onClick={() => setSlotAi(null)} aria-label={hi ? "बंद करें" : "Close"} className={IB}><X className="h-4 w-4" /></button>
+          </div>
+          <p className="mb-3 line-clamp-3 rounded-lg bg-surface2 px-3 py-2 text-[13px] text-muted">{slotAi.words || (hi ? "(अभी खाली)" : "(empty now)")}</p>
+          <div className="mb-2 flex flex-wrap gap-1.5">
+            {SLOT_AI_QUICK.map((q) => <button key={q.en} type="button" disabled={slotAi.busy} onClick={() => void slotAiRun(q.ask)} className="rounded-full border border-border px-3 py-1.5 text-[12px] font-semibold text-ink hover:bg-surface2 disabled:opacity-50">{hi ? q.hi : q.en}</button>)}
+          </div>
+          <form className="mb-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); const v = new FormData(e.currentTarget).get("ask"); void slotAiRun(String(v ?? "")); }}>
+            <input name="ask" placeholder={hi ? "अपने शब्दों में बताइए क्या बदलना है" : "Say in your words what to change"} className="min-w-0 flex-1 rounded-xl border border-border bg-surface px-3 py-2 text-sm" />
+            <button type="submit" disabled={slotAi.busy} className="shrink-0 rounded-xl grad-brand px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{hi ? "बनाएँ" : "Write"}</button>
+          </form>
+          {slotAi.busy && <p className="flex items-center gap-2 text-sm text-muted"><LoaderCircle className="h-4 w-4 animate-spin" /> {hi ? "तीन version बन रहे हैं…" : "Writing three versions…"}</p>}
+          {slotAi.err && <p className="text-sm text-danger">{slotAi.err}</p>}
+          {!!slotAi.options?.length && (
+            <ul className="space-y-2">
+              {slotAi.options.map((o, i) => (
+                <li key={i} className="flex items-start gap-2 rounded-xl border border-border p-2.5">
+                  <p className="min-w-0 flex-1 text-sm text-ink">{o}</p>
+                  <button type="button" onClick={() => { slotText(slotAi.slot, o, slotAi.page, slotAi.blockId); setSlotAi(null); }} className="shrink-0 rounded-lg grad-brand px-2.5 py-1.5 text-xs font-semibold text-white">✓ {hi ? "यही रखें" : "Use this"}</button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="mt-2 text-[11px] text-muted">{hi ? "AI सिर्फ़ यही लाइन बदलता है; नंबर, दाम, फ़ोन कभी नहीं बनाता। Save से website पर जाएगा।" : "The AI changes only this line and never makes up numbers, prices or phones. It goes live with Save."}</p>
+        </div>
+      )}
       {/* ---- Top bar (final review, 24 Nov 2026): where you are, whether it is live, the view, Undo / Redo and one Save — always here. ---- */}
       <div ref={topBar} className="sticky z-30 -mx-4 border-b border-border bg-surface/95 px-3 py-2 backdrop-blur lg:col-span-2 lg:mx-0 lg:rounded-2xl lg:border lg:px-4 lg:shadow-[0_1px_2px_rgba(16,24,40,0.06),0_12px_28px_-10px_rgba(16,24,40,0.18)]" style={{ top: "calc(env(safe-area-inset-top) + var(--help-banner, 0px))" }}>
         <div className="flex flex-wrap items-center gap-2">
