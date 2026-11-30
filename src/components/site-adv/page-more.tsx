@@ -337,7 +337,7 @@ function Story({ b, x, i, tone }: { b: Extract<CardBlock, { kind: "story" }>; x:
     <Sec k={`b${i}`} tone={tone} wide label={t(b.title)}>{head}
       <ul className="st-bento" data-n={items.length}>{items.map((it, k) => (
         <li key={k} data-reveal style={delay(k)} className={it.imageUrl ? "has-pic" : ""}>
-          {it.imageUrl && <Pic src={it.imageUrl} alt="" sizes="(min-width: 860px) 60vw, 100vw" slot={s(k, "photo")} />}
+          {it.imageUrl && <Pic src={it.imageUrl} alt="" sizes="(min-width: 860px) 60vw, 100vw" slot={s(it, "photo")} />}
           <div className="st-copy">{it.tag && <span className="st-tag" data-slot={s(it, "tag")}>{t(it.tag)}</span>}<b data-slot={s(it, "item")}>{t(it.title)}</b>{it.text && <p data-slot={s(it, "text")}>{t(it.text)}</p>}</div>
         </li>
       ))}</ul>

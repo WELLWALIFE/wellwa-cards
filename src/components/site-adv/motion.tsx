@@ -97,7 +97,7 @@ export function Ticker({ items, look = "solid", speed = 56, reverse = false, lab
   const row = Array.from({ length: Math.max(1, Math.ceil(9 / items.length)) }, () => items).flat();
   const li = (s: string, i: number) => <li key={i} aria-hidden={i >= items.length ? true : undefined} lang={lang}>{s}</li>;
   return (
-    <div className={`mo-tk ${className}`} data-look={look} data-rev={reverse ? "" : undefined} style={{ "--tk": `${speed}s` } as CSSProperties}>
+    <div className={`mo-tk ${className}`} data-ui="" data-look={look} data-rev={reverse ? "" : undefined} style={{ "--tk": `${speed}s` } as CSSProperties}>
       <div className="mo-tk-track">
         <ul aria-label={label}>{row.map(li)}</ul>
         <ul aria-hidden="true">{row.map(li)}</ul>

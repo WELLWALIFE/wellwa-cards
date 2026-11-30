@@ -77,7 +77,7 @@ function Header({ s, logo, lang }: { s: S; logo: ReactNode; lang: ReactNode }) {
       {tick.length > 0 && <div className="s1-tick" aria-hidden="true"><div className="s1-tick-in">{[...tick, ...tick].map((t, i) => <span key={i}>{x.t(t)}</span>)}</div></div>}
       <header className="s1-hd">
         <div className="s1-hd-row">
-          <div className="s1-hd-l">{lang}</div>
+          <div className="s1-hd-l" data-ui="">{lang}</div>
           <a className="s1-logo" href={x.hrefFor(x.pages.home)} onClick={go(x.pages.home)} data-slot="header.logo">{logo}</a>
           <div className="s1-hd-r">
             {s.call && <a className="s1-ib s1-hide-sm" data-slot="contact.phone" href={s.call} aria-label={x.ui("Call", "कॉल")} onClick={() => x.track("s1-call")}><Icon name="phone" size={20} /></a>}

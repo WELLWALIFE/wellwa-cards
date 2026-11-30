@@ -686,7 +686,7 @@ function SiteViewInner({ card: cardIn, qr, brand, shareUrl, free = false, initia
         {page?.slug === first && explorePages.length > 1 && (
           <section className="mx-auto max-w-6xl px-5 md:px-6 py-14" data-reveal data-ui="">
             <p className={cls.kicker}>{hiLang ? "और देखें" : t("Explore")}</p>
-            <h2 className="sec-h2 mt-3 mb-6">{hiLang ? "पूरी वेबसाइट" : t("More on this website")}</h2>
+            <h2 className="sec-h2 mt-3 mb-6" data-ui="">{hiLang ? "पूरी वेबसाइट" : t("More on this website")}</h2>
             <div className="fitg" data-n={explorePages.length}>
               {explorePages.map((p) => { const { Icon: PageIcon, hint } = pageMeta(p, card.language); return (
                 <a key={p.id} href={hrefFor(p.slug)} onClick={(e) => { e.preventDefault(); go(p.slug); }} className={`group flex items-center gap-4 ${cls.card} p-5 ${CARD_HOVER} ${FOCUS}`}>

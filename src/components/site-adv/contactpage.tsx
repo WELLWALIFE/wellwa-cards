@@ -106,7 +106,7 @@ export function EnquiryForm({ c, x, compact = false, className = "" }: { c: Site
       )}
       <div className="ef-hp" aria-hidden="true"><label>Website<input tabIndex={-1} autoComplete="off" value={f.hp} onChange={(e) => set("hp", e.target.value)} /></label></div>
       <div className="ef-act">
-        <button type="submit" className="btn-primary ef-go" disabled={state === "busy"} data-state={state}>
+        <button type="submit" data-ui="" className="btn-primary ef-go" disabled={state === "busy"} data-state={state}>
           {state === "ok" ? <Check size={16} aria-hidden="true" /> : <Send size={16} aria-hidden="true" />}
           {state === "busy" ? x.ui("Sending…", "भेज रहे हैं…") : state === "ok" ? x.ui("Sent", "भेज दिया") : compact ? x.ui("Request a call back", "कॉल बैक पाएँ") : x.ui("Send enquiry", "पूछताछ भेजें")}
         </button>

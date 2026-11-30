@@ -509,7 +509,7 @@ export function HeroMasthead({ c, x }: VariantProps) {
           {!pic && good.length >= 2 && (
             <aside className="ahh-good mo-up" style={{ "--mo-delay": "500ms" } as CSSProperties} aria-label={x.ui("Good to know", "जानने लायक")}>
               <p className="kicker">{x.ui("Good to know", "जानने लायक")}</p>
-              <ul>{good.map((g, i) => <li key={i} lang={x.lang}><Icon name="check" size={16} />{x.t(g)}</li>)}</ul>
+              <ul>{good.map((g, i) => <li key={i} lang={x.lang} data-slot={`about.${c.highlights.indexOf(g) + 1}.point`}><Icon name="check" size={16} />{x.t(g)}</li>)}</ul>
             </aside>
           )}
         </div>
