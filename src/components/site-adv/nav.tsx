@@ -5,7 +5,7 @@
 //
 // Everything here reads the spec's seed for its small choices (header layout, masthead style), so two businesses do not share a
 // shell any more than they share a hero. No colour, radius or font is written here: the root's tokens (advancedVars) carry them.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { isValidElement, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Card, CardPage } from "@/lib/types";
 import { hash32, livePages, pageRole, type AdvPageRole, type AdvancedSpec, homeSlugOf } from "@/lib/site-advanced";
 import type { AdvCtx } from "@/components/site-adv/shared";
@@ -170,16 +170,18 @@ export function AdvHeader({ x, name, logo, scrolled, showCta, lang, chrome, onHo
   );
   const half = Math.ceil(items.length / 2);
   const cta = x.wa
-    ? <a href={x.waHref()} target="_blank" rel="noreferrer" className="nv-cta btn-primary btn-sm" data-show={showCta ? "" : undefined} tabIndex={showCta ? undefined : -1} aria-hidden={showCta ? undefined : true} onClick={() => x.track("nav-whatsapp")}><Icon name="whatsapp" /> {x.ui("Enquire", "पूछें")}</a>
-    : x.phone ? <a href={linkHref(x.phone.type, x.phone.value)} className="nv-cta btn-primary btn-sm" data-show={showCta ? "" : undefined} tabIndex={showCta ? undefined : -1} aria-hidden={showCta ? undefined : true} onClick={() => x.track("nav-call")}><Icon name="phone" /> {x.ui("Call", "कॉल")}</a> : null;
+    ? <a href={x.waHref()} target="_blank" rel="noreferrer" className="nv-cta btn-primary btn-sm" data-show={showCta ? "" : undefined} tabIndex={showCta ? undefined : -1} aria-hidden={showCta ? undefined : true} data-slot="contact.whatsapp" onClick={() => x.track("nav-whatsapp")}><Icon name="whatsapp" /> {x.ui("Enquire", "पूछें")}</a>
+    : x.phone ? <a href={linkHref(x.phone.type, x.phone.value)} className="nv-cta btn-primary btn-sm" data-show={showCta ? "" : undefined} tabIndex={showCta ? undefined : -1} aria-hidden={showCta ? undefined : true} data-slot="contact.phone" onClick={() => x.track("nav-call")}><Icon name="phone" /> {x.ui("Call", "कॉल")}</a> : null;
   const start = startHref ? (
     <>
       <a href="/login" className="nv-link nv-login">{x.ui("Log in", "लॉग इन")}</a>
       <a href={startHref} className="nv-start btn-ghost btn-sm" onClick={() => x.track("nav-start")}>{x.ui("Get started", "शुरू करें")}</a>
     </>
   ) : null;
+  // The mark's slot: the owner's logo picture (a Pic with a src) is header.logo; the name set as a wordmark is header.name.
+  const brandSlot = isValidElement<{ src?: string }>(logo) && logo.props.src ? "header.logo" : "header.name";
   const brand = (
-    <a href={pages.list.find((e) => e.role === "home")?.href ?? "#"} className="nv-brand" aria-label={`${name} — ${x.ui("home", "होम")}`} onClick={(e) => { e.preventDefault(); onHome(); }}>{logo}</a>
+    <a href={pages.list.find((e) => e.role === "home")?.href ?? "#"} className="nv-brand" data-slot={brandSlot} aria-label={`${name} — ${x.ui("home", "होम")}`} onClick={(e) => { e.preventDefault(); onHome(); }}>{logo}</a>
   );
   return (
     <>
@@ -278,9 +280,9 @@ export function MobileBar({ x, shown, lead }: { x: AdvCtxPlus; shown: boolean; /
         </>
       ) : (
         <>
-          {phone && <a href={linkHref(phone.type, phone.value)} onClick={() => x.track("bar-phone")}><Icon name="phone" /> {x.ui("Call", "कॉल")}</a>}
-          {wa && <a className="nv-bar-wa" href={x.waHref()} target="_blank" rel="noreferrer" onClick={() => x.track("bar-whatsapp")}><Icon name="whatsapp" /> WhatsApp</a>}
-          {mapLink && <a href={linkHref(mapLink.type, mapLink.value)} target="_blank" rel="noreferrer" onClick={() => x.track("bar-map")}><Icon name="directions" /> {x.ui("Directions", "रास्ता")}</a>}
+          {phone && <a href={linkHref(phone.type, phone.value)} data-slot="contact.phone" onClick={() => x.track("bar-phone")}><Icon name="phone" /> {x.ui("Call", "कॉल")}</a>}
+          {wa && <a className="nv-bar-wa" href={x.waHref()} target="_blank" rel="noreferrer" data-slot="contact.whatsapp" onClick={() => x.track("bar-whatsapp")}><Icon name="whatsapp" /> WhatsApp</a>}
+          {mapLink && <a href={linkHref(mapLink.type, mapLink.value)} target="_blank" rel="noreferrer" data-slot="visit.map" onClick={() => x.track("bar-map")}><Icon name="directions" /> {x.ui("Directions", "रास्ता")}</a>}
         </>
       )}
     </div>

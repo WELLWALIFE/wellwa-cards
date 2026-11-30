@@ -59,23 +59,30 @@ function badgeOf(c: SiteContent, x: AdvCtx, prefer: "since" | "rating" = "since"
 
 function Kick({ c, x, className = "" }: { c: SiteContent; x: AdvCtx; className?: string }) {
   if (!c.hm.kicker) return null;
-  return <p className={`kicker ${className}`} lang={x.lang}>{x.t(c.hm.kicker)}</p>;
+  return <p className={`kicker ${className}`} lang={x.lang} data-slot="hero.kicker">{x.t(c.hm.kicker)}</p>;
 }
 function Sub({ c, x }: { c: SiteContent; x: AdvCtx }) {
   if (!c.hm.sub) return null;
-  return <p className="hero-sub" lang={x.lang}>{x.t(c.hm.sub)}</p>;
+  return <p className="hero-sub" lang={x.lang} data-slot="hero.sub">{x.t(c.hm.sub)}</p>;
 }
+/** A hero picture's slot name (lib/site-slots.ts): the cover is hero.photo; the page's other photos the hero borrows are
+ *  hero.inset, then hero.2.inset, hero.3.inset… in extraPhotos order. */
+const picSlot = (c: SiteContent, src?: string) => {
+  if (src && src === c.hm.photo?.src) return "hero.photo";
+  const n = src ? extraPhotos(c, 4).indexOf(src.trim()) : -1;
+  return n > 0 ? `hero.${n + 1}.inset` : "hero.inset";
+};
 function Cta({ c, x, link = false }: { c: SiteContent; x: AdvCtx; link?: boolean }) {
   return <CtaPair primary={c.hm.primary} secondary={c.hm.secondary} username={x.card.username} secondaryStyle={link ? "link" : "ghost"} onBook={bookOf(x)} />;
 }
 /** The headline: words rising out of a mask. `cls` carries the hero's own size. */
 function Head({ c, x, cls, accent = "last", as = "h1", from }: { c: SiteContent; x: AdvCtx; cls: string; accent?: "last" | "none"; as?: "h1" | "p"; from?: number }) {
   const text = x.t(c.hm.headline);
-  return <SplitHeadline as={as} text={text} len={Array.from(text).length >= 40 ? "long" : undefined} className={`ah-title ${cls}`} lang={x.lang} accent={accent} from={from} />;
+  return <SplitHeadline as={as} text={text} len={Array.from(text).length >= 40 ? "long" : undefined} className={`ah-title ${cls}`} lang={x.lang} accent={accent} from={from} slot="hero.title" />;
 }
 /** The live open chip (moving dot, state, until when); nothing when the card has no readable hours. */
 function Live({ c, x }: { c: SiteContent; x: AdvCtx }) {
-  return c.hm.hours?.length ? <LiveOpen rows={c.hm.hours} hi={x.hi} /> : null;
+  return c.hm.hours?.length ? <LiveOpen rows={c.hm.hours} hi={x.hi} slot="visit.hours" /> : null;
 }
 /** The rating / since facts as a quiet line, without the open state (the live chip says that better). */
 function Trust({ c, x, open = false }: { c: SiteContent; x: AdvCtx; open?: boolean }) {
@@ -89,7 +96,7 @@ function Figures({ c, x, max = 4, className = "" }: { c: SiteContent; x: AdvCtx;
   if (!facts.length) return null;
   return (
     <ul className={`ah-figs ${className}`}>
-      {facts.map((f, i) => <li key={i}><CountUp value={x.t(f.value)} className="ah-fig-v" /><span>{x.t(f.label)}</span></li>)}
+      {facts.map((f, i) => <li key={i} data-slot={`trust.${i + 1}.item`}><CountUp value={x.t(f.value)} className="ah-fig-v" /><span>{x.t(f.label)}</span></li>)}
     </ul>
   );
 }
@@ -113,11 +120,11 @@ export function HeroSplitFrame({ c, x, spec }: VariantProps) {
         </div>
         <div className="ahs-art">
           <span className="ahs-block" aria-hidden="true" />
-          <MaskPhoto className="ahs-frame" reveal="up" delay={120}>
+          <MaskPhoto className="ahs-frame" reveal="up" delay={120} slot={hm.photo ? "hero.photo" : undefined}>
             {hm.photo ? <HeroPhoto photo={hm.photo} crop="split" priority /> : <ArtField seed={spec.seed} letter={initialOf(hm.name)} />}
           </MaskPhoto>
           {badge && <Stamp className="ahs-stamp" value={badge.value} sub={badge.sub} ring={badge.ring} hi={x.hi} />}
-          {second && <MaskPhoto className="ahs-inset" reveal="left" delay={650}><Photo src={second} eager sizes="(min-width: 900px) 20vw, 34vw" /></MaskPhoto>}
+          {second && <MaskPhoto className="ahs-inset" reveal="left" delay={650}><Photo src={second} eager sizes="(min-width: 900px) 20vw, 34vw" slot="hero.inset" /></MaskPhoto>}
           {rating && (
             <div className="ahs-chip mo-up" style={{ "--mo-delay": "900ms" } as CSSProperties}>
               <Icon name="star" size={14} fill className="hero-star" /> <b>{rating.v.toFixed(1)}</b> <small>({rating.n})</small>
@@ -136,7 +143,7 @@ export function HeroFullBleed({ c, x, spec }: VariantProps) {
   const hasFacts = c.facts.length >= 2;
   return (
     <section id="adv-hero" data-sec="hero" className="adv-hero ahb hero-dark" aria-label={hm.name}>
-      <Parallax className="ahb-photo" depth={6}>
+      <Parallax className="ahb-photo" depth={6} slot={hm.photo ? "hero.photo" : undefined}>
         {hm.photo
           ? <HeroPhoto photo={hm.photo} clip={hm.clip} clipOn="desktop" crop="cover" priority scrim grain kenBurns side="left" />
           : <><ArtField seed={spec.seed} letter={initialOf(hm.name)} /><i aria-hidden="true" className="hero-scrim" /></>}
@@ -250,7 +257,7 @@ export function HeroEditorialMarquee({ c, x, spec }: VariantProps) {
       )}
       <div className="adv-wrap adv-wide">
         <div className="ahe-photo-wrap">
-          <MaskPhoto className="ahe-photo" reveal="up" delay={200}>
+          <MaskPhoto className="ahe-photo" reveal="up" delay={200} slot={hm.photo ? "hero.photo" : undefined}>
             {hm.photo ? <Parallax depth={7} range="cover"><HeroPhoto photo={hm.photo} crop="cover" priority /></Parallax> : <ArtField seed={spec.seed} letter={initialOf(hm.name)} />}
           </MaskPhoto>
           {badge && hm.photo && <Stamp className="ahe-stamp" value={badge.value} sub={badge.sub} ring={badge.ring} hi={x.hi} />}
@@ -268,7 +275,7 @@ export function HeroGlassCard({ c, x, spec }: VariantProps) {
   return (
     <section id="adv-hero" data-sec="hero" className="adv-hero ahg" aria-label={hm.name}>
       <PointerStage className="ahg-stage">
-        <Parallax className="ahg-bg" depth={4} range="cover">
+        <Parallax className="ahg-bg" depth={4} range="cover" slot={hm.photo ? "hero.photo" : undefined}>
           {hm.photo
             ? <HeroPhoto photo={hm.photo} crop="cover" priority kenBurns />
             : <><ArtField seed={spec.seed} letter={initialOf(hm.name)} /><i className="ahg-glow" aria-hidden="true" /></>}
@@ -284,7 +291,7 @@ export function HeroGlassCard({ c, x, spec }: VariantProps) {
             {stats.length >= 2 && (
               <ul className="ahg-stats ah-figs">
                 {stats.map((f, i) => (
-                  <li key={i} className="ahg-stat" data-depth="" style={{ "--k": i ? -8 : 8 } as CSSProperties}>
+                  <li key={i} className="ahg-stat" data-slot={`trust.${i + 1}.item`} data-depth="" style={{ "--k": i ? -8 : 8 } as CSSProperties}>
                     <CountUp value={x.t(f.value)} className="ah-fig-v" /><span>{x.t(f.label)}</span>
                   </li>
                 ))}
@@ -316,7 +323,7 @@ export function HeroStackedPoster({ c, x, spec }: VariantProps) {
       {hm.photo ? (
         <div className="ahp-stage">
           <div className="ahp-wrap">
-            <MaskPhoto className="ahp-arch" shape="arch" reveal="iris" delay={250}><HeroPhoto photo={hm.photo} crop="split" priority /></MaskPhoto>
+            <MaskPhoto className="ahp-arch" shape="arch" reveal="iris" delay={250} slot="hero.photo"><HeroPhoto photo={hm.photo} crop="split" priority /></MaskPhoto>
             {badge && <Stamp className="ahp-stamp" value={badge.value} sub={badge.sub} ring={badge.ring} hi={x.hi} />}
           </div>
         </div>
@@ -328,7 +335,7 @@ export function HeroStackedPoster({ c, x, spec }: VariantProps) {
 }
 
 /* ---------- mosaic: a bento of the words, the photographs and two figures; the grid re-forms around what the card has ---------- */
-type MosaicSide = { kind: "photo"; src: string } | { kind: "stat"; value: string; label: string };
+type MosaicSide = { kind: "photo"; src: string } | { kind: "stat"; value: string; label: string; n: number };
 export function HeroMosaic({ c, x, spec }: VariantProps) {
   const { hm } = c;
   const extras = extraPhotos(c, 4);
@@ -336,7 +343,7 @@ export function HeroMosaic({ c, x, spec }: VariantProps) {
   // The main tile is the cover; a card without one lets its first other photo stand in. Side tiles: photos, then figures.
   const main: { cover: true } | { src: string } | null = hm.photo ? { cover: true } : extras.length ? { src: extras.shift()! } : null;
   const sides: MosaicSide[] = extras.slice(0, 2).map((src) => ({ kind: "photo", src }));
-  for (let i = 0; sides.length < 2 && i < c.facts.length; i++) sides.push({ kind: "stat", value: c.facts[i].value, label: c.facts[i].label });
+  for (let i = 0; sides.length < 2 && i < c.facts.length; i++) sides.push({ kind: "stat", value: c.facts[i].value, label: c.facts[i].label, n: i + 1 });
   let stats = 0;
   const at = (n: number) => ({ "--mo-delay": `${n}ms` }) as CSSProperties;
   return (
@@ -351,15 +358,15 @@ export function HeroMosaic({ c, x, spec }: VariantProps) {
             <div className="ahx-meta"><Live c={c} x={x} /><Trust c={c} x={x} /></div>
           </div>
           {main && (
-            <MaskPhoto className="ahx-m" reveal="up" delay={150}>
-              {"cover" in main ? <HeroPhoto photo={hm.photo} crop="cover" priority /> : <Photo src={main.src} eager priority />}
+            <MaskPhoto className="ahx-m" reveal="up" delay={150} slot={"cover" in main ? "hero.photo" : undefined}>
+              {"cover" in main ? <HeroPhoto photo={hm.photo} crop="cover" priority /> : <Photo src={main.src} eager priority slot={picSlot(c, main.src)} />}
               {badge && <Stamp className="ahx-stamp" value={badge.value} sub={badge.sub} ring={badge.ring} hi={x.hi} />}
             </MaskPhoto>
           )}
           {sides.map((s, i) => s.kind === "photo" ? (
-            <MaskPhoto key={i} className={`ahx-s ahx-s${i + 1}`} reveal={i ? "left" : "up"} delay={400 + i * 160}><Photo src={s.src} eager sizes="(min-width: 900px) 22vw, 50vw" /></MaskPhoto>
+            <MaskPhoto key={i} className={`ahx-s ahx-s${i + 1}`} reveal={i ? "left" : "up"} delay={400 + i * 160}><Photo src={s.src} eager sizes="(min-width: 900px) 22vw, 50vw" slot={picSlot(c, s.src)} /></MaskPhoto>
           ) : (
-            <div key={i} className={`ahx-stat ahx-s${i + 1} adv-lift mo-up`} style={at(450 + i * 160)} data-tone={stats++ % 2 ? "ink" : "accent"}>
+            <div key={i} className={`ahx-stat ahx-s${i + 1} adv-lift mo-up`} data-slot={`trust.${s.n}.item`} style={at(450 + i * 160)} data-tone={stats++ % 2 ? "ink" : "accent"}>
               <CountUp value={x.t(s.value)} className="ah-fig-v" /><span>{x.t(s.label)}</span>
             </div>
           ))}
@@ -396,7 +403,7 @@ export function HeroVideoFirst({ c, x, spec }: VariantProps) {
         <MaskPhoto className="ahv-stage hero-dark" reveal="up" delay={150}>
           {hm.photo || clip
             ? <HeroPhoto photo={hm.photo} clip={clip} clipOn="always" crop="cover" priority scrim kenBurns side="center" />
-            : still ? <><Photo src={still} eager priority sizes="100vw" /><div aria-hidden="true" className="hero-scrim" /></>
+            : still ? <><Photo src={still} eager priority sizes="100vw" slot={picSlot(c, still)} /><div aria-hidden="true" className="hero-scrim" /></>
             : <><ArtField seed={spec.seed} letter={initialOf(hm.name)} /><div className="ahv-figwrap"><Figures c={c} x={x} max={4} className="ahv-figs" /></div></>}
           {hm.clip && (
             <button type="button" className="ahv-pp" aria-pressed={!play} onClick={() => setPlay(!play)}
@@ -420,7 +427,7 @@ export function HeroCenteredMinimal({ c, x, spec }: VariantProps) {
       <i className="ahc-halo" aria-hidden="true" />
       <div className="adv-wrap ahc-inner hero-stagger">
         <span className="ahc-arch-wrap">
-          <MaskPhoto className="ahc-arch" shape="arch" reveal="up" delay={100}>
+          <MaskPhoto className="ahc-arch" shape="arch" reveal="up" delay={100} slot={hm.photo ? "hero.photo" : undefined}>
             {hm.photo ? <HeroPhoto photo={hm.photo} crop="split" priority /> : <ArtField seed={spec.seed} kind="rings" letter={initialOf(hm.name)} />}
           </MaskPhoto>
         </span>
@@ -444,10 +451,10 @@ export function HeroDiagonal({ c, x, spec }: VariantProps) {
     <section id="adv-hero" data-sec="hero" className="adv-hero ahd" aria-label={hm.name}>
       <div className="ahd-art">
         <span className="ahd-band" aria-hidden="true" />
-        <div className="ahd-pic ah-fill">
+        <div className="ahd-pic ah-fill" data-slot={hm.photo ? "hero.photo" : undefined}>
           {hm.photo ? <HeroPhoto photo={hm.photo} crop="split" priority kenBurns /> : <ArtField seed={spec.seed} kind="stripes" letter={initialOf(hm.name)} />}
           {facts.length > 0 && (
-            <ul className="ahd-facts ah-figs">{facts.map((f, i) => <li key={i}><CountUp value={x.t(f.value)} className="ah-fig-v" /><span>{x.t(f.label)}</span></li>)}</ul>
+            <ul className="ahd-facts ah-figs">{facts.map((f, i) => <li key={i} data-slot={`trust.${i + 1}.item`}><CountUp value={x.t(f.value)} className="ah-fig-v" /><span>{x.t(f.label)}</span></li>)}</ul>
           )}
         </div>
         {badge && hm.photo && <Stamp className="ahd-stamp" value={badge.value} sub={badge.sub} ring={badge.ring} hi={x.hi} />}
@@ -475,7 +482,7 @@ export function HeroMasthead({ c, x }: VariantProps) {
   return (
     <section id="adv-hero" data-sec="hero" className="adv-hero ahh" aria-label={hm.name}>
       <div className="adv-wrap adv-wide">
-        <SplitHeadline text={name} accent="none" className="ah-title ahh-mast" lang={x.lang} len={lenTier(name)} />
+        <SplitHeadline text={name} accent="none" className="ah-title ahh-mast" lang={x.lang} len={lenTier(name)} slot="header.name" />
         <div className="ahh-rule">
           <Kick c={c} x={x} />
           <span className="ahh-issue"><Live c={c} x={x} /><Trust c={c} x={x} /></span>
@@ -488,15 +495,15 @@ export function HeroMasthead({ c, x }: VariantProps) {
             {facts.length > 0 && (
               <ol className="ahh-lines">
                 {facts.map((f, i) => (
-                  <li key={i}><span className="ahh-no" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span><CountUp value={x.t(f.value)} className="ah-fig-v" /><span>{x.t(f.label)}</span></li>
+                  <li key={i} data-slot={`trust.${i + 1}.item`}><span className="ahh-no" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span><CountUp value={x.t(f.value)} className="ah-fig-v" /><span>{x.t(f.label)}</span></li>
                 ))}
               </ol>
             )}
           </div>
           {pic && (
             <figure className="ahh-fig">
-              <MaskPhoto className="ahh-ph" reveal="up" delay={350}>{pic === "cover" ? <HeroPhoto photo={hm.photo} crop="split" priority /> : <Photo src={pic} eager priority sizes="(min-width: 900px) 40vw, 100vw" />}</MaskPhoto>
-              {hm.kicker && <figcaption lang={x.lang}>{x.t(hm.kicker)}</figcaption>}
+              <MaskPhoto className="ahh-ph" reveal="up" delay={350} slot={pic === "cover" ? "hero.photo" : picSlot(c, pic)}>{pic === "cover" ? <HeroPhoto photo={hm.photo} crop="split" priority /> : <Photo src={pic} eager priority sizes="(min-width: 900px) 40vw, 100vw" />}</MaskPhoto>
+              {hm.kicker && <figcaption lang={x.lang} data-slot="hero.kicker">{x.t(hm.kicker)}</figcaption>}
             </figure>
           )}
           {!pic && good.length >= 2 && (
@@ -526,7 +533,7 @@ export function HeroKinetic({ c, x, spec }: VariantProps) {
     const src = pics[k] ?? (k === 1 ? pics[0] : undefined);
     return (
       <span className={`ahk-pill ${src ? "" : "ahk-pill-art"}`} data-k={k} aria-hidden="true" style={{ "--wi": wi } as CSSProperties}>
-        {src ? <Photo src={src} eager sizes="30vw" /> : <><ArtField seed={`${spec.seed}${k}`} kind={k ? "stripes" : "rings"} /><Icon name={k ? "star" : "arrow-up-right"} size={28} strokeWidth={1.8} /></>}
+        {src ? <Photo src={src} eager sizes="30vw" slot={picSlot(c, src)} /> :<><ArtField seed={`${spec.seed}${k}`} kind={k ? "stripes" : "rings"} /><Icon name={k ? "star" : "arrow-up-right"} size={28} strokeWidth={1.8} /></>}
       </span>
     );
   };
@@ -536,7 +543,7 @@ export function HeroKinetic({ c, x, spec }: VariantProps) {
         <div className="ahk-top"><Kick c={c} x={x} /><span className="ahk-live"><Live c={c} x={x} /></span></div>
         <div className="ahk-head">
         {hollow.length >= 2 && <div className="ahk-back" aria-hidden="true"><Ticker items={hollow} look="outline" speed={90} /></div>}
-        <h1 className="ah-title ahk-title" lang={x.lang} style={{ "--d0": "80ms" } as CSSProperties}>
+        <h1 className="ah-title ahk-title" lang={x.lang} data-slot="hero.title" style={{ "--d0": "80ms" } as CSSProperties}>
           {words.map((w, i) => (
             <Fragment key={i}>
               <span className="mo-w"><span className={`mo-wi ${i === n - 1 && n > 1 ? "mo-acc" : ""}`} style={{ "--wi": Math.min(i, 9) } as CSSProperties}>{w}</span></span>{" "}
@@ -571,7 +578,7 @@ export function HeroPinnedStory({ c, x, spec }: VariantProps) {
       <div className="ahn-stage">
         <div className="ahn-bgs" aria-hidden="true">
           {bgs.map((src, i) => (
-            <div key={i} className="ahn-bg" data-on={[0, 1, 2].filter((ch) => forCh(ch) === i).join(" ")}>
+            <div key={i} className="ahn-bg" data-on={[0, 1, 2].filter((ch) => forCh(ch) === i).join(" ")} data-slot={src ? picSlot(c, src) : undefined}>
               {src ? (i === 0 && hm.photo ? <HeroPhoto photo={hm.photo} crop="cover" priority /> : <Photo src={src} eager sizes="100vw" />) : <ArtField seed={spec.seed} letter={initialOf(hm.name)} />}
             </div>
           ))}
@@ -585,12 +592,12 @@ export function HeroPinnedStory({ c, x, spec }: VariantProps) {
             <ScrollCue label={x.ui("Scroll", "नीचे देखें")} className="ahn-cue" />
           </div>
           <div className="ahn-ch" data-c="1" aria-hidden={undefined}>
-            {bigSub ? <p className="ah-title ahn-big" lang={x.lang}>{x.t(hm.sub || hm.headline)}</p> : (
+            {bigSub ? <p className="ah-title ahn-big" lang={x.lang} data-slot={hm.sub ? "hero.sub" : "hero.title"}>{x.t(hm.sub || hm.headline)}</p> : (
               <ul className="ahn-figs ah-figs">
-                {facts.map((f, i) => <li key={i}><CountUp value={x.t(f.value)} className="ah-fig-v" /><span>{x.t(f.label)}</span></li>)}
+                {facts.map((f, i) => <li key={i} data-slot={`trust.${i + 1}.item`}><CountUp value={x.t(f.value)} className="ah-fig-v" /><span>{x.t(f.label)}</span></li>)}
               </ul>
             )}
-            {!bigSub && hm.sub && <p className="hero-sub" lang={x.lang}>{x.t(hm.sub)}</p>}
+            {!bigSub && hm.sub && <p className="hero-sub" lang={x.lang} data-slot="hero.sub">{x.t(hm.sub)}</p>}
           </div>
           <div className="ahn-ch" data-c="2">
             <p className="ah-title ahn-end" lang={x.lang}>{x.ui("Come and see for yourself.", "आइए, खुद देखिए।")}</p>
@@ -605,7 +612,7 @@ export function HeroPinnedStory({ c, x, spec }: VariantProps) {
 }
 
 /* ---------- parallax-collage: the headline in the middle of a layered collage that floats and follows the pointer ---------- */
-type Tile = { kind: "photo"; src: string } | { kind: "cover" } | { kind: "stat"; value: string; label: string } | { kind: "stamp" } | { kind: "ring" } | { kind: "dot" };
+type Tile = { kind: "photo"; src: string } | { kind: "cover" } | { kind: "stat"; value: string; label: string; n: number } | { kind: "stamp" } | { kind: "ring" } | { kind: "dot" };
 const COLLAGE_SHAPES = ["arch", "circle", "rect", "pill", "rect"] as const;
 export function HeroCollage({ c, x, spec }: VariantProps) {
   const { hm } = c;
@@ -615,7 +622,7 @@ export function HeroCollage({ c, x, spec }: VariantProps) {
   for (const src of extraPhotos(c, 3)) if (tiles.length < 3) tiles.push({ kind: "photo", src });
   // What the card has fewer pictures of is made up with its own figures, the round badge and plain palette shapes, never a blank.
   const spare: Tile[] = [
-    ...c.facts.slice(0, 2).map((f): Tile => ({ kind: "stat", value: f.value, label: f.label })),
+    ...c.facts.slice(0, 2).map((f, k): Tile => ({ kind: "stat", value: f.value, label: f.label, n: k + 1 })),
     ...(badge ? [{ kind: "stamp" } as Tile] : []),
   ];
   // Four pieces at most (the same review: five floating pieces and the headline all asked for the eye at once).
@@ -639,11 +646,11 @@ export function HeroCollage({ c, x, spec }: VariantProps) {
           <div key={i} className="ahl-t" data-depth="" data-n={i} style={{ "--k": [18, -26, 30, -14, 22][i] } as CSSProperties}>
             <div className="ahl-f" style={slot(i)}>
               {t.kind === "cover" || t.kind === "photo" ? (
-                <MaskPhoto className="ahl-pic" shape={COLLAGE_SHAPES[i % 5]} reveal={i % 2 ? "iris" : "up"} delay={200 + i * 140}>
+                <MaskPhoto className="ahl-pic" shape={COLLAGE_SHAPES[i % 5]} reveal={i % 2 ? "iris" : "up"} delay={200 + i * 140} slot={t.kind === "cover" ? "hero.photo" : picSlot(c, t.src)}>
                   {t.kind === "cover" ? <HeroPhoto photo={hm.photo} crop="tile" priority={i === 0} lazy={i > 0} /> : <Photo src={t.src} eager sizes="(min-width: 900px) 20vw, 40vw" />}
                 </MaskPhoto>
               ) : t.kind === "stat" ? (
-                <div className="ahl-stat mo-up" style={{ "--mo-delay": `${300 + i * 140}ms` } as CSSProperties}>
+                <div className="ahl-stat mo-up" data-slot={`trust.${t.n}.item`} style={{ "--mo-delay": `${300 + i * 140}ms` } as CSSProperties}>
                   <CountUp value={x.t(t.value)} className="ah-fig-v" /><span>{x.t(t.label)}</span>
                 </div>
               ) : t.kind === "stamp" && badge ? (
@@ -678,6 +685,8 @@ export function HeroSpotlight({ c, x, spec }: VariantProps) {
   const cur = items[Math.min(i, items.length - 1)];
   const badge = badgeOf(c, x, "rating");
   const listed = !items.length ? (c.offerings?.items ?? []).slice(0, 4) : [];
+  /** A product's slot number (site-slots.ts): its place among ALL the website's items, item.<n>.name / .price / .photo. */
+  const itemNo = (o: (typeof items)[number]) => o.no;
   const price = cur?.price;
   const ask = cur ? x.waHref(x.hi ? `नमस्ते ${c.name}, मुझे "${x.t(cur.name)}"${price ? ` (${price})` : ""} के बारे में जानकारी चाहिए।` : `Hi ${c.name}, I saw your website - I'd like to know more about "${cur.name}"${price ? ` (${price})` : ""}.`) : "";
   const open = (slug?: string) => (e: React.MouseEvent) => { if (slug && x.goto) { e.preventDefault(); x.goto(slug); } };
@@ -699,15 +708,15 @@ export function HeroSpotlight({ c, x, spec }: VariantProps) {
               <div className="aho-pics">
                 {items.map((o, k) => (
                   <div key={k} className="aho-pic" data-on={k === i ? "" : undefined} aria-hidden={k === i ? undefined : true}>
-                    <Photo src={o.images[0]} alt={k === i ? x.t(o.name) : ""} eager={k < 2} priority={k === 0} sizes="(min-width: 900px) 34vw, 80vw" />
+                    <Photo src={o.images[0]} alt={k === i ? x.t(o.name) : ""} eager={k < 2} priority={k === 0} sizes="(min-width: 900px) 34vw, 80vw" slot={`item.${itemNo(o)}.photo`} />
                   </div>
                 ))}
               </div>
               <div className="aho-card ah-glass mo-up" style={{ "--mo-delay": "500ms" } as CSSProperties}>
                 <p className="aho-kick">{x.ui("Featured", "खास")} <span aria-hidden="true">{String(i + 1).padStart(2, "0")} / {String(items.length).padStart(2, "0")}</span></p>
-                <p className="aho-name" lang={x.lang} aria-live="polite">{x.t(cur.name)}</p>
+                <p className="aho-name" lang={x.lang} aria-live="polite" data-slot={`item.${itemNo(cur)}.name`}>{x.t(cur.name)}</p>
                 <p className="aho-price">
-                  {price && <b>{price}</b>}{cur.mrp && cur.mrp !== price && <s>{cur.mrp}</s>}
+                  {price && <b data-slot={`item.${itemNo(cur)}.price`}>{price}</b>}{cur.mrp && cur.mrp !== price && <s>{cur.mrp}</s>}
                   {cur.badge && <em>{x.t(cur.badge)}</em>}
                 </p>
                 <div className="aho-act">
@@ -722,11 +731,11 @@ export function HeroSpotlight({ c, x, spec }: VariantProps) {
               )}
             </>
           ) : hm.photo ? (
-            <MaskPhoto className="aho-solo" shape="arch" reveal="iris" delay={200}><HeroPhoto photo={hm.photo} crop="split" priority /></MaskPhoto>
+            <MaskPhoto className="aho-solo" shape="arch" reveal="iris" delay={200} slot="hero.photo"><HeroPhoto photo={hm.photo} crop="split" priority /></MaskPhoto>
           ) : (
             <div className="aho-list ah-glass hero-dark">
               <ArtField seed={spec.seed} letter={initialOf(hm.name)} />
-              {listed.length > 0 && <ol>{listed.map((o, k) => <li key={k}><span aria-hidden="true">{String(k + 1).padStart(2, "0")}</span><b lang={x.lang}>{x.t(o.name)}</b>{o.price && <em>{o.price}</em>}</li>)}</ol>}
+              {listed.length > 0 && <ol>{listed.map((o, k) => <li key={k}><span aria-hidden="true">{String(k + 1).padStart(2, "0")}</span><b lang={x.lang} data-slot={`item.${o.no}.name`}>{x.t(o.name)}</b>{o.price && <em data-slot={`item.${o.no}.price`}>{o.price}</em>}</li>)}</ol>}
             </div>
           )}
           {badge && <Stamp className="aho-stamp" value={badge.value} sub={badge.sub} ring={badge.ring} hi={x.hi} />}
@@ -1099,19 +1108,19 @@ export function HeroStorefront({ c, x, spec }: VariantProps) {
   const { hm } = c;
   return (
     <section id="adv-hero" data-sec="hero" className="adv-hero ahsf hero-dark" aria-label={hm.name}>
-      <div className="ahsf-photo">
+      <div className="ahsf-photo" data-slot={hm.photo ? "hero.photo" : undefined}>
         {hm.photo
           ? <HeroPhoto photo={hm.photo} clip={hm.clip} clipOn="desktop" crop="cover" priority kenBurns side="center" />
           : <ArtField seed={spec.seed} letter={initialOf(hm.name)} />}
       </div>
       <div className="adv-wrap ahsf-inner hero-stagger">
         <Kick c={c} x={x} className="ahsf-kicker" />
-        <h1 className="ahsf-title" lang={x.lang}>{x.t(hm.headline)}</h1>
+        <h1 className="ahsf-title" lang={x.lang} data-slot="hero.title">{x.t(hm.headline)}</h1>
         {c.offerings
           ? (
             <div className="ahsf-cta">
               <a href="#adv-services" className="ahsf-shop" onClick={(e) => { e.preventDefault(); x.track("hero-shop"); x.jump("services"); }}>{x.ui("View the collection", "कलेक्शन देखें")}</a>
-              {x.wa && !isShowcase(x) && <a href={x.waHref()} target="_blank" rel="noreferrer" className="ahsf-wa" onClick={() => x.track("hero-wa")}><Icon name="whatsapp" size={16} />WhatsApp</a>}
+              {x.wa && !isShowcase(x) && <a href={x.waHref()} target="_blank" rel="noreferrer" className="ahsf-wa" data-slot="contact.whatsapp" onClick={() => x.track("hero-wa")}><Icon name="whatsapp" size={16} />WhatsApp</a>}
             </div>
           )
           : <Cta c={c} x={x} link />}

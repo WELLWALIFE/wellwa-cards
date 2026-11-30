@@ -147,7 +147,7 @@ function Hotline({ x }: { x: AdvCtx }) {
   return (
     <div className="cd-hot">
       {num && <p className="kicker">{same ? x.ui("Call or WhatsApp", "कॉल या WhatsApp") : x.phone ? x.ui("Call us", "कॉल करें") : x.ui("WhatsApp us", "WhatsApp करें")}</p>}
-      {num && <a className="cd-num" href={x.phone ? linkHref(x.phone.type, x.phone.value) : x.waHref()} {...(x.phone ? {} : { target: "_blank", rel: "noreferrer" })} onClick={() => x.track("contact-number")}>{prettyPhone(num)}</a>}
+      {num && <a className="cd-num" href={x.phone ? linkHref(x.phone.type, x.phone.value) : x.waHref()} {...(x.phone ? {} : { target: "_blank", rel: "noreferrer" })} onClick={() => x.track("contact-number")} data-slot={x.phone ? "contact.phone" : "contact.whatsapp"}>{prettyPhone(num)}</a>}
       <div className="adv-btn-row cd-btns">
         {x.wa && <Btn href={x.waHref()} external data-kind="whatsapp" onClick={() => x.track("contact-whatsapp")}><Icon name="whatsapp" /> {x.ui("WhatsApp us", "WhatsApp करें")}</Btn>}
         {x.phone && <Btn kind="ghost" href={linkHref(x.phone.type, x.phone.value)} onClick={() => x.track("contact-call")}><Icon name="phone" /> {x.ui("Call now", "अभी कॉल करें")}</Btn>}
@@ -156,7 +156,7 @@ function Hotline({ x }: { x: AdvCtx }) {
       {(social.length > 0 || web) && (
         <ul className="cd-soc" aria-label={x.ui("Find us online", "ऑनलाइन हमें खोजें")}>
           {social.map(({ l, href }) => <li key={l.id}><a href={href} target="_blank" rel="noreferrer noopener" onClick={() => x.track(`contact-${l.type}`)}><LinkIcon type={l.type} className="h-4 w-4" /><span>{SOCIAL_NAME[l.type]}</span></a></li>)}
-          {web && <li><a href={/^https?:\/\//i.test(web.value) ? web.value : `https://${web.value}`} target="_blank" rel="noreferrer noopener"><LinkIcon type="website" className="h-4 w-4" /><span>{web.value.replace(/^https?:\/\//i, "").replace(/\/$/, "")}</span></a></li>}
+          {web && <li><a href={/^https?:\/\//i.test(web.value) ? web.value : `https://${web.value}`} target="_blank" rel="noreferrer noopener"><LinkIcon type="website" className="h-4 w-4" /><span data-slot="contact.website">{web.value.replace(/^https?:\/\//i, "").replace(/\/$/, "")}</span></a></li>}
         </ul>
       )}
     </div>
@@ -173,9 +173,9 @@ function MapCard({ c, x }: { c: SiteContent; x: AdvCtx }) {
       <span className="cd-map-art" aria-hidden="true"><MapArt /><span className="cd-pin"><Icon name="pin" size={26} strokeWidth={1.8} /></span></span>
       <div className="cd-map-body">
         <p className="kicker">{x.ui("Find us", "यहाँ आइए")}</p>
-        {v.address ? <address>{x.t(v.address)}</address> : <p className="cd-map-city">{c.city || x.ui("Open the map for the exact spot.", "सही जगह के लिए नक्शा खोलें।")}</p>}
+        {v.address ? <address data-slot="visit.address">{x.t(v.address)}</address> : <p className="cd-map-city">{c.city || x.ui("Open the map for the exact spot.", "सही जगह के लिए नक्शा खोलें।")}</p>}
         <div className="adv-btn-row">
-          {dir && <Btn href={dir} external onClick={() => x.track("contact-directions")}><Icon name="directions" /> {x.ui("Get directions", "रास्ता देखें")}</Btn>}
+          {dir && <Btn href={dir} external onClick={() => x.track("contact-directions")} slot="visit.map"><Icon name="directions" /> {x.ui("Get directions", "रास्ता देखें")}</Btn>}
           {v.address && <CopyAddress text={v.address} x={x} />}
         </div>
       </div>
@@ -192,7 +192,7 @@ function HoursCard({ c, x }: { c: SiteContent; x: AdvCtx }) {
   return (
     <div className="cd-hours">
       <div className="cd-hours-head"><p className="kicker">{x.ui("Opening hours", "खुलने का समय")}</p><OpenPill rows={rows} x={x} /></div>
-      <table>
+      <table data-slot="visit.hours">
         <caption className="sr-only">{x.ui("Opening hours", "खुलने का समय")}</caption>
         <tbody>
           {rows.map((r, i) => <tr key={i} data-today={i === at ? "" : undefined}><th scope="row">{x.t(r.day)}{i === at && <em>{x.ui("Today", "आज")}</em>}</th><td>{x.t(r.time)}</td></tr>)}
@@ -258,7 +258,7 @@ export function VisitContactDesk({ c, x, index }: VariantProps) {
   if (!c.visit && !(x.wa || x.phone)) return null;
   return (
     <Sec k="visit" tone={index % 2 ? "alt" : "paper"} wide>
-      <Head eyebrow={x.ui("Visit us", "हमसे मिलें")} title={c.city ? (x.hi ? `${c.city} में हमसे मिलें` : `Find us in ${c.city}`) : x.ui("Come and see us", "आइए, मिलिए")} />
+      <Head part="visit" eyebrow={x.ui("Visit us", "हमसे मिलें")} title={c.city ? (x.hi ? `${c.city} में हमसे मिलें` : `Find us in ${c.city}`) : x.ui("Come and see us", "आइए, मिलिए")} />
       <Desk c={c} x={x} />
     </Sec>
   );
@@ -271,13 +271,13 @@ export function CtaCallback({ c, x }: VariantProps) {
     <Sec k="cta" tone="ink" wide>
       <div className="cb">
         <div className="cb-words">
-          <p className="kicker">{x.ui("Get in touch", "संपर्क करें")}</p>
-          <h2 className="adv-display">{x.ui("Want a call back?", "कॉल बैक चाहिए?")}</h2>
-          <p className="adv-lede">{ctaLede(x)}</p>
+          <p className="kicker" data-slot="cta.kicker">{x.ui("Get in touch", "संपर्क करें")}</p>
+          <h2 className="adv-display" data-slot="cta.title">{x.ui("Want a call back?", "कॉल बैक चाहिए?")}</h2>
+          <p className="adv-lede" data-slot="cta.lede">{ctaLede(x)}</p>
           {act && (
             <div className="adv-btn-row">
-              <Btn kind="ghost" href={act.href} {...(act.ext ? { external: true } : {})} data-kind={act.id} onClick={() => x.track(`cta-${act.id}`)}><Icon name={act.icon} /> {act.label}</Btn>
-              {x.wa && x.phone && <Btn kind="link" href={linkHref(x.phone.type, x.phone.value)} onClick={() => x.track("cta-phone")}><Icon name="phone" /> {prettyPhone(x.phone.value)}</Btn>}
+              <Btn kind="ghost" href={act.href} {...(act.ext ? { external: true } : {})} data-kind={act.id} onClick={() => x.track(`cta-${act.id}`)} slot="cta.action"><Icon name={act.icon} /> {act.label}</Btn>
+              {x.wa && x.phone && <Btn kind="link" href={linkHref(x.phone.type, x.phone.value)} onClick={() => x.track("cta-phone")} slot="contact.phone"><Icon name="phone" /> {prettyPhone(x.phone.value)}</Btn>}
             </div>
           )}
         </div>

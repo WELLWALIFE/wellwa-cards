@@ -19,7 +19,7 @@ export function TrustStrip({ c, x }: VariantProps) {
     <section id="adv-trust" data-sec="trust" data-reveal className="atr" aria-label={x.ui("In numbers", "एक नज़र में")}>
       <ul className="adv-wrap atr-list">
         {c.facts.map((f, i) => (
-          <li key={i}><i className="atr-no" aria-hidden="true">{String(i + 1).padStart(2, "0")}</i><CountUp value={x.t(f.value)} className="atr-num" /><span>{x.t(f.label)}</span></li>
+          <li key={i} data-slot={`trust.${i + 1}.item`}><i className="atr-no" aria-hidden="true">{String(i + 1).padStart(2, "0")}</i><CountUp value={x.t(f.value)} className="atr-num" /><span>{x.t(f.label)}</span></li>
         ))}
       </ul>
     </section>
@@ -33,23 +33,23 @@ export function ServicesGrid({ c, x, index }: VariantProps) {
   const imgs = o.items.map((it) => it.images[0]).filter((u): u is string => !!u);
   return (
     <Sec k="services" tone={index % 2 ? "alt" : "paper"} wide>
-      <Head eyebrow={products ? x.ui("Products", "प्रोडक्ट") : x.ui("Services", "सेवाएँ")} title={x.t(o.title)} />
+      <Head eyebrow={products ? x.ui("Products", "प्रोडक्ट") : x.ui("Services", "सेवाएँ")} title={x.t(o.title)} part="services" />
       <div className={products ? "asv-grid" : "asv-rows"}>
         {o.items.map((it, i) => {
           const ask = x.waHref(x.hi ? `नमस्ते ${c.name}, मुझे "${it.name}" के बारे में जानना है` : `Hi ${c.name}, I'd like to know about "${it.name}"`);
           return products ? (
             <article key={i} className="adv-card adv-lift asv-item">
               <button type="button" className="asv-img" onClick={() => it.images.length && x.zoom(imgs, Math.max(0, imgs.indexOf(it.images[0])), it.name)} aria-label={x.t(it.name)} disabled={!it.images.length}>
-                <Photo src={it.images[0]} alt={x.t(it.name)} fallback={it.name} sizes="(min-width: 1024px) 380px, (min-width: 640px) 45vw, 100vw" eager={i < 3} />
-                {it.badge && <span className="asv-badge">{x.t(it.badge)}</span>}
+                <Photo src={it.images[0]} alt={x.t(it.name)} fallback={it.name} sizes="(min-width: 1024px) 380px, (min-width: 640px) 45vw, 100vw" eager={i < 3} slot={`item.${it.no}.photo`} />
+                {it.badge && <span className="asv-badge" data-slot={`item.${it.no}.badge`}>{x.t(it.badge)}</span>}
               </button>
               <div className="asv-info">
-                <h3 className="asv-name">{x.t(it.name)}</h3>
-                {it.desc && <p className="asv-desc">{x.t(it.desc)}</p>}
+                <h3 className="asv-name" data-slot={`item.${it.no}.name`}>{x.t(it.name)}</h3>
+                {it.desc && <p className="asv-desc" data-slot={`item.${it.no}.line`}>{x.t(it.desc)}</p>}
                 <div className="asv-foot">
-                  {it.price && <p className="asv-price">{it.price}{it.mrp && <s>{it.mrp}</s>}</p>}
+                  {it.price && <p className="asv-price" data-slot={`item.${it.no}.price`}>{it.price}{it.mrp && <s>{it.mrp}</s>}</p>}
                   <div className="adv-btn-row">
-                    {x.wa && !isShowcase(x) && <a href={ask} target="_blank" rel="noreferrer" className="btn-link" onClick={() => x.track("product-ask")}><Icon name="whatsapp" /> {x.ui("Ask", "पूछें")}</a>}
+                    {x.wa && !isShowcase(x) && <a href={ask} target="_blank" rel="noreferrer" className="btn-link" onClick={() => x.track("product-ask")} data-slot="contact.whatsapp"><Icon name="whatsapp" /> {x.ui("Ask", "पूछें")}</a>}
                     {it.slug && x.goto && <a href={x.hrefFor(it.slug)} className="btn-link" onClick={(e) => { e.preventDefault(); x.goto!(it.slug!); }}>{x.ui("Details", "डिटेल")} <Icon name="arrow-right" /></a>}
                   </div>
                 </div>
@@ -58,13 +58,13 @@ export function ServicesGrid({ c, x, index }: VariantProps) {
           ) : (
             <article key={i} className="asv-row">
               <span className="asv-no">{String(i + 1).padStart(2, "0")}</span>
-              <div><h3 className="asv-name">{x.t(it.name)}</h3>{it.desc && <p className="asv-desc">{x.t(it.desc)}</p>}</div>
+              <div><h3 className="asv-name" data-slot={`item.${it.no}.name`}>{x.t(it.name)}</h3>{it.desc && <p className="asv-desc" data-slot={`item.${it.no}.line`}>{x.t(it.desc)}</p>}</div>
             </article>
           );
         })}
       </div>
       {o.total > o.items.length && x.wa && (
-        <p className="asv-more"><a href={x.waHref()} target="_blank" rel="noreferrer" className="btn-link" onClick={() => x.track("services-more")}>{x.hi ? `और ${o.total - o.items.length} देखने के लिए पूछें` : `${o.total - o.items.length} more - ask us`} <Icon name="arrow-right" /></a></p>
+        <p className="asv-more"><a href={x.waHref()} target="_blank" rel="noreferrer" className="btn-link" onClick={() => x.track("services-more")} data-slot="contact.whatsapp">{x.hi ? `और ${o.total - o.items.length} देखने के लिए पूछें` : `${o.total - o.items.length} more - ask us`} <Icon name="arrow-right" /></a></p>
       )}
     </Sec>
   );
@@ -79,11 +79,11 @@ export function GalleryMosaic({ c, x, index }: VariantProps) {
   const big = shown >= 5;
   return (
     <Sec k="gallery" tone={index % 2 ? "alt" : "paper"} wide>
-      <Head eyebrow={x.ui("Gallery", "फ़ोटो")} title={x.ui("A look inside", "एक झलक")} />
+      <Head eyebrow={x.ui("Gallery", "फ़ोटो")} title={x.ui("A look inside", "एक झलक")} part="gallery" />
       <div className="agl" data-n={shown} data-big={big ? "" : undefined}>
         {c.gallery.slice(0, shown).map((g, i) => (
           <button key={g.url} type="button" className="agl-tile" data-big={big && i === 0 ? "" : undefined} onClick={() => x.zoom(urls, i, g.label || c.name)} aria-label={g.label || x.ui("Open photo", "फ़ोटो खोलें")}>
-            <Photo src={g.url} alt={g.label} sizes={i === 0 ? "(min-width: 900px) 50vw, 100vw" : "(min-width: 900px) 25vw, 50vw"} />
+            <Photo src={g.url} alt={g.label} sizes={i === 0 ? "(min-width: 900px) 50vw, 100vw" : "(min-width: 900px) 25vw, 50vw"} slot={`gallery.${i + 1}.photo`} />
           </button>
         ))}
       </div>
@@ -97,7 +97,7 @@ export function ProofCards({ c, x, index }: VariantProps) {
   return (
     <Sec k="proof" tone={index % 2 ? "alt" : "paper"} wide>
       <div className="apr-head">
-        <Head eyebrow={x.ui("Reviews", "रिव्यू")} title={x.ui("What customers say", "ग्राहक क्या कहते हैं")} />
+        <Head eyebrow={x.ui("Reviews", "रिव्यू")} title={x.ui("What customers say", "ग्राहक क्या कहते हैं")} part="proof" />
         {r.total >= 3 && (
           <p className="apr-avg"><b>{r.avg.toFixed(1)}</b><Stars n={r.avg} size={16} /><span>{x.hi ? `${r.total} रिव्यू` : `${r.total} reviews`}</span></p>
         )}
@@ -107,8 +107,8 @@ export function ProofCards({ c, x, index }: VariantProps) {
           <figure key={i} className="adv-card adv-lift apr-card" data-lead={i === 0 ? "" : undefined}>
             <span className="apr-qm" aria-hidden="true">&ldquo;</span>
             <Stars n={q.rating} />
-            <blockquote>{x.t(q.text)}</blockquote>
-            {q.name && <figcaption><Mono name={q.name} /><span>{x.t(q.name)}</span></figcaption>}
+            <blockquote data-slot={`review.${i + 1}.text`}>{x.t(q.text)}</blockquote>
+            {q.name && <figcaption><Mono name={q.name} /><span data-slot={`review.${i + 1}.name`}>{x.t(q.name)}</span></figcaption>}
           </figure>
         ))}
       </div>
@@ -120,10 +120,10 @@ export function ProofCards({ c, x, index }: VariantProps) {
 export function ProcessSteps({ c, x, index }: VariantProps) {
   return (
     <Sec k="process" tone={index % 2 ? "alt" : "paper"} wide>
-      <Head eyebrow={x.ui("How it works", "कैसे काम करते हैं")} title={x.ui("Simple, in steps", "आसान, कुछ ही कदम में")} />
+      <Head eyebrow={x.ui("How it works", "कैसे काम करते हैं")} title={x.ui("Simple, in steps", "आसान, कुछ ही कदम में")} part="process" />
       <Seen><ol className="apc" style={{ ["--n" as string]: c.steps.length }}>
         {c.steps.map((s, i) => (
-          <li key={i} style={{ ["--i" as string]: i }}><span className="apc-no">{String(i + 1).padStart(2, "0")}</span><i className="apc-dot" aria-hidden="true" /><h3>{x.t(s.name)}</h3>{s.desc && <p>{x.t(s.desc)}</p>}</li>
+          <li key={i} style={{ ["--i" as string]: i }}><span className="apc-no">{String(i + 1).padStart(2, "0")}</span><i className="apc-dot" aria-hidden="true" /><h3 data-slot={`step.${i + 1}.name`}>{x.t(s.name)}</h3>{s.desc && <p data-slot={`step.${i + 1}.text`}>{x.t(s.desc)}</p>}</li>
         ))}
       </ol></Seen>
     </Sec>
@@ -137,12 +137,12 @@ export function ProcessStackCards({ c, x, index }: VariantProps) {
   return (
     <Sec k="process" tone={index % 2 ? "alt" : "paper"} wide>
       <div className="aps">
-        <div className="aps-head"><Head eyebrow={x.ui("How it works", "कैसे काम करते हैं")} title={x.ui("From the first call to done", "पहली कॉल से काम पूरा होने तक")} /></div>
+        <div className="aps-head"><Head eyebrow={x.ui("How it works", "कैसे काम करते हैं")} title={x.ui("From the first call to done", "पहली कॉल से काम पूरा होने तक")} part="process" /></div>
         <ol className="aps-list">
           {c.steps.map((s, i) => (
             <li key={i} className="aps-card" data-t={i % 3} style={{ ["--i" as string]: i }}>
               <span className="aps-no" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>
-              <div className="aps-tx"><h3>{x.t(s.name)}</h3>{s.desc && <p>{x.t(s.desc)}</p>}</div>
+              <div className="aps-tx"><h3 data-slot={`step.${i + 1}.name`}>{x.t(s.name)}</h3>{s.desc && <p data-slot={`step.${i + 1}.text`}>{x.t(s.desc)}</p>}</div>
               <span className="aps-of" aria-hidden="true">{i + 1} / {c.steps.length}</span>
             </li>
           ))}
@@ -158,12 +158,12 @@ export function FaqAccordion({ c, x, index }: VariantProps) {
     <Sec k="faq" tone={index % 2 ? "alt" : "paper"} wide>
       <div className="afq">
         <div className="afq-side">
-          <Head eyebrow="FAQ" title={x.ui("Questions, answered", "आपके सवाल, हमारे जवाब")} />
-          {x.wa && <p className="afq-ask"><span>{x.ui("Not here? Ask us directly.", "यहाँ नहीं मिला? सीधे पूछिए।")}</span><Btn kind="ghost" href={x.waHref()} external onClick={() => x.track("faq-ask")}><Icon name="whatsapp" /> {x.ui("Ask on WhatsApp", "WhatsApp पर पूछें")}</Btn></p>}
+          <Head eyebrow="FAQ" title={x.ui("Questions, answered", "आपके सवाल, हमारे जवाब")} part="faq" />
+          {x.wa && <p className="afq-ask"><span>{x.ui("Not here? Ask us directly.", "यहाँ नहीं मिला? सीधे पूछिए।")}</span><Btn kind="ghost" href={x.waHref()} external onClick={() => x.track("faq-ask")} slot="contact.whatsapp"><Icon name="whatsapp" /> {x.ui("Ask on WhatsApp", "WhatsApp पर पूछें")}</Btn></p>}
         </div>
         <div className="afq-list">
           {c.faq.map((f, i) => (
-            <details key={i}><summary><span className="afq-n" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span><span className="afq-q">{x.t(f.q)}</span><i className="afq-pm" aria-hidden="true" /></summary><p>{x.t(f.a)}</p></details>
+            <details key={i}><summary><span className="afq-n" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span><span className="afq-q" data-slot={`faq.${i + 1}.q`}>{x.t(f.q)}</span><i className="afq-pm" aria-hidden="true" /></summary><p data-slot={`faq.${i + 1}.a`}>{x.t(f.a)}</p></details>
           ))}
         </div>
       </div>
@@ -179,18 +179,18 @@ export function VisitSplit({ c, x, index }: VariantProps) {
     <Sec k="visit" tone={index % 2 ? "alt" : "paper"} wide>
       <div className="avs">
         <div>
-          <Head eyebrow={x.ui("Visit us", "हमसे मिलें")} title={c.city ? (x.hi ? `${c.city} में हमसे मिलें` : `Find us in ${c.city}`) : x.ui("Come and see us", "आइए, मिलिए")} />
-          {v.hours.length > 0 && <p className="avs-live"><LiveOpen rows={v.hours} hi={x.hi} /></p>}
-          {v.address && <p className="avs-addr"><Icon name="pin" size={20} /><span>{x.t(v.address)}</span></p>}
+          <Head eyebrow={x.ui("Visit us", "हमसे मिलें")} title={c.city ? (x.hi ? `${c.city} में हमसे मिलें` : `Find us in ${c.city}`) : x.ui("Come and see us", "आइए, मिलिए")} part="visit" />
+          {v.hours.length > 0 && <p className="avs-live" data-slot="visit.hours"><LiveOpen rows={v.hours} hi={x.hi} /></p>}
+          {v.address && <p className="avs-addr"><Icon name="pin" size={20} /><span data-slot="visit.address">{x.t(v.address)}</span></p>}
           <div className="adv-btn-row avs-btns">
-            {dir && <Btn href={dir} external onClick={() => x.track("visit-directions")}><Icon name="directions" /> {x.ui("Get directions", "रास्ता देखें")}</Btn>}
-            {x.phone && <Btn kind="ghost" href={linkHref(x.phone.type, x.phone.value)} onClick={() => x.track("visit-call")}><Icon name="phone" /> {x.ui("Call", "कॉल करें")}</Btn>}
+            {dir && <Btn href={dir} external onClick={() => x.track("visit-directions")} slot="visit.map"><Icon name="directions" /> {x.ui("Get directions", "रास्ता देखें")}</Btn>}
+            {x.phone && <Btn kind="ghost" href={linkHref(x.phone.type, x.phone.value)} onClick={() => x.track("visit-call")} slot="contact.phone"><Icon name="phone" /> {x.ui("Call", "कॉल करें")}</Btn>}
           </div>
         </div>
         {v.hours.length > 0 && (
           <div className="adv-card avs-hours">
             <p className="kicker">{x.ui("Timings", "समय")}</p>
-            <table><tbody>{v.hours.map((r, i) => <tr key={i}><td>{x.t(r.day)}</td><td>{x.t(r.time)}</td></tr>)}</tbody></table>
+            <table data-slot="visit.hours"><tbody>{v.hours.map((r, i) => <tr key={i}><td>{x.t(r.day)}</td><td>{x.t(r.time)}</td></tr>)}</tbody></table>
           </div>
         )}
       </div>
@@ -204,12 +204,12 @@ export function CtaBand({ c, x }: VariantProps) {
     <Sec k="cta" tone="paper" wide>
       <div className="acb">
         <div>
-          <H2>{x.ui("Talk to us today", "आज ही बात करें")}</H2>
-          <p className="adv-lede">{x.t(x.card.tagline || x.ui("Usually replies within a few hours on WhatsApp.", "आमतौर पर कुछ घंटों में WhatsApp पर जवाब।"))}</p>
+          <H2 slot="cta.title">{x.ui("Talk to us today", "आज ही बात करें")}</H2>
+          <p className="adv-lede" data-slot="cta.lede">{x.t(x.card.tagline || x.ui("Usually replies within a few hours on WhatsApp.", "आमतौर पर कुछ घंटों में WhatsApp पर जवाब।"))}</p>
         </div>
         <div className="adv-btn-row">
-          {x.wa && <Btn href={x.waHref()} external data-kind="whatsapp" onClick={() => x.track("cta-whatsapp")}><Icon name="whatsapp" /> {x.t(x.card.site?.hero?.ctaLabel || c.hm.primary.label)}</Btn>}
-          {x.phone && <Btn kind="link" href={linkHref(x.phone.type, x.phone.value)} onClick={() => x.track("cta-phone")}>{x.ui("Call", "कॉल करें")} <Icon name="arrow-right" /></Btn>}
+          {x.wa && <Btn href={x.waHref()} external data-kind="whatsapp" onClick={() => x.track("cta-whatsapp")} slot="cta.action"><Icon name="whatsapp" /> {x.t(x.card.site?.hero?.ctaLabel || c.hm.primary.label)}</Btn>}
+          {x.phone && <Btn kind="link" href={linkHref(x.phone.type, x.phone.value)} onClick={() => x.track("cta-phone")} slot="contact.phone">{x.ui("Call", "कॉल करें")} <Icon name="arrow-right" /></Btn>}
         </div>
       </div>
     </Sec>
@@ -231,8 +231,8 @@ export function FooterColumns({ c, x }: VariantProps) {
     <footer id="adv-footer" data-sec="footer" className="hero-dark aft">
       <div className="adv-wrap adv-wide aft-grid">
         <div>
-          {c.hm.logo ? <Pic src={c.hm.logo} alt="" className="aft-logo" w={180} /> : <Wordmark name={x.t(c.name)} trade={x.t(c.trade)} lang={x.lang} className="aft-mark" />}
-          {blurb && <p className="aft-blurb">{x.t(blurb)}</p>}
+          {c.hm.logo ? <Pic src={c.hm.logo} alt="" className="aft-logo" w={180} slot="header.logo" /> : <Wordmark name={x.t(c.name)} trade={x.t(c.trade)} lang={x.lang} className="aft-mark" />}
+          {blurb && <p className="aft-blurb" data-slot="footer.lede">{x.t(blurb)}</p>}
           {card.gstin?.trim() && <p className="aft-small mono">GSTIN {card.gstin.trim()}</p>}
           <div className="aft-qr">
             {x.qr && <Pic src={x.qr} alt="QR code" className="aft-qrimg" w={80} />}
@@ -249,14 +249,14 @@ export function FooterColumns({ c, x }: VariantProps) {
         {quick.length >= 2 && (
           <div>
             <p className="kicker">{x.ui("Explore", "देखें")}</p>
-            <nav aria-label={x.ui("Pages", "पेज")}><ul className="aft-list">{quick.map((q) => <li key={q.key}><a href={q.href}>{q.label}</a></li>)}</ul></nav>
+            <nav aria-label={x.ui("Pages", "पेज")}><ul className="aft-list">{quick.map((q, i) => <li key={q.key}><a href={q.href} data-slot={`footer.${i + 1}.link`}>{q.label}</a></li>)}</ul></nav>
           </div>
         )}
         <div>
           <p className="kicker">{x.t("Contact")}</p>
           <ul className="aft-list">
-            {links.map((l) => (
-              <li key={l.id}>
+            {links.map((l, i) => (
+              <li key={l.id} data-slot={l.type === "whatsapp" || l.type === "phone" || l.type === "email" || l.type === "website" ? `contact.${l.type}` : `contact.${i + 1}.link`}>
                 {l.type === "upi"
                   // upi:// does nothing in a desktop browser: the ID is shown as text.
                   ? <span><LinkIcon type={l.type} className="h-4 w-4" /> {l.value}</span>
@@ -270,8 +270,8 @@ export function FooterColumns({ c, x }: VariantProps) {
         {v && (v.address || v.hours.length > 0) && (
           <div>
             <p className="kicker">{x.ui("Visit us", "हमसे मिलें")}</p>
-            {v.address && <p className="aft-addr">{x.t(v.address)}</p>}
-            {v.hours.length > 0 && <table className="aft-hours"><tbody>{v.hours.map((r, i) => <tr key={i}><td>{x.t(r.day)}</td><td>{x.t(r.time)}</td></tr>)}</tbody></table>}
+            {v.address && <p className="aft-addr" data-slot="visit.address">{x.t(v.address)}</p>}
+            {v.hours.length > 0 && <table className="aft-hours" data-slot="visit.hours"><tbody>{v.hours.map((r, i) => <tr key={i}><td>{x.t(r.day)}</td><td>{x.t(r.time)}</td></tr>)}</tbody></table>}
           </div>
         )}
       </div>

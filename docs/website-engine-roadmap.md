@@ -63,7 +63,21 @@ fullness is shown beside it (an almost-empty shop can score 100 and still be thi
 5. Queued — the same photo three times on one page (dental: banner, about and process).
 6. Lesson: the WSL dev server does not see edits made on the Windows drive — restart it after every change before a bench run.
 
-## Phase 1 — Fix what the bench finds, and keep the score up
+## Deploy rule (owner, 30 Nov 2026)
+
+Nothing that can disturb live work goes out: owners may be editing their sites while this is built. Each phase is committed and pushed
+on the branch and passed by the bench; a deploy happens only on the owner's yes, as a whole tested piece, checked live right after
+(health, live sites, the editor). deploy.sh restarts the app for a few seconds — deploy at a quiet hour.
+
+## Phase 1 — Fix what the bench finds ✅ committed 30 Nov 2026 (16b0eff8, not deployed)
+
+Done: every photo described (PicAlt: the business's own words where a section gave none); no text under 11 px and 40 px links on
+phones (one rule set in the Premium base CSS + the basic site's breadcrumb); fewer repeated photos (About / booking band / closing card
+each start at their own place in the page's photos, the banner inset skips the About photo, the About photo is not the banner's own,
+the bridal store's tiles use unused photos). Bench: tiny text 19 → 0 shops, small buttons 5 → 0, photo descriptions 25 → 0.
+Left for Phase 2: a product photo shown three times (banner, About, gallery) in 10 shops — needs a photo per slot.
+
+### (original plan)
 
 * Photo allocation: one photo at most once per page, the best ones to the banner and products, the rest to the gallery.
 * Every photo gets a description from the shop's own words (product name, section, business).

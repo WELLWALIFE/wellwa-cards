@@ -180,8 +180,8 @@ function Ask({ c, x, lead = true }: { c: SiteContent; x: AdvCtx; lead?: boolean 
     <div className="qa-ask">
       {lead && <p>{x.ui("Still have a question?", "कोई और सवाल है?")}</p>}
       {x.wa
-        ? <Btn kind="ghost" href={x.waHref(x.hi ? `नमस्ते ${c.name}, मेरा एक सवाल है: ` : `Hi ${c.name}, I have a question: `)} external onClick={() => x.track("faq-ask")}><Icon name="whatsapp" /> {x.ui("Ask on WhatsApp", "WhatsApp पर पूछें")}</Btn>
-        : <Btn kind="ghost" href={linkHref(x.phone!.type, x.phone!.value)} onClick={() => x.track("faq-call")}><Icon name="phone" /> {x.ui("Call us", "कॉल करें")}</Btn>}
+        ? <Btn kind="ghost" href={x.waHref(x.hi ? `नमस्ते ${c.name}, मेरा एक सवाल है: ` : `Hi ${c.name}, I have a question: `)} external slot="contact.whatsapp" onClick={() => x.track("faq-ask")}><Icon name="whatsapp" /> {x.ui("Ask on WhatsApp", "WhatsApp पर पूछें")}</Btn>
+        : <Btn kind="ghost" href={linkHref(x.phone!.type, x.phone!.value)} slot="contact.phone" onClick={() => x.track("faq-call")}><Icon name="phone" /> {x.ui("Call us", "कॉल करें")}</Btn>}
     </div>
   );
 }
@@ -203,7 +203,7 @@ export function FaqNumbered({ c, x, index }: VariantProps) {
     <Sec k="faq" tone={tone(index)}>
       <div className="qa-num">
         <div className="qa-side">
-          <Head eyebrow="FAQ" title={x.ui("Questions, answered", "आपके सवाल, हमारे जवाब")} lede={x.ui("The things people ask us most.", "जो सवाल लोग सबसे ज़्यादा पूछते हैं।")} />
+          <Head part="faq" eyebrow="FAQ" title={x.ui("Questions, answered", "आपके सवाल, हमारे जवाब")} lede={x.ui("The things people ask us most.", "जो सवाल लोग सबसे ज़्यादा पूछते हैं।")} />
           <Ask c={c} x={x} />
         </div>
         <ul className="qa-list">
@@ -214,11 +214,11 @@ export function FaqNumbered({ c, x, index }: VariantProps) {
                 <h3>
                   <button type="button" id={`${id}-b`} className="qa-btn" aria-expanded={on} aria-controls={`${id}-p`} onClick={() => setOpen(on ? -1 : i)}>
                     <span className="qa-n" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>
-                    <span className="qa-q">{x.t(f.q)}</span>
+                    <span className="qa-q" data-slot={`faq.${i + 1}.q`}>{x.t(f.q)}</span>
                     <span className="qa-pm" aria-hidden="true" />
                   </button>
                 </h3>
-                <Panel id={`${id}-p`} labelledBy={`${id}-b`}><p>{x.t(f.a)}</p></Panel>
+                <Panel id={`${id}-p`} labelledBy={`${id}-b`}><p data-slot={`faq.${i + 1}.a`}>{x.t(f.a)}</p></Panel>
               </li>
             );
           })}
@@ -233,13 +233,13 @@ export function FaqTwoColumn({ c, x, index }: VariantProps) {
   if (!c.faq.length) return null;
   return (
     <Sec k="faq" tone={tone(index)} wide>
-      <Head eyebrow="FAQ" title={x.ui("Good to know before you ask", "पूछने से पहले जान लें")} />
+      <Head part="faq" eyebrow="FAQ" title={x.ui("Good to know before you ask", "पूछने से पहले जान लें")} />
       <div className="qa-two">
         {c.faq.map((f, i) => (
           <article key={i} className="adv-card adv-lift qa-card">
             <span className="qa-mark" aria-hidden="true">{x.ui("Q", "प्र")}</span>
-            <h3>{x.t(f.q)}</h3>
-            <p>{x.t(f.a)}</p>
+            <h3 data-slot={`faq.${i + 1}.q`}>{x.t(f.q)}</h3>
+            <p data-slot={`faq.${i + 1}.a`}>{x.t(f.a)}</p>
           </article>
         ))}
       </div>
@@ -270,7 +270,7 @@ export function FaqSearch({ c, x, index }: VariantProps) {
   const shown = items.map((f, i) => ({ f, i, q: x.t(f.q), a: x.t(f.a) })).filter((r) => !searching || fold(`${r.q} ${r.a}`).includes(needle));
   return (
     <Sec k="faq" tone={tone(index)}>
-      <Head eyebrow="FAQ" title={x.ui("Find your answer", "अपना जवाब ढूँढें")} lede={searchable ? x.ui("Type a word - a price, a timing, a service.", "कोई शब्द लिखें - दाम, समय, सेवा।") : undefined} />
+      <Head part="faq" eyebrow="FAQ" title={x.ui("Find your answer", "अपना जवाब ढूँढें")} lede={searchable ? x.ui("Type a word - a price, a timing, a service.", "कोई शब्द लिखें - दाम, समय, सेवा।") : undefined} />
       {searchable && (
         <div className="qa-find" role="search">
           <label htmlFor={`${uid}-s`} className="sr-only">{x.ui("Search the questions", "सवालों में खोजें")}</label>
@@ -292,11 +292,11 @@ export function FaqSearch({ c, x, index }: VariantProps) {
               <li key={r.i} data-open={on ? "" : undefined}>
                 <h3>
                   <button type="button" id={`${id}-b`} className="qa-btn qa-btn-s" aria-expanded={on} aria-controls={`${id}-p`} onClick={() => setOpen(open === r.i ? -1 : r.i)}>
-                    <span className="qa-q"><Hit text={r.q} re={re} /></span>
+                    <span className="qa-q" data-slot={`faq.${r.i + 1}.q`}><Hit text={r.q} re={re} /></span>
                     <span className="qa-chev" aria-hidden="true"><Icon name="chevron-down" size={20} /></span>
                   </button>
                 </h3>
-                <Panel id={`${id}-p`} labelledBy={`${id}-b`}><p><Hit text={r.a} re={re} /></p></Panel>
+                <Panel id={`${id}-p`} labelledBy={`${id}-b`}><p data-slot={`faq.${r.i + 1}.a`}><Hit text={r.a} re={re} /></p></Panel>
               </li>
             );
           })}
@@ -320,20 +320,20 @@ export function FaqChat({ c, x, index }: VariantProps) {
   return (
     <Sec k="faq" tone={tone(index)}>
       <div className="qa-chat">
-        <Head eyebrow="FAQ" title={x.ui("Ask us anything", "कुछ भी पूछिए")} lede={x.ui("The questions we hear most, answered the way we would on a call.", "सबसे ज़्यादा पूछे जाने वाले सवाल, वैसे ही जवाब जैसे हम फ़ोन पर देते हैं।")} />
+        <Head part="faq" eyebrow="FAQ" title={x.ui("Ask us anything", "कुछ भी पूछिए")} lede={x.ui("The questions we hear most, answered the way we would on a call.", "सबसे ज़्यादा पूछे जाने वाले सवाल, वैसे ही जवाब जैसे हम फ़ोन पर देते हैं।")} />
         <ol className="qa-thread">
           {c.faq.map((f, i) => (
             <li key={i}>
-              <div className="qa-msg qa-me"><h3 className="qa-bub">{x.t(f.q)}</h3></div>
+              <div className="qa-msg qa-me"><h3 className="qa-bub" data-slot={`faq.${i + 1}.q`}>{x.t(f.q)}</h3></div>
               <div className="qa-msg qa-them">
                 <span className="qa-av" aria-hidden="true">{c.hm.logo ? <Pic src={c.hm.logo} alt="" w={36} /> : letter}</span>
-                <p className="qa-bub">{x.t(f.a)}</p>
+                <p className="qa-bub" data-slot={`faq.${i + 1}.a`}>{x.t(f.a)}</p>
               </div>
             </li>
           ))}
         </ol>
         {open && (
-          <a className="qa-compose" href={open.href} {...(open.ext ? { target: "_blank", rel: "noreferrer" } : {})} onClick={() => x.track("faq-compose")}>
+          <a className="qa-compose" data-slot={x.wa ? "contact.whatsapp" : "contact.phone"} href={open.href} {...(open.ext ? { target: "_blank", rel: "noreferrer" } : {})} onClick={() => x.track("faq-compose")}>
             <span>{x.ui("Type your own question…", "अपना सवाल लिखिए…")}</span>
             <b aria-hidden="true"><Icon name="arrow-right" size={18} /></b>
             <span className="sr-only">{x.wa ? x.ui("Opens WhatsApp", "WhatsApp खुलेगा") : x.ui("Calls the business", "कॉल लगेगी")}</span>
@@ -349,7 +349,7 @@ export function FaqChat({ c, x, index }: VariantProps) {
 function HoursTable({ rows, x, today, className = "" }: { rows: HoursRow[]; x: AdvCtx; today: number | null; className?: string }) {
   const at = todayRow(rows, today);
   return (
-    <table className={`vz-hours ${className}`}>
+    <table className={`vz-hours ${className}`} data-slot="visit.hours">
       <caption className="sr-only">{x.ui("Opening hours", "खुलने का समय")}</caption>
       <tbody>
         {rows.map((r, i) => (
@@ -391,14 +391,14 @@ export function VisitMapHours({ c, x, index }: VariantProps) {
   const hasMap = !!(v.address || dir);
   const cap = (
     <span className="vz-cap">
-      <span className="vz-addr">{v.address ? <><Icon name="pin" size={20} /><span>{x.t(v.address)}</span></> : <span>{x.ui("Find us on the map", "नक्शे पर हमें ढूँढें")}</span>}</span>
+      <span className="vz-addr">{v.address ? <><Icon name="pin" size={20} /><span data-slot="visit.address">{x.t(v.address)}</span></> : <span>{x.ui("Find us on the map", "नक्शे पर हमें ढूँढें")}</span>}</span>
       {dir && <span className="btn-link">{x.ui("Open in Maps", "Maps में खोलें")} <Icon name="arrow-up-right" /></span>}
     </span>
   );
-  const art = <span className="vz-art"><MapArt /><span className="vz-pin"><Icon name="pin" size={24} strokeWidth={1.8} /></span></span>;
+  const art = <span className="vz-art" data-slot="visit.map"><MapArt /><span className="vz-pin"><Icon name="pin" size={24} strokeWidth={1.8} /></span></span>;
   return (
     <Sec k="visit" tone={tone(index)} wide>
-      <Head eyebrow={x.ui("Visit us", "हमसे मिलें")} title={visitTitle(c, x)} />
+      <Head part="visit" eyebrow={x.ui("Visit us", "हमसे मिलें")} title={visitTitle(c, x)} />
       <div className="vz-mh" data-solo={v.hours.length || !hasMap ? undefined : ""}>
         {hasMap && (dir
           ? <a className="vz-mapcard" href={dir} target="_blank" rel="noreferrer" onClick={() => x.track("visit-directions")} aria-label={`${x.ui("Get directions", "रास्ता देखें")}${v.address ? `: ${x.t(v.address)}` : ""}`}>{art}{cap}</a>
@@ -408,7 +408,7 @@ export function VisitMapHours({ c, x, index }: VariantProps) {
             <p className="kicker">{x.ui("Timings", "समय")}</p>
             <OpenPill rows={v.hours} x={x} />
             <HoursTable rows={v.hours} x={x} today={today} />
-            {x.phone && <Btn kind="ghost" href={linkHref(x.phone.type, x.phone.value)} onClick={() => x.track("visit-call")}><Icon name="phone" /> {x.ui("Call before you come", "आने से पहले कॉल करें")}</Btn>}
+            {x.phone && <Btn kind="ghost" href={linkHref(x.phone.type, x.phone.value)} slot="contact.phone" onClick={() => x.track("visit-call")}><Icon name="phone" /> {x.ui("Call before you come", "आने से पहले कॉल करें")}</Btn>}
           </div>
         )}
       </div>
@@ -429,10 +429,10 @@ export function VisitTimeline({ c, x, index }: VariantProps) {
     <Sec k="visit" tone={tone(index)} wide>
       <div className="vz-tlw" data-solo={v.hours.length && hasWhere ? undefined : ""}>
         <div>
-          <Head eyebrow={v.hours.length ? x.ui("Timings", "समय") : x.ui("Visit us", "हमसे मिलें")} title={v.hours.length ? x.ui("When to find us", "हम कब मिलेंगे") : visitTitle(c, x)} />
+          <Head part="visit" eyebrow={v.hours.length ? x.ui("Timings", "समय") : x.ui("Visit us", "हमसे मिलें")} title={v.hours.length ? x.ui("When to find us", "हम कब मिलेंगे") : visitTitle(c, x)} />
           {v.hours.length > 0 && <OpenPill rows={v.hours} x={x} className="vz-tl-open" />}
           {v.hours.length > 0 && (
-            <ol className="vz-tl" aria-label={x.ui("Opening hours", "खुलने का समय")}>
+            <ol className="vz-tl" data-slot="visit.hours" aria-label={x.ui("Opening hours", "खुलने का समय")}>
               {v.hours.map((r, i) => (
                 <li key={i} data-today={i === at ? "" : undefined}>
                   <span className="vz-day">{x.t(r.day)}{i === at && <em>{x.ui("Today", "आज")}</em>}</span>
@@ -445,11 +445,11 @@ export function VisitTimeline({ c, x, index }: VariantProps) {
         {hasWhere && (
           <aside className="vz-where hero-dark" aria-label={x.ui("Where to find us", "हम कहाँ हैं")}>
             <p className="kicker">{x.ui("Find us", "यहाँ आइए")}</p>
-            {v.address && <address className="vz-where-addr">{x.t(v.address)}</address>}
+            {v.address && <address className="vz-where-addr" data-slot="visit.address">{x.t(v.address)}</address>}
             {!v.address && c.city && <p className="vz-where-addr">{c.city}</p>}
             <div className="vz-where-btns">
-              {dir && <Btn href={dir} external onClick={() => x.track("visit-directions")}><Icon name="directions" /> {x.ui("Get directions", "रास्ता देखें")}</Btn>}
-              {x.phone && <Btn kind="ghost" href={linkHref(x.phone.type, x.phone.value)} onClick={() => x.track("visit-call")}><Icon name="phone" /> {x.ui("Call", "कॉल करें")}</Btn>}
+              {dir && <Btn href={dir} external slot="visit.map" onClick={() => x.track("visit-directions")}><Icon name="directions" /> {x.ui("Get directions", "रास्ता देखें")}</Btn>}
+              {x.phone && <Btn kind="ghost" href={linkHref(x.phone.type, x.phone.value)} slot="contact.phone" onClick={() => x.track("visit-call")}><Icon name="phone" /> {x.ui("Call", "कॉल करें")}</Btn>}
             </div>
           </aside>
         )}
@@ -476,19 +476,19 @@ export function VisitPoster({ c, x }: VariantProps) {
   return (
     <Sec k="visit" tone="ink" wide>
       <div className="vz-poster">
-        <p className="kicker">{c.city ? (x.hi ? `${c.city} में हमसे मिलें` : `Visit us · ${c.city}`) : x.ui("Visit us", "हमसे मिलें")}</p>
+        <p className="kicker" data-slot="visit.kicker">{c.city ? (x.hi ? `${c.city} में हमसे मिलें` : `Visit us · ${c.city}`) : x.ui("Visit us", "हमसे मिलें")}</p>
         {lines.length > 0
-          ? <address className="vz-lines" data-long={lines.join("").length > 90 ? "" : undefined}>{lines.map((l, i) => <span key={i}>{l}{i < lines.length - 1 ? "," : ""}</span>)}</address>
-          : <h2 className="vz-lines"><span>{visitTitle(c, x)}</span></h2>}
+          ? <address className="vz-lines" data-slot="visit.address" data-long={lines.join("").length > 90 ? "" : undefined}>{lines.map((l, i) => <span key={i}>{l}{i < lines.length - 1 ? "," : ""}</span>)}</address>
+          : <h2 className="vz-lines" data-slot="visit.title"><span>{visitTitle(c, x)}</span></h2>}
         <div className="vz-poster-foot">
           {dir && (
-            <a className="vz-go" href={dir} target="_blank" rel="noreferrer" onClick={() => x.track("visit-directions")}>
+            <a className="vz-go" data-slot="visit.map" href={dir} target="_blank" rel="noreferrer" onClick={() => x.track("visit-directions")}>
               <b aria-hidden="true"><Icon name="arrow-up-right" size={28} strokeWidth={1.6} /></b>
               <span>{x.ui("Get directions", "रास्ता देखें")}</span>
             </a>
           )}
           {v.hours.length > 0 && (
-            <ul className="vz-chips" aria-label={x.ui("Opening hours", "खुलने का समय")}>
+            <ul className="vz-chips" data-slot="visit.hours" aria-label={x.ui("Opening hours", "खुलने का समय")}>
               {v.hours.map((r, i) => <li key={i} data-today={i === at ? "" : undefined}><b>{x.t(r.day)}</b> {x.t(r.time)}{i === at && <em className="sr-only"> ({x.ui("today", "आज")})</em>}</li>)}
             </ul>
           )}
@@ -528,7 +528,7 @@ export function VisitBranches({ c, x, index }: VariantProps) {
   const at = todayRow(v.hours, today);
   return (
     <Sec k="visit" tone={tone(index)} wide>
-      <Head eyebrow={x.ui("Visit us", "हमसे मिलें")} title={many ? x.ui(`${branches.length} places to find us`, `हमारी ${branches.length} जगहें`) : visitTitle(c, x)} />
+      <Head part="visit" eyebrow={x.ui("Visit us", "हमसे मिलें")} title={many ? x.ui(`${branches.length} places to find us`, `हमारी ${branches.length} जगहें`) : visitTitle(c, x)} />
       {branches.length > 0 && (
         <ol className="vz-br">
           {branches.map((b, i) => (
@@ -536,11 +536,11 @@ export function VisitBranches({ c, x, index }: VariantProps) {
               <span className="vz-br-no" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>
               <div className="vz-br-txt">
                 <h3>{b.name ? x.t(b.name) : many ? `${x.t(c.name)} · ${i + 1}` : x.t(c.name)}</h3>
-                {b.address ? <address>{x.t(b.address)}</address> : <address>{x.ui("Open the map for the exact spot.", "सही जगह के लिए नक्शा खोलें।")}</address>}
+                {b.address ? <address data-slot={many ? `visit.${i + 1}.address` : "visit.address"}>{x.t(b.address)}</address> : <address>{x.ui("Open the map for the exact spot.", "सही जगह के लिए नक्शा खोलें।")}</address>}
               </div>
               <div className="vz-br-act">
-                <Btn kind="ghost" className="vz-sm" href={b.dir} external onClick={() => x.track("visit-directions")}><Icon name="directions" /> {x.ui("Directions", "रास्ता")}</Btn>
-                {x.phone && <Btn kind="link" href={linkHref(x.phone.type, x.phone.value)} onClick={() => x.track("visit-call")}><Icon name="phone" /> {x.ui("Call", "कॉल")}</Btn>}
+                <Btn kind="ghost" className="vz-sm" href={b.dir} external slot={many ? `visit.${i + 1}.map` : "visit.map"} onClick={() => x.track("visit-directions")}><Icon name="directions" /> {x.ui("Directions", "रास्ता")}</Btn>
+                {x.phone && <Btn kind="link" href={linkHref(x.phone.type, x.phone.value)} slot="contact.phone" onClick={() => x.track("visit-call")}><Icon name="phone" /> {x.ui("Call", "कॉल")}</Btn>}
               </div>
             </li>
           ))}
@@ -549,7 +549,7 @@ export function VisitBranches({ c, x, index }: VariantProps) {
       {v.hours.length > 0 && (
         <div className="vz-brh">
           <p className="kicker">{many ? x.ui("Timings, all branches", "समय, सभी जगह") : x.ui("Timings", "समय")}</p>
-          <ul className="vz-hgrid">
+          <ul className="vz-hgrid" data-slot="visit.hours">
             {v.hours.map((r, i) => (
               <li key={i} data-today={i === at ? "" : undefined}>
                 <span>{x.t(r.day)}{i === at && <em>{x.ui("Today", "आज")}</em>}</span>
@@ -582,12 +582,12 @@ export const ctaLede = (x: AdvCtx) => (x.card.tagline ?? "").trim()
 /** The call button, only when WhatsApp leads (otherwise the call is already the primary one). */
 function CallBtn({ x, kind = "ghost", where }: { x: AdvCtx; kind?: "ghost" | "link"; where: string }) {
   if (!x.wa || !x.phone) return null;
-  return <Btn kind={kind} href={linkHref(x.phone.type, x.phone.value)} onClick={() => x.track(`${where}-phone`)}><Icon name="phone" /> {x.ui("Call", "कॉल करें")}</Btn>;
+  return <Btn kind={kind} href={linkHref(x.phone.type, x.phone.value)} slot="contact.phone" onClick={() => x.track(`${where}-phone`)}><Icon name="phone" /> {x.ui("Call", "कॉल करें")}</Btn>;
 }
 function MainBtn({ c, x, where }: { c: SiteContent; x: AdvCtx; where: string }) {
   const a = mainAction(c, x);
   if (!a) return null;
-  return <Btn href={a.href} {...(a.ext ? { external: true } : {})} data-kind={a.id} onClick={() => x.track(`${where}-${a.id}`)}><Icon name={a.icon} /> {a.label}</Btn>;
+  return <Btn href={a.href} {...(a.ext ? { external: true } : {})} data-kind={a.id} slot="cta.action" onClick={() => x.track(`${where}-${a.id}`)}><Icon name={a.icon} /> {a.label}</Btn>;
 }
 /** Which sections the page draws, in the spec's order: a variant that joins the footer needs to know whether it is the last. */
 function drawnKeys(c: SiteContent, x: AdvCtx, spec: VariantProps["spec"]): SectionKey[] {
@@ -617,11 +617,11 @@ export function CtaWideBand({ c, x }: VariantProps) {
     <section id="adv-cta" data-sec="cta" data-tone="paper" data-reveal className="adv-sec cx-wide">
       <div className="adv-wrap adv-wide cx-wide-in">
         <div className="cx-wide-head">
-          <p className="kicker">{x.ui("Get in touch", "संपर्क करें")}</p>
-          <h2 className="adv-display">{x.ui("Let's talk.", "बात करते हैं।")}</h2>
+          <p className="kicker" data-slot="cta.kicker">{x.ui("Get in touch", "संपर्क करें")}</p>
+          <h2 className="adv-display" data-slot="cta.title">{x.ui("Let's talk.", "बात करते हैं।")}</h2>
         </div>
         <div className="cx-wide-side">
-          <p className="adv-lede">{ctaLede(x)}</p>
+          <p className="adv-lede" data-slot="cta.lede">{ctaLede(x)}</p>
           <div className="adv-btn-row"><MainBtn c={c} x={x} where="cta" /><CallBtn x={x} kind="link" where="cta" /></div>
         </div>
         {rows.length > 0 && (
@@ -629,7 +629,7 @@ export function CtaWideBand({ c, x }: VariantProps) {
             {rows.map((r) => (
               <li key={r.id}>
                 <a href={r.href} {...(r.ext ? { target: "_blank", rel: "noreferrer" } : {})} onClick={() => x.track(`cta-row-${r.type}`)}>
-                  <small>{r.label}</small><span>{r.text}</span><Icon name="arrow-up-right" size={22} />
+                  <small>{r.label}</small><span data-slot={`contact.${r.type === "whatsapp" ? "whatsapp" : r.type === "phone" ? "phone" : "email"}`}>{r.text}</span><Icon name="arrow-up-right" size={22} />
                 </a>
               </li>
             ))}
@@ -651,12 +651,12 @@ export function CtaFloatingCard({ c, x, spec }: VariantProps) {
       <div className="adv-wrap adv-wide">
         <div className="cx-fc" data-photo={photo ? "" : undefined}>
           <div className="cx-fc-body">
-            <p className="kicker">{x.ui("Say hello", "नमस्ते कहिए")}</p>
-            <h2 className="adv-h2">{x.ui("Ready when you are", "आप जब कहें, हम तैयार हैं")}</h2>
-            <p className="adv-lede">{ctaLede(x)}</p>
+            <p className="kicker" data-slot="cta.kicker">{x.ui("Say hello", "नमस्ते कहिए")}</p>
+            <h2 className="adv-h2" data-slot="cta.title">{x.ui("Ready when you are", "आप जब कहें, हम तैयार हैं")}</h2>
+            <p className="adv-lede" data-slot="cta.lede">{ctaLede(x)}</p>
             <div className="adv-btn-row"><MainBtn c={c} x={x} where="cta" /><CallBtn x={x} where="cta" /></div>
           </div>
-          {photo && <div className="cx-fc-photo" aria-hidden="true"><Photo src={photo} sizes="(min-width: 900px) 36vw, 0px" /></div>}
+          {photo && <div className="cx-fc-photo" aria-hidden="true"><Photo src={photo} sizes="(min-width: 900px) 36vw, 0px" slot="cta.photo" /></div>}
         </div>
       </div>
     </section>
@@ -671,9 +671,9 @@ export function CtaSplitQr({ c, x, index }: VariantProps) {
     <Sec k="cta" tone={tone(index)} wide>
       <div className="cx-qr" data-qr={x.qr ? "" : undefined}>
         <div>
-          <p className="kicker">{x.ui("Keep us close", "हमें पास रखिए")}</p>
-          <h2 className="adv-h2 mt-3">{x.ui("Take us with you", "हमें अपने साथ ले जाइए")}</h2>
-          <p className="adv-lede">{ctaLede(x)}</p>
+          <p className="kicker" data-slot="cta.kicker">{x.ui("Keep us close", "हमें पास रखिए")}</p>
+          <h2 className="adv-h2 mt-3" data-slot="cta.title">{x.ui("Take us with you", "हमें अपने साथ ले जाइए")}</h2>
+          <p className="adv-lede" data-slot="cta.lede">{ctaLede(x)}</p>
           <div className="adv-btn-row cx-qr-btns"><MainBtn c={c} x={x} where="cta" /><CallBtn x={x} where="cta" /></div>
         </div>
         {x.qr && (
@@ -716,9 +716,9 @@ export function CtaRibbon({ c, x, index }: VariantProps) {
       {/* Always on paper: the footer under it is dark, and a dark closing block ran into it as one slab (owner, 20 Oct 2026). */}
       <Sec k="cta" tone="paper">
         <div className="cx-end">
-          <p className="kicker">{x.ui("Get in touch", "संपर्क करें")}</p>
-          <h2 className="adv-h2 mt-3">{x.ui("Talk to us today", "आज ही बात करें")}</h2>
-          <p className="adv-lede">{ctaLede(x)}</p>
+          <p className="kicker" data-slot="cta.kicker">{x.ui("Get in touch", "संपर्क करें")}</p>
+          <h2 className="adv-h2 mt-3" data-slot="cta.title">{x.ui("Talk to us today", "आज ही बात करें")}</h2>
+          <p className="adv-lede" data-slot="cta.lede">{ctaLede(x)}</p>
           <div className="adv-btn-row cx-end-btns"><MainBtn c={c} x={x} where="cta" /><CallBtn x={x} kind="link" where="cta" /></div>
         </div>
       </Sec>
@@ -726,8 +726,8 @@ export function CtaRibbon({ c, x, index }: VariantProps) {
         <div className="cx-rib-bar">
           <p>{(x.card.tagline ?? "").trim() ? x.t(x.card.tagline) : x.ui(`Questions? ${c.name} is a message away.`, `सवाल है? ${c.name} बस एक मैसेज दूर है।`)}</p>
           <div className="adv-btn-row">
-            <Btn href={act.href} {...(act.ext ? { external: true } : {})} className="vz-sm" onClick={() => x.track(`ribbon-${act.id}`)}><Icon name={act.icon} /> {act.label}</Btn>
-            {x.wa && x.phone && <Btn kind="link" href={linkHref(x.phone.type, x.phone.value)} onClick={() => x.track("ribbon-phone")}><Icon name="phone" /> {x.phone.value}</Btn>}
+            <Btn href={act.href} {...(act.ext ? { external: true } : {})} className="vz-sm" slot="cta.action" onClick={() => x.track(`ribbon-${act.id}`)}><Icon name={act.icon} /> {act.label}</Btn>
+            {x.wa && x.phone && <Btn kind="link" href={linkHref(x.phone.type, x.phone.value)} slot="contact.phone" onClick={() => x.track("ribbon-phone")}><Icon name="phone" /> {x.phone.value}</Btn>}
           </div>
         </div>
       </div>
@@ -1140,7 +1140,7 @@ export function FaqSpotlight({ c, x, index }: VariantProps) {
   const cur = items[Math.min(open, items.length - 1)];
   return (
     <Sec k="faq" tone={tone(index)} wide>
-      <Head eyebrow="FAQ" title={x.ui("Ask away", "बेझिझक पूछिए")} lede={x.ui("Pick a question - the answer is right here.", "कोई सवाल चुनिए - जवाब यहीं है।")} />
+      <Head part="faq" eyebrow="FAQ" title={x.ui("Ask away", "बेझिझक पूछिए")} lede={x.ui("Pick a question - the answer is right here.", "कोई सवाल चुनिए - जवाब यहीं है।")} />
       <div className="sp">
         <ul className="sp-list">
           {items.map((f, i) => {
@@ -1150,19 +1150,19 @@ export function FaqSpotlight({ c, x, index }: VariantProps) {
                 <h3>
                   <button type="button" id={`${id}-b`} className="sp-btn" aria-expanded={on} aria-controls={`${id}-p`} onClick={() => setOpen(i)}>
                     <span className="qa-n" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>
-                    <span className="sp-q">{x.t(f.q)}</span>
+                    <span className="sp-q" data-slot={`faq.${i + 1}.q`}>{x.t(f.q)}</span>
                     <span className="sp-ar" aria-hidden="true"><Icon name="arrow-right" size={20} /></span>
                   </button>
                 </h3>
-                <Panel id={`${id}-p`} labelledBy={`${id}-b`}><p className="sp-inline">{x.t(f.a)}</p></Panel>
+                <Panel id={`${id}-p`} labelledBy={`${id}-b`}><p className="sp-inline" data-slot={`faq.${i + 1}.a`}>{x.t(f.a)}</p></Panel>
               </li>
             );
           })}
         </ul>
         <aside className="sp-card" aria-live="polite" key={open}>
           <span className="sp-mark" aria-hidden="true">{x.ui("A", "उ")}</span>
-          <p className="sp-q2">{x.t(cur.q)}</p>
-          <p className="sp-a">{x.t(cur.a)}</p>
+          <p className="sp-q2" data-slot={`faq.${Math.min(open, items.length - 1) + 1}.q`}>{x.t(cur.q)}</p>
+          <p className="sp-a" data-slot={`faq.${Math.min(open, items.length - 1) + 1}.a`}>{x.t(cur.a)}</p>
           <Ask c={c} x={x} lead={false} />
         </aside>
       </div>

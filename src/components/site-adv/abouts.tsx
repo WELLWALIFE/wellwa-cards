@@ -52,6 +52,13 @@ function readStory(c: SiteContent, x: AdvCtx): Story | null {
   return { title, eyebrow: statement === title ? x.ui("Our story", "हमारी कहानी") : title, paras, statement, rest, image: a.image };
 }
 
+/** The slot names (lib/site-slots.ts) of a story's eyebrow and statement, by what each really shows: the block's title, the story's
+ *  opening line, or the fixed "Our story". */
+function storySlots(s: Story) {
+  const own = s.statement === s.title;
+  return { eyebrow: own ? "about.kicker" : "about.title", statement: own ? "about.title" : "about.lede" };
+}
+
 /** The year the owner says the business began ("since 1998", "est. 2004", "1998 से"), else a "Since 2015" fact of the card. Only a year
  *  the owner wrote: nothing is worked out or guessed. */
 function sinceOf(c: SiteContent, x: AdvCtx): string | null {
@@ -79,10 +86,10 @@ function ownerOf(c: SiteContent, x: AdvCtx) {
 }
 
 /** A photo that opens the lightbox: a real button, so the keyboard reaches it. */
-function Zoom({ src, list, at = 0, x, name, sizes, className = "" }: { src: string; list: string[]; at?: number; x: AdvCtx; name: string; sizes?: string; className?: string }) {
+function Zoom({ src, list, at = 0, x, name, sizes, className = "", slot }: { src: string; list: string[]; at?: number; x: AdvCtx; name: string; sizes?: string; className?: string; slot?: string }) {
   return (
     <button type="button" className={`abm-zoom ${className}`} onClick={() => x.zoom(list, at, name)} aria-label={x.ui("View photo larger", "फ़ोटो बड़ी करके देखें")}>
-      <Photo src={src} alt="" sizes={sizes} />
+      <Photo src={src} alt="" sizes={sizes} slot={slot} />
     </button>
   );
 }
@@ -119,7 +126,7 @@ const pad2 = (n: number) => String(n).padStart(2, "0");
 /** The "good to know" list as chips. */
 function Chips({ items, x, className = "" }: { items: string[]; x: AdvCtx; className?: string }) {
   if (!items.length) return null;
-  return <ul className={`abm-chips ${className}`}>{items.slice(0, 6).map((h, i) => <li key={i}><Icon name="check" size={14} />{x.t(h)}</li>)}</ul>;
+  return <ul className={`abm-chips ${className}`}>{items.slice(0, 6).map((h, i) => <li key={i} data-slot={`about.${i + 1}.point`}><Icon name="check" size={14} />{x.t(h)}</li>)}</ul>;
 }
 
 /** The round "since" stamp, or nothing when the owner gave no year. */
@@ -135,21 +142,22 @@ export function AboutStoryColumns({ c, x, index }: VariantProps) {
   const s = readStory(c, x); if (!s) return null;
   const photo = s.image || storyPics(c, x, 1)[0];
   const long = s.rest.join(" ").length > 520;
+  const ss = storySlots(s);
   return (
     <Sec k="about" tone={index % 2 ? "alt" : "paper"} wide>
       <Seen className="aba">
         <div className="aba-lead">
-          <Eyebrow className="abx-rv">{s.eyebrow}</Eyebrow>
-          <h2 className="adv-h2 aba-statement abx-rv" data-t={tier(s.statement)} style={css({ "--i": 1 })}><Emph text={s.statement} /></h2>
+          <Eyebrow className="abx-rv" slot={ss.eyebrow}>{s.eyebrow}</Eyebrow>
+          <h2 className="adv-h2 aba-statement abx-rv" data-t={tier(s.statement)} style={css({ "--i": 1 })} data-slot={ss.statement}><Emph text={s.statement} /></h2>
           <hr className="adv-rule abx-rv" style={css({ "--i": 2 })} />
           {photo && (
             <figure className="aba-inset abx-rv" style={css({ "--i": 3 })}>
-              <Zoom src={photo} list={[photo]} x={x} name={c.name} sizes="(min-width: 900px) 300px, 70vw" />
+              <Zoom src={photo} list={[photo]} x={x} name={c.name} sizes="(min-width: 900px) 300px, 70vw" slot="about.photo" />
               <SinceStamp c={c} x={x} className="aba-stamp" tone="paper" />
             </figure>
           )}
         </div>
-        <div className={`aba-body adv-body abx-rv ${long ? "aba-cols" : ""}`} style={css({ "--i": 2 })}>
+        <div className={`aba-body adv-body abx-rv ${long ? "aba-cols" : ""}`} style={css({ "--i": 2 })} data-slot="about.text">
           {s.rest.map((p, i) => <p key={i}>{p}</p>)}
           <Chips items={c.highlights} x={x} className="aba-chips" />
         </div>
@@ -167,21 +175,22 @@ export function AboutOverlapCard({ c, x, index }: VariantProps) {
   const second = pics.find((u) => u !== photo);
   const lead = s.statement !== s.title ? s.statement : "";
   const body = lead ? s.rest : s.paras;
+  const ss = storySlots(s);
   return (
     <Sec k="about" tone={index % 2 ? "alt" : "paper"} wide>
       <Seen className={`abo ${photo ? "" : "abo-bare"}`}>
         {photo && (
           <div className="abo-media abx-rv">
-            <div className="abo-photo"><Zoom src={photo} list={[photo]} x={x} name={c.name} sizes="(min-width: 900px) 58vw, 100vw" /></div>
-            {second && <div className="abo-mini"><Zoom src={second} list={[second]} x={x} name={c.name} sizes="(min-width: 900px) 20vw, 36vw" /></div>}
+            <div className="abo-photo"><Zoom src={photo} list={[photo]} x={x} name={c.name} sizes="(min-width: 900px) 58vw, 100vw" slot="about.photo" /></div>
+            {second && <div className="abo-mini"><Zoom src={second} list={[second]} x={x} name={c.name} sizes="(min-width: 900px) 20vw, 36vw" slot="about.1.photo" /></div>}
             <SinceStamp c={c} x={x} className="abo-stamp" />
           </div>
         )}
         <div className="abo-card abx-rv" style={css({ "--i": 2 })}>
-          <Eyebrow>{s.eyebrow}</Eyebrow>
-          <H2 className="abo-title mt-3">{s.title}</H2>
-          {lead && <p className="abo-lead" data-t={tier(lead)}>{lead}</p>}
-          <StoryMore paras={body.slice(0, 4)} x={x} className="abo-text" />
+          <Eyebrow slot={ss.eyebrow}>{s.eyebrow}</Eyebrow>
+          <H2 className="abo-title mt-3" slot="about.title">{s.title}</H2>
+          {lead && <p className="abo-lead" data-t={tier(lead)} data-slot={ss.statement}>{lead}</p>}
+          <StoryMore paras={body.slice(0, 4)} x={x} className="abo-text" slot="about.text" />
           <Chips items={c.highlights} x={x} className="abo-chips" />
         </div>
       </Seen>
@@ -195,21 +204,22 @@ export function AboutManifesto({ c, x, index }: VariantProps) {
   const s = readStory(c, x); if (!s) return null;
   const pics = storyPics(c, x, 2);
   const [p1, p2] = pics;
+  const ss = storySlots(s);
   return (
     <Sec k="about" tone={index % 2 ? "alt" : "paper"} wide>
       <Seen className="abf">
         <div className="abf-top abx-rv">
-          <Eyebrow>{s.eyebrow}</Eyebrow>
+          <Eyebrow slot={ss.eyebrow}>{s.eyebrow}</Eyebrow>
           <SinceStamp c={c} x={x} className="abf-stamp" tone="ink" />
         </div>
-        <p className="abf-statement abx-rv" data-t={tier(s.statement)} style={css({ "--i": 1 })}>{s.statement !== s.title && <span className="abf-qm" aria-hidden="true">&ldquo;</span>}<Emph text={s.statement} n={4} /></p>
+        <p className="abf-statement abx-rv" data-t={tier(s.statement)} style={css({ "--i": 1 })} data-slot={ss.statement}>{s.statement !== s.title && <span className="abf-qm" aria-hidden="true">&ldquo;</span>}<Emph text={s.statement} n={4} /></p>
         <div className={`abf-grid ${p1 ? "" : "abf-solo"}`}>
-          {p1 && <figure className="abf-p1 abx-rv" style={css({ "--i": 1 })}><Parallax className="abm-par" depth={5} range="cover"><Photo src={p1} alt="" sizes="(min-width: 900px) 34vw, 80vw" /></Parallax><button type="button" className="abf-hit" onClick={() => x.zoom(pics, 0, c.name)} aria-label={x.ui("View photo larger", "फ़ोटो बड़ी करके देखें")} /></figure>}
+          {p1 && <figure className="abf-p1 abx-rv" style={css({ "--i": 1 })}><Parallax className="abm-par" depth={5} range="cover"><Photo src={p1} alt="" sizes="(min-width: 900px) 34vw, 80vw" slot="about.0.photo" /></Parallax><button type="button" className="abf-hit" onClick={() => x.zoom(pics, 0, c.name)} aria-label={x.ui("View photo larger", "फ़ोटो बड़ी करके देखें")} /></figure>}
           <div className="abf-text abx-rv" style={css({ "--i": 2 })}>
-            <div className={`adv-body abf-cols ${s.rest.join(" ").length > 480 ? "abf-two" : ""}`}>{s.rest.map((p, i) => <p key={i}>{p}</p>)}</div>
+            <div className={`adv-body abf-cols ${s.rest.join(" ").length > 480 ? "abf-two" : ""}`} data-slot="about.text">{s.rest.map((p, i) => <p key={i}>{p}</p>)}</div>
             <Chips items={c.highlights} x={x} />
           </div>
-          {p2 && <figure className="abf-p2 abx-rv" style={css({ "--i": 3 })}><Parallax className="abm-par" depth={4} range="cover"><Photo src={p2} alt="" sizes="(min-width: 900px) 24vw, 60vw" /></Parallax><button type="button" className="abf-hit" onClick={() => x.zoom(pics, 1, c.name)} aria-label={x.ui("View photo larger", "फ़ोटो बड़ी करके देखें")} /></figure>}
+          {p2 && <figure className="abf-p2 abx-rv" style={css({ "--i": 3 })}><Parallax className="abm-par" depth={4} range="cover"><Photo src={p2} alt="" sizes="(min-width: 900px) 24vw, 60vw" slot="about.1.photo" /></Parallax><button type="button" className="abf-hit" onClick={() => x.zoom(pics, 1, c.name)} aria-label={x.ui("View photo larger", "फ़ोटो बड़ी करके देखें")} /></figure>}
         </div>
       </Seen>
     </Sec>
@@ -261,7 +271,7 @@ export function AboutChapters({ c, x, index }: VariantProps) {
         {pics.length > 0 && (
           <div className="abch-stage" aria-hidden="true">
             <div className="abch-frame">
-              {pics.map((u, i) => <div key={u} className="abch-img" data-on={i === Math.min(cur, pics.length - 1) ? "" : undefined}><Photo src={u} alt="" sizes="(min-width: 900px) 38vw, 0px" /></div>)}
+              {pics.map((u, i) => <div key={u} className="abch-img" data-on={i === Math.min(cur, pics.length - 1) ? "" : undefined}><Photo src={u} alt="" sizes="(min-width: 900px) 38vw, 0px" slot={`about.${i + 1}.photo`} /></div>)}
               <span className="abch-count">{pad2(cur + 1)} <i>/ {pad2(n)}</i></span>
             </div>
             <SinceStamp c={c} x={x} className="abch-stamp" />
@@ -269,16 +279,16 @@ export function AboutChapters({ c, x, index }: VariantProps) {
         )}
         <div className="abch-main">
           <div className="abch-head abx-rv">
-            <Eyebrow>{s.eyebrow}</Eyebrow>
-            <H2 className="mt-3 abch-title">{s.title}</H2>
+            <Eyebrow slot={storySlots(s).eyebrow}>{s.eyebrow}</Eyebrow>
+            <H2 className="mt-3 abch-title" slot="about.title">{s.title}</H2>
           </div>
           <ol ref={ref} className="abch-list">
             {chapters.map((ch, i) => (
               <li key={i} data-ch={i} data-on={i === cur ? "" : undefined} className="abch-item">
-                {pics.length > 0 && <div className="abch-pic"><Photo src={pic(i)} alt="" sizes="(max-width: 899px) 92vw, 0px" /></div>}
+                {pics.length > 0 && <div className="abch-pic"><Photo src={pic(i)} alt="" sizes="(max-width: 899px) 92vw, 0px" slot={`about.${Math.min(i, pics.length - 1) + 1}.photo`} /></div>}
                 <span className="abch-no" aria-hidden="true">{pad2(ch.n)}</span>
-                {ch.lead && <p className="abch-lead" data-t={tier(ch.lead)}>{ch.lead}</p>}
-                {ch.body && <p className="adv-body abch-body">{ch.body}</p>}
+                {ch.lead && <p className="abch-lead" data-t={tier(ch.lead)} data-slot="about.text">{ch.lead}</p>}
+                {ch.body && <p className="adv-body abch-body" data-slot="about.text">{ch.body}</p>}
               </li>
             ))}
           </ol>
@@ -301,18 +311,18 @@ export function AboutFounderLetter({ c, x, index }: VariantProps) {
       <Seen className={`abl ${portrait ? "" : "abl-bare"}`}>
         {portrait && (
           <figure className="abl-who abx-rv">
-            <div className="abl-pic"><Zoom src={portrait} list={[portrait]} x={x} name={o.name} sizes="(min-width: 900px) 30vw, 70vw" /></div>
-            <figcaption className="abl-plate"><b>{x.t(o.name)}</b><span>{o.role}</span></figcaption>
+            <div className="abl-pic"><Zoom src={portrait} list={[portrait]} x={x} name={o.name} sizes="(min-width: 900px) 30vw, 70vw" slot={o.avatar ? "owner.photo" : "about.photo"} /></div>
+            <figcaption className="abl-plate"><b data-slot={o.isPerson ? "owner.name" : "header.name"}>{x.t(o.name)}</b><span data-slot="owner.role">{o.role}</span></figcaption>
             <SinceStamp c={c} x={x} className="abl-stamp" tone="paper" />
           </figure>
         )}
         <article className="abl-letter abx-rv" style={css({ "--i": 2 })}>
-          <Eyebrow>{o.isPerson ? x.ui(`A note from ${o.first}`, `${o.first} की ओर से`) : x.ui("A note from us", "हमारी ओर से")}</Eyebrow>
-          <p className="abl-lead" data-t={tier(s.statement)}><Emph text={s.statement} n={3} /></p>
-          <StoryMore paras={s.rest.slice(0, 4)} x={x} className="abl-text" limit={700} />
-          <p className="abl-sign" aria-label={x.ui(`Signed, ${o.name}`, `${o.name}`)}><span aria-hidden="true">&mdash; {o.isPerson ? o.first : x.t(c.name)}</span></p>
+          <Eyebrow slot="about.kicker">{o.isPerson ? x.ui(`A note from ${o.first}`, `${o.first} की ओर से`) : x.ui("A note from us", "हमारी ओर से")}</Eyebrow>
+          <p className="abl-lead" data-t={tier(s.statement)} data-slot={storySlots(s).statement}><Emph text={s.statement} n={3} /></p>
+          <StoryMore paras={s.rest.slice(0, 4)} x={x} className="abl-text" limit={700} slot="about.text" />
+          <p className="abl-sign" aria-label={x.ui(`Signed, ${o.name}`, `${o.name}`)}><span aria-hidden="true" data-slot={o.isPerson ? "owner.name" : "header.name"}>&mdash; {o.isPerson ? o.first : x.t(c.name)}</span></p>
           <div className="abl-foot">
-            {contact && <Btn href={contact} external onClick={() => x.track("about-owner")}><Icon name="whatsapp" /> {o.isPerson ? x.ui(`Message ${o.first}`, `${o.first} को मैसेज करें`) : x.ui("Message us", "हमें मैसेज करें")}</Btn>}
+            {contact && <Btn href={contact} external onClick={() => x.track("about-owner")} slot="contact.whatsapp"><Icon name="whatsapp" /> {o.isPerson ? x.ui(`Message ${o.first}`, `${o.first} को मैसेज करें`) : x.ui("Message us", "हमें मैसेज करें")}</Btn>}
             <Chips items={c.highlights.slice(0, 3)} x={x} />
           </div>
         </article>
@@ -327,25 +337,26 @@ export function AboutBannerColumns({ c, x, index }: VariantProps) {
   const s = readStory(c, x); if (!s) return null;
   const photo = s.image || storyPics(c, x, 1)[0];
   const list = c.highlights.slice(0, 5);
+  const ss = storySlots(s);
   return (
     <Sec k="about" tone={index % 2 ? "alt" : "paper"} wide>
       <Seen className={`abb ${photo ? "" : "abb-bare"}`}>
         {photo && (
           <div className="abb-banner abx-rv">
-            <Parallax className="abm-par" depth={6} range="cover"><Photo src={photo} alt="" sizes="100vw" /></Parallax>
+            <Parallax className="abm-par" depth={6} range="cover"><Photo src={photo} alt="" sizes="100vw" slot="about.photo" /></Parallax>
             <button type="button" className="abb-hit" onClick={() => x.zoom([photo], 0, c.name)} aria-label={x.ui("View photo larger", "फ़ोटो बड़ी करके देखें")} />
             <SinceStamp c={c} x={x} className="abb-stamp" tone="paper" />
           </div>
         )}
         <div className={`abb-panel abx-rv ${list.length ? "" : "abb-nolist"}`} style={css({ "--i": 2 })}>
           <div className="abb-title">
-            <Eyebrow>{s.eyebrow}</Eyebrow>
-            <h2 className="adv-h2 mt-3 abb-h" data-t={tier(s.statement)}><Emph text={s.statement} /></h2>
+            <Eyebrow slot={ss.eyebrow}>{s.eyebrow}</Eyebrow>
+            <h2 className="adv-h2 mt-3 abb-h" data-t={tier(s.statement)} data-slot={ss.statement}><Emph text={s.statement} /></h2>
           </div>
-          <div className="adv-body abb-text">{s.rest.map((p, i) => <p key={i}>{p}</p>)}</div>
+          <div className="adv-body abb-text" data-slot="about.text">{s.rest.map((p, i) => <p key={i}>{p}</p>)}</div>
           {list.length > 0 && (
             <ol className="abb-list" aria-label={x.ui("Good to know", "जानने लायक बातें")}>
-              {list.map((h, i) => <li key={i}><span aria-hidden="true">{pad2(i + 1)}</span>{x.t(h)}</li>)}
+              {list.map((h, i) => <li key={i} data-slot={`about.${i + 1}.point`}><span aria-hidden="true">{pad2(i + 1)}</span>{x.t(h)}</li>)}
             </ol>
           )}
         </div>

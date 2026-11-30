@@ -84,7 +84,7 @@ export function AboutPage({ c, spec, x, chrome, slot, has, entry }: Props & { en
           <Head eyebrow={x.ui("Why people choose us", "लोग हमें क्यों चुनते हैं")} title={x.ui("What you can count on", "जिन बातों पर भरोसा करें")} />
           <ul className="ab-why">
             {why.slice(0, 6).map((h, k) => (
-              <li key={k}><span className="ab-n" aria-hidden="true">{String(k + 1).padStart(2, "0")}</span><p>{x.t(h)}</p></li>
+              <li key={k}><span className="ab-n" aria-hidden="true">{String(k + 1).padStart(2, "0")}</span><p data-slot={`trust.${k + 1}.item`}>{x.t(h)}</p></li>
             ))}
           </ul>
         </Sec>
@@ -92,11 +92,11 @@ export function AboutPage({ c, spec, x, chrome, slot, has, entry }: Props & { en
       {showOwner && (
         <Sec k="owner" tone={i++ % 2 ? "alt" : "paper"} wide label={x.ui("The person behind it", "आपसे मिलिए")}>
           <div className="ab-owner">
-            <div className="ab-owner-pic"><Photo src={x.card.avatarUrl!} alt={person} sizes="(min-width:900px) 30vw, 70vw" /></div>
+            <div className="ab-owner-pic"><Photo src={x.card.avatarUrl!} alt={person} sizes="(min-width:900px) 30vw, 70vw" slot="owner.photo" /></div>
             <div>
               <p className="kicker">{x.ui("The person behind it", "आपसे मिलिए")}</p>
-              <h2 className="adv-h2 mt-3">{x.t(person)}</h2>
-              {x.card.jobTitle && <p className="adv-lede">{x.t(x.card.jobTitle)}</p>}
+              <h2 className="adv-h2 mt-3" data-slot="owner.name">{x.t(person)}</h2>
+              {x.card.jobTitle && <p className="adv-lede" data-slot="owner.role">{x.t(x.card.jobTitle)}</p>}
               {x.wa && <div className="adv-btn-row" style={{ marginTop: "var(--s5)" }}><Btn href={x.waHref(x.hi ? `नमस्ते ${person}, ` : `Hi ${person}, `)} external onClick={() => x.track("about-owner")}><Icon name="whatsapp" /> {x.ui("Say hello", "नमस्ते कहें")}</Btn></div>}
             </div>
           </div>
@@ -111,7 +111,7 @@ export function AboutPage({ c, spec, x, chrome, slot, has, entry }: Props & { en
           </div>
           <ul className="ab-strip">
             {photos.map((g, k) => (
-              <li key={g.url}><button type="button" onClick={() => x.zoom(photos.map((q) => q.url), k, g.label)} aria-label={g.label || `${x.ui("Photo", "फ़ोटो")} ${k + 1}`}><Photo src={g.url} sizes="(min-width:900px) 18vw, 45vw" /></button></li>
+              <li key={g.url}><button type="button" onClick={() => x.zoom(photos.map((q) => q.url), k, g.label)} aria-label={g.label || `${x.ui("Photo", "फ़ोटो")} ${k + 1}`}><Photo src={g.url} sizes="(min-width:900px) 18vw, 45vw" slot={`gallery.${k + 1}.photo`} /></button></li>
             ))}
           </ul>
         </Sec>
@@ -162,9 +162,9 @@ export function GalleryPage({ c, spec, x, chrome, slot, has, entry }: Props & { 
             {list.map((s, k) => (
               <li key={s.url} style={{ ["--d" as string]: `${Math.min(k, 10) * 40}ms` }}>
                 <button type="button" onClick={() => x.zoom(list.map((q) => q.url), k, s.label)} aria-label={s.label || `${x.ui("Photo", "फ़ोटो")} ${k + 1}`}>
-                  <Pic src={s.url} alt={s.label} className="adv-photo" sizes="(min-width:900px) 25vw, 50vw" />
+                  <Pic src={s.url} alt={s.label} className="adv-photo" sizes="(min-width:900px) 25vw, 50vw" slot={`gallery.${shots.indexOf(s) + 1}.photo`} />
                   {s.video && <PlayMark />}
-                  {s.label && <span className="gl-cap">{x.t(s.label)}</span>}
+                  {s.label && <span className="gl-cap" data-slot={`gallery.${shots.indexOf(s) + 1}.caption`}>{x.t(s.label)}</span>}
                 </button>
               </li>
             ))}
@@ -206,32 +206,33 @@ export function ContactPage({ c, x, chrome, slot, has, entry, page }: Props & { 
           <div className="ct-left">
             {reach.length > 0 && (
               <ul className="ct-reach">
-                {reach.map((l) => {
+                {reach.map((l, k) => {
                   const href = l.type === "whatsapp" ? x.waHref() : linkHref(l.type, l.value);
+                  const name = l.type === "whatsapp" ? "contact.whatsapp" : l.type === "phone" ? "contact.phone" : l.type === "email" ? "contact.email" : `contact.${k + 1}.link`;
                   return (
                     <li key={l.id}>
                       <a href={href} target={l.type === "phone" || l.type === "email" ? undefined : "_blank"} rel="noreferrer" data-wa={l.type === "whatsapp" ? "" : undefined} onClick={() => x.track(`contact-${l.type}`)}>
                         <span className="ct-ic"><LinkIcon type={l.type} className="h-5 w-5" /></span>
-                        <span className="ct-tx"><small>{l.type === "whatsapp" ? x.ui("Fastest reply", "सबसे तेज़ जवाब") : l.type === "phone" ? x.ui("Call us", "कॉल करें") : l.type === "email" ? x.ui("Email", "ईमेल") : x.t(l.label)}</small><b>{l.type === "whatsapp" ? `WhatsApp · ${shownValue(l)}` : shownValue(l)}</b></span>
+                        <span className="ct-tx"><small>{l.type === "whatsapp" ? x.ui("Fastest reply", "सबसे तेज़ जवाब") : l.type === "phone" ? x.ui("Call us", "कॉल करें") : l.type === "email" ? x.ui("Email", "ईमेल") : x.t(l.label)}</small><b data-slot={name}>{l.type === "whatsapp" ? `WhatsApp · ${shownValue(l)}` : shownValue(l)}</b></span>
                         <Icon name="arrow-up-right" />
                       </a>
                     </li>
                   );
                 })}
-                {web && <li><a href={web.value.startsWith("http") ? web.value : `https://${web.value}`} target="_blank" rel="noreferrer"><span className="ct-ic"><Mail size={20} /></span><span className="ct-tx"><small>{x.ui("Website", "वेबसाइट")}</small><b>{web.value.replace(/^https?:\/\//, "")}</b></span><Icon name="arrow-up-right" /></a></li>}
+                {web && <li><a href={web.value.startsWith("http") ? web.value : `https://${web.value}`} target="_blank" rel="noreferrer"><span className="ct-ic"><Mail size={20} /></span><span className="ct-tx"><small>{x.ui("Website", "वेबसाइट")}</small><b data-slot="contact.website">{web.value.replace(/^https?:\/\//, "")}</b></span><Icon name="arrow-up-right" /></a></li>}
               </ul>
             )}
             {v && (v.address || dir) && (
               <div className="ct-card">
                 <p className="kicker">{x.ui("Visit us", "हमसे मिलें")}</p>
-                {v.address && <address>{x.t(v.address)}</address>}
+                {v.address && <address data-slot="visit.address">{x.t(v.address)}</address>}
                 {dir && <Btn kind="ghost" href={dir} external onClick={() => x.track("contact-directions")}><Icon name="directions" /> {x.ui("Get directions", "रास्ता देखें")}</Btn>}
               </div>
             )}
             {v && v.hours.length > 0 && (
               <div className="ct-card">
                 <p className="kicker">{x.ui("Opening hours", "खुलने का समय")}</p>
-                <table className="ct-hours"><tbody>
+                <table className="ct-hours" data-slot="visit.hours"><tbody>
                   {v.hours.map((r, k) => (
                     <tr key={k} data-today={k === todayAt ? "" : undefined}>
                       <th scope="row">{x.t(r.day)}{k === todayAt && <em>{x.ui("Today", "आज")}</em>}</th>
@@ -242,12 +243,12 @@ export function ContactPage({ c, x, chrome, slot, has, entry, page }: Props & { 
               </div>
             )}
             {appt && (appt.note || appt.url) && (
-              <div className="ct-card"><p className="kicker">{x.t(appt.title)}</p>{appt.url ? <AppointmentBlock block={appt} username={x.card.username} theme="var(--accent)" /> : <p className="ct-note">{x.t(appt.note)}</p>}</div>
+              <div className="ct-card"><p className="kicker" data-slot={`block.${blocks.indexOf(appt) + 1}.title`}>{x.t(appt.title)}</p>{appt.url ? <AppointmentBlock block={appt} username={x.card.username} theme="var(--accent)" /> : <p className="ct-note" data-slot={`block.${blocks.indexOf(appt) + 1}.text`}>{x.t(appt.note)}</p>}</div>
             )}
           </div>
           <div className="ct-form">
             <div className="ct-formcard">
-              <h2>{formBlock ? x.t(formBlock.title) : x.ui("Write to us", "हमें लिखिए")}</h2>
+              <h2 data-slot={formBlock ? `block.${blocks.indexOf(formBlock) + 1}.title` : undefined}>{formBlock ? x.t(formBlock.title) : x.ui("Write to us", "हमें लिखिए")}</h2>
               <p>{x.ui("We reply on WhatsApp or phone, whichever you leave.", "हम WhatsApp या फ़ोन पर जवाब देंगे।")}</p>
               <AdvForm x={x} title={formBlock?.title || ""} fields={formBlock?.fields} button={formBlock?.button} note={formBlock?.note} interest={interest} />
             </div>
@@ -258,8 +259,8 @@ export function ContactPage({ c, x, chrome, slot, has, entry, page }: Props & { 
         <section className="ct-map" aria-label={x.ui("Map", "नक्शा")}>
           <div className="adv-wrap adv-wide">
             <div className="ct-mapbox">
-              <iframe title={x.ui(`Map to ${c.name}`, `${c.name} का नक्शा`)} loading="lazy" referrerPolicy="no-referrer-when-downgrade" src={`https://www.google.com/maps?q=${encodeURIComponent(v.address)}&output=embed`} />
-              <a className="ct-pin" href={dir} target="_blank" rel="noreferrer" onClick={() => x.track("contact-map")}><Icon name="pin" /><span>{x.t(v.address)}</span><Icon name="arrow-up-right" /></a>
+              <iframe title={x.ui(`Map to ${c.name}`, `${c.name} का नक्शा`)} loading="lazy" referrerPolicy="no-referrer-when-downgrade" src={`https://www.google.com/maps?q=${encodeURIComponent(v.address)}&output=embed`} data-slot="visit.map" />
+              <a className="ct-pin" href={dir} target="_blank" rel="noreferrer" onClick={() => x.track("contact-map")}><Icon name="pin" /><span data-slot="visit.address">{x.t(v.address)}</span><Icon name="arrow-up-right" /></a>
             </div>
           </div>
         </section>
@@ -284,10 +285,10 @@ export function UpdatesPage({ c, x, chrome, entry, updates }: Pick<Props, "c" | 
           <ul className="up-grid">
             {updates.map((u, k) => (
               <li key={`${k}-${u.url}`} style={{ ["--d" as string]: `${Math.min(k, 8) * 50}ms` }}>
-                <button type="button" className="up-pic" onClick={() => x.zoom(updates.map((q) => q.url), k, u.title)} aria-label={u.title}><Pic src={u.url} alt={u.title} className="adv-photo" sizes="(min-width:900px) 25vw, 50vw" /></button>
+                <button type="button" className="up-pic" onClick={() => x.zoom(updates.map((q) => q.url), k, u.title)} aria-label={u.title}><Pic src={u.url} alt={u.title} className="adv-photo" sizes="(min-width:900px) 25vw, 50vw" slot={`update.${k + 1}.photo`} /></button>
                 <p className="kicker">{dateOf(u.date, x.hi)}</p>
-                <h3>{x.t(u.title)}</h3>
-                {u.caption && <p className="up-cap">{x.t(u.caption)}</p>}
+                <h3 data-slot={`update.${k + 1}.title`}>{x.t(u.title)}</h3>
+                {u.caption && <p className="up-cap" data-slot={`update.${k + 1}.text`}>{x.t(u.caption)}</p>}
                 {x.wa && <a className="btn-link" href={x.waHref(x.hi ? `नमस्ते ${c.name}, इस अपडेट के बारे में: "${u.title}" ` : `Hi ${c.name}, about your update "${u.title}" `)} target="_blank" rel="noreferrer" onClick={() => x.track("update-ask")}><Icon name="whatsapp" /> {x.ui("Ask about this", "इसके बारे में पूछें")}</a>}
               </li>
             ))}
@@ -307,10 +308,12 @@ function Story({ b, x, i, tone }: { b: Extract<CardBlock, { kind: "story" }>; x:
   if (!items.length) return null;
   const t = (s?: string) => ((s ?? "").trim() ? x.t(s!.trim()) : "");
   const delay = (k: number) => ({ transitionDelay: `${Math.min(k, 8) * 90}ms` });
-  const head = b.title.trim() ? <Head title={t(b.title)} lede={t(b.lede)} /> : null;
+  const head = b.title.trim() ? <Head title={t(b.title)} lede={t(b.lede)} part={`block.${i + 1}`} /> : null;
+  // An entry's number is its place in the block's own list (b.items, from 1), not among the ones drawn.
+  const s = (it: (typeof items)[number], f: string) => `block.${i + 1}.${b.items.indexOf(it) + 1}.${f}`;
   if (b.style === "stats") return (
     <Sec k={`b${i}`} tone="ink" label={t(b.title) || "Facts"} className="st-stats-sec">
-      <ul className="st-stats">{items.map((it, k) => <li key={k} data-reveal style={delay(k)}><b>{t(it.tag) || t(it.title)}</b><span>{it.tag ? t(it.title) : t(it.text)}</span></li>)}</ul>
+      <ul className="st-stats">{items.map((it, k) => <li key={k} data-reveal style={delay(k)}><b data-slot={it.tag ? s(it, "tag") : s(it, "item")}>{t(it.tag) || t(it.title)}</b><span data-slot={it.tag ? s(it, "item") : s(it, "text")}>{it.tag ? t(it.title) : t(it.text)}</span></li>)}</ul>
     </Sec>
   );
   if (b.style === "split") {
@@ -318,24 +321,24 @@ function Story({ b, x, i, tone }: { b: Extract<CardBlock, { kind: "story" }>; x:
     return (
       <Sec k={`b${i}`} tone={tone} label={t(b.title)}>{head}
         <div className="st-split">
-          <div className="st-before" data-reveal><span className="st-tag">{t(before.tag) || x.ui("Today", "आज")}</span><b>{t(before.title)}</b>{before.text && <ul>{before.text.split(/\n+/).filter(Boolean).map((l, k) => <li key={k}>{x.t(l)}</li>)}</ul>}</div>
+          <div className="st-before" data-reveal><span className="st-tag" data-slot={before.tag ? s(before, "tag") : undefined}>{t(before.tag) || x.ui("Today", "आज")}</span><b data-slot={s(before, "item")}>{t(before.title)}</b>{before.text && <ul data-slot={s(before, "text")}>{before.text.split(/\n+/).filter(Boolean).map((l, k) => <li key={k}>{x.t(l)}</li>)}</ul>}</div>
           <div className="st-arrow" aria-hidden>→</div>
-          <div className="st-after" data-reveal style={delay(1)}>{after.map((it, k) => <div key={k}><span className="st-tag">{t(it.tag) || x.ui("With us", "हमारे साथ")}</span><b>{t(it.title)}</b>{it.text && <ul>{it.text.split(/\n+/).filter(Boolean).map((l, j) => <li key={j}>{x.t(l)}</li>)}</ul>}</div>)}</div>
+          <div className="st-after" data-reveal style={delay(1)}>{after.map((it, k) => <div key={k}><span className="st-tag" data-slot={it.tag ? s(it, "tag") : undefined}>{t(it.tag) || x.ui("With us", "हमारे साथ")}</span><b data-slot={s(it, "item")}>{t(it.title)}</b>{it.text && <ul data-slot={s(it, "text")}>{it.text.split(/\n+/).filter(Boolean).map((l, j) => <li key={j}>{x.t(l)}</li>)}</ul>}</div>)}</div>
         </div>
       </Sec>
     );
   }
   if (b.style === "flow") return (
     <Sec k={`b${i}`} tone={tone} label={t(b.title)}>{head}
-      <ol className="st-flow" style={{ ["--n" as string]: Math.min(items.length, 5) } as CSSProperties}>{items.map((it, k) => <li key={k} data-reveal style={delay(k)}><span className="st-num">{k + 1}</span>{it.imageUrl && <Pic src={it.imageUrl} alt="" sizes="(min-width: 860px) 20vw, 100vw" />}<b>{t(it.title)}</b>{it.text && <p>{t(it.text)}</p>}</li>)}</ol>
+      <ol className="st-flow" style={{ ["--n" as string]: Math.min(items.length, 5) } as CSSProperties}>{items.map((it, k) => <li key={k} data-reveal style={delay(k)}><span className="st-num">{k + 1}</span>{it.imageUrl && <Pic src={it.imageUrl} alt="" sizes="(min-width: 860px) 20vw, 100vw" slot={s(it, "photo")} />}<b data-slot={s(it, "item")}>{t(it.title)}</b>{it.text && <p data-slot={s(it, "text")}>{t(it.text)}</p>}</li>)}</ol>
     </Sec>
   );
   return (
     <Sec k={`b${i}`} tone={tone} wide label={t(b.title)}>{head}
       <ul className="st-bento" data-n={items.length}>{items.map((it, k) => (
         <li key={k} data-reveal style={delay(k)} className={it.imageUrl ? "has-pic" : ""}>
-          {it.imageUrl && <Pic src={it.imageUrl} alt="" sizes="(min-width: 860px) 60vw, 100vw" />}
-          <div className="st-copy">{it.tag && <span className="st-tag">{t(it.tag)}</span>}<b>{t(it.title)}</b>{it.text && <p>{t(it.text)}</p>}</div>
+          {it.imageUrl && <Pic src={it.imageUrl} alt="" sizes="(min-width: 860px) 60vw, 100vw" slot={s(k, "photo")} />}
+          <div className="st-copy">{it.tag && <span className="st-tag" data-slot={s(it, "tag")}>{t(it.tag)}</span>}<b data-slot={s(it, "item")}>{t(it.title)}</b>{it.text && <p data-slot={s(it, "text")}>{t(it.text)}</p>}</div>
         </li>
       ))}</ul>
     </Sec>
@@ -356,7 +359,7 @@ function Albums({ b, x, i, tone, title }: { b: Extract<CardBlock, { kind: "galle
   const count = (n: number) => (x.hi ? `${n} फ़ोटो` : `${n} ${n === 1 ? "photo" : "photos"}`);
   return (
     <Sec k={`b${i}`} tone={tone} wide label={head}>
-      <Head title={head} />
+      <Head title={head} part={title ? `block.${i + 1}` : undefined} />
       {albums.length > 1 && (
         <nav className="cg-chips gl-albums" aria-label={x.ui("Albums", "एल्बम")}>
           {albums.map((a, n) => <a key={a.key || "more"} href={`#${idOf(n)}`}>{a.name} <small>{a.items.length}</small></a>)}
@@ -364,14 +367,14 @@ function Albums({ b, x, i, tone, title }: { b: Extract<CardBlock, { kind: "galle
       )}
       {albums.map((a, n) => (
         <div key={a.key || "more"} id={idOf(n)} className="gl-album">
-          <h3 className="gl-album-h"><span>{a.name}</span> <small>{count(a.items.length)}</small></h3>
+          <h3 className="gl-album-h"><span data-slot={a.key ? `block.${i + 1}.${n + 1}.item` : undefined}>{a.name}</span> <small>{count(a.items.length)}</small></h3>
           <ul className="gl-grid" data-mode="grid">
             {a.items.map((g, k) => (
               <li key={g.url}>
                 <button type="button" onClick={() => x.zoom(a.items.map((q) => q.url), k, g.label || a.name)} aria-label={g.label || `${a.name} ${k + 1}`}>
-                  <Pic src={g.url} alt={g.label || a.name} className="adv-photo" sizes="(min-width:900px) 25vw, 50vw" />
+                  <Pic src={g.url} alt={g.label || a.name} className="adv-photo" sizes="(min-width:900px) 25vw, 50vw" slot={`block.${i + 1}.${n + 1}.${k + 1}.photo`} />
                   {g.video && <PlayMark />}
-                  {g.label && <span className="gl-cap">{x.t(g.label)}</span>}
+                  {g.label && <span className="gl-cap" data-slot={`block.${i + 1}.${n + 1}.${k + 1}.caption`}>{x.t(g.label)}</span>}
                 </button>
               </li>
             ))}
@@ -403,21 +406,23 @@ const pointsLook = (v: string | undefined, i: number) => POINTS_ORDER[(POINTS_OR
 export function Block({ b, x, c, i, v }: { b: CardBlock; x: AdvCtxPlus; c: SiteContent; i: number; v?: string }): ReactNode {
   const tone = i % 2 ? "alt" : "paper";
   const title = (s?: string) => (s ?? "").trim() ? x.t(s!.trim()) : "";
+  const P = `block.${i + 1}`;
+  const S = (k: number, f: string) => `${P}.${k + 1}.${f}`;
   switch (b.kind) {
-    case "about": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head title={title(b.title)} /><div className="adv-body gb-prose">{(b.body ?? "").split(/\n+/).filter(Boolean).map((p, k) => <p key={k}>{x.t(p)}</p>)}</div></Sec>;
+    case "about": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head part={P} title={title(b.title)} /><div className="adv-body gb-prose" data-slot={`${P}.text`}>{(b.body ?? "").split(/\n+/).filter(Boolean).map((p, k) => <p key={k}>{x.t(p)}</p>)}</div></Sec>;
     case "highlights": {
       // Filler out, and nothing an earlier list on this page already said ("Our commitment" then "Why choose us"); too few left → no section.
       const pts = pagePointsOnce(c, `b${i}:${b.id ?? ""}`, b.items.filter(Boolean));
       if (pts.length < 2) return null;
-      return <Sec k={`b${i}`} tone={tone} wide className="gb-hl" label={title(b.title)}><Head title={title(b.title)} /><ul className="gb-ticks" data-v={pointsLook(v, i)}>{pts.map((t, k) => <li key={k}><span aria-hidden="true"><Icon name="check" size={15} strokeWidth={2} /></span>{x.t(t.replace(/^[^\p{L}\p{N}]+/u, ""))}</li>)}</ul></Sec>;
+      return <Sec k={`b${i}`} tone={tone} wide className="gb-hl" label={title(b.title)}><Head part={P} title={title(b.title)} /><ul className="gb-ticks" data-v={pointsLook(v, i)}>{pts.map((t, k) => <li key={k} data-slot={S(k, "item")}><span aria-hidden="true"><Icon name="check" size={15} strokeWidth={2} /></span>{x.t(t.replace(/^[^\p{L}\p{N}]+/u, ""))}</li>)}</ul></Sec>;
     }
     case "services": {
       const steps = /^\s*1[.)]\s/.test(b.items[0]?.name ?? "");
       return (
         <Sec k={`b${i}`} tone={tone} label={title(b.title)}>
-          <Head title={title(b.title)} />
+          <Head part={P} title={title(b.title)} />
           <ol className={steps ? "gb-steps" : "gb-cards"}>
-            {b.items.filter((s) => s.name?.trim()).map((s, k) => <li key={k}><b>{x.t(s.name.replace(/^\s*\d+[.)]\s*/, ""))}</b>{s.desc && <p>{x.t(s.desc)}</p>}</li>)}
+            {b.items.filter((s) => s.name?.trim()).map((s, k) => <li key={k}><b data-slot={S(b.items.indexOf(s), "item")}>{x.t(s.name.replace(/^\s*\d+[.)]\s*/, ""))}</b>{s.desc && <p data-slot={S(b.items.indexOf(s), "text")}>{x.t(s.desc)}</p>}</li>)}
           </ol>
         </Sec>
       );
@@ -426,27 +431,27 @@ export function Block({ b, x, c, i, v }: { b: CardBlock; x: AdvCtxPlus; c: SiteC
       const imgs = b.kind === "gallery" ? b.images.filter((q) => q.url).map((q) => ({ url: q.url!, label: q.label })) : b.images.filter((q) => q.url).map((q) => ({ url: q.url, label: q.caption ?? "" }));
       if (!imgs.length) return null;
       if (b.kind === "gallery" && b.images.some((q) => q.url && (q.group ?? "").trim())) return <Albums b={b} x={x} i={i} tone={tone} title={title(b.title)} />;
-      return <Sec k={`b${i}`} tone={tone} wide label={title(b.title)}><Head title={title(b.title)} /><ul className="gl-grid" data-mode="grid">{imgs.map((g, k) => <li key={g.url}><button type="button" onClick={() => x.zoom(imgs.map((q) => q.url), k, g.label)} aria-label={g.label || `${x.ui("Photo", "फ़ोटो")} ${k + 1}`}><Pic src={g.url} alt={g.label ?? ""} className="adv-photo" sizes="(min-width:900px) 25vw, 50vw" /></button></li>)}</ul></Sec>;
+      return <Sec k={`b${i}`} tone={tone} wide label={title(b.title)}><Head part={P} title={title(b.title)} /><ul className="gl-grid" data-mode="grid">{imgs.map((g, k) => <li key={g.url}><button type="button" onClick={() => x.zoom(imgs.map((q) => q.url), k, g.label)} aria-label={g.label || `${x.ui("Photo", "फ़ोटो")} ${k + 1}`}><Pic src={g.url} alt={g.label ?? ""} className="adv-photo" sizes="(min-width:900px) 25vw, 50vw" slot={S(k, "photo")} /></button></li>)}</ul></Sec>;
     }
-    case "testimonials": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head title={title(b.title)} /><ul className="gb-quotes">{b.items.filter((q) => q.text?.trim()).map((q, k) => <li key={k}><Stars n={q.rating} /><blockquote>{x.t(q.text)}</blockquote><cite>{q.name}</cite></li>)}</ul></Sec>;
-    case "faq": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head title={title(b.title)} /><div className="gb-faq">{b.items.filter((q) => q.q?.trim() && q.a?.trim()).map((q, k) => <details key={k}><summary>{x.t(q.q)}</summary><p>{x.t(q.a)}</p></details>)}</div></Sec>;
-    case "offer": return <Sec k={`b${i}`} tone="ink" label={title(b.title)}><Head title={title(b.title) || x.ui("Offer", "ऑफ़र")} lede={x.t(b.text)} />{b.code && <p className="gb-code">{x.ui("Use code", "कोड")} <b>{b.code}</b></p>}{x.wa && <Btn href={x.waHref(b.title || b.text)} external><Icon name="whatsapp" /> {x.ui("Get this offer", "यह ऑफ़र पाएँ")}</Btn>}</Sec>;
-    case "table": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head title={title(b.title)} /><div className="gb-table"><table><thead><tr>{b.columns.map((col, k) => <th key={k} scope="col">{x.t(col)}</th>)}</tr></thead><tbody>{b.rows.map((r, k) => <tr key={k}>{r.map((cell, j) => <td key={j} data-hl={b.highlight === j ? "" : undefined}>{x.t(cell)}</td>)}</tr>)}</tbody></table></div>{b.note && <p className="adv-lede">{x.t(b.note)}</p>}</Sec>;
-    case "form": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><div className="gb-form"><Head title={title(b.title)} /><AdvForm x={x} title={b.title} fields={b.fields} button={b.button} note={b.note} /></div></Sec>;
-    case "appointment": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head title={title(b.title)} lede={x.t(b.note)} />{x.wa && <Btn href={x.waHref(x.hi ? `नमस्ते ${c.name}, मैं अपॉइंटमेंट लेना चाहता/चाहती हूँ। ` : `Hi ${c.name}, I'd like to book an appointment. `)} external><Icon name="calendar" /> {x.ui("Book on WhatsApp", "WhatsApp पर बुक करें")}</Btn>}</Sec>;
+    case "testimonials": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head part={P} title={title(b.title)} /><ul className="gb-quotes">{b.items.filter((q) => q.text?.trim()).map((q, k) => <li key={k}><Stars n={q.rating} /><blockquote data-slot={S(b.items.indexOf(q), "text")}>{x.t(q.text)}</blockquote><cite data-slot={S(b.items.indexOf(q), "item")}>{q.name}</cite></li>)}</ul></Sec>;
+    case "faq": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head part={P} title={title(b.title)} /><div className="gb-faq">{b.items.filter((q) => q.q?.trim() && q.a?.trim()).map((q, k) => <details key={k}><summary data-slot={S(b.items.indexOf(q), "item")}>{x.t(q.q)}</summary><p data-slot={S(b.items.indexOf(q), "text")}>{x.t(q.a)}</p></details>)}</div></Sec>;
+    case "offer": return <Sec k={`b${i}`} tone="ink" label={title(b.title)}><Head part={P} title={title(b.title) || x.ui("Offer", "ऑफ़र")} lede={x.t(b.text)} />{b.code && <p className="gb-code">{x.ui("Use code", "कोड")} <b data-slot={`${P}.1.item`}>{b.code}</b></p>}{x.wa && <Btn href={x.waHref(b.title || b.text)} external><Icon name="whatsapp" /> {x.ui("Get this offer", "यह ऑफ़र पाएँ")}</Btn>}</Sec>;
+    case "table": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head part={P} title={title(b.title)} /><div className="gb-table"><table><thead><tr>{b.columns.map((col, k) => <th key={k} scope="col" data-slot={`${P}.0.${k + 1}.item`}>{x.t(col)}</th>)}</tr></thead><tbody>{b.rows.map((r, k) => <tr key={k}>{r.map((cell, j) => <td key={j} data-hl={b.highlight === j ? "" : undefined} data-slot={`${P}.${k + 1}.${j + 1}.item`}>{x.t(cell)}</td>)}</tr>)}</tbody></table></div>{b.note && <p className="adv-lede" data-slot={`${P}.text`}>{x.t(b.note)}</p>}</Sec>;
+    case "form": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><div className="gb-form"><Head part={P} title={title(b.title)} /><AdvForm x={x} title={b.title} fields={b.fields} button={b.button} note={b.note} /></div></Sec>;
+    case "appointment": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head part={P} title={title(b.title)} lede={x.t(b.note)} />{x.wa && <Btn href={x.waHref(x.hi ? `नमस्ते ${c.name}, मैं अपॉइंटमेंट लेना चाहता/चाहती हूँ। ` : `Hi ${c.name}, I'd like to book an appointment. `)} external><Icon name="calendar" /> {x.ui("Book on WhatsApp", "WhatsApp पर बुक करें")}</Btn>}</Sec>;
     // A row may carry its hours inside the day ("Mon–Sat 10am–8pm", time empty): a real row, as isEmptyBlock counts it — dropping it
     // drew the heading over an empty table (engine test bench, 30 Nov 2026: "Enquiry timings" on the Join page).
     case "hours": {
       const rows = b.rows.filter((r) => (r.day ?? "").trim() && ((r.time ?? "").trim() || /\d/.test(r.day)));
       if (!rows.length) return null;
-      return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head title={title(b.title)} /><table className="ct-hours gb-hours"><tbody>{rows.map((r, k) => ((r.time ?? "").trim()
+      return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head part={P} title={title(b.title)} /><table className="ct-hours gb-hours" data-slot={`${P}.hours`}><tbody>{rows.map((r, k) => ((r.time ?? "").trim()
         ? <tr key={k}><th scope="row">{x.t(r.day)}</th><td>{x.t(r.time)}</td></tr>
         : <tr key={k}><td colSpan={2}>{x.t(r.day)}</td></tr>))}</tbody></table></Sec>;
     }
-    case "location": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head title={title(b.title)} />{b.address && <address className="gb-addr">{x.t(b.address)}</address>}{(b.mapUrl || b.address) && <Btn kind="ghost" href={b.mapUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(b.address)}`} external><Icon name="directions" /> {x.ui("Get directions", "रास्ता देखें")}</Btn>}</Sec>;
-    case "compare": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head title={title(b.title)} /><div className="gb-table"><table><thead><tr><th scope="col" /><th scope="col">{x.t(b.leftLabel)}</th><th scope="col">{x.t(b.rightLabel)}</th></tr></thead><tbody>{b.rows.map((r, k) => <tr key={k}><th scope="row">{x.t(r.feature)}</th><td>{x.t(r.left)}</td><td>{x.t(r.right)}</td></tr>)}</tbody></table></div></Sec>;
+    case "location": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head part={P} title={title(b.title)} />{b.address && <address className="gb-addr" data-slot={`${P}.address`}>{x.t(b.address)}</address>}{(b.mapUrl || b.address) && <Btn kind="ghost" href={b.mapUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(b.address)}`} external><Icon name="directions" /> {x.ui("Get directions", "रास्ता देखें")}</Btn>}</Sec>;
+    case "compare": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head part={P} title={title(b.title)} /><div className="gb-table"><table><thead><tr><th scope="col" /><th scope="col" data-slot={`${P}.0.2.item`}>{x.t(b.leftLabel)}</th><th scope="col" data-slot={`${P}.0.3.item`}>{x.t(b.rightLabel)}</th></tr></thead><tbody>{b.rows.map((r, k) => <tr key={k}><th scope="row" data-slot={`${P}.${k + 1}.1.item`}>{x.t(r.feature)}</th><td data-slot={`${P}.${k + 1}.2.item`}>{x.t(r.left)}</td><td data-slot={`${P}.${k + 1}.3.item`}>{x.t(r.right)}</td></tr>)}</tbody></table></div></Sec>;
     case "story": return <Story b={b} x={x} i={i} tone={tone} />;
-    case "showcase": return <Sec k={`b${i}`} tone={tone} wide label={title(b.title)}><Head title={title(b.title)} /><ul className="gb-show">{b.items.filter((s) => s.imageUrl).map((s, k) => <li key={k}><div><Photo src={s.imageUrl} alt={s.label} sizes="(min-width:900px) 30vw, 90vw" /></div><b>{x.t(s.label)}</b>{s.sub && <span>{x.t(s.sub)}</span>}</li>)}</ul></Sec>;
+    case "showcase": return <Sec k={`b${i}`} tone={tone} wide label={title(b.title)}><Head part={P} title={title(b.title)} /><ul className="gb-show">{b.items.filter((s) => s.imageUrl).map((s, k) => <li key={k}><div><Photo src={s.imageUrl} alt={s.label} sizes="(min-width:900px) 30vw, 90vw" slot={S(b.items.indexOf(s), "photo")} /></div><b data-slot={S(b.items.indexOf(s), "item")}>{x.t(s.label)}</b>{s.sub && <span data-slot={S(b.items.indexOf(s), "caption")}>{x.t(s.sub)}</span>}</li>)}</ul></Sec>;
     // The parts a page of the owner's may hold anywhere now (19 Nov 2026: every page draws its own sections, in the owner's order).
     case "video": {
       const id = youtubeId(b.url ?? "");
@@ -455,12 +460,12 @@ export function Block({ b, x, c, i, v }: { b: CardBlock; x: AdvCtxPlus; c: SiteC
       if (!src && !/^(https?:\/\/|\/)[^\s]+\.(mp4|webm)(\?|$)/i.test(b.url ?? "")) return null;
       return (
         <Sec k={`b${i}`} tone={tone} label={title(b.title)}>
-          <Head title={title(b.title)} />
-          <div style={{ position: "relative", aspectRatio: "16/9", borderRadius: "var(--r-card)", overflow: "hidden", background: "#000" }}>
+          <Head part={P} title={title(b.title)} />
+          <div style={{ position: "relative", aspectRatio: "16/9", borderRadius: "var(--r-card)", overflow: "hidden", background: "#000" }} data-slot={`${P}.video`}>
             {src ? <iframe src={src} title={title(b.title) || x.ui("Video", "वीडियो")} loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0 }} />
               : <video src={/#t=/.test(b.url ?? "") ? b.url : `${b.url}#t=0.5`} poster={videoPoster(b.url ?? "", b.posterUrl, c.photos[0])} controls playsInline preload="metadata" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />}
           </div>
-          {(b.caption ?? "").trim() && <p className="adv-body" style={{ marginTop: "var(--s3)" }}>{x.t(b.caption.trim())}</p>}
+          {(b.caption ?? "").trim() && <p className="adv-body" style={{ marginTop: "var(--s3)" }} data-slot={`${P}.text`}>{x.t(b.caption.trim())}</p>}
         </Sec>
       );
     }
@@ -470,18 +475,18 @@ export function Block({ b, x, c, i, v }: { b: CardBlock; x: AdvCtxPlus; c: SiteC
       // (seen on a live site, 24 Nov 2026: a lone "See all services" in a big black strip).
       if (href && !(b.title ?? "").trim() && !(b.body ?? "").trim()) return (
         <div data-reveal className="adv-wrap gb-lonebtn">
-          <Btn href={/^#/.test(href) ? (x.hrefFor?.(href.slice(1)) ?? href) : href} external={/^https?:/i.test(href)}>{x.t((b.joinLabel ?? "").trim() || x.ui("Open", "खोलें"))}</Btn>
+          <Btn href={/^#/.test(href) ? (x.hrefFor?.(href.slice(1)) ?? href) : href} external={/^https?:/i.test(href)} slot={`${P}.action`}>{x.t((b.joinLabel ?? "").trim() || x.ui("Open", "खोलें"))}</Btn>
         </div>
       );
       return (
         <Sec k={`b${i}`} tone="ink" label={title(b.title)}>
-          <Head title={title(b.title)} lede={(b.body ?? "").trim() ? x.t(b.body!.trim()) : undefined} />
-          {href && <Btn href={/^#/.test(href) ? (x.hrefFor?.(href.slice(1)) ?? href) : href} external={/^https?:/i.test(href)}>{x.t((b.joinLabel ?? "").trim() || x.ui("Open", "खोलें"))}</Btn>}
+          <Head part={P} title={title(b.title)} lede={(b.body ?? "").trim() ? x.t(b.body!.trim()) : undefined} />
+          {href && <Btn href={/^#/.test(href) ? (x.hrefFor?.(href.slice(1)) ?? href) : href} external={/^https?:/i.test(href)} slot={`${P}.action`}>{x.t((b.joinLabel ?? "").trim() || x.ui("Open", "खोलें"))}</Btn>}
         </Sec>
       );
     }
-    case "pdf": return (b.fileUrl ?? "").trim() ? <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head title={title(b.title)} lede={(b.hint ?? "").trim() ? x.t(b.hint!.trim()) : undefined} /><Btn href={b.fileUrl!} external>{x.t((b.fileLabel ?? "").trim() || x.ui("Open the file", "फ़ाइल खोलें"))}</Btn></Sec> : null;
-    case "contact": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><div className="gb-form"><Head title={title(b.title) || x.ui("Send us a message", "हमें संदेश भेजें")} lede={(b.note ?? "").trim() ? x.t(b.note!.trim()) : undefined} /><AdvForm x={x} title={b.title || x.ui("Send us a message", "हमें संदेश भेजें")} /></div></Sec>;
+    case "pdf": return (b.fileUrl ?? "").trim() ? <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head part={P} title={title(b.title)} lede={(b.hint ?? "").trim() ? x.t(b.hint!.trim()) : undefined} /><Btn href={b.fileUrl!} external slot={`${P}.action`}>{x.t((b.fileLabel ?? "").trim() || x.ui("Open the file", "फ़ाइल खोलें"))}</Btn></Sec> : null;
+    case "contact": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><div className="gb-form"><Head part={P} title={title(b.title) || x.ui("Send us a message", "हमें संदेश भेजें")} lede={(b.note ?? "").trim() ? x.t(b.note!.trim()) : undefined} /><AdvForm x={x} title={b.title || x.ui("Send us a message", "हमें संदेश भेजें")} /></div></Sec>;
     default: return null;
   }
 }

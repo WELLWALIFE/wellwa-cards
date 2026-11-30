@@ -39,7 +39,7 @@ export function GalleryScrapbook({ c, x }: VariantProps) {
   return (
     <Sec k="gallery" tone="alt" wide className="gsb-sec">
       <div className="gsb-top">
-        <Head eyebrow={x.ui("Gallery", "फ़ोटो")} title={x.ui("Moments, framed", "कुछ यादगार पल")} />
+        <Head part="gallery" eyebrow={x.ui("Gallery", "फ़ोटो")} title={x.ui("Moments, framed", "कुछ यादगार पल")} />
         <p className="gsb-count" aria-hidden="true"><b>{pad2(fr.length)}</b> {x.ui("prints", "फ़ोटो")}</p>
       </div>
       <div className="gsb-board" data-cols={fr.length % 4 === 0 || fr.length > 6 ? 4 : 3} style={css({ "--cols": fr.length % 4 === 0 || fr.length > 6 ? 4 : 3 })}>
@@ -51,9 +51,9 @@ export function GalleryScrapbook({ c, x }: VariantProps) {
                 type="button" className="gsb-btn" onClick={() => { x.track("gallery-zoom"); x.zoom(urls, i, cap || c.name); }}
                 aria-label={cap || x.ui(`Open photo ${i + 1} of ${urls.length}`, `फ़ोटो ${i + 1} / ${urls.length} खोलें`)}
               >
-                <span className="gsb-ph"><Photo src={f.url} alt="" sizes="(min-width:1200px) 24vw, (min-width:768px) 32vw, 48vw" /></span>
+                <span className="gsb-ph"><Photo src={f.url} alt="" sizes="(min-width:1200px) 24vw, (min-width:768px) 32vw, 48vw" slot={`gallery.${i + 1}.photo`} /></span>
               </button>
-              <figcaption><b>{pad2(i + 1)}</b>{cap && <span>{cap}</span>}</figcaption>
+              <figcaption><b>{pad2(i + 1)}</b>{cap && <span data-slot={`gallery.${i + 1}.caption`}>{cap}</span>}</figcaption>
             </figure>
           );
         })}
@@ -73,7 +73,7 @@ export function GalleryRooms({ c, x, index }: VariantProps) {
   const rest = all.length - shown.length;
   return (
     <Sec k="gallery" tone={index % 2 ? "alt" : "paper"} wide className="grm-sec">
-      <div className="grm-head"><Head eyebrow={x.ui("The space", "हमारी जगह")} title={x.ui("A look around", "एक नज़र, चारों ओर")} /></div>
+      <div className="grm-head"><Head part="gallery" eyebrow={x.ui("The space", "हमारी जगह")} title={x.ui("A look around", "एक नज़र, चारों ओर")} /></div>
       <ul className="grm" data-n={shown.length} data-big={big ? "" : undefined}>
         {shown.map((f, i) => {
           const cap = f.label ? x.t(f.label) : "";
@@ -84,8 +84,8 @@ export function GalleryRooms({ c, x, index }: VariantProps) {
                 type="button" className="grm-btn" onClick={() => { x.track("gallery-zoom"); x.zoom(urls, i, cap || c.name); }}
                 aria-label={last ? x.ui(`Open photo ${i + 1} of ${urls.length}: see all`, `फ़ोटो ${i + 1} / ${urls.length}: सब देखें`) : cap || x.ui(`Open photo ${i + 1} of ${urls.length}`, `फ़ोटो ${i + 1} / ${urls.length} खोलें`)}
               >
-                <span className="grm-ph"><Photo src={f.url} alt="" sizes={big && i === 0 ? "(min-width:900px) 50vw, 100vw" : "(min-width:900px) 25vw, 50vw"} />{last && <span className="grm-more" aria-hidden="true">+{rest + 1}</span>}</span>
-                <span className="grm-cap"><i aria-hidden="true">({pad2(i + 1)})</i><span>{cap}</span><Icon name="arrow-up-right" size={16} /></span>
+                <span className="grm-ph"><Photo src={f.url} alt="" sizes={big && i === 0 ? "(min-width:900px) 50vw, 100vw" : "(min-width:900px) 25vw, 50vw"} slot={`gallery.${i + 1}.photo`} />{last && <span className="grm-more" aria-hidden="true">+{rest + 1}</span>}</span>
+                <span className="grm-cap"><i aria-hidden="true">({pad2(i + 1)})</i><span data-slot={`gallery.${i + 1}.caption`}>{cap}</span><Icon name="arrow-up-right" size={16} /></span>
               </button>
             </li>
           );
@@ -157,7 +157,7 @@ export function GalleryReel({ c, x }: VariantProps) {
     <section ref={sec} id="adv-gallery" data-sec="gallery" data-tone="ink" data-reveal className="adv-sec hero-dark grl">
       <div className="grl-stage">
         <div className="adv-wrap adv-wide grl-top">
-          <Head eyebrow={x.ui("Gallery", "फ़ोटो")} title={x.ui("Take a closer look", "ज़रा क़रीब से देखें")} />
+          <Head part="gallery" eyebrow={x.ui("Gallery", "फ़ोटो")} title={x.ui("Take a closer look", "ज़रा क़रीब से देखें")} />
           <p className="grl-count" aria-hidden="true"><b ref={cnt}>01</b><i>/ {pad2(n)}</i></p>
         </div>
         <div className="grl-view" tabIndex={0} role="region" aria-label={x.ui("Photo reel", "फ़ोटो रील")}>
@@ -197,7 +197,7 @@ export function GalleryStage({ c, x, index }: VariantProps) {
   return (
     <Sec k="gallery" tone={index % 2 ? "alt" : "paper"} wide>
       <div className="gst-top">
-        <Head eyebrow={x.ui("Gallery", "फ़ोटो")} title={x.ui("A closer look", "ज़रा क़रीब से")} />
+        <Head part="gallery" eyebrow={x.ui("Gallery", "फ़ोटो")} title={x.ui("A closer look", "ज़रा क़रीब से")} />
         <div className="gst-ctl">
           <button type="button" className="gx-round" data-flip="" onClick={() => go(cur - 1)} aria-label={x.ui("Previous photo", "पिछली फ़ोटो")}><Icon name="arrow-right" size={18} /></button>
           <button type="button" className="gx-round" onClick={() => go(cur + 1)} aria-label={x.ui("Next photo", "अगली फ़ोटो")}><Icon name="arrow-right" size={18} /></button>
@@ -208,9 +208,9 @@ export function GalleryStage({ c, x, index }: VariantProps) {
           type="button" className="gst-stage" key={f.url} onClick={() => { x.track("gallery-zoom"); x.zoom(urls, cur, cap || c.name); }}
           aria-label={x.ui(`Photo ${cur + 1} of ${n}: view larger`, `फ़ोटो ${cur + 1} / ${n}: बड़ी करके देखें`)}
         >
-          <Photo src={f.url} alt="" sizes="(min-width:1200px) 1100px, 100vw" eager={cur === 0} />
+          <Photo src={f.url} alt="" sizes="(min-width:1200px) 1100px, 100vw" eager={cur === 0} slot={`gallery.${cur + 1}.photo`} />
           <span className="gst-no" aria-hidden="true">{pad2(cur + 1)} <i>/ {pad2(n)}</i></span>
-          {cap && <span className="gst-cap">{cap}</span>}
+          {cap && <span className="gst-cap" data-slot={`gallery.${cur + 1}.caption`}>{cap}</span>}
         </button>
         <div ref={rail} className="gst-rail" role="tablist" aria-label={x.ui("Choose a photo", "फ़ोटो चुनें")}>
           {fr.map((q, i) => (
@@ -218,7 +218,7 @@ export function GalleryStage({ c, x, index }: VariantProps) {
               key={q.url} type="button" role="tab" id={`${uid}-${i}`} aria-selected={i === cur} tabIndex={i === cur ? 0 : -1}
               className="gst-thumb" onClick={() => go(i)} aria-label={q.label ? x.t(q.label) : x.ui(`Photo ${i + 1}`, `फ़ोटो ${i + 1}`)}
             >
-              <Photo src={q.url} alt="" sizes="120px" />
+              <Photo src={q.url} alt="" sizes="120px" slot={`gallery.${i + 1}.photo`} />
             </button>
           ))}
         </div>
@@ -239,7 +239,7 @@ export function ProofReceipt({ c, x, index }: VariantProps) {
     <Sec k="proof" tone={index % 2 ? "alt" : "paper"} wide className="rcp-sec">
       <div className="rcp">
         <div className="rcp-words">
-          <Head eyebrow={x.ui("Reviews", "रिव्यू")} title={x.ui("Itemised, and happy to show it", "पर्ची में सब दर्ज, और हमें गर्व है")} />
+          <Head part="proof" eyebrow={x.ui("Reviews", "रिव्यू")} title={x.ui("Itemised, and happy to show it", "पर्ची में सब दर्ज, और हमें गर्व है")} />
           <AvgLine r={r} x={x} />
           {x.wa && <p className="rcp-cta"><Btn kind="ghost" href={x.waHref(x.hi ? `नमस्ते ${c.name}, मैं अपना अनुभव बताना चाहता हूँ` : `Hi ${c.name}, I'd like to share my experience`)} external onClick={() => x.track("proof-share")}><Icon name="whatsapp" /> {x.ui("Share your experience", "अपना अनुभव बताएँ")}</Btn></p>}
         </div>
@@ -253,13 +253,13 @@ export function ProofReceipt({ c, x, index }: VariantProps) {
               <ol className="rcp-lines">
                 {items.map((q, i) => (
                   <li key={i}>
-                    <div className="rcp-row"><span>{pad2(i + 1)} {q.name ? x.t(q.name) : x.ui("Customer", "ग्राहक")}</span><Stars n={q.rating} size={12} /></div>
-                    <p>{x.t(q.text)}</p>
+                    <div className="rcp-row"><span data-slot={`review.${i + 1}.name`}>{pad2(i + 1)} {q.name ? x.t(q.name) : x.ui("Customer", "ग्राहक")}</span><Stars n={q.rating} size={12} /></div>
+                    <p data-slot={`review.${i + 1}.text`}>{x.t(q.text)}</p>
                   </li>
                 ))}
               </ol>
               <hr className="rcp-dash" />
-              {r.rated >= 1 && <p className="rcp-total"><span>{x.ui("AVERAGE", "औसत")}</span><b>{r.avg.toFixed(1)} / 5</b></p>}
+              {r.rated >= 1 && <p className="rcp-total" data-slot="proof.lede"><span>{x.ui("AVERAGE", "औसत")}</span><b>{r.avg.toFixed(1)} / 5</b></p>}
               <p className="rcp-meta"><span>{x.ui("REVIEWS", "रिव्यू")}</span><span>{r.total}</span></p>
               <p className="rcp-thanks">{x.ui("THANK YOU - PLEASE VISIT AGAIN", "धन्यवाद - फिर पधारें")}</p>
               <i className="rcp-bars" aria-hidden="true" />
@@ -283,14 +283,14 @@ export function ProofMarquee({ c, x, index }: VariantProps) {
   const card = (q: (typeof list)[number], k: string) => (
     <figure key={k} className="adv-card prm-card">
       <Stars n={q.rating} />
-      <blockquote>{x.t(q.text)}</blockquote>
-      {q.name && <figcaption><Mono name={q.name} /><span>{x.t(q.name)}</span></figcaption>}
+      <blockquote data-slot={`review.${list.indexOf(q) + 1}.text`}>{x.t(q.text)}</blockquote>
+      {q.name && <figcaption><Mono name={q.name} /><span data-slot={`review.${list.indexOf(q) + 1}.name`}>{x.t(q.name)}</span></figcaption>}
     </figure>
   );
   return (
     <section id="adv-proof" data-sec="proof" data-tone={index % 2 ? "alt" : "paper"} data-reveal className="adv-sec prm">
       <div className="adv-wrap adv-wide prf-top">
-        <Head eyebrow={x.ui("Reviews", "रिव्यू")} title={x.ui("People keep saying it", "लोग यही कहते हैं")} />
+        <Head part="proof" eyebrow={x.ui("Reviews", "रिव्यू")} title={x.ui("People keep saying it", "लोग यही कहते हैं")} />
         <AvgLine r={r} x={x} />
       </div>
       {list.length < 3 ? (
@@ -328,15 +328,15 @@ export function ProofSpotlight({ c, x }: VariantProps) {
     <Sec k="proof" tone="ink" wide>
       <div className="psp" data-n={n}>
         <div className="psp-main">
-          <Eyebrow>{x.ui("Reviews", "रिव्यू")}</Eyebrow>
+          <Eyebrow slot="proof.kicker">{x.ui("Reviews", "रिव्यू")}</Eyebrow>
           <div className="psp-panel" role="tabpanel" id={`${uid}-p`} aria-labelledby={`${uid}-t${at}`} aria-live="polite" key={at}>
             <span className="psp-qm" aria-hidden="true">&ldquo;</span>
-            <blockquote data-l={L <= 120 ? "l" : L <= 240 ? "m" : "s"}>{x.t(q.text)}</blockquote>
-            <p className="psp-by"><Stars n={q.rating} size={16} />{q.name && <span><Mono name={q.name} />{x.t(q.name)}</span>}</p>
+            <blockquote data-l={L <= 120 ? "l" : L <= 240 ? "m" : "s"} data-slot={`review.${at + 1}.text`}>{x.t(q.text)}</blockquote>
+            <p className="psp-by"><Stars n={q.rating} size={16} />{q.name && <span data-slot={`review.${at + 1}.name`}><Mono name={q.name} />{x.t(q.name)}</span>}</p>
           </div>
         </div>
         {n > 1 && <div className="psp-side">
-          {r.rated >= 3 && <p className="psp-avg"><b>{r.avg.toFixed(1)}</b><Stars n={r.avg} size={14} /><span>{countLabel(x, r.total)}</span></p>}
+          {r.rated >= 3 && <p className="psp-avg" data-slot="proof.lede"><b>{r.avg.toFixed(1)}</b><Stars n={r.avg} size={14} /><span>{countLabel(x, r.total)}</span></p>}
           <div className="psp-list" role="tablist" aria-label={x.ui("Reviewers", "रिव्यू देने वाले")}>
             {items.map((it, i) => (
               <button
@@ -344,7 +344,7 @@ export function ProofSpotlight({ c, x }: VariantProps) {
                 tabIndex={i === at ? 0 : -1} className="psp-tab" onClick={() => setCur(i)} onKeyDown={(e) => onKey(e, i)}
               >
                 <Mono name={it.name || x.ui("Customer", "ग्राहक")} />
-                <span className="psp-tx"><b>{it.name ? x.t(it.name) : x.ui("Customer", "ग्राहक")}</b><small>{x.t(it.text)}</small></span>
+                <span className="psp-tx"><b data-slot={`review.${i + 1}.name`}>{it.name ? x.t(it.name) : x.ui("Customer", "ग्राहक")}</b><small data-slot={`review.${i + 1}.text`}>{x.t(it.text)}</small></span>
               </button>
             ))}
           </div>
@@ -364,7 +364,7 @@ export function TrustBento({ c, x, index }: VariantProps) {
     <Sec k="trust" tone={index % 2 ? "alt" : "paper"} wide className="trv-sec" label={x.ui("In numbers", "एक नज़र में")}>
       <ul className="tbn" data-n={n}>
         {c.facts.slice(0, n).map((f, i) => (
-          <li key={i} className="tbn-card" data-i={i} data-l={lenOf(f.value)}>
+          <li key={i} className="tbn-card" data-i={i} data-l={lenOf(f.value)} data-slot={`trust.${i + 1}.item`}>
             <span className="tbn-ico"><Icon name={factIcon(f)} size={i === 0 ? 24 : 20} /></span>
             <span className="tbn-tx"><CountUp value={x.t(f.value)} className="tbn-num" /><span className="tbn-lab">{x.t(f.label)}</span></span>
           </li>
@@ -381,7 +381,7 @@ export function TrustHairline({ c, x, index }: VariantProps) {
     <Sec k="trust" tone={index % 2 ? "alt" : "paper"} wide className="trv-sec" label={x.ui("In numbers", "एक नज़र में")}>
       <ul className="thl" data-n={c.facts.length} style={css({ "--n": c.facts.length })}>
         {c.facts.map((f, i) => (
-          <li key={i} className="thl-cell" data-l={lenOf(f.value)}>
+          <li key={i} className="thl-cell" data-l={lenOf(f.value)} data-slot={`trust.${i + 1}.item`}>
             <span className="thl-top"><i aria-hidden="true">({pad2(i + 1)})</i><Icon name={factIcon(f)} size={18} /></span>
             <span className="thl-bot"><CountUp value={x.t(f.value)} className="thl-num" /><span className="thl-lab">{x.t(f.label)}</span></span>
           </li>

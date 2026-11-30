@@ -7,6 +7,7 @@ import type { Card, CardBlock, FaqItem, HoursRow, TestimonialItem } from "@/lib/
 import { heroModel, tradeLabel, type HeroModel } from "@/lib/site-hero";
 import { isEmptyBlock, trustFacts, type TrustFact } from "@/lib/site-home";
 import { cardProducts } from "@/lib/product-page";
+import { advancedItems, type AdvItem } from "@/lib/site-advanced";
 import { splitGlyph } from "@/components/card-view";
 import { cleanPoints, pagePointsOnce } from "@/lib/site-points";
 
@@ -16,6 +17,9 @@ export type Offering = {
   images: string[];
   /** The product's own page (a products page address), when it has one. */
   slug?: string;
+  /** Its slot number (site-slots.ts NUMBERS): 1 + its place among ALL the website's items (advancedItems order), the same
+   *  number the catalogue and its own page give it — not its place in this list. */
+  no: number;
 };
 export type SiteContent = {
   /** The hero as one model (kicker, claim, line, trust, the two buttons, the photo) in the visitor's language. */
@@ -58,11 +62,19 @@ export function buildContent(card: Card, lang: string): SiteContent {
   // The home page and the products page carry the same items: each once (seen live 14 Nov 2026 — every product shown twice).
   const once = <T extends { name?: string }>(xs: T[]) => xs.filter((v, i, a) => a.findIndex((w) => (w.name ?? "").trim().toLowerCase() === (v.name ?? "").trim().toLowerCase()) === i);
   const products = once(prodBlocks.flatMap((b) => b.items).filter((p) => (p.name ?? "").trim()));
-  const toOffering = (p: (typeof products)[number]): Offering => ({
+  // Each offering's slot number: its place among ALL the items (advancedItems), not in this list — the dedupe above drops the home
+  // page's featured copies that advancedItems keeps, so the two lists differ once a product is on two pages.
+  const allItems = advancedItems(card);
+  const itemNo = (p: object, name: string, kind: AdvItem["kind"], i: number) => {
+    const at = allItems.findIndex((a) => a.item === p);
+    const k = at >= 0 ? at : allItems.findIndex((a) => a.kind === kind && a.item.name.trim().toLowerCase() === name.trim().toLowerCase());
+    return k >= 0 ? k + 1 : i + 1;
+  };
+  const toOffering = (p: (typeof products)[number], i: number): Offering => ({
     name: p.name.trim(), desc: (p.desc ?? "").trim() || undefined, price: (p.price ?? "").trim() || undefined, mrp: (p.mrp ?? "").trim() || undefined,
     badge: (p.badge ?? "").trim() || undefined,
     images: [...(p.images ?? []), ...(p.imageUrl ? [p.imageUrl] : [])].filter((u, i, a) => u && a.indexOf(u) === i),
-    slug: slugOf.get(p),
+    slug: slugOf.get(p), no: itemNo(p, p.name, "product", i),
   });
   // A services block whose first item starts "1. " is the owner's steps ("how it works"), not an offering.
   const isSteps = (b: Extract<CardBlock, { kind: "services" }>) => /^\s*1[.)]\s/.test(b.items[0]?.name ?? "");
@@ -72,7 +84,7 @@ export function buildContent(card: Card, lang: string): SiteContent {
   const offerings: SiteContent["offerings"] = products.length
     ? { kind: "products", title: prodBlocks[0]?.title?.trim() || (hi ? "हमारे प्रोडक्ट" : "Our products"), items: products.slice(0, 9).map(toOffering), total: products.length }
     : services.length
-      ? { kind: "services", title: serviceBlocks.find((b) => !isSteps(b))?.title?.trim() || (hi ? "हमारी सेवाएँ" : "What we do"), items: services.slice(0, 9).map((s) => ({ name: s.name.trim(), desc: (s.desc ?? "").trim() || undefined, images: s.imageUrl ? [s.imageUrl] : [] })), total: services.length }
+      ? { kind: "services", title: serviceBlocks.find((b) => !isSteps(b))?.title?.trim() || (hi ? "हमारी सेवाएँ" : "What we do"), items: services.slice(0, 9).map((s, i) => ({ name: s.name.trim(), desc: (s.desc ?? "").trim() || undefined, images: s.imageUrl ? [s.imageUrl] : [], no: itemNo(s, s.name, "service", i) })), total: services.length }
       : undefined;
 
   /* ---- about ---- */
@@ -88,9 +100,12 @@ export function buildContent(card: Card, lang: string): SiteContent {
     : undefined;
 
   /* ---- the rest ---- */
+  // The products' own photos are drawn with the products: a carousel of product shots (the build's home "catalog") does not also fill
+  // the gallery (engine test bench, 30 Nov 2026: one product photo in its card, the gallery and the About on the same page).
+  const productPics = new Set((offerings?.items ?? []).flatMap((o) => o.images));
   const gallery = [
     ...all("gallery").flatMap((b) => b.images.map((i) => ({ url: i.url ?? "", label: (i.label ?? "").trim() }))),
-    ...[...all("carousel"), ...all("image")].flatMap((b) => b.images.map((i) => ({ url: i.url, label: (i.caption ?? "").trim() }))),
+    ...[...all("carousel"), ...all("image")].flatMap((b) => b.images.map((i) => ({ url: i.url, label: (i.caption ?? "").trim() }))).filter((g) => !productPics.has(g.url)),
   ].filter((g, i, a) => g.url && a.findIndex((x) => x.url === g.url) === i).slice(0, 9);
 
   const revItems = all("testimonials").flatMap((b) => b.items).filter((x) => (x.text ?? "").trim());
@@ -128,8 +143,10 @@ export function buildContent(card: Card, lang: string): SiteContent {
     // inset and in the collage of every design (20 Nov 2026).
     ...(card.coverUrl && (card.site?.hero?.slides ?? []).length < 2 ? [card.coverUrl] : []),
     ...(about?.image ? [about.image] : []),
-    ...(offerings?.items ?? []).map((o) => o.images[0] ?? ""),
+    // The shop's own photos before the products': a section's picture (banner inset, About, bands) then shows the place, and a product
+    // photo is not drawn again beside its own card (engine test bench, 30 Nov 2026).
     ...gallery.map((g) => g.url),
+    ...(offerings?.items ?? []).map((o) => o.images[0] ?? ""),
   // Shubhora's plan pictures carry their own words and prices ("Dynamic website ₹2,999 a year"): fine on a plan's own tile, but drawn
   // big behind a heading they read as a jumble (live check, 20 Nov 2026: the partner's website in "The Story Scroll").
   ].filter((u) => !!u && !/\/(shubhora-)?plan-[\w-]+\.(jpe?g|png|webp)/i.test(u)))];

@@ -84,7 +84,7 @@ function useOrder(x: AdvCtxPlus, c: SiteContent, name: string, pr: Money, fixedT
 
 /* ================= gallery: swipe, thumbnails, hover zoom, lightbox ================= */
 
-function Gallery({ photos, label, x, tags, aspect = "shop" }: { photos: string[]; label: string; x: AdvCtxPlus; tags?: ReactNode; aspect?: "shop" | "dish" }) {
+function Gallery({ photos, label, x, tags, aspect = "shop", slot }: { photos: string[]; label: string; x: AdvCtxPlus; tags?: ReactNode; aspect?: "shop" | "dish"; slot?: string }) {
   const track = useRef<HTMLDivElement>(null);
   const raf = useRef(0);
   const [i, setI] = useState(0);
@@ -117,7 +117,7 @@ function Gallery({ photos, label, x, tags, aspect = "shop" }: { photos: string[]
           {photos.map((p, k) => (
             <div key={p} className="pg-slide" aria-label={many ? `${k + 1} / ${photos.length}` : undefined}>
               <button type="button" className="pg-zoom" onClick={() => x.zoom(photos, k, label)} onMouseMove={aim} aria-label={`${label}: ${x.ui("view larger", "बड़ा देखें")}`}>
-                <Cover fallback={label}><Pic src={p} alt={k === 0 ? label : ""} className="adv-photo" eager={k === 0} priority={k === 0} sizes="(min-width:900px) 52vw, 100vw" /></Cover>
+                <Cover fallback={label}><Pic src={p} alt={k === 0 ? label : ""} className="adv-photo" eager={k === 0} priority={k === 0} sizes="(min-width:900px) 52vw, 100vw" slot={slot} /></Cover>
               </button>
             </div>
           ))}
@@ -136,7 +136,7 @@ function Gallery({ photos, label, x, tags, aspect = "shop" }: { photos: string[]
         <ul className="pg-thumbs" aria-label={x.ui("Photos", "फ़ोटो")}>
           {photos.map((p, k) => (
             <li key={p}>
-              <button type="button" aria-label={`${x.ui("Photo", "फ़ोटो")} ${k + 1}`} aria-current={k === i ? "true" : undefined} onClick={() => go(k)}><Photo src={p} sizes="96px" /></button>
+              <button type="button" aria-label={`${x.ui("Photo", "फ़ोटो")} ${k + 1}`} aria-current={k === i ? "true" : undefined} onClick={() => go(k)}><Photo src={p} sizes="96px" slot={slot} /></button>
             </li>
           ))}
         </ul>
@@ -147,18 +147,18 @@ function Gallery({ photos, label, x, tags, aspect = "shop" }: { photos: string[]
 
 /* ================= pieces of the buy panel ================= */
 
-function Tags({ badge, off, x }: { badge?: string; off: number; x: AdvCtxPlus }) {
+function Tags({ badge, off, x, slot }: { badge?: string; off: number; x: AdvCtxPlus; slot?: string }) {
   if (!badge && !off) return null;
-  return <span className="ic-tags">{badge && <em>{x.t(badge)}</em>}{off > 0 && <em data-off="">{off}% {x.ui("off", "छूट")}</em>}</span>;
+  return <span className="ic-tags">{badge && <em data-slot={slot}>{x.t(badge)}</em>}{off > 0 && <em data-off="">{off}% {x.ui("off", "छूट")}</em>}</span>;
 }
 
-function PriceBlock({ pr, x, big = false }: { pr: Money; x: AdvCtxPlus; big?: boolean }) {
+function PriceBlock({ pr, x, big = false, slot }: { pr: Money; x: AdvCtxPlus; big?: boolean; slot?: string }) {
   if (!pr.price && !pr.mrp) return <p className="pd-noprice">{x.ui("Price on request", "दाम पूछकर बताया जाएगा")}</p>;
   const was = pr.mrp ? Number(pr.mrp.replace(/[^0-9.]/g, "")) : 0;
   const save = was && pr.num && was > pr.num ? was - pr.num : 0;
   const unit = splitUnit(pr.price);
   return (
-    <div className="pd-price" data-big={big ? "" : undefined}>
+    <div className="pd-price" data-big={big ? "" : undefined} data-slot={slot}>
       <p className="pd-now"><b>{x.t(unit ? unit.fig : pr.price)}</b>{unit && <span className="pd-unit">{x.t(unit.unit)}</span>}{pr.mrp && <s><span className="sr-only">{x.ui("Original price", "असली दाम")} </span>{pr.mrp}</s>}</p>
       {save > 0 && <p className="pd-save"><Icon name="tag" size={14} /> {x.ui(`You save ${like(pr.price, save)} (${pr.off}%)`, `आपकी बचत ${like(pr.price, save)} (${pr.off}%)`)}</p>}
     </div>
@@ -198,8 +198,8 @@ function Acts({ x, c, it, cat, link, label, share }: { x: AdvCtxPlus; c: SiteCon
 
 /** Three reassurances: the owner's own lines first, then plain facts about reaching the shop (nothing promised that the card did not say). */
 function Trust({ c, x }: { c: SiteContent; x: AdvCtxPlus }) {
-  const own = c.highlights.slice(0, 3).map((h) => ({ text: x.t(h), icon: (iconFor(h) ?? "check") as IconName }));
-  const plain: { text: string; icon: IconName }[] = [
+  const own: { text: string; icon: IconName; slot?: string }[] = c.highlights.slice(0, 3).map((h, k) => ({ text: x.t(h), icon: (iconFor(h) ?? "check") as IconName, slot: `trust.${k + 1}.item` }));
+  const plain: { text: string; icon: IconName; slot?: string }[] = [
     ...(x.wa ? [{ text: x.ui("Ask anything on WhatsApp", "कुछ भी WhatsApp पर पूछें"), icon: "whatsapp" as IconName }] : []),
     ...(x.phone ? [{ text: x.ui("Or call the shop directly", "या सीधे दुकान को कॉल करें"), icon: "phone" as IconName }] : []),
     ...(c.visit?.address ? [{ text: x.ui("Visit and see it in person", "आकर खुद देखें"), icon: "pin" as IconName }] : []),
@@ -208,14 +208,15 @@ function Trust({ c, x }: { c: SiteContent; x: AdvCtxPlus }) {
   if (!rows.length) return null;
   return (
     <ul className="pd-trust" aria-label={x.ui("Good to know", "जानने लायक")}>
-      {rows.map((r, k) => <li key={k}><span aria-hidden="true"><Icon name={r.icon} size={18} /></span>{r.text}</li>)}
+      {rows.map((r, k) => <li key={k} data-slot={r.slot}><span aria-hidden="true"><Icon name={r.icon} size={18} /></span>{r.text}</li>)}
     </ul>
   );
 }
 
 /** How to order and where to find the shop: two closed rows in the panel (native <details>: keyboard and screen reader for free). */
 function Fold({ c, x, mode }: { c: SiteContent; x: AdvCtxPlus; mode: Mode }) {
-  const steps = c.steps.length >= 2
+  const own = c.steps.length >= 2;
+  const steps = own
     ? c.steps.slice(0, 4).map((s) => ({ name: x.t(s.name), desc: s.desc ? x.t(s.desc) : "" }))
     : mode === "offer"
       ? [{ name: x.ui("Message us", "हमें मैसेज करें"), desc: "" }, { name: x.ui("We confirm the details and the time", "हम जानकारी और समय बताएँगे"), desc: "" }, { name: x.ui("We take it from there", "आगे का काम हम संभालेंगे"), desc: "" }]
@@ -226,14 +227,14 @@ function Fold({ c, x, mode }: { c: SiteContent; x: AdvCtxPlus; mode: Mode }) {
     <div className="pd-fold">
       <details>
         <summary>{x.ui("How to order", "ऑर्डर कैसे करें")}<Icon name="chevron-down" size={18} /></summary>
-        <ol>{steps.map((s, k) => <li key={k}><b>{s.name}</b>{s.desc && <span>{s.desc}</span>}</li>)}</ol>
+        <ol>{steps.map((s, k) => <li key={k}><b data-slot={own ? `step.${k + 1}.name` : undefined}>{s.name}</b>{s.desc && <span data-slot={`step.${k + 1}.text`}>{s.desc}</span>}</li>)}</ol>
       </details>
       {(v?.address || v?.hours.length) && (
         <details>
           <summary>{x.ui("Visit the shop", "दुकान पर आएँ")}<Icon name="chevron-down" size={18} /></summary>
           <div className="pd-visit">
-            {v.address && <p><Icon name="pin" size={16} /><span>{x.t(v.address)}</span></p>}
-            {v.hours.slice(0, 3).map((h, k) => <p key={k} className="pd-hrs"><span>{x.t(h.day)}</span><b>{h.time}</b></p>)}
+            {v.address && <p><Icon name="pin" size={16} /><span data-slot="visit.address">{x.t(v.address)}</span></p>}
+            {v.hours.slice(0, 3).map((h, k) => <p key={k} className="pd-hrs" data-slot="visit.hours"><span>{x.t(h.day)}</span><b>{h.time}</b></p>)}
             {map && <a className="btn-link" href={map} target="_blank" rel="noreferrer" onClick={() => x.track("item-directions")}>{x.ui("Get directions", "रास्ता देखें")} <Icon name="arrow-up-right" size={14} /></a>}
           </div>
         </details>
@@ -244,13 +245,13 @@ function Fold({ c, x, mode }: { c: SiteContent; x: AdvCtxPlus; mode: Mode }) {
 
 /* ================= sections under the item ================= */
 
-function Highlights({ feats, x, id, title }: { feats: string[]; x: AdvCtxPlus; id: string; title: string }) {
+function Highlights({ feats, x, id, title, n }: { feats: string[]; x: AdvCtxPlus; id: string; title: string; n: number }) {
   if (!feats.length) return null;
   return (
     <section id={id} className="pd-sec" aria-labelledby={`${id}-h`}>
       <h2 id={`${id}-h`} className="pd-h">{title}</h2>
       <ol className="pd-feats">
-        {feats.map((f, k) => <li key={k}><span className="pd-feat-n" aria-hidden="true">{pad2(k + 1)}</span><span>{x.t(f)}</span></li>)}
+        {feats.map((f, k) => <li key={k}><span className="pd-feat-n" aria-hidden="true">{pad2(k + 1)}</span><span data-slot={`item.${n}.${k + 1}.feature`}>{x.t(f)}</span></li>)}
       </ol>
     </section>
   );
@@ -349,7 +350,7 @@ const variantsOf = (it: ProductItem) => (it.variants ?? []).filter((v) => v.name
 
 /** The colours / sizes an item comes in, to pick (round 2 of docs/website-framework.md): a swatch for a colour, the variant's own
  *  price when it has one. Picking one shows its photo first, its price, and puts it in the enquiry. */
-function Variants({ it, x, pick, onPick }: { it: ProductItem; x: AdvCtxPlus; pick: number; onPick: (i: number) => void }) {
+function Variants({ it, x, pick, onPick, n }: { it: ProductItem; x: AdvCtxPlus; pick: number; onPick: (i: number) => void; n: number }) {
   const list = variantsOf(it);
   if (!list.length) return null;
   const colours = list.some((v) => /^#[0-9a-f]{6}$/i.test(v.color ?? ""));
@@ -359,7 +360,7 @@ function Variants({ it, x, pick, onPick }: { it: ProductItem; x: AdvCtxPlus; pic
       <p className="pd-vars-k">{on ? <>{colours ? x.ui("Colour", "रंग") : x.ui("Chosen", "चुना")}: <b>{x.t(on.name)}</b></> : colours ? x.ui(`${list.length} colours — tap one`, `${list.length} रंग — कोई चुनें`) : x.ui("Available in — tap one", "इनमें मिलता है — कोई चुनें")}</p>
       <div role="radiogroup" aria-label={colours ? x.ui("Colour", "रंग") : x.ui("Option", "विकल्प")}>
         {list.map((v, i) => (
-          <button key={i} type="button" role="radio" aria-checked={pick === i} onClick={() => onPick(pick === i ? -1 : i)}>
+          <button key={i} type="button" role="radio" aria-checked={pick === i} onClick={() => onPick(pick === i ? -1 : i)} data-slot={`item.${n}.${i + 1}.variant`}>
             {/^#[0-9a-f]{6}$/i.test(v.color ?? "") && <span className="pd-sw" style={{ background: v.color }} aria-hidden="true" />}
             <span>{x.t(v.name)}</span>{v.price?.trim() && <b>{v.price.trim()}</b>}
           </button>
@@ -369,15 +370,15 @@ function Variants({ it, x, pick, onPick }: { it: ProductItem; x: AdvCtxPlus; pic
   );
 }
 
-function Specs({ specs, x, id, title, tiles = false }: { specs: { label: string; value: string }[]; x: AdvCtxPlus; id: string; title: string; tiles?: boolean }) {
+function Specs({ specs, x, id, title, tiles = false, n }: { specs: { label: string; value: string }[]; x: AdvCtxPlus; id: string; title: string; tiles?: boolean; n: number }) {
   if (!specs.length) return null;
   return (
     <section id={id} className="pd-sec" aria-labelledby={`${id}-h`}>
       <h2 id={`${id}-h`} className="pd-h">{title}</h2>
       {tiles ? (
-        <dl className="pd-tiles">{specs.map((s, k) => <div key={k}><dd data-long={s.value.length > 22 ? "" : undefined}>{x.t(s.value)}</dd><dt>{x.t(s.label)}</dt></div>)}</dl>
+        <dl className="pd-tiles">{specs.map((s, k) => <div key={k} data-slot={`item.${n}.${k + 1}.spec`}><dd data-long={s.value.length > 22 ? "" : undefined}>{x.t(s.value)}</dd><dt>{x.t(s.label)}</dt></div>)}</dl>
       ) : (
-        <dl className="pd-specs">{specs.map((s, k) => <div key={k}><dt>{x.t(s.label)}</dt><dd>{x.t(s.value)}</dd></div>)}</dl>
+        <dl className="pd-specs">{specs.map((s, k) => <div key={k} data-slot={`item.${n}.${k + 1}.spec`}><dt>{x.t(s.label)}</dt><dd>{x.t(s.value)}</dd></div>)}</dl>
       )}
     </section>
   );
@@ -396,8 +397,8 @@ function Reviews({ c, x, id }: { c: SiteContent; x: AdvCtxPlus; id: string }) {
         {r.items.map((t, k) => (
           <li key={k}>
             {t.rating > 0 && <Stars n={t.rating} size={13} />}
-            <blockquote>{x.t(t.text)}</blockquote>
-            <p><b>{x.t(t.name)}</b></p>
+            <blockquote data-slot={`review.${k + 1}.text`}>{x.t(t.text)}</blockquote>
+            <p><b data-slot={`review.${k + 1}.name`}>{x.t(t.name)}</b></p>
           </li>
         ))}
       </ul>
@@ -406,7 +407,7 @@ function Reviews({ c, x, id }: { c: SiteContent; x: AdvCtxPlus; id: string }) {
 }
 
 /** A swipeable shelf of other items of the same page (arrows on a laptop, a swipe on a phone). */
-function Rail({ list, c, x, cat, title, entry, ids }: { list: AdvItem[]; c: SiteContent; x: AdvCtxPlus; cat?: string; title: string; entry?: AdvPageEntry; ids?: string }) {
+function Rail({ list, c, x, cat, title, entry, ids, items }: { list: AdvItem[]; c: SiteContent; x: AdvCtxPlus; cat?: string; title: string; entry?: AdvPageEntry; ids?: string; items: AdvItem[] }) {
   const track = useRef<HTMLDivElement>(null);
   const [edge, setEdge] = useState({ start: true, end: false });
   const sync = useCallback(() => {
@@ -440,7 +441,7 @@ function Rail({ list, c, x, cat, title, entry, ids }: { list: AdvItem[]; c: Site
         </div>
       </div>
       <div ref={track} className="pd-rail" tabIndex={0} role="group" aria-label={`${title} - ${x.ui("scroll sideways", "बगल में स्क्रोल करें")}`}>
-        {list.map((o, i) => <div key={o.slug} className="pd-rail-i"><ItemCard it={o} x={x} c={c} layout="cards" i={i} cat={cat} /></div>)}
+        {list.map((o, i) => <div key={o.slug} className="pd-rail-i"><ItemCard it={o} x={x} c={c} layout="cards" i={i} n={items.indexOf(o)} cat={cat} /></div>)}
       </div>
     </Sec>
   );
@@ -456,7 +457,7 @@ function Neighbours({ item, items, x }: { item: AdvItem; items: AdvItem[]; x: Ad
   const link = (o: AdvItem, dir: "prev" | "next") => (
     <a href={x.hrefFor(o.slug)} data-dir={dir} onClick={(e) => { e.preventDefault(); x.goto?.(o.slug); }}>
       <small>{dir === "prev" ? x.ui("Previous", "पिछला") : x.ui("Next", "अगला")}</small>
-      <span>{x.t(o.item.name)}</span>
+      <span data-slot={`item.${items.indexOf(o) + 1}.name`}>{x.t(o.item.name)}</span>
       <Icon name="arrow-right" size={22} />
     </a>
   );
@@ -530,7 +531,9 @@ export function ProductPage({ c, x: x0, item, items, entry }: Props) {
   const trail = [...(catEntry ? [{ label: x.t(catEntry.label), slug: catEntry.slug }] : [{ label: word }]), { label }];
   // Its place among the items of its page, for the big numeral of the offer stage.
   const num = Math.max(1, items.filter((o) => o.page === item.page && o.kind === item.kind && (!o.twin || o.slug === item.slug)).findIndex((o) => o.slug === item.slug) + 1);
-  const ctx = { c, x, item: v ? { ...item, item: it } : item, items, entry: catEntry, label, photos, pr, feats, specs, word, cat, wantQty, related, trail, mode, num, pick, onPick: setPick, base: it0 };
+  // Its slots (site-slots.ts): item.<n>.name / .price / .photo / .line …, n = 1 + its place in advancedItems().
+  const n = items.findIndex((o) => o.slug === item.slug) + 1;
+  const ctx = { c, x, item: v ? { ...item, item: it } : item, items, entry: catEntry, n, label, photos, pr, feats, specs, word, cat, wantQty, related, trail, mode, num, pick, onPick: setPick, base: it0 };
   // The phone's sticky enquiry bar is for when the page's own button has scrolled away: while that button is on screen the bar steps
   // aside (a flag on <body> that the CSS reads), so the first screen never shows two enquiry buttons.
   useEffect(() => {
@@ -553,12 +556,15 @@ type Ctx = {
   feats: string[]; specs: { label: string; value: string }[]; word: string; cat?: string; wantQty: boolean; related: AdvItem[]; trail: { label: string; slug?: string }[]; mode: Mode; num: number;
   /** The colour / size picked (-1 none) and the item as written (its variants); `item.item` carries the pick in its name and price. */
   pick: number; onPick: (i: number) => void; base: ProductItem;
+  /** Its slot number: 1 + the item's place in advancedItems(). */
+  n: number;
 };
 
 /* ---------- shop ---------- */
 
-function Shop({ c, x, item, items, entry, label, photos, pr, feats, specs, word, cat, wantQty, related, trail, pick, onPick, base }: Ctx) {
+function Shop({ c, x, item, items, entry, label, photos, pr, feats, specs, word, cat, wantQty, related, trail, pick, onPick, base, n }: Ctx) {
   const it = item.item;
+  const sl = (f: string) => `item.${n}.${f}`;
   const o = useOrder(x, c, it.name, pr);
   const tabs = [
     { id: "pd-top", label: x.ui("Overview", "एक नज़र") },
@@ -574,13 +580,13 @@ function Shop({ c, x, item, items, entry, label, photos, pr, feats, specs, word,
         <div className="adv-wrap adv-wide">
           <div className="pd-crumb"><Crumbs x={x} trail={trail} /></div>
           <div className="pd-grid">
-            <div className="pd-gal"><Gallery key={photos[0] ?? ""} photos={photos} label={label} x={x} tags={<Tags badge={it.badge} off={pr.off} x={x} />} /></div>
+            <div className="pd-gal"><Gallery key={photos[0] ?? ""} photos={photos} label={label} x={x} tags={<Tags badge={it.badge} off={pr.off} x={x} slot={sl("badge")} />} slot={sl("photo")} /></div>
             <div className="pd-pan">
-              <p className="kicker">{x.t(it.category || entry?.label || word)}</p>
-              <h1 id="pd-title" className="pd-title">{label}</h1>
-              <PriceBlock pr={pr} x={x} />
-              <Variants it={base} x={x} pick={pick} onPick={onPick} />
-              {it.desc && <p className="pd-desc">{x.t(it.desc)}</p>}
+              <p className="kicker" data-slot={it.category ? sl("category") : undefined}>{x.t(it.category || entry?.label || word)}</p>
+              <h1 id="pd-title" className="pd-title" data-slot={sl("name")}>{label}</h1>
+              <PriceBlock pr={pr} x={x} slot={sl("price")} />
+              <Variants it={base} x={x} pick={pick} onPick={onPick} n={n} />
+              {it.desc && <p className="pd-desc" data-slot={sl("line")}>{x.t(it.desc)}</p>}
               {wantQty && <Qty v={o.qty} set={o.setQty} x={x} total={o.total} />}
               <Acts x={x} c={c} it={it} cat={cat} link={o.link} label={label} share={`${label} — ${c.name}`} />
               <BookBtn x={x} cat={cat} biz={c.name} it={base} kind={item.kind} />
@@ -589,15 +595,15 @@ function Shop({ c, x, item, items, entry, label, photos, pr, feats, specs, word,
               <Fold c={c} x={x} mode="shop" />
             </div>
             <div className="pd-more">
-              <Highlights feats={feats} x={x} id="pd-feats" title={x.ui("Why you will like it", "क्यों पसंद आएगा")} />
-              <Specs specs={specs} x={x} id="pd-specs" title={x.ui("Details", "विवरण")} />
+              <Highlights feats={feats} x={x} id="pd-feats" title={x.ui("Why you will like it", "क्यों पसंद आएगा")} n={n} />
+              <Specs specs={specs} x={x} id="pd-specs" title={x.ui("Details", "विवरण")} n={n} />
               <Compare it={base} items={items} x={x} self={item} />
               <Reviews c={c} x={x} id="pd-revs" />
             </div>
           </div>
         </div>
       </section>
-      <Rail list={related} c={c} x={x} cat={cat} title={x.ui("You may also like", "ये भी देखिए")} entry={entry} ids="pd-more" />
+      <Rail list={related} c={c} x={x} cat={cat} title={x.ui("You may also like", "ये भी देखिए")} entry={entry} ids="pd-more" items={items} />
       <EndBand c={c} x={x} link={o.link} item={label} />
     </>
   );
@@ -605,8 +611,9 @@ function Shop({ c, x, item, items, entry, label, photos, pr, feats, specs, word,
 
 /* ---------- dish ---------- */
 
-function Dish({ c, x, item, entry, label, photos, pr, feats, specs, word, cat, wantQty, related, trail }: Ctx) {
+function Dish({ c, x, item, items, entry, label, photos, pr, feats, specs, word, cat, wantQty, related, trail, n }: Ctx) {
   const it = item.item;
+  const sl = (f: string) => `item.${n}.${f}`;
   const o = useOrder(x, c, it.name, pr);
   const stamp = (it.badge ?? "").trim() || (pr.off > 0 ? `${pr.off}% ${x.ui("off", "छूट")}` : "");
   return (
@@ -616,16 +623,16 @@ function Dish({ c, x, item, entry, label, photos, pr, feats, specs, word, cat, w
           <div className="pd-crumb"><Crumbs x={x} trail={trail} /></div>
           <div className="pd-dish-grid">
             <div className="pd-dish-words">
-              <p className="kicker">{x.t(it.category || entry?.label || word)}</p>
-              <h1 id="pd-title" className="pd-title">{label}</h1>
-              {it.desc && <p className="pd-desc">{x.t(it.desc)}</p>}
-              <PriceBlock pr={pr} x={x} big />
+              <p className="kicker" data-slot={it.category ? sl("category") : undefined}>{x.t(it.category || entry?.label || word)}</p>
+              <h1 id="pd-title" className="pd-title" data-slot={sl("name")}>{label}</h1>
+              {it.desc && <p className="pd-desc" data-slot={sl("line")}>{x.t(it.desc)}</p>}
+              <PriceBlock pr={pr} x={x} big slot={sl("price")} />
               {wantQty && <Qty v={o.qty} set={o.setQty} x={x} total={o.total} />}
               <Acts x={x} c={c} it={it} cat={cat} link={o.link} label={label} share={`${label} — ${c.name}`} />
             </div>
             <div className="pd-dish-pic">
-              <Gallery photos={photos} label={label} x={x} aspect="dish" />
-              {stamp && <span className="pd-stamp" aria-hidden="true"><span>{x.t(stamp)}</span></span>}
+              <Gallery photos={photos} label={label} x={x} aspect="dish" slot={sl("photo")} />
+              {stamp && <span className="pd-stamp" aria-hidden="true"><span data-slot={(it.badge ?? "").trim() ? sl("badge") : undefined}>{x.t(stamp)}</span></span>}
             </div>
           </div>
         </div>
@@ -633,8 +640,8 @@ function Dish({ c, x, item, entry, label, photos, pr, feats, specs, word, cat, w
       {(feats.length > 0 || specs.length > 0) && (
         <section className="pd pd-body">
           <div className="adv-wrap adv-wide pd-dish-body">
-            <Highlights feats={feats} x={x} id="pd-feats" title={x.ui("What is in it", "इसमें क्या है")} />
-            <Specs specs={specs} x={x} id="pd-specs" title={x.ui("At a glance", "एक नज़र में")} tiles />
+            <Highlights feats={feats} x={x} id="pd-feats" title={x.ui("What is in it", "इसमें क्या है")} n={n} />
+            <Specs specs={specs} x={x} id="pd-specs" title={x.ui("At a glance", "एक नज़र में")} tiles n={n} />
           </div>
         </section>
       )}
@@ -650,7 +657,7 @@ function Dish({ c, x, item, entry, label, photos, pr, feats, specs, word, cat, w
             {entry && <a className="btn-link" href={entry.href} onClick={(e) => { e.preventDefault(); x.goto?.(entry.slug); }}>{x.ui("Full menu", "पूरा मेन्यू")} <Icon name="arrow-right" /></a>}
           </div>
           <div className="cg-grid" data-layout="list">
-            {related.slice(0, 5).map((r, i) => <ItemCard key={r.slug} it={r} x={x} c={c} layout="list" i={i} cat={cat} />)}
+            {related.slice(0, 5).map((r, i) => <ItemCard key={r.slug} it={r} x={x} c={c} layout="list" i={i} n={items.indexOf(r)} cat={cat} />)}
           </div>
         </Sec>
       )}
@@ -664,8 +671,9 @@ function Dish({ c, x, item, entry, label, photos, pr, feats, specs, word, cat, w
 const DAYS: [string, string][] = [["Today", "आज"], ["Tomorrow", "कल"], ["This weekend", "इस वीकेंड"], ["Any day", "कोई भी दिन"]];
 const TIMES: [string, string][] = [["Morning", "सुबह"], ["Afternoon", "दोपहर"], ["Evening", "शाम"]];
 
-function Offer({ c, x, item, items, entry, label, photos, pr, feats, specs, word, cat, related, trail, num, pick, onPick, base: it0 }: Ctx) {
+function Offer({ c, x, item, items, entry, label, photos, pr, feats, specs, word, cat, related, trail, num, pick, onPick, base: it0, n }: Ctx) {
   const it = item.item;
+  const sl = (f: string) => `item.${n}.${f}`;
   const [day, setDay] = useState(-1);
   const [time, setTime] = useState(-1);
   const when = [day >= 0 && x.ui(DAYS[day][0], DAYS[day][1]), time >= 0 && x.ui(TIMES[time][0], TIMES[time][1])].filter(Boolean).join(", ");
@@ -683,23 +691,23 @@ function Offer({ c, x, item, items, entry, label, photos, pr, feats, specs, word
   return (
     <>
       <section id="pd-top" className="pd pd-offer hero-dark" data-mode="offer" aria-labelledby="pd-title">
-        {pic && <div className="pd-offer-bg" aria-hidden="true"><Pic src={pic} alt="" className="adv-photo" eager sizes="60vw" /></div>}
+        {pic && <div className="pd-offer-bg" aria-hidden="true"><Pic src={pic} alt="" className="adv-photo" eager sizes="60vw" slot={sl("photo")} /></div>}
         <div className="pd-offer-glow" aria-hidden="true" />
         <div className="adv-wrap adv-wide">
           <div className="pd-crumb"><Crumbs x={x} trail={trail} /></div>
           <div className="pd-offer-grid">
             <div className="pd-offer-words">
               <p className="pd-offer-no" aria-hidden="true">{pad2(num)}</p>
-              <p className="kicker">{x.t(it.category || (item.kind === "service" ? c.trade : word))}</p>
-              <h1 id="pd-title" className="pd-title">{label}</h1>
-              {it.desc && <p className="pd-desc">{x.t(it.desc)}</p>}
-              <Variants it={it0} x={x} pick={pick} onPick={onPick} />
-              {it.badge && <p className="pd-offer-badge">{x.t(it.badge)}</p>}
+              <p className="kicker" data-slot={it.category ? sl("category") : undefined}>{x.t(it.category || (item.kind === "service" ? c.trade : word))}</p>
+              <h1 id="pd-title" className="pd-title" data-slot={sl("name")}>{label}</h1>
+              {it.desc && <p className="pd-desc" data-slot={sl("line")}>{x.t(it.desc)}</p>}
+              <Variants it={it0} x={x} pick={pick} onPick={onPick} n={n} />
+              {it.badge && <p className="pd-offer-badge" data-slot={sl("badge")}>{x.t(it.badge)}</p>}
             </div>
             <aside className="pd-ticket" aria-label={x.ui("Price and booking", "दाम और बुकिंग")}>
               <p className="pd-ticket-k">{x.ui("Price", "दाम")}</p>
               {(pr.price || pr.mrp)
-                ? <PriceBlock pr={pr} x={x} big />
+                ? <PriceBlock pr={pr} x={x} big slot={sl("price")} />
                 : <p className="pd-ticket-ask">{x.ui("On request - tell us what you need and we will quote it", "बताइए क्या चाहिए, हम दाम बताएँगे")}</p>}
               <BookBtn x={x} cat={cat} biz={c.name} it={it0} kind={item.kind} />
               <MoneyTools it={it} x={x} cat={cat} biz={c.name} />
@@ -728,24 +736,24 @@ function Offer({ c, x, item, items, entry, label, photos, pr, feats, specs, word
           <div className="pd-offer-main">
             {photos.length > 1 && (
               <figure className="pd-offer-fig">
-                <Cover fallback={label}><Pic src={photos[1]} alt={label} className="adv-photo" sizes="(min-width:900px) 52vw, 100vw" /></Cover>
+                <Cover fallback={label}><Pic src={photos[1]} alt={label} className="adv-photo" sizes="(min-width:900px) 52vw, 100vw" slot={sl("photo")} /></Cover>
               </figure>
             )}
             {feats.length > 0 && (
               <section id="pd-feats" className="pd-sec" aria-labelledby="pd-feats-h">
                 <h2 id="pd-feats-h" className="pd-h">{x.ui("What is included", "इसमें क्या मिलता है")}</h2>
                 <ul className="pd-incl">
-                  {feats.map((f, k) => <li key={k}><span aria-hidden="true"><Icon name="check" size={16} strokeWidth={2} /></span>{x.t(f)}</li>)}
+                  {feats.map((f, k) => <li key={k} data-slot={sl(`${k + 1}.feature`)}><span aria-hidden="true"><Icon name="check" size={16} strokeWidth={2} /></span>{x.t(f)}</li>)}
                 </ul>
               </section>
             )}
-            <Specs specs={specs} x={x} id="pd-specs" title={x.ui("Details", "विवरण")} tiles />
+            <Specs specs={specs} x={x} id="pd-specs" title={x.ui("Details", "विवरण")} tiles n={n} />
             <Compare it={it} items={items} x={x} self={item} />
             {steps.length >= 2 && (
               <section id="pd-steps" className="pd-sec" aria-labelledby="pd-steps-h">
                 <h2 id="pd-steps-h" className="pd-h">{x.ui("How it works", "कैसे काम होता है")}</h2>
                 <ol className="pd-time">
-                  {steps.map((s, k) => <li key={k}><span className="pd-time-n" aria-hidden="true">{pad2(k + 1)}</span><div><b>{x.t(s.name)}</b>{s.desc && <p>{x.t(s.desc)}</p>}</div></li>)}
+                  {steps.map((s, k) => <li key={k}><span className="pd-time-n" aria-hidden="true">{pad2(k + 1)}</span><div><b data-slot={`step.${k + 1}.name`}>{x.t(s.name)}</b>{s.desc && <p data-slot={`step.${k + 1}.text`}>{x.t(s.desc)}</p>}</div></li>)}
                 </ol>
               </section>
             )}
@@ -756,7 +764,7 @@ function Offer({ c, x, item, items, entry, label, photos, pr, feats, specs, word
               <section className="pd-sec" aria-labelledby="pd-faq-h">
                 <h2 id="pd-faq-h" className="pd-h">{x.ui("Common questions", "आम सवाल")}</h2>
                 <div className="pd-fold pd-faq">
-                  {faq.map((q, k) => <details key={k}><summary>{x.t(q.q)}<Icon name="chevron-down" size={18} /></summary><p>{x.t(q.a)}</p></details>)}
+                  {faq.map((q, k) => <details key={k}><summary data-slot={`faq.${k + 1}.q`}>{x.t(q.q)}<Icon name="chevron-down" size={18} /></summary><p data-slot={`faq.${k + 1}.a`}>{x.t(q.a)}</p></details>)}
                 </div>
               </section>
             )}
@@ -771,7 +779,7 @@ function Offer({ c, x, item, items, entry, label, photos, pr, feats, specs, word
             {entry && <a className="btn-link" href={entry.href} onClick={(e) => { e.preventDefault(); x.goto?.(entry.slug); }}>{x.ui("See all", "सभी देखें")} <Icon name="arrow-right" /></a>}
           </div>
           <div className="cg-grid" data-layout="list">
-            {related.slice(0, 6).map((r, i) => <ItemCard key={r.slug} it={r} x={x} c={c} layout="list" i={i} cat={cat} />)}
+            {related.slice(0, 6).map((r, i) => <ItemCard key={r.slug} it={r} x={x} c={c} layout="list" i={i} n={items.indexOf(r)} cat={cat} />)}
           </div>
         </Sec>
       )}

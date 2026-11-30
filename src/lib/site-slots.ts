@@ -4,6 +4,14 @@
 //
 // A name is `<part>.<field>` or `<part>.<n>.<field>` for a list (the n-th item, question, review…). The vocabulary below is keyed by
 // the name without the number. Pure module: the renderer, the editor, the bench and the tests import it.
+//
+// NUMBERS (one rule for every design, so the editor can find the data behind a slot):
+// * n counts from 1 and is the entry's place in its DATA list, never its place on screen: `faq.1.q` is the first question of the card,
+//   `review.2.text` the second review as the content lists them, `trust.3.item` the third fact, `gallery.4.photo` the fourth photo.
+// * A product / service is numbered by its place among ALL the website's items (site-advanced.ts advancedItems order, the same as the
+//   card's product blocks): the same product carries the same number on the home page, the catalogue and its own page.
+// * An entry inside an entry adds its own number from 1: `item.2.3.spec` is the third spec row of the second product.
+// * `block.<n>` is the n-th block of the page (from 1), for the owner's own blocks drawn as they are.
 
 export type SlotKind =
   /** Words the owner may type on the page (a heading, a line, a paragraph). */
@@ -61,10 +69,18 @@ export const SLOTS: Record<string, SlotDef> = {
   "trust.item": T("data", "Trust fact", "भरोसे की बात"),
   "about.text": T("text", "About text", "परिचय", 1200),
   "about.photo": T("photo", "About photo", "परिचय की फ़ोटो"),
+  // The owner's "good to know" list (the highlights block) as drawn by the About variants: `about.<n>.point`.
+  "about.point": T("text", "Good-to-know point", "जानने लायक बात", 60),
   "item.name": T("data", "Product / service name", "प्रोडक्ट / सेवा का नाम"),
   "item.price": T("data", "Price", "दाम"),
   "item.photo": T("data", "Product photo", "प्रोडक्ट की फ़ोटो"),
   "item.line": T("text", "Product line", "प्रोडक्ट की लाइन", 120),
+  // A product's own details (catalog.tsx, page-parts.tsx, product.tsx): `item.<n>.badge`, `item.<n>.<k>.feature`, `item.<n>.<k>.spec`.
+  "item.badge": T("data", "Product label", "प्रोडक्ट का लेबल"),
+  "item.category": T("data", "Product category", "प्रोडक्ट की श्रेणी"),
+  "item.feature": T("data", "Product point", "प्रोडक्ट की खास बात"),
+  "item.spec": T("data", "Product detail row", "प्रोडक्ट के विवरण की पंक्ति"),
+  "item.variant": T("data", "Product option", "प्रोडक्ट का विकल्प"),
   "gallery.photo": T("photo", "Gallery photo", "गैलरी की फ़ोटो"),
   "review.text": T("data", "Customer review", "ग्राहक का रिव्यू"),
   "review.name": T("data", "Customer name", "ग्राहक का नाम"),
@@ -80,7 +96,50 @@ export const SLOTS: Record<string, SlotDef> = {
   "cta.action": T("action", "Button", "बटन", 24),
   "cta.photo": T("photo", "Photo", "फ़ोटो"),
   "process.photo": T("photo", "Photo", "फ़ोटो"),
+  // The hand-made whole-page designs (showroom.tsx, store1.tsx, store.tsx): the header's own button, the Showroom's quick actions, the
+  // booking band's button, the bridal store's category / occasion / budget tiles and the headings of its own sections.
+  "header.cta": T("action", "Header button", "हेडर का बटन", 24),
+  "quick.title": T("text", "Heading", "हेडिंग", 60),
+  "quick.action": T("action", "Quick action", "जल्दी वाला बटन", 24),
+  "process.action": T("action", "Button", "बटन", 24),
+  "item.text": T("data", "Product description", "प्रोडक्ट का विवरण"),
+  "cat.name": T("text", "Category name", "कैटेगरी का नाम", 40),
+  "cat.photo": T("photo", "Category photo", "कैटेगरी की फ़ोटो", undefined, "4/5"),
+  "occasion.name": T("text", "Occasion name", "मौके का नाम", 30),
+  "occasion.photo": T("photo", "Occasion photo", "मौके की फ़ोटो", undefined, "4/5"),
+  "budget.name": T("data", "Budget", "बजट"),
+  "occasions.title": T("text", "Heading", "हेडिंग", 60),
+  "budgets.title": T("text", "Heading", "हेडिंग", 60),
   "footer.link": T("data", "Footer link", "फ़ुटर का लिंक"),
+  "hero.trust": T("data", "Rating, since, open now", "रेटिंग, कब से, अभी खुला"),
+  // The card's own blocks drawn in the plain block style (page-more.tsx Block): `block.<i>.title`, `block.<i>.<k>.item`, …
+  "block.title": T("text", "Heading", "हेडिंग", 60),
+  "block.kicker": T("text", "Small line above the heading", "हेडिंग के ऊपर की छोटी लाइन", 40),
+  "block.lede": T("text", "Line under the heading", "हेडिंग के नीचे की लाइन", 300),
+  "block.text": T("text", "Text", "टेक्स्ट", 1200),
+  "block.item": T("text", "List entry", "सूची की लाइन", 160),
+  "block.tag": T("text", "Small label", "छोटा लेबल", 30),
+  "block.caption": T("text", "Caption", "कैप्शन", 120),
+  "block.photo": T("photo", "Photo", "फ़ोटो"),
+  "block.video": T("data", "Video", "वीडियो"),
+  "block.hours": T("data", "Opening hours", "खुलने का समय"),
+  "block.address": T("data", "Address", "पता"),
+  "block.action": T("action", "Button", "बटन", 24),
+  // Inner pages: the masthead, the owner's own card, the gallery page, updates, and the other ways to reach.
+  "page.kicker": T("text", "Small line above the page name", "पेज के नाम के ऊपर की छोटी लाइन", 40),
+  "page.title": T("text", "Page name", "पेज का नाम", 40),
+  "page.lede": T("text", "Line under the page name", "पेज के नाम के नीचे की लाइन", 160),
+  "page.photo": T("photo", "Page photo", "पेज की फ़ोटो"),
+  "owner.photo": T("photo", "Owner's photo", "मालिक की फ़ोटो", undefined, "1/1"),
+  "owner.name": T("data", "Owner's name", "मालिक का नाम"),
+  "owner.role": T("data", "Owner's role", "मालिक का पद"),
+  "gallery.caption": T("text", "Photo caption", "फ़ोटो का कैप्शन", 120),
+  "update.photo": T("data", "Update photo", "अपडेट की फ़ोटो"),
+  "update.title": T("data", "Update heading", "अपडेट की हेडिंग"),
+  "update.text": T("data", "Update text", "अपडेट का टेक्स्ट"),
+  "contact.email": T("data", "Email", "ईमेल"),
+  "contact.website": T("data", "Website", "वेबसाइट"),
+  "contact.link": T("data", "Other link", "दूसरा लिंक"),
 };
 
 /** "item.3.price" → "item.price"; "faq.12.q" → "faq.q". */

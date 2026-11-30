@@ -72,7 +72,7 @@ export function Masthead({ x, chrome, kicker, title, lede: lede0, trail, image: 
     <section className={`mh ${kind === "ink" ? "hero-dark" : ""}`} data-kind={kind} aria-labelledby="mh-title">
       {kind === "ink" && (
         <>
-          {image && <div className="mh-bg" aria-hidden="true" style={crop}><Photo src={image} eager sizes="100vw" /></div>}
+          {image && <div className="mh-bg" aria-hidden="true" style={crop}><Photo src={image} eager sizes="100vw" slot="page.photo" /></div>}
           <i className="mh-glow" aria-hidden="true" />
         </>
       )}
@@ -80,13 +80,13 @@ export function Masthead({ x, chrome, kicker, title, lede: lede0, trail, image: 
         <div className="mh-crumb"><Crumbs x={x} trail={trail} /></div>
         <div className="mh-grid">
           <div className="mh-words">
-            {kicker && <p className="kicker">{kicker}</p>}
-            <h1 id="mh-title" className="mh-title">{title}</h1>
-            {lede && <p className="mh-lede">{lede}</p>}
+            {kicker && <p className="kicker" data-slot="page.kicker">{kicker}</p>}
+            <h1 id="mh-title" className="mh-title" data-slot="page.title">{title}</h1>
+            {lede && <p className="mh-lede" data-slot="page.lede">{lede}</p>}
             {aside && <div className="mh-aside">{aside}</div>}
           </div>
           {kind === "split" && image && (
-            <div className="mh-frame"><span className="mh-block" aria-hidden="true" /><div className="mh-pic" style={crop}><Photo src={image} eager sizes="(min-width:900px) 40vw, 90vw" /></div></div>
+            <div className="mh-frame"><span className="mh-block" aria-hidden="true" /><div className="mh-pic" style={crop}><Photo src={image} eager sizes="(min-width:900px) 40vw, 90vw" slot="page.photo" /></div></div>
           )}
         </div>
       </div>
@@ -137,7 +137,10 @@ export function cutFor(spec: AdvancedSpec): "tall" | "land" | "" {
   return "";
 }
 
-export function ItemCard({ it, x, c, layout, i, cat }: { it: AdvItem; x: AdvCtxPlus; c: SiteContent; layout: CardLayout; i: number; cat?: string }) {
+export function ItemCard({ it, x, c, layout, i, cat, n }: { it: AdvItem; x: AdvCtxPlus; c: SiteContent; layout: CardLayout; i: number; cat?: string;
+  /** The item's place in advancedItems() (stable across filters and sorts): its slots are item.<n + 1>.name / .price / .photo / .line. */
+  n?: number }) {
+  const sl = (f: string) => `item.${(n ?? i) + 1}.${f}`;
   const photos = photosOf(it.item);
   const pr = priceOf(it.item);
   const href = x.hrefFor(it.slug);
@@ -152,13 +155,13 @@ export function ItemCard({ it, x, c, layout, i, cat }: { it: AdvItem; x: AdvCtxP
   if (layout === "list") {
     return (
       <article className="ic ic-list" data-reveal style={{ ["--d" as string]: `${Math.min(i, 8) * 40}ms` }}>
-        <a className="ic-no" href={href} onClick={open} aria-hidden="true" tabIndex={-1}>{photos[0] ? <span className="ic-thumb"><Cover fallback={label}><Photo src={photos[0]} sizes="96px" /></Cover></span> : <b>{String(i + 1).padStart(2, "0")}</b>}</a>
+        <a className="ic-no" href={href} onClick={open} aria-hidden="true" tabIndex={-1}>{photos[0] ? <span className="ic-thumb"><Cover fallback={label}><Photo src={photos[0]} sizes="96px" slot={sl("photo")} /></Cover></span> : <b>{String(i + 1).padStart(2, "0")}</b>}</a>
         <div className="ic-txt">
-          <h3><a href={href} onClick={open}>{label}</a></h3>
-          {it.item.desc && <p>{x.t(it.item.desc)}</p>}
+          <h3 data-slot={sl("name")}><a href={href} onClick={open}>{label}</a></h3>
+          {it.item.desc && <p data-slot={sl("line")}>{x.t(it.item.desc)}</p>}
         </div>
         <span className="ic-dots" aria-hidden="true" />
-        {pr.price && <span className="ic-price"><b>{nbUnit(x.t(pr.price))}</b>{pr.mrp && <s>{pr.mrp}</s>}</span>}
+        {pr.price && <span className="ic-price" data-slot={sl("price")}><b>{nbUnit(x.t(pr.price))}</b>{pr.mrp && <s>{pr.mrp}</s>}</span>}
         {x.wa
           ? <a className="ic-round" href={x.waHref(askText(x, c, it.item.name, pr.price))} target="_blank" rel="noreferrer" aria-label={`${enquireLabel(x, it.item, cat)}: ${label}`} onClick={() => x.track(`item-ask-${i}`)}><Icon name="whatsapp" /></a>
           : <a className="ic-round" href={href} onClick={open} aria-label={label}><Icon name="arrow-right" /></a>}
@@ -169,21 +172,21 @@ export function ItemCard({ it, x, c, layout, i, cat }: { it: AdvItem; x: AdvCtxP
     <article className={`ic ic-${layout}`} data-reveal data-lead={layout === "editorial" && i === 0 ? "" : undefined} style={{ ["--d" as string]: `${Math.min(i, 8) * 45}ms` }}>
       <a className="ic-media" href={href} onClick={open} aria-label={label} tabIndex={-1}>
         {photos[0]
-          ? <><Cover fallback={label}><Photo src={photos[0]} alt="" sizes={layout === "wide" ? "(min-width:900px) 50vw, 100vw" : "(min-width:1100px) 25vw, (min-width:700px) 33vw, 50vw"} /></Cover>{photos[1] && <Photo className="ic-alt" src={photos[1]} alt="" sizes="(min-width:700px) 33vw, 50vw" />}</>
-          : <Photo fallback={label} />}
+          ? <><Cover fallback={label}><Photo src={photos[0]} alt="" sizes={layout === "wide" ? "(min-width:900px) 50vw, 100vw" : "(min-width:1100px) 25vw, (min-width:700px) 33vw, 50vw"} slot={sl("photo")} /></Cover>{photos[1] && <Photo className="ic-alt" src={photos[1]} alt="" sizes="(min-width:700px) 33vw, 50vw" slot={sl("photo")} />}</>
+          : <Photo fallback={label} slot={sl("photo")} />}
         {(badge || pr.off > 0) && (
           <span className="ic-tags">
-            {badge && <em>{x.t(badge)}</em>}
+            {badge && <em data-slot={sl("badge")}>{x.t(badge)}</em>}
             {pr.off > 0 && <em data-off="">{pr.off}% {x.ui("off", "छूट")}</em>}
           </span>
         )}
       </a>
       <div className="ic-body">
-        {it.item.category && <p className="kicker">{x.t(it.item.category)}</p>}
-        <h3><a href={href} onClick={open}>{label}</a></h3>
-        {it.item.desc && <p className="ic-desc">{x.t(it.item.desc)}</p>}
+        {it.item.category && <p className="kicker" data-slot={sl("category")}>{x.t(it.item.category)}</p>}
+        <h3 data-slot={sl("name")}><a href={href} onClick={open}>{label}</a></h3>
+        {it.item.desc && <p className="ic-desc" data-slot={sl("line")}>{x.t(it.item.desc)}</p>}
         <div className="ic-foot">
-          {pr.price && <span className="ic-price"><b>{nbUnit(x.t(pr.price))}</b>{pr.mrp && <s>{pr.mrp}</s>}</span>}
+          {pr.price && <span className="ic-price" data-slot={sl("price")}><b>{nbUnit(x.t(pr.price))}</b>{pr.mrp && <s>{pr.mrp}</s>}</span>}
           <span className="ic-acts">
             {ask}
             <a className="ic-more" href={href} onClick={open} aria-label={`${x.ui("Details", "डिटेल")}: ${label}`}><Icon name="arrow-right" /></a>
@@ -310,10 +313,10 @@ export function SearchBox({ value, onChange, placeholder, label }: { value: stri
 }
 
 /** A picture that opens the lightbox: a button around the photo, so a keyboard can reach it. */
-export function ZoomPhoto({ src, alt, onOpen, className = "", sizes }: { src: string; alt: string; onOpen: () => void; className?: string; sizes?: string }) {
+export function ZoomPhoto({ src, alt, onOpen, className = "", sizes, slot }: { src: string; alt: string; onOpen: () => void; className?: string; sizes?: string; slot?: string }) {
   return (
     <button type="button" className={`zp ${className}`} onClick={onOpen} aria-label={alt ? `${alt} — ${"zoom"}` : "zoom"}>
-      <Pic src={src} alt={alt} className="adv-photo" sizes={sizes ?? "(min-width:900px) 33vw, 50vw"} />
+      <Pic src={src} alt={alt} className="adv-photo" sizes={sizes ?? "(min-width:900px) 33vw, 50vw"} slot={slot} />
     </button>
   );
 }

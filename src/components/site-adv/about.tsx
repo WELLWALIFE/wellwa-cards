@@ -60,16 +60,23 @@ function readStory(c: SiteContent, x: AdvCtx): Story | null {
   return { title, eyebrow: statement === title ? x.ui("Our story", "हमारी कहानी") : title, paras, statement, rest, image: a.image };
 }
 
+/** The slot names (lib/site-slots.ts) of a story's eyebrow and statement, by what each really shows: the block's title, the story's
+ *  opening line, or the fixed "Our story". */
+function storySlots(s: Story) {
+  const own = s.statement === s.title;
+  return { eyebrow: own ? "about.kicker" : "about.title", statement: own ? "about.title" : "about.lede" };
+}
+
 /** Pictures for a variant that wants several: the About photo, then the page's others, the hero's own picture last. */
 function storyPhotos(c: SiteContent, x: AdvCtx, max: number): string[] {
   return aboutPhotos(c, x.card.coverUrl, max);
 }
 
 /** A photo that opens the lightbox: a real button, so the keyboard reaches it. `list`/`at` are the lightbox's pictures and place. */
-function Zoomable({ src, list, at = 0, x, name, sizes, className = "" }: { src: string; list: string[]; at?: number; x: AdvCtx; name: string; sizes?: string; className?: string }) {
+function Zoomable({ src, list, at = 0, x, name, sizes, className = "", slot }: { src: string; list: string[]; at?: number; x: AdvCtx; name: string; sizes?: string; className?: string; slot?: string }) {
   return (
     <button type="button" className={`abx-zoom ${className}`} onClick={() => x.zoom(list, at, name)} aria-label={x.ui("View photo larger", "फ़ोटो बड़ी करके देखें")}>
-      <Photo src={src} alt="" sizes={sizes} />
+      <Photo src={src} alt="" sizes={sizes} slot={slot} />
     </button>
   );
 }
@@ -89,7 +96,7 @@ function ownerOf(c: SiteContent, x: AdvCtx) {
 /** Highlights as a ticked list (the owner's "good to know" line). */
 function Ticks({ items, x, className = "" }: { items: string[]; x: AdvCtx; className?: string }) {
   if (!items.length) return null;
-  return <ul className={`abx-ticks ${className}`} role="list">{items.slice(0, 6).map((h, i) => <li key={i}><Icon name="check" size={16} />{x.t(h)}</li>)}</ul>;
+  return <ul className={`abx-ticks ${className}`} role="list">{items.slice(0, 6).map((h, i) => <li key={i} data-slot={`about.${i + 1}.point`}><Icon name="check" size={16} />{x.t(h)}</li>)}</ul>;
 }
 
 /* ================= about: editorial-split ================= */
@@ -98,21 +105,22 @@ export function AboutEditorialSplit({ c, x, index }: VariantProps) {
   const s = readStory(c, x); if (!s) return null;
   const photo = s.image || storyPhotos(c, x, 1)[0];
   const long = s.rest.join(" ").length > 560;
+  const ss = storySlots(s);
   return (
     <Sec k="about" tone={index % 2 ? "alt" : "paper"} wide>
       <div className="abe">
         <div className="abe-side">
-          <Eyebrow>{s.eyebrow}</Eyebrow>
+          <Eyebrow slot={ss.eyebrow}>{s.eyebrow}</Eyebrow>
           <hr className="adv-rule" />
-          <H2 className="abe-title">{s.title}</H2>
+          <H2 className="abe-title" slot="about.title">{s.title}</H2>
           <Ticks items={c.highlights} x={x} className="abe-ticks" />
           {/* No "good to know" list for this column: the opening line stands here, so the left half is not a title over nothing. */}
-          {!c.highlights.length && s.statement !== s.title && <p className="abe-lede abe-lede-side">{s.statement}</p>}
+          {!c.highlights.length && s.statement !== s.title && <p className="abe-lede abe-lede-side" data-slot={ss.statement}>{s.statement}</p>}
         </div>
         <div className="abe-main">
-          {c.highlights.length > 0 && s.statement !== s.title && <p className="abe-lede">{s.statement}</p>}
-          {photo && <figure className="abe-fig"><Zoomable src={photo} list={[photo]} x={x} name={c.name} sizes="(min-width: 960px) 62vw, 100vw" /></figure>}
-          {s.rest.length > 0 && <div className={`adv-body abe-text ${long ? "abe-cols" : ""}`}>{s.rest.map((p, i) => <p key={i}>{p}</p>)}</div>}
+          {c.highlights.length > 0 && s.statement !== s.title && <p className="abe-lede" data-slot={ss.statement}>{s.statement}</p>}
+          {photo && <figure className="abe-fig"><Zoomable src={photo} list={[photo]} x={x} name={c.name} sizes="(min-width: 960px) 62vw, 100vw" slot="about.photo" /></figure>}
+          {s.rest.length > 0 && <div className={`adv-body abe-text ${long ? "abe-cols" : ""}`} data-slot="about.text">{s.rest.map((p, i) => <p key={i}>{p}</p>)}</div>}
         </div>
       </div>
     </Sec>
@@ -125,21 +133,22 @@ export function AboutPullQuote({ c, x, index }: VariantProps) {
   const s = readStory(c, x); if (!s) return null;
   const o = ownerOf(c, x);
   const long = s.rest.join(" ").length > 520;
+  const ss = storySlots(s);
   return (
     <Sec k="about" tone={index % 2 ? "alt" : "paper"}>
       <figure className="abq">
         <span className="abq-mark" aria-hidden="true">&ldquo;</span>
-        <Eyebrow className="abq-eyebrow">{s.eyebrow}</Eyebrow>
-        <blockquote className="abq-quote"><p>{s.statement}</p></blockquote>
+        <Eyebrow className="abq-eyebrow" slot={ss.eyebrow}>{s.eyebrow}</Eyebrow>
+        <blockquote className="abq-quote"><p data-slot={ss.statement}>{s.statement}</p></blockquote>
         <figcaption className="abq-sign">
-          {o.avatar && <span className="abq-avatar"><Photo src={o.avatar} alt="" sizes="48px" /></span>}
-          <span><b>{o.name}</b>{o.role && o.role !== o.name && <small>{o.role}</small>}</span>
+          {o.avatar && <span className="abq-avatar"><Photo src={o.avatar} alt="" sizes="48px" slot="owner.photo" /></span>}
+          <span><b data-slot={o.isPerson ? "owner.name" : "header.name"}>{o.name}</b>{o.role && o.role !== o.name && <small data-slot="owner.role">{o.role}</small>}</span>
         </figcaption>
       </figure>
       {(s.rest.length > 0 || c.highlights.length > 0) && (
         <div className="abq-after">
-          {s.rest.length > 0 && <div className={`adv-body abq-text ${long ? "abq-cols" : ""}`}>{s.rest.map((p, i) => <p key={i}>{p}</p>)}</div>}
-          {c.highlights.length > 0 && <ul className="abq-chips" role="list">{c.highlights.slice(0, 6).map((h, i) => <li key={i} className="adv-chip">{x.t(h)}</li>)}</ul>}
+          {s.rest.length > 0 && <div className={`adv-body abq-text ${long ? "abq-cols" : ""}`} data-slot="about.text">{s.rest.map((p, i) => <p key={i}>{p}</p>)}</div>}
+          {c.highlights.length > 0 && <ul className="abq-chips" role="list">{c.highlights.slice(0, 6).map((h, i) => <li key={i} className="adv-chip" data-slot={`about.${i + 1}.point`}>{x.t(h)}</li>)}</ul>}
         </div>
       )}
     </Sec>
@@ -180,22 +189,22 @@ export function AboutYearTimeline({ c, x, index }: VariantProps) {
     <Sec k="about" tone={index % 2 ? "alt" : "paper"} wide>
       <div className={`aby-grid ${photo ? "aby-photo" : ""}`}>
         <div className="aby-main">
-          <Head eyebrow={s.eyebrow} title={s.statement} className="aby-head" />
-          {intro && <p className="adv-body aby-intro">{intro}</p>}
+          <Head eyebrow={s.eyebrow} title={s.statement} className="aby-head" part="about" />
+          {intro && <p className="adv-body aby-intro" data-slot="about.text">{intro}</p>}
           {beats.length >= 2 ? (
             <ol className={`aby ${dated ? "aby-dated" : "aby-chapters"}`} role="list">
               {beats.map((b, i) => (
                 <li key={i}>
                   <span className="aby-dot" aria-hidden="true" />
                   <span className="aby-label">{b.label}</span>
-                  <p className="aby-text">{b.text}</p>
+                  <p className="aby-text" data-slot="about.text">{b.text}</p>
                 </li>
               ))}
             </ol>
-          ) : beats[0] && <p className="adv-body aby-intro">{beats[0].text}</p>}
+          ) : beats[0] && <p className="adv-body aby-intro" data-slot="about.text">{beats[0].text}</p>}
           <Ticks items={c.highlights} x={x} className="aby-ticks" />
         </div>
-        {photo && <figure className="aby-fig"><Zoomable src={photo} list={[photo]} x={x} name={c.name} sizes="(min-width: 1000px) 34vw, 100vw" /></figure>}
+        {photo && <figure className="aby-fig"><Zoomable src={photo} list={[photo]} x={x} name={c.name} sizes="(min-width: 1000px) 34vw, 100vw" slot="about.photo" /></figure>}
       </div>
     </Sec>
   );
@@ -208,28 +217,29 @@ export function AboutOwnerCard({ c, x, index }: VariantProps) {
   const o = ownerOf(c, x);
   const portrait = o.avatar || s.image || storyPhotos(c, x, 1)[0];
   const msg = o.isPerson ? x.ui(`Message ${o.first}`, `${o.first} को मैसेज करें`) : x.ui("Message us", "हमें मैसेज करें");
+  const ss = storySlots(s);
   return (
     <Sec k="about" tone={index % 2 ? "alt" : "paper"} wide>
       <div className="abw">
         <div className="abw-who">
           <div className="abw-frame">
-            {portrait ? <Zoomable src={portrait} list={[portrait]} x={x} name={o.name} sizes="(min-width: 900px) 40vw, 100vw" /> : <Photo fallback={o.name} />}
+            {portrait ? <Zoomable src={portrait} list={[portrait]} x={x} name={o.name} sizes="(min-width: 900px) 40vw, 100vw" slot={o.avatar ? "owner.photo" : "about.photo"} /> : <Photo fallback={o.name} slot="owner.photo" />}
           </div>
           <div className="abw-plate">
-            <b>{o.name}</b>
-            {o.role && o.role !== o.name && <span>{o.role}</span>}
+            <b data-slot={o.isPerson ? "owner.name" : "header.name"}>{o.name}</b>
+            {o.role && o.role !== o.name && <span data-slot="owner.role">{o.role}</span>}
             {c.city && <span className="abw-city"><Icon name="pin" size={13} />{c.city}</span>}
           </div>
         </div>
         <div className="abw-note">
-          <Eyebrow>{o.isPerson ? x.ui("Meet the owner", "मालिक से मिलिए") : s.eyebrow}</Eyebrow>
-          <H2 className="abw-statement mt-3">{s.statement}</H2>
-          <StoryMore paras={s.rest} x={x} className="abw-text" />
+          <Eyebrow slot={o.isPerson ? "about.kicker" : ss.eyebrow}>{o.isPerson ? x.ui("Meet the owner", "मालिक से मिलिए") : s.eyebrow}</Eyebrow>
+          <H2 className="abw-statement mt-3" slot={ss.statement}>{s.statement}</H2>
+          <StoryMore paras={s.rest} x={x} className="abw-text" slot="about.text" />
           <Ticks items={c.highlights} x={x} className="abw-ticks" />
           {(x.wa || x.phone) && (
             <div className="adv-btn-row abw-btns">
-              {x.wa && <Btn href={x.waHref()} external data-kind="whatsapp" onClick={() => x.track("about-whatsapp")}><Icon name="whatsapp" /> {msg}</Btn>}
-              {x.phone && <Btn kind={x.wa ? "link" : "primary"} href={linkHref(x.phone.type, x.phone.value)} onClick={() => x.track("about-call")}>{!x.wa && <Icon name="phone" />}{x.ui("Call", "कॉल करें")}{x.wa && <Icon name="arrow-right" />}</Btn>}
+              {x.wa && <Btn href={x.waHref()} external data-kind="whatsapp" onClick={() => x.track("about-whatsapp")} slot="contact.whatsapp"><Icon name="whatsapp" /> {msg}</Btn>}
+              {x.phone && <Btn kind={x.wa ? "link" : "primary"} href={linkHref(x.phone.type, x.phone.value)} onClick={() => x.track("about-call")} slot="contact.phone">{!x.wa && <Icon name="phone" />}{x.ui("Call", "कॉल करें")}{x.wa && <Icon name="arrow-right" />}</Btn>}
             </div>
           )}
         </div>
@@ -244,19 +254,20 @@ export function AboutNumbersLed({ c, x, index }: VariantProps) {
   const s = readStory(c, x); if (!s) return null;
   const facts = c.facts.slice(0, 4);
   const long = s.rest.join(" ").length > 480;
+  const ss = storySlots(s);
   return (
     <Sec k="about" tone={index % 2 ? "alt" : "paper"} wide>
-      <Eyebrow>{s.eyebrow}</Eyebrow>
+      <Eyebrow slot={ss.eyebrow}>{s.eyebrow}</Eyebrow>
       {facts.length >= 2 && (
         <dl className="abn-facts" style={{ "--n": facts.length } as CSSProperties}>
-          {facts.map((f, i) => <div key={i} className="abn-fact"><dd className="abn-val">{x.t(f.value)}</dd><dt className="abn-lab">{x.t(f.label)}</dt></div>)}
+          {facts.map((f, i) => <div key={i} className="abn-fact" data-slot={`trust.${i + 1}.item`}><dd className="abn-val">{x.t(f.value)}</dd><dt className="abn-lab">{x.t(f.label)}</dt></div>)}
         </dl>
       )}
       <div className={`abn ${s.rest.length || c.highlights.length ? "" : "abn-solo"}`}>
-        <H2 className="abn-statement">{s.statement}</H2>
+        <H2 className="abn-statement" slot={ss.statement}>{s.statement}</H2>
         {(s.rest.length > 0 || c.highlights.length > 0) && (
           <div className="abn-body">
-            {s.rest.length > 0 && <div className={`adv-body ${long ? "abn-cols" : ""}`}>{s.rest.map((p, i) => <p key={i}>{p}</p>)}</div>}
+            {s.rest.length > 0 && <div className={`adv-body ${long ? "abn-cols" : ""}`} data-slot="about.text">{s.rest.map((p, i) => <p key={i}>{p}</p>)}</div>}
             <Ticks items={c.highlights} x={x} className="abn-ticks" />
           </div>
         )}
@@ -270,18 +281,19 @@ export function AboutNumbersLed({ c, x, index }: VariantProps) {
 export function AboutPhotoCollage({ c, x, index }: VariantProps) {
   const s = readStory(c, x); if (!s) return null;
   const pics = storyPhotos(c, x, 3);
+  const ss = storySlots(s);
   return (
     <Sec k="about" tone={index % 2 ? "alt" : "paper"} wide>
       <div className={`abc ${pics.length ? "" : "abc-bare"}`}>
         {pics.length > 0 && (
           <div className="abc-art" data-n={pics.length}>
-            {pics.map((u, i) => <div key={u} className={`abc-tile abc-${"abc"[i]}`}><Zoomable src={u} list={pics} at={i} x={x} name={c.name} sizes="(min-width: 900px) 34vw, 70vw" /></div>)}
+            {pics.map((u, i) => <div key={u} className={`abc-tile abc-${"abc"[i]}`}><Zoomable src={u} list={pics} at={i} x={x} name={c.name} sizes="(min-width: 900px) 34vw, 70vw" slot={`about.${i + 1}.photo`} /></div>)}
           </div>
         )}
         <div className="abc-copy">
-          <Eyebrow>{s.eyebrow}</Eyebrow>
-          <H2 className="mt-3 abc-title">{s.statement}</H2>
-          <StoryMore paras={s.rest.slice(0, 4)} x={x} className="abc-text" />
+          <Eyebrow slot={ss.eyebrow}>{s.eyebrow}</Eyebrow>
+          <H2 className="mt-3 abc-title" slot={ss.statement}>{s.statement}</H2>
+          <StoryMore paras={s.rest.slice(0, 4)} x={x} className="abc-text" slot="about.text" />
           <Ticks items={c.highlights} x={x} className="abc-ticks" />
         </div>
       </div>
@@ -324,14 +336,14 @@ export function ProcessNumberedList({ c, x, index }: VariantProps) {
     <Sec k="process" tone={index % 2 ? "alt" : "paper"} wide>
       <div className="pcl">
         <div className="pcl-side">
-          <Head eyebrow={x.ui("How it works", "कैसे काम करते हैं")} title={x.ui(...PROCESS_HEAD.list)} />
-          {x.wa && <Btn href={x.waHref()} external data-kind="whatsapp" onClick={() => x.track("process-whatsapp")}><Icon name="whatsapp" /> {x.ui("Start on WhatsApp", "WhatsApp पर शुरू करें")}</Btn>}
+          <Head eyebrow={x.ui("How it works", "कैसे काम करते हैं")} title={x.ui(...PROCESS_HEAD.list)} part="process" />
+          {x.wa && <Btn href={x.waHref()} external data-kind="whatsapp" onClick={() => x.track("process-whatsapp")} slot="contact.whatsapp"><Icon name="whatsapp" /> {x.ui("Start on WhatsApp", "WhatsApp पर शुरू करें")}</Btn>}
         </div>
         <ol className="pcl-list" role="list">
           {steps.map((s, i) => (
             <li key={i}>
               <span className="pcl-no" aria-hidden="true">{num(i)}</span>
-              <div><h3>{s.name}</h3>{s.desc && <p>{s.desc}</p>}</div>
+              <div><h3 data-slot={`step.${i + 1}.name`}>{s.name}</h3>{s.desc && <p data-slot={`step.${i + 1}.text`}>{s.desc}</p>}</div>
             </li>
           ))}
         </ol>
@@ -346,13 +358,13 @@ export function ProcessTimelineH({ c, x, index }: VariantProps) {
   const steps = readSteps(c, x); if (!steps.length) return null;
   return (
     <Sec k="process" tone={index % 2 ? "alt" : "paper"} wide>
-      <Head eyebrow={x.ui("How it works", "कैसे काम करते हैं")} title={x.ui(...PROCESS_HEAD.rail)} />
+      <Head eyebrow={x.ui("How it works", "कैसे काम करते हैं")} title={x.ui(...PROCESS_HEAD.rail)} part="process" />
       <ol className="pch" role="list" data-n={steps.length} style={{ "--n": steps.length } as CSSProperties}>
         {steps.map((s, i) => (
           <li key={i}>
             <span className="pch-node" aria-hidden="true">{num(i)}</span>
-            <h3>{s.name}</h3>
-            {s.desc && <p>{s.desc}</p>}
+            <h3 data-slot={`step.${i + 1}.name`}>{s.name}</h3>
+            {s.desc && <p data-slot={`step.${i + 1}.text`}>{s.desc}</p>}
           </li>
         ))}
       </ol>
@@ -366,7 +378,7 @@ export function ProcessIconCards({ c, x, index }: VariantProps) {
   const steps = readSteps(c, x); if (!steps.length) return null;
   return (
     <Sec k="process" tone={index % 2 ? "alt" : "paper"} wide>
-      <Head eyebrow={x.ui("How it works", "कैसे काम करते हैं")} title={x.ui(...PROCESS_HEAD.cards)} />
+      <Head eyebrow={x.ui("How it works", "कैसे काम करते हैं")} title={x.ui(...PROCESS_HEAD.cards)} part="process" />
       <ol className="pci" role="list">
         {steps.map((s, i) => {
           const ic = stepIcon(s);
@@ -374,8 +386,8 @@ export function ProcessIconCards({ c, x, index }: VariantProps) {
             <li key={i} className="adv-card pci-card adv-lift">
               <span className="pci-badge" aria-hidden="true">{ic ? <Icon name={ic} size={22} /> : num(i)}</span>
               <span className="pci-no" aria-hidden="true">{num(i)}</span>
-              <h3>{s.name}</h3>
-              {s.desc && <p>{s.desc}</p>}
+              <h3 data-slot={`step.${i + 1}.name`}>{s.name}</h3>
+              {s.desc && <p data-slot={`step.${i + 1}.text`}>{s.desc}</p>}
             </li>
           );
         })}
@@ -405,18 +417,18 @@ function StepAccordion({ steps }: { steps: Step[] }) {
     <div className="pca-list" ref={box} onKeyDown={onKey}>
       {steps.map((s, i) => {
         const isOpen = open === i;
-        if (!s.desc) return <div key={i} className="pca-item"><h3 className="pca-static"><span className="pca-no" aria-hidden="true">{num(i)}</span><span className="pca-name">{s.name}</span></h3></div>;
+        if (!s.desc) return <div key={i} className="pca-item"><h3 className="pca-static"><span className="pca-no" aria-hidden="true">{num(i)}</span><span className="pca-name" data-slot={`step.${i + 1}.name`}>{s.name}</span></h3></div>;
         return (
           <div key={i} className="pca-item" data-open={isOpen ? "" : undefined}>
             <h3>
               <button type="button" data-pca="" id={`${id}-b${i}`} aria-expanded={isOpen} aria-controls={`${id}-p${i}`} onClick={() => setOpen(isOpen ? -1 : i)}>
                 <span className="pca-no" aria-hidden="true">{num(i)}</span>
-                <span className="pca-name">{s.name}</span>
+                <span className="pca-name" data-slot={`step.${i + 1}.name`}>{s.name}</span>
                 <Icon name="chevron-down" size={20} className="pca-chev" />
               </button>
             </h3>
             <div id={`${id}-p${i}`} role="region" aria-labelledby={`${id}-b${i}`} className="pca-panel">
-              <div className="pca-inner"><p>{s.desc}</p></div>
+              <div className="pca-inner"><p data-slot={`step.${i + 1}.text`}>{s.desc}</p></div>
             </div>
           </div>
         );
@@ -431,8 +443,8 @@ export function ProcessStepAccordion({ c, x, index }: VariantProps) {
     <Sec k="process" tone={index % 2 ? "alt" : "paper"}>
       <div className="pca">
         <div className="pca-side">
-          <Head eyebrow={x.ui("How it works", "कैसे काम करते हैं")} title={x.ui(...PROCESS_HEAD.list)} />
-          {x.wa && <Btn kind="ghost" href={x.waHref()} external data-kind="whatsapp" onClick={() => x.track("process-whatsapp")}><Icon name="whatsapp" /> {x.ui("Ask a question", "सवाल पूछें")}</Btn>}
+          <Head eyebrow={x.ui("How it works", "कैसे काम करते हैं")} title={x.ui(...PROCESS_HEAD.list)} part="process" />
+          {x.wa && <Btn kind="ghost" href={x.waHref()} external data-kind="whatsapp" onClick={() => x.track("process-whatsapp")} slot="contact.whatsapp"><Icon name="whatsapp" /> {x.ui("Ask a question", "सवाल पूछें")}</Btn>}
         </div>
         <StepAccordion steps={steps} />
       </div>

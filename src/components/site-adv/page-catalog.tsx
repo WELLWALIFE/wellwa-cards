@@ -88,7 +88,7 @@ export function CataloguePage({ c, spec, x, chrome, entry, items, bare = false }
           <p className="cg-count" role="status" aria-live="polite">{filtering ? x.ui(`Showing ${shown.length} of ${main.length}`, `${main.length} में से ${shown.length}`) : ""}</p>
           {shown.length > 0 ? (
             <div className="cg-grid" data-layout={layout} data-cut={layout === "cards" ? cutFor(spec) || undefined : undefined} key={`${pick}|${sort}|${q ? 1 : 0}`}>
-              {shown.map((it, i) => <ItemCard key={it.slug} it={it} x={x} c={c} layout={layout} i={i} cat={x.card.seo?.categoryKey} />)}
+              {shown.map((it, i) => <ItemCard key={it.slug} it={it} x={x} c={c} layout={layout} i={i} n={items.indexOf(it)} cat={x.card.seo?.categoryKey} />)}
             </div>
           ) : (
             <div className="cg-empty">
@@ -105,7 +105,7 @@ export function CataloguePage({ c, spec, x, chrome, entry, items, bare = false }
         <section className="cg cg-extra" aria-label={x.ui("Services", "सेवाएँ")}>
           <div className="adv-wrap adv-wide">
             <h2 className="adv-h2">{x.ui("Services", "सेवाएँ")}</h2>
-            <div className="cg-grid" data-layout="list">{extra.map((it, i) => <ItemCard key={it.slug} it={it} x={x} c={c} layout="list" i={i} cat={x.card.seo?.categoryKey} />)}</div>
+            <div className="cg-grid" data-layout="list">{extra.map((it, i) => <ItemCard key={it.slug} it={it} x={x} c={c} layout="list" i={i} n={items.indexOf(it)} cat={x.card.seo?.categoryKey} />)}</div>
           </div>
         </section>
       )}
@@ -146,6 +146,8 @@ export function ItemPage({ c, x: x0, item, items, entry }: Pick<PageProps, "c" |
   const waLink = x.wa ? x.waHref(askText(x, c, it.name, pr.price)) : "";
   const num = items.findIndex((o) => o.slug === item.slug) + 1;
   const word = catalogLabel(recipeFor(cat ?? "").catalog, x.hi ? "hi" : "en");
+  // Its slots (site-slots.ts): item.<n>.name / .price / .photo / .line …, n = 1 + its place in advancedItems().
+  const sl = (f: string) => `item.${num}.${f}`;
 
   return (
     <>
@@ -159,16 +161,16 @@ export function ItemPage({ c, x: x0, item, items, entry }: Pick<PageProps, "c" |
               {hasPhoto ? (
                 <>
                   <div className="ip-main">
-                    <Cover key={idx} fallback={label}><ZoomPhoto src={photos[idx]} alt={label} sizes="(min-width:900px) 52vw, 100vw" onOpen={() => x.zoom(photos, idx, label)} /></Cover>
+                    <Cover key={idx} fallback={label}><ZoomPhoto src={photos[idx]} alt={label} sizes="(min-width:900px) 52vw, 100vw" onOpen={() => x.zoom(photos, idx, label)} slot={sl("photo")} /></Cover>
                     {(it.badge || pr.off > 0) && (
-                      <span className="ic-tags">{it.badge && <em>{x.t(it.badge)}</em>}{pr.off > 0 && <em data-off="">{pr.off}% {x.ui("off", "छूट")}</em>}</span>
+                      <span className="ic-tags">{it.badge && <em data-slot={sl("badge")}>{x.t(it.badge)}</em>}{pr.off > 0 && <em data-off="">{pr.off}% {x.ui("off", "छूट")}</em>}</span>
                     )}
                     <span className="ip-hint" aria-hidden="true">{x.ui("Tap to zoom", "बड़ा करें")}</span>
                   </div>
                   {photos.length > 1 && (
                     <ul className="ip-thumbs" aria-label={x.ui("Photos", "फ़ोटो")}>
                       {photos.map((p, k) => (
-                        <li key={p}><button type="button" aria-label={`${x.ui("Photo", "फ़ोटो")} ${k + 1}`} aria-current={k === idx ? "true" : undefined} onClick={() => setIdx(k)}><Photo src={p} sizes="96px" /></button></li>
+                        <li key={p}><button type="button" aria-label={`${x.ui("Photo", "फ़ोटो")} ${k + 1}`} aria-current={k === idx ? "true" : undefined} onClick={() => setIdx(k)}><Photo src={p} sizes="96px" slot={sl("photo")} /></button></li>
                       ))}
                     </ul>
                   )}
@@ -182,17 +184,17 @@ export function ItemPage({ c, x: x0, item, items, entry }: Pick<PageProps, "c" |
               )}
             </div>
             <div className="ip-info">
-              <p className="kicker">{x.t(it.category || (isService ? c.trade : word))}</p>
-              <h1 id="ip-title" className="ip-title">{label}</h1>
+              <p className="kicker" data-slot={it.category ? sl("category") : undefined}>{x.t(it.category || (isService ? c.trade : word))}</p>
+              <h1 id="ip-title" className="ip-title" data-slot={sl("name")}>{label}</h1>
               {(pr.price || pr.mrp) && (
-                <p className="ip-price">
+                <p className="ip-price" data-slot={sl("price")}>
                   <b>{x.t(pr.price)}</b>{pr.mrp && <s>{pr.mrp}</s>}{pr.off > 0 && <em>{x.ui(`Save ${pr.off}%`, `${pr.off}% की बचत`)}</em>}
                 </p>
               )}
-              {it.desc && <p className="ip-desc">{x.t(it.desc)}</p>}
+              {it.desc && <p className="ip-desc" data-slot={sl("line")}>{x.t(it.desc)}</p>}
               {feats.length > 0 && (
                 <ul className="ip-feat">
-                  {feats.map((f, k) => <li key={k}><span aria-hidden="true"><Icon name="check" size={15} strokeWidth={2} /></span>{x.t(f)}</li>)}
+                  {feats.map((f, k) => <li key={k} data-slot={sl(`${k + 1}.feature`)}><span aria-hidden="true"><Icon name="check" size={15} strokeWidth={2} /></span>{x.t(f)}</li>)}
                 </ul>
               )}
               <div className="ip-acts">
@@ -203,22 +205,22 @@ export function ItemPage({ c, x: x0, item, items, entry }: Pick<PageProps, "c" |
                 <ShareBtn x={x} title={`${label} — ${c.name}`} />
               </div>
               {c.highlights.length > 0 && (
-                <ul className="ip-chips" aria-label={x.ui("Good to know", "जानने लायक")}>{c.highlights.slice(0, 4).map((h, k) => <li key={k}>{x.t(h)}</li>)}</ul>
+                <ul className="ip-chips" aria-label={x.ui("Good to know", "जानने लायक")}>{c.highlights.slice(0, 4).map((h, k) => <li key={k} data-slot={`trust.${k + 1}.item`}>{x.t(h)}</li>)}</ul>
               )}
               {specs.length > 0 && (
                 <div className="ip-specs">
                   <h2>{x.ui("Details", "विवरण")}</h2>
-                  <dl>{specs.map((s, k) => <div key={k}><dt>{x.t(s.label)}</dt><dd>{x.t(s.value)}</dd></div>)}</dl>
+                  <dl>{specs.map((s, k) => <div key={k} data-slot={sl(`${k + 1}.spec`)}><dt>{x.t(s.label)}</dt><dd>{x.t(s.value)}</dd></div>)}</dl>
                 </div>
               )}
               {isService && c.steps.length >= 2 && (
                 <div className="ip-steps">
                   <h2>{x.ui("How it works", "कैसे काम होता है")}</h2>
-                  <ol>{c.steps.slice(0, 4).map((s, k) => <li key={k}><b>{x.t(s.name)}</b>{s.desc && <span>{x.t(s.desc)}</span>}</li>)}</ol>
+                  <ol>{c.steps.slice(0, 4).map((s, k) => <li key={k}><b data-slot={`step.${k + 1}.name`}>{x.t(s.name)}</b>{s.desc && <span data-slot={`step.${k + 1}.text`}>{x.t(s.desc)}</span>}</li>)}</ol>
                 </div>
               )}
               {c.visit?.address && (
-                <p className="ip-visit"><Icon name="pin" /><span>{x.ui("See it at", "यहाँ देखें")} <b>{x.t(c.visit.address)}</b></span></p>
+                <p className="ip-visit"><Icon name="pin" /><span>{x.ui("See it at", "यहाँ देखें")} <b data-slot="visit.address">{x.t(c.visit.address)}</b></span></p>
               )}
             </div>
           </div>
@@ -231,7 +233,7 @@ export function ItemPage({ c, x: x0, item, items, entry }: Pick<PageProps, "c" |
             {catEntry && <a className="btn-link" href={catEntry.href} onClick={(e) => { e.preventDefault(); x.goto?.(catEntry.slug); }}>{x.ui("See all", "सभी देखें")} <Icon name="arrow-right" /></a>}
           </div>
           <div className="cg-grid" data-layout="cards">
-            {related.map((o, i) => <ItemCard key={o.slug} it={o} x={x} c={c} layout="cards" i={i} cat={cat} />)}
+            {related.map((o, i) => <ItemCard key={o.slug} it={o} x={x} c={c} layout="cards" i={i} n={items.indexOf(o)} cat={cat} />)}
           </div>
         </Sec>
       )}

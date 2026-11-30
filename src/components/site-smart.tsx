@@ -126,7 +126,7 @@ export function TrustRow({ trust, hours, hi, className = "" }: { trust: HeroMode
   if (trust.since) items.push(<span key="s" className="hero-trust-item">{hi ? `${trust.since} से` : `Since ${trust.since}`}</span>);
   if (open) items.push(<span key="o" className="hero-trust-item" data-state={open.state}><i aria-hidden="true" className="open-dot" />{open.state === "open" ? (hi ? "खुला" : "Open") : (hi ? "बंद" : "Closed")} · {open.until}</span>);
   if (!items.length) return null;
-  return <p className={`trust-row ${className}`} aria-live={hours ? "polite" : undefined}>{items.slice(0, 3)}</p>;
+  return <p className={`trust-row ${className}`} data-slot="hero.trust" aria-live={hours ? "polite" : undefined}>{items.slice(0, 3)}</p>;
 }
 
 /** ONE filled button (WhatsApp, else Call, else Book) and one plain one. `secondaryStyle` = ghost (bordered) on paper
@@ -139,12 +139,12 @@ export function CtaPair({ primary, secondary, username, secondaryStyle = "ghost"
   const ext = primary.kind === "whatsapp" ? { target: "_blank", rel: "noreferrer" } : {};
   return (
     <div className={`hero-ctas ${className}`}>
-      <a href={primary.href} {...ext} data-kind={primary.kind} className="btn-primary hero-cta"
+      <a href={primary.href} {...ext} data-kind={primary.kind} data-slot="hero.cta" className="btn-primary hero-cta"
         onClick={(e) => { trackClick(username, `site-hero-${primary.kind}`); book(primary.href)(e); }}>
         <Icon name={icon(primary.kind)} /> <span>{primary.label}</span>
       </a>
       {secondary && (
-        <a href={secondary.href} data-kind={secondary.kind} className={secondaryStyle === "link" ? "btn-link hero-cta" : "btn-ghost hero-cta"}
+        <a href={secondary.href} data-kind={secondary.kind} data-slot="hero.cta2" className={secondaryStyle === "link" ? "btn-link hero-cta" : "btn-ghost hero-cta"}
           onClick={(e) => { trackClick(username, `site-hero-${secondary.kind}`); book(secondary.href)(e); }}>
           {secondaryStyle === "ghost" && <Icon name={icon(secondary.kind)} />} <span>{secondary.label}</span>
           {secondaryStyle === "link" && <Icon name="arrow-right" />}
@@ -216,8 +216,9 @@ function HeroClip({ url, poster }: { url: string; poster?: string }) {
  *  point as object-position, a scrim only where the text sits (bottom, plus the text side on desktop), grain on dark
  *  heroes on desktop only, Ken Burns on desktop only and off for a bright photo, a clip or reduced motion. The clip
  *  (Premium) plays over it: `clipOn="desktop"` keeps the poster on phones (the cover), "always" on a slide. */
-export function HeroPhoto({ photo, clip, clipOn = "always", crop = "cover", priority = false, lazy = false, scrim = false, side = "left", grain = false, kenBurns = false, alt = "", className = "", sizes }: {
+export function HeroPhoto({ photo, clip, clipOn = "always", crop = "cover", priority = false, lazy = false, scrim = false, side = "left", grain = false, kenBurns = false, alt = "", className = "", sizes, slot = "hero.photo" }: {
   photo?: HeroModel["photo"]; clip?: HeroModel["clip"]; clipOn?: "always" | "desktop"; crop?: HeroCrop;
+  /** Its slot name on the page (lib/site-slots.ts). */ slot?: string;
   /** The LCP image (cinematic, story, classic photo): fetched first. */ priority?: boolean;
   /** Below the fold (the phone bento tile): loading="lazy". */ lazy?: boolean;
   scrim?: boolean; /** Where the words sit; "right" mirrors the desktop side scrim. */ side?: "left" | "right" | "center";
@@ -230,7 +231,7 @@ export function HeroPhoto({ photo, clip, clipOn = "always", crop = "cover", prio
   const lqip = photo?.lqip ? (photo.lqip.startsWith("data:") ? photo.lqip : `data:image/webp;base64,${photo.lqip}`) : undefined;
   const kb = kenBurns && !still && !clip && !photo?.bright;
   return (
-    <div className={`hero-ph-wrap hero-ph-in ${className}`} style={lqip ? { backgroundImage: `url(${lqip})` } : undefined}
+    <div className={`hero-ph-wrap hero-ph-in ${className}`} data-slot={slot} style={lqip ? { backgroundImage: `url(${lqip})` } : undefined}
       data-bright={photo?.bright ? "" : undefined} data-stock={photo?.src.startsWith("/api/stock/banners/") ? "" : undefined} data-bar={photo && /^\/api\/stock\/banners\/(restaurant|student|kirana)\.jpg/.test(photo.src) ? "" : undefined} data-top={photo ? /^\/api\/stock\/banners\/(gym|realestate|ca|event)\.jpg/.exec(photo.src)?.[1] : undefined} data-side={side} data-clip={clip ? clipOn : undefined}>
       {photo && <Pic src={photo.src} alt={alt} className={`hero-ph ${kb ? "hero-kb" : ""}`} style={{ objectPosition: photo.focus }}
         priority={priority} eager={!lazy && !priority} sizes={sizes ?? heroSizes(crop)} aria-hidden={alt ? undefined : true} />}

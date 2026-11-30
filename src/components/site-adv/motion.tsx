@@ -41,17 +41,19 @@ export const pickBy = (seed: string, salt: string, n: number) => hashOf(`${seed}
 /** The headline as words that rise out of a mask, one after another. Real text nodes between the words, so it wraps, balances,
  *  selects and reads aloud as one sentence. `accent="last"` sets the last word in the accent colour (italic in scripts that have it);
  *  `from` delays the whole line in ms. Place inside the h1 yourself via `as`. */
-export function SplitHeadline({ text, as: Tag = "h1", accent = "last", className = "", lang, from = 90, id, len }: {
+export function SplitHeadline({ text, as: Tag = "h1", accent = "last", className = "", lang, from = 90, id, len, slot }: {
   text: string; as?: "h1" | "h2" | "p"; accent?: "last" | "none" | number; className?: string; lang?: string; from?: number; id?: string;
   /** A size tier the CSS can read (`data-len`), for a title whose length varies (a business name). */
   len?: string;
+  /** Its slot name (lib/site-slots.ts), drawn as data-slot. */
+  slot?: string;
 }) {
   const words = text.trim().split(/\s+/).filter(Boolean);
   const at = accent === "last" ? words.length - 1 : accent === "none" ? -1 : accent;
   // Only words after the first can carry the accent: a one-word line would be all accent.
   const hot = words.length > 1 ? at : -1;
   return (
-    <Tag id={id} className={className} lang={lang} data-len={len} style={{ "--d0": `${from}ms` } as CSSProperties}>
+    <Tag id={id} className={className} lang={lang} data-len={len} data-slot={slot} style={{ "--d0": `${from}ms` } as CSSProperties}>
       {words.map((w, i) => (
         <span key={i}>
           <span className="mo-w"><span className={`mo-wi ${i === hot ? "mo-acc" : ""}`} style={{ "--wi": Math.min(i, 9) } as CSSProperties}>{w}</span></span>
@@ -67,11 +69,12 @@ export function SplitHeadline({ text, as: Tag = "h1", accent = "last", className
 export type MaskShape = "rect" | "arch" | "pill" | "circle";
 export type MaskReveal = "up" | "left" | "iris" | "none";
 /** A box that wipes open on first paint with its picture settling from a slight zoom. The box needs a size (aspect-ratio or height). */
-export function MaskPhoto({ children, shape = "rect", reveal = "up", delay = 0, className = "", style }: {
+export function MaskPhoto({ children, shape = "rect", reveal = "up", delay = 0, className = "", style, slot }: {
   children: ReactNode; shape?: MaskShape; reveal?: MaskReveal; delay?: number; className?: string; style?: CSSProperties;
+  /** The slot name of the one photo it holds (lib/site-slots.ts), drawn as data-slot. */ slot?: string;
 }) {
   return (
-    <div className={`mo-mask ${className}`} data-shape={shape} data-reveal-kind={reveal} style={{ "--mo-delay": `${delay}ms`, ...style } as CSSProperties}>
+    <div className={`mo-mask ${className}`} data-shape={shape} data-reveal-kind={reveal} data-slot={slot} style={{ "--mo-delay": `${delay}ms`, ...style } as CSSProperties}>
       {children}
     </div>
   );
@@ -79,8 +82,8 @@ export function MaskPhoto({ children, shape = "rect", reveal = "up", delay = 0, 
 
 /** A box whose child drifts a few percent as the box scrolls past (CSS scroll timeline; still where the browser has none).
  *  `range="exit"` for something at the top of the page (moves as it leaves), "cover" for something lower down. */
-export function Parallax({ children, depth = 8, range = "exit", className = "" }: { children: ReactNode; depth?: number; range?: "exit" | "cover"; className?: string }) {
-  return <div className={`mo-par ${className}`} data-range={range} style={{ "--mo-d": depth } as CSSProperties}>{children}</div>;
+export function Parallax({ children, depth = 8, range = "exit", className = "", slot }: { children: ReactNode; depth?: number; range?: "exit" | "cover"; className?: string; /** The slot name of the one photo it holds. */ slot?: string }) {
+  return <div className={`mo-par ${className}`} data-range={range} data-slot={slot} style={{ "--mo-d": depth } as CSSProperties}>{children}</div>;
 }
 
 /* ---------- ticker ---------- */
@@ -123,12 +126,12 @@ export function Stamp({ value, sub, ring, className = "", tone = "accent" }: { v
 }
 
 /** "Open now - till 9 pm": the shop's state, ticking each minute (the first value is computed in the render, so the HTML has it). */
-export function LiveOpen({ rows, hi, className = "" }: { rows?: HoursRow[]; hi: boolean; className?: string }) {
+export function LiveOpen({ rows, hi, className = "", slot }: { rows?: HoursRow[]; hi: boolean; className?: string; slot?: string }) {
   const s = useOpenNow(rows);
   if (!s) return null;
   const open = s.state === "open";
   return (
-    <span className={`mo-open ${className}`} data-state={s.state} aria-live="polite">
+    <span className={`mo-open ${className}`} data-state={s.state} data-slot={slot} aria-live="polite">
       <i aria-hidden="true" />
       <b>{open ? (hi ? "अभी खुला" : "Open now") : (hi ? "अभी बंद" : "Closed")}</b>
       <span>{hi ? s.noteHi : s.note}</span>

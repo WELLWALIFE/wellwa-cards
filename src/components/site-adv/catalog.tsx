@@ -45,13 +45,15 @@ function inr(n: number): string {
 }
 const kindLabel = (o: Off, x: AdvCtx) => (o.kind === "products" ? x.ui("Products", "प्रोडक्ट") : x.ui("Services", "सेवाएँ"));
 const pad2 = (i: number) => String(i + 1).padStart(2, "0");
+/** The slot name of an item's field (site-slots.ts): "item.3.price", numbered by its place among ALL the items (Offering.no). */
+const sl = (it: Offering, f: "name" | "price" | "photo" | "line" | "badge") => `item.${it.no}.${f}`;
 
-function Price({ it, x, className = "" }: { it: Offering; x: AdvCtx; className?: string }) {
+function Price({ it, x, className = "", n }: { it: Offering; x: AdvCtx; className?: string; n?: number }) {
   if (!it.price) return null;
   const pc = offPct(it);
   const unit = splitUnit(it.price);
   return (
-    <p className={`cz-price ${className}`}>
+    <p className={`cz-price ${className}`} data-slot={n === undefined ? undefined : sl(it, "price")}>
       <span className="cz-now" data-unit={unit ? "" : undefined}>{unit ? unit.fig : it.price}{unit && <small className="adv-unit">{unit.unit}</small>}</span>
       {showMrp(it) && <s className="cz-mrp"><span className="sr-only">{x.ui("Original price", "असली दाम")} </span>{it.mrp}</s>}
       {pc >= 5 && <span className="cz-off">{x.hi ? `${pc}% की छूट` : `${pc}% off`}</span>}
@@ -92,8 +94,8 @@ function Details({ it, x, className = "" }: { it: Offering; x: AdvCtx; className
 
 /** The cover photo as a button that opens the item's photos in the lightbox; nothing when the item has no photo. The box that
  *  holds it (a class from the variant) sets the size, so the page never shifts when the picture arrives. */
-function Cover({ it, x, className = "", eager = false, sizes, badge = true }: {
-  it: Offering; x: AdvCtx; className?: string; eager?: boolean; sizes: string; badge?: boolean;
+function Cover({ it, x, className = "", eager = false, sizes, badge = true, n }: {
+  it: Offering; x: AdvCtx; className?: string; eager?: boolean; sizes: string; badge?: boolean; n?: number;
 }) {
   if (!it.images[0]) return null;
   // A drawn plan card (public/art/shubhora/plan-*.jpg, 1000×1000 with its own words) is shown whole: square, never cropped,
@@ -101,8 +103,8 @@ function Cover({ it, x, className = "", eager = false, sizes, badge = true }: {
   const art = /\/art\/shubhora\/plan-/.test(it.images[0]);
   return (
     <button type="button" className={`cz-cover ${className}`} data-art={art ? "" : undefined} onClick={() => x.zoom(it.images, 0, x.t(it.name))} aria-label={`${x.ui("View photo", "फ़ोटो देखें")}: ${x.t(it.name)}`}>
-      <Photo src={it.images[0]} alt="" sizes={sizes} eager={eager} />
-      {badge && it.badge && !art && <span className="cz-badge">{x.t(it.badge)}</span>}
+      <Photo src={it.images[0]} alt="" sizes={sizes} eager={eager} slot={n === undefined ? undefined : sl(it, "photo")} />
+      {badge && it.badge && !art && <span className="cz-badge" data-slot={n === undefined ? undefined : sl(it, "badge")}>{x.t(it.badge)}</span>}
     </button>
   );
 }
@@ -128,22 +130,22 @@ export function ServicesFeatureCards({ c, x, index }: VariantProps) {
   const lead = o.items.length % 2 === 1;
   return (
     <Sec k="services" tone={index % 2 ? "alt" : "paper"} wide>
-      <Head eyebrow={kindLabel(o, x)} title={x.t(o.title)} />
+      <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} />
       <div className="cfc">
         {o.items.map((it, i) => {
           const big = lead && i === 0;
           return (
             <article key={i} className="adv-card adv-lift cfc-card" data-lead={big ? "" : undefined} data-photo={it.images[0] ? "" : undefined}>
-              <Cover it={it} x={x} className="cfc-media" eager={i < 2} sizes={big ? "(min-width: 900px) 55vw, 100vw" : "(min-width: 900px) 46vw, 100vw"} />
+              <Cover it={it} x={x} n={i} className="cfc-media" eager={i < 2} sizes={big ? "(min-width: 900px) 55vw, 100vw" : "(min-width: 900px) 46vw, 100vw"} />
               <div className="cfc-body">
                 <div className="cfc-top">
                   <span className="cfc-no" aria-hidden="true">{pad2(i)}</span>
-                  {!it.images[0] && it.badge && <span className="cz-badge">{x.t(it.badge)}</span>}
+                  {!it.images[0] && it.badge && <span className="cz-badge" data-slot={sl(it, "badge")}>{x.t(it.badge)}</span>}
                 </div>
-                <h3 className="cz-name">{x.t(it.name)}</h3>
-                {it.desc && <p className="cz-desc cfc-desc">{x.t(it.desc)}</p>}
+                <h3 className="cz-name" data-slot={sl(it, "name")}>{x.t(it.name)}</h3>
+                {it.desc && <p className="cz-desc cfc-desc" data-slot={sl(it, "line")}>{x.t(it.desc)}</p>}
                 <div className="cfc-foot">
-                  <Price it={it} x={x} />
+                  <Price it={it} x={x} n={i} />
                   <div className="adv-btn-row">
                     <Ask it={it} c={c} x={x} kind="primary" />
                     <Details it={it} x={x} />
@@ -173,7 +175,7 @@ export function ServicesPriceList({ c, x, index }: VariantProps) {
     <Sec k="services" tone={index % 2 ? "alt" : "paper"} wide>
       <div className="cpl">
         <div className="cpl-aside">
-          <Head eyebrow={kindLabel(o, x)} title={x.t(o.title)} />
+          <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} />
           <p className="cpl-count">{count}</p>
           <More o={o} x={x} />
         </div>
@@ -181,15 +183,15 @@ export function ServicesPriceList({ c, x, index }: VariantProps) {
           {o.items.map((it, i) => (
             <li key={i} className="cpl-row" data-thumbs={thumbs ? "" : undefined}>
               {thumbs && (it.images[0]
-                ? <Cover it={it} x={x} className="cpl-thumb" eager={i < 4} sizes="72px" badge={false} />
+                ? <Cover it={it} x={x} n={i} className="cpl-thumb" eager={i < 4} sizes="72px" badge={false} />
                 : <span className="cpl-thumb cpl-gap" aria-hidden="true" />)}
               <div className="cpl-main">
-                <h3 className="cz-name cpl-name">{x.t(it.name)}{it.badge && <span className="cz-badge">{x.t(it.badge)}</span>}</h3>
-                {it.desc && <p className="cz-desc cpl-desc">{x.t(it.desc)}</p>}
+                <h3 className="cz-name cpl-name" data-slot={sl(it, "name")}>{x.t(it.name)}{it.badge && <span className="cz-badge" data-slot={sl(it, "badge")}>{x.t(it.badge)}</span>}</h3>
+                {it.desc && <p className="cz-desc cpl-desc" data-slot={sl(it, "line")}>{x.t(it.desc)}</p>}
                 <Details it={it} x={x} className="cpl-details" />
               </div>
               <div className="cpl-end">
-                <Price it={it} x={x} className="cpl-p" />
+                <Price it={it} x={x} n={i} className="cpl-p" />
                 <Ask it={it} c={c} x={x} icon />
               </div>
             </li>
@@ -228,7 +230,7 @@ export function ServicesMagazine({ c, x, index }: VariantProps) {
   return (
     <Sec k="services" tone={index % 2 ? "alt" : "paper"} wide>
       <div className="cmg-head">
-        <Head eyebrow={kindLabel(o, x)} title={x.t(o.title)} />
+        <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} />
         <More o={o} x={x} />
       </div>
       <div className="cmg">
@@ -237,13 +239,13 @@ export function ServicesMagazine({ c, x, index }: VariantProps) {
           const photo = !!it.images[0];
           return (
             <article key={i} className="cmg-tile" data-i={i} data-photo={photo ? "" : undefined} data-cs={spans[i].cs} data-rs={spans[i].rs}>
-              <Cover it={it} x={x} className="cmg-cover" eager={i < 3} sizes={lead ? "(min-width: 900px) 50vw, 100vw" : "(min-width: 900px) 25vw, 50vw"} />
+              <Cover it={it} x={x} n={i} className="cmg-cover" eager={i < 3} sizes={lead ? "(min-width: 900px) 50vw, 100vw" : "(min-width: 900px) 25vw, 50vw"} />
               <div className="cmg-cap">
-                {!photo && it.badge && <span className="cz-badge">{x.t(it.badge)}</span>}
-                <h3 className="cz-name cmg-name">{x.t(it.name)}</h3>
-                {lead && it.desc && <p className="cmg-desc">{x.t(it.desc)}</p>}
+                {!photo && it.badge && <span className="cz-badge" data-slot={sl(it, "badge")}>{x.t(it.badge)}</span>}
+                <h3 className="cz-name cmg-name" data-slot={sl(it, "name")}>{x.t(it.name)}</h3>
+                {lead && it.desc && <p className="cmg-desc" data-slot={sl(it, "line")}>{x.t(it.desc)}</p>}
                 <div className="cmg-row">
-                  <Price it={it} x={x} className="cmg-price" />
+                  <Price it={it} x={x} n={i} className="cmg-price" />
                   <div className="cmg-act">
                     <Details it={it} x={x} className="cmg-details" />
                     <Ask it={it} c={c} x={x} icon />
@@ -288,7 +290,7 @@ function ScrollerInner({ c, x, o, index }: { c: SiteContent; x: AdvCtx; o: Off; 
   return (
     <Sec k="services" tone={index % 2 ? "alt" : "paper"} wide>
       <div className="csc-head">
-        <Head eyebrow={kindLabel(o, x)} title={x.t(o.title)} />
+        <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} />
         <div className="csc-nav" data-fit={edge.fit ? "" : undefined}>
           <button type="button" className="cz-iconbtn" onClick={() => go(-1)} disabled={edge.start} aria-label={x.ui("Previous", "पिछला")}><Icon name="arrow-right" size={18} className="csc-prev" /></button>
           <button type="button" className="cz-iconbtn" onClick={() => go(1)} disabled={edge.end} aria-label={x.ui("Next", "अगला")}><Icon name="arrow-right" size={18} /></button>
@@ -299,14 +301,14 @@ function ScrollerInner({ c, x, o, index }: { c: SiteContent; x: AdvCtx; o: Off; 
           {o.items.map((it, i) => (
             <li key={i} className="csc-item">
               <article className="adv-card adv-lift csc-card">
-                <Cover it={it} x={x} className="csc-media" eager={i < 3} sizes="(min-width: 640px) 320px, 72vw" />
+                <Cover it={it} x={x} n={i} className="csc-media" eager={i < 3} sizes="(min-width: 640px) 320px, 72vw" />
                 <div className="csc-body">
                   {!it.images[0] && <span className="cfc-no" aria-hidden="true">{pad2(i)}</span>}
-                  {!it.images[0] && it.badge && <span className="cz-badge">{x.t(it.badge)}</span>}
-                  <h3 className="cz-name csc-name">{x.t(it.name)}</h3>
-                  {it.desc && <p className="cz-desc csc-desc">{x.t(it.desc)}</p>}
+                  {!it.images[0] && it.badge && <span className="cz-badge" data-slot={sl(it, "badge")}>{x.t(it.badge)}</span>}
+                  <h3 className="cz-name csc-name" data-slot={sl(it, "name")}>{x.t(it.name)}</h3>
+                  {it.desc && <p className="cz-desc csc-desc" data-slot={sl(it, "line")}>{x.t(it.desc)}</p>}
                   <div className="csc-foot">
-                    <Price it={it} x={x} />
+                    <Price it={it} x={x} n={i} />
                     <div className="csc-act">
                       <Details it={it} x={x} />
                       <Ask it={it} c={c} x={x} icon />
@@ -372,16 +374,16 @@ function groupsFor(o: Off, x: AdvCtx): Group[] | null {
   return null;
 }
 
-function TabItem({ it, c, x, eager }: { it: Offering; c: SiteContent; x: AdvCtx; eager: boolean }) {
+function TabItem({ it, c, x, eager, n }: { it: Offering; c: SiteContent; x: AdvCtx; eager: boolean; n: number }) {
   return (
     <article className="adv-card adv-lift ctb-item" data-photo={it.images[0] ? "" : undefined}>
-      <Cover it={it} x={x} className="ctb-media" eager={eager} sizes="(min-width: 640px) 140px, 112px" badge={false} />
+      <Cover it={it} x={x} n={n} className="ctb-media" eager={eager} sizes="(min-width: 640px) 140px, 112px" badge={false} />
       <div className="ctb-body">
-        {it.badge && <span className="cz-badge ctb-badge">{x.t(it.badge)}</span>}
-        <h3 className="cz-name ctb-name">{x.t(it.name)}</h3>
-        {it.desc && <p className="cz-desc ctb-desc">{x.t(it.desc)}</p>}
+        {it.badge && <span className="cz-badge ctb-badge" data-slot={sl(it, "badge")}>{x.t(it.badge)}</span>}
+        <h3 className="cz-name ctb-name" data-slot={sl(it, "name")}>{x.t(it.name)}</h3>
+        {it.desc && <p className="cz-desc ctb-desc" data-slot={sl(it, "line")}>{x.t(it.desc)}</p>}
         <div className="ctb-foot">
-          <Price it={it} x={x} />
+          <Price it={it} x={x} n={n} />
           <div className="ctb-act">
             <Details it={it} x={x} />
             <Ask it={it} c={c} x={x} icon />
@@ -409,10 +411,10 @@ function TabsInner({ c, x, o, index }: { c: SiteContent; x: AdvCtx; o: Off; inde
     if (to < 0) return;
     e.preventDefault(); pick(groups[to].key); document.getElementById(`${uid}-t-${groups[to].key}`)?.focus();
   };
-  const card = (it: Offering, i: number) => <TabItem key={i} it={it} c={c} x={x} eager={i < 4} />;
+  const card = (it: Offering, i: number) => <TabItem key={i} it={it} c={c} x={x} eager={i < 4} n={i} />;
   return (
     <Sec k="services" tone={index % 2 ? "alt" : "paper"} wide>
-      <Head eyebrow={kindLabel(o, x)} title={x.t(o.title)} />
+      <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} />
       {groups ? (
         <>
           <div className="ctb-tabs" role="tablist" aria-label={x.t(o.title)}>
@@ -452,21 +454,21 @@ export function ServicesMenuLeaders({ c, x, index }: VariantProps) {
   const thumbs = o.items.filter((it) => it.images[0]).length * 2 >= o.items.length;
   return (
     <Sec k="services" tone={index % 2 ? "alt" : "paper"}>
-      <Head eyebrow={kindLabel(o, x)} title={x.t(o.title)} className="cml-head" />
+      <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} className="cml-head" />
       <ul className="cml-list">
         {o.items.map((it, i) => (
           <li key={i} className="cml-item" data-thumbs={thumbs ? "" : undefined}>
             {thumbs && (it.images[0]
-              ? <Cover it={it} x={x} className="cml-thumb" eager={i < 4} sizes="56px" badge={false} />
+              ? <Cover it={it} x={x} n={i} className="cml-thumb" eager={i < 4} sizes="56px" badge={false} />
               : <span className="cml-thumb cml-gap" aria-hidden="true" />)}
             <div className="cml-main">
               <div className="cml-line">
-                <h3 className="cz-name cml-name">{x.t(it.name)}</h3>
-                {it.badge && <span className="cz-badge">{x.t(it.badge)}</span>}
+                <h3 className="cz-name cml-name" data-slot={sl(it, "name")}>{x.t(it.name)}</h3>
+                {it.badge && <span className="cz-badge" data-slot={sl(it, "badge")}>{x.t(it.badge)}</span>}
                 <span className="cml-dots" aria-hidden="true" />
-                {it.price ? <Price it={it} x={x} className="cml-price" /> : <Ask it={it} c={c} x={x} kind="link" />}
+                {it.price ? <Price it={it} x={x} n={i} className="cml-price" /> : <Ask it={it} c={c} x={x} kind="link" />}
               </div>
-              {it.desc && <p className="cz-desc cml-desc">{x.t(it.desc)}</p>}
+              {it.desc && <p className="cz-desc cml-desc" data-slot={sl(it, "line")}>{x.t(it.desc)}</p>}
               {it.price && (
                 <div className="cml-act">
                   <Ask it={it} c={c} x={x} kind="link" />
@@ -505,24 +507,24 @@ export function ServicesTiers({ c, x, index }: VariantProps) {
   const feat = o.items.findIndex((it) => !!it.badge);
   return (
     <Sec k="services" tone={index % 2 ? "alt" : "paper"} wide>
-      <Head eyebrow={kindLabel(o, x)} title={x.t(o.title)} className="ctr-headline" />
+      <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} className="ctr-headline" />
       <div className="ctr">
         {o.items.map((it, i) => {
           const { list, text } = pointsOf(it.desc);
           const on = i === feat;
           return (
             <article key={i} className={`ctr-tier ${on ? "ctr-feat hero-dark" : ""}`}>
-              <Cover it={it} x={x} className="ctr-media" eager={i < 3} sizes="(min-width: 900px) 380px, 100vw" badge={false} />
+              <Cover it={it} x={x} n={i} className="ctr-media" eager={i < 3} sizes="(min-width: 900px) 380px, 100vw" badge={false} />
               <div className="ctr-body">
                 <div className="ctr-top">
                   <span className="ctr-no" aria-hidden="true">{pad2(i)}</span>
-                  {it.badge && <span className="cz-badge">{x.t(it.badge)}</span>}
+                  {it.badge && <span className="cz-badge" data-slot={sl(it, "badge")}>{x.t(it.badge)}</span>}
                 </div>
-                <h3 className="cz-name ctr-name">{x.t(it.name)}</h3>
-                <Price it={it} x={x} className="ctr-price" />
-                {text && <p className="cz-desc ctr-text">{x.t(text)}</p>}
+                <h3 className="cz-name ctr-name" data-slot={sl(it, "name")}>{x.t(it.name)}</h3>
+                <Price it={it} x={x} n={i} className="ctr-price" />
+                {text && <p className="cz-desc ctr-text" data-slot={sl(it, "line")}>{x.t(text)}</p>}
                 {list.length > 0 && (
-                  <ul className="ctr-points">
+                  <ul className="ctr-points" data-slot={sl(it, "line")}>
                     {list.map((p, k) => <li key={k}><Icon name="check" size={16} strokeWidth={2} /><span>{x.t(p)}</span></li>)}
                   </ul>
                 )}
@@ -550,7 +552,7 @@ export function ServicesIndexRows({ c, x, index }: VariantProps) {
   return (
     <Sec k="services" tone={index % 2 ? "alt" : "paper"} wide>
       <div className="cmg-head">
-        <Head eyebrow={kindLabel(o, x)} title={x.t(o.title)} />
+        <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} />
         <More o={o} x={x} />
       </div>
       <ol className="cix">
@@ -561,8 +563,8 @@ export function ServicesIndexRows({ c, x, index }: VariantProps) {
             <>
               <span className="cix-no" aria-hidden="true">{pad2(i)}</span>
               <span className="cix-main">
-                <span className="cz-name cix-name">{x.t(it.name)}</span>
-                {it.desc && <span className="cix-desc">{x.t(it.desc)}</span>}
+                <span className="cz-name cix-name" data-slot={sl(it, "name")}>{x.t(it.name)}</span>
+                {it.desc && <span className="cix-desc" data-slot={sl(it, "line")}>{x.t(it.desc)}</span>}
               </span>
             </>
           );
@@ -571,10 +573,10 @@ export function ServicesIndexRows({ c, x, index }: VariantProps) {
               {link
                 ? <a href={x.hrefFor(slug!)} className="cix-link" onClick={(e) => { e.preventDefault(); go!(slug!); }} aria-label={`${x.ui("Details", "डिटेल")}: ${x.t(it.name)}`}>{inner}</a>
                 : <div className="cix-link">{inner}</div>}
-              {it.images[0] && <span className="cix-pic" aria-hidden="true"><Photo src={it.images[0]} sizes="200px" /></span>}
+              {it.images[0] && <span className="cix-pic" aria-hidden="true"><Photo src={it.images[0]} sizes="200px" slot={sl(it, "photo")} /></span>}
               <span className="cix-end">
-                {it.badge && <span className="cz-badge">{x.t(it.badge)}</span>}
-                <Price it={it} x={x} className="cix-price" />
+                {it.badge && <span className="cz-badge" data-slot={sl(it, "badge")}>{x.t(it.badge)}</span>}
+                <Price it={it} x={x} n={i} className="cix-price" />
                 <Ask it={it} c={c} x={x} icon />
                 <span className="cix-go" aria-hidden="true"><Icon name="arrow-right" size={20} /></span>
               </span>
@@ -596,21 +598,21 @@ export function ServicesListingRows({ c, x, index }: VariantProps) {
   return (
     <Sec k="services" tone={index % 2 ? "alt" : "paper"} wide>
       <div className="cmg-head">
-        <Head eyebrow={kindLabel(o, x)} title={x.t(o.title)} />
+        <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} />
         <More o={o} x={x} />
       </div>
       <div className="clr">
         {o.items.map((it, i) => (
           <article key={i} className="clr-row" data-flip={i % 2 ? "" : undefined} data-photo={it.images[0] ? "" : undefined}>
-            {it.images[0] && <Cover it={it} x={x} className="clr-media" eager={i < 1} sizes="(min-width: 900px) 90vw, 100vw" badge={false} />}
+            {it.images[0] && <Cover it={it} x={x} n={i} className="clr-media" eager={i < 1} sizes="(min-width: 900px) 90vw, 100vw" badge={false} />}
             <div className="clr-card">
               <div className="clr-top">
                 <span className="cfc-no" aria-hidden="true">{pad2(i)} / {pad2(o.items.length)}</span>
-                {it.badge && <span className="cz-badge">{x.t(it.badge)}</span>}
+                {it.badge && <span className="cz-badge" data-slot={sl(it, "badge")}>{x.t(it.badge)}</span>}
               </div>
-              <h3 className="cz-name clr-name">{x.t(it.name)}</h3>
-              {it.desc && <p className="cz-desc clr-desc">{x.t(it.desc)}</p>}
-              <Price it={it} x={x} className="clr-price" />
+              <h3 className="cz-name clr-name" data-slot={sl(it, "name")}>{x.t(it.name)}</h3>
+              {it.desc && <p className="cz-desc clr-desc" data-slot={sl(it, "line")}>{x.t(it.desc)}</p>}
+              <Price it={it} x={x} n={i} className="clr-price" />
               <div className="adv-btn-row">
                 <Ask it={it} c={c} x={x} kind="primary" />
                 <Details it={it} x={x} />
@@ -657,7 +659,7 @@ function ShopInner({ c, x, o, index }: { c: SiteContent; x: AdvCtx; o: Off; inde
   const search = o.items.length >= 6;
   return (
     <Sec k="services" tone={index % 2 ? "alt" : "paper"} wide>
-      <Head eyebrow={kindLabel(o, x)} title={x.t(o.title)} />
+      <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} />
       {(groups || search) && (
         <div className="csg-tools">
           {search && (
@@ -684,23 +686,23 @@ function ShopInner({ c, x, o, index }: { c: SiteContent; x: AdvCtx; o: Off; inde
                 <div className="csg-media">
                   {it.images[0] ? (
                     <button type="button" className="cz-cover csg-cover" onClick={() => x.zoom(it.images, 0, x.t(it.name))} aria-label={`${x.ui("View photo", "फ़ोटो देखें")}: ${x.t(it.name)}`}>
-                      <Photo src={it.images[0]} alt="" sizes="(min-width: 1100px) 22vw, (min-width: 640px) 33vw, 50vw" eager={k < 4} />
-                      {it.images[1] && <Photo className="csg-alt" src={it.images[1]} alt="" sizes="(min-width: 1100px) 22vw, 33vw" />}
+                      <Photo src={it.images[0]} alt="" sizes="(min-width: 1100px) 22vw, (min-width: 640px) 33vw, 50vw" eager={k < 4} slot={sl(it, "photo")} />
+                      {it.images[1] && <Photo className="csg-alt" src={it.images[1]} alt="" sizes="(min-width: 1100px) 22vw, 33vw" slot={sl(it, "photo")} />}
                     </button>
                   ) : <span className="csg-letter" aria-hidden="true">{Array.from(it.name)[0]}</span>}
                   <span className="csg-tags">
-                    {it.badge && <em>{x.t(it.badge)}</em>}
+                    {it.badge && <em data-slot={sl(it, "badge")}>{x.t(it.badge)}</em>}
                     {pc >= 5 && <em data-off="">{pc}% {x.ui("off", "छूट")}</em>}
                   </span>
                 </div>
                 <div className="csg-body">
-                  <h3 className="cz-name csg-name">
+                  <h3 className="cz-name csg-name" data-slot={sl(it, "name")}>
                     {it.slug && x.goto
                       ? <a href={x.hrefFor(it.slug)} onClick={(e) => { e.preventDefault(); x.goto!(it.slug!); }}>{x.t(it.name)}</a>
                       : x.t(it.name)}
                   </h3>
-                  {it.desc && <p className="cz-desc csg-desc">{x.t(it.desc)}</p>}
-                  <Price it={it} x={x} className="csg-price" />
+                  {it.desc && <p className="cz-desc csg-desc" data-slot={sl(it, "line")}>{x.t(it.desc)}</p>}
+                  <Price it={it} x={x} n={i} className="csg-price" />
                   <div className="csg-acts">
                     <Ask it={it} c={c} x={x} kind="ghost" className="csg-ask" />
                     <Details it={it} x={x} className="csg-details" />
@@ -741,7 +743,7 @@ function RateInner({ c, x, o, index }: { c: SiteContent; x: AdvCtx; o: Off; inde
   return (
     <Sec k="services" tone={index % 2 ? "alt" : "paper"} wide>
       <div className="crl-head">
-        <Head eyebrow={kindLabel(o, x)} title={x.t(o.title)} />
+        <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} />
         {o.items.length >= 8 && (
           <label className="csg-search crl-search">
             <Search size={17} aria-hidden="true" />
@@ -758,14 +760,14 @@ function RateInner({ c, x, o, index }: { c: SiteContent; x: AdvCtx; o: Off; inde
           <div key={i} className="crl-row" role="row">
             <span className="crl-no" role="cell" aria-hidden="true">{pad2(i)}</span>
             <span className="crl-item" role="cell">
-              {it.images[0] && <Cover it={it} x={x} className="crl-thumb" eager={i < 6} sizes="48px" badge={false} />}
+              {it.images[0] && <Cover it={it} x={x} n={i} className="crl-thumb" eager={i < 6} sizes="48px" badge={false} />}
               <span className="crl-txt">
-                <b className="cz-name crl-name">{x.t(it.name)}{it.badge && <span className="cz-badge">{x.t(it.badge)}</span>}</b>
-                {it.desc && <span className="crl-desc">{x.t(it.desc)}</span>}
+                <b className="cz-name crl-name" data-slot={sl(it, "name")}>{x.t(it.name)}{it.badge && <span className="cz-badge" data-slot={sl(it, "badge")}>{x.t(it.badge)}</span>}</b>
+                {it.desc && <span className="crl-desc" data-slot={sl(it, "line")}>{x.t(it.desc)}</span>}
                 <Details it={it} x={x} className="crl-more" />
               </span>
             </span>
-            <span className="crl-rate crl-r" role="cell">{it.price ? <Price it={it} x={x} className="crl-p" /> : <span className="crl-ask">{x.ui("On request", "पूछकर")}</span>}</span>
+            <span className="crl-rate crl-r" role="cell">{it.price ? <Price it={it} x={x} n={i} className="crl-p" /> : <span className="crl-ask">{x.ui("On request", "पूछकर")}</span>}</span>
             <span className="crl-r crl-act" role="cell"><Ask it={it} c={c} x={x} kind="ghost" label={x.wa ? x.ui("Ask rate", "रेट पूछें") : undefined} /></span>
           </div>
         ))}
@@ -791,12 +793,12 @@ function StoreTile({ it, x, i, sizes, over = false }: { it: Offering; x: AdvCtx;
   const inner = (
     <>
       <span className="clb-media">
-        <Photo src={it.images[0]} alt={x.t(it.name)} sizes={sizes} eager={i < 4} fallback={it.name} />
-        {it.badge && <span className="cz-badge">{x.t(it.badge)}</span>}
-        {over && <span className="cet-label"><b>{x.t(it.name)}</b>{it.price && <small>{it.price}</small>}</span>}
+        <Photo src={it.images[0]} alt={x.t(it.name)} sizes={sizes} eager={i < 4} fallback={it.name} slot={sl(it, "photo")} />
+        {it.badge && <span className="cz-badge" data-slot={sl(it, "badge")}>{x.t(it.badge)}</span>}
+        {over && <span className="cet-label"><b data-slot={sl(it, "name")}>{x.t(it.name)}</b>{it.price && <small data-slot={sl(it, "price")}>{it.price}</small>}</span>}
       </span>
-      {!over && <span className="clb-name">{x.t(it.name)}</span>}
-      {!over && it.price && <span className="clb-price">{it.price}</span>}
+      {!over && <span className="clb-name" data-slot={sl(it, "name")}>{x.t(it.name)}</span>}
+      {!over && it.price && <span className="clb-price" data-slot={sl(it, "price")}>{it.price}</span>}
     </>
   );
   if (slug && go) return <a href={x.hrefFor(slug)} className="clb-tile" onClick={(e) => { e.preventDefault(); x.track("product-open"); go(slug); }}>{inner}</a>;
@@ -810,7 +812,7 @@ export function ServicesLookbook({ c, x }: VariantProps) {
   const o = c.offerings; if (!o) return null;
   return (
     <Sec k="services" wide className="clb">
-      <h2 className="st-h">{x.t(o.title)}</h2>
+      <h2 className="st-h" data-slot="services.title">{x.t(o.title)}</h2>
       <ul className="clb-row" data-n={storeCols(o.items.length)}>
         {o.items.map((it, i) => <li key={i}><StoreTile it={it} x={x} i={i} sizes="(min-width: 1024px) 25vw, 72vw" /></li>)}
       </ul>
@@ -823,7 +825,7 @@ export function ServicesEditTiles({ c, x }: VariantProps) {
   const o = c.offerings; if (!o) return null;
   return (
     <Sec k="services" wide className="cet">
-      <h2 className="st-h">{x.t(o.title)}</h2>
+      <h2 className="st-h" data-slot="services.title">{x.t(o.title)}</h2>
       <ul className="cet-row" data-n={Math.min(o.items.length, 3)} data-c={o.items.length}>
         {o.items.map((it, i) => <li key={i}><StoreTile it={it} x={x} i={i} sizes="(min-width: 1024px) 33vw, 50vw" over /></li>)}
       </ul>

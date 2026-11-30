@@ -8,6 +8,11 @@
 //   • a clear next step everywhere: a test ride / an enquiry on WhatsApp, a call, the way to the showroom;
 //   • one quiet type face, a pale page, black pill buttons, much air.
 // Everything is read from the card (SiteContent + the items); a part with nothing to show is left out.
+//
+// Slot names (lib/site-slots.ts; `data-slot`, lists numbered from 1): each home section's heading words use the PART of its
+// `data-sec` — models → services, why → trust, reviews → proof, talk → cta, gallery / visit / faq as they are — except Quick actions,
+// which shares data-sec "cta" with the closing band and so keeps its own key (`quick.title`, `quick.<n>.action`). Models are
+// `item.<n>.*` with n the item's place in all the items (the same on every page), banner slides `hero.<n>.title / .sub / .photo` (plain `hero.*` with one slide).
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Card } from "@/lib/types";
 import { showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
@@ -60,7 +65,9 @@ function useShowroom(p: Props) {
     ? (x.hi ? `नमस्ते ${c.name}, मुझे "${what}" के बारे में जानना है${motors ? " — टेस्ट राइड भी चाहिए" : ""}` : `Hi ${c.name}, I'd like to know about "${what}"${motors ? " and book a test ride" : ""}`)
     : undefined);
   const primary = motors ? x.ui("Book a test ride", "टेस्ट राइड बुक करें") : x.ui("Enquire now", "अभी पूछें");
-  return { card, c, x, go, cat, models, motors, call, map, ask, primary };
+  // An item's number for its slots (item.<n>.*): its place in all the items, from 1 — the same on every page and in every look.
+  const no = (it: AdvItem) => items.indexOf(it) + 1;
+  return { card, c, x, go, cat, models, motors, call, map, ask, primary, no };
 }
 type S = ReturnType<typeof useShowroom>;
 
@@ -74,11 +81,11 @@ function Header({ s, logo, lang }: { s: S; logo: ReactNode; lang: ReactNode }) {
   return (
     <header className="sr-hd">
       <div className="sr-hd-bar">
-        <a className="sr-logo" href={x.hrefFor(x.pages.home)} onClick={go(x.pages.home)}>{logo}</a>
+        <a className="sr-logo" href={x.hrefFor(x.pages.home)} onClick={go(x.pages.home)} data-slot="header.logo">{logo}</a>
         <nav className="sr-nav">{nav.map(link)}</nav>
         <div className="sr-hd-r">
-          {x.wa && <a className="sr-pill sr-pill-dark sr-hd-cta" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("sr-enquire")}>{x.ui("Enquire now", "अभी पूछें")}</a>}
-          {s.map && <a className="sr-round sr-hide-sm" href={s.map} target="_blank" rel="noreferrer" aria-label={x.ui("Directions", "रास्ता")} onClick={() => x.track("sr-map")}><Icon name="pin" size={18} /></a>}
+          {x.wa && <a className="sr-pill sr-pill-dark sr-hd-cta" data-slot="header.cta" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("sr-enquire")}>{x.ui("Enquire now", "अभी पूछें")}</a>}
+          {s.map && <a className="sr-round sr-hide-sm" data-slot="visit.map" href={s.map} target="_blank" rel="noreferrer" aria-label={x.ui("Directions", "रास्ता")} onClick={() => x.track("sr-map")}><Icon name="pin" size={18} /></a>}
           <button type="button" className="sr-round" onClick={() => setOpen(!openMenu)} aria-expanded={openMenu} aria-label={x.ui("Menu", "मेनू")}><Icon name="menu" size={18} /></button>
         </div>
       </div>
@@ -99,9 +106,9 @@ function Footer({ s }: { s: S }) {
     <footer className="sr-ft">
       <div className="sr-wrap sr-ft-in">
         <div>
-          <p className="sr-ft-name">{x.t(c.name)}</p>
-          {c.visit?.address && <p className="sr-ft-line">{x.t(c.visit.address)}</p>}
-          {x.phone && <p className="sr-ft-line">{phoneText(x.phone.value)}</p>}
+          <p className="sr-ft-name" data-slot="header.name">{x.t(c.name)}</p>
+          {c.visit?.address && <p className="sr-ft-line" data-slot="visit.address">{x.t(c.visit.address)}</p>}
+          {x.phone && <p className="sr-ft-line" data-slot="contact.phone">{phoneText(x.phone.value)}</p>}
         </div>
         <nav className="sr-ft-nav">{x.pages.list.map((e) => <a key={e.slug} href={e.href} onClick={go(e.slug)}>{e.role === "home" ? x.ui("Home", "होम") : e.owner ? x.t(e.label) : e.label}</a>)}</nav>
       </div>
@@ -133,20 +140,23 @@ function Hero({ s, look }: { s: S; look?: ShowroomParts["hero"] }) {
     const t = setInterval(() => setAt((i) => (i + 1) % n), 6000); return () => clearInterval(t);
   }, [n]);
   const sl = slides[at] ?? slides[0];
+  const on = slides[at] ? at : 0;
+  /** A banner slot: `hero.<n>.<field>` when there are several slides, else `hero.<field>`. */
+  const hs = (i: number, f: string) => (n > 1 ? `hero.${i + 1}.${f}` : `hero.${f}`);
   // ONE line of proof under the headline: the slide's own line, else the owner's strongest fact ("Authorised Chitraka dealer",
   // "Since 2012"), else the hero's line. Never a list.
   const fact = c.facts[0] ? `${x.t(c.facts[0].value)} ${x.t(c.facts[0].label)}` : "";
   const proof = sl.sub || c.highlights.find((h) => /dealer|authori[sz]ed|official|since|से/i.test(h)) || fact || c.hm.sub;
-  const pics = slides.map((x0, i) => <div key={i} className="sr-hero-slide" data-on={i === at ? "" : undefined} aria-hidden={i !== at}>{x0.img ? <Photo src={x0.img} alt="" eager={i === 0} priority={i === 0} sizes={look === "split" ? "(min-width:900px) 700px, 100vw" : look === "cover" ? "100vw" : "(min-width:1200px) 1160px, 100vw"} /> : null}</div>);
+  const pics = slides.map((x0, i) => <div key={i} className="sr-hero-slide" data-on={i === at ? "" : undefined} aria-hidden={i !== at}>{x0.img ? <Photo src={x0.img} alt="" slot={hs(i, "photo")} eager={i === 0} priority={i === 0} sizes={look === "split" ? "(min-width:900px) 700px, 100vw" : look === "cover" ? "100vw" : "(min-width:1200px) 1160px, 100vw"} /> : null}</div>);
   const words = (<>
-    <h1 key={`h${at}`} className="sr-h1">{x.t(sl.title)}</h1>
-    {proof && <p className="sr-proof">{x.t(proof.replace(/^[^\p{L}\p{N}]+/u, ""))}</p>}
+    <h1 key={`h${at}`} className="sr-h1" data-slot={hs(on, "title")}>{x.t(sl.title)}</h1>
+    {proof && <p className="sr-proof" data-slot={hs(on, "sub")}>{x.t(proof.replace(/^[^\p{L}\p{N}]+/u, ""))}</p>}
   </>);
   const btns = (
     <div className="sr-hero-btns">
       {s.motors ? <BookTime username={s.card.username} x={x} service={x.ui("Test ride", "टेस्ट राइड")} label={s.primary} className="sr-pill sr-pill-dark" icon={false} onOpen={() => x.track("sr-hero-primary")} />
-        : x.wa && <a className="sr-pill sr-pill-dark" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("sr-hero-primary")}>{s.primary}</a>}
-      {cat && s.models.length > 0 && <a className="sr-pill sr-pill-light" href={cat.href} onClick={go(cat.slug)}>{s.motors ? x.ui("Explore models", "मॉडल देखें") : x.ui("See all", "सब देखें")}</a>}
+        : x.wa && <a className="sr-pill sr-pill-dark" data-slot="hero.cta" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("sr-hero-primary")}>{s.primary}</a>}
+      {cat && s.models.length > 0 && <a className="sr-pill sr-pill-light" data-slot="hero.cta2" href={cat.href} onClick={go(cat.slug)}>{s.motors ? x.ui("Explore models", "मॉडल देखें") : x.ui("See all", "सब देखें")}</a>}
     </div>
   );
   const dots = n > 1 ? <div className="sr-dots">{slides.map((_, i) => <button key={i} type="button" data-on={i === at ? "" : undefined} onClick={() => setAt(i)} aria-label={`${i + 1} / ${n}`} />)}</div> : null;
@@ -188,9 +198,9 @@ function QuickActions({ s }: { s: S }) {
   return (
     <section data-sec="cta" className="sr-sec sr-qa-sec">
       <div className="sr-wrap">
-        <h2 className="sr-h2 sr-c">{x.ui("Quick actions", "जल्दी करें")}</h2>
+        <h2 className="sr-h2 sr-c" data-slot="quick.title">{x.ui("Quick actions", "जल्दी करें")}</h2>
         <div className="sr-qa" data-n={acts.length}>
-          {acts.map((a) => <a key={a.key} className="sr-qa-tile" href={a.href} {...(a.ext ? { target: "_blank", rel: "noreferrer" } : {})} onClick={(e) => { x.track(`sr-qa-${a.key}`); a.onClick?.(e); }}><Icon name={a.icon} size={20} /><span>{a.label}</span></a>)}
+          {acts.map((a, i) => <a key={a.key} className="sr-qa-tile" data-slot={`quick.${i + 1}.action`} href={a.href} {...(a.ext ? { target: "_blank", rel: "noreferrer" } : {})} onClick={(e) => { x.track(`sr-qa-${a.key}`); a.onClick?.(e); }}><Icon name={a.icon} size={20} /><span>{a.label}</span></a>)}
         </div>
       </div>
     </section>
@@ -199,6 +209,7 @@ function QuickActions({ s }: { s: S }) {
 
 function ModelCard({ s, it, big = false, shared }: { s: S; it: AdvItem; big?: boolean; shared: Set<string> }) {
   const { x, go } = s;
+  const n = s.no(it);
   const im = imgsOf(it);
   // A line every model carries (the brand's slogan copied onto each) says nothing about this one: left out.
   const line0 = oneLine(it.item.desc);
@@ -208,17 +219,17 @@ function ModelCard({ s, it, big = false, shared }: { s: S; it: AdvItem; big?: bo
   return (
     <article className={`sr-model${big ? " sr-model-big" : ""}`}>
       <a className="sr-model-pic" href={x.hrefFor(it.slug)} onClick={go(it.slug)} aria-label={x.t(it.item.name)}>
-        {im[0] ? <Photo src={im[0]} alt={x.t(it.item.name)} sizes={big ? "(min-width:1200px) 1160px, 100vw" : "(min-width:900px) 560px, 100vw"} /> : <span className="sr-noimg">{Array.from(it.item.name)[0] ?? ""}</span>}
+        {im[0] ? <Photo src={im[0]} alt={x.t(it.item.name)} slot={`item.${n}.photo`} sizes={big ? "(min-width:1200px) 1160px, 100vw" : "(min-width:900px) 560px, 100vw"} /> : <span className="sr-noimg" data-slot={`item.${n}.photo`}>{Array.from(it.item.name)[0] ?? ""}</span>}
       </a>
       <div className="sr-model-txt">
-        <h3>{x.t(it.item.name)}</h3>
+        <h3 data-slot={`item.${n}.name`}>{x.t(it.item.name)}</h3>
         {(() => {
           const sw = (it.item.variants ?? []).filter((v) => /^#[0-9a-f]{6}$/i.test(v.color ?? "")).slice(0, 6);
           return sw.length > 1 ? <p className="sr-sws" aria-label={x.ui(`${sw.length} colours`, `${sw.length} रंग`)}>{sw.map((v, i) => <span key={i} title={v.name} style={{ background: v.color }} />)}<small>{x.ui(`${sw.length} colours`, `${sw.length} रंग`)}</small></p> : null;
         })()}
-        {line && <p className="sr-model-line">{x.t(line)}</p>}
-        {price ? <p className="sr-model-price"><span>{x.ui("Price", "प्राइस")}</span> <b>{price}</b>{mrp && mrp !== price ? <s>{mrp}</s> : null}</p>
-          : mrp ? <p className="sr-model-price"><span>MRP</span> <b>{mrp}</b></p> : null}
+        {line && <p className="sr-model-line" data-slot={`item.${n}.line`}>{x.t(line)}</p>}
+        {price ? <p className="sr-model-price"><span>{x.ui("Price", "प्राइस")}</span> <b data-slot={`item.${n}.price`}>{price}</b>{mrp && mrp !== price ? <s>{mrp}</s> : null}</p>
+          : mrp ? <p className="sr-model-price"><span>MRP</span> <b data-slot={`item.${n}.price`}>{mrp}</b></p> : null}
         <div className="sr-model-btns">
           {s.motors ? <BookTime username={s.card.username} x={x} service={`${x.ui("Test ride", "टेस्ट राइड")} — ${it.item.name}`} label={x.ui("Test ride", "टेस्ट राइड")} className="sr-pill sr-pill-dark" icon={false} onOpen={() => x.track("sr-model-wa")} />
             : x.wa && <a className="sr-pill sr-pill-dark" href={s.ask(it.item.name)} target="_blank" rel="noreferrer" onClick={() => x.track("sr-model-wa")}>{x.ui("Enquire", "पूछें")}</a>}
@@ -245,7 +256,7 @@ function Models({ s, look }: { s: S; look?: ShowroomParts["models"] }) {
     return (
       <section data-sec="services" className="sr-sec" id="sr-models">
         <div className="sr-wrap sr-rail-head">
-          <h2 className="sr-h2">{title}</h2>
+          <h2 className="sr-h2" data-slot="services.title">{title}</h2>
           {all.length > 2 && <div className="sr-rail-arrows"><button type="button" className="sr-round sr-flip" onClick={slide(-1)} aria-label={x.ui("Previous", "पिछला")}><Icon name="arrow-right" size={18} /></button><button type="button" className="sr-round" onClick={slide(1)} aria-label={x.ui("Next", "अगला")}><Icon name="arrow-right" size={18} /></button></div>}
         </div>
         <div className="sr-rail">{all.map((it) => <ModelCard key={it.slug} s={s} it={it} shared={shared} />)}</div>
@@ -256,7 +267,7 @@ function Models({ s, look }: { s: S; look?: ShowroomParts["models"] }) {
   return (
     <section data-sec="services" className="sr-sec" id="sr-models">
       <div className="sr-wrap">
-        <h2 className="sr-h2">{title}</h2>
+        <h2 className="sr-h2" data-slot="services.title">{title}</h2>
         {look === "grid" ? <div className="sr-models sr-models-3">{all.map((it) => <ModelCard key={it.slug} s={s} it={it} shared={shared} />)}</div> : (<>
           <ModelCard s={s} it={first} big shared={shared} />
           {rest.length > 0 && <div className="sr-models">{rest.map((it) => <ModelCard key={it.slug} s={s} it={it} shared={shared} />)}</div>}
@@ -276,10 +287,10 @@ function Advantage({ s }: { s: S }) {
   return (
     <section data-sec="trust" className="sr-sec sr-adv">
       <div className="sr-wrap">
-        <h2 className="sr-h2">{x.ui(`Why ${c.name}`, `${c.name} ही क्यों`)}</h2>
+        <h2 className="sr-h2" data-slot="trust.title">{x.ui(`Why ${c.name}`, `${c.name} ही क्यों`)}</h2>
         <div className="sr-adv-grid">
-          {facts.map((f, i) => <div key={`f${i}`} className="sr-adv-tile"><b>{x.t(f.value)}</b><span>{x.t(f.label)}</span></div>)}
-          {points.map((p, i) => <div key={`p${i}`} className="sr-adv-tile sr-adv-pt"><Icon name="check" size={18} strokeWidth={2} /><span>{x.t(p.replace(/^[^\p{L}\p{N}]+/u, ""))}</span></div>)}
+          {facts.map((f, i) => <div key={`f${i}`} className="sr-adv-tile" data-slot={`trust.${i + 1}.item`}><b>{x.t(f.value)}</b><span>{x.t(f.label)}</span></div>)}
+          {points.map((p, i) => <div key={`p${i}`} className="sr-adv-tile sr-adv-pt" data-slot={`trust.${facts.length + i + 1}.item`}><Icon name="check" size={18} strokeWidth={2} /><span>{x.t(p.replace(/^[^\p{L}\p{N}]+/u, ""))}</span></div>)}
         </div>
       </div>
     </section>
@@ -293,9 +304,9 @@ function Gallery({ s }: { s: S }) {
   const urls = shots.map((g) => g.url);
   return (
     <section data-sec="gallery" className="sr-sec">
-      <div className="sr-wrap"><h2 className="sr-h2">{x.ui("At the showroom", "शोरूम से")}</h2></div>
+      <div className="sr-wrap"><h2 className="sr-h2" data-slot="gallery.title">{x.ui("At the showroom", "शोरूम से")}</h2></div>
       <div className="sr-strip" role="list">
-        {shots.slice(0, 9).map((g, i) => <button key={g.url} type="button" role="listitem" className="sr-strip-pic" onClick={() => x.zoom(urls, i, g.label)} aria-label={g.label || `${x.ui("Photo", "फ़ोटो")} ${i + 1}`}><Photo src={g.url} alt={g.label} sizes="(min-width:900px) 380px, 80vw" /></button>)}
+        {shots.slice(0, 9).map((g, i) => <button key={g.url} type="button" role="listitem" className="sr-strip-pic" onClick={() => x.zoom(urls, i, g.label)} aria-label={g.label || `${x.ui("Photo", "फ़ोटो")} ${i + 1}`}><Photo src={g.url} alt={g.label} slot={`gallery.${i + 1}.photo`} sizes="(min-width:900px) 380px, 80vw" /></button>)}
       </div>
     </section>
   );
@@ -308,8 +319,8 @@ function Reviews({ s }: { s: S }) {
   return (
     <section data-sec="proof" className="sr-sec">
       <div className="sr-wrap">
-        <h2 className="sr-h2">{c.reviews.total >= 3 ? x.ui(`${c.reviews.avg.toFixed(1)}★ from ${c.reviews.total} customers`, `${c.reviews.total} ग्राहकों से ${c.reviews.avg.toFixed(1)}★`) : x.ui("What customers say", "ग्राहक क्या कहते हैं")}</h2>
-        <div className="sr-revs">{revs.slice(0, 3).map((r, i) => <figure key={i} className="sr-rev"><blockquote>{x.t(r.text)}</blockquote><figcaption>{r.name}</figcaption></figure>)}</div>
+        <h2 className="sr-h2" data-slot="proof.title">{c.reviews.total >= 3 ? x.ui(`${c.reviews.avg.toFixed(1)}★ from ${c.reviews.total} customers`, `${c.reviews.total} ग्राहकों से ${c.reviews.avg.toFixed(1)}★`) : x.ui("What customers say", "ग्राहक क्या कहते हैं")}</h2>
+        <div className="sr-revs">{revs.slice(0, 3).map((r, i) => <figure key={i} className="sr-rev"><blockquote data-slot={`review.${i + 1}.text`}>{x.t(r.text)}</blockquote><figcaption data-slot={`review.${i + 1}.name`}>{r.name}</figcaption></figure>)}</div>
       </div>
     </section>
   );
@@ -324,13 +335,13 @@ function Visit({ s }: { s: S }) {
       <div className="sr-wrap">
         <div className="sr-visit">
           <div>
-            <h2 className="sr-h2">{s.motors ? x.ui("Visit the showroom", "शोरूम आइए") : x.ui("Visit us", "हमसे मिलिए")}</h2>
-            {v?.address && <p className="sr-visit-line"><Icon name="pin" size={18} />{x.t(v.address)}</p>}
-            {(v?.hours ?? []).slice(0, 4).map((h, i) => <p key={i} className="sr-visit-line sr-muted"><Icon name="clock" size={18} />{x.t(h.day)} · {x.t(h.time)}</p>)}
+            <h2 className="sr-h2" data-slot="visit.title">{s.motors ? x.ui("Visit the showroom", "शोरूम आइए") : x.ui("Visit us", "हमसे मिलिए")}</h2>
+            {v?.address && <p className="sr-visit-line" data-slot="visit.address"><Icon name="pin" size={18} />{x.t(v.address)}</p>}
+            {(v?.hours ?? []).slice(0, 4).map((h, i) => <p key={i} className="sr-visit-line sr-muted" data-slot={`visit.${i + 1}.hours`}><Icon name="clock" size={18} />{x.t(h.day)} · {x.t(h.time)}</p>)}
           </div>
           <div className="sr-visit-btns">
-            {s.map && <a className="sr-pill sr-pill-dark" href={s.map} target="_blank" rel="noreferrer" onClick={() => x.track("sr-visit-map")}>{x.ui("Get directions", "रास्ता देखें")}</a>}
-            {s.call && <a className="sr-pill sr-pill-light" href={s.call} onClick={() => x.track("sr-visit-call")}>{x.ui("Call", "कॉल")} {phoneText(x.phone?.value)}</a>}
+            {s.map && <a className="sr-pill sr-pill-dark" data-slot="visit.map" href={s.map} target="_blank" rel="noreferrer" onClick={() => x.track("sr-visit-map")}>{x.ui("Get directions", "रास्ता देखें")}</a>}
+            {s.call && <a className="sr-pill sr-pill-light" data-slot="contact.phone" href={s.call} onClick={() => x.track("sr-visit-call")}>{x.ui("Call", "कॉल")} {phoneText(x.phone?.value)}</a>}
           </div>
         </div>
       </div>
@@ -344,8 +355,8 @@ function Faq({ s }: { s: S }) {
   return (
     <section data-sec="faq" className="sr-sec">
       <div className="sr-wrap sr-narrow">
-        <h2 className="sr-h2 sr-c">{x.ui("Frequently asked questions", "अक्सर पूछे जाने वाले सवाल")}</h2>
-        <div className="sr-faq">{c.faq.slice(0, 6).map((f, i) => <details key={i}><summary>{x.t(f.q)}</summary><p>{x.t(f.a)}</p></details>)}</div>
+        <h2 className="sr-h2 sr-c" data-slot="faq.title">{x.ui("Frequently asked questions", "अक्सर पूछे जाने वाले सवाल")}</h2>
+        <div className="sr-faq">{c.faq.slice(0, 6).map((f, i) => <details key={i}><summary data-slot={`faq.${i + 1}.q`}>{x.t(f.q)}</summary><p data-slot={`faq.${i + 1}.a`}>{x.t(f.a)}</p></details>)}</div>
       </div>
     </section>
   );
@@ -358,13 +369,13 @@ function Talk({ s }: { s: S }) {
     <section data-sec="cta" className="sr-sec">
       <div className="sr-wrap">
         <div className="sr-talk">
-          <h2>{s.motors ? x.ui("Ready for a ride?", "राइड के लिए तैयार?") : x.ui("Let's talk", "बात करें")}</h2>
-          <p>{x.ui(`${c.name} answers on WhatsApp and phone.`, `${c.name} WhatsApp और फ़ोन पर जवाब देते हैं।`)}</p>
+          <h2 data-slot="cta.title">{s.motors ? x.ui("Ready for a ride?", "राइड के लिए तैयार?") : x.ui("Let's talk", "बात करें")}</h2>
+          <p data-slot="cta.lede">{x.ui(`${c.name} answers on WhatsApp and phone.`, `${c.name} WhatsApp और फ़ोन पर जवाब देते हैं।`)}</p>
           <div className="sr-talk-btns">
             {s.motors ? <BookTime username={s.card.username} x={x} service={x.ui("Test ride", "टेस्ट राइड")} label={s.primary} className="sr-pill sr-pill-white" onOpen={() => x.track("sr-talk-wa")} />
-              : x.wa && <a className="sr-pill sr-pill-white" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("sr-talk-wa")}><Icon name="whatsapp" size={18} />{s.primary}</a>}
-            {s.motors && x.wa && <a className="sr-pill sr-pill-ghost" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("sr-talk-wa2")}><Icon name="whatsapp" size={18} />WhatsApp</a>}
-            {s.call && <a className="sr-pill sr-pill-ghost" href={s.call} onClick={() => x.track("sr-talk-call")}><Icon name="phone" size={18} />{x.ui("Call now", "अभी कॉल करें")}</a>}
+              : x.wa && <a className="sr-pill sr-pill-white" data-slot="cta.action" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("sr-talk-wa")}><Icon name="whatsapp" size={18} />{s.primary}</a>}
+            {s.motors && x.wa && <a className="sr-pill sr-pill-ghost" data-slot="contact.whatsapp" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("sr-talk-wa2")}><Icon name="whatsapp" size={18} />WhatsApp</a>}
+            {s.call && <a className="sr-pill sr-pill-ghost" data-slot="contact.phone" href={s.call} onClick={() => x.track("sr-talk-call")}><Icon name="phone" size={18} />{x.ui("Call now", "अभी कॉल करें")}</a>}
           </div>
         </div>
       </div>

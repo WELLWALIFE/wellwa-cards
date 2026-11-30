@@ -5,6 +5,8 @@
 //   gallery:portrait-row   "the lookbook": tall portrait photographs four across, no captions
 //   process:atelier-band   one photograph edge to edge, "book your appointment", the steps as a single line, one button
 //   faq:fold               "good to know": a narrow centred fold of a few questions, the rest behind WhatsApp
+// Slot names (lib/site-slots.ts; `data-slot`, lists numbered from 1): each variant names its words after its own section's PART —
+// `trust.<n>.item`, `gallery.title` + `gallery.<n>.photo`, `process.photo / .title / .action`, `faq.title` + `faq.<n>.q / .a`.
 import { Icon } from "@/components/site-icons";
 import { linkHref } from "@/components/link-icon";
 import { Photo, Sec, sparePhoto, type VariantProps } from "@/components/site-adv/shared";
@@ -14,7 +16,7 @@ export function TrustUspBar({ c, x }: VariantProps) {
   if (items.length < 2) return null;
   return (
     <section id="adv-trust" data-sec="trust" data-reveal className="sub-bar" aria-label={x.ui("At a glance", "एक नज़र में")}>
-      <ul className="adv-wrap adv-wide sub-list">{items.map((s, i) => <li key={i}>{x.t(s)}</li>)}</ul>
+      <ul className="adv-wrap adv-wide sub-list">{items.map((s, i) => <li key={i} data-slot={`trust.${i + 1}.item`}>{x.t(s)}</li>)}</ul>
     </section>
   );
 }
@@ -27,12 +29,12 @@ export function GalleryPortraitRow({ c, x }: VariantProps) {
   const urls = c.gallery.map((p) => p.url);
   return (
     <Sec k="gallery" wide className="spr">
-      <h2 className="st-h">{x.ui("The lookbook", "लुकबुक")}</h2>
+      <h2 className="st-h" data-slot="gallery.title">{x.ui("The lookbook", "लुकबुक")}</h2>
       <ul className="spr-row" data-n={g.length === 6 ? 3 : g.length >= 4 ? 4 : g.length}>
         {g.map((p, i) => (
           <li key={i}>
             <button type="button" className="spr-tile" onClick={() => x.zoom(urls, i, x.t(p.label))} aria-label={`${x.ui("View photo", "फ़ोटो देखें")} ${i + 1}`}>
-              <Photo src={p.url} alt={x.t(p.label)} sizes="(min-width: 1024px) 25vw, 50vw" />
+              <Photo src={p.url} alt={x.t(p.label)} sizes="(min-width: 1024px) 25vw, 50vw" slot={`gallery.${i + 1}.photo`} />
             </button>
           </li>
         ))}
@@ -50,12 +52,12 @@ export function ProcessAtelierBand({ c, x }: VariantProps) {
     : x.phone ? linkHref(x.phone.type, x.phone.value) : "";
   return (
     <section id="adv-process" data-sec="process" data-reveal className="sab hero-dark" aria-label={x.ui("Book your appointment", "अपॉइंटमेंट बुक करें")}>
-      {photo && <div className="sab-photo"><Photo src={photo} alt="" sizes="100vw" /></div>}
+      {photo && <div className="sab-photo"><Photo src={photo} alt="" sizes="100vw" slot="process.photo" /></div>}
       <div className="adv-wrap sab-inner">
-        <h2 className="sab-h">{x.ui("Book your appointment", "अपॉइंटमेंट बुक करें")}</h2>
+        <h2 className="sab-h" data-slot="process.title">{x.ui("Book your appointment", "अपॉइंटमेंट बुक करें")}</h2>
         {c.steps.length > 0 && <p className="sab-steps">{c.steps.slice(0, 4).map((s) => x.t(s.name)).join("  ·  ")}</p>}
         {href && (
-          <a href={href} {...(wa ? { target: "_blank", rel: "noreferrer" } : {})} className="sab-btn" onClick={() => x.track(wa ? "appointment-wa" : "appointment-call")}>
+          <a href={href} {...(wa ? { target: "_blank", rel: "noreferrer" } : {})} className="sab-btn" data-slot="process.action" onClick={() => x.track(wa ? "appointment-wa" : "appointment-call")}>
             <Icon name={wa ? "whatsapp" : "phone"} size={16} />{wa ? x.ui("Book on WhatsApp", "WhatsApp पर बुक करें") : x.ui("Call to book", "कॉल करके बुक करें")}
           </a>
         )}
@@ -68,13 +70,13 @@ export function FaqFold({ c, x }: VariantProps) {
   if (!c.faq.length) return null;
   return (
     <Sec k="faq" className="sfq">
-      <h2 className="st-h">{x.ui("Good to know", "जानने लायक़")}</h2>
+      <h2 className="st-h" data-slot="faq.title">{x.ui("Good to know", "जानने लायक़")}</h2>
       <div className="sfq-list">
         {c.faq.slice(0, 5).map((f, i) => (
-          <details key={i}><summary><span>{x.t(f.q)}</span><i aria-hidden="true" /></summary><p>{x.t(f.a)}</p></details>
+          <details key={i}><summary><span data-slot={`faq.${i + 1}.q`}>{x.t(f.q)}</span><i aria-hidden="true" /></summary><p data-slot={`faq.${i + 1}.a`}>{x.t(f.a)}</p></details>
         ))}
       </div>
-      {x.wa && <p className="sfq-ask"><a href={x.waHref()} target="_blank" rel="noreferrer" className="btn-link" onClick={() => x.track("faq-ask")}>{x.ui("Ask us anything on WhatsApp", "WhatsApp पर कुछ भी पूछिए")} <Icon name="arrow-right" size={16} /></a></p>}
+      {x.wa && <p className="sfq-ask"><a href={x.waHref()} target="_blank" rel="noreferrer" className="btn-link" data-slot="contact.whatsapp" onClick={() => x.track("faq-ask")}>{x.ui("Ask us anything on WhatsApp", "WhatsApp पर कुछ भी पूछिए")} <Icon name="arrow-right" size={16} /></a></p>}
     </Sec>
   );
 }
