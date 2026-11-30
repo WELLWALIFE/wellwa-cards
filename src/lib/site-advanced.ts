@@ -285,13 +285,16 @@ export const SHOWROOM_SECTIONS = ["quick", "models", "why", "gallery", "reviews"
 export const STORE_SECTIONS = ["cats", "occasions", "arrived", "budgets", "trial", "reviews", "bestsellers", "about"] as const;
 /** The Kitchen's home sections (food.tsx: sweets, bakery, restaurant, dhaba, cafe), the same way. */
 export const FOOD_SECTIONS = ["order", "signature", "menu", "kitchen", "about", "reviews", "visit", "faq", "talk"] as const;
-export type ShowroomSection = (typeof SHOWROOM_SECTIONS)[number] | (typeof STORE_SECTIONS)[number] | (typeof FOOD_SECTIONS)[number];
-const ALL_WHOLE = [...new Set<string>([...SHOWROOM_SECTIONS, ...STORE_SECTIONS, ...FOOD_SECTIONS])];
+/** The Address's home sections (estate.tsx: real estate, builders, hotels, lodges, resorts, homestays), the same way. */
+export const ESTATE_SECTIONS = ["estate-find", "estate-listings", "estate-amenities", "estate-gallery", "about", "estate-steps", "estate-location", "reviews", "faq", "talk"] as const;
+export type ShowroomSection = (typeof SHOWROOM_SECTIONS)[number] | (typeof STORE_SECTIONS)[number] | (typeof FOOD_SECTIONS)[number] | (typeof ESTATE_SECTIONS)[number];
+const ALL_WHOLE = [...new Set<string>([...SHOWROOM_SECTIONS, ...STORE_SECTIONS, ...FOOD_SECTIONS, ...ESTATE_SECTIONS])];
 /** Which whole-page design a seed draws ("|fix:<id>"): its home sections, or null for a library design. */
 export function wholeSections(seed: unknown): readonly ShowroomSection[] | null {
   if (typeof seed !== "string") return null;
   if (/\|fix:[a-z]+-showroom\b/.test(seed)) return SHOWROOM_SECTIONS;
   if (/\|fix:[a-z]+-kitchen\b/.test(seed)) return FOOD_SECTIONS;
+  if (/\|fix:[a-z]+-estate\b/.test(seed)) return ESTATE_SECTIONS;
   if (/\|fix:bridal-(couture-house|lookbook)\b/.test(seed)) return STORE_SECTIONS;
   return null;
 }
@@ -328,6 +331,12 @@ export const SHOWROOM_SECTION_LABELS: Record<ShowroomSection, [string, string, s
   signature: ["Most loved dishes (photos)", "सबसे पसंदीदा (फ़ोटो)", "products"],
   menu: ["Menu and prices", "मेन्यू और दाम", "products"],
   kitchen: ["Photos of the food and place", "खाने और जगह की फ़ोटो", "photos"],
+  "estate-find": ["What we offer (strip under the banner)", "क्या उपलब्ध है (बैनर के नीचे की पट्टी)", "you"],
+  "estate-listings": ["Listings / rooms", "प्रॉपर्टी / कमरे", "products"],
+  "estate-amenities": ["Amenities / good to know", "सुविधाएँ / जानने लायक", "details"],
+  "estate-gallery": ["Photos of the place", "जगह की फ़ोटो", "photos"],
+  "estate-steps": ["How a visit / booking works", "विज़िट / बुकिंग कैसे होती है", "details"],
+  "estate-location": ["Location and directions", "लोकेशन और रास्ता", "where"],
 };
 /** The editor's words for each part and each choice: [English, Hindi]. */
 export const SHOWROOM_PART_LABELS: Record<ShowroomPartKey, { name: [string, string]; opts: Record<string, [string, string]> }> = {

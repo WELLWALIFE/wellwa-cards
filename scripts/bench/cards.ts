@@ -66,6 +66,8 @@ const SHOPS: Shop[] = [
   { id: "property", name: "TEST City Properties", trade: "realestate", family: "Property & stay", lang: "en", design: "premium", hard: [], products: 6, reviews: 2 },
   { id: "hotel", name: "TEST Hotel Green Park", trade: "hotel", family: "Property & stay", lang: "en", design: "basic", hard: [], products: 5, reviews: 3 },
   { id: "builder", name: "TEST Builders", trade: "builder", family: "Property & stay", lang: "en", design: "premium", hard: ["almost nothing filled in"], products: 0, photos: 0, banner: "none", about: false, reviews: 0 },
+  { id: "estate-property", name: "TEST City Estates", trade: "realestate", family: "Property & stay", lang: "en", design: "fix:property-estate", hard: ["finished design"], products: 8, reviews: 3 },
+  { id: "estate-hotel", name: "TEST होटल शांति निवास", trade: "hotel", family: "Property & stay", lang: "hi", design: "fix:stay-estate", hard: ["finished design", "Hindi"], products: 6, reviews: 3 },
   // Personal brand
   { id: "leader", name: "TEST सरपंच जी", trade: "political", family: "Personal brand", lang: "hi", design: "premium", hard: ["Hindi"], products: 0, reviews: 0, person: "टेस्ट सिंह" },
   { id: "yoga-trainer", name: "TEST Yoga with Asha", trade: "teacher", family: "Personal brand", lang: "en", design: "premium", hard: [], products: 4, reviews: 2, person: "Asha (TEST)" },

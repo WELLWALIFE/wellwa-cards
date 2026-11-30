@@ -1050,6 +1050,17 @@ const FIXED: Record<string, Archetype[]> = {
     a("dining-kitchen", "The Kitchen", "appetite first: one big photograph, open now, the dishes people come for as large photos, then the printed menu and a WhatsApp order", "full-bleed", "services gallery about proof",
       "services:price-list trust:icon-row gallery:mosaic about:overlap-card proof:cards faq:accordion visit:split cta:band footer:minimal", "saffron light", "Fraunces/DM Sans", "soft airy subtle", "cream paper, deep brown ink, one chilli-red accent; the dish and the room; walk-in, takeaway or delivery said plainly"),
   ],
+  // The Address (roadmap Phase 6, 30 Nov 2026): drawn whole by estate.tsx (isEstate: "|fix:<group>-estate") for real estate agents,
+  // builders and construction, and hotels / lodges / resorts / homestays; the sections below only set the choose screen's picture and
+  // the pages it has no template for. The trade's library designs are offered beside it.
+  property: [
+    a("property-estate", "The Address", "the place first: one wide framed photograph and the name, a quiet strip of what is on offer, the listings as large cards and a site visit one tap away", "full-bleed", "services gallery about proof",
+      "services:price-list trust:icon-row gallery:mosaic about:overlap-card proof:cards faq:accordion visit:split cta:band footer:minimal", "sage light", "Newsreader/Manrope", "sharp airy subtle", "stone and sand, thin lines, a deep green accent; architectural and spacious; prices, areas and approvals only as the owner wrote them"),
+  ],
+  stay: [
+    a("stay-estate", "The Address", "the place first: one wide framed photograph and the name, the rooms as large cards with the owner's tariff, availability on WhatsApp", "full-bleed", "services gallery about proof",
+      "services:price-list trust:icon-row gallery:mosaic about:overlap-card proof:cards faq:accordion visit:split cta:band footer:minimal", "slate light", "Newsreader/Manrope", "sharp airy subtle", "stone and sand, thin lines, a deep navy accent; calm and spacious; tariff, amenities and stars only as the owner wrote them"),
+  ],
   motors: [
     a("motors-showroom", "The Showroom", "the showroom floor: each model large with its name and price, test ride one tap away, few words", "split-frame", "services trust gallery visit",
       "services:category-tabs trust:icon-row gallery:bento proof:star-summary process:steps faq:accordion visit:split cta:band footer:minimal", "slate light", "Space Grotesk/DM Sans", "pill airy subtle", "pale grey page, white cards, black pill buttons; the product photograph leads; trust as the owner's facts only"),
