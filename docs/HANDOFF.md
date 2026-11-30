@@ -25,6 +25,8 @@ fixes it; the 500 serves nothing and nothing links to it).
   Address / Profile merged at ceac2651 (see the roadmap's Phase 6 notes). Quick bench 37 shops: 100 / 100 / 100. NOT deployed; the
   owner has not seen the looks yet. Agent worktrees under .claude/worktrees and branches care-family, campus-learning, services-desk,
   estate-family, profile-family are merged and can be removed.
+* Phase 7 round 1 (1 Dec 2026, branch `phase7-kit-grows`, NOT merged): "the kit grows" — drafted sections as recipes + one renderer,
+  usage scores, Super Admin → Kit inbox, migration file 0103 (not applied). Plan and what is left: docs/kit-grows.md.
 * Phase 3 (quality gate on every real site) was built in a separate session on branch `claude/quality-gate-d6a6aa` (a081095c, rebased
   on eb6a17a5, 11 tests) — NOT merged here; merge only on the owner's word.
 * Not checked inside the real signed-in editor (the local app uses the live database; no test account was made): rounds 1–2 were
