@@ -44,6 +44,7 @@ import { writeSlides } from "@/lib/site-slides";
 import { pool, stockPhotoForProduct, usedPhotoIds } from "@/lib/media/product-stock";
 import { logImages } from "@/lib/ai-usage";
 import { screenshotCard } from "@/lib/render-page";
+import { queueQualityGate, siteCardOf } from "@/lib/site-quality-gate-server";
 import { reviewDesign } from "@/lib/design-review";
 import { applyEdits } from "@/lib/card-edits";
 import { SITE_URL } from "@/lib/site-url";
@@ -135,7 +136,7 @@ export async function POST(request: Request) {
   const order = b.order === true;
   const origin = `http://127.0.0.1:${process.env.PORT || 3001}`;
   const premiumNext = () => fetch(`${origin}/api/card/advanced`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${me.token}` }, body: JSON.stringify({ mode: "apply", quiet: true }) }).then(() => undefined);
-  const { job, done, joined } = await startJob(me.id, { fresh: !!b.fresh }, (step) => runBuild(me, b, step), order ? (j) => finishOrder(j, premiumNext) : tellOwner);
+  const { job, done, joined } = await startJob(me.id, { fresh: !!b.fresh }, (step) => runBuild(me, b, step), order ? (j) => finishOrder(j, premiumNext).finally(() => afterBuild(j, 2 * 60_000)) : (j) => tellOwner(j).finally(() => afterBuild(j, 10 * 60_000)));
   if (joined) console.log("[card] build joined", job.id, me.id);
   if (b.async === true) {
     // The build outlives this answer; a graceful restart waits for it.
@@ -148,6 +149,14 @@ export async function POST(request: Request) {
   // The old one-request answer: the phone that waited has its card, so the result is not offered again.
   if (!joined) await claim(me.id, end.id);
   return NextResponse.json(end.result, { status: end.status ?? 500 });
+}
+
+/** The quality gate (src/lib/site-quality-gate-server.ts) after a finished build, in the background: a paid order's website is saved
+ *  by the server (its Premium design follows within a minute or two, and the check is then merged into one); an app build is saved
+ *  by the owner from the phone, so the check waits longer and looks at whatever website is saved then. Never slows or fails the build. */
+function afterBuild(job: CardJob, delayMs: number) {
+  if (job.state !== "done") return;
+  siteCardOf(job.uid).then((id) => queueQualityGate(id, delayMs)).catch(() => undefined);
 }
 
 /** The owner left the screen before the build finished: tell them it is ready (or that it failed). */

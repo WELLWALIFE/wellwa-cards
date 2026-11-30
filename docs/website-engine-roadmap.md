@@ -116,6 +116,16 @@ Left for Phase 2: a product photo shown three times (banner, About, gallery) in 
 * The same checks run on the server's Chromium for every new or rebuilt site, on phone and computer. A low score: the engine tries the
   next design of the kit by itself; still low: Super Admin sees it with the reason.
 
+**Built (30 Nov 2026, not deployed yet):** src/lib/site-quality-gate.ts (pure: score — phone 60% — top 10 issues, pages, merge;
+test site-quality-gate.test.mjs) and src/lib/site-quality-gate-server.ts (server only). After a build (paid order: 2 min; app build:
+10 min, whatever the owner saved) and after the first Premium design (`first` / quiet apply: 1 min) the card is queued; one check at
+a time draws the card through /preview/site in the shared browser of src/lib/render-page.ts (`withBrowserPage`, one job per page and
+width), home + 3 menu pages at 390 px (mobile) and 1280 px, runs `runSiteChecks` from its own source, and saves only `site.quality`
+on the card as it is then. Drawn from the card, not the public address: a new website is held 24 hours and the address shows only
+the card meanwhile. Super Admin → Website quality (/admin/site-quality, GET/POST /api/admin/v2/site-quality): worst first, the
+issues, "Check" for one website now (also for websites made before the gate). QUALITY_GATE=0 turns the background check off;
+QUALITY_SITE_URL points it at another address. Not done yet: trying the next design by itself when the score is low.
+
 ## Phase 4 — Edit on the page itself (docs/on-page-editor.md)
 
 1. Section bar on the page: ✏️ ⬆️ ⬇️ 👁️ 🎨 ⋯, hidden sections as a grey strip, 📱 / 💻 switch.

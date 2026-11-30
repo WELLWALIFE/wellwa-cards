@@ -395,6 +395,30 @@ function measureLook() {
   };
 }
 
+/** Whether this box has a browser to render with: production always (server/install-chromium.sh), local dev only with CHROME_PATH. */
+export const browserAvailable = () => !!process.env.CHROME_PATH || process.env.NODE_ENV === "production";
+
+/** One page of the shared browser for a job of the caller's own (the quality gate, src/lib/site-quality-gate-server.ts), queued
+ *  one at a time with every other render here and held to the same hard limit. The caller sets the page up (viewport, requests).
+ *  Null when there is no browser or the job failed; `onError` hears why. */
+export async function withBrowserPage<T>(job: (page: import("puppeteer-core").Page) => Promise<T>, onError?: (e: unknown) => void): Promise<T | null> {
+  if (!browserAvailable()) return null;
+  return oneAtATime(async () => {
+    let page: import("puppeteer-core").Page | null = null;
+    try {
+      const browser = await browserFor(LIGHT_ARGS);
+      page = await browser.newPage();
+      return await job(page);
+    } catch (e) {
+      onError?.(e);
+      return null;
+    } finally {
+      await page?.close().catch(() => undefined);
+      releaseBrowser();
+    }
+  }).catch((e) => { onError?.(e); return null; });
+}
+
 /** A ready HTML document → A4 PDF (CRM quotations, docs/crm-pro.md 3.10). Same one-at-a-time browser as above. */
 export async function htmlToPdf(html: string): Promise<Buffer | null> {
   return oneAtATime(async () => {
