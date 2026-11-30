@@ -50,9 +50,11 @@ import { ESTATE_CSS, EstateSite, isEstate } from "@/components/site-adv/estate";
 const WHOLE_DESIGNS: { is: (spec: AdvancedSpec) => boolean; Site: typeof Showroom; css: string; accent: string }[] = [
   { is: isCare, Site: CareSite, css: CARE_CSS, accent: "#0f6f74" },
   { is: isEstate, Site: EstateSite, css: ESTATE_CSS, accent: "#1f4a3c" },
+  { is: isCampus, Site: CampusSite, css: CAMPUS_CSS, accent: "#23268f" },
   { is: isKitchen, Site: KitchenSite, css: KITCHEN_CSS, accent: "#b23a17" },
   { is: isShowroom, Site: Showroom, css: SHOWROOM_CSS, accent: "#161616" },
 ];
+import { CAMPUS_CSS, CampusSite, isCampus } from "@/components/site-adv/campus";
 import { BOOK_CSS } from "@/components/site-adv/book-time";
 
 /** The layout of words a photo-led products layout gives way to when the list it draws has no photo (slotWith below). */
@@ -259,7 +261,7 @@ export function AdvancedSite({ card, spec: rawSpec, qr, brand, shareUrl, free = 
   // The whole-page designs (Phase 6 of docs/website-engine-roadmap.md): each draws its own header, home and footer; the other pages
   // keep the advanced page bodies inside its shell. One row each — the Showroom (showroom.tsx, motors), the Kitchen (food.tsx: sweets,
   // bakery, restaurant, dhaba, cafe), the Practice (care.tsx: clinic, dentist, ayurveda, lab, salon, spa), the Address (estate.tsx:
-  // real estate, builders, hotels, lodges, homestays).
+  // real estate, builders, hotels, lodges, homestays), the Campus (campus.tsx: coaching, school, play school, college, gym, yoga).
   const wholeDesign = WHOLE_DESIGNS.find((w) => w.is(spec));
   if (wholeDesign) {
     const Whole = wholeDesign.Site;
