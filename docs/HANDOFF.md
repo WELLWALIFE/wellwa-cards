@@ -21,6 +21,10 @@ fixes it; the 500 serves nothing and nothing links to it).
   hidden strip) 3e8f9c79 · round 2 (type the owner's words on the page, lib/slot-target.ts) e70f93a7 · rounds 3–6 (photo, 🪄 AI,
   🎨 looks, ➕ add / pages strip, versions say what changed) d3b41861 … 96b9ba4e · Phase 5 (three different designs, no copy of a
   neighbour) 9d0e9530 · photo repeats c8741dbf, 3dc30097 (bench: engine 100, editable 91%).
+* Phase 6 (1 Dec 2026): six new whole-page designs, one per family — Kitchen (food) d3fb7d10, then Practice / Campus / Desk /
+  Address / Profile merged at ceac2651 (see the roadmap's Phase 6 notes). Quick bench 37 shops: 100 / 100 / 100. NOT deployed; the
+  owner has not seen the looks yet. Agent worktrees under .claude/worktrees and branches care-family, campus-learning, services-desk,
+  estate-family, profile-family are merged and can be removed.
 * Phase 3 (quality gate on every real site) was built in a separate session on branch `claude/quality-gate-d6a6aa` (a081095c, rebased
   on eb6a17a5, 11 tests) — NOT merged here; merge only on the owner's word.
 * Not checked inside the real signed-in editor (the local app uses the live database; no test account was made): rounds 1–2 were

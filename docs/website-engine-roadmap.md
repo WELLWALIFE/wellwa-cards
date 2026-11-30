@@ -137,8 +137,15 @@ Left for Phase 2: a product photo shown three times (banner, About, gallery) in 
 * Today: Showroom and Store have whole-page designs. Next: Food, Clinic & care, Learning, Services, Property & stay, Personal brand —
   one each, built on the slots of Phase 2 and passed by the bench. Then more looks per family.
 * 30 Nov: Food ✅ d3fb7d10 — "The Kitchen" (food.tsx, marks `sweets-kitchen` / `dining-kitchen`, FOOD_SECTIONS; editor lists via
-  `wholeSections()`); bench shops kitchen-dhaba / kitchen-sweets 100 / 100, editable 91–92%. The other five families are being built
-  in parallel (one agent each, own worktree branch; marks care, campus, desk, estate, profile), then merged and benched here.
+  `wholeSections()`); bench shops kitchen-dhaba / kitchen-sweets 100 / 100, editable 91–92%.
+* 1 Dec: the other five ✅ ceac2651 (built in parallel, one agent each, merged here): The Practice (care.tsx — clinic, beauty; mark
+  `-care`), The Campus (campus.tsx — coaching, school, playschool, college, fitness; `-campus`), The Desk (desk.tsx — homeservice,
+  advisory, tech, creative, travel; `-desk`), The Address (estate.tsx — property, stay; `-estate`), The Profile (profile.tsx — leader,
+  community; `-profile`). One table draws them all: index.tsx `WHOLE_DESIGNS`, site-advanced.ts `WHOLE_LISTS` + `wholeSections()`.
+  A new whole-page design = its file + one row in each + FIXED entries + two bench shops.
+  Bench (quick, home pages, 37 TEST shops): engine 100 / 100 / 100, editable 98%. Full run (inner pages) not repeated after the merge.
+  Open: the owner's eye on each look; each design's own "looks" (🎨) per part; slot names the agents added outside site-slots.ts
+  (order.*, quote.*, areas.*, find.*) are not in the vocabulary yet; BookTime shown without checking the owner has booking hours.
 
 ## Phase 7 — The kit grows by itself
 
