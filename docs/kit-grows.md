@@ -1,0 +1,172 @@
+# The kit grows by itself — Phase 7 of the website engine
+
+Roadmap (docs/website-engine-roadmap.md, Phase 7): "When a shop needs something the kit lacks, the AI drafts a new section variant
+within the rules (slots, style tokens, phone check). It is used on that site as 'new'; after the bench passes it and Super Admin says ✓,
+it joins the kit for everyone. Usage teaches the kit: looks owners keep rise, looks they undo fall."
+
+This file says how that works end to end, what **round 1** (1 Dec 2026, branch `phase7-kit-grows`) built, and what is left.
+Nothing of round 1 changes a live website: no card carries a drafted section, nothing records an event, nothing is deployed.
+
+## The decision: a drafted section is DATA, never code
+
+The roadmap's first table already says why we do not let an AI write a site: code rewritten by line numbers breaks, numbers get made
+up, the phone is unchecked. The same holds for one section. If the AI wrote a React component or HTML + CSS for a shop:
+
+* it would run on a customer's public website without anyone having read it (script, a tracking pixel, a link to anywhere);
+* nothing would guarantee slots — so the on-page editor could not edit it — nor the phone layout, nor "no made-up content";
+* every draft would be a new thing to review line by line; Super Admin cannot do that, and the bench only sees what it draws.
+
+So the AI answers with a **recipe**: a small JSON object composed only from six safe primitives. **One generic renderer** draws every
+recipe. The guarantees are written once, in the renderer and the validator, and hold for every draft the AI will ever make:
+
+| Guarantee | Where it is enforced |
+|---|---|
+| No code, markup, link, colour, font or CSS from the AI | `validateRecipe` keeps only known keys and tokens; the renderer has no inline style and no `dangerouslySetInnerHTML` |
+| No made-up fact | Every list entry, photo, fact and button comes from the card through a NAMED source; the AI's own words are one name, one heading, one lede — refused if they hold a digit (any script), a price, a link, markup or a claim ("best", "guaranteed") |
+| Slots on everything | `drawRecipe` gives each drawn word / photo its slot name (`item.3.name`, `faq.1.q`, `about.photo`, `draft.1.title`); a test checks every name is in `site-slots.ts` |
+| Phone layout | The renderer's CSS is phone-first; wider arrangements switch on by the section's own width (container queries) — a browser without them keeps the phone layout |
+| Nothing empty | A primitive with nothing to show is left out; a section that would be too thin is not drawn (`null`) |
+| A bad row can never break a page | The recipe is validated again on every draw; anything that does not pass draws nothing |
+
+The price of this: a recipe can only arrange what the card already has. A shop that needs a **new kind of data** ("brands we stock"
+as its own list) is not served by round 1 — see "What is left".
+
+## The recipe (src/lib/kit-recipe.ts)
+
+```jsonc
+{
+  "v": 1,
+  "id": "promise-beside-photo",                    // kebab-case, the look's id in the kit
+  "name": { "en": "Our promise, beside a photo", "hi": "हमारा वादा, फ़ोटो के साथ" },   // ≤ 40 letters
+  "kin": "about",                                  // the kit section it is nearest to: trust about services gallery proof process faq visit cta
+  "tone": "alt",                                   // paper | alt | ink
+  "layout": "split",                               // stack | split | split-reverse (first photo beside the rest on a wide screen)
+  "align": "start",                                // start | center
+  "parts": [                                       // 2 to 6
+    { "p": "photo", "from": "about.photo", "pick": 1, "ratio": "4/5" },
+    { "p": "heading", "words": { "en": "What you can count on", "hi": "जिस पर आप भरोसा कर सकते हैं" }, "size": "l" },
+    { "p": "list", "from": "point", "fields": ["point"], "show": "numbered", "cols": 1, "max": 6 },
+    { "p": "buttons", "actions": ["whatsapp", "call"] }
+  ]
+}
+```
+
+| Primitive | Reads | Tokens | Per recipe |
+|---|---|---|---|
+| `heading` | its own `words` {en, hi} ≤ 60, **or** `from`: header.name, hero.title, hero.sub, about.title, about.text, services.title | `size` m / l | 1 |
+| `lede` | its own `words` ≤ 160, or `from` as above | — | 1 |
+| `list` | `from`: **item** (name, line, price, photo) · **faq** (q, a) · **review** (text, name) · **step** (name, text) · **point** (the good-to-know list) · **gallery** (photo, caption) · **hours** (day, time); `fields` picks which | `show` rows / cards / chips / numbered, `cols` 1–3, `max` 2–8 | 2 |
+| `photo` | `from`: about.photo, hero.photo, gallery.photo (`pick` = which) | `ratio` 1/1, 4/3, 4/5, 16/9 | 2 |
+| `facts` | the card's trust facts | `max` 2–4 | 1 |
+| `buttons` | `actions`: whatsapp, call, map — the renderer writes their words in both languages | — | 1 |
+
+`validateRecipe(input)` → `{ ok: true, recipe, notes }` or `{ ok: false, errors }`.
+**Refused**: not an object; unknown primitive; unknown source, field or action ("unknown slot"); words too long or with a number,
+price, link, markup or claim; fewer than 2 or more than 6 parts; too many of one primitive; **no slot** (no list, photo or facts — nothing
+reads the shop's data); bigger than 3,000 characters; unknown version.
+**Repaired with a note** (style only, never safety): an unknown tone / layout / align / show / ratio / size falls back to the first
+token; a count is brought inside its range; an unknown key is dropped.
+
+`drawRecipe(recipe, content, { n, hi, can })` → what is actually drawn for one shop, or `null`. A list under two entries, a photo the
+card lacks (or already drawn in this section), fewer than two facts, a button with no number behind it, a heading whose source is
+empty: left out. A placeholder review is never shown. The section exists only with a list or the facts, or a photo with words beside
+it — a heading and a button alone are not a section. Products keep their own slot number (`Offering.no`).
+
+`draftPrompt(ask)` builds the ask ("this shop needs X that the kit lacks", the trade group, what the card has) and tells the model the
+whole vocabulary; `cleanDraftOutput(answer)` takes text or an object, fenced or wrapped, and returns `validateRecipe`'s verdict.
+A recipe that breaks a rule is thrown away — never repaired by hand, never stored.
+
+## The renderer (src/components/site-adv/draft.tsx)
+
+`<DraftSection draft n c x />` — `draft` is a recipe or `{ recipe }` and is trusted for nothing; `c` is the website's content
+(`buildContent`, the same object every design reads); `x` is seven fields of the page's context. CSS prefix `dr-` (`DRAFT_CSS`), built
+only on the site's tokens (`--paper`, `--ink`, `--accent`, `--r-card`, `--font-display` …), so a drafted section wears the shop's own
+colours, corners and faces. No inline style. Sizes are fixed steps, not viewport units, so a 390 px frame on a wide screen shows the
+phone truly.
+
+**Where it is drawn.** Only where a card explicitly carries drafts: `card.site.drafts?: { recipe, draft? }[]` (type `SiteDraft`,
+src/lib/types.ts). The Premium home page draws up to three, after the home page's own sections and before the closing WhatsApp / Call
+band (index.tsx); the renderer's CSS is added to the page only then. **No card has `site.drafts` and no code writes it** — the live
+flow is untouched until round 2 decides to write one. The whole-page designs (Showroom, Kitchen, Practice …) and the basic site do
+not draw drafts yet.
+
+## Usage teaches the kit (src/lib/kit-usage.ts) — the pure part
+
+Events: `{ kind: kept | undone | replaced, section, variant, group, at }`.
+* **kept** — the owner chose this look and it was still there at the next save / when the site went live;
+* **undone** — chose it and took it back (Undo, or swiped on in the same visit);
+* **replaced** — had been kept, later changed for another look (counts half an undo: it served for a while).
+
+`scoreLooks(events, { halfLifeDays })` → a score 0…1 per look, overall and per trade group:
+`(kept + 2) / (kept + undone + ½·replaced + 4)` — two imaginary keeps and undos, so one event decides nothing; events can fade with a
+half-life. `lookScore(scores, section, variant, group)` blends the trade's own taste with everyone's by how much the trade has seen
+the look; under 5 events a look has **no opinion** (0.5). `usageOrder(items, idOf, section, scores, { group, pinned })` reorders a
+list: higher first, ties (closer than 0.05) and no-opinion looks keep the designer's order, `pinned` items never move, nothing is
+dropped. `weakLooks(scores)` lists what owners take back most. `lib/design-pick.ts` is **not** changed: it can call `usageOrder`
+before `distinctTrio` once there are events (round 2).
+
+## The database (supabase/migrations/0103_kit_grows.sql — NOT applied)
+
+* `kit_drafts` — id, recipe_id, recipe (jsonb), need, trade_group, status `new | benched | approved | rejected`, bench (jsonb), card_id,
+  created_by, created_at, decided_by, decided_at, note.
+* `kit_look_events` — id, kind, section, variant, trade_group, design, card_id, owner_id, at.
+
+Both: row level security on, no policy — the server's service role only. The owner applies the file; until then the inbox says
+"Not set up yet" and nothing else notices.
+
+## Super Admin → Kit inbox (/admin/kit-drafts, /api/admin/v2/kit-drafts)
+
+* Menu: Content → Kit inbox (right `content.manage` to see it and to ask the AI; **✓ / ✕ need `settings.manage`** — what joins the kit
+  for everyone is the Super Admin's call).
+* Each draft: its name, what was needed, trade group, who / when, and the recipe **drawn by the generic renderer on a TEST shop**
+  (src/lib/kit-draft-sample.ts — flat colour tiles for photos) at phone (390) or computer (1180) width, English or Hindi; the JSON
+  under it. A stored row that no longer passes the rules shows the reason instead of a drawing and cannot be approved.
+* "Ask the AI for a section": need + trade group → Gemini (the project's `geminiComplete`, `GEMINI_API_KEY`, same-origin, admin
+  sign-in, 20 an hour) → `cleanDraftOutput` → stored as `new`. Refused drafts are not stored.
+* Tables missing (migration not applied): GET answers `{ ready: false, drafts: [] }`, the page shows "Not set up yet" and two
+  built-in example recipes, so the look of a drafted section can be seen today.
+* Decisions are written to the audit log (`kit.draft_approved`, `kit.draft_rejected`, `kit.draft_made`).
+
+## What round 1 is — and is not
+
+Built and tested (30 unit tests: `kit-recipe.test.mjs` 15, `kit-usage.test.mjs` 8, `site-adv/draft.test.mjs` 7 — the last draws the
+renderer to HTML without a browser):
+the recipe schema + validator + draw model + prompt + cleaner; the generic renderer and its CSS; `site.drafts` on the card type and the
+Premium home page drawing it; the usage scores and the ordering helper; the migration file; the inbox page and API.
+
+**Not** done in round 1, on purpose:
+1. **"Approved" is only recorded.** An approved recipe is not yet offered to any shop.
+2. **Nothing writes `site.drafts`.** No build, no editor action puts a drafted section on a website.
+3. **No event is recorded** and no order is changed by usage.
+4. **The bench has not seen a drafted section in a browser.** The renderer was checked by tests on its HTML and CSS rules only; no
+   dev server or browser was run for this round, and the AI was never called (no key on the build machine). The first real look at
+   the inbox page is the owner's.
+5. Status `benched` exists in the table and the page; nothing sets it yet.
+
+## Round 2 (in this order)
+
+1. **See it**: apply migration 0103; open /admin/kit-drafts; ask the AI for five sections for different trades; fix what the eye and
+   the bench find in the renderer (`dr-` CSS) — add `draft` shops to `scripts/bench/cards.ts` (a card with `site.drafts`) so
+   `site-checks.ts` runs on drafted sections at 390 / 1280.
+2. **Bench gate**: after a draft is stored, draw it on 3–4 bench shops of its trade group through the quality gate's browser
+   (`site-quality-gate-server.ts`), store the result in `kit_drafts.bench`, set `benched` only at 100; the inbox shows the score.
+3. **Use on one site as "new"**: in the build (`/api/card/build` after `auditCard`) or from the editor's ➕, when the kit has nothing
+   for a need: draft → validate → bench → write `site.drafts` on THAT card (behind a switch, e.g. `KIT_DRAFTS=1`, off by default).
+4. **The editor knows drafts**: the section bar on a drafted section (hide / move / remove), `draft.<n>.title` / `.lede` typed on the
+   page (`lib/slot-target.ts`), Undo. Today a drafted section carries `data-draft`, not `data-sec`, so the bar leaves it alone.
+5. **Join the kit**: approved recipes offered to every shop of the trade group — in the editor's ➕ / 🎨 as extra looks, and to the
+   designer. Needs a small cached read of approved rows, and the whole-page designs drawing drafts in their own section lists.
+6. **Record events**: in the editor's `barAct` (look+ / look−), `setShowroomPart` and Undo → POST to a new events route (sign-in,
+   same-origin, rate limit) → `kit_look_events`; "kept" at save / go-live. Then `usageOrder` in `design-pick.ts` and in the 🎨 order,
+   and a "Looks owners take back" list in Super Admin (`weakLooks`).
+7. **More to compose from**: sources for the card's own blocks (showcase tiles, table rows, story items, updates) so a recipe can show
+   data the kit's fixed sections do not; a `kicker` primitive; per-list headings. Each new source = one line in the vocabulary, one
+   case in `drawRecipe`, one test.
+8. **Monthly drafting** ("each month a few new styles from what is current"): a cron that asks for N recipes per busy trade group and
+   files them as `new` — only after 1–6 work.
+
+## Open questions for the owner
+
+* Who may approve: today only a login with "Platform settings" (Super Admin). Should Admin / Content also approve?
+* When a drafted section is used on a site before approval ("as new"), should the owner see a "New — being tested" mark in the editor?
+* The AI's own headings are refused when they hold any digit. Strict on purpose; say if "24×7" style headings are wanted.

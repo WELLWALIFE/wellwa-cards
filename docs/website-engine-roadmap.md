@@ -163,6 +163,14 @@ QUALITY_SITE_URL points it at another address. Not done yet: trying the next des
   It is used on that site as "new"; after the bench passes it and Super Admin says ✓, it joins the kit for everyone.
 * Usage teaches the kit: looks owners keep rise, looks they undo fall. Each month a few new styles are drafted from what is current.
 
+**Round 1 built (1 Dec 2026, branch `phase7-kit-grows`, not merged, not deployed) — docs/kit-grows.md.** The AI never writes code: a
+drafted section is a RECIPE (JSON of six primitives reading named sources of the card — src/lib/kit-recipe.ts: validator, draw model,
+prompt, cleaner) drawn by ONE renderer (site-adv/draft.tsx, `dr-` CSS) only on a card that carries `site.drafts` (nothing writes it
+yet). Usage scores and a careful ordering helper (src/lib/kit-usage.ts). Super Admin → Kit inbox (/admin/kit-drafts): drafts drawn on a
+TEST shop, ✓ / ✕, "ask the AI"; works before the tables exist. Migration FILE supabase/migrations/0103_kit_grows.sql (kit_drafts,
+kit_look_events) — the owner applies it. 30 unit tests. Not done: recording events, auto-drafting in the build, approved recipes
+offered to shops, a bench run in a browser (round 2, listed in the doc).
+
 ## Afterwards (from docs/website-framework.md, still open)
 
 Google (review stars, area pages, Business profile sync), owner's numbers (visit sources, bookings), modules B (menu / cart, quote,

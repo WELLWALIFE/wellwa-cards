@@ -62,6 +62,7 @@ const WHOLE_DESIGNS: { is: (spec: AdvancedSpec) => boolean; Site: (p: WholeProps
 import { CAMPUS_CSS, CampusSite, isCampus } from "@/components/site-adv/campus";
 import { DESK_CSS, DeskSite, isDesk } from "@/components/site-adv/desk";
 import { BOOK_CSS } from "@/components/site-adv/book-time";
+import { DRAFTS_PER_PAGE, DRAFT_CSS, DraftSection } from "@/components/site-adv/draft";
 
 /** The layout of words a photo-led products layout gives way to when the list it draws has no photo (slotWith below). */
 const NO_PHOTO_LAYOUT: Record<string, string> = { "edit-tiles": "index-rows", lookbook: "price-list", magazine: "index-rows", scroller: "price-list", "feature-cards": "listing-rows", "shop-grid": "grid" };
@@ -263,6 +264,7 @@ export function AdvancedSite({ card, spec: rawSpec, qr, brand, shareUrl, free = 
   const logo = c.hm.logo ? <Pic src={c.hm.logo} alt="" eager w={170} /> : <Wordmark name={t(c.name)} lang={L.lang} />;
   const bodyProps = { c, spec, x, chrome, slot, has, items, updates, slotWith, lang: L.lang, hasContact };
   const homePage = card.pages.find((p) => p.slug === first);
+  const drafts = Array.isArray(card.site?.drafts) ? card.site.drafts.slice(0, DRAFTS_PER_PAGE) : [];
 
   // The whole-page designs (Phase 6 of docs/website-engine-roadmap.md): each draws its own header, home and footer; the other pages
   // keep the advanced page bodies inside its shell. One row each — the Showroom (showroom.tsx, motors), the Kitchen (food.tsx: sweets,
@@ -315,7 +317,7 @@ export function AdvancedSite({ card, spec: rawSpec, qr, brand, shareUrl, free = 
 
   return (
     <TranslateCtx.Provider value={t}>
-      <style dangerouslySetInnerHTML={{ __html: `${SMART_CSS}${HERO_CSS}.site[data-adv]{${advancedVars(card, spec)}}${ADV_BASE_CSS}${CHROME_CSS}${NAV_CSS}${PAGES_CSS}${VARIANT_CSS}${INSTALL_APP_CSS}${BOOK_CSS}` }} />
+      <style dangerouslySetInnerHTML={{ __html: `${SMART_CSS}${HERO_CSS}.site[data-adv]{${advancedVars(card, spec)}}${ADV_BASE_CSS}${CHROME_CSS}${NAV_CSS}${PAGES_CSS}${VARIANT_CSS}${INSTALL_APP_CSS}${BOOK_CSS}${drafts.length ? DRAFT_CSS : ""}` }} />
       <div ref={rootRef} lang={L.lang} className="site min-h-screen flex flex-col" data-adv="" data-motion={spec.motion} data-shape={spec.shape} data-density={spec.density} data-page={route.kind === "page" ? route.entry.role : route.kind}>
         <a href="#adv-main" className="nv-skip" onClick={(e) => { e.preventDefault(); const m = document.getElementById("adv-main"); m?.focus({ preventScroll: true }); m?.scrollIntoView({ block: "start" }); }}>{hi ? "सीधे कंटेंट पर जाएँ" : "Skip to content"}</a>
         {barLive && !barClosed && (
@@ -349,6 +351,9 @@ export function AdvancedSite({ card, spec: rawSpec, qr, brand, shareUrl, free = 
                 {card.jewelCatalog && <div className="mx-auto max-w-6xl px-5 pt-6 md:px-6"><CatalogueStrip card={card} hi={hi} /></div>}
                 {has("trust") && slot("trust", 1)}
                 {homePage && <FlowSections card={card} page={homePage} c={c} spec={spec} x={x} chrome={chrome} lang={L.lang} hasContact={hasContact} slotWith={slotWith} items={items} home after={(k, cc) => (k === "services" && cc.offerings && cc.offerings.total > cc.offerings.items.length ? seeMore(k) : null)} start={2} />}
+                {/* Drafted sections (Phase 7, docs/kit-grows.md): only on a card that carries them (site.drafts) — data drawn by the one generic
+                    renderer (draft.tsx), each checked again as it is drawn. No card carries any until round 2 writes them. */}
+                {drafts.map((d, i) => <DraftSection key={i} draft={d} n={i + 1} c={c} x={x} />)}
                 {has("cta") && slot("cta", 40)}
               </>
             )

@@ -74,6 +74,7 @@ export const MENU: { title: string; items: MenuItem[] }[] = [
   ] },
   { title: "Content", items: [
     { href: "/admin/templates", label: "Templates", icon: LayoutTemplate, right: "content.manage" },
+    { href: "/admin/kit-drafts", label: "Kit inbox", icon: Sparkles, right: "content.manage" },
     { href: "/admin/banners", label: "Daily banners", icon: ImageIcon, right: "content.manage" },
     { href: "/admin/brands", label: "White label", icon: Building2, right: "brands.manage" },
     { href: "/admin/notifications", label: "Notifications", icon: Bell, right: "notifications.send" },
