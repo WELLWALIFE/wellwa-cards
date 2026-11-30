@@ -1,0 +1,169 @@
+// `npm run bench:cards` — the engine test bench's TEST shops (docs/website-engine-roadmap.md, Phase 0).
+// Twenty-four businesses, three per design family, each built EXACTLY as /api/card/build composes and audits a card, but with the AI's
+// copy left empty (so the engine's own seeds carry the words — the floor a site never falls below), then given the design a real
+// build would give it: a Premium design from the trade's library (specFromSeed, the no-AI pick), a finished whole-page design
+// (fixedSpecs: the Showroom, the bridal store), or the basic site. Several are hard on purpose: Hindi only, no photos, no prices,
+// a very long name, a flyer as the banner, almost nothing filled in.
+// Written to work/bench/cards/ (never uploaded: deploy.sh skips /work) and read by /preview/bench through GET /api/dev/bench.
+// Sample text and photos only — nothing here is a real business, a real review or a real number.
+import { mkdirSync, writeFileSync } from "node:fs";
+import { CATEGORIES } from "@/lib/poster-categories";
+import { composeCard, type ComposeInput, type ComposeReview } from "@/lib/card-compose";
+import { auditCard } from "@/lib/card-audit";
+import { textAudit, applyThinText } from "@/lib/card-text";
+import { tradeDataFor } from "@/lib/site-recipes";
+import { EMPTY_FACTS, type SavedProduct, type SetupInfo } from "@/lib/card-facts";
+import { fixedSpecs, specFromSeed } from "@/lib/site-advanced-archetypes";
+import { activeAdvanced } from "@/lib/site-advanced";
+import { siteDepth } from "@/lib/site-quality";
+import type { CardCopy } from "@/lib/card-ai";
+import type { Card } from "@/lib/types";
+import tplData from "@/lib/trade-templates/data.json";
+
+const OUT = "work/bench/cards";
+
+type Design = "premium" | "basic" | `fix:${string}`;
+type Shop = {
+  id: string; name: string; trade: string; family: string; lang: "en" | "hi"; design: Design; hard: string[];
+  /** How many of the trade's sample products (0 = none); "custom" uses `items`. */
+  products?: number; items?: { name: string; price: string; mrp?: string }[];
+  prices?: "all" | "none" | "mrp-only"; photos?: number; banner?: "own" | "flyer" | "none"; about?: boolean; reviews?: number;
+  longNames?: boolean; person?: string;
+};
+
+const SHOPS: Shop[] = [
+  // Showroom / dealer
+  { id: "ev-showroom", name: "TEST EV Scooters Rewari", trade: "auto", family: "Showroom", lang: "en", design: "fix:motors-showroom", hard: [],
+    items: [{ name: "TEST Volt S1 Electric Scooter", price: "84,999", mrp: "92,000" }, { name: "TEST Volt S1 Pro", price: "1,09,999", mrp: "1,19,000" }, { name: "TEST City Lite (no licence needed)", price: "59,999" }, { name: "TEST Cargo EV Loader", price: "1,45,000" }, { name: "TEST Volt X Long Range", price: "1,29,999", mrp: "1,39,999" }, { name: "TEST Kids E-Bike", price: "24,999" }], reviews: 3 },
+  { id: "mobile-store", name: "TEST Mobile Point", trade: "mobile", family: "Showroom", lang: "en", design: "premium", hard: ["12 products", "long product names"], products: 12, longNames: true, reviews: 3 },
+  { id: "furniture", name: "TEST Furniture House", trade: "furniture", family: "Showroom", lang: "en", design: "premium", hard: ["no prices", "2 photos only"], products: 6, prices: "none", photos: 2, reviews: 2 },
+  // Store
+  { id: "bridal-house", name: "TEST Bridal Couture House", trade: "textile", family: "Store", lang: "en", design: "fix:bridal-couture-house", hard: [], products: 8, reviews: 3 },
+  { id: "bridal-studio", name: "TEST लहंगा Bridal Studio", trade: "textile", family: "Store", lang: "hi", design: "fix:bridal-lookbook", hard: ["Hindi"], products: 8, reviews: 3 },
+  // A long name on a finished design: its "|fix:" mark rides at the end of the seed, which the spec cuts to 80 characters.
+  { id: "bridal-longname", name: "TEST Shri Laxmi Narayan Bridal Collection & Lehenga House Rewari", trade: "textile", family: "Store", lang: "en", design: "fix:bridal-couture-house", hard: ["very long name", "finished design"], products: 6, reviews: 2 },
+  { id: "kirana", name: "TEST किराना स्टोर", trade: "kirana", family: "Store", lang: "hi", design: "basic", hard: ["Hindi", "no photos"], products: 8, photos: 0, banner: "none", reviews: 2 },
+  { id: "jewellery", name: "TEST Shri Laxmi Narayan Gold & Diamond Jewellers Private Limited", trade: "jewellery", family: "Store", lang: "en", design: "premium", hard: ["very long name", "MRP only"], products: 6, prices: "mrp-only", reviews: 3 },
+  // Food
+  { id: "dhaba", name: "TEST Highway Dhaba", trade: "restaurant", family: "Food", lang: "en", design: "premium", hard: ["12 dishes"], products: 12, reviews: 3 },
+  { id: "sweets", name: "TEST मिठाई भंडार", trade: "sweets", family: "Food", lang: "hi", design: "premium", hard: ["Hindi"], products: 8, reviews: 3 },
+  { id: "cafe", name: "TEST Chai Cafe", trade: "cafe", family: "Food", lang: "en", design: "premium", hard: ["flyer as banner"], products: 6, banner: "flyer", reviews: 2 },
+  // Clinic & care
+  { id: "clinic", name: "TEST Family Clinic", trade: "doctor", family: "Clinic & care", lang: "en", design: "premium", hard: [], products: 4, reviews: 3, person: "Dr. Test Kumar" },
+  { id: "dental", name: "TEST दाँतों का क्लिनिक", trade: "dentist", family: "Clinic & care", lang: "hi", design: "premium", hard: ["Hindi"], products: 5, reviews: 3, person: "डॉ. टेस्ट शर्मा" },
+  { id: "salon", name: "TEST Glow Beauty Parlour", trade: "salon", family: "Clinic & care", lang: "en", design: "basic", hard: [], products: 8, reviews: 3 },
+  // Learning
+  { id: "coaching", name: "TEST Bright Coaching Centre", trade: "coaching", family: "Learning", lang: "en", design: "premium", hard: [], products: 5, reviews: 3 },
+  { id: "school", name: "TEST पब्लिक स्कूल", trade: "school", family: "Learning", lang: "hi", design: "premium", hard: ["Hindi", "no reviews"], products: 4, reviews: 0 },
+  { id: "gym", name: "TEST Iron Fitness Gym", trade: "gym", family: "Learning", lang: "en", design: "premium", hard: [], products: 5, reviews: 3 },
+  // Services
+  { id: "ac-repair", name: "TEST Cool AC & Electric Repair", trade: "electrician", family: "Services", lang: "en", design: "premium", hard: ["no photos"], products: 6, photos: 0, banner: "none", reviews: 3 },
+  { id: "interior", name: "TEST Space Interiors", trade: "interior", family: "Services", lang: "en", design: "premium", hard: [], products: 5, photos: 10, reviews: 3 },
+  { id: "ca", name: "TEST टैक्स कंसल्टेंट्स", trade: "ca", family: "Services", lang: "hi", design: "premium", hard: ["Hindi"], products: 5, reviews: 2, person: "सीए टेस्ट गुप्ता" },
+  // Property & stay
+  { id: "property", name: "TEST City Properties", trade: "realestate", family: "Property & stay", lang: "en", design: "premium", hard: [], products: 6, reviews: 2 },
+  { id: "hotel", name: "TEST Hotel Green Park", trade: "hotel", family: "Property & stay", lang: "en", design: "basic", hard: [], products: 5, reviews: 3 },
+  { id: "builder", name: "TEST Builders", trade: "builder", family: "Property & stay", lang: "en", design: "premium", hard: ["almost nothing filled in"], products: 0, photos: 0, banner: "none", about: false, reviews: 0 },
+  // Personal brand
+  { id: "leader", name: "TEST सरपंच जी", trade: "political", family: "Personal brand", lang: "hi", design: "premium", hard: ["Hindi"], products: 0, reviews: 0, person: "टेस्ट सिंह" },
+  { id: "yoga-trainer", name: "TEST Yoga with Asha", trade: "teacher", family: "Personal brand", lang: "en", design: "premium", hard: [], products: 4, reviews: 2, person: "Asha (TEST)" },
+];
+
+type Sample = { products?: { name: string; price?: string; mrp?: string; features?: string[]; photo?: string; category?: string }[] };
+const data = tplData as unknown as { photos: Record<string, string[]>; samples: Record<string, Sample> };
+const tradeImgs = (k: string): string[] => (data.photos[k] ?? []).map((slug) => `/art/tpl/${k}/${slug}.jpg`);
+const cover = (k: string): string => { const all = tradeImgs(k); return all.find((u) => /(shopfront|exterior|storefront|hero|cover)/.test(u)) ?? all[0] ?? ""; };
+/** A printed flyer, as owners often upload one as their banner (round 3 of the framework: posters kept out of the banner). */
+const FLYER = "/demo/shubhora-plan-growth.jpg";
+
+const emptyCopy = (): CardCopy => ({ jobTitle: "", tagline: "", about: "", color: "", highlights: [], services: [], offer: null, hours: [], faq: [], contactNote: "", promise: [], steps: [], more: "", titles: {}, cta: "", hero: { sub: "" }, productLines: {}, productGroups: {}, seoTitle: "", seoDescription: "" });
+
+const REVIEWS: Record<"en" | "hi", ComposeReview[]> = {
+  en: [
+    { name: "Test Customer A", city: "Rewari", text: "TEST review: good service, the price was told first and the work was done on time.", rating: 5 },
+    { name: "Test Customer B", city: "Dharuhera", text: "TEST review: quick reply on WhatsApp, polite staff, fair price.", rating: 5 },
+    { name: "Test Customer C", city: "Bawal", text: "TEST review: came on a friend's advice, will come again.", rating: 4 },
+  ],
+  hi: [
+    { name: "टेस्ट ग्राहक A", city: "रेवाड़ी", text: "TEST समीक्षा: अच्छी सेवा, दाम पहले बताए और काम समय पर हुआ।", rating: 5 },
+    { name: "टेस्ट ग्राहक B", city: "धारूहेड़ा", text: "TEST समीक्षा: WhatsApp पर जल्दी जवाब, अच्छा व्यवहार।", rating: 5 },
+    { name: "टेस्ट ग्राहक C", city: "बावल", text: "TEST समीक्षा: दोस्त के कहने पर आए, फिर आएँगे।", rating: 4 },
+  ],
+};
+
+function productsOf(s: Shop, imgs: string[]): SavedProduct[] {
+  const priced = (price: string, mrp: string) => (s.prices === "none" ? { price: "", mrp: "" } : s.prices === "mrp-only" ? { price: "", mrp: mrp || price } : { price, mrp });
+  if (s.items) return s.items.map((it, i) => ({ id: `p${i}`, name: it.name, brand: "", ...priced(it.price, it.mrp ?? ""), photo: imgs[i % Math.max(1, imgs.length)] ?? "", images: [], offer: "", benefits: ["Free test ride", "Easy EMI", "2-year warranty"] }));
+  const base = data.samples[s.trade]?.products ?? [];
+  const n = s.products ?? 0;
+  return Array.from({ length: Math.min(n, 12) }, (_, i) => {
+    const p = base[i % Math.max(1, base.length)] ?? { name: `Item ${i + 1}`, price: "499" };
+    const long = s.longNames ? " — 8 GB RAM, 256 GB Storage, 50 MP Triple Camera, 5000 mAh Battery, Midnight Blue (TEST)" : "";
+    const name = `${p.name}${i >= base.length ? ` ${Math.floor(i / Math.max(1, base.length)) + 1}` : ""}${long}`;
+    const photo = imgs.length ? imgs[i % imgs.length] : "";
+    return { id: `p${i}`, name, brand: "", ...priced(String(p.price ?? "").replace(/^₹\s*/, ""), String(p.mrp ?? "").replace(/^₹\s*/, "")), photo, images: [], offer: "", benefits: (p.features ?? []).slice(0, 3), ...(p.category ? { category: p.category } : {}) };
+  });
+}
+
+function build(s: Shop): Card {
+  const cat = CATEGORIES.find((c) => c.key === s.trade);
+  if (!cat) throw new Error(`unknown trade ${s.trade}`);
+  const lang = s.lang;
+  const all = tradeImgs(s.trade);
+  const photos = s.photos === 0 ? [] : all.slice(0, s.photos ?? 6);
+  const role: SetupInfo["role"] = cat.persona === "professional" ? "professional" : cat.persona === "personal" ? "personal" : "business";
+  const setup: SetupInfo = { kind: role === "business" ? "business" : "person", role, reach: "local", business: s.name, person: s.person ?? (lang === "hi" ? "टेस्ट कुमार" : "Test Kumar"), category: s.trade, categoryLabel: cat.en, persona: cat.persona, city: lang === "hi" ? "रेवाड़ी" : "Rewari", address: lang === "hi" ? "मेन बाज़ार, रेवाड़ी (TEST पता)" : "Main Market, Rewari (TEST address)", website: "", gstin: "", about: "", map: "", logo: "", photo: "", phone: "9876543210", email: "" };
+  const banner = s.banner === "none" ? "" : s.banner === "flyer" ? FLYER : cover(s.trade);
+  const empty = s.about === false;
+  const facts = empty
+    ? { ...EMPTY_FACTS, lang }
+    : { ...EMPTY_FACTS, lang, social: { ...EMPTY_FACTS.social, instagram: "shubhora" }, since: "2015", areas: lang === "hi" ? "रेवाड़ी, धारूहेड़ा, बावल" : "Rewari, Dharuhera, Bawal", hours: lang === "hi" ? "सोम–शनि सुबह 10 – रात 8" : "Mon–Sat 10am–8pm", special: lang === "hi" ? ["होम डिलीवरी", "GST बिल"] : ["Home delivery", "GST billing"], customers: lang === "hi" ? ["परिवार", "दुकानें"] : ["Families", "Shops"], photos, bannerUrl: banner };
+  const copy: CardCopy = empty ? emptyCopy() : { ...emptyCopy(), about: lang === "hi"
+    ? `${s.name} — रेवाड़ी में 2015 से (TEST)। हम हर ग्राहक को पूरा समय देते हैं, दाम पहले बताते हैं और काम समय पर पूरा करते हैं।\n\nयह एक TEST दुकान है: इंजन की परीक्षा के लिए बनाई गई, असली नहीं।`
+    : `${s.name} in Rewari since 2015 (TEST). We give every customer our full time, tell the price before we start and finish on the day we promise.\n\nThis is a TEST shop made to test the website engine, not a real business.`,
+    hero: { sub: lang === "hi" ? "रेवाड़ी में भरोसे का नाम (TEST)" : "Trusted in Rewari (TEST)" } };
+  const input: ComposeInput = { setup, facts, products: productsOf(s, all), brandProducts: false, reviews: REVIEWS[lang].slice(0, s.reviews ?? 0), copy, info: new Map(), siteUrl: null };
+  const trade = tradeDataFor(s.trade);
+  const a0 = auditCard(composeCard(input).card, { stockPhotos: [], city: setup.city, trade, lang }).card;
+  const tctx = { trade, lang, business: setup.business, tradeLabel: cat.en, city: setup.city, since: empty ? "" : "2015" };
+  const t0 = textAudit(a0, tctx);
+  const built = textAudit(applyThinText(t0.card, {}, t0.thin, tctx), tctx).card;
+  const card = { ...built, id: `bench-${s.id}`, username: `bench-${s.id}`, plan: "pro", active: true, views: 0, createdAt: "2026-11-30", site: { ...(built.site ?? {}), enabled: true } } as unknown as Card;
+  if (s.design === "premium") {
+    card.site = { ...card.site!, advanced: specFromSeed(card), advancedOn: true } as Card["site"];
+  } else if (s.design.startsWith("fix:")) {
+    const want = s.design.slice(4);
+    // By its mark, else by its place in the list (a mark cut off the seed is what the engine check below reports).
+    const all = fixedSpecs(card);
+    const spec = all.find((x) => x.seed.includes(`|fix:${want}`)) ?? all.find((x) => x.archetype === want) ?? (want === "bridal-couture-house" || want === "motors-showroom" ? all[0] : want === "bridal-lookbook" ? all[1] : undefined);
+    if (!spec) throw new Error(`${s.id}: no finished design ${want} for this card (group?)`);
+    card.site = { ...card.site!, advanced: spec, advancedOn: true } as Card["site"];
+  }
+  return card;
+}
+
+mkdirSync(OUT, { recursive: true });
+type Row = { id: string; name: string; trade: string; family: string; lang: "en" | "hi"; design: string; hard: string[];
+  /** What the engine got wrong before anything is drawn (a finished design lost, …). */
+  engine: string[];
+  /** How full the site is (siteDepth: address, prices, reviews, photos, hours, about) — 100 minus 15 a missing thing. */
+  fullness: number; missing: string[] };
+const index: Row[] = [];
+let failed = 0;
+for (const s of SHOPS) {
+  try {
+    const card = build(s);
+    writeFileSync(`${OUT}/${s.id}.json`, JSON.stringify(card));
+    const adv = (card.site as { advanced?: { archetype?: string } } | undefined)?.advanced;
+    const design = s.design === "basic" ? "Basic site" : s.design.startsWith("fix:") ? `Whole-page: ${s.design.slice(4)}` : `Premium: ${adv?.archetype ?? "?"}`;
+    const engine: string[] = [];
+    // What the renderer will really draw: the spec read back the way the page reads it (activeAdvanced → validateSpec).
+    if (s.design.startsWith("fix:") && !activeAdvanced(card.site, card.username)?.seed.includes(`|fix:${s.design.slice(4)}`)) engine.push(`finished design "${s.design.slice(4)}" lost — the page falls back to the library design`);
+    if (s.design !== "basic" && !activeAdvanced(card.site, card.username)) engine.push("Premium design not active");
+    const notes = siteDepth(card);
+    index.push({ id: s.id, name: s.name, trade: s.trade, family: s.family, lang: s.lang, design, hard: s.hard, engine, fullness: Math.max(0, 100 - 15 * notes.length), missing: notes.map((n) => n.en) });
+    console.log(`ok   ${s.id.padEnd(16)} ${design}${engine.length ? `   ENGINE: ${engine.join("; ")}` : ""}   fullness ${Math.max(0, 100 - 15 * notes.length)}`);
+  } catch (e) { failed++; console.log(`FAIL ${s.id.padEnd(16)} ${(e as Error).message?.slice(0, 160)}`); }
+}
+writeFileSync(`${OUT}/index.json`, JSON.stringify(index, null, 1));
+console.log(`\n${index.length} TEST shops written to ${OUT}${failed ? ` — ${failed} failed` : ""}`);

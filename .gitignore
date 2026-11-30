@@ -49,6 +49,7 @@ next-env.d.ts
 
 # compiled trade check (npm run check:trades)
 /scripts/trade-check/out/
+/work/bench/
 
 # tutorial videos are made on the server (scripts/tutorial-video.mjs)
 /public/tutorials/

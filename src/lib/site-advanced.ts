@@ -345,6 +345,15 @@ export function variantOf<K extends SectionKey>(spec: AdvancedSpec, key: K): str
 const has = (list: readonly string[], v: unknown): v is string => typeof v === "string" && list.includes(v);
 const pick = <T extends string>(list: readonly T[], v: unknown, dflt: T): T => (has(list, v) ? (v as T) : dflt);
 const clean = (v: unknown, max: number): string => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max).trimEnd() : "");
+/** A seed, at most 80 characters, with a finished design's "|fix:<id>" mark kept whole at its end: the mark is what draws the Showroom
+ *  or the bridal store (isShowroom / isStore1), and cutting the seed from the end dropped it for a long business name, so such a shop
+ *  silently got the library design instead (engine test bench, 30 Nov 2026). */
+export const cleanSeed = (v: unknown): string => {
+  const s = clean(v, 400);
+  const tail = s.match(/\|fix:[a-z0-9-]+$/)?.[0] ?? "";
+  if (!tail) return s.slice(0, 80).trimEnd();
+  return `${s.slice(0, s.length - tail.length).slice(0, 80 - tail.length).trimEnd()}${tail}`;
+};
 const hex6 = (v: unknown): string | undefined => {
   const m = /^#?([0-9a-f]{6})$/i.exec(typeof v === "string" ? v.trim() : "");
   return m ? `#${m[1].toLowerCase()}` : undefined;
@@ -388,7 +397,7 @@ export function validateSpec(input: unknown, fallbackSeed = "adv"): AdvancedSpec
   const key = typeof pal.key === "string" && PALETTE_KEYS.includes(pal.key) ? pal.key : SAFE_SPEC.palette.key;
   return {
     v: 1,
-    seed: clean(o.seed, 80) || fallbackSeed,
+    seed: cleanSeed(o.seed) || fallbackSeed,
     archetype: clean(o.archetype, 40) || SAFE_SPEC.archetype,
     palette: { key, ...(key === "brand" && hex6(pal.color) ? { color: hex6(pal.color) } : {}), tone: pal.tone === "dark" ? "dark" : "light", ...(pal.luxe === true ? { luxe: true } : {}), ...(pal.deep === true ? { deep: true } : {}), ...(pal.own === true ? { own: true } : {}), ...(pal.corners === true ? { corners: true } : {}) },
     fonts: {

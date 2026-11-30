@@ -434,7 +434,15 @@ export function Block({ b, x, c, i, v }: { b: CardBlock; x: AdvCtxPlus; c: SiteC
     case "table": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head title={title(b.title)} /><div className="gb-table"><table><thead><tr>{b.columns.map((col, k) => <th key={k} scope="col">{x.t(col)}</th>)}</tr></thead><tbody>{b.rows.map((r, k) => <tr key={k}>{r.map((cell, j) => <td key={j} data-hl={b.highlight === j ? "" : undefined}>{x.t(cell)}</td>)}</tr>)}</tbody></table></div>{b.note && <p className="adv-lede">{x.t(b.note)}</p>}</Sec>;
     case "form": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><div className="gb-form"><Head title={title(b.title)} /><AdvForm x={x} title={b.title} fields={b.fields} button={b.button} note={b.note} /></div></Sec>;
     case "appointment": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head title={title(b.title)} lede={x.t(b.note)} />{x.wa && <Btn href={x.waHref(x.hi ? `नमस्ते ${c.name}, मैं अपॉइंटमेंट लेना चाहता/चाहती हूँ। ` : `Hi ${c.name}, I'd like to book an appointment. `)} external><Icon name="calendar" /> {x.ui("Book on WhatsApp", "WhatsApp पर बुक करें")}</Btn>}</Sec>;
-    case "hours": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head title={title(b.title)} /><table className="ct-hours gb-hours"><tbody>{b.rows.filter((r) => r.day && r.time).map((r, k) => <tr key={k}><th scope="row">{x.t(r.day)}</th><td>{x.t(r.time)}</td></tr>)}</tbody></table></Sec>;
+    // A row may carry its hours inside the day ("Mon–Sat 10am–8pm", time empty): a real row, as isEmptyBlock counts it — dropping it
+    // drew the heading over an empty table (engine test bench, 30 Nov 2026: "Enquiry timings" on the Join page).
+    case "hours": {
+      const rows = b.rows.filter((r) => (r.day ?? "").trim() && ((r.time ?? "").trim() || /\d/.test(r.day)));
+      if (!rows.length) return null;
+      return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head title={title(b.title)} /><table className="ct-hours gb-hours"><tbody>{rows.map((r, k) => ((r.time ?? "").trim()
+        ? <tr key={k}><th scope="row">{x.t(r.day)}</th><td>{x.t(r.time)}</td></tr>
+        : <tr key={k}><td colSpan={2}>{x.t(r.day)}</td></tr>))}</tbody></table></Sec>;
+    }
     case "location": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head title={title(b.title)} />{b.address && <address className="gb-addr">{x.t(b.address)}</address>}{(b.mapUrl || b.address) && <Btn kind="ghost" href={b.mapUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(b.address)}`} external><Icon name="directions" /> {x.ui("Get directions", "रास्ता देखें")}</Btn>}</Sec>;
     case "compare": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head title={title(b.title)} /><div className="gb-table"><table><thead><tr><th scope="col" /><th scope="col">{x.t(b.leftLabel)}</th><th scope="col">{x.t(b.rightLabel)}</th></tr></thead><tbody>{b.rows.map((r, k) => <tr key={k}><th scope="row">{x.t(r.feature)}</th><td>{x.t(r.left)}</td><td>{x.t(r.right)}</td></tr>)}</tbody></table></div></Sec>;
     case "story": return <Story b={b} x={x} i={i} tone={tone} />;

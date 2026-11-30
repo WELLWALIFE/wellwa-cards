@@ -9,6 +9,7 @@
     "lint": "eslint",
     "wa": "node bridge/manager.mjs",
     "check:trades": "tsc -p scripts/trade-check/tsconfig.json; node scripts/trade-check/run.cjs",
+    "bench:cards": "tsc -p scripts/bench/tsconfig.json; node scripts/bench/run.cjs",
     "postinstall": "node scripts/patch-sharp.js"
   },
   "dependencies": {

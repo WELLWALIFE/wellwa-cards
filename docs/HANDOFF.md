@@ -2,6 +2,13 @@
 
 Read this first. It is the state of the project on 12 Oct 2026, written for a session running on the owner's Mac.
 
+## MASTER PLAN (30 Nov 2026): **docs/website-engine-roadmap.md** — kit + AI designer, phases 0–7
+Phase 0 BUILT (local only, nothing deployed): the engine test bench. `npm run bench:cards` (in WSL with nvm) builds 25 TEST shops
+into work/bench/cards (gitignored, never deployed); dev server → http://localhost:3103/preview/bench → "Full (every page)" draws every
+page at 390 / 1280 px and scores it (src/lib/site-checks.ts); runs saved in work/bench/results/. /preview/bench and /api/dev/bench
+answer 404 in production. Fixed with it: a long business name lost the Showroom / bridal store design (seed cut at 80 chars dropped
+the "|fix:" mark — cleanSeed in site-advanced.ts, test site-advanced-seed.test.mjs) — NOT deployed yet, needs the owner's yes.
+
 ## NEXT (30 Nov 2026): edit on the page itself — plan only: **docs/on-page-editor.md**
 GoDaddy, Canva and Shopify editors tried on free test sites (nothing published or bought). Six rounds: section bar on the page,
 tap-to-edit slots, one-slot AI, Look swipe, ➕ add / page strip, named versions + editability test. Two questions open.

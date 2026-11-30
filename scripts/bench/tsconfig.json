@@ -1,0 +1,28 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "outDir": "../../work/bench/out",
+    "rootDir": "../..",
+    "incremental": false,
+    "declaration": false,
+    "plugins": [],
+    "noEmitOnError": false,
+    "isolatedModules": false,
+    "resolveJsonModule": true,
+    "baseUrl": "../..",
+    "paths": {
+      "@/*": [
+        "./src/*"
+      ]
+    }
+  },
+  "include": [
+    "./cards.ts"
+  ],
+  "exclude": [
+    "../../node_modules"
+  ]
+}
