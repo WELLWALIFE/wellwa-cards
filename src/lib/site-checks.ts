@@ -11,7 +11,9 @@ export type CheckRule =
   | "long-heading" | "no-alt" | "too-long" | "mixed-lang";
 
 export type CheckIssue = { rule: CheckRule; where: string; detail?: string };
-export type CheckResult = { issues: CheckIssue[]; stats: { height: number; screens: number; sections: number; images: number; words: number } };
+export type CheckResult = { issues: CheckIssue[]; stats: { height: number; screens: number; sections: number; images: number; words: number;
+  /** Phase 2 (lib/site-slots.ts): the visible words and photos on the page, and how many of them sit in a named slot (data-slot). */
+  slots?: { total: number; named: number } } };
 export type CheckOpts = { width: number; home: boolean; lang?: "en" | "hi";
   /** The owner's own words (item names, the business name): kept as typed, so never "English on a Hindi page". Lower case. */
   own?: string[] };
@@ -58,7 +60,7 @@ export function runSiteChecks(win: Window, opts: CheckOpts): CheckResult {
   const body = doc.body;
   const text = (body?.innerText ?? "").trim();
   const words = text ? text.split(/\s+/).length : 0;
-  const stats = { height: se.scrollHeight, screens: Math.round((se.scrollHeight / Math.max(1, win.innerHeight)) * 10) / 10, sections: 0, images: 0, words };
+  const stats: CheckResult["stats"] = { height: se.scrollHeight, screens: Math.round((se.scrollHeight / Math.max(1, win.innerHeight)) * 10) / 10, sections: 0, images: 0, words };
 
   // 1. Crash / blank: nothing else is worth checking.
   if (doc.querySelector("[data-nextjs-dialog], nextjs-portal [data-nextjs-dialog-overlay]") || /Application error|Unhandled Runtime Error/.test(text.slice(0, 400))) {
@@ -160,6 +162,18 @@ export function runSiteChecks(win: Window, opts: CheckOpts): CheckResult {
     }
     if (opts.home && stats.screens > 30) add("too-long", "page", `${stats.screens} screens`);
   }
+
+  // 8b. Editable: what a visitor reads or sees as a photo, and how much of it carries a slot name (the editor can select only those).
+  let total = 0, named = 0;
+  for (const el of Array.from(doc.querySelectorAll("h1, h2, h3, h4, p, li, blockquote, figcaption, td, th, a, button, img"))) {
+    const e = el as HTMLElement;
+    if (!visible(e) || e.closest("[aria-hidden='true'], nav, [data-pv-chip]")) continue;
+    if (e.tagName === "IMG") { const r = e.getBoundingClientRect(); if (r.width < 80 || r.height < 60) continue; }
+    else if (!Array.from(e.childNodes).some((n) => n.nodeType === 3 && (n.textContent ?? "").trim().length > 2)) continue;
+    total++;
+    if (e.closest("[data-slot]")) named++;
+  }
+  stats.slots = { total, named };
 
   // 9. Headings: one main heading, none too long; on a Hindi page they are Hindi.
   const h1 = Array.from(doc.querySelectorAll("h1")).filter(visible);

@@ -67,43 +67,45 @@ export function Sec({ k, tone = "paper", wide = false, className = "", children,
 /** The story beside a photo (owner, 24 Nov 2026: "text bahut neeche tak aa raha hai, photo upar hi rah jata hai — barabar hona
  *  chahiye"). A story longer than `limit` letters is folded to about seven lines with "Read more", so the words end where the photo
  *  does; the whole story stays in the page (search engines and a print read all of it) and opens on a tap. A short story is drawn as it is. */
-export function StoryMore({ paras, x, className = "", limit = 560 }: { paras: string[]; x: AdvCtx; className?: string; limit?: number }) {
+export function StoryMore({ paras, x, className = "", limit = 560, slot }: { paras: string[]; x: AdvCtx; className?: string; limit?: number; slot?: string }) {
   const [open, setOpen] = useState(false);
   if (!paras.length) return null;
   const long = paras.join(" ").length > limit;
   return (
     <>
-      <div className={`adv-body ${className} ${long && !open ? "adv-fold" : ""}`}>{paras.map((p, i) => <p key={i}>{p}</p>)}</div>
+      <div className={`adv-body ${className} ${long && !open ? "adv-fold" : ""}`} data-slot={slot}>{paras.map((p, i) => <p key={i}>{p}</p>)}</div>
       {long && <button type="button" className="adv-more" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? x.ui("Show less", "कम दिखाएँ") : x.ui("Read more", "पूरा पढ़ें")}</button>}
     </>
   );
 }
 
 /** The small line above a section title. */
-export function Eyebrow({ children, className = "" }: { children: ReactNode; className?: string }) {
+export function Eyebrow({ children, className = "", slot }: { children: ReactNode; className?: string; slot?: string }) {
   if (!children) return null;
-  return <p className={`kicker ${className}`}>{children}</p>;
+  return <p className={`kicker ${className}`} data-slot={slot}>{children}</p>;
 }
 /** A section title (display face). */
-export function H2({ children, className = "", as: Tag = "h2" }: { children: ReactNode; className?: string; as?: "h2" | "h3" | "p" }) {
-  return <Tag className={`adv-h2 ${className}`}>{children}</Tag>;
+export function H2({ children, className = "", as: Tag = "h2", slot }: { children: ReactNode; className?: string; as?: "h2" | "h3" | "p"; slot?: string }) {
+  return <Tag className={`adv-h2 ${className}`} data-slot={slot}>{children}</Tag>;
 }
-export function Lede({ children, className = "" }: { children: ReactNode; className?: string }) {
+export function Lede({ children, className = "", slot }: { children: ReactNode; className?: string; slot?: string }) {
   if (!children) return null;
-  return <p className={`adv-lede ${className}`}>{children}</p>;
+  return <p className={`adv-lede ${className}`} data-slot={slot}>{children}</p>;
 }
 /** Eyebrow + title + lede, stacked: the head most sections open with. `align="center"` centres all three; `split` sets the lede
  *  beside the title on a wide screen (title left, lede right, bottoms aligned) - the editorial head of a section that has room. */
-export function Head({ eyebrow, title, lede, className = "", align, split = false }: { eyebrow?: ReactNode; title: ReactNode; lede?: ReactNode; className?: string; align?: "center"; split?: boolean }) {
-  return <div className={`adv-head ${align === "center" ? "is-center" : ""} ${split && lede ? "is-split" : ""} ${className}`}><Eyebrow>{eyebrow}</Eyebrow><H2 className={eyebrow ? "mt-3" : ""}>{title}</H2><Lede>{lede}</Lede></div>;
+export function Head({ eyebrow, title, lede, className = "", align, split = false, part }: { eyebrow?: ReactNode; title: ReactNode; lede?: ReactNode; className?: string; align?: "center"; split?: boolean;
+  /** The section's part (site-slots.ts PARTS): its three lines become the slots <part>.kicker / .title / .lede. */
+  part?: string }) {
+  return <div className={`adv-head ${align === "center" ? "is-center" : ""} ${split && lede ? "is-split" : ""} ${className}`}><Eyebrow slot={part && `${part}.kicker`}>{eyebrow}</Eyebrow><H2 className={eyebrow ? "mt-3" : ""} slot={part && `${part}.title`}>{title}</H2><Lede slot={part && `${part}.lede`}>{lede}</Lede></div>;
 }
 
 /** The three control shapes of the shared design system (filled, ghost, plain link); the corners follow the spec's shape. */
-export function Btn({ href, kind = "primary", children, onClick, external = false, className = "", ...rest }: {
-  href: string; kind?: "primary" | "ghost" | "link"; children: ReactNode; onClick?: () => void; external?: boolean; className?: string; "data-kind"?: string;
+export function Btn({ href, kind = "primary", children, onClick, external = false, className = "", slot, ...rest }: {
+  href: string; kind?: "primary" | "ghost" | "link"; children: ReactNode; onClick?: () => void; external?: boolean; className?: string; "data-kind"?: string; slot?: string;
 }) {
   return (
-    <a href={href} onClick={onClick} {...(external ? { target: "_blank", rel: "noreferrer" } : {})} className={`btn-${kind} ${className}`} {...rest}>{children}</a>
+    <a href={href} onClick={onClick} {...(external ? { target: "_blank", rel: "noreferrer" } : {})} className={`btn-${kind} ${className}`} data-slot={slot} {...rest}>{children}</a>
   );
 }
 
@@ -117,11 +119,11 @@ export function Stars({ n, size = 14 }: { n: number; size?: number }) {
 }
 
 /** A photo that fills its box (the box sets the aspect ratio); no photo -> a quiet tile with the first letter of `fallback`. */
-export function Photo({ src, alt = "", className = "", eager = false, priority = false, sizes, fallback, onClick }: {
-  src?: string; alt?: string; className?: string; eager?: boolean; priority?: boolean; sizes?: string; fallback?: string; onClick?: () => void;
+export function Photo({ src, alt = "", className = "", eager = false, priority = false, sizes, fallback, onClick, slot }: {
+  src?: string; alt?: string; className?: string; eager?: boolean; priority?: boolean; sizes?: string; fallback?: string; onClick?: () => void; slot?: string;
 }) {
-  if (!src) return <div className={`adv-tile ${className}`} aria-hidden="true"><span>{Array.from(fallback ?? "")[0] ?? ""}</span></div>;
-  return <Pic src={src} alt={alt} className={`adv-photo ${className}`} eager={eager} priority={priority} sizes={sizes ?? "(min-width: 1024px) 50vw, 100vw"} onClick={onClick} />;
+  if (!src) return <div className={`adv-tile ${className}`} aria-hidden="true" data-slot={slot}><span>{Array.from(fallback ?? "")[0] ?? ""}</span></div>;
+  return <Pic src={src} alt={alt} className={`adv-photo ${className}`} eager={eager} priority={priority} sizes={sizes ?? "(min-width: 1024px) 50vw, 100vw"} onClick={onClick} slot={slot} />;
 }
 
 /** The page's photos other than the banner's own, in page order (products, gallery, about). */

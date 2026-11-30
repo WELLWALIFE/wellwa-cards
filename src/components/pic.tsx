@@ -31,6 +31,8 @@ export type PicProps = {
   onClick?: React.MouseEventHandler<HTMLImageElement>;
   "aria-hidden"?: boolean | "true" | "false";
   draggable?: boolean;
+  /** The photo's slot name on the website (lib/site-slots.ts), drawn as data-slot for the editor and the bench. */
+  slot?: string;
 };
 
 const SUPABASE_HOST = (() => {
@@ -74,7 +76,7 @@ export function decodePic(src: string, sizes: string): Promise<void> {
   return image.decode();
 }
 
-export function Pic({ src, alt, className, style, eager, priority, sizes, w, onClick, draggable, ...rest }: PicProps) {
+export function Pic({ src, alt, className, style, eager, priority, sizes, w, onClick, draggable, slot, ...rest }: PicProps) {
   const hidden = rest["aria-hidden"];
   const described = useContext(PicAlt);
   // The caller's words first; none given -> the business's own (a picture hidden from readers says nothing).
@@ -82,7 +84,7 @@ export function Pic({ src, alt, className, style, eager, priority, sizes, w, onC
   const loading = eager || priority ? "eager" : "lazy";
   if (!optimizable(src)) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={src} alt={altText} className={className} style={style} loading={loading} decoding="async" onClick={onClick} draggable={draggable} aria-hidden={hidden} onError={retryOrHide(src)} />;
+    return <img src={src} alt={altText} className={className} style={style} loading={loading} decoding="async" onClick={onClick} draggable={draggable} aria-hidden={hidden} data-slot={slot} onError={retryOrHide(src)} />;
   }
   const { props } = getImageProps(
     w
@@ -108,6 +110,7 @@ export function Pic({ src, alt, className, style, eager, priority, sizes, w, onC
       onClick={onClick}
       draggable={draggable}
       aria-hidden={hidden}
+      data-slot={slot}
       onError={retryOrHide(src)}
     />
   );

@@ -12,8 +12,12 @@ type Shop = { id: string; name: string; family: string; trade: string; lang: "en
   engine?: string[];
   /** How full the site is (siteDepth), and what is missing. */
   fullness?: number; missing?: string[] };
-type PageRun = { page: string; width: number; score: number; issues: CheckIssue[]; screens: number };
+type PageRun = { page: string; width: number; score: number; issues: CheckIssue[]; screens: number;
+  /** Phase 2: visible words and photos, and how many sit in a named slot. */
+  slots?: { total: number; named: number } };
 type ShopRun = { id: string; phone: number; computer: number; score: number; pages: PageRun[] };
+/** Share of what visitors see that the editor can select (named slots), over a list of page runs. */
+const slotShare = (pages: PageRun[]) => { const t = pages.reduce((a, p) => a + (p.slots?.total ?? 0), 0); const n = pages.reduce((a, p) => a + (p.slots?.named ?? 0), 0); return t ? Math.round((100 * n) / t) : 0; };
 type Run = { at: string; mode: "quick" | "full"; engine: number; phone: number; computer: number; shops: ShopRun[] };
 
 const PHONE = 390, COMPUTER = 1280;
@@ -55,7 +59,7 @@ async function checkOne(frame: HTMLIFrameElement, shop: Shop, page: string, widt
   const own = [shop.card.company, shop.card.name, ...shop.card.pages.flatMap((p) => p.blocks.flatMap((b) => (b.kind === "product" ? b.items.map((i) => i.name ?? "") : [])))]
     .map((x) => (x ?? "").trim().toLowerCase()).filter(Boolean);
   const res = runSiteChecks(w, { width, home: !page, lang: shop.lang, own });
-  return { page: page || "home", width, score: pageScore(res.issues), issues: res.issues, screens: res.stats.screens };
+  return { page: page || "home", width, score: pageScore(res.issues), issues: res.issues, screens: res.stats.screens, slots: res.stats.slots };
 }
 
 function summarize(shop: Shop, pages: PageRun[]): ShopRun {
@@ -140,10 +144,11 @@ export function Bench() {
       {note && <p className="m-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{note}</p>}
 
       {run && (
-        <section className="grid gap-3 p-4 sm:grid-cols-4">
+        <section className="grid gap-3 p-4 sm:grid-cols-5">
           <Tile big label="Engine score" value={run.engine} />
           <Tile label="📱 Phone" value={run.phone} />
           <Tile label="💻 Computer" value={run.computer} />
+          <Tile label="✏️ Editable (named slots %)" value={slotShare(run.shops.flatMap((s) => s.pages))} />
           <div className="rounded-xl border bg-white p-3">
             <div className="text-xs text-neutral-500">Below 75 (weak) · fullness avg {avg(shops.map((s) => s.fullness ?? 0))}</div>
             <div className="text-2xl font-bold">{run.shops.filter((s) => s.score < 75).length} <span className="text-sm font-normal text-neutral-500">of {run.shops.length}</span></div>
@@ -185,7 +190,7 @@ export function Bench() {
                           <div className={`grid h-11 w-11 shrink-0 place-items-center rounded-lg text-sm font-bold text-white ${r ? tone(r.score) : "bg-neutral-300"}`}>{r ? r.score : "–"}</div>
                           <div className="min-w-0 flex-1">
                             <div className="truncate font-semibold">{s.name}</div>
-                            <div className="text-xs text-neutral-500">{s.trade} · {s.lang === "hi" ? "हिंदी" : "English"} · {s.design}{r ? ` · 📱 ${r.phone} · 💻 ${r.computer}` : ""}{s.fullness !== undefined ? ` · fullness ${s.fullness}` : ""}</div>
+                            <div className="text-xs text-neutral-500">{s.trade} · {s.lang === "hi" ? "हिंदी" : "English"} · {s.design}{r ? ` · 📱 ${r.phone} · 💻 ${r.computer} · ✏️ ${slotShare(r.pages)}%` : ""}{s.fullness !== undefined ? ` · fullness ${s.fullness}` : ""}</div>
                             {!!s.engine?.length && <div className="mt-1 text-xs font-semibold text-rose-700">⚠ {s.engine.join("; ")}</div>}
                             {!!s.missing?.length && <div className="mt-0.5 text-[11px] text-neutral-500" title={s.missing.join("\n")}>Missing: {s.missing.map((m) => m.split(/[.:—]/)[0]).join(" · ")}</div>}
                             {s.hard.length > 0 && <div className="mt-1 flex flex-wrap gap-1">{s.hard.map((h) => <span key={h} className="rounded bg-violet-50 px-1.5 py-0.5 text-[11px] text-violet-800">{h}</span>)}</div>}
