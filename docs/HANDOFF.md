@@ -16,7 +16,16 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
-## NEXT (30 Nov 2026): edit on the page itself — plan only: **docs/on-page-editor.md**
+## STATUS 30 Nov 2026 evening (owner away; work continued on its own; NOTHING of this deployed — owner: deploy only whole tested pieces)
+* Phase 1 (bench fixes) 16b0eff8 · Phase 2 slots eb6a17a5 … a72bcdee (editable 91%) · On-page editor round 1 (section bar ✏️ ↑ ↓ 👁 +
+  hidden strip) 3e8f9c79 · round 2 (type the owner's words on the page, lib/slot-target.ts) e70f93a7.
+* Phase 3 (quality gate on every real site) was built in a separate session on branch `claude/quality-gate-d6a6aa` (a081095c, rebased
+  on eb6a17a5, 11 tests) — NOT merged here; merge only on the owner's word.
+* Not checked inside the real signed-in editor (the local app uses the live database; no test account was made): rounds 1–2 were
+  checked with a harness standing in for the editor. Check them in the editor before any deploy.
+* The WSL dev server does not see edits from the Windows side: restart it (preview_stop / preview_start) before every bench run.
+
+## NEXT (30 Nov 2026): edit on the page itself — plan: **docs/on-page-editor.md** (rounds 1–2 built, see above)
 GoDaddy, Canva and Shopify editors tried on free test sites (nothing published or bought). Six rounds: section bar on the page,
 tap-to-edit slots, one-slot AI, Look swipe, ➕ add / page strip, named versions + editability test. Two questions open.
 

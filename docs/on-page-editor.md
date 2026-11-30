@@ -76,6 +76,16 @@ the design family and its colours, the same way.
   Undo, Draft / Live and versions work unchanged.
 * `edit-status.ts` (`partFor`, SEC_PART) maps a tapped section to its sheet; round 2 adds slot names next to it.
 
+## Status 30 Nov 2026
+
+* Round 1 ✅ built (3e8f9c79): the bar ✏️ ↑ ↓ 👁 on every home section of the Showroom / bridal store (by `data-sec` / `data-wsec`),
+  the owner's own sections of a Premium home (`data-blk`) and the basic site's home (`data-hk`); hidden ones in a strip at the top with
+  "Show". The editor sends what each may do ("preview-bar") and applies a tap ("preview-act") with its own functions. The 📱/💻 switch
+  is the editor's existing phone-width preview.
+* Round 2 ✅ words (e70f93a7): the owner's words typed in place (lib/slot-target.ts: banner, About, questions, steps, own blocks);
+  "preview-text" → the editor writes the card. Photos: a tap still opens the section (✏️) — the Replace sheet for one photo slot is next.
+* Both checked with a harness standing in for the editor, not yet in the signed-in editor.
+
 ## Rounds
 
 | Round | What the owner sees | Main files |
