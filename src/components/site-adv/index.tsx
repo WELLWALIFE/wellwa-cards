@@ -43,6 +43,7 @@ import { shotsOf } from "@/components/site-adv/page-more";
 import { STORE1_CSS, Store1, isStore1, isStore2 } from "@/components/site-adv/store1";
 import { SHOWROOM_CSS, Showroom, isShowroom } from "@/components/site-adv/showroom";
 import { KITCHEN_CSS, KitchenSite, isKitchen } from "@/components/site-adv/food";
+import { CARE_CSS, CareSite, isCare } from "@/components/site-adv/care";
 import { BOOK_CSS } from "@/components/site-adv/book-time";
 
 /** The layout of words a photo-led products layout gives way to when the list it draws has no photo (slotWith below). */
@@ -249,17 +250,19 @@ export function AdvancedSite({ card, spec: rawSpec, qr, brand, shareUrl, free = 
   // The Showroom (showroom.tsx, 28 Nov 2026): a whole-page design for a showroom or dealer — its own header, home and footer; the other
   // pages keep the advanced page bodies inside its shell.
   // The Kitchen (food.tsx, 30 Nov 2026): the same shell for a food business — sweets, bakery, restaurant, dhaba, cafe.
-  if (isShowroom(spec) || isKitchen(spec)) {
+  // The Practice (care.tsx, 30 Nov 2026): the same shell for clinic & care — doctor, dentist, ayurveda, lab, salon, spa, makeup.
+  if (isShowroom(spec) || isKitchen(spec) || isCare(spec)) {
     const kitchen = isKitchen(spec);
-    const Whole = kitchen ? KitchenSite : Showroom;
+    const care = isCare(spec);
+    const Whole = care ? CareSite : kitchen ? KitchenSite : Showroom;
     return (
       <TranslateCtx.Provider value={t}>
-        <style dangerouslySetInnerHTML={{ __html: `${SMART_CSS}${HERO_CSS}.site[data-adv]{${advancedVars(card, spec)}}${ADV_BASE_CSS}${PAGES_CSS}${VARIANT_CSS}${INSTALL_APP_CSS}${kitchen ? KITCHEN_CSS : SHOWROOM_CSS}${BOOK_CSS}` }} />
+        <style dangerouslySetInnerHTML={{ __html: `${SMART_CSS}${HERO_CSS}.site[data-adv]{${advancedVars(card, spec)}}${ADV_BASE_CSS}${PAGES_CSS}${VARIANT_CSS}${INSTALL_APP_CSS}${care ? CARE_CSS : kitchen ? KITCHEN_CSS : SHOWROOM_CSS}${BOOK_CSS}` }} />
         <div ref={rootRef} lang={L.lang} className="site min-h-screen flex flex-col" data-adv="" data-motion={spec.motion} data-shape={spec.shape} data-density={spec.density} data-page={route.kind === "page" ? route.entry.role : route.kind}>
           <NoticeBar card={card} hi={hi} />
           <Whole card={card} c={c} x={x} items={items} route={route} open={open} logo={logo} lang={lang} parts={spec.parts}
             fallback={route.kind === "home" ? null : <AdvPageBody route={route} {...bodyProps} />} />
-          {linkBase !== undefined && !free && premiumOn(card) && <InstallSiteApp name={t(c.name)} hi={hi} accent={kitchen ? "#b23a17" : "#161616"} onTrack={(k) => track(k)} />}
+          {linkBase !== undefined && !free && premiumOn(card) && <InstallSiteApp name={t(c.name)} hi={hi} accent={care ? "#0f6f74" : kitchen ? "#b23a17" : "#161616"} onTrack={(k) => track(k)} />}
           {zoom && <ImageLightbox videos={galleryVideos(card)} images={zoom.images} index={zoom.i} onIndex={(i) => setZoom({ ...zoom, i })} onClose={() => setZoom(null)} alt={zoom.alt} />}
           {card.popup?.enabled && linkBase !== undefined && <WelcomePopup card={card} theme={theme} active={isHome ? "home" : slug} />}
           {linkBase !== undefined && <NoticePopup card={card} theme={theme} active={isHome ? "home" : slug} hi={hi} />}

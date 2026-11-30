@@ -1,0 +1,585 @@
+"use client";
+// "The Practice" — a whole-page design for clinic & care: doctor, dentist, ayurveda, lab, and the beauty trades (salon, spa, mehndi,
+// makeup artist) (roadmap Phase 6). Written from what makes a clinic or a salon page work on a phone, no code, words or pictures of
+// any real brand:
+//   • calm and trustworthy: a white page, one soft colour from the design's palette (teal or sage for a clinic, a warm blush for
+//     beauty — the hue of the spec's palette, always on a light page), a quiet serif for the headings, arches as the one shape;
+//   • appointment-led: "Book an appointment" (BookTime: a day, a free hour, a name and a number) in the header, the banner, every
+//     treatment row, the person's section, the closing band and a bar at the foot of the phone screen;
+//   • the person or the practice first: the doctor's / owner's name and role under the headline, then the timings plainly with
+//     "open now" and today's row marked, the treatments or services as clear rows with the fee when the owner gave one;
+//   • the owner's own words with their photo, the place itself, what people say, questions before a visit, the way there.
+// Everything comes from the card (SiteContent + the items): a part with nothing to show is left out. No degree, year, result, count
+// or price is made up — a person's role is shown only as the owner wrote it.
+//
+// Slot names (lib/site-slots.ts; `data-slot`, lists numbered from 1): sections carry the PART of their `data-sec` — treatments →
+// services, photos → gallery, about, reviews → proof, faq, visit, talk → cta; the timings desk shares the part "visit" with the way
+// there and so keeps its own heading key (`desk.title`, `desk.<n>.action`) as the Kitchen's order band does. Treatments are
+// `item.<n>.*` with n the item's place among all the items (the same on every page).
+import { Fragment, useState, type ReactNode } from "react";
+import type { Card } from "@/lib/types";
+import { CARE_SECTIONS, showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
+import type { SiteContent } from "@/components/site-adv/content";
+import type { AdvCtxPlus, AdvPageEntry } from "@/components/site-adv/nav";
+import type { AdvRoute } from "@/components/site-adv/pages";
+import { Photo } from "@/components/site-adv/shared";
+import { BookTime } from "@/components/site-adv/book-time";
+import { Icon } from "@/components/site-icons";
+import { linkHref } from "@/components/link-icon";
+import { cleanPoints } from "@/lib/site-points";
+import { cleanBannerPhoto } from "@/lib/site-quality";
+import { rowDays } from "@/lib/open-now";
+
+/** The spec of the Practice design (the fixed template "<group>-care": clinic-care, beauty-care). */
+export const isCare = (spec: AdvancedSpec): boolean => typeof spec.seed === "string" && /\|fix:[a-z]+-care\b/.test(spec.seed);
+
+type Props = { card: Card; c: SiteContent; x: AdvCtxPlus; items: AdvItem[]; route: AdvRoute; open: (slug: string) => void; logo: ReactNode; lang: ReactNode; fallback: ReactNode;
+  /** The owner's order of the home sections and the hidden ones (editor → Sections; site-advanced.ts CARE_SECTIONS). */
+  parts?: ShowroomParts };
+
+/** The beauty trades (salon, spa, mehndi, makeup): "clients" and "services" instead of "patients" and "treatments". */
+const BEAUTY = /^(salon|spa|mehndi|beauty|makeup|parlou?r|nail|bridal-?makeup|unisex)/;
+/** "+919024088376" → "+91 90240 88376"; anything else as written. */
+const phoneText = (v?: string) => {
+  const d = (v ?? "").replace(/[^\d+]/g, "");
+  const m = /^(?:\+?91)?([6-9]\d{4})(\d{5})$/.exec(d);
+  return m ? `+91 ${m[1]} ${m[2]}` : (v ?? "");
+};
+const imgsOf = (it: AdvItem) => [...(it.item.images ?? []), ...(it.item.imageUrl ? [it.item.imageUrl] : [])].filter((u, i, a) => u && a.indexOf(u) === i);
+/** One line under a treatment, never a paragraph. */
+const oneLine = (s?: string) => {
+  const t = (s ?? "").replace(/\s+/g, " ").trim();
+  if (!t) return "";
+  const first = t.split(/(?<=[.!?।])\s|\s[·|•]\s/)[0].replace(/[.।]$/, "");
+  return first.length <= 90 ? first : `${first.slice(0, 86).replace(/\s+\S*$/, "")}…`;
+};
+/** The list titles the build writes when the owner wrote none: on a clinic they say "products", so the design's own words win. */
+const DEFAULT_TITLE = /^(our products|what we do|products|हमारे प्रोडक्ट|हमारी सेवाएँ|प्रोडक्ट)$/i;
+/** Today's weekday in India (0 = Sunday), whatever the visitor's clock says. */
+const todayIST = () => new Date(Date.now() + 330 * 60000).getUTCDay();
+
+function useCare(p: Props) {
+  const { card, c, x, items, open } = p;
+  const go = (slug?: string) => (e: React.MouseEvent) => { if (!slug) return; e.preventDefault(); open(slug); };
+  const cat = x.pages.byRole("catalogue");
+  const beauty = BEAUTY.test((card.seo?.categoryKey ?? "").toLowerCase());
+  // Services first (a clinic's consultations, a salon's haircuts), else the products; each name once, the owner's own only.
+  const services = items.filter((i) => i.kind === "service");
+  const seen = new Set<string>();
+  const treats = (services.length ? services : items).filter((i) => !i.twin && !i.item.sample).filter((i) => {
+    const k = (i.item.name ?? "").trim().toLowerCase(); if (!k || seen.has(k)) return false; seen.add(k); return true;
+  });
+  const call = x.phone ? linkHref(x.phone.type, x.phone.value) : "";
+  const map = x.mapLink?.value?.trim() || c.visit?.mapUrl || "";
+  const ask = () => x.waHref(x.hi ? `नमस्ते ${c.name}, मुझे अपॉइंटमेंट चाहिए` : `Hi ${c.name}, I'd like an appointment`);
+  const no = (it: AdvItem) => items.indexOf(it) + 1;
+  // The person behind the practice: the card's name when it names someone other than the business (about.tsx ownerOf does the same).
+  const person = (card.name ?? "").trim();
+  const isPerson = !!person && person.toLowerCase() !== c.name.trim().toLowerCase() && person.toLowerCase() !== (card.company ?? "").trim().toLowerCase();
+  const role = isPerson ? (card.jobTitle ?? "").trim() : "";
+  const doctor = isPerson && /^(dr\.?\s|डॉ)/i.test(person);
+  const book = x.ui("Book an appointment", "अपॉइंटमेंट बुक करें");
+  // Photos, each once on the home page: the banner, the person's portrait (or the about photo), the treatments' own photos, the place.
+  const kinds = card.site?.photoKinds ?? {};
+  const hero = cleanBannerPhoto(card, [c.hm.photo?.src, ...c.photos].filter((u) => !(u && kinds[u] === "poster")));
+  const used = new Set<string>(hero ? [hero] : []);
+  const avatar = isPerson && card.avatarUrl && card.avatarShape !== "square" ? card.avatarUrl : undefined;
+  const portrait = [avatar, c.about?.image].find((u): u is string => !!u && !used.has(u));
+  if (portrait) used.add(portrait);
+  const shown = treats.slice(0, 8);
+  const thumbs = new Map<string, string>();
+  for (const it of shown) { const u = imgsOf(it).find((v) => !used.has(v)); if (u) { thumbs.set(it.slug, u); used.add(u); } }
+  const shots = c.gallery.filter((g) => g.url && !used.has(g.url));
+  return { card, c, x, go, cat, beauty, treats, shown, thumbs, call, map, ask, no, person, isPerson, role, doctor, book, hero, portrait, shots };
+}
+type S = ReturnType<typeof useCare>;
+
+/** The booking button: a day, a free hour, a name and a number (book-time.tsx). */
+const Book = ({ s, cls, label, service, track, icon = true }: { s: S; cls: string; label?: string; service?: string; track: string; icon?: boolean }) =>
+  <BookTime username={s.card.username} x={s.x} service={service} label={label ?? s.book} className={cls} icon={icon} onOpen={() => s.x.track(track)} />;
+
+function OpenNow({ s, slot }: { s: S; slot?: string }) {
+  const o = s.c.hm.trust.open;
+  if (!o) return null;
+  return <span className="cr-open" data-state={o.state} {...(slot ? { "data-slot": slot } : { "data-ui": "" })}><i aria-hidden="true" />{o.state === "open" ? s.x.ui("Open now", "अभी खुला है") : s.x.ui("Closed now", "अभी बंद है")}{o.until ? ` · ${o.until}` : ""}</span>;
+}
+
+/* ================= shell ================= */
+
+function Header({ s, logo, lang }: { s: S; logo: ReactNode; lang: ReactNode }) {
+  const { x, go, c } = s;
+  const [openMenu, setOpen] = useState(false);
+  const nav = x.pages.list.filter((e) => e.role !== "home").slice(0, 5);
+  const link = (e: AdvPageEntry) => <a key={e.slug} href={e.href} onClick={(ev) => { setOpen(false); go(e.slug)(ev); }} data-on={x.pages.active === e.slug ? "" : undefined}>{e.owner ? x.t(e.label) : e.label}</a>;
+  const strip = c.hm.trust.open || s.call;
+  return (
+    <header className="cr-hd">
+      {strip && (
+        <div className="cr-strip">
+          <div className="cr-wrap cr-strip-in">
+            <OpenNow s={s} />
+            {s.call && <a className="cr-strip-call" data-slot="contact.phone" href={s.call} onClick={() => x.track("cr-strip-call")}><Icon name="phone" size={15} />{phoneText(x.phone?.value)}</a>}
+          </div>
+        </div>
+      )}
+      <div className="cr-wrap cr-hd-bar">
+        <a className="cr-logo" href={x.hrefFor(x.pages.home)} onClick={go(x.pages.home)} data-slot="header.logo">{logo}</a>
+        <nav className="cr-nav">{nav.map(link)}</nav>
+        <div className="cr-hd-r">
+          <span className="cr-hd-cta" data-slot="header.cta"><Book s={s} cls="cr-btn cr-btn-acc cr-btn-sm" label={x.ui("Book", "बुक करें")} track="cr-hd-book" /></span>
+          <button type="button" className="cr-round" onClick={() => setOpen(!openMenu)} aria-expanded={openMenu} aria-label={x.ui("Menu", "मेनू")}><Icon name="menu" size={18} /></button>
+        </div>
+      </div>
+      {openMenu && (
+        <div className="cr-menu">
+          <a href={x.hrefFor(x.pages.home)} onClick={(ev) => { setOpen(false); go(x.pages.home)(ev); }}>{x.ui("Home", "होम")}</a>
+          {x.pages.list.filter((e) => e.role !== "home").map(link)}
+          <div className="cr-menu-lang">{lang}</div>
+        </div>
+      )}
+    </header>
+  );
+}
+
+function Footer({ s }: { s: S }) {
+  const { c, x, go, card } = s;
+  return (
+    <footer className="cr-ft">
+      <div className="cr-wrap cr-ft-in">
+        <div>
+          <p className="cr-ft-name" data-slot="header.name">{x.t(c.name)}</p>
+          {s.isPerson && <p className="cr-ft-line" data-slot="owner.name">{x.t(s.person)}{s.role ? ` · ${x.t(s.role)}` : ""}</p>}
+          {c.visit?.address && <p className="cr-ft-line" data-slot="visit.address">{x.t(c.visit.address)}</p>}
+          {x.phone && <p className="cr-ft-line" data-slot="contact.phone">{phoneText(x.phone.value)}</p>}
+        </div>
+        <nav className="cr-ft-nav">{x.pages.list.map((e) => <a key={e.slug} href={e.href} onClick={go(e.slug)}>{e.role === "home" ? x.ui("Home", "होम") : e.owner ? x.t(e.label) : e.label}</a>)}</nav>
+      </div>
+      <div className="cr-wrap cr-ft-bottom">© {new Date().getFullYear()} {x.t(c.name)}{card.seo?.city ? ` · ${x.t(card.seo.city)}` : ""}</div>
+    </footer>
+  );
+}
+
+/* ================= home ================= */
+
+function Hero({ s }: { s: S }) {
+  const { c, x, hero } = s;
+  const rating = c.reviews.total >= 3 ? c.reviews : null;
+  const words = (
+    <div className="cr-hero-txt">
+      {c.hm.kicker && <p className="cr-kicker" data-slot="hero.kicker">{x.t(c.hm.kicker)}</p>}
+      <h1 className="cr-h1" data-slot="hero.title">{x.t(c.hm.headline || c.name)}</h1>
+      {c.hm.sub && <p className="cr-lede" data-slot="hero.sub">{x.t(c.hm.sub)}</p>}
+      {s.isPerson && (
+        <p className="cr-who"><span className="cr-who-bar" aria-hidden="true" /><span><b data-slot="owner.name">{x.t(s.person)}</b>{s.role && <small data-slot="owner.role">{x.t(s.role)}</small>}</span></p>
+      )}
+      <div className="cr-hero-btns">
+        <span data-slot="hero.cta"><Book s={s} cls="cr-btn cr-btn-acc" track="cr-hero-book" /></span>
+        {x.wa ? <a className="cr-btn cr-btn-line" data-slot="hero.cta2" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("cr-hero-wa")}><Icon name="whatsapp" size={18} />WhatsApp</a>
+          : s.call ? <a className="cr-btn cr-btn-line" data-slot="hero.cta2" href={s.call} onClick={() => x.track("cr-hero-call")}><Icon name="phone" size={18} />{x.ui("Call", "कॉल करें")}</a> : null}
+      </div>
+      <OpenNow s={s} slot="hero.trust" />
+    </div>
+  );
+  if (!hero) return <section data-sec="hero" className="cr-hero cr-hero-plain"><div className="cr-wrap">{words}</div></section>;
+  return (
+    <section data-sec="hero" className="cr-hero">
+      <div className="cr-wrap cr-hero-in">
+        {words}
+        <div className="cr-hero-pic">
+          <div className="cr-arch"><Photo src={hero} alt={x.t(c.name)} slot="hero.photo" eager priority sizes="(min-width:900px) 520px, 100vw" /></div>
+          {rating && <p className="cr-rate" data-slot="hero.trust"><Icon name="star" size={16} fill /><b>{rating.avg.toFixed(1)}</b><span>{x.ui(`${rating.total} reviews`, `${rating.total} रिव्यू`)}</span></p>}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** Timings and the ways to book, side by side: the week's hours with today marked, open now, then Book / WhatsApp / Call. */
+function Desk({ s }: { s: S }) {
+  const { c, x } = s;
+  const hours = (c.visit?.hours ?? []).slice(0, 7);
+  if (!hours.length && !x.wa && !s.call) return null;
+  const today = todayIST();
+  const acts: ReactNode[] = [<Book key="book" s={s} cls="cr-btn cr-btn-acc cr-btn-full" label={x.ui("Pick a day and time", "दिन और समय चुनें")} track="cr-desk-book" />];
+  if (x.wa) acts.push(<a key="wa" className="cr-btn cr-btn-line cr-btn-full" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("cr-desk-wa")}><Icon name="whatsapp" size={18} />{x.ui("Ask on WhatsApp", "WhatsApp पर पूछें")}</a>);
+  if (s.call) acts.push(<a key="call" className="cr-btn cr-btn-line cr-btn-full" href={s.call} onClick={() => x.track("cr-desk-call")}><Icon name="phone" size={18} />{x.ui("Call", "कॉल")} {phoneText(x.phone?.value)}</a>);
+  const notes = cleanPoints(c.highlights).slice(0, 4);
+  return (
+    <section data-sec="visit" className="cr-sec cr-desk-sec">
+      <div className="cr-wrap">
+        <div className="cr-desk" data-hours={hours.length ? "" : undefined}>
+          {hours.length > 0 && (
+            <div className="cr-desk-hours">
+              <h2 className="cr-h2" data-slot="desk.title">{x.ui("Timings", "समय")}</h2>
+              <OpenNow s={s} />
+              <dl className="cr-hours">
+                {hours.map((h, i) => <div key={i} data-slot={`visit.${i + 1}.hours`} data-today={rowDays(h.day).includes(today) ? "" : undefined}><dt>{x.t(h.day)}</dt><dd>{x.t(h.time)}</dd></div>)}
+              </dl>
+            </div>
+          )}
+          <div className="cr-desk-book">
+            {hours.length ? <h3 className="cr-h3" data-ui="">{s.book}</h3> : <h2 className="cr-h2" data-slot="desk.title">{s.book}</h2>}
+            <div className="cr-desk-acts">{acts.map((a, i) => <span key={i} data-slot={`desk.${i + 1}.action`}>{a}</span>)}</div>
+            {notes.length > 0 && <ul className="cr-notes">{notes.map((n, i) => <li key={i} data-slot={`trust.${i + 1}.item`}><Icon name="check" size={16} strokeWidth={2.2} />{x.t(n.replace(/^[^\p{L}\p{N}]+/u, ""))}</li>)}</ul>}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** Treatments / services as clear rows: the name, one line, the fee when given, and Book on each. */
+function Treatments({ s }: { s: S }) {
+  const { x, c, cat, go, treats, shown } = s;
+  if (!shown.length) return null;
+  const priced = shown.some((d) => (d.item.price ?? d.item.mrp ?? "").trim());
+  const own = (c.offerings?.title ?? "").trim();
+  const title = own && !DEFAULT_TITLE.test(own) ? x.t(own)
+    : s.beauty ? (priced ? x.ui("Services & prices", "सेवाएँ और दाम") : x.ui("Our services", "हमारी सेवाएँ"))
+      : (priced ? x.ui("Treatments & fees", "इलाज और फ़ीस") : x.ui("Treatments", "इलाज"));
+  // A line every row carries with only its own name swapped in says nothing about that row (food.tsx does the same).
+  const bare = (it: AdvItem) => (it.item.desc ?? "").toLowerCase().split((it.item.name ?? "").toLowerCase()).join("").replace(/\s+/g, " ").trim();
+  const bares = shown.map(bare).filter(Boolean);
+  const pattern = new Set(bares.filter((b, i) => bares.indexOf(b) !== i));
+  return (
+    <section data-sec="services" className="cr-sec">
+      <div className="cr-wrap cr-narrow">
+        <p className="cr-eyebrow" data-ui="">{s.beauty ? x.ui("What we do", "हम क्या करते हैं") : x.ui("What we treat", "हम क्या इलाज करते हैं")}</p>
+        <h2 className="cr-h2" data-slot="services.title">{title}</h2>
+        <ul className="cr-rows">
+          {shown.map((it) => {
+            const n = s.no(it); const line = pattern.has(bare(it)) ? "" : oneLine(it.item.desc);
+            const price = (it.item.price ?? "").trim(); const mrp = (it.item.mrp ?? "").trim();
+            const pic = s.thumbs.get(it.slug);
+            return (
+              <li key={it.slug} className="cr-row" data-pic={pic ? "" : undefined}>
+                {pic && <a className="cr-row-pic" href={x.hrefFor(it.slug)} onClick={go(it.slug)} aria-label={x.t(it.item.name)}><Photo src={pic} alt={x.t(it.item.name)} slot={`item.${n}.photo`} sizes="72px" /></a>}
+                <a className="cr-row-main" href={x.hrefFor(it.slug)} onClick={go(it.slug)}>
+                  <span className="cr-row-name" data-slot={`item.${n}.name`}>{x.t(it.item.name)}</span>
+                  {line && <span className="cr-row-line" data-slot={`item.${n}.line`}>{x.t(line)}</span>}
+                </a>
+                <div className="cr-row-end">
+                  {(price || mrp) && <span className="cr-row-price" data-slot={`item.${n}.price`}>{price || mrp}{price && mrp && mrp !== price ? <s>{mrp}</s> : null}</span>}
+                  <span data-slot="cta.action"><Book s={s} cls="cr-row-book" label={x.ui("Book", "बुक करें")} service={it.item.name} icon={false} track="cr-row-book" /></span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        {cat && treats.length > shown.length && <p className="cr-more" data-ui=""><a className="cr-btn cr-btn-line" href={cat.href} onClick={go(cat.slug)}>{s.beauty ? x.ui(`All services (${treats.length})`, `सभी सेवाएँ (${treats.length})`) : x.ui(`All treatments (${treats.length})`, `सभी इलाज (${treats.length})`)}<Icon name="arrow-right" size={16} /></a></p>}
+      </div>
+    </section>
+  );
+}
+
+/** The person (or the practice) in their own words: a portrait in an arch, the name and role as written, the owner's paragraphs. */
+function About({ s }: { s: S }) {
+  const { c, x, portrait } = s;
+  const paras = c.about?.paras ?? [];
+  if (!paras.length) return null;
+  const facts = c.facts.slice(0, 3);
+  const eyebrow = s.doctor ? x.ui("Meet your doctor", "अपने डॉक्टर से मिलिए") : s.isPerson ? x.ui("The person behind it", "आपसे मिलिए") : x.ui("About us", "हमारे बारे में");
+  return (
+    <section data-sec="about" className="cr-sec cr-about">
+      <div className="cr-wrap cr-about-in" data-pic={portrait ? "" : undefined}>
+        {portrait && <div className="cr-about-pic"><div className="cr-arch cr-arch-tall"><Photo src={portrait} alt={x.t(s.isPerson ? s.person : c.name)} slot={portrait === c.about?.image ? "about.photo" : "owner.photo"} sizes="(min-width:900px) 420px, 100vw" /></div></div>}
+        <div>
+          <p className="cr-eyebrow" data-ui="">{eyebrow}</p>
+          {s.isPerson
+            ? <h2 className="cr-h2" data-slot="owner.name">{x.t(s.person)}</h2>
+            : <h2 className="cr-h2" data-slot="about.title">{x.t(c.about?.title || x.ui(`About ${c.name}`, `${c.name} के बारे में`))}</h2>}
+          {s.isPerson && s.role && <p className="cr-role" data-slot="owner.role">{x.t(s.role)}</p>}
+          {paras.slice(0, 2).map((p, i) => <p key={i} className="cr-about-p" data-slot={i === 0 ? "about.body" : `about.${i + 1}.body`}>{x.t(p)}</p>)}
+          {facts.length > 0 && <div className="cr-facts">{facts.map((f, i) => <div key={i} data-slot={`about.${i + 1}.fact`}><b>{x.t(f.value)}</b><span>{x.t(f.label)}</span></div>)}</div>}
+          <div className="cr-about-btns" data-slot="cta.action"><Book s={s} cls="cr-btn cr-btn-acc" label={s.isPerson ? x.ui(`Book with ${s.person}`, `${s.person} से मिलने का समय लें`) : s.book} track="cr-about-book" /></div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** The place: tall arched photographs in a row (swiped on a phone). */
+function Photos({ s }: { s: S }) {
+  const { x, shots } = s;
+  if (shots.length < 3) return null;
+  const list = shots.slice(0, 6);
+  const urls = list.map((g) => g.url);
+  return (
+    <section data-sec="gallery" className="cr-sec">
+      <div className="cr-wrap"><h2 className="cr-h2" data-slot="gallery.title">{s.beauty ? x.ui("A look inside", "अंदर की एक झलक") : x.ui("Inside the clinic", "क्लिनिक के अंदर")}</h2></div>
+      <div className="cr-strip-pics">
+        {list.map((g, i) => <button key={g.url} type="button" className="cr-shot" onClick={() => x.zoom(urls, i, g.label)} aria-label={g.label || `${x.ui("Photo", "फ़ोटो")} ${i + 1}`}><Photo src={g.url} alt={g.label || x.ui("Photo", "फ़ोटो")} slot={`gallery.${i + 1}.photo`} sizes="(min-width:900px) 300px, 70vw" /></button>)}
+      </div>
+    </section>
+  );
+}
+
+function Reviews({ s }: { s: S }) {
+  const { c, x } = s;
+  const revs = c.reviews.items.filter((r) => !r.sample && (r.text ?? "").trim());
+  if (revs.length < 2) return null;
+  const who = s.beauty ? x.ui("clients", "ग्राहकों") : x.ui("patients", "मरीज़ों");
+  const [first, ...rest] = revs.slice(0, 3);
+  const stars = (n: number) => <span className="cr-stars" data-ui="" aria-label={`${n} / 5`}>{"★".repeat(Math.max(0, Math.min(5, Math.round(n))))}</span>;
+  return (
+    <section data-sec="proof" className="cr-sec cr-tint">
+      <div className="cr-wrap">
+        <h2 className="cr-h2" data-slot="proof.title">{c.reviews.total >= 3 ? x.ui(`Rated ${c.reviews.avg.toFixed(1)} by ${c.reviews.total} ${who}`, `${c.reviews.total} ${who} ने दी ${c.reviews.avg.toFixed(1)} रेटिंग`) : x.ui(`What ${who} say`, `${who} की राय`)}</h2>
+        <div className="cr-revs">
+          <figure className="cr-rev cr-rev-big">{first.rating ? stars(first.rating) : null}<blockquote data-slot="review.1.text">{x.t(first.text)}</blockquote><figcaption data-slot="review.1.name">{first.name}</figcaption></figure>
+          <div className="cr-rev-side">{rest.map((r, i) => <figure key={i} className="cr-rev">{r.rating ? stars(r.rating) : null}<blockquote data-slot={`review.${i + 2}.text`}>{x.t(r.text)}</blockquote><figcaption data-slot={`review.${i + 2}.name`}>{r.name}</figcaption></figure>)}</div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Faq({ s }: { s: S }) {
+  const { c, x } = s;
+  if (c.faq.length < 2) return null;
+  return (
+    <section data-sec="faq" className="cr-sec">
+      <div className="cr-wrap cr-narrow">
+        <h2 className="cr-h2" data-slot="faq.title">{x.ui("Before your visit", "आने से पहले")}</h2>
+        <div className="cr-faq">{c.faq.slice(0, 6).map((f, i) => <details key={i}><summary data-slot={`faq.${i + 1}.q`}>{x.t(f.q)}</summary><p data-slot={`faq.${i + 1}.a`}>{x.t(f.a)}</p></details>)}</div>
+      </div>
+    </section>
+  );
+}
+
+/** The way there: the address, the map and a call. */
+function Visit({ s }: { s: S }) {
+  const { c, x } = s;
+  const v = c.visit;
+  if (!v?.address) return null;
+  return (
+    <section data-sec="visit" className="cr-sec">
+      <div className="cr-wrap">
+        <div className="cr-visit">
+          <span className="cr-visit-ic" aria-hidden="true"><Icon name="pin" size={26} /></span>
+          <div className="cr-visit-txt">
+            <h2 className="cr-h2" data-slot="visit.title">{x.ui("How to reach us", "हम तक कैसे पहुँचें")}</h2>
+            <p className="cr-visit-line" data-slot="visit.address">{x.t(v.address)}</p>
+          </div>
+          <div className="cr-visit-btns">
+            {s.map && <a className="cr-btn cr-btn-acc" data-slot="visit.map" href={s.map} target="_blank" rel="noreferrer" onClick={() => x.track("cr-visit-map")}><Icon name="directions" size={18} />{x.ui("Get directions", "रास्ता देखें")}</a>}
+            {s.call && <a className="cr-btn cr-btn-line" data-slot="contact.phone" href={s.call} onClick={() => x.track("cr-visit-call")}><Icon name="phone" size={18} />{phoneText(x.phone?.value)}</a>}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Talk({ s }: { s: S }) {
+  const { x } = s;
+  return (
+    <section data-sec="cta" className="cr-sec">
+      <div className="cr-wrap">
+        <div className="cr-talk">
+          <h2 data-slot="cta.title">{x.ui("Book your visit", "अपनी विज़िट बुक करें")}</h2>
+          <p data-slot="cta.lede">{s.call ? x.ui("Pick a day and a free time, or call us.", "दिन और खाली समय चुनें, या हमें कॉल करें।") : x.ui("Pick a day and a free time.", "दिन और खाली समय चुनें।")}</p>
+          <div className="cr-talk-btns" data-slot="cta.action">
+            <Book s={s} cls="cr-btn cr-btn-white" track="cr-talk-book" />
+            {s.call ? <a className="cr-btn cr-btn-ghost" data-slot="contact.phone" href={s.call} onClick={() => x.track("cr-talk-call")}><Icon name="phone" size={18} />{x.ui("Call now", "अभी कॉल करें")}</a>
+              : x.wa ? <a className="cr-btn cr-btn-ghost" data-slot="contact.whatsapp" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("cr-talk-wa")}><Icon name="whatsapp" size={18} />WhatsApp</a> : null}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** The home page: the banner, then the sections in the owner's order without the hidden ones (editor → Sections). Each is wrapped
+ *  in data-wsec (its key) so the on-page bar moves and hides it. */
+function Home({ s, parts }: { s: S; parts: ShowroomParts }) {
+  const hide = new Set(parts.hide ?? []);
+  const draw: Partial<Record<ShowroomSection, ReactNode>> = {
+    "care-desk": <Desk s={s} />, "care-treat": <Treatments s={s} />, about: <About s={s} />, "care-photos": <Photos s={s} />,
+    reviews: <Reviews s={s} />, faq: <Faq s={s} />, visit: <Visit s={s} />, talk: <Talk s={s} />,
+  };
+  return (<><Hero s={s} />{showroomOrder(parts, CARE_SECTIONS).filter((k) => !hide.has(k)).map((k) => <Fragment key={k}><div data-wsec={k} style={{ display: "contents" }}>{draw[k]}</div></Fragment>)}</>);
+}
+
+export function CareSite(props: Props) {
+  const s = useCare(props);
+  const { route, fallback } = props;
+  const parts = props.parts ?? {};
+  const body: ReactNode = route.kind === "home" ? <Home s={s} parts={parts} /> : fallback;
+  const reach = s.x.wa ? { href: s.ask(), ext: true, icon: "whatsapp" as const, label: "WhatsApp" } : s.call ? { href: s.call, ext: false, icon: "phone" as const, label: s.x.ui("Call", "कॉल") } : null;
+  return (
+    <div className="cr" data-kind={s.beauty ? "beauty" : "clinic"}>
+      <Header s={s} logo={props.logo} lang={props.lang} />
+      <main id="adv-main" tabIndex={-1} key={route.kind === "item" ? route.item.slug : route.kind === "page" ? route.entry.slug : "home"} className={route.kind === "home" ? "" : "cr-inner"}>{body}</main>
+      <Footer s={s} />
+      {/* A bar at the foot of a phone screen (Book + WhatsApp / Call); one floating Book button on a computer. */}
+      <div className="cr-dock">
+        <Book s={s} cls="cr-btn cr-btn-acc cr-dock-book" track="cr-dock-book" />
+        {reach && <a className="cr-btn cr-btn-line cr-dock-reach" href={reach.href} {...(reach.ext ? { target: "_blank", rel: "noreferrer" } : {})} aria-label={reach.label} onClick={() => s.x.track("cr-dock-reach")}><Icon name={reach.icon} size={20} /></a>}
+      </div>
+    </div>
+  );
+}
+
+export const CARE_CSS = `
+.cr{--hu:var(--h,195);--bg:#fff;--tint:oklch(.975 .012 var(--hu));--tint2:oklch(.945 .026 var(--hu));--ink:oklch(.25 .03 var(--hu));--mu:oklch(.47 .025 var(--hu));--ln:oklch(.91 .016 var(--hu));--acc:oklch(.48 .095 var(--hu));--acc-d:oklch(.36 .08 var(--hu));--r:20px;background:var(--bg);color:var(--ink);font-family:var(--font-text);font-size:16px;line-height:1.6;overflow-x:clip}
+:where(.cr) a{color:inherit;text-decoration:none}
+.cr button{font:inherit;background:none;border:0;cursor:pointer;color:inherit}
+.cr-wrap{max-width:1140px;margin:0 auto;padding:0 20px}
+.cr-narrow{max-width:860px}
+.cr-strip{background:var(--tint);border-bottom:1px solid var(--ln);font-size:15px}
+.cr-strip-in{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:40px;flex-wrap:wrap}
+.cr-strip .cr-open{margin:0;padding:0;background:none}
+.cr-strip-call{display:inline-flex;align-items:center;gap:6px;font-weight:600;color:var(--acc-d);min-height:40px}
+.cr-hd{position:sticky;top:0;z-index:40;background:rgba(255,255,255,.96);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--ln)}
+.cr-hd-bar{display:flex;align-items:center;gap:16px;height:66px}
+.cr-logo{display:flex;align-items:center;min-width:0;max-width:56%;font-family:var(--font-display);font-size:21px}
+.cr-logo img{max-height:44px;width:auto}
+.cr-nav{display:none;gap:26px;margin-left:auto;font-size:15px;color:var(--mu)}
+.cr-nav a{padding:10px 0;border-bottom:1.5px solid transparent}
+.cr-nav a[data-on],.cr-nav a:hover{color:var(--ink);border-color:var(--acc)}
+.cr-hd-r{display:flex;align-items:center;gap:8px;margin-left:auto}
+.cr-round{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;border:1px solid var(--ln);background:#fff}
+.cr-menu{border-top:1px solid var(--ln);padding:8px 20px 16px;display:grid;background:#fff}
+.cr-menu a{padding:12px 4px;border-bottom:1px solid var(--ln)}
+.cr-menu-lang{padding-top:12px}
+@media(min-width:900px){.cr-nav{display:flex}.cr-hd-r{margin-left:18px}}
+.cr-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 22px;border-radius:14px;font-weight:600;font-size:16px;white-space:nowrap;transition:background .15s,border-color .15s,transform .15s}
+.cr-btn:active{transform:scale(.98)}
+.cr-btn-sm{min-height:44px;padding:0 16px;font-size:15px}
+.cr-btn-acc{background:var(--acc);color:#fff}.cr-btn-acc:hover{background:var(--acc-d)}
+.cr-btn-line{border:1.5px solid var(--ln);background:#fff;color:var(--ink)}.cr-btn-line:hover{border-color:var(--acc)}
+.cr-btn-white{background:#fff;color:var(--acc-d)}
+.cr-btn-ghost{border:1.5px solid rgba(255,255,255,.55);color:#fff}
+.cr-btn-full{width:100%}
+.cr-open{display:inline-flex;align-items:center;gap:8px;font-size:15px;font-weight:600;color:var(--ink)}
+.cr-open i{width:9px;height:9px;border-radius:9px;background:#d99a3c}
+.cr-open[data-state=open] i{background:#2f9e5b;box-shadow:0 0 0 4px rgba(47,158,91,.18)}
+.cr-hero{padding:44px 0 56px;background:linear-gradient(180deg,var(--tint) 0%,#fff 100%)}
+.cr-hero-in{display:grid;gap:36px;align-items:center}
+@media(min-width:900px){.cr-hero{padding:72px 0 80px}.cr-hero-in{grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:64px}}
+.cr-hero-plain .cr-hero-txt{max-width:720px}
+.cr-kicker{font-size:15px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--acc);margin:0 0 14px}
+.cr-kicker:lang(hi),.cr:lang(hi) .cr-kicker{letter-spacing:0;text-transform:none}
+.cr-h1{font-family:var(--font-display);font-weight:400;font-size:clamp(36px,6.4vw,64px);line-height:1.08;letter-spacing:-.015em;margin:0;max-width:18ch}
+.cr-lede{font-size:clamp(17px,2vw,19px);color:var(--mu);margin:18px 0 0;max-width:46ch}
+.cr-who{display:flex;align-items:stretch;gap:14px;margin:24px 0 0}
+.cr-who-bar{width:3px;border-radius:3px;background:var(--acc)}
+.cr-who b{display:block;font-size:18px;font-weight:600}
+.cr-who small{display:block;font-size:15px;color:var(--mu)}
+.cr-hero-btns{display:flex;flex-wrap:wrap;gap:10px;margin:28px 0 18px}
+.cr-hero-btns>span{display:contents}
+.cr-hero-pic{position:relative}
+.cr-arch{position:relative;overflow:hidden;border-radius:999px 999px var(--r) var(--r);aspect-ratio:4/5;background:var(--tint2);max-height:560px}
+.cr-arch img{width:100%;height:100%;object-fit:cover}
+.cr-hero-pic .cr-arch{margin-left:auto;max-width:460px}
+.cr-rate{position:absolute;left:0;bottom:28px;display:flex;align-items:center;gap:8px;margin:0;padding:12px 18px;border-radius:16px;background:#fff;box-shadow:0 12px 30px -12px rgba(0,0,0,.25);font-size:15px}
+.cr-rate svg{color:#e0a526}
+.cr-rate b{font-size:18px}
+.cr-rate span{color:var(--mu)}
+@media(max-width:899px){.cr-hero-pic .cr-arch{aspect-ratio:1/1;max-width:none;border-radius:999px 999px var(--r) var(--r)}.cr-rate{left:12px;bottom:16px}}
+.cr-sec{padding:64px 0}
+.cr-tint{background:var(--tint)}
+.cr-h2{font-family:var(--font-display);font-weight:400;font-size:clamp(28px,4vw,42px);line-height:1.15;letter-spacing:-.01em;margin:0 0 24px}
+.cr-h3{font-family:var(--font-display);font-weight:400;font-size:24px;line-height:1.2;margin:0 0 16px}
+.cr-eyebrow{color:var(--acc);font-weight:600;font-size:15px;letter-spacing:.06em;text-transform:uppercase;margin:0 0 10px}
+.cr:lang(hi) .cr-eyebrow{letter-spacing:0;text-transform:none}
+.cr-desk-sec{padding-top:8px}
+.cr-desk{display:grid;gap:0;border:1px solid var(--ln);border-radius:calc(var(--r) + 4px);overflow:hidden;background:#fff;box-shadow:0 24px 50px -36px rgba(0,0,0,.3)}
+@media(min-width:860px){.cr-desk[data-hours]{grid-template-columns:1.1fr 1fr}}
+.cr-desk-hours{padding:28px 22px;background:var(--tint)}
+.cr-desk-hours .cr-h2{margin-bottom:8px}
+.cr-desk-book{padding:28px 22px}
+@media(min-width:700px){.cr-desk-hours,.cr-desk-book{padding:36px 40px}}
+.cr-hours{margin:18px 0 0;display:grid}
+.cr-hours div{display:flex;justify-content:space-between;gap:16px;padding:12px 12px;border-bottom:1px solid var(--ln);border-radius:10px}
+.cr-hours div:last-child{border-bottom:0}
+.cr-hours div[data-today]{background:#fff;border-color:transparent;box-shadow:inset 3px 0 0 var(--acc)}
+.cr-hours dt{font-weight:600}
+.cr-hours dd{margin:0;color:var(--mu);text-align:right}
+.cr-hours div[data-today] dd{color:var(--ink)}
+.cr-desk-acts{display:grid;gap:10px}
+.cr-desk-acts>span{display:contents}
+.cr-notes{list-style:none;display:grid;gap:8px;margin:20px 0 0;padding:0;color:var(--mu);font-size:15px}
+.cr-notes li{display:flex;align-items:center;gap:8px}
+.cr-notes svg{color:var(--acc);flex:none}
+.cr-rows{list-style:none;margin:0;padding:0;border-top:1px solid var(--ln)}
+.cr-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 16px;padding:18px 0;border-bottom:1px solid var(--ln)}
+.cr-row[data-pic]{grid-template-columns:72px minmax(0,1fr) auto}
+.cr-row-pic{display:block;width:72px;height:72px;border-radius:16px;overflow:hidden;background:var(--tint2)}
+.cr-row-pic img{width:100%;height:100%;object-fit:cover}
+.cr-row-main{display:grid;gap:2px;min-width:0}
+.cr-row-name{font-size:18px;font-weight:600;overflow-wrap:anywhere}
+.cr-row-line{font-size:15px;color:var(--mu)}
+.cr-row-end{display:flex;align-items:center;gap:14px}
+.cr-row-end>span{display:contents}
+.cr-row-price{font-weight:600;font-size:17px;white-space:nowrap}
+.cr-row-price s{color:var(--mu);font-weight:400;font-size:15px;margin-left:6px}
+.cr-row-book{min-height:44px;padding:0 16px;border-radius:12px;background:var(--tint);color:var(--acc-d);font-weight:600;font-size:15px;white-space:nowrap}
+.cr-row-book:hover{background:var(--tint2)}
+@media(max-width:600px){.cr-row,.cr-row[data-pic]{grid-template-columns:minmax(0,1fr)}.cr-row[data-pic]{grid-template-columns:64px minmax(0,1fr)}.cr-row-pic{width:64px;height:64px;grid-row:span 2}.cr-row-end{justify-content:space-between}}
+.cr-more{margin:24px 0 0}
+.cr-about{background:var(--tint)}
+.cr-about-in{display:grid;gap:32px;align-items:center}
+@media(min-width:900px){.cr-about-in[data-pic]{grid-template-columns:5fr 7fr;gap:64px}}
+.cr-arch-tall{aspect-ratio:3/4;max-width:420px}
+.cr-role{margin:-14px 0 18px;color:var(--mu);font-size:17px}
+.cr-about-p{margin:0 0 14px;font-size:17px;max-width:60ch}
+.cr-facts{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}
+.cr-facts div{display:grid;padding:14px 18px;border-radius:16px;background:#fff;border:1px solid var(--ln);min-width:120px}
+.cr-facts b{font-family:var(--font-display);font-weight:400;font-size:26px;color:var(--acc-d);line-height:1.15}
+.cr-facts span{color:var(--mu);font-size:15px}
+.cr-about-btns{margin-top:26px;display:flex}
+.cr-about-btns .cr-btn{white-space:normal;text-align:center}
+.cr-strip-pics{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding:0 max(20px,calc((100vw - 1100px)/2)) 6px;scrollbar-width:none}
+.cr-strip-pics::-webkit-scrollbar{display:none}
+.cr-shot{flex:0 0 min(300px,68vw);aspect-ratio:3/4;padding:0;border-radius:999px 999px var(--r) var(--r);overflow:hidden;scroll-snap-align:start;background:var(--tint2)}
+.cr-shot:nth-child(even){border-radius:var(--r)}
+.cr-shot img{width:100%;height:100%;object-fit:cover;transition:transform .4s}
+.cr-shot:hover img{transform:scale(1.03)}
+.cr-revs{display:grid;gap:14px}
+@media(min-width:900px){.cr-revs{grid-template-columns:1.2fr 1fr}}
+.cr-rev{margin:0;padding:24px;border-radius:var(--r);background:#fff;border:1px solid var(--ln)}
+.cr-rev blockquote{margin:6px 0 0;font-size:17px}
+.cr-rev figcaption{margin-top:14px;font-weight:600;color:var(--mu);font-size:15px}
+.cr-rev-big{padding:32px 28px}
+.cr-rev-big blockquote{font-family:var(--font-display);font-size:clamp(22px,2.6vw,28px);line-height:1.35}
+.cr-rev-side{display:grid;gap:14px}
+.cr-stars{color:#e0a526;letter-spacing:2px;font-size:16px}
+.cr-faq details{border:1px solid var(--ln);border-radius:16px;margin-bottom:10px;padding:0 20px;background:#fff}
+.cr-faq details[open]{background:var(--tint)}
+.cr-faq summary{cursor:pointer;list-style:none;padding:16px 40px 16px 0;font-weight:600;font-size:17px;position:relative;min-height:44px}
+.cr-faq summary::-webkit-details-marker{display:none}
+.cr-faq summary::after{content:"+";position:absolute;right:0;top:14px;width:28px;height:28px;border-radius:99px;display:grid;place-items:center;background:var(--tint2);color:var(--acc-d);font-size:20px;line-height:1}
+.cr-faq details[open] summary::after{content:"–";background:#fff}
+.cr-faq p{margin:0 0 18px;color:var(--mu)}
+.cr-visit{display:grid;gap:20px;padding:28px 22px;border-radius:calc(var(--r) + 4px);border:1px solid var(--ln);background:#fff}
+@media(min-width:860px){.cr-visit{grid-template-columns:auto 1fr auto;align-items:center;padding:36px 40px;gap:28px}}
+.cr-visit-ic{width:60px;height:72px;border-radius:999px 999px 14px 14px;display:grid;place-items:center;background:var(--tint2);color:var(--acc-d)}
+.cr-visit .cr-h2{margin-bottom:8px}
+.cr-visit-line{margin:0;font-size:17px;color:var(--mu)}
+.cr-visit-btns{display:flex;flex-wrap:wrap;gap:10px}
+.cr-talk{position:relative;overflow:hidden;background:var(--acc-d);color:#fff;border-radius:calc(var(--r) + 8px);padding:52px 24px;text-align:center}
+.cr-talk::before{content:"";position:absolute;left:50%;top:-140px;width:360px;height:360px;transform:translateX(-50%);border-radius:999px;border:1px solid rgba(255,255,255,.16);box-shadow:0 0 0 40px rgba(255,255,255,.04),0 0 0 80px rgba(255,255,255,.03);pointer-events:none}
+.cr-talk h2{position:relative;font-family:var(--font-display);font-weight:400;font-size:clamp(30px,4.6vw,46px);line-height:1.12;margin:0}
+.cr-talk p{position:relative;margin:12px auto 0;max-width:44ch;opacity:.9}
+.cr-talk-btns{position:relative;display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:26px}
+.cr-ft{background:var(--tint);color:var(--ink);padding:44px 0 110px;margin-top:24px;border-top:1px solid var(--ln)}
+.cr-ft-in{display:grid;gap:24px}
+@media(min-width:900px){.cr-ft-in{grid-template-columns:1fr 1fr}.cr-ft{padding-bottom:40px}}
+.cr-ft-name{font-family:var(--font-display);font-size:26px;margin:0 0 8px}
+.cr-ft-line{margin:4px 0;color:var(--mu)}
+.cr-ft-nav{display:flex;flex-wrap:wrap;gap:4px 22px;align-content:flex-start}
+.cr-ft-nav a{padding:10px 0}
+.cr-ft-bottom{margin-top:28px;padding-top:18px;border-top:1px solid var(--ln);font-size:15px;color:var(--mu)}
+.cr-dock{position:fixed;left:0;right:0;bottom:0;z-index:45;display:flex;gap:10px;padding:10px 16px max(10px,env(safe-area-inset-bottom));background:rgba(255,255,255,.96);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--ln)}
+.cr-dock-book{flex:1}
+.cr-dock-reach{width:54px;padding:0;flex:none}
+@media(min-width:900px){.cr-dock{left:auto;right:20px;bottom:20px;padding:0;background:none;border:0;backdrop-filter:none;-webkit-backdrop-filter:none}.cr-dock-book{box-shadow:0 12px 28px -10px rgba(0,0,0,.35)}.cr-dock-reach{display:none}}
+/* The card chat's "Ask" button sits in the same corner on a computer: the Book button goes above it; on a phone it sits above the bar. */
+.site:has(> .shadow-float) .cr-dock{bottom:84px}
+@media(max-width:899px){.site:has(> .shadow-float) .cr-dock{bottom:0}}
+.cr-inner{padding:28px 0 40px}
+@media(max-width:520px){.cr-sec{padding:48px 0}.cr-hd-cta{display:none}.cr-hero-btns .cr-btn{flex:1 1 auto}.cr-visit-btns .cr-btn{flex:1 1 auto}}
+@media (prefers-reduced-motion:reduce){.cr-shot img,.cr-btn{transition:none}}
+`;

@@ -285,13 +285,16 @@ export const SHOWROOM_SECTIONS = ["quick", "models", "why", "gallery", "reviews"
 export const STORE_SECTIONS = ["cats", "occasions", "arrived", "budgets", "trial", "reviews", "bestsellers", "about"] as const;
 /** The Kitchen's home sections (food.tsx: sweets, bakery, restaurant, dhaba, cafe), the same way. */
 export const FOOD_SECTIONS = ["order", "signature", "menu", "kitchen", "about", "reviews", "visit", "faq", "talk"] as const;
-export type ShowroomSection = (typeof SHOWROOM_SECTIONS)[number] | (typeof STORE_SECTIONS)[number] | (typeof FOOD_SECTIONS)[number];
-const ALL_WHOLE = [...new Set<string>([...SHOWROOM_SECTIONS, ...STORE_SECTIONS, ...FOOD_SECTIONS])];
+/** The Practice's home sections (care.tsx: doctor, dentist, ayurveda, lab, salon, spa, makeup), the same way. */
+export const CARE_SECTIONS = ["care-desk", "care-treat", "about", "care-photos", "reviews", "faq", "visit", "talk"] as const;
+export type ShowroomSection = (typeof SHOWROOM_SECTIONS)[number] | (typeof STORE_SECTIONS)[number] | (typeof FOOD_SECTIONS)[number] | (typeof CARE_SECTIONS)[number];
+const ALL_WHOLE = [...new Set<string>([...SHOWROOM_SECTIONS, ...STORE_SECTIONS, ...FOOD_SECTIONS, ...CARE_SECTIONS])];
 /** Which whole-page design a seed draws ("|fix:<id>"): its home sections, or null for a library design. */
 export function wholeSections(seed: unknown): readonly ShowroomSection[] | null {
   if (typeof seed !== "string") return null;
   if (/\|fix:[a-z]+-showroom\b/.test(seed)) return SHOWROOM_SECTIONS;
   if (/\|fix:[a-z]+-kitchen\b/.test(seed)) return FOOD_SECTIONS;
+  if (/\|fix:[a-z]+-care\b/.test(seed)) return CARE_SECTIONS;
   if (/\|fix:bridal-(couture-house|lookbook)\b/.test(seed)) return STORE_SECTIONS;
   return null;
 }
@@ -328,6 +331,9 @@ export const SHOWROOM_SECTION_LABELS: Record<ShowroomSection, [string, string, s
   signature: ["Most loved dishes (photos)", "सबसे पसंदीदा (फ़ोटो)", "products"],
   menu: ["Menu and prices", "मेन्यू और दाम", "products"],
   kitchen: ["Photos of the food and place", "खाने और जगह की फ़ोटो", "photos"],
+  "care-desk": ["Timings and booking", "समय और बुकिंग", "where"],
+  "care-treat": ["Treatments / services", "इलाज / सेवाएँ", "products"],
+  "care-photos": ["Photos of the place", "जगह की फ़ोटो", "photos"],
 };
 /** The editor's words for each part and each choice: [English, Hindi]. */
 export const SHOWROOM_PART_LABELS: Record<ShowroomPartKey, { name: [string, string]; opts: Record<string, [string, string]> }> = {
