@@ -285,13 +285,16 @@ export const SHOWROOM_SECTIONS = ["quick", "models", "why", "gallery", "reviews"
 export const STORE_SECTIONS = ["cats", "occasions", "arrived", "budgets", "trial", "reviews", "bestsellers", "about"] as const;
 /** The Kitchen's home sections (food.tsx: sweets, bakery, restaurant, dhaba, cafe), the same way. */
 export const FOOD_SECTIONS = ["order", "signature", "menu", "kitchen", "about", "reviews", "visit", "faq", "talk"] as const;
-export type ShowroomSection = (typeof SHOWROOM_SECTIONS)[number] | (typeof STORE_SECTIONS)[number] | (typeof FOOD_SECTIONS)[number];
-const ALL_WHOLE = [...new Set<string>([...SHOWROOM_SECTIONS, ...STORE_SECTIONS, ...FOOD_SECTIONS])];
+/** The Desk's home sections (desk.tsx: electrician, plumber, cleaning, printing, CA, lawyer, IT, photographer, travel…), the same way. */
+export const DESK_SECTIONS = ["desk-services", "desk-quote", "desk-areas", "desk-steps", "desk-why", "desk-work", "about", "reviews", "faq", "visit", "talk"] as const;
+export type ShowroomSection = (typeof SHOWROOM_SECTIONS)[number] | (typeof STORE_SECTIONS)[number] | (typeof FOOD_SECTIONS)[number] | (typeof DESK_SECTIONS)[number];
+const ALL_WHOLE = [...new Set<string>([...SHOWROOM_SECTIONS, ...STORE_SECTIONS, ...FOOD_SECTIONS, ...DESK_SECTIONS])];
 /** Which whole-page design a seed draws ("|fix:<id>"): its home sections, or null for a library design. */
 export function wholeSections(seed: unknown): readonly ShowroomSection[] | null {
   if (typeof seed !== "string") return null;
   if (/\|fix:[a-z]+-showroom\b/.test(seed)) return SHOWROOM_SECTIONS;
   if (/\|fix:[a-z]+-kitchen\b/.test(seed)) return FOOD_SECTIONS;
+  if (/\|fix:[a-z]+-desk\b/.test(seed)) return DESK_SECTIONS;
   if (/\|fix:bridal-(couture-house|lookbook)\b/.test(seed)) return STORE_SECTIONS;
   return null;
 }
@@ -328,6 +331,12 @@ export const SHOWROOM_SECTION_LABELS: Record<ShowroomSection, [string, string, s
   signature: ["Most loved dishes (photos)", "सबसे पसंदीदा (फ़ोटो)", "products"],
   menu: ["Menu and prices", "मेन्यू और दाम", "products"],
   kitchen: ["Photos of the food and place", "खाने और जगह की फ़ोटो", "photos"],
+  "desk-services": ["Services and rates", "सेवाएँ और रेट", "products"],
+  "desk-quote": ["Ask for a price (work + area)", "दाम पूछिए (काम + इलाका)", "you"],
+  "desk-areas": ["Where we work", "हम कहाँ काम करते हैं", "where"],
+  "desk-steps": ["How it works (steps)", "काम कैसे होता है (कदम)", "text"],
+  "desk-why": ["Why us (your facts)", "हम ही क्यों (आपकी बातें)", "details"],
+  "desk-work": ["Photos of the work", "काम की फ़ोटो", "photos"],
 };
 /** The editor's words for each part and each choice: [English, Hindi]. */
 export const SHOWROOM_PART_LABELS: Record<ShowroomPartKey, { name: [string, string]; opts: Record<string, [string, string]> }> = {
