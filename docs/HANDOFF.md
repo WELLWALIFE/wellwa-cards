@@ -16,6 +16,21 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
+## DEPLOYED AGAIN 1 Dec 2026, night (owner asleep: "कंप्लीट करके डिप्लॉय करके और अपने से टेस्ट करके … सही कर देना"): up to 091612c3 is LIVE
+* Adds Phase 7 round 1 (branch phase7-kit-grows merged: recipes `src/lib/kit-recipe.ts`, renderer `site-adv/draft.tsx`, usage scores
+  `kit-usage.ts`, Super Admin → Kit inbox `/admin/kit-drafts`; plan in docs/kit-grows.md). 60 unit tests pass. Two bench shops carry
+  drafted sections (draft-gym, draft-kirana): drawn right at 390 px, no overflow.
+* OWNER MUST APPLY `supabase/migrations/0103_kit_grows.sql` (tables kit_drafts, kit_look_events) — not applied; until then the inbox
+  shows "Not set up yet" with two example recipes. No card carries `site.drafts` yet, so no live website changed.
+* Checked live after this deploy (phone width): every site in the sitemap (mamta-s-wedding-zone, vipin-thakkar + its 5 pages,
+  sunita-sharma, bhagwan-pratap-chhablani, dr-js-yadav, test-claude-ignore), demo1, jai-dev-rajwal, /, /login, /signup, /templates,
+  /poster/site/choose → 200, no error page, no broken photo, no sideways scroll, no console error. The Showroom's test-ride buttons now
+  wear their black fill on vipin-thakkar. Admin APIs 401 without sign-in; bench pages 404.
+* Still NOT checked (needs a sign-in): the editor's on-page bar, a real new build wearing a new family design, the Kit inbox and
+  Website quality pages signed in, the quality gate's first run on the server, any AI call (slot-ai, kit drafts).
+* Known small thing: bench shop draft-gym (library design "the yoga studio") has one thin section — an older library section, not
+  the drafted ones.
+
 ## DEPLOYED 1 Dec 2026 (owner: "डिजाइन अपने आप लग जाए और डिप्लॉय हो जाए"): everything up to 8500677f is LIVE
 * Phases 1–6 + Phase 3 (quality gate, branch claude/quality-gate-d6a6aa merged at 8500677f; 11 tests) + on-page editor rounds 1–6.
 * By the owner's choice the six new whole-page designs are the FIRST design of a new website of their trades (advanced route:
