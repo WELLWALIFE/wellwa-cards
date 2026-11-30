@@ -66,6 +66,8 @@ const SHOPS: Shop[] = [
   { id: "ac-repair", name: "TEST Cool AC & Electric Repair", trade: "electrician", family: "Services", lang: "en", design: "premium", hard: ["no photos"], products: 6, photos: 0, banner: "none", reviews: 3 },
   { id: "interior", name: "TEST Space Interiors", trade: "interior", family: "Services", lang: "en", design: "premium", hard: [], products: 5, photos: 10, reviews: 3 },
   { id: "ca", name: "TEST टैक्स कंसल्टेंट्स", trade: "ca", family: "Services", lang: "hi", design: "premium", hard: ["Hindi"], products: 5, reviews: 2, person: "सीए टेस्ट गुप्ता" },
+  { id: "desk-repair", name: "TEST Spark Electric Works", trade: "electrician", family: "Services", lang: "en", design: "fix:homeservice-desk", hard: ["finished design", "no photos"], products: 6, photos: 0, banner: "none", reviews: 3 },
+  { id: "desk-ca", name: "TEST गुप्ता टैक्स डेस्क", trade: "ca", family: "Services", lang: "hi", design: "fix:advisory-desk", hard: ["finished design", "Hindi"], products: 5, reviews: 2, person: "सीए टेस्ट गुप्ता" },
   // Property & stay
   { id: "property", name: "TEST City Properties", trade: "realestate", family: "Property & stay", lang: "en", design: "premium", hard: [], products: 6, reviews: 2 },
   { id: "hotel", name: "TEST Hotel Green Park", trade: "hotel", family: "Property & stay", lang: "en", design: "basic", hard: [], products: 5, reviews: 3 },

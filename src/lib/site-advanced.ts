@@ -291,8 +291,10 @@ export const CARE_SECTIONS = ["care-desk", "care-treat", "about", "care-photos",
 export const ESTATE_SECTIONS = ["estate-find", "estate-listings", "estate-amenities", "estate-gallery", "about", "estate-steps", "estate-location", "reviews", "faq", "talk"] as const;
 /** The Campus's home sections (campus.tsx: coaching, school, play school, college, fitness), the same way. */
 export const CAMPUS_SECTIONS = ["campus-start", "campus-courses", "campus-timings", "campus-join", "campus-place", "about", "campus-results", "reviews", "visit", "faq", "talk"] as const;
+/** The Desk's home sections (desk.tsx: electrician, plumber, cleaning, printing, CA, lawyer, IT, photographer, travel…), the same way. */
+export const DESK_SECTIONS = ["desk-services", "desk-quote", "desk-areas", "desk-steps", "desk-why", "desk-work", "about", "reviews", "faq", "visit", "talk"] as const;
 /** Every whole-page design's sections (add a new design's list here and in wholeSections below). */
-const WHOLE_LISTS = [SHOWROOM_SECTIONS, STORE_SECTIONS, FOOD_SECTIONS, CARE_SECTIONS, ESTATE_SECTIONS, CAMPUS_SECTIONS] as const;
+const WHOLE_LISTS = [SHOWROOM_SECTIONS, STORE_SECTIONS, FOOD_SECTIONS, CARE_SECTIONS, ESTATE_SECTIONS, CAMPUS_SECTIONS, DESK_SECTIONS] as const;
 export type ShowroomSection = (typeof WHOLE_LISTS)[number][number];
 const ALL_WHOLE = [...new Set<string>(WHOLE_LISTS.flat())];
 /** Which whole-page design a seed draws ("|fix:<id>"): its home sections, or null for a library design. */
@@ -303,6 +305,7 @@ export function wholeSections(seed: unknown): readonly ShowroomSection[] | null 
   if (/\|fix:[a-z]+-care\b/.test(seed)) return CARE_SECTIONS;
   if (/\|fix:[a-z]+-estate\b/.test(seed)) return ESTATE_SECTIONS;
   if (/\|fix:[a-z]+-campus\b/.test(seed)) return CAMPUS_SECTIONS;
+  if (/\|fix:[a-z]+-desk\b/.test(seed)) return DESK_SECTIONS;
   if (/\|fix:bridal-(couture-house|lookbook)\b/.test(seed)) return STORE_SECTIONS;
   return null;
 }
@@ -354,6 +357,12 @@ export const SHOWROOM_SECTION_LABELS: Record<ShowroomSection, [string, string, s
   "campus-join": ["How joining works (your steps)", "कैसे जुड़ें (आपके कदम)", "text"],
   "campus-place": ["Photos of the place", "जगह की फ़ोटो", "photos"],
   "campus-results": ["Results (only as you wrote them)", "रिज़ल्ट (जैसे आपने लिखे)", "details"],
+  "desk-services": ["Services and rates", "सेवाएँ और रेट", "products"],
+  "desk-quote": ["Ask for a price (work + area)", "दाम पूछिए (काम + इलाका)", "you"],
+  "desk-areas": ["Where we work", "हम कहाँ काम करते हैं", "where"],
+  "desk-steps": ["How it works (steps)", "काम कैसे होता है (कदम)", "text"],
+  "desk-why": ["Why us (your facts)", "हम ही क्यों (आपकी बातें)", "details"],
+  "desk-work": ["Photos of the work", "काम की फ़ोटो", "photos"],
 };
 /** The editor's words for each part and each choice: [English, Hindi]. */
 export const SHOWROOM_PART_LABELS: Record<ShowroomPartKey, { name: [string, string]; opts: Record<string, [string, string]> }> = {

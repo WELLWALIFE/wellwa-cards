@@ -1099,6 +1099,29 @@ const FIXED: Record<string, Archetype[]> = {
     a("motors-showroom", "The Showroom", "the showroom floor: each model large with its name and price, test ride one tap away, few words", "split-frame", "services trust gallery visit",
       "services:category-tabs trust:icon-row gallery:bento proof:star-summary process:steps faq:accordion visit:split cta:band footer:minimal", "slate light", "Space Grotesk/DM Sans", "pill airy subtle", "pale grey page, white cards, black pill buttons; the product photograph leads; trust as the owner's facts only"),
   ],
+  // The Desk (roadmap Phase 6, services): drawn whole by desk.tsx (isDesk: "|fix:<group>-desk") for electricians, plumbers, cleaning,
+  // printing, CA / lawyer / insurance, IT and digital agencies, photographers and decorators, travel agents; the sections below only
+  // set the choose screen's picture and the pages it has no template for. The trade's library designs are offered beside it.
+  homeservice: [
+    a("homeservice-desk", "The Desk", "get it done: the job in big type, a call or WhatsApp for a price, the services as a rate sheet, the areas served", "split-frame", "services trust process proof",
+      "services:price-list trust:icon-row gallery:mosaic about:overlap-card proof:cards faq:accordion visit:split cta:band footer:minimal", "steel light", "Space Grotesk/Inter", "sharp compact subtle", "dark ink, one amber working colour, a fine drawing-sheet grid; stands without a single photo; rates and facts only as the owner gives them"),
+  ],
+  advisory: [
+    a("advisory-desk", "The Desk", "a clear desk: what is handled, the fee only when told, a consultation booked from the page", "split-frame", "services trust process proof",
+      "services:price-list trust:icon-row gallery:mosaic about:overlap-card proof:cards faq:accordion visit:split cta:band footer:minimal", "midnight light", "Newsreader/Inter", "sharp compact subtle", "dark ink, one amber working colour, ruled lines like a ledger; no result promises, credentials only as told"),
+  ],
+  tech: [
+    a("tech-desk", "The Desk", "what we build as a numbered sheet, how a project runs, a call booked to talk", "split-frame", "services trust process proof",
+      "services:price-list trust:icon-row gallery:mosaic about:overlap-card proof:cards faq:accordion visit:split cta:band footer:minimal", "ocean light", "Manrope/Inter", "sharp compact subtle", "dark ink, one amber working colour, a fine grid; zero jargon; results only as told"),
+  ],
+  creative: [
+    a("creative-desk", "The Desk", "the shoot or the event as a job sheet: packages, how a booking goes, the work in photos, a date asked on WhatsApp", "split-frame", "services gallery process proof",
+      "services:price-list trust:icon-row gallery:mosaic about:overlap-card proof:cards faq:accordion visit:split cta:band footer:minimal", "noir light", "Bricolage Grotesque/DM Sans", "sharp compact subtle", "dark ink, one amber working colour; the photographs framed on a drawing sheet; packages only as told"),
+  ],
+  travel: [
+    a("travel-desk", "The Desk", "the travel desk: trips and tickets as a list with the fare only when told, how a booking goes, WhatsApp for a plan", "split-frame", "services trust process proof",
+      "services:price-list trust:icon-row gallery:mosaic about:overlap-card proof:cards faq:accordion visit:split cta:band footer:minimal", "teal light", "Bricolage Grotesque/Inter", "sharp compact subtle", "dark ink, one amber working colour, a fine grid; no fares, dates or inclusions beyond the owner's"),
+  ],
 };
 export const ARCHETYPES_BY_GROUP: Record<string, Archetype[]> = mergeGroups(LIBRARY, RESEARCHED, PREMIUM, FIXED);
 

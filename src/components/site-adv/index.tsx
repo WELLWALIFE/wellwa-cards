@@ -51,10 +51,12 @@ const WHOLE_DESIGNS: { is: (spec: AdvancedSpec) => boolean; Site: typeof Showroo
   { is: isCare, Site: CareSite, css: CARE_CSS, accent: "#0f6f74" },
   { is: isEstate, Site: EstateSite, css: ESTATE_CSS, accent: "#1f4a3c" },
   { is: isCampus, Site: CampusSite, css: CAMPUS_CSS, accent: "#23268f" },
+  { is: isDesk, Site: DeskSite, css: DESK_CSS, accent: "#11161d" },
   { is: isKitchen, Site: KitchenSite, css: KITCHEN_CSS, accent: "#b23a17" },
   { is: isShowroom, Site: Showroom, css: SHOWROOM_CSS, accent: "#161616" },
 ];
 import { CAMPUS_CSS, CampusSite, isCampus } from "@/components/site-adv/campus";
+import { DESK_CSS, DeskSite, isDesk } from "@/components/site-adv/desk";
 import { BOOK_CSS } from "@/components/site-adv/book-time";
 
 /** The layout of words a photo-led products layout gives way to when the list it draws has no photo (slotWith below). */
@@ -261,13 +263,13 @@ export function AdvancedSite({ card, spec: rawSpec, qr, brand, shareUrl, free = 
   // The whole-page designs (Phase 6 of docs/website-engine-roadmap.md): each draws its own header, home and footer; the other pages
   // keep the advanced page bodies inside its shell. One row each — the Showroom (showroom.tsx, motors), the Kitchen (food.tsx: sweets,
   // bakery, restaurant, dhaba, cafe), the Practice (care.tsx: clinic, dentist, ayurveda, lab, salon, spa), the Address (estate.tsx:
-  // real estate, builders, hotels, lodges, homestays), the Campus (campus.tsx: coaching, school, play school, college, gym, yoga).
+  // real estate, builders, hotels, lodges, homestays), the Campus (campus.tsx: coaching, school, play school, college, gym, yoga), the Desk (desk.tsx: home services, CA, IT, creative, travel).
   const wholeDesign = WHOLE_DESIGNS.find((w) => w.is(spec));
   if (wholeDesign) {
     const Whole = wholeDesign.Site;
     return (
       <TranslateCtx.Provider value={t}>
-        <style dangerouslySetInnerHTML={{ __html: `${SMART_CSS}${HERO_CSS}.site[data-adv]{${advancedVars(card, spec)}}${ADV_BASE_CSS}${PAGES_CSS}${VARIANT_CSS}${INSTALL_APP_CSS}${wholeDesign.css}${BOOK_CSS}` }} />
+  // The Kitchen (food.tsx, 30 Nov 2026): the same shell for a food business — sweets, bakery, restaurant, dhaba, cafe.
         <div ref={rootRef} lang={L.lang} className="site min-h-screen flex flex-col" data-adv="" data-motion={spec.motion} data-shape={spec.shape} data-density={spec.density} data-page={route.kind === "page" ? route.entry.role : route.kind}>
           <NoticeBar card={card} hi={hi} />
           <Whole card={card} c={c} x={x} items={items} route={route} open={open} logo={logo} lang={lang} parts={spec.parts}
