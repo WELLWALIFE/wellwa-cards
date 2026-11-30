@@ -1,0 +1,94 @@
+# Edit on the page itself — the plan
+
+Owner, 30 Nov 2026: "साइट का कोई भी पेज खोलें, उसमें जो सही नहीं लग रहा हम उस पे एडिट करें … वहीं पे मल्टीपल ऑप्शन आ जाए,
+रिप्लेस करना है, टेक्स्ट एडिट करना है, ऊपर ले जाना है, नीचे ले जाना है … ईज़ी माहौल होना चाहिए, कन्फ्यूजिंग नहीं" and
+"कोई भी कहीं भी साइट बने but वो edit easily होनी चाहिए", then "Haan, plan banao".
+
+Status: **plan only, nothing built yet.** Each round is built, checked locally, shown to the owner and deployed only on the
+owner's yes for that round. It sits on top of docs/website-framework.md (content / modules / designs kept apart).
+
+## What we saw (free test sites, 30 Nov 2026, nothing published or bought)
+
+| | GoDaddy Airo | Canva Websites | Shopify theme editor |
+|---|---|---|---|
+| Tap a part | text: type in place + "tell me how to change this" AI box + style bar | small bar beside it: comment, lock, copy, delete; double-click to type | name tag + floating bar: **Ask for changes (AI), copy, hide, delete**; that block's settings open on the left |
+| Section controls | only by chat | **rail beside each section: ↑ ↓, hide, lock, copy, delete, + section** | tree on the left (section → blocks), drag to move, eye to hide |
+| Photo | Replace (library, upload, stock search pre-filled), Modify (AI), delete | Replace, crop, flip, eraser; "Magic recommendations" | per block settings |
+| Add | chat ("add a FAQ") | + section, page strip at the bottom | "Add section" with search, groups, **a picture of each option on hover**, Generate (AI); **+ between parts in the preview** |
+| Phone preview | desktop / tablet / phone | side panel, desktop / phone | phone button |
+| Safety | every chat change is a named version | undo / redo | Undo / Redo, nothing live until Save |
+| Weak point | invents data (phone +91 12345 67890, models, prices, an ended subsidy); rewrites page code by line numbers | free placement: longer text **broke the phone layout** | moving a section = drag in the tree, hard on a phone |
+
+Shopify's shape is closest to ours: fixed sections with blocks, the page adapts to the phone, words like a product's name and
+price come from the shop's data (a "Title" pill), not typed by hand.
+
+## The editor we build
+
+The preview **is** the editor. One switch on top: **✏️ Edit**. Off = the site as a customer sees it.
+
+### 1. Section bar (Canva's rail, made for a thumb)
+Every section, when Edit is on, carries one bar (always shown on touch, on hover with a mouse):
+
+`✏️ Edit · ⬆️ · ⬇️ · 👁️ Hide · 🎨 Look · ⋯ (copy, delete)`
+
+* ⬆️ ⬇️ are buttons, not drag — drag of sections only with a mouse, as an extra.
+* The banner stays first; header and footer have only ✏️ and 🎨.
+* Hidden sections stay in the editor as a thin grey strip "Hidden — 👁️ Show", never on the live site.
+
+### 2. Tap a piece inside a section (Shopify's floating bar)
+Every word and photo a design shows has a **slot name** (`hero.title`, `models.3.photo`, `faq.2.q`), set by the design itself.
+A tap selects that slot: an outline, a small name tag ("Heading", "Model photo") and a bar:
+
+* **Text** — ✏️ type in place (the tap puts the cursor in the words; a length limit per slot shown as "32 / 40") · 🪄 AI · ↩️
+* **Photo** — 🔄 Replace (gallery, camera, the shop's own photos, photos that fit this slot) · ✂️ crop / position · 🗑️
+* **Shop data** (price, phone, address, timings, a product's name) — not typed on the page. The tag says "From shop details",
+  and ✏️ opens that one field (the product's price, the phone) in a small sheet. The website can then never show a made-up
+  number.
+* A slot a design does not have cannot be selected — no free placement of elements (that is what broke Canva on the phone).
+
+### 3. 🪄 AI for one slot only (GoDaddy's box + Shopify's "Ask for changes")
+"छोटा करो", "Hindi में करो", "और भरोसेमंद". The AI returns **three options** for that slot only, inside its length limit,
+in the chosen language. They show on the page one after another (swipe ‹ ›), ✓ keeps one, ✕ leaves it as it was. It never
+touches another slot, the layout or shop data, and never invents numbers.
+
+### 4. 🎨 Look — "ये कैसा रहेगा, ये कैसा रहेगा"
+For a section: 3–4 looks of the same content, swiped on the page itself (‹ 2 / 4 ›), ✓ keeps one. For the whole page:
+the design family and its colours, the same way.
+
+### 5. ➕ Add, pages, phone / computer
+* **➕ between two sections**: a sheet with sections that fit this trade, each with a picture, and "Ask AI to make one".
+* **Page strip** at the bottom: Home · Models · Contact · … · ➕ page (rename, hide, move in its ⋯).
+* **📱 / 💻** on top switches the preview width.
+
+### 6. Never afraid
+* Top bar always: ↩️ Undo · ↪️ Redo · **Draft · "Live करें"**. Nothing reaches customers before "Live करें".
+* Every change lands in the version list with a name ("Models moved up", "Banner photo replaced").
+* The editability test (website-framework.md step D): for every design, an automatic check that every visible part has a slot
+  or is shop data, and that its bar opens. A design that fails is not offered.
+
+## Built on what exists
+
+* `src/app/preview/site/view.tsx` already puts a ✏️ chip on every section in `?tap=1` and tells the editor with
+  `postMessage({ type: "preview-edit", … })`; the editor focuses parts with `preview-focus`. Round 1 grows that chip into the
+  section bar and adds a `preview-act` message (`up` / `down` / `hide` / `look`, with the section's `data-sec` or `data-blk`).
+* Hide / order for the whole-page designs (`site.advanced.parts.hide` / `order`, `showroomOrder`) and for the block designs
+  already exist in `src/app/poster/website/edit/page.tsx` (`srMove`, `srToggle`) — the page bar calls the same functions, so
+  Undo, Draft / Live and versions work unchanged.
+* `edit-status.ts` (`partFor`, SEC_PART) maps a tapped section to its sheet; round 2 adds slot names next to it.
+
+## Rounds
+
+| Round | What the owner sees | Main files |
+|---|---|---|
+| 1 | Section bar on the page: ✏️ ⬆️ ⬇️ 👁️, hidden strip, 📱/💻 switch | view.tsx, edit/page.tsx |
+| 2 | Tap a word → type in place; tap a photo → Replace sheet; shop data opens its field | slot names in the designs (showroom, store1, flow), view.tsx, a slot registry in src/lib |
+| 3 | 🪄 AI for one slot, three options swiped on the page | an API route for one-slot rewrite, view.tsx |
+| 4 | 🎨 Look swipe per section and for the page | design variants, view.tsx |
+| 5 | ➕ between sections with pictures, page strip at the bottom | edit/page.tsx |
+| 6 | Named versions, editability test for every design, first-time 2 questions (style, tone) | card-versions, a test script |
+
+## Open for the owner
+
+1. Text on a phone: **one tap selects, the ✏️ in its bar starts typing** (recommended — a single tap types by mistake while
+   scrolling), or a double tap?
+2. Which designs get round 2 first: the Showroom, the bridal store, or the block designs used by most trades?

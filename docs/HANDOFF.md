@@ -2,6 +2,10 @@
 
 Read this first. It is the state of the project on 12 Oct 2026, written for a session running on the owner's Mac.
 
+## NEXT (30 Nov 2026): edit on the page itself — plan only: **docs/on-page-editor.md**
+GoDaddy, Canva and Shopify editors tried on free test sites (nothing published or bought). Six rounds: section bar on the page,
+tap-to-edit slots, one-slot AI, Look swipe, ➕ add / page strip, named versions + editability test. Two questions open.
+
 ## NEXT BIG PIECE OF WORK (29 Nov 2026): one website framework for every business
 Plan only, nothing built: **docs/website-framework.md** — content / modules / designs kept apart, eight design families,
 an editor that matches the page (draft / publish, undo, Site score), photos, Google, owner's numbers, in eight rounds.
