@@ -3,11 +3,18 @@
 Read this first. It is the state of the project on 12 Oct 2026, written for a session running on the owner's Mac.
 
 ## MASTER PLAN (30 Nov 2026): **docs/website-engine-roadmap.md** — kit + AI designer, phases 0–7
-Phase 0 BUILT (local only, nothing deployed): the engine test bench. `npm run bench:cards` (in WSL with nvm) builds 25 TEST shops
-into work/bench/cards (gitignored, never deployed); dev server → http://localhost:3103/preview/bench → "Full (every page)" draws every
-page at 390 / 1280 px and scores it (src/lib/site-checks.ts); runs saved in work/bench/results/. /preview/bench and /api/dev/bench
-answer 404 in production. Fixed with it: a long business name lost the Showroom / bridal store design (seed cut at 80 chars dropped
-the "|fix:" mark — cleanSeed in site-advanced.ts, test site-advanced-seed.test.mjs) — NOT deployed yet, needs the owner's yes.
+Phase 0 BUILT: the engine test bench (a developer tool). `npm run bench:cards` (in WSL with nvm) builds 25 TEST shops into
+work/bench/cards (gitignored, never deployed); dev server (restart it after every edit — it does not see Windows-side edits) →
+http://localhost:3103/preview/bench → "Full (every page)" draws every page at 390 / 1280 px and scores it (src/lib/site-checks.ts);
+runs saved in work/bench/results/. Baseline: engine 98 (phone 97, computer 99), 292 page checks.
+Fixed with it: (1) a long business name lost the Showroom / bridal store design (seed cut at 80 chars dropped the "|fix:" mark —
+cleanSeed in site-advanced.ts, test site-advanced-seed.test.mjs); (2) "Enquiry timings" heading over an empty table on Premium Join /
+Admissions pages (site-adv/page-more.tsx).
+**DEPLOYED 30 Nov 2026 12:36 UTC** on the owner's yes (commit 6f512a3). Live: /api/health, Vipin's site + ?view=site, the editor 200;
+/preview/bench 404; no test shops on the server; the new seed code is in the build. Found live: the bench API, then at
+src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY folder named dev (or cache) in .next, so its compiled
+file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
+fixes it; the 500 serves nothing and nothing links to it).
 
 ## NEXT (30 Nov 2026): edit on the page itself — plan only: **docs/on-page-editor.md**
 GoDaddy, Canva and Shopify editors tried on free test sites (nothing published or bought). Six rounds: section bar on the page,

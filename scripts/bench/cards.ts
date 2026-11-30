@@ -4,7 +4,7 @@
 // build would give it: a Premium design from the trade's library (specFromSeed, the no-AI pick), a finished whole-page design
 // (fixedSpecs: the Showroom, the bridal store), or the basic site. Several are hard on purpose: Hindi only, no photos, no prices,
 // a very long name, a flyer as the banner, almost nothing filled in.
-// Written to work/bench/cards/ (never uploaded: deploy.sh skips /work) and read by /preview/bench through GET /api/dev/bench.
+// Written to work/bench/cards/ (never uploaded: deploy.sh skips /work) and read by /preview/bench through GET /api/bench.
 // Sample text and photos only — nothing here is a real business, a real review or a real number.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { CATEGORIES } from "@/lib/poster-categories";

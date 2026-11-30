@@ -1,7 +1,7 @@
 "use client";
 // The engine test bench: loads every TEST shop into /preview/site (the same renderer visitors get) inside a hidden frame of a real
 // phone or computer width, waits for it to settle, runs the checks of src/lib/site-checks.ts on it and scores it. The runs are kept
-// in work/bench/results/ (POST /api/dev/bench), so each change to the engine can be compared with the last run.
+// in work/bench/results/ (POST /api/bench), so each change to the engine can be compared with the last run.
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Card } from "@/lib/types";
 import { RULES, pageScore, runSiteChecks, type CheckIssue, type CheckRule } from "@/lib/site-checks";
@@ -75,7 +75,7 @@ export function Bench() {
   const stop = useRef(false);
 
   useEffect(() => {
-    fetch("/api/dev/bench").then((r) => r.json()).then((j: { shops: Shop[]; last: Run | null; note?: string }) => { setShops(j.shops); setRun(j.last); setNote(j.note ?? ""); }).catch(() => setNote("Could not load the test shops."));
+    fetch("/api/bench").then((r) => r.json()).then((j: { shops: Shop[]; last: Run | null; note?: string }) => { setShops(j.shops); setRun(j.last); setNote(j.note ?? ""); }).catch(() => setNote("Could not load the test shops."));
   }, []);
 
   const byId = useMemo(() => new Map((shops ?? []).map((s) => [s.id, s])), [shops]);
@@ -105,7 +105,7 @@ export function Bench() {
     const all = shops.map((s) => keep.get(s.id)).filter((x): x is ShopRun => !!x);
     const done: Run = { at: new Date().toISOString(), mode, engine: avg(all.map((s) => s.score)), phone: avg(all.map((s) => s.phone)), computer: avg(all.map((s) => s.computer)), shops: all };
     setRun(done);
-    if (!only) fetch("/api/dev/bench", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(done) }).catch(() => undefined);
+    if (!only) fetch("/api/bench", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(done) }).catch(() => undefined);
   }
 
   const results = new Map((run?.shops ?? []).map((s) => [s.id, s]));

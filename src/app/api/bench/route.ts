@@ -2,6 +2,8 @@
 // GET  → the TEST shops built by `npm run bench:cards` (work/bench/cards/*.json, never uploaded: deploy.sh skips /work).
 // POST → keeps one run's results in work/bench/results/ (latest.json + one file per run), so scores can be compared over time.
 // In production both answer 404: the test shops hold sample text and photos that must never reach a visitor.
+// Not under a folder named "dev": deploy.sh skips every folder called dev or cache in the build, and /api/dev/bench went live as a 500
+// (its compiled file missing, 30 Nov 2026).
 import { NextResponse } from "next/server";
 import { promises as fs } from "node:fs";
 import path from "node:path";

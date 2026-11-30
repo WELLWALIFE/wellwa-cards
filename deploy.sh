@@ -58,6 +58,8 @@ rsync -az --chmod=D755,F644 --partial --timeout=120 -e "$SSH" \
 $SSH "$SERVER" "rm -f $APP/src/middleware.ts"
 
 echo "→ uploading compiled release…"
+# NOTE: the two excludes below match a folder named "cache" or "dev" ANYWHERE in .next, not only .next/cache and .next/dev:
+# never name a route folder dev or cache (src/app/api/dev/bench went live without its file and answered 500, 30 Nov 2026).
 rsync -az --chmod=D755,F644 --delete --partial --timeout=120 \
   --exclude cache \
   --exclude dev \
