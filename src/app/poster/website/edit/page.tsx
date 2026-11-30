@@ -17,7 +17,7 @@ import { goBack } from "@/lib/nav-back";
 import { SITE_PHOTO_CREDITS } from "@/lib/site-pricing";
 import { CreditPrice, UnlockDialog, useAiAccess } from "@/lib/ai-access";
 import { SITE_PALETTES, FONT_PAIRS, HERO_LAYOUTS, RADII, brandPalette, type SitePalette } from "@/lib/site-style";
-import { ADV_HERO_NAMES, HEADING_FONTS, HERO_IDS, SHAPES, SHOWROOM_PARTS, SHOWROOM_PART_LABELS, SHOWROOM_SECTION_LABELS, SHOWROOM_SECTIONS, STORE_SECTIONS, showroomOrder, type ShowroomParts, VARIANT_IDS, homeSlugOf, repairOrder, type SectionKey, type ShowroomPartKey } from "@/lib/site-advanced";
+import { ADV_HERO_NAMES, HEADING_FONTS, HERO_IDS, SHAPES, SHOWROOM_PARTS, SHOWROOM_PART_LABELS, SHOWROOM_SECTION_LABELS, STORE_SECTIONS, showroomOrder, wholeSections, type ShowroomParts, VARIANT_IDS, homeSlugOf, repairOrder, type SectionKey, type ShowroomPartKey } from "@/lib/site-advanced";
 import { variantName } from "@/lib/site-advanced-names";
 import { LayoutThumb } from "@/components/site-adv/layout-thumb";
 import { allowedByFit, fitOf, groupOfCard, tradeAllows } from "@/lib/site-advanced-archetypes";
@@ -487,8 +487,8 @@ export default function WebsiteEditPage() {
   // A Premium design carries its own colours (site.advanced.palette): the colour row changes THOSE when it is the design on show
   // (owner, 23 Oct 2026: tapping a colour did nothing on a Premium site), and the basic site's colour along with it.
   const adv = (site as { advancedOn?: boolean }).advancedOn !== false && site.advanced ? site.advanced as { palette?: { key?: string; color?: string } } & Record<string, unknown> : null;
-  // The whole-page designs (bridal store1.tsx, the Showroom showroom.tsx) draw their own home page.
-  const storeDesign = !!adv && typeof adv.seed === "string" && /\|fix:(bridal-(couture-house|lookbook)|[a-z]+-showroom)\b/.test(adv.seed);
+  // The whole-page designs (bridal store1.tsx, the Showroom showroom.tsx, the Kitchen food.tsx) draw their own home page.
+  const storeDesign = !!adv && !!wholeSections(adv.seed);
   /** The Showroom: a whole-page design with its own header / banner / models looks (lib/site-advanced.ts SHOWROOM_PARTS). */
   const showroomDesign = !!adv && typeof adv.seed === "string" && /\|fix:[a-z]+-showroom\b/.test(adv.seed);
   // The Premium home page, top to bottom, as the website draws it (its design owns the order — the sections of "Text & pages" feed it but do
@@ -691,7 +691,7 @@ export default function WebsiteEditPage() {
    *  saved with Save like every other change (owner, 30 Nov 2026: "edit options proper kaam karein jaise doosri sites par"). */
   const srParts = ((adv?.parts as ShowroomParts | undefined) ?? {});
   // The Showroom's sections, or the bridal store's (the other whole-page design).
-  const srList = showroomOrder(srParts, showroomDesign ? SHOWROOM_SECTIONS : STORE_SECTIONS);
+  const srList = showroomOrder(srParts, wholeSections(adv?.seed) ?? STORE_SECTIONS);
   const srHide = new Set(srParts.hide ?? []);
   const setSr = (patch: Partial<ShowroomParts>) => { if (!adv) return; set({ advanced: { ...adv, parts: { ...srParts, ...patch } } as unknown as NonNullable<Card["site"]>["advanced"] }); };
   const srMove = (k: (typeof srList)[number], dir: -1 | 1) => { const l = [...srList]; const a = l.indexOf(k), b = a + dir; if (a < 0 || b < 0 || b >= l.length) return; [l[a], l[b]] = [l[b], l[a]]; setSr({ order: l }); };

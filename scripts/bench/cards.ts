@@ -48,6 +48,8 @@ const SHOPS: Shop[] = [
   { id: "dhaba", name: "TEST Highway Dhaba", trade: "restaurant", family: "Food", lang: "en", design: "premium", hard: ["12 dishes"], products: 12, reviews: 3 },
   { id: "sweets", name: "TEST मिठाई भंडार", trade: "sweets", family: "Food", lang: "hi", design: "premium", hard: ["Hindi"], products: 8, reviews: 3 },
   { id: "cafe", name: "TEST Chai Cafe", trade: "cafe", family: "Food", lang: "en", design: "premium", hard: ["flyer as banner"], products: 6, banner: "flyer", reviews: 2 },
+  { id: "kitchen-dhaba", name: "TEST Highway Kitchen", trade: "restaurant", family: "Food", lang: "en", design: "fix:dining-kitchen", hard: ["finished design", "12 dishes"], products: 12, reviews: 3 },
+  { id: "kitchen-sweets", name: "TEST हलवाई मिठाई घर", trade: "sweets", family: "Food", lang: "hi", design: "fix:sweets-kitchen", hard: ["finished design", "Hindi"], products: 8, reviews: 3 },
   // Clinic & care
   { id: "clinic", name: "TEST Family Clinic", trade: "doctor", family: "Clinic & care", lang: "en", design: "premium", hard: [], products: 4, reviews: 3, person: "Dr. Test Kumar" },
   { id: "dental", name: "TEST दाँतों का क्लिनिक", trade: "dentist", family: "Clinic & care", lang: "hi", design: "premium", hard: ["Hindi"], products: 5, reviews: 3, person: "डॉ. टेस्ट शर्मा" },

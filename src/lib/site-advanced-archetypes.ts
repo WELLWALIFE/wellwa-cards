@@ -1039,6 +1039,17 @@ const FIXED: Record<string, Archetype[]> = {
   // The Showroom (owner, 28 Nov 2026: "dekhte hi kahe wah", reference a big Indian EV maker's site): drawn whole by showroom.tsx
   // (isShowroom: the seed's "|fix:motors-showroom"); the sections below only set the choose screen's picture and the pages it has no
   // template for. One fixed design here: the trade's library designs are offered beside it (site-designs-server.ts fillDesigns).
+  // The Kitchen (roadmap Phase 6, owner 30 Nov 2026: "Food पहले"): drawn whole by food.tsx (isKitchen: "|fix:<group>-kitchen") for
+  // sweets / bakery / caterers and restaurants / dhabas / cafes; the sections below only set the choose screen's picture and the pages
+  // it has no template for. The trade's library designs are offered beside it.
+  sweets: [
+    a("sweets-kitchen", "The Kitchen", "appetite first: one big photograph, open now, the sweets people come for as large photos, then the whole rate card and a WhatsApp order", "full-bleed", "services gallery about proof",
+      "services:price-list trust:icon-row gallery:mosaic about:overlap-card proof:cards faq:accordion visit:split cta:band footer:minimal", "saffron light", "Fraunces/DM Sans", "soft airy subtle", "cream paper, deep brown ink, one chilli-red accent; the photograph sells; ordering on WhatsApp is the goal"),
+  ],
+  dining: [
+    a("dining-kitchen", "The Kitchen", "appetite first: one big photograph, open now, the dishes people come for as large photos, then the printed menu and a WhatsApp order", "full-bleed", "services gallery about proof",
+      "services:price-list trust:icon-row gallery:mosaic about:overlap-card proof:cards faq:accordion visit:split cta:band footer:minimal", "saffron light", "Fraunces/DM Sans", "soft airy subtle", "cream paper, deep brown ink, one chilli-red accent; the dish and the room; walk-in, takeaway or delivery said plainly"),
+  ],
   motors: [
     a("motors-showroom", "The Showroom", "the showroom floor: each model large with its name and price, test ride one tap away, few words", "split-frame", "services trust gallery visit",
       "services:category-tabs trust:icon-row gallery:bento proof:star-summary process:steps faq:accordion visit:split cta:band footer:minimal", "slate light", "Space Grotesk/DM Sans", "pill airy subtle", "pale grey page, white cards, black pill buttons; the product photograph leads; trust as the owner's facts only"),

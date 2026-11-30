@@ -283,8 +283,18 @@ export type ShowroomPartKey = keyof typeof SHOWROOM_PARTS;
 export const SHOWROOM_SECTIONS = ["quick", "models", "why", "gallery", "reviews", "visit", "faq", "talk"] as const;
 /** The bridal store's home sections (store1.tsx), the same way. */
 export const STORE_SECTIONS = ["cats", "occasions", "arrived", "budgets", "trial", "reviews", "bestsellers", "about"] as const;
-export type ShowroomSection = (typeof SHOWROOM_SECTIONS)[number] | (typeof STORE_SECTIONS)[number];
-const ALL_WHOLE = [...new Set<string>([...SHOWROOM_SECTIONS, ...STORE_SECTIONS])];
+/** The Kitchen's home sections (food.tsx: sweets, bakery, restaurant, dhaba, cafe), the same way. */
+export const FOOD_SECTIONS = ["order", "signature", "menu", "kitchen", "about", "reviews", "visit", "faq", "talk"] as const;
+export type ShowroomSection = (typeof SHOWROOM_SECTIONS)[number] | (typeof STORE_SECTIONS)[number] | (typeof FOOD_SECTIONS)[number];
+const ALL_WHOLE = [...new Set<string>([...SHOWROOM_SECTIONS, ...STORE_SECTIONS, ...FOOD_SECTIONS])];
+/** Which whole-page design a seed draws ("|fix:<id>"): its home sections, or null for a library design. */
+export function wholeSections(seed: unknown): readonly ShowroomSection[] | null {
+  if (typeof seed !== "string") return null;
+  if (/\|fix:[a-z]+-showroom\b/.test(seed)) return SHOWROOM_SECTIONS;
+  if (/\|fix:[a-z]+-kitchen\b/.test(seed)) return FOOD_SECTIONS;
+  if (/\|fix:bridal-(couture-house|lookbook)\b/.test(seed)) return STORE_SECTIONS;
+  return null;
+}
 export type ShowroomParts = { [K in ShowroomPartKey]?: (typeof SHOWROOM_PARTS)[K][number] } & {
   /** Sections taken off the home page. */
   hide?: ShowroomSection[];
@@ -314,6 +324,10 @@ export const SHOWROOM_SECTION_LABELS: Record<ShowroomSection, [string, string, s
   visit: ["Visit / address", "शोरूम आइए / पता", "where"],
   faq: ["Questions and answers", "सवाल-जवाब", "text"],
   talk: ["Talk to us (last band)", "बात करें (आख़िरी पट्टी)", "you"],
+  order: ["Ways to order", "ऑर्डर के तरीके", "you"],
+  signature: ["Most loved dishes (photos)", "सबसे पसंदीदा (फ़ोटो)", "products"],
+  menu: ["Menu and prices", "मेन्यू और दाम", "products"],
+  kitchen: ["Photos of the food and place", "खाने और जगह की फ़ोटो", "photos"],
 };
 /** The editor's words for each part and each choice: [English, Hindi]. */
 export const SHOWROOM_PART_LABELS: Record<ShowroomPartKey, { name: [string, string]; opts: Record<string, [string, string]> }> = {
