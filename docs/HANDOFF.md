@@ -18,7 +18,9 @@ fixes it; the 500 serves nothing and nothing links to it).
 
 ## STATUS 30 Nov 2026 evening (owner away; work continued on its own; NOTHING of this deployed — owner: deploy only whole tested pieces)
 * Phase 1 (bench fixes) 16b0eff8 · Phase 2 slots eb6a17a5 … a72bcdee (editable 91%) · On-page editor round 1 (section bar ✏️ ↑ ↓ 👁 +
-  hidden strip) 3e8f9c79 · round 2 (type the owner's words on the page, lib/slot-target.ts) e70f93a7.
+  hidden strip) 3e8f9c79 · round 2 (type the owner's words on the page, lib/slot-target.ts) e70f93a7 · rounds 3–6 (photo, 🪄 AI,
+  🎨 looks, ➕ add / pages strip, versions say what changed) d3b41861 … 96b9ba4e · Phase 5 (three different designs, no copy of a
+  neighbour) 9d0e9530 · photo repeats c8741dbf, 3dc30097 (bench: engine 100, editable 91%).
 * Phase 3 (quality gate on every real site) was built in a separate session on branch `claude/quality-gate-d6a6aa` (a081095c, rebased
   on eb6a17a5, 11 tests) — NOT merged here; merge only on the owner's word.
 * Not checked inside the real signed-in editor (the local app uses the live database; no test account was made): rounds 1–2 were

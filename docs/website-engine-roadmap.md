@@ -96,6 +96,11 @@ Left for Phase 2: a product photo shown three times (banner, About, gallery) in 
   three shelves (categories, new arrivals, bestsellers) and puts product photos in the occasion tiles; the basic site puts product
   photos in the banner collage, a carousel and the product cards. Fix per design: distinct items per shelf when there are enough,
   fewer shelves when there are not.
+* Update (30 Nov, c8741dbf + 3dc30097): bridal store shows each photo once; About photo comes after the banner's borrowed photos
+  (SPARE_AT); the basic home strip leaves out product photos. Bench: engine 100, repeats only in ev-showroom (test data reuses
+  one photo), editable 91%. Left: thin-section in coaching / school / yoga-trainer, one long heading (mobile-store).
+* Phase 5 ✅ 9d0e9530 (lib/design-pick.ts): the first three designs offered differ (tone, heading face, density, colour); a new
+  website skips a look another shop of the same trade nearby wears. Not yet run against the live database.
 
 ### (original plan)
 
