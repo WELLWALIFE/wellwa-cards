@@ -1050,6 +1050,17 @@ const FIXED: Record<string, Archetype[]> = {
     a("dining-kitchen", "The Kitchen", "appetite first: one big photograph, open now, the dishes people come for as large photos, then the printed menu and a WhatsApp order", "full-bleed", "services gallery about proof",
       "services:price-list trust:icon-row gallery:mosaic about:overlap-card proof:cards faq:accordion visit:split cta:band footer:minimal", "saffron light", "Fraunces/DM Sans", "soft airy subtle", "cream paper, deep brown ink, one chilli-red accent; the dish and the room; walk-in, takeaway or delivery said plainly"),
   ],
+  // The Practice (roadmap Phase 6): drawn whole by care.tsx (isCare: "|fix:<group>-care") for doctors, dentists, ayurveda, labs and
+  // salons, spas, mehndi and makeup artists; the sections below only set the choose screen's picture and the pages it has no template
+  // for. The palette's hue colours the page (always light): teal for a clinic, blush for beauty. The trade's library designs are offered beside it.
+  clinic: [
+    a("clinic-care", "The Practice", "calm and appointment-led: the doctor's name and what they treat, timings with open now, treatments as clear rows, book a time everywhere", "full-bleed", "services gallery about proof",
+      "services:price-list trust:icon-row gallery:mosaic about:overlap-card proof:cards faq:accordion visit:split cta:band footer:minimal", "lagoon light", "Newsreader/DM Sans", "soft airy subtle", "white page, one soft teal, a quiet serif, arches; the person first; no degree, year or result unless the owner wrote it"),
+  ],
+  beauty: [
+    a("beauty-care", "The Practice", "calm and appointment-led: the artist and the services with prices, timings with open now, the studio's photos, book a time everywhere", "full-bleed", "services gallery about proof",
+      "services:price-list trust:icon-row gallery:mosaic about:overlap-card proof:cards faq:accordion visit:split cta:band footer:minimal", "blush light", "Instrument Serif/Inter", "soft airy subtle", "white page, a warm blush, a tall quiet serif, arches; services and prices said plainly; booking is the goal"),
+  ],
   motors: [
     a("motors-showroom", "The Showroom", "the showroom floor: each model large with its name and price, test ride one tap away, few words", "split-frame", "services trust gallery visit",
       "services:category-tabs trust:icon-row gallery:bento proof:star-summary process:steps faq:accordion visit:split cta:band footer:minimal", "slate light", "Space Grotesk/DM Sans", "pill airy subtle", "pale grey page, white cards, black pill buttons; the product photograph leads; trust as the owner's facts only"),

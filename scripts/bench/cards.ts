@@ -54,6 +54,8 @@ const SHOPS: Shop[] = [
   { id: "clinic", name: "TEST Family Clinic", trade: "doctor", family: "Clinic & care", lang: "en", design: "premium", hard: [], products: 4, reviews: 3, person: "Dr. Test Kumar" },
   { id: "dental", name: "TEST दाँतों का क्लिनिक", trade: "dentist", family: "Clinic & care", lang: "hi", design: "premium", hard: ["Hindi"], products: 5, reviews: 3, person: "डॉ. टेस्ट शर्मा" },
   { id: "salon", name: "TEST Glow Beauty Parlour", trade: "salon", family: "Clinic & care", lang: "en", design: "basic", hard: [], products: 8, reviews: 3 },
+  { id: "care-clinic", name: "TEST Care Clinic", trade: "doctor", family: "Clinic & care", lang: "en", design: "fix:clinic-care", hard: ["finished design"], products: 5, reviews: 3, person: "Dr. Test Verma" },
+  { id: "care-salon", name: "TEST रूप ब्यूटी सैलून", trade: "salon", family: "Clinic & care", lang: "hi", design: "fix:beauty-care", hard: ["finished design", "Hindi"], products: 8, reviews: 3 },
   // Learning
   { id: "coaching", name: "TEST Bright Coaching Centre", trade: "coaching", family: "Learning", lang: "en", design: "premium", hard: [], products: 5, reviews: 3 },
   { id: "school", name: "TEST पब्लिक स्कूल", trade: "school", family: "Learning", lang: "hi", design: "premium", hard: ["Hindi", "no reviews"], products: 4, reviews: 0 },
