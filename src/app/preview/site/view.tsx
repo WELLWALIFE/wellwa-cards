@@ -52,7 +52,7 @@ function tapParam(): boolean {
 }
 /** One section's moves, sent by the editor ("preview-bar"): `id` is `sec:<part>` (a whole-page design), `blk:<block id>` (the owner's
  *  own section on a Premium home page) or `hk:<home key>` (the basic website's home). */
-type BarItem = { id: string; label?: string; up: boolean; down: boolean; hide: boolean; hidden?: boolean };
+type BarItem = { id: string; label?: string; up: boolean; down: boolean; hide: boolean; hidden?: boolean; looks?: boolean };
 type PreviewBar = { items: Map<string, BarItem>; hidden: BarItem[] };
 const tellEdit = (key: string, target: unknown) => { try { window.parent.postMessage({ type: "preview-edit", key, target }, window.location.origin); } catch { /* ignore */ } };
 
@@ -288,7 +288,7 @@ function PreviewInner() {
       st.textContent = "[data-pv-chip]{opacity:0;transition:opacity .15s}section:hover>[data-pv-chip],header:hover>[data-pv-chip],footer:hover>[data-pv-chip],[data-pv-chip]:focus-within{opacity:1}@media (hover:none){[data-pv-chip]{opacity:1}}[data-pv-chip] button:disabled{opacity:.35;cursor:default}[data-pv-chip] button+button{border-left:1px solid rgba(255,255,255,.22)}";
       document.head.appendChild(st);
     }
-    const act = (id: string, a: "up" | "down" | "hide" | "show") => { try { window.parent.postMessage({ type: "preview-act", key, id, act: a }, window.location.origin); } catch { /* ignore */ } };
+    const act = (id: string, a: "up" | "down" | "hide" | "show" | "look+" | "look-") => { try { window.parent.postMessage({ type: "preview-act", key, id, act: a }, window.location.origin); } catch { /* ignore */ } };
     const add = () => {
       const secs = Array.from(document.querySelectorAll<HTMLElement>("section, header, footer")).filter((el) => !el.parentElement?.closest("section") && el.offsetHeight > 120);
       secs.forEach((el, i) => {
@@ -321,6 +321,13 @@ function PreviewInner() {
           mk("↑", "Move up / ऊपर", item.up ? () => act(item.id, "up") : null);
           mk("↓", "Move down / नीचे", item.down ? () => act(item.id, "down") : null);
           if (item.hide) mk("👁", "Hide / छिपाएँ", () => act(item.id, "hide"));
+        }
+        // Round 4: ‹ 🎨 › — the previous / next look of this part, drawn at once (Undo brings the old one back).
+        const part = el.tagName === "HEADER" ? "header" : el.dataset.sec ?? "";
+        const look = part ? bar?.items.get(`part:${part}`) : undefined;
+        if (look?.looks) {
+          mk("‹", "Previous look / पिछला रूप", () => act(look.id, "look-"));
+          mk("🎨 ›", "Next look / अगला रूप", () => act(look.id, "look+"));
         }
         el.appendChild(box);
       });

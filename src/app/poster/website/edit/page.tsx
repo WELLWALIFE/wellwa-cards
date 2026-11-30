@@ -707,7 +707,6 @@ export default function WebsiteEditPage() {
             <p className="text-sm font-semibold">{hi ? L.name[1] : L.name[0]}</p>
             <div className="mt-2 grid grid-cols-3 gap-2">
               {SHOWROOM_PARTS[k].map((id) => (
-                // eslint-disable-next-line react-hooks/refs -- the pick runs on the tap, never while drawing
                 <button key={id} type="button" onClick={() => setShowroomPart(k, id)} aria-pressed={cur === id}
                   className={`rounded-xl border p-1.5 text-left transition ${cur === id ? "border-brand bg-brand-soft/50 ring-2 ring-brand/30" : "border-border bg-surface hover:border-brand/50"}`}>
                   <ShowroomSketch part={k} id={id} />
@@ -781,6 +780,13 @@ export default function WebsiteEditPage() {
     setCard({ ...card, ...(onHome ? { site: { ...(card.site ?? { enabled: true }), homeOwnOrder: true } as Card["site"] } : {}), pages: card.pages.map((p) => (p === hp ? { ...hp, blocks } : p)) }); setDirty(true);
   }
   const pickHero = (id: string) => { remember("hero", String(adv?.hero ?? "")); setAdv({ hero: id }); };
+  /** The looks a section may take, in the order the picker offers them (round 4: ‹ 🎨 › on the page goes through these): the same
+   *  rule as the picker — what this business can show, not another trade's layouts. */
+  const looksFor = (k: SectionKey, cur: string): string[] => {
+    const all: readonly string[] = k === "hero" ? HERO_IDS : (VARIANT_IDS as Record<string, readonly string[]>)[k] ?? [];
+    const trade = card ? groupOfCard(card) : "general";
+    return all.filter((id) => id === cur || ((mixAllow(k, id) || mixSeen.has(`${k}:${id}`)) && tradeAllows(trade, k, id)));
+  };
   /** The designs of one section, the way a professional editor offers them (owner, 24 Nov 2026: "har category me alag ho sakti hai"):
    *  first the ones the business's own 12 designs use ("Recommended for your business"), the rest folded under "More designs", and the
    *  few made for another kind of business (a menu, a rate list, plans) left out unless one is in use. A design that needs more (a banner
@@ -878,7 +884,7 @@ export default function WebsiteEditPage() {
      button, upar le jana, neeche le jana"): the window shows ✏️ ⬆️ ⬇️ 👁️ on each home section. What each may do comes from the same
      lists as the right side's "top to bottom", and a tap there changes the same order / hidden list here (Undo, Draft, Save as always). */
   const barOnHome = !!card && curSlug === homeSlugOf(card);
-  type BarRow = { id: string; label: string; up: boolean; down: boolean; hide: boolean; hidden?: boolean };
+  type BarRow = { id: string; label: string; up: boolean; down: boolean; hide: boolean; hidden?: boolean; /** ‹ 🎨 › other looks (round 4). */ looks?: boolean };
   const visibleMoves = <T,>(list: T[], off: (x: T) => boolean, idOf: (x: T) => string, labelOf: (x: T) => string): BarRow[] => {
     const vis = list.filter((x) => !off(x));
     return list.map((x) => { const v = vis.indexOf(x); return { id: idOf(x), label: labelOf(x), up: v > 0, down: v >= 0 && v < vis.length - 1, hide: true, ...(off(x) ? { hidden: true } : {}) }; });
@@ -890,6 +896,13 @@ export default function WebsiteEditPage() {
       return [...own.map((r, i) => ({ id: `blk:${r.blk}`, label: r.name, up: i > 0, down: i < own.length - 1, hide: true })), ...hiddenHome.map((x) => ({ id: `blk:${x.id}`, label: x.name, up: false, down: false, hide: false, hidden: true }))];
     })()
     : visibleMoves(sections, (s) => hiddenSections.has(s.key), (s) => `hk:${s.key}`, (s) => sectionLabel(s, hi ? "hi" : "en"));
+  // Round 4: the parts that can take another look from the page (‹ 🎨 ›): a Premium home's design sections, the Showroom's header,
+  // banner and models. Sent with the moves; the window joins them to the section by its part (data-sec).
+  const lookRows: BarRow[] = !card || !barOnHome || !adv ? []
+    : showroomDesign ? (Object.keys(SHOWROOM_PARTS) as ShowroomPartKey[]).map((k) => ({ id: `part:${k}`, label: k, up: false, down: false, hide: false, looks: true }))
+    : storeDesign ? []
+    : advRows.filter((r) => looksFor(r.key, r.key === "hero" ? String(adv.hero ?? "") : (adv.sections as Record<string, string> | undefined)?.[r.key] ?? VARIANT_IDS[r.key][0]).length > 1)
+      .map((r) => ({ id: `part:${r.key}`, label: r.name, up: false, down: false, hide: false, looks: true }));
   /** A key moved past its visible neighbour (hidden ones in between do not take a tap each). */
   const moveVisible = <T,>(list: T[], item: T, dir: -1 | 1, off: (x: T) => boolean): T[] | null => {
     const vis = list.filter((x) => !off(x) || x === item); const a = vis.indexOf(item), b = a + dir;
@@ -897,9 +910,27 @@ export default function WebsiteEditPage() {
     const rest = list.filter((x) => x !== item); rest.splice(rest.indexOf(vis[b]) + (dir < 0 ? 0 : 1), 0, item);
     return rest;
   };
-  function barAct(id: string, act: "up" | "down" | "hide" | "show") {
+  function barAct(id: string, act: "up" | "down" | "hide" | "show" | "look+" | "look-") {
     if (!card) return;
     const at = id.indexOf(":"), kind = id.slice(0, at), k = id.slice(at + 1);
+    // Round 4: the next / previous look of a part, the way the picker would set it (Undo brings the old one back).
+    if (kind === "part" && (act === "look+" || act === "look-") && adv) {
+      const step = act === "look+" ? 1 : -1;
+      if (showroomDesign && (Object.keys(SHOWROOM_PARTS) as string[]).includes(k)) {
+        const pk = k as ShowroomPartKey, list = SHOWROOM_PARTS[pk] as readonly string[];
+        const cur = (srParts as Record<string, string | undefined>)[pk] ?? list[0];
+        setShowroomPart(pk, list[(list.indexOf(cur) + step + list.length) % list.length]);
+        return;
+      }
+      const sk = k as SectionKey;
+      const cur = sk === "hero" ? String(adv.hero ?? "") : (adv.sections as Record<string, string> | undefined)?.[sk] ?? VARIANT_IDS[sk]?.[0] ?? "";
+      const list = looksFor(sk, cur);
+      if (list.length < 2) return;
+      const next = list[(list.indexOf(cur) + step + list.length) % list.length];
+      if (sk === "hero") pickHero(next); else setAdvSection(sk, next);
+      return;
+    }
+    if (act === "look+" || act === "look-") return;
     const dir = act === "up" ? -1 : 1;
     if (kind === "sec") {
       const key = k as (typeof srList)[number];
@@ -914,7 +945,7 @@ export default function WebsiteEditPage() {
       if (l) { focus({ text: secText(k) }); setHome({ order: l }); }
     }
   }
-  const barSig = JSON.stringify(barRows);
+  const barSig = JSON.stringify([...barRows, ...lookRows]);
   const barSent = useRef(barSig);
   useEffect(() => { barSent.current = barSig; sendBar(frame.current, barSig); }, [barSig]);
   const barActRef = useRef(barAct);
@@ -985,7 +1016,7 @@ export default function WebsiteEditPage() {
       if (d.type === "preview-text" && typeof d.slot === "string" && typeof d.text === "string") { slotTextRef.current(d.slot, d.text.slice(0, 4000), d.page, d.blockId); return; }
       if (d.type === "preview-photo" && typeof d.slot === "string") { slotPhotoRef.current(d.slot, d.page, d.blockId); return; }
       if (d.type === "preview-ai" && typeof d.slot === "string") { slotAiOpenRef.current(d.slot, typeof d.text === "string" ? d.text.slice(0, 2000) : "", d.page, d.blockId); return; }
-      if (d.type === "preview-act" && typeof d.id === "string" && (d.act === "up" || d.act === "down" || d.act === "hide" || d.act === "show")) barActRef.current(d.id, d.act);
+      if (d.type === "preview-act" && typeof d.id === "string" && (d.act === "up" || d.act === "down" || d.act === "hide" || d.act === "show" || d.act === "look+" || d.act === "look-")) barActRef.current(d.id, d.act);
     };
     window.addEventListener("message", on);
     return () => window.removeEventListener("message", on);
