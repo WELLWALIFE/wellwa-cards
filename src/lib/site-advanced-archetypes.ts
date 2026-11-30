@@ -1050,6 +1050,29 @@ const FIXED: Record<string, Archetype[]> = {
     a("dining-kitchen", "The Kitchen", "appetite first: one big photograph, open now, the dishes people come for as large photos, then the printed menu and a WhatsApp order", "full-bleed", "services gallery about proof",
       "services:price-list trust:icon-row gallery:mosaic about:overlap-card proof:cards faq:accordion visit:split cta:band footer:minimal", "saffron light", "Fraunces/DM Sans", "soft airy subtle", "cream paper, deep brown ink, one chilli-red accent; the dish and the room; walk-in, takeaway or delivery said plainly"),
   ],
+  // The Campus (roadmap Phase 6): drawn whole by campus.tsx (isCampus: "|fix:<group>-campus") for coaching and tuition, schools, play
+  // schools, colleges, gyms and yoga; the sections below only set the choose screen's picture and the pages it has no template for.
+  // The trade's library designs are offered beside it. Results, ranks and counts only as the owner wrote them.
+  coaching: [
+    a("coaching-campus", "The Campus", "enrolment first: a bold headline on deep indigo, book a demo class one tap away, the courses and batches as cards with fees, timings and how to join", "split-frame", "services process about proof",
+      "services:price-list trust:icon-row gallery:mosaic about:overlap-card proof:cards faq:accordion visit:split cta:band footer:minimal", "indigo light", "Bricolage Grotesque/Mukta", "soft airy subtle", "deep indigo and one sun-yellow accent; bold type and clear blocks; fees and batch timings as written; results only as told"),
+  ],
+  school: [
+    a("school-campus", "The Campus", "admissions first: a bold headline on deep indigo, book a school visit, the classes as cards with fees, the day's timings and how admission works", "split-frame", "services process about gallery",
+      "services:price-list trust:icon-row gallery:mosaic about:overlap-card proof:cards faq:accordion visit:split cta:band footer:minimal", "indigo light", "Bricolage Grotesque/Mukta", "soft airy subtle", "deep indigo and one sun-yellow accent; classrooms and the ground in photos; the principal's word; parents' questions answered"),
+  ],
+  playschool: [
+    a("playschool-campus", "The Campus", "for parents: a bold headline, book a visit, the programmes by age with fees and timings, how admission works, the rooms in photos", "split-frame", "services process gallery about",
+      "services:price-list trust:icon-row gallery:mosaic about:overlap-card proof:cards faq:accordion visit:split cta:band footer:minimal", "indigo light", "Bricolage Grotesque/Mukta", "soft airy subtle", "deep indigo and one sun-yellow accent; warm and clear; fees and timings said openly"),
+  ],
+  college: [
+    a("college-campus", "The Campus", "a bold headline on deep indigo, book a campus visit, the courses as cards with fees and eligibility, admission steps, campus life", "split-frame", "services process about gallery",
+      "services:price-list trust:icon-row gallery:mosaic about:overlap-card proof:cards faq:accordion visit:split cta:band footer:minimal", "indigo light", "Bricolage Grotesque/Mukta", "soft airy subtle", "deep indigo and one sun-yellow accent; confident and young; placements only as told"),
+  ],
+  fitness: [
+    a("fitness-campus", "The Campus", "start today: a bold headline on deep indigo, book a trial session, the plans and batches as cards with fees, timings, the gym floor in photos", "split-frame", "services process gallery proof",
+      "services:price-list trust:icon-row gallery:mosaic about:overlap-card proof:cards faq:accordion visit:split cta:band footer:minimal", "indigo light", "Bricolage Grotesque/Mukta", "soft airy subtle", "deep indigo and one sun-yellow accent; energetic, bold type; plans and batch timings plain; no before-after claims"),
+  ],
   motors: [
     a("motors-showroom", "The Showroom", "the showroom floor: each model large with its name and price, test ride one tap away, few words", "split-frame", "services trust gallery visit",
       "services:category-tabs trust:icon-row gallery:bento proof:star-summary process:steps faq:accordion visit:split cta:band footer:minimal", "slate light", "Space Grotesk/DM Sans", "pill airy subtle", "pale grey page, white cards, black pill buttons; the product photograph leads; trust as the owner's facts only"),

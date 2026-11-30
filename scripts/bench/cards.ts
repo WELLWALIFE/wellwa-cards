@@ -58,6 +58,8 @@ const SHOPS: Shop[] = [
   { id: "coaching", name: "TEST Bright Coaching Centre", trade: "coaching", family: "Learning", lang: "en", design: "premium", hard: [], products: 5, reviews: 3 },
   { id: "school", name: "TEST पब्लिक स्कूल", trade: "school", family: "Learning", lang: "hi", design: "premium", hard: ["Hindi", "no reviews"], products: 4, reviews: 0 },
   { id: "gym", name: "TEST Iron Fitness Gym", trade: "gym", family: "Learning", lang: "en", design: "premium", hard: [], products: 5, reviews: 3 },
+  { id: "campus-coaching", name: "TEST Bright Minds Coaching", trade: "coaching", family: "Learning", lang: "en", design: "fix:coaching-campus", hard: ["finished design", "6 courses"], products: 6, reviews: 3 },
+  { id: "campus-school", name: "TEST आदर्श विद्या मंदिर", trade: "school", family: "Learning", lang: "hi", design: "fix:school-campus", hard: ["finished design", "Hindi", "no reviews"], products: 5, reviews: 0 },
   // Services
   { id: "ac-repair", name: "TEST Cool AC & Electric Repair", trade: "electrician", family: "Services", lang: "en", design: "premium", hard: ["no photos"], products: 6, photos: 0, banner: "none", reviews: 3 },
   { id: "interior", name: "TEST Space Interiors", trade: "interior", family: "Services", lang: "en", design: "premium", hard: [], products: 5, photos: 10, reviews: 3 },
