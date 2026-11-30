@@ -182,15 +182,24 @@ function Home({ s }: { s: S }) {
   const bandImg = fresh[0] ?? pool[3] ?? pool[0];
   const trialImg = c.about?.image ?? fresh[1] ?? pool[4] ?? pool[1];
   const occFresh = fresh.filter((u) => u !== bandImg && u !== trialImg);
-  const occPool = occFresh.length >= occ.length ? occFresh : pool;
+  // The occasion tiles show the shop's own photos, not its products again (the shelves show those): three tiles when there are only
+  // three to five of them, the old sharing only when there are fewer (engine test bench, 30 Nov 2026).
+  const productPics = new Set(shop.flatMap((i) => imgsOf(i)));
+  const occOwn = occFresh.filter((u) => !productPics.has(u));
+  const occShow = occOwn.length >= occ.length ? occ : occOwn.length >= 3 ? OCCASIONS.slice(3) : occ;
+  const occPool = occOwn.length >= occShow.length ? occOwn : occFresh.length >= occShow.length ? occFresh : pool;
+  // The home strip of categories: real categories; without them, items the bestsellers below do not already show (a shop of a few
+  // pieces got the same photos twice in a row) — none when there are too few. The collection page's chips keep `cats`.
+  const bestN = shop.length >= 10 ? 10 : shop.length >= 6 ? 6 : Math.min(4, shop.length);
+  const homeCats = cats.some((k) => k.it && k.label !== k.it.item.name) ? cats : shop.slice(bestN, bestN + 6).map((it) => ({ label: it.item.name, it, slug: it.slug }));
   const slide = slides[at] ? at : 0;
   // The sections under the banner in the owner's order, the hidden ones left out (editor → Sections, 30 Nov 2026).
   const parts = s.parts ?? {};
   const hide = new Set(parts.hide ?? []);
   const draw = {
-    cats: (cats.length >= 3 && <section className="s1-sec"><div className="s1-wrap s1-cats">{cats.slice(0, 6).map((k, i) => (
+    cats: (homeCats.length >= 3 && <section className="s1-sec"><div className="s1-wrap s1-cats">{homeCats.slice(0, 6).map((k, i) => (
         <a key={i} className="s1-cat" href={k.slug ? x.hrefFor(k.slug) : catHref} onClick={go(k.slug ?? s.cat?.slug)}><div className="s1-arch"><Pic src={imgsOf(k.it)[0]} ratio="4/5" sizes="200px" name={k.label} slot={`cat.${i + 1}.photo`} /></div><span data-slot={`cat.${i + 1}.name`}>{x.t(k.label)}</span></a>))}</div></section>),
-    occasions: (occ.length > 0 && <section className="s1-sec"><h2 className="s1-st" data-slot="occasions.title">{x.ui("Wedding occasion wardrobe", "शादी के हर मौके के लिए")}</h2><div className="s1-wrap s1-occ">{occ.map(([en, hi], i) => (
+    occasions: (occShow.length > 0 && <section className="s1-sec"><h2 className="s1-st" data-slot="occasions.title">{x.ui("Wedding occasion wardrobe", "शादी के हर मौके के लिए")}</h2><div className="s1-wrap s1-occ">{occShow.map(([en, hi], i) => (
         <a key={en} className="s1-jh" href={catHref} onClick={toCat}><span className="s1-marigold" aria-hidden="true" /><Pic src={occPool[i % occPool.length]} ratio="4/5" sizes="(min-width:1024px) 30vw, 50vw" name={en} slot={`occasion.${i + 1}.photo`} /><b data-slot={`occasion.${i + 1}.name`}>{x.ui(en, hi)}</b></a>))}</div></section>),
     arrived: (bandImg && <section className="s1-sec"><div className="s1-wrap"><a className="s1-band" href={catHref} onClick={toCat}><Pic src={bandImg} ratio="3/1" sizes="100vw" name={c.name} slot="cta.photo" />
         <div className="s1-band-txt"><p className="s1-script" data-slot="cta.kicker">{x.ui("Just arrived", "अभी-अभी आया")}</p><h2 data-slot="cta.title">{c.offer ? x.t(c.offer.title || c.offer.text) : x.ui("The New Collection", "नया कलेक्शन")}</h2><span className="s1-btn s1-btn-light" data-slot="cta.action">{x.ui("Shop now", "अभी देखें")}</span></div></a></div></section>),
@@ -380,6 +389,10 @@ function StudioFooter({ s }: { s: S }) {
 function StudioHome({ s }: { s: S }) {
   const { c, x, go, card, shop } = s;
   const pool = [c.hm.photo?.src, ...c.gallery.map((g) => g.url), ...c.photos].filter((u): u is string => !!u).filter((u, i, a) => a.indexOf(u) === i);
+  // The lookbook shows the photos the banner and the story do not (engine test bench, 30 Nov 2026: the shop photo three times on the
+  // studio page) — while at least three are left; else all of them as before.
+  const lookOwn = pool.filter((u) => u !== pool[0] && u !== (c.about?.image ?? pool[1]));
+  const look = lookOwn.length >= 3 ? lookOwn : pool;
   const headline = x.t(c.hm.headline); const hw = headline.split(" "); const cut = Math.ceil(hw.length / 2);
   const catHref = s.cat?.href ?? "#"; const toCat = go(s.cat?.slug);
   const bookWa = s.wa(x.ui("Hi, I'd like to book an appointment", "नमस्ते, मुझे अपॉइंटमेंट बुक करना है"));
@@ -430,7 +443,7 @@ function StudioHome({ s }: { s: S }) {
         <div className="s1-wrap s2-points" data-n={points.length}>{points.map((p, i) => <div key={i}><i>✦</i><h3 data-slot={c.steps.length >= 2 ? `step.${i + 1}.name` : `trust.${i + 1}.item`}>{x.t(p.t)}</h3>{p.d && <p data-slot={`step.${i + 1}.text`}>{x.t(p.d)}</p>}</div>)}</div></section>}
 
       {pool.length >= 3 && <section className="s2-sec s2-alt"><div className="s2-head"><p className="s2-ey" data-slot="gallery.kicker">{x.ui("Lookbook", "लुकबुक")}</p><h2 data-slot="gallery.title">{x.ui("A Glimpse of Our World", "हमारी दुनिया की एक झलक")}</h2></div>
-        <div className="s1-wrap s2-look">{pool.slice(0, 6).map((u, i) => <button key={i} type="button" className={`s2-look-i s2-l${i}`} onClick={() => x.zoom(pool, i, c.name)} aria-label={x.ui("View photo", "फ़ोटो देखें")}><Photo src={u} alt="" sizes="(min-width:1024px) 33vw, 50vw" slot={`gallery.${i + 1}.photo`} /></button>)}</div>
+        <div className="s1-wrap s2-look">{look.slice(0, 6).map((u, i) => <button key={i} type="button" className={`s2-look-i s2-l${i}`} onClick={() => x.zoom(look, i, c.name)} aria-label={x.ui("View photo", "फ़ोटो देखें")}><Photo src={u} alt="" sizes="(min-width:1024px) 33vw, 50vw" slot={`gallery.${i + 1}.photo`} /></button>)}</div>
         {ig && <div className="s1-center"><a className="s2-btn s2-btn-line" data-slot={`contact.${card.links.indexOf(ig) + 1}.link`} href={ig.value.startsWith("http") ? ig.value : `https://instagram.com/${ig.value.replace(/^@/, "")}`} target="_blank" rel="noreferrer">{x.ui("View on Instagram", "Instagram पर देखें")}</a></div>}</section>}
 
       {revs.length > 0 && <section className="s2-sec"><div className="s2-head"><p className="s2-ey" data-slot="proof.kicker">{x.ui("Client love", "ग्राहकों का प्यार")}</p><h2 data-slot="proof.title">{x.ui("What Our Clients Say", "हमारे ग्राहक क्या कहते हैं")}</h2></div>
