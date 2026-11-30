@@ -115,3 +115,19 @@ test("depth: sample reviews and sample products do not count; a map link alone i
   assert.ok(parts.includes("reviews"));
   assert.equal(parts.filter((p) => p === "where").length, 1, "only the hours are missing");
 });
+
+test("describeChanges names what came after a version, in the owner's words, at most four", () => {
+  const a = { site: { hero: { headline: "Old", sub: "x", imageUrl: "/a.jpg" }, advanced: { seed: "s", parts: { order: ["a", "b"] } } }, pages: [{ slug: "home", label: "Home", blocks: [{ id: "p", kind: "product", title: "P", items: [{ name: "A", price: "10" }] }] }], links: [] };
+  const b = JSON.parse(JSON.stringify(a));
+  assert.deepEqual(v.describeChanges(a, b), [], "nothing changed, nothing said");
+  b.site.hero.headline = "New";
+  b.site.advanced.parts.order = ["b", "a"];
+  b.pages[0].blocks[0].items[0].price = "12";
+  const names = v.describeChanges(a, b).map((x) => x.en);
+  assert.deepEqual(names, ["Banner words", "Sections moved / hidden", "Products / prices"]);
+  assert.ok(v.describeChanges(a, b).every((x) => x.hi), "each has its Hindi words");
+  const c = JSON.parse(JSON.stringify(a)); c.site.hero.ctaLabel = "Book"; c.site.extra = 1;
+  assert.deepEqual(v.describeChanges(a, c).map((x) => x.en), ["Banner words"]);
+  const d = JSON.parse(JSON.stringify(a)); d.site.someFlag = true;
+  assert.deepEqual(v.describeChanges(a, d).map((x) => x.en), ["Words and settings"], "something else: one plain line");
+});

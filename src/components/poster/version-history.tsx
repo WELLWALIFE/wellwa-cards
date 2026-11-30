@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import { History, LoaderCircle, RotateCcw, X } from "lucide-react";
 import { api } from "@/lib/poster-client";
 
-type V = { id: number; savedAt: string; pages: number; items: number; design: string; headline: string };
+type V = { id: number; savedAt: string; pages: number; items: number; design: string; headline: string; /** What came after this version (lib/card-versions.ts describeChanges). */ changes?: { en: string; hi: string }[] };
 
 function when(iso: string, hi: boolean): string {
   const d = new Date(iso);
@@ -67,6 +67,7 @@ export function VersionHistory({ cardId, hi, onRestored, disabled, className }: 
                 <div className="flex items-center gap-2">
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold">{when(v.savedAt, hi)}</p>
+                    {!!v.changes?.length && <p className="text-[12px] text-ink">{T("Changed after this: ", "इसके बाद बदला: ")}<b>{v.changes.map((c) => (hi ? c.hi : c.en)).join(" · ")}</b></p>}
                     <p className="truncate text-[11px] text-muted">{[v.headline && `“${v.headline}”`, v.design, T(`${v.pages} pages`, `${v.pages} pages`), T(`${v.items} items`, `${v.items} items`)].filter(Boolean).join(" · ")}</p>
                   </div>
                   {sure === v.id ? (

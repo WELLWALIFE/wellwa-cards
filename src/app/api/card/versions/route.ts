@@ -11,7 +11,7 @@ import { rateLimited } from "@/lib/api-security";
 import { restAsService, userFromRequest } from "@/lib/poster-server";
 import { myCard } from "@/lib/site-server";
 import { isDemoAccount } from "@/lib/site-ready-server";
-import { restoreData, versionSummary } from "@/lib/card-versions";
+import { describeChanges, restoreData, versionSummary } from "@/lib/card-versions";
 import type { Card } from "@/lib/types";
 
 type Row = { id: number; saved_at: string; data: Card };
@@ -24,7 +24,9 @@ export async function GET(req: Request) {
   if (!card) return NextResponse.json({ versions: [] });
   const r = await restAsService<Row[]>(`card_versions?card_id=eq.${card.id}&order=saved_at.desc&limit=40&select=id,saved_at,data`);
   if (!r.ok) return NextResponse.json({ versions: [], missing: r.status === 404 || /card_versions/.test(r.text) });
-  return NextResponse.json({ versions: (r.data ?? []).map((v) => ({ id: v.id, savedAt: v.saved_at, ...versionSummary(v.data) })) });
+  // Each version says what came after it: compared with the next newer state (the next version, or the card as it is now).
+  const rows = r.data ?? [];
+  return NextResponse.json({ versions: rows.map((v, i) => ({ id: v.id, savedAt: v.saved_at, ...versionSummary(v.data), changes: describeChanges(v.data, i === 0 ? (card.data as Card) : rows[i - 1].data) })) });
 }
 
 export async function POST(req: Request) {
