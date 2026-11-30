@@ -69,6 +69,8 @@ const SHOPS: Shop[] = [
   // Personal brand
   { id: "leader", name: "TEST सरपंच जी", trade: "political", family: "Personal brand", lang: "hi", design: "premium", hard: ["Hindi"], products: 0, reviews: 0, person: "टेस्ट सिंह" },
   { id: "yoga-trainer", name: "TEST Yoga with Asha", trade: "teacher", family: "Personal brand", lang: "en", design: "premium", hard: [], products: 4, reviews: 2, person: "Asha (TEST)" },
+  { id: "profile-leader", name: "TEST ग्राम पंचायत सरपंच", trade: "political", family: "Personal brand", lang: "hi", design: "fix:leader-profile", hard: ["finished design", "Hindi", "no products", "no reviews"], products: 0, reviews: 0, person: "टेस्ट सिंह" },
+  { id: "profile-ngo", name: "TEST Seva Foundation", trade: "ngo", family: "Personal brand", lang: "en", design: "fix:community-profile", hard: ["finished design"], products: 0, reviews: 2 },
 ];
 
 type Sample = { products?: { name: string; price?: string; mrp?: string; features?: string[]; photo?: string; category?: string }[] };

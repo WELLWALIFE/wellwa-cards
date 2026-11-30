@@ -285,13 +285,16 @@ export const SHOWROOM_SECTIONS = ["quick", "models", "why", "gallery", "reviews"
 export const STORE_SECTIONS = ["cats", "occasions", "arrived", "budgets", "trial", "reviews", "bestsellers", "about"] as const;
 /** The Kitchen's home sections (food.tsx: sweets, bakery, restaurant, dhaba, cafe), the same way. */
 export const FOOD_SECTIONS = ["order", "signature", "menu", "kitchen", "about", "reviews", "visit", "faq", "talk"] as const;
-export type ShowroomSection = (typeof SHOWROOM_SECTIONS)[number] | (typeof STORE_SECTIONS)[number] | (typeof FOOD_SECTIONS)[number];
-const ALL_WHOLE = [...new Set<string>([...SHOWROOM_SECTIONS, ...STORE_SECTIONS, ...FOOD_SECTIONS])];
+/** The Profile's home sections (profile.tsx: a leader, sarpanch or councillor; a temple, NGO, samaj or club), the same way. */
+export const PROFILE_SECTIONS = ["profile-reach", "profile-work", "profile-news", "profile-moments", "about", "profile-points", "reviews", "visit", "faq", "talk"] as const;
+export type ShowroomSection = (typeof SHOWROOM_SECTIONS)[number] | (typeof STORE_SECTIONS)[number] | (typeof FOOD_SECTIONS)[number] | (typeof PROFILE_SECTIONS)[number];
+const ALL_WHOLE = [...new Set<string>([...SHOWROOM_SECTIONS, ...STORE_SECTIONS, ...FOOD_SECTIONS, ...PROFILE_SECTIONS])];
 /** Which whole-page design a seed draws ("|fix:<id>"): its home sections, or null for a library design. */
 export function wholeSections(seed: unknown): readonly ShowroomSection[] | null {
   if (typeof seed !== "string") return null;
   if (/\|fix:[a-z]+-showroom\b/.test(seed)) return SHOWROOM_SECTIONS;
   if (/\|fix:[a-z]+-kitchen\b/.test(seed)) return FOOD_SECTIONS;
+  if (/\|fix:[a-z]+-profile\b/.test(seed)) return PROFILE_SECTIONS;
   if (/\|fix:bridal-(couture-house|lookbook)\b/.test(seed)) return STORE_SECTIONS;
   return null;
 }
@@ -328,6 +331,11 @@ export const SHOWROOM_SECTION_LABELS: Record<ShowroomSection, [string, string, s
   signature: ["Most loved dishes (photos)", "सबसे पसंदीदा (फ़ोटो)", "products"],
   menu: ["Menu and prices", "मेन्यू और दाम", "products"],
   kitchen: ["Photos of the food and place", "खाने और जगह की फ़ोटो", "photos"],
+  "profile-reach": ["Ways to reach (buttons)", "संपर्क के तरीके (बटन)", "you"],
+  "profile-work": ["The work / causes", "काम / सेवा के विषय", "products"],
+  "profile-news": ["Latest updates", "ताज़ा अपडेट", "photos"],
+  "profile-moments": ["Photo story of events", "कार्यक्रमों की फ़ोटो", "photos"],
+  "profile-points": ["What we stand for (points)", "हमारी बातें (पॉइंट)", "details"],
 };
 /** The editor's words for each part and each choice: [English, Hindi]. */
 export const SHOWROOM_PART_LABELS: Record<ShowroomPartKey, { name: [string, string]; opts: Record<string, [string, string]> }> = {
