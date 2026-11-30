@@ -43,11 +43,15 @@ import { shotsOf } from "@/components/site-adv/page-more";
 import { STORE1_CSS, Store1, isStore1, isStore2 } from "@/components/site-adv/store1";
 import { SHOWROOM_CSS, Showroom, isShowroom } from "@/components/site-adv/showroom";
 import { KITCHEN_CSS, KitchenSite, isKitchen } from "@/components/site-adv/food";
+import { PROFILE_CSS, ProfileSite, isProfile, profileAccent } from "@/components/site-adv/profile";
 import { CARE_CSS, CareSite, isCare } from "@/components/site-adv/care";
 import { ESTATE_CSS, EstateSite, isEstate } from "@/components/site-adv/estate";
 
 /** The whole-page designs, first match wins: test on the spec's seed mark, the renderer, its CSS, the install-app accent. */
-const WHOLE_DESIGNS: { is: (spec: AdvancedSpec) => boolean; Site: typeof Showroom; css: string; accent: string }[] = [
+/** What every whole-page design is handed (the Profile also draws the owner's latest updates). */
+type WholeProps = Parameters<typeof Showroom>[0] & Pick<Parameters<typeof ProfileSite>[0], "updates">;
+const WHOLE_DESIGNS: { is: (spec: AdvancedSpec) => boolean; Site: (p: WholeProps) => React.ReactNode; css: string; accent: string | ((card: Card) => string) }[] = [
+  { is: isProfile, Site: ProfileSite, css: PROFILE_CSS, accent: profileAccent },
   { is: isCare, Site: CareSite, css: CARE_CSS, accent: "#0f6f74" },
   { is: isEstate, Site: EstateSite, css: ESTATE_CSS, accent: "#1f4a3c" },
   { is: isCampus, Site: CampusSite, css: CAMPUS_CSS, accent: "#23268f" },
@@ -263,7 +267,7 @@ export function AdvancedSite({ card, spec: rawSpec, qr, brand, shareUrl, free = 
   // The whole-page designs (Phase 6 of docs/website-engine-roadmap.md): each draws its own header, home and footer; the other pages
   // keep the advanced page bodies inside its shell. One row each — the Showroom (showroom.tsx, motors), the Kitchen (food.tsx: sweets,
   // bakery, restaurant, dhaba, cafe), the Practice (care.tsx: clinic, dentist, ayurveda, lab, salon, spa), the Address (estate.tsx:
-  // real estate, builders, hotels, lodges, homestays), the Campus (campus.tsx: coaching, school, play school, college, gym, yoga), the Desk (desk.tsx: home services, CA, IT, creative, travel).
+  // real estate, builders, hotels, lodges, homestays), the Campus (campus.tsx: coaching, school, play school, college, gym, yoga), the Desk (desk.tsx: home services, CA, IT, creative, travel), the Profile (profile.tsx: leader, temple, NGO, samaj).
   const wholeDesign = WHOLE_DESIGNS.find((w) => w.is(spec));
   if (wholeDesign) {
     const Whole = wholeDesign.Site;
@@ -272,9 +276,9 @@ export function AdvancedSite({ card, spec: rawSpec, qr, brand, shareUrl, free = 
         <style dangerouslySetInnerHTML={{ __html: `${SMART_CSS}${HERO_CSS}.site[data-adv]{${advancedVars(card, spec)}}${ADV_BASE_CSS}${PAGES_CSS}${VARIANT_CSS}${INSTALL_APP_CSS}${wholeDesign.css}${BOOK_CSS}` }} />
         <div ref={rootRef} lang={L.lang} className="site min-h-screen flex flex-col" data-adv="" data-motion={spec.motion} data-shape={spec.shape} data-density={spec.density} data-page={route.kind === "page" ? route.entry.role : route.kind}>
           <NoticeBar card={card} hi={hi} />
-          <Whole card={card} c={c} x={x} items={items} route={route} open={open} logo={logo} lang={lang} parts={spec.parts}
+          <Whole card={card} c={c} x={x} items={items} route={route} open={open} logo={logo} lang={lang} parts={spec.parts} updates={updates}
             fallback={route.kind === "home" ? null : <AdvPageBody route={route} {...bodyProps} />} />
-          {linkBase !== undefined && !free && premiumOn(card) && <InstallSiteApp name={t(c.name)} hi={hi} accent={wholeDesign.accent} onTrack={(k) => track(k)} />}
+          {linkBase !== undefined && !free && premiumOn(card) && <InstallSiteApp name={t(c.name)} hi={hi} accent={typeof wholeDesign.accent === "function" ? wholeDesign.accent(card) : wholeDesign.accent} onTrack={(k) => track(k)} />}
           {zoom && <ImageLightbox videos={galleryVideos(card)} images={zoom.images} index={zoom.i} onIndex={(i) => setZoom({ ...zoom, i })} onClose={() => setZoom(null)} alt={zoom.alt} />}
           {card.popup?.enabled && linkBase !== undefined && <WelcomePopup card={card} theme={theme} active={isHome ? "home" : slug} />}
           {linkBase !== undefined && <NoticePopup card={card} theme={theme} active={isHome ? "home" : slug} hi={hi} />}

@@ -1122,6 +1122,17 @@ const FIXED: Record<string, Archetype[]> = {
     a("travel-desk", "The Desk", "the travel desk: trips and tickets as a list with the fare only when told, how a booking goes, WhatsApp for a plan", "split-frame", "services trust process proof",
       "services:price-list trust:icon-row gallery:mosaic about:overlap-card proof:cards faq:accordion visit:split cta:band footer:minimal", "teal light", "Bricolage Grotesque/Inter", "sharp compact subtle", "dark ink, one amber working colour, a fine grid; no fares, dates or inclusions beyond the owner's"),
   ],
+  // The Profile (roadmap Phase 6, personal brand): drawn whole by profile.tsx (isProfile: "|fix:<group>-profile") for a leader,
+  // sarpanch or councillor and for a temple, NGO, samaj or club; the sections below only set the choose screen's picture and the
+  // pages it has no template for. The trade's library designs are offered beside it.
+  leader: [
+    a("leader-profile", "The Profile", "the person first: a large portrait and the name, one line of what they stand for, the work as they wrote it, a photo story of the events, the office and its hours, a request on WhatsApp", "full-bleed", "services gallery about visit",
+      "services:price-list trust:icon-row gallery:mosaic about:overlap-card proof:cards faq:accordion visit:split cta:band footer:minimal", "midnight light", "Bricolage Grotesque/DM Sans", "sharp airy subtle", "white page, deep civic blue, one marigold rule; big photographs from the ground; no number, post or quote the owner did not write"),
+  ],
+  community: [
+    a("community-profile", "The Profile", "the organisation first: its photograph and name large, what it stands for, the work and causes as written, a photo story of the events, the address and hours, join or write on WhatsApp", "full-bleed", "services gallery about visit",
+      "services:price-list trust:icon-row gallery:mosaic about:overlap-card proof:cards faq:accordion visit:split cta:band footer:minimal", "saffron light", "Bricolage Grotesque/DM Sans", "sharp airy subtle", "white page, deep saffron and maroon; big photographs of the work; warm and plain, no impact figure the owner did not write"),
+  ],
 };
 export const ARCHETYPES_BY_GROUP: Record<string, Archetype[]> = mergeGroups(LIBRARY, RESEARCHED, PREMIUM, FIXED);
 

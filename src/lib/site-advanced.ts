@@ -293,8 +293,10 @@ export const ESTATE_SECTIONS = ["estate-find", "estate-listings", "estate-amenit
 export const CAMPUS_SECTIONS = ["campus-start", "campus-courses", "campus-timings", "campus-join", "campus-place", "about", "campus-results", "reviews", "visit", "faq", "talk"] as const;
 /** The Desk's home sections (desk.tsx: electrician, plumber, cleaning, printing, CA, lawyer, IT, photographer, travel…), the same way. */
 export const DESK_SECTIONS = ["desk-services", "desk-quote", "desk-areas", "desk-steps", "desk-why", "desk-work", "about", "reviews", "faq", "visit", "talk"] as const;
+/** The Profile's home sections (profile.tsx: a leader, sarpanch or councillor; a temple, NGO, samaj or club), the same way. */
+export const PROFILE_SECTIONS = ["profile-reach", "profile-work", "profile-news", "profile-moments", "about", "profile-points", "reviews", "visit", "faq", "talk"] as const;
 /** Every whole-page design's sections (add a new design's list here and in wholeSections below). */
-const WHOLE_LISTS = [SHOWROOM_SECTIONS, STORE_SECTIONS, FOOD_SECTIONS, CARE_SECTIONS, ESTATE_SECTIONS, CAMPUS_SECTIONS, DESK_SECTIONS] as const;
+const WHOLE_LISTS = [SHOWROOM_SECTIONS, STORE_SECTIONS, FOOD_SECTIONS, CARE_SECTIONS, ESTATE_SECTIONS, CAMPUS_SECTIONS, DESK_SECTIONS, PROFILE_SECTIONS] as const;
 export type ShowroomSection = (typeof WHOLE_LISTS)[number][number];
 const ALL_WHOLE = [...new Set<string>(WHOLE_LISTS.flat())];
 /** Which whole-page design a seed draws ("|fix:<id>"): its home sections, or null for a library design. */
@@ -306,6 +308,7 @@ export function wholeSections(seed: unknown): readonly ShowroomSection[] | null 
   if (/\|fix:[a-z]+-estate\b/.test(seed)) return ESTATE_SECTIONS;
   if (/\|fix:[a-z]+-campus\b/.test(seed)) return CAMPUS_SECTIONS;
   if (/\|fix:[a-z]+-desk\b/.test(seed)) return DESK_SECTIONS;
+  if (/\|fix:[a-z]+-profile\b/.test(seed)) return PROFILE_SECTIONS;
   if (/\|fix:bridal-(couture-house|lookbook)\b/.test(seed)) return STORE_SECTIONS;
   return null;
 }
@@ -363,6 +366,11 @@ export const SHOWROOM_SECTION_LABELS: Record<ShowroomSection, [string, string, s
   "desk-steps": ["How it works (steps)", "काम कैसे होता है (कदम)", "text"],
   "desk-why": ["Why us (your facts)", "हम ही क्यों (आपकी बातें)", "details"],
   "desk-work": ["Photos of the work", "काम की फ़ोटो", "photos"],
+  "profile-reach": ["Ways to reach (buttons)", "संपर्क के तरीके (बटन)", "you"],
+  "profile-work": ["The work / causes", "काम / सेवा के विषय", "products"],
+  "profile-news": ["Latest updates", "ताज़ा अपडेट", "photos"],
+  "profile-moments": ["Photo story of events", "कार्यक्रमों की फ़ोटो", "photos"],
+  "profile-points": ["What we stand for (points)", "हमारी बातें (पॉइंट)", "details"],
 };
 /** The editor's words for each part and each choice: [English, Hindi]. */
 export const SHOWROOM_PART_LABELS: Record<ShowroomPartKey, { name: [string, string]; opts: Record<string, [string, string]> }> = {
