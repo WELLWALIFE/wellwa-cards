@@ -74,7 +74,7 @@ function Ask({ it, c, x, kind = "ghost", icon = false, label, className = "" }: 
   const text = label ?? (wa ? x.ui("Ask", "पूछें") : x.ui("Call", "कॉल करें"));
   const cls = icon ? "cz-iconbtn" : kind === "primary" ? "btn-primary cz-sm" : kind === "link" ? "btn-link" : "btn-ghost cz-sm";
   return (
-    <a href={href} {...(wa ? { target: "_blank", rel: "noreferrer" } : {})} className={`${cls} ${className}`} aria-label={`${text}: ${x.t(it.name)}`}
+    <a href={href} {...(wa ? { target: "_blank", rel: "noreferrer" } : {})} className={`${cls} ${className}`} aria-label={`${text}: ${x.t(it.name)}`} data-slot={wa ? "contact.whatsapp" : "contact.phone"}
       onClick={() => x.track(wa ? "product-ask" : "product-call")}>
       <Icon name={wa ? "whatsapp" : "phone"} size={icon ? 18 : 16} />{!icon && text}
     </a>
@@ -86,7 +86,7 @@ function Details({ it, x, className = "" }: { it: Offering; x: AdvCtx; className
   const go = x.goto, slug = it.slug;
   if (!slug || !go) return null;
   return (
-    <a href={x.hrefFor(slug)} className={`btn-link ${className}`} aria-label={`${x.ui("Details", "डिटेल")}: ${x.t(it.name)}`} onClick={(e) => { e.preventDefault(); go(slug); }}>
+    <a href={x.hrefFor(slug)} className={`btn-link ${className}`} data-ui="" aria-label={`${x.ui("Details", "डिटेल")}: ${x.t(it.name)}`} onClick={(e) => { e.preventDefault(); go(slug); }}>
       {x.ui("Details", "डिटेल")} <Icon name="arrow-right" size={16} />
     </a>
   );
@@ -115,7 +115,7 @@ function More({ o, x }: { o: Off; x: AdvCtx }) {
   if (n <= 0 || !x.wa) return null;
   return (
     <p className="cz-more">
-      <a href={x.waHref()} target="_blank" rel="noreferrer" className="btn-link" onClick={() => x.track("services-more")}>
+      <a href={x.waHref()} target="_blank" rel="noreferrer" className="btn-link" data-slot="contact.whatsapp" onClick={() => x.track("services-more")}>
         {x.hi ? `और ${n} देखने के लिए पूछें` : `${n} more - ask us`} <Icon name="arrow-right" size={16} />
       </a>
     </p>
@@ -176,7 +176,7 @@ export function ServicesPriceList({ c, x, index }: VariantProps) {
       <div className="cpl">
         <div className="cpl-aside">
           <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} />
-          <p className="cpl-count">{count}</p>
+          <p className="cpl-count" data-ui="">{count}</p>
           <More o={o} x={x} />
         </div>
         <ul className="cpl-list">
@@ -676,7 +676,7 @@ function ShopInner({ c, x, o, index }: { c: SiteContent; x: AdvCtx; o: Off; inde
           )}
         </div>
       )}
-      <p className="csg-count" role="status" aria-live="polite">{q || active !== "all" ? x.ui(`Showing ${shown.length} of ${o.items.length}`, `${o.items.length} में से ${shown.length}`) : ""}</p>
+      <p className="csg-count" data-ui="" role="status" aria-live="polite">{q || active !== "all" ? x.ui(`Showing ${shown.length} of ${o.items.length}`, `${o.items.length} में से ${shown.length}`) : ""}</p>
       {shown.length > 0 ? (
         <div className="csg" key={`${active}|${needle}`} data-three={shown.length % 4 !== 0 && shown.length % 3 === 0 ? "" : undefined}>
           {shown.map(({ it, i }, k) => {
@@ -715,10 +715,10 @@ function ShopInner({ c, x, o, index }: { c: SiteContent; x: AdvCtx; o: Off; inde
         </div>
       ) : (
         <div className="csg-empty">
-          <p>{x.ui("Nothing matches that yet.", "इससे मिलता कुछ नहीं मिला।")}</p>
+          <p data-ui="">{x.ui("Nothing matches that yet.", "इससे मिलता कुछ नहीं मिला।")}</p>
           <div className="adv-btn-row">
-            <button type="button" className="btn-ghost" onClick={() => { setQ(""); setPicked("all"); }}>{x.ui("Clear the filters", "फ़िल्टर हटाएँ")}</button>
-            {x.wa && <a className="btn-primary" href={x.waHref(x.hi ? `नमस्ते ${c.name}, मैं "${q}" ढूँढ रहा/रही हूँ।` : `Hi ${c.name}, I'm looking for "${q}".`)} target="_blank" rel="noreferrer"><Icon name="whatsapp" /> {x.ui("Ask us on WhatsApp", "WhatsApp पर पूछें")}</a>}
+            <button type="button" className="btn-ghost" data-ui="" onClick={() => { setQ(""); setPicked("all"); }}>{x.ui("Clear the filters", "फ़िल्टर हटाएँ")}</button>
+            {x.wa && <a className="btn-primary" data-slot="contact.whatsapp" href={x.waHref(x.hi ? `नमस्ते ${c.name}, मैं "${q}" ढूँढ रहा/रही हूँ।` : `Hi ${c.name}, I'm looking for "${q}".`)} target="_blank" rel="noreferrer"><Icon name="whatsapp" /> {x.ui("Ask us on WhatsApp", "WhatsApp पर पूछें")}</a>}
           </div>
         </div>
       )}
@@ -767,11 +767,11 @@ function RateInner({ c, x, o, index }: { c: SiteContent; x: AdvCtx; o: Off; inde
                 <Details it={it} x={x} className="crl-more" />
               </span>
             </span>
-            <span className="crl-rate crl-r" role="cell">{it.price ? <Price it={it} x={x} n={i} className="crl-p" /> : <span className="crl-ask">{x.ui("On request", "पूछकर")}</span>}</span>
+            <span className="crl-rate crl-r" role="cell">{it.price ? <Price it={it} x={x} n={i} className="crl-p" /> : <span className="crl-ask" data-ui="">{x.ui("On request", "पूछकर")}</span>}</span>
             <span className="crl-r crl-act" role="cell"><Ask it={it} c={c} x={x} kind="ghost" label={x.wa ? x.ui("Ask rate", "रेट पूछें") : undefined} /></span>
           </div>
         ))}
-        {rows.length === 0 && <p className="crl-none" role="row">{x.ui("Nothing matches that. Ask us - we may have it.", "इससे मिलता कुछ नहीं मिला। हमसे पूछिए - शायद हमारे पास हो।")}</p>}
+        {rows.length === 0 && <p className="crl-none" data-ui="" role="row">{x.ui("Nothing matches that. Ask us - we may have it.", "इससे मिलता कुछ नहीं मिला। हमसे पूछिए - शायद हमारे पास हो।")}</p>}
       </div>
       <More o={o} x={x} />
     </Sec>

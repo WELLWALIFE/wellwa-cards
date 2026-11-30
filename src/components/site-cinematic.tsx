@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Card, TestimonialItem } from "@/lib/types";
 import { heroModel, ownUpload } from "@/lib/site-hero";
+import { advancedItems } from "@/lib/site-advanced";
 import { Kicker, Display, Sub, TrustRow, CtaPair, HeroPhoto } from "@/components/site-smart";
 import { Icon } from "@/components/site-icons";
 import { HeroArt, artKind } from "@/components/site-heroart";
@@ -32,6 +33,8 @@ export function CinematicHero({ card, hi, t, clip, textSide, onBook }: {
   const clipM = m.clip ?? (clip?.url && m.variant === "cover" ? { url: clip.url, poster: clip.poster ?? m.photo?.src ?? "" } : undefined);
   const ink = !m.photo && !clipM;
   const still = ink ? ownStill(card) : undefined;
+  // The still-life is a product's own photo: its slot is that product's (lib/site-slots.ts NUMBERS, place among ALL the items).
+  const stillNo = still ? advancedItems(card).findIndex((a) => (a.item.images?.[0] ?? a.item.imageUrl) === still) + 1 : 0;
   // `center` only for cover-centre (hotels, banquets, events); otherwise the side the subject leaves empty.
   const side = m.variant === "cover-centre" ? "center" : textSide === "right" ? "right" : "left";
   return (
@@ -48,7 +51,7 @@ export function CinematicHero({ card, hi, t, clip, textSide, onBook }: {
           <i aria-hidden="true" className="cin-rule" />
           <CtaPair primary={m.primary} secondary={m.secondary} username={card.username} secondaryStyle="link" onBook={onBook} />
         </div>
-        {still && <div className="cin-still"><Img src={still} alt="" className="cin-still-img" sizes="(max-width: 1023px) 100vw, 480px" eager /></div>}
+        {still && <div className="cin-still"><Img src={still} alt="" className="cin-still-img" sizes="(max-width: 1023px) 100vw, 480px" eager slot={stillNo > 0 ? `item.${stillNo}.photo` : undefined} /></div>}
       </div>
     </section>
   );
@@ -112,8 +115,8 @@ export function QuoteRotator({ items, t }: { items: TestimonialItem[]; t: (s: st
     <figure className="cin-quote">
       <i aria-hidden="true" className="cin-quote-rule" />
       {stars > 0 && <p className="cin-quote-stars" aria-label={`${stars} / 5`}>{Array.from({ length: 5 }).map((_, k) => <Icon key={k} name="star" size={14} fill={k < stars} className={k < stars ? "" : "cin-star-off"} />)}</p>}
-      <blockquote className="cin-quote-text" style={{ opacity: fade ? 1 : 0 }}>“{t(r.text)}”</blockquote>
-      <figcaption className="cin-quote-name">{r.name}</figcaption>
+      <blockquote className="cin-quote-text" style={{ opacity: fade ? 1 : 0 }} data-slot={`review.${i + 1}.text`}>“{t(r.text)}”</blockquote>
+      <figcaption className="cin-quote-name" data-slot={`review.${i + 1}.name`}>{r.name}</figcaption>
       {items.length > 1 && <div className="cin-quote-dots">{items.map((_, k) => <button key={k} type="button" aria-label={`${k + 1} / ${items.length}`} aria-pressed={k === i} onClick={() => { window.clearTimeout(pending.current); setI(k); setFade(true); }} />)}</div>}
     </figure>
   );

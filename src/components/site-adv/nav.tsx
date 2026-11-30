@@ -174,8 +174,8 @@ export function AdvHeader({ x, name, logo, scrolled, showCta, lang, chrome, onHo
     : x.phone ? <a href={linkHref(x.phone.type, x.phone.value)} className="nv-cta btn-primary btn-sm" data-show={showCta ? "" : undefined} tabIndex={showCta ? undefined : -1} aria-hidden={showCta ? undefined : true} data-slot="contact.phone" onClick={() => x.track("nav-call")}><Icon name="phone" /> {x.ui("Call", "कॉल")}</a> : null;
   const start = startHref ? (
     <>
-      <a href="/login" className="nv-link nv-login">{x.ui("Log in", "लॉग इन")}</a>
-      <a href={startHref} className="nv-start btn-ghost btn-sm" onClick={() => x.track("nav-start")}>{x.ui("Get started", "शुरू करें")}</a>
+      <a href="/login" className="nv-link nv-login" data-ui="">{x.ui("Log in", "लॉग इन")}</a>
+      <a href={startHref} className="nv-start btn-ghost btn-sm" data-ui="" onClick={() => x.track("nav-start")}>{x.ui("Get started", "शुरू करें")}</a>
     </>
   ) : null;
   // The mark's slot: the owner's logo picture (a Pic with a src) is header.logo; the name set as a wordmark is header.name.
@@ -193,7 +193,7 @@ export function AdvHeader({ x, name, logo, scrolled, showCta, lang, chrome, onHo
               {brand}
               <div className="nv-right">
                 <nav className="nv-links nv-rightlinks" aria-label={x.ui("More pages", "और पेज")}>{items.slice(half).map(link)}</nav>
-                <div className="nv-lang">{lang}</div>
+                <div className="nv-lang" data-ui="">{lang}</div>
                 {start}
                 {cta}
               </div>
@@ -202,7 +202,7 @@ export function AdvHeader({ x, name, logo, scrolled, showCta, lang, chrome, onHo
             <>
               {brand}
               <nav className="nv-links" aria-label={x.ui("Pages", "पेज")}>{items.map(link)}</nav>
-              <div className="nv-right"><div className="nv-lang">{lang}</div>{start}{cta}</div>
+              <div className="nv-right"><div className="nv-lang" data-ui="">{lang}</div>{start}{cta}</div>
             </>
           )}
           <button ref={burger} type="button" className="nv-burger" aria-expanded={open} aria-controls="nv-menu" aria-label={open ? x.ui("Close menu", "मेन्यू बंद करें") : x.ui("Menu", "मेन्यू")} onClick={() => setOpen(!open)}>
@@ -221,13 +221,13 @@ export function AdvHeader({ x, name, logo, scrolled, showCta, lang, chrome, onHo
           ))}
         </nav>
         <div className="nv-menu-foot" style={{ ["--i" as string]: pages.list.length }}>
-          {addressOf(x) ? <p className="nv-menu-addr"><Icon name="pin" /> {addressOf(x)}</p> : null}
+          {addressOf(x) ? <p className="nv-menu-addr" data-slot="visit.address"><Icon name="pin" /> {addressOf(x)}</p> : null}
           <div className="nv-menu-act">
-            {startHref && <a className="btn-ghost" href={startHref} onClick={() => x.track("menu-start")}>{x.ui("Get started", "शुरू करें")}</a>}
-            {x.wa && <a className="btn-primary" href={x.waHref()} target="_blank" rel="noreferrer" onClick={() => x.track("menu-whatsapp")}><Icon name="whatsapp" /> WhatsApp</a>}
-            {x.phone && <a className="btn-ghost" href={linkHref(x.phone.type, x.phone.value)} onClick={() => x.track("menu-call")}><Icon name="phone" /> {x.ui("Call", "कॉल")}</a>}
+            {startHref && <a className="btn-ghost" data-ui="" href={startHref} onClick={() => x.track("menu-start")}>{x.ui("Get started", "शुरू करें")}</a>}
+            {x.wa && <a className="btn-primary" data-slot="contact.whatsapp" href={x.waHref()} target="_blank" rel="noreferrer" onClick={() => x.track("menu-whatsapp")}><Icon name="whatsapp" /> WhatsApp</a>}
+            {x.phone && <a className="btn-ghost" data-slot="contact.phone" href={linkHref(x.phone.type, x.phone.value)} onClick={() => x.track("menu-call")}><Icon name="phone" /> {x.ui("Call", "कॉल")}</a>}
           </div>
-          <div className="nv-menu-lang">{lang}</div>
+          <div className="nv-menu-lang" data-ui="">{lang}</div>
         </div>
       </div>
     </>

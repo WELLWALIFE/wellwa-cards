@@ -167,7 +167,8 @@ export function runSiteChecks(win: Window, opts: CheckOpts): CheckResult {
   let total = 0, named = 0;
   for (const el of Array.from(doc.querySelectorAll("h1, h2, h3, h4, p, li, blockquote, figcaption, td, th, a, button, img"))) {
     const e = el as HTMLElement;
-    if (!visible(e) || e.closest("[aria-hidden='true'], nav, [data-pv-chip]")) continue;
+    // Design words (data-ui: "Back to top", a QR code, "Based on 3 reviews") are not the owner's to edit and are not counted.
+    if (!visible(e) || e.closest("[aria-hidden='true'], nav, [data-pv-chip], [data-ui], .nv-skip")) continue;
     if (e.tagName === "IMG") { const r = e.getBoundingClientRect(); if (r.width < 80 || r.height < 60) continue; }
     else if (!Array.from(e.childNodes).some((n) => n.nodeType === 3 && (n.textContent ?? "").trim().length > 2)) continue;
     total++;

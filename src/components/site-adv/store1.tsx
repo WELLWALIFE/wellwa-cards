@@ -97,17 +97,17 @@ function Footer({ s }: { s: S }) {
   return (
     <footer className="s1-ft">
       <div className="s1-wrap s1-ft-cols">
-        <div><h4>{x.ui("Shop", "शॉप")}</h4>{pages.map((e, i) => <a key={e.slug} href={e.href} onClick={go(e.slug)} data-slot={`footer.${i + 1}.link`}>{e.role === "home" ? x.ui("Home", "होम") : e.owner ? x.t(e.label) : e.label}</a>)}</div>
-        <div><h4>{x.ui("Visit us", "हमसे मिलें")}</h4>
+        <div><h4 data-ui="">{x.ui("Shop", "शॉप")}</h4>{pages.map((e, i) => <a key={e.slug} href={e.href} onClick={go(e.slug)} data-slot={`footer.${i + 1}.link`}>{e.role === "home" ? x.ui("Home", "होम") : e.owner ? x.t(e.label) : e.label}</a>)}</div>
+        <div><h4 data-ui="">{x.ui("Visit us", "हमसे मिलें")}</h4>
           {c.visit?.address && <p className="s1-ft-line" data-slot="visit.address"><Icon name="pin" size={16} />{x.t(c.visit.address)}</p>}
           {(c.visit?.hours ?? []).slice(0, 3).map((h, i) => <p key={i} className="s1-ft-line" data-slot={`visit.${i + 1}.hours`}>{x.t(h.day)} · {x.t(h.time)}</p>)}
           {x.phone && <p className="s1-ft-line" data-slot="contact.phone"><Icon name="phone" size={16} />{x.phone.value}</p>}
         </div>
-        <div><h4>{x.ui("Stay in touch", "जुड़े रहें")}</h4><p>{x.ui("New collections and offers, straight to your WhatsApp.", "नए कलेक्शन और ऑफ़र, सीधे आपके WhatsApp पर।")}</p>
+        <div><h4 data-ui="">{x.ui("Stay in touch", "जुड़े रहें")}</h4><p data-ui="">{x.ui("New collections and offers, straight to your WhatsApp.", "नए कलेक्शन और ऑफ़र, सीधे आपके WhatsApp पर।")}</p>
           {x.wa && <a className="s1-btn s1-btn-dark" data-slot="contact.whatsapp" href={s.wa(x.ui("Hi, please send me your new collection", "नमस्ते, अपना नया कलेक्शन भेजिए"))} target="_blank" rel="noreferrer" onClick={() => x.track("s1-footer-wa")}><Icon name="whatsapp" size={18} />{x.ui("Get updates on WhatsApp", "WhatsApp पर अपडेट पाएँ")}</a>}
         </div>
       </div>
-      {pops.length > 2 && <div className="s1-wrap s1-ft-pop"><h5>{x.ui("Popular searches", "लोकप्रिय खोजें")}</h5><p>{pops.map((p, i) => <span key={i}>{i > 0 && " | "}<a href={s.cat?.href ?? "#"} onClick={go(s.cat?.slug)}>{x.t(p)}{c.city ? ` ${x.ui("in", "")} ${x.t(c.city)}`.replace(/ {2}/g, " ") : ""}</a></span>)}</p></div>}
+      {pops.length > 2 && <div className="s1-wrap s1-ft-pop" data-ui=""><h5>{x.ui("Popular searches", "लोकप्रिय खोजें")}</h5><p>{pops.map((p, i) => <span key={i}>{i > 0 && " | "}<a href={s.cat?.href ?? "#"} onClick={go(s.cat?.slug)}>{x.t(p)}{c.city ? ` ${x.ui("in", "")} ${x.t(c.city)}`.replace(/ {2}/g, " ") : ""}</a></span>)}</p></div>}
       <div className="s1-wrap s1-ft-bottom" data-slot="header.name">© {new Date().getFullYear()} {x.t(c.name)}{card.seo?.city ? ` · ${x.t(card.seo.city)}` : ""}</div>
     </footer>
   );
@@ -201,9 +201,9 @@ function Home({ s }: { s: S }) {
     reviews: (revs.length > 0 && <section className="s1-sec"><h2 className="s1-st" data-slot="proof.title">{x.ui("What our customers say", "हमारे ग्राहक क्या कहते हैं")}</h2><div className="s1-wrap s1-rev">{revs.slice(0, 6).map((r, i) => (
         <div key={i} className="s1-revc"><span className="s1-stars">{"★★★★★".slice(0, Math.max(1, Math.round(r.rating || 5)))}</span><p data-slot={`review.${i + 1}.text`}>“{x.t(r.text)}”</p><b data-slot={`review.${i + 1}.name`}>{x.t(r.name).toUpperCase()}</b></div>))}</div></section>),
     bestsellers: (shop.length > 0 && <section className="s1-sec"><h2 className="s1-st" data-slot="services.title">{x.ui("Bestsellers", "सबसे ज़्यादा पसंद")}</h2><div className="s1-grid5" data-n={best}>{shop.slice(0, best).map((it, i) => <Card1 key={it.slug} s={s} it={it} eager={i < 5} />)}</div>
-        {s.cat && shop.length > best && <div className="s1-center"><a className="s1-btn s1-btn-outline" href={catHref} onClick={toCat}>{x.ui("View all", "सभी देखें")}</a></div>}</section>),
+        {s.cat && shop.length > best && <div className="s1-center"><a className="s1-btn s1-btn-outline" data-ui="" href={catHref} onClick={toCat}>{x.ui("View all", "सभी देखें")}</a></div>}</section>),
     about: (c.about && <section className="s1-sec"><div className="s1-wrap s1-about"><div><h2 className="s1-st l" data-slot="about.title">{x.t(c.about.title)}</h2>{c.about.paras.slice(0, 2).map((p, i) => <p key={i} data-slot={`about.${i + 1}.text`}>{x.t(p)}</p>)}
-        {s.about && <a className="s1-btn s1-btn-outline" href={s.about.href} onClick={go(s.about.slug)}>{x.ui("Our story", "हमारी कहानी")}</a>}</div>
+        {s.about && <a className="s1-btn s1-btn-outline" data-ui="" href={s.about.href} onClick={go(s.about.slug)}>{x.ui("Our story", "हमारी कहानी")}</a>}</div>
         <Pic src={c.about.image ?? pool[2]} ratio="4/3" sizes="50vw" name={c.name} slot="about.photo" /></div></section>),
   };
   return (
@@ -281,10 +281,10 @@ function Product({ s, it }: { s: S; it: AdvItem }) {
           <h1 data-slot={`item.${n}.name`}>{name}</h1>
           {it.item.category && <p className="s1-muted" data-slot={`item.${n}.category`}>{x.t(it.item.category)}</p>}
           {it.item.price && <div className="s1-price">{mrpShow && <><small>MRP</small><s>{it.item.mrp}</s></>}<b data-slot={`item.${n}.price`}>{it.item.price}</b>{pc >= 5 && <span className="s1-off">{pc}% {x.ui("OFF", "छूट")}</span>}</div>}
-          {it.item.price && <p className="s1-muted">{x.ui("Inclusive of all taxes", "सभी टैक्स सहित")}</p>}
+          {it.item.price && <p className="s1-muted" data-ui="">{x.ui("Inclusive of all taxes", "सभी टैक्स सहित")}</p>}
           <div className="s1-btns">
             {x.wa && <a className="s1-btn s1-btn-solid" data-slot="contact.whatsapp" href={s.wa(waText)} target="_blank" rel="noreferrer" onClick={() => x.track("s1-order")}><Icon name="whatsapp" size={18} />{x.ui("Order on WhatsApp", "WhatsApp पर ऑर्डर")}</a>}
-            {s.contact ? <a className="s1-btn s1-btn-ghost" href={s.contact.href} onClick={go(s.contact.slug)}>{x.ui("Visit the store", "स्टोर आएँ")}</a>
+            {s.contact ? <a className="s1-btn s1-btn-ghost" data-ui="" href={s.contact.href} onClick={go(s.contact.slug)}>{x.ui("Visit the store", "स्टोर आएँ")}</a>
               : s.call ? <a className="s1-btn s1-btn-ghost" data-slot="contact.phone" href={s.call}>{x.ui("Call us", "कॉल करें")}</a> : null}
           </div>
           {c.highlights.length > 0 && <div className="s1-trust">{c.highlights.slice(0, 3).map((h, i) => <span key={i} data-slot={`trust.${i + 1}.item`}>✓ {x.t(h)}</span>)}</div>}
@@ -293,11 +293,11 @@ function Product({ s, it }: { s: S; it: AdvItem }) {
               {it.item.desc && <p data-slot={`item.${n}.text`}>{x.t(it.item.desc)}</p>}
               {it.item.features.length > 0 && <ul>{it.item.features.map((f, i) => <li key={i} data-slot={`item.${n}.${i + 1}.feature`}>{x.t(f)}</li>)}</ul>}
               {it.item.specs.length > 0 && <div className="s1-spec">{it.item.specs.map((r, i) => <span key={i} data-slot={`item.${n}.${i + 1}.spec`}>{x.t(r.label)}<b>{x.t(r.value)}</b></span>)}</div>}
-              <p className="s1-note">{x.ui("Colour may look slightly different because of lighting and screen settings.", "रोशनी और स्क्रीन की वजह से रंग थोड़ा अलग दिख सकता है।")}</p>
+              <p className="s1-note" data-ui="">{x.ui("Colour may look slightly different because of lighting and screen settings.", "रोशनी और स्क्रीन की वजह से रंग थोड़ा अलग दिख सकता है।")}</p>
             </div></details>)}
           {c.visit && <details className="s1-acc"><summary>{x.ui("Visit & delivery", "स्टोर और डिलीवरी")}<Plus size={16} /></summary><div>
             {c.visit.address && <p data-slot="visit.address">{x.t(c.visit.address)}</p>}{c.visit.hours.slice(0, 3).map((h, i) => <p key={i} data-slot={`visit.${i + 1}.hours`}>{x.t(h.day)} · {x.t(h.time)}</p>)}
-            {x.wa && <p>{x.ui("Ask on WhatsApp for delivery to your city.", "अपने शहर में डिलीवरी के लिए WhatsApp पर पूछें।")}</p>}</div></details>}
+            {x.wa && <p data-ui="">{x.ui("Ask on WhatsApp for delivery to your city.", "अपने शहर में डिलीवरी के लिए WhatsApp पर पूछें।")}</p>}</div></details>}
           {c.faq.length > 0 && <details className="s1-acc"><summary>{x.ui("Good to know", "जानने लायक़")}<Plus size={16} /></summary><div>{c.faq.slice(0, 3).map((f, i) => <p key={i}><b data-slot={`faq.${i + 1}.q`}>{x.t(f.q)}</b><br />{x.t(f.a)}</p>)}</div></details>}
         </div>
       </div>
@@ -358,7 +358,7 @@ function StudioHeader({ s, lang }: { s: S; lang: ReactNode }) {
         <a className="s2-name" href={x.hrefFor(x.pages.home)} onClick={go(x.pages.home)} data-slot="header.name">{a}{b && <em> {b}</em>}</a>
         <nav className="s2-nav"><a href={x.hrefFor(x.pages.home)} onClick={go(x.pages.home)} data-on={x.pages.active === x.pages.home ? "" : undefined}>{x.ui("Home", "होम")}</a>
           {nav.map((e) => <a key={e.slug} href={e.href} onClick={go(e.slug)} data-on={x.pages.active === e.slug ? "" : undefined}>{e.owner ? x.t(e.label) : e.label}</a>)}</nav>
-        <div className="s2-hd-r"><span className="s2-lang">{lang}</span>{book && <a className="s2-btn s2-btn-line" data-slot="header.cta" {...book} onClick={(book as { onClick?: (e: React.MouseEvent) => void }).onClick ?? (() => x.track("s2-book"))}>{x.ui("Book appointment", "अपॉइंटमेंट")}</a>}</div>
+        <div className="s2-hd-r"><span className="s2-lang" data-ui="">{lang}</span>{book && <a className="s2-btn s2-btn-line" data-slot="header.cta" {...book} onClick={(book as { onClick?: (e: React.MouseEvent) => void }).onClick ?? (() => x.track("s2-book"))}>{x.ui("Book appointment", "अपॉइंटमेंट")}</a>}</div>
       </div>
     </header>
   );
@@ -370,9 +370,9 @@ function StudioFooter({ s }: { s: S }) {
   const ig = card.links.find((l) => l.type === "instagram" && l.value.trim());
   return (
     <footer className="s2-ft"><div className="s1-wrap s2-ft-cols">
-      <div><p className="s2-name" data-slot="header.name">{a}{b && <em> {b}</em>}</p><p className="s2-muted" data-slot="hero.sub">{x.t(c.hm.sub)}</p>{c.city && <p className="s2-muted">{x.t(c.trade)} · {x.t(c.city)}</p>}</div>
-      <div><h4>{x.ui("Navigate", "पेज")}</h4>{x.pages.list.map((e, i) => <a key={e.slug} href={e.href} onClick={go(e.slug)} data-slot={`footer.${i + 1}.link`}>{e.role === "home" ? x.ui("Home", "होम") : e.owner ? x.t(e.label) : e.label}</a>)}</div>
-      <div><h4>{x.ui("Get in touch", "संपर्क")}</h4>{x.phone && <a href={s.call} data-slot="contact.phone">{x.phone.value}</a>}{x.wa && <a href={s.wa()} target="_blank" rel="noreferrer" data-slot="contact.whatsapp">WhatsApp</a>}{c.visit?.address && <p className="s2-muted" data-slot="visit.address">{x.t(c.visit.address)}</p>}{ig && <a href={ig.value.startsWith("http") ? ig.value : `https://instagram.com/${ig.value.replace(/^@/, "")}`} target="_blank" rel="noreferrer">Instagram</a>}</div>
+      <div><p className="s2-name" data-slot="header.name">{a}{b && <em> {b}</em>}</p><p className="s2-muted" data-slot="hero.sub">{x.t(c.hm.sub)}</p>{c.city && <p className="s2-muted" data-ui="">{x.t(c.trade)} · {x.t(c.city)}</p>}</div>
+      <div><h4 data-ui="">{x.ui("Navigate", "पेज")}</h4>{x.pages.list.map((e, i) => <a key={e.slug} href={e.href} onClick={go(e.slug)} data-slot={`footer.${i + 1}.link`}>{e.role === "home" ? x.ui("Home", "होम") : e.owner ? x.t(e.label) : e.label}</a>)}</div>
+      <div><h4 data-ui="">{x.ui("Get in touch", "संपर्क")}</h4>{x.phone && <a href={s.call} data-slot="contact.phone">{x.phone.value}</a>}{x.wa && <a href={s.wa()} target="_blank" rel="noreferrer" data-slot="contact.whatsapp">WhatsApp</a>}{c.visit?.address && <p className="s2-muted" data-slot="visit.address">{x.t(c.visit.address)}</p>}{ig && <a href={ig.value.startsWith("http") ? ig.value : `https://instagram.com/${ig.value.replace(/^@/, "")}`} target="_blank" rel="noreferrer" data-slot={`contact.${card.links.indexOf(ig) + 1}.link`}>Instagram</a>}</div>
     </div><div className="s1-wrap s2-ft-bottom"><span>© {new Date().getFullYear()} {x.t(c.name)}</span>{c.city && <span>{x.t(c.city)}</span>}</div></footer>
   );
 }
@@ -418,20 +418,20 @@ function StudioHome({ s }: { s: S }) {
         <div className="s1-wrap s2-cols" data-n={cols.length}>{cols.map((k, i) => (
           <div key={i} className="s2-col"><a href={k.slug ? x.hrefFor(k.slug) : catHref} onClick={go(k.slug ?? s.cat?.slug)}><Pic src={imgsOf(k.it)[0]} ratio="3/4" sizes="(min-width:1024px) 33vw, 100vw" name={k.title} slot={`${colKey(k, i)}.photo`} /></a>
             <div className="s2-col-txt"><h3 data-slot={`${colKey(k, i)}.name`}>{x.t(k.title)}</h3>{k.it.item.desc && <p data-slot={`item.${s.no(k.it)}.text`}>{x.t(k.it.item.desc)}</p>}
-              {x.wa && <a className="s2-btn s2-btn-line" href={s.wa(x.ui(`Hi, I'd like to know about ${k.title}`, `नमस्ते, मुझे ${k.title} के बारे में जानना है`))} target="_blank" rel="noreferrer" onClick={() => x.track("s2-enquire")}>{x.ui("Enquire now", "पूछें")}</a>}</div></div>))}</div></section>}
+              {x.wa && <a className="s2-btn s2-btn-line" data-slot="contact.whatsapp" href={s.wa(x.ui(`Hi, I'd like to know about ${k.title}`, `नमस्ते, मुझे ${k.title} के बारे में जानना है`))} target="_blank" rel="noreferrer" onClick={() => x.track("s2-enquire")}>{x.ui("Enquire now", "पूछें")}</a>}</div></div>))}</div></section>}
 
       {c.about && <section className="s2-sec s2-alt"><div className="s1-wrap s2-story">
         <div className="s2-story-pic"><Pic src={c.about.image ?? pool[1]} ratio="4/5" sizes="(min-width:1024px) 40vw, 100vw" name={c.name} slot="about.photo" />{c.city && <span className="s2-badge">{x.t(c.city)}</span>}</div>
         <div><p className="s2-ey" data-slot="about.kicker">{x.ui("Our story", "हमारी कहानी")}</p><h2 data-slot="about.title">{x.t(c.about.title)}</h2>{c.about.paras.slice(0, 3).map((p, i) => <p key={i} className="s2-p" data-slot={`about.${i + 1}.text`}>{x.t(p)}</p>)}
           {c.facts.length > 0 && <div className="s2-stats">{c.facts.slice(0, 3).map((f, i) => <div key={i} data-slot={`trust.${i + 1}.item`}><b>{x.t(f.value)}</b><span>{x.t(f.label)}</span></div>)}</div>}
-          {x.wa && <a className="s2-btn s2-btn-fill" href={bookWa} target="_blank" rel="noreferrer">{x.ui("Book a consultation", "कंसल्टेशन बुक करें")}</a>}</div></div></section>}
+          {x.wa && <a className="s2-btn s2-btn-fill" data-slot="contact.whatsapp" href={bookWa} target="_blank" rel="noreferrer">{x.ui("Book a consultation", "कंसल्टेशन बुक करें")}</a>}</div></div></section>}
 
       {points.length >= 2 && <section className="s2-sec"><div className="s2-head"><p className="s2-ey" data-slot="trust.kicker">{x.ui("Why us", "हम क्यों")}</p><h2 data-slot="trust.title">{x.ui("Crafted With Intention", "दिल से बनाया")}</h2></div>
         <div className="s1-wrap s2-points" data-n={points.length}>{points.map((p, i) => <div key={i}><i>✦</i><h3 data-slot={c.steps.length >= 2 ? `step.${i + 1}.name` : `trust.${i + 1}.item`}>{x.t(p.t)}</h3>{p.d && <p data-slot={`step.${i + 1}.text`}>{x.t(p.d)}</p>}</div>)}</div></section>}
 
       {pool.length >= 3 && <section className="s2-sec s2-alt"><div className="s2-head"><p className="s2-ey" data-slot="gallery.kicker">{x.ui("Lookbook", "लुकबुक")}</p><h2 data-slot="gallery.title">{x.ui("A Glimpse of Our World", "हमारी दुनिया की एक झलक")}</h2></div>
         <div className="s1-wrap s2-look">{pool.slice(0, 6).map((u, i) => <button key={i} type="button" className={`s2-look-i s2-l${i}`} onClick={() => x.zoom(pool, i, c.name)} aria-label={x.ui("View photo", "फ़ोटो देखें")}><Photo src={u} alt="" sizes="(min-width:1024px) 33vw, 50vw" slot={`gallery.${i + 1}.photo`} /></button>)}</div>
-        {ig && <div className="s1-center"><a className="s2-btn s2-btn-line" href={ig.value.startsWith("http") ? ig.value : `https://instagram.com/${ig.value.replace(/^@/, "")}`} target="_blank" rel="noreferrer">{x.ui("View on Instagram", "Instagram पर देखें")}</a></div>}</section>}
+        {ig && <div className="s1-center"><a className="s2-btn s2-btn-line" data-slot={`contact.${card.links.indexOf(ig) + 1}.link`} href={ig.value.startsWith("http") ? ig.value : `https://instagram.com/${ig.value.replace(/^@/, "")}`} target="_blank" rel="noreferrer">{x.ui("View on Instagram", "Instagram पर देखें")}</a></div>}</section>}
 
       {revs.length > 0 && <section className="s2-sec"><div className="s2-head"><p className="s2-ey" data-slot="proof.kicker">{x.ui("Client love", "ग्राहकों का प्यार")}</p><h2 data-slot="proof.title">{x.ui("What Our Clients Say", "हमारे ग्राहक क्या कहते हैं")}</h2></div>
         <div className="s1-wrap s2-revs">{revs.map((r, i) => <div key={i} className="s2-rev"><span className="s2-stars">{"✦ ".repeat(Math.max(1, Math.round(r.rating || 5))).trim()}</span><p data-slot={`review.${i + 1}.text`}>“{x.t(r.text)}”</p><div className="s2-rev-who"><i>{Array.from(r.name)[0] ?? ""}</i><b data-slot={`review.${i + 1}.name`}>{x.t(r.name)}</b></div></div>)}</div></section>}
@@ -448,7 +448,7 @@ function StudioHome({ s }: { s: S }) {
           <label>{x.ui("Occasion", "मौका")}<select value={form.occasion} onChange={(e) => setForm({ ...form, occasion: e.target.value })}><option value="">{x.ui("Select an occasion", "मौका चुनें")}</option>{occ.map((o) => <option key={o}>{o}</option>)}</select></label>
           <label>{x.ui("Event date (approx.)", "तारीख़ (लगभग)")}<input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></label>
           <label>{x.ui("Tell us more", "और बताइए")}<textarea rows={3} value={form.msg} onChange={(e) => setForm({ ...form, msg: e.target.value })} /></label>
-          <button type="submit" className="s2-btn s2-btn-fill"><Icon name="whatsapp" size={18} />{x.ui("Send on WhatsApp", "WhatsApp पर भेजें")}</button>
+          <button type="submit" className="s2-btn s2-btn-fill" data-slot="contact.whatsapp"><Icon name="whatsapp" size={18} />{x.ui("Send on WhatsApp", "WhatsApp पर भेजें")}</button>
         </form></div></section>}
     </>
   );

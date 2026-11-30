@@ -14,6 +14,7 @@ import { useMemo } from "react";
 import type { Card, CardBlock, ProductItem } from "@/lib/types";
 import { TILE_KEYS, type TileKey } from "@/lib/site-blueprints";
 import { heroModel, type HeroModel } from "@/lib/site-hero";
+import { advancedItems } from "@/lib/site-advanced";
 import { isPlanArt } from "@/lib/site-quality";
 import { Kicker, Display, Sub, TrustRow, HeroPhoto, useOpenNow } from "@/components/site-smart";
 import { Icon, type IconName } from "@/components/site-icons";
@@ -99,6 +100,9 @@ export function BentoHero(i: BentoInput) {
   const photo = has("photo") ? m.photo : undefined;
   const statement = !photo;
   const products = has("product") ? productThumbs(card) : [];
+  // A product tile carries its number among ALL the website's items (lib/site-slots.ts NUMBERS), the same as on its own page.
+  const allItems = products.length >= 2 ? advancedItems(card) : [];
+  const itemNo = (p: ProductItem, j: number) => { const at = allItems.findIndex((a) => a.item === p); const k = at >= 0 ? at : allItems.findIndex((a) => a.kind === "product" && a.item.name.trim().toLowerCase() === (p.name ?? "").trim().toLowerCase()); return k >= 0 ? k + 1 : j + 1; };
 
   type Strip = "open" | "map" | "offer" | "booking";
   const strips: Strip[] = [];
@@ -132,12 +136,12 @@ export function BentoHero(i: BentoInput) {
             <TrustRow trust={trust} hours={!openTile ? m.hours : undefined} hi={hi} />
             {has("contact") && (
               <div className="board-ctas hero-ctas">
-                <a href={m.primary.href} {...ext(m.primary.kind)} data-kind={m.primary.kind} className={`btn-primary hero-cta board-cta ${FOCUS}`}
+                <a href={m.primary.href} {...ext(m.primary.kind)} data-kind={m.primary.kind} data-slot="hero.cta" className={`btn-primary hero-cta board-cta ${FOCUS}`}
                   onClick={(e) => { trackClick(card.username, `site-hero-${m.primary.kind}`); onBook(m.primary.href)(e); }}>
                   <Icon name={ctaIcon(m.primary.kind)} /><span>{t(m.primary.label)}</span><Icon name="arrow-right" className="board-cta-arrow" />
                 </a>
                 {m.secondary && (
-                  <a href={m.secondary.href} data-kind={m.secondary.kind} className={`btn-ghost hero-cta board-cta ${FOCUS}`} aria-label={m.secondary.label}
+                  <a href={m.secondary.href} data-kind={m.secondary.kind} data-slot="hero.cta2" className={`btn-ghost hero-cta board-cta ${FOCUS}`} aria-label={m.secondary.label}
                     onClick={(e) => { trackClick(card.username, `site-hero-${m.secondary!.kind}`); onBook(m.secondary!.href)(e); }}>
                     <Icon name={ctaIcon(m.secondary.kind)} />
                     <span className="board-cta-long">{t(m.secondary.label)}</span>
@@ -164,15 +168,15 @@ export function BentoHero(i: BentoInput) {
             const wide = j === strips.length - 1 && strips.length % 2 === 1 ? "" : undefined;
             switch (k) {
               case "open": return (
-                <div key={k} style={style} data-wide={wide} className="s-card board-tile board-strip tile-in" aria-live="polite" data-state={open?.state}>
-                  <p className="board-strip-head"><i aria-hidden="true" className="open-dot" />{!open ? label("Timings", "समय") : open.state === "open" ? label("Open now", "अभी खुला है") : label("Closed", "अभी बंद")}</p>
+                <div key={k} style={style} data-wide={wide} className="s-card board-tile board-strip tile-in" aria-live="polite" data-state={open?.state} data-slot="visit.hours">
+                  <p className="board-strip-head" data-ui=""><i aria-hidden="true" className="open-dot" />{!open ? label("Timings", "समय") : open.state === "open" ? label("Open now", "अभी खुला है") : label("Closed", "अभी बंद")}</p>
                   <p className="board-strip-meta">{open ? (hi ? open.noteHi : open.note) : m.hours?.[0]?.time ?? ""}</p>
                 </div>
               );
               case "map": return (
-                <a key={k} style={style} data-wide={wide} href={i.map!.url} target="_blank" rel="noreferrer" onClick={() => trackClick(card.username, "site-hero-map")} className={`s-card board-tile board-strip board-link tile-in ${FOCUS}`}>
-                  <p className="board-strip-head"><Icon name="pin" className="board-strip-ic" /><span className="board-clamp">{t(address) || label("Find us on the map", "Map पर देखें")}</span></p>
-                  <p className="board-strip-meta board-strip-go">{label("Directions", "रास्ता")} <Icon name="arrow-up-right" size={13} /></p>
+                <a key={k} style={style} data-wide={wide} href={i.map!.url} target="_blank" rel="noreferrer" onClick={() => trackClick(card.username, "site-hero-map")} data-slot="visit.map" className={`s-card board-tile board-strip board-link tile-in ${FOCUS}`}>
+                  <p className="board-strip-head"><Icon name="pin" className="board-strip-ic" /><span className="board-clamp" data-slot={address ? "visit.address" : undefined} data-ui={address ? undefined : ""}>{t(address) || label("Find us on the map", "Map पर देखें")}</span></p>
+                  <p className="board-strip-meta board-strip-go" data-ui="">{label("Directions", "रास्ता")} <Icon name="arrow-up-right" size={13} /></p>
                 </a>
               );
               case "offer": return (
@@ -183,8 +187,8 @@ export function BentoHero(i: BentoInput) {
               );
               case "booking": return (
                 <button key={k} style={style} data-wide={wide} type="button" onClick={() => i.go(i.booking!.slug)} className={`s-card board-tile board-strip board-link tile-in ${FOCUS}`}>
-                  <p className="board-strip-head"><Icon name="calendar" className="board-strip-ic" /><span className="board-clamp">{label("Book an appointment", "अपॉइंटमेंट लें")}</span></p>
-                  <p className="board-strip-meta board-strip-go">{label("Pick a time", "समय चुनें")} <Icon name="arrow-right" size={13} /></p>
+                  <p className="board-strip-head"><Icon name="calendar" className="board-strip-ic" /><span className="board-clamp" data-ui="">{label("Book an appointment", "अपॉइंटमेंट लें")}</span></p>
+                  <p className="board-strip-meta board-strip-go" data-ui="">{label("Pick a time", "समय चुनें")} <Icon name="arrow-right" size={13} /></p>
                 </button>
               );
               default: return null;
@@ -196,8 +200,8 @@ export function BentoHero(i: BentoInput) {
             <div className="board-products tile-in" style={tileStyle({ "--cols": products.length })}>
               {products.map(({ item: p, img }, j) => (
                 <button key={j} type="button" onClick={() => i.onProduct?.(p)} className={`s-card board-tile board-product ${FOCUS}`}>
-                  <span className="board-thumb"><Pic src={img} alt={p.name} className="board-thumb-img" sizes="(min-width: 1024px) 25vw, 50vw" /></span>
-                  <span className="board-product-row"><span className="board-clamp-1">{t(p.name)}</span>{(p.price || p.mrp) && <b>{p.price || p.mrp}</b>}</span>
+                  <span className="board-thumb"><Pic src={img} alt={p.name} className="board-thumb-img" sizes="(min-width: 1024px) 25vw, 50vw" slot={`item.${itemNo(p, j)}.photo`} /></span>
+                  <span className="board-product-row"><span className="board-clamp-1" data-slot={`item.${itemNo(p, j)}.name`}>{t(p.name)}</span>{(p.price || p.mrp) && <b data-slot={`item.${itemNo(p, j)}.price`}>{p.price || p.mrp}</b>}</span>
                 </button>
               ))}
             </div>

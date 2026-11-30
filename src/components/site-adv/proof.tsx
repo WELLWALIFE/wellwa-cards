@@ -349,7 +349,7 @@ export function GalleryLightboxGrid({ c, x, index }: VariantProps) {
         })}
       </ul>
       <p className="gx-all">
-        <button type="button" className="btn-ghost" onClick={() => { x.track("gallery-zoom"); x.zoom(urls, 0, c.name); }}>
+        <button type="button" className="btn-ghost" data-ui="" onClick={() => { x.track("gallery-zoom"); x.zoom(urls, 0, c.name); }}>
           {x.ui(`View all ${all.length} photos`, `सभी ${all.length} फ़ोटो देखें`)} <Icon name="arrow-right" />
         </button>
       </p>
@@ -456,7 +456,7 @@ export function ProofSummary({ c, x, index }: VariantProps) {
             <>
               <p className="prf-big" data-slot="proof.lede"><b>{r.avg.toFixed(1)}</b><span aria-hidden="true">/ 5</span></p>
               <Stars n={r.avg} size={20} />
-              <p className="prf-based">{x.hi ? `${r.total} ग्राहकों के रिव्यू के आधार पर` : `Based on ${countLabel(x, r.total)}`}</p>
+              <p className="prf-based" data-ui="">{x.hi ? `${r.total} ग्राहकों के रिव्यू के आधार पर` : `Based on ${countLabel(x, r.total)}`}</p>
               {r.rated >= 3 && (
                 <ul className="prf-bars" aria-label={x.ui("Ratings breakdown", "रेटिंग का ब्योरा")}>
                   {[5, 4, 3, 2, 1].map((s) => (
@@ -623,7 +623,7 @@ export function TrustSplitCards({ c, x, index }: VariantProps) {
         <div className="trv-sp-words">
           <Eyebrow slot="trust.kicker">{x.ui("Why choose us", "हमें क्यों चुनें")}</Eyebrow>
           <H2 className="mt-3" slot="trust.title">{x.hi ? `लोग ${x.t(c.name)} पर भरोसा क्यों करते हैं` : `Why people trust ${x.t(c.name)}`}</H2>
-          {x.wa && <p className="trv-sp-cta"><Btn href={x.waHref()} kind="link" external onClick={() => x.track("trust-whatsapp")}>{x.ui("Ask us anything", "हमसे कुछ भी पूछें")} <Icon name="arrow-right" /></Btn></p>}
+          {x.wa && <p className="trv-sp-cta"><Btn href={x.waHref()} kind="link" external slot="contact.whatsapp" onClick={() => x.track("trust-whatsapp")}>{x.ui("Ask us anything", "हमसे कुछ भी पूछें")} <Icon name="arrow-right" /></Btn></p>}
         </div>
         <ul className="trv-cards">
           {c.facts.map((f, i) => (

@@ -26,12 +26,12 @@ export function SceneAbout({ title, body, image, eyebrow, t }: { title: string; 
   const ps = paras(body);
   return (
     <section data-reveal className="scene-about">
-      <Img src={image} alt="" className="scene-bg" sizes="100vw" />
+      <Img src={image} alt="" className="scene-bg" sizes="100vw" slot="about.photo" />
       <i aria-hidden="true" className="scene-scrim" />
       <div className="scene-copy">
-        {!echoes(eyebrow, t(title)) && <p className="scene-kicker">{eyebrow}</p>}
-        <h2 className="scene-h">{t(title)}</h2>
-        <div className="scene-body">{ps.map((x, i) => <p key={i}>{t(x)}</p>)}</div>
+        {!echoes(eyebrow, t(title)) && <p className="scene-kicker" data-ui="">{eyebrow}</p>}
+        <h2 className="scene-h" data-slot="about.title">{t(title)}</h2>
+        <div className="scene-body" data-slot="about.text">{ps.map((x, i) => <p key={i}>{t(x)}</p>)}</div>
       </div>
     </section>
   );
@@ -68,13 +68,13 @@ export function SceneStrip({ imgs, onOpen, t }: { imgs: Photo[]; onOpen: (i: num
       <div ref={ref} className="scene-strip" onPointerDown={hold} onWheel={hold} onFocus={hold}>
         {imgs.map((g, i) => (
           <button key={i} type="button" className="scene-shot group" onClick={() => onOpen(i)}>
-            <Img src={g.url!} alt={g.label} className="scene-shot-img" eager={i < 2} sizes="(min-width:768px) 40vw, 80vw" />
-            {g.label && <span className="scene-cap">{t(g.label)}</span>}
+            <Img src={g.url!} alt={g.label} className="scene-shot-img" eager={i < 2} sizes="(min-width:768px) 40vw, 80vw" slot={`gallery.${i + 1}.photo`} />
+            {g.label && <span className="scene-cap" data-slot={`gallery.${i + 1}.caption`}>{t(g.label)}</span>}
           </button>
         ))}
       </div>
-      <button type="button" className="scene-nav prev" aria-label="Previous photo" onClick={() => go(-1, true)}>‹</button>
-      <button type="button" className="scene-nav next" aria-label="Next photo" onClick={() => go(1, true)}>›</button>
+      <button type="button" className="scene-nav prev" aria-label="Previous photo" data-ui="" onClick={() => go(-1, true)}>‹</button>
+      <button type="button" className="scene-nav next" aria-label="Next photo" data-ui="" onClick={() => go(1, true)}>›</button>
     </div>
   );
 }
@@ -85,15 +85,15 @@ export function SplitFaq({ eyebrow, title, items, aside, t }: { eyebrow: string;
     <div className="split-faq">
       <div className="split-faq-head">
         {/* On paper, not over a photo: the white scene-kicker was invisible here (16 Oct 2026). */}
-        <p className="kicker">{eyebrow}</p>
-        <h2 className="sec-h2 mt-3">{t(title)}</h2>
+        <p className="kicker" data-slot="faq.kicker">{eyebrow}</p>
+        <h2 className="sec-h2 mt-3" data-slot="faq.title">{t(title)}</h2>
         {aside && <div className="mt-6">{aside}</div>}
       </div>
       <div className="split-faq-list">
         {items.map((f, i) => (
           <details key={i} open={i === 0 || undefined} name="scene-faq">
-            <summary>{t(f.q)}</summary>
-            <p>{t(f.a)}</p>
+            <summary data-slot={`faq.${i + 1}.q`}>{t(f.q)}</summary>
+            <p data-slot={`faq.${i + 1}.a`}>{t(f.a)}</p>
           </details>
         ))}
       </div>
@@ -102,14 +102,14 @@ export function SplitFaq({ eyebrow, title, items, aside, t }: { eyebrow: string;
 }
 
 /** Services as large numbered rows: the number, the name big, the description beside it. */
-export function SceneRows({ items, t }: { items: { name: string; desc?: string }[]; t: T }) {
+export function SceneRows({ items, t }: { items: { name: string; desc?: string; /** Its number among ALL the website's items (lib/site-slots.ts NUMBERS), when the caller knows it. */ no?: number }[]; t: T }) {
   return (
     <ol className="scene-rows">
       {items.map((s, i) => (
         <li key={i}>
-          <span className="scene-n">{String(i + 1).padStart(2, "0")}</span>
-          <h3>{t(clean(s.name))}</h3>
-          {s.desc && <p>{t(s.desc)}</p>}
+          <span className="scene-n" data-ui="">{String(i + 1).padStart(2, "0")}</span>
+          <h3 data-slot={s.no ? `item.${s.no}.name` : undefined}>{t(clean(s.name))}</h3>
+          {s.desc && <p data-slot={s.no ? `item.${s.no}.line` : undefined}>{t(s.desc)}</p>}
         </li>
       ))}
     </ol>
@@ -134,24 +134,24 @@ export function EditorialAbout({ title, body, image, eyebrow, t }: { title: stri
   return (
     <div className={`ed-about ${image ? "has-img" : ""}`}>
       <div className="ed-about-text">
-        {!echoes(eyebrow, t(title)) && <p className="kicker">{eyebrow}</p>}
-        <h2 className="ed-about-title">{t(title)}</h2>
-        {lead && <p className="ed-lead">{t(lead)}</p>}
-        {rest.length > 0 && <div className="ed-rest">{rest.map((x, i) => <p key={i}>{t(x)}</p>)}</div>}
+        {!echoes(eyebrow, t(title)) && <p className="kicker" data-ui="">{eyebrow}</p>}
+        <h2 className="ed-about-title" data-slot="about.title">{t(title)}</h2>
+        {lead && <p className="ed-lead" data-slot="about.text">{t(lead)}</p>}
+        {rest.length > 0 && <div className="ed-rest" data-slot="about.text">{rest.map((x, i) => <p key={i}>{t(x)}</p>)}</div>}
       </div>
-      {image && <div className="ed-about-ph"><Img src={image} alt="" className="ed-about-img" sizes="(min-width:1024px) 30vw, 70vw" /></div>}
+      {image && <div className="ed-about-ph"><Img src={image} alt="" className="ed-about-img" sizes="(min-width:1024px) 30vw, 70vw" slot="about.photo" /></div>}
     </div>
   );
 }
 
 /** A menu: the name, a dotted leader, the number; the description under it. Two columns on a wide screen. */
-export function MenuServices({ items, t }: { items: { name: string; desc?: string }[]; t: T }) {
+export function MenuServices({ items, t }: { items: { name: string; desc?: string; /** Its number among ALL the website's items (lib/site-slots.ts NUMBERS), when the caller knows it. */ no?: number }[]; t: T }) {
   return (
     <ul className="menu-list">
       {items.map((s, i) => (
         <li key={i}>
-          <div className="menu-row"><h3>{t(clean(s.name))}</h3><i aria-hidden="true" /><span>{String(i + 1).padStart(2, "0")}</span></div>
-          {s.desc && <p>{t(s.desc)}</p>}
+          <div className="menu-row"><h3 data-slot={s.no ? `item.${s.no}.name` : undefined}>{t(clean(s.name))}</h3><i aria-hidden="true" /><span data-ui="">{String(i + 1).padStart(2, "0")}</span></div>
+          {s.desc && <p data-slot={s.no ? `item.${s.no}.line` : undefined}>{t(s.desc)}</p>}
         </li>
       ))}
     </ul>
@@ -167,8 +167,8 @@ export function StaggerGallery({ imgs, onOpen, t }: { imgs: Photo[]; onOpen: (i:
     <div className="stagger" data-n={n}>
       {imgs.slice(0, n).map((g, i) => (
         <button key={i} type="button" className="stagger-it" data-i={i % 3} onClick={() => onOpen(i)}>
-          <span className="stagger-ph"><Img src={g.url!} alt={g.label} className="stagger-img" eager={i < 3} sizes="(min-width:768px) 33vw, 50vw" /></span>
-          {g.label && <span className="stagger-cap">{t(g.label)}</span>}
+          <span className="stagger-ph"><Img src={g.url!} alt={g.label} className="stagger-img" eager={i < 3} sizes="(min-width:768px) 33vw, 50vw" slot={`gallery.${i + 1}.photo`} /></span>
+          {g.label && <span className="stagger-cap" data-slot={`gallery.${i + 1}.caption`}>{t(g.label)}</span>}
         </button>
       ))}
     </div>
@@ -181,9 +181,9 @@ export function NumberedFaq({ items, t }: { items: { q: string; a: string }[]; t
     <ol className="num-faq">
       {items.map((f, i) => (
         <li key={i}>
-          <span>{String(i + 1).padStart(2, "0")}</span>
-          <h3>{t(f.q)}</h3>
-          <p>{t(f.a)}</p>
+          <span data-ui="">{String(i + 1).padStart(2, "0")}</span>
+          <h3 data-slot={`faq.${i + 1}.q`}>{t(f.q)}</h3>
+          <p data-slot={`faq.${i + 1}.a`}>{t(f.a)}</p>
         </li>
       ))}
     </ol>
@@ -195,11 +195,11 @@ export function PullQuote({ items, t }: { items: TestimonialItem[]; t: T }) {
   const [first, ...more] = items;
   return (
     <div className="pull">
-      <blockquote><span aria-hidden="true">“</span>{t(first.text)}</blockquote>
-      <p className="pull-by">— {first.name}</p>
+      <blockquote data-slot="review.1.text"><span aria-hidden="true">“</span>{t(first.text)}</blockquote>
+      <p className="pull-by" data-slot="review.1.name">— {first.name}</p>
       {more.length > 0 && (
         <div className="pull-more">
-          {more.slice(0, 3).map((x, i) => <figure key={i}><blockquote>{t(x.text)}</blockquote><figcaption>{x.name}</figcaption></figure>)}
+          {more.slice(0, 3).map((x, i) => <figure key={i}><blockquote data-slot={`review.${i + 2}.text`}>{t(x.text)}</blockquote><figcaption data-slot={`review.${i + 2}.name`}>{x.name}</figcaption></figure>)}
         </div>
       )}
     </div>
@@ -216,8 +216,8 @@ export function TileRow({ imgs, onOpen, t, across = 4 }: { imgs: Photo[]; onOpen
     <div className="tile-row">
       {imgs.slice(0, n).map((g, i) => (
         <button key={i} type="button" className="tile-it" onClick={() => onOpen(i)}>
-          <span className="tile-ph"><Img src={g.url!} alt={g.label} className="tile-img" eager={i < 4} sizes="(min-width:768px) 22vw, 44vw" /></span>
-          {g.label && <span className="tile-cap">{t(g.label)}</span>}
+          <span className="tile-ph"><Img src={g.url!} alt={g.label} className="tile-img" eager={i < 4} sizes="(min-width:768px) 22vw, 44vw" slot={`gallery.${i + 1}.photo`} /></span>
+          {g.label && <span className="tile-cap" data-slot={`gallery.${i + 1}.caption`}>{t(g.label)}</span>}
         </button>
       ))}
     </div>
@@ -225,14 +225,14 @@ export function TileRow({ imgs, onOpen, t, across = 4 }: { imgs: Photo[]; onOpen
 }
 
 /** Services as small icon tiles with the name under (Urban Company's category grid); the description is one soft line. */
-export function IconTiles({ items, t }: { items: { name: string; desc?: string }[]; t: T }) {
+export function IconTiles({ items, t }: { items: { name: string; desc?: string; /** Its number among ALL the website's items (lib/site-slots.ts NUMBERS), when the caller knows it. */ no?: number }[]; t: T }) {
   return (
     <ul className="icon-tiles">
       {items.map((s, i) => (
         <li key={i}>
-          <i aria-hidden="true">{String(i + 1).padStart(2, "0")}</i>
-          <h3>{t(clean(s.name))}</h3>
-          {s.desc && <p>{t(s.desc)}</p>}
+          <i aria-hidden="true" data-ui="">{String(i + 1).padStart(2, "0")}</i>
+          <h3 data-slot={s.no ? `item.${s.no}.name` : undefined}>{t(clean(s.name))}</h3>
+          {s.desc && <p data-slot={s.no ? `item.${s.no}.line` : undefined}>{t(s.desc)}</p>}
         </li>
       ))}
     </ul>
@@ -244,11 +244,11 @@ export function BannerAbout({ title, body, image, eyebrow, flip, t }: { title: s
   const ps = paras(body);
   return (
     <div className={`banner-about ${flip ? "flip" : ""}`}>
-      <div className="banner-ph"><Img src={image} alt="" className="banner-img" sizes="(min-width:900px) 50vw, 100vw" /></div>
+      <div className="banner-ph"><Img src={image} alt="" className="banner-img" sizes="(min-width:900px) 50vw, 100vw" slot="about.photo" /></div>
       <div className="banner-words">
-        {!echoes(eyebrow, t(title)) && <p className="kicker">{eyebrow}</p>}
-        <h2 className="banner-h">{t(title)}</h2>
-        <div className="banner-body">{ps.map((x, i) => <p key={i}>{t(x)}</p>)}</div>
+        {!echoes(eyebrow, t(title)) && <p className="kicker" data-ui="">{eyebrow}</p>}
+        <h2 className="banner-h" data-slot="about.title">{t(title)}</h2>
+        <div className="banner-body" data-slot="about.text">{ps.map((x, i) => <p key={i}>{t(x)}</p>)}</div>
       </div>
     </div>
   );
@@ -261,8 +261,8 @@ export function ReviewRow({ items, t }: { items: TestimonialItem[]; t: T }) {
       {items.map((x, i) => (
         <figure key={i}>
           <span className="rev-star" aria-label={`${Math.round(Number(x.rating) || 5)} / 5`}>{"★".repeat(Math.max(1, Math.min(5, Math.round(Number(x.rating) || 5))))}</span>
-          <blockquote>{t(x.text)}</blockquote>
-          <figcaption><ReviewBy name={x.name} /></figcaption>
+          <blockquote data-slot={`review.${i + 1}.text`}>{t(x.text)}</blockquote>
+          <figcaption><ReviewBy name={x.name} slot={`review.${i + 1}.name`} /></figcaption>
         </figure>
       ))}
     </div>
@@ -272,14 +272,14 @@ export function ReviewRow({ items, t }: { items: TestimonialItem[]; t: T }) {
 /* ---------- Colour poster (Chaayos, Nham) and Tile board (Notion, Practo) ---------- */
 
 /** Services as solid colour blocks, the name in capitals and a big number — a poster wall. */
-export function ColourBlocks({ items, t }: { items: { name: string; desc?: string }[]; t: T }) {
+export function ColourBlocks({ items, t }: { items: { name: string; desc?: string; /** Its number among ALL the website's items (lib/site-slots.ts NUMBERS), when the caller knows it. */ no?: number }[]; t: T }) {
   return (
     <ul className="col-blocks">
       {items.map((s, i) => (
         <li key={i} data-c={i % 3}>
-          <span>{String(i + 1).padStart(2, "0")}</span>
-          <h3>{t(clean(s.name))}</h3>
-          {s.desc && <p>{t(s.desc)}</p>}
+          <span data-ui="">{String(i + 1).padStart(2, "0")}</span>
+          <h3 data-slot={s.no ? `item.${s.no}.name` : undefined}>{t(clean(s.name))}</h3>
+          {s.desc && <p data-slot={s.no ? `item.${s.no}.line` : undefined}>{t(s.desc)}</p>}
         </li>
       ))}
     </ul>
@@ -293,8 +293,8 @@ export function LabelWall({ imgs, onOpen, t }: { imgs: Photo[]; onOpen: (i: numb
     <div className="label-wall">
       {imgs.slice(0, n || imgs.length).map((g, i) => (
         <button key={i} type="button" className="label-it" data-c={i % 3} onClick={() => onOpen(i)}>
-          <Img src={g.url!} alt={g.label} className="label-img" eager={i < 3} sizes="(min-width:768px) 33vw, 50vw" />
-          {g.label && <span className="label-bar">{t(g.label)}</span>}
+          <Img src={g.url!} alt={g.label} className="label-img" eager={i < 3} sizes="(min-width:768px) 33vw, 50vw" slot={`gallery.${i + 1}.photo`} />
+          {g.label && <span className="label-bar" data-slot={`gallery.${i + 1}.caption`}>{t(g.label)}</span>}
         </button>
       ))}
     </div>
@@ -308,8 +308,8 @@ export function ColourReviews({ items, t }: { items: TestimonialItem[]; t: T }) 
       {items.slice(0, 3).map((x, i) => (
         <figure key={i} data-c={i % 3}>
           <span aria-hidden="true">“</span>
-          <blockquote>{t(x.text)}</blockquote>
-          <figcaption><ReviewBy name={x.name} /></figcaption>
+          <blockquote data-slot={`review.${i + 1}.text`}>{t(x.text)}</blockquote>
+          <figcaption><ReviewBy name={x.name} slot={`review.${i + 1}.name`} /></figcaption>
         </figure>
       ))}
     </div>
@@ -317,7 +317,7 @@ export function ColourReviews({ items, t }: { items: TestimonialItem[]; t: T }) 
 }
 
 /** Services as a bento: the first card double-size and filled, the rest small, a label on top and an arrow below. */
-export function BentoServices({ items, t, ask }: { items: { name: string; desc?: string }[]; t: T; ask?: { href: string; title: string; line: string } }) {
+export function BentoServices({ items, t, ask }: { items: { name: string; desc?: string; /** Its number among ALL the website's items (lib/site-slots.ts NUMBERS), when the caller knows it. */ no?: number }[]; t: T; ask?: { href: string; title: string; line: string } }) {
   // An even count leaves the last small tile alone beside the big one; a closing "ask us" tile completes the board (owner,
   // 14 Oct 2026: "ek aur add kar de to achcha lagega").
   const withAsk = !!ask && items.length % 2 === 0;
@@ -325,13 +325,13 @@ export function BentoServices({ items, t, ask }: { items: { name: string; desc?:
     <ul className="bento-sv">
       {items.map((s, i) => (
         <li key={i} className={i === 0 ? "lead" : ""}>
-          <small>{String(i + 1).padStart(2, "0")}</small>
-          <h3>{t(clean(s.name))}</h3>
-          {s.desc && <p>{t(s.desc)}</p>}
+          <small data-ui="">{String(i + 1).padStart(2, "0")}</small>
+          <h3 data-slot={s.no ? `item.${s.no}.name` : undefined}>{t(clean(s.name))}</h3>
+          {s.desc && <p data-slot={s.no ? `item.${s.no}.line` : undefined}>{t(s.desc)}</p>}
         </li>
       ))}
       {withAsk && ask && (
-        <li className="ask"><a href={ask.href} target="_blank" rel="noreferrer"><small>+</small><h3>{ask.title}</h3><p>{ask.line}</p></a></li>
+        <li className="ask"><a href={ask.href} target="_blank" rel="noreferrer" data-slot="contact.whatsapp"><small>+</small><h3>{ask.title}</h3><p>{ask.line}</p></a></li>
       )}
     </ul>
   );
@@ -343,8 +343,8 @@ export function BentoGallery({ imgs, onOpen, t }: { imgs: Photo[]; onOpen: (i: n
     <div className="bento-gl">
       {imgs.slice(0, 4).map((g, i) => (
         <button key={i} type="button" className="bento-gl-it" data-i={i} onClick={() => onOpen(i)}>
-          <Img src={g.url!} alt={g.label} className="bento-gl-img" eager={i < 3} sizes="(min-width:768px) 30vw, 50vw" />
-          {g.label && <span className="bento-pill">{t(g.label)}</span>}
+          <Img src={g.url!} alt={g.label} className="bento-gl-img" eager={i < 3} sizes="(min-width:768px) 30vw, 50vw" slot={`gallery.${i + 1}.photo`} />
+          {g.label && <span className="bento-pill" data-slot={`gallery.${i + 1}.caption`}>{t(g.label)}</span>}
         </button>
       ))}
     </div>
@@ -357,11 +357,11 @@ export function BentoAbout({ title, body, image, eyebrow, t }: { title: string; 
   return (
     <div className={`bento-ab ${image ? "has-img" : ""}`}>
       <div className="bento-ab-words">
-        {!echoes(eyebrow, t(title)) && <small>{eyebrow}</small>}
-        <h2>{t(title)}</h2>
-        <div>{ps.map((x, i) => <p key={i}>{t(x)}</p>)}</div>
+        {!echoes(eyebrow, t(title)) && <small data-ui="">{eyebrow}</small>}
+        <h2 data-slot="about.title">{t(title)}</h2>
+        <div data-slot="about.text">{ps.map((x, i) => <p key={i}>{t(x)}</p>)}</div>
       </div>
-      {image && <div className="bento-ab-ph"><Img src={image} alt="" className="bento-ab-img" sizes="(min-width:900px) 40vw, 100vw" /></div>}
+      {image && <div className="bento-ab-ph"><Img src={image} alt="" className="bento-ab-img" sizes="(min-width:900px) 40vw, 100vw" slot="about.photo" /></div>}
     </div>
   );
 }
@@ -373,8 +373,8 @@ export function BentoReviews({ items, t }: { items: TestimonialItem[]; t: T }) {
       {items.slice(0, 3).map((x, i) => (
         <figure key={i} className={i === 0 ? "lead" : ""}>
           <span className="bento-stars">{"★".repeat(Math.max(1, Math.min(5, Math.round(Number(x.rating) || 5))))}</span>
-          <blockquote>{t(x.text)}</blockquote>
-          <figcaption><ReviewBy name={x.name} /></figcaption>
+          <blockquote data-slot={`review.${i + 1}.text`}>{t(x.text)}</blockquote>
+          <figcaption><ReviewBy name={x.name} slot={`review.${i + 1}.name`} /></figcaption>
         </figure>
       ))}
     </div>
@@ -396,7 +396,7 @@ export function CategoryTabs({ cats, value, onChange, all, t }: { cats: string[]
   return (
     <div className="cat-tabs">
       {["", ...cats].map((c) => (
-        <button key={c || "all"} type="button" aria-pressed={value === c} data-on={value === c ? "" : undefined} onClick={() => onChange(c)}>{c ? t(c) : all}</button>
+        <button key={c || "all"} type="button" aria-pressed={value === c} data-ui={c ? undefined : ""} data-on={value === c ? "" : undefined} onClick={() => onChange(c)}>{c ? t(c) : all}</button>
       ))}
     </div>
   );

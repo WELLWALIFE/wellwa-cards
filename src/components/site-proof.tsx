@@ -30,10 +30,10 @@ export function initialsOf(name: string): string {
 
 /** A reviewer: a round initial in the page's own colour (currentColor tint, so it suits paper, ink and colour blocks alike),
  *  the name, and the place under it when the owner wrote one. */
-export function ReviewBy({ name, className = "" }: { name: string; className?: string }) {
+export function ReviewBy({ name, className = "", slot }: { name: string; className?: string; slot?: string }) {
   const { who, where } = splitReviewer(name);
   return (
-    <span className={`rv-by ${className}`}>
+    <span className={`rv-by ${className}`} data-slot={slot}>
       <span className="rv-av" aria-hidden="true">{initialsOf(who)}</span>
       <span className="rv-id"><b>{who}</b>{where && <small>{where}</small>}</span>
     </span>
@@ -53,7 +53,7 @@ export function HoursList({ rows, hi, dark = false }: { rows: HoursRow[]; hi: bo
   const list = rows.filter((r) => (r.day ?? "").trim() || (r.time ?? "").trim());
   const mark = list.length > 1 || list.some((r) => rowDays(r.day).length < 7);
   return (
-    <ul className={`hrs ${dark ? "hrs-dark" : ""}`}>
+    <ul className={`hrs ${dark ? "hrs-dark" : ""}`} data-slot="visit.hours">
       {list.map((r, i) => {
         const day = (r.day ?? "").trim(), time = (r.time ?? "").trim();
         const days = rowDays(day);
@@ -77,7 +77,7 @@ export function HoursList({ rows, hi, dark = false }: { rows: HoursRow[]; hi: bo
 export function MapCard({ q, href, hi, title }: { q: string; href?: string; hi: boolean; title?: string }) {
   const t = useT();
   return (
-    <div className="map-card">
+    <div className="map-card" data-slot="visit.map">
       <div className="map-skel" aria-hidden="true"><Icon name="pin" size={30} strokeWidth={1.6} /></div>
       <iframe title={title || "Map"} src={`https://www.google.com/maps?q=${encodeURIComponent(q)}&output=embed`} loading="lazy" referrerPolicy="no-referrer-when-downgrade" />
       {href && <a href={href} target="_blank" rel="noreferrer" className={`map-open ${FOCUS}`}><Icon name="arrow-up-right" size={14} /> {hi ? "मैप में खोलें" : t("Open in Maps")}</a>}
@@ -99,19 +99,19 @@ export function VisitPanel({ username, address, dir, mapQ, hours, hoursTitle, ph
           <div className="flex items-start gap-4">
             <span className="icon-box"><Icon name="pin" size={18} /></span>
             <div className="min-w-0 flex-1">
-              <p className="kicker">{hi ? "पता" : t("Address")}</p>
-              {address && <p className="mt-2 text-[17px] leading-relaxed font-medium">{t(address)}</p>}
+              <p className="kicker" data-ui="">{hi ? "पता" : t("Address")}</p>
+              {address && <p className="mt-2 text-[17px] leading-relaxed font-medium" data-slot="visit.address">{t(address)}</p>}
             </div>
           </div>
           <div className="visit-acts">
-            {dir && <a href={dir} target="_blank" rel="noreferrer" onClick={() => trackClick(username, "site-visit-directions")} className={`btn-primary ${FOCUS}`}><Icon name="directions" /> {hi ? "रास्ता देखें" : t("Get directions")}</a>}
-            {phoneHref && <a href={phoneHref} onClick={() => trackClick(username, "site-visit-call")} className={`btn-ghost ${FOCUS}`}><Icon name="phone" /> {hi ? "कॉल करें" : t("Call")}</a>}
-            {waHref && <a href={waHref} target="_blank" rel="noreferrer" onClick={() => trackClick(username, "site-visit-whatsapp")} className={`btn-ghost ${FOCUS}`}><Icon name="whatsapp" /> WhatsApp</a>}
+            {dir && <a href={dir} target="_blank" rel="noreferrer" onClick={() => trackClick(username, "site-visit-directions")} data-slot="visit.map" className={`btn-primary ${FOCUS}`}><Icon name="directions" /> {hi ? "रास्ता देखें" : t("Get directions")}</a>}
+            {phoneHref && <a href={phoneHref} onClick={() => trackClick(username, "site-visit-call")} data-slot="contact.phone" className={`btn-ghost ${FOCUS}`}><Icon name="phone" /> {hi ? "कॉल करें" : t("Call")}</a>}
+            {waHref && <a href={waHref} target="_blank" rel="noreferrer" onClick={() => trackClick(username, "site-visit-whatsapp")} data-slot="contact.whatsapp" className={`btn-ghost ${FOCUS}`}><Icon name="whatsapp" /> WhatsApp</a>}
           </div>
         </div>
       )}
       {rows.length > 0 && (
-        <div className="s-card visit-card">
+        <div className="s-card visit-card" data-slot="visit.hours">
           <div className="flex flex-wrap items-center gap-3">
             <span className="icon-box"><Icon name="clock" size={18} /></span>
             <p className="font-semibold">{t(hoursTitle || "Opening hours")}</p>
@@ -137,11 +137,11 @@ export function FaqAsk({ href, hi, username, kind = "whatsapp" }: { href: string
   const t = useT();
   return (
     <div className="faq-ask">
-      <div className="min-w-0">
+      <div className="min-w-0" data-ui="">
         <p className="faq-ask-h">{hi ? "कोई और सवाल है?" : t("Still have a question?")}</p>
         <p className="faq-ask-p">{kind === "phone" ? (hi ? "सीधे हमें कॉल कीजिए, हम बताएँगे।" : t("Call us and we will tell you straight.")) : (hi ? "WhatsApp पर पूछिए, हम जल्दी जवाब देते हैं।" : t("Ask on WhatsApp. We reply as soon as we can."))}</p>
       </div>
-      <a href={href} target={kind === "whatsapp" ? "_blank" : undefined} rel="noreferrer" onClick={() => trackClick(username, "site-faq-ask")} className={`btn-primary ${FOCUS}`}>
+      <a href={href} target={kind === "whatsapp" ? "_blank" : undefined} rel="noreferrer" onClick={() => trackClick(username, "site-faq-ask")} data-slot={kind === "whatsapp" ? "contact.whatsapp" : "contact.phone"} className={`btn-primary ${FOCUS}`}>
         <Icon name={kind === "whatsapp" ? "whatsapp" : "phone"} /> {kind === "whatsapp" ? (hi ? "WhatsApp पर पूछें" : t("Ask on WhatsApp")) : (hi ? "कॉल करें" : t("Call us"))}
       </a>
     </div>
@@ -159,8 +159,8 @@ export function ClosingFacts({ rows, address, phone, phoneHref, dir, hi }: { row
   return (
     <ul className="close-facts">
       {rows && rows.length > 0 && <li><OpenNowChip rows={rows} hi={hi} tone="dark" /></li>}
-      {address && <li>{dir ? <a href={dir} target="_blank" rel="noreferrer" className={FOCUS}><Icon name="pin" size={15} /> {t(address)}</a> : <span><Icon name="pin" size={15} /> {t(address)}</span>}</li>}
-      {phone && <li>{phoneHref ? <a href={phoneHref} className={FOCUS}><Icon name="phone" size={15} /> <span className="tabular-nums">{phone}</span></a> : <span><Icon name="phone" size={15} /> {phone}</span>}</li>}
+      {address && <li data-slot="visit.address">{dir ? <a href={dir} target="_blank" rel="noreferrer" className={FOCUS}><Icon name="pin" size={15} /> {t(address)}</a> : <span><Icon name="pin" size={15} /> {t(address)}</span>}</li>}
+      {phone && <li data-slot="contact.phone">{phoneHref ? <a href={phoneHref} className={FOCUS}><Icon name="phone" size={15} /> <span className="tabular-nums">{phone}</span></a> : <span><Icon name="phone" size={15} /> {phone}</span>}</li>}
     </ul>
   );
 }
@@ -183,7 +183,7 @@ export const SOCIAL_TYPES = new Set(["instagram", "facebook", "linkedin", "youtu
 export function BackToTop({ hi }: { hi: boolean }) {
   const t = useT();
   return (
-    <a href="#top" onClick={(e) => { e.preventDefault(); try { window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); } catch { window.scrollTo(0, 0); } }} className={`foot-top ${FOCUS}`}>
+    <a href="#top" onClick={(e) => { e.preventDefault(); try { window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); } catch { window.scrollTo(0, 0); } }} className={`foot-top ${FOCUS}`} data-ui="">
       <Icon name="arrow-up-right" size={13} style={{ transform: "rotate(-45deg)" }} /> {hi ? "ऊपर जाएँ" : t("Back to top")}
     </a>
   );

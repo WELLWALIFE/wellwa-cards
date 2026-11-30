@@ -159,7 +159,7 @@ export function FaqAccordion({ c, x, index }: VariantProps) {
       <div className="afq">
         <div className="afq-side">
           <Head eyebrow="FAQ" title={x.ui("Questions, answered", "आपके सवाल, हमारे जवाब")} part="faq" />
-          {x.wa && <p className="afq-ask"><span>{x.ui("Not here? Ask us directly.", "यहाँ नहीं मिला? सीधे पूछिए।")}</span><Btn kind="ghost" href={x.waHref()} external onClick={() => x.track("faq-ask")} slot="contact.whatsapp"><Icon name="whatsapp" /> {x.ui("Ask on WhatsApp", "WhatsApp पर पूछें")}</Btn></p>}
+          {x.wa && <p className="afq-ask"><span data-ui="">{x.ui("Not here? Ask us directly.", "यहाँ नहीं मिला? सीधे पूछिए।")}</span><Btn kind="ghost" href={x.waHref()} external onClick={() => x.track("faq-ask")} slot="contact.whatsapp"><Icon name="whatsapp" /> {x.ui("Ask on WhatsApp", "WhatsApp पर पूछें")}</Btn></p>}
         </div>
         <div className="afq-list">
           {c.faq.map((f, i) => (
@@ -189,7 +189,7 @@ export function VisitSplit({ c, x, index }: VariantProps) {
         </div>
         {v.hours.length > 0 && (
           <div className="adv-card avs-hours">
-            <p className="kicker">{x.ui("Timings", "समय")}</p>
+            <p className="kicker" data-ui="">{x.ui("Timings", "समय")}</p>
             <table data-slot="visit.hours"><tbody>{v.hours.map((r, i) => <tr key={i}><td>{x.t(r.day)}</td><td>{x.t(r.time)}</td></tr>)}</tbody></table>
           </div>
         )}
@@ -234,7 +234,7 @@ export function FooterColumns({ c, x }: VariantProps) {
           {c.hm.logo ? <Pic src={c.hm.logo} alt="" className="aft-logo" w={180} slot="header.logo" /> : <Wordmark name={x.t(c.name)} trade={x.t(c.trade)} lang={x.lang} className="aft-mark" />}
           {blurb && <p className="aft-blurb" data-slot="footer.lede">{x.t(blurb)}</p>}
           {card.gstin?.trim() && <p className="aft-small mono">GSTIN {card.gstin.trim()}</p>}
-          <div className="aft-qr">
+          <div className="aft-qr" data-ui="">
             {x.qr && <Pic src={x.qr} alt="QR code" className="aft-qrimg" w={80} />}
             <div>
               {x.qr && <p className="aft-small">{x.t("Scan to open this site on your phone")}</p>}
@@ -248,12 +248,12 @@ export function FooterColumns({ c, x }: VariantProps) {
         </div>
         {quick.length >= 2 && (
           <div>
-            <p className="kicker">{x.ui("Explore", "देखें")}</p>
+            <p className="kicker" data-ui="">{x.ui("Explore", "देखें")}</p>
             <nav aria-label={x.ui("Pages", "पेज")}><ul className="aft-list">{quick.map((q, i) => <li key={q.key}><a href={q.href} data-slot={`footer.${i + 1}.link`}>{q.label}</a></li>)}</ul></nav>
           </div>
         )}
         <div>
-          <p className="kicker">{x.t("Contact")}</p>
+          <p className="kicker" data-ui="">{x.t("Contact")}</p>
           <ul className="aft-list">
             {links.map((l, i) => (
               <li key={l.id} data-slot={l.type === "whatsapp" || l.type === "phone" || l.type === "email" || l.type === "website" ? `contact.${l.type}` : `contact.${i + 1}.link`}>
@@ -269,7 +269,7 @@ export function FooterColumns({ c, x }: VariantProps) {
         </div>
         {v && (v.address || v.hours.length > 0) && (
           <div>
-            <p className="kicker">{x.ui("Visit us", "हमसे मिलें")}</p>
+            <p className="kicker" data-ui="">{x.ui("Visit us", "हमसे मिलें")}</p>
             {v.address && <p className="aft-addr" data-slot="visit.address">{x.t(v.address)}</p>}
             {v.hours.length > 0 && <table className="aft-hours" data-slot="visit.hours"><tbody>{v.hours.map((r, i) => <tr key={i}><td>{x.t(r.day)}</td><td>{x.t(r.time)}</td></tr>)}</tbody></table>}
           </div>
@@ -277,8 +277,8 @@ export function FooterColumns({ c, x }: VariantProps) {
       </div>
       <div className="aft-legal-wrap">
         <div className="adv-wrap adv-wide aft-legal">
-          <span>© {new Date().getFullYear()} {x.t(c.name)}. {x.hi ? "सर्वाधिकार सुरक्षित।" : "All rights reserved."}</span>
-          <span className="mono">{x.brand ? (x.brand.hideBranding ? "" : `Powered by ${x.brand.name}`) : "Powered by Shubhora"}</span>
+          <span data-ui="">© {new Date().getFullYear()} {x.t(c.name)}. {x.hi ? "सर्वाधिकार सुरक्षित।" : "All rights reserved."}</span>
+          <span className="mono" data-ui="">{x.brand ? (x.brand.hideBranding ? "" : `Powered by ${x.brand.name}`) : "Powered by Shubhora"}</span>
         </div>
       </div>
     </footer>

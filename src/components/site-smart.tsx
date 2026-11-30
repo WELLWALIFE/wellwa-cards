@@ -98,22 +98,22 @@ export function CountUp({ value, className, style }: { value: string; className?
 
 /** "JEWELLER · REWARI": the one small line above the headline. The CSS uppercases and tracks it — not in Hindi,
  *  where tracking breaks conjunct shaping (`:lang(hi)`), so the string stays mixed-case. */
-export function Kicker({ children, className = "", lang }: { children: React.ReactNode; className?: string; lang?: string }) {
+export function Kicker({ children, className = "", lang, slot = "hero.kicker" }: { children: React.ReactNode; className?: string; lang?: string; slot?: string }) {
   if (!children) return null;
-  return <p className={`kicker ${className}`} lang={lang}>{children}</p>;
+  return <p className={`kicker ${className}`} lang={lang} data-slot={slot}>{children}</p>;
 }
 
 /** The headline: largest, darkest, first-painted. `data-len="long"` at 28+ characters steps the size down one notch
  *  so it stays within two lines; `text-wrap: balance` keeps the two lines even. */
-export function Display({ children, as: Tag = "h1", className = "", lang, id }: { children: string; as?: "h1" | "h2" | "p"; className?: string; lang?: string; id?: string }) {
+export function Display({ children, as: Tag = "h1", className = "", lang, id, slot = "hero.title" }: { children: string; as?: "h1" | "h2" | "p"; className?: string; lang?: string; id?: string; slot?: string }) {
   const long = Array.from(children ?? "").length >= 28;
-  return <Tag className={`display ${className}`} data-len={long ? "long" : undefined} lang={lang} id={id}>{children}</Tag>;
+  return <Tag className={`display ${className}`} data-len={long ? "long" : undefined} lang={lang} id={id} data-slot={slot}>{children}</Tag>;
 }
 
 /** The one line of benefit under the headline (≤ 90 chars, 34ch wide). */
-export function Sub({ children, className = "", lang }: { children: React.ReactNode; className?: string; lang?: string }) {
+export function Sub({ children, className = "", lang, slot = "hero.sub" }: { children: React.ReactNode; className?: string; lang?: string; slot?: string }) {
   if (!children) return null;
-  return <p className={`hero-sub ${className}`} lang={lang}>{children}</p>;
+  return <p className={`hero-sub ${className}`} lang={lang} data-slot={slot}>{children}</p>;
 }
 
 /** "★ 4.7 (31) · Est. 2015 · ● Open · till 9 pm" — at most three quiet facts, joined by a dot. The open state comes
@@ -156,8 +156,9 @@ export function CtaPair({ primary, secondary, username, secondaryStyle = "ghost"
 
 /** The name set in the display face (15 px, tracking .06em) with the trade in small caps under it — the nav's mark
  *  when the owner has no logo. The monogram square never reaches the website. */
-export function Wordmark({ name, trade, className = "", lang }: { name: string; trade?: string; className?: string; lang?: string }) {
-  return <span className={`hero-wordmark ${className}`} lang={lang}><b>{name}</b>{trade && <small>{trade}</small>}</span>;
+export function Wordmark({ name, trade, className = "", lang, slot = "header.name" }: { name: string; trade?: string; className?: string; lang?: string;
+  /** Its slot name on the page (lib/site-slots.ts). */ slot?: string }) {
+  return <span className={`hero-wordmark ${className}`} lang={lang} data-slot={slot}><b>{name}</b>{trade && <small>{trade}</small>}</span>;
 }
 
 /** What the photo is cropped to, which decides the srcset candidate the browser should take. The stock banners are

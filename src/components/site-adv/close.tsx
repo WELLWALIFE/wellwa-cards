@@ -178,7 +178,7 @@ function Ask({ c, x, lead = true }: { c: SiteContent; x: AdvCtx; lead?: boolean 
   if (!x.wa && !x.phone) return null;
   return (
     <div className="qa-ask">
-      {lead && <p>{x.ui("Still have a question?", "कोई और सवाल है?")}</p>}
+      {lead && <p data-ui="">{x.ui("Still have a question?", "कोई और सवाल है?")}</p>}
       {x.wa
         ? <Btn kind="ghost" href={x.waHref(x.hi ? `नमस्ते ${c.name}, मेरा एक सवाल है: ` : `Hi ${c.name}, I have a question: `)} external slot="contact.whatsapp" onClick={() => x.track("faq-ask")}><Icon name="whatsapp" /> {x.ui("Ask on WhatsApp", "WhatsApp पर पूछें")}</Btn>
         : <Btn kind="ghost" href={linkHref(x.phone!.type, x.phone!.value)} slot="contact.phone" onClick={() => x.track("faq-call")}><Icon name="phone" /> {x.ui("Call us", "कॉल करें")}</Btn>}
@@ -405,7 +405,7 @@ export function VisitMapHours({ c, x, index }: VariantProps) {
           : <div className="vz-mapcard">{art}{cap}</div>)}
         {v.hours.length > 0 && (
           <div className="adv-card vz-hoursbox">
-            <p className="kicker">{x.ui("Timings", "समय")}</p>
+            <p className="kicker" data-ui="">{x.ui("Timings", "समय")}</p>
             <OpenPill rows={v.hours} x={x} />
             <HoursTable rows={v.hours} x={x} today={today} />
             {x.phone && <Btn kind="ghost" href={linkHref(x.phone.type, x.phone.value)} slot="contact.phone" onClick={() => x.track("visit-call")}><Icon name="phone" /> {x.ui("Call before you come", "आने से पहले कॉल करें")}</Btn>}
@@ -444,7 +444,7 @@ export function VisitTimeline({ c, x, index }: VariantProps) {
         </div>
         {hasWhere && (
           <aside className="vz-where hero-dark" aria-label={x.ui("Where to find us", "हम कहाँ हैं")}>
-            <p className="kicker">{x.ui("Find us", "यहाँ आइए")}</p>
+            <p className="kicker" data-ui="">{x.ui("Find us", "यहाँ आइए")}</p>
             {v.address && <address className="vz-where-addr" data-slot="visit.address">{x.t(v.address)}</address>}
             {!v.address && c.city && <p className="vz-where-addr">{c.city}</p>}
             <div className="vz-where-btns">
@@ -548,7 +548,7 @@ export function VisitBranches({ c, x, index }: VariantProps) {
       )}
       {v.hours.length > 0 && (
         <div className="vz-brh">
-          <p className="kicker">{many ? x.ui("Timings, all branches", "समय, सभी जगह") : x.ui("Timings", "समय")}</p>
+          <p className="kicker" data-ui="">{many ? x.ui("Timings, all branches", "समय, सभी जगह") : x.ui("Timings", "समय")}</p>
           <ul className="vz-hgrid" data-slot="visit.hours">
             {v.hours.map((r, i) => (
               <li key={i} data-today={i === at ? "" : undefined}>
@@ -629,7 +629,7 @@ export function CtaWideBand({ c, x }: VariantProps) {
             {rows.map((r) => (
               <li key={r.id}>
                 <a href={r.href} {...(r.ext ? { target: "_blank", rel: "noreferrer" } : {})} onClick={() => x.track(`cta-row-${r.type}`)}>
-                  <small>{r.label}</small><span data-slot={`contact.${r.type === "whatsapp" ? "whatsapp" : r.type === "phone" ? "phone" : "email"}`}>{r.text}</span><Icon name="arrow-up-right" size={22} />
+                  <small data-ui="">{r.label}</small><span data-slot={`contact.${r.type === "whatsapp" ? "whatsapp" : r.type === "phone" ? "phone" : "email"}`}>{r.text}</span><Icon name="arrow-up-right" size={22} />
                 </a>
               </li>
             ))}
@@ -677,7 +677,7 @@ export function CtaSplitQr({ c, x, index }: VariantProps) {
           <div className="adv-btn-row cx-qr-btns"><MainBtn c={c} x={x} where="cta" /><CallBtn x={x} where="cta" /></div>
         </div>
         {x.qr && (
-          <div className="adv-card cx-qr-card">
+          <div className="adv-card cx-qr-card" data-ui="">
             <Pic src={x.qr} alt={x.ui("QR code that opens this website", "QR कोड, जो यह वेबसाइट खोलता है")} className="cx-qr-img" w={168} />
             <div className="cx-qr-txt">
               <p>{x.ui("Scan to open this site on your phone", "फ़ोन पर यह साइट खोलने के लिए स्कैन करें")}</p>
@@ -799,8 +799,8 @@ function footerModel(c: SiteContent, x: AdvCtx, spec: VariantProps["spec"]): Foo
 function FtLogo({ c, x }: { c: SiteContent; x: AdvCtx }) {
   // No logo: the name set in the display face, with the trade as a light line (the shared Wordmark's second line was lost on the ink field).
   return c.hm.logo
-    ? <Pic src={c.hm.logo} alt={x.t(c.name)} className="ft-logo" w={180} />
-    : <p className="ft-name"><b>{x.t(c.name)}</b>{c.trade && <small>{x.t(c.trade)}</small>}</p>;
+    ? <Pic src={c.hm.logo} alt={x.t(c.name)} className="ft-logo" w={180} slot="header.logo" />
+    : <p className="ft-name" data-slot="header.name"><b>{x.t(c.name)}</b>{c.trade && <small>{x.t(c.trade)}</small>}</p>;
 }
 /** One footer link: a real page opens through the shell (curtain, scroll to top), a section anchor scrolls. */
 function quickClick(q: QuickLink, x: AdvCtx) {
@@ -815,7 +815,7 @@ function FtQuick({ m, x, className = "" }: { m: FooterModel; x: AdvCtx; classNam
   return (
     <nav aria-label={x.ui("Pages", "पेज")} className={className}>
       <ul className="ft-list">
-        {m.quick.map((q) => <li key={q.key}><a href={q.href} onClick={quickClick(q, x)}>{q.label}</a></li>)}
+        {m.quick.map((q, n) => <li key={q.key}><a href={q.href} onClick={quickClick(q, x)} data-slot={`footer.${n + 1}.link`}>{q.label}</a></li>)}
       </ul>
     </nav>
   );
@@ -825,7 +825,7 @@ function FtContact({ m, x, className = "" }: { m: FooterModel; x: AdvCtx; classN
   return (
     <ul className={`ft-list ft-contact ${className}`}>
       {m.contact.map((i) => (
-        <li key={i.id}>
+        <li key={i.id} data-slot={contactSlot(i, x)}>
           {i.href
             ? <a href={i.href} {...(i.ext ? { target: "_blank", rel: "noreferrer" } : {})} onClick={() => x.track(`footer-${i.type}`)}><LinkIcon type={i.type} className="h-4 w-4" /><span className={i.type === "phone" || i.type === "whatsapp" ? "ft-nw" : undefined}>{i.text}</span>{i.note && <small>· {i.note}</small>}</a>
             : <span className="ft-plain"><LinkIcon type={i.type} className="h-4 w-4" /><span>{i.text}</span></span>}
@@ -834,6 +834,8 @@ function FtContact({ m, x, className = "" }: { m: FooterModel; x: AdvCtx; classN
     </ul>
   );
 }
+/** A footer contact row's slot: contact.whatsapp / .phone / .email, a UPI ID by its place in the card's links (as basics.tsx). */
+const contactSlot = (i: Item, x: AdvCtx) => i.type === "whatsapp" || i.type === "phone" || i.type === "email" ? `contact.${i.type}` : `contact.${x.card.links.findIndex((l) => l.id === i.id) + 1}.link`;
 function FtSocial({ m, x }: { m: FooterModel; x: AdvCtx }) {
   if (!m.social.length) return null;
   return (
@@ -848,12 +850,12 @@ function FtVisit({ m, x }: { m: FooterModel; x: AdvCtx }) {
   if (!m.address && !m.hours.length && !m.dir) return null;
   return (
     <div>
-      <p className="kicker ft-h">{x.ui("Visit us", "हमसे मिलें")}</p>
+      <p className="kicker ft-h" data-ui="">{x.ui("Visit us", "हमसे मिलें")}</p>
       {m.hours.length > 0 && <OpenPill rows={m.hours} x={x} className="ft-open" />}
-      {m.address && <address className="ft-addr">{x.t(m.address)}</address>}
-      {m.dir && <a className="btn-link ft-dir" href={m.dir} target="_blank" rel="noreferrer" onClick={() => x.track("footer-directions")}>{x.ui("Get directions", "रास्ता देखें")} <Icon name="arrow-up-right" /></a>}
+      {m.address && <address className="ft-addr" data-slot="visit.address">{x.t(m.address)}</address>}
+      {m.dir && <a className="btn-link ft-dir" data-slot="visit.map" href={m.dir} target="_blank" rel="noreferrer" onClick={() => x.track("footer-directions")}>{x.ui("Get directions", "रास्ता देखें")} <Icon name="arrow-up-right" /></a>}
       {m.hours.length > 0 && (
-        <table className="ft-hours">
+        <table className="ft-hours" data-slot="visit.hours">
           <caption className="sr-only">{x.ui("Opening hours", "खुलने का समय")}</caption>
           <tbody>{m.hours.map((r, i) => <tr key={i}><th scope="row">{x.t(r.day)}</th><td>{x.t(r.time)}</td></tr>)}</tbody>
         </table>
@@ -866,13 +868,13 @@ function Legal({ c, x }: { c: SiteContent; x: AdvCtx }) {
   return (
     <div className="ft-legal-wrap">
       <div className="adv-wrap adv-wide ft-legal">
-        <span>© {new Date().getFullYear()} {x.t(c.name)}. {x.hi ? "सर्वाधिकार सुरक्षित।" : "All rights reserved."}</span>
-        <button type="button" className="ft-top" onClick={() => x.jump("top")}><Icon name="arrow-right" size={14} className="ft-up" /> {x.ui("Back to top", "ऊपर जाएँ")}</button>
+        <span data-ui="">© {new Date().getFullYear()} {x.t(c.name)}. {x.hi ? "सर्वाधिकार सुरक्षित।" : "All rights reserved."}</span>
+        <button type="button" className="ft-top" data-ui="" onClick={() => x.jump("top")}><Icon name="arrow-right" size={14} className="ft-up" /> {x.ui("Back to top", "ऊपर जाएँ")}</button>
         {/* The shop's staff sign in here for the job cards (Orders · Silai switched on; render.tsx sets the flag for the request). */}
         {(x.card.site as { staffLogin?: boolean } | undefined)?.staffLogin && (
-          <a className="ft-staff" href="/login?next=%2Fposter%2Forders" rel="nofollow"><Icon name="shield" size={13} /> {x.ui("Staff login · job cards", "Staff login · job card")}</a>
+          <a className="ft-staff" data-ui="" href="/login?next=%2Fposter%2Forders" rel="nofollow"><Icon name="shield" size={13} /> {x.ui("Staff login · job cards", "Staff login · job card")}</a>
         )}
-        <span className="mono">{x.brand ? (x.brand.hideBranding ? "" : `Powered by ${x.brand.name}`) : "Powered by Shubhora"}</span>
+        <span className="mono" data-ui="">{x.brand ? (x.brand.hideBranding ? "" : `Powered by ${x.brand.name}`) : "Powered by Shubhora"}</span>
       </div>
     </div>
   );
@@ -888,11 +890,11 @@ export function FooterMega({ c, x, spec }: VariantProps) {
       <div className="adv-wrap adv-wide ft-mega">
         <div className="ft-brand">
           <FtLogo c={c} x={x} />
-          {m.blurb && <p className="ft-blurb">{x.t(m.blurb)}</p>}
+          {m.blurb && <p className="ft-blurb" data-slot="footer.lede">{x.t(m.blurb)}</p>}
           <FtSocial m={m} x={x} />
           {gstin(x) && <p className="ft-small mono">GSTIN {gstin(x)}</p>}
           {x.qr && (
-            <div className="ft-qr">
+            <div className="ft-qr" data-ui="">
               <Pic src={x.qr} alt={x.ui("QR code that opens this website", "QR कोड, जो यह वेबसाइट खोलता है")} className="ft-qrimg" w={72} />
               <div>
                 <p className="ft-small">{x.ui("Scan to open this site on your phone", "फ़ोन पर यह साइट खोलने के लिए स्कैन करें")}</p>
@@ -904,8 +906,8 @@ export function FooterMega({ c, x, spec }: VariantProps) {
             </div>
           )}
         </div>
-        <div><p className="kicker ft-h">{x.ui("Explore", "देखें")}</p><FtQuick m={m} x={x} /></div>
-        {m.contact.length > 0 && <div><p className="kicker ft-h">{x.ui("Contact", "संपर्क")}</p><FtContact m={m} x={x} /></div>}
+        <div><p className="kicker ft-h" data-ui="">{x.ui("Explore", "देखें")}</p><FtQuick m={m} x={x} /></div>
+        {m.contact.length > 0 && <div><p className="kicker ft-h" data-ui="">{x.ui("Contact", "संपर्क")}</p><FtContact m={m} x={x} /></div>}
         <FtVisit m={m} x={x} />
       </div>
       <Legal c={c} x={x} />
@@ -929,12 +931,12 @@ export function FooterMinimal({ c, x, spec }: VariantProps) {
           {(m.address || m.dir) && (
             <p className="ft-min-addr">
               <Icon name="pin" size={16} />
-              {m.address ? <span>{x.t(m.address)}</span> : null}
-              {m.dir && <a href={m.dir} target="_blank" rel="noreferrer" onClick={() => x.track("footer-directions")}>{x.ui("Directions", "रास्ता")}</a>}
+              {m.address ? <span data-slot="visit.address">{x.t(m.address)}</span> : null}
+              {m.dir && <a data-slot="visit.map" href={m.dir} target="_blank" rel="noreferrer" onClick={() => x.track("footer-directions")}>{x.ui("Directions", "रास्ता")}</a>}
             </p>
           )}
           {m.hours.length > 0 && (
-            <p className="ft-min-hrs">
+            <p className="ft-min-hrs" data-slot="visit.hours">
               <Icon name="clock" size={16} />
               <span className="sr-only">{x.ui("Opening hours", "खुलने का समय")}: </span>
               {m.hours.map((r, i) => <span key={i}>{x.t(r.day)} <b>{x.t(r.time)}</b></span>)}
@@ -960,11 +962,11 @@ export function FooterBigWordmark({ c, x, spec }: VariantProps) {
       <div className="adv-wrap adv-wide">
         <div className="ft-bw">
           <div className="ft-bw-lead">
-            {m.blurb && <p className="ft-blurb">{x.t(m.blurb)}</p>}
+            {m.blurb && <p className="ft-blurb" data-slot="footer.lede">{x.t(m.blurb)}</p>}
             <FtSocial m={m} x={x} />
           </div>
-          <div><p className="kicker ft-h">{x.ui("Explore", "देखें")}</p><FtQuick m={m} x={x} /></div>
-          {m.contact.length > 0 && <div><p className="kicker ft-h">{x.ui("Contact", "संपर्क")}</p><FtContact m={m} x={x} /></div>}
+          <div><p className="kicker ft-h" data-ui="">{x.ui("Explore", "देखें")}</p><FtQuick m={m} x={x} /></div>
+          {m.contact.length > 0 && <div><p className="kicker ft-h" data-ui="">{x.ui("Contact", "संपर्क")}</p><FtContact m={m} x={x} /></div>}
           <FtVisit m={m} x={x} />
         </div>
         <FitName text={name} className="ft-wm" style={vars} />
@@ -984,16 +986,16 @@ export function FooterLinkGrid({ c, x, spec }: VariantProps) {
       <div className="adv-wrap adv-wide ft-lg">
         <div className="ft-tile ft-t-brand">
           <FtLogo c={c} x={x} />
-          {m.blurb && <p className="ft-blurb">{x.t(m.blurb)}</p>}
+          {m.blurb && <p className="ft-blurb" data-slot="footer.lede">{x.t(m.blurb)}</p>}
           <FtSocial m={m} x={x} />
         </div>
         {/* The pages as one compact list (owner, 14 Nov 2026: each page was a big empty box of its own and the footer filled a screen). */}
         {quick.length > 1 && (
           <nav className="ft-tile ft-t-pages" aria-label={x.ui("Quick links", "क्विक लिंक")}>
-            <small className="ft-t-head">{x.ui("Pages", "पेज")}</small>
+            <small className="ft-t-head" data-ui="">{x.ui("Pages", "पेज")}</small>
             <ul>
               {quick.map((q) => (
-                <li key={q.key}><a href={q.href} onClick={quickClick(q, x)}><span>{q.label}</span><Icon name="arrow-up-right" size={15} /></a></li>
+                <li key={q.key}><a href={q.href} onClick={quickClick(q, x)} data-slot={`footer.${quick.indexOf(q) + 1}.link`}><span>{q.label}</span><Icon name="arrow-up-right" size={15} /></a></li>
               ))}
             </ul>
           </nav>
@@ -1001,8 +1003,8 @@ export function FooterLinkGrid({ c, x, spec }: VariantProps) {
         {m.contact.map((i) => {
           const body = (<><small>{i.note ?? i.label}</small><span className="ft-val"><LinkIcon type={i.type} className="h-4 w-4" />{i.text}</span></>);
           return i.href
-            ? <a key={i.id} className="ft-tile ft-link ft-t-contact" href={i.href} {...(i.ext ? { target: "_blank", rel: "noreferrer" } : {})} onClick={() => x.track(`footer-${i.type}`)}>{body}</a>
-            : <div key={i.id} className="ft-tile ft-t-contact">{body}</div>;
+            ? <a key={i.id} className="ft-tile ft-link ft-t-contact" data-slot={contactSlot(i, x)} href={i.href} {...(i.ext ? { target: "_blank", rel: "noreferrer" } : {})} onClick={() => x.track(`footer-${i.type}`)}>{body}</a>
+            : <div key={i.id} className="ft-tile ft-t-contact" data-slot={contactSlot(i, x)}>{body}</div>;
         })}
         {(m.address || m.hours.length > 0 || m.dir) && (
           <div className="ft-tile ft-t-visit"><FtVisit m={m} x={x} /></div>
@@ -1063,14 +1065,14 @@ export function FooterAtelier({ c, x, spec }: VariantProps) {
       <div className="adv-wrap adv-wide">
         <FitName text={name} className="at-wm" style={vars} />
         <div className="at-lead">
-          {m.blurb && <p className="ft-blurb at-blurb">{x.t(m.blurb)}</p>}
-          {act && <Btn href={act.href} {...(act.ext ? { external: true } : {})} data-kind={act.id} onClick={() => x.track(`footer-cta-${act.id}`)}><Icon name={act.icon} /> {act.label}</Btn>}
+          {m.blurb && <p className="ft-blurb at-blurb" data-slot="footer.lede">{x.t(m.blurb)}</p>}
+          {act && <Btn href={act.href} {...(act.ext ? { external: true } : {})} data-kind={act.id} slot={`contact.${act.id}`} onClick={() => x.track(`footer-cta-${act.id}`)}><Icon name={act.icon} /> {act.label}</Btn>}
         </div>
         <div className="at-cols">
-          <div><p className="kicker ft-h">{x.ui("Explore", "देखें")}</p><FtQuick m={m} x={x} /></div>
-          {m.contact.length > 0 && <div><p className="kicker ft-h">{x.ui("Contact", "संपर्क")}</p><FtContact m={m} x={x} /></div>}
+          <div><p className="kicker ft-h" data-ui="">{x.ui("Explore", "देखें")}</p><FtQuick m={m} x={x} /></div>
+          {m.contact.length > 0 && <div><p className="kicker ft-h" data-ui="">{x.ui("Contact", "संपर्क")}</p><FtContact m={m} x={x} /></div>}
           <FtVisit m={m} x={x} />
-          <div className="at-end">
+          <div className="at-end" data-ui="">
             {x.qr && <Pic src={x.qr} alt={x.ui("QR code that opens this website", "QR कोड, जो यह वेबसाइट खोलता है")} className="ft-qrimg" w={96} />}
             <FtSocial m={m} x={x} />
             <a href={`/c/${x.card.username}/vcf`} className="btn-ghost ft-xs" onClick={() => x.track("vcard")}><Download size={14} aria-hidden="true" /> {x.ui("Save contact", "कॉन्टैक्ट सेव करें")}</a>
@@ -1093,31 +1095,31 @@ export function FooterHotline({ c, x, spec }: VariantProps) {
       <div className="adv-wrap adv-wide">
         <div className="hl-top">
           <div className="hl-call">
-            <p className="kicker">{x.phone ? x.ui("Call us", "कॉल करें") : x.ui("Message us", "मैसेज करें")}</p>
-            {num && <a className="hl-num" href={numHref} {...(x.phone ? {} : { target: "_blank", rel: "noreferrer" })} onClick={() => x.track("footer-hotline")}>{prettyPhone(num)}</a>}
+            <p className="kicker" data-ui="">{x.phone ? x.ui("Call us", "कॉल करें") : x.ui("Message us", "मैसेज करें")}</p>
+            {num && <a className="hl-num" data-slot={x.phone ? "contact.phone" : "contact.whatsapp"} href={numHref} {...(x.phone ? {} : { target: "_blank", rel: "noreferrer" })} onClick={() => x.track("footer-hotline")}>{prettyPhone(num)}</a>}
             <div className="adv-btn-row hl-btns">
-              {x.wa && <Btn href={x.waHref()} external data-kind="whatsapp" onClick={() => x.track("footer-whatsapp")}><Icon name="whatsapp" /> {x.ui("WhatsApp us", "WhatsApp करें")}</Btn>}
-              {m.dir && <Btn kind="ghost" href={m.dir} external onClick={() => x.track("footer-directions")}><Icon name="directions" /> {x.ui("Directions", "रास्ता")}</Btn>}
+              {x.wa && <Btn href={x.waHref()} external data-kind="whatsapp" slot="contact.whatsapp" onClick={() => x.track("footer-whatsapp")}><Icon name="whatsapp" /> {x.ui("WhatsApp us", "WhatsApp करें")}</Btn>}
+              {m.dir && <Btn kind="ghost" href={m.dir} external slot="visit.map" onClick={() => x.track("footer-directions")}><Icon name="directions" /> {x.ui("Directions", "रास्ता")}</Btn>}
             </div>
             {m.hours.length > 0 && <OpenPill rows={m.hours} x={x} className="hl-open" />}
           </div>
           <div className="hl-side">
             <FtLogo c={c} x={x} />
-            {m.blurb && <p className="ft-blurb">{x.t(m.blurb)}</p>}
-            {m.address && <address className="ft-addr hl-addr">{x.t(m.address)}</address>}
+            {m.blurb && <p className="ft-blurb" data-slot="footer.lede">{x.t(m.blurb)}</p>}
+            {m.address && <address className="ft-addr hl-addr" data-slot="visit.address">{x.t(m.address)}</address>}
             <FtSocial m={m} x={x} />
           </div>
         </div>
         <div className="hl-cols">
-          <div><p className="kicker ft-h">{x.ui("Explore", "देखें")}</p><FtQuick m={m} x={x} className="hl-quick" /></div>
+          <div><p className="kicker ft-h" data-ui="">{x.ui("Explore", "देखें")}</p><FtQuick m={m} x={x} className="hl-quick" /></div>
           {m.hours.length > 0 && (
             <div>
-              <p className="kicker ft-h">{x.ui("Timings", "समय")}</p>
-              <table className="ft-hours hl-hours"><caption className="sr-only">{x.ui("Opening hours", "खुलने का समय")}</caption><tbody>{m.hours.map((r, i) => <tr key={i}><th scope="row">{x.t(r.day)}</th><td>{x.t(r.time)}</td></tr>)}</tbody></table>
+              <p className="kicker ft-h" data-ui="">{x.ui("Timings", "समय")}</p>
+              <table className="ft-hours hl-hours" data-slot="visit.hours"><caption className="sr-only">{x.ui("Opening hours", "खुलने का समय")}</caption><tbody>{m.hours.map((r, i) => <tr key={i}><th scope="row">{x.t(r.day)}</th><td>{x.t(r.time)}</td></tr>)}</tbody></table>
             </div>
           )}
           {x.qr && (
-            <div className="hl-qr">
+            <div className="hl-qr" data-ui="">
               <Pic src={x.qr} alt={x.ui("QR code that opens this website", "QR कोड, जो यह वेबसाइट खोलता है")} className="ft-qrimg" w={88} />
               <p className="ft-small">{x.ui("Scan to open this site on your phone", "फ़ोन पर यह साइट खोलने के लिए स्कैन करें")}</p>
               {gstin(x) && <p className="ft-small mono">GSTIN {gstin(x)}</p>}

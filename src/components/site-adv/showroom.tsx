@@ -153,7 +153,7 @@ function Hero({ s, look }: { s: S; look?: ShowroomParts["hero"] }) {
     {proof && <p className="sr-proof" data-slot={hs(on, "sub")}>{x.t(proof.replace(/^[^\p{L}\p{N}]+/u, ""))}</p>}
   </>);
   const btns = (
-    <div className="sr-hero-btns">
+    <div className="sr-hero-btns" data-slot="hero.cta">
       {s.motors ? <BookTime username={s.card.username} x={x} service={x.ui("Test ride", "टेस्ट राइड")} label={s.primary} className="sr-pill sr-pill-dark" icon={false} onOpen={() => x.track("sr-hero-primary")} />
         : x.wa && <a className="sr-pill sr-pill-dark" data-slot="hero.cta" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("sr-hero-primary")}>{s.primary}</a>}
       {cat && s.models.length > 0 && <a className="sr-pill sr-pill-light" data-slot="hero.cta2" href={cat.href} onClick={go(cat.slug)}>{s.motors ? x.ui("Explore models", "मॉडल देखें") : x.ui("See all", "सब देखें")}</a>}
@@ -230,10 +230,10 @@ function ModelCard({ s, it, big = false, shared }: { s: S; it: AdvItem; big?: bo
         {line && <p className="sr-model-line" data-slot={`item.${n}.line`}>{x.t(line)}</p>}
         {price ? <p className="sr-model-price"><span>{x.ui("Price", "प्राइस")}</span> <b data-slot={`item.${n}.price`}>{price}</b>{mrp && mrp !== price ? <s>{mrp}</s> : null}</p>
           : mrp ? <p className="sr-model-price"><span>MRP</span> <b data-slot={`item.${n}.price`}>{mrp}</b></p> : null}
-        <div className="sr-model-btns">
+        <div className="sr-model-btns" data-slot="cta.action">
           {s.motors ? <BookTime username={s.card.username} x={x} service={`${x.ui("Test ride", "टेस्ट राइड")} — ${it.item.name}`} label={x.ui("Test ride", "टेस्ट राइड")} className="sr-pill sr-pill-dark" icon={false} onOpen={() => x.track("sr-model-wa")} />
-            : x.wa && <a className="sr-pill sr-pill-dark" href={s.ask(it.item.name)} target="_blank" rel="noreferrer" onClick={() => x.track("sr-model-wa")}>{x.ui("Enquire", "पूछें")}</a>}
-          <a className="sr-pill sr-pill-light" href={x.hrefFor(it.slug)} onClick={go(it.slug)}>{x.ui("Explore", "देखें")}</a>
+            : x.wa && <a className="sr-pill sr-pill-dark" data-slot="contact.whatsapp" href={s.ask(it.item.name)} target="_blank" rel="noreferrer" onClick={() => x.track("sr-model-wa")}>{x.ui("Enquire", "पूछें")}</a>}
+          <a className="sr-pill sr-pill-light" data-ui="" href={x.hrefFor(it.slug)} onClick={go(it.slug)}>{x.ui("Explore", "देखें")}</a>
         </div>
       </div>
     </article>
@@ -248,7 +248,7 @@ function Models({ s, look }: { s: S; look?: ShowroomParts["models"] }) {
   const lines = models.map((m) => oneLine(m.item.desc).toLowerCase()).filter(Boolean);
   const shared = new Set(lines.filter((l, i) => lines.indexOf(l) !== i));
   const title = s.motors ? x.ui(`The ${c.name} range`, `${c.name} के मॉडल`) : x.t(c.offerings?.title || x.ui("What we offer", "हमारे प्रोडक्ट"));
-  const more = cat && models.length > max ? <p className="sr-c sr-more"><a className="sr-pill sr-pill-light" href={cat.href} onClick={go(cat.slug)}>{x.ui(`See all ${models.length}`, `सभी ${models.length} देखें`)}</a></p> : null;
+  const more = cat && models.length > max ? <p className="sr-c sr-more" data-ui=""><a className="sr-pill sr-pill-light" href={cat.href} onClick={go(cat.slug)}>{x.ui(`See all ${models.length}`, `सभी ${models.length} देखें`)}</a></p> : null;
   const all = [first, ...rest];
   // A sliding row: cards side by side, swiped on a phone, the arrows on a computer.
   if (look === "rail") {
@@ -371,7 +371,7 @@ function Talk({ s }: { s: S }) {
         <div className="sr-talk">
           <h2 data-slot="cta.title">{s.motors ? x.ui("Ready for a ride?", "राइड के लिए तैयार?") : x.ui("Let's talk", "बात करें")}</h2>
           <p data-slot="cta.lede">{x.ui(`${c.name} answers on WhatsApp and phone.`, `${c.name} WhatsApp और फ़ोन पर जवाब देते हैं।`)}</p>
-          <div className="sr-talk-btns">
+          <div className="sr-talk-btns" data-slot="cta.action">
             {s.motors ? <BookTime username={s.card.username} x={x} service={x.ui("Test ride", "टेस्ट राइड")} label={s.primary} className="sr-pill sr-pill-white" onOpen={() => x.track("sr-talk-wa")} />
               : x.wa && <a className="sr-pill sr-pill-white" data-slot="cta.action" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("sr-talk-wa")}><Icon name="whatsapp" size={18} />{s.primary}</a>}
             {s.motors && x.wa && <a className="sr-pill sr-pill-ghost" data-slot="contact.whatsapp" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("sr-talk-wa2")}><Icon name="whatsapp" size={18} />WhatsApp</a>}

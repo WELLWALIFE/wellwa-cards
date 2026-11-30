@@ -24,7 +24,7 @@ export function WordmarkHero({ card, hi, t, onBook }: { card: Card; hi: boolean;
       {ink && <HeroArt kind={artKind(card.seo?.categoryKey)} />}
       <div className="mark-top hero-stagger">
         <div className="mark-masthead">
-          <p className="mark-name">{name}</p>
+          <p className="mark-name" data-slot="header.name">{name}</p>
           <Kicker lang={lang}>{t(m.kicker)}</Kicker>
         </div>
         <Display className="mark-claim" lang={lang}>{t(m.headline)}</Display>
@@ -32,16 +32,16 @@ export function WordmarkHero({ card, hi, t, onBook }: { card: Card; hi: boolean;
           <Sub lang={lang}>{t(m.sub)}</Sub>
           <TrustRow trust={m.trust} hours={m.hours} hi={hi} />
           <CtaPair primary={m.primary} secondary={m.secondary} username={card.username} secondaryStyle="link" onBook={onBook} className="mark-ctas" />
-          {address && <p className="mark-addr"><Icon name="pin" /><span>{t(address)}</span></p>}
+          {address && <p className="mark-addr" data-slot="visit.address"><Icon name="pin" /><span>{t(address)}</span></p>}
         </div>
       </div>
       {!ink && (
         <div className="mark-strip">
           <div className="mark-ph">
-            {m.photo ? <HeroPhoto photo={m.photo} crop="tile" priority alt={m.name} className="mark-ph-pic" /> : <Pic src={lead!} alt="" className="mark-img" eager priority sizes={sizes} />}
+            {m.photo ? <HeroPhoto photo={m.photo} crop="tile" priority alt={m.name} className="mark-ph-pic" /> : <Pic src={lead!} alt="" className="mark-img" eager priority sizes={sizes} slot="hero.inset" />}
           </div>
-          {others[0] && <div className="mark-ph"><Pic src={others[0]} alt="" className="mark-img" eager sizes={sizes} /></div>}
-          {others[1] && <div className="mark-ph"><Pic src={others[1]} alt="" className="mark-img" sizes={sizes} /></div>}
+          {others[0] && <div className="mark-ph"><Pic src={others[0]} alt="" className="mark-img" eager sizes={sizes} slot={lead ? "hero.2.inset" : "hero.inset"} /></div>}
+          {others[1] && <div className="mark-ph"><Pic src={others[1]} alt="" className="mark-img" sizes={sizes} slot={lead ? "hero.3.inset" : "hero.2.inset"} /></div>}
         </div>
       )}
     </section>

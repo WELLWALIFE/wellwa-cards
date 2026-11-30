@@ -52,7 +52,7 @@ import { AdvancedSite } from "@/components/site-adv";
 import { INSTALL_APP_CSS, InstallSiteApp } from "@/components/site-adv/install-app";
 import { CardChat } from "@/components/card-chat";
 import { premiumOn } from "@/lib/site-premium";
-import { activeAdvanced } from "@/lib/site-advanced";
+import { activeAdvanced, advancedItems } from "@/lib/site-advanced";
 
 /** The designer's section layouts (card.site.style.layouts), read by the section components below. */
 
@@ -62,6 +62,54 @@ const BlueprintCtx = createContext<BlueprintKey | undefined>(undefined);
 /** True when the page speaks Hindi: the card is written in it, or the visitor switched to it. The section components print their own
  *  UI words ("Details", "% off", "Order"), and only the card's text is translated by the switch (api/translate), so they pick by this. */
 const UiHiCtx = createContext(false);
+
+/* ---- slot names (src/lib/site-slots.ts): every word and photo the website draws carries one, for the on-page editor ----
+ * `no`: a list entry's number. A product or a service by its place among ALL the site's items (advancedItems order: the card's
+ *   pages → product blocks → items, then the services), so it carries the same number on Home, its page and the products page;
+ *   a review, a question and a gallery photo by its place among all the card's reviews / questions / gallery photos.
+ * `part`: on Home, the first section of each part ("about", "services", "gallery", "proof", "faq", "visit") names its heading by the
+ *   part ("about.title"); every other block is named as it is, by its place on its page ("block.3.title").
+ * Words the design writes itself ("See all", "Back to top", a count, the QR) carry `data-ui` instead. */
+type SlotNames = { no: Map<unknown, number>; part: Map<unknown, string>; block: Map<CardBlock, number> };
+const SlotCtx = createContext<SlotNames>({ no: new Map(), part: new Map(), block: new Map() });
+/** Words the design writes itself: `data-ui`, not a slot. */
+const UI = "ui";
+/** A slot name → `data-slot`; UI → `data-ui`; nothing → nothing. */
+const S = (name?: string | null): { "data-slot"?: string; "data-ui"?: string } => (name === UI ? { "data-ui": "" } : name ? { "data-slot": name } : {});
+/** The home part a block stands for, and the part a pulled preview stands for. */
+const KIND_PART: Partial<Record<CardBlock["kind"], string>> = { about: "about", services: "services", product: "services", gallery: "gallery", testimonials: "proof", faq: "faq", location: "visit", hours: "visit" };
+const PULLED_PART: Record<string, string> = { featured: "services", gallery: "gallery", reviews: "proof", faq: "faq", visit: "visit" };
+function slotNumbers(card: Card): Omit<SlotNames, "part"> {
+  const no = new Map<unknown, number>(), block = new Map<CardBlock, number>();
+  const svc = new Map<string, number>();
+  advancedItems(card).forEach((a, i) => {
+    if (a.kind === "service") { svc.set(`${a.page}\n${a.item.name}`, i + 1); return; }
+    no.set(a.item, i + 1);
+    // A product's own page may hold a copy of the item: its name finds the number too.
+    const k = `item:${(a.item.name ?? "").trim().toLowerCase()}`;
+    if (!no.has(k)) no.set(k, i + 1);
+  });
+  let r = 0, f = 0, g = 0;
+  for (const pg of card.pages) {
+    pg.blocks.forEach((b, i) => {
+      block.set(b, i + 1);
+      if (pg.hidden) return;
+      if (b.kind === "services") for (const s of b.items) { const n = svc.get(`${pg.slug}\n${(s.name ?? "").trim()}`); if (n) no.set(s, n); }
+      else if (b.kind === "testimonials") for (const x of b.items) no.set(x, ++r);
+      else if (b.kind === "faq") for (const x of b.items) no.set(x, ++f);
+      else if (b.kind === "gallery") for (const x of b.images) { no.set(x, ++g); if (x.url && !no.has(`gallery:${x.url}`)) no.set(`gallery:${x.url}`, g); }
+    });
+  }
+  return { no, block };
+}
+/** A product's number (its own object, else its name). */
+const itemNo = (s: SlotNames, p: ProductItem): number | undefined => s.no.get(p) ?? s.no.get(`item:${(p.name ?? "").trim().toLowerCase()}`);
+/** A block's own slot names: by its home part ("about.title") when it stands for one, else by its place ("block.3.title"). */
+const headOf = (s: SlotNames, block?: CardBlock) => {
+  const part = block ? s.part.get(block) : undefined;
+  const b = block ? s.block.get(block) : undefined;
+  return (f: string): string | undefined => (part ? `${part}.${f}` : b ? `block.${b}.${f}` : undefined);
+};
 import { localLine, mapPin, pageHref } from "@/lib/seo";
 
 import { Pic as Img, PicAlt, decodePic, picUrl } from "@/components/pic";
@@ -108,9 +156,9 @@ function useTrimmed(src?: string) {
   return out ?? src;
 }
 /** Product photo that fills its box consistently (see useTrimmed). */
-function FitImg({ src, alt, className, eager, sizes, w }: { src: string; alt: string; className?: string; eager?: boolean; sizes?: string; w?: number }) {
+function FitImg({ src, alt, className, eager, sizes, w, slot }: { src: string; alt: string; className?: string; eager?: boolean; sizes?: string; w?: number; slot?: string }) {
   const s = useTrimmed(src);
-  return <Img src={s ?? src} alt={alt} className={className} eager={eager} sizes={sizes} w={w} />;
+  return <Img src={s ?? src} alt={alt} className={className} eager={eager} sizes={sizes} w={w} slot={slot} />;
 }
 
 const paras = (s?: string | null) => (s ?? "").split(/\n+/).map((x) => x.trim()).filter(Boolean);
@@ -434,6 +482,22 @@ function SiteViewInner({ card: cardIn, qr, brand, shareUrl, free = false, initia
     const visitPair = Array.isArray(last) && last.length === 1 && ((last[0].kind === "hours" && s.block.kind === "location") || (last[0].kind === "location" && s.block.kind === "hours"));
     if (Array.isArray(last) && ((last[0].kind === s.block.kind && GROUPED.has(s.block.kind)) || visitPair)) last.push(s.block); else groups.push([s.block]);
   }
+  // The slot names (SlotCtx): the numbers from the card; on Home, the first section of each part is named by that part.
+  const slotBase = useMemo(() => slotNumbers(card), [card]);
+  const slotParts = new Map<unknown, string>();
+  if (isHome) for (const s of sections) {
+    const part = s.kind === "block" ? KIND_PART[s.block.kind] : PULLED_PART[s.kind];
+    if (part && ![...slotParts.values()].includes(part)) slotParts.set(s.kind === "block" ? s.block : s, part);
+  }
+  const slots: SlotNames = { ...slotBase, part: slotParts };
+  // A hero photo that is a product's or a gallery photo carries that photo's name.
+  const photoSlot = (u: string): string | undefined => {
+    const it = cardProducts(card).find((x) => (x.item.images?.[0] ?? x.item.imageUrl) === u)?.item;
+    const n = it ? itemNo(slots, it) : undefined;
+    if (n) return `item.${n}.photo`;
+    const g = slots.no.get(`gallery:${u}`);
+    return g ? `gallery.${g}.photo` : undefined;
+  };
   const runProps = { card, theme, ink, waHref, go, links, hrefFor, openProduct };
   // "More on this website" lists only the pages the home page has NOT already previewed (a products, gallery,
   // reviews or FAQ preview carries its own "see all"; a services block on the home links to its page).
@@ -445,6 +509,7 @@ function SiteViewInner({ card: cardIn, qr, brand, shareUrl, free = false, initia
   const digitsOf = (v: string) => (v ?? "").replace(/\D/g, "").slice(-10);
   const sameNumber = !!wa && !!phone && digitsOf(wa.value) === digitsOf(phone.value);
   const footLinks = sameNumber ? links.filter((l) => l.type !== "phone") : links;
+  const linkSlot = (l: CardLink) => (["whatsapp", "phone", "email", "website"].includes(l.type) ? `contact.${l.type}` : `contact.${card.links.indexOf(l) + 1}.link`);
   // The footer's "Visit us": the address and the timings the card already states (a real footer carries both — 15 Oct 2026 review).
   const footBlocks = card.pages.filter((p) => !p.hidden).flatMap((p) => p.blocks);
   const footAddress = (footBlocks.find((b): b is Extract<CardBlock, { kind: "location" }> => b.kind === "location" && !!(b.address ?? "").trim())?.address ?? "").trim();
@@ -472,7 +537,7 @@ function SiteViewInner({ card: cardIn, qr, brand, shareUrl, free = false, initia
   if (adv) return <AdvancedSite card={card} spec={adv} qr={qr} brand={brand} shareUrl={shareUrl} free={free} linkBase={linkBase} joinHandle={joinHandle} nudge={nudge} shubhora={shubhora} initialLang={initialLang} page={active} updates={showUpdates ? updates : []} goto={(slug) => { go(slug); window.scrollTo({ top: 0, behavior: "instant" }); }} hrefFor={hrefFor} />;
 
   return (
-    <TranslateCtx.Provider value={t}><UiHiCtx.Provider value={hiLang || hiNow}><LayoutCtx.Provider value={card.site?.style?.layouts}><BlueprintCtx.Provider value={bp}>
+    <TranslateCtx.Provider value={t}><UiHiCtx.Provider value={hiLang || hiNow}><LayoutCtx.Provider value={card.site?.style?.layouts}><BlueprintCtx.Provider value={bp}><SlotCtx.Provider value={slots}>
     {fontHref && <><link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" /><link rel="stylesheet" href={fontHref} /></>}
     <style dangerouslySetInnerHTML={{ __html: `@keyframes site-marquee{from{transform:translateX(0)}to{transform:translateX(-50%)}} .site-marquee{animation:site-marquee 48s linear infinite} .site[data-motion="lively"] .site-marquee{animation-duration:28s} .site[data-motion="none"] *,.site[data-motion="none"] *::before,.site[data-motion="none"] *::after{animation:none!important;transition:none!important} .site[data-motion="none"] [data-reveal]{opacity:1!important;transform:none!important} .site-marquee:hover{animation-play-state:paused} .site[data-look]{${design.vars};font-family:var(--font-text,var(--look-body));color:var(--ink)} .site[data-look] h1,.site[data-look] h2,.site[data-look] h3{font-family:var(--font-display,var(--look-head))} .site[data-look] h1,.site[data-look] h2{font-weight:var(--display-w,var(--head-w))} .site[data-look] .rounded-2xl{border-radius:var(--r-card)} .site[data-look] .rounded-xl{border-radius:var(--r-ctl)} .site[data-look] .rounded-3xl{border-radius:var(--r-tile)}${VIEW_CSS}${MID_CSS}${SMART_CSS}${HERO_CSS}${HEAD_CSS}${bp === "bento" ? BENTO_CSS : bp === "cinematic" ? CINEMATIC_CSS : bp === "story" ? POSTER_CSS : bp === "wordmark" ? WORDMARK_CSS : bp === "shop" ? SHOP_CSS : bp === "collage" ? COLLAGE_CSS : ""}${bp ? BODY_CSS[bp] ?? "" : card.site?.style?.hero === "split" ? BODY_CSS.split : ""}${bp === "cinematic" || bp === "wordmark" || bp === "shop" || bp === "collage" || bp === "story" || bp === "bento" ? SCENES_CSS : ""}${CAT_TABS_CSS}${PROOF_CSS}${NOPHOTO_CSS}` }} />
     <div ref={rootRef} lang={L.lang} className="site min-h-screen flex flex-col" data-look={look.key} data-motion={motion} data-home={isHome ? "" : undefined} data-bp={bp ?? (card.site?.style?.hero === "split" ? "split" : undefined)} data-body={card.site?.style?.body} style={{ background: "var(--surface)" }}>
@@ -496,7 +561,7 @@ function SiteViewInner({ card: cardIn, qr, brand, shareUrl, free = false, initia
               offer is in the Offer section below, and the link opens it on WhatsApp. */}
           <span className="site-ann-full">{t(offerNow.title ? `${offerNow.title}: ${offerNow.text}` : offerNow.text)}</span>
           <span className="site-ann-short">{t(offerNow.title ? `${offerNow.title}: ${firstSentence(offerNow.text)}` : firstSentence(offerNow.text))}</span>
-          {wa && <a href={waHref(offerNow.title || offerNow.text)} target="_blank" rel="noreferrer" onClick={() => trackClick(card.username, "site-offer-strip")}>{hiLang ? "यह ऑफ़र WhatsApp पर पाएँ" : t("Get this offer on WhatsApp")}</a>}
+          {wa && <a href={waHref(offerNow.title || offerNow.text)} target="_blank" rel="noreferrer" onClick={() => trackClick(card.username, "site-offer-strip")} data-slot="contact.whatsapp">{hiLang ? "यह ऑफ़र WhatsApp पर पाएँ" : t("Get this offer on WhatsApp")}</a>}
         </div>
       )}
 
@@ -527,7 +592,7 @@ function SiteViewInner({ card: cardIn, qr, brand, shareUrl, free = false, initia
               since={sinceOf ?? undefined} booking={bento.booking} go={go} eyebrow={eyebrowRole} logo={logo} pills={[]} darkPage={false} />
           </div>
         ) : isHome ? (
-          <ClassicHero hm={hm} layout={layout} lang={L.lang} hi={hiNow} t={t} username={card.username} onBook={go} mosaic={mosaic} portrait={portrait} strip={strip} motion={motion} textSide={hero?.textSide} />
+          <ClassicHero hm={hm} layout={layout} lang={L.lang} hi={hiNow} t={t} username={card.username} onBook={go} mosaic={mosaic} portrait={portrait} strip={strip} motion={motion} textSide={hero?.textSide} photoSlot={photoSlot} />
         ) : (
           /* ---- page header: the page's name, the business as its kicker, one button ---- */
           <section style={{ background: "var(--paper-2)" }}>
@@ -536,16 +601,16 @@ function SiteViewInner({ card: cardIn, qr, brand, shareUrl, free = false, initia
                 image, else the site's first banner. */}
             <div className={`mx-auto max-w-6xl px-5 md:px-6 pt-10 pb-10 md:pt-14 md:pb-12 grid gap-8 items-center ${pageHeadPic ? "md:grid-cols-[minmax(0,1fr)_minmax(0,420px)]" : ""}`}>
               <div className="min-w-0">
-                <nav aria-label={hiNow ? "आप यहाँ हैं" : "Breadcrumb"} className="pg-crumb">
+                <nav aria-label={hiNow ? "आप यहाँ हैं" : "Breadcrumb"} className="pg-crumb" data-ui="">
                   <a href={hrefFor(first)} onClick={(e) => { e.preventDefault(); go(first); }}>{hiLang ? "होम" : t("Home")}</a>
                   <span aria-hidden>/</span>
                   <span aria-current="page">{t(page?.label ?? "")}</span>
                 </nav>
-                <Display as="h1" className="mt-3" lang={L.lang}>{t(page?.label ?? "")}</Display>
-                {pageHeadHint && <p className="lede mt-3">{t(hm.name)} · {pageHeadHint}</p>}
-                {wa && <a href={waHref()} target="_blank" rel="noreferrer" onClick={() => trackClick(card.username, "site-page-whatsapp")} className={`${BTN} ${FOCUS} mt-6`}><Icon name="whatsapp" /> {t(hero?.ctaLabel || "WhatsApp")}</a>}
+                <Display as="h1" className="mt-3" lang={L.lang} slot="page.title">{t(page?.label ?? "")}</Display>
+                {pageHeadHint && <p className="lede mt-3" data-ui="">{t(hm.name)} · {pageHeadHint}</p>}
+                {wa && <a href={waHref()} target="_blank" rel="noreferrer" onClick={() => trackClick(card.username, "site-page-whatsapp")} data-slot="contact.whatsapp" className={`${BTN} ${FOCUS} mt-6`}><Icon name="whatsapp" /> {t(hero?.ctaLabel || "WhatsApp")}</a>}
               </div>
-              {pageHeadPic && <div className="pg-pic hidden md:block"><Img src={pageHeadPic} alt="" eager className="h-full w-full object-cover" sizes="420px" /></div>}
+              {pageHeadPic && <div className="pg-pic hidden md:block"><Img src={pageHeadPic} alt="" eager className="h-full w-full object-cover" sizes="420px" slot="page.photo" /></div>}
             </div>
           </section>
         )}
@@ -561,7 +626,7 @@ function SiteViewInner({ card: cardIn, qr, brand, shareUrl, free = false, initia
             {pills.length >= 2 && (
               <section className="mx-auto max-w-6xl px-5 md:px-6 pt-6">
                 <ul className="gtk" aria-label={hiNow ? "जानने योग्य" : "Good to know"}>
-                  {pills.map((s, i) => { const text = stripEmoji(glyphText(s, t).text); const ic = iconFor(s); return <li key={i}>{ic && <Icon name={ic} />}{text}</li>; })}
+                  {pills.map((s, i) => { const text = stripEmoji(glyphText(s, t).text); const ic = iconFor(s); return <li key={i} {...S(strip0.includes(s) ? `about.${strip0.indexOf(s) + 1}.point` : undefined)}>{ic && <Icon name={ic} />}{text}</li>; })}
                 </ul>
               </section>
             )}
@@ -570,7 +635,7 @@ function SiteViewInner({ card: cardIn, qr, brand, shareUrl, free = false, initia
               <section className="mx-auto max-w-6xl px-5 md:px-6">
                 <div className={`py-8 md:py-10 grid gap-6 ${facts.length === 4 ? "grid-cols-2 md:grid-cols-4" : facts.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
                   {facts.map((f, i) => (
-                    <div key={i} className={`flex flex-col ${i ? "md:border-l md:border-border md:pl-6" : ""}`} data-reveal style={{ ["--i" as string]: i } as React.CSSProperties}>
+                    <div key={i} className={`flex flex-col ${i ? "md:border-l md:border-border md:pl-6" : ""}`} data-slot={`trust.${i + 1}.item`} data-reveal style={{ ["--i" as string]: i } as React.CSSProperties}>
                       <CountUp value={t(f.value)} className="stat" />
                       <span className="mt-1.5 text-[12px] text-muted">{t(f.label)}</span>
                     </div>
@@ -597,11 +662,11 @@ function SiteViewInner({ card: cardIn, qr, brand, shareUrl, free = false, initia
           <section className="mx-auto max-w-6xl px-5 md:px-6 py-10 md:py-14" data-reveal>
             <div className="bulk-banner">
               <div>
-                <p className={cls.kicker}>{hiLang ? bigWords(card.seo?.categoryKey ?? "").hi : t(bigWords(card.seo?.categoryKey ?? "").en)}</p>
-                <h2 className="sec-h2 mt-3">{hiLang ? "कुछ बड़ा सोच रहे हैं?" : t("Planning something bigger?")}</h2>
-                <p className="lede">{hiLang ? "बताइए क्या चाहिए और कब तक। हम WhatsApp पर भाव बता देंगे।" : t("Tell us what you need and by when. We reply on WhatsApp with a quote.")}</p>
+                <p className={cls.kicker} data-ui="">{hiLang ? bigWords(card.seo?.categoryKey ?? "").hi : t(bigWords(card.seo?.categoryKey ?? "").en)}</p>
+                <h2 className="sec-h2 mt-3" data-ui="">{hiLang ? "कुछ बड़ा सोच रहे हैं?" : t("Planning something bigger?")}</h2>
+                <p className="lede" data-ui="">{hiLang ? "बताइए क्या चाहिए और कब तक। हम WhatsApp पर भाव बता देंगे।" : t("Tell us what you need and by when. We reply on WhatsApp with a quote.")}</p>
               </div>
-              <a href={waHref(hiLang ? bigWords(card.seo?.categoryKey ?? "").askHi : bigWords(card.seo?.categoryKey ?? "").ask)} target="_blank" rel="noreferrer" className={`btn-primary hero-cta ${FOCUS}`} onClick={() => trackClick(card.username, "site-bulk-quote")}>
+              <a href={waHref(hiLang ? bigWords(card.seo?.categoryKey ?? "").askHi : bigWords(card.seo?.categoryKey ?? "").ask)} target="_blank" rel="noreferrer" className={`btn-primary hero-cta ${FOCUS}`} onClick={() => trackClick(card.username, "site-bulk-quote")} data-slot="contact.whatsapp">
                 <Icon name="whatsapp" /><span>{hiLang ? "भाव पूछिए" : t("Request a quote")}</span>
               </a>
             </div>
@@ -610,7 +675,7 @@ function SiteViewInner({ card: cardIn, qr, brand, shareUrl, free = false, initia
 
         {/* Updates — the owner's recent daily posters: the whole page, or the latest three on Home. */}
         {showUpdates && (page?.slug === UPDATES || (isHome && !(card.site?.home?.hidden ?? []).includes(UPDATES))) && (
-          <Section wide index={groups.length} theme={theme} eyebrow={hiLang ? "अपडेट" : t("Updates")} title={page?.slug === UPDATES ? (hiLang ? "हमारी ताज़ा अपडेट" : t("Our latest updates")) : (hiLang ? "ताज़ा" : t("Latest from us"))}
+          <Section wide index={groups.length} theme={theme} eyebrow={hiLang ? "अपडेट" : t("Updates")} title={page?.slug === UPDATES ? (hiLang ? "हमारी ताज़ा अपडेट" : t("Our latest updates")) : (hiLang ? "ताज़ा" : t("Latest from us"))} titleSlot={UI}
             aside={page?.slug !== UPDATES && updates.length > 3 ? <SeeAll href={hrefFor(UPDATES)} go={go} slug={UPDATES}>{hiLang ? "सभी अपडेट" : t("All updates")}</SeeAll> : undefined}>
             <UpdatesGrid items={page?.slug === UPDATES ? updates : updates.slice(0, 3)} waHref={waHref} hasWa={!!wa} username={card.username} hi={hiLang} />
           </Section>
@@ -619,7 +684,7 @@ function SiteViewInner({ card: cardIn, qr, brand, shareUrl, free = false, initia
         {/* Explore — the other pages as tiles at the end of the home page; visitors rarely open the menu on their own. */}
         {/* One lone tile under a heading read as unfinished (QA pass, 16 Oct 2026): the menu and the section's own "see all" already reach it. */}
         {page?.slug === first && explorePages.length > 1 && (
-          <section className="mx-auto max-w-6xl px-5 md:px-6 py-14" data-reveal>
+          <section className="mx-auto max-w-6xl px-5 md:px-6 py-14" data-reveal data-ui="">
             <p className={cls.kicker}>{hiLang ? "और देखें" : t("Explore")}</p>
             <h2 className="sec-h2 mt-3 mb-6">{hiLang ? "पूरी वेबसाइट" : t("More on this website")}</h2>
             <div className="fitg" data-n={explorePages.length}>
@@ -650,13 +715,13 @@ function SiteViewInner({ card: cardIn, qr, brand, shareUrl, free = false, initia
             <div className="mx-auto max-w-6xl px-5 md:px-6 py-16 md:py-24 grid md:grid-cols-[1fr_auto] gap-10 items-end">
               <div className="max-w-xl">
                 <Wordmark name={t(hm.name)} lang={L.lang} />
-                <h2 className="sec-h2 mt-6" style={{ textWrap: "balance" }}>{hiNow ? (hasAppointment ? "खुद आकर देखिए" : "आज हमसे बात कीजिए") : t(hasAppointment ? "Ready to see it for yourself?" : ctaTalk)}</h2>
-                <p className="lede">{card.tagline ? t(card.tagline) : hiNow ? "WhatsApp पर आमतौर पर कुछ घंटों में जवाब मिल जाता है।" : t("Usually replies within a few hours on WhatsApp.")}</p>
+                <h2 className="sec-h2 mt-6" style={{ textWrap: "balance" }} data-ui="">{hiNow ? (hasAppointment ? "खुद आकर देखिए" : "आज हमसे बात कीजिए") : t(hasAppointment ? "Ready to see it for yourself?" : ctaTalk)}</h2>
+                <p className="lede" {...S(card.tagline ? "cta.lede" : UI)}>{card.tagline ? t(card.tagline) : hiNow ? "WhatsApp पर आमतौर पर कुछ घंटों में जवाब मिल जाता है।" : t("Usually replies within a few hours on WhatsApp.")}</p>
                 <ClosingFacts rows={footHours.length ? footHours : undefined} address={footAddress} dir={footDir} phone={phone?.value} phoneHref={phone ? linkHref(phone.type, phone.value) : undefined} hi={hiNow} />
               </div>
               <div className="hero-ctas">
-                <a href={waHref()} target="_blank" rel="noreferrer" onClick={() => trackClick(card.username, "site-cta-whatsapp")} className={`${BTN} ${FOCUS}`} data-kind="whatsapp"><Icon name="whatsapp" /> {t(hero?.ctaLabel || "Chat on WhatsApp")}</a>
-                {phone && <a href={linkHref(phone.type, phone.value)} onClick={() => trackClick(card.username, "site-cta-phone")} className={`${LINK} ${FOCUS}`}>{hiNow ? "कॉल करें" : t("Call")} <Icon name="arrow-right" /></a>}
+                <a href={waHref()} target="_blank" rel="noreferrer" onClick={() => trackClick(card.username, "site-cta-whatsapp")} className={`${BTN} ${FOCUS}`} data-kind="whatsapp" data-slot="contact.whatsapp"><Icon name="whatsapp" /> {t(hero?.ctaLabel || "Chat on WhatsApp")}</a>
+                {phone && <a href={linkHref(phone.type, phone.value)} onClick={() => trackClick(card.username, "site-cta-phone")} data-slot="contact.phone" className={`${LINK} ${FOCUS}`}>{hiNow ? "कॉल करें" : t("Call")} <Icon name="arrow-right" /></a>}
               </div>
             </div>
           </section>
@@ -670,19 +735,19 @@ function SiteViewInner({ card: cardIn, qr, brand, shareUrl, free = false, initia
       <footer className="hero-dark" style={{ background: "var(--p-foot)", borderTop: "1px solid color-mix(in srgb, var(--p-foot-ink) 14%, transparent)", ["--hero-ink" as string]: "var(--p-foot)", ["--hero-text" as string]: "var(--p-foot-ink)", ["--hero-muted" as string]: "color-mix(in srgb, var(--p-foot-ink) 72%, transparent)", color: "var(--p-foot-ink)" } as React.CSSProperties}>
         <div className={`foot-cols mx-auto max-w-6xl px-5 md:px-6 pt-14 pb-10 text-sm ${footAddress || footHours.length > 0 ? "has-visit" : ""}`}>
           <div>
-            {logo ? <Img src={logo} alt="" className="h-10 w-auto max-w-[180px] object-contain mb-4 rounded-lg bg-white/90 p-1" w={180} /> : <Wordmark name={t(hm.name)} trade={t(trade)} lang={L.lang} className="text-[19px]" />}
-            {footBlurb && <p className="mt-4 max-w-md leading-relaxed" style={{ color: "var(--hero-muted)" }}>{t(footBlurb)}</p>}
+            {logo ? <Img src={logo} alt="" className="h-10 w-auto max-w-[180px] object-contain mb-4 rounded-lg bg-white/90 p-1" w={180} slot="header.logo" /> : <Wordmark name={t(hm.name)} trade={t(trade)} lang={L.lang} className="text-[19px]" />}
+            {footBlurb && <p className="mt-4 max-w-md leading-relaxed" style={{ color: "var(--hero-muted)" }} data-slot="footer.lede">{t(footBlurb)}</p>}
             {card.gstin?.trim() && <p className="mt-2 text-xs mono" style={{ color: "var(--hero-muted)" }}>GSTIN {card.gstin.trim()}</p>}
             {/* Social accounts and the website are round icon buttons, not raw URLs in a list. */}
             {footLinks.some((l) => SOCIAL_TYPES.has(l.type) && l.value.trim()) && (
               <div className="foot-social">
                 {footLinks.filter((l) => SOCIAL_TYPES.has(l.type) && l.value.trim()).map((l) => (
-                  <a key={l.id} href={linkHref(l.type, l.value)} target="_blank" rel="noreferrer" aria-label={`${l.label || l.type}`} title={l.label || l.type} onClick={() => trackClick(card.username, l.type)} className={FOCUS}><LinkIcon type={l.type} className="h-[18px] w-[18px]" /></a>
+                  <a key={l.id} href={linkHref(l.type, l.value)} target="_blank" rel="noreferrer" aria-label={`${l.label || l.type}`} title={l.label || l.type} onClick={() => trackClick(card.username, l.type)} className={FOCUS} data-slot={linkSlot(l)}><LinkIcon type={l.type} className="h-[18px] w-[18px]" /></a>
                 ))}
               </div>
             )}
             {/* One link, one QR — the same address the phone card carries. */}
-            <div className="mt-6 flex items-center gap-4">
+            <div className="mt-6 flex items-center gap-4" data-ui="">
               {qr && <Img src={qr} alt="QR code" className="h-20 w-20 rounded-xl bg-white p-1.5" />}
               <div className="space-y-2">
                 {qr && <p className="text-xs" style={{ color: "var(--hero-muted)" }}>{hiNow ? "फ़ोन पर खोलने के लिए स्कैन करें" : t("Scan to open this site on your phone")}</p>}
@@ -695,30 +760,30 @@ function SiteViewInner({ card: cardIn, qr, brand, shareUrl, free = false, initia
             </div>
           </div>
           <div>
-            <p className="kicker">{hiNow ? "पेज" : t("Pages")}</p>
+            <p className="kicker" data-ui="">{hiNow ? "पेज" : t("Pages")}</p>
             <ul className="foot-pages mt-4 space-y-2.5">
-              {navPages.map((p) => <li key={p.id}><a href={hrefFor(p.slug)} onClick={(e) => { e.preventDefault(); go(p.slug); }} className={`opacity-85 hover:opacity-100 rounded ${FOCUS}`}>{t(p.label)}</a></li>)}
+              {navPages.map((p, i) => <li key={p.id}><a href={hrefFor(p.slug)} onClick={(e) => { e.preventDefault(); go(p.slug); }} data-slot={`footer.${i + 1}.link`} className={`opacity-85 hover:opacity-100 rounded ${FOCUS}`}>{t(p.label)}</a></li>)}
             </ul>
           </div>
           <div>
-            <p className="kicker">{hiNow ? "संपर्क" : t("Contact")}</p>
+            <p className="kicker" data-ui="">{hiNow ? "संपर्क" : t("Contact")}</p>
             <ul className="mt-4 space-y-2.5">
               {footLinks.filter((l) => !SOCIAL_TYPES.has(l.type)).map((l) => (
                 l.type === "upi"
                   // upi:// does nothing in a desktop browser: the ID is shown to copy, and the link stays for phones.
-                  ? <li key={l.id}><UpiLine value={l.value} username={card.username} /></li>
-                  : <li key={l.id}><a href={linkHref(l.type, l.value, l.type === "whatsapp" ? waOpen : undefined)} target="_blank" rel="noreferrer" onClick={() => trackClick(card.username, l.type)} className={`inline-flex items-center gap-2 opacity-85 hover:opacity-100 rounded max-w-full ${FOCUS}`}><LinkIcon type={l.type} className="h-4 w-4 shrink-0" /><span className="truncate max-w-[260px]">{l.value || l.label}</span>{sameNumber && l.type === "whatsapp" && <span className="shrink-0 text-xs opacity-60">· {hiNow ? "WhatsApp और कॉल" : t("WhatsApp & call")}</span>}</a></li>
+                  ? <li key={l.id} data-slot={linkSlot(l)}><UpiLine value={l.value} username={card.username} /></li>
+                  : <li key={l.id}><a href={linkHref(l.type, l.value, l.type === "whatsapp" ? waOpen : undefined)} target="_blank" rel="noreferrer" onClick={() => trackClick(card.username, l.type)} data-slot={linkSlot(l)} className={`inline-flex items-center gap-2 opacity-85 hover:opacity-100 rounded max-w-full ${FOCUS}`}><LinkIcon type={l.type} className="h-4 w-4 shrink-0" /><span className="truncate max-w-[260px]">{l.value || l.label}</span>{sameNumber && l.type === "whatsapp" && <span className="shrink-0 text-xs opacity-60" data-ui="">· {hiNow ? "WhatsApp और कॉल" : t("WhatsApp & call")}</span>}</a></li>
               ))}
             </ul>
-            {localLine(card, hiNow, trade) && <p className="mt-5 text-xs leading-relaxed" style={{ color: "var(--hero-muted)" }}>{localLine(card, hiNow, trade)}</p>}
+            {localLine(card, hiNow, trade) && <p className="mt-5 text-xs leading-relaxed" style={{ color: "var(--hero-muted)" }} data-ui="">{localLine(card, hiNow, trade)}</p>}
           </div>
           {(footAddress || footHours.length > 0) && (
             <div>
-              <p className="kicker">{hiNow ? "हमसे मिलें" : t("Visit us")}</p>
-              {footAddress && <p className="mt-4 leading-relaxed opacity-90">{t(footAddress)}</p>}
-              {footDir && footAddress && <a href={footDir} target="_blank" rel="noreferrer" onClick={() => trackClick(card.username, "site-foot-directions")} className={`mt-2 inline-flex items-center gap-1.5 min-h-8 opacity-85 hover:opacity-100 underline-offset-4 hover:underline ${FOCUS}`}><Icon name="directions" size={15} /> {hiNow ? "रास्ता देखें" : t("Get directions")}</a>}
+              <p className="kicker" data-ui="">{hiNow ? "हमसे मिलें" : t("Visit us")}</p>
+              {footAddress && <p className="mt-4 leading-relaxed opacity-90" data-slot="visit.address">{t(footAddress)}</p>}
+              {footDir && footAddress && <a href={footDir} target="_blank" rel="noreferrer" onClick={() => trackClick(card.username, "site-foot-directions")} data-slot="visit.map" className={`mt-2 inline-flex items-center gap-1.5 min-h-8 opacity-85 hover:opacity-100 underline-offset-4 hover:underline ${FOCUS}`}><Icon name="directions" size={15} /> {hiNow ? "रास्ता देखें" : t("Get directions")}</a>}
               {footHours.length > 0 && (
-                <div className="mt-4">
+                <div className="mt-4" data-slot="visit.hours">
                   <OpenNowChip rows={footHours} hi={hiNow} tone="dark" className="!text-xs !px-2.5 !py-1" />
                   <div className="foot-hrs"><HoursList rows={footHours} hi={hiNow} dark /></div>
                 </div>
@@ -729,7 +794,7 @@ function SiteViewInner({ card: cardIn, qr, brand, shareUrl, free = false, initia
         <div style={{ borderTop: "1px solid var(--hero-line)" }}>
           {/* The room under the last line is for the sticky action bar on phones; it sat under <main> before, which left a
               strip of page colour between a dark closing band and the same-coloured footer (15 Oct 2026 sweep). */}
-          <div className="mx-auto max-w-6xl px-5 md:px-6 pt-4 pb-[4.5rem] md:pb-4 flex flex-wrap items-center justify-between gap-2 text-xs" style={{ color: "var(--hero-muted)" }}>
+          <div className="mx-auto max-w-6xl px-5 md:px-6 pt-4 pb-[4.5rem] md:pb-4 flex flex-wrap items-center justify-between gap-2 text-xs" style={{ color: "var(--hero-muted)" }} data-ui="">
             <span>© {new Date().getFullYear()} {t(hm.name)}. {hiNow ? "सर्वाधिकार सुरक्षित।" : "All rights reserved."}</span>
             <span className="flex flex-wrap items-center gap-x-5 gap-y-1"><BackToTop hi={hiNow} /><span className="mono">{brand ? (brand.hideBranding ? "" : `Powered by ${brand.name}`) : "Powered by Shubhora"}</span></span>
           </div>
@@ -746,9 +811,9 @@ function SiteViewInner({ card: cardIn, qr, brand, shareUrl, free = false, initia
           passes contrast (#1faa5c under white was 3.1:1). */}
       {(wa || phone) && (
         <div className="site-bar fixed inset-x-0 bottom-0 z-40 grid gap-px border-t border-border bg-border md:hidden" data-shown={pastHero ? "" : undefined} style={{ gridTemplateColumns: [wa && "1.6fr", phone && "1fr", mapLink && "1fr"].filter(Boolean).join(" "), paddingBottom: "env(safe-area-inset-bottom)" }}>
-          {wa && <a href={waHref()} target="_blank" rel="noreferrer" onClick={() => trackClick(card.username, "site-bar-whatsapp")} className="flex items-center justify-center gap-2 py-3.5 text-[15px] font-semibold text-white" style={{ background: "color-mix(in srgb, var(--wa) 76%, #000)" }}><Icon name="whatsapp" /> WhatsApp</a>}
-          {phone && <a href={linkHref(phone.type, phone.value)} onClick={() => trackClick(card.username, "site-bar-phone")} className="flex items-center justify-center gap-2 bg-surface py-3.5 text-sm font-semibold"><Icon name="phone" /> {hiNow ? "कॉल करें" : t("Call")}</a>}
-          {mapLink && <a href={linkHref(mapLink.type, mapLink.value)} target="_blank" rel="noreferrer" onClick={() => trackClick(card.username, "site-bar-map")} aria-label={hiLang ? "रास्ता" : t("Directions")} className="flex items-center justify-center gap-2 bg-surface py-3.5 text-sm font-semibold"><Icon name="directions" /> <span className="max-[400px]:sr-only">{hiLang ? "रास्ता" : t("Directions")}</span></a>}
+          {wa && <a href={waHref()} target="_blank" rel="noreferrer" onClick={() => trackClick(card.username, "site-bar-whatsapp")} data-slot="contact.whatsapp" className="flex items-center justify-center gap-2 py-3.5 text-[15px] font-semibold text-white" style={{ background: "color-mix(in srgb, var(--wa) 76%, #000)" }}><Icon name="whatsapp" /> WhatsApp</a>}
+          {phone && <a href={linkHref(phone.type, phone.value)} onClick={() => trackClick(card.username, "site-bar-phone")} data-slot="contact.phone" className="flex items-center justify-center gap-2 bg-surface py-3.5 text-sm font-semibold"><Icon name="phone" /> {hiNow ? "कॉल करें" : t("Call")}</a>}
+          {mapLink && <a href={linkHref(mapLink.type, mapLink.value)} target="_blank" rel="noreferrer" onClick={() => trackClick(card.username, "site-bar-map")} data-slot="visit.map" aria-label={hiLang ? "रास्ता" : t("Directions")} className="flex items-center justify-center gap-2 bg-surface py-3.5 text-sm font-semibold"><Icon name="directions" /> <span className="max-[400px]:sr-only">{hiLang ? "रास्ता" : t("Directions")}</span></a>}
         </div>
       )}
       <BottomSheet open={!!sheet} onClose={() => setSheet(null)} title={sheet ? t(sheet.name) : undefined}>
@@ -760,7 +825,7 @@ function SiteViewInner({ card: cardIn, qr, brand, shareUrl, free = false, initia
       {nudge && joinHandle && !brand && <JoinNudge username={card.username} href={`/signup?by=${encodeURIComponent(joinHandle)}`} lang={L.lang} page={active} />}
       {shubhora && !brand && active !== "shubhora" && <ShubhoraBar username={card.username} joinHref={shubhora.joinHref} moreHref={shubhora.moreHref} free={shubhora.free !== false} lang={L.lang} aboveBar={!!(phone || wa || mapLink)} />}
     </div>
-    </BlueprintCtx.Provider></LayoutCtx.Provider></UiHiCtx.Provider></TranslateCtx.Provider>
+    </SlotCtx.Provider></BlueprintCtx.Provider></LayoutCtx.Provider></UiHiCtx.Provider></TranslateCtx.Provider>
   );
 }
 
@@ -771,9 +836,10 @@ type ClassicLayout = NonNullable<Card["site"]>["style"] extends infer S ? (S ext
  *  over a bottom scrim); `split` = words on paper beside the picture (4:5, no scrim); `grid` = the product mosaic;
  *  `person` = the portrait; `stage` = centred words, the picture wide under them; `marquee` = centred words over a
  *  slow strip; `minimal` = words only; `ink` = words only on the ink field (no banner). No wash, dots or glow. */
-function ClassicHero({ hm, layout, lang, hi, t, username, onBook, mosaic, portrait, strip, motion, textSide }: {
+function ClassicHero({ hm, layout, lang, hi, t, username, onBook, mosaic, portrait, strip, motion, textSide, photoSlot }: {
   hm: HeroModel; layout: ClassicLayout; lang: string; hi: boolean; t: (s: string) => string; username: string; onBook: (slug: string) => void;
   mosaic: string[]; portrait?: string; strip: string[]; motion: string; textSide?: "left" | "right" | "center";
+  /** The slot name of a product's / gallery photo shown in the mosaic or the strip. */ photoSlot?: (u: string) => string | undefined;
 }) {
   const dark = layout === "photo" || layout === "editorial" || layout === "ink";
   const center = layout === "stage" || layout === "marquee" || (dark && textSide === "center");
@@ -800,13 +866,13 @@ function ClassicHero({ hm, layout, lang, hi, t, username, onBook, mosaic, portra
     <div className="grid grid-cols-2 gap-3 w-full max-w-[460px] justify-self-center md:justify-self-end hero-ph-in">
       {mosaic.map((u, i) => (
         <div key={u} className={`overflow-hidden rounded-2xl ${i === 0 && mosaic.length === 3 ? "col-span-2 aspect-[2/1]" : "aspect-square"}`} style={{ background: "var(--paper-2)" }}>
-          <Img src={u} alt="" className="h-full w-full object-cover" eager priority={i === 0} sizes={i === 0 && mosaic.length === 3 ? "(min-width: 768px) 460px, 100vw" : "(min-width: 768px) 230px, 50vw"} />
+          <Img src={u} alt="" className="h-full w-full object-cover" eager priority={i === 0} sizes={i === 0 && mosaic.length === 3 ? "(min-width: 768px) 460px, 100vw" : "(min-width: 768px) 230px, 50vw"} slot={photoSlot?.(u)} />
         </div>
       ))}
     </div>
   ) : layout === "person" && portrait ? (
     <div className="relative h-[300px] w-[300px] md:h-[380px] md:w-[380px] overflow-hidden rounded-3xl justify-self-center md:justify-self-end hero-ph-in" style={{ background: "var(--paper-2)" }}>
-      <Img src={portrait} alt={hm.name} className="h-full w-full object-cover" priority sizes="(min-width: 768px) 380px, 300px" />
+      <Img src={portrait} alt={hm.name} className="h-full w-full object-cover" priority sizes="(min-width: 768px) 380px, 300px" slot="owner.photo" />
     </div>
   ) : layout === "split" && hm.photo ? (
     <div className="relative w-full max-h-[56svh] md:max-h-none aspect-[4/5] overflow-hidden rounded-3xl justify-self-center md:justify-self-end"><HeroPhoto photo={hm.photo} crop="split" priority className="h-full w-full" /></div>
@@ -827,7 +893,7 @@ function ClassicHero({ hm, layout, lang, hi, t, username, onBook, mosaic, portra
           <div className="site-marquee flex w-max gap-4 px-2">
             {[...strip, ...strip].map((u, i) => (
               <div key={`${u}-${i}`} className={`h-[200px] md:h-[260px] shrink-0 overflow-hidden rounded-2xl ${i % 3 === 1 ? "w-[300px] md:w-[380px]" : "w-[200px] md:w-[240px]"}`} style={{ background: "var(--paper-2)" }}>
-                <Img src={u} alt="" className="h-full w-full object-cover" eager={i < 4} sizes="380px" />
+                <Img src={u} alt="" className="h-full w-full object-cover" eager={i < 4} sizes="380px" slot={photoSlot?.(u)} />
               </div>
             ))}
           </div>
@@ -838,8 +904,11 @@ function ClassicHero({ hm, layout, lang, hi, t, username, onBook, mosaic, portra
 }
 
 /* ---------- section shell (§4.2): kicker + H2 + lede, alternating paper, the band an ink field ---------- */
-function Section({ title, eyebrow, lead, aside, wide = false, narrow = false, index = 0, tone = "auto", tight = false, children, className = "" }: {
+function Section({ title, eyebrow, lead, aside, wide = false, narrow = false, index = 0, tone = "auto", tight = false, children, className = "", titleSlot, eyebrowSlot = UI, leadSlot = UI }: {
   title?: string; eyebrow?: string; lead?: string; aside?: React.ReactNode; wide?: boolean; narrow?: boolean; index?: number;
+  /** The heading's slot names (lib/site-slots.ts). The small line above and the line under are the design's own words (data-ui)
+   *  unless the owner wrote them. */
+  titleSlot?: string; eyebrowSlot?: string; leadSlot?: string;
   /** "band": the ink field with light text — one dark stretch breaks a long paper page. "auto": paper / paper-2. */
   tone?: "auto" | "band";
   /** A section of short lines (why-us ticks, steps) does not need a full-height stretch around it. */
@@ -854,9 +923,9 @@ function Section({ title, eyebrow, lead, aside, wide = false, narrow = false, in
         {(title || eyebrow || lead) && (
           <div className={`site-section-head ${tight ? "mb-8" : "mb-10 md:mb-12"} flex flex-wrap items-end justify-between gap-6`}>
             <div className="max-w-2xl">
-              {eyebrow && <p className={cls.kicker}>{eyebrow}</p>}
-              {title && <h2 className={`sec-h2 ${eyebrow ? "mt-3" : ""}`}>{title}</h2>}
-              {lead && <p className="lede">{lead}</p>}
+              {eyebrow && <p className={cls.kicker} {...S(eyebrowSlot)}>{eyebrow}</p>}
+              {title && <h2 className={`sec-h2 ${eyebrow ? "mt-3" : ""}`} {...S(titleSlot)}>{title}</h2>}
+              {lead && <p className="lede" {...S(leadSlot)}>{lead}</p>}
             </div>
             {aside}
           </div>
@@ -980,7 +1049,7 @@ const VIEW_CSS = `
 
 /** "See all 12 products →" — the link from a home preview to its page. */
 function SeeAll({ href, go, slug, children }: { href: string; go: (s: string) => void; slug: string; children: React.ReactNode }) {
-  return <a href={href} onClick={(e) => { e.preventDefault(); go(slug); }} className={`${LINK} ${FOCUS}`}>{children} <Icon name="arrow-right" /></a>;
+  return <a href={href} onClick={(e) => { e.preventDefault(); go(slug); }} className={`${LINK} ${FOCUS}`} data-ui="">{children} <Icon name="arrow-right" /></a>;
 }
 
 /** Recent daily posters as cards: picture, date, the caption's first lines, share on WhatsApp. */
@@ -996,12 +1065,12 @@ function UpdatesGrid({ items, waHref, hasWa, username, hi }: { items: SiteUpdate
           const d = new Date(`${u.date}T00:00:00+05:30`);
           return (
             <article key={u.url} className={`overflow-hidden ${cls.card} ${CARD_HOVER}`}>
-              <button type="button" onClick={() => setZoom({ images: items.map((x) => x.url), i, alt: u.title })} className={`block w-full cursor-zoom-in ${FOCUS}`}><Img src={u.url} alt={u.title} className="aspect-[4/5] w-full object-cover" eager={i < 3} sizes="(min-width: 1024px) 360px, (min-width: 640px) 50vw, 100vw" /></button>
+              <button type="button" onClick={() => setZoom({ images: items.map((x) => x.url), i, alt: u.title })} className={`block w-full cursor-zoom-in ${FOCUS}`}><Img src={u.url} alt={u.title} className="aspect-[4/5] w-full object-cover" eager={i < 3} sizes="(min-width: 1024px) 360px, (min-width: 640px) 50vw, 100vw" slot={`update.${i + 1}.photo`} /></button>
               <div className="p-5">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted"><Newspaper className="mr-1 inline h-3.5 w-3.5" />{d.toLocaleDateString(hi ? "hi-IN" : "en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" })}</p>
-                <h3 className="mt-1 text-[16px] font-semibold">{t(u.title)}</h3>
-                {text && <p className="mt-1.5 text-sm leading-relaxed text-muted line-clamp-3">{t(text.slice(0, 220))}</p>}
-                {hasWa && <a href={waHref(`Hi, I saw your update "${u.title}"`)} target="_blank" rel="noreferrer" onClick={() => trackClick(username, "site-update-whatsapp")} className={`p-wa mt-3 ${FOCUS}`}><Icon name="whatsapp" /> {hi ? "पूछें" : t("Ask about this")}</a>}
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted" data-ui=""><Newspaper className="mr-1 inline h-3.5 w-3.5" />{d.toLocaleDateString(hi ? "hi-IN" : "en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" })}</p>
+                <h3 className="mt-1 text-[16px] font-semibold" data-slot={`update.${i + 1}.title`}>{t(u.title)}</h3>
+                {text && <p className="mt-1.5 text-sm leading-relaxed text-muted line-clamp-3" data-slot={`update.${i + 1}.text`}>{t(text.slice(0, 220))}</p>}
+                {hasWa && <a href={waHref(`Hi, I saw your update "${u.title}"`)} target="_blank" rel="noreferrer" onClick={() => trackClick(username, "site-update-whatsapp")} data-slot="contact.whatsapp" className={`p-wa mt-3 ${FOCUS}`}><Icon name="whatsapp" /> {hi ? "पूछें" : t("Ask about this")}</a>}
               </div>
             </article>
           );
@@ -1115,7 +1184,7 @@ function ReviewInvite({ username, business, hi }: { username: string; business: 
 
   const field = "w-full rounded-xl border border-border bg-surface px-4 py-3 text-[15px] outline-none focus:border-[var(--accent)]";
   return (
-    <div className={`${cls.card} p-7 md:p-9`}>
+    <div className={`${cls.card} p-7 md:p-9`} data-ui="">
       {sent ? (
         <div className="flex items-start gap-3">
           <span className={cls.iconBox}><Icon name="check" /></span>
@@ -1199,6 +1268,7 @@ type RunProps = { run: CardBlock[]; index: number; card: Card; theme: string; in
 function SiteRun(p: RunProps) {
   const { run, index, theme } = p;
   const t = useT();
+  const sn = useContext(SlotCtx);
   const hi = p.card.language === "hi";
   const first = run[0];
   if (run.length === 1) return <SiteBlock {...p} block={first} />;
@@ -1206,10 +1276,10 @@ function SiteRun(p: RunProps) {
     case "services": {
       const list = run as Extract<CardBlock, { kind: "services" }>[];
       return (
-        <Section wide index={index} theme={theme} eyebrow={eyebrowFor("services", list[0].title, hi)} title={t(list[0].title)}>
+        <Section wide index={index} theme={theme} eyebrow={eyebrowFor("services", list[0].title, hi)} title={t(list[0].title)} titleSlot={headOf(sn, list[0])("title")}>
           {list.map((b, bi) => (
             <div key={b.id} className={bi ? "mt-14" : ""}>
-              {bi > 0 && <h3 className="text-xl font-semibold tracking-tight mb-6">{t(b.title)}</h3>}
+              {bi > 0 && <h3 className="text-xl font-semibold tracking-tight mb-6" {...S(headOf(sn, b)("title"))}>{t(b.title)}</h3>}
               <ServicesGrid items={b.items} />
             </div>
           ))}
@@ -1225,8 +1295,8 @@ function SiteRun(p: RunProps) {
           <div className={`grid gap-8 ${list.filter((b) => !b.imageUrl || b !== withImg[0]).length > 1 ? "md:grid-cols-2" : ""}`}>
             {list.filter((b) => b !== withImg[0]).map((b) => (
               <div key={b.id} className={`${cls.card} p-8`}>
-                <h2 className="text-[22px] tracking-tight">{t(b.title)}</h2>
-                <div className="mt-4 space-y-4 text-[15px] leading-relaxed text-muted">{paras(b.body).map((x, i) => <p key={i}>{t(x)}</p>)}</div>
+                <h2 className="text-[22px] tracking-tight" {...S(headOf(sn, b)("title"))}>{t(b.title)}</h2>
+                <div className="mt-4 space-y-4 text-[15px] leading-relaxed text-muted" {...S(headOf(sn, b)("text"))}>{paras(b.body).map((x, i) => <p key={i}>{t(x)}</p>)}</div>
               </div>
             ))}
           </div>
@@ -1242,11 +1312,11 @@ function SiteRun(p: RunProps) {
     case "highlights": {
       const list = run as Extract<CardBlock, { kind: "highlights" }>[];
       return (
-        <Section wide index={index} theme={theme} tight eyebrow={eyebrowFor("highlights", list[0].title, hi)} title={t(list[0].title)}>
+        <Section wide index={index} theme={theme} tight eyebrow={eyebrowFor("highlights", list[0].title, hi)} title={t(list[0].title)} titleSlot={headOf(sn, list[0])("title")}>
           {list.map((b, bi) => (
             <div key={b.id} className={bi ? "mt-12" : ""}>
-              {bi > 0 && <h3 className="text-xl font-semibold tracking-tight mb-6">{t(b.title)}</h3>}
-              <HighlightsGrid items={b.items} theme={theme} />
+              {bi > 0 && <h3 className="text-xl font-semibold tracking-tight mb-6" {...S(headOf(sn, b)("title"))}>{t(b.title)}</h3>}
+              <HighlightsGrid items={b.items} theme={theme} slotOf={(k) => headOf(sn, b)(`${k}.item`)} />
             </div>
           ))}
         </Section>
@@ -1271,10 +1341,13 @@ function ServicesGrid({ items, askHref }: { items: { name: string; desc: string 
   const prefs = useContext(LayoutCtx);
   const uiHi = useContext(UiHiCtx);
   const t = useT();
+  const sn = useContext(SlotCtx);
   const list = items.filter((s) => s.name.trim());
   const bp = useContext(BlueprintCtx);
   const layout = preferredLayouts(prefs, { services: list.length }).services ?? servicesLayout(list);
   const name = (s: { name: string }) => t(s.name.replace(/^\d+[.)]\s*/, ""));
+  // A service is numbered by its place among all the site's items (SlotCtx).
+  const iS = (s: object, f: string) => { const n = sn.no.get(s); return n ? `item.${n}.${f}` : undefined; };
   if (bp === "cinematic" && list.length <= 8) return <SceneRows items={list} t={t} />;
   if (bp === "wordmark") return <MenuServices items={list} t={t} />;
   if ((bp === "shop" || bp === "collage") && list.length >= 3 && list.length <= 12) return <IconTiles items={list} t={t} />;
@@ -1286,10 +1359,10 @@ function ServicesGrid({ items, askHref }: { items: { name: string; desc: string 
       <div className="divide-y divide-border border-t border-border">
         {list.map((s, i) => (
           <div key={i} className="grid gap-4 py-9 md:grid-cols-[96px_1fr] md:gap-8 items-start">
-            <span className="stat text-[40px] md:text-[52px]" style={{ color: "var(--accent)" }}>{String(i + 1).padStart(2, "0")}</span>
+            <span className="stat text-[40px] md:text-[52px]" style={{ color: "var(--accent)" }} data-ui="">{String(i + 1).padStart(2, "0")}</span>
             <div>
-              <h3 className="text-[22px] md:text-[26px] font-semibold tracking-tight leading-tight">{name(s)}</h3>
-              {s.desc && <p className="mt-3 text-[17px] text-muted leading-relaxed max-w-[62ch]">{t(s.desc)}</p>}
+              <h3 className="text-[22px] md:text-[26px] font-semibold tracking-tight leading-tight" {...S(iS(s, "name"))}>{name(s)}</h3>
+              {s.desc && <p className="mt-3 text-[17px] text-muted leading-relaxed max-w-[62ch]" {...S(iS(s, "line"))}>{t(s.desc)}</p>}
             </div>
           </div>
         ))}
@@ -1304,8 +1377,8 @@ function ServicesGrid({ items, askHref }: { items: { name: string; desc: string 
           <div key={i} className="flex items-start gap-4 border-b border-border py-5">
             <span className="mt-0.5 shrink-0" style={{ color: "var(--accent)" }}><Icon name="check" size={18} /></span>
             <div>
-              <h3 className="text-[16px] font-semibold leading-snug">{name(s)}</h3>
-              {s.desc && <p className="mt-1 text-[14px] text-muted leading-relaxed">{t(s.desc)}</p>}
+              <h3 className="text-[16px] font-semibold leading-snug" {...S(iS(s, "name"))}>{name(s)}</h3>
+              {s.desc && <p className="mt-1 text-[14px] text-muted leading-relaxed" {...S(iS(s, "line"))}>{t(s.desc)}</p>}
             </div>
           </div>
         ))}
@@ -1316,9 +1389,9 @@ function ServicesGrid({ items, askHref }: { items: { name: string; desc: string 
     <div className="fitg" data-n={list.length}>
       {list.map((s, i) => (
         <div key={i} className={`${cls.card} p-7 ${CARD_HOVER}`}>
-          <span className="num text-[12px] font-semibold tracking-[.12em]" style={{ color: "var(--accent)" }}>{String(i + 1).padStart(2, "0")}</span>
-          <h3 className="mt-4 text-[17px] font-semibold">{name(s)}</h3>
-          {s.desc && <p className="mt-2 text-[15px] text-muted leading-relaxed">{t(s.desc)}</p>}
+          <span className="num text-[12px] font-semibold tracking-[.12em]" style={{ color: "var(--accent)" }} data-ui="">{String(i + 1).padStart(2, "0")}</span>
+          <h3 className="mt-4 text-[17px] font-semibold" {...S(iS(s, "name"))}>{name(s)}</h3>
+          {s.desc && <p className="mt-2 text-[15px] text-muted leading-relaxed" {...S(iS(s, "line"))}>{t(s.desc)}</p>}
         </div>
       ))}
     </div>
@@ -1335,19 +1408,21 @@ function StepsRow({ items }: { items: { name: string; desc: string }[] }) {
       <span aria-hidden="true" className="absolute left-0 right-0 top-6 hidden h-px md:block" style={{ background: "var(--line)" }} />
       {list.map((s, i) => (
         <li key={i} className="relative">
-          <span className="relative z-10 grid h-12 w-12 place-items-center rounded-full text-base font-semibold num" style={{ background: "var(--accent)", color: "var(--on-accent)" }}>{i + 1}</span>
-          <h3 className="mt-5 text-[17px] font-semibold">{t(s.name.replace(/^\d+[.)]\s*/, ""))}</h3>
-          {s.desc && <p className="mt-2 text-[15px] text-muted leading-relaxed">{t(s.desc)}</p>}
+          <span className="relative z-10 grid h-12 w-12 place-items-center rounded-full text-base font-semibold num" style={{ background: "var(--accent)", color: "var(--on-accent)" }} data-ui="">{i + 1}</span>
+          <h3 className="mt-5 text-[17px] font-semibold" data-slot={`step.${items.indexOf(s) + 1}.name`}>{t(s.name.replace(/^\d+[.)]\s*/, ""))}</h3>
+          {s.desc && <p className="mt-2 text-[15px] text-muted leading-relaxed" data-slot={`step.${items.indexOf(s) + 1}.text`}>{t(s.desc)}</p>}
         </li>
       ))}
     </ol>
   );
 }
 
-function HighlightsGrid({ items, theme, band = false }: { items: string[]; theme: string; band?: boolean }) {
+function HighlightsGrid({ items, theme, band = false, slotOf }: { items: string[]; theme: string; band?: boolean;
+  /** The slot name of the k-th point (k from 1, its place in the block's own list). */ slotOf?: (k: number) => string | undefined }) {
   const t = useT();
   void theme;
   const list = items.map((s) => s.trim()).filter(Boolean);
+  const nos = items.flatMap((s, k) => ((s ?? "").trim() ? [k + 1] : []));
   // Same split as the phone card; the item is translated whole, then its emoji comes off.
   const short = list.length > 0 && list.every((s) => splitGlyph(s).text.length <= 24);
   // "Why choose us" (every point ticked): a grid of cards with a check, on its own — a row of small pills read
@@ -1358,7 +1433,7 @@ function HighlightsGrid({ items, theme, band = false }: { items: string[]; theme
       <div className={`grid grid-cols-2 ${list.length === 5 ? "lg:grid-cols-5" : list.length % 3 === 0 || list.length >= 5 ? "lg:grid-cols-3" : "lg:grid-cols-2"} gap-3 md:gap-4 hl-grid`}>
         {list.map((it, i) => { const { text } = glyphText(it, t); return (
           <div key={i} className={`flex items-start gap-2 md:gap-3 px-3 py-3 md:px-5 md:py-4 ${band ? "rounded-2xl" : `${cls.card} ${CARD_HOVER}`}`}
-            style={band ? { border: "1px solid var(--hero-line)" } : undefined}>
+            style={band ? { border: "1px solid var(--hero-line)" } : undefined} {...S(slotOf?.(nos[i]))}>
             <span className="mt-0.5 shrink-0" style={{ color: band ? "var(--hero-text)" : "var(--accent)" }}><Icon name="check" size={18} /></span>
             <span className="text-[15px] font-medium leading-snug">{text}</span>
           </div>
@@ -1369,7 +1444,7 @@ function HighlightsGrid({ items, theme, band = false }: { items: string[]; theme
   if (short) {
     return (
       <ul className="gtk">
-        {list.map((it, i) => { const { text } = glyphText(it, t); const ic = iconFor(it); return <li key={i}>{ic ? <Icon name={ic} /> : <Icon name="check" />}{stripEmoji(text)}</li>; })}
+        {list.map((it, i) => { const { text } = glyphText(it, t); const ic = iconFor(it); return <li key={i} {...S(slotOf?.(nos[i]))}>{ic ? <Icon name={ic} /> : <Icon name="check" />}{stripEmoji(text)}</li>; })}
       </ul>
     );
   }
@@ -1377,7 +1452,7 @@ function HighlightsGrid({ items, theme, band = false }: { items: string[]; theme
   return (
     <div className={`grid sm:grid-cols-2 ${cols} gap-5`}>
       {list.map((it, i) => { const { text } = glyphText(it, t); return (
-        <div key={i} className={`${cls.card} p-6 ${CARD_HOVER}`}>
+        <div key={i} className={`${cls.card} p-6 ${CARD_HOVER}`} {...S(slotOf?.(nos[i]))}>
           <span className={cls.iconBox}><Icon name={iconFor(it) ?? "check"} size={18} /></span>
           <p className="mt-4 font-semibold text-[15px] leading-snug">{stripEmoji(text)}</p>
         </div>
@@ -1390,18 +1465,19 @@ function AboutBody({ block, hi, index = 0, ask }: { block: Extract<CardBlock, { 
   const prefs = useContext(LayoutCtx);
   const uiHi = useContext(UiHiCtx);
   const t = useT();
-  const chat = ask ? <a href={ask} target="_blank" rel="noreferrer" className={`${GHOST} about-ask ${FOCUS}`}><Icon name="whatsapp" /> {uiHi ? "WhatsApp पर बात करें" : t("Chat with us on WhatsApp")}</a> : null;
+  const h = headOf(useContext(SlotCtx), block);
+  const chat = ask ? <a href={ask} target="_blank" rel="noreferrer" data-slot="contact.whatsapp" className={`${GHOST} about-ask ${FOCUS}`}><Icon name="whatsapp" /> {uiHi ? "WhatsApp पर बात करें" : t("Chat with us on WhatsApp")}</a> : null;
   const layout = preferredLayouts(prefs, { aboutImage: !!block.imageUrl }).about ?? aboutLayout(block, index);
   // "ABOUT" over "About us" says the same word twice: the caption is left out when the title already starts with it.
-  const eyebrow = echoes(hi ? "परिचय" : t("About"), t(block.title)) ? null : <p className={cls.kicker}>{hi ? "परिचय" : t("About")}</p>;
+  const eyebrow = echoes(hi ? "परिचय" : t("About"), t(block.title)) ? null : <p className={cls.kicker} data-ui="">{hi ? "परिचय" : t("About")}</p>;
   // A short text with no photo: one centred statement, large — not a thin paragraph lost in a wide box.
   if (layout === "statement") {
     return (
       <div className="mx-auto max-w-3xl text-center">
         {eyebrow}
-        <h2 className="sec-h2 mt-3">{t(block.title)}</h2>
+        <h2 className="sec-h2 mt-3" {...S(h("title"))}>{t(block.title)}</h2>
         <span className="rev-rule mx-auto mt-6" />
-        <div className="mt-7 space-y-4 text-[21px] md:text-[24px] leading-snug" style={{ fontFamily: "var(--font-display, var(--look-head))" }}>{paras(block.body).map((x, i) => <p key={i}>{t(x)}</p>)}</div>
+        <div className="mt-7 space-y-4 text-[21px] md:text-[24px] leading-snug" style={{ fontFamily: "var(--font-display, var(--look-head))" }} {...S(h("text"))}>{paras(block.body).map((x, i) => <p key={i}>{t(x)}</p>)}</div>
         {chat && <div className="mt-8 flex justify-center">{chat}</div>}
       </div>
     );
@@ -1410,8 +1486,8 @@ function AboutBody({ block, hi, index = 0, ask }: { block: Extract<CardBlock, { 
   if (layout === "columns") {
     return (
       <div className="grid gap-8 md:grid-cols-[0.8fr_1.4fr] md:gap-16 items-start">
-        <div className="md:sticky md:top-24">{eyebrow}<h2 className="sec-h2 mt-3">{t(block.title)}</h2>{chat && <div className="mt-6 hidden md:block">{chat}</div>}</div>
-        <div className="space-y-5 text-[17px] leading-relaxed text-muted md:border-l md:border-border md:pl-10">{paras(block.body).map((x, i) => <p key={i} className={i === 0 ? "text-[19px] text-ink" : ""}>{t(x)}</p>)}{chat && <div className="md:hidden pt-1">{chat}</div>}</div>
+        <div className="md:sticky md:top-24">{eyebrow}<h2 className="sec-h2 mt-3" {...S(h("title"))}>{t(block.title)}</h2>{chat && <div className="mt-6 hidden md:block">{chat}</div>}</div>
+        <div className="space-y-5 text-[17px] leading-relaxed text-muted md:border-l md:border-border md:pl-10" {...S(h("text"))}>{paras(block.body).map((x, i) => <p key={i} className={i === 0 ? "text-[19px] text-ink" : ""}>{t(x)}</p>)}{chat && <div className="md:hidden pt-1">{chat}</div>}</div>
       </div>
     );
   }
@@ -1419,12 +1495,12 @@ function AboutBody({ block, hi, index = 0, ask }: { block: Extract<CardBlock, { 
   return (
     <div className={`grid gap-12 items-center ${right ? "md:grid-cols-[1.1fr_0.9fr]" : "md:grid-cols-[0.9fr_1.1fr]"}`}>
       <div className={`relative ${right ? "md:order-2" : ""}`}>
-        <Img src={block.imageUrl!} alt="" className="relative w-full h-auto max-h-[520px] object-cover rounded-3xl" sizes="(min-width: 768px) 45vw, 100vw" />
+        <Img src={block.imageUrl!} alt="" className="relative w-full h-auto max-h-[520px] object-cover rounded-3xl" sizes="(min-width: 768px) 45vw, 100vw" slot={h("photo")} />
       </div>
       <div>
         {eyebrow}
-        <h2 className="sec-h2 mt-3">{t(block.title)}</h2>
-        <div className="mt-6 space-y-4 text-[17px] leading-relaxed text-muted">{paras(block.body).map((x, i) => <p key={i}>{t(x)}</p>)}</div>
+        <h2 className="sec-h2 mt-3" {...S(h("title"))}>{t(block.title)}</h2>
+        <div className="mt-6 space-y-4 text-[17px] leading-relaxed text-muted" {...S(h("text"))}>{paras(block.body).map((x, i) => <p key={i}>{t(x)}</p>)}</div>
         {chat && <div className="mt-7">{chat}</div>}
       </div>
     </div>
@@ -1438,17 +1514,18 @@ function CtaCard({ block, card, theme, ink, go }: { block: Extract<CardBlock, { 
   const link = block.referralCode ? `${block.joinUrl}${sep}ref=${encodeURIComponent(block.referralCode)}` : block.joinUrl;
   const internal = link.startsWith("#");
   const btn = `${BTN} ${FOCUS}`;
+  const h = headOf(useContext(SlotCtx), block);
   void theme; void ink;
   return (
     <div className={`${cls.card} p-8 flex flex-col`}>
-      {block.title && <h3 className="text-[22px] font-semibold tracking-tight">{t(block.title)}</h3>}
-      {block.body && <p className={`${block.title ? "mt-2 text-[15px] text-muted" : "text-[20px] font-semibold tracking-tight"} leading-relaxed`}>{t(block.body)}</p>}
+      {block.title && <h3 className="text-[22px] font-semibold tracking-tight" {...S(h("title"))}>{t(block.title)}</h3>}
+      {block.body && <p className={`${block.title ? "mt-2 text-[15px] text-muted" : "text-[20px] font-semibold tracking-tight"} leading-relaxed`} {...S(h("text"))}>{t(block.body)}</p>}
       <div className="mt-auto pt-6 space-y-3">
         {link && (internal
-          ? <button type="button" onClick={() => { trackClick(card.username, "cta-join"); go(link.slice(1)); }} className={btn}>{t(block.joinLabel || "Learn more")}</button>
-          : <a href={link} target="_blank" rel="noopener noreferrer" onClick={() => trackClick(card.username, "cta-join")} className={btn}><UserPlus className="h-4 w-4" /> {t(block.joinLabel || "Join Now")}</a>)}
+          ? <button type="button" onClick={() => { trackClick(card.username, "cta-join"); go(link.slice(1)); }} className={btn} {...S(h("action"))}>{t(block.joinLabel || "Learn more")}</button>
+          : <a href={link} target="_blank" rel="noopener noreferrer" onClick={() => trackClick(card.username, "cta-join")} className={btn} {...S(h("action"))}><UserPlus className="h-4 w-4" /> {t(block.joinLabel || "Join Now")}</a>)}
         {link && block.referralCode && (
-          <button type="button" onClick={() => { try { navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* ignore */ } }} className={`w-full flex items-center justify-between gap-2 rounded-xl border border-border px-3 py-2 text-xs text-muted ${FOCUS}`}>
+          <button type="button" onClick={() => { try { navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* ignore */ } }} data-ui="" className={`w-full flex items-center justify-between gap-2 rounded-xl border border-border px-3 py-2 text-xs text-muted ${FOCUS}`}>
             <span className="truncate">{link}</span><span className="inline-flex items-center gap-1 shrink-0"><Copy className="h-3.5 w-3.5" /> {copied ? "Copied" : "Copy referral link"}</span>
           </button>
         )}
@@ -1486,7 +1563,7 @@ function ProductSheetBody({ p, card, theme, ink, waHref, hasWa, hrefFor, go }: {
   return (
     <div className="pt-2">
       <ProductDetail p={p} card={card} theme={theme} ink={ink} waHref={waHref} hasWa={hasWa} onZoom={setZoom} sheet />
-      {slug && <a href={hrefFor(slug)} onClick={(e) => { e.preventDefault(); go(slug); }} className={`${LINK} mt-6 text-sm ${FOCUS}`}>{t("Open its page")} <Icon name="arrow-right" /></a>}
+      {slug && <a href={hrefFor(slug)} onClick={(e) => { e.preventDefault(); go(slug); }} className={`${LINK} mt-6 text-sm ${FOCUS}`} data-ui="">{t("Open its page")} <Icon name="arrow-right" /></a>}
       {zoom && <ImageLightbox images={zoom.images} index={zoom.i} onIndex={(i) => setZoom({ ...zoom, i })} onClose={() => setZoom(null)} alt={zoom.alt} />}
     </div>
   );
@@ -1503,19 +1580,21 @@ function ProductDetail({ p, card, theme, ink, waHref, hasWa, onZoom, named = fal
   const specs = (p.specs ?? []).filter((x) => x.label || x.value);
   const waText = `Hi ${card.name.split(" ")[0]}, I'm interested in "${p.name}". Please share details.`;
   const uiHi = useContext(UiHiCtx);
+  const no = itemNo(useContext(SlotCtx), p);
+  const iS = (f: string) => (no ? `item.${no}.${f}` : undefined);
   const phone = card.links.find((l) => l.type === "phone" && l.value.trim());
   // No photo: the details take the page on their own — an empty 4:5 frame with the product's initial in it read as a broken image.
   return (
     <div className={`grid gap-10 items-start ${gallery[0] ? "md:grid-cols-2 md:gap-14" : "max-w-2xl"}`}>
       {gallery[0] && <div className={`grid gap-3 ${flip ? "md:order-2" : ""}`}>
         <div className="p-img rounded-3xl" style={sheet ? { aspectRatio: "4/3" } : undefined}>
-          <button type="button" onClick={() => onZoom({ images: gallery, i: 0, alt: p.name })} className={`absolute inset-0 p-8 cursor-zoom-in ${FOCUS}`}><FitImg src={gallery[0]} alt={p.name} className="h-full w-full object-contain" eager sizes="(min-width: 768px) 50vw, 100vw" /></button>
+          <button type="button" onClick={() => onZoom({ images: gallery, i: 0, alt: p.name })} className={`absolute inset-0 p-8 cursor-zoom-in ${FOCUS}`}><FitImg src={gallery[0]} alt={p.name} className="h-full w-full object-contain" eager sizes="(min-width: 768px) 50vw, 100vw" slot={iS("photo")} /></button>
         </div>
         {gallery.length > 1 && (
           <div className="grid grid-cols-4 gap-3">
             {gallery.slice(1, 5).map((u, j) => (
               <button key={j} type="button" onClick={() => onZoom({ images: gallery, i: j + 1, alt: p.name })} className={`aspect-square overflow-hidden rounded-2xl p-2 ${FOCUS}`} style={{ background: "var(--paper-2)" }}>
-                <FitImg src={u} alt="" className="h-full w-full object-contain" w={128} />
+                <FitImg src={u} alt="" className="h-full w-full object-contain" w={128} slot={iS("photo")} />
               </button>
             ))}
           </div>
@@ -1523,29 +1602,29 @@ function ProductDetail({ p, card, theme, ink, waHref, hasWa, onZoom, named = fal
       </div>}
       <div>
         {/* On a product's own page the heading already carries the name and the price leads; in a showcase the name comes first. */}
-        {p.badge && <p className={cls.kicker}>{t(p.badge)}</p>}
-        {named && <h3 className={`text-[26px] md:text-[32px] tracking-tight leading-tight ${p.badge ? "mt-3" : ""}`}>{t(p.name)}</h3>}
+        {p.badge && <p className={cls.kicker} {...S(iS("badge"))}>{t(p.badge)}</p>}
+        {named && <h3 className={`text-[26px] md:text-[32px] tracking-tight leading-tight ${p.badge ? "mt-3" : ""}`} {...S(iS("name"))}>{t(p.name)}</h3>}
         {(p.price || p.mrp) && (
           <div className={`${named || p.badge ? "mt-4" : ""}`}>
-            <p className="num flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[26px] md:text-[30px] font-semibold tracking-tight">
+            <p className="num flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[26px] md:text-[30px] font-semibold tracking-tight" {...S(iS("price"))}>
               {p.price || p.mrp}
               {saved && <s className="text-lg text-muted font-normal" aria-label={uiHi ? `पहले ${p.mrp}` : `was ${p.mrp}`}>{p.mrp}</s>}
-              {discount && <span className="p-off num self-center">{uiHi ? `${discount}% छूट` : `${discount}% off`}</span>}
+              {discount && <span className="p-off num self-center" data-ui="">{uiHi ? `${discount}% छूट` : `${discount}% off`}</span>}
             </p>
-            {saved && <p className="mt-1.5 text-sm font-medium" style={{ color: "var(--accent)" }}>{uiHi ? `आप ₹${saved.toLocaleString("en-IN")} बचाते हैं` : `You save ₹${saved.toLocaleString("en-IN")}`}</p>}
+            {saved && <p className="mt-1.5 text-sm font-medium" style={{ color: "var(--accent)" }} data-ui="">{uiHi ? `आप ₹${saved.toLocaleString("en-IN")} बचाते हैं` : `You save ₹${saved.toLocaleString("en-IN")}`}</p>}
           </div>
         )}
-        {descOf(p) && <p className="mt-5 text-[17px] text-muted leading-relaxed">{t(descOf(p))}</p>}
-        {features.length > 0 && <ul className="mt-6 space-y-2 text-[16px]">{features.slice(0, 8).map((f, j) => <li key={j} className="flex items-start gap-2.5"><Icon name="check" className="mt-1 shrink-0" style={{ color: "var(--accent)" }} />{t(f)}</li>)}</ul>}
+        {descOf(p) && <p className="mt-5 text-[17px] text-muted leading-relaxed" {...S(iS("line"))}>{t(descOf(p))}</p>}
+        {features.length > 0 && <ul className="mt-6 space-y-2 text-[16px]">{features.slice(0, 8).map((f, j) => <li key={j} className="flex items-start gap-2.5" {...S(iS(`${(p.features ?? []).indexOf(f) + 1}.feature`))}><Icon name="check" className="mt-1 shrink-0" style={{ color: "var(--accent)" }} />{t(f)}</li>)}</ul>}
         {specs.length > 0 && (
           <dl className="mt-7 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-[15px] border-t border-border pt-5">
-            {specs.map((x, j) => <div key={j} className="contents"><dt className="text-muted">{t(x.label)}</dt><dd className="font-medium">{t(x.value)}</dd></div>)}
+            {specs.map((x, j) => <div key={j} className="contents"><dt className="text-muted" {...S(iS(`${(p.specs ?? []).indexOf(x) + 1}.spec`))}>{t(x.label)}</dt><dd className="font-medium" {...S(iS(`${(p.specs ?? []).indexOf(x) + 1}.spec`))}>{t(x.value)}</dd></div>)}
           </dl>
         )}
         {(hasWa || phone) && (
           <div className="mt-8 flex flex-wrap gap-3">
-            {hasWa && <a href={waHref(waText)} target="_blank" rel="noreferrer" onClick={() => trackClick(card.username, "site-product-whatsapp")} data-kind="whatsapp" className={`${BTN} hero-cta ${FOCUS}`}><Icon name="whatsapp" /> {p.ctaLabel ? t(p.ctaLabel) : uiHi ? recipeCta(recipeFor(card.seo?.categoryKey ?? "").cta, "hi") : t(recipeCta(recipeFor(card.seo?.categoryKey ?? "").cta, "en"))}</a>}
-            {phone && <a href={linkHref(phone.type, phone.value)} onClick={() => trackClick(card.username, "site-product-call")} className={`${GHOST} ${FOCUS}`}><Icon name="phone" /> {uiHi ? "कॉल करें" : t("Call")}</a>}
+            {hasWa && <a href={waHref(waText)} target="_blank" rel="noreferrer" onClick={() => trackClick(card.username, "site-product-whatsapp")} data-kind="whatsapp" data-slot="contact.whatsapp" className={`${BTN} hero-cta ${FOCUS}`}><Icon name="whatsapp" /> {p.ctaLabel ? t(p.ctaLabel) : uiHi ? recipeCta(recipeFor(card.seo?.categoryKey ?? "").cta, "hi") : t(recipeCta(recipeFor(card.seo?.categoryKey ?? "").cta, "en"))}</a>}
+            {phone && <a href={linkHref(phone.type, phone.value)} onClick={() => trackClick(card.username, "site-product-call")} data-slot="contact.phone" className={`${GHOST} ${FOCUS}`}><Icon name="phone" /> {uiHi ? "कॉल करें" : t("Call")}</a>}
           </div>
         )}
       </div>
@@ -1559,6 +1638,9 @@ function ProductGrid({ items, card, theme, ink, waHref, hasWa, onZoom, cols = 3,
   const prefs = useContext(LayoutCtx);
   const bp = useContext(BlueprintCtx);
   const uiHi = useContext(UiHiCtx);
+  const sn = useContext(SlotCtx);
+  // A product is named by its place among all the site's items (SlotCtx): "item.3.price".
+  const iS = (p: ProductItem, f: string) => { const n = itemNo(sn, p); return n ? `item.${n}.${f}` : undefined; };
   const shape = layout ?? preferredLayouts(prefs, { products: items.length }).products ?? productsLayout(items.length);
   // One or two products: each gets the full showcase — big photo, price, every feature — the photo side alternating.
   // A showcase is a picture-led row; with no photo in the block it is a wall of empty frames (jeweller sample, 16 Oct 2026), so it becomes the card grid.
@@ -1586,17 +1668,17 @@ function ProductGrid({ items, card, theme, ink, waHref, hasWa, onZoom, cols = 3,
           const waText = `Hi ${card.name.split(" ")[0]}, I'm interested in "${p.name}". Please share details.`;
           return (
             <li key={i}>
-              <div className="ledger-th">{gallery[0] && <button type="button" onClick={() => onZoom({ images: gallery, i: 0, alt: p.name })} className={`block h-full w-full ${FOCUS}`}><Img src={gallery[0]} alt={p.name} className="h-full w-full object-cover" sizes="72px" eager={i < 6} /></button>}</div>
+              <div className="ledger-th">{gallery[0] && <button type="button" onClick={() => onZoom({ images: gallery, i: 0, alt: p.name })} className={`block h-full w-full ${FOCUS}`}><Img src={gallery[0]} alt={p.name} className="h-full w-full object-cover" sizes="72px" eager={i < 6} slot={iS(p, "photo")} /></button>}</div>
               <div className="ledger-body">
                 <div className="ledger-row">
-                  {slug && hrefFor && go ? <a href={hrefFor(slug)} onClick={open} className={`ledger-name ${FOCUS}`}>{t(p.name)}</a> : <span className="ledger-name">{t(p.name)}</span>}
+                  {slug && hrefFor && go ? <a href={hrefFor(slug)} onClick={open} className={`ledger-name ${FOCUS}`} {...S(iS(p, "name"))}>{t(p.name)}</a> : <span className="ledger-name" {...S(iS(p, "name"))}>{t(p.name)}</span>}
                   <i aria-hidden="true" className="ledger-dots" />
-                  {(p.price || p.mrp) && <span className="ledger-price num">{p.price || p.mrp}{mrp && price && mrp > price && <s>{p.mrp}</s>}</span>}
+                  {(p.price || p.mrp) && <span className="ledger-price num" {...S(iS(p, "price"))}>{p.price || p.mrp}{mrp && price && mrp > price && <s>{p.mrp}</s>}</span>}
                 </div>
                 <div className="ledger-sub">
-                  {descOf(p) && <span className="ledger-desc">{t(descOf(p))}</span>}
-                  {p.badge && <span className="ledger-badge">{t(p.badge)}</span>}
-                  {hasWa && <a href={waHref(waText)} target="_blank" rel="noreferrer" onClick={() => trackClick(card.username, "site-product-whatsapp")} className={`ledger-wa ${FOCUS}`}><Icon name="whatsapp" size={13} /> {t(p.ctaLabel || "Order")}</a>}
+                  {descOf(p) && <span className="ledger-desc" {...S(iS(p, "line"))}>{t(descOf(p))}</span>}
+                  {p.badge && <span className="ledger-badge" {...S(iS(p, "badge"))}>{t(p.badge)}</span>}
+                  {hasWa && <a href={waHref(waText)} target="_blank" rel="noreferrer" onClick={() => trackClick(card.username, "site-product-whatsapp")} data-slot="contact.whatsapp" className={`ledger-wa ${FOCUS}`}><Icon name="whatsapp" size={13} /> {t(p.ctaLabel || "Order")}</a>}
                 </div>
               </div>
             </li>
@@ -1626,56 +1708,62 @@ function ProductGrid({ items, card, theme, ink, waHref, hasWa, onZoom, cols = 3,
         // What it is, in a few words: the pack / weight / size spec first, then the short selling points (Haldiram's contents chips).
         const unit = specs.find((x) => /weight|size|pack|qty|quantity|unit|volume|वज़न|मात्रा|साइज़/i.test(x.label) && (x.value ?? "").trim().length <= 16)?.value;
         const chips = [...(unit ? [unit] : []), ...(p.features ?? []).map((f) => stripEmoji((f ?? "").trim())).filter((f) => f && Array.from(f).length <= 24)].slice(0, 3);
+        // A chip is the pack / size spec (the first, when there is one) or one of the product's points.
+        const chipSlot = (c: string, j: number) => {
+          if (unit && j === 0) return iS(p, `${(p.specs ?? []).findIndex((x) => x.value === unit) + 1}.spec`);
+          const k = (p.features ?? []).findIndex((f) => stripEmoji((f ?? "").trim()) === c);
+          return k >= 0 ? iS(p, `${k + 1}.feature`) : undefined;
+        };
         const waText = `Hi ${card.name.split(" ")[0]}, I'm interested in "${p.name}". Please share details.`;
         const initial = Array.from((p.name ?? "").trim())[0]?.toUpperCase() ?? "";
         const slug = addressOf.get(p);
         // A phone opens the product in a sheet over the page; a computer opens its own page.
         const open = (e: React.MouseEvent) => { e.preventDefault(); if (openProduct && isPhone()) openProduct(p); else if (slug) go!(slug); };
         const linkable = !single && ((slug && hrefFor && go) || openProduct);
-        const title = <h3 className="p-name">{t(p.name)}</h3>;
+        const title = <h3 className="p-name" {...S(iS(p, "name"))}>{t(p.name)}</h3>;
         return (
           <article key={i} className={`group p-card ${cls.card} overflow-hidden flex flex-col ${CARD_HOVER}`}>
             {/* The picture 4:5 on paper-2, the whole product in the frame (§4.5); no photo → the initial, faint. */}
             {!compact && (
               <div className="p-img">
                 {gallery[0]
-                  ? <button type="button" onClick={() => onZoom({ images: gallery, i: 0, alt: p.name })} className={`absolute inset-0 p-6 cursor-zoom-in ${FOCUS}`}><FitImg src={gallery[0]} alt={p.name} className="h-full w-full object-contain transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:transform-none" eager={i < 3} sizes={wide4 ? "(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 50vw" : "(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 50vw"} /></button>
-                  : <span aria-hidden="true" className="p-ph">{initial}</span>}
-                {p.badge && <div className="absolute left-4 right-4 top-4 pointer-events-none text-[12px] font-semibold"><span className="kicker block truncate" style={{ fontSize: 11 }} title={t(p.badge)}>{t(p.badge)}</span></div>}
+                  ? <button type="button" onClick={() => onZoom({ images: gallery, i: 0, alt: p.name })} className={`absolute inset-0 p-6 cursor-zoom-in ${FOCUS}`}><FitImg src={gallery[0]} alt={p.name} className="h-full w-full object-contain transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:transform-none" eager={i < 3} sizes={wide4 ? "(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 50vw" : "(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 50vw"} slot={iS(p, "photo")} /></button>
+                  : <span aria-hidden="true" className="p-ph" data-ui="">{initial}</span>}
+                {p.badge && <div className="absolute left-4 right-4 top-4 pointer-events-none text-[12px] font-semibold"><span className="kicker block truncate" style={{ fontSize: 11 }} title={t(p.badge)} {...S(iS(p, "badge"))}>{t(p.badge)}</span></div>}
               </div>
             )}
             {gallery.length > 1 && !linkable && (
               <div className="flex gap-2 px-5 pt-4">
-                {gallery.map((u, j) => <button key={j} type="button" onClick={() => onZoom({ images: gallery, i: j, alt: p.name })} className={`h-12 w-12 rounded-lg overflow-hidden ${FOCUS}`} style={{ background: "var(--paper-2)" }}><Img src={u} alt="" className="h-full w-full object-contain p-1" w={56} /></button>)}
+                {gallery.map((u, j) => <button key={j} type="button" onClick={() => onZoom({ images: gallery, i: j, alt: p.name })} className={`h-12 w-12 rounded-lg overflow-hidden ${FOCUS}`} style={{ background: "var(--paper-2)" }}><Img src={u} alt="" className="h-full w-full object-contain p-1" w={56} slot={iS(p, "photo")} /></button>)}
               </div>
             )}
             <div className="p-body">
-              {(compact && p.badge) || p.category ? <p className="kicker" style={{ fontSize: 11 }}>{t(compact && p.badge ? p.badge : p.category!)}</p> : null}
+              {(compact && p.badge) || p.category ? <p className="kicker" style={{ fontSize: 11 }} {...S(iS(p, compact && p.badge ? "badge" : "category"))}>{t(compact && p.badge ? p.badge : p.category!)}</p> : null}
               {linkable
                 ? (slug && hrefFor && go
                   ? <a href={hrefFor(slug)} onClick={open} className={`p-stretch rounded ${FOCUS}`}>{title}</a>
                   : <button type="button" onClick={open} className={`p-stretch text-left rounded ${FOCUS}`}>{title}</button>)
                 : title}
-              {descOf(p) && <p className="p-desc">{t(descOf(p))}</p>}
-              {chips.length > 0 && <ul className="p-chips" aria-label={uiHi ? "खासियत" : "Highlights"}>{chips.map((c, j) => <li key={j}>{t(c)}</li>)}</ul>}
+              {descOf(p) && <p className="p-desc" {...S(iS(p, "line"))}>{t(descOf(p))}</p>}
+              {chips.length > 0 && <ul className="p-chips" aria-label={uiHi ? "खासियत" : "Highlights"}>{chips.map((c, j) => <li key={j} {...S(chipSlot(c, j))}>{t(c)}</li>)}</ul>}
               {(p.price || p.mrp) ? (
-                <p className="p-priceRow">
+                <p className="p-priceRow" {...S(iS(p, "price"))}>
                   <span className="p-price">{p.price || p.mrp}</span>
                   {saved && <s className="p-mrp" aria-label={uiHi ? `पहले ${p.mrp}` : `was ${p.mrp}`}>{p.mrp}</s>}
-                  {discount && !badgeSaysOff && <span className="p-off num">{uiHi ? `${discount}% छूट` : `${discount}% off`}</span>}
+                  {discount && !badgeSaysOff && <span className="p-off num" data-ui="">{uiHi ? `${discount}% छूट` : `${discount}% off`}</span>}
                 </p>
-              ) : anyPrice ? <p className="p-ask">{uiHi ? "दाम के लिए पूछें" : t("Ask for the price")}</p> : null}
+              ) : anyPrice ? <p className="p-ask" data-ui="">{uiHi ? "दाम के लिए पूछें" : t("Ask for the price")}</p> : null}
               {specs.length > 0 && (
                 <details className="p-specs group/specs">
-                  <summary className={`cursor-pointer list-none [&::-webkit-details-marker]:hidden text-[13px] font-medium inline-flex items-center gap-1 rounded text-muted ${FOCUS}`}>{uiHi ? "विवरण" : t("Details")} <Icon name="chevron-down" className="transition-transform group-open/specs:rotate-180" /></summary>
-                  <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">{specs.map((sp, j) => <div key={j} className="contents"><dt className="text-muted">{t(sp.label)}</dt><dd className="font-medium">{t(sp.value)}</dd></div>)}</dl>
+                  <summary className={`cursor-pointer list-none [&::-webkit-details-marker]:hidden text-[13px] font-medium inline-flex items-center gap-1 rounded text-muted ${FOCUS}`} data-ui="">{uiHi ? "विवरण" : t("Details")} <Icon name="chevron-down" className="transition-transform group-open/specs:rotate-180" /></summary>
+                  <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">{specs.map((sp, j) => <div key={j} className="contents"><dt className="text-muted" {...S(iS(p, `${(p.specs ?? []).indexOf(sp) + 1}.spec`))}>{t(sp.label)}</dt><dd className="font-medium" {...S(iS(p, `${(p.specs ?? []).indexOf(sp) + 1}.spec`))}>{t(sp.value)}</dd></div>)}</dl>
                 </details>
               )}
               {(hasWa || (slug && hrefFor && go && !single)) && (
                 <div className="p-actions">
                   {hasWa
-                    ? <a href={waHref(waText)} target="_blank" rel="noreferrer" onClick={() => trackClick(card.username, "site-product-whatsapp")} className={`p-wa p-buy ${FOCUS}`}><Icon name="whatsapp" /> {p.ctaLabel ? t(p.ctaLabel) : uiHi ? ctaDefault : t(ctaDefault)}</a>
-                    : slug && hrefFor && go && !single ? <a href={hrefFor(slug)} onClick={open} className={`p-wa p-buy ${FOCUS}`}>{uiHi ? "देखें" : t("View")} <Icon name="arrow-right" /></a> : null}
+                    ? <a href={waHref(waText)} target="_blank" rel="noreferrer" onClick={() => trackClick(card.username, "site-product-whatsapp")} data-slot="contact.whatsapp" className={`p-wa p-buy ${FOCUS}`}><Icon name="whatsapp" /> {p.ctaLabel ? t(p.ctaLabel) : uiHi ? ctaDefault : t(ctaDefault)}</a>
+                    : slug && hrefFor && go && !single ? <a href={hrefFor(slug)} onClick={open} data-ui="" className={`p-wa p-buy ${FOCUS}`}>{uiHi ? "देखें" : t("View")} <Icon name="arrow-right" /></a> : null}
                 </div>
               )}
             </div>
@@ -1694,6 +1782,7 @@ function ReviewCards({ items: all, theme }: { items: TestimonialItem[]; theme: s
   const prefs = useContext(LayoutCtx);
   const bp = useContext(BlueprintCtx);
   const t = useT();
+  const sn = useContext(SlotCtx);
   void theme;
   if (!items.length) return null;
   if (bp === "cinematic") return <QuoteRotator items={items} t={t} />;
@@ -1704,9 +1793,9 @@ function ReviewCards({ items: all, theme }: { items: TestimonialItem[]; theme: s
   const one = (x: TestimonialItem, i: number, big = false) => (
     <figure key={i} className={`rv-fig ${big ? "rv-big items-center text-center" : ""}`}>
       <Stars n={Math.round(Number(x.rating) || 5)} />
-      <blockquote className={`rev-q mt-4 ${big ? "md:text-[32px]" : ""} ${items.length >= 3 && !big ? "line-clamp-6" : ""}`}>“{t(x.text)}”</blockquote>
+      <blockquote className={`rev-q mt-4 ${big ? "md:text-[32px]" : ""} ${items.length >= 3 && !big ? "line-clamp-6" : ""}`} {...S(sn.no.get(x) ? `review.${sn.no.get(x)}.text` : undefined)}>“{t(x.text)}”</blockquote>
       <span className="rev-rule mt-5" />
-      <figcaption className="rev-name"><ReviewBy name={x.name} /></figcaption>
+      <figcaption className="rev-name"><ReviewBy name={x.name} slot={sn.no.get(x) ? `review.${sn.no.get(x)}.name` : undefined} /></figcaption>
     </figure>
   );
   if (items.length >= 6) {
@@ -1731,12 +1820,16 @@ function Pulled({ section: s, index, card, theme, ink, waHref, go, links, hrefFo
   const hasWa = links.some((l) => l.type === "whatsapp");
   const bp = useContext(BlueprintCtx);
   const uiHi = useContext(UiHiCtx);
+  const sn = useContext(SlotCtx);
+  // The preview stands for its part ("gallery.title") when it is the first of that part on Home.
+  const pt = sn.part.has(s) ? `${sn.part.get(s)}.title` : undefined;
+  const gS = (g: object, f: string) => { const n = sn.no.get(g); return n ? `gallery.${n}.${f}` : undefined; };
   const ledeT = (k: CardBlock["kind"]) => { const l = ledeFor(k, uiHi, recipeFor(card.seo?.categoryKey ?? "").cta); return l ? t(l) : undefined; };
   const phoneLink = links.find((l) => l.type === "phone" && l.value.trim());
   switch (s.kind) {
     case "featured":
       return (
-        <Section wide index={index} theme={theme} eyebrow={t(catalogWord(card, hi))} title={t(s.title)} lead={ledeT("product")}
+        <Section wide index={index} theme={theme} eyebrow={t(catalogWord(card, hi))} title={t(s.title)} titleSlot={pt} lead={ledeT("product")}
           aside={s.total > s.items.length ? <SeeAll href={hrefFor(s.page)} go={go} slug={s.page}>{hi ? seeAllCatalog(card, s.total, true) : t(seeAllCatalog(card, s.total, false, s.title))}</SeeAll> : undefined}>
           <ProductGrid items={s.items} card={card} theme={theme} ink={ink} waHref={waHref} hasWa={hasWa} onZoom={setZoom} cols={s.items.length === 4 ? 4 : 3} hrefFor={hrefFor} go={go} layout={s.items.length <= 2 ? "showcase" : "grid"} openProduct={openProduct} />
           {lightbox}
@@ -1744,28 +1837,28 @@ function Pulled({ section: s, index, card, theme, ink, waHref, go, links, hrefFo
       );
     case "gallery": {
       // No photo at all: the gallery's place is a typographic board of the services (site-nophoto.tsx), whatever the look.
-      if (s.reel?.length) return <Section wide index={index} theme={theme} eyebrow={hi ? "हमारा हुनर" : t("Our craft")} title={t(s.title)}><NoPhotoReel items={s.reel} categoryKey={card.seo?.categoryKey} t={t} /></Section>;
+      if (s.reel?.length) return <Section wide index={index} theme={theme} eyebrow={hi ? "हमारा हुनर" : t("Our craft")} title={t(s.title)} titleSlot={UI}><NoPhotoReel items={s.reel} categoryKey={card.seo?.categoryKey} t={t} /></Section>;
       const imgs = s.images;
       const all = <SeeAll href={hrefFor(s.page)} go={go} slug={s.page}>{hi ? `सभी ${s.total} फ़ोटो` : t(`All ${s.total} photos`)}</SeeAll>;
       const openAt = (i: number) => setZoom({ images: imgs.map((x) => x.url!), i, alt: imgs[i].label });
       // The headings of the gallery (when the photos have them): chips that open the Photos page, where they can be picked and searched.
       const heads = [...new Set(card.pages.filter((p) => !p.hidden).flatMap((p) => p.blocks).flatMap((b) => (b.kind === "gallery" ? b.images.map((g) => (g.group ?? "").trim()) : [])).filter(Boolean))].slice(0, 6);
-      const headChips = heads.length > 0 ? <div className="mb-5 flex flex-wrap gap-2">{heads.map((h) => <a key={h} href={hrefFor(s.page)} onClick={(e) => { e.preventDefault(); go(s.page); }} className={`rounded-full border px-3 py-1 text-xs font-semibold ${FOCUS}`} style={{ borderColor: "var(--line)" }}>{t(h)}</a>)}</div> : null;
-      if (bp === "cinematic") return <Section wide index={index} theme={theme} eyebrow={hi ? "गैलरी" : t("Gallery")} title={t(s.title)} aside={all} lead={ledeT("gallery")}>{headChips}<SceneStrip imgs={imgs} onOpen={openAt} t={t} />{lightbox}</Section>;
-      if (bp === "story" && imgs.length >= 3) return <Section wide index={index} theme={theme} eyebrow={hi ? "गैलरी" : t("Gallery")} title={t(s.title)} aside={all} lead={ledeT("gallery")}>{headChips}<LabelWall imgs={imgs} onOpen={openAt} t={t} />{lightbox}</Section>;
-      if (bp === "bento" && imgs.length >= 4) return <Section wide index={index} theme={theme} eyebrow={hi ? "गैलरी" : t("Gallery")} title={t(s.title)} aside={all} lead={ledeT("gallery")}>{headChips}<BentoGallery imgs={imgs} onOpen={openAt} t={t} />{lightbox}</Section>;
-      if (bp === "shop") return <Section wide index={index} theme={theme} eyebrow={hi ? "गैलरी" : t("Gallery")} title={t(s.title)} aside={all} lead={ledeT("gallery")}>{headChips}<TileRow imgs={imgs} onOpen={openAt} t={t} />{lightbox}</Section>;
-      if (bp === "wordmark") return <Section wide index={index} theme={theme} eyebrow={hi ? "गैलरी" : t("Gallery")} title={t(s.title)} aside={all} lead={ledeT("gallery")}>{headChips}<StaggerGallery imgs={imgs.slice(0, 6)} onOpen={openAt} t={t} />{lightbox}</Section>;
+      const headChips = heads.length > 0 ? <div className="mb-5 flex flex-wrap gap-2" data-ui="">{heads.map((h) => <a key={h} href={hrefFor(s.page)} onClick={(e) => { e.preventDefault(); go(s.page); }} className={`rounded-full border px-3 py-1 text-xs font-semibold ${FOCUS}`} style={{ borderColor: "var(--line)" }}>{t(h)}</a>)}</div> : null;
+      if (bp === "cinematic") return <Section wide index={index} theme={theme} eyebrow={hi ? "गैलरी" : t("Gallery")} title={t(s.title)} titleSlot={pt} aside={all} lead={ledeT("gallery")}>{headChips}<SceneStrip imgs={imgs} onOpen={openAt} t={t} />{lightbox}</Section>;
+      if (bp === "story" && imgs.length >= 3) return <Section wide index={index} theme={theme} eyebrow={hi ? "गैलरी" : t("Gallery")} title={t(s.title)} titleSlot={pt} aside={all} lead={ledeT("gallery")}>{headChips}<LabelWall imgs={imgs} onOpen={openAt} t={t} />{lightbox}</Section>;
+      if (bp === "bento" && imgs.length >= 4) return <Section wide index={index} theme={theme} eyebrow={hi ? "गैलरी" : t("Gallery")} title={t(s.title)} titleSlot={pt} aside={all} lead={ledeT("gallery")}>{headChips}<BentoGallery imgs={imgs} onOpen={openAt} t={t} />{lightbox}</Section>;
+      if (bp === "shop") return <Section wide index={index} theme={theme} eyebrow={hi ? "गैलरी" : t("Gallery")} title={t(s.title)} titleSlot={pt} aside={all} lead={ledeT("gallery")}>{headChips}<TileRow imgs={imgs} onOpen={openAt} t={t} />{lightbox}</Section>;
+      if (bp === "wordmark") return <Section wide index={index} theme={theme} eyebrow={hi ? "गैलरी" : t("Gallery")} title={t(s.title)} titleSlot={pt} aside={all} lead={ledeT("gallery")}>{headChips}<StaggerGallery imgs={imgs.slice(0, 6)} onOpen={openAt} t={t} />{lightbox}</Section>;
       return (
-        <Section wide index={index} theme={theme} eyebrow={hi ? "गैलरी" : t("Gallery")} title={t(s.title)} lead={ledeT("gallery")}
+        <Section wide index={index} theme={theme} eyebrow={hi ? "गैलरी" : t("Gallery")} title={t(s.title)} titleSlot={pt} lead={ledeT("gallery")}
           aside={<SeeAll href={hrefFor(s.page)} go={go} slug={s.page}>{hi ? `सभी ${s.total} फ़ोटो` : t(`All ${s.total} photos`)}</SeeAll>}>
           {headChips}
           <div className={bp === "collage" ? "collage-gallery" : "grid grid-cols-2 md:grid-cols-4 md:grid-rows-2 gap-3 md:h-[520px]"} data-count={imgs.length}>
             {imgs.map((g, i) => (
               <button key={i} type="button" onClick={() => setZoom({ images: imgs.map((x) => x.url!), i, alt: g.label })} className={`group relative overflow-hidden rounded-2xl border border-border cursor-zoom-in ${i === 0 ? "col-span-2 row-span-2 aspect-square md:aspect-auto" : "aspect-square md:aspect-auto"} ${FOCUS}`}>
-                <Img src={g.url!} alt={g.label} className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105 motion-reduce:transform-none" eager={i < 3} sizes={i === 0 ? "(min-width: 768px) 50vw, 100vw" : "(min-width: 768px) 25vw, 50vw"} />
+                <Img src={g.url!} alt={g.label} className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105 motion-reduce:transform-none" eager={i < 3} sizes={i === 0 ? "(min-width: 768px) 50vw, 100vw" : "(min-width: 768px) 25vw, 50vw"} slot={gS(g, "photo")} />
                 {g.video && <PlayMark />}
-                {g.label && <span className="absolute inset-x-0 bottom-0 px-3 py-2 text-left text-xs text-white bg-gradient-to-t from-black/60 to-transparent">{t(g.label)}</span>}
+                {g.label && <span className="absolute inset-x-0 bottom-0 px-3 py-2 text-left text-xs text-white bg-gradient-to-t from-black/60 to-transparent" {...S(gS(g, "caption"))}>{t(g.label)}</span>}
               </button>
             ))}
           </div>
@@ -1775,8 +1868,8 @@ function Pulled({ section: s, index, card, theme, ink, waHref, go, links, hrefFo
     }
     case "reviews":
       return (
-        <Section wide index={index} theme={theme} eyebrow={hi ? "रिव्यू" : t("Reviews")} title={t(s.title)} lead={ledeT("testimonials")}
-          aside={<div className="flex items-center gap-4"><span className="stat">{(Math.round(s.avg * 10) / 10).toFixed(1)}</span><span className="text-sm text-muted"><Stars n={Math.round(s.avg)} /><span className="block mt-0.5">{hi ? `${s.total} ग्राहक` : t(`${s.total} customer reviews`)}</span></span>{s.total > s.items.length && <SeeAll href={hrefFor(s.page)} go={go} slug={s.page}>{hi ? "सभी पढ़ें" : t("Read all")}</SeeAll>}</div>}>
+        <Section wide index={index} theme={theme} eyebrow={hi ? "रिव्यू" : t("Reviews")} title={t(s.title)} titleSlot={pt} lead={ledeT("testimonials")}
+          aside={<div className="flex items-center gap-4" data-ui=""><span className="stat">{(Math.round(s.avg * 10) / 10).toFixed(1)}</span><span className="text-sm text-muted"><Stars n={Math.round(s.avg)} /><span className="block mt-0.5">{hi ? `${s.total} ग्राहक` : t(`${s.total} customer reviews`)}</span></span>{s.total > s.items.length && <SeeAll href={hrefFor(s.page)} go={go} slug={s.page}>{hi ? "सभी पढ़ें" : t("Read all")}</SeeAll>}</div>}>
           <ReviewCards items={s.items} theme={theme} />
         </Section>
       );
@@ -1784,14 +1877,14 @@ function Pulled({ section: s, index, card, theme, ink, waHref, go, links, hrefFo
       // After the questions, the one that is not there: a tap into WhatsApp (or the phone) — 16 Oct 2026, proof pass.
       const ask = hasWa ? <FaqAsk href={waHref()} hi={hi} username={card.username} /> : phoneLink ? <FaqAsk href={linkHref(phoneLink.type, phoneLink.value)} hi={hi} username={card.username} kind="phone" /> : null;
       if (bp === "cinematic") return <Section wide index={index} theme={theme}><SplitFaq eyebrow="FAQ" title={s.title} items={s.items} t={t} aside={s.total > s.items.length ? <SeeAll href={hrefFor(s.page)} go={go} slug={s.page}>{hi ? "सभी सवाल" : t("All questions")}</SeeAll> : undefined} />{ask}</Section>;
-      if (bp === "wordmark") return <Section wide index={index} theme={theme} eyebrow="FAQ" title={t(s.title)} lead={ledeT("faq")} aside={s.total > s.items.length ? <SeeAll href={hrefFor(s.page)} go={go} slug={s.page}>{hi ? "सभी सवाल" : t("All questions")}</SeeAll> : undefined}><NumberedFaq items={s.items} t={t} />{ask}</Section>;
+      if (bp === "wordmark") return <Section wide index={index} theme={theme} eyebrow="FAQ" title={t(s.title)} titleSlot={pt} lead={ledeT("faq")} aside={s.total > s.items.length ? <SeeAll href={hrefFor(s.page)} go={go} slug={s.page}>{hi ? "सभी सवाल" : t("All questions")}</SeeAll> : undefined}><NumberedFaq items={s.items} t={t} />{ask}</Section>;
       return (
-        <Section wide index={index} theme={theme} eyebrow="FAQ" title={t(s.title)} aside={s.total > s.items.length ? <SeeAll href={hrefFor(s.page)} go={go} slug={s.page}>{hi ? "सभी सवाल" : t("All questions")}</SeeAll> : undefined}>
+        <Section wide index={index} theme={theme} eyebrow="FAQ" title={t(s.title)} titleSlot={pt} aside={s.total > s.items.length ? <SeeAll href={hrefFor(s.page)} go={go} slug={s.page}>{hi ? "सभी सवाल" : t("All questions")}</SeeAll> : undefined}>
           <div className="faq grid md:grid-cols-2 gap-x-10">
             {s.items.map((f, i) => (
               <details key={i} name="home-faq">
-                <summary className={FOCUS}>{t(f.q)}<Icon name="chevron-down" size={18} /></summary>
-                <p>{t(f.a)}</p>
+                <summary className={FOCUS} {...S(sn.no.get(f) ? `faq.${sn.no.get(f)}.q` : undefined)}>{t(f.q)}<Icon name="chevron-down" size={18} /></summary>
+                <p {...S(sn.no.get(f) ? `faq.${sn.no.get(f)}.a` : undefined)}>{t(f.a)}</p>
               </details>
             ))}
           </div>
@@ -1808,7 +1901,7 @@ function Pulled({ section: s, index, card, theme, ink, waHref, go, links, hrefFo
       const mapQ = card.username.startsWith("preview-") ? "" : pin ? `${pin.lat},${pin.lng}` : address;
       const dir = pinUrl || (address ? `https://maps.google.com/?q=${encodeURIComponent(address)}` : "");
       return (
-        <Section wide index={index} theme={theme} eyebrow={hi ? "पता और समय" : t("Find us")} title={t(s.title)} aside={<SeeAll href={hrefFor(s.page)} go={go} slug={s.page}>{hi ? "संपर्क पेज" : t("Contact page")}</SeeAll>}>
+        <Section wide index={index} theme={theme} eyebrow={hi ? "पता और समय" : t("Find us")} title={t(s.title)} titleSlot={UI} aside={<SeeAll href={hrefFor(s.page)} go={go} slug={s.page}>{hi ? "संपर्क पेज" : t("Contact page")}</SeeAll>}>
           {/* One panel (site-proof.tsx): address with its three buttons, the hours with today marked and the open-now chip, the map framed beside. */}
           <VisitPanel username={card.username} address={address} dir={dir} mapQ={mapQ} hours={s.hours?.rows} hoursTitle={s.hours?.title} hi={hi}
             phoneHref={phoneLink ? linkHref(phoneLink.type, phoneLink.value) : undefined} waHref={hasWa ? waHref() : undefined} />
@@ -1833,8 +1926,11 @@ function VisitBlock({ loc, hrs, index, theme, card, links, waHref, eyebrow }: { 
   const phoneLink = links.find((l) => l.type === "phone" && l.value.trim());
   const hasWa = links.some((l) => l.type === "whatsapp");
   const title = loc?.title || hrs?.title || "Find us";
+  // The section's heading: the visit part on Home (whichever of the two blocks stands for it), else the block's own name.
+  const sn = useContext(SlotCtx);
+  const titleSlot = !(loc?.title || hrs?.title) ? UI : (loc && sn.part.has(loc)) || (hrs && sn.part.has(hrs)) ? "visit.title" : headOf(sn, loc?.title ? loc : hrs)("title");
   return (
-    <Section wide index={index} theme={theme} eyebrow={echoes(eyebrow ?? "", title) ? undefined : (eyebrow ?? (hi ? "पता और समय" : t("Find us")))} title={t(title)}>
+    <Section wide index={index} theme={theme} eyebrow={echoes(eyebrow ?? "", title) ? undefined : (eyebrow ?? (hi ? "पता और समय" : t("Find us")))} title={t(title)} titleSlot={titleSlot}>
       <VisitPanel username={card.username} address={address} dir={dir} mapQ={mapQ} hours={hrs?.rows.filter((r) => (r.day ?? "").trim())} hoursTitle={hrs?.title} hi={hi}
         phoneHref={phoneLink ? linkHref(phoneLink.type, phoneLink.value) : undefined} waHref={hasWa ? waHref() : undefined} />
     </Section>
@@ -1855,6 +1951,14 @@ function SiteBlock({ block, index, card, theme, ink, waHref, go, links, hrefFor,
   const ledeT = (k: CardBlock["kind"]) => { const l = ledeFor(k, uiHi, recipeFor(card.seo?.categoryKey ?? "").cta); return l ? t(l) : undefined; };
   const lightbox = zoom && <ImageLightbox videos={galleryVideos(card)} images={zoom.images} index={zoom.i} onIndex={(i) => setZoom({ ...zoom, i })} onClose={() => setZoom(null)} alt={zoom.alt} />;
   const eyebrow = "title" in block ? eyebrowFor(block.kind, block.title ?? "", hi, block.kind === "product" ? catalogWord(card, hi) : undefined) : undefined;
+  // The block's own slot names (SlotCtx): its home part ("about.title") or its place on the page ("block.3.title"). The heading of a
+  // product page's "More from this shop" is the design's own.
+  const sn = useContext(SlotCtx);
+  const h = headOf(sn, block);
+  const hTitle = block.id.startsWith("prodmore-") ? UI : h("title");
+  const gS = (g: object, f: string) => { const n = sn.no.get(g); return n ? `gallery.${n}.${f}` : undefined; };
+  // An image / carousel / story / showcase entry: "block.3.2.photo", by its place in the block's own list.
+  const kS = (list: readonly unknown[], it: unknown, f: string) => h(`${list.indexOf(it) + 1}.${f}`);
 
   switch (block.kind) {
     case "about": {
@@ -1869,12 +1973,12 @@ function SiteBlock({ block, index, card, theme, ink, waHref, go, links, hrefFor,
       // "Why choose us" — every point ticked — is the one stretch of the page that is not white: a long page of
       // pale sections was the main reason a finished card still read as empty.
       const band = block.items.length >= 3 && block.items.every((x) => (x ?? "").startsWith("✅"));
-      return <Section wide index={index} theme={theme} tone={band ? "band" : "auto"} tight eyebrow={eyebrow} title={t(block.title)} lead={ledeT("highlights")}><HighlightsGrid items={block.items} theme={theme} band={band} /></Section>;
+      return <Section wide index={index} theme={theme} tone={band ? "band" : "auto"} tight eyebrow={eyebrow} title={t(block.title)} titleSlot={hTitle} lead={ledeT("highlights")}><HighlightsGrid items={block.items} theme={theme} band={band} slotOf={(k) => h(`${k}.item`)} /></Section>;
     }
     case "services": {
       // "How it works" (numbered names) reads as a path, not a grid of cards.
       const isSteps = /^\d+[.)]\s/.test(block.items[0]?.name ?? "");
-      return <Section wide index={index} theme={theme} tight={isSteps} eyebrow={isSteps ? (hi ? "प्रक्रिया" : t("Process")) : eyebrow} title={t(block.title)} lead={isSteps ? undefined : ledeT("services")}>{isSteps ? <StepsRow items={block.items} /> : <ServicesGrid items={block.items} askHref={hasWa ? waHref(hi ? "नमस्ते, मुझे कुछ और चाहिए।" : "Hello, I am looking for something else.") : undefined} />}</Section>;
+      return <Section wide index={index} theme={theme} tight={isSteps} eyebrow={isSteps ? (hi ? "प्रक्रिया" : t("Process")) : eyebrow} title={t(block.title)} titleSlot={hTitle} lead={isSteps ? undefined : ledeT("services")}>{isSteps ? <StepsRow items={block.items} /> : <ServicesGrid items={block.items} askHref={hasWa ? waHref(hi ? "नमस्ते, मुझे कुछ और चाहिए।" : "Hello, I am looking for something else.") : undefined} />}</Section>;
     }
     case "product":
       // A product page carries one product: it gets the detail layout, and no heading that repeats its name.
@@ -1887,7 +1991,7 @@ function SiteBlock({ block, index, card, theme, ink, waHref, go, links, hrefFor,
         );
       }
       return (
-        <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} lead={ledeT("product")}>
+        <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} titleSlot={hTitle} lead={ledeT("product")}>
           {productCats(block.items).length >= 2 && <CategoryTabs cats={productCats(block.items)} value={cat} onChange={setCat} all={hi ? "सभी" : t("All")} t={t} />}
           <ProductGrid items={cat ? block.items.filter((x) => (x.category ?? "").trim() === cat) : block.items} card={card} theme={theme} ink={ink} waHref={waHref} hasWa={hasWa} onZoom={setZoom} hrefFor={hrefFor} go={go} layout={cat || block.id.startsWith("prodmore-") ? "grid" : undefined} openProduct={openProduct} />
           {lightbox}
@@ -1899,8 +2003,8 @@ function SiteBlock({ block, index, card, theme, ink, waHref, go, links, hrefFor,
       const said = block.items.filter((x) => (x.text ?? "").trim());
       const avg = said.length >= 3 ? said.reduce((n, x) => n + (Number(x.rating) || 0), 0) / said.length : 0;
       return (
-        <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} lead={ledeT("testimonials")}
-          aside={avg ? <div className="flex items-center gap-4"><span className="stat">{(Math.round(avg * 10) / 10).toFixed(1)}</span><span className="text-sm text-muted"><Stars n={Math.round(avg)} /><span className="block mt-0.5">{uiHi ? `${said.length} ग्राहक` : t(`${said.length} customer reviews`)}</span></span></div> : undefined}>
+        <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} titleSlot={hTitle} lead={ledeT("testimonials")}
+          aside={avg ? <div className="flex items-center gap-4" data-ui=""><span className="stat">{(Math.round(avg * 10) / 10).toFixed(1)}</span><span className="text-sm text-muted"><Stars n={Math.round(avg)} /><span className="block mt-0.5">{uiHi ? `${said.length} ग्राहक` : t(`${said.length} customer reviews`)}</span></span></div> : undefined}>
           <ReviewCards items={block.items} theme={theme} />
         </Section>
       );
@@ -1912,14 +2016,14 @@ function SiteBlock({ block, index, card, theme, ink, waHref, go, links, hrefFor,
       const phoneL = links.find((l) => l.type === "phone" && l.value.trim());
       const ask = hasWa ? <FaqAsk href={waHref()} hi={hi} username={card.username} /> : phoneL ? <FaqAsk href={linkHref(phoneL.type, phoneL.value)} hi={hi} username={card.username} kind="phone" /> : null;
       if (bp === "cinematic") return <Section wide index={index} theme={theme}><SplitFaq eyebrow={eyebrow ?? "FAQ"} title={block.title} items={qs} t={t} />{ask}</Section>;
-      if (bp === "wordmark") return <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} lead={ledeT("faq")}><NumberedFaq items={qs} t={t} />{ask}</Section>;
+      if (bp === "wordmark") return <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} titleSlot={hTitle} lead={ledeT("faq")}><NumberedFaq items={qs} t={t} />{ask}</Section>;
       return (
-        <Section narrow index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} lead={ledeT("faq")}>
+        <Section narrow index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} titleSlot={hTitle} lead={ledeT("faq")}>
           <div className="faq">
             {qs.map((f, i) => (
               <details key={i} name={openAll ? undefined : "faq"} open={openAll || undefined}>
-                <summary className={FOCUS}>{t(f.q)}<Icon name="chevron-down" size={18} /></summary>
-                <p>{t(f.a)}</p>
+                <summary className={FOCUS} {...S(sn.no.get(f) ? `faq.${sn.no.get(f)}.q` : undefined)}>{t(f.q)}<Icon name="chevron-down" size={18} /></summary>
+                <p {...S(sn.no.get(f) ? `faq.${sn.no.get(f)}.a` : undefined)}>{t(f.a)}</p>
               </details>
             ))}
           </div>
@@ -1934,18 +2038,18 @@ function SiteBlock({ block, index, card, theme, ink, waHref, go, links, hrefFor,
       const aq = albQ.trim().toLowerCase();
       const imgs = allImgs.filter((g) => (!alb || g.group === alb) && (!aq || `${g.group ?? ""} ${g.label}`.toLowerCase().includes(aq)));
       const bar = heads.length > 0 ? (
-        <div className="mb-6 space-y-3">
+        <div className="mb-6 space-y-3" data-ui="">
           <input type="search" value={albQ} onChange={(e) => setAlbQ(e.target.value)} placeholder={hi ? "heading खोजें" : t("Search a heading")} aria-label={hi ? "heading खोजें" : "Search a heading"} className="w-full max-w-sm rounded-full border px-4 py-2 text-sm" style={{ borderColor: "var(--line)", background: "var(--paper-2)" }} />
           <CategoryTabs cats={heads} value={alb} onChange={setAlb} all={hi ? "सब" : t("All")} t={t} />
           {imgs.length === 0 && <p className="text-sm" style={{ color: "var(--muted)" }}>{hi ? "इस शीर्षक के नीचे कोई फ़ोटो नहीं है।" : t("No photo under that heading.")}</p>}
         </div>
       ) : null;
-      if (!imgs.length && heads.length) return <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)}>{bar}</Section>;
+      if (!imgs.length && heads.length) return <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} titleSlot={hTitle}>{bar}</Section>;
       const shown = showAll ? imgs : imgs.slice(0, 12);
       const gl = preferredLayouts(card.site?.style?.layouts, { gallery: imgs.length }).gallery ?? galleryLayout(imgs.length);
       const open = (i: number) => setZoom({ images: imgs.map((x) => x.url!), i, alt: imgs[i].label });
       // A YouTube video in the gallery wears a play mark over its still; the viewer plays it (lib/youtube.ts).
-      const cap = (g: { label: string; video?: string }, always = false) => <>{g.video && <PlayMark />}{g.label && <span className={`absolute inset-x-0 bottom-0 px-3 py-2 text-left text-xs text-white bg-gradient-to-t from-black/60 to-transparent ${always ? "" : "opacity-0 group-hover:opacity-100 transition-opacity"}`}>{t(g.label)}</span>}</>;
+      const cap = (g: { label: string; video?: string }, always = false) => <>{g.video && <PlayMark />}{g.label && <span className={`absolute inset-x-0 bottom-0 px-3 py-2 text-left text-xs text-white bg-gradient-to-t from-black/60 to-transparent ${always ? "" : "opacity-0 group-hover:opacity-100 transition-opacity"}`} {...S(gS(g, "caption"))}>{t(g.label)}</span>}</>;
       const sceneVisible = bp === "bento" ? 4 : bp === "story" ? imgs.length - (imgs.length % 3) : bp === "shop" ? imgs.length - (imgs.length % 4) : bp === "collage" ? imgs.length - (imgs.length % 5) : bp === "wordmark" ? (imgs.length >= 6 ? Math.min(12, Math.floor(imgs.length / 3) * 3) : 3) : imgs.length;
       // A design's own arrangement takes whole rows (3, 4 or 5 across); the photos left over used to sit behind a "See all" button, so a
       // photo the owner had just added was nowhere on the page (12 Nov 2026). They are shown now, as plain tiles under the arrangement.
@@ -1953,22 +2057,22 @@ function SiteBlock({ block, index, card, theme, ink, waHref, go, links, hrefFor,
         <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
           {imgs.slice(sceneVisible).map((g, k) => (
             <button key={g.url} type="button" onClick={() => open(sceneVisible + k)} aria-label={g.label || `${hi ? "फ़ोटो" : "Photo"} ${sceneVisible + k + 1}`} className={`group relative block aspect-[4/3] overflow-hidden rounded-2xl cursor-zoom-in ${FOCUS}`} style={{ background: "var(--paper-2)" }}>
-              <Img src={g.url!} alt={g.label} className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105 motion-reduce:transform-none" sizes="(min-width: 768px) 25vw, 50vw" />
+              <Img src={g.url!} alt={g.label} className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105 motion-reduce:transform-none" sizes="(min-width: 768px) 25vw, 50vw" slot={gS(g, "photo")} />
               {cap(g, true)}
             </button>
           ))}
         </div>
       ) : null;
-      if (bp === "cinematic" && imgs.length >= 3) return <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} lead={ledeT("gallery")}>{bar}<SceneStrip imgs={shown} onOpen={open} t={t} />{allBtn}{lightbox}</Section>;
-      if (bp === "story" && imgs.length >= 3) return <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} lead={ledeT("gallery")}>{bar}<LabelWall imgs={shown} onOpen={open} t={t} />{allBtn}{lightbox}</Section>;
-      if (bp === "bento" && imgs.length >= 4) return <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} lead={ledeT("gallery")}>{bar}<BentoGallery imgs={shown} onOpen={open} t={t} />{allBtn}{lightbox}</Section>;
-      if ((bp === "shop" || bp === "collage") && imgs.length >= 3) return <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} lead={ledeT("gallery")}>{bar}<TileRow imgs={shown} onOpen={open} t={t} across={bp === "collage" ? 5 : 4} />{allBtn}{lightbox}</Section>;
-      if (bp === "wordmark" && imgs.length >= 3) return <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} lead={ledeT("gallery")}>{bar}<StaggerGallery imgs={shown} onOpen={open} t={t} />{allBtn}{lightbox}</Section>;
+      if (bp === "cinematic" && imgs.length >= 3) return <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} titleSlot={hTitle} lead={ledeT("gallery")}>{bar}<SceneStrip imgs={shown} onOpen={open} t={t} />{allBtn}{lightbox}</Section>;
+      if (bp === "story" && imgs.length >= 3) return <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} titleSlot={hTitle} lead={ledeT("gallery")}>{bar}<LabelWall imgs={shown} onOpen={open} t={t} />{allBtn}{lightbox}</Section>;
+      if (bp === "bento" && imgs.length >= 4) return <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} titleSlot={hTitle} lead={ledeT("gallery")}>{bar}<BentoGallery imgs={shown} onOpen={open} t={t} />{allBtn}{lightbox}</Section>;
+      if ((bp === "shop" || bp === "collage") && imgs.length >= 3) return <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} titleSlot={hTitle} lead={ledeT("gallery")}>{bar}<TileRow imgs={shown} onOpen={open} t={t} across={bp === "collage" ? 5 : 4} />{allBtn}{lightbox}</Section>;
+      if (bp === "wordmark" && imgs.length >= 3) return <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} titleSlot={hTitle} lead={ledeT("gallery")}>{bar}<StaggerGallery imgs={shown} onOpen={open} t={t} />{allBtn}{lightbox}</Section>;
       // One photo: shown whole, as wide as the page. Two: side by side. Three to five: a mosaic, the first one big.
       if (gl !== "masonry") {
         const tile = (g: { url?: string; label: string; video?: string }, i: number, cls: string, sizes: string) => (
           <button key={i} type="button" onClick={() => open(i)} className={`group relative block overflow-hidden rounded-2xl cursor-zoom-in ${cls} ${FOCUS}`}>
-            <Img src={g.url!} alt={g.label} className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105 motion-reduce:transform-none" eager sizes={sizes} />
+            <Img src={g.url!} alt={g.label} className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105 motion-reduce:transform-none" eager sizes={sizes} slot={gS(g, "photo")} />
             {cap(g, true)}
           </button>
         );
@@ -1978,10 +2082,10 @@ function SiteBlock({ block, index, card, theme, ink, waHref, go, links, hrefFor,
           : n === 4 && i === 1 ? "col-span-2 aspect-[2/1] md:aspect-auto"
           : "aspect-square md:aspect-auto";
         return (
-          <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} lead={ledeT("gallery")}>{bar}
+          <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} titleSlot={hTitle} lead={ledeT("gallery")}>{bar}
             {gl === "single" && (
               <button type="button" onClick={() => open(0)} className={`group relative mx-auto block w-full max-w-5xl overflow-hidden rounded-3xl cursor-zoom-in ${FOCUS}`} style={{ background: "var(--paper-2)" }}>
-                <Img src={imgs[0].url!} alt={imgs[0].label} className="mx-auto w-auto max-w-full h-auto max-h-[640px] object-contain" eager sizes="(min-width: 1024px) 1024px, 100vw" />
+                <Img src={imgs[0].url!} alt={imgs[0].label} className="mx-auto w-auto max-w-full h-auto max-h-[640px] object-contain" eager sizes="(min-width: 1024px) 1024px, 100vw" slot={gS(imgs[0], "photo")} />
                 {cap(imgs[0], true)}
               </button>
             )}
@@ -1996,17 +2100,17 @@ function SiteBlock({ block, index, card, theme, ink, waHref, go, links, hrefFor,
         );
       }
       return (
-        <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} lead={ledeT("gallery")}>{bar}
+        <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} titleSlot={hTitle} lead={ledeT("gallery")}>{bar}
           <div className="columns-2 md:columns-3 lg:columns-4 gap-4 [&>*]:mb-4">
             {shown.map((g, i) => (
               <button key={i} type="button" onClick={() => setZoom({ images: imgs.map((x) => x.url!), i, alt: g.label })} className={`group relative block w-full break-inside-avoid cursor-zoom-in rounded-2xl overflow-hidden ${FOCUS}`}>
-                <Img src={g.url!} alt={g.label} className="w-full h-auto transition-transform duration-500 group-hover:scale-105 motion-reduce:transform-none" eager={i < 8} sizes="(min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw" />
+                <Img src={g.url!} alt={g.label} className="w-full h-auto transition-transform duration-500 group-hover:scale-105 motion-reduce:transform-none" eager={i < 8} sizes="(min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw" slot={gS(g, "photo")} />
                 {g.video && <PlayMark />}
-                {g.label && <span className="absolute inset-x-0 bottom-0 px-3 py-2 text-left text-xs text-white bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity">{t(g.label)}</span>}
+                {g.label && <span className="absolute inset-x-0 bottom-0 px-3 py-2 text-left text-xs text-white bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" {...S(gS(g, "caption"))}>{t(g.label)}</span>}
               </button>
             ))}
           </div>
-          {imgs.length > shown.length && <div className="mt-8 flex justify-center"><button type="button" onClick={() => setShowAll(true)} className={`${GHOST} ${FOCUS}`}>{t(`Show all ${imgs.length} photos`)}</button></div>}
+          {imgs.length > shown.length && <div className="mt-8 flex justify-center"><button type="button" onClick={() => setShowAll(true)} className={`${GHOST} ${FOCUS}`} data-ui="">{t(`Show all ${imgs.length} photos`)}</button></div>}
           {lightbox}
         </Section>
       );
@@ -2015,14 +2119,14 @@ function SiteBlock({ block, index, card, theme, ink, waHref, go, links, hrefFor,
       const imgs = block.images.filter((g) => g.url);
       const many = imgs.length > 1;
       return (
-        <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)}>
+        <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} titleSlot={hTitle}>
           <div className={many ? "grid md:grid-cols-2 gap-6" : "mx-auto max-w-5xl space-y-10"}>
             {imgs.map((g, i) => (
               <figure key={i}>
                 <button type="button" onClick={() => setZoom({ images: imgs.map((x) => x.url), i, alt: g.caption ?? block.title })} className={`block w-full cursor-zoom-in rounded-3xl overflow-hidden ${FOCUS}`} style={{ background: "var(--paper-2)" }}>
-                  <Img src={g.url} alt={g.caption ?? ""} className={many ? "w-full aspect-[4/3] object-contain p-4" : "w-full h-auto object-contain"} sizes={many ? "(min-width: 768px) 50vw, 100vw" : "(min-width: 1024px) 1024px, 100vw"} />
+                  <Img src={g.url} alt={g.caption ?? ""} className={many ? "w-full aspect-[4/3] object-contain p-4" : "w-full h-auto object-contain"} sizes={many ? "(min-width: 768px) 50vw, 100vw" : "(min-width: 1024px) 1024px, 100vw"} slot={kS(block.images, g, "photo")} />
                 </button>
-                {g.caption && <figcaption className="mt-3 text-[15px] text-muted text-center leading-relaxed">{t(g.caption)}</figcaption>}
+                {g.caption && <figcaption className="mt-3 text-[15px] text-muted text-center leading-relaxed" {...S(kS(block.images, g, "caption"))}>{t(g.caption)}</figcaption>}
               </figure>
             ))}
           </div>
@@ -2033,12 +2137,12 @@ function SiteBlock({ block, index, card, theme, ink, waHref, go, links, hrefFor,
     case "carousel": {
       const imgs = block.images.filter((g) => g.url);
       return (
-        <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)}>
+        <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} titleSlot={hTitle}>
           <div className="fitg" data-n={imgs.length} style={{ ["--fg" as string]: "1.5rem" } as React.CSSProperties}>
             {imgs.map((g, i) => (
               <figure key={i} className={`${cls.card} overflow-hidden ${CARD_HOVER}`}>
-                <div className="p-img"><button type="button" onClick={() => setZoom({ images: imgs.map((x) => x.url), i, alt: g.caption ?? block.title })} className={`absolute inset-0 p-4 cursor-zoom-in ${FOCUS}`}><FitImg src={g.url} alt={g.caption ?? ""} className="h-full w-full object-contain" eager={i < 3} sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw" /></button></div>
-                {g.caption && <figcaption className="p-4 text-center font-medium">{t(g.caption)}</figcaption>}
+                <div className="p-img"><button type="button" onClick={() => setZoom({ images: imgs.map((x) => x.url), i, alt: g.caption ?? block.title })} className={`absolute inset-0 p-4 cursor-zoom-in ${FOCUS}`}><FitImg src={g.url} alt={g.caption ?? ""} className="h-full w-full object-contain" eager={i < 3} sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw" slot={kS(block.images, g, "photo")} /></button></div>
+                {g.caption && <figcaption className="p-4 text-center font-medium" {...S(kS(block.images, g, "caption"))}>{t(g.caption)}</figcaption>}
               </figure>
             ))}
           </div>
@@ -2053,13 +2157,13 @@ function SiteBlock({ block, index, card, theme, ink, waHref, go, links, hrefFor,
             <i aria-hidden="true" className="hero-grain" />
             <div className="relative">
               {/* The offer's name can run to two lines: the kicker's line-height of 1 packed them into the sentence below. */}
-              <p className={cls.kicker} style={{ lineHeight: 1.4 }}>{t(block.title)}</p>
-              <p className="sec-h2 mt-3">{t(block.text)}</p>
-              {block.expires && <p className="mt-3 text-sm" style={{ color: "var(--hero-muted)" }}>{t("Valid till")} {block.expires}</p>}
+              <p className={cls.kicker} style={{ lineHeight: 1.4 }} {...S(h("title"))}>{t(block.title)}</p>
+              <p className="sec-h2 mt-3" {...S(h("text"))}>{t(block.text)}</p>
+              {block.expires && <p className="mt-3 text-sm" style={{ color: "var(--hero-muted)" }} data-ui="">{t("Valid till")} {block.expires}</p>}
             </div>
             <div className="relative flex flex-col items-start gap-3">
               {block.code && <OfferCode code={block.code} />}
-              {hasWa && <a href={waHref(`Hi, I would like this offer: ${block.text}${block.code ? ` (code ${block.code})` : ""}`)} target="_blank" rel="noreferrer" onClick={() => trackClick(card.username, "site-offer-whatsapp")} className={`${BTN} ${FOCUS}`}><Icon name="whatsapp" /> {hi ? "WhatsApp पर पाइए" : t("Get this offer on WhatsApp")}</a>}
+              {hasWa && <a href={waHref(`Hi, I would like this offer: ${block.text}${block.code ? ` (code ${block.code})` : ""}`)} target="_blank" rel="noreferrer" onClick={() => trackClick(card.username, "site-offer-whatsapp")} data-slot="contact.whatsapp" className={`${BTN} ${FOCUS}`}><Icon name="whatsapp" /> {hi ? "WhatsApp पर पाइए" : t("Get this offer on WhatsApp")}</a>}
             </div>
           </div>
         </Section>
@@ -2069,13 +2173,13 @@ function SiteBlock({ block, index, card, theme, ink, waHref, go, links, hrefFor,
       return <VisitBlock loc={block.kind === "location" ? block : undefined} hrs={block.kind === "hours" ? block : undefined} index={index} theme={theme} card={card} links={links} waHref={waHref} eyebrow={eyebrow} />;
     case "contact":
       return (
-        <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)}>
+        <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} titleSlot={hTitle}>
           <div className="grid md:grid-cols-[0.9fr_1.1fr] gap-10 [&>*]:min-w-0">
             <div className="space-y-5">
-              {block.note && <p className="text-[17px] text-muted leading-relaxed">{t(block.note)}</p>}
+              {block.note && <p className="text-[17px] text-muted leading-relaxed" {...S(h("text"))}>{t(block.note)}</p>}
               <ul className="space-y-3">
                 {links.map((l) => (
-                  <li key={l.id}><a href={linkHref(l.type, l.value)} target="_blank" rel="noreferrer" onClick={() => trackClick(card.username, l.type)} className={`flex items-center gap-3 ${cls.card} px-4 py-3.5 ${CARD_HOVER} ${FOCUS}`}><span className={cls.iconBox}><LinkIcon type={l.type} className="h-5 w-5" /></span><span className="min-w-0"><span className="block text-xs text-muted">{t(l.label)}</span><span className="block font-medium truncate">{l.value}</span></span></a></li>
+                  <li key={l.id}><a href={linkHref(l.type, l.value)} target="_blank" rel="noreferrer" onClick={() => trackClick(card.username, l.type)} data-slot={["whatsapp", "phone", "email", "website"].includes(l.type) ? `contact.${l.type}` : `contact.${card.links.indexOf(l) + 1}.link`} className={`flex items-center gap-3 ${cls.card} px-4 py-3.5 ${CARD_HOVER} ${FOCUS}`}><span className={cls.iconBox}><LinkIcon type={l.type} className="h-5 w-5" /></span><span className="min-w-0"><span className="block text-xs text-muted">{t(l.label)}</span><span className="block font-medium truncate">{l.value}</span></span></a></li>
                 ))}
               </ul>
             </div>
@@ -2092,8 +2196,8 @@ function SiteBlock({ block, index, card, theme, ink, waHref, go, links, hrefFor,
         // A link into the site ("See all products") is navigation, a ghost; an outside link (join, order) is the primary.
         const btn = `${internal ? GHOST : BTN} shrink-0 ${FOCUS}`;
         const action = link && (internal
-          ? <button type="button" onClick={() => { trackClick(card.username, "cta-join"); go(link.slice(1)); }} className={btn}>{t(block.joinLabel || "Learn more")}</button>
-          : <a href={link} target="_blank" rel="noopener noreferrer" onClick={() => trackClick(card.username, "cta-join")} className={btn}>{t(block.joinLabel || "Join Now")}</a>);
+          ? <button type="button" onClick={() => { trackClick(card.username, "cta-join"); go(link.slice(1)); }} className={btn} {...S(h("action"))}>{t(block.joinLabel || "Learn more")}</button>
+          : <a href={link} target="_blank" rel="noopener noreferrer" onClick={() => trackClick(card.username, "cta-join")} className={btn} {...S(h("action"))}>{t(block.joinLabel || "Join Now")}</a>);
         // With nothing to say beside it ("See all products"), the button belongs under the section it follows —
         // a tinted box around one lonely pill made the page look padded out.
         // A bare "See all …" link follows its section on the same ground (it took the page's own background before, so it
@@ -2102,7 +2206,7 @@ function SiteBlock({ block, index, card, theme, ink, waHref, go, links, hrefFor,
         return (
           <section className="mx-auto max-w-6xl px-6 py-6" data-reveal>
             <div className="rounded-2xl px-8 py-6 flex flex-wrap items-center justify-between gap-6" style={{ background: "var(--paper-2)" }}>
-              <p className="text-[18px] font-semibold tracking-tight">{t(block.body)}</p>
+              <p className="text-[18px] font-semibold tracking-tight" {...S(h("text"))}>{t(block.body)}</p>
               {action}
             </div>
           </section>
@@ -2113,14 +2217,14 @@ function SiteBlock({ block, index, card, theme, ink, waHref, go, links, hrefFor,
       const e = embed(block.url);
       const shorts = !!e?.vertical;
       return (
-        <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)}>
+        <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} titleSlot={hTitle}>
           <div className={shorts ? "mx-auto max-w-sm" : "mx-auto max-w-4xl"}>
-            <div className={`rounded-3xl overflow-hidden bg-black ${shorts ? "aspect-[9/16]" : "aspect-video"}`}>
+            <div className={`rounded-3xl overflow-hidden bg-black ${shorts ? "aspect-[9/16]" : "aspect-video"}`} {...S(h("video"))}>
               {e?.type === "iframe" ? <iframe src={e.src} title={block.title} loading="lazy" referrerPolicy="strict-origin-when-cross-origin" className="h-full w-full" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen />
                 : e?.type === "video" ? <video src={e.src} poster={block.posterUrl ? picUrl(block.posterUrl, 1080) : undefined} preload="metadata" controls playsInline className="h-full w-full" />
                 : <a href={block.url} target="_blank" rel="noreferrer" className="relative block h-full w-full" style={{ background: "var(--hero-ink)" }}>{block.posterUrl && <Img src={block.posterUrl} alt="" className="absolute inset-0 h-full w-full object-cover" sizes="(min-width: 1024px) 1024px, 100vw" />}<span className="absolute inset-0 grid place-items-center"><span className="h-16 w-16 rounded-full grid place-items-center" style={{ background: "var(--paper)", color: "var(--hero-ink)" }}><Play className="h-7 w-7 translate-x-0.5" fill="currentColor" /></span></span></a>}
             </div>
-            {block.caption && <p className="mt-4 text-[15px] text-muted leading-relaxed">{t(block.caption)}</p>}
+            {block.caption && <p className="mt-4 text-[15px] text-muted leading-relaxed" {...S(h("caption"))}>{t(block.caption)}</p>}
           </div>
         </Section>
       );
@@ -2131,9 +2235,9 @@ function SiteBlock({ block, index, card, theme, ink, waHref, go, links, hrefFor,
           <div className={`${cls.card} p-8 md:p-12 grid md:grid-cols-[1.2fr_1fr] gap-10 items-center`}>
             <div>
               {/* `.kicker` is display:block and beats the utility classes, so the icon stacked above the words: flex by style. */}
-              <p className={cls.kicker} style={{ display: "flex", alignItems: "center", gap: 6 }}><CalendarClock className="h-4 w-4" /> {hi ? "समय चुनें" : t("Book a time")}</p>
-              <h2 className="sec-h2 mt-3">{t(block.title)}</h2>
-              {block.note && <p className="mt-3 text-[17px] text-muted leading-relaxed max-w-lg">{t(block.note)}</p>}
+              <p className={cls.kicker} style={{ display: "flex", alignItems: "center", gap: 6 }} data-ui=""><CalendarClock className="h-4 w-4" /> {hi ? "समय चुनें" : t("Book a time")}</p>
+              <h2 className="sec-h2 mt-3" {...S(h("title"))}>{t(block.title)}</h2>
+              {block.note && <p className="mt-3 text-[17px] text-muted leading-relaxed max-w-lg" {...S(h("text"))}>{t(block.note)}</p>}
             </div>
             <div className="max-w-sm w-full md:justify-self-end"><AppointmentBlock block={block} username={card.username} theme={theme} hi={hi} /></div>
           </div>
@@ -2142,14 +2246,14 @@ function SiteBlock({ block, index, card, theme, ink, waHref, go, links, hrefFor,
     case "pdf": {
       const Cmp = block.fileUrl ? "a" : "div";
       return (
-        <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)}>
+        <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} titleSlot={hTitle}>
           <Cmp {...(block.fileUrl ? { href: block.fileUrl, download: block.fileLabel } : {})} className={`max-w-3xl flex flex-col sm:flex-row items-stretch gap-6 ${cls.card} p-5 ${block.fileUrl ? `${CARD_HOVER} ${FOCUS}` : "opacity-70"}`}>
-            {block.posterUrl && <Img src={block.posterUrl} alt={block.fileLabel} className="sm:w-56 w-full aspect-[4/3] sm:aspect-auto object-cover rounded-2xl" sizes="(min-width: 640px) 224px, 100vw" />}
+            {block.posterUrl && <Img src={block.posterUrl} alt={block.fileLabel} className="sm:w-56 w-full aspect-[4/3] sm:aspect-auto object-cover rounded-2xl" sizes="(min-width: 640px) 224px, 100vw" slot={h("photo")} />}
             <div className="flex-1 flex items-center gap-4 min-w-0">
               <span className={cls.iconBox}><FileText className="h-5 w-5" /></span>
               <span className="min-w-0 flex-1">
-                <span className="block font-semibold truncate">{block.fileLabel}</span>
-                <span className="block text-sm text-muted mt-0.5">{block.fileUrl ? t(block.hint || "Download PDF") : "File coming soon"}</span>
+                <span className="block font-semibold truncate" {...S(h("caption"))}>{block.fileLabel}</span>
+                <span className="block text-sm text-muted mt-0.5" {...S(block.fileUrl && block.hint ? h("text") : UI)}>{block.fileUrl ? t(block.hint || "Download PDF") : "File coming soon"}</span>
               </span>
               {block.fileUrl && <Download className="h-5 w-5 text-muted shrink-0" />}
             </div>
@@ -2165,35 +2269,35 @@ function SiteBlock({ block, index, card, theme, ink, waHref, go, links, hrefFor,
       // Each story style has its own composition (plan Phase 1): a dark strip of figures, a before/after split,
       // a connected timeline, an asymmetric bento. A row of identical cards is what made a page read as a template.
       if (block.style === "stats") return (
-        <Section wide index={index} theme={theme} tone="band" tight eyebrow={eyebrow} title={t(block.title)}>
-          <ul className="sst-stats">{items.map((it, i) => <li key={i}><b>{t(it.tag || it.title)}</b><span>{it.tag ? t(it.title) : t(it.text ?? "")}</span></li>)}</ul>
+        <Section wide index={index} theme={theme} tone="band" tight eyebrow={eyebrow} title={t(block.title)} titleSlot={hTitle}>
+          <ul className="sst-stats">{items.map((it, i) => <li key={i}><b {...S(kS(block.items, it, it.tag ? "tag" : "item"))}>{t(it.tag || it.title)}</b><span {...S(kS(block.items, it, it.tag ? "item" : "text"))}>{it.tag ? t(it.title) : t(it.text ?? "")}</span></li>)}</ul>
         </Section>
       );
       if (block.style === "split" && items.length >= 2) {
         const [before, ...after] = items;
         return (
-          <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} lead={block.lede ? t(block.lede) : undefined}>
+          <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} titleSlot={hTitle} lead={block.lede ? t(block.lede) : undefined} leadSlot={h("lede")}>
             <div className="sst-split">
-              <div className="sst-before">{before.imageUrl && <Img src={before.imageUrl} alt="" className="sst-pic" sizes="(min-width: 1024px) 40vw, 100vw" />}<span className="sst-tag">{(before.tag ? t(before.tag) : "") || ui("Today", "आज")}</span><b>{t(before.title)}</b>{lines(before.text).length > 0 && <ul>{lines(before.text).map((l, j) => <li key={j}>{t(l)}</li>)}</ul>}</div>
+              <div className="sst-before">{before.imageUrl && <Img src={before.imageUrl} alt="" className="sst-pic" sizes="(min-width: 1024px) 40vw, 100vw" slot={kS(block.items, before, "photo")} />}<span className="sst-tag" {...S(before.tag ? kS(block.items, before, "tag") : UI)}>{(before.tag ? t(before.tag) : "") || ui("Today", "आज")}</span><b {...S(kS(block.items, before, "item"))}>{t(before.title)}</b>{lines(before.text).length > 0 && <ul {...S(kS(block.items, before, "text"))}>{lines(before.text).map((l, j) => <li key={j}>{t(l)}</li>)}</ul>}</div>
               <div className="sst-arrow" aria-hidden>→</div>
-              <div className="sst-after">{after.map((it, k) => <div key={k}>{it.imageUrl && <Img src={it.imageUrl} alt="" className="sst-pic" sizes="(min-width: 1024px) 45vw, 100vw" />}<span className="sst-tag">{(it.tag ? t(it.tag) : "") || ui("With us", "हमारे साथ")}</span><b>{t(it.title)}</b>{lines(it.text).length > 0 && <ul>{lines(it.text).map((l, j) => <li key={j}>{t(l)}</li>)}</ul>}</div>)}</div>
+              <div className="sst-after">{after.map((it, k) => <div key={k}>{it.imageUrl && <Img src={it.imageUrl} alt="" className="sst-pic" sizes="(min-width: 1024px) 45vw, 100vw" slot={kS(block.items, it, "photo")} />}<span className="sst-tag" {...S(it.tag ? kS(block.items, it, "tag") : UI)}>{(it.tag ? t(it.tag) : "") || ui("With us", "हमारे साथ")}</span><b {...S(kS(block.items, it, "item"))}>{t(it.title)}</b>{lines(it.text).length > 0 && <ul {...S(kS(block.items, it, "text"))}>{lines(it.text).map((l, j) => <li key={j}>{t(l)}</li>)}</ul>}</div>)}</div>
             </div>
           </Section>
         );
       }
       if (block.style === "flow") return (
-        <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} lead={block.lede ? t(block.lede) : undefined}>
+        <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} titleSlot={hTitle} lead={block.lede ? t(block.lede) : undefined} leadSlot={h("lede")}>
           <ol className="sst-flow" style={{ ["--n" as string]: Math.min(items.length, 5) } as React.CSSProperties}>{items.map((it, i) => (
-            <li key={i}><span className="sst-num" style={{ background: theme }}>{i + 1}</span>{it.imageUrl && <Img src={it.imageUrl} alt="" className="sst-pic" sizes="(min-width: 1024px) 20vw, 100vw" />}<b>{t(it.title)}</b>{it.text && <p>{t(it.text)}</p>}</li>
+            <li key={i}><span className="sst-num" style={{ background: theme }} data-ui="">{i + 1}</span>{it.imageUrl && <Img src={it.imageUrl} alt="" className="sst-pic" sizes="(min-width: 1024px) 20vw, 100vw" slot={kS(block.items, it, "photo")} />}<b {...S(kS(block.items, it, "item"))}>{t(it.title)}</b>{it.text && <p {...S(kS(block.items, it, "text"))}>{t(it.text)}</p>}</li>
           ))}</ol>
         </Section>
       );
       return (
-        <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} lead={block.lede ? t(block.lede) : undefined}>
+        <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} titleSlot={hTitle} lead={block.lede ? t(block.lede) : undefined} leadSlot={h("lede")}>
           <ul className="sst-bento" data-n={items.length}>{items.map((it, i) => (
             <li key={i} className={it.imageUrl ? "has-pic" : ""}>
-              {it.imageUrl && <Img src={it.imageUrl} alt="" className="sst-bg" sizes="(min-width: 1024px) 60vw, 100vw" />}
-              <div className="sst-copy">{it.tag && <span className="sst-tag">{t(it.tag)}</span>}<b>{t(it.title)}</b>{it.text && <p>{t(it.text)}</p>}</div>
+              {it.imageUrl && <Img src={it.imageUrl} alt="" className="sst-bg" sizes="(min-width: 1024px) 60vw, 100vw" slot={kS(block.items, it, "photo")} />}
+              <div className="sst-copy">{it.tag && <span className="sst-tag" {...S(kS(block.items, it, "tag"))}>{t(it.tag)}</span>}<b {...S(kS(block.items, it, "item"))}>{t(it.title)}</b>{it.text && <p {...S(kS(block.items, it, "text"))}>{t(it.text)}</p>}</div>
             </li>
           ))}</ul>
         </Section>
@@ -2201,19 +2305,19 @@ function SiteBlock({ block, index, card, theme, ink, waHref, go, links, hrefFor,
     }
     case "showcase":
       return (
-        <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)}>
+        <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} titleSlot={hTitle}>
           <div className="fitg showcase-grid" data-n={block.items.filter((it) => it.imageUrl || it.label).length}>
             {block.items.filter((it) => it.imageUrl || it.label).map((it, i) => {
               const inner = (
                 <>
                   {it.imageUrl && (
                     <div className="aspect-[16/8] w-full overflow-hidden bg-surface2">
-                      <Img src={it.imageUrl} alt={it.label} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105 motion-reduce:transform-none" sizes="(min-width: 1024px) 33vw, (min-width: 320px) 50vw, 100vw" />
+                      <Img src={it.imageUrl} alt={it.label} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105 motion-reduce:transform-none" sizes="(min-width: 1024px) 33vw, (min-width: 320px) 50vw, 100vw" slot={kS(block.items, it, "photo")} />
                     </div>
                   )}
                   <div className="p-3">
-                    <p className="font-semibold leading-tight">{t(it.label)}</p>
-                    {it.sub && <p className="mt-0.5 text-sm text-muted">{t(it.sub)}</p>}
+                    <p className="font-semibold leading-tight" {...S(kS(block.items, it, "item"))}>{t(it.label)}</p>
+                    {it.sub && <p className="mt-0.5 text-sm text-muted" {...S(kS(block.items, it, "caption"))}>{t(it.sub)}</p>}
                   </div>
                 </>
               );
@@ -2229,31 +2333,31 @@ function SiteBlock({ block, index, card, theme, ink, waHref, go, links, hrefFor,
       const hl = block.highlight ?? 1;
       const rows = block.rows.filter((r) => r.some(Boolean));
       return (
-        <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)}>
+        <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} titleSlot={hTitle}>
           <div className={`overflow-x-auto ${cls.card}`}>
             <table className="w-full text-[15px] num">
               <thead><tr>{block.columns.map((c, i) => <th key={i} className={`p-4 text-left font-semibold ${i === hl ? "" : "text-muted"}`} style={i === hl ? { background: "var(--accent-soft)", color: "var(--accent)" } : { background: "var(--paper-2)" }}>{t(c)}</th>)}</tr></thead>
               <tbody>{rows.map((r, i) => <tr key={i} className="border-t border-border">{block.columns.map((_, j) => <td key={j} className={`p-4 align-top ${j === 0 ? "font-semibold" : ""} ${j === hl ? "font-semibold" : j > 0 ? "text-muted" : ""}`} style={j === hl ? { color: "var(--accent)" } : undefined}>{t(r[j] ?? "")}</td>)}</tr>)}</tbody>
             </table>
           </div>
-          {block.note && <p className="mt-3 text-xs text-muted">{t(block.note)}</p>}
+          {block.note && <p className="mt-3 text-xs text-muted" {...S(h("caption"))}>{t(block.note)}</p>}
         </Section>
       );
     }
     case "form":
       return (
-        <Section index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)}>
+        <Section index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} titleSlot={hTitle}>
           <div className={`${cls.card} p-6 md:p-8`}><FormBlock block={block} username={card.username} theme={theme} t={t} /></div>
         </Section>
       );
     case "compare":
       return (
-        <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)}>
+        <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} titleSlot={hTitle}>
           <div className={`overflow-x-auto ${cls.card}`}>
             <table className="w-full text-[15px]">
               <thead>
                 <tr>
-                  <th className="text-left p-4 text-muted font-medium w-1/4" style={{ background: "var(--paper-2)" }}>{t("Feature")}</th>
+                  <th className="text-left p-4 text-muted font-medium w-1/4" style={{ background: "var(--paper-2)" }} data-ui="">{t("Feature")}</th>
                   <th className="p-4 text-left font-semibold" style={{ background: "var(--accent-soft)", color: "var(--accent)" }}>{t(block.leftLabel)}</th>
                   <th className="p-4 text-left font-semibold bg-surface2 text-muted">{t(block.rightLabel)}</th>
                 </tr>

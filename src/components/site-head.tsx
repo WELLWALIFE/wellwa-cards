@@ -68,7 +68,7 @@ export function SiteHeader({ username, name, tradeWord, logo, lang, setLang, tra
         <div className="site-head-in mx-auto max-w-6xl px-5 md:px-6 h-[60px] md:h-[68px] flex items-center gap-6">
           <button type="button" onClick={() => { setOpen(false); go("home"); }} className={`site-mark flex items-center gap-3 min-w-0 shrink max-w-[300px] rounded-lg text-left ${FOCUS}`} aria-label={name}>
             {logo
-              ? <Img src={logo} alt="" className="h-9 max-w-[160px] w-auto shrink-0 object-contain md:h-10" eager w={160} />
+              ? <Img src={logo} alt="" className="h-9 max-w-[160px] w-auto shrink-0 object-contain md:h-10" eager w={160} slot="header.logo" />
               : <Wordmark name={t(name)} trade={isHome ? undefined : t(tradeWord)} lang={lang} />}
           </button>
           {/* A "both" card is the owner's own website: Shubhora is on the bottom strip only (owner's call, 2 Oct 2026). */}
@@ -81,7 +81,7 @@ export function SiteHeader({ username, name, tradeWord, logo, lang, setLang, tra
             ))}
             {navMore.length > 0 && (
               <div className="relative h-full flex items-center" onKeyDown={(e) => e.key === "Escape" && setMoreOpen(false)}>
-                <button type="button" onClick={() => setMoreOpen((o) => !o)} aria-expanded={moreOpen} aria-haspopup="menu"
+                <button type="button" onClick={() => setMoreOpen((o) => !o)} aria-expanded={moreOpen} aria-haspopup="menu" data-ui=""
                   className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-3 py-2 text-[14px] font-medium ${FOCUS} ${navMore.some((p) => p.slug === active) ? "text-ink" : "text-muted hover:text-ink"}`}>
                   {hi ? "और" : "More"} <ChevronDown className={`h-4 w-4 transition-transform ${moreOpen ? "rotate-180" : ""}`} />
                 </button>
@@ -97,10 +97,10 @@ export function SiteHeader({ username, name, tradeWord, logo, lang, setLang, tra
             )}
           </nav>
           <div className="hidden md:block"><LanguagePicker lang={lang} setLang={setLang} busy={translating} theme={theme} /></div>
-          {startHref && <a href="/login" className={`max-xl:hidden whitespace-nowrap text-sm font-medium opacity-80 hover:opacity-100 ${FOCUS}`}>{hi ? "लॉग इन" : "Log in"}</a>}
-          {startHref && <a href={startHref} onClick={() => trackClick(username, "site-start")} className={`max-md:hidden btn-ghost btn-sm whitespace-nowrap ${FOCUS}`}>{hi ? "शुरू करें" : "Get started"}</a>}
+          {startHref && <a href="/login" data-ui="" className={`max-xl:hidden whitespace-nowrap text-sm font-medium opacity-80 hover:opacity-100 ${FOCUS}`}>{hi ? "लॉग इन" : "Log in"}</a>}
+          {startHref && <a href={startHref} onClick={() => trackClick(username, "site-start")} data-ui="" className={`max-md:hidden btn-ghost btn-sm whitespace-nowrap ${FOCUS}`}>{hi ? "शुरू करें" : "Get started"}</a>}
           {waHref && (
-            <a href={waHref} target="_blank" rel="noreferrer" onClick={() => trackClick(username, "site-whatsapp")} className={`site-head-wa max-md:hidden btn-primary btn-sm ${FOCUS} ${waGate ? "invisible" : ""}`}
+            <a href={waHref} target="_blank" rel="noreferrer" onClick={() => trackClick(username, "site-whatsapp")} data-slot="contact.whatsapp" className={`site-head-wa max-md:hidden btn-primary btn-sm ${FOCUS} ${waGate ? "invisible" : ""}`}
               aria-hidden={waGate ? true : undefined} tabIndex={waGate ? -1 : undefined}>
               <Icon name="whatsapp" /> WhatsApp
             </a>
@@ -128,10 +128,10 @@ export function SiteHeader({ username, name, tradeWord, logo, lang, setLang, tra
               </ol>
             </nav>
             <div className="site-menu-act" style={{ ["--i" as string]: allPages.length } as React.CSSProperties}>
-              {waHref && <a href={waHref} target="_blank" rel="noreferrer" onClick={() => trackClick(username, "site-menu-whatsapp")} className="btn-primary hero-cta"><Icon name="whatsapp" /> <span>{hi ? "WhatsApp करें" : "WhatsApp us"}</span></a>}
-              {phoneHref && <a href={phoneHref} onClick={() => trackClick(username, "site-menu-phone")} className="btn-ghost hero-cta"><Icon name="phone" /> <span>{hi ? "कॉल करें" : "Call us"}</span></a>}
-              {startHref && <a href={startHref} onClick={() => trackClick(username, "site-menu-start")} className="btn-ghost hero-cta"><span>{hi ? "शुरू करें" : "Get started"}</span></a>}
-              {startHref && <a href="/login" className="text-center text-sm underline">{hi ? "लॉग इन" : "Log in"}</a>}
+              {waHref && <a href={waHref} target="_blank" rel="noreferrer" onClick={() => trackClick(username, "site-menu-whatsapp")} data-slot="contact.whatsapp" className="btn-primary hero-cta"><Icon name="whatsapp" /> <span>{hi ? "WhatsApp करें" : "WhatsApp us"}</span></a>}
+              {phoneHref && <a href={phoneHref} onClick={() => trackClick(username, "site-menu-phone")} data-slot="contact.phone" className="btn-ghost hero-cta"><Icon name="phone" /> <span>{hi ? "कॉल करें" : "Call us"}</span></a>}
+              {startHref && <a href={startHref} onClick={() => trackClick(username, "site-menu-start")} data-ui="" className="btn-ghost hero-cta"><span>{hi ? "शुरू करें" : "Get started"}</span></a>}
+              {startHref && <a href="/login" data-ui="" className="text-center text-sm underline">{hi ? "लॉग इन" : "Log in"}</a>}
               <div className="site-menu-lang"><LanguagePicker lang={lang} setLang={setLang} busy={translating} theme={theme} /></div>
             </div>
           </div>

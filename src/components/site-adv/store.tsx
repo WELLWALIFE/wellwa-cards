@@ -55,7 +55,7 @@ export function ProcessAtelierBand({ c, x }: VariantProps) {
       {photo && <div className="sab-photo"><Photo src={photo} alt="" sizes="100vw" slot="process.photo" /></div>}
       <div className="adv-wrap sab-inner">
         <h2 className="sab-h" data-slot="process.title">{x.ui("Book your appointment", "अपॉइंटमेंट बुक करें")}</h2>
-        {c.steps.length > 0 && <p className="sab-steps">{c.steps.slice(0, 4).map((s) => x.t(s.name)).join("  ·  ")}</p>}
+        {c.steps.length > 0 && <p className="sab-steps" data-ui="">{c.steps.slice(0, 4).map((s) => x.t(s.name)).join("  ·  ")}</p>}
         {href && (
           <a href={href} {...(wa ? { target: "_blank", rel: "noreferrer" } : {})} className="sab-btn" data-slot="process.action" onClick={() => x.track(wa ? "appointment-wa" : "appointment-call")}>
             <Icon name={wa ? "whatsapp" : "phone"} size={16} />{wa ? x.ui("Book on WhatsApp", "WhatsApp पर बुक करें") : x.ui("Call to book", "कॉल करके बुक करें")}

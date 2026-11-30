@@ -8,7 +8,7 @@ import { HeroArt, artKind, type ArtKind } from "@/components/site-heroart";
 /** The drawings the tiles take in turn, the trade's own first. */
 const TURN: ArtKind[] = ["arch", "rings", "grid", "wave", "blobs", "plate", "blade", "pulse"];
 
-export function NoPhotoReel({ items, categoryKey, t }: { items: { name: string; desc: string }[]; categoryKey?: string; t: (s: string) => string }) {
+export function NoPhotoReel({ items, categoryKey, t }: { items: { name: string; desc: string; /** Its number among ALL the website's items (lib/site-slots.ts NUMBERS), when the caller knows it. */ no?: number }[]; categoryKey?: string; t: (s: string) => string }) {
   // The lead tile gets a drawing with round edges: the waves' flat fill shows its cut sides inside a tile, so they go last.
   const first = artKind(categoryKey) === "wave" ? "rings" : artKind(categoryKey);
   const kinds: ArtKind[] = [first, ...TURN.filter((k) => k !== first && k !== "wave"), "wave"];
@@ -17,10 +17,10 @@ export function NoPhotoReel({ items, categoryKey, t }: { items: { name: string; 
       {items.map((x, i) => (
         <li key={x.name} data-i={i + 1}>
           <HeroArt kind={kinds[i % kinds.length]} tone="light" />
-          <span className="nph-n" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>
+          <span className="nph-n" aria-hidden="true" data-ui="">{String(i + 1).padStart(2, "0")}</span>
           <div className="nph-t">
-            <h3>{t(x.name)}</h3>
-            {i === 0 && x.desc && <p>{t(x.desc)}</p>}
+            <h3 data-slot={x.no ? `item.${x.no}.name` : undefined}>{t(x.name)}</h3>
+            {i === 0 && x.desc && <p data-slot={x.no ? `item.${x.no}.line` : undefined}>{t(x.desc)}</p>}
           </div>
         </li>
       ))}

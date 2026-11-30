@@ -94,10 +94,10 @@ export function AboutPage({ c, spec, x, chrome, slot, has, entry }: Props & { en
           <div className="ab-owner">
             <div className="ab-owner-pic"><Photo src={x.card.avatarUrl!} alt={person} sizes="(min-width:900px) 30vw, 70vw" slot="owner.photo" /></div>
             <div>
-              <p className="kicker">{x.ui("The person behind it", "आपसे मिलिए")}</p>
+              <p className="kicker" data-ui="">{x.ui("The person behind it", "आपसे मिलिए")}</p>
               <h2 className="adv-h2 mt-3" data-slot="owner.name">{x.t(person)}</h2>
               {x.card.jobTitle && <p className="adv-lede" data-slot="owner.role">{x.t(x.card.jobTitle)}</p>}
-              {x.wa && <div className="adv-btn-row" style={{ marginTop: "var(--s5)" }}><Btn href={x.waHref(x.hi ? `नमस्ते ${person}, ` : `Hi ${person}, `)} external onClick={() => x.track("about-owner")}><Icon name="whatsapp" /> {x.ui("Say hello", "नमस्ते कहें")}</Btn></div>}
+              {x.wa && <div className="adv-btn-row" style={{ marginTop: "var(--s5)" }}><Btn href={x.waHref(x.hi ? `नमस्ते ${person}, ` : `Hi ${person}, `)} external slot="contact.whatsapp" onClick={() => x.track("about-owner")}><Icon name="whatsapp" /> {x.ui("Say hello", "नमस्ते कहें")}</Btn></div>}
             </div>
           </div>
         </Sec>
@@ -105,7 +105,7 @@ export function AboutPage({ c, spec, x, chrome, slot, has, entry }: Props & { en
       {has("process") && slot("process", i++)}
       {photos.length >= 3 && (
         <Sec k="strip" tone={i++ % 2 ? "alt" : "paper"} wide label={x.ui("In pictures", "तस्वीरों में")}>
-          <div className="ab-strip-head">
+          <div className="ab-strip-head" data-ui="">
             <Head eyebrow={x.ui("In pictures", "तस्वीरों में")} title={x.ui("A look at our work", "हमारा काम, एक झलक में")} />
             {gallery && <Btn kind="link" href={gallery.href} onClick={() => x.goto?.(gallery.slug)}>{x.ui("See all photos", "सभी फ़ोटो देखें")} <Icon name="arrow-right" /></Btn>}
           </div>
@@ -213,25 +213,25 @@ export function ContactPage({ c, x, chrome, slot, has, entry, page }: Props & { 
                     <li key={l.id}>
                       <a href={href} target={l.type === "phone" || l.type === "email" ? undefined : "_blank"} rel="noreferrer" data-wa={l.type === "whatsapp" ? "" : undefined} onClick={() => x.track(`contact-${l.type}`)}>
                         <span className="ct-ic"><LinkIcon type={l.type} className="h-5 w-5" /></span>
-                        <span className="ct-tx"><small>{l.type === "whatsapp" ? x.ui("Fastest reply", "सबसे तेज़ जवाब") : l.type === "phone" ? x.ui("Call us", "कॉल करें") : l.type === "email" ? x.ui("Email", "ईमेल") : x.t(l.label)}</small><b data-slot={name}>{l.type === "whatsapp" ? `WhatsApp · ${shownValue(l)}` : shownValue(l)}</b></span>
+                        <span className="ct-tx"><small data-ui="">{l.type === "whatsapp" ? x.ui("Fastest reply", "सबसे तेज़ जवाब") : l.type === "phone" ? x.ui("Call us", "कॉल करें") : l.type === "email" ? x.ui("Email", "ईमेल") : x.t(l.label)}</small><b data-slot={name}>{l.type === "whatsapp" ? `WhatsApp · ${shownValue(l)}` : shownValue(l)}</b></span>
                         <Icon name="arrow-up-right" />
                       </a>
                     </li>
                   );
                 })}
-                {web && <li><a href={web.value.startsWith("http") ? web.value : `https://${web.value}`} target="_blank" rel="noreferrer"><span className="ct-ic"><Mail size={20} /></span><span className="ct-tx"><small>{x.ui("Website", "वेबसाइट")}</small><b data-slot="contact.website">{web.value.replace(/^https?:\/\//, "")}</b></span><Icon name="arrow-up-right" /></a></li>}
+                {web && <li><a href={web.value.startsWith("http") ? web.value : `https://${web.value}`} target="_blank" rel="noreferrer"><span className="ct-ic"><Mail size={20} /></span><span className="ct-tx"><small data-ui="">{x.ui("Website", "वेबसाइट")}</small><b data-slot="contact.website">{web.value.replace(/^https?:\/\//, "")}</b></span><Icon name="arrow-up-right" /></a></li>}
               </ul>
             )}
             {v && (v.address || dir) && (
               <div className="ct-card">
-                <p className="kicker">{x.ui("Visit us", "हमसे मिलें")}</p>
+                <p className="kicker" data-ui="">{x.ui("Visit us", "हमसे मिलें")}</p>
                 {v.address && <address data-slot="visit.address">{x.t(v.address)}</address>}
-                {dir && <Btn kind="ghost" href={dir} external onClick={() => x.track("contact-directions")}><Icon name="directions" /> {x.ui("Get directions", "रास्ता देखें")}</Btn>}
+                {dir && <Btn kind="ghost" href={dir} external slot="visit.map" onClick={() => x.track("contact-directions")}><Icon name="directions" /> {x.ui("Get directions", "रास्ता देखें")}</Btn>}
               </div>
             )}
             {v && v.hours.length > 0 && (
               <div className="ct-card">
-                <p className="kicker">{x.ui("Opening hours", "खुलने का समय")}</p>
+                <p className="kicker" data-ui="">{x.ui("Opening hours", "खुलने का समय")}</p>
                 <table className="ct-hours" data-slot="visit.hours"><tbody>
                   {v.hours.map((r, k) => (
                     <tr key={k} data-today={k === todayAt ? "" : undefined}>
@@ -249,7 +249,7 @@ export function ContactPage({ c, x, chrome, slot, has, entry, page }: Props & { 
           <div className="ct-form">
             <div className="ct-formcard">
               <h2 data-slot={formBlock ? `block.${blocks.indexOf(formBlock) + 1}.title` : undefined}>{formBlock ? x.t(formBlock.title) : x.ui("Write to us", "हमें लिखिए")}</h2>
-              <p>{x.ui("We reply on WhatsApp or phone, whichever you leave.", "हम WhatsApp या फ़ोन पर जवाब देंगे।")}</p>
+              <p data-ui="">{x.ui("We reply on WhatsApp or phone, whichever you leave.", "हम WhatsApp या फ़ोन पर जवाब देंगे।")}</p>
               <AdvForm x={x} title={formBlock?.title || ""} fields={formBlock?.fields} button={formBlock?.button} note={formBlock?.note} interest={interest} />
             </div>
           </div>
@@ -286,10 +286,10 @@ export function UpdatesPage({ c, x, chrome, entry, updates }: Pick<Props, "c" | 
             {updates.map((u, k) => (
               <li key={`${k}-${u.url}`} style={{ ["--d" as string]: `${Math.min(k, 8) * 50}ms` }}>
                 <button type="button" className="up-pic" onClick={() => x.zoom(updates.map((q) => q.url), k, u.title)} aria-label={u.title}><Pic src={u.url} alt={u.title} className="adv-photo" sizes="(min-width:900px) 25vw, 50vw" slot={`update.${k + 1}.photo`} /></button>
-                <p className="kicker">{dateOf(u.date, x.hi)}</p>
+                <p className="kicker" data-ui="">{dateOf(u.date, x.hi)}</p>
                 <h3 data-slot={`update.${k + 1}.title`}>{x.t(u.title)}</h3>
                 {u.caption && <p className="up-cap" data-slot={`update.${k + 1}.text`}>{x.t(u.caption)}</p>}
-                {x.wa && <a className="btn-link" href={x.waHref(x.hi ? `नमस्ते ${c.name}, इस अपडेट के बारे में: "${u.title}" ` : `Hi ${c.name}, about your update "${u.title}" `)} target="_blank" rel="noreferrer" onClick={() => x.track("update-ask")}><Icon name="whatsapp" /> {x.ui("Ask about this", "इसके बारे में पूछें")}</a>}
+                {x.wa && <a className="btn-link" data-slot="contact.whatsapp" href={x.waHref(x.hi ? `नमस्ते ${c.name}, इस अपडेट के बारे में: "${u.title}" ` : `Hi ${c.name}, about your update "${u.title}" `)} target="_blank" rel="noreferrer" onClick={() => x.track("update-ask")}><Icon name="whatsapp" /> {x.ui("Ask about this", "इसके बारे में पूछें")}</a>}
               </li>
             ))}
           </ul>
@@ -435,10 +435,10 @@ export function Block({ b, x, c, i, v }: { b: CardBlock; x: AdvCtxPlus; c: SiteC
     }
     case "testimonials": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head part={P} title={title(b.title)} /><ul className="gb-quotes">{b.items.filter((q) => q.text?.trim()).map((q, k) => <li key={k}><Stars n={q.rating} /><blockquote data-slot={S(b.items.indexOf(q), "text")}>{x.t(q.text)}</blockquote><cite data-slot={S(b.items.indexOf(q), "item")}>{q.name}</cite></li>)}</ul></Sec>;
     case "faq": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head part={P} title={title(b.title)} /><div className="gb-faq">{b.items.filter((q) => q.q?.trim() && q.a?.trim()).map((q, k) => <details key={k}><summary data-slot={S(b.items.indexOf(q), "item")}>{x.t(q.q)}</summary><p data-slot={S(b.items.indexOf(q), "text")}>{x.t(q.a)}</p></details>)}</div></Sec>;
-    case "offer": return <Sec k={`b${i}`} tone="ink" label={title(b.title)}><Head part={P} title={title(b.title) || x.ui("Offer", "ऑफ़र")} lede={x.t(b.text)} />{b.code && <p className="gb-code">{x.ui("Use code", "कोड")} <b data-slot={`${P}.1.item`}>{b.code}</b></p>}{x.wa && <Btn href={x.waHref(b.title || b.text)} external><Icon name="whatsapp" /> {x.ui("Get this offer", "यह ऑफ़र पाएँ")}</Btn>}</Sec>;
+    case "offer": return <Sec k={`b${i}`} tone="ink" label={title(b.title)}><Head part={P} title={title(b.title) || x.ui("Offer", "ऑफ़र")} lede={x.t(b.text)} />{b.code && <p className="gb-code">{x.ui("Use code", "कोड")} <b data-slot={`${P}.1.item`}>{b.code}</b></p>}{x.wa && <Btn href={x.waHref(b.title || b.text)} external slot="contact.whatsapp"><Icon name="whatsapp" /> {x.ui("Get this offer", "यह ऑफ़र पाएँ")}</Btn>}</Sec>;
     case "table": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head part={P} title={title(b.title)} /><div className="gb-table"><table><thead><tr>{b.columns.map((col, k) => <th key={k} scope="col" data-slot={`${P}.0.${k + 1}.item`}>{x.t(col)}</th>)}</tr></thead><tbody>{b.rows.map((r, k) => <tr key={k}>{r.map((cell, j) => <td key={j} data-hl={b.highlight === j ? "" : undefined} data-slot={`${P}.${k + 1}.${j + 1}.item`}>{x.t(cell)}</td>)}</tr>)}</tbody></table></div>{b.note && <p className="adv-lede" data-slot={`${P}.text`}>{x.t(b.note)}</p>}</Sec>;
     case "form": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><div className="gb-form"><Head part={P} title={title(b.title)} /><AdvForm x={x} title={b.title} fields={b.fields} button={b.button} note={b.note} /></div></Sec>;
-    case "appointment": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head part={P} title={title(b.title)} lede={x.t(b.note)} />{x.wa && <Btn href={x.waHref(x.hi ? `नमस्ते ${c.name}, मैं अपॉइंटमेंट लेना चाहता/चाहती हूँ। ` : `Hi ${c.name}, I'd like to book an appointment. `)} external><Icon name="calendar" /> {x.ui("Book on WhatsApp", "WhatsApp पर बुक करें")}</Btn>}</Sec>;
+    case "appointment": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head part={P} title={title(b.title)} lede={x.t(b.note)} />{x.wa && <Btn href={x.waHref(x.hi ? `नमस्ते ${c.name}, मैं अपॉइंटमेंट लेना चाहता/चाहती हूँ। ` : `Hi ${c.name}, I'd like to book an appointment. `)} external slot="contact.whatsapp"><Icon name="calendar" /> {x.ui("Book on WhatsApp", "WhatsApp पर बुक करें")}</Btn>}</Sec>;
     // A row may carry its hours inside the day ("Mon–Sat 10am–8pm", time empty): a real row, as isEmptyBlock counts it — dropping it
     // drew the heading over an empty table (engine test bench, 30 Nov 2026: "Enquiry timings" on the Join page).
     case "hours": {
@@ -448,7 +448,7 @@ export function Block({ b, x, c, i, v }: { b: CardBlock; x: AdvCtxPlus; c: SiteC
         ? <tr key={k}><th scope="row">{x.t(r.day)}</th><td>{x.t(r.time)}</td></tr>
         : <tr key={k}><td colSpan={2}>{x.t(r.day)}</td></tr>))}</tbody></table></Sec>;
     }
-    case "location": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head part={P} title={title(b.title)} />{b.address && <address className="gb-addr" data-slot={`${P}.address`}>{x.t(b.address)}</address>}{(b.mapUrl || b.address) && <Btn kind="ghost" href={b.mapUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(b.address)}`} external><Icon name="directions" /> {x.ui("Get directions", "रास्ता देखें")}</Btn>}</Sec>;
+    case "location": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head part={P} title={title(b.title)} />{b.address && <address className="gb-addr" data-slot={`${P}.address`}>{x.t(b.address)}</address>}{(b.mapUrl || b.address) && <Btn kind="ghost" href={b.mapUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(b.address)}`} external slot={`${P}.action`}><Icon name="directions" /> {x.ui("Get directions", "रास्ता देखें")}</Btn>}</Sec>;
     case "compare": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head part={P} title={title(b.title)} /><div className="gb-table"><table><thead><tr><th scope="col" /><th scope="col" data-slot={`${P}.0.2.item`}>{x.t(b.leftLabel)}</th><th scope="col" data-slot={`${P}.0.3.item`}>{x.t(b.rightLabel)}</th></tr></thead><tbody>{b.rows.map((r, k) => <tr key={k}><th scope="row" data-slot={`${P}.${k + 1}.1.item`}>{x.t(r.feature)}</th><td data-slot={`${P}.${k + 1}.2.item`}>{x.t(r.left)}</td><td data-slot={`${P}.${k + 1}.3.item`}>{x.t(r.right)}</td></tr>)}</tbody></table></div></Sec>;
     case "story": return <Story b={b} x={x} i={i} tone={tone} />;
     case "showcase": return <Sec k={`b${i}`} tone={tone} wide label={title(b.title)}><Head part={P} title={title(b.title)} /><ul className="gb-show">{b.items.filter((s) => s.imageUrl).map((s, k) => <li key={k}><div><Photo src={s.imageUrl} alt={s.label} sizes="(min-width:900px) 30vw, 90vw" slot={S(b.items.indexOf(s), "photo")} /></div><b data-slot={S(b.items.indexOf(s), "item")}>{x.t(s.label)}</b>{s.sub && <span data-slot={S(b.items.indexOf(s), "caption")}>{x.t(s.sub)}</span>}</li>)}</ul></Sec>;

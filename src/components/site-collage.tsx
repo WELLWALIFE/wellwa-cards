@@ -33,7 +33,7 @@ export function CollageHero({ card, hi, t, onBook, facts }: { card: Card; hi: bo
           <TrustRow trust={m.trust} hours={m.hours} hi={hi} />
           {(map || extraBooking) && (
             <div className="collage-links">
-              {map && <a href={map.url} target="_blank" rel="noreferrer" onClick={() => trackClick(card.username, "site-tile-map")}><Icon name="directions" size={18} />{hi ? "रास्ता" : t("Directions")}</a>}
+              {map && <a href={map.url} target="_blank" rel="noreferrer" onClick={() => trackClick(card.username, "site-tile-map")} data-slot="visit.map"><Icon name="directions" size={18} />{hi ? "रास्ता" : t("Directions")}</a>}
               {extraBooking && <a href={bookHref} onClick={(event) => {
                 if (onBook && book) { event.preventDefault(); onBook(book); }
               }}><Icon name="calendar" size={18} />{hi ? "बुक करें" : t("Book")}</a>}
@@ -46,7 +46,7 @@ export function CollageHero({ card, hi, t, onBook, facts }: { card: Card; hi: bo
               <div key={u} className="collage-cell">
                 {i === 0 && m.photo?.src === u
                   ? <HeroPhoto photo={m.photo} crop="tile" priority alt={m.name} className="collage-ph-pic" />
-                  : <Pic src={u} alt="" className="collage-img" eager sizes={i === 0 ? "(min-width:1024px) 35vw, 85vw" : "(min-width:1024px) 16vw, 35vw"} />}
+                  : <Pic src={u} alt="" className="collage-img" slot={(cover ? i - 1 : i) > 0 ? `hero.${cover ? i : i + 1}.inset` : "hero.inset"} eager sizes={i === 0 ? "(min-width:1024px) 35vw, 85vw" : "(min-width:1024px) 16vw, 35vw"} />}
               </div>
             ))}
           </div>

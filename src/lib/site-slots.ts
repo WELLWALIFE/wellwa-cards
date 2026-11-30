@@ -12,6 +12,11 @@
 //   card's product blocks): the same product carries the same number on the home page, the catalogue and its own page.
 // * An entry inside an entry adds its own number from 1: `item.2.3.spec` is the third spec row of the second product.
 // * `block.<n>` is the n-th block of the page (from 1), for the owner's own blocks drawn as they are.
+//
+// DESIGN WORDS: what the design itself writes and the owner never types ("Back to top", "Save contact", "Scan to open this site", a
+// footer column label, "4 services", "Based on 3 reviews", the QR code) is marked `data-ui` instead: not a slot, not counted by the
+// bench's "editable" share. A button that DOES something for the shop (Ask on WhatsApp, Directions, Call) is a slot (contact.*, visit.map,
+// cta.action, hero.cta…), whatever its words.
 
 export type SlotKind =
   /** Words the owner may type on the page (a heading, a line, a paragraph). */

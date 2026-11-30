@@ -5,6 +5,7 @@
 // fact strip under it (rating · open now · since · the offer). The products follow as the page's first section.
 // Without a photo the banner is a solid field of the palette's deep-to-mid gradient (`shelf-ink`).
 import { heroModel } from "@/lib/site-hero";
+import { advancedItems } from "@/lib/site-advanced";
 import { isPlanArt } from "@/lib/site-quality";
 import type { Card, ProductItem } from "@/lib/types";
 import type { bentoFacts } from "@/components/site-bento";
@@ -15,7 +16,8 @@ import { trackClick } from "@/lib/track";
 import { HeroArt, artKind } from "@/components/site-heroart";
 
 type Facts = ReturnType<typeof bentoFacts>;
-type Chip = { key: string; label: string; icon?: IconName; img?: string; href?: string; external?: boolean; onClick?: () => void };
+type Chip = { key: string; label: string; icon?: IconName; img?: string; href?: string; external?: boolean; onClick?: () => void;
+  /** Its slot name (lib/site-slots.ts): a product chip is `item.<n>` (its name and photo), an action chip its contact / visit slot. */ slot?: string; ui?: boolean };
 
 /** The first eight products that have a picture and a name. */
 function productChips(card: Card): { item: ProductItem; img: string }[] {
@@ -41,20 +43,23 @@ export function ShopHero({ card, hi, t, onBook, facts, onProduct }: {
   const L = (en: string, h: string) => (hi ? h : t(en));
   const products = productChips(card);
   let chips: Chip[];
-  if (products.length >= 4) chips = products.map((p, i) => ({ key: `p${i}`, label: p.item.name, img: p.img, onClick: () => onProduct?.(p.item) }));
+  // A product chip carries its number among ALL the website's items (lib/site-slots.ts NUMBERS), the same as on its own page.
+  const allItems = products.length >= 4 ? advancedItems(card) : [];
+  const itemNo = (p: ProductItem, i: number) => { const at = allItems.findIndex((a) => a.item === p); const k = at >= 0 ? at : allItems.findIndex((a) => a.kind === "product" && a.item.name.trim().toLowerCase() === (p.name ?? "").trim().toLowerCase()); return k >= 0 ? k + 1 : i + 1; };
+  if (products.length >= 4) chips = products.map((p, i) => ({ key: `p${i}`, label: p.item.name, img: p.img, onClick: () => onProduct?.(p.item), slot: `item.${itemNo(p.item, i)}` }));
   else {
     chips = [];
-    if (m.primary.kind === "whatsapp") chips.push({ key: "wa", label: "WhatsApp", icon: "whatsapp", href: m.primary.href, external: true });
+    if (m.primary.kind === "whatsapp") chips.push({ key: "wa", label: "WhatsApp", icon: "whatsapp", href: m.primary.href, external: true, slot: "contact.whatsapp" });
     const call = m.primary.kind === "call" ? m.primary : m.secondary?.kind === "call" ? m.secondary : null;
-    if (call) chips.push({ key: "call", label: L("Call", "कॉल"), icon: "phone", href: call.href });
-    if (facts?.map) chips.push({ key: "map", label: L("Directions", "रास्ता"), icon: "directions", href: facts.map.url, external: true });
+    if (call) chips.push({ key: "call", label: L("Call", "कॉल"), icon: "phone", href: call.href, slot: "contact.phone" });
+    if (facts?.map) chips.push({ key: "map", label: L("Directions", "रास्ता"), icon: "directions", href: facts.map.url, external: true, slot: "visit.map" });
     if (facts?.booking) chips.push({ key: "book", label: L("Book", "बुक करें"), icon: "calendar", onClick: () => onBook?.(facts.booking!.slug) });
-    if (facts?.offer?.text) chips.push({ key: "offer", label: L("Offer", "ऑफ़र"), icon: "tag" });
+    if (facts?.offer?.text) chips.push({ key: "offer", label: L("Offer", "ऑफ़र"), icon: "tag", ui: true });
   }
   const chipInner = (c: Chip) => (
     <>
-      <i>{c.img ? <Pic src={c.img} alt="" className="shelf-chip-img" sizes="88px" eager w={160} /> : c.icon ? <Icon name={c.icon} size={22} /> : null}</i>
-      <span>{t(c.label)}</span>
+      <i>{c.img ? <Pic src={c.img} alt="" className="shelf-chip-img" sizes="88px" eager w={160} slot={c.img && c.slot ? `${c.slot}.photo` : undefined} /> : c.icon ? <Icon name={c.icon} size={22} /> : null}</i>
+      <span data-slot={c.img && c.slot ? `${c.slot}.name` : undefined} data-ui={c.ui ? "" : undefined}>{t(c.label)}</span>
     </>
   );
   return (
@@ -63,7 +68,7 @@ export function ShopHero({ card, hi, t, onBook, facts, onProduct }: {
         {chips.length >= 3 && (
           <div className="shelf-chips" role="list">
             {chips.map((c, i) => c.href
-              ? <a key={c.key} role="listitem" href={c.href} {...(c.external ? { target: "_blank", rel: "noreferrer" } : {})} className="shelf-chip tile-in" style={{ ["--i" as string]: i } as React.CSSProperties} onClick={() => trackClick(card.username, `site-chip-${c.key}`)}>{chipInner(c)}</a>
+              ? <a key={c.key} role="listitem" href={c.href} {...(c.external ? { target: "_blank", rel: "noreferrer" } : {})} className="shelf-chip tile-in" style={{ ["--i" as string]: i } as React.CSSProperties} onClick={() => trackClick(card.username, `site-chip-${c.key}`)} data-slot={c.img ? undefined : c.slot}>{chipInner(c)}</a>
               : <button key={c.key} role="listitem" type="button" className="shelf-chip tile-in" style={{ ["--i" as string]: i } as React.CSSProperties} onClick={c.onClick}>{chipInner(c)}</button>)}
           </div>
         )}
