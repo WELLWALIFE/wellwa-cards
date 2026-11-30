@@ -63,6 +63,18 @@ export function textSlotTarget(card: Card, name: string, page?: string, blockId?
     };
   }
 
+  // One of the owner's own banners (site.hero.slides): hero.<n>.title / hero.<n>.sub.
+  if (parts[0] === "hero" && parts.length === 3 && (parts[2] === "title" || parts[2] === "sub")) {
+    const i = Number(parts[1]) - 1;
+    const sl = card.site?.hero?.slides?.[i];
+    if (!sl) return null;
+    const field = parts[2] === "title" ? "headline" : "sub";
+    return {
+      value: String((sl as Record<string, unknown>)[field] ?? ""),
+      write: (c, w) => ({ ...c, site: { ...(c.site ?? { enabled: true }), hero: { headline: "", sub: "", ...(c.site?.hero ?? {}), slides: (c.site?.hero?.slides ?? []).map((x, j) => (j === i ? { ...x, [field]: fit(`hero.${parts[2]}`, w) } : x)) } } as Card["site"] }),
+    };
+  }
+
   // About: the first About block of the website, else the card's own about.
   if (name === "about.title" || name === "about.text") {
     const ab = ofKind(card, "about")[0];
@@ -108,5 +120,60 @@ export function textSlotTarget(card: Card, name: string, page?: string, blockId?
     return { value: String((blk as Record<string, unknown>)[key] ?? ""), write: (c, w) => withBlock(c, blk.id, (b) => ({ ...b, [key]: key === "body" ? fitParas(name, w) : fit(name, w) }) as CardBlock) };
   }
 
+  return null;
+}
+
+/**
+ * The card field behind a PHOTO slot (round 2: tap a photo → Replace), or null when the photo is not stored in a place of its own —
+ * a product's photo (shop data: its product sheet), or a picture a section borrows from the page's photos (banner inset, band photos).
+ */
+export function photoSlotTarget(card: Card, name: string, page?: string, blockId?: string): SlotTarget | null {
+  const parts = name.split(".");
+  // One of the owner's own banners (site.hero.slides): hero.<n>.photo. A banner the design builds from the page's photos has no place.
+  if (parts[0] === "hero" && parts.length === 3 && parts[2] === "photo") {
+    const i = Number(parts[1]) - 1;
+    const sl = card.site?.hero?.slides?.[i];
+    if (!sl) return null;
+    return { value: sl.imageUrl ?? "", write: (c, u) => ({ ...c, site: { ...(c.site ?? { enabled: true }), hero: { headline: "", sub: "", ...(c.site?.hero ?? {}), slides: (c.site?.hero?.slides ?? []).map((x, j) => (j === i ? { ...x, imageUrl: u } : x)) } } as Card["site"] }) };
+  }
+  // The banner's own photo.
+  if (name === "hero.photo") {
+    return { value: card.site?.hero?.imageUrl ?? "", write: (c, u) => ({ ...c, site: { ...(c.site ?? { enabled: true }), hero: { headline: "", sub: "", ...(c.site?.hero ?? {}), imageUrl: u } } as Card["site"] }) };
+  }
+  // The logo in the header and footer.
+  if (name === "header.logo") return { value: card.site?.logoUrl ?? "", write: (c, u) => ({ ...c, site: { ...(c.site ?? { enabled: true }), logoUrl: u } as Card["site"] }) };
+  // About: the first About block's photo (a card with no About block has nowhere to keep one).
+  if (name === "about.photo") {
+    const ab = ofKind(card, "about")[0];
+    return ab ? { value: ab.imageUrl ?? "", write: (c, u) => withBlock(c, ab.id, (b) => ({ ...b, imageUrl: u }) as CardBlock) } : null;
+  }
+  // An inner page's own top photo.
+  if (name === "page.photo") {
+    const slug = page || "home";
+    const pg = card.pages.find((p) => p.slug === slug);
+    if (!pg) return null;
+    return { value: pg.head?.photo ?? "", write: (c, u) => ({ ...c, pages: c.pages.map((p) => (p.slug === slug ? { ...p, head: { ...(p.head ?? {}), photo: u, noPhoto: false } } : p)) }) };
+  }
+  // The n-th photo of the website's gallery: the gallery blocks' photos in page order (content.ts draws them first).
+  if (parts[0] === "gallery" && parts.length === 3 && parts[2] === "photo") {
+    const list = ofKind(card, "gallery").flatMap((b) => b.images.map((im, i) => ({ b, i, url: im.url ?? "" }))).filter((x) => x.url);
+    const hit = list[Number(parts[1]) - 1];
+    if (!hit) return null;
+    return { value: hit.url, write: (c, u) => withBlock(c, hit.b.id, (b) => ({ ...b, images: (b as typeof hit.b).images.map((im, j) => (j === hit.i ? { ...im, url: u } : im)) }) as CardBlock) };
+  }
+  // A photo of the owner's own block (gallery / image / carousel / about): block.<n>.<k>.photo, or block.<n>.photo for its one photo.
+  if (parts[0] === "block" && parts[parts.length - 1] === "photo" && (parts.length === 3 || parts.length === 4)) {
+    const pg = card.pages.find((p) => p.slug === (page || "home")) ?? card.pages[0];
+    const blk = (blockId ? card.pages.flatMap((p) => p.blocks).find((b) => b.id === blockId) : undefined) ?? (pg?.blocks ?? [])[Number(parts[1]) - 1];
+    if (!blk) return null;
+    if (blk.kind === "about" && parts.length === 3) return { value: blk.imageUrl ?? "", write: (c, u) => withBlock(c, blk.id, (b) => ({ ...b, imageUrl: u }) as CardBlock) };
+    if ((blk.kind === "gallery" || blk.kind === "image" || blk.kind === "carousel") && parts.length === 4) {
+      const k = Number(parts[2]) - 1;
+      const im = blk.images[k];
+      if (!im) return null;
+      return { value: im.url ?? "", write: (c, u) => withBlock(c, blk.id, (b) => ({ ...b, images: (b as typeof blk).images.map((x, j) => (j === k ? { ...x, url: u } : x)) }) as CardBlock) };
+    }
+    return null;
+  }
   return null;
 }

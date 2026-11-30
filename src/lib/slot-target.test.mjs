@@ -73,3 +73,34 @@ test("shop data and unknown slots are not written from the page", () => {
   assert.equal(textSlotTarget(c, "visit.address"), null);
   assert.equal(textSlotTarget(c, "nothing.title"), null);
 });
+
+const { photoSlotTarget } = await jiti.import("./slot-target.ts");
+
+test("photo slots: banner, logo, About, gallery n-th, an own block's photo; a product photo is not replaced from here", () => {
+  const c = card();
+  c.site.hero.imageUrl = "/old-banner.jpg";
+  c.pages[0].blocks.push({ id: "gl", kind: "gallery", title: "Photos", images: [{ url: "/g1.jpg" }, { url: "/g2.jpg" }] });
+  c.pages[1].blocks.push({ id: "im", kind: "image", title: "Shop", images: [{ url: "/i1.jpg" }] });
+  assert.equal(photoSlotTarget(c, "hero.photo").value, "/old-banner.jpg");
+  assert.equal(photoSlotTarget(c, "hero.photo").write(c, "/new.jpg").site.hero.imageUrl, "/new.jpg");
+  assert.equal(photoSlotTarget(c, "header.logo").write(c, "/logo.png").site.logoUrl, "/logo.png");
+  assert.equal(photoSlotTarget(c, "about.photo").write(c, "/about.jpg").pages[0].blocks[0].imageUrl, "/about.jpg");
+  const g = photoSlotTarget(c, "gallery.2.photo");
+  assert.equal(g.value, "/g2.jpg");
+  assert.equal(g.write(c, "/g2-new.jpg").pages[0].blocks[3].images[1].url, "/g2-new.jpg");
+  assert.equal(photoSlotTarget(c, "block.3.1.photo", "more", "im").write(c, "/i1-new.jpg").pages[1].blocks[2].images[0].url, "/i1-new.jpg");
+  assert.equal(photoSlotTarget(c, "page.photo", "more").write(c, "/head.jpg").pages[1].head.photo, "/head.jpg");
+  assert.equal(photoSlotTarget(c, "item.1.photo"), null);
+  assert.equal(photoSlotTarget(c, "hero.inset"), null, "a borrowed picture has no place of its own");
+});
+
+test("the owner's own banners: hero.<n>.title / .sub / .photo write that banner; a design-made banner has no place", () => {
+  const c = card();
+  assert.equal(textSlotTarget(c, "hero.2.title"), null, "no own banners yet");
+  c.site.hero.slides = [{ headline: "One", sub: "a", imageUrl: "/1.jpg" }, { headline: "Two", sub: "b", imageUrl: "/2.jpg" }];
+  assert.equal(textSlotTarget(c, "hero.2.title").value, "Two");
+  const out = textSlotTarget(c, "hero.2.sub").write(c, "New line");
+  assert.equal(out.site.hero.slides[1].sub, "New line");
+  assert.equal(out.site.hero.slides[0].sub, "a");
+  assert.equal(photoSlotTarget(c, "hero.1.photo").write(c, "/n.jpg").site.hero.slides[0].imageUrl, "/n.jpg");
+});

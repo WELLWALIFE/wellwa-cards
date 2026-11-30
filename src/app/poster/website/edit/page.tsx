@@ -37,7 +37,7 @@ import { VersionHistory } from "@/components/poster/version-history";
 import { type Scope } from "@/components/poster/edit-parts";
 import { AdvancedEntry } from "@/components/poster/advanced-entry";
 import { homeSections, sectionLabel, trustFacts, isEmptyBlock } from "@/lib/site-home";
-import { textSlotTarget } from "@/lib/slot-target";
+import { photoSlotTarget, textSlotTarget } from "@/lib/slot-target";
 import type { Card, CardBlock, CardPage, HeroSlide, SiteStyle } from "@/lib/types";
 
 const PREVIEW_KEY = "site-edit";
@@ -929,12 +929,40 @@ export default function WebsiteEditPage() {
   }
   const slotTextRef = useRef(slotText);
   useEffect(() => { slotTextRef.current = slotText; });
+  /** Round 2: a photo tapped on the page → the phone's photos / camera → uploaded → put in that photo's own place (lib/slot-target.ts). */
+  const slotPhotoInput = useRef<HTMLInputElement>(null);
+  const slotPhotoAt = useRef<{ slot: string; page?: string; blockId?: string } | null>(null);
+  async function slotPhotoFile(file: File | null) {
+    const at = slotPhotoAt.current; slotPhotoAt.current = null;
+    if (!file || !at || !card) return;
+    setBusy("hero"); setNote(null);
+    try {
+      const u = await uploadImage(await compressToFile(file, "photo.png", 1400, 0.9, "png"), "logo");
+      if (!u) { say("hero", hi ? "Photo upload नहीं हुई। दोबारा try करें।" : "Could not upload the photo. Please try again."); return; }
+      setCard((now) => {
+        const t = now ? photoSlotTarget(now, at.slot, at.page || undefined, at.blockId) : null;
+        return now && t ? t.write(now, u) : now;
+      });
+      if (at.slot.startsWith("hero.")) touched.current.add("hero");
+      if (at.slot === "header.logo") touched.current.add("logoUrl");
+      setDirty(true);
+    } catch { say("hero", hi ? "Photo upload नहीं हुई। दोबारा try करें।" : "Could not upload the photo. Please try again."); }
+    finally { setBusy(""); }
+  }
+  const slotPhotoAsk = (slot: string, page?: string, blockId?: string) => {
+    if (!card || !photoSlotTarget(card, slot, page || undefined, blockId)) return;
+    slotPhotoAt.current = { slot, page, blockId };
+    slotPhotoInput.current?.click();
+  };
+  const slotPhotoRef = useRef(slotPhotoAsk);
+  useEffect(() => { slotPhotoRef.current = slotPhotoAsk; });
   useEffect(() => {
     const on = (e: MessageEvent) => {
       const d = e.data as { type?: string; key?: string; id?: string; act?: string; slot?: string; text?: string; page?: string; blockId?: string } | null;
       if (e.origin !== window.location.origin || !d || d.key !== PREVIEW_KEY) return;
       if (d.type === "preview-bar-ask") { sendBar(frame.current, barSent.current); return; }
       if (d.type === "preview-text" && typeof d.slot === "string" && typeof d.text === "string") { slotTextRef.current(d.slot, d.text.slice(0, 4000), d.page, d.blockId); return; }
+      if (d.type === "preview-photo" && typeof d.slot === "string") { slotPhotoRef.current(d.slot, d.page, d.blockId); return; }
       if (d.type === "preview-act" && typeof d.id === "string" && (d.act === "up" || d.act === "down" || d.act === "hide" || d.act === "show")) barActRef.current(d.id, d.act);
     };
     window.addEventListener("message", on);
@@ -1211,6 +1239,8 @@ export default function WebsiteEditPage() {
     // Computer (lg): the live preview stays on the left, tall and sticky; the controls on the right (app shell, 1 Nov 2026).
     <div className="space-y-3 pb-4 lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:items-start lg:gap-6 lg:space-y-0">
       <EditFocus />
+      {/* A photo tapped in the website window is replaced from here (round 2: the phone's photos or camera). */}
+      <input ref={slotPhotoInput} type="file" accept="image/*" hidden aria-hidden tabIndex={-1} onChange={(e) => { void slotPhotoFile(e.target.files?.[0] ?? null); e.target.value = ""; }} />
       {/* ---- Top bar (final review, 24 Nov 2026): where you are, whether it is live, the view, Undo / Redo and one Save — always here. ---- */}
       <div ref={topBar} className="sticky z-30 -mx-4 border-b border-border bg-surface/95 px-3 py-2 backdrop-blur lg:col-span-2 lg:mx-0 lg:rounded-2xl lg:border lg:px-4 lg:shadow-[0_1px_2px_rgba(16,24,40,0.06),0_12px_28px_-10px_rgba(16,24,40,0.18)]" style={{ top: "calc(env(safe-area-inset-top) + var(--help-banner, 0px))" }}>
         <div className="flex flex-wrap items-center gap-2">

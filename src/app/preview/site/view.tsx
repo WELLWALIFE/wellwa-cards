@@ -12,7 +12,7 @@ import type { Card } from "@/lib/types";
 import { isShubhoraSellerCard, sellerDrawsPremium, withoutFreeCard, withoutShubhoraLeaks } from "@/lib/shubhora-page";
 import { withQuality } from "@/lib/site-quality";
 import { activeAdvanced, advancedItemStubs, withAdvancedPages } from "@/lib/site-advanced";
-import { textSlotTarget } from "@/lib/slot-target";
+import { photoSlotTarget, textSlotTarget } from "@/lib/slot-target";
 import { slotDef } from "@/lib/site-slots";
 
 const KEY = "vcard-preview";
@@ -225,6 +225,12 @@ function PreviewInner() {
       const name = el.dataset.slot ?? "";
       const blockId = el.closest<HTMLElement>("[data-blk]")?.dataset.blk ?? el.closest<HTMLElement>("[data-hk]")?.dataset.hk;
       const page = pageParam() ?? "";
+      // A photo kept in a place of its own: the editor opens the phone's photos / camera and puts the new one there.
+      if (photoSlotTarget(card, name, page || undefined, blockId)) {
+        e.preventDefault(); e.stopPropagation();
+        try { window.parent.postMessage({ type: "preview-photo", key, slot: name, page, blockId }, window.location.origin); } catch { /* ignore */ }
+        return;
+      }
       const target = textSlotTarget(card, name, page || undefined, blockId);
       if (!target) return;
       e.preventDefault(); e.stopPropagation();
