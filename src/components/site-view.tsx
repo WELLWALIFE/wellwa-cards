@@ -64,7 +64,7 @@ const BlueprintCtx = createContext<BlueprintKey | undefined>(undefined);
 const UiHiCtx = createContext(false);
 import { localLine, mapPin, pageHref } from "@/lib/seo";
 
-import { Pic as Img, decodePic, picUrl } from "@/components/pic";
+import { Pic as Img, PicAlt, decodePic, picUrl } from "@/components/pic";
 import { isPlanArt } from "@/lib/site-quality";
 
 /* ---- product photo normaliser ----
@@ -174,7 +174,14 @@ function useReveal(root: React.RefObject<HTMLDivElement | null>, deps: unknown[]
 export type SiteUpdate = { date: string; url: string; title: string; caption?: string | null };
 const UPDATES = "updates";
 
-export function SiteView({ card: cardIn, qr, brand, shareUrl, free = false, initialPage, linkBase, joinHandle, nudge = false, shubhora = null, updates = [], unlisted = [], initialLang }: { card: Card; qr: string; brand?: CardBrand | null; shareUrl?: string; free?: boolean; initialPage?: string; linkBase?: string; joinHandle?: string | null; nudge?: boolean; /** The Shubhora strip at the foot (free sites, and paid "Both" sites). */ shubhora?: { joinHref: string; moreHref: string; free?: boolean } | null; updates?: SiteUpdate[];
+/** Every photo on the website is described by the business in its own words when its section gave none (pic.tsx PicAlt). */
+export function SiteView(props: Parameters<typeof SiteViewInner>[0]) {
+  const c = props.card;
+  const words = [(c.company || c.name || "").trim(), (c.jobTitle ?? "").trim()].filter(Boolean).join(" — ");
+  return <PicAlt.Provider value={words}><SiteViewInner {...props} /></PicAlt.Provider>;
+}
+
+function SiteViewInner({ card: cardIn, qr, brand, shareUrl, free = false, initialPage, linkBase, joinHandle, nudge = false, shubhora = null, updates = [], unlisted = [], initialLang }: { card: Card; qr: string; brand?: CardBrand | null; shareUrl?: string; free?: boolean; initialPage?: string; linkBase?: string; joinHandle?: string | null; nudge?: boolean; /** The Shubhora strip at the foot (free sites, and paid "Both" sites). */ shubhora?: { joinHref: string; moreHref: string; free?: boolean } | null; updates?: SiteUpdate[];
   /** Pages that are reachable at their own address but are not in the menu — a product's own page. */
   unlisted?: string[];
   /** The visitor language the page opens in (the preview's `?lang=`); unset = the visitor's saved choice. */
@@ -870,6 +877,7 @@ const VIEW_CSS = `
 .site .sec-pad{padding-block:var(--section-pad)}
 .site .pg-crumb{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;font-size:13px;font-weight:600;color:var(--muted)}
 .site .pg-crumb a{color:var(--accent);text-decoration:none}.site .pg-crumb a:hover{text-decoration:underline}
+@media (max-width:640px){.site .pg-crumb a{display:inline-flex;align-items:center;min-height:40px}}
 .site .pg-pic{aspect-ratio:4/3;overflow:hidden;border-radius:24px;box-shadow:0 24px 60px -24px rgba(15,23,42,.35)}
 /* Card grids that never leave one card alone on a row (plan Phase 1): 3 across on desktop, a 2-card tail shares
    the row, a single tail card sits in the middle, 4 cards make a 2x2. data-n carries the count. */

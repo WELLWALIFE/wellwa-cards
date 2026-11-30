@@ -7,7 +7,7 @@
 //   faq:fold               "good to know": a narrow centred fold of a few questions, the rest behind WhatsApp
 import { Icon } from "@/components/site-icons";
 import { linkHref } from "@/components/link-icon";
-import { Photo, Sec, type VariantProps } from "@/components/site-adv/shared";
+import { Photo, Sec, sparePhoto, type VariantProps } from "@/components/site-adv/shared";
 
 export function TrustUspBar({ c, x }: VariantProps) {
   const items = (c.highlights.length >= 2 ? c.highlights : c.facts.map((f) => `${f.value} ${f.label}`.trim())).filter(Boolean).slice(0, 4);
@@ -44,7 +44,7 @@ export function GalleryPortraitRow({ c, x }: VariantProps) {
 export function ProcessAtelierBand({ c, x }: VariantProps) {
   const wa = !!x.wa;
   if (!c.steps.length && !wa && !x.phone) return null;
-  const photo = c.gallery[1]?.url ?? c.photos[1] ?? c.photos[0];
+  const photo = sparePhoto(c, "process");
   const href = wa
     ? x.waHref(x.hi ? `नमस्ते ${c.name}, मुझे अपॉइंटमेंट बुक करना है` : `Hi ${c.name}, I'd like to book an appointment`)
     : x.phone ? linkHref(x.phone.type, x.phone.value) : "";

@@ -91,9 +91,12 @@ const REVIEWS: Record<"en" | "hi", ComposeReview[]> = {
   ],
 };
 
+/** A saved product carries its photos as a list, the first also as `photo` (card-inputs.ts toSavedProduct): the composer reads the list. */
+const pics = (u: string) => ({ photo: u, images: u ? [u] : [] });
+
 function productsOf(s: Shop, imgs: string[]): SavedProduct[] {
   const priced = (price: string, mrp: string) => (s.prices === "none" ? { price: "", mrp: "" } : s.prices === "mrp-only" ? { price: "", mrp: mrp || price } : { price, mrp });
-  if (s.items) return s.items.map((it, i) => ({ id: `p${i}`, name: it.name, brand: "", ...priced(it.price, it.mrp ?? ""), photo: imgs[i % Math.max(1, imgs.length)] ?? "", images: [], offer: "", benefits: ["Free test ride", "Easy EMI", "2-year warranty"] }));
+  if (s.items) return s.items.map((it, i) => ({ id: `p${i}`, name: it.name, brand: "", ...priced(it.price, it.mrp ?? ""), ...pics(imgs[i % Math.max(1, imgs.length)] ?? ""), offer: "", benefits: ["Free test ride", "Easy EMI", "2-year warranty"] }));
   const base = data.samples[s.trade]?.products ?? [];
   const n = s.products ?? 0;
   return Array.from({ length: Math.min(n, 12) }, (_, i) => {
@@ -101,7 +104,7 @@ function productsOf(s: Shop, imgs: string[]): SavedProduct[] {
     const long = s.longNames ? " — 8 GB RAM, 256 GB Storage, 50 MP Triple Camera, 5000 mAh Battery, Midnight Blue (TEST)" : "";
     const name = `${p.name}${i >= base.length ? ` ${Math.floor(i / Math.max(1, base.length)) + 1}` : ""}${long}`;
     const photo = imgs.length ? imgs[i % imgs.length] : "";
-    return { id: `p${i}`, name, brand: "", ...priced(String(p.price ?? "").replace(/^₹\s*/, ""), String(p.mrp ?? "").replace(/^₹\s*/, "")), photo, images: [], offer: "", benefits: (p.features ?? []).slice(0, 3), ...(p.category ? { category: p.category } : {}) };
+    return { id: `p${i}`, name, brand: "", ...priced(String(p.price ?? "").replace(/^₹\s*/, ""), String(p.mrp ?? "").replace(/^₹\s*/, "")), ...pics(photo), offer: "", benefits: (p.features ?? []).slice(0, 3), ...(p.category ? { category: p.category } : {}) };
   });
 }
 
@@ -122,7 +125,9 @@ function build(s: Shop): Card {
     ? `${s.name} — रेवाड़ी में 2015 से (TEST)। हम हर ग्राहक को पूरा समय देते हैं, दाम पहले बताते हैं और काम समय पर पूरा करते हैं।\n\nयह एक TEST दुकान है: इंजन की परीक्षा के लिए बनाई गई, असली नहीं।`
     : `${s.name} in Rewari since 2015 (TEST). We give every customer our full time, tell the price before we start and finish on the day we promise.\n\nThis is a TEST shop made to test the website engine, not a real business.`,
     hero: { sub: lang === "hi" ? "रेवाड़ी में भरोसे का नाम (TEST)" : "Trusted in Rewari (TEST)" } };
-  const input: ComposeInput = { setup, facts, products: productsOf(s, all), brandProducts: false, reviews: REVIEWS[lang].slice(0, s.reviews ?? 0), copy, info: new Map(), siteUrl: null };
+  // An owner's product photos are not the photos of the shop (the gallery takes the first six of the trade's set): a product starts
+  // after them, so a photo seen twice on a page is the engine's doing, not the test data's.
+  const input: ComposeInput = { setup, facts, products: productsOf(s, all.length > 8 ? [...all.slice(6), ...all.slice(0, 6)] : all), brandProducts: false, reviews: REVIEWS[lang].slice(0, s.reviews ?? 0), copy, info: new Map(), siteUrl: null };
   const trade = tradeDataFor(s.trade);
   const a0 = auditCard(composeCard(input).card, { stockPhotos: [], city: setup.city, trade, lang }).card;
   const tctx = { trade, lang, business: setup.business, tradeLabel: cat.en, city: setup.city, since: empty ? "" : "2015" };

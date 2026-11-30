@@ -164,8 +164,14 @@ function Home({ s }: { s: S }) {
   // Bestsellers in full rows on every screen (5 on a computer left 3+2 on a tablet and one alone on a phone): 10, 6 or 4.
   const best = shop.length >= 10 ? 10 : shop.length >= 6 ? 6 : Math.min(4, shop.length);
   const catHref = s.cat?.href ?? "#"; const toCat = go(s.cat?.slug);
-  const bandImg = pool[3] ?? pool[0];
-  const trialImg = c.about?.image ?? pool[4] ?? pool[1];
+  // Each photo once where the page has enough (engine test bench, 30 Nov 2026: a shop photo three times on one page): the band and the
+  // appointment take photos the banner does not show, the occasion tiles the ones left; with few photos they share as before.
+  const heroUsed = new Set(slides.map((sl) => sl.img).filter(Boolean));
+  const fresh = pool.filter((u) => !heroUsed.has(u));
+  const bandImg = fresh[0] ?? pool[3] ?? pool[0];
+  const trialImg = c.about?.image ?? fresh[1] ?? pool[4] ?? pool[1];
+  const occFresh = fresh.filter((u) => u !== bandImg && u !== trialImg);
+  const occPool = occFresh.length >= occ.length ? occFresh : pool;
   const slide = slides[at] ? at : 0;
   // The sections under the banner in the owner's order, the hidden ones left out (editor → Sections, 30 Nov 2026).
   const parts = s.parts ?? {};
@@ -174,7 +180,7 @@ function Home({ s }: { s: S }) {
     cats: (cats.length >= 3 && <section className="s1-sec"><div className="s1-wrap s1-cats">{cats.slice(0, 6).map((k, i) => (
         <a key={i} className="s1-cat" href={k.slug ? x.hrefFor(k.slug) : catHref} onClick={go(k.slug ?? s.cat?.slug)}><div className="s1-arch"><Pic src={imgsOf(k.it)[0]} ratio="4/5" sizes="200px" name={k.label} /></div><span>{x.t(k.label)}</span></a>))}</div></section>),
     occasions: (occ.length > 0 && <section className="s1-sec"><h2 className="s1-st">{x.ui("Wedding occasion wardrobe", "शादी के हर मौके के लिए")}</h2><div className="s1-wrap s1-occ">{occ.map(([en, hi], i) => (
-        <a key={en} className="s1-jh" href={catHref} onClick={toCat}><span className="s1-marigold" aria-hidden="true" /><Pic src={pool[i % pool.length]} ratio="4/5" sizes="(min-width:1024px) 30vw, 50vw" name={en} /><b>{x.ui(en, hi)}</b></a>))}</div></section>),
+        <a key={en} className="s1-jh" href={catHref} onClick={toCat}><span className="s1-marigold" aria-hidden="true" /><Pic src={occPool[i % occPool.length]} ratio="4/5" sizes="(min-width:1024px) 30vw, 50vw" name={en} /><b>{x.ui(en, hi)}</b></a>))}</div></section>),
     arrived: (bandImg && <section className="s1-sec"><div className="s1-wrap"><a className="s1-band" href={catHref} onClick={toCat}><Pic src={bandImg} ratio="3/1" sizes="100vw" name={c.name} />
         <div className="s1-band-txt"><p className="s1-script">{x.ui("Just arrived", "अभी-अभी आया")}</p><h2>{c.offer ? x.t(c.offer.title || c.offer.text) : x.ui("The New Collection", "नया कलेक्शन")}</h2><span className="s1-btn s1-btn-light">{x.ui("Shop now", "अभी देखें")}</span></div></a></div></section>),
     budgets: (budgets.length >= 3 && <section className="s1-sec"><h2 className="s1-st">{x.ui("Shop by budget", "बजट के हिसाब से")}</h2><div className="s1-wrap s1-bud">{budgets.map((b) => (

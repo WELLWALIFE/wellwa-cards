@@ -17,7 +17,7 @@ import type { HoursRow, LinkType } from "@/lib/types";
 import type { SectionKey } from "@/lib/site-advanced";
 import type { AdvCtxPlus } from "@/components/site-adv/nav";
 import { sectionHasContent } from "@/components/site-adv/content";
-import { Btn, Head, Photo, Sec, type AdvCtx, type SiteContent, type VariantProps } from "@/components/site-adv/shared";
+import { Btn, Head, Photo, Sec, sparePhoto, type AdvCtx, type SiteContent, type VariantProps } from "@/components/site-adv/shared";
 
 /* ================= small helpers shared by the four sections ================= */
 
@@ -645,7 +645,7 @@ export function CtaFloatingCard({ c, x, spec }: VariantProps) {
   if (!mainAction(c, x)) return null;
   const drawn = drawnKeys(c, x, spec);
   const last = drawn[drawn.length - 1] === "cta";
-  const photo = c.photos[1] ?? c.photos[0];
+  const photo = sparePhoto(c, "cta");
   return (
     <section id="adv-cta" data-sec="cta" data-tone="paper" data-reveal className="adv-sec cx-float" data-last={last ? "" : undefined}>
       <div className="adv-wrap adv-wide">

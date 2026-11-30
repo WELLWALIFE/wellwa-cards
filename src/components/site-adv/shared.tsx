@@ -124,6 +124,27 @@ export function Photo({ src, alt = "", className = "", eager = false, priority =
   return <Pic src={src} alt={alt} className={`adv-photo ${className}`} eager={eager} priority={priority} sizes={sizes ?? "(min-width: 1024px) 50vw, 100vw"} onClick={onClick} />;
 }
 
+/** The page's photos other than the banner's own, in page order (products, gallery, about). */
+export function sparePhotos(c: SiteContent): string[] {
+  const cover = (c.hm.photo?.src ?? "").trim();
+  return c.photos.map((u) => u.trim()).filter((u) => !!u && u !== cover && !u.startsWith("/api/monogram/") && !/\.svg(?:[?#]|$)/i.test(u) && !u.startsWith("data:image/svg"));
+}
+/** Where each section's own picture starts in that list, so one photo is not drawn by every section: the banner's inset takes the
+ *  first, the About pictures the next two, the booking band and the closing card the ones after (engine test bench, 30 Nov 2026: the
+ *  dental page showed one photo in the banner, the About, the booking band and the closing card). Few photos: the list wraps. */
+const SPARE_AT = { about: 1, process: 3, cta: 4 } as const;
+export function sparePhoto(c: SiteContent, role: keyof typeof SPARE_AT): string | undefined {
+  const list = sparePhotos(c);
+  return list.length ? list[SPARE_AT[role] % list.length] : c.photos[0];
+}
+/** The About pictures: the owner's own About photo first, then the spare photos from the About's place on, the banner's own last. */
+export function aboutPhotos(c: SiteContent, cover: string | undefined, max: number): string[] {
+  const spare = sparePhotos(c);
+  const from = spare.length > 1 ? SPARE_AT.about % spare.length : 0;
+  const list = [c.about?.image, ...spare.slice(from), ...spare.slice(0, from), cover].filter((u): u is string => !!u);
+  return list.filter((u, i) => list.indexOf(u) === i).slice(0, max);
+}
+
 /* ---------- the base CSS: rides in the page's one inline <style>, after the shared design-system CSS ---------- */
 /** "₹2,200 / month" -> figure "₹2,200" and unit "/ month" (null when there is no unit). Set at headline size the whole string wrapped, a "/"
  *  stranded at a line end in the tier columns and on the item page (16 Oct 2026 QA); the unit is drawn small beside the figure. */
@@ -159,6 +180,19 @@ export const ADV_BASE_CSS = `
 .adv-card{background:var(--paper);border:1px solid var(--line);border-radius:var(--r-card);overflow:hidden}
 .adv-sec[data-tone=alt] .adv-card{background:var(--paper)}
 .adv-stars{display:inline-flex;gap:2px;color:var(--star)}.adv-stars [data-off]{color:var(--line)}
+/* Readable on a phone (engine test bench, 30 Nov 2026): no text under 11px, links and buttons a thumb can hit (40px) */
+@media (max-width:640px){
+.site[data-adv] .mo-stamp-core small,.site[data-adv] .s1-cat span,.site[data-adv] .s2-form label,.site[data-adv] .s2-stats span{font-size:11px}
+.site[data-adv] .aft-list small,.site[data-adv] .ft-list small,.site[data-adv] .s1-ib,.site[data-adv] .s2-btn{font-size:11.5px}
+.site[data-adv] .s1-crumb a,.site[data-adv] .s2-ft-cols a{display:inline-flex;align-items:center;min-height:40px}
+.site[data-adv] .adv-unit{font-size:max(11px,.46em)}
+.site[data-adv] .sr-ft-nav a,.site[data-adv] .s1-nav a,.site[data-adv] .s2-nav a{display:inline-flex;align-items:center;min-height:40px}
+.site[data-adv] .s1-ib{min-width:40px;min-height:40px;justify-content:center}
+.site[data-adv] .s1-dots{gap:0;bottom:2px}
+.site[data-adv] .s1-dots button,.site[data-adv] .s1-dots button[data-on]{width:36px;height:32px;background:none;position:relative}
+.site[data-adv] .s1-dots button::before{content:"";position:absolute;left:4px;right:4px;top:50%;height:3px;margin-top:-1.5px;border-radius:2px;background:rgba(255,255,255,.5)}
+.site[data-adv] .s1-dots button[data-on]::before{background:#fff}
+}
 .adv-unit{font-family:var(--font-text);font-size:.46em;font-weight:500;letter-spacing:0;color:var(--muted);margin-left:.4em;white-space:nowrap}
 [data-unit]{white-space:nowrap}
 .adv-chip{display:inline-flex;align-items:center;gap:.4em;padding:.35em .8em;border:1px solid var(--line);border-radius:var(--r-pill);font-size:var(--t-meta);font-weight:500;color:var(--muted);background:var(--paper)}

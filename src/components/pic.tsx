@@ -7,7 +7,13 @@
 // Supabase storage bucket. A data: URL (preview before publish), an SVG or a picture hot-linked from an
 // outside site is shown as it is — the optimiser would refuse an unknown host and the photo would vanish.
 import { getImageProps } from "next/image";
+import { createContext, useContext } from "react";
 import { preload } from "react-dom";
+
+/** How a photo is described when its caller gave no words (most section, banner and gallery photos): the business in its own words
+ *  ("TEST Family Clinic — Doctor in Rewari"), set once at the website's root (site-view.tsx). Google Images and screen readers read it;
+ *  every photo had an empty description before (engine test bench, 30 Nov 2026: all 25 shops). A hidden picture stays silent. */
+export const PicAlt = createContext("");
 
 export type PicProps = {
   src: string;
@@ -70,15 +76,18 @@ export function decodePic(src: string, sizes: string): Promise<void> {
 
 export function Pic({ src, alt, className, style, eager, priority, sizes, w, onClick, draggable, ...rest }: PicProps) {
   const hidden = rest["aria-hidden"];
+  const described = useContext(PicAlt);
+  // The caller's words first; none given -> the business's own (a picture hidden from readers says nothing).
+  const altText = alt?.trim() ? alt : hidden === true || hidden === "true" ? "" : described;
   const loading = eager || priority ? "eager" : "lazy";
   if (!optimizable(src)) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={src} alt={alt} className={className} style={style} loading={loading} decoding="async" onClick={onClick} draggable={draggable} aria-hidden={hidden} onError={retryOrHide(src)} />;
+    return <img src={src} alt={altText} className={className} style={style} loading={loading} decoding="async" onClick={onClick} draggable={draggable} aria-hidden={hidden} onError={retryOrHide(src)} />;
   }
   const { props } = getImageProps(
     w
-      ? { src, alt, width: w, height: w, loading, priority, quality: 75 }
-      : { src, alt, fill: true, sizes: sizes ?? "100vw", loading, priority, quality: 75 },
+      ? { src, alt: altText, width: w, height: w, loading, priority, quality: 75 }
+      : { src, alt: altText, fill: true, sizes: sizes ?? "100vw", loading, priority, quality: 75 },
   );
   // The hero is announced in <head> before the body is parsed, so the browser asks for it first.
   if (priority && props.srcSet) preload(props.src, { as: "image", imageSrcSet: props.srcSet, imageSizes: props.sizes, fetchPriority: "high" });
@@ -87,7 +96,7 @@ export function Pic({ src, alt, className, style, eager, priority, sizes, w, onC
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      alt={alt}
+      alt={altText}
       className={className}
       style={style}
       loading={props.loading}

@@ -78,8 +78,13 @@ export function buildContent(card: Card, lang: string): SiteContent {
   /* ---- about ---- */
   const ab = all("about")[0];
   const aboutText = paras(ab?.body ?? card.about);
-  const about: SiteContent["about"] = aboutText.length || ab?.imageUrl
-    ? { title: ab?.title?.trim() || (hi ? "हमारे बारे में" : "Our story"), paras: aboutText, image: ab?.imageUrl || undefined }
+  // The About photo is not the banner's own when the shop has other photos (engine test bench, 30 Nov 2026: the build set the cover as
+  // the About picture, so one photo stood in the banner, the About and the gallery).
+  const bannerPic = [card.coverUrl, card.site?.hero?.imageUrl].filter(Boolean) as string[];
+  const others = all("gallery").flatMap((b) => b.images.map((i) => i.url)).filter((u) => u && !bannerPic.includes(u));
+  const aboutPic = ab?.imageUrl && !(bannerPic.includes(ab.imageUrl) && others.length) ? ab.imageUrl : others.length && ab?.imageUrl ? others[0] : ab?.imageUrl;
+  const about: SiteContent["about"] = aboutText.length || aboutPic
+    ? { title: ab?.title?.trim() || (hi ? "हमारे बारे में" : "Our story"), paras: aboutText, image: aboutPic || undefined }
     : undefined;
 
   /* ---- the rest ---- */

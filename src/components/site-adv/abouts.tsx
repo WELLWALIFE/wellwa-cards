@@ -16,7 +16,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Icon } from "@/components/site-icons";
 import { Stamp, Parallax } from "@/components/site-adv/motion";
-import { Btn, Eyebrow, H2, Photo, Sec, StoryMore, type AdvCtx, type SiteContent, type VariantProps } from "@/components/site-adv/shared";
+import { Btn, Eyebrow, H2, Photo, Sec, StoryMore, aboutPhotos, type AdvCtx, type SiteContent, type VariantProps } from "@/components/site-adv/shared";
 
 /* ================= helpers ================= */
 
@@ -64,9 +64,7 @@ function sinceOf(c: SiteContent, x: AdvCtx): string | null {
 
 /** Pictures for a variant that wants several: the About photo, then the page's others, the hero's own picture last. */
 function storyPics(c: SiteContent, x: AdvCtx, max: number): string[] {
-  const cover = x.card.coverUrl;
-  const list = [c.about?.image, ...c.photos.filter((u) => u !== cover), cover].filter((u): u is string => !!u);
-  return list.filter((u, i) => list.indexOf(u) === i).slice(0, max);
+  return aboutPhotos(c, x.card.coverUrl, max);
 }
 
 /** The person behind the business, from the card: a name only when the card names someone other than the business. */

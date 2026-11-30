@@ -33,7 +33,12 @@ const isPhoto = (u: string) => !!u && !u.startsWith("/api/monogram/") && !/\.svg
 /** The page's other photos (products, gallery, about) - the cover is the hero model's own picture and is left out. */
 const extraPhotos = (c: SiteContent, max: number) => {
   const cover = (c.hm.photo?.src ?? "").trim();
-  return c.photos.map((u) => u.trim()).filter((u) => isPhoto(u) && u !== cover).slice(0, max);
+  const list = c.photos.map((u) => u.trim()).filter((u) => isPhoto(u) && u !== cover);
+  // The About section draws its own photo: the banner takes another when there is one (engine test bench, 30 Nov 2026: the same
+  // picture in the banner's inset, the About and the gallery).
+  const about = (c.about?.image ?? "").trim();
+  const rest = about ? list.filter((u) => u !== about) : list;
+  return (rest.length ? rest : list).slice(0, max);
 };
 /** How long a title is, so a long business name steps down one size instead of wrapping to four lines. */
 const lenTier = (s: string) => { const n = Array.from(s).length; return n > 26 ? "l" : n > 16 ? "m" : "s"; };

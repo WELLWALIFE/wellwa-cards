@@ -20,7 +20,7 @@
 import { useId, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { Icon, iconFor, type IconName } from "@/components/site-icons";
 import { linkHref } from "@/components/link-icon";
-import { Btn, Eyebrow, H2, Head, Photo, Sec, StoryMore, type AdvCtx, type SiteContent, type VariantProps } from "@/components/site-adv/shared";
+import { Btn, Eyebrow, H2, Head, Photo, Sec, StoryMore, aboutPhotos, type AdvCtx, type SiteContent, type VariantProps } from "@/components/site-adv/shared";
 
 /* ================= shared helpers ================= */
 
@@ -62,9 +62,7 @@ function readStory(c: SiteContent, x: AdvCtx): Story | null {
 
 /** Pictures for a variant that wants several: the About photo, then the page's others, the hero's own picture last. */
 function storyPhotos(c: SiteContent, x: AdvCtx, max: number): string[] {
-  const cover = x.card.coverUrl;
-  const list = [c.about?.image, ...c.photos.filter((u) => u !== cover), cover].filter((u): u is string => !!u);
-  return list.filter((u, i) => list.indexOf(u) === i).slice(0, max);
+  return aboutPhotos(c, x.card.coverUrl, max);
 }
 
 /** A photo that opens the lightbox: a real button, so the keyboard reaches it. `list`/`at` are the lightbox's pictures and place. */
