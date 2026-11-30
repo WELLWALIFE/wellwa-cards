@@ -407,6 +407,10 @@ export interface Card {
     /** What each banner photo is (round 3 of docs/website-framework.md; src/lib/media/photo-kind.ts): a poster / flyer is kept out
      *  of the top banner. Filled by /api/site/photo-check, by photo URL; a cache — losing it only means a photo is looked at again. */
     photoKinds?: Record<string, "photo" | "poster" | "cutout">;
+    /** The quality gate's last check (Phase 3 of docs/website-engine-roadmap.md; src/lib/site-quality-gate.ts): score out of 100,
+     *  phone and computer, when, and the costliest issues. Written by the server after a build / first Premium design; a cache —
+     *  losing it only means Super Admin sees "not checked" until the next check. */
+    quality?: import("@/lib/site-quality-gate").SiteQuality;
     /** Never stored: the public read sets it from the cards.site_paused column (Super Admin → Websites → Pause; migration 0085). */
     paused?: boolean;
     /** Kept out of search engines whatever the plan: a demo account's websites (set by the builder) are shown to people, never listed. */

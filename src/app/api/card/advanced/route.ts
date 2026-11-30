@@ -32,6 +32,7 @@ import { fixedSpecs, tradeTint } from "@/lib/site-advanced-archetypes";
 import { isDemoAccount, readyIn, sitePending } from "@/lib/site-ready-server";
 import { packageRunning } from "@/lib/site-tier";
 import { fillDesigns, seenItems, seenSpecs, tradeItems } from "@/lib/site-designs-server";
+import { queueQualityGate } from "@/lib/site-quality-gate-server";
 
 
 
@@ -128,6 +129,8 @@ export async function POST(request: Request) {
     if (next.site) next = { ...next, site: { ...next.site, ...(at ? { advancedReadyAt: at } : {}), ...({ designChosenAt: new Date().toISOString() } as object) } };
     const r = await save(row.id, me.id, next);
     if (!r.ok) return NextResponse.json({ error: "Could not put the design on your website. Please try again." }, { status: 500 });
+    // The quality gate looks at the website with its first design, in the background (src/lib/site-quality-gate-server.ts).
+    queueQualityGate(row.id, 60_000);
     return NextResponse.json({ ok: true, current: advancedState(next), username: row.username });
   }
 
@@ -197,7 +200,7 @@ export async function POST(request: Request) {
           if (at) next = { ...next, site: { ...next.site, advancedReadyAt: at } };
         }
         const r = await save(row.id, me.id, next);
-        if (r.ok) return NextResponse.json({ ok: true, current: advancedState(next), username: row.username });
+        if (r.ok) { queueQualityGate(row.id, 60_000); return NextResponse.json({ ok: true, current: advancedState(next), username: row.username }); }
       }
     }
   }
