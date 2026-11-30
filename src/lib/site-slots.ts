@@ -145,6 +145,10 @@ export const SLOTS: Record<string, SlotDef> = {
   "contact.email": T("data", "Email", "ईमेल"),
   "contact.website": T("data", "Website", "वेबसाइट"),
   "contact.link": T("data", "Other link", "दूसरा लिंक"),
+  // A drafted section (Phase 7, lib/kit-recipe.ts): the recipe's own heading and line, `draft.<n>.title` — n = its place in site.drafts.
+  // Everything else a drafted section draws sits in the slot of the data it reads (item.*, faq.*, about.photo…).
+  "draft.title": T("text", "Heading", "हेडिंग", 60),
+  "draft.lede": T("text", "Line under the heading", "हेडिंग के नीचे की लाइन", 160),
 };
 
 /** "item.3.price" → "item.price"; "faq.12.q" → "faq.q". */

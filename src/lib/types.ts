@@ -411,6 +411,10 @@ export interface Card {
      *  phone and computer, when, and the costliest issues. Written by the server after a build / first Premium design; a cache —
      *  losing it only means Super Admin sees "not checked" until the next check. */
     quality?: import("@/lib/site-quality-gate").SiteQuality;
+    /** Drafted sections (Phase 7 of docs/website-engine-roadmap.md, docs/kit-grows.md): sections the kit did not have, each a RECIPE
+     *  (data, never code — src/lib/kit-recipe.ts) drawn by the one generic renderer (components/site-adv/draft.tsx) before the home
+     *  page's closing band. Checked again every time it is drawn; an entry that does not pass is not drawn. Nothing writes this yet. */
+    drafts?: import("@/lib/kit-recipe").SiteDraft[];
     /** Never stored: the public read sets it from the cards.site_paused column (Super Admin → Websites → Pause; migration 0085). */
     paused?: boolean;
     /** Kept out of search engines whatever the plan: a demo account's websites (set by the builder) are shown to people, never listed. */
