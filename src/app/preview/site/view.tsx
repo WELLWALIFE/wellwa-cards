@@ -330,7 +330,34 @@ function PreviewInner() {
           mk("🎨 ›", "Next look / अगला रूप", () => act(look.id, "look+"));
         }
         el.appendChild(box);
+        // Round 5: ➕ under a home section — "add a section here" (the editor's own Add section opens).
+        if (!el.querySelector(":scope > [data-pv-add]") && el.tagName !== "HEADER" && el.tagName !== "FOOTER" && !pageParam()) {
+          const plus = document.createElement("button");
+          plus.type = "button"; plus.dataset.pvAdd = "1"; plus.dataset.pvChip = "1"; plus.textContent = "➕"; plus.title = "Add a section here / यहाँ नया हिस्सा";
+          plus.style.cssText = "position:absolute;left:50%;bottom:-30px;transform:translateX(-50%);z-index:61;font:600 28px/1 system-ui,sans-serif;width:60px;height:60px;border-radius:999px;border:3px solid #fff;background:#12144a;color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.25);cursor:pointer";
+          plus.onclick = (e) => { e.preventDefault(); e.stopPropagation(); try { window.parent.postMessage({ type: "preview-add", key, after: blk || hk || el.dataset.sec || "" }, window.location.origin); } catch { /* ignore */ } };
+          el.appendChild(plus);
+        }
       });
+      // Round 5: the website's pages in a strip at the foot of the window — a tap shows that page here (the editor follows).
+      if (!document.getElementById("pv-pages") && card) {
+        const pages = card.pages.filter((p) => !p.hidden && (p.blocks?.length ?? 0) > 0);
+        if (pages.length > 1) {
+          const cur = pageParam() ?? "";
+          const strip = document.createElement("nav");
+          strip.id = "pv-pages"; strip.setAttribute("data-ui", ""); strip.setAttribute("aria-label", "Pages");
+          strip.style.cssText = "position:sticky;bottom:0;z-index:70;display:flex;gap:12px;overflow-x:auto;padding:14px 18px;background:rgba(18,20,74,.94);font:600 24px/1 system-ui,sans-serif";
+          for (const p of pages) {
+            const on = (cur || "home") === p.slug || (!cur && p === pages[0]);
+            const b = document.createElement("button");
+            b.type = "button"; b.textContent = p.label || p.slug;
+            b.style.cssText = `flex:none;padding:12px 20px;border-radius:999px;border:0;cursor:pointer;${on ? "background:#fff;color:#12144a" : "background:rgba(255,255,255,.14);color:#fff"}`;
+            b.onclick = (e) => { e.preventDefault(); try { window.parent.postMessage({ type: "preview-page", key, slug: p === pages[0] ? "" : p.slug }, window.location.origin); } catch { /* ignore */ } };
+            strip.appendChild(b);
+          }
+          document.body.appendChild(strip);
+        }
+      }
       // Hidden sections are not on the page: one strip at the top names them, each with "Show" (they stay stored).
       const strip = document.getElementById("pv-hidden");
       const hidden = bar?.hidden ?? [];
@@ -356,7 +383,7 @@ function PreviewInner() {
     mo.observe(document.body, { childList: true, subtree: true });
     // The bars stay through a re-render (they went for a moment after every change, owner's live check 25 Oct 2026); a new `bar` (the
     // order changed, a section hidden) redraws them with the new state.
-    return () => { clearTimeout(t); clearTimeout(tm); mo.disconnect(); document.querySelectorAll("[data-pv-chip]").forEach((x) => x.remove()); document.getElementById("pv-hidden")?.remove(); };
+    return () => { clearTimeout(t); clearTimeout(tm); mo.disconnect(); document.querySelectorAll("[data-pv-chip]").forEach((x) => x.remove()); document.getElementById("pv-hidden")?.remove(); document.getElementById("pv-pages")?.remove(); };
   }, [tap, asCard, card, bar]);
 
   if (card === undefined) return null;

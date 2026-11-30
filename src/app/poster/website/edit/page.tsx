@@ -999,6 +999,13 @@ export default function WebsiteEditPage() {
   };
   const slotAiOpenRef = useRef(slotAiOpen);
   useEffect(() => { slotAiOpenRef.current = slotAiOpen; });
+  /** Round 5: what ➕ and the window's pages strip do here. */
+  const pageAct = {
+    add: () => { setRtab("sections"); sheetOpen("text", "__add"); },
+    page: (slug: string) => { const ok = !slug || (card?.pages ?? []).some((p) => p.slug === slug); if (ok) setViewPage(slug); },
+  };
+  const pageActRef = useRef(pageAct);
+  useEffect(() => { pageActRef.current = pageAct; });
   async function slotAiRun(ask: string) {
     const at = slotAi;
     if (!at || !ask.trim()) return;
@@ -1015,6 +1022,9 @@ export default function WebsiteEditPage() {
       if (d.type === "preview-bar-ask") { sendBar(frame.current, barSent.current); return; }
       if (d.type === "preview-text" && typeof d.slot === "string" && typeof d.text === "string") { slotTextRef.current(d.slot, d.text.slice(0, 4000), d.page, d.blockId); return; }
       if (d.type === "preview-photo" && typeof d.slot === "string") { slotPhotoRef.current(d.slot, d.page, d.blockId); return; }
+      // Round 5: ➕ under a section → the editor's own "Add section"; a page in the window's strip → the editor shows that page too.
+      if (d.type === "preview-add") { pageActRef.current.add(); return; }
+      if (d.type === "preview-page" && typeof (d as { slug?: unknown }).slug === "string") { pageActRef.current.page(String((d as { slug?: string }).slug)); return; }
       if (d.type === "preview-ai" && typeof d.slot === "string") { slotAiOpenRef.current(d.slot, typeof d.text === "string" ? d.text.slice(0, 2000) : "", d.page, d.blockId); return; }
       if (d.type === "preview-act" && typeof d.id === "string" && (d.act === "up" || d.act === "down" || d.act === "hide" || d.act === "show" || d.act === "look+" || d.act === "look-")) barActRef.current(d.id, d.act);
     };
