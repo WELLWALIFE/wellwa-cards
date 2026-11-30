@@ -1,6 +1,7 @@
 import "server-only";
 // The designs kept for a card and the twelve to choose from (moved out of api/card/advanced so the admin "all websites to the new
 // designs" step uses the very same code, 24 Nov 2026).
+import { distinctTrio } from "@/lib/design-pick";
 import { advDesigns, rememberAdvDesign } from "@/lib/adv-designs";
 import { libraryDesigns } from "@/lib/site-advanced-ai";
 import { parseAdvanced, type AdvancedSpec } from "@/lib/site-advanced";
@@ -24,7 +25,8 @@ export const tradeItems = async (uid: string, row: { id: string; data: Card }) =
   const list = kept.map((r) => { const cur = now.get((r.spec as AdvancedSpec).seed); return cur ? { ...r, spec: cur } : r; });
   const tinted = tradeTint(list.map((r) => ({ r, palette: (r.spec as AdvancedSpec).palette })), row.data);
   // …and each with its own layouts: every section shared out over the designs (spreadSections), then one top each.
-  return distinctTradeHeroes(spreadSections(list.map((r, i) => ({ ...r, spec: { ...(r.spec as AdvancedSpec), palette: tinted[i].palette } })), row.data), row.data);
+  // …and the first three offered clearly different (light / dark, serif / sans, airy / compact): the owner really chooses (Phase 5).
+  return distinctTrio(distinctTradeHeroes(spreadSections(list.map((r, i) => ({ ...r, spec: { ...(r.spec as AdvancedSpec), palette: tinted[i].palette } })), row.data), row.data));
 };
 
 export const seenSpecs = async (uid: string, cardId: string): Promise<AdvancedSpec[]> => (await seenItems(uid, cardId)).map((r) => r.spec as AdvancedSpec).filter(Boolean);

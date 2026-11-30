@@ -84,7 +84,15 @@ the design family and its colours, the same way.
   is the editor's existing phone-width preview.
 * Round 2 ✅ words (e70f93a7): the owner's words typed in place (lib/slot-target.ts: banner, About, questions, steps, own blocks);
   "preview-text" → the editor writes the card. Photos: a tap still opens the section (✏️) — the Replace sheet for one photo slot is next.
-* Both checked with a harness standing in for the editor, not yet in the signed-in editor.
+* Round 2 photos ✅ (d3b41861): a tapped photo with a place of its own (banner, own banners, logo, About, gallery n-th, page top,
+  own blocks) → the editor opens the phone's photos / camera → uploaded → put there.
+* Round 3 ✅ (4f4cbf6e): 🪄 beside an open line → api/site/slot-ai → three versions within the limit, no made-up numbers → ✓.
+* Round 4 ✅ (6bcefdc9): ‹ 🎨 › on Premium design sections and the Showroom's header / banner / models (the picker's own looks).
+* Round 5 ✅ (f731b2a6): ➕ under each home section opens Add section; a pages strip at the foot of the window.
+* Round 6 ✅ (96b9ba4e): each earlier version says what changed after it (no DB change). The first-time two questions move to the AI
+  designer (roadmap Phase 5).
+* All checked with a harness standing in for the editor (and unit tests), not yet in the signed-in editor; the AI call of round 3 not
+  run here (no AI key on this machine).
 
 ## Rounds
 

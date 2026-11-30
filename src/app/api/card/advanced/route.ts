@@ -32,8 +32,17 @@ import { fixedSpecs, tradeTint } from "@/lib/site-advanced-archetypes";
 import { isDemoAccount, readyIn, sitePending } from "@/lib/site-ready-server";
 import { packageRunning } from "@/lib/site-tier";
 import { fillDesigns, seenItems, seenSpecs, tradeItems } from "@/lib/site-designs-server";
+import { firstFree, lookSig } from "@/lib/design-pick";
 
 
+
+/** The looks other websites of the same trade in the same city wear (lib/design-pick.ts lookSig), so a new one does not copy them. */
+async function nearbyLooks(cardId: string, data: Card): Promise<Set<string>> {
+  const city = (data.seo?.city ?? "").trim(), cat = (data.seo?.categoryKey ?? "").trim();
+  if (!city || !cat) return new Set();
+  const r = await restAsService<{ id: string; adv: unknown }[]>(`cards?select=id,adv:data->site->advanced&id=neq.${cardId}&data->seo->>city=eq.${encodeURIComponent(city)}&data->seo->>categoryKey=eq.${encodeURIComponent(cat)}&limit=60`).catch(() => null);
+  return new Set((r?.data ?? []).map((x) => lookSig(x.adv as AdvancedSpec | null)).filter(Boolean));
+}
 
 // Review + design + words are three AI calls, two of them side by side; the job outlives the request.
 export const maxDuration = 200;
@@ -117,7 +126,8 @@ export async function POST(request: Request) {
     await fillDesigns(me.id, row).catch((e) => console.log("[advanced] first design: fill failed:", e instanceof Error ? e.message : e));
     const items = await tradeItems(me.id, row);
     const fixed = items.filter((x) => String((x.spec as AdvancedSpec | undefined)?.seed ?? "").includes("|fix:"));
-    const pick = (fixed.length ? fixed : items)[0] as Obj | undefined;
+    // A library design nobody of this trade in this city already wears (Phase 5); a trade's finished design stays the first.
+    const pick = (fixed.length ? fixed[0] : firstFree(items, await nearbyLooks(row.id, data))) as Obj | undefined;
     const fresh = (await myCard(me.id, row.id))?.data ?? data;
     if (fresh.site?.advanced) return NextResponse.json({ ok: true, current: advancedState(fresh), username: row.username });
     const clean = pick ? cleanResult(pick, fresh) : null;
