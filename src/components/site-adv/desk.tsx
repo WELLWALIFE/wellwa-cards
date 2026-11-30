@@ -290,7 +290,8 @@ function Quote({ s }: { s: S }) {
 /** Where the owner works: the city large, the areas as cells of the sheet. */
 function Areas({ s }: { s: S }) {
   const { x } = s;
-  if (!s.city || !s.areas.length) return null;
+  // Its own section from four areas on; fewer go as one line in the address section (three names alone read as an empty band).
+  if (!bigAreas(s)) return null;
   return (
     <section data-sec="visit" className="dk-sec">
       <div className="dk-wrap">
@@ -304,6 +305,10 @@ function Areas({ s }: { s: S }) {
     </section>
   );
 }
+
+const bigAreas = (s: S) => !!s.city && s.areas.length >= 4;
+/** The owner's facts and points (the same list Why draws). */
+const whyItems = (s: S) => ({ facts: s.c.facts.slice(0, 3), points: cleanPoints(s.c.highlights).filter((p) => !(s.areas.length && AREA_POINT.test(p))).slice(0, 4) });
 
 /** How a job goes: the owner's own steps, numbered along a line. */
 function Steps({ s }: { s: S }) {
@@ -331,9 +336,9 @@ function Steps({ s }: { s: S }) {
 /** Why them: the owner's facts (a year, a count — as given) large, then the owner's own points. Never adjectives the owner did not write. */
 function Why({ s }: { s: S }) {
   const { c, x } = s;
-  const facts = c.facts.slice(0, 3);
-  const points = cleanPoints(c.highlights).filter((p) => !(s.areas.length && AREA_POINT.test(p))).slice(0, 4);
-  if (facts.length + points.length < 2) return null;
+  const { facts, points } = whyItems(s);
+  // Three or more make a section; one or two ride under the About words instead.
+  if (facts.length + points.length < 3) return null;
   return (
     <section data-sec="trust" className="dk-sec dk-why-sec">
       <div className="dk-wrap">
@@ -376,6 +381,11 @@ function About({ s }: { s: S }) {
         <div>
           <Head title={x.t(c.about?.title || x.ui(`About ${c.name}`, `${c.name} के बारे में`))} slot="about.title" />
           {paras.slice(0, 2).map((p, i) => <p key={i} className="dk-about-p" data-slot={i === 0 ? "about.body" : `about.${i + 1}.body`}>{x.t(p)}</p>)}
+          {(() => {
+            const { facts, points } = whyItems(s);
+            if (facts.length + points.length >= 3 || (!facts.length && !points.length)) return null;
+            return <ul className="dk-about-facts">{facts.map((f, i) => <li key={`f${i}`} data-slot={`trust.${i + 1}.item`}><b>{x.t(f.value)}</b> {x.t(f.label)}</li>)}{points.map((p, i) => <li key={`p${i}`} data-slot={`trust.${facts.length + i + 1}.item`}><Icon name="check" size={16} strokeWidth={2.2} />{x.t(p.replace(/^[^\p{L}\p{N}]+/u, ""))}</li>)}</ul>;
+          })()}
         </div>
       </div>
     </section>
@@ -412,7 +422,8 @@ function Faq({ s }: { s: S }) {
 function Visit({ s }: { s: S }) {
   const { c, x } = s;
   const v = c.visit;
-  if (!v?.address && !(v?.hours ?? []).length) return null;
+  const places = !bigAreas(s) && s.city ? [s.city, ...s.areas] : [];
+  if (!v?.address && !(v?.hours ?? []).length && !places.length) return null;
   return (
     <section data-sec="visit" className="dk-sec">
       <div className="dk-wrap">
@@ -420,6 +431,7 @@ function Visit({ s }: { s: S }) {
           <div>
             <Head title={x.ui("Address and hours", "पता और समय")} slot="visit.title" />
             {v?.address && <p className="dk-visit-line" data-slot="visit.address"><Icon name="pin" size={18} />{x.t(v.address)}</p>}
+            {places.length > 0 && <p className="dk-visit-line dk-visit-areas"><Icon name="check" size={18} /><span><span data-ui="">{x.ui("We serve: ", "हम यहाँ काम करते हैं: ")}</span>{places.map((a, i) => <Fragment key={a}>{i ? " · " : ""}<span data-slot={`visit.${i + 1}.area`}>{x.t(a)}</span></Fragment>)}</span></p>}
             <div className="dk-visit-btns">
               {s.map && <a className="dk-btn dk-btn-ink" data-slot="visit.map" href={s.map} target="_blank" rel="noreferrer" onClick={() => x.track("dk-visit-map")}><Icon name="directions" size={18} />{x.ui("Get directions", "रास्ता देखें")}</a>}
               {s.call && <a className="dk-btn dk-btn-line" data-slot="contact.phone" href={s.call} onClick={() => x.track("dk-visit-call")}><Icon name="phone" size={18} />{phoneText(x.phone?.value)}</a>}
@@ -484,9 +496,13 @@ export function DeskSite(props: Props) {
 }
 
 export const DESK_CSS = `
+.dk-about-facts{list-style:none;display:flex;flex-wrap:wrap;gap:10px 22px;margin:18px 0 0;padding:0}
+.dk-about-facts li{display:inline-flex;align-items:center;gap:6px;font-size:16px}
+.dk-about-facts b{font-size:18px}
+.dk-visit-areas{margin-top:10px}
 .dk{--bg:#f3f2ee;--paper:#fff;--ink:#11161d;--ink2:#1b222c;--mu:#5d6570;--ln:#d8d6cf;--grid:rgba(17,22,29,.06);--acc:#f5a524;--acc-ink:#11161d;--r:6px;background:var(--bg);color:var(--ink);font-family:var(--font-text);font-size:16px;line-height:1.55;overflow-x:clip}
 :where(.dk) a{color:inherit;text-decoration:none}
-.dk button{font:inherit;background:none;border:0;cursor:pointer;color:inherit}
+:where(.dk) button{font:inherit;background:none;border:0;cursor:pointer;color:inherit}
 .dk-wrap{max-width:1140px;margin:0 auto;padding:0 20px}
 .dk-hd{position:sticky;top:0;z-index:40;background:rgba(243,242,238,.95);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--ln)}
 .dk-hd-bar{display:flex;align-items:center;gap:16px;height:64px}

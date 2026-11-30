@@ -411,7 +411,7 @@ export function Showroom(props: Props) {
 export const SHOWROOM_CSS = `
 .sr{--bg:#f2f2f0;--card:#fff;--ink:#161616;--mu:#6b6b6b;--ln:#e3e3e0;--r:22px;background:var(--bg);color:var(--ink);font-family:var(--font-text);font-size:16px;line-height:1.5;overflow-x:clip}
 :where(.sr) a{color:inherit;text-decoration:none}
-.sr button{font:inherit;background:none;border:0;cursor:pointer;color:inherit}
+:where(.sr) button{font:inherit;background:none;border:0;cursor:pointer;color:inherit}
 .sr-wrap{max-width:1200px;margin:0 auto;padding:0 20px}
 .sr-narrow{max-width:820px}
 .sr-c{text-align:center}

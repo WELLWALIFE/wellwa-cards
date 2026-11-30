@@ -424,7 +424,7 @@ export function CareSite(props: Props) {
 export const CARE_CSS = `
 .cr{--hu:var(--h,195);--bg:#fff;--tint:oklch(.975 .012 var(--hu));--tint2:oklch(.945 .026 var(--hu));--ink:oklch(.25 .03 var(--hu));--mu:oklch(.47 .025 var(--hu));--ln:oklch(.91 .016 var(--hu));--acc:oklch(.48 .095 var(--hu));--acc-d:oklch(.36 .08 var(--hu));--r:20px;background:var(--bg);color:var(--ink);font-family:var(--font-text);font-size:16px;line-height:1.6;overflow-x:clip}
 :where(.cr) a{color:inherit;text-decoration:none}
-.cr button{font:inherit;background:none;border:0;cursor:pointer;color:inherit}
+:where(.cr) button{font:inherit;background:none;border:0;cursor:pointer;color:inherit}
 .cr-wrap{max-width:1140px;margin:0 auto;padding:0 20px}
 .cr-narrow{max-width:860px}
 .cr-strip{background:var(--tint);border-bottom:1px solid var(--ln);font-size:15px}

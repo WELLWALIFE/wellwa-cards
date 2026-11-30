@@ -480,7 +480,7 @@ export const PROFILE_CSS = `
 .pf{--bg:#fff;--soft:#f2f5fb;--ink:#0f172a;--mu:#4c5873;--ln:#dbe2ef;--deep:#13295e;--deep2:#0a1a40;--acc:#f0a81c;--acc-ink:#1b1305;background:var(--bg);color:var(--ink);font-family:var(--font-text);font-size:16px;line-height:1.6;overflow-x:clip}
 .pf[data-tone=saffron]{--soft:#fcf5ee;--ink:#26150a;--mu:#6b5444;--ln:#efdccb;--deep:#a8430c;--deep2:#5c1d07;--acc:#f6b232;--acc-ink:#2a1606}
 :where(.pf) a{color:inherit;text-decoration:none}
-.pf button{font:inherit;background:none;border:0;cursor:pointer;color:inherit}
+:where(.pf) button{font:inherit;background:none;border:0;cursor:pointer;color:inherit}
 .pf-wrap{max-width:1160px;margin:0 auto;padding:0 20px}
 .pf-narrow{max-width:860px}
 .pf-hd{position:sticky;top:0;z-index:40;background:rgba(255,255,255,.96);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-top:4px solid var(--acc);border-bottom:1px solid var(--ln)}

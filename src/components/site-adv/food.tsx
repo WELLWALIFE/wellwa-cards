@@ -417,7 +417,7 @@ export function KitchenSite(props: Props) {
 export const KITCHEN_CSS = `
 .kt{--bg:#fbf5ec;--paper:#fffaf2;--ink:#2b1b12;--mu:#76604f;--ln:#eadcc8;--acc:#b23a17;--acc-ink:#fff;--leaf:#2f6b3a;--r:18px;background:var(--bg);color:var(--ink);font-family:var(--font-text);font-size:16px;line-height:1.55;overflow-x:clip}
 :where(.kt) a{color:inherit;text-decoration:none}
-.kt button{font:inherit;background:none;border:0;cursor:pointer;color:inherit}
+:where(.kt) button{font:inherit;background:none;border:0;cursor:pointer;color:inherit}
 .kt-wrap{max-width:1160px;margin:0 auto;padding:0 20px}
 .kt-narrow{max-width:820px}
 .kt-c{text-align:center}
