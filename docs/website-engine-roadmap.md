@@ -84,6 +84,21 @@ Left for Phase 2: a product photo shown three times (banner, About, gallery) in 
 * Readable on a phone: no text under 12 px, buttons at least 40 px.
 * The rule from now on: **no deploy that lowers the bench score**; every bug found on a live site becomes a bench shop or a check.
 
+## Phase 2 — status 30 Nov 2026 ✅ slots built (eb6a17a5 … a72bcdee, not deployed)
+
+* src/lib/site-slots.ts: the vocabulary (text / photo / data / action, limits), one NUMBERS rule (from 1, by place in the data; a
+  product by its place among all items — Offering.no) and the DESIGN WORDS rule (`data-ui`). Tests: site-slots.test.mjs.
+* Every Premium design, the Showroom, the bridal store and the basic site name what they draw (`data-slot`); built by parallel agents,
+  one file group each, then one pass to unify the numbers.
+* Bench: "editable" = what a visitor sees that sits in a named slot — 61% → 91% overall, 86–95% per shop; engine score 99.
+* Left: one basic-site product heading ("Treatments") without a block number; per-design photo repeats (below).
+* Photo repeats left (9 shops) are layout rules of single designs, moved to Phase 6: the bridal store shows the same few products on
+  three shelves (categories, new arrivals, bestsellers) and puts product photos in the occasion tiles; the basic site puts product
+  photos in the banner collage, a carousel and the product cards. Fix per design: distinct items per shelf when there are enough,
+  fewer shelves when there are not.
+
+### (original plan)
+
 ## Phase 2 — The base: styles and slots (one base for the editor and the AI)
 
 * Every section variant declares its **slots**: each word with a length limit, each photo with its shape, and which slots are shop data

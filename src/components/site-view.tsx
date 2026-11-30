@@ -650,7 +650,7 @@ function SiteViewInner({ card: cardIn, qr, brand, shareUrl, free = false, initia
           const next = groups[i + 1];
           const nextIsLink = Array.isArray(next) && next.length === 1 && next[0].kind === "cta" && !next[0].body;
           return (
-            <div key={Array.isArray(g) ? g[0].id : g.key} className="contents">
+            <div key={Array.isArray(g) ? g[0].id : g.key} className="contents" data-hk={isHome ? (Array.isArray(g) ? g[0].id : g.key) : undefined}>
               {Array.isArray(g) ? <SiteRun run={g} index={i} {...runProps} /> : <Pulled section={g} index={i} {...runProps} />}
               {bandPhoto && i === 1 && next && !nextIsLink && <ParallaxBand src={bandPhoto} />}
             </div>

@@ -12,7 +12,7 @@
 // items (the same on every page and in every list), banner slides `hero.<n>.*`. Inner pages: `page.title / .lede / .kicker / .photo`.
 // The studio look (Design 2): collections → services (`cat.<n>` / `item.<n>` tiles), story → about, why us → trust (or `step.<n>` when
 // drawn from the steps), lookbook → gallery, client love → proof, the dark band → cta, the consultation form → visit.
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Card } from "@/lib/types";
 import { STORE_SECTIONS, showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts } from "@/lib/site-advanced";
 import type { SiteContent } from "@/components/site-adv/content";
@@ -221,7 +221,7 @@ function Home({ s }: { s: S }) {
         {slides.length > 1 && <div className="s1-dots">{slides.map((_, i) => <button key={i} type="button" data-on={i === slide ? "" : undefined} onClick={() => setAt(i)} aria-label={`${i + 1}`} />)}</div>}
       </section>
 
-      {showroomOrder(parts, STORE_SECTIONS).filter((k) => !hide.has(k)).map((k) => <Fragment key={k}>{draw[k as keyof typeof draw]}</Fragment>)}
+      {showroomOrder(parts, STORE_SECTIONS).filter((k) => !hide.has(k)).map((k) => <div key={k} data-wsec={k} style={{ display: "contents" }}>{draw[k as keyof typeof draw]}</div>)}
     </>
   );
 }

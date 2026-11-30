@@ -40,6 +40,10 @@ import { homeSections, sectionLabel, trustFacts, isEmptyBlock } from "@/lib/site
 import type { Card, CardBlock, CardPage, HeroSlide, SiteStyle } from "@/lib/types";
 
 const PREVIEW_KEY = "site-edit";
+/** Tells the website window what each home section may do from its own bar (preview/site/view.tsx "preview-bar"). */
+function sendBar(f: HTMLIFrameElement | null, sig: string) {
+  try { f?.contentWindow?.postMessage({ type: "preview-bar", key: PREVIEW_KEY, items: JSON.parse(sig) }, window.location.origin); } catch { /* ignore */ }
+}
 type Hero = { headline?: string; sub?: string; ctaLabel?: string; imageUrl?: string; slides?: HeroSlide[]; focus?: string; focusOwn?: boolean };
 /** "Keep in view": which part of a banner photo stays in the frame when it is cut to the banner's shape. */
 const KEEP: readonly (readonly [string, string, string])[] = [["", "Automatic", "अपने-आप"], ["10% 40%", "Left", "बायाँ"], ["50% 40%", "Middle", "बीच"], ["90% 40%", "Right", "दायाँ"], ["50% 10%", "Top", "ऊपर"], ["50% 90%", "Bottom", "नीचे"]];
@@ -866,6 +870,62 @@ export default function WebsiteEditPage() {
     focus(next[i]?.value?.trim() ? { text: next[i].value.trim() } : { top: true });
     setHome({ stats: next });
   }
+
+  /* ---- The bar on the page itself (Phase 4 round 1, docs/on-page-editor.md; owner, 30 Nov 2026: "jahan edit karna hai wahin edit ka
+     button, upar le jana, neeche le jana"): the window shows ✏️ ⬆️ ⬇️ 👁️ on each home section. What each may do comes from the same
+     lists as the right side's "top to bottom", and a tap there changes the same order / hidden list here (Undo, Draft, Save as always). */
+  const barOnHome = !!card && curSlug === homeSlugOf(card);
+  type BarRow = { id: string; label: string; up: boolean; down: boolean; hide: boolean; hidden?: boolean };
+  const visibleMoves = <T,>(list: T[], off: (x: T) => boolean, idOf: (x: T) => string, labelOf: (x: T) => string): BarRow[] => {
+    const vis = list.filter((x) => !off(x));
+    return list.map((x) => { const v = vis.indexOf(x); return { id: idOf(x), label: labelOf(x), up: v > 0, down: v >= 0 && v < vis.length - 1, hide: true, ...(off(x) ? { hidden: true } : {}) }; });
+  };
+  const barRows: BarRow[] = !card || !barOnHome ? []
+    : storeDesign ? visibleMoves(srList, (k) => srHide.has(k), (k) => `sec:${k}`, (k) => SHOWROOM_SECTION_LABELS[k][hi ? 1 : 0])
+    : homeRows.length > 0 ? (() => {
+      const own = homeRows.filter((r) => r.blk);
+      return [...own.map((r, i) => ({ id: `blk:${r.blk}`, label: r.name, up: i > 0, down: i < own.length - 1, hide: true })), ...hiddenHome.map((x) => ({ id: `blk:${x.id}`, label: x.name, up: false, down: false, hide: false, hidden: true }))];
+    })()
+    : visibleMoves(sections, (s) => hiddenSections.has(s.key), (s) => `hk:${s.key}`, (s) => sectionLabel(s, hi ? "hi" : "en"));
+  /** A key moved past its visible neighbour (hidden ones in between do not take a tap each). */
+  const moveVisible = <T,>(list: T[], item: T, dir: -1 | 1, off: (x: T) => boolean): T[] | null => {
+    const vis = list.filter((x) => !off(x) || x === item); const a = vis.indexOf(item), b = a + dir;
+    if (a < 0 || b < 0 || b >= vis.length) return null;
+    const rest = list.filter((x) => x !== item); rest.splice(rest.indexOf(vis[b]) + (dir < 0 ? 0 : 1), 0, item);
+    return rest;
+  };
+  function barAct(id: string, act: "up" | "down" | "hide" | "show") {
+    if (!card) return;
+    const at = id.indexOf(":"), kind = id.slice(0, at), k = id.slice(at + 1);
+    const dir = act === "up" ? -1 : 1;
+    if (kind === "sec") {
+      const key = k as (typeof srList)[number];
+      if (!srList.includes(key)) return;
+      if (act === "hide" || act === "show") { if (srHide.has(key) === (act === "show")) srToggle(key); return; }
+      const l = moveVisible(srList, key, dir, (x) => srHide.has(x)); if (l) setSr({ order: l });
+    } else if (kind === "blk") {
+      if (act === "hide" || act === "show") hideHomeBlock(k, act === "hide"); else moveHomeBlock(k, dir);
+    } else if (kind === "hk") {
+      if (act === "hide" || act === "show") { if (hiddenSections.has(k) === (act === "show")) toggleSection(k); return; }
+      const l = moveVisible(sections.map((s) => s.key), k, dir, (x) => hiddenSections.has(x));
+      if (l) { focus({ text: secText(k) }); setHome({ order: l }); }
+    }
+  }
+  const barSig = JSON.stringify(barRows);
+  const barSent = useRef(barSig);
+  useEffect(() => { barSent.current = barSig; sendBar(frame.current, barSig); }, [barSig]);
+  const barActRef = useRef(barAct);
+  useEffect(() => { barActRef.current = barAct; });
+  useEffect(() => {
+    const on = (e: MessageEvent) => {
+      const d = e.data as { type?: string; key?: string; id?: string; act?: string } | null;
+      if (e.origin !== window.location.origin || !d || d.key !== PREVIEW_KEY) return;
+      if (d.type === "preview-bar-ask") { sendBar(frame.current, barSent.current); return; }
+      if (d.type === "preview-act" && typeof d.id === "string" && (d.act === "up" || d.act === "down" || d.act === "hide" || d.act === "show")) barActRef.current(d.id, d.act);
+    };
+    window.addEventListener("message", on);
+    return () => window.removeEventListener("message", on);
+  }, []);
 
   async function save(from?: Card) {
     if (!card || !s?.hasCard) return;

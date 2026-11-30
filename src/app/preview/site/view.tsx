@@ -48,6 +48,10 @@ const PART_RX: Record<string, RegExp> = {
 function tapParam(): boolean {
   try { return new URLSearchParams(window.location.search).get("tap") === "1"; } catch { return false; }
 }
+/** One section's moves, sent by the editor ("preview-bar"): `id` is `sec:<part>` (a whole-page design), `blk:<block id>` (the owner's
+ *  own section on a Premium home page) or `hk:<home key>` (the basic website's home). */
+type BarItem = { id: string; label?: string; up: boolean; down: boolean; hide: boolean; hidden?: boolean };
+type PreviewBar = { items: Map<string, BarItem>; hidden: BarItem[] };
 const tellEdit = (key: string, target: unknown) => { try { window.parent.postMessage({ type: "preview-edit", key, target }, window.location.origin); } catch { /* ignore */ } };
 
 function pageParam(): string | undefined {
@@ -191,45 +195,99 @@ function PreviewInner() {
     return () => { window.removeEventListener("storage", onStorage); window.removeEventListener("message", onMessage); ro?.disconnect(); clearInterval(tick); };
   }, []);
 
-  // The website in the edit window: a ✏️ on each section (sized for the scaled-down window). Tapping it names the section by its
-  // heading; the editor finds the part (owner, 25 Oct 2026: "preview par tap karke edit").
+  // What each section may do from the page (Phase 4 round 1, docs/on-page-editor.md): the editor sends it — which sections can move
+  // up / down, be hidden, and which are hidden now — and the page draws the bar from it. Asked for once the page is up.
+  const [bar, setBar] = useState<PreviewBar | null>(null);
+  useEffect(() => {
+    if (!tap || asCard) return;
+    const key = storageKey();
+    const on = (e: MessageEvent) => {
+      const d = e.data as { type?: string; key?: string; items?: BarItem[] } | null;
+      if (e.origin !== window.location.origin || d?.type !== "preview-bar" || d.key !== key || !Array.isArray(d.items)) return;
+      setBar({ items: new Map(d.items.filter((x) => !x.hidden).map((x) => [x.id, x])), hidden: d.items.filter((x) => x.hidden) });
+    };
+    window.addEventListener("message", on);
+    try { window.parent.postMessage({ type: "preview-bar-ask", key }, window.location.origin); } catch { /* ignore */ }
+    return () => window.removeEventListener("message", on);
+  }, [tap, asCard]);
+
+  // The website in the edit window: on each section a bar — ✏️ Edit, ⬆️ ⬇️ to move it, 👁️ to hide it (owner, 30 Nov 2026: "jahan
+  // edit karna hai wahin edit ka button, upar le jana, neeche le jana") — sized for the scaled-down window. ✏️ names the section (by its
+  // id, its part or its heading) and the editor opens it; the other three go to the editor, which changes the order / hidden list it
+  // keeps (the same as its own list, so Undo, Draft and Save work as always).
   useEffect(() => {
     if (!tap || asCard || !card) return;
-    const css = "position:absolute;top:18px;right:18px;z-index:60;font:600 26px/1 system-ui,sans-serif;padding:12px 22px;border-radius:999px;border:0;background:rgba(18,20,74,.9);color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.2);cursor:pointer";
+    const key = storageKey();
+    const btn = "font:600 26px/1 system-ui,sans-serif;padding:12px 20px;border:0;background:transparent;color:#fff;cursor:pointer;min-width:64px";
     // Small, and only on the section the pointer is over (final review, 24 Nov 2026): the website stays in view. Always shown on touch.
     if (!document.getElementById("pv-chip-css")) {
       const st = document.createElement("style"); st.id = "pv-chip-css";
-      st.textContent = "[data-pv-chip]{opacity:0;transition:opacity .15s}section:hover>[data-pv-chip],header:hover>[data-pv-chip],footer:hover>[data-pv-chip],[data-pv-chip]:focus{opacity:1}@media (hover:none){[data-pv-chip]{opacity:1}}";
+      st.textContent = "[data-pv-chip]{opacity:0;transition:opacity .15s}section:hover>[data-pv-chip],header:hover>[data-pv-chip],footer:hover>[data-pv-chip],[data-pv-chip]:focus-within{opacity:1}@media (hover:none){[data-pv-chip]{opacity:1}}[data-pv-chip] button:disabled{opacity:.35;cursor:default}[data-pv-chip] button+button{border-left:1px solid rgba(255,255,255,.22)}";
       document.head.appendChild(st);
     }
+    const act = (id: string, a: "up" | "down" | "hide" | "show") => { try { window.parent.postMessage({ type: "preview-act", key, id, act: a }, window.location.origin); } catch { /* ignore */ } };
     const add = () => {
       const secs = Array.from(document.querySelectorAll<HTMLElement>("section, header, footer")).filter((el) => !el.parentElement?.closest("section") && el.offsetHeight > 120);
       secs.forEach((el, i) => {
         if (el.querySelector(":scope > [data-pv-chip]")) return;
         if (getComputedStyle(el).position === "static") el.style.position = "relative";
-        const b = document.createElement("button");
-        b.type = "button"; b.dataset.pvChip = "1"; b.textContent = "✏️ Edit"; b.style.cssText = css;
-        b.onclick = (e) => {
-          e.preventDefault(); e.stopPropagation();
-          const isTop = el.tagName === "HEADER" || el.id === "adv-hero" || el.dataset.sec === "hero" || (i === 0 && !!el.querySelector("h1"));
-          const head = el.querySelector("h2, h3")?.textContent?.trim() ?? "";
-          // The owner's own section (flow.tsx): opened by its id, whatever its heading says.
-          const blk = el.parentElement?.closest<HTMLElement>("[data-blk]")?.dataset.blk ?? "";
-          // `sec`: which part of a Premium home page this is (data-sec) — the editor opens that part's own sheet (layout, words, photo).
-          const sec = el.tagName === "FOOTER" ? "footer" : isTop ? "hero" : el.dataset.sec ?? "";
-          tellEdit(storageKey(), { ...(el.tagName === "FOOTER" ? { kind: "footer" } : isTop ? { kind: "hero" } : blk ? { kind: "block", blockId: blk } : { kind: "text", text: head }), ...(sec ? { sec } : {}) });
+        const isTop = el.tagName === "HEADER" || el.id === "adv-hero" || el.dataset.sec === "hero" || (i === 0 && !!el.querySelector("h1"));
+        // The owner's own section (flow.tsx): opened by its id, whatever its heading says.
+        const blk = el.parentElement?.closest<HTMLElement>("[data-blk]")?.dataset.blk ?? "";
+        // `sec`: which part of a Premium home page this is (data-sec) — the editor opens that part's own sheet (layout, words, photo).
+        const sec = el.tagName === "FOOTER" ? "footer" : isTop ? "hero" : el.dataset.sec ?? "";
+        // The basic website's home sections carry their key (site-view.tsx data-hk).
+        const hk = el.closest<HTMLElement>("[data-hk]")?.dataset.hk ?? "";
+        // A whole-page design's section: its own name (the bridal store wraps each in data-wsec; the Showroom's carry data-sec).
+        const wsec = el.closest<HTMLElement>("[data-wsec]")?.dataset.wsec ?? el.dataset.sec ?? "";
+        const item = bar?.items.get(`blk:${blk}`) ?? bar?.items.get(`hk:${hk}`) ?? bar?.items.get(`sec:${wsec}`);
+        const box = document.createElement("div");
+        box.dataset.pvChip = "1"; box.setAttribute("role", "toolbar"); box.setAttribute("aria-label", "Section");
+        box.style.cssText = "position:absolute;top:18px;right:18px;z-index:60;display:flex;border-radius:999px;background:rgba(18,20,74,.92);box-shadow:0 6px 18px rgba(0,0,0,.2);overflow:hidden";
+        const mk = (label: string, title: string, on: (() => void) | null) => {
+          const b = document.createElement("button");
+          b.type = "button"; b.textContent = label; b.title = title; b.setAttribute("aria-label", title); b.style.cssText = btn;
+          if (!on) b.disabled = true; else b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); on(); };
+          box.appendChild(b);
         };
-        el.appendChild(b);
+        mk("✏️ Edit", "Edit this section", () => {
+          const head = el.querySelector("h2, h3")?.textContent?.trim() ?? "";
+          tellEdit(key, { ...(el.tagName === "FOOTER" ? { kind: "footer" } : isTop ? { kind: "hero" } : blk ? { kind: "block", blockId: blk } : { kind: "text", text: head }), ...(sec ? { sec } : {}) });
+        });
+        if (item) {
+          mk("↑", "Move up / ऊपर", item.up ? () => act(item.id, "up") : null);
+          mk("↓", "Move down / नीचे", item.down ? () => act(item.id, "down") : null);
+          if (item.hide) mk("👁", "Hide / छिपाएँ", () => act(item.id, "hide"));
+        }
+        el.appendChild(box);
       });
+      // Hidden sections are not on the page: one strip at the top names them, each with "Show" (they stay stored).
+      const strip = document.getElementById("pv-hidden");
+      const hidden = bar?.hidden ?? [];
+      if (!hidden.length) { strip?.remove(); return; }
+      if (strip && strip.dataset.sig === hidden.map((h) => h.id).join("|")) return;
+      strip?.remove();
+      const s = document.createElement("div");
+      s.id = "pv-hidden"; s.dataset.sig = hidden.map((h) => h.id).join("|"); s.setAttribute("data-ui", "");
+      s.style.cssText = "position:sticky;top:0;z-index:70;display:flex;flex-wrap:wrap;gap:14px;align-items:center;padding:16px 22px;background:#eef0f6;border-bottom:2px dashed #9aa3c0;font:600 24px/1.3 system-ui,sans-serif;color:#3b4366";
+      const lead = document.createElement("span"); lead.textContent = "Hidden · छिपे हुए:"; s.appendChild(lead);
+      for (const h of hidden) {
+        const b = document.createElement("button");
+        b.type = "button"; b.textContent = `${h.label || "Section"} · Show / दिखाएँ`; b.style.cssText = "font:600 24px/1 system-ui,sans-serif;padding:10px 18px;border-radius:999px;border:2px solid #12144a;background:#fff;color:#12144a;cursor:pointer";
+        b.onclick = (e) => { e.preventDefault(); act(h.id, "show"); };
+        s.appendChild(b);
+      }
+      document.body.prepend(s);
     };
     add();
     const t = setTimeout(add, 400);
     const mo = new MutationObserver(() => { clearTimeout(tm); tm = setTimeout(add, 300); });
     let tm = setTimeout(() => undefined, 0);
     mo.observe(document.body, { childList: true, subtree: true });
-    // The ✏️ stay through a re-render (they went for a moment after every change, owner's live check 25 Oct 2026).
-    return () => { clearTimeout(t); clearTimeout(tm); mo.disconnect(); };
-  }, [tap, asCard, card]);
+    // The bars stay through a re-render (they went for a moment after every change, owner's live check 25 Oct 2026); a new `bar` (the
+    // order changed, a section hidden) redraws them with the new state.
+    return () => { clearTimeout(t); clearTimeout(tm); mo.disconnect(); document.querySelectorAll("[data-pv-chip]").forEach((x) => x.remove()); document.getElementById("pv-hidden")?.remove(); };
+  }, [tap, asCard, card, bar]);
 
   if (card === undefined) return null;
   if (!card) return <div className="flex-1 grid min-h-screen place-items-center text-center text-muted">Nothing to preview</div>;
