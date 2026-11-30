@@ -131,10 +131,11 @@ export function sparePhotos(c: SiteContent): string[] {
   const cover = (c.hm.photo?.src ?? "").trim();
   return c.photos.map((u) => u.trim()).filter((u) => !!u && u !== cover && !u.startsWith("/api/monogram/") && !/\.svg(?:[?#]|$)/i.test(u) && !u.startsWith("data:image/svg"));
 }
-/** Where each section's own picture starts in that list, so one photo is not drawn by every section: the banner's inset takes the
- *  first, the About pictures the next two, the booking band and the closing card the ones after (engine test bench, 30 Nov 2026: the
- *  dental page showed one photo in the banner, the About, the booking band and the closing card). Few photos: the list wraps. */
-const SPARE_AT = { about: 1, process: 3, cta: 4 } as const;
+/** Where each section's own picture starts in that list, so one photo is not drawn by every section: the banners borrow up to the
+ *  first four (heroes.tsx extraPhotos), the About pictures the two after, the booking band and the closing card the ones after that
+ *  (engine test bench, 30 Nov 2026: the dental page showed one photo in the banner, the About, the booking band and the closing card;
+ *  then a mosaic banner's second inset and the About shared one). Few photos: the list wraps. */
+const SPARE_AT = { about: 4, process: 6, cta: 7 } as const;
 export function sparePhoto(c: SiteContent, role: keyof typeof SPARE_AT): string | undefined {
   const list = sparePhotos(c);
   return list.length ? list[SPARE_AT[role] % list.length] : c.photos[0];

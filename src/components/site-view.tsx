@@ -471,9 +471,20 @@ function SiteViewInner({ card: cardIn, qr, brand, shareUrl, free = false, initia
   const strip0 = goodToKnow(card);
   const pilled = strip0.length ? new Set(strip0.map((x) => x.trim())) : null;
   // The home page pulls previews (products, gallery, reviews, FAQ, visit) from the visible pages only.
-  const sections: HomeSection[] = (isHome ? homeSections(card, pages.filter((p) => !p.hidden)) : pageBlocks.map((b) => ({ key: b.id, kind: "block", block: b } as HomeSection)))
+  const sections0: HomeSection[] = (isHome ? homeSections(card, pages.filter((p) => !p.hidden)) : pageBlocks.map((b) => ({ key: b.id, kind: "block", block: b } as HomeSection)))
     .filter((s) => !(isHome && pilled && s.kind === "block" && s.block.kind === "highlights"
       && s.block.items.length === pilled.size && s.block.items.every((x) => pilled.has((x ?? "").trim()))));
+  // A page that shows products as cards does not show the same product photos again as a photo strip (the build's home "catalog"
+  // carousel): those photos are left out of it, and a strip with too few left is not drawn (engine test bench, 30 Nov 2026: a product
+  // photo in the banner collage, its card and a carousel on one home page).
+  const cardPics = new Set(sections0.flatMap((s) => (s.kind === "featured" ? s.items : s.kind === "block" && s.block.kind === "product" ? s.block.items : [])
+    .flatMap((it) => [...(it.images ?? []), ...(it.imageUrl ? [it.imageUrl] : [])])));
+  const sections: HomeSection[] = !cardPics.size ? sections0 : sections0.flatMap((s): HomeSection[] => {
+    if (s.kind !== "block" || (s.block.kind !== "carousel" && s.block.kind !== "image")) return [s];
+    const images = s.block.images.filter((im) => !cardPics.has(im.url));
+    if (images.length === s.block.images.length) return [s];
+    return images.length >= (s.block.kind === "carousel" ? 2 : 1) ? [{ ...s, block: { ...s.block, images } as CardBlock }] : [];
+  });
   const groups: (Exclude<HomeSection, { kind: "block" }> | CardBlock[])[] = [];
   for (const s of sections) {
     if (s.kind !== "block") { groups.push(s); continue; }
