@@ -44,6 +44,15 @@ import { STORE1_CSS, Store1, isStore1, isStore2 } from "@/components/site-adv/st
 import { SHOWROOM_CSS, Showroom, isShowroom } from "@/components/site-adv/showroom";
 import { KITCHEN_CSS, KitchenSite, isKitchen } from "@/components/site-adv/food";
 import { CARE_CSS, CareSite, isCare } from "@/components/site-adv/care";
+import { ESTATE_CSS, EstateSite, isEstate } from "@/components/site-adv/estate";
+
+/** The whole-page designs, first match wins: test on the spec's seed mark, the renderer, its CSS, the install-app accent. */
+const WHOLE_DESIGNS: { is: (spec: AdvancedSpec) => boolean; Site: typeof Showroom; css: string; accent: string }[] = [
+  { is: isCare, Site: CareSite, css: CARE_CSS, accent: "#0f6f74" },
+  { is: isEstate, Site: EstateSite, css: ESTATE_CSS, accent: "#1f4a3c" },
+  { is: isKitchen, Site: KitchenSite, css: KITCHEN_CSS, accent: "#b23a17" },
+  { is: isShowroom, Site: Showroom, css: SHOWROOM_CSS, accent: "#161616" },
+];
 import { BOOK_CSS } from "@/components/site-adv/book-time";
 
 /** The layout of words a photo-led products layout gives way to when the list it draws has no photo (slotWith below). */
@@ -247,22 +256,21 @@ export function AdvancedSite({ card, spec: rawSpec, qr, brand, shareUrl, free = 
   const bodyProps = { c, spec, x, chrome, slot, has, items, updates, slotWith, lang: L.lang, hasContact };
   const homePage = card.pages.find((p) => p.slug === first);
 
-  // The Showroom (showroom.tsx, 28 Nov 2026): a whole-page design for a showroom or dealer — its own header, home and footer; the other
-  // pages keep the advanced page bodies inside its shell.
-  // The Kitchen (food.tsx, 30 Nov 2026): the same shell for a food business — sweets, bakery, restaurant, dhaba, cafe.
-  // The Practice (care.tsx, 30 Nov 2026): the same shell for clinic & care — doctor, dentist, ayurveda, lab, salon, spa, makeup.
-  if (isShowroom(spec) || isKitchen(spec) || isCare(spec)) {
-    const kitchen = isKitchen(spec);
-    const care = isCare(spec);
-    const Whole = care ? CareSite : kitchen ? KitchenSite : Showroom;
+  // The whole-page designs (Phase 6 of docs/website-engine-roadmap.md): each draws its own header, home and footer; the other pages
+  // keep the advanced page bodies inside its shell. One row each — the Showroom (showroom.tsx, motors), the Kitchen (food.tsx: sweets,
+  // bakery, restaurant, dhaba, cafe), the Practice (care.tsx: clinic, dentist, ayurveda, lab, salon, spa), the Address (estate.tsx:
+  // real estate, builders, hotels, lodges, homestays).
+  const wholeDesign = WHOLE_DESIGNS.find((w) => w.is(spec));
+  if (wholeDesign) {
+    const Whole = wholeDesign.Site;
     return (
       <TranslateCtx.Provider value={t}>
-        <style dangerouslySetInnerHTML={{ __html: `${SMART_CSS}${HERO_CSS}.site[data-adv]{${advancedVars(card, spec)}}${ADV_BASE_CSS}${PAGES_CSS}${VARIANT_CSS}${INSTALL_APP_CSS}${care ? CARE_CSS : kitchen ? KITCHEN_CSS : SHOWROOM_CSS}${BOOK_CSS}` }} />
+        <style dangerouslySetInnerHTML={{ __html: `${SMART_CSS}${HERO_CSS}.site[data-adv]{${advancedVars(card, spec)}}${ADV_BASE_CSS}${PAGES_CSS}${VARIANT_CSS}${INSTALL_APP_CSS}${wholeDesign.css}${BOOK_CSS}` }} />
         <div ref={rootRef} lang={L.lang} className="site min-h-screen flex flex-col" data-adv="" data-motion={spec.motion} data-shape={spec.shape} data-density={spec.density} data-page={route.kind === "page" ? route.entry.role : route.kind}>
           <NoticeBar card={card} hi={hi} />
           <Whole card={card} c={c} x={x} items={items} route={route} open={open} logo={logo} lang={lang} parts={spec.parts}
             fallback={route.kind === "home" ? null : <AdvPageBody route={route} {...bodyProps} />} />
-          {linkBase !== undefined && !free && premiumOn(card) && <InstallSiteApp name={t(c.name)} hi={hi} accent={care ? "#0f6f74" : kitchen ? "#b23a17" : "#161616"} onTrack={(k) => track(k)} />}
+          {linkBase !== undefined && !free && premiumOn(card) && <InstallSiteApp name={t(c.name)} hi={hi} accent={wholeDesign.accent} onTrack={(k) => track(k)} />}
           {zoom && <ImageLightbox videos={galleryVideos(card)} images={zoom.images} index={zoom.i} onIndex={(i) => setZoom({ ...zoom, i })} onClose={() => setZoom(null)} alt={zoom.alt} />}
           {card.popup?.enabled && linkBase !== undefined && <WelcomePopup card={card} theme={theme} active={isHome ? "home" : slug} />}
           {linkBase !== undefined && <NoticePopup card={card} theme={theme} active={isHome ? "home" : slug} hi={hi} />}
