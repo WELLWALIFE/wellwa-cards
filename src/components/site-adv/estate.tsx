@@ -16,6 +16,7 @@
 // services, amenities → trust, gallery, about, steps → process, location → visit, reviews → proof, faq, talk → cta. The search-like
 // strip shares the part "cta" with the closing band and so keeps its own key (`find.*`). Listings are `item.<n>.*` with n the item's
 // place among all the items (the same on every page); an item's detail rows `item.<n>.<k>.spec`, its points `item.<n>.<k>.feature`.
+import { HomeDrafts } from "@/components/site-adv/draft-host";
 import { Fragment, type ReactNode, useState } from "react";
 import type { Card } from "@/lib/types";
 import { ESTATE_SECTIONS, showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
@@ -452,7 +453,7 @@ export function EstateSite(props: Props) {
   return (
     <div className="ets" data-kind={s.stay ? "stay" : "property"}>
       <Header s={s} logo={props.logo} lang={props.lang} />
-      <main id="adv-main" tabIndex={-1} key={route.kind === "item" ? route.item.slug : route.kind === "page" ? route.entry.slug : "home"} className={route.kind === "home" ? "" : "ets-inner"}>{body}</main>
+      <main id="adv-main" tabIndex={-1} key={route.kind === "item" ? route.item.slug : route.kind === "page" ? route.entry.slug : "home"} className={route.kind === "home" ? "" : "ets-inner"}>{body}<HomeDrafts /></main>
       <Footer s={s} />
       {(x.wa || s.call) && <a className="ets-float" href={x.wa ? s.ask() : s.call} {...(x.wa ? { target: "_blank", rel: "noreferrer" } : {})} aria-label={s.stay ? x.ui("Check availability", "उपलब्धता पूछें") : x.ui("Enquire", "पूछें")} onClick={() => x.track("ets-float")}><Icon name={x.wa ? "whatsapp" : "phone"} size={22} /><span>{s.stay ? x.ui("Availability", "उपलब्धता") : x.ui("Enquire", "पूछें")}</span></a>}
     </div>

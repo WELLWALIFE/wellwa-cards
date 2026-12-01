@@ -34,6 +34,7 @@ import { packageRunning } from "@/lib/site-tier";
 import { fillDesigns, seenItems, seenSpecs, tradeItems } from "@/lib/site-designs-server";
 import { firstFree, lookSig } from "@/lib/design-pick";
 import { queueQualityGate } from "@/lib/site-quality-gate-server";
+import { queueKitAutoSection } from "@/lib/kit-approved-server";
 
 
 
@@ -140,6 +141,8 @@ export async function POST(request: Request) {
     const r = await save(row.id, me.id, next);
     if (!r.ok) return NextResponse.json({ error: "Could not put the design on your website. Please try again." }, { status: 500 });
     // The quality gate looks at the website with its first design, in the background (src/lib/site-quality-gate-server.ts).
+    // Before it, with KIT_AUTO_SECTIONS=1 only: at most one fitting approved section from the kit (docs/kit-grows.md).
+    queueKitAutoSection(row.id, 30_000);
     queueQualityGate(row.id, 60_000);
     return NextResponse.json({ ok: true, current: advancedState(next), username: row.username });
   }
@@ -210,7 +213,7 @@ export async function POST(request: Request) {
           if (at) next = { ...next, site: { ...next.site, advancedReadyAt: at } };
         }
         const r = await save(row.id, me.id, next);
-        if (r.ok) { queueQualityGate(row.id, 60_000); return NextResponse.json({ ok: true, current: advancedState(next), username: row.username }); }
+        if (r.ok) { queueKitAutoSection(row.id, 30_000); queueQualityGate(row.id, 60_000); return NextResponse.json({ ok: true, current: advancedState(next), username: row.username }); }
       }
     }
   }

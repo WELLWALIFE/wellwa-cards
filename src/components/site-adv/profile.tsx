@@ -15,6 +15,7 @@
 // Slot names (lib/site-slots.ts; `data-slot`, lists numbered from 1 by their place in the DATA list): reach → cta (`quick.*`, the
 // steps `step.*`), work → services (`item.<n>.*`), news → gallery (`update.*`), moments → gallery, about, points → trust
 // (`about.<n>.point`), reviews → proof, visit, faq, talk → cta.
+import { HomeDrafts } from "@/components/site-adv/draft-host";
 import { Fragment, useState, type ReactNode } from "react";
 import type { Card } from "@/lib/types";
 import { PROFILE_SECTIONS, showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
@@ -469,7 +470,7 @@ export function ProfileSite(props: Props) {
   return (
     <div className="pf" data-tone={tone}>
       <Header s={s} logo={props.logo} lang={props.lang} />
-      <main id="adv-main" tabIndex={-1} key={route.kind === "item" ? route.item.slug : route.kind === "page" ? route.entry.slug : "home"} className={route.kind === "home" ? "" : "pf-inner"}>{body}</main>
+      <main id="adv-main" tabIndex={-1} key={route.kind === "item" ? route.item.slug : route.kind === "page" ? route.entry.slug : "home"} className={route.kind === "home" ? "" : "pf-inner"}>{body}<HomeDrafts /></main>
       <Footer s={s} />
       {(s.x.wa || s.call) && <a className="pf-float" href={s.x.wa ? s.ask() : s.call} {...(s.x.wa ? { target: "_blank", rel: "noreferrer" } : {})} aria-label={s.x.wa ? s.main : s.x.ui("Call", "कॉल करें")} onClick={() => s.x.track("pf-float")}><Icon name={s.x.wa ? "whatsapp" : "phone"} size={22} /><span>{s.x.wa ? s.main : s.x.ui("Call", "कॉल करें")}</span></a>}
     </div>

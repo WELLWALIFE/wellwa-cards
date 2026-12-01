@@ -208,7 +208,7 @@ test("the kit's client fails soft: a missing route, an error or a thrown request
   const boom = async () => { throw new Error("offline"); };
 
   assert.deepEqual((await K.fetchKitSections(answer(true, { ready: true, items: [{ recipe: A }] }), "card 1")).map((i) => i.id), [A.id]);
-  assert.equal(calls[0][0], "/api/site/kit-sections?card=card%201");
+  assert.equal(calls[0][0], "/api/site/kit-sections?cardId=card%201");
   assert.deepEqual(await K.fetchKitSections(answer(false, { error: "nope" }), "c"), []);
   assert.deepEqual(await K.fetchKitSections(answer(true, { ready: false, items: [] }), "c"), []);
   assert.deepEqual(await K.fetchKitSections(answer(true, "<html>404</html>"), "c"), []);
@@ -216,7 +216,8 @@ test("the kit's client fails soft: a missing route, an error or a thrown request
 
   calls.length = 0;
   assert.equal(await K.tellKitSection(answer(true, {}), "c1", { add: A.id }), true);
-  assert.deepEqual(calls[0], ["/api/site/kit-sections", "POST", { card: "c1", add: A.id }]);
+  assert.deepEqual(calls[0], ["/api/site/kit-sections", "POST", { cardId: "c1", action: "add", draft: A.id }]);
+  assert.deepEqual((await K.fetchKitSections(answer(true, { ready: true, open: true, fits: [{ draft: "x", recipe: A }] }), "c")).map((i) => i.id), [A.id]);
   assert.equal(await K.tellKitSection(boom, "c1", { remove: A.id }), false);
 
   assert.equal(await K.kitDraftOn(answer(true, { on: true })), true);

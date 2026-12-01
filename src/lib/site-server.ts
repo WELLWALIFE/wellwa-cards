@@ -403,9 +403,9 @@ export type SitePatch = {
   drafts?: unknown[];
 };
 /** May a save put a NEW drafted section on a website? Only while one of the kit's switches is on (all off by default): the owner's
- *  "Ask AI to make one" (KIT_OWNER_DRAFTS), drafts written by the build / approved kit sections (KIT_DRAFTS) or the built-in examples
+ *  "Ask AI to make one" (KIT_OWNER_DRAFTS), approved kit sections the owner picks in "More sections" (KIT_SECTIONS) or the built-in examples
  *  (NEXT_PUBLIC_KIT_EXAMPLES). With all off, a save can only remove, move or retype the drafted sections a card already carries. */
-export const kitDraftsMayGrow = () => process.env.KIT_OWNER_DRAFTS === "1" || process.env.KIT_DRAFTS === "1" || process.env.NEXT_PUBLIC_KIT_EXAMPLES === "1";
+export const kitDraftsMayGrow = () => process.env.KIT_OWNER_DRAFTS === "1" || process.env.KIT_SECTIONS === "1" || process.env.NEXT_PUBLIC_KIT_EXAMPLES === "1";
 /** Every sliding banner keeps its subject in view (owner, 25 Nov 2026: "banner ki image sahi set nahi hui"): only the first banner had a
  *  focal point, so the second and third were cut at the middle — a person standing at the side of a wide photo fell off a tall frame.
  *  The editor sends the banners back without their focus, so a banner whose picture did not change keeps the one it had (and its

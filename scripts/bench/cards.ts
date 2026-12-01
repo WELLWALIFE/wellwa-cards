@@ -29,7 +29,8 @@ type Shop = {
   /** How many of the trade's sample products (0 = none); "custom" uses `items`. */
   products?: number; items?: { name: string; price: string; mrp?: string }[];
   prices?: "all" | "none" | "mrp-only"; photos?: number; banner?: "own" | "flyer" | "none"; about?: boolean; reviews?: number;
-  /** Phase 7: the card carries drafted sections (site.drafts, the kit's example recipes), so the bench checks the generic renderer. */
+  /** Phase 7: the card carries drafted sections (site.drafts, the kit's example recipes), so the bench checks the generic renderer —
+   *  on a Premium page, in a whole-page design's own tokens and on the basic site (draft-host.tsx). */
   drafts?: boolean;
   longNames?: boolean; person?: string;
 };
@@ -52,6 +53,9 @@ const SHOPS: Shop[] = [
   { id: "sweets", name: "TEST मिठाई भंडार", trade: "sweets", family: "Food", lang: "hi", design: "premium", hard: ["Hindi"], products: 8, reviews: 3 },
   { id: "draft-gym", name: "TEST Power Gym (drafted sections)", trade: "gym", family: "Learning", lang: "en", design: "premium", hard: ["drafted sections"], products: 5, reviews: 3, drafts: true },
   { id: "draft-kirana", name: "TEST जनरल स्टोर (ड्राफ़्ट)", trade: "kirana", family: "Store", lang: "hi", design: "premium", hard: ["drafted sections", "Hindi"], products: 6, reviews: 2, drafts: true },
+  // Round 2: every design draws drafts — one whole-page design (the Kitchen) and one basic site carry them too.
+  { id: "draft-kitchen", name: "TEST Mithai Kitchen (drafted sections)", trade: "sweets", family: "Food", lang: "en", design: "fix:sweets-kitchen", hard: ["finished design", "drafted sections"], products: 8, reviews: 3, drafts: true },
+  { id: "draft-salon", name: "TEST Shine Beauty Parlour (drafted sections)", trade: "salon", family: "Clinic & care", lang: "en", design: "basic", hard: ["drafted sections"], products: 6, reviews: 3, drafts: true },
   { id: "cafe", name: "TEST Chai Cafe", trade: "cafe", family: "Food", lang: "en", design: "premium", hard: ["flyer as banner"], products: 6, banner: "flyer", reviews: 2 },
   { id: "kitchen-dhaba", name: "TEST Highway Kitchen", trade: "restaurant", family: "Food", lang: "en", design: "fix:dining-kitchen", hard: ["finished design", "12 dishes"], products: 12, reviews: 3 },
   { id: "kitchen-sweets", name: "TEST हलवाई मिठाई घर", trade: "sweets", family: "Food", lang: "hi", design: "fix:sweets-kitchen", hard: ["finished design", "Hindi"], products: 8, reviews: 3 },
@@ -152,7 +156,7 @@ function build(s: Shop): Card {
   const built = textAudit(applyThinText(t0.card, {}, t0.thin, tctx), tctx).card;
   const card = { ...built, id: `bench-${s.id}`, username: `bench-${s.id}`, plan: "pro", active: true, views: 0, createdAt: "2026-11-30", site: { ...(built.site ?? {}), enabled: true } } as unknown as Card;
   if (s.design === "premium") {
-    card.site = { ...card.site!, advanced: specFromSeed(card), advancedOn: true, ...(s.drafts ? { drafts: EXAMPLE_RECIPES.slice(0, 3).map((recipe) => ({ recipe })) } : {}) } as Card["site"];
+    card.site = { ...card.site!, advanced: specFromSeed(card), advancedOn: true } as Card["site"];
   } else if (s.design.startsWith("fix:")) {
     const want = s.design.slice(4);
     // By its mark, else by its place in the list (a mark cut off the seed is what the engine check below reports).
@@ -161,6 +165,8 @@ function build(s: Shop): Card {
     if (!spec) throw new Error(`${s.id}: no finished design ${want} for this card (group?)`);
     card.site = { ...card.site!, advanced: spec, advancedOn: true } as Card["site"];
   }
+  // Drafted sections ride on any design: the Premium page, a whole-page design, the basic site.
+  if (s.drafts) card.site = { ...card.site!, drafts: EXAMPLE_RECIPES.slice(0, 3).map((recipe) => ({ recipe })) } as Card["site"];
   return card;
 }
 

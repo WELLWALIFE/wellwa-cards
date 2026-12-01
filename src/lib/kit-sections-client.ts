@@ -1,6 +1,8 @@
 // Phase 7 round 2 (docs/kit-grows.md): what the editor's Add section → "More sections" asks the server, in one thin place.
-//   GET  /api/site/kit-sections?card=<id>  → { ready, items: [{ id, name: { en, hi }, kin, recipe }] }   the kit's extra sections for this card
-//   POST /api/site/kit-sections            { card, add?: recipeId, remove?: recipeId }
+//   GET  /api/site/kit-sections?cardId=<id>  → { ready, open, max, on: Section[], fits: Section[] }   Section = { draft, id, name, kin, recipe }
+//        `fits` = the approved sections that fit this card and are not on it (empty while KIT_SECTIONS is off) — what the editor offers.
+//   POST /api/site/kit-sections            { cardId, action: "add" | "remove", draft }   (the route's own write; the editor adds locally
+//        and saves with Save, so it does not call this — see src/app/api/site/kit-sections/route.ts)
 //   GET  /api/site/kit-draft               → { on }                       is "Ask AI to make one" switched on (KIT_OWNER_DRAFTS=1)?
 //   POST /api/site/kit-draft               { card_id, need } → { recipe, draft? }   one section drafted for this card
 // Everything FAILS SOFT: a missing route, a table not in the database yet, a network error or an answer of another shape is "nothing to
@@ -18,7 +20,8 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
 
 /** The server's answer → the items the editor may offer: only recipes that pass the rules, one of each id, at most 24. */
 export function cleanKitItems(data: unknown): KitItem[] {
-  const list = isObj(data) && Array.isArray(data.items) ? data.items : [];
+  // The owner API answers `fits`; `items` is the older name this module was written against.
+  const list = isObj(data) ? (Array.isArray(data.fits) ? data.fits : Array.isArray(data.items) ? data.items : []) : [];
   const out: KitItem[] = [];
   const seen = new Set<string>();
   for (const raw of list.slice(0, 60)) {
@@ -36,14 +39,17 @@ export function cleanKitItems(data: unknown): KitItem[] {
 /** The kit's extra sections for this card, or [] (route missing, not set up, signed out, offline…). */
 export async function fetchKitSections(api: ApiLike, cardId: string): Promise<KitItem[]> {
   try {
-    const r = await api<unknown>(`${PATH}?card=${encodeURIComponent(cardId)}`);
+    const r = await api<unknown>(`${PATH}?cardId=${encodeURIComponent(cardId)}`);
     return r.ok ? cleanKitItems(r.data) : [];
   } catch { return []; }
 }
 
 /** Tells the kit a section was added to / removed from this card. True when the server took it; never throws. */
 export async function tellKitSection(api: ApiLike, cardId: string, change: { add?: string; remove?: string }): Promise<boolean> {
-  try { return (await api<unknown>(PATH, { method: "POST", json: { card: cardId, ...change } })).ok; } catch { return false; }
+  try {
+    const draft = change.add ?? change.remove;
+    return (await api<unknown>(PATH, { method: "POST", json: { cardId, action: change.add ? "add" : "remove", draft } })).ok;
+  } catch { return false; }
 }
 
 /** The built-in example recipes, offered only while NEXT_PUBLIC_KIT_EXAMPLES=1 (off by default) — to try the flow before the kit has any. */
