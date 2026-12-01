@@ -105,6 +105,56 @@ list: higher first, ties (closer than 0.05) and no-opinion looks keep the design
 dropped. `weakLooks(scores)` lists what owners take back most. `lib/design-pick.ts` is **not** changed: it can call `usageOrder`
 before `distinctTrio` once there are events (round 2).
 
+### Round 2 — usage is recorded, read and used (branch `kit-r2-usage`, 1 Dec 2026; not deployed)
+
+**Recording (no switch: it changes nothing anyone sees).**
+* `src/lib/look-events.ts` (pure, 12 tests) — the editor's bookkeeping. The looks are read off the design on the card
+  (`looksOf(site)`: `hero`, every section's variant with the first id where none is chosen; for the Showroom its own parts as
+  `showroom.header` / `showroom.hero` / `showroom.models`; the other whole-page designs have no looks yet) before and after every
+  change, so ‹ 🎨 › on the page, the section-design picker and the Showroom's part picker are all counted the same way, and a new way of
+  changing a look needs no new hook. An event says what happened to the **website**, so most wait for Save:
+  | What the owner does | Sent |
+  |---|---|
+  | ↶ Undo takes a look away | `undone` for it, at once (once per look; the saved look is never "undone" by ↶) |
+  | Save, and a section wears another look | `kept` for the new one, `replaced` for the one the website wore |
+  | …looks tried on the way and not kept | `replaced` for each, once (not the ones already undone) |
+  | "Put back as before the last Save" | `undone` for each look that Save had put on |
+  | Leaves without saving · a load · a restored version · another design | nothing |
+  (This is a little stricter than "replaced the moment a look is changed": a look swapped in the preview and never saved was never
+  replaced on the website.)
+* `src/lib/use-look-events.ts` — the hook. In `poster/website/edit/page.tsx` it is five lines: the import, `useLookEvents(cardId,
+  card.site, dirty)`, `lookUse.saved(site, putBack)` after a Save that went through, and `lookUse.mark("undo" | "redo")` on ↶ ↷.
+  Fire-and-forget: never awaited, every failure swallowed, `keepalive`.
+* `POST /api/site/look-event` — sign-in, same-origin, 60 asks in ten minutes, at most 24 events an ask. Each event through
+  `cleanLookEvent`, then `knownLook` (a look the kit really has) and "a part this card's design has". Trade group (`groupOfCard`) and
+  design mark (`designMark`: `fix:motors-showroom` or the composition's name) come from the owner's card on the server. Written to
+  `kit_look_events` with the service role. No table → `{ ok: true, stored: 0, ready: false }`; it never answers an error for a
+  database problem.
+
+**Reading.** `src/lib/kit-usage-server.ts` `usageScores()` — the scores, remembered ten minutes, half-life 90 days, never throws.
+It asks for the view `kit_look_counts` first (**`supabase/migrations/0104_kit_usage_view.sql`, optional, NOT applied** — one counted
+row per look, trade, kind and month, so every event counts) and without it reads the newest 5,000 events itself. `LookEvent.n` (a
+counted row) was added to `kit-usage.ts` for this.
+
+**Using — behind `KIT_USAGE_ORDER=1` (server env), OFF by default.** `design-pick.ts` `usagePick(items, scores, group)`, called by
+`site-designs-server.ts` `tradeItems` (so by the choose screen, `more`, `accept` and a new website's first design in
+`api/card/advanced`):
+* a design's score = the mean of its looks' scores (`designUsageScore`; a look with no opinion counts 0.5);
+* `byUsage` puts the library designs in that order with `usageOrder` — finished "|fix:" designs are pinned and never move;
+* `distinctTrio(items, late)` still makes the first three clearly different, now choosing among designs in usage order, and a design
+  under `WEAK_DESIGN` (0.475) is not one of the three while another is left — it is offered last;
+* `firstFree` is untouched: a new website still never takes the look a neighbour wears.
+With the switch off, or with no events, the order is exactly Phase 5's (tested: `usagePick(items, null)` = `distinctTrio(items)`).
+
+**Super Admin → Kit inbox → "Weak looks"** (`components/admin/weak-looks.tsx`; the inbox API's GET now also answers `usage`): the looks
+with at least five events and a score under 0.35, worst first, with kept / undone / replaced; says so when the table is missing or
+nothing is recorded yet, and whether `KIT_USAGE_ORDER` is on.
+
+**Left for later:** the 🎨 picker's own order of a section's looks by usage (`usageOrder` with the default pinned — needs the scores
+sent to the editor); events for drafted sections (`draft` + recipe id — `knownLook` refuses them until drafts are in the editor);
+"kept" when a website first goes live with its first design (only editor saves count today); a look tried and abandoned by closing
+the editor is not counted. Not checked in a browser or against the database: no dev server was run, and 0103 is not applied.
+
 ## The database (supabase/migrations/0103_kit_grows.sql — NOT applied)
 
 * `kit_drafts` — id, recipe_id, recipe (jsonb), need, trade_group, status `new | benched | approved | rejected`, bench (jsonb), card_id,
@@ -156,7 +206,8 @@ Premium home page drawing it; the usage scores and the ordering helper; the migr
    page (`lib/slot-target.ts`), Undo. Today a drafted section carries `data-draft`, not `data-sec`, so the bar leaves it alone.
 5. **Join the kit**: approved recipes offered to every shop of the trade group — in the editor's ➕ / 🎨 as extra looks, and to the
    designer. Needs a small cached read of approved rows, and the whole-page designs drawing drafts in their own section lists.
-6. **Record events**: in the editor's `barAct` (look+ / look−), `setShowroomPart` and Undo → POST to a new events route (sign-in,
+6. **Record events** — BUILT on branch `kit-r2-usage` (see "Round 2 — usage is recorded, read and used" above; switch
+   `KIT_USAGE_ORDER=1` for the ordering; the 🎨 picker's own order is left). The plan was: in the editor's `barAct` (look+ / look−), `setShowroomPart` and Undo → POST to a new events route (sign-in,
    same-origin, rate limit) → `kit_look_events`; "kept" at save / go-live. Then `usageOrder` in `design-pick.ts` and in the 🎨 order,
    and a "Looks owners take back" list in Super Admin (`weakLooks`).
 7. **More to compose from**: sources for the card's own blocks (showcase tiles, table rows, story items, updates) so a recipe can show

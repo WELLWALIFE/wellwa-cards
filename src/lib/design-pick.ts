@@ -3,6 +3,7 @@
 // * a new website does not take the look another business of the same trade in the same city already wears.
 // Pure module (the designs server, the advanced route and the tests use it).
 import { ADV_FONTS, type AdvancedSpec } from "./site-advanced";
+import { MIN_EVENTS, lookScore, usageOrder, type LookScore, type UsageScores } from "./kit-usage";
 
 type Spec = Pick<AdvancedSpec, "seed" | "archetype" | "palette" | "fonts" | "density"> & Partial<AdvancedSpec>;
 
@@ -22,11 +23,14 @@ const differ = (a: Partial<Spec>, b: Partial<Spec>) => { const x = traits(a), y 
  * different from each other (and from what precedes them) as the list allows — each next one the one differing most from those already
  * placed; the rest keep their order.
  */
-export function distinctTrio<T extends { spec?: unknown }>(items: T[]): T[] {
+export function distinctTrio<T extends { spec?: unknown }>(items: T[], late?: (t: T) => boolean): T[] {
   const fixed = items.filter((x) => isFixed(x.spec as Spec | undefined));
   const rest = items.filter((x) => !isFixed(x.spec as Spec | undefined));
   const placed: T[] = [...fixed];
-  const pool = [...rest];
+  // `late` (Phase 7, usagePick below): designs owners take back are not among the three while another is left; they follow at the end.
+  const low = late ? rest.filter(late) : [];
+  const pool = low.length ? rest.filter((x) => !low.includes(x)) : [...rest];
+  if (low.length) pool.push(...low.splice(0, Math.max(0, 3 - pool.length)));
   for (let n = 0; n < 3 && pool.length; n++) {
     let best = 0, score = -1;
     pool.forEach((c, i) => {
@@ -36,7 +40,50 @@ export function distinctTrio<T extends { spec?: unknown }>(items: T[]): T[] {
     });
     placed.push(pool.splice(best, 1)[0]);
   }
-  return [...placed, ...pool];
+  return [...placed, ...pool, ...low];
+}
+
+/* ---- Phase 7 (docs/kit-grows.md): usage teaches the kit. Only used when the server switch KIT_USAGE_ORDER=1 is on. ---- */
+
+/** Under this a design is one owners take back: it is offered after the others and is not one of the first three. */
+export const WEAK_DESIGN = 0.475;
+
+/**
+ * What owners think of one design, 0…1: the mean of what they think of the looks it is made of (its top and each section's variant,
+ * lib/kit-usage.ts lookScore — the trade's own taste blended with everyone's). A look nobody has an opinion on counts 0.5, so one
+ * liked or disliked section moves a design a little and never decides it alone. 0.5 for a design with no looks to read.
+ */
+export function designUsageScore(spec: unknown, scores: UsageScores, group?: string): number {
+  const s = (spec ?? {}) as Partial<Spec>;
+  const looks: [string, string][] = [];
+  if (typeof s.hero === "string" && s.hero) looks.push(["hero", s.hero]);
+  for (const [k, v] of Object.entries((s.sections ?? {}) as Record<string, unknown>)) if (typeof v === "string" && v) looks.push([k, v]);
+  if (!looks.length) return 0.5;
+  return looks.reduce((n, [k, v]) => n + lookScore(scores, k, v, group), 0) / looks.length;
+}
+
+/**
+ * The designs in the order usage says (lib/kit-usage.ts usageOrder): among the LIBRARY designs the ones owners keep come first and
+ * the ones they undo go last; designs nobody has an opinion on, and designs closer than a tie, keep the order they came in. A trade's
+ * finished designs ("|fix:") never move. Nothing is dropped. With no scores the list comes back exactly as it was.
+ */
+export function byUsage<T extends { spec?: unknown }>(items: T[], scores: UsageScores | null | undefined, group?: string): T[] {
+  if (!scores || !Object.keys(scores.all).length) return items;
+  const ids = new Map(items.map((t, i) => [t, `d${i}`]));
+  const all: Record<string, LookScore> = {};
+  items.forEach((t, i) => { all[`design:d${i}`] = { section: "design", variant: `d${i}`, kept: 0, undone: 0, replaced: 0, n: MIN_EVENTS, score: designUsageScore(t.spec, scores, group) }; });
+  return usageOrder(items, (t) => ids.get(t) ?? "", "design", { all, byGroup: {} }, { pinned: (t) => isFixed(t.spec as Spec | undefined) });
+}
+
+/**
+ * Phase 5's order with usage in it: finished designs first as they are; then the first three clearly different from each other,
+ * chosen from the library designs in usage order (so of two equally different ones the better-kept one is taken) and never a design
+ * owners take back while another is left; then the rest, kept ones before undone ones. No scores → exactly distinctTrio(items).
+ * (firstFree is untouched: a new website still never takes the look a neighbour wears.)
+ */
+export function usagePick<T extends { spec?: unknown }>(items: T[], scores: UsageScores | null | undefined, group?: string): T[] {
+  if (!scores || !Object.keys(scores.all).length) return distinctTrio(items);
+  return distinctTrio(byUsage(items, scores, group), (t) => designUsageScore(t.spec, scores, group) < WEAK_DESIGN);
 }
 
 /** The first design whose look nobody nearby wears; the first one when all are taken (a new site never waits for a design). */

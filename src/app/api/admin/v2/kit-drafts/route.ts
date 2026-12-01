@@ -3,6 +3,7 @@
 // here on every read and before every decision.
 //   GET                                   → { ready, ai, drafts: [{ id, recipeId, need, group, status, by, at, decidedBy, decidedAt, note, recipe | null, problem }] }
 //                                           ready=false (and no drafts) while the table is not in the database yet: never an error.
+//                                           + usage: { ready, events, ordering, weak: [{ section, variant, kept, undone, replaced, n, score }] }
 //   POST { id, action: "approve"|"reject", note? }   → { draft }   Super Admin only (settings.manage). Approve needs a recipe that passes.
 //   POST { action: "draft", need, group?, trade? }   → { draft }   asks the AI for one recipe and files it as "new" (20 an hour).
 // Round 1: "approved" is recorded; offering an approved recipe to every shop is round 2.
@@ -13,6 +14,7 @@ import { rateLimited, sameOrigin } from "@/lib/api-security";
 import { geminiComplete } from "@/lib/gemini";
 import { GROUPS } from "@/lib/site-advanced-archetypes";
 import { cleanDraftOutput, draftPrompt, validateRecipe, type DraftRecipe } from "@/lib/kit-recipe";
+import { weakLooksView } from "@/lib/kit-usage-server";
 
 export const maxDuration = 60;
 
@@ -35,12 +37,13 @@ function view(x: Row) {
 export async function GET(request: Request) {
   const g = await requireAdmin(request, "content.manage"); if (!g.ok) return g.res;
   const ai = !!process.env.GEMINI_API_KEY;
-  const r = await svc<Row[]>(`kit_drafts?select=${COLS}&order=created_at.desc&limit=300`);
+  // "Weak looks" (round 2): the looks owners take back most, from kit_look_events — its own fail-soft read, never an error here.
+  const [r, usage] = await Promise.all([svc<Row[]>(`kit_drafts?select=${COLS}&order=created_at.desc&limit=300`), weakLooksView()]);
   if (!r.ok) {
-    if (tableMissing(r)) return NextResponse.json({ ready: false, ai, drafts: [] });
+    if (tableMissing(r)) return NextResponse.json({ ready: false, ai, drafts: [], usage });
     return NextResponse.json({ error: "Could not read the drafts." }, { status: 500 });
   }
-  return NextResponse.json({ ready: true, ai, drafts: (Array.isArray(r.data) ? r.data : []).map(view) });
+  return NextResponse.json({ ready: true, ai, drafts: (Array.isArray(r.data) ? r.data : []).map(view), usage });
 }
 
 export async function POST(request: Request) {

@@ -1,11 +1,12 @@
 import "server-only";
 // The designs kept for a card and the twelve to choose from (moved out of api/card/advanced so the admin "all websites to the new
 // designs" step uses the very same code, 24 Nov 2026).
-import { distinctTrio } from "@/lib/design-pick";
+import { distinctTrio, usagePick } from "@/lib/design-pick";
+import { usageOrderOn, usageScores } from "@/lib/kit-usage-server";
 import { advDesigns, rememberAdvDesign } from "@/lib/adv-designs";
 import { libraryDesigns } from "@/lib/site-advanced-ai";
 import { parseAdvanced, type AdvancedSpec } from "@/lib/site-advanced";
-import { distinctTradeHeroes, fixedSpecs, spreadSections, tradeTint } from "@/lib/site-advanced-archetypes";
+import { distinctTradeHeroes, fixedSpecs, groupOfCard, spreadSections, tradeTint } from "@/lib/site-advanced-archetypes";
 import type { Card } from "@/lib/types";
 
 type Obj = Record<string, unknown>;
@@ -26,7 +27,11 @@ export const tradeItems = async (uid: string, row: { id: string; data: Card }) =
   const tinted = tradeTint(list.map((r) => ({ r, palette: (r.spec as AdvancedSpec).palette })), row.data);
   // …and each with its own layouts: every section shared out over the designs (spreadSections), then one top each.
   // …and the first three offered clearly different (light / dark, serif / sans, airy / compact): the owner really chooses (Phase 5).
-  return distinctTrio(distinctTradeHeroes(spreadSections(list.map((r, i) => ({ ...r, spec: { ...(r.spec as AdvancedSpec), palette: tinted[i].palette } })), row.data), row.data));
+  const laid = distinctTradeHeroes(spreadSections(list.map((r, i) => ({ ...r, spec: { ...(r.spec as AdvancedSpec), palette: tinted[i].palette } })), row.data), row.data);
+  // Phase 7 (docs/kit-grows.md), only with KIT_USAGE_ORDER=1: among the library designs, looks owners keep rise and looks they undo
+  // fall — inside Phase 5's rules (finished designs first, the first three different). Off, or no events yet: exactly the order above.
+  if (!usageOrderOn()) return distinctTrio(laid);
+  return usagePick(laid, (await usageScores()).scores, groupOfCard(row.data));
 };
 
 export const seenSpecs = async (uid: string, cardId: string): Promise<AdvancedSpec[]> => (await seenItems(uid, cardId)).map((r) => r.spec as AdvancedSpec).filter(Boolean);

@@ -68,3 +68,10 @@ test("weakLooks lists what owners take back", () => {
   const s = u.scoreLooks([...ev("undone", "b", 12), ...ev("kept", "c", 12), ...ev("undone", "e", 2)]);
   assert.deepEqual(u.weakLooks(s).map((x) => x.variant), ["b"]);
 });
+
+test("a counted row (the view's n) weighs as that many events", () => {
+  const one = u.scoreLooks([...ev("kept", "a", 12), ...ev("undone", "b", 7)]);
+  const counted = u.scoreLooks([{ kind: "kept", section: "services", variant: "a", n: 12 }, { kind: "undone", section: "services", variant: "b", n: 7 }]);
+  assert.deepEqual(counted.all, one.all);
+  assert.equal(u.cleanLookEvent({ kind: "kept", section: "s", variant: "v", n: -3 }).n, undefined, "a bad count is one event");
+});
