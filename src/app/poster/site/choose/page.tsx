@@ -25,6 +25,8 @@ import { SiteCheck } from "@/components/site-check";
 import { isShubhoraSellerCard, withoutFreeCard } from "@/lib/shubhora-page";
 import type { OrderState } from "@/lib/site-order";
 import { SITE_PALETTES, fontSetFor } from "@/lib/site-style";
+import { TasteCard } from "@/components/poster/taste-questions";
+import { tasteAsked, tasteOf, type SiteTaste } from "@/lib/site-taste";
 
 /** A small colour chip per tile (owner, 16 Nov 2026: "ek nazar me farak dikhe"): the design's page and accent colours and its heading face. */
 type Swatch = { bg: string; fg: string; accent: string; font: string };
@@ -62,6 +64,18 @@ export default function ChooseDesignPage() {
   const [showAll, setShowAll] = useState(false);
   useEffect(() => { try { if (new URLSearchParams(window.location.search).get("all") === "1") setShowAll(true); } catch { /* */ } }, []);
   const [tick, setTick] = useState(0);
+  // The first-time two questions (lib/site-taste.ts): shown by themselves once, to an owner never asked; reopened with ?taste=1
+  // (Edit → Design → "Style & tone"). Answering re-orders the designs offered — it never changes the design on the website.
+  const [tasteOpen, setTasteOpen] = useState<null | boolean>(null);   // null = follow "never asked"
+  useEffect(() => { try { if (new URLSearchParams(window.location.search).get("taste") === "1") setTasteOpen(true); } catch { /* */ } }, []);
+  async function tasteSaved(taste: SiteTaste) {
+    if (!savedCard?.site) return;
+    setCard({ ...savedCard, site: { ...savedCard.site, taste } });
+    const r = await api<{ designs?: Design[] }>("/api/card/advanced", { method: "POST", json: { cardId: savedCard.id, more: true } }).catch(() => null);
+    const all = r?.ok && r.data.designs?.length ? r.data.designs : null;
+    if (all) { const fixed = all.filter((d) => String(d.spec?.seed ?? "").includes("|fix:")); setDesigns(fixed.length >= 12 ? fixed.slice(0, 12) : [...fixed, ...all.filter((d) => !fixed.includes(d))].slice(0, 12)); }
+    if (taste.style) { setPick(""); setShowAll(true); setMsg(T("The designs are now in the order that suits your style. Your website's design has not changed.", "Designs अब आपकी पसंद के क्रम में हैं। आपकी website का design नहीं बदला है।")); }
+  }
 
   useEffect(() => { (async () => {
     if (!(await isLoggedIn())) { router.replace("/login?next=/poster/site/choose"); return; }
@@ -224,6 +238,8 @@ export default function ChooseDesignPage() {
         <h1 className="text-2xl font-extrabold tracking-tight">{T("Your website is ready", "आपकी website तैयार है")}</h1>
         <p className="mt-1 text-sm text-muted">{T("Three small steps. You can come back and change any of them later.", "तीन छोटे steps। बाद में कभी भी वापस आकर बदल सकते हैं।")}</p>
       </div>
+
+      {(tasteOpen ?? !tasteAsked(card.site)) && <TasteCard hi={hi} cardId={savedCard?.id} initial={tasteOf(card.site)} onSaved={tasteSaved} onClose={() => setTasteOpen(false)} />}
 
       <section className={box}>
         {!showAll && (() => {

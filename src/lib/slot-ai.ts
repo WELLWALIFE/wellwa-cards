@@ -3,6 +3,7 @@
 // owner keeps one with ✓. It never touches another slot, the layout or the shop's data, and it never invents a number: a version with a
 // number the owner's own words do not have is dropped. Pure module (the route and the tests use it).
 import { slotDef, slotKey } from "./site-slots";
+import { toneLine } from "./site-taste";
 
 export type SlotAiAsk = {
   slot: string;
@@ -15,6 +16,8 @@ export type SlotAiAsk = {
   company?: string;
   trade?: string;
   city?: string;
+  /** The voice the owner chose in the first-time questions (site.taste.tone, lib/site-taste.ts); the ask of the moment still leads. */
+  tone?: string;
 };
 
 /** The quick asks the editor offers as chips. */
@@ -43,6 +46,7 @@ export function slotAiPrompt(a: SlotAiAsk): { system: string; user: string; max:
     `Page language: ${a.lang === "hi" ? "Hindi (write Hindi unless asked otherwise)" : "English (write English unless asked otherwise)"}`,
     `Original: ${a.words || "(empty — write a first version from the business details)"}`,
     `The owner wants: ${a.ask}`,
+    ...(toneLine(a.tone) ? [toneLine(a.tone)] : []),
   ].join("\n");
   return { system, user, max };
 }

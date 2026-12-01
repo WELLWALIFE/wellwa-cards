@@ -18,6 +18,7 @@ import type { Card, CardBlock, CardPage, ProductItem } from "@/lib/types";
 import { homeSlugOf } from "@/lib/site-advanced";
 import { bannerFocus } from "@/lib/media/photo-focus";
 import { draftsForSave } from "@/lib/site-drafts";
+import { cleanTaste } from "@/lib/site-taste";
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 const abs = (u: string) => (u.startsWith("http") ? u : `${SITE_URL}${u}`);
@@ -401,6 +402,8 @@ export type SitePatch = {
   /** The drafted sections of this website (Phase 7, docs/kit-grows.md) as the editor holds them — NOT trusted: patchSite cleans them
    *  with validateRecipe (lib/site-drafts.ts draftsForSave: anything invalid dropped, at most three). An empty list removes them. */
   drafts?: unknown[];
+  /** The first-time two questions (style, tone) as the screen sends them — NOT trusted: patchSite cleans them (lib/site-taste.ts cleanTaste). */
+  taste?: unknown;
 };
 /** May a save put a NEW drafted section on a website? Only while one of the kit's switches is on (all off by default): the owner's
  *  "Ask AI to make one" (KIT_OWNER_DRAFTS), approved kit sections the owner picks in "More sections" (KIT_SECTIONS) or the built-in examples
@@ -467,6 +470,8 @@ export async function patchSite(userId: string, patch: SitePatch, cardId?: strin
     const drafts = draftsForSave(patch.drafts, prev.drafts, kitDraftsMayGrow());
     if (drafts.length) (site as Record<string, unknown>).drafts = drafts; else delete (site as Record<string, unknown>).drafts;
   }
+  // The two questions (style, tone): only the listed answers, stamped with the server's time. Changes no design and no words by itself.
+  if (patch.taste !== undefined) { const taste = cleanTaste(patch.taste, prev.taste); if (taste) (site as Record<string, unknown>).taste = taste; }
   const adv =(site as { advanced?: { palette?: Record<string, unknown> } & Record<string, unknown> }).advanced;
   if (patch.advancedPalette && adv && typeof adv === "object") {
     const pal = { ...(adv.palette ?? {}), key: patch.advancedPalette.key } as Record<string, unknown>;

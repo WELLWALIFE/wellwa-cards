@@ -23,6 +23,7 @@ import { bannerKeys } from "@/lib/banners-server";
 import { rateLimited } from "@/lib/api-security";
 import { restAsService, userFromRequest, stockEngineMod, posterQuota } from "@/lib/poster-server";
 import { writeCard, fillThinText, type CardBrief, type CardCopy } from "@/lib/card-ai";
+import { toneLine } from "@/lib/site-taste";
 import { textAudit, applyThinText } from "@/lib/card-text";
 import { readOwnSite, readReference } from "@/lib/reference-site";
 import { dealerEnrich, importSite, siteImportText, storeSiteMedia, type SiteImport, type StoredSite } from "@/lib/site-import";
@@ -631,6 +632,8 @@ async function runBuild(me: Me, b: Obj, step: (s: BuildStage) => void): Promise<
     ...(guide ? { guide } : {}),
     // What the public web says about this trade in this city (best effort, cached, never holds the build).
     ...(research ? { research: researchText(research) } : {}),
+    // The voice the owner chose in the first-time questions (lib/site-taste.ts): one line for the writer; nothing when it was skipped.
+    ...(toneLine((b.taste as { tone?: unknown } | undefined)?.tone) ? { voice: toneLine((b.taste as { tone?: unknown }).tone) } : {}),
   };
   // The designer AI (site-designer.ts) plans the look for THIS business — palette, fonts, hero, corners, section
   // order — beside the copy-writer. Not when a reference website sets the look. Never holds the build: slow or

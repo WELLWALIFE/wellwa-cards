@@ -91,6 +91,20 @@ the design family and its colours, the same way.
 * Round 5 ✅ (f731b2a6): ➕ under each home section opens Add section; a pages strip at the foot of the window.
 * Round 6 ✅ (96b9ba4e): each earlier version says what changed after it (no DB change). The first-time two questions move to the AI
   designer (roadmap Phase 5).
+* Round 6, the two questions ✅ (1 Dec 2026, branch booking-and-onboarding; lib/site-taste.ts, components/poster/taste-questions.tsx):
+  "How should your website look?" (Simple & clean / Bold & bright / Classic & premium) and "How should the words sound?" (Friendly /
+  Professional / Festive & local) — big chips, Hindi and English, both skippable. Asked on the build form (sent with the build and
+  with `{ first }`), else once at the top of /poster/site/choose for an owner never asked; reopened from Edit → Design → "Style & tone"
+  (`?taste=1`). Stored as `site.taste { style?, tone?, at }` through api/site/status → patchSite → `cleanTaste`.
+  Style orders the designs offered and the first pick (`stylePick` in lib/design-pick.ts: finished "|fix:" designs first, the best fit
+  leads the library, the first three still clearly different, weak-usage designs last, `firstFree` unchanged); it never changes the
+  design a website wears. Tone is one line (`toneLine`) in the build's copy prompt, the Premium copy prompt and 🪄 slot-ai; words
+  already on a website are not rewritten. A skipped question changes nothing. No switch (only the owner's own answer acts), no SQL.
+  Not checked signed in, and no AI call was run.
+* The booking button (same branch; lib/book-action.ts, site-adv/book-time.tsx): the tap asks api/book/<username> once and opens the
+  sheet only when a free hour is offered; otherwise the same button opens WhatsApp with "I'd like to book <service> — which time
+  suits?", else a call. `NEXT_PUBLIC_BOOK_OWNER_OFF=1` (off by default) also respects the owner's "no bookings" / "on leave until"
+  from AI Training.
 * Drafted sections (Phase 7 round 2, docs/kit-grows.md): `preview-bar` rows `draft:<n>` (with `tag`) give a `data-draft` section a
   "New" tag, ↑ ↓ and 👁 — no ✏️, no 🎨; `preview-text` / `preview-ai` carry `lang` so `draft.<n>.title` / `.lede` are typed in the
   language on show; "More sections" and "Ask AI to make one" sit above the Add-section sheet.

@@ -32,6 +32,7 @@ import {
   type AdvancedSpec, type SectionKey,
 } from "@/lib/site-advanced";
 import { PALETTE_KEYS } from "@/lib/site-style";
+import { tasteOf, toneLine } from "@/lib/site-taste";
 import {
   TRADE_GROUP, allowedByFit, archetypeSpec, candidatesFor, describeArchetype, distinctLook, diversify, groupInfo, groupOf, guardByFit, pickArchetype, specFromSeed, type Fit,
 } from "@/lib/site-advanced-archetypes";
@@ -437,7 +438,7 @@ Services: ${s.services.names.join(" | ") || "(none)"}
 ${owner}
 Current headline: ${JSON.stringify(s.hero.headline)}   Current line: ${JSON.stringify(s.hero.sub)}
 Current about text: ${JSON.stringify(s.about.text.slice(0, 1800))}
-${wish ? `The owner asked for: "${wish}" (tone only)\n` : ""}
+${wish ? `The owner asked for: "${wish}" (tone only)\n` : ""}${toneLine(tasteOf(card.site).tone) ? `${toneLine(tasteOf(card.site).tone)}\n` : ""}
 WHAT THE REVIEW FOUND
 ${critique.items.filter((i) => i.area === "hero" || i.area === "copy").map((i) => `- ${i.en}`).join("\n") || "- the words are generic"}
 
