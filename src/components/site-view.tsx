@@ -546,7 +546,11 @@ function SiteViewInner({ card: cardIn, qr, brand, shareUrl, free = false, initia
   // `active` is the page on screen and `go` opens another (address pushed); AdvancedSite stays mounted between pages, so the language
   // and the header keep their state. Memoised: a new spec object each render would restart the advanced page's reveal observers.
   const adv = useMemo(() => activeAdvanced(card.site, card.username), [card.site, card.username]);
-  if (adv) return <AdvancedSite card={card} spec={adv} qr={qr} brand={brand} shareUrl={shareUrl} free={free} linkBase={linkBase} joinHandle={joinHandle} nudge={nudge} shubhora={shubhora} initialLang={initialLang} page={active} updates={showUpdates ? updates : []} goto={(slug) => { go(slug); window.scrollTo({ top: 0, behavior: "instant" }); }} hrefFor={hrefFor} />;
+  // The hidden Shubhora page ("Know more" on the Shubhora strip → /shubhora) is not one of the advanced website's pages: the advanced
+  // renderer knows only the live pages and drew the HOME page for that address (owner, 1 Dec 2026: "know more se same website open ho
+  // rahi hai"). That one address is drawn by the basic page below, as it is on a basic website.
+  const shubhoraHidden = active === "shubhora" && card.pages.some((p) => p.slug === "shubhora" && p.hidden);
+  if (adv && !shubhoraHidden) return <AdvancedSite card={card} spec={adv} qr={qr} brand={brand} shareUrl={shareUrl} free={free} linkBase={linkBase} joinHandle={joinHandle} nudge={nudge} shubhora={shubhora} initialLang={initialLang} page={active} updates={showUpdates ? updates : []} goto={(slug) => { go(slug); window.scrollTo({ top: 0, behavior: "instant" }); }} hrefFor={hrefFor} />;
 
   return (
     <TranslateCtx.Provider value={t}><UiHiCtx.Provider value={hiLang || hiNow}><LayoutCtx.Provider value={card.site?.style?.layouts}><BlueprintCtx.Provider value={bp}><SlotCtx.Provider value={slots}>

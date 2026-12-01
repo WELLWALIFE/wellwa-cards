@@ -1979,8 +1979,30 @@ let sockGen = 0;
 let pair = { phone: null, code: null, error: null, asked: false, at: 0 };
 const PAIR_QR_MS = 180_000; // while a code is out, the socket waits 3 min per round instead of 20 s (time to type it)
 
+/** The WhatsApp Web version this socket says it is. WhatsApp refuses a version it has retired with 405 before any QR or link code
+ *  is made (1 Dec 2026: every socket closed with 405 — 21,000 times in a morning; linked numbers reconnected only now and then,
+ *  no QR and no code for a new one). The version built into the library ages, so the current one is read from WhatsApp Web itself,
+ *  kept for six hours, and the library's own is the fallback when that read fails. Tried on the server: built-in 3 of 3 → 405,
+ *  current 3 of 3 → QR. */
+let waVersion = { v: null, at: 0 };
+async function currentWaVersion(force = false) {
+  if (!force && waVersion.v && Date.now() - waVersion.at < 6 * 3600_000) return waVersion.v;
+  try {
+    const r = await Promise.race([baileys.fetchLatestWaWebVersion({}), new Promise((res) => setTimeout(() => res(null), 8000))]);
+    if (Array.isArray(r?.version) && r.version.length === 3 && r.version.every((n) => Number.isInteger(n))) {
+      if (String(waVersion.v) !== String(r.version)) console.log("[wa] WhatsApp Web version", r.version.join("."));
+      waVersion = { v: r.version, at: Date.now() };
+    }
+  } catch { /* keep the one we have */ }
+  return waVersion.v;
+}
+/** How many times in a row WhatsApp refused the socket with 405: the wait before the next try grows with it (2.5 s → 60 s), so a
+ *  refused number is not knocked on every two seconds all day. */
+let refused405 = 0;
+
 async function startWhatsApp() {
   const gen = ++sockGen;
+  const version = await currentWaVersion(refused405 > 0 && refused405 % 5 === 0);
   const authDir = path.join(DATA_DIR, "auth");
   const { state: authState, saveCreds } = await useMultiFileAuthState(authDir);
   // A code that was asked for but never typed leaves a half-filled login (a number, no linked account): start clean,
@@ -1989,6 +2011,7 @@ async function startWhatsApp() {
   sock = makeWASocket({
     auth: authState,
     logger: pino({ level: "silent" }),
+    ...(version ? { version } : {}),
     ...(pair.phone ? { qrTimeout: PAIR_QR_MS } : {}),
     // The name the customer's phone shows under WhatsApp → Linked devices. WhatsApp stores it once, when the QR is
     // scanned: a number linked earlier keeps its old name until it is linked again; login itself never uses it.
@@ -2017,11 +2040,13 @@ async function startWhatsApp() {
     if (gen !== sockGen) return; // an old socket we replaced
     const { connection, lastDisconnect, qr } = u;
     if (qr) {
+      refused405 = 0;
       lastQr = qr; state = "awaiting_qr";
       askCode();
     }
     if (connection === "connecting" && pair.phone && !authState.creds.registered) setTimeout(askCode, 3000);
     if (connection === "open") {
+      refused405 = 0;
       state = "connected"; lastQr = null;
       pair = { phone: null, code: null, error: null, asked: false, at: 0 };
       me = sock.user ? { id: sock.user.id, name: sock.user.name ?? "" } : null;
@@ -2039,8 +2064,10 @@ async function startWhatsApp() {
         try { rmSync(authDir, { recursive: true, force: true }); } catch {}
         reconnectLater(1500);
       } else {
-        console.log("[wa] connection closed (", code, ") — reconnecting");
-        reconnectLater(2500);
+        if (code === 405) refused405++; else refused405 = 0;
+        // One line for the first refusals and then every twentieth: the log stays readable while WhatsApp says no.
+        if (code !== 405 || refused405 <= 3 || refused405 % 20 === 0) console.log("[wa] connection closed (", code, ") — reconnecting", code === 405 ? `(refused ${refused405}×)` : "");
+        reconnectLater(code === 405 ? Math.min(2500 * 2 ** Math.min(refused405 - 1, 5), 60_000) : 2500);
       }
     }
   });
