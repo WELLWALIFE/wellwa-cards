@@ -16,7 +16,16 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
-## 1 Dec 2026, morning — edit bar fix LIVE (7f78e70a); Phase 7 round 2 MERGED at fc846706, NOT deployed
+## 1 Dec 2026, late morning — Phase 7 round 2 DEPLOYED (6542fc18) on the owner's yes; all its switches still off
+* Checked live after the deploy: every site in the sitemap + demo1 + jai-dev-rajwal → 200, no error page; `/preview/kit-draft` 200;
+  `/api/site/kit-sections` 401 and `/api/admin/v2/kit-drafts` 401 without sign-in; `/api/site/kit-draft` → `{ on: false }`.
+* Checked signed in (Chrome, TEST site @TestClaude, now on a Premium design): the bar shows "✏️ Edit ◀ 🎨 Look ▶"; ▶ changed the
+  banner's look, Undo brought it back, nothing saved; that Undo was recorded — Kit inbox → Weak looks says "1 look events read"
+  (one TEST event in kit_look_events).
+* NOT checked: an AI draft (Kit inbox "Ask the AI" — left for the owner, it calls the AI), so the draft bench on the server's
+  browser has not run yet; "More sections" in the editor (needs an approved draft and KIT_SECTIONS=1).
+
+## 1 Dec 2026, morning — edit bar fix LIVE (7f78e70a); Phase 7 round 2 MERGED at fc846706 (deployed later that morning, see above)
 * Live: the on-page edit bar is drawn at its on-screen size whatever the window's scale (owner: "black patti me icon clear nahi
   hai") — "✏️ Edit ▲ ▼ 👁 Hide ◀ 🎨 Look ▶". Checked signed in on the TEST site (Chrome, @TestClaude): move, hide, show, typing in
   place, 🪄, ➕, pages strip, Undo; Super Admin → Kit inbox and Website quality open; migration 0103 is applied (owner ran it).
