@@ -281,11 +281,21 @@ function PreviewInner() {
   useEffect(() => {
     if (!tap || asCard || !card) return;
     const key = storageKey();
-    const btn = "font:600 26px/1 system-ui,sans-serif;padding:12px 20px;border:0;background:transparent;color:#fff;cursor:pointer;min-width:64px";
+    // The bar is drawn at its on-screen size and scaled back up by how much the editor shrinks this window (owner, 1 Dec 2026: "edit
+    // wali black patti me icon clear nahi hai" — in the Computer view the window is drawn at about half size, and the thin ‹ › and the
+    // small emoji could not be read). `--pv-k` = 1 / the window's scale; plain bold arrows and words instead of thin glyphs.
+    const btn = "font:700 15px/1 system-ui,sans-serif;height:40px;padding:0 13px;border:0;background:transparent;color:#fff;cursor:pointer;min-width:42px;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap";
+    const fit = () => {
+      let k = 1;
+      try { const f = window.frameElement as HTMLElement | null; const w = f?.getBoundingClientRect().width ?? 0; if (f && w > 0 && f.offsetWidth > 0) k = f.offsetWidth / w; } catch { /* another origin: drawn as it is */ }
+      document.documentElement.style.setProperty("--pv-k", String(Math.min(3, Math.max(1, Math.round(k * 100) / 100))));
+    };
+    fit();
+    const fitTimer = window.setInterval(fit, 1500);
     // Small, and only on the section the pointer is over (final review, 24 Nov 2026): the website stays in view. Always shown on touch.
     if (!document.getElementById("pv-chip-css")) {
       const st = document.createElement("style"); st.id = "pv-chip-css";
-      st.textContent = "[data-pv-chip]{opacity:0;transition:opacity .15s}section:hover>[data-pv-chip],header:hover>[data-pv-chip],footer:hover>[data-pv-chip],[data-pv-chip]:focus-within{opacity:1}@media (hover:none){[data-pv-chip]{opacity:1}}[data-pv-chip] button:disabled{opacity:.35;cursor:default}[data-pv-chip] button+button{border-left:1px solid rgba(255,255,255,.22)}";
+      st.textContent = "[data-pv-chip]{opacity:0;transition:opacity .15s}section:hover>[data-pv-chip],header:hover>[data-pv-chip],footer:hover>[data-pv-chip],[data-pv-chip]:focus-within{opacity:1}@media (hover:none){[data-pv-chip]{opacity:1}}[data-pv-chip] button:disabled{opacity:.35;cursor:default}[data-pv-chip] button+button,[data-pv-chip] span+button{border-left:1px solid rgba(255,255,255,.3)}[data-pv-chip] button:not(:disabled):hover{background:rgba(255,255,255,.16)}[data-pv-bar]{transform:scale(var(--pv-k,1));transform-origin:top right}[data-pv-add]{transform:translateX(-50%) scale(var(--pv-k,1));transform-origin:center}";
       document.head.appendChild(st);
     }
     const act = (id: string, a: "up" | "down" | "hide" | "show" | "look+" | "look-") => { try { window.parent.postMessage({ type: "preview-act", key, id, act: a }, window.location.origin); } catch { /* ignore */ } };
@@ -306,7 +316,8 @@ function PreviewInner() {
         const item = bar?.items.get(`blk:${blk}`) ?? bar?.items.get(`hk:${hk}`) ?? bar?.items.get(`sec:${wsec}`);
         const box = document.createElement("div");
         box.dataset.pvChip = "1"; box.setAttribute("role", "toolbar"); box.setAttribute("aria-label", "Section");
-        box.style.cssText = "position:absolute;top:18px;right:18px;z-index:60;display:flex;border-radius:999px;background:rgba(18,20,74,.92);box-shadow:0 6px 18px rgba(0,0,0,.2);overflow:hidden";
+        box.dataset.pvBar = "1";
+        box.style.cssText = "position:absolute;top:18px;right:18px;z-index:60;display:flex;align-items:center;border-radius:12px;background:#12144a;box-shadow:0 6px 18px rgba(0,0,0,.3);overflow:hidden";
         const mk = (label: string, title: string, on: (() => void) | null) => {
           const b = document.createElement("button");
           b.type = "button"; b.textContent = label; b.title = title; b.setAttribute("aria-label", title); b.style.cssText = btn;
@@ -318,23 +329,26 @@ function PreviewInner() {
           tellEdit(key, { ...(el.tagName === "FOOTER" ? { kind: "footer" } : isTop ? { kind: "hero" } : blk ? { kind: "block", blockId: blk } : { kind: "text", text: head }), ...(sec ? { sec } : {}) });
         });
         if (item) {
-          mk("↑", "Move up / ऊपर", item.up ? () => act(item.id, "up") : null);
-          mk("↓", "Move down / नीचे", item.down ? () => act(item.id, "down") : null);
-          if (item.hide) mk("👁", "Hide / छिपाएँ", () => act(item.id, "hide"));
+          mk("▲", "Move up / ऊपर", item.up ? () => act(item.id, "up") : null);
+          mk("▼", "Move down / नीचे", item.down ? () => act(item.id, "down") : null);
+          if (item.hide) mk("👁 Hide", "Hide / छिपाएँ", () => act(item.id, "hide"));
         }
         // Round 4: ‹ 🎨 › — the previous / next look of this part, drawn at once (Undo brings the old one back).
         const part = el.tagName === "HEADER" ? "header" : el.dataset.sec ?? "";
         const look = part ? bar?.items.get(`part:${part}`) : undefined;
         if (look?.looks) {
-          mk("‹", "Previous look / पिछला रूप", () => act(look.id, "look-"));
-          mk("🎨 ›", "Next look / अगला रूप", () => act(look.id, "look+"));
+          mk("◀", "Previous look / पिछला रूप", () => act(look.id, "look-"));
+          const tag = document.createElement("span");
+          tag.textContent = "🎨 Look"; tag.style.cssText = "font:700 14px/1 system-ui,sans-serif;color:#fff;padding:0 4px;white-space:nowrap;border-left:1px solid rgba(255,255,255,.3);height:40px;display:inline-flex;align-items:center;padding:0 10px";
+          box.appendChild(tag);
+          mk("▶", "Next look / अगला रूप", () => act(look.id, "look+"));
         }
         el.appendChild(box);
         // Round 5: ➕ under a home section — "add a section here" (the editor's own Add section opens).
         if (!el.querySelector(":scope > [data-pv-add]") && el.tagName !== "HEADER" && el.tagName !== "FOOTER" && !pageParam()) {
           const plus = document.createElement("button");
           plus.type = "button"; plus.dataset.pvAdd = "1"; plus.dataset.pvChip = "1"; plus.textContent = "➕"; plus.title = "Add a section here / यहाँ नया हिस्सा";
-          plus.style.cssText = "position:absolute;left:50%;bottom:-30px;transform:translateX(-50%);z-index:61;font:600 28px/1 system-ui,sans-serif;width:60px;height:60px;border-radius:999px;border:3px solid #fff;background:#12144a;color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.25);cursor:pointer";
+          plus.textContent = "+"; plus.style.cssText = "position:absolute;left:50%;bottom:-18px;z-index:61;font:700 24px/1 system-ui,sans-serif;width:36px;height:36px;border-radius:999px;border:2px solid #fff;background:#12144a;color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.25);cursor:pointer;display:grid;place-items:center;padding:0";
           plus.onclick = (e) => { e.preventDefault(); e.stopPropagation(); try { window.parent.postMessage({ type: "preview-add", key, after: blk || hk || el.dataset.sec || "" }, window.location.origin); } catch { /* ignore */ } };
           el.appendChild(plus);
         }
@@ -383,7 +397,7 @@ function PreviewInner() {
     mo.observe(document.body, { childList: true, subtree: true });
     // The bars stay through a re-render (they went for a moment after every change, owner's live check 25 Oct 2026); a new `bar` (the
     // order changed, a section hidden) redraws them with the new state.
-    return () => { clearTimeout(t); clearTimeout(tm); mo.disconnect(); document.querySelectorAll("[data-pv-chip]").forEach((x) => x.remove()); document.getElementById("pv-hidden")?.remove(); document.getElementById("pv-pages")?.remove(); };
+    return () => { clearInterval(fitTimer); clearTimeout(t); clearTimeout(tm); mo.disconnect(); document.querySelectorAll("[data-pv-chip]").forEach((x) => x.remove()); document.getElementById("pv-hidden")?.remove(); document.getElementById("pv-pages")?.remove(); };
   }, [tap, asCard, card, bar]);
 
   if (card === undefined) return null;
