@@ -19,6 +19,7 @@ import { homeSlugOf } from "@/lib/site-advanced";
 import { bannerFocus } from "@/lib/media/photo-focus";
 import { draftsForSave } from "@/lib/site-drafts";
 import { cleanTaste } from "@/lib/site-taste";
+import { cleanBooking } from "@/lib/site-booking";
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 const abs = (u: string) => (u.startsWith("http") ? u : `${SITE_URL}${u}`);
@@ -404,6 +405,9 @@ export type SitePatch = {
   drafts?: unknown[];
   /** The first-time two questions (style, tone) as the screen sends them — NOT trusted: patchSite cleans them (lib/site-taste.ts cleanTaste). */
   taste?: unknown;
+  /** The owner's booking hours as the editor sends them — NOT trusted: patchSite cleans them (lib/site-booking.ts cleanBooking).
+   *  `null`, or nothing valid in it, removes the setting (back to the default hours). */
+  booking?: unknown;
 };
 /** May a save put a NEW drafted section on a website? Only while one of the kit's switches is on (all off by default): the owner's
  *  "Ask AI to make one" (KIT_OWNER_DRAFTS), approved kit sections the owner picks in "More sections" (KIT_SECTIONS) or the built-in examples
@@ -472,6 +476,8 @@ export async function patchSite(userId: string, patch: SitePatch, cardId?: strin
   }
   // The two questions (style, tone): only the listed answers, stamped with the server's time. Changes no design and no words by itself.
   if (patch.taste !== undefined) { const taste = cleanTaste(patch.taste, prev.taste); if (taste) (site as Record<string, unknown>).taste = taste; }
+  // Booking hours: only the listed keys, in range, past closed dates dropped; nothing left = no `booking` key (the default hours).
+  if (patch.booking !== undefined) { const booking = cleanBooking(patch.booking); if (booking) (site as Record<string, unknown>).booking = booking; else delete (site as Record<string, unknown>).booking; }
   const adv =(site as { advanced?: { palette?: Record<string, unknown> } & Record<string, unknown> }).advanced;
   if (patch.advancedPalette && adv && typeof adv === "object") {
     const pal = { ...(adv.palette ?? {}), key: patch.advancedPalette.key } as Record<string, unknown>;

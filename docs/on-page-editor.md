@@ -105,6 +105,18 @@ the design family and its colours, the same way.
   sheet only when a free hour is offered; otherwise the same button opens WhatsApp with "I'd like to book <service> — which time
   suits?", else a call. `NEXT_PUBLIC_BOOK_OWNER_OFF=1` (off by default) also respects the owner's "no bookings" / "on leave until"
   from AI Training.
+* **Booking hours** (1 Dec 2026, branch `booking-hours`): the owner sets when the website's Book button takes bookings. Where:
+  editor → **Settings** tab → the row "Booking hours / बुकिंग का समय" (one-line summary under it, e.g. "Mon–Sat · 10 am – 7 pm ·
+  1 hour each") → a sheet: switch "Take bookings on the website", seven day chips, From / To (whole hours; the last booking starts
+  at "To"), each booking 30 min / 1 hour, days ahead 3 / 7 / 14 / 30, closed dates (max 30, past ones dropped on save). It goes
+  through the editor's `set({ booking })`, so Undo / Save work as for everything else; stored as `card.site.booking`
+  (`SiteBooking` in lib/types.ts) through api/site/status → patchSite → `cleanBooking` (lib/site-booking.ts).
+  **Defaults (no setting = exactly as before): every day, 9 am – 8 pm, 1 hour each, 7 days ahead, no closed dates, bookings on.**
+  api/book/<username> (GET and POST) and lib/booking-slots.ts follow it; switched off → the API answers `why: "off"` and the button
+  opens WhatsApp / a call (and is that link from the first paint, no env switch — it is the owner's own choice). A 30-minute slot
+  travels as a half hour in the same `hour` field (16.5 = 4:30 pm); a booking blocks the slot its start falls in. India time.
+  Not changed: the WhatsApp desk (bridge/shop-desk.mjs) still offers its own 9 am – 8 pm hourly slots. No SQL, no env switch.
+  Unit tests: src/lib/site-booking.test.mjs. Not checked in the signed-in editor or on a phone.
 * Drafted sections (Phase 7 round 2, docs/kit-grows.md): `preview-bar` rows `draft:<n>` (with `tag`) give a `data-draft` section a
   "New" tag, ↑ ↓ and 👁 — no ✏️, no 🎨; `preview-text` / `preview-ai` carry `lang` so `draft.<n>.title` / `.lede` are typed in the
   language on show; "More sections" and "Ask AI to make one" sit above the Add-section sheet.
