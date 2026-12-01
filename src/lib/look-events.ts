@@ -11,16 +11,16 @@
 //   …and looks tried on the way, not kept     → "replaced" for each (seen, passed over — the mild no), once
 //   "Put back as before the last Save"        → "undone" for each look that Save had put on
 // Left without saving: nothing (the website never changed). Loading, a restored version, another design: a fresh start, nothing sent.
-import { SHOWROOM_PARTS, VARIANT_IDS, wholeSections } from "./site-advanced";
+import { VARIANT_IDS, wholeSections } from "./site-advanced";
+import { DESIGN_PARTS, designKey, knownPartLook, partLook, partSection as sectionOf, type DesignKey } from "./design-parts";
 import type { LookEventKind } from "./kit-usage";
 
 export type LookSend = { kind: LookEventKind; section: string; variant: string };
 /** The looks a website wears: its design's mark and, per section (or whole-page part), the variant id. */
 export type Looks = { design: string; looks: Record<string, string> };
 
-const isShowroom = (seed: unknown) => typeof seed === "string" && /\|fix:[a-z]+-showroom\b/.test(seed);
-/** A whole-page design's part is its own "section" ("showroom.hero"): its looks share ids with the library's ("split"). */
-export const partSection = (k: string) => `showroom.${k}`;
+/** A whole-page design's part is its own "section" ("showroom.hero", "kitchen.menu"): its looks share ids with the library's ("split"). */
+export const partSection = (k: string, design: DesignKey = "showroom") => sectionOf(design, k);
 
 /** The design mark kept with an event: a finished design's id ("fix:motors-showroom"), else the library composition's name. */
 export function designMark(advanced: unknown): string {
@@ -35,12 +35,13 @@ export function looksOf(site: unknown): Looks | null {
   if (s.advancedOn === false || !s.advanced || typeof s.advanced !== "object") return null;
   const a = s.advanced as { seed?: unknown; hero?: unknown; sections?: unknown; parts?: unknown };
   const looks: Record<string, string> = {};
-  if (isShowroom(a.seed)) {
-    // The Showroom draws its whole page: only its own parts are looks (the first id of each is the one worn when none is chosen).
-    const parts = (a.parts && typeof a.parts === "object" ? a.parts : {}) as Record<string, unknown>;
-    for (const [k, ids] of Object.entries(SHOWROOM_PARTS)) looks[partSection(k)] = typeof parts[k] === "string" && parts[k] ? String(parts[k]) : ids[0];
+  const design = designKey(a.seed);
+  if (design) {
+    // A whole-page design with looks (the Showroom, the Kitchen, the Practice … lib/design-parts.ts) draws its whole page: only its
+    // own parts are looks (the first id of each is the one worn when none is chosen).
+    for (const k of Object.keys(DESIGN_PARTS[design])) looks[partSection(k, design)] = partLook(design, a.parts, k);
   } else if (!wholeSections(a.seed)) {
-    // (Another whole-page design — the Kitchen, the Practice … — draws itself and has no looks to change yet.)
+    // (A whole-page design without parts — the bridal store — draws itself and has no looks to change.)
     if (typeof a.hero === "string" && a.hero) looks.hero = a.hero;
     const sec = (a.sections && typeof a.sections === "object" ? a.sections : {}) as Record<string, unknown>;
     for (const [k, ids] of Object.entries(VARIANT_IDS)) if (k !== "hero") looks[k] = typeof sec[k] === "string" && sec[k] ? String(sec[k]) : ids[0];
@@ -50,8 +51,8 @@ export function looksOf(site: unknown): Looks | null {
 
 /** Is this a look the kit really has? (The route drops everything else: an event is never trusted from the phone.) */
 export function knownLook(section: string, variant: string): boolean {
-  const part = section.startsWith("showroom.") ? (SHOWROOM_PARTS as Record<string, readonly string[]>)[section.slice(9)] : undefined;
-  const list = part ?? (Object.prototype.hasOwnProperty.call(VARIANT_IDS, section) ? (VARIANT_IDS as Record<string, readonly string[]>)[section] : undefined);
+  if (section.includes(".")) return knownPartLook(section, variant); // "<design>.<part>": a whole-page design's own look
+  const list = Object.prototype.hasOwnProperty.call(VARIANT_IDS, section) ? (VARIANT_IDS as Record<string, readonly string[]>)[section] : undefined;
   return !!list && list.includes(variant);
 }
 

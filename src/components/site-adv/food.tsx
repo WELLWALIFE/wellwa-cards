@@ -25,6 +25,7 @@ import { Icon } from "@/components/site-icons";
 import { linkHref } from "@/components/link-icon";
 import { cleanPoints } from "@/lib/site-points";
 import { cleanBannerPhoto } from "@/lib/site-quality";
+import { partAttr } from "@/lib/design-parts";
 
 /** The spec of the Kitchen design (the fixed template "<group>-kitchen": sweets-kitchen, dining-kitchen). */
 export const isKitchen = (spec: AdvancedSpec): boolean => typeof spec.seed === "string" && /\|fix:[a-z]+-kitchen\b/.test(spec.seed);
@@ -143,7 +144,7 @@ function OpenNow({ s }: { s: S }) {
   return <span className="kt-open" data-state={o.state} data-ui=""><i aria-hidden="true" />{o.state === "open" ? s.x.ui("Open now", "अभी खुला है") : s.x.ui("Closed now", "अभी बंद है")}{o.until ? ` · ${o.until}` : ""}</span>;
 }
 
-function Hero({ s }: { s: S }) {
+function Hero({ s, look }: { s: S; look?: string }) {
   const { c, x, cat, go, hero } = s;
   const words = (<>
     {c.hm.kicker && <p className="kt-kicker" data-slot="hero.kicker">{x.t(c.hm.kicker)}</p>}
@@ -155,10 +156,12 @@ function Hero({ s }: { s: S }) {
     </div>
     <OpenNow s={s} />
   </>);
-  if (!hero) return <section data-sec="hero" className="kt-hero kt-hero-plain"><div className="kt-wrap kt-hero-txt">{words}</div></section>;
+  // The owner's look of the banner (lib/design-parts.ts, kitchen.hero): none = the words on the full photo; "split" = the photo in a
+  // frame beside the words; "type" = large centred words under a small round photo. With no photo the words stand alone.
+  if (!hero) return <section data-sec="hero" className="kt-hero kt-hero-plain" data-flat={look}><div className="kt-wrap kt-hero-txt">{words}</div></section>;
   return (
-    <section data-sec="hero" className="kt-hero">
-      <div className="kt-hero-pic"><Photo src={hero} alt="" slot="hero.photo" eager priority sizes="100vw" /></div>
+    <section data-sec="hero" className="kt-hero" data-look={look}>
+      <div className="kt-hero-pic"><Photo src={hero} alt="" slot="hero.photo" eager priority sizes={look === "type" ? "200px" : look === "split" ? "(min-width:900px) 580px, 100vw" : "100vw"} /></div>
       <div className="kt-wrap kt-hero-txt">{words}</div>
     </section>
   );
@@ -227,7 +230,7 @@ function Signature({ s }: { s: S }) {
 }
 
 /** The whole menu as a printed card: name, a dotted line, the price; tabs when the owner sorted items into kinds. */
-function Menu({ s }: { s: S }) {
+function Menu({ s, look }: { s: S; look?: string }) {
   const { x, c, cat, go, dishes } = s;
   const kindsOf = useMemo(() => {
     const m = new Map<string, number>();
@@ -243,7 +246,7 @@ function Menu({ s }: { s: S }) {
   const shown = (tab ? dishes.filter((d) => kindOf(d) === tab) : dishes).slice(0, 14);
   const priced = dishes.some((d) => (d.item.price ?? d.item.mrp ?? "").trim());
   return (
-    <section data-sec="services" className="kt-sec kt-menu-sec" id="kt-menu">
+    <section data-sec="services" className="kt-sec kt-menu-sec" id="kt-menu" data-look={look}>
       <div className="kt-wrap kt-narrow">
         <div className="kt-card">
           <h2 className="kt-h2 kt-c" data-slot="services.title">{x.t(c.offerings?.title || "") || (priced ? x.ui("Menu & prices", "मेन्यू और दाम") : x.ui("The menu", "मेन्यू"))}</h2>
@@ -394,10 +397,10 @@ function Talk({ s }: { s: S }) {
 function Home({ s, parts }: { s: S; parts: ShowroomParts }) {
   const hide = new Set(parts.hide ?? []);
   const draw: Partial<Record<ShowroomSection, ReactNode>> = {
-    order: <Order s={s} />, signature: <Signature s={s} />, menu: <Menu s={s} />, kitchen: <KitchenPhotos s={s} />, about: <About s={s} />,
+    order: <Order s={s} />, signature: <Signature s={s} />, menu: <Menu s={s} look={partAttr("kitchen", parts, "menu")} />, kitchen: <KitchenPhotos s={s} />, about: <About s={s} />,
     reviews: <Reviews s={s} />, visit: <Visit s={s} />, faq: <Faq s={s} />, talk: <Talk s={s} />,
   };
-  return (<><Hero s={s} />{showroomOrder(parts, FOOD_SECTIONS).filter((k) => !hide.has(k)).map((k) => <Fragment key={k}><div data-wsec={k} style={{ display: "contents" }}>{draw[k]}</div></Fragment>)}</>);
+  return (<><Hero s={s} look={partAttr("kitchen", parts, "hero")} />{showroomOrder(parts, FOOD_SECTIONS).filter((k) => !hide.has(k)).map((k) => <Fragment key={k}><div data-wsec={k} style={{ display: "contents" }}>{draw[k]}</div></Fragment>)}</>);
 }
 
 export function KitchenSite(props: Props) {
@@ -561,6 +564,45 @@ export const KITCHEN_CSS = `
 .kt-ft-bottom{margin-top:28px;padding-top:18px;border-top:1px solid rgba(255,255,255,.15);font-size:14px;opacity:.75}
 .kt-float{position:fixed;right:16px;bottom:16px;z-index:45;display:inline-flex;align-items:center;gap:8px;min-height:52px;padding:0 20px 0 16px;border-radius:999px;background:var(--acc);color:#fff;font-weight:700;box-shadow:0 10px 26px rgba(120,30,5,.35)}
 .kt-inner{padding:28px 0 40px}
+/* The owner's looks (lib/design-parts.ts): the banner "split" / "type", the menu "board" / "tiles". No attribute = the first look. */
+.kt-hero[data-look=split],.kt-hero[data-look=type]{min-height:0;background:var(--paper);color:var(--ink);border-bottom:1px solid var(--ln)}
+.kt-hero[data-look=split] .kt-hero-pic,.kt-hero[data-look=type] .kt-hero-pic{position:relative;inset:auto;overflow:hidden}
+.kt-hero[data-look=split] .kt-hero-pic::after,.kt-hero[data-look=type] .kt-hero-pic::after{display:none}
+.kt-hero[data-look=split] .kt-btn-line,.kt-hero[data-look=type] .kt-btn-line{color:var(--ink);border-color:var(--ink)}
+.kt-hero[data-look=split] .kt-open,.kt-hero[data-look=type] .kt-open{background:#efe4d2;color:var(--ink)}
+.kt-hero[data-look=split] .kt-kicker,.kt-hero[data-look=type] .kt-kicker{color:var(--acc);opacity:1}
+.kt-hero[data-look=split]{display:grid;padding-top:16px}
+.kt-hero[data-look=split] .kt-hero-pic{margin:0 16px;border-radius:calc(var(--r) + 6px);aspect-ratio:4/3}
+.kt-hero[data-look=split] .kt-hero-txt{padding-top:28px;padding-bottom:44px}
+@media(min-width:900px){.kt-hero[data-look=split]{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:48px;padding:48px max(20px,calc((100% - 1160px)/2 + 20px))}.kt-hero[data-look=split] .kt-hero-pic{order:2;margin:0;aspect-ratio:4/5;max-height:600px}.kt-hero[data-look=split] .kt-hero-txt{padding:0;margin:0;max-width:none}}
+.kt-hero[data-look=type]{display:block;padding-top:36px;text-align:center}
+.kt-hero[data-look=type] .kt-hero-pic{width:min(46vw,200px);aspect-ratio:1;margin:0 auto;border-radius:999px;border:6px solid var(--bg);box-shadow:0 0 0 1px var(--ln)}
+.kt-hero[data-look=type] .kt-hero-txt{padding-top:24px;padding-bottom:52px}
+.kt-hero[data-look=type] .kt-h1{margin:0 auto;font-size:clamp(40px,9vw,88px)}
+.kt-hero[data-look=type] .kt-lede{margin:16px auto 0}
+.kt-hero[data-look=type] .kt-hero-btns{justify-content:center}
+.kt-hero-plain[data-flat=split] .kt-hero-txt{text-align:left}
+.kt-hero-plain[data-flat=split] .kt-h1,.kt-hero-plain[data-flat=split] .kt-lede{margin-left:0}
+.kt-hero-plain[data-flat=split] .kt-hero-btns{justify-content:flex-start}
+.kt-menu-sec[data-look] .kt-narrow{max-width:1160px}
+.kt-menu-sec[data-look=board] .kt-card{background:var(--ink);color:#f6ead9;border-color:var(--ink);box-shadow:none}
+.kt-menu-sec[data-look=board] .kt-card::before{border-color:rgba(255,255,255,.22)}
+.kt-menu-sec[data-look=board] .kt-row{border-color:rgba(255,255,255,.14)}
+.kt-menu-sec[data-look=board] .kt-row-price{color:#ffd9a0}
+.kt-menu-sec[data-look=board] .kt-row-price s,.kt-menu-sec[data-look=board] .kt-row-line{color:rgba(246,234,217,.75)}
+.kt-menu-sec[data-look=board] .kt-dots{border-color:rgba(255,255,255,.3)}
+.kt-menu-sec[data-look=board] .kt-tabs button{background:transparent;border-color:rgba(255,255,255,.3)}
+.kt-menu-sec[data-look=board] .kt-tabs button[aria-selected=true]{background:var(--paper);color:var(--ink);border-color:var(--paper)}
+@media(min-width:900px){.kt-menu-sec[data-look=board] .kt-rows{columns:2;column-gap:56px}.kt-menu-sec[data-look=board] .kt-row{break-inside:avoid}}
+.kt-menu-sec[data-look=tiles] .kt-card{background:none;border:0;box-shadow:none;padding:0}
+.kt-menu-sec[data-look=tiles] .kt-card::before{display:none}
+.kt-menu-sec[data-look=tiles] .kt-c{text-align:left}
+.kt-menu-sec[data-look=tiles] .kt-rows{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -20px;padding:4px 20px 14px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+.kt-menu-sec[data-look=tiles] .kt-row,.kt-menu-sec[data-look=tiles] .kt-row:last-child{flex:0 0 min(72vw,260px);scroll-snap-align:start;scroll-margin-left:20px;display:flex;flex-direction:column;gap:6px;padding:18px;border:1px solid var(--ln);border-radius:var(--r);background:var(--paper)}
+.kt-menu-sec[data-look=tiles] .kt-row-main{flex-direction:column;align-items:flex-start;gap:6px}
+.kt-menu-sec[data-look=tiles] .kt-dots{display:none}
+.kt-menu-sec[data-look=tiles] .kt-row-price{font-size:20px}
+.kt-menu-sec[data-look=tiles] .kt-menu-foot{justify-content:flex-start;margin-top:14px}
 @media(max-width:520px){.kt-sec{padding:48px 0}.kt-hd-cta{display:none}.kt-hero-btns .kt-btn{flex:1 1 auto}}
 @media (prefers-reduced-motion:reduce){.kt-sig-pic img,.kt-btn{transition:none}}
 `;

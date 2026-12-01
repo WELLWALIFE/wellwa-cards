@@ -18,6 +18,7 @@
 import { HomeDrafts } from "@/components/site-adv/draft-host";
 import { Fragment, useState, type ReactNode } from "react";
 import type { Card } from "@/lib/types";
+import { partAttr } from "@/lib/design-parts";
 import { PROFILE_SECTIONS, showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
 import type { SiteContent } from "@/components/site-adv/content";
 import type { AdvCtxPlus, AdvPageEntry } from "@/components/site-adv/nav";
@@ -172,13 +173,16 @@ function OpenNow({ s }: { s: S }) {
 }
 
 /** The banner: the photograph, then the name large on the deep plate, the portrait over the seam, one line, the next step. */
-function Hero({ s }: { s: S }) {
+function Hero({ s, look: chosen }: { s: S; look?: string }) {
   const { c, x, hero, portrait, person } = s;
   const head = (c.hm.headline ?? "").trim();
   const line = head && head.toLowerCase() !== c.name.trim().toLowerCase() ? head : "";
+  // The owner's look (lib/design-parts.ts, profile.hero): none = the deep plate, the photo beside it; "cover" = the words on the full
+  // photo (needs one: without a photo the first look stays); "type" = light and centred, the photo a low band on top.
+  const look = chosen === "cover" && !hero ? undefined : chosen;
   return (
-    <section data-sec="hero" className="pf-hero" data-pic={hero ? "" : undefined}>
-      {hero && <div className="pf-hero-pic"><Photo src={hero} alt={x.t(c.name)} slot="hero.photo" eager priority sizes="(min-width:900px) 55vw, 100vw" /></div>}
+    <section data-sec="hero" className="pf-hero" data-pic={hero ? "" : undefined} data-look={look}>
+      {hero && <div className="pf-hero-pic"><Photo src={hero} alt={x.t(c.name)} slot="hero.photo" eager priority sizes={look ? "100vw" : "(min-width:900px) 55vw, 100vw"} /></div>}
       <div className="pf-plate">
         <div className="pf-plate-in" data-face={portrait ? "" : undefined}>
           {portrait && (
@@ -244,12 +248,12 @@ function Reach({ s }: { s: S }) {
 }
 
 /** The work and the causes, as the owner wrote them: a numbered record, the photo when the owner gave one. */
-function Work({ s }: { s: S }) {
+function Work({ s, look }: { s: S; look?: string }) {
   const { x, c, go, cat, work, shown, who } = s;
   if (shown.length < 2) return null;
   const title = x.t(c.offerings?.title || "") || (who === "leader" || who === "person" ? x.ui("My work", "मेरा काम") : x.ui("Our work", "हमारा काम"));
   return (
-    <section data-sec="services" className="pf-sec pf-soft">
+    <section data-sec="services" className="pf-sec pf-soft pf-work-sec" data-look={look}>
       <div className="pf-wrap">
         <Head eyebrow={who === "leader" ? x.ui("On the ground", "ज़मीन पर काम") : x.ui("What we do", "हम क्या करते हैं")} title={title} slot="services.title" />
         <ol className="pf-work">
@@ -265,7 +269,7 @@ function Work({ s }: { s: S }) {
                   {price && <b className="pf-work-price" data-slot={`item.${n}.price`}>{price}</b>}
                   {x.wa && <a className="pf-ask" data-slot="contact.whatsapp" href={s.askAbout(it.item.name)} target="_blank" rel="noreferrer" onClick={() => x.track("pf-work-ask")}><Icon name="whatsapp" size={16} />{x.ui("Ask about this", "इसके बारे में पूछें")}</a>}
                 </div>
-                {pic && <a className="pf-work-pic" href={x.hrefFor(it.slug)} onClick={go(it.slug)} aria-label={x.t(it.item.name)}><Photo src={pic} alt={x.t(it.item.name)} slot={`item.${n}.photo`} sizes="(min-width:900px) 200px, 30vw" /></a>}
+                {pic && <a className="pf-work-pic" href={x.hrefFor(it.slug)} onClick={go(it.slug)} aria-label={x.t(it.item.name)}><Photo src={pic} alt={x.t(it.item.name)} slot={`item.${n}.photo`} sizes={look === "rail" ? "340px" : "(min-width:900px) 200px, 30vw"} /></a>}
               </li>
             );
           })}
@@ -455,10 +459,10 @@ function Talk({ s }: { s: S }) {
 function Home({ s, parts }: { s: S; parts: ShowroomParts }) {
   const hide = new Set(parts.hide ?? []);
   const draw: Partial<Record<ShowroomSection, ReactNode>> = {
-    "profile-reach": <Reach s={s} />, "profile-work": <Work s={s} />, "profile-news": <News s={s} />, "profile-moments": <Moments s={s} />,
+    "profile-reach": <Reach s={s} />, "profile-work": <Work s={s} look={partAttr("profile", parts, "profile-work")} />, "profile-news": <News s={s} />, "profile-moments": <Moments s={s} />,
     about: <About s={s} />, "profile-points": <Points s={s} />, reviews: <Reviews s={s} />, visit: <Visit s={s} />, faq: <Faq s={s} />, talk: <Talk s={s} />,
   };
-  return (<><Hero s={s} />{showroomOrder(parts, PROFILE_SECTIONS).filter((k) => !hide.has(k)).map((k) => <Fragment key={k}><div data-wsec={k} style={{ display: "contents" }}>{draw[k]}</div></Fragment>)}</>);
+  return (<><Hero s={s} look={partAttr("profile", parts, "hero")} />{showroomOrder(parts, PROFILE_SECTIONS).filter((k) => !hide.has(k)).map((k) => <Fragment key={k}><div data-wsec={k} style={{ display: "contents" }}>{draw[k]}</div></Fragment>)}</>);
 }
 
 export function ProfileSite(props: Props) {
@@ -654,6 +658,34 @@ export const PROFILE_CSS = `
 .pf-ft-bottom{margin-top:30px;padding-top:18px;border-top:1px solid rgba(255,255,255,.14);font-size:15px;opacity:.75}
 .pf-float{position:fixed;right:16px;bottom:16px;z-index:45;display:inline-flex;align-items:center;gap:8px;min-height:54px;padding:0 20px 0 16px;border-radius:6px;background:var(--acc);color:var(--acc-ink);font-weight:700;box-shadow:0 10px 26px rgba(0,0,0,.28),0 3px 0 rgba(0,0,0,.16)}
 .pf-inner{padding:28px 0 40px}
+/* The owner's looks (lib/design-parts.ts): the banner "cover" / "type", the work "lines" / "rail". No attribute = the first look. */
+.pf-hero[data-look=cover]{display:flex;align-items:flex-end;min-height:min(84vh,720px);overflow:hidden}
+.pf-hero[data-look=cover] .pf-hero-pic{position:absolute;inset:0;order:0;aspect-ratio:auto;max-height:none;height:100%}
+.pf-hero[data-look=cover] .pf-hero-pic::after{inset:0;width:auto;height:auto;background:linear-gradient(180deg,rgba(10,26,64,.25) 0%,rgba(10,26,64,.9) 100%)}
+.pf-hero[data-look=cover] .pf-plate{display:block;width:100%;background:none}
+.pf-hero[data-look=cover] .pf-plate-in{max-width:1160px;margin:0 auto;padding:140px 20px 44px}
+.pf-hero[data-look=cover] .pf-face{margin:0 0 20px}
+.pf-hero[data-look=type]{display:block;min-height:0;background:var(--bg);color:var(--ink)}
+.pf-hero[data-look=type] .pf-hero-pic{order:0;aspect-ratio:auto;height:clamp(150px,30vw,300px);max-height:none}
+.pf-hero[data-look=type] .pf-hero-pic::after{display:none}
+.pf-hero[data-look=type] .pf-plate{display:block;background:none}
+.pf-hero[data-look=type] .pf-plate-in,.pf-hero[data-look=type] .pf-plate-in[data-face]{display:block;max-width:1160px;margin:0 auto;padding:32px 20px 48px;text-align:center}
+.pf-hero[data-look=type] .pf-face{margin:-96px auto 16px}
+.pf-hero[data-look=type]:not([data-pic]) .pf-plate-in{padding-top:48px}
+.pf-hero[data-look=type]:not([data-pic]) .pf-face{margin-top:0}
+.pf-hero[data-look=type] .pf-kicker,.pf-hero[data-look=type] .pf-h1{color:var(--deep)}
+.pf-hero[data-look=type] .pf-h1,.pf-hero[data-look=type] .pf-line{margin-left:auto;margin-right:auto}
+.pf-hero[data-look=type] .pf-rule{margin:22px auto 18px}
+.pf-hero[data-look=type] .pf-lede{margin:10px auto 0}
+.pf-hero[data-look=type] .pf-hero-btns{justify-content:center}
+.pf-hero[data-look=type] .pf-btn-line{border-color:var(--deep);color:var(--deep)}
+.pf-hero[data-look=type] .pf-open{background:var(--soft)}
+.pf-work-sec[data-look=lines] .pf-work{grid-template-columns:minmax(0,1fr);gap:0;max-width:860px}
+.pf-work-sec[data-look=lines] .pf-work-row{padding:22px 0;background:none;border:0;border-top:2px solid var(--deep);border-radius:0}
+.pf-work-sec[data-look=lines] .pf-work-n{font-size:28px;min-width:40px;opacity:1}
+.pf-work-sec[data-look=rail] .pf-work{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -20px;padding:4px 20px 14px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+.pf-work-sec[data-look=rail] .pf-work-row,.pf-work-sec[data-look=rail] .pf-work-row[data-pic]{flex:0 0 min(80vw,340px);grid-template-columns:auto minmax(0,1fr);align-content:start;scroll-snap-align:start;scroll-margin-left:20px}
+.pf-work-sec[data-look=rail] .pf-work-pic{grid-column:1/-1;grid-row:1;aspect-ratio:16/10}
 @media(max-width:520px){.pf-sec{padding:52px 0}.pf-hd-cta{display:none}.pf-hero-btns .pf-btn,.pf-visit-btns .pf-btn{flex:1 1 auto}.pf-facts div{padding-right:18px;margin-right:18px}}
 @media (prefers-reduced-motion:reduce){.pf-news-pic img,.pf-btn,.pf-act{transition:none}}
 `;

@@ -156,6 +156,28 @@ QUALITY_SITE_URL points it at another address. Not done yet: trying the next des
   Bench (quick, home pages, 37 TEST shops): engine 100 / 100 / 100, editable 98%. Full run (inner pages) not repeated after the merge.
   Open: the owner's eye on each look; each design's own "looks" (🎨) per part; slot names the agents added outside site-slots.ts
   (order.*, quote.*, areas.*, find.*) are not in the vocabulary yet; BookTime shown without checking the owner has booking hours.
+* 1 Dec: each of the six has its own looks (🎨) ✅ — branch `looks-six-designs`. One registry, `src/lib/design-parts.ts`
+  (`DESIGN_PARTS`, keyed by the seed mark; `SHOWROOM_PARTS` is its `showroom` row, unchanged). Saved as before in
+  `site.advanced.parts[<part>] = <look id>`; `cleanParts(v, seed)` keeps only the looks of the design the seed draws. The FIRST id is
+  the look the design had, so a site that chose nothing draws exactly as before (no switch needed: only the owner's pick changes a
+  page). A look is CSS on the same markup (`data-look` on the section, under the design's own prefix): same slots, same `data-sec`,
+  each photo still once. The part key is `hero` or the section's own key (`data-wsec`), which is how ◀ 🎨 Look ▶ finds it.
+
+  | Design (mark) | Banner — `hero` | Main list |
+  |---|---|---|
+  | Kitchen (`-kitchen`) | `cover` · `split` · `type` | `menu`: `card` · `board` (dark, two columns) · `tiles` (sliding row) |
+  | Practice (`-care`) | `arch` · `cover` · `type` | `care-treat`: `rows` · `cards` · `rail` |
+  | Campus (`-campus`) | `frame` · `cover` · `type` | `campus-courses`: `cards` · `rows` (compact, small photo) · `rail` |
+  | Desk (`-desk`) | `side` · `cover` · `light` (light paper, photo as a band) | `desk-services`: `sheet` · `cards` · `rail` |
+  | Address (`-estate`) | `cover` · `split` · `type` | `estate-listings`: `feature` · `rows` (compact, small photo) · `rail` |
+  | Profile (`-profile`) | `plate` · `cover` · `type` | `profile-work`: `record` · `lines` · `rail` |
+
+  `cover` = words on the full photo, `split` = words beside the photo, `type` = big centred words with a small photo, `rail` = a
+  sliding row. With no photo the banner keeps its words-only form (Desk and Profile: `cover` falls back to the first look).
+  Editor: "Section designs" and ◀ 🎨 Look ▶ read the registry (`lookDesign` / `lookParts` in edit/page.tsx; sketches in
+  site-adv/look-sketch.tsx); look events are named `<design>.<part>` (`kitchen.menu`). Bench: six TEST shops `looks-*` wear looks
+  other than the first. A new look = its id appended in design-parts.ts + its words there + its CSS in the design's file.
+  Open: checked by types, unit tests and the bench build only — no one has looked at the new looks in a browser yet.
 
 ## Phase 7 — The kit grows by itself
 

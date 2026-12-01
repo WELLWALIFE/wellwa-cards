@@ -20,6 +20,7 @@
 import { HomeDrafts } from "@/components/site-adv/draft-host";
 import { Fragment, useState, type ReactNode } from "react";
 import type { Card } from "@/lib/types";
+import { partAttr } from "@/lib/design-parts";
 import { DESK_SECTIONS, showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
 import type { SiteContent } from "@/components/site-adv/content";
 import type { AdvCtxPlus, AdvPageEntry } from "@/components/site-adv/nav";
@@ -181,8 +182,11 @@ function OpenNow({ s }: { s: S }) {
 
 /** The banner: the job in big type on the drawing sheet, the two ways to start, and on the right the banner photo — or, when the
  *  owner has none, the direct line (the number, open now, the first hours). */
-function Hero({ s }: { s: S }) {
+function Hero({ s, look: chosen }: { s: S; look?: string }) {
   const { c, x, hero } = s;
+  // The owner's look (lib/design-parts.ts, desk.hero): none = dark sheet, the photo beside the words; "cover" = the words on the full
+  // photo (needs one: without a photo the first look stays); "light" = light paper, larger words, the photo as a wide band under them.
+  const look = chosen === "cover" && !hero ? undefined : chosen;
   const hours = (c.visit?.hours ?? []).slice(0, 2);
   const primary = s.booked ? <Book s={s} cls="dk-btn dk-btn-acc" track="dk-hero-book" />
     : s.urgent && s.call ? <CallBtn s={s} label={x.ui("Call now", "अभी कॉल करें")} cls="dk-btn dk-btn-acc" track="dk-hero-call" />
@@ -191,7 +195,7 @@ function Hero({ s }: { s: S }) {
     ? <a className="dk-btn dk-btn-line" data-slot="hero.cta2" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("dk-hero-wa")}><Icon name="whatsapp" size={18} />{x.ui("WhatsApp", "WhatsApp")}</a>
     : !s.urgent && !s.booked && x.wa && s.call ? <a className="dk-btn dk-btn-line" data-slot="hero.cta2" href={s.call} onClick={() => x.track("dk-hero-call")}><Icon name="phone" size={18} />{x.ui("Call", "कॉल करें")}</a> : null;
   const side = hero
-    ? <div className="dk-hero-pic"><Photo src={hero} alt="" slot="hero.photo" eager priority sizes="(min-width:900px) 520px, 100vw" /></div>
+    ? <div className="dk-hero-pic"><Photo src={hero} alt="" slot="hero.photo" eager priority sizes={look ? "(min-width:1180px) 1100px, 100vw" : "(min-width:900px) 520px, 100vw"} /></div>
     : s.call || hours.length ? (
       <div className="dk-line">
         <p className="dk-line-k" data-ui="">{x.ui("Direct line", "सीधा नंबर")}</p>
@@ -202,7 +206,7 @@ function Hero({ s }: { s: S }) {
       </div>
     ) : null;
   return (
-    <section data-sec="hero" className="dk-hero" data-side={side ? "" : undefined}>
+    <section data-sec="hero" className="dk-hero" data-side={side ? "" : undefined} data-look={look}>
       <div className="dk-wrap dk-hero-in">
         <div className="dk-hero-txt">
           {c.hm.kicker && <p className="dk-kicker" data-slot="hero.kicker">{x.t(c.hm.kicker)}</p>}
@@ -218,13 +222,13 @@ function Hero({ s }: { s: S }) {
 }
 
 /** The services as a rate sheet: number, name, one line, the owner's rate; a WhatsApp ask on each row. */
-function Services({ s }: { s: S }) {
+function Services({ s, look }: { s: S; look?: string }) {
   const { x, c, cat, go, jobs } = s;
   if (!jobs.length) return null;
   const shown = jobs.slice(0, 8);
   const priced = jobs.some((d) => (d.item.price ?? d.item.mrp ?? "").trim());
   return (
-    <section data-sec="services" className="dk-sec" id="dk-services">
+    <section data-sec="services" className="dk-sec dk-svc" id="dk-services" data-look={look}>
       <div className="dk-wrap">
         <Head title={x.t(c.offerings?.title || "") || (priced ? x.ui("Services and rates", "सेवाएँ और रेट") : x.ui("What we do", "हम क्या करते हैं"))} slot="services.title"
           lede={x.wa || s.call ? x.ui("Tell us the job and ask the price for yours.", "अपना काम बताइए और उसका दाम पूछिए।") : undefined} ledeSlot="services.lede" />
@@ -471,11 +475,11 @@ function Talk({ s }: { s: S }) {
 function Home({ s, parts }: { s: S; parts: ShowroomParts }) {
   const hide = new Set(parts.hide ?? []);
   const draw: Partial<Record<ShowroomSection, ReactNode>> = {
-    "desk-services": <Services s={s} />, "desk-quote": <Quote s={s} />, "desk-areas": <Areas s={s} />, "desk-steps": <Steps s={s} />,
+    "desk-services": <Services s={s} look={partAttr("desk", parts, "desk-services")} />, "desk-quote": <Quote s={s} />, "desk-areas": <Areas s={s} />, "desk-steps": <Steps s={s} />,
     "desk-why": <Why s={s} />, "desk-work": <Work s={s} />, about: <About s={s} />, reviews: <Reviews s={s} />, faq: <Faq s={s} />,
     visit: <Visit s={s} />, talk: <Talk s={s} />,
   };
-  return (<><Hero s={s} /><div className="dk-home">{showroomOrder(parts, DESK_SECTIONS).filter((k) => !hide.has(k)).map((k) => <Fragment key={k}><div data-wsec={k} style={{ display: "contents" }}>{draw[k]}</div></Fragment>)}</div></>);
+  return (<><Hero s={s} look={partAttr("desk", parts, "hero")} /><div className="dk-home">{showroomOrder(parts, DESK_SECTIONS).filter((k) => !hide.has(k)).map((k) => <Fragment key={k}><div data-wsec={k} style={{ display: "contents" }}>{draw[k]}</div></Fragment>)}</div></>);
 }
 
 export function DeskSite(props: Props) {
@@ -667,6 +671,32 @@ export const DESK_CSS = `
 .dk-ft-bottom{margin-top:28px;padding-top:18px;border-top:1px solid rgba(255,255,255,.14);font-size:15px;opacity:.7}
 .dk-float{position:fixed;right:16px;bottom:16px;z-index:45;display:inline-flex;align-items:center;gap:8px;min-height:52px;padding:0 20px 0 16px;border-radius:var(--r);background:var(--acc);color:var(--acc-ink);font-weight:700;box-shadow:0 2px 0 #b97a10,0 12px 28px rgba(17,22,29,.35)}
 .dk-inner{padding:28px 0 40px}
+/* The owner's looks (lib/design-parts.ts): the banner "cover" / "light", the services "cards" / "rail". No attribute = the first look. */
+.dk-hero[data-look=cover]{display:flex;align-items:flex-end;min-height:min(80vh,680px);background-image:none;overflow:hidden}
+.dk-hero[data-look=cover] .dk-hero-in{width:100%;grid-template-columns:minmax(0,1fr);padding-top:120px;padding-bottom:44px}
+.dk-hero[data-look=cover] .dk-hero-txt{position:relative;z-index:2}
+.dk-hero[data-look=cover] .dk-hero-pic{position:absolute;inset:0;aspect-ratio:auto;border:0;padding:0}
+.dk-hero[data-look=cover] .dk-hero-pic::before{top:0;left:0;width:100%;height:100%;border:0;background:linear-gradient(180deg,rgba(17,22,29,.35) 0%,rgba(17,22,29,.92) 100%)}
+.dk-hero[data-look=cover] .dk-hero-pic::after{display:none}
+.dk-hero[data-look=light]{background-color:var(--paper);color:var(--ink);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px)}
+.dk-hero[data-look=light] .dk-hero-in{grid-template-columns:minmax(0,1fr)}
+.dk-hero[data-look=light] .dk-kicker{color:var(--ink)}
+.dk-hero[data-look=light] .dk-h1{font-size:clamp(40px,9vw,92px);max-width:18ch}
+.dk-hero[data-look=light] .dk-sub{color:var(--mu)}
+.dk-hero[data-look=light] .dk-btn-line{color:var(--ink);border-color:var(--ink)}
+.dk-hero[data-look=light] .dk-hero-pic{aspect-ratio:16/9;max-height:520px;border-color:var(--ln);background:#fff}
+.dk-hero[data-look=light] .dk-line{color:#fff;max-width:560px}
+@media(min-width:900px){.dk-hero[data-look=light] .dk-hero-pic{aspect-ratio:21/9}}
+.dk-svc[data-look] .dk-rates{border-top:0;background:none}
+.dk-svc[data-look] .dk-rate{grid-template-columns:minmax(0,1fr) auto;align-content:start;padding:18px;border:1px solid var(--ln);border-top:3px solid var(--ink);background:var(--paper)}
+.dk-svc[data-look] .dk-rate-no,.dk-svc[data-look] .dk-rate-main{grid-column:1/-1;grid-row:auto}
+.dk-svc[data-look] .dk-rate-price{grid-column:1;grid-row:auto;align-self:center}
+.dk-svc[data-look] .dk-rate-ask{grid-column:2;grid-row:auto}
+.dk-svc[data-look=cards] .dk-rates{display:grid;gap:12px}
+@media(min-width:640px){.dk-svc[data-look=cards] .dk-rates{grid-template-columns:1fr 1fr}}
+@media(min-width:1000px){.dk-svc[data-look=cards] .dk-rates{grid-template-columns:repeat(3,1fr)}}
+.dk-svc[data-look=rail] .dk-rates{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -20px;padding:4px 20px 14px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+.dk-svc[data-look=rail] .dk-rate{flex:0 0 min(76vw,290px);scroll-snap-align:start;scroll-margin-left:20px}
 @media(max-width:520px){.dk-sec{padding:46px 0}.dk-hero-btns .dk-btn{flex:1 1 auto}.dk-quote-go .dk-btn{width:100%}}
 @media (prefers-reduced-motion:reduce){.dk-work-pic img,.dk-btn{transition:none}}
 `;

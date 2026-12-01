@@ -18,6 +18,7 @@
 import { HomeDrafts } from "@/components/site-adv/draft-host";
 import { Fragment, type ReactNode, useState } from "react";
 import type { Card } from "@/lib/types";
+import { partAttr } from "@/lib/design-parts";
 import { CAMPUS_SECTIONS, showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
 import type { SiteContent } from "@/components/site-adv/content";
 import type { AdvCtxPlus, AdvPageEntry } from "@/components/site-adv/nav";
@@ -198,11 +199,13 @@ function Footer({ s }: { s: S }) {
 /* ================= home ================= */
 
 /** The banner: the words on deep indigo, the enrolment button in sun yellow, the owner's facts under them; the photo framed beside. */
-function Hero({ s }: { s: S }) {
+function Hero({ s, look }: { s: S; look?: string }) {
   const { c, x, cat, go, hero, w } = s;
   const facts = c.facts.slice(0, 3);
+  // The owner's look (lib/design-parts.ts, campus.hero): none = the framed photo beside the words; "cover" = the words on the full
+  // photo; "type" = centred words under a small round photo (with no photo: the words, centred).
   return (
-    <section data-sec="hero" className="cp-hero" data-pic={hero ? "" : undefined}>
+    <section data-sec="hero" className="cp-hero" data-pic={hero ? "" : undefined} data-look={hero ? look : undefined} data-flat={hero ? undefined : look}>
       <div className="cp-wrap cp-hero-in">
         <div className="cp-hero-txt">
           {c.hm.kicker && <p className="cp-kicker" data-slot="hero.kicker"><i aria-hidden="true" />{x.t(c.hm.kicker)}</p>}
@@ -215,7 +218,7 @@ function Hero({ s }: { s: S }) {
           </div>
           {facts.length > 0 && <dl className="cp-facts">{facts.map((f, i) => <div key={i} data-slot={`trust.${i + 1}.item`}><dt>{x.t(f.value)}</dt><dd>{x.t(f.label)}</dd></div>)}</dl>}
         </div>
-        {hero && <div className="cp-hero-pic"><Photo src={hero} alt="" slot="hero.photo" eager priority sizes="(min-width:900px) 520px, 100vw" /></div>}
+        {hero && <div className="cp-hero-pic"><Photo src={hero} alt="" slot="hero.photo" eager priority sizes={look === "cover" ? "100vw" : look === "type" ? "190px" : "(min-width:900px) 520px, 100vw"} /></div>}
       </div>
     </section>
   );
@@ -251,13 +254,13 @@ function Start({ s }: { s: S }) {
 }
 
 /** The courses / classes / plans as cards: the fee as written, the batch timing, three points, a booking button. */
-function Courses({ s }: { s: S }) {
+function Courses({ s, look }: { s: S; look?: string }) {
   const { x, c, cat, go, shown, courses, w } = s;
   if (!shown.length) return null;
   const own = (c.offerings?.title ?? "").trim();
   const title = own && !/^(our products|what we do|हमारे प्रोडक्ट|हमारी सेवाएँ)$/i.test(own) ? x.t(own) : x.ui(...w.courses);
   return (
-    <section data-sec="services" className="cp-sec" id="cp-courses">
+    <section data-sec="services" className="cp-sec cp-courses-sec" id="cp-courses" data-look={look}>
       <div className="cp-wrap">
         <div className="cp-head">
           <h2 className="cp-h2" data-slot="services.title">{title}</h2>
@@ -477,11 +480,11 @@ function Home({ s, parts }: { s: S; parts: ShowroomParts }) {
   // The opening hours are drawn once: in Timings when it has no batch timings to show, else in Visit.
   const hoursInTimings = !hide.has("campus-timings") && s.times.length < 2 && (s.c.visit?.hours ?? []).length > 0;
   const draw: Partial<Record<ShowroomSection, ReactNode>> = {
-    "campus-start": <Start s={s} />, "campus-courses": <Courses s={s} />, "campus-timings": <Timings s={s} hours={hoursInTimings} />, "campus-join": <Join s={s} />,
+    "campus-start": <Start s={s} />, "campus-courses": <Courses s={s} look={partAttr("campus", parts, "campus-courses")} />, "campus-timings": <Timings s={s} hours={hoursInTimings} />, "campus-join": <Join s={s} />,
     "campus-place": <Place s={s} />, about: <Word s={s} />, "campus-results": <Results s={s} />, reviews: <Reviews s={s} />, visit: <Visit s={s} hours={!hoursInTimings} />,
     faq: <Faq s={s} />, talk: <Talk s={s} />,
   };
-  return (<><Hero s={s} />{showroomOrder(parts, CAMPUS_SECTIONS).filter((k) => !hide.has(k)).map((k) => <Fragment key={k}><div data-wsec={k} style={{ display: "contents" }}>{draw[k]}</div></Fragment>)}</>);
+  return (<><Hero s={s} look={partAttr("campus", parts, "hero")} />{showroomOrder(parts, CAMPUS_SECTIONS).filter((k) => !hide.has(k)).map((k) => <Fragment key={k}><div data-wsec={k} style={{ display: "contents" }}>{draw[k]}</div></Fragment>)}</>);
 }
 
 export function CampusSite(props: Props) {
@@ -672,6 +675,31 @@ export const CAMPUS_CSS = `
 .cp-float-at{position:fixed;right:16px;bottom:16px;z-index:45}
 .cp-float{display:inline-flex;align-items:center;gap:8px;min-height:52px;padding:0 20px 0 16px;border-radius:14px;border:0;background:var(--sun);color:var(--sun-ink);font-weight:800;font-size:16px;font-family:inherit;box-shadow:0 4px 0 #d9a21a,0 12px 28px rgba(18,20,90,.35)}
 .cp-inner{padding:28px 0 40px}
+/* The owner's looks (lib/design-parts.ts): the banner "cover" / "type", the courses "rows" / "rail". No attribute = the first look. */
+.cp-hero[data-look=cover]{display:flex;align-items:flex-end;min-height:min(82vh,700px);background-image:none;background-color:var(--deep)}
+.cp-hero[data-look=cover]::before{display:none}
+.cp-hero[data-look=cover] .cp-hero-in{position:static;width:100%;grid-template-columns:minmax(0,1fr);padding-top:120px;padding-bottom:44px}
+.cp-hero[data-look=cover] .cp-hero-txt{position:relative;z-index:2}
+.cp-hero[data-look=cover] .cp-hero-pic{position:absolute;inset:0;aspect-ratio:auto;max-height:none;border-radius:0}
+.cp-hero[data-look=cover] .cp-hero-pic::before{inset:0;z-index:1;border-radius:0;background:linear-gradient(180deg,rgba(18,20,90,.28) 0%,rgba(18,20,90,.9) 100%)}
+.cp-hero[data-look=cover] .cp-hero-pic>*,.cp-hero[data-look=cover] .cp-hero-pic img{border-radius:0}
+.cp-hero[data-look=type] .cp-hero-in{grid-template-columns:minmax(0,1fr);justify-items:center;gap:24px;padding-top:40px;padding-bottom:52px}
+.cp-hero[data-look=type] .cp-hero-in,.cp-hero[data-flat=type] .cp-hero-in{text-align:center}
+.cp-hero[data-look=type] .cp-hero-pic{order:-1;width:min(44vw,190px);aspect-ratio:1;max-height:none}
+.cp-hero[data-look=type] .cp-hero-pic::before{inset:8px -8px -8px 8px;border-radius:999px}
+.cp-hero[data-look=type] .cp-hero-pic>*,.cp-hero[data-look=type] .cp-hero-pic img{border-radius:999px}
+.cp-hero[data-look=type] .cp-h1{font-size:clamp(40px,9vw,84px)}
+.cp-hero[data-look=type] .cp-h1,.cp-hero[data-flat=type] .cp-h1{margin:0 auto}
+.cp-hero[data-look=type] .cp-bar,.cp-hero[data-flat=type] .cp-bar{margin:20px auto 0}
+.cp-hero[data-look=type] .cp-lede,.cp-hero[data-flat=type] .cp-lede{margin:18px auto 0}
+.cp-hero[data-look=type] .cp-hero-btns,.cp-hero[data-look=type] .cp-facts,.cp-hero[data-flat=type] .cp-hero-btns,.cp-hero[data-flat=type] .cp-facts{justify-content:center}
+.cp-courses-sec[data-look=rows] .cp-wrap{max-width:920px}
+.cp-courses-sec[data-look=rows] .cp-courses{grid-template-columns:minmax(0,1fr);gap:14px}
+.cp-courses-sec[data-look=rows] .cp-course{border-top:1px solid var(--ln);border-left:6px solid var(--ind)}
+.cp-courses-sec[data-look=rows] .cp-course-pic{aspect-ratio:5/2}
+@media(min-width:700px){.cp-courses-sec[data-look=rows] .cp-course{flex-direction:row}.cp-courses-sec[data-look=rows] .cp-course-pic{flex:0 0 240px;aspect-ratio:auto}.cp-courses-sec[data-look=rows] .cp-course-body{min-width:0}}
+.cp-courses-sec[data-look=rail] .cp-courses{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -20px;padding:4px 20px 14px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+.cp-courses-sec[data-look=rail] .cp-course{flex:0 0 min(82vw,340px);scroll-snap-align:start;scroll-margin-left:20px}
 @media(max-width:520px){.cp-sec{padding:46px 0}.cp-hd-cta{display:none}.cp-hero-btns .cp-btn{flex:1 1 auto}.cp-talk-btns .cp-btn,.cp-visit-btns .cp-btn{flex:1 1 auto}}
 @media (prefers-reduced-motion:reduce){.cp-course-pic img,.cp-btn{transition:none}}
 `;
