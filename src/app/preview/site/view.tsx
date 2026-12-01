@@ -330,7 +330,7 @@ function PreviewInner() {
           if (!on) b.disabled = true; else b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); on(); };
           box.appendChild(b);
         };
-        if (draftN) { const tag = document.createElement("span"); tag.textContent = item?.tag || "New"; tag.title = item?.label ?? ""; tag.style.cssText = "align-self:center;margin:0 6px 0 14px;padding:6px 14px;border-radius:999px;background:#ffb400;color:#12144a;font:700 22px/1 system-ui,sans-serif"; box.appendChild(tag); }
+        if (draftN) { const tag = document.createElement("span"); tag.textContent = item?.tag || "New"; tag.title = item?.label ?? ""; tag.style.cssText = "align-self:center;margin:0 6px 0 10px;padding:4px 9px;border-radius:999px;background:#ffb400;color:#12144a;font:700 13px/1 system-ui,sans-serif;white-space:nowrap"; box.appendChild(tag); }
         else mk("✏️ Edit", "Edit this section", () => {
           const head = el.querySelector("h2, h3")?.textContent?.trim() ?? "";
           tellEdit(key, { ...(el.tagName === "FOOTER" ? { kind: "footer" } : isTop ? { kind: "hero" } : blk ? { kind: "block", blockId: blk } : { kind: "text", text: head }), ...(sec ? { sec } : {}) });
