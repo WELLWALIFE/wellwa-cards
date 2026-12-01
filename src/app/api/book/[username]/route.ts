@@ -12,10 +12,10 @@ import { clientKey, rateLimited, sameOrigin } from "@/lib/api-security";
 import { restAsService } from "@/lib/poster-server";
 import { createBooking } from "@/lib/bookings-server";
 import { alertNewLead } from "@/lib/lead-in";
-import { bookDays, freeSlots, hourLabel, mobileOf, slotInstant } from "@/lib/booking-slots";
+import { bookDays, bookOwnerSwitch, firstFreeDay, freeSlots, hourLabel, mobileOf, openDays, slotInstant, type BookOwnerFacts } from "@/lib/booking-slots";
 import { fmtWhen } from "@/lib/bookings";
 
-type CardRow = { id: string; owner_id: string; active: boolean; data: { name?: string; company?: string; language?: string } };
+type CardRow = { id: string; owner_id: string; active: boolean; data: { name?: string; company?: string; language?: string } & BookOwnerFacts };
 
 async function cardOf(username: string): Promise<CardRow | null> {
   const u = username.toLowerCase().replace(/[^a-z0-9_.-]/g, "").slice(0, 40);
@@ -29,17 +29,40 @@ async function takenOn(ownerId: string, day: string): Promise<string[]> {
   const r = await restAsService<{ starts_at: string }[]>(`bookings?owner_id=eq.${ownerId}&status=eq.booked&starts_at=gte.${from}&starts_at=lte.${to}&select=starts_at`);
   return (r.data ?? []).map((b) => b.starts_at);
 }
+/** Every booked starts_at in `days` (one request), or null when the bookings table cannot be read (migration 0064 not run, or the
+ *  database did not answer) — then no booking can be saved either, so the website's button goes to WhatsApp instead. */
+async function takenIn(ownerId: string, days: string[]): Promise<string[] | null> {
+  if (!days.length) return [];
+  const from = new Date(`${days[0]}T00:00:00+05:30`).toISOString(), to = new Date(`${days[days.length - 1]}T23:59:59+05:30`).toISOString();
+  const r = await restAsService<{ starts_at: string }[]>(`bookings?owner_id=eq.${ownerId}&status=eq.booked&starts_at=gte.${from}&starts_at=lte.${to}&select=starts_at`).catch(() => null);
+  if (!r || !r.ok || !Array.isArray(r.data)) return null;
+  return r.data.map((b) => b.starts_at);
+}
+/** The days this business offers: the next days, less the owner's leave. The owner's own words (AI Training: "no bookings", "on
+ *  leave until …") are read only with NEXT_PUBLIC_BOOK_OWNER_OFF=1; null = the owner does not take bookings. */
+function daysFor(card: CardRow): string[] | null {
+  if (!bookOwnerSwitch()) return bookDays();
+  if (card.data?.botRules?.tasks?.booking === false) return null;
+  return openDays(bookDays(), card.data);
+}
 
 export async function GET(req: Request, { params }: { params: Promise<{ username: string }> }) {
   const { username } = await params;
   if (rateLimited(clientKey(req, "book-get"), 60, 10 * 60_000)) return NextResponse.json({ error: "Please try again later." }, { status: 429 });
   const card = await cardOf(username);
   if (!card) return NextResponse.json({ error: "not found" }, { status: 404 });
-  const days = bookDays();
+  // `ok: false` (`why`: "off" the owner does not take bookings · "setup" the bookings table cannot be read · "full" no hour left in
+  // the days offered) tells the page's button to open WhatsApp / a call instead of the sheet (lib/book-action.ts).
+  const no = (why: string) => NextResponse.json({ ok: false, open: false, why, days: [], day: "", free: [] }, { headers: { "cache-control": "no-store" } });
+  const days = daysFor(card);
+  if (!days || !days.length) return no("off");
+  const taken = await takenIn(card.owner_id, days);
+  if (!taken) return no("setup");
+  const first = firstFreeDay(days, taken);
+  if (!first) return no("full");
   const want = new URL(req.url).searchParams.get("day") ?? "";
-  const day = days.includes(want) ? want : days[0];
-  const free = day ? freeSlots(day, await takenOn(card.owner_id, day)) : [];
-  return NextResponse.json({ days, day, free }, { headers: { "cache-control": "no-store" } });
+  const day = days.includes(want) ? want : first;
+  return NextResponse.json({ ok: true, open: true, days, day, free: freeSlots(day, taken) }, { headers: { "cache-control": "no-store" } });
 }
 
 export async function POST(req: Request, { params }: { params: Promise<{ username: string }> }) {
@@ -58,6 +81,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ usernam
   if (!name || !phone) return NextResponse.json({ ok: false, error: "name_phone" }, { status: 400 });
   const card = await cardOf(username);
   if (!card) return NextResponse.json({ ok: false, error: "not found" }, { status: 404 });
+  // The owner's "no bookings" / leave days hold for a posted booking too (only with the switch on; without it every offered day passes).
+  if (bookOwnerSwitch() && !(daysFor(card) ?? []).includes(day)) return NextResponse.json({ ok: false, error: "closed" }, { status: 409 });
   if (!Number.isInteger(hour) || !freeSlots(day, await takenOn(card.owner_id, day)).includes(hour)) {
     return NextResponse.json({ ok: false, error: "slot_taken" }, { status: 409 });
   }
