@@ -16,6 +16,23 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
+## 1 Dec 2026, 16:20 IST — home redesign + booking hours DEPLOYED (9ef11036) on the owner's yes
+* **App home (/poster) redesigned** after a read-only look at the competitor Scalio (scalio.app; notes in docs/scalio-review.md):
+  greeting; a named card "Your website & card" (Live, the address, "Opened N times so far", Share / Copy / Open); "What do you want to
+  do today?" with four doors carrying the day's numbers (HomeActions in components/poster/home-parts.tsx); "Today's work" is one calm
+  line when nothing waits. **The view count was always 0**: lib/cloud.ts fetchMyCards read `data.views` (a stale copy) — it now reads
+  the `cards.views` column. Seen live on the owner's view of @Akhilesh488: "Opened 49 times so far", "1 waiting for you today".
+* **Booking hours**: Editor → Settings → "Booking hours" (components/poster/booking-hours.tsx, lib/site-booking.ts, `site.booking`):
+  on/off, days, from–to, 30 / 60 min, days ahead, closed dates; the booking API and BookTime follow it; nothing set = 9 am–8 pm every
+  day as before. 8 unit tests. NOT opened signed in yet. The WhatsApp desk's own booking slots (bridge/shop-desk.mjs) still ignore it.
+* Also in this deploy: a one-or-two-row timings block on an inner page gets "Ask on WhatsApp"; Tailwind reads src/ only.
+* **Local speed**: reading the project through /mnt/c had become very slow. Use the preview config **next-dev-mirror**
+  (scripts/bench/mirror.sh keeps a run-only copy in ~/wellwa-bench-mirror on the Linux disk; never edit or deploy from it). Full bench
+  there: 47 TEST shops, 554 pages, 100 / 100 / 100 (about 25 min with the bench tab kept in front); results land in the mirror's
+  work/bench/results.
+* After the deploy: all live sites 200, booking API answers, WhatsApp still connected (no 405 since the fix; old 405 lines remain in
+  the log from before).
+
 ## 1 Dec 2026, 14:50 IST — two live fixes DEPLOYED (1e893394) on the owner's yes
 * **WhatsApp link was down for everyone** (owner: "whatsapp connection ka code and bar code check kar le"). From 1 Dec WhatsApp
   refused every socket with 405 (21,000+ closes in the bridge log that morning): no QR, no link code, the four linked numbers
