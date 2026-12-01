@@ -16,6 +16,22 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
+## 1 Dec 2026, 14:50 IST — two live fixes DEPLOYED (1e893394) on the owner's yes
+* **WhatsApp link was down for everyone** (owner: "whatsapp connection ka code and bar code check kar le"). From 1 Dec WhatsApp
+  refused every socket with 405 (21,000+ closes in the bridge log that morning): no QR, no link code, the four linked numbers
+  reconnecting only now and then. Cause: the WhatsApp Web version built into Baileys 7.0.0-rc14 was retired. Fix in
+  bridge/index.mjs: `currentWaVersion()` reads the current version from WhatsApp Web (`fetchLatestWaWebVersion`, kept 6 h, library
+  default as fallback) and passes it as `version`; after a 405 the wait grows 2.5 s → 60 s and the log prints 1 line in 20.
+  Proved on the server before the fix (built-in 3/3 → 405, current 3/3 → QR) and after the deploy: the bridge restarted, all four
+  tenants "connected as …" on the first try, 0 × 405 since, `/status` connected on ports 8801–8803, and the dashboard's WhatsApp page
+  shows a QR again. NOT tried: the link CODE ("On this phone") — it needs a real phone number. If 405 ever returns, look for
+  "[wa] WhatsApp Web version" in `pm2 logs neuraledge-bridge` and consider updating the baileys package.
+* **"Know more" on the Shubhora strip** opened the same website on a Premium site (`/c/<name>/shubhora` → home): the advanced
+  renderer does not know the hidden Shubhora page. site-view.tsx now lets the basic page draw that one address. Checked live on
+  /c/aarvion/shubhora: title "Shubhora – Akhilesh", the plans page, no broken photo.
+* This deploy's local build was slow (Tailwind 37–45 s on this machine; the whole deploy took ~17 min). The local dev server still
+  times out on globals.css — the bench could not run locally today.
+
 ## 1 Dec 2026, afternoon — finishing batch DEPLOYED (8d9b5968); kit switches ON on the server
 * Owner: "जो बनानी है वो सब स्टार्ट करो और फाइनल टेस्ट भी करो … जो बटन ऑन करने हैं करो". Built by three agents, merged here:
   looks (🎨) for the six family designs (lib/design-parts.ts; Kitchen/Practice/Campus/Desk/Address/Profile: banner 3 looks + main list
