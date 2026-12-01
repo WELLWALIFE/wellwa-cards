@@ -23,10 +23,25 @@ test("looksOf: the hero and every section's variant, the first id where none is 
   assert.equal(l.looksOf(null), null);
 });
 
-test("looksOf: the Showroom's looks are its own parts; another whole-page design has none", () => {
+test("looksOf: a whole-page design's looks are its own parts; the bridal store has none", () => {
   const sr = l.looksOf({ advanced: { seed: "x|motors|u|fix:motors-showroom", hero: "split", sections: { services: S[1] }, parts: { hero: "cover", order: ["why"], hide: [] } } });
   assert.deepEqual(sr.looks, { "showroom.header": "float", "showroom.hero": "cover", "showroom.models": "feature" });
-  assert.deepEqual(l.looksOf({ advanced: { seed: "x|sweets|u|fix:sweets-kitchen", hero: "split", sections: { services: S[1] } } }).looks, {});
+  // the Kitchen: the first look of each part when none is chosen; a look of another design ("stage" is the Showroom's) is not worn
+  assert.deepEqual(l.looksOf({ advanced: { seed: "x|sweets|u|fix:sweets-kitchen", hero: "split", sections: { services: S[1] } } }).looks, { "kitchen.hero": "cover", "kitchen.menu": "card" });
+  assert.deepEqual(l.looksOf({ advanced: { seed: "x|sweets|u|fix:sweets-kitchen", parts: { hero: "stage", menu: "tiles" } } }).looks, { "kitchen.hero": "cover", "kitchen.menu": "tiles" });
+  assert.deepEqual(l.looksOf({ advanced: { seed: "x|clinic|u|fix:clinic-care", parts: { "care-treat": "rail" } } }).looks, { "care.hero": "arch", "care.care-treat": "rail" });
+  assert.deepEqual(l.looksOf({ advanced: { seed: "x|bridal|u|fix:bridal-couture-house", hero: "split", parts: { hero: "cover" } } }).looks, {});
+});
+
+test("a look of one of the six designs: tried, saved → kept + replaced; every event is one the route takes", () => {
+  const at = (parts) => l.looksOf({ advanced: { seed: "x|stay|u|fix:stay-estate", parts } });
+  const s = l.newLookSession();
+  l.lookStep(s, at({}), "load");
+  assert.deepEqual(l.lookStep(s, at({ "estate-listings": "rows" }), "edit"), []);
+  assert.deepEqual(l.lookStep(s, at({ "estate-listings": "rail" }), "edit"), []);
+  const sent = l.lookSaved(s, at({ "estate-listings": "rail" }));
+  assert.deepEqual(sent, [ev("kept", "estate.estate-listings", "rail"), ev("replaced", "estate.estate-listings", "feature"), ev("replaced", "estate.estate-listings", "rows")]);
+  for (const e of sent) assert.ok(l.knownLook(e.section, e.variant), JSON.stringify(e));
 });
 
 test("designMark: a finished design's id, else the composition's name", () => {
@@ -41,6 +56,13 @@ test("knownLook: only looks the kit has", () => {
   assert.ok(l.knownLook("showroom.models", "rail"));
   assert.ok(!l.knownLook("services", "made-up"));
   assert.ok(!l.knownLook("showroom.wheels", "rail"));
+  assert.ok(l.knownLook("kitchen.menu", "board"));
+  assert.ok(l.knownLook("care.care-treat", "cards"));
+  assert.ok(l.knownLook("profile.hero", "type"));
+  assert.ok(!l.knownLook("kitchen.hero", "stage"), "a look of another design");
+  assert.ok(!l.knownLook("kitchen.models", "rail"), "a part of another design");
+  assert.ok(!l.knownLook("store.hero", "cover"));
+  assert.ok(!l.knownLook("constructor.hero", "cover"));
   assert.ok(!l.knownLook("constructor", "name"));
   assert.ok(!l.knownLook("draft", "anything"), "drafted sections are not recorded yet");
 });

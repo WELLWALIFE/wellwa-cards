@@ -33,6 +33,9 @@ type Shop = {
    *  on a Premium page, in a whole-page design's own tokens and on the basic site (draft-host.tsx). */
   drafts?: boolean;
   longNames?: boolean; person?: string;
+  /** A whole-page design's own looks (lib/design-parts.ts), set after the spec is chosen: the shop wears looks other than the first,
+   *  so the bench draws them too. */
+  looks?: Record<string, string>;
 };
 
 const SHOPS: Shop[] = [
@@ -88,6 +91,13 @@ const SHOPS: Shop[] = [
   { id: "yoga-trainer", name: "TEST Yoga with Asha", trade: "teacher", family: "Personal brand", lang: "en", design: "premium", hard: [], products: 4, reviews: 2, person: "Asha (TEST)" },
   { id: "profile-leader", name: "TEST ग्राम पंचायत सरपंच", trade: "political", family: "Personal brand", lang: "hi", design: "fix:leader-profile", hard: ["finished design", "Hindi", "no products", "no reviews"], products: 0, reviews: 0, person: "टेस्ट सिंह" },
   { id: "profile-ngo", name: "TEST Seva Foundation", trade: "ngo", family: "Personal brand", lang: "en", design: "fix:community-profile", hard: ["finished design"], products: 0, reviews: 2 },
+  // The six whole-page designs in looks other than their first (lib/design-parts.ts): one shop each, a banner look and a list look.
+  { id: "looks-kitchen", name: "TEST Tandoor Kitchen (other looks)", trade: "restaurant", family: "Food", lang: "en", design: "fix:dining-kitchen", hard: ["finished design", "other looks"], products: 10, reviews: 3, looks: { hero: "split", menu: "tiles" } },
+  { id: "looks-care", name: "TEST Smile Dental Care (other looks)", trade: "dentist", family: "Clinic & care", lang: "en", design: "fix:clinic-care", hard: ["finished design", "other looks"], products: 6, reviews: 3, person: "Dr. Test Mehra", looks: { hero: "cover", "care-treat": "cards" } },
+  { id: "looks-campus", name: "TEST ज्ञान कोचिंग (दूसरे रूप)", trade: "coaching", family: "Learning", lang: "hi", design: "fix:coaching-campus", hard: ["finished design", "other looks", "Hindi"], products: 5, reviews: 3, looks: { hero: "type", "campus-courses": "rows" } },
+  { id: "looks-desk", name: "TEST Volt Electric Desk (other looks)", trade: "electrician", family: "Services", lang: "en", design: "fix:homeservice-desk", hard: ["finished design", "other looks"], products: 7, reviews: 3, looks: { hero: "light", "desk-services": "rail" } },
+  { id: "looks-estate", name: "TEST Green Acres Estates (other looks)", trade: "realestate", family: "Property & stay", lang: "en", design: "fix:property-estate", hard: ["finished design", "other looks"], products: 6, reviews: 3, looks: { hero: "split", "estate-listings": "rows" } },
+  { id: "looks-profile", name: "TEST Jan Seva Samiti (other looks)", trade: "ngo", family: "Personal brand", lang: "en", design: "fix:community-profile", hard: ["finished design", "other looks"], products: 4, reviews: 2, looks: { hero: "type", "profile-work": "rail" } },
 ];
 
 type Sample = { products?: { name: string; price?: string; mrp?: string; features?: string[]; photo?: string; category?: string }[] };
@@ -163,7 +173,8 @@ function build(s: Shop): Card {
     const all = fixedSpecs(card);
     const spec = all.find((x) => x.seed.includes(`|fix:${want}`)) ?? all.find((x) => x.archetype === want) ?? (want === "bridal-couture-house" || want === "motors-showroom" ? all[0] : want === "bridal-lookbook" ? all[1] : undefined);
     if (!spec) throw new Error(`${s.id}: no finished design ${want} for this card (group?)`);
-    card.site = { ...card.site!, advanced: spec, advancedOn: true } as Card["site"];
+    // The owner's looks ride on the spec as `parts`, the way the editor saves them.
+    card.site = { ...card.site!, advanced: s.looks ? { ...spec, parts: { ...(spec.parts ?? {}), ...s.looks } } : spec, advancedOn: true } as Card["site"];
   }
   // Drafted sections ride on any design: the Premium page, a whole-page design, the basic site.
   if (s.drafts) card.site = { ...card.site!, drafts: EXAMPLE_RECIPES.slice(0, 3).map((recipe) => ({ recipe })) } as Card["site"];
@@ -188,6 +199,8 @@ for (const s of SHOPS) {
     // What the renderer will really draw: the spec read back the way the page reads it (activeAdvanced → validateSpec).
     if (s.design.startsWith("fix:") && !activeAdvanced(card.site, card.username)?.seed.includes(`|fix:${s.design.slice(4)}`)) engine.push(`finished design "${s.design.slice(4)}" lost — the page falls back to the library design`);
     if (s.design !== "basic" && !activeAdvanced(card.site, card.username)) engine.push("Premium design not active");
+    // A chosen look must reach the page: read back through validateSpec → cleanParts, which keeps only the looks this design has.
+    for (const [k, v] of Object.entries(s.looks ?? {})) if ((activeAdvanced(card.site, card.username)?.parts as Record<string, unknown> | undefined)?.[k] !== v) engine.push(`look ${k}=${v} lost — the page draws the first look`);
     const notes = siteDepth(card);
     index.push({ id: s.id, name: s.name, trade: s.trade, family: s.family, lang: s.lang, design, hard: s.hard, engine, fullness: Math.max(0, 100 - 15 * notes.length), missing: notes.map((n) => n.en) });
     console.log(`ok   ${s.id.padEnd(16)} ${design}${engine.length ? `   ENGINE: ${engine.join("; ")}` : ""}   fullness ${Math.max(0, 100 - 15 * notes.length)}`);

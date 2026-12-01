@@ -19,6 +19,7 @@
 import { HomeDrafts } from "@/components/site-adv/draft-host";
 import { Fragment, type ReactNode, useState } from "react";
 import type { Card } from "@/lib/types";
+import { partAttr } from "@/lib/design-parts";
 import { ESTATE_SECTIONS, showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
 import type { SiteContent } from "@/components/site-adv/content";
 import type { AdvCtxPlus, AdvPageEntry } from "@/components/site-adv/nav";
@@ -149,7 +150,7 @@ function Footer({ s }: { s: S }) {
 
 /* ================= home ================= */
 
-function Hero({ s }: { s: S }) {
+function Hero({ s, look }: { s: S; look?: string }) {
   const { c, x, cat, go, hero } = s;
   const head = (c.hm.headline ?? "").trim();
   const showHead = !!head && head.toLowerCase() !== (c.name ?? "").trim().toLowerCase();
@@ -162,11 +163,13 @@ function Hero({ s }: { s: S }) {
       {cat && s.listings.length > 0 && <a className="ets-btn ets-btn-ghost" data-slot="hero.cta2" href={cat.href} onClick={go(cat.slug)}>{s.stay ? x.ui("See the rooms", "कमरे देखें") : x.ui("See the listings", "प्रॉपर्टी देखें")}</a>}
     </div>
   </>);
-  if (!hero) return <section data-sec="hero" className="ets-hero ets-hero-plain"><div className="ets-wrap ets-hero-txt">{words}</div></section>;
+  // The owner's look (lib/design-parts.ts, estate.hero): none = the name on the full framed photo; "split" = the photo beside the
+  // words on paper; "type" = the name large and centred, the photo a wide band under it. With no photo the words stand alone.
+  if (!hero) return <section data-sec="hero" className="ets-hero ets-hero-plain" data-flat={look}><div className="ets-wrap ets-hero-txt">{words}</div></section>;
   return (
-    <section data-sec="hero" className="ets-hero" data-pic="">
+    <section data-sec="hero" className="ets-hero" data-pic="" data-look={look}>
       <div className="ets-hero-frame">
-        <div className="ets-hero-pic"><Photo src={hero} alt="" slot="hero.photo" eager priority sizes="100vw" /></div>
+        <div className="ets-hero-pic"><Photo src={hero} alt="" slot="hero.photo" eager priority sizes={look === "split" ? "(min-width:900px) 55vw, 100vw" : "100vw"} /></div>
         <div className="ets-wrap ets-hero-txt">{words}</div>
       </div>
     </section>
@@ -200,13 +203,13 @@ function Find({ s }: { s: S }) {
 }
 
 /** The listings / rooms: the first one wide, the rest two by two — photograph, name, price and the owner's own detail rows. */
-function Listings({ s }: { s: S }) {
+function Listings({ s, look }: { s: S; look?: string }) {
   const { x, c, cat, go, shown, listings } = s;
   if (!shown.length) return null;
   const priced = shown.some((d) => (d.item.price ?? d.item.mrp ?? "").trim());
   const title = x.t(c.offerings?.title || "") || (s.stay ? (priced ? x.ui("Rooms & tariff", "कमरे और किराया") : x.ui("Our rooms", "हमारे कमरे")) : x.ui("Properties on offer", "हमारी प्रॉपर्टी"));
   return (
-    <section data-sec="services" className="ets-sec" id="ets-listings">
+    <section data-sec="services" className="ets-sec ets-listings" id="ets-listings" data-look={look}>
       <div className="ets-wrap">
         <div className="ets-head">
           <p className="ets-eyebrow" data-ui="">{s.stay ? x.ui("Stay with us", "हमारे यहाँ ठहरें") : x.ui("Listings", "लिस्टिंग")}</p>
@@ -438,10 +441,10 @@ function Talk({ s }: { s: S }) {
 function Home({ s, parts }: { s: S; parts: ShowroomParts }) {
   const hide = new Set(parts.hide ?? []);
   const draw: Partial<Record<ShowroomSection, ReactNode>> = {
-    "estate-find": <Find s={s} />, "estate-listings": <Listings s={s} />, "estate-amenities": <Amenities s={s} />, "estate-gallery": <Gallery s={s} />,
+    "estate-find": <Find s={s} />, "estate-listings": <Listings s={s} look={partAttr("estate", parts, "estate-listings")} />, "estate-amenities": <Amenities s={s} />, "estate-gallery": <Gallery s={s} />,
     about: <About s={s} />, "estate-steps": <Steps s={s} />, "estate-location": <Location s={s} />, reviews: <Reviews s={s} />, faq: <Faq s={s} />, talk: <Talk s={s} />,
   };
-  return (<><Hero s={s} />{showroomOrder(parts, ESTATE_SECTIONS).filter((k) => !hide.has(k)).map((k) => <Fragment key={k}><div data-wsec={k} style={{ display: "contents" }}>{draw[k]}</div></Fragment>)}</>);
+  return (<><Hero s={s} look={partAttr("estate", parts, "hero")} />{showroomOrder(parts, ESTATE_SECTIONS).filter((k) => !hide.has(k)).map((k) => <Fragment key={k}><div data-wsec={k} style={{ display: "contents" }}>{draw[k]}</div></Fragment>)}</>);
 }
 
 export function EstateSite(props: Props) {
@@ -644,6 +647,41 @@ export const ESTATE_CSS = `
 .ets-ft-bottom{margin-top:32px;padding-top:20px;border-top:1px solid rgba(255,255,255,.14);font-size:15px;opacity:.7}
 .ets-float{position:fixed;right:16px;bottom:16px;z-index:45;display:inline-flex;align-items:center;gap:8px;min-height:52px;padding:0 20px 0 16px;border-radius:2px;background:var(--acc);color:#fff;font-weight:600;letter-spacing:.02em;box-shadow:0 12px 28px -8px rgba(16,24,20,.5)}
 .ets-inner{padding:28px 0 40px}
+/* The owner's looks (lib/design-parts.ts): the banner "split" / "type", the listings "rows" / "rail". No attribute = the first look. */
+.ets-hero[data-look] .ets-hero-frame{min-height:0;color:var(--ink);background:var(--paper)}
+.ets-hero[data-look] .ets-hero-frame::before,.ets-hero[data-look] .ets-hero-pic::after{display:none}
+.ets-hero[data-look] .ets-hero-pic{position:relative;inset:auto;overflow:hidden}
+.ets-hero[data-look] .ets-btn-ghost{border-color:var(--ink);color:var(--ink)}
+.ets-hero[data-pic][data-look] + [data-wsec="estate-find"] .ets-find-sec{margin-top:0;padding-top:28px}
+.ets-hero[data-look=split] .ets-hero-frame{display:grid;border:1px solid var(--ln)}
+.ets-hero[data-look=split] .ets-hero-pic{aspect-ratio:4/3}
+.ets-hero[data-look=split] .ets-hero-txt{padding:32px 24px 40px}
+@media(min-width:900px){.ets-hero[data-look=split] .ets-hero-frame{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);align-items:stretch}.ets-hero[data-look=split] .ets-hero-pic{order:2;aspect-ratio:auto;min-height:560px}.ets-hero[data-look=split] .ets-hero-txt{align-self:center;padding:56px 48px 56px 56px;margin:0;max-width:none}}
+.ets-hero[data-look=type] .ets-hero-frame{display:flex;flex-direction:column;align-items:stretch;background:none;text-align:center}
+.ets-hero[data-look=type] .ets-hero-txt{padding:44px 20px 32px}
+.ets-hero[data-look=type] .ets-hero-pic{order:2;aspect-ratio:16/9;max-height:440px}
+.ets-hero[data-look=type] .ets-h1,.ets-hero-plain[data-flat=type] .ets-h1{margin:0 auto;font-size:clamp(44px,10vw,104px)}
+.ets-hero[data-look=type] .ets-tag,.ets-hero-plain[data-flat=type] .ets-tag{margin:16px auto 0}
+.ets-hero[data-look=type] .ets-hero-btns,.ets-hero-plain[data-flat=type] .ets-hero-btns{justify-content:center}
+.ets-hero-plain[data-flat=type] .ets-hero-txt{text-align:center}
+@media(min-width:900px){.ets-hero[data-look=type] .ets-hero-txt{padding:72px 40px 44px}.ets-hero[data-look=type] .ets-hero-pic{aspect-ratio:21/9}}
+.ets-listings[data-look=rail] .ets-card[data-wide]{display:flex}
+.ets-listings[data-look=rail] .ets-card[data-wide] .ets-card-pic{aspect-ratio:3/2;min-height:0}
+.ets-listings[data-look=rail] .ets-card[data-wide] .ets-card-txt{padding:22px 22px 24px;align-self:auto}
+.ets-listings[data-look=rows] .ets-wrap{max-width:1000px}
+.ets-listings[data-look=rows] .ets-list{grid-template-columns:minmax(0,1fr);gap:14px}
+.ets-listings[data-look=rows] .ets-card,.ets-listings[data-look=rows] .ets-card[data-wide]{grid-column:auto;display:grid;grid-template-columns:minmax(0,1fr);padding:18px;align-content:start}
+.ets-listings[data-look=rows] .ets-card[data-pic]{grid-template-columns:minmax(0,1fr) 104px;column-gap:16px}
+.ets-listings[data-look=rows] .ets-card-txt,.ets-listings[data-look=rows] .ets-card[data-wide] .ets-card-txt{display:contents}
+.ets-listings[data-look=rows] .ets-card-txt>*{grid-column:1/-1}
+.ets-listings[data-look=rows] .ets-card[data-pic] .ets-card-kind,.ets-listings[data-look=rows] .ets-card[data-pic] h3,.ets-listings[data-look=rows] .ets-card[data-pic] .ets-price{grid-column:1}
+.ets-listings[data-look=rows] .ets-card-pic,.ets-listings[data-look=rows] .ets-card[data-wide] .ets-card-pic{grid-column:2;grid-row:1/span 3;align-self:start;aspect-ratio:1;min-height:0}
+.ets-listings[data-look=rows] .ets-badge{top:auto;left:0;right:0;bottom:0;padding:3px 6px;text-align:center}
+.ets-listings[data-look=rows] .ets-card-acts{margin-top:0}
+@media(min-width:760px){.ets-listings[data-look=rows] .ets-card{padding:24px}.ets-listings[data-look=rows] .ets-card[data-pic]{grid-template-columns:minmax(0,1fr) 220px;column-gap:28px}.ets-listings[data-look=rows] .ets-card-pic,.ets-listings[data-look=rows] .ets-card[data-wide] .ets-card-pic{aspect-ratio:4/3}}
+.ets-listings[data-look=rail] .ets-list{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -20px;padding:4px 20px 14px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+.ets-listings[data-look=rail] .ets-card{flex:0 0 min(82vw,380px);scroll-snap-align:start;scroll-margin-left:20px}
+@media(min-width:900px){.ets-listings[data-look=rail] .ets-list{margin:0 -40px;padding:4px 40px 14px}.ets-listings[data-look=rail] .ets-card{scroll-margin-left:40px}}
 @media(max-width:520px){.ets-hd-cta{display:none}.ets-hero-btns .ets-btn{flex:1 1 auto}.ets-loc-btns .ets-btn{flex:1 1 auto}}
 @media (prefers-reduced-motion:reduce){.ets-card-pic img,.ets-btn,.ets-faq summary::before{transition:none}}
 `;

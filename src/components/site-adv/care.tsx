@@ -19,6 +19,7 @@
 import { HomeDrafts } from "@/components/site-adv/draft-host";
 import { Fragment, useState, type ReactNode } from "react";
 import type { Card } from "@/lib/types";
+import { partAttr } from "@/lib/design-parts";
 import { CARE_SECTIONS, showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
 import type { SiteContent } from "@/components/site-adv/content";
 import type { AdvCtxPlus, AdvPageEntry } from "@/components/site-adv/nav";
@@ -162,7 +163,9 @@ function Footer({ s }: { s: S }) {
 
 /* ================= home ================= */
 
-function Hero({ s }: { s: S }) {
+/** The banner. The owner's look (lib/design-parts.ts, care.hero): none = the words beside the photo in an arch; "cover" = the words
+ *  on the full photo; "type" = centred words under a small round photo. With no photo the words stand alone. */
+function Hero({ s, look }: { s: S; look?: string }) {
   const { c, x, hero } = s;
   const rating = c.reviews.total >= 3 ? c.reviews : null;
   const words = (
@@ -181,13 +184,13 @@ function Hero({ s }: { s: S }) {
       <OpenNow s={s} slot="hero.trust" />
     </div>
   );
-  if (!hero) return <section data-sec="hero" className="cr-hero cr-hero-plain"><div className="cr-wrap">{words}</div></section>;
+  if (!hero) return <section data-sec="hero" className="cr-hero cr-hero-plain" data-flat={look}><div className="cr-wrap">{words}</div></section>;
   return (
-    <section data-sec="hero" className="cr-hero">
+    <section data-sec="hero" className="cr-hero" data-look={look}>
       <div className="cr-wrap cr-hero-in">
         {words}
         <div className="cr-hero-pic">
-          <div className="cr-arch"><Photo src={hero} alt={x.t(c.name)} slot="hero.photo" eager priority sizes="(min-width:900px) 520px, 100vw" /></div>
+          <div className="cr-arch"><Photo src={hero} alt={x.t(c.name)} slot="hero.photo" eager priority sizes={look === "cover" ? "100vw" : look === "type" ? "190px" : "(min-width:900px) 520px, 100vw"} /></div>
           {rating && <p className="cr-rate" data-slot="hero.trust"><Icon name="star" size={16} fill /><b>{rating.avg.toFixed(1)}</b><span>{x.ui(`${rating.total} reviews`, `${rating.total} रिव्यू`)}</span></p>}
         </div>
       </div>
@@ -230,7 +233,7 @@ function Desk({ s }: { s: S }) {
 }
 
 /** Treatments / services as clear rows: the name, one line, the fee when given, and Book on each. */
-function Treatments({ s }: { s: S }) {
+function Treatments({ s, look }: { s: S; look?: string }) {
   const { x, c, cat, go, treats, shown } = s;
   if (!shown.length) return null;
   const priced = shown.some((d) => (d.item.price ?? d.item.mrp ?? "").trim());
@@ -243,7 +246,7 @@ function Treatments({ s }: { s: S }) {
   const bares = shown.map(bare).filter(Boolean);
   const pattern = new Set(bares.filter((b, i) => bares.indexOf(b) !== i));
   return (
-    <section data-sec="services" className="cr-sec">
+    <section data-sec="services" className="cr-sec cr-treat" data-look={look}>
       <div className="cr-wrap cr-narrow">
         <p className="cr-eyebrow" data-ui="">{s.beauty ? x.ui("What we do", "हम क्या करते हैं") : x.ui("What we treat", "हम क्या इलाज करते हैं")}</p>
         <h2 className="cr-h2" data-slot="services.title">{title}</h2>
@@ -396,10 +399,10 @@ function Talk({ s }: { s: S }) {
 function Home({ s, parts }: { s: S; parts: ShowroomParts }) {
   const hide = new Set(parts.hide ?? []);
   const draw: Partial<Record<ShowroomSection, ReactNode>> = {
-    "care-desk": <Desk s={s} />, "care-treat": <Treatments s={s} />, about: <About s={s} />, "care-photos": <Photos s={s} />,
+    "care-desk": <Desk s={s} />, "care-treat": <Treatments s={s} look={partAttr("care", parts, "care-treat")} />, about: <About s={s} />, "care-photos": <Photos s={s} />,
     reviews: <Reviews s={s} />, faq: <Faq s={s} />, visit: <Visit s={s} />, talk: <Talk s={s} />,
   };
-  return (<><Hero s={s} />{showroomOrder(parts, CARE_SECTIONS).filter((k) => !hide.has(k)).map((k) => <Fragment key={k}><div data-wsec={k} style={{ display: "contents" }}>{draw[k]}</div></Fragment>)}</>);
+  return (<><Hero s={s} look={partAttr("care", parts, "hero")} />{showroomOrder(parts, CARE_SECTIONS).filter((k) => !hide.has(k)).map((k) => <Fragment key={k}><div data-wsec={k} style={{ display: "contents" }}>{draw[k]}</div></Fragment>)}</>);
 }
 
 export function CareSite(props: Props) {
@@ -581,6 +584,39 @@ export const CARE_CSS = `
 .site:has(> .shadow-float) .cr-dock{bottom:84px}
 @media(max-width:899px){.site:has(> .shadow-float) .cr-dock{bottom:0}}
 .cr-inner{padding:28px 0 40px}
+/* The owner's looks (lib/design-parts.ts): the banner "cover" / "type", the treatments "cards" / "rail". No attribute = the first look. */
+.cr-hero[data-look=cover]{position:relative;display:flex;align-items:flex-end;min-height:min(80vh,680px);padding:120px 0 44px;background:var(--acc-d);color:#fff;overflow:hidden}
+.cr-hero[data-look=cover] .cr-wrap{width:100%}
+.cr-hero[data-look=cover] .cr-hero-in{grid-template-columns:minmax(0,1fr)}
+.cr-hero[data-look=cover] .cr-hero-pic{position:absolute;inset:0}
+.cr-hero[data-look=cover] .cr-arch{height:100%;max-width:none;max-height:none;aspect-ratio:auto;border-radius:0;margin:0}
+.cr-hero[data-look=cover] .cr-hero-pic::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,oklch(.25 .04 var(--hu) / .2) 0%,oklch(.22 .05 var(--hu) / .88) 100%)}
+.cr-hero[data-look=cover] .cr-hero-txt{position:relative;z-index:1}
+.cr-hero[data-look=cover] .cr-kicker,.cr-hero[data-look=cover] .cr-open{color:#fff}
+.cr-hero[data-look=cover] .cr-lede,.cr-hero[data-look=cover] .cr-who small{color:rgba(255,255,255,.9)}
+.cr-hero[data-look=cover] .cr-who-bar{background:#fff}
+.cr-hero[data-look=cover] .cr-rate{left:16px;top:16px;bottom:auto;z-index:1;color:var(--ink)}
+.cr-hero[data-look=type] .cr-hero-in{grid-template-columns:minmax(0,1fr);gap:24px;text-align:center}
+.cr-hero[data-look=type] .cr-hero-pic{order:-1;display:grid;justify-items:center;gap:12px}
+.cr-hero[data-look=type] .cr-arch{width:min(44vw,190px);max-width:none;aspect-ratio:1;border-radius:999px;margin:0}
+.cr-hero[data-look=type] .cr-rate{position:static;box-shadow:none;border:1px solid var(--ln);padding:8px 14px}
+.cr-hero[data-look=type] .cr-h1{margin:0 auto;font-size:clamp(38px,7.4vw,76px)}
+.cr-hero[data-look=type] .cr-lede{margin:18px auto 0}
+.cr-hero[data-look=type] .cr-who,.cr-hero[data-look=type] .cr-hero-btns{justify-content:center}
+.cr-hero[data-look=type] .cr-who{text-align:left}
+.cr-hero-plain[data-flat=type] .cr-hero-txt{margin:0 auto;text-align:center}
+.cr-hero-plain[data-flat=type] .cr-h1,.cr-hero-plain[data-flat=type] .cr-lede{margin-left:auto;margin-right:auto}
+.cr-hero-plain[data-flat=type] .cr-who,.cr-hero-plain[data-flat=type] .cr-hero-btns{justify-content:center}
+.cr-treat[data-look] .cr-narrow{max-width:1140px}
+.cr-treat[data-look] .cr-rows{border-top:0}
+.cr-treat[data-look] .cr-row{display:flex;flex-direction:column;align-items:stretch;gap:12px;padding:20px;border:1px solid var(--ln);border-radius:var(--r);background:#fff}
+.cr-treat[data-look] .cr-row-pic{width:64px;height:64px;border-radius:999px}
+.cr-treat[data-look] .cr-row-end{margin-top:auto;padding-top:12px;border-top:1px solid var(--ln);justify-content:space-between}
+.cr-treat[data-look=cards] .cr-rows{display:grid;gap:14px}
+@media(min-width:640px){.cr-treat[data-look=cards] .cr-rows{grid-template-columns:1fr 1fr}}
+@media(min-width:1000px){.cr-treat[data-look=cards] .cr-rows{grid-template-columns:repeat(3,1fr)}}
+.cr-treat[data-look=rail] .cr-rows{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -20px;padding:4px 20px 14px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+.cr-treat[data-look=rail] .cr-row{flex:0 0 min(78vw,290px);scroll-snap-align:start;scroll-margin-left:20px}
 @media(max-width:520px){.cr-sec{padding:48px 0}.cr-hd-cta{display:none}.cr-hero-btns .cr-btn{flex:1 1 auto}.cr-visit-btns .cr-btn{flex:1 1 auto}}
 @media (prefers-reduced-motion:reduce){.cr-shot img,.cr-btn{transition:none}}
 `;

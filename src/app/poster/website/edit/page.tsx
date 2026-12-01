@@ -17,7 +17,9 @@ import { goBack } from "@/lib/nav-back";
 import { SITE_PHOTO_CREDITS } from "@/lib/site-pricing";
 import { CreditPrice, UnlockDialog, useAiAccess } from "@/lib/ai-access";
 import { SITE_PALETTES, FONT_PAIRS, HERO_LAYOUTS, RADII, brandPalette, type SitePalette } from "@/lib/site-style";
-import { ADV_HERO_NAMES, HEADING_FONTS, HERO_IDS, SHAPES, SHOWROOM_PARTS, SHOWROOM_PART_LABELS, SHOWROOM_SECTION_LABELS, STORE_SECTIONS, showroomOrder, wholeSections, type ShowroomParts, VARIANT_IDS, homeSlugOf, repairOrder, type SectionKey, type ShowroomPartKey } from "@/lib/site-advanced";
+import { DESIGN_PARTS, DESIGN_PART_LABELS, designKey, partLook } from "@/lib/design-parts";
+import { LookSketch } from "@/components/site-adv/look-sketch";
+import { ADV_HERO_NAMES, HEADING_FONTS, HERO_IDS, SHAPES, SHOWROOM_SECTION_LABELS, STORE_SECTIONS, showroomOrder, wholeSections, type ShowroomParts, VARIANT_IDS, homeSlugOf, repairOrder, type SectionKey, type ShowroomPartKey } from "@/lib/site-advanced";
 import { variantName } from "@/lib/site-advanced-names";
 import { LayoutThumb } from "@/components/site-adv/layout-thumb";
 import { allowedByFit, fitOf, groupOfCard, tradeAllows } from "@/lib/site-advanced-archetypes";
@@ -496,6 +498,11 @@ export default function WebsiteEditPage() {
   const storeDesign = !!adv && !!wholeSections(adv.seed);
   /** The Showroom: a whole-page design with its own header / banner / models looks (lib/site-advanced.ts SHOWROOM_PARTS). */
   const showroomDesign = !!adv && typeof adv.seed === "string" && /\|fix:[a-z]+-showroom\b/.test(adv.seed);
+  /** Every whole-page design with looks of its own (lib/design-parts.ts: the Showroom, the Kitchen, the Practice, the Campus, the Desk,
+   *  the Address, the Profile): its parts and their look ids, its words for them. Null for a library design and the bridal store. */
+  const lookDesign = adv ? designKey(adv.seed) : null;
+  const lookParts: Record<string, readonly string[]> = lookDesign ? DESIGN_PARTS[lookDesign] : {};
+  const partsDesign = !!lookDesign;
   // The Premium home page, top to bottom, as the website draws it (its design owns the order — the sections of "Text & pages" feed it but do
   // not order it; owner, 19 Nov 2026: "right side ka sequence screen jaisa nahi hai"). Only the sections that have something to show.
   // Where each design section is REALLY drawn — the first page that draws it, Home first, read with the renderer's own rule (flowParts:
@@ -688,8 +695,8 @@ export default function WebsiteEditPage() {
   /** A change to the Premium design itself (fonts, the top, corners): shown in the window at once, saved with Save like the rest. */
   const setAdv = (patch: Record<string, unknown>) => { if (!adv) return; focus({ top: true }); set({ advanced: { ...adv, ...patch } as NonNullable<Card["site"]>["advanced"] }); };
   /** The Showroom's own parts: header, banner, models — each a few looks, drawn as a small sketch. Shown at once, saved with Save. */
-  const setShowroomPart = (k: ShowroomPartKey, id: string) => {
-    if (!adv) return; focus({ top: k !== "models" });
+  const setShowroomPart = (k: string, id: string) => {
+    if (!adv) return; focus({ top: k === "header" || k === "hero" });
     set({ advanced: { ...adv, parts: { ...((adv.parts as ShowroomParts | undefined) ?? {}), [k]: id } } as unknown as NonNullable<Card["site"]>["advanced"] });
   };
   /** The Showroom's home sections: its own order and hidden ones (site-advanced.ts SHOWROOM_SECTIONS), shown in the preview at once and
@@ -704,17 +711,17 @@ export default function WebsiteEditPage() {
   const showroomPicker = () => (
     <div className="space-y-4">
       <p className="text-[11px] text-muted">{hi ? "हर हिस्से का रूप चुनें — preview तुरंत बदलेगा। रंग, अक्षर, शब्द और फ़ोटो वही रहेंगे। Save दबाकर website पर लगाएँ।" : "Pick a look for each part — the preview changes at once. Colours, letters, words and photos stay. Press Save to put it on the website."}</p>
-      {(Object.keys(SHOWROOM_PARTS) as ShowroomPartKey[]).map((k) => {
-        const cur = (adv?.parts as Record<string, string> | undefined)?.[k] ?? SHOWROOM_PARTS[k][0];
-        const L = SHOWROOM_PART_LABELS[k];
+      {lookDesign && Object.keys(lookParts).map((k) => {
+        const cur = partLook(lookDesign, adv?.parts, k);
+        const L = DESIGN_PART_LABELS[lookDesign][k];
         return (
           <div key={k}>
             <p className="text-sm font-semibold">{hi ? L.name[1] : L.name[0]}</p>
             <div className="mt-2 grid grid-cols-3 gap-2">
-              {SHOWROOM_PARTS[k].map((id) => (
+              {lookParts[k].map((id) => (
                 <button key={id} type="button" onClick={() => setShowroomPart(k, id)} aria-pressed={cur === id}
                   className={`rounded-xl border p-1.5 text-left transition ${cur === id ? "border-brand bg-brand-soft/50 ring-2 ring-brand/30" : "border-border bg-surface hover:border-brand/50"}`}>
-                  <ShowroomSketch part={k} id={id} />
+                  {showroomDesign ? <ShowroomSketch part={k as ShowroomPartKey} id={id} /> : <LookSketch part={k} id={id} />}
                   <span className="mt-1 block text-[11px] font-semibold leading-tight">{hi ? L.opts[id][1] : L.opts[id][0]}</span>
                 </button>
               ))}
@@ -904,7 +911,7 @@ export default function WebsiteEditPage() {
   // Round 4: the parts that can take another look from the page (‹ 🎨 ›): a Premium home's design sections, the Showroom's header,
   // banner and models. Sent with the moves; the window joins them to the section by its part (data-sec).
   const lookRows: BarRow[] = !card || !barOnHome || !adv ? []
-    : showroomDesign ? (Object.keys(SHOWROOM_PARTS) as ShowroomPartKey[]).map((k) => ({ id: `part:${k}`, label: k, up: false, down: false, hide: false, looks: true }))
+    : partsDesign ? Object.keys(lookParts).map((k) => ({ id: `part:${k}`, label: k, up: false, down: false, hide: false, looks: true }))
     : storeDesign ? []
     : advRows.filter((r) => looksFor(r.key, r.key === "hero" ? String(adv.hero ?? "") : (adv.sections as Record<string, string> | undefined)?.[r.key] ?? VARIANT_IDS[r.key][0]).length > 1)
       .map((r) => ({ id: `part:${r.key}`, label: r.name, up: false, down: false, hide: false, looks: true }));
@@ -923,10 +930,11 @@ export default function WebsiteEditPage() {
     // Round 4: the next / previous look of a part, the way the picker would set it (Undo brings the old one back).
     if (kind === "part" && (act === "look+" || act === "look-") && adv) {
       const step = act === "look+" ? 1 : -1;
-      if (showroomDesign && (Object.keys(SHOWROOM_PARTS) as string[]).includes(k)) {
-        const pk = k as ShowroomPartKey, list = SHOWROOM_PARTS[pk] as readonly string[];
-        const cur = (srParts as Record<string, string | undefined>)[pk] ?? list[0];
-        setShowroomPart(pk, list[(list.indexOf(cur) + step + list.length) % list.length]);
+      if (lookDesign) {
+        // A whole-page design's own part (lib/design-parts.ts): the next / previous of ITS looks; another key is not a part of it.
+        const list = lookParts[k];
+        if (!list?.length) return;
+        setShowroomPart(k, list[(list.indexOf(partLook(lookDesign, srParts, k)) + step + list.length) % list.length]);
         return;
       }
       const sk = k as SectionKey;
@@ -1585,8 +1593,9 @@ export default function WebsiteEditPage() {
 
         {/* A website still on one of the older looks (no Premium design): the same editor, but the section designs come with the new
             designs — said plainly, with the way there (owner, 24 Nov 2026: "Haryana wali id me kuch aur dikhta hai, Sunita wali me kuch aur"). */}
-        {/* The two whole-store designs (bridal couture house / lookbook) draw the page their own fixed way: no design per section. */}
-        {adv && storeDesign && !showroomDesign && (rtab === "sections" || rtab === "design") && (
+        {/* The two whole-store designs (bridal couture house / lookbook) draw the page their own fixed way: no design per section.
+            (A whole-page design with looks of its own — lib/design-parts.ts — is not fixed: its looks are in "Section designs".) */}
+        {adv && storeDesign && !partsDesign && (rtab === "sections" || rtab === "design") && (
           <div className="flex items-start gap-3 rounded-2xl border border-brand/30 bg-brand-soft/40 px-3.5 py-3">
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-brand-ink" />
             <div className="min-w-0 flex-1">
@@ -1624,7 +1633,7 @@ export default function WebsiteEditPage() {
               );
             })}
           </div>
-          <p className="px-1 text-[11px] text-muted">{showroomDesign ? (hi ? "शब्द और फ़ोटो ✏️ से बदलें; हेडर, banner और models का रूप “Section designs” में।" : "Words and photos with ✏️; the look of the header, banner and models in “Section designs”.") : (hi ? "शब्द और फ़ोटो ✏️ से बदलें। कोई हिस्सा तभी दिखता है जब उसमें कुछ भरा हो (जैसे बजट के लिए 3 दाम)।" : "Words and photos with ✏️. A section shows once it has something in it (e.g. three prices for “Shop by budget”).")}</p>
+          <p className="px-1 text-[11px] text-muted">{partsDesign && !showroomDesign ? (hi ? "शब्द और फ़ोटो ✏️ से बदलें; banner और मुख्य सूची का रूप “Section designs” में, या पेज पर ◀ 🎨 ▶ से।" : "Words and photos with ✏️; the look of the banner and of the main list in “Section designs”, or with ◀ 🎨 ▶ on the page.") : showroomDesign ? (hi ? "शब्द और फ़ोटो ✏️ से बदलें; हेडर, banner और models का रूप “Section designs” में।" : "Words and photos with ✏️; the look of the header, banner and models in “Section designs”.") : (hi ? "शब्द और फ़ोटो ✏️ से बदलें। कोई हिस्सा तभी दिखता है जब उसमें कुछ भरा हो (जैसे बजट के लिए 3 दाम)।" : "Words and photos with ✏️. A section shows once it has something in it (e.g. three prices for “Shop by budget”).")}</p>
         </> : rtab === "sections" && (homeRows.length > 0 ? <>
           <div className="flex items-center justify-between px-1">
             <p className="text-[13px] font-semibold text-ink">{curName} page — top to bottom</p>
@@ -1681,7 +1690,7 @@ export default function WebsiteEditPage() {
           {/* The first-time two questions, reopened (lib/site-taste.ts): re-orders the designs offered on the choose screen; never changes the design on the website by itself. */}
           <EdRow Icon={MessageCircle} title={hi ? "Style और अंदाज़" : "Style & tone"} sub={hi ? "दो छोटे सवाल — आपकी पसंद के designs पहले दिखेंगे" : "Two quick questions — designs that suit you are shown first"} onClick={() => router.push("/poster/site/choose?all=1&taste=1")} />
           <EdRow Icon={Palette} title={LABEL.look[0]} sub={LABEL.look[1]} onClick={() => { openPart("look"); setLookMode("style"); }} />
-          {adv && (!storeDesign || showroomDesign) && <EdRow Icon={LayoutTemplate} title="Section designs" sub={showroomDesign ? "The design of the header, the home banner and the models" : "The design of the home banner and of each section"} onClick={() => { openPart("look"); setLookMode("sections"); }} />}
+          {adv && (!storeDesign || partsDesign) && <EdRow Icon={LayoutTemplate} title="Section designs" sub={showroomDesign ? "The design of the header, the home banner and the models" : lookDesign ? `The design of the home banner and of “${DESIGN_PART_LABELS[lookDesign][Object.keys(lookParts)[1] ?? "hero"].name[0]}”` : "The design of the home banner and of each section"} onClick={() => { openPart("look"); setLookMode("sections"); }} />}
         </div>}
 
         {(rtab === "info" || rtab === "settings") && <div className={BOX}>
@@ -1815,7 +1824,8 @@ export default function WebsiteEditPage() {
             </div>
             {/* The two whole-store designs have one top of their own: the list changed nothing there (owner, 19 Nov 2026), so it is not offered. */}
             {/* A section's layout is picked on that section (Sections tab), the top section included: one job, one place (final review, 24 Nov 2026). */}
-            {lookMode !== "sections" ? null : showroomDesign ? showroomPicker() : storeDesign ? <p className="rounded-xl bg-surface2 px-3 py-2 text-xs text-muted">{hi ? "इस design का ऊपर का हिस्सा तय है। उसे बदलना हो तो Premium design में दूसरा design चुनें।" : "This design has its own top of the page. To change it, pick another design in Premium design."}</p> : <div>
+            {/* eslint-disable-next-line react-hooks/refs -- the picker only draws; a look is set on the tap (setShowroomPart), never while drawing */}
+            {lookMode !== "sections" ? null : partsDesign ? showroomPicker() : storeDesign ? <p className="rounded-xl bg-surface2 px-3 py-2 text-xs text-muted">{hi ? "इस design का ऊपर का हिस्सा तय है। उसे बदलना हो तो Premium design में दूसरा design चुनें।" : "This design has its own top of the page. To change it, pick another design in Premium design."}</p> : <div>
               <p className="text-sm font-semibold flex items-center gap-1.5"><LayoutTemplate className="h-4 w-4 text-brand" /> {hi ? "ऊपर का हिस्सा कैसा सजे" : "Home banner design"}</p>
               <div className="mt-2">
                 {/* eslint-disable-next-line react-hooks/refs -- the pick runs on the tap, never while drawing */}

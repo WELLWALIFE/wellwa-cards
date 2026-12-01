@@ -342,7 +342,9 @@ function PreviewInner() {
         }
         // Round 4: ‹ 🎨 › — the previous / next look of this part, drawn at once (Undo brings the old one back).
         const part = el.tagName === "HEADER" ? "header" : el.dataset.sec ?? "";
-        const look = part ? bar?.items.get(`part:${part}`) : undefined;
+        // A whole-page design's part is named by the section's own key (data-wsec: "menu", "care-treat" — lib/design-parts.ts); the
+        // Showroom's models carry data-sec "services" and the part "models".
+        const look = part ? bar?.items.get(`part:${part}`) ?? (wsec && wsec !== part ? bar?.items.get(`part:${wsec}`) : undefined) ?? (part === "services" ? bar?.items.get("part:models") : undefined) : undefined;
         if (look?.looks) {
           mk("◀", "Previous look / पिछला रूप", () => act(look.id, "look-"));
           const tag = document.createElement("span");
