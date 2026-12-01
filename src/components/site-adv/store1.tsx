@@ -12,6 +12,7 @@
 // items (the same on every page and in every list), banner slides `hero.<n>.*`. Inner pages: `page.title / .lede / .kicker / .photo`.
 // The studio look (Design 2): collections → services (`cat.<n>` / `item.<n>` tiles), story → about, why us → trust (or `step.<n>` when
 // drawn from the steps), lookbook → gallery, client love → proof, the dark band → cta, the consultation form → visit.
+import { HomeDrafts } from "@/components/site-adv/draft-host";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Card } from "@/lib/types";
 import { STORE_SECTIONS, showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts } from "@/lib/site-advanced";
@@ -483,7 +484,7 @@ export function Store1(props: Props) {
     <div className={`${studio ? "s1 s1-studio" : "s1"}${props.corners === "sharp" ? " s1-sharp" : props.corners === "pill" ? " s1-round" : ""}`}
       style={props.tint ? { "--m": `oklch(.36 ${Math.min(props.tint.c, .13)} ${props.tint.h})`, "--m2": `oklch(.45 ${Math.min(props.tint.c, .15)} ${props.tint.h})`, ...(studio ? {} : { "--bl": `oklch(.94 ${Math.min(props.tint.c, .035)} ${props.tint.h})` }) } as React.CSSProperties : undefined}>
       {studio ? <StudioHeader s={s} lang={props.lang} /> : <Header s={s} logo={props.logo} lang={props.lang} />}
-      <main id="adv-main" tabIndex={-1} key={route.kind === "item" ? route.item.slug : route.kind === "page" ? route.entry.slug : "home"}>{body}</main>
+      <main id="adv-main" tabIndex={-1} key={route.kind === "item" ? route.item.slug : route.kind === "page" ? route.entry.slug : "home"}>{body}<HomeDrafts /></main>
       {studio ? <StudioFooter s={s} /> : <Footer s={s} />}
       {s.x.wa && <a className="s1-wa-float" href={s.wa()} target="_blank" rel="noreferrer" aria-label="WhatsApp" onClick={() => s.x.track("s1-float")}><Icon name="whatsapp" size={28} /></a>}
     </div>

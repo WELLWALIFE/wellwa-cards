@@ -13,6 +13,7 @@
 // Slot names (lib/site-slots.ts; `data-slot`, lists numbered from 1): sections carry the PART of their `data-sec` — signature and
 // menu → services, order → cta (as `order.*`, it shares the part with the closing band), kitchen → gallery, about, reviews → proof,
 // visit, faq, talk → cta. Dishes are `item.<n>.*` with n the item's place among all the items (the same on every page).
+import { HomeDrafts } from "@/components/site-adv/draft-host";
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import type { Card } from "@/lib/types";
 import { FOOD_SECTIONS, showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
@@ -407,7 +408,7 @@ export function KitchenSite(props: Props) {
   return (
     <div className="kt">
       <Header s={s} logo={props.logo} lang={props.lang} />
-      <main id="adv-main" tabIndex={-1} key={route.kind === "item" ? route.item.slug : route.kind === "page" ? route.entry.slug : "home"} className={route.kind === "home" ? "" : "kt-inner"}>{body}</main>
+      <main id="adv-main" tabIndex={-1} key={route.kind === "item" ? route.item.slug : route.kind === "page" ? route.entry.slug : "home"} className={route.kind === "home" ? "" : "kt-inner"}>{body}<HomeDrafts /></main>
       <Footer s={s} />
       {(s.x.wa || s.call) && <a className="kt-float" href={s.x.wa ? s.ask() : s.call} {...(s.x.wa ? { target: "_blank", rel: "noreferrer" } : {})} aria-label={s.x.ui("Order", "ऑर्डर")} onClick={() => s.x.track("kt-float")}><Icon name={s.x.wa ? "whatsapp" : "phone"} size={22} /><span>{s.x.ui("Order", "ऑर्डर")}</span></a>}
     </div>

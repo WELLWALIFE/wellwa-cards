@@ -49,6 +49,7 @@ import { catalogLabel, ctaLabel as recipeCta, recipeFor } from "@/lib/site-recip
 import { SiteHeader, HEAD_CSS } from "@/components/site-head";
 import { BackToTop, ClosingFacts, FaqAsk, HoursList, PROOF_CSS, ReviewBy, SOCIAL_TYPES, VisitPanel, tidyBlurb } from "@/components/site-proof";
 import { AdvancedSite } from "@/components/site-adv";
+import { BasicDrafts } from "@/components/site-adv/draft-host";
 import { INSTALL_APP_CSS, InstallSiteApp } from "@/components/site-adv/install-app";
 import { CardChat } from "@/components/card-chat";
 import { premiumOn } from "@/lib/site-premium";
@@ -709,6 +710,9 @@ function SiteViewInner({ card: cardIn, qr, brand, shareUrl, free = false, initia
             </div>
           </section>
         )}
+
+        {/* Drafted sections from the kit (Phase 7, docs/kit-grows.md): only on a card that carries them (site.drafts) — nothing otherwise. */}
+        {isHome && <BasicDrafts card={card} lang={L.lang} t={t} wa={wa} phone={phone} mapLink={mapLink} waHref={waHref} />}
 
         {/* A new business has no reviews to show, and no way to collect the first ones: its visitors are asked. */}
         {page?.slug === first && reviewCount < 3 && !(card.site?.home?.hidden ?? []).includes("ask-review") && (

@@ -15,6 +15,7 @@
 // Slot names (lib/site-slots.ts; `data-slot`, lists numbered from 1): start → cta (as `quick.*`, it shares the part with the closing
 // band), courses → services, timings → the courses' own spec rows and the hours, join → process (`step.<n>.*`), place → gallery,
 // about, results → trust, reviews → proof, visit, faq, talk → cta. Courses are `item.<n>.*` with n the item's place among all the items.
+import { HomeDrafts } from "@/components/site-adv/draft-host";
 import { Fragment, type ReactNode, useState } from "react";
 import type { Card } from "@/lib/types";
 import { CAMPUS_SECTIONS, showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
@@ -491,7 +492,7 @@ export function CampusSite(props: Props) {
   return (
     <div className="cp">
       <Header s={s} logo={props.logo} lang={props.lang} />
-      <main id="adv-main" tabIndex={-1} key={route.kind === "item" ? route.item.slug : route.kind === "page" ? route.entry.slug : "home"} className={route.kind === "home" ? "" : "cp-inner"}>{body}</main>
+      <main id="adv-main" tabIndex={-1} key={route.kind === "item" ? route.item.slug : route.kind === "page" ? route.entry.slug : "home"} className={route.kind === "home" ? "" : "cp-inner"}>{body}<HomeDrafts /></main>
       <Footer s={s} />
       <span className="cp-float-at"><Book s={s} label={s.x.ui(...s.w.short)} cls="cp-float" track="cp-float" /></span>
     </div>

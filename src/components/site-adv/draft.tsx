@@ -10,7 +10,9 @@
 //   queries), so a browser that does not know them simply keeps the phone layout — and a 390 px preview frame shows the phone truly;
 // * no inline style, no colour, size or font from the recipe: its tokens only pick between the classes below (`dr-` prefix).
 //
-// Drawn only where a card explicitly carries drafts (`card.site.drafts`, index.tsx) and in Super Admin → Kit inbox on a sample shop.
+// Drawn only where a card explicitly carries drafts (`card.site.drafts`): the Premium home page (index.tsx), the whole-page designs
+// and the basic site (draft-host.tsx gives those two a place and their own tokens), Super Admin → Kit inbox and the bench's preview
+// page (/preview/kit-draft) on a sample shop.
 import type { ReactNode } from "react";
 import { Pic } from "@/components/pic";
 import { Btn, type AdvCtx } from "@/components/site-adv/shared";
@@ -87,7 +89,8 @@ export function DraftSection({ draft, n, c, x }: { draft: unknown; n: number; c:
 export const DRAFTS_PER_PAGE = 3;
 
 /** The renderer's whole CSS. Colours, corners and faces are the website's own tokens (advancedVars); sizes are fixed steps that grow
- *  with the section's own width. Phone rules first: nothing under 13 px, buttons 48 px (the site's own), long words wrap. */
+ *  with the section's own width. Phone rules first: nothing under 13 px, buttons 48 px (the site's own), long words wrap.
+ *  The type and corner tokens carry a fallback: the basic site has the palette but not every Premium token (draft-host.tsx). */
 export const DRAFT_CSS = `
 .dr-box{container-type:inline-size;container-name:dr}
 .dr{display:grid;gap:28px;min-width:0}
@@ -95,11 +98,11 @@ export const DRAFT_CSS = `
 .dr-main{display:grid;gap:20px;min-width:0;align-content:start;justify-items:start}
 .dr-main>*{min-width:0;margin:0}
 .dr-al-center .dr-main{text-align:center;justify-items:center}
-.dr-h{font-family:var(--font-display);font-weight:var(--display-w);letter-spacing:var(--display-tr);line-height:1.08;font-size:1.75rem;color:var(--ink);overflow-wrap:anywhere;text-wrap:balance;max-width:24ch}
+.dr-h{font-family:var(--font-display,var(--look-head,inherit));font-weight:var(--display-w,var(--head-w,600));letter-spacing:var(--display-tr,-.02em);line-height:1.08;font-size:1.75rem;color:var(--ink);overflow-wrap:anywhere;text-wrap:balance;max-width:24ch}
 .dr-h-l{font-size:2.1rem}
-.site:lang(hi) .dr-h{line-height:1.32;letter-spacing:0;font-weight:var(--display-w-hi)}
+.site:lang(hi) .dr-h{line-height:1.32;letter-spacing:0;font-weight:var(--display-w-hi,600)}
 .dr-lede{font-size:1.0625rem;line-height:1.55;color:var(--muted);max-width:54ch;overflow-wrap:anywhere}
-.dr-ph{position:relative;overflow:hidden;width:100%;border-radius:var(--r-img);background:var(--paper-2)}
+.dr-ph{position:relative;overflow:hidden;width:100%;border-radius:var(--r-img,8px);background:var(--paper-2)}
 .dr-img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;cursor:zoom-in}
 .dr-r-11{aspect-ratio:1/1}.dr-r-43{aspect-ratio:4/3}.dr-r-45{aspect-ratio:4/5}.dr-r-169{aspect-ratio:16/9}
 .dr-side .dr-ph{max-height:440px}
@@ -116,20 +119,20 @@ export const DRAFT_CSS = `
 .dr-rows>li>.dr-m:first-child,.dr-numbered>li>.dr-m:first-child{max-width:none;text-align:start}
 .dr-numbered{counter-reset:dr}
 .dr-numbered>li{counter-increment:dr}
-.dr-numbered>li::before{content:counter(dr,decimal-leading-zero);flex:none;min-width:2.1em;font-family:var(--font-display);font-weight:var(--display-w);font-size:1.25rem;line-height:1.2;color:var(--accent);font-variant-numeric:tabular-nums}
+.dr-numbered>li::before{content:counter(dr,decimal-leading-zero);flex:none;min-width:2.1em;font-family:var(--font-display,var(--look-head,inherit));font-weight:var(--display-w,var(--head-w,600));font-size:1.25rem;line-height:1.2;color:var(--accent);font-variant-numeric:tabular-nums}
 .dr-cards{gap:14px}
-.dr-cards>li{display:grid;gap:8px;align-content:start;min-width:0;padding:16px;border:1px solid var(--line);border-radius:var(--r-card);background:var(--paper);overflow:hidden}
+.dr-cards>li{display:grid;gap:8px;align-content:start;min-width:0;padding:16px;border:1px solid var(--line);border-radius:var(--r-card,16px);background:var(--paper);overflow:hidden}
 .dr-cards .dr-ph{width:auto;margin:-16px -16px 6px;border-radius:0;aspect-ratio:4/3}
 .dr-cards .dr-m{max-width:none;text-align:start}
 .dr-chips{display:flex;flex-wrap:wrap;gap:8px}
 .dr-al-center .dr-chips{justify-content:center}
-.dr-chips>li{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.45em;max-width:100%;padding:.5em .95em;border:1px solid var(--line);border-radius:var(--r-pill);background:var(--paper);font-size:.9375rem;line-height:1.35}
+.dr-chips>li{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.45em;max-width:100%;padding:.5em .95em;border:1px solid var(--line);border-radius:var(--r-pill,999px);background:var(--paper);font-size:.9375rem;line-height:1.35}
 .dr-chips .dr-b{display:contents}
 .dr-chips :is(.dr-t,.dr-x,.dr-m){display:inline;font-size:inherit;max-width:none}
 .dr-chips .dr-thumb{width:28px;height:28px;border-radius:50%}
 .dr-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 20px;width:100%;text-align:start}
 .dr-facts>div{min-width:0;padding-top:12px;border-top:2px solid var(--accent)}
-.dr-facts dt{font-family:var(--font-display);font-weight:var(--display-w);font-size:1.6rem;line-height:1.1;color:var(--ink);overflow-wrap:anywhere}
+.dr-facts dt{font-family:var(--font-display,var(--look-head,inherit));font-weight:var(--display-w,var(--head-w,600));font-size:1.6rem;line-height:1.1;color:var(--ink);overflow-wrap:anywhere}
 .dr-facts dd{margin:4px 0 0;font-size:.875rem;line-height:1.4;color:var(--muted);overflow-wrap:anywhere}
 .dr-btns{display:flex;flex-wrap:wrap;gap:12px;max-width:100%}
 .dr-btns>a{flex:1 1 220px;max-width:100%}

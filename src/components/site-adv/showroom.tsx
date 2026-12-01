@@ -13,6 +13,7 @@
 // `data-sec` — models → services, why → trust, reviews → proof, talk → cta, gallery / visit / faq as they are — except Quick actions,
 // which shares data-sec "cta" with the closing band and so keeps its own key (`quick.title`, `quick.<n>.action`). Models are
 // `item.<n>.*` with n the item's place in all the items (the same on every page), banner slides `hero.<n>.title / .sub / .photo` (plain `hero.*` with one slide).
+import { HomeDrafts } from "@/components/site-adv/draft-host";
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Card } from "@/lib/types";
 import { showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
@@ -401,7 +402,7 @@ export function Showroom(props: Props) {
   return (
     <div className="sr" data-hd={parts.header ?? "float"} data-hero={parts.hero ?? "stage"}>
       <Header s={s} logo={props.logo} lang={props.lang} />
-      <main id="adv-main" tabIndex={-1} key={route.kind === "item" ? route.item.slug : route.kind === "page" ? route.entry.slug : "home"} className={route.kind === "home" ? "" : "sr-inner"}>{body}</main>
+      <main id="adv-main" tabIndex={-1} key={route.kind === "item" ? route.item.slug : route.kind === "page" ? route.entry.slug : "home"} className={route.kind === "home" ? "" : "sr-inner"}>{body}<HomeDrafts /></main>
       <Footer s={s} />
       {s.x.wa && <a className="sr-wa-float" href={s.ask()} target="_blank" rel="noreferrer" aria-label="WhatsApp" onClick={() => s.x.track("sr-float")}><Icon name="whatsapp" size={26} /></a>}
     </div>

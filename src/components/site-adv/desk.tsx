@@ -17,6 +17,7 @@
 // services, quote → cta (as `quote.*`, it shares the part with the closing band), areas → visit (as `areas.*` / `visit.<n>.area`),
 // steps → process, why → trust, work → gallery, about, reviews → proof, visit, faq, talk → cta. Services are `item.<n>.*` with n the
 // item's place among all the items (the same on every page).
+import { HomeDrafts } from "@/components/site-adv/draft-host";
 import { Fragment, useState, type ReactNode } from "react";
 import type { Card } from "@/lib/types";
 import { DESK_SECTIONS, showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
@@ -488,7 +489,7 @@ export function DeskSite(props: Props) {
   return (
     <div className="dk">
       <Header s={s} logo={props.logo} lang={props.lang} />
-      <main id="adv-main" tabIndex={-1} key={route.kind === "item" ? route.item.slug : route.kind === "page" ? route.entry.slug : "home"} className={route.kind === "home" ? "" : "dk-inner"}>{body}</main>
+      <main id="adv-main" tabIndex={-1} key={route.kind === "item" ? route.item.slug : route.kind === "page" ? route.entry.slug : "home"} className={route.kind === "home" ? "" : "dk-inner"}>{body}<HomeDrafts /></main>
       <Footer s={s} />
       {(s.x.wa || s.call) && <a className="dk-float" href={callFirst ? s.call : s.ask()} {...(callFirst ? {} : { target: "_blank", rel: "noreferrer" })} aria-label={label} onClick={() => s.x.track("dk-float")}><Icon name={callFirst ? "phone" : "whatsapp"} size={22} /><span>{label}</span></a>}
     </div>

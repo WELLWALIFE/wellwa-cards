@@ -16,6 +16,7 @@
 // services, photos → gallery, about, reviews → proof, faq, visit, talk → cta; the timings desk shares the part "visit" with the way
 // there and so keeps its own heading key (`desk.title`, `desk.<n>.action`) as the Kitchen's order band does. Treatments are
 // `item.<n>.*` with n the item's place among all the items (the same on every page).
+import { HomeDrafts } from "@/components/site-adv/draft-host";
 import { Fragment, useState, type ReactNode } from "react";
 import type { Card } from "@/lib/types";
 import { CARE_SECTIONS, showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
@@ -410,7 +411,7 @@ export function CareSite(props: Props) {
   return (
     <div className="cr" data-kind={s.beauty ? "beauty" : "clinic"}>
       <Header s={s} logo={props.logo} lang={props.lang} />
-      <main id="adv-main" tabIndex={-1} key={route.kind === "item" ? route.item.slug : route.kind === "page" ? route.entry.slug : "home"} className={route.kind === "home" ? "" : "cr-inner"}>{body}</main>
+      <main id="adv-main" tabIndex={-1} key={route.kind === "item" ? route.item.slug : route.kind === "page" ? route.entry.slug : "home"} className={route.kind === "home" ? "" : "cr-inner"}>{body}<HomeDrafts /></main>
       <Footer s={s} />
       {/* A bar at the foot of a phone screen (Book + WhatsApp / Call); one floating Book button on a computer. */}
       <div className="cr-dock">
