@@ -8,7 +8,7 @@ import { heroModel, tradeLabel, type HeroModel } from "@/lib/site-hero";
 import { isEmptyBlock, trustFacts, type TrustFact } from "@/lib/site-home";
 import { cardProducts } from "@/lib/product-page";
 import { advancedItems, type AdvItem } from "@/lib/site-advanced";
-import { splitGlyph } from "@/components/card-view";
+import { splitGlyph } from "@/lib/glyph";
 import { cleanPoints, pagePointsOnce } from "@/lib/site-points";
 
 export type Offering = {

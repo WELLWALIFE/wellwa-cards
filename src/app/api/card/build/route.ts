@@ -45,6 +45,7 @@ import { pool, stockPhotoForProduct, usedPhotoIds } from "@/lib/media/product-st
 import { logImages } from "@/lib/ai-usage";
 import { screenshotCard } from "@/lib/render-page";
 import { queueQualityGate, siteCardOf } from "@/lib/site-quality-gate-server";
+import { queueKitAutoSection } from "@/lib/kit-approved-server";
 import { reviewDesign } from "@/lib/design-review";
 import { applyEdits } from "@/lib/card-edits";
 import { SITE_URL } from "@/lib/site-url";
@@ -156,7 +157,9 @@ export async function POST(request: Request) {
  *  by the owner from the phone, so the check waits longer and looks at whatever website is saved then. Never slows or fails the build. */
 function afterBuild(job: CardJob, delayMs: number) {
   if (job.state !== "done") return;
-  siteCardOf(job.uid).then((id) => queueQualityGate(id, delayMs)).catch(() => undefined);
+  // Phase 7 (docs/kit-grows.md): with KIT_AUTO_SECTIONS=1 the new website is first given at most one fitting approved section from
+  // the kit — a little before the gate looks, so the gate sees it. Off by default: then this line does nothing.
+  siteCardOf(job.uid).then((id) => { queueKitAutoSection(id, Math.max(5_000, delayMs - 25_000)); queueQualityGate(id, delayMs); }).catch(() => undefined);
 }
 
 /** The owner left the screen before the build finished: tell them it is ready (or that it failed). */

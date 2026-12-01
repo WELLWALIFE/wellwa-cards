@@ -28,6 +28,7 @@ import { FormBlock } from "@/components/form-block";
 import { trackView, trackClick } from "@/lib/track";
 import { localLine, pageHref } from "@/lib/seo";
 import { youtubeEmbed, youtubeId } from "@/lib/youtube";
+import { splitGlyph } from "@/lib/glyph";
 
 const quickTypes = ["phone", "whatsapp", "email", "website", "location", "upi"] as const;
 
@@ -37,15 +38,9 @@ export const isCuratedArt = (url?: string | null) => !!url && (url.startsWith("/
 /** One of the generated trade banners (public/art/banners via /api/stock/banners): light left half, scene on the right. */
 export const isTradeBanner = (url?: string | null) => !!url && url.startsWith("/api/stock/banners/");
 
-/** "📅 Since 2015" → { glyph: "📅", text: "Since 2015" }; text without a leading emoji → { text }.
- *  One regex for the phone card and the website, so both split the same way. */
-// The WHOLE emoji is taken, including a skin tone and a joined sequence such as \uD83E\uDDD1\u200D\uD83D\uDD27 ("person" + wrench):
-// leaving half of one behind would print a stray wrench at the start of the label.
-const GLYPH_RE = /^(\p{Extended_Pictographic}(?:\p{Emoji_Modifier}|\uFE0F)?(?:\u200D\p{Extended_Pictographic}(?:\p{Emoji_Modifier}|\uFE0F)?)*)\s*(.*)$/u;
-export function splitGlyph(s: string): { glyph?: string; text: string } {
-  const m = GLYPH_RE.exec(s);
-  return { glyph: m?.[1], text: m?.[2] ?? s };
-}
+/** "📅 Since 2015" → { glyph: "📅", text: "Since 2015" }: one regex for the phone card and the website. It lives in lib/glyph.ts
+ *  (pure), so the server can read a card's content too; exported from here as before. */
+export { splitGlyph };
 
 /** Translate an item whole (the visitor-language map is keyed on the full
  *  string, emoji included), then split off the emoji of the original. */
