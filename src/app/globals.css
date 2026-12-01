@@ -1,4 +1,7 @@
-@import "tailwindcss";
+/* Classes are read from src/ only (1 Dec 2026): left to itself Tailwind reads the whole repository — bridge, scripts, docs, supabase,
+   work, public: 1,642 files — and on a slow disk that took 30–60 s per build and timed the dev server out. The app's classes are all
+   in src/; the six utilities that came only from other folders (m-28, m-46, h-26, h-50, lining-nums, backdrop-filter) are used nowhere. */
+@import "tailwindcss" source("../");
 
 /* ===================== Design tokens (light) ===================== */
 :root {
