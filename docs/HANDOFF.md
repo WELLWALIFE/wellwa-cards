@@ -16,6 +16,26 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
+## 1 Dec 2026, afternoon — finishing batch DEPLOYED (8d9b5968); kit switches ON on the server
+* Owner: "जो बनानी है वो सब स्टार्ट करो और फाइनल टेस्ट भी करो … जो बटन ऑन करने हैं करो". Built by three agents, merged here:
+  looks (🎨) for the six family designs (lib/design-parts.ts; Kitchen/Practice/Campus/Desk/Address/Profile: banner 3 looks + main list
+  2–3 looks), Phase 7 round 3 (build-time draft "as new" `KIT_BUILD_DRAFTS`, drafts on inner pages via recipe `place`, monthly
+  drafting `/api/cron/kit-monthly` + Kit inbox button, carriers in the inbox), a booking button that falls back to WhatsApp / call when
+  no hour is free (lib/book-action.ts), and the first-time two questions style + tone (lib/site-taste.ts; choose screen, build form,
+  Edit → Design → "Style & tone").
+* Server env (`/opt/neuraledge/app/.env.production.local`, chmod 600): KIT_SECTIONS=1, KIT_OWNER_DRAFTS=1, KIT_AUTO_SECTIONS=1,
+  KIT_USAGE_ORDER=1. Still OFF: KIT_BUILD_DRAFTS, KIT_MONTHLY_DRAFTS (+ cron line not installed, see docs/kit-grows.md),
+  NEXT_PUBLIC_BOOK_OWNER_OFF.
+* Tested live: Kit inbox AI drafts (4 made, server bench ran, all 100; 2 approved — sweets "Fresh Sweets & Bakery", motors "Showroom
+  Visit"; 2 rejected), editor "More sections" → Add → Save showed it on the TEST site, "Ask AI" made a real 4-scooter section, Drop and
+  Hide removed both and the TEST site was saved clean. After the last deploy: every site in the sitemap + demo1 + jai-dev-rajwal 200,
+  no error page; booking API answers free hours; the choose screen shows the two questions; editor bars fine on the TEST site.
+* NOT tested live: the six designs' new looks on a page (no site of those families to test on; the local dev server's Tailwind step
+  took 37–45 s and timed out, so the local bench could not run after the merges — 251 unit tests + 47-shop card build passed), the
+  booking WhatsApp fallback on a phone, answering the two questions. Chrome's admin session had switched to a real owner
+  (@Akhilesh486), so nothing was clicked there.
+* Cleanup done: all agent worktrees and their merged branches removed (.claude/worktrees was 3.8 GB).
+
 ## 1 Dec 2026, late morning — Phase 7 round 2 DEPLOYED (6542fc18) on the owner's yes; all its switches still off
 * Checked live after the deploy: every site in the sitemap + demo1 + jai-dev-rajwal → 200, no error page; `/preview/kit-draft` 200;
   `/api/site/kit-sections` 401 and `/api/admin/v2/kit-drafts` 401 without sign-in; `/api/site/kit-draft` → `{ on: false }`.
