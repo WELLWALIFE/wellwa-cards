@@ -7,6 +7,7 @@
 import type { Card, CardBlock, CardPage } from "./types";
 import { isEmptyBlock } from "./site-home";
 import { slotDef } from "./site-slots";
+import { draftWordsTarget } from "./site-drafts";
 
 export type SlotTarget = {
   /** The words in the card now (what the owner is changing). */
@@ -48,10 +49,14 @@ function fitParas(name: string, words: string): string {
  * the editor opens that section). `page` is the slug of the page on screen and `blockId` the block the tapped words sit in (data-blk /
  * data-hk), for `block.<n>.*`; without it, the n-th block of that page.
  */
-export function textSlotTarget(card: Card, name: string, page?: string, blockId?: string): SlotTarget | null {
+export function textSlotTarget(card: Card, name: string, page?: string, blockId?: string, opts?: { /** The page is shown in Hindi (a drafted section's own words are kept per language). */ hi?: boolean }): SlotTarget | null {
   const def = slotDef(name);
   if (!def || def.kind !== "text") return null;
   const parts = name.split(".");
+
+  // A drafted section's own heading / line (Phase 7, lib/site-drafts.ts): the recipe's words in the language on show, within the recipe's
+  // rules. Words a recipe takes `from` a shop slot are drawn in that slot's name and land in the cases below, as before.
+  if (parts[0] === "draft") return draftWordsTarget(card, name, !!opts?.hi);
 
   // The banner: the owner's own words over the ones the build wrote.
   if (name === "hero.title" || name === "hero.sub" || name === "hero.kicker") {

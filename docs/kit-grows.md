@@ -165,6 +165,49 @@ Premium home page drawing it; the usage scores and the ordering helper; the migr
 8. **Monthly drafting** ("each month a few new styles from what is current"): a cron that asks for N recipes per busy trade group and
    files them as `new` — only after 1–6 work.
 
+## Round 2 — the owner meets drafted sections in the editor (branch `kit-r2-editor`, items 3–5 above, the editor's half)
+
+Nothing here changes a card that has no `site.drafts`: no bar row is sent, the save sends no `drafts`, "More sections" draws nothing.
+
+**Pure part** — `src/lib/site-drafts.ts` (tests: `site-drafts.test.mjs`, 12):
+`cleanDrafts` (any input → recipes that pass `validateRecipe`, one of each id, at most 3, the kit_drafts row id only when it is one) ·
+`draftsForSave(input, prev, allowNew)` · `draftBarRows` · `draftAct` (up / down / hide) · `addDraft` / `addProblem` / `dropDraft` ·
+`draftsPatch` (what Save sends) · `draftWordsTarget` (typing) · `fitsContent` (does a recipe draw on this card) · `cardHas` / `cleanNeed`
+(the AI ask).
+
+* **The bar on a drafted section.** The editor adds rows `draft:<n>` to `preview-bar` (`{ id, label, up, down, hide, tag: "New" }`, n =
+  the place in `site.drafts`, the same number as the renderer's `adv-draft-<n>`). The window (view.tsx) draws for a `data-draft`
+  section: a yellow **New** tag (editor only — the public page has no bar), ↑ ↓ among the drafted sections, 👁. No ✏️ (it has no
+  sheet, so the Premium section sheet can never open for it), no ‹ 🎨 › (it has no `data-sec`, and its row never carries `looks`).
+  `barAct` → `draftAct` → `set({ drafts })`: Undo / Redo, the local draft and Save work as for everything else. 👁 **removes** it
+  from `site.drafts` (it is not kept in the "Hidden" strip; Undo brings it back before Save, "More sections" after).
+* **Save.** `PATCH /api/site/status` takes `drafts` (sent only when they differ from what is saved); `patchSite` stores
+  `draftsForSave(...)`: validated again, max 3, an empty list removes the key. **A save may ADD a section only while a kit switch is on**
+  (`kitDraftsMayGrow()` in site-server.ts: `KIT_OWNER_DRAFTS=1`, `KIT_DRAFTS=1` or `NEXT_PUBLIC_KIT_EXAMPLES=1`); with all off a save
+  can only remove, move or retype the sections the card already carries.
+* **Typing.** `draft.<n>.title` / `draft.<n>.lede` are typed in place: `textSlotTarget(card, name, page, blockId, { hi })` →
+  `draftWordsTarget`. The window sends the language on show (`lang` in `preview-text` / `preview-ai`); the write changes that language's
+  words only, cuts at `RECIPE_LIMITS` (60 / 160), and leaves the card untouched when the words hold a number, price, link, markup or
+  claim, or the recipe no longer validates. An emptied Hindi line falls back to English; English cannot be emptied. Words a recipe
+  takes `from` a shop slot are drawn in that slot's name and edit the shop's field as before.
+* **➕ Add section → "More sections"** (`src/components/poster/kit-sections.tsx`, shown above the Add-section sheet on the home page
+  of a Premium design that is not a whole-page one — the only place drafts are drawn). Lists what
+  `GET /api/site/kit-sections?card=<id>` returns (`lib/kit-sections-client.ts`, fail-soft: route missing / error / empty → no group)
+  plus `EXAMPLE_RECIPES` while `NEXT_PUBLIC_KIT_EXAMPLES=1`; only recipes that **draw** on this card and are not on the page. "Add" →
+  `set({ drafts })`: in the window at once, live with Save. The module also has `tellKitSection` (the `POST { card, add | remove }`) —
+  **not called yet**: adding is local until Save, and what the POST does on the server is the gate branch's to say.
+* **"Ask AI to make one"** — `GET /api/site/kit-draft` → `{ on }`; `POST { card_id, need }` → `{ recipe, draft? }`. Switch
+  **`KIT_OWNER_DRAFTS=1`** (server, off by default; also needs `GEMINI_API_KEY`). Sign-in, same origin, 10 an hour. The ask carries the
+  trade group and the card's lists as counts only (`cardHas`); the answer goes through `cleanDraftOutput`; filed in `kit_drafts` as
+  `new` with `card_id`, `created_by: "owner"` when the table exists (skipped silently when not). The editor shows the section in the
+  window with **✓ Keep it / ✕ Drop it**; a recipe that would draw nothing on this card is not added ("nothing to show from your
+  details yet").
+
+Not verified here: no browser, no dev server — the bar, the tag and the typing were checked by reading the code and by unit tests of
+the pure parts only; the AI was never called. Left: 🪄 on a drafted line asks in the card's language, not the one on show, and a
+version with a digit is silently not kept; a drafted section that is valid but too thin for the card has a bar row and no section
+(harmless); events (`kept` / `undone`) for drafted sections are not recorded.
+
 ## Open questions for the owner
 
 * Who may approve: today only a login with "Platform settings" (Super Admin). Should Admin / Content also approve?

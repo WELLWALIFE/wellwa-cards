@@ -52,7 +52,7 @@ function tapParam(): boolean {
 }
 /** One section's moves, sent by the editor ("preview-bar"): `id` is `sec:<part>` (a whole-page design), `blk:<block id>` (the owner's
  *  own section on a Premium home page) or `hk:<home key>` (the basic website's home). */
-type BarItem = { id: string; label?: string; up: boolean; down: boolean; hide: boolean; hidden?: boolean; looks?: boolean };
+type BarItem = { id: string; label?: string; up: boolean; down: boolean; hide: boolean; hidden?: boolean; looks?: boolean; /** A small tag on the bar, in the editor only ("New" on a drafted section, `draft:<n>`). */ tag?: string };
 type PreviewBar = { items: Map<string, BarItem>; hidden: BarItem[] };
 const tellEdit = (key: string, target: unknown) => { try { window.parent.postMessage({ type: "preview-edit", key, target }, window.location.origin); } catch { /* ignore */ } };
 
@@ -225,13 +225,15 @@ function PreviewInner() {
       const name = el.dataset.slot ?? "";
       const blockId = el.closest<HTMLElement>("[data-blk]")?.dataset.blk ?? el.closest<HTMLElement>("[data-hk]")?.dataset.hk;
       const page = pageParam() ?? "";
+      // The language on show: a drafted section's own words (draft.<n>.title) are kept per language, the editor writes the one typed.
+      const lang = el.closest<HTMLElement>("[lang]")?.lang === "hi" ? "hi" : "en";
       // A photo kept in a place of its own: the editor opens the phone's photos / camera and puts the new one there.
       if (photoSlotTarget(card, name, page || undefined, blockId)) {
         e.preventDefault(); e.stopPropagation();
         try { window.parent.postMessage({ type: "preview-photo", key, slot: name, page, blockId }, window.location.origin); } catch { /* ignore */ }
         return;
       }
-      const target = textSlotTarget(card, name, page || undefined, blockId);
+      const target = textSlotTarget(card, name, page || undefined, blockId, { hi: lang === "hi" });
       if (!target) return;
       e.preventDefault(); e.stopPropagation();
       const shown = el.innerText;
@@ -251,14 +253,14 @@ function PreviewInner() {
       const r0 = el.getBoundingClientRect();
       wand.style.cssText = `position:absolute;z-index:90;left:${Math.max(8, r0.right + window.scrollX - 150)}px;top:${Math.max(8, r0.top + window.scrollY - 62)}px;font:600 26px/1 system-ui,sans-serif;padding:12px 20px;border-radius:999px;border:0;background:#6d28d9;color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.25);cursor:pointer`;
       // Pressed before the line loses focus: the line closes unchanged and the editor opens the AI for it.
-      wand.onmousedown = (ev) => { ev.preventDefault(); ev.stopPropagation(); finish(false); try { window.parent.postMessage({ type: "preview-ai", key, slot: name, page, blockId, text: target.value || shown }, window.location.origin); } catch { /* ignore */ } };
+      wand.onmousedown = (ev) => { ev.preventDefault(); ev.stopPropagation(); finish(false); try { window.parent.postMessage({ type: "preview-ai", key, slot: name, page, blockId, lang, text: target.value || shown }, window.location.origin); } catch { /* ignore */ } };
       document.body.appendChild(wand);
       const finish = (keep: boolean) => {
         wand.remove();
         el.removeEventListener("blur", onBlur); el.removeEventListener("keydown", onKey);
         el.contentEditable = "false"; el.style.outline = o; el.style.outlineOffset = off;
         const text = el.innerText.trim();
-        if (keep && text !== start.trim()) { try { window.parent.postMessage({ type: "preview-text", key, slot: name, page, blockId, text }, window.location.origin); } catch { /* ignore */ } }
+        if (keep && text !== start.trim()) { try { window.parent.postMessage({ type: "preview-text", key, slot: name, page, blockId, lang, text }, window.location.origin); } catch { /* ignore */ } }
         else el.innerText = shown;
       };
       const onBlur = () => finish(true);
@@ -303,7 +305,11 @@ function PreviewInner() {
         const hk = el.closest<HTMLElement>("[data-hk]")?.dataset.hk ?? "";
         // A whole-page design's section: its own name (the bridal store wraps each in data-wsec; the Showroom's carry data-sec).
         const wsec = el.closest<HTMLElement>("[data-wsec]")?.dataset.wsec ?? el.dataset.sec ?? "";
-        const item = bar?.items.get(`blk:${blk}`) ?? bar?.items.get(`hk:${hk}`) ?? bar?.items.get(`sec:${wsec}`);
+        // A drafted section (Phase 7, site-adv/draft.tsx: data-draft, id adv-draft-<n>): its own row `draft:<n>` — ↑ ↓ among the drafted
+        // sections, 👁 takes it off the page, a "New" tag. Never ✏️ (it has no sheet) and never 🎨 (it has no other looks).
+        const draftN = el.dataset.draft ? /^adv-draft-(\d+)$/.exec(el.id)?.[1] ?? "0" : "";
+        const item = draftN ? bar?.items.get(`draft:${draftN}`) : bar?.items.get(`blk:${blk}`) ?? bar?.items.get(`hk:${hk}`) ?? bar?.items.get(`sec:${wsec}`);
+        if (draftN && !item) return;
         const box = document.createElement("div");
         box.dataset.pvChip = "1"; box.setAttribute("role", "toolbar"); box.setAttribute("aria-label", "Section");
         box.style.cssText = "position:absolute;top:18px;right:18px;z-index:60;display:flex;border-radius:999px;background:rgba(18,20,74,.92);box-shadow:0 6px 18px rgba(0,0,0,.2);overflow:hidden";
@@ -313,7 +319,8 @@ function PreviewInner() {
           if (!on) b.disabled = true; else b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); on(); };
           box.appendChild(b);
         };
-        mk("✏️ Edit", "Edit this section", () => {
+        if (draftN) { const tag = document.createElement("span"); tag.textContent = item?.tag || "New"; tag.title = item?.label ?? ""; tag.style.cssText = "align-self:center;margin:0 6px 0 14px;padding:6px 14px;border-radius:999px;background:#ffb400;color:#12144a;font:700 22px/1 system-ui,sans-serif"; box.appendChild(tag); }
+        else mk("✏️ Edit", "Edit this section", () => {
           const head = el.querySelector("h2, h3")?.textContent?.trim() ?? "";
           tellEdit(key, { ...(el.tagName === "FOOTER" ? { kind: "footer" } : isTop ? { kind: "hero" } : blk ? { kind: "block", blockId: blk } : { kind: "text", text: head }), ...(sec ? { sec } : {}) });
         });

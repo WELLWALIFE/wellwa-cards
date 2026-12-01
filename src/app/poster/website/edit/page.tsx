@@ -38,6 +38,8 @@ import { type Scope } from "@/components/poster/edit-parts";
 import { AdvancedEntry } from "@/components/poster/advanced-entry";
 import { homeSections, sectionLabel, trustFacts, isEmptyBlock } from "@/lib/site-home";
 import { photoSlotTarget, textSlotTarget } from "@/lib/slot-target";
+import { draftAct, draftBarRows, draftsPatch } from "@/lib/site-drafts";
+import { KitSections } from "@/components/poster/kit-sections";
 import { slotDef } from "@/lib/site-slots";
 import { SLOT_AI_QUICK } from "@/lib/slot-ai";
 import type { Card, CardBlock, CardPage, HeroSlide, SiteStyle } from "@/lib/types";
@@ -913,6 +915,8 @@ export default function WebsiteEditPage() {
   function barAct(id: string, act: "up" | "down" | "hide" | "show" | "look+" | "look-") {
     if (!card) return;
     const at = id.indexOf(":"), kind = id.slice(0, at), k = id.slice(at + 1);
+    // A drafted section (Phase 7, lib/site-drafts.ts): ↑ ↓ among the drafted ones, 👁 takes it out of site.drafts — through set(), so Undo / Save work.
+    if (kind === "draft") { const next = draftAct(site.drafts, Number(k), act); if (next) set({ drafts: next }); return; }
     // Round 4: the next / previous look of a part, the way the picker would set it (Undo brings the old one back).
     if (kind === "part" && (act === "look+" || act === "look-") && adv) {
       const step = act === "look+" ? 1 : -1;
@@ -945,18 +949,22 @@ export default function WebsiteEditPage() {
       if (l) { focus({ text: secText(k) }); setHome({ order: l }); }
     }
   }
-  const barSig = JSON.stringify([...barRows, ...lookRows]);
+  const barSig = JSON.stringify([...barRows, ...lookRows, ...(barOnHome && site.drafts?.length ? draftBarRows(site.drafts, hi) : [])]);
   const barSent = useRef(barSig);
   useEffect(() => { barSent.current = barSig; sendBar(frame.current, barSig); }, [barSig]);
   const barActRef = useRef(barAct);
   useEffect(() => { barActRef.current = barAct; });
   /** Round 2: words typed on the page itself ("preview-text"), written into the card where that slot's words live (lib/slot-target.ts). */
+  /** The language the window showed at the last tap on a line (a drafted section's own words are kept per language). */
+  const pvHi = useRef(false);
   function slotText(slotName: string, words: string, page?: string, blockId?: string) {
     if (!card) return;
-    const t = textSlotTarget(card, slotName, page || undefined, blockId);
+    const t = textSlotTarget(card, slotName, page || undefined, blockId, { hi: pvHi.current });
     if (!t) return;
     const next = t.write(card, words);
+    if (next === card) return;
     if (slotName.startsWith("hero.")) touched.current.add("hero");
+    if (slotName.startsWith("draft.")) touched.current.add("drafts");
     setNote((n) => (n?.k === "save" ? null : n));
     setCard(next); setDirty(true);
   }
@@ -993,7 +1001,7 @@ export default function WebsiteEditPage() {
   const [slotAi, setSlotAi] = useState<{ slot: string; words: string; page?: string; blockId?: string; busy?: boolean; options?: string[]; err?: string; ask?: string } | null>(null);
   const slotAiOpen = (slot: string, shown: string, page?: string, blockId?: string) => {
     if (!card) return;
-    const t = textSlotTarget(card, slot, page || undefined, blockId);
+    const t = textSlotTarget(card, slot, page || undefined, blockId, { hi: pvHi.current });
     if (!t) return;
     setSlotAi({ slot, words: t.value.trim() || shown.trim(), page, blockId });
   };
@@ -1020,6 +1028,7 @@ export default function WebsiteEditPage() {
       const d = e.data as { type?: string; key?: string; id?: string; act?: string; slot?: string; text?: string; page?: string; blockId?: string } | null;
       if (e.origin !== window.location.origin || !d || d.key !== PREVIEW_KEY) return;
       if (d.type === "preview-bar-ask") { sendBar(frame.current, barSent.current); return; }
+      if (d.type === "preview-text" || d.type === "preview-ai") pvHi.current = (d as { lang?: unknown }).lang === "hi";
       if (d.type === "preview-text" && typeof d.slot === "string" && typeof d.text === "string") { slotTextRef.current(d.slot, d.text.slice(0, 4000), d.page, d.blockId); return; }
       if (d.type === "preview-photo" && typeof d.slot === "string") { slotPhotoRef.current(d.slot, d.page, d.blockId); return; }
       // Round 5: ➕ under a section → the editor's own "Add section"; a page in the window's strip → the editor shows that page too.
@@ -1051,6 +1060,8 @@ export default function WebsiteEditPage() {
         hidden: site.hidden ?? [],
         bar: site.bar?.text?.trim() ? { text: site.bar.text.trim(), link: site.bar.link ?? "", until: site.bar.until ?? "" } : null,
         float: site.float ?? "whatsapp",
+        // Drafted sections (Phase 7): sent only when they differ from what is saved — a card with none sends nothing, as before.
+        ...draftsPatch(site.drafts, before?.site?.drafts),
         // The order of the Home page's own sections (moved from a part's sheet); an Undo sends the earlier order back.
         ...(() => {
           const src = from ?? card;
@@ -1739,6 +1750,8 @@ export default function WebsiteEditPage() {
         </label>
       )}
       {/* A screen of its own (Products, Timings & address …), shown right here: it saves by itself, the window above shows its change. */}
+      {/* Add section → "More sections" (Phase 7 round 2): the kit's extra sections and "Ask AI to make one" — nothing is drawn while there is none to offer. Only where drafted sections are drawn: the home page of a Premium design that is not a whole-page one. */}
+      {tab === "text" && atBlock === "__add" && card && barOnHome && adv && !storeDesign && <KitSections card={card} cardId={s.cardId} hi={hi} onDrafts={(d) => set({ drafts: d })} />}
       {embedSrc && (
         <EmbedPane src={embedSrc} title={TABS.find((t) => t.key === tab)?.label ?? ""} saveTick={saveTick} onSync={onEmbedSync}
           // The full editor inside ("All pages & text", "Contact buttons") posts its card from its first moment — a blank "Your Name /

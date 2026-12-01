@@ -91,6 +91,9 @@ the design family and its colours, the same way.
 * Round 5 ✅ (f731b2a6): ➕ under each home section opens Add section; a pages strip at the foot of the window.
 * Round 6 ✅ (96b9ba4e): each earlier version says what changed after it (no DB change). The first-time two questions move to the AI
   designer (roadmap Phase 5).
+* Drafted sections (Phase 7 round 2, docs/kit-grows.md): `preview-bar` rows `draft:<n>` (with `tag`) give a `data-draft` section a
+  "New" tag, ↑ ↓ and 👁 — no ✏️, no 🎨; `preview-text` / `preview-ai` carry `lang` so `draft.<n>.title` / `.lede` are typed in the
+  language on show; "More sections" and "Ask AI to make one" sit above the Add-section sheet.
 * All checked with a harness standing in for the editor (and unit tests), not yet in the signed-in editor; the AI call of round 3 not
   run here (no AI key on this machine).
 
