@@ -14,6 +14,7 @@ import { ADV_BASE_CSS } from "@/components/site-adv/shared";
 import { DRAFT_CSS, DraftSection, type DraftCtx } from "@/components/site-adv/draft";
 import { EXAMPLE_RECIPES, drawRecipe, type DraftRecipe } from "@/lib/kit-recipe";
 import { SAMPLE_SHOP } from "@/lib/kit-draft-sample";
+import { WeakLooks, type KitUsage } from "@/components/admin/weak-looks";
 
 type Draft = { id: string; recipeId: string; need: string; group: string; status: "new" | "benched" | "approved" | "rejected"; by: string; at: string; decidedBy: string; decidedAt: string; note: string; recipe: DraftRecipe | null; problem: string };
 type TabKey = "open" | "approved" | "rejected" | "all";
@@ -84,9 +85,10 @@ export default function KitDraftsPage() {
   const [busy, setBusy] = useState("");
   const [need, setNeed] = useState("");
   const [group, setGroup] = useState("general");
+  const [usage, setUsage] = useState<KitUsage | null>(null);
   const load = useCallback(async () => {
-    const r = await adminApi<{ ready: boolean; ai: boolean; drafts: Draft[] }>("/api/admin/v2/kit-drafts");
-    if (r.ok) { setDrafts(r.data.drafts ?? []); setReady(r.data.ready !== false); setAi(!!r.data.ai); setErr(""); } else { setDrafts([]); setErr(r.data.error || "Could not load."); }
+    const r = await adminApi<{ ready: boolean; ai: boolean; drafts: Draft[]; usage?: KitUsage }>("/api/admin/v2/kit-drafts");
+    if (r.ok) { setUsage(r.data.usage ?? null); setDrafts(r.data.drafts ?? []); setReady(r.data.ready !== false); setAi(!!r.data.ai); setErr(""); } else { setDrafts([]); setErr(r.data.error || "Could not load."); }
   }, []);
   useEffect(() => { void load(); }, [load]);
 
@@ -165,6 +167,7 @@ export default function KitDraftsPage() {
           )}
         </>
       )}
+      <WeakLooks usage={usage} />
     </div>
   );
 }

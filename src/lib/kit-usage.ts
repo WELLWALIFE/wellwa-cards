@@ -1,7 +1,8 @@
 // Phase 7 of docs/website-engine-roadmap.md (docs/kit-grows.md) — usage teaches the kit: a look owners KEEP rises, a look they UNDO
 // falls. This is the pure part: from a list of look events (table kit_look_events, migration 0103) a score per look, and a helper that
-// puts a list of looks in the order the scores say. Nothing records events yet and nothing orders by them yet (round 2); the designer's
-// order (lib/design-pick.ts) can call usageOrder() once there are events to learn from.
+// puts a list of looks in the order the scores say. Round 2: the on-page editor records the events (lib/look-events.ts →
+// /api/site/look-event), lib/kit-usage-server.ts reads them, and the designer's order (lib/design-pick.ts usagePick) uses usageOrder()
+// when the server switch KIT_USAGE_ORDER=1 is on.
 //
 // A look is a section's variant ("services" + "price-list"), a whole-page design's part ("hero" + "split") or a drafted section
 // ("draft" + its recipe id). Events:
@@ -12,7 +13,7 @@
 
 export const LOOK_EVENT_KINDS = ["kept", "undone", "replaced"] as const;
 export type LookEventKind = (typeof LOOK_EVENT_KINDS)[number];
-export type LookEvent = { kind: LookEventKind; section: string; variant: string; /** The shop's trade group (site-advanced-archetypes.ts groupOfCard). */ group?: string; /** ISO time. */ at?: string };
+export type LookEvent = { kind: LookEventKind; section: string; variant: string; /** The shop's trade group (site-advanced-archetypes.ts groupOfCard). */ group?: string; /** ISO time. */ at?: string; /** How many events this row stands for (a counted row of the view kit_look_counts, migration 0104); 1 when absent. */ n?: number };
 
 export type LookScore = { section: string; variant: string; kept: number; undone: number; replaced: number; /** Events counted (after ageing). */ n: number; /** 0…1; 0.5 = no opinion. */ score: number };
 export type UsageScores = { all: Record<string, LookScore>; byGroup: Record<string, Record<string, LookScore>> };
@@ -39,7 +40,8 @@ export function cleanLookEvent(raw: unknown): LookEvent | null {
   if (!kind || !ID.test(section) || !ID.test(variant)) return null;
   const group = typeof o.group === "string" && ID.test(o.group.trim()) ? o.group.trim() : typeof o.trade_group === "string" && ID.test(o.trade_group.trim()) ? o.trade_group.trim() : undefined;
   const at = typeof o.at === "string" && !Number.isNaN(Date.parse(o.at)) ? o.at : undefined;
-  return { kind, section, variant, ...(group ? { group } : {}), ...(at ? { at } : {}) };
+  const n = typeof o.n === "number" && Number.isFinite(o.n) && o.n > 0 && o.n !== 1 ? Math.min(o.n, 1_000_000) : undefined;
+  return { kind, section, variant, ...(group ? { group } : {}), ...(at ? { at } : {}), ...(n ? { n } : {}) };
 }
 
 function add(into: Record<string, LookScore>, e: LookEvent, w: number) {
@@ -67,7 +69,7 @@ export function scoreLooks(events: readonly unknown[], o: { now?: number; halfLi
     const e = cleanLookEvent(raw);
     if (!e) continue;
     const age = e.at && o.halfLifeDays ? Math.max(0, now - Date.parse(e.at)) / 86_400_000 : 0;
-    const w = o.halfLifeDays ? Math.pow(0.5, age / o.halfLifeDays) : 1;
+    const w = (o.halfLifeDays ? Math.pow(0.5, age / o.halfLifeDays) : 1) * (e.n ?? 1);
     add(all, e, w);
     if (e.group) add((byGroup[e.group] ??= {}), e, w);
   }
