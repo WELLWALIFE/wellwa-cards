@@ -170,3 +170,138 @@ Premium home page drawing it; the usage scores and the ordering helper; the migr
 * Who may approve: today only a login with "Platform settings" (Super Admin). Should Admin / Content also approve?
 * When a drafted section is used on a site before approval ("as new"), should the owner see a "New — being tested" mark in the editor?
 * The AI's own headings are refused when they hold any digit. Strict on purpose; say if "24×7" style headings are wanted.
+
+---
+
+# Round 2, part "from a draft to the kit" (1 Dec 2026, branch `kit-r2-gate`)
+
+The server side of a drafted section's life: **new → benched → approved → offered to shops → on a website**. It covers items 2
+(bench gate) and 5 (join the kit) of the round-2 list above, the server half of item 3, and "the whole-page designs drawing drafts".
+Not deployed, nothing applied. With the two switches below off — the default — **no website changes**: no card carries
+`site.drafts`, and a card without drafts gets no section and no extra CSS on any design.
+
+## Switches (server env, all read on the server)
+
+| Env | Default | What it does |
+|---|---|---|
+| `KIT_SECTIONS=1` | off | The owner's API may **add** an approved section to their website. Off: it lists what is on the site and removes, but offers nothing (`open: false`, `fits: []`) and refuses `add` (403). |
+| `KIT_AUTO_SECTIONS=1` | off | A **new** website (after a build / its first Premium design) is given at most **one** fitting approved section by itself. Off: the two hook lines do nothing. |
+| `KIT_BENCH=0` | on | Turns off the automatic bench run after a draft is stored (the inbox's "Run the check" still works). The bench touches no website, so it is on by default. |
+| `QUALITY_SITE_URL` | — | (exists) Where the server's browser opens the preview pages; the bench uses the quality gate's value. |
+
+## 1. The bench gate
+
+* **What is drawn.** `src/lib/kit-draft-sample.ts` now has three TEST shops (`BENCH_SHOPS`): the full sweet shop, **the same shop in
+  Hindi** (`SAMPLE_SHOP_HI`, drawn with the recipe's Hindi words) and a **sparse** one (`SAMPLE_SHOP_SPARSE`: three services, no
+  photo, no price, no gallery / reviews / questions / timings, one fact). A draft MUST draw on the two full shops; on the sparse one
+  "nothing drawn" is right and is not scored.
+* **Where.** A new public, never-indexed page `/preview/kit-draft?shop=full|hindi|sparse` (src/app/preview/kit-draft) draws ONE
+  recipe (handed over in localStorage `kit-draft-bench`, validated again by `<DraftSection>`) on a sample shop inside a small page
+  frame (an h1 and a line), with the same tokens + CSS the inbox preview uses. It reads nothing from the database.
+* **How.** `src/lib/kit-bench-server.ts` → `benchRecipe(recipe)`: each shop at **390 and 1280 px** (six drawings) in the quality
+  gate's one-at-a-time browser (`withBrowserPage`), `runSiteChecks` on each. `runDraftBench(id)` stores the result in
+  `kit_drafts.bench` and sets the status (re-reading the row just before the save, so a decision made meanwhile is kept).
+  `queueDraftBench(id)` runs it in the background right after a draft is stored.
+* **The decision** (pure, `src/lib/kit-bench.ts`, 14 tests): a draft **passes** only when (a) every planned drawing was checked —
+  a page that did not open is "not checked", never a pass; (b) it drew something on both full shops at both widths; (c) **no
+  blocking rule** on any drawing: crash, blank, overflow, cut-off, broken photo, junk / made-up text, empty section, clipped text,
+  English heading on the Hindi page; (d) the score — phone 60 %, computer 40 %, the engine bench's `pageScore` — is **95 or more**
+  (`BENCH_PASS`). Page-level rules (no h1, no contact, too long) are the frame's and are not counted. Pass → status `benched`;
+  otherwise it stays (or goes back to) `new` with the reasons. `approved` / `rejected` are never changed by a run.
+* **Stored shape** (`kit_drafts.bench`, the existing jsonb column — **no new migration**):
+  `{ v: 1, pass, score, phone, computer, at, runs, drawnOn: ["full","hindi"], issues: [{ rule, shop, where, detail?, phone?, computer?, n }] (≤ 10), reasons: string[] }`.
+  `readBench` reads it back; a hand-edited "pass" with a low score, a reason or a blocking issue is not believed.
+* **No browser** (local dev without `CHROME_PATH`): `GET` says `browser: false`, the button is disabled with a line saying why, and
+  `POST { action: "bench" }` answers `{ ran: false, why: "no-browser", message }` — never an error page. Tables missing → 503 with the
+  "migration 0103" message, as the rest of the inbox.
+* **Inbox** (/admin/kit-drafts): each draft shows the bench line ("Passed · 98 (phone 97, computer 100) · 6 drawings"), when, the
+  reasons, the issues the checks saw, and **Run the check** (right `content.manage`, 30 an hour). **✓ Approve** is offered only for
+  a draft the bench passed. For any other draft Super Admin sees an amber warning and **Approve anyway**: a confirm box, then
+  `override: true`; the server answers 409 `needsOverride` without it. An override is written into the row's note and the audit log
+  (`kit.draft_approved`, note `override: …`) and the row carries an "approved without a bench pass" badge. New audit action:
+  `kit.draft_benched`.
+
+## 2. Approved recipes are part of the kit
+
+* `approvedRecipes(tradeGroup?)` — `src/lib/kit-approved-server.ts`: rows with status `approved`, each validated again by
+  `validateRecipe`, one per recipe id, the trade group's own first and then the ones approved for `general`. Cached five minutes in
+  memory (an empty answer one minute), cleared on every ✓ / ✕. Fail-soft: table missing, database down, a bad row → fewer, down to `[]`.
+* The chooser — `src/lib/kit-fit.ts` (pure, 8 tests): `fitOf(recipe, content, opts)` and `fittingRecipes(entries, content, opts, max = 2)`.
+  A recipe **fits** a card when it **draws** on the card's own content (`drawRecipe`), is **not thin** (at least two parts drawn and
+  at least half of what the recipe asks for), is **not already on the card**, and does **not duplicate**. Duplicating is simple on
+  purpose: the page already has the kit section of the recipe's `kin` AND every source the recipe reads is what that section
+  already shows (`KIN_SHOWS`: services → item, faq → faq, proof → review, process → step, gallery → gallery / gallery.photo, trust →
+  facts, about → point / about.photo, visit → hours) — or the card carries a draft of the same kin reading the same sources.
+  So "our promise beside a photo" does not fit a shop that has an About section; "facts + questions" fits beside a FAQ section.
+* The card's content on the server is `buildContent` (site-adv/content.ts). For that, `splitGlyph` moved to `src/lib/glyph.ts`
+  (pure); `card-view.tsx` re-exports it, nothing else changed.
+
+## 3. Where a website gets them
+
+### (a) The owner's API — `/api/site/kit-sections` (the editor UI is another task)
+
+Sign-in (bearer), same origin, 60 calls an hour, the caller's own card (`cardId`, else their newest). The shape is also at the top
+of the route file.
+
+```
+GET  /api/site/kit-sections?cardId=<uuid>
+  → { ready, open, max: 3, on: Section[], fits: Section[] }
+     ready  false = nothing to show (no table yet, or nothing approved and nothing on the site)
+     open   false = adding is switched off on this server (KIT_SECTIONS) — hide "add"; fits is then []
+     on     what the website carries now, in the order drawn (place n → slots draft.<n>.title / .lede)
+     fits   approved sections that fit THIS shop and are not on it (≤ 2; [] when on.length = max)
+  Section = { draft: uuid | null, id: "recipe-id", name: { en, hi? }, kin, recipe }     // recipe: for a preview with <DraftSection>
+
+POST /api/site/kit-sections   { cardId?, action: "add",    draft: <uuid from fits> }
+POST /api/site/kit-sections   { cardId?, action: "remove", draft: <uuid>  |  id: <recipe id> }
+  → 200 { ok: true, drafts: SiteDraft[], on, fits }
+  → 400 bad request · 401 · 403 { open: false } adding is off · 404 no website · 409 { why: "full" | "on-card" | "not-fit" } · 429 · 500
+```
+
+* `add` takes nothing from the request but the row id: the recipe is read from the approved list of the card's trade group and
+  must fit the card as it is now. `remove` always works (also with the switch off).
+* Saved as `/api/site/photo-check` saves its field: the card is read again just before the save and only `site.drafts` changes.
+* **For the editor**: `drafts` in the answer is the card's new `site.drafts`. The editor must put it into its own copy of the card
+  (as it does with `photoKinds`), or its next Save writes the old list back. Removing the last section leaves `site.drafts: []` —
+  keep the empty list: it tells the auto-add "the owner has had their say".
+
+### (b) Auto-add on a new website — `KIT_AUTO_SECTIONS=1`
+
+`queueKitAutoSection(cardId, delay)` is called beside `queueQualityGate` in `/api/card/build` (`afterBuild`) and in the two places
+`/api/card/advanced` puts a first design on. A little before the gate looks, `autoAddSection` gives the website the **first**
+fitting approved recipe — only when the website is on, `site.drafts` is not a list yet (never a second time, never after the owner
+removed one) and the gate has not looked at this website before (`site.quality` absent: a new website, not an old one changing its
+design). Re-read before the save, only `site.drafts` written, logged as `[kit-auto]`.
+
+## 4. Every design draws drafts
+
+* `src/components/site-adv/draft-host.tsx` (new): `<WholeDrafts>` + `<DraftsProvider>` / `<HomeDrafts />` for the whole-page
+  designs, `<BasicDrafts>` for the basic site, and the two small CSS strings.
+* **Whole-page designs** (Showroom, Kitchen, Practice, Address, Campus, Desk, Profile, the bridal store): the shell (index.tsx)
+  hands the home page's drafts down through context; each design file has **one line** — `{body}<HomeDrafts /></main>` — so the
+  sections stand after the design's own home sections and before its footer. `.dr-whole` maps the design's short token names
+  (`--bg --mu --ln --acc/--ind/--m --acc-ink --r`) to the names the renderer reads, so the section wears the design's colours.
+* **Basic site** (site-view.tsx): `<BasicDrafts>` on the home page, before the review invite and the closing band. The basic site
+  has the palette tokens; `.dr-basic` adds the section frame it lacks (padding, the three tones, the page width, the dark tone's
+  button). The card's content is read with `buildContent`, as on the Premium page, so the slot names are the same.
+* `DRAFT_CSS` now reads the type and corner tokens with a fallback (`var(--font-display,var(--look-head,inherit))` …).
+* `data-draft` stays on every drafted section on every design. Slots are unchanged.
+* Bench shops (`npm run bench:cards`, 41 shops): `draft-kitchen` (whole-page: sweets-kitchen) and `draft-salon` (basic site) carry
+  the example recipes, next to round 1's `draft-gym` / `draft-kirana`. Tests draw both hosts to HTML (`draft-host.test.mjs`, 6).
+
+## Not verified / left
+
+* **No browser was run for this part** (rule of the round). Checked without one: tsc, eslint, 28 new unit tests, and the whole
+  `SiteView` of draft-kitchen, draft-salon and draft-gym drawn to HTML once by hand (sections present, inside `<main>`, before the
+  footer, in the right host) and of three shops without drafts (no section, no draft CSS). **Not seen by eye**: a drafted section in each whole-page
+  design's colours and on the basic site at 390 / 1280 — open `/preview/bench` → draft-kitchen, draft-salon. The `.dr-whole` token
+  map is the likeliest thing to want a taste fix (e.g. the alt tone on the Showroom's grey page).
+* **The bench has never run**: `/preview/kit-draft` + the server's Chromium meet for the first time on the server. First run:
+  apply 0103, ask for a draft, watch `pm2 logs` for `[kit-bench]`. If every drawing is "not checked", the preview page did not open
+  from the server (see `QUALITY_SITE_URL`).
+* The editor UI for (a), the section bar on a drafted section, `draft.<n>.title` typed on the page: another task. A whole-card Save
+  from an editor that does not know `site.drafts` drops them (as it would any server-owned field it does not carry over).
+* Drafts are drawn on the home page only; "duplicate" looks at the whole website's content, not at which sections the home page of
+  this design really draws.
+* "Use on one site as new" for an UNAPPROVED draft (round-2 item 3: draft during a build) is not built: only approved recipes reach
+  a website.
