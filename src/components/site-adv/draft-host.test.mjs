@@ -93,3 +93,32 @@ test("the renderer's CSS reads the type and corner tokens with a fallback, so it
   // The basic frame gives the dark tone its own button colours (the site's default would draw the button in the band's colour).
   assert.match(host.DRAFT_BASIC_CSS, /\.dr-basic \.dr-sec\.hero-dark \.btn-primary\{background:var\(--hero-text/);
 });
+
+/* ---- round 3: a page draws only the sections placed on it, each with its number in the whole list ---- */
+
+test("WholeDrafts: `at` gives each section its own number (its place in site.drafts), so its id and slots do not move", () => {
+  const s = renderToStaticMarkup(h(host.WholeDrafts, { drafts: [drafts[1]], at: [3], c: SAMPLE_SHOP, x }));
+  assert.match(s, /<section id="adv-draft-3" data-draft="quick-answers-band"/);
+  assert.match(s, /data-slot="draft\.3\.title"/);
+  assert.doesNotMatch(s, /adv-draft-1"/);
+});
+
+test("AdvPageBody: the sections placed on an inner page stand before its closing band, or at its end when it has none", async () => {
+  const { placeDrafts } = await jiti.import("./pages.tsx");
+  const slot = (k, i) => h("i", { "data-k": k }, i);
+  const drawn = h("b", null, "drafted");
+  const page = ({ slot: s, tail }) => renderToStaticMarkup(h("main", null, s("faq", 1), s("cta", 2), tail));
+  // With a closing band: the sections stand just before it, and every other section is untouched.
+  assert.equal(page(placeDrafts(drawn, true, slot)), '<main><i data-k="faq">1</i><b>drafted</b><i data-k="cta">2</i></main>');
+  // No band on this website: after the page.
+  assert.equal(renderToStaticMarkup(h("main", null, slot("faq", 1), placeDrafts(drawn, false, slot).tail)), '<main><i data-k="faq">1</i><b>drafted</b></main>');
+  // No sections placed here (every page today): the very same slot function, nothing added.
+  const none = placeDrafts(null, true, slot);
+  assert.equal(none.slot, slot);
+  assert.equal(none.tail, null);
+  // Every page template that can end with the closing band asks for it through `slot("cta", …)` — that is where the drafts go in.
+  for (const file of ["./page-more.tsx", "./pages.tsx"]) {
+    const t = readFileSync(new URL(file, import.meta.url), "utf8");
+    assert.ok((t.match(/has\("cta"\) && slot\("cta"/g) ?? []).length >= 2, `${file}: the templates end with slot("cta")`);
+  }
+});

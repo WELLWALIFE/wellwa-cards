@@ -8,8 +8,13 @@
 // * it does not DUPLICATE a section the page already has. Kept simple on purpose: a recipe duplicates when the page already has the
 //   kit section of its `kin` AND every source the recipe reads is what that section already shows (a list of the products beside
 //   the products section says nothing new), or when the card already carries a draft with the same id, or the same kin and sources.
-import { RECIPE_LIMITS, drawRecipe, safeRecipe, type Action, type DraftRecipe, type Kin, type RecipeContent, type SiteDraft } from "./kit-recipe";
-import type { Card } from "./types";
+//
+// Round 3: a recipe may stand on an inner page (`place`). "Duplicate" then looks at THAT page: the sections the page itself draws
+// (`FitOpts.at`), and a second draft is the same only when it is the same kin, the same sources AND on the same page.
+import { RECIPE_LIMITS, drawRecipe, safeRecipe, standsOn, type Action, type DraftRecipe, type Kin, type Place, type RecipeContent, type SiteDraft } from "./kit-recipe";
+import type { Card, CardBlock } from "./types";
+import { isEmptyBlock } from "./site-home";
+import { homeSlugOf, livePages, pageRole, wholeSections } from "./site-advanced";
 
 /** An approved recipe as the kit holds it: the kit_drafts row it is, its trade group, the recipe (validated). */
 export type KitEntry = { draft: string; group: string; recipe: DraftRecipe };
@@ -34,7 +39,59 @@ export function recipeSources(r: DraftRecipe): string[] {
   }
   return [...out].sort();
 }
-const signature = (r: DraftRecipe) => `${r.kin}|${recipeSources(r).join(",")}`;
+/** Two drafts say the same thing when they are the same kin, read the same sources and stand on the same page. */
+const signature = (r: DraftRecipe, roles: ReadonlySet<string> | null = null) => `${standsOn(r.place ?? "home", roles)}|${r.kin}|${recipeSources(r).join(",")}`;
+
+/** The kit section that draws one part of the owner's (the rule of site-adv/flow.tsx `sectionOf`; the key points stand with About). */
+function kinOfBlock(b: CardBlock): Kin | null {
+  if (b.kind === "services" && /^\s*1[.)]\s/.test(b.items[0]?.name ?? "")) return "process";
+  switch (b.kind) {
+    case "about": case "highlights": return "about";
+    case "product": case "services": return "services";
+    case "gallery": case "image": case "carousel": return "gallery";
+    case "testimonials": return "proof";
+    case "faq": return "faq";
+    case "hours": case "location": return "visit";
+    default: return null;
+  }
+}
+const kinsOfBlocks = (blocks: readonly CardBlock[]): Set<Kin> => new Set(blocks.filter((b) => !isEmptyBlock(b)).map(kinOfBlock).filter((k): k is Kin => !!k));
+
+/** What the chooser knows about a website's pages: the roles it has, and the kit sections each page ITSELF draws. */
+export type SitePages = {
+  roles: ReadonlySet<string> | null;
+  at: Partial<Record<Place, ReadonlySet<string>>>;
+  /** true = the home page draws only its own sections (a Premium library design), so `at.home` is known. */
+  homeOwn: boolean;
+};
+
+/**
+ * The pages of one card's website as the chooser needs them. Pure, and careful:
+ * * no Premium design (the basic site) or the bridal store → `roles: null`: every drafted section stands on the home page, and
+ *   "the page has it" is asked of the whole website, as before round 3;
+ * * a Premium LIBRARY design: every page draws its own sections (flow.tsx), the home page too — plus the facts and the closing band;
+ * * a whole-page design (Showroom, Kitchen …): its home page is composed from the whole card, so home is judged by the whole
+ *   website (`present`); its inner pages are the Premium page bodies and are judged by their own sections.
+ */
+export function sitePages(card: Pick<Card, "pages" | "site">, present: ReadonlySet<string>): SitePages {
+  const seed = card.site?.advanced?.seed;
+  if (!card.site?.advanced || /\|fix:bridal-/.test(String(seed ?? ""))) return { roles: null, at: {}, homeOwn: false };
+  const whole = !!wholeSections(seed);
+  const home = homeSlugOf(card);
+  const at: Partial<Record<Place, ReadonlySet<string>>> = {};
+  const roles = new Set<string>();
+  const extra = ["trust", "cta"].filter((k) => present.has(k));
+  for (const p of livePages(card)) {
+    const role = p.slug === home ? "home" : pageRole(card, p);
+    if (roles.has(role)) continue;   // a second page of a role draws no drafted section: the first one is "the" page of that role
+    roles.add(role);
+    if (role === "page") continue;
+    if (role === "home") { if (!whole) at.home = new Set<string>([...kinsOfBlocks(p.blocks), ...extra]); }
+    else at[role] = new Set<string>([...kinsOfBlocks(p.blocks), ...extra.filter((k) => k === "cta")]);
+  }
+  if (!whole && !at.home) at.home = new Set(extra);
+  return { roles, at, homeOwn: !whole };
+}
 
 /** The kit sections a website with this content has (the rule of site-adv/content.ts `sectionHasContent`, on what a recipe reads). */
 export function presentKins(c: RecipeContent, hasContact: boolean): Set<Kin> {
@@ -65,6 +122,10 @@ export type FitOpts = {
   /** What the card carries now (`site.drafts`, as stored). */
   on?: unknown;
   hi?: boolean;
+  /** The page roles this website has (sitePages). Absent or null: every section stands on the home page. */
+  roles?: ReadonlySet<string> | null;
+  /** The kit sections each page itself draws, where that is known (sitePages); a page not named here is judged by `present`. */
+  at?: Partial<Record<Place, ReadonlySet<string>>>;
 };
 export type FitVerdict = { fits: true } | { fits: false; why: "on-card" | "nothing" | "thin" | "duplicate" };
 
@@ -77,8 +138,10 @@ export function fitOf(recipe: DraftRecipe, c: RecipeContent, o: FitOpts): FitVer
   const drawn = d.parts.length + (d.side ? 1 : 0);
   if (drawn < 2 || drawn * 2 < recipe.parts.length) return { fits: false, why: "thin" };
   const sources = recipeSources(recipe);
-  if (o.present.has(recipe.kin) && sources.every((s) => KIN_SHOWS[recipe.kin].includes(s))) return { fits: false, why: "duplicate" };
-  if (on.some((r) => signature(r) === signature(recipe))) return { fits: false, why: "duplicate" };
+  const roles = o.roles ?? null;
+  const here = o.at?.[standsOn(recipe.place ?? "home", roles)] ?? o.present;
+  if (here.has(recipe.kin) && sources.every((s) => KIN_SHOWS[recipe.kin].includes(s))) return { fits: false, why: "duplicate" };
+  if (on.some((r) => signature(r, roles) === signature(recipe, roles))) return { fits: false, why: "duplicate" };
   return { fits: true };
 }
 
@@ -89,9 +152,10 @@ export function fittingRecipes(entries: KitEntry[], c: RecipeContent, o: FitOpts
   const seen = new Set<string>();
   for (const e of entries) {
     if (out.length >= max) break;
-    if (seen.has(e.recipe.id) || seen.has(signature(e.recipe))) continue;
+    const sig = signature(e.recipe, o.roles ?? null);
+    if (seen.has(e.recipe.id) || seen.has(sig)) continue;
     if (!fitOf(e.recipe, c, o).fits) continue;
-    seen.add(e.recipe.id); seen.add(signature(e.recipe));
+    seen.add(e.recipe.id); seen.add(sig);
     out.push(e);
   }
   return out;

@@ -50,9 +50,9 @@ export function HomeDrafts(): ReactNode {
 }
 
 /** The drafted sections in a whole-page design's tokens. `c` and `x` are the page's own (the same the Premium page hands the renderer). */
-export function WholeDrafts({ drafts, c, x }: { drafts: unknown[]; c: RecipeContent; x: DraftCtx }): ReactNode {
+export function WholeDrafts({ drafts, at, c, x }: { drafts: unknown[]; /** Each section's number in `site.drafts` (round 3: a page draws only the ones placed on it); absent = 1, 2, 3. */ at?: number[]; c: RecipeContent; x: DraftCtx }): ReactNode {
   if (!drafts.length) return null;
-  return <div className="dr-host dr-whole">{drafts.map((d, i) => <DraftSection key={i} draft={d} n={i + 1} c={c} x={x} />)}</div>;
+  return <div className="dr-host dr-whole">{drafts.map((d, i) => <DraftSection key={i} draft={d} n={at?.[i] ?? i + 1} c={c} x={x} />)}</div>;
 }
 
 /* ---- the basic site ---- */

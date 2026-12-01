@@ -51,10 +51,25 @@ type BodyProps = {
   items: AdvItem[]; updates: SiteUpdate[];
   /** For the owner's pages drawn section by section (flow.tsx). */
   slotWith: SlotWith; lang: string; hasContact: boolean;
+  /** The drafted sections placed on THIS page (docs/kit-grows.md round 3), already drawn by the shell; null on most pages. */
+  drafts?: ReactNode;
 };
 
-/** The body of an inner page (everything between the header and the footer). */
-export function AdvPageBody({ route, c, spec, x, chrome, slot, has, items, updates, slotWith, lang, hasContact }: BodyProps): ReactNode {
+/** The body of an inner page (everything between the header and the footer). The drafted sections placed on the page stand just
+ *  before its closing WhatsApp / Call band — every page template ends with `slot("cta")` — or at its end when it has no band. */
+export function AdvPageBody({ drafts, slot: slot0, ...p }: BodyProps): ReactNode {
+  const { slot, tail } = placeDrafts(p.route.kind === "item" ? null : drafts, p.has("cta"), slot0);
+  return <><PageBody {...p} slot={slot} />{tail}</>;
+}
+
+/** Where a page's drafted sections go in: with the closing band (`slot("cta")` then draws them just before it), else after the page. */
+export function placeDrafts(drafts: ReactNode, hasCta: boolean, slot: Slot): { slot: Slot; tail: ReactNode } {
+  if (!drafts) return { slot, tail: null };
+  if (!hasCta) return { slot, tail: drafts };
+  return { slot: (k, i) => (k === "cta" ? <>{drafts}{slot(k, i)}</> : slot(k, i)), tail: null };
+}
+
+function PageBody({ route, c, spec, x, chrome, slot, has, items, updates, slotWith, lang, hasContact }: Omit<BodyProps, "drafts">): ReactNode {
   if (route.kind === "item") {
     return <ProductPage c={c} spec={spec} x={x} item={route.item} items={items} entry={x.pages.list.find((e) => e.slug === route.item.page)} />;
   }

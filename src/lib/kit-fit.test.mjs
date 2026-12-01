@@ -131,3 +131,77 @@ test("only site.drafts changes on the card; a card with no website is left alone
   assert.equal(f.withSiteDrafts({ id: "c2", pages: [] }, drafts), null);
   assert.deepEqual(f.withSiteDrafts(card, []).site.drafts, []);
 });
+
+/* ---- round 3: the page a recipe stands on ---- */
+
+const blk = {
+  items: { id: "b-items", kind: "product", title: "Our sweets", items: [{ id: "i1", name: "Kaju Katli" }, { id: "i2", name: "Laddu" }] },
+  faq: { id: "b-faq", kind: "faq", title: "Questions", items: [{ q: "Do you deliver?", a: "Yes." }, { q: "Bulk orders?", a: "Two days." }] },
+  emptyFaq: { id: "b-faq0", kind: "faq", title: "Questions", items: [{ q: "Do you deliver?", a: "" }] },
+  about: { id: "b-about", kind: "about", title: "Our story", body: "Three generations in one kitchen." },
+  points: { id: "b-pts", kind: "highlights", title: "Good to know", items: ["Pure ghee", "Fresh daily"] },
+  reviews: { id: "b-rev", kind: "testimonials", title: "Reviews", items: [{ name: "Asha", text: "Always fresh" }] },
+  hours: { id: "b-hrs", kind: "hours", title: "Timings", rows: [{ day: "Mon–Sat", time: "9am–9pm" }] },
+  steps: { id: "b-steps", kind: "services", title: "How it works", items: [{ id: "s1", name: "1. Order" }, { id: "s2", name: "2. Pick up" }] },
+  photos: { id: "b-gal", kind: "gallery", title: "Photos", images: [{ url: "/g1.jpg" }] },
+};
+const pg = (slug, ...blocks) => ({ id: `p-${slug}`, slug, label: slug, blocks });
+const siteCard = (pages, seed = "the-seed", site = {}) => ({ pages, site: { enabled: true, advanced: { seed }, ...site } });
+const ALL = f.presentKins(SAMPLE_SHOP, true);
+
+test("sitePages: a library design's pages each draw their own sections; the basic site and the bridal store keep everything on home", () => {
+  const card = siteCard([pg("home", blk.items, blk.emptyFaq), pg("about", blk.about, blk.points), pg("questions", blk.faq), pg("visit", blk.hours, blk.reviews), pg("more-questions", blk.faq)]);
+  const s = f.sitePages(card, ALL);
+  assert.equal(s.homeOwn, true);
+  assert.deepEqual([...s.roles].sort(), ["about", "contact", "faq", "home"]);
+  // Home: its own products, plus the facts and the closing band every home page has. An empty FAQ block is no FAQ section.
+  assert.deepEqual([...s.at.home].sort(), ["cta", "services", "trust"]);
+  assert.deepEqual([...s.at.about].sort(), ["about", "cta"]);
+  assert.deepEqual([...s.at.faq].sort(), ["cta", "faq"]);
+  assert.deepEqual([...s.at.contact].sort(), ["cta", "proof", "visit"]);
+  // A hidden page is no page.
+  assert.equal(f.sitePages(siteCard([pg("home", blk.items), { ...pg("questions", blk.faq), hidden: true }]), ALL).roles.has("faq"), false);
+  // No Premium design, or the bridal store (it draws its own inner pages): no roles — every section stands on home.
+  assert.deepEqual(f.sitePages({ pages: card.pages, site: { enabled: true } }, ALL), { roles: null, at: {}, homeOwn: false });
+  assert.equal(f.sitePages(siteCard(card.pages, "x|fix:bridal-couture-house"), ALL).roles, null);
+  // A whole-page design composes its home from the whole card: home is judged by the whole website, the inner pages by themselves.
+  const whole = f.sitePages(siteCard(card.pages, "x|fix:sweets-kitchen"), ALL);
+  assert.equal(whole.homeOwn, false);
+  assert.equal(whole.at.home, undefined);
+  assert.deepEqual([...whole.at.faq].sort(), ["cta", "faq"]);
+  assert.ok(whole.roles.has("faq"));
+});
+
+test("duplicates look at the page the recipe stands on", () => {
+  const card = siteCard([pg("home", blk.items), pg("about", blk.about, blk.points), pg("questions", blk.faq)]);
+  const { roles, at } = f.sitePages(card, ALL);
+  const o = opts(SAMPLE_SHOP, { roles, at });
+  // Home shows no About section on this website (it lives on its own page): "our promise" is new there…
+  assert.deepEqual(f.fitOf(PROMISE, SAMPLE_SHOP, o), { fits: true });
+  // …but the same recipe placed on the About page only repeats what that page shows.
+  assert.deepEqual(f.fitOf(recipe({ place: "about" }), SAMPLE_SHOP, o), { fits: false, why: "duplicate" });
+  // The products again on home, where the products already are: a duplicate. On the About page they are something new.
+  assert.deepEqual(f.fitOf(JUST_ITEMS, SAMPLE_SHOP, o), { fits: false, why: "duplicate" });
+  assert.deepEqual(f.fitOf(recipe({ ...JSON.parse(JSON.stringify(JUST_ITEMS)), place: "about" }), SAMPLE_SHOP, o), { fits: true });
+  // A place this website has no page for is the home page: judged there.
+  assert.deepEqual(f.fitOf(recipe({ ...JSON.parse(JSON.stringify(JUST_ITEMS)), place: "gallery" }), SAMPLE_SHOP, o), { fits: false, why: "duplicate" });
+  // Without roles (before round 3, the basic site) the whole website is asked, exactly as before.
+  assert.deepEqual(f.fitOf(recipe({ place: "about" }), SAMPLE_SHOP, opts(SAMPLE_SHOP)), { fits: false, why: "duplicate" });
+});
+
+test("the same kin and sources on ANOTHER page is not the same section; on the same page it is", () => {
+  const card = siteCard([pg("home", blk.items), pg("questions", blk.faq), pg("visit", blk.hours)]);
+  const { roles, at } = f.sitePages(card, ALL);
+  const onFaq = recipe({ ...JSON.parse(JSON.stringify(ANSWERS)), id: "answers-on-faq", name: { en: "Answers on the page" }, place: "faq" });
+  const onContact = recipe({ ...JSON.parse(JSON.stringify(ANSWERS)), id: "answers-on-contact", name: { en: "Answers at the desk" }, place: "contact" });
+  const o = (on) => opts(SAMPLE_SHOP, { roles, at, on });
+  assert.deepEqual(f.fitOf(onContact, SAMPLE_SHOP, o([{ recipe: onFaq }])), { fits: true });
+  assert.deepEqual(f.fitOf(ANSWERS, SAMPLE_SHOP, o([{ recipe: onFaq }])), { fits: true }, "home is another page too");
+  const twin = recipe({ ...JSON.parse(JSON.stringify(onFaq)), id: "answers-on-faq-twin" });
+  assert.deepEqual(f.fitOf(twin, SAMPLE_SHOP, o([{ recipe: onFaq }])), { fits: false, why: "duplicate" });
+  // Offered together: one per page, never the twin.
+  const got = f.fittingRecipes([entry(onFaq, 1), entry(twin, 2), entry(onContact, 3), entry(ANSWERS, 4)], SAMPLE_SHOP, o(undefined), 4).map((e) => e.recipe.id);
+  assert.deepEqual(got, ["answers-on-faq", "answers-on-contact", "quick-answers-band"]);
+  // On a website with no roles all three stand on home: the first is taken, the others are its twins.
+  assert.deepEqual(f.fittingRecipes([entry(onFaq, 1), entry(onContact, 3), entry(ANSWERS, 4)], SAMPLE_SHOP, opts(SAMPLE_SHOP), 4).map((e) => e.recipe.id), ["answers-on-faq"]);
+});

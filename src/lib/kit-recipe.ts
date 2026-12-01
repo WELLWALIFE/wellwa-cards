@@ -23,6 +23,11 @@ export type Primitive = (typeof PRIMITIVES)[number];
 export const KIN = ["trust", "about", "services", "gallery", "proof", "process", "faq", "visit", "cta"] as const;
 export type Kin = (typeof KIN)[number];
 
+/** Where on the website a drafted section stands (round 3): the home page — the default, and what every recipe stored before this
+ *  field means — or the inner page of that ROLE (site-advanced.ts pageRole). A website with no page of that role shows it on home. */
+export const PLACES = ["home", "about", "catalogue", "gallery", "contact", "faq"] as const;
+export type Place = (typeof PLACES)[number];
+
 /** Words of the card a heading or a lede may show in place of its own words (the slot the words are drawn in). */
 export const TEXT_SOURCES = ["header.name", "hero.title", "hero.sub", "about.title", "about.text", "services.title"] as const;
 export type TextSource = (typeof TEXT_SOURCES)[number];
@@ -71,6 +76,8 @@ export type DraftRecipe = {
   name: Words;
   /** The kit section it is nearest to (where it would be offered once it joins the kit). */
   kin: Kin;
+  /** The page it belongs on. Absent = "home" (the key is only stored for an inner page, so recipes from before round 3 are unchanged). */
+  place?: Exclude<Place, "home">;
   tone: (typeof TONES)[number];
   /** stack: one column. split: the first photo beside the rest on a wide screen (always one column on a phone). */
   layout: (typeof LAYOUTS)[number];
@@ -144,7 +151,7 @@ export function validateRecipe(input: unknown): RecipeResult {
   if (size > RECIPE_LIMITS.json) return { ok: false, errors: [`too long (${size} characters, at most ${RECIPE_LIMITS.json})`] };
   if (input.v !== undefined && input.v !== RECIPE_V) return { ok: false, errors: [`unknown recipe version ${String(input.v)}`] };
 
-  const known = new Set(["v", "id", "name", "kin", "tone", "layout", "align", "parts"]);
+  const known = new Set(["v", "id", "name", "kin", "place", "tone", "layout", "align", "parts"]);
   for (const k of Object.keys(input)) if (!known.has(k)) notes.push(`dropped "${k}"`);
 
   const name = cleanWords(input.name, RECIPE_LIMITS.name, "name", errors);
@@ -158,6 +165,8 @@ export function validateRecipe(input: unknown): RecipeResult {
     return v ?? list[0];
   };
   const tone = style("tone", TONES), layout = style("layout", LAYOUTS), align = style("align", ALIGNS);
+  // Where it stands is not a safety matter: an unknown page is repaired to the home page, with a note.
+  const place = style("place", PLACES);
 
   const rawParts = Array.isArray(input.parts) ? input.parts : null;
   if (!rawParts) return { ok: false, errors: [...errors, "parts: a list is expected"] };
@@ -217,7 +226,30 @@ export function validateRecipe(input: unknown): RecipeResult {
 
   if (!errors.length && !parts.some((x) => x.p === "list" || x.p === "photo" || x.p === "facts")) errors.push("no slot: at least one list, photo or facts must read the shop's own data");
   if (errors.length || !name || !kin) return { ok: false, errors };
-  return { ok: true, recipe: { v: RECIPE_V, id, name, kin, tone, layout, align, parts }, notes };
+  return { ok: true, recipe: { v: RECIPE_V, id, name, kin, ...(place !== "home" ? { place } : {}), tone, layout, align, parts }, notes };
+}
+
+/* ================= where a drafted section stands ================= */
+
+/** The page a stored draft (a recipe, or `{ recipe }`) asks for; anything unknown, and every draft from before round 3, is "home". */
+export function placeOf(draft: unknown): Place {
+  const r = isObj(draft) && isObj(draft.recipe) ? draft.recipe : draft;
+  return (isObj(r) ? oneOf(PLACES, r.place) : null) ?? "home";
+}
+
+/** The page a section is really drawn on: its own place when this website has a page of that role, else the home page.
+ *  `roles` null = a website that draws drafted sections on its home page only (the basic site, the bridal store). */
+export function standsOn(place: Place, roles: ReadonlySet<string> | null): Place {
+  return place !== "home" && !!roles?.has(place) ? place : "home";
+}
+
+/**
+ * The drafts of `site.drafts` that one page draws, each with its number `n` — its place in the WHOLE list (from 1), whatever page it
+ * is on, because `n` names its slots (`draft.<n>.title`) and its id (`adv-draft-<n>`), and the editor counts the same way.
+ * `page` is "home" or the role of the page on screen; `roles` are the page roles the website has.
+ */
+export function draftsOnPage<T>(drafts: readonly T[], page: string, roles: ReadonlySet<string> | null): { d: T; n: number }[] {
+  return drafts.map((d, i) => ({ d, n: i + 1 })).filter(({ d }) => standsOn(placeOf(d), roles) === page);
 }
 
 /** The safe recipe or null — for the renderer, which draws nothing rather than something unchecked. */
@@ -377,6 +409,8 @@ export type DraftAsk = {
   trade?: string;
   /** What this shop's card actually has, so the recipe reads lists that exist ("item", "faq", "photo"…). */
   has?: string[];
+  /** The page the section is wanted for; without it the model chooses (home unless it clearly belongs on an inner page). */
+  place?: Place;
 };
 
 /** The prompt that asks for ONE recipe. The model is told the whole vocabulary; whatever it answers still goes through
@@ -392,19 +426,21 @@ export function draftPrompt(a: DraftAsk): { system: string; user: string } {
     `- photo: { "p":"photo", "from":"${PHOTO_SOURCES.join('"|"')}", "pick":1-9, "ratio":"${RATIOS.join('"|"')}" } (pick = which gallery photo)`,
     `- facts: { "p":"facts", "max":2-4 } — the shop's own trust facts`,
     `- buttons: { "p":"buttons", "actions":["${ACTIONS.join('","')}"] } — one or two; the renderer writes their words`,
-    `The whole recipe: { "v":${RECIPE_V}, "id":"kebab-case-name", "name":{"en":"…","hi":"…"}, "kin":"${KIN.join('"|"')}", "tone":"${TONES.join('"|"')}", "layout":"${LAYOUTS.join('"|"')}", "align":"${ALIGNS.join('"|"')}", "parts":[ 2 to 6 parts ] }`,
+    `The whole recipe: { "v":${RECIPE_V}, "id":"kebab-case-name", "name":{"en":"…","hi":"…"}, "kin":"${KIN.join('"|"')}", "place":"${PLACES.join('"|"')}", "tone":"${TONES.join('"|"')}", "layout":"${LAYOUTS.join('"|"')}", "align":"${ALIGNS.join('"|"')}", "parts":[ 2 to 6 parts ] }`,
     "Rules:",
     "1. Every fact comes from the shop's card through a list, a photo or the facts. You never write a number, price, year, phone, address, link, discount, award or guarantee — a recipe with a digit in its words is thrown away.",
     `2. Your own words are only the name (max ${RECIPE_LIMITS.name} letters), one heading (max ${RECIPE_LIMITS.title}) and one lede (max ${RECIPE_LIMITS.lede}), each in English and in simple Hindi (Devanagari). They must be true for ANY shop of this trade: no "best", no claims.`,
     "3. At least one list, photo or facts. At most one heading, one lede, two lists, two photos, one facts, one buttons.",
     "4. Use only the names above. An unknown part, source, field or action throws the recipe away.",
     "5. Make it different from a plain grid: think about what this trade's customer wants to see first.",
+    `6. "place" is the page the section stands on: "home" unless it clearly belongs on an inner page (${PLACES.filter((p) => p !== "home").join(", ")}). A shop without that page shows it on its home page.`,
     "Return the JSON object only.",
   ].join("\n");
   const user = [
     `Trade: ${a.trade || "-"}${a.group ? ` (group: ${a.group}${a.groupAbout ? ` — ${a.groupAbout}` : ""})` : ""}`,
     `The shop's card has: ${a.has?.length ? a.has.join(", ") : "not known — use lists most shops have (item, point, faq)"}`,
     `What this shop needs that the kit lacks: ${a.need.replace(/\s+/g, " ").trim().slice(0, 300)}`,
+    ...(a.place && (PLACES as readonly string[]).includes(a.place) ? [`It will stand on the ${a.place} page: set "place" to "${a.place}".`] : []),
   ].join("\n");
   return { system, user };
 }

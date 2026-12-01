@@ -192,3 +192,59 @@ test("cleanDraftOutput: fenced or wrapped JSON becomes a recipe; anything else i
   assert.equal(k.cleanDraftOutput('{"id":"x","parts":[{"p":"iframe","src":"https://x"}]}').ok, false);
   assert.equal(k.cleanDraftOutput(undefined).ok, false);
 });
+
+/* ---- round 3: a recipe may say which page it belongs on ---- */
+
+test("place: home is the default and is never stored; an inner page is kept; an unknown page is repaired to home", () => {
+  // A recipe from before round 3 (no `place`) is exactly what it was.
+  assert.deepEqual(k.validateRecipe(good()).recipe, k.EXAMPLE_RECIPES[0]);
+  assert.equal("place" in k.validateRecipe({ ...good(), place: "home" }).recipe, false);
+  for (const place of k.PLACES.filter((p) => p !== "home")) assert.equal(k.validateRecipe({ ...good(), place }).recipe.place, place);
+  const odd = k.validateRecipe({ ...good(), place: "checkout" });
+  assert.ok(odd.ok);
+  assert.equal("place" in odd.recipe, false);
+  assert.match(odd.notes.join(" | "), /place/);
+  // Not a text at all: still only a style repair, never a broken recipe.
+  assert.equal(k.validateRecipe({ ...good(), place: { x: 1 } }).ok, true);
+});
+
+test("placeOf / standsOn: a stored draft's page, and home when the website has no such page", () => {
+  const faq = k.validateRecipe({ ...good(), place: "faq" }).recipe;
+  assert.equal(k.placeOf(faq), "faq");
+  assert.equal(k.placeOf({ recipe: faq, draft: "x" }), "faq");
+  assert.equal(k.placeOf(k.EXAMPLE_RECIPES[0]), "home");
+  for (const junk of [null, 7, "faq", { recipe: null }, { place: "nowhere" }]) assert.equal(k.placeOf(junk), "home");
+  assert.equal(k.standsOn("faq", new Set(["home", "faq"])), "faq");
+  assert.equal(k.standsOn("faq", new Set(["home", "contact"])), "home");
+  assert.equal(k.standsOn("faq", null), "home");
+  assert.equal(k.standsOn("home", new Set(["home"])), "home");
+});
+
+test("draftsOnPage: each page draws the sections placed on it, and every section keeps its number in the whole list", () => {
+  const at = (place) => ({ recipe: k.validateRecipe({ ...good(), id: `on-${place}`, place }).recipe });
+  const drafts = [at("faq"), { recipe: k.EXAMPLE_RECIPES[0] }, at("gallery")];
+  const roles = new Set(["home", "catalogue", "faq", "contact"]);
+  const ns = (page, r = roles) => k.draftsOnPage(drafts, page, r).map((x) => x.n);
+  assert.deepEqual(ns("faq"), [1]);
+  // No gallery page on this website: that section falls back to the home page. Numbers are places in site.drafts, not on the page.
+  assert.deepEqual(ns("home"), [2, 3]);
+  assert.deepEqual(ns("gallery"), []);
+  assert.deepEqual(ns("contact"), []);
+  assert.deepEqual(ns(""), [], "an item page, or a second page of a role, draws none");
+  // A website that draws drafts on home only (the basic site): everything is on home, as before round 3.
+  assert.deepEqual(ns("home", null), [1, 2, 3]);
+  // Stored drafts with no `place` stay on home whatever pages the website has.
+  assert.deepEqual(k.draftsOnPage(k.EXAMPLE_RECIPES, "home", new Set(k.PLACES)).map((x) => x.n), [1, 2]);
+  assert.equal(k.draftsOnPage(drafts, "faq", roles)[0].d, drafts[0]);
+});
+
+test("the prompt names the pages a section may stand on, and the page that was asked for", () => {
+  const p = k.draftPrompt({ need: "questions people ask before they visit", group: "clinic", place: "faq" });
+  for (const w of k.PLACES) assert.ok(p.system.includes(`"${w}"`) || p.system.includes(w), `system prompt lacks "${w}"`);
+  assert.match(p.system, /"place"/);
+  assert.match(p.user, /set "place" to "faq"/);
+  assert.doesNotMatch(k.draftPrompt({ need: "questions people ask" }).user, /"place"/);
+  assert.doesNotMatch(k.draftPrompt({ need: "questions people ask", place: "<script>" }).user, /script/);
+  // What the model answers with a place goes through the same door.
+  assert.equal(k.cleanDraftOutput(JSON.stringify({ ...good(), place: "about" })).recipe.place, "about");
+});

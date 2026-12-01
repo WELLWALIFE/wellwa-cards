@@ -14,6 +14,12 @@
 //                                           Approve needs a recipe that passes the rules AND a draft the bench passed (status
 //                                           `benched`); without that it answers 409 { error, needsOverride: true, warning } and
 //                                           `override: true` approves anyway — the warning is kept in the note and the audit log.
+//                                           ✕ on a draft a build put on a website "as new" (created_by "build", never approved)
+//                                           takes it off the cards that carry it → { draft, removedFrom }.
+//   POST { action: "monthly" }            → { asked, made, refused, drafts }   "Draft this month's ideas now": the monthly drafting
+//                                           (src/lib/kit-monthly-server.ts) for a Super Admin, whatever KIT_MONTHLY_DRAFTS says. 3 an hour.
+// Round 3: each draft also says where it stands (`place`), how many websites carry it (`cards`, `cardNames`) and whether a build
+// put it on one website as new (`onOne`); GET also answers `switches`.
 // An approved recipe is part of the kit: src/lib/kit-approved-server.ts reads them (cached; cleared here on every decision).
 import { NextResponse } from "next/server";
 import { requireAdmin, audit } from "@/lib/admin-v2";
@@ -27,9 +33,12 @@ import { approveCheck, readBench } from "@/lib/kit-bench";
 import { queueDraftBench, runDraftBench } from "@/lib/kit-bench-server";
 import { clearApprovedCache } from "@/lib/kit-approved-server";
 import { browserAvailable } from "@/lib/render-page";
+import type { Carriers } from "@/lib/kit-build-need";
+import { BUILD_AUTHOR, draftCarriers, dropDraftFromCards, kitBuildDraftsOn, kitBuildDraftsPerDay } from "@/lib/kit-build-drafts-server";
+import { kitMonthlyMax, kitMonthlyOn, runMonthlyDrafts } from "@/lib/kit-monthly-server";
 
 // The bench draws six pages one after another in the shared browser.
-export const maxDuration = 180;
+export const maxDuration = 285;
 
 type Row = { id: string; recipe_id: string; recipe: unknown; need: string; trade_group: string; status: string; bench: unknown; created_by: string; created_at: string; decided_by: string | null; decided_at: string | null; note: string | null };
 const COLS = "id,recipe_id,recipe,need,trade_group,status,bench,created_by,created_at,decided_by,decided_at,note";
@@ -38,9 +47,11 @@ const STATUSES = ["new", "benched", "approved", "rejected"];
 /** PostgREST says the table is not there (migration 0103 not applied): 404 with PGRST205, or Postgres 42P01. */
 const tableMissing = (r: { status: number; text: string }) => r.status === 404 || /PGRST205|42P01|does not exist|Could not find the table/i.test(r.text);
 
-function view(x: Row) {
+function view(x: Row, carry?: Map<string, Carriers>) {
   const v = validateRecipe(x.recipe);
+  const on = carry?.get(x.id);
   return {
+    place: v.ok ? v.recipe.place ?? "home" : "home", cards: on?.count ?? 0, cardNames: on?.cards ?? [], onOne: x.created_by === BUILD_AUTHOR,
     id: x.id, recipeId: x.recipe_id, need: x.need ?? "", group: x.trade_group ?? "general", status: STATUSES.includes(x.status) ? x.status : "new",
     by: x.created_by ?? "", at: x.created_at, decidedBy: x.decided_by ?? "", decidedAt: x.decided_at ?? "", note: x.note ?? "",
     recipe: v.ok ? v.recipe : null, problem: v.ok ? "" : v.errors.slice(0, 4).join("; "), bench: readBench(x.bench),
@@ -52,12 +63,14 @@ export async function GET(request: Request) {
   const ai = !!process.env.GEMINI_API_KEY;
   const browser = browserAvailable();
   // "Weak looks" (round 2): the looks owners take back most, from kit_look_events — its own fail-soft read, never an error here.
-  const [r, usage] = await Promise.all([svc<Row[]>(`kit_drafts?select=${COLS}&order=created_at.desc&limit=300`), weakLooksView()]);
+  // Round 3: which websites carry which draft (one fail-soft read of the cards that have drafted sections), and the switches.
+  const [r, usage, carry] = await Promise.all([svc<Row[]>(`kit_drafts?select=${COLS}&order=created_at.desc&limit=300`), weakLooksView(), draftCarriers()]);
+  const switches = { monthly: kitMonthlyOn(), monthlyMax: kitMonthlyMax(), buildDrafts: kitBuildDraftsOn(), buildPerDay: kitBuildDraftsPerDay() };
   if (!r.ok) {
-    if (tableMissing(r)) return NextResponse.json({ ready: false, ai, browser, drafts: [], usage });
+    if (tableMissing(r)) return NextResponse.json({ ready: false, ai, browser, drafts: [], usage, switches });
     return NextResponse.json({ error: "Could not read the drafts." }, { status: 500 });
   }
-  return NextResponse.json({ ready: true, ai, browser, drafts: (Array.isArray(r.data) ? r.data : []).map(view), usage });
+  return NextResponse.json({ ready: true, ai, browser, drafts: (Array.isArray(r.data) ? r.data : []).map((x) => view(x, carry)), usage, switches });
 }
 
 export async function POST(request: Request) {
@@ -92,6 +105,17 @@ export async function POST(request: Request) {
     return NextResponse.json({ draft: view(ins.data[0]) });
   }
 
+  // "Draft this month's ideas now": the same run the monthly cron makes, for a Super Admin, whatever the switch says.
+  if (b.action === "monthly") {
+    if (!sameOrigin(request)) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+    const g = await requireAdmin(request, "settings.manage"); if (!g.ok) return g.res;
+    if (rateLimited(`kit-monthly:${g.me.id}`, 3, 60 * 60_000)) return NextResponse.json({ error: "This was run a moment ago. Please try again in an hour." }, { status: 429 });
+    const out = await runMonthlyDrafts({ by: g.me.email || g.me.name || "admin" });
+    if (!out.ok) return NextResponse.json({ error: out.detail }, { status: out.why === "failed" ? 500 : 503 });
+    await audit(g.me, "kit.monthly_drafted", { type: "kit_draft", id: "monthly", label: `${out.made} of ${out.asked}`, note: out.drafts.map((d) => `${d.group}:${d.recipeId}`).join(", ").slice(0, 300) }, request);
+    return NextResponse.json({ asked: out.asked, made: out.made, refused: out.refused, drafts: out.drafts });
+  }
+
   const id = String(b.id ?? "");
 
   if (b.action === "bench") {
@@ -105,9 +129,10 @@ export async function POST(request: Request) {
     const row = (await svc<Row[]>(`kit_drafts?id=eq.${id}&select=${COLS}&limit=1`)).data?.[0];
     if (!row) return NextResponse.json({ error: "Draft not found." }, { status: 404 });
     // "Could not run" (no browser here, the page did not open, the recipe is unsafe) is an answer, not a failure of the inbox.
-    if (!out.ok) return NextResponse.json({ draft: view(row), ran: false, why: out.why, message: out.detail });
+    const carry = await draftCarriers();
+    if (!out.ok) return NextResponse.json({ draft: view(row, carry), ran: false, why: out.why, message: out.detail });
     await audit(g.me, "kit.draft_benched", { type: "kit_draft", id, label: row.recipe_id, note: `${out.bench.pass ? "passed" : "did not pass"} · ${out.bench.score}` }, request);
-    return NextResponse.json({ draft: view(row), ran: true });
+    return NextResponse.json({ draft: view(row, carry), ran: true });
   }
 
   // ✓ / ✕: what joins the kit for everyone is the Super Admin's call.
@@ -132,6 +157,9 @@ export async function POST(request: Request) {
   const up = await svc<Row[]>(`kit_drafts?id=eq.${id}&select=${COLS}`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ status, decided_by: g.me.email || g.me.name || "admin", decided_at: new Date().toISOString(), note }) });
   if (!up.ok || !up.data?.[0]) return NextResponse.json({ error: "Could not save the decision." }, { status: 500 });
   clearApprovedCache();
-  await audit(g.me, `kit.draft_${status}`, { type: "kit_draft", id, label: row.recipe_id, before: row.status, after: status, ...(overrode ? { note: `override: ${overrode}`.slice(0, 300) } : {}) }, request);
-  return NextResponse.json({ draft: view(up.data[0]) });
+  // A draft a build put on one website "as new", never approved, and now rejected: it comes off the website(s) that carry it.
+  // (A section an owner chose — their own "Ask AI" draft, or one that had joined the kit — stays the owner's to remove.)
+  const removedFrom = status === "rejected" && row.created_by === BUILD_AUTHOR && row.status !== "approved" ? await dropDraftFromCards(id) : 0;
+  await audit(g.me, `kit.draft_${status}`, { type: "kit_draft", id, label: row.recipe_id, before: row.status, after: status, ...(overrode ? { note: `override: ${overrode}`.slice(0, 300) } : removedFrom ? { note: `taken off ${removedFrom} website(s)` } : {}) }, request);
+  return NextResponse.json({ draft: view(up.data[0], removedFrom ? undefined : await draftCarriers()), removedFrom });
 }

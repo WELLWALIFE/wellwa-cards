@@ -5,8 +5,10 @@
 // kit, ✕ rejects it. Works before the tables exist (migration 0103): it says so and shows what a drafted section looks like.
 // Round 2: each draft shows what the BENCH found when it drew it in a real browser (src/lib/kit-bench.ts) — "Run the check" runs it
 // again — and ✓ is for a draft the bench passed; Super Admin may still "Approve anyway", with the warning in view and in the audit log.
+// Round 3: each draft says which page it stands on, how many websites carry it and whether a build put it on one website "as new"
+// (✕ then takes it off that website); "Draft this month's ideas now" runs the monthly drafting (lib/kit-monthly-server.ts).
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Monitor, ScanSearch, Smartphone, Sparkles, TriangleAlert, X } from "lucide-react";
+import { CalendarPlus, Check, Monitor, ScanSearch, Smartphone, Sparkles, TriangleAlert, X } from "lucide-react";
 import { adminApi, fmtDate, useAdminMe } from "@/lib/admin-client";
 import { can } from "@/lib/admin-rights";
 import { Badge, Btn, Card, Empty, ErrorBox, PageHeader, Spinner, Stat, Tabs, toast } from "@/components/admin/ui";
@@ -20,7 +22,10 @@ import { BENCH_PASS, approveCheck, benchLine, type BenchResult } from "@/lib/kit
 import { RULES } from "@/lib/site-checks";
 import { WeakLooks, type KitUsage } from "@/components/admin/weak-looks";
 
-type Draft = { id: string; recipeId: string; need: string; group: string; status: "new" | "benched" | "approved" | "rejected"; by: string; at: string; decidedBy: string; decidedAt: string; note: string; recipe: DraftRecipe | null; problem: string; bench: BenchResult | null };
+type Draft = { id: string; recipeId: string; need: string; group: string; status: "new" | "benched" | "approved" | "rejected"; by: string; at: string; decidedBy: string; decidedAt: string; note: string; recipe: DraftRecipe | null; problem: string; bench: BenchResult | null;
+  /** Round 3: the page it stands on, the websites that carry it, and whether a build put it on one website as new. */
+  place?: string; cards?: number; cardNames?: string[]; onOne?: boolean };
+type Switches = { monthly: boolean; monthlyMax: number; buildDrafts: boolean; buildPerDay: number };
 type TabKey = "open" | "approved" | "rejected" | "all";
 
 const STATUS: Record<Draft["status"], { label: string; tone: "brand" | "violet" | "good" | "danger" }> = {
@@ -124,9 +129,10 @@ export default function KitDraftsPage() {
   const [need, setNeed] = useState("");
   const [group, setGroup] = useState("general");
   const [usage, setUsage] = useState<KitUsage | null>(null);
+  const [switches, setSwitches] = useState<Switches | null>(null);
   const load = useCallback(async () => {
-    const r = await adminApi<{ ready: boolean; ai: boolean; browser?: boolean; drafts: Draft[]; usage?: KitUsage }>("/api/admin/v2/kit-drafts");
-    if (r.ok) { setUsage(r.data.usage ?? null); setDrafts(r.data.drafts ?? []); setReady(r.data.ready !== false); setAi(!!r.data.ai); setBrowser(r.data.browser !== false); setErr(""); } else { setDrafts([]); setErr(r.data.error || "Could not load."); }
+    const r = await adminApi<{ ready: boolean; ai: boolean; browser?: boolean; drafts: Draft[]; usage?: KitUsage; switches?: Switches }>("/api/admin/v2/kit-drafts");
+    if (r.ok) { setUsage(r.data.usage ?? null); setSwitches(r.data.switches ?? null); setDrafts(r.data.drafts ?? []); setReady(r.data.ready !== false); setAi(!!r.data.ai); setBrowser(r.data.browser !== false); setErr(""); } else { setDrafts([]); setErr(r.data.error || "Could not load."); }
   }, []);
   useEffect(() => { void load(); }, [load]);
 
@@ -138,6 +144,9 @@ export default function KitDraftsPage() {
   /** ✓ is for a draft the bench passed. Anything else is an override: Super Admin sees the warning and says yes to it first. */
   async function decide(d: Draft, action: "approve" | "reject") {
     let override = false;
+    if (action === "reject" && d.onOne && d.status !== "approved" && (d.cards ?? 0) > 0) {
+      if (!window.confirm(`“${d.recipeId}” is on ${d.cards === 1 ? "one website" : `${d.cards} websites`} as new${d.cardNames?.length ? ` (${d.cardNames.join(", ")})` : ""}.\n\nRejecting it takes the section off ${d.cards === 1 ? "that website" : "those websites"}. Go on?`)) return;
+    }
     if (action === "approve") {
       const may = approveCheck(d.status, d.bench);
       if (!may.ok) {
@@ -146,10 +155,10 @@ export default function KitDraftsPage() {
       }
     }
     setBusy(d.id + action);
-    const r = await adminApi<{ draft: Draft; needsOverride?: boolean; warning?: string }>("/api/admin/v2/kit-drafts", { method: "POST", json: { id: d.id, action, ...(override ? { override: true } : {}) } });
+    const r = await adminApi<{ draft: Draft; needsOverride?: boolean; warning?: string; removedFrom?: number }>("/api/admin/v2/kit-drafts", { method: "POST", json: { id: d.id, action, ...(override ? { override: true } : {}) } });
     setBusy("");
     if (!r.ok) { toast(r.data.error || "Could not save.", "err"); if (r.data.needsOverride) void load(); return; }
-    toast(action === "approve" ? `“${d.recipeId}” approved` : `“${d.recipeId}” rejected`);
+    toast(action === "approve" ? `“${d.recipeId}” approved` : `“${d.recipeId}” rejected${r.data.removedFrom ? ` and taken off ${r.data.removedFrom === 1 ? "one website" : `${r.data.removedFrom} websites`}` : ""}`);
     setDrafts((ds) => (ds ?? []).map((x) => (x.id === d.id ? r.data.draft : x)));
   }
   async function runBench(d: Draft) {
@@ -160,6 +169,16 @@ export default function KitDraftsPage() {
     setDrafts((ds) => (ds ?? []).map((x) => (x.id === d.id ? r.data.draft : x)));
     if (r.data.ran === false) toast(r.data.message || "The check could not run.", "err");
     else toast(r.data.draft.bench?.pass ? `“${d.recipeId}” passed the bench` : `“${d.recipeId}” did not pass the bench`, r.data.draft.bench?.pass ? undefined : "err");
+  }
+  /** "Draft this month's ideas now": the monthly drafting, whatever its switch says. It calls the AI a few times — asked once more. */
+  async function draftMonth() {
+    if (!window.confirm(`Ask the AI for up to ${switches?.monthlyMax ?? 6} new sections now, for the trades where the kit is thin?\n\nThey are filed here as New; nothing reaches a website before the bench and your ✓.`)) return;
+    setBusy("monthly");
+    const r = await adminApi<{ asked: number; made: number; refused: number }>("/api/admin/v2/kit-drafts", { method: "POST", json: { action: "monthly" } });
+    setBusy("");
+    if (!r.ok) { toast(r.data.error || "Could not draft.", "err"); return; }
+    toast(r.data.made ? `Drafted ${r.data.made} new ${r.data.made === 1 ? "section" : "sections"}${r.data.refused ? ` (${r.data.refused} did not pass the rules)` : ""}` : r.data.asked ? "The AI's answers did not pass the rules. Try again later." : "The kit is not thin anywhere right now: nothing to draft.", r.data.made ? undefined : "err");
+    setTab("open"); void load();
   }
   async function askAi() {
     setBusy("draft");
@@ -200,6 +219,14 @@ export default function KitDraftsPage() {
           {!ai && <p className="mt-2 text-xs text-muted">This server has no AI key (GEMINI_API_KEY), so nothing can be drafted here.</p>}
         </Card>
       )}
+      {ready && mayDecide && (
+        <Card title="This month's ideas" sub="Each month a few new section styles are drafted for the trades where the kit is thin — where it has few approved sections of a kind, and where owners take the kit's own looks back. They arrive here as New.">
+          <div className="flex flex-wrap items-center gap-3">
+            <Btn variant="secondary" icon={CalendarPlus} loading={busy === "monthly"} disabled={!ai || !!busy} onClick={draftMonth}>Draft this month&apos;s ideas now</Btn>
+            {switches && <p className="text-xs text-muted">By itself each month: <span className="font-semibold text-ink">{switches.monthly ? "on" : "off"}</span> (KIT_MONTHLY_DRAFTS, at most {switches.monthlyMax} a month — and the cron line must be added on the server). A draft for one new website as new: <span className="font-semibold text-ink">{switches.buildDrafts ? "on" : "off"}</span> (KIT_BUILD_DRAFTS, at most {switches.buildPerDay} a day).</p>}
+          </div>
+        </Card>
+      )}
       {ready && <Tabs tabs={[{ key: "open", label: "Waiting", count: count("open") }, { key: "approved", label: "Approved", count: count("approved") }, { key: "rejected", label: "Rejected", count: count("rejected") }, { key: "all", label: "All", count: count("all") }]} value={tab} onChange={setTab} />}
       {!drafts ? <Spinner /> : (
         <>
@@ -207,8 +234,8 @@ export default function KitDraftsPage() {
           {shown.map((d) => (
             <DraftCard key={d.id} recipe={d.recipe} problem={d.problem}
               title={d.recipe?.name.en ?? d.recipeId} sub={d.need ? `Needed: ${d.need}` : undefined}
-              badges={<><Badge tone={STATUS[d.status].tone} dot>{STATUS[d.status].label}</Badge>{d.status === "approved" && d.bench && !d.bench.pass && <Badge tone="warn">approved without a bench pass</Badge>}<Badge>{d.group}</Badge>{d.recipe && <Badge>beside: {d.recipe.kin}</Badge>}</>}
-              meta={<><span className="font-mono">{d.recipeId}</span> · {d.by || "ai"} · {fmtDate(d.at, true)}{d.decidedBy ? ` · ${STATUS[d.status].label.toLowerCase()} by ${d.decidedBy}, ${fmtDate(d.decidedAt, true)}` : ""}{d.note ? ` · ${d.note}` : ""}</>}
+              badges={<><Badge tone={STATUS[d.status].tone} dot>{STATUS[d.status].label}</Badge>{d.status === "approved" && d.bench && !d.bench.pass && <Badge tone="warn">approved without a bench pass</Badge>}<Badge>{d.group}</Badge>{d.recipe && <Badge>beside: {d.recipe.kin}</Badge>}{d.recipe && <Badge>page: {d.place && d.place !== "home" ? d.place : "home"}</Badge>}{d.onOne && <Badge tone="warn">{(d.cards ?? 0) > 0 ? "new on one site" : "made for one site"}</Badge>}{(d.cards ?? 0) > 0 && <Badge tone="good">on {d.cards} {d.cards === 1 ? "website" : "websites"}</Badge>}</>}
+              meta={<><span className="font-mono">{d.recipeId}</span> · {d.by || "ai"} · {fmtDate(d.at, true)}{d.decidedBy ? ` · ${STATUS[d.status].label.toLowerCase()} by ${d.decidedBy}, ${fmtDate(d.decidedAt, true)}` : ""}{d.note ? ` · ${d.note}` : ""}{d.cardNames?.length ? ` · carried by ${d.cardNames.join(", ")}${(d.cards ?? 0) > d.cardNames.length ? ` and ${(d.cards ?? 0) - d.cardNames.length} more` : ""}` : ""}</>}
               bench={d.recipe && (
                 <>
                   <BenchPanel bench={d.bench} browser={browser} busy={busy === d.id + "bench"} onRun={mayRun ? () => { if (!busy) void runBench(d); } : undefined} />

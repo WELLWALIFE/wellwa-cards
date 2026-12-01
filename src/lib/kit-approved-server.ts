@@ -15,7 +15,7 @@ import { svc } from "@/lib/service";
 import { validateRecipe, type Action } from "@/lib/kit-recipe";
 import { groupOfCard } from "@/lib/site-advanced-archetypes";
 import { buildContent } from "@/components/site-adv/content";
-import { autoPick, cleanSiteDrafts, fittingRecipes, presentKins, withSiteDrafts, type FitOpts, type KitEntry } from "@/lib/kit-fit";
+import { autoPick, cleanSiteDrafts, fittingRecipes, presentKins, sitePages, withSiteDrafts, type FitOpts, type KitEntry } from "@/lib/kit-fit";
 
 export const kitSectionsOn = () => process.env.KIT_SECTIONS === "1";
 export const kitAutoOn = () => process.env.KIT_AUTO_SECTIONS === "1";
@@ -65,7 +65,10 @@ export function fitInputs(card: Card): { c: ReturnType<typeof buildContent>; o: 
   const has = (type: string) => links.some((l) => l.type === type);
   const map = /^https?:\/\//i.test((c.visit?.mapUrl ?? "").trim()) || links.some((l) => l.type === "location" && /^https?:\/\//i.test(l.value.trim()));
   const can: Partial<Record<Action, boolean>> = { whatsapp: has("whatsapp"), call: has("phone"), map };
-  return { c, o: { can, present: presentKins(c, !!(can.whatsapp || can.call)), on: card.site?.drafts, hi: lang === "hi" }, group: groupOfCard(card) };
+  const present = presentKins(c, !!(can.whatsapp || can.call));
+  // Round 3: which page a recipe would stand on, and what that page itself already draws (kit-fit.ts sitePages).
+  const { roles, at } = sitePages(card, present);
+  return { c, o: { can, present, on: card.site?.drafts, hi: lang === "hi", roles, at }, group: groupOfCard(card) };
 }
 
 /** The approved recipes that fit this card's website now (at most two), its own trade group's first. Never throws. */

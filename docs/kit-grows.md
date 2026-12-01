@@ -397,5 +397,127 @@ design). Re-read before the save, only `site.drafts` written, logged as `[kit-au
   from an editor that does not know `site.drafts` drops them (as it would any server-owned field it does not carry over).
 * Drafts are drawn on the home page only; "duplicate" looks at the whole website's content, not at which sections the home page of
   this design really draws.
-* "Use on one site as new" for an UNAPPROVED draft (round-2 item 3: draft during a build) is not built: only approved recipes reach
-  a website.
+* "Use on one site as new" for an UNAPPROVED draft (round-2 item 3: draft during a build): built in round 3, below.
+
+---
+
+# Round 3 — the rest of Phase 7 (1 Dec 2026, branch `kit-r3-rest`; not deployed, nothing applied, no new migration)
+
+Four things: a draft used on ONE new website "as new", drafted sections on inner pages, monthly drafting, and the inbox showing who
+carries what. With the two new switches off — the default — **no website changes and the AI is never called by itself**. The only
+thing that is not behind a switch is where an existing draft is DRAWN when its recipe names an inner page; no stored recipe names
+one (the field is new), so every draft on a website today stays exactly where it is.
+
+## Switches (server env, read on every request)
+
+| Env | Default | What it does |
+|---|---|---|
+| `KIT_BUILD_DRAFTS=1` | off | After a NEW website is built, when the kit has nothing for it and its home page clearly lacks something, the AI drafts ONE section; if the bench passes it, it goes on that one website as new. |
+| `KIT_BUILD_DRAFTS_PER_DAY` | 20 | The most build drafts the server asks for in a day (0 = none). |
+| `KIT_MONTHLY_DRAFTS=1` | off | The monthly cron route drafts a few new styles. Off: the route answers `{ on: false }` and does nothing. |
+| `KIT_MONTHLY_DRAFTS_MAX` | 6 | The most monthly drafts in a run, and for the cron in a calendar month (top 12). |
+
+Both also need `GEMINI_API_KEY` and migration 0103; the build draft also needs the server's browser (the bench). Missing → nothing
+happens, nothing breaks.
+
+## 1. A draft used on one website "as new" — `KIT_BUILD_DRAFTS=1`
+
+`queueKitBuildDraft(cardId, delay)` (src/lib/kit-build-drafts-server.ts) is called beside `queueKitAutoSection` in the same three
+places (`/api/card/build` `afterBuild`, the two first-design places of `/api/card/advanced`), four seconds after it. `buildDraftFor`:
+
+1. The website is on, has never carried drafts (`site.drafts` is not a list) and is NEW (`site.quality` absent) — as the auto-add.
+2. **No approved recipe fits** (`fittingRecipes` of the trade's approved list is empty). If one fits, the kit is not lacking.
+3. **The card clearly has material the home page does not show** — `buildNeed` (src/lib/kit-build-need.ts, pure, 7 tests). Conservative:
+   * only a Premium LIBRARY design, whose home page draws only the home page's own sections (flow.tsx), so we know what it shows.
+     A whole-page design composes its home from the whole card and the basic site shows everything: **never a need there**;
+   * the card has enough real entries of one list a recipe can read — products / services ≥ 3, reviews ≥ 2 (a placeholder is not
+     one), questions ≥ 3, photos ≥ 4, steps ≥ 3, good-to-know points ≥ 3 — and the home page has NO section of the kind that shows it;
+   * one need, the first of that order. Timings and the facts are never a need.
+4. **One per card, ever** (a `kit_drafts` row with this `card_id` and `created_by = build` is the memory, whatever became of it) and
+   the **daily cap** (the rows filed today, plus the server's own count, which also counts answers that were thrown away).
+5. The AI is asked once: `draftPrompt` (trade group, the card's lists as COUNTS only, the need, `place: home`) → `cleanDraftOutput` →
+   `validateRecipe`. A refused answer is thrown away.
+6. The recipe is filed in `kit_drafts` as `new` with the card's id, `created_by: "build"`.
+7. It must answer the ask (read the missing list) and fit this card (`fitOf`: draws, not thin, no duplicate) — else it stays in the
+   inbox as an idea only (its bench is queued).
+8. The draft bench (`runDraftBench`) draws it in the browser. **Only on a pass**: the card is read again (still on, still no drafts,
+   the recipe still fits, the row not rejected meanwhile) and `site.drafts = [{ recipe, draft: <row id> }]` is saved — only that field.
+   Logged as `[kit-build] <card> added <recipe-id>` (or the one word why not: `no-need`, `kit-has-one`, `cap`, `bench-not-passed` …).
+
+**Rejecting it takes it off.** In the inbox, ✕ on a draft that a build made (`created_by = build`) and that was never approved calls
+`dropDraftFromCards(id)`: every card that carries the row is read again and only `site.drafts` is saved without it (the list stays a
+list, so nothing is added there again by itself). The page asks first ("is on one website as new … Rejecting it takes the section
+off"), the answer says `removedFrom`, the audit note says "taken off N website(s)". A section an OWNER chose — their own "Ask AI"
+draft, or one that had been approved and joined the kit — is not removed by a ✕: it stays the owner's to remove.
+
+## 2. Drafted sections on inner pages
+
+* **Schema** (kit-recipe.ts): `place?: "about" | "catalogue" | "gallery" | "contact" | "faq"` — the ROLE of the page
+  (site-advanced.ts `pageRole`). Absent = home; `"home"` is never stored, so every recipe from before round 3 validates to exactly
+  what it was. An unknown place is repaired to home with a note (style, not safety). The prompt names the pages (rule 6) and
+  `DraftAsk.place` asks for one.
+* **Where it is drawn** — `draftsOnPage(drafts, page, roles)` (pure): a section stands on the FIRST page of its role; a website
+  with no page of that role shows it on home (`standsOn`). Its number `n` stays its place in the whole `site.drafts`, whatever page
+  it is on, so `adv-draft-<n>`, `draft.<n>.title` and the editor's `draft:<n>` rows do not move.
+  * Premium (library) design and the whole-page designs' fallback pages: `AdvPageBody` (site-adv/pages.tsx) takes `drafts` and
+    `placeDrafts` puts them just before the page's closing WhatsApp / Call band (every template ends with `slot("cta")`), or at the
+    end of a page with no band. On a whole-page design they are wrapped in `.dr-whole` (`WholeDrafts`, now with `at` = the numbers).
+  * Home: as before — minus the sections that stand on an inner page.
+  * The bridal store (it draws its own inner pages) and the basic site: every section stays on home.
+  * No design file was edited.
+* **Fitting considers the page** (kit-fit.ts): `sitePages(card, present)` says which roles a website has and which kit sections
+  each page itself draws; `fitOf` asks "duplicate?" of the page the recipe stands on (`FitOpts.roles`, `.at`), and two drafts are
+  the same only when they are the same kin, the same sources AND on the same page. **One change for home sections on a library
+  design**: "the page already has it" is now asked of the home page's own sections, not the whole website — so "our promise beside a
+  photo" fits a shop whose About lives on its own page. Whole-page designs, the bridal store and the basic site judge home by the
+  whole website, as before. This only matters where a kit switch is on.
+
+## 3. Monthly drafting — `KIT_MONTHLY_DRAFTS=1`
+
+* The chooser (src/lib/kit-monthly.ts, pure, 7 tests) `pickMonthlyAsks({ groups, have, usage, month, max })`: for every trade group ×
+  kind of section (reviews, questions, products, about, steps, photos) it counts what the kit has — approved recipes of the trade
+  or of `general`, plus drafts still waiting — and takes the pairs with fewer than two. Order: the emptiest; then where owners take
+  the kit's own looks of that kind back (`lookScore` under 0.4 for that trade); then the trades that use the editor most; ties turn
+  with the month. At most one ask per trade group and two per kind in a run.
+* The run (src/lib/kit-monthly-server.ts `runMonthlyDrafts`): `usageScores()` + `kit_drafts` → the chooser → one AI recipe each
+  (two at a time) → filed as `new`, `created_by: "monthly"` (the button: `monthly · <who>`) → `queueDraftBench`. No card is touched:
+  a monthly draft reaches a shop only after the bench and Super Admin's ✓.
+* **Cron route**: `GET /api/cron/kit-monthly`, authorised like every cron route (`x-cron-key` = `CRON_KEY`). With the switch off:
+  `{ ok: true, on: false, made: 0 }`. On: never more than `KIT_MONTHLY_DRAFTS_MAX` in a calendar month, however often it is called.
+* **The cron line is NOT installed** (deploy.sh is untouched). The owner adds it on the server when wanted — the 2nd of each month,
+  10:00 IST — with the caller script `scripts/kit-monthly.sh` (reads `CRON_KEY` from the app's `.env.local`, as the other scripts):
+  ```
+  printf '%s\n' 'PATH=/usr/local/bin:/usr/bin:/bin' '30 4 2 * * root bash <APP>/scripts/kit-monthly.sh >> /var/log/shubhora-kit-monthly.log 2>&1' > /etc/cron.d/shubhora-kit-monthly && chmod 644 /etc/cron.d/shubhora-kit-monthly
+  ```
+  (`<APP>` = the app's folder on the server, the `$APP` of deploy.sh) and sets `KIT_MONTHLY_DRAFTS=1` in the server env.
+* **Kit inbox → "Draft this month's ideas now"** (Super Admin, `settings.manage`; `POST { action: "monthly" }`, 3 an hour): the same
+  run whatever the switch says, after a confirm box. Audit action `kit.monthly_drafted`.
+
+## 4. Kit inbox
+
+Each draft now shows **page: home / faq …**, **on N websites** with a few of their names (one fail-soft read of the cards that have
+`site.drafts`), and for a build's draft **new on one site** (or "made for one site" when it never got on). GET also answers
+`switches` (both new switches and their caps), shown beside the monthly button.
+
+## Tests added (round 3)
+
+`kit-build-need.test.mjs` 7 · `kit-monthly.test.mjs` 7 · `kit-recipe.test.mjs` +4 (place) · `kit-fit.test.mjs` +3 (pages) ·
+`draft-host.test.mjs` +2 (numbers, `placeDrafts`).
+
+## Not verified / left after round 3
+
+* **Nothing of round 3 ran against the AI, the database or a browser**: the build draft, the monthly run, the cron route, the ✕
+  removal and the inbox's new badges were checked by tsc, eslint and the unit tests of the pure parts only. First run: set the
+  switch, watch `pm2 logs` for `[kit-build]` / `[kit-monthly]`.
+* The carriers read asks PostgREST for `cards?select=id,username,drafts:data->site->drafts&data->site->drafts=not.is.null` — not
+  tried against the live database; if it fails the inbox simply shows no "on N websites" (and a ✕ removes nothing — check the log).
+* A build draft is added a minute or two after the build, usually AFTER the quality gate's look, so the gate has not seen that
+  website with the section on it (the bench has seen the section on the sample shops).
+* **A need on a whole-page design's home** (Showroom, Kitchen …) is never found: its home is composed from the whole card. It needs
+  each design to say which lists its home shows (its section list and `parts.hide` are there in site-advanced.ts).
+* The editor: "More sections" still offers and adds on the home page only; a section that stands on an inner page has its bar row
+  (`draft:<n>`) only while that page is in the window — not checked in a browser. The owner's "Ask AI" does not ask for a place.
+* The whole-page designs' OWN inner pages (the bridal store's) do not draw placed drafts — they stay on home there.
+* A ✕ does not take an approved-then-rejected section off the websites whose owners added it.
+* Still open from before: sources for the card's other blocks (table rows, showcase tiles …), a `kicker` primitive, events for
+  drafted sections, the 🎨 picker's own order by usage.

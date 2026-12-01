@@ -63,6 +63,7 @@ import { CAMPUS_CSS, CampusSite, isCampus } from "@/components/site-adv/campus";
 import { DESK_CSS, DeskSite, isDesk } from "@/components/site-adv/desk";
 import { BOOK_CSS } from "@/components/site-adv/book-time";
 import { DRAFTS_PER_PAGE, DRAFT_CSS, DraftSection } from "@/components/site-adv/draft";
+import { draftsOnPage } from "@/lib/kit-recipe";
 import { DRAFT_WHOLE_CSS, DraftsProvider, WholeDrafts } from "@/components/site-adv/draft-host";
 
 /** The layout of words a photo-led products layout gives way to when the list it draws has no photo (slotWith below). */
@@ -267,7 +268,13 @@ export function AdvancedSite({ card, spec: rawSpec, qr, brand, shareUrl, free = 
   const homePage = card.pages.find((p) => p.slug === first);
   const drafts = Array.isArray(card.site?.drafts) ? card.site.drafts.slice(0, DRAFTS_PER_PAGE) : [];
   // A whole-page design draws them on its home page through <HomeDrafts /> (draft-host.tsx), in its own tokens.
-  const wholeDrafts = isHome && drafts.length ? <WholeDrafts drafts={drafts} c={c} x={x} /> : null;
+  // Round 3: a section may stand on an inner page (recipe.place — kit-recipe.ts draftsOnPage): this page draws the ones placed on it,
+  // each with its number in the whole list. The bridal store draws its own inner pages, so there every section stays on home.
+  const inWhole = WHOLE_DESIGNS.some((w) => w.is(spec)) || isStore1(spec) || isStore2(spec);
+  const draftPage = route.kind === "home" ? "home" : route.kind === "page" && pages0.byRole(route.entry.role)?.slug === route.entry.slug ? route.entry.role : "";
+  const onPage = drafts.length ? draftsOnPage(drafts, draftPage, isStore1(spec) || isStore2(spec) ? null : new Set<string>(pages0.list.map((e) => e.role))) : [];
+  const wholeDrafts = onPage.length && inWhole ? <WholeDrafts drafts={onPage.map((o) => o.d)} at={onPage.map((o) => o.n)} c={c} x={x} /> : null;
+  const innerDrafts = isHome || !onPage.length ? null : inWhole ? wholeDrafts : <>{onPage.map(({ d, n }) => <DraftSection key={n} draft={d} n={n} c={c} x={x} />)}</>;
   const wholeDraftCss = drafts.length ? `${DRAFT_CSS}${DRAFT_WHOLE_CSS}` : "";
 
   // The whole-page designs (Phase 6 of docs/website-engine-roadmap.md): each draws its own header, home and footer; the other pages
@@ -282,8 +289,8 @@ export function AdvancedSite({ card, spec: rawSpec, qr, brand, shareUrl, free = 
         <style dangerouslySetInnerHTML={{ __html: `${SMART_CSS}${HERO_CSS}.site[data-adv]{${advancedVars(card, spec)}}${ADV_BASE_CSS}${PAGES_CSS}${VARIANT_CSS}${INSTALL_APP_CSS}${wholeDesign.css}${BOOK_CSS}${wholeDraftCss}` }} />
         <div ref={rootRef} lang={L.lang} className="site min-h-screen flex flex-col" data-adv="" data-motion={spec.motion} data-shape={spec.shape} data-density={spec.density} data-page={route.kind === "page" ? route.entry.role : route.kind}>
           <NoticeBar card={card} hi={hi} />
-          <DraftsProvider value={wholeDrafts}><Whole card={card} c={c} x={x} items={items} route={route} open={open} logo={logo} lang={lang} parts={spec.parts} updates={updates}
-            fallback={route.kind === "home" ? null : <AdvPageBody route={route} {...bodyProps} />} /></DraftsProvider>
+          <DraftsProvider value={isHome ? wholeDrafts : null}><Whole card={card} c={c} x={x} items={items} route={route} open={open} logo={logo} lang={lang} parts={spec.parts} updates={updates}
+            fallback={route.kind === "home" ? null : <AdvPageBody route={route} {...bodyProps} drafts={innerDrafts} />} /></DraftsProvider>
           {linkBase !== undefined && !free && premiumOn(card) && <InstallSiteApp name={t(c.name)} hi={hi} accent={typeof wholeDesign.accent === "function" ? wholeDesign.accent(card) : wholeDesign.accent} onTrack={(k) => track(k)} />}
           {zoom && <ImageLightbox videos={galleryVideos(card)} images={zoom.images} index={zoom.i} onIndex={(i) => setZoom({ ...zoom, i })} onClose={() => setZoom(null)} alt={zoom.alt} />}
           {card.popup?.enabled && linkBase !== undefined && <WelcomePopup card={card} theme={theme} active={isHome ? "home" : slug} />}
@@ -304,9 +311,9 @@ export function AdvancedSite({ card, spec: rawSpec, qr, brand, shareUrl, free = 
         <style dangerouslySetInnerHTML={{ __html: `${SMART_CSS}${HERO_CSS}.site[data-adv]{${advancedVars(card, spec)}}${ADV_BASE_CSS}${PAGES_CSS}${VARIANT_CSS}${INSTALL_APP_CSS}${STORE1_CSS}${BOOK_CSS}${wholeDraftCss}` }} />
         <div ref={rootRef} lang={L.lang} className="site min-h-screen flex flex-col" data-adv="" data-motion={spec.motion} data-shape={spec.shape} data-density={spec.density} data-page={route.kind === "page" ? route.entry.role : route.kind}>
           <NoticeBar card={card} hi={hi} />
-          <DraftsProvider value={wholeDrafts}><Store1 card={card} c={c} x={x} items={items} route={route} open={open} logo={logo} lang={lang} look={isStore2(spec) ? "studio" : "store"} parts={spec.parts}
+          <DraftsProvider value={isHome ? wholeDrafts : null}><Store1 card={card} c={c} x={x} items={items} route={route} open={open} logo={logo} lang={lang} look={isStore2(spec) ? "studio" : "store"} parts={spec.parts}
             tint={spec.palette.own ? { h: advancedPalette(card, spec).h, c: advancedPalette(card, spec).c } : null} corners={spec.palette.corners ? spec.shape : undefined}
-            fallback={route.kind === "home" ? null : <AdvPageBody route={route} {...bodyProps} />} /></DraftsProvider>
+            fallback={route.kind === "home" ? null : <AdvPageBody route={route} {...bodyProps} drafts={innerDrafts} />} /></DraftsProvider>
           {linkBase !== undefined && !free && premiumOn(card) && <InstallSiteApp name={t(c.name)} hi={hi} accent="#7a1f2e" onTrack={(k) => track(k)} />}
           {zoom && <ImageLightbox videos={galleryVideos(card)} images={zoom.images} index={zoom.i} onIndex={(i) => setZoom({ ...zoom, i })} onClose={() => setZoom(null)} alt={zoom.alt} />}
           {card.popup?.enabled && linkBase !== undefined && <WelcomePopup card={card} theme={theme} active={isHome ? "home" : slug} />}
@@ -357,11 +364,11 @@ export function AdvancedSite({ card, spec: rawSpec, qr, brand, shareUrl, free = 
                 {homePage && <FlowSections card={card} page={homePage} c={c} spec={spec} x={x} chrome={chrome} lang={L.lang} hasContact={hasContact} slotWith={slotWith} items={items} home after={(k, cc) => (k === "services" && cc.offerings && cc.offerings.total > cc.offerings.items.length ? seeMore(k) : null)} start={2} />}
                 {/* Drafted sections (Phase 7, docs/kit-grows.md): only on a card that carries them (site.drafts) — data drawn by the one generic
                     renderer (draft.tsx), each checked again as it is drawn. No card carries any until round 2 writes them. */}
-                {drafts.map((d, i) => <DraftSection key={i} draft={d} n={i + 1} c={c} x={x} />)}
+                {onPage.map(({ d, n }) => <DraftSection key={n} draft={d} n={n} c={c} x={x} />)}
                 {has("cta") && slot("cta", 40)}
               </>
             )
-            : <AdvPageBody route={route} {...bodyProps} />}
+            : <AdvPageBody route={route} {...bodyProps} drafts={innerDrafts} />}
         </main>
         {slot("footer", drawn.length)}
         {/* The Premium website as the business's own app (owner, 31 Oct 2026): under the footer on the live site (not in previews), the
