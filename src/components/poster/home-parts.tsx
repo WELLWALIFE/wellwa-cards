@@ -4,7 +4,7 @@
 // shortcuts as one tidy grid. Short words, big tap targets, one look with the rest of the app (rounded cards, soft shadow, gradient head).
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { CalendarDays, Clapperboard, Copy, CreditCard, Flame, ImagePlus, Link2, MessageCircle, PhoneCall, Share2, Sparkles, UserPlus, Users, Check, ChevronRight, BellRing, Scissors } from "lucide-react";
+import { CalendarDays, Clapperboard, Copy, CreditCard, ExternalLink, Eye, Flame, Globe, ImagePlus, Link2, MessageCircle, PhoneCall, Share2, Sparkles, UserPlus, Users, Check, ChevronRight, BellRing, Scissors } from "lucide-react";
 import { api } from "@/lib/poster-client";
 import { useOrdersOn } from "@/components/poster/advanced-features";
 import { fetchCardDomain, fetchMyCards } from "@/lib/cloud";
@@ -20,12 +20,10 @@ function greeting(hi: boolean): string {
   return hi ? "शुभ संध्या" : "Good evening";
 }
 
-/** Greeting, date and the card link with WhatsApp / Copy — the first thing on Home. */
-export function HomeHeader({ name, hi }: { name: string; hi: boolean }) {
-  const T = (en: string, h: string) => (hi ? h : en);
+/** The owner's website link and how many times it was opened — read once, shared by the header and the tiles. */
+function useMyLink() {
   const [link, setLink] = useState("");
   const [views, setViews] = useState<number | null>(null);
-  const [copied, setCopied] = useState(false);
   useEffect(() => {
     // The owner's own domain when it is connected (owner, 24 Oct 2026: "apna domain le rakha hai to Shubhora wala link kyon?"); else the Shubhora link.
     fetchMyCards().then(async (cards) => {
@@ -39,6 +37,16 @@ export function HomeHeader({ name, hi }: { name: string; hi: boolean }) {
       if (d?.verified && d.domain) setLink(d.domain.replace(/^https?:\/\//, "").replace(/\/$/, ""));
     }).catch(() => undefined);
   }, []);
+  return { link, views };
+}
+
+/** Home, top (redesigned 1 Dec 2026 — owner: "ye link kiska hai, sath me view diya hai lekin ye zero hi rahta hai … home ko redesign
+ *  karo", after looking at a competitor's home: one clear question and a few big doors). A quiet greeting, then the owner's website as
+ *  a named card: what the link is, that it is live, how many people opened it (the real count), and the three things done with a link. */
+export function HomeHeader({ name, hi }: { name: string; hi: boolean }) {
+  const T = (en: string, h: string) => (hi ? h : en);
+  const { link, views } = useMyLink();
+  const [copied, setCopied] = useState(false);
   // The person is greeted by their own name; the profile's name is the business's ("Test Dairy Agency" read "Good evening, Test" —
   // seen live, 11 Nov 2026) and is only the fallback.
   const [person, setPerson] = useState("");
@@ -52,27 +60,66 @@ export function HomeHeader({ name, hi }: { name: string; hi: boolean }) {
   const date = new Date().toLocaleDateString(hi ? "hi-IN" : "en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" });
   const share = `https://wa.me/?text=${encodeURIComponent(`${T("Have a look at us:", "हमें यहाँ देखें:")} https://${link}`)}`;
   return (
-    <section className="relative overflow-hidden rounded-3xl grad-brand p-5 text-white shadow-float">
-      <span aria-hidden="true" className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-white/10" />
-      <span aria-hidden="true" className="pointer-events-none absolute -bottom-14 -left-8 h-36 w-36 rounded-full bg-white/10" />
-      <div className="relative">
-        <p className="text-xs font-semibold text-white/80">{date}</p>
+    <section className="space-y-3">
+      <div className="px-1">
+        <p className="text-xs font-semibold text-muted">{date}</p>
         <h1 className="mt-0.5 text-2xl font-extrabold tracking-tight">{greeting(hi)}{first ? `, ${first}` : ""} 👋</h1>
-        {link && (
-          <div className="mt-3 rounded-2xl bg-white/15 p-2.5 ring-1 ring-white/25">
+      </div>
+      {link && (
+        <div className="relative overflow-hidden rounded-3xl grad-brand p-4 text-white shadow-float">
+          <span aria-hidden="true" className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full bg-white/10" />
+          <div className="relative">
             <div className="flex items-center justify-between gap-2">
-              <p className="min-w-0 truncate text-sm font-semibold">{link}</p>
-              {views !== null && <span className="shrink-0 rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-bold">👁 {views}</span>}
+              <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-white/85"><Globe className="h-3.5 w-3.5" /> {T("Your website & card", "आपकी website और card")}</p>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-bold"><span className="h-2 w-2 rounded-full bg-[#4ade80]" /> {T("Live", "चालू है")}</span>
             </div>
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              <a href={share} target="_blank" rel="noreferrer" className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white py-2 text-sm font-bold text-[#128c4a]"><MessageCircle className="h-4 w-4" /> WhatsApp</a>
+            <a href={`https://${link}`} target="_blank" rel="noreferrer" className="mt-1.5 block truncate text-lg font-extrabold underline decoration-white/40 underline-offset-4">{link}</a>
+            {views !== null && (
+              <p className="mt-1 flex items-center gap-1.5 text-sm text-white/90"><Eye className="h-4 w-4 shrink-0" />
+                {views > 0 ? T(`Opened ${views.toLocaleString("en-IN")} ${views === 1 ? "time" : "times"} so far`, `अब तक ${views.toLocaleString("en-IN")} बार खोली गई`) : T("Not opened yet — share the link to get your first visitors", "अभी किसी ने नहीं खोली — link भेजें, पहले ग्राहक आएँगे")}
+              </p>
+            )}
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              <a href={share} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-white px-2 text-sm font-bold text-[#128c4a]"><MessageCircle className="h-4 w-4" /> {T("Share", "भेजें")}</a>
               <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(`https://${link}`); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* the link is above to copy by hand */ } }}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white/15 py-2 text-sm font-bold ring-1 ring-white/40">
-                {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} {copied ? T("Copied", "Copy हो गया") : T("Copy link", "Link copy")}
+                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-white/15 px-2 text-sm font-bold ring-1 ring-white/40">
+                {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} {copied ? T("Copied", "हो गया") : T("Copy", "Copy")}
               </button>
+              <a href={`https://${link}`} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-white/15 px-2 text-sm font-bold ring-1 ring-white/40"><ExternalLink className="h-4 w-4" /> {T("Open", "खोलें")}</a>
             </div>
           </div>
-        )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** "What do you want to do today?" — four big doors, each saying what is waiting behind it (the competitor's home has four picture
+ *  tiles; ours carry the day's real numbers). */
+export function HomeActions({ hi, onPoster }: { hi: boolean; onPoster?: () => void }) {
+  const T = (en: string, h: string) => (hi ? h : en);
+  const [c, setC] = useState<Counts | null>(null);
+  useEffect(() => { api<{ counts?: Counts }>("/api/crm/today").then((r) => { if (r.ok && r.data.counts) setC(r.data.counts); }).catch(() => undefined); }, []);
+  const waiting = c ? c.unread + c.fresh + c.due : null;
+  const tiles: { key: string; href?: string; onClick?: () => void; t: string; sub: string; I: typeof Globe; cls: string; hot?: boolean }[] = [
+    { key: "poster", onClick: onPoster, href: onPoster ? undefined : "/poster/calendar", t: T("Share today's poster", "आज का poster भेजें"), sub: T("Ready with your name — one tap to WhatsApp", "आपके नाम के साथ तैयार — एक tap में WhatsApp"), I: ImagePlus, cls: "from-[#f97316] to-[#ec4899]" },
+    { key: "crm", href: "/poster/crm?s=today", t: T("Answer customers", "ग्राहकों को जवाब दें"), sub: waiting === null ? T("Leads, messages and follow-ups", "Leads, messages और follow-ups") : waiting > 0 ? T(`${waiting} waiting for you today`, `आज ${waiting} आपका इंतज़ार कर रहे हैं`) : T("No one is waiting — all clear", "कोई इंतज़ार में नहीं — सब साफ़"), I: Users, cls: "from-[#16a34a] to-[#22c55e]", hot: !!waiting },
+    { key: "site", href: "/poster/website/edit", t: T("Change my website", "अपनी website बदलें"), sub: T("Words, photos, products, design", "शब्द, फ़ोटो, products, design"), I: CreditCard, cls: "from-[#2f5bf5] to-[#5b7cff]" },
+    { key: "create", href: "/poster/create", t: T("Make something new", "कुछ नया बनाएँ"), sub: T("Post, reel, video or product photo", "Post, reel, video या product फ़ोटो"), I: Sparkles, cls: "from-[#8b3dff] to-[#c04ee8]" },
+  ];
+  return (
+    <section>
+      <h2 className="px-1 text-lg font-extrabold tracking-tight">{T("What do you want to do today?", "आज क्या करना है?")}</h2>
+      <div className="mt-2.5 grid grid-cols-2 gap-2.5">
+        {tiles.map((x) => {
+          const body = (<>
+            <span className={`grid h-11 w-11 place-items-center rounded-2xl bg-gradient-to-br text-white shadow-sm ${x.cls}`}><x.I className="h-5 w-5" /></span>
+            <span className="mt-2.5 block text-[15px] font-bold leading-snug">{x.t}</span>
+            <span className={`mt-0.5 block text-xs leading-snug ${x.hot ? "font-semibold text-[#16a34a]" : "text-muted"}`}>{x.sub}</span>
+          </>);
+          const cls = "block min-h-[132px] rounded-3xl border border-border bg-surface p-3.5 text-left shadow-card transition active:scale-[.98]";
+          return x.href ? <Link key={x.key} href={x.href} className={cls}>{body}</Link> : <button key={x.key} type="button" onClick={x.onClick} className={cls}>{body}</button>;
+        })}
       </div>
     </section>
   );
@@ -89,6 +136,14 @@ export function TodayWork({ hi }: { hi: boolean }) {
     { k: "fresh", n: c?.fresh, t: T("New leads", "नए leads"), I: UserPlus, cls: "bg-[#2f5bf5]/12 text-[#2f5bf5]" },
     { k: "hot", n: c?.hot, t: T("Hot customers", "Hot ग्राहक"), I: Flame, cls: "bg-[#ef4444]/12 text-[#dc2626]" },
   ];
+  // Nothing waiting: one calm line instead of four zeros (owner, 1 Dec 2026: the home felt like a wall of empty numbers).
+  if (c && c.due + c.unread + c.fresh + c.hot === 0) return (
+    <Link href="/poster/crm?s=today" className="flex items-center justify-between gap-3 rounded-3xl border border-border bg-surface px-4 py-3.5 shadow-card">
+      <span className="flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-xl bg-[#22c55e]/12 text-[#16a34a]"><Check className="h-4.5 w-4.5" /></span>
+        <span><span className="block text-sm font-bold">{T("Nothing waiting today", "आज कुछ बाकी नहीं")}</span><span className="block text-xs text-muted">{T("No follow-ups, new messages or new leads", "कोई follow-up, नया message या नया lead नहीं")}</span></span></span>
+      <span className="inline-flex shrink-0 items-center gap-0.5 text-xs font-semibold text-brand-ink">{T("Customers", "ग्राहक")} <ChevronRight className="h-3.5 w-3.5" /></span>
+    </Link>
+  );
   return (
     <section className="overflow-hidden rounded-3xl border border-border bg-surface shadow-card">
       <div className="flex items-center justify-between px-4 pb-1 pt-3.5">
@@ -130,6 +185,7 @@ export function QuickGrid({ hi }: { hi: boolean }) {
   ];
   return (
     <section className="rounded-3xl border border-border bg-surface p-3 shadow-card">
+      <h2 className="px-1 pb-2.5 text-sm font-bold text-muted">{T("Everything in your app", "आपके app में सब कुछ")}</h2>
       <div className="grid grid-cols-4 gap-x-1.5 gap-y-3">
         {items.map((x) => (
           <Link key={x.href} href={x.href} className="flex flex-col items-center gap-1.5 text-center transition active:scale-[.96]">

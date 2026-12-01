@@ -398,14 +398,17 @@ export async function fetchMyCards(): Promise<Card[]> {
     if (!auth.user) return [];
     const { data } = await sb
       .from("cards")
-      .select("id, data, active, username")
+      .select("id, data, active, username, views")
       .eq("owner_id", auth.user.id)
       .order("created_at", { ascending: false });
-    const v = (data ?? []).map((row: { id: string; data: Card; active: boolean; username: string }) => ({
+    const v = (data ?? []).map((row: { id: string; data: Card; active: boolean; username: string; views?: number | null }) => ({
       ...row.data,
       id: row.id,                    // DB id is the editor's identity
       username: row.username,
       active: row.active ?? true,
+      // The real count lives in the cards.views column (increment_card_views); the copy inside `data` is whatever it was when the
+      // card was last saved — Home showed "0" for ever (owner, 1 Dec 2026: "view diya hai lekin ye zero hi rahta hai").
+      views: typeof row.views === "number" ? row.views : row.data?.views ?? 0,
     }));
     myCardsKept = { at: Date.now(), v };
     return v;

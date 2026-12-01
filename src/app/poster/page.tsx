@@ -16,7 +16,7 @@ import { PremiumCard } from "@/components/poster/premium-lock";
 import { PremiumUpgrade } from "@/components/poster/premium-upgrade";
 import { PremiumLine } from "@/components/poster/premium-line";
 import { CardRenewBanner } from "@/components/poster/card-renew-banner";
-import { HomeHeader, TodayWork, QuickGrid } from "@/components/poster/home-parts";
+import { HomeHeader, HomeActions, TodayWork, QuickGrid } from "@/components/poster/home-parts";
 import { FinishBar } from "@/components/poster/site-finish";
 
 import { useT } from "@/lib/poster-i18n";
@@ -225,10 +225,12 @@ export default function TodayPage() {
       {/* The V-Card's year: shows only in its last 30 days, the 7-day grace and while paused. */}
       <CardRenewBanner />
       <HomeHeader name={profile?.name ?? ""} hi={hi} />
-      {/* A partner's team, one dark line (opens Business). */}
-      <BusinessStrip />
+      {/* Four big doors with the day's real numbers (home redesign, 1 Dec 2026). The poster door scrolls to the poster below / beside. */}
+      <HomeActions hi={hi} onPoster={() => document.getElementById("home-poster")?.scrollIntoView({ behavior: "smooth", block: "start" })} />
       <TodayWork hi={hi} />
       <FinishBar hi={hi} />
+      {/* A partner's team, one dark line (opens Business). */}
+      <BusinessStrip />
       {/* The month plan's next posts — free to see and change (better than ideas behind credits). */}
       <NextPosts profileId={profile?.id} name={profile?.name} hi={hi} />
       {/* Premium, visible from the first day (owner's call, 3 Oct 2026: "subscription ka button kahin nahi tha"). */}
@@ -236,7 +238,7 @@ export default function TodayPage() {
       <PremiumUpgrade />
 
       {/* Today's poster */}
-      <section className="space-y-3 lg:sticky lg:top-6 lg:col-start-2 lg:row-start-1 lg:row-span-[30]">
+      <section id="home-poster" className="scroll-mt-4 space-y-3 lg:sticky lg:top-6 lg:col-start-2 lg:row-start-1 lg:row-span-[30]">
         <div className="flex items-end justify-between gap-2">
           <div className="min-w-0">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">{day === "tomorrow" ? (hi ? "कल का poster" : "Tomorrow's poster") : (hi ? "आज का poster" : "Today's poster")}</p>
