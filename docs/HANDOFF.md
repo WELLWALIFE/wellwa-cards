@@ -16,6 +16,22 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
+## 1 Dec 2026, morning — edit bar fix LIVE (7f78e70a); Phase 7 round 2 MERGED at fc846706, NOT deployed
+* Live: the on-page edit bar is drawn at its on-screen size whatever the window's scale (owner: "black patti me icon clear nahi
+  hai") — "✏️ Edit ▲ ▼ 👁 Hide ◀ 🎨 Look ▶". Checked signed in on the TEST site (Chrome, @TestClaude): move, hide, show, typing in
+  place, 🪄, ➕, pages strip, Undo; Super Admin → Kit inbox and Website quality open; migration 0103 is applied (owner ran it).
+* Round 2 (three agents, branches kit-r2-usage / kit-r2-editor / kit-r2-gate, merged): look events recorded from the editor
+  (`/api/site/look-event`, lib/look-events.ts), "Weak looks" in the Kit inbox, a bench per draft (`/preview/kit-draft`,
+  lib/kit-bench*.ts; approve needs a pass or an override), approved recipes offered to fitting shops (`/api/site/kit-sections`,
+  lib/kit-fit.ts, kit-approved-server.ts), every design draws `site.drafts` (site-adv/draft-host.tsx), the editor's bar / typing /
+  "More sections" / "Ask AI" for drafted sections (lib/site-drafts.ts, components/poster/kit-sections.tsx, `/api/site/kit-draft`).
+* Switches, all OFF unless set in the server env: `KIT_USAGE_ORDER=1` (designs ordered by usage), `KIT_SECTIONS=1` (owners may add
+  approved sections), `KIT_AUTO_SECTIONS=1` (a new website gets one), `KIT_OWNER_DRAFTS=1` (owner's "Ask AI" box),
+  `NEXT_PUBLIC_KIT_EXAMPLES=1` (example recipes in the editor). `KIT_BENCH=0` turns the automatic draft check off.
+* Checked: tsc, eslint, 195 unit tests, quick bench 41 TEST shops 100 / 100 / 100 (drafts on a library, a whole-page and a basic
+  site, phone width, in each design's own colours). NOT checked: any of it signed in, the draft bench on the server's browser, any
+  AI call. Optional SQL (not applied): `supabase/migrations/0104_kit_usage_view.sql` — only makes the usage counts cheaper.
+
 ## DEPLOYED AGAIN 1 Dec 2026, night (owner asleep: "कंप्लीट करके डिप्लॉय करके और अपने से टेस्ट करके … सही कर देना"): up to 091612c3 is LIVE
 * Adds Phase 7 round 1 (branch phase7-kit-grows merged: recipes `src/lib/kit-recipe.ts`, renderer `site-adv/draft.tsx`, usage scores
   `kit-usage.ts`, Super Admin → Kit inbox `/admin/kit-drafts`; plan in docs/kit-grows.md). 60 unit tests pass. Two bench shops carry
