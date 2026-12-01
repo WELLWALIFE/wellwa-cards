@@ -446,7 +446,9 @@ export function Block({ b, x, c, i, v }: { b: CardBlock; x: AdvCtxPlus; c: SiteC
       if (!rows.length) return null;
       return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head part={P} title={title(b.title)} /><table className="ct-hours gb-hours" data-slot={`${P}.hours`}><tbody>{rows.map((r, k) => ((r.time ?? "").trim()
         ? <tr key={k}><th scope="row">{x.t(r.day)}</th><td>{x.t(r.time)}</td></tr>
-        : <tr key={k}><td colSpan={2}>{x.t(r.day)}</td></tr>))}</tbody></table></Sec>;
+        : <tr key={k}><td colSpan={2}>{x.t(r.day)}</td></tr>))}</tbody></table>
+        {/* One or two rows alone read as an empty band (full bench, 1 Dec 2026: "Enquiry timings" on five Join pages): the way to ask goes with them. */}
+        {rows.length <= 2 && x.wa && <Btn kind="ghost" href={x.waHref(x.hi ? `नमस्ते ${c.name}, मुझे समय के बारे में पूछना है। ` : `Hi ${c.name}, I'd like to ask about your timings. `)} external slot="contact.whatsapp"><Icon name="whatsapp" /> {x.ui("Ask on WhatsApp", "WhatsApp पर पूछें")}</Btn>}</Sec>;
     }
     case "location": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head part={P} title={title(b.title)} />{b.address && <address className="gb-addr" data-slot={`${P}.address`}>{x.t(b.address)}</address>}{(b.mapUrl || b.address) && <Btn kind="ghost" href={b.mapUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(b.address)}`} external slot={`${P}.action`}><Icon name="directions" /> {x.ui("Get directions", "रास्ता देखें")}</Btn>}</Sec>;
     case "compare": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head part={P} title={title(b.title)} /><div className="gb-table"><table><thead><tr><th scope="col" /><th scope="col" data-slot={`${P}.0.2.item`}>{x.t(b.leftLabel)}</th><th scope="col" data-slot={`${P}.0.3.item`}>{x.t(b.rightLabel)}</th></tr></thead><tbody>{b.rows.map((r, k) => <tr key={k}><th scope="row" data-slot={`${P}.${k + 1}.1.item`}>{x.t(r.feature)}</th><td data-slot={`${P}.${k + 1}.2.item`}>{x.t(r.left)}</td><td data-slot={`${P}.${k + 1}.3.item`}>{x.t(r.right)}</td></tr>)}</tbody></table></div></Sec>;
