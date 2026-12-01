@@ -42,6 +42,7 @@ import { AdvancedEntry } from "@/components/poster/advanced-entry";
 import { homeSections, sectionLabel, trustFacts, isEmptyBlock } from "@/lib/site-home";
 import { photoSlotTarget, textSlotTarget } from "@/lib/slot-target";
 import { draftAct, draftBarRows, draftsPatch } from "@/lib/site-drafts";
+import { BookingHours } from "@/components/poster/booking-hours";
 import { KitSections } from "@/components/poster/kit-sections";
 import { slotDef } from "@/lib/site-slots";
 import { SLOT_AI_QUICK } from "@/lib/slot-ai";
@@ -1073,6 +1074,8 @@ export default function WebsiteEditPage() {
         float: site.float ?? "whatsapp",
         // Drafted sections (Phase 7): sent only when they differ from what is saved — a card with none sends nothing, as before.
         ...draftsPatch(site.drafts, before?.site?.drafts),
+        // Booking hours (Settings → Booking hours): sent only when they differ from what is saved; null = back to the default hours.
+        ...(JSON.stringify(site.booking ?? null) !== JSON.stringify(before?.site?.booking ?? null) ? { booking: site.booking ?? null } : {}),
         // The order of the Home page's own sections (moved from a part's sheet); an Undo sends the earlier order back.
         ...(() => {
           const src = from ?? card;
@@ -1698,6 +1701,8 @@ export default function WebsiteEditPage() {
             const t = allTabs.find((x) => x.key === k);
             return <EdRow key={k} Icon={t?.Icon} title={LABEL[k][0]} sub={LABEL[k][1]} onClick={() => openPart(k)} badge={partState(card, k) === "empty" ? <span className="rounded-full bg-[#fff7ed] px-2 py-0.5 text-[11px] font-semibold text-[#b45309]">Empty</span> : undefined} />;
           })}
+          {/* The owner's own booking hours (components/poster/booking-hours.tsx): through set(), so Undo / Draft / Save work as always. */}
+          {rtab === "settings" && <BookingHours hi={hi} value={site.booking} onChange={(booking) => set({ booking })} />}
         </div>}
       </>)}
       {/* The open part's name and what it changes; Back is on the top bar (final review: no second Back, no "Website only" tag). */}

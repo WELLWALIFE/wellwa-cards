@@ -121,6 +121,9 @@ export async function PATCH(request: Request) {
   if (Array.isArray(b.drafts)) patch.drafts = (b.drafts as unknown[]).slice(0, 20);
   // The first-time two questions (style, tone): passed as sent, cleaned in patchSite (lib/site-taste.ts cleanTaste — listed keys only).
   if (b.taste && typeof b.taste === "object" && !Array.isArray(b.taste)) patch.taste = b.taste;
+  // The owner's booking hours (editor → Settings → Booking hours): passed as sent, cleaned in patchSite (lib/site-booking.ts cleanBooking);
+  // null takes the setting away (the default hours again).
+  if (b.booking === null || (b.booking && typeof b.booking === "object" && !Array.isArray(b.booking))) patch.booking = b.booking;
   if (Array.isArray(b.homeBlocks)) { const ids = (b.homeBlocks as unknown[]).filter((x): x is string => typeof x === "string" && x.length > 0 && x.length <= 80).slice(0, 200); if (ids.length > 1) patch.homeBlocks = ids; }
   // "Make it look like this website": one public URL, read on the server (same safety rules as the AI builder).
   if (typeof b.reference === "string" && b.reference.trim()) patch.referenceUrl = b.reference.trim().slice(0, 300);

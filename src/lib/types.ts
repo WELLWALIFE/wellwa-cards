@@ -418,6 +418,9 @@ export interface Card {
     /** The first-time two questions (lib/site-taste.ts): how the website should look (orders the designs offered) and how its words
      *  should sound (one line in the AI prompts). `at` = asked (answered or skipped). Saved through api/site/status → cleanTaste. */
     taste?: import("@/lib/site-taste").SiteTaste;
+    /** The owner's own booking hours (website editor → Settings → Booking hours; lib/site-booking.ts). None = the old fixed hours
+     *  (9 am – 8 pm, every day, one booking an hour, seven days ahead). Saved through api/site/status → cleanBooking. */
+    booking?: SiteBooking;
     /** Never stored: the public read sets it from the cards.site_paused column (Super Admin → Websites → Pause; migration 0085). */
     paused?: boolean;
     /** Kept out of search engines whatever the plan: a demo account's websites (set by the builder) are shown to people, never listed. */
@@ -435,6 +438,23 @@ export interface Card {
     terms?: string;     // fine print under the button
   };
 }
+
+/** When the website's Book button takes bookings (India time). Every key is optional: a missing one follows the default. */
+export type SiteBooking = {
+  /** false = no bookings on the website (the button opens WhatsApp / a call instead). */
+  on?: boolean;
+  /** The week days bookings are taken: 0 = Sunday … 6 = Saturday. */
+  days?: number[];
+  /** Whole hours, 0–23, `from` before `to`: the first booking starts at `from`, the last one at `to`. */
+  from?: number;
+  to?: number;
+  /** Minutes per booking (default 60). */
+  every?: 30 | 60;
+  /** How many days ahead a visitor may book, 1–30 (default 7). */
+  ahead?: number;
+  /** Dates off (YYYY-MM-DD), at most 30. */
+  closed?: string[];
+};
 
 /** One banner of the Premium website's sliding top (site.hero.slides). */
 export type HeroSlide = { headline: string; sub?: string; imageUrl?: string; /** Small cards that float over the picture, as the app would show them ("New lead saved"). */ chips?: { icon: string; title: string; sub?: string }[]; /** Which part of the picture stays in view when it is cropped ("78% 50%"); unset = the middle. */ focus?: string; /** The owner picked the focus (Keep in view); an automatic one is read again when the picture changes. */ focusOwn?: boolean };

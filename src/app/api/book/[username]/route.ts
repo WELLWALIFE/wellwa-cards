@@ -14,6 +14,7 @@ import { createBooking } from "@/lib/bookings-server";
 import { alertNewLead } from "@/lib/lead-in";
 import { bookDays, bookOwnerSwitch, firstFreeDay, freeSlots, hourLabel, mobileOf, openDays, slotInstant, type BookOwnerFacts } from "@/lib/booking-slots";
 import { fmtWhen } from "@/lib/bookings";
+import { bookingRules, type BookingRules } from "@/lib/site-booking";
 
 type CardRow = { id: string; owner_id: string; active: boolean; data: { name?: string; company?: string; language?: string } & BookOwnerFacts };
 
@@ -40,11 +41,15 @@ async function takenIn(ownerId: string, days: string[]): Promise<string[] | null
 }
 /** The days this business offers: the next days, less the owner's leave. The owner's own words (AI Training: "no bookings", "on
  *  leave until …") are read only with NEXT_PUBLIC_BOOK_OWNER_OFF=1; null = the owner does not take bookings. */
-function daysFor(card: CardRow): string[] | null {
-  if (!bookOwnerSwitch()) return bookDays();
+function daysFor(card: CardRow, rules: BookingRules): string[] | null {
+  // The owner's own switch in the website editor (Settings → Booking hours): off = no bookings from the website.
+  if (!rules.on) return null;
+  if (!bookOwnerSwitch()) return bookDays(Date.now(), rules);
   if (card.data?.botRules?.tasks?.booking === false) return null;
-  return openDays(bookDays(), card.data);
+  return openDays(bookDays(Date.now(), rules), card.data);
 }
+/** The owner's booking hours (card.site.booking, lib/site-booking.ts); no setting = 9 am – 8 pm, every day, hourly, seven days ahead. */
+const rulesOf = (card: CardRow) => bookingRules(card.data?.site?.booking);
 
 export async function GET(req: Request, { params }: { params: Promise<{ username: string }> }) {
   const { username } = await params;
@@ -54,15 +59,17 @@ export async function GET(req: Request, { params }: { params: Promise<{ username
   // `ok: false` (`why`: "off" the owner does not take bookings · "setup" the bookings table cannot be read · "full" no hour left in
   // the days offered) tells the page's button to open WhatsApp / a call instead of the sheet (lib/book-action.ts).
   const no = (why: string) => NextResponse.json({ ok: false, open: false, why, days: [], day: "", free: [] }, { headers: { "cache-control": "no-store" } });
-  const days = daysFor(card);
+  const rules = rulesOf(card);
+  const days = daysFor(card, rules);
   if (!days || !days.length) return no("off");
   const taken = await takenIn(card.owner_id, days);
   if (!taken) return no("setup");
-  const first = firstFreeDay(days, taken);
+  const now = Date.now();
+  const first = firstFreeDay(days, taken, now, rules);
   if (!first) return no("full");
   const want = new URL(req.url).searchParams.get("day") ?? "";
   const day = days.includes(want) ? want : first;
-  return NextResponse.json({ ok: true, open: true, days, day, free: freeSlots(day, taken) }, { headers: { "cache-control": "no-store" } });
+  return NextResponse.json({ ok: true, open: true, days, day, free: freeSlots(day, taken, now, rules) }, { headers: { "cache-control": "no-store" } });
 }
 
 export async function POST(req: Request, { params }: { params: Promise<{ username: string }> }) {
@@ -82,8 +89,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ usernam
   const card = await cardOf(username);
   if (!card) return NextResponse.json({ ok: false, error: "not found" }, { status: 404 });
   // The owner's "no bookings" / leave days hold for a posted booking too (only with the switch on; without it every offered day passes).
-  if (bookOwnerSwitch() && !(daysFor(card) ?? []).includes(day)) return NextResponse.json({ ok: false, error: "closed" }, { status: 409 });
-  if (!Number.isInteger(hour) || !freeSlots(day, await takenOn(card.owner_id, day)).includes(hour)) {
+  // The owner's hours hold for a posted booking too (someone posting by hand): bookings switched off → closed; a day, hour or
+  // half hour the owner does not offer is not in freeSlots → refused like a taken one.
+  const rules = rulesOf(card);
+  const days = daysFor(card, rules);
+  if (!days || (bookOwnerSwitch() && !days.includes(day))) return NextResponse.json({ ok: false, error: "closed" }, { status: 409 });
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(hour) || !freeSlots(day, await takenOn(card.owner_id, day), Date.now(), rules).includes(hour)) {
     return NextResponse.json({ ok: false, error: "slot_taken" }, { status: 409 });
   }
   const at = slotInstant(day, hour);
