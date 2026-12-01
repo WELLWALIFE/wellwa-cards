@@ -46,6 +46,8 @@ import {
 } from "@/lib/card-facts";
 import { SITE_CARDS, cleanSiteUrl, looksLikeSite, socialDetour } from "@/lib/site-role";
 import { useT } from "@/lib/poster-i18n";
+import { TasteQuestions } from "@/components/poster/taste-questions";
+import { tasteOf, type SiteTaste } from "@/lib/site-taste";
 import { ProfileSteps } from "@/components/poster/profile-steps";
 import { LookPicker } from "@/components/poster/look-picker";
 import { LookTweaks } from "@/components/poster/look-tweaks";
@@ -163,6 +165,8 @@ const Img = (p: { src: string; alt?: string; className?: string }) => <img src={
 // first of its twelve new designs (POST /api/card/advanced { first }), and Card & Website → Ready designs changes it. The picker's
 // code stays behind this switch for a card that still wears a basic look.
 const PICK_BASIC = false;
+/** Where the build form keeps the two first-time answers until the first design is on (lib/site-taste.ts). */
+const TASTE_KEY = "site-taste-pick";
 
 function LookGlyph({ k, ink }: { k: LookKey; ink: string }) {
   if (k === "bento") return <span className="grid h-6 w-7 grid-cols-2 gap-[3px]">{[0, 1, 2, 3].map((i) => <span key={i} className="rounded-[2px]" style={{ background: ink, opacity: 0.85 }} />)}</span>;
@@ -216,6 +220,11 @@ export default function BuildCard() {
   const [off, setOff] = useState<string[]>([]);
   const [qr, setQr] = useState("");
   const [tab, setTab] = useState<"phone" | "site">("site");
+  // The first-time two questions (lib/site-taste.ts), asked on the form: kept on this phone until the first design is put on, sent with
+  // the build (the tone, one line for the writer) and with { first } (stored on the card; the style orders the designs picked from).
+  const [taste, setTasteState] = useState<SiteTaste>(() => { try { return tasteOf({ taste: JSON.parse(localStorage.getItem(TASTE_KEY) ?? "null") }); } catch { return {}; } });
+  const tasteRef = useRef<SiteTaste>(taste);
+  const setTaste = (t: SiteTaste) => { tasteRef.current = t; setTasteState(t); try { localStorage.setItem(TASTE_KEY, JSON.stringify(t)); } catch { /* private mode */ } };
   const [scale, setScale] = useState(0.28);
   // The website preview opens at phone width (owner's call, 5 Oct 2026: the 1280 px page scaled to a quarter was
   // unreadable); "Computer view" shows the scaled desktop frame as before.
@@ -819,7 +828,7 @@ export default function BuildCard() {
       const keepWords = !!fresh && !wants.includes("words") && !!leaving;
       const body: BuildRequest = { facts: { ...f, primaryCardId: undefined }, products, ...(siteChanged ? { siteChanged: true } : {}), ...(fresh ? { fresh } : {}), ...(keepWords ? { refresh: true, current: leaving as unknown as Record<string, unknown> } : {}) };
       siteNew.current = false;
-      const r = await api<JobView & { error?: string }>("/api/card/build", { method: "POST", json: { ...body, async: true } });
+      const r = await api<JobView & { error?: string }>("/api/card/build", { method: "POST", json: { ...body, async: true, ...(tasteRef.current.tone ? { taste: { tone: tasteRef.current.tone } } : {}) } });
       if (!r.ok || !r.data?.job) { setErr(r.data?.error || T("Could not make your website. Please try again.", "आपकी website नहीं बन पाई। दोबारा try करें।")); setState(back); return; }
       await follow(r.data, { live, me, back, f, also: alsoShubhora });
     } catch {
@@ -1013,7 +1022,8 @@ export default function BuildCard() {
   async function putFirstDesign(row: Card): Promise<Card> {
     if (PICK_BASIC || !row.id || row.site?.enabled !== true || row.site?.advanced) return row;
     try {
-      const r = await api<{ ok?: boolean }>("/api/card/advanced", { method: "POST", json: { first: true, cardId: row.id } });
+      const r = await api<{ ok?: boolean }>("/api/card/advanced", { method: "POST", json: { first: true, cardId: row.id, ...(tasteRef.current.style || tasteRef.current.tone ? { taste: { style: tasteRef.current.style, tone: tasteRef.current.tone } } : {}) } });
+      if (r.ok) { try { localStorage.removeItem(TASTE_KEY); } catch { /* ignore */ } }
       if (!r.ok) return row;
       return (await fetchMyCardsStrict()).find((c) => c.id === row.id) ?? row;
     } catch { return row; }
@@ -2153,6 +2163,12 @@ export default function BuildCard() {
       </details>
 
 
+      {!existing?.site?.advanced && !improveMode && (
+        <section className="space-y-3 rounded-3xl border border-border bg-surface p-4">
+          <p className="text-[15px] leading-snug text-muted">{T("Two quick questions (you can skip them):", "दो छोटे सवाल (चाहें तो छोड़ दें):")}</p>
+          <TasteQuestions hi={hi} value={taste} onChange={setTaste} />
+        </section>
+      )}
       {err && <p ref={errRef} role="alert" className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-sm font-medium text-danger">{err}</p>}
       <button type="button" id="make" onClick={async () => { setErr(""); setMakeFrom(""); await resolveSite(); setPlan(access.subscribed ? "premium" : "standard"); cameFromForm.current = true; setState("make"); window.scrollTo({ top: 0 }); }} disabled={!!busy || !!finding} className="w-full inline-flex items-center justify-center gap-2 rounded-2xl grad-brand py-4 text-base font-semibold text-white disabled:opacity-60">
         {finding ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <Check className="h-5 w-5" />} {finding ? T("Looking up your website…", "आपकी website खोजी जा रही है…") : T("Continue →", "आगे बढ़ें →")}

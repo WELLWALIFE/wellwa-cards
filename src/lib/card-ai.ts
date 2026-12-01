@@ -33,6 +33,8 @@ export type CardBrief = {
   guide?: TradeGuide;
   /** Public background on the trade and the place (trade-research.ts), as prompt text: general knowledge only. */
   research?: string;
+  /** The voice the owner chose in the first-time questions (lib/site-taste.ts toneLine): one line, only when they chose one. */
+  voice?: string;
 };
 
 export type TradeGuide = {
@@ -144,7 +146,7 @@ function prompt(brief: CardBrief, lang: keyof typeof LANG, ref?: Reference | nul
   const tradeFact = isOther(brief.category) ? "not named — a local business; take what it does or sells from the owner's words below" : brief.category;
   return `You are a senior brand copywriter and web designer. You write the words for the digital business card (V-Card) of a small business in India, so that it looks and reads like a premium brand's website — the owner is not an expert, you are, and it must be excellent on the first try. Write every text value in ${LANG[lang]}. Return ONLY JSON.
 
-QUALITY (what makes it premium)
+QUALITY (what makes it premium)${brief.voice ? `\n- ${brief.voice}` : ""}
 - Specific, never generic: use this business's own product names, services, specialities, city and website details. Every line must be true of THIS business, not of any shop.
 - Banned filler: "one-stop solution", "best quality", "customer satisfaction is our priority", "we are committed to excellence", "wide range of", "top-notch", "state-of-the-art", "world-class", "trusted by thousands", "look no further".
 - Lead with what the customer gets (taste, comfort, time saved, peace of mind, a better look, a job done right) — then how.

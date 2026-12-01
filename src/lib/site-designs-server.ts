@@ -1,7 +1,8 @@
 import "server-only";
 // The designs kept for a card and the twelve to choose from (moved out of api/card/advanced so the admin "all websites to the new
 // designs" step uses the very same code, 24 Nov 2026).
-import { distinctTrio, usagePick } from "@/lib/design-pick";
+import { distinctTrio, stylePick } from "@/lib/design-pick";
+import { tasteOf } from "@/lib/site-taste";
 import { usageOrderOn, usageScores } from "@/lib/kit-usage-server";
 import { advDesigns, rememberAdvDesign } from "@/lib/adv-designs";
 import { libraryDesigns } from "@/lib/site-advanced-ai";
@@ -30,8 +31,11 @@ export const tradeItems = async (uid: string, row: { id: string; data: Card }) =
   const laid = distinctTradeHeroes(spreadSections(list.map((r, i) => ({ ...r, spec: { ...(r.spec as AdvancedSpec), palette: tinted[i].palette } })), row.data), row.data);
   // Phase 7 (docs/kit-grows.md), only with KIT_USAGE_ORDER=1: among the library designs, looks owners keep rise and looks they undo
   // fall — inside Phase 5's rules (finished designs first, the first three different). Off, or no events yet: exactly the order above.
-  if (!usageOrderOn()) return distinctTrio(laid);
-  return usagePick(laid, (await usageScores()).scores, groupOfCard(row.data));
+  // The owner's answer to "how should it look?" (lib/site-taste.ts) leads the library designs, inside the same rules; no answer (or a
+  // skipped question) → exactly the order below.
+  const style = tasteOf(row.data.site).style;
+  if (!usageOrderOn()) return style ? stylePick(laid, style) : distinctTrio(laid);
+  return stylePick(laid, style, (await usageScores()).scores, groupOfCard(row.data));
 };
 
 export const seenSpecs = async (uid: string, cardId: string): Promise<AdvancedSpec[]> => (await seenItems(uid, cardId)).map((r) => r.spec as AdvancedSpec).filter(Boolean);

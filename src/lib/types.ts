@@ -415,6 +415,9 @@ export interface Card {
      *  (data, never code — src/lib/kit-recipe.ts) drawn by the one generic renderer (components/site-adv/draft.tsx) before the home
      *  page's closing band. Checked again every time it is drawn; an entry that does not pass is not drawn. Nothing writes this yet. */
     drafts?: import("@/lib/kit-recipe").SiteDraft[];
+    /** The first-time two questions (lib/site-taste.ts): how the website should look (orders the designs offered) and how its words
+     *  should sound (one line in the AI prompts). `at` = asked (answered or skipped). Saved through api/site/status → cleanTaste. */
+    taste?: import("@/lib/site-taste").SiteTaste;
     /** Never stored: the public read sets it from the cards.site_paused column (Super Admin → Websites → Pause; migration 0085). */
     paused?: boolean;
     /** Kept out of search engines whatever the plan: a demo account's websites (set by the builder) are shown to people, never listed. */

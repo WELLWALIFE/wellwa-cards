@@ -119,6 +119,8 @@ export async function PATCH(request: Request) {
   }
   // Drafted sections moved / removed / added / retyped in the editor (Phase 7): passed as sent, cleaned in patchSite (validateRecipe).
   if (Array.isArray(b.drafts)) patch.drafts = (b.drafts as unknown[]).slice(0, 20);
+  // The first-time two questions (style, tone): passed as sent, cleaned in patchSite (lib/site-taste.ts cleanTaste — listed keys only).
+  if (b.taste && typeof b.taste === "object" && !Array.isArray(b.taste)) patch.taste = b.taste;
   if (Array.isArray(b.homeBlocks)) { const ids = (b.homeBlocks as unknown[]).filter((x): x is string => typeof x === "string" && x.length > 0 && x.length <= 80).slice(0, 200); if (ids.length > 1) patch.homeBlocks = ids; }
   // "Make it look like this website": one public URL, read on the server (same safety rules as the AI builder).
   if (typeof b.reference === "string" && b.reference.trim()) patch.referenceUrl = b.reference.trim().slice(0, 300);

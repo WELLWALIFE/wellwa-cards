@@ -2,12 +2,16 @@
 // "Book a time" on a website (round 2 of docs/website-framework.md, owner 29 Nov 2026): a day, a free hour, a name and a mobile
 // number — a real booking for the business (api/book/[username]: Bookings tab, reminders, a CRM lead, the owner told at once).
 // After it, the customer confirms on WhatsApp with a ready line (we never message a number that has not written first).
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CalendarCheck, Check, LoaderCircle, X } from "lucide-react";
-import { hourLabel } from "@/lib/booking-slots";
+import { bookKnown, hourLabel, type BookOwnerFacts } from "@/lib/booking-slots";
+import { bookFallback, canBookFrom } from "@/lib/book-action";
 
-type X0 = { ui: (en: string, hi: string) => string; hi: boolean; waHref: (text?: string) => string; wa?: unknown; track: (k: string) => void };
+// `wa` / `phone`: the card's links ({ value }); `card`: the card itself (its owner's "no bookings" / "on leave" words, read only
+// with NEXT_PUBLIC_BOOK_OWNER_OFF=1). All three are already in every design's context — nothing new is fetched for them.
+type X0 = { ui: (en: string, hi: string) => string; hi: boolean; waHref: (text?: string) => string; wa?: unknown; phone?: unknown; card?: unknown; track: (k: string) => void };
+const valueOf = (l: unknown) => String((l as { value?: unknown } | null | undefined)?.value ?? "");
 
 function dayLabel(day: string, i: number, hi: boolean): [string, string] {
   const d = new Date(`${day}T12:00:00+05:30`);
@@ -15,7 +19,11 @@ function dayLabel(day: string, i: number, hi: boolean): [string, string] {
   return [top, d.toLocaleDateString(hi ? "hi-IN" : "en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })];
 }
 
-/** The button and its sheet. `service`: what is booked (a model's name, "Test ride"); `label`: the button's words. */
+/** The button and its sheet. `service`: what is booked (a model's name, "Test ride"); `label`: the button's words.
+ *  A booking button only where a booking can happen (1 Dec 2026, lib/book-action.ts): the tap asks the server once; the sheet opens
+ *  only when it offers a free hour. Otherwise the same button opens WhatsApp with a line naming the service, else a call. When the
+ *  card itself already says "no bookings" the button is that link from the first paint (same label, class, place) — or, with no
+ *  WhatsApp and no phone, is not drawn. Nothing is requested on page load. */
 export function BookTime({ username, x, service, label, className, icon = true, onOpen }: { username: string; x: X0; service?: string; label: string; className?: string; icon?: boolean; onOpen?: () => void }) {
   const [open, setOpen] = useState(false);
   const [days, setDays] = useState<string[]>([]);
@@ -28,17 +36,49 @@ export function BookTime({ username, x, service, label, className, icon = true, 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [done, setDone] = useState<{ when: string; waText: string } | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [shut, setShut] = useState(false);   // no booking, no WhatsApp, no phone: the sheet says so plainly
+  const loaded = useRef("");                  // the day whose hours the tap already brought
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || shut) return;
+    if (loaded.current && loaded.current === day) { loaded.current = ""; return; }
     let live = true;
     setFree(null); setHour(-1);
     fetch(`/api/book/${encodeURIComponent(username)}${day ? `?day=${day}` : ""}`).then((r) => r.json()).then((d: { days?: string[]; day?: string; free?: number[] }) => {
       if (!live) return;
-      setDays(d.days ?? []); if (!day && d.day) setDay(d.day); setFree(d.free ?? []);
+      if (d.days?.length) setDays(d.days);
+      if (!day && d.day) setDay(d.day);
+      setFree(d.free ?? []);
     }).catch(() => { if (live) setFree([]); });
     return () => { live = false; };
-  }, [open, day, username]);
+  }, [open, day, username, shut]);
+
+  const other = bookFallback({ wa: valueOf(x.wa), phone: valueOf(x.phone), service, hi: x.hi, waHref: x.waHref });
+  /** Leave for WhatsApp / the dialler. After the server's answer a new window would be blocked, so this page goes there; inside the
+   *  editor's preview frame a new tab is the only way out. */
+  function leave(href: string) {
+    try { if (window.top !== window.self) { window.open(href, "_blank", "noopener"); return; } } catch { /* a foreign frame: fall through */ }
+    window.location.assign(href);
+  }
+  async function tap() {
+    onOpen?.(); x.track("book-open");
+    if (asking) return;
+    setDone(null); setErr(""); setShut(false); setAsking(true);
+    type Got = { days?: string[]; day?: string; free?: number[] };
+    const got = await fetch(`/api/book/${encodeURIComponent(username)}`)
+      .then(async (r) => { const d = await r.json() as Got; return canBookFrom(r.status, d) ? d : null; })
+      .catch(() => null);
+    setAsking(false);
+    if (got) {
+      loaded.current = got.day ?? "";
+      setDays(got.days ?? []); setDay(got.day ?? ""); setFree(got.free ?? []); setHour(-1); setOpen(true);
+      return;
+    }
+    if (other.kind === "wa") { x.track("book-wa-instead"); leave(other.href); return; }
+    if (other.kind === "call") { x.track("book-call-instead"); leave(other.href); return; }
+    x.track("book-shut"); setShut(true); setOpen(true);
+  }
 
   async function book() {
     setErr("");
@@ -61,6 +101,11 @@ export function BookTime({ username, x, service, label, className, icon = true, 
             <p className="bk-ok"><Check size={18} /> {service ? `${service} · ` : ""}{done.when}</p>
             <p>{x.ui("We have your booking. Send it on WhatsApp too, so we can confirm it with you there:", "आपकी बुकिंग मिल गई। इसे WhatsApp पर भी भेज दीजिए, ताकि हम वहीं पक्का कर सकें:")}</p>
             {!!x.wa && <a className="bk-btn bk-wa" href={x.waHref(done.waText)} target="_blank" rel="noreferrer" onClick={() => x.track("book-wa")}>{x.ui("Confirm on WhatsApp", "WhatsApp पर पक्का करें")}</a>}
+            <button type="button" className="bk-btn bk-light" onClick={() => setOpen(false)}>{x.ui("Close", "बंद करें")}</button>
+          </div>
+        ) : shut ? (
+          <div className="bk-done">
+            <p>{x.ui("Online booking is not open right now. Please visit us or try again later.", "अभी online बुकिंग खुली नहीं है। कृपया हमारे यहाँ आएँ या बाद में दोबारा देखें।")}</p>
             <button type="button" className="bk-btn bk-light" onClick={() => setOpen(false)}>{x.ui("Close", "बंद करें")}</button>
           </div>
         ) : (
@@ -89,9 +134,19 @@ export function BookTime({ username, x, service, label, className, icon = true, 
     </div>
   );
 
+  // The card already says "no bookings now" (owner's switch in AI Training, read only with NEXT_PUBLIC_BOOK_OWNER_OFF=1): the same
+  // button is the next best real action from the first paint — nothing jumps later.
+  if (bookKnown(x.card as BookOwnerFacts | undefined) === false) {
+    if (other.kind === "none" || other.kind === "sheet" || other.kind === "ask") return null;
+    return (
+      <a className={className} href={other.href} {...(other.kind === "wa" ? { target: "_blank", rel: "noreferrer" } : {})}
+        onClick={() => { onOpen?.(); x.track(other.kind === "wa" ? "book-wa-instead" : "book-call-instead"); }}>{icon && <CalendarCheck size={16} />}{label}</a>
+    );
+  }
+
   return (
     <>
-      <button type="button" className={className} onClick={() => { setOpen(true); setDone(null); setErr(""); onOpen?.(); x.track("book-open"); }}>{icon && <CalendarCheck size={16} />}{label}</button>
+      <button type="button" className={className} aria-busy={asking || undefined} onClick={() => void tap()}>{icon && <CalendarCheck size={16} />}{label}</button>
       {typeof document !== "undefined" && sheet ? createPortal(sheet, document.body) : null}
     </>
   );

@@ -4,6 +4,7 @@
 // Pure module (the designs server, the advanced route and the tests use it).
 import { ADV_FONTS, type AdvancedSpec } from "./site-advanced";
 import { MIN_EVENTS, lookScore, usageOrder, type LookScore, type UsageScores } from "./kit-usage";
+import { TASTE_STYLES, styleFit, type TasteTraits } from "./site-taste";
 
 type Spec = Pick<AdvancedSpec, "seed" | "archetype" | "palette" | "fonts" | "density"> & Partial<AdvancedSpec>;
 
@@ -89,4 +90,48 @@ export function usagePick<T extends { spec?: unknown }>(items: T[], scores: Usag
 /** The first design whose look nobody nearby wears; the first one when all are taken (a new site never waits for a design). */
 export function firstFree<T extends { spec?: unknown }>(items: T[], taken: Set<string>): T | undefined {
   return items.find((x) => !taken.has(lookSig(x.spec as Spec))) ?? items[0];
+}
+
+/* ---- The first-time two questions (lib/site-taste.ts): the owner's STYLE orders the designs offered. ---- */
+
+/** The four traits a style is matched on, read from a design's spec. */
+export function designTraits(spec: unknown): TasteTraits {
+  const s = (spec ?? {}) as Partial<Spec>;
+  return { tone: s.palette?.tone ?? "light", face: ADV_FONTS[s.fonts?.heading ?? ""]?.kind ?? "sans", density: s.density ?? "airy", shape: s.shape ?? "soft" };
+}
+
+/**
+ * The designs in the order offered to an owner who said how the website should look ("simple" / "bold" / "classic"):
+ *   • a trade's finished designs ("|fix:") stay first, as they are;
+ *   • the first library design is the one that fits the style best — so `firstFree` on this list gives a new website the best-fitting
+ *     look no neighbour wears;
+ *   • the next two are still the ones differing most from everything placed before them (the first three stay clearly different),
+ *     and of two equally different ones the better-fitting one is taken;
+ *   • the rest follow by fit; among equals the order they had — usage order when scores are given (byUsage), else as they came;
+ *   • a design owners take back (usage, WEAK_DESIGN) is still not among the three while another is left, and comes last.
+ * No style (the question was skipped) → exactly usagePick(items, scores, group), which without scores is distinctTrio(items).
+ * Nothing is dropped, nothing is changed: only the order.
+ */
+export function stylePick<T extends { spec?: unknown }>(items: T[], style: unknown, scores?: UsageScores | null, group?: string): T[] {
+  if (typeof style !== "string" || !(TASTE_STYLES as readonly string[]).includes(style)) return usagePick(items, scores, group);
+  const sc = scores && Object.keys(scores.all).length ? scores : null;
+  const ordered = sc ? byUsage(items, sc, group) : items;
+  const weak = (t: T) => !!sc && designUsageScore(t.spec, sc, group) < WEAK_DESIGN;
+  const byFit = (list: T[]) => list.map((t, i) => ({ t, i, f: styleFit(designTraits(t.spec), style) })).sort((a, b) => b.f - a.f || a.i - b.i).map((x) => x.t);
+  const fixed = ordered.filter((x) => isFixed(x.spec as Spec | undefined));
+  const rest = ordered.filter((x) => !isFixed(x.spec as Spec | undefined));
+  const low = byFit(rest.filter(weak));
+  const pool = byFit(rest.filter((t) => !weak(t)));
+  if (pool.length < 3) pool.push(...low.splice(0, 3 - pool.length));
+  const placed: T[] = [...fixed];
+  if (pool.length) placed.push(pool.shift() as T);
+  for (let n = 1; n < 3 && pool.length; n++) {
+    let best = 0, score = -1;
+    pool.forEach((c, i) => {
+      const s = Math.min(...placed.map((p) => differ(c.spec as Spec, p.spec as Spec)));
+      if (s > score) { score = s; best = i; }
+    });
+    placed.push(pool.splice(best, 1)[0]);
+  }
+  return [...placed, ...pool, ...low];
 }

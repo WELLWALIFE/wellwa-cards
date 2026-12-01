@@ -33,6 +33,7 @@ import { isDemoAccount, readyIn, sitePending } from "@/lib/site-ready-server";
 import { packageRunning } from "@/lib/site-tier";
 import { fillDesigns, seenItems, seenSpecs, tradeItems } from "@/lib/site-designs-server";
 import { firstFree, lookSig } from "@/lib/design-pick";
+import { cleanTaste } from "@/lib/site-taste";
 import { queueQualityGate } from "@/lib/site-quality-gate-server";
 import { queueKitAutoSection } from "@/lib/kit-approved-server";
 import { queueKitBuildDraft } from "@/lib/kit-build-drafts-server";
@@ -127,7 +128,10 @@ export async function POST(request: Request) {
     if (data.site?.advanced) return NextResponse.json({ ok: true, current: advancedState(data), username: row.username });
     if (data.site?.enabled !== true) return NextResponse.json({ error: "Turn your website on first." }, { status: 400 });
     await fillDesigns(me.id, row).catch((e) => console.log("[advanced] first design: fill failed:", e instanceof Error ? e.message : e));
-    const items = await tradeItems(me.id, row);
+    // The first-time two questions (lib/site-taste.ts), sent by the build screen with this call: cleaned here (listed answers only),
+    // the style orders the designs this pick is made from, and both are kept on the card. Not sent, or skipped: the order as it was.
+    const taste = b.taste !== undefined ? cleanTaste(b.taste, data.site?.taste) : null;
+    const items = await tradeItems(me.id, taste && data.site ? { ...row, data: { ...data, site: { ...data.site, taste } } } : row);
     const fixed = items.filter((x) => String((x.spec as AdvancedSpec | undefined)?.seed ?? "").includes("|fix:"));
     // A library design nobody of this trade in this city already wears (Phase 5); a trade's finished design stays the first.
     const pick = (fixed.length ? fixed[0] : firstFree(items, await nearbyLooks(row.id, data))) as Obj | undefined;
@@ -138,7 +142,7 @@ export async function POST(request: Request) {
     let next = withSlides(applyAdvanced(fresh, clean), Array.isArray(pick?.slides) ? pick.slides as HeroSlide[] : null);
     // A website still in its first wait (lib/site-ready.ts) shows its design when the website itself shows — the same rule as `accept`.
     const at = sitePending(fresh.site)?.toISOString() ?? null;
-    if (next.site) next = { ...next, site: { ...next.site, ...(at ? { advancedReadyAt: at } : {}), ...({ designChosenAt: new Date().toISOString() } as object) } };
+    if (next.site) next = { ...next, site: { ...next.site, ...(at ? { advancedReadyAt: at } : {}), ...({ designChosenAt: new Date().toISOString() } as object), ...(taste ? { taste } : {}) } };
     const r = await save(row.id, me.id, next);
     if (!r.ok) return NextResponse.json({ error: "Could not put the design on your website. Please try again." }, { status: 500 });
     // The quality gate looks at the website with its first design, in the background (src/lib/site-quality-gate-server.ts).

@@ -1678,6 +1678,8 @@ export default function WebsiteEditPage() {
 
         {rtab === "design" && <div className={BOX}>
           <Link href="/poster/site/choose?all=1" className={ROW}><span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand-ink"><LayoutGrid className="h-4 w-4" /></span><span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-ink">{hi ? "पूरा layout बदलें" : "Change the whole layout"}</span><span className="block truncate text-[12px] text-muted">{hi ? "दूसरे तैयार designs देखें — हर design के sections भी बदल सकते हैं" : "See the other ready designs — each one's sections can be changed too"}</span></span><ChevronLeft className="h-4 w-4 rotate-180 text-muted" /></Link>
+          {/* The first-time two questions, reopened (lib/site-taste.ts): re-orders the designs offered on the choose screen; never changes the design on the website by itself. */}
+          <EdRow Icon={MessageCircle} title={hi ? "Style और अंदाज़" : "Style & tone"} sub={hi ? "दो छोटे सवाल — आपकी पसंद के designs पहले दिखेंगे" : "Two quick questions — designs that suit you are shown first"} onClick={() => router.push("/poster/site/choose?all=1&taste=1")} />
           <EdRow Icon={Palette} title={LABEL.look[0]} sub={LABEL.look[1]} onClick={() => { openPart("look"); setLookMode("style"); }} />
           {adv && (!storeDesign || showroomDesign) && <EdRow Icon={LayoutTemplate} title="Section designs" sub={showroomDesign ? "The design of the header, the home banner and the models" : "The design of the home banner and of each section"} onClick={() => { openPart("look"); setLookMode("sections"); }} />}
         </div>}

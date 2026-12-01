@@ -9,6 +9,7 @@ import { myCard } from "@/lib/site-server";
 import { geminiComplete } from "@/lib/gemini";
 import { slotDef } from "@/lib/site-slots";
 import { cleanSlotOptions, slotAiPrompt } from "@/lib/slot-ai";
+import { tasteOf } from "@/lib/site-taste";
 import type { Card } from "@/lib/types";
 
 /** What the owner's card says, as one text: the only numbers a version may carry. */
@@ -39,7 +40,7 @@ export async function POST(req: Request) {
   if (!row) return NextResponse.json({ error: "no card" }, { status: 404 });
   const card = row.data as Card;
   const words = String(b.words ?? "").slice(0, 2000);
-  const p = slotAiPrompt({ slot, words, ask, lang: b.lang === "hi" ? "hi" : "en", company: card.company || card.name, trade: card.jobTitle, city: card.seo?.city });
+  const p = slotAiPrompt({ slot, words, ask, lang: b.lang === "hi" ? "hi" : "en", company: card.company || card.name, trade: card.jobTitle, city: card.seo?.city, tone: tasteOf(card.site).tone });
   try {
     const { text, blocked } = await geminiComplete({ apiKey: key, system: p.system, contents: [{ role: "user", parts: [{ text: p.user }] }], maxOutputTokens: 600, temperature: 0.8, json: true, tag: "slot-ai" });
     if (blocked || !text) return NextResponse.json({ options: [] });
