@@ -43,3 +43,66 @@ export const SAMPLE_SHOP: RecipeContent = {
   ],
   visit: { address: "Main Bazaar, TEST City", mapUrl: "https://maps.google.com/?q=Main+Bazaar", hours: [{ day: "Mon – Sat", time: "8 am – 9 pm" }, { day: "Sunday", time: "8 am – 2 pm" }] },
 };
+
+/** The same kind of shop written by a Hindi owner: long Devanagari words, matras above and below the line, Hindi item names. The
+ *  bench draws every draft on it in Hindi, so a recipe whose own words have no Hindi shows up as "English heading on a Hindi page". */
+export const SAMPLE_SHOP_HI: RecipeContent = {
+  name: "TEST शर्मा मिष्ठान्न भंडार",
+  hm: { headline: "हर सुबह ताज़ा", sub: "मिठाई और नमकीन अपनी ही रसोई में, वैसे ही जैसे परिवार हमेशा से बनाता आया है।", photo: { src: P.cover } },
+  facts: [{ value: "1987", label: "से सेवा में" }, { value: "60+", label: "मिठाइयाँ और नमकीन" }, { value: "4.8 ★", label: "ग्राहकों की रेटिंग" }, { value: "7 दिन", label: "पूरे हफ़्ते खुला" }],
+  highlights: ["शुद्ध देसी घी", "हर सुबह ताज़ा बनता है", "शहर में होम डिलीवरी", "शादी-ब्याह के थोक ऑर्डर", "बिना चीनी की मिठाइयाँ भी"],
+  about: { title: "तीन पीढ़ियाँ, एक रसोई", paras: ["मेन बाज़ार के एक छोटे काउंटर से शुरू हुई यह दुकान आज हर त्योहार पर परिवारों की पहली पसंद है। रेसिपी वही हैं; बस कतार लंबी हो गई है।"], image: P.about },
+  offerings: {
+    title: "हमारी मिठाइयाँ",
+    items: [
+      { name: "काजू कतली", desc: "पतली, नरम और चाँदी के वर्क के साथ", price: "₹980 / किलो", images: [P.i1], no: 1 },
+      { name: "मोतीचूर के लड्डू", desc: "बारीक बूंदी, घी में भुनी हुई", price: "₹520 / किलो", images: [P.i2], no: 2 },
+      { name: "पंजाबी समोसा", desc: "सुबह आठ बजे से गरमागरम", price: "₹18", images: [P.i3], no: 3 },
+      { name: "त्योहार का उपहार डिब्बा", desc: "आपकी पसंद की मिठाइयों से ऑर्डर पर पैक", images: [], no: 4 },
+    ],
+  },
+  steps: [{ name: "अपनी लिस्ट भेजिए", desc: "WhatsApp पर या काउंटर पर" }, { name: "हम ताज़ा पैक करते हैं", desc: "उसी सुबह" }, { name: "खुद ले जाइए या डिलीवरी", desc: "शहर में कहीं भी" }],
+  gallery: [{ url: P.g1, label: "काउंटर" }, { url: P.g2, label: "आज सुबह की थालियाँ" }, { url: P.g3, label: "उपहार के डिब्बे" }],
+  reviews: { items: [{ name: "आशा वर्मा", text: "लड्डू का स्वाद बिल्कुल वैसा ही है जैसा बचपन में था।" }, { name: "रवि कुमार", text: "बहन की शादी के लिए ऑर्डर किया — सब कुछ समय पर और ताज़ा।" }] },
+  faq: [
+    { q: "क्या आप डिलीवरी करते हैं?", a: "हाँ, शहर में कहीं भी। अपनी लिस्ट WhatsApp पर भेजिए।" },
+    { q: "क्या शादी के लिए ऑर्डर दे सकते हैं?", a: "हाँ। दो दिन पहले बता दीजिए, हम ताज़ा बनाते हैं।" },
+    { q: "क्या बिना चीनी की मिठाई मिलती है?", a: "हाँ, रोज़ थोड़ी मात्रा में बनती है।" },
+    { q: "क्या रविवार को दुकान खुली रहती है?", a: "हाँ, दोपहर दो बजे तक।" },
+  ],
+  visit: { address: "मेन बाज़ार, TEST शहर", mapUrl: "https://maps.google.com/?q=Main+Bazaar", hours: [{ day: "सोम – शनि", time: "सुबह 8 – रात 9" }, { day: "रविवार", time: "सुबह 8 – दोपहर 2" }] },
+};
+
+/** A shop that has filled in almost nothing: three services with no photo and no price, two good-to-know lines, one fact, no
+ *  gallery, no reviews, no questions, no timings. Most recipes draw little or nothing here — the bench checks that what IS drawn
+ *  still stands (no empty band, no heading over nothing), and that "nothing" is a clean nothing. */
+export const SAMPLE_SHOP_SPARSE: RecipeContent = {
+  name: "TEST Gupta Electric Works",
+  hm: { headline: "Wiring and repairs, done the same day", sub: "House wiring, fans, inverters and motor repair." },
+  facts: [{ value: "2015", label: "Working since" }],
+  highlights: ["Home visits", "Bill with every job"],
+  about: { title: "About us", paras: ["A small electric shop that answers the phone and comes on time."] },
+  offerings: {
+    title: "What we do",
+    items: [
+      { name: "House wiring", images: [], no: 1 },
+      { name: "Fan and cooler repair", desc: "At your home or at the shop", images: [], no: 2 },
+      { name: "Inverter and battery service", images: [], no: 3 },
+    ],
+  },
+  steps: [],
+  gallery: [],
+  reviews: { items: [] },
+  faq: [],
+  visit: { address: "Station Road, TEST City", mapUrl: "", hours: [] },
+};
+
+/** The shops the bench draws a draft on, in this order. `must`: a draft that draws nothing on this shop fails (the full shops have
+ *  every list, so a recipe that is empty there is empty everywhere); on the sparse one "nothing drawn" is right and is not scored. */
+export type BenchShop = { key: "full" | "hindi" | "sparse"; label: string; hi: boolean; must: boolean; c: RecipeContent; own: string[] };
+const ownOf = (c: RecipeContent) => [c.name, ...(c.offerings?.items.map((i) => i.name) ?? []), c.about?.title ?? "", c.offerings?.title ?? "", c.hm.headline].map((s) => s.trim().toLowerCase()).filter(Boolean);
+export const BENCH_SHOPS: BenchShop[] = [
+  { key: "full", label: "Full shop (English)", hi: false, must: true, c: SAMPLE_SHOP, own: ownOf(SAMPLE_SHOP) },
+  { key: "hindi", label: "Full shop (Hindi)", hi: true, must: true, c: SAMPLE_SHOP_HI, own: ownOf(SAMPLE_SHOP_HI) },
+  { key: "sparse", label: "Sparse shop (few items, no photos)", hi: false, must: false, c: SAMPLE_SHOP_SPARSE, own: ownOf(SAMPLE_SHOP_SPARSE) },
+];

@@ -3,8 +3,10 @@
 // lacked them. Each is a recipe — data, never code — and is shown here exactly as a website would draw it: by the one generic renderer
 // (components/site-adv/draft.tsx) on a TEST shop (lib/kit-draft-sample.ts), at a phone's width and a computer's. ✓ approves it for the
 // kit, ✕ rejects it. Works before the tables exist (migration 0103): it says so and shows what a drafted section looks like.
+// Round 2: each draft shows what the BENCH found when it drew it in a real browser (src/lib/kit-bench.ts) — "Run the check" runs it
+// again — and ✓ is for a draft the bench passed; Super Admin may still "Approve anyway", with the warning in view and in the audit log.
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Monitor, Smartphone, Sparkles, X } from "lucide-react";
+import { Check, Monitor, ScanSearch, Smartphone, Sparkles, TriangleAlert, X } from "lucide-react";
 import { adminApi, fmtDate, useAdminMe } from "@/lib/admin-client";
 import { can } from "@/lib/admin-rights";
 import { Badge, Btn, Card, Empty, ErrorBox, PageHeader, Spinner, Stat, Tabs, toast } from "@/components/admin/ui";
@@ -13,9 +15,11 @@ import { SAFE_SPEC, advancedVars } from "@/lib/site-advanced";
 import { ADV_BASE_CSS } from "@/components/site-adv/shared";
 import { DRAFT_CSS, DraftSection, type DraftCtx } from "@/components/site-adv/draft";
 import { EXAMPLE_RECIPES, drawRecipe, type DraftRecipe } from "@/lib/kit-recipe";
-import { SAMPLE_SHOP } from "@/lib/kit-draft-sample";
+import { BENCH_SHOPS, SAMPLE_SHOP } from "@/lib/kit-draft-sample";
+import { BENCH_PASS, approveCheck, benchLine, type BenchResult } from "@/lib/kit-bench";
+import { RULES } from "@/lib/site-checks";
 
-type Draft = { id: string; recipeId: string; need: string; group: string; status: "new" | "benched" | "approved" | "rejected"; by: string; at: string; decidedBy: string; decidedAt: string; note: string; recipe: DraftRecipe | null; problem: string };
+type Draft = { id: string; recipeId: string; need: string; group: string; status: "new" | "benched" | "approved" | "rejected"; by: string; at: string; decidedBy: string; decidedAt: string; note: string; recipe: DraftRecipe | null; problem: string; bench: BenchResult | null };
 type TabKey = "open" | "approved" | "rejected" | "all";
 
 const STATUS: Record<Draft["status"], { label: string; tone: "brand" | "violet" | "good" | "danger" }> = {
@@ -43,7 +47,39 @@ function Preview({ recipe, wide, hi }: { recipe: DraftRecipe; wide: boolean; hi:
   );
 }
 
-function DraftCard({ title, sub, badges, recipe, problem, meta, actions }: { title: string; sub?: string; badges?: React.ReactNode; recipe: DraftRecipe | null; problem?: string; meta?: React.ReactNode; actions?: React.ReactNode }) {
+const shopLabel = (key: string) => BENCH_SHOPS.find((s) => s.key === key)?.label ?? key;
+
+/** What the bench found when it drew the draft in a browser — or that it has not looked yet — and the button that runs it. */
+function BenchPanel({ bench, browser, busy, onRun }: { bench: BenchResult | null; browser: boolean; busy: boolean; onRun?: () => void }) {
+  return (
+    <div className={`rounded-xl border p-3 text-xs ${bench ? (bench.pass ? "border-emerald-200 bg-emerald-50/60 dark:border-emerald-900 dark:bg-emerald-950/30" : "border-amber-200 bg-amber-50/60 dark:border-amber-900 dark:bg-amber-950/30") : "border-border bg-surface2"}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="flex flex-wrap items-center gap-2 font-semibold text-ink">
+          <ScanSearch className="h-4 w-4" aria-hidden="true" />
+          Bench: {benchLine(bench)}
+          {bench && <span className="font-normal text-muted">· {fmtDate(bench.at, true)}</span>}
+        </p>
+        {onRun && <Btn size="sm" variant="secondary" icon={ScanSearch} loading={busy} disabled={!browser} onClick={onRun}>{bench ? "Run the check again" : "Run the check"}</Btn>}
+      </div>
+      {!bench && <p className="mt-1.5 text-muted">The bench draws the section on three test shops (a full one, the same in Hindi, a sparse one) at a phone&apos;s width and a computer&apos;s, in a real browser. It passes at {BENCH_PASS} or more with nothing broken.</p>}
+      {!browser && <p className="mt-1.5 text-muted">This server has no browser to draw with (local dev without CHROME_PATH), so the check cannot run here. It runs on the live server.</p>}
+      {bench && bench.reasons.length > 0 && (
+        <ul className="mt-2 list-disc space-y-0.5 pl-5 text-ink">{bench.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul>
+      )}
+      {bench && bench.issues.length > 0 && (
+        <details className="mt-2 text-muted">
+          <summary className="cursor-pointer select-none">What the checks saw ({bench.issues.length})</summary>
+          <ul className="mt-1.5 space-y-0.5">
+            {bench.issues.map((i, k) => <li key={k}><span className="font-semibold text-ink">{RULES[i.rule]?.en ?? i.rule}</span> — {shopLabel(i.shop)}, {[i.phone && "phone", i.computer && "computer"].filter(Boolean).join(" + ")}{i.where ? ` · ${i.where}` : ""}{i.detail ? ` · ${i.detail}` : ""}</li>)}
+          </ul>
+        </details>
+      )}
+      {bench && bench.drawnOn.length > 0 && <p className="mt-1.5 text-muted">Drew something on: {bench.drawnOn.map(shopLabel).join(", ")}.</p>}
+    </div>
+  );
+}
+
+function DraftCard({ title, sub, badges, recipe, problem, meta, actions, bench }: { title: string; sub?: string; badges?: React.ReactNode; recipe: DraftRecipe | null; problem?: string; meta?: React.ReactNode; actions?: React.ReactNode; bench?: React.ReactNode }) {
   const [wide, setWide] = useState(false);
   const [hi, setHi] = useState(false);
   return (
@@ -62,6 +98,7 @@ function DraftCard({ title, sub, badges, recipe, problem, meta, actions }: { tit
         </div>
       </div>
       <div className="mt-3 space-y-3">
+        {bench}
         {recipe ? <Preview recipe={recipe} wide={wide} hi={hi} /> : <ErrorBox>This draft does not pass the recipe rules and is never drawn: {problem || "unknown problem"}.</ErrorBox>}
         {recipe && (
           <details className="text-xs text-muted">
@@ -79,14 +116,15 @@ export default function KitDraftsPage() {
   const [drafts, setDrafts] = useState<Draft[] | null>(null);
   const [ready, setReady] = useState(true);
   const [ai, setAi] = useState(false);
+  const [browser, setBrowser] = useState(true);
   const [err, setErr] = useState("");
   const [tab, setTab] = useState<TabKey>("open");
   const [busy, setBusy] = useState("");
   const [need, setNeed] = useState("");
   const [group, setGroup] = useState("general");
   const load = useCallback(async () => {
-    const r = await adminApi<{ ready: boolean; ai: boolean; drafts: Draft[] }>("/api/admin/v2/kit-drafts");
-    if (r.ok) { setDrafts(r.data.drafts ?? []); setReady(r.data.ready !== false); setAi(!!r.data.ai); setErr(""); } else { setDrafts([]); setErr(r.data.error || "Could not load."); }
+    const r = await adminApi<{ ready: boolean; ai: boolean; browser?: boolean; drafts: Draft[] }>("/api/admin/v2/kit-drafts");
+    if (r.ok) { setDrafts(r.data.drafts ?? []); setReady(r.data.ready !== false); setAi(!!r.data.ai); setBrowser(r.data.browser !== false); setErr(""); } else { setDrafts([]); setErr(r.data.error || "Could not load."); }
   }, []);
   useEffect(() => { void load(); }, [load]);
 
@@ -94,13 +132,32 @@ export default function KitDraftsPage() {
   const count = (k: TabKey) => (drafts ?? []).filter((d) => k === "all" || (k === "open" ? isOpen(d) : d.status === k)).length;
   const shown = useMemo(() => (drafts ?? []).filter((d) => tab === "all" || (tab === "open" ? isOpen(d) : d.status === tab)), [drafts, tab]);
 
+  const mayRun = can(me, "content.manage");
+  /** ✓ is for a draft the bench passed. Anything else is an override: Super Admin sees the warning and says yes to it first. */
   async function decide(d: Draft, action: "approve" | "reject") {
+    let override = false;
+    if (action === "approve") {
+      const may = approveCheck(d.status, d.bench);
+      if (!may.ok) {
+        if (!window.confirm(`${may.warning}\n\nApprove “${d.recipeId}” anyway? It will be offered to shops without a bench pass, and this is written in the audit log.`)) return;
+        override = true;
+      }
+    }
     setBusy(d.id + action);
-    const r = await adminApi<{ draft: Draft }>("/api/admin/v2/kit-drafts", { method: "POST", json: { id: d.id, action } });
+    const r = await adminApi<{ draft: Draft; needsOverride?: boolean; warning?: string }>("/api/admin/v2/kit-drafts", { method: "POST", json: { id: d.id, action, ...(override ? { override: true } : {}) } });
     setBusy("");
-    if (!r.ok) { toast(r.data.error || "Could not save.", "err"); return; }
+    if (!r.ok) { toast(r.data.error || "Could not save.", "err"); if (r.data.needsOverride) void load(); return; }
     toast(action === "approve" ? `“${d.recipeId}” approved` : `“${d.recipeId}” rejected`);
     setDrafts((ds) => (ds ?? []).map((x) => (x.id === d.id ? r.data.draft : x)));
+  }
+  async function runBench(d: Draft) {
+    setBusy(d.id + "bench");
+    const r = await adminApi<{ draft: Draft; ran?: boolean; message?: string }>("/api/admin/v2/kit-drafts", { method: "POST", json: { id: d.id, action: "bench" } });
+    setBusy("");
+    if (!r.ok) { toast(r.data.error || "Could not run the check.", "err"); return; }
+    setDrafts((ds) => (ds ?? []).map((x) => (x.id === d.id ? r.data.draft : x)));
+    if (r.data.ran === false) toast(r.data.message || "The check could not run.", "err");
+    else toast(r.data.draft.bench?.pass ? `“${d.recipeId}” passed the bench` : `“${d.recipeId}” did not pass the bench`, r.data.draft.bench?.pass ? undefined : "err");
   }
   async function askAi() {
     setBusy("draft");
@@ -114,7 +171,7 @@ export default function KitDraftsPage() {
   return (
     <div className="space-y-5">
       <style dangerouslySetInnerHTML={{ __html: PREVIEW_CSS }} />
-      <PageHeader title="Kit inbox" sub="Sections the AI drafted because the kit did not have them. Each is a recipe (data, never code) drawn here on a test shop exactly as a website would draw it. ✓ lets it join the kit, ✕ rejects it." />
+      <PageHeader title="Kit inbox" sub="Sections the AI drafted because the kit did not have them. Each is a recipe (data, never code) drawn here on a test shop exactly as a website would draw it. The bench checks each one in a real browser; ✓ lets a draft that passed join the kit, ✕ rejects it." />
       {!ready && (
         <Card>
           <p className="text-sm font-semibold text-ink">Not set up yet</p>
@@ -148,11 +205,24 @@ export default function KitDraftsPage() {
           {shown.map((d) => (
             <DraftCard key={d.id} recipe={d.recipe} problem={d.problem}
               title={d.recipe?.name.en ?? d.recipeId} sub={d.need ? `Needed: ${d.need}` : undefined}
-              badges={<><Badge tone={STATUS[d.status].tone} dot>{STATUS[d.status].label}</Badge><Badge>{d.group}</Badge>{d.recipe && <Badge>beside: {d.recipe.kin}</Badge>}</>}
-              meta={<><span className="font-mono">{d.recipeId}</span> · {d.by || "ai"} · {fmtDate(d.at, true)}{d.decidedBy ? ` · ${STATUS[d.status].label.toLowerCase()} by ${d.decidedBy}, ${fmtDate(d.decidedAt, true)}` : ""}</>}
+              badges={<><Badge tone={STATUS[d.status].tone} dot>{STATUS[d.status].label}</Badge>{d.status === "approved" && d.bench && !d.bench.pass && <Badge tone="warn">approved without a bench pass</Badge>}<Badge>{d.group}</Badge>{d.recipe && <Badge>beside: {d.recipe.kin}</Badge>}</>}
+              meta={<><span className="font-mono">{d.recipeId}</span> · {d.by || "ai"} · {fmtDate(d.at, true)}{d.decidedBy ? ` · ${STATUS[d.status].label.toLowerCase()} by ${d.decidedBy}, ${fmtDate(d.decidedAt, true)}` : ""}{d.note ? ` · ${d.note}` : ""}</>}
+              bench={d.recipe && (
+                <>
+                  <BenchPanel bench={d.bench} browser={browser} busy={busy === d.id + "bench"} onRun={mayRun ? () => { if (!busy) void runBench(d); } : undefined} />
+                  {mayDecide && d.status !== "approved" && !approveCheck(d.status, d.bench).ok && (
+                    <p className="flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                      <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>{approveCheck(d.status, d.bench).warning} ✓ is for a draft the bench passed. As Super Admin you can still approve it — &ldquo;Approve anyway&rdquo; asks you once more and is written in the audit log.</span>
+                    </p>
+                  )}
+                </>
+              )}
               actions={mayDecide && (
                 <>
-                  {d.status !== "approved" && <Btn size="sm" variant="primary" icon={Check} loading={busy === d.id + "approve"} disabled={!d.recipe || (!!busy && busy !== d.id + "approve")} onClick={() => decide(d, "approve")}>Approve</Btn>}
+                  {d.status !== "approved" && (approveCheck(d.status, d.bench).ok
+                    ? <Btn size="sm" variant="primary" icon={Check} loading={busy === d.id + "approve"} disabled={!d.recipe || (!!busy && busy !== d.id + "approve")} onClick={() => decide(d, "approve")}>Approve</Btn>
+                    : <Btn size="sm" variant="secondary" icon={TriangleAlert} loading={busy === d.id + "approve"} disabled={!d.recipe || (!!busy && busy !== d.id + "approve")} onClick={() => decide(d, "approve")}>Approve anyway</Btn>)}
                   {d.status !== "rejected" && <Btn size="sm" variant="danger" icon={X} loading={busy === d.id + "reject"} disabled={!!busy && busy !== d.id + "reject"} onClick={() => decide(d, "reject")}>Reject</Btn>}
                 </>
               )} />
