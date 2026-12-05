@@ -16,6 +16,18 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
+## 5 Dec 2026, afternoon — "complete all now"
+* Door picture fix a1803168 DEPLOYED and seen live.
+* Kit inbox cleared: "Customer Reviews" approved (bench 100), "Electric Vehicles" rejected (a fixed English EV line that would be
+  wrong on other motors shops). Now 3 approved, 3 rejected.
+* Server env now also has KIT_BUILD_DRAFTS=1 and KIT_MONTHLY_DRAFTS=1 (`/opt/neuraledge/app/.env.production.local`); cron
+  `/etc/cron.d/shubhora-kit-monthly` (2nd of each month 10:00 IST → scripts/kit-monthly.sh, log /var/log/shubhora-kit-monthly.log).
+  Run once by hand: 6 drafts made (motors, general, sweets, bridal, dining, stay), waiting in the Kit inbox for their bench + ✓/✕.
+* Rounds 6–7 of docs/website-framework.md started in parallel (four agents, own branches, not merged): google-round6 (review stars,
+  area pages, Google Business sync), owner-numbers (/poster/numbers, alerts), modules-b (menu/cart → WhatsApp, quote, packages,
+  team), reach-legal (privacy/terms/refund pages, brochure + QR standee PDFs, more site languages, customer confirmation).
+* Admin 2-step verification is still not set: only the owner can do it (needs their authenticator app).
+
 ## 5 Dec 2026 — Home: week numbers, pictures on the doors, posters beside ideas, calendar grid first — DEPLOYED (c85f1e88)
 * Website card on Home: visits today / this week / button taps from `card_events` (owner's own rows) under the all-time count; the
   poster and website doors carry today's poster and the banner photo; "Your next posts" shows the poster made for each day; the
