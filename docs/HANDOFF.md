@@ -16,6 +16,14 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
+## 5 Dec 2026, late night (2) — demo-account test; brochure + Google sheet fixes DEPLOYED (267e3d28) on the owner's yes
+- Tested signed in as the demo Saree Store (sunita-sharma): brochure / standee PDFs (200, real PDFs, 1–3 s), modules sheet (cart "+ Add" →
+  stepper → order bar; turned back off, not saved), Google sync sheet (account not connected → now a "Connect Google" button).
+- Fixed: numbered steps / "How we work|How to shop" blocks and sample products were printed in the brochure and sent to Google as
+  Services (`isStepsBlock` / `isStepItem` in seo.ts). Checked live: schema and brochure clean.
+- Kit inbox: 6 drafts waiting — the owner decides (my advice: approve stay-faq, dining-questions, bridal-boutique-proof; reject
+  sweet-delights, gallery-showcase, motors-gallery-highlight). Not testable here: real Google sync, IG/FB carousel publish.
+
 ## 5 Dec 2026, late night — switches ON + area-pages fix DEPLOYED (194c5219) on the owner's yes
 - Server `.env.production.local`: REVIEW_STARS, AREA_PAGES, SITE_LEGAL, SITE_ALERTS, GOOGLE_SYNC = 1 (owner: "aap inko on kariye").
   Crons: /etc/cron.d/shubhora-site-alerts (05:00 UTC), shubhora-google-rating (03:30 UTC).
