@@ -10,6 +10,10 @@ import { cardPin, cut, offerings, seoFacts } from "@/lib/seo";
 
 const clean = (s: unknown) => String(s ?? "").replace(/\s+/g, " ").trim();
 const MAX_AREAS = 10;
+/** Words that say how far a business reaches, not a place (seen live 5 Dec 2026: "IT in Online", "Sarees in All India" got pages). A page
+ *  per such word is a doorway, not an area: they are never an area page, and a city that is one of them does not count either. */
+const NOT_A_PLACE = /^(all[\s-]*india|pan[\s-]*india|india|bharat|online|worldwide|world[\s-]*wide|global|everywhere|anywhere|international|nationwide|all[\s-]*over[\s-]*india|across[\s-]*india|सारा भारत|पूरा भारत|पूरे भारत|भारत|ऑनलाइन|पूरी दुनिया)$/i;
+export const isRealPlace = (name: string): boolean => { const n = clean(name).replace(/[.,]+$/, ""); return !!n && !NOT_A_PLACE.test(n); };
 
 /** "Sector 14, Gurgaon" → "sector-14-gurgaon"; a Hindi name keeps its letters ("सोहना रोड" → "सोहना-रोड"). Never empty for a real name. */
 export function areaSlug(name: string): string {
@@ -34,10 +38,11 @@ export function areaList(card: Pick<Card, "seo" | "pages" | "links" | "company" 
     if (!slug || seen.has(slug)) return;
     seen.add(slug); out.push({ name: n, slug, city });
   };
-  const cityKey = f.city ? areaSlug(f.city) : "";
-  const areas = f.areas.filter((a) => areaSlug(a) && areaSlug(a) !== cityKey).slice(0, MAX_AREAS);
+  const city = f.city && isRealPlace(f.city) ? f.city : "";
+  const cityKey = city ? areaSlug(city) : "";
+  const areas = f.areas.filter((a) => isRealPlace(a) && areaSlug(a) && areaSlug(a) !== cityKey).slice(0, MAX_AREAS);
   if (!areas.length) return [];
-  if (f.city) add(f.city, true);
+  if (city) add(city, true);
   for (const a of areas) add(a, false);
   return out;
 }

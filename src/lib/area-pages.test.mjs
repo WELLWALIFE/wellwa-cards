@@ -39,6 +39,15 @@ test("page list: no areas beyond the city → no area pages at all", () => {
   assert.deepEqual(a.areaList(card({ seo: { city: "Rewari" } })), []);
 });
 
+test("page list: reach words are never areas (seen live: 'IT in Online', 'Sarees in All India')", () => {
+  assert.deepEqual(a.areaList(card({ seo: { city: "Ajmer", areas: ["All India"] } })), []);
+  assert.deepEqual(a.areaList(card({ seo: { city: "Gurgaon", areas: ["Online", "Worldwide", "Pan India"] } })), []);
+  assert.deepEqual(a.areaList(card({ seo: { city: "All India", areas: ["Online"] } })), []);
+  assert.deepEqual(a.areaList(card({ seo: { city: "Rewari", areas: ["All India", "Dharuhera"] } })).map((x) => x.slug), ["rewari", "dharuhera"]);
+  assert.equal(a.isRealPlace("पूरा भारत"), false);
+  assert.equal(a.isRealPlace("Sohna Road"), true);
+});
+
 test("page list: at most 10 areas plus the city", () => {
   const areas = Array.from({ length: 14 }, (_, i) => `Area ${i + 1}`);
   const l = a.areaList(card({ seo: { city: "Rewari", areas } }));
