@@ -11,6 +11,7 @@ import type { Card } from "@/lib/types";
 import { PACKAGES_MAX, TEAM_MAX, cardItems, type SiteModules, type TeamPerson } from "@/lib/site-modules";
 import { uploadImage } from "@/lib/poster-client";
 import { Pic } from "@/components/pic";
+import { BatchesRows } from "@/components/poster/mod-batches-sheet";
 
 const ROW = "flex w-full items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2.5 text-left shadow-[0_1px_2px_rgba(16,24,40,0.06),0_6px_16px_-8px_rgba(16,24,40,0.16)] transition hover:-translate-y-px hover:border-brand/40";
 const INPUT = "min-h-[48px] w-full rounded-xl border border-border bg-surface px-3 text-[16px] text-ink";
@@ -23,6 +24,7 @@ function summary(m: SiteModules | undefined, hi: boolean): string {
   if (m?.quote?.on) on.push(T("Quote", "कोटेशन"));
   if (m?.packages?.on) on.push(T(`${m.packages.items.length} packages`, `${m.packages.items.length} पैकेज`));
   if (m?.team?.on) on.push(T(`Team of ${m.team.people.length}`, `${m.team.people.length} लोगों की टीम`));
+  if (m?.batches?.on) on.push(T(`${m.batches.rows.length} batches`, `${m.batches.rows.length} बैच`));
   return on.length ? on.join(" · ") : T("None on", "कोई चालू नहीं");
 }
 
@@ -52,6 +54,7 @@ export function SiteModulesRow({ hi, card, value, onChange }: { hi: boolean; car
     if (!n.quote?.on) delete n.quote;
     if (n.packages && !n.packages.on && !n.packages.items.length) delete n.packages;
     if (n.team && !n.team.on && !n.team.people.length) delete n.team;
+    if (n.batches && !n.batches.on && !n.batches.rows.length) delete n.batches;
     onChange(Object.keys(n).length ? n : undefined);
   };
   const setPeople = (list: TeamPerson[]) => put({ team: { on: m.team?.on ?? true, people: list } });
@@ -130,6 +133,9 @@ export function SiteModulesRow({ hi, card, value, onChange }: { hi: boolean; car
               {people.some((p) => !p.name.trim()) && <p className="text-[15px] text-muted">{T("A person without a name is not saved.", "बिना नाम का व्यक्ति सेव नहीं होगा।")}</p>}
             </div>
           )}
+
+          <Switch on={!!m.batches?.on} onClick={() => put({ batches: { on: !m.batches?.on, rows: m.batches?.rows ?? [] } })} label={T("Batches / timetable", "बैच / टाइम-टेबल")} sub={T("Your batches: days, time, fee, seats left. A week grid on a computer, a list per day on a phone.", "आपके बैच: दिन, समय, फ़ीस, बची सीटें। कंप्यूटर पर हफ़्ते का टेबल, फ़ोन पर हर दिन की लिस्ट।")} />
+          {m.batches?.on && <BatchesRows hi={hi} value={m.batches} onChange={(batches) => put({ batches })} />}
         </div>
 
         <p className="mt-5 text-[15px] text-muted">{T("Press Save on top to put this on your website.", "वेबसाइट पर लागू करने के लिए ऊपर Save दबाएँ।")}</p>
@@ -145,7 +151,7 @@ export function SiteModulesRow({ hi, card, value, onChange }: { hi: boolean; car
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-semibold text-ink">{T("Website modules", "वेबसाइट के मॉड्यूल")}</span>
           <span className="block truncate text-[12px] text-ink">{summary(value, hi)}</span>
-          <span className="block truncate text-[12px] text-muted">{T("Order cart, quote, packages, team", "ऑर्डर कार्ट, कोटेशन, पैकेज, टीम")}</span>
+          <span className="block truncate text-[12px] text-muted">{T("Order cart, quote, packages, team, batches", "ऑर्डर कार्ट, कोटेशन, पैकेज, टीम, बैच")}</span>
         </span>
         <ChevronRight className="h-4 w-4 shrink-0 text-muted" />
       </button>

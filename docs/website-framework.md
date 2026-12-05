@@ -223,3 +223,18 @@ Not built — what each needs:
 * **Portfolio** (photographer, designer, architect): projects = title, a few photos, client / place / year (owner-typed), a line;
   drawn as a masonry grid with a project sheet; the gallery's `group` already groups photos into albums and could be the source
   (one project per album), so a first cut needs no new storage.
+
+## Modules C — Batches / timetable (built 5 Dec 2026, worktree branch, not deployed)
+
+Coaching, gym, yoga. Editor → Settings → Website modules → **Batches / timetable** switch, then add / edit / remove up to 20 rows:
+name, days (a chip per day, or Mon–Sat / every day / Sat–Sun in one tap), time as the owner says it, fee, seats left (optional —
+shown only when the owner types a number, 0 = "Batch full"; we never count). Stored as `site.modules.batches` `{ on, rows }` through
+the same save as modules B (`cleanModules` → `cleanBatches`); free-text days are cleaned into the fixed week, Hindi too ("सोम-शनि",
+"सोमवार से शुक्रवार तक", "रोज़", "weekends"). On the website (home page, with the other modules, in a whole-page design's colours):
+a computer gets a week grid (a column per day, each batch at its time) and one row per batch; a phone gets a chip per day (today's
+picked when it has a batch) and that day's list, earliest first; a batch without days is listed under "Days on request". "Join this
+batch" opens WhatsApp with a line naming the batch, days and time — or, when the owner has set Booking hours, the booking sheet
+(BookTime) with the batch as the service (it falls back to WhatsApp / a call). No button on an information website. Code:
+`src/lib/module-batches.ts` (+ `module-batches.test.mjs`, 5 tests), `components/site-adv/mod-batches.tsx` (classes `mb-`),
+`components/poster/mod-batches-sheet.tsx`. Bench: `mod-batches-coaching` (English, coaching-campus design) and `mod-batches-yoga`
+(Hindi, Premium page).
