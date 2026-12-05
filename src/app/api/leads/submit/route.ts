@@ -1,6 +1,8 @@
 import { notify, whatsappAllowed } from "@/lib/notify";
 import { clientKey, rateLimited, sameOrigin } from "@/lib/api-security";
 import { getAdminSupabase } from "@/lib/supabase/admin";
+import { enquiryConfirmText } from "@/lib/customer-confirm";
+import { confirmToCustomer } from "@/lib/customer-confirm-server";
 
 type Body = {
   cardUsername?: string;
@@ -42,7 +44,7 @@ export async function POST(request: Request) {
 
   const admin = getAdminSupabase();
   if (!admin) return Response.json({ ok: false, error: "Service unavailable." }, { status: 503 });
-  const { data: card } = await admin.from("cards").select("id,owner_id,active").eq("username", cardUsername).maybeSingle();
+  const { data: card } = await admin.from("cards").select("id,owner_id,active,company,name,lang:data->>language").eq("username", cardUsername).maybeSingle();
   if (!card?.active) return Response.json({ ok: false, error: "Card not found." }, { status: 404 });
 
   const a = body.attribution ?? {};
@@ -62,6 +64,8 @@ export async function POST(request: Request) {
   });
   if (error) return Response.json({ ok: false, error: "Could not save the lead." }, { status: 500 });
 
+  // CUSTOMER_CONFIRM=1 only (off): "thank you, <shop> got your message" to the number typed here, once, from the owner's WhatsApp.
+  if (phone) void confirmToCustomer(card.owner_id, phone, enquiryConfirmText({ biz: String(card.company || card.name || "").trim(), name, hindi: card.lang !== "en" }), `lead:${card.id}:${phone}:${message.slice(0, 80)}`);
   await notify(card.owner_id, "new_lead", { title: `New lead: ${name}`, body: [phone || email, message.slice(0, 100)].filter(Boolean).join(" · "), path: "/leads", channels: ["push"] }).catch(() => undefined);
   const { data: owner } = await admin.from("profiles").select("plan,plan_expires_at").eq("id", card.owner_id).maybeSingle();
   const expiry = owner?.plan_expires_at || "2999-12-31T23:59:59.000Z";

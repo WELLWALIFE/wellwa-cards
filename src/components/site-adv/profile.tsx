@@ -30,6 +30,7 @@ import { linkHref } from "@/components/link-icon";
 import { cleanPoints } from "@/lib/site-points";
 import { cleanBannerPhoto } from "@/lib/site-quality";
 import { isOrgTrade } from "@/lib/site-recipes";
+import { SiteLegalLinks } from "@/components/site-legal-links";
 
 /** The spec of the Profile design (the fixed template "<group>-profile": leader-profile, community-profile). */
 export const isProfile = (spec: AdvancedSpec): boolean => typeof spec.seed === "string" && /\|fix:[a-z]+-profile\b/.test(spec.seed);
@@ -160,6 +161,7 @@ function Footer({ s }: { s: S }) {
         <nav className="pf-ft-nav">{x.pages.list.map((e) => <a key={e.slug} href={e.href} onClick={go(e.slug)}>{e.role === "home" ? x.ui("Home", "होम") : e.owner ? x.t(e.label) : e.label}</a>)}</nav>
       </div>
       <div className="pf-wrap pf-ft-bottom" data-ui="">© {new Date().getFullYear()} {x.t(c.name)}{card.seo?.city ? ` · ${x.t(card.seo.city)}` : ""}</div>
+      <SiteLegalLinks card={card} href={x.hrefFor} ui={x.ui} gst className="pf-wrap" />
     </footer>
   );
 }

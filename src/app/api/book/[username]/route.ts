@@ -7,6 +7,8 @@
 //        The customer is NOT messaged from here — a number that never wrote to the business must not get an automatic WhatsApp (it can
 //        get the owner's number banned; src/lib/lead-in.ts). The page instead offers "confirm on WhatsApp": the customer sends the
 //        prepared line themself, and the owner's AI answers in that chat.
+//        Only with CUSTOMER_CONFIRM=1 (off) a short confirmation goes to the number typed here, once, from the owner's linked WhatsApp
+//        (lib/customer-confirm.ts) — the owner's choice to take that risk.
 import { NextResponse } from "next/server";
 import { clientKey, rateLimited, sameOrigin } from "@/lib/api-security";
 import { restAsService } from "@/lib/poster-server";
@@ -15,6 +17,8 @@ import { alertNewLead } from "@/lib/lead-in";
 import { bookDays, bookOwnerSwitch, firstFreeDay, freeSlots, hourLabel, mobileOf, openDays, slotInstant, type BookOwnerFacts } from "@/lib/booking-slots";
 import { fmtWhen } from "@/lib/bookings";
 import { bookingRules, type BookingRules } from "@/lib/site-booking";
+import { bookingConfirmText } from "@/lib/customer-confirm";
+import { confirmToCustomer } from "@/lib/customer-confirm-server";
 
 type CardRow = { id: string; owner_id: string; active: boolean; data: { name?: string; company?: string; language?: string } & BookOwnerFacts };
 
@@ -109,6 +113,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ usernam
   const id = await createBooking({ ownerId: card.owner_id, cardId: card.id, leadId: lead.data?.[0]?.id ?? null, name, phone: `+91${phone}`, service: what, startsAt: at, note, source: "website" });
   if (!id) return NextResponse.json({ ok: false, error: "save" }, { status: 502 });
   void alertNewLead(card.owner_id, { name, phone: `+91${phone}`, message: `📅 ${what} — ${when}`, source: "website booking" });
+  void confirmToCustomer(card.owner_id, phone, bookingConfirmText({ biz: (card.data?.company || card.data?.name || "").trim(), name, what, when, hindi }), `booking:${id}`);
   const biz = (card.data?.company || card.data?.name || "").trim();
   const waText = hindi
     ? `नमस्ते${biz ? ` ${biz}` : ""} 🙏 मैंने website से बुक किया है: ${what}, ${when}। नाम: ${name}।`

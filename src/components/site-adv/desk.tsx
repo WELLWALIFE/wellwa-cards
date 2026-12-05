@@ -31,6 +31,7 @@ import { linkHref } from "@/components/link-icon";
 import { cleanPoints } from "@/lib/site-points";
 import { cleanBannerPhoto } from "@/lib/site-quality";
 import { BookTime } from "@/components/site-adv/book-time";
+import { SiteLegalLinks } from "@/components/site-legal-links";
 
 /** The spec of the Desk design (the fixed template "<group>-desk": homeservice-desk, advisory-desk, tech-desk, …). */
 export const isDesk = (spec: AdvancedSpec): boolean => typeof spec.seed === "string" && /\|fix:[a-z]+-desk\b/.test(spec.seed);
@@ -168,6 +169,7 @@ function Footer({ s }: { s: S }) {
         <nav className="dk-ft-nav">{x.pages.list.map((e) => <a key={e.slug} href={e.href} onClick={go(e.slug)}>{e.role === "home" ? x.ui("Home", "होम") : e.owner ? x.t(e.label) : e.label}</a>)}</nav>
       </div>
       <div className="dk-wrap dk-ft-bottom">© {new Date().getFullYear()} {x.t(c.name)}{card.seo?.city ? ` · ${x.t(card.seo.city)}` : ""}</div>
+      <SiteLegalLinks card={card} href={x.hrefFor} ui={x.ui} gst className="dk-wrap" />
     </footer>
   );
 }

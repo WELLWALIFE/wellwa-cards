@@ -364,7 +364,7 @@ export const FONT_PAIRS: FontPair[] = [
   ...FONT_SETS.map((s): FontPair => ({ key: s.key, name: s.name, hi: s.hi, head: s.display.family, body: s.text.family, headWeight: s.display.w, blurb: s.blurb })),
 ];
 
-const SANS_FB = `system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif`;
+const SANS_FB = `system-ui, -apple-system, "Segoe UI", Roboto, Arial, "Indic Local", sans-serif`;
 const SERIF_FB = `Georgia, "Times New Roman", "Noto Serif", serif`;
 const q = (f: string) => `"${f}"`;
 const withFallback = (family: string) => (FONT_METRICS[family] ? `${q(family)}, ${q(`${family} Fallback`)}` : q(family));

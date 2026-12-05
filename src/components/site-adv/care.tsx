@@ -31,6 +31,7 @@ import { linkHref } from "@/components/link-icon";
 import { cleanPoints } from "@/lib/site-points";
 import { cleanBannerPhoto } from "@/lib/site-quality";
 import { rowDays } from "@/lib/open-now";
+import { SiteLegalLinks } from "@/components/site-legal-links";
 
 /** The spec of the Practice design (the fixed template "<group>-care": clinic-care, beauty-care). */
 export const isCare = (spec: AdvancedSpec): boolean => typeof spec.seed === "string" && /\|fix:[a-z]+-care\b/.test(spec.seed);
@@ -157,6 +158,7 @@ function Footer({ s }: { s: S }) {
         <nav className="cr-ft-nav">{x.pages.list.map((e) => <a key={e.slug} href={e.href} onClick={go(e.slug)}>{e.role === "home" ? x.ui("Home", "होम") : e.owner ? x.t(e.label) : e.label}</a>)}</nav>
       </div>
       <div className="cr-wrap cr-ft-bottom">© {new Date().getFullYear()} {x.t(c.name)}{card.seo?.city ? ` · ${x.t(card.seo.city)}` : ""}</div>
+      <SiteLegalLinks card={card} href={x.hrefFor} ui={x.ui} gst className="cr-wrap" />
     </footer>
   );
 }

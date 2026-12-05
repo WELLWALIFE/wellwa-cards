@@ -30,6 +30,7 @@ import { addonOn } from "@/lib/addons-server";
 import { publicCatalogFor, publicRateFor } from "@/lib/jewellery-server";
 import { packageOf, premiumTier } from "@/lib/site-tier";
 import { withQuality } from "@/lib/site-quality";
+import { legalPagesOn } from "@/lib/site-legal";
 import { hasShubhoraPage, isShubhoraSellerCard, sellerDrawsPremium, shubhoraPage, withoutFreeCard, withoutShubhoraLeaks } from "@/lib/shubhora-page";
 
 // The list each block kind is drawn from: an old or half-saved block without it would throw on `.map` in the renderers.
@@ -185,7 +186,7 @@ export async function CardPageView({ username, slug, viewParam, googleShown }: {
   const jewelRate = await (async () => {
     try { return jewelCard && ownerId && (await addonOn(ownerId, "jewellery")) ? await publicRateFor(ownerId) : null; } catch { return null; }
   })();
-  const stored1: Card = stored0.site ? { ...stored0, site: { ...stored0.site, staffLogin: ordersOn, premiumOn: appOn } as Card["site"] } : stored0;
+  const stored1: Card = stored0.site ? { ...stored0, site: { ...stored0.site, staffLogin: ordersOn, premiumOn: appOn, legalOn: legalPagesOn() } as Card["site"] } : stored0;
   const jewelCatalog = await (async () => {
     try { return jewelCard && ownerId && (await addonOn(ownerId, "jewellery")) ? await publicCatalogFor(ownerId, 12) : null; } catch { return null; }
   })();

@@ -18,6 +18,7 @@ import type { SectionKey } from "@/lib/site-advanced";
 import type { AdvCtxPlus } from "@/components/site-adv/nav";
 import { sectionHasContent } from "@/components/site-adv/content";
 import { Btn, Head, Photo, Sec, sparePhoto, type AdvCtx, type SiteContent, type VariantProps } from "@/components/site-adv/shared";
+import { SiteLegalLinks } from "@/components/site-legal-links";
 
 /* ================= small helpers shared by the four sections ================= */
 
@@ -869,6 +870,7 @@ function Legal({ c, x }: { c: SiteContent; x: AdvCtx }) {
     <div className="ft-legal-wrap">
       <div className="adv-wrap adv-wide ft-legal">
         <span data-ui="">© {new Date().getFullYear()} {x.t(c.name)}. {x.hi ? "सर्वाधिकार सुरक्षित।" : "All rights reserved."}</span>
+        <SiteLegalLinks card={x.card} href={x.hrefFor} ui={x.ui} />
         <button type="button" className="ft-top" data-ui="" onClick={() => x.jump("top")}><Icon name="arrow-right" size={14} className="ft-up" /> {x.ui("Back to top", "ऊपर जाएँ")}</button>
         {/* The shop's staff sign in here for the job cards (Orders · Silai switched on; render.tsx sets the flag for the request). */}
         {(x.card.site as { staffLogin?: boolean } | undefined)?.staffLogin && (

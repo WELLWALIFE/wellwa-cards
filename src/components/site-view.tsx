@@ -115,6 +115,7 @@ import { localLine, mapPin, pageHref } from "@/lib/seo";
 
 import { Pic as Img, PicAlt, decodePic, picUrl } from "@/components/pic";
 import { isPlanArt } from "@/lib/site-quality";
+import { SiteLegalLinks } from "@/components/site-legal-links";
 
 /* ---- product photo normaliser ----
  * Cut-out product photos come with wildly different transparent margins (one
@@ -815,6 +816,7 @@ function SiteViewInner({ card: cardIn, qr, brand, shareUrl, free = false, initia
               strip of page colour between a dark closing band and the same-coloured footer (15 Oct 2026 sweep). */}
           <div className="mx-auto max-w-6xl px-5 md:px-6 pt-4 pb-[4.5rem] md:pb-4 flex flex-wrap items-center justify-between gap-2 text-xs" style={{ color: "var(--hero-muted)" }} data-ui="">
             <span>© {new Date().getFullYear()} {t(hm.name)}. {hiNow ? "सर्वाधिकार सुरक्षित।" : "All rights reserved."}</span>
+            <SiteLegalLinks card={card} href={hrefFor} ui={(en, h) => (hiNow ? h : t(en))} />
             <span className="flex flex-wrap items-center gap-x-5 gap-y-1"><BackToTop hi={hiNow} /><span className="mono">{brand ? (brand.hideBranding ? "" : `Powered by ${brand.name}`) : "Powered by Shubhora"}</span></span>
           </div>
         </div>

@@ -12,6 +12,7 @@ import { LiveOpen } from "@/components/site-adv/motion";
 import { Seen } from "@/components/site-adv/abouts";
 import { Mono } from "@/components/site-adv/proof";
 import { shownValue } from "@/components/site-adv/close";
+import { SiteLegalLinks } from "@/components/site-legal-links";
 
 /* ---------- trust: the card's own numbers in one ruled row ---------- */
 export function TrustStrip({ c, x }: VariantProps) {
@@ -278,6 +279,7 @@ export function FooterColumns({ c, x }: VariantProps) {
       <div className="aft-legal-wrap">
         <div className="adv-wrap adv-wide aft-legal">
           <span data-ui="">© {new Date().getFullYear()} {x.t(c.name)}. {x.hi ? "सर्वाधिकार सुरक्षित।" : "All rights reserved."}</span>
+          <SiteLegalLinks card={x.card} href={x.hrefFor} ui={x.ui} />
           <span className="mono" data-ui="">{x.brand ? (x.brand.hideBranding ? "" : `Powered by ${x.brand.name}`) : "Powered by Shubhora"}</span>
         </div>
       </div>

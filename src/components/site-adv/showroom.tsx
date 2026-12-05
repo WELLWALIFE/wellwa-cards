@@ -26,6 +26,7 @@ import { linkHref } from "@/components/link-icon";
 import { cleanPoints } from "@/lib/site-points";
 import { BookTime } from "@/components/site-adv/book-time";
 import { bannerSlides, cleanBannerPhoto } from "@/lib/site-quality";
+import { SiteLegalLinks } from "@/components/site-legal-links";
 
 /** The spec of the Showroom design (the fixed template "<group>-showroom"). */
 export const isShowroom = (spec: AdvancedSpec): boolean => typeof spec.seed === "string" && /\|fix:[a-z]+-showroom\b/.test(spec.seed);
@@ -114,6 +115,7 @@ function Footer({ s }: { s: S }) {
         <nav className="sr-ft-nav">{x.pages.list.map((e) => <a key={e.slug} href={e.href} onClick={go(e.slug)}>{e.role === "home" ? x.ui("Home", "होम") : e.owner ? x.t(e.label) : e.label}</a>)}</nav>
       </div>
       <div className="sr-wrap sr-ft-bottom">© {new Date().getFullYear()} {x.t(c.name)}{card.seo?.city ? ` · ${x.t(card.seo.city)}` : ""}</div>
+      <SiteLegalLinks card={card} href={x.hrefFor} ui={x.ui} gst className="sr-wrap" />
     </footer>
   );
 }

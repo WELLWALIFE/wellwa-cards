@@ -23,6 +23,7 @@ import { Photo } from "@/components/site-adv/shared";
 import { Icon } from "@/components/site-icons";
 import { ChevronRight, Heart, Plus } from "lucide-react";
 import { linkHref } from "@/components/link-icon";
+import { SiteLegalLinks } from "@/components/site-legal-links";
 
 /** The spec of Bridal Design 1 (the fixed template "bridal-couture-house"). */
 export const isStore1 = (spec: AdvancedSpec): boolean => typeof spec.seed === "string" && spec.seed.includes("|fix:bridal-couture-house");
@@ -110,6 +111,7 @@ function Footer({ s }: { s: S }) {
       </div>
       {pops.length > 2 && <div className="s1-wrap s1-ft-pop" data-ui=""><h5>{x.ui("Popular searches", "लोकप्रिय खोजें")}</h5><p>{pops.map((p, i) => <span key={i}>{i > 0 && " | "}<a href={s.cat?.href ?? "#"} onClick={go(s.cat?.slug)}>{x.t(p)}{c.city ? ` ${x.ui("in", "")} ${x.t(c.city)}`.replace(/ {2}/g, " ") : ""}</a></span>)}</p></div>}
       <div className="s1-wrap s1-ft-bottom" data-slot="header.name">© {new Date().getFullYear()} {x.t(c.name)}{card.seo?.city ? ` · ${x.t(card.seo.city)}` : ""}</div>
+      <SiteLegalLinks card={card} href={x.hrefFor} ui={x.ui} gst className="s1-wrap" />
     </footer>
   );
 }
@@ -383,7 +385,7 @@ function StudioFooter({ s }: { s: S }) {
       <div><p className="s2-name" data-slot="header.name">{a}{b && <em> {b}</em>}</p><p className="s2-muted" data-slot="hero.sub">{x.t(c.hm.sub)}</p>{c.city && <p className="s2-muted" data-ui="">{x.t(c.trade)} · {x.t(c.city)}</p>}</div>
       <div><h4 data-ui="">{x.ui("Navigate", "पेज")}</h4>{x.pages.list.map((e, i) => <a key={e.slug} href={e.href} onClick={go(e.slug)} data-slot={`footer.${i + 1}.link`}>{e.role === "home" ? x.ui("Home", "होम") : e.owner ? x.t(e.label) : e.label}</a>)}</div>
       <div><h4 data-ui="">{x.ui("Get in touch", "संपर्क")}</h4>{x.phone && <a href={s.call} data-slot="contact.phone">{x.phone.value}</a>}{x.wa && <a href={s.wa()} target="_blank" rel="noreferrer" data-slot="contact.whatsapp">WhatsApp</a>}{c.visit?.address && <p className="s2-muted" data-slot="visit.address">{x.t(c.visit.address)}</p>}{ig && <a href={ig.value.startsWith("http") ? ig.value : `https://instagram.com/${ig.value.replace(/^@/, "")}`} target="_blank" rel="noreferrer" data-slot={`contact.${card.links.indexOf(ig) + 1}.link`}>Instagram</a>}</div>
-    </div><div className="s1-wrap s2-ft-bottom"><span>© {new Date().getFullYear()} {x.t(c.name)}</span>{c.city && <span>{x.t(c.city)}</span>}</div></footer>
+    </div><div className="s1-wrap s2-ft-bottom"><span>© {new Date().getFullYear()} {x.t(c.name)}</span>{c.city && <span>{x.t(c.city)}</span>}</div><SiteLegalLinks card={card} href={x.hrefFor} ui={x.ui} gst className="s1-wrap" /></footer>
   );
 }
 
