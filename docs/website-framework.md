@@ -129,3 +129,34 @@ Missing, now in the plan:
 Open questions for the owner:
 1. Which 3–4 trades have the most customers and partners (designs start there)?
 2. Is this order right, or should something come first?
+
+## Round 7, modules B — built 5 Dec 2026 (branch `modules-b`, not deployed)
+
+Switched on by the OWNER, per website: editor → Settings → **Website modules** (components/poster/site-modules.tsx; shown on a
+Premium website). Stored as `card.site.modules` through the whitelisted save (api/site/status → patchSite → `cleanModules`,
+lib/site-modules.ts). No module on = nothing drawn and no CSS added, so every existing site is unchanged; no env switch, no SQL.
+Drawn on the Premium page and inside every whole-page design (the design's one `<HomeDrafts />` line already places them, in
+`.dr-whole` so they wear the design's colours); the basic site does not draw them yet.
+
+| Module | What the visitor gets | Code |
+|---|---|---|
+| **Order cart** (food, grocery, sweets, bakery) | "+ Add" on every item with a price — every catalogue layout (beside its ask button), the catalogue page's cards, the Kitchen's menu rows and dishes (one-line hooks in food.tsx), an item's own page; a − n + stepper; a sticky bar (count, total); the order sheet (quantities, note, name / address optional) → **Send order on WhatsApp** with the order typed out. Total = only prices that are one plain number ("₹1,099 / kg", "₹60 / piece", "₹2,499"); anything else ("₹1,299 onwards", a range) is "price on WhatsApp". No payment. Kept per site in sessionStorage. Needs the card's WhatsApp. | lib/cart.ts (+ cart.test.mjs), components/site-adv/cart.tsx |
+| **Quote request** (services, property, builders, events, IT) | Home section: what (chips from the owner's own items), where, when chips, budget chips (lakhs for property / building / interiors), name, mobile. One tap saves it as a lead (api/leads/submit — the site's form path: same-origin, rate limit, honeypot) and opens WhatsApp with the request typed out; without WhatsApp it is saved as a lead only. | lib/site-modules.ts quote*, components/site-adv/modules.tsx |
+| **Packages** (travel, events, salons, gyms, clinics) | The items the owner picks (max 6) as cards side by side: badge, name, duration (a "Duration / Days / Sessions…" detail, else a duration in the name such as "3N/4D", "(3 months)"), price + MRP, line, "What is included" from the item's features; Enquire (WhatsApp) / Book (BookTime). No buttons on an information website. | lib/site-modules.ts packagesOf |
+| **Team** (clinics, schools, coaching, agencies) | Home section: photo (or initials), name, role, one line; up to 12 people added in the same editor sheet (photo upload as elsewhere). Stored with the website (`site.modules.team`), not as a card block, so the phone card is not changed and no block switch had to grow. | lib/site-modules.ts cleanPerson |
+
+Tests: src/lib/cart.test.mjs (7), src/lib/site-modules.test.mjs (5). Bench: six TEST shops `mod-*` in scripts/bench/cards.ts
+(cart on the Kitchen and a Hindi kirana, quote + packages on interiors and the travel Desk, team + packages on the Practice, team +
+quote on a Hindi coaching page). Not seen drawn yet: no dev server was run for this round — open them in /preview/bench.
+
+Not built — what each needs:
+* **Batches / timetable** (coaching, gym, yoga): rows of batch name, days, time, seats left (optional, owner-typed), fee; a
+  `site.modules.batches` list edited like the team; drawn as a week grid on a computer and a list per day on a phone; "Join this
+  batch" = a WhatsApp line or BookTime with the batch as the service. Seats are never counted by us unless the owner types them.
+* **Property listing** (real estate): per listing — type (flat / plot / shop), BHK, area with unit, price or "on request", locality,
+  status (ready / under construction), photos; filters by type, BHK and budget; a site-visit BookTime per listing. Needs either new
+  item fields on ProductItem (kind, bhk, area, locality, status) with their editor inputs, or a spec-row convention read by a pure
+  parser; the Address design (estate.tsx) already draws listings and would take a one-line hook for the filter bar.
+* **Portfolio** (photographer, designer, architect): projects = title, a few photos, client / place / year (owner-typed), a line;
+  drawn as a masonry grid with a project sheet; the gallery's `group` already groups photos into albums and could be the source
+  (one project per album), so a first cut needs no new storage.

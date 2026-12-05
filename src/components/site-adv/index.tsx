@@ -65,6 +65,8 @@ import { BOOK_CSS } from "@/components/site-adv/book-time";
 import { DRAFTS_PER_PAGE, DRAFT_CSS, DraftSection } from "@/components/site-adv/draft";
 import { draftsOnPage } from "@/lib/kit-recipe";
 import { DRAFT_WHOLE_CSS, DraftsProvider, WholeDrafts } from "@/components/site-adv/draft-host";
+import { CartBar } from "@/components/site-adv/cart";
+import { ModuleSections, modulesCss } from "@/components/site-adv/modules";
 
 /** The layout of words a photo-led products layout gives way to when the list it draws has no photo (slotWith below). */
 const NO_PHOTO_LAYOUT: Record<string, string> = { "edit-tiles": "index-rows", lookbook: "price-list", magazine: "index-rows", scroller: "price-list", "feature-cards": "listing-rows", "shop-grid": "grid" };
@@ -286,12 +288,13 @@ export function AdvancedSite({ card, spec: rawSpec, qr, brand, shareUrl, free = 
     const Whole = wholeDesign.Site;
     return (
       <TranslateCtx.Provider value={t}>
-        <style dangerouslySetInnerHTML={{ __html: `${SMART_CSS}${HERO_CSS}.site[data-adv]{${advancedVars(card, spec)}}${ADV_BASE_CSS}${PAGES_CSS}${VARIANT_CSS}${INSTALL_APP_CSS}${wholeDesign.css}${BOOK_CSS}${wholeDraftCss}` }} />
+        <style dangerouslySetInnerHTML={{ __html: `${SMART_CSS}${HERO_CSS}.site[data-adv]{${advancedVars(card, spec)}}${ADV_BASE_CSS}${PAGES_CSS}${VARIANT_CSS}${INSTALL_APP_CSS}${wholeDesign.css}${BOOK_CSS}${wholeDraftCss}${modulesCss(card)}` }} />
         <div ref={rootRef} lang={L.lang} className="site min-h-screen flex flex-col" data-adv="" data-motion={spec.motion} data-shape={spec.shape} data-density={spec.density} data-page={route.kind === "page" ? route.entry.role : route.kind}>
           <NoticeBar card={card} hi={hi} />
-          <DraftsProvider value={isHome ? wholeDrafts : null}><Whole card={card} c={c} x={x} items={items} route={route} open={open} logo={logo} lang={lang} parts={spec.parts} updates={updates}
+          <DraftsProvider value={isHome ? <ModuleSections c={c} x={x} whole>{wholeDrafts}</ModuleSections> : null}><Whole card={card} c={c} x={x} items={items} route={route} open={open} logo={logo} lang={lang} parts={spec.parts} updates={updates}
             fallback={route.kind === "home" ? null : <AdvPageBody route={route} {...bodyProps} drafts={innerDrafts} />} /></DraftsProvider>
           {linkBase !== undefined && !free && premiumOn(card) && <InstallSiteApp name={t(c.name)} hi={hi} accent={typeof wholeDesign.accent === "function" ? wholeDesign.accent(card) : wholeDesign.accent} onTrack={(k) => track(k)} />}
+          <CartBar x={x} biz={t(c.name)} accent={typeof wholeDesign.accent === "function" ? wholeDesign.accent(card) : wholeDesign.accent} />
           {zoom && <ImageLightbox videos={galleryVideos(card)} images={zoom.images} index={zoom.i} onIndex={(i) => setZoom({ ...zoom, i })} onClose={() => setZoom(null)} alt={zoom.alt} />}
           {card.popup?.enabled && linkBase !== undefined && <WelcomePopup card={card} theme={theme} active={isHome ? "home" : slug} />}
           {linkBase !== undefined && <NoticePopup card={card} theme={theme} active={isHome ? "home" : slug} hi={hi} />}
@@ -308,13 +311,14 @@ export function AdvancedSite({ card, spec: rawSpec, qr, brand, shareUrl, free = 
   if (isStore1(spec) || isStore2(spec)) {
     return (
       <TranslateCtx.Provider value={t}>
-        <style dangerouslySetInnerHTML={{ __html: `${SMART_CSS}${HERO_CSS}.site[data-adv]{${advancedVars(card, spec)}}${ADV_BASE_CSS}${PAGES_CSS}${VARIANT_CSS}${INSTALL_APP_CSS}${STORE1_CSS}${BOOK_CSS}${wholeDraftCss}` }} />
+        <style dangerouslySetInnerHTML={{ __html: `${SMART_CSS}${HERO_CSS}.site[data-adv]{${advancedVars(card, spec)}}${ADV_BASE_CSS}${PAGES_CSS}${VARIANT_CSS}${INSTALL_APP_CSS}${STORE1_CSS}${BOOK_CSS}${wholeDraftCss}${modulesCss(card)}` }} />
         <div ref={rootRef} lang={L.lang} className="site min-h-screen flex flex-col" data-adv="" data-motion={spec.motion} data-shape={spec.shape} data-density={spec.density} data-page={route.kind === "page" ? route.entry.role : route.kind}>
           <NoticeBar card={card} hi={hi} />
-          <DraftsProvider value={isHome ? wholeDrafts : null}><Store1 card={card} c={c} x={x} items={items} route={route} open={open} logo={logo} lang={lang} look={isStore2(spec) ? "studio" : "store"} parts={spec.parts}
+          <DraftsProvider value={isHome ? <ModuleSections c={c} x={x} whole>{wholeDrafts}</ModuleSections> : null}><Store1 card={card} c={c} x={x} items={items} route={route} open={open} logo={logo} lang={lang} look={isStore2(spec) ? "studio" : "store"} parts={spec.parts}
             tint={spec.palette.own ? { h: advancedPalette(card, spec).h, c: advancedPalette(card, spec).c } : null} corners={spec.palette.corners ? spec.shape : undefined}
             fallback={route.kind === "home" ? null : <AdvPageBody route={route} {...bodyProps} drafts={innerDrafts} />} /></DraftsProvider>
           {linkBase !== undefined && !free && premiumOn(card) && <InstallSiteApp name={t(c.name)} hi={hi} accent="#7a1f2e" onTrack={(k) => track(k)} />}
+          <CartBar x={x} biz={t(c.name)} accent="#7a1f2e" />
           {zoom && <ImageLightbox videos={galleryVideos(card)} images={zoom.images} index={zoom.i} onIndex={(i) => setZoom({ ...zoom, i })} onClose={() => setZoom(null)} alt={zoom.alt} />}
           {card.popup?.enabled && linkBase !== undefined && <WelcomePopup card={card} theme={theme} active={isHome ? "home" : slug} />}
           {linkBase !== undefined && <NoticePopup card={card} theme={theme} active={isHome ? "home" : slug} hi={hi} />}
@@ -328,7 +332,7 @@ export function AdvancedSite({ card, spec: rawSpec, qr, brand, shareUrl, free = 
 
   return (
     <TranslateCtx.Provider value={t}>
-      <style dangerouslySetInnerHTML={{ __html: `${SMART_CSS}${HERO_CSS}.site[data-adv]{${advancedVars(card, spec)}}${ADV_BASE_CSS}${CHROME_CSS}${NAV_CSS}${PAGES_CSS}${VARIANT_CSS}${INSTALL_APP_CSS}${BOOK_CSS}${drafts.length ? DRAFT_CSS : ""}` }} />
+      <style dangerouslySetInnerHTML={{ __html: `${SMART_CSS}${HERO_CSS}.site[data-adv]{${advancedVars(card, spec)}}${ADV_BASE_CSS}${CHROME_CSS}${NAV_CSS}${PAGES_CSS}${VARIANT_CSS}${INSTALL_APP_CSS}${BOOK_CSS}${drafts.length ? DRAFT_CSS : ""}${modulesCss(card)}` }} />
       <div ref={rootRef} lang={L.lang} className="site min-h-screen flex flex-col" data-adv="" data-motion={spec.motion} data-shape={spec.shape} data-density={spec.density} data-page={route.kind === "page" ? route.entry.role : route.kind}>
         <a href="#adv-main" className="nv-skip" onClick={(e) => { e.preventDefault(); const m = document.getElementById("adv-main"); m?.focus({ preventScroll: true }); m?.scrollIntoView({ block: "start" }); }}>{hi ? "सीधे कंटेंट पर जाएँ" : "Skip to content"}</a>
         {barLive && !barClosed && (
@@ -365,6 +369,7 @@ export function AdvancedSite({ card, spec: rawSpec, qr, brand, shareUrl, free = 
                 {/* Drafted sections (Phase 7, docs/kit-grows.md): only on a card that carries them (site.drafts) — data drawn by the one generic
                     renderer (draft.tsx), each checked again as it is drawn. No card carries any until round 2 writes them. */}
                 {onPage.map(({ d, n }) => <DraftSection key={n} draft={d} n={n} c={c} x={x} />)}
+                <ModuleSections c={c} x={x} />
                 {has("cta") && slot("cta", 40)}
               </>
             )
@@ -374,6 +379,7 @@ export function AdvancedSite({ card, spec: rawSpec, qr, brand, shareUrl, free = 
         {/* The Premium website as the business's own app (owner, 31 Oct 2026): under the footer on the live site (not in previews), the
             browser's install box or the home-screen steps. The manifest comes with the page (app/c/[username]/render.tsx). */}
         {linkBase !== undefined && !free && premiumOn(card) && <InstallSiteApp name={t(c.name)} hi={hi} accent="var(--accent)" onTrack={(k) => track(k)} />}
+        <CartBar x={x} biz={t(c.name)} accent="var(--accent)" />
 
         {/* The sticky action bar on phones: on the home page in only once the hero has scrolled away; an item's page leads with the item. */}
         <MobileBar x={x} shown={!isHome || pastHero} lead={item && !isShowcase(x) ? { title: t(item.item.name), price: itemPrice || undefined, waText: x.hi ? `नमस्ते ${c.name}, मुझे "${t(item.item.name)}"${itemPrice ? ` (${itemPrice})` : ""} के बारे में जानकारी चाहिए।` : `Hi ${c.name}, I saw your website — I'd like to know more about "${item.item.name}"${itemPrice ? ` (${itemPrice})` : ""}.` } : undefined} />

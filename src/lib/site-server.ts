@@ -20,6 +20,7 @@ import { bannerFocus } from "@/lib/media/photo-focus";
 import { draftsForSave } from "@/lib/site-drafts";
 import { cleanTaste } from "@/lib/site-taste";
 import { cleanBooking } from "@/lib/site-booking";
+import { cleanModules } from "@/lib/site-modules";
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 const abs = (u: string) => (u.startsWith("http") ? u : `${SITE_URL}${u}`);
@@ -408,6 +409,9 @@ export type SitePatch = {
   /** The owner's booking hours as the editor sends them — NOT trusted: patchSite cleans them (lib/site-booking.ts cleanBooking).
    *  `null`, or nothing valid in it, removes the setting (back to the default hours). */
   booking?: unknown;
+  /** Website modules B as the editor sends them — NOT trusted: patchSite cleans them (lib/site-modules.ts cleanModules). `null`, or
+   *  nothing valid in it, removes them. */
+  modules?: unknown;
 };
 /** May a save put a NEW drafted section on a website? Only while one of the kit's switches is on (all off by default): the owner's
  *  "Ask AI to make one" (KIT_OWNER_DRAFTS), approved kit sections the owner picks in "More sections" (KIT_SECTIONS) or the built-in examples
@@ -478,6 +482,8 @@ export async function patchSite(userId: string, patch: SitePatch, cardId?: strin
   if (patch.taste !== undefined) { const taste = cleanTaste(patch.taste, prev.taste); if (taste) (site as Record<string, unknown>).taste = taste; }
   // Booking hours: only the listed keys, in range, past closed dates dropped; nothing left = no `booking` key (the default hours).
   if (patch.booking !== undefined) { const booking = cleanBooking(patch.booking); if (booking) (site as Record<string, unknown>).booking = booking; else delete (site as Record<string, unknown>).booking; }
+  // Website modules B: only the four listed modules, cleaned; nothing left = no `modules` key (nothing drawn, as before).
+  if (patch.modules !== undefined) { const modules = cleanModules(patch.modules); if (modules) (site as Record<string, unknown>).modules = modules; else delete (site as Record<string, unknown>).modules; }
   const adv =(site as { advanced?: { palette?: Record<string, unknown> } & Record<string, unknown> }).advanced;
   if (patch.advancedPalette && adv && typeof adv === "object") {
     const pal = { ...(adv.palette ?? {}), key: patch.advancedPalette.key } as Record<string, unknown>;

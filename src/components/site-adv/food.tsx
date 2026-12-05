@@ -14,6 +14,7 @@
 // menu → services, order → cta (as `order.*`, it shares the part with the closing band), kitchen → gallery, about, reviews → proof,
 // visit, faq, talk → cta. Dishes are `item.<n>.*` with n the item's place among all the items (the same on every page).
 import { HomeDrafts } from "@/components/site-adv/draft-host";
+import { CartAdd } from "@/components/site-adv/cart";
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import type { Card } from "@/lib/types";
 import { FOOD_SECTIONS, showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
@@ -218,6 +219,7 @@ function Signature({ s }: { s: S }) {
                   <div className="kt-sig-foot">
                     {price && <b className="kt-price" data-slot={`item.${n}.price`}>{price}</b>}
                     <OrderBtn s={s} label={x.ui("Order", "ऑर्डर")} what={it.item.name} cls="kt-btn kt-btn-ink kt-btn-sm" track="kt-sig-order" />
+                    <CartAdd x={x} name={it.item.name} price={price} />
                   </div>
                 </div>
               </article>
@@ -268,6 +270,7 @@ function Menu({ s, look }: { s: S; look?: string }) {
                     {(price || mrp) && <span className="kt-row-price" data-slot={`item.${n}.price`}>{price || mrp}{price && mrp && mrp !== price ? <s>{mrp}</s> : null}</span>}
                   </a>
                   {line && <p className="kt-row-line" data-slot={`item.${n}.line`}>{x.t(line)}</p>}
+                  <CartAdd x={x} name={it.item.name} price={price || mrp} />
                 </li>
               );
             })}

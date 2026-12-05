@@ -20,6 +20,7 @@ import type { CardCopy } from "@/lib/card-ai";
 import type { Card } from "@/lib/types";
 import tplData from "@/lib/trade-templates/data.json";
 import { EXAMPLE_RECIPES } from "@/lib/kit-recipe";
+import { cardItems, cleanModules } from "@/lib/site-modules";
 
 const OUT = "work/bench/cards";
 
@@ -36,6 +37,9 @@ type Shop = {
   /** A whole-page design's own looks (lib/design-parts.ts), set after the spec is chosen: the shop wears looks other than the first,
    *  so the bench draws them too. */
   looks?: Record<string, string>;
+  /** Modules B (round 7, lib/site-modules.ts) switched on as the owner would in the editor: the order cart, the quote form, the first
+   *  `packages` items as packages, a team of `team` TEST people (the first with a trade photo, the rest initials). */
+  modules?: { cart?: boolean; quote?: boolean; packages?: number; team?: number };
 };
 
 const SHOPS: Shop[] = [
@@ -98,6 +102,13 @@ const SHOPS: Shop[] = [
   { id: "looks-desk", name: "TEST Volt Electric Desk (other looks)", trade: "electrician", family: "Services", lang: "en", design: "fix:homeservice-desk", hard: ["finished design", "other looks"], products: 7, reviews: 3, looks: { hero: "light", "desk-services": "rail" } },
   { id: "looks-estate", name: "TEST Green Acres Estates (other looks)", trade: "realestate", family: "Property & stay", lang: "en", design: "fix:property-estate", hard: ["finished design", "other looks"], products: 6, reviews: 3, looks: { hero: "split", "estate-listings": "rows" } },
   { id: "looks-profile", name: "TEST Jan Seva Samiti (other looks)", trade: "ngo", family: "Personal brand", lang: "en", design: "fix:community-profile", hard: ["finished design", "other looks"], products: 4, reviews: 2, looks: { hero: "type", "profile-work": "rail" } },
+  // Modules B (round 7): the order cart, the quote form, packages and the team, on a Premium page, whole-page designs and in Hindi.
+  { id: "mod-cart-kitchen", name: "TEST Mithai Kitchen (order cart)", trade: "sweets", family: "Food", lang: "en", design: "fix:sweets-kitchen", hard: ["finished design", "order cart"], products: 8, reviews: 3, modules: { cart: true } },
+  { id: "mod-cart-kirana", name: "TEST किराना (ऑर्डर कार्ट)", trade: "kirana", family: "Store", lang: "hi", design: "premium", hard: ["Hindi", "order cart"], products: 8, reviews: 2, modules: { cart: true } },
+  { id: "mod-quote-interior", name: "TEST Space Interiors (quote, packages)", trade: "interior", family: "Services", lang: "en", design: "premium", hard: ["quote", "packages"], products: 5, reviews: 3, modules: { quote: true, packages: 3 } },
+  { id: "mod-travel", name: "TEST Yatra Tours (packages, quote)", trade: "travel", family: "Services", lang: "en", design: "fix:travel-desk", hard: ["finished design", "packages", "quote"], products: 5, reviews: 2, modules: { packages: 4, quote: true } },
+  { id: "mod-team-clinic", name: "TEST Care Clinic (team, packages)", trade: "doctor", family: "Clinic & care", lang: "en", design: "fix:clinic-care", hard: ["finished design", "team", "packages"], products: 5, reviews: 3, person: "Dr. Test Verma", modules: { team: 4, packages: 2 } },
+  { id: "mod-team-coaching", name: "TEST ज्ञान कोचिंग (टीम, कोटेशन)", trade: "coaching", family: "Learning", lang: "hi", design: "premium", hard: ["Hindi", "team", "quote"], products: 5, reviews: 3, modules: { team: 3, quote: true } },
 ];
 
 type Sample = { products?: { name: string; price?: string; mrp?: string; features?: string[]; photo?: string; category?: string }[] };
@@ -178,6 +189,20 @@ function build(s: Shop): Card {
   }
   // Drafted sections ride on any design: the Premium page, a whole-page design, the basic site.
   if (s.drafts) card.site = { ...card.site!, drafts: EXAMPLE_RECIPES.slice(0, 3).map((recipe) => ({ recipe })) } as Card["site"];
+  // Modules B, as the editor saves them (through cleanModules, as api/site/status does).
+  if (s.modules) {
+    const m = s.modules, hi = lang === "hi";
+    const roles = hi ? ["संचालक", "शिक्षक", "सहायक", "काउंटर"] : ["Founder", "Senior specialist", "Assistant", "Front desk"];
+    const modules = cleanModules({
+      ...(m.cart ? { cart: { on: true } } : {}),
+      ...(m.quote ? { quote: { on: true } } : {}),
+      ...(m.packages ? { packages: { on: true, items: cardItems(card).slice(0, m.packages).map((i) => i.name) } } : {}),
+      ...(m.team ? { team: { on: true, people: Array.from({ length: m.team }, (_, i) => ({ name: hi ? `टेस्ट व्यक्ति ${i + 1}` : `Test Person ${i + 1}`, role: roles[i % roles.length], ...(i === 0 && all[0] ? { photo: all[0] } : {}), ...(i < 2 ? { line: hi ? "TEST: यह एक नमूना लाइन है, असली व्यक्ति नहीं।" : "TEST: a sample line, not a real person." } : {}) })) } } : {}),
+    });
+    if (!modules) throw new Error(`${s.id}: modules came out empty`);
+    if (m.packages && !modules.packages?.items.length) throw new Error(`${s.id}: no item of the card to show as a package`);
+    card.site = { ...card.site!, modules } as Card["site"];
+  }
   return card;
 }
 
