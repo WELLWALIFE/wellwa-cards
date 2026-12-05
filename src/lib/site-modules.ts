@@ -4,6 +4,7 @@
 // website (components/site-adv/modules.tsx). A website that has none — every existing one — draws exactly what it drew before.
 // Only the owner's own words, names and photos; nothing here is made up. Pure module.
 import type { ProductItem } from "@/lib/types";
+import { cleanPortfolio, type PortfolioModule } from "@/lib/module-portfolio";
 
 export type TeamPerson = { name: string; role?: string; photo?: string; line?: string };
 export type SiteModules = {
@@ -15,6 +16,8 @@ export type SiteModules = {
   packages?: { on: boolean; items: string[] };
   /** The people: name, role, a photo, one line. */
   team?: { on: boolean; people: TeamPerson[] };
+  /** Modules C: the gallery's albums as projects, with the owner's words per album (lib/module-portfolio.ts). */
+  portfolio?: PortfolioModule;
 };
 export type ModuleKey = keyof SiteModules;
 
@@ -57,6 +60,7 @@ export function cleanModules(input: unknown): SiteModules | null {
     const people = (Array.isArray(tm.people) ? tm.people : []).map(cleanPerson).filter((p): p is TeamPerson => !!p).slice(0, TEAM_MAX);
     if (people.length || onOf(tm)) out.team = { on: onOf(tm), people };
   }
+  const pf = cleanPortfolio(o.portfolio); if (pf) out.portfolio = pf;
   return Object.keys(out).length ? out : null;
 }
 
@@ -67,6 +71,7 @@ export const modulesOf = (card: { site?: { modules?: unknown } | null }): SiteMo
 export function moduleLive(m: SiteModules, key: ModuleKey): boolean {
   if (key === "cart" || key === "quote") return m[key]?.on === true;
   if (key === "packages") return m.packages?.on === true && m.packages.items.length > 0;
+  if (key === "portfolio") return m.portfolio?.on === true; // drawn only when an album has 2+ photos (module-portfolio projectsOf)
   return m.team?.on === true && m.team.people.length > 0;
 }
 

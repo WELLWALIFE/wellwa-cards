@@ -27,6 +27,7 @@ import { CountUp } from "@/components/site-smart";
 import { Icon, iconFor, type IconName } from "@/components/site-icons";
 import { Btn, Eyebrow, H2, Head, Photo, Sec, Stars, type AdvCtx, type SiteContent, type VariantProps } from "@/components/site-adv/shared";
 import { PlayMark } from "@/components/card-view";
+import { portfolioPhotos } from "@/lib/module-portfolio";
 
 /* ================= shared helpers ================= */
 
@@ -49,7 +50,8 @@ export type Frame = { url: string; label: string; group: string; video?: boolean
  *  variants take up to `max`, so a business that uploaded twenty photos is not cut to nine. */
 export function framesOf(c: SiteContent, x: AdvCtx, max = 18): Frame[] {
   const own: Frame[] = [];
-  for (const b of visibleBlocks(x)) if (b.kind === "gallery") for (const i of b.images) if (i.url) own.push({ url: i.url, label: (i.label ?? "").trim(), group: (i.group ?? "").trim(), ...(i.video ? { video: true } : {}) });
+  const pf = portfolioPhotos(x.card); // Modules C: the albums the Portfolio draws are not drawn again here
+  for (const b of visibleBlocks(x)) if (b.kind === "gallery") for (const i of b.images) if (i.url && !pf.has(i.url)) own.push({ url: i.url, label: (i.label ?? "").trim(), group: (i.group ?? "").trim(), ...(i.video ? { video: true } : {}) });
   const seen = new Set<string>();
   const out: Frame[] = [];
   for (const f of [...own, ...c.gallery.map((g) => ({ url: g.url, label: g.label, group: "" }))]) {

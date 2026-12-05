@@ -21,6 +21,7 @@ import type { Card } from "@/lib/types";
 import tplData from "@/lib/trade-templates/data.json";
 import { EXAMPLE_RECIPES } from "@/lib/kit-recipe";
 import { cardItems, cleanModules } from "@/lib/site-modules";
+import { projectsOf } from "@/lib/module-portfolio";
 
 const OUT = "work/bench/cards";
 
@@ -39,7 +40,9 @@ type Shop = {
   looks?: Record<string, string>;
   /** Modules B (round 7, lib/site-modules.ts) switched on as the owner would in the editor: the order cart, the quote form, the first
    *  `packages` items as packages, a team of `team` TEST people (the first with a trade photo, the rest initials). */
-  modules?: { cart?: boolean; quote?: boolean; packages?: number; team?: number };
+  modules?: { cart?: boolean; quote?: boolean; packages?: number; team?: number;
+    /** Modules C: the gallery's photos put into these albums in order (`n` photos each), the portfolio on, the words as typed. */
+    portfolio?: { group: string; n: number; client?: string; place?: string; year?: string; line?: string }[] };
 };
 
 const SHOPS: Shop[] = [
@@ -109,6 +112,20 @@ const SHOPS: Shop[] = [
   { id: "mod-travel", name: "TEST Yatra Tours (packages, quote)", trade: "travel", family: "Services", lang: "en", design: "fix:travel-desk", hard: ["finished design", "packages", "quote"], products: 5, reviews: 2, modules: { packages: 4, quote: true } },
   { id: "mod-team-clinic", name: "TEST Care Clinic (team, packages)", trade: "doctor", family: "Clinic & care", lang: "en", design: "fix:clinic-care", hard: ["finished design", "team", "packages"], products: 5, reviews: 3, person: "Dr. Test Verma", modules: { team: 4, packages: 2 } },
   { id: "mod-team-coaching", name: "TEST ज्ञान कोचिंग (टीम, कोटेशन)", trade: "coaching", family: "Learning", lang: "hi", design: "premium", hard: ["Hindi", "team", "quote"], products: 5, reviews: 3, modules: { team: 3, quote: true } },
+  // Modules C — Portfolio: the gallery's photos grouped into albums (the last album has one photo, so it is left out).
+  { id: "mod-portfolio-photo", name: "TEST Frame Studio (portfolio)", trade: "photography", family: "Services", lang: "en", design: "premium", hard: ["portfolio", "album of 1 left out"], products: 4, reviews: 2, photos: 8,
+    modules: { portfolio: [
+      { group: "TEST Sharma wedding", n: 3, client: "TEST Sharma family", place: "Rewari", year: "2025", line: "TEST: a sample line — three days, candid and family portraits." },
+      { group: "TEST Baby shoot", n: 2, year: "2024" },
+      { group: "TEST Product shoot", n: 2, client: "TEST Bakery", line: "TEST: a sample line, not a real client." },
+      { group: "TEST One-photo album", n: 1 },
+    ] } },
+  { id: "mod-portfolio-arch", name: "TEST रूप आर्किटेक्ट्स (पोर्टफ़ोलियो)", trade: "interior", family: "Services", lang: "hi", design: "premium", hard: ["Hindi", "portfolio", "quote"], products: 4, reviews: 2, photos: 8,
+    modules: { quote: true, portfolio: [
+      { group: "TEST गुप्ता निवास", n: 3, client: "TEST गुप्ता परिवार", place: "रेवाड़ी", year: "2024", line: "TEST: यह एक नमूना लाइन है — 3 BHK घर का पूरा इंटीरियर।" },
+      { group: "TEST ऑफ़िस इंटीरियर", n: 3, place: "धारूहेड़ा" },
+      { group: "TEST किचन", n: 2 },
+    ] } },
 ];
 
 type Sample = { products?: { name: string; price?: string; mrp?: string; features?: string[]; photo?: string; category?: string }[] };
@@ -198,8 +215,21 @@ function build(s: Shop): Card {
       ...(m.quote ? { quote: { on: true } } : {}),
       ...(m.packages ? { packages: { on: true, items: cardItems(card).slice(0, m.packages).map((i) => i.name) } } : {}),
       ...(m.team ? { team: { on: true, people: Array.from({ length: m.team }, (_, i) => ({ name: hi ? `टेस्ट व्यक्ति ${i + 1}` : `Test Person ${i + 1}`, role: roles[i % roles.length], ...(i === 0 && all[0] ? { photo: all[0] } : {}), ...(i < 2 ? { line: hi ? "TEST: यह एक नमूना लाइन है, असली व्यक्ति नहीं।" : "TEST: a sample line, not a real person." } : {}) })) } } : {}),
+      ...(m.portfolio ? { portfolio: { on: true, projects: m.portfolio.map((p) => ({ group: p.group, client: p.client, place: p.place, year: p.year, line: p.line })) } } : {}),
     });
+    if (m.portfolio) {
+      // Modules C: the owner's albums — the gallery's photos, in order, under these headings (as the editor's Photos stores them).
+      const heads = m.portfolio.flatMap((p) => Array.from({ length: p.n }, () => p.group));
+      // The build puts at most five photos in the gallery; the owner adds more later in Photos — here the trade's photos after the
+      // products' own (products take all[6…]), so no photo is in a product and the gallery both.
+      const gal = card.pages.flatMap((pg) => pg.blocks).find((b) => b.kind === "gallery");
+      if (gal?.kind === "gallery") for (const u of all.slice(10)) if (gal.images.filter((i) => i.url).length < heads.length && !gal.images.some((i) => i.url === u)) gal.images.push({ url: u, color: card.themeColor, label: "" });
+      let k = 0;
+      for (const pg of card.pages) for (const b of pg.blocks) if (b.kind === "gallery") for (const im of b.images) if (im.url && k < heads.length) im.group = heads[k++];
+      if (k < heads.length) throw new Error(`${s.id}: only ${k} gallery photos for ${heads.length} album places`);
+    }
     if (!modules) throw new Error(`${s.id}: modules came out empty`);
+    if (m.portfolio && !projectsOf(card, modules.portfolio).length) throw new Error(`${s.id}: no album of 2+ photos for the portfolio`);
     if (m.packages && !modules.packages?.items.length) throw new Error(`${s.id}: no item of the card to show as a package`);
     card.site = { ...card.site!, modules } as Card["site"];
   }
