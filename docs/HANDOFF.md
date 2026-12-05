@@ -16,6 +16,14 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
+## 5 Dec 2026, night — rounds 6–7 DEPLOYED (63aa0f53) on the owner's yes
+* Checked live: all sites 200, no error page; /poster/numbers, /poster/share open; area pages 404 and legal pages unchanged while
+  their switches are off; the new admin / cron / owner APIs answer 401 without sign-in.
+* Signed in on @Radhe_Radhe (looked, clicked nothing that saves): My numbers shows 345 visits / 35 taps / 4 leads for 7 days; the
+  Share screen has Brochure + Standee A5 / A4; Editor → Settings has Booking hours, Sync from Google and Website modules.
+* Found live: 86% of button taps fell in "Other" (real names like item-ask-, cat-enquire, dk-float, cta-join, vcard). Fixed in
+  3d7f0a40 (+ "Saved contact / shared" and "Join / sign up" rows, tests) — committed, pushed, **NOT deployed yet**.
+
 ## 5 Dec 2026, evening — rounds 6–7 MERGED (137ba9b0), NOT deployed
 * Four branches merged here (owner-numbers, google-round6, reach-legal, modules-b); conflicts only in docs/website-framework.md and
   one editor import/row (both sides kept). tsc clean, 314 unit tests, quick bench 53 TEST shops 100 / 100 / 100 (6 new mod-* shops 100).
