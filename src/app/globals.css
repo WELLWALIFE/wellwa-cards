@@ -253,6 +253,22 @@ button, a[role="button"] { transition: transform 80ms ease, filter 80ms ease; }
 @font-face{font-family:"Mukta Fallback";src:local("Arial");size-adjust:94.89%;ascent-override:119.08%;descent-override:56.06%;line-gap-override:0%}
 @font-face{font-family:"Tiro Devanagari Hindi Fallback";src:local("Times New Roman"), local("Noto Serif");size-adjust:112.75%;ascent-override:66.96%;descent-override:21.73%;line-gap-override:29.27%}
 /* fonts:end */
+/* More site languages (round 7, docs/website-framework.md): Gujarati, Marathi, Punjabi, Bengali, Tamil, Telugu, Kannada, Malayalam.
+   No file is downloaded: "Indic Local" is the phone's / computer's own Noto face for each script (Android and ChromeOS ship them;
+   Windows has Nirmala UI, Apple its own Sangam / MN faces), picked only for that script's letters (unicode-range). It sits in the
+   site's sans fallback (SANS_FB, src/lib/site-style.ts), after the design's own faces, so Latin text is drawn exactly as before.
+   Marathi is Devanagari: the self-hosted Devanagari faces already draw it. */
+@font-face{font-family:"Indic Local";src:local("Noto Sans Gujarati"),local("NotoSansGujarati-Regular"),local("Nirmala UI"),local("Gujarati Sangam MN"),local("Shruti");unicode-range:U+0A80-0AFF}
+@font-face{font-family:"Indic Local";src:local("Noto Sans Gurmukhi"),local("NotoSansGurmukhi-Regular"),local("Nirmala UI"),local("Gurmukhi MN"),local("Raavi");unicode-range:U+0A00-0A7F}
+@font-face{font-family:"Indic Local";src:local("Noto Sans Bengali"),local("NotoSansBengali-Regular"),local("Nirmala UI"),local("Bangla Sangam MN"),local("Vrinda");unicode-range:U+0980-09FF}
+@font-face{font-family:"Indic Local";src:local("Noto Sans Tamil"),local("NotoSansTamil-Regular"),local("Nirmala UI"),local("Tamil Sangam MN"),local("Latha");unicode-range:U+0B80-0BFF}
+@font-face{font-family:"Indic Local";src:local("Noto Sans Telugu"),local("NotoSansTelugu-Regular"),local("Nirmala UI"),local("Telugu Sangam MN"),local("Gautami");unicode-range:U+0C00-0C7F}
+@font-face{font-family:"Indic Local";src:local("Noto Sans Kannada"),local("NotoSansKannada-Regular"),local("Nirmala UI"),local("Kannada Sangam MN"),local("Tunga");unicode-range:U+0C80-0CFF}
+@font-face{font-family:"Indic Local";src:local("Noto Sans Malayalam"),local("NotoSansMalayalam-Regular"),local("Nirmala UI"),local("Malayalam Sangam MN"),local("Kartika");unicode-range:U+0D00-0D7F}
+/* Like Hindi (below): these scripts need room above and below the line, and no tracking or uppercase on the small labels. */
+.site:is(:lang(mr),:lang(gu),:lang(pa),:lang(bn),:lang(ta),:lang(te),:lang(kn),:lang(ml)) { --body-lh: 1.65; }
+.site:is(:lang(mr),:lang(gu),:lang(pa),:lang(bn),:lang(ta),:lang(te),:lang(kn),:lang(ml)) .display { line-height: 1.22; letter-spacing: 0; }
+.site:is(:lang(mr),:lang(gu),:lang(pa),:lang(bn),:lang(ta),:lang(te),:lang(kn),:lang(ml)) .kicker { letter-spacing: 0; text-transform: none; font-size: 13px; }
 
 .site {
   /* The website ignores the app theme: a visitor's dark phone must not paint navy under paper tiles. */
