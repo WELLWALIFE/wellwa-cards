@@ -16,6 +16,25 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
+## 5 Dec 2026, evening — rounds 6–7 MERGED (137ba9b0), NOT deployed
+* Four branches merged here (owner-numbers, google-round6, reach-legal, modules-b); conflicts only in docs/website-framework.md and
+  one editor import/row (both sides kept). tsc clean, 314 unit tests, quick bench 53 TEST shops 100 / 100 / 100 (6 new mod-* shops 100).
+  Seen on a phone width in the mirror: the order cart (Kitchen, Hindi) → sheet → WhatsApp text "… × 1 — ₹549 / kg, कुल ₹549";
+  the quote form (interior); the team section (clinic).
+* What came in, and its switch (all OFF unless noted):
+  - My numbers `/poster/numbers` (visits, sources, buttons, bookings, leads; Today / 7 / 30 days) — no switch; Home's card links it.
+    Site alerts to the owner on WhatsApp: `SITE_ALERTS=1` + a daily cron for `/api/cron/site-alerts` (not installed).
+    Optional SQL `supabase/migrations/0105_owner_numbers.sql` (faster counts; not applied).
+  - Google: review stars `REVIEW_STARS=1`; area pages `/c/<name>/in/<area>` `AREA_PAGES=1`; "Sync from Google" in Editor → Settings
+    (no switch, owner's tap); daily rating refresh `GOOGLE_SYNC=1` + cron `/api/cron/google-rating` (not installed).
+  - Legal pages `/privacy` `/terms` `/refund` per site + footer links `SITE_LEGAL=1`; brochure + QR standee PDFs on the Share screen
+    (no switch); customer WhatsApp confirmation after a booking / enquiry `CUSTOMER_CONFIRM=1` — risk: messages a number that never
+    wrote to the business; keep off unless the owner accepts that.
+  - Website modules (Editor → Settings → "Website modules", the owner's own choice, no switch): order cart → WhatsApp, quote request,
+    packages, team.
+* Not seen signed in: the numbers page, the modules editor sheet, the sync sheet, the Share screen PDFs. Not run: any Google call,
+  a real PDF, the alerts cron.
+
 ## 5 Dec 2026, afternoon — "complete all now"
 * Door picture fix a1803168 DEPLOYED and seen live.
 * Kit inbox cleared: "Customer Reviews" approved (bench 100), "Electric Vehicles" rejected (a fixed English EV line that would be
