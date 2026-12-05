@@ -44,10 +44,20 @@ function Preview({ recipe, wide, hi }: { recipe: DraftRecipe; wide: boolean; hi:
     wa: { id: "s-wa", type: "whatsapp", label: "WhatsApp", value: "+910000000000" }, phone: { id: "s-ph", type: "phone", label: "Call", value: "+910000000000" }, mapLink: undefined,
   }), [hi]);
   const drawn = drawRecipe(recipe, SAMPLE_SHOP, { n: 1, hi, can: { whatsapp: true, call: true, map: true } });
+  // The computer frame is drawn at 1180 and shrunk to the box (owner, 5 Dec 2026: the right side was cut off, the heading half shown).
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
+  const [k, setK] = useState(1);
+  useEffect(() => {
+    if (!box || !wide) { setK(1); return; }
+    const fit = () => setK(Math.min(1, (box.clientWidth - 24) / 1180));
+    fit();
+    const ro = new ResizeObserver(fit); ro.observe(box);
+    return () => ro.disconnect();
+  }, [box, wide]);
   return (
-    <div className="overflow-x-auto rounded-xl border border-border bg-surface2 p-3">
+    <div ref={setBox} className="overflow-x-auto rounded-xl border border-border bg-surface2 p-3">
       {drawn
-        ? <div className={`kd-site ${wide ? "" : "kd-phone"} site mx-auto overflow-hidden rounded-lg shadow-sm`} data-adv="" data-shape="soft" data-density="airy" data-motion="none" lang={hi ? "hi" : "en"} style={{ width: wide ? 1180 : 390 }}><DraftSection draft={recipe} n={1} c={SAMPLE_SHOP} x={x} /></div>
+        ? <div className={`kd-site ${wide ? "" : "kd-phone"} site mx-auto overflow-hidden rounded-lg shadow-sm`} data-adv="" data-shape="soft" data-density="airy" data-motion="none" lang={hi ? "hi" : "en"} style={{ width: wide ? 1180 : 390, ...(wide && k < 1 ? { zoom: k } : {}) }}><DraftSection draft={recipe} n={1} c={SAMPLE_SHOP} x={x} /></div>
         : <p className="px-3 py-6 text-center text-sm text-muted">This recipe draws nothing on the sample shop (too little to show) — a website would simply leave the section out.</p>}
     </div>
   );
