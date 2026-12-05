@@ -10,6 +10,7 @@ import { cardProducts } from "@/lib/product-page";
 import { advancedItems, type AdvItem } from "@/lib/site-advanced";
 import { splitGlyph } from "@/lib/glyph";
 import { cleanPoints, pagePointsOnce } from "@/lib/site-points";
+import { portfolioPhotos } from "@/lib/module-portfolio";
 
 export type Offering = {
   name: string; desc?: string; price?: string; mrp?: string; badge?: string;
@@ -93,7 +94,9 @@ export function buildContent(card: Card, lang: string): SiteContent {
   // The About photo is not the banner's own when the shop has other photos (engine test bench, 30 Nov 2026: the build set the cover as
   // the About picture, so one photo stood in the banner, the About and the gallery).
   const bannerPic = [card.coverUrl, card.site?.hero?.imageUrl].filter(Boolean) as string[];
-  const others = all("gallery").flatMap((b) => b.images.map((i) => i.url)).filter((u) => u && !bannerPic.includes(u));
+  // Modules C: the album photos the Portfolio draws are its own (lib/module-portfolio.ts): not the About's or the gallery section's again.
+  const pfPics = portfolioPhotos(card);
+  const others = all("gallery").flatMap((b) => b.images.map((i) => i.url)).filter((u) => u && !bannerPic.includes(u) && !pfPics.has(u));
   const aboutPic = ab?.imageUrl && !(bannerPic.includes(ab.imageUrl) && others.length) ? ab.imageUrl : others.length && ab?.imageUrl ? others[0] : ab?.imageUrl;
   const about: SiteContent["about"] = aboutText.length || aboutPic
     ? { title: ab?.title?.trim() || (hi ? "हमारे बारे में" : "Our story"), paras: aboutText, image: aboutPic || undefined }
@@ -106,7 +109,7 @@ export function buildContent(card: Card, lang: string): SiteContent {
   const gallery = [
     ...all("gallery").flatMap((b) => b.images.map((i) => ({ url: i.url ?? "", label: (i.label ?? "").trim() }))),
     ...[...all("carousel"), ...all("image")].flatMap((b) => b.images.map((i) => ({ url: i.url, label: (i.caption ?? "").trim() }))).filter((g) => !productPics.has(g.url)),
-  ].filter((g, i, a) => g.url && a.findIndex((x) => x.url === g.url) === i).slice(0, 9);
+  ].filter((g, i, a) => g.url && !pfPics.has(g.url) && a.findIndex((x) => x.url === g.url) === i).slice(0, 9);
 
   const revItems = all("testimonials").flatMap((b) => b.items).filter((x) => (x.text ?? "").trim());
   // Placeholders (TestimonialItem.sample: the owner's preview only) are drawn in the reviews' place but are never a rating or a count.

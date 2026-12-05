@@ -21,6 +21,8 @@ import { BATCHES_CSS, BatchesSection } from "@/components/site-adv/mod-batches";
 import { attribution } from "@/lib/track";
 import { PropertySection, propertyCss } from "@/components/site-adv/mod-property";
 import { budgetChips, cardItems, mobileOf, moduleLive, modulesOf, packagesOf, quoteMissing, quoteText, type QuoteForm, type SiteModules } from "@/lib/site-modules";
+import { Portfolio, PORTFOLIO_CSS } from "@/components/site-adv/mod-portfolio";
+import { projectsOf } from "@/lib/module-portfolio";
 
 type ModCtx = {
   card: Card; hi: boolean; t: (s: string) => string; ui: (en: string, hi: string) => string; wa?: CardLink; phone?: CardLink;
@@ -32,15 +34,16 @@ type ModContent = { name: string; offerings?: { items: { name: string }[] } };
 export const hasModules = (card: Card): boolean => {
   const m = modulesOf(card);
   if (moduleLive(m, "batches")) return true;
-  return !!(m.cart?.on || m.quote?.on || moduleLive(m, "packages") || moduleLive(m, "team") || moduleLive(m, "property"));
+  return !!(m.cart?.on || m.quote?.on || moduleLive(m, "packages") || moduleLive(m, "team") || moduleLive(m, "property") || moduleLive(m, "portfolio"));
 };
 /** The CSS of modules B and C: "" for a website that has none on. */
-export const modulesCss = (card: Card): string => (hasModules(card) ? `${CART_CSS}${DRAFT_WHOLE_CSS}${MODULES_CSS}${BATCHES_CSS}${propertyCss(card)}` : "");
+export const modulesCss = (card: Card): string => (hasModules(card) ? `${CART_CSS}${DRAFT_WHOLE_CSS}${MODULES_CSS}${BATCHES_CSS}${propertyCss(card)}${PORTFOLIO_CSS}` : "");
 
 /** The home page's module sections (packages, team, quote), after `children` (the drafted sections a whole-page design is handed). */
 export function ModuleSections({ c, x, whole = false, children }: { c: ModContent; x: ModCtx; whole?: boolean; children?: ReactNode }) {
   const m: SiteModules = modulesOf(x.card);
   const parts = [
+    moduleLive(m, "portfolio") && projectsOf(x.card, m.portfolio).length > 0 && <Portfolio key="f" x={x} name={c.name} mod={m.portfolio!} />,
     moduleLive(m, "packages") && <Packages key="p" c={c} x={x} names={m.packages!.items} />,
     moduleLive(m, "batches") && <BatchesSection key="b" c={c} x={x} rows={m.batches!.rows} />,
     moduleLive(m, "team") && <Team key="t" x={x} people={m.team!.people} />,

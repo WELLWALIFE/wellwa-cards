@@ -253,3 +253,17 @@ second photo only (its cover is already in the page's items section). The editor
 are read as listings. Code: lib/module-property.ts (+ module-property.test.mjs, 7 tests), components/site-adv/mod-property.tsx (`mp-`),
 components/poster/mod-property-sheet.tsx. Bench: `mod-property-builder` (Address design, English, one item that is not a listing,
 a rent, a price on request) and `mod-property-dealer` (Hindi, Premium).
+## Modules C — Portfolio (built 5 Dec 2026, not deployed)
+
+Editor → Settings → Website modules → **Portfolio** (`components/poster/mod-portfolio-sheet.tsx`). No new photo storage: the
+gallery's albums (the heading on photos in Photos, `GalleryImage.group`) are the projects — one per album with 2+ photos (videos
+not counted), cover = the album's first photo (its next one when the first is the banner). Stored: only the owner's words per album,
+`site.modules.portfolio = { on, projects: [{ group, client?, place?, year?, line? }] }` (`lib/module-portfolio.ts` cleanPortfolio,
+through cleanModules; max 24, empty entries dropped). The sheet lists the albums with client / place / year / one line; no album
+of 2+ photos → "group your gallery photos into albums first". Website (`components/site-adv/mod-portfolio.tsx`, prefix `mf-`):
+"Our work" — a masonry grid of covers (name, the typed facts, photo count), first of the module sections; a tap opens the project
+sheet (photos large, swipe / ← → / buttons, line + facts, "Ask about a shoot like this" for photo / video trades, else "a project",
+on WhatsApp; Esc / ✕ closes, focus kept inside and returned to the cover; no WhatsApp line on an information website). Each photo
+once: with the module on, the home page's own photo sections leave the portfolio's photos out (flow.tsx on home, content.ts gallery
+and About pick, proof.tsx framesOf); the Gallery page still shows every photo. Tests: `src/lib/module-portfolio.test.mjs` (5).
+Bench: `mod-portfolio-photo` (English, Premium, one album of 1 photo left out) and `mod-portfolio-arch` (Hindi, with quote).

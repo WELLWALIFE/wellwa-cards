@@ -11,6 +11,7 @@ import { Fragment, type ReactNode } from "react";
 import type { Card, CardBlock, CardPage } from "@/lib/types";
 import { homeSlugOf, variantOf, type AdvItem, type AdvancedSpec, type SectionKey } from "@/lib/site-advanced";
 import { isEmptyBlock } from "@/lib/site-home";
+import { portfolioPhotos } from "@/lib/module-portfolio";
 import { buildContent, sectionHasContent } from "@/components/site-adv/content";
 import type { SiteContent } from "@/components/site-adv/shared";
 import type { AdvCtxPlus, AdvPageEntry, Chrome } from "@/components/site-adv/nav";
@@ -59,7 +60,10 @@ export function flowParts(card: Card, page: CardPage, c: SiteContent, lang: stri
   // A section the owner hid (site.home.hidden, by its id — on any page) is not drawn; it stays stored and can be shown again.
   const hid = new Set(card.site?.home?.hidden ?? []);
   const onHome = page.slug === homeSlugOf(card);
-  for (const b of page.blocks) {
+  // Modules C: the Portfolio (on the home page) draws the gallery's albums; the home page's own photo sections leave those photos out.
+  const pf = onHome ? portfolioPhotos(card) : new Set<string>();
+  for (const b0 of page.blocks) {
+    const b = (pf.size && (b0.kind === "gallery" || b0.kind === "carousel" || b0.kind === "image") ? { ...b0, images: (b0.images as { url?: string }[]).filter((q) => !q.url || !pf.has(q.url)) } : b0) as CardBlock;
     if (isEmptyBlock(b) || hid?.has(b.id)) continue;
     let key = sectionOf(b);
     if (key === "visit") { if (visitDone) continue; visitDone = true; }
