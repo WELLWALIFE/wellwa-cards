@@ -44,6 +44,7 @@ import { photoSlotTarget, textSlotTarget } from "@/lib/slot-target";
 import { draftAct, draftBarRows, draftsPatch } from "@/lib/site-drafts";
 import { BookingHours } from "@/components/poster/booking-hours";
 import { GoogleSync } from "@/components/poster/google-sync";
+import { SiteModulesRow } from "@/components/poster/site-modules";
 import { KitSections } from "@/components/poster/kit-sections";
 import { slotDef } from "@/lib/site-slots";
 import { SLOT_AI_QUICK } from "@/lib/slot-ai";
@@ -1077,6 +1078,8 @@ export default function WebsiteEditPage() {
         ...draftsPatch(site.drafts, before?.site?.drafts),
         // Booking hours (Settings → Booking hours): sent only when they differ from what is saved; null = back to the default hours.
         ...(JSON.stringify(site.booking ?? null) !== JSON.stringify(before?.site?.booking ?? null) ? { booking: site.booking ?? null } : {}),
+        // Website modules B (Settings → Website modules): sent only when they differ from what is saved; null = none.
+        ...(JSON.stringify(site.modules ?? null) !== JSON.stringify(before?.site?.modules ?? null) ? { modules: site.modules ?? null } : {}),
         // The order of the Home page's own sections (moved from a part's sheet); an Undo sends the earlier order back.
         ...(() => {
           const src = from ?? card;
@@ -1706,6 +1709,8 @@ export default function WebsiteEditPage() {
           {rtab === "settings" && <BookingHours hi={hi} value={site.booking} onChange={(booking) => set({ booking })} />}
           {/* Sync from Google (components/poster/google-sync.tsx): shows what would change and saves only on the owner's yes. */}
           {rtab === "settings" && <GoogleSync hi={hi} card={card} onChanged={(c) => setCard((cur) => (cur ? keepTouched(c, cur, touched.current) : c))} />}
+          {/* Website modules B (components/poster/site-modules.tsx): cart, quote, packages, team — through set(), like Booking hours. */}
+          {rtab === "settings" && adv && card && <SiteModulesRow hi={hi} card={card} value={site.modules} onChange={(modules) => set({ modules })} />}
         </div>}
       </>)}
       {/* The open part's name and what it changes; Back is on the top bar (final review: no second Back, no "Website only" tag). */}

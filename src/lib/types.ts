@@ -423,6 +423,9 @@ export interface Card {
     /** The owner's own booking hours (website editor → Settings → Booking hours; lib/site-booking.ts). None = the old fixed hours
      *  (9 am – 8 pm, every day, one booking an hour, seven days ahead). Saved through api/site/status → cleanBooking. */
     booking?: SiteBooking;
+    /** Website modules B the owner switched on (editor → Settings → Website modules; lib/site-modules.ts): order cart, quote request,
+     *  packages, team. None = none drawn (every website before round 7). Saved through api/site/status → cleanModules. */
+    modules?: import("@/lib/site-modules").SiteModules;
     /** Never stored: the public read sets it from the cards.site_paused column (Super Admin → Websites → Pause; migration 0085). */
     paused?: boolean;
     /** Kept out of search engines whatever the plan: a demo account's websites (set by the builder) are shown to people, never listed. */

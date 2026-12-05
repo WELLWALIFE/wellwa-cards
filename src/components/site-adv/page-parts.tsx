@@ -13,6 +13,7 @@ import { Icon } from "@/components/site-icons";
 import { parsePrice } from "@/components/card-view";
 import { ctaLabel, recipeFor } from "@/lib/site-recipes";
 import { Photo, type SiteContent } from "@/components/site-adv/shared";
+import { CartAdd } from "@/components/site-adv/cart";
 import { Crumbs, type AdvCtxPlus, type Chrome } from "@/components/site-adv/nav";
 
 /* ================= small helpers ================= */
@@ -159,6 +160,7 @@ export function ItemCard({ it, x, c, layout, i, cat, n }: { it: AdvItem; x: AdvC
         <div className="ic-txt">
           <h3 data-slot={sl("name")}><a href={href} onClick={open}>{label}</a></h3>
           {it.item.desc && <p data-slot={sl("line")}>{x.t(it.item.desc)}</p>}
+          <CartAdd x={x} name={it.item.name} price={pr.price} className="ic-cart" />
         </div>
         <span className="ic-dots" aria-hidden="true" />
         {pr.price && <span className="ic-price" data-slot={sl("price")}><b>{nbUnit(x.t(pr.price))}</b>{pr.mrp && <s>{pr.mrp}</s>}</span>}
@@ -188,6 +190,7 @@ export function ItemCard({ it, x, c, layout, i, cat, n }: { it: AdvItem; x: AdvC
         <div className="ic-foot">
           {pr.price && <span className="ic-price" data-slot={sl("price")}><b>{nbUnit(x.t(pr.price))}</b>{pr.mrp && <s>{pr.mrp}</s>}</span>}
           <span className="ic-acts">
+            <CartAdd x={x} name={it.item.name} price={pr.price} round />
             {ask}
             <a className="ic-more" href={href} onClick={open} aria-label={`${x.ui("Details", "डिटेल")}: ${label}`}><Icon name="arrow-right" /></a>
           </span>

@@ -15,6 +15,7 @@ import type { AdvItem, AdvancedSpec } from "@/lib/site-advanced";
 import type { ProductItem } from "@/lib/types";
 import { EMI_DEFAULTS, emi, emiFrom, evSavings, isEvBusiness, rupees } from "@/lib/emi";
 import { BookTime } from "@/components/site-adv/book-time";
+import { CartAdd } from "@/components/site-adv/cart";
 import { catalogLabel, recipeFor } from "@/lib/site-recipes";
 import { Pic } from "@/components/pic";
 import { Icon, iconFor, type IconName } from "@/components/site-icons";
@@ -589,6 +590,7 @@ function Shop({ c, x, item, items, entry, label, photos, pr, feats, specs, word,
               {it.desc && <p className="pd-desc" data-slot={sl("line")}>{x.t(it.desc)}</p>}
               {wantQty && <Qty v={o.qty} set={o.setQty} x={x} total={o.total} />}
               <Acts x={x} c={c} it={it} cat={cat} link={o.link} label={label} share={`${label} — ${c.name}`} />
+              <CartAdd x={x} name={it.name} price={pr.price} className="pd-cart" />
               <BookBtn x={x} cat={cat} biz={c.name} it={base} kind={item.kind} />
               <MoneyTools it={it} x={x} cat={cat} biz={c.name} />
               <Trust c={c} x={x} />
@@ -629,6 +631,7 @@ function Dish({ c, x, item, items, entry, label, photos, pr, feats, specs, word,
               <PriceBlock pr={pr} x={x} big slot={sl("price")} />
               {wantQty && <Qty v={o.qty} set={o.setQty} x={x} total={o.total} />}
               <Acts x={x} c={c} it={it} cat={cat} link={o.link} label={label} share={`${label} — ${c.name}`} />
+              <CartAdd x={x} name={it.name} price={pr.price} className="pd-cart" />
             </div>
             <div className="pd-dish-pic">
               <Gallery photos={photos} label={label} x={x} aspect="dish" slot={sl("photo")} />

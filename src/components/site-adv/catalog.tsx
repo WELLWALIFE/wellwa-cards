@@ -14,6 +14,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Check, Search, Share2 } from "lucide-react";
 import { Icon } from "@/components/site-icons";
 import { linkHref } from "@/components/link-icon";
+import { CartAdd } from "@/components/site-adv/cart";
 import { Head, Photo, Sec, splitUnit, type AdvCtx, type Offering, type SiteContent, type VariantProps, isShowcase } from "@/components/site-adv/shared";
 
 type Off = NonNullable<SiteContent["offerings"]>;
@@ -73,11 +74,12 @@ function Ask({ it, c, x, kind = "ghost", icon = false, label, className = "" }: 
     : linkHref(x.phone!.type, x.phone!.value);
   const text = label ?? (wa ? x.ui("Ask", "पूछें") : x.ui("Call", "कॉल करें"));
   const cls = icon ? "cz-iconbtn" : kind === "primary" ? "btn-primary cz-sm" : kind === "link" ? "btn-link" : "btn-ghost cz-sm";
-  return (
+  // Modules B: "+ Add" to the order beside the ask, when the owner switched the order cart on (cart.tsx; nothing otherwise).
+  return (<><CartAdd x={x} name={it.name} price={it.price} round={icon} />
     <a href={href} {...(wa ? { target: "_blank", rel: "noreferrer" } : {})} className={`${cls} ${className}`} aria-label={`${text}: ${x.t(it.name)}`} data-slot={wa ? "contact.whatsapp" : "contact.phone"}
       onClick={() => x.track(wa ? "product-ask" : "product-call")}>
       <Icon name={wa ? "whatsapp" : "phone"} size={icon ? 18 : 16} />{!icon && text}
-    </a>
+    </a></>
   );
 }
 
