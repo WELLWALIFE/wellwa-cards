@@ -420,14 +420,17 @@ export async function withBrowserPage<T>(job: (page: import("puppeteer-core").Pa
 }
 
 /** A ready HTML document → A4 PDF (CRM quotations, docs/crm-pro.md 3.10). Same one-at-a-time browser as above. */
-export async function htmlToPdf(html: string): Promise<Buffer | null> {
+/** `sheet` (the brochure / standee, lib/print-kit.ts): the document sets its own page size and margins with @page. */
+export async function htmlToPdf(html: string, sheet?: { format: "A4" | "A5" }): Promise<Buffer | null> {
   return oneAtATime(async () => {
     let page: import("puppeteer-core").Page | null = null;
     try {
       const browser = await browserFor(LIGHT_ARGS);
       page = await browser.newPage();
       await page.setContent(html, { waitUntil: "load", timeout: NAV_MS });
-      const pdf = await page.pdf({ format: "A4", printBackground: true, margin: { top: "14mm", bottom: "14mm", left: "12mm", right: "12mm" } });
+      const pdf = await page.pdf(sheet
+        ? { format: sheet.format, printBackground: true, preferCSSPageSize: true, margin: { top: "0", bottom: "0", left: "0", right: "0" } }
+        : { format: "A4", printBackground: true, margin: { top: "14mm", bottom: "14mm", left: "12mm", right: "12mm" } });
       return Buffer.from(pdf);
     } catch { return null; }
     finally { await page?.close().catch(() => undefined); releaseBrowser(); }
