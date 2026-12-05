@@ -33,6 +33,13 @@ test("sourceOf: share tags, utm, referrer, paid first", () => {
   assert.equal(m.sourceOf({ src: "whatsapp", referrer: "https://www.google.com/" }), "whatsapp");
 });
 
+test("buttonOf: the names the live sites really send", () => {
+  const cases = { "cta-join": "join", "shubhora-join": "join", "popup-join": "join", "site-start": "join", "vcard": "save", "share-whatsapp": "save", "upi-copy": "save",
+    "item-ask-3": "whatsapp", "cat-enquire": "whatsapp", "cr-dock-reach": "whatsapp", "dk-float": "whatsapp", "faq-compose": "whatsapp",
+    "footer-hotline": "call", "contact-number": "call", "ets-loc-mapcard": "directions", "gallery-zoom": "other" };
+  for (const [raw, want] of Object.entries(cases)) assert.equal(m.buttonOf(raw), want, raw);
+});
+
 test("buttonOf: basic page and Premium targets", () => {
   const cases = {
     "site-whatsapp": "whatsapp", whatsapp: "whatsapp", "site-bar-whatsapp": "whatsapp", "adv-sr-talk-wa": "whatsapp", "adv-sr-talk-wa2": "whatsapp",
@@ -42,7 +49,7 @@ test("buttonOf: basic page and Premium targets", () => {
     "adv-book-open": "book", "adv-book-done": "book", "adv-book-wa": "book", "site-hero-book": "book",
     "adv-book-wa-instead": "whatsapp", "adv-book-call-instead": "call", "adv-book-shut": "other",
     "kt-order-wa": "order", "adv-kt-order-wa": "order", "adv-kt-order-call": "call", "adv-kt-float": "order", "site-bulk-quote": "order",
-    "cta-join": "other", vcard: "other", upi: "other", "share-copy": "other", "product:Aura Plus": "other", "": "other",
+    "cta-join": "join", vcard: "save", upi: "save", "share-copy": "save", "product:Aura Plus": "other", "": "other",
   };
   for (const [raw, want] of Object.entries(cases)) assert.equal(m.buttonOf(raw), want, raw);
 });

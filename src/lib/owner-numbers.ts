@@ -15,8 +15,8 @@ export const MAX_DAYS = 31;
 
 export type SourceKey = "google" | "whatsapp" | "instagram" | "facebook" | "ads" | "qr" | "direct";
 export const SOURCES: SourceKey[] = ["google", "whatsapp", "instagram", "facebook", "ads", "qr", "direct"];
-export type ButtonKey = "whatsapp" | "call" | "directions" | "book" | "order" | "other";
-export const BUTTONS: ButtonKey[] = ["whatsapp", "call", "directions", "book", "order", "other"];
+export type ButtonKey = "whatsapp" | "call" | "directions" | "book" | "order" | "save" | "join" | "other";
+export const BUTTONS: ButtonKey[] = ["whatsapp", "call", "directions", "book", "order", "save", "join", "other"];
 
 export const SOURCE_LABEL: Record<SourceKey, { en: string; hi: string; why: { en: string; hi: string } }> = {
   google: { en: "Google", hi: "Google", why: { en: "Found you on Google search or Maps.", hi: "Google search या Maps से आए।" } },
@@ -34,6 +34,8 @@ export const BUTTON_LABEL: Record<ButtonKey, { en: string; hi: string }> = {
   directions: { en: "Directions", hi: "रास्ता (Map)" },
   book: { en: "Book", hi: "Booking" },
   order: { en: "Order", hi: "Order" },
+  save: { en: "Saved contact / shared", hi: "Contact save / share" },
+  join: { en: "Join / sign up", hi: "Join / sign up" },
   other: { en: "Other", hi: "दूसरे बटन" },
 };
 
@@ -86,8 +88,12 @@ export function buttonOf(target: unknown): ButtonKey {
   if (/book-shut/.test(t)) return "other";
   if (/(^|-)(book|booking|appointment|slot|schedule)(-|$)/.test(t)) return "book";
   if (/(^|-)(order|cart|zomato|swiggy|quote)(-|$)|^kt-float$/.test(t)) return /(^|-)(call|phone)(-|$)/.test(t) ? "call" : "order";
-  if (/whatsapp|(^|-)wa\d*(-|$)|(^|-)enquire(-|$)|^sr-float$|^sr-hero-primary$/.test(t)) return "whatsapp";
-  if (/(^|-)(call|phone|tel)(-|$)/.test(t)) return "call";
+  // Seen live 5 Dec 2026: 86% of one owner's taps fell in "Other" — the real names below were not known yet.
+  if (/(^|-)(join|signup|start)(-|$)|^shubhora-(join|more|bar)$|^popup-join$/.test(t)) return "join";
+  if (/^(vcard|share|share-copy|share-whatsapp|product-share|proof-share|contact-copy|upi|upi-copy)$/.test(t)) return "save";
+  if (/whatsapp|(^|-)wa\d*(-|$)|(^|-)(enquire|ask|reach|compose)(-|$)|^ask-|(^|-)float$|^sr-hero-primary$/.test(t)) return "whatsapp";
+  if (/(^|-)(call|phone|tel|hotline|number)(-|$)/.test(t)) return "call";
+  if (/(^|-)map[a-z]*(-|$)/.test(t)) return "directions";
   return "other";
 }
 
