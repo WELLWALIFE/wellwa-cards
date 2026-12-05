@@ -155,13 +155,15 @@ export function HomeActions({ hi, onPoster, posterUrl }: { hi: boolean; onPoster
       <div className="mt-2.5 grid grid-cols-2 gap-2.5">
         {tiles.map((x) => {
           const body = (<>
-            {x.pic
-              ? <span className="relative -mx-3.5 -mt-3.5 mb-1 block h-24 overflow-hidden rounded-t-3xl bg-surface2">
-                  {/* eslint-disable-next-line @next/next/no-img-element -- the owner's own photo / today's poster, any host */}
-                  <img src={x.pic} alt="" loading="lazy" className="h-full w-full object-cover object-top" />
-                  <span className={`absolute bottom-2 left-2 grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br text-white shadow ${x.cls}`}><x.I className="h-4.5 w-4.5" /></span>
-                </span>
-              : <span className={`grid h-11 w-11 place-items-center rounded-2xl bg-gradient-to-br text-white shadow-sm ${x.cls}`}><x.I className="h-5 w-5" /></span>}
+            {/* The owner's picture as a small whole thumbnail beside the icon (seen live 5 Dec 2026: a full-width band cut a text poster
+                in half and the icon sat on its words). */}
+            <span className="flex items-start justify-between gap-2">
+              <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br text-white shadow-sm ${x.cls}`}><x.I className="h-5 w-5" /></span>
+              {x.pic && (
+                // eslint-disable-next-line @next/next/no-img-element -- the owner's own photo / today's poster, any host
+                <img src={x.pic} alt="" loading="lazy" className={`${x.key === "poster" ? "h-[68px] w-[54px]" : "h-[54px] w-[84px]"} shrink-0 rounded-xl border border-border object-cover shadow-sm`} />
+              )}
+            </span>
             <span className="mt-2.5 block text-[15px] font-bold leading-snug">{x.t}</span>
             <span className={`mt-0.5 block text-xs leading-snug ${x.hot ? "font-semibold text-[#16a34a]" : "text-muted"}`}>{x.sub}</span>
           </>);
