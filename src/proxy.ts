@@ -66,7 +66,8 @@ export async function proxy(req: NextRequest) {
   const passThrough = /^\/(c\/|api\/|_next\/|wellwa\/|poster(\/|$)|login|signup|dashboard|cards|settings|leads|ads|analytics|whatsapp|tools|ai|studio|partner|admin|privacy|icon\.svg|favicon\.ico|robots\.txt|sitemap\.xml)/.test(p)
     || /\.[a-z0-9]{2,5}$/i.test(p);
   // "/products" on the owner's domain is that page of the card (each page has its own address for search engines).
-  const page = /^\/[a-z0-9][a-z0-9_-]{0,60}\/?$/i.exec(p) ? p.replace(/\/$/, "") : "";
+  // "/in/<area>" is an area landing page of the card (lib/area-pages.ts); a Hindi area keeps its letters, percent-encoded.
+  const page = /^\/[a-z0-9][a-z0-9_-]{0,60}\/?$/i.exec(p) || /^\/in\/[a-z0-9%][a-z0-9%_-]{0,400}\/?$/i.exec(p) ? p.replace(/\/$/, "") : "";
   url.pathname = passThrough ? p : `/c/${username}${page}`;
   if (passThrough || !got?.own) return NextResponse.rewrite(url);
   // The member's own domain (owner, 23 Oct 2026): the plain address is the WEBSITE on every screen; ?view=card is the card. The

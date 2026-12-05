@@ -7,9 +7,17 @@ import { PLATFORM_HOSTS } from "@/lib/site-url";
 import { cardUrls, searchListed, type Row } from "@/lib/seo-urls";
 import { cities } from "@/lib/directory";
 import { packagesOf, premiumTier } from "@/lib/site-tier";
+import { areaPagesOn, areaUrls } from "@/lib/area-pages";
+import type { Card } from "@/lib/types";
 
 const SITE = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
-const COLS = "username, owner_id, pages:data->pages, site:data->site, about:data->about, language:data->language";
+const COLS0 = "username, owner_id, pages:data->pages, site:data->site, about:data->about, language:data->language";
+// Area landing pages (lib/area-pages.ts, AREA_PAGES=1) need the places, the links and the names as well.
+const COLS: string = areaPagesOn() ? `${COLS0}, seo:data->seo, links:data->links, company:data->company, name:data->name, jobTitle:data->jobTitle` : COLS0;
+/** A Premium website's area pages that have enough to say; none while AREA_PAGES is off. */
+const areaEntries = (home: string, r: Row): MetadataRoute.Sitemap => (areaPagesOn()
+  ? areaUrls(home, { ...(r as unknown as Card), pages: r.pages ?? [], links: (r as { links?: Card["links"] }).links ?? [] }).map((url) => ({ url, lastModified: new Date(), changeFrequency: "weekly" as const, priority: 0.6 }))
+  : []);
 /** Super Admin's Pause lives in its own column; the site object carries it the way the public read does. */
 const withPaused = (r: Row & { site_paused?: boolean }): Row => (r.site_paused === true && r.site ? { ...r, site: { ...r.site, paused: true } } : r);
 
@@ -33,10 +41,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       }
       if (!username) return [];
       const { data } = await sb.from("cards").select(`${COLS}, site_paused`).eq("username", username).eq("active", true).maybeSingle();
-      const row = data ? withPaused(data as Row & { site_paused?: boolean }) : null;
+      const row = data ? withPaused(data as unknown as Row & { site_paused?: boolean }) : null;
       const own = (data as { owner_id?: string } | null)?.owner_id;
       const premium = !!row && premiumTier(row.site, row.username, own ? (await packagesOf([own])).get(own) : null);
-      return row && searchListed(row) && !(await fetchCardExpired(username)) ? cardUrls(`https://${host}`, row, premium) : [];
+      return row && searchListed(row) && !(await fetchCardExpired(username)) ? [...cardUrls(`https://${host}`, row, premium), ...(premium ? areaEntries(`https://${host}`, row) : [])] : [];
     } catch { return []; }
   }
 
@@ -61,7 +69,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       // A card on its own domain is listed in that domain's sitemap, not here (its canonical address is there).
       const elsewhere = new Set(((own ?? []) as { username: string }[]).map((r) => r.username));
       // Standard: home and main pages; Premium: every product and service too (owner, 16 Nov 2026). Package from the profile (lib/site-tier.ts).
-      const all = (data ?? []) as (Row & { site_paused?: boolean; owner_id?: string })[];
+      const all = (data ?? []) as unknown as (Row & { site_paused?: boolean; owner_id?: string })[];
       const pk = await packagesOf(all.map((r) => r.owner_id ?? "")).catch(() => new Map());
       for (const r of all) if (premiumTier(r.site, r.username, pk.get(r.owner_id ?? ""))) premiumNames.add(r.username);
       rows = all.map(withPaused).filter((r) => r.username && !elsewhere.has(r.username) && searchListed(r));
@@ -85,5 +93,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     dir.push({ url: `${SITE}/in/${encodeURIComponent(c.slug)}`, lastModified: new Date(), changeFrequency: "daily" as const, priority: 0.7 });
     for (const k of c.categories) dir.push({ url: `${SITE}/in/${encodeURIComponent(c.slug)}/${encodeURIComponent(k.slug)}`, lastModified: new Date(), changeFrequency: "weekly" as const, priority: 0.6 });
   }
-  return [...staticPages, ...dir, ...rows.flatMap((r) => cardUrls(`${SITE}/c/${r.username}`, r, premiumNames.has(r.username)))];
+  return [...staticPages, ...dir, ...rows.flatMap((r) => [...cardUrls(`${SITE}/c/${r.username}`, r, premiumNames.has(r.username)), ...(premiumNames.has(r.username) ? areaEntries(`${SITE}/c/${r.username}`, r) : [])])];
 }

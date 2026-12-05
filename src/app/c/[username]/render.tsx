@@ -17,6 +17,7 @@ import { lookOf } from "@/lib/looks";
 import { brandForHost } from "@/lib/brand";
 import { PLATFORM_HOSTS, SITE_URL } from "@/lib/site-url";
 import { seoDescription, seoJsonLd, seoKeywords, seoTitle } from "@/lib/seo";
+import { reviewMarkup, reviewStarsOn, type GoogleRating } from "@/lib/review-stars";
 import type { Card, CardBlock, CardPage } from "@/lib/types";
 import { isShubhoraCard } from "../../../../bridge/shubhora-kb.mjs";
 import { recentUpdates } from "@/lib/site-server";
@@ -43,7 +44,7 @@ const withLists = (b: CardBlock): CardBlock => {
 
 // With a real database connected, the cloud is the only source of truth — a
 // card that was deleted must 404, not silently fall back to built-in demo data.
-async function loadCard(username: string) {
+export async function loadCard(username: string) {
   const cloud = await fetchCloudCard(username);
   const raw = cloud ?? (getPublicSupabase() ? null : getCardByUsername(username));
   // The stored JSON is read as it is: a row saved half-way (no pages, a page with no blocks, no links) must still open,
@@ -72,15 +73,15 @@ const pageOf = (card: Card, slug?: string | null): CardPage | null =>
 
 /** Where this card lives: the canonical origin+path of its home, and the base for page links on this host. */
 /** The owner's id (service read; a failed lookup is null). */
-async function ownerIdOf(username: string): Promise<string | null> {
+export async function ownerIdOf(username: string): Promise<string | null> {
   try { return (await restAsService<{ owner_id: string }[]>(`cards?username=eq.${encodeURIComponent(username)}&select=owner_id&limit=1`)).data?.[0]?.owner_id ?? null; } catch { return null; }
 }
 /** Premium features for this website (on Google and the AI search engines, installable as an app): the owner's package, lib/site-tier.ts. */
-async function premiumOf(username: string, site: unknown): Promise<boolean> {
+export async function premiumOf(username: string, site: unknown): Promise<boolean> {
   return premiumTier(site, username, await packageOf(await ownerIdOf(username)).catch(() => null));
 }
 
-async function addresses(card: Card) {
+export async function addresses(card: Card) {
   const host = ((await headers()).get("host") ?? "").toLowerCase().split(":")[0];
   const onPlatform = !host || PLATFORM_HOSTS.has(host) || host.startsWith("localhost") || host === "127.0.0.1";
   const [brand, own] = await Promise.all([brandForHost(host), fetchCardDomain(card.username)]);
@@ -155,7 +156,7 @@ export async function cardMetadata(username: string, slug?: string | null): Prom
   };
 }
 
-export async function CardPageView({ username, slug, viewParam }: { username: string; slug?: string | null; viewParam?: string }) {
+export async function CardPageView({ username, slug, viewParam, googleShown }: { username: string; slug?: string | null; viewParam?: string; /** The page shows the Google rating (an area page, lib/area-pages.ts): its stars may then carry it. */ googleShown?: GoogleRating | null }) {
   const stored0 = await loadCard(username);
   if (!stored0) {
     const alt = await findCardByLooseLink(username);
@@ -278,7 +279,7 @@ export async function CardPageView({ username, slug, viewParam }: { username: st
     : product
       ? { ...card, botPersona: undefined, botKnowledge: undefined, botFollow: undefined, botRules: undefined, pages: [...card.pages, page!] }
       : { ...card, botPersona: undefined, botKnowledge: undefined, botFollow: undefined, botRules: undefined };
-  const ld = <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(seoJsonLd(card, { url: product ? `${home}/${product.slug}` : urlFor(home, card, page), homeUrl: home, page, product: product?.item })).replace(/</g, "\\u003c") }} />;
+  const ld = <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(seoJsonLd(card, { url: product ? `${home}/${product.slug}` : urlFor(home, card, page), homeUrl: home, page, product: product?.item, stars: reviewStarsOn() ? reviewMarkup(card, { google: googleShown, googleShown: !!googleShown }) : null })).replace(/</g, "\\u003c") }} />;
   // "updates" is the website's own page (recent posters), not one of the card's pages.
   const initialPage = page?.slug ?? (slug === "updates" ? "updates" : undefined);
   // A product page only exists on the website; a phone visitor is shown the products page of the card.

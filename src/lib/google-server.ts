@@ -247,7 +247,12 @@ export async function profilePhotoCount(token: string, locationName: string): Pr
   const r = await gget<{ totalMediaItemCount?: number; mediaItems?: unknown[] }>(`${V4}/${locationName}/media?pageSize=1`, token);
   return r.totalMediaItemCount ?? r.mediaItems?.length ?? 0;
 }
-export const addProfilePhoto = (token: string, locationName: string, sourceUrl: string) =>
+/** The profile's newest photos (at most `n`, 10 by default) with Google's public picture address, for "Sync from Google". */
+export async function listPhotos(token: string, locationName: string, n = 10): Promise<{ id: string; url: string }[]> {
+  const r = await gget<{ mediaItems?: { name: string; mediaFormat?: string; googleUrl?: string }[] }>(`${V4}/${locationName}/media?pageSize=${Math.min(25, Math.max(1, n * 2))}`, token);
+  return (r.mediaItems ?? []).filter((m) => m.mediaFormat === "PHOTO" && m.googleUrl && /^https:\/\//.test(m.googleUrl)).slice(0, n).map((m) => ({ id: m.name, url: m.googleUrl! }));
+}
+export const addProfilePhoto =(token: string, locationName: string, sourceUrl: string) =>
   gsend(`${V4}/${locationName}/media`, token, "POST", { mediaFormat: "PHOTO", locationAssociation: { category: "ADDITIONAL" }, sourceUrl });
 
 export const replyReview = (token: string, reviewName: string, comment: string) => gsend(`${V4}/${reviewName}/reply`, token, "PUT", { comment: comment.slice(0, 4000) });

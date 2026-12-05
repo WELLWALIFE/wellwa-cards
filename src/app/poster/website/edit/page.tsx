@@ -43,6 +43,7 @@ import { homeSections, sectionLabel, trustFacts, isEmptyBlock } from "@/lib/site
 import { photoSlotTarget, textSlotTarget } from "@/lib/slot-target";
 import { draftAct, draftBarRows, draftsPatch } from "@/lib/site-drafts";
 import { BookingHours } from "@/components/poster/booking-hours";
+import { GoogleSync } from "@/components/poster/google-sync";
 import { KitSections } from "@/components/poster/kit-sections";
 import { slotDef } from "@/lib/site-slots";
 import { SLOT_AI_QUICK } from "@/lib/slot-ai";
@@ -1703,6 +1704,8 @@ export default function WebsiteEditPage() {
           })}
           {/* The owner's own booking hours (components/poster/booking-hours.tsx): through set(), so Undo / Draft / Save work as always. */}
           {rtab === "settings" && <BookingHours hi={hi} value={site.booking} onChange={(booking) => set({ booking })} />}
+          {/* Sync from Google (components/poster/google-sync.tsx): shows what would change and saves only on the owner's yes. */}
+          {rtab === "settings" && <GoogleSync hi={hi} card={card} onChanged={(c) => setCard((cur) => (cur ? keepTouched(c, cur, touched.current) : c))} />}
         </div>}
       </>)}
       {/* The open part's name and what it changes; Back is on the top bar (final review: no second Back, no "Website only" tag). */}

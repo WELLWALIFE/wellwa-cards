@@ -187,7 +187,7 @@ export function cardPin(card: Card): { lat: number; lng: number } | null {
 }
 
 /** Structured data Google reads for local results: the business, its catalogue, FAQ and the page path. */
-export function seoJsonLd(card: Card, opts: { url: string; homeUrl: string; page?: CardPage | null; product?: ProductItem | null }) {
+export function seoJsonLd(card: Card, opts: { url: string; homeUrl: string; page?: CardPage | null; product?: ProductItem | null; /** Review stars (lib/review-stars.ts reviewMarkup): only real reviews the page shows. */ stars?: Record<string, unknown> | null }) {
   const f = seoFacts(card);
   const sameAs = card.links.filter((l) => ["instagram", "facebook", "linkedin", "youtube", "website"].includes(l.type)).map((l) => l.value).filter((v) => /^https?:\/\//.test(v));
   // A shop or firm (has a company name or a business type) is a LocalBusiness; a lone professional is a Person.
@@ -239,6 +239,7 @@ export function seoJsonLd(card: Card, opts: { url: string; homeUrl: string; page
     ...(isBusiness && catalogue.length ? { hasOfferCatalog: { "@type": "OfferCatalog", name: `${f.business} — products and services`, itemListElement: catalogue } } : {}),
     ...(isBusiness && f.person && f.person.toLowerCase() !== f.business.toLowerCase() ? { founder: { "@type": "Person", name: f.person, ...(card.jobTitle ? { jobTitle: card.jobTitle } : {}), ...(web(card.avatarUrl) ? { image: web(card.avatarUrl) } : {}) } } : {}),
     ...(!isBusiness && card.jobTitle ? { jobTitle: card.jobTitle } : {}),
+    ...(isBusiness && opts.stars ? opts.stars : {}),
   };
   const graph: Record<string, unknown>[] = [business, { "@type": "WebSite", "@id": `${opts.homeUrl}#website`, url: opts.homeUrl, name: f.business, inLanguage: card.language || "en-IN" }];
   const faqPage = opts.page ?? card.pages[0];
