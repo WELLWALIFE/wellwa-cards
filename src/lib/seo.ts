@@ -69,11 +69,16 @@ export function seoKeywords(card: Card): string[] {
   return list(out).slice(0, 40);
 }
 
+/** A "How we work" steps block, and a numbered step ("1. Explore the collection"): how to buy, not something the business sells. Not an
+ *  offer for search, the catalogue (schema) or the printed brochure (seen live 5 Dec 2026: steps printed and told to Google as services). */
+export const isStepsBlock = (title: unknown) => /how we work|how it works|process|steps|कैसे/i.test(String(title ?? ""));
+export const isStepItem = (name: unknown) => /^\s*\d+\s*[.)-]/.test(String(name ?? ""));
+
 /** Service and product names, for keywords and the catalogue. */
 export function offerings(card: Card): string[] {
   return list([
     // A "How we work" steps block is not something a customer searches for.
-    ...find(card, "services").filter((b) => !/how we work|process|steps|कैसे/i.test(b.title ?? "")).flatMap((b) => b.items.map((i) => i.name)).filter((n) => !/^\s*\d+\s*[.)-]/.test(n)),
+    ...find(card, "services").filter((b) => !isStepsBlock(b.title)).flatMap((b) => b.items.map((i) => i.name)).filter((n) => !isStepItem(n)),
     ...find(card, "product").flatMap((b) => b.items.map((i) => i.name)),
   ]);
 }
@@ -202,7 +207,7 @@ export function seoJsonLd(card: Card, opts: { url: string; homeUrl: string; page
       "@type": "Offer", itemOffered: { "@type": "Product", name: p.name, ...(p.desc ? { description: cut(clean(p.desc), 200) } : {}), ...(web(p.images?.[0] || p.imageUrl) ? { image: web(p.images?.[0] || p.imageUrl) } : {}) },
       ...(price(p.price) ? { price: price(p.price), priceCurrency: "INR" } : {}),
     })),
-    ...find(card, "services").flatMap((b) => b.items).slice(0, 30).map((s) => ({
+    ...find(card, "services").filter((b) => !isStepsBlock(b.title)).flatMap((b) => b.items).filter((s) => !isStepItem(s.name)).slice(0, 30).map((s) => ({
       "@type": "Offer", itemOffered: { "@type": "Service", name: s.name, ...(s.desc ? { description: cut(clean(s.desc), 200) } : {}) },
     })),
   ];

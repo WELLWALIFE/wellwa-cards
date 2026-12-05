@@ -65,3 +65,12 @@ test("standee: the scan line follows the trade and the card's language, the What
   const none = P.standeeHtml(P.printFacts(card({ links: [] }), URL_), "q");
   assert.doesNotMatch(none, /WhatsApp/);
 });
+
+test("steps and sample products are not printed as offers (seen live: '1. Explore the collection')", () => {
+  const f = P.printFacts(card({ pages: [{ id: "p", slug: "home", label: "Home", blocks: [
+    { id: "x", kind: "product", title: "Sarees", items: [{ name: "Silk saree", price: "₹2499" }, { name: "Sample saree", price: "", sample: true }] },
+    { id: "s", kind: "services", title: "Services", items: [{ name: "Tailoring", desc: "" }, { name: "1. Explore the collection", desc: "" }, { name: "2) Pick", desc: "" }] },
+    { id: "w", kind: "services", title: "How we work", items: [{ name: "Visit the shop", desc: "" }] },
+  ] }] }), URL_);
+  assert.deepEqual(f.items.map((i) => i.name), ["Silk saree", "Tailoring"]);
+});

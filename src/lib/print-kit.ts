@@ -5,6 +5,7 @@
 //
 // Pure (no fetch, no env): the route (app/api/site/print-kit) loads the card, makes the QR and renders; the tests read this.
 import type { Card, CardBlock } from "@/lib/types";
+import { isStepItem, isStepsBlock } from "@/lib/seo";
 
 export type PrintKind = "brochure" | "standee";
 export type StandeeSize = "a5" | "a4";
@@ -41,11 +42,11 @@ export function printFacts(card: Card, url: string): PrintFacts {
   const items: PrintItem[] = [];
   for (const b of blocks) {
     if (b.kind !== "product" || !Array.isArray(b.items)) continue;
-    for (const p of b.items) if (p && str(p.name)) items.push({ name: str(p.name), price: str(p.price), mrp: str(p.mrp), desc: str(p.desc), photo: printablePic(p.images?.[0] ?? p.imageUrl) });
+    for (const p of b.items) if (p && str(p.name) && !p.sample) items.push({ name: str(p.name), price: str(p.price), mrp: str(p.mrp), desc: str(p.desc), photo: printablePic(p.images?.[0] ?? p.imageUrl) });
   }
   for (const b of blocks) {
-    if (b.kind !== "services" || !Array.isArray(b.items)) continue;
-    for (const s of b.items) if (s && str(s.name)) items.push({ name: str(s.name), price: "", mrp: "", desc: str(s.desc), photo: printablePic(s.imageUrl) });
+    if (b.kind !== "services" || !Array.isArray(b.items) || isStepsBlock(b.title)) continue;
+    for (const s of b.items) if (s && str(s.name) && !isStepItem(s.name)) items.push({ name: str(s.name), price: "", mrp: "", desc: str(s.desc), photo: printablePic(s.imageUrl) });
   }
   const seen = new Set<string>();
   const top = items.filter((i) => { const k = i.name.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 6);
