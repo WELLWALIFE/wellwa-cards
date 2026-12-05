@@ -29,6 +29,7 @@ import { addonOn } from "@/lib/addons-server";
 import { publicCatalogFor, publicRateFor } from "@/lib/jewellery-server";
 import { packageOf, premiumTier } from "@/lib/site-tier";
 import { withQuality } from "@/lib/site-quality";
+import { legalPagesOn } from "@/lib/site-legal";
 import { hasShubhoraPage, isShubhoraSellerCard, sellerDrawsPremium, shubhoraPage, withoutFreeCard, withoutShubhoraLeaks } from "@/lib/shubhora-page";
 
 // The list each block kind is drawn from: an old or half-saved block without it would throw on `.map` in the renderers.
@@ -43,7 +44,7 @@ const withLists = (b: CardBlock): CardBlock => {
 
 // With a real database connected, the cloud is the only source of truth — a
 // card that was deleted must 404, not silently fall back to built-in demo data.
-async function loadCard(username: string) {
+export async function loadCard(username: string) {
   const cloud = await fetchCloudCard(username);
   const raw = cloud ?? (getPublicSupabase() ? null : getCardByUsername(username));
   // The stored JSON is read as it is: a row saved half-way (no pages, a page with no blocks, no links) must still open,
@@ -80,7 +81,7 @@ async function premiumOf(username: string, site: unknown): Promise<boolean> {
   return premiumTier(site, username, await packageOf(await ownerIdOf(username)).catch(() => null));
 }
 
-async function addresses(card: Card) {
+export async function addresses(card: Card) {
   const host = ((await headers()).get("host") ?? "").toLowerCase().split(":")[0];
   const onPlatform = !host || PLATFORM_HOSTS.has(host) || host.startsWith("localhost") || host === "127.0.0.1";
   const [brand, own] = await Promise.all([brandForHost(host), fetchCardDomain(card.username)]);
@@ -184,7 +185,7 @@ export async function CardPageView({ username, slug, viewParam }: { username: st
   const jewelRate = await (async () => {
     try { return jewelCard && ownerId && (await addonOn(ownerId, "jewellery")) ? await publicRateFor(ownerId) : null; } catch { return null; }
   })();
-  const stored1: Card = stored0.site ? { ...stored0, site: { ...stored0.site, staffLogin: ordersOn, premiumOn: appOn } as Card["site"] } : stored0;
+  const stored1: Card = stored0.site ? { ...stored0, site: { ...stored0.site, staffLogin: ordersOn, premiumOn: appOn, legalOn: legalPagesOn() } as Card["site"] } : stored0;
   const jewelCatalog = await (async () => {
     try { return jewelCard && ownerId && (await addonOn(ownerId, "jewellery")) ? await publicCatalogFor(ownerId, 12) : null; } catch { return null; }
   })();

@@ -26,6 +26,7 @@ import { linkHref } from "@/components/link-icon";
 import { cleanPoints } from "@/lib/site-points";
 import { cleanBannerPhoto } from "@/lib/site-quality";
 import { partAttr } from "@/lib/design-parts";
+import { SiteLegalLinks } from "@/components/site-legal-links";
 
 /** The spec of the Kitchen design (the fixed template "<group>-kitchen": sweets-kitchen, dining-kitchen). */
 export const isKitchen = (spec: AdvancedSpec): boolean => typeof spec.seed === "string" && /\|fix:[a-z]+-kitchen\b/.test(spec.seed);
@@ -132,6 +133,7 @@ function Footer({ s }: { s: S }) {
         <nav className="kt-ft-nav">{x.pages.list.map((e) => <a key={e.slug} href={e.href} onClick={go(e.slug)}>{e.role === "home" ? x.ui("Home", "होम") : e.owner ? x.t(e.label) : e.label}</a>)}</nav>
       </div>
       <div className="kt-wrap kt-ft-bottom">© {new Date().getFullYear()} {x.t(c.name)}{card.seo?.city ? ` · ${x.t(card.seo.city)}` : ""}</div>
+      <SiteLegalLinks card={card} href={x.hrefFor} ui={x.ui} gst className="kt-wrap" />
     </footer>
   );
 }

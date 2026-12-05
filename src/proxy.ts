@@ -63,7 +63,9 @@ export async function proxy(req: NextRequest) {
   // On a member's own address only the card and the app itself exist. Any
   // other path (a link a bot or a customer typed, an old page, a typo) shows
   // the card — never the platform's marketing pages, 404 page or their OG tags.
-  const passThrough = /^\/(c\/|api\/|_next\/|wellwa\/|poster(\/|$)|login|signup|dashboard|cards|settings|leads|ads|analytics|whatsapp|tools|ai|studio|partner|admin|privacy|icon\.svg|favicon\.ico|robots\.txt|sitemap\.xml)/.test(p)
+  // With SITE_LEGAL=1 the business's own policy pages (lib/site-legal.ts): /privacy on its address is ITS policy, not the platform's.
+  const legalHere = process.env.SITE_LEGAL === "1" && /^\/(privacy|terms|refund)\/?$/.test(p);
+  const passThrough = !legalHere && /^\/(c\/|api\/|_next\/|wellwa\/|poster(\/|$)|login|signup|dashboard|cards|settings|leads|ads|analytics|whatsapp|tools|ai|studio|partner|admin|privacy|icon\.svg|favicon\.ico|robots\.txt|sitemap\.xml)/.test(p)
     || /\.[a-z0-9]{2,5}$/i.test(p);
   // "/products" on the owner's domain is that page of the card (each page has its own address for search engines).
   const page = /^\/[a-z0-9][a-z0-9_-]{0,60}\/?$/i.exec(p) ? p.replace(/\/$/, "") : "";
