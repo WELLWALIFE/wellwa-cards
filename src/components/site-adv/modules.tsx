@@ -17,6 +17,7 @@ import { Sec } from "@/components/site-adv/shared";
 import { BookTime } from "@/components/site-adv/book-time";
 import { CART_CSS } from "@/components/site-adv/cart";
 import { DRAFT_WHOLE_CSS } from "@/components/site-adv/draft-host";
+import { BATCHES_CSS, BatchesSection } from "@/components/site-adv/mod-batches";
 import { attribution } from "@/lib/track";
 import { budgetChips, cardItems, mobileOf, moduleLive, modulesOf, packagesOf, quoteMissing, quoteText, type QuoteForm, type SiteModules } from "@/lib/site-modules";
 
@@ -29,16 +30,18 @@ type ModContent = { name: string; offerings?: { items: { name: string }[] } };
 /** Is anything of modules B on for this card? (decides whether their CSS is added at all) */
 export const hasModules = (card: Card): boolean => {
   const m = modulesOf(card);
+  if (moduleLive(m, "batches")) return true;
   return !!(m.cart?.on || m.quote?.on || moduleLive(m, "packages") || moduleLive(m, "team"));
 };
 /** The CSS of modules B: "" for a website that has none on. */
-export const modulesCss = (card: Card): string => (hasModules(card) ? `${CART_CSS}${DRAFT_WHOLE_CSS}${MODULES_CSS}` : "");
+export const modulesCss = (card: Card): string => (hasModules(card) ? `${CART_CSS}${DRAFT_WHOLE_CSS}${MODULES_CSS}${BATCHES_CSS}` : "");
 
 /** The home page's module sections (packages, team, quote), after `children` (the drafted sections a whole-page design is handed). */
 export function ModuleSections({ c, x, whole = false, children }: { c: ModContent; x: ModCtx; whole?: boolean; children?: ReactNode }) {
   const m: SiteModules = modulesOf(x.card);
   const parts = [
     moduleLive(m, "packages") && <Packages key="p" c={c} x={x} names={m.packages!.items} />,
+    moduleLive(m, "batches") && <BatchesSection key="b" c={c} x={x} rows={m.batches!.rows} />,
     moduleLive(m, "team") && <Team key="t" x={x} people={m.team!.people} />,
     m.quote?.on && <Quote key="q" c={c} x={x} />,
   ].filter(Boolean);

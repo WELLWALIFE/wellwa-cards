@@ -40,6 +40,8 @@ type Shop = {
   /** Modules B (round 7, lib/site-modules.ts) switched on as the owner would in the editor: the order cart, the quote form, the first
    *  `packages` items as packages, a team of `team` TEST people (the first with a trade photo, the rest initials). */
   modules?: { cart?: boolean; quote?: boolean; packages?: number; team?: number };
+  /** Modules C — batches / timetable (lib/module-batches.ts): the TEST batches of the shop's language, typed as an owner would. */
+  batches?: boolean;
 };
 
 const SHOPS: Shop[] = [
@@ -109,7 +111,27 @@ const SHOPS: Shop[] = [
   { id: "mod-travel", name: "TEST Yatra Tours (packages, quote)", trade: "travel", family: "Services", lang: "en", design: "fix:travel-desk", hard: ["finished design", "packages", "quote"], products: 5, reviews: 2, modules: { packages: 4, quote: true } },
   { id: "mod-team-clinic", name: "TEST Care Clinic (team, packages)", trade: "doctor", family: "Clinic & care", lang: "en", design: "fix:clinic-care", hard: ["finished design", "team", "packages"], products: 5, reviews: 3, person: "Dr. Test Verma", modules: { team: 4, packages: 2 } },
   { id: "mod-team-coaching", name: "TEST ज्ञान कोचिंग (टीम, कोटेशन)", trade: "coaching", family: "Learning", lang: "hi", design: "premium", hard: ["Hindi", "team", "quote"], products: 5, reviews: 3, modules: { team: 3, quote: true } },
+  // Modules C — batches / timetable: a coaching on a whole-page design (English), a yoga centre on a Premium page (Hindi days and times).
+  { id: "mod-batches-coaching", name: "TEST Bright Minds Academy (batches)", trade: "coaching", family: "Learning", lang: "en", design: "fix:coaching-campus", hard: ["finished design", "batches"], products: 5, reviews: 3, batches: true },
+  { id: "mod-batches-yoga", name: "TEST शांति योग केंद्र (बैच)", trade: "gym", family: "Learning", lang: "hi", design: "premium", hard: ["Hindi", "batches"], products: 4, reviews: 2, batches: true },
 ];
+
+/** Modules C: TEST batches as an owner would type them — days as free text (ranges, lists, Hindi), times as said, seats only on some. */
+const BENCH_BATCHES: Record<"en" | "hi", Record<string, unknown>[]> = {
+  en: [
+    { name: "TEST Class 10 Maths", days: "Mon, Wed, Fri", time: "4:00 – 5:30 pm", seats: "6", fee: "₹1,800 / month" },
+    { name: "TEST JEE Morning", days: "Mon–Sat", time: "6:30 – 8:30 am", seats: "0", fee: "₹4,500 / month" },
+    { name: "TEST Class 12 Physics", days: "Tue, Thu, Sat", time: "5:30 – 7:00 pm", fee: "₹2,200 / month" },
+    { name: "TEST Sunday Test Series", days: "Sunday", time: "10 am – 1 pm", seats: "12", fee: "₹500 / month" },
+    { name: "TEST Spoken English", days: "", time: "", fee: "₹1,200 / month" },
+  ],
+  hi: [
+    { name: "TEST सुबह का योग", days: "सोम-शनि", time: "सुबह 6 – 7 बजे", seats: "८", fee: "₹1,000 / महीना" },
+    { name: "TEST पावर योग", days: "मंगल, गुरु, शनि", time: "शाम 6:30 बजे", fee: "₹1,500 / महीना" },
+    { name: "TEST महिलाओं का बैच", days: "सोमवार से शुक्रवार तक", time: "दोपहर 11 बजे", seats: "0", fee: "₹1,200 / महीना" },
+    { name: "TEST वीकेंड ध्यान", days: "शनिवार, रविवार", time: "सुबह 7:30 बजे" },
+  ],
+};
 
 type Sample = { products?: { name: string; price?: string; mrp?: string; features?: string[]; photo?: string; category?: string }[] };
 const data = tplData as unknown as { photos: Record<string, string[]>; samples: Record<string, Sample> };
@@ -201,6 +223,12 @@ function build(s: Shop): Card {
     });
     if (!modules) throw new Error(`${s.id}: modules came out empty`);
     if (m.packages && !modules.packages?.items.length) throw new Error(`${s.id}: no item of the card to show as a package`);
+    card.site = { ...card.site!, modules } as Card["site"];
+  }
+  // Modules C — batches, through cleanModules as api/site/status does (beside any modules B the shop has).
+  if (s.batches) {
+    const modules = cleanModules({ ...(card.site?.modules ?? {}), batches: { on: true, rows: BENCH_BATCHES[lang] } });
+    if (modules?.batches?.rows.length !== BENCH_BATCHES[lang].length) throw new Error(`${s.id}: a TEST batch was lost in cleaning`);
     card.site = { ...card.site!, modules } as Card["site"];
   }
   return card;
