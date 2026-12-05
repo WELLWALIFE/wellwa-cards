@@ -22,18 +22,22 @@ function dayLabel(d: string, hi: boolean) {
 
 export function NextPosts({ profileId, name, hi }: { profileId?: string; name?: string; hi: boolean }) {
   const [rows, setRows] = useState<Entry[] | null>(null);
+  // The posters already made for those days (the calendar API's `posters`): shown beside the idea, so the list is pictures, not icons.
+  const [pics, setPics] = useState<Record<string, string>>({});
   useEffect(() => {
     if (!profileId) return;
     let live = true;
     (async () => {
       const today = istDay(0), m = monthOf(today);
+      const seen: Record<string, string> = {};
       const get = async (month: string) => {
-        const r = await api<{ entries?: Entry[] }>(`/api/poster/calendar?profile=${profileId}&month=${month}`).catch(() => null);
+        const r = await api<{ entries?: Entry[]; posters?: { for_date: string; url: string }[] }>(`/api/poster/calendar?profile=${profileId}&month=${month}`).catch(() => null);
+        for (const p of (r?.ok ? r.data.posters ?? [] : [])) if (p.url) seen[p.for_date] = p.url;
         return r?.ok ? r.data.entries ?? [] : [];
       };
       let list = (await get(m)).filter((e) => e.for_date >= today && e.kind !== "skip");
       if (list.length < 4 && monthOf(istDay(10)) !== m) list = list.concat((await get(nextMonth(m))).filter((e) => e.kind !== "skip"));
-      if (live) setRows(list.slice(0, 4));
+      if (live) { setRows(list.slice(0, 4)); setPics(seen); }
     })();
     return () => { live = false; };
   }, [profileId]);
@@ -65,7 +69,10 @@ export function NextPosts({ profileId, name, hi }: { profileId?: string; name?: 
             <li key={e.for_date}>
               <Link href="/poster/calendar" className="flex items-center gap-3 px-4 py-2.5">
                 <span className="w-16 shrink-0 text-xs font-semibold text-muted">{dayLabel(e.for_date, hi)}</span>
-                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-surface2 text-base" aria-hidden="true">{k.icon}</span>
+                {pics[e.for_date]
+                  // eslint-disable-next-line @next/next/no-img-element -- the owner's own poster
+                  ? <img src={pics[e.for_date]} alt="" loading="lazy" className="h-14 w-11 shrink-0 rounded-lg object-cover object-top shadow-sm" />
+                  : <span className="grid h-14 w-11 shrink-0 place-items-center rounded-lg bg-surface2 text-lg" aria-hidden="true">{k.icon}</span>}
                 <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{line}</span><span className="block text-[11px] text-muted">{hi ? k.hi : k.en}</span></span>
                 <ChevronRight className="h-4 w-4 shrink-0 text-faint" />
               </Link>

@@ -20,24 +20,49 @@ function greeting(hi: boolean): string {
   return hi ? "शुभ संध्या" : "Good evening";
 }
 
-/** The owner's website link and how many times it was opened — read once, shared by the header and the tiles. */
+/** Visits from the page's own event log (card_events: one "view" row per page a visitor opens, one "click" per button they tap — the
+ *  owner may read their own rows). Today counts from midnight India time. Null when it cannot be read: the line is then left out. */
+type Visits = { today: number; week: number; taps: number };
+async function readVisits(username: string): Promise<Visits | null> {
+  const sb = getBrowserSupabase();
+  if (!sb || !username) return null;
+  const ist = new Date(Date.now() + 5.5 * 3600e3);
+  const midnight = new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate()) - 5.5 * 3600e3).toISOString();
+  const weekAgo = new Date(Date.now() - 7 * 86400e3).toISOString();
+  const count = async (kind: string, since: string) => {
+    const r = await sb.from("card_events").select("id", { count: "exact", head: true }).eq("username", username).eq("kind", kind).gte("created_at", since);
+    if (r.error) throw r.error;
+    return r.count ?? 0;
+  };
+  try {
+    const [today, week, taps] = await Promise.all([count("view", midnight), count("view", weekAgo), count("click", weekAgo)]);
+    return { today, week, taps };
+  } catch { return null; }
+}
+
+/** The owner's website link, how many times it was opened, the week's visits and its cover photo — read once, shared by the header and the tiles. */
+const myLinkStore: { v: { link: string; views: number | null; visits: Visits | null; cover: string } | null; p: Promise<void> | null } = { v: null, p: null };
 function useMyLink() {
-  const [link, setLink] = useState("");
-  const [views, setViews] = useState<number | null>(null);
+  const [s, setS] = useState(myLinkStore.v ?? { link: "", views: null, visits: null, cover: "" });
   useEffect(() => {
-    // The owner's own domain when it is connected (owner, 24 Oct 2026: "apna domain le rakha hai to Shubhora wala link kyon?"); else the Shubhora link.
-    fetchMyCards().then(async (cards) => {
-      const c = cards[0];
+    let live = true;
+    myLinkStore.p ??= (async () => {
+      // The owner's own domain when it is connected (owner, 24 Oct 2026: "apna domain le rakha hai to Shubhora wala link kyon?"); else the Shubhora link.
+      const c = (await fetchMyCards().catch(() => []))[0];
       if (!c) return;
       // The card keeps a copy of its live domain (customDomain, set when the domain goes live): shown at once, then confirmed below.
       const own = (c.customDomain ?? "").trim();
-      setLink(own ? own.replace(/^https?:\/\//, "").replace(/\/$/, "") : `${SITE_HOST}/c/${c.username}`);
-      setViews(typeof c.views === "number" ? c.views : null);
-      const d = await fetchCardDomain(c.id).catch(() => null);
-      if (d?.verified && d.domain) setLink(d.domain.replace(/^https?:\/\//, "").replace(/\/$/, ""));
-    }).catch(() => undefined);
+      const cover = c.site?.hero?.imageUrl || c.coverUrl || "";
+      myLinkStore.v = { link: own ? own.replace(/^https?:\/\//, "").replace(/\/$/, "") : `${SITE_HOST}/c/${c.username}`, views: typeof c.views === "number" ? c.views : null, visits: null, cover };
+      const [d, visits] = await Promise.all([fetchCardDomain(c.id).catch(() => null), readVisits(c.username)]);
+      myLinkStore.v = { ...myLinkStore.v, visits, ...(d?.verified && d.domain ? { link: d.domain.replace(/^https?:\/\//, "").replace(/\/$/, "") } : {}) };
+    })().catch(() => undefined);
+    // The first answer (link, all-time count) is shown at once; the week's numbers follow.
+    const tick = setInterval(() => { if (live && myLinkStore.v) setS(myLinkStore.v); }, 300);
+    myLinkStore.p.finally(() => { if (live && myLinkStore.v) setS(myLinkStore.v); clearInterval(tick); });
+    return () => { live = false; clearInterval(tick); };
   }, []);
-  return { link, views };
+  return s;
 }
 
 /** Home, top (redesigned 1 Dec 2026 — owner: "ye link kiska hai, sath me view diya hai lekin ye zero hi rahta hai … home ko redesign
@@ -45,7 +70,7 @@ function useMyLink() {
  *  a named card: what the link is, that it is live, how many people opened it (the real count), and the three things done with a link. */
 export function HomeHeader({ name, hi }: { name: string; hi: boolean }) {
   const T = (en: string, h: string) => (hi ? h : en);
-  const { link, views } = useMyLink();
+  const { link, views, visits } = useMyLink();
   const [copied, setCopied] = useState(false);
   // The person is greeted by their own name; the profile's name is the business's ("Test Dairy Agency" read "Good evening, Test" —
   // seen live, 11 Nov 2026) and is only the fallback.
@@ -79,6 +104,21 @@ export function HomeHeader({ name, hi }: { name: string; hi: boolean }) {
                 {views > 0 ? T(`Opened ${views.toLocaleString("en-IN")} ${views === 1 ? "time" : "times"} so far`, `अब तक ${views.toLocaleString("en-IN")} बार खोली गई`) : T("Not opened yet — share the link to get your first visitors", "अभी किसी ने नहीं खोली — link भेजें, पहले ग्राहक आएँगे")}
               </p>
             )}
+            {/* The week in three numbers (Scalio shows none; review 1 Dec 2026): visitors today, this week, and the buttons they tapped. */}
+            {visits && (visits.week > 0 || visits.taps > 0) && (
+              <div className="mt-2.5 grid grid-cols-3 gap-2 text-center">
+                {[
+                  { n: visits.today, t: T("visits today", "आज visits") },
+                  { n: visits.week, t: T("this week", "इस हफ़्ते") },
+                  { n: visits.taps, t: T("button taps", "बटन tap") },
+                ].map((x) => (
+                  <div key={x.t} className="rounded-xl bg-white/12 px-1 py-1.5">
+                    <p className="text-lg font-extrabold leading-none">{x.n.toLocaleString("en-IN")}</p>
+                    <p className="mt-1 text-[11px] font-semibold leading-tight text-white/85">{x.t}</p>
+                  </div>
+                ))}
+              </div>
+            )}
             <div className="mt-3 grid grid-cols-3 gap-2">
               <a href={share} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-white px-2 text-sm font-bold text-[#128c4a]"><MessageCircle className="h-4 w-4" /> {T("Share", "भेजें")}</a>
               <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(`https://${link}`); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* the link is above to copy by hand */ } }}
@@ -96,15 +136,17 @@ export function HomeHeader({ name, hi }: { name: string; hi: boolean }) {
 
 /** "What do you want to do today?" — four big doors, each saying what is waiting behind it (the competitor's home has four picture
  *  tiles; ours carry the day's real numbers). */
-export function HomeActions({ hi, onPoster }: { hi: boolean; onPoster?: () => void }) {
+export function HomeActions({ hi, onPoster, posterUrl }: { hi: boolean; onPoster?: () => void; /** Today's poster: the poster door shows it. */ posterUrl?: string }) {
   const T = (en: string, h: string) => (hi ? h : en);
+  // The owner's own pictures on the doors (Scalio's doors carry stock pictures; ours show the owner's poster and website photo).
+  const { cover } = useMyLink();
   const [c, setC] = useState<Counts | null>(null);
   useEffect(() => { api<{ counts?: Counts }>("/api/crm/today").then((r) => { if (r.ok && r.data.counts) setC(r.data.counts); }).catch(() => undefined); }, []);
   const waiting = c ? c.unread + c.fresh + c.due : null;
-  const tiles: { key: string; href?: string; onClick?: () => void; t: string; sub: string; I: typeof Globe; cls: string; hot?: boolean }[] = [
-    { key: "poster", onClick: onPoster, href: onPoster ? undefined : "/poster/calendar", t: T("Share today's poster", "आज का poster भेजें"), sub: T("Ready with your name — one tap to WhatsApp", "आपके नाम के साथ तैयार — एक tap में WhatsApp"), I: ImagePlus, cls: "from-[#f97316] to-[#ec4899]" },
+  const tiles: { key: string; href?: string; onClick?: () => void; t: string; sub: string; I: typeof Globe; cls: string; hot?: boolean; pic?: string }[] = [
+    { key: "poster", pic: posterUrl, onClick: onPoster, href: onPoster ? undefined : "/poster/calendar", t: T("Share today's poster", "आज का poster भेजें"), sub: T("Ready with your name — one tap to WhatsApp", "आपके नाम के साथ तैयार — एक tap में WhatsApp"), I: ImagePlus, cls: "from-[#f97316] to-[#ec4899]" },
     { key: "crm", href: "/poster/crm?s=today", t: T("Answer customers", "ग्राहकों को जवाब दें"), sub: waiting === null ? T("Leads, messages and follow-ups", "Leads, messages और follow-ups") : waiting > 0 ? T(`${waiting} waiting for you today`, `आज ${waiting} आपका इंतज़ार कर रहे हैं`) : T("No one is waiting — all clear", "कोई इंतज़ार में नहीं — सब साफ़"), I: Users, cls: "from-[#16a34a] to-[#22c55e]", hot: !!waiting },
-    { key: "site", href: "/poster/website/edit", t: T("Change my website", "अपनी website बदलें"), sub: T("Words, photos, products, design", "शब्द, फ़ोटो, products, design"), I: CreditCard, cls: "from-[#2f5bf5] to-[#5b7cff]" },
+    { key: "site", pic: cover, href: "/poster/website/edit", t: T("Change my website", "अपनी website बदलें"), sub: T("Words, photos, products, design", "शब्द, फ़ोटो, products, design"), I: CreditCard, cls: "from-[#2f5bf5] to-[#5b7cff]" },
     { key: "create", href: "/poster/create", t: T("Make something new", "कुछ नया बनाएँ"), sub: T("Post, reel, video or product photo", "Post, reel, video या product फ़ोटो"), I: Sparkles, cls: "from-[#8b3dff] to-[#c04ee8]" },
   ];
   return (
@@ -113,11 +155,17 @@ export function HomeActions({ hi, onPoster }: { hi: boolean; onPoster?: () => vo
       <div className="mt-2.5 grid grid-cols-2 gap-2.5">
         {tiles.map((x) => {
           const body = (<>
-            <span className={`grid h-11 w-11 place-items-center rounded-2xl bg-gradient-to-br text-white shadow-sm ${x.cls}`}><x.I className="h-5 w-5" /></span>
+            {x.pic
+              ? <span className="relative -mx-3.5 -mt-3.5 mb-1 block h-24 overflow-hidden rounded-t-3xl bg-surface2">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- the owner's own photo / today's poster, any host */}
+                  <img src={x.pic} alt="" loading="lazy" className="h-full w-full object-cover object-top" />
+                  <span className={`absolute bottom-2 left-2 grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br text-white shadow ${x.cls}`}><x.I className="h-4.5 w-4.5" /></span>
+                </span>
+              : <span className={`grid h-11 w-11 place-items-center rounded-2xl bg-gradient-to-br text-white shadow-sm ${x.cls}`}><x.I className="h-5 w-5" /></span>}
             <span className="mt-2.5 block text-[15px] font-bold leading-snug">{x.t}</span>
             <span className={`mt-0.5 block text-xs leading-snug ${x.hot ? "font-semibold text-[#16a34a]" : "text-muted"}`}>{x.sub}</span>
           </>);
-          const cls = "block min-h-[132px] rounded-3xl border border-border bg-surface p-3.5 text-left shadow-card transition active:scale-[.98]";
+          const cls = "block min-h-[132px] overflow-hidden rounded-3xl border border-border bg-surface p-3.5 text-left shadow-card transition active:scale-[.98]";
           return x.href ? <Link key={x.key} href={x.href} className={cls}>{body}</Link> : <button key={x.key} type="button" onClick={x.onClick} className={cls}>{body}</button>;
         })}
       </div>

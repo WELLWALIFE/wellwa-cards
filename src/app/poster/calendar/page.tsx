@@ -50,7 +50,15 @@ export default function CalendarPage() {
   const [month, setMonth] = useState(() => today.slice(0, 7));
   const [data, setData] = useState<Data | null>(null);
   const [loadErr, setLoadErr] = useState("");
-  const [view, setView] = useState<"list" | "grid">("list");
+  // The month as a grid of posters opens first on a computer (a wide screen shows the whole month at a glance, as the competitor's
+  // calendar does — review 1 Dec 2026); a phone keeps the list. The owner's last choice is remembered.
+  const [view, setViewRaw] = useState<"list" | "grid">("list");
+  useEffect(() => {
+    let saved = ""; try { saved = localStorage.getItem("shubhora.calendar-view") ?? ""; } catch { /* storage off */ }
+    if (saved === "list" || saved === "grid") setViewRaw(saved);
+    else if (window.matchMedia("(min-width: 1024px)").matches) setViewRaw("grid");
+  }, []);
+  const setView = (v: "list" | "grid") => { setViewRaw(v); try { localStorage.setItem("shubhora.calendar-view", v); } catch { /* storage off */ } };
   const [focus, setFocus] = useState<string[]>(DEFAULT_FOCUS);
   const [perWeek, setPerWeek] = useState(5);
   const [planning, setPlanning] = useState(false);
