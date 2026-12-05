@@ -119,6 +119,7 @@ export function HomeHeader({ name, hi }: { name: string; hi: boolean }) {
                 ))}
               </div>
             )}
+            <Link href="/poster/numbers" className="mt-1 inline-flex min-h-11 items-center text-[15px] font-bold text-white underline decoration-white/40 underline-offset-4">{T("See all numbers →", "सारे नंबर देखें →")}</Link>
             <div className="mt-3 grid grid-cols-3 gap-2">
               <a href={share} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-white px-2 text-sm font-bold text-[#128c4a]"><MessageCircle className="h-4 w-4" /> {T("Share", "भेजें")}</a>
               <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(`https://${link}`); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* the link is above to copy by hand */ } }}

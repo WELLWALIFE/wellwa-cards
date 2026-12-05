@@ -25,6 +25,7 @@ export const NOTIFICATION_TYPES = {
   card_renewal:  { label: "V-Card renewal",        hint: "30, 7 and 1 day before the V-Card year ends, on the end day, 2 days before the pause, and at the pause.", push: true, whatsapp: true },
   payment:       { label: "Payment received",      hint: "A payment is confirmed and the plan is active.",      push: true,  whatsapp: true },
   website_live:  { label: "Website is live",       hint: "The owner's own domain is connected and secured.",     push: true,  whatsapp: true },
+  site_alert:    { label: "Website trouble",       hint: "Once a day, only when something is wrong with the owner's website: the quality score fell below 75, or it answered an error. Server switch SITE_ALERTS=1.", push: true, whatsapp: true },
   website_ready: { label: "Website made",          hint: "The website the owner asked for is ready (or could not be made) and they had left the screen.", push: true, whatsapp: true },
   ad_update:     { label: "Ads: live, rejected, ended", hint: "Your Facebook / Instagram ad went live, was not approved (with the reason), ends tomorrow or finished — and the 8 pm line on what today's ads cost and brought.", push: true, whatsapp: true },
   job_step:      { label: "Orders: new work for staff", hint: "Orders · Silai: a job reaches a step — the person of that step (tailor, cutting master…) is told in the app.", push: true, whatsapp: false },
