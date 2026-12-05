@@ -31,6 +31,7 @@ import { cleanPoints } from "@/lib/site-points";
 import { cleanBannerPhoto } from "@/lib/site-quality";
 import { BookTime } from "@/components/site-adv/book-time";
 import { SiteLegalLinks } from "@/components/site-legal-links";
+import { PropertySection, propertyTakesOver } from "@/components/site-adv/mod-property";
 
 /** The spec of the Address design (the fixed template "<group>-estate": property-estate, stay-estate). */
 export const isEstate = (spec: AdvancedSpec): boolean => typeof spec.seed === "string" && /\|fix:[a-z]+-estate\b/.test(spec.seed);
@@ -443,7 +444,7 @@ function Talk({ s }: { s: S }) {
 function Home({ s, parts }: { s: S; parts: ShowroomParts }) {
   const hide = new Set(parts.hide ?? []);
   const draw: Partial<Record<ShowroomSection, ReactNode>> = {
-    "estate-find": <Find s={s} />, "estate-listings": <Listings s={s} look={partAttr("estate", parts, "estate-listings")} />, "estate-amenities": <Amenities s={s} />, "estate-gallery": <Gallery s={s} />,
+    "estate-find": <Find s={s} />, "estate-listings": propertyTakesOver(s.card) ? <PropertySection x={s.x} inDesign avoid={[s.hero, s.aboutPic, ...s.shots.map((g) => g.url)]} /> : <Listings s={s} look={partAttr("estate", parts, "estate-listings")} />, "estate-amenities": <Amenities s={s} />, "estate-gallery": <Gallery s={s} />,
     about: <About s={s} />, "estate-steps": <Steps s={s} />, "estate-location": <Location s={s} />, reviews: <Reviews s={s} />, faq: <Faq s={s} />, talk: <Talk s={s} />,
   };
   return (<><Hero s={s} look={partAttr("estate", parts, "hero")} />{showroomOrder(parts, ESTATE_SECTIONS).filter((k) => !hide.has(k)).map((k) => <Fragment key={k}><div data-wsec={k} style={{ display: "contents" }}>{draw[k]}</div></Fragment>)}</>);

@@ -11,6 +11,7 @@ import type { Card } from "@/lib/types";
 import { PACKAGES_MAX, TEAM_MAX, cardItems, type SiteModules, type TeamPerson } from "@/lib/site-modules";
 import { uploadImage } from "@/lib/poster-client";
 import { Pic } from "@/components/pic";
+import { PropertyModuleRow } from "@/components/poster/mod-property-sheet";
 
 const ROW = "flex w-full items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2.5 text-left shadow-[0_1px_2px_rgba(16,24,40,0.06),0_6px_16px_-8px_rgba(16,24,40,0.16)] transition hover:-translate-y-px hover:border-brand/40";
 const INPUT = "min-h-[48px] w-full rounded-xl border border-border bg-surface px-3 text-[16px] text-ink";
@@ -23,6 +24,7 @@ function summary(m: SiteModules | undefined, hi: boolean): string {
   if (m?.quote?.on) on.push(T("Quote", "कोटेशन"));
   if (m?.packages?.on) on.push(T(`${m.packages.items.length} packages`, `${m.packages.items.length} पैकेज`));
   if (m?.team?.on) on.push(T(`Team of ${m.team.people.length}`, `${m.team.people.length} लोगों की टीम`));
+  if (m?.property?.on) on.push(T("Property listing", "प्रॉपर्टी लिस्टिंग"));
   return on.length ? on.join(" · ") : T("None on", "कोई चालू नहीं");
 }
 
@@ -50,6 +52,7 @@ export function SiteModulesRow({ hi, card, value, onChange }: { hi: boolean; car
     const n: SiteModules = { ...m, ...patch };
     if (!n.cart?.on) delete n.cart;
     if (!n.quote?.on) delete n.quote;
+    if (!n.property?.on) delete n.property;
     if (n.packages && !n.packages.on && !n.packages.items.length) delete n.packages;
     if (n.team && !n.team.on && !n.team.people.length) delete n.team;
     onChange(Object.keys(n).length ? n : undefined);
@@ -130,6 +133,7 @@ export function SiteModulesRow({ hi, card, value, onChange }: { hi: boolean; car
               {people.some((p) => !p.name.trim()) && <p className="text-[15px] text-muted">{T("A person without a name is not saved.", "बिना नाम का व्यक्ति सेव नहीं होगा।")}</p>}
             </div>
           )}
+          <PropertyModuleRow hi={hi} card={card} m={m} put={put} />
         </div>
 
         <p className="mt-5 text-[15px] text-muted">{T("Press Save on top to put this on your website.", "वेबसाइट पर लागू करने के लिए ऊपर Save दबाएँ।")}</p>

@@ -220,6 +220,22 @@ Not built — what each needs:
   status (ready / under construction), photos; filters by type, BHK and budget; a site-visit BookTime per listing. Needs either new
   item fields on ProductItem (kind, bhk, area, locality, status) with their editor inputs, or a spec-row convention read by a pure
   parser; the Address design (estate.tsx) already draws listings and would take a one-line hook for the filter bar.
+  → built as Modules C — Property listing (below).
 * **Portfolio** (photographer, designer, architect): projects = title, a few photos, client / place / year (owner-typed), a line;
   drawn as a masonry grid with a project sheet; the gallery's `group` already groups photos into albums and could be the source
   (one project per album), so a first cut needs no new storage.
+
+**Modules C — Property listing** (built 5 Dec 2026, not deployed). No new storage: switch `site.modules.property` ({ on }) in the same
+sheet; the listings are the owner's own items whose Details rows (the product form's "Label: value" lines → `specs`) say Type, BHK,
+Area, Locality or Status — English or Hindi labels (प्रकार, क्षेत्रफल, इलाका, स्थिति…); an item with none of them is not a listing, and
+"Area: Sector 4" (no number) is read as the locality. Per listing: photo, the owner's type · BHK, name, price as written (none or
+"on request" → "Price on request"), area, locality, status, and **Book a site visit** (BookTime with "Site visit — <name>": the
+sheet when the owner has booking hours, else WhatsApp with that line, else a call; none on an information website). Chips filter
+by type (flat / house / plot / shop / office), BHK (1, 2, 3, 4+) and budget (under ₹25 lakh … ₹2 crore +, "On rent" for a monthly
+price); a filter is offered only when the listings carry two or more of its values; chips wrap (no sideways scroll); nothing left
+→ "No listing matches" + Show all. On the Address design it takes the place of the design's listings section (one line in
+estate.tsx; its photos avoid the banner, the owner's word and the gallery); elsewhere ModuleSections draws it, showing a listing's
+second photo only (its cover is already in the page's items section). The editor row says which Details to fill and how many items
+are read as listings. Code: lib/module-property.ts (+ module-property.test.mjs, 7 tests), components/site-adv/mod-property.tsx (`mp-`),
+components/poster/mod-property-sheet.tsx. Bench: `mod-property-builder` (Address design, English, one item that is not a listing,
+a rent, a price on request) and `mod-property-dealer` (Hindi, Premium).

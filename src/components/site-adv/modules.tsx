@@ -18,6 +18,7 @@ import { BookTime } from "@/components/site-adv/book-time";
 import { CART_CSS } from "@/components/site-adv/cart";
 import { DRAFT_WHOLE_CSS } from "@/components/site-adv/draft-host";
 import { attribution } from "@/lib/track";
+import { PropertySection, propertyCss } from "@/components/site-adv/mod-property";
 import { budgetChips, cardItems, mobileOf, moduleLive, modulesOf, packagesOf, quoteMissing, quoteText, type QuoteForm, type SiteModules } from "@/lib/site-modules";
 
 type ModCtx = {
@@ -29,10 +30,10 @@ type ModContent = { name: string; offerings?: { items: { name: string }[] } };
 /** Is anything of modules B on for this card? (decides whether their CSS is added at all) */
 export const hasModules = (card: Card): boolean => {
   const m = modulesOf(card);
-  return !!(m.cart?.on || m.quote?.on || moduleLive(m, "packages") || moduleLive(m, "team"));
+  return !!(m.cart?.on || m.quote?.on || moduleLive(m, "packages") || moduleLive(m, "team") || moduleLive(m, "property"));
 };
 /** The CSS of modules B: "" for a website that has none on. */
-export const modulesCss = (card: Card): string => (hasModules(card) ? `${CART_CSS}${DRAFT_WHOLE_CSS}${MODULES_CSS}` : "");
+export const modulesCss = (card: Card): string => (hasModules(card) ? `${CART_CSS}${DRAFT_WHOLE_CSS}${MODULES_CSS}${propertyCss(card)}` : "");
 
 /** The home page's module sections (packages, team, quote), after `children` (the drafted sections a whole-page design is handed). */
 export function ModuleSections({ c, x, whole = false, children }: { c: ModContent; x: ModCtx; whole?: boolean; children?: ReactNode }) {
@@ -40,6 +41,7 @@ export function ModuleSections({ c, x, whole = false, children }: { c: ModConten
   const parts = [
     moduleLive(m, "packages") && <Packages key="p" c={c} x={x} names={m.packages!.items} />,
     moduleLive(m, "team") && <Team key="t" x={x} people={m.team!.people} />,
+    moduleLive(m, "property") && <PropertySection key="pr" x={x} />,
     m.quote?.on && <Quote key="q" c={c} x={x} />,
   ].filter(Boolean);
   if (!parts.length) return <>{children}</>;
