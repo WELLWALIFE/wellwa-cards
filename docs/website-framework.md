@@ -152,3 +152,29 @@ Owner's words (Added after): "where visitors came from (Google / WhatsApp / Inst
   quality check and once per India day for an error; if most sites fail at once it is the platform and no error alert goes out.
   **OFF unless SITE_ALERTS=1.** Not yet in deploy.sh's cron: add `curl -H "x-cron-key: $CRON_KEY" http://127.0.0.1:3001/api/cron/site-alerts`
   once a day (e.g. 10 am IST) when the owner wants it.
+## Round 6 — Google part (5 Dec 2026, branch google-round6; NOT deployed)
+
+All three are off on live sites until a switch is set; nothing was run against Google.
+
+* **Review stars** — `src/lib/review-stars.ts` (`reviewMarkup`, test `review-stars.test.mjs`): `aggregateRating` + up to 3 `Review`
+  on the business node of the structured data (`seo.ts` `seoJsonLd({ stars })`, from `render.tsx`). Only reviews the page SHOWS
+  (testimonials on a visible page, not `sample`, with words and a 1–5 rating — a synced Google review counts once it is on the card),
+  never fewer than 2. The connected Google profile's own rating / count is used only on a page that shows it (an area page's band).
+  Google's rule: a LocalBusiness marking up reviews of itself is not eligible for the star snippet — the markup is still valid and
+  carries no penalty; no stars should be promised to owners. Switch **`REVIEW_STARS=1`** (off).
+* **Area landing pages** — `src/lib/area-pages.ts` (test `area-pages.test.mjs`), page `src/app/c/[username]/in/[area]/page.tsx`,
+  band `src/components/area-band.tsx`. One page per place in `seo.areas` (max 10) plus the city — none unless the owner listed an
+  area beyond the city — at `/c/<user>/in/<area>` and `/in/<area>` on an own domain or white-label address (`proxy.ts`). Title / H1
+  "<trade> in <Area> — <Business>" (Hindi: "<Area> में <trade> — <Business>"), description, canonical; the band carries the line that
+  the business serves the place, its real address, its real offers (sample products left out), the Google rating when known, Directions
+  (exact pin, else the address) / WhatsApp / Call and links to the other area pages; the website's own home page is drawn under it.
+  **Too little = noindex and no sitemap entry**: no address or map pin, no phone / WhatsApp, or fewer than 2 real offers. Indexed (and
+  in the sitemap) only for a Premium website whose home is indexed, like a product's own page. Switch **`AREA_PAGES=1`** (off: 404,
+  sitemap unchanged). The page carries two H1s (the band's and the home hero's).
+* **Google Business sync** — Editor → Settings → "Sync from Google" (`src/components/poster/google-sync.tsx`): reads the profile
+  (`GET /api/google/sync`, reads only), shows the hours now → from Google, up to 10 photos not on the site, recent reviews with
+  words, each with a tick; "Put these on my website" applies the picks (`src/lib/google-sync.ts` `applySync`, test
+  `google-sync.test.mjs`) into the hours block, the gallery and the testimonials (`source: "google"`, placeholders removed) and
+  publishes. Photos use Google's own picture address (not copied to our storage). Not connected / not approved → the reason, plainly.
+  Daily **`/api/cron/google-rating`** (x-cron-key) refreshes ONLY `google_accounts.rating` / `review_count`; behind **`GOOGLE_SYNC=1`**
+  (off) — not yet in deploy.sh's cron list.
