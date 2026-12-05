@@ -129,3 +129,26 @@ Missing, now in the plan:
 Open questions for the owner:
 1. Which 3–4 trades have the most customers and partners (designs start there)?
 2. Is this order right, or should something come first?
+
+## Round 6, numbers part — the owner's numbers (5 Dec 2026, branch owner-numbers; NOT deployed)
+Owner's words (Added after): "where visitors came from (Google / WhatsApp / Instagram / ads), which buttons, how many bookings; speed and error alerts".
+* **/poster/numbers — "My numbers / मेरे नंबर"** (src/app/poster/numbers/page.tsx): Today / 7 days / 30 days; Visits, Button taps, Bookings,
+  New leads, each with one plain line; visits per day as plain bars (divs, no chart library); where visitors came from (Google, WhatsApp,
+  Instagram, Facebook, Ads, QR code, Direct / other) and which buttons were tapped (WhatsApp, Call, Directions, Book, Order, Other); a card
+  switch when the owner has several; empty states say what to do (share the link on WhatsApp; make a website). Opened from Home's website
+  card ("See all numbers →") and the computer sidebar's Quick open ("My numbers").
+* **Plain buckets** (src/lib/owner-numbers.ts, 5 tests in owner-numbers.test.mjs): `sourceOf` reads a view's ?src= / utm_* / referrer as
+  src/lib/track.ts stores them — a campaign tag or paid medium is an Ad first, then the share tag / utm_source, then the referrer's host;
+  `buttonOf` reads raw click targets (site-whatsapp, site-bar-phone, adv-kt-order-wa, adv-sr-hero-primary, adv-book-open …).
+* **Data** (src/app/api/poster/numbers/route.ts): sign-in + same origin + 60 reads an hour; the caller's own cards only; at most 31 days.
+  Grouped in the database by `public.owner_numbers` (**supabase/migrations/0105_owner_numbers.sql — FILE ONLY, not applied**); without it
+  the rows are read in pages of 1000 (at most 15,000, newest first) and, when that cap is hit, the totals and days are counted exactly
+  with count queries and the page says the split is from the latest visits. Bookings = `bookings` rows made in the period, cancelled
+  left out; leads = `leads` rows; both are the owner's (all cards). Visits = page opens (card_events "view"), not unique people — which
+  PAGE was opened is not recorded today (views carry no page), so "which pages" is not shown.
+* **Alerts** (src/app/api/cron/site-alerts/route.ts, `siteAlerts` in owner-numbers.ts): once a day, a WhatsApp to the card's OWNER only,
+  and only when something is wrong — the quality gate's score (site.quality, last 8 days) is under 75, or the public address / own domain
+  answered an error. New notify type `site_alert` (Super Admin switches apply; test "(ignore)" accounts never get it). Sent once per
+  quality check and once per India day for an error; if most sites fail at once it is the platform and no error alert goes out.
+  **OFF unless SITE_ALERTS=1.** Not yet in deploy.sh's cron: add `curl -H "x-cron-key: $CRON_KEY" http://127.0.0.1:3001/api/cron/site-alerts`
+  once a day (e.g. 10 am IST) when the owner wants it.

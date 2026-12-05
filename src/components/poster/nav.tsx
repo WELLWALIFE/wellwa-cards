@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Home, PlusCircle, Users, Handshake, UserCircle, Globe, CreditCard, Settings, Package, CalendarDays, Share2, LogOut, Languages, Link2, ChevronsUpDown, HelpCircle, Store, Scissors } from "lucide-react";
+import { Home, PlusCircle, Users, Handshake, UserCircle, Globe, CreditCard, Settings, Package, CalendarDays, Share2, LogOut, Languages, Link2, ChevronsUpDown, HelpCircle, Store, Scissors, BarChart3 } from "lucide-react";
 import { useAccountKind, showsPartnerUi } from "@/lib/use-account-kind";
 import { useT, LangToggle } from "@/lib/poster-i18n";
 import { usePlan } from "@/lib/plan";
@@ -72,6 +72,7 @@ export function PosterNav() {
   const quick: Tab[] = [
     ...(ordersOn ? [{ href: "/poster/orders", label: hi ? "Orders · सिलाई" : "Orders · Silai", icon: Scissors }] : []),
     { href: "/poster/site", label: hi ? "Card & Website" : "Card & Website", icon: Globe },
+    { href: "/poster/numbers", label: hi ? "मेरे नंबर" : "My numbers", icon: BarChart3 },
     { href: "/poster/products", label: hi ? "Products" : "Products", icon: Package },
     { href: "/poster/calendar", label: hi ? "Posters" : "Posters", icon: CalendarDays },
     { href: "/poster/plan", label: hi ? "मेरा plan" : "My plan", icon: CreditCard },
