@@ -16,6 +16,14 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
+## 5 Dec 2026 — Home: week numbers, pictures on the doors, posters beside ideas, calendar grid first — DEPLOYED (c85f1e88)
+* Website card on Home: visits today / this week / button taps from `card_events` (owner's own rows) under the all-time count; the
+  poster and website doors carry today's poster and the banner photo; "Your next posts" shows the poster made for each day; the
+  calendar opens as the month grid on a wide screen and remembers the choice. Seen live on @Radhe_Radhe: 28 today, 322 this week,
+  21 taps; calendar opened on the grid.
+* The first door pictures were a full-width band that cut a text poster and put the icon on its words: changed to a whole thumbnail
+  beside the icon in a1803168 — committed and pushed, **NOT deployed yet** (waits for the owner's yes).
+
 ## 1 Dec 2026, 16:20 IST — home redesign + booking hours DEPLOYED (9ef11036) on the owner's yes
 * **App home (/poster) redesigned** after a read-only look at the competitor Scalio (scalio.app; notes in docs/scalio-review.md):
   greeting; a named card "Your website & card" (Live, the address, "Opened N times so far", Share / Copy / Open); "What do you want to
