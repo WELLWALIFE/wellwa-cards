@@ -67,7 +67,10 @@ export function GoogleSync({ hi, card, onChanged }: { hi: boolean; card: Card; o
         </div>
 
         {busy === "load" && <p className="mt-5 flex items-center gap-2 text-[15px] text-muted"><LoaderCircle className="h-5 w-5 animate-spin" />{T("Reading your Google profile…", "आपकी Google प्रोफ़ाइल पढ़ रहे हैं…")}</p>}
-        {ans && ans.connected === false && <p className="mt-5 text-[15px] text-ink">{T("Connect your Google Business profile first: Connections → Google.", "पहले अपनी Google Business प्रोफ़ाइल जोड़ें: Connections → Google।")}</p>}
+        {ans && ans.connected === false && <>
+          <p className="mt-5 text-[15px] text-ink">{T("Connect your Google Business profile first: Connections → Google.", "पहले अपनी Google Business प्रोफ़ाइल जोड़ें: Connections → Google।")}</p>
+          <a href="/poster/connect" className="mt-3 inline-flex min-h-[44px] items-center gap-1 rounded-xl grad-brand px-4 text-[15px] font-semibold text-white">{T("Connect Google", "Google जोड़ें")} <ChevronRight className="h-4 w-4" /></a>
+        </>}
         {ans?.error && <p className="mt-5 rounded-xl bg-[#fff7ed] p-3 text-[15px] text-[#9a3412]">{ans.error}</p>}
         {plan && nothingToSync(plan) && <p className="mt-5 text-[15px] text-ink">{T("Your website already has everything Google shows. Nothing to change.", "Google पर जो है, वो सब वेबसाइट पर पहले से है। कुछ बदलना नहीं है।")}</p>}
 

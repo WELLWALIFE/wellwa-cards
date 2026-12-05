@@ -71,6 +71,7 @@ test("steps and sample products are not printed as offers (seen live: '1. Explor
     { id: "x", kind: "product", title: "Sarees", items: [{ name: "Silk saree", price: "₹2499" }, { name: "Sample saree", price: "", sample: true }] },
     { id: "s", kind: "services", title: "Services", items: [{ name: "Tailoring", desc: "" }, { name: "1. Explore the collection", desc: "" }, { name: "2) Pick", desc: "" }] },
     { id: "w", kind: "services", title: "How we work", items: [{ name: "Visit the shop", desc: "" }] },
+    { id: "o", kind: "services", title: "How to shop", items: [{ name: "Message us", desc: "" }] },
   ] }] }), URL_);
   assert.deepEqual(f.items.map((i) => i.name), ["Silk saree", "Tailoring"]);
 });

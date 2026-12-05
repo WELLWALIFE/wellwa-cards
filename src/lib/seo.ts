@@ -71,7 +71,7 @@ export function seoKeywords(card: Card): string[] {
 
 /** A "How we work" steps block, and a numbered step ("1. Explore the collection"): how to buy, not something the business sells. Not an
  *  offer for search, the catalogue (schema) or the printed brochure (seen live 5 Dec 2026: steps printed and told to Google as services). */
-export const isStepsBlock = (title: unknown) => /how we work|how it works|process|steps|कैसे/i.test(String(title ?? ""));
+export const isStepsBlock = (title: unknown) => /how we work|how it works|how to (shop|order|buy|book)|process|steps|कैसे/i.test(String(title ?? ""));
 export const isStepItem = (name: unknown) => /^\s*\d+\s*[.)-]/.test(String(name ?? ""));
 
 /** Service and product names, for keywords and the catalogue. */
