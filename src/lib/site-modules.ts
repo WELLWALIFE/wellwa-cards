@@ -18,6 +18,8 @@ export type SiteModules = {
   team?: { on: boolean; people: TeamPerson[] };
   /** Modules C: the batches / timetable, rows the owner typed (lib/module-batches.ts). */
   batches?: BatchesModule;
+  /** Modules C: the owner's items whose Details say Type / BHK / Area / Locality / Status, as filterable listings (lib/module-property.ts). */
+  property?: { on: boolean };
 };
 export type ModuleKey = keyof SiteModules;
 
@@ -50,6 +52,7 @@ export function cleanModules(input: unknown): SiteModules | null {
   const out: SiteModules = {};
   if (onOf(o.cart)) out.cart = { on: true };
   if (onOf(o.quote)) out.quote = { on: true };
+  if (onOf(o.property)) out.property = { on: true };
   const pk = o.packages as { items?: unknown } | undefined;
   if (pk && typeof pk === "object") {
     const items = [...new Set((Array.isArray(pk.items) ? pk.items : []).map((v) => str(v, 120)).filter(Boolean))].slice(0, PACKAGES_MAX);
@@ -70,6 +73,7 @@ export const modulesOf = (card: { site?: { modules?: unknown } | null }): SiteMo
 /** Is this module on AND has it something to draw? (a team with nobody, packages with no item found, are off). */
 export function moduleLive(m: SiteModules, key: ModuleKey): boolean {
   if (key === "cart" || key === "quote") return m[key]?.on === true;
+  if (key === "property") return m.property?.on === true;
   if (key === "packages") return m.packages?.on === true && m.packages.items.length > 0;
   if (key === "batches") return batchesLive(m.batches);
   return m.team?.on === true && m.team.people.length > 0;

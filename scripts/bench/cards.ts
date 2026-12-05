@@ -21,6 +21,7 @@ import type { Card } from "@/lib/types";
 import tplData from "@/lib/trade-templates/data.json";
 import { EXAMPLE_RECIPES } from "@/lib/kit-recipe";
 import { cardItems, cleanModules } from "@/lib/site-modules";
+import { listingsOf } from "@/lib/module-property";
 
 const OUT = "work/bench/cards";
 
@@ -28,7 +29,7 @@ type Design = "premium" | "basic" | `fix:${string}`;
 type Shop = {
   id: string; name: string; trade: string; family: string; lang: "en" | "hi"; design: Design; hard: string[];
   /** How many of the trade's sample products (0 = none); "custom" uses `items`. */
-  products?: number; items?: { name: string; price: string; mrp?: string }[];
+  products?: number; items?: { name: string; price: string; mrp?: string; benefits?: string[] }[];
   prices?: "all" | "none" | "mrp-only"; photos?: number; banner?: "own" | "flyer" | "none"; about?: boolean; reviews?: number;
   /** Phase 7: the card carries drafted sections (site.drafts, the kit's example recipes), so the bench checks the generic renderer —
    *  on a Premium page, in a whole-page design's own tokens and on the basic site (draft-host.tsx). */
@@ -39,7 +40,7 @@ type Shop = {
   looks?: Record<string, string>;
   /** Modules B (round 7, lib/site-modules.ts) switched on as the owner would in the editor: the order cart, the quote form, the first
    *  `packages` items as packages, a team of `team` TEST people (the first with a trade photo, the rest initials). */
-  modules?: { cart?: boolean; quote?: boolean; packages?: number; team?: number };
+  modules?: { cart?: boolean; quote?: boolean; packages?: number; team?: number; property?: boolean };
   /** Modules C — batches / timetable (lib/module-batches.ts): the TEST batches of the shop's language, typed as an owner would. */
   batches?: boolean;
 };
@@ -114,6 +115,28 @@ const SHOPS: Shop[] = [
   // Modules C — batches / timetable: a coaching on a whole-page design (English), a yoga centre on a Premium page (Hindi days and times).
   { id: "mod-batches-coaching", name: "TEST Bright Minds Academy (batches)", trade: "coaching", family: "Learning", lang: "en", design: "fix:coaching-campus", hard: ["finished design", "batches"], products: 5, reviews: 3, batches: true },
   { id: "mod-batches-yoga", name: "TEST शांति योग केंद्र (बैच)", trade: "gym", family: "Learning", lang: "hi", design: "premium", hard: ["Hindi", "batches"], products: 4, reviews: 2, batches: true },
+  // Modules C — property listing (lib/module-property.ts): the listings are the owner's items with Type / BHK / Area / Locality /
+  // Status Details; one item without them (not a listing), a price on request, a rent. A builder on the Address design (the module
+  // takes the design's listings section) and a Hindi dealer on a Premium page.
+  { id: "mod-property-builder", name: "TEST Green Valley Builders (property listing)", trade: "builder", family: "Property & stay", lang: "en", design: "fix:property-estate", hard: ["finished design", "property listing"], reviews: 2, modules: { property: true },
+    items: [
+      { name: "TEST Green Valley 2 BHK, Tower A", price: "42 lakh", benefits: ["Type: Flat", "BHK: 2", "Carpet area: 920 sq ft", "Locality: Sector 4, Rewari", "Status: Ready to move"] },
+      { name: "TEST Green Valley 3 BHK, Tower B", price: "68 lakh", benefits: ["Type: Apartment", "BHK: 3", "Carpet area: 1,450 sq ft", "Locality: Sector 4, Rewari", "Status: Under construction (Dec 2027)"] },
+      { name: "TEST Green Valley 4 BHK Penthouse", price: "1.35 crore", benefits: ["Type: Flat", "BHK: 4", "Super area: 2,600 sq ft", "Locality: Sector 4, Rewari", "Status: Under construction"] },
+      { name: "TEST Valley Villas 4 BHK", price: "2.4 crore", benefits: ["Type: Villa", "BHK: 4", "Area: 300 sq yd", "Locality: Dharuhera Road", "Status: Ready to move"] },
+      { name: "TEST Valley Plaza Shop G-12", price: "", benefits: ["Type: Shop", "Area: 240 sq ft", "Locality: Sector 4 market", "Status: Ready"] },
+      { name: "TEST Valley Plaza Office, 3rd floor", price: "18,000 / month", benefits: ["Type: Office", "Area: 650 sq ft", "Locality: Sector 4 market", "Status: Ready"] },
+      { name: "TEST Interior fit-out package", price: "4,50,000", benefits: ["Modular kitchen and wardrobes", "Painting and false ceiling"] },
+    ] },
+  { id: "mod-property-dealer", name: "TEST शर्मा प्रॉपर्टी डीलर (लिस्टिंग)", trade: "realestate", family: "Property & stay", lang: "hi", design: "premium", hard: ["Hindi", "property listing"], reviews: 2, modules: { property: true },
+    items: [
+      { name: "TEST 2 BHK फ़्लैट, शांति नगर", price: "38.5 लाख", benefits: ["प्रकार: फ़्लैट", "BHK: 2", "क्षेत्रफल: 860 sq ft", "इलाका: शांति नगर, रेवाड़ी", "स्थिति: रेडी टू मूव"] },
+      { name: "TEST 3 BHK मकान, मॉडल टाउन", price: "85 लाख", benefits: ["प्रकार: मकान", "BHK: 3", "क्षेत्रफल: 150 गज", "इलाका: मॉडल टाउन", "स्थिति: रेडी टू मूव"] },
+      { name: "TEST प्लॉट 200 गज, धारूहेड़ा रोड", price: "45 लाख", benefits: ["प्रकार: प्लॉट", "क्षेत्रफल: 200 गज", "इलाका: धारूहेड़ा रोड"] },
+      { name: "TEST प्लॉट 100 गज, बावल", price: "22 लाख", benefits: ["प्रकार: प्लॉट", "क्षेत्रफल: 100 गज", "इलाका: बावल"] },
+      { name: "TEST दुकान, मेन बाज़ार", price: "", benefits: ["प्रकार: दुकान", "क्षेत्रफल: 180 sq ft", "इलाका: मेन बाज़ार", "स्थिति: रेडी"] },
+      { name: "TEST 1 BHK फ़्लैट किराए पर", price: "9,000 / महीना", benefits: ["प्रकार: फ़्लैट", "BHK: 1", "क्षेत्रफल: 550 sq ft", "इलाका: सेक्टर 3", "स्थिति: रेडी"] },
+    ] },
 ];
 
 /** Modules C: TEST batches as an owner would type them — days as free text (ranges, lists, Hindi), times as said, seats only on some. */
@@ -160,7 +183,8 @@ const pics = (u: string) => ({ photo: u, images: u ? [u] : [] });
 
 function productsOf(s: Shop, imgs: string[]): SavedProduct[] {
   const priced = (price: string, mrp: string) => (s.prices === "none" ? { price: "", mrp: "" } : s.prices === "mrp-only" ? { price: "", mrp: mrp || price } : { price, mrp });
-  if (s.items) return s.items.map((it, i) => ({ id: `p${i}`, name: it.name, brand: "", ...priced(it.price, it.mrp ?? ""), ...pics(imgs[i % Math.max(1, imgs.length)] ?? ""), offer: "", benefits: ["Free test ride", "Easy EMI", "2-year warranty"] }));
+  // Items with their own lines (the property listings, Modules C) carry them as typed ("Type: Flat" becomes a Details row) and two photos.
+  if (s.items) return s.items.map((it, i) => ({ id: `p${i}`, name: it.name, brand: "", ...priced(it.price, it.mrp ?? ""), ...pics(imgs[i % Math.max(1, imgs.length)] ?? ""), ...(it.benefits && imgs[i + s.items!.length] && i + s.items!.length < imgs.length - 6 ? { images: [imgs[i], imgs[i + s.items!.length]] } : {}), offer: "", benefits: it.benefits ?? ["Free test ride", "Easy EMI", "2-year warranty"] }));
   const base = data.samples[s.trade]?.products ?? [];
   const n = s.products ?? 0;
   return Array.from({ length: Math.min(n, 12) }, (_, i) => {
@@ -218,11 +242,13 @@ function build(s: Shop): Card {
     const modules = cleanModules({
       ...(m.cart ? { cart: { on: true } } : {}),
       ...(m.quote ? { quote: { on: true } } : {}),
+      ...(m.property ? { property: { on: true } } : {}),
       ...(m.packages ? { packages: { on: true, items: cardItems(card).slice(0, m.packages).map((i) => i.name) } } : {}),
       ...(m.team ? { team: { on: true, people: Array.from({ length: m.team }, (_, i) => ({ name: hi ? `टेस्ट व्यक्ति ${i + 1}` : `Test Person ${i + 1}`, role: roles[i % roles.length], ...(i === 0 && all[0] ? { photo: all[0] } : {}), ...(i < 2 ? { line: hi ? "TEST: यह एक नमूना लाइन है, असली व्यक्ति नहीं।" : "TEST: a sample line, not a real person." } : {}) })) } } : {}),
     });
     if (!modules) throw new Error(`${s.id}: modules came out empty`);
     if (m.packages && !modules.packages?.items.length) throw new Error(`${s.id}: no item of the card to show as a package`);
+    if (m.property && !listingsOf(cardItems(card)).length) throw new Error(`${s.id}: no item of the card is read as a listing`);
     card.site = { ...card.site!, modules } as Card["site"];
   }
   // Modules C — batches, through cleanModules as api/site/status does (beside any modules B the shop has).
