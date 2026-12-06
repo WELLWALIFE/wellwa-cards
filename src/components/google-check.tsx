@@ -49,11 +49,11 @@ export function GoogleCheck() {
     try { const j = await post({ step: "find", q, city: where }); setPlaces(j.places); }
     catch (err) { setError((err as Error).message); } finally { setBusy(""); }
   }
-  async function run(e: React.FormEvent) {
-    e.preventDefault(); if (!pick) return; setError(""); setBusy("report");
+  async function run(e: React.FormEvent | null, sellsNow = sells) {
+    e?.preventDefault(); if (!pick) return; setError(""); setBusy("report");
     // The partner whose website sent the visitor here (?by=<card>): the lead is theirs.
     let by = ""; try { by = new URLSearchParams(window.location.search).get("by") ?? ""; } catch { /* old browser */ }
-    try { const j = await post({ step: "report", placeId: pick.id, phone, name, q: `${q} ${where}`.trim(), ...(sells.trim() ? { sells: sells.trim() } : {}), ...(by ? { by } : {}) }); setPartner(j.partner ?? null); setJoin(j.join ?? ""); setReport(j.report);
+    try { const j = await post({ step: "report", placeId: pick.id, phone, name, q: `${q} ${where}`.trim(), ...(sellsNow.trim() ? { sells: sellsNow.trim() } : {}), ...(by ? { by } : {}) }); setPartner(j.partner ?? null); setJoin(j.join ?? ""); setReport(j.report);
       // The website's speed comes a little later and is put into the report shown.
       if (j.report?.sitePending) void post({ step: "speed", placeId: pick.id }).then((s) => { if (s.report) setReport((cur) => (cur && cur.place.id === s.report.place.id ? s.report : cur)); }).catch(() => setReport((cur) => (cur ? { ...cur, sitePending: false } : cur)));
     }
@@ -67,7 +67,8 @@ export function GoogleCheck() {
     catch (err) { setError((err as Error).message); } finally { setBusy(""); }
   }
 
-  if (report) return <ReportView r={report} partner={partner} join={join} onReset={() => { setReport(null); setPlaces(null); setPick(null); }} />;
+  if (report) return <ReportView r={report} partner={partner} join={join} busy={busy === "report"} error={error}
+    onSells={(t) => { setSells(t); void run(null, t); }} onReset={() => { setReport(null); setPlaces(null); setPick(null); }} />;
 
   // Redesign (owner, 6 Dec 2026: "confusing, it is not clear which form to fill"): one card, three numbered steps on top, a label
   // over every box, the all-India choice as one tick under the city, and what we check below.
@@ -165,8 +166,9 @@ export function GoogleCheck() {
             <button type="button" onClick={() => setPick(null)} className="text-muted hover:text-ink" aria-label="Change"><X className="h-5 w-5" /></button>
           </div>
           {/* Used to find the competitors when Google has no category for the business. */}
-          <input value={sells} onChange={(e) => setSells(e.target.value.slice(0, 40))} placeholder="What do you sell? (e.g. water purifier, sweets, salon)" className="mt-4 w-full rounded-xl border border-border bg-bg px-4 py-3 text-base" />
-          <p className="mt-1 text-xs text-muted">So we can show which businesses like yours rank above you.</p>
+          <label htmlFor="gc-sells" className="mt-4 block text-sm font-semibold text-ink">What does this business sell? <span className="font-normal text-muted">(for the competitor list)</span></label>
+          <input id="gc-sells" value={sells} onChange={(e) => setSells(e.target.value.slice(0, 40))} placeholder="e.g. water purifier, sweets, salon, MLM software" className="mt-1.5 w-full rounded-xl border border-border bg-bg px-4 py-3 text-base" />
+          <p className="mt-1 text-xs text-muted">Needed when Google has no clear category for the business — without it there is no rank and no list of who is ahead.</p>
           <p className="mt-4 text-sm text-muted">Your WhatsApp number — we send the full report there too.</p>
           <div className="mt-2 grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" className="rounded-xl border border-border bg-bg px-4 py-3 text-base" />
@@ -206,7 +208,8 @@ export function GoogleCheck() {
 
 /** The report, drawn as a story (25 Nov 2026, after the owner put a competitor's report beside ours): who is ahead of you on Google,
  *  how complete your profile is, every issue found, and how Shubhora fixes them. Only what Google really shows us from outside. */
-function ReportView({ r, partner, join, onReset }: { r: Report; partner: Partner | null; join: string; onReset: () => void }) {
+function ReportView({ r, partner, join, busy, error, onSells, onReset }: { r: Report; partner: Partner | null; join: string; busy: boolean; error: string; onSells: (sells: string) => void; onReset: () => void }) {
+  const [said, setSaid] = useState("");
   // English only (owner, 26 Nov 2026: the site is in English, so is this page). T keeps the second text only as a note.
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const T = (en: string, _hi?: string) => en;
@@ -272,6 +275,20 @@ function ReportView({ r, partner, join, onReset }: { r: Report; partner: Partner
           <a href={`https://wa.me/?text=${encodeURIComponent(`${r.place.name} - Google report: score ${r.score}/100, ${issues.length} issues.\n${pic}`)}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface px-4 py-2.5 text-sm font-semibold hover:border-brand">📤 {T("Share on WhatsApp", "WhatsApp par share karein")}</a>
         </div>
       </div>
+
+      {/* Owner, 6 Dec 2026: "the list of who is ahead and the rank do not show" — Google files the business under no trade (just
+          "business"), so there is nothing to compare with until someone says what it sells. Asked here, the report is made again. */}
+      {!r.local && (
+        <form onSubmit={(e) => { e.preventDefault(); if (said.trim().length >= 2) onSells(said.trim()); }} className="rounded-3xl border-2 border-amber-300 bg-amber-50 p-5 text-left md:p-6 dark:bg-amber-500/10">
+          <p className="text-lg font-bold text-ink">🏆 See your Google rank and who is ahead of you</p>
+          <p className="mt-1 text-sm text-muted">Google has no clear category for {r.place.name}, so it does not know whom to compare it with. Tell us what it sells and we check the businesses near it.</p>
+          <div className="mt-3 grid gap-2.5 sm:grid-cols-[1fr_auto]">
+            <input value={said} onChange={(e) => setSaid(e.target.value.slice(0, 40))} required minLength={2} placeholder="What does it sell? e.g. water purifier, MLM software" aria-label="What does this business sell?" className="w-full rounded-xl border border-border bg-surface px-4 py-3 text-base" />
+            <button disabled={busy} className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-brand px-5 py-3 text-base font-semibold text-white disabled:opacity-60">{busy ? <><Loader2 className="h-5 w-5 animate-spin" /> Checking…</> : <>Show my rank <ArrowRight className="h-5 w-5" /></>}</button>
+          </div>
+          {error && <p className="mt-2 text-sm font-semibold text-red-600">{error}</p>}
+        </form>
+      )}
 
       {r.sitePending && <p className="flex items-center justify-center gap-2 rounded-2xl border border-border bg-surface px-4 py-3 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" /> {T("Checking your website's speed on a phone - it joins the report in a moment.", "Aapki website ki phone par speed check ho rahi hai - thodi der mein report mein jud jayegi.")}</p>}
 
