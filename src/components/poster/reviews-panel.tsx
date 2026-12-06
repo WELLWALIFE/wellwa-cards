@@ -58,7 +58,7 @@ export function ReviewsPanel() {
 
   return (
     <div className="space-y-3">
-      <Guide hi="Facebook, Instagram और Google के सारे comments और reviews यहाँ आते हैं। '✨ AI reply' दबाएँ — AI आपके business की तरफ़ से जवाब लिखता है, बदलें और भेजें। ऊपर switch चालू हो तो AI ख़ुद जवाब देता है (हर 30 मिनट)।" en="Every comment/review from Facebook, Instagram and Google lands here. Tap '✨ AI reply' — the AI drafts an answer in your business's voice, edit and send. Turn 'Auto' on and the AI replies by itself (every 30 min)." />
+      <Guide hi="Facebook, Instagram और Google के सारे comments और reviews यहाँ आते हैं। '✨ AI reply' दबाएँ — AI आपके business की तरफ़ से जवाब लिखता है, बदलें और भेजें। ऊपर switch चालू हो तो AI ख़ुद जवाब देता है (हर 30 मिनट)।" en="Every comment/review from Facebook, Instagram and Google lands here. Tap '✨ AI reply' — the AI drafts an answer in your business's voice, edit and send. With the switches above on, the AI replies by itself (every 30 min)." />
 
       {!connectedAny && (
         <div className="rounded-xl border border-border p-4 text-center text-sm text-muted">{T("Connect Facebook / Instagram / Google first (Connections) — their comments and reviews will show here.", "पहले Facebook / Instagram / Google जोड़ें (Connections) — उनके comments और reviews यहाँ दिखेंगे।")}</div>

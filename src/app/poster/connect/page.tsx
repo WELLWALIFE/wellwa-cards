@@ -88,7 +88,7 @@ export default function Connections() {
   const fb = acct("facebook"); const ig = acct("instagram");
   const rows: { group: string; items: Row[] }[] = [
     { group: "WhatsApp", items: [
-      { key: "wa", icon: <MessageCircle className="h-6 w-6 text-[#25D366]" />, title: "WhatsApp", what: en ? "Link it once with a code on this phone (or a QR). Status posts and the AI bot both work through this one link." : "इसी phone पर एक code (या QR) से एक बार link करें। Status, AI और ग्राहकों के message — सब इसी एक link से चलते हैं।", href: "/poster/leads?tab=wa", state: wa, detail: waNum ? `+91 ${waNum}` : undefined,
+      { key: "wa", icon: <MessageCircle className="h-6 w-6 text-[#25D366]" />, title: "WhatsApp", what: en ? "Link it once with a code on this phone (or a QR). Status posts, the AI and messages to your customers all work through this one link." : "इसी phone पर एक code (या QR) से एक बार link करें। Status, AI और ग्राहकों के message — सब इसी एक link से चलते हैं।", href: "/poster/leads?tab=wa", state: wa, detail: waNum ? `+91 ${waNum}` : undefined,
         off: { ask: en ? "Disconnect WhatsApp? Status posts and the AI will stop, and new messages will not be saved as customers. You can link it again any time with a code." : "WhatsApp हटाएँ? Status post और AI बंद हो जाएँगे, नए message customers में नहीं जुड़ेंगे। कभी भी code से दोबारा जोड़ सकते हैं।", run: async () => { await must(api("/api/wa/logout", { method: "POST" })); } } },
     ] },
     { group: "Social media", items: [
