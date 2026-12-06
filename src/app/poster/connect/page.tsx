@@ -64,8 +64,10 @@ export default function Connections() {
         setWaNum(digits.length >= 10 ? digits.slice(-10) : "");
       }).catch(() => setWa("off"));
       fetchSocialAccounts(true).then((c) => setSocial(c.accounts)).catch(() => setSocial([]));
-      api<{ connected?: boolean; title?: string; location_name?: string }>("/api/google/status").then((r) => {
-        setGoogle(r.ok && r.data.connected ? { state: "on", name: r.data.title || r.data.location_name || "" } : { state: "off", name: "" });
+      // An expired Google login (status "reconnect") is not "Connected" (owner, 6 Dec 2026: Wellwa showed Connected here while
+      // Social → Google said "Reconnect needed" and nothing could post).
+      api<{ connected?: boolean; status?: string; title?: string; location_name?: string }>("/api/google/status").then((r) => {
+        setGoogle(r.ok && r.data.connected ? { state: r.data.status === "reconnect" ? "fix" : "on", name: r.data.title || r.data.location_name || "" } : { state: "off", name: "" });
       }).catch(() => setGoogle({ state: "off", name: "" }));
       api<{ customDomain?: string }>("/api/site/status").then((r) => {
         const d = r.ok ? r.data.customDomain || "" : "";
