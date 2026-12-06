@@ -18,6 +18,8 @@ import { SingleServicesBox } from "@/components/poster/single-services-box";
 type Res = {
   tier: SaasTier | null; state: "none" | "active" | "grace" | "expired"; expires_at: string | null; days_left: number;
   credits: { monthly: number; packs: number; total: number }; trial: { days_left: number; expired: boolean } | null;
+  // A plan given by Shubhora (Super Admin) lives on the profile, not in the paid subscription.
+  given?: { plan: string; expires_at: string | null } | null;
   payments: { amount: number; created_at: string; provider_ref: string; plan?: string }[];
   /** The V-Card's year (null before migration 0057). */
   card: { state: "included" | "active" | "grace" | "paused"; until: string | null; days_left: number | null; pause_on: string | null; renewed: boolean } | null;
@@ -160,13 +162,22 @@ function MyPlan() {
         </div>
       )}
 
+      {/* A plan Shubhora turned on (owner, 6 Dec 2026: Wellwa's Growth plan showed "No plan yet" here although everything worked). */}
+      {!on && r.given && (
+        <div className="rounded-2xl border border-brand/40 bg-brand-soft/30 p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted">Current plan</p>
+          <p className="text-lg font-bold">{r.given.plan === "team" ? "Team plan" : "Growth plan"}</p>
+          <p className="text-sm text-muted">Turned on by Shubhora{r.given.expires_at ? ` · active till ${d(r.given.expires_at)}` : ""}</p>
+        </div>
+      )}
+
       {!welcome && r.card && <CardYearBox card={r.card} planLabel={on && r.state !== "expired" ? on.label : null} highlight={renew} onRenewed={load} />}
 
       {!welcome && <div className="grid grid-cols-2 gap-2">
         <div className="rounded-xl border border-border p-3"><p className="text-2xl font-bold tabular-nums">{r.credits.monthly}</p><p className="text-xs text-muted">Bonus credits this month</p></div>
         <div className="rounded-xl border border-border p-3"><p className="text-2xl font-bold tabular-nums">{r.credits.packs}</p><p className="text-xs text-muted">Credits you bought (never expire)</p></div>
       </div>}
-      {!welcome && <p className="text-xs text-muted">{on && r.expires_at ? <>Bonus credits end on {d(r.expires_at)}. Unused ones do not carry over. Bonus credits are always used first. </> : <>No plan yet — bought credits never expire. </>}<Link href="/poster/video" className="underline">Use them in Product video →</Link></p>}
+      {!welcome && <p className="text-xs text-muted">{on && r.expires_at ? <>Bonus credits end on {d(r.expires_at)}. Unused ones do not carry over. Bonus credits are always used first. </> : r.given ? <>Bought credits never expire. </> : <>No plan yet — bought credits never expire. </>}<Link href="/poster/video" className="underline">Use them in Product video →</Link></p>}
 
       {/* Flexible payments (owner, 1 Nov 2026): requests made for this account, the advance balance, "pay a different amount". */}
       {!welcome && <FlexPayments onChanged={() => void load()} />}

@@ -11,6 +11,7 @@ import { Guide } from "@/components/poster/guide";
 import { ReviewAsk } from "@/components/poster/review-ask";
 import { GoogleHealth } from "@/components/poster/google-health";
 import { GoogleProfileEdit } from "@/components/poster/google-profile-edit";
+import { GoogleHowItWorks } from "@/components/poster/google-how";
 
 type Loc = { name: string; title: string; address: string; phone: string; maps: string };
 type Ins = { days?: number; impressions?: number; website?: number; calls?: number; directions?: number; series?: { day: string; impressions: number }[]; replies?: { of: number; answered: number } };
@@ -31,6 +32,7 @@ export function GooglePanel({ onReviews }: { onReviews?: () => void }) {
   const [adv, setAdv] = useState(false);
   const [own, setOwn] = useState({ client_id: "", client_secret: "" });
   const [custom, setCustom] = useState({ open: false, text: "", image_url: "", cta: "CALL" as "CALL" | "LEARN_MORE" | "BOOK", url: "" });
+  const [posted, setPosted] = useState(false);   // a post went up from this screen: the check's "no post" issue is done
 
   const load = useCallback(async () => { const r = await api<Status>("/api/google/status"); if (r.ok) setS(r.data); }, []);
   useEffect(() => {
@@ -71,12 +73,13 @@ export function GooglePanel({ onReviews }: { onReviews?: () => void }) {
     if (!td.data.poster) { setMsg(td.data.message ?? "Poster not ready", "post"); setBusy(""); return; }
     const r = await api<{ ok?: boolean; error?: string }>("/api/google/post", { method: "POST", json: { poster_id: td.data.poster.id } });
     setMsg(r.ok ? ("✅ Posted to Google.") : (r.data.error ?? "Failed"), "post"); setBusy("");
+    if (r.ok) setPosted(true);
   }
   async function postCustom() {
     setBusy("custom"); setMsg("");
     const r = await api<{ ok?: boolean; error?: string }>("/api/google/post", { method: "POST", json: { text: custom.text, image_url: custom.image_url || undefined, cta: custom.cta, url: custom.url || undefined } });
     setMsg(r.ok ? ("✅ Update is live on Google.") : (r.data.error ?? "Failed"), r.ok ? "post" : "custom"); setBusy("");
-    if (r.ok) setCustom({ open: false, text: "", image_url: "", cta: "CALL", url: "" });
+    if (r.ok) { setCustom({ open: false, text: "", image_url: "", cta: "CALL", url: "" }); setPosted(true); }
   }
 
   if (!s) return <div className="py-12 grid place-items-center"><LoaderCircle className="h-5 w-5 animate-spin text-muted" /></div>;
@@ -166,9 +169,11 @@ export function GooglePanel({ onReviews }: { onReviews?: () => void }) {
             </section>
           ); })()}
 
+          <GoogleHowItWorks hi={hi} autoPost={s.auto_post} autoReply={s.auto_reply} />
+
           {s.status === "ok" && <GoogleProfileEdit hi={hi} />}
 
-          {s.status === "ok" && <GoogleHealth hi={hi} />}
+          {s.status === "ok" && <GoogleHealth hi={hi} autoPost={s.auto_post} posted={posted} />}
 
           <ReviewAsk hi={hi} />
 
