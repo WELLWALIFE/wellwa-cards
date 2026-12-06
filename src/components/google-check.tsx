@@ -57,7 +57,7 @@ export function GoogleCheck() {
     e?.preventDefault(); if (!pick) return; setError(""); setBusy("report");
     // The partner whose website sent the visitor here (?by=<card>): the lead is theirs.
     let by = ""; try { by = new URLSearchParams(window.location.search).get("by") ?? ""; } catch { /* old browser */ }
-    try { const j = await post({ step: "report", placeId: pick.id, ...(staff ? {} : { phone, name }), q: `${q} ${where}`.trim(), ...(sellsNow.trim() ? { sells: sellsNow.trim() } : {}), ...(by ? { by } : {}) }); setPartner(j.partner ?? null); setJoin(j.join ?? ""); setStaff(!!j.staff); setReport(j.report);
+    try { const j = await post({ step: "report", placeId: pick.id, phone, name, ...(sellsNow !== sells ? { again: true } : {}), q: `${q} ${where}`.trim(), ...(sellsNow.trim() ? { sells: sellsNow.trim() } : {}), ...(by ? { by } : {}) }); setPartner(j.partner ?? null); setJoin(j.join ?? ""); setStaff(!!j.staff); setReport(j.report);
       // The website's speed comes a little later and is put into the report shown.
       if (j.report?.sitePending) void post({ step: "speed", placeId: pick.id }).then((s) => { if (s.report) setReport((cur) => (cur && cur.place.id === s.report.place.id ? s.report : cur)); }).catch(() => setReport((cur) => (cur ? { ...cur, sitePending: false } : cur)));
     }
@@ -153,7 +153,7 @@ export function GoogleCheck() {
             <form onSubmit={askProfile} className="mt-4">
               <p className="text-sm font-semibold">Let us create and set up your Google Business Profile for you.</p>
               <div className="mt-2 grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
-                <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" className="rounded-xl border border-border bg-bg px-4 py-3 text-base" />
+                <input value={name} onChange={(e) => setName(e.target.value)} required minLength={2} placeholder="Your name" aria-label="Your name" className="rounded-xl border border-border bg-bg px-4 py-3 text-base" />
                 <input value={phone} onChange={(e) => setPhone(e.target.value)} required inputMode="tel" placeholder="WhatsApp number" className="rounded-xl border border-border bg-bg px-4 py-3 text-base" />
                 <button disabled={busy === "ask"} className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-5 py-3 text-base font-semibold text-white disabled:opacity-60">{busy === "ask" ? <Loader2 className="h-5 w-5 animate-spin" /> : "Set up my profile"}</button>
               </div>
@@ -173,10 +173,10 @@ export function GoogleCheck() {
           <label htmlFor="gc-sells" className="mt-4 block text-sm font-semibold text-ink">What does this business sell? <span className="font-normal text-muted">(for the competitor list)</span></label>
           <input id="gc-sells" value={sells} onChange={(e) => setSells(e.target.value.slice(0, 40))} placeholder="e.g. water purifier, sweets, salon, MLM software" className="mt-1.5 w-full rounded-xl border border-border bg-bg px-4 py-3 text-base" />
           <p className="mt-1 text-xs text-muted">Needed when Google has no clear category for the business — without it there is no rank and no list of who is ahead.</p>
-          <p className="mt-4 text-sm text-muted">{staff ? "Checking for a customer? Their name and WhatsApp (optional) — you send them the report at the end." : "Your WhatsApp number — we send the full report there too."}</p>
+          <p className="mt-4 text-sm text-muted">{staff ? "Customer's name and WhatsApp — saved as your lead in the CRM. You send them the report at the end." : "Your name and WhatsApp number — we send the full report there too."}</p>
           <div className="mt-2 grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder={staff ? "Customer's name" : "Your name"} className="rounded-xl border border-border bg-bg px-4 py-3 text-base" />
-            <input value={phone} onChange={(e) => setPhone(e.target.value)} required={!staff} inputMode="tel" placeholder={staff ? "Customer's WhatsApp" : "WhatsApp number"} className="rounded-xl border border-border bg-bg px-4 py-3 text-base" />
+            <input value={name} onChange={(e) => setName(e.target.value)} required minLength={2} placeholder={staff ? "Customer's name" : "Your name"} aria-label={staff ? "Customer's name" : "Your name"} className="rounded-xl border border-border bg-bg px-4 py-3 text-base" />
+            <input value={phone} onChange={(e) => setPhone(e.target.value)} required minLength={10} aria-label={staff ? "Customer's WhatsApp number" : "WhatsApp number"} inputMode="tel" placeholder={staff ? "Customer's WhatsApp" : "WhatsApp number"} className="rounded-xl border border-border bg-bg px-4 py-3 text-base" />
             <button disabled={busy === "report"} className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-5 py-3 text-base font-semibold text-white disabled:opacity-60">
               {busy === "report" ? <><Loader2 className="h-5 w-5 animate-spin" /> Checking…</> : "See my score"}
             </button>
@@ -434,7 +434,9 @@ function SendToCustomer({ r, who }: { r: Report; who: { phone: string; name: str
   async function prepare(e: React.FormEvent) {
     e.preventDefault(); setError(""); setBusy(true); setReady(null);
     try {
-      const j = await post({ step: "send", placeId: r.place.id, phone, name });
+      // The report step already put this customer in the CRM: no second lead for the same number.
+      const same = phone.replace(/\D/g, "") === who.phone.replace(/\D/g, "");
+      const j = await post({ step: "send", placeId: r.place.id, phone, name, ...(same ? { leadMade: true } : {}) });
       // The PDF itself, for a phone's share sheet. Same site: the link the server gives is turned into a path.
       let file: File | null = null;
       try {
@@ -452,9 +454,9 @@ function SendToCustomer({ r, who }: { r: Report; who: { phone: string; name: str
   return (
     <div className="rounded-3xl border-2 border-brand/40 bg-brand-soft p-5 text-left md:p-6">
       <p className="text-lg font-bold text-ink">📤 Send this report to the customer</p>
-      <p className="mt-1 text-sm text-muted">The full report as a PDF, with a link to get it fixed through you. The customer is saved as your lead.</p>
+      <p className="mt-1 text-sm text-muted">The full report as a PDF, with a link to get it fixed through you. The customer is already in your CRM as a lead.</p>
       <form onSubmit={prepare} className="mt-3 grid gap-2.5 sm:grid-cols-[1fr_1fr_auto]">
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Customer's name" aria-label="Customer's name" className="w-full rounded-xl border border-border bg-surface px-4 py-3 text-base" />
+        <input value={name} onChange={(e) => setName(e.target.value)} required minLength={2} placeholder="Customer's name" aria-label="Customer's name" className="w-full rounded-xl border border-border bg-surface px-4 py-3 text-base" />
         <input value={phone} onChange={(e) => { setPhone(e.target.value); setReady(null); }} required inputMode="tel" placeholder="Customer's WhatsApp number" aria-label="Customer's WhatsApp number" className="w-full rounded-xl border border-border bg-surface px-4 py-3 text-base" />
         <button disabled={busy} className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-brand px-5 py-3 text-base font-semibold text-white disabled:opacity-60">{busy ? <><Loader2 className="h-5 w-5 animate-spin" /> Getting it ready…</> : <>Send to customer <ArrowRight className="h-5 w-5" /></>}</button>
       </form>
