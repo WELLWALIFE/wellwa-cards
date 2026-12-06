@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { InstallAppButton } from "@/components/install-app";
 import { useRouter } from "next/navigation";
-import { LogOut, Copy, Check, ChevronRight, Share2, LoaderCircle, Handshake, Link2 } from "lucide-react";
+import { LogOut, Copy, Check, ChevronRight, Share2, LoaderCircle, Handshake, Link2, Zap } from "lucide-react";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { api, authHeaders, isLoggedIn, type Profile } from "@/lib/poster-client";
 import { AddCredits } from "@/components/poster/add-credits";
@@ -202,7 +202,16 @@ export default function SettingsPage() {
       <Link href="/poster/connect" className="flex items-center justify-between rounded-2xl border border-border bg-surface p-4">
         <span className="min-w-0">
           <span className="flex items-center gap-2 text-base font-bold"><Link2 className="h-4 w-4 text-brand" /> {en ? "Connections" : "Connections — सब जोड़ें"}</span>
-          <span className="block text-xs text-muted">WhatsApp AI · Facebook · Instagram · Google · {en ? "your own web address" : "अपना web address"}</span>
+          <span className="block text-xs text-muted">WhatsApp · Facebook · Instagram · Google · {en ? "your own web address" : "अपना web address"}</span>
+        </span>
+        <ChevronRight className="h-5 w-5 shrink-0 text-muted" />
+      </Link>
+
+      {/* Automations — every switch for what the app does by itself (daily posts, AI replies, review asks). */}
+      <Link href="/poster/automations" className="flex items-center justify-between rounded-2xl border border-border bg-surface p-4">
+        <span className="min-w-0">
+          <span className="flex items-center gap-2 text-base font-bold"><Zap className="h-4 w-4 text-brand" /> {en ? "Automations" : "Automations — अपने-आप होने वाले काम"}</span>
+          <span className="block text-xs text-muted">{en ? "Daily posts, AI replies, review asks, festival wishes — on / off in one place" : "रोज़ के post, AI जवाब, review माँगना, त्योहार की शुभकामना — चालू / बंद एक जगह"}</span>
         </span>
         <ChevronRight className="h-5 w-5 shrink-0 text-muted" />
       </Link>
@@ -236,7 +245,7 @@ export default function SettingsPage() {
         <p className="text-sm font-semibold">{en ? "My business" : "मेरा business"}</p>
         <Link href="/poster/profiles" className="block rounded-xl border border-border p-3">👤 {t.profilesLang} <span className="block text-[11px] text-muted">{en ? "Name, photo, number, kind of poster and language" : "नाम, फ़ोटो, नंबर, poster की किस्म और भाषा"}</span></Link>
         <Link href="/poster/products" className="block rounded-xl border border-border p-3">📦 {t.productsTitle} <span className="block text-[11px] text-muted">{en ? "Products shown on your daily posters" : "जो product रोज़ के poster पर आएँगे"}</span></Link>
-        <Link href="/poster/social" className="block rounded-xl border border-border p-3">📣 {en ? "Posting on social media" : "Social media पर post करना"} <span className="block text-[11px] text-muted">{en ? "Facebook, Instagram, WhatsApp Status — posts go out by themselves, and you can see how they did" : "Facebook, Instagram, WhatsApp Status — post अपने-आप जाते हैं, और कैसा चला यह भी देख सकते हैं"}</span></Link>
+        <Link href="/poster/social" className="block rounded-xl border border-border p-3">📣 {en ? "Social media & Google" : "Social media और Google"} <span className="block text-[11px] text-muted">{en ? "Facebook, Instagram, WhatsApp Status, Google, Reviews — each with what runs, recent posts and tools" : "Facebook, Instagram, WhatsApp Status, Google, Reviews — हर एक में क्या चल रहा है, हाल के posts और tools"}</span></Link>
         <Link href="/poster/setup" className="block rounded-xl border border-border p-3">✅ {en ? "Setup checklist" : "Setup की list"} <span className="block text-[11px] text-muted">{en ? "See what is still left to do" : "देखें अभी क्या-क्या करना बाकी है"}</span></Link>
         <Link href="/poster/history" className="block rounded-xl border border-border p-3">🖼️ {t.oldPosters}</Link>
       </section>
@@ -245,7 +254,7 @@ export default function SettingsPage() {
         <p className="text-sm font-semibold">{en ? "Help" : "मदद"}</p>
         <Link href="/poster/guide/facebook" className="block rounded-xl border border-border p-3">📘 {en ? "How to create a Facebook Page" : "Facebook Page कैसे बनाएँ"}</Link>
         <Link href="/poster/guide/instagram" className="block rounded-xl border border-border p-3">📸 {en ? "Switch Instagram to a professional account and link it to your Page" : "Instagram को professional account बनाएँ और Page से जोड़ें"}</Link>
-        <Link href="/poster/guide/whatsapp" className="block rounded-xl border border-border p-3">💬 {en ? "How to turn on WhatsApp AI" : "WhatsApp AI कैसे चालू करें"}</Link>
+        <Link href="/poster/guide/whatsapp" className="block rounded-xl border border-border p-3">💬 {en ? "How to link WhatsApp and turn on the AI" : "WhatsApp कैसे जोड़ें और AI कैसे चालू करें"}</Link>
         <a href="https://wa.me/917665669888?text=Shubhora%20help" className="block rounded-xl border border-border p-3">🆘 {en ? "Talk to support on WhatsApp" : "Support से WhatsApp पर बात करें"}</a>
         <Link href="/dashboard" className="block rounded-xl border border-border p-3 text-muted">🖥️ {en ? "More tools (for a computer)" : "और tools (computer के लिए)"}</Link>
         <div className="flex items-center justify-between rounded-xl border border-border p-3"><span className="font-semibold">{t.uiLang}</span><LangToggle /></div>

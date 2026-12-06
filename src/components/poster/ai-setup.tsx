@@ -8,6 +8,7 @@ import { ChevronDown } from "lucide-react";
 import type { BotRules, Card } from "@/lib/types";
 import { publishCard } from "@/lib/cloud";
 import { api } from "@/lib/poster-client";
+import { waAiOn } from "@/components/poster/automations";
 
 type P = { card: Card; onSaved: (c: Card) => void; hi: boolean };
 const chip = (on: boolean) => `rounded-full border px-3 py-1.5 text-xs font-semibold ${on ? "border-brand bg-brand-soft text-brand-ink" : "border-border bg-surface text-muted"}`;
@@ -86,7 +87,7 @@ export function AiSwitch({ hi, onState }: { hi: boolean; onState?: (s: { linked:
       const st = await api<{ state?: string }>("/api/wa/status").catch(() => null);
       const linked = !!st?.ok && st.data.state === "connected";
       const x = linked ? await api<{ enabled?: boolean }>("/api/wa/config").catch(() => null) : null;
-      const v = linked && x?.ok ? x.data.enabled !== false : null;
+      const v = linked && x?.ok ? waAiOn(x.data) : null;
       if (live) { setOn(v); onState?.({ linked, on: v === true }); }
     })();
     return () => { live = false; };
@@ -97,7 +98,7 @@ export function AiSwitch({ hi, onState }: { hi: boolean; onState?: (s: { linked:
     setSwBusy(true);
     const x = await api<{ enabled?: boolean }>("/api/wa/config", { method: "POST", json: { enabled: !on } }).catch(() => null);
     setSwBusy(false);
-    if (x?.ok) { const v = x.data.enabled !== false; setOn(v); onState?.({ linked: true, on: v }); }
+    if (x?.ok) { const v = waAiOn(x.data); setOn(v); onState?.({ linked: true, on: v }); }
   }
   return (
     <div className="flex items-start gap-3 rounded-2xl border border-border bg-surface p-3.5">

@@ -90,7 +90,7 @@ function CreateHubInner() {
         <span className="h-11 w-11 shrink-0 rounded-full bg-brand-soft text-brand grid place-items-center"><Link2 className="h-6 w-6" /></span>
         <span className="min-w-0 flex-1">
           <span className="block text-base font-bold leading-tight">{hi ? "Connections" : "Connections"}</span>
-          <span className="block text-[11px] leading-snug text-muted">{hi ? "WhatsApp AI, Facebook, Instagram, Google, अपना web address — सब यहाँ जोड़ें" : "WhatsApp AI, Facebook, Instagram, Google and your own web address — connect them all here"}</span>
+          <span className="block text-[11px] leading-snug text-muted">{hi ? "WhatsApp, Facebook, Instagram, Google, अपना web address — सब यहाँ जोड़ें" : "WhatsApp, Facebook, Instagram, Google and your own web address — connect them all here"}</span>
         </span>
         <ChevronRight className="h-5 w-5 text-muted" />
       </Link>

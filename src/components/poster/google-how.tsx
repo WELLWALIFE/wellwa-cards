@@ -11,7 +11,7 @@ export function GoogleHowItWorks({ hi, autoPost, autoReply }: { hi: boolean; aut
   const T = (en: string, h: string) => (hi ? h : en);
   const on = (x: boolean) => x
     ? <span className="ml-1 rounded bg-good/10 px-1.5 py-0.5 text-[10px] font-semibold text-good">{T("on", "चालू")}</span>
-    : <span className="ml-1 rounded bg-danger/10 px-1.5 py-0.5 text-[10px] font-semibold text-danger">{T("off — turn on below", "बंद — नीचे चालू करें")}</span>;
+    : <span className="ml-1 rounded bg-danger/10 px-1.5 py-0.5 text-[10px] font-semibold text-danger">{T("off — turn on under Automatic", "बंद — 'अपने-आप' में चालू करें")}</span>;
   const auto: React.ReactNode[] = [
     <>{T("Every day at 4 AM: today's poster goes up as a Google update.", "रोज़ सुबह 4 बजे: आज का poster Google update बनकर जाता है।")}{on(autoPost)}</>,
     <>{T("Every 30 min: the AI answers new Google reviews.", "हर 30 मिनट: AI नए Google reviews का जवाब देता है।")}{on(autoReply)}</>,
@@ -22,7 +22,7 @@ export function GoogleHowItWorks({ hi, autoPost, autoReply }: { hi: boolean; aut
   const once = [
     T("Edit Google profile: main + more categories, description (Write with AI), phone, website, hours, service options → Save to Google.", "Edit Google profile: main + और categories, description (Write with AI), phone, website, समय, service options → Save to Google।"),
     T("Add photos: Edit Google profile → Photos on Google.", "Photos: Edit Google profile → Photos on Google।"),
-    T("Turn on the two switches below: Auto-post and AI auto-reply.", "नीचे के दोनों switch चालू करें: Auto-post और AI auto-reply।"),
+    T("Turn on the switches under Automatic: daily Google update and AI replies to reviews.", "'अपने-आप' में switch चालू करें: Google पर रोज़ update और reviews पर AI जवाब।"),
   ];
   const weekly = [
     T("Send the review link to every happy customer (Ask a customer for a review, or the QR poster at your counter). Google allows only the customer to write a review — this is the biggest lever.", "हर खुश ग्राहक को review link भेजें (Ask a customer for a review, या counter पर QR poster)। Review सिर्फ ग्राहक ही लिख सकता है — rank का सबसे बड़ा कारण यही है।"),

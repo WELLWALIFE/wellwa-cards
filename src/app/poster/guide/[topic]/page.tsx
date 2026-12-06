@@ -14,8 +14,8 @@ const GUIDES = {
     en: { title: "Make Instagram professional & link it to your Page", steps: ["Instagram app → Profile → ☰ → Settings → Account type and tools → Switch to professional account", "Choose Business and a category", "Settings → Business tools and controls → Connect a Facebook Page → pick your Page", "Shubhora → Social → Instagram → 'Connect Instagram' → log in → pick the account", "If it doesn't show up, the Page and Instagram must be linked under the same Facebook login"] },
   },
   whatsapp: {
-    hi: { title: "WhatsApp AI कैसे चालू करें", steps: ["Shubhora → लीड्स → WhatsApp AI tab", "QR code दिखेगा — अपने phone के WhatsApp में Linked devices → Link a device → QR scan करें", "Connect होते ही bot आपके card की जानकारी से जवाब देने लगेगा", "आप खुद जवाब दें तो bot 15 min चुप रहता है", "सोशल → Status → 'रोज़ Status पर लगाओ' ON करें"] },
-    en: { title: "How to turn on WhatsApp AI", steps: ["Shubhora → Leads → WhatsApp AI tab", "A QR code appears — on your phone: WhatsApp → Linked devices → Link a device → scan", "Once connected the bot replies using your card's details", "If you reply yourself the bot stays quiet for 15 minutes", "Social → Status → turn on 'Post to Status daily'"] },
+    hi: { title: "WhatsApp कैसे जोड़ें और AI कैसे चालू करें", steps: ["Shubhora → मैं → Connections → WhatsApp", "Code (या QR) दिखेगा — अपने phone के WhatsApp में Linked devices → Link a device → code डालें या QR scan करें", "Connect होते ही bot आपके card की जानकारी से जवाब देने लगेगा", "आप खुद जवाब दें तो bot 15 min चुप रहता है", "मैं → Automations → 'WhatsApp chats' (AI जवाब) और 'WhatsApp Status' (रोज़ का post) चालू करें"] },
+    en: { title: "How to link WhatsApp and turn on the AI", steps: ["Shubhora → Me → Connections → WhatsApp", "A code (or a QR) appears — on your phone: WhatsApp → Linked devices → Link a device → enter the code or scan", "Once connected the bot replies using your card's details", "If you reply yourself the bot stays quiet for 15 minutes", "Me → Automations → turn on 'WhatsApp chats' (AI replies) and 'WhatsApp Status' (the daily post)"] },
   },
 } as const;
 export default function GuidePage() {

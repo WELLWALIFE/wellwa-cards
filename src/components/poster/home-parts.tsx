@@ -4,7 +4,7 @@
 // shortcuts as one tidy grid. Short words, big tap targets, one look with the rest of the app (rounded cards, soft shadow, gradient head).
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { CalendarDays, Clapperboard, Copy, CreditCard, ExternalLink, Eye, Flame, Globe, ImagePlus, Link2, MessageCircle, PhoneCall, Share2, Sparkles, UserPlus, Users, Check, ChevronRight, BellRing, Scissors } from "lucide-react";
+import { CalendarDays, Clapperboard, Copy, CreditCard, ExternalLink, Eye, Flame, Globe, ImagePlus, Link2, MessageCircle, PhoneCall, Share2, Sparkles, UserPlus, Users, Check, ChevronRight, BellRing, Scissors, Zap } from "lucide-react";
 import { api } from "@/lib/poster-client";
 import { useOrdersOn } from "@/components/poster/advanced-features";
 import { fetchCardDomain, fetchMyCards } from "@/lib/cloud";
@@ -232,6 +232,7 @@ export function QuickGrid({ hi }: { hi: boolean }) {
     { href: "/poster/video", t: T("AI video", "AI video"), I: Clapperboard, cls: "from-[#8b3dff] to-[#c04ee8]" },
     { href: "/poster/share", t: T("Share links", "Share links"), I: Share2, cls: "from-[#0ea5e9] to-[#38bdf8]" },
     { href: "/poster/connect", t: T("Connect apps", "Apps जोड़ें"), I: Link2, cls: "from-[#64748b] to-[#94a3b8]" },
+    { href: "/poster/automations", t: T("Automations", "अपने-आप काम"), I: Zap, cls: "from-[#0f766e] to-[#14b8a6]" },
     { href: "/poster/plan", t: T("My plan", "मेरा plan"), I: Sparkles, cls: "from-[#12144a] to-[#3b3f8f]" },
   ];
   return (

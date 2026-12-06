@@ -102,7 +102,7 @@ export async function askForReview(ownerId: string, who: { name: string; phone: 
     await notify(ownerId, "review_ask", {
       title: hindi ? `⭐ ${who.name || "ग्राहक"} से रिव्यू माँगें` : `⭐ Ask ${who.name || "the customer"} for a review`,
       body: hindi ? "धन्यवाद + Google रिव्यू लिंक तैयार है — एक टैप में भेजें।" : "Thank-you + Google review link is ready — send in one tap.",
-      path: "/poster/leads", ref: `review:${ref}`,
+      path: "/poster/crm", ref: `review:${ref}`,
       whatsappText: hindi ? `⭐ *रिव्यू माँगें*\n${who.name || who.phone} को धन्यवाद और रिव्यू लिंक एक टैप में भेजें:\n${tap}` : `⭐ *Ask for a review*\nSend ${who.name || who.phone} the thank-you and review link in one tap:\n${tap}`,
     });
   } catch (e) { console.error("[review-ask]", e instanceof Error ? e.message : e); }

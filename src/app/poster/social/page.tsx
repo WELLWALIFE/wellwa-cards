@@ -13,6 +13,8 @@ import { ReviewsPanel } from "@/components/poster/reviews-panel";
 import { VideoPost, type VideoAccount } from "@/components/poster/video-post";
 import { useT } from "@/lib/poster-i18n";
 import { Guide } from "@/components/poster/guide";
+import { AutomationList, Toggle, needsReconnect } from "@/components/poster/automations";
+import { Sec, History } from "@/components/poster/channel-parts";
 
 
 // eslint-disable-next-line @next/next/no-img-element
@@ -86,16 +88,6 @@ function SocialTabInner() {
       invalidateSocialAccounts(); load();
     } catch { say("head", t.error); }
   }
-  async function toggleAuto(a: Acct) {
-    say("", "");
-    try {
-      const pr = await api<{ profiles: Profile[] }>("/api/poster/profiles");
-      const list = pr.data.profiles ?? []; const p = list.find((x) => x.id === currentProfileId()) ?? list.find((x) => x.is_default) ?? list[0];
-      const r = await api<{ error?: string }>("/api/social/accounts", { method: "PATCH", json: { id: a.id, action: "auto_post", value: !a.auto_post, profile_id: p?.id } });
-      if (!r.ok) { say("auto", r.data.error || t.error); return; }
-      invalidateSocialAccounts(); load();
-    } catch { say("auto", t.error); }
-  }
   async function togglePlan(a: Acct, value: boolean) {
     say("", "");
     try {
@@ -103,14 +95,6 @@ function SocialTabInner() {
       if (!r.ok) { say("plan", r.data.error || t.error); return; }
       invalidateSocialAccounts(); load();
     } catch { say("plan", t.error); }
-  }
-  async function toggleWaStatus(value: boolean) {
-    say("", "");
-    try {
-      const r = await api<{ error?: string }>("/api/social/accounts", { method: "PATCH", json: { action: "wa_enable", value } });
-      if (!r.ok) { say("wa", r.data.error || t.error); return; }
-      invalidateSocialAccounts(); load();
-    } catch { say("wa", t.error); }
   }
   async function postNow(a: Acct) {
     setBusy("post"); say("", "");
@@ -140,7 +124,7 @@ function SocialTabInner() {
         {TABS.map((k) => (
           <button key={k} type="button" onClick={() => { setTab(k); say("", ""); }} className={`flex flex-col items-center justify-center gap-0.5 rounded-lg py-1.5 ${tab === k ? "bg-brand-soft text-brand-ink" : "text-muted"}`}>
             {k === "whatsapp" ? <span className="h-4 w-4 rounded-full bg-[#25D366] inline-block" /> : k === "google" ? <span className="h-4 w-4 rounded-full bg-white border border-border grid place-items-center text-[9px] font-black text-[#4285F4]">G</span> : k === "reviews" ? <span className="text-sm leading-4">⭐</span> : <ProviderIcon provider={k} className="h-4 w-4" />}
-            <span>{k === "facebook" ? "FB" : k === "instagram" ? "IG" : k === "whatsapp" ? "Status" : k === "google" ? "Google" : "Reviews"}</span>
+            <span>{k === "facebook" ? "Facebook" : k === "instagram" ? "Instagram" : k === "whatsapp" ? "Status" : k === "google" ? "Google" : "Reviews"}</span>
           </button>
         ))}
       </div>
@@ -149,19 +133,22 @@ function SocialTabInner() {
       {tab === "reviews" && <ReviewsPanel />}
 
       {tab === "whatsapp" && list !== null && (
-        <section className="rounded-xl border border-border p-3 space-y-3">
-          <p className="text-sm font-semibold">{t.waStatusTab}</p>
-          <p className="text-xs text-muted">{t.waStatusHint}</p>
-          {trial?.free && (trial.active
-            ? <p className="rounded-lg bg-good/10 px-3 py-2 text-xs font-semibold text-good">{en ? `Free for 14 days on the free plan${trial.until ? ` — ${trial.days_left} day${trial.days_left === 1 ? "" : "s"} left` : ""}. Every morning, an AI poster and a voice video go on your Status.` : `Free plan में भी 14 दिन फ़्री${trial.until ? ` — ${trial.days_left} दिन बाकी` : ""}। रोज़ सुबह AI का poster और आवाज़ वाली video आपके Status पर लगेगी।`}</p>
-            : <Link href="/poster/plan" className="block rounded-lg bg-amber-500/10 border border-amber-500/30 px-3 py-2 text-xs font-semibold">{en ? "Your 14 free days of WhatsApp Status are over — continue with the Standard plan →" : "आपके 14 फ़्री दिन पूरे हुए — रोज़ का Status जारी रखने के लिए Standard plan लें →"}</Link>)}
-          <label className="flex items-center justify-between rounded-lg bg-surface2 px-3 py-2.5">
-            <span className="text-sm font-medium">{t.waStatusOn}</span>
-            <input type="checkbox" className="h-5 w-5" checked={!!mine.find((a) => a.auto_post)} onChange={(e) => void toggleWaStatus(e.target.checked)} />
-          </label>
-          {note("wa")}
-          <Link href="/poster/d/whatsapp" className="block text-sm text-brand-ink">{en ? "Connect WhatsApp AI / see how it is doing →" : "WhatsApp AI जोड़ें / हाल देखें →"}</Link>
-        </section>
+        <>
+          <Sec title={en ? "Connection" : "Connection"}>
+            <p className="text-xs text-muted">{t.waStatusHint}</p>
+            {trial?.free && (trial.active
+              ? <p className="rounded-lg bg-good/10 px-3 py-2 text-xs font-semibold text-good">{en ? `Free for 14 days on the free plan${trial.until ? ` — ${trial.days_left} day${trial.days_left === 1 ? "" : "s"} left` : ""}. Every morning, an AI poster and a voice video go on your Status.` : `Free plan में भी 14 दिन फ़्री${trial.until ? ` — ${trial.days_left} दिन बाकी` : ""}। रोज़ सुबह AI का poster और आवाज़ वाली video आपके Status पर लगेगी।`}</p>
+              : <Link href="/poster/plan" className="block rounded-lg bg-amber-500/10 border border-amber-500/30 px-3 py-2 text-xs font-semibold">{en ? "Your 14 free days of WhatsApp Status are over — continue with the Standard plan →" : "आपके 14 फ़्री दिन पूरे हुए — रोज़ का Status जारी रखने के लिए Standard plan लें →"}</Link>)}
+            <Link href="/poster/leads?tab=wa" className="block text-sm font-semibold text-brand-ink">{en ? "WhatsApp link, number and test →" : "WhatsApp link, number और test →"}</Link>
+          </Sec>
+          <Sec title={en ? "Automatic" : "अपने-आप"} right={<Link href="/poster/automations" className="text-[11px] font-semibold text-brand-ink">{en ? "All automations →" : "सारे automations →"}</Link>}>
+            <AutomationList hi={!en} only={["status_post", "wa_ai"]} onChanged={() => { invalidateSocialAccounts(); load(); }} />
+          </Sec>
+          <History posts={posts} provider="whatsapp" hi={!en} title={t.postHistory} empty={t.noPosts} />
+          <Sec title={en ? "Tools" : "Tools"}>
+            <Link href="/poster/ai" className="block text-sm text-brand-ink">{en ? "AI Training — what the AI says and to whom →" : "AI Training — AI क्या बोले और किसे →"}</Link>
+          </Sec>
+        </>
       )}
       {(tab === "facebook" || tab === "instagram") && (list === null ? <LoaderCircle className="h-5 w-5 animate-spin text-muted" /> : (
         <>
@@ -180,70 +167,19 @@ function SocialTabInner() {
           )}
 
           {active ? (
-            <section className="rounded-xl border border-border p-3 space-y-3">
+            <Sec title={en ? "Connection" : "Connection"}>
               <div className="flex items-center gap-2.5">
                 {active.picture ? <Img src={active.picture} alt="" className="h-10 w-10 rounded-full object-cover" /> : <ProviderIcon provider={active.provider} className="h-10 w-10" />}
                 <div className="flex-1 min-w-0">
-                  <p className="font-semibold truncate flex items-center gap-1.5">{active.name} <Check className="h-4 w-4 text-good" /></p>
-                  <p className="text-[11px] text-muted">{active.provider === "instagram" ? `@${active.username}` : t.fbPage}{active.status === "reconnect" ? ` · ${t.reconnect}` : ""}</p>
+                  <p className="font-semibold truncate flex items-center gap-1.5">{active.name} {!needsReconnect(active.status) && <Check className="h-4 w-4 text-good" />}</p>
+                  <p className="text-[11px] text-muted">{active.provider === "instagram" ? `@${active.username}` : t.fbPage}</p>
                 </div>
                 <button type="button" onClick={connect} className="text-xs text-brand-ink font-medium">{t.changeAcct}</button>
-                <button type="button" onClick={() => remove(active.id)} className="text-muted p-1" aria-label={en ? "Remove" : "हटाएँ"}><Trash2 className="h-4 w-4" /></button>
+                <button type="button" onClick={() => remove(active.id)} className="text-muted p-1" aria-label={en ? "Disconnect" : "हटाएँ"}><Trash2 className="h-4 w-4" /></button>
               </div>
               {note("head")}
-              <label className="flex items-center justify-between rounded-lg bg-surface2 px-3 py-2.5">
-                <span><span className="text-sm font-medium block">{t.autoPost}</span><span className="text-[11px] text-muted">{t.autoPostHint}</span></span>
-                <input type="checkbox" className="h-5 w-5 accent-[var(--brand)]" checked={active.auto_post} onChange={() => toggleAuto(active)} />
-              </label>
-              {note("auto")}
-              {active.provider !== "whatsapp" && (
-                <div className="space-y-1.5 rounded-lg border border-brand/40 bg-brand-soft/30 p-3">
-                  <label className="flex items-center justify-between">
-                    <span><span className="block text-sm font-semibold">{en ? "Weekly posting plan" : "हफ़्ते का posting plan"}</span><span className="text-[11px] text-muted">{en ? "Only business posts here. Greetings go on WhatsApp Status." : "यहाँ सिर्फ़ business के posts। शुभकामनाएँ WhatsApp Status पर जाएँगी।"}</span></span>
-                    <input type="checkbox" className="h-5 w-5 accent-[var(--brand)]" checked={active.plan_on !== false} onChange={(e) => void togglePlan(active, e.target.checked)} />
-                  </label>
-                  <ul className="space-y-0.5 text-[11px] text-muted">
-                    <li>• <b>{en ? "Every day" : "रोज़"}</b> — {en ? "Story: your product poster as a short video with music" : "Story: आपके product का poster, music के साथ छोटी video बनकर"}</li>
-                    <li>• <b>{en ? "Mon, Wed, Fri, Sun" : "सोम, बुध, शुक्र, रवि"}</b> — {en ? "Post: your product poster with a few lines of text and your offer" : "Post: आपके product का poster, कुछ शब्दों और आपके ऑफ़र के साथ"}</li>
-                    <li>• <b>{en ? "Tue, Thu, Sat" : "मंगल, गुरु, शनि"}</b> — {en ? "Reel: your own video ad if you made one this week, or else a reel of your photos" : "Reel: इस हफ़्ते बनाई आपकी अपनी video ad, नहीं तो आपकी photos की reel"}</li>
-                  </ul>
-                  {note("plan")}
-                </div>
-              )}
-              <button type="button" onClick={() => postNow(active)} disabled={busy === "post" || active.status !== "ok"} className="w-full inline-flex items-center justify-center gap-2 rounded-xl grad-brand px-4 py-3 text-sm font-semibold text-white disabled:opacity-60">
-                {busy === "post" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} {t.postNow}
-              </button>
-              {/* Why the button does nothing: the account needs to be connected again first. */}
-              {active.status !== "ok" && <p className="text-xs font-semibold text-danger">{en ? `Reconnect your account first (tap “${t.changeAcct}” above), then post.` : `पहले अपना account दोबारा जोड़ें (ऊपर “${t.changeAcct}” दबाएँ), फिर post करें।`}</p>}
-              {note("post")}
-              {/* Apni video (owner, 21 Oct 2026): a video from the phone to this Page / Instagram, Facebook + Instagram in one go. */}
-              {active.provider !== "whatsapp" && (
-                <VideoPost en={en} current={active.id} onPosted={load}
-                  accounts={(list ?? []).filter((a): a is Acct & { provider: "facebook" | "instagram" } => a.is_active && (a.provider === "facebook" || a.provider === "instagram")).map((a): VideoAccount => ({ id: a.id, provider: a.provider, name: a.name, status: a.status }))} />
-              )}
-              {active.provider === "facebook" && (
-                <div className="rounded-lg border border-border p-3 space-y-2">
-                  <button type="button" onClick={() => setBoost({ ...boost, open: !boost.open })} className="w-full text-left text-sm font-semibold">🚀 {t.tabMore === "और" ? "Boost — Facebook / Instagram पर ad चलवाएँ (पहले बनेगी पर चलेगी नहीं, आप Start दबाएँ)" : "Boost — pay to show this on Facebook / Instagram (it is made but does not run until you press Start)"}</button>
-                  {boost.open && (
-                    <div className="space-y-2 text-sm">
-                      <label className="flex items-center justify-between">₹/{t.tabMore === "और" ? "दिन" : "day"}<input type="number" min={100} max={5000} value={boost.daily} onChange={(e) => setBoost({ ...boost, daily: Number(e.target.value) })} className="w-24 rounded-lg border border-border px-2 py-1 text-right" /></label>
-                      <label className="flex items-center justify-between">{t.tabMore === "और" ? "दिन" : "Days"}<input type="number" min={1} max={30} value={boost.days} onChange={(e) => setBoost({ ...boost, days: Number(e.target.value) })} className="w-24 rounded-lg border border-border px-2 py-1 text-right" /></label>
-                      <button type="button" disabled={busy === "boost"} onClick={async () => {
-                        setBusy("boost"); setBoost({ ...boost, msg: "" });
-                        try {
-                        const pr = await api<{ profiles: Profile[] }>("/api/poster/profiles"); const plist = pr.data.profiles ?? []; const p = plist.find((x) => x.id === currentProfileId()) ?? plist.find((x) => x.is_default) ?? plist[0];
-                        const td = p ? await api<{ poster?: Poster }>(`/api/poster/today?profile=${p.id}`) : null;
-                        if (!td?.data.poster) { setBoost({ ...boost, msg: t.error }); return; }
-                        const r = await api<{ ok?: boolean; managerUrl?: string; error?: string }>("/api/social/boost", { method: "POST", json: { poster_id: td.data.poster.id, daily_rupees: boost.daily, days: boost.days } });
-                        setBoost({ ...boost, msg: r.ok ? (t.tabMore === "और" ? "✅ Ad बन गई, अभी चल नहीं रही — Ads Manager में Start दबाएँ" : "✅ Ad made, but not running yet. Press Start in Ads Manager.") : (r.data.error ?? t.error), url: r.data.managerUrl });
-                        } catch { setBoost({ ...boost, msg: t.error }); } finally { setBusy(""); }
-                      }} className="w-full rounded-lg bg-[#1877F2] px-3 py-2 text-sm font-semibold text-white disabled:opacity-60">{busy === "boost" ? "…" : (t.tabMore === "और" ? "Ad बनाओ — अभी शुरू नहीं होगी (₹0 अभी)" : "Make the ad (it will not start yet, ₹0 now)")}</button>
-                      {boost.msg && <p className="text-xs">{boost.msg} {boost.url && <a href={boost.url} target="_blank" rel="noreferrer" className="text-brand-ink underline">Ads Manager →</a>}</p>}
-                    </div>
-                  )}
-                </div>
-              )}
-            </section>
+              {needsReconnect(active.status) && <button type="button" onClick={connect} className="w-full rounded-xl border border-danger/50 bg-danger/10 px-3 py-2.5 text-sm font-semibold text-danger">{en ? "Login expired — reconnect" : "Login ख़त्म — दोबारा जोड़ें"}</button>}
+            </Sec>
           ) : candidates.length === 0 && (
             <section className="rounded-xl border border-border p-4 text-center space-y-3">
               <ProviderIcon provider={tab} className="h-12 w-12 mx-auto" />
@@ -254,20 +190,64 @@ function SocialTabInner() {
               </button>
               {!configured && <p className="text-[11px] text-faint">{t.socialSoon}</p>}
               {note("empty")}
-              <Link href={`/poster/guide/${tab}`} className="block text-xs text-brand-ink">{tab === "facebook" ? (t.fbTab + " Page " + (t.tabMore === "और" ? "कैसे बनाएँ?" : "— how to make one?")) : (t.tabMore === "और" ? "Instagram को Professional account कैसे बनाएँ?" : "How to switch Instagram to a Professional account?")} →</Link>
+              <Link href={`/poster/guide/${tab}`} className="block text-xs text-brand-ink">{tab === "facebook" ? (en ? "How to make a Facebook Page?" : "Facebook Page कैसे बनाएँ?") : (en ? "How to switch Instagram to a Professional account?" : "Instagram को Professional account कैसे बनाएँ?")} →</Link>
             </section>
           )}
 
-          <section className="space-y-1.5">
-            <p className="text-sm font-semibold">{t.postHistory}</p>
-            {posts.filter((p) => p.provider === tab).length === 0 && <p className="text-xs text-muted">{t.noPosts}</p>}
-            {posts.filter((p) => p.provider === tab).slice(0, 10).map((p) => (
-              <div key={p.id} className="flex items-center gap-2 text-xs rounded-lg border border-border px-3 py-2">
-                <span className={p.status === "ok" ? "text-good" : "text-danger"}>{p.status === "ok" ? "✓" : "✕"}</span>
-                <span className="flex-1 truncate">{new Date(p.created_at).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}{p.error ? ` · ${p.error}` : ""}</span>
+          {active && (
+            <Sec title={en ? "Automatic" : "अपने-आप"} right={<Link href="/poster/automations" className="text-[11px] font-semibold text-brand-ink">{en ? "All automations →" : "सारे automations →"}</Link>}>
+              <AutomationList hi={!en} only={active.provider === "instagram" ? ["ig_post", "ig_reply"] : ["fb_post", "fb_reply"]} onChanged={() => { invalidateSocialAccounts(); load(); }} />
+              <div className="space-y-1.5 rounded-lg border border-brand/40 bg-brand-soft/30 p-3">
+                <label className="flex items-center justify-between gap-3">
+                  <span><span className="block text-sm font-semibold">{en ? "Weekly posting plan" : "हफ़्ते का posting plan"}</span><span className="text-[11px] text-muted">{en ? "Only business posts here. Greetings go on WhatsApp Status." : "यहाँ सिर्फ़ business के posts। शुभकामनाएँ WhatsApp Status पर जाएँगी।"}</span></span>
+                  <Toggle on={active.plan_on !== false} onClick={() => void togglePlan(active, active.plan_on === false)} label={en ? "Weekly posting plan" : "हफ़्ते का posting plan"} />
+                </label>
+                <ul className="space-y-0.5 text-[11px] text-muted">
+                  <li>• <b>{en ? "Every day" : "रोज़"}</b> — {en ? "Story: your product poster as a short video with music" : "Story: आपके product का poster, music के साथ छोटी video बनकर"}</li>
+                  <li>• <b>{en ? "Mon, Wed, Fri, Sun" : "सोम, बुध, शुक्र, रवि"}</b> — {en ? "Post: your product poster with a few lines of text and your offer" : "Post: आपके product का poster, कुछ शब्दों और आपके ऑफ़र के साथ"}</li>
+                  <li>• <b>{en ? "Tue, Thu, Sat" : "मंगल, गुरु, शनि"}</b> — {en ? "Reel: your own video ad if you made one this week, or else a reel of your photos" : "Reel: इस हफ़्ते बनाई आपकी अपनी video ad, नहीं तो आपकी photos की reel"}</li>
+                </ul>
+                {note("plan")}
               </div>
-            ))}
-          </section>
+            </Sec>
+          )}
+
+          {active && <History posts={posts} provider={tab} hi={!en} title={t.postHistory} empty={t.noPosts} />}
+
+          {active && (
+            <Sec title={en ? "Tools" : "Tools"}>
+              <button type="button" onClick={() => postNow(active)} disabled={busy === "post" || needsReconnect(active.status)} className="w-full inline-flex items-center justify-center gap-2 rounded-xl grad-brand px-4 py-3 text-sm font-semibold text-white disabled:opacity-60">
+                {busy === "post" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} {t.postNow}
+              </button>
+              {needsReconnect(active.status) && <p className="text-xs font-semibold text-danger">{en ? "Reconnect your account first (above), then post." : "पहले अपना account दोबारा जोड़ें (ऊपर), फिर post करें।"}</p>}
+              {note("post")}
+              {/* Apni video (owner, 21 Oct 2026): a video from the phone to this Page / Instagram, Facebook + Instagram in one go. */}
+              <VideoPost en={en} current={active.id} onPosted={load}
+                accounts={(list ?? []).filter((a): a is Acct & { provider: "facebook" | "instagram" } => a.is_active && (a.provider === "facebook" || a.provider === "instagram")).map((a): VideoAccount => ({ id: a.id, provider: a.provider, name: a.name, status: a.status }))} />
+              {active.provider === "facebook" && (
+                <div className="rounded-lg border border-border p-3 space-y-2">
+                  <button type="button" onClick={() => setBoost({ ...boost, open: !boost.open })} className="w-full text-left text-sm font-semibold">🚀 {!en ? "Boost — Facebook / Instagram पर ad चलवाएँ (पहले बनेगी पर चलेगी नहीं, आप Start दबाएँ)" : "Boost — pay to show this on Facebook / Instagram (it is made but does not run until you press Start)"}</button>
+                  {boost.open && (
+                    <div className="space-y-2 text-sm">
+                      <label className="flex items-center justify-between">₹/{!en ? "दिन" : "day"}<input type="number" min={100} max={5000} value={boost.daily} onChange={(e) => setBoost({ ...boost, daily: Number(e.target.value) })} className="w-24 rounded-lg border border-border px-2 py-1 text-right" /></label>
+                      <label className="flex items-center justify-between">{!en ? "दिन" : "Days"}<input type="number" min={1} max={30} value={boost.days} onChange={(e) => setBoost({ ...boost, days: Number(e.target.value) })} className="w-24 rounded-lg border border-border px-2 py-1 text-right" /></label>
+                      <button type="button" disabled={busy === "boost"} onClick={async () => {
+                        setBusy("boost"); setBoost({ ...boost, msg: "" });
+                        try {
+                        const pr = await api<{ profiles: Profile[] }>("/api/poster/profiles"); const plist = pr.data.profiles ?? []; const p = plist.find((x) => x.id === currentProfileId()) ?? plist.find((x) => x.is_default) ?? plist[0];
+                        const td = p ? await api<{ poster?: Poster }>(`/api/poster/today?profile=${p.id}`) : null;
+                        if (!td?.data.poster) { setBoost({ ...boost, msg: t.error }); return; }
+                        const r = await api<{ ok?: boolean; managerUrl?: string; error?: string }>("/api/social/boost", { method: "POST", json: { poster_id: td.data.poster.id, daily_rupees: boost.daily, days: boost.days } });
+                        setBoost({ ...boost, msg: r.ok ? (!en ? "✅ Ad बन गई, अभी चल नहीं रही — Ads Manager में Start दबाएँ" : "✅ Ad made, but not running yet. Press Start in Ads Manager.") : (r.data.error ?? t.error), url: r.data.managerUrl });
+                        } catch { setBoost({ ...boost, msg: t.error }); } finally { setBusy(""); }
+                      }} className="w-full rounded-lg bg-[#1877F2] px-3 py-2 text-sm font-semibold text-white disabled:opacity-60">{busy === "boost" ? "…" : (!en ? "Ad बनाओ — अभी शुरू नहीं होगी (₹0 अभी)" : "Make the ad (it will not start yet, ₹0 now)")}</button>
+                      {boost.msg && <p className="text-xs">{boost.msg} {boost.url && <a href={boost.url} target="_blank" rel="noreferrer" className="text-brand-ink underline">Ads Manager →</a>}</p>}
+                    </div>
+                  )}
+                </div>
+              )}
+            </Sec>
+          )}
         </>
       ))}
     </div>

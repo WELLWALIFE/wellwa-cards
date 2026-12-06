@@ -72,7 +72,7 @@ function WhatsappPageInner({ free = false }: { free?: boolean }) {
           <MessageCircle className="h-5 w-5" />
         </span>
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">WhatsApp AI</h1>
+          <h1 className="text-xl font-semibold tracking-tight">WhatsApp</h1>
           <p className="text-sm text-muted mt-0.5">Link your number once. The AI answers customers day and night, and saves each one as a lead.</p>
         </div>
       </div>
@@ -176,9 +176,9 @@ function MobileMode({ free = false }: { free?: boolean }) {
             <BusinessNumber linked={status.me?.id?.split(":")[0] ?? ""} onUnlinkFor={async () => { await logout(); }} />
             <p className="text-xs">AI replies: {status.aiActive === false
               ? <span className="text-muted">off — comes with the Standard plan</span>
-              : status.aiConfigured
+              : status.aiConfigured && status.enabled
               ? <span className="text-ai font-medium">ON</span>
-              : <span className="text-muted">off — keyword rules only</span>}</p>
+              : <span className="text-muted">off — turn on in Automations</span>}</p>
 
             <div className="rounded-lg bg-amber-soft/60 border border-amber/30 p-3 text-xs leading-relaxed">
               <p className="font-semibold text-lead">⚠️ How to test auto-reply</p>
@@ -482,7 +482,7 @@ function AutoReplyEditor() {
       </div>
 
       <label className="flex items-center gap-3">
-        <button onClick={() => patch({ enabled: !config.enabled })} aria-label="Auto-reply on / off"
+        <button onClick={async () => { const v = !config.enabled; setConfig({ ...config, enabled: v }); await waFetch("/api/wa/config", { method: "POST", body: JSON.stringify({ enabled: v }) }); }} aria-label="AI replies on / off"
           className={`relative h-6 w-10 rounded-full transition-colors shrink-0 ${config.enabled ? "bg-good" : "bg-surface2 border border-border"}`}>
           <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-card transition-all ${config.enabled ? "left-[1.15rem]" : "left-0.5"}`} />
         </button>

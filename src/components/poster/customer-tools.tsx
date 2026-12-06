@@ -16,7 +16,7 @@ function Switch({ on, onClick }: { on: boolean; onClick: () => void }) {
 
 type Info = { customers: number; linked: boolean; prefs: { festival_wishes: boolean; review_ask: boolean }; nextFestivals: { date: string; en: string; hi: string }[] };
 
-export function CustomerTools() {
+export function CustomerTools({ offerOnly = false }: { offerOnly?: boolean } = {}) {
   const { lang } = useT();
   const hi = lang === "hi";
   const T = (h: string, e: string) => (hi ? h : e);
@@ -51,6 +51,7 @@ export function CustomerTools() {
   const row = "flex items-center justify-between gap-3 py-2";
   return (
     <div className="rounded-2xl border border-border bg-surface px-3 py-1 text-sm">
+      {!offerOnly && <>
       <div className={row}>
         <div className="flex items-center gap-2 min-w-0"><Gift className="h-4 w-4 text-brand-ink shrink-0" /><div className="min-w-0"><p className="font-semibold leading-tight">{T("त्योहार की शुभकामनाएँ अपने-आप", "Festival wishes, automatic")}</p><p className="text-[11px] text-muted truncate">{fest ? T(`अगला: ${fest.hi}, ${festWhen} · ${info.customers} ग्राहकों को आपके नाम से`, `Next: ${fest.en}, ${festWhen} · to ${info.customers} customers in your name`) : T(`${info.customers} ग्राहकों को आपके नाम से`, `to ${info.customers} customers in your name`)}</p></div></div>
         <Switch on={info.prefs.festival_wishes} onClick={() => toggle("festival_wishes")} />
@@ -61,7 +62,8 @@ export function CustomerTools() {
         <Switch on={info.prefs.review_ask} onClick={() => toggle("review_ask")} />
       </div>
       {togErr?.k === "review_ask" && <p className="pb-2 text-xs font-medium text-danger">{togErr.msg}</p>}
-      <div className={`${row} border-t border-border`}>
+      </>}
+      <div className={`${row} ${offerOnly ? "" : "border-t border-border"}`}>
         <div className="flex items-center gap-2 min-w-0"><Megaphone className="h-4 w-4 text-brand-ink shrink-0" /><div className="min-w-0"><p className="font-semibold leading-tight">{T("सबको ऑफ़र भेजो", "Send an offer to everyone")}</p><p className="text-[11px] text-muted truncate">{T("एक मैसेज, सारे ग्राहक, आपके नंबर से · दिन में 3 बार तक", "One message, every customer, from your number · up to 3 a day")}</p></div></div>
         <button type="button" onClick={() => setOpen((v) => !v)} className="shrink-0 rounded-full border border-border px-3 py-1 text-xs font-semibold">{open ? T("बंद", "Close") : T("लिखें", "Write")}</button>
       </div>
@@ -69,7 +71,7 @@ export function CustomerTools() {
         <div className="pb-3 space-y-2">
           <textarea value={text} onChange={(e) => setText(e.target.value)} rows={4} maxLength={900} className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm outline-none focus:border-brand" placeholder={T("नमस्ते {name} जी 🙏 इस हफ़्ते 20% छूट — कोड DIWALI20। आज ही ऑर्डर करें: ", "Hi {name} 🙏 20% off this week — code DIWALI20. Order today: ")} />
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[11px] text-muted">{info.linked ? (text.trim().length < 10 ? T("भेजने के लिए कम से कम 10 अक्षर लिखें।", "Write at least 10 characters to send.") : T("{name} की जगह ग्राहक का नाम आएगा।", "{name} becomes the customer's first name.")) : T("पहले WhatsApp लिंक करें (WhatsApp टैब)।", "Link your WhatsApp first (WhatsApp tab).")}</p>
+            <p className="text-[11px] text-muted">{info.linked ? (text.trim().length < 10 ? T("भेजने के लिए कम से कम 10 अक्षर लिखें।", "Write at least 10 characters to send.") : T("{name} की जगह ग्राहक का नाम आएगा।", "{name} becomes the customer's first name.")) : T("पहले WhatsApp जोड़ें (Connections → WhatsApp)।", "Link your WhatsApp first (Connections → WhatsApp).")}</p>
             <button type="button" disabled={busy || !info.linked || text.trim().length < 10} onClick={send} className="rounded-full grad-brand px-4 py-1.5 text-xs font-semibold text-white disabled:opacity-50">{busy ? "…" : T(`${info.customers} को भेजें`, `Send to ${info.customers}`)}</button>
           </div>
           {sendErr && <p className="text-xs font-medium text-danger">{sendErr}</p>}

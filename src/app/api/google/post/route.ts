@@ -17,12 +17,15 @@ export async function POST(request: Request) {
   if (!me) return NextResponse.json({ error: "Please log in." }, { status: 401 });
   const b = await request.json().catch(() => ({}));
   const g = await googleRow(me.id); if (!g?.refresh_token) return NextResponse.json({ error: "Google not connected." }, { status: 400 });
+  // Every post that went up is kept in social_posts (provider google), like the 4 AM one, so the channel page and the report show it.
+  const keep = (row: { poster_id?: string; caption: string; remote_id: string }) => restAsService("social_posts", { method: "POST", body: JSON.stringify({ user_id: me.id, provider: "google", status: "ok", ...row }) }).catch(() => null);
   try {
     if (typeof b.text === "string" && b.text.trim()) {
       const image = typeof b.image_url === "string" && /^https:\/\//.test(b.image_url) ? b.image_url : undefined;
       const cta = ["CALL", "LEARN_MORE", "BOOK", "ORDER"].includes(b.cta) ? b.cta : undefined;
       const url = typeof b.url === "string" && /^https:\/\//.test(b.url) ? b.url : undefined;
       const r = await createLocalPost(await googleToken(g), g.location_name, { summary: b.text.trim(), imageUrl: image, phone: g.phone, cta, url });
+      await keep({ caption: b.text.trim().slice(0, 1500), remote_id: r.name ?? "" });
       return NextResponse.json({ ok: true, name: r.name });
     }
     const posterId = String(b.poster_id ?? "");
@@ -38,6 +41,7 @@ export async function POST(request: Request) {
     const posterUrl = await squarePosterUrl(poster.url);
     const imageUrl = posterUrl.startsWith("http") ? posterUrl : `${SITE_URL}${posterUrl}`;
     const r = await createLocalPost(await googleToken(g), g.location_name, { summary: String(caption ?? poster.title), imageUrl, phone: prof.phone ?? g.phone, lang: prof.lang });
+    await keep({ poster_id: poster.id, caption: String(caption ?? poster.title).slice(0, 1500), remote_id: r.name ?? "" });
     return NextResponse.json({ ok: true, name: r.name });
   } catch (e) { return NextResponse.json({ error: friendlyGoogleError(e) }, { status: 502 }); }
 }

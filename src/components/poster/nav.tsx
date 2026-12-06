@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Home, PlusCircle, Users, Handshake, UserCircle, Globe, CreditCard, Settings, Package, CalendarDays, Share2, LogOut, Languages, Link2, ChevronsUpDown, HelpCircle, Store, Scissors, BarChart3 } from "lucide-react";
+import { Home, PlusCircle, Users, Handshake, UserCircle, Globe, CreditCard, Settings, Package, CalendarDays, Share2, LogOut, Languages, Link2, ChevronsUpDown, HelpCircle, Store, Scissors, BarChart3, Megaphone, Zap } from "lucide-react";
 import { useAccountKind, showsPartnerUi } from "@/lib/use-account-kind";
 import { useT, LangToggle } from "@/lib/poster-i18n";
 import { usePlan } from "@/lib/plan";
@@ -23,7 +23,7 @@ const DUKAAN = "/poster/dukaan";
 function isActive(href: string, p: string): boolean {
   if (href === DUKAAN) return /^\/poster\/(dukaan|jewellery|orders|mobile)(\/|$)/.test(p);
   if (href === "/poster") return p === "/poster" || p.startsWith("/poster/history");
-  if (href === "/poster/more") return /^\/poster\/(more|setup|social|report|guide|connect|profiles)/.test(p);
+  if (href === "/poster/more") return /^\/poster\/(more|setup|social|report|guide|connect|automations|profiles)/.test(p);
   if (href === "/poster/create") return /^\/poster\/(create|video|calendar|brand|testimonials|card|text-video|explainer|reel|photoshoot|website)/.test(p);
   if (href === "/poster/crm") return /^\/poster\/(crm|leads|learn)/.test(p);
   return p.startsWith(href);
@@ -75,6 +75,8 @@ export function PosterNav() {
     { href: "/poster/numbers", label: hi ? "मेरे नंबर" : "My numbers", icon: BarChart3 },
     { href: "/poster/products", label: hi ? "Products" : "Products", icon: Package },
     { href: "/poster/calendar", label: hi ? "Posters" : "Posters", icon: CalendarDays },
+    { href: "/poster/social", label: hi ? "Social और Google" : "Social & Google", icon: Megaphone },
+    { href: "/poster/automations", label: "Automations", icon: Zap },
     { href: "/poster/plan", label: hi ? "मेरा plan" : "My plan", icon: CreditCard },
     { href: "/poster/settings", label: hi ? "Settings" : "Settings", icon: Settings },
     ...(franchiseCode ? [{ href: "/admin", label: hi ? `Franchise panel · ${franchiseCode}` : `Franchise panel · ${franchiseCode}`, icon: Store }] : []),
@@ -204,6 +206,7 @@ function SideAccount({ hi }: { hi: boolean }) {
           <Link href="/poster/plan" className={item}><CreditCard className="h-4 w-4 text-muted" /> {hi ? "Plan और credits" : "Plan & credits"}</Link>
           {showsPartnerUi(kind) && <Link href="/poster/business" className={item}><Handshake className="h-4 w-4 text-muted" /> Business</Link>}
           <Link href="/poster/connect" className={item}><Link2 className="h-4 w-4 text-muted" /> {hi ? "Connections" : "Connections"}</Link>
+          <Link href="/poster/automations" className={item}><Zap className="h-4 w-4 text-muted" /> Automations</Link>
           <button type="button" onClick={() => { setOpen(false); setSharing(true); }} className={item}><Share2 className="h-4 w-4 text-muted" /> {hi ? "मेरे links share करें" : "Share my links"}</button>
           <Link href="/poster/guide" className={item}><HelpCircle className="h-4 w-4 text-muted" /> {hi ? "कैसे चलाएँ" : "How to use"}</Link>
           <div className="flex items-center justify-between px-3 py-2.5 text-sm"><span className="inline-flex items-center gap-2.5"><Languages className="h-4 w-4 text-muted" /> {hi ? "भाषा" : "Language"}</span><LangToggle /></div>

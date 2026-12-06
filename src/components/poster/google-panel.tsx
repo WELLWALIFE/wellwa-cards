@@ -12,6 +12,8 @@ import { ReviewAsk } from "@/components/poster/review-ask";
 import { GoogleHealth } from "@/components/poster/google-health";
 import { GoogleProfileEdit } from "@/components/poster/google-profile-edit";
 import { GoogleHowItWorks } from "@/components/poster/google-how";
+import { AutomationList, needsReconnect, type PostRow } from "@/components/poster/automations";
+import { Sec, History } from "@/components/poster/channel-parts";
 
 type Loc = { name: string; title: string; address: string; phone: string; maps: string };
 type Ins = { days?: number; impressions?: number; website?: number; calls?: number; directions?: number; series?: { day: string; impressions: number }[]; replies?: { of: number; answered: number } };
@@ -33,15 +35,21 @@ export function GooglePanel({ onReviews }: { onReviews?: () => void }) {
   const [own, setOwn] = useState({ client_id: "", client_secret: "" });
   const [custom, setCustom] = useState({ open: false, text: "", image_url: "", cta: "CALL" as "CALL" | "LEARN_MORE" | "BOOK", url: "" });
   const [posted, setPosted] = useState(false);   // a post went up from this screen: the check's "no post" issue is done
+  const [posts, setPosts] = useState<PostRow[]>([]);
 
-  const load = useCallback(async () => { const r = await api<Status>("/api/google/status"); if (r.ok) setS(r.data); }, []);
+  const load = useCallback(async () => {
+    const [r, h] = await Promise.all([api<Status>("/api/google/status"), api<{ posts?: PostRow[] }>("/api/social/history").catch(() => null)]);
+    if (r.ok) setS(r.data);
+    if (h?.ok) setPosts(h.data.posts ?? []);
+  }, []);
   useEffect(() => {
     load();
     try {
       const q = new URLSearchParams(window.location.search);
-      if (q.get("google") === "ok") setNote({ at: "top", text: q.get("pick") ? ("✅ Connected — pick your location below.") : ("✅ Google Business connected.") });
-      if (q.get("google") === "error") setNote({ at: "top", text: ("⚠️ Could not connect: ") + (q.get("reason") ?? "") });
+      if (q.get("google") === "ok") setNote({ at: "top", text: q.get("pick") ? T("✅ Connected — pick your location below.", "✅ जुड़ गया — नीचे अपनी location चुनें।") : T("✅ Google Business connected.", "✅ Google Business जुड़ गया।") });
+      if (q.get("google") === "error") setNote({ at: "top", text: T("⚠️ Could not connect: ", "⚠️ जुड़ नहीं पाया: ") + (q.get("reason") ?? "") });
     } catch { /* ignore */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load, hi]);
 
   async function connect(withOwn = false, at = "connect") {
@@ -58,7 +66,7 @@ export function GooglePanel({ onReviews }: { onReviews?: () => void }) {
     await load(); setBusy("");
   }
   async function disconnect() {
-    if (!confirm("Disconnect Google Business?")) return;
+    if (!confirm(T("Disconnect Google Business? Posting to Google and seeing reviews here will stop. Your shop on Google stays as it is.", "Google Business हटाएँ? यहाँ से Google पर post और reviews देखना बंद होगा। Google पर आपकी दुकान वैसी ही रहेगी।"))) return;
     setMsg("");
     const r = await api<{ error?: string }>("/api/google/status", { method: "DELETE" });
     if (!r.ok) { setMsg(r.data?.error ?? T("Could not disconnect. Please try again.", "Disconnect नहीं हुआ। दोबारा try करें।"), "head"); return; }
@@ -68,18 +76,18 @@ export function GooglePanel({ onReviews }: { onReviews?: () => void }) {
     setBusy("post"); setMsg("");
     const pr = await api<{ profiles: Profile[] }>("/api/poster/profiles");
     const list = pr.data.profiles ?? []; const p = list.find((x) => x.id === currentProfileId()) ?? list.find((x) => x.is_default) ?? list[0];
-    if (!p) { setMsg("Create a profile first.", "post"); setBusy(""); return; }
+    if (!p) { setMsg(T("Create a profile first.", "पहले profile बनाएँ।"), "post"); setBusy(""); return; }
     const td = await api<{ poster?: Poster; message?: string }>(`/api/poster/today?profile=${p.id}`);
-    if (!td.data.poster) { setMsg(td.data.message ?? "Poster not ready", "post"); setBusy(""); return; }
+    if (!td.data.poster) { setMsg(td.data.message ?? T("Today's poster is not ready yet.", "आज का poster अभी तैयार नहीं।"), "post"); setBusy(""); return; }
     const r = await api<{ ok?: boolean; error?: string }>("/api/google/post", { method: "POST", json: { poster_id: td.data.poster.id } });
-    setMsg(r.ok ? ("✅ Posted to Google.") : (r.data.error ?? "Failed"), "post"); setBusy("");
-    if (r.ok) setPosted(true);
+    setMsg(r.ok ? T("✅ Posted to Google.", "✅ Google पर post हो गया।") : (r.data.error ?? T("Failed", "नहीं हुआ")), "post"); setBusy("");
+    if (r.ok) { setPosted(true); void load(); }
   }
   async function postCustom() {
     setBusy("custom"); setMsg("");
     const r = await api<{ ok?: boolean; error?: string }>("/api/google/post", { method: "POST", json: { text: custom.text, image_url: custom.image_url || undefined, cta: custom.cta, url: custom.url || undefined } });
-    setMsg(r.ok ? ("✅ Update is live on Google.") : (r.data.error ?? "Failed"), r.ok ? "post" : "custom"); setBusy("");
-    if (r.ok) { setCustom({ open: false, text: "", image_url: "", cta: "CALL", url: "" }); setPosted(true); }
+    setMsg(r.ok ? T("✅ Update is live on Google.", "✅ Update Google पर लग गया।") : (r.data.error ?? T("Failed", "नहीं हुआ")), r.ok ? "post" : "custom"); setBusy("");
+    if (r.ok) { setCustom({ open: false, text: "", image_url: "", cta: "CALL", url: "" }); setPosted(true); void load(); }
   }
 
   if (!s) return <div className="py-12 grid place-items-center"><LoaderCircle className="h-5 w-5 animate-spin text-muted" /></div>;
@@ -87,7 +95,7 @@ export function GooglePanel({ onReviews }: { onReviews?: () => void }) {
   const maxImp = Math.max(1, ...((ins.series ?? []).map((x) => x.impressions)));
   return (
     <div className="space-y-3">
-      <Guide hi="Google Business Profile = your shop on Google Search and Maps. Once connected: the daily poster goes up as a Google update, the AI answers your Google reviews, and views / calls / directions show right here." en="Google Business Profile = your shop on Google Search and Maps. Once connected: the daily poster goes up as a Google update, the AI answers your Google reviews, and views / calls / directions show right here." />
+      <Guide hi="Google Business Profile = Google Search और Maps पर आपकी दुकान। जुड़ने के बाद: रोज़ का poster Google update बनकर जाता है, AI आपके Google reviews का जवाब देता है, और views / calls / directions यहीं दिखते हैं।" en="Google Business Profile = your shop on Google Search and Maps. Once connected: the daily poster goes up as a Google update, the AI answers your Google reviews, and views / calls / directions show right here." />
       {here("top")}
 
       {!s.connected ? (
@@ -120,35 +128,36 @@ export function GooglePanel({ onReviews }: { onReviews?: () => void }) {
         </section>
       ) : (
         <>
-          <section className="rounded-xl border border-border p-3 space-y-3">
+          <Sec title={T("Connection", "Connection")}>
             <div className="flex items-start gap-2.5">
               <span className="h-10 w-10 shrink-0 rounded-full bg-white border border-border grid place-items-center text-lg font-black text-[#4285F4]">G</span>
               <div className="flex-1 min-w-0">
-                <p className="font-semibold truncate flex items-center gap-1.5">{s.title || "Google Business"} <Check className="h-4 w-4 text-good" /></p>
+                <p className="font-semibold truncate flex items-center gap-1.5">{s.title || "Google Business"} {!needsReconnect(s.status) && <Check className="h-4 w-4 text-good" />}</p>
                 {s.address && <p className="text-[11px] text-muted flex items-center gap-1"><MapPin className="h-3 w-3" />{s.address}</p>}
                 <p className="text-[11px] text-muted flex flex-wrap items-center gap-2">
-                  {s.rating !== null && <span className="inline-flex items-center gap-0.5 text-ink font-semibold"><Star className="h-3 w-3 fill-lead text-lead" />{Number(s.rating).toFixed(1)} <span className="font-normal text-muted">({s.review_count} {hi ? "reviews" : "reviews"})</span></span>}
+                  {s.rating !== null && <span className="inline-flex items-center gap-0.5 text-ink font-semibold"><Star className="h-3 w-3 fill-lead text-lead" />{Number(s.rating).toFixed(1)} <span className="font-normal text-muted">({s.review_count} reviews)</span></span>}
                   {s.maps_url && <a href={s.maps_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-brand-ink">Maps <ExternalLink className="h-3 w-3" /></a>}
-                  {s.status === "reconnect" && <button type="button" onClick={() => connect(false, "reconnect")} className="font-semibold text-lead underline">⚠️ {T("Reconnect needed — tap here", "फिर से जोड़ना है — यहाँ दबाएँ")}</button>}
                 </p>
               </div>
-              <button type="button" onClick={() => patch({ refresh: true })} className="p-1 text-muted" aria-label="Refresh"><RefreshCw className={`h-4 w-4 ${busy === "patch" ? "animate-spin" : ""}`} /></button>
-              <button type="button" onClick={disconnect} className="p-1 text-muted" aria-label="Disconnect"><Trash2 className="h-4 w-4" /></button>
+              <button type="button" onClick={() => patch({ refresh: true })} className="p-1 text-muted" aria-label={T("Refresh", "ताज़ा करें")}><RefreshCw className={`h-4 w-4 ${busy === "patch" ? "animate-spin" : ""}`} /></button>
+              <button type="button" onClick={disconnect} className="p-1 text-muted" aria-label={T("Disconnect", "हटाएँ")}><Trash2 className="h-4 w-4" /></button>
             </div>
             {s.locations.length > 1 && (
-              <label className="flex items-center gap-2 text-xs text-muted"><span>{hi ? "Location" : "Location"}</span>
+              <label className="flex items-center gap-2 text-xs text-muted"><span>Location</span>
                 <span className="relative flex-1"><select value={s.location_name} onChange={(e) => patch({ location_name: e.target.value })} className="w-full appearance-none rounded-lg border border-border bg-surface px-2 py-1.5 pr-7 text-xs text-ink">{s.locations.map((l) => <option key={l.name} value={l.name}>{l.title}{l.address ? ` — ${l.address}` : ""}</option>)}</select><ChevronDown className="pointer-events-none absolute right-2 top-2 h-3.5 w-3.5" /></span>
               </label>
             )}
             {here("head")}
+            {needsReconnect(s.status) && <button type="button" onClick={() => connect(false, "reconnect")} className="w-full rounded-xl border border-danger/50 bg-danger/10 px-3 py-2.5 text-sm font-semibold text-danger">{T("Login expired — reconnect", "Login ख़त्म — दोबारा जोड़ें")}</button>}
+            {here("reconnect")}
             {s.last_error && <p className="rounded-lg bg-danger/10 px-2 py-1 text-[11px] text-danger">{s.last_error}</p>}
-          </section>
+          </Sec>
 
           {/* insights */}
           <section className="rounded-xl border border-border p-3">
-            <div className="mb-2 flex items-center justify-between text-xs"><span className="font-semibold text-ink">{hi ? "Pichle 28 din Google par" : "Last 28 days on Google"}</span>{ins.impressions === undefined && <span className="text-faint">{"loading / not available yet"}</span>}</div>
+            <div className="mb-2 flex items-center justify-between text-xs"><span className="font-semibold text-ink">{T("Last 28 days on Google", "पिछले 28 दिन Google पर")}</span>{ins.impressions === undefined && <span className="text-faint">{T("not available yet", "अभी उपलब्ध नहीं")}</span>}</div>
             <div className="grid grid-cols-4 gap-2 text-center">
-              {[{ l: hi ? "Views" : "Views", v: ins.impressions, I: Eye }, { l: hi ? "Website" : "Website", v: ins.website, I: Globe }, { l: hi ? "Calls" : "Calls", v: ins.calls, I: Phone }, { l: hi ? "Directions" : "Directions", v: ins.directions, I: Navigation }].map((k) => (
+              {[{ l: "Views", v: ins.impressions, I: Eye }, { l: "Website", v: ins.website, I: Globe }, { l: "Calls", v: ins.calls, I: Phone }, { l: "Directions", v: ins.directions, I: Navigation }].map((k) => (
                 <div key={k.l} className="rounded-lg bg-surface2/60 py-2"><k.I className="mx-auto h-3.5 w-3.5 text-muted" /><div className="text-base font-bold text-ink">{k.v ?? "—"}</div><div className="text-[10px] text-muted">{k.l}</div></div>
               ))}
             </div>
@@ -160,54 +169,46 @@ export function GooglePanel({ onReviews }: { onReviews?: () => void }) {
             <section className="rounded-xl border border-border p-3">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <div className="text-xs font-semibold text-ink">{hi ? "Reviews ke jawab" : "Reviews answered"}</div>
-                  <div className="text-base font-bold text-ink">{ins.replies.answered} / {ins.replies.of}{ins.replies.of >= 50 && <span className="ml-1 text-[11px] font-normal text-muted">{hi ? "(naye 50 mein se)" : "(of the newest 50)"}</span>}</div>
-                  <div className="text-[11px] text-muted">{left > 0 ? (hi ? `${left} review bina jawab ke hain. Jawab dene se Google par bharosa badhta hai.` : `${left} ${left === 1 ? "review has" : "reviews have"} no answer yet. Answering builds trust on Google.`) : (hi ? "Sab reviews ka jawab diya hua hai." : "Every review is answered.")}</div>
+                  <div className="text-xs font-semibold text-ink">{T("Reviews answered", "Reviews के जवाब")}</div>
+                  <div className="text-base font-bold text-ink">{ins.replies.answered} / {ins.replies.of}{ins.replies.of >= 50 && <span className="ml-1 text-[11px] font-normal text-muted">{T("(of the newest 50)", "(नए 50 में से)")}</span>}</div>
+                  <div className="text-[11px] text-muted">{left > 0 ? T(`${left} ${left === 1 ? "review has" : "reviews have"} no answer yet. Answering builds trust on Google.`, `${left} review बिना जवाब के हैं। जवाब देने से Google पर भरोसा बढ़ता है।`) : T("Every review is answered.", "सब reviews का जवाब दिया हुआ है।")}</div>
                 </div>
-                {left > 0 && <button type="button" onClick={onReviews} className="shrink-0 rounded-xl grad-brand px-3 py-2 text-sm font-semibold text-white">{hi ? "Jawab dein" : "Answer now"}</button>}
+                {left > 0 && <button type="button" onClick={onReviews} className="shrink-0 rounded-xl grad-brand px-3 py-2 text-sm font-semibold text-white">{T("Answer now", "जवाब दें")}</button>}
               </div>
             </section>
           ); })()}
 
-          <GoogleHowItWorks hi={hi} autoPost={s.auto_post} autoReply={s.auto_reply} />
+          <Sec title={T("Automatic", "अपने-आप")} right={<a href="/poster/automations" className="text-[11px] font-semibold text-brand-ink">{T("All automations →", "सारे automations →")}</a>}>
+            <AutomationList hi={hi} only={["google_post", "google_reply", "review_ask"]} onChanged={() => void load()} />
+          </Sec>
 
-          {s.status === "ok" && <GoogleProfileEdit hi={hi} />}
+          <History posts={posts} provider="google" hi={hi} title={T("Recent posts", "हाल के posts")} empty={T("No posts yet.", "अभी कोई post नहीं।")} />
 
-          {s.status === "ok" && <GoogleHealth hi={hi} autoPost={s.auto_post} posted={posted} />}
-
-          <ReviewAsk hi={hi} />
-
-          <section className="rounded-xl border border-border p-3 space-y-3">
-            <label className="flex items-center justify-between rounded-lg bg-surface2 px-3 py-2.5">
-              <span><span className="text-sm font-medium block">{hi ? "Roz subah auto-post" : "Auto-post every morning (4 AM)"}</span><span className="text-[11px] text-muted">{"Today's poster goes up as a Google update (4 AM)."}</span></span>
-              <input type="checkbox" className="h-5 w-5" checked={s.auto_post} onChange={(e) => patch({ auto_post: e.target.checked }, "toggles")} />
-            </label>
-            <label className="flex items-center justify-between rounded-lg bg-surface2 px-3 py-2.5">
-              <span><span className="text-sm font-medium block">{hi ? "Reviews ka AI auto-reply" : "AI auto-reply to reviews"}</span><span className="text-[11px] text-muted">{"The AI answers new Google reviews by itself (every 30 min)."}</span></span>
-              <input type="checkbox" className="h-5 w-5" checked={s.auto_reply} onChange={(e) => patch({ auto_reply: e.target.checked }, "toggles")} />
-            </label>
-            {here("toggles")}
+          <Sec title={T("Tools", "Tools")}>
             <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={postNow} disabled={busy === "post" || s.status !== "ok"} className="inline-flex items-center justify-center gap-2 rounded-xl grad-brand px-3 py-2.5 text-sm font-semibold text-white disabled:opacity-60">{busy === "post" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} {"Post today's poster"}</button>
-              <button type="button" onClick={() => setCustom({ ...custom, open: !custom.open })} disabled={s.status !== "ok"} className="rounded-xl border border-border px-3 py-2.5 text-sm font-semibold text-ink disabled:opacity-60">{hi ? "Apna update likhein" : "Write an update"}</button>
+              <button type="button" onClick={postNow} disabled={busy === "post" || s.status !== "ok"} className="inline-flex items-center justify-center gap-2 rounded-xl grad-brand px-3 py-2.5 text-sm font-semibold text-white disabled:opacity-60">{busy === "post" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} {T("Post today's poster", "आज का poster डालें")}</button>
+              <button type="button" onClick={() => setCustom({ ...custom, open: !custom.open })} disabled={s.status !== "ok"} className="rounded-xl border border-border px-3 py-2.5 text-sm font-semibold text-ink disabled:opacity-60">{T("Write an update", "अपना update लिखें")}</button>
             </div>
-            {s.status !== "ok" && <p className="text-[11px] text-muted">{T("Posting is paused until Google is reconnected — tap Reconnect below.", "Google फिर से जोड़ने तक posting बंद है — नीचे Reconnect दबाएँ।")}</p>}
+            {s.status !== "ok" && <p className="text-[11px] text-muted">{T("Posting is paused until Google is reconnected — tap Reconnect above.", "Google फिर से जोड़ने तक posting बंद है — ऊपर दोबारा जोड़ें दबाएँ।")}</p>}
             {here("post")}
             {custom.open && (
               <div className="space-y-2 rounded-lg border border-dashed border-border p-2.5">
-                <textarea value={custom.text} onChange={(e) => setCustom({ ...custom, text: e.target.value })} rows={3} placeholder={hi ? "Offer, naya product, chhutti ka notice…" : "Offer, new product, holiday notice…"} className={inputCls} />
-                <input value={custom.image_url} onChange={(e) => setCustom({ ...custom, image_url: e.target.value })} placeholder="Image URL (https, optional)" className={inputCls} />
-                <div className="flex gap-2"><select value={custom.cta} onChange={(e) => setCustom({ ...custom, cta: e.target.value as typeof custom.cta })} className="rounded-xl border border-border bg-surface px-2 text-xs"><option value="CALL">Call button</option><option value="LEARN_MORE">Learn more (link)</option><option value="BOOK">Book (link)</option></select>{custom.cta !== "CALL" && <input value={custom.url} onChange={(e) => setCustom({ ...custom, url: e.target.value })} placeholder="https://…" className={inputCls} />}</div>
-                <button type="button" disabled={busy === "custom" || !custom.text.trim()} onClick={postCustom} className="w-full rounded-xl grad-brand py-2 text-sm font-semibold text-white disabled:opacity-60">{busy === "custom" ? "Posting…" : "Post to Google"}</button>
+                <textarea value={custom.text} onChange={(e) => setCustom({ ...custom, text: e.target.value })} rows={3} placeholder={T("Offer, new product, holiday notice…", "Offer, नया product, छुट्टी की सूचना…")} className={inputCls} />
+                <input value={custom.image_url} onChange={(e) => setCustom({ ...custom, image_url: e.target.value })} placeholder={T("Image URL (https, optional)", "Photo का link (https, ज़रूरी नहीं)")} className={inputCls} />
+                <div className="flex gap-2"><select value={custom.cta} onChange={(e) => setCustom({ ...custom, cta: e.target.value as typeof custom.cta })} className="rounded-xl border border-border bg-surface px-2 text-xs"><option value="CALL">{T("Call button", "Call button")}</option><option value="LEARN_MORE">{T("Learn more (link)", "और जानें (link)")}</option><option value="BOOK">{T("Book (link)", "Book (link)")}</option></select>{custom.cta !== "CALL" && <input value={custom.url} onChange={(e) => setCustom({ ...custom, url: e.target.value })} placeholder="https://…" className={inputCls} />}</div>
+                <button type="button" disabled={busy === "custom" || !custom.text.trim()} onClick={postCustom} className="w-full rounded-xl grad-brand py-2 text-sm font-semibold text-white disabled:opacity-60">{busy === "custom" ? "…" : T("Post to Google", "Google पर डालें")}</button>
                 {here("custom")}
               </div>
             )}
-            {s.status === "reconnect" && <button type="button" onClick={() => connect(false, "reconnect")} className="w-full rounded-xl border border-border px-4 py-2.5 text-sm font-semibold">{"Reconnect"}</button>}
-            {s.status === "reconnect" && here("reconnect")}
-            <button type="button" onClick={onReviews} className="block w-full text-left text-sm text-brand-ink">{"See & answer Google reviews →"}</button>
+            <button type="button" onClick={onReviews} className="block w-full text-left text-sm text-brand-ink">{T("See & answer Google reviews →", "Google reviews देखें और जवाब दें →")}</button>
             {s.own_client && <button type="button" onClick={() => { if (confirm("Forget your own OAuth client? (platform client will be used)")) patch({ forget_client: true }, "forget"); }} className="text-[11px] text-faint">{"Forget my own OAuth client"}</button>}
             {here("forget")}
-          </section>
+          </Sec>
+
+          <ReviewAsk hi={hi} />
+          {s.status === "ok" && <GoogleProfileEdit hi={hi} />}
+          {s.status === "ok" && <GoogleHealth hi={hi} autoPost={s.auto_post} posted={posted} />}
+          <GoogleHowItWorks hi={hi} autoPost={s.auto_post} autoReply={s.auto_reply} />
         </>
       )}
     </div>

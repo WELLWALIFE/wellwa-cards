@@ -4,7 +4,7 @@ import { graph } from "@/lib/social-server";
 
 export type Report = {
   days: number; since: string;
-  posters: number; posts: { facebook: number; instagram: number; whatsapp: number }; reach: number | null;
+  posters: number; posts: { facebook: number; instagram: number; whatsapp: number; google: number }; reach: number | null;
   leads: number; leadsHot: number; videos: number; learned: number; calendarPlanned: number;
 };
 
@@ -19,7 +19,7 @@ export async function buildReport(userId: string, days = 30): Promise<Report> {
     restAsService<{ id: string }[]>(`poster_calendar?user_id=eq.${userId}&for_date=gte.${new Date().toISOString().slice(0, 10)}&status=eq.planned&select=id`),
     restAsService<{ provider: string; access_token: string; is_active: boolean }[]>(`social_accounts?user_id=eq.${userId}&provider=eq.facebook&is_active=eq.true&select=provider,access_token,is_active`),
   ]);
-  const p = { facebook: 0, instagram: 0, whatsapp: 0 };
+  const p = { facebook: 0, instagram: 0, whatsapp: 0, google: 0 };
   for (const x of posts.data ?? []) if (x.provider in p) p[x.provider as keyof typeof p]++;
   // Facebook reach: sum of unique impressions per post we published (best effort, capped)
   let reach: number | null = null;
@@ -38,8 +38,8 @@ export async function buildReport(userId: string, days = 30): Promise<Report> {
 }
 
 export function reportText(r: Report, name: string, hi = true): string {
-  const total = r.posts.facebook + r.posts.instagram + r.posts.whatsapp;
+  const total = r.posts.facebook + r.posts.instagram + r.posts.whatsapp + (r.posts.google ?? 0);
   return hi
-    ? `📊 *${name} — पिछले ${r.days} दिन की marketing report*\n\n🖼️ Posters बने: ${r.posters}\n📣 Posts हुईं: ${total} (Facebook ${r.posts.facebook} · Instagram ${r.posts.instagram} · Status ${r.posts.whatsapp})${r.reach !== null ? `\n👀 Facebook reach: ${r.reach.toLocaleString("en-IN")}` : ""}\n🎬 Video ads: ${r.videos}\n📥 नई leads: ${r.leads} (hot: ${r.leadsHot})\n🤖 Bot ने नया सीखा: ${r.learned}\n📅 आगे planned: ${r.calendarPlanned} दिन\n\nखर्च: ₹0 agency fee 😊 — Shubhora`
-    : `📊 *${name} — last ${r.days} days marketing report*\n\n🖼️ Posters made: ${r.posters}\n📣 Posts published: ${total} (Facebook ${r.posts.facebook} · Instagram ${r.posts.instagram} · Status ${r.posts.whatsapp})${r.reach !== null ? `\n👀 Facebook reach: ${r.reach.toLocaleString("en-IN")}` : ""}\n🎬 Video ads: ${r.videos}\n📥 New leads: ${r.leads} (hot: ${r.leadsHot})\n🤖 Bot learned: ${r.learned}\n📅 Planned ahead: ${r.calendarPlanned} days\n\nAgency fee: ₹0 😊 — Shubhora`;
+    ? `📊 *${name} — पिछले ${r.days} दिन की marketing report*\n\n🖼️ Posters बने: ${r.posters}\n📣 Posts हुईं: ${total} (Facebook ${r.posts.facebook} · Instagram ${r.posts.instagram} · Status ${r.posts.whatsapp} · Google ${r.posts.google ?? 0})${r.reach !== null ? `\n👀 Facebook reach: ${r.reach.toLocaleString("en-IN")}` : ""}\n🎬 Video ads: ${r.videos}\n📥 नई leads: ${r.leads} (hot: ${r.leadsHot})\n🤖 Bot ने नया सीखा: ${r.learned}\n📅 आगे planned: ${r.calendarPlanned} दिन\n\nखर्च: ₹0 agency fee 😊 — Shubhora`
+    : `📊 *${name} — last ${r.days} days marketing report*\n\n🖼️ Posters made: ${r.posters}\n📣 Posts published: ${total} (Facebook ${r.posts.facebook} · Instagram ${r.posts.instagram} · Status ${r.posts.whatsapp} · Google ${r.posts.google ?? 0})${r.reach !== null ? `\n👀 Facebook reach: ${r.reach.toLocaleString("en-IN")}` : ""}\n🎬 Video ads: ${r.videos}\n📥 New leads: ${r.leads} (hot: ${r.leadsHot})\n🤖 Bot learned: ${r.learned}\n📅 Planned ahead: ${r.calendarPlanned} days\n\nAgency fee: ₹0 😊 — Shubhora`;
 }

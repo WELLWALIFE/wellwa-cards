@@ -21,12 +21,12 @@ function howTo(title: string, autoPost: boolean, hi: boolean): { by: "app" | "yo
   const T = (en: string, h: string) => (hi ? h : en);
   if (/^No Google post/i.test(title)) return autoPost
     ? { by: "app", text: T("Auto-post is on: today's poster goes up by itself at 4 AM.", "Auto-post चालू है: आज का poster सुबह 4 बजे अपने-आप जाएगा।") }
-    : { by: "you", text: T("Turn on Auto-post below, once.", "नीचे Auto-post एक बार चालू करें।") };
+    : { by: "you", text: T("Turn on the daily Google update under Automatic, once.", "'अपने-आप' में Google पर रोज़ update एक बार चालू करें।") };
   if (/not answered/i.test(title)) return { by: "app", text: T("With AI auto-reply on, the app answers by itself every 30 min.", "AI auto-reply चालू हो तो app हर 30 मिनट में अपने-आप जवाब देता है।") };
   if (/service options/i.test(title)) return { by: "you", text: T("Edit Google profile above → Service options → Save to Google.", "ऊपर Edit Google profile → Service options → Save to Google।") };
   if (/categor|description|hours/i.test(title)) return { by: "you", text: T("Edit Google profile above → Save to Google.", "ऊपर Edit Google profile → Save to Google।") };
   if (/photos/i.test(title)) return { by: "you", text: T("Edit Google profile above → Photos on Google.", "ऊपर Edit Google profile → Photos on Google।") };
-  if (/review|rating/i.test(title)) return { by: "you", text: T("Send the review link below to every happy customer. After a sale the app also asks by itself (Customers → Review request).", "नीचे का review link हर खुश ग्राहक को भेजें। बिक्री के बाद app भी अपने-आप पूछता है (Customers → Review request)।") };
+  if (/review|rating/i.test(title)) return { by: "you", text: T("Send your review link (Ask a customer for a review, above) to every happy customer. After a sale the app also asks by itself when 'Ask for a Google review after a sale' is on.", "अपना review link (ऊपर 'Ask a customer for a review') हर खुश ग्राहक को भेजें। 'बिक्री के बाद Google review माँगें' चालू हो तो बिक्री के बाद app भी अपने-आप पूछता है।") };
   if (/website|seo|slow/i.test(title)) return { by: "you", text: T("Put your Shubhora website link on the profile (Edit Google profile → Website).", "Profile में अपनी Shubhora website का link डालें (Edit Google profile → Website)।") };
   if (/^#\d|not in the/i.test(title)) return { by: "both", text: T("No single button: rank rises over weeks as posts, reviews and the profile above are done.", "एक बटन से नहीं: posts, reviews और ऊपर की profile पूरी होने पर rank हफ्तों में ऊपर आती है।") };
   return null;

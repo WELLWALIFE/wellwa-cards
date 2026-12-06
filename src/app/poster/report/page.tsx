@@ -7,7 +7,7 @@ import { useT } from "@/lib/poster-i18n";
 import { goBack } from "@/lib/nav-back";
 import { Guide } from "@/components/poster/guide";
 
-type R = { days: number; posters: number; posts: { facebook: number; instagram: number; whatsapp: number }; reach: number | null; leads: number; leadsHot: number; videos: number; learned: number; calendarPlanned: number };
+type R = { days: number; posters: number; posts: { facebook: number; instagram: number; whatsapp: number; google?: number }; reach: number | null; leads: number; leadsHot: number; videos: number; learned: number; calendarPlanned: number };
 export default function ReportPage() {
   const router = useRouter(); const { lang } = useT(); const hi = lang !== "en";
   const [days, setDays] = useState(30);
@@ -38,7 +38,7 @@ export default function ReportPage() {
         <>
           <div className="grid grid-cols-2 gap-2">
             {tile(hi ? "Posters बने" : "Posters made", d.report.posters)}
-            {tile(hi ? "Posts हुईं" : "Posts published", d.report.posts.facebook + d.report.posts.instagram + d.report.posts.whatsapp, `FB ${d.report.posts.facebook} · IG ${d.report.posts.instagram} · Status ${d.report.posts.whatsapp}`)}
+            {tile(hi ? "Posts हुईं" : "Posts published", d.report.posts.facebook + d.report.posts.instagram + d.report.posts.whatsapp + (d.report.posts.google ?? 0), `FB ${d.report.posts.facebook} · IG ${d.report.posts.instagram} · Status ${d.report.posts.whatsapp} · Google ${d.report.posts.google ?? 0}`)}
             {tile(hi ? "Facebook reach" : "Facebook reach", d.report.reach === null ? "—" : d.report.reach.toLocaleString("en-IN"))}
             {tile(hi ? "नई leads" : "New leads", d.report.leads, `hot ${d.report.leadsHot}`)}
             {tile(hi ? "Product videos" : "Product videos", d.report.videos)}

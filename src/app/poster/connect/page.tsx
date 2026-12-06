@@ -5,10 +5,11 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronRight, LoaderCircle, MessageCircle, Globe, Star, Radio, Link2, Unplug } from "lucide-react";
+import { ChevronRight, LoaderCircle, MessageCircle, Globe, Link2, Unplug, Zap } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { fetchSocialAccounts, invalidateSocialAccounts, ProviderIcon, type SocialAccount } from "@/components/poster/social-connect";
 import { useT } from "@/lib/poster-i18n";
+import { NeedsAttention, needsReconnect } from "@/components/poster/automations";
 
 type State = "on" | "off" | "fix" | "paid" | "loading";
 /** `off`: how to disconnect this one (owner's call, 30 Sep 2026: "sab ka connect hai, disconnect nahi") — the
@@ -33,10 +34,6 @@ export default function Connections() {
   const { lang } = useT(); const en = lang === "en";
   const [wa, setWa] = useState<State>("loading");
   const [waNum, setWaNum] = useState("");
-  // One WhatsApp link, two things that can run on it (owner's call, 2 Oct 2026: "connection ek hi, checkbox laga do"):
-  // the daily Status post (social_accounts.auto_post) and the AI auto-reply (the bridge's config.enabled, Growth plan).
-  const [waAi, setWaAi] = useState<boolean | null>(null);
-  const [waBusy, setWaBusy] = useState("");
   const [social, setSocial] = useState<SocialAccount[] | null>(null);
   const [google, setGoogle] = useState<{ state: State; name: string }>({ state: "loading", name: "" });
   const [domain, setDomain] = useState<{ state: State; name: string }>({ state: "loading", name: "" });
@@ -56,8 +53,7 @@ export default function Connections() {
         if (r.status === 402) return setWa("paid");
         if (!r.ok || r.data.error) return setWa("off");
         // Linked on the free plan: the number works (Status, leads) — the AI auto-reply needs Growth.
-        setWa(r.data.state === "connected" ? (r.data.aiActive === false ? "paid" : "on") : "off");
-        if (r.data.state === "connected") api<{ enabled?: boolean }>("/api/wa/config").then((c) => setWaAi(c.ok ? !!c.data.enabled : false)).catch(() => setWaAi(false));
+        setWa(r.data.state === "connected" ? "on" : "off");
         // `me` is the linked WhatsApp id, e.g. "919876543210:12@s.whatsapp.net" (or an object with an id).
         const me = typeof r.data.me === "string" ? r.data.me : String((r.data.me as { id?: string } | null)?.id ?? "");
         const digits = me.split(/[:@]/)[0].replace(/\D/g, "");
@@ -67,7 +63,7 @@ export default function Connections() {
       // An expired Google login (status "reconnect") is not "Connected" (owner, 6 Dec 2026: Wellwa showed Connected here while
       // Social → Google said "Reconnect needed" and nothing could post).
       api<{ connected?: boolean; status?: string; title?: string; location_name?: string }>("/api/google/status").then((r) => {
-        setGoogle(r.ok && r.data.connected ? { state: r.data.status === "reconnect" ? "fix" : "on", name: r.data.title || r.data.location_name || "" } : { state: "off", name: "" });
+        setGoogle(r.ok && r.data.connected ? { state: needsReconnect(r.data.status) ? "fix" : "on", name: r.data.title || r.data.location_name || "" } : { state: "off", name: "" });
       }).catch(() => setGoogle({ state: "off", name: "" }));
       api<{ customDomain?: string }>("/api/site/status").then((r) => {
         const d = r.ok ? r.data.customDomain || "" : "";
@@ -88,47 +84,11 @@ export default function Connections() {
   const dropSocial = async (a: SocialAccount | undefined) => { if (a?.id) await must(api("/api/social/accounts", { method: "DELETE", json: { id: a.id } })); };
 
   const acct = (p: SocialAccount["provider"]) => (social ?? []).find((a) => a.provider === p && (a.is_active ?? true)) ?? (social ?? []).find((a) => a.provider === p);
-  const sState = (p: SocialAccount["provider"]): State => { if (social === null) return "loading"; const a = acct(p); return !a ? "off" : a.status === "reconnect" ? "fix" : "on"; };
-  const fb = acct("facebook"); const ig = acct("instagram"); const st = acct("whatsapp");
-
-  const waLinked = wa === "on" || wa === "paid";
-  const statusOn = !!st?.auto_post;
-  const setStatus = async (on: boolean) => {
-    setWaBusy("status"); setMsg(null);
-    try { await must(api("/api/social/accounts", { method: "PATCH", json: { action: "wa_enable", value: on } })); invalidateSocialAccounts(); setSocial(null); fetchSocialAccounts(true).then((c) => setSocial(c.accounts)).catch(() => setSocial([])); }
-    catch { setMsg({ at: "wa", bad: true, text: en ? "Could not save — no internet? Try again." : "Save नहीं हुआ — internet देखकर फिर कोशिश करें।" }); }
-    finally { setWaBusy(""); }
-  };
-  const setAi = async (on: boolean) => {
-    if (wa === "paid") { router.push("/poster/plan"); return; }
-    setWaBusy("ai"); setMsg(null);
-    try {
-      const r = await api<{ enabled?: boolean }>("/api/wa/config", { method: "POST", json: { enabled: on } });
-      if (r.status === 402) { router.push("/poster/plan"); return; }
-      if (!r.ok) throw new Error("failed");
-      setWaAi(!!r.data.enabled);
-    }
-    catch { setMsg({ at: "wa", bad: true, text: en ? "Could not save — no internet? Try again." : "Save नहीं हुआ — internet देखकर फिर कोशिश करें।" }); }
-    finally { setWaBusy(""); }
-  };
-  const waSwitches = (
-    <div className="space-y-1.5 border-t border-border px-3 py-2.5">
-      <p className="text-[11px] font-semibold text-muted">{waLinked ? (en ? "What runs on this number:" : "इस number पर क्या चले:") : (en ? "Link the number first, then choose what runs on it:" : "पहले number link करें, फिर चुनें क्या चले:")}</p>
-      <label className={`flex items-center gap-2.5 text-sm ${waLinked ? "" : "opacity-60"}`}>
-        <input type="checkbox" className="h-4 w-4" checked={statusOn} disabled={!waLinked || waBusy === "status" || social === null} onChange={(e) => setStatus(e.target.checked)} />
-        <Radio className="h-4 w-4 shrink-0 text-[#25D366]" />
-        <span className="min-w-0"><span className="block font-medium">{en ? "Post to Status every day" : "रोज़ Status पर अपने-आप post"}</span><span className="block text-[11px] text-muted">{en ? "An AI poster and a video with voice go on your Status every morning. Free for 14 days on the free plan." : "रोज़ सुबह आपके Status पर AI poster और आवाज़ वाला video जाता है। Free plan में 14 दिन फ़्री।"}</span></span>
-      </label>
-      <label className={`flex items-center gap-2.5 text-sm ${waLinked ? "" : "opacity-60"}`}>
-        <input type="checkbox" className="h-4 w-4" checked={wa === "on" && !!waAi} disabled={!waLinked || waBusy === "ai" || (wa === "on" && waAi === null)} onChange={(e) => setAi(e.target.checked)} />
-        <MessageCircle className="h-4 w-4 shrink-0 text-[#25D366]" />
-        <span className="min-w-0"><span className="block font-medium">{en ? "AI auto-reply (chat bot)" : "AI auto-reply (chat bot)"}{wa === "paid" && <span className="ml-1.5 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">Standard plan</span>}</span><span className="block text-[11px] text-muted">{en ? "Answers your customers any time, day or night, from your number. Everyone who chats is added to your customers." : "आपके number से customers को दिन-रात जवाब देता है। जो भी chat करता है, वह आपके customers में जुड़ जाता है।"}</span></span>
-      </label>
-    </div>
-  );
+  const sState = (p: SocialAccount["provider"]): State => { if (social === null) return "loading"; const a = acct(p); return !a ? "off" : needsReconnect(a.status) ? "fix" : "on"; };
+  const fb = acct("facebook"); const ig = acct("instagram");
   const rows: { group: string; items: Row[] }[] = [
     { group: "WhatsApp", items: [
-      { key: "wa", icon: <MessageCircle className="h-6 w-6 text-[#25D366]" />, title: "WhatsApp", what: en ? "Link it once with a code on this phone (or a QR). Status posts and the AI bot both work through this one link." : "इसी phone पर एक code (या QR) से एक बार link करें। Status और AI bot दोनों इसी एक link से चलते हैं।", href: "/poster/leads?tab=wa", state: wa, detail: waNum ? `+91 ${waNum}` : undefined, extra: waSwitches,
+      { key: "wa", icon: <MessageCircle className="h-6 w-6 text-[#25D366]" />, title: "WhatsApp", what: en ? "Link it once with a code on this phone (or a QR). Status posts and the AI bot both work through this one link." : "इसी phone पर एक code (या QR) से एक बार link करें। Status, AI और ग्राहकों के message — सब इसी एक link से चलते हैं।", href: "/poster/leads?tab=wa", state: wa, detail: waNum ? `+91 ${waNum}` : undefined,
         off: { ask: en ? "Disconnect WhatsApp? Status posts and the AI will stop, and new messages will not be saved as customers. You can link it again any time with a code." : "WhatsApp हटाएँ? Status post और AI बंद हो जाएँगे, नए message customers में नहीं जुड़ेंगे। कभी भी code से दोबारा जोड़ सकते हैं।", run: async () => { await must(api("/api/wa/logout", { method: "POST" })); } } },
     ] },
     { group: "Social media", items: [
@@ -140,7 +100,6 @@ export default function Connections() {
     { group: "Google", items: [
       { key: "google", icon: <Globe className="h-6 w-6 text-[#4285F4]" />, title: "Google Business Profile", what: en ? "Your shop on Google Maps and Search — posts, timings and how many people see you." : "Google Maps और Search पर आपकी दुकान — posts, समय और कितने लोगों ने देखा।", href: "/poster/social?tab=google", state: google.state, detail: google.name || undefined,
         off: { ask: en ? `Disconnect Google Business Profile${google.name ? ` "${google.name}"` : ""}? You will not be able to post to Google or see your reviews here. Your shop on Google stays as it is.` : `Google Business Profile${google.name ? ` "${google.name}"` : ""} हटाएँ? यहाँ से Google पर post करना और reviews देखना बंद हो जाएगा। Google पर आपकी दुकान वैसी ही रहेगी।`, run: async () => { await must(api("/api/google/status", { method: "DELETE" })); } } },
-      { key: "reviews", icon: <Star className="h-6 w-6 text-[#FBBC05]" />, title: en ? "Google reviews" : "Google reviews", what: en ? "See and answer reviews; ask happy customers for one." : "Reviews देखें, जवाब दें, खुश customers से review माँगें।", href: "/poster/social?tab=reviews", state: google.state === "loading" ? "loading" : google.state },
     ] },
     { group: en ? "Your address" : "आपका address", items: [
       { key: "domain", icon: <Link2 className="h-6 w-6 text-brand" />, title: en ? "Your own web address" : "अपना web address", what: en ? "Your card and website open on your own address, like yourshop.com." : "आपका card और website आपके अपने address पर खुलेंगे, जैसे yourshop.com।", href: "/poster/card#domain", state: domain.state, detail: domain.name || undefined,
@@ -161,6 +120,12 @@ export default function Connections() {
         <div className="flex items-center justify-between text-sm"><span className="font-semibold">{en ? "Connected" : "जुड़े हुए"}</span><span className="text-muted">{loading ? <LoaderCircle className="h-4 w-4 animate-spin" /> : `${done} / ${all.length}`}</span></div>
         <div className="mt-2 h-2 rounded-full bg-surface2 overflow-hidden"><div className="h-full grad-brand transition-all" style={{ width: `${(done / all.length) * 100}%` }} /></div>
       </div>
+      <NeedsAttention hi={!en} />
+      <Link href="/poster/automations" className="flex items-center gap-3 rounded-2xl border border-brand/40 bg-brand-soft/40 p-3">
+        <Zap className="h-5 w-5 shrink-0 text-brand" />
+        <span className="min-w-0 flex-1"><span className="block text-sm font-bold">{en ? "What runs on these: Automations" : "इन पर क्या चलता है: Automations"}</span><span className="block text-[11px] text-muted">{en ? "Daily posts, AI replies, review asks — every switch in one place" : "रोज़ के post, AI जवाब, review माँगना — हर switch एक जगह"}</span></span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-faint" />
+      </Link>
       {rows.map((g) => (
         <section key={g.group} className="space-y-2">
           <p className="text-xs font-bold uppercase tracking-wide text-faint">{g.group}</p>
@@ -191,7 +156,7 @@ export default function Connections() {
           })}
         </section>
       ))}
-      {wa === "paid" && <Link href="/poster/plan" className="block rounded-xl bg-amber-500/10 border border-amber-500/30 p-3 text-xs">{en ? "Your WhatsApp is linked. The AI auto-reply comes with the Standard plan — see plans →" : "आपका WhatsApp जुड़ गया है। AI auto-reply Standard plan में है — plans देखें →"}</Link>}
+      {wa === "paid" && <Link href="/poster/plan" className="block rounded-xl bg-amber-500/10 border border-amber-500/30 p-3 text-xs">{en ? "WhatsApp AI comes with the Standard plan — see plans →" : "WhatsApp AI Standard plan में है — plans देखें →"}</Link>}
       <p className="text-center text-[11px] text-faint">{en ? "You can always come back here: Me → Connections, or the menu at the top right." : "यहाँ कभी भी आ सकते हैं: Me → Connections, या ऊपर दाएँ menu से।"}</p>
     </div>
   );

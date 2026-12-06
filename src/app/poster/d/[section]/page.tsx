@@ -27,7 +27,7 @@ const SECTIONS = {
   cards: { C: CardsPage, hi: "मेरे V-Card", en: "My V-Cards" },
   leads: { C: LeadsPage, hi: "ग्राहक", en: "Customers" },
   ads: { C: AdsPage, hi: "Ads", en: "Ads" },
-  whatsapp: { C: WhatsappPage, hi: "WhatsApp AI", en: "WhatsApp AI" },
+  whatsapp: { C: WhatsappPage, hi: "WhatsApp", en: "WhatsApp" },
   analytics: { C: AnalyticsPage, hi: "कितने लोग आए", en: "Visits & numbers" },
   ai: { C: AiStudioPage, hi: "AI से लिखें", en: "Write with AI" },
   studio: { C: StudioPage, hi: "Video बनाएँ", en: "Make videos" },
