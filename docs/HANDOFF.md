@@ -16,6 +16,16 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
+## 6 Dec 2026 — Website modules C (batches, property listing, portfolio) DEPLOYED (ddc16508) on the owner's yes
+- Built by 3 agents in parallel, merged here; docs/website-framework.md "Modules C — …". Editor → Settings → Website modules: three
+  more switches. Batches (`lib/module-batches.ts`, `mb-`), Property listing from items' Details (`lib/module-property.ts`, `mp-`,
+  one-line hook in estate.tsx), Portfolio from gallery albums (`lib/module-portfolio.ts`, `mf-`; only each project's cover is left
+  off the home page's own photo sections — flow.tsx / content.ts / proof.tsx).
+- Bench quick, 59 shops: engine / phone / computer 100; the 6 new mod-* shops 100. 319 unit tests pass.
+- Checked live on the demo account (not saved): the sheet shows all three; a batch draws the week grid, the row and "Join this
+  batch"; Property / Portfolio explain what to fill when nothing qualifies. Wording fix after that (1 batch / 1 item) committed, not
+  deployed. Not checked live: Join → booking sheet, a real property / album card.
+
 ## 5 Dec 2026, late night (2) — demo-account test; brochure + Google sheet fixes DEPLOYED (267e3d28) on the owner's yes
 - Tested signed in as the demo Saree Store (sunita-sharma): brochure / standee PDFs (200, real PDFs, 1–3 s), modules sheet (cart "+ Add" →
   stepper → order bar; turned back off, not saved), Google sync sheet (account not connected → now a "Connect Google" button).
