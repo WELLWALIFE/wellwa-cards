@@ -37,7 +37,8 @@ function actionOf(f: Issue, trade: string): { act: string; prio: Prio; week1: bo
   return { act: f.title, prio: "Medium", week1: false };
 }
 
-export type PdfOpts = { site: string; date: Date; from?: PdfSender | null; supportWa: string; forName?: string };
+/** `exName`: the team member who sent it, when no partner card signs it ("by …" at the top). */
+export type PdfOpts = { site: string; date: Date; from?: PdfSender | null; supportWa: string; forName?: string; exName?: string };
 
 /** One report → a complete HTML document (A4; the page sets its own margins). `site` is the address printed on it (shubhora.com).
  *  `forName`: the customer it was prepared for (an executive sending it), printed at the top. */
@@ -164,7 +165,7 @@ tr.you td{background:#eef4ff;border-top:1.5px solid #2563eb;border-bottom:1.5px 
 .fix .ct{margin:3mm 0 0;padding:2.5mm 0 0;border-top:1px solid rgba(255,255,255,.2);display:flex;justify-content:space-between;gap:4mm;flex-wrap:wrap;font-weight:700}
 .foot{margin:3mm 0 0;font-size:7.5pt;color:#8a90a2;text-align:center}
 </style></head><body>
-<div class="top"><div class="brand">Shubh<i>ora</i> · <span>Google Score Report</span></div><div class="meta">${forName ? `Prepared for <b>${esc(forName)}</b><br>` : ""}${opts.from?.name ? `by <b>${esc(opts.from.name)}</b> · ` : ""}<b>${esc(day)}</b></div></div>
+<div class="top"><div class="brand">Shubh<i>ora</i> · <span>Google Score Report</span></div><div class="meta">${forName ? `Prepared for <b>${esc(forName)}</b><br>` : ""}${opts.from?.name || opts.exName ? `by <b>${esc(opts.from?.name || opts.exName || "")}</b> · ` : ""}<b>${esc(day)}</b></div></div>
 
 <div class="hero">
   <div class="ring" style="--p:${Math.max(0, Math.min(100, r.score))};--c:${sc}"><div><span><b>${r.score}</b><small>out of 100</small></span></div></div>

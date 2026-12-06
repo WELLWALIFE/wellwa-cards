@@ -71,12 +71,17 @@ export async function POST(request: Request) {
     const placeId = clean(b.placeId, 300); if (!placeId) return Response.json({ ok: false, error: "Pick a business first." }, { status: 400 });
     const me = await requireUser();
     const phone = clean(b.phone, 20).replace(/[^\d+]/g, "");
-    // Name and WhatsApp number from everyone, signed in or not (owner, 6 Dec 2026: "name and mobile no mandatory, lead bana ke CRM
-    // me do"): every check is a lead in the CRM. A re-run from the report (what the business sells) carries `again`: no second lead.
+    // Name and WhatsApp number from everyone, signed in or not (owner, 6 Dec 2026: "name and mobile no mandatory"). They are the one
+    // running the check: the business owner (a lead in the CRM), or — `tester`, the "checking for a customer" tick — a Shubhora team
+    // member, counted per number for Admin → Google checks ("how many checks did this boy run today"); the customer's own name and
+    // number come at "Send to customer". A re-run from the report (what the business sells) carries `again`: not counted twice.
     const who = clean(b.name, 100);
-    if (who.length < 2) return Response.json({ ok: false, error: me ? "Enter the customer's name." : "Enter your name." }, { status: 400 });
-    if (phone.replace(/\D/g, "").length < 10) return Response.json({ ok: false, error: me ? "Enter the customer's WhatsApp number." : "Enter your WhatsApp number to see the full report." }, { status: 400 });
-    if (rateLimited(clientKey(request, me ? "gcheck-user" : "gcheck-public"), me ? 20 : 3, DAY)) return Response.json({ ok: false, error: "Daily limit reached. Try again tomorrow." }, { status: 429 });
+    const tester = b.tester === true;
+    if (who.length < 2) return Response.json({ ok: false, error: "Enter your name." }, { status: 400 });
+    if (phone.replace(/\D/g, "").length < 10) return Response.json({ ok: false, error: tester ? "Enter your WhatsApp number." : "Enter your WhatsApp number to see the full report." }, { status: 400 });
+    // A team member without an account (the tick) checks many businesses a day: 10; signed in: 20; anyone else: 3. A report already
+    // made in the last 7 days costs nothing and still counts here.
+    if (rateLimited(clientKey(request, me ? "gcheck-user" : tester ? "gcheck-tester" : "gcheck-public"), me ? 20 : tester ? 10 : 3, DAY)) return Response.json({ ok: false, error: "Daily limit reached. Try again tomorrow." }, { status: 429 });
 
     const query = clean(b.q, 120);
     const sells = clean(b.sells, 40);
@@ -87,11 +92,9 @@ export async function POST(request: Request) {
       try { report = await buildReport(placeId, sells, false); fresh = true; }
       catch (e) { console.error("google-check report", e); return Response.json({ ok: false, error: "Could not build the report. Try again in a minute." }, { status: 502 }); }
     }
-    await saveReport(report, { ip: clientIp(request), userId: me?.user.id, phone: phone || undefined, query }).catch(() => {});
-    // Every check is a lead in the CRM — also when the one checking is signed in (a partner checking a shop with its owner beside them).
-    // Signed in (an executive checking for a customer): the lead goes into their CRM now, and the report reaches the customer only when
-    // they press "Send to customer" — never on its own, never twice.
-    if (!b.again) await saveLead(phone, who, report, clean(b.by, 60).toLowerCase(), me?.user.id, me ? { tell: false, send: false } : {}).catch((e) => console.error("google-check lead", e));
+    await saveReport(report, { ip: clientIp(request), userId: me?.user.id, phone: phone || undefined, query, ...(b.again ? {} : { checker: { name: who, tester } }) }).catch(() => {});
+    // The owner checking their own business: a lead in the CRM (signed in: quietly, nothing sent by itself). A tester is not a lead.
+    if (!b.again && !tester) await saveLead(phone, who, report, clean(b.by, 60).toLowerCase(), me?.user.id, me ? { tell: false, send: false } : {}).catch((e) => console.error("google-check lead", e));
     // Came from a partner's website: the report's "Fix my Google profile" button opens THAT partner's WhatsApp (their public number).
     const partner = await partnerOf(clean(b.by, 60).toLowerCase()).catch(() => null);
     // Who the shop joins under from the report: the partner whose website sent it, else the signed-in partner checking it with the
@@ -100,10 +103,11 @@ export async function POST(request: Request) {
     return Response.json({ ok: true, report, fresh, ...(partner ? { partner } : {}), ...(join ? { join } : {}), ...(me ? { staff: true } : {}) });
   }
   // "Send to customer" (owner, 6 Dec 2026: "executive checks the customer's business and sends him the whole report as a PDF, with a
-  // link for the solution"). The executive's own lead; the message carries the PDF and the join link under the executive.
+  // link for the solution"). The customer is a lead: in the signed-in executive's own CRM, else (an executive without an account —
+  // allowed, owner's call) the partner's whose website it was opened from, else the company's. Sent from the executive's own WhatsApp;
+  // from a linked WhatsApp by itself only for a signed-in executive (never the company's number to a number typed by anyone).
   if (b.step === "send") {
     const me = await requireUser();
-    if (!me) return Response.json({ ok: false, error: "Sign in to send reports to customers." }, { status: 401 });
     const placeId = clean(b.placeId, 300); if (!placeId) return Response.json({ ok: false, error: "Pick a business first." }, { status: 400 });
     const phone = clean(b.phone, 20).replace(/[^\d+]/g, "");
     if (phone.replace(/\D/g, "").length < 10) return Response.json({ ok: false, error: "Enter the customer's WhatsApp number." }, { status: 400 });
@@ -113,12 +117,13 @@ export async function POST(request: Request) {
     const name = clean(b.name, 100);
     if (name.length < 2) return Response.json({ ok: false, error: "Enter the customer's name." }, { status: 400 });
     const admin = getAdminSupabase();
-    const card = await leadCard("", me.user.id).catch(() => null);
-    const message = [`Google check (sent by you): ${report.place.name} — score ${report.score}/100`, report.place.address, ...report.fixes.map((f) => `• ${f.title}`)].join("\n");
-    // `leadMade`: the report step already put this number in the CRM.
-    const out = admin ? await deliverLead(admin, card, phone, name, message, report, { tell: false, lead: !b.leadMade }).catch((e) => { console.error("google-check send", e); return null; }) : null;
+    const card = await (me ? leadCard("", me.user.id) : leadCard(clean(b.by, 60).toLowerCase())).catch(() => null);
+    // Who sent it, in the lead itself: Admin → Google checks counts reports sent per team member from this line.
+    const tn = clean(b.testerName, 100), tp = clean(b.testerPhone, 20).replace(/[^\d+]/g, "");
+    const message = [`Google check sent to the customer: ${report.place.name} — score ${report.score}/100`, report.place.address, ...(tn || tp ? [`Sent by: ${tn || "—"} · ${tp || "—"}`] : []), ...report.fixes.map((f) => `• ${f.title}`)].join("\n");
+    const out = admin ? await deliverLead(admin, card, phone, name, message, report, { tell: !me, send: !!me, ex: tn }).catch((e) => { console.error("google-check send", e); return null; }) : null;
     const digits = phone.replace(/\D/g, "");
-    return Response.json({ ok: true, sent: !!out?.sent, text: out?.text ?? reportText(report, { name: "Shubhora" }), pdf: out?.pdf ?? pdfUrl(placeId, "", name), to: digits.length === 10 ? `91${digits}` : digits });
+    return Response.json({ ok: true, sent: !!out?.sent, text: out?.text ?? reportText(report, { name: "Shubhora" }), pdf: out?.pdf ?? pdfUrl(placeId, "", name, tn), to: digits.length === 10 ? `91${digits}` : digits });
   }
   // The website's speed, asked by the page right after it shows the report (it takes 20 to 40 seconds). Only for a report already
   // made and still waiting for it: nothing new is asked of Google Places, and nobody's number is needed again.
@@ -177,7 +182,8 @@ async function partnerOf(by: string): Promise<{ name: string; wa: string; card: 
 type ReportArg = { place: { name: string; id?: string }; city: string; score: number; fixes: { title: string; why: string; hi?: string }[]; issues?: unknown[]; local?: { rank: number | null; total: number; ahead: unknown[] }; profile?: { ok: boolean }[] };
 type Sender = { name: string; wa?: string; join?: string; pdf?: string };
 /** The report as a PDF (app/api/google-check/pdf), signed by the partner card when there is one. */
-const pdfUrl = (placeId: string, card: string, forName = "") => `${SITE_URL}/api/google-check/pdf?p=${encodeURIComponent(placeId)}${card ? `&by=${encodeURIComponent(card)}` : ""}${forName ? `&for=${encodeURIComponent(forName)}` : ""}`;
+/** `forName`: the customer it was prepared for; `ex`: the team member who sent it (printed "by …" when no partner card signs it). */
+const pdfUrl = (placeId: string, card: string, forName = "", ex = "") => `${SITE_URL}/api/google-check/pdf?p=${encodeURIComponent(placeId)}${card ? `&by=${encodeURIComponent(card)}` : ""}${forName ? `&for=${encodeURIComponent(forName)}` : ""}${ex ? `&ex=${encodeURIComponent(ex)}` : ""}`;
 function reportText(r: ReportArg, from: Sender): string {
   const nums = ["1️⃣", "2️⃣", "3️⃣"];
   const fixes = r.fixes.slice(0, 3).map((f, i) => `${nums[i]} ${(f.hi || f.title).replace(/\s+-\s+/g, " — ").trim()}`).join("\n");
@@ -235,7 +241,7 @@ async function leadCard(by: string, signedIn?: string): Promise<{ id: string; ow
 
 /** What to do with a lead (all default yes): `lead` add it to the CRM, `send` send the report from the owner's linked WhatsApp, `tell`
  *  alert the owner (no alert when the owner sent it themself from the page). */
-type Deliver = { lead?: boolean; send?: boolean; tell?: boolean };
+type Deliver = { lead?: boolean; send?: boolean; tell?: boolean; ex?: string };
 /** Returns what was sent: `sent` when it went from the owner's linked WhatsApp, and the message and PDF link for the page to open
  *  WhatsApp with. */
 async function deliverLead(admin: NonNullable<ReturnType<typeof getAdminSupabase>>, card: { id: string; owner_id: string } | null, phone: string, name: string, message: string, r: ReportArg, how: Deliver = {}): Promise<{ sent: boolean; text: string; pdf: string } | null> {
@@ -255,7 +261,7 @@ async function deliverLead(admin: NonNullable<ReturnType<typeof getAdminSupabase
   const waRaw = ((cd.links ?? []).find((l) => l.type === "whatsapp")?.value ?? "").replace(/\D/g, "");
   const partner = isShubhoraSellerCard(cd);
   const join = partner ? await usernameOf(card.owner_id).catch(() => "") : "";
-  const pdf = r.place.id ? pdfUrl(r.place.id, partner ? cardName : "", name) : "";
+  const pdf = r.place.id ? pdfUrl(r.place.id, partner ? cardName : "", name, how.ex ?? "") : "";
   const sender: Sender = { name: (cd.name || cd.company || "Shubhora").trim(), wa: waRaw.length === 10 ? `91${waRaw}` : waRaw, join, pdf };
   const text = reportText(r, sender);
   const digits = phone.replace(/\D/g, "");

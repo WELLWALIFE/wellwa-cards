@@ -4,14 +4,15 @@ import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { adminHeaders } from "@/lib/admin-client";
 
-type Check = { created_at: string; name: string; city: string; score: number; phone: string | null; query: string | null; user_id: string | null };
+type Check = { created_at: string; name: string; city: string; score: number; phone: string | null; query: string | null; user_id: string | null; checker?: { name?: string; tester?: boolean } | null };
+type Tester = { name: string; phone: string; today: number; week: number; month: number; sent: number; last: string; account: boolean };
 type Lead = { created_at: string; name: string; phone: string; message: string; card: string; stage?: "lead" | "joined" | "paying" };
 type Funnel = { checks: number; leads: number; joined: number; paying: number };
 type ByCard = { card: string; leads: number; joined: number; paying: number };
 const when = (s: string) => new Date(s).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 export default function GoogleChecksAdmin() {
-  const [d, setD] = useState<{ checks: Check[]; leads: Lead[]; funnel?: Funnel; byCard?: ByCard[] } | null>(null);
+  const [d, setD] = useState<{ checks: Check[]; leads: Lead[]; funnel?: Funnel; byCard?: ByCard[]; byTester?: Tester[] } | null>(null);
   const [err, setErr] = useState("");
   useEffect(() => { (async () => {
     const r = await fetch("/api/admin/google-checks", { headers: await adminHeaders(), cache: "no-store" });
@@ -25,7 +26,7 @@ export default function GoogleChecksAdmin() {
     <div className="max-w-5xl space-y-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Google checks</h1>
-        <p className="mt-1 text-muted">The free check at shubhora.com/google-check. A number typed in becomes a lead: on the partner&apos;s card when the visitor came from a partner&apos;s website, on the signed-in user&apos;s own card, else on the company card. Each lead also shows in that account&apos;s Customers → Leads.</p>
+        <p className="mt-1 text-muted">The free check at shubhora.com/google-check. Step 3 asks everyone for a name and WhatsApp number. The business owner checking their own business becomes a lead; a team member who ticks &quot;I am checking for a customer&quot; is counted below, and the customer becomes the lead at &quot;Send to customer&quot;. A lead goes to the partner&apos;s card when the visitor came from a partner&apos;s website, on the signed-in user&apos;s own card, else on the company card. Each lead also shows in that account&apos;s Customers → Leads.</p>
       </div>
       {d.funnel && (
         <section className="rounded-2xl border border-border bg-surface p-4 shadow-card">
@@ -42,6 +43,15 @@ export default function GoogleChecksAdmin() {
           )}
         </section>
       )}
+      {/* The team (owner, 6 Dec 2026): who ran how many checks for customers, by the number they typed as the checker. */}
+      <section className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-card">
+        <h2 className="px-4 pt-4 font-semibold">Team: checks run for customers</h2>
+        <p className="px-4 pt-1 text-xs text-muted">Counted by the checker&apos;s own number (the &quot;I am checking for a customer&quot; tick). Sent = reports sent to a customer with &quot;Send to customer&quot;. Last 30 days; today is India time.</p>
+        {!d.byTester?.length ? <p className="px-4 pb-4 pt-2 text-sm text-muted">No checks run for customers yet.</p> : (
+          <table className="mt-2 w-full"><thead><tr className="border-b border-border"><th className={th}>Checked by</th><th className={th}>Number</th><th className={th}>Today</th><th className={th}>7 days</th><th className={th}>30 days</th><th className={th}>Sent</th><th className={th}>Last check</th></tr></thead>
+            <tbody>{d.byTester.map((t) => <tr key={t.phone} className="border-b border-border/60"><td className={td}>{t.name}{t.account && <span className="ml-2 rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand-ink">Signed in</span>}</td><td className={`${td} whitespace-nowrap`}>{t.phone}</td><td className={`${td} font-bold`}>{t.today}</td><td className={td}>{t.week}</td><td className={td}>{t.month}</td><td className={td}>{t.sent}</td><td className={`${td} whitespace-nowrap`}>{t.last ? when(t.last) : "—"}</td></tr>)}</tbody></table>
+        )}
+      </section>
       <section className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-card">
         <h2 className="px-4 pt-4 font-semibold">Leads ({d.leads.length})</h2>
         {d.leads.length === 0 ? <p className="px-4 pb-4 pt-2 text-sm text-muted">No leads yet.</p> : (
@@ -52,8 +62,8 @@ export default function GoogleChecksAdmin() {
       <section className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-card">
         <h2 className="px-4 pt-4 font-semibold">All checks ({d.checks.length})</h2>
         {d.checks.length === 0 ? <p className="px-4 pb-4 pt-2 text-sm text-muted">No checks yet.</p> : (
-          <table className="mt-2 w-full"><thead><tr className="border-b border-border"><th className={th}>When</th><th className={th}>Business</th><th className={th}>City</th><th className={th}>Score</th><th className={th}>Phone</th><th className={th}>Signed in</th></tr></thead>
-            <tbody>{d.checks.map((c, i) => <tr key={i} className="border-b border-border/60"><td className={`${td} whitespace-nowrap`}>{when(c.created_at)}</td><td className={td}>{c.name}</td><td className={td}>{c.city}</td><td className={td}>{c.score}</td><td className={`${td} whitespace-nowrap`}>{c.phone || "—"}</td><td className={td}>{c.user_id ? "Yes" : "No"}</td></tr>)}</tbody></table>
+          <table className="mt-2 w-full"><thead><tr className="border-b border-border"><th className={th}>When</th><th className={th}>Business</th><th className={th}>City</th><th className={th}>Score</th><th className={th}>Checked by</th><th className={th}>Phone</th><th className={th}>Signed in</th></tr></thead>
+            <tbody>{d.checks.map((c, i) => <tr key={i} className="border-b border-border/60"><td className={`${td} whitespace-nowrap`}>{when(c.created_at)}</td><td className={td}>{c.name}</td><td className={td}>{c.city}</td><td className={td}>{c.score}</td><td className={td}>{c.checker?.name || "—"}{c.checker?.tester && <span className="ml-1.5 rounded-full bg-surface2 px-1.5 py-0.5 text-[10px] font-semibold text-muted">team</span>}</td><td className={`${td} whitespace-nowrap`}>{c.phone || "—"}</td><td className={td}>{c.user_id ? "Yes" : "No"}</td></tr>)}</tbody></table>
         )}
       </section>
     </div>

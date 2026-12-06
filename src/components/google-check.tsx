@@ -45,6 +45,8 @@ export function GoogleCheck() {
   const [partner, setPartner] = useState<Partner | null>(null);
   const [join, setJoin] = useState("");
   // Signed in (an executive or partner checking a customer's business): the report offers "Send to customer".
+  // The "checking for a customer" tick at step 3 (owner's call, 6 Dec 2026): on by itself when signed in; anyone can tick it (a sales
+  // executive without an account). Ticked: step 3 is the checker's own name and number, and the report offers "Send to customer".
   const [staff, setStaff] = useState(false);
   useEffect(() => { void getBrowserSupabase()?.auth.getSession().then(({ data }) => { if (data.session) setStaff(true); }).catch(() => undefined); }, []);
 
@@ -57,7 +59,7 @@ export function GoogleCheck() {
     e?.preventDefault(); if (!pick) return; setError(""); setBusy("report");
     // The partner whose website sent the visitor here (?by=<card>): the lead is theirs.
     let by = ""; try { by = new URLSearchParams(window.location.search).get("by") ?? ""; } catch { /* old browser */ }
-    try { const j = await post({ step: "report", placeId: pick.id, phone, name, ...(sellsNow !== sells ? { again: true } : {}), q: `${q} ${where}`.trim(), ...(sellsNow.trim() ? { sells: sellsNow.trim() } : {}), ...(by ? { by } : {}) }); setPartner(j.partner ?? null); setJoin(j.join ?? ""); setStaff(!!j.staff); setReport(j.report);
+    try { const j = await post({ step: "report", placeId: pick.id, phone, name, tester: staff, ...(sellsNow !== sells ? { again: true } : {}), q: `${q} ${where}`.trim(), ...(sellsNow.trim() ? { sells: sellsNow.trim() } : {}), ...(by ? { by } : {}) }); setPartner(j.partner ?? null); setJoin(j.join ?? ""); setReport(j.report);
       // The website's speed comes a little later and is put into the report shown.
       if (j.report?.sitePending) void post({ step: "speed", placeId: pick.id }).then((s) => { if (s.report) setReport((cur) => (cur && cur.place.id === s.report.place.id ? s.report : cur)); }).catch(() => setReport((cur) => (cur ? { ...cur, sitePending: false } : cur)));
     }
@@ -173,12 +175,18 @@ export function GoogleCheck() {
           <label htmlFor="gc-sells" className="mt-4 block text-sm font-semibold text-ink">What does this business sell? <span className="font-normal text-muted">(for the competitor list)</span></label>
           <input id="gc-sells" value={sells} onChange={(e) => setSells(e.target.value.slice(0, 40))} placeholder="e.g. water purifier, sweets, salon, MLM software" className="mt-1.5 w-full rounded-xl border border-border bg-bg px-4 py-3 text-base" />
           <p className="mt-1 text-xs text-muted">Needed when Google has no clear category for the business — without it there is no rank and no list of who is ahead.</p>
-          <p className="mt-4 text-sm text-muted">{staff ? "Customer's name and WhatsApp — saved as your lead in the CRM. You send them the report at the end." : "Your name and WhatsApp number — we send the full report there too."}</p>
+          {/* Who is running the check (owner, 6 Dec 2026): a Shubhora team member checking for a customer ticks this and types their
+              OWN name and number — counted per person in Admin → Google checks; the customer's details come at "Send to customer". */}
+          <label className="mt-4 flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-xl border border-border bg-surface px-3 py-2 text-sm font-semibold text-ink">
+            <input type="checkbox" checked={staff} onChange={(e) => setStaff(e.target.checked)} className="h-5 w-5 shrink-0 accent-[var(--color-brand,#2563eb)]" />
+            I am checking for a customer (Shubhora team / sales executive)
+          </label>
+          <p className="mt-3 text-sm text-muted">{staff ? "Checked by — your own name and WhatsApp number. You send the report to the customer at the end." : "Your name and WhatsApp number — we send the full report there too."}</p>
           <div className="mt-2 grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
-            <input value={name} onChange={(e) => setName(e.target.value)} required minLength={2} placeholder={staff ? "Customer's name" : "Your name"} aria-label={staff ? "Customer's name" : "Your name"} className="rounded-xl border border-border bg-bg px-4 py-3 text-base" />
-            <input value={phone} onChange={(e) => setPhone(e.target.value)} required minLength={10} aria-label={staff ? "Customer's WhatsApp number" : "WhatsApp number"} inputMode="tel" placeholder={staff ? "Customer's WhatsApp" : "WhatsApp number"} className="rounded-xl border border-border bg-bg px-4 py-3 text-base" />
+            <input value={name} onChange={(e) => setName(e.target.value)} required minLength={2} placeholder={staff ? "Checked by (your name)" : "Your name"} aria-label={staff ? "Checked by (your name)" : "Your name"} className="rounded-xl border border-border bg-bg px-4 py-3 text-base" />
+            <input value={phone} onChange={(e) => setPhone(e.target.value)} required minLength={10} aria-label={staff ? "Your WhatsApp number (checker)" : "WhatsApp number"} inputMode="tel" placeholder={staff ? "Your WhatsApp number" : "WhatsApp number"} className="rounded-xl border border-border bg-bg px-4 py-3 text-base" />
             <button disabled={busy === "report"} className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-5 py-3 text-base font-semibold text-white disabled:opacity-60">
-              {busy === "report" ? <><Loader2 className="h-5 w-5 animate-spin" /> Checking…</> : "See my score"}
+              {busy === "report" ? <><Loader2 className="h-5 w-5 animate-spin" /> Checking…</> : staff ? "See the score" : "See my score"}
             </button>
           </div>
           {busy === "report" && <p className="mt-3 text-sm text-muted">Checking your Google profile and who ranks above you — a few seconds.</p>}
@@ -294,7 +302,7 @@ function ReportView({ r, partner, join, busy, error, staff, who, onSells, onRese
         </form>
       )}
 
-      {staff && <SendToCustomer r={r} who={who} />}
+      {staff && <SendToCustomer r={r} who={who} by={partner?.card ?? ""} />}
 
       {r.sitePending && <p className="flex items-center justify-center gap-2 rounded-2xl border border-border bg-surface px-4 py-3 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" /> {T("Checking your website's speed on a phone - it joins the report in a moment.", "Aapki website ki phone par speed check ho rahi hai - thodi der mein report mein jud jayegi.")}</p>}
 
@@ -425,8 +433,9 @@ function ReportView({ r, partner, join, busy, error, staff, who, onSells, onRese
  *  and the link to get it fixed (sign-up under the executive). First "Get it ready": the customer becomes the executive's lead and,
  *  when the executive's WhatsApp is linked to Shubhora, it goes from there by itself. Then, ready in hand (a share needs a fresh tap):
  *  share the PDF file itself (phone), or open the customer's WhatsApp chat with the message and the PDF link typed in. */
-function SendToCustomer({ r, who }: { r: Report; who: { phone: string; name: string } }) {
-  const [phone, setPhone] = useState(who.phone); const [name, setName] = useState(who.name);
+function SendToCustomer({ r, who, by }: { r: Report; who: { phone: string; name: string }; by: string }) {
+  // The customer's own name and number (step 3 had the checker's): empty to start.
+  const [phone, setPhone] = useState(""); const [name, setName] = useState("");
   const [busy, setBusy] = useState(false); const [error, setError] = useState("");
   const [ready, setReady] = useState<{ sent: boolean; text: string; to: string; file: File | null } | null>(null);
   const canShare = (file: File | null) => { try { return !!file && typeof navigator !== "undefined" && !!navigator.canShare?.({ files: [file] }); } catch { return false; } };
@@ -434,14 +443,13 @@ function SendToCustomer({ r, who }: { r: Report; who: { phone: string; name: str
   async function prepare(e: React.FormEvent) {
     e.preventDefault(); setError(""); setBusy(true); setReady(null);
     try {
-      // The report step already put this customer in the CRM: no second lead for the same number.
-      const same = phone.replace(/\D/g, "") === who.phone.replace(/\D/g, "");
-      const j = await post({ step: "send", placeId: r.place.id, phone, name, ...(same ? { leadMade: true } : {}) });
+      // The checker is named in the lead (Admin → Google checks counts the reports each one sent).
+      const j = await post({ step: "send", placeId: r.place.id, phone, name, testerName: who.name, testerPhone: who.phone, ...(by ? { by } : {}) });
       // The PDF itself, for a phone's share sheet. Same site: the link the server gives is turned into a path.
       let file: File | null = null;
       try {
         const u = new URL(j.pdf); const res = await fetch(u.pathname + u.search);
-        if (res.ok) file = new File([await res.blob()], `Google-report-${r.place.name.replace(/[^w-]+/g, "-").slice(0, 50)}.pdf`, { type: "application/pdf" });
+        if (res.ok) file = new File([await res.blob()], `Google-report-${r.place.name.replace(/[^\w-]+/g, "-").slice(0, 50)}.pdf`, { type: "application/pdf" });
       } catch { /* the WhatsApp message still carries the PDF link */ }
       setReady({ sent: !!j.sent, text: j.text, to: j.to, file });
     } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
@@ -454,7 +462,7 @@ function SendToCustomer({ r, who }: { r: Report; who: { phone: string; name: str
   return (
     <div className="rounded-3xl border-2 border-brand/40 bg-brand-soft p-5 text-left md:p-6">
       <p className="text-lg font-bold text-ink">📤 Send this report to the customer</p>
-      <p className="mt-1 text-sm text-muted">The full report as a PDF, with a link to get it fixed through you. The customer is already in your CRM as a lead.</p>
+      <p className="mt-1 text-sm text-muted">The full report as a PDF, with a link to get it fixed through you. The customer is saved as a lead in the CRM, with your name as the one who sent it.</p>
       <form onSubmit={prepare} className="mt-3 grid gap-2.5 sm:grid-cols-[1fr_1fr_auto]">
         <input value={name} onChange={(e) => setName(e.target.value)} required minLength={2} placeholder="Customer's name" aria-label="Customer's name" className="w-full rounded-xl border border-border bg-surface px-4 py-3 text-base" />
         <input value={phone} onChange={(e) => { setPhone(e.target.value); setReady(null); }} required inputMode="tel" placeholder="Customer's WhatsApp number" aria-label="Customer's WhatsApp number" className="w-full rounded-xl border border-border bg-surface px-4 py-3 text-base" />

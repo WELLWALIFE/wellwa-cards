@@ -28,6 +28,9 @@ export type Report = {
   /** Everything found, not only the first three. */
   issues?: Fix[];
 };
+/** Who ran the check (owner, 6 Dec 2026: "how many checks did this boy run today"): the name typed at step 3, and `tester` when they
+ *  ran it for a customer (Shubhora team, a sales executive). Kept on the row only (with the number in `phone`); never served. */
+export type Checker = { name: string; tester: boolean };
 
 const GENERIC = /^(business|point of interest|establishment|premise|corporate office|company|)$/i;
 
@@ -50,7 +53,10 @@ export async function cachedReport(placeId: string): Promise<Report | null> {
   const since = new Date(Date.now() - CACHE_DAYS * 86_400_000).toISOString();
   const { data } = await admin.from("google_checks").select("report").eq("place_id", placeId).gte("created_at", since).order("created_at", { ascending: false }).limit(1).maybeSingle();
   // A report kept from before the redraw has no local list or profile: it is made again.
-  const r = data?.report as Report | undefined;
+  const kept = data?.report as (Report & { checker?: Checker }) | undefined;
+  // Who ran it stays on the row: never handed to the next visitor.
+  const r: Report | undefined = kept ? { ...kept } : undefined;
+  if (r) delete (r as { checker?: Checker }).checker;
   // …and one from before the review dates were read (25 Nov 2026, evening) is made again too, so it carries the newer checks.
   if (!r || r.v !== 2 || r.place.lastReview === undefined) return null;
   // A website whose speed was never read (the test was cut short, or no key then): asked for again when the report is opened.
@@ -149,11 +155,12 @@ function compose(b: Base, site: SiteCheck, sitePending: boolean): Report {
 /** The newest kept report of a place, replaced (the speed arrived). */
 export async function replaceReport(r: Report) {
   const admin = getAdminSupabase(); if (!admin) return;
-  const { data } = await admin.from("google_checks").select("id").eq("place_id", r.place.id).order("created_at", { ascending: false }).limit(1).maybeSingle();
-  if (data?.id) await admin.from("google_checks").update({ report: r, score: r.score }).eq("id", data.id);
+  const { data } = await admin.from("google_checks").select("id,checker:report->checker").eq("place_id", r.place.id).order("created_at", { ascending: false }).limit(1).maybeSingle();
+  const checker = (data as { checker?: Checker | null } | null)?.checker;
+  if (data?.id) await admin.from("google_checks").update({ report: checker ? { ...r, checker } : r, score: r.score }).eq("id", data.id);
 }
 
-export async function saveReport(r: Report, meta: { ip: string; userId?: string; phone?: string; query: string }) {
+export async function saveReport(r: Report, meta: { ip: string; userId?: string; phone?: string; query: string; checker?: Checker }) {
   const admin = getAdminSupabase(); if (!admin) return;
-  await admin.from("google_checks").insert({ place_id: r.place.id, name: r.place.name, city: r.city, query: meta.query, score: r.score, report: r, ip: meta.ip, user_id: meta.userId ?? null, phone: meta.phone ?? null });
+  await admin.from("google_checks").insert({ place_id: r.place.id, name: r.place.name, city: r.city, query: meta.query, score: r.score, report: meta.checker ? { ...r, checker: meta.checker } : r, ip: meta.ip, user_id: meta.userId ?? null, phone: meta.phone ?? null });
 }
