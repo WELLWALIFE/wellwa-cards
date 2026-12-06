@@ -14,18 +14,19 @@ const KINDS = ["Shops", "Clinics", "Salons", "Coaching", "Restaurants", "Service
 export default function GoogleCheckPage() {
   return (
     <div className="bg-[radial-gradient(60rem_28rem_at_50%_-6rem,rgba(37,99,235,0.12),transparent)]">
-      <section className="mx-auto max-w-3xl px-5 pb-8 pt-12 text-center md:pt-16">
-        <span className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3.5 py-1.5 text-sm font-semibold text-ink shadow-sm">
+      {/* Owner, 6 Dec 2026: on a normal laptop (about 1536×780) the hero and the whole form, button included, fit in one screen. */}
+      <section className="mx-auto max-w-4xl px-5 pb-5 pt-7 text-center md:pt-9">
+        <span className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-sm font-semibold text-ink shadow-sm">
           <span className="grid h-5 w-5 place-items-center rounded-full bg-[conic-gradient(#ea4335_0_25%,#fbbc05_0_50%,#34a853_0_75%,#4285f4_0)] text-[10px] font-black text-white" aria-hidden>G</span>
           Free Google Score
         </span>
-        <h1 className="mt-4 text-balance text-3xl font-bold tracking-tight md:text-5xl">How strong is your business on Google?</h1>
-        <p className="mx-auto mt-4 max-w-2xl text-pretty text-lg text-muted">Find your business, pick it, and get a score out of 100 — with who ranks above you and exactly what to fix.</p>
-        <ul className="mt-5 flex flex-wrap justify-center gap-2" aria-label="Works for">
-          {KINDS.map((k) => <li key={k} className="rounded-full bg-surface2 px-3 py-1 text-sm text-muted">{k}</li>)}
+        <h1 className="mt-3 text-balance text-3xl font-bold leading-tight tracking-tight md:text-[2.6rem]">How strong is your business on Google?</h1>
+        <p className="mx-auto mt-2.5 max-w-2xl text-pretty text-base text-muted md:text-lg">Find your business, pick it, and get a score out of 100 — with who ranks above you and exactly what to fix.</p>
+        <ul className="mt-3.5 flex flex-wrap justify-center gap-1.5" aria-label="Works for">
+          {KINDS.map((k) => <li key={k} className="rounded-full bg-surface2 px-2.5 py-0.5 text-[13px] text-muted">{k}</li>)}
         </ul>
       </section>
-      <section className="mx-auto max-w-3xl px-5 pb-20">
+      <section className="mx-auto max-w-4xl px-5 pb-20">
         <GoogleCheck />
         <p className="mt-8 text-center text-xs text-faint">Public Google data only. Maps rank is checked from your business&apos;s own area on a phone; it varies a little by place and device. Not affiliated with Google.</p>
       </section>

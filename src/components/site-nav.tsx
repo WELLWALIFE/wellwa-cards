@@ -38,7 +38,7 @@ export function SiteNav() {
 
   return (
     <header className="sticky top-0 z-20 border-b border-border bg-surface/85 backdrop-blur">
-      <div className="max-w-6xl mx-auto h-16 px-5 flex items-center justify-between">
+      <div className="max-w-6xl xl:max-w-7xl 2xl:max-w-[90rem] mx-auto h-16 px-5 flex items-center justify-between">
         {/* The wordmark never shrinks (1 Nov 2026: at 1440px it was cut to "Shubh" behind Home); the menu grows with the screen instead:
             lg = the five that matter, xl + Solutions/About; Templates/Work stay in the footer and the phone menu. */}
         <div className="shrink-0"><Logo /></div>
@@ -63,8 +63,9 @@ export function SiteNav() {
         <div className="hidden lg:flex shrink-0 items-center gap-2">
           <ThemeToggle />
           <GoogleScoreLink />
-          {/* The app (owner's call, 24 Sep 2026): one-tap "Install app" (PWA) at the very top of every public page (from xl; on a laptop it is in the menu row below). */}
-          <span className="hidden xl:inline-flex"><InstallAppButton variant="nav" /></span>
+          {/* The app (owner's call, 24 Sep 2026): one-tap "Install app" (PWA) at the top of every public page. From 2xl only since Google Score
+              joined the row (6 Dec 2026: at 1536px "Get started" was cut off); the header row widens with the screen (7xl, then 90rem). */}
+          <span className="hidden 2xl:inline-flex"><InstallAppButton variant="nav" /></span>
           <Link href="/login" className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium text-muted hover:text-ink">
             Log in
           </Link>

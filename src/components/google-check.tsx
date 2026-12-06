@@ -88,9 +88,10 @@ export function GoogleCheck() {
           );
         })}
       </ol>
-      <div className="p-5 md:p-7">
+      <div className="p-5 md:p-6">
+      {/* Laptop and up (owner, 6 Dec 2026: "fit in one screen"): name, city and the button in one row; phone keeps them stacked. */}
       <form onSubmit={find}>
-        <div className={`grid gap-4 ${reach === "local" ? "sm:grid-cols-[1.3fr_1fr]" : ""}`}>
+        <div className={`grid items-end gap-3 sm:gap-4 ${reach === "local" ? "sm:grid-cols-[1.3fr_1fr] md:grid-cols-[1.3fr_1fr_auto]" : "md:grid-cols-[1fr_auto]"}`}>
           <div>
             <label htmlFor="gc-name" className={label}>Business name</label>
             <input id="gc-name" value={q} onChange={(e) => setQ(e.target.value)} required minLength={2} placeholder="e.g. Gupta Sweets" className={box} />
@@ -101,15 +102,16 @@ export function GoogleCheck() {
               <input id="gc-city" value={city} onChange={(e) => setCity(e.target.value)} required minLength={2} placeholder="e.g. Jaipur" className={box} />
             </div>
           )}
+          {/* Phone: under the boxes, above the button. Laptop: a row of its own under name · city · button. */}
+          <label className="col-span-full -my-1 inline-flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm text-muted md:order-last">
+            <input type="checkbox" checked={reach === "india"} onChange={(e) => setReach(e.target.checked ? "india" : "local")} className="h-5 w-5 shrink-0 accent-[var(--color-brand,#2563eb)]" />
+            We serve customers all over India (online brand, no single city)
+          </label>
+          <button disabled={busy === "find"} className="col-span-full inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-2xl grad-brand px-5 py-4 text-lg font-bold text-white shadow-glow transition hover:opacity-95 disabled:opacity-60 md:col-span-1 md:w-auto md:rounded-xl md:py-3.5 md:text-base">
+            {busy === "find" ? <><Loader2 className="h-5 w-5 animate-spin" /> Searching Google…</> : <>Find my business on Google <ArrowRight className="h-5 w-5" /></>}
+          </button>
         </div>
-        <label className="mt-3 inline-flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm text-muted">
-          <input type="checkbox" checked={reach === "india"} onChange={(e) => setReach(e.target.checked ? "india" : "local")} className="h-5 w-5 accent-[var(--color-brand,#2563eb)]" />
-          We serve customers all over India (online brand, no single city)
-        </label>
-        <button disabled={busy === "find"} className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-2xl grad-brand px-5 py-4 text-lg font-bold text-white shadow-glow transition hover:opacity-95 disabled:opacity-60">
-          {busy === "find" ? <><Loader2 className="h-5 w-5 animate-spin" /> Searching Google…</> : <>Find my business on Google <ArrowRight className="h-5 w-5" /></>}
-        </button>
-        <p className="mt-3 text-center text-xs text-faint">Free · about 1 minute · no sign-up</p>
+        <p className="mt-2 text-center text-xs text-faint md:text-left">Free · about 1 minute · no sign-up</p>
         <input name="website" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden />
       </form>
 
