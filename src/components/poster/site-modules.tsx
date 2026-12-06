@@ -26,7 +26,7 @@ function summary(m: SiteModules | undefined, hi: boolean): string {
   if (m?.quote?.on) on.push(T("Quote", "कोटेशन"));
   if (m?.packages?.on) on.push(T(`${m.packages.items.length} packages`, `${m.packages.items.length} पैकेज`));
   if (m?.team?.on) on.push(T(`Team of ${m.team.people.length}`, `${m.team.people.length} लोगों की टीम`));
-  if (m?.batches?.on) on.push(T(`${m.batches.rows.length} batches`, `${m.batches.rows.length} बैच`));
+  if (m?.batches?.on) on.push(T(`${m.batches.rows.length} ${m.batches.rows.length === 1 ? "batch" : "batches"}`, `${m.batches.rows.length} बैच`));
   if (m?.property?.on) on.push(T("Property listing", "प्रॉपर्टी लिस्टिंग"));
   if (m?.portfolio?.on) on.push(T("Portfolio", "पोर्टफ़ोलियो"));
   return on.length ? on.join(" · ") : T("None on", "कोई चालू नहीं");
@@ -159,7 +159,7 @@ export function SiteModulesRow({ hi, card, value, onChange }: { hi: boolean; car
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-semibold text-ink">{T("Website modules", "वेबसाइट के मॉड्यूल")}</span>
           <span className="block truncate text-[12px] text-ink">{summary(value, hi)}</span>
-          <span className="block truncate text-[12px] text-muted">{T("Order cart, quote, packages, team, batches", "ऑर्डर कार्ट, कोटेशन, पैकेज, टीम, बैच")}</span>
+          <span className="block truncate text-[12px] text-muted">{T("Order cart, quote, packages, team, batches, property, portfolio", "ऑर्डर कार्ट, कोटेशन, पैकेज, टीम, बैच, प्रॉपर्टी, पोर्टफ़ोलियो")}</span>
         </span>
         <ChevronRight className="h-4 w-4 shrink-0 text-muted" />
       </button>

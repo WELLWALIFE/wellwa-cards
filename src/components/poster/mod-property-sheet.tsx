@@ -27,8 +27,8 @@ export function PropertyModuleRow({ hi, card, m, put }: { hi: boolean; card: Car
             {items.length === 0
               ? T("Add your properties first (Business info → Products).", "पहले अपनी प्रॉपर्टी जोड़ें (Business info → Products)।")
               : n === 0
-                ? T(`None of your ${items.length} items has these Details yet — nothing is shown until one has.`, `आपके ${items.length} आइटम में से किसी में ये Details नहीं हैं — तब तक कुछ नहीं दिखेगा।`)
-                : T(`${n} of your ${items.length} items are read as listings.`, `आपके ${items.length} आइटम में से ${n} लिस्टिंग के रूप में दिखेंगे।`)}
+                ? T(`${items.length === 1 ? "Your item does not have" : `None of your ${items.length} items has`} these Details yet — nothing is shown until one has.`, `आपके ${items.length} आइटम में से किसी में ये Details नहीं हैं — तब तक कुछ नहीं दिखेगा।`)
+                : T(`${n} of your ${items.length} ${items.length === 1 ? "item is" : "items are"} read as ${n === 1 ? "a listing" : "listings"}.`, `आपके ${items.length} आइटम में से ${n} लिस्टिंग के रूप में दिखेंगे।`)}
           </p>
         </div>
       )}
