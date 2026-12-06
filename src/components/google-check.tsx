@@ -2,7 +2,7 @@
 // The Google Health Check screen (owner, 4 Nov 2026): name → pick your business → WhatsApp number → report with score, fixes and
 // the plan that fixes them. Big type on purpose: shop owners read this on a phone, often with a partner standing next to them.
 import { Fragment, useState } from "react";
-import { ArrowRight, Check, Loader2, MapPin, Star, X } from "lucide-react";
+import { ArrowRight, Building2, Check, Gauge, ListChecks, Loader2, MapPin, Star, Trophy, X } from "lucide-react";
 import { waLink } from "@/lib/site-brand";
 
 type Candidate = { id: string; name: string; address: string; rating: number; reviews: number };
@@ -69,28 +69,54 @@ export function GoogleCheck() {
 
   if (report) return <ReportView r={report} partner={partner} join={join} onReset={() => { setReport(null); setPlaces(null); setPick(null); }} />;
 
+  // Redesign (owner, 6 Dec 2026: "confusing, it is not clear which form to fill"): one card, three numbered steps on top, a label
+  // over every box, the all-India choice as one tick under the city, and what we check below.
+  const step = pick ? 3 : places ? 2 : 1;
+  const label = "mb-1.5 block text-sm font-semibold text-ink";
+  const box = "w-full rounded-xl border border-border bg-bg px-4 py-3.5 text-base outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/15";
   return (
-    <div className="rounded-2xl border border-border bg-surface p-5 md:p-7">
-      <p className="mb-2 text-sm font-semibold text-ink">Where do you serve customers?</p>
-      <div className="mb-4 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Business reach">
-        {([["local", "In one city", "A shop, clinic or service in your city"], ["india", "Across India", "A brand or business serving all of India"]] as const).map(([k, en, hi]) => (
-          <button key={k} type="button" role="radio" aria-checked={reach === k} onClick={() => setReach(k)} className={`rounded-xl border px-3 py-2.5 text-left text-sm ${reach === k ? "border-brand bg-brand-soft font-semibold text-brand-ink" : "border-border text-ink"}`}>
-            {en}<span className="block text-xs font-normal text-muted">{hi}</span>
-          </button>
-        ))}
-      </div>
-      <form onSubmit={find} className={`grid gap-3 ${reach === "local" ? "sm:grid-cols-[1.4fr_1fr_auto]" : "sm:grid-cols-[1fr_auto]"}`}>
-        <input value={q} onChange={(e) => setQ(e.target.value)} required minLength={2} placeholder="Business name (e.g. Gupta Sweets)" className="rounded-xl border border-border bg-bg px-4 py-3 text-base" />
-        {reach === "local" && <input value={city} onChange={(e) => setCity(e.target.value)} required minLength={2} placeholder="City (e.g. Jaipur)" className="rounded-xl border border-border bg-bg px-4 py-3 text-base" />}
-        <button disabled={busy === "find"} className="inline-flex items-center justify-center gap-2 rounded-xl grad-brand px-5 py-3 text-base font-semibold text-white shadow-glow disabled:opacity-60">
-          {busy === "find" ? <Loader2 className="h-5 w-5 animate-spin" /> : <>Check <ArrowRight className="h-5 w-5" /></>}
+    <div>
+    <div className="overflow-hidden rounded-3xl border border-border bg-surface shadow-[0_1px_2px_rgba(16,24,40,0.05),0_24px_48px_-24px_rgba(37,99,235,0.35)]">
+      <ol className="grid grid-cols-3 border-b border-border bg-surface2/60 text-left" aria-label="Steps">
+        {(["Find business", "Pick yours", "Get score"] as const).map((t, i) => {
+          const n = i + 1, done = n < step, now = n === step;
+          return (
+            <li key={t} aria-current={now ? "step" : undefined} className={`flex items-center gap-2 px-3 py-3 text-[13px] font-semibold sm:px-5 sm:text-sm ${now ? "text-brand-ink" : done ? "text-ink" : "text-faint"} ${n > 1 ? "border-l border-border" : ""}`}>
+              <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-bold ${done ? "bg-good text-white" : now ? "bg-brand text-white" : "border border-border text-faint"}`}>{done ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : n}</span>
+              <span className="leading-tight">{t}</span>
+            </li>
+          );
+        })}
+      </ol>
+      <div className="p-5 md:p-7">
+      <form onSubmit={find}>
+        <div className={`grid gap-4 ${reach === "local" ? "sm:grid-cols-[1.3fr_1fr]" : ""}`}>
+          <div>
+            <label htmlFor="gc-name" className={label}>Business name</label>
+            <input id="gc-name" value={q} onChange={(e) => setQ(e.target.value)} required minLength={2} placeholder="e.g. Gupta Sweets" className={box} />
+          </div>
+          {reach === "local" && (
+            <div>
+              <label htmlFor="gc-city" className={label}>City</label>
+              <input id="gc-city" value={city} onChange={(e) => setCity(e.target.value)} required minLength={2} placeholder="e.g. Jaipur" className={box} />
+            </div>
+          )}
+        </div>
+        <label className="mt-3 inline-flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm text-muted">
+          <input type="checkbox" checked={reach === "india"} onChange={(e) => setReach(e.target.checked ? "india" : "local")} className="h-5 w-5 accent-[var(--color-brand,#2563eb)]" />
+          We serve customers all over India (online brand, no single city)
+        </label>
+        <button disabled={busy === "find"} className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-2xl grad-brand px-5 py-4 text-lg font-bold text-white shadow-glow transition hover:opacity-95 disabled:opacity-60">
+          {busy === "find" ? <><Loader2 className="h-5 w-5 animate-spin" /> Searching Google…</> : <>Find my business on Google <ArrowRight className="h-5 w-5" /></>}
         </button>
+        <p className="mt-3 text-center text-xs text-faint">Free · about 1 minute · no sign-up</p>
         <input name="website" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden />
       </form>
 
       {places && places.length > 0 && !pick && !none && (
-        <div className="mt-6">
-          <p className="text-sm font-semibold text-muted">Which one is yours?</p>
+        <div className="mt-6 border-t border-border pt-6">
+          <p className="text-base font-bold text-ink">Step 2 — which one is yours?</p>
+          <p className="text-sm text-muted">Tap your business below.</p>
           <div className="mt-2 grid gap-2">
             {places.map((p) => (
               <button key={p.id} onClick={() => setPick(p)} className="flex items-start gap-3 rounded-xl border border-border bg-bg p-4 text-left hover:border-brand">
@@ -130,9 +156,10 @@ export function GoogleCheck() {
       )}
 
       {pick && (
-        <form onSubmit={run} className="mt-6 rounded-xl border border-brand/40 bg-brand-soft p-4 md:p-5">
-          <div className="flex items-start justify-between gap-3">
-            <div><p className="text-base font-semibold">{pick.name}</p><p className="text-sm text-muted">{pick.address}</p></div>
+        <form onSubmit={run} className="mt-6 rounded-2xl border border-brand/40 bg-brand-soft p-4 md:p-5">
+          <p className="mb-3 text-base font-bold text-ink">Step 3 — get your score</p>
+          <div className="flex items-start justify-between gap-3 rounded-xl bg-surface p-3">
+            <div className="flex gap-2.5"><MapPin className="mt-0.5 h-5 w-5 shrink-0 text-brand" /><div><p className="text-base font-semibold">{pick.name}</p><p className="text-sm text-muted">{pick.address}</p></div></div>
             <button type="button" onClick={() => setPick(null)} className="text-muted hover:text-ink" aria-label="Change"><X className="h-5 w-5" /></button>
           </div>
           {/* Used to find the competitors when Google has no category for the business. */}
@@ -150,6 +177,27 @@ export function GoogleCheck() {
         </form>
       )}
       {error && <p className="mt-4 text-sm text-red-600">{error}</p>}
+      </div>
+    </div>
+
+    {/* What the score is made of: the page says what it does before anyone types (owner, 6 Dec 2026). */}
+    <p className="mt-10 text-center text-sm font-bold uppercase tracking-wide text-muted">What we check</p>
+    <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+      {([
+        [Building2, "Google profile", "Hours, photos, phone, category — what is missing"],
+        [Star, "Rating & reviews", "Your stars and review count against others"],
+        [MapPin, "Maps rank", "Where you show when people nearby search"],
+        [Trophy, "Competitors", "Who ranks above you, and why"],
+        [Gauge, "Website", "Is there one, and is it fast on a phone"],
+        [ListChecks, "What to fix", "A score out of 100 and a clear fix list"],
+      ] as const).map(([Ic, t, d]) => (
+        <li key={t} className="rounded-2xl border border-border bg-surface p-4">
+          <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-soft text-brand"><Ic className="h-5 w-5" /></span>
+          <p className="mt-2.5 text-[15px] font-semibold text-ink">{t}</p>
+          <p className="mt-0.5 text-sm leading-snug text-muted">{d}</p>
+        </li>
+      ))}
+    </ul>
     </div>
   );
 }

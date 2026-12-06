@@ -22,6 +22,16 @@ const links: { href: string; label: string; from?: "xl" | "menu" }[] = [
   { href: "/contact", label: "Contact" },
 ];
 
+/** "Google Score" at the top of every public page (owner, 6 Dec 2026): the free check at /google-check. */
+function GoogleScoreLink({ small = false }: { small?: boolean }) {
+  return (
+    <Link href="/google-check" className={`inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-surface font-semibold text-ink shadow-sm transition hover:border-brand ${small ? "px-2.5 text-[13px]" : "px-3 text-sm"}`}>
+      <span className="grid h-5 w-5 place-items-center rounded-full bg-[conic-gradient(#ea4335_0_25%,#fbbc05_0_50%,#34a853_0_75%,#4285f4_0)] text-[10px] font-black text-white" aria-hidden>G</span>
+      {small ? "Score" : "Google Score"}
+    </Link>
+  );
+}
+
 export function SiteNav() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -52,6 +62,7 @@ export function SiteNav() {
 
         <div className="hidden lg:flex shrink-0 items-center gap-2">
           <ThemeToggle />
+          <GoogleScoreLink />
           {/* The app (owner's call, 24 Sep 2026): one-tap "Install app" (PWA) at the very top of every public page (from xl; on a laptop it is in the menu row below). */}
           <span className="hidden xl:inline-flex"><InstallAppButton variant="nav" /></span>
           <Link href="/login" className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium text-muted hover:text-ink">
@@ -63,6 +74,7 @@ export function SiteNav() {
         </div>
 
         <div className="lg:hidden flex items-center gap-2">
+          <GoogleScoreLink small />
           <InstallAppButton variant="navMobile" />
           <button className="text-ink" onClick={() => setOpen((o) => !o)} aria-label="Menu">
             {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}

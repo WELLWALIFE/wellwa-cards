@@ -3,17 +3,27 @@ import { pageMeta } from "@/lib/site-brand";
 import { GoogleCheck } from "@/components/google-check";
 
 export const metadata: Metadata = pageMeta("/google-check", {
-  title: "Free Google Health Check — Shubhora",
-  description: "See where your shop stands on Google in one minute: rating, reviews, Maps rank, competitors and website speed. Free.",
+  title: "Free Google Score for your business — Shubhora",
+  description: "Your business's Google score out of 100 in one minute: profile, rating, reviews, Maps rank, competitors and website. For shops, clinics, salons, coaching, restaurants, services and brands. Free.",
 });
+
+// Owner, 6 Dec 2026: the page read as "for shops only" and it was not clear what to fill — the words now name every kind of business
+// and the form (components/google-check.tsx) shows its three steps.
+const KINDS = ["Shops", "Clinics", "Salons", "Coaching", "Restaurants", "Services", "Brands"];
 
 export default function GoogleCheckPage() {
   return (
-    <div>
-      <section className="mx-auto max-w-3xl px-5 pb-6 pt-16 text-center">
-        <span className="mono text-xs uppercase tracking-wide text-faint">Free · 1 minute</span>
-        <h1 className="mt-3 text-balance text-3xl font-semibold tracking-tight md:text-5xl">Where does your shop stand on Google?</h1>
-        <p className="mx-auto mt-4 max-w-2xl text-lg text-muted">Type your business name. We check your Google profile, rating, reviews, Maps rank, your nearby competitors and your website — and give you a score out of 100.</p>
+    <div className="bg-[radial-gradient(60rem_28rem_at_50%_-6rem,rgba(37,99,235,0.12),transparent)]">
+      <section className="mx-auto max-w-3xl px-5 pb-8 pt-12 text-center md:pt-16">
+        <span className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3.5 py-1.5 text-sm font-semibold text-ink shadow-sm">
+          <span className="grid h-5 w-5 place-items-center rounded-full bg-[conic-gradient(#ea4335_0_25%,#fbbc05_0_50%,#34a853_0_75%,#4285f4_0)] text-[10px] font-black text-white" aria-hidden>G</span>
+          Free Google Score
+        </span>
+        <h1 className="mt-4 text-balance text-3xl font-bold tracking-tight md:text-5xl">How strong is your business on Google?</h1>
+        <p className="mx-auto mt-4 max-w-2xl text-pretty text-lg text-muted">Find your business, pick it, and get a score out of 100 — with who ranks above you and exactly what to fix.</p>
+        <ul className="mt-5 flex flex-wrap justify-center gap-2" aria-label="Works for">
+          {KINDS.map((k) => <li key={k} className="rounded-full bg-surface2 px-3 py-1 text-sm text-muted">{k}</li>)}
+        </ul>
       </section>
       <section className="mx-auto max-w-3xl px-5 pb-20">
         <GoogleCheck />
