@@ -125,7 +125,11 @@ function MyPlan() {
   if (err) return <div className="space-y-4">{exitRow}<div className="py-16 text-center space-y-3"><p className="text-sm text-danger">{err}</p><button type="button" onClick={() => { setErr(""); void load(); }} className="grad-brand rounded-xl px-5 py-2.5 text-sm font-semibold text-white">Try again</button></div></div>;
   if (!r) return <div className="space-y-4">{exitRow}<div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div></div>;
   const on = r.tier ? SAAS_PLANS[r.tier] : null;
-  const banner = r.state === "grace"
+  // A plan given by Shubhora runs everything even when an old paid subscription has ended (Wellwa, 6 Dec 2026: "Your plan has
+  // ended" was shown over a Growth plan given till Nov 2027): no ended / grace warning then, the given plan is shown instead.
+  const givenOn = !!r.given && (!on || r.state === "expired" || r.state === "grace");
+  const banner = givenOn && (r.state === "expired" || r.state === "grace") ? null
+    : r.state === "grace"
     ? { cls: "border-amber/50 bg-amber/10 text-amber", text: `Your plan ended on ${d(r.expires_at)}. Everything still works for a few more days. Renew so that nothing stops.` }
     : r.state === "expired"
     ? { cls: "border-danger/50 bg-danger/5 text-danger", text: "Your plan has ended. Auto-posting, the WhatsApp assistant and new AI videos are paused. Your card, website and data are safe." }
@@ -163,7 +167,7 @@ function MyPlan() {
       )}
 
       {/* A plan Shubhora turned on (owner, 6 Dec 2026: Wellwa's Growth plan showed "No plan yet" here although everything worked). */}
-      {!on && r.given && (
+      {givenOn && r.given && (
         <div className="rounded-2xl border border-brand/40 bg-brand-soft/30 p-4">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted">Current plan</p>
           <p className="text-lg font-bold">{r.given.plan === "team" ? "Team plan" : "Growth plan"}</p>
