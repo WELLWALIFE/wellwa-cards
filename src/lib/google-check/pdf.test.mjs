@@ -22,6 +22,7 @@ test("escapes names and prints the score, issues and Shubhora's number", () => {
   assert.ok(h.includes("No website") && h.includes("Fixed by: Website"));
   assert.ok(h.includes("wa.me/919999999999"));
   assert.ok(h.includes("6 December 2026"));
+  assert.ok(h.includes("shubhora.com/pricing"));
 });
 
 test("no local list, no profile: those sections are left out", () => {
@@ -31,7 +32,8 @@ test("no local list, no profile: those sections are left out", () => {
 });
 
 test("the partner who sent the visitor is the contact", () => {
-  const h = reportPdfHtml({ ...base, local: { rank: null, total: 20, ahead: [{ id: "a", name: "Kanha", address: "", rating: 4.2, reviews: 3410 }] } }, { ...opts, from: { name: "Ravi", wa: "919811111111" } });
+  const h = reportPdfHtml({ ...base, local: { rank: null, total: 20, ahead: [{ id: "a", name: "Kanha", address: "", rating: 4.2, reviews: 3410 }] } }, { ...opts, from: { name: "Ravi", wa: "919811111111", join: "ravi_9" } });
+  assert.ok(h.includes("shubhora.com/join/ravi_9?gc=p1"));
   assert.ok(h.includes("Talk to Ravi on WhatsApp") && h.includes("wa.me/919811111111"));
   assert.ok(h.includes("Who is ahead of you") && h.includes("3,410") && h.includes("20+"));
 });

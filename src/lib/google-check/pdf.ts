@@ -5,7 +5,8 @@
 import { esc } from "@/lib/print-kit";
 import type { Report } from "./index";
 
-export type PdfSender = { name: string; wa: string };
+/** `join`: the partner's account username — the "start here" link signs the business up under them (shubhora.com/join/<join>). */
+export type PdfSender = { name: string; wa: string; join?: string };
 
 const FONT = `@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap');`;
 const tone = (good: boolean, mid: boolean) => (good ? "#16a34a" : mid ? "#d97706" : "#dc2626");
@@ -26,6 +27,9 @@ export function reportPdfHtml(r: Report, opts: { site: string; date: Date; from?
   const day = opts.date.toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
   const wa = (opts.from?.wa || opts.supportWa).replace(/\D/g, "");
   const who = opts.from?.name || "Shubhora";
+  // The way to the solution (owner, 6 Dec 2026): sign up under the partner who sent it, with the set-up filled from this business.
+  const start = opts.from?.join ? `${host}/join/${opts.from.join}?gc=${r.place.id}` : `${host}/pricing`;
+  const startHref = `https://${start}`;
 
   const headline = ahead.length > 0
     ? `${ahead.length}${more} nearby businesses appear ahead of ${r.place.name} on Google.`
@@ -107,7 +111,8 @@ tr.you td{background:#eef4ff;border-top:1.5px solid #2563eb;border-bottom:1.5px 
 .fix{background:#171447;color:#fff;border-radius:3mm;padding:5mm 6mm;margin:4mm 0 0;break-inside:avoid}
 .fix h2{color:#fff}.fix ul{margin:0;padding:0;list-style:none;columns:2;column-gap:6mm}.fix li{margin:0 0 1.4mm;color:#dfe4ff}.fix li:before{content:"✓ ";color:#a9c8ff;font-weight:800}
 .fix .pr{margin:3mm 0 0;font-size:9.5pt;color:#c9d0f5}.fix .ct{margin:3.5mm 0 0;padding:3mm 0 0;border-top:1px solid rgba(255,255,255,.2);display:flex;justify-content:space-between;gap:4mm;flex-wrap:wrap;font-weight:700}
-.fix .ct span{color:#a9c8ff;font-weight:600}
+.fix a{color:#a9c8ff;font-weight:600;text-decoration:none}
+.fix .go{margin:3.5mm 0 0;background:#fff;color:#171447;border-radius:2mm;padding:2.5mm 4mm;font-size:11pt}.fix .go a{color:#2563eb;font-weight:700;word-break:break-all}
 .foot{margin:4mm 0 0;font-size:8pt;color:#8a90a2;text-align:center}
 </style></head><body>
 <div class="top"><div class="brand">Shubh<i>ora</i> · <span style="font-weight:600;color:#46506a">Google Score Report</span></div><div class="meta"><b>${esc(day)}</b>${esc(host)}/google-check</div></div>
@@ -141,7 +146,8 @@ ${aheadBlock}${profBlock}${issueBlock}
   <h2>How Shubhora fixes these</h2>
   <ul><li>Keeps your Google profile complete and SEO-ready</li><li>Sends customers your review link on WhatsApp</li><li>Replies to your Google reviews</li><li>Posts on Google regularly</li><li>A fast website Google can read</li><li>Daily posters, WhatsApp AI and CRM</li></ul>
   <p class="pr">${needsWebsite ? "Website Standard ₹2,999 / year · Premium ₹5,999 / year<br>" : ""}Growth Plan ₹2,999 / month: Google posts &amp; review replies, daily posters, WhatsApp AI, CRM</p>
-  <div class="ct"><div>Talk to ${esc(who)} on WhatsApp <span>wa.me/${esc(wa)}</span></div><div>Join <span>${esc(host)}</span></div></div>
+  <div class="go"><b>Want this fixed?</b> Start here: <a href="${esc(startHref)}">${esc(start)}</a></div>
+  <div class="ct"><div>Talk to ${esc(who)} on WhatsApp <a href="https://wa.me/${esc(wa)}">wa.me/${esc(wa)}</a></div><div><a href="${esc(opts.site)}">${esc(host)}</a></div></div>
 </section>
 <p class="foot">Public Google data only, checked on ${esc(day)}. Maps rank is checked from the business's own area on a phone; it varies a little by place and device. Not affiliated with Google.</p>
 </body></html>`;

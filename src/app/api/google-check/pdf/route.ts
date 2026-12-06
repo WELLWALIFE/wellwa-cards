@@ -33,7 +33,11 @@ export async function GET(request: Request) {
     const { data: c } = await admin.from("cards").select("data").eq("username", who).maybeSingle();
     const d = (c?.data ?? {}) as { company?: string; name?: string; jobTitle?: string; tagline?: string; links?: { type?: string; value?: string }[] };
     const wa = ((d.links ?? []).find((l) => l.type === "whatsapp")?.value ?? "").replace(/\D/g, "");
-    if (c && isShubhoraSellerCard(d) && wa.length >= 10) from = { name: (d.name || d.company || "").trim(), wa: wa.length === 10 ? `91${wa}` : wa };
+    if (c && isShubhoraSellerCard(d) && wa.length >= 10) {
+      const { data: u } = await admin.rpc("card_owner_username", { p_card: who });
+      const join = Array.isArray(u) ? (u[0] as { username?: string } | undefined)?.username : undefined;
+      from = { name: (d.name || d.company || "").trim(), wa: wa.length === 10 ? `91${wa}` : wa, ...(join ? { join } : {}) };
+    }
   }
 
   const date = new Date((data?.created_at as string | undefined) ?? Date.now());

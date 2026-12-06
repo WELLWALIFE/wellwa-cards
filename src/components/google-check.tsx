@@ -1,9 +1,10 @@
 "use client";
 // The Google Health Check screen (owner, 4 Nov 2026): name → pick your business → WhatsApp number → report with score, fixes and
 // the plan that fixes them. Big type on purpose: shop owners read this on a phone, often with a partner standing next to them.
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { ArrowRight, Building2, Check, Download, Gauge, ListChecks, Loader2, MapPin, Star, Trophy, X } from "lucide-react";
 import { waLink } from "@/lib/site-brand";
+import { getBrowserSupabase } from "@/lib/supabase/browser";
 
 type Candidate = { id: string; name: string; address: string; rating: number; reviews: number };
 type Report = {
@@ -43,6 +44,9 @@ export function GoogleCheck() {
   const [report, setReport] = useState<Report | null>(null);
   const [partner, setPartner] = useState<Partner | null>(null);
   const [join, setJoin] = useState("");
+  // Signed in (an executive or partner checking a customer's business): the report offers "Send to customer".
+  const [staff, setStaff] = useState(false);
+  useEffect(() => { void getBrowserSupabase()?.auth.getSession().then(({ data }) => { if (data.session) setStaff(true); }).catch(() => undefined); }, []);
 
   async function find(e: React.FormEvent) {
     e.preventDefault(); setError(""); setBusy("find"); setPlaces(null); setPick(null); setReport(null); setAsked(false); setNone(false);
@@ -53,7 +57,7 @@ export function GoogleCheck() {
     e?.preventDefault(); if (!pick) return; setError(""); setBusy("report");
     // The partner whose website sent the visitor here (?by=<card>): the lead is theirs.
     let by = ""; try { by = new URLSearchParams(window.location.search).get("by") ?? ""; } catch { /* old browser */ }
-    try { const j = await post({ step: "report", placeId: pick.id, phone, name, q: `${q} ${where}`.trim(), ...(sellsNow.trim() ? { sells: sellsNow.trim() } : {}), ...(by ? { by } : {}) }); setPartner(j.partner ?? null); setJoin(j.join ?? ""); setReport(j.report);
+    try { const j = await post({ step: "report", placeId: pick.id, ...(staff ? {} : { phone, name }), q: `${q} ${where}`.trim(), ...(sellsNow.trim() ? { sells: sellsNow.trim() } : {}), ...(by ? { by } : {}) }); setPartner(j.partner ?? null); setJoin(j.join ?? ""); setStaff(!!j.staff); setReport(j.report);
       // The website's speed comes a little later and is put into the report shown.
       if (j.report?.sitePending) void post({ step: "speed", placeId: pick.id }).then((s) => { if (s.report) setReport((cur) => (cur && cur.place.id === s.report.place.id ? s.report : cur)); }).catch(() => setReport((cur) => (cur ? { ...cur, sitePending: false } : cur)));
     }
@@ -67,7 +71,7 @@ export function GoogleCheck() {
     catch (err) { setError((err as Error).message); } finally { setBusy(""); }
   }
 
-  if (report) return <ReportView r={report} partner={partner} join={join} busy={busy === "report"} error={error}
+  if (report) return <ReportView r={report} partner={partner} join={join} busy={busy === "report"} error={error} staff={staff} who={{ phone, name }}
     onSells={(t) => { setSells(t); void run(null, t); }} onReset={() => { setReport(null); setPlaces(null); setPick(null); }} />;
 
   // Redesign (owner, 6 Dec 2026: "confusing, it is not clear which form to fill"): one card, three numbered steps on top, a label
@@ -169,10 +173,10 @@ export function GoogleCheck() {
           <label htmlFor="gc-sells" className="mt-4 block text-sm font-semibold text-ink">What does this business sell? <span className="font-normal text-muted">(for the competitor list)</span></label>
           <input id="gc-sells" value={sells} onChange={(e) => setSells(e.target.value.slice(0, 40))} placeholder="e.g. water purifier, sweets, salon, MLM software" className="mt-1.5 w-full rounded-xl border border-border bg-bg px-4 py-3 text-base" />
           <p className="mt-1 text-xs text-muted">Needed when Google has no clear category for the business — without it there is no rank and no list of who is ahead.</p>
-          <p className="mt-4 text-sm text-muted">Your WhatsApp number — we send the full report there too.</p>
+          <p className="mt-4 text-sm text-muted">{staff ? "Checking for a customer? Their name and WhatsApp (optional) — you send them the report at the end." : "Your WhatsApp number — we send the full report there too."}</p>
           <div className="mt-2 grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" className="rounded-xl border border-border bg-bg px-4 py-3 text-base" />
-            <input value={phone} onChange={(e) => setPhone(e.target.value)} required inputMode="tel" placeholder="WhatsApp number" className="rounded-xl border border-border bg-bg px-4 py-3 text-base" />
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder={staff ? "Customer's name" : "Your name"} className="rounded-xl border border-border bg-bg px-4 py-3 text-base" />
+            <input value={phone} onChange={(e) => setPhone(e.target.value)} required={!staff} inputMode="tel" placeholder={staff ? "Customer's WhatsApp" : "WhatsApp number"} className="rounded-xl border border-border bg-bg px-4 py-3 text-base" />
             <button disabled={busy === "report"} className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-5 py-3 text-base font-semibold text-white disabled:opacity-60">
               {busy === "report" ? <><Loader2 className="h-5 w-5 animate-spin" /> Checking…</> : "See my score"}
             </button>
@@ -208,7 +212,7 @@ export function GoogleCheck() {
 
 /** The report, drawn as a story (25 Nov 2026, after the owner put a competitor's report beside ours): who is ahead of you on Google,
  *  how complete your profile is, every issue found, and how Shubhora fixes them. Only what Google really shows us from outside. */
-function ReportView({ r, partner, join, busy, error, onSells, onReset }: { r: Report; partner: Partner | null; join: string; busy: boolean; error: string; onSells: (sells: string) => void; onReset: () => void }) {
+function ReportView({ r, partner, join, busy, error, staff, who, onSells, onReset }: { r: Report; partner: Partner | null; join: string; busy: boolean; error: string; staff: boolean; who: { phone: string; name: string }; onSells: (sells: string) => void; onReset: () => void }) {
   const [said, setSaid] = useState("");
   // English only (owner, 26 Nov 2026: the site is in English, so is this page). T keeps the second text only as a note.
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -289,6 +293,8 @@ function ReportView({ r, partner, join, busy, error, onSells, onReset }: { r: Re
           {error && <p className="mt-2 text-sm font-semibold text-red-600">{error}</p>}
         </form>
       )}
+
+      {staff && <SendToCustomer r={r} who={who} />}
 
       {r.sitePending && <p className="flex items-center justify-center gap-2 rounded-2xl border border-border bg-surface px-4 py-3 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" /> {T("Checking your website's speed on a phone - it joins the report in a moment.", "Aapki website ki phone par speed check ho rahi hai - thodi der mein report mein jud jayegi.")}</p>}
 
@@ -411,6 +417,60 @@ function ReportView({ r, partner, join, busy, error, onSells, onReset }: { r: Re
         {r.rankChecked && <div className="mt-4 divide-y divide-border text-sm">{r.ranks.map((k) => <div key={k.keyword} className="flex items-center justify-between gap-3 py-1.5"><span>“{k.keyword}”</span><span className="font-semibold">{k.rank ? `#${k.rank}` : "Not in top 20"}</span></div>)}</div>}
       </details>
       <button onClick={onReset} className="text-sm text-muted underline hover:text-ink">{T("Check another business", "Doosra business check karein")}</button>
+    </div>
+  );
+}
+
+/** "Send to customer" (owner, 6 Dec 2026): an executive checks a customer's business for them and sends the whole report — the PDF
+ *  and the link to get it fixed (sign-up under the executive). First "Get it ready": the customer becomes the executive's lead and,
+ *  when the executive's WhatsApp is linked to Shubhora, it goes from there by itself. Then, ready in hand (a share needs a fresh tap):
+ *  share the PDF file itself (phone), or open the customer's WhatsApp chat with the message and the PDF link typed in. */
+function SendToCustomer({ r, who }: { r: Report; who: { phone: string; name: string } }) {
+  const [phone, setPhone] = useState(who.phone); const [name, setName] = useState(who.name);
+  const [busy, setBusy] = useState(false); const [error, setError] = useState("");
+  const [ready, setReady] = useState<{ sent: boolean; text: string; to: string; file: File | null } | null>(null);
+  const canShare = (file: File | null) => { try { return !!file && typeof navigator !== "undefined" && !!navigator.canShare?.({ files: [file] }); } catch { return false; } };
+
+  async function prepare(e: React.FormEvent) {
+    e.preventDefault(); setError(""); setBusy(true); setReady(null);
+    try {
+      const j = await post({ step: "send", placeId: r.place.id, phone, name });
+      // The PDF itself, for a phone's share sheet. Same site: the link the server gives is turned into a path.
+      let file: File | null = null;
+      try {
+        const u = new URL(j.pdf); const res = await fetch(u.pathname + u.search);
+        if (res.ok) file = new File([await res.blob()], `Google-report-${r.place.name.replace(/[^w-]+/g, "-").slice(0, 50)}.pdf`, { type: "application/pdf" });
+      } catch { /* the WhatsApp message still carries the PDF link */ }
+      setReady({ sent: !!j.sent, text: j.text, to: j.to, file });
+    } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
+  }
+  async function share() {
+    if (!ready?.file) return;
+    try { await navigator.share({ files: [ready.file], text: ready.text }); } catch { /* closed by the user */ }
+  }
+
+  return (
+    <div className="rounded-3xl border-2 border-brand/40 bg-brand-soft p-5 text-left md:p-6">
+      <p className="text-lg font-bold text-ink">📤 Send this report to the customer</p>
+      <p className="mt-1 text-sm text-muted">The full report as a PDF, with a link to get it fixed through you. The customer is saved as your lead.</p>
+      <form onSubmit={prepare} className="mt-3 grid gap-2.5 sm:grid-cols-[1fr_1fr_auto]">
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Customer's name" aria-label="Customer's name" className="w-full rounded-xl border border-border bg-surface px-4 py-3 text-base" />
+        <input value={phone} onChange={(e) => { setPhone(e.target.value); setReady(null); }} required inputMode="tel" placeholder="Customer's WhatsApp number" aria-label="Customer's WhatsApp number" className="w-full rounded-xl border border-border bg-surface px-4 py-3 text-base" />
+        <button disabled={busy} className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-brand px-5 py-3 text-base font-semibold text-white disabled:opacity-60">{busy ? <><Loader2 className="h-5 w-5 animate-spin" /> Getting it ready…</> : <>Send to customer <ArrowRight className="h-5 w-5" /></>}</button>
+      </form>
+      {error && <p className="mt-2 text-sm font-semibold text-red-600">{error}</p>}
+      {ready && (
+        <div className="mt-4 space-y-2.5">
+          {ready.sent
+            ? <p className="flex items-center gap-2 text-sm font-semibold text-good"><Check className="h-4 w-4" strokeWidth={3} /> Sent from your linked WhatsApp: the report picture, the message and the PDF link.</p>
+            : <p className="text-sm text-muted">Ready. Send it from your WhatsApp:</p>}
+          <div className="flex flex-wrap gap-2.5">
+            {canShare(ready.file) && <button type="button" onClick={share} className="inline-flex items-center gap-2 rounded-xl bg-[#25D366] px-5 py-3 text-base font-semibold text-white hover:opacity-90"><Download className="h-5 w-5" /> Share the PDF</button>}
+            <a href={`https://wa.me/${ready.to}?text=${encodeURIComponent(ready.text)}`} target="_blank" rel="noopener noreferrer" className={`inline-flex items-center gap-2 rounded-xl px-5 py-3 text-base font-semibold hover:opacity-90 ${canShare(ready.file) ? "border border-border bg-surface text-ink" : "bg-[#25D366] text-white"}`}>{ready.sent ? "Open the chat" : "Send on WhatsApp"} <ArrowRight className="h-5 w-5" /></a>
+          </div>
+          {canShare(ready.file) && <p className="text-xs text-muted">Share the PDF: pick WhatsApp, then the customer. The message with the links goes with it.</p>}
+        </div>
+      )}
     </div>
   );
 }

@@ -1,6 +1,9 @@
 // Google Health Check API (owner, 4 Nov 2026).
 //   POST { step: "find", q, city }                 → up to 5 matching businesses (cheap: one Places text search)
 //   POST { step: "noprofile", q, city, phone, name } → nothing found on Google: the visitor asks for a profile to be made (a lead)
+//   POST { step: "send", placeId, phone, name? }   → signed in only (an executive who ran the check for a customer): the report goes
+//                                                    to the customer — from the executive's linked WhatsApp when it is, else the page
+//                                                    opens WhatsApp with the message ready. The customer becomes the executive's lead.
 //   POST { step: "report", placeId, phone?, name? } → the full report. A visitor leaves a phone number (the lead); a signed-in
 //                                                    account (every account is a partner) needs none and gets a bigger daily limit.
 // Limits per IP a day: find 20; report 3 (visitor) / 20 (signed in). A report already made in the last 7 days costs nothing.
@@ -88,7 +91,26 @@ export async function POST(request: Request) {
     // Who the shop joins under from the report: the partner whose website sent it, else the signed-in partner checking it with the
     // shop owner beside them.
     const join = partner?.join ?? (me ? await usernameOf(me.user.id) : "");
-    return Response.json({ ok: true, report, fresh, ...(partner ? { partner } : {}), ...(join ? { join } : {}) });
+    return Response.json({ ok: true, report, fresh, ...(partner ? { partner } : {}), ...(join ? { join } : {}), ...(me ? { staff: true } : {}) });
+  }
+  // "Send to customer" (owner, 6 Dec 2026: "executive checks the customer's business and sends him the whole report as a PDF, with a
+  // link for the solution"). The executive's own lead; the message carries the PDF and the join link under the executive.
+  if (b.step === "send") {
+    const me = await requireUser();
+    if (!me) return Response.json({ ok: false, error: "Sign in to send reports to customers." }, { status: 401 });
+    const placeId = clean(b.placeId, 300); if (!placeId) return Response.json({ ok: false, error: "Pick a business first." }, { status: 400 });
+    const phone = clean(b.phone, 20).replace(/[^\d+]/g, "");
+    if (phone.replace(/\D/g, "").length < 10) return Response.json({ ok: false, error: "Enter the customer's WhatsApp number." }, { status: 400 });
+    if (rateLimited(clientKey(request, "gcheck-send"), 40, DAY)) return Response.json({ ok: false, error: "Daily limit reached. Try again tomorrow." }, { status: 429 });
+    const report = await cachedReport(placeId);
+    if (!report) return Response.json({ ok: false, error: "This report is too old. Check the business again." }, { status: 404 });
+    const name = clean(b.name, 100) || report.place.name;
+    const admin = getAdminSupabase();
+    const card = await leadCard("", me.user.id).catch(() => null);
+    const message = [`Google check (sent by you): ${report.place.name} — score ${report.score}/100`, report.place.address, ...report.fixes.map((f) => `• ${f.title}`)].join("\n");
+    const out = admin ? await deliverLead(admin, card, phone, name, message, report, false).catch((e) => { console.error("google-check send", e); return null; }) : null;
+    const digits = phone.replace(/\D/g, "");
+    return Response.json({ ok: true, sent: !!out?.sent, text: out?.text ?? reportText(report, { name: "Shubhora" }), pdf: out?.pdf ?? pdfUrl(placeId, ""), to: digits.length === 10 ? `91${digits}` : digits });
   }
   // The website's speed, asked by the page right after it shows the report (it takes 20 to 40 seconds). Only for a report already
   // made and still waiting for it: nothing new is asked of Google Places, and nobody's number is needed again.
@@ -145,7 +167,9 @@ async function partnerOf(by: string): Promise<{ name: string; wa: string; card: 
  *  not the person who ran the check, so it says who it is from, what was found (in plain Hindi), what to fix first, and whom to
  *  contact — the partner who sent it, and Shubhora. Kept short enough to read whole on a phone. */
 type ReportArg = { place: { name: string; id?: string }; city: string; score: number; fixes: { title: string; why: string; hi?: string }[]; issues?: unknown[]; local?: { rank: number | null; total: number; ahead: unknown[] }; profile?: { ok: boolean }[] };
-type Sender = { name: string; wa?: string; join?: string };
+type Sender = { name: string; wa?: string; join?: string; pdf?: string };
+/** The report as a PDF (app/api/google-check/pdf), signed by the partner card when there is one. */
+const pdfUrl = (placeId: string, card: string) => `${SITE_URL}/api/google-check/pdf?p=${encodeURIComponent(placeId)}${card ? `&by=${encodeURIComponent(card)}` : ""}`;
 function reportText(r: ReportArg, from: Sender): string {
   const nums = ["1️⃣", "2️⃣", "3️⃣"];
   const fixes = r.fixes.slice(0, 3).map((f, i) => `${nums[i]} ${(f.hi || f.title).replace(/\s+-\s+/g, " — ").trim()}`).join("\n");
@@ -161,8 +185,8 @@ function reportText(r: ReportArg, from: Sender): string {
     `📝 ${pct !== null ? `Profile *${pct}%* पूरी · ` : ""}*${n} कमियाँ* मिलीं`,
     fixes ? `\n*सबसे पहले ये ठीक करें:*\n${fixes}` : "",
     `\n✅ ये सब ठीक करवाना है? *Shubhora* आपकी Google profile, website और WhatsApp AI एक साथ संभालता है।`,
-    `👉 पूरी रिपोर्ट: ${SITE_URL}/google-check`,
-    from.join ? `🚀 शुरू करें: ${SITE_URL}/join/${from.join}` : "",
+    from.pdf ? `📄 पूरी रिपोर्ट (PDF): ${from.pdf}` : `👉 पूरी रिपोर्ट: ${SITE_URL}/google-check`,
+    from.join ? `🚀 ठीक करवाना है? यहाँ से शुरू करें: ${SITE_URL}/join/${from.join}${r.place.id ? `?gc=${encodeURIComponent(r.place.id)}` : ""}` : "",
     wa ? `📞 बात करें: ${from.name || "हमसे"} — https://wa.me/${wa}` : "",
     `\n— *Shubhora* · Your AI Business Assistant · ${site}`,
   ].filter((l) => l !== "").join("\n").replace(/\n{3,}/g, "\n\n");
@@ -201,12 +225,14 @@ async function leadCard(by: string, signedIn?: string): Promise<{ id: string; ow
   return card;
 }
 
-async function deliverLead(admin: NonNullable<ReturnType<typeof getAdminSupabase>>, card: { id: string; owner_id: string } | null, phone: string, name: string, message: string, r: ReportArg) {
+/** `tell` false: the owner sent it themself from the page (Send to customer), so no "new lead" alert back to them. Returns what was
+ *  sent: `sent` when it went from the owner's linked WhatsApp, and the message and PDF link for the page to open WhatsApp with. */
+async function deliverLead(admin: NonNullable<ReturnType<typeof getAdminSupabase>>, card: { id: string; owner_id: string } | null, phone: string, name: string, message: string, r: ReportArg, tell = true): Promise<{ sent: boolean; text: string; pdf: string } | null> {
   // Always kept for Admin → Leads, with the card it also went to.
   let cardName = "";
   if (card) { const { data: u } = await admin.from("cards").select("username").eq("id", card.id).maybeSingle(); cardName = u?.username ?? ""; }
   await saveSiteLead({ source: "google-check", name, phone, message, card: cardName });
-  if (!card) return;
+  if (!card) return null;
   await addLead(admin, card, name, phone, message, r.place.name);
 
   // The page says "we send the full report there too": it goes from the lead owner's own WhatsApp when it is linked (the same
@@ -217,7 +243,8 @@ async function deliverLead(admin: NonNullable<ReturnType<typeof getAdminSupabase
   const waRaw = ((cd.links ?? []).find((l) => l.type === "whatsapp")?.value ?? "").replace(/\D/g, "");
   const partner = isShubhoraSellerCard(cd);
   const join = partner ? await usernameOf(card.owner_id).catch(() => "") : "";
-  const sender: Sender = { name: (cd.name || cd.company || "Shubhora").trim(), wa: waRaw.length === 10 ? `91${waRaw}` : waRaw, join };
+  const pdf = r.place.id ? pdfUrl(r.place.id, partner ? cardName : "") : "";
+  const sender: Sender = { name: (cd.name || cd.company || "Shubhora").trim(), wa: waRaw.length === 10 ? `91${waRaw}` : waRaw, join, pdf };
   const text = reportText(r, sender);
   const digits = phone.replace(/\D/g, "");
   const to = digits.length === 10 ? `91${digits}` : digits;
@@ -231,10 +258,11 @@ async function deliverLead(admin: NonNullable<ReturnType<typeof getAdminSupabase
     }
     sent = (await bridge(card.owner_id, expiry, "send", { to, text })).ok;
   }
-  await notify(card.owner_id, "new_lead", {
+  if (tell) await notify(card.owner_id, "new_lead", {
     title: `New lead: ${name}`.slice(0, 80),
     body: `Google check ${r.score}/100 · ${phone}${sent ? " · report sent on WhatsApp" : ""}`.slice(0, 160),
     path: "/poster/leads", ref: `gcheck:${digits}:${r.place.name}`.slice(0, 120),
     whatsappText: sent ? undefined : `🔎 *New lead from the Google check*\n${name} — ${phone}\nScore ${r.score}/100\n\nSend them the report in one tap:\nhttps://wa.me/${to}?text=${encodeURIComponent(text)}`,
   }).catch(() => undefined);
+  return { sent, text, pdf };
 }
