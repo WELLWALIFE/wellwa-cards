@@ -89,12 +89,14 @@ export function projectsOf(card: CardLike, mod: PortfolioModule | undefined): Pr
   });
 }
 
-/** The photos the portfolio draws when it is on (empty when off or nothing qualifies): the home page leaves them out of its own
- *  gallery, so a photo is not drawn twice on one page. */
+/** The photos the portfolio draws ON the page when it is on (empty when off or nothing qualifies): each project's cover. The home
+ *  page leaves them out of its own sections, so a photo is not drawn twice. The rest of an album shows only in the project sheet
+ *  (after a tap), so it stays free for the banner, the About and the gallery (bench 6 Dec 2026: with every gallery photo in an
+ *  album, leaving all of them out left only the product photos, and one stood in the banner, the About and the gallery).*/
 export function portfolioPhotos(card: CardLike & { site?: { modules?: { portfolio?: unknown } } | null }): Set<string> {
   const mod = cleanPortfolio(card.site?.modules?.portfolio);
   if (!mod?.on) return new Set();
-  return new Set(projectsOf(card, mod).flatMap((p) => p.photos.map((q) => q.url)));
+  return new Set(projectsOf(card, mod).map((p) => p.cover));
 }
 
 /** Is the trade one that shoots (photographer, video, studio)? Then the ask is about "a shoot", else "a project". */

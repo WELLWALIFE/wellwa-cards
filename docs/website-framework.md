@@ -264,6 +264,8 @@ of 2+ photos → "group your gallery photos into albums first". Website (`compon
 "Our work" — a masonry grid of covers (name, the typed facts, photo count), first of the module sections; a tap opens the project
 sheet (photos large, swipe / ← → / buttons, line + facts, "Ask about a shoot like this" for photo / video trades, else "a project",
 on WhatsApp; Esc / ✕ closes, focus kept inside and returned to the cover; no WhatsApp line on an information website). Each photo
-once: with the module on, the home page's own photo sections leave the portfolio's photos out (flow.tsx on home, content.ts gallery
-and About pick, proof.tsx framesOf); the Gallery page still shows every photo. Tests: `src/lib/module-portfolio.test.mjs` (5).
+once: with the module on, the home page's own photo sections leave each project's COVER out (flow.tsx on home, content.ts gallery
+and About pick, proof.tsx framesOf) — the album's other photos show only in the sheet after a tap, so they stay free for the banner,
+About and gallery (6 Dec: leaving every album photo out made a shop with all its photos in albums repeat one product photo 3×);
+the Gallery page still shows every photo. Tests: `src/lib/module-portfolio.test.mjs` (5).
 Bench: `mod-portfolio-photo` (English, Premium, one album of 1 photo left out) and `mod-portfolio-arch` (Hindi, with quote).

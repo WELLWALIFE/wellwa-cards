@@ -67,7 +67,7 @@ test("portfolioPhotos: what the home gallery leaves out — only when on, only q
   const images = [img("https://x/a1.jpg", "A"), img("https://x/a2.jpg", "A"), img("https://x/s1.jpg", "Solo"), img("https://x/l.jpg")];
   assert.equal(m.portfolioPhotos(card(images)).size, 0);
   assert.equal(m.portfolioPhotos(card(images, { modules: { portfolio: { on: false, projects: [{ group: "A", line: "x" }] } } })).size, 0);
-  assert.deepEqual([...m.portfolioPhotos(card(images, { modules: { portfolio: { on: true, projects: [] } } }))], ["https://x/a1.jpg", "https://x/a2.jpg"]);
+  assert.deepEqual([...m.portfolioPhotos(card(images, { modules: { portfolio: { on: true, projects: [] } } }))], ["https://x/a1.jpg"], "only the cover is on the page");
 });
 
 test("askText and shootTrade: a shoot for photographers, a project for the rest", () => {

@@ -270,7 +270,10 @@ function build(s: Shop): Card {
       // The build puts at most five photos in the gallery; the owner adds more later in Photos — here the trade's photos after the
       // products' own (products take all[6…]), so no photo is in a product and the gallery both.
       const gal = card.pages.flatMap((pg) => pg.blocks).find((b) => b.kind === "gallery");
-      if (gal?.kind === "gallery") for (const u of all.slice(10)) if (gal.images.filter((i) => i.url).length < heads.length && !gal.images.some((i) => i.url === u)) gal.images.push({ url: u, color: card.themeColor, label: "" });
+      // A trade with few photos repeats them for its products, so skip any photo an item already wears (seen: office.jpg 3× on the
+      // Hindi architect).
+      const worn = new Set(cardItems(card).flatMap((i) => [i.imageUrl, ...(i.images ?? [])]).filter(Boolean));
+      if (gal?.kind === "gallery") for (const u of all.slice(10)) if (gal.images.filter((i) => i.url).length < heads.length && !worn.has(u) && !gal.images.some((i) => i.url === u)) gal.images.push({ url: u, color: card.themeColor, label: "" });
       let k = 0;
       for (const pg of card.pages) for (const b of pg.blocks) if (b.kind === "gallery") for (const im of b.images) if (im.url && k < heads.length) im.group = heads[k++];
       if (k < heads.length) throw new Error(`${s.id}: only ${k} gallery photos for ${heads.length} album places`);
