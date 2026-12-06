@@ -19,10 +19,12 @@ test("escapes names and prints the score, issues and Shubhora's number", () => {
   assert.ok(h.includes("Gupta &lt;Sweets&gt;") && !h.includes("Gupta <Sweets>"));
   assert.ok(h.includes("<b>48</b>"));
   assert.ok(h.includes("1,234"));
-  assert.ok(h.includes("No website") && h.includes("Fixed by: Website"));
+  assert.ok(h.includes("No website") && !h.includes("Fixed by"));
   assert.ok(h.includes("wa.me/919999999999"));
   assert.ok(h.includes("6 December 2026"));
-  assert.ok(h.includes("shubhora.com/pricing"));
+  assert.ok(h.includes("shubhora.com/signup") && h.includes(encodeURIComponent("/poster/onboard?gc=p1")));
+  assert.ok(h.includes("High") && h.includes("Add a website to the profile"));
+  assert.ok(h.includes("Your 30-day plan") && h.includes("Summary"));
 });
 
 test("no local list, no profile: those sections are left out", () => {
@@ -34,6 +36,8 @@ test("no local list, no profile: those sections are left out", () => {
 test("the partner who sent the visitor is the contact", () => {
   const h = reportPdfHtml({ ...base, local: { rank: null, total: 20, ahead: [{ id: "a", name: "Kanha", address: "", rating: 4.2, reviews: 3410 }] } }, { ...opts, from: { name: "Ravi", wa: "919811111111", join: "ravi_9" } });
   assert.ok(h.includes("shubhora.com/join/ravi_9?gc=p1"));
+  assert.ok(!h.includes("Prepared for"));
+  assert.ok(reportPdfHtml(base, { ...opts, forName: "Rakesh <ji>" }).includes("Prepared for <b>Rakesh &lt;ji&gt;</b>"));
   assert.ok(h.includes("Talk to Ravi on WhatsApp") && h.includes("wa.me/919811111111"));
   assert.ok(h.includes("Who is ahead of you") && h.includes("3,410") && h.includes("20+"));
 });

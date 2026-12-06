@@ -110,7 +110,7 @@ export async function POST(request: Request) {
     const message = [`Google check (sent by you): ${report.place.name} — score ${report.score}/100`, report.place.address, ...report.fixes.map((f) => `• ${f.title}`)].join("\n");
     const out = admin ? await deliverLead(admin, card, phone, name, message, report, false).catch((e) => { console.error("google-check send", e); return null; }) : null;
     const digits = phone.replace(/\D/g, "");
-    return Response.json({ ok: true, sent: !!out?.sent, text: out?.text ?? reportText(report, { name: "Shubhora" }), pdf: out?.pdf ?? pdfUrl(placeId, ""), to: digits.length === 10 ? `91${digits}` : digits });
+    return Response.json({ ok: true, sent: !!out?.sent, text: out?.text ?? reportText(report, { name: "Shubhora" }), pdf: out?.pdf ?? pdfUrl(placeId, "", name), to: digits.length === 10 ? `91${digits}` : digits });
   }
   // The website's speed, asked by the page right after it shows the report (it takes 20 to 40 seconds). Only for a report already
   // made and still waiting for it: nothing new is asked of Google Places, and nobody's number is needed again.
@@ -169,7 +169,7 @@ async function partnerOf(by: string): Promise<{ name: string; wa: string; card: 
 type ReportArg = { place: { name: string; id?: string }; city: string; score: number; fixes: { title: string; why: string; hi?: string }[]; issues?: unknown[]; local?: { rank: number | null; total: number; ahead: unknown[] }; profile?: { ok: boolean }[] };
 type Sender = { name: string; wa?: string; join?: string; pdf?: string };
 /** The report as a PDF (app/api/google-check/pdf), signed by the partner card when there is one. */
-const pdfUrl = (placeId: string, card: string) => `${SITE_URL}/api/google-check/pdf?p=${encodeURIComponent(placeId)}${card ? `&by=${encodeURIComponent(card)}` : ""}`;
+const pdfUrl = (placeId: string, card: string, forName = "") => `${SITE_URL}/api/google-check/pdf?p=${encodeURIComponent(placeId)}${card ? `&by=${encodeURIComponent(card)}` : ""}${forName ? `&for=${encodeURIComponent(forName)}` : ""}`;
 function reportText(r: ReportArg, from: Sender): string {
   const nums = ["1️⃣", "2️⃣", "3️⃣"];
   const fixes = r.fixes.slice(0, 3).map((f, i) => `${nums[i]} ${(f.hi || f.title).replace(/\s+-\s+/g, " — ").trim()}`).join("\n");
@@ -243,7 +243,7 @@ async function deliverLead(admin: NonNullable<ReturnType<typeof getAdminSupabase
   const waRaw = ((cd.links ?? []).find((l) => l.type === "whatsapp")?.value ?? "").replace(/\D/g, "");
   const partner = isShubhoraSellerCard(cd);
   const join = partner ? await usernameOf(card.owner_id).catch(() => "") : "";
-  const pdf = r.place.id ? pdfUrl(r.place.id, partner ? cardName : "") : "";
+  const pdf = r.place.id ? pdfUrl(r.place.id, partner ? cardName : "", name) : "";
   const sender: Sender = { name: (cd.name || cd.company || "Shubhora").trim(), wa: waRaw.length === 10 ? `91${waRaw}` : waRaw, join, pdf };
   const text = reportText(r, sender);
   const digits = phone.replace(/\D/g, "");

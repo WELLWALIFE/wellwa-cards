@@ -95,8 +95,6 @@ type Base = { place: Place; city: string; trade: string; local: Report["local"];
 function compose(b: Base, site: SiteCheck, sitePending: boolean): Report {
   const { place, city, trade, local, rivals, rankRows } = b;
   const generic = GENERIC.test(place.category.trim());
-  const s = scoreOf(place, rankRows, site, rivals, b.rankChecked);
-
   const profile = [
     { label: "Title", ok: !!place.name },
     { label: "Address", ok: !!place.address },
@@ -109,18 +107,21 @@ function compose(b: Base, site: SiteCheck, sitePending: boolean): Report {
     { label: "Reviews", ok: place.reviews > 0 },
     { label: "Service options", ok: !!place.options },
   ];
+  const compare = local?.ahead.length ? local.ahead : rivals;
+  const s = scoreOf(place, rankRows, site, compare, b.rankChecked, profile.filter((x) => x.ok).length / profile.length, !!local?.ahead.length);
   const issues: Fix[] = [];
   if (local && local.ahead.length > 0) issues.push(local.rank === null
     ? { title: `Not in the first ${local.total} for "${trade} in ${city}"`, why: `${local.total} businesses of your kind show before you when people search nearby.`, plan: "growth", hi: `"${trade} in ${city}" search mein pehle ${local.total} mein nahi - ${local.total} businesses aapse pehle dikhte hain` }
     : { title: `#${local.rank} for "${trade} in ${city}"`, why: `${local.ahead.length} ${local.ahead.length === 1 ? "business shows" : "businesses show"} before you. Most people call one of the first three.`, plan: "growth", hi: `"${trade} in ${city}" search mein #${local.rank} - ${local.ahead.length} ${local.ahead.length === 1 ? "business aapse pehle dikhta hai" : "businesses aapse pehle dikhte hain"}` });
   issues.push(...s.issues);
-  if (generic) issues.push({ title: "No clear business category on Google", why: "Google does not know what you sell, so it cannot show you for any search of your trade. Pick the exact category.", plan: "growth", hi: "Google par business category saaf nahi hai - Google ko pata nahi aap kya bechte hain" });
+  if (generic) issues.push({ title: "No clear business category on Google", why: `Google does not know what you sell, so it cannot show you for any search of your trade. Pick the exact category${trade ? ` (one that says "${trade}")` : ""}.`, plan: "growth", hi: "Google par business category saaf nahi hai - Google ko pata nahi aap kya bechte hain" });
   else if ((place.types ?? []).length < 2) issues.push({ title: "Additional categories are not set", why: "Google uses them to show you for nearby searches of related things.", plan: "growth", hi: "Additional categories set nahi hain - nearby searches mein rank karne ke liye Google inhe use karta hai" });
   if (!place.phone) issues.push({ title: "No phone number on the profile", why: "People cannot call you from Google.", plan: "growth", hi: "Profile par phone number nahi hai - customers Google se call nahi kar sakte" });
   if (!place.options) issues.push({ title: "Service options are not filled in", why: "Delivery, payment and other options help Google match you to what people ask for.", plan: "growth", hi: "Service options bhare nahi hain - delivery, payment jaise options se Google aapko sahi search se jodta hai" });
   // The trade's own words nowhere on what Google shows of the profile (name, category, types): Google cannot match the business to
   // that search. A fact we can see; the fix is the category, services and posts — never stuffing words into the name.
-  if (trade) {
+  // With no category at all, "No clear business category" above already says it (one point, not two — 6 Dec 2026).
+  if (trade && !generic) {
     const words = trade.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 4);
     const hay = `${place.name} ${generic ? "" : place.category} ${(place.types ?? []).join(" ").replace(/_/g, " ")}`.toLowerCase();
     if (words.length && !words.some((w) => hay.includes(w) || hay.includes(w.replace(/s$/, "")))) issues.push({
@@ -137,8 +138,8 @@ function compose(b: Base, site: SiteCheck, sitePending: boolean): Report {
       hi: `Naye reviews nahi aa rahe - Google par dikhne wala sabse naya review ${months} mahine purana hai. Aas-paas ke top businesses ko har hafte naye milte hain`,
     });
   }
-  // Said once: with competitors to compare to, "0 reviews vs 318" already says it.
-  if (place.reviews === 0 && !issues.some((f) => / reviews vs /.test(f.title))) issues.push({ title: "No reviews yet", why: "A profile with no reviews is rarely chosen. Ask your first ten happy customers.", plan: "growth", hi: "Abhi ek bhi review nahi hai - bina reviews wali profile ko log kam chunte hain" });
+  // Said once: with competitors to compare to, "0 reviews — the 5 businesses ahead of you have 318" already says it.
+  if (place.reviews === 0 && !issues.some((f) => /^\d+ reviews — /.test(f.title))) issues.push({ title: "No reviews yet", why: "A profile with no reviews is rarely chosen. Ask your first ten happy customers.", plan: "growth", hi: "Abhi ek bhi review nahi hai - bina reviews wali profile ko log kam chunte hain" });
   const seen = new Set<string>();
   // No reviews at all: said once ("No reviews yet"), not also as "Fewer than 30 reviews".
   const all = issues.filter((f) => !(place.reviews === 0 && f.title === "Fewer than 30 reviews")).filter((f) => !seen.has(f.title) && !!seen.add(f.title));
