@@ -5,7 +5,7 @@ import { userFromRequest, restAsUser, restAsService, type PosterProfile } from "
 
 const PERSONAS = new Set(["business", "personal", "home", "community", "student", "professional"]);
 const LANGS = new Set(["hi", "en", "hinglish", "mr", "gu", "pa", "bn", "ta", "te", "kn", "ml", "or"]);
-const STYLES = new Set(["classic", "bold", "clean", "festive", "minimal", "traditional", "signature", "signature-classic"]);
+const STYLES = new Set(["classic", "bold", "clean", "festive", "minimal", "traditional", "signature", "signature-classic", "signature-ai"]);
 const HEX = /^#[0-9a-f]{6}$/i;
 const S = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : "");
 const URLOK = (v: unknown) => (typeof v === "string" && /^https?:\/\//.test(v) && v.length < 500 ? v : "");
@@ -26,7 +26,7 @@ function cleanLayout(v: unknown) {
   if (l.varyStyle === true) out.varyStyle = true;
   // Signature (30 Sep 2026): the look of the daily poster — "vibrant" | "classic" | "old" (the six original styles);
   // usps = up to five "why us" lines, "label|sub", drawn as the icon chips / the gold line.
-  if (["vibrant", "classic", "old"].includes(String(l.look))) out.look = String(l.look);
+  if (["vibrant", "classic", "editorial", "old"].includes(String(l.look))) out.look = String(l.look);   // editorial: the AI photo poster (7 Dec 2026)
   const usps = (Array.isArray(l.usps) ? l.usps : []).map((u) => (typeof u === "string" ? u : u && typeof u === "object" ? `${S((u as Record<string, unknown>).label, 22)}|${S((u as Record<string, unknown>).sub, 22)}` : "")).map((u) => u.split("|").map((x) => x.trim().slice(0, 22)).slice(0, 2).join("|").replace(/\|$/, "")).filter((u) => u && u !== "|").slice(0, 5);
   if (usps.length) out.usps = usps;
   if (l.autoStatusVideo === false) out.autoStatusVideo = false;

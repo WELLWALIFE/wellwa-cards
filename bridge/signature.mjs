@@ -79,14 +79,16 @@ const ICON = {
   profile: `<circle cx="50" cy="50" r="30" fill="none" stroke="#fff" stroke-width="7"/><circle cx="50" cy="42" r="10" fill="#fff"/><path d="M30 72 c4-12 12-16 20-16 s16 4 20 16" fill="#fff"/>`,
   cloud: `<path d="M32 70 h38 a14 14 0 0 0 2 -28 a20 20 0 0 0 -38 -6 a16 16 0 0 0 -2 34 Z" fill="#fff"/>`,
   sun: `<circle cx="50" cy="50" r="18" fill="#fff"/><g stroke="#fff" stroke-width="6" stroke-linecap="round"><path d="M50 14 v10 M50 76 v10 M14 50 h10 M76 50 h10 M24 24 l7 7 M69 69 l7 7 M24 76 l7 -7 M69 31 l7 -7"/></g>`,
+  drop: `<path d="M50 14 C 40 30 26 44 26 60 a24 24 0 0 0 48 0 C 74 44 60 30 50 14 Z" fill="#fff"/><path d="M38 60 a12 12 0 0 0 10 12" fill="none" stroke="#0005" stroke-width="5" stroke-linecap="round"/>`,
 };
 const ICON_WORDS = [
+  [/water|पानी|जल\b|alkaline|अल्कलाइन|\bph\b|hydrat|ioni[sz]|आयन|\bRO\b|purifier|प्यूरीफ़ायर/i, "drop"], [/warranty|guarantee|वारंटी|गारंटी/i, "shield"], [/demo|डेमो/i, "home"],
   [/deliver|डिलीवर|home ?delivery|shipping|courier/i, "truck"], [/fresh|ताज़ा|ताजा|organic|शुद्ध|pure/i, "leaf"], [/upi|cash|₹|price|रेट|emi|payment|paytm|gpay/i, "rupee"],
   [/\d\s?(am|pm)\b|बजे|खुला|\bopen\b|hours|समय|24\s?[x×]|घंटे|same.day|on.time|उसी दिन/i, "clock"], [/offer|\bsale\b|\boff\b|छूट|discount|wholesale|combo|थोक/i, "tag"], [/hair|\bcut\b|salon|बाल/i, "scissors"],
   [/facial|glow|skin|makeup|beauty|spa|निखार/i, "sparkle"], [/bridal|wedding|शादी|दुल्हन|premium|best|quality|top/i, "star"], [/home visit|घर|visit|door/i, "home"],
   [/gift|package|पैक|free/i, "gift"], [/family|team|group|परिवार|members|staff|customers/i, "users"], [/whatsapp|chat|reply/i, "wa"], [/trust|भरोसा|guarantee|warranty|insur|safe|secure/i, "shield"],
   [/verified|certified|iso|licen|expert|experience|अनुभव/i, "check"], [/call|phone|mobile|repair/i, "phone"], [/location|map|near|address|पता|branch/i, "pin"], [/care|love|health|स्वास्थ्य|wellness/i, "heart"],
-  [/doctor|clinic|consult|checkup|\blab\b|\btests?\b|dental|डॉक्टर|जाँच|वैद्य/i, "stetho"], [/class|course|coaching|study|school|tuition|\bbook\b|पढ़ाई|कोर्स|शिक्षक|बैच/i, "book"], [/\bshop\b|order|grocery|cart|store|खरीद|stock|स्टॉक/i, "cart"],
+  [/doctor|clinic|consult|checkup|\blab\b|\btests?\b|dental|डॉक्टर|जाँच|वैद्य/i, "stetho"], [/class|course|coaching|study|school|tuition|\bbook\b|पढ़ाई|कोर्स|शिक्षक|बैच/i, "book"], [/\bshop\b|order|grocery|cart|store|खरीद|stock|स्टॉक|products?\b|प्रोडक्ट/i, "cart"],
   [/service|repair|install|fitting|tools|maintenance|सर्विस/i, "tools"], [/photo|camera|shoot|video|studio/i, "camera"], [/cake|bakery|sweet|मिठाई|birthday|घी/i, "cake"], [/\bcar\b|bike|\bauto\b|taxi|travel|\btour|\bride\b|vehicle|गाड़ि|transport|flight|train|\bbus\b/i, "car"],
   [/poster|design/i, "image"], [/\bai\b|smart/i, "ai"], [/growth|business|profit|sales|placement|emi|loan|sip\b/i, "chart"], [/language|भाषा|multi|india|भारत/i, "globe"], [/profile|account/i, "profile"], [/more|cloud|और/i, "cloud"], [/morning|सुबह|\bsun\b|\bday\b/i, "sun"],
 ];
@@ -257,12 +259,16 @@ const footer = (spec, y, W, size) => `<text x="${W / 2 - 150}" y="${y}" font-fam
 /** Chips stacked down the left (the side layout): icon, heading, small line — one per row. */
 function chipsColumn(chips, x, y, rowH, maxW) {
   const list = chips.slice(0, 5); if (!list.length) return "";
+  // roomy rows (few chips) get bigger icons and words, so the left side is filled instead of leaving a white gap
+  const big = rowH >= 130, r = big ? 46 : 38, k = r / 50, top = big ? 30 : 27, subS = big ? 21 : 18, gap = big ? 26 : 22;
   return list.map((c, i) => {
-    const cy = y + i * rowH, r = 38, key = ICON[c.icon] ? c.icon : iconFor(`${c.label} ${c.sub || ""}`);
-    const ls = fitSize(c.label, maxW, 27, 20), label = wrap(c.label, ls, maxW, 1)[0] || "", sub = c.sub ? (wrap(c.sub, 18, maxW, 1)[0] || "") : "";
-    return `<g transform="translate(${x},${cy})"><circle cx="${r}" cy="${r}" r="${r}" fill="url(#c${(i % 5) + 1})" filter="url(#chipShadow)"/><g transform="translate(${r - 36},${r - 36}) scale(0.72)">${ICON[key]}</g>
-      <text x="${r * 2 + 22}" y="${r + (sub ? 2 : 10)}" font-family="${DEV2}, ${LAT}" font-weight="800" font-size="${ls}" fill="#22264f">${esc(label)}</text>
-      ${sub ? `<text x="${r * 2 + 22}" y="${r + 30}" font-family="${DEV2}, ${LAT}" font-weight="500" font-size="18" fill="#5b6080">${esc(sub)}</text>` : ""}</g>`;
+    const cy = y + i * rowH, key = ICON[c.icon] ? c.icon : iconFor(`${c.label} ${c.sub || ""}`);
+    const lines = wrap(c.label, top, maxW, 2), ls = lines.length > 1 ? Math.min(top, 25) : fitSize(c.label, maxW, top, 20);
+    const sub = c.sub ? (wrap(c.sub, subS, maxW, 1)[0] || "") : "", lh = Math.round(ls * 1.15);
+    const ty = r + (sub ? 2 : 10) - (lines.length - 1) * lh / 2;
+    return `<g transform="translate(${x},${cy})"><circle cx="${r}" cy="${r}" r="${r}" fill="url(#c${(i % 5) + 1})" filter="url(#chipShadow)"/><g transform="translate(${r - 50 * k},${r - 50 * k}) scale(${k.toFixed(3)})">${ICON[key]}</g>
+      ${lines.map((l, j) => `<text x="${r * 2 + gap}" y="${ty + j * lh}" font-family="${DEV2}, ${LAT}" font-weight="800" font-size="${ls}" fill="#22264f">${esc(l)}</text>`).join("")}
+      ${sub ? `<text x="${r * 2 + gap}" y="${ty + (lines.length - 1) * lh + 30}" font-family="${DEV2}, ${LAT}" font-weight="500" font-size="${subS}" fill="#5b6080">${esc(sub)}</text>` : ""}</g>`;
   }).join("");
 }
 /** "side" when the picture is a product shot or an upright / square photo (it needs height, not width), else "row". */
@@ -276,7 +282,9 @@ async function vibrant45(spec) {
   const W = 1080, H = 1350, p = spec.palette, head = vibrantHeadline(spec, p, 196, W);
   const side = (await heroLayout(spec)) === "side", y0 = 500 + head.extra;
   // side layout: chips stacked on the left, the product / upright photo big on the right, down to the CTA
-  const rowH = Math.min(100, Math.floor((1100 - y0) / Math.max(1, Math.min(5, (spec.chips || []).length))));
+  // the chips share the height beside the picture (a few chips grow instead of leaving a white gap), centred in it
+  const nChips = Math.max(1, Math.min(5, (spec.chips || []).length)), room = 1100 - y0;
+  const rowH = Math.min(150, Math.floor(room / nChips)), chipsY = y0 + 10 + Math.max(0, Math.round((room - nChips * rowH) / 2) - 10);
   const base = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs>${vibrantDefs(p)}</defs>
   <rect width="${W}" height="${H}" fill="#ffffff"/>
   <circle cx="1010" cy="140" r="360" fill="url(#blob2)"/><circle cx="60" cy="760" r="330" fill="url(#blob1)"/>
@@ -284,7 +292,8 @@ async function vibrant45(spec) {
   <path d="M0 1290 C 240 1240, 460 1360, 700 1300 S 1000 1240, 1080 1300 V1350 H0 Z" fill="url(#brandV)" opacity="0.5"/>
   ${vibrantHeader(spec, p, 48)}
   ${head.svg}
-  ${side ? chipsColumn(spec.chips || [], 56, y0 + 10, rowH, 330) : chipsRow(spec.chips || [], y0, W)}
+  ${side ? `<circle cx="790" cy="${Math.round((y0 + 1110) / 2)}" r="330" fill="url(#blob1)"/>` : ""}
+  ${side ? chipsColumn(spec.chips || [], 56, chipsY, rowH, 310) : chipsRow(spec.chips || [], y0, W)}
   ${!side && spec.s1 ? `<text x="60" y="${820 + head.extra / 2}" font-family="${SCRIPT}" font-style="italic" font-weight="700" font-size="40" fill="url(#brand)">${esc(spec.s1)}</text>` : ""}
   ${!side && spec.s2 ? `<text x="60" y="${870 + head.extra / 2}" font-family="${SCRIPT}" font-style="italic" font-weight="700" font-size="40" fill="url(#brand)">${esc(spec.s2)}</text><path d="M60 ${892 + head.extra / 2} Q 200 ${880 + head.extra / 2} 330 ${888 + head.extra / 2}" fill="none" stroke="url(#brand)" stroke-width="4" stroke-linecap="round"/>` : ""}
   </svg>`;
@@ -308,7 +317,8 @@ async function vibrant45(spec) {
 async function vibrant916(spec, { subtitle = "", said = 0, plate = false } = {}) {
   const W = 1080, H = 1920, p = spec.palette, head = vibrantHeadline(spec, p, 416, W);
   const side = (await heroLayout(spec)) === "side", y0 = 716 + head.extra, bottom = plate || subtitle ? 1350 : 1560;
-  const rowH = Math.min(104, Math.floor((bottom - y0) / Math.max(1, Math.min(5, (spec.chips || []).length))));
+  const nChips = Math.max(1, Math.min(5, (spec.chips || []).length)), room = bottom - y0;
+  const rowH = Math.min(150, Math.floor(room / nChips)), chipsY = y0 + 10 + Math.max(0, Math.round((room - nChips * rowH) / 2) - 10);
   const words = String(subtitle || "").split(/\s+/).filter(Boolean); const half = Math.ceil(words.length / 2);
   const ts = (ws, off) => ws.map((w, i) => `<tspan fill="${off + i < said ? p.b : "#22264f"}">${esc(w)}</tspan>`).join(" ");
   const subSize = fitSize(words.slice(0, half).join(" "), 840, 44, 30);
@@ -319,7 +329,7 @@ async function vibrant916(spec, { subtitle = "", said = 0, plate = false } = {})
   <path d="M0 1760 C 240 1710, 460 1830, 700 1770 S 1000 1710, 1080 1770 V1920 H0 Z" fill="url(#brandV)" opacity="0.5"/>
   ${vibrantHeader(spec, p, 268)}
   ${head.svg}
-  ${side ? chipsColumn(spec.chips || [], 56, y0 + 10, rowH, 330) : chipsRow(spec.chips || [], y0, W)}
+  ${side ? chipsColumn(spec.chips || [], 56, chipsY, rowH, 310) : chipsRow(spec.chips || [], y0, W)}
   ${!side && spec.s1 ? `<text x="60" y="${1040 + head.extra}" font-family="${SCRIPT}" font-style="italic" font-weight="700" font-size="40" fill="url(#brand)">${esc(spec.s1)}</text>` : ""}
   ${!side && spec.s2 ? `<text x="60" y="${1090 + head.extra}" font-family="${SCRIPT}" font-style="italic" font-weight="700" font-size="40" fill="url(#brand)">${esc(spec.s2)}</text><path d="M60 ${1112 + head.extra} Q 200 ${1100 + head.extra} 330 ${1108 + head.extra}" fill="none" stroke="url(#brand)" stroke-width="4" stroke-linecap="round"/>` : ""}
   </svg>`;
@@ -451,6 +461,28 @@ async function classic916(spec, { subtitle = "", said = 0, reserve = 0, info = n
   if (spec.logo && fs.existsSync(spec.logo)) layers.push({ input: await logoBadge(spec, 108, 54, classicDefs(p)), left: 66, top: 276 });
   const mark = await brandMark(24); if (mark) layers.push({ input: mark, left: footerMarkX(spec, W), top: H - 82 });
   return sharp(Buffer.from(base)).composite(layers).png().toBuffer();
+}
+
+/* ================= brand strip (AI editorial posters) ================= */
+/** The contact strip drawn by code over an AI-made poster (7 Dec 2026): logo, name, phone and the WhatsApp button are
+ *  never left to the image model (it misspells numbers and invents logos). A transparent W×H PNG to lay on top. */
+export async function brandStrip(spec0, { W = 1080, H = 1350 } = {}) {
+  const spec = normalizeSpec({ ...spec0, look: "vibrant" }), p = spec.palette, h = 150, y = H - h - 34;
+  const nm = nameLines(spec.name, 470, 36, 24, 26);
+  const btn = spec.btn || "WhatsApp", bs = fitSize(btn, 230, 27, 18);
+  const phoneLine = spec.cta2 || spec.phone || "";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs>${vibrantDefs(p)}
+    <linearGradient id="fadeB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.28"/></linearGradient></defs>
+    <rect x="0" y="${H - 300}" width="${W}" height="300" fill="url(#fadeB)"/>
+    <rect x="36" y="${y}" width="${W - 72}" height="${h}" rx="32" fill="#ffffff" fill-opacity="0.97" filter="url(#shadow)"/>
+    ${nm.lines.map((l, i) => `<text x="174" y="${y + (nm.lines.length > 1 ? 48 + i * 30 : 62)}" font-family="${DEV}, ${LAT}" font-weight="800" font-size="${nm.size}" fill="${p.ink}">${esc(l)}</text>`).join("")}
+    ${phoneLine ? `<text x="174" y="${y + 116}" font-family="${LAT}" font-weight="800" font-size="32" fill="#17b26a">${esc(phoneLine)}</text>` : ""}
+    <rect x="${W - 36 - 24 - 262}" y="${y + 37}" width="262" height="76" rx="38" fill="url(#brand)" filter="url(#chipShadow)"/>
+    <text x="${W - 36 - 24 - 131}" y="${y + 86}" text-anchor="middle" font-family="${DEV2}, ${LAT}" font-weight="800" font-size="${bs}" fill="#ffffff">${esc(btn)}</text>
+  </svg>`;
+  return sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+    .composite([{ input: Buffer.from(svg), left: 0, top: 0 }, { input: await logoBadge(spec, 104, 26, vibrantDefs(p)), left: 56, top: y + 23 }])
+    .png().toBuffer();
 }
 
 /* ================= public ================= */

@@ -18,9 +18,9 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { ensureStockArt, ensureStockPhoto, rosterKind, stockFitsOccasion } from "./stock-art.mjs";
-import { renderSignature, paletteFor as sigPaletteFor } from "./signature.mjs";
+import { renderSignature, paletteFor as sigPaletteFor, brandStrip } from "./signature.mjs";
 import { isShubhoraProduct, shubhoraProductArt } from "./shubhora-product-art.mjs";
-import { uspsFor as sigUspsFor, SCRIPT_PAIR as SIG_SCRIPT, CTA as SIG_CTA, TAG as SIG_TAG, LINES as SIG_LINES, BANNER_FALLBACK as SIG_BANNER, groupOf as sigGroupOf, defaultLook as sigDefaultLook, accentOf as sigAccentOf, labelOf as sigLabelOf, paletteOf as sigPaletteOf } from "./signature-presets.mjs";
+import { uspsFor as sigUspsFor, CTA as SIG_CTA, TAG as SIG_TAG, LINES as SIG_LINES, BANNER_FALLBACK as SIG_BANNER, groupOf as sigGroupOf, defaultLook as sigDefaultLook, accentOf as sigAccentOf, labelOf as sigLabelOf, paletteOf as sigPaletteOf, ctaOf as sigCtaOf, scriptOf as sigScriptOf } from "./signature-presets.mjs";
 export { rosterKind };
 import sharp from "sharp";
 import { renderCarousel } from "./carousel.mjs";
@@ -417,6 +417,8 @@ export const STYLES = {
 // gold / serif "signature-classic". They keep the old fields so a fallback render still has everything it reads.
 STYLES.signature = { ...STYLES.clean, signature: "vibrant" };
 STYLES["signature-classic"] = { ...STYLES.classic, signature: "classic" };
+// The AI editorial look (7 Dec 2026): the image model draws the scene and the headline, code adds the brand strip.
+STYLES["signature-ai"] = { ...STYLES.clean, signature: "editorial" };
 
 /** Style for a day: calendar override → "vary style daily" rotation → the profile's style. */
 const ROTATION = ["clean", "bold", "minimal", "classic", "traditional", "festive"];
@@ -477,7 +479,7 @@ export async function renderPoster(dateStr, profile0, { force = false, watermark
   // Signature draws its own page from a real photo + the layout code, so it never needs (or pays for) the day's base art;
   // only when it cannot render does the day fall through to the original styles below.
   if (sigLook) {
-    try { return await renderSignaturePoster(out, dateStr, profile, { look: sigLook, theme: { ...themeFor(dateStr), date: dateStr }, products, testimonial, custom, link, stock }); }
+    try { return await renderSignaturePoster(out, dateStr, profile, { look: sigLook, theme: { ...themeFor(dateStr), date: dateStr }, products, testimonial, custom, link, stock, card }); }
     catch (e) { console.log(`[poster] signature/${sigLook} failed (${e.message}) → original style`); }
   }
   let base;
@@ -880,17 +882,10 @@ export function isCardDay(dateStr, theme) {
   return theme?.kind !== "occasion" && new Date(`${dateStr}T00:00:00Z`).getUTCDay() === 0;
 }
 
-async function renderCardPoster(out, dateStr, profile, card, { file, theme }, watermark, link = "") {
-  const W = 1080, H = 1350;
-  const en = (profile.lang || "hi") === "en";
-  const L = profile.layout && typeof profile.layout === "object" ? profile.layout : {};
-  const fam = (s) => (/[ऀ-ॿ]/.test(String(s)) ? DEV : LAT);
+/** What the V-Card really has, as short lines (only true things go on a poster): call/WhatsApp, up to three of its
+ *  sections, save-number. Used by the old card poster and the Signature card day's chips. */
+function cardFacts(card, en) {
   const c = card && typeof card === "object" ? card : {};
-  const occasion = theme.kind === "occasion";
-  const t = occasion ? await titleFor(theme, profile.lang || "hi") : null;
-  const tc = /^#[0-9a-f]{6}$/i.test(c.themeColor || "") ? c.themeColor : "#1d4ed8";
-
-  // what the card really has — only true things go on the poster
   const blocks = (Array.isArray(c.pages) ? c.pages : []).flatMap((pg) => (Array.isArray(pg?.blocks) ? pg.blocks : []));
   const has = (pred) => blocks.some((b) => { try { return !!pred(b); } catch { return false; } });
   const links = Array.isArray(c.links) ? c.links : [];
@@ -903,7 +898,82 @@ async function renderCardPoster(out, dateStr, profile, card, { file, theme }, wa
     has((b) => b.kind === "testimonials" && (b.items ?? []).some((i) => i?.text)) && (en ? "Customer reviews" : "Customers के reviews"),
     hasLink("upi") && (en ? "Pay by UPI" : "UPI से payment"),
   ].filter(Boolean);
-  const bullets = [en ? "Call or WhatsApp in one tap" : "एक tap में call या WhatsApp", ...offers.slice(0, 3), en ? "Save my number in one tap" : "एक tap में मेरा number save"];
+  return [en ? "Call or WhatsApp in one tap" : "एक tap में call या WhatsApp", ...offers.slice(0, 3), en ? "Save my number in one tap" : "एक tap में मेरा number save"];
+}
+
+/** The owner's V-Card on a phone (transparent PNG with its own shadow), cached by the card's look — the Signature card
+ *  day's picture. */
+async function cardPhonePng(profile, card, en) {
+  const c = card && typeof card === "object" ? card : {};
+  const tc = /^#[0-9a-f]{6}$/i.test(c.themeColor || "") ? c.themeColor : "#1d4ed8";
+  const fam = (s) => (/[ऀ-ॿ]/.test(String(s)) ? DEV : LAT);
+  const biz = c.lead === "business" && String(c.company || "").trim();
+  const title = String((biz ? c.company : c.name) || profile.name || "").trim();
+  const subOf = biz ? [c.name && c.name !== c.company ? c.name : "", c.jobTitle].filter(Boolean).join(" · ") : [c.jobTitle, c.company].filter(Boolean).join(" · ");
+  const sub = String(subOf || c.tagline || profile.tagline || "").trim();
+  const city = String(c.seo?.city || profile.city || "").trim();
+  const avatarUrl = c.avatarUrl || profile.photo_url || "", coverUrl = c.coverUrl || "";
+  const key = crypto.createHash("md5").update(JSON.stringify([title, sub, city, tc, avatarUrl, coverUrl, c.avatarShape, en, 2])).digest("hex").slice(0, 12);
+  const dir = path.join(BASE_DIR, "cache"); fs.mkdirSync(dir, { recursive: true });
+  const outFile = path.join(dir, `cardphone-${key}.png`);
+  if (fs.existsSync(outFile)) return outFile;
+  const cardPhoto = await fetchImage(avatarUrl), cover = await fetchImage(coverUrl);
+  const CW = 500, CHt = 840, PX = 30, PY = 20, PW = 420, PH = 760, SX = PX + 16, SY = PY + 16, SW = PW - 32, SH = PH - 32, CH = 200, AV = 132;
+  const avX = Math.round(SX + SW / 2 - AV / 2), avY = SY + CH - AV / 2;
+  const square = c.avatarShape === "square";
+  let y = avY + AV + 50;
+  const titleLines = wrapLines(title, 18, 2);
+  const titleSvg = titleLines.map((l) => { const r = `<text x="${SX + SW / 2}" y="${y}" text-anchor="middle" font-family="${fam(l)}" font-size="${titleLines.length > 1 ? 28 : 32}" font-weight="800" fill="#0b2a5b">${esc(l)}</text>`; y += 36; return r; }).join("");
+  const subSvg = wrapVis(sub, 34, 2).map((l) => { const r = `<text x="${SX + SW / 2}" y="${y}" text-anchor="middle" font-family="${fam(l)}" font-size="21" fill="#475569">${esc(l)}</text>`; y += 27; return r; }).join("");
+  const citySvg = city ? `<text x="${SX + SW / 2}" y="${y + 2}" text-anchor="middle" font-family="${fam(city)}" font-size="20" fill="#64748b">${esc(city)}</text>` : "";
+  if (city) y += 28;
+  const BW = Math.round((SW - 48) / 2), BH = 58, bx0 = SX + 16, by0 = y + 16;
+  const btns = [["Call", "#16a34a"], ["WhatsApp", "#25D366"], ["Location", "#2563eb"], [en ? "Save contact" : "Save", tc]]
+    .map(([label, col], i) => { const bx = bx0 + (i % 2) * (BW + 16), by = by0 + Math.floor(i / 2) * (BH + 14); return `<rect x="${bx}" y="${by}" width="${BW}" height="${BH}" rx="16" fill="${col}"/><text x="${bx + BW / 2}" y="${by + 37}" text-anchor="middle" font-family="${LAT}" font-size="22" font-weight="800" fill="#ffffff">${label}</text>`; }).join("");
+  const skY = by0 + 2 * BH + 14 + 30;
+  const skeleton = [0.86, 0.72, 0.8, 0.56].map((w, i) => skY + i * 28 + 14 <= SY + SH - 24 ? `<rect x="${SX + 24}" y="${skY + i * 28}" width="${Math.round((SW - 48) * w)}" height="14" rx="7" fill="#e2e8f0"/>` : "").join("");
+  const svg = `<svg width="${CW}" height="${CHt}" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="cov" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${tc}"/><stop offset="1" stop-color="#0b2a5b"/></linearGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="14"/></filter>
+    <clipPath id="scr"><rect x="${SX}" y="${SY}" width="${SW}" height="${SH}" rx="42"/></clipPath>
+  </defs>
+  <rect x="${PX + 12}" y="${PY + 28}" width="${PW}" height="${PH - 20}" rx="60" fill="#0b1220" fill-opacity="0.35" filter="url(#soft)"/>
+  <rect x="${PX}" y="${PY}" width="${PW}" height="${PH}" rx="60" fill="#0b1220"/>
+  <rect x="${SX}" y="${SY}" width="${SW}" height="${SH}" rx="44" fill="#ffffff"/>
+  ${cover ? "" : `<g clip-path="url(#scr)"><rect x="${SX}" y="${SY}" width="${SW}" height="${CH}" fill="url(#cov)"/></g>`}
+  ${titleSvg}${subSvg}${citySvg}${btns}${skeleton}
+  </svg>`;
+  const composites = [];
+  if (cover) {
+    const mask = Buffer.from(`<svg width="${SW}" height="${CH}"><rect width="${SW}" height="${CH + 60}" rx="44" fill="#fff"/></svg>`);
+    composites.push({ input: await sharp(cover).resize(SW, CH, { fit: "cover", position: "attention" }).composite([{ input: mask, blend: "dest-in" }]).png().toBuffer(), top: SY, left: SX });
+  }
+  composites.push({ input: Buffer.from(`<svg width="110" height="24"><rect width="110" height="24" rx="12" fill="#0b1220"/></svg>`), top: SY + 12, left: Math.round(SX + SW / 2 - 55) });
+  composites.push({ input: Buffer.from(`<svg width="${AV + 14}" height="${AV + 14}"><rect width="${AV + 14}" height="${AV + 14}" rx="${square ? 30 : AV / 2 + 7}" fill="#ffffff"/></svg>`), top: avY - 7, left: avX - 7 });
+  if (cardPhoto) {
+    const m = Buffer.from(`<svg width="${AV}" height="${AV}"><rect width="${AV}" height="${AV}" rx="${square ? 24 : AV / 2}" fill="#fff"/></svg>`);
+    composites.push({ input: await sharp(cardPhoto).resize(AV, AV, { fit: square ? "contain" : "cover", position: "attention", background: "#ffffff" }).flatten({ background: "#ffffff" }).composite([{ input: m, blend: "dest-in" }]).png().toBuffer(), top: avY, left: avX });
+  } else {
+    const ini = String(title || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+    composites.push({ input: Buffer.from(`<svg width="${AV}" height="${AV}"><rect width="${AV}" height="${AV}" rx="${square ? 24 : AV / 2}" fill="${tc}"/><text x="${AV / 2}" y="${AV / 2 + 16}" text-anchor="middle" font-family="${fam(ini)}" font-size="46" font-weight="800" fill="#ffffff">${esc(ini)}</text></svg>`), top: avY, left: avX });
+  }
+  await sharp(Buffer.from(svg)).composite(composites).png().toFile(outFile);
+  return outFile;
+}
+
+async function renderCardPoster(out, dateStr, profile, card, { file, theme }, watermark, link = "") {
+  const W = 1080, H = 1350;
+  const en = (profile.lang || "hi") === "en";
+  const L = profile.layout && typeof profile.layout === "object" ? profile.layout : {};
+  const fam = (s) => (/[ऀ-ॿ]/.test(String(s)) ? DEV : LAT);
+  const c = card && typeof card === "object" ? card : {};
+  const occasion = theme.kind === "occasion";
+  const t = occasion ? await titleFor(theme, profile.lang || "hi") : null;
+  const tc = /^#[0-9a-f]{6}$/i.test(c.themeColor || "") ? c.themeColor : "#1d4ed8";
+
+  // what the card really has — only true things go on the poster
+  const bullets = cardFacts(c, en);
 
   // the card's own header: shops lead with the business name, people with their own
   const biz = c.lead === "business" && String(c.company || "").trim();
@@ -1007,12 +1077,13 @@ async function renderCardPoster(out, dateStr, profile, card, { file, theme }, wa
 
 /* ---------------- Signature (30 Sep 2026) ---------------- */
 /** Which Signature look a render gets, or null for the original styles. */
-export function signatureLookFor(profile, style, { premium = false, watermark = false, card = null } = {}) {
-  if (!premium || watermark || card) return null;
+export function signatureLookFor(profile, style, { premium = false, watermark = false } = {}) {
+  // Every paid poster is Signature (owner, 7 Dec 2026: "poster ko professional banao"): the six original styles and
+  // layout.look "old" (set by an old style chip) no longer switch it off; the Sunday card day is Signature too.
+  if (!premium || watermark) return null;
   const L = profile?.layout && typeof profile.layout === "object" ? profile.layout : {};
-  if (L.look === "old") return STYLES[style]?.signature || null;          // the owner chose the old styles; a calendar day can still ask
   if (STYLES[style]?.signature) return STYLES[style].signature;           // "signature" / "signature-classic" by name
-  if (L.look === "classic" || L.look === "vibrant") return L.look;
+  if (L.look === "classic" || L.look === "vibrant" || L.look === "editorial") return L.look;
   return sigDefaultLook(profile?.category);
 }
 const LINES_DIR = path.join(BASE_DIR, "lines");
@@ -1111,7 +1182,7 @@ function sigBadge(text, lang) {
   if (/free|फ़्री|फ्री|मुफ़्त/i.test(t)) return ["FREE", SIG_LANG(lang) === "hi" ? "ऑफ़र" : "offer"];
   return null;
 }
-async function renderSignaturePoster(out, dateStr, profile, { look, theme, products = [], testimonial = null, custom = "", link = "", stock = null }) {
+async function renderSignaturePoster(out, dateStr, profile, { look, theme, products = [], testimonial = null, custom = "", link = "", stock = null, card = null }) {
   const lang = profile.lang || "hi", L2 = SIG_LANG(lang);
   const layout = profile.layout && typeof profile.layout === "object" ? profile.layout : {};
   const group = sigGroupOf(profile.category, profile.persona);
@@ -1127,17 +1198,26 @@ async function renderSignaturePoster(out, dateStr, profile, { look, theme, produ
   const name = (ident.big || profile.name || "").trim();
   const city = String(profile.city || "").trim();
   const tagline = [ident.line && ident.line !== name ? ident.line : sigLabelOf(profile.category, lang), city].filter(Boolean).join(" · ") || profile.tagline || "";
-  const prod = profile.mode === "product" && products.length && !testimonial ? products[day % products.length] : null;
+  const cardDay = !!(card && typeof card === "object");
+  const prod = profile.mode === "product" && products.length && !testimonial && !cardDay ? products[day % products.length] : null;
   const customLine = String(custom || layout.custom || "").trim().slice(0, 80);
   // the day's kind: festival > customer story > product day (benefit / offer / plain) > an offer line on its own > greeting
   const roster = stock?.kind || "";
-  const kind = occasion ? "festival" : testimonial?.text ? "testimonial"
+  const kind = cardDay ? "card" : occasion ? "festival" : testimonial?.text ? "testimonial"
     : prod ? (roster === "benefit" && customLine ? "benefit" : customLine ? "offer" : "product")
     : customLine ? "offer" : (["tip", "benefit"].includes(roster) ? roster : "greeting");
 
   // words — h0 = small white kicker on the brush, h1 = the big yellow line, h2 = the line under the brush
   let h0 = "", h1 = "", h2 = "", badge = null, tag = SIG_TAG[L2][kind] || SIG_TAG[L2].greeting;
-  if (prod) {
+  let cardChips = null;
+  if (cardDay) {
+    // Sunday: the owner's own V-Card drawn on a phone; the chips are what the card really has (cardFacts)
+    const en = L2 === "en";
+    h0 = en ? "My digital card" : "मेरा डिजिटल कार्ड"; tag = h0;
+    h1 = en ? "One link, my whole business" : "एक लिंक पर पूरा बिज़नेस";
+    h2 = en ? "Call, WhatsApp, address and products — all in one place" : "कॉल, WhatsApp, पता और products — सब एक जगह";
+    cardChips = cardFacts(card, en).slice(0, 4).map((label) => ({ label }));
+  } else if (prod) {
     const benefits = (Array.isArray(prod.benefits) ? prod.benefits : []).filter(Boolean);
     const benefit = benefits.length ? benefits[Math.floor(day / products.length) % benefits.length] : "";
     const tradeLabel = sigLabelOf(profile.category, "en") || group;
@@ -1174,6 +1254,7 @@ async function renderSignaturePoster(out, dateStr, profile, { look, theme, produ
   // picture: the product's own photo on a product day, else a landscape stock photo of the TRADE (the poster is the
   // business's ad; the day's words carry the greeting) — of the festival on festival days — else the app's banner
   let hero = null;
+  if (cardDay) { try { const f = await cardPhonePng(profile, card, L2 === "en"); if (f) hero = { file: f, mode: "cutout" }; } catch (e) { console.log(`[poster] card phone: ${e.message}`); } }
   // Shubhora's own products are software: drawn as the partner's customers see them (their card on a phone, the AI
   // answering on WhatsApp, a dashboard on a laptop) instead of the plan icon
   if (prod && isShubhoraProduct(prod)) {
@@ -1193,20 +1274,157 @@ async function renderSignaturePoster(out, dateStr, profile, { look, theme, produ
   if (!hero) { const b = SIG_BANNER[group] || SIG_BANNER.Personal; const f = path.join(APP, "public", "art", "banners", b.file); if (fs.existsSync(f)) hero = { file: f, mode: "photo", box: b.box }; }
   const logo = layout.hideLogo ? null : await cachedImage(profile.logo_url, "logo").catch(() => null);
 
-  const cta = SIG_CTA[group]?.[L2] || SIG_CTA.Personal[L2];
+  const cta = sigCtaOf(profile.category, group)[L2] || SIG_CTA.Personal[L2];
   const phone = prettyPhone(profile.phone);
   const spec = {
     look, accent, ...(palette ? { palette } : {}), name, tagline, logo, tag, h0, h1, h2, badge,
-    chips: sigChips(profile, group, lang), usps: sigChips(profile, group, lang).map((c) => c.label),
-    s1: SIG_SCRIPT[group]?.[0] || "", s2: SIG_SCRIPT[group]?.[1] || "",
+    chips: cardChips || sigChips(profile, group, lang), usps: (cardChips || sigChips(profile, group, lang)).map((c) => c.label),
+    s1: sigScriptOf(profile.category, group)[0] || "", s2: sigScriptOf(profile.category, group)[1] || "",
     cta1: phone ? cta[0] : (L2 === "hi" ? "मेरा डिजिटल कार्ड" : "My digital card"), cta2: phone || link || "", btn: cta[1], cta: cta[2],
     phone: phone || "", address: city ? city : "", link: link || "", lang,
     hero, meta: { profileId: profile.id, date: dateStr, kind, theme: theme.slug, group },
   };
+  if (look === "editorial") {
+    try {
+      await renderEditorialPoster(spec, out, { trade: sigLabelOf(profile.category, "en") || group, city, kind });
+      fs.writeFileSync(`${out}.spec.json`, JSON.stringify(spec));
+      // 1:1 (Google): the whole AI picture on its own blurred copy — a crop would cut the AI headline at the top.
+      try {
+        const bg = await sharp(out).resize(1080, 1080, { fit: "cover" }).blur(40).modulate({ brightness: 0.9 }).toBuffer();
+        const fg = await sharp(out).resize(864, 1080).toBuffer();
+        await sharp(bg).composite([{ input: fg, left: 108, top: 0 }]).jpeg({ quality: 90, mozjpeg: true }).toFile(out.replace(/\.jpg$/, "-11.jpg"));
+      } catch (e) { console.log(`[poster] editorial 1:1: ${e.message}`); }
+      return out;
+    } catch (e) { console.log(`[poster] editorial → Signature (${e.message})`); spec.look = "vibrant"; }
+  }
   await renderSignature(spec, { format: "45", out });
   fs.writeFileSync(`${out}.spec.json`, JSON.stringify(spec));
   try { await renderSignature(spec, { format: "11", master: out, out: out.replace(/\.jpg$/, "-11.jpg") }); } catch (e) { console.log(`[poster] signature 1:1: ${e.message}`); }
   return out;
+}
+
+/* ---------------- AI editorial posters + AI edits (7 Dec 2026) ----------------
+ * After a competitor review: the whole picture — a real-looking scene AND the headline — drawn by the image model, like a
+ * magazine ad; the brand strip (logo, name, phone, WhatsApp) is laid on by code so it is always right. "AI से बदलें" edits
+ * a finished poster from one sentence. Both are counted per profile per month (AI costs money): over the limit the day
+ * simply gets the Signature design, and an edit is refused with the count. */
+const AI_POSTER_MODEL = process.env.POSTER_AI_MODEL || "gemini-3.1-flash-image";
+export const AI_LIMITS = { poster: Number(process.env.AI_POSTERS_A_MONTH) || 30, edit: Number(process.env.AI_EDITS_A_MONTH) || 15 };
+const USAGE_DIR = path.join(BASE_DIR, "ai-usage");
+const usageFile = (profileId, month) => path.join(USAGE_DIR, `${String(profileId).replace(/[^\w-]/g, "")}-${month}.json`);
+/** This month's AI use of a profile: { poster, edit, limits }. */
+export function aiUsage(profileId, month = istDate().slice(0, 7)) {
+  let u = { poster: 0, edit: 0 };
+  try { u = { ...u, ...JSON.parse(fs.readFileSync(usageFile(profileId, month), "utf8")) }; } catch { /* none yet */ }
+  return { poster: Number(u.poster) || 0, edit: Number(u.edit) || 0, limits: AI_LIMITS };
+}
+function aiCount(profileId, kind) {
+  if (!profileId) return;
+  const month = istDate().slice(0, 7), u = aiUsage(profileId, month);
+  fs.mkdirSync(USAGE_DIR, { recursive: true });
+  fs.writeFileSync(usageFile(profileId, month), JSON.stringify({ poster: u.poster + (kind === "poster" ? 1 : 0), edit: u.edit + (kind === "edit" ? 1 : 0) }));
+}
+async function aiImage(parts) {
+  const bodies = [
+    { contents: [{ parts }], generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: "4:5" } } },
+    { contents: [{ parts }], generationConfig: { responseModalities: ["IMAGE", "TEXT"] } },
+  ];
+  let last = "";
+  for (const model of [...new Set([AI_POSTER_MODEL, IMAGE_MODEL])]) {
+    for (const body of bodies) {
+      try {
+        const j = await gemini(model, body);
+        const img = (j.candidates?.[0]?.content?.parts ?? []).find((p) => p.inlineData?.data);
+        if (img) return Buffer.from(img.inlineData.data, "base64");
+        last = `${model}: no image`;
+      } catch (e) { last = e.message; }
+    }
+  }
+  throw new Error(last || "no image");
+}
+const looseText = (s) => String(s || "").toLowerCase().normalize("NFC").replace(/[^\p{L}\p{N}\p{M}]/gu, "");
+function closeEnough(a, b) {
+  const x = looseText(a), y = looseText(b);
+  if (!x || !y) return false;
+  const d = Array.from({ length: y.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= x.length; i++) { let prev = d[0]; d[0] = i; for (let j = 1; j <= y.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (x[i - 1] === y[j - 1] ? 0 : 1)); prev = t; } }
+  return 1 - d[y.length] / Math.max(x.length, y.length) >= 0.85;
+}
+/** The headline an AI picture really shows (vision read) matches the one asked for — a misspelt Hindi headline never goes out. */
+async function aiHeadlineOk(buf, want) {
+  try {
+    const j = await gemini(CHECK_MODEL, { contents: [{ parts: [{ inlineData: { mimeType: "image/png", data: buf.toString("base64") } }, { text: "Read the biggest headline text in this poster exactly as written (keep its script and spelling). Answer JSON only: {\"headline\":\"...\"}" }] }], generationConfig: { temperature: 0, maxOutputTokens: 120, responseMimeType: "application/json" } });
+    const o = JSON.parse(String(j.candidates?.[0]?.content?.parts?.[0]?.text ?? "{}").replace(/^```(json)?|```$/g, "").trim());
+    return closeEnough(o.headline, want);
+  } catch { return true; }   // the checker down never blocks the day
+}
+async function renderEditorialPoster(spec, out, { trade = "", city = "", kind = "" } = {}) {
+  if (!KEY) throw new Error("GEMINI_API_KEY missing");
+  const pid = spec.meta?.profileId;
+  const u = aiUsage(pid);
+  if (u.poster >= AI_LIMITS.poster) throw new Error(`AI poster limit (${u.poster}/${AI_LIMITS.poster})`);
+  const dev = /[ऀ-ॿ]/.test(`${spec.h0}${spec.h1}${spec.h2}`);
+  // only a real photo of theirs goes along (the product, or the photo they gave for the day) — never a stock / banner photo
+  const hero = spec.hero?.file && fs.existsSync(spec.hero.file) && (spec.hero.mode === "product" || /[\/]day-[^\/]+$/.test(spec.hero.file)) ? spec.hero : null;
+  const prompt = [
+    `Design a finished 4:5 portrait social-media poster for a small business in India: ${trade || "a local business"}${city ? ` in ${city}` : ""}.`,
+    `Look: a premium editorial magazine ad. A photorealistic, bright, natural-light scene that belongs to this trade${kind === "festival" ? " and to the day's festival" : ""}, set in India (Indian people, homes, shops and streets wherever people or places appear). Clean modern typography on a calm part of the photo near the top, generous breathing room, one accent colour ${spec.accent || "#0e9e90"}.`,
+    hero ? (hero.mode === "product" ? "Use the attached photo: show THIS exact product as the hero of the scene — same shape, colours and details, never redesigned; place it naturally in the scene." : "Use the attached photo as the scene (keep its people and place); improve light and framing only.") : "",
+    "TEXT — print exactly these words, spelled exactly as given, and no other text at all:",
+    spec.h0 ? `1. a small rounded label chip: "${spec.h0}"` : "",
+    `2. the big bold headline, 2–3 lines, heavy sans-serif with strong contrast: "${spec.h1}"`,
+    spec.h2 ? `3. one short line under the headline: "${spec.h2}"` : "",
+    Array.isArray(spec.badge) ? `4. a round sticker: "${spec.badge.join(" ")}"` : "",
+    dev ? "The Hindi words are in Devanagari: draw every matra, nukta and conjunct correctly; never mix in Latin look-alikes." : "",
+    "Keep the BOTTOM 22% of the picture calm and simple (a soft table, floor or blurred background, no text, nothing important) — a contact strip is laid there afterwards.",
+    "Do NOT draw: any other words, logos, brand names, phone numbers, web addresses, QR codes, watermarks, prices or numbers that are not given, app screens with readable text.",
+  ].filter(Boolean).join("\n");
+  const parts = [{ text: prompt }];
+  if (hero) { const img = await sharp(hero.file).resize(1024, 1024, { fit: "inside" }).png().toBuffer(); parts.unshift({ inlineData: { mimeType: "image/png", data: img.toString("base64") } }); }
+  let pic = null;
+  for (let attempt = 0; attempt < 2 && !pic; attempt++) {
+    const raw = await aiImage(parts);
+    aiCount(pid, "poster");
+    const png = await sharp(raw).resize(1080, 1350, { fit: "cover", position: "attention" }).png().toBuffer();
+    if (await aiHeadlineOk(png, spec.h1)) pic = png; else console.log(`[poster] editorial headline misread (try ${attempt + 1})`);
+  }
+  if (!pic) throw new Error("the AI headline did not come out right");
+  const strip = await brandStrip(spec);
+  await sharp(pic).composite([{ input: strip, left: 0, top: 0 }]).jpeg({ quality: 90, mozjpeg: true }).toFile(out);
+  return out;
+}
+
+/** "AI से बदलें": one sentence → a NEW file next to the poster (the poster itself is untouched until the owner keeps the
+ *  new one). The contact strip (the bottom 232 px: name, phone, button) is copied back from the original, so the AI can
+ *  never change the phone number. Returns the new file's path. */
+export async function aiEditPoster(file, instruction, { profileId = "" } = {}) {
+  if (!KEY) throw new Error("GEMINI_API_KEY missing");
+  const text = String(instruction || "").replace(/\s+/g, " ").trim().slice(0, 300);
+  if (text.length < 3) throw new Error("Say what should change.");
+  if (!fs.existsSync(file)) throw new Error("poster not found");
+  const u = aiUsage(profileId);
+  if (u.edit >= AI_LIMITS.edit) { const e = new Error(`This month's ${AI_LIMITS.edit} AI changes are used.`); e.code = "limit"; throw e; }
+  const W = 1080, H = 1350, KEEP = 232, FEATHER = 28;
+  const orig = await sharp(file).resize(W, H, { fit: "cover" }).png().toBuffer();
+  const raw = await aiImage([
+    { inlineData: { mimeType: "image/png", data: orig.toString("base64") } },
+    { text: `Edit this poster: ${text}\nKeep everything else exactly as it is — the layout, the photo, all other words and their spelling. Do not touch the white contact strip at the bottom (logo, name, phone number, button). Spell any new words exactly as given; Hindi in correct Devanagari. Same 4:5 size.` },
+  ]);
+  aiCount(profileId, "edit");
+  const edited = await sharp(raw).resize(W, H, { fit: "cover" }).png().toBuffer();
+  const mask = Buffer.from(`<svg width="${W}" height="${KEEP}"><defs><linearGradient id="m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="${(FEATHER / KEEP).toFixed(3)}" stop-color="#fff"/></linearGradient></defs><rect width="${W}" height="${KEEP}" fill="url(#m)"/></svg>`);
+  const bottom = await sharp(orig).extract({ left: 0, top: H - KEEP, width: W, height: KEEP }).ensureAlpha().composite([{ input: mask, blend: "dest-in" }]).png().toBuffer();
+  const outFile = file.replace(/(-e[0-9a-z]+)?\.jpg$/, `-e${Date.now().toString(36)}.jpg`);
+  await sharp(edited).composite([{ input: bottom, left: 0, top: H - KEEP }]).jpeg({ quality: 90, mozjpeg: true }).toFile(outFile);
+  // the words and photo behind the poster go along (the editor, the status video and the captions read them)
+  try { fs.copyFileSync(`${file}.spec.json`, `${outFile}.spec.json`); } catch { /* an old poster without a spec */ }
+  return outFile;
+}
+/** The style key the app stores for a day's poster (posters.style) — the same rule in the app and in the 4 AM post, so a
+ *  poster the owner edited is the one that goes out. */
+export function storedStyle(profile, style, premium) {
+  const look = signatureLookFor(profile, style, { premium });
+  return look ? (look === "classic" ? "signature-classic" : look === "editorial" ? "signature-ai" : "signature") : style;
 }
 
 async function renderProductPoster(out, dateStr, profile, products, { file, theme }, watermark, premium = false, link = "") {
@@ -1265,14 +1483,15 @@ async function renderProductPoster(out, dateStr, profile, products, { file, them
   const nameLines = wrapText(prod.name, 18);
   const benLines = wrapText(benefit, 26);
   const titleY = occasion ? 150 : 0;
-  const cardTop = occasion ? 260 : 150, cardH = 520;
+  // no photo (a picture that would not load) → no empty white box: the words move up into its place
+  const cardTop = occasion ? 260 : 150, cardH = photo ? 520 : 200;
   const svg = `<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">
   <defs>
     <linearGradient id="tint" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${accent}" stop-opacity="0.35"/><stop offset="1" stop-color="${deep}" stop-opacity="0.85"/></linearGradient>
   </defs>
   <rect width="${W}" height="${H}" fill="url(#tint)"/>
   ${occasion ? `<text x="${W / 2}" y="${titleY}" text-anchor="middle" font-family="${t.font}" font-size="${t.big.length > 16 ? 60 : 76}" font-weight="700" fill="#ffffff">${esc(t.big)}</text><text x="${W / 2}" y="${titleY + 52}" text-anchor="middle" font-family="${LAT}" font-size="26" letter-spacing="2" fill="#ffe8a3">${esc(t.small)}</text>` : ""}
-  <rect x="90" y="${cardTop}" width="${W - 180}" height="${cardH}" rx="36" fill="#ffffff" fill-opacity="0.96"/>
+  ${photo ? `<rect x="90" y="${cardTop}" width="${W - 180}" height="${cardH}" rx="36" fill="#ffffff" fill-opacity="0.96"/>` : ""}
   ${nameLines.map((l, i) => `<text x="${W / 2}" y="${cardTop + cardH + 84 + i * 72}" text-anchor="middle" font-family="${/[ऀ-ॿ]/.test(l) ? DEV : LAT}" font-size="64" font-weight="800" fill="#ffffff">${esc(l)}</text>`).join("")}
   ${benLines.map((l, i) => `<text x="${W / 2}" y="${cardTop + cardH + 84 + nameLines.length * 72 + 20 + i * 48}" text-anchor="middle" font-family="${DEV}" font-size="38" font-weight="600" fill="#e6f4f2">${esc(l)}</text>`).join("")}
   ${prod.offer ? `<rect x="${W / 2 - 300}" y="${cardTop + cardH + 84 + nameLines.length * 72 + 30 + benLines.length * 48}" width="600" height="70" rx="35" fill="#ffe8a3"/><text x="${W / 2}" y="${cardTop + cardH + 84 + nameLines.length * 72 + 30 + benLines.length * 48 + 48}" text-anchor="middle" font-family="${DEV}" font-size="34" font-weight="800" fill="${deep}">${esc(prod.offer)}</text>` : ""}

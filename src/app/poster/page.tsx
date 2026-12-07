@@ -21,8 +21,9 @@ import { FinishBar } from "@/components/poster/site-finish";
 import { NeedsAttention } from "@/components/poster/automations";
 
 import { useT } from "@/lib/poster-i18n";
+import type { DayOverrides, PosterWords } from "@/components/poster/poster-editor";
 
-type TodayResp = { poster?: Poster; date?: string; theme?: { hi: string; en: string; greet: string }; quota?: Quota; style?: string; error?: string; message?: string; overrides?: { title?: string; custom?: string; accent?: string } | null; card_url?: string; join_url?: string };
+type TodayResp = { poster?: Poster; date?: string; theme?: { hi: string; en: string; greet: string }; quota?: Quota; style?: string; error?: string; message?: string; overrides?: DayOverrides | null; words?: PosterWords | null; why?: string; card_url?: string; join_url?: string };
 
 /** What goes with a shared poster: the day's written caption (about the product / plan), always with the owner's
  *  V-Card link — on WhatsApp and Facebook the link opens with one tap (owner's call, 25 Sep 2026). */
@@ -274,9 +275,8 @@ export default function TodayPage() {
 
         {today?.poster && (
           <PosterCard poster={today.poster} date={today.date ?? ""} caption={shareCaption(today, profile)}
-            profile={profile} style={style || profile?.style || "classic"} restyling={restyling} plan={quota?.plan} dayOverrides={today.overrides ?? null}
-            onStyle={async (st) => { if (!profile) return; await loadPoster(profile, false, st, day); api("/api/poster/profiles", { method: "POST", json: { ...profile, style: st, layout: { ...(profile.layout ?? {}), look: st.startsWith("signature") ? (st === "signature-classic" ? "classic" : "vibrant") : "old" } } }).then((r) => { const np = (r.data as { profile?: Profile }).profile; if (np) setProfile(np); }).catch(() => {}); }}
-            onEdited={async () => { if (!profile) return; const r = await api<{ profiles: Profile[] }>("/api/poster/profiles").catch(() => null); const np = (r?.data?.profiles ?? []).find((x) => x.id === profile.id) ?? profile; setProfile(np); await loadPoster(np, true, style || np.style, day); }} />
+            profile={profile} style={style || profile?.style || "classic"} restyling={restyling} plan={quota?.plan} dayOverrides={today.overrides ?? null} words={today.words ?? null} why={today.why ?? ""}
+           onEdited={async (design, kept) => { if (!profile) return; if (kept) { await loadPoster(profile, false, undefined, day); return; } const r = await api<{ profiles: Profile[] }>("/api/poster/profiles").catch(() => null); const np = (r?.data?.profiles ?? []).find((x) => x.id === profile.id) ?? profile; setProfile(np); await loadPoster(np, true, design || style || np.style, day); }} />
         )}
 
         {/* A free account sees the day's real poster with the Shubhora mark (owner, 2 Nov 2026), not a note about plans. */}

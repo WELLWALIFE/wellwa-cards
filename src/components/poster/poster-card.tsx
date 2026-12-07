@@ -3,17 +3,22 @@ import { useEffect, useRef, useState } from "react";
 import { Share2, Download, LoaderCircle, Check, Clapperboard, Pencil, Music2, Mic, RefreshCw } from "lucide-react";
 import { api, sharePoster, downloadPoster, shareFile, type Poster, type Profile } from "@/lib/poster-client";
 import { SocialPostButton } from "@/components/poster/social-post";
-import { PosterEditor } from "@/components/poster/poster-editor";
-import { STYLE_LIST } from "@/lib/poster-categories";
+import { PosterEditor, type DayOverrides, type PosterWords } from "@/components/poster/poster-editor";
+// design (Colourful / Gold) is picked in the editor (PosterEditor → Design)
 import { LANGS } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 
+/** Which picture the poster used, in the owner's words. */
+function photoWords(p: string, en: boolean) {
+  const m: Record<string, [string, string]> = { product: ["your product's photo", "आपके प्रोडक्ट की फ़ोटो"], own: ["your own photo", "आपकी अपनी फ़ोटो"], stock: ["a real photo of your trade (change it in Edit → Photo)", "आपके काम की असली फ़ोटो (बदलें → फ़ोटो में बदलें)"], card: ["your digital card", "आपका डिजिटल कार्ड"], ai: ["made by AI from your plan", "आपकी प्लान से AI ने बनाई"] };
+  return (m[p] ?? ["", ""])[en ? 0 : 1];
+}
 /** The AI voice on the status video (owner's call, 29 Sep 2026: voice on, 10–15 s, length follows the line); mirrors bridge/poster-video.mjs VOICE_ENABLED. */
 const VOICE = true;
 const MUSIC = [{ key: "soft", hi: "हल्का", en: "Soft" }, { key: "festive", hi: "त्योहार वाला", en: "Festive" }, { key: "calm", hi: "शांत", en: "Calm" }, { key: "upbeat", hi: "जोशीला", en: "Lively" }, { key: "inspiring", hi: "हौसला बढ़ाने वाला", en: "Inspiring" }, { key: "none", hi: "बिना म्यूज़िक", en: "No music" }];
 
-export function PosterCard({ poster, date, caption, profile, style, onStyle, restyling, onEdited, plan, dayOverrides }: {
-  poster: Poster; date: string; caption: string; profile?: Profile | null; style?: string; onStyle?: (s: string) => void; restyling?: boolean; onEdited?: () => void | Promise<void>; plan?: string; dayOverrides?: { title?: string; custom?: string; accent?: string } | null;
+export function PosterCard({ poster, date, caption, profile, style, restyling, onEdited, plan, dayOverrides, words, why }: {
+  poster: Poster; date: string; caption: string; profile?: Profile | null; style?: string; restyling?: boolean; onEdited?: (design?: string, kept?: boolean) => void | Promise<void>; plan?: string; dayOverrides?: DayOverrides | null; words?: PosterWords | null; why?: string;
 }) {
   const [state, setState] = useState<"" | "sharing" | "shared" | "downloaded" | "saving" | "saved" | "failed">("");
   const [editing, setEditing] = useState(false);
@@ -98,12 +103,16 @@ export function PosterCard({ poster, date, caption, profile, style, onStyle, res
         {profile && onEdited && <button type="button" onClick={() => setEditing(true)} className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-2.5 py-1.5 text-xs font-semibold text-white backdrop-blur"><Pencil className="h-3.5 w-3.5" /> {en ? "Edit" : "बदलें"}</button>}
       </div>
 
-      {onStyle && (
-        <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none]">
-          {STYLE_LIST.map((s) => (
-            <button key={s.key} type="button" disabled={restyling} onClick={() => onStyle(s.key)} className={`shrink-0 rounded-full border px-2.5 py-1 text-xs font-semibold ${(style ?? "classic") === s.key ? "border-brand bg-brand-soft text-brand-ink" : "border-border bg-surface text-muted"}`}>{s.emoji} {en ? s.en : s.hi}</button>
-          ))}
+      {(why || words?.photo) && (
+        <div className="rounded-xl bg-surface2 px-3 py-2 text-xs text-muted">
+          {why && <p><b className="text-ink">💡 {en ? "Why this post: " : "यह पोस्ट क्यों: "}</b>{why}</p>}
+          {words?.photo && <p className={why ? "mt-0.5" : ""}><b className="text-ink">🖼️ {en ? "Photo: " : "फ़ोटो: "}</b>{photoWords(words.photo, en)}</p>}
         </div>
+      )}
+      {profile && onEdited && (
+        <button type="button" disabled={restyling} onClick={() => setEditing(true)} className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-brand/40 bg-brand-soft px-3 py-2.5 text-sm font-semibold text-brand-ink disabled:opacity-60">
+          <Pencil className="h-4 w-4" /> {en ? "Edit — words, photo, colour, design" : "बदलें — शब्द, फ़ोटो, रंग, डिज़ाइन"}
+        </button>
       )}
 
       <button type="button" onClick={share} disabled={state === "sharing"} className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#25D366] px-4 py-3.5 text-base font-semibold text-white disabled:opacity-70">
@@ -159,7 +168,7 @@ export function PosterCard({ poster, date, caption, profile, style, onStyle, res
           </div>
         </div>
       )}
-      {editing && profile && onEdited && <PosterEditor profile={profile} date={date} dayOverrides={dayOverrides} onClose={() => setEditing(false)} onSaved={async () => { setEditing(false); await onEdited(); setBump(Date.now()); }} />}
+      {editing && profile && onEdited && <PosterEditor profile={profile} date={date} dayOverrides={dayOverrides} words={words} src={src} design={style} onClose={() => setEditing(false)} onSaved={async (design) => { setEditing(false); await onEdited(design); setBump(Date.now()); }} onKept={async () => { setEditing(false); await onEdited(undefined, true); setBump(Date.now()); }} />}
     </div>
   );
 }

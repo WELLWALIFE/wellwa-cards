@@ -177,6 +177,14 @@ export const CTA = {
   Community: { hi: ["जुड़ें WhatsApp पर", "जुड़ें ↗", "जुड़ें · WhatsApp"], en: ["Join us on WhatsApp", "Join ↗", "Join · WhatsApp"] },
   Personal:  { hi: ["बात करें WhatsApp पर", "Message करें ↗", "Message · WhatsApp"], en: ["Message me on WhatsApp", "Message ↗", "Message · WhatsApp"] },
 };
+/** Trades whose group words do not fit (a water-ionizer dealer is "Health" but takes no appointments, 7 Dec 2026). */
+const CTA_CATEGORY = {
+  water:    { hi: ["फ़्री डेमो WhatsApp पर", "डेमो बुक करें ↗", "फ़्री डेमो · WhatsApp"], en: ["Free demo on WhatsApp", "Book a demo ↗", "Free demo · WhatsApp"] },
+  medical:  CTA.Retail, pharma: CTA.Retail, wellness: CTA.Retail,
+};
+const SCRIPT_CATEGORY = { water: ["Pure water", "Healthy life"], medical: ["Care you", "can trust"], wellness: ["Feel good", "every day"] };
+export const ctaOf = (category, group) => CTA_CATEGORY[String(category || "").toLowerCase()] || CTA[group] || CTA.Personal;
+export const scriptOf = (category, group) => SCRIPT_CATEGORY[String(category || "").toLowerCase()] || SCRIPT_PAIR[group] || ["", ""];
 
 /** Day tags (the small pill) by kind and language. */
 export const TAG = {

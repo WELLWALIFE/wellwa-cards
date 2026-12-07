@@ -3,7 +3,7 @@
 // enforces the free-plan weekly quota.
 import { NextResponse } from "next/server";
 import { rateLimited } from "@/lib/api-security";
-import { userFromRequest, ownProfile, posterQuota, istDate, posterEngine, restAsService, OUT_URL, dayPlan, cardLinkFor, joinLinkFor, posterVersion } from "@/lib/poster-server";
+import { userFromRequest, ownProfile, posterQuota, istDate, posterEngine, restAsService, OUT_URL, dayPlan, cardLinkFor, joinLinkFor, posterVersion, posterWords, dayWhy } from "@/lib/poster-server";
 
 export async function GET(request: Request) {
   const me = await userFromRequest(request);
@@ -37,18 +37,21 @@ export async function GET(request: Request) {
   const preview = q.get("preview") === "1"; // calendar "next 7 days": render only, no quota, no posters row (paid plans)
   if (preview && quota.plan === "free" && !sample) return NextResponse.json({ error: "plan", message: "Preview of upcoming posters is part of the Personal / Business plan." }, { status: 402 });
   // style: ?style= (chip tap) beats the profile's saved style; a different style re-renders without spending quota
-  const STYLE_KEYS = ["signature", "signature-classic", "classic", "bold", "clean", "festive", "minimal", "traditional"];
+  const STYLE_KEYS = ["signature", "signature-classic", "signature-ai", "classic", "bold", "clean", "festive", "minimal", "traditional"];
   const eng0 = await posterEngine();
   const plan = await dayPlan(me.id, profile.id, date);
   const styleParam = STYLE_KEYS.includes(q.get("style") ?? "") ? q.get("style")! : "";
   let style = styleParam || eng0.effectiveStyle(profile as unknown as Record<string, unknown>, date, plan.cal?.overrides?.style);
   // Signature is the default of paid profiles: report the look the engine will draw, so the chips and the posters row
   // say "signature" rather than the profile's old style key (a tapped chip is taken as it is).
-  if (!styleParam) { const look = eng0.signatureLookFor(profile as unknown as Record<string, unknown>, style, { premium: quota.plan !== "free" || sample }); if (look) style = look === "classic" ? "signature-classic" : "signature"; }
+  if (!styleParam) style = eng0.storedStyle(profile as unknown as Record<string, unknown>, style, quota.plan !== "free" || sample);
   const restyle = !!existing.data?.[0] && (existing.data[0].style || "classic") !== style;
-  const overrides = { title: plan.cal?.overrides?.title ?? "", custom: plan.cal?.overrides?.custom ?? "", accent: plan.cal?.overrides?.accent ?? "" };
+  // the day's own edits, all of them, so the editor opens with what is set (words, offer, colour, photo)
+  const ov0 = (plan.cal?.overrides ?? {}) as Record<string, unknown>;
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
+  const overrides = { title: str(ov0.title), sub: str(ov0.sub), custom: str(ov0.custom), accent: str(ov0.accent), photo: str(ov0.photo) };
   if (existing.data?.[0] && !force && !restyle && !preview) {
-    return NextResponse.json({ poster: { ...existing.data[0], v: await posterVersion(existing.data[0].url) }, date, theme: eng0.themeFor(date), quota, style, overrides, card_url });
+    return NextResponse.json({ poster: { ...existing.data[0], v: await posterVersion(existing.data[0].url) }, date, theme: eng0.themeFor(date), quota, style, overrides, words: await posterWords(existing.data[0].url), why: await dayWhy(profile.id, date), card_url });
   }
   if (!preview && !existing.data?.[0] && quota.limit !== null && quota.used >= quota.limit) {
     return NextResponse.json({ error: "quota", quota, message: "Today's free poster is made. The Standard plan removes the branding and adds tomorrow's preview and the AI voice." }, { status: 402 });
@@ -132,7 +135,7 @@ export async function GET(request: Request) {
   );
   const poster = saved.data?.[0] ?? { id: "", ...row, shares: 0 };
   const join_url = await joinLinkFor(me.id).catch(() => "");
-  return NextResponse.json({ poster: { ...poster, v, caption: existing.data?.[0]?.caption ?? null }, date, theme, style, overrides, card_url, join_url, quota: { ...quota, used: existing.data?.[0] ? quota.used : quota.used + 1 } });
+  return NextResponse.json({ poster: { ...poster, v, caption: existing.data?.[0]?.caption ?? null }, date, theme, style, overrides, words: await posterWords(url), why: await dayWhy(profile.id, date), card_url, join_url, quota: { ...quota, used: existing.data?.[0] ? quota.used : quota.used + 1 } });
 }
 
 /** The free sample's mark: the poster with a soft diagonal "SAMPLE · SHUBHORA.COM" band, written to `out`; the clean file is then

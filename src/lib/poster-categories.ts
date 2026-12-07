@@ -104,13 +104,14 @@ export const categoryOf = (key: string) => CATEGORIES.find((c) => c.key === key)
 
 export const STYLE_LIST: { key: string; hi: string; en: string; emoji: string }[] = [
   // Signature (30 Sep 2026): the default look of paid profiles — a real photo of the trade, the day's hook line,
-  // the owner's five highlights and a WhatsApp button; "Classic Gold" is its serif / gold twin. The six below are the originals.
-  { key: "signature", hi: "सिग्नेचर", en: "Signature", emoji: "🎨" },
-  { key: "signature-classic", hi: "क्लासिक गोल्ड", en: "Classic Gold", emoji: "🥇" },
-  { key: "classic", hi: "क्लासिक", en: "Classic", emoji: "🌙" },
-  { key: "bold", hi: "बोल्ड", en: "Bold", emoji: "🔥" },
-  { key: "clean", hi: "क्लीन", en: "Clean", emoji: "🤍" },
-  { key: "festive", hi: "फ़ेस्टिव", en: "Festive", emoji: "✨" },
-  { key: "minimal", hi: "मिनिमल", en: "Minimal", emoji: "◽" },
-  { key: "traditional", hi: "पारंपरिक", en: "Traditional", emoji: "🪔" },
+  // the owner's five highlights and a WhatsApp button; "Gold" is its serif / gold twin. The six original styles are no longer
+  // offered (owner, 7 Dec 2026: posters must look professional) — the engine draws every paid poster as one of these two.
+  { key: "signature", hi: "रंगीन", en: "Colourful", emoji: "🎨" },
+  { key: "signature-classic", hi: "गोल्ड", en: "Gold", emoji: "🥇" },
+  // AI photo (7 Dec 2026, after the competitor review): the AI draws the whole scene and the headline, the app adds the
+  // name / phone / WhatsApp strip. 30 a month per profile; past that the day gets "Colourful".
+  { key: "signature-ai", hi: "AI फ़ोटो", en: "AI photo", emoji: "✨" },
 ];
+/** posters.style ↔ layout.look of the three designs. */
+export const lookOfStyle = (style: string) => (style === "signature-classic" ? "classic" : style === "signature-ai" ? "editorial" : "vibrant");
+export const styleOfLook = (look: unknown) => (look === "classic" ? "signature-classic" : look === "editorial" ? "signature-ai" : "signature");

@@ -47,3 +47,32 @@ advertising for you". "Over 10K businesses".
 * The calendar month grid with each day's poster thumbnail and its state.
 * Views over time (today / 7 days) from `card_events`, not only the all-time count.
 * A top menu of plain words on the computer view (Home · Customers · Calendar · Website · Create).
+
+## 7 Dec 2026 — Scalio's posts, looked at closely (owner's paid account, read only + one discarded test edit)
+**How a Scalio post is made.** The whole picture — the scene AND the headline — comes out of an AI image model in one go
+(file names `image-studio/…/calendar-v4/…-generated.webp`, 4:5). Every post is "editorial": a big bold 2–3 line English
+headline, a small kicker chip ("Daily Counter Routine"), one sub-line, a real-looking Indian shop / office scene (ledger,
+chai, brass bell, UPI slips), sometimes a numbered checklist card or a made-up software screen. Only "Shubhora" as plain
+text at the top: no logo, no phone, no WhatsApp button. Topics are sharp and specific ("Reconcile split UPI slips at
+midday", "15-minute drawer balancing checklist"). 30% are carousels.
+**Post page.** Title · picture · Download · Edit post · Reference photos (the 3–5 brand photos it was made from) · caption ·
+CTA · hashtags (their hashtags print as `#A','#B'` — a bug) · schedule / mode · "Why this was suggested?" (one line + tag).
+**Edit post** = four doors: Edit copy (free) · **Edit image — type what should change**, Standard / HD, up to 5 reference
+images, 15 edits a month · Change photos and recreate (10 a month) · Regenerate creative. An edit makes a NEW picture and
+shows **Current → Edited side by side; the post stays as it was until "Replace"** (or Download / Discard).
+Test: "headline in Hindi: सर्दियों के बल्क ऑर्डर, बिना टेंशन …" → correct Devanagari, same scene, ~30 s. Discarded.
+**Customize** (3 steps): Post mix (images / carousels %) + Content focus chips (product, educational, festival, trust,
+offers, behind the scenes, awareness, tips) + caption language (11) → Brand photos → Publishing mode (Manual creation /
+Manual publish / Auto Pilot; Instagram + Facebook daily, Google 2 a week). Settings: audience line, "Instructions — add
+instructions or post ideas", brand assets (photos, packaging, logos, past posts).
+**Plan limits seen:** 30 image posts a month, extra = 4 credits; 10 regenerations, 15 image edits, 10 stories a month.
+
+### Where we are already ahead
+Hindi + 10 languages ON the poster; logo, phone and WhatsApp button on every poster; WhatsApp Status video with voice;
+posts ready every day without "Generate now"; the 1:1 cut for Google; no credits for the daily poster.
+### What to take (proposed, waiting for the owner's OK)
+1. AI "editorial" poster as an extra look — scene + headline drawn by the image model from the day's brief and the
+   owner's photos, our brand strip (logo · phone · WhatsApp) added by code underneath so it is never missing.
+2. "AI से बदलें" in our editor: type a change → new picture → before / after → "यही रखें" or "पहले वाला".
+3. Month plan settings: content focus chips, carousel share, an "instructions / ideas" box.
+4. Post page: "यह पोस्ट क्यों?" line (we store brief.why already) and the photos it used.

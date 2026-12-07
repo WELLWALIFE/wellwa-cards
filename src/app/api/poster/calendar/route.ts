@@ -10,7 +10,7 @@ import { isOwnMedia } from "@/lib/card-inputs";
 const UUID = /^[0-9a-f-]{36}$/i;
 type Entry = { id: string; for_date: string; kind: string; product_id: string | null; note: string; status: string; overrides?: Record<string, unknown>; brief?: DayBrief };
 type Offer = { id: string; text: string; starts: string; ends: string; scope: "all" | "products" | "category"; product_ids: string[]; categories: string[]; active: boolean };
-const STYLES = new Set(["classic", "bold", "clean", "festive", "minimal", "traditional", "signature", "signature-classic"]);
+const STYLES = new Set(["classic", "bold", "clean", "festive", "minimal", "traditional", "signature", "signature-classic", "signature-ai"]);
 const MUSIC = new Set(["soft", "festive", "calm", "upbeat", "none"]);
 function cleanOverrides(v: unknown) {
   const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
@@ -112,6 +112,9 @@ export async function POST(request: Request) {
     const given = (b.overrides && typeof b.overrides === "object" ? b.overrides : {}) as Record<string, unknown>;
     const overrides: Record<string, unknown> = { ...(cur?.overrides ?? {}), ...cleanOverrides(given) };
     for (const k of ["title", "sub", "custom", "accent", "style"]) if (given[k] === "" || given[k] === null) delete overrides[k];
+    // the editor's Photo tab: one of the owner's own uploads for this day ("" = back to the automatic picture)
+    if (given.photo === "" || given.photo === null) delete overrides.photo;
+    else if (typeof given.photo === "string" && isOwnMedia(given.photo, me.id)) overrides.photo = given.photo;
     const row = { user_id: me.id, profile_id: profile, for_date: date, kind: cur?.kind ?? "auto", product_id: cur?.product_id ?? null, note: cur?.note ?? "", status: cur?.status ?? "planned", overrides };
     const r = await restAsUser(me.token, "poster_calendar?on_conflict=profile_id,for_date", { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify(row) });
     if (!r.ok) return NextResponse.json({ error: r.text.slice(0, 200) }, { status: 400 });
@@ -127,7 +130,7 @@ export async function POST(request: Request) {
     const brand = await brandSnapshot(me.id, profile);
     if (!brand) return NextResponse.json({ error: "profile not found" }, { status: 404 });
     const focus = (Array.isArray(b.focus) ? b.focus : []).map(String);
-    const { days, ai, strategy } = await draftMonth(me.id, brand, month, focus, Number(b.perWeek ?? 5));
+    const { days, ai, strategy } = await draftMonth(me.id, brand, month, focus, Number(b.perWeek ?? 5), { carousels: b.carousels as number | undefined, ideas: b.ideas as string | undefined });
     const today = istDate();
     const last = days[days.length - 1].for_date;
     const done = ((await restAsUser<{ for_date: string }[]>(me.token, `poster_calendar?profile_id=eq.${profile}&status=eq.done&for_date=gte.${month}-01&for_date=lte.${last}&select=for_date`)).data ?? []).map((x) => x.for_date);

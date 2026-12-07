@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { renderPoster, renderCarouselDay, themeFor, istDate, effectiveStyle, offerFor, isWaterProduct, isCardDay, OUT_DIR } from "./poster-engine.mjs";
+import { renderPoster, renderCarouselDay, themeFor, istDate, effectiveStyle, offerFor, isWaterProduct, isCardDay, OUT_DIR, storedStyle } from "./poster-engine.mjs";
 import { writeCaption, statusCaption } from "./poster-caption.mjs";
 import { renderStatusVideo, suggestVoiceScript, musicFor, voiceWanted, voiceLangOf } from "./poster-video.mjs";
 import { ensureStockClip, rosterKind } from "./stock-art.mjs";
@@ -188,7 +188,8 @@ async function prepareDay(userId, prof, date, paid, { redo = false } = {}) {
   // name. Making a fresh one here used to post the old noon file over the owner's edit. A watermarked file from a
   // free-plan day is never reused for a paid post, nor one in another style than the day's (the app re-makes those too).
   const seenRow = redo ? null : (await rest(`posters?profile_id=eq.${prof.id}&for_date=eq.${date}&select=url,style`))?.[0];
-  const seen = seenRow?.url && (seenRow.style || "classic") === style ? path.join(OUT_DIR, path.basename(String(seenRow.url).split("?")[0])) : "";
+  // the app stores "signature" / "signature-classic" / "signature-ai" for a Signature day (storedStyle) — compared the same way
+  const seen = seenRow?.url && [style, storedStyle(dayProf, style, !!paid)].includes(seenRow.style || "classic") ? path.join(OUT_DIR, path.basename(String(seenRow.url).split("?")[0])) : "";
   const reuse = !!seen && seen.endsWith(".jpg") && fs.existsSync(seen) && !(paid && seen.endsWith("-w.jpg"));
   // A real stock photo for the trade and the day first (the same as the app's /api/poster/today — what the owner saw
   // is what goes out); the AI painting only when no fitting photo was found. Until 29 Sep 2026 this path skipped

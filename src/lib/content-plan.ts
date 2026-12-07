@@ -71,7 +71,9 @@ tone: 2 keys from ${TONES.map((t) => t.key).join(", ")} that fit the trade. audi
 /* ---------------------------------------------- the month ---------------------------------------------- */
 
 export type PlanDay = { for_date: string; kind: DayKind; product_id: string | null; overrides: { title?: string; sub?: string; custom?: string }; brief: DayBrief };
-type Ctx = { b: BrandSnapshot; products: Prod[]; offers: Offer[]; reviews: number; festivals: Record<string, { hi: string; en: string }>; focus: string[]; perWeek: number };
+type Ctx = { b: BrandSnapshot; products: Prod[]; offers: Offer[]; reviews: number; festivals: Record<string, { hi: string; en: string }>; focus: string[]; perWeek: number; carousels?: number; ideas?: string };
+/** The month plan's own choices (7 Dec 2026, after a competitor's "Customize"): carousels a week (0–3, else 1–2) and the owner's own ideas / instructions. */
+export type PlanOpts = { carousels?: number; ideas?: string };
 
 /** A line for the poster: at most n characters, cut at a word, never in the middle of one. */
 const shortLine = (v: unknown, n: number) => { const t = clampStr(v, 400); if (t.length <= n) return t; const cut = t.slice(0, n + 1); const sp = cut.lastIndexOf(" "); return (sp > n * 0.5 ? cut.slice(0, sp) : t.slice(0, n)).replace(/[\s,;:—–-]+$/, ""); };
@@ -159,7 +161,7 @@ Rules:
 - "tip": one useful thing a customer of this trade should know. "trust"/"testimonial": why people rely on this business (use the USPs). "about": the people, the craft, the shop, the day's work. "greeting": a thought for the day that touches the trade lightly.
 - title: the poster's heading, ≤ 34 characters, ${lang}, no emoji, no business name (the name is printed by the design). sub: ≤ 40 characters, one line under the heading. custom: ONLY on an "offer" day, the offer exactly as written above (≤ 50 characters); on every other day "" — never a price, never "only ₹…".
 - hook: the idea in one short line (${lang}). caption: 2–3 short lines in ${lang}, warm and professional, at most 2 emoji, no phone number, no link, no hashtags (code adds those). hashtags: 5, mixing the trade, the city and the topic. why: one sentence on why this post helps, in ${lang}.
-- Carousels: on 1–2 days a week (only kind tip, trust, testimonial or about — never festival, offer or product) set "format": "carousel" and give "slides": 3–4 steps a customer swipes through (h: ≤ 30 characters, the step's heading; t: ≤ 90 characters, one plain sentence explaining it), all in ${lang}; the title is then the cover's heading ("3 things to check before …", "How we …"). Every other day: "format": "single" and "slides": [].
+- Carousels: on ${c.carousels === undefined ? "1–2 days" : c.carousels === 0 ? "NO days (never set format carousel)" : `${c.carousels} day${c.carousels > 1 ? "s" : ""}`} a week (only kind tip, trust, testimonial or about — never festival, offer or product) set "format": "carousel" and give "slides": 3–4 steps a customer swipes through (h: ≤ 30 characters, the step's heading; t: ≤ 90 characters, one plain sentence explaining it), all in ${lang}; the title is then the cover's heading ("3 things to check before …", "How we …"). Every other day: "format": "single" and "slides": [].
 - Do not write the business name in title, sub, hook or caption (the poster carries it and the post goes out from the business's own page); say "we" / "हम" / "हमारे यहाँ".
 - Never name a weekday (Monday, Sunday, सोमवार, संडे…) unless it is that date's own weekday as listed below; better not to name days at all.
 - Tone: ${b.tone.length ? b.tone.map((t) => TONES.find((x) => x.key === t)?.en ?? t).join(", ") : "warm, trusted"}. Write every business and product name exactly as given (never transliterate), and keep English product / tech words in Roman letters (WhatsApp, AI, Google, website, app) even inside a Hindi line.`;
@@ -172,7 +174,7 @@ Products / services:
 ${prods || "- (none listed — do not use kind product/offer)"}
 Offers running this month:
 ${offers || "- none"}
-${only?.hint ? `Note: ${only.hint}\n` : ""}${only?.avoid?.length ? `Do NOT repeat these ideas already used this month: ${only.avoid.join(" | ")}\n` : ""}Dates to plan:
+${c.ideas ? `The owner's own ideas and instructions for this month (follow them; use their ideas on suitable days): ${c.ideas}\n` : ""}${only?.hint ? `Note: ${only.hint}\n` : ""}${only?.avoid?.length ? `Do NOT repeat these ideas already used this month: ${only.avoid.join(" | ")}\n` : ""}Dates to plan:
 ${dayLines}`;
   return { system, user };
 }
@@ -211,8 +213,8 @@ function readDays(text: string, c: Ctx, dates: string[]): Map<string, PlanDay> {
 }
 
 /** The whole month: AI first, mix for whatever the AI left out. */
-export async function draftMonth(userId: string, b: BrandSnapshot, month: string, focus: string[], perWeek: number): Promise<{ days: PlanDay[]; ai: boolean; strategy: string }> {
-  const c = await loadCtx(userId, b, month, focus, perWeek);
+export async function draftMonth(userId: string, b: BrandSnapshot, month: string, focus: string[], perWeek: number, opts: PlanOpts = {}): Promise<{ days: PlanDay[]; ai: boolean; strategy: string }> {
+  const c: Ctx = { ...(await loadCtx(userId, b, month, focus, perWeek)), ...cleanPlanOpts(opts) };
   const base = mixPlan(month, c);
   const key = process.env.GEMINI_API_KEY;
   if (!key) return { days: base, ai: false, strategy: "" };
@@ -236,6 +238,13 @@ export async function draftMonth(userId: string, b: BrandSnapshot, month: string
   // festival days and anything the AI skipped keep the mix's day (so the month is always complete)
   const days = base.map((d) => ai.get(d.for_date) ?? d);
   return { days, ai: ai.size >= Math.ceil(dates.length / 2), strategy };
+}
+
+/** carousels 0–3 (anything else = the default 1–2), ideas ≤ 600 characters of plain text. */
+export function cleanPlanOpts(o: PlanOpts | null | undefined): PlanOpts {
+  const n = Number(o?.carousels);
+  const ideas = typeof o?.ideas === "string" ? o.ideas.replace(/\s+/g, " ").trim().slice(0, 600) : "";
+  return { ...(Number.isInteger(n) && n >= 0 && n <= 3 ? { carousels: n } : {}), ...(ideas ? { ideas } : {}) };
 }
 
 /** One day again (the owner's "new idea", optionally with a hint in their words). */

@@ -128,7 +128,13 @@ type Engine = {
   isCardDay: (date: string, theme: { kind: string }) => boolean;
   effectiveStyle: (profile: Record<string, unknown>, date: string, override?: string) => string;
   /** Which Signature look ("vibrant" | "classic") a render gets, or null for the six original styles. */
-  signatureLookFor: (profile: Record<string, unknown>, style: string, o?: { premium?: boolean; watermark?: boolean; card?: Record<string, unknown> | null }) => "vibrant" | "classic" | null;
+  signatureLookFor: (profile: Record<string, unknown>, style: string, o?: { premium?: boolean; watermark?: boolean; card?: Record<string, unknown> | null }) => "vibrant" | "classic" | "editorial" | null;
+  /** The style key stored in posters.style for a day ("signature" / "signature-classic" / "signature-ai" / an old key). */
+  storedStyle: (profile: Record<string, unknown>, style: string, premium: boolean) => string;
+  /** "AI से बदलें": a new file next to the poster with the change made; the contact strip is copied from the original. */
+  aiEditPoster: (file: string, instruction: string, o?: { profileId?: string }) => Promise<string>;
+  /** This month's AI use of a profile (AI posters, AI edits) and the limits. */
+  aiUsage: (profileId: string) => { poster: number; edit: number; limits: { poster: number; edit: number } };
   offerFor: (offers: Record<string, unknown>[], date: string, productId?: string | null, productCategory?: string) => string;
   themeFor: (date: string) => { kind: string; slug: string; hi: string; en: string; greet: string };
   rosterKind: (theme: { kind: string }, date: string, o?: { hasProducts?: boolean }) => string;
@@ -204,6 +210,29 @@ export const OUT_URL = (file: string) => `/api/poster/img/${path.basename(file)}
  *  browser / PWA cache of the old picture (owner's report, 29 Sep 2026: "edit ke baad naya aaya, phir purana"). */
 export async function posterVersion(url: string | null | undefined): Promise<number> {
   try { const eng = await posterEngine(); return Math.round(fs.statSync(path.join(eng.OUT_DIR, path.basename(String(url || "").split("?")[0]))).mtimeMs); } catch { return 0; }
+}
+/** The words a Signature poster carries (its saved spec: kicker, heading, small line) — the editor opens with them filled
+ *  in, so the owner sees and changes what is on the poster instead of typing into empty boxes. Null for other posters. */
+export async function posterWords(url: string | null | undefined): Promise<{ h0: string; h1: string; h2: string; kind: string; photo: "product" | "own" | "stock" | "card" | "ai" | "" } | null> {
+  try {
+    const eng = await posterEngine();
+    const spec = JSON.parse(fs.readFileSync(path.join(eng.OUT_DIR, `${path.basename(String(url || "").split("?")[0])}.spec.json`), "utf8")) as Record<string, unknown>;
+    const s = (v: unknown) => (typeof v === "string" ? v : "");
+    // which picture the poster used, said in words on Home ("photo: your product")
+    const hero = (spec.hero ?? {}) as { file?: unknown; mode?: unknown };
+    const kind = s((spec.meta as Record<string, unknown> | undefined)?.kind);
+    const file = s(hero.file);
+    const photo = spec.look === "editorial" ? "ai" : kind === "card" ? "card" : hero.mode === "product" ? "product" : /[\/]day-[^\/]+$/.test(file) ? "own" : file ? "stock" : "";
+    return { h0: s(spec.h0), h1: s(spec.h1), h2: s(spec.h2), kind, photo };
+  } catch { return null; }
+}
+/** The day's "why this post" line from the month plan (poster_calendar.brief.why), or "". A failed read (no brief column yet) is "". */
+export async function dayWhy(profileId: string, date: string): Promise<string> {
+  try {
+    const r = await restAsService<{ brief?: { why?: unknown } | null }[]>(`poster_calendar?profile_id=eq.${profileId}&for_date=eq.${date}&select=brief`);
+    const w = r.ok ? r.data?.[0]?.brief?.why : "";
+    return typeof w === "string" ? w.trim().slice(0, 240) : "";
+  } catch { return ""; }
 }
 /** The square (1:1) cut of a Signature poster for Google Business, when the engine made one; else the poster itself. */
 export async function squarePosterUrl(url: string): Promise<string> {

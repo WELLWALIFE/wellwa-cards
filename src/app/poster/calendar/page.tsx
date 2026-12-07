@@ -61,6 +61,9 @@ export default function CalendarPage() {
   const setView = (v: "list" | "grid") => { setViewRaw(v); try { localStorage.setItem("shubhora.calendar-view", v); } catch { /* storage off */ } };
   const [focus, setFocus] = useState<string[]>(DEFAULT_FOCUS);
   const [perWeek, setPerWeek] = useState(5);
+  // carousels a week (-1 = let the AI choose, 1–2) and the owner's own ideas for the month
+  const [carousels, setCarousels] = useState(-1);
+  const [ideas, setIdeas] = useState("");
   const [planning, setPlanning] = useState(false);
   const [planMsg, setPlanMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [planOpen, setPlanOpen] = useState(false);
@@ -110,7 +113,7 @@ export default function CalendarPage() {
   async function makePlan() {
     if (!profile) return; setPlanning(true); setPlanMsg(null);
     try {
-      const r = await api<{ ok?: boolean; count?: number; ai?: boolean; error?: string }>("/api/poster/calendar", { method: "POST", json: { action: "plan", profile: profile.id, month, focus, perWeek } });
+      const r = await api<{ ok?: boolean; count?: number; ai?: boolean; error?: string }>("/api/poster/calendar", { method: "POST", json: { action: "plan", profile: profile.id, month, focus, perWeek, ...(carousels >= 0 ? { carousels } : {}), ideas } });
       if (!r.ok) { setPlanMsg({ ok: false, text: r.data.error || (hi ? "Plan नहीं बन पाया। फिर से कोशिश करें।" : "Could not make the plan. Please try again.") }); return; }
       setPlanMsg({ ok: true, text: r.data.ai ? (hi ? `${r.data.count} posts तैयार ✓ — किसी भी दिन पर tap करके देखें और बदलें।` : `${r.data.count} posts ready ✓ — tap any day to see and change it.`) : (hi ? `${r.data.count} दिन तय ✓ (AI अभी व्यस्त था, शब्द हर poster पर अपने-आप बनेंगे)।` : `${r.data.count} days planned ✓ (the AI was busy; each poster writes its own words).`) });
       setPlanOpen(false); setShots({}); load(profile, month);
@@ -279,6 +282,14 @@ export default function CalendarPage() {
         <p className="mb-1.5 text-xs font-semibold text-muted">{hi ? "हफ़्ते में कितने posts" : "Posts a week"}</p>
         <div className="flex gap-1.5">{[3, 4, 5, 7].map((n) => <button key={n} type="button" onClick={() => setPerWeek(n)} className={`rounded-xl border px-4 py-2 text-sm ${perWeek === n ? "border-brand bg-surface font-semibold text-brand-ink" : "border-border bg-surface/60"}`}>{n === 7 ? (hi ? "रोज़" : "Daily") : n}</button>)}</div>
       </div>
+      <div>
+        <p className="mb-1.5 text-xs font-semibold text-muted">{hi ? "Carousel (कई स्लाइड वाले posts) हफ़्ते में" : "Carousels (swipe posts) a week"}</p>
+        <div className="flex flex-wrap gap-1.5">{[-1, 0, 1, 2, 3].map((n) => <button key={n} type="button" onClick={() => setCarousels(n)} className={`rounded-xl border px-3 py-2 text-sm ${carousels === n ? "border-brand bg-surface font-semibold text-brand-ink" : "border-border bg-surface/60"}`}>{n < 0 ? (hi ? "AI तय करे" : "AI decides") : n === 0 ? (hi ? "नहीं" : "None") : n}</button>)}</div>
+      </div>
+      <label className="block">
+        <span className="mb-1.5 block text-xs font-semibold text-muted">{hi ? "अपनी बात / आइडिया (हो तो)" : "Your own ideas / instructions (optional)"}</span>
+        <textarea value={ideas} maxLength={600} rows={2} onChange={(e) => setIdeas(e.target.value)} placeholder={hi ? "जैसे: इस महीने नए Aura Plus पर ज़्यादा posts, 25 तारीख़ को डेमो कैंप" : "e.g. more posts on the new Aura Plus; a demo camp on the 25th"} className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-brand" />
+      </label>
       <button type="button" onClick={makePlan} disabled={planning || !focus.length} className="w-full inline-flex items-center justify-center gap-2 rounded-xl grad-brand px-4 py-3 text-sm font-semibold text-white disabled:opacity-60">{planning ? <><LoaderCircle className="h-4 w-4 animate-spin" /> {hi ? "AI लिख रहा है… (30–60 सेकंड)" : "The AI is writing… (30–60 seconds)"}</> : <><Wand2 className="h-4 w-4" /> {hasAiPlan ? (hi ? "नया plan बनाएँ" : "Make a new plan") : (hi ? "मेरे महीने का plan बनाएँ" : "Plan my month")}</>}</button>
       {hasAiPlan && <p className="text-[11px] text-muted">{hi ? "जो posts जा चुके हैं, वे वैसे ही रहेंगे। बाकी दिन नए बनेंगे।" : "Posts already sent stay as they are; the other days are made new."}</p>}
     </section>
