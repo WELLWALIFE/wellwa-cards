@@ -38,6 +38,7 @@ import { getLinkPref } from "@/lib/link-pref";
 import { DomainPick } from "@/components/poster/domain-pick";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { dropStaleLocal } from "@/lib/local-reset";
+import { freshPending, freshWalkHref } from "@/lib/fresh-start";
 import { CreditPrice, UnlockDialog, useAiAccess } from "@/lib/ai-access";
 import {
   isThinCard, mergeBuiltCard, normalizeFacts, vcardDraftKey, vcardFormKey,
@@ -211,6 +212,8 @@ export default function BuildCard() {
   /** The website the server had when this screen opened, and whether the set-up just changed it. */
   const serverSite = useRef("");
   const siteNew = useRef(false);
+  /** A Fresh start walk was just finished (lib/fresh-start.ts): the Make screen shows what was reviewed, with links to change it. */
+  const [freshDone, setFreshDone] = useState(false);
   /** The screen after "Yes, select this design" the owner is on (Colours → Link), kept on the account so that leaving in the middle
    *  opens the same screen again (owner, 11 Nov 2026: "jahan bhi chhode, next time wahi page khule"). A day later the finished
    *  screen opens instead. Cleared when the finished screen is reached. */
@@ -479,6 +482,8 @@ export default function BuildCard() {
       let again = false;
       // ?flow=1 — step 4 of the profile: the form opens, nothing is built until step 5. ?make=1 — straight to step 5.
       let flow = false, makeNow = false;
+      // ?review=1 — the end of a Fresh start walk (lib/fresh-start.ts): the Make screen, with the details just reviewed.
+      let reviewEnd = false;
       // ?improve=1 — "Improve your website" / "Change the look" from Card & Website (owner's call, 4 Oct 2026: Write
       // again any time): the LIVE card opens in the preview as it is, nothing is built; the five looks are there and
       // a look chosen goes live at once. &ask=1 opens "What should change?" straight away.
@@ -496,6 +501,7 @@ export default function BuildCard() {
         if (ask) { u.searchParams.delete("ask"); window.history.replaceState(null, "", `${u.pathname}${u.search}${u.hash}`); }
         flow = u.searchParams.get("flow") === "1";
         makeNow = u.searchParams.get("make") === "1" || flow;
+        reviewEnd = u.searchParams.get("review") === "1";
         // ?site=new — the set-up just saved a different website (or role): the site's words lead this build.
         if (u.searchParams.get("site") === "new") siteNew.current = true;
         if (again || u.searchParams.has("site")) { u.searchParams.delete("again"); u.searchParams.delete("site"); window.history.replaceState(null, "", `${u.pathname}${u.search}${u.hash}`); }
@@ -597,6 +603,20 @@ export default function BuildCard() {
       // A mark left by an earlier visit that this visit cannot honour (the website is gone, or is being made again) is taken off, so
       // Card & Website does not keep sending the owner here.
       if (who?.data.user?.user_metadata?.finish_pos && !isLiveSite(live)) void getBrowserSupabase()?.auth.updateUser({ data: { finish_pos: null } }).catch(() => undefined);
+      // Fresh start by Super Admin (owner, 9 Dec 2026: "clear karne ke baad bhi phir se wahi website — pehle review kare, naam / firm / concept
+      // badal sake"): until the set-up has been walked to its end, every way in here (Make my website, Finish setup, a paid order) opens the
+      // walk from its first screen with every answer filled in. The walk's last Save returns with ?review=1, which ends it.
+      {
+        const md = (who?.data.user?.user_metadata ?? null) as Record<string, unknown> | null;
+        // Shown on the Make screen until the new website exists — also after a "Change" and back.
+        setFreshDone(!live && typeof md?.site_fresh_at === "string" && !!md.site_fresh_at);
+        if (!live && freshPending(md)) {
+          if (!reviewEnd) { router.replace(freshWalkHref()); return; }
+          const now = new Date().toISOString();
+          await getBrowserSupabase()?.auth.updateUser({ data: { site_review_at: now, site_walk_at: now } }).catch(() => undefined);
+          setState("make"); return;
+        }
+      }
       // Website cleared by Super Admin (owner, 20 Nov 2026: "jab bhi clear karein, website first page se start ho, taaki user saara data
       // recheck kar sake"): the first visit after a clear walks the whole set-up from its first screen (About you → … → Make), every answer
       // already filled in. Stamped when the walk starts (site_walk_at), so it happens once per clear and never loops.
@@ -1966,23 +1986,40 @@ export default function BuildCard() {
           <p className="rounded-xl border border-amber/40 bg-amber/10 px-3 py-2 text-sm">{T(`No website was found for “${found.q}”, so it is used as typed. To use a website, go back and paste its link.`, `“${found.q}” की website नहीं मिली, इसलिए उसे वैसे ही रखा गया है। website लगानी हो तो वापस जाकर उसका link डालें।`)}</p>
         )}
         {/* Made short (owner, 24 Oct 2026: "short and simple, professional"): check the details, then one button. */}
+        {/* The end of a Fresh start walk (lib/fresh-start.ts): the old website is gone; this one is made only from what is below. */}
+        {freshDone && (
+          <p className="rounded-2xl border border-brand/40 bg-brand-soft/30 px-4 py-3 text-sm">
+            <span className="block font-bold">{T("A fresh start — your old website is removed", "नई शुरुआत — आपकी पुरानी website हटा दी गई है")}</span>
+            {T("The new one is made only from the details below. Change anything first — products and photos too: keep them, or remove the ones you don't want.", "नई website सिर्फ़ नीचे की जानकारी से बनेगी। पहले जो चाहें बदल लें — products और photos भी: रखें, या जो नहीं चाहिए उन्हें हटा दें।")}
+          </p>
+        )}
         {setup && (
           <section className="overflow-hidden rounded-3xl border border-border bg-surface shadow-card">
             <p className="border-b border-border px-4 py-3 text-sm font-bold">{T("Check your details", "अपनी जानकारी देख लें")}</p>
             <ul className="divide-y divide-border">
               {([
                 { l: T("Name", "नाम"), v: setup.business || setup.person, step: "trade" },
+                ...(freshDone ? [
+                  { l: T("Owner", "मालिक"), v: setup.business ? setup.person : "", step: "you" },
+                  { l: T("Mobile", "Mobile"), v: setup.phone, step: "you" },
+                ] : []),
                 { l: T("Work", "काम"), v: setup.categoryLabel, step: "trade" },
                 { l: T("City", "शहर"), v: setup.city, step: "trade" },
+                ...(freshDone ? [{ l: T("Address", "पता"), v: setup.address, step: "trade" }] : []),
                 { l: T("Timings", "समय"), v: facts.hours, step: "where" },
                 { l: T("About", "परिचय"), v: setup.about ? `${setup.about.slice(0, 60)}${setup.about.length > 60 ? "…" : ""}` : "", step: "about" },
-              ] as const).map((r) => (
+                ...(freshDone ? [
+                  { l: T("Products", "Products"), v: rows.length ? T(`${rows.length} kept`, `${rows.length} रखे हैं`) : "", step: "products" },
+                  { l: T("Photos", "Photos"), v: facts.photos.length ? T(`${facts.photos.length} kept`, `${facts.photos.length} रखी हैं`) : "", step: "extras" },
+                ] : []),
+              ] as { l: string; v: string; step: string }[]).map((r) => (
                 <li key={r.l} className="flex items-center gap-2.5 px-4 py-2.5 text-sm">
                   <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-bold ${r.v ? "bg-good/15 text-good" : "bg-amber/15 text-amber"}`}>{r.v ? "✓" : "!"}</span>
                   <span className="w-14 shrink-0 text-muted">{r.l}</span>
                   <span className="min-w-0 flex-1 truncate font-medium">{r.v || T("Not filled", "भरा नहीं")}</span>
-                  {/* ?back= : that one screen, Save, and straight back to Make — not the whole walk again (onboard's focused-edit mode). */}
-                  <Link href={`/poster/onboard?step=${r.step}&back=${encodeURIComponent("/poster/card/build?make=1")}`} onClick={() => setEditMark(true)} className="shrink-0 text-xs font-semibold text-brand-ink">{r.v ? T("Change", "बदलें") : T("Add", "भरें")}</Link>
+                  {/* ?back= : that one screen, Save, and straight back to Make — not the whole walk again (onboard's focused-edit mode).
+                      Products: the Products page (each one can be removed there), and back here. */}
+                  <Link href={r.step === "products" ? `/poster/products?back=${encodeURIComponent("/poster/card/build?make=1")}` : `/poster/onboard?step=${r.step}&back=${encodeURIComponent("/poster/card/build?make=1")}`} onClick={() => setEditMark(true)} className="shrink-0 text-xs font-semibold text-brand-ink">{r.v ? T("Change", "बदलें") : T("Add", "भरें")}</Link>
                 </li>
               ))}
             </ul>

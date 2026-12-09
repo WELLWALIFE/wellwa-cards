@@ -27,6 +27,7 @@ import { LiveWindow, type LiveFocus } from "@/components/poster/live-window";
 import { getTemplate } from "@/lib/templates";
 import { fetchMyCardsStrict, publishCard, suggestUsername } from "@/lib/cloud";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
+import { freshPending } from "@/lib/fresh-start";
 import { categoryOf } from "@/lib/poster-categories";
 import { exactCategory, matchCategory } from "@/lib/category-match";
 import type { Business } from "@/lib/journey";
@@ -445,7 +446,8 @@ function Onboard() {
       // Locked only when the account itself was made with this number (its login address is the phone one); someone who signed in
       // with an email or Google and typed a number later can still correct it.
       setPhoneLocked(IS_PHONE_EMAIL.test(data.user?.email ?? "") && phone0.replace(/\D/g, "").length >= 10);
-      setYouDone(!!(meta.you_done_at || meta.home_city));
+      // A Fresh start not walked yet (lib/fresh-start.ts): "About you" is shown again — the name and mobile are part of the review.
+      setYouDone(!!(meta.you_done_at || meta.home_city) && !freshPending(meta as Record<string, unknown>));
       // The answer given last time comes back (Both is the default; "Only my own business" wrote false).
       // "Selling Shubhora" set the business itself to Shubhora (promoteShubhora), so that answer shows as ticked again too.
       setPromote(meta.also_shubhora === false ? "own" : isPartnerBiz(meta.business) ? "shubhora" : "both");

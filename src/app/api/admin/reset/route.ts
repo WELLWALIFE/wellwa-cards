@@ -8,16 +8,16 @@
 // The account then looks like one that has just signed up: the congratulations page, then the profile steps.
 // Since 17 Nov 2026 it removes the WEBSITE only (wipeMemberWebsite) — the member's filled data stays.
 // The wipe itself lives in lib/member-wipe.ts (the demo account's own Reset button uses the same one).
-//   POST { id, confirm: "<username or email>" } → { ok, cleared: { table: rows } }   Super-admin only.
+//   POST { id, confirm: "<username or email>", mode?: "fresh" } → { ok, cleared: { table: rows } }   Super-admin only.
 import { adminAllowed, serviceConfigured, serviceHeaders, SUPA_URL } from "@/lib/admin-guard";
-import { wipeMemberWebsite } from "@/lib/member-wipe";
+import { freshStartMember, wipeMemberWebsite } from "@/lib/member-wipe";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
 export async function POST(request: Request) {
   if (!(await adminAllowed(request))) return Response.json({ error: "unauthorized" }, { status: 401 });
   if (!serviceConfigured()) return Response.json({ error: "service key missing" }, { status: 400 });
-  const b = (await request.json().catch(() => ({}))) as { id?: unknown; confirm?: unknown };
+  const b = (await request.json().catch(() => ({}))) as { id?: unknown; confirm?: unknown; mode?: unknown };
   const id = String(b.id ?? "");
   if (!UUID.test(id)) return Response.json({ error: "bad id" }, { status: 400 });
   const h = serviceHeaders();
@@ -33,6 +33,7 @@ export async function POST(request: Request) {
   const accepted = [username, u.email ?? "", (u.phone ?? "").replace(/\D/g, "")].map((x) => x.toLowerCase()).filter(Boolean);
   if (!typed || !accepted.includes(typed.replace(/^\+/, ""))) return Response.json({ error: `Type ${username || "the email"} to confirm.` }, { status: 400 });
 
-  const { ok, cleared } = await wipeMemberWebsite(id, h, u.user_metadata);
+  // mode "fresh" (9 Dec 2026): also the look, and the owner must walk the set-up again before anything is built (lib/fresh-start.ts).
+  const { ok, cleared } = b.mode === "fresh" ? await freshStartMember(id, h, u.user_metadata) : await wipeMemberWebsite(id, h, u.user_metadata);
   return Response.json({ ok, username, cleared }, { status: ok ? 200 : 207 });
 }

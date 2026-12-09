@@ -54,6 +54,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, ...st });
   }
   if (st.stage !== "queued") return NextResponse.json({ ok: true, ...st });
+  // A Fresh start the owner has not walked yet: never built from the old answers (lib/fresh-start.ts).
+  if (st.review) return NextResponse.json({ ok: true, ...st });
   // A build that just failed is not hammered: the next try waits ten minutes (and three starts an hour at most).
   const last = await currentJob(me.id).catch(() => null);
   if (last?.state === "failed" && last.endedAt && Date.now() - last.endedAt < 10 * 60_000) return NextResponse.json({ ok: true, ...st });

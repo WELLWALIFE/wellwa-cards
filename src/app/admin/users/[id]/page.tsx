@@ -95,16 +95,20 @@ export default function AdminUserProfile() {
   }
   /** "Clear all data": cards, posters, products, connections, CRM — the login, username, partner ID, plan, credits
    *  and wallet stay. For a demo / test account that must start again from a fresh setup. */
-  async function clearData() {
+  async function clearData(mode: "site" | "fresh" = "site") {
     const who = String(data?.profile?.username ?? "") || data?.auth.email || "";
-    const typed = prompt(`Clear the WEBSITE of ${who}?\n\nDeleted: the V-Card / website (its links, sections, enquiries), custom domain, view counts.\nKept: everything the user filled in — business details, products, reviews, posters, connections, CRM, orders — and login, plan, credits, wallet.\n\nType ${who} to confirm:`);
+    const typed = prompt(mode === "fresh"
+      ? `FRESH START for ${who}?\n\nDeleted: the V-Card / website (its links, sections, enquiries), custom domain, view counts, and the website's look.\nKept: everything the user filled in (name, firm, mobile, address, work, products, photos) — shown again, filled in, to change or keep — and login, plan, credits, wallet, payments.\n\nThe user must walk the set-up again (About you → … → Make) before a website is made. Nothing builds by itself, even a paid order.\n\nType ${who} to confirm:`
+      : `Clear the WEBSITE of ${who}?\n\nDeleted: the V-Card / website (its links, sections, enquiries), custom domain, view counts.\nKept: everything the user filled in — business details, products, reviews, posters, connections, CRM, orders — and login, plan, credits, wallet.\n\nType ${who} to confirm:`);
     if (!typed) return;
-    setBusy("clear");
-    const r = await fetch("/api/admin/reset", { method: "POST", headers: await adminHeaders(), body: JSON.stringify({ id, confirm: typed }) });
+    setBusy(mode === "fresh" ? "fresh" : "clear");
+    const r = await fetch("/api/admin/reset", { method: "POST", headers: await adminHeaders(), body: JSON.stringify({ id, confirm: typed, mode }) });
     const j = await r.json().catch(() => ({})); setBusy("");
     if (!r.ok && r.status !== 207) { alert(j.error || "Failed"); return; }
     const parts = Object.entries((j.cleared ?? {}) as Record<string, unknown>).map(([k, v]) => `${k}: ${v}`);
-    setNote(`${r.status === 207 ? "Partly cleared" : "Website cleared"} — ${parts.join(", ") || "nothing was there"}. The filled data stays; the website can be made again.`);
+    setNote(mode === "fresh"
+      ? `${r.status === 207 ? "Partly done" : "Fresh start ready"} — ${parts.join(", ") || "nothing was there"}. Next time the user opens the app, they review every detail (filled in) and then make the website.`
+      : `${r.status === 207 ? "Partly cleared" : "Website cleared"} — ${parts.join(", ") || "nothing was there"}. The filled data stays; the website can be made again.`);
     void load();
   }
   /** Demo account on / off: the app shows this login a "Reset demo" pill that wipes everything back to fresh. */
@@ -162,7 +166,8 @@ export default function AdminUserProfile() {
         <button onClick={() => suspend(!suspended)} disabled={busy === "susp" || !cards.length} className="rounded-lg border border-border px-3 py-2 text-sm disabled:opacity-40">{suspended ? "Reinstate" : "Suspend"}</button>
         <button onClick={toggleOfficial} disabled={busy === "official"} className={`rounded-lg border px-3 py-2 text-sm disabled:opacity-40 ${data.auth.is_official ? "border-brand bg-brand-soft text-brand-ink" : "border-border"}`} title="Shubhora's own company account: its Shubhora website introduces itself as Shubhora, not as a partner.">{data.auth.is_official ? "✓ Shubhora Official" : "Mark Shubhora Official"}</button>
         <button onClick={toggleDemo} disabled={busy === "demo"} className={`rounded-lg border px-3 py-2 text-sm disabled:opacity-40 ${data.auth.is_demo ? "border-danger/40 bg-danger/10 text-danger" : "border-border"}`} title="A demo account gets a Reset button in the app that wipes it back to fresh">{busy === "demo" ? "…" : data.auth.is_demo ? "🧹 Demo account: ON" : "Mark as demo"}</button>
-        <button onClick={clearData} disabled={busy === "clear"} className="rounded-lg border border-danger/40 px-3 py-2 text-sm text-danger disabled:opacity-40" title="Delete only the website — the user's filled data stays">{busy === "clear" ? "Clearing…" : "Clear website"}</button>
+        <button onClick={() => void clearData("fresh")} disabled={busy === "fresh"} className="rounded-lg border border-danger/40 bg-danger/5 px-3 py-2 text-sm font-semibold text-danger disabled:opacity-40" title="Delete the website and its look; the user reviews every filled detail from the first set-up screen before a new website is made">{busy === "fresh" ? "Clearing…" : "Fresh start"}</button>
+        <button onClick={() => void clearData("site")} disabled={busy === "clear"} className="rounded-lg border border-danger/40 px-3 py-2 text-sm text-danger disabled:opacity-40" title="Delete only the website — the user's filled data stays">{busy === "clear" ? "Clearing…" : "Clear website"}</button>
         <button onClick={loginAs} disabled={busy === "login"} className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"><KeyRound className="h-4 w-4" />{busy === "login" ? "…" : "Login as this user"}</button>
       </div>
 

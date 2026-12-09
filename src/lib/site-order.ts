@@ -57,6 +57,9 @@ export type OrderState = {
   /** The website is delivered and its owner has not picked (or confirmed) one of the six designs yet: the app opens on the choose screen
    *  until they do (owner, 14 Nov 2026: "app band karke khola to wahi page kyon nahi khula?"). Only for websites made by an order. */
   chooseDesign: boolean;
+  /** Paid, no website, and a Super Admin "Fresh start" the owner has not reviewed yet (lib/fresh-start.ts): nothing builds — the app sends
+   *  them through the set-up walk first. */
+  review?: boolean;
   /** The last payment for the package, for the receipt. */
   receipt: { amount: number; paymentId: string; paidAt: string; label: string } | null;
 };

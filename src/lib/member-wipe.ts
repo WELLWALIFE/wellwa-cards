@@ -8,6 +8,7 @@
 // The account is stamped data_cleared_at so the owner's phone drops its own copies of the old answers.
 import { SUPA_URL } from "@/lib/admin-guard";
 import { forgetJob } from "@/lib/card-jobs";
+import { loadSavedFacts, saveFacts } from "@/lib/card-inputs";
 
 // [table, owner column] — in an order where nothing is still pointed at when it goes (cards cascade their own rows).
 const TABLES: [string, string][] = [
@@ -97,10 +98,31 @@ export async function wipeMemberWebsite(id: string, h: Record<string, string>, u
     else if (r.status !== 404) cleared.card_events = `failed ${r.status}`;
   }
   {
-    const md = { ...(userMetadata ?? {}), site_cleared_at: new Date().toISOString() };
+    // site_fresh_at off: a plain clear is not a Fresh start (freshStartMember stamps it again right after this).
+    const md = { ...(userMetadata ?? {}), site_cleared_at: new Date().toISOString(), site_fresh_at: null };
     const r = await fetch(`${SUPA_URL}/auth/v1/admin/users/${id}`, { method: "PUT", headers: h, body: JSON.stringify({ user_metadata: md }) });
     if (!r.ok) cleared.site_stamp = `failed ${r.status}`;
   }
   const failed = Object.entries(cleared).filter(([, v]) => typeof v === "string" && v.startsWith("failed"));
   return { ok: failed.length === 0, cleared };
+}
+
+// Fresh start (owner, 9 Dec 2026 — lib/fresh-start.ts): the website goes (wipeMemberWebsite), and so does what would make the SAME website
+// again — the look picked before the build (facts.style) and the pointer to the old card. Every hand-filled answer stays (name, firm,
+// mobile, address, work, products, photos): the owner walks the set-up with them filled in and changes what they want. Stamped
+// site_fresh_at with site_review_at / setup_pos / finish_pos taken off, so the walk starts at its first screen and nothing builds until
+// it has been walked to the end.
+export async function freshStartMember(id: string, h: Record<string, string>, userMetadata: Record<string, unknown> | undefined): Promise<{ ok: boolean; cleared: Record<string, number | string> }> {
+  const { ok, cleared } = await wipeMemberWebsite(id, h, userMetadata);
+  try {
+    const saved = await loadSavedFacts(id);
+    if (saved.profileId && (saved.facts.style || saved.facts.primaryCardId)) {
+      const { style: _s, ...rest } = saved.facts; void _s;
+      if (await saveFacts(id, saved.profileId, { ...rest, primaryCardId: "" })) cleared.design = "reset";
+      else cleared.design = "failed";
+    }
+  } catch { cleared.design = "failed"; }
+  const r = await fetch(`${SUPA_URL}/auth/v1/admin/users/${id}`, { method: "PUT", headers: h, body: JSON.stringify({ user_metadata: { site_fresh_at: new Date().toISOString(), site_review_at: null, setup_pos: null, finish_pos: null } }) });
+  if (!r.ok) cleared.fresh_stamp = `failed ${r.status}`;
+  return { ok: ok && r.ok && cleared.design !== "failed", cleared };
 }

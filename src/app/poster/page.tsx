@@ -9,6 +9,7 @@ import { BusinessStrip } from "@/components/poster/business-strip";
 import { ShareLinks } from "@/components/poster/share-links";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { isScreenKey, screenHref } from "@/lib/setup-steps";
+import { freshPending } from "@/lib/fresh-start";
 import type { OrderState } from "@/lib/site-order";
 import { api, isLoggedIn, currentProfileId, setCurrentProfileId, captureRef, PERSONAS, type Profile, type Poster, type Quota } from "@/lib/poster-client";
 import { PosterCard } from "@/components/poster/poster-card";
@@ -156,6 +157,13 @@ export default function TodayPage() {
           if (o.data.chooseDesign && !chose) { router.replace("/poster/site/choose"); return; }
           // Ordered and not paid: the order page (thank you + Pay) every time, until it is paid.
           if (st === "pay" && !o.data.hasCard) { router.replace("/poster/site/order"); return; }
+          // Super Admin's Fresh start, not walked yet (lib/fresh-start.ts): the set-up walk opens, every answer filled in — once per visit,
+          // so Back still reaches the home screen; nothing can build until the walk is done.
+          if (!o.data.hasCard) {
+            let freshSeen = false; try { freshSeen = sessionStorage.getItem("shubhora.fresh-seen") === "1"; } catch { /* */ }
+            const fmd = freshSeen ? null : ((await getBrowserSupabase()?.auth.getUser().catch(() => null))?.data.user?.user_metadata ?? null) as Record<string, unknown> | null;
+            if (fmd && freshPending(fmd)) { try { sessionStorage.setItem("shubhora.fresh-seen", "1"); } catch { /* */ } router.replace("/poster/card/build?make=1"); return; }
+          }
           if ((st === "queued" || st === "building" || st === "waiting") && !seen) { router.replace("/poster/site/order"); return; }
           // Nothing ordered and no card yet: the set-up was left half way — it opens on the screen it was left on (the account remembers
           // it as setup_pos), once per visit, so "Later" or Back still reaches the home screen (owner, 14 Nov 2026: "beech me ruk jaye

@@ -38,7 +38,8 @@ export default function SiteOrderPage() {
       }
       if (r?.ok) {
         const st = r.data;
-        if (st.stage === "none") { router.replace("/poster/card/build?make=1"); return; }
+        // "none", or a Fresh start not walked yet (lib/fresh-start.ts): the build page, which opens the set-up walk.
+        if (st.stage === "none" || st.review) { router.replace("/poster/card/build?make=1"); return; }
         setO(st);
         try { sessionStorage.setItem("shubhora.order-seen", "1"); } catch { /* */ }
         if (st.stage === "queued" || st.stage === "building" || st.premiumPending) timer = setTimeout(load, 15_000);
