@@ -17,6 +17,8 @@ import { applyPackage } from "@/lib/site-order-server";
 import { newPayCode, PAY_MAX_PAISE, PAY_MIN_PAISE, requestTitle, rupeesOf, type PaymentRequest, type PayKind, type PayTier } from "@/lib/payments";
 import { SINGLE_SERVICES, isServiceKey, type ServiceKey } from "@/lib/single-services";
 import { forgetServiceDates } from "@/lib/single-services-server";
+import { isGbpRequest } from "@/lib/gbp-order";
+import { gbpOrderPaid } from "@/lib/gbp-order-server";
 
 // Every column: `service` exists only after migration 0101, and a named list would break every pay link until it ran.
 const COLS = "*";
@@ -113,6 +115,10 @@ export async function settleRequest(req: PaymentRequest, p: { paymentId: string;
     const rpc = await restAsService<{ ok?: boolean }>("rpc/apply_service", { method: "POST", body: JSON.stringify({ p_user: req.owner_id, p_service: req.service, p_months: req.months, p_ref: p.paymentId, p_amount: p.amount }) });
     if (!rpc.ok) return { ok: false, error: `Paid, but the service could not be switched on (${rpc.status}). Shubhora will set it by hand.` };
     forgetServiceDates(req.owner_id);
+  } else if (isGbpRequest(req)) {
+    // "Make my Google Profile" (9 Dec 2026): the order goes to Super Admin → Leads; the team makes it. A lost lead is not a lost
+    // payment: the paid request stays in Payments either way.
+    await gbpOrderPaid(req, p).catch((e) => console.error("gbp order lead", e instanceof Error ? e.message : e));
   } else if (req.kind === "advance") {
     const led = await restAsService("advance_ledger", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ owner_id: req.owner_id, delta_paise: p.amount, reason: what, ref: p.paymentId }) });
     if (!led.ok && led.status !== 409) return { ok: false, error: `Paid, but the advance could not be recorded (${led.status}). Shubhora will set it by hand.` };
@@ -121,7 +127,7 @@ export async function settleRequest(req: PaymentRequest, p: { paymentId: string;
   await franchiseEarning(req.owner_id, { paise: p.amount, ref: p.paymentId, what: `${req.kind}:${what}` });
   await notify(req.owner_id, "payment", {
     title: "Payment received", body: pkg ? `Thank you. ${rupeesOf(p.amount)} — ${what}. Your website will be delivered within 24 to 48 hours of your order.` : `Thank you. ${rupeesOf(p.amount)} — ${what}.`, path: pkg ? "/poster/site/order" : "/poster/plan", ref: p.paymentId,
-    whatsappText: `*Payment received — ${rupeesOf(p.amount)}* ✅\n${what}\n\n${pkg ? "धन्यवाद! आपकी website order के 24 से 48 घंटे के अंदर deliver होगी। Live होते ही WhatsApp पर बताएँगे।" : req.kind === "plan" || req.kind === "service" ? "आपका plan चालू हो गया है।" : req.kind === "advance" ? "रकम आपके account में advance की तरह जमा है — plan लेते समय इसी से कटेगी।" : "Shubhora team को खबर मिल गई है।"}`,
+    whatsappText: `*Payment received — ${rupeesOf(p.amount)}* ✅\n${what}\n\n${isGbpRequest(req) ? "धन्यवाद! Shubhora team आपकी Google profile बनाने के लिए जल्द call करेगी। Google की verification (video / code) आपको खुद करनी होगी — क्या करना है, हम बताएँगे।" : pkg ? "धन्यवाद! आपकी website order के 24 से 48 घंटे के अंदर deliver होगी। Live होते ही WhatsApp पर बताएँगे।" : req.kind === "plan" || req.kind === "service" ? "आपका plan चालू हो गया है।" : req.kind === "advance" ? "रकम आपके account में advance की तरह जमा है — plan लेते समय इसी से कटेगी।" : "Shubhora team को खबर मिल गई है।"}`,
   }).catch(() => undefined);
   return { ok: true, replayed: false, applied: req.kind };
 }

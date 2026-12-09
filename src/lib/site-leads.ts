@@ -5,7 +5,7 @@ import { getAdminSupabase } from "@/lib/supabase/admin";
 import { restAsService } from "@/lib/poster-server";
 import { notify } from "@/lib/notify";
 
-export type SiteLead = { source: "website-contact" | "google-check"; name: string; phone?: string; email?: string; message?: string; card?: string };
+export type SiteLead = { source: "website-contact" | "google-check" | "gbp-order"; name: string; phone?: string; email?: string; message?: string; card?: string };
 
 export async function saveSiteLead(l: SiteLead): Promise<boolean> {
   const admin = getAdminSupabase();
@@ -19,9 +19,9 @@ export async function saveSiteLead(l: SiteLead): Promise<boolean> {
   // admin's own notification settings allow; a tap opens Admin → Leads.
   try {
     const admins = (await restAsService<{ id: string }[]>("admin_users?franchise_id=is.null&active=is.true&select=id&limit=20")).data;
-    const from = l.source === "google-check" ? "Google check" : "Website form";
+    const from = l.source === "google-check" ? "Google check" : l.source === "gbp-order" ? "PAID ₹499 — make a Google profile" : "Website form";
     await Promise.all((Array.isArray(admins) ? admins : []).map((a) => notify(a.id, "new_lead", {
-      title: `New website lead: ${l.name}`.slice(0, 80), body: `${from} · ${l.phone || l.email || ""}${l.card ? ` · also in ${l.card}` : ""}`.slice(0, 160),
+      title: (l.source === "gbp-order" ? `Google profile order: ${l.name}` : `New website lead: ${l.name}`).slice(0, 80), body: `${from} · ${l.phone || l.email || ""}${l.card ? ` · also in ${l.card}` : ""}`.slice(0, 160),
       path: "/admin/leads", ref: `site-lead:${l.source}:${l.phone || l.email}:${(l.message ?? "").slice(0, 40)}`.slice(0, 120),
     }).catch(() => undefined)));
   } catch { /* a lead is never lost to a failed alert */ }

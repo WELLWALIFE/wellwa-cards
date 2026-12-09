@@ -14,6 +14,7 @@ import { GoogleProfileEdit } from "@/components/poster/google-profile-edit";
 import { GoogleHowItWorks } from "@/components/poster/google-how";
 import { AutomationList, needsReconnect, type PostRow } from "@/components/poster/automations";
 import { Sec, History } from "@/components/poster/channel-parts";
+import { GbpOrderBox } from "@/components/poster/gbp-order-box";
 
 type Loc = { name: string; title: string; address: string; phone: string; maps: string };
 type Ins = { days?: number; impressions?: number; website?: number; calls?: number; directions?: number; series?: { day: string; impressions: number }[]; replies?: { of: number; answered: number } };
@@ -112,7 +113,7 @@ export function GooglePanel({ onReviews }: { onReviews?: () => void }) {
             {/* Until Google finishes verifying the app (applied, Nov 2026) its sign-in shows a warning first: say what to tap. */}
             <p className="rounded-lg bg-surface2 px-3 py-2 text-left text-[11px] text-muted">{T("If Google shows “Google hasn't verified this app”, tap Advanced → Go to Shubhora. It is Shubhora's own app; Google's check of it is in progress.", "अगर Google “Google hasn't verified this app” दिखाए, तो Advanced → Go to Shubhora दबाएँ। ये Shubhora का अपना app है; Google की जाँच चल रही है।")}</p>
             {!s.configured && <p className="rounded-lg bg-lead/10 px-3 py-2 text-[11px] text-lead">{"The platform's Google setup is pending (admin adds the Google Cloud client). Until then you can use your own client under Advanced."}</p>}
-            <a href="https://business.google.com/" target="_blank" rel="noreferrer" className="block text-xs text-brand-ink">{T("No Google Business Profile yet? Create one free", "Google Business Profile नहीं है? Free में बनाएँ")} ↗</a>
+            <GbpOrderBox hi={hi} />
             <a href="/google-check" target="_blank" rel="noreferrer" className="block text-xs text-brand-ink">{T("See how your shop looks on Google now (free check)", "देखें Google पर आपकी दुकान अभी कैसी दिखती है (free जाँच)")} ↗</a>
           </div>
           <details open={adv} onToggle={(e) => setAdv((e.target as HTMLDetailsElement).open)} className="rounded-lg border border-dashed border-border px-3 py-2 text-xs">
