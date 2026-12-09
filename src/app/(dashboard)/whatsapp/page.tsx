@@ -17,6 +17,8 @@ const waFetch = async (url: string, init?: RequestInit) => fetch(url, { ...init,
 type Mode = "mobile" | "api";
 type Status = {
   state: string; me?: { id: string; name: string } | null; aiConfigured: boolean; enabled: boolean; aiActive?: boolean;
+  /** Linked, but customers' messages could not be decrypted for a day: the number must be linked again. */
+  linkBroken?: boolean;
   /** "Link with phone number": the number a code was asked for, and the code once WhatsApp gave it. */
   pairPhone?: string | null; pairCode?: string | null;
 };
@@ -173,6 +175,13 @@ function MobileMode({ free = false }: { free?: boolean }) {
               <span className="h-2.5 w-2.5 rounded-full bg-good animate-pulse" /> Connected
             </div>
             <p className="text-sm text-muted">Linked: <span className="mono text-ink">{status.me?.id?.split(":")[0]}</span></p>
+            {status.linkBroken && (
+              <div role="alert" className="rounded-lg border border-danger/40 bg-danger/5 p-3 text-xs leading-relaxed">
+                <p className="font-semibold text-danger">⚠️ Customers&apos; messages cannot be read</p>
+                <p className="mt-1 text-ink">The link with WhatsApp has gone bad: messages arrive, but this device cannot open them, so the AI cannot reply. Press <b>Unlink</b> below, then scan the new QR with this phone. Your chats and settings stay.</p>
+                <p className="mt-1 text-muted">WhatsApp का जुड़ाव ख़राब हो गया है — नीचे <b>Unlink</b> दबाएँ, फिर नया QR scan करें।</p>
+              </div>
+            )}
             <BusinessNumber linked={status.me?.id?.split(":")[0] ?? ""} onUnlinkFor={async () => { await logout(); }} />
             <p className="text-xs">AI replies: {status.aiActive === false
               ? <span className="text-muted">off — comes with the Standard plan</span>

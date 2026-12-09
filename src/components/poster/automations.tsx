@@ -12,7 +12,8 @@ import { invalidateSocialAccounts } from "@/components/poster/social-connect";
 export type Acct = { id: string; provider: "facebook" | "instagram" | "whatsapp"; name: string; username?: string; status: string; is_active: boolean; auto_post: boolean; auto_reply: boolean; plan_on?: boolean };
 export type PostRow = { id: string; provider: string; status: string; error: string | null; created_at: string };
 type Google = { connected: boolean; status: string; title: string; auto_post: boolean; auto_reply: boolean; last_error: string };
-type Wa = { linked: boolean; aiPlan: boolean; ai: boolean } | null;   // null: the WhatsApp service did not answer
+/** broken: linked, but customers' messages could not be read for a day (bridge `linkBroken`) — the number must be linked again. */
+type Wa = { linked: boolean; aiPlan: boolean; ai: boolean; broken?: boolean } | null;   // null: the WhatsApp service did not answer
 type Prefs = { festival_wishes: boolean; review_ask: boolean };
 export type Channels = {
   accounts: Acct[]; plan: string; trial: { free: boolean; active: boolean; until: string | null } | null;
@@ -38,12 +39,12 @@ export function useChannels(opts: { wa?: boolean; prefs?: boolean; skip?: boolea
         api<Partial<Google>>("/api/google/status", { fresh }),
         api<{ posts?: PostRow[] }>("/api/social/history", { fresh }),
         wantWa ? (async (): Promise<Wa> => {
-          const s = await api<{ state?: string; aiActive?: boolean; error?: string }>("/api/wa/status", { fresh }).catch(() => null);
+          const s = await api<{ state?: string; aiActive?: boolean; linkBroken?: boolean; error?: string }>("/api/wa/status", { fresh }).catch(() => null);
           if (!s) return null;
           if (s.status === 402) return { linked: false, aiPlan: false, ai: false };
           const linked = s.ok && s.data.state === "connected";
           const cfg = linked ? await api<{ enabled?: boolean }>("/api/wa/config", { fresh }).catch(() => null) : null;
-          return { linked, aiPlan: s.data.aiActive !== false, ai: linked && !!cfg?.ok && waAiOn(cfg.data) };
+          return { linked, aiPlan: s.data.aiActive !== false, ai: linked && !!cfg?.ok && waAiOn(cfg.data), broken: linked && s.data.linkBroken === true };
         })() : Promise.resolve(null),
         wantPrefs ? api<{ prefs?: Prefs }>("/api/crm/customers", { fresh }).catch(() => null) : Promise.resolve(null),
       ]);
@@ -258,6 +259,8 @@ export function issuesOf(c: Channels, hi: boolean): Issue[] {
     const last = c.posts.find((x) => x.provider === p);
     if (last && last.status !== "ok" && new Date(last.created_at).getTime() > recent) out.push({ key: `fail-${p}`, text: T(`The last ${name[p]} post did not go${last.error ? `: ${last.error.slice(0, 90)}` : "."}`, `पिछला ${name[p]} post नहीं गया${last.error ? `: ${last.error.slice(0, 90)}` : "।"}`), href: `/poster/social?tab=${p}`, act: T("See", "देखें") });
   }
+  // Linked, but no customer message could be read for a day (9 Dec 2026: a number showed Connected while the AI saw nothing).
+  if (c.wa?.broken) out.push({ key: "wa-broken", text: T("WhatsApp is linked, but customers' messages cannot be read — the AI cannot reply. Unlink and link it again.", "WhatsApp जुड़ा दिखता है, पर customers के message पढ़े नहीं जा रहे — AI जवाब नहीं दे पा रहा। Unlink करके दोबारा जोड़ें।"), href: "/poster/leads?tab=wa", act: T("Link again", "दोबारा जोड़ें") });
   const st = active(c, "whatsapp");
   if (st?.auto_post && c.wa && !c.wa.linked) out.push({ key: "wa-unlinked", text: T("Daily Status is on, but WhatsApp is not linked — nothing can go.", "रोज़ का Status चालू है, पर WhatsApp जुड़ा नहीं — कुछ नहीं जाएगा।"), href: "/poster/leads?tab=wa", act: T("Link", "जोड़ें") });
   return out;

@@ -2000,6 +2000,60 @@ async function currentWaVersion(force = false) {
  *  refused number is not knocked on every two seconds all day. */
 let refused405 = 0;
 
+/* ---------------- link health: can this linked device still READ customers' messages? ----------------
+ * 9 Dec 2026 (owner: "whats app auto reply kyo nahi kar raha"): a number stayed "Connected" for days while every customer message
+ * failed to decrypt ("Bad MAC" / "Failed to decrypt message with any known session" from libsignal) — the bot never saw a single
+ * message, so it never replied, and nothing on any screen said so. The cure is to link the number again. Here: every failed
+ * decrypt and every customer message that WAS read are noted (kept in link-health.json across restarts); /status says
+ * `linkBroken` when the last 24 h had several failures and not one readable customer message, and the app asks for a relink. */
+const HEALTH_FILE = path.join(DATA_DIR, "link-health.json");
+const HEALTH_WINDOW = 24 * 3600_000;
+const HEALTH_MIN_FAILS = 5;
+let linkHealth = (() => {
+  try {
+    const h = JSON.parse(readFileSync(HEALTH_FILE, "utf8"));
+    return { fails: Array.isArray(h.fails) ? h.fails.filter(Number.isFinite) : [], readAt: Number(h.readAt) || 0 };
+  } catch { return { fails: [], readAt: 0 }; }
+})();
+let healthSaveTimer = null;
+function saveHealthSoon() {
+  if (healthSaveTimer) return;
+  healthSaveTimer = setTimeout(() => {
+    healthSaveTimer = null;
+    try { writeFileSync(HEALTH_FILE, JSON.stringify(linkHealth)); } catch { /* not fatal */ }
+  }, 5000);
+  healthSaveTimer.unref?.();
+}
+function noteDecryptFail() {
+  const now = Date.now();
+  const last = linkHealth.fails[linkHealth.fails.length - 1] ?? 0;
+  if (now - last < 1500) return;   // one failed message can print several lines and arrive as a stub too: count it once
+  linkHealth.fails = [...linkHealth.fails.filter((t) => now - t < HEALTH_WINDOW), now].slice(-200);
+  saveHealthSoon();
+}
+function noteCustomerRead() {
+  const now = Date.now();
+  if (now - linkHealth.readAt < 60_000) return;
+  linkHealth.readAt = now;
+  saveHealthSoon();
+}
+/** A new link (QR / code / logout) starts with a clean record. */
+function resetHealth() { linkHealth = { fails: [], readAt: 0 }; saveHealthSoon(); }
+function healthNow() {
+  const now = Date.now();
+  const fails24h = linkHealth.fails.filter((t) => now - t < HEALTH_WINDOW).length;
+  const readRecently = linkHealth.readAt > 0 && now - linkHealth.readAt < HEALTH_WINDOW;
+  return { linkBroken: state === "connected" && fails24h >= HEALTH_MIN_FAILS && !readRecently, decryptFails24h: fails24h, lastCustomerReadAt: linkHealth.readAt || null };
+}
+// libsignal reports a message it could not decrypt only on the console (once per message).
+{
+  const consoleError = console.error.bind(console);
+  console.error = (...args) => {
+    try { if (typeof args[0] === "string" && args[0].startsWith("Failed to decrypt message with any known session")) noteDecryptFail(); } catch { /* never break logging */ }
+    consoleError(...args);
+  };
+}
+
 async function startWhatsApp() {
   const gen = ++sockGen;
   const version = await currentWaVersion(refused405 > 0 && refused405 % 5 === 0);
@@ -2026,6 +2080,16 @@ async function startWhatsApp() {
   });
 
   sock.ev.on("creds.update", saveCreds);
+  // Link health (see noteDecryptFail): a customer message that arrived as an undecryptable stub, or one that was read.
+  sock.ev.on("messages.upsert", ({ messages }) => {
+    if (gen !== sockGen) return;
+    for (const m of messages ?? []) {
+      const jid = m.key?.remoteJid ?? "";
+      if (m.key?.fromMe || !jid || jid.endsWith("@g.us") || jid === "status@broadcast" || jid.endsWith("@newsletter")) continue;
+      if (m.message) noteCustomerRead();
+      else if (m.messageStubType === 2) noteDecryptFail();   // WAMessageStubType.CIPHERTEXT: WhatsApp could not decrypt it
+    }
+  });
 
   const thisSock = sock;
   // The socket is talking to WhatsApp — the moment it can ask for a link code (once per socket).
@@ -2041,6 +2105,7 @@ async function startWhatsApp() {
     const { connection, lastDisconnect, qr } = u;
     if (qr) {
       refused405 = 0;
+      if (linkHealth.fails.length || linkHealth.readAt) resetHealth();   // a new link is about to be made
       lastQr = qr; state = "awaiting_qr";
       askCode();
     }
@@ -2061,6 +2126,7 @@ async function startWhatsApp() {
       if (pair.phone) pair = { phone: null, code: null, error: null, asked: false, at: 0 };
       if (code === DisconnectReason.loggedOut) {
         console.log("[wa] logged out — clearing auth");
+        resetHealth();
         try { rmSync(authDir, { recursive: true, force: true }); } catch {}
         reconnectLater(1500);
       } else {
@@ -2615,7 +2681,7 @@ const server = createServer(async (req, res) => {
   try {
     if (req.method === "GET" && url.pathname === "/status") {
       return json(res, 200, { state, me, aiConfigured: !!GEMINI_KEY, enabled: config.enabled, tenantId: TENANT_ID, planActive: planActive(), aiActive: aiActive(),
-        pairPhone: pair.phone, pairCode: pair.code, pairError: pair.error });
+        ...healthNow(), pairPhone: pair.phone, pairCode: pair.code, pairError: pair.error });
     }
     if (req.method === "POST" && url.pathname === "/pair") {
       // {phone} → the 8-letter code to type in WhatsApp on that phone. {cancel:true} → back to the QR.
@@ -2877,6 +2943,7 @@ const server = createServer(async (req, res) => {
       sockGen += 1; // this socket's own "logged out" close must not start a second socket beside the one below
       try { await sock?.logout(); } catch {}
       try { rmSync(path.join(DATA_DIR, "auth"), { recursive: true, force: true }); } catch {}
+      resetHealth();
       state = "disconnected"; me = null; lastQr = null;
       reconnectLater(1000);
       return json(res, 200, { ok: true });
