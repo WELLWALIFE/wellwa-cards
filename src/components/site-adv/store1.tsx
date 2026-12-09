@@ -48,8 +48,8 @@ const sideRight = (focus?: string, textSide?: string) => {
 };
 
 /** A photo box of a fixed shape; no photo -> a soft tile with the first letter. */
-function Pic({ src, alt = "", ratio, eager = false, sizes, name = "", slot }: { src?: string; alt?: string; ratio: string; eager?: boolean; sizes?: string; name?: string; /** The photo's slot name (site-slots.ts). */ slot?: string }) {
-  return <div className="s1-pic" style={{ aspectRatio: ratio }}>{src ? <Photo src={src} alt={alt} eager={eager} sizes={sizes} slot={slot} /> : <span className="s1-noimg" data-slot={slot}>{Array.from(name)[0] ?? ""}</span>}</div>;
+function Pic({ src, alt = "", ratio, eager = false, sizes, name = "", slot, focus }: { src?: string; alt?: string; ratio: string; eager?: boolean; sizes?: string; name?: string; /** The photo's slot name (site-slots.ts). */ slot?: string; /** Which part of the photo stays in view (CSS object-position). */ focus?: string }) {
+  return <div className="s1-pic" style={{ aspectRatio: ratio, ...(focus ? { ["--focus" as string]: focus } : {}) }}>{src ? <Photo src={src} alt={alt} eager={eager} sizes={sizes} slot={slot} /> : <span className="s1-noimg" data-slot={slot}>{Array.from(name)[0] ?? ""}</span>}</div>;
 }
 
 function useStore(props: Props) {
@@ -171,9 +171,11 @@ function Home({ s }: { s: S }) {
     // none keeps the text on the left. It used to alternate left / right by slide number, whatever the photo showed.
     const h0 = card.site?.hero;
     const own = (card.site?.hero?.slides ?? []).filter((sl) => sl && sl.headline).slice(0, 3);
-    if (own.length) return own.map((sl) => { const img = sl.imageUrl || c.hm.photo?.src; const main = !!img && img === h0?.imageUrl; return { img, title: sl.headline, sub: sl.sub ?? "", right: sideRight(sl.focus ?? (main ? h0?.focus : undefined), main ? h0?.textSide : undefined) }; });
+    // Each banner's "which part to keep" (Edit -> Home banner; site.hero.slides[i].focus) crops its photo too: the store drew every banner
+    // at the default 50% 22% whatever was picked (found on the demo shop, 9 Dec 2026). The same rule as hero-slides.tsx.
+    if (own.length) return own.map((sl) => { const img = sl.imageUrl || c.hm.photo?.src; const main = !!img && img === h0?.imageUrl; const cover = !!img && img === c.hm.photo?.src; const focus = (sl.focusOwn && sl.focus) || (cover ? c.hm.photo?.focus : undefined) || sl.focus || (main ? h0?.focus : undefined); return { img, title: sl.headline, sub: sl.sub ?? "", focus, right: sideRight(focus, main && !sl.focusOwn ? h0?.textSide : undefined) }; });
     const pool = [c.hm.photo?.src, ...c.gallery.map((g) => g.url), ...c.photos].filter((u): u is string => !!u).filter((u, i, a) => a.indexOf(u) === i);
-    const out: { img?: string; title: string; sub: string; right?: boolean }[] = [{ img: pool[0], title: c.hm.headline, sub: c.hm.sub, right: sideRight(h0?.focus, h0?.textSide) }];
+    const out: { img?: string; title: string; sub: string; right?: boolean; focus?: string }[] = [{ img: pool[0], title: c.hm.headline, sub: c.hm.sub, focus: pool[0] === c.hm.photo?.src ? c.hm.photo?.focus : undefined, right: sideRight(h0?.focus, h0?.textSide) }];
     const cats = [...new Set(shop.map((i) => i.item.category ?? i.item.name))];
     if (pool[1] && cats[0]) out.push({ img: pool[1], title: cats[0], sub: x.ui("Explore the collection", "कलेक्शन देखें") });
     if (pool[2] && cats[1]) out.push({ img: pool[2], title: cats[1], sub: x.ui("New this season", "इस सीज़न में नया") });
@@ -245,7 +247,7 @@ function Home({ s }: { s: S }) {
         <div className="s1-hero-track" style={{ transform: `translateX(${-100 * slide}%)` }}>
           {slides.map((sl, i) => (
             <div className="s1-slide" key={i}>
-              <Pic src={sl.img} ratio="16/7" eager={i === 0} sizes="100vw" name={c.name} slot={`hero.${i + 1}.photo`} />
+              <Pic src={sl.img} ratio="16/7" eager={i === 0} sizes="100vw" name={c.name} slot={`hero.${i + 1}.photo`} focus={sl.focus} />
               <div className={`s1-slide-txt ${sl.right ? "r" : ""}`}><p className="s1-ey" data-slot={`hero.${i + 1}.kicker`}>{x.t(c.trade)}{c.city ? ` · ${x.t(c.city)}` : ""}</p><h1 className="s1-h1" data-slot={`hero.${i + 1}.title`}>{x.t(sl.title)}</h1>{sl.sub && <p data-slot={`hero.${i + 1}.sub`}>{x.t(sl.sub)}</p>}
                 <a className="s1-btn s1-btn-light" data-slot={`hero.${i + 1}.cta`} href={catHref} onClick={toCat}>{x.ui("Shop now", "अभी देखें")}</a></div>
             </div>

@@ -32,7 +32,7 @@ import { DomainConnect } from "@/components/domain-connect";
 import { usePlan } from "@/lib/plan";
 import { EmbedPane } from "@/components/poster/embed-pane";
 import { EditFocus } from "@/components/poster/edit-focus";
-import { PART_NAME, completeness, partFor, partState } from "@/lib/edit-status";
+import { PART_NAME, completeness, partFor, partState, youGap } from "@/lib/edit-status";
 import { editHref, partParam, rememberEdit } from "@/lib/edit-nav";
 import { useEditHistory } from "@/lib/use-edit-history";
 import { useLookEvents } from "@/lib/use-look-events";
@@ -485,6 +485,12 @@ export default function WebsiteEditPage() {
     touched.current.add("heroFocus");
     setHero(f ? { focus: f, focusOwn: true } : { focusOwn: false });
   };
+  // With sliding banners on (site.hero.slides with words), the website draws each banner's own words and never hero.headline / sub: the
+  // "Big line" boxes changed nothing on the page (found 9 Dec 2026 on the demo shop). They now write the FIRST banner's words, and
+  // hero.headline / sub with them (the page title, the card and a design without slides still read those).
+  const slides0 = site.hero?.slides ?? [];
+  const slideOn = slides0.length > 0 && slides0.some((sl) => sl && sl.headline);
+  const setTop = (patch: { headline?: string; sub?: string }) => slideOn ? setHero({ ...patch, slides: slides0.map((sl, k) => (k === 0 ? { ...sl, ...patch } : sl)) }) : setHero(patch);
   const setHero = (patch: Partial<Hero>) => { focus({ top: true }); set({ hero: { headline: "", sub: "", ...(site.hero ?? {}), ...patch }, ...(typeof patch.imageUrl === "string" ? { bannerUrl: patch.imageUrl || undefined } : {}) }); };
   const setHome = (patch: Partial<NonNullable<Card["site"]>["home"] & object>) => set({ home: { ...(site.home ?? {}), ...patch } });
 
@@ -1565,7 +1571,7 @@ export default function WebsiteEditPage() {
           const depth = siteDepth(card).filter((n) => !n.part || !comp.empty.includes(n.part));
           const toFix = comp.empty.length + todo.length + bare.length + depth.length;
           // The single most useful next step, said on the closed line (owner, 29 Nov 2026: "site score — agla kya bharna hai").
-          const next: { text: string; part?: string; blockId?: string } | null = comp.empty[0] ? { text: hi ? `${PART_NAME[comp.empty[0]]?.[1] ?? comp.empty[0]} खाली है` : `${PART_NAME[comp.empty[0]]?.[0] ?? comp.empty[0]} is empty`, part: comp.empty[0] }
+          const next: { text: string; part?: string; blockId?: string } | null = comp.empty[0] ? { text: comp.empty[0] === "you" && youGap(card) ? youGap(card)![hi ? 1 : 0] : hi ? `${PART_NAME[comp.empty[0]]?.[1] ?? comp.empty[0]} खाली है` : `${PART_NAME[comp.empty[0]]?.[0] ?? comp.empty[0]} is empty`, part: comp.empty[0] }
             : depth[0] ? { text: hi ? depth[0].hi : depth[0].en, part: depth[0].part }
             : todo[0] ? { text: hi ? todo[0].hi : todo[0].en, part: todo[0].part, blockId: todo[0].blockId }
             : null;
@@ -1587,7 +1593,7 @@ export default function WebsiteEditPage() {
               )}
               {healthOpen && toFix > 0 && (
                 <ul className="space-y-2 border-t border-border px-3.5 py-3">
-                  {comp.empty.map((k) => <li key={k} className="flex items-center gap-2 text-[13px]"><span className="min-w-0 flex-1"><span className="font-semibold">{LABEL[k]?.[0] ?? k}</span> is empty</span><button type="button" onClick={() => openPart(k)} className={FIX}>Fix</button></li>)}
+                  {comp.empty.map((k) => <li key={k} className="flex items-center gap-2 text-[13px]"><span className="min-w-0 flex-1">{k === "you" && youGap(card) ? <span className="font-semibold">{youGap(card)![hi ? 1 : 0]}</span> : <><span className="font-semibold">{LABEL[k]?.[0] ?? k}</span> is empty</>}</span><button type="button" onClick={() => openPart(k)} className={FIX}>Fix</button></li>)}
                   {bare.map((b) => <li key={b.id} className="flex items-center gap-2 text-[13px]"><span className="min-w-0 flex-1"><span className="font-semibold">{("title" in b && b.title?.trim()) || KIND_NAME[b.kind]}</span> has no photos — the website shows letters instead</span><button type="button" onClick={() => { if (b.kind === "product") openPart("products"); else sheetOpen("text", b.id); }} className={FIX}>Add photos</button></li>)}
                   {depth.map((n, j) => <li key={`d${j}`} className="flex items-start gap-2 text-[13px]"><span className="min-w-0 flex-1">{hi ? n.hi : n.en}</span>{n.part && <button type="button" onClick={() => openPart(n.part!)} className={FIX}>Fix</button>}</li>)}
                   {todo.map((n, j) => <li key={j} className="flex items-start gap-2 text-[13px]"><span className="min-w-0 flex-1"><span className="font-semibold">{n.page}:</span> {n.en}</span>{(n.blockId || n.part) && <button type="button" onClick={() => { if (n.blockId) sheetOpen("text", n.blockId); else if (n.part) openPart(n.part); }} className={FIX}>Fix</button>}</li>)}
@@ -1915,8 +1921,9 @@ export default function WebsiteEditPage() {
           <BannerKeep hi={hi} card={card} onKeep={keepBanner} onPhotos={() => openPart("photos")} />
           {/* One heading, its own boxes under it; one opens at a time (owner, 19 Nov 2026: "jo heading hai uski editing usi ke andar ho"). */}
           <Fold title={hi ? "बड़ी line और उसके नीचे के शब्द" : "Big line and the words under it"} open={foldIs("hero:0", true)} onToggle={() => foldTap("hero:0", true)}>
-          <label className="block"><span className="text-xs font-semibold text-muted">{hi ? "सबसे ऊपर की बड़ी लाइन" : "Big line at the top"}</span><input value={site.hero?.headline ?? ""} onChange={(e) => setHero({ headline: e.target.value })} placeholder={s.defaults.headline} maxLength={90} className={field} /></label>
-          <label className="block"><span className="text-xs font-semibold text-muted">{hi ? "बड़ी लाइन के नीचे 1–2 लाइन" : "One or two lines under the big line"}</span><textarea value={site.hero?.sub ?? ""} onChange={(e) => setHero({ sub: e.target.value })} placeholder={s.defaults.sub} rows={2} maxLength={240} className={field} /></label>
+          {slideOn && <p className="rounded-lg bg-brand-soft px-3 py-2 text-[12px] leading-snug text-ink">{hi ? "आपकी website पर बदलते banner चल रहे हैं — यह line पहले banner पर आती है। बाकी banner की lines नीचे “बदलते banner” में।" : "Your website shows sliding banners — this line is on the first banner. The other banners' lines are under “Sliding banners” below."}</p>}
+          <label className="block"><span className="text-xs font-semibold text-muted">{hi ? "सबसे ऊपर की बड़ी लाइन" : "Big line at the top"}</span><input value={slideOn ? slides0[0].headline : site.hero?.headline ?? ""} onChange={(e) => setTop({ headline: e.target.value })} placeholder={s.defaults.headline} maxLength={90} className={field} /></label>
+          <label className="block"><span className="text-xs font-semibold text-muted">{hi ? "बड़ी लाइन के नीचे 1–2 लाइन" : "One or two lines under the big line"}</span><textarea value={slideOn ? slides0[0].sub ?? "" : site.hero?.sub ?? ""} onChange={(e) => setTop({ sub: e.target.value })} placeholder={s.defaults.sub} rows={2} maxLength={240} className={field} /></label>
           <label className="block"><span className="text-xs font-semibold text-muted">{hi ? "WhatsApp बटन का टेक्स्ट" : "Words on the WhatsApp button"}</span><input value={site.hero?.ctaLabel ?? ""} onChange={(e) => setHero({ ctaLabel: e.target.value })} placeholder="WhatsApp" maxLength={30} className={field} /></label>
           <label className="flex items-center justify-between rounded-lg bg-surface2 px-3 py-2.5"><span className="text-sm font-medium">{hi ? "बड़ी लाइन के नीचे मेरी फ़ोटो + नाम" : "My photo + name under the big line"}</span><input type="checkbox" className="h-5 w-5" checked={!site.hideProfile} onChange={(e) => set({ hideProfile: !e.target.checked })} /></label>
           </Fold>

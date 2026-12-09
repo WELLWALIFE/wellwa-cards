@@ -28,6 +28,19 @@ export function partState(c: Card, key: string): PartState | undefined {
   }
 }
 
+/** What exactly is missing in "Name, number, photo", for the "to fix" lines: the part is empty when ANY of the three is, and it said
+ *  "Name, number, photo is empty" for an owner whose name and number were there and only the photo was not (demo shop, 9 Dec 2026). */
+export function youGap(c: Card): [string, string] | undefined {
+  const en: string[] = [], hi: string[] = [];
+  if (!c.name?.trim()) { en.push("your name"); hi.push("आपका नाम"); }
+  if (!link(c, ["phone", "whatsapp"])) { en.push("your number"); hi.push("आपका number"); }
+  if (!c.avatarUrl) { en.push("your photo"); hi.push("आपकी photo"); }
+  if (!en.length) return undefined;
+  const join = (xs: string[], and: string) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} ${and} ${xs[xs.length - 1]}` : xs[0]);
+  const e = join(en, "and"), h = join(hi, "और");
+  return [`${e[0].toUpperCase()}${e.slice(1)} ${en.length > 1 ? "are" : "is"} missing`, `${h} नहीं है`];
+}
+
 /** Blocks with a screen of their own that edits exactly that block; every other block opens the full editor right at it. */
 const BY_KIND: Partial<Record<Kind, string>> = {
   about: "about", product: "products", testimonials: "reviews", gallery: "photos", hours: "where", location: "where",

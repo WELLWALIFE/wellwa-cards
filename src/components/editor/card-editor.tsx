@@ -551,11 +551,14 @@ export function CardEditor({ id }: { id: string }) {
   /** ?only=pages — Website edit's "Text & pages": the pages and their sections only; the card's photo, name and shape are card things. */
   const [onlyPages, setOnlyPages] = useState(false);
   useEffect(() => { try { setOnlyPages(new URLSearchParams(window.location.search).get("only") === "pages"); } catch { /* ignore */ } }, []);
+  // Only once the real card has arrived: before that `card` is blankCard() with the SAME id ("Your Name / Good work, done properly"), so
+  // the window's id check let it through and Website edit showed that blank site for 2-3 s every time this screen opened (demo shop,
+  // 9 Dec 2026, FAQ → Edit).
   useEffect(() => {
-    if (!inside) return;
+    if (!inside || !loaded || loadErr) return;
     const t = setTimeout(() => toParent({ type: "embed-live", card, focus: { top: false } }), 250);
     return () => clearTimeout(t);
-  }, [inside, card]);
+  }, [inside, card, loaded, loadErr]);
   useEffect(() => { if (inside) toParent({ type: "embed-dirty", dirty: status === "changed" || status === "draft" || localSaveError }); }, [inside, status, localSaveError]);
   const saveRef = useRef<() => Promise<void>>(async () => undefined);
   useEffect(() => { saveRef.current = save; });

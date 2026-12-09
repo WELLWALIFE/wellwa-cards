@@ -17,7 +17,7 @@ function StylePic({ k }: { k: string }) {
     : k === "classic" ? { bg: "#f7f0e3", ink: "#5a1b2b", acc: "#b8902f", font: "italic 500 15px/1 Georgia, serif", pic: "#e3d4bb", line: "#c9b48f" }
     : { bg: "#ffffff", ink: "#30343a", acc: "#2f80ed", font: "400 14px/1 system-ui, sans-serif", pic: "#eef1f4", line: "#dde2e7" };
   return (
-    <span aria-hidden="true" className="block h-[68px] w-[92px] shrink-0 overflow-hidden rounded-lg border border-border" style={{ background: p.bg }}>
+    <span aria-hidden="true" className="block h-[68px] w-full max-w-[160px] shrink-0 overflow-hidden rounded-lg border border-border" style={{ background: p.bg }}>
       <span className="block px-2 pt-1.5" style={{ font: p.font, color: p.ink }}>Aa</span>
       <span className="mx-2 mt-1 block h-[3px] w-8 rounded" style={{ background: p.acc }} />
       <span className="mx-2 mt-1.5 flex gap-1"><span className="block h-5 w-9 rounded-sm" style={{ background: p.pic }} /><span className="block flex-1 space-y-1 pt-0.5"><span className="block h-[3px] rounded" style={{ background: p.line }} /><span className="block h-[3px] w-3/4 rounded" style={{ background: p.line }} /></span></span>
@@ -40,14 +40,14 @@ function Group<K extends string>({ label, choices, value, hi, disabled, onPick, 
           const on = value === c.key;
           return (
             <button key={c.key} type="button" role="radio" aria-checked={on} disabled={disabled} onClick={() => onPick(on ? undefined : c.key)}
-              className={`flex min-h-[56px] w-full items-center gap-3 rounded-2xl border-2 px-4 py-3 text-left transition disabled:opacity-60 ${on ? "border-brand bg-brand-soft" : "border-border bg-surface hover:border-brand/40"}`}>
+              className={`relative flex min-h-[56px] w-full gap-3 ${pic ? "flex-col items-start pr-11" : "items-center"} rounded-2xl border-2 px-4 py-3 text-left transition disabled:opacity-60 ${on ? "border-brand bg-brand-soft" : "border-border bg-surface hover:border-brand/40"}`}>
               {pic?.(c.key)}
               <span className="min-w-0 flex-1">
                 <span className="block break-words text-base font-bold leading-tight text-ink">{hi ? c.hi : c.en}</span>
                 <span className="mt-0.5 block break-words text-[15px] leading-snug text-muted">{hi ? c.hintHi : c.hintEn}</span>
                 {TONE_SAMPLE[c.key] && <span className="mt-1 block break-words text-[13px] italic leading-snug text-ink/80">{TONE_SAMPLE[c.key][hi ? 1 : 0]}</span>}
               </span>
-              <span aria-hidden="true" className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 ${on ? "border-brand bg-brand text-white" : "border-border text-transparent"}`}><Check className="h-4 w-4" /></span>
+              <span aria-hidden="true" className={`${pic ? "absolute right-3 top-3 " : ""}grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 ${on ? "border-brand bg-brand text-white" : "border-border text-transparent"}`}><Check className="h-4 w-4" /></span>
             </button>
           );
         })}
