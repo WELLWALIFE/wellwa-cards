@@ -122,7 +122,11 @@ export async function freshStartMember(id: string, h: Record<string, string>, us
       else cleared.design = "failed";
     }
   } catch { cleared.design = "failed"; }
-  const r = await fetch(`${SUPA_URL}/auth/v1/admin/users/${id}`, { method: "PUT", headers: h, body: JSON.stringify({ user_metadata: { site_fresh_at: new Date().toISOString(), site_review_at: null, setup_pos: null, finish_pos: null } }) });
+  // The firm's name and its trade go too (owner, 9 Dec 2026: "firm ka name aur category bhi hatani chahiye, fresh karne par"): the owner
+  // types / picks them again on "Your business". The address, city, map, about and the rest of the business stay.
+  const bizOld = userMetadata?.business && typeof userMetadata.business === "object" ? userMetadata.business as Record<string, unknown> : null;
+  const business = bizOld ? { ...bizOld, name: "", category: "", trade: "", categoryFromSite: null, nameFromSite: null } : undefined;
+  const r = await fetch(`${SUPA_URL}/auth/v1/admin/users/${id}`, { method: "PUT", headers: h, body: JSON.stringify({ user_metadata: { site_fresh_at: new Date().toISOString(), site_review_at: null, setup_pos: null, finish_pos: null, ...(business ? { business } : {}) } }) });
   if (!r.ok) cleared.fresh_stamp = `failed ${r.status}`;
   return { ok: ok && r.ok && cleared.design !== "failed", cleared };
 }

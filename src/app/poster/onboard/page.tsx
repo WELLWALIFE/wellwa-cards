@@ -415,6 +415,12 @@ function Onboard() {
       ]);
       const meta = (data.user?.user_metadata ?? {}) as { display_name?: string; full_name?: string; phone?: string; photo_url?: string; contact_email?: string; business?: Business; whatsapp?: string; home_city?: string; you_done_at?: string; also_shubhora?: boolean | null; primaryCardId?: string; associate_id?: string };
       setUid(data.user?.id ?? "");
+      // A Fresh start not walked yet (lib/fresh-start.ts, owner 9 Dec 2026: "firm ka name aur category bhi hatani chahiye"): the firm's name
+      // and trade start empty — not taken back from the old poster profile, nor filled by the website read on the next screen; the owner
+      // types / picks them. Marked as the owner's own so nothing guesses over them.
+      const freshWalk = freshPending(meta as Record<string, unknown>);
+      if (freshWalk && !meta.business?.name) touched.current.add("name");
+      if (freshWalk && !meta.business?.category) touched.current.add("category");
       // Only ever a "yes" from here: this read can be older than the partner ID the first look at the account is writing.
       if (typeof meta.associate_id === "string" && meta.associate_id) markPartner();
       // Cleared by Super Admin since this phone last looked: the draft kept here is from before, and goes.
@@ -447,13 +453,13 @@ function Onboard() {
       // with an email or Google and typed a number later can still correct it.
       setPhoneLocked(IS_PHONE_EMAIL.test(data.user?.email ?? "") && phone0.replace(/\D/g, "").length >= 10);
       // A Fresh start not walked yet (lib/fresh-start.ts): "About you" is shown again — the name and mobile are part of the review.
-      setYouDone(!!(meta.you_done_at || meta.home_city) && !freshPending(meta as Record<string, unknown>));
+      setYouDone(!!(meta.you_done_at || meta.home_city) && !freshWalk);
       // The answer given last time comes back (Both is the default; "Only my own business" wrote false).
       // "Selling Shubhora" set the business itself to Shubhora (promoteShubhora), so that answer shows as ticked again too.
       setPromote(meta.also_shubhora === false ? "own" : isPartnerBiz(meta.business) ? "shubhora" : "both");
       // What the account already holds: Next on the website screen does not write (or, for Shubhora, re-publish) it again.
       promoteSaved.current = meta.also_shubhora === false ? "own" : isPartnerBiz(meta.business) ? "shubhora" : meta.also_shubhora === true ? "both" : "";
-      setBiz({ kind: p && p.persona !== "business" && !meta.business?.name ? "person" : "business", role: (meta.business?.role as Role) || (p && p.persona !== "business" && !meta.business?.name ? "professional" : "business"), ...meta.business, name: meta.business?.name || (p?.persona === "business" ? p.name : ""), category: meta.business?.category || p?.category || "", city: meta.business?.city || p?.city || "", logo: p?.logo_url ?? null });
+      setBiz({ kind: p && p.persona !== "business" && !meta.business?.name ? "person" : "business", role: (meta.business?.role as Role) || (p && p.persona !== "business" && !meta.business?.name ? "professional" : "business"), ...meta.business, name: meta.business?.name || (!freshWalk && p?.persona === "business" ? p.name : ""), category: meta.business?.category || (freshWalk ? "" : p?.category) || "", city: meta.business?.city || p?.city || "", logo: p?.logo_url ?? null });
       const mail = data.user?.email ?? "";
       setNeedEmail(IS_PHONE_EMAIL.test(mail));
       setEmail(meta.contact_email || (IS_PHONE_EMAIL.test(mail) ? "" : mail));
