@@ -164,6 +164,8 @@ export default function TodayPage() {
             const fmd = freshSeen ? null : ((await getBrowserSupabase()?.auth.getUser().catch(() => null))?.data.user?.user_metadata ?? null) as Record<string, unknown> | null;
             if (fmd && freshPending(fmd)) { try { sessionStorage.setItem("shubhora.fresh-seen", "1"); } catch { /* */ } router.replace("/poster/card/build?make=1"); return; }
           }
+          // Paid, after a Fresh start: the review / Make screen, never the order page (it would only send them on there).
+          if ((o.data.review || o.data.fresh) && !seen) { try { sessionStorage.setItem("shubhora.order-seen", "1"); } catch { /* */ } router.replace("/poster/card/build?make=1"); return; }
           if ((st === "queued" || st === "building" || st === "waiting") && !seen) { router.replace("/poster/site/order"); return; }
           // Nothing ordered and no card yet: the set-up was left half way — it opens on the screen it was left on (the account remembers
           // it as setup_pos), once per visit, so "Later" or Back still reaches the home screen (owner, 14 Nov 2026: "beech me ruk jaye

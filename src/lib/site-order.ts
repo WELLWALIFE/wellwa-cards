@@ -60,6 +60,9 @@ export type OrderState = {
   /** Paid, no website, and a Super Admin "Fresh start" the owner has not reviewed yet (lib/fresh-start.ts): nothing builds — the app sends
    *  them through the set-up walk first. */
   review?: boolean;
+  /** Paid, no website, and a Fresh start since: the website is made only when the owner taps Make on the review screen (POST start with
+   *  go: true) — never by the order page or the Home screen on their own. */
+  fresh?: boolean;
   /** The last payment for the package, for the receipt. */
   receipt: { amount: number; paymentId: string; paidAt: string; label: string } | null;
 };

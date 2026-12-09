@@ -22,7 +22,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const me = await userFromRequest(request);
   if (!me) return NextResponse.json({ error: "Please log in." }, { status: 401 });
-  const b = (await request.json().catch(() => ({}))) as { op?: string; note?: string };
+  const b = (await request.json().catch(() => ({}))) as { op?: string; note?: string; go?: boolean };
   // "Not happy? Tell us" (owner, 14 Nov 2026): what the owner wants changed goes to Shubhora and to their franchise. The first is free;
   // after that the work is quoted (Customise). Kept on the card (site.changeAsks), so the team sees it on the account.
   if (b.op === "change") {
@@ -56,6 +56,8 @@ export async function POST(request: Request) {
   if (st.stage !== "queued") return NextResponse.json({ ok: true, ...st });
   // A Fresh start the owner has not walked yet: never built from the old answers (lib/fresh-start.ts).
   if (st.review) return NextResponse.json({ ok: true, ...st });
+  // After a Fresh start the website is made only by the review screen's own Make button (go: true), never by a page opening.
+  if (st.fresh && b.go !== true) return NextResponse.json({ ok: true, ...st });
   // A build that just failed is not hammered: the next try waits ten minutes (and three starts an hour at most).
   const last = await currentJob(me.id).catch(() => null);
   if (last?.state === "failed" && last.endedAt && Date.now() - last.endedAt < 10 * 60_000) return NextResponse.json({ ok: true, ...st });

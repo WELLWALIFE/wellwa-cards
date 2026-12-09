@@ -31,7 +31,7 @@ export default function SiteOrderPage() {
       let r = await api<OrderState>("/api/site/order").catch(() => null);
       if (stop) return;
       // Paid and not made yet: the server is asked to make it — once from this page; a failed build is tried again on a later visit.
-      if (r?.ok && (r.data.stage === "queued" || r.data.premiumPending) && !started.current) {
+      if (r?.ok && (r.data.stage === "queued" || r.data.premiumPending) && !r.data.fresh && !started.current) {
         started.current = true;
         r = await api<OrderState>("/api/site/order", { method: "POST", json: { op: "start" } }).catch(() => r);
         if (stop) return;
@@ -39,7 +39,7 @@ export default function SiteOrderPage() {
       if (r?.ok) {
         const st = r.data;
         // "none", or a Fresh start not walked yet (lib/fresh-start.ts): the build page, which opens the set-up walk.
-        if (st.stage === "none" || st.review) { router.replace("/poster/card/build?make=1"); return; }
+        if (st.stage === "none" || st.review || st.fresh) { router.replace("/poster/card/build?make=1"); return; }
         setO(st);
         try { sessionStorage.setItem("shubhora.order-seen", "1"); } catch { /* */ }
         if (st.stage === "queued" || st.stage === "building" || st.premiumPending) timer = setTimeout(load, 15_000);

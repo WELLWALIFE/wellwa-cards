@@ -67,11 +67,12 @@ export async function openPackageRequests(uid: string): Promise<PaymentRequest[]
 }
 export const sameOrder = (r: PaymentRequest, pkg: SitePkg, custom: boolean) => r.note.trim().startsWith(pkgNote(pkg)) && isCustomNote(r.note) === custom;
 
-async function freshOf(uid: string): Promise<boolean> {
+async function freshOf(uid: string): Promise<{ review: boolean; fresh: boolean }> {
   const r = await fetch(`${SUPA_URL}/auth/v1/admin/users/${uid}`, { headers: serviceHeaders(), cache: "no-store" }).catch(() => null);
-  if (!r?.ok) return false;
+  if (!r?.ok) return { review: false, fresh: false };
   const u = (await r.json().catch(() => null)) as { user_metadata?: Record<string, unknown> } | null;
-  return freshPending(u?.user_metadata);
+  const md = u?.user_metadata;
+  return { review: freshPending(md), fresh: typeof md?.site_fresh_at === "string" && !!md.site_fresh_at };
 }
 
 export async function orderState(uid: string): Promise<OrderState> {
@@ -92,9 +93,9 @@ export async function orderState(uid: string): Promise<OrderState> {
     : pending || paused ? "waiting" : "live";
   const p = reqs.paid;
   // A Fresh start not reviewed yet (lib/fresh-start.ts): asked only when the paid website is missing, the one case where a build would start.
-  const review = paid && !siteOn && stage === "queued" ? await freshOf(uid) : false;
+  const fr = paid && !siteOn && stage === "queued" ? await freshOf(uid) : { review: false, fresh: false };
   return {
-    review,
+    review: fr.review, fresh: fr.fresh,
     premiumPending: paid && (pkg === "site_premium" || pkg === "custom") && !!site?.enabled && !(site as { advanced?: unknown }).advanced && !(!!row && isShubhoraSellerCard(row.data)),
     // Never "pick one of 12" first any more (owner, 27 Nov 2026: "12 me se ek select na karna pade — app khud best select karke de de"):
     // the website is delivered in the design made for it; the other designs stay one tap away (Edit → Design → Change the whole layout).

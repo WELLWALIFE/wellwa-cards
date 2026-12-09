@@ -214,6 +214,15 @@ export default function BuildCard() {
   const siteNew = useRef(false);
   /** A Fresh start walk was just finished (lib/fresh-start.ts): the Make screen shows what was reviewed, with links to change it. */
   const [freshDone, setFreshDone] = useState(false);
+  /** …and the website is already paid (an order waiting): one "Make my website" button starts it on the server (POST start, go: true). */
+  const [freshPaid, setFreshPaid] = useState(false);
+  const [freshGo, setFreshGo] = useState<"" | "busy" | "err">("");
+  async function makeFreshPaid() {
+    setFreshGo("busy");
+    const r = await api<OrderState>("/api/site/order", { method: "POST", json: { op: "start", go: true } }).catch(() => null);
+    if (!r?.ok) { setFreshGo("err"); return; }
+    router.push("/poster/site/order");
+  }
   /** The screen after "Yes, select this design" the owner is on (Colours → Link), kept on the account so that leaving in the middle
    *  opens the same screen again (owner, 11 Nov 2026: "jahan bhi chhode, next time wahi page khule"). A day later the finished
    *  screen opens instead. Cleared when the finished screen is reached. */
@@ -1299,6 +1308,8 @@ export default function BuildCard() {
     void api<OrderState>("/api/site/order").then((r) => {
       if (off || !r.ok) return;
       const st = r.data.stage;
+      // A paid order after a Fresh start (lib/fresh-start.ts): this screen IS where it is made — the review, then its own Make button.
+      if (r.data.review || r.data.fresh) { setFreshPaid(true); return; }
       // ?change=1: "Change my choice" on the order page — the three buttons again.
       const change = (() => { try { return new URLSearchParams(window.location.search).get("change") === "1"; } catch { return false; } })();
       if (st === "queued" || st === "building" || (st === "pay" && !r.data.hasCard && !change)) router.replace("/poster/site/order");
@@ -2033,7 +2044,18 @@ export default function BuildCard() {
         )}
         {/* A free account (owner, 2 Nov 2026): ONE button, "Make my website". The card is made first and shown; then the plan sheet
             asks for the website's plan (WebsitePlanSheet) — "Not now" keeps the free card. The card alone stays one small link. */}
-        {freeMake && (
+        {/* Fresh start with the website already paid: one button, after the review above. The server makes it (the order page shows it). */}
+        {freshPaid && (
+          <section className="space-y-3 rounded-3xl border-2 border-brand/40 bg-brand-soft/30 p-4 shadow-card" id="make-site">
+            <p className="text-base font-bold">{T("Your website is paid — make the new one", "आपकी website का payment हो चुका है — नई website बनाएँ")}</p>
+            <p className="text-xs text-muted">{T("Checked everything above? It is made from exactly these details.", "ऊपर सब देख लिया? Website ठीक इन्हीं details से बनेगी।")}</p>
+            <button type="button" onClick={() => void makeFreshPaid()} disabled={freshGo === "busy" || needDetails} className="inline-flex w-full items-center justify-center gap-2 rounded-2xl grad-brand py-3.5 text-base font-semibold text-white disabled:opacity-60">
+              {freshGo === "busy" ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <Sparkles className="h-5 w-5" />} {T("Make my website", "मेरी website बनाएँ")}
+            </button>
+            {freshGo === "err" && <p role="alert" className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-sm font-medium text-danger">{T("Could not start. Check the internet and tap again.", "शुरू नहीं हुआ। Internet देखकर दोबारा दबाएँ।")}</p>}
+          </section>
+        )}
+        {freeMake && !freshPaid && (
           <section className="space-y-3 rounded-3xl border-2 border-brand/40 bg-brand-soft/30 p-4 shadow-card" id="make-site">
             <p className="text-base font-bold">{T("Your website + digital card", "आपकी website + digital card")}</p>
             <ul className="space-y-1">
@@ -2058,7 +2080,7 @@ export default function BuildCard() {
           </section>
         )}
         {/* No free build (owner, 20 Nov 2026: the free V-Card is over): an account without a plan orders its website above. */}
-        {!freeMake && <section className="space-y-3 rounded-3xl border border-border bg-surface p-4 shadow-card">
+        {!freeMake && !freshPaid && <section className="space-y-3 rounded-3xl border border-border bg-surface p-4 shadow-card">
           <div className="flex items-center justify-between"><p className="text-base font-bold">Standard</p><span className="rounded-full bg-[#12144a] px-2 py-0.5 text-[11px] font-bold text-[#ffd54a]">{access.subscribed ? T("In your plan", "आपके plan में") : T("₹2,999 / month", "₹2,999 / महीना")}</span></div>
           <ul className="space-y-1">
             {li(T("No Shubhora tag · on Google", "Shubhora tag नहीं · Google पर"))}
