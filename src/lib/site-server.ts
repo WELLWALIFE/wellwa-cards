@@ -555,17 +555,18 @@ export async function patchSite(userId: string, patch: SitePatch, cardId?: strin
 }
 export { cleanStyle, cleanHome };
 
-/** The owner's recent daily posters for the website's Updates page (today and earlier — never tomorrow's preview).
+/** The owner's recent daily posters for the website's Updates page (today and earlier — never tomorrow's preview). The last 4 only
+ *  (owner, 9 Dec 2026: "roz ka dikhayenge to page bahut bada ho jayega — last 4 hi dikhaiye").
  *  Public pictures the owner already posts on WhatsApp / Facebook; nothing private. */
-export async function recentUpdates(username: string, limit = 12): Promise<{ date: string; url: string; title: string; caption?: string | null }[]> {
+export async function recentUpdates(username: string, limit = 4): Promise<{ date: string; url: string; title: string; caption?: string | null }[]> {
   try {
     const owner = (await restAsService<{ owner_id: string }[]>(`cards?username=eq.${encodeURIComponent(username)}&select=owner_id&limit=1`)).data?.[0]?.owner_id;
     if (!owner) return [];
     const profs = (await restAsService<{ id: string }[]>(`poster_profiles?user_id=eq.${owner}&select=id`)).data ?? [];
     if (!profs.length) return [];
     const today = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
-    const rows = (await restAsService<{ for_date: string; title: string; url: string; caption: string | null }[]>(`posters?profile_id=in.(${profs.map((p) => p.id).join(",")})&for_date=lte.${today}&url=neq.&order=for_date.desc&limit=${limit}&select=for_date,title,url,caption`)).data ?? [];
+    const rows = (await restAsService<{ for_date: string; title: string; url: string; caption: string | null }[]>(`posters?profile_id=in.(${profs.map((p) => p.id).join(",")})&for_date=lte.${today}&url=neq.&order=for_date.desc&limit=${limit * 3}&select=for_date,title,url,caption`)).data ?? [];
     const seen = new Set<string>();
-    return rows.filter((r) => r.url && !seen.has(r.for_date) && seen.add(r.for_date)).map((r) => ({ date: r.for_date, url: abs(String(r.url).split("?")[0]), title: r.title || "", caption: r.caption }));
+    return rows.filter((r) => r.url && !seen.has(r.for_date) && seen.add(r.for_date)).slice(0, limit).map((r) => ({ date: r.for_date, url: abs(String(r.url).split("?")[0]), title: r.title || "", caption: r.caption }));
   } catch { return []; }
 }

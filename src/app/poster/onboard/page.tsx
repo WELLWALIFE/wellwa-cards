@@ -1918,21 +1918,34 @@ function Onboard() {
               <p className="mb-2 text-xs font-semibold text-muted">{T("Who is it for?", "Website किसके लिए?")}<Help k="promote" /></p>
               <div className={`grid ${associate ? "grid-cols-3" : "grid-cols-2"} gap-1.5 rounded-2xl bg-surface2 p-1`}>
                 {([
-                  { k: "own" as const, icon: <Store className="h-4 w-4" />, t: T("My business", "मेरा business") },
+                  { k: "own" as const, icon: <Store className="h-4 w-4" />, t: T("My business", "मेरा business"), sub: T("my shop / work", "मेरी दुकान / काम") },
                   // eslint-disable-next-line @next/next/no-img-element
-                  { k: "shubhora" as const, icon: <img src="/art/brand/shubhora-logo.png" alt="" className="h-4 w-4 object-contain" />, t: shRole.role === "official" ? T("Shubhora (Official)", "Shubhora (Official)") : shRole.role === "franchise" ? T("Shubhora Franchise", "Shubhora Franchise") : "Shubhora" },
-                  { k: "both" as const, icon: <Layers className="h-4 w-4" />, t: T("Both", "दोनों") },
+                  { k: "shubhora" as const, icon: <img src="/art/brand/shubhora-logo.png" alt="" className="h-4 w-4 object-contain" />, t: shRole.role === "official" ? T("Shubhora (Official)", "Shubhora (Official)") : shRole.role === "franchise" ? T("Shubhora Franchise", "Shubhora Franchise") : "Shubhora", sub: T("to sell Shubhora", "Shubhora बेचने के लिए") },
+                  { k: "both" as const, icon: <Layers className="h-4 w-4" />, t: T("Both", "दोनों"), sub: T("2 separate links", "2 अलग links") },
                 ]).filter((c) => !!associate || c.k !== "both").map((c) => {
                   const on = promote === c.k;
                   return (
                     <button key={c.k} type="button" onClick={() => { setPromote(c.k); setErr(""); }} disabled={!!busy} aria-pressed={on}
                       className={`flex flex-col items-center gap-1 rounded-xl px-1 py-2 text-xs font-bold transition disabled:opacity-60 ${on ? "bg-surface text-brand-ink shadow-card ring-1 ring-brand/40" : "text-muted"}`}>
-                      {c.icon}<span className="leading-tight">{c.t}</span>
+                      {c.icon}<span className="leading-tight">{c.t}</span><span className="text-[10px] font-medium leading-tight opacity-80">{c.sub}</span>
                     </button>
                   );
                 })}
               </div>
-              <p className="mt-2 text-[11px] text-muted">{promote === "shubhora" ? T("A ready Shubhora card and website with your name.", "आपके नाम से तैयार Shubhora card और website।") : promote === "both" ? T("Your own website + a separate Shubhora link.", "आपकी अपनी website + Shubhora का अलग link।") : T("Only your own business.", "सिर्फ़ आपका अपना business।")}</p>
+              {/* What each choice gives, in plain words (owner, 9 Dec 2026: "Both, Shubhora, My business ka matlab achhe se samajh aana chahiye"). */}
+              <div className="mt-2 space-y-1 rounded-xl border border-border bg-surface px-3 py-2 text-[12px] leading-snug text-ink">
+                {promote === "shubhora" ? (<>
+                  <p className="font-semibold">{T("You get: one Shubhora website with your name and number", "आपको मिलेगा: Shubhora की एक website, आपके नाम और नंबर के साथ")}</p>
+                  <p className="text-muted">{T("For people who join or buy Shubhora through you. It does not show your own shop.", "उन लोगों के लिए जो आपके ज़रिए Shubhora लें या जुड़ें। इसमें आपकी अपनी दुकान नहीं दिखती।")}</p>
+                </>) : promote === "both" ? (<>
+                  <p className="font-semibold">{T("You get: 2 separate links, both with your name", "आपको मिलेंगे: 2 अलग links, दोनों आपके नाम से")}</p>
+                  <p className="text-muted">{T("1. Your shop / business website — your products, for your customers.", "1. आपकी दुकान / business की website — आपके products, आपके ग्राहकों के लिए।")}</p>
+                  <p className="text-muted">{T("2. A Shubhora page — to tell others about Shubhora and earn from it.", "2. Shubhora का page — दूसरों को Shubhora बताने और उससे कमाने के लिए।")}</p>
+                </>) : (<>
+                  <p className="font-semibold">{T("You get: one website of your own shop / business", "आपको मिलेगी: आपकी अपनी दुकान / business की एक website")}</p>
+                  <p className="text-muted">{T("Your products, your name, for your customers. Nothing about Shubhora on it.", "आपके products, आपका नाम, आपके ग्राहकों के लिए। इसमें Shubhora का प्रचार नहीं।")}</p>
+                </>)}
+              </div>
             </div>
           )}
 

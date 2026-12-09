@@ -1,16 +1,37 @@
 "use client";
 // The first-time two questions (lib/site-taste.ts; docs/on-page-editor.md round 6): how the website should look, and how its words
-// should sound. Big picture-less chips, Hindi and English, one tap each; a second tap on the chosen chip takes the answer back, and
+// should sound. Big chips — a tiny drawing of each look, a sample line for each way of speaking (9 Dec 2026) — Hindi and English, one tap each; a second tap on the chosen chip takes the answer back, and
 // both can be left empty (a skipped question changes nothing). Used on the build form, at the top of /poster/site/choose the first
 // time, and from the editor's Design tab ("Style & tone" → the choose screen with ?taste=1).
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Check, LoaderCircle } from "lucide-react";
 import { api } from "@/lib/poster-client";
 import { STYLE_CHOICES, TONE_CHOICES, type SiteTaste, type TasteStyle, type TasteTone } from "@/lib/site-taste";
 
 type Choice<K extends string> = { key: K; en: string; hi: string; hintEn: string; hintHi: string };
 
-function Group<K extends string>({ label, choices, value, hi, disabled, onPick }: { label: string; choices: Choice<K>[]; value: K | undefined; hi: boolean; disabled?: boolean; onPick: (k: K | undefined) => void }) {
+/** A small drawing of each look (owner, 9 Dec 2026: "aam user ko naam se look kaise samajh aayega?"): a tiny page in that look — light
+ *  and airy, dark and strong, or cream with elegant letters and a gold line — so the choice is seen, not read. */
+function StylePic({ k }: { k: string }) {
+  const p = k === "bold" ? { bg: "#15171c", ink: "#ffffff", acc: "#ffcc00", font: "800 15px/1 system-ui, sans-serif", pic: "#3a3f48", line: "#5b616b" }
+    : k === "classic" ? { bg: "#f7f0e3", ink: "#5a1b2b", acc: "#b8902f", font: "italic 500 15px/1 Georgia, serif", pic: "#e3d4bb", line: "#c9b48f" }
+    : { bg: "#ffffff", ink: "#30343a", acc: "#2f80ed", font: "400 14px/1 system-ui, sans-serif", pic: "#eef1f4", line: "#dde2e7" };
+  return (
+    <span aria-hidden="true" className="block h-[68px] w-[92px] shrink-0 overflow-hidden rounded-lg border border-border" style={{ background: p.bg }}>
+      <span className="block px-2 pt-1.5" style={{ font: p.font, color: p.ink }}>Aa</span>
+      <span className="mx-2 mt-1 block h-[3px] w-8 rounded" style={{ background: p.acc }} />
+      <span className="mx-2 mt-1.5 flex gap-1"><span className="block h-5 w-9 rounded-sm" style={{ background: p.pic }} /><span className="block flex-1 space-y-1 pt-0.5"><span className="block h-[3px] rounded" style={{ background: p.line }} /><span className="block h-[3px] w-3/4 rounded" style={{ background: p.line }} /></span></span>
+    </span>
+  );
+}
+/** How each way of speaking reads on a real website: one sample line. */
+const TONE_SAMPLE: Record<string, [string, string]> = {
+  friendly: ["“Come by any time — we will help you choose.”", "“आइए, जब मन करे — पसंद करने में हम मदद करेंगे।”"],
+  professional: ["“Quality products, fair prices, delivered on time.”", "“अच्छी quality, सही दाम, समय पर delivery।”"],
+  festive: ["“This season, shop with us — the joy is ours to share!”", "“इस त्योहार, ख़ुशियाँ हमारे संग — आइए, रौनक बढ़ाइए!”"],
+};
+
+function Group<K extends string>({ label, choices, value, hi, disabled, onPick, pic }: { label: string; choices: Choice<K>[]; value: K | undefined; hi: boolean; disabled?: boolean; onPick: (k: K | undefined) => void; pic?: (k: K) => ReactNode }) {
   return (
     <div className="space-y-2">
       <p className="text-[15px] font-bold leading-snug text-ink">{label}</p>
@@ -20,9 +41,11 @@ function Group<K extends string>({ label, choices, value, hi, disabled, onPick }
           return (
             <button key={c.key} type="button" role="radio" aria-checked={on} disabled={disabled} onClick={() => onPick(on ? undefined : c.key)}
               className={`flex min-h-[56px] w-full items-center gap-3 rounded-2xl border-2 px-4 py-3 text-left transition disabled:opacity-60 ${on ? "border-brand bg-brand-soft" : "border-border bg-surface hover:border-brand/40"}`}>
+              {pic?.(c.key)}
               <span className="min-w-0 flex-1">
                 <span className="block break-words text-base font-bold leading-tight text-ink">{hi ? c.hi : c.en}</span>
                 <span className="mt-0.5 block break-words text-[15px] leading-snug text-muted">{hi ? c.hintHi : c.hintEn}</span>
+                {TONE_SAMPLE[c.key] && <span className="mt-1 block break-words text-[13px] italic leading-snug text-ink/80">{TONE_SAMPLE[c.key][hi ? 1 : 0]}</span>}
               </span>
               <span aria-hidden="true" className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 ${on ? "border-brand bg-brand text-white" : "border-border text-transparent"}`}><Check className="h-4 w-4" /></span>
             </button>
@@ -43,7 +66,7 @@ export function TasteQuestions({ hi, value, onChange, disabled }: { hi: boolean;
   };
   return (
     <div className="space-y-4">
-      <Group label={hi ? "1. Website कैसी दिखे?" : "1. How should your website look?"} choices={STYLE_CHOICES} value={value.style} hi={hi} disabled={disabled} onPick={(k) => set({ style: k })} />
+      <Group label={hi ? "1. Website कैसी दिखे?" : "1. How should your website look?"} choices={STYLE_CHOICES} value={value.style} hi={hi} disabled={disabled} onPick={(k) => set({ style: k })} pic={(k) => <StylePic k={k} />} />
       <Group label={hi ? "2. शब्द किस अंदाज़ में हों?" : "2. How should the words sound?"} choices={TONE_CHOICES} value={value.tone} hi={hi} disabled={disabled} onPick={(k) => set({ tone: k })} />
     </div>
   );

@@ -39,6 +39,14 @@ const inr = (n: number) => { const s = String(Math.round(n)); return s.length <=
 const imgsOf = (it: AdvItem) => [...(it.item.images ?? []), ...(it.item.imageUrl ? [it.item.imageUrl] : [])].filter((u, i, a) => u && a.indexOf(u) === i);
 const offPct = (it: AdvItem) => { const p = amount(it.item.price), m = amount(it.item.mrp); return p && m && m > p ? Math.round((1 - p / m) * 100) : 0; };
 
+/** The headline goes on the right only when the photo's subject is on the left (its focal point, or the side read with it). */
+const sideRight = (focus?: string, textSide?: string) => {
+  if (textSide === "right") return true;
+  if (textSide === "left" || textSide === "center") return false;
+  const px = focus ? parseFloat(focus) : NaN;
+  return Number.isFinite(px) && px < 42;
+};
+
 /** A photo box of a fixed shape; no photo -> a soft tile with the first letter. */
 function Pic({ src, alt = "", ratio, eager = false, sizes, name = "", slot }: { src?: string; alt?: string; ratio: string; eager?: boolean; sizes?: string; name?: string; /** The photo's slot name (site-slots.ts). */ slot?: string }) {
   return <div className="s1-pic" style={{ aspectRatio: ratio }}>{src ? <Photo src={src} alt={alt} eager={eager} sizes={sizes} slot={slot} /> : <span className="s1-noimg" data-slot={slot}>{Array.from(name)[0] ?? ""}</span>}</div>;
@@ -124,6 +132,15 @@ function Card1({ s, it, eager = false }: { s: S; it: AdvItem; eager?: boolean })
   const [fav, setFav] = useState(false);
   const im = imgsOf(it); const pc = offPct(it);
   const mrpShow = it.item.mrp && it.item.price && (amount(it.item.mrp) ?? 0) > (amount(it.item.price) ?? 0);
+  // No photo (owner, 9 Dec 2026: "services me empty box aa rahe hain"): a short text card in the design's colours, not a tall empty
+  // box with one letter.
+  if (!im[0]) return (
+    <div className="s1-pc s1-pc-txt">
+      <a href={x.hrefFor(it.slug)} onClick={go(it.slug)} className="s1-pc-name" data-slot={`item.${n}.name`}>{x.t(it.item.name)}</a>
+      {it.item.price && <div className="s1-pc-price">{mrpShow && <s>{it.item.mrp}</s>}<b data-slot={`item.${n}.price`}>{it.item.price}</b>{pc >= 5 && <span className="s1-off">{pc}% {x.ui("OFF", "छूट")}</span>}</div>}
+      {x.wa && <a className="s1-pc-wa" href={s.wa(x.hi ? `नमस्ते ${c.name}, मुझे "${it.item.name}" के बारे में जानना है` : `Hi ${c.name}, I'd like to know about "${it.item.name}"`)} target="_blank" rel="noreferrer" aria-label={x.ui("Ask on WhatsApp", "WhatsApp पर पूछें")}><Icon name="whatsapp" size={18} /></a>}
+    </div>
+  );
   return (
     <div className="s1-pc">
       <a href={x.hrefFor(it.slug)} onClick={go(it.slug)} className="s1-pc-media">
@@ -149,10 +166,14 @@ function Home({ s }: { s: S }) {
   const { c, x, go, card, shop } = s;
   const [at, setAt] = useState(0);
   const slides = useMemo(() => {
+    // The headline sits on the side the photo leaves empty (owner, 9 Dec 2026: "text image ko hide kar raha hai — left ki clear space me
+    // hota to accha tha"): the banner's own focal point (photo-focus.ts, read at build time) says where its subject is; a picture with
+    // none keeps the text on the left. It used to alternate left / right by slide number, whatever the photo showed.
+    const h0 = card.site?.hero;
     const own = (card.site?.hero?.slides ?? []).filter((sl) => sl && sl.headline).slice(0, 3);
-    if (own.length) return own.map((sl) => ({ img: sl.imageUrl || c.hm.photo?.src, title: sl.headline, sub: sl.sub ?? "" }));
+    if (own.length) return own.map((sl) => { const img = sl.imageUrl || c.hm.photo?.src; const main = !!img && img === h0?.imageUrl; return { img, title: sl.headline, sub: sl.sub ?? "", right: sideRight(sl.focus ?? (main ? h0?.focus : undefined), main ? h0?.textSide : undefined) }; });
     const pool = [c.hm.photo?.src, ...c.gallery.map((g) => g.url), ...c.photos].filter((u): u is string => !!u).filter((u, i, a) => a.indexOf(u) === i);
-    const out = [{ img: pool[0], title: c.hm.headline, sub: c.hm.sub }];
+    const out: { img?: string; title: string; sub: string; right?: boolean }[] = [{ img: pool[0], title: c.hm.headline, sub: c.hm.sub, right: sideRight(h0?.focus, h0?.textSide) }];
     const cats = [...new Set(shop.map((i) => i.item.category ?? i.item.name))];
     if (pool[1] && cats[0]) out.push({ img: pool[1], title: cats[0], sub: x.ui("Explore the collection", "कलेक्शन देखें") });
     if (pool[2] && cats[1]) out.push({ img: pool[2], title: cats[1], sub: x.ui("New this season", "इस सीज़न में नया") });
@@ -225,7 +246,7 @@ function Home({ s }: { s: S }) {
           {slides.map((sl, i) => (
             <div className="s1-slide" key={i}>
               <Pic src={sl.img} ratio="16/7" eager={i === 0} sizes="100vw" name={c.name} slot={`hero.${i + 1}.photo`} />
-              <div className={`s1-slide-txt ${i % 2 ? "r" : ""}`}><p className="s1-ey" data-slot={`hero.${i + 1}.kicker`}>{x.t(c.trade)}{c.city ? ` · ${x.t(c.city)}` : ""}</p><h1 className="s1-h1" data-slot={`hero.${i + 1}.title`}>{x.t(sl.title)}</h1>{sl.sub && <p data-slot={`hero.${i + 1}.sub`}>{x.t(sl.sub)}</p>}
+              <div className={`s1-slide-txt ${sl.right ? "r" : ""}`}><p className="s1-ey" data-slot={`hero.${i + 1}.kicker`}>{x.t(c.trade)}{c.city ? ` · ${x.t(c.city)}` : ""}</p><h1 className="s1-h1" data-slot={`hero.${i + 1}.title`}>{x.t(sl.title)}</h1>{sl.sub && <p data-slot={`hero.${i + 1}.sub`}>{x.t(sl.sub)}</p>}
                 <a className="s1-btn s1-btn-light" data-slot={`hero.${i + 1}.cta`} href={catHref} onClick={toCat}>{x.ui("Shop now", "अभी देखें")}</a></div>
             </div>
           ))}
@@ -523,6 +544,9 @@ export const STORE1_CSS = `
 .s1-drawer-lang{margin-top:auto;text-transform:none}
 .s1-scrim{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:60;opacity:0;pointer-events:none;transition:.3s}.s1-scrim[data-open]{opacity:1;pointer-events:auto}
 .s1-sec{padding:44px 0}
+/* A section that is also the page width (.s1-sec.s1-wrap, e.g. Contact) had no side space: .s1-sec set it to 0 after .s1-wrap gave it
+   (owner, 9 Dec 2026: "contact page left side zyada gaya hua hai, kat gaya ho"). */
+.s1-sec.s1-wrap{padding-left:24px;padding-right:24px}
 .s1-st{text-align:center;color:var(--m);font:600 16px var(--font-text);letter-spacing:.14em;text-transform:uppercase;margin-bottom:28px}
 .s1-st.l{text-align:left}
 .s1-btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:48px;padding:0 28px;border-radius:8px;font-size:13px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;transition:.2s}
@@ -577,6 +601,8 @@ export const STORE1_CSS = `
 .s1-heart{position:absolute;top:10px;right:10px;width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.88)!important;display:grid;place-items:center}
 .s1-heart[data-on]{color:var(--rd)!important}.s1-heart[data-on] svg{fill:currentColor}
 .s1-pc-body{padding:10px 52px 14px 10px}
+.s1-pc-txt{min-height:110px;padding:18px 56px 18px 18px;border:2px solid var(--g);border-radius:14px;background:linear-gradient(180deg,#fff7f3,#fbe2da)}
+.s1-pc-txt .s1-pc-name{font:500 18px/1.3 var(--font-display);-webkit-line-clamp:3}
 .s1-pc-name{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13px;line-height:1.4}
 .s1-pc-price{margin-top:4px;display:flex;gap:6px;align-items:baseline;flex-wrap:wrap;font-size:13px}
 .s1-pc-price s{color:var(--mu);font-size:12px}.s1-pc-price b{font-weight:600}
@@ -643,7 +669,7 @@ export const STORE1_CSS = `
 @media (max-width:1024px){.s1-nav{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:none;gap:24px;padding:0 16px 10px}.s1-nav::-webkit-scrollbar{display:none}.s1-nav a{white-space:nowrap}.s1-coll .s1-grid4{grid-template-columns:repeat(3,1fr)}.s1-cats{grid-template-columns:repeat(3,1fr)}.s1-grid4{grid-template-columns:repeat(3,1fr)}.s1-grid5{grid-template-columns:repeat(2,1fr)}.s1-grid5[data-n="6"]{grid-template-columns:repeat(3,1fr)}.s1-coll{grid-template-columns:minmax(0,1fr)}.s1-filters{display:none}.s1-rev{grid-template-columns:1fr 1fr}}
 @media (max-width:720px){
  .s1-wrap{padding:0 14px}.s1-hd-row{padding:0 12px;height:58px}.s1-hide-sm{display:none}.s1-ib span{display:none}.s1-logo .hero-wordmark b{font-size:20px}
- .s1-sec{padding:30px 0}.s1-slide .s1-pic{min-height:0;aspect-ratio:4/5!important}
+ .s1-sec{padding:30px 0}.s1-sec.s1-wrap{padding-left:14px;padding-right:14px}.s1-slide .s1-pic{min-height:0;aspect-ratio:4/5!important}
  .s1-slide-txt,.s1-slide-txt.r{align-items:flex-start;text-align:left;justify-content:flex-end;padding:0 18px 54px;background:linear-gradient(0deg,rgba(40,14,20,.78),transparent 62%)}
  .s1-cats{display:flex;overflow-x:auto;gap:14px;scroll-snap-type:x mandatory}.s1-cat{flex:0 0 31%;scroll-snap-align:start;font-size:10px}
  .s1-occ{grid-template-columns:repeat(2,1fr);gap:14px}.s1-marigold{transform:translateX(-50%) scale(.7)}
