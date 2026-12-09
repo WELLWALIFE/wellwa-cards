@@ -109,7 +109,12 @@ export function GbpOrderBox({ hi }: { hi: boolean }) {
           {err && <p role="alert" className="text-xs font-semibold text-danger">{err}</p>}
         </div>
       )}
-      <a href="https://business.google.com/" target="_blank" rel="noreferrer" className="block text-center text-[11px] text-muted">{T("Or make it yourself, free", "या खुद free में बनाएँ")} ↗</a>
+      {/* The Hindi how-to (9 Dec 2026, work/gbp-video): every step on example screens, then the ₹499 offer. Loads only when opened. */}
+      <details className="rounded-lg border border-border bg-surface px-3 py-2">
+        <summary className="cursor-pointer text-center text-xs font-semibold text-brand-ink">▶ {T("Watch how to make it yourself (2 min, Hindi)", "देखें खुद कैसे बनाएँ (2 मिनट, Hindi)")}</summary>
+        <video controls playsInline preload="none" poster="/demo/google-profile-hindi.png" src="/demo/google-profile-hindi.mp4" className="mx-auto mt-2 aspect-[9/16] w-full max-w-[280px] rounded-lg bg-black" />
+        <a href="https://business.google.com/" target="_blank" rel="noreferrer" className="mt-2 block text-center text-[11px] text-muted">{T("Make it yourself, free", "खुद free में बनाएँ")} ↗</a>
+      </details>
     </section>
   );
 }
