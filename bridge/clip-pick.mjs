@@ -13,7 +13,11 @@ export async function pexelsList(H, query) {
 /** A vision model LOOKS at the candidate thumbnails and picks the clip — a text search alone returns off-topic or culturally wrong footage. */
 async function pickByEye(H, cands, line, query) {
   const parts = [];
-  for (const [k, c] of cands.entries()) { try { const buf = Buffer.from(await (await fetch(c.thumb, { signal: AbortSignal.timeout(15000) })).arrayBuffer()); const small = await sharp(buf).resize({ width: 360 }).jpeg({ quality: 78 }).toBuffer(); parts.push({ text: `Clip ${k}:` }, { inlineData: { mimeType: "image/jpeg", data: small.toString("base64") } }); } catch { /* skip */ } }
+  // All thumbnails at once (one after another took ~1-2 s each, 10 of them per scene — the preview waited ~50 s).
+  // Pexels resizes on its side (w=360), so less to download; the numbering stays the candidates' own index.
+  const small = (u) => { try { const x = new URL(u); x.searchParams.set("w", "360"); x.searchParams.delete("h"); x.searchParams.set("fit", "crop"); return x.toString(); } catch { return u; } };
+  const pics = await Promise.all(cands.map(async (c) => { try { const buf = Buffer.from(await (await fetch(small(c.thumb), { signal: AbortSignal.timeout(12000) })).arrayBuffer()); return await sharp(buf).resize({ width: 360 }).jpeg({ quality: 78 }).toBuffer(); } catch { return null; } }));
+  for (const [k, p] of pics.entries()) if (p) parts.push({ text: `Clip ${k}:` }, { inlineData: { mimeType: "image/jpeg", data: p.toString("base64") } });
   if (!parts.length) return -1;
   const prompt = `You are choosing ONE stock video clip for a short vertical reel made for an audience in INDIA. The frames above are the candidates.
 The narrator says: "${line}". Wanted visual: "${query}".
