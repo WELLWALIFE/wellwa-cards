@@ -449,7 +449,10 @@ export function offerFor(offers, dateStr, productId, productCategory = "") {
  * Personalised poster (1080×1350 JPEG). profile: {id, persona, name, tagline,
  * phone, photo_url, logo_url, lang, kids_mode}. Returns the output path.
  */
-export async function renderPoster(dateStr, profile0, { force = false, watermark = false, products = [], premium = false, testimonial = null, style: styleOpt = "", custom = "", tag = "", stock = null, link = "", card = null, nameOnly = false } = {}) {
+// note: the owner's own request for the AI picture ("show a showroom behind"); suffix: write a candidate beside the day's poster
+// (the editor's before / after — the day's poster changes only when the owner keeps it); keepFrom: the poster whose AI picture
+// is reused as it is (name / phone / language changed → only the contact strip is drawn again, no AI call, no cost).
+export async function renderPoster(dateStr, profile0, { force = false, watermark = false, products = [], premium = false, testimonial = null, style: styleOpt = "", custom = "", tag = "", stock = null, link = "", card = null, nameOnly = false, note = "", suffix = "", keepFrom = "" } = {}) {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const style = effectiveStyle(profile0, dateStr, styleOpt);
   // day-specific extra line (offer / calendar note) rides on the layout without touching the saved profile
@@ -472,14 +475,14 @@ export async function renderPoster(dateStr, profile0, { force = false, watermark
   // Signature (owner's call, 30 Sep 2026): the default for paid profiles — layout.look "vibrant" | "classic" picks the
   // look, "old" keeps the six original styles; a calendar day may also ask for it by style name.
   const sigLook = signatureLookFor(profile, style, { premium, watermark, card });
-  const out = path.join(OUT_DIR, `${profile.id}-${dateStr}${style !== "classic" ? `-${style}` : ""}${gTag}${sTag}${tag}${vTag}${hTag}${sigLook ? `-sig${sigLook[0]}2` : "-t3"}${watermark ? "-w" : ""}.jpg`);
+  const out = path.join(OUT_DIR, `${profile.id}-${dateStr}${style !== "classic" ? `-${style}` : ""}${gTag}${sTag}${tag}${vTag}${hTag}${sigLook ? `-sig${sigLook[0]}2` : "-t3"}${watermark ? "-w" : ""}${/^-[a-z0-9]{2,14}$/.test(suffix) ? suffix : ""}.jpg`);
   // nameOnly: the file this call WOULD make, nothing drawn (the free sample checks for its marked copy before drawing).
   if (nameOnly) return out;
   if (fs.existsSync(out) && !force) return out;
   // Signature draws its own page from a real photo + the layout code, so it never needs (or pays for) the day's base art;
   // only when it cannot render does the day fall through to the original styles below.
   if (sigLook) {
-    try { return await renderSignaturePoster(out, dateStr, profile, { look: sigLook, theme: { ...themeFor(dateStr), date: dateStr }, products, testimonial, custom, link, stock, card }); }
+    try { return await renderSignaturePoster(out, dateStr, profile, { look: sigLook, theme: { ...themeFor(dateStr), date: dateStr }, products, testimonial, custom, link, stock, card, note, keepFrom }); }
     catch (e) { console.log(`[poster] signature/${sigLook} failed (${e.message}) → original style`); }
   }
   let base;
@@ -1188,7 +1191,7 @@ function sigBadge(text, lang) {
   if (/free|फ़्री|फ्री|मुफ़्त/i.test(t)) return ["FREE", SIG_LANG(lang) === "hi" ? "ऑफ़र" : "offer"];
   return null;
 }
-async function renderSignaturePoster(out, dateStr, profile, { look, theme, products = [], testimonial = null, custom = "", link = "", stock = null, card = null }) {
+async function renderSignaturePoster(out, dateStr, profile, { look, theme, products = [], testimonial = null, custom = "", link = "", stock = null, card = null, note = "", keepFrom = "" }) {
   const lang = profile.lang || "hi", L2 = SIG_LANG(lang);
   const layout = profile.layout && typeof profile.layout === "object" ? profile.layout : {};
   const group = sigGroupOf(profile.category, profile.persona);
@@ -1292,7 +1295,7 @@ async function renderSignaturePoster(out, dateStr, profile, { look, theme, produ
   };
   if (look === "editorial") {
     try {
-      await renderEditorialPoster(spec, out, { trade: sigLabelOf(profile.category, "en") || group, city, kind });
+      await renderEditorialPoster(spec, out, { trade: sigLabelOf(profile.category, "en") || group, city, kind, note, keepFrom });
       fs.writeFileSync(`${out}.spec.json`, JSON.stringify(spec));
       // 1:1 (Google): the whole AI picture on its own blurred copy — a crop would cut the AI headline at the top.
       try {
@@ -1364,9 +1367,19 @@ async function aiHeadlineOk(buf, want) {
     return closeEnough(o.headline, want);
   } catch { return true; }   // the checker down never blocks the day
 }
-async function renderEditorialPoster(spec, out, { trade = "", city = "", kind = "" } = {}) {
-  if (!KEY) throw new Error("GEMINI_API_KEY missing");
+async function renderEditorialPoster(spec, out, { trade = "", city = "", kind = "", note = "", keepFrom = "" } = {}) {
   const pid = spec.meta?.profileId;
+  // Only the strip changes (name / phone / language): the AI picture of the poster being replaced is used as it is.
+  const kept = keepFrom && fs.existsSync(`${keepFrom}.raw.jpg`) ? `${keepFrom}.raw.jpg` : "";
+  if (kept) {
+    const pic0 = await sharp(kept).resize(1080, 1350, { fit: "cover" }).png().toBuffer();
+    if (kept !== `${out}.raw.jpg`) fs.copyFileSync(kept, `${out}.raw.jpg`);
+    await sharp(pic0).composite([{ input: await brandStrip(spec), left: 0, top: 0 }]).jpeg({ quality: 90, mozjpeg: true }).toFile(out);
+    return out;
+  }
+  // a strip-only change never pays for a new AI picture: without one to keep, the day is drawn as Colourful (free)
+  if (keepFrom) throw new Error("no AI picture to keep");
+  if (!KEY) throw new Error("GEMINI_API_KEY missing");
   const u = aiUsage(pid);
   if (u.poster >= AI_LIMITS.poster) throw new Error(`AI poster limit (${u.poster}/${AI_LIMITS.poster})`);
   const dev = /[ऀ-ॿ]/.test(`${spec.h0}${spec.h1}${spec.h2}`);
@@ -1374,7 +1387,7 @@ async function renderEditorialPoster(spec, out, { trade = "", city = "", kind = 
   const hero = spec.hero?.file && fs.existsSync(spec.hero.file) && (spec.hero.mode === "product" || /[\/]day-[^\/]+$/.test(spec.hero.file)) ? spec.hero : null;
   const prompt = [
     `Design a finished 4:5 portrait social-media poster for a small business in India: ${trade || "a local business"}${city ? ` in ${city}` : ""}.`,
-    `Look: a premium editorial magazine ad. A photorealistic, bright, natural-light scene that belongs to this trade${kind === "festival" ? " and to the day's festival" : ""}, set in India (Indian people, homes, shops and streets wherever people or places appear). Clean modern typography on a calm part of the photo near the top, generous breathing room, one accent colour ${spec.accent || "#0e9e90"}.`,
+    `Look: a premium editorial magazine ad. A photorealistic, bright, natural-light scene that belongs to this trade${kind === "festival" ? " and to the day's festival" : ""}, set in today's India: a NEW, clean, premium modern place that suits the trade (a modern showroom, shop, clinic, office or home — bright, tidy, contemporary interiors; Indian people wherever people appear). Never old, worn, run-down or heritage buildings, havelis, ruins, dusty streets or clutter. Clean modern typography on a calm part of the photo near the top, generous breathing room, one accent colour ${spec.accent || "#0e9e90"}.`,
     "The headline must read instantly on a phone: very dark (near-black or a deep shade of the accent) on a light area, or pure white on a dark area — never a pale, pastel or low-contrast colour. Full-bleed picture edge to edge: no border, frame or line around it.",
     "Products, machines and vehicles carry NO lettering, badges or brand names of their own (plain surfaces) — unless an attached photo shows the real product, then keep it exactly as it is.",
     hero ? (hero.mode === "product" ? "Use the attached photo: show THIS exact product as the hero of the scene — same shape, colours and details, never redesigned; place it naturally in the scene." : "Use the attached photo as the scene (keep its people and place); improve light and framing only.") : "",
@@ -1386,6 +1399,7 @@ async function renderEditorialPoster(spec, out, { trade = "", city = "", kind = 
     dev ? "The Hindi words are in Devanagari: draw every matra, nukta and conjunct correctly; never mix in Latin look-alikes." : "",
     "Keep the BOTTOM 22% of the picture calm and simple (a soft table, floor or blurred background, no text, nothing important) — a contact strip is laid there afterwards.",
     "Do NOT draw: any other words, logos, brand names, phone numbers, web addresses, QR codes, watermarks, prices or numbers that are not given, app screens with readable text.",
+    note ? `The business owner also asks: "${String(note).replace(/["\n]/g, " ").slice(0, 300)}" — follow it, as long as it keeps every rule above (exact words, calm bottom strip, no extra text).` : "",
   ].filter(Boolean).join("\n");
   const parts = [{ text: prompt }];
   if (hero) { const img = await sharp(hero.file).resize(1024, 1024, { fit: "inside" }).png().toBuffer(); parts.unshift({ inlineData: { mimeType: "image/png", data: img.toString("base64") } }); }
@@ -1397,9 +1411,20 @@ async function renderEditorialPoster(spec, out, { trade = "", city = "", kind = 
     if (await aiHeadlineOk(png, spec.h1)) pic = png; else console.log(`[poster] editorial headline misread (try ${attempt + 1})`);
   }
   if (!pic) throw new Error("the AI headline did not come out right");
+  // the picture without our strip, kept beside the poster: a later name / phone change redraws only the strip on it
+  await sharp(pic).jpeg({ quality: 92, mozjpeg: true }).toFile(`${out}.raw.jpg`);
   const strip = await brandStrip(spec);
   await sharp(pic).composite([{ input: strip, left: 0, top: 0 }]).jpeg({ quality: 90, mozjpeg: true }).toFile(out);
   return out;
+}
+
+/** One free "fix the AI's mistake" remake per profile per day (owner, 11 Dec 2026: the owner never pays for our mistake).
+ *  take=false only asks; take=true uses it (false when it is already used today). */
+export function freeFix(profileId, date, { take = false } = {}) {
+  const f = path.join(USAGE_DIR, `${String(profileId).replace(/[^\w-]/g, "")}-fix-${String(date).replace(/[^\d-]/g, "")}`);
+  if (fs.existsSync(f)) return false;
+  if (take) { fs.mkdirSync(USAGE_DIR, { recursive: true }); fs.writeFileSync(f, new Date().toISOString()); }
+  return true;
 }
 
 /** "AI से बदलें": one sentence → a NEW file next to the poster (the poster itself is untouched until the owner keeps the

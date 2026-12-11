@@ -110,13 +110,14 @@ export default function TodayPage() {
   // Only the latest request may fill the screen: tapping Today → Tomorrow (or another profile) while the first poster is
   // still being made used to let the slower, older answer land last and show the wrong day's poster.
   const loadSeq = useRef(0);
-  const loadPoster = useCallback(async (p: Profile, force = false, st?: string, which: "today" | "tomorrow" = day) => {
+  // keep: name / phone / language changed in the editor — the poster is drawn again on its own AI picture (free, no new picture)
+  const loadPoster = useCallback(async (p: Profile, force = false, st?: string, which: "today" | "tomorrow" = day, keep = false) => {
     const seq = ++loadSeq.current;
     if (st) setRestyling(true); else setBusy(true);
     setErr("");
     let r: { ok: boolean; status: number; data: TodayResp };
     try {
-      r = await api<TodayResp>(`/api/poster/today?profile=${p.id}${which === "tomorrow" ? `&date=${tomorrow}` : ""}${force ? "&force=1" : ""}${st ? `&style=${st}` : ""}`);
+      r = await api<TodayResp>(`/api/poster/today?profile=${p.id}${which === "tomorrow" ? `&date=${tomorrow}` : ""}${force ? "&force=1" : ""}${keep ? "&keep=1" : ""}${st ? `&style=${st}` : ""}`);
       if (seq !== loadSeq.current) return;
     } catch {
       if (seq !== loadSeq.current) return;
@@ -286,7 +287,7 @@ export default function TodayPage() {
         {today?.poster && (
           <PosterCard poster={today.poster} date={today.date ?? ""} caption={shareCaption(today, profile)}
             profile={profile} style={style || profile?.style || "classic"} restyling={restyling} plan={quota?.plan} dayOverrides={today.overrides ?? null} words={today.words ?? null} why={today.why ?? ""}
-           onEdited={async (design, kept) => { if (!profile) return; if (kept) { await loadPoster(profile, false, undefined, day); return; } const r = await api<{ profiles: Profile[] }>("/api/poster/profiles").catch(() => null); const np = (r?.data?.profiles ?? []).find((x) => x.id === profile.id) ?? profile; setProfile(np); await loadPoster(np, true, design || style || np.style, day); }} />
+           onEdited={async (design, kept) => { if (!profile) return; if (kept) { await loadPoster(profile, false, undefined, day); return; } const r = await api<{ profiles: Profile[] }>("/api/poster/profiles").catch(() => null); const np = (r?.data?.profiles ?? []).find((x) => x.id === profile.id) ?? profile; setProfile(np); await loadPoster(np, false, design, day, true); }} />
         )}
 
         {/* A free account sees the day's real poster with the Shubhora mark (owner, 2 Nov 2026), not a note about plans. */}

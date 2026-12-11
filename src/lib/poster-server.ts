@@ -4,6 +4,7 @@
 // decides), writes that must bypass RLS (poster rows, uploads) use the
 // service role. Rendering delegates to bridge/poster-engine.mjs — the same
 // module the daily cron uses, so the app and the cron can never disagree.
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { serviceHeaders, SUPA_URL } from "@/lib/admin-guard";
@@ -135,6 +136,8 @@ type Engine = {
   aiEditPoster: (file: string, instruction: string, o?: { profileId?: string }) => Promise<string>;
   /** This month's AI use of a profile (AI posters, AI edits) and the limits. */
   aiUsage: (profileId: string) => { poster: number; edit: number; limits: { poster: number; edit: number } };
+  /** One free remake a day when the AI got something wrong; take=true uses it. */
+  freeFix: (profileId: string, date: string, o?: { take?: boolean }) => boolean;
   offerFor: (offers: Record<string, unknown>[], date: string, productId?: string | null, productCategory?: string) => string;
   themeFor: (date: string) => { kind: string; slug: string; hi: string; en: string; greet: string };
   rosterKind: (theme: { kind: string }, date: string, o?: { hasProducts?: boolean }) => string;
@@ -357,4 +360,10 @@ export async function ensurePosterCaption(posterId: string, ctx: { name: string;
   const caption = await w.writeCaption({ key: process.env.GEMINI_API_KEY ?? "", name: ctx.name, tagline: ctx.tagline ?? "", phone: ctx.phone ?? "", lang: ctx.lang ?? "hi", theme: ctx.theme, offer: ctx.offer ?? "", product: ctx.product ?? null, link: ctx.link ?? "", join: ctx.join ?? "", kind: ctx.kind ?? (ctx.product?.name ? "product" : ""), brief, tone, audience });
   await restAsService(`posters?id=eq.${posterId}`, { method: "PATCH", body: JSON.stringify({ caption }) });
   return caption;
+}
+
+/** The step-by-step editor's candidate draws (/api/poster/today?cand=1) are paid for in /api/poster/remake; this header value,
+ *  known only to the server, proves a candidate request came from there (a browser calling cand=1 itself gets the normal day). */
+export function remakeToken(): string {
+  return crypto.createHash("sha256").update(`${process.env.SUPABASE_SERVICE_ROLE_KEY ?? ""}|poster-remake`).digest("hex");
 }

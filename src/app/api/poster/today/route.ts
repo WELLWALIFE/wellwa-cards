@@ -1,9 +1,10 @@
 // GET ?profile=<id>[&date=YYYY-MM-DD][&force=1] → this profile's poster for the day.
 // Renders lazily (shared base art + personal layer), records the poster row,
 // enforces the free-plan weekly quota.
+import path from "node:path";
 import { NextResponse } from "next/server";
 import { rateLimited } from "@/lib/api-security";
-import { userFromRequest, ownProfile, posterQuota, istDate, posterEngine, restAsService, OUT_URL, dayPlan, cardLinkFor, joinLinkFor, posterVersion, posterWords, dayWhy } from "@/lib/poster-server";
+import { userFromRequest, ownProfile, posterQuota, istDate, posterEngine, restAsService, OUT_URL, dayPlan, cardLinkFor, joinLinkFor, posterVersion, posterWords, dayWhy, remakeToken } from "@/lib/poster-server";
 
 export async function GET(request: Request) {
   const me = await userFromRequest(request);
@@ -34,6 +35,16 @@ export async function GET(request: Request) {
   const link = await cardLinkFor(me.id, (profile as unknown as { card_facts?: { primaryCardId?: string } | null }).card_facts?.primaryCardId);
   const card_url = link?.url ?? "";
   const force = q.get("force") === "1";
+  // The step-by-step editor (11 Dec 2026), through /api/poster/remake only (which charges the credit first):
+  // cand=1 draws a CANDIDATE beside the day's poster with the editor's words / photo / design / note — nothing saved, the
+  // day's poster changes only when the owner keeps it. keep=1 redraws the day's poster keeping its AI picture (name / phone /
+  // language changed: only our strip changes, no AI call, free).
+  const cand = q.get("cand") === "1" && request.headers.get("x-remake") === remakeToken();
+  const keepPic = q.get("keep") === "1";
+  let candOv: Record<string, unknown> = {};
+  try { const o = JSON.parse(q.get("ov") || "{}"); if (o && typeof o === "object") candOv = o as Record<string, unknown>; } catch { /* none */ }
+  const candDesign = cand && ["signature", "signature-classic", "signature-ai"].includes(q.get("design") ?? "") ? q.get("design")! : "";
+  const candNote = cand ? String(q.get("note") ?? "").replace(/\s+/g, " ").trim().slice(0, 300) : "";
   const preview = q.get("preview") === "1"; // calendar "next 7 days": render only, no quota, no posters row (paid plans)
   if (preview && quota.plan === "free" && !sample) return NextResponse.json({ error: "plan", message: "Preview of upcoming posters is part of the Personal / Business plan." }, { status: 402 });
   // style: ?style= (chip tap) beats the profile's saved style; a different style re-renders without spending quota
@@ -46,11 +57,13 @@ export async function GET(request: Request) {
   // say "signature" rather than the profile's old style key (a tapped chip is taken as it is).
   if (!styleParam) style = eng0.storedStyle(profile as unknown as Record<string, unknown>, style, quota.plan !== "free" || sample);
   const restyle = !!existing.data?.[0] && (existing.data[0].style || "classic") !== style;
+  // a made AI poster is final (11 Dec 2026): a new AI picture for it goes through /api/poster/remake (1 credit), never ?force=1
+  const forceOk = force && !(existing.data?.[0] && style === "signature-ai");
   // the day's own edits, all of them, so the editor opens with what is set (words, offer, colour, photo)
   const ov0 = (plan.cal?.overrides ?? {}) as Record<string, unknown>;
   const str = (v: unknown) => (typeof v === "string" ? v : "");
   const overrides = { title: str(ov0.title), sub: str(ov0.sub), custom: str(ov0.custom), accent: str(ov0.accent), photo: str(ov0.photo) };
-  if (existing.data?.[0] && !force && !restyle && !preview) {
+  if (existing.data?.[0] && !forceOk && !restyle && !preview && !cand && !keepPic) {
     return NextResponse.json({ poster: { ...existing.data[0], v: await posterVersion(existing.data[0].url) }, date, theme: eng0.themeFor(date), quota, style, overrides, words: await posterWords(existing.data[0].url), why: await dayWhy(profile.id, date), card_url });
   }
   if (!preview && !existing.data?.[0] && quota.limit !== null && quota.used >= quota.limit) {
@@ -80,10 +93,12 @@ export async function GET(request: Request) {
       if (list.length) testimonial = list[Math.floor(new Date(date + "T00:00:00Z").getTime() / 86400000) % list.length];
     }
     // The day's own words and colour (the "Only today" edit) sit over the profile's layout for this render only.
-    const ov = cal?.overrides ?? {};
+    const ov0c = (cal?.overrides ?? {}) as Record<string, unknown>;
+    const pick = (k: string) => (cand && typeof candOv[k] === "string" ? String(candOv[k]).slice(0, 300) : typeof ov0c[k] === "string" ? String(ov0c[k]) : "");
+    const ov = { title: pick("title"), sub: pick("sub"), accent: pick("accent"), photo: pick("photo") };
     const baseLayout = (profile as unknown as { layout?: Record<string, unknown> }).layout ?? {};
     // a tapped chip of the six original styles means "not Signature today"
-    const dayLayout = { ...baseLayout, ...(ov.title ? { title: ov.title } : {}), ...(ov.sub ? { sub: ov.sub } : {}), ...(ov.accent ? { accent: ov.accent } : {}), ...(ov.photo ? { photo: ov.photo } : {}), ...(styleParam && !styleParam.startsWith("signature") ? { look: "old" } : {}) };
+    const dayLayout = { ...baseLayout, ...(ov.title ? { title: ov.title } : {}), ...(ov.sub ? { sub: ov.sub } : {}), ...(ov.accent ? { accent: ov.accent } : {}), ...(ov.photo ? { photo: ov.photo } : {}), ...(styleParam && !styleParam.startsWith("signature") ? { look: "old" } : {}), ...(candDesign ? { look: candDesign === "signature-classic" ? "classic" : candDesign === "signature-ai" ? "editorial" : "vibrant", lookSet: true } : {}) };
     const effProfile = { ...profile, layout: dayLayout, mode: testimonial ? "testimonial" : wantProduct ? "product" : "greeting" } as typeof profile;
     let products = effProfile.mode === "product" ? usable : [];
     if (cal?.product_id) { const one = products.find((p) => p.id === cal.product_id); if (one) products = [one]; }
@@ -95,7 +110,7 @@ export async function GET(request: Request) {
     // the product ON the poster (the engine's own pick, products[day % n]) decides which offer applies
     const dayN = Math.floor(new Date(date + "T00:00:00Z").getTime() / 86400000);
     const dayProd = effProfile.mode === "product" && products.length ? products[dayN % products.length] : null;
-    const custom = plan.offer || (dayProd ? eng.offerFor(plan.offers, date, dayProd.id as string, String(dayProd.category ?? "")) : "");
+    const custom = (cand && typeof candOv.custom === "string" ? String(candOv.custom).slice(0, 60) : "") || plan.offer || (dayProd ? eng.offerFor(plan.offers, date, dayProd.id as string, String(dayProd.category ?? "")) : "");
     // benefit day: the product's benefit becomes the poster line (rotates through the list)
     let dayCustom = custom;
     if (roster === "benefit" && dayProd) {
@@ -105,7 +120,8 @@ export async function GET(request: Request) {
     const category = String((profile as unknown as { category?: string }).category ?? (products[0]?.category ?? "")) || "";
     const cardDay = !!link && (!cal?.kind || cal.kind === "auto") && !testimonial && eng.isCardDay(date, theme0);
     // A free account's sample shows the REAL design (Signature, the business's name and colours) — marked "SAMPLE" below, never saved.
-    const opts: Record<string, unknown> = { force, watermark: quota.plan === "free" && !sample, products, premium: quota.plan !== "free" || sample, style, custom: dayCustom, stock: { category, kind: stockKind }, link: link?.show ?? "", card: cardDay ? link!.data : null };
+    const keepFrom = keepPic && existing.data?.[0]?.url ? path.join(eng.OUT_DIR, path.basename(String(existing.data[0].url).split("?")[0])) : "";
+    const opts: Record<string, unknown> = { force: forceOk || cand || keepPic, note: candNote, suffix: cand ? `-r${Date.now().toString(36)}` : "", keepFrom, watermark: quota.plan === "free" && !sample, products, premium: quota.plan !== "free" || sample, style, custom: dayCustom, stock: { category, kind: stockKind }, link: link?.show ?? "", card: cardDay ? link!.data : null };
     if (testimonial) opts.testimonial = testimonial;
     if (sample) {
       // The free sample (reviewed 2 Nov 2026): the clean poster must never stay on disk — its address is the sample's minus "-sample",
@@ -127,6 +143,7 @@ export async function GET(request: Request) {
   const theme = eng.themeFor(date);
   const url = OUT_URL(file);
   const v = await posterVersion(url);
+  if (cand) return NextResponse.json({ candidate: url, v, ai: (await posterWords(url))?.photo === "ai", words: await posterWords(url) });
   if (preview) return NextResponse.json({ poster: { id: "", url, title: theme.hi, occasion_slug: theme.slug, shares: 0, style, v }, date, theme, style, quota, preview: true, card_url });
   const row = { profile_id: profile.id, for_date: date, occasion_slug: theme.slug, title: theme.hi, url, style, video_url: "" };
   const saved = await restAsService<{ id: string; url: string; title: string; occasion_slug: string; shares: number; style: string; video_url: string }[]>(
@@ -157,5 +174,5 @@ async function markSample(clean: string, out: string): Promise<string> {
 /** The clean drawing and what Signature writes beside it: the 1:1 cut ("-11.jpg", also served by name) and its spec. */
 async function dropClean(clean: string) {
   const fs = await import("node:fs/promises");
-  for (const f of [clean, clean.replace(/\.jpg$/, "-11.jpg"), `${clean}.spec.json`]) await fs.unlink(f).catch(() => undefined);
+  for (const f of [clean, clean.replace(/\.jpg$/, "-11.jpg"), `${clean}.spec.json`, `${clean}.raw.jpg`]) await fs.unlink(f).catch(() => undefined);
 }
