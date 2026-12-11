@@ -9,6 +9,7 @@ import { LANG_RULE } from "@/lib/media/ad-planner";
 import { VOICE_KEYS } from "@/lib/media/voices";
 import type { ProductFacts } from "@/lib/media/product-facts";
 import { reelCredits } from "@/lib/media/ad-pricing";
+import { findClip } from "../../../../../bridge/clip-pick.mjs";
 
 export const maxDuration = 60;
 const S = (v: unknown, n: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
@@ -53,9 +54,25 @@ JSON: {"title":"<max 6 words>","scenes":[{"text":"","text_en":"","caption_text":
     } catch { return NextResponse.json({ error: r?.error?.message ? "AI is not available right now — please try again." : "Could not write the script — try again." }, { status: 502 }); }
   }
 
+  // Scene preview (owner, 11 Dec 2026 — Scalio shows pictures before the big charge): the clip the engine WOULD pick for
+  // one line, found the same way (Pexels + the vision check), free and before anything is paid. The clip the owner keeps
+  // travels with the scene into "create", and the engine uses exactly that one (bridge/stock-reel.mjs, seenClip).
+  if (b.action === "preview") {
+    if (!process.env.PEXELS_API_KEY) return NextResponse.json({ clip: null, error: "Clips are not available." }, { status: 503 });
+    if (rateLimited(clientKey(request, `reel-preview:${uid}`), 60, 10 * 60_000)) return NextResponse.json({ error: "Please wait a moment and try again." }, { status: 429 });
+    const sc = (b.scene ?? {}) as Record<string, unknown>;
+    const search = S(sc.search, 60) || S(sc.caption_text, 40); if (!search) return NextResponse.json({ clip: null });
+    const used = new Set<number>((Array.isArray(b.exclude) ? b.exclude : []).map(Number).filter((x: number) => Number.isFinite(x)).slice(0, 60));
+    const H = { PEXELS: process.env.PEXELS_API_KEY, GEMINI: process.env.GEMINI_API_KEY ?? "", log: () => {} };
+    const hit = await findClip(H, { search, search_alt: S(sc.search_alt, 60) }, S(sc.text_en, 200) || S(sc.text, 200), used, true).catch(() => null);
+    return NextResponse.json({ clip: hit ? { id: hit.id, url: hit.url, thumb: hit.thumb, credit: hit.credit, dur: hit.dur } : null });
+  }
+
   if (b.action === "create") {
     const okUrl = (u: unknown) => typeof u === "string" && /^https:\/\//.test(u) && u.includes("/storage/v1/object/public/media/") && u.length < 500;
-    const scenes = (Array.isArray(b.scenes) ? b.scenes : []).slice(0, 6).map((x: Record<string, unknown>) => ({ text: S(x.text, 200), caption_text: S(x.caption_text, 40), search: S(x.search, 60), search_alt: S(x.search_alt, 60), text_en: S(x.text_en, 200), ai_prompt: S(x.ai_prompt, 300), source: okUrl(x.image) ? "image" : x.source === "ai" ? "ai" : x.source === "stock" ? "stock" : "auto", image: okUrl(x.image) ? String(x.image) : "" })).filter((x: { text: string }) => x.text);
+    // A previewed clip: Pexels' own addresses only.
+    const okClip = (c: unknown) => { const x = (c ?? {}) as Record<string, unknown>; return typeof x.url === "string" && /^https:\/\/(videos\.pexels\.com|player\.vimeo\.com)\//.test(x.url) && x.url.length < 600 && Number.isFinite(Number(x.id)) ? { id: Number(x.id), url: x.url, thumb: typeof x.thumb === "string" && /^https:\/\/images\.pexels\.com\//.test(x.thumb) ? x.thumb.slice(0, 600) : "", credit: S(x.credit, 60), dur: Number(x.dur) || 0 } : null; };
+    const scenes = (Array.isArray(b.scenes) ? b.scenes : []).slice(0, 6).map((x: Record<string, unknown>) => { const clip = okUrl(x.image) || x.source === "ai" ? null : okClip(x.clip); return { text: S(x.text, 200), caption_text: S(x.caption_text, 40), search: S(x.search, 60), search_alt: S(x.search_alt, 60), text_en: S(x.text_en, 200), ai_prompt: S(x.ai_prompt, 300), source: okUrl(x.image) ? "image" : x.source === "ai" ? "ai" : clip || x.source === "stock" ? "stock" : "auto", image: okUrl(x.image) ? String(x.image) : "", ...(clip ? { clip } : {}) }; }).filter((x: { text: string }) => x.text);
     if (!scenes.length) return NextResponse.json({ error: "Write the script first." }, { status: 400 });
     const { count: active } = await admin.from("media_jobs").select("id", { count: "exact", head: true }).eq("owner_id", uid).in("status", ["queued", "running"]);
     if ((active ?? 0) > 0) return NextResponse.json({ error: "A video is already being made — please wait for it to finish." }, { status: 429 });

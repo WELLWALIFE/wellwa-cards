@@ -20,7 +20,9 @@ import { ReelMaking } from "@/components/poster/reel-making";
 import { BrandPick, type BrandChoice } from "@/components/poster/brand-pick";
 import { reelCredits } from "@/lib/media/ad-pricing";
 
-type Scene = { text: string; caption_text: string; search: string; image: string; search_alt?: string; text_en?: string; ai_prompt?: string; source?: "auto" | "stock" | "ai" | "image" };
+/** A stock clip the owner saw in the scene preview; the engine uses exactly this one. */
+type Clip = { id: number; url: string; thumb: string; credit: string; dur: number };
+type Scene = { text: string; caption_text: string; search: string; image: string; search_alt?: string; text_en?: string; ai_prompt?: string; source?: "auto" | "stock" | "ai" | "image"; clip?: Clip; missed?: boolean };
 type Plan = { title: string; scenes: Scene[]; cta: string; caption: string };
 type Job = { id: string; status: string; stage?: string | null; output_url: string | null; error: string | null; created_at: string; cost?: number; progress?: { text?: string } | null; input?: { tier?: string; product?: string; caption?: string; duration_sec?: number; topic?: string; scenes?: Scene[]; cta?: string; lang?: string; length?: number; voiceStyle?: string; music?: string; captions?: string } };
 type MyProduct = { id: string; name: string; brand?: string | null; category?: string; photo_url?: string | null; photos?: { url: string; role?: string }[] };
@@ -90,6 +92,10 @@ export default function Reel() {
   const [acting, setActing] = useState(""); const [rowMsg, setRowMsg] = useState<Record<string, { t: string; ok: boolean }>>({});
   const [copied, setCopied] = useState("");
   const topRef = useRef<HTMLDivElement | null>(null);
+  // Scene preview (owner, 11 Dec 2026): each scene's picture is shown before the reel is paid for.
+  const [finding, setFinding] = useState<Record<number, boolean>>({}); const [playScene, setPlayScene] = useState(-1);
+  const planRef = useRef<Plan | null>(null); planRef.current = plan;
+  const planGen = useRef(0); const shown = useRef<Set<number>>(new Set());
   // The logo and the name come from the same picker as the Product / Pro video (one place, remembered).
   const onBrand = useCallback((c: BrandChoice) => { setBrandName(c.name); setLogoUrl(c.logo); setUseLogo(!!c.logo); }, []);
 
@@ -184,7 +190,7 @@ export default function Reel() {
       // the problem; the owner can still switch any scene back to Auto / Clip.
       const p0 = r.data.plan as Plan;
       if (stage !== "review" && pics.length) p0.scenes = p0.scenes.map((s, i) => (i > 0 && !s.image && (s.source ?? "auto") === "auto" && pics[i - 1] ? { ...s, image: pics[i - 1], source: "image" } : s)); // each photo once
-      setPlan(p0); setEditing(false);
+      setPlan(p0); setEditing(false); previewAll(p0);
       if (stage !== "review") {
         setMusic(KINDS.find((x) => x.k === kind)!.music);
         setGallery(pics);
@@ -215,7 +221,7 @@ export default function Reel() {
     const inp = j.input;
     if (!inp?.scenes?.length) { setRowMsg((m) => ({ ...m, [j.id]: { t: hi ? "इस reel के शब्द save नहीं हैं — नई reel बनाइए।" : "This reel's words were not saved — please make a new one.", ok: false } })); return; }
     const scenes = inp.scenes.map((x) => ({ ...x, source: x.source ?? (x.image ? "image" : "auto") })) as Scene[];
-    setPlan({ title: inp.product || "Reel", scenes, cta: inp.cta ?? "", caption: inp.caption ?? "" });
+    const p1 = { title: inp.product || "Reel", scenes, cta: inp.cta ?? "", caption: inp.caption ?? "" }; setPlan(p1); previewAll(p1);
     if (inp.lang) setLang(inp.lang);
     if (inp.length) setLength(Number(inp.length));
     if (inp.voiceStyle) setVoiceStyle(inp.voiceStyle);
@@ -227,7 +233,45 @@ export default function Reel() {
   }
   function again() { setStage("choose"); setPlan(null); setTrackId(""); setNote(""); setErr(""); setEditing(false); setMore(false); try { localStorage.removeItem("reel.draft"); } catch { /* private window */ } toTop(); }
   function relength(n: number) { if (n === length || busy) return; setLength(n); writeWords(n); }
-  const setScene = (i: number, p: Partial<Scene>) => plan && setPlan({ ...plan, scenes: plan.scenes.map((s, k) => (k === i ? { ...s, ...p } : s)) });
+  const setScene = (i: number, p: Partial<Scene>) => setPlan((cur) => (cur ? { ...cur, scenes: cur.scenes.map((s, k) => (k === i ? { ...s, ...p } : s)) } : cur));
+  /** The clip the engine would use for one line — free, nothing is paid yet. */
+  async function findFor(sc: Scene, exclude: number[]): Promise<Clip | null> {
+    const r = await post({ action: "preview", scene: { search: sc.search, search_alt: sc.search_alt, text: sc.text, text_en: sc.text_en, caption_text: sc.caption_text }, exclude });
+    const c = r.ok ? (r.data.clip as Clip | null) : null;
+    if (c?.id) shown.current.add(c.id);
+    return c?.url ? c : null;
+  }
+  const wantsClip = (s: Scene) => !s.image && (s.source ?? "auto") !== "ai";
+  /** Fresh words → a picture for every scene that has none yet (in parallel), then no clip twice. */
+  async function previewAll(p: Plan) {
+    const gen = ++planGen.current; shown.current = new Set(p.scenes.map((s) => s.clip?.id ?? 0).filter(Boolean)); setPlayScene(-1);
+    const todo = p.scenes.map((s, i) => i).filter((i) => wantsClip(p.scenes[i]) && !p.scenes[i].clip);
+    if (!todo.length) return;
+    setFinding(Object.fromEntries(todo.map((i) => [i, true])));
+    const got = await Promise.all(todo.map((i) => findFor(p.scenes[i], [...shown.current]).catch(() => null)));
+    // Two scenes may have picked the same clip in parallel: the later one looks again.
+    const taken = new Set(p.scenes.map((s) => s.clip?.id ?? 0).filter(Boolean));
+    for (const [k, i] of todo.entries()) {
+      if (gen !== planGen.current) return;
+      let c = got[k];
+      if (c && taken.has(c.id)) c = await findFor(p.scenes[i], [...shown.current, ...taken]).catch(() => null);
+      if (c) taken.add(c.id);
+      setScene(i, c ? { clip: c, source: "stock", missed: false } : { source: "ai", missed: true, clip: undefined });
+      setFinding((f) => ({ ...f, [i]: false }));
+    }
+  }
+  /** "दूसरा" — another clip for one scene, never one already shown in this reel. */
+  async function another(i: number) {
+    const cur = planRef.current?.scenes[i]; if (!cur || finding[i]) return;
+    const gen = planGen.current; setFinding((f) => ({ ...f, [i]: true })); if (playScene === i) setPlayScene(-1);
+    const others = (planRef.current?.scenes ?? []).map((s) => s.clip?.id ?? 0).filter(Boolean);
+    const c = await findFor({ ...cur, image: "" }, [...shown.current, ...others]).catch(() => null);
+    if (gen === planGen.current) {
+      if (c) setScene(i, { clip: c, image: "", source: "stock", missed: false });
+      else { setScene(i, { image: "", source: "ai", missed: true, clip: undefined }); setErr(hi ? `Scene ${i + 1} के लिए और clip नहीं मिला — AI picture बनेगी, या "और बदलें" में अपनी photo लगाएँ।` : `No other clip for scene ${i + 1} — an AI picture will be made, or use your own photo under "More options".`); }
+    }
+    setFinding((f) => ({ ...f, [i]: false }));
+  }
   async function addImage(file: File | null) {
     if (!file) return; setBusy("img"); setErr("");
     try { const u = await uploadImage(await compressToFile(file, "reel.jpg"), "product"); if (u) setGallery((g) => [u, ...g].slice(0, 8)); else setErr(hi ? "Photo नहीं जुड़ी। फिर try करें।" : "Could not add the photo."); }
@@ -382,12 +426,27 @@ export default function Reel() {
 
             <div className="space-y-3 rounded-2xl border border-border bg-surface p-4">
               <div className="flex items-center justify-between gap-2"><p className="text-sm font-bold">{hi ? "Reel में यह बोला जाएगा" : "The reel will say"}</p><button type="button" onClick={() => writeWords()} disabled={busy !== ""} className="inline-flex items-center gap-1 text-xs font-semibold text-brand-ink disabled:opacity-50"><RotateCw className={`h-3.5 w-3.5 ${busy === "plan" ? "animate-spin" : ""}`} /> {hi ? "नए शब्द" : "New words"}</button></div>
-              <p className="-mt-2 text-[11px] text-muted">{hi ? "किसी भी line पर tap करके बदलें।" : "Tap any line to change it."}</p>
+              <p className="-mt-2 text-[11px] text-muted">{hi ? "हर scene में बाईं picture दिखेगी — tap करके clip चलाएँ, पसंद न आए तो “दूसरा”। Line पर tap करके शब्द बदलें। अभी कोई credit नहीं कटा।" : "Each scene shows the picture on its left — tap to play the clip, “Another” if you don't like it. Tap a line to change the words. Nothing is charged yet."}</p>
               <div className={`space-y-2 ${busy === "plan" ? "opacity-40" : ""}`}>
                 {plan.scenes.map((s, i) => (
-                  <div key={i} className="rounded-xl border border-border p-2.5 focus-within:border-brand">
-                    <div className="mb-1 flex items-center justify-between gap-2"><span className="text-[11px] font-bold text-brand-ink">Scene {i + 1}</span>{s.image ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={s.image} alt="" className="h-6 w-6 rounded object-cover" /> : <span className="text-[10px] text-muted">{s.source === "ai" ? "✨ AI" : s.source === "stock" ? "🎞 Clip" : "⚡"}</span>}</div>
-                    <textarea rows={2} value={s.text} onChange={(e) => setScene(i, { text: e.target.value })} className="w-full resize-none bg-transparent text-[15px] leading-snug outline-none" />
+                  <div key={i} className="flex gap-3 rounded-xl border border-border p-2.5 focus-within:border-brand">
+                    {/* What this scene will SHOW — seen before anything is paid (owner, 11 Dec 2026). */}
+                    <div className="w-[76px] shrink-0 space-y-1">
+                      <div className="relative aspect-[9/16] overflow-hidden rounded-lg bg-surface2">
+                        {finding[i] ? <div className="grid h-full place-items-center text-center"><span><LoaderCircle className="mx-auto h-5 w-5 animate-spin text-muted" /><span className="mt-1 block text-[9px] text-muted">{hi ? "ढूँढ रहे…" : "Finding…"}</span></span></div>
+                          : s.image ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={s.image} alt="" className="h-full w-full object-cover" />
+                          : s.clip && playScene === i ? <video src={s.clip.url} autoPlay muted loop playsInline onClick={() => setPlayScene(-1)} className="h-full w-full object-cover" />
+                          : s.clip ? <button type="button" onClick={() => setPlayScene(i)} aria-label={hi ? "Clip चलाकर देखें" : "Play the clip"} className="block h-full w-full">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={s.clip.thumb} alt="" className="h-full w-full object-cover" /><span className="absolute inset-0 grid place-items-center"><span className="grid h-7 w-7 place-items-center rounded-full bg-black/55"><Play className="h-3.5 w-3.5 text-white" /></span></span></button>
+                          : s.source === "ai" ? <div className="grid h-full place-items-center bg-ai-soft/60 p-1 text-center"><span className="text-[10px] font-semibold leading-tight text-ai">✨ AI picture<br /><span className="font-normal">+1 credit</span></span></div>
+                          : <div className="grid h-full place-items-center text-lg">⚡</div>}
+                      </div>
+                      {!s.image && <button type="button" onClick={() => another(i)} disabled={!!finding[i]} className="inline-flex w-full items-center justify-center gap-1 rounded-md border border-border py-1 text-[10px] font-semibold text-brand-ink disabled:opacity-50"><RotateCw className="h-3 w-3" /> {s.clip ? (hi ? "दूसरा" : "Another") : (hi ? "Clip ढूँढो" : "Find clip")}</button>}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <span className="text-[11px] font-bold text-brand-ink">Scene {i + 1}</span>
+                      <textarea rows={3} value={s.text} onChange={(e) => setScene(i, { text: e.target.value })} className="w-full resize-none bg-transparent text-[15px] leading-snug outline-none" />
+                      {s.missed && !s.image && s.source === "ai" && <p className="text-[10px] text-muted">{hi ? "इस line का सही clip नहीं मिला — AI picture बनेगी।" : "No fitting clip for this line — an AI picture will be made."}</p>}
+                    </div>
                   </div>
                 ))}
                 <div className="rounded-xl border border-dashed border-border p-2.5 focus-within:border-brand"><span className="text-[11px] font-bold text-muted">{hi ? "आख़िरी line" : "Closing line"}</span><input value={plan.cta} onChange={(e) => setPlan({ ...plan, cta: e.target.value })} className="w-full bg-transparent text-[15px] outline-none" /></div>
@@ -423,9 +482,9 @@ export default function Reel() {
                   {plan.scenes.map((s, i) => (
                     <div key={i} className="space-y-1.5">
                       <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5"><span className="w-14 shrink-0 text-[11px] font-bold text-brand-ink">Scene {i + 1}</span>
-                        <button type="button" onClick={() => setScene(i, { image: "", source: "auto" })} className={small(!s.image && (s.source ?? "auto") === "auto")}>⚡ {hi ? "अपने-आप" : "Auto"}</button>
-                        <button type="button" onClick={() => setScene(i, { image: "", source: "stock" })} className={small(!s.image && s.source === "stock")}>🎞 Clip</button>
-                        <button type="button" onClick={() => setScene(i, { image: "", source: "ai" })} className={small(!s.image && s.source === "ai")}>✨ AI · 1 credit</button>
+                        <button type="button" onClick={() => { setScene(i, { image: "", source: "auto", missed: false }); if (!s.clip) another(i); }} className={small(!s.image && (s.source ?? "auto") === "auto")}>⚡ {hi ? "अपने-आप" : "Auto"}</button>
+                        <button type="button" onClick={() => { setScene(i, { image: "", source: "stock", missed: false }); if (!s.clip) another(i); }} className={small(!s.image && s.source === "stock")}>🎞 Clip</button>
+                        <button type="button" onClick={() => setScene(i, { image: "", source: "ai", clip: undefined, missed: false })} className={small(!s.image && s.source === "ai")}>✨ AI · 1 credit</button>
                         {gallery.map((u) => <button key={u} type="button" onClick={() => setScene(i, { image: u, source: "image" })} className={`h-8 w-8 shrink-0 overflow-hidden rounded-md border-2 ${s.image === u ? "border-brand" : "border-transparent"}`}>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={u} alt="" className="h-full w-full object-cover" /></button>)}
                       </div>
                       {!s.image && s.source === "ai" && <input className={`${inp} py-2 text-xs`} value={s.ai_prompt ?? ""} placeholder={hi ? "Picture कैसी हो (English में)" : "Describe the picture"} onChange={(e) => setScene(i, { ai_prompt: e.target.value })} />}

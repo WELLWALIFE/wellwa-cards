@@ -3,6 +3,8 @@
 import fs from "node:fs"; import path from "node:path"; import os from "node:os"; import sharp from "sharp";
 import { captionOverlay } from "./realistic-engine.mjs";
 import { wordCues, renderCuePngs, burnCaptions, FPS, INTERMEDIATE, DELIVERY_V, DELIVERY_A, MASTER_AF, DUCK, MUSIC_VOL, MUSIC_SOLO } from "./caption-engine.mjs";
+import { pexelsList, findClip } from "./clip-pick.mjs";
+export { pexelsList, findClip }; // explainer-engine and stock-art import them from here
 
 const W = 1080, Hh = 1920, XF = 0.4;
 // One shared grade on every scene so clips from different shoots, different
@@ -10,50 +12,6 @@ const W = 1080, Hh = 1920, XF = 0.4;
 const GRADE = "eq=contrast=1.04:saturation=1.06,vignette=PI/5";
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-export async function pexelsList(H, query) {
-  const r = await fetch(`https://api.pexels.com/videos/search?query=${encodeURIComponent(query)}&orientation=portrait&size=medium&per_page=15`, { headers: { Authorization: H.PEXELS }, signal: AbortSignal.timeout(20000) }).then((x) => x.json()).catch(() => ({}));
-  // Closest to our 1080x1920 master, never a 4K download: the old sort took the
-  // LOWEST file above 1280 (usually 720x1280) and then upscaled it 1.5x.
-  return (r.videos ?? []).filter((v) => (v.duration ?? 0) >= 4).map((v) => { const f = (v.video_files ?? []).filter((x) => x.height >= 1280 && x.height <= 2160 && x.width < x.height && /mp4/.test(x.file_type ?? "mp4")).sort((a, b) => Math.abs(a.height - 1920) - Math.abs(b.height - 1920))[0]; return f ? { id: v.id, url: f.link, thumb: v.image, credit: v.user?.name || "", dur: Number(v.duration) || 0 } : null; }).filter(Boolean);
-}
-/** A vision model LOOKS at the candidate thumbnails and picks the clip — a text search alone returns off-topic or culturally wrong footage. */
-async function pickByEye(H, cands, line, query) {
-  const parts = [];
-  for (const [k, c] of cands.entries()) { try { const buf = Buffer.from(await (await fetch(c.thumb, { signal: AbortSignal.timeout(15000) })).arrayBuffer()); const small = await sharp(buf).resize({ width: 360 }).jpeg({ quality: 78 }).toBuffer(); parts.push({ text: `Clip ${k}:` }, { inlineData: { mimeType: "image/jpeg", data: small.toString("base64") } }); } catch { /* skip */ } }
-  if (!parts.length) return -1;
-  const prompt = `You are choosing ONE stock video clip for a short vertical reel made for an audience in INDIA. The frames above are the candidates.
-The narrator says: "${line}". Wanted visual: "${query}".
-HARD RULES — a clip that breaks any of them is NOT acceptable, however well it matches:
- A. If a face or a recognisable person is visible, that person must clearly look South Asian / Indian AND the clothing and home must feel at home in India (no nightwear, no bedroom scenes, no revealing clothes). If you are not sure the person looks Indian, reject the clip.
- B. No text, logos, watermarks or screens with writing.
- C. Nothing a family business would avoid: alcohol, smoking, meat close-ups.
-Clips with NO recognisable people (hands only, objects, food, nature, a room) always pass rule A.
-Among the acceptable clips choose the one that best matches the wanted visual and the mood of the line, bright and clean. If none is acceptable answer -1 — a fallback search without people will be used, which is better than a wrong-looking person.
-For each clip first note who is visible.
-Return ONLY JSON {"clips":[{"n":0,"people":"none|indian|not_indian|unsure","ok":true}],"best": <clip number, or -1 if none is acceptable>, "why": "<max 12 words>"}`;
-  try {
-    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent", { method: "POST", headers: { "x-goog-api-key": H.GEMINI, "Content-Type": "application/json" }, body: JSON.stringify({ contents: [{ parts: [...parts, { text: prompt }] }], generationConfig: { responseMimeType: "application/json", temperature: 0, maxOutputTokens: 4096 } }), signal: AbortSignal.timeout(45000) }).then((x) => x.json());
-    const t = String(r.candidates?.[0]?.content?.parts?.[0]?.text ?? ""); const j = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
-    H.log(`[reel] pick "${query}" → ${j.best} (${j.why ?? ""})`);
-    const verdict = (j.clips ?? []).find((c) => Number(c.n) === Number(j.best));
-    if (verdict && (verdict.ok === false || ["not_indian", "unsure"].includes(String(verdict.people)))) return -1; // the model's own notes overrule its pick
-    return Number.isInteger(j.best) && j.best >= 0 && j.best < cands.length ? j.best : -1;
-  } catch { return -2; } // judge unavailable
-}
-/** Candidates from "indian <query>" + the plain query → chosen by eye. No fit → the no-people alternative → a calm generic. */
-export async function findClip(H, scene, line, used, strict = false) {
-  const clean = (q) => String(q || "").replace(/[^a-z0-9 ]/gi, " ").replace(/\s+/g, " ").trim().slice(0, 60);
-  const tries = (strict ? [clean(scene.search), clean(scene.search_alt)] : [clean(scene.search), clean(scene.search_alt), "glass of water sunlight", "morning sunlight home"]).filter(Boolean);
-  for (const [ti, q] of tries.entries()) {
-    const seen = new Set(); const cands = [];
-    for (const qq of ti === 0 && !/indian|india/i.test(q) ? [`indian ${q}`, q] : [q]) for (const c of await pexelsList(H, qq)) if (!used.has(c.id) && !seen.has(c.id) && cands.length < 10) { seen.add(c.id); cands.push(c); }
-    if (!cands.length) continue;
-    const k = await pickByEye(H, cands, line, q);
-    const hit = k >= 0 ? cands[k] : k === -2 && !strict ? cands[0] : null; // judge down → first result (old behaviour), never in strict mode
-    if (hit) { used.add(hit.id); return hit; }
-  }
-  return null;
-}
 
 /** Cheap eye-check of an AI picture: one single photo (no stacked / repeated panels), no lettering, no obvious defects. */
 async function looksClean(H, buf) {
@@ -126,6 +84,9 @@ export async function processStockReel(job, H) {
     // 2. pictures: the owner's image if the scene has one, else a stock clip
     await patch({ stage: "clips", progress: { text: "Finding clips…" } });
     const used = new Set(); const credits = []; const clips = [];
+    // A clip the owner already saw in the scene preview (and kept) is used as it is: no search, no second opinion.
+    const seenClip = (c) => c && /^https:\/\/(videos\.pexels\.com|player\.vimeo\.com)\//.test(String(c.url || "")) ? { id: c.id, url: String(c.url), thumb: String(c.thumb || ""), credit: String(c.credit || ""), dur: Number(c.dur) || 0 } : null;
+    for (const sc of scenes) { const c = !sc.image && sc.source !== "ai" ? seenClip(sc.clip) : null; if (c) { used.add(c.id); sc.source = "stock"; } }
     const logoBuf = inp.logoUrl ? await H.fetchPhoto(inp.logoUrl) : null; // the mark on every scene and the end card
     // AUTO: one consistent look. Find a genuinely fitting stock clip for EVERY open scene; if even one scene has none, make all of them AI scenes.
     const open = scenes.map((sc, i) => i).filter((i) => !scenes[i].image && (scenes[i].source ?? "auto") === "auto");
@@ -156,7 +117,7 @@ export async function processStockReel(job, H) {
         const still = path.join(dir, `still-${i}.jpg`); await sharp(bg).composite([{ input: fg, gravity: "centre" }]).jpeg({ quality: 92 }).toFile(still);
         await H.ffArr(["-y", "-loglevel", "error", "-loop", "1", "-t", d.toFixed(2), "-i", still, "-i", ov, "-filter_complex", `[0:v]scale=${W * 2}:${Hh * 2},zoompan=z='min(zoom+0.0009,1.12)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${Math.ceil(d * FPS)}:s=${W}x${Hh}:fps=${FPS},${GRADE}[v];[v][1:v]overlay=0:0,format=yuv420p[o]`, "-map", "[o]", "-an", "-t", d.toFixed(2), ...INTERMEDIATE, out]);
       } else {
-        const hit = picked.get(i) ?? (H.PEXELS ? await findClip(H, { search: sc.search || sc.caption_text || inp.topic, search_alt: sc.search_alt }, sc.text_en || sc.text, used) : null);
+        const hit = picked.get(i) ?? seenClip(sc.clip) ?? (H.PEXELS ? await findClip(H, { search: sc.search || sc.caption_text || inp.topic, search_alt: sc.search_alt }, sc.text_en || sc.text, used) : null);
         if (!hit) throw new Error("No stock clip found — add your own image to this scene.");
         if (hit.credit) credits.push(hit.credit);
         const raw = path.join(dir, `raw-${i}.mp4`); fs.writeFileSync(raw, Buffer.from(await (await fetch(hit.url)).arrayBuffer()));
