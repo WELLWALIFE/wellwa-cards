@@ -222,7 +222,8 @@ export async function renderStatusVideo(posterFile, { music = "soft", force = fa
   if (fs.existsSync(specFile)) {
     try {
       const spec = JSON.parse(fs.readFileSync(specFile, "utf8"));
-      return await renderSignatureStatus(spec, out, { key, seconds, voiceWav, voiceSec, tempo, voiceText: hasVoice ? voice.text.trim() : "" });
+      // an AI photo poster cannot be re-drawn for the tall screen: it gets the poster-on-its-own-blur video below
+      if (spec.look !== "editorial") return await renderSignatureStatus(spec, out, { key, seconds, voiceWav, voiceSec, tempo, voiceText: hasVoice ? voice.text.trim() : "" });
     } catch (e) { console.log(`[video] signature status failed (${e.message}) → poster-on-gradient video`); }
   }
   const track = musicTrack(key), hasMusic = !!track;

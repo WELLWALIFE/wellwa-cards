@@ -27,6 +27,7 @@ function cleanLayout(v: unknown) {
   // Signature (30 Sep 2026): the look of the daily poster — "vibrant" | "classic" | "old" (the six original styles);
   // usps = up to five "why us" lines, "label|sub", drawn as the icon chips / the gold line.
   if (["vibrant", "classic", "editorial", "old"].includes(String(l.look))) out.look = String(l.look);   // editorial: the AI photo poster (7 Dec 2026)
+  if (l.lookSet === true) out.lookSet = true;   // the owner picked the design himself (else every paid poster is the AI photo, 11 Dec 2026)
   const usps = (Array.isArray(l.usps) ? l.usps : []).map((u) => (typeof u === "string" ? u : u && typeof u === "object" ? `${S((u as Record<string, unknown>).label, 22)}|${S((u as Record<string, unknown>).sub, 22)}` : "")).map((u) => u.split("|").map((x) => x.trim().slice(0, 22)).slice(0, 2).join("|").replace(/\|$/, "")).filter((u) => u && u !== "|").slice(0, 5);
   if (usps.length) out.usps = usps;
   if (l.autoStatusVideo === false) out.autoStatusVideo = false;

@@ -1077,14 +1077,20 @@ async function renderCardPoster(out, dateStr, profile, card, { file, theme }, wa
 
 /* ---------------- Signature (30 Sep 2026) ---------------- */
 /** Which Signature look a render gets, or null for the original styles. */
-export function signatureLookFor(profile, style, { premium = false, watermark = false } = {}) {
+export function signatureLookFor(profile, style, { premium = false, watermark = false, card = null } = {}) {
   // Every paid poster is Signature (owner, 7 Dec 2026: "poster ko professional banao"): the six original styles and
   // layout.look "old" (set by an old style chip) no longer switch it off; the Sunday card day is Signature too.
   if (!premium || watermark) return null;
   const L = profile?.layout && typeof profile.layout === "object" ? profile.layout : {};
-  if (STYLES[style]?.signature) return STYLES[style].signature;           // "signature" / "signature-classic" by name
-  if (L.look === "classic" || L.look === "vibrant" || L.look === "editorial") return L.look;
-  return sigDefaultLook(profile?.category);
+  const LOOKS3 = ["classic", "vibrant", "editorial"];
+  // A design the owner picked himself (editor / profile form set layout.lookSet) is kept as it is.
+  if (L.lookSet === true && LOOKS3.includes(L.look)) return L.look;
+  if (style === "signature-ai") return "editorial";
+  // Owner, 11 Dec 2026: "सबके लिए करो" — every other paid poster is the AI photo design (scene + headline by the image
+  // model, our name / phone strip by code), like the competitor's. The Sunday V-Card day stays the drawn card (it shows
+  // the card's own facts). If the AI cannot make it (limit, error, misspelt headline) the day falls back to Colourful.
+  if (card) return STYLES[style]?.signature || (L.look === "classic" ? "classic" : sigDefaultLook(profile?.category));
+  return "editorial";
 }
 const LINES_DIR = path.join(BASE_DIR, "lines");
 const SIG_LANG = (lang) => (lang === "en" || lang === "hinglish" ? "en" : "hi");
@@ -1309,7 +1315,7 @@ async function renderSignaturePoster(out, dateStr, profile, { look, theme, produ
  * a finished poster from one sentence. Both are counted per profile per month (AI costs money): over the limit the day
  * simply gets the Signature design, and an edit is refused with the count. */
 const AI_POSTER_MODEL = process.env.POSTER_AI_MODEL || "gemini-3.1-flash-image";
-export const AI_LIMITS = { poster: Number(process.env.AI_POSTERS_A_MONTH) || 30, edit: Number(process.env.AI_EDITS_A_MONTH) || 15 };
+export const AI_LIMITS = { poster: Number(process.env.AI_POSTERS_A_MONTH) || 40, edit: Number(process.env.AI_EDITS_A_MONTH) || 15 };
 const USAGE_DIR = path.join(BASE_DIR, "ai-usage");
 const usageFile = (profileId, month) => path.join(USAGE_DIR, `${String(profileId).replace(/[^\w-]/g, "")}-${month}.json`);
 /** This month's AI use of a profile: { poster, edit, limits }. */
@@ -1369,6 +1375,8 @@ async function renderEditorialPoster(spec, out, { trade = "", city = "", kind = 
   const prompt = [
     `Design a finished 4:5 portrait social-media poster for a small business in India: ${trade || "a local business"}${city ? ` in ${city}` : ""}.`,
     `Look: a premium editorial magazine ad. A photorealistic, bright, natural-light scene that belongs to this trade${kind === "festival" ? " and to the day's festival" : ""}, set in India (Indian people, homes, shops and streets wherever people or places appear). Clean modern typography on a calm part of the photo near the top, generous breathing room, one accent colour ${spec.accent || "#0e9e90"}.`,
+    "The headline must read instantly on a phone: very dark (near-black or a deep shade of the accent) on a light area, or pure white on a dark area — never a pale, pastel or low-contrast colour. Full-bleed picture edge to edge: no border, frame or line around it.",
+    "Products, machines and vehicles carry NO lettering, badges or brand names of their own (plain surfaces) — unless an attached photo shows the real product, then keep it exactly as it is.",
     hero ? (hero.mode === "product" ? "Use the attached photo: show THIS exact product as the hero of the scene — same shape, colours and details, never redesigned; place it naturally in the scene." : "Use the attached photo as the scene (keep its people and place); improve light and framing only.") : "",
     "TEXT — print exactly these words, spelled exactly as given, and no other text at all:",
     spec.h0 ? `1. a small rounded label chip: "${spec.h0}"` : "",

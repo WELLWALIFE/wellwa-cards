@@ -90,7 +90,7 @@ export function PosterEditor({ profile, onClose, onSaved, onKept, date, dayOverr
     const r = await api<{ ok?: boolean; error?: string }>("/api/poster/calendar", { method: "POST", json: { action: "day", profile: profile.id, for_date: date, overrides } });
     if (!r.ok) { setBusy(""); setErr(r.data.error || failed); return; }
     if (look !== curDesign) {
-      const p = await api<{ profile?: Profile; error?: string }>("/api/poster/profiles", { method: "POST", json: { ...profile, style: look, layout: { ...(profile.layout ?? {}), look: lookOfStyle(look) } } });
+      const p = await api<{ profile?: Profile; error?: string }>("/api/poster/profiles", { method: "POST", json: { ...profile, style: look, layout: { ...(profile.layout ?? {}), look: lookOfStyle(look), lookSet: true } } });
       if (!p.ok) { setBusy(""); setErr(p.data.error || failed); return; }
     }
     setBusy("");

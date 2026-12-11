@@ -108,8 +108,8 @@ export const STYLE_LIST: { key: string; hi: string; en: string; emoji: string }[
   // offered (owner, 7 Dec 2026: posters must look professional) — the engine draws every paid poster as one of these two.
   { key: "signature", hi: "रंगीन", en: "Colourful", emoji: "🎨" },
   { key: "signature-classic", hi: "गोल्ड", en: "Gold", emoji: "🥇" },
-  // AI photo (7 Dec 2026, after the competitor review): the AI draws the whole scene and the headline, the app adds the
-  // name / phone / WhatsApp strip. 30 a month per profile; past that the day gets "Colourful".
+  // AI photo (7 Dec 2026, after the competitor review; the default of every paid profile since 11 Dec): the AI draws the whole
+  // scene and the headline, the app adds the name / phone / WhatsApp strip. 40 a month per profile; past that "Colourful".
   { key: "signature-ai", hi: "AI फ़ोटो", en: "AI photo", emoji: "✨" },
 ];
 /** posters.style ↔ layout.look of the three designs. */

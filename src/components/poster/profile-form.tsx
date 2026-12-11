@@ -17,7 +17,8 @@ export type ProfileDraft = {
 const emptyParty = (): Party => ({ name: "", symbol_url: "", slogan: "", colors: [], leaders: [] });
 export const emptyDraft = (persona: Persona = "personal"): ProfileDraft => ({ persona, name: "", tagline: "", phone: "", city: "", lang: "hi", photo_url: null, logo_url: null, mode: "greeting", style: "classic", category: "", party: null, layout: {} });
 /** The style chip that is on: a Signature key as saved, the six originals only when the owner chose them ("old"), else the Signature default. */
-const chosenStyle = (d: ProfileDraft) => (d.style === "signature" || d.style === "signature-classic" || d.style === "signature-ai") ? d.style : styleOfLook(d.layout?.look);
+// AI photo unless the owner picked a design himself (11 Dec 2026)
+const chosenStyle = (d: ProfileDraft) => (d.layout?.lookSet ? styleOfLook(d.layout.look) : "signature-ai");
 export const fromProfile = (p: Profile): ProfileDraft => ({ id: p.id, persona: p.persona, name: p.name, tagline: p.tagline ?? "", phone: p.phone ?? "", city: p.city ?? "", lang: p.lang, photo_url: p.photo_url, logo_url: p.logo_url, mode: p.mode ?? "greeting", style: p.style ?? "classic", category: p.category ?? "", party: p.party ?? null, layout: p.layout ?? {} });
 
 export function ProfileForm({ draft, onChange, onSubmit, busy, submitLabel, showPersona = true }: {
@@ -161,7 +162,7 @@ export function ProfileForm({ draft, onChange, onSubmit, busy, submitLabel, show
         <div className="flex flex-wrap gap-2">
           {STYLE_LIST.map((st) => (
             <button type="button" key={st.key}
-              onClick={() => onChange({ ...draft, style: st.key, layout: { ...(draft.layout ?? {}), look: lookOfStyle(st.key) } })}
+              onClick={() => onChange({ ...draft, style: st.key, layout: { ...(draft.layout ?? {}), look: lookOfStyle(st.key), lookSet: true } })}
               className={`rounded-full border px-3 py-1.5 text-sm ${chosenStyle(draft) === st.key ? "border-brand bg-brand-soft text-brand-ink font-semibold" : "border-border"}`}>{st.emoji} {lang === "en" ? st.en : st.hi}</button>
           ))}
         </div>
