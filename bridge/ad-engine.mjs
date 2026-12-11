@@ -69,6 +69,18 @@ function textBlock(lines, x, y, size, opts = {}) {
   return lines.map((l, i) => `<text x="${x}" y="${(y + i * size * lh).toFixed(0)}" text-anchor="${anchor}" font-family="${family || fam(l)}" font-size="${size}" font-weight="${weight}" fill="${fill}">${esc(l)}</text>`).join("");
 }
 
+/** True when a logo's visible pixels are mostly pale (white letters made for a dark background). */
+export async function logoIsLight(buf) {
+  try {
+    const { data, info } = await sharp(buf).ensureAlpha().resize(96, 96, { fit: "inside" }).raw().toBuffer({ resolveWithObject: true });
+    let light = 0, n = 0;
+    for (let i = 0; i < data.length; i += info.channels) { if (data[i + 3] < 128) continue; if (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2] > 205) light++; n++; }
+    // a logo with no clear pixels is its own plate (a photo-like square): it shows on anything. Otherwise: pale when a
+    // good part of what is drawn is near-white (white letters beside a coloured mark, like a two-wheeler brand logo)
+    return n > 0 && n < (data.length / info.channels) * 0.95 && light / n > 0.35;
+  } catch { return false; }
+}
+
 async function fitPhoto(buf, w, h) {
   return sharp(buf).resize(w, h, { fit: "inside", withoutEnlargement: false }).png().toBuffer();
 }
@@ -150,7 +162,13 @@ export async function renderScene(file, { kind, fmt, tpl, inp, photo, logo, capt
   }
   if (kind === "cta") {
     if (logo) {
-      const l = await fitPhoto(logo, Math.round(W * 0.3), Math.round(H * 0.14)); const m = await sharp(l).metadata(); imgs.push({ input: l, left: Math.round((W - m.width) / 2), top: Math.round(H * 0.14) });
+      let l = await fitPhoto(await sharp(logo).trim({ threshold: 12 }).toBuffer().catch(() => logo), Math.round(W * 0.3), Math.round(H * 0.14));
+      // white letters on the light Clean card vanished (11 Dec 2026, a reel's closing card): a dark plate behind a pale logo
+      if (await logoIsLight(l)) {
+        const lm = await sharp(l).metadata(); const pd = Math.round(Math.max(lm.width, lm.height) * 0.12); const pw = lm.width + pd * 2, ph = lm.height + pd * 2;
+        l = await sharp(Buffer.from(`<svg width="${pw}" height="${ph}" xmlns="http://www.w3.org/2000/svg"><rect width="${pw}" height="${ph}" rx="${Math.round(ph * 0.18)}" fill="#111" fill-opacity="0.88"/></svg>`)).composite([{ input: l, left: pd, top: pd }]).png().toBuffer();
+      }
+      const m = await sharp(l).metadata(); imgs.push({ input: l, left: Math.round((W - m.width) / 2), top: Math.round(H * 0.14) });
       // Logo + the name people know, together on the closing card (the no-phone, no-line card below draws its own).
       if (brand && (phone || inp.website || inp.ctaText)) body += textBlock([String(brand).slice(0, 28)], W / 2, H * 0.14 + m.height + base(0.07), base(0.05), { fill: T.text, anchor: "middle", weight: 900 });
     }

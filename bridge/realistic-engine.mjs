@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import sharp from "sharp";
-import { FORMATS, renderProScene, renderEndTitle } from "./ad-engine.mjs";
+import { FORMATS, renderProScene, renderEndTitle, logoIsLight } from "./ad-engine.mjs";
 import { FPS, SAFE, INTERMEDIATE, DELIVERY_V, DELIVERY_A, MASTER_AF, DUCK, MUSIC_VOL, MUSIC_SOLO } from "./caption-engine.mjs";
 
 const FAL = "https://queue.fal.run";
@@ -175,7 +175,9 @@ export async function captionOverlay(file, { W, H, text, brand, card = "", botto
       // trimmed first: a logo file with wide empty margins came out as a tiny unreadable mark (27 Oct 2026)
       const lg = await sharp(await sharp(logo).trim({ threshold: 12 }).toBuffer().catch(() => logo)).resize({ height: lh, width: maxW, fit: "inside" }).png().toBuffer(); const m = await sharp(lg).metadata();
       const pw = m.width + pad * 2, ph = m.height + pad * 2;
-      const plate = await sharp(Buffer.from(`<svg width="${pw}" height="${ph}" xmlns="http://www.w3.org/2000/svg"><rect width="${pw}" height="${ph}" rx="${Math.round(ph * 0.22)}" fill="#fff" fill-opacity="0.92"/></svg>`)).composite([{ input: lg, left: pad, top: pad }]).png().toBuffer();
+      // white / pale letters (a logo made for dark backgrounds) vanished on the white plate (11 Dec 2026): a dark plate for them
+      const plateFill = (await logoIsLight(lg)) ? `fill="#111" fill-opacity="0.82"` : `fill="#fff" fill-opacity="0.92"`;
+      const plate = await sharp(Buffer.from(`<svg width="${pw}" height="${ph}" xmlns="http://www.w3.org/2000/svg"><rect width="${pw}" height="${ph}" rx="${Math.round(ph * 0.22)}" ${plateFill}/></svg>`)).composite([{ input: lg, left: pad, top: pad }]).png().toBuffer();
       mark = { input: plate, left: SAFE.side(W), top: SAFE.top(H), h: ph };
       brand = "";
     } catch { mark = null; }

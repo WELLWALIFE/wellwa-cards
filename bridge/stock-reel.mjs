@@ -206,7 +206,9 @@ export async function processStockReel(job, H) {
     const capsOn = voice && inp.captions !== "off" && secs.some((x) => x > 0);
     await H.ffArr([...args, "-filter_complex_script", fcFile, "-map", "[vout]", "-map", "[aout]", "-t", total.toFixed(2), "-r", String(FPS), ...(capsOn ? INTERMEDIATE : DELIVERY_V), ...DELIVERY_A, out]);
     if (capsOn) {
-      let t = 0; const timed = lines.map((text, i) => { const o = { text, start: t, sec: secs[i] }; t += slots[i]; return o; });
+      // Captions for the scenes only: the end card writes the closing line itself, and a caption on top of it
+      // put the same words twice, one over the other (owner's review, 11 Dec 2026).
+      let t = 0; const timed = lines.slice(0, n).map((text, i) => { const o = { text, start: t, sec: secs[i] }; t += slots[i]; return o; });
       const cues = await renderCuePngs(path.join(dir, "caps"), wordCues(timed), { W, H: Hh, accent: "#FFD54A" });
       const capped = path.join(dir, "reel-cap.mp4"); await burnCaptions(H.ffArr, out, capped, cues, { W, H: Hh }); out = capped;
     }

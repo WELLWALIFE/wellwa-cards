@@ -175,11 +175,19 @@ export default function Reel() {
       const r = await post({ action: "plan", ...form(len) });
       if (r.status === 402) { const need = Math.max(1, Number(r.data.cost) || reelCredits(len)); setErr(hi ? `Credits कम हैं — इस reel के ${need} credits लगेंगे।` : `Not enough credits — this reel needs ${need}.`); setNeedCredits(need); return; }
       if (!r.ok) { setErr(r.status === 0 ? (hi ? "Internet नहीं है — फिर try करें।" : "No internet — please try again.") : (hi ? "शब्द नहीं लिखे जा सके। फिर try करें।" : "Could not write the words. Please try again.")); return; }
-      setPlan(r.data.plan as Plan); setEditing(false);
+      // The owner's own product photos are ready to drop into a scene — the chosen product's, else one of each product.
+      const own = (product ? [...(product.photos ?? []).filter((x) => x.role !== "context").map((x) => x.url), ...(product.photo_url ? [product.photo_url] : [])]
+        : products.map((p) => p.photo_url || p.photos?.find((x) => x.role !== "context")?.url || "")).filter((u) => /^https:\/\/.+\/storage\/v1\/object\/public\/media\//.test(u));
+      const pics = [...new Set(own)].slice(0, 8);
+      // …and they go INTO the scenes after the opening one by themselves (owner's review, 11 Dec 2026: a stock clip showed
+      // another company's scooter while the owner's own scooters sat in My products). The opening scene stays a clip about
+      // the problem; the owner can still switch any scene back to Auto / Clip.
+      const p0 = r.data.plan as Plan;
+      if (stage !== "review" && pics.length) p0.scenes = p0.scenes.map((s, i) => (i > 0 && !s.image && (s.source ?? "auto") === "auto" && pics[i - 1] ? { ...s, image: pics[i - 1], source: "image" } : s)); // each photo once
+      setPlan(p0); setEditing(false);
       if (stage !== "review") {
         setMusic(KINDS.find((x) => x.k === kind)!.music);
-        // The product's own photos are ready to drop into a scene.
-        setGallery(product ? [...new Set([...(product.photos ?? []).filter((x) => x.role !== "context").map((x) => x.url), ...(product.photo_url ? [product.photo_url] : [])])].slice(0, 8) : []);
+        setGallery(pics);
         setStage("review"); toTop();
       }
     } finally { setBusy(""); }
