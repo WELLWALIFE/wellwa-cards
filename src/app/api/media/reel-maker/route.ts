@@ -8,12 +8,13 @@ import { getAdminSupabase } from "@/lib/supabase/admin";
 import { LANG_RULE } from "@/lib/media/ad-planner";
 import { VOICE_KEYS } from "@/lib/media/voices";
 import type { ProductFacts } from "@/lib/media/product-facts";
-import { reelCredits } from "@/lib/media/ad-pricing";
+import { reelCredits, PRESENTER_CREDITS } from "@/lib/media/ad-pricing";
 import { findClip } from "../../../../../bridge/clip-pick.mjs";
 
 export const maxDuration = 60;
 const S = (v: unknown, n: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 const TYPES: Record<string, string> = { tip: "a useful tip or fact the audience will want to save and share (education first, product last)", benefit: "one clear benefit of the product or service in everyday life", offer: "the owner's offer, stated plainly with urgency (only the offer text given — never invent one)", review: "a happy-customer story told in third person (no invented names or numbers)", festival: "a warm festival greeting that gently connects to the business", story: "a short relatable everyday story that ends with the business as the answer" };
+
 const AI_SCENE_CREDITS = 1; // one generated picture ≈ ₹6 → 1 credit on top of the reel's own price
 
 export async function POST(request: Request) {
@@ -72,7 +73,15 @@ JSON: {"title":"<max 6 words>","scenes":[{"text":"","text_en":"","caption_text":
     const okUrl = (u: unknown) => typeof u === "string" && /^https:\/\//.test(u) && u.includes("/storage/v1/object/public/media/") && u.length < 500;
     // A previewed clip: Pexels' own addresses only.
     const okClip = (c: unknown) => { const x = (c ?? {}) as Record<string, unknown>; return typeof x.url === "string" && /^https:\/\/(videos\.pexels\.com|player\.vimeo\.com)\//.test(x.url) && x.url.length < 600 && Number.isFinite(Number(x.id)) ? { id: Number(x.id), url: x.url, thumb: typeof x.thumb === "string" && /^https:\/\/images\.pexels\.com\//.test(x.thumb) ? x.thumb.slice(0, 600) : "", credit: S(x.credit, 60), dur: Number(x.dur) || 0 } : null; };
-    const scenes = (Array.isArray(b.scenes) ? b.scenes : []).slice(0, 6).map((x: Record<string, unknown>) => { const clip = okUrl(x.image) || x.source === "ai" ? null : okClip(x.clip); return { text: S(x.text, 200), caption_text: S(x.caption_text, 40), search: S(x.search, 60), search_alt: S(x.search_alt, 60), text_en: S(x.text_en, 200), ai_prompt: S(x.ai_prompt, 300), source: okUrl(x.image) ? "image" : x.source === "ai" ? "ai" : clip || x.source === "stock" ? "stock" : "auto", image: okUrl(x.image) ? String(x.image) : "", ...(clip ? { clip } : {}) }; }).filter((x: { text: string }) => x.text);
+    // The presenter: one of our stock faces (public/studio/actors) or the owner's own photo in our storage.
+    const pPhoto = typeof b.presenter?.photo === "string" && (/^\/studio\/actors\/[a-z-]{2,20}\.jpg$/.test(b.presenter.photo) || okUrl(b.presenter.photo)) ? String(b.presenter.photo) : "";
+    let talking = 0; // at most 2 talking scenes (the opening and one more) — they are the expensive seconds
+    const scenes = (Array.isArray(b.scenes) ? b.scenes : []).slice(0, 6).map((x: Record<string, unknown>) => {
+      const talks = !!pPhoto && x.source === "presenter" && talking < 2; if (talks) talking++;
+      const clip = talks || okUrl(x.image) || x.source === "ai" ? null : okClip(x.clip);
+      return { text: S(x.text, 200), caption_text: S(x.caption_text, 40), search: S(x.search, 60), search_alt: S(x.search_alt, 60), text_en: S(x.text_en, 200), ai_prompt: S(x.ai_prompt, 300), source: talks ? "presenter" : okUrl(x.image) ? "image" : x.source === "ai" ? "ai" : clip || x.source === "stock" ? "stock" : "auto", image: !talks && okUrl(x.image) ? String(x.image) : "", ...(clip ? { clip } : {}) };
+    }).filter((x: { text: string }) => x.text);
+    const pCredits = scenes.some((x: { source: string }) => x.source === "presenter") ? PRESENTER_CREDITS : 0;
     if (!scenes.length) return NextResponse.json({ error: "Write the script first." }, { status: 400 });
     const { count: active } = await admin.from("media_jobs").select("id", { count: "exact", head: true }).eq("owner_id", uid).in("status", ["queued", "running"]);
     if ((active ?? 0) > 0) return NextResponse.json({ error: "A video is already being made — please wait for it to finish." }, { status: 429 });
@@ -80,16 +89,17 @@ JSON: {"title":"<max 6 words>","scenes":[{"text":"","text_en":"","caption_text":
     // "auto" scenes may become AI scenes (when no fitting stock clip exists): reserve their credits if the balance allows; unused ones are returned.
     const fixedAi = scenes.filter((x: { source: string }) => x.source === "ai").length; const autoN = scenes.filter((x: { source: string }) => x.source === "auto").length;
     const have = await balance();
-    const need = base + fixedAi * AI_SCENE_CREDITS;
+    const need = base + pCredits + fixedAi * AI_SCENE_CREDITS;
     if (have < need) return NextResponse.json(SHORT(need), { status: 402 });
     const reserve = have >= need + autoN * AI_SCENE_CREDITS ? autoN : 0;
     (input as Record<string, unknown>).reserved_ai = reserve;
     // The reel's own price travels with the job: the worker returns only unused AI-picture credits, never this part.
     (input as Record<string, unknown>).base_credits = base;
+    if (pCredits) { (input as Record<string, unknown>).presenter = { photo: pPhoto, name: S(b.presenter?.name, 30) }; (input as Record<string, unknown>).presenter_credits = pCredits; }
     // Charge only when the render can actually happen — the owner is told to come back in a minute
     // instead of paying for a video that never starts.
     if (!(await workerAlive(admin))) return NextResponse.json({ error: WORKER_DOWN }, { status: 503 });
-    const cost = base + (fixedAi + reserve) * AI_SCENE_CREDITS; const id = crypto.randomUUID();
+    const cost = base + pCredits + (fixedAi + reserve) * AI_SCENE_CREDITS; const id = crypto.randomUUID();
     const { error: spendErr } = await admin.rpc("spend_credits", { p_user: uid, p_amount: cost, p_reason: "reel", p_ref: id });
     if (spendErr) return NextResponse.json(spendErr.message.includes("INSUFFICIENT_CREDITS") ? SHORT(cost) : { error: "Could not charge credits.", cost }, { status: 402 });
     const { data: job, error } = await admin.from("media_jobs").insert({ id, owner_id: uid, kind: "ad", status: "queued", input, cost }).select("id").single();

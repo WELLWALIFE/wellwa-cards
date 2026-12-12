@@ -18,15 +18,18 @@ import { useT } from "@/lib/poster-i18n";
 import { REEL_KINDS as KINDS, type ReelKind } from "@/lib/reel-kinds";
 import { ReelMaking } from "@/components/poster/reel-making";
 import { BrandPick, type BrandChoice } from "@/components/poster/brand-pick";
-import { reelCredits } from "@/lib/media/ad-pricing";
+import { reelCredits, PRESENTER_CREDITS } from "@/lib/media/ad-pricing";
 
 /** A stock clip the owner saw in the scene preview; the engine uses exactly this one. */
 type Clip = { id: number; url: string; thumb: string; credit: string; dur: number };
-type Scene = { text: string; caption_text: string; search: string; image: string; search_alt?: string; text_en?: string; ai_prompt?: string; source?: "auto" | "stock" | "ai" | "image"; clip?: Clip; missed?: boolean };
+type Scene = { text: string; caption_text: string; search: string; image: string; search_alt?: string; text_en?: string; ai_prompt?: string; source?: "auto" | "stock" | "ai" | "image" | "presenter"; clip?: Clip; missed?: boolean };
+/** A person who talks to camera in the reel (owner, 12 Dec 2026): one of our Indian faces, or the owner's own photo. */
+type Presenter = { photo: string; thumb: string; name: string };
+type Actor = { key: string; name: string; gender: string; voice: string; url: string; thumb: string };
 type Plan = { title: string; scenes: Scene[]; cta: string; caption: string };
-type Job = { id: string; status: string; stage?: string | null; output_url: string | null; error: string | null; created_at: string; cost?: number; progress?: { text?: string } | null; input?: { tier?: string; product?: string; caption?: string; duration_sec?: number; topic?: string; scenes?: Scene[]; cta?: string; lang?: string; length?: number; voiceStyle?: string; music?: string; captions?: string } };
+type Job = { id: string; status: string; stage?: string | null; output_url: string | null; error: string | null; created_at: string; cost?: number; progress?: { text?: string } | null; input?: { tier?: string; product?: string; caption?: string; duration_sec?: number; topic?: string; scenes?: Scene[]; cta?: string; lang?: string; length?: number; voiceStyle?: string; music?: string; captions?: string; presenter?: { photo?: string; name?: string } } };
 type MyProduct = { id: string; name: string; brand?: string | null; category?: string; photo_url?: string | null; photos?: { url: string; role?: string }[] };
-type ReelDraft = { at: number; stage: "choose" | "review" | "track"; kind: ReelKind; productId: string; note: string; lang: string; length: number; voiceStyle: string; music: string; subs: boolean; gallery: string[]; plan: Plan | null; editing: boolean; trackId: string };
+type ReelDraft = { at: number; stage: "choose" | "review" | "track"; kind: ReelKind; productId: string; note: string; lang: string; length: number; voiceStyle: string; music: string; subs: boolean; gallery: string[]; plan: Plan | null; editing: boolean; trackId: string; presenter?: Presenter | null };
 type PlanDayIdea = { date: string; kind: string; hook: string; caption: string; product_id: string | null };
 /** A plan day's kind → the reel kind closest to it. */
 const REEL_OF: Record<string, ReelKind> = { product: "benefit", offer: "offer", tip: "tip", testimonial: "review", festival: "festival", trust: "benefit", about: "story", greeting: "story" };
@@ -96,6 +99,8 @@ export default function Reel() {
   const [finding, setFinding] = useState<Record<number, boolean>>({}); const [playScene, setPlayScene] = useState(-1);
   const planRef = useRef<Plan | null>(null); planRef.current = plan;
   const planGen = useRef(0); const shown = useRef<Set<number>>(new Set());
+  const [presenter, setPresenter] = useState<Presenter | null>(null); const [actors, setActors] = useState<Actor[]>([]); const [pickFace, setPickFace] = useState(false);
+  useEffect(() => { if (!pickFace || actors.length) return; fetch("/studio/actors/actors.json", { cache: "force-cache" }).then((r) => (r.ok ? r.json() : [])).then(setActors).catch(() => setActors([])); }, [pickFace, actors.length]);
   // The logo and the name come from the same picker as the Product / Pro video (one place, remembered).
   const onBrand = useCallback((c: BrandChoice) => { setBrandName(c.name); setLogoUrl(c.logo); setUseLogo(!!c.logo); }, []);
 
@@ -131,7 +136,7 @@ export default function Reel() {
         if (d.kind && KINDS.some((x) => x.k === d.kind)) setKind(d.kind);
         if (d.productId && (pr?.data.products ?? []).some((x) => x.id === d.productId)) setProductId(d.productId);
         setNote(d.note ?? ""); if (d.lang) setLang(d.lang); if (d.length) setLength(d.length); if (d.voiceStyle) setVoiceStyle(d.voiceStyle); if (d.music !== undefined) setMusic(d.music); if (typeof d.subs === "boolean") setSubs(d.subs);
-        if (d.gallery) setGallery(d.gallery); if (d.editing) setEditing(true);
+        if (d.gallery) setGallery(d.gallery); if (d.editing) setEditing(true); if (d.presenter?.photo) setPresenter(d.presenter);
         if (d.plan?.scenes?.length) { setPlan(d.plan); if (d.stage === "review" || d.stage === "track") setStage(d.stage); }
         if (d.stage === "track" && d.trackId) setTrackId(d.trackId);
       }
@@ -156,9 +161,9 @@ export default function Reel() {
   // Every change is kept on this phone, so a refresh never sends the owner back to step 1.
   useEffect(() => {
     if (!draftReady) return;
-    const t = setTimeout(() => { try { localStorage.setItem("reel.draft", JSON.stringify({ at: Date.now(), stage, kind, productId, note, lang, length, voiceStyle, music, subs, gallery, plan, editing, trackId } satisfies ReelDraft)); } catch { /* full or private */ } }, 400);
+    const t = setTimeout(() => { try { localStorage.setItem("reel.draft", JSON.stringify({ at: Date.now(), stage, kind, productId, note, lang, length, voiceStyle, music, subs, gallery, plan, editing, trackId, presenter } satisfies ReelDraft)); } catch { /* full or private */ } }, 400);
     return () => clearTimeout(t);
-  }, [draftReady, stage, kind, productId, note, lang, length, voiceStyle, music, subs, gallery, plan, editing, trackId]);
+  }, [draftReady, stage, kind, productId, note, lang, length, voiceStyle, music, subs, gallery, plan, editing, trackId, presenter]);
   useEffect(() => { if (!jobs.some(busyJob)) return; const t = setInterval(refresh, 5000); return () => clearInterval(t); }, [jobs]);
 
   function applyDay(d: PlanDayIdea, list: MyProduct[] = products) {
@@ -190,6 +195,7 @@ export default function Reel() {
       // the problem; the owner can still switch any scene back to Auto / Clip.
       const p0 = r.data.plan as Plan;
       if (stage !== "review" && pics.length) p0.scenes = p0.scenes.map((s, i) => (i > 0 && !s.image && (s.source ?? "auto") === "auto" && pics[i - 1] ? { ...s, image: pics[i - 1], source: "image" } : s)); // each photo once
+      if (presenter && p0.scenes[0]) p0.scenes[0] = { ...p0.scenes[0], source: "presenter", image: "", clip: undefined };
       setPlan(p0); setEditing(false); previewAll(p0);
       if (stage !== "review") {
         setMusic(KINDS.find((x) => x.k === kind)!.music);
@@ -203,7 +209,7 @@ export default function Reel() {
     if (!plan) return;
     setErr(""); setNeedCredits(null); setBusy("create");
     try {
-      const r = await post({ action: "create", ...form(), title: plan.title, scenes: plan.scenes, cta: plan.cta, caption: plan.caption });
+      const r = await post({ action: "create", ...form(), title: plan.title, scenes: plan.scenes, cta: plan.cta, caption: plan.caption, presenter: nTalk ? { photo: presenter!.photo, name: presenter!.name } : undefined });
       if (!r.ok) {
         setErr(r.status === 429 ? (hi ? "एक video पहले से बन रही है — उसके पूरा होने तक रुकिए।" : "A video is already being made — please wait for it to finish.")
           : r.status === 402 ? (hi ? `Credits कम हैं — इस reel के ${Number(r.data.cost) || cost} credits लगेंगे। Credits जोड़ें${nAi ? ", या AI वाले scene को Clip पर करें" : ""}।` : `Not enough credits — this reel needs ${Number(r.data.cost) || cost}. Add credits${nAi ? ", or switch the AI scenes to clips" : ""}.`)
@@ -223,6 +229,7 @@ export default function Reel() {
     const scenes = inp.scenes.map((x) => ({ ...x, source: x.source ?? (x.image ? "image" : "auto") })) as Scene[];
     const p1 = { title: inp.product || "Reel", scenes, cta: inp.cta ?? "", caption: inp.caption ?? "" }; setPlan(p1); previewAll(p1);
     if (inp.lang) setLang(inp.lang);
+    setPresenter(inp.presenter?.photo ? { photo: inp.presenter.photo, thumb: inp.presenter.photo.replace(/\.jpg$/, "-thumb.jpg").replace(/^(https:.*)-thumb\.jpg$/, "$1.jpg"), name: inp.presenter.name || "" } : null);
     if (inp.length) setLength(Number(inp.length));
     if (inp.voiceStyle) setVoiceStyle(inp.voiceStyle);
     if (inp.music !== undefined) setMusic(inp.music);
@@ -241,7 +248,29 @@ export default function Reel() {
     if (c?.id) shown.current.add(c.id);
     return c?.url ? c : null;
   }
-  const wantsClip = (s: Scene) => !s.image && (s.source ?? "auto") !== "ai";
+  const wantsClip = (s: Scene) => !s.image && (s.source ?? "auto") !== "ai" && s.source !== "presenter";
+  /** Choose (or drop) the person who talks: the opening scene talks; the voice follows the face. */
+  function choosePresenter(p: Presenter | null, voice?: string) {
+    setPresenter(p); setPickFace(false); if (voice) setVoiceStyle(voice);
+    const cur = planRef.current; if (!cur) return;
+    if (p) setPlan({ ...cur, scenes: cur.scenes.map((s, i) => (i === 0 && s.source !== "presenter" ? { ...s, source: "presenter", image: "", clip: undefined, missed: false } : s)) });
+    else { const back = { ...cur, scenes: cur.scenes.map((s) => (s.source === "presenter" ? { ...s, source: "auto" as const } : s)) }; setPlan(back); previewAll(back); }
+  }
+  /** One scene talks / stops talking (two at most). */
+  function toggleTalk(i: number) {
+    const cur = planRef.current; if (!cur || !presenter) return;
+    const on = cur.scenes[i].source === "presenter";
+    if (!on && cur.scenes.filter((s) => s.source === "presenter").length >= 2) { setErr(hi ? "Presenter ज़्यादा से ज़्यादा 2 scene में बोलता है — बाकी में आपका product दिखता है।" : "The presenter talks in 2 scenes at most — the others show your product."); return; }
+    setErr("");
+    setScene(i, on ? { source: "auto" } : { source: "presenter", image: "", clip: undefined, missed: false });
+    if (on) setTimeout(() => another(i), 0);
+  }
+  async function ownFace(file: File | null) {
+    if (!file) return; setBusy("img"); setErr("");
+    try { const u = await uploadImage(await compressToFile(file, "presenter.jpg"), "product"); if (u) choosePresenter({ photo: u, thumb: u, name: hi ? "आप" : "You" }); else setErr(hi ? "Photo नहीं जुड़ी। फिर try करें।" : "Could not add the photo."); }
+    catch { setErr(hi ? "Photo नहीं जुड़ी। फिर try करें।" : "Could not add the photo."); }
+    finally { setBusy(""); }
+  }
   /** Fresh words → a picture for every scene that has none yet (in parallel), then no clip twice. */
   async function previewAll(p: Plan) {
     const gen = ++planGen.current; shown.current = new Set(p.scenes.map((s) => s.clip?.id ?? 0).filter(Boolean)); setPlayScene(-1);
@@ -308,7 +337,8 @@ export default function Reel() {
   const when = (d: string) => new Date(d).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "numeric", minute: "2-digit" });
   const nAi = plan ? plan.scenes.filter((x) => !x.image && x.source === "ai").length : 0;
   const nAuto = plan ? plan.scenes.filter((x) => !x.image && (x.source ?? "auto") === "auto").length : 0;
-  const cost = reelCredits(length) + nAi; // the reel's own price (1 credit a second) + 1 per AI picture
+  const nTalk = presenter && plan ? plan.scenes.filter((x) => x.source === "presenter").length : 0;
+  const cost = reelCredits(length) + nAi + (nTalk ? PRESENTER_CREDITS : 0); // the reel's own price (1 credit a second) + 1 per AI picture + the talking presenter
   const tracked = jobs.find((j) => j.id === trackId);
   const flow = stage === "choose" ? 0 : stage === "review" ? 1 : tracked?.status === "done" ? 3 : 2;
   const FLOW = hi ? ["चुनो", "देखो", "बन रही", "तैयार"] : ["Choose", "Check", "Making", "Ready"];
@@ -424,6 +454,24 @@ export default function Reel() {
               <button type="button" onClick={() => setStage("choose")} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5 text-xs font-semibold"><Pencil className="h-3 w-3" /> {hi ? "बदलें" : "Change"}</button>
             </div>
 
+            {/* The talking presenter (owner, 12 Dec 2026 — "HeyGen jaisa"): a person says the opening line to camera, lip-synced;
+                the product scenes keep only the voice. */}
+            <div className="space-y-3 rounded-2xl border border-border bg-surface p-4">
+              <div className="flex items-center gap-3">
+                <div className="h-14 w-14 shrink-0 overflow-hidden rounded-full bg-surface2">{presenter ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={presenter.thumb} alt="" className="h-full w-full object-cover" /> : <span className="grid h-full place-items-center text-2xl">🧑</span>}</div>
+                <div className="min-w-0 flex-1"><p className="text-sm font-bold">{presenter ? (hi ? `${presenter.name} बोलेंगे` : `${presenter.name} will talk`) : (hi ? "कोई सामने बोले? (Presenter)" : "Someone talking to camera? (Presenter)")}</p><p className="text-[11px] text-muted">{presenter ? (hi ? `🧑 वाले scene में चेहरा बोलेगा, बाकी में आपका product · +${PRESENTER_CREDITS} credits` : `The face talks in the 🧑 scenes, your product shows in the rest · +${PRESENTER_CREDITS} credits`) : (hi ? `होंठ आवाज़ के साथ चलेंगे · +${PRESENTER_CREDITS} credits` : `Lips move with the voice · +${PRESENTER_CREDITS} credits`)}</p></div>
+                {presenter ? <div className="flex shrink-0 flex-col gap-1"><button type="button" onClick={() => setPickFace((x) => !x)} className="rounded-full border border-border px-3 py-1 text-xs font-semibold">{hi ? "बदलें" : "Change"}</button><button type="button" onClick={() => choosePresenter(null)} className="text-[11px] text-muted">{hi ? "हटाएँ" : "Remove"}</button></div>
+                  : <button type="button" onClick={() => setPickFace((x) => !x)} className="shrink-0 rounded-full border-2 border-brand px-3 py-1.5 text-xs font-bold text-brand-ink">{hi ? "चेहरा चुनें" : "Pick a face"}</button>}
+              </div>
+              {pickFace && <div className="space-y-2">
+                <div className="grid grid-cols-4 gap-2 min-[420px]:grid-cols-6">
+                  <label className="flex cursor-pointer flex-col items-center gap-1 text-center"><span className="grid aspect-square w-full place-items-center rounded-xl border-2 border-dashed border-border bg-surface2">{busy === "img" ? <LoaderCircle className="h-5 w-5 animate-spin text-muted" /> : <ImagePlus className="h-5 w-5 text-muted" />}</span><span className="text-[10px] font-semibold leading-tight">{hi ? "अपनी photo" : "Your photo"}</span><input type="file" accept="image/*" className="hidden" onChange={(e) => ownFace(e.target.files?.[0] ?? null)} /></label>
+                  {actors.map((a) => <button key={a.key} type="button" onClick={() => { choosePresenter({ photo: a.url, thumb: a.thumb, name: a.name }, a.voice); hear(`v-${a.voice}`, `/voices/${a.voice}.mp3`); }} className="flex flex-col items-center gap-1 text-center"><span className={`block aspect-square w-full overflow-hidden rounded-xl border-2 ${presenter?.photo === a.url ? "border-brand" : "border-transparent"}`}>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={a.thumb} alt="" className="h-full w-full object-cover" /></span><span className="text-[10px] font-semibold leading-tight">{a.name}</span></button>)}
+                </div>
+                <p className="text-[11px] text-muted">{hi ? "चेहरा चुनते ही उसकी आवाज़ सुनाई देगी और वही reel में लगेगी। अपनी photo: सामने देखती, साफ़ रोशनी, अकेले आप।" : "Picking a face plays its voice, which the reel then uses. Your own photo: facing the camera, good light, only you."}</p>
+              </div>}
+            </div>
+
             <div className="space-y-3 rounded-2xl border border-border bg-surface p-4">
               <div className="flex items-center justify-between gap-2"><p className="text-sm font-bold">{hi ? "Reel में यह बोला जाएगा" : "The reel will say"}</p><button type="button" onClick={() => writeWords()} disabled={busy !== ""} className="inline-flex items-center gap-1 text-xs font-semibold text-brand-ink disabled:opacity-50"><RotateCw className={`h-3.5 w-3.5 ${busy === "plan" ? "animate-spin" : ""}`} /> {hi ? "नए शब्द" : "New words"}</button></div>
               <p className="-mt-2 text-[11px] text-muted">{hi ? "हर scene में बाईं picture दिखेगी — tap करके clip चलाएँ, पसंद न आए तो “दूसरा”। Line पर tap करके शब्द बदलें। अभी कोई credit नहीं कटा।" : "Each scene shows the picture on its left — tap to play the clip, “Another” if you don't like it. Tap a line to change the words. Nothing is charged yet."}</p>
@@ -434,13 +482,15 @@ export default function Reel() {
                     <div className="w-[76px] shrink-0 space-y-1">
                       <div className="relative aspect-[9/16] overflow-hidden rounded-lg bg-surface2">
                         {finding[i] ? <div className="grid h-full place-items-center text-center"><span><LoaderCircle className="mx-auto h-5 w-5 animate-spin text-muted" /><span className="mt-1 block text-[9px] text-muted">{hi ? "ढूँढ रहे…" : "Finding…"}</span></span></div>
+                          : s.source === "presenter" && presenter ? <>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={presenter.thumb} alt="" className="h-full w-full object-cover" /><span className="absolute inset-x-0 bottom-0 bg-black/55 py-0.5 text-center text-[9px] font-semibold text-white">🧑 {hi ? "बोलेगा" : "talks"}</span></>
                           : s.image ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={s.image} alt="" className="h-full w-full object-cover" />
                           : s.clip && playScene === i ? <video src={s.clip.url} poster={s.clip.thumb} autoPlay muted loop playsInline onClick={() => setPlayScene(-1)} className="h-full w-full object-cover" />
                           : s.clip ? <button type="button" onClick={() => setPlayScene(i)} aria-label={hi ? "Clip चलाकर देखें" : "Play the clip"} className="block h-full w-full">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={s.clip.thumb} alt="" className="h-full w-full object-cover" /><span className="absolute inset-0 grid place-items-center"><span className="grid h-7 w-7 place-items-center rounded-full bg-black/55"><Play className="h-3.5 w-3.5 text-white" /></span></span></button>
                           : s.source === "ai" ? <div className="grid h-full place-items-center bg-ai-soft/60 p-1 text-center"><span className="text-[10px] font-semibold leading-tight text-ai">✨ AI picture<br /><span className="font-normal">+1 credit</span></span></div>
                           : <div className="grid h-full place-items-center text-lg">⚡</div>}
                       </div>
-                      {!s.image && <button type="button" onClick={() => another(i)} disabled={!!finding[i]} className="inline-flex w-full items-center justify-center gap-1 rounded-md border border-border py-1 text-[10px] font-semibold text-brand-ink disabled:opacity-50"><RotateCw className="h-3 w-3" /> {s.clip ? (hi ? "दूसरा" : "Another") : (hi ? "Clip ढूँढो" : "Find clip")}</button>}
+                      {presenter && <button type="button" onClick={() => toggleTalk(i)} className={`inline-flex w-full items-center justify-center rounded-md border py-1 text-[10px] font-semibold ${s.source === "presenter" ? "border-brand bg-brand-soft text-brand-ink" : "border-border text-muted"}`}>🧑 {s.source === "presenter" ? (hi ? "बोल रहा ✓" : "Talking ✓") : (hi ? "यहाँ बोले" : "Talk here")}</button>}
+                      {!s.image && s.source !== "presenter" && <button type="button" onClick={() => another(i)} disabled={!!finding[i]} className="inline-flex w-full items-center justify-center gap-1 rounded-md border border-border py-1 text-[10px] font-semibold text-brand-ink disabled:opacity-50"><RotateCw className="h-3 w-3" /> {s.clip ? (hi ? "दूसरा" : "Another") : (hi ? "Clip ढूँढो" : "Find clip")}</button>}
                     </div>
                     <div className="min-w-0 flex-1">
                       <span className="text-[11px] font-bold text-brand-ink">Scene {i + 1}</span>
@@ -499,7 +549,7 @@ export default function Reel() {
             {errBox}
             {needCredits !== null && <AddCredits need={needCredits} have={credits ?? 0} onDone={() => { setNeedCredits(null); setErr(""); refresh(); }} />}
             <button type="button" onClick={make} disabled={busy !== "" || making} className="grad-brand inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-4 text-lg font-bold text-white shadow-sm disabled:opacity-50">{busy === "create" ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <Clapperboard className="h-5 w-5" />} {busy === "create" ? (hi ? "शुरू कर रहे हैं…" : "Starting…") : making ? (hi ? "एक reel पहले से बन रही है" : "A reel is already being made") : `${hi ? "Reel बनाओ" : "Make my reel"} · ${cost}${nAuto ? `–${cost + nAuto}` : ""} credits`}</button>
-            <p className="-mt-2 text-center text-[11px] text-muted">{hi ? `${length} सेकंड की reel = ${reelCredits(length)} credits${nAi ? ` + ${nAi} AI picture` : ""}${nAuto ? " · clip न मिले तो AI picture 1 credit, न लगे तो वापस" : ""}` : `A ${length}-second reel = ${reelCredits(length)} credits${nAi ? ` + ${nAi} AI picture${nAi > 1 ? "s" : ""}` : ""}${nAuto ? " · an AI picture (1 credit) only if no clip fits, else returned" : ""}`}</p>
+            <p className="-mt-2 text-center text-[11px] text-muted">{hi ? `${length} सेकंड की reel = ${reelCredits(length)} credits${nTalk ? ` + presenter ${PRESENTER_CREDITS}` : ""}${nAi ? ` + ${nAi} AI picture` : ""}${nAuto ? " · clip न मिले तो AI picture 1 credit, न लगे तो वापस" : ""}` : `A ${length}-second reel = ${reelCredits(length)} credits${nTalk ? ` + presenter ${PRESENTER_CREDITS}` : ""}${nAi ? ` + ${nAi} AI picture${nAi > 1 ? "s" : ""}` : ""}${nAuto ? " · an AI picture (1 credit) only if no clip fits, else returned" : ""}`}</p>
           </div>
         )}
 

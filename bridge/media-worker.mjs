@@ -315,7 +315,31 @@ async function ttsOnce(text, name, model = process.env.TTS_MODEL || "gemini-2.5-
  *  copy like "Wellwa Aura से बदलिए रोज़ का पानी।" */
 const mixedScript = (s) => /[ऀ-ॿ]/.test(s) && /[A-Za-z]/.test(s);
 
+/* ElevenLabs voices (owner, 12 Dec 2026: "Google ki voice perfect nahi"). Switched on by .env.local only:
+ *   ELEVENLABS_API_KEY=…   ELEVEN_VOICES={"warm":"<voice id>","warmf":"<voice id>",…}   (optional ELEVEN_MODEL)
+ * A Studio voice key listed in ELEVEN_VOICES is read by ElevenLabs; every other key — and any ElevenLabs failure —
+ * stays on Gemini, so a reel never fails because of the new voice. Same 24 kHz 16-bit PCM as Gemini. */
+const ELEVEN_KEY = env.ELEVENLABS_API_KEY || "";
+const ELEVEN_VOICES = (() => { try { return JSON.parse(env.ELEVEN_VOICES || "{}"); } catch { return {}; } })();
+async function elevenOnce(text, voiceId, lang) {
+  const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=pcm_24000`, {
+    method: "POST", headers: { "xi-api-key": ELEVEN_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({ text, model_id: env.ELEVEN_MODEL || "eleven_multilingual_v2", ...(lang === "en" ? {} : /^(hi|hinglish)$/.test(lang) ? { language_code: "hi" } : {}), voice_settings: { stability: 0.5, similarity_boost: 0.8, style: 0.2, use_speaker_boost: true } }),
+    signal: AbortSignal.timeout(T_TTS),
+  });
+  if (!r.ok) throw new Error(`ElevenLabs ${r.status}: ${(await r.text().catch(() => "")).slice(0, 160)}`);
+  return Buffer.from(await r.arrayBuffer());
+}
+
 async function ttsLine(text, outWav, voice = "warm", lang = "", glossary = null, model = undefined) {
+  if (ELEVEN_KEY && ELEVEN_VOICES[voice]) {
+    try {
+      const said = await nativeScript(text, lang, GEMINI, glossary); // the same Devanagari + glossary step, so names are said right
+      const pcm = await elevenOnce(said, ELEVEN_VOICES[voice], lang);
+      if (pcm.length > 24000) { writeFileSync(outWav, Buffer.concat([wavHeader(pcm.length), pcm])); return pcm.length / (24000 * 2); }
+      throw new Error("ElevenLabs returned no audio");
+    } catch (e) { console.log(`[tts] ElevenLabs failed (${e instanceof Error ? e.message : e}) → Gemini`); }
+  }
   const name = VOICES[voice] || VOICES.warm;
   // Indian-language lines go to TTS in their own script (see tts-script.mjs):
   // avoids the random "OTHER" refusals on Roman Hinglish and fixes pronunciation.

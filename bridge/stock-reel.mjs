@@ -4,6 +4,7 @@ import fs from "node:fs"; import path from "node:path"; import os from "node:os"
 import { captionOverlay } from "./realistic-engine.mjs";
 import { wordCues, renderCuePngs, burnCaptions, FPS, INTERMEDIATE, DELIVERY_V, DELIVERY_A, MASTER_AF, DUCK, MUSIC_VOL, MUSIC_SOLO } from "./caption-engine.mjs";
 import { pexelsList, findClip } from "./clip-pick.mjs";
+import { avatarClip } from "./presenter-engine.mjs";
 export { pexelsList, findClip }; // explainer-engine and stock-art import them from here
 
 const W = 1080, Hh = 1920, XF = 0.4;
@@ -86,8 +87,31 @@ export async function processStockReel(job, H) {
     const used = new Set(); const credits = []; const clips = [];
     // A clip the owner already saw in the scene preview (and kept) is used as it is: no search, no second opinion.
     const seenClip = (c) => c && /^https:\/\/(videos\.pexels\.com|player\.vimeo\.com)\//.test(String(c.url || "")) ? { id: c.id, url: String(c.url), thumb: String(c.thumb || ""), credit: String(c.credit || ""), dur: Number(c.dur) || 0 } : null;
-    for (const sc of scenes) { const c = !sc.image && sc.source !== "ai" ? seenClip(sc.clip) : null; if (c) { used.add(c.id); sc.source = "stock"; } }
+    for (const sc of scenes) { const c = !sc.image && sc.source !== "ai" && sc.source !== "presenter" ? seenClip(sc.clip) : null; if (c) { used.add(c.id); sc.source = "stock"; } }
     const logoBuf = inp.logoUrl ? await H.fetchPhoto(inp.logoUrl) : null; // the mark on every scene and the end card
+    // PRESENTER scenes (owner, 12 Dec 2026 — "HeyGen jaisa"): a person talks to camera, lip-synced to that scene's own
+    // voice line (fal Kling AI Avatar, ~₹5 a second). Only those seconds are lip-synced; the product scenes keep the
+    // voice over the owner's photos. All presenter clips are asked for at once (each takes minutes); a failed one
+    // falls back to the presenter's photo with a slow push-in, and the presenter's extra credits go back.
+    const talk = new Map(); let presenterOk = false;
+    const pIdx = scenes.map((sc, i) => i).filter((i) => scenes[i].source === "presenter");
+    if (pIdx.length) {
+      const face = inp.presenter?.photo ? await H.fetchPhoto(String(inp.presenter.photo)) : null;
+      if (!face || !voice || !H.FAL_KEY) { log(`presenter skipped (${!face ? "no photo" : !voice ? "no voice" : "no FAL key"})`); for (const i of pIdx) { scenes[i].source = "auto"; } }
+      else {
+        await patch({ progress: { text: "The presenter is learning the lines…" } });
+        await markSpent();
+        const facePortrait = await sharp(face).rotate().resize(720, 1280, { fit: "cover", position: "attention" }).jpeg({ quality: 92 }).toBuffer();
+        await Promise.all(pIdx.map(async (i) => {
+          try {
+            const url = await avatarClip({ falKey: H.FAL_KEY, imageBuf: facePortrait, wavBuf: fs.readFileSync(path.join(dir, `vo-${i}.wav`)), log: (m) => log(`presenter ${i}: ${m}`) });
+            const raw = path.join(dir, `talk-${i}.mp4`); fs.writeFileSync(raw, Buffer.from(await (await fetch(url, { signal: AbortSignal.timeout(120_000) })).arrayBuffer()));
+            talk.set(i, raw); presenterOk = true;
+          } catch (e) { log(`presenter ${i} failed → photo: ${e instanceof Error ? e.message : e}`); }
+        }));
+        for (const i of pIdx) if (!talk.has(i)) { scenes[i].source = "image"; scenes[i].image = String(inp.presenter.photo); }
+      }
+    }
     // AUTO: one consistent look. Find a genuinely fitting stock clip for EVERY open scene; if even one scene has none, make all of them AI scenes.
     const open = scenes.map((sc, i) => i).filter((i) => !scenes[i].image && (scenes[i].source ?? "auto") === "auto");
     const picked = new Map(); let aiUsed = 0;
@@ -108,7 +132,9 @@ export async function processStockReel(job, H) {
         img = await aiStill(H, sc, inp); aiMade = !!img; if (aiMade) aiUsed++;
         if (!img) log(`scene ${i} AI picture failed → stock clip instead`);
       }
-      if (img && aiMade) { // full-frame AI photo with a gentle push-in
+      if (talk.has(i)) { // presenter: the lip-synced clip starts with its own voice line (both begin at the scene's offset); held on its last frame to fill the slot
+        await H.ffArr(["-y", "-loglevel", "error", "-i", talk.get(i), "-i", ov, "-filter_complex", `[0:v]scale=${W}:${Hh}:force_original_aspect_ratio=increase,crop=${W}:${Hh},fps=${FPS},tpad=stop_mode=clone:stop_duration=${(d + 1).toFixed(2)},eq=contrast=1.03:saturation=1.04[v];[v][1:v]overlay=0:0,format=yuv420p[o]`, "-map", "[o]", "-an", "-t", d.toFixed(2), ...INTERMEDIATE, out]);
+      } else if (img && aiMade) { // full-frame AI photo with a gentle push-in
         const still = path.join(dir, `still-${i}.jpg`); await sharp(img).resize(W, Hh, { fit: "cover" }).jpeg({ quality: 92 }).toFile(still);
         await H.ffArr(["-y", "-loglevel", "error", "-loop", "1", "-t", d.toFixed(2), "-i", still, "-i", ov, "-filter_complex", `[0:v]scale=${W * 2}:${Hh * 2},zoompan=z='min(zoom+0.0012,1.15)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${Math.ceil(d * FPS)}:s=${W}x${Hh}:fps=${FPS},${GRADE}[v];[v][1:v]overlay=0:0,format=yuv420p[o]`, "-map", "[o]", "-an", "-t", d.toFixed(2), ...INTERMEDIATE, out]);
       } else if (img) { // own image: sharp foreground on a blurred copy, slow push-in
@@ -132,7 +158,7 @@ export async function processStockReel(job, H) {
         await H.ffArr(["-y", "-loglevel", "error", ...(needLoop ? ["-stream_loop", "2"] : []), "-i", raw, "-i", ov, "-filter_complex", `[0:v]scale=${W}:${Hh}:force_original_aspect_ratio=increase,crop=${W}:${Hh}${ease},fps=${FPS},${GRADE}[v];[v][1:v]overlay=0:0,format=yuv420p[o]`, "-map", "[o]", "-an", "-t", d.toFixed(2), ...INTERMEDIATE, out]);
         fs.rmSync(raw, { force: true });
       }
-      clips.push(out); log(`scene ${i} ${aiMade ? "AI picture" : img ? "own image" : "stock clip"} ready`);
+      clips.push(out); log(`scene ${i} ${talk.has(i) ? "presenter" : aiMade ? "AI picture" : img ? "own image" : "stock clip"} ready`);
       await patch({ progress: { text: `Building the scenes (${i + 1}/${n})…` } });
     }
     // 3. CTA card + voice track + assembly
@@ -195,7 +221,8 @@ export async function processStockReel(job, H) {
     if (done.ok && done.rows === 0) { log("no longer running (cancelled?) — result not saved, no credits returned"); return; }
     if (!done.ok) H.log(`[reel] ${job.id} done-PATCH failed — returning the unused credits anyway`);
     // The reel's own price (base_credits, 1 a second) is kept; only the AI-picture credits it did not use come back.
-    const base = Math.max(0, Number(inp.base_credits) || 0);
+    // The presenter's extra credits are kept only when at least one scene really talks.
+    const base = Math.max(0, Number(inp.base_credits) || 0) + (presenterOk ? Math.max(0, Number(inp.presenter_credits) || 0) : 0);
     const unused = Math.max(0, (Number(job.cost) || 0) - base - aiUsed); // the plan's own reels have cost 0, so nothing to return
     if (unused > 0) { await H.sb(`/rest/v1/rpc/grant_credits`, { method: "POST", body: JSON.stringify({ p_user: job.owner_id, p_amount: unused, p_reason: "reel-ai-unused", p_ref: job.id }) }).catch(() => {}); await H.sb(`/rest/v1/media_jobs?id=eq.${job.id}&status=eq.done`, { method: "PATCH", body: JSON.stringify({ cost: base + aiUsed }) }).catch(() => {}); }
     log(`done · ${total.toFixed(1)}s · AI scenes ${aiUsed}${unused ? `, ${unused} credit(s) returned` : ""}`);

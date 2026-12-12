@@ -45,3 +45,7 @@ export const explainerCredits = (text: string): number => {
   const m = explainerMinutes(text);
   return m ? Math.max(20, Math.ceil(m) * EXPLAINER_CREDITS_PER_MIN) : 0;
 };
+
+/** A talking presenter in a reel (owner, 12 Dec 2026 — "HeyGen jaisa"): lip-sync costs us ≈ ₹5 a second for the one or two
+ *  talking scenes (≈ ₹20-35), so 10 credits on top of the reel's own price; returned if no scene could be made to talk. */
+export const PRESENTER_CREDITS = 10;
