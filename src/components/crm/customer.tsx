@@ -124,9 +124,11 @@ export function CustomerScreen({ id, onBack, initialTab = "chat" }: { id: string
 
       {(l.tags ?? []).includes("personal") && !(l.tags ?? []).includes("not-personal") && (
         <div className="space-y-2 rounded-xl border border-ai/30 bg-ai/5 px-3 py-2 text-xs">
-          <p className="font-semibold text-ink">{L.hi ? "🙂 AI ने इसे personal chat माना — AI जवाब नहीं देगा, और ये Today / call list में नहीं आएगा।" : "🙂 The AI found this chat personal — no AI replies, and it stays out of Today and the call list."}</p>
+          <p className="font-semibold text-ink">{(l.tags ?? []).includes("team")
+            ? (L.hi ? "👥 ये आपकी team का नंबर है (AI Manager) — ग्राहक नहीं। AI जवाब नहीं देगा, और ये Today / call list में नहीं आएगा।" : "👥 This is your team's number (AI Manager), not a customer — no AI replies, and it stays out of Today and the call list.")
+            : (L.hi ? "🙂 AI ने इसे personal chat माना — AI जवाब नहीं देगा, और ये Today / call list में नहीं आएगा।" : "🙂 The AI found this chat personal — no AI replies, and it stays out of Today and the call list.")}</p>
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={() => void patch({ tags: [...(l.tags ?? []).filter((t) => t !== "personal"), "not-personal"] })} className="rounded-lg border border-border bg-surface px-2.5 py-1 font-semibold text-ink">{L.hi ? "ये ग्राहक है" : "This is a customer"}</button>
+            <button type="button" onClick={() => void patch({ tags: [...(l.tags ?? []).filter((t) => t !== "personal" && t !== "team"), "not-personal"] })} className="rounded-lg border border-border bg-surface px-2.5 py-1 font-semibold text-ink">{L.hi ? "ये ग्राहक है" : "This is a customer"}</button>
             <PersonalButton lead={l} onDone={onBack} />
           </div>
         </div>

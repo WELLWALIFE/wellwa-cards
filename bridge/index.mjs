@@ -1887,6 +1887,25 @@ async function markPersonal(jid) {
   }
 }
 
+/** A team member's (or the owner's own) number: staff, not a lead — tagged "personal" + "team" so the CRM keeps it out of the
+ *  lists at once (the AI Manager's own run does the same every 15 minutes for numbers that have not written yet). */
+const teamTagged = new Set();
+async function markTeam(jid) {
+  if (teamTagged.has(jid) || !cardContext || !SUPA_URL || !SUPA_KEY) return;
+  const pn = await phoneOf(jid); if (!pn) return;
+  const headers = { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}`, "Content-Type": "application/json" };
+  await new Promise((r) => setTimeout(r, 3000));   // the lead is made by the message log a moment earlier
+  const rows = await fetch(`${SUPA_URL}/rest/v1/leads?owner_id=eq.${cardContext.owner_id}&phone=eq.${encodeURIComponent("+" + pn)}&select=id,tags`, { headers }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (!Array.isArray(rows) || !rows.length) return;   // not there yet: tried again on their next message
+  for (const row of rows) {
+    const tags = Array.isArray(row.tags) ? row.tags : [];
+    if (tags.includes("team") || tags.includes("not-personal")) continue;
+    await fetch(`${SUPA_URL}/rest/v1/leads?id=eq.${row.id}`, { method: "PATCH", headers: { ...headers, Prefer: "return=minimal" }, body: JSON.stringify({ tags: [...new Set([...tags, "personal", "team"])] }) }).catch(() => {});
+  }
+  aiStopCache.delete(jid);
+  teamTagged.add(jid);
+}
+
 /** The polite one-liner for a personal chat on a card that is not a Shubhora partner's (mirrors their script). */
 function genericPersonalLine(text) {
   const seller = firstName(cardContext?.data?.name || config.businessName || "");
@@ -2237,7 +2256,7 @@ async function startWhatsApp() {
         const ts = Number(m.messageTimestamp ?? 0);
         if (type !== "notify" && (!ts || nowSec - ts > 180)) continue;
         if (never) { console.log(`[wa] ${jid} is on the never-reply list — no reply`); continue; }
-        if (await isTeamNumber(jid).catch(() => false)) { console.log(`[wa] ${jid} is on the AI Manager team — no bot reply`); teamVoiceToLog(m).catch(() => {}); continue; }
+        if (await isTeamNumber(jid).catch(() => false)) { console.log(`[wa] ${jid} is on the AI Manager team — no bot reply`); teamVoiceToLog(m).catch(() => {}); markTeam(jid).catch(() => {}); continue; }
         // Marked "Not interested" in the CRM: the message is in the CRM already (logged above); no AI reply, no follow-up.
         if (await aiStopped(jid).catch(() => false)) { stopFollowups(jid); console.log(`[wa] ${jid} is "not interested" in the CRM — no reply`); continue; }
         // New AI (switch in Super Admin): null = everything as before.

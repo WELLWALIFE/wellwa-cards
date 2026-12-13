@@ -70,6 +70,33 @@ export async function loadAll(ownerId: string) {
 }
 type All = Awaited<ReturnType<typeof loadAll>>;
 
+/* ---------------- the team is not customers ---------------- */
+/** The team's and the owner's own numbers are staff, not leads: their CRM entries get the tags "personal" + "team", which keeps
+ *  them out of Today, the call list and the main list and away from the AI and its follow-ups (the CRM's own rule for personal
+ *  chats); automatic call tasks made for them are closed. "not-personal" = the owner said this one is a customer too: left alone. */
+export async function hideTeamFromCrm(all: All): Promise<number> {
+  const own = all.settings.owner_id;
+  const phones = [...new Set([...all.people.map((p) => p.phone), all.settings.owner_phone].filter(Boolean))];
+  if (!phones.length) return 0;
+  const rows = list(await restAsService<{ id: string; tags: string[] | null }[]>(`leads?owner_id=eq.${own}&phone=in.(${phones.map((p) => enc(`"${p}"`)).join(",")})&tags=not.cs.%7Bteam%7D&select=id,tags&limit=300`).catch(() => ({ data: null })));
+  let n = 0;
+  for (const row of rows) {
+    const tags = Array.isArray(row.tags) ? row.tags : [];
+    if (tags.includes("not-personal")) continue;
+    const r = await restAsService(`leads?id=eq.${row.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ tags: [...new Set([...tags, "personal", "team"])] }) });
+    if (!r.ok) continue;
+    await restAsService(`crm_tasks?lead_id=eq.${row.id}&source=eq.auto&done_at=is.null`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ done_at: new Date().toISOString(), outcome: "team" }) }).catch(() => null);
+    n += 1;
+  }
+  return n;
+}
+/** A number that left the team is an ordinary contact again. */
+export async function showInCrm(ownerId: string, phone: string) {
+  if (!phone) return;
+  const rows = list(await restAsService<{ id: string; tags: string[] | null }[]>(`leads?owner_id=eq.${ownerId}&phone=eq.${enc(phone)}&tags=cs.%7Bteam%7D&select=id,tags&limit=10`).catch(() => ({ data: null })));
+  for (const row of rows) await restAsService(`leads?id=eq.${row.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ tags: (row.tags ?? []).filter((t) => t !== "team" && t !== "personal") }) });
+}
+
 /* ---------------- attendance and pay ---------------- */
 const attOf = (all: All, personId: string, day: string) => all.att.find((a) => a.person_id === personId && a.day === day);
 /** Their weekly day off, or marked on leave / absent today: no morning message, no fixed work, no evening question. */
@@ -363,6 +390,7 @@ export async function runOwner(ownerId: string, opts: { checkinNow?: boolean; re
   for (const t of all.tasks.filter((x) => x.status === "open" && !x.sent_at && x.person_id)) await sendTask(all, t);
 
   await readTeam(all, stats);
+  await hideTeamFromCrm(all).catch(() => 0);      // anyone whose first message made a CRM entry since the last run
 
   if (all.round3 && hour >= all.settings.morning_hour) await makeDuties(all, day).catch(() => {});
   // Morning: each person's open work for today, once a day (only those who have any).

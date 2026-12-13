@@ -8,7 +8,7 @@
 //   lines in title = several pieces of work. A person sits in any number of departments (person_add / person_edit: dept_ids).
 import { NextResponse } from "next/server";
 import { userFromRequest, restAsService } from "@/lib/poster-server";
-import { addPay, deptPeople, giveWork, istNow, loadAll, markAtt, normPhone, runOwner, sendTask, type MgrDept, type MgrPerson } from "@/lib/ai-manager";
+import { addPay, deptPeople, giveWork, hideTeamFromCrm, showInCrm, istNow, loadAll, markAtt, normPhone, runOwner, sendTask, type MgrDept, type MgrPerson } from "@/lib/ai-manager";
 import { prevMonth, type AttStatus } from "@/lib/ai-manager-calc";
 import { stdDept } from "@/lib/ai-manager-depts";
 
@@ -36,12 +36,17 @@ export async function POST(request: Request) {
   try {
     switch (b.action) {
       case "settings": {
+        const before = (await loadAll(me.id)).settings.owner_phone;
         const hour = (v: unknown, d: number) => { const n = Math.round(Number(v)); return n >= 6 && n <= 23 ? n : d; };
         const phone = S(b.owner_phone, 20) ? normPhone(S(b.owner_phone, 20)) : "";
         if (S(b.owner_phone, 20) && !phone) return bad("Enter your WhatsApp number (10 digits).");
         await write("mgr_settings?on_conflict=owner_id", "POST", { owner_id: me.id, enabled: b.enabled === true, checkin_hour: hour(b.checkin_hour, 19), report_hour: hour(b.report_hour, 21), ...(b.morning_hour !== undefined ? { morning_hour: hour(b.morning_hour, 9) } : {}),
           ...(b.attendance !== undefined ? { attendance: b.attendance !== false, paid_leaves: Math.max(0, Math.min(10, Math.round(Number(b.paid_leaves) || 0))) } : {}),
           approval_limit: Math.max(0, Math.min(10_000_000, Math.round(Number(b.approval_limit) || 10000))), owner_phone: phone, lang: b.lang === "en" ? "en" : "hi", updated_at: new Date().toISOString() });
+        // The owner's own number is not a customer in the CRM (and the old one is one again, unless it is a team member's).
+        const now = await loadAll(me.id);
+        if (before && before !== phone && !now.people.some((p) => p.phone === before)) await showInCrm(me.id, before);
+        await hideTeamFromCrm(now);
         break;
       }
       case "unit_add": {
@@ -63,7 +68,13 @@ export async function POST(request: Request) {
         const depts = all ? [...new Set((b.dept_ids as unknown[]).filter(isId))].map((id) => all.depts.find((x) => x.id === id)).filter((x): x is MgrDept => !!x).slice(0, 40) : [];
         if (!row.unit_id && depts[0]) row.unit_id = depts[0].unit_id;     // their company = their first department's
         if (b.action === "person_add") pid = ((await write("mgr_people", "POST", { owner_id: me.id, ...row })) as MgrPerson | null)?.id ?? "";
-        else { if (!pid) return bad("Not found."); await write(`mgr_people?id=eq.${pid}&${own}`, "PATCH", row); }
+        else {
+          if (!pid) return bad("Not found.");
+          const old = (await restAsService<{ phone: string }[]>(`mgr_people?id=eq.${pid}&${own}&select=phone`)).data?.[0]?.phone ?? "";
+          await write(`mgr_people?id=eq.${pid}&${own}`, "PATCH", row);
+          if (old && old !== phone) await showInCrm(me.id, old);
+        }
+        await hideTeamFromCrm(await loadAll(me.id));     // staff, not a lead, in the CRM
         if (all && pid) {
           const keep = depts.map((x) => x.id);
           await write(`mgr_roles?person_id=eq.${pid}&${own}${keep.length ? `&dept_id=not.in.(${keep.join(",")})` : ""}`, "DELETE");
@@ -71,7 +82,12 @@ export async function POST(request: Request) {
         }
         break;
       }
-      case "person_del": if (!isId(b.id)) return bad("Not found."); await write(`mgr_people?id=eq.${b.id}&${own}`, "DELETE"); break;
+      case "person_del": {
+        if (!isId(b.id)) return bad("Not found.");
+        const gone = (await write(`mgr_people?id=eq.${b.id}&${own}`, "DELETE")) as { phone?: string } | null;
+        if (gone?.phone && gone.phone !== (await loadAll(me.id)).settings.owner_phone) await showInCrm(me.id, gone.phone);
+        break;
+      }
       case "task_add": {
         const titles = String(b.title ?? "").split(/\r?\n/).map((x) => S(x.replace(/^\s*(\d+[.)]|[-•*])\s*/, ""), 200)).filter((x) => x.length >= 2).slice(0, 10);
         if (!titles.length) return bad("Write the work.");
