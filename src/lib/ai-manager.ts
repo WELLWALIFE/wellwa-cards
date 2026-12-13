@@ -8,11 +8,11 @@ import { bridge } from "@/lib/crm-server";
 import { serviceExpiry } from "@/lib/single-services-server";
 import { geminiComplete } from "@/lib/gemini";
 import { notify } from "@/lib/notify";
-import { daysOpen, leaveDays, leaveOk, partyReminderDue, stockAfter, addDays, crmRows, metricLine, prevMonth, salaryLine, scoreLine, weekdayOf, CAT_HI, IN_CATS, OUT_CATS, type AttRow, type AttStatus, type CrmRow, type NumRow, type PayRow } from "@/lib/ai-manager-calc";
+import { langFor, mgrLang, translationOk, daysOpen, leaveDays, leaveOk, partyReminderDue, stockAfter, addDays, crmRows, metricLine, prevMonth, salaryLine, scoreLine, weekdayOf, CAT_HI, IN_CATS, OUT_CATS, type AttRow, type AttStatus, type CrmRow, type NumRow, type PayRow } from "@/lib/ai-manager-calc";
 
 export type MgrSettings = { owner_id: string; enabled: boolean; checkin_hour: number; report_hour: number; approval_limit: number; owner_phone: string; lang: string; morning_hour: number; cmd_read_until: string | null; attendance: boolean; paid_leaves: number; salary_month: string | null };
 export type MgrUnit = { id: string; owner_id: string; name: string; about: string };
-export type MgrPerson = { id: string; owner_id: string; unit_id: string | null; name: string; phone: string; role: string; duties: string; checkin: boolean; active: boolean; read_until: string | null; morning_day?: string | null; salary?: number; week_off?: number; created_at?: string };
+export type MgrPerson = { id: string; owner_id: string; unit_id: string | null; name: string; phone: string; role: string; duties: string; checkin: boolean; active: boolean; read_until: string | null; morning_day?: string | null; salary?: number; week_off?: number; lang?: string; created_at?: string };
 export type MgrMoney = { id: string; unit_id: string | null; person_id: string | null; day: string; kind: "in" | "out"; amount: number; note: string; source: string; category?: string; created_at?: string };
 export type MgrMetric = { id: string; dept_id: string; name: string; unit: string; target: number };
 export type MgrDue = { id: string; kind: "pay" | "receive"; party: string; amount: number; due_on: string; note: string; reminded_on: string | null; paid_at: string | null; phone?: string; remind?: boolean; party_nudges?: number; party_reminded_on?: string | null };
@@ -75,6 +75,10 @@ export async function loadAll(ownerId: string) {
     restAsService<MgrStockMove[]>(`mgr_stock_moves?${own}&order=created_at.desc&limit=20`),
     restAsService<MgrLeave[]>(`mgr_leaves?${own}&or=(status.eq.pending,to_day.gte.${day})&order=from_day.asc&limit=300`),
   ]);
+  // Who is written to in which language (their own, else the business's): used when a message is sent.
+  const bizLang = list(s)[0]?.lang ?? "hi";
+  LANG.set(`${ownerId}:`, langFor("", bizLang));
+  for (const x of list(p)) LANG.set(`${ownerId}:${x.phone.replace(/\D/g, "").slice(-10)}`, langFor(x.lang, bizLang));
   // Before migration 0106 runs every read fails: the screen says so instead of looking empty.
   const missing = !s.ok && /does not exist|relation|schema cache/i.test(s.text);
   return { missing, settings: { ...DEFAULTS, ...(list(s)[0] ?? {}), owner_id: ownerId } as MgrSettings, units: list(u), people: list(p).map((x) => ({ ...x, salary: Number(x.salary ?? 0), week_off: x.week_off ?? 0 })), tasks: list(t), checkins: list(c), reports: list(r), alerts: list(a), money: list(m).map((x) => ({ ...x, amount: Number(x.amount) })), dues: list(du).map((x) => ({ ...x, amount: Number(x.amount) })), round2: m.ok && du.ok, depts: list(dp), roles: list(ro), duties: list(dy), round3: dp.ok && ro.ok && dy.ok, att: list(at), pay: list(py).map((x) => ({ ...x, amount: Number(x.amount) })), weekCheckins: list(wc), round4: at.ok && py.ok,
@@ -251,10 +255,32 @@ async function makeDuties(all: All, day: string) {
 }
 
 /* ---------------- sending ---------------- */
+// The language of each number, filled by loadAll ("owner:" = the business's own language, also used for the owner and for parties).
+const LANG = new Map<string, string>();
+const SAID = new Map<string, string>();   // translations already made (the same reminder goes to many people)
+/** Messages are written in Hindi. For another language the message is translated as it goes out; if that fails, or the
+ *  translation lost or changed a number, the Hindi original is sent — a message is never held back or sent with a wrong figure. */
+async function inLang(ownerId: string, phone: string, text: string): Promise<string> {
+  const code = LANG.get(`${ownerId}:${phone.replace(/\D/g, "").slice(-10)}`) ?? LANG.get(`${ownerId}:`) ?? "hi";
+  const lang = mgrLang(code), key = process.env.GEMINI_API_KEY ?? "";
+  if (!lang || !lang.ai || !key || !text.trim()) return text;
+  const k = `${code}\n${text}`, had = SAID.get(k);
+  if (had) return had;
+  try {
+    const r = await geminiComplete({ apiKey: key, temperature: 0, tag: "ai-manager-lang", maxOutputTokens: 4000,
+      system: `Translate this WhatsApp message from a business to its staff into ${lang.ai}. Simple, polite, everyday words, the way a good manager writes. Keep exactly as they are: people's and companies' names, every number, amount, date and phone number (Western digits 0-9), emojis, line breaks, bullet marks, the *bold* stars, and any text inside "quotes" that the reader is asked to type. Common English work words (stock, salary, report, target, photo, call, order) may stay in English. Reply with the translated message only.`,
+      contents: [{ role: "user", parts: [{ text }] }] });
+    const out = r.blocked ? "" : r.text.trim();
+    if (!translationOk(text, out)) return text;
+    if (SAID.size > 500) SAID.clear();
+    SAID.set(k, out);
+    return out;
+  } catch { return text; }
+}
 async function sendTo(ownerId: string, phone: string, text: string): Promise<boolean> {
   const exp = await serviceExpiry(ownerId, "crm").catch(() => null);
   if (!exp) return false;
-  return (await bridge(ownerId, exp, "send", { to: phone.replace(/\D/g, ""), text })).ok;
+  return (await bridge(ownerId, exp, "send", { to: phone.replace(/\D/g, ""), text: await inLang(ownerId, phone, text) })).ok;
 }
 /** To the owner: their own WhatsApp number when given (else the linked number's "message yourself" chat), and a phone push. */
 /** One message from the owner's WhatsApp (for the API). */
@@ -265,7 +291,7 @@ async function tellOwner(all: All, title: string, text: string, urgent: boolean)
   if (all.settings.owner_phone) wa = await sendTo(ownerId, all.settings.owner_phone, text);
   if (!wa) {
     const exp = await serviceExpiry(ownerId, "crm").catch(() => null);
-    if (exp) wa = (await bridge(ownerId, exp, "self-note", { text })).ok;
+    if (exp) wa = (await bridge(ownerId, exp, "self-note", { text: await inLang(ownerId, "", text) })).ok;
   }
   await notify(ownerId, urgent ? "customer_alert" : "daily_summary", { title: title.slice(0, 80), body: text.replace(/[*_]/g, "").slice(0, 160), path: "/poster/manager", ref: `mgr:${title}:${istNow().day}`.slice(0, 120), channels: ["push"] }).catch(() => undefined);
   return wa;

@@ -1,5 +1,5 @@
 // npx tsx scripts/test-ai-manager-calc.ts — the salary sheet and weekly score maths.
-import { monthDays, prevMonth, salaryLine, scoreLine, weekdayOf, addDays, metricLine, crmRows, byCategory, partyBalances, toCsv, daysOpen, leaveDays, leaveOk, partyReminderDue, stockAfter, type AttRow, type PayRow } from "../src/lib/ai-manager-calc";
+import { monthDays, prevMonth, salaryLine, scoreLine, weekdayOf, addDays, metricLine, crmRows, byCategory, partyBalances, toCsv, daysOpen, leaveDays, leaveOk, partyReminderDue, stockAfter, langFor, translationOk, MGR_LANGS, type AttRow, type PayRow } from "../src/lib/ai-manager-calc";
 let fail = 0;
 const eq = (name: string, got: unknown, want: unknown) => { const ok = JSON.stringify(got) === JSON.stringify(want); if (!ok) fail += 1; console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok ? "" : ` — got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`}`); };
 
@@ -81,5 +81,12 @@ eq("party reminder: due and ticked → yes", partyReminderDue(due, "2026-12-13")
 eq("party reminder: not ticked, no phone, we owe, not due yet, paid → no", [partyReminderDue({ ...due, remind: false }, "2026-12-13"), partyReminderDue({ ...due, phone: "" }, "2026-12-13"), partyReminderDue({ ...due, kind: "pay" }, "2026-12-13"), partyReminderDue(due, "2026-12-09"), partyReminderDue({ ...due, paid_at: "x" }, "2026-12-13")], [false, false, false, false, false]);
 eq("party reminder: again only after 3 days, 3 times at most", [partyReminderDue({ ...due, party_nudges: 1, party_reminded_on: "2026-12-12" }, "2026-12-13"), partyReminderDue({ ...due, party_nudges: 1, party_reminded_on: "2026-12-10" }, "2026-12-13"), partyReminderDue({ ...due, party_nudges: 3, party_reminded_on: "2026-12-01" }, "2026-12-13")], [false, true, false]);
 eq("stock: goes out, hits the low mark once", [stockAfter({ qty: 12, low_at: 10 }, -3), stockAfter({ qty: 9, low_at: 10 }, -1), stockAfter({ qty: 2, low_at: 0 }, -5)], [{ qty: 9, nowLow: true }, { qty: 8, nowLow: false }, { qty: 0, nowLow: false }]);
+
+eq("language: own, then the business, then Hindi; junk codes ignored", [langFor("pa", "en"), langFor("", "en"), langFor(null, null), langFor("xx", "zz"), langFor("xx", "mr")], ["pa", "en", "hi", "hi", "mr"]);
+eq("language: codes are unique", new Set(MGR_LANGS.map((l) => l.code)).size, MGR_LANGS.length);
+const srcMsg = "🙏 राजू जी, *₹1,500* का भुगतान 15 Dec को होना था। 3 काम बाकी हैं।";
+eq("translation: same numbers and bold → used", translationOk(srcMsg, "🙏 Raju ji, the payment of *₹1,500* was due on 15 Dec. 3 tasks are pending."), true);
+eq("translation: comma style may differ", translationOk(srcMsg, "Raju ji, *₹1500* due 15 Dec. 3 tasks pending."), true);
+eq("translation: a changed amount, a dropped number, an added number, broken bold, empty → refused", [translationOk(srcMsg, "Raju ji, *₹1,600* due 15 Dec. 3 tasks."), translationOk(srcMsg, "Raju ji, *₹1,500* due 15 Dec."), translationOk(srcMsg, "Raju ji, *₹1,500* due 15 Dec 2026. 3 tasks."), translationOk(srcMsg, "Raju ji, *₹1,500 due 15 Dec. 3 tasks."), translationOk(srcMsg, "  ")], [false, false, false, false, false]);
 console.log(fail ? `\n${fail} FAILED` : "\nALL PASS");
 process.exit(fail ? 1 : 0);

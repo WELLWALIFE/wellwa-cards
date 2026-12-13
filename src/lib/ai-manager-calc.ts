@@ -139,3 +139,32 @@ export function stockAfter(item: { qty: number; low_at: number }, delta: number)
   const qty = Math.max(0, Math.round((Number(item.qty) + delta) * 100) / 100), low = Number(item.low_at) || 0;
   return { qty, nowLow: low > 0 && qty <= low && Number(item.qty) > low };
 }
+
+/* ---------------- language of the WhatsApp messages ---------------- */
+/** Messages are written in Hindi; the others are translated when sent. `ai` is how the language is named to the translator. */
+export const MGR_LANGS: { code: string; name: string; ai: string }[] = [
+  { code: "hi", name: "हिंदी", ai: "" },
+  { code: "hinglish", name: "Hinglish (Hindi in English letters)", ai: "Hinglish: the same simple spoken Hindi, written in English (Roman) letters, the way people type on WhatsApp" },
+  { code: "en", name: "English", ai: "simple Indian English" },
+  { code: "mr", name: "मराठी (Marathi)", ai: "Marathi, in Devanagari script" },
+  { code: "gu", name: "ગુજરાતી (Gujarati)", ai: "Gujarati, in Gujarati script" },
+  { code: "pa", name: "ਪੰਜਾਬੀ (Punjabi)", ai: "Punjabi, in Gurmukhi script" },
+  { code: "bn", name: "বাংলা (Bengali)", ai: "Bengali, in Bengali script" },
+  { code: "ta", name: "தமிழ் (Tamil)", ai: "Tamil, in Tamil script" },
+  { code: "te", name: "తెలుగు (Telugu)", ai: "Telugu, in Telugu script" },
+  { code: "kn", name: "ಕನ್ನಡ (Kannada)", ai: "Kannada, in Kannada script" },
+  { code: "ml", name: "മലയാളം (Malayalam)", ai: "Malayalam, in Malayalam script" },
+  { code: "or", name: "ଓଡ଼ିଆ (Odia)", ai: "Odia, in Odia script" },
+];
+export const mgrLang = (code: string | null | undefined) => MGR_LANGS.find((l) => l.code === code);
+/** The language a person is written to: their own, else the business's, else Hindi. */
+export const langFor = (person: string | null | undefined, business: string | null | undefined): string => mgrLang(person)?.code ?? mgrLang(business)?.code ?? "hi";
+const numsOf = (s: string) => (s.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((x) => x.replace(/,/g, "")).sort();
+/** A translation is used only when it kept every number of the original (amounts, dates, counts, phone numbers), no more and no
+ *  fewer, kept the *bold* marks in pairs, and is not empty or wildly longer — otherwise the Hindi original goes out. */
+export function translationOk(src: string, out: string): boolean {
+  if (!out.trim() || out.length > src.length * 4 + 200) return false;
+  const a = numsOf(src), b = numsOf(out);
+  if (a.length !== b.length || a.some((x, i) => x !== b[i])) return false;
+  return (out.match(/\*/g) ?? []).length % 2 === 0;
+}

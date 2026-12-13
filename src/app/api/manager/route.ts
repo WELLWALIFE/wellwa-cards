@@ -13,7 +13,7 @@ import { NextResponse } from "next/server";
 import { userFromRequest, restAsService } from "@/lib/poster-server";
 import { addPay, decideLeave, moveStock, slipText, sendOne, deptPeople, giveWork, hideTeamFromCrm, showInCrm, istNow, loadAll, loadCrm, markAtt, setNumber, normPhone, runOwner, sendTask, type MgrDept, type MgrPerson } from "@/lib/ai-manager";
 import { bizKit } from "@/lib/ai-manager-kits";
-import { IN_CATS, OUT_CATS, leaveOk, prevMonth, type AttStatus } from "@/lib/ai-manager-calc";
+import { IN_CATS, OUT_CATS, mgrLang, leaveOk, prevMonth, type AttStatus } from "@/lib/ai-manager-calc";
 import { STD_METRICS } from "@/lib/ai-manager-depts";
 import { stdDept } from "@/lib/ai-manager-depts";
 
@@ -49,7 +49,7 @@ export async function POST(request: Request) {
         if (S(b.owner_phone, 20) && !phone) return bad("Enter your WhatsApp number (10 digits).");
         await write("mgr_settings?on_conflict=owner_id", "POST", { owner_id: me.id, enabled: b.enabled === true, checkin_hour: hour(b.checkin_hour, 19), report_hour: hour(b.report_hour, 21), ...(b.morning_hour !== undefined ? { morning_hour: hour(b.morning_hour, 9) } : {}),
           ...(b.attendance !== undefined ? { attendance: b.attendance !== false, paid_leaves: Math.max(0, Math.min(10, Math.round(Number(b.paid_leaves) || 0))) } : {}),
-          approval_limit: Math.max(0, Math.min(10_000_000, Math.round(Number(b.approval_limit) || 10000))), owner_phone: phone, lang: b.lang === "en" ? "en" : "hi", updated_at: new Date().toISOString() });
+          approval_limit: Math.max(0, Math.min(10_000_000, Math.round(Number(b.approval_limit) || 10000))), owner_phone: phone, lang: mgrLang(S(b.lang, 12))?.code ?? "hi", updated_at: new Date().toISOString() });
         // The owner's own number is not a customer in the CRM (and the old one is one again, unless it is a team member's).
         const now = await loadAll(me.id);
         if (before && before !== phone && !now.people.some((p) => p.phone === before)) await showInCrm(me.id, before);
@@ -69,6 +69,7 @@ export async function POST(request: Request) {
         if (!phone) return bad("Enter their WhatsApp number (10 digits).");
         const row = { name, phone, role: S(b.role, 60), duties: S(b.duties, 500), unit_id: isId(b.unit_id) ? b.unit_id : null, checkin: b.checkin !== false, active: b.active !== false,
           ...(b.salary !== undefined ? { salary: Math.max(0, Math.min(10_000_000, Math.round(Number(b.salary) || 0))) } : {}),
+          ...(b.lang !== undefined ? { lang: mgrLang(S(b.lang, 12))?.code ?? "" } : {}),
           ...(b.week_off !== undefined ? { week_off: Number(b.week_off) >= 0 && Number(b.week_off) <= 7 ? Math.round(Number(b.week_off)) : 0 } : {}) };
         let pid = isId(b.id) ? b.id : "";
         const all = Array.isArray(b.dept_ids) ? await loadAll(me.id) : null;

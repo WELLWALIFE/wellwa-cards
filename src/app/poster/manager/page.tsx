@@ -13,14 +13,14 @@ import { Toggle } from "@/components/poster/automations";
 import type { MgrCheckin, MgrDept, MgrDue, MgrDuty, MgrLeave, MgrMetric, MgrMoney, MgrStock, MgrStockMove, MgrPerson, MgrRole, MgrSettings, MgrTask, MgrUnit } from "@/lib/ai-manager";
 import { BIZ_KITS } from "@/lib/ai-manager-kits";
 import { FREQ_EN, FREQ_HI, STD_DEPTS, STD_METRICS, stdDept } from "@/lib/ai-manager-depts";
-import { daysOpen, addDays, byCategory, metricLine, partyBalances, prevMonth, salaryLine, scoreLine, toCsv, weekdayOf, CAT_HI, IN_CATS, OUT_CATS, type AttRow, type CrmRow, type NumRow, type PayRow } from "@/lib/ai-manager-calc";
+import { MGR_LANGS, daysOpen, addDays, byCategory, metricLine, partyBalances, prevMonth, salaryLine, scoreLine, toCsv, weekdayOf, CAT_HI, IN_CATS, OUT_CATS, type AttRow, type CrmRow, type NumRow, type PayRow } from "@/lib/ai-manager-calc";
 
 type Data = { missing: boolean; settings: MgrSettings; units: MgrUnit[]; people: MgrPerson[]; tasks: MgrTask[]; checkins: MgrCheckin[]; reports: { day: string; text: string; sent: boolean }[]; alerts: { id: string; text: string; created_at: string }[]; money: MgrMoney[]; dues: MgrDue[]; round2: boolean; depts: MgrDept[]; roles: MgrRole[]; duties: MgrDuty[]; round3: boolean; att: AttRow[]; pay: PayRow[]; weekCheckins: { person_id: string; day: string; answered_at: string | null }[]; round4: boolean; metrics: MgrMetric[]; numbers: NumRow[]; round5: boolean; stock: MgrStock[]; moves: MgrStockMove[]; leaves: MgrLeave[]; round6: boolean; crm: CrmRow[]; crmFree: number };
 const ATT = [["present", "Present", "हाज़िर"], ["half", "Half day", "आधा दिन"], ["leave", "Leave", "छुट्टी"], ["absent", "Absent", "गैरहाज़िर"]] as const;
 const chip = (on: boolean) => `rounded-full border px-3 py-1.5 text-xs font-semibold ${on ? "border-brand bg-brand text-white" : "border-border bg-surface2 text-ink"}`;
 const flip = (a: string[], id: string) => (a.includes(id) ? a.filter((x) => x !== id) : [...a, id]);
 const DAYS_HI = ["रविवार", "सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार"], DAYS_EN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const NO_PERSON = { id: "", name: "", phone: "", role: "", duties: "", unit_id: "", salary: "", week_off: 0, dept_ids: [] as string[] };
+const NO_PERSON = { id: "", name: "", phone: "", role: "", duties: "", unit_id: "", salary: "", week_off: 0, lang: "", dept_ids: [] as string[] };
 const rs = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 const box = "w-full rounded-xl border border-border bg-bg px-3 py-2.5 text-sm outline-none focus:border-brand";
 const btn = "inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60";
@@ -553,7 +553,7 @@ export default function ManagerPage() {
                   {deptsOfPerson(p.id).length > 0 && <p className="mt-0.5 flex flex-wrap gap-1">{deptsOfPerson(p.id).map((x) => <span key={x.id} className="rounded-full bg-surface2 px-2 py-0.5 text-[10px] font-semibold">{deptLabel(x)}{x.head_id === p.id ? " ★" : ""}</span>)}</p>}
                   {p.duties && <p className="text-[11px] text-muted">{p.duties}</p>}
                 </div>
-                <button onClick={() => { setPerson({ id: p.id, name: p.name, phone: p.phone.replace(/^\+91/, ""), role: p.role, duties: p.duties, unit_id: p.unit_id ?? "", salary: p.salary ? String(p.salary) : "", week_off: p.week_off ?? 0, dept_ids: deptsOfPerson(p.id).map((x) => x.id) }); document.getElementById("mgr-person-form")?.scrollIntoView({ behavior: "smooth", block: "center" }); }} aria-label={T("Edit", "बदलें")} className="rounded-lg p-1.5 text-muted hover:bg-surface2"><Pencil className="h-3.5 w-3.5" /></button>
+                <button onClick={() => { setPerson({ id: p.id, name: p.name, phone: p.phone.replace(/^\+91/, ""), role: p.role, duties: p.duties, unit_id: p.unit_id ?? "", salary: p.salary ? String(p.salary) : "", week_off: p.week_off ?? 0, lang: p.lang ?? "", dept_ids: deptsOfPerson(p.id).map((x) => x.id) }); document.getElementById("mgr-person-form")?.scrollIntoView({ behavior: "smooth", block: "center" }); }} aria-label={T("Edit", "बदलें")} className="rounded-lg p-1.5 text-muted hover:bg-surface2"><Pencil className="h-3.5 w-3.5" /></button>
                 <button onClick={() => void act("person_edit", { ...p, active: !p.active })} className="rounded-lg px-2 py-1 text-[11px] font-semibold text-muted hover:bg-surface2">{p.active ? T("Pause", "रोकें") : T("Resume", "चालू")}</button>
                 <button onClick={() => { if (confirm(T(`Remove ${p.name}? Their work is removed too.`, `${p.name} को हटाएँ? उनके काम भी हट जाएँगे।`))) void act("person_del", { id: p.id }); }} aria-label={T("Remove", "हटाएँ")} className="rounded-lg p-1.5 text-muted hover:bg-surface2"><Trash2 className="h-4 w-4" /></button>
               </li>
@@ -567,6 +567,7 @@ export default function ManagerPage() {
           <input value={person.role} onChange={(e) => setPerson({ ...person, role: e.target.value })} placeholder={T("Post, e.g. Plant manager", "पद, जैसे: Plant manager")} className={box} />
           {d.round4 && <input value={person.salary} onChange={(e) => setPerson({ ...person, salary: e.target.value })} inputMode="numeric" placeholder={T("Monthly salary ₹ (optional)", "महीने की salary ₹ (ज़रूरी नहीं)")} className={box} />}
           {d.round4 && <select value={person.week_off} onChange={(e) => setPerson({ ...person, week_off: Number(e.target.value) })} aria-label={T("Weekly day off", "साप्ताहिक छुट्टी")} className={box}>{(hi ? DAYS_HI : DAYS_EN).map((n, i) => <option key={n} value={i}>{T(`Day off: ${n}`, `छुट्टी का दिन: ${n}`)}</option>)}<option value={7}>{T("No weekly day off", "कोई साप्ताहिक छुट्टी नहीं")}</option></select>}
+          <select value={person.lang} onChange={(e) => setPerson({ ...person, lang: e.target.value })} aria-label={T("Language of their messages", "इनके message की भाषा")} className={box}><option value="">{T("Language: same as the business", "भाषा: business वाली")}</option>{MGR_LANGS.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}</select>
           <select value={person.unit_id} onChange={(e) => setPerson({ ...person, unit_id: e.target.value })} className={box}>
             <option value="">{T("Main company (optional)", "मुख्य कंपनी (ज़रूरी नहीं)")}</option>
             {d.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
@@ -685,6 +686,7 @@ export default function ManagerPage() {
       <Card title={T("Settings", "Settings")}>
         <div className="grid gap-2 sm:grid-cols-2">
           {d.round2 && <label className="text-xs text-muted">{T("Morning work list at", "सुबह काम की list का समय")}<select value={st.morning_hour ?? 9} onChange={(e) => setSt({ ...st, morning_hour: Number(e.target.value) })} className={`${box} mt-1`}>{hours.filter((h) => h <= 12).map((h) => <option key={h} value={h}>{hourLabel(h)}</option>)}</select></label>}
+          <label className="text-xs text-muted">{T("Language of the WhatsApp messages (a person can have their own, in People)", "WhatsApp message की भाषा (किसी एक की अलग भाषा \"लोग\" में चुनें)")}<select value={st.lang || "hi"} onChange={(e) => setSt({ ...st, lang: e.target.value })} className={`${box} mt-1`}>{MGR_LANGS.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}</select></label>
           <label className="text-xs text-muted">{T("Ask everyone at", "सबसे पूछने का समय")}<select value={st.checkin_hour} onChange={(e) => setSt({ ...st, checkin_hour: Number(e.target.value) })} className={`${box} mt-1`}>{hours.map((h) => <option key={h} value={h}>{hourLabel(h)}</option>)}</select></label>
           <label className="text-xs text-muted">{T("Your report at", "आपकी report का समय")}<select value={st.report_hour} onChange={(e) => setSt({ ...st, report_hour: Number(e.target.value) })} className={`${box} mt-1`}>{hours.map((h) => <option key={h} value={h}>{hourLabel(h)}</option>)}</select></label>
           <label className="text-xs text-muted">{T("Your own WhatsApp number (report and alerts)", "आपका अपना WhatsApp नंबर (report और alert)")}<input value={st.owner_phone} onChange={(e) => setSt({ ...st, owner_phone: e.target.value })} inputMode="tel" placeholder="98XXXXXXXX" className={`${box} mt-1`} /></label>
