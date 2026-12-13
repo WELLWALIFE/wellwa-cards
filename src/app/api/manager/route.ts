@@ -2,10 +2,14 @@
 //   GET                                   → settings, companies, people, work, today's check-ins, reports, alerts
 //   POST { action, ... }                  → settings | unit_add | unit_del | person_add | person_edit | person_del |
 //                                           task_add | task_edit | task_del | money_add | money_del | due_add | due_paid |
-//                                           due_del | checkin_now | report_now
+//                                           due_del | checkin_now | report_now | dept_add | dept_edit | dept_del |
+//                                           duty_add | duty_std | duty_edit | duty_del
+//   Work (task_add) goes to people (person_ids) and / or departments (dept_ids: the head, or everyone with everyone:true); several
+//   lines in title = several pieces of work. A person sits in any number of departments (person_add / person_edit: dept_ids).
 import { NextResponse } from "next/server";
 import { userFromRequest, restAsService } from "@/lib/poster-server";
-import { istNow, loadAll, normPhone, runOwner, sendTask, type MgrTask } from "@/lib/ai-manager";
+import { deptPeople, giveWork, istNow, loadAll, normPhone, runOwner, sendTask, type MgrDept, type MgrPerson } from "@/lib/ai-manager";
+import { stdDept } from "@/lib/ai-manager-depts";
 
 const S = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
 const isId = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v);
@@ -50,20 +54,41 @@ export async function POST(request: Request) {
         if (name.length < 2) return bad("Type the name.");
         if (!phone) return bad("Enter their WhatsApp number (10 digits).");
         const row = { name, phone, role: S(b.role, 60), duties: S(b.duties, 500), unit_id: isId(b.unit_id) ? b.unit_id : null, checkin: b.checkin !== false, active: b.active !== false };
-        if (b.action === "person_add") await write("mgr_people", "POST", { owner_id: me.id, ...row });
-        else { if (!isId(b.id)) return bad("Not found."); await write(`mgr_people?id=eq.${b.id}&${own}`, "PATCH", row); }
+        let pid = isId(b.id) ? b.id : "";
+        const all = Array.isArray(b.dept_ids) ? await loadAll(me.id) : null;
+        const depts = all ? [...new Set((b.dept_ids as unknown[]).filter(isId))].map((id) => all.depts.find((x) => x.id === id)).filter((x): x is MgrDept => !!x).slice(0, 40) : [];
+        if (!row.unit_id && depts[0]) row.unit_id = depts[0].unit_id;     // their company = their first department's
+        if (b.action === "person_add") pid = ((await write("mgr_people", "POST", { owner_id: me.id, ...row })) as MgrPerson | null)?.id ?? "";
+        else { if (!pid) return bad("Not found."); await write(`mgr_people?id=eq.${pid}&${own}`, "PATCH", row); }
+        if (all && pid) {
+          const keep = depts.map((x) => x.id);
+          await write(`mgr_roles?person_id=eq.${pid}&${own}${keep.length ? `&dept_id=not.in.(${keep.join(",")})` : ""}`, "DELETE");
+          if (keep.length) await write("mgr_roles?on_conflict=person_id,dept_id", "POST", keep.map((dept_id) => ({ owner_id: me.id, person_id: pid, dept_id })));
+        }
         break;
       }
       case "person_del": if (!isId(b.id)) return bad("Not found."); await write(`mgr_people?id=eq.${b.id}&${own}`, "DELETE"); break;
       case "task_add": {
-        const title = S(b.title, 200); if (title.length < 2) return bad("Write the work.");
-        if (!isId(b.person_id)) return bad("Pick who will do it.");
+        const titles = String(b.title ?? "").split(/\r?\n/).map((x) => S(x.replace(/^\s*(\d+[.)]|[-•*])\s*/, ""), 200)).filter((x) => x.length >= 2).slice(0, 10);
+        if (!titles.length) return bad("Write the work.");
         const due = S(b.due_at, 40); const dueAt = due && !Number.isNaN(Date.parse(due)) ? new Date(due).toISOString() : null;
         const all = await loadAll(me.id);
-        const p = all.people.find((x) => x.id === b.person_id); if (!p) return bad("Pick who will do it.");
-        const t = (await write("mgr_tasks", "POST", { owner_id: me.id, person_id: p.id, unit_id: p.unit_id, title, details: S(b.details, 1000), due_at: dueAt })) as MgrTask | null;
-        const sent = t ? await sendTask(all, t) : false;
-        return NextResponse.json({ ok: true, sent });
+        const ids = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).filter(isId))];
+        const to: { person: MgrPerson; dept?: MgrDept }[] = [];
+        for (const id of [...ids(b.person_ids), ...(isId(b.person_id) ? [b.person_id] : [])]) { const person = all.people.find((x) => x.id === id && x.active); if (person && !to.some((x) => x.person.id === id && !x.dept)) to.push({ person }); }
+        const empty: string[] = [];
+        for (const id of ids(b.dept_ids)) {
+          const dept = all.depts.find((x) => x.id === id); if (!dept) continue;
+          const who = deptPeople(all, id, b.everyone === true); if (!who.length) empty.push(dept.name);
+          // Someone picked by name as well gets it once, as that department's work.
+          for (const person of who) { const i = to.findIndex((x) => x.person.id === person.id && !x.dept); if (i >= 0) to[i] = { person, dept }; else to.push({ person, dept }); }
+        }
+        if (!to.length) return bad(empty.length ? `${empty.join(", ")}: no one is in this department yet. Add people to it first.` : "Pick who will do it.");
+        if (to.length * titles.length > 80) return bad("Too many at once. Give it in two parts.");
+        let sent = 0, made = 0;
+        for (const title of titles) for (const t of await giveWork(all, to, title, S(b.details, 1000), dueAt)) { made += 1; if (await sendTask(all, t)) sent += 1; }
+        if (!made) return bad("Could not save. Try again.", 502);
+        return NextResponse.json({ ok: true, sent: sent > 0, made, sentCount: sent, empty });
       }
       case "task_edit": {
         if (!isId(b.id)) return bad("Not found.");
@@ -87,6 +112,50 @@ export async function POST(request: Request) {
       }
       case "due_paid": if (!isId(b.id)) return bad("Not found."); await write(`mgr_dues?id=eq.${b.id}&${own}`, "PATCH", { paid_at: new Date().toISOString() }); break;
       case "due_del": if (!isId(b.id)) return bad("Not found."); await write(`mgr_dues?id=eq.${b.id}&${own}`, "DELETE"); break;
+      case "dept_add": {
+        // kinds: standard departments ticked; name: the owner's own. with_duties adds each new standard department's usual fixed work.
+        if (!isId(b.unit_id)) return bad("Pick the company.");
+        const all = await loadAll(me.id);
+        if (!all.units.some((u) => u.id === b.unit_id)) return bad("Pick the company.");
+        const have = new Set(all.depts.filter((x) => x.unit_id === b.unit_id).map((x) => x.name.toLowerCase()));
+        const want = [...(Array.isArray(b.kinds) ? b.kinds : []).map((k) => stdDept(String(k))).filter((x) => !!x).map((x) => ({ name: x!.en, kind: x!.kind })), ...(S(b.name, 60).length >= 2 ? [{ name: S(b.name, 60), kind: "" }] : [])]
+          .filter((x, i, arr) => !have.has(x.name.toLowerCase()) && arr.findIndex((y) => y.name.toLowerCase() === x.name.toLowerCase()) === i).slice(0, 30);
+        if (!want.length) return bad("Type the department's name, or it is already there.");
+        const r = await restAsService<MgrDept[]>("mgr_depts", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(want.map((x) => ({ owner_id: me.id, unit_id: b.unit_id, ...x }))) });
+        if (!r.ok) return bad(/does not exist|schema cache/i.test(r.text) ? "AI Manager is not set up yet (database step pending)." : "Could not save. Try again.", 502);
+        const duties = b.with_duties === true ? (r.data ?? []).flatMap((dp) => (stdDept(dp.kind)?.duties ?? []).map((x) => ({ owner_id: me.id, dept_id: dp.id, title: x.title, freq: x.freq, on_day: x.freq === "daily" ? null : 1 }))) : [];
+        if (duties.length) await write("mgr_duties", "POST", duties);
+        break;
+      }
+      case "dept_edit": {
+        if (!isId(b.id)) return bad("Not found.");
+        await write(`mgr_depts?id=eq.${b.id}&${own}`, "PATCH", { ...(b.head_id !== undefined ? { head_id: isId(b.head_id) ? b.head_id : null } : {}), ...(S(b.name, 60).length >= 2 ? { name: S(b.name, 60) } : {}) });
+        break;
+      }
+      case "dept_del": if (!isId(b.id)) return bad("Not found."); await write(`mgr_depts?id=eq.${b.id}&${own}`, "DELETE"); break;
+      case "duty_add": {
+        const title = S(b.title, 200); if (title.length < 2) return bad("Write the work.");
+        const target = isId(b.dept_id) ? { dept_id: b.dept_id, person_id: null } : isId(b.person_id) ? { dept_id: null, person_id: b.person_id } : null;
+        if (!target) return bad("Pick the department or the person.");
+        const all = await loadAll(me.id);
+        if (target.dept_id ? !all.depts.some((x) => x.id === target.dept_id) : !all.people.some((x) => x.id === target.person_id)) return bad("Pick the department or the person.");
+        const freq = b.freq === "weekly" || b.freq === "monthly" ? b.freq : "daily", n = Math.round(Number(b.on_day));
+        const on_day = freq === "weekly" ? (n >= 0 && n <= 6 ? n : 1) : freq === "monthly" ? (n >= 1 && n <= 28 ? n : 1) : null;
+        await write("mgr_duties", "POST", { owner_id: me.id, ...target, title, freq, on_day });
+        break;
+      }
+      case "duty_std": {
+        // The usual fixed work of a standard department, the ones it does not have yet.
+        if (!isId(b.dept_id)) return bad("Not found.");
+        const all = await loadAll(me.id);
+        const dp = all.depts.find((x) => x.id === b.dept_id); if (!dp) return bad("Not found.");
+        const add = (stdDept(dp.kind)?.duties ?? []).filter((x) => !all.duties.some((y) => y.dept_id === dp.id && y.title === x.title));
+        if (!add.length) return bad("Its usual work is already there.");
+        await write("mgr_duties", "POST", add.map((x) => ({ owner_id: me.id, dept_id: dp.id, title: x.title, freq: x.freq, on_day: x.freq === "daily" ? null : 1 })));
+        break;
+      }
+      case "duty_edit": if (!isId(b.id)) return bad("Not found."); await write(`mgr_duties?id=eq.${b.id}&${own}`, "PATCH", { active: b.active !== false }); break;
+      case "duty_del": if (!isId(b.id)) return bad("Not found."); await write(`mgr_duties?id=eq.${b.id}&${own}`, "DELETE"); break;
       case "checkin_now": return NextResponse.json({ ok: true, stats: await runOwner(me.id, { checkinNow: true }) });
       case "report_now": return NextResponse.json({ ok: true, stats: await runOwner(me.id, { reportNow: true }) });
       default: return bad("Unknown action.");

@@ -1,16 +1,23 @@
 "use client";
 // AI Manager (owner, 13 Dec 2026: "mere behalf pe sab kaam kare … SaaS ki tarah sab use kar saken"). The owner adds companies and
 // people and gives work; the AI does the following-up on WhatsApp and reports at night (src/lib/ai-manager.ts). One screen, top to
-// bottom: switch + today, give work, people, companies, settings, the last report.
+// bottom: switch + today, give work, people, companies with their departments, fixed work, settings, the last report.
+// Round 3 (owner, 13 Dec 2026: "badi company jaisa"): a company has departments, a person sits in many, work goes to people and /
+// or departments (several lines = several pieces of work), and fixed work repeats daily / weekly / monthly.
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BrainCircuit, Check, Loader2, Plus, Send, Trash2, TriangleAlert } from "lucide-react";
+import { BrainCircuit, Check, ChevronDown, Loader2, Pencil, Plus, Repeat, Send, Trash2, TriangleAlert, X } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { Toggle } from "@/components/poster/automations";
-import type { MgrCheckin, MgrDue, MgrMoney, MgrPerson, MgrSettings, MgrTask, MgrUnit } from "@/lib/ai-manager";
+import type { MgrCheckin, MgrDept, MgrDue, MgrDuty, MgrMoney, MgrPerson, MgrRole, MgrSettings, MgrTask, MgrUnit } from "@/lib/ai-manager";
+import { FREQ_EN, FREQ_HI, STD_DEPTS, stdDept } from "@/lib/ai-manager-depts";
 
-type Data = { missing: boolean; settings: MgrSettings; units: MgrUnit[]; people: MgrPerson[]; tasks: MgrTask[]; checkins: MgrCheckin[]; reports: { day: string; text: string; sent: boolean }[]; alerts: { id: string; text: string; created_at: string }[]; money: MgrMoney[]; dues: MgrDue[]; round2: boolean };
+type Data = { missing: boolean; settings: MgrSettings; units: MgrUnit[]; people: MgrPerson[]; tasks: MgrTask[]; checkins: MgrCheckin[]; reports: { day: string; text: string; sent: boolean }[]; alerts: { id: string; text: string; created_at: string }[]; money: MgrMoney[]; dues: MgrDue[]; round2: boolean; depts: MgrDept[]; roles: MgrRole[]; duties: MgrDuty[]; round3: boolean };
+const chip = (on: boolean) => `rounded-full border px-3 py-1.5 text-xs font-semibold ${on ? "border-brand bg-brand text-white" : "border-border bg-surface2 text-ink"}`;
+const flip = (a: string[], id: string) => (a.includes(id) ? a.filter((x) => x !== id) : [...a, id]);
+const DAYS_HI = ["रविवार", "सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार"], DAYS_EN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const NO_PERSON = { id: "", name: "", phone: "", role: "", duties: "", unit_id: "", dept_ids: [] as string[] };
 const rs = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 const box = "w-full rounded-xl border border-border bg-bg px-3 py-2.5 text-sm outline-none focus:border-brand";
 const btn = "inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60";
@@ -36,8 +43,11 @@ export default function ManagerPage() {
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
-  const [task, setTask] = useState({ person_id: "", title: "", details: "", due_at: "" });
-  const [person, setPerson] = useState({ name: "", phone: "", role: "", duties: "", unit_id: "" });
+  const [task, setTask] = useState({ person_ids: [] as string[], dept_ids: [] as string[], everyone: false, title: "", details: "", due_at: "" });
+  const [person, setPerson] = useState(NO_PERSON);
+  const [openUnit, setOpenUnit] = useState("");          // the company whose departments are open
+  const [deptName, setDeptName] = useState("");
+  const [duty, setDuty] = useState({ target: "", title: "", freq: "daily", on_day: 1 });
   const [unit, setUnit] = useState({ name: "", about: "" });
   const [money, setMoney] = useState({ kind: "out", amount: "", unit_id: "", note: "" });
   const [due, setDue] = useState({ kind: "pay", party: "", amount: "", due_on: "", note: "" });
@@ -52,10 +62,11 @@ export default function ManagerPage() {
 
   async function act(action: string, json: Record<string, unknown>, done?: string) {
     setBusy(action); setErr(""); setMsg("");
-    const r = await api<{ ok?: boolean; error?: string; sent?: boolean; stats?: Record<string, number | boolean> }>("/api/manager", { method: "POST", json: { action, ...json } });
+    const r = await api<{ ok?: boolean; error?: string; sent?: boolean; made?: number; sentCount?: number; empty?: string[]; stats?: Record<string, number | boolean> }>("/api/manager", { method: "POST", json: { action, ...json } });
     setBusy("");
     if (!r.ok) { setErr(r.data.error || T("Could not save. Try again.", "Save नहीं हुआ, फिर से करें।")); return false; }
-    if (action === "task_add") setMsg(r.data.sent ? T("Sent to them on WhatsApp.", "WhatsApp पर भेज दिया।") : T("Saved. It goes on WhatsApp as soon as your WhatsApp is linked.", "Save हो गया। WhatsApp जुड़ते ही भेज दिया जाएगा।"));
+    if (action === "task_add" && (r.data.made ?? 0) > 1) setMsg(T(`${r.data.made} pieces of work given, ${r.data.sentCount ?? 0} sent on WhatsApp.`, `${r.data.made} काम दिए, ${r.data.sentCount ?? 0} WhatsApp पर भेजे।`) + (r.data.empty?.length ? T(` No one in: ${r.data.empty.join(", ")}.`, ` इनमें कोई आदमी नहीं: ${r.data.empty.join(", ")}।`) : ""));
+    else if (action === "task_add") setMsg(r.data.sent ? T("Sent to them on WhatsApp.", "WhatsApp पर भेज दिया।") : T("Saved. It goes on WhatsApp as soon as your WhatsApp is linked.", "Save हो गया। WhatsApp जुड़ते ही भेज दिया जाएगा।"));
     else if (action === "checkin_now") setMsg(T(`Asked ${r.data.stats?.asked ?? 0} people.`, `${r.data.stats?.asked ?? 0} लोगों से पूछ लिया।`));
     else if (action === "report_now") setMsg(T("Report sent to you.", "Report आपको भेज दी।"));
     else if (done) setMsg(done);
@@ -66,7 +77,13 @@ export default function ManagerPage() {
   if (!d || !st) return <div className="grid place-items-center py-20"><Loader2 className="h-6 w-6 animate-spin text-muted" /></div>;
   const unitName = (id: string | null) => d.units.find((u) => u.id === id)?.name ?? "";
   const personName = (id: string | null) => d.people.find((p) => p.id === id)?.name ?? "—";
-  const open = d.tasks.filter((t) => t.status !== "done");
+  const open = d.tasks.filter((t) => t.status === "open" || t.status === "stuck");
+  const deptOf = (id: string | null | undefined) => d.depts.find((x) => x.id === id);
+  const deptLabel = (x: MgrDept) => `${x.name}${d.units.length > 1 ? ` · ${unitName(x.unit_id)}` : ""}`;
+  const deptsOfPerson = (id: string) => d.roles.filter((r) => r.person_id === id).map((r) => deptOf(r.dept_id)).filter((x): x is MgrDept => !!x);
+  const membersOf = (id: string) => d.people.filter((p) => d.roles.some((r) => r.dept_id === id && r.person_id === p.id));
+  const missed = d.tasks.filter((t) => t.status === "missed");
+  const active = d.people.filter((p) => p.active);
   const done = d.tasks.filter((t) => t.status === "done");
   const answered = d.checkins.filter((c) => c.answered_at);
   const late = open.filter((t) => t.due_at && new Date(t.due_at).getTime() < now);
@@ -114,12 +131,19 @@ export default function ManagerPage() {
       {/* Give work */}
       <Card title={T("Give work", "काम दें")} sub={T("Goes to them on WhatsApp at once. The AI reminds them if it is late and tells you after the second reminder.", "उसी समय WhatsApp पर चला जाएगा। देर हुई तो AI याद दिलाएगा, दूसरी बार के बाद आपको बताएगा।")}>
         {d.people.length === 0 ? <p className="text-sm text-muted">{T("Add a person first (below).", "पहले नीचे एक आदमी जोड़ें।")}</p> : (
-          <form onSubmit={(e) => { e.preventDefault(); void act("task_add", task).then((ok) => ok && setTask({ person_id: task.person_id, title: "", details: "", due_at: "" })); }} className="grid gap-2">
-            <select value={task.person_id} onChange={(e) => setTask({ ...task, person_id: e.target.value })} required className={box}>
-              <option value="">{T("Who will do it?", "कौन करेगा?")}</option>
-              {d.people.filter((p) => p.active).map((p) => <option key={p.id} value={p.id}>{p.name}{p.unit_id ? ` · ${unitName(p.unit_id)}` : ""}</option>)}
-            </select>
-            <input value={task.title} onChange={(e) => setTask({ ...task, title: e.target.value })} required minLength={2} placeholder={T("The work, e.g. 5 demos this week", "काम, जैसे: इस हफ़्ते 5 demo")} className={box} />
+          <form onSubmit={(e) => { e.preventDefault(); if (!task.person_ids.length && !task.dept_ids.length) { setErr(T("Pick who will do it: a person or a department.", "चुनें कौन करेगा: आदमी या department।")); return; } void act("task_add", task).then((ok) => ok && setTask({ ...task, title: "", details: "", due_at: "" })); }} className="grid gap-2.5">
+            <div>
+              <p className="mb-1.5 text-xs font-semibold text-muted">{T("People (pick one or many)", "लोग (एक या कई चुनें)")}</p>
+              <div className="flex flex-wrap gap-1.5">{active.map((p) => <button type="button" key={p.id} aria-pressed={task.person_ids.includes(p.id)} onClick={() => setTask({ ...task, person_ids: flip(task.person_ids, p.id) })} className={chip(task.person_ids.includes(p.id))}>{p.name}</button>)}</div>
+            </div>
+            {d.depts.length > 0 && (
+              <div>
+                <p className="mb-1.5 text-xs font-semibold text-muted">{T("Departments (pick one or many)", "Department (एक या कई चुनें)")}</p>
+                <div className="flex flex-wrap gap-1.5">{d.depts.map((x) => <button type="button" key={x.id} aria-pressed={task.dept_ids.includes(x.id)} onClick={() => setTask({ ...task, dept_ids: flip(task.dept_ids, x.id) })} className={chip(task.dept_ids.includes(x.id))}>{deptLabel(x)} ({membersOf(x.id).length})</button>)}</div>
+                {task.dept_ids.length > 0 && <label className="mt-2 flex items-center gap-2 text-xs"><input type="checkbox" checked={task.everyone} onChange={(e) => setTask({ ...task, everyone: e.target.checked })} />{T("Give it to everyone in the department (otherwise only its head)", "Department के हर आदमी को दें (नहीं तो सिर्फ़ उसके head को)")}</label>}
+              </div>
+            )}
+            <textarea value={task.title} onChange={(e) => setTask({ ...task, title: e.target.value })} required minLength={2} rows={3} placeholder={T("The work. One per line for several, e.g.\n5 demos this week\nCall old customers", "काम लिखें। कई काम हों तो हर लाइन में एक, जैसे:\nइस हफ़्ते 5 demo\nपुराने ग्राहकों को call")} className={box} />
             <input value={task.details} onChange={(e) => setTask({ ...task, details: e.target.value })} placeholder={T("Details (optional)", "Detail (ज़रूरी नहीं)")} className={box} />
             <label className="text-xs text-muted">{T("By when", "कब तक")}<input type="datetime-local" value={task.due_at} onChange={(e) => setTask({ ...task, due_at: e.target.value })} className={`${box} mt-1`} /></label>
             <button disabled={busy === "task_add"} className={btn}>{busy === "task_add" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}{T("Give work", "काम भेजें")}</button>
@@ -133,7 +157,7 @@ export default function ManagerPage() {
                 <li key={t.id} className="flex items-start gap-2 py-2.5">
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold">{t.title}</p>
-                    <p className="text-[11px] text-muted">{personName(t.person_id)}{t.due_at ? ` · ${when(t.due_at)}` : ""}{t.status === "stuck" ? T(" · stuck", " · अटका") : isLate ? T(" · late", " · देर") : ""}{t.sent_at ? "" : T(" · not sent yet", " · अभी भेजा नहीं")}</p>
+                    <p className="text-[11px] text-muted">{t.duty_id ? "🔁 " : ""}{personName(t.person_id)}{deptOf(t.dept_id) ? ` · ${deptOf(t.dept_id)!.name}` : ""}{t.due_at ? ` · ${when(t.due_at)}` : ""}{t.status === "stuck" ? T(" · stuck", " · अटका") : isLate ? T(" · late", " · देर") : ""}{t.sent_at ? "" : T(" · not sent yet", " · अभी भेजा नहीं")}</p>
                     {t.note && <p className="text-[11px] text-ink">“{t.note}”</p>}
                   </div>
                   <button onClick={() => void act("task_edit", { id: t.id, status: "done" })} aria-label={T("Mark done", "हो गया")} className="rounded-lg p-1.5 text-good hover:bg-surface2"><Check className="h-4 w-4" /></button>
@@ -143,6 +167,7 @@ export default function ManagerPage() {
             })}
           </ul>
         )}
+        {missed.length > 0 && <p className="mt-2 text-xs text-red-600">❌ {T(`${missed.length} fixed work missed in the last 7 days`, `पिछले 7 दिन में ${missed.length} तय काम छूटे`)}: {[...new Set(missed.map((t) => personName(t.person_id)))].join(", ")}</p>}
         {done.length > 0 && <p className="mt-2 text-xs text-muted">✅ {T(`${done.length} done in the last 3 days`, `पिछले 3 दिन में ${done.length} काम पूरे`)}</p>}
       </Card>
 
@@ -221,45 +246,132 @@ export default function ManagerPage() {
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold">{p.name}{!p.active && <span className="text-xs text-muted"> · {T("paused", "रुका")}</span>}</p>
                   <p className="text-[11px] text-muted">{[p.role, unitName(p.unit_id), p.phone].filter(Boolean).join(" · ")}</p>
+                  {deptsOfPerson(p.id).length > 0 && <p className="mt-0.5 flex flex-wrap gap-1">{deptsOfPerson(p.id).map((x) => <span key={x.id} className="rounded-full bg-surface2 px-2 py-0.5 text-[10px] font-semibold">{deptLabel(x)}{x.head_id === p.id ? " ★" : ""}</span>)}</p>}
                   {p.duties && <p className="text-[11px] text-muted">{p.duties}</p>}
                 </div>
+                <button onClick={() => { setPerson({ id: p.id, name: p.name, phone: p.phone.replace(/^\+91/, ""), role: p.role, duties: p.duties, unit_id: p.unit_id ?? "", dept_ids: deptsOfPerson(p.id).map((x) => x.id) }); document.getElementById("mgr-person-form")?.scrollIntoView({ behavior: "smooth", block: "center" }); }} aria-label={T("Edit", "बदलें")} className="rounded-lg p-1.5 text-muted hover:bg-surface2"><Pencil className="h-3.5 w-3.5" /></button>
                 <button onClick={() => void act("person_edit", { ...p, active: !p.active })} className="rounded-lg px-2 py-1 text-[11px] font-semibold text-muted hover:bg-surface2">{p.active ? T("Pause", "रोकें") : T("Resume", "चालू")}</button>
                 <button onClick={() => { if (confirm(T(`Remove ${p.name}? Their work is removed too.`, `${p.name} को हटाएँ? उनके काम भी हट जाएँगे।`))) void act("person_del", { id: p.id }); }} aria-label={T("Remove", "हटाएँ")} className="rounded-lg p-1.5 text-muted hover:bg-surface2"><Trash2 className="h-4 w-4" /></button>
               </li>
             ))}
           </ul>
         )}
-        <form onSubmit={(e) => { e.preventDefault(); void act("person_add", person, T("Added.", "जोड़ दिया।")).then((ok) => ok && setPerson({ name: "", phone: "", role: "", duties: "", unit_id: person.unit_id })); }} className="grid gap-2 sm:grid-cols-2">
+        <form id="mgr-person-form" onSubmit={(e) => { e.preventDefault(); const was = d.people.find((p) => p.id === person.id); void act(person.id ? "person_edit" : "person_add", { ...person, active: was ? was.active : true, checkin: was ? was.checkin : true }, person.id ? T("Saved.", "Save हो गया।") : T("Added.", "जोड़ दिया।")).then((ok) => ok && setPerson(NO_PERSON)); }} className="grid gap-2 sm:grid-cols-2">
+          {person.id && <p className="flex items-center justify-between rounded-xl bg-surface2 px-3 py-2 text-xs font-semibold sm:col-span-2">{T(`Changing: ${person.name}`, `बदल रहे हैं: ${person.name}`)}<button type="button" onClick={() => setPerson(NO_PERSON)} aria-label={T("Cancel", "रहने दें")} className="rounded-lg p-1 text-muted hover:bg-surface"><X className="h-3.5 w-3.5" /></button></p>}
           <input value={person.name} onChange={(e) => setPerson({ ...person, name: e.target.value })} required minLength={2} placeholder={T("Name", "नाम")} className={box} />
           <input value={person.phone} onChange={(e) => setPerson({ ...person, phone: e.target.value })} required inputMode="tel" placeholder={T("WhatsApp number", "WhatsApp नंबर")} className={box} />
-          <input value={person.role} onChange={(e) => setPerson({ ...person, role: e.target.value })} placeholder={T("Role, e.g. Plant manager", "काम, जैसे: Plant manager")} className={box} />
+          <input value={person.role} onChange={(e) => setPerson({ ...person, role: e.target.value })} placeholder={T("Post, e.g. Plant manager", "पद, जैसे: Plant manager")} className={box} />
           <select value={person.unit_id} onChange={(e) => setPerson({ ...person, unit_id: e.target.value })} className={box}>
-            <option value="">{T("Company (optional)", "कंपनी (ज़रूरी नहीं)")}</option>
+            <option value="">{T("Main company (optional)", "मुख्य कंपनी (ज़रूरी नहीं)")}</option>
             {d.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
           </select>
+          {d.depts.length > 0 && (
+            <div className="sm:col-span-2">
+              <p className="mb-1.5 text-xs font-semibold text-muted">{T("Their departments (one or many, in any company)", "इनके department (एक या कई, किसी भी कंपनी में)")}</p>
+              <div className="flex flex-wrap gap-1.5">{d.depts.map((x) => <button type="button" key={x.id} aria-pressed={person.dept_ids.includes(x.id)} onClick={() => setPerson({ ...person, dept_ids: flip(person.dept_ids, x.id) })} className={chip(person.dept_ids.includes(x.id))}>{deptLabel(x)}</button>)}</div>
+            </div>
+          )}
           <input value={person.duties} onChange={(e) => setPerson({ ...person, duties: e.target.value })} placeholder={T("What they look after daily (the AI asks about it)", "रोज़ क्या संभालते हैं (AI इसी के बारे में पूछेगा)")} className={`${box} sm:col-span-2`} />
-          <button disabled={busy === "person_add"} className={`${btn} sm:col-span-2`}>{busy === "person_add" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}{T("Add person", "आदमी जोड़ें")}</button>
+          <button disabled={busy === "person_add" || busy === "person_edit"} className={`${btn} sm:col-span-2`}>{busy === "person_add" || busy === "person_edit" ? <Loader2 className="h-4 w-4 animate-spin" /> : person.id ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}{person.id ? T("Save changes", "बदलाव save करें") : T("Add person", "आदमी जोड़ें")}</button>
         </form>
       </Card>
 
       {/* Companies */}
-      <Card title={T("Companies", "कंपनियाँ")} sub={T("The report is split by these.", "Report इन्हीं के हिसाब से बँटेगी।")}>
+      <Card title={T("Companies and departments", "कंपनियाँ और department")} sub={T("Open a company to set its departments. Work, fixed work and the report go by these.", "कंपनी खोलकर उसके department चुनें। काम, तय काम और report इन्हीं के हिसाब से चलेंगे।")}>
         {d.units.length > 0 && (
-          <ul className="mb-3 flex flex-wrap gap-2">
-            {d.units.map((u) => (
-              <li key={u.id} className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface2 py-1 pl-3 pr-1 text-sm">
-                {u.name}
-                <button onClick={() => { if (confirm(T(`Remove ${u.name}?`, `${u.name} हटाएँ?`))) void act("unit_del", { id: u.id }); }} aria-label={T("Remove", "हटाएँ")} className="rounded-full p-1 text-muted hover:bg-surface"><Trash2 className="h-3.5 w-3.5" /></button>
-              </li>
-            ))}
+          <ul className="mb-3 space-y-2">
+            {d.units.map((u) => {
+              const mine = d.depts.filter((x) => x.unit_id === u.id), isOpen = openUnit === u.id;
+              return (
+                <li key={u.id} className="rounded-xl border border-border">
+                  <div className="flex items-center gap-2 p-2.5">
+                    <button type="button" onClick={() => { setOpenUnit(isOpen ? "" : u.id); setDeptName(""); }} aria-expanded={isOpen} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+                      <ChevronDown className={`h-4 w-4 shrink-0 text-muted transition ${isOpen ? "rotate-180" : ""}`} />
+                      <span className="min-w-0"><span className="block truncate text-sm font-semibold">{u.name}</span><span className="block text-[11px] text-muted">{mine.length ? T(`${mine.length} departments`, `${mine.length} department`) : T("No departments yet — tap to choose", "अभी कोई department नहीं — चुनने के लिए दबाएँ")}</span></span>
+                    </button>
+                    <button onClick={() => { if (confirm(T(`Remove ${u.name}? Its departments go too.`, `${u.name} हटाएँ? इसके department भी हट जाएँगे।`))) void act("unit_del", { id: u.id }); }} aria-label={T("Remove", "हटाएँ")} className="rounded-lg p-1.5 text-muted hover:bg-surface2"><Trash2 className="h-4 w-4" /></button>
+                  </div>
+                  {isOpen && d.round3 && (
+                    <div className="space-y-3 border-t border-border p-2.5">
+                      {mine.length > 0 && (
+                        <ul className="divide-y divide-border">
+                          {mine.map((x) => {
+                            const people = membersOf(x.id), fixed = d.duties.filter((y) => y.dept_id === x.id), more = (stdDept(x.kind)?.duties ?? []).some((y) => !fixed.some((z) => z.title === y.title));
+                            return (
+                              <li key={x.id} className="py-2">
+                                <div className="flex items-center gap-2">
+                                  <p className="min-w-0 flex-1 text-sm font-semibold">{x.name}<span className="block text-[11px] font-normal text-muted">{people.length ? people.map((p) => p.name).join(", ") : T("No one yet — add people to it in People", "अभी कोई नहीं — 'लोग' में जाकर जोड़ें")}{fixed.length ? T(` · ${fixed.length} fixed work`, ` · ${fixed.length} तय काम`) : ""}</span></p>
+                                  <button onClick={() => { if (confirm(T(`Remove ${x.name}? Its fixed work goes too.`, `${x.name} हटाएँ? इसके तय काम भी हट जाएँगे।`))) void act("dept_del", { id: x.id }); }} aria-label={T("Remove", "हटाएँ")} className="rounded-lg p-1.5 text-muted hover:bg-surface2"><Trash2 className="h-3.5 w-3.5" /></button>
+                                </div>
+                                <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                                  <label className="flex items-center gap-1.5 text-[11px] text-muted">{T("Head", "Head (ज़िम्मेदार)")}
+                                    <select value={x.head_id ?? ""} onChange={(e) => void act("dept_edit", { id: x.id, head_id: e.target.value || null })} className="rounded-lg border border-border bg-bg px-2 py-1 text-xs text-ink">
+                                      <option value="">{T("No one", "कोई नहीं")}</option>
+                                      {active.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                                    </select>
+                                  </label>
+                                  {more && <button onClick={() => void act("duty_std", { dept_id: x.id }, T("Its usual work is added.", "इसके आम काम जोड़ दिए।"))} className="inline-flex items-center gap-1 rounded-lg border border-border px-2 py-1 text-[11px] font-semibold"><Repeat className="h-3 w-3" />{T("Add its usual fixed work", "इसके आम तय काम जोड़ें")}</button>}
+                                </div>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                      <div>
+                        <p className="mb-1.5 text-xs font-semibold text-muted">{T("Tap to add a department", "Department जोड़ने के लिए दबाएँ")}</p>
+                        <div className="flex flex-wrap gap-1.5">{STD_DEPTS.filter((x) => !mine.some((y) => y.name.toLowerCase() === x.en.toLowerCase())).map((x) => <button type="button" key={x.kind} disabled={busy === "dept_add"} onClick={() => void act("dept_add", { unit_id: u.id, kinds: [x.kind] })} className={chip(false)}>+ {hi ? x.hi : x.en}</button>)}</div>
+                      </div>
+                      <form onSubmit={(e) => { e.preventDefault(); void act("dept_add", { unit_id: u.id, name: deptName }).then((ok) => ok && setDeptName("")); }} className="grid grid-cols-[1fr_auto] gap-2">
+                        <input value={deptName} onChange={(e) => setDeptName(e.target.value)} required minLength={2} placeholder={T("Or type your own department", "या अपना department लिखें")} className={box} />
+                        <button disabled={busy === "dept_add"} className={btn}><Plus className="h-4 w-4" />{T("Add", "जोड़ें")}</button>
+                      </form>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
-        <form onSubmit={(e) => { e.preventDefault(); void act("unit_add", unit, T("Added.", "जोड़ दिया।")).then((ok) => ok && setUnit({ name: "", about: "" })); }} className="grid gap-2 sm:grid-cols-[1fr_2fr_auto]">
+        <form onSubmit={(e) => { e.preventDefault(); void act("unit_add", unit, T("Added. Now open it and choose its departments.", "जोड़ दिया। अब इसे खोलकर department चुनें।")).then((ok) => ok && setUnit({ name: "", about: "" })); }} className="grid gap-2 sm:grid-cols-[1fr_2fr_auto]">
           <input value={unit.name} onChange={(e) => setUnit({ ...unit, name: e.target.value })} required minLength={2} placeholder={T("Company name", "कंपनी का नाम")} className={box} />
           <input value={unit.about} onChange={(e) => setUnit({ ...unit, about: e.target.value })} placeholder={T("What it does, in a line", "क्या करती है, एक लाइन में")} className={box} />
           <button disabled={busy === "unit_add"} className={btn}><Plus className="h-4 w-4" />{T("Add", "जोड़ें")}</button>
         </form>
       </Card>
+
+      {/* Fixed work that repeats */}
+      {d.round3 && (d.depts.length > 0 || d.people.length > 0) && (
+        <Card title={T("Fixed work (repeats by itself)", "तय काम (अपने-आप दोहराए जाते हैं)")} sub={T("Write it once. It is in their morning list on its day; if it is not done that day, the report shows it as missed. A department's fixed work goes to its head, or to everyone in it when it has no head.", "एक बार लिखें। अपने दिन पर सुबह की list में आएगा; उस दिन न हुआ तो report में 'छूटा' दिखेगा। Department का तय काम उसके head को जाता है; head न हो तो उसके हर आदमी को।")}>
+          {d.duties.length > 0 && (
+            <ul className="mb-3 divide-y divide-border">
+              {d.duties.map((x) => (
+                <li key={x.id} className={`flex items-center gap-2 py-2 ${x.active ? "" : "opacity-50"}`}>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold">{x.title}</p>
+                    <p className="text-[11px] text-muted">{x.dept_id ? (deptOf(x.dept_id) ? deptLabel(deptOf(x.dept_id)!) : "—") : personName(x.person_id)} · {hi ? FREQ_HI[x.freq] : FREQ_EN[x.freq]}{x.freq === "weekly" ? ` · ${(hi ? DAYS_HI : DAYS_EN)[x.on_day ?? 1]}` : x.freq === "monthly" ? T(` · on the ${x.on_day ?? 1}`, ` · ${x.on_day ?? 1} तारीख़`) : ""}</p>
+                  </div>
+                  <button onClick={() => void act("duty_edit", { id: x.id, active: !x.active })} className="rounded-lg px-2 py-1 text-[11px] font-semibold text-muted hover:bg-surface2">{x.active ? T("Pause", "रोकें") : T("Resume", "चालू")}</button>
+                  <button onClick={() => void act("duty_del", { id: x.id })} aria-label={T("Delete", "हटाएँ")} className="rounded-lg p-1.5 text-muted hover:bg-surface2"><Trash2 className="h-4 w-4" /></button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <form onSubmit={(e) => { e.preventDefault(); const [k, id] = duty.target.split(":"); void act("duty_add", { [k === "p" ? "person_id" : "dept_id"]: id, title: duty.title, freq: duty.freq, on_day: duty.on_day }, T("Added.", "जोड़ दिया।")).then((ok) => ok && setDuty({ ...duty, title: "" })); }} className="grid gap-2 sm:grid-cols-2">
+            <select value={duty.target} onChange={(e) => setDuty({ ...duty, target: e.target.value })} required className={box}>
+              <option value="">{T("Whose work?", "किसका काम?")}</option>
+              {d.depts.length > 0 && <optgroup label={T("Departments", "Department")}>{d.depts.map((x) => <option key={x.id} value={`d:${x.id}`}>{deptLabel(x)}</option>)}</optgroup>}
+              {active.length > 0 && <optgroup label={T("People", "लोग")}>{active.map((p) => <option key={p.id} value={`p:${p.id}`}>{p.name}</option>)}</optgroup>}
+            </select>
+            <div className="grid grid-cols-2 gap-2">
+              <select value={duty.freq} onChange={(e) => setDuty({ ...duty, freq: e.target.value, on_day: 1 })} aria-label={T("How often", "कितनी बार")} className={box}>{["daily", "weekly", "monthly"].map((k) => <option key={k} value={k}>{hi ? FREQ_HI[k] : FREQ_EN[k]}</option>)}</select>
+              {duty.freq === "weekly" && <select value={duty.on_day} onChange={(e) => setDuty({ ...duty, on_day: Number(e.target.value) })} aria-label={T("Day", "दिन")} className={box}>{(hi ? DAYS_HI : DAYS_EN).map((n, i) => <option key={n} value={i}>{n}</option>)}</select>}
+              {duty.freq === "monthly" && <select value={duty.on_day} onChange={(e) => setDuty({ ...duty, on_day: Number(e.target.value) })} aria-label={T("Date", "तारीख़")} className={box}>{Array.from({ length: 28 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{T(`On the ${n}`, `${n} तारीख़`)}</option>)}</select>}
+            </div>
+            <input value={duty.title} onChange={(e) => setDuty({ ...duty, title: e.target.value })} required minLength={2} placeholder={T("The work, e.g. Send today's plant reading", "काम, जैसे: Plant की आज की reading भेजें")} className={`${box} sm:col-span-2`} />
+            <button disabled={busy === "duty_add"} className={`${btn} sm:col-span-2`}><Plus className="h-4 w-4" />{T("Add fixed work", "तय काम जोड़ें")}</button>
+          </form>
+        </Card>
+      )}
 
       {/* Settings */}
       <Card title={T("Settings", "Settings")}>
