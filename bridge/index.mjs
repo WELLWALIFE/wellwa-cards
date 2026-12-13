@@ -1800,6 +1800,32 @@ async function isTeamNumber(jid) {
   const pn = phoneSync(jid) ?? (await phoneOf(jid));
   return !!pn && mgrTeam.list.includes(pn.slice(-10));
 }
+/** A team member answered the AI Manager with a voice note (staff mostly speak, not type): the words are put into the CRM log row
+ *  the manager reads ("🎤 …" instead of "[audio]"). Whisper on this box first; Gemini hears it when Whisper is missing or busy. */
+async function teamVoiceToLog(m) {
+  const inner = m.message?.ephemeralMessage?.message ?? m.message?.viewOnceMessage?.message ?? m.message ?? {};
+  if (!inner.audioMessage || !cardContext || !SUPA_URL || !m.key?.id) return;
+  let text = await transcribeVoice(m).catch(() => null);
+  if (!text && GEMINI_KEY && (inner.audioMessage.seconds ?? 0) <= 300) {
+    try {
+      const buf = await downloadMediaMessage(m, "buffer", {}, { logger: pino({ level: "silent" }), reuploadRequest: sock.updateMediaMessage });
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
+        method: "POST", headers: { "x-goog-api-key": GEMINI_KEY, "Content-Type": "application/json" }, signal: AbortSignal.timeout(60_000),
+        body: JSON.stringify({ contents: [{ role: "user", parts: [{ inlineData: { mimeType: "audio/ogg", data: buf.toString("base64") } }, { text: "Write down exactly what is said in this voice note, in the language spoken (Hindi in Devanagari, numbers as digits). Only the words, nothing else." }] }], generationConfig: { maxOutputTokens: 4096, temperature: 0 } }),
+      });
+      const j = await r.json().catch(() => ({}));
+      text = (j?.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("").trim() || null;
+    } catch (e) { console.log("[wa] team voice (gemini) failed:", e?.message ?? e); }
+  }
+  if (!text) return;
+  // The log row is written a moment after the message arrives: try twice.
+  for (const wait of [0, 4000]) {
+    if (wait) await new Promise((r) => setTimeout(r, wait));
+    const r = await fetch(`${SUPA_URL}/rest/v1/wa_messages?owner_id=eq.${cardContext.owner_id}&wa_id=eq.${encodeURIComponent(m.key.id)}`, { method: "PATCH", headers: { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}`, "Content-Type": "application/json", Prefer: "return=representation" }, body: JSON.stringify({ text: `🎤 ${text.slice(0, 2500)}` }) }).catch(() => null);
+    const rows = r?.ok ? await r.json().catch(() => []) : [];
+    if (Array.isArray(rows) && rows.length) { console.log(`[wa] 🎤 team voice note written down (${text.length} chars)`); return; }
+  }
+}
 async function isNeverReply(jid) {
   const list = [...(Array.isArray(config.neverReply) ? config.neverReply : []), ...(await crmBlockedList())];
   if (!list.length) return false;
@@ -2208,7 +2234,7 @@ async function startWhatsApp() {
         const ts = Number(m.messageTimestamp ?? 0);
         if (type !== "notify" && (!ts || nowSec - ts > 180)) continue;
         if (never) { console.log(`[wa] ${jid} is on the never-reply list — no reply`); continue; }
-        if (await isTeamNumber(jid).catch(() => false)) { console.log(`[wa] ${jid} is on the AI Manager team — no bot reply`); continue; }
+        if (await isTeamNumber(jid).catch(() => false)) { console.log(`[wa] ${jid} is on the AI Manager team — no bot reply`); teamVoiceToLog(m).catch(() => {}); continue; }
         // Marked "Not interested" in the CRM: the message is in the CRM already (logged above); no AI reply, no follow-up.
         if (await aiStopped(jid).catch(() => false)) { stopFollowups(jid); console.log(`[wa] ${jid} is "not interested" in the CRM — no reply`); continue; }
         // New AI (switch in Super Admin): null = everything as before.

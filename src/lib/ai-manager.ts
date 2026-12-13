@@ -99,7 +99,7 @@ function checkinText(all: All, p: MgrPerson): string {
     "2️⃣ कितनी sale / कितना पैसा आया, कितना खर्च हुआ?",
     "3️⃣ कहीं अटके हैं? कल क्या करेंगे?",
     open.length ? `\nआपके खुले काम:\n${open.map((t) => `• ${t.title}${t.due_at ? ` (${dueText(t.due_at)})` : ""}`).join("\n")}` : "",
-    "\nबोलकर (voice नहीं, text) या लिखकर, एक message में जवाब दें।",
+    "\nलिखकर या voice note में जवाब दें — जैसा आसान लगे।",
   ].filter(Boolean).join("\n");
 }
 
@@ -129,23 +129,31 @@ async function readTeam(all: All, stats: Stats) {
     const since = p.read_until ?? new Date(Date.now() - 6 * HOUR).toISOString();
     const msgs = list(await restAsService<{ text: string; sent_at: string; kind: string }[]>(`wa_messages?owner_id=eq.${all.settings.owner_id}&phone=eq.${enc(p.phone)}&direction=eq.in&sent_at=gt.${enc(since)}&order=sent_at.asc&limit=30&select=text,sent_at,kind`).catch(() => ({ data: null })));
     if (!msgs.length) continue;
+    // A voice note is written down by the WhatsApp worker a few seconds after it arrives ("🎤 …" in place of "[audio]"): wait for it.
+    const pendingVoice = msgs.some((m) => m.kind === "audio" && !m.text.startsWith("🎤") && Date.now() - new Date(m.sent_at).getTime() < 4 * 60_000);
+    if (pendingVoice) continue;
     const until = msgs[msgs.length - 1].sent_at;
-    const text = msgs.map((m) => (m.kind === "text" ? m.text : `[${m.kind}] ${m.text}`)).join("\n").trim();
+    const said = msgs.filter((m) => m.kind === "text" || m.text.startsWith("🎤")).map((m) => m.text.replace(/^🎤\s*/, "")).join("\n").trim();
     await restAsService(`mgr_people?id=eq.${p.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ read_until: until }) });
-    if (!text) continue;
-    const got = await readReply(all, p, text);
+    const ci = all.checkins.find((c) => c.person_id === p.id && c.day === day);
+    // Only a voice note we could not hear, a photo or a sticker: ask for words; the check-in stays open.
+    if (!said) { if (ci && !ci.answered_at) await sendTo(all.settings.owner_id, p.phone, `🙏 ${firstName(p.name)} जी, ये मैं पढ़ नहीं पाया। कृपया 2-3 लाइन में लिखकर भेज दें।`); continue; }
+    // More messages after the first answer (people send three short ones): read together with what they already said today.
+    const whole = ci?.answer ? `${ci.answer}\n${said}` : said;
+    const toldUrgent = ci?.summary?.urgent ?? "";   // already alerted from an earlier message today
+    const got = await readReply(all, p, whole);
     stats.read += 1;
     const now = new Date().toISOString();
     for (const id of got.done ?? []) await restAsService(`mgr_tasks?id=eq.${id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "done", done_at: now, note: (got.line ?? "").slice(0, 300) }) });
     for (const id of got.stuck_ids ?? []) await restAsService(`mgr_tasks?id=eq.${id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "stuck", note: (got.stuck ?? "").slice(0, 300) }) });
-    const ci = all.checkins.find((c) => c.person_id === p.id && c.day === day);
-    if (ci && !ci.answered_at) {
+    if (ci) {
+      const first = !ci.answered_at;
       const summary: Summary = { line: got.line, sales: got.sales, money_in: got.money_in ?? null, spent: got.spent ?? null, stuck: got.stuck, tomorrow: got.tomorrow, urgent: got.urgent };
-      await restAsService(`mgr_checkins?id=eq.${ci.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ answered_at: now, answer: text.slice(0, 3000), summary }) });
-      ci.answered_at = now; ci.answer = text; ci.summary = summary;
-      await sendTo(all.settings.owner_id, p.phone, `🙏 धन्यवाद ${firstName(p.name)} जी, मिल गया।${got.stuck ? " आपकी दिक्कत आगे बता दी है।" : ""}`);
+      await restAsService(`mgr_checkins?id=eq.${ci.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ answered_at: ci.answered_at ?? now, answer: whole.slice(0, 3000), summary }) });
+      ci.answered_at = ci.answered_at ?? now; ci.answer = whole; ci.summary = summary;
+      if (first) await sendTo(all.settings.owner_id, p.phone, `🙏 धन्यवाद ${firstName(p.name)} जी, मिल गया।${got.stuck ? " आपकी दिक्कत आगे बता दी है।" : ""}`);
     }
-    if (got.urgent) { await alert(all, p, got.urgent); stats.alerts += 1; }
+    if (got.urgent && got.urgent !== toldUrgent && !toldUrgent) { await alert(all, p, got.urgent); stats.alerts += 1; }
   }
 }
 
