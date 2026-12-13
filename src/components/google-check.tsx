@@ -48,7 +48,14 @@ export function GoogleCheck() {
   // The "checking for a customer" tick at step 3 (owner's call, 6 Dec 2026): on by itself when signed in; anyone can tick it (a sales
   // executive without an account). Ticked: step 3 is the checker's own name and number, and the report offers "Send to customer".
   const [staff, setStaff] = useState(false);
-  useEffect(() => { void getBrowserSupabase()?.auth.getSession().then(({ data }) => { if (data.session) setStaff(true); }).catch(() => undefined); }, []);
+  // A lead's own link from the CRM (?l=, owner 13 Dec 2026): we know who it is, so no name or number to type and no staff tick; the
+  // agent who sent it is told the moment the check is done. A link that does not check out is just the normal page.
+  const [link, setLink] = useState<{ l: string; name: string } | null>(null);
+  useEffect(() => {
+    let l = ""; try { l = new URLSearchParams(window.location.search).get("l") ?? ""; } catch { /* old browser */ }
+    if (l) { void post({ step: "lead", l }).then((j) => setLink({ l, name: String(j.name ?? "") })).catch(() => undefined); return; }
+    void getBrowserSupabase()?.auth.getSession().then(({ data }) => { if (data.session) setStaff(true); }).catch(() => undefined);
+  }, []);
 
   async function find(e: React.FormEvent) {
     e.preventDefault(); setError(""); setBusy("find"); setPlaces(null); setPick(null); setReport(null); setAsked(false); setNone(false);
@@ -59,7 +66,7 @@ export function GoogleCheck() {
     e?.preventDefault(); if (!pick) return; setError(""); setBusy("report");
     // The partner whose website sent the visitor here (?by=<card>): the lead is theirs.
     let by = ""; try { by = new URLSearchParams(window.location.search).get("by") ?? ""; } catch { /* old browser */ }
-    try { const j = await post({ step: "report", placeId: pick.id, phone, name, tester: staff, ...(sellsNow !== sells ? { again: true } : {}), q: `${q} ${where}`.trim(), ...(sellsNow.trim() ? { sells: sellsNow.trim() } : {}), ...(by ? { by } : {}) }); setPartner(j.partner ?? null); setJoin(j.join ?? ""); setReport(j.report);
+    try { const j = await post({ step: "report", placeId: pick.id, phone, name, tester: staff && !link, ...(link ? { l: link.l } : {}), ...(sellsNow !== sells ? { again: true } : {}), q: `${q} ${where}`.trim(), ...(sellsNow.trim() ? { sells: sellsNow.trim() } : {}), ...(by ? { by } : {}) }); setPartner(j.partner ?? null); setJoin(j.join ?? ""); setReport(j.report);
       // The website's speed comes a little later and is put into the report shown.
       if (j.report?.sitePending) void post({ step: "speed", placeId: pick.id }).then((s) => { if (s.report) setReport((cur) => (cur && cur.place.id === s.report.place.id ? s.report : cur)); }).catch(() => setReport((cur) => (cur ? { ...cur, sitePending: false } : cur)));
     }
@@ -69,7 +76,7 @@ export function GoogleCheck() {
   async function askProfile(e: React.FormEvent) {
     e.preventDefault(); setError(""); setBusy("ask");
     let by = ""; try { by = new URLSearchParams(window.location.search).get("by") ?? ""; } catch { /* old browser */ }
-    try { const j = await post({ step: "noprofile", q, city: where, phone, name, ...(by ? { by } : {}) }); setPartner(j.partner ?? null); setJoin(j.join ?? ""); setAsked(true); }
+    try { const j = await post({ step: "noprofile", q, city: where, phone, name, ...(link ? { l: link.l } : {}), ...(by ? { by } : {}) }); setPartner(j.partner ?? null); setJoin(j.join ?? ""); setAsked(true); }
     catch (err) { setError((err as Error).message); } finally { setBusy(""); }
   }
 
@@ -154,9 +161,9 @@ export function GoogleCheck() {
           ) : (
             <form onSubmit={askProfile} className="mt-4">
               <p className="text-sm font-semibold">Let us create and set up your Google Business Profile for you.</p>
-              <div className="mt-2 grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
-                <input value={name} onChange={(e) => setName(e.target.value)} required minLength={2} placeholder="Your name" aria-label="Your name" className="rounded-xl border border-border bg-bg px-4 py-3 text-base" />
-                <input value={phone} onChange={(e) => setPhone(e.target.value)} required inputMode="tel" placeholder="WhatsApp number" className="rounded-xl border border-border bg-bg px-4 py-3 text-base" />
+              <div className={`mt-2 grid gap-3 ${link ? "" : "sm:grid-cols-[1fr_1fr_auto]"}`}>
+                {!link && <input value={name} onChange={(e) => setName(e.target.value)} required minLength={2} placeholder="Your name" aria-label="Your name" className="rounded-xl border border-border bg-bg px-4 py-3 text-base" />}
+                {!link && <input value={phone} onChange={(e) => setPhone(e.target.value)} required inputMode="tel" placeholder="WhatsApp number" className="rounded-xl border border-border bg-bg px-4 py-3 text-base" />}
                 <button disabled={busy === "ask"} className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-5 py-3 text-base font-semibold text-white disabled:opacity-60">{busy === "ask" ? <Loader2 className="h-5 w-5 animate-spin" /> : "Set up my profile"}</button>
               </div>
             </form>
@@ -177,6 +184,14 @@ export function GoogleCheck() {
           <p className="mt-1 text-xs text-muted">Needed when Google has no clear category for the business — without it there is no rank and no list of who is ahead.</p>
           {/* Who is running the check (owner, 6 Dec 2026): a Shubhora team member checking for a customer ticks this and types their
               OWN name and number — counted per person in Admin → Google checks; the customer's details come at "Send to customer". */}
+          {link ? (
+            <div className="mt-4">
+              <button disabled={busy === "report"} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-5 py-3.5 text-base font-semibold text-white disabled:opacity-60">
+                {busy === "report" ? <><Loader2 className="h-5 w-5 animate-spin" /> Checking…</> : "See my score"}
+              </button>
+              <p className="mt-2 text-center text-xs text-muted">No name or number needed: this link was sent to you{link.name ? `, ${link.name} ji` : ""}.</p>
+            </div>
+          ) : (<>
           <label className="mt-4 flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-xl border border-border bg-surface px-3 py-2 text-sm font-semibold text-ink">
             <input type="checkbox" checked={staff} onChange={(e) => setStaff(e.target.checked)} className="h-5 w-5 shrink-0 accent-[var(--color-brand,#2563eb)]" />
             I am checking for a customer (Shubhora team / sales executive)
@@ -189,6 +204,7 @@ export function GoogleCheck() {
               {busy === "report" ? <><Loader2 className="h-5 w-5 animate-spin" /> Checking…</> : staff ? "See the score" : "See my score"}
             </button>
           </div>
+          </>)}
           {busy === "report" && <p className="mt-3 text-sm text-muted">Checking your Google profile and who ranks above you — a few seconds.</p>}
         </form>
       )}

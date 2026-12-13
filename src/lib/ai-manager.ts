@@ -1,0 +1,257 @@
+// AI Manager (owner, 13 Dec 2026: "mere behalf pe sab kaam kare … follow up kare, report kare, emergency me mujhe involve kare;
+// SaaS ki tarah sab use kar saken"). One engine for every account (owner_id): the owner adds companies and people and gives work;
+// the AI tells each person their work on WhatsApp, asks everyone in the evening what was done, reads their replies, reminds them
+// when work is late, and sends the owner one short report at night. The owner hears at once only when something needs them.
+// Run every 15 minutes by /api/cron/ai-manager, and on demand from the AI Manager screen. Server only.
+import { restAsService } from "@/lib/poster-server";
+import { bridge } from "@/lib/crm-server";
+import { serviceExpiry } from "@/lib/single-services-server";
+import { geminiComplete } from "@/lib/gemini";
+import { notify } from "@/lib/notify";
+
+export type MgrSettings = { owner_id: string; enabled: boolean; checkin_hour: number; report_hour: number; approval_limit: number; owner_phone: string; lang: string };
+export type MgrUnit = { id: string; owner_id: string; name: string; about: string };
+export type MgrPerson = { id: string; owner_id: string; unit_id: string | null; name: string; phone: string; role: string; duties: string; checkin: boolean; active: boolean; read_until: string | null };
+export type MgrTask = { id: string; owner_id: string; person_id: string | null; unit_id: string | null; title: string; details: string; due_at: string | null; status: "open" | "done" | "stuck"; note: string; sent_at: string | null; nudges: number; nudged_at: string | null; done_at: string | null; created_at: string };
+export type MgrCheckin = { id: string; person_id: string; day: string; asked_at: string; nudged_at: string | null; answered_at: string | null; answer: string; summary: Summary };
+export type Summary = { line?: string; sales?: string; money_in?: number | null; spent?: number | null; stuck?: string; tomorrow?: string; urgent?: string };
+
+export const DEFAULTS: Omit<MgrSettings, "owner_id"> = { enabled: false, checkin_hour: 19, report_hour: 21, approval_limit: 10000, owner_phone: "", lang: "hi" };
+const enc = encodeURIComponent;
+const list = <T,>(r: { data: T[] | null }): T[] => (Array.isArray(r.data) ? r.data : []);
+const HOUR = 3600_000;
+
+/** India date and hour now. */
+export function istNow(at = Date.now()) {
+  const d = new Date(at + 5.5 * HOUR);
+  return { day: d.toISOString().slice(0, 10), hour: d.getUTCHours() };
+}
+/** "+91XXXXXXXXXX" from anything a person types; "" when it is not a number. */
+export function normPhone(v: string): string {
+  const d = String(v ?? "").replace(/\D/g, "");
+  if (d.length === 10) return `+91${d}`;
+  if (d.length === 12 && d.startsWith("91")) return `+${d}`;
+  return d.length >= 11 && d.length <= 15 ? `+${d}` : "";
+}
+const rupees = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
+
+export async function loadAll(ownerId: string) {
+  const own = `owner_id=eq.${ownerId}`;
+  const { day } = istNow();
+  const [s, u, p, t, c, r, a] = await Promise.all([
+    restAsService<MgrSettings[]>(`mgr_settings?${own}&limit=1`),
+    restAsService<MgrUnit[]>(`mgr_units?${own}&order=created_at.asc`),
+    restAsService<MgrPerson[]>(`mgr_people?${own}&order=created_at.asc`),
+    restAsService<MgrTask[]>(`mgr_tasks?${own}&or=(status.neq.done,done_at.gte.${new Date(Date.now() - 3 * 86_400_000).toISOString()})&order=created_at.desc&limit=300`),
+    restAsService<MgrCheckin[]>(`mgr_checkins?${own}&day=eq.${day}`),
+    restAsService<{ day: string; text: string; sent: boolean; created_at: string }[]>(`mgr_reports?${own}&order=day.desc&limit=7&select=day,text,sent,created_at`),
+    restAsService<{ id: string; person_id: string | null; text: string; created_at: string }[]>(`mgr_alerts?${own}&order=created_at.desc&limit=20`),
+  ]);
+  // Before migration 0106 runs every read fails: the screen says so instead of looking empty.
+  const missing = !s.ok && /does not exist|relation|schema cache/i.test(s.text);
+  return { missing, settings: { ...DEFAULTS, ...(list(s)[0] ?? {}), owner_id: ownerId } as MgrSettings, units: list(u), people: list(p), tasks: list(t), checkins: list(c), reports: list(r), alerts: list(a) };
+}
+type All = Awaited<ReturnType<typeof loadAll>>;
+
+/* ---------------- sending ---------------- */
+async function sendTo(ownerId: string, phone: string, text: string): Promise<boolean> {
+  const exp = await serviceExpiry(ownerId, "crm").catch(() => null);
+  if (!exp) return false;
+  return (await bridge(ownerId, exp, "send", { to: phone.replace(/\D/g, ""), text })).ok;
+}
+/** To the owner: their own WhatsApp number when given (else the linked number's "message yourself" chat), and a phone push. */
+async function tellOwner(all: All, title: string, text: string, urgent: boolean) {
+  const ownerId = all.settings.owner_id;
+  let wa = false;
+  if (all.settings.owner_phone) wa = await sendTo(ownerId, all.settings.owner_phone, text);
+  if (!wa) {
+    const exp = await serviceExpiry(ownerId, "crm").catch(() => null);
+    if (exp) wa = (await bridge(ownerId, exp, "self-note", { text })).ok;
+  }
+  await notify(ownerId, urgent ? "customer_alert" : "daily_summary", { title: title.slice(0, 80), body: text.replace(/[*_]/g, "").slice(0, 160), path: "/poster/manager", ref: `mgr:${title}:${istNow().day}`.slice(0, 120), channels: ["push"] }).catch(() => undefined);
+  return wa;
+}
+async function alert(all: All, person: MgrPerson | null, text: string) {
+  await restAsService("mgr_alerts", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ owner_id: all.settings.owner_id, person_id: person?.id ?? null, text: text.slice(0, 500) }) });
+  await tellOwner(all, `🚨 ${person?.name ?? "AI Manager"}`, `🚨 *AI Manager — आपका ध्यान चाहिए*\n${person ? `${person.name}: ` : ""}${text}`, true);
+}
+
+const firstName = (n: string) => (n || "").trim().split(/\s+/)[0] || "";
+const dueText = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "");
+
+/** A new piece of work, told to the person at once. */
+export async function sendTask(all: All, task: MgrTask): Promise<boolean> {
+  const p = all.people.find((x) => x.id === task.person_id);
+  if (!p?.active) return false;
+  const text = `🙏 ${firstName(p.name)} जी, नया काम:\n*${task.title}*${task.details ? `\n${task.details}` : ""}${task.due_at ? `\n⏰ ${dueText(task.due_at)} तक` : ""}\n\nहो जाए तो यहीं "हो गया" लिख दें। कोई दिक्कत हो तो वो भी लिखें।`;
+  const ok = await sendTo(all.settings.owner_id, p.phone, text);
+  if (ok) await restAsService(`mgr_tasks?id=eq.${task.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ sent_at: new Date().toISOString() }) });
+  return ok;
+}
+
+/* ---------------- the evening question ---------------- */
+function checkinText(all: All, p: MgrPerson): string {
+  const open = all.tasks.filter((t) => t.person_id === p.id && t.status !== "done").slice(0, 5);
+  const unit = all.units.find((u) => u.id === p.unit_id)?.name;
+  return [
+    `🙏 नमस्ते ${firstName(p.name)} जी — आज का हिसाब${unit ? ` (${unit})` : ""}:`,
+    "1️⃣ आज क्या-क्या किया?",
+    "2️⃣ कितनी sale / कितना पैसा आया, कितना खर्च हुआ?",
+    "3️⃣ कहीं अटके हैं? कल क्या करेंगे?",
+    open.length ? `\nआपके खुले काम:\n${open.map((t) => `• ${t.title}${t.due_at ? ` (${dueText(t.due_at)})` : ""}`).join("\n")}` : "",
+    "\nबोलकर (voice नहीं, text) या लिखकर, एक message में जवाब दें।",
+  ].filter(Boolean).join("\n");
+}
+
+/* ---------------- reading replies ---------------- */
+type Parsed = Summary & { done?: string[]; stuck_ids?: string[] };
+async function readReply(all: All, p: MgrPerson, text: string): Promise<Parsed> {
+  const key = process.env.GEMINI_API_KEY ?? "";
+  const tasks = all.tasks.filter((t) => t.person_id === p.id && t.status !== "done").map((t) => ({ id: t.id, title: t.title }));
+  if (!key) return { line: text.slice(0, 200) };
+  const system = `You read a staff member's WhatsApp update for their boss. Reply ONLY with JSON:
+{"line": one short Hindi line of what they did, "sales": short text or "", "money_in": rupees received today as a number or null, "spent": rupees spent today as a number or null,
+ "stuck": what is blocking them in short Hindi or "", "tomorrow": their plan in short Hindi or "", "done": [ids of the listed tasks they say are finished],
+ "stuck_ids": [ids of listed tasks they say they cannot do], "urgent": "" unless the boss must act TODAY — an accident, machine/plant stopped, a big customer complaint, police/legal trouble, someone asking for money above ₹${all.settings.approval_limit}, a payment that failed — then one short Hindi line saying what}.
+Never invent numbers. Their open tasks: ${JSON.stringify(tasks)}`;
+  try {
+    const r = await geminiComplete({ apiKey: key, system, contents: [{ role: "user", parts: [{ text: `${p.name} (${p.role || "staff"}): ${text.slice(0, 3000)}` }] }], json: true, temperature: 0.1, tag: "ai-manager-read" });
+    const j = JSON.parse(r.text.replace(/^```(json)?|```$/g, "").trim()) as Parsed;
+    const ids = new Set(tasks.map((t) => t.id));
+    return { ...j, done: (j.done ?? []).filter((id) => ids.has(id)), stuck_ids: (j.stuck_ids ?? []).filter((id) => ids.has(id)) };
+  } catch { return { line: text.slice(0, 200) }; }
+}
+
+/** New WhatsApp messages from the team since last read: the check-in answer, finished / stuck work, and anything urgent. */
+async function readTeam(all: All, stats: Stats) {
+  const { day } = istNow();
+  for (const p of all.people.filter((x) => x.active)) {
+    const since = p.read_until ?? new Date(Date.now() - 6 * HOUR).toISOString();
+    const msgs = list(await restAsService<{ text: string; sent_at: string; kind: string }[]>(`wa_messages?owner_id=eq.${all.settings.owner_id}&phone=eq.${enc(p.phone)}&direction=eq.in&sent_at=gt.${enc(since)}&order=sent_at.asc&limit=30&select=text,sent_at,kind`).catch(() => ({ data: null })));
+    if (!msgs.length) continue;
+    const until = msgs[msgs.length - 1].sent_at;
+    const text = msgs.map((m) => (m.kind === "text" ? m.text : `[${m.kind}] ${m.text}`)).join("\n").trim();
+    await restAsService(`mgr_people?id=eq.${p.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ read_until: until }) });
+    if (!text) continue;
+    const got = await readReply(all, p, text);
+    stats.read += 1;
+    const now = new Date().toISOString();
+    for (const id of got.done ?? []) await restAsService(`mgr_tasks?id=eq.${id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "done", done_at: now, note: (got.line ?? "").slice(0, 300) }) });
+    for (const id of got.stuck_ids ?? []) await restAsService(`mgr_tasks?id=eq.${id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "stuck", note: (got.stuck ?? "").slice(0, 300) }) });
+    const ci = all.checkins.find((c) => c.person_id === p.id && c.day === day);
+    if (ci && !ci.answered_at) {
+      const summary: Summary = { line: got.line, sales: got.sales, money_in: got.money_in ?? null, spent: got.spent ?? null, stuck: got.stuck, tomorrow: got.tomorrow, urgent: got.urgent };
+      await restAsService(`mgr_checkins?id=eq.${ci.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ answered_at: now, answer: text.slice(0, 3000), summary }) });
+      ci.answered_at = now; ci.answer = text; ci.summary = summary;
+      await sendTo(all.settings.owner_id, p.phone, `🙏 धन्यवाद ${firstName(p.name)} जी, मिल गया।${got.stuck ? " आपकी दिक्कत आगे बता दी है।" : ""}`);
+    }
+    if (got.urgent) { await alert(all, p, got.urgent); stats.alerts += 1; }
+  }
+}
+
+/* ---------------- one run for one owner ---------------- */
+type Stats = { asked: number; nudged: number; read: number; late: number; alerts: number; report: boolean };
+export async function runOwner(ownerId: string, opts: { checkinNow?: boolean; reportNow?: boolean } = {}): Promise<Stats> {
+  const stats: Stats = { asked: 0, nudged: 0, read: 0, late: 0, alerts: 0, report: false };
+  const all = await loadAll(ownerId);
+  if (all.missing || (!all.settings.enabled && !opts.checkinNow && !opts.reportNow)) return stats;
+  const { day, hour } = istNow();
+  const now = Date.now();
+
+  // Work given from the screen that could not be sent then (WhatsApp was offline): sent now.
+  for (const t of all.tasks.filter((x) => x.status === "open" && !x.sent_at && x.person_id)) await sendTask(all, t);
+
+  await readTeam(all, stats);
+
+  // The evening question, once a day per person.
+  const askTime = opts.checkinNow || (hour >= all.settings.checkin_hour && hour < 23);
+  if (askTime) for (const p of all.people.filter((x) => x.active && x.checkin)) {
+    if (all.checkins.some((c) => c.person_id === p.id && c.day === day)) continue;
+    if (!(await sendTo(ownerId, p.phone, checkinText(all, p)))) continue;
+    const r = await restAsService<MgrCheckin[]>("mgr_checkins?on_conflict=person_id,day", { method: "POST", headers: { Prefer: "return=representation,resolution=ignore-duplicates" }, body: JSON.stringify({ owner_id: ownerId, person_id: p.id, day }) });
+    const row = list(r)[0]; if (row) all.checkins.push(row);
+    await restAsService(`mgr_people?id=eq.${p.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ read_until: new Date().toISOString() }) });
+    stats.asked += 1;
+  }
+  // No answer in 90 minutes: one reminder.
+  for (const c of all.checkins.filter((x) => x.day === day && !x.answered_at && !x.nudged_at && now - new Date(x.asked_at).getTime() > 1.5 * HOUR)) {
+    const p = all.people.find((x) => x.id === c.person_id); if (!p?.active) continue;
+    await sendTo(ownerId, p.phone, `⏰ ${firstName(p.name)} जी, आज का हिसाब अभी नहीं आया। 2 मिनट में बस 3 बातें लिख दें: क्या किया, कितना पैसा आया/गया, कल क्या करेंगे।`);
+    await restAsService(`mgr_checkins?id=eq.${c.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ nudged_at: new Date().toISOString() }) });
+    stats.nudged += 1;
+  }
+  // Late work: a reminder a day, and the owner hears after the second one.
+  for (const t of all.tasks.filter((x) => x.status === "open" && x.due_at && new Date(x.due_at).getTime() < now && x.person_id)) {
+    if (t.nudged_at && now - new Date(t.nudged_at).getTime() < 20 * HOUR) continue;
+    if (t.nudges >= 3) continue;
+    const p = all.people.find((x) => x.id === t.person_id); if (!p?.active) continue;
+    await sendTo(ownerId, p.phone, `⏰ ${firstName(p.name)} जी, ये काम अभी बाकी है:\n*${t.title}* (${dueText(t.due_at)} तक था)\nहो गया हो तो "हो गया" लिखें, नहीं तो बताएँ कहाँ अटका है और कब तक होगा।`);
+    const nudges = t.nudges + 1;
+    await restAsService(`mgr_tasks?id=eq.${t.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ nudges, nudged_at: new Date().toISOString() }) });
+    if (nudges === 2) { await alert(all, p, `"${t.title}" ${dueText(t.due_at)} तक होना था — 2 बार याद दिलाने पर भी नहीं हुआ।`); stats.alerts += 1; }
+    stats.late += 1;
+  }
+
+  // The night report, once a day.
+  const reportTime = opts.reportNow || (hour >= all.settings.report_hour);
+  if (reportTime && (opts.reportNow || !all.reports.some((r) => r.day === day))) {
+    const text = await buildReport(all);
+    const sent = await tellOwner(all, "📊 आज की report", text, false);
+    await restAsService("mgr_reports?on_conflict=owner_id,day", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ owner_id: ownerId, day, text, sent }) });
+    stats.report = true;
+  }
+  return stats;
+}
+
+/** The owner's report: numbers first (counted here, never by the AI), then the AI's short reading of what people said. */
+export async function buildReport(all: All): Promise<string> {
+  const { day } = istNow();
+  const today = all.checkins.filter((c) => c.day === day);
+  const active = all.people.filter((p) => p.active);
+  const unitName = (id: string | null) => all.units.find((u) => u.id === id)?.name ?? "बाकी";
+  const money = (k: "money_in" | "spent") => today.reduce((s, c) => s + (typeof c.summary?.[k] === "number" ? (c.summary[k] as number) : 0), 0);
+  const late = all.tasks.filter((t) => t.status === "open" && t.due_at && new Date(t.due_at).getTime() < Date.now());
+  const stuck = all.tasks.filter((t) => t.status === "stuck");
+  const doneToday = all.tasks.filter((t) => t.status === "done" && t.done_at && istNow(new Date(t.done_at).getTime()).day === day);
+  const silent = active.filter((p) => p.checkin && !today.some((c) => c.person_id === p.id && c.answered_at));
+
+  const byUnit = new Map<string, string[]>();
+  for (const c of today.filter((x) => x.answered_at)) {
+    const p = all.people.find((x) => x.id === c.person_id); if (!p) continue;
+    const s = c.summary ?? {};
+    const bits = [s.line, s.sales && `sale: ${s.sales}`, typeof s.money_in === "number" && `आया ${rupees(s.money_in)}`, typeof s.spent === "number" && `खर्च ${rupees(s.spent)}`, s.stuck && `⚠️ ${s.stuck}`].filter(Boolean).join(" · ");
+    const u = unitName(p.unit_id);
+    byUnit.set(u, [...(byUnit.get(u) ?? []), `• ${firstName(p.name)}: ${bits || "—"}`]);
+  }
+  const lines = [
+    `📊 *आज की report — ${new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" })}*`,
+    `💰 आया ${rupees(money("money_in"))} · खर्च ${rupees(money("spent"))}`,
+    `✅ ${doneToday.length} काम पूरे · ⏰ ${late.length} देर से · 🚧 ${stuck.length} अटके`,
+    ...[...byUnit].flatMap(([u, ls]) => [`\n*${u}*`, ...ls]),
+    late.length ? `\n*⏰ देर वाले काम*\n${late.slice(0, 6).map((t) => `• ${t.title} — ${firstName(all.people.find((p) => p.id === t.person_id)?.name ?? "")}`).join("\n")}` : "",
+    stuck.length ? `\n*🚧 अटके काम*\n${stuck.slice(0, 6).map((t) => `• ${t.title}${t.note ? ` — ${t.note}` : ""}`).join("\n")}` : "",
+    silent.length ? `\n🔕 जवाब नहीं आया: ${silent.map((p) => firstName(p.name)).join(", ")}` : "",
+  ];
+  let text = lines.filter(Boolean).join("\n");
+  // One line of advice from the AI on what to do first tomorrow (numbers above are ours, not the AI's).
+  const key = process.env.GEMINI_API_KEY ?? "";
+  if (key && (today.length || late.length || stuck.length)) {
+    const r = await geminiComplete({ apiKey: key, temperature: 0.3, tag: "ai-manager-report",
+      system: "You are a calm business manager reporting to an Indian business owner. In simple Hindi (Devanagari), at most 2 short lines: the ONE or TWO things the owner should do or decide tomorrow, from this report. No greeting, no numbers that are not in the report.",
+      contents: [{ role: "user", parts: [{ text }] }] }).catch(() => null);
+    const tip = r?.text?.trim();
+    if (tip && !r?.blocked) text += `\n\n👉 *कल पहले:* ${tip.slice(0, 300)}`;
+  }
+  return text.slice(0, 3500);
+}
+
+/** Every account that switched the manager on (cron). */
+export async function runAll() {
+  const owners = list(await restAsService<{ owner_id: string }[]>("mgr_settings?enabled=is.true&select=owner_id&limit=500"));
+  const out: Record<string, Stats | string> = {};
+  for (const o of owners) {
+    try { out[o.owner_id.slice(0, 8)] = await runOwner(o.owner_id); }
+    catch (e) { out[o.owner_id.slice(0, 8)] = String((e as Error).message ?? e).slice(0, 120); }
+  }
+  return out;
+}

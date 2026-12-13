@@ -15,6 +15,7 @@ import { bridge, ownerPlanExpiry } from "@/lib/crm-server";
 import { notify } from "@/lib/notify";
 import { SITE_URL } from "@/lib/site-url";
 import { saveSiteLead } from "@/lib/site-leads";
+import { CHECK_TASK, leadOfToken } from "@/lib/check-link";
 
 const DAY = 86_400_000;
 const clean = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
@@ -36,10 +37,29 @@ export async function POST(request: Request) {
     } catch (e) { console.error("google-check find", e); return Response.json({ ok: false, error: "Google did not answer. Try again." }, { status: 502 }); }
   }
 
+  // A lead's own link (?l=, lib/check-link.ts): who it is for, so the page asks no name or number. Only the first name goes back.
+  if (b.step === "lead") {
+    if (rateLimited(clientKey(request, "gcheck-lead"), 30, DAY)) return Response.json({ ok: false }, { status: 429 });
+    const lead = await linkLead(b.l);
+    if (!lead) return Response.json({ ok: false, error: "This link is not valid any more. You can still check your business below." }, { status: 404 });
+    return Response.json({ ok: true, name: (lead.name || "").trim().split(/\s+/)[0] || "" });
+  }
+
   // Not on Google at all (owner, 26 Nov 2026: a business with a website but no Google profile is not found by name, and those are
   // the ones who need it most): the visitor leaves a number and the profile is made for them. A lead like the report's, no report.
   if (b.step === "noprofile") {
     const me = await requireUser();
+    // From a lead's own link: that lead, nothing to type; the agent hears of it (lib/check-link.ts).
+    const viaLink = await linkLead(b.l);
+    if (viaLink) {
+      if (rateLimited(clientKey(request, "gcheck-noprofile"), 5, DAY)) return Response.json({ ok: false, error: "Daily limit reached. Try again tomorrow." }, { status: 429 });
+      const biz = clean(b.q, 80), city = clean(b.city, 60);
+      if (biz.length < 2) return Response.json({ ok: false, error: "Type the business name." }, { status: 400 });
+      await onLinkCheck(viaLink, `🔎 Google check by the customer: "${biz}"${city ? ` (${city})` : ""} is NOT on Google. They need a Google Business Profile made — call them.`, `${viaLink.name || "Customer"}: "${biz}" Google पर नहीं है`, `Google profile बनानी है — अभी call करें · ${viaLink.phone}`, `np:${biz}`).catch((e) => console.error("google-check link np", e));
+      const card = await cardUsername(viaLink.card_id);
+      const partner = await partnerOf(card).catch(() => null);
+      return Response.json({ ok: true, ...(partner ? { partner } : {}), ...(partner?.join ? { join: partner.join } : {}) });
+    }
     const phone = clean(b.phone, 20).replace(/[^\d+]/g, "");
     if (phone.replace(/\D/g, "").length < 10) return Response.json({ ok: false, error: "Enter your WhatsApp number." }, { status: 400 });
     if (rateLimited(clientKey(request, "gcheck-noprofile"), 5, DAY)) return Response.json({ ok: false, error: "Daily limit reached. Try again tomorrow." }, { status: 429 });
@@ -69,16 +89,17 @@ export async function POST(request: Request) {
 
   if (b.step === "report") {
     const placeId = clean(b.placeId, 300); if (!placeId) return Response.json({ ok: false, error: "Pick a business first." }, { status: 400 });
+    const viaLink = await linkLead(b.l);
     const me = await requireUser();
     const phone = clean(b.phone, 20).replace(/[^\d+]/g, "");
     // Name and WhatsApp number from everyone, signed in or not (owner, 6 Dec 2026: "name and mobile no mandatory"). They are the one
     // running the check: the business owner (a lead in the CRM), or — `tester`, the "checking for a customer" tick — a Shubhora team
     // member, counted per number for Admin → Google checks ("how many checks did this boy run today"); the customer's own name and
     // number come at "Send to customer". A re-run from the report (what the business sells) carries `again`: not counted twice.
-    const who = clean(b.name, 100);
-    const tester = b.tester === true;
-    if (who.length < 2) return Response.json({ ok: false, error: "Enter your name." }, { status: 400 });
-    if (phone.replace(/\D/g, "").length < 10) return Response.json({ ok: false, error: tester ? "Enter your WhatsApp number." : "Enter your WhatsApp number to see the full report." }, { status: 400 });
+    const who = viaLink ? (viaLink.name || "Customer").slice(0, 100) : clean(b.name, 100);
+    const tester = !viaLink && b.tester === true;
+    if (!viaLink && who.length < 2) return Response.json({ ok: false, error: "Enter your name." }, { status: 400 });
+    if (!viaLink && phone.replace(/\D/g, "").length < 10) return Response.json({ ok: false, error: tester ? "Enter your WhatsApp number." : "Enter your WhatsApp number to see the full report." }, { status: 400 });
     // A team member without an account (the tick) checks many businesses a day: 10; signed in: 20; anyone else: 3. A report already
     // made in the last 7 days costs nothing and still counts here.
     if (rateLimited(clientKey(request, me ? "gcheck-user" : tester ? "gcheck-tester" : "gcheck-public"), me ? 20 : tester ? 10 : 3, DAY)) return Response.json({ ok: false, error: "Daily limit reached. Try again tomorrow." }, { status: 429 });
@@ -92,11 +113,13 @@ export async function POST(request: Request) {
       try { report = await buildReport(placeId, sells, false); fresh = true; }
       catch (e) { console.error("google-check report", e); return Response.json({ ok: false, error: "Could not build the report. Try again in a minute." }, { status: 502 }); }
     }
-    await saveReport(report, { ip: clientIp(request), userId: me?.user.id, phone: phone || undefined, query, ...(b.again ? {} : { checker: { name: who, tester } }) }).catch(() => {});
+    await saveReport(report, { ip: clientIp(request), userId: me?.user.id, phone: (viaLink ? viaLink.phone : phone) || undefined, query, ...(b.again ? {} : { checker: { name: who, tester } }) }).catch(() => {});
     // The owner checking their own business: a lead in the CRM (signed in: quietly, nothing sent by itself). A tester is not a lead.
-    if (!b.again && !tester) await saveLead(phone, who, report, clean(b.by, 60).toLowerCase(), me?.user.id, me ? { tell: false, send: false } : {}).catch((e) => console.error("google-check lead", e));
+    // From a lead's own link: the report goes on THAT lead and its agent is told; no new lead.
+    if (viaLink) { if (!b.again) await onLinkCheck(viaLink, [`🔎 Google check by the customer: ${report.place.name} — score ${report.score}/100`, report.place.address, ...report.fixes.slice(0, 5).map((f) => `• ${f.title}`)].join("\n"), `${viaLink.name || "Customer"} ने Google जाँच की: ${report.score}/100`, `${report.place.name} · ${report.fixes.length} कमियाँ — अभी call करें`, report.place.id).catch((e) => console.error("google-check link", e)); }
+    else if (!b.again && !tester) await saveLead(phone, who, report, clean(b.by, 60).toLowerCase(), me?.user.id, me ? { tell: false, send: false } : {}).catch((e) => console.error("google-check lead", e));
     // Came from a partner's website: the report's "Fix my Google profile" button opens THAT partner's WhatsApp (their public number).
-    const partner = await partnerOf(clean(b.by, 60).toLowerCase()).catch(() => null);
+    const partner = await partnerOf(viaLink ? await cardUsername(viaLink.card_id) : clean(b.by, 60).toLowerCase()).catch(() => null);
     // Who the shop joins under from the report: the partner whose website sent it, else the signed-in partner checking it with the
     // shop owner beside them.
     const join = partner?.join ?? (me ? await usernameOf(me.user.id) : "");
@@ -283,4 +306,34 @@ async function deliverLead(admin: NonNullable<ReturnType<typeof getAdminSupabase
     whatsappText: sent ? undefined : `🔎 *New lead from the Google check*\n${name} — ${phone}\nScore ${r.score}/100\n\nSend them the report in one tap:\nhttps://wa.me/${to}?text=${encodeURIComponent(text)}`,
   }).catch(() => undefined);
   return { sent, text, pdf };
+}
+
+/* ---------------- a lead's own link (?l=, lib/check-link.ts) ---------------- */
+type LinkLead = { id: string; owner_id: string; card_id: string | null; name: string; phone: string; assigned_to: string | null };
+/** The lead a signed link is for, or null. */
+async function linkLead(token: unknown): Promise<LinkLead | null> {
+  const id = typeof token === "string" ? leadOfToken(token) : null;
+  const admin = getAdminSupabase();
+  if (!id || !admin) return null;
+  const { data } = await admin.from("leads").select("id,owner_id,card_id,name,phone,assigned_to").eq("id", id).maybeSingle();
+  return (data as LinkLead | null) ?? null;
+}
+async function cardUsername(cardId: string | null): Promise<string> {
+  const admin = getAdminSupabase();
+  if (!admin || !cardId) return "";
+  const { data } = await admin.from("cards").select("username").eq("id", cardId).maybeSingle();
+  return (data?.username as string | undefined) ?? "";
+}
+/** The customer ran the check from their link: the result goes on the lead (its timeline), the "call if not checked" task is closed,
+ *  and the agent the lead is assigned to (else the owner) is told at once — so they can call while the report is in front of them. */
+async function onLinkCheck(lead: LinkLead, note: string, title: string, body: string, key: string) {
+  const admin = getAdminSupabase();
+  if (!admin) return;
+  await admin.from("lead_events").insert({ owner_id: lead.owner_id, lead_id: lead.id, kind: "note", text: note.slice(0, 500) });
+  await admin.from("crm_tasks").update({ done_at: new Date().toISOString(), outcome: "checked" }).eq("lead_id", lead.id).eq("title", CHECK_TASK).is("done_at", null);
+  const digits = lead.phone.replace(/\D/g, "");
+  await notify(lead.assigned_to || lead.owner_id, "new_lead", {
+    title: title.slice(0, 80), body: body.slice(0, 160), path: `/poster/crm?lead=${lead.id}`, ref: `gcheck-l:${lead.id}:${key}`.slice(0, 120),
+    whatsappText: `🔎 *${title}*\n${body}\n\n${note}\n\nCall: tel:+${digits} · WhatsApp: https://wa.me/${digits}`,
+  }).catch(() => undefined);
 }

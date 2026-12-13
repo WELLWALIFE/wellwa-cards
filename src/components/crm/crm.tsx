@@ -311,7 +311,7 @@ export function Thread({ id, seed, wa, ctx, onBack, onLead, onTemplates, tplOpen
   type Att = { key: string; url: string; kind: "image" | "pdf" | "video"; name: string; preview?: string };
   const [attach, setAttach] = useState<Att[]>([]);
   const [linksOpen, setLinksOpen] = useState(false);
-  const [links, setLinks] = useState<{ label: string; url: string; kind: string }[]>([]);
+  const [links, setLinks] = useState<{ label: string; url: string; kind: string; text?: string }[]>([]);
   const [pay, setPay] = useState(false);
   const [uploading, setUploading] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
@@ -531,8 +531,8 @@ export function Thread({ id, seed, wa, ctx, onBack, onLead, onTemplates, tplOpen
           <div className="mb-1 max-h-56 overflow-y-auto rounded-xl border border-border bg-surface shadow-float">
             <p className="px-3 pt-2 text-[11px] font-semibold text-muted">Tap a link to add it to your message</p>
             {links.length ? links.map((k) => (
-              <button key={k.url} type="button" onClick={() => { setText((t) => (t.trim() ? `${t.trimEnd()}\n${k.label}: ${k.url}` : `${k.label}: ${k.url}`)); setLinksOpen(false); taRef.current?.focus(); }} className="flex w-full items-start gap-2 px-3 py-2 text-left text-xs hover:bg-surface2">
-                <span className="shrink-0 font-semibold text-brand">{k.kind === "video" ? "🎬" : k.kind === "pdf" ? "📄" : k.kind === "image" ? "🖼" : "🔗"} {k.label}</span><span className="truncate text-muted">{k.url}</span>
+              <button key={k.url} type="button" onClick={() => { const line = k.text ?? `${k.label}: ${k.url}`; setText((t) => (t.trim() ? `${t.trimEnd()}\n${line}` : line)); setLinksOpen(false); taRef.current?.focus(); }} className="flex w-full items-start gap-2 px-3 py-2 text-left text-xs hover:bg-surface2">
+                <span className="shrink-0 font-semibold text-brand">{k.kind === "check" ? "🔎" : k.kind === "video" ? "🎬" : k.kind === "pdf" ? "📄" : k.kind === "image" ? "🖼" : "🔗"} {k.label}</span><span className="truncate text-muted">{k.kind === "check" ? "Their own link — no name to type; you are told when they check" : k.url}</span>
               </button>
             )) : <p className="px-3 py-2 text-xs text-muted">No links saved yet.</p>}
             <p className="border-t border-border px-3 py-2 text-[11px] text-muted">Add a demo video or other links in Create → Card &amp; Website → bot files, or save any message with a link as a quick reply (⚡).</p>

@@ -6,6 +6,7 @@ import { publicCardUrl } from "@/lib/own-domain";
 import { NextResponse } from "next/server";
 import { userFromRequest, restAsService } from "@/lib/poster-server";
 import { leadById, messagesFor, eventsFor, templatesFor, markRead, refreshInsights, resolveScope } from "@/lib/crm-server";
+import { isShubhoraSellerCard } from "@/lib/shubhora-page";
 
 export async function GET(request: Request) {
   const me = await userFromRequest(request);
@@ -39,7 +40,8 @@ export async function GET(request: Request) {
   return NextResponse.json({ lead, messages, events, templates, links, lastNote, lastCall });
 }
 
-type LinkRow = { label: string; url: string; kind: string };
+type LinkRow = { label: string; url: string; kind: string; text?: string };
+const CHECK_MSG = "नमस्ते {name} जी 🙏\nअपने business की Google पर जगह खुद जाँचें — free, 1 मिनट:\n👉 {checklink}\n\nबस अपनी दुकान का नाम और शहर लिखें। Score आते ही मैं आपको call करके बताऊँगा कि आगे कैसे आएँ।";
 /** Website first, then the demo video and every other link or file the owner saved for the bot. */
 async function ownerLinks(ownerId: string): Promise<LinkRow[]> {
   // (There is no custom_domain column: asking for one failed the whole read, so no link showed. The own domain is card_domains.)
@@ -47,6 +49,9 @@ async function ownerLinks(ownerId: string): Promise<LinkRow[]> {
     `cards?owner_id=eq.${ownerId}&order=created_at.desc&limit=1&select=id,username,data`).catch(() => null))?.data?.[0];
   if (!c) return [];
   const out: LinkRow[] = [];
+  // Shubhora's own team (a seller card): THIS lead's free Google check, first (owner, 13 Dec 2026 — the customer checks it themself,
+  // no name to type; the agent is told when it is done). Sent as {checklink}: the send route fills it in and sets the "call" task.
+  if (isShubhoraSellerCard((c.data ?? {}) as Record<string, string>)) out.push({ label: "Free Google check", url: "{checklink}", kind: "check", text: CHECK_MSG });
   const site = c.data?.botSite?.trim();
   if (site && /^https?:\/\//.test(site)) out.push({ label: "Website", url: site, kind: "link" });
   out.push({ label: site ? "V-Card" : "Website", url: site ? withView(await publicCardUrl(c.username, c.id), "card") : await publicCardUrl(c.username, c.id), kind: "link" });

@@ -1784,6 +1784,22 @@ async function crmBlockedList() {
   } catch { /* keep the last list */ }
   return crmBlocked.list;
 }
+/** AI Manager team (migration 0106, src/lib/ai-manager.ts): the owner's own people answer the manager's questions in this chat —
+ *  the AI Manager reads their replies from the CRM log, so the sales bot never answers them. Cached a minute. */
+const mgrTeam = { at: 0, list: [] };
+async function isTeamNumber(jid) {
+  if (!cardContext || !SUPA_URL || !SUPA_KEY) return false;
+  if (Date.now() - mgrTeam.at > 60_000) {
+    mgrTeam.at = Date.now();
+    try {
+      const r = await fetch(`${SUPA_URL}/rest/v1/mgr_people?owner_id=eq.${cardContext.owner_id}&active=is.true&select=phone`, { headers: { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` } });
+      if (r.ok) { const rows = await r.json(); mgrTeam.list = Array.isArray(rows) ? rows.map((x) => String(x.phone).replace(/[^0-9]/g, "").slice(-10)) : []; }
+    } catch { /* keep the last list */ }
+  }
+  if (!mgrTeam.list.length) return false;
+  const pn = phoneSync(jid) ?? (await phoneOf(jid));
+  return !!pn && mgrTeam.list.includes(pn.slice(-10));
+}
 async function isNeverReply(jid) {
   const list = [...(Array.isArray(config.neverReply) ? config.neverReply : []), ...(await crmBlockedList())];
   if (!list.length) return false;
@@ -2192,6 +2208,7 @@ async function startWhatsApp() {
         const ts = Number(m.messageTimestamp ?? 0);
         if (type !== "notify" && (!ts || nowSec - ts > 180)) continue;
         if (never) { console.log(`[wa] ${jid} is on the never-reply list — no reply`); continue; }
+        if (await isTeamNumber(jid).catch(() => false)) { console.log(`[wa] ${jid} is on the AI Manager team — no bot reply`); continue; }
         // Marked "Not interested" in the CRM: the message is in the CRM already (logged above); no AI reply, no follow-up.
         if (await aiStopped(jid).catch(() => false)) { stopFollowups(jid); console.log(`[wa] ${jid} is "not interested" in the CRM — no reply`); continue; }
         // New AI (switch in Super Admin): null = everything as before.

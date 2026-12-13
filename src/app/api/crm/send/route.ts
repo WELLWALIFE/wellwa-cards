@@ -6,6 +6,7 @@ import { leadById, waPlanExpiry, ownerPlanExpiry, bridge, addEvent, fillTemplate
 import { businessContext } from "@/lib/reviews-server";
 import { cloudAccount, sendCloud, logCloud, friendlyGraphError } from "@/lib/wa-cloud";
 import { serviceExpiry } from "@/lib/single-services-server";
+import { checkLinkFor, CHECK_TASK } from "@/lib/check-link";
 
 export async function POST(request: Request) {
   const me = await userFromRequest(request);
@@ -21,6 +22,10 @@ export async function POST(request: Request) {
   const imageUrl = https(b.imageUrl), documentUrl = https(b.fileUrl), videoUrl = https(b.videoUrl);
   const fileName = typeof b.fileName === "string" ? b.fileName.slice(0, 80) : undefined;
   if (!text && !imageUrl && !documentUrl && !videoUrl) return NextResponse.json({ error: "Type a message first." }, { status: 400 });
+  // The lead's own Google check link (lib/check-link.ts): filled in here, and a call task an hour on — closed by itself when the
+  // customer runs the check, so a task still open means "call and do it with them".
+  const checkLink = /\{checklink\}/i.test(text);
+  if (checkLink) text = text.replace(/\{checklink\}/gi, checkLinkFor(lead.id));
   if (text.includes("{")) {
     const ctx = await businessContext(scope.ownerId);
     text = fillTemplate(text, lead, { name: ctx.name, phone: ctx.phone, card: await cardLink(scope.ownerId) });
@@ -34,6 +39,7 @@ export async function POST(request: Request) {
       if (id) await logCloud({ ownerId: scope.ownerId, cardId: lead.card_id, phone: lead.phone, waId: id, direction: "out", sender: "owner", text: label, sentBy: scope.role === "owner" ? null : me.id });
       if (typeof b.template_id === "string" && /^[0-9a-f-]{36}$/i.test(b.template_id)) await restAsService(`rpc/wa_template_used`, { method: "POST", body: JSON.stringify({ p_id: b.template_id, p_owner: scope.ownerId }) }).catch(() => {});
       await addEvent(me.token, scope.ownerId, lead.id, "sent", label);
+      if (checkLink) await checkTask(lead, me.id);
       if (lead.status === "new") await restAsService(`leads?id=eq.${lead.id}&owner_id=eq.${scope.ownerId}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "contacted" }) });
       return NextResponse.json({ ok: true, text: label, channel: "cloud" });
     } catch (e) { return NextResponse.json({ error: friendlyGraphError(e) }, { status: 502 }); }
@@ -50,6 +56,17 @@ export async function POST(request: Request) {
     await restAsService(`rpc/wa_template_used`, { method: "POST", body: JSON.stringify({ p_id: b.template_id, p_owner: scope.ownerId }) }).catch(() => {});
   }
   await addEvent(me.token, scope.ownerId, lead.id, "sent", imageUrl ? `📷 ${text || "Photo"}` : videoUrl ? `🎬 ${text || "Video"}` : documentUrl ? `📄 ${fileName || "Document"}` : text);
+  if (checkLink) await checkTask(lead, me.id);
   if (lead.status === "new") await restAsService(`leads?id=eq.${lead.id}&owner_id=eq.${scope.ownerId}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "contacted" }) });
   return NextResponse.json({ ok: true, text: imageUrl ? `📷 ${text || "Photo"}` : videoUrl ? `🎬 ${text || "Video"}` : documentUrl ? `📄 ${fileName || "Document"}${text ? ` — ${text}` : ""}` : text });
+}
+
+/** "Call if the Google check is not done" an hour after the link went — for the agent the lead is assigned to (else whoever sent it). */
+async function checkTask(lead: { id: string; owner_id: string; assigned_to: string | null; name: string }, sender: string) {
+  const open = await restAsService<{ id: string }[]>(`crm_tasks?lead_id=eq.${lead.id}&title=eq.${encodeURIComponent(CHECK_TASK)}&done_at=is.null&select=id&limit=1`).catch(() => null);
+  if (open?.data?.length) return;
+  await restAsService("crm_tasks", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
+    owner_id: lead.owner_id, lead_id: lead.id, assigned_to: lead.assigned_to ?? sender, created_by: sender, kind: "call", source: "auto",
+    title: CHECK_TASK, text: `Google check link sent to ${lead.name || "the customer"}. Not checked yet: call and do the check with them on the phone.`,
+    due_at: new Date(Date.now() + 3600_000).toISOString() }) }).catch(() => null);
 }
