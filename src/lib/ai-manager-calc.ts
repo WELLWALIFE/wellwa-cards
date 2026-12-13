@@ -114,3 +114,28 @@ export function partyBalances(dues: { kind: string; party: string; amount: numbe
 export function toCsv(rows: (string | number)[][]): string {
   return "﻿" + rows.map((r) => r.map((c) => { const s = String(c ?? ""); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(",")).join("\r\n");
 }
+
+/* ---------------- complaints, leave, party reminders, stock ---------------- */
+/** Whole days a complaint has been open. */
+export const daysOpen = (createdAt: string, now: number) => Math.max(0, Math.floor((now - new Date(createdAt).getTime()) / 86_400_000));
+/** The working days of a leave (the person's weekly day off is not a leave day); at most 31 days are counted. */
+export function leaveDays(from: string, to: string, weekOff: number): string[] {
+  const out: string[] = [];
+  for (let d = from, i = 0; d <= to && i < 31; d = addDays(d, 1), i += 1) if (weekdayOf(d) !== weekOff) out.push(d);
+  return out;
+}
+/** A leave request is sane: real dates, from ≤ to, not in the past, not further than 90 days ahead. */
+export function leaveOk(from: string, to: string, today: string): boolean {
+  const re = /^\d{4}-\d{2}-\d{2}$/;
+  return re.test(from) && re.test(to) && !Number.isNaN(Date.parse(from)) && !Number.isNaN(Date.parse(to)) && from <= to && from >= today && from <= addDays(today, 90);
+}
+/** A party that owes us is reminded on the due day and then every third day, three times in all — only when the owner ticked it. */
+export function partyReminderDue(d: { kind: string; remind?: boolean; phone?: string; due_on: string; party_nudges?: number; party_reminded_on?: string | null; paid_at?: string | null }, today: string): boolean {
+  if (d.kind !== "receive" || !d.remind || !d.phone || d.paid_at || d.due_on > today || (d.party_nudges ?? 0) >= 3) return false;
+  return !d.party_reminded_on || addDays(d.party_reminded_on, 3) <= today;
+}
+/** Stock after a movement (never below zero) and whether this movement took it to the low mark. */
+export function stockAfter(item: { qty: number; low_at: number }, delta: number): { qty: number; nowLow: boolean } {
+  const qty = Math.max(0, Math.round((Number(item.qty) + delta) * 100) / 100), low = Number(item.low_at) || 0;
+  return { qty, nowLow: low > 0 && qty <= low && Number(item.qty) > low };
+}

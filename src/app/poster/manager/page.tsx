@@ -10,11 +10,11 @@ import { BrainCircuit, Check, ChevronDown, Loader2, Pencil, Plus, Repeat, Send, 
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { Toggle } from "@/components/poster/automations";
-import type { MgrCheckin, MgrDept, MgrDue, MgrDuty, MgrMetric, MgrMoney, MgrPerson, MgrRole, MgrSettings, MgrTask, MgrUnit } from "@/lib/ai-manager";
+import type { MgrCheckin, MgrDept, MgrDue, MgrDuty, MgrLeave, MgrMetric, MgrMoney, MgrStock, MgrStockMove, MgrPerson, MgrRole, MgrSettings, MgrTask, MgrUnit } from "@/lib/ai-manager";
 import { FREQ_EN, FREQ_HI, STD_DEPTS, STD_METRICS, stdDept } from "@/lib/ai-manager-depts";
-import { addDays, byCategory, metricLine, partyBalances, prevMonth, salaryLine, scoreLine, toCsv, weekdayOf, CAT_HI, IN_CATS, OUT_CATS, type AttRow, type CrmRow, type NumRow, type PayRow } from "@/lib/ai-manager-calc";
+import { daysOpen, addDays, byCategory, metricLine, partyBalances, prevMonth, salaryLine, scoreLine, toCsv, weekdayOf, CAT_HI, IN_CATS, OUT_CATS, type AttRow, type CrmRow, type NumRow, type PayRow } from "@/lib/ai-manager-calc";
 
-type Data = { missing: boolean; settings: MgrSettings; units: MgrUnit[]; people: MgrPerson[]; tasks: MgrTask[]; checkins: MgrCheckin[]; reports: { day: string; text: string; sent: boolean }[]; alerts: { id: string; text: string; created_at: string }[]; money: MgrMoney[]; dues: MgrDue[]; round2: boolean; depts: MgrDept[]; roles: MgrRole[]; duties: MgrDuty[]; round3: boolean; att: AttRow[]; pay: PayRow[]; weekCheckins: { person_id: string; day: string; answered_at: string | null }[]; round4: boolean; metrics: MgrMetric[]; numbers: NumRow[]; round5: boolean; crm: CrmRow[]; crmFree: number };
+type Data = { missing: boolean; settings: MgrSettings; units: MgrUnit[]; people: MgrPerson[]; tasks: MgrTask[]; checkins: MgrCheckin[]; reports: { day: string; text: string; sent: boolean }[]; alerts: { id: string; text: string; created_at: string }[]; money: MgrMoney[]; dues: MgrDue[]; round2: boolean; depts: MgrDept[]; roles: MgrRole[]; duties: MgrDuty[]; round3: boolean; att: AttRow[]; pay: PayRow[]; weekCheckins: { person_id: string; day: string; answered_at: string | null }[]; round4: boolean; metrics: MgrMetric[]; numbers: NumRow[]; round5: boolean; stock: MgrStock[]; moves: MgrStockMove[]; leaves: MgrLeave[]; round6: boolean; crm: CrmRow[]; crmFree: number };
 const ATT = [["present", "Present", "हाज़िर"], ["half", "Half day", "आधा दिन"], ["leave", "Leave", "छुट्टी"], ["absent", "Absent", "गैरहाज़िर"]] as const;
 const chip = (on: boolean) => `rounded-full border px-3 py-1.5 text-xs font-semibold ${on ? "border-brand bg-brand text-white" : "border-border bg-surface2 text-ink"}`;
 const flip = (a: string[], id: string) => (a.includes(id) ? a.filter((x) => x !== id) : [...a, id]);
@@ -56,7 +56,11 @@ export default function ManagerPage() {
   const [money, setMoney] = useState({ kind: "out", amount: "", unit_id: "", note: "", category: "" });
   const [metric, setMetric] = useState({ dept_id: "", name: "", unit: "", target: "" });
   const [num, setNum] = useState({ person_id: "", metric_id: "", value: "" });
-  const [due, setDue] = useState({ kind: "pay", party: "", amount: "", due_on: "", note: "" });
+  const [due, setDue] = useState({ kind: "pay", party: "", amount: "", due_on: "", note: "", phone: "", remind: false });
+  const [cmp, setCmp] = useState({ customer: "", customer_phone: "", title: "", to: "", need_photo: false });
+  const [item, setItem] = useState({ name: "", unit: "", qty: "", low_at: "", unit_id: "" });
+  const [mv, setMv] = useState({ id: "", dir: "out", n: "", note: "" });
+  const [lv, setLv] = useState({ person_id: "", from_day: "", to_day: "", reason: "" });
   const [st, setSt] = useState<MgrSettings | null>(null);
   const [now, setNow] = useState(0);   // the time of the last load: "late" is worked out from it (render stays pure)
 
@@ -74,6 +78,7 @@ export default function ManagerPage() {
     if (action === "task_add" && (r.data.made ?? 0) > 1) setMsg(T(`${r.data.made} pieces of work given, ${r.data.sentCount ?? 0} sent on WhatsApp.`, `${r.data.made} काम दिए, ${r.data.sentCount ?? 0} WhatsApp पर भेजे।`) + (r.data.empty?.length ? T(` No one in: ${r.data.empty.join(", ")}.`, ` इनमें कोई आदमी नहीं: ${r.data.empty.join(", ")}।`) : ""));
     else if (action === "task_add") setMsg(r.data.sent ? T("Sent to them on WhatsApp.", "WhatsApp पर भेज दिया।") : T("Saved. It goes on WhatsApp as soon as your WhatsApp is linked.", "Save हो गया। WhatsApp जुड़ते ही भेज दिया जाएगा।"));
     else if (action === "checkin_now") setMsg(T(`Asked ${r.data.stats?.asked ?? 0} people.`, `${r.data.stats?.asked ?? 0} लोगों से पूछ लिया।`));
+    else if (action === "complaint_add") setMsg(r.data.sent ? T("Complaint given on WhatsApp.", "शिकायत WhatsApp पर दे दी।") : T("Saved. It goes on WhatsApp as soon as your WhatsApp is linked.", "Save हो गई। WhatsApp जुड़ते ही भेज दी जाएगी।"));
     else if (action === "report_now") setMsg(T("Report sent to you.", "Report आपको भेज दी।"));
     else if (done) setMsg(done);
     await load();
@@ -176,7 +181,7 @@ export default function ManagerPage() {
                 <li key={t.id} className="flex items-start gap-2 py-2.5">
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold">{t.title}</p>
-                    <p className="text-[11px] text-muted">{t.duty_id ? "🔁 " : ""}{t.need_photo ? "📷 " : ""}{personName(t.person_id)}{deptOf(t.dept_id) ? ` · ${deptOf(t.dept_id)!.name}` : ""}{t.due_at ? ` · ${when(t.due_at)}` : ""}{t.status === "stuck" ? T(" · stuck", " · अटका") : isLate ? T(" · late", " · देर") : ""}{t.sent_at ? "" : T(" · not sent yet", " · अभी भेजा नहीं")}</p>
+                    <p className="text-[11px] text-muted">{t.duty_id ? "🔁 " : ""}{t.kind === "complaint" ? "🛠 " : ""}{t.need_photo ? "📷 " : ""}{personName(t.person_id)}{deptOf(t.dept_id) ? ` · ${deptOf(t.dept_id)!.name}` : ""}{t.due_at ? ` · ${when(t.due_at)}` : ""}{t.status === "stuck" ? T(" · stuck", " · अटका") : isLate ? T(" · late", " · देर") : ""}{t.sent_at ? "" : T(" · not sent yet", " · अभी भेजा नहीं")}</p>
                     {t.note && <p className="text-[11px] text-ink">“{t.note}”</p>}
                   </div>
                   <button onClick={() => void act("task_edit", { id: t.id, status: "done" })} aria-label={T("Mark done", "हो गया")} className="rounded-lg p-1.5 text-good hover:bg-surface2"><Check className="h-4 w-4" /></button>
@@ -260,7 +265,7 @@ export default function ManagerPage() {
                 <li key={x.id} className="flex items-center gap-2 py-2">
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold">{x.kind === "pay" ? T("Pay", "देना") : T("Receive", "लेना")}: {x.party} — {rs(x.amount)}</p>
-                    <p className="text-[11px] text-muted">{x.due_on}{x.note ? ` · ${x.note}` : ""}</p>
+                    <p className="text-[11px] text-muted">{x.due_on}{x.note ? ` · ${x.note}` : ""}{x.remind ? T(` · 🔔 reminding them (${x.party_nudges ?? 0}/3 sent)`, ` · 🔔 इन्हें याद दिलाई जा रही है (${x.party_nudges ?? 0}/3 भेजी)`) : ""}</p>
                   </div>
                   <button onClick={() => void act("due_paid", { id: x.id }, T("Marked done.", "पूरा मार्क किया।"))} aria-label={T("Done", "हो गया")} className="rounded-lg p-1.5 text-good hover:bg-surface2"><Check className="h-4 w-4" /></button>
                   <button onClick={() => void act("due_del", { id: x.id })} aria-label={T("Delete", "हटाएँ")} className="rounded-lg p-1.5 text-muted hover:bg-surface2"><Trash2 className="h-4 w-4" /></button>
@@ -268,12 +273,118 @@ export default function ManagerPage() {
               ))}
             </ul>
           )}
-          <form onSubmit={(e) => { e.preventDefault(); void act("due_add", { ...due, amount: Number(due.amount) }, T("Added.", "जोड़ दिया।")).then((ok) => ok && setDue({ kind: due.kind, party: "", amount: "", due_on: "", note: "" })); }} className="grid grid-cols-2 gap-2 sm:grid-cols-[auto_2fr_1fr_auto_auto]">
+          <form onSubmit={(e) => { e.preventDefault(); void act("due_add", { ...due, amount: Number(due.amount) }, T("Added.", "जोड़ दिया।")).then((ok) => ok && setDue({ kind: due.kind, party: "", amount: "", due_on: "", note: "", phone: "", remind: false })); }} className="grid grid-cols-2 gap-2 sm:grid-cols-[auto_2fr_1fr_auto_auto]">
             <select value={due.kind} onChange={(e) => setDue({ ...due, kind: e.target.value })} className={box}><option value="pay">{T("I have to pay", "मुझे देना है")}</option><option value="receive">{T("I will receive", "मुझे लेना है")}</option></select>
             <input value={due.party} onChange={(e) => setDue({ ...due, party: e.target.value })} required minLength={2} placeholder={T("Whose (name)", "किसका (नाम)")} className={box} />
             <input value={due.amount} onChange={(e) => setDue({ ...due, amount: e.target.value })} required inputMode="decimal" placeholder="₹" className={box} />
             <input type="date" value={due.due_on} onChange={(e) => setDue({ ...due, due_on: e.target.value })} required aria-label={T("Date", "तारीख़")} className={box} />
+            {d.round6 && due.kind === "receive" && (
+              <div className="col-span-2 grid gap-2 rounded-xl bg-surface2 p-2.5 sm:col-span-5 sm:order-last sm:grid-cols-[1fr_2fr]">
+                <input value={due.phone} onChange={(e) => setDue({ ...due, phone: e.target.value, remind: e.target.value ? due.remind : false })} inputMode="tel" placeholder={T("Their WhatsApp number", "उनका WhatsApp नंबर")} className={box} />
+                <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={due.remind} disabled={!due.phone} onChange={(e) => setDue({ ...due, remind: e.target.checked })} />{T("Remind them on WhatsApp by itself: on the due day, then every 3rd day, 3 times in all", "इन्हें WhatsApp पर अपने-आप याद दिलाएँ: तारीख़ वाले दिन, फिर हर तीसरे दिन, कुल 3 बार")}</label>
+              </div>
+            )}
             <button disabled={busy === "due_add"} className={`${btn} col-span-2 sm:col-span-1`}><Plus className="h-4 w-4" />{T("Add", "जोड़ें")}</button>
+          </form>
+        </Card>
+      )}
+
+      {/* Customer complaints */}
+      {d.round6 && active.length > 0 && (() => {
+        const openC = d.tasks.filter((t) => t.kind === "complaint" && (t.status === "open" || t.status === "stuck")).sort((a, b) => a.created_at.localeCompare(b.created_at));
+        const closed = d.tasks.filter((t) => t.kind === "complaint" && t.status === "done").length;
+        return (
+          <Card title={T("Customer complaints", "ग्राहक की शिकायतें")} sub={T("Give a complaint to a person or a department. It is chased like any work until it is closed, and the report shows how long it has been open.", "शिकायत किसी आदमी या department को दें। बंद होने तक काम की तरह follow-up होता है, और report में दिखता है कितने दिन से खुली है।")}>
+            {openC.length > 0 && (
+              <ul className="mb-3 divide-y divide-border">
+                {openC.map((t) => { const n = daysOpen(t.created_at, now); return (
+                  <li key={t.id} className="flex items-start gap-2 py-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold">{t.title}</p>
+                      <p className="text-[11px] text-muted">{[t.customer, t.customer_phone].filter(Boolean).join(" · ") || T("Customer", "ग्राहक")} → {personName(t.person_id)} · <span className={n >= 3 ? "font-semibold text-red-600" : ""}>{T(`${n} days open`, `${n} दिन से खुली`)}</span>{t.status === "stuck" ? T(" · stuck", " · अटकी") : ""}</p>
+                      {t.note && <p className="text-[11px] text-ink">“{t.note}”</p>}
+                    </div>
+                    <button onClick={() => void act("task_edit", { id: t.id, status: "done" })} aria-label={T("Closed", "बंद")} className="rounded-lg p-1.5 text-good hover:bg-surface2"><Check className="h-4 w-4" /></button>
+                  </li>); })}
+              </ul>
+            )}
+            {closed > 0 && <p className="mb-3 text-xs text-muted">✅ {T(`${closed} closed in the last 7 days`, `पिछले 7 दिन में ${closed} बंद हुईं`)}</p>}
+            <form onSubmit={(e) => { e.preventDefault(); const [k, id] = cmp.to.split(":"); void act("complaint_add", { customer: cmp.customer, customer_phone: cmp.customer_phone, title: cmp.title, need_photo: cmp.need_photo, [k === "d" ? "dept_id" : "person_id"]: id }).then((ok) => ok && setCmp({ ...cmp, customer: "", customer_phone: "", title: "" })); }} className="grid gap-2 sm:grid-cols-2">
+              <input value={cmp.customer} onChange={(e) => setCmp({ ...cmp, customer: e.target.value })} placeholder={T("Customer's name", "ग्राहक का नाम")} className={box} />
+              <input value={cmp.customer_phone} onChange={(e) => setCmp({ ...cmp, customer_phone: e.target.value })} inputMode="tel" placeholder={T("Customer's number", "ग्राहक का नंबर")} className={box} />
+              <input value={cmp.title} onChange={(e) => setCmp({ ...cmp, title: e.target.value })} required minLength={2} placeholder={T("The complaint, e.g. RO is leaking", "शिकायत, जैसे: RO से पानी टपक रहा है")} className={`${box} sm:col-span-2`} />
+              <select value={cmp.to} onChange={(e) => setCmp({ ...cmp, to: e.target.value })} required className={box}>
+                <option value="">{T("Give it to", "किसे दें")}</option>
+                {d.depts.length > 0 && <optgroup label={T("Departments", "Department")}>{d.depts.map((x) => <option key={x.id} value={`d:${x.id}`}>{deptLabel(x)}</option>)}</optgroup>}
+                <optgroup label={T("People", "लोग")}>{active.map((p) => <option key={p.id} value={`p:${p.id}`}>{p.name}</option>)}</optgroup>
+              </select>
+              <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={cmp.need_photo} onChange={(e) => setCmp({ ...cmp, need_photo: e.target.checked })} />📷 {T("Photo needed to close it", "बंद करने के लिए photo ज़रूरी")}</label>
+              <button disabled={busy === "complaint_add"} className={`${btn} sm:col-span-2`}>{busy === "complaint_add" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}{T("Register and give", "दर्ज करें और दें")}</button>
+            </form>
+          </Card>
+        );
+      })()}
+
+      {/* Stock */}
+      {d.round6 && (
+        <Card title={T("Stock", "Stock (माल)")} sub={T("Store, purchase, dispatch and production people can also just say it on WhatsApp (\"50 filters came, 20 went\"). You are told when an item reaches its low mark.", "Store, purchase, dispatch और production वाले WhatsApp पर बोलकर भी बता सकते हैं (\"50 filter आए, 20 गए\")। माल सीमा तक पहुँचे तो आपको बताया जाता है।")}>
+          {d.stock.length > 0 && (
+            <ul className="mb-3 divide-y divide-border">
+              {d.stock.map((x) => { const low = x.low_at > 0 && x.qty <= x.low_at; return (
+                <li key={x.id} className="flex items-center gap-2 py-2">
+                  <p className="min-w-0 flex-1 text-sm font-semibold">{x.name}{x.unit_id ? <span className="text-[11px] font-normal text-muted"> · {unitName(x.unit_id)}</span> : null}{low && <span className="ml-1 text-[11px] font-semibold text-red-600">⚠️ {T("low", "कम")}</span>}</p>
+                  <p className={`text-sm font-bold ${low ? "text-red-600" : ""}`}>{x.qty} {x.unit}</p>
+                  <label className="flex items-center gap-1 text-[11px] text-muted">{T("Low at", "सीमा")}<input key={`${x.id}-${x.low_at}`} type="number" min={0} defaultValue={x.low_at || ""} placeholder="0" onBlur={(e) => { const v = Number(e.target.value) || 0; if (v !== x.low_at) void act("stock_edit", { id: x.id, low_at: v }); }} className="w-16 rounded-lg border border-border bg-bg px-2 py-1 text-xs text-ink" /></label>
+                  <button onClick={() => { if (confirm(T(`Remove ${x.name}?`, `${x.name} हटाएँ?`))) void act("stock_del", { id: x.id }); }} aria-label={T("Remove", "हटाएँ")} className="rounded-lg p-1.5 text-muted hover:bg-surface2"><Trash2 className="h-3.5 w-3.5" /></button>
+                </li>); })}
+            </ul>
+          )}
+          {d.stock.length > 0 && (
+            <form onSubmit={(e) => { e.preventDefault(); void act("stock_move", { id: mv.id, delta: (mv.dir === "in" ? 1 : -1) * Math.abs(Number(mv.n)), note: mv.note }, T("Saved.", "Save हो गया।")).then((ok) => ok && setMv({ ...mv, n: "", note: "" })); }} className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-[2fr_auto_1fr_2fr_auto]">
+              <select value={mv.id} onChange={(e) => setMv({ ...mv, id: e.target.value })} required className={box}><option value="">{T("Item", "माल")}</option>{d.stock.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+              <select value={mv.dir} onChange={(e) => setMv({ ...mv, dir: e.target.value })} className={box}><option value="out">{T("Went out", "गया")}</option><option value="in">{T("Came in", "आया")}</option></select>
+              <input value={mv.n} onChange={(e) => setMv({ ...mv, n: e.target.value })} required inputMode="decimal" placeholder={T("How many", "कितना")} className={box} />
+              <input value={mv.note} onChange={(e) => setMv({ ...mv, note: e.target.value })} placeholder={T("Note", "Note")} className={box} />
+              <button disabled={busy === "stock_move"} className={`${btn} col-span-2 sm:col-span-1`}><Check className="h-4 w-4" />{T("Save", "Save")}</button>
+            </form>
+          )}
+          {d.moves.length > 0 && (
+            <details className="mb-3"><summary className="cursor-pointer text-xs font-semibold text-muted">{T("Last movements", "पिछला आना-जाना")}</summary>
+              <ul className="mt-2 space-y-1">{d.moves.map((m) => <li key={m.id} className="rounded-lg bg-surface2 px-2.5 py-1.5 text-xs">{m.day} · {d.stock.find((x) => x.id === m.item_id)?.name ?? "—"} <b className={m.delta > 0 ? "text-good" : "text-red-600"}>{m.delta > 0 ? "+" : ""}{m.delta}</b>{m.person_id ? ` · ${personName(m.person_id)}` : ""}{m.note ? ` · ${m.note}` : ""}</li>)}</ul>
+            </details>
+          )}
+          <form onSubmit={(e) => { e.preventDefault(); void act("stock_add", item, T("Added.", "जोड़ दिया।")).then((ok) => ok && setItem({ ...item, name: "", qty: "", low_at: "" })); }} className="grid grid-cols-2 gap-2 sm:grid-cols-[2fr_1fr_1fr_1fr_1fr_auto]">
+            <input value={item.name} onChange={(e) => setItem({ ...item, name: e.target.value })} required minLength={2} placeholder={T("New item, e.g. RO filter", "नया माल, जैसे: RO filter")} className={box} />
+            <input value={item.unit} onChange={(e) => setItem({ ...item, unit: e.target.value })} placeholder={T("Unit (pcs, kg)", "इकाई (pcs, kg)")} className={box} />
+            <input value={item.qty} onChange={(e) => setItem({ ...item, qty: e.target.value })} inputMode="decimal" placeholder={T("In stock now", "अभी कितना है")} className={box} />
+            <input value={item.low_at} onChange={(e) => setItem({ ...item, low_at: e.target.value })} inputMode="decimal" placeholder={T("Warn at", "कितने पर चेतावनी")} className={box} />
+            <select value={item.unit_id} onChange={(e) => setItem({ ...item, unit_id: e.target.value })} className={box}><option value="">{T("Company", "कंपनी")}</option>{d.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>
+            <button disabled={busy === "stock_add"} className={`${btn} col-span-2 sm:col-span-1`}><Plus className="h-4 w-4" />{T("Add", "जोड़ें")}</button>
+          </form>
+        </Card>
+      )}
+
+      {/* Leave */}
+      {d.round6 && d.people.length > 0 && (
+        <Card title={T("Leave", "छुट्टी")} sub={T("People ask on WhatsApp (\"I need leave on the 15th\"); you say yes or no here or on WhatsApp. Approved days are marked as leave by themselves.", "लोग WhatsApp पर माँगते हैं (\"15 तारीख को छुट्टी चाहिए\"); आप यहाँ या WhatsApp पर हाँ/ना करें। मंज़ूर दिन अपने-आप छुट्टी में लग जाते हैं।")}>
+          {d.leaves.filter((l) => l.status === "pending").length > 0 && (
+            <ul className="mb-3 space-y-2">
+              {d.leaves.filter((l) => l.status === "pending").map((l) => (
+                <li key={l.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 p-2.5 dark:bg-amber-950/30">
+                  <p className="min-w-0 flex-1 text-sm"><b>{personName(l.person_id)}</b> · {l.from_day}{l.to_day !== l.from_day ? ` → ${l.to_day}` : ""}{l.reason ? <span className="block text-[11px] text-muted">{l.reason}</span> : null}</p>
+                  <button disabled={busy === "leave_decide"} onClick={() => void act("leave_decide", { id: l.id, approve: true }, T("Approved. They are told.", "मंज़ूर। उन्हें बता दिया।"))} className="rounded-lg bg-green-600 px-3 py-1.5 text-xs font-semibold text-white">{T("Approve", "मंज़ूर")}</button>
+                  <button disabled={busy === "leave_decide"} onClick={() => void act("leave_decide", { id: l.id, approve: false }, T("Refused. They are told.", "नामंज़ूर। उन्हें बता दिया।"))} className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold">{T("Refuse", "नामंज़ूर")}</button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {d.leaves.filter((l) => l.status === "approved").length > 0 && <p className="mb-3 text-xs text-muted">🌴 {T("Coming leave", "आने वाली छुट्टी")}: {d.leaves.filter((l) => l.status === "approved").map((l) => `${personName(l.person_id)} (${l.from_day}${l.to_day !== l.from_day ? ` → ${l.to_day}` : ""})`).join(" · ")}</p>}
+          <form onSubmit={(e) => { e.preventDefault(); void act("leave_add", lv, T("Leave given. They are told.", "छुट्टी दे दी। उन्हें बता दिया।")).then((ok) => ok && setLv({ person_id: "", from_day: "", to_day: "", reason: "" })); }} className="grid grid-cols-2 gap-2 sm:grid-cols-[2fr_auto_auto_2fr_auto]">
+            <select value={lv.person_id} onChange={(e) => setLv({ ...lv, person_id: e.target.value })} required className={box}><option value="">{T("Give leave to", "किसे छुट्टी देनी है")}</option>{d.people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+            <input type="date" min={today} value={lv.from_day} onChange={(e) => setLv({ ...lv, from_day: e.target.value })} required aria-label={T("From", "कब से")} className={box} />
+            <input type="date" min={lv.from_day || today} value={lv.to_day} onChange={(e) => setLv({ ...lv, to_day: e.target.value })} aria-label={T("To", "कब तक")} className={box} />
+            <input value={lv.reason} onChange={(e) => setLv({ ...lv, reason: e.target.value })} placeholder={T("Reason (optional)", "कारण (ज़रूरी नहीं)")} className={box} />
+            <button disabled={busy === "leave_add"} className={`${btn} col-span-2 sm:col-span-1`}><Plus className="h-4 w-4" />{T("Give", "दें")}</button>
           </form>
         </Card>
       )}
@@ -365,7 +476,7 @@ export default function ManagerPage() {
             <ul className="divide-y divide-border">
               {sheet.map(({ p, s }) => (
                 <li key={p.id} className="py-2.5">
-                  <div className="flex items-baseline justify-between gap-2"><p className="text-sm font-semibold">{p.name}</p><p className="text-sm font-bold">{T("To pay", "देना बाकी")}: {rs(s.balance)}</p></div>
+                  <div className="flex items-baseline justify-between gap-2"><p className="text-sm font-semibold">{p.name}{d.round6 && <button type="button" disabled={busy === "pay_slip"} onClick={() => { if (confirm(T(`Send ${p.name} the ${month} salary slip on WhatsApp?`, `${p.name} को ${month} की salary slip WhatsApp पर भेजें?`))) void act("pay_slip", { person_id: p.id, month }, T("Slip sent.", "Slip भेज दी।")); }} className="ml-2 rounded-lg border border-border px-2 py-0.5 text-[11px] font-semibold text-muted">🧾 {T("Send slip", "Slip भेजें")}</button>}</p><p className="text-sm font-bold">{T("To pay", "देना बाकी")}: {rs(s.balance)}</p></div>
                   <p className="text-[11px] text-muted">{T(`Present ${s.present} · half ${s.half} · leave ${s.leave} · absent ${s.absent} · not marked ${s.unmarked}`, `हाज़िर ${s.present} · आधा ${s.half} · छुट्टी ${s.leave} · गैरहाज़िर ${s.absent} · नहीं लगी ${s.unmarked}`)}</p>
                   <p className="text-[11px] text-muted">{T("Salary", "Salary")} {rs(p.salary ?? 0)}{s.cut ? ` − ${T("cut", "कटौती")} ${rs(s.cut)}` : ""}{s.advance ? ` − advance ${rs(s.advance)}` : ""}{s.paid ? ` − ${T("paid", "दिया")} ${rs(s.paid)}` : ""}</p>
                 </li>

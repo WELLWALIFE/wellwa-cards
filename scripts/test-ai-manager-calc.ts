@@ -1,5 +1,5 @@
 // npx tsx scripts/test-ai-manager-calc.ts — the salary sheet and weekly score maths.
-import { monthDays, prevMonth, salaryLine, scoreLine, weekdayOf, addDays, metricLine, crmRows, byCategory, partyBalances, toCsv, type AttRow, type PayRow } from "../src/lib/ai-manager-calc";
+import { monthDays, prevMonth, salaryLine, scoreLine, weekdayOf, addDays, metricLine, crmRows, byCategory, partyBalances, toCsv, daysOpen, leaveDays, leaveOk, partyReminderDue, stockAfter, type AttRow, type PayRow } from "../src/lib/ai-manager-calc";
 let fail = 0;
 const eq = (name: string, got: unknown, want: unknown) => { const ok = JSON.stringify(got) === JSON.stringify(want); if (!ok) fail += 1; console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok ? "" : ` — got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`}`); };
 
@@ -70,5 +70,16 @@ const mny = [{ kind: "out", amount: 500, category: "Rent" }, { kind: "out", amou
 eq("accounts: spending by category, biggest first", byCategory(mny, "out"), [{ category: "Purchase", amount: 2000 }, { category: "Rent", amount: 800 }, { category: "", amount: 50 }]);
 eq("accounts: party balances join the same name", partyBalances([{ kind: "pay", party: "Sharma Ji", amount: 5000 }, { kind: "pay", party: " sharma  ji", amount: 1000 }, { kind: "receive", party: "Gupta", amount: 700 }]), [{ party: "Sharma Ji", pay: 6000, receive: 0 }, { party: "Gupta", pay: 0, receive: 700 }]);
 eq("accounts: csv quotes commas and quotes", toCsv([["a,b", "c\"d", 5]]).slice(1), "\"a,b\",\"c\"\"d\",5");
+
+eq("complaint: days open", daysOpen("2026-12-10T12:00:00+05:30", now), 3);
+eq("leave: Sat to Tue with Sunday off = 3 days", leaveDays("2026-12-12", "2026-12-15", 0), ["2026-12-12", "2026-12-14", "2026-12-15"]);
+eq("leave: a long range stops at 31 days", leaveDays("2026-12-01", "2027-06-01", 7).length, 31);
+eq("leave: good request", leaveOk("2026-12-15", "2026-12-17", "2026-12-13"), true);
+eq("leave: past, reversed or junk dates are refused", [leaveOk("2026-12-01", "2026-12-02", "2026-12-13"), leaveOk("2026-12-17", "2026-12-15", "2026-12-13"), leaveOk("kal", "parso", "2026-12-13"), leaveOk("2027-08-01", "2027-08-02", "2026-12-13")], [false, false, false, false]);
+const due = { kind: "receive", remind: true, phone: "+919999999999", due_on: "2026-12-10", party_nudges: 0, party_reminded_on: null as string | null };
+eq("party reminder: due and ticked → yes", partyReminderDue(due, "2026-12-13"), true);
+eq("party reminder: not ticked, no phone, we owe, not due yet, paid → no", [partyReminderDue({ ...due, remind: false }, "2026-12-13"), partyReminderDue({ ...due, phone: "" }, "2026-12-13"), partyReminderDue({ ...due, kind: "pay" }, "2026-12-13"), partyReminderDue(due, "2026-12-09"), partyReminderDue({ ...due, paid_at: "x" }, "2026-12-13")], [false, false, false, false, false]);
+eq("party reminder: again only after 3 days, 3 times at most", [partyReminderDue({ ...due, party_nudges: 1, party_reminded_on: "2026-12-12" }, "2026-12-13"), partyReminderDue({ ...due, party_nudges: 1, party_reminded_on: "2026-12-10" }, "2026-12-13"), partyReminderDue({ ...due, party_nudges: 3, party_reminded_on: "2026-12-01" }, "2026-12-13")], [false, true, false]);
+eq("stock: goes out, hits the low mark once", [stockAfter({ qty: 12, low_at: 10 }, -3), stockAfter({ qty: 9, low_at: 10 }, -1), stockAfter({ qty: 2, low_at: 0 }, -5)], [{ qty: 9, nowLow: true }, { qty: 8, nowLow: false }, { qty: 0, nowLow: false }]);
 console.log(fail ? `\n${fail} FAILED` : "\nALL PASS");
 process.exit(fail ? 1 : 0);

@@ -4,13 +4,15 @@
 //                                           task_add | task_edit | task_del | money_add | money_del | due_add | due_paid |
 //                                           due_del | checkin_now | report_now | dept_add | dept_edit | dept_del |
 //                                           duty_add | duty_std | duty_edit | duty_del | att_set | pay_add | pay_del |
-//                                           metric_add | metric_std | metric_edit | metric_del | number_set
+//                                           metric_add | metric_std | metric_edit | metric_del | number_set |
+//                                           complaint_add | stock_add | stock_move | stock_edit | stock_del | leave_add |
+//                                           leave_decide | pay_slip
 //   Work (task_add) goes to people (person_ids) and / or departments (dept_ids: the head, or everyone with everyone:true); several
 //   lines in title = several pieces of work. A person sits in any number of departments (person_add / person_edit: dept_ids).
 import { NextResponse } from "next/server";
 import { userFromRequest, restAsService } from "@/lib/poster-server";
-import { addPay, deptPeople, giveWork, hideTeamFromCrm, showInCrm, istNow, loadAll, loadCrm, markAtt, setNumber, normPhone, runOwner, sendTask, type MgrDept, type MgrPerson } from "@/lib/ai-manager";
-import { IN_CATS, OUT_CATS, prevMonth, type AttStatus } from "@/lib/ai-manager-calc";
+import { addPay, decideLeave, moveStock, slipText, sendOne, deptPeople, giveWork, hideTeamFromCrm, showInCrm, istNow, loadAll, loadCrm, markAtt, setNumber, normPhone, runOwner, sendTask, type MgrDept, type MgrPerson } from "@/lib/ai-manager";
+import { IN_CATS, OUT_CATS, leaveOk, prevMonth, type AttStatus } from "@/lib/ai-manager-calc";
 import { STD_METRICS } from "@/lib/ai-manager-depts";
 import { stdDept } from "@/lib/ai-manager-depts";
 
@@ -132,7 +134,9 @@ export async function POST(request: Request) {
         const amount = Math.round(Number(b.amount) * 100) / 100; if (!(amount > 0)) return bad("Enter the amount.");
         const party = S(b.party, 80); if (party.length < 2) return bad("Whose money is it? Type the name.");
         const on = S(b.due_on, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(on)) return bad("Pick the date.");
-        await write("mgr_dues", "POST", { owner_id: me.id, kind: b.kind === "receive" ? "receive" : "pay", party, amount, due_on: on, note: S(b.note, 200) });
+        await write("mgr_dues", "POST", { owner_id: me.id, kind: b.kind === "receive" ? "receive" : "pay", party, amount, due_on: on, note: S(b.note, 200),
+          // Their WhatsApp number and the owner's tick to remind them (only ever used for money owed to us).
+          ...(b.phone !== undefined ? { phone: normPhone(S(b.phone, 20)), remind: b.kind === "receive" && b.remind === true && !!normPhone(S(b.phone, 20)) } : {}) });
         break;
       }
       case "due_paid": if (!isId(b.id)) return bad("Not found."); await write(`mgr_dues?id=eq.${b.id}&${own}`, "PATCH", { paid_at: new Date().toISOString() }); break;
@@ -181,6 +185,57 @@ export async function POST(request: Request) {
       }
       case "duty_edit": if (!isId(b.id)) return bad("Not found."); await write(`mgr_duties?id=eq.${b.id}&${own}`, "PATCH", { active: b.active !== false }); break;
       case "duty_del": if (!isId(b.id)) return bad("Not found."); await write(`mgr_duties?id=eq.${b.id}&${own}`, "DELETE"); break;
+      case "complaint_add": {
+        const title = S(b.title, 200); if (title.length < 2) return bad("Write the complaint.");
+        const all = await loadAll(me.id);
+        const one = all.people.find((x) => x.id === b.person_id && x.active), dept = all.depts.find((x) => x.id === b.dept_id);
+        const to = one ? [{ person: one }] : dept ? deptPeople(all, dept.id).map((person) => ({ person, dept })) : [];
+        if (!to.length) return bad(dept ? "No one is in this department yet. Add people to it first." : "Pick who will handle it.");
+        const made = await giveWork(all, to, title, S(b.details, 1000), null, b.need_photo === true, { customer: S(b.customer, 80), customer_phone: normPhone(S(b.customer_phone, 20)) });
+        if (!made.length) return bad("Could not save. Try again.", 502);
+        let sent = 0; for (const t of made) if (await sendTask(all, t)) sent += 1;
+        return NextResponse.json({ ok: true, sent: sent > 0 });
+      }
+      case "stock_add": {
+        const name = S(b.name, 60); if (name.length < 2) return bad("Type the item's name.");
+        const num = (v: unknown) => Math.max(0, Math.min(1e9, Math.round((Number(v) || 0) * 100) / 100));
+        await write("mgr_stock", "POST", { owner_id: me.id, unit_id: isId(b.unit_id) ? b.unit_id : null, name, unit: S(b.unit, 12), qty: num(b.qty), low_at: num(b.low_at) });
+        break;
+      }
+      case "stock_move": {
+        const delta = Math.round(Number(b.delta) * 100) / 100; if (!isId(b.id) || !Number.isFinite(delta) || !delta) return bad("Pick the item and enter how many.");
+        const all = await loadAll(me.id);
+        if (!(await moveStock(all, b.id, delta, null, S(b.note, 200)))) return bad("Could not save. Try again.", 502);
+        break;
+      }
+      case "stock_edit": if (!isId(b.id)) return bad("Not found."); await write(`mgr_stock?id=eq.${b.id}&${own}`, "PATCH", { low_at: Math.max(0, Math.min(1e9, Number(b.low_at) || 0)) }); break;
+      case "stock_del": if (!isId(b.id)) return bad("Not found."); await write(`mgr_stock?id=eq.${b.id}&${own}`, "DELETE"); break;
+      case "leave_add": {
+        // The owner gives leave directly: approved at once, the person is told.
+        const from = S(b.from_day, 10), to = S(b.to_day, 10) || from, today = istNow().day;
+        if (!isId(b.person_id) || !leaveOk(from, to, today)) return bad("Pick the person and the dates (today or later).");
+        const all = await loadAll(me.id);
+        if (!all.people.some((x) => x.id === b.person_id)) return bad("Pick the person.");
+        const row = (await write("mgr_leaves", "POST", { owner_id: me.id, person_id: b.person_id, from_day: from, to_day: to, reason: S(b.reason, 200) })) as Parameters<typeof decideLeave>[1] | null;
+        if (!row || !(await decideLeave(all, row, true))) return bad("Could not save. Try again.", 502);
+        break;
+      }
+      case "leave_decide": {
+        if (!isId(b.id)) return bad("Not found.");
+        const all = await loadAll(me.id);
+        const l = all.leaves.find((x) => x.id === b.id && x.status === "pending"); if (!l) return bad("This request is already answered.");
+        if (!(await decideLeave(all, l, b.approve === true))) return bad("Could not save. Try again.", 502);
+        break;
+      }
+      case "pay_slip": {
+        // The month's salary slip, to the person's WhatsApp.
+        if (!isId(b.person_id)) return bad("Pick the person.");
+        const all = await loadAll(me.id);
+        const p = all.people.find((x) => x.id === b.person_id); if (!p || !((p.salary ?? 0) > 0)) return bad("Fill this person's salary first.");
+        const now = istNow().day.slice(0, 7), month = S(b.month, 7) === prevMonth(now) ? prevMonth(now) : now;
+        if (!(await sendOne(me.id, p.phone, slipText(all, p, month)))) return bad("Could not send. Check that your WhatsApp is linked.", 502);
+        break;
+      }
       case "metric_add": {
         const name = S(b.name, 40); if (name.length < 2) return bad("Type what is counted, e.g. Calls.");
         if (!isId(b.dept_id)) return bad("Pick the department.");

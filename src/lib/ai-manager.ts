@@ -8,15 +8,18 @@ import { bridge } from "@/lib/crm-server";
 import { serviceExpiry } from "@/lib/single-services-server";
 import { geminiComplete } from "@/lib/gemini";
 import { notify } from "@/lib/notify";
-import { addDays, crmRows, metricLine, prevMonth, salaryLine, scoreLine, weekdayOf, CAT_HI, IN_CATS, OUT_CATS, type AttRow, type AttStatus, type CrmRow, type NumRow, type PayRow } from "@/lib/ai-manager-calc";
+import { daysOpen, leaveDays, leaveOk, partyReminderDue, stockAfter, addDays, crmRows, metricLine, prevMonth, salaryLine, scoreLine, weekdayOf, CAT_HI, IN_CATS, OUT_CATS, type AttRow, type AttStatus, type CrmRow, type NumRow, type PayRow } from "@/lib/ai-manager-calc";
 
 export type MgrSettings = { owner_id: string; enabled: boolean; checkin_hour: number; report_hour: number; approval_limit: number; owner_phone: string; lang: string; morning_hour: number; cmd_read_until: string | null; attendance: boolean; paid_leaves: number; salary_month: string | null };
 export type MgrUnit = { id: string; owner_id: string; name: string; about: string };
 export type MgrPerson = { id: string; owner_id: string; unit_id: string | null; name: string; phone: string; role: string; duties: string; checkin: boolean; active: boolean; read_until: string | null; morning_day?: string | null; salary?: number; week_off?: number; created_at?: string };
 export type MgrMoney = { id: string; unit_id: string | null; person_id: string | null; day: string; kind: "in" | "out"; amount: number; note: string; source: string; category?: string; created_at?: string };
 export type MgrMetric = { id: string; dept_id: string; name: string; unit: string; target: number };
-export type MgrDue = { id: string; kind: "pay" | "receive"; party: string; amount: number; due_on: string; note: string; reminded_on: string | null; paid_at: string | null };
-export type MgrTask = { id: string; owner_id: string; person_id: string | null; unit_id: string | null; title: string; details: string; due_at: string | null; status: "open" | "done" | "stuck" | "missed"; dept_id?: string | null; duty_id?: string | null; day?: string | null; need_photo?: boolean; note: string; sent_at: string | null; nudges: number; nudged_at: string | null; done_at: string | null; created_at: string };
+export type MgrDue = { id: string; kind: "pay" | "receive"; party: string; amount: number; due_on: string; note: string; reminded_on: string | null; paid_at: string | null; phone?: string; remind?: boolean; party_nudges?: number; party_reminded_on?: string | null };
+export type MgrStock = { id: string; unit_id: string | null; name: string; unit: string; qty: number; low_at: number };
+export type MgrStockMove = { id: string; item_id: string; person_id: string | null; day: string; delta: number; note: string };
+export type MgrLeave = { id: string; person_id: string; from_day: string; to_day: string; reason: string; status: "pending" | "approved" | "rejected"; created_at: string };
+export type MgrTask = { id: string; owner_id: string; person_id: string | null; unit_id: string | null; title: string; details: string; due_at: string | null; status: "open" | "done" | "stuck" | "missed"; dept_id?: string | null; duty_id?: string | null; day?: string | null; need_photo?: boolean; kind?: string; customer?: string; customer_phone?: string; note: string; sent_at: string | null; nudges: number; nudged_at: string | null; done_at: string | null; created_at: string };
 export type MgrDept = { id: string; unit_id: string; name: string; kind: string; head_id: string | null };
 export type MgrRole = { id: string; person_id: string; dept_id: string };
 export type MgrDuty = { id: string; dept_id: string | null; person_id: string | null; title: string; freq: "daily" | "weekly" | "monthly"; on_day: number | null; active: boolean; need_photo?: boolean };
@@ -45,7 +48,7 @@ const rupees = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 export async function loadAll(ownerId: string) {
   const own = `owner_id=eq.${ownerId}`;
   const { day } = istNow();
-  const [s, u, p, t, c, r, a, m, du, dp, ro, dy, at, py, wc, mt, nm] = await Promise.all([
+  const [s, u, p, t, c, r, a, m, du, dp, ro, dy, at, py, wc, mt, nm, sk, sm, lv] = await Promise.all([
     restAsService<MgrSettings[]>(`mgr_settings?${own}&limit=1`),
     restAsService<MgrUnit[]>(`mgr_units?${own}&order=created_at.asc`),
     restAsService<MgrPerson[]>(`mgr_people?${own}&order=created_at.asc`),
@@ -67,14 +70,64 @@ export async function loadAll(ownerId: string) {
     // Each department's numbers and this month's values (migration 0110).
     restAsService<MgrMetric[]>(`mgr_metrics?${own}&order=created_at.asc&limit=500`),
     restAsService<NumRow[]>(`mgr_numbers?${own}&day=gte.${day.slice(0, 8)}01&select=metric_id,person_id,day,value&limit=20000`),
+    // Stock, its last movements, and leave requests waiting or still to come (migration 0111).
+    restAsService<MgrStock[]>(`mgr_stock?${own}&order=name.asc&limit=1000`),
+    restAsService<MgrStockMove[]>(`mgr_stock_moves?${own}&order=created_at.desc&limit=20`),
+    restAsService<MgrLeave[]>(`mgr_leaves?${own}&or=(status.eq.pending,to_day.gte.${day})&order=from_day.asc&limit=300`),
   ]);
   // Before migration 0106 runs every read fails: the screen says so instead of looking empty.
   const missing = !s.ok && /does not exist|relation|schema cache/i.test(s.text);
   return { missing, settings: { ...DEFAULTS, ...(list(s)[0] ?? {}), owner_id: ownerId } as MgrSettings, units: list(u), people: list(p).map((x) => ({ ...x, salary: Number(x.salary ?? 0), week_off: x.week_off ?? 0 })), tasks: list(t), checkins: list(c), reports: list(r), alerts: list(a), money: list(m).map((x) => ({ ...x, amount: Number(x.amount) })), dues: list(du).map((x) => ({ ...x, amount: Number(x.amount) })), round2: m.ok && du.ok, depts: list(dp), roles: list(ro), duties: list(dy), round3: dp.ok && ro.ok && dy.ok, att: list(at), pay: list(py).map((x) => ({ ...x, amount: Number(x.amount) })), weekCheckins: list(wc), round4: at.ok && py.ok,
     metrics: list(mt).map((x) => ({ ...x, target: Number(x.target) })), numbers: list(nm).map((x) => ({ ...x, value: Number(x.value) })), round5: mt.ok && nm.ok,
-    crm: [] as CrmRow[], crmFree: 0, crmLoaded: false };
+    crm: [] as CrmRow[], crmFree: 0, crmLoaded: false,
+    stock: list(sk).map((x) => ({ ...x, qty: Number(x.qty), low_at: Number(x.low_at) })), moves: list(sm).map((x) => ({ ...x, delta: Number(x.delta) })), leaves: list(lv), round6: sk.ok && sm.ok && lv.ok };
 }
 type All = Awaited<ReturnType<typeof loadAll>>;
+
+/* ---------------- stock, leave, salary slip ---------------- */
+/** People who handle goods (store, purchase, dispatch, production, plant) can report stock in their messages. */
+const stockFor = (all: All, personId: string) => (all.stock.length && all.roles.some((r) => r.person_id === personId && ["stores", "purchase", "dispatch", "production", "operations"].includes(all.depts.find((d) => d.id === r.dept_id)?.kind ?? "")) ? all.stock : []);
+/** Goods in (+) or out (−): the count changes, the movement is kept, and the owner is told when it reaches the low mark. */
+export async function moveStock(all: All, itemId: string, delta: number, personId: string | null, note: string): Promise<boolean> {
+  const item = all.stock.find((x) => x.id === itemId);
+  if (!item || !Number.isFinite(delta) || !delta || Math.abs(delta) > 1e9) return false;
+  const next = stockAfter(item, delta), own = all.settings.owner_id;
+  const r = await restAsService(`mgr_stock?id=eq.${item.id}&owner_id=eq.${own}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ qty: next.qty }) });
+  if (!r.ok) return false;
+  await restAsService("mgr_stock_moves", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ owner_id: own, item_id: item.id, person_id: personId, day: istNow().day, delta, note: note.slice(0, 200) }) });
+  item.qty = next.qty;
+  if (next.nowLow) await tellOwner(all, "📦 Stock कम", `📦 *Stock कम हो गया*\n${item.name}: ${next.qty} ${item.unit} बचा (सीमा ${item.low_at})`, false);
+  return true;
+}
+const dayHi = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { timeZone: "UTC", day: "numeric", month: "short" });
+const spanHi = (l: { from_day: string; to_day: string }) => (l.from_day === l.to_day ? dayHi(l.from_day) : `${dayHi(l.from_day)} से ${dayHi(l.to_day)}`);
+/** A person asked for leave: kept as waiting, and the owner is asked. One waiting request for the same days is enough. */
+async function askLeave(all: All, p: MgrPerson, from: string, to: string, reason: string): Promise<boolean> {
+  if (all.leaves.some((l) => l.person_id === p.id && l.status === "pending" && l.from_day === from && l.to_day === to)) return false;
+  const row = list(await restAsService<MgrLeave[]>("mgr_leaves", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ owner_id: all.settings.owner_id, person_id: p.id, from_day: from, to_day: to, reason: reason.slice(0, 200) }) }))[0];
+  if (!row) return false;
+  all.leaves.push(row);
+  await tellOwner(all, "🌴 छुट्टी की अर्ज़ी", `🌴 *छुट्टी की अर्ज़ी*\n${p.name}: ${spanHi(row)}${reason ? `\nकारण: ${reason}` : ""}\n\nमंज़ूर करने के लिए लिखें: "${firstName(p.name)} की छुट्टी मंज़ूर" — या AI Manager की screen पर दबाएँ।`, false);
+  return true;
+}
+/** The owner's yes or no: the person is told; on yes each working day of it is marked as leave. */
+export async function decideLeave(all: All, leave: MgrLeave, approve: boolean): Promise<boolean> {
+  const p = all.people.find((x) => x.id === leave.person_id); if (!p) return false;
+  const r = await restAsService(`mgr_leaves?id=eq.${leave.id}&owner_id=eq.${all.settings.owner_id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: approve ? "approved" : "rejected", decided_at: new Date().toISOString() }) });
+  if (!r.ok) return false;
+  leave.status = approve ? "approved" : "rejected";
+  if (approve) for (const d of leaveDays(leave.from_day, leave.to_day, p.week_off ?? 0)) await markAtt(all, p, d, "leave", "owner");
+  await sendTo(all.settings.owner_id, p.phone, approve ? `✅ ${firstName(p.name)} जी, आपकी छुट्टी मंज़ूर हो गई: ${spanHi(leave)}।` : `🙏 ${firstName(p.name)} जी, ${spanHi(leave)} की छुट्टी अभी मंज़ूर नहीं हो पाई। कृपया बात कर लें।`);
+  return true;
+}
+/** A month's salary slip as a WhatsApp message. */
+export function slipText(all: All, p: MgrPerson, month: string): string {
+  const s = salaryLine({ id: p.id, salary: p.salary ?? 0, week_off: p.week_off ?? 0 }, month, all.att, all.pay, all.settings.paid_leaves, istNow().day);
+  return [`🧾 *Salary slip — ${month}*`, `${p.name}${p.role ? ` (${p.role})` : ""}`, "",
+    `हाज़िर ${s.present} · आधा दिन ${s.half} · छुट्टी ${s.leave} · गैरहाज़िर ${s.absent}`,
+    `महीने की salary: ${rupees(p.salary ?? 0)}`, s.cut ? `कटौती (${s.cutDays} दिन): −${rupees(s.cut)}` : "", `बनी salary: ${rupees(s.earned)}`,
+    s.advance ? `Advance: −${rupees(s.advance)}` : "", s.paid ? `दी जा चुकी: −${rupees(s.paid)}` : "", `*बाकी: ${rupees(s.balance)}*`].filter((x, i) => x !== "" || i === 2).join("\n");
+}
 
 /* ---------------- numbers, and the sales people's CRM ---------------- */
 /** The numbers a person reports: those of the departments they sit in. */
@@ -167,8 +220,8 @@ export function deptPeople(all: All, deptId: string, everyone = false): MgrPerso
 const soleDept = (all: All, personId: string) => { const r = all.roles.filter((x) => x.person_id === personId); return r.length === 1 ? all.depts.find((d) => d.id === r[0].dept_id) : undefined; };
 const deptNames = (all: All, personId: string) => all.roles.filter((r) => r.person_id === personId).map((r) => all.depts.find((d) => d.id === r.dept_id)?.name ?? "").filter(Boolean);
 /** One piece of work for each of these people (a row each, so each is followed up and finished on its own). */
-export async function giveWork(all: All, to: { person: MgrPerson; dept?: MgrDept }[], title: string, details: string, dueAt: string | null, needPhoto = false): Promise<MgrTask[]> {
-  const rows = to.map(({ person, dept }) => { const d = dept ?? soleDept(all, person.id); return { owner_id: all.settings.owner_id, person_id: person.id, unit_id: d?.unit_id ?? person.unit_id, title, details, due_at: dueAt, ...(all.round3 ? { dept_id: d?.id ?? null } : {}), ...(all.round4 && needPhoto ? { need_photo: true } : {}) }; });
+export async function giveWork(all: All, to: { person: MgrPerson; dept?: MgrDept }[], title: string, details: string, dueAt: string | null, needPhoto = false, complaint?: { customer: string; customer_phone: string }): Promise<MgrTask[]> {
+  const rows = to.map(({ person, dept }) => { const d = dept ?? soleDept(all, person.id); return { owner_id: all.settings.owner_id, person_id: person.id, unit_id: d?.unit_id ?? person.unit_id, title, details, due_at: dueAt, ...(all.round3 ? { dept_id: d?.id ?? null } : {}), ...(all.round4 && needPhoto ? { need_photo: true } : {}), ...(all.round6 && complaint ? { kind: "complaint", ...complaint } : {}) }; });
   if (!rows.length) return [];
   const made = list(await restAsService<MgrTask[]>("mgr_tasks", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(rows) }));
   all.tasks.unshift(...made);
@@ -204,6 +257,8 @@ async function sendTo(ownerId: string, phone: string, text: string): Promise<boo
   return (await bridge(ownerId, exp, "send", { to: phone.replace(/\D/g, ""), text })).ok;
 }
 /** To the owner: their own WhatsApp number when given (else the linked number's "message yourself" chat), and a phone push. */
+/** One message from the owner's WhatsApp (for the API). */
+export const sendOne = (ownerId: string, phone: string, text: string) => sendTo(ownerId, phone, text);
 async function tellOwner(all: All, title: string, text: string, urgent: boolean) {
   const ownerId = all.settings.owner_id;
   let wa = false;
@@ -227,7 +282,7 @@ const dueText = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-
 export async function sendTask(all: All, task: MgrTask): Promise<boolean> {
   const p = all.people.find((x) => x.id === task.person_id);
   if (!p?.active) return false;
-  const text = `🙏 ${firstName(p.name)} जी, नया काम:\n*${task.title}*${task.details ? `\n${task.details}` : ""}${task.due_at ? `\n⏰ ${dueText(task.due_at)} तक` : ""}${task.need_photo ? "\n📷 पूरा होने पर photo भेजना ज़रूरी है।" : ""}\n\nहो जाए तो यहीं "हो गया" लिख दें। कोई दिक्कत हो तो वो भी लिखें।`;
+  const text = `🙏 ${firstName(p.name)} जी, ${task.kind === "complaint" ? "ग्राहक की ये शिकायत आपको दी गई है:" : "नया काम:"}\n*${task.title}*${task.kind === "complaint" && (task.customer || task.customer_phone) ? `\n👤 ${[task.customer, task.customer_phone].filter(Boolean).join(" · ")}` : ""}${task.details ? `\n${task.details}` : ""}${task.due_at ? `\n⏰ ${dueText(task.due_at)} तक` : ""}${task.need_photo ? "\n📷 पूरा होने पर photo भेजना ज़रूरी है।" : ""}\n\nहो जाए तो यहीं "हो गया" लिख दें। कोई दिक्कत हो तो वो भी लिखें।`;
   const ok = await sendTo(all.settings.owner_id, p.phone, text);
   if (ok) await restAsService(`mgr_tasks?id=eq.${task.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ sent_at: new Date().toISOString() }) });
   return ok;
@@ -250,7 +305,7 @@ function checkinText(all: All, p: MgrPerson): string {
 }
 
 /* ---------------- reading replies ---------------- */
-type Parsed = Summary & { done?: string[]; stuck_ids?: string[]; attendance?: string; numbers?: { id: string; value: number }[] };
+type Parsed = Summary & { done?: string[]; stuck_ids?: string[]; attendance?: string; numbers?: { id: string; value: number }[]; leave_request?: { from?: string; to?: string; reason?: string } | null; stock?: { id: string; delta: number }[] };
 async function readReply(all: All, p: MgrPerson, text: string): Promise<Parsed> {
   const key = process.env.GEMINI_API_KEY ?? "";
   const tasks = all.tasks.filter((t) => t.person_id === p.id && (t.status === "open" || t.status === "stuck")).map((t) => ({ id: t.id, title: t.title }));
@@ -260,7 +315,9 @@ async function readReply(all: All, p: MgrPerson, text: string): Promise<Parsed> 
  "stuck": what is blocking them in short Hindi or "", "tomorrow": their plan in short Hindi or "", "done": [ids of the listed tasks they say are finished],
  "stuck_ids": [ids of listed tasks they say they cannot do], "attendance": "present" if they say they have come / are at work today, "leave" if they say they are on leave or not coming today, "half" for a half day, else "", "urgent": "" unless the boss must act TODAY — an accident, machine/plant stopped, a big customer complaint, police/legal trouble, someone asking for money above ₹${all.settings.approval_limit}, a payment that failed — then one short Hindi line saying what}.
 Never invent numbers. Their open tasks: ${JSON.stringify(tasks)}
-Also "numbers": [{"id": id, "value": number}] — today's value of each of these counts that they clearly state (leave out the ones they do not mention): ${JSON.stringify(metricsOf(all, p.id).map((m) => ({ id: m.id, name: m.name, unit: m.unit || "count" })))}`;
+Also "numbers": [{"id": id, "value": number}] — today's value of each of these counts that they clearly state (leave out the ones they do not mention): ${JSON.stringify(metricsOf(all, p.id).map((m) => ({ id: m.id, name: m.name, unit: m.unit || "count" })))}
+Also "leave_request": {"from":"YYYY-MM-DD","to":"YYYY-MM-DD","reason":short} ONLY when they ask for leave on today or a coming day (today, India, is ${istNow().day}); else null.
+Also "stock": [{"id": id, "delta": number}] — goods they clearly say came in (+) or went out (−) today, of these items only: ${JSON.stringify(stockFor(all, p.id).map((x) => ({ id: x.id, name: x.name, unit: x.unit })))}`;
   try {
     const r = await geminiComplete({ apiKey: key, system, contents: [{ role: "user", parts: [{ text: `${p.name} (${p.role || "staff"}): ${text.slice(0, 3000)}` }] }], json: true, temperature: 0.1, tag: "ai-manager-read" });
     const j = JSON.parse(r.text.replace(/^```(json)?|```$/g, "").trim()) as Parsed;
@@ -299,7 +356,7 @@ async function readTeam(all: All, stats: Stats) {
       }
     }
     // "हाज़िर" / "छुट्टी" alone (the morning answer): marked without asking the AI.
-    const word = said.length <= 30 ? (/^(हाज़िर|हाजिर|hazir|haazir|hajir|present|आ गय|aa gay)/i.test(said) ? "present" : /(छुट्टी|chhutti|chutti|leave|नहीं आ)/i.test(said) ? "leave" : /(आधा दिन|half)/i.test(said) ? "half" : "") : "";
+    const word = said.length <= 30 ? (/^(हाज़िर|हाजिर|hazir|haazir|hajir|present|आ गय|aa gay)/i.test(said) ? "present" : /^(आज )?(छुट्टी|chhutti|chutti|leave)( पर हूँ| par hu)?[\s।.!]*$/i.test(said) ? "leave" : /(आधा दिन|half)/i.test(said) ? "half" : "") : "";
     if (word && all.round4) {
       const ok = await markAtt(all, p, day, word as AttStatus, "self");
       await sendTo(own, p.phone, ok ? `✅ ${firstName(p.name)} जी, आज की हाज़िरी लग गई: ${ATT_HI[word]}।` : `🙏 ${firstName(p.name)} जी, आज की हाज़िरी पहले से लगी है: ${ATT_HI[attOf(all, p.id, day)?.status ?? ""] ?? ""}।`);
@@ -323,6 +380,13 @@ async function readTeam(all: All, stats: Stats) {
     }
     if (wantPhoto.length) await sendTo(own, p.phone, `📷 ${firstName(p.name)} जी, इस काम की photo भेज दें, तभी पूरा माना जाएगा:\n${wantPhoto.map((x) => `• ${x}`).join("\n")}`);
     for (const n of got.numbers ?? []) await setNumber(all, n.id, p.id, day, n.value, "checkin");
+    if (all.round6) {
+      const mine = new Set(stockFor(all, p.id).map((x) => x.id));
+      for (const m of Array.isArray(got.stock) ? got.stock : []) if (mine.has(m?.id) && typeof m.delta === "number") await moveStock(all, m.id, m.delta, p.id, (got.line ?? "").slice(0, 120));
+      const lr = got.leave_request;
+      if (lr?.from && leaveOk(lr.from, lr.to || lr.from, day) && await askLeave(all, p, lr.from, lr.to || lr.from, lr.reason ?? ""))
+        await sendTo(own, p.phone, `🌴 ${firstName(p.name)} जी, आपकी छुट्टी की अर्ज़ी (${spanHi({ from_day: lr.from, to_day: lr.to || lr.from })}) भेज दी है। जवाब आते ही बताऊँगा।`);
+    }
     // Attendance: what they said; else reporting the day's work counts as present (only when the day is not marked yet).
     if (got.attendance === "present" || got.attendance === "leave" || got.attendance === "half") await markAtt(all, p, day, got.attendance, "self");
     else if (ci && (got.line || (got.done ?? []).length)) await markAtt(all, p, day, "present", "auto");
@@ -352,6 +416,7 @@ async function syncMoney(all: All, p: MgrPerson, day: string, s: Summary) {
 
 /* ---------------- the owner's own WhatsApp messages: work, money, dues ---------------- */
 type Cmd = { type: "task"; person_id?: string; dept_id?: string; title: string; due?: string } | { type: "money"; unit_id?: string | null; kind: "in" | "out"; amount: number; note?: string; category?: string }
+  | { type: "complaint"; customer?: string; phone?: string; text: string; person_id?: string; dept_id?: string } | { type: "stock"; item_id: string; delta: number } | { type: "leave"; person_id: string; approve: boolean }
   | { type: "attendance"; person_id: string; status: AttStatus } | { type: "pay"; person_id: string; kind: "advance" | "salary"; amount: number; note?: string }
   | { type: "due"; kind: "pay" | "receive"; party: string; amount: number; due_on: string; note?: string } | { type: "report" };
 /** The owner writes (or speaks) to the business WhatsApp number from their own number: "Nitin ko bolo kal 5 demo", "plant me 3000 kharch",
@@ -372,11 +437,14 @@ async function readOwner(all: All): Promise<boolean> {
 Action shapes: {"type":"task","person_id":id or "","dept_id":department id or "" (only when the work is for a department and no person is named),"title":short work in the owner's words,"due":"YYYY-MM-DDTHH:mm" India time or ""}
  {"type":"money","unit_id":id or null,"kind":"in"|"out","amount":number,"note":short,"category": for "out" one of ${OUT_CATS.join("|")}, for "in" one of ${IN_CATS.join("|")}}
  {"type":"due","kind":"pay" (owner must pay) | "receive" (owner will get),"party":name,"amount":number,"due_on":"YYYY-MM-DD","note":short}
+ {"type":"complaint","customer":name,"phone":their number or "","text":the complaint in short,"person_id":id or "","dept_id":id or ""} a customer's complaint to be given to a person or a department
+ {"type":"stock","item_id":id,"delta":number} goods came in (+) or went out (−), listed stock items only
+ {"type":"leave","person_id":id,"approve":true|false} the owner allows or refuses that person's waiting leave request
  {"type":"attendance","person_id":id,"status":"present"|"half"|"leave"|"absent"} when the owner says a staff member is present / on leave / absent today
  {"type":"pay","person_id":id,"kind":"advance" (advance given to a staff member) | "salary" (salary paid),"amount":number,"note":short}
  {"type":"report"} when the owner asks for the report / status.
 Use only these people: ${JSON.stringify(all.people.filter((p) => p.active).map((p) => ({ id: p.id, name: p.name, role: p.role, company: all.units.find((u) => u.id === p.unit_id)?.name ?? "" })))}
-and companies: ${JSON.stringify(all.units.map((u) => ({ id: u.id, name: u.name })))} and departments: ${JSON.stringify(all.depts.map((d) => ({ id: d.id, name: d.name, company: all.units.find((u) => u.id === d.unit_id)?.name ?? "" })))}. A greeting, a question or anything unclear → {"actions":[]}. Never guess an amount, a person or a date that was not said.`;
+and companies: ${JSON.stringify(all.units.map((u) => ({ id: u.id, name: u.name })))} and departments: ${JSON.stringify(all.depts.map((d) => ({ id: d.id, name: d.name, company: all.units.find((u) => u.id === d.unit_id)?.name ?? "" })))}. Stock items: ${JSON.stringify(all.stock.map((x) => ({ id: x.id, name: x.name })))}. Waiting leave requests of: ${JSON.stringify(all.leaves.filter((l) => l.status === "pending").map((l) => l.person_id))}. A greeting, a question or anything unclear → {"actions":[]}. Never guess an amount, a person or a date that was not said.`;
   let cmds: Cmd[] = [];
   try {
     const r = await geminiComplete({ apiKey: key, system, contents: [{ role: "user", parts: [{ text: said.slice(0, 2000) }] }], json: true, temperature: 0, tag: "ai-manager-owner" });
@@ -398,6 +466,18 @@ and companies: ${JSON.stringify(all.units.map((u) => ({ id: u.id, name: u.name }
     } else if (c.type === "due" && c.amount > 0 && /^\d{4}-\d{2}-\d{2}$/.test(c.due_on) && c.party) {
       const r = await restAsService("mgr_dues", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ owner_id: own, kind: c.kind === "receive" ? "receive" : "pay", party: c.party.slice(0, 80), amount: c.amount, due_on: c.due_on, note: (c.note ?? "").slice(0, 200) }) });
       if (r.ok) done.push(`✅ ${c.kind === "receive" ? "लेना है" : "देना है"}: ${c.party} — ${rupees(c.amount)}, ${c.due_on}`);
+    } else if (c.type === "complaint" && all.round6 && c.text) {
+      const one = all.people.find((x) => x.id === c.person_id && x.active), dept = all.depts.find((x) => x.id === c.dept_id);
+      const to = one ? [{ person: one }] : dept ? deptPeople(all, dept.id).map((person) => ({ person, dept })) : [];
+      if (!to.length) { done.push(`⚠️ शिकायत दर्ज नहीं हुई — बताइए किसे दूँ: "${c.text.slice(0, 60)}"`); continue; }
+      const made = await giveWork(all, to, c.text.slice(0, 200), "", null, false, { customer: (c.customer ?? "").slice(0, 80), customer_phone: normPhone(c.phone ?? "") });
+      if (made.length) done.push(`✅ शिकायत दर्ज: ${c.customer || "ग्राहक"} — ${firstName(to[0].person.name)} को दी`);
+    } else if (c.type === "stock" && all.round6) {
+      const item = all.stock.find((x) => x.id === c.item_id);
+      if (item && await moveStock(all, item.id, Number(c.delta), null, "owner")) done.push(`✅ Stock: ${item.name} ${c.delta > 0 ? "+" : ""}${c.delta} → ${item.qty} ${item.unit}`);
+    } else if (c.type === "leave" && all.round6) {
+      const l = all.leaves.find((x) => x.person_id === c.person_id && x.status === "pending");
+      if (l && await decideLeave(all, l, c.approve !== false)) done.push(`✅ छुट्टी ${c.approve !== false ? "मंज़ूर" : "नामंज़ूर"}: ${all.people.find((x) => x.id === c.person_id)?.name ?? ""} (${spanHi(l)})`);
     } else if (c.type === "attendance" && ATT_HI[c.status]) {
       const p = all.people.find((x) => x.id === c.person_id);
       if (p && await markAtt(all, p, day, c.status, "owner")) done.push(`✅ हाज़िरी: ${p.name} — ${ATT_HI[c.status]}`);
@@ -455,6 +535,14 @@ export async function runOwner(ownerId: string, opts: { checkinNow?: boolean; re
       await tellOwner(all, "💰 लेन-देन की याद", `💰 *लेन-देन की याद*\n${due.slice(0, 10).map(line).join("\n")}`, urgent);
       await restAsService(`mgr_dues?id=in.(${due.map((d) => d.id).join(",")})`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ reminded_on: day }) });
     }
+  }
+
+  // A party that owes us: a polite reminder on the due day and every third day after, three in all — only for a due the owner ticked.
+  if (all.round6 && hour >= Math.max(10, all.settings.morning_hour) && hour < 19) for (const d of all.dues.filter((x) => partyReminderDue(x, day))) {
+    const ok = await sendTo(ownerId, d.phone ?? "", `🙏 नमस्ते ${d.party} जी,\nएक विनम्र याद: ${rupees(d.amount)} का भुगतान ${dayHi(d.due_on)} को होना था${d.note ? ` (${d.note})` : ""}।\nकृपया सुविधा अनुसार कर दें। हो चुका हो तो इस message को अनदेखा करें। धन्यवाद 🙏`);
+    if (!ok) continue;
+    d.party_nudges = (d.party_nudges ?? 0) + 1; d.party_reminded_on = day;
+    await restAsService(`mgr_dues?id=eq.${d.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ party_nudges: d.party_nudges, party_reminded_on: day }) });
   }
 
   // Last month's salary still to pay: told once, in the first days of the month (only people who were there last month).
@@ -545,6 +633,7 @@ export async function buildReport(all: All): Promise<string> {
     ...numberLines(all, day),
     ...crmLines(all),
     ...spendLines(all),
+    ...opsLines(all),
     ...(weekdayOf(day) === 0 ? scoreLines(all, day) : []),      // Sunday: the week's score
     ...deptLines(all, day),
     ...monthLines(all),
@@ -563,6 +652,18 @@ export async function buildReport(all: All): Promise<string> {
     if (tip && !r?.blocked) text += `\n\n👉 *कल पहले:* ${tip.slice(0, 300)}`;
   }
   return text.slice(0, 3500);
+}
+
+/** Open complaints, stock at its low mark and leave requests waiting for the owner. */
+function opsLines(all: All): string[] {
+  const out: string[] = [], now = Date.now();
+  const open = all.tasks.filter((t) => t.kind === "complaint" && (t.status === "open" || t.status === "stuck")).sort((a, b) => a.created_at.localeCompare(b.created_at));
+  if (open.length) out.push(`\n*🛠 खुली शिकायतें: ${open.length}*`, ...open.slice(0, 5).map((t) => `• ${t.customer || "ग्राहक"}: ${t.title} — ${firstName(all.people.find((p) => p.id === t.person_id)?.name ?? "")} · ${daysOpen(t.created_at, now)} दिन से`));
+  const low = all.stock.filter((x) => x.low_at > 0 && x.qty <= x.low_at);
+  if (low.length) out.push(`\n*📦 Stock कम*`, low.slice(0, 8).map((x) => `${x.name} ${x.qty} ${x.unit}`.trim()).join(" · "));
+  const wait = all.leaves.filter((l) => l.status === "pending");
+  if (wait.length) out.push(`\n*🌴 छुट्टी की अर्ज़ी — आपकी हाँ/ना बाकी*`, ...wait.slice(0, 6).map((l) => `• ${all.people.find((p) => p.id === l.person_id)?.name ?? ""}: ${spanHi(l)}`));
+  return out;
 }
 
 /** Each department's numbers: today, the month so far against the target, and who is behind. */
