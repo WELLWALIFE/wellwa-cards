@@ -12,12 +12,14 @@ import { useT } from "@/lib/poster-i18n";
 import { Toggle } from "@/components/poster/automations";
 import type { MgrCheckin, MgrDept, MgrDue, MgrDuty, MgrMoney, MgrPerson, MgrRole, MgrSettings, MgrTask, MgrUnit } from "@/lib/ai-manager";
 import { FREQ_EN, FREQ_HI, STD_DEPTS, stdDept } from "@/lib/ai-manager-depts";
+import { addDays, prevMonth, salaryLine, scoreLine, weekdayOf, type AttRow, type PayRow } from "@/lib/ai-manager-calc";
 
-type Data = { missing: boolean; settings: MgrSettings; units: MgrUnit[]; people: MgrPerson[]; tasks: MgrTask[]; checkins: MgrCheckin[]; reports: { day: string; text: string; sent: boolean }[]; alerts: { id: string; text: string; created_at: string }[]; money: MgrMoney[]; dues: MgrDue[]; round2: boolean; depts: MgrDept[]; roles: MgrRole[]; duties: MgrDuty[]; round3: boolean };
+type Data = { missing: boolean; settings: MgrSettings; units: MgrUnit[]; people: MgrPerson[]; tasks: MgrTask[]; checkins: MgrCheckin[]; reports: { day: string; text: string; sent: boolean }[]; alerts: { id: string; text: string; created_at: string }[]; money: MgrMoney[]; dues: MgrDue[]; round2: boolean; depts: MgrDept[]; roles: MgrRole[]; duties: MgrDuty[]; round3: boolean; att: AttRow[]; pay: PayRow[]; weekCheckins: { person_id: string; day: string; answered_at: string | null }[]; round4: boolean };
+const ATT = [["present", "Present", "हाज़िर"], ["half", "Half day", "आधा दिन"], ["leave", "Leave", "छुट्टी"], ["absent", "Absent", "गैरहाज़िर"]] as const;
 const chip = (on: boolean) => `rounded-full border px-3 py-1.5 text-xs font-semibold ${on ? "border-brand bg-brand text-white" : "border-border bg-surface2 text-ink"}`;
 const flip = (a: string[], id: string) => (a.includes(id) ? a.filter((x) => x !== id) : [...a, id]);
 const DAYS_HI = ["रविवार", "सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार"], DAYS_EN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const NO_PERSON = { id: "", name: "", phone: "", role: "", duties: "", unit_id: "", dept_ids: [] as string[] };
+const NO_PERSON = { id: "", name: "", phone: "", role: "", duties: "", unit_id: "", salary: "", week_off: 0, dept_ids: [] as string[] };
 const rs = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 const box = "w-full rounded-xl border border-border bg-bg px-3 py-2.5 text-sm outline-none focus:border-brand";
 const btn = "inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60";
@@ -43,11 +45,13 @@ export default function ManagerPage() {
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
-  const [task, setTask] = useState({ person_ids: [] as string[], dept_ids: [] as string[], everyone: false, title: "", details: "", due_at: "" });
+  const [task, setTask] = useState({ person_ids: [] as string[], dept_ids: [] as string[], everyone: false, need_photo: false, title: "", details: "", due_at: "" });
   const [person, setPerson] = useState(NO_PERSON);
   const [openUnit, setOpenUnit] = useState("");          // the company whose departments are open
   const [deptName, setDeptName] = useState("");
-  const [duty, setDuty] = useState({ target: "", title: "", freq: "daily", on_day: 1 });
+  const [duty, setDuty] = useState({ target: "", title: "", freq: "daily", on_day: 1, need_photo: false });
+  const [payMonth, setPayMonth] = useState("");          // "" = this month
+  const [pay, setPay] = useState({ person_id: "", kind: "advance", amount: "", note: "" });
   const [unit, setUnit] = useState({ name: "", about: "" });
   const [money, setMoney] = useState({ kind: "out", amount: "", unit_id: "", note: "" });
   const [due, setDue] = useState({ kind: "pay", party: "", amount: "", due_on: "", note: "" });
@@ -84,6 +88,11 @@ export default function ManagerPage() {
   const membersOf = (id: string) => d.people.filter((p) => d.roles.some((r) => r.dept_id === id && r.person_id === p.id));
   const missed = d.tasks.filter((t) => t.status === "missed");
   const active = d.people.filter((p) => p.active);
+  const today = new Date((now || 0) + 5.5 * 3600_000).toISOString().slice(0, 10), thisMonth = today.slice(0, 7), month = payMonth || thisMonth;
+  const attOf = (id: string) => d.att.find((a) => a.person_id === id && a.day === today)?.status ?? "";
+  const paidPeople = d.people.filter((p) => (p.salary ?? 0) > 0);
+  const sheet = paidPeople.map((p) => ({ p, s: salaryLine({ id: p.id, salary: p.salary ?? 0, week_off: p.week_off ?? 0 }, month, d.att, d.pay, st.paid_leaves ?? 1, today) }));
+  const scores = active.map((p) => ({ p, s: scoreLine(p.id, d.tasks, d.weekCheckins, d.att, addDays(today, -6), today, now) })).filter((x) => x.s.score !== null).sort((a, b) => (b.s.score ?? 0) - (a.s.score ?? 0));
   const done = d.tasks.filter((t) => t.status === "done");
   const answered = d.checkins.filter((c) => c.answered_at);
   const late = open.filter((t) => t.due_at && new Date(t.due_at).getTime() < now);
@@ -145,6 +154,7 @@ export default function ManagerPage() {
             )}
             <textarea value={task.title} onChange={(e) => setTask({ ...task, title: e.target.value })} required minLength={2} rows={3} placeholder={T("The work. One per line for several, e.g.\n5 demos this week\nCall old customers", "काम लिखें। कई काम हों तो हर लाइन में एक, जैसे:\nइस हफ़्ते 5 demo\nपुराने ग्राहकों को call")} className={box} />
             <input value={task.details} onChange={(e) => setTask({ ...task, details: e.target.value })} placeholder={T("Details (optional)", "Detail (ज़रूरी नहीं)")} className={box} />
+            {d.round4 && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={task.need_photo} onChange={(e) => setTask({ ...task, need_photo: e.target.checked })} />📷 {T("A photo is needed to finish it", "पूरा करने के लिए photo ज़रूरी")}</label>}
             <label className="text-xs text-muted">{T("By when", "कब तक")}<input type="datetime-local" value={task.due_at} onChange={(e) => setTask({ ...task, due_at: e.target.value })} className={`${box} mt-1`} /></label>
             <button disabled={busy === "task_add"} className={btn}>{busy === "task_add" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}{T("Give work", "काम भेजें")}</button>
           </form>
@@ -157,7 +167,7 @@ export default function ManagerPage() {
                 <li key={t.id} className="flex items-start gap-2 py-2.5">
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold">{t.title}</p>
-                    <p className="text-[11px] text-muted">{t.duty_id ? "🔁 " : ""}{personName(t.person_id)}{deptOf(t.dept_id) ? ` · ${deptOf(t.dept_id)!.name}` : ""}{t.due_at ? ` · ${when(t.due_at)}` : ""}{t.status === "stuck" ? T(" · stuck", " · अटका") : isLate ? T(" · late", " · देर") : ""}{t.sent_at ? "" : T(" · not sent yet", " · अभी भेजा नहीं")}</p>
+                    <p className="text-[11px] text-muted">{t.duty_id ? "🔁 " : ""}{t.need_photo ? "📷 " : ""}{personName(t.person_id)}{deptOf(t.dept_id) ? ` · ${deptOf(t.dept_id)!.name}` : ""}{t.due_at ? ` · ${when(t.due_at)}` : ""}{t.status === "stuck" ? T(" · stuck", " · अटका") : isLate ? T(" · late", " · देर") : ""}{t.sent_at ? "" : T(" · not sent yet", " · अभी भेजा नहीं")}</p>
                     {t.note && <p className="text-[11px] text-ink">“{t.note}”</p>}
                   </div>
                   <button onClick={() => void act("task_edit", { id: t.id, status: "done" })} aria-label={T("Mark done", "हो गया")} className="rounded-lg p-1.5 text-good hover:bg-surface2"><Check className="h-4 w-4" /></button>
@@ -168,7 +178,7 @@ export default function ManagerPage() {
           </ul>
         )}
         {missed.length > 0 && <p className="mt-2 text-xs text-red-600">❌ {T(`${missed.length} fixed work missed in the last 7 days`, `पिछले 7 दिन में ${missed.length} तय काम छूटे`)}: {[...new Set(missed.map((t) => personName(t.person_id)))].join(", ")}</p>}
-        {done.length > 0 && <p className="mt-2 text-xs text-muted">✅ {T(`${done.length} done in the last 3 days`, `पिछले 3 दिन में ${done.length} काम पूरे`)}</p>}
+        {done.length > 0 && <p className="mt-2 text-xs text-muted">✅ {T(`${done.length} done in the last 7 days`, `पिछले 7 दिन में ${done.length} काम पूरे`)}</p>}
       </Card>
 
       {/* Today's answers */}
@@ -237,6 +247,66 @@ export default function ManagerPage() {
         </Card>
       )}
 
+      {/* Attendance today */}
+      {d.round4 && active.length > 0 && (
+        <Card title={T("Attendance today", "आज की हाज़िरी")} sub={T("People mark it themselves on WhatsApp in the morning. Tap to mark or correct; tap the same again to clear.", "लोग सुबह WhatsApp पर खुद लगाते हैं। आप दबाकर लगा या ठीक कर सकते हैं; वही दोबारा दबाने से हट जाएगी।")}>
+          <ul className="divide-y divide-border">
+            {active.map((p) => {
+              const cur = attOf(p.id), off = weekdayOf(today) === (p.week_off ?? 0);
+              return (
+                <li key={p.id} className="flex flex-wrap items-center gap-2 py-2">
+                  <p className="min-w-0 flex-1 text-sm font-semibold">{p.name}{off && <span className="text-[11px] font-normal text-muted"> · {T("weekly day off", "साप्ताहिक छुट्टी")}</span>}</p>
+                  <div className="flex flex-wrap gap-1">{ATT.map(([k, en, h]) => <button type="button" key={k} disabled={busy === "att_set"} aria-pressed={cur === k} onClick={() => void act("att_set", { person_id: p.id, status: cur === k ? "" : k })} className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${cur === k ? (k === "present" ? "border-green-600 bg-green-600 text-white" : k === "absent" ? "border-red-600 bg-red-600 text-white" : "border-amber-500 bg-amber-500 text-white") : "border-border bg-surface2"}`}>{hi ? h : en}</button>)}</div>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      )}
+
+      {/* Salary sheet */}
+      {d.round4 && d.people.length > 0 && (
+        <Card title={T("Salary", "Salary")} sub={T("Cut = absent days + half of each half day + leave beyond the paid leave, at salary ÷ days in the month. Days nobody marked are not cut.", "कटौती = गैरहाज़िर दिन + आधे दिन का आधा + तय छुट्टी से ज़्यादा छुट्टी, salary ÷ महीने के दिन के हिसाब से। जिस दिन हाज़िरी नहीं लगी, वह नहीं कटता।")}>
+          <div className="mb-3 flex gap-1.5">{[thisMonth, prevMonth(thisMonth)].map((m) => <button type="button" key={m} onClick={() => setPayMonth(m === thisMonth ? "" : m)} className={chip(month === m)}>{m === thisMonth ? T(`This month (${m})`, `इस महीने (${m})`) : T(`Last month (${m})`, `पिछला महीना (${m})`)}</button>)}</div>
+          {sheet.length === 0 ? <p className="text-sm text-muted">{T("Fill each person's monthly salary in People (the pencil).", "'लोग' में पेंसिल दबाकर हर आदमी की महीने की salary भरें।")}</p> : (
+            <ul className="divide-y divide-border">
+              {sheet.map(({ p, s }) => (
+                <li key={p.id} className="py-2.5">
+                  <div className="flex items-baseline justify-between gap-2"><p className="text-sm font-semibold">{p.name}</p><p className="text-sm font-bold">{T("To pay", "देना बाकी")}: {rs(s.balance)}</p></div>
+                  <p className="text-[11px] text-muted">{T(`Present ${s.present} · half ${s.half} · leave ${s.leave} · absent ${s.absent} · not marked ${s.unmarked}`, `हाज़िर ${s.present} · आधा ${s.half} · छुट्टी ${s.leave} · गैरहाज़िर ${s.absent} · नहीं लगी ${s.unmarked}`)}</p>
+                  <p className="text-[11px] text-muted">{T("Salary", "Salary")} {rs(p.salary ?? 0)}{s.cut ? ` − ${T("cut", "कटौती")} ${rs(s.cut)}` : ""}{s.advance ? ` − advance ${rs(s.advance)}` : ""}{s.paid ? ` − ${T("paid", "दिया")} ${rs(s.paid)}` : ""}</p>
+                </li>
+              ))}
+              <li className="flex items-baseline justify-between py-2.5 text-sm font-bold"><span>{T("Total to pay", "कुल देना बाकी")}</span><span>{rs(sheet.reduce((a, x) => a + x.s.balance, 0))}</span></li>
+            </ul>
+          )}
+          {d.pay.filter((x) => x.month === month).length > 0 && (
+            <ul className="mt-2 space-y-1">{d.pay.filter((x) => x.month === month).map((x) => <li key={x.id} className="flex items-center gap-2 rounded-lg bg-surface2 px-2.5 py-1.5 text-xs"><span className="min-w-0 flex-1">{x.day} · {personName(x.person_id)} · {x.kind === "advance" ? "Advance" : T("Salary paid", "Salary दी")} {rs(x.amount)}{x.note ? ` · ${x.note}` : ""}</span><button onClick={() => { if (confirm(T("Remove this entry?", "यह entry हटाएँ?"))) void act("pay_del", { id: x.id }); }} aria-label={T("Delete", "हटाएँ")} className="rounded p-1 text-muted hover:bg-surface"><Trash2 className="h-3.5 w-3.5" /></button></li>)}</ul>
+          )}
+          <form onSubmit={(e) => { e.preventDefault(); void act("pay_add", { ...pay, amount: Number(pay.amount), month }, T("Added. It is in the money list too.", "जोड़ दिया। पैसे के हिसाब में भी आ गया।")).then((ok) => ok && setPay({ ...pay, amount: "", note: "" })); }} className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-[2fr_auto_1fr_2fr_auto]">
+            <select value={pay.person_id} onChange={(e) => setPay({ ...pay, person_id: e.target.value })} required className={box}><option value="">{T("Who", "किसे")}</option>{d.people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+            <select value={pay.kind} onChange={(e) => setPay({ ...pay, kind: e.target.value })} className={box}><option value="advance">Advance</option><option value="salary">{T("Salary paid", "Salary दी")}</option></select>
+            <input value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} required inputMode="decimal" placeholder="₹" className={box} />
+            <input value={pay.note} onChange={(e) => setPay({ ...pay, note: e.target.value })} placeholder={T("Note", "Note")} className={box} />
+            <button disabled={busy === "pay_add"} className={`${btn} col-span-2 sm:col-span-1`}><Plus className="h-4 w-4" />{T("Add", "जोड़ें")}</button>
+          </form>
+        </Card>
+      )}
+
+      {/* The week's score */}
+      {d.round4 && scores.length > 0 && (
+        <Card title={T("This week's score (out of 100)", "इस हफ़्ते का score (100 में से)")} sub={T("Last 7 days: work 50, answering the evening question 30, attendance 20. Sent to you with Sunday's report.", "पिछले 7 दिन: काम 50, शाम के सवाल का जवाब 30, हाज़िरी 20। रविवार की report के साथ आपको भेजा जाता है।")}>
+          <ul className="divide-y divide-border">
+            {scores.map(({ p, s }) => (
+              <li key={p.id} className="flex items-center gap-3 py-2">
+                <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-sm font-bold text-white ${(s.score ?? 0) >= 75 ? "bg-green-600" : (s.score ?? 0) >= 50 ? "bg-amber-500" : "bg-red-600"}`}>{s.score}</span>
+                <div className="min-w-0 flex-1"><p className="text-sm font-semibold">{p.name}</p><p className="text-[11px] text-muted">{[s.work !== null && `${T("work", "काम")} ${s.work}%`, s.reply !== null && `${T("answers", "जवाब")} ${s.reply}%`, s.attendance !== null && `${T("attendance", "हाज़िरी")} ${s.attendance}%`].filter(Boolean).join(" · ")}</p></div>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
       {/* People */}
       <Card title={T("People", "लोग")} sub={T("Everyone the AI follows up with. They only need WhatsApp — no app.", "जिनसे AI follow-up करेगा। उन्हें बस WhatsApp चाहिए, कोई app नहीं।")}>
         {d.people.length > 0 && (
@@ -249,7 +319,7 @@ export default function ManagerPage() {
                   {deptsOfPerson(p.id).length > 0 && <p className="mt-0.5 flex flex-wrap gap-1">{deptsOfPerson(p.id).map((x) => <span key={x.id} className="rounded-full bg-surface2 px-2 py-0.5 text-[10px] font-semibold">{deptLabel(x)}{x.head_id === p.id ? " ★" : ""}</span>)}</p>}
                   {p.duties && <p className="text-[11px] text-muted">{p.duties}</p>}
                 </div>
-                <button onClick={() => { setPerson({ id: p.id, name: p.name, phone: p.phone.replace(/^\+91/, ""), role: p.role, duties: p.duties, unit_id: p.unit_id ?? "", dept_ids: deptsOfPerson(p.id).map((x) => x.id) }); document.getElementById("mgr-person-form")?.scrollIntoView({ behavior: "smooth", block: "center" }); }} aria-label={T("Edit", "बदलें")} className="rounded-lg p-1.5 text-muted hover:bg-surface2"><Pencil className="h-3.5 w-3.5" /></button>
+                <button onClick={() => { setPerson({ id: p.id, name: p.name, phone: p.phone.replace(/^\+91/, ""), role: p.role, duties: p.duties, unit_id: p.unit_id ?? "", salary: p.salary ? String(p.salary) : "", week_off: p.week_off ?? 0, dept_ids: deptsOfPerson(p.id).map((x) => x.id) }); document.getElementById("mgr-person-form")?.scrollIntoView({ behavior: "smooth", block: "center" }); }} aria-label={T("Edit", "बदलें")} className="rounded-lg p-1.5 text-muted hover:bg-surface2"><Pencil className="h-3.5 w-3.5" /></button>
                 <button onClick={() => void act("person_edit", { ...p, active: !p.active })} className="rounded-lg px-2 py-1 text-[11px] font-semibold text-muted hover:bg-surface2">{p.active ? T("Pause", "रोकें") : T("Resume", "चालू")}</button>
                 <button onClick={() => { if (confirm(T(`Remove ${p.name}? Their work is removed too.`, `${p.name} को हटाएँ? उनके काम भी हट जाएँगे।`))) void act("person_del", { id: p.id }); }} aria-label={T("Remove", "हटाएँ")} className="rounded-lg p-1.5 text-muted hover:bg-surface2"><Trash2 className="h-4 w-4" /></button>
               </li>
@@ -261,6 +331,8 @@ export default function ManagerPage() {
           <input value={person.name} onChange={(e) => setPerson({ ...person, name: e.target.value })} required minLength={2} placeholder={T("Name", "नाम")} className={box} />
           <input value={person.phone} onChange={(e) => setPerson({ ...person, phone: e.target.value })} required inputMode="tel" placeholder={T("WhatsApp number", "WhatsApp नंबर")} className={box} />
           <input value={person.role} onChange={(e) => setPerson({ ...person, role: e.target.value })} placeholder={T("Post, e.g. Plant manager", "पद, जैसे: Plant manager")} className={box} />
+          {d.round4 && <input value={person.salary} onChange={(e) => setPerson({ ...person, salary: e.target.value })} inputMode="numeric" placeholder={T("Monthly salary ₹ (optional)", "महीने की salary ₹ (ज़रूरी नहीं)")} className={box} />}
+          {d.round4 && <select value={person.week_off} onChange={(e) => setPerson({ ...person, week_off: Number(e.target.value) })} aria-label={T("Weekly day off", "साप्ताहिक छुट्टी")} className={box}>{(hi ? DAYS_HI : DAYS_EN).map((n, i) => <option key={n} value={i}>{T(`Day off: ${n}`, `छुट्टी का दिन: ${n}`)}</option>)}<option value={7}>{T("No weekly day off", "कोई साप्ताहिक छुट्टी नहीं")}</option></select>}
           <select value={person.unit_id} onChange={(e) => setPerson({ ...person, unit_id: e.target.value })} className={box}>
             <option value="">{T("Main company (optional)", "मुख्य कंपनी (ज़रूरी नहीं)")}</option>
             {d.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
@@ -347,7 +419,7 @@ export default function ManagerPage() {
               {d.duties.map((x) => (
                 <li key={x.id} className={`flex items-center gap-2 py-2 ${x.active ? "" : "opacity-50"}`}>
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold">{x.title}</p>
+                    <p className="text-sm font-semibold">{x.need_photo ? "📷 " : ""}{x.title}</p>
                     <p className="text-[11px] text-muted">{x.dept_id ? (deptOf(x.dept_id) ? deptLabel(deptOf(x.dept_id)!) : "—") : personName(x.person_id)} · {hi ? FREQ_HI[x.freq] : FREQ_EN[x.freq]}{x.freq === "weekly" ? ` · ${(hi ? DAYS_HI : DAYS_EN)[x.on_day ?? 1]}` : x.freq === "monthly" ? T(` · on the ${x.on_day ?? 1}`, ` · ${x.on_day ?? 1} तारीख़`) : ""}</p>
                   </div>
                   <button onClick={() => void act("duty_edit", { id: x.id, active: !x.active })} className="rounded-lg px-2 py-1 text-[11px] font-semibold text-muted hover:bg-surface2">{x.active ? T("Pause", "रोकें") : T("Resume", "चालू")}</button>
@@ -356,7 +428,7 @@ export default function ManagerPage() {
               ))}
             </ul>
           )}
-          <form onSubmit={(e) => { e.preventDefault(); const [k, id] = duty.target.split(":"); void act("duty_add", { [k === "p" ? "person_id" : "dept_id"]: id, title: duty.title, freq: duty.freq, on_day: duty.on_day }, T("Added.", "जोड़ दिया।")).then((ok) => ok && setDuty({ ...duty, title: "" })); }} className="grid gap-2 sm:grid-cols-2">
+          <form onSubmit={(e) => { e.preventDefault(); const [k, id] = duty.target.split(":"); void act("duty_add", { [k === "p" ? "person_id" : "dept_id"]: id, title: duty.title, freq: duty.freq, on_day: duty.on_day, need_photo: duty.need_photo }, T("Added.", "जोड़ दिया।")).then((ok) => ok && setDuty({ ...duty, title: "" })); }} className="grid gap-2 sm:grid-cols-2">
             <select value={duty.target} onChange={(e) => setDuty({ ...duty, target: e.target.value })} required className={box}>
               <option value="">{T("Whose work?", "किसका काम?")}</option>
               {d.depts.length > 0 && <optgroup label={T("Departments", "Department")}>{d.depts.map((x) => <option key={x.id} value={`d:${x.id}`}>{deptLabel(x)}</option>)}</optgroup>}
@@ -368,6 +440,7 @@ export default function ManagerPage() {
               {duty.freq === "monthly" && <select value={duty.on_day} onChange={(e) => setDuty({ ...duty, on_day: Number(e.target.value) })} aria-label={T("Date", "तारीख़")} className={box}>{Array.from({ length: 28 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{T(`On the ${n}`, `${n} तारीख़`)}</option>)}</select>}
             </div>
             <input value={duty.title} onChange={(e) => setDuty({ ...duty, title: e.target.value })} required minLength={2} placeholder={T("The work, e.g. Send today's plant reading", "काम, जैसे: Plant की आज की reading भेजें")} className={`${box} sm:col-span-2`} />
+            {d.round4 && <label className="flex items-center gap-2 text-xs sm:col-span-2"><input type="checkbox" checked={duty.need_photo} onChange={(e) => setDuty({ ...duty, need_photo: e.target.checked })} />📷 {T("A photo is needed each time", "हर बार photo ज़रूरी")}</label>}
             <button disabled={busy === "duty_add"} className={`${btn} sm:col-span-2`}><Plus className="h-4 w-4" />{T("Add fixed work", "तय काम जोड़ें")}</button>
           </form>
         </Card>
@@ -380,6 +453,8 @@ export default function ManagerPage() {
           <label className="text-xs text-muted">{T("Ask everyone at", "सबसे पूछने का समय")}<select value={st.checkin_hour} onChange={(e) => setSt({ ...st, checkin_hour: Number(e.target.value) })} className={`${box} mt-1`}>{hours.map((h) => <option key={h} value={h}>{hourLabel(h)}</option>)}</select></label>
           <label className="text-xs text-muted">{T("Your report at", "आपकी report का समय")}<select value={st.report_hour} onChange={(e) => setSt({ ...st, report_hour: Number(e.target.value) })} className={`${box} mt-1`}>{hours.map((h) => <option key={h} value={h}>{hourLabel(h)}</option>)}</select></label>
           <label className="text-xs text-muted">{T("Your own WhatsApp number (report and alerts)", "आपका अपना WhatsApp नंबर (report और alert)")}<input value={st.owner_phone} onChange={(e) => setSt({ ...st, owner_phone: e.target.value })} inputMode="tel" placeholder="98XXXXXXXX" className={`${box} mt-1`} /></label>
+          {d.round4 && <label className="text-xs text-muted">{T("Paid leave days a month (not cut from salary)", "महीने में कितनी छुट्टी पर salary नहीं कटेगी")}<input type="number" min={0} max={10} value={st.paid_leaves ?? 1} onChange={(e) => setSt({ ...st, paid_leaves: Number(e.target.value) })} className={`${box} mt-1`} /></label>}
+          {d.round4 && <label className="flex items-center gap-2 self-end pb-2.5 text-xs"><input type="checkbox" checked={st.attendance !== false} onChange={(e) => setSt({ ...st, attendance: e.target.checked })} />{T("Ask everyone for attendance each morning", "हर सुबह सबसे हाज़िरी पूछें")}</label>}
           <label className="text-xs text-muted">{T("Tell me at once about money above ₹", "इससे ऊपर के पैसे की बात तुरंत बताएँ ₹")}<input type="number" min={0} value={st.approval_limit} onChange={(e) => setSt({ ...st, approval_limit: Number(e.target.value) })} className={`${box} mt-1`} /></label>
         </div>
         {d.round2 && <p className="mt-2 rounded-xl bg-surface2 p-2.5 text-xs">{T("Give orders on WhatsApp: from your own number above, write or speak to your business WhatsApp number — \"Tell Nitin 5 demos by tomorrow evening\", \"3000 spent at the plant\", \"Pay Sharma 50000 on the 20th\", \"send report\". Done within 15 minutes, with a confirmation.", "WhatsApp से हुक्म दें: ऊपर वाले अपने नंबर से अपने business WhatsApp नंबर पर लिखें या बोलें — \"नितिन को बोलो कल शाम तक 5 demo\", \"Plant में 3000 खर्च\", \"शर्मा जी को 20 तारीख को 50000 देना है\", \"report भेजो\"। 15 मिनट के अंदर हो जाएगा, और जवाब आएगा।")}</p>}

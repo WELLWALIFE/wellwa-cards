@@ -3,12 +3,13 @@
 //   POST { action, ... }                  → settings | unit_add | unit_del | person_add | person_edit | person_del |
 //                                           task_add | task_edit | task_del | money_add | money_del | due_add | due_paid |
 //                                           due_del | checkin_now | report_now | dept_add | dept_edit | dept_del |
-//                                           duty_add | duty_std | duty_edit | duty_del
+//                                           duty_add | duty_std | duty_edit | duty_del | att_set | pay_add | pay_del
 //   Work (task_add) goes to people (person_ids) and / or departments (dept_ids: the head, or everyone with everyone:true); several
 //   lines in title = several pieces of work. A person sits in any number of departments (person_add / person_edit: dept_ids).
 import { NextResponse } from "next/server";
 import { userFromRequest, restAsService } from "@/lib/poster-server";
-import { deptPeople, giveWork, istNow, loadAll, normPhone, runOwner, sendTask, type MgrDept, type MgrPerson } from "@/lib/ai-manager";
+import { addPay, deptPeople, giveWork, istNow, loadAll, markAtt, normPhone, runOwner, sendTask, type MgrDept, type MgrPerson } from "@/lib/ai-manager";
+import { prevMonth, type AttStatus } from "@/lib/ai-manager-calc";
 import { stdDept } from "@/lib/ai-manager-depts";
 
 const S = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
@@ -39,6 +40,7 @@ export async function POST(request: Request) {
         const phone = S(b.owner_phone, 20) ? normPhone(S(b.owner_phone, 20)) : "";
         if (S(b.owner_phone, 20) && !phone) return bad("Enter your WhatsApp number (10 digits).");
         await write("mgr_settings?on_conflict=owner_id", "POST", { owner_id: me.id, enabled: b.enabled === true, checkin_hour: hour(b.checkin_hour, 19), report_hour: hour(b.report_hour, 21), ...(b.morning_hour !== undefined ? { morning_hour: hour(b.morning_hour, 9) } : {}),
+          ...(b.attendance !== undefined ? { attendance: b.attendance !== false, paid_leaves: Math.max(0, Math.min(10, Math.round(Number(b.paid_leaves) || 0))) } : {}),
           approval_limit: Math.max(0, Math.min(10_000_000, Math.round(Number(b.approval_limit) || 10000))), owner_phone: phone, lang: b.lang === "en" ? "en" : "hi", updated_at: new Date().toISOString() });
         break;
       }
@@ -53,7 +55,9 @@ export async function POST(request: Request) {
         const name = S(b.name, 80), phone = normPhone(S(b.phone, 20));
         if (name.length < 2) return bad("Type the name.");
         if (!phone) return bad("Enter their WhatsApp number (10 digits).");
-        const row = { name, phone, role: S(b.role, 60), duties: S(b.duties, 500), unit_id: isId(b.unit_id) ? b.unit_id : null, checkin: b.checkin !== false, active: b.active !== false };
+        const row = { name, phone, role: S(b.role, 60), duties: S(b.duties, 500), unit_id: isId(b.unit_id) ? b.unit_id : null, checkin: b.checkin !== false, active: b.active !== false,
+          ...(b.salary !== undefined ? { salary: Math.max(0, Math.min(10_000_000, Math.round(Number(b.salary) || 0))) } : {}),
+          ...(b.week_off !== undefined ? { week_off: Number(b.week_off) >= 0 && Number(b.week_off) <= 7 ? Math.round(Number(b.week_off)) : 0 } : {}) };
         let pid = isId(b.id) ? b.id : "";
         const all = Array.isArray(b.dept_ids) ? await loadAll(me.id) : null;
         const depts = all ? [...new Set((b.dept_ids as unknown[]).filter(isId))].map((id) => all.depts.find((x) => x.id === id)).filter((x): x is MgrDept => !!x).slice(0, 40) : [];
@@ -86,7 +90,7 @@ export async function POST(request: Request) {
         if (!to.length) return bad(empty.length ? `${empty.join(", ")}: no one is in this department yet. Add people to it first.` : "Pick who will do it.");
         if (to.length * titles.length > 80) return bad("Too many at once. Give it in two parts.");
         let sent = 0, made = 0;
-        for (const title of titles) for (const t of await giveWork(all, to, title, S(b.details, 1000), dueAt)) { made += 1; if (await sendTask(all, t)) sent += 1; }
+        for (const title of titles) for (const t of await giveWork(all, to, title, S(b.details, 1000), dueAt, b.need_photo === true)) { made += 1; if (await sendTask(all, t)) sent += 1; }
         if (!made) return bad("Could not save. Try again.", 502);
         return NextResponse.json({ ok: true, sent: sent > 0, made, sentCount: sent, empty });
       }
@@ -141,7 +145,7 @@ export async function POST(request: Request) {
         if (target.dept_id ? !all.depts.some((x) => x.id === target.dept_id) : !all.people.some((x) => x.id === target.person_id)) return bad("Pick the department or the person.");
         const freq = b.freq === "weekly" || b.freq === "monthly" ? b.freq : "daily", n = Math.round(Number(b.on_day));
         const on_day = freq === "weekly" ? (n >= 0 && n <= 6 ? n : 1) : freq === "monthly" ? (n >= 1 && n <= 28 ? n : 1) : null;
-        await write("mgr_duties", "POST", { owner_id: me.id, ...target, title, freq, on_day });
+        await write("mgr_duties", "POST", { owner_id: me.id, ...target, title, freq, on_day, ...(b.need_photo === true ? { need_photo: true } : {}) });
         break;
       }
       case "duty_std": {
@@ -156,6 +160,31 @@ export async function POST(request: Request) {
       }
       case "duty_edit": if (!isId(b.id)) return bad("Not found."); await write(`mgr_duties?id=eq.${b.id}&${own}`, "PATCH", { active: b.active !== false }); break;
       case "duty_del": if (!isId(b.id)) return bad("Not found."); await write(`mgr_duties?id=eq.${b.id}&${own}`, "DELETE"); break;
+      case "att_set": {
+        // One person's mark for a day (today when none is given); status "" takes the mark away.
+        if (!isId(b.person_id)) return bad("Not found.");
+        const today = istNow().day, day = /^\d{4}-\d{2}-\d{2}$/.test(S(b.day, 10)) && S(b.day, 10) <= today ? S(b.day, 10) : today;
+        const all = await loadAll(me.id);
+        const p = all.people.find((x) => x.id === b.person_id); if (!p) return bad("Not found.");
+        if (b.status === "present" || b.status === "half" || b.status === "leave" || b.status === "absent") { if (!(await markAtt(all, p, day, b.status as AttStatus, "owner"))) return bad("Could not save. Try again.", 502); }
+        else await write(`mgr_attendance?person_id=eq.${p.id}&day=eq.${day}&${own}`, "DELETE");
+        break;
+      }
+      case "pay_add": {
+        const amount = Math.round(Number(b.amount) * 100) / 100; if (!(amount > 0)) return bad("Enter the amount.");
+        if (!isId(b.person_id)) return bad("Pick the person.");
+        const all = await loadAll(me.id);
+        const p = all.people.find((x) => x.id === b.person_id); if (!p) return bad("Pick the person.");
+        const now = istNow().day.slice(0, 7), month = S(b.month, 7) === prevMonth(now) ? prevMonth(now) : now;
+        if (!(await addPay(all, p, b.kind === "salary" ? "salary" : "advance", amount, month, S(b.note, 200)))) return bad("Could not save. Try again.", 502);
+        break;
+      }
+      case "pay_del": {
+        if (!isId(b.id)) return bad("Not found.");
+        const row = (await write(`mgr_pay?id=eq.${b.id}&${own}`, "DELETE")) as { money_id?: string | null } | null;
+        if (row?.money_id) await write(`mgr_money?id=eq.${row.money_id}&${own}`, "DELETE");     // its line in the money ledger too
+        break;
+      }
       case "checkin_now": return NextResponse.json({ ok: true, stats: await runOwner(me.id, { checkinNow: true }) });
       case "report_now": return NextResponse.json({ ok: true, stats: await runOwner(me.id, { reportNow: true }) });
       default: return bad("Unknown action.");

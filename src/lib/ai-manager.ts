@@ -8,20 +8,21 @@ import { bridge } from "@/lib/crm-server";
 import { serviceExpiry } from "@/lib/single-services-server";
 import { geminiComplete } from "@/lib/gemini";
 import { notify } from "@/lib/notify";
+import { addDays, prevMonth, salaryLine, scoreLine, weekdayOf, type AttRow, type AttStatus, type PayRow } from "@/lib/ai-manager-calc";
 
-export type MgrSettings = { owner_id: string; enabled: boolean; checkin_hour: number; report_hour: number; approval_limit: number; owner_phone: string; lang: string; morning_hour: number; cmd_read_until: string | null };
+export type MgrSettings = { owner_id: string; enabled: boolean; checkin_hour: number; report_hour: number; approval_limit: number; owner_phone: string; lang: string; morning_hour: number; cmd_read_until: string | null; attendance: boolean; paid_leaves: number; salary_month: string | null };
 export type MgrUnit = { id: string; owner_id: string; name: string; about: string };
-export type MgrPerson = { id: string; owner_id: string; unit_id: string | null; name: string; phone: string; role: string; duties: string; checkin: boolean; active: boolean; read_until: string | null; morning_day?: string | null };
+export type MgrPerson = { id: string; owner_id: string; unit_id: string | null; name: string; phone: string; role: string; duties: string; checkin: boolean; active: boolean; read_until: string | null; morning_day?: string | null; salary?: number; week_off?: number; created_at?: string };
 export type MgrMoney = { id: string; unit_id: string | null; person_id: string | null; day: string; kind: "in" | "out"; amount: number; note: string; source: string };
 export type MgrDue = { id: string; kind: "pay" | "receive"; party: string; amount: number; due_on: string; note: string; reminded_on: string | null; paid_at: string | null };
-export type MgrTask = { id: string; owner_id: string; person_id: string | null; unit_id: string | null; title: string; details: string; due_at: string | null; status: "open" | "done" | "stuck" | "missed"; dept_id?: string | null; duty_id?: string | null; day?: string | null; note: string; sent_at: string | null; nudges: number; nudged_at: string | null; done_at: string | null; created_at: string };
+export type MgrTask = { id: string; owner_id: string; person_id: string | null; unit_id: string | null; title: string; details: string; due_at: string | null; status: "open" | "done" | "stuck" | "missed"; dept_id?: string | null; duty_id?: string | null; day?: string | null; need_photo?: boolean; note: string; sent_at: string | null; nudges: number; nudged_at: string | null; done_at: string | null; created_at: string };
 export type MgrDept = { id: string; unit_id: string; name: string; kind: string; head_id: string | null };
 export type MgrRole = { id: string; person_id: string; dept_id: string };
-export type MgrDuty = { id: string; dept_id: string | null; person_id: string | null; title: string; freq: "daily" | "weekly" | "monthly"; on_day: number | null; active: boolean };
+export type MgrDuty = { id: string; dept_id: string | null; person_id: string | null; title: string; freq: "daily" | "weekly" | "monthly"; on_day: number | null; active: boolean; need_photo?: boolean };
 export type MgrCheckin = { id: string; person_id: string; day: string; asked_at: string; nudged_at: string | null; answered_at: string | null; answer: string; summary: Summary };
 export type Summary = { line?: string; sales?: string; money_in?: number | null; spent?: number | null; stuck?: string; tomorrow?: string; urgent?: string };
 
-export const DEFAULTS: Omit<MgrSettings, "owner_id"> = { enabled: false, checkin_hour: 19, report_hour: 21, approval_limit: 10000, owner_phone: "", lang: "hi", morning_hour: 9, cmd_read_until: null };
+export const DEFAULTS: Omit<MgrSettings, "owner_id"> = { enabled: false, checkin_hour: 19, report_hour: 21, approval_limit: 10000, owner_phone: "", lang: "hi", morning_hour: 9, cmd_read_until: null, attendance: true, paid_leaves: 1, salary_month: null };
 const enc = encodeURIComponent;
 const list = <T,>(r: { data: T[] | null }): T[] => (Array.isArray(r.data) ? r.data : []);
 const HOUR = 3600_000;
@@ -43,11 +44,11 @@ const rupees = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 export async function loadAll(ownerId: string) {
   const own = `owner_id=eq.${ownerId}`;
   const { day } = istNow();
-  const [s, u, p, t, c, r, a, m, du, dp, ro, dy] = await Promise.all([
+  const [s, u, p, t, c, r, a, m, du, dp, ro, dy, at, py, wc] = await Promise.all([
     restAsService<MgrSettings[]>(`mgr_settings?${own}&limit=1`),
     restAsService<MgrUnit[]>(`mgr_units?${own}&order=created_at.asc`),
     restAsService<MgrPerson[]>(`mgr_people?${own}&order=created_at.asc`),
-    restAsService<MgrTask[]>(`mgr_tasks?${own}&or=(status.in.(open,stuck),done_at.gte.${new Date(Date.now() - 3 * 86_400_000).toISOString()},and(status.eq.missed,day.gte.${istNow(Date.now() - 7 * 86_400_000).day}))&order=created_at.desc&limit=800`),
+    restAsService<MgrTask[]>(`mgr_tasks?${own}&or=(status.in.(open,stuck),done_at.gte.${new Date(Date.now() - 7 * 86_400_000).toISOString()},and(status.eq.missed,day.gte.${istNow(Date.now() - 7 * 86_400_000).day}))&order=created_at.desc&limit=800`),
     restAsService<MgrCheckin[]>(`mgr_checkins?${own}&day=eq.${day}`),
     restAsService<{ day: string; text: string; sent: boolean; created_at: string }[]>(`mgr_reports?${own}&order=day.desc&limit=7&select=day,text,sent,created_at`),
     restAsService<{ id: string; person_id: string | null; text: string; created_at: string }[]>(`mgr_alerts?${own}&order=created_at.desc&limit=20`),
@@ -58,12 +59,39 @@ export async function loadAll(ownerId: string) {
     restAsService<MgrDept[]>(`mgr_depts?${own}&order=created_at.asc&limit=500`),
     restAsService<MgrRole[]>(`mgr_roles?${own}&limit=2000`),
     restAsService<MgrDuty[]>(`mgr_duties?${own}&order=created_at.asc&limit=500`),
+    // Attendance and salary money since the start of last month, and the week's evening questions for the score (migration 0109).
+    restAsService<AttRow[]>(`mgr_attendance?${own}&day=gte.${prevMonth(day.slice(0, 7))}-01&select=person_id,day,status,source&limit=5000`),
+    restAsService<PayRow[]>(`mgr_pay?${own}&month=gte.${prevMonth(day.slice(0, 7))}&order=created_at.desc&limit=2000`),
+    restAsService<{ person_id: string; day: string; answered_at: string | null }[]>(`mgr_checkins?${own}&day=gte.${addDays(day, -6)}&select=person_id,day,answered_at&limit=2000`),
   ]);
   // Before migration 0106 runs every read fails: the screen says so instead of looking empty.
   const missing = !s.ok && /does not exist|relation|schema cache/i.test(s.text);
-  return { missing, settings: { ...DEFAULTS, ...(list(s)[0] ?? {}), owner_id: ownerId } as MgrSettings, units: list(u), people: list(p), tasks: list(t), checkins: list(c), reports: list(r), alerts: list(a), money: list(m).map((x) => ({ ...x, amount: Number(x.amount) })), dues: list(du).map((x) => ({ ...x, amount: Number(x.amount) })), round2: m.ok && du.ok, depts: list(dp), roles: list(ro), duties: list(dy), round3: dp.ok && ro.ok && dy.ok };
+  return { missing, settings: { ...DEFAULTS, ...(list(s)[0] ?? {}), owner_id: ownerId } as MgrSettings, units: list(u), people: list(p).map((x) => ({ ...x, salary: Number(x.salary ?? 0), week_off: x.week_off ?? 0 })), tasks: list(t), checkins: list(c), reports: list(r), alerts: list(a), money: list(m).map((x) => ({ ...x, amount: Number(x.amount) })), dues: list(du).map((x) => ({ ...x, amount: Number(x.amount) })), round2: m.ok && du.ok, depts: list(dp), roles: list(ro), duties: list(dy), round3: dp.ok && ro.ok && dy.ok, att: list(at), pay: list(py).map((x) => ({ ...x, amount: Number(x.amount) })), weekCheckins: list(wc), round4: at.ok && py.ok };
 }
 type All = Awaited<ReturnType<typeof loadAll>>;
+
+/* ---------------- attendance and pay ---------------- */
+const attOf = (all: All, personId: string, day: string) => all.att.find((a) => a.person_id === personId && a.day === day);
+/** Their weekly day off, or marked on leave / absent today: no morning message, no fixed work, no evening question. */
+const away = (all: All, p: MgrPerson, day: string) => weekdayOf(day) === (p.week_off ?? 0) || ["leave", "absent"].includes(attOf(all, p.id, day)?.status ?? "");
+/** One mark a person a day. The owner's mark stands over the person's own; "auto" (they reported work) only fills an empty day. */
+export async function markAtt(all: All, p: MgrPerson, day: string, status: AttStatus, source: "owner" | "self" | "auto"): Promise<boolean> {
+  if (!all.round4) return false;
+  const had = attOf(all, p.id, day);
+  if (had && source !== "owner" && (had.source === "owner" || source === "auto")) return false;
+  const r = await restAsService("mgr_attendance?on_conflict=person_id,day", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ owner_id: all.settings.owner_id, person_id: p.id, day, status, source }) });
+  if (!r.ok) return false;
+  all.att = [...all.att.filter((a) => !(a.person_id === p.id && a.day === day)), { person_id: p.id, day, status, source }];
+  return true;
+}
+/** An advance or salary given: in the person's month, and as a line in the company's money. */
+export async function addPay(all: All, p: MgrPerson, kind: "advance" | "salary", amount: number, month: string, note: string): Promise<boolean> {
+  const own = all.settings.owner_id, { day } = istNow();
+  const m = list(await restAsService<{ id: string }[]>("mgr_money", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ owner_id: own, unit_id: p.unit_id, day, kind: "out", amount, note: `${kind === "advance" ? "Advance" : "Salary"}: ${p.name}${note ? ` — ${note}` : ""}`.slice(0, 200), source: "owner" }) }))[0];
+  const r = await restAsService("mgr_pay", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ owner_id: own, person_id: p.id, month, kind, amount, day, note: note.slice(0, 200), money_id: m?.id ?? null }) });
+  return r.ok;
+}
+const ATT_HI: Record<string, string> = { present: "हाज़िर", half: "आधा दिन", leave: "छुट्टी", absent: "गैरहाज़िर" };
 
 /* ---------------- departments ---------------- */
 /** Who a department's work goes to: its head; everyone in it when asked, or when it has no head. */
@@ -78,8 +106,8 @@ export function deptPeople(all: All, deptId: string, everyone = false): MgrPerso
 const soleDept = (all: All, personId: string) => { const r = all.roles.filter((x) => x.person_id === personId); return r.length === 1 ? all.depts.find((d) => d.id === r[0].dept_id) : undefined; };
 const deptNames = (all: All, personId: string) => all.roles.filter((r) => r.person_id === personId).map((r) => all.depts.find((d) => d.id === r.dept_id)?.name ?? "").filter(Boolean);
 /** One piece of work for each of these people (a row each, so each is followed up and finished on its own). */
-export async function giveWork(all: All, to: { person: MgrPerson; dept?: MgrDept }[], title: string, details: string, dueAt: string | null): Promise<MgrTask[]> {
-  const rows = to.map(({ person, dept }) => { const d = dept ?? soleDept(all, person.id); return { owner_id: all.settings.owner_id, person_id: person.id, unit_id: d?.unit_id ?? person.unit_id, title, details, due_at: dueAt, ...(all.round3 ? { dept_id: d?.id ?? null } : {}) }; });
+export async function giveWork(all: All, to: { person: MgrPerson; dept?: MgrDept }[], title: string, details: string, dueAt: string | null, needPhoto = false): Promise<MgrTask[]> {
+  const rows = to.map(({ person, dept }) => { const d = dept ?? soleDept(all, person.id); return { owner_id: all.settings.owner_id, person_id: person.id, unit_id: d?.unit_id ?? person.unit_id, title, details, due_at: dueAt, ...(all.round3 ? { dept_id: d?.id ?? null } : {}), ...(all.round4 && needPhoto ? { need_photo: true } : {}) }; });
   if (!rows.length) return [];
   const made = list(await restAsService<MgrTask[]>("mgr_tasks", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(rows) }));
   all.tasks.unshift(...made);
@@ -100,8 +128,8 @@ async function makeDuties(all: All, day: string) {
     if (du.freq === "monthly" && (du.on_day ?? 1) !== date) continue;
     const dept = all.depts.find((x) => x.id === du.dept_id);
     const who = du.person_id ? all.people.filter((p) => p.id === du.person_id && p.active) : du.dept_id ? deptPeople(all, du.dept_id) : [];
-    for (const p of who) if (!all.tasks.some((t) => t.duty_id === du.id && t.person_id === p.id && t.day === day))
-      rows.push({ owner_id: own, person_id: p.id, unit_id: dept?.unit_id ?? p.unit_id, dept_id: du.dept_id, duty_id: du.id, day, title: du.title, sent_at: new Date().toISOString() });
+    for (const p of who) if (!away(all, p, day) && !all.tasks.some((t) => t.duty_id === du.id && t.person_id === p.id && t.day === day))
+      rows.push({ owner_id: own, person_id: p.id, unit_id: dept?.unit_id ?? p.unit_id, dept_id: du.dept_id, duty_id: du.id, day, title: du.title, sent_at: new Date().toISOString(), ...(all.round4 ? { need_photo: !!du.need_photo } : {}) });
   }
   if (!rows.length) return;
   const r = await restAsService<MgrTask[]>("mgr_tasks?on_conflict=duty_id,person_id,day", { method: "POST", headers: { Prefer: "return=representation,resolution=ignore-duplicates" }, body: JSON.stringify(rows) });
@@ -138,7 +166,7 @@ const dueText = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-
 export async function sendTask(all: All, task: MgrTask): Promise<boolean> {
   const p = all.people.find((x) => x.id === task.person_id);
   if (!p?.active) return false;
-  const text = `🙏 ${firstName(p.name)} जी, नया काम:\n*${task.title}*${task.details ? `\n${task.details}` : ""}${task.due_at ? `\n⏰ ${dueText(task.due_at)} तक` : ""}\n\nहो जाए तो यहीं "हो गया" लिख दें। कोई दिक्कत हो तो वो भी लिखें।`;
+  const text = `🙏 ${firstName(p.name)} जी, नया काम:\n*${task.title}*${task.details ? `\n${task.details}` : ""}${task.due_at ? `\n⏰ ${dueText(task.due_at)} तक` : ""}${task.need_photo ? "\n📷 पूरा होने पर photo भेजना ज़रूरी है।" : ""}\n\nहो जाए तो यहीं "हो गया" लिख दें। कोई दिक्कत हो तो वो भी लिखें।`;
   const ok = await sendTo(all.settings.owner_id, p.phone, text);
   if (ok) await restAsService(`mgr_tasks?id=eq.${task.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ sent_at: new Date().toISOString() }) });
   return ok;
@@ -159,7 +187,7 @@ function checkinText(all: All, p: MgrPerson): string {
 }
 
 /* ---------------- reading replies ---------------- */
-type Parsed = Summary & { done?: string[]; stuck_ids?: string[] };
+type Parsed = Summary & { done?: string[]; stuck_ids?: string[]; attendance?: string };
 async function readReply(all: All, p: MgrPerson, text: string): Promise<Parsed> {
   const key = process.env.GEMINI_API_KEY ?? "";
   const tasks = all.tasks.filter((t) => t.person_id === p.id && (t.status === "open" || t.status === "stuck")).map((t) => ({ id: t.id, title: t.title }));
@@ -167,7 +195,7 @@ async function readReply(all: All, p: MgrPerson, text: string): Promise<Parsed> 
   const system = `You read a staff member's WhatsApp update for their boss. Reply ONLY with JSON:
 {"line": one short Hindi line of what they did, "sales": short text or "", "money_in": rupees received today as a number or null, "spent": rupees spent today as a number or null,
  "stuck": what is blocking them in short Hindi or "", "tomorrow": their plan in short Hindi or "", "done": [ids of the listed tasks they say are finished],
- "stuck_ids": [ids of listed tasks they say they cannot do], "urgent": "" unless the boss must act TODAY — an accident, machine/plant stopped, a big customer complaint, police/legal trouble, someone asking for money above ₹${all.settings.approval_limit}, a payment that failed — then one short Hindi line saying what}.
+ "stuck_ids": [ids of listed tasks they say they cannot do], "attendance": "present" if they say they have come / are at work today, "leave" if they say they are on leave or not coming today, "half" for a half day, else "", "urgent": "" unless the boss must act TODAY — an accident, machine/plant stopped, a big customer complaint, police/legal trouble, someone asking for money above ₹${all.settings.approval_limit}, a payment that failed — then one short Hindi line saying what}.
 Never invent numbers. Their open tasks: ${JSON.stringify(tasks)}`;
   try {
     const r = await geminiComplete({ apiKey: key, system, contents: [{ role: "user", parts: [{ text: `${p.name} (${p.role || "staff"}): ${text.slice(0, 3000)}` }] }], json: true, temperature: 0.1, tag: "ai-manager-read" });
@@ -191,6 +219,26 @@ async function readTeam(all: All, stats: Stats) {
     const said = msgs.filter((m) => m.kind === "text" || m.text.startsWith("🎤")).map((m) => m.text.replace(/^🎤\s*/, "")).join("\n").trim();
     await restAsService(`mgr_people?id=eq.${p.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ read_until: until }) });
     const ci = all.checkins.find((c) => c.person_id === p.id && c.day === day);
+    const own = all.settings.owner_id, stamp = new Date().toISOString();
+    // Work that needs a photo: a photo finishes the one we asked a photo for (or their only such work).
+    const photo = msgs.some((m) => m.kind === "image");
+    const photoWork = all.tasks.filter((t) => t.person_id === p.id && t.need_photo && (t.status === "open" || t.status === "stuck"));
+    if (photo && !said) {
+      const asked = photoWork.filter((t) => t.note.startsWith("📷"));
+      const fin = asked.length ? asked : photoWork.length === 1 ? photoWork : [];
+      if (fin.length) {
+        for (const t of fin) { await restAsService(`mgr_tasks?id=eq.${t.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "done", done_at: stamp, note: "📷 photo मिली" }) }); t.status = "done"; t.done_at = stamp; }
+        await sendTo(own, p.phone, `📷 photo मिल गई — काम पूरा: ${fin.map((t) => t.title).join(", ")}`);
+        continue;
+      }
+    }
+    // "हाज़िर" / "छुट्टी" alone (the morning answer): marked without asking the AI.
+    const word = said.length <= 30 ? (/^(हाज़िर|हाजिर|hazir|haazir|hajir|present|आ गय|aa gay)/i.test(said) ? "present" : /(छुट्टी|chhutti|chutti|leave|नहीं आ)/i.test(said) ? "leave" : /(आधा दिन|half)/i.test(said) ? "half" : "") : "";
+    if (word && all.round4) {
+      const ok = await markAtt(all, p, day, word as AttStatus, "self");
+      await sendTo(own, p.phone, ok ? `✅ ${firstName(p.name)} जी, आज की हाज़िरी लग गई: ${ATT_HI[word]}।` : `🙏 ${firstName(p.name)} जी, आज की हाज़िरी पहले से लगी है: ${ATT_HI[attOf(all, p.id, day)?.status ?? ""] ?? ""}।`);
+      continue;
+    }
     // Only a voice note we could not hear, a photo or a sticker: ask for words; the check-in stays open.
     if (!said) { if (ci && !ci.answered_at) await sendTo(all.settings.owner_id, p.phone, `🙏 ${firstName(p.name)} जी, ये मैं पढ़ नहीं पाया। कृपया 2-3 लाइन में लिखकर भेज दें।`); continue; }
     // More messages after the first answer (people send three short ones): read together with what they already said today.
@@ -199,7 +247,18 @@ async function readTeam(all: All, stats: Stats) {
     const got = await readReply(all, p, whole);
     stats.read += 1;
     const now = new Date().toISOString();
-    for (const id of got.done ?? []) await restAsService(`mgr_tasks?id=eq.${id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "done", done_at: now, note: (got.line ?? "").slice(0, 300) }) });
+    const wantPhoto: string[] = [];
+    for (const id of got.done ?? []) {
+      const t = all.tasks.find((x) => x.id === id);
+      // Said "done" on work that needs a photo, and no photo came with it: it stays open until the photo comes.
+      if (t?.need_photo && !photo) { wantPhoto.push(t.title); t.note = "📷 photo बाकी"; await restAsService(`mgr_tasks?id=eq.${id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ note: t.note }) }); continue; }
+      await restAsService(`mgr_tasks?id=eq.${id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "done", done_at: now, note: (got.line ?? "").slice(0, 300) }) });
+      if (t) { t.status = "done"; t.done_at = now; }
+    }
+    if (wantPhoto.length) await sendTo(own, p.phone, `📷 ${firstName(p.name)} जी, इस काम की photo भेज दें, तभी पूरा माना जाएगा:\n${wantPhoto.map((x) => `• ${x}`).join("\n")}`);
+    // Attendance: what they said; else reporting the day's work counts as present (only when the day is not marked yet).
+    if (got.attendance === "present" || got.attendance === "leave" || got.attendance === "half") await markAtt(all, p, day, got.attendance, "self");
+    else if (ci && (got.line || (got.done ?? []).length)) await markAtt(all, p, day, "present", "auto");
     for (const id of got.stuck_ids ?? []) await restAsService(`mgr_tasks?id=eq.${id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "stuck", note: (got.stuck ?? "").slice(0, 300) }) });
     if (ci) {
       const first = !ci.answered_at;
@@ -226,6 +285,7 @@ async function syncMoney(all: All, p: MgrPerson, day: string, s: Summary) {
 
 /* ---------------- the owner's own WhatsApp messages: work, money, dues ---------------- */
 type Cmd = { type: "task"; person_id?: string; dept_id?: string; title: string; due?: string } | { type: "money"; unit_id?: string | null; kind: "in" | "out"; amount: number; note?: string }
+  | { type: "attendance"; person_id: string; status: AttStatus } | { type: "pay"; person_id: string; kind: "advance" | "salary"; amount: number; note?: string }
   | { type: "due"; kind: "pay" | "receive"; party: string; amount: number; due_on: string; note?: string } | { type: "report" };
 /** The owner writes (or speaks) to the business WhatsApp number from their own number: "Nitin ko bolo kal 5 demo", "plant me 3000 kharch",
  *  "Sharma ko 20 tarikh ko 50000 dena hai", "report bhejo". Understood by the AI, done, and confirmed back in one message. */
@@ -245,6 +305,8 @@ async function readOwner(all: All): Promise<boolean> {
 Action shapes: {"type":"task","person_id":id or "","dept_id":department id or "" (only when the work is for a department and no person is named),"title":short work in the owner's words,"due":"YYYY-MM-DDTHH:mm" India time or ""}
  {"type":"money","unit_id":id or null,"kind":"in"|"out","amount":number,"note":short}
  {"type":"due","kind":"pay" (owner must pay) | "receive" (owner will get),"party":name,"amount":number,"due_on":"YYYY-MM-DD","note":short}
+ {"type":"attendance","person_id":id,"status":"present"|"half"|"leave"|"absent"} when the owner says a staff member is present / on leave / absent today
+ {"type":"pay","person_id":id,"kind":"advance" (advance given to a staff member) | "salary" (salary paid),"amount":number,"note":short}
  {"type":"report"} when the owner asks for the report / status.
 Use only these people: ${JSON.stringify(all.people.filter((p) => p.active).map((p) => ({ id: p.id, name: p.name, role: p.role, company: all.units.find((u) => u.id === p.unit_id)?.name ?? "" })))}
 and companies: ${JSON.stringify(all.units.map((u) => ({ id: u.id, name: u.name })))} and departments: ${JSON.stringify(all.depts.map((d) => ({ id: d.id, name: d.name, company: all.units.find((u) => u.id === d.unit_id)?.name ?? "" })))}. A greeting, a question or anything unclear → {"actions":[]}. Never guess an amount, a person or a date that was not said.`;
@@ -269,6 +331,14 @@ and companies: ${JSON.stringify(all.units.map((u) => ({ id: u.id, name: u.name }
     } else if (c.type === "due" && c.amount > 0 && /^\d{4}-\d{2}-\d{2}$/.test(c.due_on) && c.party) {
       const r = await restAsService("mgr_dues", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ owner_id: own, kind: c.kind === "receive" ? "receive" : "pay", party: c.party.slice(0, 80), amount: c.amount, due_on: c.due_on, note: (c.note ?? "").slice(0, 200) }) });
       if (r.ok) done.push(`✅ ${c.kind === "receive" ? "लेना है" : "देना है"}: ${c.party} — ${rupees(c.amount)}, ${c.due_on}`);
+    } else if (c.type === "attendance" && ATT_HI[c.status]) {
+      const p = all.people.find((x) => x.id === c.person_id);
+      if (p && await markAtt(all, p, day, c.status, "owner")) done.push(`✅ हाज़िरी: ${p.name} — ${ATT_HI[c.status]}`);
+    } else if (c.type === "pay" && c.amount > 0 && (c.kind === "advance" || c.kind === "salary")) {
+      const p = all.people.find((x) => x.id === c.person_id);
+      // Salary paid in the first ten days of a month is last month's.
+      const month = c.kind === "salary" && Number(day.slice(8)) <= 10 ? prevMonth(day.slice(0, 7)) : day.slice(0, 7);
+      if (p && all.round4 && await addPay(all, p, c.kind, c.amount, month, c.note ?? "")) done.push(`✅ ${c.kind === "advance" ? "Advance" : "Salary"}: ${p.name} — ${rupees(c.amount)} (${month})`);
     } else if (c.type === "report") wantReport = true;
   }
   if (done.length) await sendTo(own, ph, `🤖 *AI Manager*\n${done.join("\n")}`);
@@ -297,8 +367,13 @@ export async function runOwner(ownerId: string, opts: { checkinNow?: boolean; re
   if (all.round3 && hour >= all.settings.morning_hour) await makeDuties(all, day).catch(() => {});
   // Morning: each person's open work for today, once a day (only those who have any).
   if (all.round2 && hour >= all.settings.morning_hour && hour < Math.max(all.settings.morning_hour + 3, all.settings.checkin_hour)) for (const p of all.people.filter((x) => x.active && x.morning_day !== day)) {
+    if (away(all, p, day)) continue;
     const mine = all.tasks.filter((t) => t.person_id === p.id && (t.status === "open" || t.status === "stuck")).slice(0, 15);
-    if (mine.length && !(await sendTo(ownerId, p.phone, `🌅 सुप्रभात ${firstName(p.name)} जी — आज के आपके काम:\n${mine.map((t, i) => `${i + 1}. ${t.title}${t.due_at ? ` (${dueText(t.due_at)} तक)` : ""}${t.status === "stuck" ? " — अटका" : ""}`).join("\n")}\n\nजो हो जाए, यहीं "हो गया" लिख दें।`))) continue;
+    const ask = all.round4 && all.settings.attendance && !attOf(all, p.id, day);
+    const text = [`🌅 सुप्रभात ${firstName(p.name)} जी!`,
+      ask ? "हाज़िरी के लिए बस *हाज़िर* लिखकर भेज दें। आज छुट्टी पर हों तो *छुट्टी* लिखें।" : "",
+      mine.length ? `\nआज के आपके काम:\n${mine.map((t, i) => `${i + 1}. ${t.title}${t.due_at ? ` (${dueText(t.due_at)} तक)` : ""}${t.need_photo ? " 📷" : ""}${t.status === "stuck" ? " — अटका" : ""}`).join("\n")}\n\nजो हो जाए, यहीं "हो गया" लिख दें।${mine.some((t) => t.need_photo) ? " 📷 वाले काम की photo भी भेजें।" : ""}` : ""].filter(Boolean).join("\n");
+    if ((mine.length || ask) && !(await sendTo(ownerId, p.phone, text))) continue;
     await restAsService(`mgr_people?id=eq.${p.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ morning_day: day }) });
     p.morning_day = day;
   }
@@ -314,10 +389,21 @@ export async function runOwner(ownerId: string, opts: { checkinNow?: boolean; re
     }
   }
 
+  // Last month's salary still to pay: told once, in the first days of the month (only people who were there last month).
+  const lastMonth = prevMonth(day.slice(0, 7));
+  if (all.round4 && hour >= all.settings.morning_hour && all.settings.salary_month !== lastMonth) {
+    const rows = all.people.filter((p) => (p.salary ?? 0) > 0 && !!p.created_at && p.created_at.slice(0, 7) <= lastMonth)
+      .map((p) => ({ p, s: salaryLine({ id: p.id, salary: p.salary ?? 0, week_off: p.week_off ?? 0 }, lastMonth, all.att, all.pay, all.settings.paid_leaves, day) })).filter((x) => x.s.balance > 0);
+    if (rows.length) await tellOwner(all, "💵 Salary का हिसाब", `💵 *${lastMonth} की salary — देना बाकी*\n${rows.map(({ p, s }) => `• ${p.name}: ${rupees(s.balance)}${s.cut ? ` (कटौती ${rupees(s.cut)})` : ""}${s.advance ? ` (advance ${rupees(s.advance)})` : ""}`).join("\n")}\nकुल: ${rupees(rows.reduce((a, x) => a + x.s.balance, 0))}`, false);
+    await restAsService(`mgr_settings?owner_id=eq.${ownerId}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ salary_month: lastMonth }) });
+    all.settings.salary_month = lastMonth;
+  }
+
   // The evening question, once a day per person.
   const askTime = opts.checkinNow || (hour >= all.settings.checkin_hour && hour < 23);
   if (askTime) for (const p of all.people.filter((x) => x.active && x.checkin)) {
     if (all.checkins.some((c) => c.person_id === p.id && c.day === day)) continue;
+    if (!opts.checkinNow && away(all, p, day)) continue;      // day off or on leave: not asked
     if (!(await sendTo(ownerId, p.phone, checkinText(all, p)))) continue;
     const r = await restAsService<MgrCheckin[]>("mgr_checkins?on_conflict=person_id,day", { method: "POST", headers: { Prefer: "return=representation,resolution=ignore-duplicates" }, body: JSON.stringify({ owner_id: ownerId, person_id: p.id, day }) });
     const row = list(r)[0]; if (row) all.checkins.push(row);
@@ -385,6 +471,8 @@ export async function buildReport(all: All): Promise<string> {
     `💰 आया ${rupees(money("money_in"))} · खर्च ${rupees(money("spent"))}`,
     `✅ ${doneToday.length} काम पूरे · ⏰ ${late.length} देर से · 🚧 ${stuck.length} अटके`,
     ...[...byUnit].flatMap(([u, ls]) => [`\n*${u}*`, ...ls]),
+    attLine(all, day),
+    ...(weekdayOf(day) === 0 ? scoreLines(all, day) : []),      // Sunday: the week's score
     ...deptLines(all, day),
     ...monthLines(all),
     late.length ? `\n*⏰ देर वाले काम*\n${late.slice(0, 6).map((t) => `• ${t.title} — ${firstName(all.people.find((p) => p.id === t.person_id)?.name ?? "")}`).join("\n")}` : "",
@@ -402,6 +490,21 @@ export async function buildReport(all: All): Promise<string> {
     if (tip && !r?.blocked) text += `\n\n👉 *कल पहले:* ${tip.slice(0, 300)}`;
   }
   return text.slice(0, 3500);
+}
+
+/** Today's attendance in one line (people on their weekly day off are left out). */
+function attLine(all: All, day: string): string {
+  if (!all.round4 || !all.settings.attendance) return "";
+  const on = all.people.filter((p) => p.active && weekdayOf(day) !== (p.week_off ?? 0));
+  if (!on.length) return "";
+  const names = (s: string) => on.filter((p) => (attOf(all, p.id, day)?.status ?? "") === s).map((p) => firstName(p.name));
+  const half = names("half"), leave = names("leave"), absent = names("absent"), none = names("");
+  return [`🧍 हाज़िरी: ${names("present").length} हाज़िर`, half.length ? `आधा दिन: ${half.join(", ")}` : "", leave.length ? `छुट्टी: ${leave.join(", ")}` : "", absent.length ? `गैरहाज़िर: ${absent.join(", ")}` : "", none.length ? `नहीं लगाई: ${none.join(", ")}` : ""].filter(Boolean).join(" · ");
+}
+/** The last 7 days' score of each person, best first. */
+function scoreLines(all: All, day: string): string[] {
+  const rows = all.people.filter((p) => p.active).map((p) => ({ p, s: scoreLine(p.id, all.tasks, all.weekCheckins, all.att, addDays(day, -6), day) })).filter((x) => x.s.score !== null).sort((a, b) => (b.s.score ?? 0) - (a.s.score ?? 0));
+  return rows.length ? ["\n*🏆 इस हफ़्ते का score (100 में से)*", ...rows.slice(0, 20).map(({ p, s }) => `• ${p.name}: ${s.score}${s.bad ? ` · ${s.bad} काम बिगड़े` : ""}`)] : [];
 }
 
 /** Each department's work: done today, still open, and fixed work missed in the last 7 days. */
