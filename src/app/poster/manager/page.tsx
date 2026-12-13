@@ -11,6 +11,7 @@ import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { Toggle } from "@/components/poster/automations";
 import type { MgrCheckin, MgrDept, MgrDue, MgrDuty, MgrLeave, MgrMetric, MgrMoney, MgrStock, MgrStockMove, MgrPerson, MgrRole, MgrSettings, MgrTask, MgrUnit } from "@/lib/ai-manager";
+import { BIZ_KITS } from "@/lib/ai-manager-kits";
 import { FREQ_EN, FREQ_HI, STD_DEPTS, STD_METRICS, stdDept } from "@/lib/ai-manager-depts";
 import { daysOpen, addDays, byCategory, metricLine, partyBalances, prevMonth, salaryLine, scoreLine, toCsv, weekdayOf, CAT_HI, IN_CATS, OUT_CATS, type AttRow, type CrmRow, type NumRow, type PayRow } from "@/lib/ai-manager-calc";
 
@@ -53,6 +54,7 @@ export default function ManagerPage() {
   const [payMonth, setPayMonth] = useState("");          // "" = this month
   const [pay, setPay] = useState({ person_id: "", kind: "advance", amount: "", note: "" });
   const [unit, setUnit] = useState({ name: "", about: "" });
+  const [kit, setKit] = useState({ id: "", unit_id: "", name: "" });
   const [money, setMoney] = useState({ kind: "out", amount: "", unit_id: "", note: "", category: "" });
   const [metric, setMetric] = useState({ dept_id: "", name: "", unit: "", target: "" });
   const [num, setNum] = useState({ person_id: "", metric_id: "", value: "" });
@@ -72,13 +74,14 @@ export default function ManagerPage() {
 
   async function act(action: string, json: Record<string, unknown>, done?: string) {
     setBusy(action); setErr(""); setMsg("");
-    const r = await api<{ ok?: boolean; error?: string; sent?: boolean; made?: number; sentCount?: number; empty?: string[]; stats?: Record<string, number | boolean> }>("/api/manager", { method: "POST", json: { action, ...json } });
+    const r = await api<{ ok?: boolean; error?: string; sent?: boolean; made?: number; sentCount?: number; teams?: number; duties?: number; metrics?: number; empty?: string[]; stats?: Record<string, number | boolean> }>("/api/manager", { method: "POST", json: { action, ...json } });
     setBusy("");
     if (!r.ok) { setErr(r.data.error || T("Could not save. Try again.", "Save नहीं हुआ, फिर से करें।")); return false; }
     if (action === "task_add" && (r.data.made ?? 0) > 1) setMsg(T(`${r.data.made} pieces of work given, ${r.data.sentCount ?? 0} sent on WhatsApp.`, `${r.data.made} काम दिए, ${r.data.sentCount ?? 0} WhatsApp पर भेजे।`) + (r.data.empty?.length ? T(` No one in: ${r.data.empty.join(", ")}.`, ` इनमें कोई आदमी नहीं: ${r.data.empty.join(", ")}।`) : ""));
     else if (action === "task_add") setMsg(r.data.sent ? T("Sent to them on WhatsApp.", "WhatsApp पर भेज दिया।") : T("Saved. It goes on WhatsApp as soon as your WhatsApp is linked.", "Save हो गया। WhatsApp जुड़ते ही भेज दिया जाएगा।"));
     else if (action === "checkin_now") setMsg(T(`Asked ${r.data.stats?.asked ?? 0} people.`, `${r.data.stats?.asked ?? 0} लोगों से पूछ लिया।`));
     else if (action === "complaint_add") setMsg(r.data.sent ? T("Complaint given on WhatsApp.", "शिकायत WhatsApp पर दे दी।") : T("Saved. It goes on WhatsApp as soon as your WhatsApp is linked.", "Save हो गई। WhatsApp जुड़ते ही भेज दी जाएगी।"));
+    else if (action === "kit_apply") setMsg(T(`Ready: ${r.data.teams} teams, ${r.data.duties} fixed works, ${r.data.metrics} numbers. Now add your people below and tick their team.`, `तैयार: ${r.data.teams} टीम, ${r.data.duties} तय काम, ${r.data.metrics} अंक। अब नीचे अपने लोग जोड़ें और उनकी टीम चुनें।`));
     else if (action === "report_now") setMsg(T("Report sent to you.", "Report आपको भेज दी।"));
     else if (done) setMsg(done);
     await load();
@@ -150,6 +153,33 @@ export default function ManagerPage() {
           <ul className="space-y-2">{d.alerts.slice(0, 5).map((a) => <li key={a.id} className="rounded-xl bg-red-50 p-2.5 text-sm dark:bg-red-950/30">🚨 {a.text}<span className="block text-[11px] text-muted">{when(a.created_at)}</span></li>)}</ul>
         </Card>
       )}
+
+      {/* Quick start: a ready setup for the owner's kind of business */}
+      {!d.missing && d.round3 && (() => {
+        const body = (
+          <>
+            <div className="mb-3 flex flex-wrap gap-1.5">
+              {BIZ_KITS.map((k) => <button type="button" key={k.id} onClick={() => setKit({ ...kit, id: kit.id === k.id ? "" : k.id })} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${kit.id === k.id ? "border-primary bg-primary text-white" : "border-border text-ink"}`}>{k.emoji} {T(k.en, k.hi)}</button>)}
+            </div>
+            {(() => { const k = BIZ_KITS.find((x) => x.id === kit.id); if (!k) return null; return (
+              <div className="rounded-xl bg-surface2 p-3">
+                <p className="mb-2 text-xs font-semibold">{T("This will be made (you can change or remove anything later):", "ये बनेगा (बाद में कुछ भी बदल या हटा सकते हैं):")}</p>
+                <ul className="mb-3 space-y-1.5">
+                  {k.teams.map((t) => <li key={t.name} className="text-xs"><b>{t.name}</b> — {t.duties.map((x) => `${x.photo ? "📷 " : ""}${x.title}`).join(" · ")}{t.metrics.length ? <span className="text-muted"> · {T("Numbers", "अंक")}: {t.metrics.map((x) => x.name).join(", ")}</span> : null}</li>)}
+                </ul>
+                <form onSubmit={(e) => { e.preventDefault(); void act("kit_apply", { kit: kit.id, unit_id: kit.unit_id, name: kit.name }).then((ok) => ok && setKit({ id: "", unit_id: "", name: "" })); }} className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+                  {d.units.length > 0 && <select value={kit.unit_id} onChange={(e) => setKit({ ...kit, unit_id: e.target.value })} className={box}><option value="">{T("A new business", "नया business")}</option>{d.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>}
+                  {!kit.unit_id && <input value={kit.name} onChange={(e) => setKit({ ...kit, name: e.target.value })} required minLength={2} placeholder={T("Your business name", "आपके business का नाम")} className={box} />}
+                  <button disabled={busy === "kit_apply"} className={btn}>{busy === "kit_apply" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}{T("Set it up", "Setup कर दें")}</button>
+                </form>
+                <p className="mt-2 text-[11px] text-muted">{T("Nothing is sent to anyone now. Work starts going only after you add people to a team.", "अभी किसी को कुछ नहीं जाता। काम तभी जाना शुरू होता है जब आप किसी टीम में लोग जोड़ते हैं।")}</p>
+              </div>); })()}
+          </>
+        );
+        const title = T("Quick start: what do you run?", "झटपट शुरुआत: आपका काम क्या है?"), sub = T("Pick it. Its teams, daily work and numbers are made in one tap.", "चुनिए। उसकी टीमें, रोज़ का काम और अंक एक बटन में बन जाते हैं।");
+        return d.depts.length === 0 ? <Card title={title} sub={sub}>{body}</Card>
+          : <details className="rounded-2xl border border-border bg-surface p-4"><summary className="cursor-pointer text-sm font-semibold">{title} <span className="font-normal text-muted">— {T("add another ready setup", "एक और तैयार setup जोड़ें")}</span></summary><div className="mt-3">{body}</div></details>;
+      })()}
 
       {/* Give work */}
       <Card title={T("Give work", "काम दें")} sub={T("Goes to them on WhatsApp at once. The AI reminds them if it is late and tells you after the second reminder.", "उसी समय WhatsApp पर चला जाएगा। देर हुई तो AI याद दिलाएगा, दूसरी बार के बाद आपको बताएगा।")}>
@@ -553,7 +583,7 @@ export default function ManagerPage() {
       </Card>
 
       {/* Companies */}
-      <Card title={T("Companies and departments", "कंपनियाँ और department")} sub={T("Open a company to set its departments. Work, fixed work and the report go by these.", "कंपनी खोलकर उसके department चुनें। काम, तय काम और report इन्हीं के हिसाब से चलेंगे।")}>
+      <Card title={T("Businesses and teams (departments)", "Business और टीमें (department)")} sub={T("Open a company to set its departments. Work, fixed work and the report go by these.", "कंपनी खोलकर उसके department चुनें। काम, तय काम और report इन्हीं के हिसाब से चलेंगे।")}>
         {d.units.length > 0 && (
           <ul className="mb-3 space-y-2">
             {d.units.map((u) => {

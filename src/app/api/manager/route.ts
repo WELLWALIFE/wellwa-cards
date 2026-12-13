@@ -6,12 +6,13 @@
 //                                           duty_add | duty_std | duty_edit | duty_del | att_set | pay_add | pay_del |
 //                                           metric_add | metric_std | metric_edit | metric_del | number_set |
 //                                           complaint_add | stock_add | stock_move | stock_edit | stock_del | leave_add |
-//                                           leave_decide | pay_slip
+//                                           leave_decide | pay_slip | kit_apply
 //   Work (task_add) goes to people (person_ids) and / or departments (dept_ids: the head, or everyone with everyone:true); several
 //   lines in title = several pieces of work. A person sits in any number of departments (person_add / person_edit: dept_ids).
 import { NextResponse } from "next/server";
 import { userFromRequest, restAsService } from "@/lib/poster-server";
 import { addPay, decideLeave, moveStock, slipText, sendOne, deptPeople, giveWork, hideTeamFromCrm, showInCrm, istNow, loadAll, loadCrm, markAtt, setNumber, normPhone, runOwner, sendTask, type MgrDept, type MgrPerson } from "@/lib/ai-manager";
+import { bizKit } from "@/lib/ai-manager-kits";
 import { IN_CATS, OUT_CATS, leaveOk, prevMonth, type AttStatus } from "@/lib/ai-manager-calc";
 import { STD_METRICS } from "@/lib/ai-manager-depts";
 import { stdDept } from "@/lib/ai-manager-depts";
@@ -155,6 +156,42 @@ export async function POST(request: Request) {
         const duties = b.with_duties === true ? (r.data ?? []).flatMap((dp) => (stdDept(dp.kind)?.duties ?? []).map((x) => ({ owner_id: me.id, dept_id: dp.id, title: x.title, freq: x.freq, on_day: x.freq === "daily" ? null : 1 }))) : [];
         if (duties.length) await write("mgr_duties", "POST", duties);
         break;
+      }
+      case "kit_apply": {
+        // A ready setup for a kind of business: its teams, their usual fixed work and numbers — only what is not there yet.
+        // Into the company given, or a new one with the name typed. Nothing is sent to anyone.
+        const kit = bizKit(S(b.kit, 20)); if (!kit) return bad("Pick your kind of business.");
+        const all = await loadAll(me.id);
+        let unitId = isId(b.unit_id) && all.units.some((u) => u.id === b.unit_id) ? b.unit_id : "";
+        if (!unitId) {
+          const name = S(b.name, 80); if (name.length < 2) return bad("Type your business name.");
+          const same = all.units.find((u) => u.name.toLowerCase() === name.toLowerCase());
+          if (same) unitId = same.id;
+          else {
+            const u = await restAsService<{ id: string }[]>("mgr_units", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ owner_id: me.id, name, about: kit.en }) });
+            if (!u.ok || !u.data?.[0]) return bad(/does not exist|schema cache/i.test(u.text) ? "AI Manager is not set up yet (database step pending)." : "Could not save. Try again.", 502);
+            unitId = u.data[0].id;
+          }
+        }
+        const have = new Map(all.depts.filter((x) => x.unit_id === unitId).map((x) => [x.name.toLowerCase(), x]));
+        const fresh = kit.teams.filter((t) => !have.has(t.name.toLowerCase()));
+        if (fresh.length) {
+          const r = await restAsService<MgrDept[]>("mgr_depts", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(fresh.map((t) => ({ owner_id: me.id, unit_id: unitId, name: t.name, kind: t.kind }))) });
+          if (!r.ok) return bad("Could not save. Try again.", 502);
+          for (const x of r.data ?? []) have.set(x.name.toLowerCase(), x);
+        }
+        const duties: Record<string, unknown>[] = [], metrics: Record<string, unknown>[] = [];
+        for (const t of kit.teams) {
+          const dp = have.get(t.name.toLowerCase()); if (!dp) continue;
+          for (const x of t.duties) if (!all.duties.some((y) => y.dept_id === dp.id && y.title === x.title))
+            duties.push({ owner_id: me.id, dept_id: dp.id, title: x.title, freq: x.freq, on_day: x.freq === "daily" ? null : 1, ...(all.round4 && x.photo ? { need_photo: true } : {}) });
+          if (all.round5) for (const x of t.metrics) if (!all.metrics.some((y) => y.dept_id === dp.id && y.name.toLowerCase() === x.name.toLowerCase()))
+            metrics.push({ owner_id: me.id, dept_id: dp.id, name: x.name, unit: x.unit });
+        }
+        if (!fresh.length && !duties.length && !metrics.length) return bad("This setup is already there.");
+        if (duties.length) await write("mgr_duties", "POST", duties);
+        if (metrics.length) await write("mgr_metrics", "POST", metrics);
+        return NextResponse.json({ ok: true, teams: fresh.length, duties: duties.length, metrics: metrics.length });
       }
       case "dept_edit": {
         if (!isId(b.id)) return bad("Not found.");
