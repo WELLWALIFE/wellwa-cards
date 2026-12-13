@@ -918,9 +918,15 @@ function mediaKind(msg) {
   const m = msg?.ephemeralMessage?.message ?? msg?.viewOnceMessage?.message ?? msg?.viewOnceMessageV2?.message ?? msg?.documentWithCaptionMessage?.message ?? msg ?? {};
   if (m.conversation || m.extendedTextMessage) return "text";
   if (m.imageMessage) return "image"; if (m.videoMessage) return "video"; if (m.audioMessage) return "audio";
-  if (m.documentMessage) return "document"; if (m.stickerMessage) return "sticker"; if (m.locationMessage) return "location";
+  if (m.documentMessage) return "document"; if (m.stickerMessage) return "sticker"; if (m.locationMessage || m.liveLocationMessage) return "location";
   if (m.contactMessage || m.contactsArrayMessage) return "contact";
   return m.buttonsResponseMessage || m.listResponseMessage || m.templateButtonReplyMessage ? "text" : "";
+}
+/** A shared location as "📍 lat,lng" — the AI Manager marks a team member's attendance by it and measures it against the workplace. */
+function locationText(msg) {
+  const m = msg?.ephemeralMessage?.message ?? msg?.viewOnceMessage?.message ?? msg ?? {};
+  const l = m.locationMessage ?? m.liveLocationMessage;
+  return l && Number.isFinite(l.degreesLatitude) && Number.isFinite(l.degreesLongitude) ? `📍 ${l.degreesLatitude.toFixed(5)},${l.degreesLongitude.toFixed(5)}` : "";
 }
 async function logWaMessage({ jid, waId, fromMe, msg, name, ts, senderOverride, textOverride, sentBy }) {
   if (!cardContext || !SUPA_URL || !waId) return;
@@ -934,7 +940,7 @@ async function logWaMessage({ jid, waId, fromMe, msg, name, ts, senderOverride, 
   const body = {
     p_owner: cardContext.owner_id, p_card: cardContext.id, p_phone: phone, p_name: name || "", p_wa_id: waId,
     p_direction: fromMe ? "out" : "in", p_sender: sender, p_kind: kind,
-    p_text: stripMarker(rawText) || (kind === "text" ? "" : `[${kind}]`),
+    p_text: (kind === "location" ? locationText(msg) : "") || stripMarker(rawText) || (kind === "text" ? "" : `[${kind}]`),
     p_sent_at: new Date((ts || Math.floor(Date.now() / 1000)) * 1000).toISOString(),
     ...(sentBy ? { p_sent_by: sentBy } : {}),
   };

@@ -1,5 +1,5 @@
 // npx tsx scripts/test-ai-manager-calc.ts — the salary sheet and weekly score maths.
-import { monthDays, prevMonth, salaryLine, scoreLine, weekdayOf, addDays, metricLine, crmRows, byCategory, partyBalances, toCsv, daysOpen, leaveDays, leaveOk, partyReminderDue, stockAfter, langFor, translationOk, MGR_LANGS, type AttRow, type PayRow } from "../src/lib/ai-manager-calc";
+import { monthDays, prevMonth, salaryLine, scoreLine, weekdayOf, addDays, metricLine, crmRows, byCategory, partyBalances, toCsv, daysOpen, leaveDays, leaveOk, partyReminderDue, stockAfter, langFor, translationOk, MGR_LANGS, otRate, parseLoc, distM, distText, selfToday, selfRemind, type SelfItem, type AttRow, type PayRow } from "../src/lib/ai-manager-calc";
 let fail = 0;
 const eq = (name: string, got: unknown, want: unknown) => { const ok = JSON.stringify(got) === JSON.stringify(want); if (!ok) fail += 1; console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok ? "" : ` — got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`}`); };
 
@@ -88,5 +88,25 @@ const srcMsg = "🙏 राजू जी, *₹1,500* का भुगतान 1
 eq("translation: same numbers and bold → used", translationOk(srcMsg, "🙏 Raju ji, the payment of *₹1,500* was due on 15 Dec. 3 tasks are pending."), true);
 eq("translation: comma style may differ", translationOk(srcMsg, "Raju ji, *₹1500* due 15 Dec. 3 tasks pending."), true);
 eq("translation: a changed amount, a dropped number, an added number, broken bold, empty → refused", [translationOk(srcMsg, "Raju ji, *₹1,600* due 15 Dec. 3 tasks."), translationOk(srcMsg, "Raju ji, *₹1,500* due 15 Dec."), translationOk(srcMsg, "Raju ji, *₹1,500* due 15 Dec 2026. 3 tasks."), translationOk(srcMsg, "Raju ji, *₹1,500 due 15 Dec. 3 tasks."), translationOk(srcMsg, "  ")], [false, false, false, false, false]);
+
+// overtime: December has 31 days; ₹31,000 a month → ₹1,000 a day → ₹125 an hour
+eq("overtime: rate from salary, or the person's own", [otRate({ salary: 31000 }, 31), otRate({ salary: 31000, ot_rate: 200 }, 31), otRate({ salary: 0 }, 31)], [125, 200, 0]);
+const otAtt: AttRow[] = [{ person_id: "o", day: "2026-12-01", status: "present", ot_hours: 2 }, { person_id: "o", day: "2026-12-02", status: "present", ot_hours: 1.5 }, { person_id: "o", day: "2026-12-03", status: "absent" }];
+const otS = salaryLine({ id: "o", salary: 31000, week_off: 0 }, "2026-12", otAtt, [], 1, "2026-12-03");
+eq("overtime: 3.5 hours at ₹125 added, one absent day cut", [otS.otHours, otS.otPay, otS.cut, otS.earned], [3.5, 438, 1000, 30438]);
+eq("overtime: own rate", salaryLine({ id: "o", salary: 31000, week_off: 0, ot_rate: 200 }, "2026-12", otAtt, [], 1, "2026-12-03").otPay, 700);
+eq("overtime: none marked → nothing added", (() => { const x = salaryLine({ id: "o", salary: 31000, week_off: 0 }, "2026-12", [], [], 1, "2026-12-03"); return [x.otHours, x.otPay, x.earned]; })(), [0, 0, 31000]);
+eq("location: read", [parseLoc("📍 28.6139,77.2090"), parseLoc("📍28.5, 77"), parseLoc("[location]"), parseLoc("📍 0,0"), parseLoc("📍 99,77")], [{ lat: 28.6139, lng: 77.209 }, { lat: 28.5, lng: 77 }, null, null, null]);
+const cp = { lat: 28.6315, lng: 77.2167 }, ig = { lat: 28.6129, lng: 77.2295 };   // Connaught Place → India Gate, about 2.4 km
+eq("location: same point 0 m; CP to India Gate about 2.4 km", [distM(cp, cp), distM(cp, ig) > 2300 && distM(cp, ig) < 2500], [0, true]);
+eq("location: distance text", [distText(85), distText(2410)], ["85 m", "2.4 km"]);
+const one: SelfItem = { id: "1", title: "bank", due_at: "2026-12-13T17:00:00+05:30", repeat: "", on_day: null, at_hour: null, done_at: null, done_day: null, reminded_at: null, reminded_day: null };
+const at = (h: number) => new Date(`2026-12-13T${String(h).padStart(2, "0")}:00:00+05:30`).getTime();
+eq("own work, one-time: on today's list; not tomorrow's work today; gone when done; no date = always", [selfToday(one, "2026-12-13"), selfToday({ ...one, due_at: "2026-12-14T10:00:00+05:30" }, "2026-12-13"), selfToday({ ...one, done_at: "x" }, "2026-12-13"), selfToday({ ...one, due_at: null }, "2026-12-13")], [true, false, false, true]);
+eq("own work, one-time: reminded at its time, once", [selfRemind(one, at(16), "2026-12-13", 16), selfRemind(one, at(17), "2026-12-13", 17), selfRemind({ ...one, reminded_at: "x" }, at(18), "2026-12-13", 18), selfRemind({ ...one, done_at: "x" }, at(18), "2026-12-13", 18)], [false, true, false, false]);
+const rpt: SelfItem = { ...one, due_at: null, repeat: "weekly", on_day: 0, at_hour: 10 };   // every Sunday at 10; 13 Dec 2026 is a Sunday
+eq("own work, weekly: only on its day, not once done that day", [selfToday(rpt, "2026-12-13"), selfToday(rpt, "2026-12-14"), selfToday({ ...rpt, done_day: "2026-12-13" }, "2026-12-13"), selfToday({ ...rpt, done_day: "2026-12-06" }, "2026-12-13")], [true, false, false, true]);
+eq("own work, monthly and daily", [selfToday({ ...rpt, repeat: "monthly", on_day: 13 }, "2026-12-13"), selfToday({ ...rpt, repeat: "monthly", on_day: 5 }, "2026-12-13"), selfToday({ ...rpt, repeat: "daily" }, "2026-12-14")], [true, false, true]);
+eq("own work, repeating: reminded from its hour, once a day, not without an hour", [selfRemind(rpt, at(9), "2026-12-13", 9), selfRemind(rpt, at(10), "2026-12-13", 10), selfRemind({ ...rpt, reminded_day: "2026-12-13" }, at(11), "2026-12-13", 11), selfRemind({ ...rpt, at_hour: null }, at(11), "2026-12-13", 11)], [false, true, false, false]);
 console.log(fail ? `\n${fail} FAILED` : "\nALL PASS");
 process.exit(fail ? 1 : 0);

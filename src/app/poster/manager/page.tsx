@@ -10,17 +10,17 @@ import { BrainCircuit, Check, ChevronDown, Loader2, Pencil, Plus, Repeat, Send, 
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { Toggle } from "@/components/poster/automations";
-import type { MgrCheckin, MgrDept, MgrDue, MgrDuty, MgrLeave, MgrMetric, MgrMoney, MgrStock, MgrStockMove, MgrPerson, MgrRole, MgrSettings, MgrTask, MgrUnit } from "@/lib/ai-manager";
+import type { MgrSelf, MgrCheckin, MgrDept, MgrDue, MgrDuty, MgrLeave, MgrMetric, MgrMoney, MgrStock, MgrStockMove, MgrPerson, MgrRole, MgrSettings, MgrTask, MgrUnit } from "@/lib/ai-manager";
 import { BIZ_KITS } from "@/lib/ai-manager-kits";
 import { FREQ_EN, FREQ_HI, STD_DEPTS, STD_METRICS, stdDept } from "@/lib/ai-manager-depts";
-import { MGR_LANGS, daysOpen, addDays, byCategory, metricLine, partyBalances, prevMonth, salaryLine, scoreLine, toCsv, weekdayOf, CAT_HI, IN_CATS, OUT_CATS, type AttRow, type CrmRow, type NumRow, type PayRow } from "@/lib/ai-manager-calc";
+import { selfToday, distText, FAR_M, MGR_LANGS, daysOpen, addDays, byCategory, metricLine, partyBalances, prevMonth, salaryLine, scoreLine, toCsv, weekdayOf, CAT_HI, IN_CATS, OUT_CATS, type AttRow, type CrmRow, type NumRow, type PayRow } from "@/lib/ai-manager-calc";
 
-type Data = { missing: boolean; settings: MgrSettings; units: MgrUnit[]; people: MgrPerson[]; tasks: MgrTask[]; checkins: MgrCheckin[]; reports: { day: string; text: string; sent: boolean }[]; alerts: { id: string; text: string; created_at: string }[]; money: MgrMoney[]; dues: MgrDue[]; round2: boolean; depts: MgrDept[]; roles: MgrRole[]; duties: MgrDuty[]; round3: boolean; att: AttRow[]; pay: PayRow[]; weekCheckins: { person_id: string; day: string; answered_at: string | null }[]; round4: boolean; metrics: MgrMetric[]; numbers: NumRow[]; round5: boolean; stock: MgrStock[]; moves: MgrStockMove[]; leaves: MgrLeave[]; round6: boolean; crm: CrmRow[]; crmFree: number };
+type Data = { missing: boolean; settings: MgrSettings; units: MgrUnit[]; people: MgrPerson[]; tasks: MgrTask[]; checkins: MgrCheckin[]; reports: { day: string; text: string; sent: boolean }[]; alerts: { id: string; text: string; created_at: string }[]; money: MgrMoney[]; dues: MgrDue[]; round2: boolean; depts: MgrDept[]; roles: MgrRole[]; duties: MgrDuty[]; round3: boolean; att: AttRow[]; pay: PayRow[]; weekCheckins: { person_id: string; day: string; answered_at: string | null }[]; round4: boolean; metrics: MgrMetric[]; numbers: NumRow[]; round5: boolean; stock: MgrStock[]; moves: MgrStockMove[]; leaves: MgrLeave[]; round6: boolean; self: MgrSelf[]; round7: boolean; crm: CrmRow[]; crmFree: number };
 const ATT = [["present", "Present", "हाज़िर"], ["half", "Half day", "आधा दिन"], ["leave", "Leave", "छुट्टी"], ["absent", "Absent", "गैरहाज़िर"]] as const;
 const chip = (on: boolean) => `rounded-full border px-3 py-1.5 text-xs font-semibold ${on ? "border-brand bg-brand text-white" : "border-border bg-surface2 text-ink"}`;
 const flip = (a: string[], id: string) => (a.includes(id) ? a.filter((x) => x !== id) : [...a, id]);
 const DAYS_HI = ["रविवार", "सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार"], DAYS_EN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const NO_PERSON = { id: "", name: "", phone: "", role: "", duties: "", unit_id: "", salary: "", week_off: 0, lang: "", dept_ids: [] as string[] };
+const NO_PERSON = { id: "", name: "", phone: "", role: "", duties: "", unit_id: "", salary: "", week_off: 0, lang: "", ot_rate: "", dept_ids: [] as string[] };
 const rs = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 const box = "w-full rounded-xl border border-border bg-bg px-3 py-2.5 text-sm outline-none focus:border-brand";
 const btn = "inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60";
@@ -55,6 +55,7 @@ export default function ManagerPage() {
   const [pay, setPay] = useState({ person_id: "", kind: "advance", amount: "", note: "" });
   const [unit, setUnit] = useState({ name: "", about: "" });
   const [kit, setKit] = useState({ id: "", unit_id: "", name: "" });
+  const [mine, setMine] = useState({ title: "", when: "", repeat: "", on_day: 1, at_hour: "" });
   const [money, setMoney] = useState({ kind: "out", amount: "", unit_id: "", note: "", category: "" });
   const [metric, setMetric] = useState({ dept_id: "", name: "", unit: "", target: "" });
   const [num, setNum] = useState({ person_id: "", metric_id: "", value: "" });
@@ -101,7 +102,7 @@ export default function ManagerPage() {
   const today = new Date((now || 0) + 5.5 * 3600_000).toISOString().slice(0, 10), thisMonth = today.slice(0, 7), month = payMonth || thisMonth;
   const attOf = (id: string) => d.att.find((a) => a.person_id === id && a.day === today)?.status ?? "";
   const paidPeople = d.people.filter((p) => (p.salary ?? 0) > 0);
-  const sheet = paidPeople.map((p) => ({ p, s: salaryLine({ id: p.id, salary: p.salary ?? 0, week_off: p.week_off ?? 0 }, month, d.att, d.pay, st.paid_leaves ?? 1, today) }));
+  const sheet = paidPeople.map((p) => ({ p, s: salaryLine({ id: p.id, salary: p.salary ?? 0, week_off: p.week_off ?? 0, ot_rate: p.ot_rate ?? 0 }, month, d.att, d.pay, st.paid_leaves ?? 1, today) }));
   const fmt = (m: { unit: string }, n: number) => (m.unit === "₹" ? rs(n) : String(Math.round(n * 100) / 100));
   const deptMembers = (id: string) => active.filter((p) => d.roles.some((r) => r.dept_id === id && r.person_id === p.id));
   const numDepts = d.depts.filter((x) => d.metrics.some((m) => m.dept_id === x.id));
@@ -179,6 +180,34 @@ export default function ManagerPage() {
         const title = T("Quick start: what do you run?", "झटपट शुरुआत: आपका काम क्या है?"), sub = T("Pick it. Its teams, daily work and numbers are made in one tap.", "चुनिए। उसकी टीमें, रोज़ का काम और अंक एक बटन में बन जाते हैं।");
         return d.depts.length === 0 ? <Card title={title} sub={sub}>{body}</Card>
           : <details className="rounded-2xl border border-border bg-surface p-4"><summary className="cursor-pointer text-sm font-semibold">{title} <span className="font-normal text-muted">— {T("add another ready setup", "एक और तैयार setup जोड़ें")}</span></summary><div className="mt-3">{body}</div></details>;
+      })()}
+
+      {/* The owner's own work and reminders (a one-person business needs nothing else) */}
+      {!d.missing && d.round7 && (() => {
+        const todays = d.self.filter((x) => selfToday(x, today)), later = d.self.filter((x) => !selfToday(x, today) && !x.done_at);
+        const when = (x: MgrSelf) => x.repeat ? `${x.repeat === "daily" ? T("Daily", "रोज़") : x.repeat === "weekly" ? `${T("Every", "हर")} ${[T("Sunday", "रविवार"), T("Monday", "सोमवार"), T("Tuesday", "मंगलवार"), T("Wednesday", "बुधवार"), T("Thursday", "गुरुवार"), T("Friday", "शुक्रवार"), T("Saturday", "शनिवार")][x.on_day ?? 1]}` : T(`Every month on the ${x.on_day ?? 1}`, `हर महीने ${x.on_day ?? 1} तारीख़`)}${x.at_hour != null ? ` · ${hourLabel(x.at_hour)}` : ""}` : x.due_at ? new Date(x.due_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "";
+        const row = (x: MgrSelf, canDo: boolean) => (
+          <li key={x.id} className="flex items-center gap-2 py-2">
+            <div className="min-w-0 flex-1"><p className="text-sm font-semibold">{x.repeat ? "🔁 " : ""}{x.title}</p>{when(x) && <p className="text-[11px] text-muted">{when(x)}</p>}</div>
+            {canDo && <button disabled={busy === "self_done"} onClick={() => void act("self_done", { id: x.id })} aria-label={T("Done", "पूरा")} className="rounded-lg p-1.5 text-good hover:bg-surface2"><Check className="h-4 w-4" /></button>}
+            <button onClick={() => { if (confirm(T(`Remove "${x.title}"?`, `"${x.title}" हटाएँ?`))) void act("self_del", { id: x.id }); }} aria-label={T("Remove", "हटाएँ")} className="rounded-lg p-1.5 text-muted hover:bg-surface2"><Trash2 className="h-3.5 w-3.5" /></button>
+          </li>);
+        return (
+          <Card title={T("My own work", "मेरा अपना काम")} sub={T("Your own work and reminders — also if you work alone. You get the list on WhatsApp in the morning and a reminder at each work's time.", "आपके अपने काम और याद — अकेले काम करते हों तब भी। सुबह list और हर काम के समय पर याद आपके WhatsApp पर आती है।")}>
+            {todays.length > 0 && <><p className="text-xs font-semibold text-muted">{T("Today", "आज")}</p><ul className="mb-2 divide-y divide-border">{todays.map((x) => row(x, true))}</ul></>}
+            {later.length > 0 && <details className="mb-3"><summary className="cursor-pointer text-xs font-semibold text-muted">{T(`Other days (${later.length})`, `बाकी दिनों के (${later.length})`)}</summary><ul className="divide-y divide-border">{later.map((x) => row(x, false))}</ul></details>}
+            <form onSubmit={(e) => { e.preventDefault(); void act("self_add", { title: mine.title, repeat: mine.repeat, due_at: !mine.repeat && mine.when ? new Date(mine.when).toISOString() : null, on_day: mine.on_day, at_hour: mine.at_hour }, T("Added.", "जोड़ दिया।")).then((ok) => ok && setMine({ ...mine, title: "", when: "" })); }} className="grid grid-cols-2 gap-2 sm:grid-cols-[2fr_auto_auto_auto_auto]">
+              <input value={mine.title} onChange={(e) => setMine({ ...mine, title: e.target.value })} required minLength={2} placeholder={T("My work, e.g. Deposit cash in the bank", "मेरा काम, जैसे: बैंक में cash जमा करना")} className={`${box} col-span-2 sm:col-span-1`} />
+              <select value={mine.repeat} onChange={(e) => setMine({ ...mine, repeat: e.target.value, on_day: 1 })} aria-label={T("Repeats", "दोहराना")} className={box}><option value="">{T("Once", "एक बार")}</option><option value="daily">{T("Daily", "रोज़")}</option><option value="weekly">{T("Weekly", "हर हफ़्ते")}</option><option value="monthly">{T("Monthly", "हर महीने")}</option></select>
+              {!mine.repeat && <input type="datetime-local" value={mine.when} onChange={(e) => setMine({ ...mine, when: e.target.value })} aria-label={T("Remind me at", "कब याद दिलाएँ")} className={box} />}
+              {mine.repeat === "weekly" && <select value={mine.on_day} onChange={(e) => setMine({ ...mine, on_day: Number(e.target.value) })} aria-label={T("Day", "दिन")} className={box}>{[T("Sunday", "रविवार"), T("Monday", "सोमवार"), T("Tuesday", "मंगलवार"), T("Wednesday", "बुधवार"), T("Thursday", "गुरुवार"), T("Friday", "शुक्रवार"), T("Saturday", "शनिवार")].map((n, i) => <option key={i} value={i}>{n}</option>)}</select>}
+              {mine.repeat === "monthly" && <select value={mine.on_day} onChange={(e) => setMine({ ...mine, on_day: Number(e.target.value) })} aria-label={T("Date", "तारीख़")} className={box}>{Array.from({ length: 28 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}</select>}
+              {mine.repeat && <select value={mine.at_hour} onChange={(e) => setMine({ ...mine, at_hour: e.target.value })} aria-label={T("Remind me at", "कब याद दिलाएँ")} className={box}><option value="">{T("Morning list only", "सिर्फ़ सुबह की list में")}</option>{hours.map((h) => <option key={h} value={h}>{hourLabel(h)}</option>)}</select>}
+              <button disabled={busy === "self_add"} className={`${btn} col-span-2 sm:col-span-1`}><Plus className="h-4 w-4" />{T("Add", "जोड़ें")}</button>
+            </form>
+            {!st.enabled && <p className="mt-2 text-[11px] text-amber-700">{T("The list and reminders go only while AI Manager is switched on (top).", "List और याद तभी जाती है जब ऊपर AI Manager चालू हो।")}</p>}
+          </Card>
+        );
       })()}
 
       {/* Give work */}
@@ -486,10 +515,11 @@ export default function ManagerPage() {
         <Card title={T("Attendance today", "आज की हाज़िरी")} sub={T("People mark it themselves on WhatsApp in the morning. Tap to mark or correct; tap the same again to clear.", "लोग सुबह WhatsApp पर खुद लगाते हैं। आप दबाकर लगा या ठीक कर सकते हैं; वही दोबारा दबाने से हट जाएगी।")}>
           <ul className="divide-y divide-border">
             {active.map((p) => {
-              const cur = attOf(p.id), off = weekdayOf(today) === (p.week_off ?? 0);
+              const cur = attOf(p.id), off = weekdayOf(today) === (p.week_off ?? 0), mark = d.att.find((a) => a.person_id === p.id && a.day === today);
               return (
                 <li key={p.id} className="flex flex-wrap items-center gap-2 py-2">
-                  <p className="min-w-0 flex-1 text-sm font-semibold">{p.name}{off && <span className="text-[11px] font-normal text-muted"> · {T("weekly day off", "साप्ताहिक छुट्टी")}</span>}</p>
+                  <p className="min-w-0 flex-1 text-sm font-semibold">{p.name}{off && <span className="text-[11px] font-normal text-muted"> · {T("weekly day off", "साप्ताहिक छुट्टी")}</span>}{mark?.lat != null && mark.lng != null && <a href={`https://maps.google.com/?q=${mark.lat},${mark.lng}`} target="_blank" rel="noreferrer" className={`ml-1.5 text-[11px] font-semibold underline ${Number(mark.dist_m ?? 0) > FAR_M ? "text-red-600" : "text-good"}`}>📍 {mark.dist_m != null ? T(`${distText(mark.dist_m)} from the workplace`, `काम की जगह से ${distText(mark.dist_m)}`) : T("see on map", "नक्शे पर देखें")}</a>}</p>
+                  {d.round7 && <label className="flex items-center gap-1 text-[11px] text-muted">{T("Overtime", "Overtime")}<input key={`${p.id}-${mark?.ot_hours ?? 0}`} type="number" min={0} max={16} step={0.25} defaultValue={mark?.ot_hours || ""} placeholder="0" onBlur={(e) => { const v = Number(e.target.value) || 0; if (v !== Number(mark?.ot_hours ?? 0)) void act("ot_set", { person_id: p.id, hours: v }); }} className="w-14 rounded-lg border border-border bg-bg px-2 py-1 text-xs text-ink" />{T("h", "घंटे")}</label>}
                   <div className="flex flex-wrap gap-1">{ATT.map(([k, en, h]) => <button type="button" key={k} disabled={busy === "att_set"} aria-pressed={cur === k} onClick={() => void act("att_set", { person_id: p.id, status: cur === k ? "" : k })} className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${cur === k ? (k === "present" ? "border-green-600 bg-green-600 text-white" : k === "absent" ? "border-red-600 bg-red-600 text-white" : "border-amber-500 bg-amber-500 text-white") : "border-border bg-surface2"}`}>{hi ? h : en}</button>)}</div>
                 </li>
               );
@@ -508,7 +538,7 @@ export default function ManagerPage() {
                 <li key={p.id} className="py-2.5">
                   <div className="flex items-baseline justify-between gap-2"><p className="text-sm font-semibold">{p.name}{d.round6 && <button type="button" disabled={busy === "pay_slip"} onClick={() => { if (confirm(T(`Send ${p.name} the ${month} salary slip on WhatsApp?`, `${p.name} को ${month} की salary slip WhatsApp पर भेजें?`))) void act("pay_slip", { person_id: p.id, month }, T("Slip sent.", "Slip भेज दी।")); }} className="ml-2 rounded-lg border border-border px-2 py-0.5 text-[11px] font-semibold text-muted">🧾 {T("Send slip", "Slip भेजें")}</button>}</p><p className="text-sm font-bold">{T("To pay", "देना बाकी")}: {rs(s.balance)}</p></div>
                   <p className="text-[11px] text-muted">{T(`Present ${s.present} · half ${s.half} · leave ${s.leave} · absent ${s.absent} · not marked ${s.unmarked}`, `हाज़िर ${s.present} · आधा ${s.half} · छुट्टी ${s.leave} · गैरहाज़िर ${s.absent} · नहीं लगी ${s.unmarked}`)}</p>
-                  <p className="text-[11px] text-muted">{T("Salary", "Salary")} {rs(p.salary ?? 0)}{s.cut ? ` − ${T("cut", "कटौती")} ${rs(s.cut)}` : ""}{s.advance ? ` − advance ${rs(s.advance)}` : ""}{s.paid ? ` − ${T("paid", "दिया")} ${rs(s.paid)}` : ""}</p>
+                  <p className="text-[11px] text-muted">{T("Salary", "Salary")} {rs(p.salary ?? 0)}{s.cut ? ` − ${T("cut", "कटौती")} ${rs(s.cut)}` : ""}{s.otPay ? ` + overtime ${s.otHours} ${T("h", "घंटे")} ${rs(s.otPay)}` : ""}{s.advance ? ` − advance ${rs(s.advance)}` : ""}{s.paid ? ` − ${T("paid", "दिया")} ${rs(s.paid)}` : ""}</p>
                 </li>
               ))}
               <li className="flex items-baseline justify-between py-2.5 text-sm font-bold"><span>{T("Total to pay", "कुल देना बाकी")}</span><span>{rs(sheet.reduce((a, x) => a + x.s.balance, 0))}</span></li>
@@ -553,7 +583,7 @@ export default function ManagerPage() {
                   {deptsOfPerson(p.id).length > 0 && <p className="mt-0.5 flex flex-wrap gap-1">{deptsOfPerson(p.id).map((x) => <span key={x.id} className="rounded-full bg-surface2 px-2 py-0.5 text-[10px] font-semibold">{deptLabel(x)}{x.head_id === p.id ? " ★" : ""}</span>)}</p>}
                   {p.duties && <p className="text-[11px] text-muted">{p.duties}</p>}
                 </div>
-                <button onClick={() => { setPerson({ id: p.id, name: p.name, phone: p.phone.replace(/^\+91/, ""), role: p.role, duties: p.duties, unit_id: p.unit_id ?? "", salary: p.salary ? String(p.salary) : "", week_off: p.week_off ?? 0, lang: p.lang ?? "", dept_ids: deptsOfPerson(p.id).map((x) => x.id) }); document.getElementById("mgr-person-form")?.scrollIntoView({ behavior: "smooth", block: "center" }); }} aria-label={T("Edit", "बदलें")} className="rounded-lg p-1.5 text-muted hover:bg-surface2"><Pencil className="h-3.5 w-3.5" /></button>
+                <button onClick={() => { setPerson({ id: p.id, name: p.name, phone: p.phone.replace(/^\+91/, ""), role: p.role, duties: p.duties, unit_id: p.unit_id ?? "", salary: p.salary ? String(p.salary) : "", week_off: p.week_off ?? 0, lang: p.lang ?? "", ot_rate: p.ot_rate ? String(p.ot_rate) : "", dept_ids: deptsOfPerson(p.id).map((x) => x.id) }); document.getElementById("mgr-person-form")?.scrollIntoView({ behavior: "smooth", block: "center" }); }} aria-label={T("Edit", "बदलें")} className="rounded-lg p-1.5 text-muted hover:bg-surface2"><Pencil className="h-3.5 w-3.5" /></button>
                 <button onClick={() => void act("person_edit", { ...p, active: !p.active })} className="rounded-lg px-2 py-1 text-[11px] font-semibold text-muted hover:bg-surface2">{p.active ? T("Pause", "रोकें") : T("Resume", "चालू")}</button>
                 <button onClick={() => { if (confirm(T(`Remove ${p.name}? Their work is removed too.`, `${p.name} को हटाएँ? उनके काम भी हट जाएँगे।`))) void act("person_del", { id: p.id }); }} aria-label={T("Remove", "हटाएँ")} className="rounded-lg p-1.5 text-muted hover:bg-surface2"><Trash2 className="h-4 w-4" /></button>
               </li>
@@ -566,6 +596,7 @@ export default function ManagerPage() {
           <input value={person.phone} onChange={(e) => setPerson({ ...person, phone: e.target.value })} required inputMode="tel" placeholder={T("WhatsApp number", "WhatsApp नंबर")} className={box} />
           <input value={person.role} onChange={(e) => setPerson({ ...person, role: e.target.value })} placeholder={T("Post, e.g. Plant manager", "पद, जैसे: Plant manager")} className={box} />
           {d.round4 && <input value={person.salary} onChange={(e) => setPerson({ ...person, salary: e.target.value })} inputMode="numeric" placeholder={T("Monthly salary ₹ (optional)", "महीने की salary ₹ (ज़रूरी नहीं)")} className={box} />}
+          {d.round7 && <input value={person.ot_rate} onChange={(e) => setPerson({ ...person, ot_rate: e.target.value })} inputMode="decimal" placeholder={T("Overtime ₹ an hour (empty = from salary)", "Overtime ₹ प्रति घंटा (खाली = salary से)")} className={box} />}
           {d.round4 && <select value={person.week_off} onChange={(e) => setPerson({ ...person, week_off: Number(e.target.value) })} aria-label={T("Weekly day off", "साप्ताहिक छुट्टी")} className={box}>{(hi ? DAYS_HI : DAYS_EN).map((n, i) => <option key={n} value={i}>{T(`Day off: ${n}`, `छुट्टी का दिन: ${n}`)}</option>)}<option value={7}>{T("No weekly day off", "कोई साप्ताहिक छुट्टी नहीं")}</option></select>}
           <select value={person.lang} onChange={(e) => setPerson({ ...person, lang: e.target.value })} aria-label={T("Language of their messages", "इनके message की भाषा")} className={box}><option value="">{T("Language: same as the business", "भाषा: business वाली")}</option>{MGR_LANGS.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}</select>
           <select value={person.unit_id} onChange={(e) => setPerson({ ...person, unit_id: e.target.value })} className={box}>
@@ -591,6 +622,11 @@ export default function ManagerPage() {
               const mine = d.depts.filter((x) => x.unit_id === u.id), isOpen = openUnit === u.id;
               return (
                 <li key={u.id} className="rounded-xl border border-border">
+                  {d.round7 && <div className="flex flex-wrap items-center justify-end gap-2 px-2.5 pt-1.5 text-[11px] text-muted">
+                    {u.lat != null && <span className="text-good">📍 {T("Workplace location is set", "काम की जगह की location लगी है")}</span>}
+                    <button type="button" disabled={busy === "unit_loc"} onClick={() => { if (!navigator.geolocation) { setMsg(T("This browser cannot give the location.", "इस browser से location नहीं मिल सकती।")); return; } navigator.geolocation.getCurrentPosition((pos) => void act("unit_loc", { id: u.id, lat: pos.coords.latitude, lng: pos.coords.longitude }, T("Workplace location saved.", "काम की जगह की location save हो गई।")), () => setMsg(T("Could not get the location. Allow location for this site and try again.", "Location नहीं मिली। इस site के लिए location की इजाज़त देकर दोबारा दबाएँ।")), { enableHighAccuracy: true, timeout: 15000 }); }} className="font-semibold underline">{u.lat != null ? T("Set again from here", "यहाँ से दोबारा लगाएँ") : T("📍 Set the workplace location (stand there and tap)", "📍 काम की जगह की location लगाएँ (वहीं खड़े होकर दबाएँ)")}</button>
+                    {u.lat != null && <button type="button" onClick={() => void act("unit_loc", { id: u.id, lat: null })} className="underline">{T("Clear", "हटाएँ")}</button>}
+                  </div>}
                   <div className="flex items-center gap-2 p-2.5">
                     <button type="button" onClick={() => { setOpenUnit(isOpen ? "" : u.id); setDeptName(""); }} aria-expanded={isOpen} className="flex min-w-0 flex-1 items-center gap-2 text-left">
                       <ChevronDown className={`h-4 w-4 shrink-0 text-muted transition ${isOpen ? "rotate-180" : ""}`} />
@@ -692,6 +728,7 @@ export default function ManagerPage() {
           <label className="text-xs text-muted">{T("Your own WhatsApp number (report and alerts)", "आपका अपना WhatsApp नंबर (report और alert)")}<input value={st.owner_phone} onChange={(e) => setSt({ ...st, owner_phone: e.target.value })} inputMode="tel" placeholder="98XXXXXXXX" className={`${box} mt-1`} /></label>
           {d.round4 && <label className="text-xs text-muted">{T("Paid leave days a month (not cut from salary)", "महीने में कितनी छुट्टी पर salary नहीं कटेगी")}<input type="number" min={0} max={10} value={st.paid_leaves ?? 1} onChange={(e) => setSt({ ...st, paid_leaves: Number(e.target.value) })} className={`${box} mt-1`} /></label>}
           {d.round4 && <label className="flex items-center gap-2 self-end pb-2.5 text-xs"><input type="checkbox" checked={st.attendance !== false} onChange={(e) => setSt({ ...st, attendance: e.target.checked })} />{T("Ask everyone for attendance each morning", "हर सुबह सबसे हाज़िरी पूछें")}</label>}
+          {d.round7 && d.round4 && <label className="text-xs text-muted">{T("Proof with attendance", "हाज़िरी के साथ सबूत")}<select value={st.att_proof ?? ""} onChange={(e) => setSt({ ...st, att_proof: e.target.value })} className={`${box} mt-1`}><option value="">{T("None — the word \"present\" is enough", "कुछ नहीं — \"हाज़िर\" लिखना काफ़ी है")}</option><option value="photo">{T("Selfie (a photo)", "Selfie (photo)")}</option><option value="location">{T("WhatsApp location (distance from the workplace is shown)", "WhatsApp location (काम की जगह से दूरी दिखती है)")}</option></select></label>}
           <label className="text-xs text-muted">{T("Tell me at once about money above ₹", "इससे ऊपर के पैसे की बात तुरंत बताएँ ₹")}<input type="number" min={0} value={st.approval_limit} onChange={(e) => setSt({ ...st, approval_limit: Number(e.target.value) })} className={`${box} mt-1`} /></label>
         </div>
         {d.round2 && <p className="mt-2 rounded-xl bg-surface2 p-2.5 text-xs">{T("Give orders on WhatsApp: from your own number above, write or speak to your business WhatsApp number — \"Tell Nitin 5 demos by tomorrow evening\", \"3000 spent at the plant\", \"Pay Sharma 50000 on the 20th\", \"send report\". Done within 15 minutes, with a confirmation.", "WhatsApp से हुक्म दें: ऊपर वाले अपने नंबर से अपने business WhatsApp नंबर पर लिखें या बोलें — \"नितिन को बोलो कल शाम तक 5 demo\", \"Plant में 3000 खर्च\", \"शर्मा जी को 20 तारीख को 50000 देना है\", \"report भेजो\"। 15 मिनट के अंदर हो जाएगा, और जवाब आएगा।")}</p>}

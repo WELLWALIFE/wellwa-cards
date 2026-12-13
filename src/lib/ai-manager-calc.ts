@@ -1,7 +1,7 @@
 // AI Manager: the salary sheet and the weekly score (owner, 13 Dec 2026). Plain maths on rows, no server imports — used by the
 // engine (WhatsApp report) and by the screen, and checked by scripts/test-ai-manager-calc.ts.
 export type AttStatus = "present" | "half" | "leave" | "absent";
-export type AttRow = { person_id: string; day: string; status: AttStatus; source?: string };
+export type AttRow = { person_id: string; day: string; status: AttStatus; source?: string; ot_hours?: number; lat?: number | null; lng?: number | null; dist_m?: number | null };
 export type PayRow = { id: string; person_id: string; month: string; kind: "advance" | "salary"; amount: number; day: string; note: string };
 type TaskRow = { person_id: string | null; status: string; due_at: string | null; done_at: string | null; day?: string | null };
 type CheckRow = { person_id: string; day: string; answered_at: string | null };
@@ -18,10 +18,12 @@ export const weekdayOf = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay
 export const prevMonth = (month: string) => { const [y, m] = month.split("-").map(Number); return new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7); };
 export const addDays = (day: string, n: number) => new Date(new Date(`${day}T00:00:00Z`).getTime() + n * 86_400_000).toISOString().slice(0, 10);
 
-export type SalaryLine = { present: number; half: number; leave: number; absent: number; unmarked: number; cutDays: number; cut: number; earned: number; advance: number; paid: number; balance: number };
+/** A person's overtime rate for an hour: their own, else salary ÷ days in the month ÷ 8. */
+export const otRate = (p: { salary: number; ot_rate?: number }, daysInMonth: number) => (Number(p.ot_rate) > 0 ? Number(p.ot_rate) : Math.round(((Number(p.salary) || 0) / Math.max(1, daysInMonth) / 8) * 100) / 100);
+export type SalaryLine = { present: number; half: number; leave: number; absent: number; unmarked: number; cutDays: number; cut: number; earned: number; advance: number; paid: number; balance: number; otHours: number; otPay: number };
 /** One person's month. Cut = absent days + half of each half day + leave beyond the paid leaves, at salary ÷ days in the month.
  *  A working day nobody marked is not cut (it is shown, for the owner to mark). */
-export function salaryLine(p: { id: string; salary: number; week_off: number }, month: string, att: AttRow[], pay: PayRow[], paidLeaves: number, today: string): SalaryLine {
+export function salaryLine(p: { id: string; salary: number; week_off: number; ot_rate?: number }, month: string, att: AttRow[], pay: PayRow[], paidLeaves: number, today: string): SalaryLine {
   const days = monthDays(month), mine = att.filter((a) => a.person_id === p.id && a.day.startsWith(month));
   const n = (s: AttStatus) => mine.filter((a) => a.status === s).length;
   const present = n("present"), half = n("half"), leave = n("leave"), absent = n("absent");
@@ -30,8 +32,11 @@ export function salaryLine(p: { id: string; salary: number; week_off: number }, 
   const salary = Number(p.salary) || 0;
   const cut = Math.min(salary, Math.round((salary / days.length) * cutDays));
   const sum = (k: string) => pay.filter((x) => x.person_id === p.id && x.month === month && x.kind === k).reduce((a, x) => a + Number(x.amount), 0);
-  const advance = sum("advance"), paid = sum("salary"), earned = salary - cut;
-  return { present, half, leave, absent, unmarked, cutDays, cut, earned, advance, paid, balance: earned - advance - paid };
+  // Overtime: the hours marked in the month, at the person's hourly rate (none set = a day's salary ÷ 8).
+  const otHours = Math.round(mine.reduce((a, x) => a + (Number(x.ot_hours) || 0), 0) * 100) / 100;
+  const otPay = Math.round(otHours * otRate({ salary, ot_rate: p.ot_rate }, days.length));
+  const advance = sum("advance"), paid = sum("salary"), earned = salary - cut + otPay;
+  return { present, half, leave, absent, unmarked, cutDays, cut, earned, advance, paid, balance: earned - advance - paid, otHours, otPay };
 }
 
 export type ScoreLine = { score: number | null; work: number | null; reply: number | null; attendance: number | null; done: number; bad: number };
@@ -167,4 +172,35 @@ export function translationOk(src: string, out: string): boolean {
   const a = numsOf(src), b = numsOf(out);
   if (a.length !== b.length || a.some((x, i) => x !== b[i])) return false;
   return (out.match(/\*/g) ?? []).length % 2 === 0;
+}
+
+/* ---------------- attendance by location, and the owner's own work ---------------- */
+/** "📍 28.6139,77.2090" (how the WhatsApp worker writes a shared location) → the point, or null. */
+export function parseLoc(text: string): { lat: number; lng: number } | null {
+  const m = /^📍\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)/.exec(text.trim());
+  if (!m) return null;
+  const lat = Number(m[1]), lng = Number(m[2]);
+  return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat !== 0 || lng !== 0) ? { lat, lng } : null;
+}
+/** Metres between two points on the ground. */
+export function distM(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const R = 6_371_000, rad = (x: number) => (x * Math.PI) / 180;
+  const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
+  return Math.round(2 * R * Math.asin(Math.min(1, Math.sqrt(h))));
+}
+/** Further than this from the workplace and the owner is told. */
+export const FAR_M = 300;
+export const distText = (m: number) => (m < 1000 ? `${m} m` : `${Math.round(m / 100) / 10} km`);
+
+export type SelfItem = { id: string; title: string; due_at: string | null; repeat: "" | "daily" | "weekly" | "monthly"; on_day: number | null; at_hour: number | null; done_at: string | null; done_day: string | null; reminded_at: string | null; reminded_day: string | null };
+/** The owner's own work that is on today's list: one-time work not done and due by today (or with no date); repeating work whose day it is and that is not done today. */
+export function selfToday(x: SelfItem, day: string): boolean {
+  if (!x.repeat) return !x.done_at && (!x.due_at || istDay(x.due_at) <= day);
+  const on = x.repeat === "daily" || (x.repeat === "weekly" && weekdayOf(day) === (x.on_day ?? 1)) || (x.repeat === "monthly" && Number(day.slice(8)) === (x.on_day ?? 1));
+  return on && x.done_day !== day;
+}
+/** Time to remind the owner now: one-time work at its time (once); repeating work at its hour on its day (once that day). */
+export function selfRemind(x: SelfItem, now: number, day: string, hour: number): boolean {
+  if (!x.repeat) return !x.done_at && !!x.due_at && !x.reminded_at && now >= new Date(x.due_at).getTime();
+  return selfToday(x, day) && x.at_hour != null && hour >= x.at_hour && x.reminded_day !== day;
 }

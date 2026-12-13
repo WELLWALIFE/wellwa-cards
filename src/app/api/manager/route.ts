@@ -6,12 +6,13 @@
 //                                           duty_add | duty_std | duty_edit | duty_del | att_set | pay_add | pay_del |
 //                                           metric_add | metric_std | metric_edit | metric_del | number_set |
 //                                           complaint_add | stock_add | stock_move | stock_edit | stock_del | leave_add |
-//                                           leave_decide | pay_slip | kit_apply
+//                                           leave_decide | pay_slip | kit_apply | unit_loc | ot_set |
+//                                           self_add | self_done | self_del
 //   Work (task_add) goes to people (person_ids) and / or departments (dept_ids: the head, or everyone with everyone:true); several
 //   lines in title = several pieces of work. A person sits in any number of departments (person_add / person_edit: dept_ids).
 import { NextResponse } from "next/server";
 import { userFromRequest, restAsService } from "@/lib/poster-server";
-import { addPay, decideLeave, moveStock, slipText, sendOne, deptPeople, giveWork, hideTeamFromCrm, showInCrm, istNow, loadAll, loadCrm, markAtt, setNumber, normPhone, runOwner, sendTask, type MgrDept, type MgrPerson } from "@/lib/ai-manager";
+import { setOt, addPay, decideLeave, moveStock, slipText, sendOne, deptPeople, giveWork, hideTeamFromCrm, showInCrm, istNow, loadAll, loadCrm, markAtt, setNumber, normPhone, runOwner, sendTask, type MgrDept, type MgrPerson } from "@/lib/ai-manager";
 import { bizKit } from "@/lib/ai-manager-kits";
 import { IN_CATS, OUT_CATS, mgrLang, leaveOk, prevMonth, type AttStatus } from "@/lib/ai-manager-calc";
 import { STD_METRICS } from "@/lib/ai-manager-depts";
@@ -48,6 +49,7 @@ export async function POST(request: Request) {
         const phone = S(b.owner_phone, 20) ? normPhone(S(b.owner_phone, 20)) : "";
         if (S(b.owner_phone, 20) && !phone) return bad("Enter your WhatsApp number (10 digits).");
         await write("mgr_settings?on_conflict=owner_id", "POST", { owner_id: me.id, enabled: b.enabled === true, checkin_hour: hour(b.checkin_hour, 19), report_hour: hour(b.report_hour, 21), ...(b.morning_hour !== undefined ? { morning_hour: hour(b.morning_hour, 9) } : {}),
+          ...(b.att_proof !== undefined ? { att_proof: b.att_proof === "photo" || b.att_proof === "location" ? b.att_proof : "" } : {}),
           ...(b.attendance !== undefined ? { attendance: b.attendance !== false, paid_leaves: Math.max(0, Math.min(10, Math.round(Number(b.paid_leaves) || 0))) } : {}),
           approval_limit: Math.max(0, Math.min(10_000_000, Math.round(Number(b.approval_limit) || 10000))), owner_phone: phone, lang: mgrLang(S(b.lang, 12))?.code ?? "hi", updated_at: new Date().toISOString() });
         // The owner's own number is not a customer in the CRM (and the old one is one again, unless it is a team member's).
@@ -70,6 +72,7 @@ export async function POST(request: Request) {
         const row = { name, phone, role: S(b.role, 60), duties: S(b.duties, 500), unit_id: isId(b.unit_id) ? b.unit_id : null, checkin: b.checkin !== false, active: b.active !== false,
           ...(b.salary !== undefined ? { salary: Math.max(0, Math.min(10_000_000, Math.round(Number(b.salary) || 0))) } : {}),
           ...(b.lang !== undefined ? { lang: mgrLang(S(b.lang, 12))?.code ?? "" } : {}),
+          ...(b.ot_rate !== undefined ? { ot_rate: Math.max(0, Math.min(100_000, Math.round((Number(b.ot_rate) || 0) * 100) / 100)) } : {}),
           ...(b.week_off !== undefined ? { week_off: Number(b.week_off) >= 0 && Number(b.week_off) <= 7 ? Math.round(Number(b.week_off)) : 0 } : {}) };
         let pid = isId(b.id) ? b.id : "";
         const all = Array.isArray(b.dept_ids) ? await loadAll(me.id) : null;
@@ -301,6 +304,40 @@ export async function POST(request: Request) {
         if (!(await setNumber(all, b.metric_id, b.person_id, istNow().day, value, "owner"))) return bad("Could not save. Try again.", 502);
         break;
       }
+      case "unit_loc": {
+        // The workplace of a company (the owner taps it standing there); lat null clears it.
+        if (!isId(b.id)) return bad("Not found.");
+        const lat = Number(b.lat), lng = Number(b.lng), okLoc = b.lat != null && Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+        if (b.lat != null && !okLoc) return bad("Could not read the location.");
+        await write(`mgr_units?id=eq.${b.id}&${own}`, "PATCH", okLoc ? { lat, lng } : { lat: null, lng: null });
+        break;
+      }
+      case "ot_set": {
+        if (!isId(b.person_id)) return bad("Not found.");
+        const all = await loadAll(me.id);
+        const p = all.people.find((x) => x.id === b.person_id); if (!p) return bad("Not found.");
+        const hours = Number(b.hours); if (!Number.isFinite(hours) || hours < 0 || hours > 16) return bad("Overtime is 0 to 16 hours.");
+        if (!(await setOt(all, p, istNow().day, hours))) return bad("Could not save. Try again.", 502);
+        break;
+      }
+      case "self_add": {
+        // The owner's own work: once (with or without a time), or repeating daily / weekly / monthly with an hour to remind.
+        const title = S(b.title, 200); if (title.length < 2) return bad("Write the work.");
+        const repeat = b.repeat === "daily" || b.repeat === "weekly" || b.repeat === "monthly" ? b.repeat : "";
+        const due = !repeat && typeof b.due_at === "string" && !Number.isNaN(Date.parse(b.due_at)) ? new Date(b.due_at).toISOString() : null;
+        const n = Math.round(Number(b.on_day)), h = Math.round(Number(b.at_hour));
+        await write("mgr_self", "POST", { owner_id: me.id, title, due_at: due, repeat,
+          on_day: repeat === "weekly" ? (n >= 0 && n <= 6 ? n : 1) : repeat === "monthly" ? (n >= 1 && n <= 28 ? n : 1) : null,
+          at_hour: repeat && b.at_hour !== "" && b.at_hour != null && h >= 5 && h <= 23 ? h : null });
+        break;
+      }
+      case "self_done": {
+        if (!isId(b.id)) return bad("Not found.");
+        const x = (await loadAll(me.id)).self.find((i) => i.id === b.id); if (!x) return bad("Not found.");
+        await write(`mgr_self?id=eq.${b.id}&${own}`, "PATCH", x.repeat ? { done_day: istNow().day } : { done_at: new Date().toISOString() });
+        break;
+      }
+      case "self_del": if (!isId(b.id)) return bad("Not found."); await write(`mgr_self?id=eq.${b.id}&${own}`, "DELETE"); break;
       case "att_set": {
         // One person's mark for a day (today when none is given); status "" takes the mark away.
         if (!isId(b.person_id)) return bad("Not found.");

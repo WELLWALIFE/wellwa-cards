@@ -8,11 +8,12 @@ import { bridge } from "@/lib/crm-server";
 import { serviceExpiry } from "@/lib/single-services-server";
 import { geminiComplete } from "@/lib/gemini";
 import { notify } from "@/lib/notify";
-import { langFor, mgrLang, translationOk, daysOpen, leaveDays, leaveOk, partyReminderDue, stockAfter, addDays, crmRows, metricLine, prevMonth, salaryLine, scoreLine, weekdayOf, CAT_HI, IN_CATS, OUT_CATS, type AttRow, type AttStatus, type CrmRow, type NumRow, type PayRow } from "@/lib/ai-manager-calc";
+import { parseLoc, distM, distText, FAR_M, selfToday, selfRemind, type SelfItem, langFor, mgrLang, translationOk, daysOpen, leaveDays, leaveOk, partyReminderDue, stockAfter, addDays, crmRows, metricLine, prevMonth, salaryLine, scoreLine, weekdayOf, CAT_HI, IN_CATS, OUT_CATS, type AttRow, type AttStatus, type CrmRow, type NumRow, type PayRow } from "@/lib/ai-manager-calc";
 
-export type MgrSettings = { owner_id: string; enabled: boolean; checkin_hour: number; report_hour: number; approval_limit: number; owner_phone: string; lang: string; morning_hour: number; cmd_read_until: string | null; attendance: boolean; paid_leaves: number; salary_month: string | null };
-export type MgrUnit = { id: string; owner_id: string; name: string; about: string };
-export type MgrPerson = { id: string; owner_id: string; unit_id: string | null; name: string; phone: string; role: string; duties: string; checkin: boolean; active: boolean; read_until: string | null; morning_day?: string | null; salary?: number; week_off?: number; lang?: string; created_at?: string };
+export type MgrSettings = { owner_id: string; enabled: boolean; checkin_hour: number; report_hour: number; approval_limit: number; owner_phone: string; lang: string; morning_hour: number; cmd_read_until: string | null; attendance: boolean; paid_leaves: number; salary_month: string | null; att_proof?: string; self_day?: string | null };
+export type MgrUnit = { id: string; owner_id: string; name: string; about: string; lat?: number | null; lng?: number | null };
+export type MgrSelf = SelfItem;
+export type MgrPerson = { id: string; owner_id: string; unit_id: string | null; name: string; phone: string; role: string; duties: string; checkin: boolean; active: boolean; read_until: string | null; morning_day?: string | null; salary?: number; week_off?: number; ot_rate?: number; lang?: string; created_at?: string };
 export type MgrMoney = { id: string; unit_id: string | null; person_id: string | null; day: string; kind: "in" | "out"; amount: number; note: string; source: string; category?: string; created_at?: string };
 export type MgrMetric = { id: string; dept_id: string; name: string; unit: string; target: number };
 export type MgrDue = { id: string; kind: "pay" | "receive"; party: string; amount: number; due_on: string; note: string; reminded_on: string | null; paid_at: string | null; phone?: string; remind?: boolean; party_nudges?: number; party_reminded_on?: string | null };
@@ -48,7 +49,7 @@ const rupees = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 export async function loadAll(ownerId: string) {
   const own = `owner_id=eq.${ownerId}`;
   const { day } = istNow();
-  const [s, u, p, t, c, r, a, m, du, dp, ro, dy, at, py, wc, mt, nm, sk, sm, lv] = await Promise.all([
+  const [s, u, p, t, c, r, a, m, du, dp, ro, dy, at, py, wc, mt, nm, sk, sm, lv, sf] = await Promise.all([
     restAsService<MgrSettings[]>(`mgr_settings?${own}&limit=1`),
     restAsService<MgrUnit[]>(`mgr_units?${own}&order=created_at.asc`),
     restAsService<MgrPerson[]>(`mgr_people?${own}&order=created_at.asc`),
@@ -64,7 +65,7 @@ export async function loadAll(ownerId: string) {
     restAsService<MgrRole[]>(`mgr_roles?${own}&limit=2000`),
     restAsService<MgrDuty[]>(`mgr_duties?${own}&order=created_at.asc&limit=500`),
     // Attendance and salary money since the start of last month, and the week's evening questions for the score (migration 0109).
-    restAsService<AttRow[]>(`mgr_attendance?${own}&day=gte.${prevMonth(day.slice(0, 7))}-01&select=person_id,day,status,source&limit=5000`),
+    restAsService<AttRow[]>(`mgr_attendance?${own}&day=gte.${prevMonth(day.slice(0, 7))}-01&limit=5000`),
     restAsService<PayRow[]>(`mgr_pay?${own}&month=gte.${prevMonth(day.slice(0, 7))}&order=created_at.desc&limit=2000`),
     restAsService<{ person_id: string; day: string; answered_at: string | null }[]>(`mgr_checkins?${own}&day=gte.${addDays(day, -6)}&select=person_id,day,answered_at&limit=2000`),
     // Each department's numbers and this month's values (migration 0110).
@@ -74,6 +75,8 @@ export async function loadAll(ownerId: string) {
     restAsService<MgrStock[]>(`mgr_stock?${own}&order=name.asc&limit=1000`),
     restAsService<MgrStockMove[]>(`mgr_stock_moves?${own}&order=created_at.desc&limit=20`),
     restAsService<MgrLeave[]>(`mgr_leaves?${own}&or=(status.eq.pending,to_day.gte.${day})&order=from_day.asc&limit=300`),
+    // The owner's own work: open, or finished in the last day and a half (migration 0113).
+    restAsService<MgrSelf[]>(`mgr_self?${own}&or=(done_at.is.null,done_at.gte.${new Date(Date.now() - 36 * 3_600_000).toISOString()})&order=created_at.asc&limit=300`),
   ]);
   // Who is written to in which language (their own, else the business's): used when a message is sent.
   const bizLang = list(s)[0]?.lang ?? "hi";
@@ -81,10 +84,10 @@ export async function loadAll(ownerId: string) {
   for (const x of list(p)) LANG.set(`${ownerId}:${x.phone.replace(/\D/g, "").slice(-10)}`, langFor(x.lang, bizLang));
   // Before migration 0106 runs every read fails: the screen says so instead of looking empty.
   const missing = !s.ok && /does not exist|relation|schema cache/i.test(s.text);
-  return { missing, settings: { ...DEFAULTS, ...(list(s)[0] ?? {}), owner_id: ownerId } as MgrSettings, units: list(u), people: list(p).map((x) => ({ ...x, salary: Number(x.salary ?? 0), week_off: x.week_off ?? 0 })), tasks: list(t), checkins: list(c), reports: list(r), alerts: list(a), money: list(m).map((x) => ({ ...x, amount: Number(x.amount) })), dues: list(du).map((x) => ({ ...x, amount: Number(x.amount) })), round2: m.ok && du.ok, depts: list(dp), roles: list(ro), duties: list(dy), round3: dp.ok && ro.ok && dy.ok, att: list(at), pay: list(py).map((x) => ({ ...x, amount: Number(x.amount) })), weekCheckins: list(wc), round4: at.ok && py.ok,
+  return { missing, settings: { ...DEFAULTS, ...(list(s)[0] ?? {}), owner_id: ownerId } as MgrSettings, units: list(u), people: list(p).map((x) => ({ ...x, salary: Number(x.salary ?? 0), ot_rate: Number(x.ot_rate ?? 0), week_off: x.week_off ?? 0 })), tasks: list(t), checkins: list(c), reports: list(r), alerts: list(a), money: list(m).map((x) => ({ ...x, amount: Number(x.amount) })), dues: list(du).map((x) => ({ ...x, amount: Number(x.amount) })), round2: m.ok && du.ok, depts: list(dp), roles: list(ro), duties: list(dy), round3: dp.ok && ro.ok && dy.ok, att: list(at), pay: list(py).map((x) => ({ ...x, amount: Number(x.amount) })), weekCheckins: list(wc), round4: at.ok && py.ok,
     metrics: list(mt).map((x) => ({ ...x, target: Number(x.target) })), numbers: list(nm).map((x) => ({ ...x, value: Number(x.value) })), round5: mt.ok && nm.ok,
     crm: [] as CrmRow[], crmFree: 0, crmLoaded: false,
-    stock: list(sk).map((x) => ({ ...x, qty: Number(x.qty), low_at: Number(x.low_at) })), moves: list(sm).map((x) => ({ ...x, delta: Number(x.delta) })), leaves: list(lv), round6: sk.ok && sm.ok && lv.ok };
+    stock: list(sk).map((x) => ({ ...x, qty: Number(x.qty), low_at: Number(x.low_at) })), moves: list(sm).map((x) => ({ ...x, delta: Number(x.delta) })), leaves: list(lv), round6: sk.ok && sm.ok && lv.ok, self: list(sf), round7: sf.ok };
 }
 type All = Awaited<ReturnType<typeof loadAll>>;
 
@@ -126,10 +129,10 @@ export async function decideLeave(all: All, leave: MgrLeave, approve: boolean): 
 }
 /** A month's salary slip as a WhatsApp message. */
 export function slipText(all: All, p: MgrPerson, month: string): string {
-  const s = salaryLine({ id: p.id, salary: p.salary ?? 0, week_off: p.week_off ?? 0 }, month, all.att, all.pay, all.settings.paid_leaves, istNow().day);
+  const s = salaryLine({ id: p.id, salary: p.salary ?? 0, week_off: p.week_off ?? 0, ot_rate: p.ot_rate ?? 0 }, month, all.att, all.pay, all.settings.paid_leaves, istNow().day);
   return [`🧾 *Salary slip — ${month}*`, `${p.name}${p.role ? ` (${p.role})` : ""}`, "",
     `हाज़िर ${s.present} · आधा दिन ${s.half} · छुट्टी ${s.leave} · गैरहाज़िर ${s.absent}`,
-    `महीने की salary: ${rupees(p.salary ?? 0)}`, s.cut ? `कटौती (${s.cutDays} दिन): −${rupees(s.cut)}` : "", `बनी salary: ${rupees(s.earned)}`,
+    `महीने की salary: ${rupees(p.salary ?? 0)}`, s.cut ? `कटौती (${s.cutDays} दिन): −${rupees(s.cut)}` : "", s.otPay ? `Overtime (${s.otHours} घंटे): +${rupees(s.otPay)}` : "", `बनी salary: ${rupees(s.earned)}`,
     s.advance ? `Advance: −${rupees(s.advance)}` : "", s.paid ? `दी जा चुकी: −${rupees(s.paid)}` : "", `*बाकी: ${rupees(s.balance)}*`].filter((x, i) => x !== "" || i === 2).join("\n");
 }
 
@@ -193,15 +196,28 @@ const attOf = (all: All, personId: string, day: string) => all.att.find((a) => a
 /** Their weekly day off, or marked on leave / absent today: no morning message, no fixed work, no evening question. */
 const away = (all: All, p: MgrPerson, day: string) => weekdayOf(day) === (p.week_off ?? 0) || ["leave", "absent"].includes(attOf(all, p.id, day)?.status ?? "");
 /** One mark a person a day. The owner's mark stands over the person's own; "auto" (they reported work) only fills an empty day. */
-export async function markAtt(all: All, p: MgrPerson, day: string, status: AttStatus, source: "owner" | "self" | "auto"): Promise<boolean> {
+export async function markAtt(all: All, p: MgrPerson, day: string, status: AttStatus, source: "owner" | "self" | "auto", at?: { lat: number; lng: number; dist_m: number | null }): Promise<boolean> {
   if (!all.round4) return false;
   const had = attOf(all, p.id, day);
   if (had && source !== "owner" && (had.source === "owner" || source === "auto")) return false;
-  const r = await restAsService("mgr_attendance?on_conflict=person_id,day", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ owner_id: all.settings.owner_id, person_id: p.id, day, status, source }) });
+  const r = await restAsService("mgr_attendance?on_conflict=person_id,day", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ owner_id: all.settings.owner_id, person_id: p.id, day, status, source, ...(at && all.round7 ? at : {}) }) });
   if (!r.ok) return false;
-  all.att = [...all.att.filter((a) => !(a.person_id === p.id && a.day === day)), { person_id: p.id, day, status, source }];
+  all.att = [...all.att.filter((a) => !(a.person_id === p.id && a.day === day)), { ...(had ?? {}), person_id: p.id, day, status, source, ...(at ?? {}) }];
   return true;
 }
+/** Overtime hours of a day (in quarter hours, 16 at most). A day nobody marked becomes a present day when overtime is put on it. */
+export async function setOt(all: All, p: MgrPerson, day: string, hours: number): Promise<boolean> {
+  if (!all.round7 || !Number.isFinite(hours)) return false;
+  const h = Math.max(0, Math.min(16, Math.round(hours * 4) / 4)), had = attOf(all, p.id, day), own = all.settings.owner_id;
+  if (!had && !h) return true;
+  const r = had ? await restAsService(`mgr_attendance?person_id=eq.${p.id}&day=eq.${day}&owner_id=eq.${own}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ ot_hours: h }) })
+    : await restAsService("mgr_attendance", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ owner_id: own, person_id: p.id, day, status: "present", source: "auto", ot_hours: h }) });
+  if (!r.ok) return false;
+  if (had) had.ot_hours = h; else all.att.push({ person_id: p.id, day, status: "present", source: "auto", ot_hours: h });
+  return true;
+}
+/** What to send for attendance when the owner wants proof. */
+const proofAsk = (p: MgrPerson, proof: string) => (proof === "photo" ? `📷 ${firstName(p.name)} जी, हाज़िरी के लिए अपनी *selfie* (photo) भेज दें।` : `📍 ${firstName(p.name)} जी, हाज़िरी के लिए अपनी *location* भेज दें: WhatsApp में 📎 दबाएँ → Location → Send your current location`);
 /** An advance or salary given: in the person's month, and as a line in the company's money. */
 export async function addPay(all: All, p: MgrPerson, kind: "advance" | "salary", amount: number, month: string, note: string): Promise<boolean> {
   const own = all.settings.owner_id, { day } = istNow();
@@ -282,6 +298,21 @@ async function sendTo(ownerId: string, phone: string, text: string): Promise<boo
   if (!exp) return false;
   return (await bridge(ownerId, exp, "send", { to: phone.replace(/\D/g, ""), text: await inLang(ownerId, phone, text) })).ok;
 }
+/** The owner's own work (a one-person business has nobody else to chase): the morning list once a day, and a reminder at each work's time. */
+async function ownWork(all: All, day: string, hour: number, now: number) {
+  const own = all.settings.owner_id, mh = all.settings.morning_hour, today = all.self.filter((x) => selfToday(x, day));
+  if (today.length && hour >= mh && hour < Math.max(mh + 3, all.settings.checkin_hour) && all.settings.self_day !== day) {
+    await tellOwner(all, "🌅 आपका आज का काम", `🌅 *आपका आज का काम*\n${today.slice(0, 20).map((x, i) => `${i + 1}. ${x.title}${x.due_at ? ` (${dueText(x.due_at)})` : x.at_hour != null ? ` (${x.at_hour}:00 बजे)` : ""}`).join("\n")}\n\nपूरा होने पर AI Manager की screen पर ✓ दबाएँ।`, false);
+    await restAsService(`mgr_settings?owner_id=eq.${own}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ self_day: day }) });
+    all.settings.self_day = day;
+  }
+  for (const x of all.self.filter((i) => selfRemind(i, now, day, hour)).slice(0, 10)) {
+    await tellOwner(all, `⏰ ${x.title}`, `⏰ *याद:* ${x.title}`, true);
+    const stamp = new Date(now).toISOString();
+    await restAsService(`mgr_self?id=eq.${x.id}&owner_id=eq.${own}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify(x.repeat ? { reminded_day: day } : { reminded_at: stamp }) });
+    if (x.repeat) x.reminded_day = day; else x.reminded_at = stamp;
+  }
+}
 /** To the owner: their own WhatsApp number when given (else the linked number's "message yourself" chat), and a phone push. */
 /** One message from the owner's WhatsApp (for the API). */
 export const sendOne = (ownerId: string, phone: string, text: string) => sendTo(ownerId, phone, text);
@@ -331,7 +362,7 @@ function checkinText(all: All, p: MgrPerson): string {
 }
 
 /* ---------------- reading replies ---------------- */
-type Parsed = Summary & { done?: string[]; stuck_ids?: string[]; attendance?: string; numbers?: { id: string; value: number }[]; leave_request?: { from?: string; to?: string; reason?: string } | null; stock?: { id: string; delta: number }[] };
+type Parsed = Summary & { done?: string[]; stuck_ids?: string[]; attendance?: string; numbers?: { id: string; value: number }[]; leave_request?: { from?: string; to?: string; reason?: string } | null; stock?: { id: string; delta: number }[]; overtime_hours?: number };
 async function readReply(all: All, p: MgrPerson, text: string): Promise<Parsed> {
   const key = process.env.GEMINI_API_KEY ?? "";
   const tasks = all.tasks.filter((t) => t.person_id === p.id && (t.status === "open" || t.status === "stuck")).map((t) => ({ id: t.id, title: t.title }));
@@ -343,7 +374,8 @@ async function readReply(all: All, p: MgrPerson, text: string): Promise<Parsed> 
 Never invent numbers. Their open tasks: ${JSON.stringify(tasks)}
 Also "numbers": [{"id": id, "value": number}] — today's value of each of these counts that they clearly state (leave out the ones they do not mention): ${JSON.stringify(metricsOf(all, p.id).map((m) => ({ id: m.id, name: m.name, unit: m.unit || "count" })))}
 Also "leave_request": {"from":"YYYY-MM-DD","to":"YYYY-MM-DD","reason":short} ONLY when they ask for leave on today or a coming day (today, India, is ${istNow().day}); else null.
-Also "stock": [{"id": id, "delta": number}] — goods they clearly say came in (+) or went out (−) today, of these items only: ${JSON.stringify(stockFor(all, p.id).map((x) => ({ id: x.id, name: x.name, unit: x.unit })))}`;
+Also "stock": [{"id": id, "delta": number}] — goods they clearly say came in (+) or went out (−) today, of these items only: ${JSON.stringify(stockFor(all, p.id).map((x) => ({ id: x.id, name: x.name, unit: x.unit })))}
+Also "overtime_hours": the hours of overtime (extra work beyond their normal hours) they clearly say they did today, else 0.`;
   try {
     const r = await geminiComplete({ apiKey: key, system, contents: [{ role: "user", parts: [{ text: `${p.name} (${p.role || "staff"}): ${text.slice(0, 3000)}` }] }], json: true, temperature: 0.1, tag: "ai-manager-read" });
     const j = JSON.parse(r.text.replace(/^```(json)?|```$/g, "").trim()) as Parsed;
@@ -370,7 +402,23 @@ async function readTeam(all: All, stats: Stats) {
     const ci = all.checkins.find((c) => c.person_id === p.id && c.day === day);
     const own = all.settings.owner_id, stamp = new Date().toISOString();
     // Work that needs a photo: a photo finishes the one we asked a photo for (or their only such work).
-    const photo = msgs.some((m) => m.kind === "image");
+    let photo = msgs.some((m) => m.kind === "image");
+    // Attendance with proof (Settings): a selfie or a shared location marks the day; the word alone does not.
+    const proof = all.round7 && all.round4 && all.settings.attendance ? all.settings.att_proof ?? "" : "";
+    const loc = msgs.map((m) => (m.kind === "location" ? parseLoc(m.text) : null)).find((x) => !!x) ?? null;
+    if (proof === "photo" && photo && !attOf(all, p.id, day) && await markAtt(all, p, day, "present", "self")) {
+      photo = false;   // this photo was the selfie, not the photo of a piece of work
+      await sendTo(own, p.phone, `✅ ${firstName(p.name)} जी, selfie मिल गई — आज की हाज़िरी लग गई।`);
+      if (!said) continue;
+    }
+    if (proof === "location" && loc && !attOf(all, p.id, day)) {
+      const u = all.units.find((x) => x.id === p.unit_id), dist = u && u.lat != null && u.lng != null ? distM({ lat: Number(u.lat), lng: Number(u.lng) }, loc) : null;
+      if (await markAtt(all, p, day, "present", "self", { lat: loc.lat, lng: loc.lng, dist_m: dist })) {
+        await sendTo(own, p.phone, `✅ ${firstName(p.name)} जी, location मिल गई — आज की हाज़िरी लग गई।`);
+        if (dist != null && dist > FAR_M) await tellOwner(all, `📍 दूर से हाज़िरी: ${p.name}`, `📍 *दूर से हाज़िरी*\n${p.name} ने आज की हाज़िरी काम की जगह से ${distText(dist)} दूर से लगाई।\nhttps://maps.google.com/?q=${loc.lat},${loc.lng}`, false);
+        if (!said) continue;
+      }
+    }
     const photoWork = all.tasks.filter((t) => t.person_id === p.id && t.need_photo && (t.status === "open" || t.status === "stuck"));
     if (photo && !said) {
       const asked = photoWork.filter((t) => t.note.startsWith("📷"));
@@ -383,6 +431,7 @@ async function readTeam(all: All, stats: Stats) {
     }
     // "हाज़िर" / "छुट्टी" alone (the morning answer): marked without asking the AI.
     const word = said.length <= 30 ? (/^(हाज़िर|हाजिर|hazir|haazir|hajir|present|आ गय|aa gay)/i.test(said) ? "present" : /^(आज )?(छुट्टी|chhutti|chutti|leave)( पर हूँ| par hu)?[\s।.!]*$/i.test(said) ? "leave" : /(आधा दिन|half)/i.test(said) ? "half" : "") : "";
+    if (word === "present" && proof && !attOf(all, p.id, day)) { await sendTo(own, p.phone, proofAsk(p, proof)); continue; }
     if (word && all.round4) {
       const ok = await markAtt(all, p, day, word as AttStatus, "self");
       await sendTo(own, p.phone, ok ? `✅ ${firstName(p.name)} जी, आज की हाज़िरी लग गई: ${ATT_HI[word]}।` : `🙏 ${firstName(p.name)} जी, आज की हाज़िरी पहले से लगी है: ${ATT_HI[attOf(all, p.id, day)?.status ?? ""] ?? ""}।`);
@@ -406,6 +455,7 @@ async function readTeam(all: All, stats: Stats) {
     }
     if (wantPhoto.length) await sendTo(own, p.phone, `📷 ${firstName(p.name)} जी, इस काम की photo भेज दें, तभी पूरा माना जाएगा:\n${wantPhoto.map((x) => `• ${x}`).join("\n")}`);
     for (const n of got.numbers ?? []) await setNumber(all, n.id, p.id, day, n.value, "checkin");
+    if (all.round7 && Number(got.overtime_hours) > 0) await setOt(all, p, day, Number(got.overtime_hours));
     if (all.round6) {
       const mine = new Set(stockFor(all, p.id).map((x) => x.id));
       for (const m of Array.isArray(got.stock) ? got.stock : []) if (mine.has(m?.id) && typeof m.delta === "number") await moveStock(all, m.id, m.delta, p.id, (got.line ?? "").slice(0, 120));
@@ -414,8 +464,9 @@ async function readTeam(all: All, stats: Stats) {
         await sendTo(own, p.phone, `🌴 ${firstName(p.name)} जी, आपकी छुट्टी की अर्ज़ी (${spanHi({ from_day: lr.from, to_day: lr.to || lr.from })}) भेज दी है। जवाब आते ही बताऊँगा।`);
     }
     // Attendance: what they said; else reporting the day's work counts as present (only when the day is not marked yet).
-    if (got.attendance === "present" || got.attendance === "leave" || got.attendance === "half") await markAtt(all, p, day, got.attendance, "self");
-    else if (ci && (got.line || (got.done ?? []).length)) await markAtt(all, p, day, "present", "auto");
+    if (got.attendance === "present" && proof && !attOf(all, p.id, day)) await sendTo(own, p.phone, proofAsk(p, proof));
+    else if (got.attendance === "present" || got.attendance === "leave" || got.attendance === "half") await markAtt(all, p, day, got.attendance, "self");
+    else if (!proof && ci && (got.line || (got.done ?? []).length)) await markAtt(all, p, day, "present", "auto");
     for (const id of got.stuck_ids ?? []) await restAsService(`mgr_tasks?id=eq.${id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "stuck", note: (got.stuck ?? "").slice(0, 300) }) });
     if (ci) {
       const first = !ci.answered_at;
@@ -443,6 +494,7 @@ async function syncMoney(all: All, p: MgrPerson, day: string, s: Summary) {
 /* ---------------- the owner's own WhatsApp messages: work, money, dues ---------------- */
 type Cmd = { type: "task"; person_id?: string; dept_id?: string; title: string; due?: string } | { type: "money"; unit_id?: string | null; kind: "in" | "out"; amount: number; note?: string; category?: string }
   | { type: "complaint"; customer?: string; phone?: string; text: string; person_id?: string; dept_id?: string } | { type: "stock"; item_id: string; delta: number } | { type: "leave"; person_id: string; approve: boolean }
+  | { type: "overtime"; person_id: string; hours: number } | { type: "self"; title: string; due?: string; repeat?: string } | { type: "self_done"; id: string }
   | { type: "attendance"; person_id: string; status: AttStatus } | { type: "pay"; person_id: string; kind: "advance" | "salary"; amount: number; note?: string }
   | { type: "due"; kind: "pay" | "receive"; party: string; amount: number; due_on: string; note?: string } | { type: "report" };
 /** The owner writes (or speaks) to the business WhatsApp number from their own number: "Nitin ko bolo kal 5 demo", "plant me 3000 kharch",
@@ -466,11 +518,14 @@ Action shapes: {"type":"task","person_id":id or "","dept_id":department id or ""
  {"type":"complaint","customer":name,"phone":their number or "","text":the complaint in short,"person_id":id or "","dept_id":id or ""} a customer's complaint to be given to a person or a department
  {"type":"stock","item_id":id,"delta":number} goods came in (+) or went out (−), listed stock items only
  {"type":"leave","person_id":id,"approve":true|false} the owner allows or refuses that person's waiting leave request
+ {"type":"overtime","person_id":id,"hours":number} overtime hours a staff member did today
+ {"type":"self","title":short,"due":"YYYY-MM-DDTHH:mm" India time or "","repeat":""|"daily"|"weekly"|"monthly"} the owner's OWN work or a reminder for themself ("remind me…", "mujhe yaad dilana…", "mera kaam…")
+ {"type":"self_done","id":id} the owner says one of their own listed works is done
  {"type":"attendance","person_id":id,"status":"present"|"half"|"leave"|"absent"} when the owner says a staff member is present / on leave / absent today
  {"type":"pay","person_id":id,"kind":"advance" (advance given to a staff member) | "salary" (salary paid),"amount":number,"note":short}
  {"type":"report"} when the owner asks for the report / status.
 Use only these people: ${JSON.stringify(all.people.filter((p) => p.active).map((p) => ({ id: p.id, name: p.name, role: p.role, company: all.units.find((u) => u.id === p.unit_id)?.name ?? "" })))}
-and companies: ${JSON.stringify(all.units.map((u) => ({ id: u.id, name: u.name })))} and departments: ${JSON.stringify(all.depts.map((d) => ({ id: d.id, name: d.name, company: all.units.find((u) => u.id === d.unit_id)?.name ?? "" })))}. Stock items: ${JSON.stringify(all.stock.map((x) => ({ id: x.id, name: x.name })))}. Waiting leave requests of: ${JSON.stringify(all.leaves.filter((l) => l.status === "pending").map((l) => l.person_id))}. A greeting, a question or anything unclear → {"actions":[]}. Never guess an amount, a person or a date that was not said.`;
+and companies: ${JSON.stringify(all.units.map((u) => ({ id: u.id, name: u.name })))} and departments: ${JSON.stringify(all.depts.map((d) => ({ id: d.id, name: d.name, company: all.units.find((u) => u.id === d.unit_id)?.name ?? "" })))}. Stock items: ${JSON.stringify(all.stock.map((x) => ({ id: x.id, name: x.name })))}. Waiting leave requests of: ${JSON.stringify(all.leaves.filter((l) => l.status === "pending").map((l) => l.person_id))}. The owner's own open work: ${JSON.stringify(all.self.filter((x) => selfToday(x, day)).map((x) => ({ id: x.id, title: x.title })))}. A greeting, a question or anything unclear → {"actions":[]}. Never guess an amount, a person or a date that was not said.`;
   let cmds: Cmd[] = [];
   try {
     const r = await geminiComplete({ apiKey: key, system, contents: [{ role: "user", parts: [{ text: said.slice(0, 2000) }] }], json: true, temperature: 0, tag: "ai-manager-owner" });
@@ -504,6 +559,20 @@ and companies: ${JSON.stringify(all.units.map((u) => ({ id: u.id, name: u.name }
     } else if (c.type === "leave" && all.round6) {
       const l = all.leaves.find((x) => x.person_id === c.person_id && x.status === "pending");
       if (l && await decideLeave(all, l, c.approve !== false)) done.push(`✅ छुट्टी ${c.approve !== false ? "मंज़ूर" : "नामंज़ूर"}: ${all.people.find((x) => x.id === c.person_id)?.name ?? ""} (${spanHi(l)})`);
+    } else if (c.type === "overtime" && all.round7) {
+      const p = all.people.find((x) => x.id === c.person_id);
+      if (p && Number(c.hours) > 0 && await setOt(all, p, day, Number(c.hours))) done.push(`✅ Overtime: ${p.name} — ${attOf(all, p.id, day)?.ot_hours ?? c.hours} घंटे`);
+    } else if (c.type === "self" && all.round7 && c.title) {
+      const rp = c.repeat === "daily" || c.repeat === "weekly" || c.repeat === "monthly" ? c.repeat : "";
+      const due = !rp && c.due && !Number.isNaN(Date.parse(`${c.due}+05:30`)) ? new Date(`${c.due}+05:30`).toISOString() : null;
+      const r = await restAsService("mgr_self", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ owner_id: own, title: c.title.slice(0, 200), due_at: due, repeat: rp, on_day: rp === "weekly" ? weekdayOf(day) : rp === "monthly" ? Math.min(28, Number(day.slice(8))) : null }) });
+      if (r.ok) done.push(`✅ आपके अपने काम में जोड़ा: ${c.title.slice(0, 80)}${due ? ` (${dueText(due)} पर याद)` : rp ? ` (${rp === "daily" ? "रोज़" : rp === "weekly" ? "हर हफ़्ते" : "हर महीने"})` : ""}`);
+    } else if (c.type === "self_done" && all.round7) {
+      const x = all.self.find((i) => i.id === c.id);
+      if (x && (await restAsService(`mgr_self?id=eq.${x.id}&owner_id=eq.${own}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify(x.repeat ? { done_day: day } : { done_at: new Date().toISOString() }) })).ok) {
+        if (x.repeat) x.done_day = day; else x.done_at = new Date().toISOString();
+        done.push(`✅ पूरा: ${x.title}`);
+      }
     } else if (c.type === "attendance" && ATT_HI[c.status]) {
       const p = all.people.find((x) => x.id === c.person_id);
       if (p && await markAtt(all, p, day, c.status, "owner")) done.push(`✅ हाज़िरी: ${p.name} — ${ATT_HI[c.status]}`);
@@ -545,12 +614,13 @@ export async function runOwner(ownerId: string, opts: { checkinNow?: boolean; re
     const mine = all.tasks.filter((t) => t.person_id === p.id && (t.status === "open" || t.status === "stuck")).slice(0, 15);
     const ask = all.round4 && all.settings.attendance && !attOf(all, p.id, day);
     const text = [`🌅 सुप्रभात ${firstName(p.name)} जी!`,
-      ask ? "हाज़िरी के लिए बस *हाज़िर* लिखकर भेज दें। आज छुट्टी पर हों तो *छुट्टी* लिखें।" : "",
+      ask ? (all.round7 && all.settings.att_proof === "photo" ? "हाज़िरी के लिए अपनी *selfie* (photo) भेज दें। आज छुट्टी पर हों तो *छुट्टी* लिखें।" : all.round7 && all.settings.att_proof === "location" ? "हाज़िरी के लिए अपनी *location* भेज दें (📎 → Location → Send your current location)। आज छुट्टी पर हों तो *छुट्टी* लिखें।" : "हाज़िरी के लिए बस *हाज़िर* लिखकर भेज दें। आज छुट्टी पर हों तो *छुट्टी* लिखें।") : "",
       mine.length ? `\nआज के आपके काम:\n${mine.map((t, i) => `${i + 1}. ${t.title}${t.due_at ? ` (${dueText(t.due_at)} तक)` : ""}${t.need_photo ? " 📷" : ""}${t.status === "stuck" ? " — अटका" : ""}`).join("\n")}\n\nजो हो जाए, यहीं "हो गया" लिख दें।${mine.some((t) => t.need_photo) ? " 📷 वाले काम की photo भी भेजें।" : ""}` : ""].filter(Boolean).join("\n");
     if ((mine.length || ask) && !(await sendTo(ownerId, p.phone, text))) continue;
     await restAsService(`mgr_people?id=eq.${p.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ morning_day: day }) });
     p.morning_day = day;
   }
+  if (all.round7 && all.self.length) await ownWork(all, day, hour, now).catch(() => {});
   // Dues: the owner hears two days before, and again on the day (once a day per due).
   if (hour >= all.settings.morning_hour) {
     const soon = new Date(Date.now() + 5.5 * HOUR + 2 * 86_400_000).toISOString().slice(0, 10);
@@ -575,7 +645,7 @@ export async function runOwner(ownerId: string, opts: { checkinNow?: boolean; re
   const lastMonth = prevMonth(day.slice(0, 7));
   if (all.round4 && hour >= all.settings.morning_hour && all.settings.salary_month !== lastMonth) {
     const rows = all.people.filter((p) => (p.salary ?? 0) > 0 && !!p.created_at && p.created_at.slice(0, 7) <= lastMonth)
-      .map((p) => ({ p, s: salaryLine({ id: p.id, salary: p.salary ?? 0, week_off: p.week_off ?? 0 }, lastMonth, all.att, all.pay, all.settings.paid_leaves, day) })).filter((x) => x.s.balance > 0);
+      .map((p) => ({ p, s: salaryLine({ id: p.id, salary: p.salary ?? 0, week_off: p.week_off ?? 0, ot_rate: p.ot_rate ?? 0 }, lastMonth, all.att, all.pay, all.settings.paid_leaves, day) })).filter((x) => x.s.balance > 0);
     if (rows.length) await tellOwner(all, "💵 Salary का हिसाब", `💵 *${lastMonth} की salary — देना बाकी*\n${rows.map(({ p, s }) => `• ${p.name}: ${rupees(s.balance)}${s.cut ? ` (कटौती ${rupees(s.cut)})` : ""}${s.advance ? ` (advance ${rupees(s.advance)})` : ""}`).join("\n")}\nकुल: ${rupees(rows.reduce((a, x) => a + x.s.balance, 0))}`, false);
     await restAsService(`mgr_settings?owner_id=eq.${ownerId}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ salary_month: lastMonth }) });
     all.settings.salary_month = lastMonth;
@@ -689,6 +759,14 @@ function opsLines(all: All): string[] {
   if (low.length) out.push(`\n*📦 Stock कम*`, low.slice(0, 8).map((x) => `${x.name} ${x.qty} ${x.unit}`.trim()).join(" · "));
   const wait = all.leaves.filter((l) => l.status === "pending");
   if (wait.length) out.push(`\n*🌴 छुट्टी की अर्ज़ी — आपकी हाँ/ना बाकी*`, ...wait.slice(0, 6).map((l) => `• ${all.people.find((p) => p.id === l.person_id)?.name ?? ""}: ${spanHi(l)}`));
+  const { day } = istNow(), nm = (id: string) => firstName(all.people.find((p) => p.id === id)?.name ?? "");
+  const ot = all.att.filter((a) => a.day === day && Number(a.ot_hours) > 0);
+  if (ot.length) out.push(`\n*⏱ Overtime आज*`, ot.map((a) => `${nm(a.person_id)} ${a.ot_hours} घंटे`).join(" · "));
+  const far = all.att.filter((a) => a.day === day && Number(a.dist_m ?? 0) > FAR_M);
+  if (far.length) out.push(`\n*📍 दूर से हाज़िरी*`, far.map((a) => `${nm(a.person_id)} ${distText(Number(a.dist_m))}`).join(" · "));
+  const mine = all.self.filter((x) => selfToday(x, day));
+  const fin = all.self.filter((x) => x.done_day === day || (!!x.done_at && istNow(new Date(x.done_at).getTime()).day === day)).length;
+  if (mine.length || fin) out.push(`\n*🙋 आपका अपना काम*`, `पूरे ${fin} · बाकी ${mine.length}${mine.length ? `: ${mine.slice(0, 5).map((x) => x.title).join(", ")}` : ""}`);
   return out;
 }
 
