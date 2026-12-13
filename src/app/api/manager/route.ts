@@ -188,7 +188,7 @@ export async function POST(request: Request) {
         for (const t of kit.teams) {
           const dp = have.get(t.name.toLowerCase()); if (!dp) continue;
           for (const x of t.duties) if (!all.duties.some((y) => y.dept_id === dp.id && y.title === x.title))
-            duties.push({ owner_id: me.id, dept_id: dp.id, title: x.title, freq: x.freq, on_day: x.freq === "daily" ? null : 1, ...(all.round4 && x.photo ? { need_photo: true } : {}) });
+            duties.push({ owner_id: me.id, dept_id: dp.id, title: x.title, freq: x.freq, on_day: x.freq === "daily" ? null : 1, ...(all.round4 ? { need_photo: x.photo === true } : {}) });   // the same keys on every row: PostgREST refuses a mixed insert
           if (all.round5) for (const x of t.metrics) if (!all.metrics.some((y) => y.dept_id === dp.id && y.name.toLowerCase() === x.name.toLowerCase()))
             metrics.push({ owner_id: me.id, dept_id: dp.id, name: x.name, unit: x.unit });
         }
