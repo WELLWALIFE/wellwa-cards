@@ -3,13 +3,15 @@
 //   POST { action, ... }                  → settings | unit_add | unit_del | person_add | person_edit | person_del |
 //                                           task_add | task_edit | task_del | money_add | money_del | due_add | due_paid |
 //                                           due_del | checkin_now | report_now | dept_add | dept_edit | dept_del |
-//                                           duty_add | duty_std | duty_edit | duty_del | att_set | pay_add | pay_del
+//                                           duty_add | duty_std | duty_edit | duty_del | att_set | pay_add | pay_del |
+//                                           metric_add | metric_std | metric_edit | metric_del | number_set
 //   Work (task_add) goes to people (person_ids) and / or departments (dept_ids: the head, or everyone with everyone:true); several
 //   lines in title = several pieces of work. A person sits in any number of departments (person_add / person_edit: dept_ids).
 import { NextResponse } from "next/server";
 import { userFromRequest, restAsService } from "@/lib/poster-server";
-import { addPay, deptPeople, giveWork, hideTeamFromCrm, showInCrm, istNow, loadAll, markAtt, normPhone, runOwner, sendTask, type MgrDept, type MgrPerson } from "@/lib/ai-manager";
-import { prevMonth, type AttStatus } from "@/lib/ai-manager-calc";
+import { addPay, deptPeople, giveWork, hideTeamFromCrm, showInCrm, istNow, loadAll, loadCrm, markAtt, setNumber, normPhone, runOwner, sendTask, type MgrDept, type MgrPerson } from "@/lib/ai-manager";
+import { IN_CATS, OUT_CATS, prevMonth, type AttStatus } from "@/lib/ai-manager-calc";
+import { STD_METRICS } from "@/lib/ai-manager-depts";
 import { stdDept } from "@/lib/ai-manager-depts";
 
 const S = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
@@ -19,7 +21,9 @@ const bad = (error: string, status = 400) => NextResponse.json({ error }, { stat
 export async function GET(request: Request) {
   const me = await userFromRequest(request);
   if (!me) return bad("Please log in.", 401);
-  return NextResponse.json(await loadAll(me.id));
+  const all = await loadAll(me.id);
+  await loadCrm(all).catch(() => {});      // the sales people's CRM figures (read only)
+  return NextResponse.json(all);
 }
 
 export async function POST(request: Request) {
@@ -119,7 +123,8 @@ export async function POST(request: Request) {
       case "task_del": if (!isId(b.id)) return bad("Not found."); await write(`mgr_tasks?id=eq.${b.id}&${own}`, "DELETE"); break;
       case "money_add": {
         const amount = Math.round(Number(b.amount) * 100) / 100; if (!(amount > 0)) return bad("Enter the amount.");
-        await write("mgr_money", "POST", { owner_id: me.id, unit_id: isId(b.unit_id) ? b.unit_id : null, day: istNow().day, kind: b.kind === "in" ? "in" : "out", amount, note: S(b.note, 200), source: "owner" });
+        await write("mgr_money", "POST", { owner_id: me.id, unit_id: isId(b.unit_id) ? b.unit_id : null, day: istNow().day, kind: b.kind === "in" ? "in" : "out", amount, note: S(b.note, 200), source: "owner",
+          ...(b.category !== undefined ? { category: ((b.kind === "in" ? IN_CATS : OUT_CATS) as readonly string[]).includes(String(b.category)) ? String(b.category) : "" } : {}) });
         break;
       }
       case "money_del": if (!isId(b.id)) return bad("Not found."); await write(`mgr_money?id=eq.${b.id}&${own}`, "DELETE"); break;
@@ -176,6 +181,33 @@ export async function POST(request: Request) {
       }
       case "duty_edit": if (!isId(b.id)) return bad("Not found."); await write(`mgr_duties?id=eq.${b.id}&${own}`, "PATCH", { active: b.active !== false }); break;
       case "duty_del": if (!isId(b.id)) return bad("Not found."); await write(`mgr_duties?id=eq.${b.id}&${own}`, "DELETE"); break;
+      case "metric_add": {
+        const name = S(b.name, 40); if (name.length < 2) return bad("Type what is counted, e.g. Calls.");
+        if (!isId(b.dept_id)) return bad("Pick the department.");
+        if (!(await loadAll(me.id)).depts.some((x) => x.id === b.dept_id)) return bad("Pick the department.");
+        await write("mgr_metrics?on_conflict=dept_id,name", "POST", { owner_id: me.id, dept_id: b.dept_id, name, unit: b.unit === "₹" ? "₹" : "", target: Math.max(0, Math.min(1e11, Number(b.target) || 0)) });
+        break;
+      }
+      case "metric_std": {
+        // The usual numbers of a standard department, the ones it does not have yet.
+        if (!isId(b.dept_id)) return bad("Not found.");
+        const all = await loadAll(me.id);
+        const dp = all.depts.find((x) => x.id === b.dept_id); if (!dp) return bad("Not found.");
+        const add = (STD_METRICS[dp.kind] ?? []).filter((x) => !all.metrics.some((y) => y.dept_id === dp.id && y.name.toLowerCase() === x.name.toLowerCase()));
+        if (!add.length) return bad("Its usual numbers are already there.");
+        await write("mgr_metrics", "POST", add.map((x) => ({ owner_id: me.id, dept_id: dp.id, name: x.name, unit: x.unit })));
+        break;
+      }
+      case "metric_edit": if (!isId(b.id)) return bad("Not found."); await write(`mgr_metrics?id=eq.${b.id}&${own}`, "PATCH", { target: Math.max(0, Math.min(1e11, Number(b.target) || 0)) }); break;
+      case "metric_del": if (!isId(b.id)) return bad("Not found."); await write(`mgr_metrics?id=eq.${b.id}&${own}`, "DELETE"); break;
+      case "number_set": {
+        // The owner fills or corrects one person's number for today.
+        const value = Number(b.value); if (!isId(b.metric_id) || !isId(b.person_id) || !Number.isFinite(value) || value < 0 || value >= 1e11) return bad("Pick the person and the number, and enter the value.");
+        const all = await loadAll(me.id);
+        if (!all.metrics.some((x) => x.id === b.metric_id) || !all.people.some((x) => x.id === b.person_id)) return bad("Not found.");
+        if (!(await setNumber(all, b.metric_id, b.person_id, istNow().day, value, "owner"))) return bad("Could not save. Try again.", 502);
+        break;
+      }
       case "att_set": {
         // One person's mark for a day (today when none is given); status "" takes the mark away.
         if (!isId(b.person_id)) return bad("Not found.");

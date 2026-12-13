@@ -10,11 +10,11 @@ import { BrainCircuit, Check, ChevronDown, Loader2, Pencil, Plus, Repeat, Send, 
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { Toggle } from "@/components/poster/automations";
-import type { MgrCheckin, MgrDept, MgrDue, MgrDuty, MgrMoney, MgrPerson, MgrRole, MgrSettings, MgrTask, MgrUnit } from "@/lib/ai-manager";
-import { FREQ_EN, FREQ_HI, STD_DEPTS, stdDept } from "@/lib/ai-manager-depts";
-import { addDays, prevMonth, salaryLine, scoreLine, weekdayOf, type AttRow, type PayRow } from "@/lib/ai-manager-calc";
+import type { MgrCheckin, MgrDept, MgrDue, MgrDuty, MgrMetric, MgrMoney, MgrPerson, MgrRole, MgrSettings, MgrTask, MgrUnit } from "@/lib/ai-manager";
+import { FREQ_EN, FREQ_HI, STD_DEPTS, STD_METRICS, stdDept } from "@/lib/ai-manager-depts";
+import { addDays, byCategory, metricLine, partyBalances, prevMonth, salaryLine, scoreLine, toCsv, weekdayOf, CAT_HI, IN_CATS, OUT_CATS, type AttRow, type CrmRow, type NumRow, type PayRow } from "@/lib/ai-manager-calc";
 
-type Data = { missing: boolean; settings: MgrSettings; units: MgrUnit[]; people: MgrPerson[]; tasks: MgrTask[]; checkins: MgrCheckin[]; reports: { day: string; text: string; sent: boolean }[]; alerts: { id: string; text: string; created_at: string }[]; money: MgrMoney[]; dues: MgrDue[]; round2: boolean; depts: MgrDept[]; roles: MgrRole[]; duties: MgrDuty[]; round3: boolean; att: AttRow[]; pay: PayRow[]; weekCheckins: { person_id: string; day: string; answered_at: string | null }[]; round4: boolean };
+type Data = { missing: boolean; settings: MgrSettings; units: MgrUnit[]; people: MgrPerson[]; tasks: MgrTask[]; checkins: MgrCheckin[]; reports: { day: string; text: string; sent: boolean }[]; alerts: { id: string; text: string; created_at: string }[]; money: MgrMoney[]; dues: MgrDue[]; round2: boolean; depts: MgrDept[]; roles: MgrRole[]; duties: MgrDuty[]; round3: boolean; att: AttRow[]; pay: PayRow[]; weekCheckins: { person_id: string; day: string; answered_at: string | null }[]; round4: boolean; metrics: MgrMetric[]; numbers: NumRow[]; round5: boolean; crm: CrmRow[]; crmFree: number };
 const ATT = [["present", "Present", "हाज़िर"], ["half", "Half day", "आधा दिन"], ["leave", "Leave", "छुट्टी"], ["absent", "Absent", "गैरहाज़िर"]] as const;
 const chip = (on: boolean) => `rounded-full border px-3 py-1.5 text-xs font-semibold ${on ? "border-brand bg-brand text-white" : "border-border bg-surface2 text-ink"}`;
 const flip = (a: string[], id: string) => (a.includes(id) ? a.filter((x) => x !== id) : [...a, id]);
@@ -53,7 +53,9 @@ export default function ManagerPage() {
   const [payMonth, setPayMonth] = useState("");          // "" = this month
   const [pay, setPay] = useState({ person_id: "", kind: "advance", amount: "", note: "" });
   const [unit, setUnit] = useState({ name: "", about: "" });
-  const [money, setMoney] = useState({ kind: "out", amount: "", unit_id: "", note: "" });
+  const [money, setMoney] = useState({ kind: "out", amount: "", unit_id: "", note: "", category: "" });
+  const [metric, setMetric] = useState({ dept_id: "", name: "", unit: "", target: "" });
+  const [num, setNum] = useState({ person_id: "", metric_id: "", value: "" });
   const [due, setDue] = useState({ kind: "pay", party: "", amount: "", due_on: "", note: "" });
   const [st, setSt] = useState<MgrSettings | null>(null);
   const [now, setNow] = useState(0);   // the time of the last load: "late" is worked out from it (render stays pure)
@@ -92,6 +94,13 @@ export default function ManagerPage() {
   const attOf = (id: string) => d.att.find((a) => a.person_id === id && a.day === today)?.status ?? "";
   const paidPeople = d.people.filter((p) => (p.salary ?? 0) > 0);
   const sheet = paidPeople.map((p) => ({ p, s: salaryLine({ id: p.id, salary: p.salary ?? 0, week_off: p.week_off ?? 0 }, month, d.att, d.pay, st.paid_leaves ?? 1, today) }));
+  const fmt = (m: { unit: string }, n: number) => (m.unit === "₹" ? rs(n) : String(Math.round(n * 100) / 100));
+  const deptMembers = (id: string) => active.filter((p) => d.roles.some((r) => r.dept_id === id && r.person_id === p.id));
+  const numDepts = d.depts.filter((x) => d.metrics.some((m) => m.dept_id === x.id));
+  function downloadMoney() {
+    const rows: (string | number)[][] = [["Date", "Company", "In / Out", "Category", "Amount", "Note"], ...d!.money.slice().reverse().map((x) => [x.day, unitName(x.unit_id), x.kind === "in" ? "In" : "Out", x.category ?? "", x.amount, x.note])];
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([toCsv(rows)], { type: "text/csv;charset=utf-8" })); a.download = `money-${thisMonth}.csv`; a.click(); URL.revokeObjectURL(a.href);
+  }
   const scores = active.map((p) => ({ p, s: scoreLine(p.id, d.tasks, d.weekCheckins, d.att, addDays(today, -6), today, now) })).filter((x) => x.s.score !== null).sort((a, b) => (b.s.score ?? 0) - (a.s.score ?? 0));
   const done = d.tasks.filter((t) => t.status === "done");
   const answered = d.checkins.filter((c) => c.answered_at);
@@ -212,9 +221,24 @@ export default function ManagerPage() {
               </ul>
             );
           })()}
+          {d.round5 && byCategory(d.money, "out").length > 0 && (
+            <div className="mt-3 rounded-xl bg-surface2 p-2.5">
+              <p className="text-xs font-semibold">{T("Where the money went", "खर्च कहाँ गया")}</p>
+              <ul className="mt-1 space-y-0.5">{byCategory(d.money, "out").map((c) => <li key={c.category} className="flex justify-between text-xs"><span>{hi ? CAT_HI[c.category] ?? c.category : c.category || "No category"}</span><b>{rs(c.amount)}</b></li>)}</ul>
+              {byCategory(d.money, "in").length > 0 && <p className="mt-2 text-xs text-muted">{T("Came from", "आया कहाँ से")}: {byCategory(d.money, "in").map((c) => `${hi ? CAT_HI[c.category] ?? c.category : c.category || "No category"} ${rs(c.amount)}`).join(" · ")}</p>}
+            </div>
+          )}
+          {d.money.length > 0 && (
+            <details className="mt-3">
+              <summary className="cursor-pointer text-xs font-semibold text-muted">{T(`All entries this month (${d.money.length})`, `इस महीने की सारी entry (${d.money.length})`)}</summary>
+              <ul className="mt-2 max-h-72 space-y-1 overflow-y-auto">{d.money.map((x, i) => <li key={x.id || i} className="flex items-center gap-2 rounded-lg bg-surface2 px-2.5 py-1.5 text-xs"><span className="min-w-0 flex-1">{x.day} · <b className={x.kind === "in" ? "text-good" : "text-red-600"}>{x.kind === "in" ? "+" : "−"}{rs(x.amount)}</b>{x.category ? ` · ${hi ? CAT_HI[x.category] ?? x.category : x.category}` : ""}{x.unit_id ? ` · ${unitName(x.unit_id)}` : ""}{x.note ? ` · ${x.note}` : ""}</span>{x.id && <button onClick={() => { if (confirm(T("Remove this entry?", "यह entry हटाएँ?"))) void act("money_del", { id: x.id }); }} aria-label={T("Delete", "हटाएँ")} className="rounded p-1 text-muted hover:bg-surface"><Trash2 className="h-3.5 w-3.5" /></button>}</li>)}</ul>
+              <button type="button" onClick={downloadMoney} className="mt-2 rounded-lg border border-border px-3 py-1.5 text-xs font-semibold">⬇ {T("Download for Excel", "Excel के लिए download")}</button>
+            </details>
+          )}
           <form onSubmit={(e) => { e.preventDefault(); void act("money_add", { ...money, amount: Number(money.amount) }, T("Added.", "जोड़ दिया।")).then((ok) => ok && setMoney({ ...money, amount: "", note: "" })); }} className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-[auto_1fr_1fr_2fr_auto]">
-            <select value={money.kind} onChange={(e) => setMoney({ ...money, kind: e.target.value })} className={box}><option value="out">{T("Spent", "खर्च")}</option><option value="in">{T("Received", "आया")}</option></select>
+            <select value={money.kind} onChange={(e) => setMoney({ ...money, kind: e.target.value, category: "" })} className={box}><option value="out">{T("Spent", "खर्च")}</option><option value="in">{T("Received", "आया")}</option></select>
             <input value={money.amount} onChange={(e) => setMoney({ ...money, amount: e.target.value })} required inputMode="decimal" placeholder="₹" className={box} />
+            {d.round5 && <select value={money.category} onChange={(e) => setMoney({ ...money, category: e.target.value })} aria-label={T("Category", "श्रेणी")} className={`${box} col-span-2 sm:col-span-5 sm:order-last`}><option value="">{T("Category (what for)", "श्रेणी (किस चीज़ का)")}</option>{(money.kind === "in" ? IN_CATS : OUT_CATS).map((c) => <option key={c} value={c}>{hi ? CAT_HI[c] : c}</option>)}</select>}
             <select value={money.unit_id} onChange={(e) => setMoney({ ...money, unit_id: e.target.value })} className={box}><option value="">{T("Company", "कंपनी")}</option>{d.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>
             <input value={money.note} onChange={(e) => setMoney({ ...money, note: e.target.value })} placeholder={T("For what", "किस लिए")} className={box} />
             <button disabled={busy === "money_add"} className={`${btn} col-span-2 sm:col-span-1`}><Plus className="h-4 w-4" />{T("Add", "जोड़ें")}</button>
@@ -223,6 +247,13 @@ export default function ManagerPage() {
       )}
       {d.round2 && (
         <Card title={T("To pay and to receive", "देना और लेना")} sub={T("You are reminded two days before and on the day.", "2 दिन पहले और उसी दिन आपको याद दिलाया जाएगा।")}>
+          {partyBalances(d.dues).length > 1 && (
+            <div className="mb-3 rounded-xl bg-surface2 p-2.5">
+              <p className="text-xs font-semibold">{T("By party", "पार्टी के हिसाब से")}</p>
+              <ul className="mt-1 space-y-0.5">{partyBalances(d.dues).map((x) => <li key={x.party} className="flex justify-between gap-2 text-xs"><span className="truncate">{x.party}</span><span>{x.pay > 0 && <b className="text-red-600">{T("pay", "देना")} {rs(x.pay)}</b>}{x.pay > 0 && x.receive > 0 ? " · " : ""}{x.receive > 0 && <b className="text-good">{T("receive", "लेना")} {rs(x.receive)}</b>}</span></li>)}</ul>
+              <p className="mt-1.5 flex justify-between border-t border-border pt-1.5 text-xs font-bold"><span>{T("Total", "कुल")}</span><span>{T("pay", "देना")} {rs(d.dues.filter((x) => x.kind === "pay").reduce((a, x) => a + x.amount, 0))} · {T("receive", "लेना")} {rs(d.dues.filter((x) => x.kind === "receive").reduce((a, x) => a + x.amount, 0))}</span></p>
+            </div>
+          )}
           {d.dues.length > 0 && (
             <ul className="mb-3 divide-y divide-border">
               {d.dues.map((x) => (
@@ -244,6 +275,68 @@ export default function ManagerPage() {
             <input type="date" value={due.due_on} onChange={(e) => setDue({ ...due, due_on: e.target.value })} required aria-label={T("Date", "तारीख़")} className={box} />
             <button disabled={busy === "due_add"} className={`${btn} col-span-2 sm:col-span-1`}><Plus className="h-4 w-4" />{T("Add", "जोड़ें")}</button>
           </form>
+        </Card>
+      )}
+
+      {/* Numbers and targets */}
+      {d.round5 && d.depts.length > 0 && (
+        <Card title={T("Numbers and targets", "अंक और target")} sub={T("Each department's own numbers. People say them in the evening answer and they are filled by themselves. Target = per person, per month.", "हर department के अपने अंक। लोग शाम के जवाब में बताते हैं और ये अपने-आप भर जाते हैं। Target = हर आदमी का, महीने का।")}>
+          {numDepts.length === 0 && <p className="mb-3 text-sm text-muted">{T("No numbers yet. Open a company below and tap \"Add its usual numbers\" on a department, or add your own here.", "अभी कोई अंक नहीं। नीचे कंपनी खोलकर department पर \"इसके आम अंक जोड़ें\" दबाएँ, या यहाँ अपना जोड़ें।")}</p>}
+          {numDepts.map((x) => {
+            const members = deptMembers(x.id), ids = members.map((p) => p.id);
+            return (
+              <div key={x.id} className="mb-3 rounded-xl border border-border p-2.5">
+                <p className="text-sm font-bold">{deptLabel(x)} <span className="text-[11px] font-normal text-muted">· {members.length ? members.map((p) => p.name).join(", ") : T("no one in it yet", "अभी कोई आदमी नहीं")}</span></p>
+                <ul className="mt-1 divide-y divide-border">
+                  {d.metrics.filter((m) => m.dept_id === x.id).map((m) => {
+                    const l = metricLine(m, d.numbers, ids, today);
+                    return (
+                      <li key={m.id} className="py-2">
+                        <div className="flex items-center gap-2">
+                          <p className="min-w-0 flex-1 text-sm font-semibold">{m.name}{l.behind && <span className="ml-1 text-[11px] font-semibold text-red-600">⚠️ {T("behind", "पीछे")}</span>}</p>
+                          <label className="flex items-center gap-1 text-[11px] text-muted">{T("Target", "Target")}<input key={`${m.id}-${m.target}`} type="number" min={0} defaultValue={m.target || ""} placeholder="0" onBlur={(e) => { const v = Number(e.target.value) || 0; if (v !== m.target) void act("metric_edit", { id: m.id, target: v }); }} className="w-20 rounded-lg border border-border bg-bg px-2 py-1 text-xs text-ink" /></label>
+                          <button onClick={() => { if (confirm(T(`Remove ${m.name}? Its saved numbers go too.`, `${m.name} हटाएँ? इसके भरे अंक भी हट जाएँगे।`))) void act("metric_del", { id: m.id }); }} aria-label={T("Remove", "हटाएँ")} className="rounded-lg p-1.5 text-muted hover:bg-surface2"><Trash2 className="h-3.5 w-3.5" /></button>
+                        </div>
+                        <p className="text-xs">{T("Today", "आज")} <b>{fmt(m, l.today)}</b> · {T("Month", "महीना")} <b>{fmt(m, l.month)}</b>{l.target > 0 && <> / {fmt(m, l.target)} ({l.pct}%)</>}</p>
+                        {l.target > 0 && <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface2"><div className={`h-full ${l.behind ? "bg-red-500" : "bg-green-600"}`} style={{ width: `${Math.min(100, l.pct ?? 0)}%` }} /></div>}
+                        {members.length > 1 && <p className="mt-1 text-[11px] text-muted">{members.map((p) => { const o = metricLine(m, d.numbers, [p.id], today); return `${p.name}: ${fmt(m, o.month)}${o.behind ? " ⚠️" : ""}`; }).join(" · ")}</p>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            );
+          })}
+          {d.metrics.length > 0 && (
+            <form onSubmit={(e) => { e.preventDefault(); void act("number_set", { ...num, value: Number(num.value) }, T("Saved for today.", "आज के लिए save हो गया।")).then((ok) => ok && setNum({ ...num, value: "" })); }} className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-[1fr_1fr_auto_auto]">
+              <select value={num.person_id} onChange={(e) => setNum({ ...num, person_id: e.target.value, metric_id: "" })} required className={box}><option value="">{T("Fill today's number: who?", "आज का अंक भरें: किसका?")}</option>{active.filter((p) => d.metrics.some((m) => d.roles.some((r) => r.person_id === p.id && r.dept_id === m.dept_id))).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+              <select value={num.metric_id} onChange={(e) => setNum({ ...num, metric_id: e.target.value })} required className={box}><option value="">{T("Which number?", "कौन सा अंक?")}</option>{d.metrics.filter((m) => d.roles.some((r) => r.person_id === num.person_id && r.dept_id === m.dept_id)).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
+              <input value={num.value} onChange={(e) => setNum({ ...num, value: e.target.value })} required inputMode="decimal" placeholder="0" className={box} />
+              <button disabled={busy === "number_set"} className={btn}><Check className="h-4 w-4" />{T("Save", "Save")}</button>
+            </form>
+          )}
+          <form onSubmit={(e) => { e.preventDefault(); void act("metric_add", { ...metric, target: Number(metric.target) || 0 }, T("Added.", "जोड़ दिया।")).then((ok) => ok && setMetric({ ...metric, name: "", target: "" })); }} className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_1fr_auto_auto_auto]">
+            <select value={metric.dept_id} onChange={(e) => setMetric({ ...metric, dept_id: e.target.value })} required className={box}><option value="">{T("New number for: department?", "नया अंक: किस department का?")}</option>{d.depts.map((x) => <option key={x.id} value={x.id}>{deptLabel(x)}</option>)}</select>
+            <input value={metric.name} onChange={(e) => setMetric({ ...metric, name: e.target.value })} required minLength={2} placeholder={T("What is counted, e.g. Calls", "क्या गिनना है, जैसे: Calls")} className={box} />
+            <select value={metric.unit} onChange={(e) => setMetric({ ...metric, unit: e.target.value })} aria-label={T("Count or rupees", "गिनती या रुपये")} className={box}><option value="">{T("Count", "गिनती")}</option><option value="₹">₹</option></select>
+            <input value={metric.target} onChange={(e) => setMetric({ ...metric, target: e.target.value })} inputMode="decimal" placeholder={T("Target / month", "Target / महीना")} className={box} />
+            <button disabled={busy === "metric_add"} className={`${btn} col-span-2 sm:col-span-1`}><Plus className="h-4 w-4" />{T("Add", "जोड़ें")}</button>
+          </form>
+        </Card>
+      )}
+
+      {/* The sales people's CRM */}
+      {d.round5 && (d.crm.length > 0 || d.crmFree > 0) && (
+        <Card title={T("Sales team (from the CRM)", "Sales टीम (CRM से)")} sub={T("For team members who are also CRM agents with the same mobile number. They see their own figures in the evening question.", "उन लोगों के लिए जो इसी mobile नंबर से CRM में agent भी हैं। शाम के सवाल में उन्हें अपने आँकड़े दिखते हैं।")}>
+          <ul className="divide-y divide-border">
+            {d.crm.map((c) => (
+              <li key={c.person_id} className="py-2">
+                <p className="text-sm font-semibold">{personName(c.person_id)}</p>
+                <p className="text-xs">{T(`${c.open} open leads`, `${c.open} lead खुली`)}{c.fresh > 0 && <span className="text-amber-700"> · {T(`${c.fresh} new, not worked`, `${c.fresh} नई, काम नहीं हुआ`)}</span>}{c.overdue > 0 && <span className="text-red-600"> · {T(`${c.overdue} follow-ups late`, `${c.overdue} follow-up देर से`)}</span>} · {T(`${c.sales} sales this month`, `इस महीने ${c.sales} sale`)}{c.sold > 0 ? ` (${rs(c.sold)})` : ""}</p>
+              </li>
+            ))}
+          </ul>
+          {d.crmFree > 0 && <p className="mt-2 rounded-xl bg-amber-50 p-2.5 text-xs text-amber-800 dark:bg-amber-950/30">⚠️ {T(`${d.crmFree} new leads are not given to anyone.`, `${d.crmFree} नई lead किसी को दी ही नहीं गई।`)}</p>}
         </Card>
       )}
 
@@ -382,6 +475,7 @@ export default function ManagerPage() {
                                       {active.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                                     </select>
                                   </label>
+                                  {d.round5 && (STD_METRICS[x.kind] ?? []).some((y) => !d.metrics.some((z) => z.dept_id === x.id && z.name.toLowerCase() === y.name.toLowerCase())) && <button onClick={() => void act("metric_std", { dept_id: x.id }, T("Its usual numbers are added. Set the targets in Numbers and targets.", "इसके आम अंक जोड़ दिए। Target 'अंक और target' में भरें।"))} className="inline-flex items-center gap-1 rounded-lg border border-border px-2 py-1 text-[11px] font-semibold">🎯 {T("Add its usual numbers", "इसके आम अंक जोड़ें")}</button>}
                                   {more && <button onClick={() => void act("duty_std", { dept_id: x.id }, T("Its usual work is added.", "इसके आम काम जोड़ दिए।"))} className="inline-flex items-center gap-1 rounded-lg border border-border px-2 py-1 text-[11px] font-semibold"><Repeat className="h-3 w-3" />{T("Add its usual fixed work", "इसके आम तय काम जोड़ें")}</button>}
                                 </div>
                               </li>

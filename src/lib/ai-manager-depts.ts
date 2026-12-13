@@ -28,3 +28,17 @@ export const STD_DEPTS: StdDept[] = [
 export const stdDept = (kind: string) => STD_DEPTS.find((d) => d.kind === kind);
 export const FREQ_HI: Record<string, string> = { daily: "रोज़", weekly: "हर हफ़्ते", monthly: "हर महीने" };
 export const FREQ_EN: Record<string, string> = { daily: "Daily", weekly: "Weekly", monthly: "Monthly" };
+
+/** The numbers a standard department usually counts every day (one tap adds them; the owner sets the monthly target per person). */
+export const STD_METRICS: Record<string, { name: string; unit: "" | "₹" }[]> = {
+  sales: [{ name: "Calls", unit: "" }, { name: "Visits / Demo", unit: "" }, { name: "Sales", unit: "" }, { name: "Sale amount", unit: "₹" }],
+  marketing: [{ name: "Leads", unit: "" }, { name: "Posts / Ads", unit: "" }],
+  dealers: [{ name: "Dealer orders", unit: "" }, { name: "Order amount", unit: "₹" }],
+  production: [{ name: "Units made", unit: "" }, { name: "Rejected", unit: "" }],
+  quality: [{ name: "Checked", unit: "" }, { name: "Failed", unit: "" }],
+  dispatch: [{ name: "Orders sent", unit: "" }, { name: "Orders pending", unit: "" }],
+  service: [{ name: "Service calls done", unit: "" }, { name: "Service calls pending", unit: "" }],
+  support: [{ name: "Complaints received", unit: "" }, { name: "Complaints solved", unit: "" }],
+  collections: [{ name: "Collection calls", unit: "" }, { name: "Amount collected", unit: "₹" }],
+  operations: [{ name: "Supply (litres)", unit: "" }, { name: "Breakdowns", unit: "" }],
+};

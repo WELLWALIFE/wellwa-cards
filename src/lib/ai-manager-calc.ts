@@ -56,3 +56,61 @@ export function scoreLine(personId: string, tasks: TaskRow[], checkins: CheckRow
   const pct = (v: number | null) => (v === null ? null : Math.round(v * 100));
   return { score: weight ? Math.round((parts.reduce((s, [v, w]) => s + v * w, 0) / weight) * 100) : null, work: pct(work), reply: pct(reply), attendance: pct(attendance), done, bad: Math.round(bad * 10) / 10 };
 }
+
+/* ---------------- each department's numbers against the target ---------------- */
+export type NumRow = { metric_id: string; person_id: string; day: string; value: number };
+export type MetricLine = { today: number; month: number; target: number; pct: number | null; behind: boolean };
+/** A number's today and month-to-date for these people. Target = per person × people; "behind" = under 80% of where the month
+ *  should be by today (target × day ÷ days in the month). */
+export function metricLine(metric: { id: string; target: number }, numbers: NumRow[], personIds: string[], today: string): MetricLine {
+  const month = today.slice(0, 7), mine = numbers.filter((n) => n.metric_id === metric.id && personIds.includes(n.person_id) && n.day.startsWith(month) && n.day <= today);
+  const sum = (rows: NumRow[]) => Math.round(rows.reduce((a, n) => a + Number(n.value), 0) * 100) / 100;
+  const total = sum(mine), target = (Number(metric.target) || 0) * personIds.length;
+  const due = target * (Number(today.slice(8)) / monthDays(month).length);
+  return { today: sum(mine.filter((n) => n.day === today)), month: total, target, pct: target > 0 ? Math.round((total / target) * 100) : null, behind: target > 0 && total < due * 0.8 };
+}
+
+/* ---------------- sales people in the CRM ---------------- */
+export type CrmRow = { person_id: string; open: number; fresh: number; overdue: number; sales: number; sold: number };
+const last10 = (v: string | null | undefined) => String(v ?? "").replace(/\D/g, "").slice(-10);
+/** A team member who is also a CRM agent (same mobile number): their open leads, new ones not yet worked, follow-ups and tasks
+ *  past their time, and this month's sales (rupees). */
+export function crmRows(people: { id: string; phone: string }[], agents: { agent_user_id: string | null; phone: string | null }[],
+  leads: { assigned_to: string | null; status: string; next_follow_up: string | null }[], tasks: { assigned_to: string | null }[],
+  sales: { agent_id: string | null; amount_paise: number }[], now: number): CrmRow[] {
+  const out: CrmRow[] = [];
+  for (const p of people) {
+    const a = agents.find((x) => x.agent_user_id && last10(x.phone).length === 10 && last10(x.phone) === last10(p.phone)); if (!a) continue;
+    const mine = leads.filter((l) => l.assigned_to === a.agent_user_id), sold = sales.filter((s) => s.agent_id === a.agent_user_id);
+    out.push({ person_id: p.id, open: mine.length, fresh: mine.filter((l) => l.status === "new").length,
+      overdue: mine.filter((l) => l.next_follow_up && new Date(l.next_follow_up).getTime() < now).length + tasks.filter((t) => t.assigned_to === a.agent_user_id).length,
+      sales: sold.length, sold: Math.round(sold.reduce((n, s) => n + (Number(s.amount_paise) || 0), 0) / 100) });
+  }
+  return out;
+}
+
+/* ---------------- accounts ---------------- */
+export const OUT_CATS = ["Purchase", "Salary", "Rent", "Electricity", "Transport", "Marketing", "Repair", "Tax", "Other"] as const;
+export const IN_CATS = ["Sale", "Collection", "Other"] as const;
+export const CAT_HI: Record<string, string> = { Purchase: "माल की खरीद", Salary: "Salary", Rent: "किराया", Electricity: "बिजली", Transport: "भाड़ा / यात्रा", Marketing: "प्रचार", Repair: "मरम्मत", Tax: "Tax / GST", Other: "अन्य", Sale: "बिक्री", Collection: "वसूली", "": "बिना श्रेणी" };
+/** Money of one kind by category, biggest first ("" = no category given). */
+export function byCategory(rows: { kind: string; amount: number; category?: string }[], kind: "in" | "out"): { category: string; amount: number }[] {
+  const m = new Map<string, number>();
+  for (const r of rows) if (r.kind === kind) m.set(r.category ?? "", (m.get(r.category ?? "") ?? 0) + Number(r.amount));
+  return [...m].map(([category, amount]) => ({ category, amount })).sort((a, b) => b.amount - a.amount);
+}
+/** Open dues by party: what we owe them, what they owe us. Names differing only in case or spaces are one party. */
+export function partyBalances(dues: { kind: string; party: string; amount: number }[]): { party: string; pay: number; receive: number }[] {
+  const m = new Map<string, { party: string; pay: number; receive: number }>();
+  for (const d of dues) {
+    const key = d.party.trim().toLowerCase().replace(/\s+/g, " ");
+    const x = m.get(key) ?? { party: d.party.trim(), pay: 0, receive: 0 };
+    if (d.kind === "receive") x.receive += Number(d.amount); else x.pay += Number(d.amount);
+    m.set(key, x);
+  }
+  return [...m.values()].sort((a, b) => b.pay + b.receive - (a.pay + a.receive));
+}
+/** One CSV cell / file (Excel opens it; the BOM keeps Hindi readable). */
+export function toCsv(rows: (string | number)[][]): string {
+  return "﻿" + rows.map((r) => r.map((c) => { const s = String(c ?? ""); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(",")).join("\r\n");
+}

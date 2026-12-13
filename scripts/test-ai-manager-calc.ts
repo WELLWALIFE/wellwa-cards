@@ -1,5 +1,5 @@
 // npx tsx scripts/test-ai-manager-calc.ts — the salary sheet and weekly score maths.
-import { monthDays, prevMonth, salaryLine, scoreLine, weekdayOf, addDays, type AttRow, type PayRow } from "../src/lib/ai-manager-calc";
+import { monthDays, prevMonth, salaryLine, scoreLine, weekdayOf, addDays, metricLine, crmRows, byCategory, partyBalances, toCsv, type AttRow, type PayRow } from "../src/lib/ai-manager-calc";
 let fail = 0;
 const eq = (name: string, got: unknown, want: unknown) => { const ok = JSON.stringify(got) === JSON.stringify(want); if (!ok) fail += 1; console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok ? "" : ` — got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`}`); };
 
@@ -48,5 +48,27 @@ eq("score: parts", [sc.work, sc.reply, sc.attendance], [50, 50, 75]);
 eq("score: total", sc.score, 55);
 eq("score: nothing to judge → no score", scoreLine("nobody", tasks, checks, watt, "2026-12-07", "2026-12-13", now).score, null);
 eq("score: only work known → that alone", scoreLine("b", tasks, [], [], "2026-12-07", "2026-12-13", now).score, 0);
+
+// Numbers against the target: 2 people × 300 a month = 600. By 15 Dec (15/31) the month should be at 290; 80% of that = 232.
+const nums = [
+  { metric_id: "m", person_id: "a", day: "2026-12-14", value: 100 }, { metric_id: "m", person_id: "b", day: "2026-12-15", value: 40 }, { metric_id: "m", person_id: "a", day: "2026-12-15", value: 60 },
+  { metric_id: "m", person_id: "a", day: "2026-11-30", value: 999 }, { metric_id: "x", person_id: "a", day: "2026-12-15", value: 999 }, { metric_id: "m", person_id: "c", day: "2026-12-15", value: 999 },
+];
+const ml = metricLine({ id: "m", target: 300 }, nums, ["a", "b"], "2026-12-15");
+eq("numbers: today, month, target, %", [ml.today, ml.month, ml.target, ml.pct], [100, 200, 600, 33]);
+eq("numbers: behind the pace", ml.behind, true);
+eq("numbers: on pace is not behind", metricLine({ id: "m", target: 200 }, nums, ["a", "b"], "2026-12-15").behind, false);
+eq("numbers: no target → no % and not behind", [metricLine({ id: "m", target: 0 }, nums, ["a"], "2026-12-15").pct, metricLine({ id: "m", target: 0 }, nums, ["a"], "2026-12-15").behind], [null, false]);
+
+const crm = crmRows([{ id: "a", phone: "+919876543210" }, { id: "b", phone: "+911111111111" }], [{ agent_user_id: "U1", phone: "98765 43210" }, { agent_user_id: null, phone: "1111111111" }],
+  [{ assigned_to: "U1", status: "new", next_follow_up: null }, { assigned_to: "U1", status: "follow_up", next_follow_up: "2026-12-01T00:00:00Z" }, { assigned_to: "U2", status: "new", next_follow_up: null }],
+  [{ assigned_to: "U1" }, { assigned_to: "U9" }], [{ agent_id: "U1", amount_paise: 2500000 }, { agent_id: "U2", amount_paise: 100 }], now);
+eq("crm: only the linked agent, by mobile number", crm.map((x) => x.person_id), ["a"]);
+eq("crm: open, new, overdue, sales, rupees", [crm[0].open, crm[0].fresh, crm[0].overdue, crm[0].sales, crm[0].sold], [2, 1, 2, 1, 25000]);
+
+const mny = [{ kind: "out", amount: 500, category: "Rent" }, { kind: "out", amount: 2000, category: "Purchase" }, { kind: "out", amount: 300, category: "Rent" }, { kind: "out", amount: 50 }, { kind: "in", amount: 9000, category: "Sale" }];
+eq("accounts: spending by category, biggest first", byCategory(mny, "out"), [{ category: "Purchase", amount: 2000 }, { category: "Rent", amount: 800 }, { category: "", amount: 50 }]);
+eq("accounts: party balances join the same name", partyBalances([{ kind: "pay", party: "Sharma Ji", amount: 5000 }, { kind: "pay", party: " sharma  ji", amount: 1000 }, { kind: "receive", party: "Gupta", amount: 700 }]), [{ party: "Sharma Ji", pay: 6000, receive: 0 }, { party: "Gupta", pay: 0, receive: 700 }]);
+eq("accounts: csv quotes commas and quotes", toCsv([["a,b", "c\"d", 5]]).slice(1), "\"a,b\",\"c\"\"d\",5");
 console.log(fail ? `\n${fail} FAILED` : "\nALL PASS");
 process.exit(fail ? 1 : 0);

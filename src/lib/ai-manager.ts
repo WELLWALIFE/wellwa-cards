@@ -8,12 +8,13 @@ import { bridge } from "@/lib/crm-server";
 import { serviceExpiry } from "@/lib/single-services-server";
 import { geminiComplete } from "@/lib/gemini";
 import { notify } from "@/lib/notify";
-import { addDays, prevMonth, salaryLine, scoreLine, weekdayOf, type AttRow, type AttStatus, type PayRow } from "@/lib/ai-manager-calc";
+import { addDays, crmRows, metricLine, prevMonth, salaryLine, scoreLine, weekdayOf, CAT_HI, IN_CATS, OUT_CATS, type AttRow, type AttStatus, type CrmRow, type NumRow, type PayRow } from "@/lib/ai-manager-calc";
 
 export type MgrSettings = { owner_id: string; enabled: boolean; checkin_hour: number; report_hour: number; approval_limit: number; owner_phone: string; lang: string; morning_hour: number; cmd_read_until: string | null; attendance: boolean; paid_leaves: number; salary_month: string | null };
 export type MgrUnit = { id: string; owner_id: string; name: string; about: string };
 export type MgrPerson = { id: string; owner_id: string; unit_id: string | null; name: string; phone: string; role: string; duties: string; checkin: boolean; active: boolean; read_until: string | null; morning_day?: string | null; salary?: number; week_off?: number; created_at?: string };
-export type MgrMoney = { id: string; unit_id: string | null; person_id: string | null; day: string; kind: "in" | "out"; amount: number; note: string; source: string };
+export type MgrMoney = { id: string; unit_id: string | null; person_id: string | null; day: string; kind: "in" | "out"; amount: number; note: string; source: string; category?: string; created_at?: string };
+export type MgrMetric = { id: string; dept_id: string; name: string; unit: string; target: number };
 export type MgrDue = { id: string; kind: "pay" | "receive"; party: string; amount: number; due_on: string; note: string; reminded_on: string | null; paid_at: string | null };
 export type MgrTask = { id: string; owner_id: string; person_id: string | null; unit_id: string | null; title: string; details: string; due_at: string | null; status: "open" | "done" | "stuck" | "missed"; dept_id?: string | null; duty_id?: string | null; day?: string | null; need_photo?: boolean; note: string; sent_at: string | null; nudges: number; nudged_at: string | null; done_at: string | null; created_at: string };
 export type MgrDept = { id: string; unit_id: string; name: string; kind: string; head_id: string | null };
@@ -44,7 +45,7 @@ const rupees = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 export async function loadAll(ownerId: string) {
   const own = `owner_id=eq.${ownerId}`;
   const { day } = istNow();
-  const [s, u, p, t, c, r, a, m, du, dp, ro, dy, at, py, wc] = await Promise.all([
+  const [s, u, p, t, c, r, a, m, du, dp, ro, dy, at, py, wc, mt, nm] = await Promise.all([
     restAsService<MgrSettings[]>(`mgr_settings?${own}&limit=1`),
     restAsService<MgrUnit[]>(`mgr_units?${own}&order=created_at.asc`),
     restAsService<MgrPerson[]>(`mgr_people?${own}&order=created_at.asc`),
@@ -63,12 +64,45 @@ export async function loadAll(ownerId: string) {
     restAsService<AttRow[]>(`mgr_attendance?${own}&day=gte.${prevMonth(day.slice(0, 7))}-01&select=person_id,day,status,source&limit=5000`),
     restAsService<PayRow[]>(`mgr_pay?${own}&month=gte.${prevMonth(day.slice(0, 7))}&order=created_at.desc&limit=2000`),
     restAsService<{ person_id: string; day: string; answered_at: string | null }[]>(`mgr_checkins?${own}&day=gte.${addDays(day, -6)}&select=person_id,day,answered_at&limit=2000`),
+    // Each department's numbers and this month's values (migration 0110).
+    restAsService<MgrMetric[]>(`mgr_metrics?${own}&order=created_at.asc&limit=500`),
+    restAsService<NumRow[]>(`mgr_numbers?${own}&day=gte.${day.slice(0, 8)}01&select=metric_id,person_id,day,value&limit=20000`),
   ]);
   // Before migration 0106 runs every read fails: the screen says so instead of looking empty.
   const missing = !s.ok && /does not exist|relation|schema cache/i.test(s.text);
-  return { missing, settings: { ...DEFAULTS, ...(list(s)[0] ?? {}), owner_id: ownerId } as MgrSettings, units: list(u), people: list(p).map((x) => ({ ...x, salary: Number(x.salary ?? 0), week_off: x.week_off ?? 0 })), tasks: list(t), checkins: list(c), reports: list(r), alerts: list(a), money: list(m).map((x) => ({ ...x, amount: Number(x.amount) })), dues: list(du).map((x) => ({ ...x, amount: Number(x.amount) })), round2: m.ok && du.ok, depts: list(dp), roles: list(ro), duties: list(dy), round3: dp.ok && ro.ok && dy.ok, att: list(at), pay: list(py).map((x) => ({ ...x, amount: Number(x.amount) })), weekCheckins: list(wc), round4: at.ok && py.ok };
+  return { missing, settings: { ...DEFAULTS, ...(list(s)[0] ?? {}), owner_id: ownerId } as MgrSettings, units: list(u), people: list(p).map((x) => ({ ...x, salary: Number(x.salary ?? 0), week_off: x.week_off ?? 0 })), tasks: list(t), checkins: list(c), reports: list(r), alerts: list(a), money: list(m).map((x) => ({ ...x, amount: Number(x.amount) })), dues: list(du).map((x) => ({ ...x, amount: Number(x.amount) })), round2: m.ok && du.ok, depts: list(dp), roles: list(ro), duties: list(dy), round3: dp.ok && ro.ok && dy.ok, att: list(at), pay: list(py).map((x) => ({ ...x, amount: Number(x.amount) })), weekCheckins: list(wc), round4: at.ok && py.ok,
+    metrics: list(mt).map((x) => ({ ...x, target: Number(x.target) })), numbers: list(nm).map((x) => ({ ...x, value: Number(x.value) })), round5: mt.ok && nm.ok,
+    crm: [] as CrmRow[], crmFree: 0, crmLoaded: false };
 }
 type All = Awaited<ReturnType<typeof loadAll>>;
+
+/* ---------------- numbers, and the sales people's CRM ---------------- */
+/** The numbers a person reports: those of the departments they sit in. */
+const metricsOf = (all: All, personId: string) => all.metrics.filter((m) => all.roles.some((r) => r.person_id === personId && r.dept_id === m.dept_id));
+const fmtNum = (m: { unit: string }, n: number) => (m.unit === "₹" ? rupees(n) : String(Math.round(n * 100) / 100));
+/** One person's number for a day (said again = corrected). */
+export async function setNumber(all: All, metricId: string, personId: string, day: string, value: number, source: "checkin" | "owner"): Promise<boolean> {
+  const r = await restAsService("mgr_numbers?on_conflict=metric_id,person_id,day", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ owner_id: all.settings.owner_id, metric_id: metricId, person_id: personId, day, value, source }) });
+  if (r.ok) all.numbers = [...all.numbers.filter((n) => !(n.metric_id === metricId && n.person_id === personId && n.day === day)), { metric_id: metricId, person_id: personId, day, value }];
+  return r.ok;
+}
+/** Team members who are also CRM agents (same mobile number): their leads, overdue follow-ups and this month's sales. Read only. */
+export async function loadCrm(all: All) {
+  if (all.crmLoaded) return;
+  all.crmLoaded = true;
+  const own = all.settings.owner_id;
+  const agents = list(await restAsService<{ agent_user_id: string | null; phone: string | null }[]>(`crm_agents?owner_id=eq.${own}&active=is.true&select=agent_user_id,phone&limit=200`).catch(() => ({ data: null })));
+  if (!agents.some((a) => a.agent_user_id)) return;
+  const ist = new Date(Date.now() + 5.5 * HOUR), since = new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), 1) - 5.5 * HOUR).toISOString(), now = new Date().toISOString();
+  const [leads, tasks, sales, free] = await Promise.all([
+    restAsService<{ assigned_to: string | null; status: string; next_follow_up: string | null }[]>(`leads?owner_id=eq.${own}&assigned_to=not.is.null&status=not.in.(converted,won,lost)&tags=not.cs.%7Bpersonal%7D&select=assigned_to,status,next_follow_up&limit=10000`),
+    restAsService<{ assigned_to: string | null }[]>(`crm_tasks?owner_id=eq.${own}&done_at=is.null&due_at=lt.${enc(now)}&assigned_to=not.is.null&select=assigned_to&limit=5000`),
+    restAsService<{ agent_id: string | null; amount_paise: number }[]>(`crm_sales?owner_id=eq.${own}&status=neq.refunded&sold_at=gte.${enc(since)}&select=agent_id,amount_paise&limit=5000`),
+    restAsService<{ id: string }[]>(`leads?owner_id=eq.${own}&assigned_to=is.null&status=eq.new&tags=not.cs.%7Bpersonal%7D&select=id&limit=1000`),
+  ]);
+  all.crm = crmRows(all.people.filter((p) => p.active), agents, list(leads), list(tasks), list(sales), Date.now());
+  all.crmFree = list(free).length;
+}
 
 /* ---------------- the team is not customers ---------------- */
 /** The team's and the owner's own numbers are staff, not leads: their CRM entries get the tags "personal" + "team", which keeps
@@ -114,7 +148,7 @@ export async function markAtt(all: All, p: MgrPerson, day: string, status: AttSt
 /** An advance or salary given: in the person's month, and as a line in the company's money. */
 export async function addPay(all: All, p: MgrPerson, kind: "advance" | "salary", amount: number, month: string, note: string): Promise<boolean> {
   const own = all.settings.owner_id, { day } = istNow();
-  const m = list(await restAsService<{ id: string }[]>("mgr_money", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ owner_id: own, unit_id: p.unit_id, day, kind: "out", amount, note: `${kind === "advance" ? "Advance" : "Salary"}: ${p.name}${note ? ` — ${note}` : ""}`.slice(0, 200), source: "owner" }) }))[0];
+  const m = list(await restAsService<{ id: string }[]>("mgr_money", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ owner_id: own, unit_id: p.unit_id, day, kind: "out", amount, note: `${kind === "advance" ? "Advance" : "Salary"}: ${p.name}${note ? ` — ${note}` : ""}`.slice(0, 200), source: "owner", ...(all.round5 ? { category: "Salary" } : {}) }) }))[0];
   const r = await restAsService("mgr_pay", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ owner_id: own, person_id: p.id, month, kind, amount, day, note: note.slice(0, 200), money_id: m?.id ?? null }) });
   return r.ok;
 }
@@ -208,13 +242,15 @@ function checkinText(all: All, p: MgrPerson): string {
     "1️⃣ आज क्या-क्या किया?",
     "2️⃣ कितनी sale / कितना पैसा आया, कितना खर्च हुआ?",
     "3️⃣ कहीं अटके हैं? कल क्या करेंगे?",
+    metricsOf(all, p.id).length ? `4️⃣ आज के अंक: ${metricsOf(all, p.id).map((m) => m.name).join(", ")}` : "",
+    (() => { const c = all.crm.find((x) => x.person_id === p.id); return c ? `\n📇 CRM में आपके पास: ${c.open} lead खुली${c.fresh ? ` · ${c.fresh} नई, जिन पर अभी काम नहीं हुआ` : ""}${c.overdue ? ` · ${c.overdue} follow-up देर से` : ""}` : ""; })(),
     open.length ? `\nआपके खुले काम:\n${open.map((t) => `• ${t.title}${t.due_at ? ` (${dueText(t.due_at)})` : ""}`).join("\n")}` : "",
     "\nलिखकर या voice note में जवाब दें — जैसा आसान लगे।",
   ].filter(Boolean).join("\n");
 }
 
 /* ---------------- reading replies ---------------- */
-type Parsed = Summary & { done?: string[]; stuck_ids?: string[]; attendance?: string };
+type Parsed = Summary & { done?: string[]; stuck_ids?: string[]; attendance?: string; numbers?: { id: string; value: number }[] };
 async function readReply(all: All, p: MgrPerson, text: string): Promise<Parsed> {
   const key = process.env.GEMINI_API_KEY ?? "";
   const tasks = all.tasks.filter((t) => t.person_id === p.id && (t.status === "open" || t.status === "stuck")).map((t) => ({ id: t.id, title: t.title }));
@@ -223,12 +259,15 @@ async function readReply(all: All, p: MgrPerson, text: string): Promise<Parsed> 
 {"line": one short Hindi line of what they did, "sales": short text or "", "money_in": rupees received today as a number or null, "spent": rupees spent today as a number or null,
  "stuck": what is blocking them in short Hindi or "", "tomorrow": their plan in short Hindi or "", "done": [ids of the listed tasks they say are finished],
  "stuck_ids": [ids of listed tasks they say they cannot do], "attendance": "present" if they say they have come / are at work today, "leave" if they say they are on leave or not coming today, "half" for a half day, else "", "urgent": "" unless the boss must act TODAY — an accident, machine/plant stopped, a big customer complaint, police/legal trouble, someone asking for money above ₹${all.settings.approval_limit}, a payment that failed — then one short Hindi line saying what}.
-Never invent numbers. Their open tasks: ${JSON.stringify(tasks)}`;
+Never invent numbers. Their open tasks: ${JSON.stringify(tasks)}
+Also "numbers": [{"id": id, "value": number}] — today's value of each of these counts that they clearly state (leave out the ones they do not mention): ${JSON.stringify(metricsOf(all, p.id).map((m) => ({ id: m.id, name: m.name, unit: m.unit || "count" })))}`;
   try {
     const r = await geminiComplete({ apiKey: key, system, contents: [{ role: "user", parts: [{ text: `${p.name} (${p.role || "staff"}): ${text.slice(0, 3000)}` }] }], json: true, temperature: 0.1, tag: "ai-manager-read" });
     const j = JSON.parse(r.text.replace(/^```(json)?|```$/g, "").trim()) as Parsed;
     const ids = new Set(tasks.map((t) => t.id));
-    return { ...j, done: (j.done ?? []).filter((id) => ids.has(id)), stuck_ids: (j.stuck_ids ?? []).filter((id) => ids.has(id)) };
+    const mine = new Set(metricsOf(all, p.id).map((m) => m.id));
+    return { ...j, done: (j.done ?? []).filter((id) => ids.has(id)), stuck_ids: (j.stuck_ids ?? []).filter((id) => ids.has(id)),
+      numbers: (Array.isArray(j.numbers) ? j.numbers : []).filter((n) => mine.has(n?.id) && typeof n.value === "number" && Number.isFinite(n.value) && n.value >= 0 && n.value < 1e11) };
   } catch { return { line: text.slice(0, 200) }; }
 }
 
@@ -283,6 +322,7 @@ async function readTeam(all: All, stats: Stats) {
       if (t) { t.status = "done"; t.done_at = now; }
     }
     if (wantPhoto.length) await sendTo(own, p.phone, `📷 ${firstName(p.name)} जी, इस काम की photo भेज दें, तभी पूरा माना जाएगा:\n${wantPhoto.map((x) => `• ${x}`).join("\n")}`);
+    for (const n of got.numbers ?? []) await setNumber(all, n.id, p.id, day, n.value, "checkin");
     // Attendance: what they said; else reporting the day's work counts as present (only when the day is not marked yet).
     if (got.attendance === "present" || got.attendance === "leave" || got.attendance === "half") await markAtt(all, p, day, got.attendance, "self");
     else if (ci && (got.line || (got.done ?? []).length)) await markAtt(all, p, day, "present", "auto");
@@ -305,13 +345,13 @@ async function syncMoney(all: All, p: MgrPerson, day: string, s: Summary) {
   const own = all.settings.owner_id;
   await restAsService(`mgr_money?owner_id=eq.${own}&person_id=eq.${p.id}&day=eq.${day}&source=eq.checkin`, { method: "DELETE", headers: { Prefer: "return=minimal" } });
   const rows = ([["in", s.money_in], ["out", s.spent]] as const).filter(([, n]) => typeof n === "number" && n > 0)
-    .map(([kind, n]) => ({ owner_id: own, unit_id: p.unit_id, person_id: p.id, day, kind, amount: n, note: (s.line ?? "").slice(0, 200), source: "checkin" }));
+    .map(([kind, n]) => ({ owner_id: own, unit_id: p.unit_id, person_id: p.id, day, kind, amount: n, note: (s.line ?? "").slice(0, 200), source: "checkin", ...(all.round5 ? { category: kind === "in" ? "Sale" : "" } : {}) }));
   if (rows.length) await restAsService("mgr_money", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify(rows) });
   all.money = [...all.money.filter((x) => !(x.person_id === p.id && x.day === day && x.source === "checkin")), ...rows.map((r) => ({ ...r, id: "", amount: Number(r.amount) }) as MgrMoney)];
 }
 
 /* ---------------- the owner's own WhatsApp messages: work, money, dues ---------------- */
-type Cmd = { type: "task"; person_id?: string; dept_id?: string; title: string; due?: string } | { type: "money"; unit_id?: string | null; kind: "in" | "out"; amount: number; note?: string }
+type Cmd = { type: "task"; person_id?: string; dept_id?: string; title: string; due?: string } | { type: "money"; unit_id?: string | null; kind: "in" | "out"; amount: number; note?: string; category?: string }
   | { type: "attendance"; person_id: string; status: AttStatus } | { type: "pay"; person_id: string; kind: "advance" | "salary"; amount: number; note?: string }
   | { type: "due"; kind: "pay" | "receive"; party: string; amount: number; due_on: string; note?: string } | { type: "report" };
 /** The owner writes (or speaks) to the business WhatsApp number from their own number: "Nitin ko bolo kal 5 demo", "plant me 3000 kharch",
@@ -330,7 +370,7 @@ async function readOwner(all: All): Promise<boolean> {
   const { day } = istNow();
   const system = `You are the assistant of an Indian business owner. Turn the owner's WhatsApp message into actions. Today (India) is ${day}. Reply ONLY with JSON {"actions":[...]}.
 Action shapes: {"type":"task","person_id":id or "","dept_id":department id or "" (only when the work is for a department and no person is named),"title":short work in the owner's words,"due":"YYYY-MM-DDTHH:mm" India time or ""}
- {"type":"money","unit_id":id or null,"kind":"in"|"out","amount":number,"note":short}
+ {"type":"money","unit_id":id or null,"kind":"in"|"out","amount":number,"note":short,"category": for "out" one of ${OUT_CATS.join("|")}, for "in" one of ${IN_CATS.join("|")}}
  {"type":"due","kind":"pay" (owner must pay) | "receive" (owner will get),"party":name,"amount":number,"due_on":"YYYY-MM-DD","note":short}
  {"type":"attendance","person_id":id,"status":"present"|"half"|"leave"|"absent"} when the owner says a staff member is present / on leave / absent today
  {"type":"pay","person_id":id,"kind":"advance" (advance given to a staff member) | "salary" (salary paid),"amount":number,"note":short}
@@ -353,7 +393,7 @@ and companies: ${JSON.stringify(all.units.map((u) => ({ id: u.id, name: u.name }
       if (made.length) done.push(`✅ ${one ? firstName(one.name) : `${dept?.name} (${to.map((x) => firstName(x.person.name)).join(", ")})`} को काम: ${made[0].title}${due ? ` (${dueText(due)} तक)` : ""}`);
     } else if (c.type === "money" && c.amount > 0 && (c.kind === "in" || c.kind === "out")) {
       const unit = all.units.find((u) => u.id === c.unit_id);
-      const r = await restAsService("mgr_money", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ owner_id: own, unit_id: unit?.id ?? null, day, kind: c.kind, amount: c.amount, note: (c.note ?? "").slice(0, 200), source: "owner" }) });
+      const r = await restAsService("mgr_money", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ owner_id: own, unit_id: unit?.id ?? null, day, kind: c.kind, amount: c.amount, ...(all.round5 ? { category: ((c.kind === "in" ? IN_CATS : OUT_CATS) as readonly string[]).includes(c.category ?? "") ? c.category : "" } : {}), note: (c.note ?? "").slice(0, 200), source: "owner" }) });
       if (r.ok) done.push(`✅ ${c.kind === "in" ? "आया" : "खर्च"} ${rupees(c.amount)}${unit ? ` — ${unit.name}` : ""}${c.note ? ` (${c.note})` : ""}`);
     } else if (c.type === "due" && c.amount > 0 && /^\d{4}-\d{2}-\d{2}$/.test(c.due_on) && c.party) {
       const r = await restAsService("mgr_dues", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ owner_id: own, kind: c.kind === "receive" ? "receive" : "pay", party: c.party.slice(0, 80), amount: c.amount, due_on: c.due_on, note: (c.note ?? "").slice(0, 200) }) });
@@ -428,6 +468,7 @@ export async function runOwner(ownerId: string, opts: { checkinNow?: boolean; re
   }
 
   // The evening question, once a day per person.
+  if (opts.checkinNow || (hour >= all.settings.checkin_hour && hour < 23)) await loadCrm(all).catch(() => {});
   const askTime = opts.checkinNow || (hour >= all.settings.checkin_hour && hour < 23);
   if (askTime) for (const p of all.people.filter((x) => x.active && x.checkin)) {
     if (all.checkins.some((c) => c.person_id === p.id && c.day === day)) continue;
@@ -473,6 +514,7 @@ export async function runOwner(ownerId: string, opts: { checkinNow?: boolean; re
 
 /** The owner's report: numbers first (counted here, never by the AI), then the AI's short reading of what people said. */
 export async function buildReport(all: All): Promise<string> {
+  await loadCrm(all).catch(() => {});
   const { day } = istNow();
   const today = all.checkins.filter((c) => c.day === day);
   const active = all.people.filter((p) => p.active);
@@ -500,6 +542,9 @@ export async function buildReport(all: All): Promise<string> {
     `✅ ${doneToday.length} काम पूरे · ⏰ ${late.length} देर से · 🚧 ${stuck.length} अटके`,
     ...[...byUnit].flatMap(([u, ls]) => [`\n*${u}*`, ...ls]),
     attLine(all, day),
+    ...numberLines(all, day),
+    ...crmLines(all),
+    ...spendLines(all),
     ...(weekdayOf(day) === 0 ? scoreLines(all, day) : []),      // Sunday: the week's score
     ...deptLines(all, day),
     ...monthLines(all),
@@ -518,6 +563,35 @@ export async function buildReport(all: All): Promise<string> {
     if (tip && !r?.blocked) text += `\n\n👉 *कल पहले:* ${tip.slice(0, 300)}`;
   }
   return text.slice(0, 3500);
+}
+
+/** Each department's numbers: today, the month so far against the target, and who is behind. */
+function numberLines(all: All, day: string): string[] {
+  const out: string[] = [];
+  for (const d of all.depts) {
+    const ms = all.metrics.filter((m) => m.dept_id === d.id); if (!ms.length) continue;
+    const ids = all.people.filter((p) => p.active && all.roles.some((r) => r.person_id === p.id && r.dept_id === d.id)).map((p) => p.id); if (!ids.length) continue;
+    const rows = ms.map((m) => {
+      const l = metricLine(m, all.numbers, ids, day);
+      const behind = m.target > 0 ? ids.filter((id) => metricLine(m, all.numbers, [id], day).behind).map((id) => firstName(all.people.find((p) => p.id === id)?.name ?? "")) : [];
+      return l.month || l.target ? `• ${m.name}: आज ${fmtNum(m, l.today)} · महीना ${fmtNum(m, l.month)}${l.target ? `/${fmtNum(m, l.target)} (${l.pct}%)` : ""}${behind.length ? ` ⚠️ पीछे: ${behind.join(", ")}` : ""}` : "";
+    }).filter(Boolean);
+    if (rows.length) out.push(`\n*🎯 ${d.name}${all.units.length > 1 ? ` · ${all.units.find((u) => u.id === d.unit_id)?.name ?? ""}` : ""}*`, ...rows);
+  }
+  return out;
+}
+/** The sales people's CRM: open leads, new ones nobody worked on, overdue follow-ups, this month's sales. */
+function crmLines(all: All): string[] {
+  if (!all.crm.length && !all.crmFree) return [];
+  return ["\n*📇 Sales टीम (CRM)*", ...all.crm.map((c) => `• ${firstName(all.people.find((p) => p.id === c.person_id)?.name ?? "")}: ${c.open} lead खुली${c.fresh ? ` · ${c.fresh} नई पड़ी हैं` : ""}${c.overdue ? ` · ⏰ ${c.overdue} follow-up देर से` : ""} · इस महीने ${c.sales} sale${c.sold ? ` (${rupees(c.sold)})` : ""}`),
+    all.crmFree ? `• ⚠️ ${all.crmFree} नई lead किसी को दी ही नहीं गई` : ""].filter(Boolean);
+}
+/** This month's spending by category (top five). */
+function spendLines(all: All): string[] {
+  const m = new Map<string, number>();
+  for (const x of all.money) if (x.kind === "out" && x.category) m.set(x.category, (m.get(x.category) ?? 0) + x.amount);
+  const rows = [...m].sort((a, b) => b[1] - a[1]).slice(0, 5);
+  return rows.length ? [`\n*🧾 इस महीने खर्च कहाँ गया*`, rows.map(([c, n]) => `${CAT_HI[c] ?? c} ${rupees(n)}`).join(" · ")] : [];
 }
 
 /** Today's attendance in one line (people on their weekly day off are left out). */
