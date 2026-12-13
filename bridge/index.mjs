@@ -1794,6 +1794,9 @@ async function isTeamNumber(jid) {
     try {
       const r = await fetch(`${SUPA_URL}/rest/v1/mgr_people?owner_id=eq.${cardContext.owner_id}&active=is.true&select=phone`, { headers: { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` } });
       if (r.ok) { const rows = await r.json(); mgrTeam.list = Array.isArray(rows) ? rows.map((x) => String(x.phone).replace(/[^0-9]/g, "").slice(-10)) : []; }
+      // The owner's own number too: what they write here is an order to the AI Manager (work, money, dues), not a customer.
+      const o = await fetch(`${SUPA_URL}/rest/v1/mgr_settings?owner_id=eq.${cardContext.owner_id}&enabled=is.true&select=owner_phone`, { headers: { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` } });
+      if (o.ok) { const op = String((await o.json())?.[0]?.owner_phone ?? "").replace(/[^0-9]/g, "").slice(-10); if (op.length === 10 && !mgrTeam.list.includes(op)) mgrTeam.list.push(op); }
     } catch { /* keep the last list */ }
   }
   if (!mgrTeam.list.length) return false;

@@ -9,14 +9,16 @@ import { serviceExpiry } from "@/lib/single-services-server";
 import { geminiComplete } from "@/lib/gemini";
 import { notify } from "@/lib/notify";
 
-export type MgrSettings = { owner_id: string; enabled: boolean; checkin_hour: number; report_hour: number; approval_limit: number; owner_phone: string; lang: string };
+export type MgrSettings = { owner_id: string; enabled: boolean; checkin_hour: number; report_hour: number; approval_limit: number; owner_phone: string; lang: string; morning_hour: number; cmd_read_until: string | null };
 export type MgrUnit = { id: string; owner_id: string; name: string; about: string };
-export type MgrPerson = { id: string; owner_id: string; unit_id: string | null; name: string; phone: string; role: string; duties: string; checkin: boolean; active: boolean; read_until: string | null };
+export type MgrPerson = { id: string; owner_id: string; unit_id: string | null; name: string; phone: string; role: string; duties: string; checkin: boolean; active: boolean; read_until: string | null; morning_day?: string | null };
+export type MgrMoney = { id: string; unit_id: string | null; person_id: string | null; day: string; kind: "in" | "out"; amount: number; note: string; source: string };
+export type MgrDue = { id: string; kind: "pay" | "receive"; party: string; amount: number; due_on: string; note: string; reminded_on: string | null; paid_at: string | null };
 export type MgrTask = { id: string; owner_id: string; person_id: string | null; unit_id: string | null; title: string; details: string; due_at: string | null; status: "open" | "done" | "stuck"; note: string; sent_at: string | null; nudges: number; nudged_at: string | null; done_at: string | null; created_at: string };
 export type MgrCheckin = { id: string; person_id: string; day: string; asked_at: string; nudged_at: string | null; answered_at: string | null; answer: string; summary: Summary };
 export type Summary = { line?: string; sales?: string; money_in?: number | null; spent?: number | null; stuck?: string; tomorrow?: string; urgent?: string };
 
-export const DEFAULTS: Omit<MgrSettings, "owner_id"> = { enabled: false, checkin_hour: 19, report_hour: 21, approval_limit: 10000, owner_phone: "", lang: "hi" };
+export const DEFAULTS: Omit<MgrSettings, "owner_id"> = { enabled: false, checkin_hour: 19, report_hour: 21, approval_limit: 10000, owner_phone: "", lang: "hi", morning_hour: 9, cmd_read_until: null };
 const enc = encodeURIComponent;
 const list = <T,>(r: { data: T[] | null }): T[] => (Array.isArray(r.data) ? r.data : []);
 const HOUR = 3600_000;
@@ -38,7 +40,7 @@ const rupees = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 export async function loadAll(ownerId: string) {
   const own = `owner_id=eq.${ownerId}`;
   const { day } = istNow();
-  const [s, u, p, t, c, r, a] = await Promise.all([
+  const [s, u, p, t, c, r, a, m, du] = await Promise.all([
     restAsService<MgrSettings[]>(`mgr_settings?${own}&limit=1`),
     restAsService<MgrUnit[]>(`mgr_units?${own}&order=created_at.asc`),
     restAsService<MgrPerson[]>(`mgr_people?${own}&order=created_at.asc`),
@@ -46,10 +48,13 @@ export async function loadAll(ownerId: string) {
     restAsService<MgrCheckin[]>(`mgr_checkins?${own}&day=eq.${day}`),
     restAsService<{ day: string; text: string; sent: boolean; created_at: string }[]>(`mgr_reports?${own}&order=day.desc&limit=7&select=day,text,sent,created_at`),
     restAsService<{ id: string; person_id: string | null; text: string; created_at: string }[]>(`mgr_alerts?${own}&order=created_at.desc&limit=20`),
+    // This month's money and the open dues (migration 0107; before it runs both are simply empty).
+    restAsService<MgrMoney[]>(`mgr_money?${own}&day=gte.${day.slice(0, 8)}01&order=day.desc,created_at.desc&limit=1000`),
+    restAsService<MgrDue[]>(`mgr_dues?${own}&paid_at=is.null&order=due_on.asc&limit=200`),
   ]);
   // Before migration 0106 runs every read fails: the screen says so instead of looking empty.
   const missing = !s.ok && /does not exist|relation|schema cache/i.test(s.text);
-  return { missing, settings: { ...DEFAULTS, ...(list(s)[0] ?? {}), owner_id: ownerId } as MgrSettings, units: list(u), people: list(p), tasks: list(t), checkins: list(c), reports: list(r), alerts: list(a) };
+  return { missing, settings: { ...DEFAULTS, ...(list(s)[0] ?? {}), owner_id: ownerId } as MgrSettings, units: list(u), people: list(p), tasks: list(t), checkins: list(c), reports: list(r), alerts: list(a), money: list(m).map((x) => ({ ...x, amount: Number(x.amount) })), dues: list(du).map((x) => ({ ...x, amount: Number(x.amount) })), round2: m.ok && du.ok };
 }
 type All = Awaited<ReturnType<typeof loadAll>>;
 
@@ -151,10 +156,72 @@ async function readTeam(all: All, stats: Stats) {
       const summary: Summary = { line: got.line, sales: got.sales, money_in: got.money_in ?? null, spent: got.spent ?? null, stuck: got.stuck, tomorrow: got.tomorrow, urgent: got.urgent };
       await restAsService(`mgr_checkins?id=eq.${ci.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ answered_at: ci.answered_at ?? now, answer: whole.slice(0, 3000), summary }) });
       ci.answered_at = ci.answered_at ?? now; ci.answer = whole; ci.summary = summary;
+      await syncMoney(all, p, day, summary);
       if (first) await sendTo(all.settings.owner_id, p.phone, `🙏 धन्यवाद ${firstName(p.name)} जी, मिल गया।${got.stuck ? " आपकी दिक्कत आगे बता दी है।" : ""}`);
     }
     if (got.urgent && got.urgent !== toldUrgent && !toldUrgent) { await alert(all, p, got.urgent); stats.alerts += 1; }
   }
+}
+
+/** The money a person reported in the evening, in the ledger (their rows of that day are written again, so a corrected answer corrects it). */
+async function syncMoney(all: All, p: MgrPerson, day: string, s: Summary) {
+  if (!all.round2) return;
+  const own = all.settings.owner_id;
+  await restAsService(`mgr_money?owner_id=eq.${own}&person_id=eq.${p.id}&day=eq.${day}&source=eq.checkin`, { method: "DELETE", headers: { Prefer: "return=minimal" } });
+  const rows = ([["in", s.money_in], ["out", s.spent]] as const).filter(([, n]) => typeof n === "number" && n > 0)
+    .map(([kind, n]) => ({ owner_id: own, unit_id: p.unit_id, person_id: p.id, day, kind, amount: n, note: (s.line ?? "").slice(0, 200), source: "checkin" }));
+  if (rows.length) await restAsService("mgr_money", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify(rows) });
+  all.money = [...all.money.filter((x) => !(x.person_id === p.id && x.day === day && x.source === "checkin")), ...rows.map((r) => ({ ...r, id: "", amount: Number(r.amount) }) as MgrMoney)];
+}
+
+/* ---------------- the owner's own WhatsApp messages: work, money, dues ---------------- */
+type Cmd = { type: "task"; person_id: string; title: string; due?: string } | { type: "money"; unit_id?: string | null; kind: "in" | "out"; amount: number; note?: string }
+  | { type: "due"; kind: "pay" | "receive"; party: string; amount: number; due_on: string; note?: string } | { type: "report" };
+/** The owner writes (or speaks) to the business WhatsApp number from their own number: "Nitin ko bolo kal 5 demo", "plant me 3000 kharch",
+ *  "Sharma ko 20 tarikh ko 50000 dena hai", "report bhejo". Understood by the AI, done, and confirmed back in one message. */
+async function readOwner(all: All): Promise<boolean> {
+  const ph = all.settings.owner_phone, key = process.env.GEMINI_API_KEY ?? "";
+  if (!ph || !key || !all.round2) return false;
+  const own = all.settings.owner_id;
+  const since = all.settings.cmd_read_until ?? new Date(Date.now() - 30 * 60_000).toISOString();
+  const msgs = list(await restAsService<{ text: string; sent_at: string; kind: string }[]>(`wa_messages?owner_id=eq.${own}&phone=eq.${enc(ph)}&direction=eq.in&sent_at=gt.${enc(since)}&order=sent_at.asc&limit=20&select=text,sent_at,kind`).catch(() => ({ data: null })));
+  if (!msgs.length) return false;
+  if (msgs.some((m) => m.kind === "audio" && !m.text.startsWith("🎤") && Date.now() - new Date(m.sent_at).getTime() < 4 * 60_000)) return false;
+  await restAsService(`mgr_settings?owner_id=eq.${own}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ cmd_read_until: msgs[msgs.length - 1].sent_at }) });
+  const said = msgs.filter((m) => m.kind === "text" || m.text.startsWith("🎤")).map((m) => m.text.replace(/^🎤\s*/, "")).join("\n").trim();
+  if (!said) return false;
+  const { day } = istNow();
+  const system = `You are the assistant of an Indian business owner. Turn the owner's WhatsApp message into actions. Today (India) is ${day}. Reply ONLY with JSON {"actions":[...]}.
+Action shapes: {"type":"task","person_id":id,"title":short work in the owner's words,"due":"YYYY-MM-DDTHH:mm" India time or ""}
+ {"type":"money","unit_id":id or null,"kind":"in"|"out","amount":number,"note":short}
+ {"type":"due","kind":"pay" (owner must pay) | "receive" (owner will get),"party":name,"amount":number,"due_on":"YYYY-MM-DD","note":short}
+ {"type":"report"} when the owner asks for the report / status.
+Use only these people: ${JSON.stringify(all.people.filter((p) => p.active).map((p) => ({ id: p.id, name: p.name, role: p.role, company: all.units.find((u) => u.id === p.unit_id)?.name ?? "" })))}
+and companies: ${JSON.stringify(all.units.map((u) => ({ id: u.id, name: u.name })))}. A greeting, a question or anything unclear → {"actions":[]}. Never guess an amount, a person or a date that was not said.`;
+  let cmds: Cmd[] = [];
+  try {
+    const r = await geminiComplete({ apiKey: key, system, contents: [{ role: "user", parts: [{ text: said.slice(0, 2000) }] }], json: true, temperature: 0, tag: "ai-manager-owner" });
+    cmds = ((JSON.parse(r.text.replace(/^```(json)?|```$/g, "").trim()) as { actions?: Cmd[] }).actions ?? []).slice(0, 8);
+  } catch { /* not understood: said so below */ }
+  const done: string[] = []; let wantReport = false;
+  for (const c of cmds) {
+    if (c.type === "task") {
+      const p = all.people.find((x) => x.id === c.person_id && x.active); if (!p || !c.title) continue;
+      const due = c.due && !Number.isNaN(Date.parse(`${c.due}:00+05:30`)) ? new Date(`${c.due}:00+05:30`).toISOString() : null;
+      const t = list(await restAsService<MgrTask[]>("mgr_tasks", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ owner_id: own, person_id: p.id, unit_id: p.unit_id, title: c.title.slice(0, 200), due_at: due }) }))[0];
+      if (t) { all.tasks.unshift(t); done.push(`✅ ${firstName(p.name)} को काम: ${t.title}${due ? ` (${dueText(due)} तक)` : ""}`); }
+    } else if (c.type === "money" && c.amount > 0 && (c.kind === "in" || c.kind === "out")) {
+      const unit = all.units.find((u) => u.id === c.unit_id);
+      const r = await restAsService("mgr_money", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ owner_id: own, unit_id: unit?.id ?? null, day, kind: c.kind, amount: c.amount, note: (c.note ?? "").slice(0, 200), source: "owner" }) });
+      if (r.ok) done.push(`✅ ${c.kind === "in" ? "आया" : "खर्च"} ${rupees(c.amount)}${unit ? ` — ${unit.name}` : ""}${c.note ? ` (${c.note})` : ""}`);
+    } else if (c.type === "due" && c.amount > 0 && /^\d{4}-\d{2}-\d{2}$/.test(c.due_on) && c.party) {
+      const r = await restAsService("mgr_dues", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ owner_id: own, kind: c.kind === "receive" ? "receive" : "pay", party: c.party.slice(0, 80), amount: c.amount, due_on: c.due_on, note: (c.note ?? "").slice(0, 200) }) });
+      if (r.ok) done.push(`✅ ${c.kind === "receive" ? "लेना है" : "देना है"}: ${c.party} — ${rupees(c.amount)}, ${c.due_on}`);
+    } else if (c.type === "report") wantReport = true;
+  }
+  if (done.length) await sendTo(own, ph, `🤖 *AI Manager*\n${done.join("\n")}`);
+  else if (!wantReport) await sendTo(own, ph, `🤖 *AI Manager*\nये मैं समझ नहीं पाया। ऐसे लिखें या बोलें:\n• "नितिन को बोलो कल शाम तक 5 demo"\n• "Plant में आज 3000 खर्च"\n• "शर्मा जी को 20 तारीख को 50000 देना है"\n• "report भेजो"`);
+  return wantReport;
 }
 
 /* ---------------- one run for one owner ---------------- */
@@ -166,10 +233,33 @@ export async function runOwner(ownerId: string, opts: { checkinNow?: boolean; re
   const { day, hour } = istNow();
   const now = Date.now();
 
+  // The owner's own messages first: work given there goes out in this same run.
+  const askedReport = await readOwner(all).catch(() => false);
+  if (askedReport) opts = { ...opts, reportNow: true };
+
   // Work given from the screen that could not be sent then (WhatsApp was offline): sent now.
   for (const t of all.tasks.filter((x) => x.status === "open" && !x.sent_at && x.person_id)) await sendTask(all, t);
 
   await readTeam(all, stats);
+
+  // Morning: each person's open work for today, once a day (only those who have any).
+  if (all.round2 && hour >= all.settings.morning_hour && hour < all.settings.morning_hour + 3) for (const p of all.people.filter((x) => x.active && x.morning_day !== day)) {
+    const mine = all.tasks.filter((t) => t.person_id === p.id && t.status !== "done").slice(0, 8);
+    if (mine.length && !(await sendTo(ownerId, p.phone, `🌅 सुप्रभात ${firstName(p.name)} जी — आज के आपके काम:\n${mine.map((t, i) => `${i + 1}. ${t.title}${t.due_at ? ` (${dueText(t.due_at)} तक)` : ""}${t.status === "stuck" ? " — अटका" : ""}`).join("\n")}\n\nजो हो जाए, यहीं "हो गया" लिख दें।`))) continue;
+    await restAsService(`mgr_people?id=eq.${p.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ morning_day: day }) });
+    p.morning_day = day;
+  }
+  // Dues: the owner hears two days before, and again on the day (once a day per due).
+  if (hour >= all.settings.morning_hour) {
+    const soon = new Date(Date.now() + 5.5 * HOUR + 2 * 86_400_000).toISOString().slice(0, 10);
+    const due = all.dues.filter((d) => d.due_on <= soon && d.reminded_on !== day);
+    if (due.length) {
+      const line = (d: MgrDue) => `• ${d.kind === "pay" ? "देना" : "लेना"}: ${d.party} — ${rupees(d.amount)} · ${d.due_on < day ? "⚠️ तारीख़ निकल गई" : d.due_on === day ? "आज" : d.due_on}`;
+      const urgent = due.some((d) => d.due_on <= day);
+      await tellOwner(all, "💰 लेन-देन की याद", `💰 *लेन-देन की याद*\n${due.slice(0, 10).map(line).join("\n")}`, urgent);
+      await restAsService(`mgr_dues?id=in.(${due.map((d) => d.id).join(",")})`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ reminded_on: day }) });
+    }
+  }
 
   // The evening question, once a day per person.
   const askTime = opts.checkinNow || (hour >= all.settings.checkin_hour && hour < 23);
@@ -217,7 +307,10 @@ export async function buildReport(all: All): Promise<string> {
   const today = all.checkins.filter((c) => c.day === day);
   const active = all.people.filter((p) => p.active);
   const unitName = (id: string | null) => all.units.find((u) => u.id === id)?.name ?? "बाकी";
-  const money = (k: "money_in" | "spent") => today.reduce((s, c) => s + (typeof c.summary?.[k] === "number" ? (c.summary[k] as number) : 0), 0);
+  // Today's money: from the ledger (evening answers + what the owner wrote); before migration 0107, from the answers alone.
+  const money = (k: "money_in" | "spent") => all.round2
+    ? all.money.filter((x) => x.day === day && x.kind === (k === "money_in" ? "in" : "out")).reduce((s, x) => s + x.amount, 0)
+    : today.reduce((s, c) => s + (typeof c.summary?.[k] === "number" ? (c.summary[k] as number) : 0), 0);
   const late = all.tasks.filter((t) => t.status === "open" && t.due_at && new Date(t.due_at).getTime() < Date.now());
   const stuck = all.tasks.filter((t) => t.status === "stuck");
   const doneToday = all.tasks.filter((t) => t.status === "done" && t.done_at && istNow(new Date(t.done_at).getTime()).day === day);
@@ -236,6 +329,7 @@ export async function buildReport(all: All): Promise<string> {
     `💰 आया ${rupees(money("money_in"))} · खर्च ${rupees(money("spent"))}`,
     `✅ ${doneToday.length} काम पूरे · ⏰ ${late.length} देर से · 🚧 ${stuck.length} अटके`,
     ...[...byUnit].flatMap(([u, ls]) => [`\n*${u}*`, ...ls]),
+    ...monthLines(all),
     late.length ? `\n*⏰ देर वाले काम*\n${late.slice(0, 6).map((t) => `• ${t.title} — ${firstName(all.people.find((p) => p.id === t.person_id)?.name ?? "")}`).join("\n")}` : "",
     stuck.length ? `\n*🚧 अटके काम*\n${stuck.slice(0, 6).map((t) => `• ${t.title}${t.note ? ` — ${t.note}` : ""}`).join("\n")}` : "",
     silent.length ? `\n🔕 जवाब नहीं आया: ${silent.map((p) => firstName(p.name)).join(", ")}` : "",
@@ -251,6 +345,20 @@ export async function buildReport(all: All): Promise<string> {
     if (tip && !r?.blocked) text += `\n\n👉 *कल पहले:* ${tip.slice(0, 300)}`;
   }
   return text.slice(0, 3500);
+}
+
+/** This month's money by company, and the dues of the next 7 days. */
+function monthLines(all: All): string[] {
+  const out: string[] = [];
+  const sum = (rows: MgrMoney[], k: "in" | "out") => rows.filter((x) => x.kind === k).reduce((a, x) => a + x.amount, 0);
+  if (all.money.length) {
+    const groups = [...all.units.map((u) => [u.name, all.money.filter((x) => x.unit_id === u.id)] as const), ["बाकी", all.money.filter((x) => !x.unit_id || !all.units.some((u) => u.id === x.unit_id))] as const].filter(([, rows]) => rows.length);
+    out.push(`\n*📅 इस महीने*`, ...groups.map(([n, rows]) => `• ${n}: आया ${rupees(sum(rows, "in"))} · खर्च ${rupees(sum(rows, "out"))} · बचा ${rupees(sum(rows, "in") - sum(rows, "out"))}`));
+  }
+  const week = new Date(Date.now() + 5.5 * HOUR + 7 * 86_400_000).toISOString().slice(0, 10);
+  const dues = all.dues.filter((d) => d.due_on <= week);
+  if (dues.length) out.push(`\n*💰 7 दिन में लेन-देन*`, ...dues.slice(0, 6).map((d) => `• ${d.kind === "pay" ? "देना" : "लेना"}: ${d.party} — ${rupees(d.amount)} (${d.due_on})`));
+  return out;
 }
 
 /** Every account that switched the manager on (cron). */

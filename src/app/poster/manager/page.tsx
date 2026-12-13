@@ -8,9 +8,10 @@ import { BrainCircuit, Check, Loader2, Plus, Send, Trash2, TriangleAlert } from 
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { Toggle } from "@/components/poster/automations";
-import type { MgrCheckin, MgrPerson, MgrSettings, MgrTask, MgrUnit } from "@/lib/ai-manager";
+import type { MgrCheckin, MgrDue, MgrMoney, MgrPerson, MgrSettings, MgrTask, MgrUnit } from "@/lib/ai-manager";
 
-type Data = { missing: boolean; settings: MgrSettings; units: MgrUnit[]; people: MgrPerson[]; tasks: MgrTask[]; checkins: MgrCheckin[]; reports: { day: string; text: string; sent: boolean }[]; alerts: { id: string; text: string; created_at: string }[] };
+type Data = { missing: boolean; settings: MgrSettings; units: MgrUnit[]; people: MgrPerson[]; tasks: MgrTask[]; checkins: MgrCheckin[]; reports: { day: string; text: string; sent: boolean }[]; alerts: { id: string; text: string; created_at: string }[]; money: MgrMoney[]; dues: MgrDue[]; round2: boolean };
+const rs = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 const box = "w-full rounded-xl border border-border bg-bg px-3 py-2.5 text-sm outline-none focus:border-brand";
 const btn = "inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60";
 const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
@@ -38,6 +39,8 @@ export default function ManagerPage() {
   const [task, setTask] = useState({ person_id: "", title: "", details: "", due_at: "" });
   const [person, setPerson] = useState({ name: "", phone: "", role: "", duties: "", unit_id: "" });
   const [unit, setUnit] = useState({ name: "", about: "" });
+  const [money, setMoney] = useState({ kind: "out", amount: "", unit_id: "", note: "" });
+  const [due, setDue] = useState({ kind: "pay", party: "", amount: "", due_on: "", note: "" });
   const [st, setSt] = useState<MgrSettings | null>(null);
   const [now, setNow] = useState(0);   // the time of the last load: "late" is worked out from it (render stays pure)
 
@@ -158,6 +161,57 @@ export default function ManagerPage() {
         </Card>
       )}
 
+      {/* Money: this month by company, and the dues */}
+      {d.round2 && (
+        <Card title={T("Money this month", "इस महीने का पैसा")} sub={T("Filled from the evening answers by itself. Add anything else here, or just tell the AI on WhatsApp.", "शाम के जवाबों से अपने-आप भरता है। बाकी यहाँ जोड़ें, या WhatsApp पर AI को बता दें।")}>
+          {(() => {
+            const sum = (rows: MgrMoney[], k: string) => rows.filter((x) => x.kind === k).reduce((a, x) => a + x.amount, 0);
+            const groups = [...d.units.map((u) => ({ name: u.name, rows: d.money.filter((x) => x.unit_id === u.id) })), { name: T("Other", "बाकी"), rows: d.money.filter((x) => !d.units.some((u) => u.id === x.unit_id)) }].filter((g) => g.rows.length);
+            return groups.length === 0 ? <p className="text-sm text-muted">{T("Nothing yet this month.", "इस महीने अभी कुछ नहीं।")}</p> : (
+              <ul className="divide-y divide-border">
+                {groups.map((g) => { const i = sum(g.rows, "in"), o = sum(g.rows, "out"); return (
+                  <li key={g.name} className="flex items-center justify-between gap-2 py-2 text-sm">
+                    <span className="font-semibold">{g.name}</span>
+                    <span className="text-right text-xs"><span className="text-good">+{rs(i)}</span> · <span className="text-red-600">−{rs(o)}</span> · <b>{rs(i - o)}</b></span>
+                  </li>); })}
+              </ul>
+            );
+          })()}
+          <form onSubmit={(e) => { e.preventDefault(); void act("money_add", { ...money, amount: Number(money.amount) }, T("Added.", "जोड़ दिया।")).then((ok) => ok && setMoney({ ...money, amount: "", note: "" })); }} className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-[auto_1fr_1fr_2fr_auto]">
+            <select value={money.kind} onChange={(e) => setMoney({ ...money, kind: e.target.value })} className={box}><option value="out">{T("Spent", "खर्च")}</option><option value="in">{T("Received", "आया")}</option></select>
+            <input value={money.amount} onChange={(e) => setMoney({ ...money, amount: e.target.value })} required inputMode="decimal" placeholder="₹" className={box} />
+            <select value={money.unit_id} onChange={(e) => setMoney({ ...money, unit_id: e.target.value })} className={box}><option value="">{T("Company", "कंपनी")}</option>{d.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>
+            <input value={money.note} onChange={(e) => setMoney({ ...money, note: e.target.value })} placeholder={T("For what", "किस लिए")} className={box} />
+            <button disabled={busy === "money_add"} className={`${btn} col-span-2 sm:col-span-1`}><Plus className="h-4 w-4" />{T("Add", "जोड़ें")}</button>
+          </form>
+        </Card>
+      )}
+      {d.round2 && (
+        <Card title={T("To pay and to receive", "देना और लेना")} sub={T("You are reminded two days before and on the day.", "2 दिन पहले और उसी दिन आपको याद दिलाया जाएगा।")}>
+          {d.dues.length > 0 && (
+            <ul className="mb-3 divide-y divide-border">
+              {d.dues.map((x) => (
+                <li key={x.id} className="flex items-center gap-2 py-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold">{x.kind === "pay" ? T("Pay", "देना") : T("Receive", "लेना")}: {x.party} — {rs(x.amount)}</p>
+                    <p className="text-[11px] text-muted">{x.due_on}{x.note ? ` · ${x.note}` : ""}</p>
+                  </div>
+                  <button onClick={() => void act("due_paid", { id: x.id }, T("Marked done.", "पूरा मार्क किया।"))} aria-label={T("Done", "हो गया")} className="rounded-lg p-1.5 text-good hover:bg-surface2"><Check className="h-4 w-4" /></button>
+                  <button onClick={() => void act("due_del", { id: x.id })} aria-label={T("Delete", "हटाएँ")} className="rounded-lg p-1.5 text-muted hover:bg-surface2"><Trash2 className="h-4 w-4" /></button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <form onSubmit={(e) => { e.preventDefault(); void act("due_add", { ...due, amount: Number(due.amount) }, T("Added.", "जोड़ दिया।")).then((ok) => ok && setDue({ kind: due.kind, party: "", amount: "", due_on: "", note: "" })); }} className="grid grid-cols-2 gap-2 sm:grid-cols-[auto_2fr_1fr_auto_auto]">
+            <select value={due.kind} onChange={(e) => setDue({ ...due, kind: e.target.value })} className={box}><option value="pay">{T("I have to pay", "मुझे देना है")}</option><option value="receive">{T("I will receive", "मुझे लेना है")}</option></select>
+            <input value={due.party} onChange={(e) => setDue({ ...due, party: e.target.value })} required minLength={2} placeholder={T("Whose (name)", "किसका (नाम)")} className={box} />
+            <input value={due.amount} onChange={(e) => setDue({ ...due, amount: e.target.value })} required inputMode="decimal" placeholder="₹" className={box} />
+            <input type="date" value={due.due_on} onChange={(e) => setDue({ ...due, due_on: e.target.value })} required aria-label={T("Date", "तारीख़")} className={box} />
+            <button disabled={busy === "due_add"} className={`${btn} col-span-2 sm:col-span-1`}><Plus className="h-4 w-4" />{T("Add", "जोड़ें")}</button>
+          </form>
+        </Card>
+      )}
+
       {/* People */}
       <Card title={T("People", "लोग")} sub={T("Everyone the AI follows up with. They only need WhatsApp — no app.", "जिनसे AI follow-up करेगा। उन्हें बस WhatsApp चाहिए, कोई app नहीं।")}>
         {d.people.length > 0 && (
@@ -210,11 +264,13 @@ export default function ManagerPage() {
       {/* Settings */}
       <Card title={T("Settings", "Settings")}>
         <div className="grid gap-2 sm:grid-cols-2">
+          {d.round2 && <label className="text-xs text-muted">{T("Morning work list at", "सुबह काम की list का समय")}<select value={st.morning_hour ?? 9} onChange={(e) => setSt({ ...st, morning_hour: Number(e.target.value) })} className={`${box} mt-1`}>{hours.filter((h) => h <= 12).map((h) => <option key={h} value={h}>{hourLabel(h)}</option>)}</select></label>}
           <label className="text-xs text-muted">{T("Ask everyone at", "सबसे पूछने का समय")}<select value={st.checkin_hour} onChange={(e) => setSt({ ...st, checkin_hour: Number(e.target.value) })} className={`${box} mt-1`}>{hours.map((h) => <option key={h} value={h}>{hourLabel(h)}</option>)}</select></label>
           <label className="text-xs text-muted">{T("Your report at", "आपकी report का समय")}<select value={st.report_hour} onChange={(e) => setSt({ ...st, report_hour: Number(e.target.value) })} className={`${box} mt-1`}>{hours.map((h) => <option key={h} value={h}>{hourLabel(h)}</option>)}</select></label>
           <label className="text-xs text-muted">{T("Your own WhatsApp number (report and alerts)", "आपका अपना WhatsApp नंबर (report और alert)")}<input value={st.owner_phone} onChange={(e) => setSt({ ...st, owner_phone: e.target.value })} inputMode="tel" placeholder="98XXXXXXXX" className={`${box} mt-1`} /></label>
           <label className="text-xs text-muted">{T("Tell me at once about money above ₹", "इससे ऊपर के पैसे की बात तुरंत बताएँ ₹")}<input type="number" min={0} value={st.approval_limit} onChange={(e) => setSt({ ...st, approval_limit: Number(e.target.value) })} className={`${box} mt-1`} /></label>
         </div>
+        {d.round2 && <p className="mt-2 rounded-xl bg-surface2 p-2.5 text-xs">{T("Give orders on WhatsApp: from your own number above, write or speak to your business WhatsApp number — \"Tell Nitin 5 demos by tomorrow evening\", \"3000 spent at the plant\", \"Pay Sharma 50000 on the 20th\", \"send report\". Done within 15 minutes, with a confirmation.", "WhatsApp से हुक्म दें: ऊपर वाले अपने नंबर से अपने business WhatsApp नंबर पर लिखें या बोलें — \"नितिन को बोलो कल शाम तक 5 demo\", \"Plant में 3000 खर्च\", \"शर्मा जी को 20 तारीख को 50000 देना है\", \"report भेजो\"। 15 मिनट के अंदर हो जाएगा, और जवाब आएगा।")}</p>}
         <p className="mt-2 text-[11px] text-muted">{T("Messages go from your linked WhatsApp (Connections → WhatsApp). Your team's replies are never answered by the sales bot.", "Message आपके जुड़े WhatsApp से जाते हैं (Connections → WhatsApp)। आपकी team के जवाब पर sales bot कुछ नहीं बोलेगा।")}</p>
         <button disabled={busy === "settings"} onClick={() => void act("settings", { ...st }, T("Saved.", "Save हो गया।"))} className={`${btn} mt-3`}>{busy === "settings" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}{T("Save", "Save करें")}</button>
       </Card>
