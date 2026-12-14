@@ -192,6 +192,15 @@ const EMBED: Partial<Record<Tab, (cardId: string) => string>> = {
 
 const field = "mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-sm outline-none focus:border-brand";
 /** One part of a Premium home page as the website draws it: a design section (`sec`), one of the Home page's own sections (`blk`), or both. */
+/** The block a whole-page design's words-only section is drawn from (owner, 14 Dec 2026: its Edit opened every page's text, and the
+ *  section had to be found again): the questions, or the owner's steps — a services list whose first item starts "1." (the same rule
+ *  the website reads them with, site-adv/content.ts). "" = none on the card: the whole text screen, as before. */
+function storeBlockId(card: { pages: { blocks: { id: string; kind: string; items?: unknown }[] }[] }, wsec: string): string {
+  const all = card.pages.flatMap((p) => p.blocks);
+  if (wsec === "faq") return all.find((b) => b.kind === "faq" && Array.isArray(b.items) && b.items.length > 0)?.id ?? "";
+  if (/-(join|steps)$/.test(wsec)) return all.find((b) => b.kind === "services" && Array.isArray(b.items) && /^\s*1[.)]\s/.test(String((b.items[0] as { name?: string } | undefined)?.name ?? "")))?.id ?? "";
+  return "";
+}
 type HomeRow = { id: string; sec: SectionKey | null; blk?: string; name: string; /** What the row is, for its icon. */ ic?: string; /** What kind of section it is, and how many items ("Photos · 9"). */ kind?: string };
 /** A section's kind in plain words, for the line under its name. */
 const KIND_NAME: Record<string, string> = {
@@ -459,7 +468,7 @@ export default function WebsiteEditPage() {
       // (owner, 14 Dec 2026: "edit dabane par site bottom me chali jaati hai" — the part's own rule went to the Contact page or the footer).
       const ws = !viewPageRef.current ? d.target.wsec ?? "" : "";
       const wsPart = ws ? (SHOWROOM_SECTION_LABELS as Record<string, [string, string, string] | undefined>)[ws]?.[2] : undefined;
-      const p = wsPart ? { key: wsPart, blockId: undefined } : partFor(now.card, d.target, true);
+      const p = wsPart ? { key: wsPart, blockId: wsPart === "text" ? storeBlockId(now.card, ws) || undefined : undefined } : partFor(now.card, d.target, true);
       const key = p.key as Tab;
       if (now.embedDirty && !window.confirm(now.hi ? "बदलाव save नहीं हुआ। छोड़ दें?" : "Your change is not saved. Leave it?")) return;
       // A part of a Premium home page: its sheet (layout, words, photo) instead of going straight into one screen.
@@ -473,7 +482,8 @@ export default function WebsiteEditPage() {
         return;
       }
       setEmbedDirty(false); setEmbedView(null); setAtBlock(p.blockId ?? ""); setGroup(TAB_GROUP[key] ?? "content"); setTab(key); setOpen(true); window.scrollTo({ top: 0 });
-      if (wsPart) { const sy = { text: "", page: "home", wsec: ws }; pin.current = { sync: sy, at: Date.now() }; setSync(sy); }
+      // (with the block opened, so that the screen inside reporting that block does not move the window to the block's own page)
+      if (wsPart) { const sy = { text: "", page: "home", wsec: ws, ...(p.blockId ? { blk: p.blockId } : {}) }; pin.current = { sync: sy, at: Date.now() }; setSync(sy); }
     };
     window.addEventListener("message", on);
     return () => window.removeEventListener("message", on);
@@ -1290,7 +1300,9 @@ export default function WebsiteEditPage() {
   /** A whole-page design's section opened from its row: its part, with the window kept on that section of the Home page. */
   const openStore = (k: string, part: string) => {
     openPart(part);
-    const sy = { text: "", page: "home", wsec: k };
+    const id = part === "text" && card ? storeBlockId(card, k) : "";
+    if (id) setAtBlock(id);
+    const sy = { text: "", page: "home", wsec: k, ...(id ? { blk: id } : {}) };
     // eslint-disable-next-line react-hooks/purity -- runs on the tap (a handler), never while drawing
     pin.current = { sync: sy, at: Date.now() }; setSync(sy);
   };
