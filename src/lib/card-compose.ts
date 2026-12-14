@@ -631,6 +631,21 @@ export function composeCard(input: ComposeInput): { card: TemplateCard; checks: 
   for (const k of personal ? (["about", "trust", "photos", "reviews"] as HomeKind[]) : order) home.push(...blockFor(k));
   // The appointment block always exists for a booking trade, even when the recipe did not place it.
   if (booking && !personal && !home.some((b) => b.kind === "appointment")) home.push(...blockFor("booking"));
+  // The reference shows an enquiry form near its top: ours gets a short one as the first block under the top (owner, 14 Dec 2026 —
+  // "reference ka matlab sab kuch lena hai"). A submission is a lead in the CRM, like every form block.
+  if (input.reference?.plan?.form && !personal && !home.some((b) => b.kind === "form")) {
+    const hi = lang === "hi";
+    home.unshift({
+      id: uid(), kind: "form", title: hi ? "पूछताछ करें" : "Send an enquiry",
+      fields: [
+        { key: "name", label: hi ? "आपका नाम" : "Your name", type: "text", required: true },
+        { key: "phone", label: hi ? "मोबाइल / WhatsApp" : "Mobile / WhatsApp", type: "phone", required: true },
+        { key: "message", label: hi ? "आपको क्या चाहिए" : "What do you need?", type: "textarea" },
+      ],
+      button: hi ? "पूछताछ भेजें" : "Send enquiry",
+      note: hi ? "हम WhatsApp पर जवाब देंगे।" : "We reply on WhatsApp.",
+    });
+  }
 
   const contact: CardBlock[] = [];
   if (facts.hours) {

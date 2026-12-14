@@ -100,10 +100,12 @@ Our section keys mean: trust = a row of facts / selling points / numbers / logos
 
 Also read: tone = "dark" only if the page background itself is dark; color = the one brand / accent colour as #rrggbb (buttons, highlights — not black, white or grey); heading = the font from our list closest to its headings; body likewise; shape = sharp (square corners) | soft (slightly rounded) | pill (fully rounded buttons); density = airy (lots of space) | compact (dense); motion = none | subtle | rich; luxe = true only for a quiet luxury look (jewellery, bridal, hotels).
 
+"form": true when an enquiry / lead / call-back form (name, phone…) is visible in the first two pictures, else false.
+
 "seen": 4 to 8 short lines (≤ 14 words each, English), top to bottom, saying plainly what the reference shows — e.g. "Top: full-width photo slider with a shop-now button", "Then a row of 4 category tiles". No brand names, no copied sentences.
 
 Never copy the reference's words, names, prices or photographs — only describe structure and style. Reply with ONE JSON object and nothing else:
-{"hero":"","order":[],"sections":{"trust":"","about":"","services":"","gallery":"","proof":"","process":"","faq":"","visit":"","cta":"","footer":""},"tone":"","color":"","heading":"","body":"","shape":"","density":"","motion":"","luxe":false,"seen":[]}`;
+{"hero":"","order":[],"sections":{"trust":"","about":"","services":"","gallery":"","proof":"","process":"","faq":"","visit":"","cta":"","footer":""},"tone":"","color":"","heading":"","body":"","shape":"","density":"","motion":"","form":false,"luxe":false,"seen":[]}`;
 
 /** The plan for a reference page, or null. Never throws. */
 export async function referencePlan(o: { url: string; shots: Buffer[]; look?: MeasuredLook | null; summary?: string; timeoutMs?: number }): Promise<RefPlan | null> {

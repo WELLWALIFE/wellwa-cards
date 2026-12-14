@@ -165,8 +165,15 @@ Products on the card (exact names): ${products.length ? products.join(" | ") : "
 In the owner's words (and, if given, text from the owner's OWN website — its facts may be used):
 ${brief.details.slice(0, 8000)}
 ${ref ? `
-REFERENCE WEBSITE the owner likes (${ref.url}) — only for tone and the kind of sections. Never copy its sentences, names, prices or claims.
-${ref.summary}
+${ref.words ? `REFERENCE WEBSITE the owner wants THEIR website modelled on (${ref.url}). Follow its CONTENT PLAN closely — the owner will edit or delete what does not fit:
+- services: list the SAME offerings it lists (its courses / services / product kinds), ALL of them up to 12, in its order, each name adapted to this business; the owner's own named services come first.
+- highlights and promise: the same KIND of selling points it makes, as short points.
+- faq: the same kind of questions its visitors would ask.
+- tone: the same register (formal, warm, premium…).
+Write EVERY sentence fresh, in your own words, in the card language. NEVER take from it: its business name, any person's name, phone numbers, addresses, prices, any number or statistic, awards, media or press mentions, certificates, reviews or testimonials — those are that business's own and would be false here.
+ITS WORDS:
+${ref.words}` : `REFERENCE WEBSITE the owner likes (${ref.url}) — only for tone and the kind of sections. Never copy its sentences, names, prices or claims.
+${ref.summary}`}
 ` : ""}${brief.guide ? `
 TRADE GUIDE — what a complete website of a ${trade} covers (adapt to THIS business's facts; keep what applies; the owner's own items always come first; write in the card language):
 - The ${brief.guide.catalog} are what this business offers; call them that.
@@ -198,7 +205,7 @@ RULES
 6. about: ${brief.research ? "170-240 words in 3-4" : "110-170 words in 2-3"} short paragraphs (separate with a blank line), first person plural ("we"). Paragraph 1: who we are and what we offer, from the facts. Paragraph 2: how THIS business works with its customers — built from every specific thing the facts give (what exactly they sell or do, brands, the area they serve, how an order or visit goes, timings, delivery, payment)${brief.research ? ", and what the BACKGROUND RESEARCH says customers of this trade look for, answered for this business" : ""}; when the facts give almost nothing, keep it to two short plain sentences rather than pad it. Never sentences that would fit any shop ("we believe in quality", "customer satisfaction is our priority", "we are committed to excellence"); no numbers and no claims. Paragraph 3 (optional): where we are and how to reach us. Never pad with adjectives; every sentence must say something.
 7a. hero.claim: the big headline of the website — 3 to 6 words, a short, specific line of promise or feeling for THIS business and trade, in the same language as the rest. It must NOT be the business name, must not contain a slash or a number, and must not use superlatives (best, No.1, cheapest) or any claim the facts do not support. Make it fresh and different for every business: never write the stock lines "Everything you need, close by", "Good work, done properly", "Fresh every morning", "Quality you can trust" or anything like them.
 7. hero.sub: ONE short line under the headline — at most 14 words and under 85 characters (a longer line is thrown away) — what they offer and where, worded differently from "about" and from the headline.
-8. services: 5-7 items. Use the services the owner named (and the ones the website shows); then the usual services of this trade from the TRADE GUIDE that fit, worded for THIS business (the owner can delete any). Never repeat a product name, never a price. desc at most ${brief.research ? 28 : 20} words, explaining what the customer gets${brief.research ? " (the research says what each usual thing of the trade is — use it, in general words)" : ""}. Never a vague item like "Connect with us" or "Explore options" — every item is a real service.
+8. services: ${ref?.words ? "every offering the REFERENCE lists, up to 12" : "5-7"} items. Use the services the owner named (and the ones the website shows); then the usual services of this trade from the TRADE GUIDE that fit, worded for THIS business (the owner can delete any). Never repeat a product name, never a price. desc at most ${brief.research ? 28 : 20} words, explaining what the customer gets${brief.research ? " (the research says what each usual thing of the trade is — use it, in general words)" : ""}. Never a vague item like "Connect with us" or "Explore options" — every item is a real service.
 9. highlights: 0-4 short points, only from the facts.
 9b. promise: 4-6 points of at most 6 words each — why customers choose this business: first the ones the facts support (ghee, hallmark, degree, brand dealership, areas, timings, delivery, warranty — without numbers), then at most two of the trade's usual reasons from the guide. Each point says something concrete a customer can check; never filler that every shop could say ("Trusted by many customers", "Best quality", "Customer satisfaction", "Expert team", "Fair prices"), and never two points that say the same thing in other words ("Genuine parts" and "Original spares"). Nothing already said in highlights. NO numbers, awards or guarantees.
 9c. steps: 3-4 steps of how a new customer works with us in this trade, in order ("Message us on WhatsApp" → … → the result), name at most 5 words, desc at most 18 words, no numbers; specific to the trade (a sweet shop: pick, order, packed, delivered; a clinic: book, visit, treatment, follow-up), never "Connect with us / Explore options / Finalise".
@@ -238,7 +245,7 @@ async function ask(key: string, text: string, timeoutMs: number, model = MODELS[
 }
 
 /** The raw AI JSON → a checked, capped CardCopy. */
-function toCopy(raw: Obj, brief: CardBrief): CardCopy {
+function toCopy(raw: Obj, brief: CardBrief, wide = false): CardCopy {
   const products = (brief.products ?? []).filter(Boolean);
   const productSet = new Set(products.map((p) => p.toLowerCase()));
   const rawTitles = obj(raw.titles);
@@ -268,9 +275,9 @@ function toCopy(raw: Obj, brief: CardBrief): CardCopy {
     tagline: keep(S(raw.tagline, 90)), about: keep(S(raw.about, 2200)),
     color: typeof raw.color === "string" && COLORS.includes(raw.color) ? raw.color : COLORS[0],
     // A point longer than a pill is left out, never cut mid-word ("Based in Delhi with courier delivery acr" — owner's demo, 17 Nov 2026).
-    highlights: strs(raw.highlights, 8, 400).filter((h) => h.length <= 40).filter(backed).slice(0, 4),
+    highlights: strs(raw.highlights, 8, 400).filter((h) => h.length <= 40).filter(backed).slice(0, wide ? 6 : 4),
     services: (Array.isArray(raw.services) ? raw.services : []).map((x) => ({ name: S(obj(x).name, 60), desc: keep(S(obj(x).desc, 240)) }))
-      .filter((x) => x.name && backed(x.name) && !productSet.has(x.name.toLowerCase())).slice(0, 7),
+      .filter((x) => x.name && backed(x.name) && !productSet.has(x.name.toLowerCase())).slice(0, wide ? 12 : 7),
     offer: S(offer.text, 200) && backed(`${S(offer.title, 60)} ${S(offer.text, 200)}`) ? { title: S(offer.title, 60) || "Offer", text: S(offer.text, 200) } : null,
     hours: (Array.isArray(raw.hours) ? raw.hours : []).map((x) => ({ day: S(obj(x).day, 30), time: S(obj(x).time, 30) })).filter((x) => x.day && x.time).slice(0, 7),
     faq: (Array.isArray(raw.faq) ? raw.faq : []).map((x) => ({ q: S(obj(x).q, 120), a: S(obj(x).a, 440) })).filter((x) => x.q && x.a && backed(`${x.q} ${x.a}`)).slice(0, 10),
@@ -350,13 +357,13 @@ export async function writeCard(brief: CardBrief, ref?: Reference | null): Promi
   for (const [i, timeout] of [55_000, 45_000].entries()) {
     try {
       const raw = await ask(key, text, timeout, MODELS[Math.min(i, MODELS.length - 1)]);
-      let out = toCopy(raw, brief);
+      let out = toCopy(raw, brief, !!ref?.words);
       if (out.tagline && out.about) {
         // Thin text (a short about, no hero line, no second paragraph): one bounded ask for just those fields.
         const gaps = textGaps(out);
         if (gaps.length) {
           try {
-            const more = toCopy({ ...raw, ...(await ask(key, gapPrompt(brief, lang, gaps), 30_000, MODELS[MODELS.length - 1])) }, brief);
+            const more = toCopy({ ...raw, ...(await ask(key, gapPrompt(brief, lang, gaps), 30_000, MODELS[MODELS.length - 1])) }, brief, !!ref?.words);
             out = {
               ...out,
               tagline: out.tagline || more.tagline,

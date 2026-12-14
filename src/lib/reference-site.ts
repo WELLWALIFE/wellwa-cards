@@ -67,6 +67,9 @@ export type Reference = {
   look?: MeasuredLook;
   /** What its pictures showed, in the renderer's words (lib/reference-plan.ts): which top, which sections, in which order. */
   plan?: RefPlan;
+  /** The page's own words in full (headings, lists, paragraphs — pageWords), for a reference the site is MODELLED on: the writer
+   *  takes its offerings, selling points and questions from here and rewrites them (owner, 14 Dec 2026). Only with `look`. */
+  words?: string;
 };
 
 const GENERIC_FONT = /^(?:inherit|initial|unset|sans-serif|serif|monospace|system-ui|ui-sans-serif|ui-serif|cursive|fantasy|emoji|math|arial|helvetica(?: neue)?|verdana|tahoma|segoe ui|roboto|-apple-system|blinkmacsystemfont|times new roman|courier new|noto sans|noto serif|sans serif)$/i;
@@ -149,6 +152,7 @@ export async function readReference(raw: string, opts: { look?: boolean } = {}):
   // once its JavaScript has run — otherwise its look and its words are both invisible to us.
   html = (await htmlOf(u.toString(), html)) ?? html;
   const style = readStyle(html);
+  const words = opts.look ? pageWords(html).slice(0, 9000) : "";
   html = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<noscript[\s\S]*?<\/noscript>|<svg[\s\S]*?<\/svg>/gi, " ");
   const pick = (re: RegExp, n: number, len: number) => [...html.matchAll(re)].map((m) => clean(m[1])).filter((t) => t.length > 1).map((t) => t.slice(0, len)).filter((t, i, a) => a.indexOf(t) === i).slice(0, n);
   const title = pick(/<title[^>]*>([\s\S]*?)<\/title>/gi, 1, 120)[0] ?? "";
@@ -167,7 +171,7 @@ export async function readReference(raw: string, opts: { look?: boolean } = {}):
   const look = seen?.look;
   // …and the page is LOOKED at: its pictures go to a vision model, which names the top and each band in our own layouts.
   const plan = seen?.shots.length ? await referencePlan({ url: u.toString(), shots: seen.shots, look, summary }).catch(() => null) : null;
-  return { url: u.toString(), summary, themeColor, style, ...(look ? { look } : {}), ...(plan ? { plan } : {}) };
+  return { url: u.toString(), summary, themeColor, style, ...(look ? { look } : {}), ...(plan ? { plan } : {}), ...(words.length > 200 ? { words } : {}) };
 }
 
 /** The owner's OWN website, read for facts (not just style): the home page plus the usual About / Products /

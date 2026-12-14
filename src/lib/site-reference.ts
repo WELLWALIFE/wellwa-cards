@@ -25,6 +25,8 @@ export type RefPlan = {
   /** The layout of each section, by key. */
   sections: Record<string, string>;
   tone: "light" | "dark";
+  /** An enquiry / lead / call-back form stands near the top of the reference: ours gets one under the top too. */
+  form?: boolean;
   /** The reference's main colour, #rrggbb. */
   color?: string;
   heading?: string;
@@ -73,6 +75,7 @@ export function cleanRefPlan(x: unknown): RefPlan | null {
     ...(has(DENSITIES, o.density) ? { density: o.density } : {}),
     ...(has(MOTIONS, o.motion) ? { motion: o.motion } : {}),
     ...(o.luxe === true ? { luxe: true } : {}),
+    ...(o.form === true ? { form: true } : {}),
     seen,
   };
 }
