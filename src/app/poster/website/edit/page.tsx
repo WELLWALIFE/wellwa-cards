@@ -249,7 +249,7 @@ export default function WebsiteEditPage() {
   /** Text & pages opened from a ✏️ on one section: the editor starts right at it. */
   const [atBlock, setAtBlock] = useState("");
   /** The section the owner has scrolled to inside Text & pages: the window follows it (and opens its page). */
-  const [sync, setSync] = useState<{ text: string; page?: string; alt?: string[]; sec?: string; blk?: string } | null>(null);
+  const [sync, setSync] = useState<{ text: string; page?: string; alt?: string[]; sec?: string; blk?: string; /** a whole-page design's section by its own name (data-wsec) */ wsec?: string } | null>(null);
   // Opened from the Card editor's switch with a part open (?part=): that part opens here too.
   const partDone = useRef(false);
   useEffect(() => {
@@ -341,7 +341,7 @@ export default function WebsiteEditPage() {
   /** A part opened from a section's sheet keeps the window on that section (sheetOpen): the screen inside reports where IT is scrolled
    *  while it opens (the page's first parts, then the block), and the window used to follow — up to the top, then to two other sections
    *  (final test, 25 Nov 2026). While pinned, only a different section the owner scrolls to himself, after the screen has settled, moves it. */
-  const pin = useRef<{ sync: { text: string; page?: string; sec?: string; blk?: string }; at: number } | null>(null);
+  const pin = useRef<{ sync: { text: string; page?: string; sec?: string; blk?: string; wsec?: string }; at: number } | null>(null);
   /** The screen inside has sent this website's own card (onLive below): until then its "not saved" is its blank start, not a change. */
   const embedReal = useRef(false);
   const onEmbedSync = useCallback((at: { text: string; page?: string; alt?: string[]; blk?: string }) => {
@@ -405,7 +405,7 @@ export default function WebsiteEditPage() {
     try { localStorage.setItem(PREVIEW_KEY, JSON.stringify(shown)); } catch { /* full or private */ }
     try { frame.current?.contentWindow?.postMessage(`preview:${PREVIEW_KEY}`, window.location.origin); } catch { /* ignore */ }
     // A part's screen that only says "the top" (most do) leaves the window on the section that part changes.
-    const ef = open ? { ...(sync ? (sync.text || sync.alt?.length || sync.sec || sync.blk ? { text: sync.text, alt: sync.alt, sec: sync.sec, blk: sync.blk, quiet: true } : { top: true }) : embedView?.focus && !embedView.focus.top ? embedView.focus : {}), part: tab } : embedView?.focus ?? null;
+    const ef = open ? { ...(sync ? (sync.text || sync.alt?.length || sync.sec || sync.blk || sync.wsec ? { text: sync.text, alt: sync.alt, sec: sync.sec, blk: sync.blk, wsec: sync.wsec, quiet: true } : { top: true }) : embedView?.focus && !embedView.focus.top ? embedView.focus : {}), part: tab } : embedView?.focus ?? null;
     const f = focusAsk.current ?? ef ?? null; focusAsk.current = null;
     if (f) { lastFocus.current = f; try { frame.current?.contentWindow?.postMessage({ type: "preview-focus", key: PREVIEW_KEY, ...f }, window.location.origin); } catch { /* ignore */ } }
   }, [card, embedView, open, tab, sync]);
@@ -413,7 +413,7 @@ export default function WebsiteEditPage() {
   // A part opened: the window goes to the section it changes (back to the top on the list).
   useEffect(() => {
     // With the place the part's content sits at (partPlace → sync): the part's name alone sent the window to whatever heading matched a word.
-    const t = setTimeout(() => { const sy = syncRef.current; try { frame.current?.contentWindow?.postMessage({ type: "preview-focus", key: PREVIEW_KEY, ...(open ? (sy ? (sy.text || sy.alt?.length || sy.sec || sy.blk ? { text: sy.text, alt: sy.alt, sec: sy.sec, blk: sy.blk, part: tab } : { top: true }) : { part: tab }) : sheetFocus.current ?? { top: true }) }, window.location.origin); } catch { /* ignore */ } }, 350);
+    const t = setTimeout(() => { const sy = syncRef.current; try { frame.current?.contentWindow?.postMessage({ type: "preview-focus", key: PREVIEW_KEY, ...(open ? (sy ? (sy.text || sy.alt?.length || sy.sec || sy.blk || sy.wsec ? { text: sy.text, alt: sy.alt, sec: sy.sec, blk: sy.blk, wsec: sy.wsec, part: tab } : { top: true }) : { part: tab }) : sheetFocus.current ?? { top: true }) }, window.location.origin); } catch { /* ignore */ } }, 350);
     return () => clearTimeout(t);
   }, [open, tab]);
 
@@ -452,10 +452,14 @@ export default function WebsiteEditPage() {
   useEffect(() => { tapState.current = { card, embedDirty, hi }; });
   useEffect(() => {
     const on = (e: MessageEvent) => {
-      const d = e.data as { type?: string; key?: string; target?: { kind: string; blockId?: string; text?: string; sec?: string } } | null;
+      const d = e.data as { type?: string; key?: string; target?: { kind: string; blockId?: string; text?: string; sec?: string; wsec?: string } } | null;
       const now = tapState.current;
       if (e.origin !== window.location.origin || d?.type !== "preview-edit" || d.key !== PREVIEW_KEY || !d.target || !now.card) return;
-      const p = partFor(now.card, d.target, true);
+      // A whole-page design's section, by its own name: the SAME part its row in the list opens, and the window stays on THAT section
+      // (owner, 14 Dec 2026: "edit dabane par site bottom me chali jaati hai" — the part's own rule went to the Contact page or the footer).
+      const ws = !viewPageRef.current ? d.target.wsec ?? "" : "";
+      const wsPart = ws ? (SHOWROOM_SECTION_LABELS as Record<string, [string, string, string] | undefined>)[ws]?.[2] : undefined;
+      const p = wsPart ? { key: wsPart, blockId: undefined } : partFor(now.card, d.target, true);
       const key = p.key as Tab;
       if (now.embedDirty && !window.confirm(now.hi ? "बदलाव save नहीं हुआ। छोड़ दें?" : "Your change is not saved. Leave it?")) return;
       // A part of a Premium home page: its sheet (layout, words, photo) instead of going straight into one screen.
@@ -469,6 +473,7 @@ export default function WebsiteEditPage() {
         return;
       }
       setEmbedDirty(false); setEmbedView(null); setAtBlock(p.blockId ?? ""); setGroup(TAB_GROUP[key] ?? "content"); setTab(key); setOpen(true); window.scrollTo({ top: 0 });
+      if (wsPart) { const sy = { text: "", page: "home", wsec: ws }; pin.current = { sync: sy, at: Date.now() }; setSync(sy); }
     };
     window.addEventListener("message", on);
     return () => window.removeEventListener("message", on);
@@ -1282,6 +1287,13 @@ export default function WebsiteEditPage() {
     const at = partPlace(key);
     if (at) setSync(at);
   };
+  /** A whole-page design's section opened from its row: its part, with the window kept on that section of the Home page. */
+  const openStore = (k: string, part: string) => {
+    openPart(part);
+    const sy = { text: "", page: "home", wsec: k };
+    // eslint-disable-next-line react-hooks/purity -- runs on the tap (a handler), never while drawing
+    pin.current = { sync: sy, at: Date.now() }; setSync(sy);
+  };
   /** Where a part's content sits on the website: { page, text (the section's heading), alt (its first lines) }; null = leave it to the part's own rule. */
   function partPlace(key: string): { text: string; page?: string; alt?: string[]; sec?: string; blk?: string } | null {
     if (!card) return null;
@@ -1637,11 +1649,11 @@ export default function WebsiteEditPage() {
               const off = srHide.has(k);
               const [en, hiName, part] = SHOWROOM_SECTION_LABELS[k];
               return (
-                <EdRow key={k} title={hi ? hiName : en} dim={off} sub={off ? (hi ? "छिपा है — website पर नहीं" : "Hidden — not on the website") : undefined} onClick={() => openPart(part)}>
+                <EdRow key={k} title={hi ? hiName : en} dim={off} sub={off ? (hi ? "छिपा है — website पर नहीं" : "Hidden — not on the website") : undefined} onClick={() => openStore(k, part)}>
                   <button type="button" aria-label="Move up" disabled={i === 0} onClick={() => srMove(k, -1)} className={IB}><ChevronUp className="h-4 w-4" /></button>
                   <button type="button" aria-label="Move down" disabled={i === srList.length - 1} onClick={() => srMove(k, 1)} className={IB}><ChevronDown className="h-4 w-4" /></button>
                   <button type="button" aria-label={off ? "Show this section" : "Hide this section"} title={off ? "Hidden — tap to show" : "Shown on the website — tap to hide"} onClick={() => srToggle(k)} className={IB}>{off ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
-                  <button type="button" aria-label="Edit" onClick={() => openPart(part)} className={IB}><Pencil className="h-4 w-4" /></button>
+                  <button type="button" aria-label="Edit" onClick={() => openStore(k, part)} className={IB}><Pencil className="h-4 w-4" /></button>
                 </EdRow>
               );
             })}

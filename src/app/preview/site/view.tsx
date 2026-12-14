@@ -140,12 +140,13 @@ function PreviewInner() {
       if (e.data === `preview:${key}`) { setCard(readCard()); return; }
       // The editor asks to show the part just changed (owner, 24 Oct 2026: "jo change hua wo hi portion apne aap window me dikhe"):
       // after the new paint, find it (the top, or a heading / line with that text), tell the editor where it is and mark it for a moment.
-      const d = e.data as { type?: string; key?: string; top?: boolean; text?: string; body?: boolean; part?: string; quiet?: boolean; /** A Premium section by its key (about, services…): the row tapped in "Order of your home page". */ sec?: string; /** Other words to look for when the heading is not on the page. */ alt?: string[]; /** The owner's section by its id (flow.tsx data-blk): the surest. */ blk?: string } | null;
+      const d = e.data as { type?: string; key?: string; top?: boolean; text?: string; body?: boolean; part?: string; quiet?: boolean; /** A Premium section by its key (about, services…): the row tapped in "Order of your home page". */ sec?: string; /** Other words to look for when the heading is not on the page. */ alt?: string[]; /** The owner's section by its id (flow.tsx data-blk): the surest. */ blk?: string; /** A whole-page design's section by its own name (data-wsec). */ wsec?: string } | null;
       if (!d || d.type !== "preview-focus" || d.key !== key) return;
       setTimeout(() => {
         let el: HTMLElement | null = null;
         const want = (d.text ?? "").trim().toLowerCase();
-        if (!d.top && d.blk && /^[\w-]{1,64}$/.test(d.blk)) { const w = document.querySelector<HTMLElement>(`[data-blk="${d.blk}"]`); el = (w?.firstElementChild as HTMLElement | null) ?? null; }
+        if (!d.top && d.wsec && /^[\w-]{1,40}$/.test(d.wsec)) { const w = document.querySelector<HTMLElement>(`[data-wsec="${d.wsec}"]`); el = w?.querySelector<HTMLElement>("section") ?? (w?.firstElementChild as HTMLElement | null) ?? null; }
+        if (!el && !d.top && d.blk && /^[\w-]{1,64}$/.test(d.blk)) { const w = document.querySelector<HTMLElement>(`[data-blk="${d.blk}"]`); el = (w?.firstElementChild as HTMLElement | null) ?? null; }
         if (!el && !d.top && d.sec && /^[a-z]{2,12}$/.test(d.sec)) el = document.querySelector<HTMLElement>(`[data-sec="${d.sec}"]`);
         if (!el && !d.top && want) {
           const all = Array.from(document.querySelectorAll<HTMLElement>("h1,h2,h3,h4,b,strong,dt,dd,p,span"));
@@ -333,7 +334,10 @@ function PreviewInner() {
         if (draftN) { const tag = document.createElement("span"); tag.textContent = item?.tag || "New"; tag.title = item?.label ?? ""; tag.style.cssText = "align-self:center;margin:0 6px 0 10px;padding:4px 9px;border-radius:999px;background:#ffb400;color:#12144a;font:700 13px/1 system-ui,sans-serif;white-space:nowrap"; box.appendChild(tag); }
         else mk("✏️ Edit", "Edit this section", () => {
           const head = el.querySelector("h2, h3")?.textContent?.trim() ?? "";
-          tellEdit(key, { ...(el.tagName === "FOOTER" ? { kind: "footer" } : isTop ? { kind: "hero" } : blk ? { kind: "block", blockId: blk } : { kind: "text", text: head }), ...(sec ? { sec } : {}) });
+          // A whole-page design's section by its own name (data-wsec: "campus-timings", "talk"): two of them can carry the same data-sec
+          // ("Batch timings" and "Visit" are both "visit"), so the editor could not tell which one was tapped (owner, 14 Dec 2026).
+          const ws = el.closest<HTMLElement>("[data-wsec]")?.dataset.wsec ?? "";
+          tellEdit(key, { ...(el.tagName === "FOOTER" ? { kind: "footer" } : isTop ? { kind: "hero" } : blk ? { kind: "block", blockId: blk } : { kind: "text", text: head }), ...(sec ? { sec } : {}), ...(ws && !isTop && el.tagName !== "FOOTER" ? { wsec: ws } : {}) });
         });
         if (item) {
           mk("▲", "Move up / ऊपर", item.up ? () => act(item.id, "up") : null);
