@@ -511,7 +511,7 @@ async function runBuild(me: Me, b: Obj, step: (s: BuildStage) => void): Promise<
   if (fresh) { facts = { ...facts, style: undefined }; console.log("[card] write again: a different look", JSON.stringify({ avoid: fresh.style, round: fresh.round })); }
 
   /* ---- the products on the card: the typed rows first, then the rest (minus the ones the owner took off) ---- */
-  const after0 = await loadProducts(me.id);
+  const after0 = await loadProducts(me.id, setup.category);
   // The brand fallback (no products of their own → their brand team's rows) is how the Shubhora plans reached a
   // school's website (2 Oct 2026): the demo profile sits on the Shubhora brand. Same rule as the owner's rows.
   const after = shubhoraBiz ? after0 : (() => { const products = after0.products.filter((p) => !isShubhoraProduct(p)); return { ...after0, products, brandProducts: after0.brandProducts && products.length > 0 }; })();

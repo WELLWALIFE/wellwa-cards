@@ -144,10 +144,18 @@ export function toSavedProduct(row: ProductRow, brand = false): SavedProduct {
   };
 }
 
-/** The owner's own active products, or — only when they have none — their brand's. */
-export async function loadProducts(userId: string): Promise<{ products: SavedProduct[]; brandProducts: boolean; rows: ProductRow[] }> {
+/** Whether a brand team's products belong on this member's own website: only when the member's trade is selling for the brand (network
+ *  marketing, wellness products) or no trade is set yet. A member with a business of their own — a coaching centre, a salon — never gets
+ *  the brand's catalogue (owner, 14 Dec 2026: a coaching centre on the Wellwa team was built, and re-built after every Admin clear, with
+ *  the team's supplement and its photo — nothing the member had filled in). */
+export const brandFitsTrade = (category: string | null | undefined): boolean => { const c = String(category ?? "").trim().toLowerCase(); return !c || c === "mlm" || c === "wellness"; };
+
+/** The owner's own active products, or — only when they have none and their trade is the brand's (brandFitsTrade) — their brand's.
+ *  `trade`: the member's category key; left out = not checked here (the caller checks). */
+export async function loadProducts(userId: string, trade?: string): Promise<{ products: SavedProduct[]; brandProducts: boolean; rows: ProductRow[] }> {
   const own = await selectNew<ProductRow>(`poster_products?user_id=eq.${userId}&brand_id=is.null&active=eq.true&order=sort,created_at&limit=24`, PRODUCT_COLS, NEW_PRODUCT_COLS);
   if (own.length) return { products: own.map((r) => toSavedProduct(r)), brandProducts: false, rows: own };
+  if (trade !== undefined && !brandFitsTrade(trade)) return { products: [], brandProducts: false, rows: [] };
   const brandId = (await restAsService<{ brand_id: string | null }[]>(`profiles?id=eq.${userId}&select=brand_id`)).data?.[0]?.brand_id;
   if (!brandId || !/^[0-9a-f-]{36}$/i.test(brandId)) return { products: [], brandProducts: false, rows: [] };
   const brand = await selectNew<ProductRow>(`poster_products?brand_id=eq.${brandId}&active=eq.true&order=sort,created_at&limit=12`, PRODUCT_COLS, NEW_PRODUCT_COLS);
@@ -196,6 +204,8 @@ export async function loadCardInputs(me: { id: string; token: string }): Promise
   const meta = who?.user_metadata ?? {};
   const biz = meta.business ?? {};
   const profile = profiles[0] ?? null;
+  // The brand team's catalogue is not a coaching centre's (brandFitsTrade): dropped before anything is built from it.
+  if (prods.brandProducts && !brandFitsTrade(S(biz.category, 40) || S(profile?.category, 40))) { prods.products = []; prods.brandProducts = false; }
   const cat = categoryOf(biz.category || profile?.category || "");
   const facts = normalizeFacts(profile?.card_facts ?? {});
   const category = S(biz.category, 40) || S(profile?.category, 40);

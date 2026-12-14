@@ -40,12 +40,12 @@ export async function myCard(userId: string, cardId?: string): Promise<CardRow |
 type Profile = { id: string; name: string; tagline: string | null; phone: string | null; city: string | null; photo_url: string | null; logo_url: string | null; lang: string; persona: string };
 type Review = { customer_name: string; text: string; rating: number; city: string };
 
-async function gather(userId: string) {
+async function gather(userId: string, trade?: string) {
   const list = <T,>(x: unknown): T[] => (Array.isArray(x) ? (x as T[]) : []);
   const profiles = list<Profile>((await restAsService(`poster_profiles?user_id=eq.${userId}&order=is_default.desc,created_at&select=id,name,tagline,phone,city,photo_url,logo_url,lang,persona`)).data);
   const profile = profiles[0] ?? null;
   // The same product rows the V-Card uses: price, MRP, brand and the photos in studio-first order.
-  const { products } = await loadProducts(userId);
+  const { products } = await loadProducts(userId, trade);
   const reviews = list<Review>((await restAsService(`poster_testimonials?user_id=eq.${userId}&approved=eq.true&order=created_at.desc&limit=8&select=customer_name,text,rating,city`)).data);
   // Daily posters are dated and watermarked, so they are never put in the website gallery.
   return { profile, products, reviews };
@@ -184,7 +184,7 @@ export async function generateSite(userId: string, langOverride?: string, cardId
   // The owner's own description (from the form) becomes the card's business knowledge: the AI writes from it now,
   // and the card chat / WhatsApp assistant answer from it later.
   const card = opts.details && opts.details.trim() ? { ...row.data, botKnowledge: opts.details.trim().slice(0, 4000) } : row.data;
-  const g = await gather(userId);
+  const g = await gather(userId, card.seo?.categoryKey || undefined);
   const lang = langOverride && LANG[langOverride] ? langOverride : (card.language && LANG[card.language] ? card.language : g.profile?.lang === "en" ? "en" : g.profile?.lang === "hi" ? "hi" : "hinglish");
   const copy = await writeCopy(card, g, lang, opts.reference);
   const shots = opts.photos ? await makePhotos(userId, opts.photos, card, g) : { wanted: 0, photos: [] };
