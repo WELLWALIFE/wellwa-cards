@@ -4,7 +4,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   LayoutDashboard, Users, Store, UserCog, ScrollText, IndianRupee, CreditCard, Wallet, Headset, LayoutTemplate, Image as ImageIcon,
-  Building2, Sparkles, Bot, Bell, Globe, Settings, Network, Activity, SlidersHorizontal, ShieldCheck, Link2, Search, Inbox, Gauge,
+  Building2, Sparkles, Bot, Bell, Globe, Settings, Network, Activity, SlidersHorizontal, ShieldCheck, Link2, Search, Inbox, Gauge, Presentation,
 } from "lucide-react";
 
 export const RIGHTS = [
@@ -55,7 +55,9 @@ export const roleLabel = (r: string) => ROLES.find((x) => x.key === r)?.label ??
 /** The menu: every page, the right that shows it, and its group. A franchise login sees the same panel with fewer pages. */
 export type MenuItem = { href: string; label: string; icon: LucideIcon; right: Right | null; franchise?: boolean };
 export const MENU: { title: string; items: MenuItem[] }[] = [
-  { title: "", items: [{ href: "/admin", label: "Dashboard", icon: LayoutDashboard, right: null, franchise: true }] },
+  { title: "", items: [{ href: "/admin", label: "Dashboard", icon: LayoutDashboard, right: null, franchise: true },
+    // Sales guide (owner, 14 Dec 2026): how to present Shubhora to a customer. Words only; every admin login and franchise sees it.
+    { href: "/admin/sales-guide", label: "Sales guide", icon: Presentation, right: null, franchise: true }] },
   { title: "People", items: [
     { href: "/admin/users", label: "Users", icon: Users, right: "users.view", franchise: true },
     { href: "/admin/franchises", label: "Franchises", icon: Store, right: "franchises.view" },
