@@ -112,20 +112,26 @@ const slug = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]
 // Asked of the table itself: the username_available() function is granted to the app's users only, not to the service role — through it
 // every name came back "taken" and a paid website got a random card-xxxxxx link (live check, 14 Nov 2026). The same kept words as that function.
 const KEPT = new Set(["admin", "api", "app", "auth", "billing", "c", "card", "cards", "dashboard", "editor", "help", "home", "leads", "login", "logout", "me", "neural", "neuraledge", "new", "preview", "pricing", "privacy", "settings", "signup", "sitemap", "static", "support", "templates", "terms", "tools", "user", "users", "www"]);
-const linkFree = async (u: string) => {
+// …and of the accounts: a card link may never be ANOTHER account's username (the cards_username_guard trigger refuses it with "That link is
+// taken"). Only the cards were asked, so "akhilesh" looked free, the insert was refused, and a paid, finished website was never saved —
+// the order sat "queued" for ever (first rebuild after an Admin clear, 14 Dec 2026).
+const linkFree = async (u: string, uid: string) => {
   if (KEPT.has(u)) return false;
-  const r = await restAsService<{ id: string }[]>(`cards?username=ilike.${encodeURIComponent(u.replace(/[%_*\\]/g, (c) => `\\${c}`))}&select=id&limit=1`);
-  return r.ok && Array.isArray(r.data) && r.data.length === 0;
+  const like = encodeURIComponent(u.replace(/[%_*\\]/g, (c) => `\\${c}`));
+  const [r, p] = await Promise.all([
+    restAsService<{ id: string }[]>(`cards?username=ilike.${like}&select=id&limit=1`),
+    restAsService<{ id: string }[]>(`profiles?username=ilike.${like}&id=neq.${uid}&select=id&limit=1`),
+  ]);
+  return r.ok && Array.isArray(r.data) && r.data.length === 0 && p.ok && Array.isArray(p.data) && p.data.length === 0;
 };
 /** The card's link: the person's name, else the business, else the account's username (the same order as the app), else a random one. */
-async function pickLink(names: string[], account: string): Promise<string> {
-  for (const n of names) {
-    const base = slug(n);
-    if (base.length < 3) continue;
-    for (const c of [base, ...Array.from({ length: 6 }, (_, i) => `${base}${i + 2}`)]) if (await linkFree(c).catch(() => false)) return c;
-  }
+async function pickLink(names: string[], account: string, uid: string): Promise<string> {
+  const bases = [...new Set(names.map(slug).filter((b) => b.length >= 3))];
+  // Each name as it is first (the person, then the business — "astroaura-gurukul" reads better than "akhilesh2"), then the numbered ones.
+  for (const base of bases) if (await linkFree(base, uid).catch(() => false)) return base;
   const mine = account.toLowerCase().replace(/[^a-z0-9_-]/g, "-").slice(0, 32);
-  if (mine.length >= 3 && await linkFree(mine).catch(() => false)) return mine;
+  if (mine.length >= 3 && await linkFree(mine, uid).catch(() => false)) return mine;
+  for (const base of bases) for (const c of Array.from({ length: 6 }, (_, i) => `${base}${i + 2}`)) if (await linkFree(c, uid).catch(() => false)) return c;
   return `card-${Math.random().toString(36).slice(2, 8)}`;
 }
 
@@ -144,7 +150,7 @@ export async function finishOrder(job: CardJob, advanced: () => Promise<void>): 
     // Only a paid package is finished here: `order: true` sent by an account without one changes nothing (its build waits for the app as usual).
     if (!prof || !(prof.package === "site_standard" || prof.package === "site_premium" || prof.package === "custom") || !runs(prof.package_until)) return "no-package";
     if (existing && isShubhoraSellerCard(existing.data)) return "seller-card";
-    const username = existing?.username || await pickLink([built.card.name || built.card.company || "", built.card.company || ""], prof?.username ?? "");
+    const username = existing?.username || await pickLink([built.card.name || built.card.company || "", built.card.company || ""], prof?.username ?? "", uid);
     let out = mergeBuiltCard((existing?.data as Card | undefined) ?? null, built.card, { id: existing?.id ?? randomUUID(), username });
     // The look a first build opens on (the same choice the app makes on its preview).
     if (out.site && built.card.site) {
