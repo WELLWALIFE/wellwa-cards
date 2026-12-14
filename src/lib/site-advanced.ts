@@ -401,10 +401,14 @@ const clean = (v: unknown, max: number): string => (typeof v === "string" ? v.re
  *  silently got the library design instead (engine test bench, 30 Nov 2026). */
 export const cleanSeed = (v: unknown): string => {
   const s = clean(v, 400);
-  const tail = s.match(/\|fix:[a-z0-9-]+$/)?.[0] ?? "";
+  const tail = s.match(/\|(?:fix:[a-z0-9-]+|ref:site)$/)?.[0] ?? "";
   if (!tail) return s.slice(0, 80).trimEnd();
   return `${s.slice(0, s.length - tail.length).slice(0, 80 - tail.length).trimEnd()}${tail}`;
 };
+/** A design drawn to follow the website the owner likes (lib/site-reference.ts; owner, 14 Dec 2026: "reference do to site us tarah ki
+ *  bane"). The passes that make designs differ from each other and wear the trade's colours leave it exactly as it was read. */
+export const REF_MARK = "|ref:site";
+export const isRefSeed = (seed: unknown): boolean => typeof seed === "string" && seed.endsWith(REF_MARK);
 const hex6 = (v: unknown): string | undefined => {
   const m = /^#?([0-9a-f]{6})$/i.exec(typeof v === "string" ? v.trim() : "");
   return m ? `#${m[1].toLowerCase()}` : undefined;

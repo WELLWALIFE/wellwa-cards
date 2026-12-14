@@ -5,7 +5,9 @@ import "server-only";
 import { lookup } from "node:dns/promises";
 import net from "node:net";
 import type { ReferenceStyle } from "@/lib/site-style";
-import { htmlOf, readLayout } from "@/lib/render-page";
+import { htmlOf, readLayoutShots } from "@/lib/render-page";
+import { referencePlan } from "@/lib/reference-plan";
+import type { RefPlan } from "@/lib/site-reference";
 import type { MeasuredLook } from "@/lib/site-style";
 
 function privateIp(ip: string): boolean {
@@ -63,6 +65,8 @@ export type Reference = {
   /** What the browser measured on the page — the real colours, fonts, rounding, spacing and section order.
    *  Only filled in when the caller asks for it, because it costs a browser visit. */
   look?: MeasuredLook;
+  /** What its pictures showed, in the renderer's words (lib/reference-plan.ts): which top, which sections, in which order. */
+  plan?: RefPlan;
 };
 
 const GENERIC_FONT = /^(?:inherit|initial|unset|sans-serif|serif|monospace|system-ui|ui-sans-serif|ui-serif|cursive|fantasy|emoji|math|arial|helvetica(?: neue)?|verdana|tahoma|segoe ui|roboto|-apple-system|blinkmacsystemfont|times new roman|courier new|noto sans|noto serif|sans serif)$/i;
@@ -159,8 +163,11 @@ export async function readReference(raw: string, opts: { look?: boolean } = {}):
   if (summary.length <= 40) return null;
   // Only for a site we are copying the look of: one more browser visit, to measure what it really looks
   // like rather than what its HTML hints at.
-  const look = opts.look ? (await readLayout(u.toString()).catch(() => null)) ?? undefined : undefined;
-  return { url: u.toString(), summary, themeColor, style, ...(look ? { look } : {}) };
+  const seen = opts.look ? await readLayoutShots(u.toString()).catch(() => null) : null;
+  const look = seen?.look;
+  // …and the page is LOOKED at: its pictures go to a vision model, which names the top and each band in our own layouts.
+  const plan = seen?.shots.length ? await referencePlan({ url: u.toString(), shots: seen.shots, look, summary }).catch(() => null) : null;
+  return { url: u.toString(), summary, themeColor, style, ...(look ? { look } : {}), ...(plan ? { plan } : {}) };
 }
 
 /** The owner's OWN website, read for facts (not just style): the home page plus the usual About / Products /

@@ -27,7 +27,8 @@ import { SITE_URL } from "@/lib/site-url";
 import { advDesigns, rememberAdvDesign } from "@/lib/adv-designs";
 import { DESIGN_CREDITS } from "@/lib/adv-price";
 import type { Card, HeroSlide } from "@/lib/types";
-import type { AdvancedSpec } from "@/lib/site-advanced";
+import { isRefSeed, type AdvancedSpec } from "@/lib/site-advanced";
+import { orderHomeLike, refPlanOf, specFromRef } from "@/lib/site-reference";
 import { fixedSpecs, tradeTint } from "@/lib/site-advanced-archetypes";
 import { isDemoAccount, readyIn, sitePending } from "@/lib/site-ready-server";
 import { packageRunning } from "@/lib/site-tier";
@@ -133,9 +134,16 @@ export async function POST(request: Request) {
     const taste = b.taste !== undefined ? cleanTaste(b.taste, data.site?.taste) : null;
     const items = await tradeItems(me.id, taste && data.site ? { ...row, data: { ...data, site: { ...data.site, taste } } } : row);
     const fixed = items.filter((x) => String((x.spec as AdvancedSpec | undefined)?.seed ?? "").includes("|fix:"));
+    // A website the owner asked theirs to be made like (owner, 14 Dec 2026): THAT design is the one it goes live on — before a
+    // trade's finished template and before the library. Kept with the others, so it stays one of the designs to choose from.
+    const refSpec = specFromRef(data);
+    const refItem: Obj | null = refSpec ? { ok: true, mode: "preview", cardId: row.id, username: row.username, copy: {}, round: 0, spec: refSpec, source: { review: "signals", spec: "library", copy: "none" } } : null;
+    if (refItem && !items.some((x) => isRefSeed((x.spec as AdvancedSpec | undefined)?.seed))) await rememberAdvDesign(me.id, row.id, refItem).catch(() => undefined);
     // A library design nobody of this trade in this city already wears (Phase 5); a trade's finished design stays the first.
-    const pick = (fixed.length ? fixed[0] : firstFree(items, await nearbyLooks(row.id, data))) as Obj | undefined;
-    const fresh = (await myCard(me.id, row.id))?.data ?? data;
+    const pick = (refItem ?? (fixed.length ? fixed[0] : firstFree(items, await nearbyLooks(row.id, data)))) as Obj | undefined;
+    const fresh0 = (await myCard(me.id, row.id))?.data ?? data;
+    // …and the Home page's own sections in the order the reference shows them.
+    const fresh = refItem ? orderHomeLike(fresh0, refPlanOf(data)?.order ?? []) : fresh0;
     if (fresh.site?.advanced) return NextResponse.json({ ok: true, current: advancedState(fresh), username: row.username });
     const clean = pick ? cleanResult(pick, fresh) : null;
     if (!clean) return NextResponse.json({ error: "No design could be made for this website yet." }, { status: 500 });
@@ -204,7 +212,7 @@ export async function POST(request: Request) {
   // A trade with finished templates (bridal wear, 16 Nov 2026): a Premium order's design is the first template, put on at once — no AI
   // run, no try spent, nothing to wait for (a demo sat on "Your Premium designs are being prepared" for ten minutes). The choose screen
   // then offers all twelve; the owner's pick replaces it.
-  if (b.mode === "apply" && b.quiet === true && data.site && !data.site.advanced) {
+  if (b.mode === "apply" && b.quiet === true && data.site && !data.site.advanced && !specFromRef(data)) {
     const fx = fixedSpecs(data);
     if (fx.length) {
       await fillDesigns(me.id, row).catch(() => undefined);
@@ -250,12 +258,16 @@ export async function POST(request: Request) {
 
   const { job, done, joined } = await startJob(key, { fresh: !!data.site.advanced }, async (step) => {
     let result0: Awaited<ReturnType<typeof designAdvanced>>;
-    try { result0 = await designAdvanced(data, { userId: me.id, cardId: row.id, wish, bump, previous: await seenSpecs(me.id, row.id), step }); }
+    // The owner gave a website to follow and no design has followed it yet: this one does (the words are still written afresh).
+    const previous = await seenSpecs(me.id, row.id);
+    const refSpec = !wish && !previous.some((p) => isRefSeed(p?.seed)) && !isRefSeed((data.site?.advanced as AdvancedSpec | undefined)?.seed) ? specFromRef(data) : null;
+    try { result0 = await designAdvanced(data, { userId: me.id, cardId: row.id, wish, bump, previous, reference: refSpec, step }); }
     catch (e) { await refund?.().catch(() => undefined); throw e; }   // a design that did not come out costs nothing
     // A new design starts on a light background (owner, 25 Oct 2026: "default light"); Dark is one tap in Website edit → Background.
-    if (result0.spec?.palette) result0.spec.palette.tone = "light";
+    // …except the design that follows a reference: its background and colour are the reference's.
+    if (result0.spec?.palette && !refSpec) result0.spec.palette.tone = "light";
     // In a colour of this trade (trade-colours.ts), whatever the designer or the library drew.
-    if (result0.spec?.palette) result0.spec.palette = tradeTint([{ palette: result0.spec.palette }], data)[0].palette;
+    if (result0.spec?.palette && !refSpec) result0.spec.palette = tradeTint([{ palette: result0.spec.palette }], data)[0].palette;
     // The sliding top banners come with the design (owner, 23 Oct 2026) when the card has none yet; owner-made ones are kept.
     const hasSlides = (data.site?.hero?.slides ?? []).length >= 2;
     const slides = hasSlides ? null : await writeSlides(data, true).catch(() => null);
@@ -265,7 +277,8 @@ export async function POST(request: Request) {
     let saved = false;
     if (mode === "apply") {
       // Re-read the card: the words are put on what the owner has now, not on what it was when the tap came.
-      const fresh = (await myCard(me.id, row.id))?.data ?? data;
+      const fresh0 = (await myCard(me.id, row.id))?.data ?? data;
+      const fresh = refSpec ? orderHomeLike(fresh0, refPlanOf(data)?.order ?? []) : fresh0;
       const next = withSlides(applyAdvanced(fresh, result), slides);
       const r = await save(row.id, me.id, next);
       if (!r.ok) return { status: 500, body: { error: "The advanced design was made but could not be saved. Please try again." } };

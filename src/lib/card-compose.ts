@@ -320,7 +320,7 @@ export type ComposeInput = {
    *  maker's web text (factsText with an empty `info`), so the bot only ever answers in the owner's words. */
   details?: string;
   /** A website the owner likes: its look becomes the website's design (site.style); nothing else of it is used. */
-  reference?: { url: string; style?: ReferenceStyle; look?: MeasuredLook } | null;
+  reference?: { url: string; style?: ReferenceStyle; look?: MeasuredLook; plan?: import("./site-reference").RefPlan } | null;
   /** The designer AI's plan for this business (site-designer.ts): used when there is no reference website;
    *  the owner's hand-picked look (facts.style) still wins over it. */
   design?: { style: SiteStyle; order?: HomeKind[]; tiles?: string[] } | null;
@@ -675,8 +675,10 @@ export function composeCard(input: ComposeInput): { card: TemplateCard; checks: 
   const siteStyle: SiteStyle = {
     ...tradeStyle(setup.category, lang, setup.business || setup.person || ""),
     ...(input.logoColor ? { palette: "brand", color: input.logoColor } : {}),
-    ...(input.reference?.look ? styleFromLook(input.reference.look) : input.reference?.style ? styleFromReference(input.reference.style) : {}),
     ...(input.design?.style ?? {}),
+    // A website the owner asked to be made LIKE (owner, 14 Dec 2026: "reference dete hain to us tarah ki nahi banti") now decides over
+    // the designer: its colour, letters, top and corners are what was asked for. The designer still fills what it did not give.
+    ...(input.reference?.look ? styleFromLook(input.reference.look) : input.reference?.style ? styleFromReference(input.reference.style) : {}),
     ...(heroVariant ? { hero: heroVariant } : {}),
     ...(cleanStyle(facts.style) ?? {}),
   };
@@ -685,7 +687,9 @@ export function composeCard(input: ComposeInput): { card: TemplateCard; checks: 
   // owner picked by hand are theirs and stay.
   {
     const tc = tradeColours(setup.category, tradeGroupOf(setup.category));
-    const theirs = (siteStyle.palette === "brand" && !!input.logoColor) || !!cleanStyle(facts.style)?.palette;
+    // …and so is the colour of the website they asked theirs to be like.
+    const refColour = !!(input.reference?.look ? styleFromLook(input.reference.look).color : input.reference?.style ? styleFromReference(input.reference.style).color : "");
+    const theirs = (siteStyle.palette === "brand" && (!!input.logoColor || refColour)) || !!cleanStyle(facts.style)?.palette;
     if (!theirs && !paletteFits(tc, siteStyle.palette)) { siteStyle.palette = tc.palettes[0]; delete siteStyle.color; }
   }
   // No logo: a monogram in the website's own colour, in its corner style — never a blank header.
@@ -753,8 +757,10 @@ export function composeCard(input: ComposeInput): { card: TemplateCard; checks: 
       // (owner's call, 3 Oct 2026: the reference is a hint, not a template); what the content itself decides (a
       // mosaic / a portrait hero); and over all of it the owner's own hand-picked look.
       style: siteStyle,
-      ...(input.reference?.look && !input.design?.order && homeOrderFromLook(input.reference.look) ? { home: { order: homeOrderFromLook(input.reference.look)! } } : {}),
-      ...(input.reference ? { reference: { url: input.reference.url, at: new Date().toISOString() } } : {}),
+      ...(input.reference?.look && homeOrderFromLook(input.reference.look) ? { home: { order: homeOrderFromLook(input.reference.look)! } } : {}),
+      // What was measured and what its pictures showed are KEPT (they were thrown away after the build): the Premium design, a later
+      // "Write again" and the staff all read them from here (lib/site-reference.ts).
+      ...(input.reference ? { reference: { url: input.reference.url, at: new Date().toISOString(), ...(input.reference.look ? { look: input.reference.look } : {}), ...(input.reference.plan ? { plan: input.reference.plan } : {}) } } : {}),
     },
   };
 

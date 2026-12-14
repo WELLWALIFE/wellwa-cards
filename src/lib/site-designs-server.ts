@@ -6,7 +6,7 @@ import { tasteOf } from "@/lib/site-taste";
 import { usageOrderOn, usageScores } from "@/lib/kit-usage-server";
 import { advDesigns, rememberAdvDesign } from "@/lib/adv-designs";
 import { libraryDesigns } from "@/lib/site-advanced-ai";
-import { parseAdvanced, type AdvancedSpec } from "@/lib/site-advanced";
+import { isRefSeed, parseAdvanced, type AdvancedSpec } from "@/lib/site-advanced";
 import { distinctTradeHeroes, fixedSpecs, groupOfCard, spreadSections, tradeTint } from "@/lib/site-advanced-archetypes";
 import type { Card } from "@/lib/types";
 
@@ -25,7 +25,7 @@ export const tradeItems = async (uid: string, row: { id: string; data: Card }) =
   // live on the card is the card's own copy and is not touched here.
   const now = new Map(fixedSpecs(row.data).map((sp) => [sp.seed, sp]));
   const list = kept.map((r) => { const cur = now.get((r.spec as AdvancedSpec).seed); return cur ? { ...r, spec: cur } : r; });
-  const tinted = tradeTint(list.map((r) => ({ r, palette: (r.spec as AdvancedSpec).palette })), row.data);
+  const tinted = tradeTint(list.map((r) => ({ r, palette: (r.spec as AdvancedSpec).palette, seed: (r.spec as AdvancedSpec).seed })), row.data);
   // …and each with its own layouts: every section shared out over the designs (spreadSections), then one top each.
   // …and the first three offered clearly different (light / dark, serif / sans, airy / compact): the owner really chooses (Phase 5).
   const laid = distinctTradeHeroes(spreadSections(list.map((r, i) => ({ ...r, spec: { ...(r.spec as AdvancedSpec), palette: tinted[i].palette } })), row.data), row.data);
@@ -34,8 +34,10 @@ export const tradeItems = async (uid: string, row: { id: string; data: Card }) =
   // The owner's answer to "how should it look?" (lib/site-taste.ts) leads the library designs, inside the same rules; no answer (or a
   // skipped question) → exactly the order below.
   const style = tasteOf(row.data.site).style;
-  if (!usageOrderOn()) return style ? stylePick(laid, style) : distinctTrio(laid);
-  return stylePick(laid, style, (await usageScores()).scores, groupOfCard(row.data));
+  const ordered = !usageOrderOn() ? (style ? stylePick(laid, style) : distinctTrio(laid)) : stylePick(laid, style, (await usageScores()).scores, groupOfCard(row.data));
+  // The design made to follow the website the owner likes is the first one offered (lib/site-reference.ts).
+  const ref = ordered.filter((r) => isRefSeed((r.spec as AdvancedSpec | undefined)?.seed));
+  return ref.length ? [...ref, ...ordered.filter((r) => !ref.includes(r))] : ordered;
 };
 
 export const seenSpecs = async (uid: string, cardId: string): Promise<AdvancedSpec[]> => (await seenItems(uid, cardId)).map((r) => r.spec as AdvancedSpec).filter(Boolean);

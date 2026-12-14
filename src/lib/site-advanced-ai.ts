@@ -600,7 +600,7 @@ export function buildDiff(basic: Card, spec: AdvancedSpec, copy: AdvancedCopy): 
 
 /** Review -> design -> copy for one card. Saves nothing and generates no picture. `step` reports progress to the job
  *  ("details" = the review, "website" = the design, "writing" = the words, "checking" = the checks). */
-export async function designAdvanced(card: Card, ctx: { userId: string; cardId: string; wish?: string; bump?: number; /** The owner's earlier previews of this round of tries: the new one must sit far from each. */ previous?: AdvancedSpec[]; step?: (s: "details" | "website" | "writing" | "checking") => void }): Promise<AdvancedResult> {
+export async function designAdvanced(card: Card, ctx: { userId: string; cardId: string; wish?: string; bump?: number; /** The owner's earlier previews of this round of tries: the new one must sit far from each. */ previous?: AdvancedSpec[]; /** The design that follows the website the owner likes (lib/site-reference.ts specFromRef): worn as it is, the AI only writes the words. */ reference?: AdvancedSpec | null; step?: (s: "details" | "website" | "writing" | "checking") => void }): Promise<AdvancedResult> {
   const step = ctx.step ?? (() => undefined);
   // Everything is judged against the owner's own site, not against an advanced version already on (design again).
   const basic = basicOf(card);
@@ -619,7 +619,10 @@ export async function designAdvanced(card: Card, ctx: { userId: string; cardId: 
 
   step("website");
   // The design and the words need only the review, so they run side by side.
-  const designing = designSpec(basic, s, rev.critique, owner, wish, round, near, ctx.previous ?? []);
+  // A website the owner asked theirs to be made like: that design, untouched by the passes that push designs apart.
+  const designing: ReturnType<typeof designSpec> = ctx.reference
+    ? Promise.resolve({ spec: ctx.reference, source: "ai" as const })
+    : designSpec(basic, s, rev.critique, owner, wish, round, near, ctx.previous ?? []);
   step("writing");
   const [design, copy] = await Promise.all([designing, writeAdvancedCopy(basic, s, rev.critique, owner, blob, wish)]);
 

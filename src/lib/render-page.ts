@@ -165,6 +165,48 @@ export type PageLayout = {
   sections: string[];
 };
 
+/** The look of a page AND pictures of it, in one visit: what the numbers cannot say (how the top is composed, what each band looks
+ *  like) a picture can (owner, 14 Dec 2026: a site made "like" a reference came out nothing like it, because nobody ever SAW the
+ *  reference). Up to three 1280 × 2000 JPEGs, top to bottom — the first 6000 px of the page. Null as readLayout. */
+export async function readLayoutShots(url: string): Promise<{ look: PageLayout; shots: Buffer[] } | null> {
+  if (!process.env.CHROME_PATH && process.env.NODE_ENV !== "production") return null;
+  return oneAtATime(async () => {
+    let page: Awaited<ReturnType<Browser["newPage"]>> | null = null;
+    try {
+      const browser = await browserFor(LIGHT_ARGS);
+      page = await browser.newPage();
+      await page.setUserAgent("Mozilla/5.0 (compatible; ShubhoraBot/1.0; +https://shubhora.com)");
+      await page.setViewport({ width: 1280, height: 2000, deviceScaleFactor: 1 });
+      await page.setRequestInterception(true);
+      page.on("request", (r) => (r.resourceType() === "media" || privateHost(r.url()) ? r.abort().catch(() => undefined) : r.continue().catch(() => undefined)));
+      await page.goto(url, { waitUntil: "networkidle2", timeout: NAV_MS });
+      await new Promise((r) => setTimeout(r, SETTLE_MS));
+      const look = (await page.evaluate(measureLook)) as PageLayout;
+      const shots: Buffer[] = [];
+      try {
+        // Down the page once, so pictures that load as they come into view are there, then back to the top.
+        const height = await page.evaluate(async () => {
+          const h = Math.min(document.documentElement.scrollHeight, 6000);
+          for (let y = 0; y < h; y += 1000) { window.scrollTo(0, y); await new Promise((r) => setTimeout(r, 180)); }
+          window.scrollTo(0, 0); await new Promise((r) => setTimeout(r, 300));
+          return Math.min(document.documentElement.scrollHeight, 6000);
+        });
+        for (let y = 0; y < height && shots.length < 3; y += 2000) {
+          const h = Math.min(2000, height - y);
+          if (h < 300) break;
+          shots.push(Buffer.from(await page.screenshot({ type: "jpeg", quality: 58, clip: { x: 0, y, width: 1280, height: h } })));
+        }
+      } catch { /* the numbers alone are still worth having */ }
+      return { look, shots };
+    } catch {
+      return null;
+    } finally {
+      await page?.close().catch(() => undefined);
+      releaseBrowser();
+    }
+  });
+}
+
 /** Reads the look of a page in the browser. Null when there is no browser or the page will not load. */
 export async function readLayout(url: string): Promise<PageLayout | null> {
   if (!process.env.CHROME_PATH && process.env.NODE_ENV !== "production") return null;

@@ -227,10 +227,10 @@ async function runBuild(me: Me, b: Obj, step: (s: BuildStage) => void): Promise<
   const website = role === "reference" ? ownUrl : (isShubhoraHost(facts.website) ? "" : facts.website) || ownUrl;
   const refT0 = Date.now();
   const referenceP = role === "reference" && facts.website
-    ? within(readReference(facts.website, { look: true }).catch(() => null), 90_000).then((r) => {
+    ? within(readReference(facts.website, { look: true }).catch(() => null), 130_000).then((r) => {
         // Reading a reference site means up to two browser visits; the old 45s window was cutting heavier
         // sites off and the card quietly got our default look. Logged, so a miss can be seen rather than guessed.
-        console.log("[card] reference", JSON.stringify({ url: facts.website, read: !!r, look: !!r?.look, accent: r?.look?.accent ?? null, ms: Date.now() - refT0 }));
+        console.log("[card] reference", JSON.stringify({ url: facts.website, read: !!r, look: !!r?.look, accent: r?.look?.accent ?? null, plan: r?.plan ? { hero: r.plan.hero, order: r.plan.order } : null, ms: Date.now() - refT0 }));
         return r;
       })
     : Promise.resolve(null);
@@ -652,7 +652,7 @@ async function runBuild(me: Me, b: Obj, step: (s: BuildStage) => void): Promise<
   const { card, checks, missing: composed } = composeCard({
     setup, facts, products: list.length || brandProducts ? list : sampleRows, brandProducts, reviews: inputs.reviews, reviewStats: inputs.reviewStats,
     copy, info, siteUrl: site?.url ?? null, details: knowledge, bannerKeys: bannerKeys(),
-    reference: reference ? { url: reference.url, style: reference.style, look: reference.look } : null,
+    reference: reference ? { url: reference.url, style: reference.style, look: reference.look, plan: reference.plan } : null,
     design,
     logoColor: logoHex,
     googleRating: gRating,

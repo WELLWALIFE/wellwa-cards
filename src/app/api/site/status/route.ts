@@ -9,7 +9,8 @@ import { siteStatus, patchSite, cleanStyle, cleanHome, type SitePatch } from "@/
 import { cleanTiles } from "@/lib/site-blueprints";
 import { newWebsiteBlocked, WEBSITE_PLAN_MESSAGE } from "@/lib/site-access";
 
-export const maxDuration = 60;
+// "Copy the look of a website" opens that website in a browser and has it looked at (lib/reference-plan.ts): up to two minutes.
+export const maxDuration = 150;
 
 export async function GET(request: Request) {
   const me = await userFromRequest(request);

@@ -6,7 +6,7 @@ import { aiImage, storeImage } from "@/lib/media/ai-image";
 import { numberCheck } from "@/lib/card-ai";
 import { findTemplate } from "@/lib/template-catalog";
 import { readReference, type Reference } from "@/lib/reference-site";
-import { cleanStyle, styleFromReference } from "@/lib/site-style";
+import { cleanStyle, lookIsBlank, styleFromLook, styleFromReference } from "@/lib/site-style";
 import { cleanHome } from "@/lib/site-home";
 import type { SiteHome, SiteStyle } from "@/lib/types";
 import { loadProducts } from "@/lib/card-inputs";
@@ -450,10 +450,14 @@ export async function patchSite(userId: string, patch: SitePatch, cardId?: strin
   let style = patch.style ?? prev.style;
   let reference = prev.reference;
   if (patch.referenceUrl) {
-    const ref = await readReference(patch.referenceUrl);
+    // Read in the browser and LOOKED at (lib/reference-plan.ts), the same as a first build: the editor's "Copy look" used to get only
+    // what the raw HTML hinted at — no corners, no order, no layout (owner, 14 Dec 2026).
+    const ref = await readReference(patch.referenceUrl, { look: true });
     if (!ref) throw new Error("REFERENCE_UNREADABLE");
-    if (ref.style) style = { ...(style ?? {}), ...styleFromReference(ref.style) };
-    reference = { url: ref.url, at: new Date().toISOString() };
+    const look = ref.look && !lookIsBlank(ref.look) ? ref.look : undefined;
+    if (look) style = { ...(style ?? {}), ...styleFromLook(look) };
+    else if (ref.style) style = { ...(style ?? {}), ...styleFromReference(ref.style) };
+    reference = { url: ref.url, at: new Date().toISOString(), ...(look ? { look } : {}), ...(ref.plan ? { plan: ref.plan } : {}) };
   }
   const site = {
     ...prev,

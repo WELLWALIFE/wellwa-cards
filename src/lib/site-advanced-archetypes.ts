@@ -12,7 +12,7 @@
 //
 // Pure module (no React, no fetch, no DOM, no server-only): the engine, the preview and the tests import it.
 import {
-  ADV_FONTS, BODY_FONTS, DEFAULT_ORDER, DENSITIES, HERO_IDS, hash32, parseAdvanced, SANS_HEADINGS, SECTION_KEYS, SERIF_HEADINGS, SHAPES, VARIANT_IDS, rng, validateSpec, variantOf,
+  ADV_FONTS, BODY_FONTS, DEFAULT_ORDER, DENSITIES, HERO_IDS, hash32, isRefSeed, parseAdvanced, SANS_HEADINGS, SECTION_KEYS, SERIF_HEADINGS, SHAPES, VARIANT_IDS, rng, validateSpec, variantOf,
   type AdvancedSpec, type SectionKey,
 } from "./site-advanced";
 import { PALETTE_KEYS, SITE_PALETTES, hexToOklch } from "./site-style";
@@ -1373,6 +1373,8 @@ export function fixedSpecs(card: Card): AdvancedSpec[] {
   return out;
 }
 export const isFixedSeed = (seed: unknown): boolean => typeof seed === "string" && seed.includes("|fix:");
+/** A design no pass may redraw: a finished template, or the one made to follow the website the owner likes (lib/site-reference.ts). */
+const isKeptSeed = (seed: unknown): boolean => isFixedSeed(seed) || isRefSeed(seed);
 
 const curatedName = (hex: string) => CURATED_PALETTES.find((x) => x.color === hex)?.name ?? "brand";
 /** Layouts that belong to their own trades only: a printed menu, a trader's rate list, plans side by side (a mobile shop was offered
@@ -1397,7 +1399,7 @@ export function spreadSections<T extends { spec?: unknown }>(items: T[], card: C
   const allowed = allowedByFit(fitOf(card));
   const group = groupOfCard(card);
   const specs = items.map((item) => parseAdvanced(item.spec));
-  const live = specs.map((sp) => !!sp && !isFixedSeed(sp.seed));
+  const live = specs.map((sp) => !!sp && !isKeptSeed(sp.seed));
   const n = live.filter(Boolean).length;
   if (n < 2) return items;
   const next = specs.map((sp) => (sp ? { ...(sp.sections as Record<string, string>) } : {}));
@@ -1444,16 +1446,18 @@ export function distinctTradeHeroes<T extends { spec?: unknown }>(items: T[], ca
   const allowed = allowedByFit(fit);
   const specs = items.map((item) => parseAdvanced(item.spec));
   const reserved = new Set(specs.flatMap((spec) => spec && !isFixedSeed(spec.seed) && allowed("hero", spec.hero) ? [spec.hero] : []));
+  // The design that follows the owner's reference keeps its top, and no other design takes that top from it.
+  const refHeroes = new Set(specs.flatMap((spec) => (spec && isRefSeed(spec.seed) ? [spec.hero] : [])));
   const candidates = [
     ...[...archetypesFor(card.seo?.categoryKey)].sort((a, b) => fitScore(b, fit) - fitScore(a, fit)).map((item) => item.hero),
     ...HERO_IDS,
   ];
   const fallback = HERO_IDS.filter((hero) => candidates.includes(hero) && allowed("hero", hero))
     .sort((a, b) => candidates.indexOf(a) - candidates.indexOf(b));
-  const used = new Set<AdvancedSpec["hero"]>();
+  const used = new Set<AdvancedSpec["hero"]>(refHeroes);
   return items.map((item, index) => {
     const spec = specs[index];
-    if (!spec || isFixedSeed(spec.seed)) return item;
+    if (!spec || isKeptSeed(spec.seed)) return item;
     const hero = allowed("hero", spec.hero) && !used.has(spec.hero) ? spec.hero
       : fallback.find((candidate) => !reserved.has(candidate) && !used.has(candidate))
         ?? fallback.find((candidate) => !used.has(candidate))
@@ -1607,10 +1611,13 @@ export function tradeTint<T extends { palette: AdvancedSpec["palette"] }>(specs:
   const ok = (pal: AdvancedSpec["palette"]) => (pal.key === "brand" ? !pal.color || hexFits(tc, pal.color) : paletteFits(tc, pal.key));
   const used = new Set<string>();
   // The ones that fit are counted first, so a repaired design never takes a colour a later design already wears.
-  const fits = specs.map((x) => { const good = ok(x.palette) && !used.has(sig(x.palette)); if (good) used.add(sig(x.palette)); return good; });
+  // The design that follows the owner's reference wears the reference's colour, whatever the trade's family is.
+  const kept = (x: T) => isRefSeed((x as { seed?: unknown }).seed);
+  const fits = specs.map((x) => { const good = kept(x) || (ok(x.palette) && !used.has(sig(x.palette))); if (good) used.add(sig(x.palette)); return good; });
   // A trade that is never dark (cleaning, clinics, schools, fresh produce): every design on a light page, its colour kept.
   const lit = (x: T): T => (tc.lightOnly && (x.palette.tone !== "light" || !x.palette.deep) ? ({ ...x, palette: { ...x.palette, tone: "light", deep: true } } as T) : x);
   return specs.map((x, i) => {
+    if (kept(x)) return x;
     if (fits[i]) return lit(x);
     const next = tc.hexes.find((h) => !used.has(`brand|${h.color.toLowerCase()}`)) ?? tc.hexes[i % tc.hexes.length];
     used.add(`brand|${next.color.toLowerCase()}`);

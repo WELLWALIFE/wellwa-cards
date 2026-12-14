@@ -392,7 +392,8 @@ export interface Card {
     /** The composed home page (src/lib/site-home.ts): section order, hidden sections, the trust-strip facts. */
     home?: SiteHome;
     /** The website the owner gave as a reference ("make mine look like this") — its style was copied, never its facts. */
-    reference?: { url: string; at: string };
+    /** `look` = what the browser measured on it, `plan` = what its pictures showed, in the renderer's words (lib/site-reference.ts). */
+    reference?: import("./site-reference").SiteReference;
     /** Announcement bar over the header ("Diwali offer — 20% off till 5 Nov"); `until` (YYYY-MM-DD) hides it after that day. */
     bar?: { text: string; link?: string; until?: string };
     /** The floating button on the website (bottom-left on desktop, the sticky bar on phones); default WhatsApp. */

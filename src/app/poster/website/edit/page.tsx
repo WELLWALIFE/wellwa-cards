@@ -19,6 +19,7 @@ import { CreditPrice, UnlockDialog, useAiAccess } from "@/lib/ai-access";
 import { SITE_PALETTES, FONT_PAIRS, HERO_LAYOUTS, RADII, brandPalette, type SitePalette } from "@/lib/site-style";
 import { DESIGN_PARTS, DESIGN_PART_LABELS, designKey, partLook } from "@/lib/design-parts";
 import { LookSketch } from "@/components/site-adv/look-sketch";
+import { orderHomeLike, refPlanOf, specFromRef } from "@/lib/site-reference";
 import { ADV_HERO_NAMES, HEADING_FONTS, HERO_IDS, SHAPES, SHOWROOM_SECTION_LABELS, STORE_SECTIONS, showroomOrder, wholeSections, type ShowroomParts, VARIANT_IDS, homeSlugOf, repairOrder, type SectionKey, type ShowroomPartKey } from "@/lib/site-advanced";
 import { variantName } from "@/lib/site-advanced-names";
 import { LayoutThumb } from "@/components/site-adv/layout-thumb";
@@ -1164,6 +1165,19 @@ export default function WebsiteEditPage() {
       // A Premium website wears its own design: the copied colours, letters and corners go onto it too (owner, 25 Oct 2026: "Copy the look
       // bhi kaam nahi kar raha" — it only changed the basic site). Saved with Save, like the rest.
       const st = r.data.site.style ?? {};
+      // The website was LOOKED at (lib/site-reference.ts): the whole design follows it — its top, its sections and their order, its
+      // colour, letters and corners (owner, 14 Dec 2026: "reference do to us tarah ki bane"). Shown in the preview; kept only on Save.
+      const refCard = card ? { ...card, site: { ...(card.site ?? { enabled: true }), style: st, reference: r.data.site.reference } } : null;
+      const refSpec = adv && refCard ? specFromRef(refCard) : null;
+      if (refSpec && refCard) {
+        const laid = orderHomeLike(refCard, refPlanOf(refCard)?.order ?? []);
+        setCard({ ...laid, site: { ...laid.site!, advanced: refSpec as NonNullable<Card["site"]>["advanced"] } });
+        touched.current.add("style"); touched.current.add("advanced");
+        if (laid !== refCard) touched.current.add("homeBlocks");
+        setDirty(true);
+        say("ref", hi ? "✅ आपकी website उस website जैसी बना दी — ऊपर, sections का क्रम, रंग और अक्षर। Preview देखें; पसंद हो तो Save दबाएँ।" : "✅ Your website now follows that one — its top, the order of sections, colour and letters. See the preview; press Save to keep it.", false);
+        return;
+      }
       if (adv && card) {
         const head = FONT_PAIRS.find((f) => f.key === st.font)?.head;
         const shape = st.radius === "round" ? "pill" : st.radius === "sharp" ? "sharp" : st.radius === "soft" ? "soft" : undefined;
@@ -1928,7 +1942,7 @@ export default function WebsiteEditPage() {
           </>)}
           <div className="rounded-lg bg-surface2 p-3">
             <p className="text-sm font-semibold flex items-center gap-1.5"><Link2 className="h-4 w-4 text-brand" /> {hi ? "किसी वेबसाइट जैसा लुक" : "Copy the look of a website you like"}</p>
-            <p className="text-[11px] text-muted mt-0.5">{hi ? "सिर्फ़ उसके रंग, अक्षर और सजावट कॉपी होंगे — शब्द, photo या product नहीं। फ़्री।" : "Only its colours, letters and arrangement are copied. Never its words, photos or products. Free."}</p>
+            <p className="text-[11px] text-muted mt-0.5">{hi ? "आपकी website उसी तरह की बनेगी: ऊपर का हिस्सा, sections का क्रम, रंग और अक्षर। उसके शब्द, photo या product कभी नहीं। 1–2 मिनट लगते हैं।" : "Yours is made in that style: its top, the order of sections, colour and letters. Never its words, photos or products. Takes 1–2 minutes."}</p>
             <div className="mt-2 flex gap-2">
               <input value={refUrl} onChange={(e) => setRefUrl(e.target.value)} inputMode="url" autoCapitalize="none" spellCheck={false} placeholder="e.g. somebrand.com" className={`${field} mt-0 flex-1`} />
               <button type="button" onClick={copyLook} disabled={busy === "ref" || !refUrl.trim()} className="rounded-lg grad-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">{busy === "ref" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : (hi ? "Copy" : "Copy look")}</button>
