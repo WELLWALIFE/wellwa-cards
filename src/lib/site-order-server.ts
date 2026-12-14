@@ -133,15 +133,17 @@ type Built = { card?: Parameters<typeof mergeBuiltCard>[1]; looks?: Parameters<t
 
 /** Called when a paid order's build job ends (api/card/build, `order: true`). `advanced`: starts the Premium design with the owner's
  *  own session (the route that makes it is theirs). A failed build is left for the thank-you page, which starts it again. */
-export async function finishOrder(job: CardJob, advanced: () => Promise<void>): Promise<void> {
+/** Answers in one short word what happened ("saved", or why not) — the server log is the only other place it is written, and the
+ *  order page could not say why a made website was not there (14 Dec 2026). */
+export async function finishOrder(job: CardJob, advanced: () => Promise<void>): Promise<string> {
   const uid = job.uid;
   const built = (job.result ?? {}) as Built;
-  if (job.state !== "done" || !built.card) { console.log("[site-order] build failed", uid, job.id, job.status); return; }
+  if (job.state !== "done" || !built.card) { console.log("[site-order] build failed", uid, job.id, job.status); return "build-failed"; }
   try {
     const [prof, existing, demo] = await Promise.all([profileOf(uid), myCard(uid), isDemoAccount(uid).catch(() => false)]);
     // Only a paid package is finished here: `order: true` sent by an account without one changes nothing (its build waits for the app as usual).
-    if (!prof || !(prof.package === "site_standard" || prof.package === "site_premium" || prof.package === "custom") || !runs(prof.package_until)) return;
-    if (existing && isShubhoraSellerCard(existing.data)) return;
+    if (!prof || !(prof.package === "site_standard" || prof.package === "site_premium" || prof.package === "custom") || !runs(prof.package_until)) return "no-package";
+    if (existing && isShubhoraSellerCard(existing.data)) return "seller-card";
     const username = existing?.username || await pickLink([built.card.name || built.card.company || "", built.card.company || ""], prof?.username ?? "");
     let out = mergeBuiltCard((existing?.data as Card | undefined) ?? null, built.card, { id: existing?.id ?? randomUUID(), username });
     // The look a first build opens on (the same choice the app makes on its preview).
@@ -166,7 +168,7 @@ export async function finishOrder(job: CardJob, advanced: () => Promise<void>): 
     const w = existing
       ? await restAsService(`cards?id=eq.${existing.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify(row) })
       : await restAsService("cards", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ id: out.id, ...row }) });
-    if (!w.ok) { console.log("[site-order] website not saved", uid, w.status, w.text.slice(0, 200)); return; }
+    if (!w.ok) { console.log("[site-order] website not saved", uid, w.status, w.text.slice(0, 200)); return `not-saved ${w.status} ${w.text.slice(0, 160)}`; }
     await claim(uid, job.id);
     console.log("[site-order] website saved", uid, username, prof?.package, hold ? `held till ${hold}` : "live now");
     // Live at once (paid after the 24 hours): the owner is told now — the hourly job only tells about websites that were held.
@@ -176,7 +178,9 @@ export async function finishOrder(job: CardJob, advanced: () => Promise<void>): 
       if (!(await readAdvancedMeta(uid))?.paid) await grantAdvanced(uid, "package").catch(() => false);
       await advanced().catch((e) => console.log("[site-order] premium design not started", uid, e instanceof Error ? e.message : e));
     }
+    return "saved";
   } catch (e) {
     console.log("[site-order] finish failed", uid, e instanceof Error ? e.stack ?? e.message : e);
+    return `crashed ${(e instanceof Error ? e.message : String(e)).slice(0, 160)}`;
   }
 }

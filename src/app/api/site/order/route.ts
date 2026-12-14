@@ -66,8 +66,8 @@ export async function POST(request: Request) {
   // rebuild after an Admin clear, 14 Dec 2026). Finished from that result now, not built (and paid for) a second time.
   if (last?.state === "done" && !last.claimed && (last.result as { card?: unknown } | undefined)?.card && last.endedAt && Date.now() - last.endedAt < 6 * 60 * 60_000) {
     const premiumNext = () => fetch(`${origin}/api/card/advanced`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${me.token}` }, body: JSON.stringify({ mode: "apply", quiet: true }) }).then(() => undefined);
-    await finishOrder(last, premiumNext);
-    return NextResponse.json({ ok: true, ...(await orderState(me.id)) });
+    const why = await finishOrder(last, premiumNext);
+    return NextResponse.json({ ok: true, ...(await orderState(me.id)), finish: why });
   }
   if (rateLimited(`site-order:${me.id}`, 3, 60 * 60_000)) return NextResponse.json({ ok: true, ...st });
   const r = await fetch(`${origin}/api/card/build`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${me.token}` }, body: JSON.stringify({ async: true, order: true, facts: {} }) }).catch(() => null);
