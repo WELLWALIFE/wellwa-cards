@@ -17,7 +17,7 @@ export const metadata: Metadata = pageMeta("/pricing", {
 // Premium adds complete SEO, GEO, AI chat, the app and the Growth Plan's 1st month free. No manual setup work in any plan.
 const STANDARD_ITEMS = [
   "Website + Digital vCard (one link + QR)",
-  "All 12 designs, ready in 24 hours",
+  "All 12 designs, ready in 24 to 48 hours",   // owner, 14 Dec 2026: "24 se 48 ghanta sahi hai" — the same as inside the app
   "Change photos, words, products yourself",
   "Product catalogue + WhatsApp order",
   "Basic SEO: home & main pages",
