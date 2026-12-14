@@ -19,6 +19,7 @@ import { ORDER_HOURS, SITE_PKG, isCustomNote, isSitePkg, pkgNote, pkgOfNote, typ
 import { tellSiteLive } from "@/lib/site-live-server";
 import { SUPA_URL, serviceHeaders } from "@/lib/admin-guard";
 import { freshPending } from "@/lib/fresh-start";
+import { specFromRef } from "@/lib/site-reference";
 import type { Card } from "@/lib/types";
 import type { PaymentRequest } from "@/lib/payments";
 
@@ -141,7 +142,7 @@ type Built = { card?: Parameters<typeof mergeBuiltCard>[1]; looks?: Parameters<t
  *  own session (the route that makes it is theirs). A failed build is left for the thank-you page, which starts it again. */
 /** Answers in one short word what happened ("saved", or why not) — the server log is the only other place it is written, and the
  *  order page could not say why a made website was not there (14 Dec 2026). */
-export async function finishOrder(job: CardJob, advanced: () => Promise<void>): Promise<string> {
+export async function finishOrder(job: CardJob, advanced: (body?: object) => Promise<void>): Promise<string> {
   const uid = job.uid;
   const built = (job.result ?? {}) as Built;
   if (job.state !== "done" || !built.card) { console.log("[site-order] build failed", uid, job.id, job.status); return "build-failed"; }
@@ -184,6 +185,9 @@ export async function finishOrder(job: CardJob, advanced: () => Promise<void>): 
       if (!(await readAdvancedMeta(uid))?.paid) await grantAdvanced(uid, "package").catch(() => false);
       await advanced().catch((e) => console.log("[site-order] premium design not started", uid, e instanceof Error ? e.message : e));
     }
+    // A Standard order made like a reference website: that design is put on here too. The Make screen used to do it (`first: true`),
+    // and an order never opens that screen — the website was delivered in the basic look, not like the reference (15 Dec 2026).
+    else if (specFromRef(out)) await advanced({ first: true }).catch((e) => console.log("[site-order] reference design not put on", uid, e instanceof Error ? e.message : e));
     return "saved";
   } catch (e) {
     console.log("[site-order] finish failed", uid, e instanceof Error ? e.stack ?? e.message : e);

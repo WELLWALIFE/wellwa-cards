@@ -175,7 +175,7 @@ ITS WORDS:
 ${ref.words}` : `REFERENCE WEBSITE the owner likes (${ref.url}) — only for tone and the kind of sections. Never copy its sentences, names, prices or claims.
 ${ref.summary}`}
 ` : ""}${brief.guide ? `
-TRADE GUIDE — what a complete website of a ${trade} covers (adapt to THIS business's facts; keep what applies; the owner's own items always come first; write in the card language):
+TRADE GUIDE — what a complete website of a ${trade} covers (adapt to THIS business's facts; keep what applies; the owner's own items always come first; write in the card language). The guide describes the USUAL business of this trade. Where THIS business's own facts${ref?.words ? " or the REFERENCE" : ""} show something else (e.g. a coaching centre that teaches astrology or music, not school subjects), follow the facts: use no word, service, audience or question of the guide that does not fit what this business really does (no "tuition", "school", "board exam", "parents" for a centre that teaches adults a skill):
 - The ${brief.guide.catalog} are what this business offers; call them that.
 - The about must explain: ${brief.guide.explain.join("; ")}.
 - Usual services of the trade: ${brief.guide.services.join(" | ")}

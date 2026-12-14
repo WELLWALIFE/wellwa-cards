@@ -65,7 +65,7 @@ export async function POST(request: Request) {
   // so its end told the phone instead of finishing the order — the order then sat "queued" with a made website nobody saved (first
   // rebuild after an Admin clear, 14 Dec 2026). Finished from that result now, not built (and paid for) a second time.
   if (last?.state === "done" && !last.claimed && (last.result as { card?: unknown } | undefined)?.card && last.endedAt && Date.now() - last.endedAt < 6 * 60 * 60_000) {
-    const premiumNext = () => fetch(`${origin}/api/card/advanced`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${me.token}` }, body: JSON.stringify({ mode: "apply", quiet: true }) }).then(() => undefined);
+    const premiumNext = (body: object = { mode: "apply", quiet: true }) => fetch(`${origin}/api/card/advanced`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${me.token}` }, body: JSON.stringify(body) }).then(() => undefined);
     const why = await finishOrder(last, premiumNext);
     return NextResponse.json({ ok: true, ...(await orderState(me.id)), finish: why });
   }

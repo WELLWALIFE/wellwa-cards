@@ -28,7 +28,7 @@ export async function writeSlides(c: Card, withPhotos = false): Promise<HeroSlid
     const out = await geminiComplete({
       apiKey: key, json: true, maxOutputTokens: 600, temperature: 0.8, tag: "site-slides",
       system: "You write website banner headlines for Indian small businesses. Plain, confident, true to the facts; no hype, no prices, no claims that are not in the facts.",
-      contents: [{ role: "user", parts: [{ text: `${facts}\n\nWrite 3 website top banners, each about a DIFFERENT reason to choose this business (for example: the main offer, why trust them, how easy it is to start). Language: ${hindi ? "simple Hindi (Devanagari)" : "simple English"}.\nEach: "headline" at most 6 words; "sub" one sentence, at most 90 characters.\nReturn JSON: {"slides":[{"headline":"...","sub":"..."},{"headline":"...","sub":"..."},{"headline":"...","sub":"..."}]}` }] }],
+      contents: [{ role: "user", parts: [{ text: `${facts}\n\nWrite 3 website top banners, each about a DIFFERENT reason to choose this business (for example: the main offer, why trust them, how easy it is to start). Language: ${hindi ? "simple Hindi (Devanagari)" : "simple English"}.\nNever name a service, place of service or audience the facts do not name. Each: "headline" at most 6 words; "sub" one sentence, at most 90 characters.\nReturn JSON: {"slides":[{"headline":"...","sub":"..."},{"headline":"...","sub":"..."},{"headline":"...","sub":"..."}]}` }] }],
     });
     const parsed = JSON.parse(out.text.replace(/^```(?:json)?|```$/g, "").trim()) as { slides?: { headline?: unknown; sub?: unknown }[] };
     const photos = withPhotos ? slidePhotos(c) : [];

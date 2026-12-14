@@ -1049,8 +1049,12 @@ function Onboard() {
   function prefillReference(d: PeekData) {
     const src = readKey("reference", d.url);
     readFrom(src);
-    if (!touched.current.has("category") && d.category && categoryOf(d.category)) fromRead.current.category = d.category;
-    setBiz((b) => (!touched.current.has("category") && d.category && categoryOf(d.category) && d.category !== b.category ? withCategory(b, d.category) : b));
+    // …and never over a trade the account already has (chosen on an earlier visit): a coaching centre that liked an astrology
+    // institute's website was turned into "Astrology / pandit" (15 Dec 2026). An earlier guess of this visit may still be replaced.
+    const guessed = fromRead.current.category;
+    const free = (b: typeof biz) => !touched.current.has("category") && (!b.category || b.category === guessed);
+    if (free(biz) && d.category && categoryOf(d.category)) fromRead.current.category = d.category;
+    setBiz((b) => (free(b) && d.category && categoryOf(d.category) && d.category !== b.category ? withCategory(b, d.category) : b));
   }
 
   /** "maruti car" instead of a link: the official website is looked up by name, then read like a pasted link. */

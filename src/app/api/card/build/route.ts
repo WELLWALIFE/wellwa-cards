@@ -138,7 +138,7 @@ export async function POST(request: Request) {
   // to look, choose or publish — and a Premium order's design is started with this same session.
   const order = b.order === true;
   const origin = `http://127.0.0.1:${process.env.PORT || 3001}`;
-  const premiumNext = () => fetch(`${origin}/api/card/advanced`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${me.token}` }, body: JSON.stringify({ mode: "apply", quiet: true }) }).then(() => undefined);
+  const premiumNext = (body: object = { mode: "apply", quiet: true }) => fetch(`${origin}/api/card/advanced`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${me.token}` }, body: JSON.stringify(body) }).then(() => undefined);
   const { job, done, joined } = await startJob(me.id, { fresh: !!b.fresh }, (step) => runBuild(me, b, step), order ? (j) => finishOrder(j, premiumNext).then(() => undefined).finally(() => afterBuild(j, 2 * 60_000)) : (j) => tellOwner(j).finally(() => afterBuild(j, 10 * 60_000)));
   if (joined) console.log("[card] build joined", job.id, me.id);
   if (b.async === true) {
