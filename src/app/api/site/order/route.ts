@@ -11,7 +11,7 @@ import { notify } from "@/lib/notify";
 import { grantAdvanced, readAdvancedMeta } from "@/lib/advanced-access";
 import { rateLimited } from "@/lib/api-security";
 import { currentJob } from "@/lib/card-jobs";
-import { orderState } from "@/lib/site-order-server";
+import { finishOrder, orderState } from "@/lib/site-order-server";
 
 export async function GET(request: Request) {
   const me = await userFromRequest(request);
@@ -61,6 +61,14 @@ export async function POST(request: Request) {
   // A build that just failed is not hammered: the next try waits ten minutes (and three starts an hour at most).
   const last = await currentJob(me.id).catch(() => null);
   if (last?.state === "failed" && last.endedAt && Date.now() - last.endedAt < 10 * 60_000) return NextResponse.json({ ok: true, ...st });
+  // A build that FINISHED but was never saved as this order's website: the Make screen had started it and this route only joined it,
+  // so its end told the phone instead of finishing the order — the order then sat "queued" with a made website nobody saved (first
+  // rebuild after an Admin clear, 14 Dec 2026). Finished from that result now, not built (and paid for) a second time.
+  if (last?.state === "done" && !last.claimed && (last.result as { card?: unknown } | undefined)?.card && last.endedAt && Date.now() - last.endedAt < 6 * 60 * 60_000) {
+    const premiumNext = () => fetch(`${origin}/api/card/advanced`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${me.token}` }, body: JSON.stringify({ mode: "apply", quiet: true }) }).then(() => undefined);
+    await finishOrder(last, premiumNext);
+    return NextResponse.json({ ok: true, ...(await orderState(me.id)) });
+  }
   if (rateLimited(`site-order:${me.id}`, 3, 60 * 60_000)) return NextResponse.json({ ok: true, ...st });
   const r = await fetch(`${origin}/api/card/build`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${me.token}` }, body: JSON.stringify({ async: true, order: true, facts: {} }) }).catch(() => null);
   if (!r || !r.ok) console.log("[site-order] build not started", me.id, r?.status);
