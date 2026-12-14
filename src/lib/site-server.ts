@@ -15,6 +15,7 @@ import { SITE_URL } from "@/lib/social-server";
 import { syncCardDomain } from "@/lib/own-domain";
 import type { SavedProduct } from "@/lib/card-facts";
 import type { Card, CardBlock, CardPage, ProductItem } from "@/lib/types";
+import { specFromRef } from "@/lib/site-reference";
 import { homeSlugOf } from "@/lib/site-advanced";
 import { bannerFocus } from "@/lib/media/photo-focus";
 import { draftsForSave } from "@/lib/site-drafts";
@@ -393,6 +394,9 @@ export type SitePatch = {
   /** The Premium website's colour (owner, 23 Oct 2026: the colour row did nothing on a Premium site): a SITE_PALETTES key or "brand"
    *  with a #rrggbb colour. Applied to site.advanced.palette when the card has a Premium design. */
   advancedPalette?: { key: string; color?: string; /** Picked by the owner (see AdvancedSpec.palette.own). */ own?: boolean };
+  /** "Copy the look of a website" was saved: the Premium design becomes the one that follows the stored reference (lib/site-reference.ts
+   *  specFromRef). Built HERE from the card's own reference — the phone only says "do it", it never sends a design. */
+  advancedRef?: boolean;
   /** The Premium design's own letters, top and corners (website editor, 25 Oct 2026). Checked against the lists in lib/site-advanced.ts. */
   advancedLook?: { heading?: string; hero?: string; shape?: string; tone?: "light" | "dark"; corners?: boolean; order?: string[]; sections?: Record<string, string>; parts?: Record<string, unknown> };
   /** The ids of the Home page's sections in the order the owner wants; a section not named keeps its place. */
@@ -488,6 +492,12 @@ export async function patchSite(userId: string, patch: SitePatch, cardId?: strin
   if (patch.booking !== undefined) { const booking = cleanBooking(patch.booking); if (booking) (site as Record<string, unknown>).booking = booking; else delete (site as Record<string, unknown>).booking; }
   // Website modules B: only the four listed modules, cleaned; nothing left = no `modules` key (nothing drawn, as before).
   if (patch.modules !== undefined) { const modules = cleanModules(patch.modules); if (modules) (site as Record<string, unknown>).modules = modules; else delete (site as Record<string, unknown>).modules; }
+  // The whole design, not only its colour and letters (first live test, 14 Dec 2026: the save kept the old design's seed, so a
+  // "Campus" website went on drawing the Campus in the reference's colours). Before the look patches below, which then apply on top.
+  if (patch.advancedRef && (site as { advanced?: unknown }).advanced) {
+    const spec = specFromRef({ ...row.data, site } as Card);
+    if (spec) (site as Record<string, unknown>).advanced = spec;
+  }
   const adv =(site as { advanced?: { palette?: Record<string, unknown> } & Record<string, unknown> }).advanced;
   if (patch.advancedPalette && adv && typeof adv === "object") {
     const pal = { ...(adv.palette ?? {}), key: patch.advancedPalette.key } as Record<string, unknown>;

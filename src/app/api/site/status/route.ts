@@ -58,6 +58,7 @@ export async function PATCH(request: Request) {
     }).filter((x: { headline: string }) => x.headline);
   }
   const style = cleanStyle(b.style); if (style) patch.style = style;
+  if (b.advancedRef === true) patch.advancedRef = true;
   if (b.advancedLook && typeof b.advancedLook === "object") {
     const L = b.advancedLook as { heading?: unknown; hero?: unknown; shape?: unknown; tone?: unknown; corners?: unknown; order?: unknown; sections?: unknown; parts?: unknown };
     // "Build your own design": a layout per part of the home page — only ids that exist (lib/site-advanced.ts VARIANT_IDS).

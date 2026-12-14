@@ -20,7 +20,7 @@ import { SITE_PALETTES, FONT_PAIRS, HERO_LAYOUTS, RADII, brandPalette, type Site
 import { DESIGN_PARTS, DESIGN_PART_LABELS, designKey, partLook } from "@/lib/design-parts";
 import { LookSketch } from "@/components/site-adv/look-sketch";
 import { orderHomeLike, refPlanOf, specFromRef } from "@/lib/site-reference";
-import { ADV_HERO_NAMES, HEADING_FONTS, HERO_IDS, SHAPES, SHOWROOM_SECTION_LABELS, STORE_SECTIONS, showroomOrder, wholeSections, type ShowroomParts, VARIANT_IDS, homeSlugOf, repairOrder, type SectionKey, type ShowroomPartKey } from "@/lib/site-advanced";
+import { ADV_HERO_NAMES, isRefSeed, HEADING_FONTS, HERO_IDS, SHAPES, SHOWROOM_SECTION_LABELS, STORE_SECTIONS, showroomOrder, wholeSections, type ShowroomParts, VARIANT_IDS, homeSlugOf, repairOrder, type SectionKey, type ShowroomPartKey } from "@/lib/site-advanced";
 import { variantName } from "@/lib/site-advanced-names";
 import { LayoutThumb } from "@/components/site-adv/layout-thumb";
 import { allowedByFit, fitOf, groupOfCard, tradeAllows } from "@/lib/site-advanced-archetypes";
@@ -1087,6 +1087,8 @@ export default function WebsiteEditPage() {
     try {
       const r = await api<{ ok?: boolean; error?: string }>("/api/site/status", { method: "PATCH", json: {
         card_id: s.cardId,
+        // The design that follows a reference website replaces the whole design: the server builds it from the stored reference.
+        ...(isRefSeed((site.advanced as { seed?: unknown } | undefined)?.seed) && !isRefSeed((before?.site?.advanced as { seed?: unknown } | undefined)?.seed) ? { advancedRef: true } : {}),
         style: site.style ?? {},
         home: { order: site.home?.order ?? [], hidden: site.home?.hidden ?? [], ...(site.home?.stats ? { stats: site.home.stats } : {}) },
         hero: { headline: site.hero?.headline ?? "", sub: site.hero?.sub ?? "", ctaLabel: site.hero?.ctaLabel ?? "", ...(site.hero?.imageUrl !== undefined ? { imageUrl: site.hero.imageUrl } : {}), ...(site.hero?.slides ? { slides: site.hero.slides.filter((x) => x.headline.trim()) } : {}), ...(touched.current.has("heroFocus") ? (site.hero?.focusOwn ? { focus: site.hero.focus ?? "", focusOwn: true } : { focusOwn: false }) : {}) },
