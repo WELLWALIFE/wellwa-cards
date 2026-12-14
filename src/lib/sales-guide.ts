@@ -21,10 +21,12 @@ export const SG_STEPS: SgStep[] = [
     n: 1, title: "जाने से पहले की तैयारी", time: "5 मिनट", goal: "खाली हाथ नहीं, उनके धंधे की report लेकर जाएँ।",
     say: [],
     tips: [
-      "shubhora.com/google-check पर उनके धंधे की मुफ़्त Google जाँच चलाएँ। \"मैं ग्राहक के लिए जाँच कर रहा हूँ\" पर टिक करें और अपना नंबर डालें।",
+      "पहले अपने Shubhora account से login करें, फिर shubhora.com/google-check पर उनके धंधे की मुफ़्त जाँच चलाएँ। login हो तो \"checking for a customer\" अपने आप टिक रहता है; login न हो तो ख़ुद टिक करके अपना नाम और नंबर डालें।",
       "report में 2 कमज़ोर बातें नोट करें (जैसे: फ़ोटो कम, review के जवाब नहीं, website नहीं)।",
-      "उनके जैसे धंधे की एक बनी हुई website phone में खोलकर रखें (shubhora.com/work)।",
-      "phone charged, net चालू, demo account login करके रखें।",
+      "उनके जैसे धंधे की एक बनी हुई website phone में खोलकर रखें (shubhora.com/in पर शहर और धंधे से मिलेगी)।",
+      "अपना ख़ुद का Shubhora card और website तैयार रखें। जो आप ख़ुद चलाते हैं, वही सबसे अच्छा नमूना है।",
+      "अपना join link तैयार रखें: shubhora.com/join/आपका-username। Franchise हों तो shubhora.com/start?f=आपका-code (Admin → Dashboard में लिखा है)।",
+      "phone charged, net चालू।",
     ],
   },
   {
@@ -33,7 +35,11 @@ export const SG_STEPS: SgStep[] = [
       "नमस्ते जी, मैं Shubhora से हूँ। आपकी दुकान की Google पर एक मुफ़्त जाँच की है, 2 मिनट में दिखा दूँ?",
       "इसमें कुछ ख़रीदना नहीं है, बस देख लीजिए कि ग्राहक आपको online कैसे देखता है।",
     ],
-    tips: ["report उनके हाथ में phone देकर दिखाएँ।", "ग्राहक खड़ा हो तो रुकें, पहले उनका काम होने दें।"],
+    tips: [
+      "report उनके हाथ में phone देकर दिखाएँ।",
+      "दिखाने के बाद उसी पन्ने पर \"Send to customer\" दबाएँ और ग्राहक का नाम व WhatsApp नंबर डालें। report का PDF, आपका join link और आपका नंबर आपके अपने WhatsApp से जाता है, और ग्राहक आपकी CRM में lead बन जाता है।",
+      "ग्राहक खड़ा हो तो रुकें, पहले उनका काम होने दें।",
+    ],
   },
   {
     n: 3, title: "4 सवाल पूछें, फिर चुप रहकर सुनें", time: "3 मिनट", goal: "उनका सबसे बड़ा एक दर्द पकड़ना।",
@@ -54,7 +60,7 @@ export const SG_STEPS: SgStep[] = [
     tips: [
       "ज़्यादा से ज़्यादा 3 चीज़ें दिखाएँ। पूरी list सुनाने से ग्राहक थक जाता है।",
       "उनके धंधे के हिसाब से क्या दिखाना है, यह \"धंधे के हिसाब से\" वाले हिस्से में है।",
-      "हो सके तो वहीं उनके नाम और फ़ोटो से एक पोस्टर बनाकर दिखाएँ। अपना नाम देखकर ग्राहक मानता है।",
+      "अपने account में आज का पोस्टर खोलकर दिखाएँ: नाम, फ़ोटो और नंबर अपने आप लगे होते हैं। कहें: \"आपका भी रोज़ ऐसे ही बनेगा।\"",
     ],
   },
   {
@@ -69,12 +75,15 @@ export const SG_STEPS: SgStep[] = [
   {
     n: 6, title: "सौदा पक्का करें", time: "2 मिनट", goal: "आज ही एक छोटा कदम।",
     say: [
-      "शुरू कर दें? मैं अभी आपके सामने account बना देता हूँ, website 24 घंटे में तैयार मिलेगी।",
-      "आप website से शुरू करना चाहेंगे या पूरा Growth Plan?",
-      "payment का link आपके WhatsApp पर भेज रहा हूँ, आप अपने phone से ख़ुद pay कीजिए।",
+      "शुरू कर दें? अभी आपके phone पर 5 मिनट में account बनाकर सवाल भर लेते हैं। payment के 24 से 48 घंटे में website और card तैयार मिलेगा।",
+      "आप Standard website से शुरू करना चाहेंगे या Premium से? Premium में Growth Plan का पहला महीना मुफ़्त है।",
+      "payment आप अपने phone से, app में ही ख़ुद कीजिए।",
     ],
     tips: [
-      "payment हमेशा कंपनी के link से (Admin → Payment links)। नकद या अपने खाते में कभी नहीं।",
+      "क्रम यही रखें: (1) ग्राहक अपने phone पर आपका link खोले (report वाले message में \"यहाँ से शुरू करें\")। (2) अपने mobile नंबर से account बनाए। (3) app के आसान सवाल साथ बैठकर भरें; Google की जानकारी पहले से भरी मिलती है। (4) Standard या Premium चुने। (5) app में ही ख़ुद pay करे।",
+      "account आपके link से नहीं बना तो ग्राहक आपके नाम नहीं जुड़ेगा।",
+      "Growth Plan या अकेली सेवा ग्राहक app में \"My plan\" से लेता है। अलग रकम या advance हो तो Admin → Payment links से उसी ग्राहक का link बनाएँ (admin / franchise login)।",
+      "payment सिर्फ़ app में या कंपनी के link से। नकद या अपने खाते में कभी नहीं।",
       "ग्राहक का password या OTP कभी न माँगें, न ख़ुद डालें।",
       "\"सोच के बताऊँगा\" पर: अगली बात की तारीख़ और समय वहीं तय करें।",
     ],
@@ -83,9 +92,9 @@ export const SG_STEPS: SgStep[] = [
     n: 7, title: "जाने के बाद", time: "उसी दिन", goal: "ग्राहक को भूलने न दें।",
     say: [],
     tips: [
-      "उसी दिन WhatsApp पर धन्यवाद और Google report भेजें (\"Messages\" में तैयार है)।",
-      "2 दिन बाद और 7 दिन बाद एक-एक बार याद दिलाएँ। उससे ज़्यादा नहीं।",
-      "जो ख़रीद ले, उसका पहले 24 घंटे का काम पूरा कराएँ (\"बिक्री के बाद\" देखें)।",
+      "उसी दिन WhatsApp पर धन्यवाद भेजें (\"Messages\" में तैयार है)। report पहले ही \"Send to customer\" से जा चुकी है।",
+      "2 दिन बाद call करें: इसकी याद आपकी CRM के \"आज\" में अपने आप आती है। 7 दिन बाद आख़िरी बार याद दिलाएँ, उससे ज़्यादा नहीं।",
+      "जो ख़रीद ले, उसका पहले 2 दिन का काम पूरा कराएँ (\"बिक्री के बाद\" देखें)।",
     ],
   },
 ];
@@ -103,12 +112,12 @@ export const SG_TRADES: SgTrade[] = [
     pain: ["रोज़ का रेट ग्राहकों तक नहीं पहुँचता", "बिल, पुराना सोना, गिरवी, कारीगर का हिसाब काग़ज़ पर", "scheme की किस्त याद दिलानी पड़ती है"],
     show: ["आज के रेट का पोस्टर एक बटन में", "Jewellery software: बिल, पुराना सोना, गिरवी, कारीगर, scheme", "showroom जैसी website"],
     plan: "Website Premium + Jewellery software (दाम कंपनी से)",
-    line: "रोज़ सुबह आज का सोने का रेट आपके नाम के साथ सब ग्राहकों के पास पहुँचे तो कैसा रहेगा?" },
+    line: "आज के सोने के रेट का पोस्टर आपके नाम के साथ एक बटन में बने और Status पर लग जाए, तो कैसा रहेगा?" },
   { id: "mobile", name: "मोबाइल / accessory शॉप", emoji: "📱",
-    pain: ["IMEI और stock का हिसाब गड़बड़", "रिपेयर का फ़ोन कब तैयार होगा, ग्राहक बार-बार पूछता है", "नए model का प्रचार नहीं हो पाता"],
-    show: ["Mobile shop software: बिल, stock, IMEI", "रिपेयर का job card, तैयार होते ही ग्राहक को WhatsApp", "नए फ़ोन का पोस्टर और reel"],
+    pain: ["IMEI और stock का हिसाब गड़बड़", "रिपेयर के फ़ोन और दिन के cash-UPI का हिसाब कॉपी में", "नए model का प्रचार नहीं हो पाता"],
+    show: ["Mobile shop software: बिल, stock, IMEI", "रिपेयर का job card और दिन का हिसाब: cash, UPI, मुनाफ़ा, उधार", "नए फ़ोन का पोस्टर और reel"],
     plan: "Website Premium + Mobile shop software (दाम कंपनी से)",
-    line: "रिपेयर वाला ग्राहक \"फ़ोन बना क्या?\" पूछने बार-बार आता है? उसे अपने आप WhatsApp चला जाए तो?" },
+    line: "बिका हुआ या ग़लत IMEI बिल में चले ही नहीं और stock अपने आप घटे, तो कितनी गड़बड़ बचेगी?" },
   { id: "tailor", name: "टेलर / बुटीक / साड़ी", emoji: "🧵",
     pain: ["नाप की कॉपी खो जाती है", "कौन सा कपड़ा किस कारीगर के पास है, पता नहीं", "delivery की तारीख़ पर झगड़ा"],
     show: ["Orders · Silai: नाप save, अगली बार दोबारा नहीं लेना", "cutting → सिलाई → तैयार, हर कदम सही आदमी के पास", "तैयार होते ही ग्राहक को WhatsApp"],
@@ -128,7 +137,7 @@ export const SG_TRADES: SgTrade[] = [
     pain: ["खाली समय में कुर्सी ख़ाली, भीड़ में ग्राहक लौट जाता है", "पुराना ग्राहक दोबारा नहीं आता", "offer बताने का ज़रिया नहीं"],
     show: ["booking और याद दिलाना", "पुराने ग्राहकों को offer का message", "रोज़ का पोस्टर और reel"],
     plan: "Website Standard + Growth Plan",
-    line: "जो ग्राहक 2 महीने से नहीं आया, उसे अपने आप एक offer चला जाए तो?" },
+    line: "जो ग्राहक 2 महीने से नहीं आया, उसे एक बटन में offer का message चला जाए तो?" },
   { id: "food", name: "रेस्टोरेंट / मिठाई / बेकरी", emoji: "🍽️",
     pain: ["online app वाले मोटा commission लेते हैं", "menu बार-बार भेजना पड़ता है", "त्योहार के order संभालना मुश्किल"],
     show: ["अपनी website का menu, order सीधे आपके WhatsApp पर", "आज के special का पोस्टर", "Google पर फ़ोटो और review के जवाब"],
@@ -141,9 +150,9 @@ export const SG_TRADES: SgTrade[] = [
     line: "पिछले महीने जितने लोग दाम पूछकर गए, उनमें से कितनों को दोबारा फ़ोन गया?" },
   { id: "service", name: "सर्विस / रिपेयर / RO / AC", emoji: "🔧",
     pain: ["शिकायत फ़ोन पर आती है और भूल जाती है", "AMC और service की तारीख़ याद नहीं रहती", "technician कहाँ है, काम हुआ या नहीं, पता नहीं"],
-    show: ["CRM में हर ग्राहक और अगली service की याद", "AI Manager: technician को काम WhatsApp पर, शाम को report", "Google पर \"near me\" में दिखना"],
+    show: ["CRM में हर ग्राहक और अगली service की याद", "AI Manager: technician को काम WhatsApp पर, शाम को report", "Google profile: फ़ोटो, post और review के जवाब"],
     plan: "Website Standard + Growth Plan; टीम हो तो AI Manager (दाम कंपनी से)",
-    line: "जिस ग्राहक की service 6 महीने बाद है, उसकी याद आपको और उसे अपने आप आ जाए तो?" },
+    line: "जिस ग्राहक की service 6 महीने बाद है, उसकी याद आपको अपने आप आ जाए तो?" },
   { id: "factory", name: "फ़ैक्ट्री / थोक / distributor", emoji: "🏭",
     pain: ["टीम से रोज़ पूछना पड़ता है कि काम हुआ या नहीं", "हाज़िरी, उधारी और stock अलग-अलग कॉपी में", "मालिक हर छोटी बात में फँसा रहता है"],
     show: ["AI Manager: टीम को काम WhatsApp पर, शाम को एक report", "हाज़िरी, तनख़्वाह, उधारी, stock एक जगह", "dealer के लिए catalogue वाली website"],
@@ -162,9 +171,9 @@ export type SgNeed = { says: string; show: string; plan: string };
 export const SG_NEEDS: SgNeed[] = [
   { says: "ग्राहक कम आ रहे हैं", show: "Google जाँच की report, फिर Google profile और रोज़ के पोस्टर", plan: "Growth Plan" },
   { says: "WhatsApp के जवाब छूट जाते हैं", show: "WhatsApp AI: उनके सामने एक सवाल पूछकर जवाब दिखाएँ", plan: "WhatsApp AI या Growth Plan" },
-  { says: "पोस्टर बनाने का समय नहीं", show: "उनके नाम का पोस्टर वहीं बनाकर", plan: "रोज़ पोस्टर या Growth Plan" },
+  { says: "पोस्टर बनाने का समय नहीं", show: "अपने account का आज का पोस्टर", plan: "रोज़ पोस्टर या Growth Plan" },
   { says: "follow-up नहीं हो पाता", show: "CRM का \"आज\" वाला पन्ना", plan: "CRM या Growth Plan" },
-  { says: "website नहीं है / पुरानी है", show: "उनके जैसे धंधे की बनी website (shubhora.com/work)", plan: "Website Standard / Premium" },
+  { says: "website नहीं है / पुरानी है", show: "उनके जैसे धंधे की बनी website (shubhora.com/in)", plan: "Website Standard / Premium" },
   { says: "review कम हैं", show: "review के जवाब और review माँगने का link", plan: "Google रिव्यू या Growth Plan" },
   { says: "टीम संभालना मुश्किल है", show: "AI Manager की शाम वाली report", plan: "AI Manager (दाम कंपनी से)" },
   { says: "बिल और stock काग़ज़ पर है", show: "उनके धंधे का software (सोनार, मोबाइल, टेलर)", plan: "Premium + धंधे का software" },
@@ -173,8 +182,8 @@ export const SG_NEEDS: SgNeed[] = [
 /** The price card. Built from the live price list, so it cannot go stale. */
 export function sgPrices(): { name: string; price: string; note: string }[] {
   return [
-    { name: SG_PLANS.standard.name, price: `${SG_PLANS.standard.price} / साल`, note: "Website + digital card, 12 design, catalogue और WhatsApp order, basic SEO। 24 घंटे में तैयार।" },
-    { name: SG_PLANS.premium.name, price: `${SG_PLANS.premium.price} / साल`, note: "Standard का सब कुछ + पूरा SEO, ChatGPT/Gemini search, website पर AI chat, phone में app की तरह। Growth Plan का पहला महीना मुफ़्त।" },
+    { name: SG_PLANS.standard.name, price: `${SG_PLANS.standard.price} / साल`, note: "Dynamic website (5 page तक) + digital card, 12 design, catalogue और WhatsApp order, basic SEO। payment के 24 से 48 घंटे में तैयार।" },
+    { name: SG_PLANS.premium.name, price: `${SG_PLANS.premium.price} / साल`, note: "Standard का सब कुछ + हर product का अपना page, पूरा SEO, ChatGPT/Gemini search, website पर AI chat, phone में app की तरह। Growth Plan का पहला महीना मुफ़्त।" },
     { name: SG_PLANS.growth.name, price: `${SG_PLANS.growth.price} / महीना`, note: "रोज़ पोस्टर, Facebook/Instagram auto-post, WhatsApp AI 24×7, CRM, Google, broadcast, महीने की report। Website plan ज़रूरी।" },
     ...SERVICE_KEYS.map((k) => ({ name: `अकेली सेवा: ${SINGLE_SERVICES[k].hi}`, price: `${rs(SINGLE_SERVICES[k].paise)} / महीना`, note: SINGLE_SERVICES[k].what[1] })),
     { name: "धंधे का software (सोनार · मोबाइल शॉप · टेलर)", price: "कंपनी से पूछें", note: "Premium के साथ, उस धंधे के लिए अलग से चालू होता है।" },
@@ -196,7 +205,7 @@ export const SG_OBJECTIONS: SgObjection[] = [
   { q: "Facebook-Instagram मेरा भतीजा / लड़का कर देता है।", a: "अच्छी बात है। रोज़ करता है या जब याद आए? यहाँ रोज़ का पोस्टर अपने आप बनता और post होता है, उसका समय दुकान के काम में लगेगा।" },
   { q: "मेरे ग्राहक online नहीं हैं।", a: "WhatsApp तो सबके पास है। हमारा ज़्यादातर काम WhatsApp पर ही है: Status, जवाब, याद दिलाना।" },
   { q: "result की guarantee दो।", a: "झूठ नहीं बोलूँगा: ग्राहक कितने बढ़ेंगे, यह कोई नहीं बता सकता। guarantee इस बात की है कि काम रोज़ होगा: पोस्टर, जवाब, follow-up। और lock-in नहीं है, काम न आए तो रोक दीजिए।" },
-  { q: "पहले भी एक कंपनी को पैसे दिए, कुछ नहीं हुआ।", a: "इसीलिए पहले दिखा रहा हूँ, बेच नहीं रहा। website 24 घंटे में आपके सामने होगी, और हर महीने की report आपके WhatsApp पर आएगी कि क्या काम हुआ।" },
+  { q: "पहले भी एक कंपनी को पैसे दिए, कुछ नहीं हुआ।", a: "इसीलिए पहले दिखा रहा हूँ, बेच नहीं रहा। website payment के 24 से 48 घंटे में आपके सामने होगी, और हर महीने की report आपके WhatsApp पर आएगी कि क्या काम हुआ।" },
   { q: "मुझे चलाना नहीं आएगा।", a: "WhatsApp चलाना आता है तो यह भी आ जाएगा। शुरू का setup मैं आपके साथ बैठकर करूँगा, और बदलाव बोलकर भी हो जाता है।" },
   { q: "WhatsApp पर AI ग़लत जवाब दे देगा तो?", a: "AI आपकी दी हुई जानकारी और दाम से जवाब देता है। आप जब चाहें ख़ुद जवाब दे सकते हैं और AI बंद भी कर सकते हैं।" },
   { q: "छूट दोगे?", a: "दाम सबके लिए एक है और GST शामिल है। कंपनी की कोई offer चल रही होगी तो वही मिलेगी, मैं अपनी तरफ़ से दाम नहीं बदल सकता।" },
@@ -207,11 +216,11 @@ export type SgMessage = { when: string; text: string };
 
 /** Follow-up messages. [नाम], [धंधा], [आपका नाम], [link] are filled by the sales person. */
 export const SG_MESSAGES: SgMessage[] = [
-  { when: "मिलने के बाद, उसी दिन", text: "नमस्ते [नाम] जी 🙏\nआज समय देने के लिए धन्यवाद। [धंधा] की Google report यह रही: [link]\nकोई सवाल हो तो इसी नंबर पर बताइए।\n— [आपका नाम], Shubhora" },
-  { when: "2 दिन बाद", text: "नमस्ते [नाम] जी,\nआपके जैसे धंधे की एक website का नमूना भेज रहा हूँ: [link]\nआपकी भी 24 घंटे में ऐसी बन सकती है। कब बात करें?\n— [आपका नाम], Shubhora" },
+  { when: "मिलने के बाद, उसी दिन", text: "नमस्ते [नाम] जी 🙏\nआज समय देने के लिए धन्यवाद। [धंधा] की Google report ऊपर भेज दी है, उसी में शुरू करने का link भी है।\nकोई सवाल हो तो इसी नंबर पर बताइए।\n— [आपका नाम], Shubhora" },
+  { when: "2 दिन बाद", text: "नमस्ते [नाम] जी,\nआपके जैसे धंधे की एक website का नमूना भेज रहा हूँ: [link]\nआपकी भी 24 से 48 घंटे में ऐसी बन सकती है। कब बात करें?\n— [आपका नाम], Shubhora" },
   { when: "7 दिन बाद (आख़िरी बार)", text: "नमस्ते [नाम] जी,\nआख़िरी बार याद दिला रहा हूँ, इसके बाद परेशान नहीं करूँगा। जब भी शुरू करना हो, इसी नंबर पर एक \"हाँ\" भेज दीजिए।\n— [आपका नाम], Shubhora" },
   { when: "payment का link भेजते समय", text: "[नाम] जी, यह Shubhora का payment link है: [link]\nआप अपने phone से ख़ुद pay कीजिए। pay होते ही आपका काम शुरू हो जाएगा।" },
-  { when: "बिक्री के अगले दिन", text: "नमस्ते [नाम] जी,\nआपकी website तैयार है: [link]\nएक बार देखकर बताइए, कुछ बदलना हो तो आज ही कर देते हैं।\n— [आपका नाम], Shubhora" },
+  { when: "website तैयार होने पर", text: "नमस्ते [नाम] जी,\nआपकी website तैयार है: [link]\nएक बार देखकर बताइए, कुछ बदलना हो तो आज ही कर देते हैं।\n— [आपका नाम], Shubhora" },
 ];
 
 /** Never. */
@@ -235,13 +244,13 @@ export const SG_DOS: string[] = [
   "हर मुलाकात CRM में लिखें: कौन, क्या बोला, अगली तारीख़।",
 ];
 
-/** After the sale: the first 24 hours, so the customer sees work happen. */
+/** After the sale: the first two days, so the customer sees work happen. */
 export const SG_AFTER: string[] = [
-  "account उनके अपने mobile नंबर से बने, और password वे ख़ुद रखें।",
+  "account आपके link से, उनके अपने mobile नंबर पर बने; password वे ख़ुद रखें।",
   "website के सवाल साथ बैठकर भरें: नाम, फ़ोटो, सामान, दाम, समय।",
   "Growth Plan हो तो WhatsApp जोड़ें (Connections → WhatsApp, QR उनके phone से scan)।",
   "Facebook, Instagram और Google profile जोड़ें। login वे ख़ुद करें।",
   "पहला पोस्टर उनके सामने बनाकर उनके Status पर लगवाएँ।",
-  "अगले दिन website का link भेजें और एक बदलाव उनसे ख़ुद करवाएँ।",
+  "website तैयार होते ही (24 से 48 घंटे) link भेजें और एक बदलाव उनसे ख़ुद करवाएँ।",
   "7वें दिन पूछें: कुछ अटका तो नहीं? यही ग्राहक आगे दूसरों को भेजता है।",
 ];

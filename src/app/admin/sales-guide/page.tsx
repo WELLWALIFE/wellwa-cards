@@ -19,7 +19,7 @@ const TABS: { key: Tab; label: string }[] = [
 ];
 const LINKS = [
   { href: "/google-check", label: "मुफ़्त Google जाँच" },
-  { href: "/work", label: "बनी हुई websites" },
+  { href: "/in", label: "बनी हुई websites" },
   { href: "/pricing", label: "दाम का पन्ना" },
   { href: "/admin/payments", label: "Payment link बनाएँ", inside: true },
 ];
@@ -154,7 +154,7 @@ export default function SalesGuide() {
             <Card title="कभी नहीं">
               <ul className="space-y-2">{SG_DONTS.map((x) => <li key={x} className="flex items-start gap-2 text-sm leading-relaxed text-ink"><X className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />{x}</li>)}</ul>
             </Card>
-            <Card title="बिक्री के बाद: पहले 24 घंटे" sub="ग्राहक को पहले ही दिन काम होता दिखे, तभी वह टिकता है और दूसरों को भेजता है।">
+            <Card title="बिक्री के बाद: पहले 2 दिन" sub="ग्राहक को पहले ही दिन काम होता दिखे, तभी वह टिकता है और दूसरों को भेजता है।">
               <ol className="space-y-2">{SG_AFTER.map((x, i) => <li key={x} className="flex items-start gap-2 text-sm leading-relaxed text-ink"><span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-brand-soft text-[11px] font-bold text-brand-ink">{i + 1}</span>{x}</li>)}</ol>
             </Card>
           </>
