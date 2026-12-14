@@ -14,7 +14,7 @@ import {
   ADV_FONTS, BODY_FONTS, DENSITIES, HERO_IDS, MOTIONS, REF_MARK, SECTION_KEYS, SHAPES, VARIANT_IDS, cleanSeed, homeSlugOf, validateSpec,
   type AdvancedSpec, type SectionKey,
 } from "./site-advanced";
-import { fitOf, guardByFit } from "./site-advanced-archetypes";
+import { PHOTO_HEROES, fitOf, guardByFit } from "./site-advanced-archetypes";
 import type { Card, CardBlock } from "./types";
 
 /** What the vision model saw on the reference, in the renderer's own words. Every id is one the renderer can draw. */
@@ -138,7 +138,10 @@ export function specFromRef(card: Card): AdvancedSpec | null {
     palette: { key: "brand", ...(color ? { color } : {}), tone, ...(plan.luxe ? { luxe: true } : {}), own: true, corners: true },
     fonts: { heading: headingFor(plan, ref), body },
     shape, density: plan.density ?? (ref.look && ref.look.spacing < 40 ? "compact" : "airy"),
-    hero: plan.hero, order: ["hero", ...plan.order, "footer"], sections: plan.sections, motion: plan.motion ?? "subtle",
+    // A picture that fills the top of the reference (measured: more than half the width, in the first screen) is a photo top, whatever
+    // the model called it — occultscience.in's full-photo slider was read as "words + framed photo" (first live test, 14 Dec 2026).
+    hero: ref.look?.heroImage && !PHOTO_HEROES.has(plan.hero) && plan.hero !== "mosaic" && plan.hero !== "product-spotlight" ? "full-bleed" : plan.hero,
+    order: ["hero", ...plan.order, "footer"], sections: plan.sections, motion: plan.motion ?? "subtle",
     notes: `Follows ${ref.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}: ${plan.seen.slice(0, 4).join("; ")}`.slice(0, 590),
   };
   const spec = validateSpec(raw, seed);

@@ -114,11 +114,21 @@ export async function wipeMemberWebsite(id: string, h: Record<string, string>, u
 // it has been walked to the end.
 export async function freshStartMember(id: string, h: Record<string, string>, userMetadata: Record<string, unknown> | undefined): Promise<{ ok: boolean; cleared: Record<string, number | string> }> {
   const { ok, cleared } = await wipeMemberWebsite(id, h, userMetadata);
+  // The old business's products and pictures go too (owner, 14 Dec 2026: "jab data clear karte hain to image bhi clear honi chahiye
+  // aur product bhi" — a coaching centre made after a Fresh start still showed the supplement products and their photos of the
+  // business before it). The firm's name and trade are already reset below, so what was sold and photographed under them is stale.
+  {
+    const r = await fetch(`${SUPA_URL}/rest/v1/poster_products?user_id=eq.${id}`, { method: "DELETE", headers: { ...h, Prefer: "return=representation" } });
+    if (r.ok) { const rows = (await r.json().catch(() => [])) as unknown[]; if (rows.length) cleared.poster_products = rows.length; }
+    else if (r.status !== 404) cleared.poster_products = `failed ${r.status}`;
+  }
   try {
     const saved = await loadSavedFacts(id);
-    if (saved.profileId && (saved.facts.style || saved.facts.primaryCardId)) {
-      const { style: _s, ...rest } = saved.facts; void _s;
-      if (await saveFacts(id, saved.profileId, { ...rest, primaryCardId: "" })) cleared.design = "reset";
+    const f = saved.facts;
+    const pictures = f.photos.length + (f.bannerUrl ? 1 : 0);
+    if (saved.profileId && (f.style || f.primaryCardId || pictures || f.hidden.length)) {
+      const { style: _s, ...rest } = f; void _s;
+      if (await saveFacts(id, saved.profileId, { ...rest, primaryCardId: "", photos: [], bannerUrl: "", hidden: [] })) { cleared.design = "reset"; if (pictures) cleared.photos = pictures; }
       else cleared.design = "failed";
     }
   } catch { cleared.design = "failed"; }
@@ -128,5 +138,5 @@ export async function freshStartMember(id: string, h: Record<string, string>, us
   const business = bizOld ? { ...bizOld, name: "", category: "", trade: "", categoryFromSite: null, nameFromSite: null } : undefined;
   const r = await fetch(`${SUPA_URL}/auth/v1/admin/users/${id}`, { method: "PUT", headers: h, body: JSON.stringify({ user_metadata: { site_fresh_at: new Date().toISOString(), site_review_at: null, setup_pos: null, finish_pos: null, ...(business ? { business } : {}) } }) });
   if (!r.ok) cleared.fresh_stamp = `failed ${r.status}`;
-  return { ok: ok && r.ok && cleared.design !== "failed", cleared };
+  return { ok: ok && r.ok && cleared.design !== "failed" && !String(cleared.poster_products ?? "").startsWith("failed"), cleared };
 }

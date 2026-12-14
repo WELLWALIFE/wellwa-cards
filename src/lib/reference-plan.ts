@@ -92,6 +92,8 @@ const BRIEF = `You are a senior web designer. A small-business owner showed you 
 
 Work from the PICTURES. For the top of the page and for each band below it, pick the ONE layout id from our list that looks most like what you see. If a band does not exist on the reference, leave that key out of "sections" and out of "order".
 
+The top: when ONE photograph (or a slider of photographs) runs the full width BEHIND the headline, that is "full-bleed" (or "storefront" for a shop, "glass-card" when the words sit on a card) — never "split-frame", which is words on a plain background with a separate framed photo beside them.
+
 Our section keys mean: trust = a row of facts / selling points / numbers / logos; about = who we are, the story; services = products, services, categories, menu, pricing; gallery = photos, portfolio, projects; proof = reviews, testimonials, clients; process = how it works, steps, booking; faq = questions; visit = address, map, timings, contact form; cta = the closing call to action; footer = the footer.
 
 "order": the section keys in the order they appear on the reference, top to bottom (never "hero" or "footer"). When the same kind of band appears twice, list it once, where it first appears.
