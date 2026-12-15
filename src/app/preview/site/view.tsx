@@ -235,7 +235,17 @@ function PreviewInner() {
         return;
       }
       const target = textSlotTarget(card, name, page || undefined, blockId, { hi: lang === "hi" });
-      if (!target) return;
+      if (!target) {
+        // Words the page does not keep as the owner's own (a design's line, a product's name, a review): the tap opens that section's
+        // editor, the same as its ✏️ — a tap on words is never dead (owner, 15 Dec 2026: "edit me kaafi galtiyan hain").
+        const kind = slotDef(name)?.kind;
+        if (kind !== "text" && kind !== "data") return;
+        let sec: HTMLElement | null = el;
+        while (sec && !sec.querySelector(":scope > [data-pv-chip]")) sec = sec.parentElement;
+        const pen = [...(sec?.querySelectorAll<HTMLButtonElement>(":scope > [data-pv-chip] button") ?? [])].find((b) => (b.textContent ?? "").includes("Edit"));
+        if (pen) { e.preventDefault(); e.stopPropagation(); pen.click(); }
+        return;
+      }
       e.preventDefault(); e.stopPropagation();
       const shown = el.innerText;
       // The words as stored (not a translation or a fallback line the website wrote) when there are some.

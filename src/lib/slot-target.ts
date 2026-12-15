@@ -74,7 +74,17 @@ export function textSlotTarget(card: Card, name: string, page?: string, blockId?
       write: (c, w) => (field === "name" && !cut(w) ? c : withBlock(c, hit.b.id, (b) => ({ ...b, items: (b as typeof hit.b).items.map((x, j) => (j === hit.i ? { ...x, [field]: cut(w) } : x)) }) as CardBlock)),
     };
   }
+  // The business's name where the page shows it (header, footer, the About's plate): typed there, it is the name everywhere.
+  if (name === "header.name") {
+    const cut = (w: string) => Array.from(w.replace(/\s+/g, " ").trim()).slice(0, 60).join("");
+    return { value: card.company ?? "", write: (c, w) => (cut(w) ? { ...c, company: cut(w) } : c) };
+  }
   if (!def || def.kind !== "text") return null;
+
+  // The footer's line: the business's own tagline (with none, the footer shows the start of the About — typing here gives it one).
+  if (name === "footer.lede") return { value: card.tagline ?? "", write: (c, w) => ({ ...c, tagline: Array.from(w.replace(/\s+/g, " ").trim()).slice(0, 160).join("") }) };
+  // The About's opening line is the first sentence of the About itself: a tap there types the About.
+  if (name === "about.lede") return textSlotTarget(card, "about.text", page, blockId, opts);
 
   // The heading over the offerings: the title of the block they come from (the products block, else the services list that is not steps).
   if (name === "services.title") {

@@ -138,3 +138,11 @@ test("a highlights line keeps its mark", () => {
   assert.equal(t?.value, "Notes given");
   assert.equal(t.write(c, "Printed notes").pages[0].blocks[2].items[1], "✅ Printed notes");
 });
+test("the business name, the footer line and the About's opening line are typed in place", () => {
+  const c = { ...courseCard(), about: "First line. Second line.", tagline: "" };
+  assert.equal(textSlotTarget(c, "header.name").write(c, " New  Name ").company, "New Name");
+  assert.equal(textSlotTarget(c, "header.name").write(c, "  ").company, "T Gurukul");
+  assert.equal(textSlotTarget(c, "footer.lede").write(c, "Our line").tagline, "Our line");
+  const a = textSlotTarget(c, "about.lede");
+  assert.equal(a?.value, textSlotTarget(c, "about.text")?.value);
+});
