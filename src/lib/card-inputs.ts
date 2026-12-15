@@ -210,6 +210,12 @@ export async function loadCardInputs(me: { id: string; token: string }): Promise
   const facts = normalizeFacts(profile?.card_facts ?? {});
   const category = S(biz.category, 40) || S(profile?.category, 40);
   const about = S(biz.about, 1200);
+  // The set-up writes an About in the background from the name and the trade only (onboard: aboutMade = its fingerprint). Nobody typed
+  // it, and for "Coaching / tuition" it said "tuition… enroll your child" of a centre that teaches astrology — then the website was
+  // written from it as the owner's own words (15 Dec 2026). Same fingerprint as the form's textSum().
+  const sum = (s: string) => { let h = 5381; for (const c of s.trim()) h = ((h << 5) + h + c.charCodeAt(0)) | 0; return (h >>> 0).toString(36); };
+  const made = (biz as { aboutMade?: { h?: unknown } }).aboutMade;
+  const aboutGuessed = !!about && !!made && typeof made.h === "string" && (made.h === sum(about) || made.h === sum(String(biz.about ?? "")));
 
   const email = who?.email && !/@phone\./.test(who.email) ? who.email : S(meta.contact_email, 120);
   const setup: SetupInfo = {
@@ -237,6 +243,7 @@ export async function loadCardInputs(me: { id: string; token: string }): Promise
     ...(typeof biz.nameFromSite === "boolean" ? { nameFromSite: biz.nameFromSite } : {}),
     ...(typeof biz.categoryFromSite === "boolean" ? { categoryFromSite: biz.categoryFromSite } : {}),
     ...(typeof biz.aboutFromSite === "boolean" ? { aboutFromSite: biz.aboutFromSite } : {}),
+    ...(aboutGuessed ? { aboutGuessed: true } : {}),
   };
 
   const reviews: Review[] = (reviewRows.data ?? [])

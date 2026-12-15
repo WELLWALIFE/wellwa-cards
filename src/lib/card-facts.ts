@@ -509,6 +509,9 @@ export type SetupInfo = {
    *  again), false = the owner set it by hand after seeing the site's (never overridden). */
   categoryFromSite?: boolean;
   aboutFromSite?: boolean;
+  /** The About is the one the set-up's AI wrote by itself from the name and the trade alone, untouched since (business.aboutMade):
+   *  a guess, not the owner's words — the website writer must not take facts from it. */
+  aboutGuessed?: boolean;
 };
 
 /** A product row saved on the Products page (poster_products). */

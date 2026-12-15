@@ -177,7 +177,9 @@ export function factsText(i: {
       .filter(Boolean).join(" — ");
   }).join(" | ");
   const lines = [
-    setup.about && `About (owner's words): ${setup.about}`,
+    setup.about && (setup.aboutGuessed
+      ? `About (NOT the owner's words: a draft the app wrote from the business name and trade alone. It is no source of facts — take no service, audience or claim from it that the other facts do not state): ${setup.about}`
+      : `About (owner's words): ${setup.about}`),
     // The trade's own answers — "Classes: Nursery–12th", "Board: CBSE", "We have / offer: …" (trade-questions.ts).
     ...tradeAnswerLines(setup.category, facts.tradeAnswers),
     facts.work && `What we do (owner's words): ${facts.work}`,
