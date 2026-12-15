@@ -627,6 +627,9 @@ export function CardEditor({ id }: { id: string }) {
       }) }));
       setActivePage(addIn.id); setOpenPage(addIn.id); setTab("content");
       flash(`ed-block-${nb.id}`);
+      // Website edit counts "not saved" only once this screen's real card has reached it: said again, or its Save stayed grey with
+      // the new section drawn in the window (found on the demo shop, 16 Dec 2026).
+      [1500, 3500].forEach((ms) => setTimeout(() => toParent({ type: "embed-dirty", dirty: true }), ms));
       return;
     }
     if (addIn) { focused.current = true; setOpenPage(addIn.id); return; }
