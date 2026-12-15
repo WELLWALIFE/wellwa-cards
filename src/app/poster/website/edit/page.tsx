@@ -281,6 +281,9 @@ export default function WebsiteEditPage() {
   const ownAfter = useRef(false);
   /** Which parts of the website this page changed and has not saved: kept when a tab's own Save brings the card back fresh. */
   const touched = useRef(new Set<string>());
+  /** Words typed on the page itself that live in the card's own sections (About, a question, a list, a service's name…): sent with
+   *  Save, where the server writes each into its field. The banner's and a drafted section's words go with their own part of the save. */
+  const typed = useRef<{ slot: string; text: string; page?: string; blockId?: string; hi?: boolean }[]>([]);
   const { plan, loading: planLoading } = usePlan();
   const paid = planLoading || plan !== "free";
   const [tier, setTier] = useState<string | null>(null);
@@ -379,7 +382,7 @@ export default function WebsiteEditPage() {
         }
       }
       setS(r.data);
-      if (r.data.hasCard && r.data.card) { setCard(r.data.card); lastSaved.current = r.data.card; setDirty(false); touched.current.clear(); }
+      if (r.data.hasCard && r.data.card) { setCard(r.data.card); lastSaved.current = r.data.card; setDirty(false); touched.current.clear(); typed.current = []; }
       // The banner photos are looked at once each (round 3: a printed poster / flyer is kept out of the banner and named in the health
       // line). Only the answers come back into this copy — nothing the owner is editing changes, and no Save is needed.
       const c0 = r.data.hasCard ? r.data.card : null;
@@ -1001,6 +1004,10 @@ export default function WebsiteEditPage() {
     if (next === card) return;
     if (slotName.startsWith("hero.")) touched.current.add("hero");
     if (slotName.startsWith("draft.")) touched.current.add("drafts");
+    if (!slotName.startsWith("hero.") && !slotName.startsWith("draft.")) {
+      const same = (w: (typeof typed.current)[number]) => w.slot === slotName && (w.page ?? "") === (page ?? "") && (w.blockId ?? "") === (blockId ?? "");
+      typed.current = [...typed.current.filter((w) => !same(w)), { slot: slotName, text: words, ...(page ? { page } : {}), ...(blockId ? { blockId } : {}), ...(pvHi.current ? { hi: true } : {}) }];
+    }
     setNote((n) => (n?.k === "save" ? null : n));
     setCard(next); setDirty(true);
   }
@@ -1118,12 +1125,18 @@ export default function WebsiteEditPage() {
           const ph = Object.fromEntries(sl.map((x) => { const p = card.pages.find((q) => q.slug === x); return [x, { ...(p?.label?.trim() ? { label: p.label.trim() } : {}), ...(p?.head ?? {}) }]; }));
           return sl.length ? { pageHeads: ph } : {};
         })(),
+        // Words typed on the page (see `typed`): only those the window still shows — one taken back with Undo is not sent.
+        ...(() => {
+          if (from) return {};
+          const kept = typed.current.filter((w) => { const a = textSlotTarget(card, w.slot, w.page, w.blockId, { hi: w.hi }); if (!a) return false; const b = textSlotTarget(a.write(card, w.text), w.slot, w.page, w.blockId, { hi: w.hi }); return !!b && b.value === a.value; });
+          return kept.length ? { words: kept.slice(-60) } : {};
+        })(),
         ...(from || touched.current.has("homeBlocks") ? { homeBlocks: ((from ?? card).pages.find((p) => p.slug === homeSlugOf(from ?? card))?.blocks ?? []).map((b) => b.id) } : {}),
         ...(adv?.palette?.key ? { advancedPalette: { key: adv.palette.key, ...(adv.palette.color ? { color: adv.palette.color } : {}), ...((adv.palette as { own?: boolean }).own ? { own: true } : {}) } } : {}),
         ...(adv ? { advancedLook: { heading: (adv.fonts as { heading?: string } | undefined)?.heading, hero: adv.hero, shape: adv.shape, tone: (adv.palette as { tone?: string } | undefined)?.tone, ...((adv.palette as { corners?: boolean } | undefined)?.corners ? { corners: true } : {}), ...(Array.isArray(adv.order) ? { order: adv.order as string[] } : {}), ...(adv.sections && typeof adv.sections === "object" ? { sections: adv.sections as Record<string, string> } : {}), ...(adv.parts && typeof adv.parts === "object" ? { parts: adv.parts as Record<string, string> } : {}) } } : {}),
       } });
       if (!r.ok) { say("save", r.data.error ?? (hi ? "Save नहीं हुआ। दोबारा try करें।" : "Could not save.")); return; }
-      setDirty(false); touched.current.clear(); lastSaved.current = c; setHistReset((n) => n + 1); mixHold.current = false; setMixHeld(false);
+      setDirty(false); touched.current.clear(); typed.current = []; lastSaved.current = c; setHistReset((n) => n + 1); mixHold.current = false; setMixHeld(false);
       lookUse.saved(c.site, !!from);
       if (from) { setCard((cur) => (cur ? { ...cur, site: from.site, pages: orderHome(cur.pages, homeSlugOf(cur), (from.pages.find((p) => p.slug === homeSlugOf(from))?.blocks ?? []).map((b) => b.id)) } : from)); say("save", hi ? "↩️ पहले जैसा कर दिया।" : "↩️ Put back as it was.", false); }
       else { say("save", hi ? "✅ वेबसाइट सेव हो गई — लाइव लिंक पर दिखेगी।" : "✅ Website saved — it is live on your link.", false); if (before) setUndo(before); setLiveBox(true); setLiveQr(""); setLiveCopied(false); }
@@ -1921,7 +1934,7 @@ export default function WebsiteEditPage() {
               </div>
               {mixHeld && dirty && <div className="sticky bottom-2 z-10 mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-brand bg-surface p-2.5 shadow-[0_1px_2px_rgba(16,24,40,0.06),0_12px_28px_-10px_rgba(16,24,40,0.18)]">
                 <p className="min-w-0 flex-1 text-[12px] font-semibold">{hi ? "नया design अभी save नहीं हुआ है।" : "Your new design is not saved yet."}</p>
-                <button type="button" disabled={busy === "save"} onClick={() => { const back = lastSaved.current; if (!back) return; mixHold.current = false; setMixHeld(false); touched.current.clear(); setCard(back); setDirty(false); focus({ top: true }); }} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold disabled:opacity-50">{hi ? "छोड़ दें (पुराना रखें)" : "Discard (keep the old one)"}</button>
+                <button type="button" disabled={busy === "save"} onClick={() => { const back = lastSaved.current; if (!back) return; mixHold.current = false; setMixHeld(false); touched.current.clear(); typed.current = []; setCard(back); setDirty(false); focus({ top: true }); }} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold disabled:opacity-50">{hi ? "छोड़ दें (पुराना रखें)" : "Discard (keep the old one)"}</button>
                 <button type="button" disabled={busy === "save"} onClick={() => void save()} className="inline-flex items-center gap-1.5 rounded-lg grad-brand px-4 py-2 text-sm font-bold text-white disabled:opacity-60">{busy === "save" && <LoaderCircle className="h-4 w-4 animate-spin" />} {hi ? "Save करें — website पर लगाएँ" : "Save — put it on the website"}</button>
               </div>}
               <p className="mt-2 text-[11px] text-muted">{hi ? "धुँधले रूप आपकी website पर अभी नहीं बन सकते (जैसे फ़ोटो कम हैं)। जो हिस्सा यहाँ नहीं दिख रहा, उसमें अभी कुछ भरा नहीं है — पहले “Text & pages” में भरें।" : "Faded layouts cannot be drawn on your website yet (for example, too few photos). A part that is missing here has nothing in it yet — fill it in “Text & pages” first."}</p>

@@ -128,6 +128,13 @@ export async function PATCH(request: Request) {
   if (b.booking === null || (b.booking && typeof b.booking === "object" && !Array.isArray(b.booking))) patch.booking = b.booking;
   // Website modules B (editor → Settings → Website modules): passed as sent, cleaned in patchSite (lib/site-modules.ts cleanModules).
   if (b.modules === null || (b.modules && typeof b.modules === "object" && !Array.isArray(b.modules))) patch.modules = b.modules;
+  // Words typed on the page itself (editor → the window): each names its slot; patchSite writes it into the card field behind that slot.
+  if (Array.isArray(b.words)) {
+    const ws = (b.words as unknown[]).filter((w): w is Record<string, unknown> => !!w && typeof w === "object").slice(0, 60)
+      .filter((w) => typeof w.slot === "string" && w.slot.length <= 60 && typeof w.text === "string")
+      .map((w) => ({ slot: w.slot as string, text: (w.text as string).slice(0, 4000), ...(typeof w.page === "string" ? { page: w.page.slice(0, 80) } : {}), ...(typeof w.blockId === "string" ? { blockId: w.blockId.slice(0, 80) } : {}), ...(w.hi === true ? { hi: true } : {}) }));
+    if (ws.length) patch.words = ws;
+  }
   if (Array.isArray(b.homeBlocks)) { const ids = (b.homeBlocks as unknown[]).filter((x): x is string => typeof x === "string" && x.length > 0 && x.length <= 80).slice(0, 200); if (ids.length > 1) patch.homeBlocks = ids; }
   // "Make it look like this website": one public URL, read on the server (same safety rules as the AI builder).
   if (typeof b.reference === "string" && b.reference.trim()) patch.referenceUrl = b.reference.trim().slice(0, 300);

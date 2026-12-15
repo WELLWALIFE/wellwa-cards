@@ -3,6 +3,7 @@
 // address stay exactly as the owner saved them; only empty text is filled, an About page is added and the hero
 // wording is refreshed. One Gemini call for the copy; the page/block structure is the owner's.
 import { aiImage, storeImage } from "@/lib/media/ai-image";
+import { textSlotTarget } from "./slot-target";
 import { numberCheck } from "@/lib/card-ai";
 import { findTemplate } from "@/lib/template-catalog";
 import { readReference, type Reference } from "@/lib/reference-site";
@@ -401,6 +402,9 @@ export type SitePatch = {
   advancedLook?: { heading?: string; hero?: string; shape?: string; tone?: "light" | "dark"; corners?: boolean; order?: string[]; sections?: Record<string, string>; parts?: Record<string, unknown> };
   /** The ids of the Home page's sections in the order the owner wants; a section not named keeps its place. */
   homeBlocks?: string[];
+  /** Words typed on the page itself: each is written into the card field its slot stands for (lib/slot-target.ts — the same checked
+   *  mapper the editor's window uses; a slot that is not the owner's words is skipped). */
+  words?: { slot: string; text: string; page?: string; blockId?: string; hi?: boolean }[];
   /** The other pages' sections in the order the owner wants, page by page (slug → ids). */
   pageOrders?: Record<string, string[]>;
   /** The top of a page, page by page (slug → its name, photo, line and shape): CardPage.label and CardPage.head. */
@@ -562,7 +566,14 @@ export async function patchSite(userId: string, patch: SitePatch, cardId?: strin
   }
   // Sections moved by the owner: his order is the page's from now on (a partner's home is no longer re-sorted when drawn).
   if (patch.homeBlocks?.length) (site as Record<string, unknown>).homeOwnOrder = true;
-  const data = { ...row.data, site, pages };
+  let data: Card = { ...row.data, site, pages } as Card;
+  // Until 15 Dec 2026 these were never sent: a line typed on the page showed in the window, Save said "saved", and the website kept
+  // the old words (only the banner's were saved). The banner's and drafted sections' words keep their own part of the patch.
+  for (const w of patch.words ?? []) {
+    if (w.slot.startsWith("hero.") || w.slot.startsWith("draft.")) continue;
+    const target = textSlotTarget(data, w.slot, w.page || undefined, w.blockId, { hi: w.hi === true });
+    if (target) data = target.write(data, w.text);
+  }
   const r = await restAsService(`cards?id=eq.${row.id}&owner_id=eq.${userId}`, { method: "PATCH", body: JSON.stringify({ data }) });
   if (!r.ok) throw new Error(r.text.slice(0, 200) || "save failed");
   return site;
