@@ -78,7 +78,7 @@ function dropCity(address: string, city: string): string {
 }
 
 const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
-const ctaIcon = (kind: "whatsapp" | "call" | "book"): IconName => (kind === "whatsapp" ? "whatsapp" : kind === "call" ? "phone" : "calendar");
+const ctaIcon = (kind: "whatsapp" | "call" | "book" | "map" | "link"): IconName => (kind === "whatsapp" ? "whatsapp" : kind === "call" ? "phone" : kind === "map" ? "directions" : kind === "link" ? "arrow-up-right" : "calendar");
 
 export function BentoHero(i: BentoInput) {
   const { card, hi, t } = i;
@@ -115,7 +115,7 @@ export function BentoHero(i: BentoInput) {
   const label = (en: string, h: string) => (hi ? h : t(en));
   const address = dropCity(i.map?.address ?? "", card.seo?.city ?? "");
   const onBook = (href: string) => (e: React.MouseEvent) => { if (href.startsWith("#")) { e.preventDefault(); i.go(href.slice(1)); } };
-  const ext = (kind: string) => (kind === "whatsapp" ? { target: "_blank", rel: "noreferrer" } : {});
+  const ext = (kind: string) => (kind === "whatsapp" || kind === "map" || kind === "link" ? { target: "_blank", rel: "noreferrer" } : {});
   // Tiles enter 40 ms apart (.tile-in, globals.css): the photo first, then the strips, then the products.
   let n = 0;
   const tileStyle = (extra: Record<string, number> = {}) => ({ ["--i" as string]: ++n, ...extra } as React.CSSProperties);

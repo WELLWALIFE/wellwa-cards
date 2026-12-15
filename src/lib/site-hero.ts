@@ -13,6 +13,7 @@ import { sinceYear } from "@/lib/site-home";
 import { isStockCta, nameSeed, tradeCta, tradeMood } from "@/lib/trade-moods";
 import { ctaLabel as recipeCtaLabel, recipeFor } from "@/lib/site-recipes";
 import type { BlueprintKey } from "@/lib/site-blueprints";
+import { bannerButtons, bannerOf, mapLinkOf } from "@/lib/site-banner";
 
 export type { HeroVariant };
 
@@ -53,13 +54,17 @@ export type HeroModel = {
   /** ≤ 90 chars; never "<Trade> in <City> since <Y>." */
   sub: string;
   trust: { rating?: { v: number; n: number }; since?: number; city?: string; open?: { state: "open" | "closed"; until: string } };
-  primary: { label: string; href: string; kind: "whatsapp" | "call" | "book" };
+  primary: { label: string; href: string; kind: "whatsapp" | "call" | "book" | "map" | "link" };
   /** "Call +91 98765 43210" (fmtPhone), or the booking page when Call is the primary. */
-  secondary?: { label: string; href: string; kind: "call" | "book" };
+  secondary?: { label: string; href: string; kind: "whatsapp" | "call" | "book" | "map" | "link" };
+  /** The owner took both banner buttons off (site.banner, lib/site-banner.ts): `primary` is still there for the rest of the page. */
+  noCta?: true;
+  /** The owner's offer tag over the words (site.banner.badge). */
+  badge?: string;
   /** `card.coverUrl` only — never hero.imageUrl, a product shot or the logo. `focus` is the card's one subject point;
    *  `bpFocus()` derives the crop per blueprint at render. `dark` = the bottom of the picture is dark (= !bright), so
    *  the standard scrim is enough and grain may sit on it. */
-  photo?: { src: string; focus: string; lqip?: string; bright: boolean; dark: boolean };
+  photo?: { src: string; focus: string; lqip?: string; bright: boolean; dark: boolean; /** The owner's separate photo for phones (site.banner.phone). */ phone?: string };
   /** The Premium trade clip (card.site.hero.video !== false): `cover` and `poster` only, desktop only on cover. */
   clip?: { url: string; poster: string };
   logo?: string;
@@ -99,7 +104,9 @@ export function heroModel(card: Card, lang: Lang): HeroModel {
   // The composer writes the speciality (first trade answer: "Dermatologist", "CBSE") into hero.kicker; the trade's
   // own word stands in until it does. `card.jobTitle` is only the trade label, so it is not a speciality.
   const kickerTrade = (hero?.kicker ?? "").trim() || trade;
-  const kicker = [kickerTrade, city].filter((x) => x && !(kickerTrade && city && norm(kickerTrade).includes(norm(city)))).join(" · ");
+  // The owner's own small line (the Banner panel) is drawn as written; else "Trade · City" as ever.
+  const own = bannerOf(card);
+  const kicker = own?.kicker || [kickerTrade, city].filter((x) => x && !(kickerTrade && city && norm(kickerTrade).includes(norm(city)))).join(" · ");
 
   /* ---- copy ---- */
   const labels = [cat?.en, cat?.hi, card.seo?.category, card.jobTitle].filter((x): x is string => !!x);
@@ -136,13 +143,23 @@ export function heroModel(card: Card, lang: Lang): HeroModel {
   const waLabel = isStockCta(stored)
     ? tradeCta(catKey, lang) ?? (catKey ? (recipeFor(catKey).cta === "book" ? (hi ? "WhatsApp पर बुक करें" : "Book on WhatsApp") : recipeCtaLabel(recipeFor(catKey).cta, hi ? "hi" : "en")) : stored || (hi ? "WhatsApp करें" : "WhatsApp us"))
     : stored;
-  const primary: HeroModel["primary"] = wa
+  const primary0: HeroModel["primary"] = wa
     ? { label: waLabel, href: waHref(card, wa.value), kind: "whatsapp" }
     : call ?? book ?? { label: hi ? "संपर्क करें" : "Contact us", href: "#contact", kind: "book" };
   // A page button the website asked for (a Shubhora partner's "Get a demo", like the SaaS sites' "Book a demo") wins over Call.
   const cta2 = hero?.cta2 && card.pages.some((p) => !p.hidden && p.slug === hero.cta2!.slug)
     ? { label: (hi && hero.cta2.labelHi) || hero.cta2.label, href: `#${hero.cta2.slug}`, kind: "book" as const } : null;
-  const secondary = cta2 && primary.kind === "whatsapp" ? cta2 : primary.kind !== "call" && call ? call : primary.kind !== "book" && book ? book : undefined;
+  const secondary0 = cta2 && primary0.kind === "whatsapp" ? cta2 : primary0.kind !== "call" && call ? call : primary0.kind !== "book" && book ? book : undefined;
+  // The owner's two buttons (site.banner, lib/site-banner.ts). Nothing stored there = the two above, untouched.
+  const btns = own?.btn1 || own?.btn2
+    ? bannerButtons(own, {
+        hi, ...(wa ? { whatsapp: { label: waLabel, href: waHref(card, wa.value) } } : {}), ...(call ? { call: { label: call.label, href: call.href } } : {}),
+        map: mapLinkOf(card),
+        pages: card.pages.filter((p) => !p.hidden).map((p) => ({ id: p.id, slug: p.slug, label: p.label })),
+      }, { primary: primary0, ...(secondary0 ? { secondary: secondary0 } : {}) })
+    : null;
+  const primary: HeroModel["primary"] = btns ? btns.primary : primary0;
+  const secondary: HeroModel["secondary"] = btns ? btns.secondary : secondary0;
 
   /* ---- picture, clip, logo ---- */
   const bp = style?.blueprint;
@@ -151,7 +168,7 @@ export function heroModel(card: Card, lang: Lang): HeroModel {
   // heavier scrim and the calmer colour apply to them without the owner's flag (16 Oct 2026: the cinematic cover opened on a washed-out grey band).
   const bright = !!hero?.bright || !!src?.startsWith("/api/stock/banners/");
   const photo: HeroModel["photo"] | undefined = src
-    ? { src, focus: bpFocus(hero?.focus || defaultFocus(src), bp), ...(hero?.lqip ? { lqip: hero.lqip } : {}), bright: bright, dark: !bright }
+    ? { src, focus: bpFocus(hero?.focus || defaultFocus(src), bp), ...(hero?.lqip ? { lqip: hero.lqip } : {}), bright: bright, dark: !bright, ...(own?.phone ? { phone: own.phone } : {}) }
     : undefined;
   const logo = (site?.logoUrl ?? "").trim();
   const ownLogo = logo && !logo.startsWith("/api/monogram/") ? logo : undefined;
@@ -167,7 +184,7 @@ export function heroModel(card: Card, lang: Lang): HeroModel {
   if (variant === "board-still" && stills < 4) variant = "board-statement";
 
   return {
-    kicker, name, headline, sub, trust, primary, ...(secondary ? { secondary } : {}),
+    kicker, name, headline, sub, trust, primary, ...(secondary ? { secondary } : {}), ...(btns?.none ? { noCta: true as const } : {}), ...(own?.badge ? { badge: own.badge } : {}),
     ...(photo ? { photo } : {}), ...(clip ? { clip } : {}), ...(ownLogo ? { logo: ownLogo } : {}), wordmark: !ownLogo,
     variant, ...(hours ? { hours } : {}),
   };

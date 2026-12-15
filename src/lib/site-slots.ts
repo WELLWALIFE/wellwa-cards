@@ -117,6 +117,7 @@ export const SLOTS: Record<string, SlotDef> = {
   "budgets.title": T("text", "Heading", "हेडिंग", 60),
   "footer.link": T("data", "Footer link", "फ़ुटर का लिंक"),
   "hero.trust": T("data", "Rating, since, open now", "रेटिंग, कब से, अभी खुला"),
+  "hero.badge": T("data", "Offer tag (Home banner → Offer tag)", "Offer tag (Home banner → Offer tag)"),
   // The card's own blocks drawn in the plain block style (page-more.tsx Block): `block.<i>.title`, `block.<i>.<k>.item`, …
   "block.title": T("text", "Heading", "हेडिंग", 60),
   "block.kicker": T("text", "Small line above the heading", "हेडिंग के ऊपर की छोटी लाइन", 40),

@@ -58,8 +58,11 @@ function badgeOf(c: SiteContent, x: AdvCtx, prefer: "since" | "rating" = "since"
 }
 
 function Kick({ c, x, className = "" }: { c: SiteContent; x: AdvCtx; className?: string }) {
-  if (!c.hm.kicker) return null;
-  return <p className={`kicker ${className}`} lang={x.lang} data-slot="hero.kicker">{x.t(c.hm.kicker)}</p>;
+  // The owner's offer tag (site.banner.badge) rides with the small line, so it follows the words wherever they sit.
+  const badge = c.hm.badge ? <span className="bn-badge" lang={x.lang} data-slot="hero.badge">{x.t(c.hm.badge)}</span> : null;
+  if (!c.hm.kicker) return badge;
+  const k = <p className={`kicker ${className}`} lang={x.lang} data-slot="hero.kicker">{x.t(c.hm.kicker)}</p>;
+  return badge ? <>{badge}{k}</> : k;
 }
 function Sub({ c, x }: { c: SiteContent; x: AdvCtx }) {
   if (!c.hm.sub) return null;
@@ -73,6 +76,7 @@ const picSlot = (c: SiteContent, src?: string) => {
   return n > 0 ? `hero.${n + 1}.inset` : "hero.inset";
 };
 function Cta({ c, x, link = false }: { c: SiteContent; x: AdvCtx; link?: boolean }) {
+  if (c.hm.noCta) return null;   // the owner took both buttons off (site.banner)
   return <CtaPair primary={c.hm.primary} secondary={c.hm.secondary} username={x.card.username} secondaryStyle={link ? "link" : "ghost"} onBook={bookOf(x)} />;
 }
 /** The headline: words rising out of a mask. `cls` carries the hero's own size. */
@@ -747,10 +751,10 @@ export function HeroSpotlight({ c, x, spec }: VariantProps) {
 
 export const HEROES_MORE_CSS = `
 /* shared by the eight newer heroes: the title scale (Hindi steps down and loosens), the figure pairs, the fill box */
-.ah-title{margin:0;font-family:var(--font-display);font-weight:var(--display-w);font-size:var(--ah-fs,clamp(2.6rem,8vw,6rem));line-height:var(--display-lh);letter-spacing:var(--display-tr);text-wrap:balance;overflow-wrap:break-word}
-.ah-title[data-len="long"]{font-size:calc(var(--ah-fs,clamp(2.6rem,8vw,6rem)) * .76);max-width:18ch}
-.site:lang(hi) .ah-title{font-size:calc(var(--ah-fs,clamp(2.6rem,8vw,6rem))*.86);line-height:1.26;letter-spacing:0;font-weight:var(--display-w-hi)}
-.site:lang(hi) .ah-title[data-len="long"]{font-size:calc(var(--ah-fs,clamp(2.6rem,8vw,6rem)) * .72)}
+.ah-title{margin:0;font-family:var(--font-display);font-weight:var(--display-w);font-size:calc(var(--ah-fs,clamp(2.6rem,8vw,6rem)) * var(--bn-fs,1));line-height:var(--display-lh);letter-spacing:var(--display-tr);text-wrap:balance;overflow-wrap:break-word}
+.ah-title[data-len="long"]{font-size:calc(var(--ah-fs,clamp(2.6rem,8vw,6rem)) * .76 * var(--bn-fs,1));max-width:18ch}
+.site:lang(hi) .ah-title{font-size:calc(var(--ah-fs,clamp(2.6rem,8vw,6rem))*.86*var(--bn-fs,1));line-height:1.26;letter-spacing:0;font-weight:var(--display-w-hi)}
+.site:lang(hi) .ah-title[data-len="long"]{font-size:calc(var(--ah-fs,clamp(2.6rem,8vw,6rem)) * .72 * var(--bn-fs,1))}
 .site .ah-fill>.hero-ph-wrap{position:absolute;inset:0}
 .ah-fill{position:relative;overflow:hidden}
 .ah-fill>.adv-photo,.ah-fill>.adv-tile{position:absolute;inset:0}
@@ -1135,7 +1139,7 @@ const HERO_STORE_CSS = `
 .ahsf::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.08) 0%,rgba(0,0,0,0) 38%,rgba(0,0,0,.62) 100%);pointer-events:none}
 .ahsf-inner{position:relative;z-index:2;display:grid;justify-items:center;gap:.9rem;text-align:center;padding-block:clamp(2.4rem,7vw,4.4rem)}
 .site[data-adv] .ahsf-kicker{color:#fff;opacity:.92;letter-spacing:.3em;font-size:11px}
-.site[data-adv] .ahsf-title{font-size:clamp(1.8rem,4.4vw,3.3rem);line-height:1.1;letter-spacing:.01em;color:#fff;max-width:22ch;text-wrap:balance}
+.site[data-adv] .ahsf-title{font-size:calc(clamp(1.8rem,4.4vw,3.3rem) * var(--bn-fs,1));line-height:1.1;letter-spacing:.01em;color:#fff;max-width:22ch;text-wrap:balance}
 .site:lang(hi) .ahsf-title{line-height:1.3}
 .ahsf-cta{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.9rem 1.6rem;margin-top:.5rem}
 .ahsf-shop{display:inline-flex;align-items:center;min-height:46px;padding:0 1.9rem;background:#fff;color:#141414;font-size:12px;letter-spacing:.2em;text-transform:uppercase;font-weight:600;text-decoration:none;border-radius:var(--r-ctl)}
@@ -1143,4 +1147,75 @@ const HERO_STORE_CSS = `
 .site:lang(hi) .ahsf-shop,.site:lang(hi) .ahsf-wa{letter-spacing:0;font-size:14px}
 `;
 
-export const HEROES_CSS = MOTION_CSS + HEROES_BASE_CSS + HEROES_MORE_CSS + HEROES_NEW_CSS + HERO_STORE_CSS;
+const BANNER_CSS = `
+/* ===== the owner's banner settings (site.banner, lib/site-banner.ts). Every rule hangs on .adv-bn[data-…], a wrapper that is drawn
+   only when a setting is stored: with nothing stored not one of these rules can match. ===== */
+.bn-badge{display:inline-flex;align-items:center;align-self:flex-start;max-width:100%;padding:.34em .9em;border-radius:999px;background:var(--accent);color:var(--on-accent,#fff);font-size:.8rem;font-weight:700;letter-spacing:.02em;line-height:1.3;box-shadow:0 6px 18px -8px rgba(0,0,0,.5)}
+.adv-bn[data-size=s]{--bn-fs:.8}
+.adv-bn[data-size=l]{--bn-fs:1.16}
+.adv-bn[data-size=s] .hero-sub{font-size:calc(var(--t-sub) * .92)}
+.adv-bn[data-size=l] .hero-sub{font-size:calc(var(--t-sub) * 1.1);max-width:40ch}
+/* height */
+.adv-bn[data-h=s] :is(.ahb,.ahsf){min-height:min(58svh,540px)}
+.adv-bn[data-h=m] :is(.ahb,.ahsf){min-height:min(76svh,700px)}
+.adv-bn[data-h=l] :is(.ahb,.ahsf){min-height:100svh}
+.adv-bn[data-h=s] .ahb-inner{padding-top:clamp(5.5rem,11vw,7rem)}
+@media (min-width:960px){.adv-bn[data-h=s] :is(.ahd,.ahl){min-height:min(58svh,540px)}.adv-bn[data-h=m] :is(.ahd,.ahl){min-height:min(76svh,700px)}.adv-bn[data-h=l] :is(.ahd,.ahl){min-height:100svh}}
+/* words across: the full photo */
+.adv-bn[data-side=center] .ahb-inner{text-align:center}
+.adv-bn[data-side=center] .ahb-top{justify-content:center}
+.adv-bn[data-side=center] .ahb-title,.adv-bn[data-side=center] .ahb .hero-sub{margin-inline:auto}
+.adv-bn[data-side=center] .ahb-say{align-items:center}
+.adv-bn[data-side=center] .ahb .hero-ctas{justify-content:center}
+.adv-bn[data-side=center] .ahb-foot{grid-template-columns:minmax(0,1fr);justify-items:center}
+.adv-bn[data-side=center] :is(.ahb-figs,.ahb-facts){justify-self:center}
+.adv-bn[data-side=center] .bn-badge{align-self:center}
+.adv-bn[data-side=right] .ahb-inner{text-align:right}
+.adv-bn[data-side=right] .ahb-top{justify-content:flex-end}
+.adv-bn[data-side=right] .ahb-title,.adv-bn[data-side=right] .ahb .hero-sub{margin-left:auto}
+.adv-bn[data-side=right] .ahb-say{align-items:flex-end}
+.adv-bn[data-side=right] .ahb .hero-ctas{justify-content:flex-end}
+.adv-bn[data-side=right] .ahb-foot{justify-items:end}
+.adv-bn[data-side=right] .ahb .bn-badge{align-self:flex-end}
+.adv-bn[data-side=right] .ahb-stamp{right:auto;left:var(--gutter)}
+@media (min-width:900px){.adv-bn[data-side=right] .ahb-foot{grid-template-columns:auto 1fr}.adv-bn[data-side=right] .ahb-say{order:2;justify-self:end}.adv-bn[data-side=right] :is(.ahb-figs,.ahb-facts){order:1;justify-self:start}}
+@media (min-width:1024px){
+.site .adv-bn[data-side=right] .ahb .hero-ph-wrap .hero-scrim::after{background:linear-gradient(to left,color-mix(in srgb,var(--hero-ink) 84%,transparent) 0%,color-mix(in srgb,var(--hero-ink) 58%,transparent) 38%,transparent 74%)}
+.site .adv-bn[data-side=center] .ahb .hero-ph-wrap .hero-scrim::after{background:none}
+}
+/* words across: the shop window */
+.adv-bn[data-side=left] .ahsf-inner{justify-items:start;text-align:left}
+.adv-bn[data-side=left] .ahsf-cta{justify-content:flex-start}
+.adv-bn[data-side=right] .ahsf-inner{justify-items:end;text-align:right}
+.adv-bn[data-side=right] .ahsf-cta{justify-content:flex-end}
+/* words across: photo one side, words the other — the two swap */
+@media (min-width:900px){.adv-bn[data-side=right] .ahs-grid{grid-template-columns:minmax(0,.88fr) minmax(0,1.12fr)}.adv-bn[data-side=right] .ahs-words{order:2}.adv-bn[data-side=right] .ahs-art{justify-self:start}}
+/* words top to bottom (a photo banner) */
+.adv-bn[data-place=top] .ahb{align-items:flex-start}
+.adv-bn[data-place=middle] .ahb{align-items:center}
+.adv-bn[data-place=top] .ahsf{align-items:start}
+.adv-bn[data-place=middle] .ahsf{align-items:center}
+.adv-bn[data-place=top] .ahsf-inner{padding-top:clamp(6rem,13vw,8.5rem)}
+.site .adv-bn[data-place=top] .ahb .hero-scrim{background:linear-gradient(to bottom,var(--scrim-bot) 0%,var(--scrim-mid) 42%,var(--scrim-top) 78%)}
+.site .adv-bn[data-place=middle] .ahb .hero-scrim{background:color-mix(in srgb,var(--hero-ink) 52%,transparent)}
+.adv-bn[data-place=top] .ahsf::after{background:linear-gradient(180deg,rgba(0,0,0,.62) 0%,rgba(0,0,0,.18) 55%,rgba(0,0,0,.3) 100%)}
+.adv-bn[data-place=middle] .ahsf::after{background:rgba(0,0,0,.42)}
+/* the veil over the photo */
+.site .adv-bn[data-shade=light] .ahb .hero-scrim{opacity:.62}
+.adv-bn[data-shade=light] .ahsf::after{opacity:.55}
+.site .adv-bn[data-shade=deep] .ahb .hero-scrim{background-color:color-mix(in srgb,var(--hero-ink) 40%,transparent)}
+.adv-bn[data-shade=deep] .ahsf::after{background-color:rgba(0,0,0,.36)}
+/* dark words over a light photo: the banner's ink and paper change places */
+.site .adv-bn[data-ink=dark] .ahb{--hero-ink:#fbfaf7;--hero-text:#15130f;--hero-muted:#4a463f;--hero-line:rgba(20,18,14,.22)}
+.site .adv-bn[data-ink=dark] .ahb .btn-primary{background:#15130f;color:#fbfaf7}
+.site .adv-bn[data-ink=dark] .ahb .btn-link{color:#15130f}
+.adv-bn[data-ink=dark] .ahsf{color:#15130f}
+.site[data-adv] .adv-bn[data-ink=dark] :is(.ahsf-kicker,.ahsf-title){color:#15130f}
+.adv-bn[data-ink=dark] .ahsf::after{background-image:linear-gradient(180deg,rgba(255,255,255,.1) 0%,rgba(255,255,255,0) 38%,rgba(255,255,255,.74) 100%)}
+.adv-bn[data-ink=dark][data-place=top] .ahsf::after{background-image:linear-gradient(180deg,rgba(255,255,255,.74) 0%,rgba(255,255,255,.18) 55%,rgba(255,255,255,.3) 100%)}
+.adv-bn[data-ink=dark][data-place=middle] .ahsf::after{background:rgba(255,255,255,.5)}
+.adv-bn[data-ink=dark][data-shade=deep] .ahsf::after{background-color:rgba(255,255,255,.36)}
+.adv-bn[data-ink=dark] .ahsf-shop{background:#15130f;color:#fff}
+.adv-bn[data-ink=dark] .ahsf-wa{color:#15130f;border-bottom-color:rgba(20,18,14,.55)}
+`;
+export const HEROES_CSS = MOTION_CSS + HEROES_BASE_CSS + HEROES_MORE_CSS + HEROES_NEW_CSS + HERO_STORE_CSS + BANNER_CSS;

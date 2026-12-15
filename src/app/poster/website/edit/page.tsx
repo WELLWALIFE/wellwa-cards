@@ -43,6 +43,9 @@ import { AdvancedEntry } from "@/components/poster/advanced-entry";
 import { homeSections, sectionLabel, trustFacts, isEmptyBlock } from "@/lib/site-home";
 import { photoSlotTarget, textSlotTarget } from "@/lib/slot-target";
 import { HeaderPanel } from "@/components/poster/header-panel";
+import { BannerPanel } from "@/components/poster/banner-panel";
+import { bannerCan, mapLinkOf } from "@/lib/site-banner";
+import { heroModel } from "@/lib/site-hero";
 import { NEW_PAGE_LINE, cleanNewPage, menuDraft, menuOps, ownPage, withNewPage, withPageOps, type NewPageKind, type PageOps } from "@/lib/site-header";
 import { chromeOf } from "@/components/site-adv/nav";
 import { draftAct, draftBarRows, draftsPatch } from "@/lib/site-drafts";
@@ -295,9 +298,9 @@ export default function WebsiteEditPage() {
   const [busy, setBusy] = useState("");
   // ONE message at a time, tagged with the control it belongs to and shown right under that control (never a line at the top of the
   // page): "save" = in the Save bar, "ref" = under Copy look, "hero" / "logo" = under that picture row, "ai" = under the AI-photo button.
-  const [note, setNote] = useState<{ k: "save" | "ref" | "hero" | "logo" | "ai"; text: string; bad: boolean } | null>(null);
-  const say = (k: "save" | "ref" | "hero" | "logo" | "ai", text: string, bad = true) => setNote({ k, text, bad });
-  const line = (k: "save" | "ref" | "hero" | "logo" | "ai", cls = "") => note?.k === k ? <p role={note.bad ? "alert" : "status"} className={`rounded-lg border px-3 py-2 text-xs font-semibold ${note.bad ? "border-danger/40 bg-danger/10 text-danger" : "border-good/40 bg-good/10 text-good"} ${cls}`}>{note.text}</p> : null;
+  const [note, setNote] = useState<{ k: "save" | "ref" | "hero" | "logo" | "ai" | "phone"; text: string; bad: boolean } | null>(null);
+  const say = (k: "save" | "ref" | "hero" | "logo" | "ai" | "phone", text: string, bad = true) => setNote({ k, text, bad });
+  const line = (k: "save" | "ref" | "hero" | "logo" | "ai" | "phone", cls = "") => note?.k === k ? <p role={note.bad ? "alert" : "status"} className={`rounded-lg border px-3 py-2 text-xs font-semibold ${note.bad ? "border-danger/40 bg-danger/10 text-danger" : "border-good/40 bg-good/10 text-good"} ${cls}`}>{note.text}</p> : null;
   const [err, setErr] = useState("");
   const [dirty, setDirty] = useState(false);
   /** ↶ ↷ on the bar: each change on this screen is a step; loading or a Save starts afresh. */
@@ -483,12 +486,14 @@ export default function WebsiteEditPage() {
       const sec = d.target.sec ?? "", rows = homeRowsRef.current;
       // (only on the Home page: another page's "About" is not the Home page's part)
       const row = viewPageRef.current || key === "header" ? undefined : (d.target.blockId ? rows.find((r) => r.blk === d.target!.blockId) : undefined) ?? (sec ? rows.find((r) => r.sec === sec && !r.blk) ?? rows.find((r) => r.sec === sec) : undefined);
-      if (row) {
+      if (row && row.id !== "hero") {
         setEmbedDirty(false); setEmbedView(null); setOpen(false); pin.current = null;
         sheetFocus.current = rowFocus(row); setSheet({ id: row.id });
         window.scrollTo({ top: 0 });
         return;
       }
+      // The home banner: its own panel, everything about it in one place (15 Dec 2026).
+      if (row?.id === "hero") { setEmbedDirty(false); setEmbedView(null); setSheet(null); setAtBlock(""); setGroup("content"); setTab("hero"); setOpen(true); window.scrollTo({ top: 0 }); return; }
       setEmbedDirty(false); setEmbedView(null); setAtBlock(p.blockId ?? ""); setGroup(TAB_GROUP[key] ?? "content"); setTab(key); setOpen(true); window.scrollTo({ top: 0 });
       // (with the block opened, so that the screen inside reporting that block does not move the window to the block's own page)
       if (wsPart) { const sy = { text: "", page: "home", wsec: ws, ...(p.blockId ? { blk: p.blockId } : {}) }; pin.current = { sync: sy, at: Date.now() }; setSync(sy); }
@@ -516,6 +521,8 @@ export default function WebsiteEditPage() {
   const setTop = (patch: { headline?: string; sub?: string }) => slideOn ? setHero({ ...patch, slides: slides0.map((sl, k) => (k === 0 ? { ...sl, ...patch } : sl)) }) : setHero(patch);
   const setHero = (patch: Partial<Hero>) => { focus({ top: true }); set({ hero: { headline: "", sub: "", ...(site.hero ?? {}), ...patch }, ...(typeof patch.imageUrl === "string" ? { bannerUrl: patch.imageUrl || undefined } : {}) }); };
   const setHome = (patch: Partial<NonNullable<Card["site"]>["home"] & object>) => set({ home: { ...(site.home ?? {}), ...patch } });
+  /** The home banner's settings (Banner panel, lib/site-banner.ts): undefined = nothing stored, the design's own banner. */
+  const setBanner = (b: NonNullable<Card["site"]>["banner"]) => { focus({ top: true }); set({ banner: b }); };
 
   const visiblePages = useMemo(() => card ? card.pages.filter((p) => !(card.site?.hidden ?? []).includes(p.slug) && (p.slug === "home" || p.blocks.some((b) => !isEmptyBlock(b)))) : [], [card]);
   const sections = useMemo(() => card ? homeSections(card, visiblePages, { all: true }) : [], [card, visiblePages]);
@@ -535,6 +542,10 @@ export default function WebsiteEditPage() {
   const lookDesign = adv ? designKey(adv.seed) : null;
   const lookParts: Record<string, readonly string[]> = lookDesign ? DESIGN_PARTS[lookDesign] : {};
   const partsDesign = !!lookDesign;
+  /** What draws the home banner: a Premium design made of sections, a whole-page design, or the simple website (lib/site-banner.ts bannerCan). */
+  const bKind = !adv ? "basic" as const : storeDesign || partsDesign ? "whole" as const : "adv" as const;
+  /** The banner as the website writes it with no banner setting stored: the small line and the two buttons the panel calls "automatic". */
+  const autoHero = useMemo(() => (card ? heroModel({ ...card, site: { ...(card.site ?? { enabled: true }), banner: undefined } }, hi ? "hi" : "en") : null), [card, hi]);
   // The Premium home page, top to bottom, as the website draws it (its design owns the order — the sections of "Text & pages" feed it but do
   // not order it; owner, 19 Nov 2026: "right side ka sequence screen jaisa nahi hai"). Only the sections that have something to show.
   // Where each design section is REALLY drawn — the first page that draws it, Home first, read with the renderer's own rule (flowParts:
@@ -1177,6 +1188,8 @@ export default function WebsiteEditPage() {
         float: site.float ?? "whatsapp",
         // The header (Header panel): sent only when it differs from what is saved; null = the design's own header again (an Undo too).
         ...(JSON.stringify(site.header ?? null) !== JSON.stringify(before?.site?.header ?? null) ? { header: site.header ?? null } : {}),
+        // The home banner's settings (Banner panel): the same rule — sent only on a difference; null = the design's own banner again.
+        ...(JSON.stringify(site.banner ?? null) !== JSON.stringify(before?.site?.banner ?? null) ? { banner: site.banner ?? null } : {}),
         // Drafted sections (Phase 7): sent only when they differ from what is saved — a card with none sends nothing, as before.
         ...draftsPatch(site.drafts, before?.site?.drafts),
         // Booking hours (Settings → Booking hours): sent only when they differ from what is saved; null = back to the default hours.
@@ -1282,15 +1295,29 @@ export default function WebsiteEditPage() {
     } catch { say("ref", hi ? "Internet नहीं है — दोबारा try करें।" : "No internet — please try again."); }
     finally { setBusy(""); }
   }
-  async function upload(file: File | null, kind: "hero" | "logo" | "head") {
+  /** A banner photo, kept wide. The editor used to send every banner as a "logo" (600 px at most), which looked blurred on a full-width
+   *  banner (found while building the Banner panel, 15 Dec 2026). A PNG keeps its see-through parts; anything else becomes a JPEG. */
+  async function bannerUpload(file: File): Promise<string | null> {
+    return /png$/i.test(file.type)
+      ? uploadImage(await compressToFile(file, "banner.png", 1400, 0.9, "png"), "product")
+      : uploadImage(await compressToFile(file, "banner.jpg", 1600, 0.9, "jpeg"), "wide");
+  }
+  /** The photo's width in pixels, 0 when the browser cannot read it. */
+  async function widthOf(file: File): Promise<number> {
+    try { const b = await createImageBitmap(file); const w = b.width; b.close(); return w; } catch { return 0; }
+  }
+  const SMALL = (w: number) => (hi ? `यह photo छोटी है (${w} px चौड़ी) — बड़े banner पर धुँधली दिख सकती है। 1600 px या ज़्यादा चौड़ी photo सबसे अच्छी।` : `This photo is small (${w} px wide) — it may look blurred on a big banner. 1600 px or wider is best.`);
+  async function upload(file: File | null, kind: "hero" | "logo" | "head" | "phone") {
     if (!file) return; setBusy(kind); setNote(null);
     const failed = hi ? "Photo upload नहीं हुई। दोबारा try करें।" : "Could not upload the photo. Please try again.";
+    const at = kind === "head" ? "save" : kind;
     try {
-      const wide = kind !== "logo";
-      const u = await uploadImage(await compressToFile(file, `${kind}.png`, wide ? 1400 : 800, wide ? 0.9 : 1, "png"), "logo");
-      if (!u) { say(kind === "head" ? "save" : kind, failed); return; }
-      if (kind === "hero") setHero({ imageUrl: u }); else if (kind === "head") setHead(curSlug, { photo: u, noPhoto: false }); else set({ logoUrl: u });
-    } catch { say(kind === "head" ? "save" : kind, failed); }
+      const w = kind === "logo" ? 0 : await widthOf(file);
+      const u = kind === "logo" ? await uploadImage(await compressToFile(file, "logo.png", 800, 1, "png"), "logo") : await bannerUpload(file);
+      if (!u) { say(at, failed); return; }
+      if (kind === "hero") setHero({ imageUrl: u }); else if (kind === "head") setHead(curSlug, { photo: u, noPhoto: false }); else if (kind === "phone") setBanner({ ...(site.banner ?? {}), phone: u }); else set({ logoUrl: u });
+      if (w > 0 && w < (kind === "phone" ? 700 : 1000)) say(at, SMALL(w), false);
+    } catch { say(at, failed); }
     finally { setBusy(""); }
   }
   /** "Replace" beside a banner's "which part to keep" (owner, 15 Dec 2026: "left/right kar sakte hain, par replace ke liye doosri jagah
@@ -1299,11 +1326,13 @@ export default function WebsiteEditPage() {
     if (!file) return; setBusy("hero"); setNote(null);
     const failed = hi ? "Photo upload नहीं हुई। दोबारा try करें।" : "Could not upload the photo. Please try again.";
     try {
-      const u = await uploadImage(await compressToFile(file, "hero.png", 1400, 0.9, "png"), "logo");
+      const w = await widthOf(file);
+      const u = await bannerUpload(file);
       if (!u) { say("hero", failed); return; }
       const h = site.hero ?? { headline: "", sub: "" };
       if (i >= 0) setHero({ slides: (h.slides ?? []).map((x, j) => (j !== i ? x : { ...x, imageUrl: u, focus: undefined, focusOwn: undefined })) });
       else setHero({ imageUrl: u });
+      if (w > 0 && w < 1000) say("hero", SMALL(w), false);
     } catch { say("hero", failed); }
     finally { setBusy(""); }
   }
@@ -1795,11 +1824,11 @@ export default function WebsiteEditPage() {
           <div className={BOX}>
             <EdRow Icon={Menu} title={LABEL.header[0]} sub={LABEL.header[1]} onClick={() => openPart("header")} />
             {homeRows.map((r, i) => (
-              <EdRow key={r.id} Icon={ROW_ICON[r.ic ?? ""] ?? FileText} title={r.name} sub={r.kind && !r.name.toLowerCase().startsWith((r.kind.split(" · ")[0] ?? "").toLowerCase()) ? r.kind : r.kind?.includes(" · ") ? r.kind : undefined} onClick={() => sheetGo(i)}>
+              <EdRow key={r.id} Icon={ROW_ICON[r.ic ?? ""] ?? FileText} title={r.name} sub={r.kind && !r.name.toLowerCase().startsWith((r.kind.split(" · ")[0] ?? "").toLowerCase()) ? r.kind : r.kind?.includes(" · ") ? r.kind : undefined} onClick={() => (r.id === "hero" ? openPart("hero") : sheetGo(i))}>
                 {r.blk
                   ? <button type="button" aria-label="Hide this section" title="Shown on the website — tap to hide" onClick={() => hideHomeBlock(r.blk!, true)} className={IB}><Eye className="h-4 w-4" /></button>
                   : <span className="w-8 shrink-0" aria-hidden />}
-                <button type="button" aria-label="Edit" title="Edit text, photo, design and position" onClick={() => sheetGo(i)} className={IB}><Pencil className="h-4 w-4" /></button>
+                <button type="button" aria-label="Edit" title="Edit text, photo, design and position" onClick={() => (r.id === "hero" ? openPart("hero") : sheetGo(i))} className={IB}><Pencil className="h-4 w-4" /></button>
               </EdRow>
             ))}
           </div>
@@ -2058,21 +2087,23 @@ export default function WebsiteEditPage() {
         </section>
       )}
 
-      {tab === "hero" && (
-        <section className="space-y-2.5 rounded-2xl border border-border bg-surface p-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.06),0_12px_28px_-10px_rgba(16,24,40,0.18)]">
-          <BannerKeep hi={hi} card={card} onKeep={keepBanner} onReplace={replaceBanner} replacing={busy === "hero"} onPhotos={() => openPart("photos")} />
-          {/* One heading, its own boxes under it; one opens at a time (owner, 19 Nov 2026: "jo heading hai uski editing usi ke andar ho"). */}
-          <Fold title={hi ? "बड़ी line और उसके नीचे के शब्द" : "Big line and the words under it"} open={foldIs("hero:0", true)} onToggle={() => foldTap("hero:0", true)}>
-          {slideOn && <p className="rounded-lg bg-brand-soft px-3 py-2 text-[12px] leading-snug text-ink">{hi ? "आपकी website पर बदलते banner चल रहे हैं — यह line पहले banner पर आती है। बाकी banner की lines नीचे “बदलते banner” में।" : "Your website shows sliding banners — this line is on the first banner. The other banners' lines are under “Sliding banners” below."}</p>}
-          <label className="block"><span className="text-xs font-semibold text-muted">{hi ? "सबसे ऊपर की बड़ी लाइन" : "Big line at the top"}</span><input value={slideOn ? slides0[0].headline : site.hero?.headline ?? ""} onChange={(e) => setTop({ headline: e.target.value })} placeholder={s.defaults.headline} maxLength={90} className={field} /></label>
-          <label className="block"><span className="text-xs font-semibold text-muted">{hi ? "बड़ी लाइन के नीचे 1–2 लाइन" : "One or two lines under the big line"}</span><textarea value={slideOn ? slides0[0].sub ?? "" : site.hero?.sub ?? ""} onChange={(e) => setTop({ sub: e.target.value })} placeholder={s.defaults.sub} rows={2} maxLength={240} className={field} /></label>
-          <label className="block"><span className="text-xs font-semibold text-muted">{hi ? "WhatsApp बटन का टेक्स्ट" : "Words on the WhatsApp button"}</span><input value={site.hero?.ctaLabel ?? ""} onChange={(e) => setHero({ ctaLabel: e.target.value })} placeholder="WhatsApp" maxLength={30} className={field} /></label>
-          <label className="flex items-center justify-between rounded-lg bg-surface2 px-3 py-2.5"><span className="text-sm font-medium">{hi ? "बड़ी लाइन के नीचे मेरी फ़ोटो + नाम" : "My photo + name under the big line"}</span><input type="checkbox" className="h-5 w-5" checked={!site.hideProfile} onChange={(e) => set({ hideProfile: !e.target.checked })} /></label>
-          </Fold>
-          <Fold title={hi ? "बदलते banner (2–3, अपने-आप बदलते हैं)" : "Sliding banners (2–3 that change by themselves)"} open={foldIs("hero:1", false)} onToggle={() => foldTap("hero:1", false)}>
-          <SlidesEditor hi={hi} card={card} images={s.images} slides={site.hero?.slides ?? []} onChange={(slides) => setHero({ slides })} cardId={s.cardId} />
-          </Fold>
-          <Fold title={hi ? "ऊपर की picture" : "Picture at the top"} open={foldIs("hero:2", false)} onToggle={() => foldTap("hero:2", false)}>
+      {/* The Banner panel: everything about the home banner in one place. What the design cannot draw is not offered (bannerCan). */}
+      {tab === "hero" && autoHero && (
+          <BannerPanel hi={hi} banner={site.banner} onChange={setBanner} can={bannerCan(bKind, String(adv?.hero ?? ""))} kind={bKind} unsaved={dirty}
+            headline={slideOn ? slides0[0].headline : site.hero?.headline ?? ""} sub={slideOn ? slides0[0].sub ?? "" : site.hero?.sub ?? ""}
+            headlineHint={s.defaults.headline} subHint={s.defaults.sub} onWords={setTop} slideOn={slideOn} slidesCount={slides0.filter((sl) => sl && sl.headline).length}
+            autoKicker={autoHero.kicker} autoBtns={{ primary: autoHero.primary.label, ...(autoHero.secondary ? { secondary: autoHero.secondary.label } : {}) }}
+            pages={menuPagesOf(card).filter((x) => !x.state).map((x) => ({ id: x.id, label: x.label }))}
+            hasWa={card.links.some((l) => l.type === "whatsapp" && !!l.value)} hasPhone={card.links.some((l) => l.type === "phone" && !!l.value)} hasMap={!!mapLinkOf(card)} onNumbers={() => openPart("you")}
+            stats={site.home?.stats} autoStats={autoFacts} onStats={(st) => setHome({ stats: st })}
+            phoneView={phoneView} onPhoneView={setPhoneView} onPhonePhoto={(file) => void upload(file, "phone")} phoneBusy={busy === "phone"} phoneNote={line("phone", "mt-2")}
+            designSlot={bKind === "adv"
+              // eslint-disable-next-line react-hooks/refs -- the pick runs on the tap, never while drawing
+              ? <div><p className="text-xs font-semibold text-muted">{hi ? "Banner का design" : "Banner design"}</p><p className="mb-2 text-[12px] text-muted">{hi ? "कोई design दबाएँ — preview तुरंत बदलता है। “Cinematic cover” = photo पूरी चौड़ाई में।" : "Tap a design — the preview changes at once."}</p>{layoutPicker("hero", String(adv?.hero ?? ""), (id) => sheetLayout("hero", id))}</div>
+              : <button type="button" onClick={() => { openPart("look"); if (bKind === "whole") setLookMode("sections"); }} className="flex w-full items-center justify-between gap-2 rounded-xl border border-border px-3 py-2.5 text-left text-sm font-semibold">{hi ? "Banner का design बदलना है? “Design” खोलें" : "Want another banner design? Open “Design”"}<span className="text-brand-ink">→</span></button>}
+            wordsSlot={<label className="flex items-center justify-between rounded-lg bg-surface2 px-3 py-2.5"><span className="text-sm font-medium">{hi ? "बड़ी लाइन के नीचे मेरी फ़ोटो + नाम" : "My photo + name under the big line"}</span><input type="checkbox" className="h-5 w-5" checked={!site.hideProfile} onChange={(e) => set({ hideProfile: !e.target.checked })} /></label>}
+            photoSlot={<>
+              <BannerKeep hi={hi} card={card} onKeep={keepBanner} onReplace={replaceBanner} replacing={busy === "hero"} onPhotos={() => openPart("photos")} />
           <div>
             <p className="text-xs font-semibold text-muted mb-1.5">{hi ? "ऊपर की इमेज (प्रोडक्ट या लोगो)" : "Picture at the top (a product or your logo)"}</p>
             <div className="flex flex-wrap gap-2">
@@ -2088,20 +2119,9 @@ export default function WebsiteEditPage() {
             {line("ai", "mt-2")}
             <p className="text-[11px] text-muted mt-1">{hi ? "कुछ न चुनें तो पहले product की photo लग जाती है। अपनी खुद की फ़ोटो यहाँ न लगाएँ।" : "If you choose nothing, your first product photo is used. Do not put a photo of your own face here."}</p>
           </div>
-          </Fold>
-          <Fold title={hi ? "Website का logo" : "Website logo"} open={foldIs("hero:3", false)} onToggle={() => foldTap("hero:3", false)}>
-          <div>
-            <p className="text-xs font-semibold text-muted mb-1.5">{hi ? "वेबसाइट लोगो (ऊपर और नीचे दिखेगा)" : "Website logo (shown at the top and bottom)"}</p>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={() => { focus({ top: true }); set({ logoUrl: "" }); }} className={`h-16 w-16 rounded-xl border-2 grid place-items-center text-[11px] ${!site.logoUrl ? "border-brand bg-brand-soft" : "border-border"}`}>{hi ? "कार्ड फ़ोटो" : "card photo"}</button>
-              {s.images.filter((im) => im.label === "Logo").map((im) => <button key={im.url} type="button" onClick={() => { focus({ top: true }); set({ logoUrl: im.url }); }} className={`h-16 w-16 rounded-xl border-2 overflow-hidden bg-white ${site.logoUrl === im.url ? "border-brand" : "border-border"}`}><Thumb src={im.url} alt="Logo" /></button>)}
-              {site.logoUrl && !s.images.some((im) => im.url === site.logoUrl) && <span className="h-16 w-16 rounded-xl border-2 border-brand overflow-hidden bg-white"><Thumb src={site.logoUrl} alt="" /></span>}
-              <label className="h-16 w-16 rounded-xl border-2 border-dashed border-border grid place-items-center text-[11px] cursor-pointer">{busy === "logo" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : (hi ? "+ जोड़ें" : "+ Add")}<input type="file" accept="image/*" className="hidden" onChange={(e) => upload(e.target.files?.[0] ?? null, "logo")} /></label>
-            </div>
-            {line("logo", "mt-2")}
-          </div>
-          </Fold>
-          <Fold title={hi ? "गोल बटन (WhatsApp / Call)" : "Round button (WhatsApp / Call)"} open={foldIs("hero:4", false)} onToggle={() => foldTap("hero:4", false)}>
+            </>}
+            slidesSlot={<SlidesEditor hi={hi} card={card} images={s.images} slides={site.hero?.slides ?? []} onChange={(slides) => setHero({ slides })} cardId={s.cardId} />}
+            buttonsSlot={<div className="rounded-xl border border-border p-3">
           <div>
             <p className="text-sm font-semibold">{hi ? "गोल बटन (वेबसाइट पर)" : "Round button on the website"}</p>
             <div className="mt-1.5 flex flex-wrap gap-2">
@@ -2109,9 +2129,9 @@ export default function WebsiteEditPage() {
             </div>
             <p className="text-[11px] text-muted">{hi ? "कंप्यूटर पर यह गोल बटन नीचे-बाएँ रहता है। फ़ोन पर नीचे Call · WhatsApp · Directions की पट्टी हमेशा रहती है।" : "On a computer the round button sits at the bottom left. On a phone, a Call · WhatsApp · Directions bar is always at the bottom."}</p>
           </div>
-          </Fold>
-          <button type="button" onClick={() => openPart("offer")} className="flex w-full items-center justify-between gap-2 rounded-xl border border-border px-3 py-2.5 text-left text-sm font-semibold">📣 {hi ? "Offer की पट्टी या pop-up लगाना है? “Offer / pop-up” खोलें" : "Want an offer bar or a pop-up? Open “Offer / pop-up”"}<span className="text-brand-ink">→</span></button>
-        </section>
+            </div>}
+            offerSlot={<button type="button" onClick={() => openPart("offer")} className="flex w-full items-center justify-between gap-2 rounded-xl border border-border px-3 py-2.5 text-left text-sm font-semibold">📣 {hi ? "Offer की पट्टी या pop-up लगाना है? “Offer / pop-up” खोलें" : "Want an offer bar or a pop-up? Open “Offer / pop-up”"}<span className="text-brand-ink">→</span></button>}
+          />
       )}
 
       {tab === "home" && (
@@ -2273,6 +2293,8 @@ function SlidesEditor({ hi, card, images, slides, onChange, cardId }: { hi: bool
         <div key={i} className="space-y-1.5 rounded-lg border border-border bg-surface p-2">
           <div className="flex items-center gap-2"><span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-ai text-[10px] font-bold text-white">{i + 1}</span>
             <input value={sl.headline} onChange={(e) => setOne(i, { headline: e.target.value.slice(0, 90) })} placeholder={T("Big line", "बड़ी लाइन")} className={`${field} mt-0`} />
+            <button type="button" disabled={i === 0} aria-label={T("Move up", "ऊपर करें")} title={T("Move up", "ऊपर करें")} onClick={() => onChange(slides.map((x, j) => (j === i - 1 ? slides[i] : j === i ? slides[i - 1] : x)))} className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-border disabled:opacity-30"><ChevronUp className="h-4 w-4" /></button>
+            <button type="button" disabled={i === slides.length - 1} aria-label={T("Move down", "नीचे करें")} title={T("Move down", "नीचे करें")} onClick={() => onChange(slides.map((x, j) => (j === i + 1 ? slides[i] : j === i ? slides[i + 1] : x)))} className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-border disabled:opacity-30"><ChevronDown className="h-4 w-4" /></button>
             <button type="button" onClick={() => onChange(slides.filter((_, j) => j !== i))} className="shrink-0 text-xs text-muted underline">{T("Remove", "हटाएँ")}</button></div>
           <input value={sl.sub ?? ""} onChange={(e) => setOne(i, { sub: e.target.value.slice(0, 240) })} placeholder={T("Small line (optional)", "छोटी लाइन (optional)")} className={`${field} mt-0`} />
           {photos.length > 0 && (

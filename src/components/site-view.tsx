@@ -879,7 +879,7 @@ function ClassicHero({ hm, layout, lang, hi, t, username, onBook, mosaic, portra
       <Display lang={lang}>{t(hm.headline)}</Display>
       <Sub lang={lang}>{t(hm.sub)}</Sub>
       <TrustRow trust={hm.trust} hours={hm.hours} hi={hi} />
-      <CtaPair primary={hm.primary} secondary={hm.secondary} username={username} secondaryStyle={dark ? "link" : "ghost"} onBook={onBook} />
+      {!hm.noCta && <CtaPair primary={hm.primary} secondary={hm.secondary} username={username} secondaryStyle={dark ? "link" : "ghost"} onBook={onBook} />}
     </div>
   );
   if (dark) {

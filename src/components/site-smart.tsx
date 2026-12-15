@@ -134,9 +134,11 @@ export function TrustRow({ trust, hours, hi, className = "" }: { trust: HeroMode
 export function CtaPair({ primary, secondary, username, secondaryStyle = "ghost", onBook, className = "" }: {
   primary: HeroModel["primary"]; secondary?: HeroModel["secondary"]; username: string; secondaryStyle?: "ghost" | "link"; onBook?: (slug: string) => void; className?: string;
 }) {
-  const icon = (kind: "whatsapp" | "call" | "book"): IconName => (kind === "whatsapp" ? "whatsapp" : kind === "call" ? "phone" : "calendar");
+  const icon = (kind: HeroModel["primary"]["kind"]): IconName => (kind === "whatsapp" ? "whatsapp" : kind === "call" ? "phone" : kind === "map" ? "directions" : kind === "link" ? "arrow-up-right" : "calendar");
   const book = (href: string) => (e: React.MouseEvent) => { if (onBook && href.startsWith("#")) { e.preventDefault(); onBook(href.slice(1)); } };
-  const ext = primary.kind === "whatsapp" ? { target: "_blank", rel: "noreferrer" } : {};
+  const ext = primary.kind === "whatsapp" || primary.kind === "map" || primary.kind === "link" ? { target: "_blank", rel: "noreferrer" } : {};
+  // The second button opens a new tab only for the kinds the owner's Banner panel can put there (it never did before: call / book).
+  const ext2 = secondary && (secondary.kind === "whatsapp" || secondary.kind === "map" || secondary.kind === "link") ? { target: "_blank", rel: "noreferrer" } : {};
   return (
     <div className={`hero-ctas ${className}`}>
       <a href={primary.href} {...ext} data-kind={primary.kind} data-slot="hero.cta" className="btn-primary hero-cta"
@@ -144,7 +146,7 @@ export function CtaPair({ primary, secondary, username, secondaryStyle = "ghost"
         <Icon name={icon(primary.kind)} /> <span>{primary.label}</span>
       </a>
       {secondary && (
-        <a href={secondary.href} data-kind={secondary.kind} data-slot="hero.cta2" className={secondaryStyle === "link" ? "btn-link hero-cta" : "btn-ghost hero-cta"}
+        <a href={secondary.href} {...ext2} data-kind={secondary.kind} data-slot="hero.cta2" className={secondaryStyle === "link" ? "btn-link hero-cta" : "btn-ghost hero-cta"}
           onClick={(e) => { trackClick(username, `site-hero-${secondary.kind}`); book(secondary.href)(e); }}>
           {secondaryStyle === "ghost" && <Icon name={icon(secondary.kind)} />} <span>{secondary.label}</span>
           {secondaryStyle === "link" && <Icon name="arrow-right" />}
@@ -233,9 +235,11 @@ export function HeroPhoto({ photo, clip, clipOn = "always", crop = "cover", prio
   const kb = kenBurns && !still && !clip && !photo?.bright;
   return (
     <div className={`hero-ph-wrap hero-ph-in ${className}`} data-slot={slot} style={lqip ? { backgroundImage: `url(${lqip})` } : undefined}
-      data-bright={photo?.bright ? "" : undefined} data-stock={photo?.src.startsWith("/api/stock/banners/") ? "" : undefined} data-bar={photo && /^\/api\/stock\/banners\/(restaurant|student|kirana)\.jpg/.test(photo.src) ? "" : undefined} data-top={photo ? /^\/api\/stock\/banners\/(gym|realestate|ca|event)\.jpg/.exec(photo.src)?.[1] : undefined} data-side={side} data-clip={clip ? clipOn : undefined}>
+      data-m={photo?.phone ? "" : undefined} data-bright={photo?.bright ? "" : undefined} data-stock={photo?.src.startsWith("/api/stock/banners/") ? "" : undefined} data-bar={photo && /^\/api\/stock\/banners\/(restaurant|student|kirana)\.jpg/.test(photo.src) ? "" : undefined} data-top={photo ? /^\/api\/stock\/banners\/(gym|realestate|ca|event)\.jpg/.exec(photo.src)?.[1] : undefined} data-side={side} data-clip={clip ? clipOn : undefined}>
       {photo && <Pic src={photo.src} alt={alt} className={`hero-ph ${kb ? "hero-kb" : ""}`} style={{ objectPosition: photo.focus }}
         priority={priority} eager={!lazy && !priority} sizes={sizes ?? heroSizes(crop)} aria-hidden={alt ? undefined : true} />}
+      {/* The owner's own photo for phones (site.banner.phone): shown under 700 px in place of the wide one. */}
+      {photo?.phone && <Pic src={photo.phone} alt={alt} className="hero-ph hero-ph-m" style={{ objectPosition: "50% 50%" }} eager={!lazy} sizes="100vw" aria-hidden={alt ? undefined : true} />}
       {clip && <HeroClip url={clip.url} poster={clip.poster} />}
       {scrim && <div aria-hidden="true" className="hero-scrim" />}
       {grain && <i aria-hidden="true" className="hero-grain" />}
@@ -356,6 +360,8 @@ export const HERO_CSS = `
 .site .hero-clip{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:var(--focus,50% 35%);display:none;transition:opacity 1.2s linear}
 .site .hero-ph-wrap[data-clip=always] .hero-clip{display:block}
 .site .hero-ph-wrap[data-bright] .hero-ph{filter:saturate(.92)}
+.site .hero-ph-wrap .hero-ph-m{display:none}
+@media (max-width:700px){.site .hero-ph-wrap[data-m] .hero-ph:not(.hero-ph-m){display:none}.site .hero-ph-wrap[data-m] .hero-ph-m{display:block}}
 .site .hero-ph-wrap[data-bright] .hero-scrim{--scrim-bot:color-mix(in srgb,var(--hero-ink) 90%,transparent)}
 /* The trade banners carry a pale fade along the top and the left third (made for the poster look). On a full-bleed cover the top 15% is cropped off by a
    slight zoom from the bottom (the individual scale property, so the settle animation's transform is untouched) and, on a desktop, a deeper shade takes the left. */

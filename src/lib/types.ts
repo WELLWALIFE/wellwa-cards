@@ -400,6 +400,8 @@ export interface Card {
     float?: "whatsapp" | "call" | "none";
     /** The header as the owner set it in the editor (lib/site-header.ts): layout, menu order / names / dropdowns, button. Unset = as before. */
     header?: import("./site-header").SiteHeader;
+    /** The home banner as the owner set it in the editor (lib/site-banner.ts): where the words sit, their size, the two buttons, the offer tag… Unset = as before. */
+    banner?: import("./site-banner").SiteBanner;
     /** The ADVANCED website (the Rs 5,999 segment, src/lib/site-advanced.ts): a per-business layout spec. When present and
      *  valid the public site draws it (src/components/site-adv) instead of a blueprint; the basic design stays stored. */
     advanced?: AdvancedSpec;

@@ -14,6 +14,7 @@ import { TodayRate } from "@/components/jewellery/today-rate";
 import { Fragment, createElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { firstSentence } from "@/lib/first-sentence";
 import { HeroSlides } from "@/components/site-adv/hero-slides";
+import { bannerAttrs, bannerCan, bannerOf, slideMs } from "@/lib/site-banner";
 import { Megaphone, X } from "lucide-react";
 import type { Card } from "@/lib/types";
 import { galleryVideos } from "@/lib/youtube";
@@ -221,8 +222,14 @@ export function AdvancedSite({ card, spec: rawSpec, qr, brand, shareUrl, free = 
   // four services showed four tiles with one letter each (review of a mobile shop, 24 Nov 2026). It takes the layout of words that is
   // nearest in spirit, so two designs still draw the same list differently.
   const wordsFor = (cc: SiteContent, id: string) => (cc.offerings && cc.offerings.items.length > 0 && cc.offerings.items.every((o) => !o.images[0]) ? NO_PHOTO_LAYOUT[id] ?? id : id);
+  // The owner's banner settings (site.banner, lib/site-banner.ts): a wrapper with data-… that the banner's CSS reads. Nothing stored (or
+  // nothing this design can draw) = no wrapper at all, the page exactly as before.
+  const bn = bannerOf(card);
+  const bnAttrs = bannerAttrs(bn, bannerCan("adv", variantOf(spec, "hero")));
+  const inBanner = (el: ReturnType<typeof createElement>) => (bnAttrs ? createElement("div", { className: "adv-bn", ...bnAttrs }, el) : el);
   const slotWith = (k: SectionKey, index: number, cc: SiteContent) => k === "hero" && slides.length >= 2
-    ? createElement(HeroSlides, { c: cc, spec, x, index, slides, Hero: variantComponent(k, variantOf(spec, k)) as ComponentType<VariantProps> })
+    ? inBanner(createElement(HeroSlides, { c: cc, spec, x, index, slides, Hero: variantComponent(k, variantOf(spec, k)) as ComponentType<VariantProps>, ...(bn?.speed !== undefined ? { every: slideMs(bn, 5500) } : {}) }))
+    : k === "hero" ? inBanner(createElement(variantComponent(k, variantOf(spec, k)), { c: cc, spec, x, index }))
     : k === "gallery" && framesOf(cc, x).length < 3
       ? createElement(GallerySmall, { c: cc, spec, x, index })
       : createElement(variantComponent(k, k === "services" ? wordsFor(cc, variantOf(spec, k)) : variantOf(spec, k)), { c: cc, spec, x, index });

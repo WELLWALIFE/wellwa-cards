@@ -18,25 +18,25 @@ const CHIP_TOPS = new Set(["glass-card", "storefront"]);
 /** The content one banner shows: its words, and its picture when it has one (else the hero's own). */
 function contentFor(c: SiteContent, s: HeroSlide): SiteContent {
   const photo = s.imageUrl
-    ? { src: s.imageUrl, focus: s.focus || "50% 50%", bright: false, dark: true, ...(c.hm.photo && c.hm.photo.src === s.imageUrl ? { focus: s.focusOwn && s.focus ? s.focus : c.hm.photo.focus, lqip: c.hm.photo.lqip, bright: c.hm.photo.bright, dark: c.hm.photo.dark } : {}) }
+    ? { src: s.imageUrl, focus: s.focus || "50% 50%", bright: false, dark: true, ...(c.hm.photo && c.hm.photo.src === s.imageUrl ? { focus: s.focusOwn && s.focus ? s.focus : c.hm.photo.focus, lqip: c.hm.photo.lqip, bright: c.hm.photo.bright, dark: c.hm.photo.dark, ...(c.hm.photo.phone ? { phone: c.hm.photo.phone } : {}) } : {}) }
     : c.hm.photo;
   return { ...c, hm: { ...c.hm, headline: s.headline || c.hm.headline, sub: s.sub ?? c.hm.sub, ...(photo ? { photo } : {}), ...(s.imageUrl ? { clip: undefined } : {}) } };
 }
 
-export function HeroSlides({ Hero, slides, ...p }: VariantProps & { Hero: ComponentType<VariantProps>; slides: HeroSlide[] }) {
+export function HeroSlides({ Hero, slides, every = EVERY_MS, ...p }: VariantProps & { Hero: ComponentType<VariantProps>; slides: HeroSlide[]; /** Milliseconds on each banner (the owner's, site.banner.speed); 0 = they change only when tapped. */ every?: number }) {
   const [at, setAt] = useState(0);
   const [hold, setHold] = useState(false);
   const n = slides.length;
   useEffect(() => {
-    if (hold || n < 2) return;
+    if (hold || n < 2 || every <= 0) return;
     let reduce = false;
     try { reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { /* old browser */ }
     // The banners turn on every design (owner, 21 Nov 2026: "1 per hi ruka hua hai"): a design without motion still has three banners to
     // show. Only a visitor who asks for less motion keeps the first one.
     if (reduce) return;
-    const t = setInterval(() => setAt((i) => (i + 1) % n), EVERY_MS);
+    const t = setInterval(() => setAt((i) => (i + 1) % n), every);
     return () => clearInterval(t);
-  }, [hold, n]);
+  }, [hold, n, every]);
   return (
     // One column exactly as wide as the page (minmax(0, 1fr)): an auto column grew to a wide hero's content and pushed its words and
     // picture far off the right edge, so the top looked empty (found on a new design, 25 Oct 2026). Held only while the keyboard is

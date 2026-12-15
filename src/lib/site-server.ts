@@ -405,6 +405,8 @@ export type SitePatch = {
   homeBlocks?: string[];
   /** The header as set in the editor, already cleaned (lib/site-header.ts cleanHeader); null takes it off (the design's own header again). */
   header?: import("./site-header").SiteHeader | null;
+  /** The home banner's settings, already cleaned (lib/site-banner.ts cleanBanner); null takes them off (the design's own banner again). */
+  banner?: import("./site-banner").SiteBanner | null;
   /** A page made from the Header panel (lib/site-header.ts cleanNewPage): added at the end with its first line. */
   addPages?: import("./site-header").NewPage[];
   /** Pages renamed or removed from the Header panel (kept at once, like a new page). */
@@ -492,6 +494,7 @@ export async function patchSite(userId: string, patch: SitePatch, cardId?: strin
     ...(patch.bar === null ? { bar: undefined } : patch.bar ? { bar: patch.bar } : {}),
     ...(patch.float ? { float: patch.float } : {}),
     ...(patch.header !== undefined ? { header: patch.header ?? undefined } : {}),
+    ...(patch.banner !== undefined ? { banner: patch.banner ?? undefined } : {}),
   };
   // Drafted sections: only when the editor sent them, and only what passes the recipe rules; none left = no `drafts` key at all.
   if (patch.drafts) {
