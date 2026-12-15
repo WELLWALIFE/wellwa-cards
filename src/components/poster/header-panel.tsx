@@ -10,7 +10,7 @@
 // once, and say so: a new page, and the announcement line (its own box, components/poster/notice-box.tsx).
 // The rules live in lib/site-header.ts (menuDraft / menuOps); this file only draws them.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, ChevronDown, Eye, EyeOff, HelpCircle, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, CornerDownRight, Eye, EyeOff, HelpCircle, Plus } from "lucide-react";
 import { HEADER_LAYOUTS, HEADER_LIMITS, menuDraft, menuOps, type HeaderCtaKind, type HeaderLayout, type HeaderMenuItem, type SiteHeader } from "@/lib/site-header";
 
 /** A page of the website as the panel lists it. `state`: why the website does not show it right now — "hidden" (switched off in
@@ -22,7 +22,7 @@ export type HeaderPanelProps = {
   onChange: (next: SiteHeader | undefined) => void;
   /** The website's pages other than home, in their own order (CardPage.id and the name shown today). */
   pages: PanelPage[];
-  /** The design draws dropdowns (every Premium design does; the basic website's header lists its pages flat). */
+  /** The design draws pages under a page as a dropdown (every Premium design does; the basic website's header lists them flat). */
   dropdowns: boolean;
   /** The design's header shows a logo picture (one store design writes the name only). */
   logoShown: boolean;
@@ -46,8 +46,8 @@ export type HeaderPanelProps = {
   stripText: string;
   /** Business info → numbers / address, for the one thing this panel cannot hold: the business's own phone and address. */
   onNumbers: () => void;
-  /** A new page, kept at once; `groupId` puts it in that dropdown. Resolves to what went wrong, or "". */
-  onAddPage: (label: string, groupId: string) => Promise<string>;
+  /** A new page, kept at once; `under` puts it under that page in the menu. Resolves to what went wrong, or "". */
+  onAddPage: (label: string, under: string) => Promise<string>;
   /** Open a page's own words and photos. */
   onEditPage: (id: string) => void;
   /** Switch a page hidden from the whole website back on. */
@@ -116,7 +116,7 @@ export function HeaderPanel(p: HeaderPanelProps) {
   const steps = [
     ...(full ? [{ k: "design", name: T("Design", "Design"), sub: T("How the header looks", "Header कैसा दिखे") }] : []),
     { k: "logo", name: T("Logo & name", "Logo और नाम"), sub: T("What stands first in the header", "Header में सबसे पहले क्या दिखे") },
-    { k: "menu", name: p.dropdowns ? T("Menu, pages & dropdowns", "Menu, pages और dropdown") : T("Menu & pages", "Menu और pages"), sub: T("Add a page, change the order and the names", "Page जोड़ें, क्रम और नाम बदलें") },
+    { k: "menu", name: T("Menu & pages", "Menu और pages"), sub: T("Add a page, change the order and the names", "Page जोड़ें, क्रम और नाम बदलें") },
     { k: "line", name: T("Announcement line", "सूचना की लाइन"), sub: T("One line of news or an offer at the top", "ऊपर offer या ख़बर की एक लाइन") },
     ...(full ? [{ k: "button", name: T("Button", "बटन"), sub: T("The button at the right of the header", "Header के दाएँ का बटन") }] : []),
   ];
@@ -149,26 +149,52 @@ export function HeaderPanel(p: HeaderPanelProps) {
   const menu = (m: HeaderMenuItem[]) => put({ menu: m });
   const pageOf = (id: string) => pages.find((x) => x.id === id);
   const nameOf = (id: string) => pageOf(id)?.label ?? id;
-  const groups = draft.filter((it): it is Extract<HeaderMenuItem, { group: string }> => "group" in it);
   const livePages = pages.filter((x) => !x.state);
 
-  // ---- a new page, made right here ----
-  const [adding, setAdding] = useState(false);
+  // ---- a new page, made right here: as a line of its own (`at` "top") or under a page (`at` = that page) ----
+  const [at2, setAt2] = useState("");
   const [newName, setNewName] = useState("");
-  const [newIn, setNewIn] = useState("");
+  const [pick, setPick] = useState("");
   const [addBusy, setAddBusy] = useState(false);
   const [addErr, setAddErr] = useState("");
   const [added, setAdded] = useState("");
+  const openAdd = (where: string) => { setAt2(where); setNewName(""); setPick(""); setAddErr(""); setAdded(""); };
   const addPage = async () => {
+    const under = at2 === "top" ? "" : at2;
+    if (under && pick) { menu(menuOps.under(draft, pick, under)); setAt2(""); return; }
     const label = newName.replace(/\s+/g, " ").trim();
-    if (!label) { setAddErr(T("Type a name for the page.", "Page का नाम लिखें।")); return; }
+    if (!label) { setAddErr(under ? T("Type a name for the new page, or choose a page you already have.", "नए page का नाम लिखें, या पहले से बना page चुनें।") : T("Type a name for the page.", "Page का नाम लिखें।")); return; }
     if (pages.some((x) => x.label.toLowerCase() === label.toLowerCase())) { setAddErr(T("A page with this name is already there.", "इस नाम का page पहले से है।")); return; }
     setAddBusy(true); setAddErr(""); setAdded("");
-    const bad = await p.onAddPage(label, newIn).catch(() => T("Could not add the page. Try again.", "Page नहीं जुड़ा। दोबारा कोशिश करें।"));
-    if (bad) setAddErr(bad); else { setAdded(label); setAdding(false); setNewName(""); setNewIn(""); }
+    const bad = await p.onAddPage(label, under).catch(() => T("Could not add the page. Try again.", "Page नहीं जुड़ा। दोबारा कोशिश करें।"));
+    if (bad) setAddErr(bad); else { setAdded(label); setAt2(""); setNewName(""); }
     setAddBusy(false);
   };
   const addedPage = added ? pages.find((x) => x.label === added) : undefined;
+  /** The form that adds a page — new, or (under a page) one the website already has. */
+  const addForm = (under: string) => {
+    const movable = under ? draft.filter((it) => it.page !== under && !it.items?.length) : [];
+    return (
+      <div className={`space-y-2 rounded-xl border border-brand bg-brand-soft/30 p-2.5 ${under ? "ml-4" : ""}`}>
+        <p className="text-[13px] font-semibold text-ink">{under ? T(`Add a page under “${nameOf(under)}”`, `“${nameOf(under)}” के नीचे page जोड़ें`) : T("New page", "नया page")}</p>
+        <input autoFocus className={FIELD} value={newName} maxLength={40} disabled={!!pick} placeholder={T("New page name, e.g. Price list", "नए page का नाम, जैसे Price list")} aria-label={T("New page name", "नए page का नाम")} onChange={(e) => { setNewName(e.target.value); setAddErr(""); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void addPage(); } }} />
+        {under && movable.length > 0 && (
+          <label className="block text-[12px] font-semibold text-muted">{T("Or a page you already have", "या पहले से बना page")}
+            <select className={`${FIELD} mt-1`} value={pick} aria-label={T("Or a page you already have", "या पहले से बना page")} onChange={(e) => { setPick(e.target.value); setAddErr(""); }}>
+              <option value="">{T("— a new page —", "— नया page —")}</option>
+              {movable.map((it) => <option key={it.page} value={it.page}>{nameOf(it.page)}</option>)}
+            </select>
+          </label>
+        )}
+        {addErr && <p role="alert" className="text-[12px] font-semibold text-danger">{addErr}</p>}
+        <div className="flex items-center gap-2">
+          <button type="button" disabled={addBusy} className="inline-flex items-center justify-center rounded-lg grad-brand px-4 py-2 text-[13px] font-semibold text-white disabled:opacity-60" onClick={() => void addPage()}>{addBusy ? T("Adding…", "जुड़ रहा है…") : pick ? T("Put it here", "यहाँ रखें") : T("Add page", "Page जोड़ें")}</button>
+          <button type="button" disabled={addBusy} className={BTN} onClick={() => { setAt2(""); setAddErr(""); }}>{T("Cancel", "रहने दें")}</button>
+        </div>
+        {!pick && <p className="text-[11px] text-muted">{T("A new page is made at once with one starter line. You can write its text and add photos right after.", "नया page तुरंत बन जाता है, एक शुरुआती लाइन के साथ। उसके बाद उसका text और photo डाल सकते हैं।")}</p>}
+      </div>
+    );
+  };
 
   /** What a line of the menu says about its page when the website does not show that page right now. */
   const stateNote = (id: string) => {
@@ -241,77 +267,45 @@ export function HeaderPanel(p: HeaderPanelProps) {
     ),
     menu: (
       <div className="space-y-2">
-        <p className="text-[12px] text-muted">{T("Home is always first. Each box below is one page in your menu, in this order.", "Home हमेशा पहले रहता है। नीचे हर डिब्बा आपके menu का एक page है, इसी क्रम में।")}</p>
-        {!p.dropdowns && groups.length > 0 && <p className={WARN}>{T("This website shows a dropdown's pages one after another, without the dropdown.", "यह website dropdown के pages एक के बाद एक दिखाती है, dropdown नहीं बनता।")}</p>}
+        <p className="flex flex-wrap items-center gap-1 text-[12px] text-muted">{T("Home is always first. Each box is one page in your menu, in this order.", "Home हमेशा पहले रहता है। हर डिब्बा आपके menu का एक page है, इसी क्रम में।")}
+          {p.dropdowns && <Help label={T("Pages under a page", "Page के नीचे page")}>{T("Tap “+ Page under this” on a page. The pages you add there open from it like a list (a dropdown); the page itself still opens with a tap on its name.", "किसी page पर “+ इसके नीचे page” दबाएँ। वहाँ जोड़े pages उसी के नीचे list (dropdown) में खुलेंगे; उस page के नाम पर tap करने से वह page खुद खुलेगा।")}</Help>}</p>
+        {!p.dropdowns && draft.some((it) => it.items?.length) && <p className={WARN}>{T("This website shows the pages under a page one after another, without a dropdown.", "यह website किसी page के नीचे वाले pages को एक के बाद एक दिखाती है, dropdown नहीं बनता।")}</p>}
         {draft.length === 0 && <p className="rounded-lg border border-dashed border-border px-3 py-3 text-[12.5px] text-muted">{T("Your website has only the home page. Add a page below.", "Website पर अभी सिर्फ़ home page है। नीचे से page जोड़ें।")}</p>}
-        {draft.map((it, i) => ("group" in it ? (
-          <div key={`g-${it.id}`} className="space-y-1.5 rounded-xl border border-brand/40 bg-brand-soft/25 p-2">
-            <p className="flex flex-wrap items-center gap-1 px-1 text-[11px] font-semibold uppercase tracking-wide text-brand-ink"><ChevronDown className="h-3.5 w-3.5" />{T("Dropdown", "Dropdown")}
-              <Help label={T("What is a dropdown?", "Dropdown क्या है?")}>{T("One name in the menu that opens a small list of pages. The name itself does not open a page, so put every page you want inside it.", "Menu का एक नाम जो pages की छोटी list खोलता है। नाम खुद कोई page नहीं खोलता, इसलिए जो pages चाहिए वे इसके अंदर डालें।")}</Help></p>
-            <div className="flex items-center gap-1.5">
-              <input className={FIELD} value={it.group} maxLength={HEADER_LIMITS.label} aria-label={T("Dropdown name", "Dropdown का नाम")} placeholder={T("Name of this dropdown", "इस dropdown का नाम")} onChange={(e) => menu(menuOps.renameGroup(draft, it.id, e.target.value))} />
-              <button type="button" className={IB} aria-label={T("Move up", "ऊपर")} title={T("Move up", "ऊपर")} disabled={i === 0} onClick={() => menu(menuOps.move(draft, i, -1))}><ArrowUp className="h-4 w-4" /></button>
-              <button type="button" className={IB} aria-label={T("Move down", "नीचे")} title={T("Move down", "नीचे")} disabled={i === draft.length - 1} onClick={() => menu(menuOps.move(draft, i, 1))}><ArrowDown className="h-4 w-4" /></button>
-              <button type="button" className={IB} aria-label={T("Remove this dropdown", "यह dropdown हटाएँ")} title={T("Remove the dropdown — its pages stay in the menu", "Dropdown हटाएँ — उसके pages menu में रहेंगे")} onClick={() => menu(menuOps.removeGroup(draft, it.id))}><Trash2 className="h-4 w-4" /></button>
-            </div>
-            {it.items.length === 0 && <p className="px-1 text-[11.5px] text-muted">{T("Empty. On a page below choose “Put in dropdown”, or add a new page into it. An empty dropdown is not shown.", "खाली है। नीचे किसी page पर “Dropdown में डालें” चुनें, या नया page सीधे इसमें जोड़ें। खाली dropdown website पर नहीं दिखता।")}</p>}
-            {it.items.map((c, k) => (
-              <div key={c.page} className="ml-4 flex flex-wrap items-center gap-1.5 rounded-lg border border-border bg-surface p-1.5">
-                <span className="basis-full truncate px-1 text-[11.5px] font-semibold text-ink">{nameOf(c.page)}</span>
-                <input className={`${FIELD} min-w-0 flex-1`} value={c.label ?? ""} maxLength={HEADER_LIMITS.label} placeholder={T("Name in menu (optional)", "Menu में नाम (ज़रूरी नहीं)")} aria-label={`${nameOf(c.page)} — ${T("name in menu", "menu में नाम")}`} onChange={(e) => menu(menuOps.label(draft, c.page, e.target.value))} />
-                <button type="button" className={IB} aria-label={T("Move up", "ऊपर")} disabled={k === 0} onClick={() => menu(menuOps.moveChild(draft, it.id, k, -1))}><ArrowUp className="h-4 w-4" /></button>
-                <button type="button" className={IB} aria-label={T("Move down", "नीचे")} disabled={k === it.items.length - 1} onClick={() => menu(menuOps.moveChild(draft, it.id, k, 1))}><ArrowDown className="h-4 w-4" /></button>
-                <button type="button" className={`${BTN} shrink-0 px-2 py-1.5 text-[11.5px]`} onClick={() => menu(menuOps.place(draft, c.page, ""))}>{T("Take out", "बाहर करें")}</button>
-                {stateNote(c.page)}
+        {draft.map((it, i) => {
+          const subs = it.items ?? [];
+          const canHold = p.dropdowns && !it.off && subs.length < HEADER_LIMITS.children;
+          return (
+            <div key={it.page} className={`space-y-1.5 rounded-xl border p-2 ${subs.length ? "border-brand/40 bg-brand-soft/20" : "border-border"}`}>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="basis-full truncate px-1 text-[12px] font-semibold"><span className={it.off ? "text-muted line-through" : "text-ink"}>{nameOf(it.page)}</span>
+                  {subs.length > 0 && p.dropdowns && <span className="ml-1.5 rounded bg-brand-soft px-1.5 py-0.5 text-[10px] font-semibold text-brand-ink">▾ {T(`${subs.length} under it`, `नीचे ${subs.length}`)}</span>}
+                  {it.off && <span className="ml-1.5 rounded bg-ink/10 px-1.5 py-0.5 text-[10px] font-semibold text-muted">{T("hidden from menu", "menu से छुपा")}</span>}</span>
+                <input className={`${FIELD} min-w-0 flex-1`} value={it.label ?? ""} maxLength={HEADER_LIMITS.label} placeholder={T("Name in menu (optional)", "Menu में नाम (ज़रूरी नहीं)")} aria-label={`${nameOf(it.page)} — ${T("name in menu", "menu में नाम")}`} onChange={(e) => menu(menuOps.label(draft, it.page, e.target.value))} />
+                <button type="button" className={IB} aria-label={T("Move up", "ऊपर")} title={T("Move up", "ऊपर")} disabled={i === 0} onClick={() => menu(menuOps.move(draft, i, -1))}><ArrowUp className="h-4 w-4" /></button>
+                <button type="button" className={IB} aria-label={T("Move down", "नीचे")} title={T("Move down", "नीचे")} disabled={i === draft.length - 1} onClick={() => menu(menuOps.move(draft, i, 1))}><ArrowDown className="h-4 w-4" /></button>
+                <button type="button" className={IB} aria-pressed={!it.off} aria-label={it.off ? T("Hidden from the menu — tap to show", "Menu से छुपा है — दिखाने के लिए दबाएँ") : T("Shown in the menu — tap to hide", "Menu में दिखता है — छुपाने के लिए दबाएँ")} title={it.off ? T("Hidden from the menu — tap to show", "Menu से छुपा है — दिखाने के लिए दबाएँ") : T("Shown in the menu — tap to hide", "Menu में दिखता है — छुपाने के लिए दबाएँ")} onClick={() => menu(menuOps.off(draft, it.page, !it.off))}>{it.off ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
+                {stateNote(it.page)}
               </div>
-            ))}
-          </div>
-        ) : (
-          <div key={it.page} className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border p-2">
-            <span className="basis-full truncate px-1 text-[12px] font-semibold"><span className={it.off ? "text-muted line-through" : "text-ink"}>{nameOf(it.page)}</span>{it.off && <span className="ml-1.5 rounded bg-ink/10 px-1.5 py-0.5 text-[10px] font-semibold text-muted">{T("hidden from menu", "menu से छुपा")}</span>}</span>
-            <input className={`${FIELD} min-w-0 flex-1`} value={it.label ?? ""} maxLength={HEADER_LIMITS.label} placeholder={T("Name in menu (optional)", "Menu में नाम (ज़रूरी नहीं)")} aria-label={`${nameOf(it.page)} — ${T("name in menu", "menu में नाम")}`} onChange={(e) => menu(menuOps.label(draft, it.page, e.target.value))} />
-            <button type="button" className={IB} aria-label={T("Move up", "ऊपर")} title={T("Move up", "ऊपर")} disabled={i === 0} onClick={() => menu(menuOps.move(draft, i, -1))}><ArrowUp className="h-4 w-4" /></button>
-            <button type="button" className={IB} aria-label={T("Move down", "नीचे")} title={T("Move down", "नीचे")} disabled={i === draft.length - 1} onClick={() => menu(menuOps.move(draft, i, 1))}><ArrowDown className="h-4 w-4" /></button>
-            <button type="button" className={IB} aria-pressed={!it.off} aria-label={it.off ? T("Hidden from the menu — tap to show", "Menu से छुपा है — दिखाने के लिए दबाएँ") : T("Shown in the menu — tap to hide", "Menu में दिखता है — छुपाने के लिए दबाएँ")} title={it.off ? T("Hidden from the menu — tap to show", "Menu से छुपा है — दिखाने के लिए दबाएँ") : T("Shown in the menu — tap to hide", "Menu में दिखता है — छुपाने के लिए दबाएँ")} onClick={() => menu(menuOps.off(draft, it.page, !it.off))}>{it.off ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
-            {p.dropdowns && groups.length > 0 && (
-              <select className="h-8 max-w-[9.5rem] rounded-lg border border-border bg-surface px-1.5 text-[12px]" value="" aria-label={T("Put in dropdown", "Dropdown में डालें")} onChange={(e) => { if (e.target.value) menu(menuOps.place(draft, it.page, e.target.value)); }}>
-                <option value="">{T("Put in dropdown…", "Dropdown में डालें…")}</option>
-                {groups.map((g) => { const fullG = g.items.length >= HEADER_LIMITS.children; return <option key={g.id} value={g.id} disabled={fullG}>{g.group || T("Dropdown", "Dropdown")}{fullG ? T(" (full)", " (भरा है)") : ""}</option>; })}
-              </select>
-            )}
-            {stateNote(it.page)}
-          </div>
-        )))}
+              {subs.map((c, k) => (
+                <div key={c.page} className="ml-4 flex flex-wrap items-center gap-1.5 rounded-lg border border-border bg-surface p-1.5">
+                  <span className="flex basis-full items-center gap-1 truncate px-1 text-[11.5px] font-semibold text-ink"><CornerDownRight className="h-3.5 w-3.5 shrink-0 text-muted" />{nameOf(c.page)}</span>
+                  <input className={`${FIELD} min-w-0 flex-1`} value={c.label ?? ""} maxLength={HEADER_LIMITS.label} placeholder={T("Name in menu (optional)", "Menu में नाम (ज़रूरी नहीं)")} aria-label={`${nameOf(c.page)} — ${T("name in menu", "menu में नाम")}`} onChange={(e) => menu(menuOps.label(draft, c.page, e.target.value))} />
+                  <button type="button" className={IB} aria-label={T("Move up", "ऊपर")} title={T("Move up", "ऊपर")} disabled={k === 0} onClick={() => menu(menuOps.moveSub(draft, it.page, k, -1))}><ArrowUp className="h-4 w-4" /></button>
+                  <button type="button" className={IB} aria-label={T("Move down", "नीचे")} title={T("Move down", "नीचे")} disabled={k === subs.length - 1} onClick={() => menu(menuOps.moveSub(draft, it.page, k, 1))}><ArrowDown className="h-4 w-4" /></button>
+                  <button type="button" className={`${BTN} shrink-0 px-2 py-1.5 text-[11.5px]`} title={T("Make it a line of its own in the menu", "इसे menu में अलग लाइन बनाएँ")} onClick={() => menu(menuOps.under(draft, c.page, ""))}>{T("Take out", "बाहर निकालें")}</button>
+                  {stateNote(c.page)}
+                </div>
+              ))}
+              {at2 === it.page ? addForm(it.page)
+                : canHold && <button type="button" className="ml-4 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-semibold text-brand-ink hover:bg-brand-soft/50" onClick={() => openAdd(it.page)}><Plus className="h-3.5 w-3.5" />{T("Page under this", "इसके नीचे page")}</button>}
+            </div>
+          );
+        })}
         {draft.length > 0 && <p className="flex flex-wrap items-center gap-1 text-[11.5px] text-muted">{T("Arrows move a page. The eye hides it from the menu.", "तीर से page आगे-पीछे होता है। आँख से menu में छुपता है।")}
           <Help label={T("More about these buttons", "इन बटनों के बारे में")}>{T("“Name in menu” is a shorter name for the menu only; leave it empty to use the page's own name. The eye hides a page from the menu only — the page stays on your website.", "“Menu में नाम” सिर्फ़ menu के लिए छोटा नाम है; खाली छोड़ें तो page का अपना नाम दिखेगा। आँख page को सिर्फ़ menu से छुपाती है — page website पर रहता है।")}</Help></p>}
-
-        {adding ? (
-          <div className="space-y-2 rounded-xl border border-brand bg-brand-soft/30 p-2.5">
-            <p className="text-[13px] font-semibold text-ink">{T("New page", "नया page")}</p>
-            <input autoFocus className={FIELD} value={newName} maxLength={40} placeholder={T("Page name, e.g. Price list", "Page का नाम, जैसे Price list")} aria-label={T("Page name", "Page का नाम")} onChange={(e) => { setNewName(e.target.value); setAddErr(""); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void addPage(); } }} />
-            {p.dropdowns && groups.length > 0 && (
-              <label className="block text-[12px] font-semibold text-muted">{T("Where in the menu", "Menu में कहाँ")}
-                <select className={`${FIELD} mt-1`} value={newIn} aria-label={T("Where in the menu", "Menu में कहाँ")} onChange={(e) => setNewIn(e.target.value)}>
-                  <option value="">{T("As its own line", "अपनी अलग लाइन में")}</option>
-                  {groups.filter((g) => g.items.length < HEADER_LIMITS.children).map((g) => <option key={g.id} value={g.id}>{T("Inside: ", "इसके अंदर: ")}{g.group || T("Dropdown", "Dropdown")}</option>)}
-                </select>
-              </label>
-            )}
-            {addErr && <p role="alert" className="text-[12px] font-semibold text-danger">{addErr}</p>}
-            <div className="flex items-center gap-2">
-              <button type="button" disabled={addBusy} className="inline-flex items-center justify-center rounded-lg grad-brand px-4 py-2 text-[13px] font-semibold text-white disabled:opacity-60" onClick={() => void addPage()}>{addBusy ? T("Adding…", "जुड़ रहा है…") : T("Add page", "Page जोड़ें")}</button>
-              <button type="button" disabled={addBusy} className={BTN} onClick={() => { setAdding(false); setAddErr(""); }}>{T("Cancel", "रहने दें")}</button>
-            </div>
-            <p className="text-[11px] text-muted">{T("The page is made at once with one starter line. You can write its text and add photos right after.", "Page तुरंत बन जाता है, एक शुरुआती लाइन के साथ। उसके बाद उसका text और photo डाल सकते हैं।")}</p>
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <button type="button" className={`${BTN} border-brand text-brand-ink`} disabled={pages.length >= 29} onClick={() => { setAdding(true); setAdded(""); }}><Plus className="h-4 w-4" />{T("Add a page", "Page जोड़ें")}</button>
-            {p.dropdowns && <button type="button" className={BTN} disabled={groups.length >= 6 || draft.length === 0 || draft.length >= HEADER_LIMITS.items} onClick={() => { const used = new Set(groups.map((g) => g.group.trim().toLowerCase())); const first = T("More", "और"); let name = first, n = 2; while (used.has(name.toLowerCase())) name = `${first} ${n++}`; menu(menuOps.addGroup(draft, name)); }}><Plus className="h-4 w-4" />{T("Add a dropdown", "Dropdown जोड़ें")}</button>}
-            {p.dropdowns && <Help label={T("How to make a dropdown", "Dropdown कैसे बनाएँ")}>{T("A dropdown is one name in the menu that opens a small list of pages — good when you have many pages. 1. Tap “Add a dropdown” and type its name. 2. On each page for it, choose “Put in dropdown”.", "Dropdown menu का एक नाम है जो pages की छोटी list खोलता है — ज़्यादा pages हों तो काम का। 1. “Dropdown जोड़ें” दबाकर नाम लिखें। 2. जिस page को रखना है उस पर “Dropdown में डालें” चुनें।")}</Help>}
-          </div>
+        {at2 === "top" ? addForm("") : (
+          <button type="button" className={`${BTN} border-brand text-brand-ink`} disabled={pages.length >= 29} onClick={() => openAdd("top")}><Plus className="h-4 w-4" />{T("Add a page", "Page जोड़ें")}</button>
         )}
-        {p.dropdowns && groups.length >= 6 && <p className="text-[11.5px] text-muted">{T("A menu can have up to 6 dropdowns.", "एक menu में 6 dropdown तक हो सकते हैं।")}</p>}
         {added && (
           <p className="rounded-lg border border-good/40 bg-good/10 px-3 py-2 text-[12.5px] text-ink">
             {T(`Page “${added}” is added and is in your menu.`, `Page “${added}” जुड़ गया और menu में आ गया।`)}{" "}
@@ -319,7 +313,7 @@ export function HeaderPanel(p: HeaderPanelProps) {
           </p>
         )}
         {p.dropdowns && <p className="text-[11px] text-muted">{T("If all the lines do not fit in the header, the last ones go under “More” by themselves.", "सारी लाइनें header में न आएँ तो आख़िरी वाली अपने-आप “More” में चली जाती हैं।")}</p>}
-        {header?.menu && <button type="button" className="text-[12px] font-semibold text-muted underline" onClick={() => { if (window.confirm(T("Remove your menu order, names and dropdowns? The pages stay.", "Menu का क्रम, नाम और dropdown हटा दें? Pages बने रहेंगे।"))) put({ menu: undefined }); }}>{T("Start the menu again (automatic)", "Menu फिर से शुरू करें (अपने-आप)")}</button>}
+        {header?.menu && <button type="button" className="text-[12px] font-semibold text-muted underline" onClick={() => { if (window.confirm(T("Remove your menu order, names and pages under pages? The pages stay.", "Menu का क्रम, नाम और नीचे लगे pages हटा दें? Pages बने रहेंगे।"))) put({ menu: undefined }); }}>{T("Start the menu again (automatic)", "Menu फिर से शुरू करें (अपने-आप)")}</button>}
       </div>
     ),
     line: (

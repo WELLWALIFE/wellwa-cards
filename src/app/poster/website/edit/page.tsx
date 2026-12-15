@@ -744,8 +744,8 @@ export default function WebsiteEditPage() {
   };
   /** A page made from the Header panel (owner, 15 Dec 2026: "page add ka option bhi yahin — ek kaam ek jagah"). A page is not a setting
    *  to try out, so it is kept at once (the embedded pages screen reads the stored card); where it sits in the menu — in a dropdown —
-   *  is a header setting like the rest and goes with Save. Returns the words of what went wrong, or "". */
-  async function addMenuPage(label: string, groupId: string): Promise<string> {
+   *  (under a page) is a header setting like the rest and goes with Save. Returns the words of what went wrong, or "". */
+  async function addMenuPage(label: string, under: string): Promise<string> {
     if (!card || !s?.hasCard) return "";
     const rid = () => `n${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
     const np = cleanNewPage({ id: rid(), blockId: rid(), label, body: "" });
@@ -756,9 +756,9 @@ export default function WebsiteEditPage() {
     const pages = withNewPage(card.pages, np, NEW_PAGE_LINE);
     if (lastSaved.current) lastSaved.current = { ...lastSaved.current, pages: withNewPage(lastSaved.current.pages, np, NEW_PAGE_LINE) };
     let next: Card = { ...card, pages };
-    if (groupId) {
+    if (under) {
       const cur = next.site ?? { enabled: true };
-      const menu = menuOps.place(menuDraft(menuPagesOf(next), cur.header), np.id, groupId);
+      const menu = menuOps.under(menuDraft(menuPagesOf(next), cur.header), np.id, under);
       next = { ...next, site: { ...cur, header: { ...(cur.header ?? {}), menu } } };
       touched.current.add("header"); setDirty(true);
     }

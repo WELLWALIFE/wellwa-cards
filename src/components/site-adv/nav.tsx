@@ -202,14 +202,23 @@ export function AdvHeader({ x, name, logo, scrolled, showCta, lang, chrome, onHo
   const hov = useRef(false);
   const node = (n: MenuNode<AdvPageEntry>) => {
     if (n.kind === "page") return link(n.entry, n.label);
-    const on = n.items.some((c) => c.entry.slug === pages.active);
+    const on = n.items.some((c) => c.entry.slug === pages.active) || n.parent?.entry.slug === pages.active;
     const isOpen = dd === n.id;
+    const toggle = () => setDd(isOpen && !hov.current ? "" : n.id);
     return (
       <div key={`g-${n.id}`} className="nv-dd" data-open={isOpen ? "" : undefined} onPointerEnter={(e) => { if (e.pointerType === "mouse") { hov.current = true; setDd(n.id); } }} onPointerLeave={(e) => { if (e.pointerType === "mouse") { hov.current = false; setDd(""); } }}>
-        <button type="button" className="nv-link nv-dd-btn" aria-haspopup="true" aria-expanded={isOpen} data-on={on ? "" : undefined} onClick={() => setDd(isOpen && !hov.current ? "" : n.id)}>
-          {n.id === "more" ? n.label : x.t(n.label)}<i aria-hidden="true" />
-        </button>
-        <div className="nv-dd-list" role="group" aria-label={n.label}>
+        {n.parent ? (
+          // A page with pages under it: its name opens the page, the arrow beside it (or the mouse over it) shows the pages under it.
+          <>
+            <a href={n.parent.entry.href} className="nv-link nv-dd-btn" aria-current={pages.active === n.parent.entry.slug ? "page" : undefined} data-on={on ? "" : undefined} onClick={(ev) => go(ev, n.parent!.entry.slug)}>{words(n.parent.entry, n.parent.label)}</a>
+            <button type="button" className="nv-dd-tog" aria-haspopup="true" aria-expanded={isOpen} aria-label={x.ui("Pages under ", "इसके pages: ") + words(n.parent.entry, n.parent.label)} onClick={toggle}><i aria-hidden="true" /></button>
+          </>
+        ) : (
+          <button type="button" className="nv-link nv-dd-btn" aria-haspopup="true" aria-expanded={isOpen} data-on={on ? "" : undefined} onClick={toggle}>
+            {n.id === "more" ? n.label : x.t(n.label)}<i aria-hidden="true" />
+          </button>
+        )}
+        <div className="nv-dd-list" role="group" aria-label={n.parent ? words(n.parent.entry, n.parent.label) : n.label}>
           {n.items.map((c) => <a key={c.entry.slug} href={c.entry.href} aria-current={pages.active === c.entry.slug ? "page" : undefined} tabIndex={isOpen ? undefined : -1} onClick={(ev) => go(ev, c.entry.slug)}>{words(c.entry, c.label)}</a>)}
         </div>
       </div>
@@ -289,7 +298,10 @@ export function AdvHeader({ x, name, logo, scrolled, showCta, lang, chrome, onHo
           {hd?.menu?.length
             // The owner's menu: Home, then its lines in order; a dropdown is its name over its pages (no tap needed to open it).
             ? [...(homeEntry ? [{ e: homeEntry, own: undefined as string | undefined, group: "", head: "" }] : []),
-               ...pages.menu.flatMap((n) => (n.kind === "page" ? [{ e: n.entry, own: n.label, group: "", head: "" }] : n.items.map((c, k) => ({ e: c.entry, own: c.label, group: n.label, head: k === 0 ? n.label : "" }))))]
+               ...pages.menu.flatMap((n) => (n.kind === "page" ? [{ e: n.entry, own: n.label, group: "", head: "" }]
+                 // a page with pages under it: the page, then its pages a step in
+                 : n.parent ? [{ e: n.parent.entry, own: n.parent.label, group: "", head: "" }, ...n.items.map((c) => ({ e: c.entry, own: c.label, group: "sub", head: "" }))]
+                 : n.items.map((c, k) => ({ e: c.entry, own: c.label, group: n.label, head: k === 0 ? n.label : "" }))))]
               .map(({ e, own: mine, group, head }, i) => (
                 <span key={e.slug} className="nv-menu-line" style={{ display: "contents" }}>
                   {head && <p className="nv-menu-group" style={{ ["--i" as string]: i }}>{x.t(head)}</p>}
@@ -356,7 +368,7 @@ export function MenuLinks({ x, max, all, flatNarrow, link, go }: {
   if (all) {
     return <>{x.pages.menu.map((n) => (n.kind === "page" ? link(n.entry, n.label) : (
       <span key={`g-${n.id}`} className="hm-group" style={{ display: "contents" }}>
-        <span className="hm-head">{x.t(n.label)}</span>
+        {n.parent ? link(n.parent.entry, n.parent.label) : <span className="hm-head">{x.t(n.label)}</span>}
         {n.items.map((c) => link(c.entry, c.label))}
       </span>
     )))}</>;
@@ -365,18 +377,27 @@ export function MenuLinks({ x, max, all, flatNarrow, link, go }: {
   return <>{nodes.map((n) => {
     if (n.kind === "page") return link(n.entry, n.label);
     const isOpen = open === n.id;
-    const on = n.items.some((c) => c.entry.slug === x.pages.active);
+    const on = n.items.some((c) => c.entry.slug === x.pages.active) || n.parent?.entry.slug === x.pages.active;
+    const toggle = (ev: React.MouseEvent) => { ev.preventDefault(); setOpen(isOpen && !hov.current ? "" : n.id); };
+    const nm = (c: { entry: AdvPageEntry; label?: string }) => (c.label ? x.t(c.label) : c.entry.owner ? x.t(c.entry.label) : c.entry.label);
     return (
       <span key={`g-${n.id}`} style={{ display: "contents" }}>
-      {flatNarrow && <span className="hm-narrow">{n.items.map((c) => link(c.entry, c.label))}</span>}
+      {flatNarrow && <span className="hm-narrow">{n.parent && link(n.parent.entry, n.parent.label)}{n.items.map((c) => link(c.entry, c.label))}</span>}
       <span className={flatNarrow ? "hm-dd hm-wide" : "hm-dd"} data-open={isOpen ? "" : undefined} onPointerEnter={(e) => { if (e.pointerType === "mouse") { hov.current = true; setOpen(n.id); } }} onPointerLeave={(e) => { if (e.pointerType === "mouse") { hov.current = false; setOpen(""); } }}>
-        <a href="#" role="button" className="hm-dd-btn" aria-haspopup="true" aria-expanded={isOpen} data-on={on ? "" : undefined} onClick={(ev) => { ev.preventDefault(); setOpen(isOpen && !hov.current ? "" : n.id); }}>
-          {n.id === "more" ? n.label : x.t(n.label)}<i aria-hidden="true" />
-        </a>
-        <span className="hm-dd-list" role="group" aria-label={n.label}>
+        {n.parent ? (
+          <>
+            <a href={n.parent.entry.href} className="hm-dd-btn" aria-current={x.pages.active === n.parent.entry.slug ? "page" : undefined} data-on={on ? "" : undefined} onClick={(ev) => { setOpen(""); go(n.parent!.entry.slug)(ev); }}>{nm(n.parent)}</a>
+            <button type="button" className="hm-dd-tog" aria-haspopup="true" aria-expanded={isOpen} aria-label={x.ui("Pages under ", "इसके pages: ") + nm(n.parent)} onClick={toggle}><i aria-hidden="true" /></button>
+          </>
+        ) : (
+          <a href="#" role="button" className="hm-dd-btn" aria-haspopup="true" aria-expanded={isOpen} data-on={on ? "" : undefined} onClick={toggle}>
+            {n.id === "more" ? n.label : x.t(n.label)}<i aria-hidden="true" />
+          </a>
+        )}
+        <span className="hm-dd-list" role="group" aria-label={n.parent ? nm(n.parent) : n.label}>
           {n.items.map((c) => (
             <a key={c.entry.slug} className="hm-dd-a" href={c.entry.href} tabIndex={isOpen ? undefined : -1} aria-current={x.pages.active === c.entry.slug ? "page" : undefined} onClick={(ev) => { setOpen(""); go(c.entry.slug)(ev); }}>
-              {c.label ? x.t(c.label) : c.entry.owner ? x.t(c.entry.label) : c.entry.label}
+              {nm(c)}
             </a>
           ))}
         </span>
@@ -394,6 +415,8 @@ export const MENU_CSS = `
 .hm-dd-list{position:absolute;top:100%;left:0;z-index:70;display:grid;min-width:210px;max-width:300px;padding:6px;border:1px solid rgba(0,0,0,.1);border-radius:12px;background:#fff;box-shadow:0 18px 40px -18px rgba(0,0,0,.45);opacity:0;visibility:hidden;transform:translateY(6px);transition:opacity .2s,transform .2s,visibility 0s .2s}
 .hm-dd[data-open] .hm-dd-list{opacity:1;visibility:visible;transform:none;transition:opacity .2s,transform .2s}
 .hm-dd:last-child .hm-dd-list{left:auto;right:0}
+.hm-dd-tog{display:inline-flex;align-items:center;justify-content:center;width:1.5em;height:1.8em;margin:0 0 0 -.3em;padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;opacity:.75}
+.hm-dd-tog i{flex:none;width:.42em;height:.42em;margin-top:-.2em;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg)}
 .hm-dd-list a.hm-dd-a{display:block;height:auto;min-height:0;margin:0;padding:.6rem .8rem;border:0;border-radius:8px;background:none;box-shadow:none;font-size:14.5px;font-weight:500;line-height:1.3;letter-spacing:0;text-transform:none;text-align:left;white-space:normal;color:#3a3a3a;opacity:1;text-decoration:none}
 .hm-dd-list a.hm-dd-a::before,.hm-dd-list a.hm-dd-a::after{display:none}
 .hm-dd-list a.hm-dd-a:hover,.hm-dd-list a.hm-dd-a[aria-current=page]{color:#111;background:rgba(0,0,0,.06)}
@@ -518,6 +541,9 @@ export const NAV_CSS = `
 .nv-dd-btn{display:inline-flex;align-items:center;gap:.4rem;border:0;background:none;font-family:inherit;cursor:pointer}
 .nv-dd-btn i{width:6px;height:6px;margin-top:-3px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);transition:transform .25s}
 .nv-dd[data-open] .nv-dd-btn i{transform:translateY(3px) rotate(-135deg)}
+.nv-dd-tog{display:inline-flex;align-items:center;justify-content:center;width:24px;height:30px;margin-left:-.35rem;padding:0;border:0;background:none;color:var(--muted);cursor:pointer}
+.nv-dd-tog i{width:6px;height:6px;margin-top:-3px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);transition:transform .25s}
+.nv-dd[data-open] .nv-dd-tog{color:var(--ink)}.nv-dd[data-open] .nv-dd-tog i{transform:translateY(3px) rotate(-135deg)}
 .nv-dd-btn[data-on],.nv-dd[data-open] .nv-dd-btn{color:var(--ink)}.nv-dd-btn[data-on]::after{transform:scaleX(1)}
 .nv-dd-list{position:absolute;top:100%;left:0;z-index:5;display:grid;min-width:210px;max-width:300px;padding:6px;border:1px solid var(--line);border-radius:var(--r-card,12px);background:var(--paper);box-shadow:0 18px 40px -18px color-mix(in srgb,var(--ink) 50%,transparent);opacity:0;visibility:hidden;transform:translateY(6px);transition:opacity .2s,transform .2s,visibility 0s .2s}
 .nv-dd[data-open] .nv-dd-list{opacity:1;visibility:visible;transform:none;transition:opacity .2s,transform .2s}

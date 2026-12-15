@@ -124,7 +124,7 @@ function collect(card: Card): string[] {
   const hd = headerOf(card);
   for (const it of hd?.menu ?? []) {
     if ("group" in it) { out.push(it.group); for (const c of it.items) if (c.label) out.push(c.label); }
-    else if (it.label) out.push(it.label);
+    else { if (it.label) out.push(it.label); for (const c of it.items ?? []) if (c.label) out.push(c.label); }
   }
   if (hd?.cta?.label) out.push(hd.cta.label);
   // A card saved by an older editor can hold a non-string here (a number price, null): never let one break the whole language.

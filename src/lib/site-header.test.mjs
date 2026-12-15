@@ -58,36 +58,48 @@ test("headerOf reads a card's header through the cleaner", () => {
 });
 
 const { menuDraft, menuOps } = await jiti.import("./site-header.ts");
-const shape = (m) => m.map((it) => ("group" in it ? `${it.group}[${it.items.map((c) => c.page).join(",")}]` : `${it.page}${it.off ? "!" : ""}`));
-test("the editor's copy names every page, keeps hidden lines and empty dropdowns", () => {
+const shape = (m) => m.map((it) => `${it.page}${it.off ? "!" : ""}${it.items ? `[${it.items.map((c) => c.page).join(",")}]` : ""}`);
+const named = [{ id: "a", label: "Shop" }, { id: "b", label: "Look 1" }, { id: "c", label: "Look 2" }, { id: "d", label: "FAQ" }];
+test("the editor's copy names every page once and turns an old named dropdown into a page with pages under it", () => {
   assert.deepEqual(shape(menuDraft(pages, null)), ["a", "b", "c", "d"]);
-  const h = { menu: [{ page: "c", off: true }, { id: "g1", group: "G", items: [] }, { page: "gone" }] };
-  assert.deepEqual(shape(menuDraft(pages, h)), ["c!", "G[]", "a", "b", "d"]);
+  assert.deepEqual(shape(menuDraft(pages, { menu: [{ page: "c", off: true }, { id: "g1", group: "G", items: [] }, { page: "gone" }] })), ["c!", "a", "b", "d"]);
+  // the dropdown's name is a page's name: that page carries the others
+  const old = menuDraft(named, { menu: [{ id: "g1", group: "shop", items: [{ page: "b" }, { page: "a", label: "All" }, { page: "c" }] }] });
+  assert.deepEqual(shape(old), ["a[b,c]", "d"]); assert.equal(old[0].label, "All");
+  // a name of its own: the first page carries the rest under that name
+  const own = menuDraft(named, { menu: [{ id: "g1", group: "More info", items: [{ page: "d" }, { page: "c" }] }] });
+  assert.deepEqual(shape(own), ["d[c]", "a", "b"]); assert.equal(own[0].label, "More info");
 });
-test("the panel's changes: move, name, hide, dropdowns", () => {
+test("the panel's changes: move, name, hide, a page under a page", () => {
   let m = menuDraft(pages, null);
   m = menuOps.move(m, 2, -1);
   assert.deepEqual(shape(m), ["a", "c", "b", "d"]);
   assert.equal(menuOps.move(m, 0, -1), m, "the first line cannot go higher");
-  m = menuOps.addGroup(m, " Courses ");
-  m = menuOps.place(m, "b", "g1"); m = menuOps.place(m, "d", "g1");
-  assert.deepEqual(shape(m), ["a", "c", "Courses[b,d]"]);
-  m = menuOps.moveChild(m, "g1", 1, -1);
-  assert.deepEqual(shape(m), ["a", "c", "Courses[d,b]"]);
-  m = menuOps.place(m, "d", "");
-  assert.deepEqual(shape(m), ["a", "c", "Courses[b]", "d"]);
-  m = menuOps.label(menuOps.label(m, "b", "Batches"), "a", "Shop");
-  assert.equal(m[0].label, "Shop"); assert.equal(m[2].items[0].label, "Batches");
+  m = menuOps.under(m, "b", "a"); m = menuOps.under(m, "d", "a");
+  assert.deepEqual(shape(m), ["a[b,d]", "c"]);
+  assert.equal(menuOps.under(m, "a", "c"), m, "a page with pages under it stays a line of its own");
+  m = menuOps.moveSub(m, "a", 1, -1);
+  assert.deepEqual(shape(m), ["a[d,b]", "c"]);
+  m = menuOps.under(m, "d", "c");
+  assert.deepEqual(shape(m), ["a[b]", "c[d]"], "from under one page straight under another");
+  m = menuOps.under(m, "b", "");
+  assert.deepEqual(shape(m), ["a", "b", "c[d]"], "taken out, it stands right after");
+  m = menuOps.label(menuOps.label(m, "d", "FAQ"), "a", "Shop");
+  assert.equal(m[0].label, "Shop"); assert.equal(m[2].items[0].label, "FAQ");
   assert.equal(menuOps.label(m, "a", "")[0].label, undefined);
-  m = menuOps.off(m, "c", true);
-  assert.deepEqual(shape(m), ["a", "c!", "Courses[b]", "d"]);
-  m = menuOps.place(m, "c", "g1");
-  assert.deepEqual(shape(m), ["a", "Courses[b,c]", "d"], "a hidden line put in a dropdown is shown there");
-  m = menuOps.removeGroup(m, "g1");
-  assert.deepEqual(shape(m), ["a", "b", "c", "d"]);
-  // what the panel makes is what the cleaner keeps and the headers draw
-  const kept = cleanHeader({ menu: menuOps.place(menuOps.addGroup(m, "X"), "d", "g1") });
-  assert.deepEqual(ids(resolveMenu(pages, kept)), ["a", "b", "c", "X[d]"]);
+  m = menuOps.off(m, "b", true);
+  assert.deepEqual(shape(m), ["a", "b!", "c[d]"]);
+  m = menuOps.under(m, "b", "a");
+  assert.deepEqual(shape(m), ["a[b]", "c[d]"], "a hidden line put under a page is shown there");
+  // what the panel makes is what the cleaner keeps and the headers draw: the page itself opens, its pages hang under it
+  const kept = cleanHeader({ menu: m });
+  const drawn = resolveMenu(pages, kept);
+  assert.deepEqual(drawn.map((n) => (n.kind === "page" ? n.entry.id : `${n.parent.entry.id}>[${n.items.map((c) => c.entry.id).join(",")}]`)), ["a>[b]", "c>[d]"]);
+  assert.equal(drawn[0].parent.label, "Shop");
+  assert.deepEqual(flatMenu(drawn).map((x) => x.entry.id), ["a", "b", "c", "d"]);
+  assert.deepEqual(ids(fitMenu(drawn, 1, "More")), ["Shop[b]", "More[c,d]"], "a page carried into More brings its pages, flat");
+  // a parent hidden from the menu: its pages stand as lines of their own, never lost
+  assert.deepEqual(ids(resolveMenu(pages, { menu: [{ page: "a", off: true, items: [{ page: "b" }] }] })), ["b", "c", "d"]);
 });
 
 const { newPageSlug, cleanNewPage, withNewPage } = await jiti.import("./site-header.ts");
