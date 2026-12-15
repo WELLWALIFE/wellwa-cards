@@ -154,6 +154,8 @@ export function AdvHeader({ x, name, logo, scrolled, showCta, lang, chrome, onHo
   // line), and what does not fit goes under "More" instead of leaving the bar.
   const nodes: MenuNode<AdvPageEntry>[] = hd?.menu?.length ? fitMenu(pages.menu, 6, x.ui("More", "और")) : pages.list.filter((e) => e.primary).map((entry) => ({ kind: "page", entry }));
   const [dd, setDd] = useState("");
+  /** The phone menu's page whose pages under it are shown (when the owner folds them). */
+  const [unfold, setUnfold] = useState("");
   useEffect(() => {
     if (!dd) return;
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") setDd(""); };
@@ -206,7 +208,9 @@ export function AdvHeader({ x, name, logo, scrolled, showCta, lang, chrome, onHo
     const isOpen = dd === n.id;
     const toggle = () => setDd(isOpen && !hov.current ? "" : n.id);
     return (
-      <div key={`g-${n.id}`} className="nv-dd" data-open={isOpen ? "" : undefined} onPointerEnter={(e) => { if (e.pointerType === "mouse") { hov.current = true; setDd(n.id); } }} onPointerLeave={(e) => { if (e.pointerType === "mouse") { hov.current = false; setDd(""); } }}>
+      <div key={`g-${n.id}`} className="nv-dd" data-open={isOpen ? "" : undefined}
+        onFocus={(e) => { if ((e.target as HTMLElement).matches?.(":focus-visible")) setDd(n.id); }}
+        onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDd(""); }} onPointerEnter={(e) => { if (e.pointerType === "mouse") { hov.current = true; setDd(n.id); } }} onPointerLeave={(e) => { if (e.pointerType === "mouse") { hov.current = false; setDd(""); } }}>
         {n.parent ? (
           // A page with pages under it: its name opens the page, the arrow beside it (or the mouse over it) shows the pages under it.
           <>
@@ -234,7 +238,9 @@ export function AdvHeader({ x, name, logo, scrolled, showCta, lang, chrome, onHo
   const ownShow = !!own || showCta;
   const ctaWords = (en: string, hin: string) => (own?.label ? x.t(own.label) : x.ui(en, hin));
   const wantCall = own?.kind === "call" && !!x.phone;
+  const map = own?.kind === "map" ? mapOf(x) : "";
   const cta = own?.kind === "none" ? null
+    : map ? <a href={map} target="_blank" rel="noreferrer" className="nv-cta btn-primary btn-sm" data-show="" onClick={() => x.track("nav-map")}><Icon name="pin" /> {ctaWords("Directions", "रास्ता देखें")}</a>
     : ctaPage ? <a href={ctaPage.href} className="nv-cta btn-primary btn-sm" data-show="" data-slot="header.cta" onClick={(ev) => { x.track("nav-page"); go(ev, ctaPage.slug); }}>{own?.label ? x.t(own.label) : label(ctaPage)}</a>
     : x.wa && !wantCall
     ? <a href={x.waHref()} target="_blank" rel="noreferrer" className="nv-cta btn-primary btn-sm" data-show={ownShow ? "" : undefined} tabIndex={ownShow ? undefined : -1} aria-hidden={ownShow ? undefined : true} data-slot="contact.whatsapp" onClick={() => x.track("nav-whatsapp")}><Icon name="whatsapp" /> {ctaWords("Enquire", "पूछें")}</a>
@@ -252,7 +258,7 @@ export function AdvHeader({ x, name, logo, scrolled, showCta, lang, chrome, onHo
   );
   return (
     <>
-      <header ref={headRef} className="nv-head" data-style={layout} data-static={hd?.sticky === false ? "" : undefined} data-scrolled={scrolled ? "" : undefined} data-open={open ? "" : undefined}>
+      <header ref={headRef} className="nv-head" data-style={layout} data-static={hd?.sticky === false ? "" : undefined} data-logo={hd?.logo} data-scrolled={scrolled ? "" : undefined} data-open={open ? "" : undefined}>
         {layout === "strip" && (x.phone || addressOf(x)) ? (
           <div className="nv-strip">
             <div className="adv-wrap adv-wide">
@@ -300,16 +306,26 @@ export function AdvHeader({ x, name, logo, scrolled, showCta, lang, chrome, onHo
             ? [...(homeEntry ? [{ e: homeEntry, own: undefined as string | undefined, group: "", head: "" }] : []),
                ...pages.menu.flatMap((n) => (n.kind === "page" ? [{ e: n.entry, own: n.label, group: "", head: "" }]
                  // a page with pages under it: the page, then its pages a step in
-                 : n.parent ? [{ e: n.parent.entry, own: n.parent.label, group: "", head: "" }, ...n.items.map((c) => ({ e: c.entry, own: c.label, group: "sub", head: "" }))]
+                 : n.parent ? [{ e: n.parent.entry, own: n.parent.label, group: "", head: "", kids: n.items.length }, ...n.items.map((c) => ({ e: c.entry, own: c.label, group: "sub", head: "", of: n.parent!.entry.slug }))]
                  : n.items.map((c, k) => ({ e: c.entry, own: c.label, group: n.label, head: k === 0 ? n.label : "" }))))]
-              .map(({ e, own: mine, group, head }, i) => (
-                <span key={e.slug} className="nv-menu-line" style={{ display: "contents" }}>
-                  {head && <p className="nv-menu-group" style={{ ["--i" as string]: i }}>{x.t(head)}</p>}
+              .map((ln: { e: AdvPageEntry; own?: string; group: string; head: string; kids?: number; of?: string }, i) => {
+                const { e, own: mine, group, head } = ln;
+                // the owner's choice: pages under a page fold behind a ▾ beside it
+                if (hd.fold && ln.of && unfold !== ln.of) return null;
+                const a = (
                   <a href={e.href} style={{ ["--i" as string]: i }} data-sub={group ? "" : undefined} aria-current={pages.active === e.slug ? "page" : undefined} onClick={(ev) => go(ev, e.slug)}>
                     <small aria-hidden="true">{String(i + 1).padStart(2, "0")}</small>{e.role === "home" ? x.ui("Home", "होम") : words(e, mine)}
                   </a>
-                </span>
-              ))
+                );
+                return (
+                  <span key={e.slug} className="nv-menu-line" style={{ display: "contents" }}>
+                    {head && <p className="nv-menu-group" style={{ ["--i" as string]: i }}>{x.t(head)}</p>}
+                    {hd.fold && ln.kids ? (
+                      <span className="nv-menu-pl">{a}<button type="button" className="nv-menu-tog" style={{ ["--i" as string]: i }} aria-expanded={unfold === e.slug} aria-label={x.ui("Pages under ", "इसके pages: ") + words(e, mine)} onClick={() => setUnfold(unfold === e.slug ? "" : e.slug)}><i aria-hidden="true" /></button></span>
+                    ) : a}
+                  </span>
+                );
+              })
             // Nothing stored: every page, as it always was.
             : pages.list.map((e, i) => (
               <a key={e.slug} href={e.href} style={{ ["--i" as string]: i }} aria-current={pages.active === e.slug ? "page" : undefined} onClick={(ev) => go(ev, e.slug)}>
@@ -321,8 +337,9 @@ export function AdvHeader({ x, name, logo, scrolled, showCta, lang, chrome, onHo
           {addressOf(x) ? <p className="nv-menu-addr" data-slot="visit.address"><Icon name="pin" /> {addressOf(x)}</p> : null}
           <div className="nv-menu-act">
             {startHref && <a className="btn-ghost" data-ui="" href={startHref} onClick={() => x.track("menu-start")}>{x.ui("Get started", "शुरू करें")}</a>}
+            {map && <a className="btn-primary" href={map} target="_blank" rel="noreferrer" onClick={() => x.track("menu-map")}><Icon name="pin" /> {ctaWords("Directions", "रास्ता देखें")}</a>}
             {ctaPage && <a className="btn-primary" data-slot="header.cta" href={ctaPage.href} onClick={(ev) => { x.track("menu-page"); go(ev, ctaPage.slug); }}>{own?.label ? x.t(own.label) : label(ctaPage)}</a>}
-            {x.wa && <a className={ctaPage ? "btn-ghost" : "btn-primary"} data-slot="contact.whatsapp" href={x.waHref()} target="_blank" rel="noreferrer" onClick={() => x.track("menu-whatsapp")}><Icon name="whatsapp" /> {own?.kind === "whatsapp" && own.label ? x.t(own.label) : "WhatsApp"}</a>}
+            {x.wa && <a className={ctaPage || map ? "btn-ghost" : "btn-primary"} data-slot="contact.whatsapp" href={x.waHref()} target="_blank" rel="noreferrer" onClick={() => x.track("menu-whatsapp")}><Icon name="whatsapp" /> {own?.kind === "whatsapp" && own.label ? x.t(own.label) : "WhatsApp"}</a>}
             {x.phone && <a className="btn-ghost" data-slot="contact.phone" href={linkHref(x.phone.type, x.phone.value)} onClick={() => x.track("menu-call")}><Icon name="phone" /> {own?.kind === "call" && own.label ? x.t(own.label) : x.ui("Call", "कॉल")}</a>}
           </div>
           <div className="nv-menu-lang" data-ui="">{lang}</div>
@@ -332,6 +349,16 @@ export function AdvHeader({ x, name, logo, scrolled, showCta, lang, chrome, onHo
   );
 }
 
+/** Directions: the business's own Maps link, else the first address's, else a Maps search for the address (never invented). */
+const mapOf = (x: AdvCtxPlus): string => {
+  const own = x.mapLink?.value?.trim() ?? "";
+  if (/^https?:\/\//i.test(own)) return own;
+  for (const p of x.card.pages) for (const b of p.blocks) if (b.kind === "location") {
+    if (/^https?:\/\//i.test((b.mapUrl ?? "").trim())) return b.mapUrl!.trim();
+    if ((b.address ?? "").trim()) return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(b.address.trim())}`;
+  }
+  return "";
+};
 const addressOf = (x: AdvCtxPlus): string => {
   for (const p of x.card.pages) for (const b of p.blocks) if (b.kind === "location" && (b.address ?? "").trim()) return x.t(b.address.trim());
   return x.card.seo?.city ?? "";
@@ -383,7 +410,9 @@ export function MenuLinks({ x, max, all, flatNarrow, link, go }: {
     return (
       <span key={`g-${n.id}`} style={{ display: "contents" }}>
       {flatNarrow && <span className="hm-narrow">{n.parent && link(n.parent.entry, n.parent.label)}{n.items.map((c) => link(c.entry, c.label))}</span>}
-      <span className={flatNarrow ? "hm-dd hm-wide" : "hm-dd"} data-open={isOpen ? "" : undefined} onPointerEnter={(e) => { if (e.pointerType === "mouse") { hov.current = true; setOpen(n.id); } }} onPointerLeave={(e) => { if (e.pointerType === "mouse") { hov.current = false; setOpen(""); } }}>
+      <span className={flatNarrow ? "hm-dd hm-wide" : "hm-dd"} data-open={isOpen ? "" : undefined}
+        onFocus={(e) => { if ((e.target as HTMLElement).matches?.(":focus-visible")) setOpen(n.id); }}
+        onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(""); }} onPointerEnter={(e) => { if (e.pointerType === "mouse") { hov.current = true; setOpen(n.id); } }} onPointerLeave={(e) => { if (e.pointerType === "mouse") { hov.current = false; setOpen(""); } }}>
         {n.parent ? (
           <>
             <a href={n.parent.entry.href} className="hm-dd-btn" aria-current={x.pages.active === n.parent.entry.slug ? "page" : undefined} data-on={on ? "" : undefined} onClick={(ev) => { setOpen(""); go(n.parent!.entry.slug)(ev); }}>{nm(n.parent)}</a>
@@ -502,6 +531,8 @@ export const NAV_CSS = `
 @media (min-width:1100px){.nv-brand{max-width:400px}}
 .nv-brand img{height:40px;width:auto;max-width:170px;object-fit:contain;transition:height .3s cubic-bezier(.2,.7,.2,1)}
 .nv-head[data-scrolled] .nv-brand img{height:32px}
+.nv-head[data-logo=s] .nv-brand img{height:30px;max-width:130px}.nv-head[data-logo=s][data-scrolled] .nv-brand img{height:26px}
+.nv-head[data-logo=l] .nv-brand img{height:56px;max-width:240px}.nv-head[data-logo=l][data-scrolled] .nv-brand img{height:42px}
 .nv-brand .hero-wordmark b{transition:font-size .3s}
 .nv-head[data-scrolled] .nv-brand .hero-wordmark b{font-size:.92em}
 .nv-links{display:none;align-items:center;gap:2px}
@@ -534,7 +565,8 @@ export const NAV_CSS = `
   .nv-head[data-style=split] .nv-right{justify-self:end;margin-left:0}
   .nv-head[data-style=split] .nv-brand .hero-wordmark{align-items:center;text-align:center}
 }
-@media (max-width:899px){.nv-row{height:60px}.nv-head[data-scrolled] .nv-row{height:54px}.nv-brand img{height:34px}}
+@media (max-width:899px){.nv-row{height:60px}.nv-head[data-scrolled] .nv-row{height:54px}.nv-brand img{height:34px}
+  .nv-head[data-logo=s] .nv-brand img{height:28px}.nv-head[data-logo=l] .nv-brand img{height:44px;max-width:180px}}
 /* ---- the owner's header (editor → Header): dropdowns, three more layouts, a header that scrolls away ---- */
 .nv-head[data-static]{position:relative}
 .nv-dd{position:relative;display:flex;align-items:center}
@@ -559,6 +591,11 @@ export const NAV_CSS = `
 .nv-menu-group{margin:var(--s5) 0 0;font-size:12px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--hero-muted);opacity:0;transition:opacity .5s}
 .nv-menu[data-open] .nv-menu-group{opacity:1;transition-delay:calc(.28s + var(--i) * 55ms)}
 .nv-menu-links a[data-sub]{padding-left:var(--s5);font-size:clamp(1.5rem,7vw,2.3rem)}
+.nv-menu-pl{display:flex;align-items:stretch}.nv-menu-pl>a{flex:1;min-width:0}
+.nv-menu-tog{flex:none;width:52px;border:0;border-bottom:1px solid var(--hero-line);background:none;color:var(--hero-text);cursor:pointer;opacity:0;transition:opacity .5s}
+.nv-menu[data-open] .nv-menu-tog{opacity:1;transition-delay:calc(.28s + var(--i) * 55ms)}
+.nv-menu-tog i{display:block;width:12px;height:12px;margin:auto;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);transition:transform .25s}
+.nv-menu-tog[aria-expanded=true] i{transform:translateY(4px) rotate(-135deg)}
 @media (min-width:900px){
   .nv-head[data-style=strip] .nv-links{margin-left:auto}.nv-head[data-style=strip] .nv-right{margin-left:var(--s3)}
   .nv-head[data-style=center] .nv-row{display:grid;grid-template-columns:1fr auto 1fr}

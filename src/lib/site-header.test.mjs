@@ -117,3 +117,19 @@ test("a page made from the Header panel: its address, its check, its first line"
   assert.deepEqual(next[1], { id: "p9", slug: "look-1", label: "Look 1", blocks: [{ id: "b9", kind: "about", title: "Look 1", body: "Details coming soon." }] });
   assert.equal(withNewPage(next, np, "x"), next, "the same page is not added twice");
 });
+
+const { cleanPageOps, withPageOps, cleanHeader: ch2 } = await jiti.import("./site-header.ts");
+test("a page renamed or removed from the panel; home, Updates and the design's pages never", () => {
+  assert.equal(cleanPageOps({}), null);
+  assert.deepEqual(cleanPageOps({ rename: [{ id: "a", label: "  New  name " }, { id: "bad id", label: "x" }], drop: ["b", 5] }), { rename: [{ id: "a", label: "New name" }], drop: ["b"] });
+  const ps = [{ id: "h", slug: "home", label: "Home" }, { id: "a", slug: "a", label: "A" }, { id: "b", slug: "b", label: "B" }, { id: "adv-about", slug: "about", label: "About" }];
+  const out = withPageOps(ps, { rename: [{ id: "a", label: "Shop" }, { id: "h", label: "X" }], drop: ["b", "h", "adv-about"] }, "home");
+  assert.deepEqual(out.map((p) => `${p.id}:${p.label}`), ["h:Home", "a:Shop", "adv-about:About"]);
+});
+test("a new page's kind, the Directions button, logo size and the phone fold are kept; nothing else", () => {
+  const ps = [{ id: "h", slug: "home", label: "Home", blocks: [] }];
+  const kinds = (k) => withNewPage(ps, cleanNewPage({ id: "n1", blockId: "b1", label: "Look", body: "", kind: k }), "Soon")[1].blocks.map((b) => b.kind).join(",");
+  assert.equal(kinds("photos"), "about,gallery"); assert.equal(kinds("products"), "about,product"); assert.equal(kinds("text"), "about"); assert.equal(kinds("junk"), "about");
+  assert.deepEqual(ch2({ cta: { kind: "map" }, logo: "l", fold: true }), { cta: { kind: "map" }, logo: "l", fold: true });
+  assert.equal(ch2({ logo: "xl", fold: "yes" }), null);
+});

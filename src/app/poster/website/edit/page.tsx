@@ -43,7 +43,7 @@ import { AdvancedEntry } from "@/components/poster/advanced-entry";
 import { homeSections, sectionLabel, trustFacts, isEmptyBlock } from "@/lib/site-home";
 import { photoSlotTarget, textSlotTarget } from "@/lib/slot-target";
 import { HeaderPanel } from "@/components/poster/header-panel";
-import { NEW_PAGE_LINE, cleanNewPage, menuDraft, menuOps, withNewPage } from "@/lib/site-header";
+import { NEW_PAGE_LINE, cleanNewPage, menuDraft, menuOps, ownPage, withNewPage, withPageOps, type NewPageKind, type PageOps } from "@/lib/site-header";
 import { chromeOf } from "@/components/site-adv/nav";
 import { draftAct, draftBarRows, draftsPatch } from "@/lib/site-drafts";
 import { BookingHours } from "@/components/poster/booking-hours";
@@ -737,6 +737,7 @@ export default function WebsiteEditPage() {
       ...shown.pages.filter((p) => p.slug !== homeSlug && !p.hidden).map((p) => ({
         id: p.id,
         label: p.id === "adv-about" ? (hi ? "हमारे बारे में" : "About") : p.id === "adv-gallery" ? (hi ? "फ़ोटो" : "Gallery") : p.label,
+        ...(c.pages.some((q) => q.id === p.id) && ownPage(p, homeSlugOf(c)) ? { own: true } : {}),
         ...(liveIds.has(p.id) ? {} : { state: off.has(p.slug) ? "hidden" as const : "empty" as const }),
       })),
       ...(!off.has("updates") ? [{ id: "updates", label: hi ? "अपडेट (रोज़ के poster)" : "Updates (daily posters)", state: "updates" as const }] : []),
@@ -745,10 +746,10 @@ export default function WebsiteEditPage() {
   /** A page made from the Header panel (owner, 15 Dec 2026: "page add ka option bhi yahin — ek kaam ek jagah"). A page is not a setting
    *  to try out, so it is kept at once (the embedded pages screen reads the stored card); where it sits in the menu — in a dropdown —
    *  (under a page) is a header setting like the rest and goes with Save. Returns the words of what went wrong, or "". */
-  async function addMenuPage(label: string, under: string): Promise<string> {
+  async function addMenuPage(label: string, under: string, kind: NewPageKind = "text"): Promise<string> {
     if (!card || !s?.hasCard) return "";
     const rid = () => `n${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
-    const np = cleanNewPage({ id: rid(), blockId: rid(), label, body: "" });
+    const np = cleanNewPage({ id: rid(), blockId: rid(), label, body: "", kind });
     if (!np) return hi ? "Page का नाम लिखें।" : "Type a name for the page.";
     if (card.pages.length >= 30) return hi ? "Website पर 30 pages हो चुके हैं।" : "The website already has its 30 pages.";
     const r = await api<{ ok?: boolean; error?: string }>("/api/site/status", { method: "PATCH", json: { card_id: s.cardId, addPages: [np] } });
@@ -765,6 +766,18 @@ export default function WebsiteEditPage() {
     setCard(next);
     return "";
   }
+  /** A page renamed or removed from the Header panel: kept at once (like a new page), in the window and in what Save compares with. */
+  async function pageOp(ops: PageOps): Promise<string> {
+    if (!card || !s?.hasCard) return "";
+    const r = await api<{ ok?: boolean; error?: string }>("/api/site/status", { method: "PATCH", json: { card_id: s.cardId, pageOps: ops } });
+    if (!r.ok) return r.data?.error ?? (hi ? "नहीं हुआ। दोबारा कोशिश करें।" : "That did not work. Try again.");
+    const apply = (c: Card): Card => ({ ...c, pages: withPageOps(c.pages, ops, homeSlugOf(c)) });
+    if (lastSaved.current) lastSaved.current = apply(lastSaved.current);
+    setCard((cur) => (cur ? apply(cur) : cur));
+    return "";
+  }
+  const renameMenuPage = (id: string, label: string) => pageOp({ rename: [{ id, label }] });
+  const deleteMenuPage = (id: string) => pageOp({ drop: [id] });
   /** From the Header panel: a page's own words and photos; a page switched off for the website, on again; the announcement line kept. */
   const editMenuPage = (id: string) => { const pg = card?.pages.find((p) => p.id === id); if (!pg) return; openPart("text"); setSync({ text: "", page: pg.slug }); };
   const showMenuPage = (id: string) => { const pg = card?.pages.find((p) => p.id === id); if (pg) set({ hidden: (card?.site?.hidden ?? []).filter((x) => x !== pg.slug) }); };
@@ -2145,7 +2158,9 @@ export default function WebsiteEditPage() {
             logoUrl={site.logoUrl || undefined} onLogo={(file) => upload(file, "logo")} onLogoClear={() => set({ logoUrl: "" })} logoBusy={busy === "logo"} logoNote={line("logo")}
             lineSlot={<NoticeBox card={card} url={s.url} locked={!paid} onChanged={noticeChanged} />}
             stripText={[addr, phone].filter(Boolean).join(" · ")} onNumbers={() => openPart("you")}
-            hasWa={card.links.some((l) => l.type === "whatsapp" && !!l.value)} hasPhone={!!phone} />
+            hasWa={card.links.some((l) => l.type === "whatsapp" && !!l.value)} hasPhone={!!phone}
+            onRenamePage={renameMenuPage} onDeletePage={deleteMenuPage}
+            hasMap={card.links.some((l) => l.type === "location" && /^https?:\/\//i.test(l.value.trim())) || card.pages.some((p) => p.blocks.some((b) => b.kind === "location" && (!!(b.address ?? "").trim() || /^https?:\/\//i.test((b.mapUrl ?? "").trim()))))} />
         );
       })()}
 

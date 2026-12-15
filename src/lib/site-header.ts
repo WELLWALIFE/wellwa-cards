@@ -17,7 +17,8 @@
 export const HEADER_LAYOUTS = ["bar", "split", "center", "strip", "lean"] as const;
 export type HeaderLayout = (typeof HEADER_LAYOUTS)[number];
 
-export const HEADER_CTA_KINDS = ["whatsapp", "call", "page", "none"] as const;
+/** "map" = Directions: the business's Google Maps link, else a Maps search for its address. */
+export const HEADER_CTA_KINDS = ["whatsapp", "call", "page", "none", "map"] as const;
 export type HeaderCtaKind = (typeof HEADER_CTA_KINDS)[number];
 
 /** One line of the menu: a page — with pages under it, its dropdown (owner, 15 Dec 2026: "jis page ke saath select kare usi page ke
@@ -34,6 +35,10 @@ export type SiteHeader = {
   cta?: { kind: HeaderCtaKind; label?: string; page?: string };
   /** false: the header scrolls away with the page. Unset: it stays on top (as before). */
   sticky?: false;
+  /** The logo picture's size: small or large. Unset: as before (medium). */
+  logo?: "s" | "l";
+  /** The phone menu folds the pages under a page behind a ▾. Unset: they show a step in (as before). */
+  fold?: true;
 };
 
 export const HEADER_LIMITS = { items: 40, children: 8, label: 30, cta: 24 } as const;
@@ -91,6 +96,8 @@ export function cleanHeader(raw: unknown): SiteHeader | null {
     }
   }
   if (o.sticky === false) out.sticky = false;
+  if (o.logo === "s" || o.logo === "l") out.logo = o.logo;
+  if (o.fold === true) out.fold = true;
   return Object.keys(out).length ? out : null;
 }
 
@@ -249,7 +256,10 @@ export function newPageSlug(label: string, taken: Iterable<string>): string {
 }
 /** The first line of a page made from the Header panel, until the owner writes its own. */
 export const NEW_PAGE_LINE = "Details coming soon.";
-export type NewPage = { id: string; blockId: string; label: string; body: string };
+/** What a new page starts as: words only, words over photos, or words over products (the owner fills them in next). */
+export const NEW_PAGE_KINDS = ["text", "photos", "products"] as const;
+export type NewPageKind = (typeof NEW_PAGE_KINDS)[number];
+export type NewPage = { id: string; blockId: string; label: string; body: string; kind?: NewPageKind };
 /** A new page as asked for by the editor, checked: a name, two plain ids, a first line. Null when it is not usable. */
 export function cleanNewPage(raw: unknown): NewPage | null {
   if (!raw || typeof raw !== "object") return null;
@@ -258,12 +268,40 @@ export function cleanNewPage(raw: unknown): NewPage | null {
   const id = typeof o.id === "string" && ID.test(o.id) ? o.id : "";
   const blockId = typeof o.blockId === "string" && ID.test(o.blockId) ? o.blockId : "";
   if (!label || !id || !blockId || id === blockId || id === "updates" || id.startsWith("adv-")) return null;
-  return { id, blockId, label, body: typeof o.body === "string" ? o.body.replace(/\s+/g, " ").trim().slice(0, 300) : "" };
+  const kind = (NEW_PAGE_KINDS as readonly string[]).includes(o.kind as string) && o.kind !== "text" ? (o.kind as NewPageKind) : undefined;
+  return { id, blockId, label, body: typeof o.body === "string" ? o.body.replace(/\s+/g, " ").trim().slice(0, 300) : "", ...(kind ? { kind } : {}) };
 }
 /** The pages with the new one at the end: its name as its heading and one first line, so it shows on the website at once.
  *  Unchanged when the page is already there or the website has its 30 pages. */
 export function withNewPage<P extends { id: string; slug: string; label: string; blocks: unknown[] }>(pages: P[], np: NewPage, firstLine: string): P[] {
   if (pages.length >= 30 || pages.some((p) => p.id === np.id || p.blocks.some((b) => (b as { id?: string }).id === np.blockId))) return pages;
-  const page = { id: np.id, slug: newPageSlug(np.label, pages.map((p) => p.slug)), label: np.label, blocks: [{ id: np.blockId, kind: "about", title: np.label, body: np.body || firstLine }] };
+  // a photos or products page: its first line, then an empty photos / products section to fill (an empty one is not drawn)
+  const more = np.kind === "photos" ? [{ id: `${np.blockId}-2`, kind: "gallery", title: "", images: [] }]
+    : np.kind === "products" ? [{ id: `${np.blockId}-2`, kind: "product", title: "", items: [] }] : [];
+  const page = { id: np.id, slug: newPageSlug(np.label, pages.map((p) => p.slug)), label: np.label, blocks: [{ id: np.blockId, kind: "about", title: np.label, body: np.body || firstLine }, ...more] };
   return [...pages, page as unknown as P];
+}
+
+/* ================= a page renamed or removed from the Header panel ================= */
+
+/** Pages the panel may rename or remove: the owner's own (never home, the Updates page or a page the design makes for itself). */
+export const ownPage = (p: { id: string; slug: string }, homeSlug: string) => p.slug !== homeSlug && p.id !== "updates" && !p.id.startsWith("adv-");
+export type PageOps = { rename?: { id: string; label: string }[]; drop?: string[] };
+/** The renames and removals as sent, checked: plain ids, names of 1–40 letters; at most 5 of each. Null when nothing usable. */
+export function cleanPageOps(raw: unknown): PageOps | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as { rename?: unknown; drop?: unknown };
+  const rename = (Array.isArray(o.rename) ? o.rename : []).slice(0, 5).map((r) => {
+    const x = (r ?? {}) as { id?: unknown; label?: unknown };
+    const id = typeof x.id === "string" && ID.test(x.id) ? x.id : "", label = text(x.label, 40);
+    return id && label ? { id, label } : null;
+  }).filter((x): x is { id: string; label: string } => !!x);
+  const drop = (Array.isArray(o.drop) ? o.drop : []).slice(0, 5).filter((x): x is string => typeof x === "string" && ID.test(x));
+  return rename.length || drop.length ? { ...(rename.length ? { rename } : {}), ...(drop.length ? { drop } : {}) } : null;
+}
+/** The pages with the renames and removals made; home, Updates and the design's own pages are never touched. */
+export function withPageOps<P extends { id: string; slug: string; label: string }>(pages: P[], ops: PageOps, homeSlug: string): P[] {
+  const names = new Map((ops.rename ?? []).map((r) => [r.id, r.label]));
+  const gone = new Set(ops.drop ?? []);
+  return pages.filter((p) => !(gone.has(p.id) && ownPage(p, homeSlug))).map((p) => (names.has(p.id) && ownPage(p, homeSlug) ? { ...p, label: names.get(p.id)! } : p));
 }
