@@ -1871,12 +1871,15 @@ export default function WebsiteEditPage() {
         </div>}
       </>)}
       {/* The open part's name and what it changes; Back is on the top bar (final review: no second Back, no "Website only" tag). */}
-      {open && (() => { const d = TABS.find((x) => x.key === tab); if (!d) return null; const I = d.Icon; return (
+      {open && (() => { const d = TABS.find((x) => x.key === tab); if (!d) return null; const I = d.Icon;
+        // The Banner panel on another page's banner: the title names that page, not Home.
+        const pgBn = tab === "hero" && canPages && !!card && curSlug !== homeSlugOf(card);
+        return (
         <div className="flex items-center gap-2.5 px-1">
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-surface2 text-muted"><I className="h-[18px] w-[18px]" /></span>
-          <div className="min-w-0"><p className="text-base font-bold leading-tight text-ink">{tab === "look" && lookMode === "sections" ? "Section designs" : d.label}</p><p className="truncate text-[12px] text-muted">{tab === "look" && lookMode === "sections" ? "The design of the home banner and of each section" : d.sub}</p></div>
+          <div className="min-w-0"><p className="text-base font-bold leading-tight text-ink">{tab === "look" && lookMode === "sections" ? "Section designs" : pgBn ? (hi ? `“${curName}” page का banner` : `Banner of the “${curName}” page`) : d.label}</p><p className="truncate text-[12px] text-muted">{tab === "look" && lookMode === "sections" ? "The design of the home banner and of each section" : pgBn ? (hi ? "इस page का ऊपरी हिस्सा: नाम, line, photo, रूप और बटन" : "The top of this page: its name, line, photo, shape and button") : d.sub}</p></div>
         </div>); })()}
-      {open && (RELATED[tab] ?? []).length > 0 && (
+      {open && (RELATED[tab] ?? []).length > 0 && !(tab === "hero" && canPages && !!card && curSlug !== homeSlugOf(card)) && (
         <div className="flex flex-wrap items-center gap-1.5 px-1" aria-label="Related">
           <span className="text-[11px] font-semibold text-muted">{hi ? "साथ में:" : "Next:"}</span>
           {(RELATED[tab] ?? []).filter((k) => LABEL[k] && GROUPS.some((g) => g.tabs.some((t) => t.key === k))).map((k) => (
