@@ -4,6 +4,7 @@
 // wording is refreshed. One Gemini call for the copy; the page/block structure is the owner's.
 import { aiImage, storeImage } from "@/lib/media/ai-image";
 import { textSlotTarget } from "./slot-target";
+import { withNewPage, NEW_PAGE_LINE } from "./site-header";
 import { numberCheck } from "@/lib/card-ai";
 import { findTemplate } from "@/lib/template-catalog";
 import { readReference, type Reference } from "@/lib/reference-site";
@@ -404,6 +405,8 @@ export type SitePatch = {
   homeBlocks?: string[];
   /** The header as set in the editor, already cleaned (lib/site-header.ts cleanHeader); null takes it off (the design's own header again). */
   header?: import("./site-header").SiteHeader | null;
+  /** A page made from the Header panel (lib/site-header.ts cleanNewPage): added at the end with its first line. */
+  addPages?: import("./site-header").NewPage[];
   /** Words typed on the page itself: each is written into the card field its slot stands for (lib/slot-target.ts — the same checked
    *  mapper the editor's window uses; a slot that is not the owner's words is skipped). */
   words?: { slot: string; text: string; page?: string; blockId?: string; hi?: boolean }[];
@@ -569,6 +572,7 @@ export async function patchSite(userId: string, patch: SitePatch, cardId?: strin
   }
   // Sections moved by the owner: his order is the page's from now on (a partner's home is no longer re-sorted when drawn).
   if (patch.homeBlocks?.length) (site as Record<string, unknown>).homeOwnOrder = true;
+  for (const np of patch.addPages ?? []) if (Array.isArray(pages)) pages = withNewPage(pages, np, NEW_PAGE_LINE);
   let data: Card = { ...row.data, site, pages } as Card;
   // Until 15 Dec 2026 these were never sent: a line typed on the page showed in the window, Save said "saved", and the website kept
   // the old words (only the banner's were saved). The banner's and drafted sections' words keep their own part of the patch.

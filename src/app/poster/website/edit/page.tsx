@@ -43,7 +43,7 @@ import { AdvancedEntry } from "@/components/poster/advanced-entry";
 import { homeSections, sectionLabel, trustFacts, isEmptyBlock } from "@/lib/site-home";
 import { photoSlotTarget, textSlotTarget } from "@/lib/slot-target";
 import { HeaderPanel } from "@/components/poster/header-panel";
-import { activeNotice } from "@/lib/notice";
+import { NEW_PAGE_LINE, cleanNewPage, menuDraft, menuOps, withNewPage } from "@/lib/site-header";
 import { chromeOf } from "@/components/site-adv/nav";
 import { draftAct, draftBarRows, draftsPatch } from "@/lib/site-drafts";
 import { BookingHours } from "@/components/poster/booking-hours";
@@ -726,6 +726,49 @@ export default function WebsiteEditPage() {
     : style.palette && SITE_PALETTES.some((p) => p.key === style.palette) ? style.palette : "brand";
   /** A change to the Premium design itself (fonts, the top, corners): shown in the window at once, saved with Save like the rest. */
   const setAdv = (patch: Record<string, unknown>) => { if (!adv) return; focus({ top: true }); set({ advanced: { ...adv, ...patch } as NonNullable<Card["site"]>["advanced"] }); };
+  /** The pages exactly as the website's menu lists them (site-adv/nav.tsx buildPages), for the Header panel: every page other than
+   *  home by CardPage.id. A page hidden for now keeps its line (its name, its dropdown) for the day it is shown again. */
+  const menuPagesOf = (c: Card) => {
+    const shown = adv ? withAdvancedPages(c) : c;
+    const homeSlug = homeSlugOf(shown);
+    const liveIds = new Set(livePages(shown).map((p) => p.id));
+    const off = new Set(c.site?.hidden ?? []);
+    return [
+      ...shown.pages.filter((p) => p.slug !== homeSlug && !p.hidden).map((p) => ({
+        id: p.id,
+        label: p.id === "adv-about" ? (hi ? "हमारे बारे में" : "About") : p.id === "adv-gallery" ? (hi ? "फ़ोटो" : "Gallery") : p.label,
+        ...(liveIds.has(p.id) ? {} : { state: off.has(p.slug) ? "hidden" as const : "empty" as const }),
+      })),
+      ...(!off.has("updates") ? [{ id: "updates", label: hi ? "अपडेट (रोज़ के poster)" : "Updates (daily posters)", state: "updates" as const }] : []),
+    ];
+  };
+  /** A page made from the Header panel (owner, 15 Dec 2026: "page add ka option bhi yahin — ek kaam ek jagah"). A page is not a setting
+   *  to try out, so it is kept at once (the embedded pages screen reads the stored card); where it sits in the menu — in a dropdown —
+   *  is a header setting like the rest and goes with Save. Returns the words of what went wrong, or "". */
+  async function addMenuPage(label: string, groupId: string): Promise<string> {
+    if (!card || !s?.hasCard) return "";
+    const rid = () => `n${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+    const np = cleanNewPage({ id: rid(), blockId: rid(), label, body: "" });
+    if (!np) return hi ? "Page का नाम लिखें।" : "Type a name for the page.";
+    if (card.pages.length >= 30) return hi ? "Website पर 30 pages हो चुके हैं।" : "The website already has its 30 pages.";
+    const r = await api<{ ok?: boolean; error?: string }>("/api/site/status", { method: "PATCH", json: { card_id: s.cardId, addPages: [np] } });
+    if (!r.ok) return r.data?.error ?? (hi ? "Page नहीं जुड़ा। दोबारा कोशिश करें।" : "Could not add the page. Try again.");
+    const pages = withNewPage(card.pages, np, NEW_PAGE_LINE);
+    if (lastSaved.current) lastSaved.current = { ...lastSaved.current, pages: withNewPage(lastSaved.current.pages, np, NEW_PAGE_LINE) };
+    let next: Card = { ...card, pages };
+    if (groupId) {
+      const cur = next.site ?? { enabled: true };
+      const menu = menuOps.place(menuDraft(menuPagesOf(next), cur.header), np.id, groupId);
+      next = { ...next, site: { ...cur, header: { ...(cur.header ?? {}), menu } } };
+      touched.current.add("header"); setDirty(true);
+    }
+    setCard(next);
+    return "";
+  }
+  /** From the Header panel: a page's own words and photos; a page switched off for the website, on again; the announcement line kept. */
+  const editMenuPage = (id: string) => { const pg = card?.pages.find((p) => p.id === id); if (!pg) return; openPart("text"); setSync({ text: "", page: pg.slug }); };
+  const showMenuPage = (id: string) => { const pg = card?.pages.find((p) => p.id === id); if (pg) set({ hidden: (card?.site?.hidden ?? []).filter((x) => x !== pg.slug) }); };
+  const noticeChanged = (c: Card) => setCard((cur) => (cur ? keepTouched(c, cur, touched.current) : c));
   /** The Header panel's change (components/poster/header-panel.tsx): the window goes to the top, where the header is. */
   const setHeader = (h: NonNullable<Card["site"]>["header"]) => { focus({ top: true }); set({ header: h }); };
   /** The Showroom's own parts: header, banner, models — each a few looks, drawn as a small sketch. Shown at once, saved with Save. */
@@ -2087,24 +2130,22 @@ export default function WebsiteEditPage() {
       )}
 
       {tab === "header" && (() => {
-        // The pages exactly as the website's menu lists them (site-adv/nav.tsx buildPages): live pages other than home, by CardPage.id.
-        const shown = adv ? withAdvancedPages(card) : card;
-        const homeSlug = homeSlugOf(shown);
-        // A page hidden for now keeps its line (its name, its dropdown) for the day it is shown again; Updates is the daily-posters page.
-        const liveIds = new Set(livePages(shown).map((p) => p.id));
-        const menuPages = [
-          ...shown.pages.filter((p) => p.slug !== homeSlug).map((p) => ({ id: p.id, label: `${p.id === "adv-about" ? "About" : p.id === "adv-gallery" ? "Gallery" : p.label}${liveIds.has(p.id) ? "" : " (page not shown now)"}` })),
-          ...(!(site.hidden ?? []).includes("updates") ? [{ id: "updates", label: "Updates (your daily posters)" }] : []),
-        ];
-        const notice = activeNotice(card);
+        const menuPages = menuPagesOf(card);
         const full = !!adv && !storeDesign && !partsDesign;
+        // What the "phone and address" design writes in its line (site-adv/nav.tsx: the first address, else the city; the first phone).
+        const addr = card.pages.flatMap((p) => p.blocks).map((b) => (b.kind === "location" ? (b.address ?? "").trim() : "")).find(Boolean) ?? card.seo?.city ?? "";
+        const phone = card.links.find((l) => l.type === "phone" && !!l.value)?.value ?? "";
         return (
-          <HeaderPanel hi={hi} header={site.header} onChange={setHeader} pages={menuPages} full={full} dropdowns={!!adv} logoShown={!(adv && typeof adv.seed === "string" && adv.seed.includes("|fix:bridal-lookbook"))}
+          <HeaderPanel hi={hi} header={site.header} onChange={setHeader} pages={menuPages} full={full} unsaved={dirty}
+            onAddPage={addMenuPage} onEditPage={editMenuPage}
+            onShowPage={showMenuPage}
+            dropdowns={!!adv} logoShown={!(adv && typeof adv.seed === "string" && adv.seed.includes("|fix:bridal-lookbook"))}
             autoLayout={full ? chromeOf(adv as unknown as Parameters<typeof chromeOf>[0]).header : undefined}
             name={card.company ?? ""} onName={(v) => slotText("header.name", v)}
-            logoUrl={site.logoUrl || undefined} onLogo={(file) => upload(file, "logo")} onLogoClear={() => set({ logoUrl: "" })} logoNote={line("logo")}
-            lineText={notice?.text?.trim() || undefined} onLine={() => openPart("offer")}
-            hasWa={card.links.some((l) => l.type === "whatsapp" && !!l.value)} hasPhone={card.links.some((l) => l.type === "phone" && !!l.value)} />
+            logoUrl={site.logoUrl || undefined} onLogo={(file) => upload(file, "logo")} onLogoClear={() => set({ logoUrl: "" })} logoBusy={busy === "logo"} logoNote={line("logo")}
+            lineSlot={<NoticeBox card={card} url={s.url} locked={!paid} onChanged={noticeChanged} />}
+            stripText={[addr, phone].filter(Boolean).join(" · ")} onNumbers={() => openPart("you")}
+            hasWa={card.links.some((l) => l.type === "whatsapp" && !!l.value)} hasPhone={!!phone} />
         );
       })()}
 

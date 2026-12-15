@@ -198,13 +198,15 @@ export function AdvHeader({ x, name, logo, scrolled, showCta, lang, chrome, onHo
   );
   // A dropdown: a button that opens the pages under it (hover or tap; Escape or a tap elsewhere closes it). Its name is the owner's
   // own words, except "More", which is ours.
+  /** The mouse is over an open dropdown: its click must not shut what its hover just opened. */
+  const hov = useRef(false);
   const node = (n: MenuNode<AdvPageEntry>) => {
     if (n.kind === "page") return link(n.entry, n.label);
     const on = n.items.some((c) => c.entry.slug === pages.active);
     const isOpen = dd === n.id;
     return (
-      <div key={`g-${n.id}`} className="nv-dd" data-open={isOpen ? "" : undefined} onMouseEnter={() => setDd(n.id)} onMouseLeave={() => setDd("")}>
-        <button type="button" className="nv-link nv-dd-btn" aria-haspopup="true" aria-expanded={isOpen} data-on={on ? "" : undefined} onClick={() => setDd(isOpen ? "" : n.id)}>
+      <div key={`g-${n.id}`} className="nv-dd" data-open={isOpen ? "" : undefined} onPointerEnter={(e) => { if (e.pointerType === "mouse") { hov.current = true; setDd(n.id); } }} onPointerLeave={(e) => { if (e.pointerType === "mouse") { hov.current = false; setDd(""); } }}>
+        <button type="button" className="nv-link nv-dd-btn" aria-haspopup="true" aria-expanded={isOpen} data-on={on ? "" : undefined} onClick={() => setDd(isOpen && !hov.current ? "" : n.id)}>
           {n.id === "more" ? n.label : x.t(n.label)}<i aria-hidden="true" />
         </button>
         <div className="nv-dd-list" role="group" aria-label={n.label}>
@@ -341,6 +343,7 @@ export function MenuLinks({ x, max, all, flatNarrow, link, go }: {
   go: (slug: string) => (ev: React.MouseEvent) => void;
 }) {
   const [open, setOpen] = useState("");
+  const hov = useRef(false);
   useEffect(() => {
     if (!open) return;
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(""); };
@@ -366,8 +369,8 @@ export function MenuLinks({ x, max, all, flatNarrow, link, go }: {
     return (
       <span key={`g-${n.id}`} style={{ display: "contents" }}>
       {flatNarrow && <span className="hm-narrow">{n.items.map((c) => link(c.entry, c.label))}</span>}
-      <span className={flatNarrow ? "hm-dd hm-wide" : "hm-dd"} data-open={isOpen ? "" : undefined} onMouseEnter={() => setOpen(n.id)} onMouseLeave={() => setOpen("")}>
-        <a href="#" role="button" className="hm-dd-btn" aria-haspopup="true" aria-expanded={isOpen} data-on={on ? "" : undefined} onClick={(ev) => { ev.preventDefault(); setOpen(isOpen ? "" : n.id); }}>
+      <span className={flatNarrow ? "hm-dd hm-wide" : "hm-dd"} data-open={isOpen ? "" : undefined} onPointerEnter={(e) => { if (e.pointerType === "mouse") { hov.current = true; setOpen(n.id); } }} onPointerLeave={(e) => { if (e.pointerType === "mouse") { hov.current = false; setOpen(""); } }}>
+        <a href="#" role="button" className="hm-dd-btn" aria-haspopup="true" aria-expanded={isOpen} data-on={on ? "" : undefined} onClick={(ev) => { ev.preventDefault(); setOpen(isOpen && !hov.current ? "" : n.id); }}>
           {n.id === "more" ? n.label : x.t(n.label)}<i aria-hidden="true" />
         </a>
         <span className="hm-dd-list" role="group" aria-label={n.label}>

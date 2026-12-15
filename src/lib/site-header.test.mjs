@@ -89,3 +89,19 @@ test("the panel's changes: move, name, hide, dropdowns", () => {
   const kept = cleanHeader({ menu: menuOps.place(menuOps.addGroup(m, "X"), "d", "g1") });
   assert.deepEqual(ids(resolveMenu(pages, kept)), ["a", "b", "c", "X[d]"]);
 });
+
+const { newPageSlug, cleanNewPage, withNewPage } = await jiti.import("./site-header.ts");
+test("a page made from the Header panel: its address, its check, its first line", () => {
+  assert.equal(newPageSlug("Look 1", ["home"]), "look-1");
+  assert.equal(newPageSlug("Look 1", ["look-1"]), "look-1-2");
+  assert.equal(newPageSlug("गैलरी", []), "page");
+  assert.equal(newPageSlug("Updates", []), "updates-2");
+  assert.equal(cleanNewPage({ id: "a b", blockId: "x", label: "L" }), null);
+  assert.equal(cleanNewPage({ id: "p9", blockId: "p9", label: "L" }), null);
+  const np = cleanNewPage({ id: "p9", blockId: "b9", label: "  Look   1 ", body: "" });
+  assert.deepEqual(np, { id: "p9", blockId: "b9", label: "Look 1", body: "" });
+  const pages = [{ id: "h", slug: "home", label: "Home", blocks: [] }];
+  const next = withNewPage(pages, np, "Details coming soon.");
+  assert.deepEqual(next[1], { id: "p9", slug: "look-1", label: "Look 1", blocks: [{ id: "b9", kind: "about", title: "Look 1", body: "Details coming soon." }] });
+  assert.equal(withNewPage(next, np, "x"), next, "the same page is not added twice");
+});

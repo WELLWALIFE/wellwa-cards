@@ -215,3 +215,36 @@ export const menuOps = {
     return out.map((it) => (it === g ? { ...g, items: [...g.items, found as { page: string; label?: string }] } : it));
   },
 };
+
+/* ================= a page made from the Header panel ================= */
+
+/** Addresses a new page may not take: the website's own. */
+const TAKEN = new Set(["home", "updates", "about", "gallery", "p", "book", "cart"]);
+/** The address of a new page from its name ("Look 1" → "look-1"), never one the website already has. */
+export function newPageSlug(label: string, taken: Iterable<string>): string {
+  const have = new Set([...taken, ...TAKEN]);
+  const base = label.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "page";
+  if (!have.has(base)) return base;
+  for (let n = 2; n < 200; n++) if (!have.has(`${base}-${n}`)) return `${base}-${n}`;
+  return `${base}-${have.size + 1}`;
+}
+/** The first line of a page made from the Header panel, until the owner writes its own. */
+export const NEW_PAGE_LINE = "Details coming soon.";
+export type NewPage = { id: string; blockId: string; label: string; body: string };
+/** A new page as asked for by the editor, checked: a name, two plain ids, a first line. Null when it is not usable. */
+export function cleanNewPage(raw: unknown): NewPage | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  const label = text(o.label, 40);
+  const id = typeof o.id === "string" && ID.test(o.id) ? o.id : "";
+  const blockId = typeof o.blockId === "string" && ID.test(o.blockId) ? o.blockId : "";
+  if (!label || !id || !blockId || id === blockId || id === "updates" || id.startsWith("adv-")) return null;
+  return { id, blockId, label, body: typeof o.body === "string" ? o.body.replace(/\s+/g, " ").trim().slice(0, 300) : "" };
+}
+/** The pages with the new one at the end: its name as its heading and one first line, so it shows on the website at once.
+ *  Unchanged when the page is already there or the website has its 30 pages. */
+export function withNewPage<P extends { id: string; slug: string; label: string; blocks: unknown[] }>(pages: P[], np: NewPage, firstLine: string): P[] {
+  if (pages.length >= 30 || pages.some((p) => p.id === np.id || p.blocks.some((b) => (b as { id?: string }).id === np.blockId))) return pages;
+  const page = { id: np.id, slug: newPageSlug(np.label, pages.map((p) => p.slug)), label: np.label, blocks: [{ id: np.blockId, kind: "about", title: np.label, body: np.body || firstLine }] };
+  return [...pages, page as unknown as P];
+}
