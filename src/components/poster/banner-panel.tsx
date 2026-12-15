@@ -215,6 +215,7 @@ export function BannerPanel(p: BannerPanelProps) {
               {can.side.map((k) => <button key={k} type="button" className={chip(b.side === k)} onClick={() => put({ side: k })}><Spot x={k} y={b.place ?? "bottom"} />{k === "left" ? T("Left", "बाएँ") : k === "right" ? T("Right", "दाएँ") : T("Centre", "बीच में")}</button>)}
             </div>
           ) : <div className="mt-1.5">{cant(T("the words", "शब्दों की जगह"))}</div>}
+          {p.slideOn && (can.side.length > 0 || can.place) && <p className="mt-1.5 text-[12px] text-muted">{T("This is for all your banners. To put one banner's words somewhere else (one left, the next right), open step 5 — each banner has its own choice there.", "यह आपके सभी banner के लिए है। किसी एक banner के शब्द अलग जगह रखने हों (एक में बाएँ, दूसरे में दाएँ) तो चरण 5 खोलें — वहाँ हर banner का अपना विकल्प है।")}</p>}
         </div>
         {can.place && (
           <div>

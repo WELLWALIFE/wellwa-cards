@@ -383,7 +383,7 @@ export type SitePatch = {
   enabled?: boolean; hidden?: string[]; hideProfile?: boolean; logoUrl?: string;
   /** An information website: products shown with no order / WhatsApp button of their own (site-adv/shared.tsx isShowcase). */
   showcase?: boolean;
-  hero?: { headline?: string; sub?: string; ctaLabel?: string; imageUrl?: string; tiles?: string[]; video?: boolean; focus?: string; focusOwn?: boolean; slides?: { headline: string; sub?: string; imageUrl?: string; focus?: string; focusOwn?: boolean }[] };
+  hero?: { headline?: string; sub?: string; ctaLabel?: string; imageUrl?: string; tiles?: string[]; video?: boolean; focus?: string; focusOwn?: boolean; slides?: { headline: string; sub?: string; imageUrl?: string; focus?: string; focusOwn?: boolean; side?: "left" | "center" | "right"; place?: "top" | "middle" | "bottom" }[] };
   /** Design choices from the website editor (already cleaned, see cleanStyle). Replaces the stored style. */
   style?: SiteStyle;
   /** Home-page section order / hidden sections / trust facts (already cleaned, see cleanHome). */
@@ -445,8 +445,9 @@ async function slidesWithFocus<S extends { imageUrl?: string; focus?: string; fo
     const was = old.find((o) => o && o.imageUrl === s.imageUrl);
     const auto = was && !was.focusOwn ? was.focus : undefined;
     const focus = auto || (hero.imageUrl === s.imageUrl && !was?.focusOwn ? hero.focus : undefined);
-    const { focus: _f, focusOwn: _o, ...rest } = (was ?? {}) as { focus?: string; focusOwn?: boolean };
-    void _f; void _o;
+    // (the banner's own place for its words is the editor's to send: one taken back must not return from the old copy)
+    const { focus: _f, focusOwn: _o, side: _s, place: _p, ...rest } = (was ?? {}) as { focus?: string; focusOwn?: boolean; side?: string; place?: string };
+    void _f; void _o; void _s; void _p;
     return { ...rest, ...s, ...(focus ? { focus } : {}) } as S;
   });
   return Promise.all(kept.map(async (s) => {

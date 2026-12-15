@@ -44,7 +44,7 @@ import { homeSections, sectionLabel, trustFacts, isEmptyBlock } from "@/lib/site
 import { photoSlotTarget, textSlotTarget } from "@/lib/slot-target";
 import { HeaderPanel } from "@/components/poster/header-panel";
 import { BannerPageBar, BannerPanel, PageBannerPanel } from "@/components/poster/banner-panel";
-import { bannerCan, headKindDrawn, headLookDiffers, mapLinkOf, spreadHeadLook } from "@/lib/site-banner";
+import { bannerCan, headKindDrawn, headLookDiffers, mapLinkOf, spreadHeadLook, type BannerCan } from "@/lib/site-banner";
 import { heroModel } from "@/lib/site-hero";
 import { NEW_PAGE_LINE, cleanNewPage, menuDraft, menuOps, ownPage, withNewPage, withPageOps, type NewPageKind, type PageOps } from "@/lib/site-header";
 import { chromeOf } from "@/components/site-adv/nav";
@@ -2156,7 +2156,7 @@ export default function WebsiteEditPage() {
             <p className="text-[11px] text-muted mt-1">{hi ? "कुछ न चुनें तो पहले product की photo लग जाती है। अपनी खुद की फ़ोटो यहाँ न लगाएँ।" : "If you choose nothing, your first product photo is used. Do not put a photo of your own face here."}</p>
           </div>
             </>}
-            slidesSlot={<SlidesEditor hi={hi} card={card} images={s.images} slides={site.hero?.slides ?? []} onChange={(slides) => setHero({ slides })} cardId={s.cardId} />}
+            slidesSlot={<SlidesEditor hi={hi} card={card} images={s.images} slides={site.hero?.slides ?? []} onChange={(slides) => setHero({ slides })} cardId={s.cardId} can={bCan} all={{ side: site.banner?.side, place: site.banner?.place }} />}
             buttonsSlot={<div className="space-y-3 rounded-xl border border-border p-3">
               <label className="block"><span className="text-xs font-semibold text-muted">{hi ? "WhatsApp बटन के शब्द (पूरी website पर)" : "Words on the WhatsApp button (all over the website)"}</span><input value={site.hero?.ctaLabel ?? ""} onChange={(e) => setHero({ ctaLabel: e.target.value })} placeholder="WhatsApp" maxLength={30} className={field} /><span className="mt-1 block text-[11px] text-muted">{hi ? "यह banner के अपने-आप वाले WhatsApp बटन और page के नीचे वाले WhatsApp बटन पर लिखा आता है।" : "Shown on the banner's automatic WhatsApp button and on the WhatsApp button at the foot of the page."}</span></label>
           <div>
@@ -2301,7 +2301,9 @@ function BannerKeep({ hi, card, onKeep, onPhotos, onReplace, replacing }: { hi: 
     </div>
   );
 }
-function SlidesEditor({ hi, card, images, slides, onChange, cardId }: { hi: boolean; card: Card; images: { label: string; url: string }[]; slides: HeroSlide[]; onChange: (s: HeroSlide[]) => void; cardId: string }) {
+function SlidesEditor({ hi, card, images, slides, onChange, cardId, can, all }: { hi: boolean; card: Card; images: { label: string; url: string }[]; slides: HeroSlide[]; onChange: (s: HeroSlide[]) => void; cardId: string;
+  /** What this banner design can draw, and the place set for all banners (site.banner): each banner may have its own place for its words. */
+  can?: BannerCan; all?: { side?: string; place?: string } }) {
   const T = (en: string, h: string) => (hi ? h : en);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -2316,8 +2318,11 @@ function SlidesEditor({ hi, card, images, slides, onChange, cardId }: { hi: bool
     const r = await api<{ slides?: { headline: string; sub: string }[]; error?: string }>("/api/site/slides", { method: "POST", json: { card_id: cardId } }).catch(() => null);
     setBusy(false);
     if (!r?.ok || !r.data.slides) { setErr(r?.data.error || T("Could not write them. Try again.", "नहीं लिख पाए। दोबारा try करें।")); return; }
-    onChange(r.data.slides.map((x, i) => ({ headline: x.headline, sub: x.sub, ...(slides[i]?.imageUrl || photos[i] ? { imageUrl: slides[i]?.imageUrl || photos[i] } : {}) })));
+    onChange(r.data.slides.map((x, i) => ({ headline: x.headline, sub: x.sub, ...(slides[i]?.imageUrl || photos[i] ? { imageUrl: slides[i]?.imageUrl || photos[i] } : {}), ...(slides[i]?.side ? { side: slides[i].side } : {}), ...(slides[i]?.place ? { place: slides[i].place } : {}) })));
   }
+  const SIDE: Record<string, string> = { left: T("Left", "बाएँ"), center: T("Centre", "बीच में"), right: T("Right", "दाएँ") };
+  const PLACE: Record<string, string> = { top: T("Top", "ऊपर"), middle: T("Middle", "बीच"), bottom: T("Bottom", "नीचे") };
+  const sc = (on: boolean) => `rounded-md border px-2 py-1 text-[11.5px] font-semibold ${on ? "border-brand bg-brand-soft text-brand-ink" : "border-border bg-surface text-ink hover:bg-brand-soft/40"}`;
   return (
     <div className="space-y-2.5 rounded-xl border-2 border-ai/30 bg-ai-soft/20 p-3">
       <div className="flex items-start justify-between gap-2">
@@ -2337,6 +2342,20 @@ function SlidesEditor({ hi, card, images, slides, onChange, cardId }: { hi: bool
           {photos.length > 0 && (
             <div className="flex gap-1.5 overflow-x-auto pb-1">
               {photos.map((u) => <button key={u} type="button" onClick={() => setOne(i, { imageUrl: u, focus: undefined, focusOwn: undefined })} className={`h-11 w-16 shrink-0 overflow-hidden rounded-md border-2 bg-white ${sl.imageUrl === u ? "border-brand" : "border-transparent"}`}><Thumb src={u} alt="" /></button>)}
+            </div>
+          )}
+          {/* This banner's own place for its words (owner, 15 Dec 2026: one banner left, the next right). Unset = as set for all banners. */}
+          {can && (can.side.length > 0 || can.place) && (
+            <div className="space-y-1 rounded-md bg-surface2 px-2 py-1.5">
+              <p className="text-[11px] font-semibold text-muted">{T("Words on this banner", "इस banner पर शब्द कहाँ")}</p>
+              {can.side.length > 0 && <div className="flex flex-wrap gap-1">
+                <button type="button" aria-pressed={!sl.side} onClick={() => setOne(i, { side: undefined })} className={sc(!sl.side)}>{T("Same as all", "सबके जैसा")}{all?.side && SIDE[all.side] ? ` (${SIDE[all.side]})` : ""}</button>
+                {can.side.map((k) => <button key={k} type="button" aria-pressed={sl.side === k} onClick={() => setOne(i, { side: k })} className={sc(sl.side === k)}>{SIDE[k]}</button>)}
+              </div>}
+              {can.place && <div className="flex flex-wrap gap-1">
+                <button type="button" aria-pressed={!sl.place} onClick={() => setOne(i, { place: undefined })} className={sc(!sl.place)}>{T("Same as all", "सबके जैसा")}{all?.place && PLACE[all.place] ? ` (${PLACE[all.place]})` : ""}</button>
+                {(["top", "middle", "bottom"] as const).map((k) => <button key={k} type="button" aria-pressed={sl.place === k} onClick={() => setOne(i, { place: k })} className={sc(sl.place === k)}>{PLACE[k]}</button>)}
+              </div>}
             </div>
           )}
         </div>

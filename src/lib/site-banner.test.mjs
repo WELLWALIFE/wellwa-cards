@@ -112,6 +112,22 @@ test("long lines are named", () => {
   assert.deepEqual(bannerWarnings({ headline: "x".repeat(60), sub: "y".repeat(200) }), { headline: "long", sub: "long" });
 });
 
+/* ---------- one sliding banner's own place for its words ---------- */
+test("a sliding banner: its own side / place win over the one set for all; nothing set anywhere = no attribute", async () => {
+  const { cleanSlideSpot, slideAttrs } = await jiti.import("./site-banner.ts");
+  const can = bannerCan("adv", "full-bleed");
+  assert.deepEqual(cleanSlideSpot({ side: "right", place: "top", headline: "x" }), { side: "right", place: "top" });
+  assert.deepEqual(cleanSlideSpot({ side: "up", place: 3 }), {});
+  assert.deepEqual(cleanSlideSpot(null), {});
+  assert.equal(slideAttrs(null, { headline: "x" }, can), null);
+  assert.deepEqual(slideAttrs(null, { side: "right" }, can), { "data-side": "right" });
+  assert.deepEqual(slideAttrs({ side: "left", place: "bottom", size: "l" }, { side: "right" }, can), { "data-side": "right", "data-place": "bottom", "data-size": "l" });
+  assert.deepEqual(slideAttrs({ side: "left", size: "l" }, {}, can), bannerAttrs({ side: "left", size: "l" }, can));
+  // a design that cannot move its words draws none of it
+  assert.equal(slideAttrs(null, { side: "right", place: "top" }, bannerCan("adv", "kinetic-type")), null);
+  assert.deepEqual(slideAttrs(null, { side: "center" }, bannerCan("adv", "split-frame")), null);
+});
+
 /* ---------- the banner of the other pages (CardPage.head) ---------- */
 const { cleanPageHead, pageHeadAttrs, pageHeadBtn, spreadHeadLook, headLookDiffers, headKindDrawn } = await jiti.import("./site-banner.ts");
 

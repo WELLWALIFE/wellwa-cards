@@ -2,7 +2,7 @@
 // live preview). PATCH { enabled?, hidden?, hideProfile?, logoUrl?, hero?, style?, home?, reference? }.
 import { packageRunning } from "@/lib/site-tier";
 import { cleanHeader, cleanNewPage, cleanPageOps } from "@/lib/site-header";
-import { cleanBanner, cleanPageHead } from "@/lib/site-banner";
+import { cleanBanner, cleanPageHead, cleanSlideSpot } from "@/lib/site-banner";
 import { HEADING_FONTS, HERO_IDS, SECTION_KEYS, SHAPES, VARIANT_IDS, cleanParts, repairOrder } from "@/lib/site-advanced";
 import { PALETTE_KEYS } from "@/lib/site-style";
 import { NextResponse } from "next/server";
@@ -56,7 +56,7 @@ export async function PATCH(request: Request) {
       const img = typeof o.imageUrl === "string" && /^https:\/\/.{0,400}$/.test(o.imageUrl) ? o.imageUrl : undefined;
       // The owner's own "Keep in view" pick travels with the banner; an automatic one is kept or read on the server (site-server.ts).
       const own = o.focusOwn === true && typeof o.focus === "string" && /^\d{1,3}% \d{1,3}%$/.test(o.focus);
-      return { headline: S(o.headline, 90) ?? "", ...(S(o.sub, 240) ? { sub: S(o.sub, 240) } : {}), ...(img ? { imageUrl: img } : {}), ...(own ? { focus: o.focus as string, focusOwn: true } : {}) };
+      return { headline: S(o.headline, 90) ?? "", ...(S(o.sub, 240) ? { sub: S(o.sub, 240) } : {}), ...(img ? { imageUrl: img } : {}), ...(own ? { focus: o.focus as string, focusOwn: true } : {}), ...cleanSlideSpot(o) };
     }).filter((x: { headline: string }) => x.headline);
   }
   const style = cleanStyle(b.style); if (style) patch.style = style;

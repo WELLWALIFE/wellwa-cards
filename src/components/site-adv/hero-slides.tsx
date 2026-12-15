@@ -23,7 +23,9 @@ function contentFor(c: SiteContent, s: HeroSlide): SiteContent {
   return { ...c, hm: { ...c.hm, headline: s.headline || c.hm.headline, sub: s.sub ?? c.hm.sub, ...(photo ? { photo } : {}), ...(s.imageUrl ? { clip: undefined } : {}) } };
 }
 
-export function HeroSlides({ Hero, slides, every = EVERY_MS, ...p }: VariantProps & { Hero: ComponentType<VariantProps>; slides: HeroSlide[]; /** Milliseconds on each banner (the owner's, site.banner.speed); 0 = they change only when tapped. */ every?: number }) {
+export function HeroSlides({ Hero, slides, every = EVERY_MS, attrsFor, ...p }: VariantProps & { Hero: ComponentType<VariantProps>; slides: HeroSlide[]; /** Milliseconds on each banner (the owner's, site.banner.speed); 0 = they change only when tapped. */ every?: number;
+  /** The owner's banner settings for ONE banner (lib/site-banner.ts slideAttrs): each banner is its own .adv-bn, so one can keep its words left and the next right. null = nothing set, drawn as before. */
+  attrsFor?: (s: HeroSlide) => Record<string, string> | null }) {
   const [at, setAt] = useState(0);
   const [hold, setHold] = useState(false);
   const n = slides.length;
@@ -43,8 +45,8 @@ export function HeroSlides({ Hero, slides, every = EVERY_MS, ...p }: VariantProp
     // inside it: a resting mouse over a full-screen banner held it on the first one for good (21 Nov 2026).
     <div className="adv-slides" style={{ position: "relative", display: "grid", gridTemplateColumns: "minmax(0, 1fr)", width: "100%" }}
       onFocusCapture={() => setHold(true)} onBlurCapture={() => setHold(false)}>
-      {slides.map((s, i) => (
-        <div key={i} data-slide="" aria-hidden={i !== at} inert={i !== at}
+      {slides.map((s, i) => { const bn = attrsFor?.(s) ?? null; return (
+        <div key={i} data-slide="" {...(bn ? { className: "adv-bn", ...bn } : {})} aria-hidden={i !== at} inert={i !== at}
           style={{ gridArea: "1 / 1", minWidth: 0, opacity: i === at ? 1 : 0, pointerEvents: i === at ? "auto" : "none", zIndex: i === at ? 1 : 0 }}>
           {createElement(Hero, { ...p, c: contentFor(p.c, s) })}
           {!!s.chips?.length && CHIP_TOPS.has(p.spec.hero) && (
@@ -59,7 +61,7 @@ export function HeroSlides({ Hero, slides, every = EVERY_MS, ...p }: VariantProp
             </div>
           )}
         </div>
-      ))}
+      ); })}
       {n > 1 && (
         <div style={{ position: "absolute", left: 0, right: 0, bottom: 14, zIndex: 3, display: "flex", justifyContent: "center", gap: 8 }}>
           {slides.map((s, i) => (

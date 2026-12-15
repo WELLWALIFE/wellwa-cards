@@ -14,7 +14,7 @@ import { TodayRate } from "@/components/jewellery/today-rate";
 import { Fragment, createElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { firstSentence } from "@/lib/first-sentence";
 import { HeroSlides } from "@/components/site-adv/hero-slides";
-import { bannerAttrs, bannerCan, bannerOf, slideMs } from "@/lib/site-banner";
+import { bannerAttrs, bannerCan, bannerOf, slideAttrs, slideMs } from "@/lib/site-banner";
 import { Megaphone, X } from "lucide-react";
 import type { Card } from "@/lib/types";
 import { galleryVideos } from "@/lib/youtube";
@@ -225,10 +225,12 @@ export function AdvancedSite({ card, spec: rawSpec, qr, brand, shareUrl, free = 
   // The owner's banner settings (site.banner, lib/site-banner.ts): a wrapper with data-… that the banner's CSS reads. Nothing stored (or
   // nothing this design can draw) = no wrapper at all, the page exactly as before.
   const bn = bannerOf(card);
-  const bnAttrs = bannerAttrs(bn, bannerCan("adv", variantOf(spec, "hero")));
+  const bnCan = bannerCan("adv", variantOf(spec, "hero"));
+  const bnAttrs = bannerAttrs(bn, bnCan);
   const inBanner = (el: ReturnType<typeof createElement>) => (bnAttrs ? createElement("div", { className: "adv-bn", ...bnAttrs }, el) : el);
   const slotWith = (k: SectionKey, index: number, cc: SiteContent) => k === "hero" && slides.length >= 2
-    ? inBanner(createElement(HeroSlides, { c: cc, spec, x, index, slides, Hero: variantComponent(k, variantOf(spec, k)) as ComponentType<VariantProps>, ...(bn?.speed !== undefined ? { every: slideMs(bn, 5500) } : {}) }))
+    // (sliding banners: each banner carries the settings itself, with its own place for the words — no wrapper around them all)
+    ? createElement(HeroSlides, { c: cc, spec, x, index, slides, attrsFor: (s: (typeof slides)[number]) => slideAttrs(bn, s, bnCan), Hero: variantComponent(k, variantOf(spec, k)) as ComponentType<VariantProps>, ...(bn?.speed !== undefined ? { every: slideMs(bn, 5500) } : {}) })
     : k === "hero" ? inBanner(createElement(variantComponent(k, variantOf(spec, k)), { c: cc, spec, x, index }))
     : k === "gallery" && framesOf(cc, x).length < 3
       ? createElement(GallerySmall, { c: cc, spec, x, index })

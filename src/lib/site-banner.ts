@@ -187,6 +187,24 @@ export function bannerAttrs(b: SiteBanner | null, can: BannerCan): Record<string
   return Object.keys(out).length ? out : null;
 }
 
+/* ================= one sliding banner's own place for its words (site.hero.slides[n]) ================= */
+
+/** Where the words sit on ONE sliding banner (owner, 15 Dec 2026: "kisi me left aur kisi me right text karna ho"). Unset = the
+ *  place set for all banners (site.banner.side / place), else the design's own. */
+export type SlideSpot = { side?: BannerSide; place?: BannerPlace };
+/** Anything → the two listed values only ({} when neither is set). */
+export function cleanSlideSpot(raw: unknown): SlideSpot {
+  const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const side = oneOf(o.side, BANNER_SIDES), place = oneOf(o.place, BANNER_PLACES);
+  return { ...(side ? { side } : {}), ...(place ? { place } : {}) };
+}
+/** The attributes on one sliding banner: the banner's settings, with this banner's own side / place over them. null = none. */
+export function slideAttrs(b: SiteBanner | null, slide: SlideSpot | null | undefined, can: BannerCan): Record<string, string> | null {
+  const own = cleanSlideSpot(slide);
+  if (!own.side && !own.place) return bannerAttrs(b, can);
+  return bannerAttrs({ ...(b ?? {}), ...own }, can);
+}
+
 /* ================= the banner of the other pages (CardPage.head) ================= */
 
 export const HEAD_KINDS = ["ink", "split", "type", "poster"] as const;
