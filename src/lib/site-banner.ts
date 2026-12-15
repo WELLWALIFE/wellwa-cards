@@ -187,6 +187,88 @@ export function bannerAttrs(b: SiteBanner | null, can: BannerCan): Record<string
   return Object.keys(out).length ? out : null;
 }
 
+/* ================= the banner of the other pages (CardPage.head) ================= */
+
+export const HEAD_KINDS = ["ink", "split", "type", "poster"] as const;
+export type HeadKind = (typeof HEAD_KINDS)[number];
+/** The top of a page other than Home. Nothing set = the page's own first photo (else the home banner) in the shape the design
+ *  gives, exactly as before. `side` / `size` / `height` / `btn` came with the Banner panel (15 Dec 2026). */
+export type PageHead = {
+  photo?: string; noPhoto?: boolean; line?: string; kind?: HeadKind; focus?: string;
+  /** Where the words sit. */ side?: BannerSide;
+  /** The page's name smaller or bigger. */ size?: (typeof BANNER_SIZES)[number];
+  height?: (typeof BANNER_HEIGHTS)[number];
+  /** One button under the words. Nothing stored = as before (no button; the catalogue page's own "Enquire"). kind "none" = no button at all. */ btn?: BannerBtn;
+};
+export const HEAD_LIMITS = { line: 160, label: 40 };
+
+/** Anything → only what a page's top understands; null when nothing is left (= the page carries no `head`). */
+export function cleanPageHead(raw: unknown): PageHead | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const o = raw as Record<string, unknown>;
+  const out: PageHead = {};
+  if (typeof o.focus === "string" && /^\d{1,3}% \d{1,3}%$/.test(o.focus)) out.focus = o.focus;
+  if (typeof o.photo === "string" && o.photo.length <= 600 && /^(https:\/\/|\/)[^\s"'<>]+$/.test(o.photo)) out.photo = o.photo;
+  if (o.noPhoto === true) out.noPhoto = true;
+  const line = typeof o.line === "string" ? o.line.trim().slice(0, HEAD_LIMITS.line) : ""; if (line) out.line = line;
+  const kind = oneOf(o.kind, HEAD_KINDS); if (kind) out.kind = kind;
+  const side = oneOf(o.side, BANNER_SIDES); if (side) out.side = side;
+  const size = oneOf(o.size, BANNER_SIZES); if (size) out.size = size;
+  const height = oneOf(o.height, BANNER_HEIGHTS); if (height) out.height = height;
+  const btn = cleanBtn(o.btn);
+  // A button with no kind is nothing here (there is no automatic button to rename); "none" is kept: it takes off the
+  // catalogue page's own "Enquire" button.
+  if (btn && btn.kind) out.btn = btn;
+  return Object.keys(out).length ? out : null;
+}
+
+/** The shape a page's top is drawn in — one rule for the website (Masthead) and the editor panel. `mast` = the design's own shape.
+ *  The owner's own photo is always seen (a letters-only design gives way to the photo band); a photo card with no picture is letters. */
+export function headKindDrawn(h: PageHead | null | undefined, mast: HeadKind, hasImage: boolean): HeadKind {
+  const want = h?.kind ?? (h?.photo && !h.noPhoto && (mast === "type" || mast === "poster") ? "ink" : mast);
+  return want === "split" && !hasImage ? "type" : want;
+}
+
+/** The attributes on a page's top (lib → CSS). Nothing set = no attribute, so no rule can match. */
+export function pageHeadAttrs(h: PageHead | null | undefined, kind: HeadKind): Record<string, string> | null {
+  if (!h) return null;
+  const out: Record<string, string> = {};
+  // A photo card beside the name: "right" swaps the two (data-swap); the words themselves stay as the design sets them.
+  if (h.side && kind === "split") { if (h.side === "right") out["data-swap"] = "1"; }
+  else if (h.side) out["data-side"] = h.side;
+  if (h.size) out["data-size"] = h.size;
+  if (h.height) out["data-h"] = h.height;
+  return Object.keys(out).length ? out : null;
+}
+
+/** The page's one button, or null (none stored, or the card cannot back it: no number, the page is gone, it points at itself). */
+export function pageHeadBtn(h: PageHead | null | undefined, f: BannerBtnFacts, selfSlug?: string): BannerCta | null {
+  const b = h?.btn;
+  if (!b || !b.kind || b.kind === "none") return null;
+  const c = resolveBtn(b, f, undefined) ?? null;
+  if (c && b.kind === "page" && selfSlug && c.href === `#${selfSlug}`) return null;
+  return c;
+}
+
+/** The part of a page's top that is its look (shape, where the words sit, size, height) — not its words, photo or button. */
+export const HEAD_LOOK = ["kind", "side", "size", "height"] as const;
+/** "Use this look on all pages": every page but Home takes `from`'s look; each keeps its own words, photo and button. */
+export function spreadHeadLook<P extends { slug: string; head?: PageHead }>(pages: P[], from: string, homeSlug: string): P[] {
+  const src = pages.find((p) => p.slug === from)?.head ?? {};
+  return pages.map((p) => {
+    if (p.slug === from || p.slug === homeSlug) return p;
+    const head: PageHead = { ...(p.head ?? {}) };
+    for (const k of HEAD_LOOK) { if (src[k] === undefined) delete head[k]; else (head as Record<string, unknown>)[k] = src[k]; }
+    const { head: _was, ...bare } = p; void _was;
+    return (Object.keys(head).length ? { ...bare, head } : bare) as P;
+  });
+}
+/** True when some other page's look differs from this page's (the "use on all pages" button has something to do). */
+export function headLookDiffers(pages: { slug: string; head?: PageHead }[], from: string, homeSlug: string): boolean {
+  const src = pages.find((p) => p.slug === from)?.head ?? {};
+  return pages.some((p) => p.slug !== from && p.slug !== homeSlug && HEAD_LOOK.some((k) => (p.head?.[k] ?? undefined) !== (src[k] ?? undefined)));
+}
+
 /** Plain words for the panel: a line that will be drawn small, or cut. */
 export function bannerWarnings(words: { headline?: string; sub?: string }): { headline?: "long"; sub?: "long" } {
   const n = (s?: string) => Array.from((s ?? "").trim()).length;

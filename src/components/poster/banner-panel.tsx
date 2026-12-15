@@ -6,7 +6,7 @@
  * A control a design cannot draw is not shown (bannerCan) — a line says why and what to pick instead. */
 import { useEffect, useState, type ReactNode } from "react";
 import { ChevronDown, HelpCircle, LoaderCircle, Monitor, RotateCcw, Smartphone, Trash2 } from "lucide-react";
-import { BANNER_LIMITS, bannerWarnings, cleanBanner, type BannerBtn, type BannerBtnKind, type BannerCan, type SiteBanner } from "@/lib/site-banner";
+import { BANNER_LIMITS, HEAD_LIMITS, bannerWarnings, cleanBanner, type BannerBtn, type BannerBtnKind, type BannerCan, type HeadKind, type PageHead, type SiteBanner } from "@/lib/site-banner";
 
 type Fact = { value: string; label: string };
 export type BannerPanelProps = {
@@ -37,6 +37,8 @@ export type BannerPanelProps = {
   phoneView: boolean; onPhoneView: (phone: boolean) => void;
   onPhonePhoto: (file: File | null) => void; phoneBusy: boolean; phoneNote?: ReactNode;
   unsaved: boolean;
+  /** The row of pages on top (Home · About · …): the same panel edits every page's banner. */
+  pageBar?: ReactNode;
 };
 
 const GUIDE_KEY = "bn-guide-done";
@@ -95,19 +97,6 @@ export function BannerPanel(p: BannerPanelProps) {
     { k: "slides", name: T("Sliding banners", "बदलते banner"), sub: T("2–3 banners that change by themselves", "2–3 banner जो अपने-आप बदलें") },
     { k: "offer", name: T("Offer tag & trust numbers", "Offer tag और भरोसे के आँकड़े"), sub: T("A small offer over the words; your own numbers", "शब्दों के ऊपर छोटा offer; आपके अपने आँकड़े") },
   ];
-  const [guided, setGuided] = useState(false);
-  const [at, setAt] = useState(0);
-  const [openK, setOpenK] = useState("words");
-  // The first visit to this panel on a website whose banner was never set walks the steps one by one.
-  useEffect(() => {
-    let done = false;
-    try { done = !!localStorage.getItem(GUIDE_KEY); } catch { /* private window */ }
-    if (!done && !banner) setGuided(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- decided once, when the panel opens
-  }, []);
-  const endGuide = () => { try { localStorage.setItem(GUIDE_KEY, "1"); } catch { /* ignore */ } setGuided(false); setOpenK(""); };
-  const next = () => { if (at >= steps.length - 1) endGuide(); else setAt(at + 1); };
-
   const cant = (what: string) => <p className={NOTE}>{p.kind === "whole"
     ? T(`This design draws ${what} itself, so it cannot be changed here.`, `इस design में ${what} design खुद तय करता है, इसलिए यहाँ नहीं बदलता।`)
     : p.kind === "basic"
@@ -344,20 +333,50 @@ export function BannerPanel(p: BannerPanelProps) {
     ),
   };
 
+  return (
+    <StepShell hi={hi} steps={steps} body={body} guideKey={GUIDE_KEY} startGuided={!banner} firstOpen="words" pageBar={p.pageBar}
+      phoneView={p.phoneView} onPhoneView={p.onPhoneView} unsaved={p.unsaved}
+      title={T("Home banner — the first thing a visitor sees", "Home banner — visitor सबसे पहले यही देखता है")}
+      intro={T("Banner = the big picture and words a visitor sees first. A few easy steps; every change shows in the preview at once.", "Banner = बड़ी photo और शब्द जो visitor सबसे पहले देखता है। कुछ आसान चरण; हर बदलाव preview में तुरंत दिखता है।")}
+      note={p.kind === "whole" ? T("This design draws its own banner: here you change the words, the photo and the trust numbers. Its look and buttons are part of the design.", "इस design का अपना banner है: यहाँ शब्द, photo और भरोसे के आँकड़े बदलें। इसका रूप और बटन design का हिस्सा हैं।") : undefined} />
+  );
+}
+
+/* ================= the shell both panels share: steps one by one (first visit) or all in a list ================= */
+
+function StepShell({ hi, steps, body, guideKey, startGuided, firstOpen, pageBar, phoneView, onPhoneView, unsaved, title, intro, note }: {
+  hi: boolean; steps: { k: string; name: string; sub: string }[]; body: Record<string, ReactNode>;
+  guideKey: string; startGuided: boolean; firstOpen: string; pageBar?: ReactNode;
+  phoneView: boolean; onPhoneView: (phone: boolean) => void; unsaved: boolean; title: string; intro: string; note?: string;
+}) {
+  const T = (en: string, hin: string) => (hi ? hin : en);
+  const [guided, setGuided] = useState(false);
+  const [at, setAt] = useState(0);
+  const [openK, setOpenK] = useState(firstOpen);
+  // The first visit to this panel, when nothing was ever set here, walks the steps one by one.
+  useEffect(() => {
+    let done = false;
+    try { done = !!localStorage.getItem(guideKey); } catch { /* private window */ }
+    if (!done && startGuided) setGuided(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- decided once, when the panel opens
+  }, []);
+  const endGuide = () => { try { localStorage.setItem(guideKey, "1"); } catch { /* ignore */ } setGuided(false); setOpenK(""); };
+  const next = () => { if (at >= steps.length - 1) endGuide(); else setAt(at + 1); };
   const view = (
     <div className="inline-flex overflow-hidden rounded-lg border border-border" role="group" aria-label={T("Preview size", "Preview का size")}>
-      <button type="button" aria-pressed={!p.phoneView} onClick={() => p.onPhoneView(false)} className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-[12px] font-semibold ${!p.phoneView ? "bg-brand-soft text-brand-ink" : "text-muted"}`}><Monitor className="h-3.5 w-3.5" />{T("Computer", "Computer")}</button>
-      <button type="button" aria-pressed={p.phoneView} onClick={() => p.onPhoneView(true)} className={`inline-flex items-center gap-1 border-l border-border px-2.5 py-1.5 text-[12px] font-semibold ${p.phoneView ? "bg-brand-soft text-brand-ink" : "text-muted"}`}><Smartphone className="h-3.5 w-3.5" />{T("Phone", "Phone")}</button>
+      <button type="button" aria-pressed={!phoneView} onClick={() => onPhoneView(false)} className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-[12px] font-semibold ${!phoneView ? "bg-brand-soft text-brand-ink" : "text-muted"}`}><Monitor className="h-3.5 w-3.5" />{T("Computer", "Computer")}</button>
+      <button type="button" aria-pressed={phoneView} onClick={() => onPhoneView(true)} className={`inline-flex items-center gap-1 border-l border-border px-2.5 py-1.5 text-[12px] font-semibold ${phoneView ? "bg-brand-soft text-brand-ink" : "text-muted"}`}><Smartphone className="h-3.5 w-3.5" />{T("Phone", "Phone")}</button>
     </div>
   );
-  const saveLine = p.unsaved ? <p className={`${WARN} font-semibold`}>{T("Looks right? Press Save on top — then it is on your website.", "ठीक लगे तो ऊपर Save दबाएँ — तभी website पर जाएगा।")}</p> : null;
+  const saveLine = unsaved ? <p className={`${WARN} font-semibold`}>{T("Looks right? Press Save on top — then it is on your website.", "ठीक लगे तो ऊपर Save दबाएँ — तभी website पर जाएगा।")}</p> : null;
   const SHELL = "rounded-2xl border border-border bg-surface p-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.06),0_12px_28px_-10px_rgba(16,24,40,0.18)]";
 
   if (guided) {
     const st = steps[Math.min(at, steps.length - 1)];
     return (
       <section className={`space-y-3 ${SHELL}`}>
-        {at === 0 && <p className={NOTE}>{T("Banner = the big picture and words a visitor sees first. A few easy steps; every change shows in the preview at once.", "Banner = बड़ी photo और शब्द जो visitor सबसे पहले देखता है। कुछ आसान चरण; हर बदलाव preview में तुरंत दिखता है।")}</p>}
+        {pageBar}
+        {at === 0 && <p className={NOTE}>{intro}</p>}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-[12px] font-semibold text-brand-ink">{T(`Step ${at + 1} of ${steps.length}`, `चरण ${at + 1} / ${steps.length}`)}</p>
           <div className="flex items-center gap-2">{view}<button type="button" className="text-[12px] font-semibold text-muted hover:underline" onClick={endGuide}>{T("See all at once", "सब एक साथ देखें")}</button></div>
@@ -378,12 +397,13 @@ export function BannerPanel(p: BannerPanelProps) {
   }
   return (
     <section className={`space-y-2 ${SHELL}`}>
+      {pageBar}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="flex flex-wrap items-center gap-1 text-sm font-semibold">{T("Home banner — the first thing a visitor sees", "Home banner — visitor सबसे पहले यही देखता है")}
+        <p className="flex flex-wrap items-center gap-1 text-sm font-semibold">{title}
           <Help label={T("How this screen works", "यह screen कैसे चलती है")}>{T("Tap a row to open it. A change shows in the preview at once; press Save on top to put it on your website.", "कोई लाइन दबाकर खोलें। बदलाव preview में तुरंत दिखता है; website पर डालने के लिए ऊपर Save दबाएँ।")}</Help></p>
         <div className="flex items-center gap-2">{view}<button type="button" className="text-[12px] font-semibold text-brand-ink hover:underline" onClick={() => { setAt(0); setGuided(true); }}>{T("Guide me step by step", "एक-एक करके पूछें")}</button></div>
       </div>
-      {p.kind === "whole" && <p className={NOTE}>{T("This design draws its own banner: here you change the words, the photo and the trust numbers. Its look and buttons are part of the design.", "इस design का अपना banner है: यहाँ शब्द, photo और भरोसे के आँकड़े बदलें। इसका रूप और बटन design का हिस्सा हैं।")}</p>}
+      {note && <p className={NOTE}>{note}</p>}
       {steps.map((s, i) => {
         const on = openK === s.k;
         return (
@@ -399,5 +419,195 @@ export function BannerPanel(p: BannerPanelProps) {
       })}
       {saveLine}
     </section>
+  );
+}
+
+/* ================= the row of pages on top ================= */
+
+/** Home · About · Products …: which page's banner the panel is editing. A tap moves the preview to that page too. */
+export function BannerPageBar({ hi, pages, current, onPick }: { hi: boolean; pages: { slug: string; label: string; home?: boolean }[]; current: string; onPick: (slug: string) => void }) {
+  if (pages.length < 2) return null;
+  return (
+    <div className="space-y-1.5 border-b border-border pb-2.5">
+      <p className="text-xs font-semibold text-muted">{hi ? "किस page का banner?" : "Which page's banner?"}</p>
+      <div className="flex gap-1.5 overflow-x-auto pb-0.5" role="tablist">
+        {pages.map((p) => <button key={p.slug} type="button" role="tab" aria-selected={p.slug === current} onClick={() => onPick(p.slug)} className={`h-8 shrink-0 rounded-full border px-3 text-[12px] font-semibold ${p.slug === current ? "border-brand bg-brand text-white" : "border-border bg-surface text-ink hover:bg-brand-soft/40"}`}>{p.label}</button>)}
+      </div>
+    </div>
+  );
+}
+
+/* ================= the banner of a page other than Home ================= */
+
+export type PageBannerPanelProps = {
+  hi: boolean;
+  /** The page's name as stored. */ label: string;
+  head: PageHead | undefined;
+  /** A patch of the page's top; a value of undefined takes that setting off. */
+  onHead: (patch: Partial<PageHead> & { label?: string }) => void;
+  /** The shape the design gives this page when none is picked, and the shape drawn now. */
+  autoKind: HeadKind; drawn: HeadKind;
+  photoSlot: ReactNode;
+  /** Pages a button can open (not this one). */
+  pages: { id: string; label: string }[];
+  hasWa: boolean; hasPhone: boolean; hasMap: boolean; onNumbers: () => void;
+  /** "Use this look on all pages": how many other pages there are, and whether any of them looks different now. */
+  others: number; differs: boolean; onAll: () => void;
+  phoneView: boolean; onPhoneView: (phone: boolean) => void; unsaved: boolean; pageBar?: ReactNode;
+};
+
+const PAGE_GUIDE_KEY = "bn-page-guide-done";
+
+export function PageBannerPanel(p: PageBannerPanelProps) {
+  const { hi } = p;
+  const T = (en: string, hin: string) => (hi ? hin : en);
+  const h = p.head ?? {};
+  const put = p.onHead;
+  const back = (keys: (keyof PageHead)[]) => keys.some((k) => h[k] !== undefined && h[k] !== "" && h[k] !== false)
+    ? <button type="button" className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-muted hover:text-ink hover:underline" onClick={() => put(Object.fromEntries(keys.map((k) => [k, undefined])) as Partial<PageHead>)}><RotateCcw className="h-3.5 w-3.5" />{T("Put this step back as before", "यह चरण पहले जैसा कर दें")}</button>
+    : null;
+  const KIND_NAME: Record<HeadKind, string> = { ink: T("Photo band", "Photo की पट्टी"), split: T("Photo card beside the name", "नाम के बगल में photo"), type: T("Big letters", "बड़े अक्षर"), poster: T("Centred letters", "बीच में अक्षर") };
+  const split = p.drawn === "split";
+  const sides: ("left" | "center" | "right")[] = split ? ["left", "right"] : ["left", "center", "right"];
+  const lineLen = Array.from((h.line ?? "").trim()).length;
+
+  /* the one button */
+  const v: BannerBtn = h.btn ?? {};
+  const KIND: Record<Exclude<BannerBtnKind, "none">, [string, boolean, string]> = {
+    whatsapp: ["WhatsApp", p.hasWa, T("Add your WhatsApp number first.", "पहले अपना WhatsApp नंबर जोड़ें।")],
+    call: [T("Call", "Call"), p.hasPhone, T("Add your phone number first.", "पहले अपना phone नंबर जोड़ें।")],
+    page: [T("Open a page", "कोई page खोले"), p.pages.length > 0, T("Your website has no other page yet.", "आपकी website पर अभी दूसरा page नहीं है।")],
+    map: [T("Directions (map)", "रास्ता (map)"), p.hasMap, T("Add your address or Google Maps link first.", "पहले अपना पता या Google Maps link जोड़ें।")],
+    link: [T("A link", "कोई link"), true, ""],
+  };
+  const pickBtn = (k: string) => {
+    if (!k) { put({ btn: undefined }); return; }
+    if (k === "none") { put({ btn: { kind: "none" } }); return; }
+    const kind = k as Exclude<BannerBtnKind, "none">;
+    put({ btn: { kind, ...(v.label ? { label: v.label } : {}), ...(kind === "page" ? { page: v.page ?? p.pages[0]?.id } : {}), ...(kind === "link" && v.url ? { url: v.url } : {}) } });
+  };
+  const bk = v.kind && v.kind !== "none" ? v.kind : undefined;
+  const blocked = bk && !KIND[bk][1];
+  const badLink = bk === "link" && !cleanBanner({ btn1: v });
+  const gonePage = bk === "page" && !p.pages.some((x) => x.id === v.page);
+
+  const steps = [
+    { k: "name", name: T("Name & line", "नाम और line"), sub: T("The page's name and a short line under it", "Page का नाम और उसके नीचे छोटी line") },
+    { k: "photo", name: T("Photo", "Photo"), sub: T("Automatic, your own, or none", "अपने-आप, आपकी अपनी, या कोई नहीं") },
+    { k: "shape", name: T("Shape & height", "रूप और ऊँचाई"), sub: T("How the top of this page is built, and how tall", "Page का ऊपरी हिस्सा कैसा बने और कितना ऊँचा") },
+    { k: "words", name: T("Position & size of the words", "शब्दों की जगह और size"), sub: T("Left, centre or right; smaller or bigger", "बाएँ, बीच या दाएँ; छोटा या बड़ा") },
+    { k: "button", name: T("Button", "बटन"), sub: T("One button under the words, if you want", "शब्दों के नीचे एक बटन, चाहें तो") },
+    { k: "all", name: T("Same look on all pages", "यही रूप सब pages पर"), sub: T("One tap: every page gets this shape, position, size and height", "एक बार दबाएँ: हर page को यही रूप, जगह, size और ऊँचाई") },
+  ];
+  const body: Record<string, ReactNode> = {
+    name: (
+      <div className="space-y-3">
+        <label className="block"><span className={CAP}>{T("Page name", "Page का नाम")}<Help label={T("About the name", "नाम के बारे में")}>{T("The big words on top of this page. The menu shows the same name.", "इस page के ऊपर के बड़े शब्द। Menu में भी यही नाम दिखता है।")}</Help></span>
+          <input className={FIELD} maxLength={HEAD_LIMITS.label} value={p.label} onChange={(e) => put({ label: e.target.value })} />
+          {!p.label.trim() && <span className={`${WARN} mt-1 block`}>{T("A page needs a name — the old name stays until you write one.", "Page को नाम चाहिए — जब तक नया न लिखें, पुराना ही रहेगा।")}</span>}
+        </label>
+        <label className="block"><span className={CAP}>{T("Short line under the name (optional)", "नाम के नीचे छोटी line (चाहें तो)")}</span>
+          <textarea className={FIELD} rows={2} maxLength={HEAD_LIMITS.line} value={h.line ?? ""} placeholder={T("e.g. Fresh arrivals every Friday", "जैसे: हर शुक्रवार नया माल")} onChange={(e) => put({ line: e.target.value })} />
+          {lineLen > 110 && <span className={`${WARN} mt-1 block`}>{T("Long — one short line reads best here.", "लंबी है — यहाँ एक छोटी line सबसे अच्छी।")}</span>}
+        </label>
+        {back(["line"])}
+      </div>
+    ),
+    photo: (
+      <div className="space-y-3">
+        <p className={NOTE}>{T("Best: a wide photo, 1600 × 900 px or bigger. A small photo looks blurred when stretched.", "सबसे अच्छा: चौड़ी photo, 1600 × 900 px या बड़ी। छोटी photo खिंचने पर धुँधली दिखती है।")}</p>
+        {p.photoSlot}
+        {back(["photo", "noPhoto", "focus"])}
+      </div>
+    ),
+    shape: (
+      <div className="space-y-3">
+        <div>
+          <p className={CAP}>{T("Shape", "रूप")}<Help label={T("About the shape", "रूप के बारे में")}>{T("Photo band: the photo behind the name. Photo card: a framed photo beside the name. Big / centred letters: words only.", "Photo की पट्टी: नाम के पीछे photo। Photo card: नाम के बगल में frame वाली photo। बड़े / बीच के अक्षर: सिर्फ़ शब्द।")}</Help></p>
+          <div className="mt-1.5 flex flex-wrap gap-2">
+            <button type="button" className={chip(!h.kind)} onClick={() => put({ kind: undefined })}>{T("As the design", "Design जैसा")} — {KIND_NAME[p.autoKind]}</button>
+            {(Object.keys(KIND_NAME) as HeadKind[]).map((k) => <button key={k} type="button" className={chip(h.kind === k)} onClick={() => put({ kind: k })}>{KIND_NAME[k]}</button>)}
+          </div>
+          {(h.kind === "ink" || h.kind === "split") && h.noPhoto && <p className={`${WARN} mt-2`}>{T("This shape needs a photo, and this page is set to “No photo” (step 2) — it is drawn as letters until you allow a photo.", "इस रूप को photo चाहिए, और इस page पर “कोई photo नहीं” चुना है (चरण 2) — photo चुनने तक अक्षरों में दिखेगा।")}</p>}
+        </div>
+        <div>
+          <p className={CAP}>{T("Height", "ऊँचाई")}<Help label={T("About height", "ऊँचाई के बारे में")}>{T("Small trims the empty space so the page's content comes sooner. Full screen fills the first screen.", "छोटा रखने पर ख़ाली जगह घटती है और page की चीज़ें जल्दी दिखती हैं। पूरी screen पर पहली screen भर जाती है।")}</Help></p>
+          <div className="mt-1.5 flex flex-wrap gap-2">
+            {([[undefined, T("As the design", "Design जैसा")], ["s", T("Small", "छोटा")], ["m", T("Medium", "मध्यम")], ["l", T("Full screen", "पूरी screen")]] as const).map(([k, l]) => <button key={l} type="button" className={chip(h.height === k)} onClick={() => put({ height: k })}>{l}</button>)}
+          </div>
+        </div>
+        {back(["kind", "height"])}
+      </div>
+    ),
+    words: (
+      <div className="space-y-3">
+        <div>
+          <p className={CAP}>{T("Where the words sit", "शब्द कहाँ दिखें")}</p>
+          <div className="mt-1.5 flex flex-wrap gap-2">
+            <button type="button" className={chip(!h.side || (split && h.side === "center"))} onClick={() => put({ side: undefined })}>{T("As the design", "Design जैसा")}</button>
+            {sides.map((k) => <button key={k} type="button" className={chip(h.side === k)} onClick={() => put({ side: k })}><Spot x={k} y="middle" />{k === "left" ? T("Left", "बाएँ") : k === "right" ? T("Right", "दाएँ") : T("Centre", "बीच में")}</button>)}
+          </div>
+          {split && <p className="mt-1.5 text-[12px] text-muted">{T("With a photo card, “Right” puts the words on the right and the photo on the left (on a computer).", "Photo card के साथ “दाएँ” चुनने पर शब्द दाईं ओर और photo बाईं ओर आती है (computer पर)।")}</p>}
+        </div>
+        <div>
+          <p className={CAP}>{T("Size of the name", "नाम का size")}</p>
+          <div className="mt-1.5 flex flex-wrap gap-2">
+            {([["s", T("Small", "छोटा"), "text-[12px]"], [undefined, T("Normal", "सामान्य"), "text-[15px]"], ["l", T("Large", "बड़ा"), "text-[18px]"]] as const).map(([k, l, c]) => <button key={l} type="button" className={chip(h.size === k)} onClick={() => put({ size: k })}><span aria-hidden="true" className={`font-bold leading-none ${c}`}>A</span>{l}</button>)}
+          </div>
+        </div>
+        {back(["side", "size"])}
+      </div>
+    ),
+    button: (
+      <div className="space-y-2">
+        <label className="block"><span className={CAP}>{T("What the button does", "बटन क्या करे")}</span>
+          <select className={FIELD} value={v.kind ?? ""} onChange={(e) => pickBtn(e.target.value)}>
+            <option value="">{T("Automatic — “Enquire” on the products page, none on others", "अपने-आप — products page पर “पूछें”, बाकी पर कोई नहीं")}</option>
+            <option value="none">{T("No button", "कोई बटन नहीं")}</option>
+            {(Object.keys(KIND) as (keyof typeof KIND)[]).map((k) => <option key={k} value={k} disabled={!KIND[k][1]}>{KIND[k][0]}{KIND[k][1] ? "" : T(" — not ready", " — अभी नहीं")}</option>)}
+          </select>
+        </label>
+        {(!p.hasWa || !p.hasPhone || !p.hasMap) && <p className="text-[11.5px] text-muted">{T("A greyed choice needs a number or an address first. ", "धुँधला विकल्प पहले नंबर या पता माँगता है। ")}<button type="button" className="font-semibold text-brand-ink hover:underline" onClick={p.onNumbers}>{T("Add them →", "यहाँ जोड़ें →")}</button></p>}
+        {blocked && <p className={WARN}>{KIND[bk!][2]} {T("Until then no button is drawn.", "तब तक बटन नहीं दिखेगा।")}</p>}
+        {bk === "page" && p.pages.length > 0 && (
+          <label className="block"><span className={CAP}>{T("Which page", "कौन-सा page")}</span>
+            <select className={FIELD} value={gonePage ? "" : v.page ?? ""} onChange={(e) => put({ btn: { ...v, page: e.target.value } })}>
+              {gonePage && <option value="">{T("Choose a page", "Page चुनें")}</option>}
+              {p.pages.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+            </select>
+            {gonePage && <span className={`${WARN} mt-1 block`}>{T("The page this button opened is gone — choose another. Until then no button is drawn.", "यह बटन जिस page को खोलता था वह अब नहीं है — दूसरा चुनें। तब तक बटन नहीं दिखेगा।")}</span>}
+          </label>
+        )}
+        {bk === "link" && (
+          <label className="block"><span className={CAP}>{T("The link", "Link")}</span>
+            <input className={FIELD} inputMode="url" placeholder="https://" maxLength={BANNER_LIMITS.url} value={v.url ?? ""} onChange={(e) => put({ btn: { ...v, url: e.target.value.trim() } })} />
+            {badLink && <span className={`${WARN} mt-1 block`}>{T("Paste the full link, starting with https:// — until then no button is drawn.", "पूरा link डालें, https:// से शुरू — तब तक बटन नहीं दिखेगा।")}</span>}
+          </label>
+        )}
+        {bk && (
+          <label className="block"><span className={CAP}>{T("Words on the button", "बटन पर लिखा")}<Help label={T("About the words", "शब्दों के बारे में")}>{T("Leave it empty and the website writes the words itself. 2–3 words read best.", "ख़ाली छोड़ें तो website खुद लिखती है। 2–3 शब्द सबसे अच्छे लगते हैं।")}</Help></span>
+            <input className={FIELD} maxLength={BANNER_LIMITS.label} value={v.label ?? ""} placeholder={KIND[bk][0]} onChange={(e) => put({ btn: { ...v, label: e.target.value } })} />
+          </label>
+        )}
+        {back(["btn"])}
+      </div>
+    ),
+    all: (
+      <div className="space-y-2">
+        <p className="text-[12.5px] leading-snug text-ink">{T("Every other page takes this page's shape, where the words sit, their size and the height. Each page keeps its own name, line, photo and button.", "बाकी हर page इस page का रूप, शब्दों की जगह, size और ऊँचाई ले लेता है। हर page का अपना नाम, line, photo और बटन वैसा ही रहता है।")}</p>
+        {p.others < 1
+          ? <p className={NOTE}>{T("Your website has no other page yet.", "आपकी website पर अभी दूसरा page नहीं है।")}</p>
+          : p.differs
+          ? <button type="button" className="inline-flex w-full items-center justify-center rounded-lg grad-brand px-4 py-2.5 text-[13px] font-semibold text-white" onClick={p.onAll}>{T(`Use this look on all ${p.others + 1} pages`, `यही रूप सभी ${p.others + 1} pages पर लगाएँ`)}</button>
+          : <p className={NOTE}>{T("All your pages already have this look.", "आपके सभी pages पर पहले से यही रूप है।")}</p>}
+        <p className="text-[11.5px] text-muted">{T("A new page you add later starts with the design's own look — come back here and press this again.", "बाद में जोड़ा नया page design के अपने रूप से शुरू होता है — तब यहाँ आकर यह फिर दबा दें।")}</p>
+      </div>
+    ),
+  };
+  return (
+    <StepShell hi={hi} steps={steps} body={body} guideKey={PAGE_GUIDE_KEY} startGuided={!p.head || !Object.keys(p.head).length} firstOpen="name" pageBar={p.pageBar}
+      phoneView={p.phoneView} onPhoneView={p.onPhoneView} unsaved={p.unsaved}
+      title={T(`Banner of the “${p.label || "…"}” page`, `“${p.label || "…"}” page का banner`)}
+      intro={T("This is the top of this page: its name, a line, a photo. A few easy steps; every change shows in the preview at once.", "यह इस page का ऊपरी हिस्सा है: नाम, एक line, photo। कुछ आसान चरण; हर बदलाव preview में तुरंत दिखता है।")} />
   );
 }

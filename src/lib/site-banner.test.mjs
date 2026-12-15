@@ -111,3 +111,72 @@ test("long lines are named", () => {
   assert.deepEqual(bannerWarnings({ headline: "Short", sub: "Fine" }), {});
   assert.deepEqual(bannerWarnings({ headline: "x".repeat(60), sub: "y".repeat(200) }), { headline: "long", sub: "long" });
 });
+
+/* ---------- the banner of the other pages (CardPage.head) ---------- */
+const { cleanPageHead, pageHeadAttrs, pageHeadBtn, spreadHeadLook, headLookDiffers, headKindDrawn } = await jiti.import("./site-banner.ts");
+
+test("page head: old fields are kept as they were; junk is dropped", () => {
+  assert.deepEqual(cleanPageHead({ photo: "/a.jpg", noPhoto: true, line: "  Hello  ", kind: "split", focus: "50% 12%" }), { focus: "50% 12%", photo: "/a.jpg", noPhoto: true, line: "Hello", kind: "split" });
+  assert.equal(cleanPageHead({ photo: "javascript:x", kind: "zzz", focus: "top", noPhoto: false, line: "" }), null);
+  assert.equal(cleanPageHead(null), null);
+  assert.deepEqual(cleanPageHead({ side: "right", size: "l", height: "m", extra: 1 }), { side: "right", size: "l", height: "m" });
+  assert.equal(cleanPageHead({ side: "up", size: "m", height: "xl" }), null);
+});
+
+test("page head: a button is kept only when it does something", () => {
+  assert.deepEqual(cleanPageHead({ btn: { kind: "whatsapp", label: " Ask us " } }).btn, { kind: "whatsapp", label: "Ask us" });
+  assert.deepEqual(cleanPageHead({ btn: { kind: "none", label: "x" } }), { btn: { kind: "none" } });
+  assert.equal(cleanPageHead({ btn: { label: "Hi" } }), null);
+  assert.equal(cleanPageHead({ btn: { kind: "link", url: "nope" } }), null);
+  assert.equal(cleanPageHead({ btn: { kind: "page" } }), null);
+});
+
+test("page head: nothing set writes no attribute; a photo card swaps instead of moving the words", () => {
+  assert.equal(pageHeadAttrs(null, "ink"), null);
+  assert.equal(pageHeadAttrs({ photo: "/a.jpg", line: "x", kind: "ink" }, "ink"), null);
+  assert.deepEqual(pageHeadAttrs({ side: "center", size: "s", height: "l" }, "ink"), { "data-side": "center", "data-size": "s", "data-h": "l" });
+  assert.deepEqual(pageHeadAttrs({ side: "right" }, "split"), { "data-swap": "1" });
+  assert.equal(pageHeadAttrs({ side: "left" }, "split"), null);
+  assert.equal(pageHeadAttrs({ side: "center" }, "split"), null);
+});
+
+test("page head: the shape drawn — the owner's pick, his photo over a letters-only design, letters when a photo card has no picture", () => {
+  assert.equal(headKindDrawn(undefined, "poster", true), "poster");
+  assert.equal(headKindDrawn({ photo: "/a.jpg" }, "type", true), "ink");
+  assert.equal(headKindDrawn({ photo: "/a.jpg", noPhoto: true }, "type", false), "type");
+  assert.equal(headKindDrawn({ kind: "split" }, "ink", false), "type");
+  assert.equal(headKindDrawn({}, "split", true), "split");
+  assert.equal(headKindDrawn({ kind: "poster" }, "split", true), "poster");
+});
+
+test("page head: the button is drawn only when the card can back it, and never opens its own page", () => {
+  const f = { hi: false, whatsapp: { label: "Chat on WhatsApp", href: "https://wa.me/1" }, map: "", pages: [{ id: "p1", slug: "about", label: "About" }, { id: "p2", slug: "shop", label: "Shop" }] };
+  assert.equal(pageHeadBtn(null, f), null);
+  assert.equal(pageHeadBtn({ line: "x" }, f), null);
+  assert.deepEqual(pageHeadBtn({ btn: { kind: "whatsapp", label: "Ask" } }, f), { label: "Ask", href: "https://wa.me/1", kind: "whatsapp" });
+  assert.equal(pageHeadBtn({ btn: { kind: "call" } }, f), null);
+  assert.equal(pageHeadBtn({ btn: { kind: "none" } }, f), null);
+  assert.equal(pageHeadBtn({ btn: { kind: "map" } }, f), null);
+  assert.deepEqual(pageHeadBtn({ btn: { kind: "page", page: "p2" } }, f, "about"), { label: "Shop", href: "#shop", kind: "book" });
+  assert.equal(pageHeadBtn({ btn: { kind: "page", page: "p1" } }, f, "about"), null);
+  assert.equal(pageHeadBtn({ btn: { kind: "page", page: "gone" } }, f, "about"), null);
+});
+
+test("use this look on all pages: the look is copied, words / photo / button stay, Home is never touched", () => {
+  const pages = [
+    { slug: "home", head: undefined },
+    { slug: "about", head: { kind: "ink", side: "center", size: "l", line: "About us", photo: "/a.jpg" } },
+    { slug: "shop", head: { kind: "type", height: "s", line: "Shop", btn: { kind: "whatsapp" } } },
+    { slug: "contact" },
+  ];
+  assert.equal(headLookDiffers(pages, "about", "home"), true);
+  const out = spreadHeadLook(pages, "about", "home");
+  assert.equal(out[0], pages[0]); assert.equal(out[1], pages[1]);
+  assert.deepEqual(out[2].head, { kind: "ink", line: "Shop", btn: { kind: "whatsapp" }, side: "center", size: "l" });
+  assert.deepEqual(out[3].head, { kind: "ink", side: "center", size: "l" });
+  assert.equal(headLookDiffers(out, "about", "home"), false);
+  // a page with no look of its own takes every other page back to the design's own
+  const back = spreadHeadLook(out, "contact2", "home");
+  assert.equal("head" in back[3], false);
+  assert.deepEqual(back[2].head, { line: "Shop", btn: { kind: "whatsapp" } });
+});

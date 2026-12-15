@@ -2,7 +2,7 @@
 // live preview). PATCH { enabled?, hidden?, hideProfile?, logoUrl?, hero?, style?, home?, reference? }.
 import { packageRunning } from "@/lib/site-tier";
 import { cleanHeader, cleanNewPage, cleanPageOps } from "@/lib/site-header";
-import { cleanBanner } from "@/lib/site-banner";
+import { cleanBanner, cleanPageHead } from "@/lib/site-banner";
 import { HEADING_FONTS, HERO_IDS, SECTION_KEYS, SHAPES, VARIANT_IDS, cleanParts, repairOrder } from "@/lib/site-advanced";
 import { PALETTE_KEYS } from "@/lib/site-style";
 import { NextResponse } from "next/server";
@@ -121,11 +121,8 @@ export async function PATCH(request: Request) {
       if (!/^[\w-]{1,60}$/.test(k) || !v || typeof v !== "object") continue;
       const o = v as Record<string, unknown>;
       const label = typeof o.label === "string" ? o.label.trim().slice(0, 40) : "";
-      const photo = typeof o.photo === "string" && o.photo.length <= 600 && /^(https:\/\/|\/)[^\s"'<>]+$/.test(o.photo) ? o.photo : "";
-      const line = typeof o.line === "string" ? o.line.trim().slice(0, 160) : "";
-      const kind = o.kind === "ink" || o.kind === "split" || o.kind === "type" || o.kind === "poster" ? o.kind : undefined;
-      const focus = typeof o.focus === "string" && /^\d{1,3}% \d{1,3}%$/.test(o.focus) ? o.focus : "";
-      ph[k] = { ...(focus ? { focus } : {}), ...(label ? { label } : {}), ...(photo ? { photo } : {}), ...(o.noPhoto === true ? { noPhoto: true } : {}), ...(line ? { line } : {}), ...(kind ? { kind } : {}) };
+      // One cleaner for the website, the editor and this route (lib/site-banner.ts): photo, line, shape, focus, side, size, height, button.
+      ph[k] = { ...(cleanPageHead(o) ?? {}), ...(label ? { label } : {}) };
     }
     if (Object.keys(ph).length) patch.pageHeads = ph;
   }

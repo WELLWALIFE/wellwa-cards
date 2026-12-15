@@ -15,6 +15,8 @@ import { ctaLabel, recipeFor } from "@/lib/site-recipes";
 import { Photo, type SiteContent } from "@/components/site-adv/shared";
 import { CartAdd } from "@/components/site-adv/cart";
 import { CRUMBS_CSS, MENU_CSS, Crumbs, type AdvCtxPlus, type Chrome } from "@/components/site-adv/nav";
+import { linkHref } from "@/components/link-icon";
+import { cleanPageHead, headKindDrawn, mapLinkOf, pageHeadAttrs, pageHeadBtn } from "@/lib/site-banner";
 
 /* ================= small helpers ================= */
 
@@ -47,8 +49,10 @@ export function enquireLabel(x: AdvCtxPlus, it: { ctaLabel?: string }, cat: stri
 
 /* ================= masthead ================= */
 
-export function Masthead({ x, chrome, kicker, title, lede: lede0, trail, image: image0, aside, name, slug }: {
+export function Masthead({ x, chrome, kicker, title, lede: lede0, trail, image: image0, aside: aside0, asideIsBtn, name, slug }: {
   x: AdvCtxPlus; chrome: Chrome; kicker?: string; title: string; lede?: string; trail: { label: string; slug?: string }[]; image?: string; aside?: ReactNode;
+  /** `aside` is this page's own button (the catalogue's "Enquire"): the owner's button for this page (head.btn) takes its place. */
+  asideIsBtn?: boolean;
   /** The page this is the top of: its own photo, line and shape (CardPage.head) win over what the page and the design give. */
   slug?: string;
   /** The business's name: the type style's ribbon repeats it. */
@@ -59,8 +63,7 @@ export function Masthead({ x, chrome, kicker, title, lede: lede0, trail, image: 
   const image = head?.noPhoto ? undefined : head?.photo || image0;
   const lede = head?.line?.trim() ? x.t(head.line.trim()) : lede0;
   // The owner's own photo is always seen: a design whose page tops are letters only gives way to the photo band for that page.
-  const want = head?.kind ?? (head?.photo && !head.noPhoto && (chrome.mast === "type" || chrome.mast === "poster") ? "ink" : chrome.mast);
-  const kind = want === "split" && !image ? "type" : want;
+  const kind = headKindDrawn(head, chrome.mast, !!image);
   // The crop (owner, 25 Nov 2026: "full banner me sahi lagti hai, par chhote me?"): the small photo card is a square cut out of what is
   // usually a wide banner, and it was cut from the middle whatever the picture — the people at one side were lost. It now keeps the
   // owner's chosen part in view; for the home banner, the subject point read from that photo when it was made (site.hero.focus).
@@ -69,8 +72,28 @@ export function Masthead({ x, chrome, kicker, title, lede: lede0, trail, image: 
   const focus = head?.focus || (isBanner && /^\s*\d{1,3}%\s+\d{1,3}%\s*$/.test(hero?.focus ?? "") ? hero!.focus! : "");
   const crop = focus ? ({ "--focus": focus } as CSSProperties) : undefined;
   const ribbon = [name, kicker, title].filter(Boolean) as string[];
+  // The Banner panel's settings for this page (lib/site-banner.ts): where the words sit, their size, the height and one button.
+  // Nothing set = no attribute and no button, so the page's top is drawn exactly as before.
+  const own = head ? cleanPageHead(head) : null;
+  const attrs = pageHeadAttrs(own, kind);
+  const cta = own?.btn ? pageHeadBtn(own, {
+    hi: x.hi,
+    ...(x.wa ? { whatsapp: { label: x.ui("Chat on WhatsApp", "WhatsApp करें"), href: x.waHref() } } : {}),
+    ...(x.phone ? { call: { label: `${x.ui("Call", "कॉल")} ${x.phone.value}`, href: linkHref(x.phone.type, x.phone.value) } } : {}),
+    map: mapLinkOf(x.card),
+    // Only pages a visitor can open (the website's own list): a page switched off or emptied later is no button, never a dead one.
+    pages: x.pages.list.filter((p) => !!p.id).map((p) => ({ id: p.id, slug: p.slug, label: p.label })),
+  }, slug) : null;
+  const toPage = cta?.kind === "book" && cta.href.startsWith("#") ? cta.href.slice(1) : "";
+  const btn = cta ? (
+    <a className="btn-primary mh-btn" href={toPage ? x.hrefFor(toPage) : cta.href} {...(cta.kind === "whatsapp" || cta.kind === "map" || cta.kind === "link" ? { target: "_blank", rel: "noreferrer" } : {})}
+      onClick={(e) => { x.track(`mh-${cta.kind}`); if (toPage && x.goto) { e.preventDefault(); x.goto(toPage); } }}>
+      <Icon name={cta.kind === "whatsapp" ? "whatsapp" : cta.kind === "call" ? "phone" : cta.kind === "map" ? "directions" : cta.kind === "link" ? "arrow-up-right" : "arrow-right"} /> {x.t(cta.label)}
+    </a>
+  ) : null;
+  const aside = asideIsBtn && (btn || own?.btn?.kind === "none") ? undefined : aside0;
   return (
-    <section className={`mh ${kind === "ink" ? "hero-dark" : ""}`} data-kind={kind} aria-labelledby="mh-title">
+    <section className={`mh ${kind === "ink" ? "hero-dark" : ""}`} data-kind={kind} {...(attrs ?? {})} aria-labelledby="mh-title">
       {kind === "ink" && (
         <>
           {image && <div className="mh-bg" aria-hidden="true" style={crop}><Photo src={image} eager sizes="100vw" slot="page.photo" /></div>}
@@ -84,7 +107,7 @@ export function Masthead({ x, chrome, kicker, title, lede: lede0, trail, image: 
             {kicker && <p className="kicker" data-slot="page.kicker">{kicker}</p>}
             <h1 id="mh-title" className="mh-title" data-slot="page.title">{title}</h1>
             {lede && <p className="mh-lede" data-slot="page.lede">{lede}</p>}
-            {aside && <div className="mh-aside">{aside}</div>}
+            {(btn || aside) && <div className="mh-aside">{btn}{aside}</div>}
           </div>
           {kind === "split" && image && (
             <div className="mh-frame"><span className="mh-block" aria-hidden="true" /><div className="mh-pic" style={crop}><Photo src={image} eager sizes="(min-width:900px) 40vw, 90vw" slot="page.photo" /></div></div>
@@ -331,8 +354,8 @@ export const PARTS_CSS = `${CRUMBS_CSS}${MENU_CSS}
 .mh{position:relative;overflow:hidden;background:var(--paper);padding-block:clamp(1rem,2.4vw,1.75rem) clamp(2rem,5vw,3.75rem)}
 .mh-in{position:relative;z-index:2}
 .mh-crumb{margin-bottom:clamp(1rem,2.6vw,2rem)}
-.mh-title{font-family:var(--font-display);font-weight:var(--display-w);font-size:clamp(2.9rem,10.5vw,8.6rem);line-height:.94;letter-spacing:var(--display-tr);text-wrap:balance;margin:0;overflow-wrap:anywhere}
-.site:lang(hi) .mh-title{line-height:1.22;letter-spacing:0;font-weight:var(--display-w-hi);font-size:clamp(2.5rem,9vw,7rem)}
+.mh-title{font-family:var(--font-display);font-weight:var(--display-w);font-size:calc(clamp(2.9rem,10.5vw,8.6rem)*var(--mh-fs,1));line-height:.94;letter-spacing:var(--display-tr);text-wrap:balance;margin:0;overflow-wrap:anywhere}
+.site:lang(hi) .mh-title{line-height:1.22;letter-spacing:0;font-weight:var(--display-w-hi);font-size:calc(clamp(2.5rem,9vw,7rem)*var(--mh-fs,1))}
 .mh .kicker{margin:0 0 var(--s4)}
 .mh-lede{margin:var(--s5) 0 0;max-width:46ch;font-size:clamp(1.05rem,1.6vw,1.3rem);line-height:1.5;color:var(--muted);text-wrap:pretty}
 .mh-aside{margin-top:var(--s6);display:flex;flex-wrap:wrap;gap:var(--s3)}
@@ -343,7 +366,7 @@ export const PARTS_CSS = `${CRUMBS_CSS}${MENU_CSS}
 .mh[data-kind=ink] .mh-title,.mh[data-kind=ink] .mh-lede{text-shadow:0 2px 18px rgba(0,0,0,.28)}
 .mh-glow{position:absolute;inset:0;background:radial-gradient(60% 80% at 85% 10%,color-mix(in srgb,var(--accent) 38%,transparent),transparent 70%);pointer-events:none}
 @media (max-width:700px){.mh-bg{inset:0;opacity:.45;-webkit-mask-image:linear-gradient(0deg,transparent,#000 80%);mask-image:linear-gradient(0deg,transparent,#000 80%)}}
-.mh[data-kind=type] .mh-title{font-size:clamp(3.1rem,12.5vw,10.5rem)}
+.mh[data-kind=type] .mh-title{font-size:calc(clamp(3.1rem,12.5vw,10.5rem)*var(--mh-fs,1))}
 .mh-ribbon{overflow:hidden;margin-top:clamp(2rem,5vw,3.5rem);border-block:1px solid var(--line);padding-block:.4em;white-space:nowrap;user-select:none}
 .mh-ribbon>div{display:inline-flex;animation:mh-run 55s linear infinite;will-change:transform}
 .mh-ribbon span{display:inline-flex;align-items:center}
@@ -353,7 +376,7 @@ export const PARTS_CSS = `${CRUMBS_CSS}${MENU_CSS}
 /* The words sit beside the middle of the photo, and the photo is a wide card: a square 480px one with the words at its foot left the
    whole left half of the first screen empty above the title (owner, 15 Dec 2026). */
 .mh[data-kind=split] .mh-grid{display:grid;gap:clamp(1.5rem,4vw,3.5rem);align-items:center}
-@media (min-width:900px){.mh[data-kind=split] .mh-pic{aspect-ratio:4/3}.mh[data-kind=split] .mh-frame{max-width:440px}.mh[data-kind=split] .mh-grid{grid-template-columns:1.15fr .85fr}.mh[data-kind=split] .mh-title{font-size:clamp(3rem,7.4vw,7rem)}}
+@media (min-width:900px){.mh[data-kind=split] .mh-pic{aspect-ratio:4/3}.mh[data-kind=split] .mh-frame{max-width:440px}.mh[data-kind=split] .mh-grid{grid-template-columns:1.15fr .85fr}.mh[data-kind=split] .mh-title{font-size:calc(clamp(3rem,7.4vw,7rem)*var(--mh-fs,1))}}
 .mh-frame{position:relative;max-width:480px;width:100%;justify-self:end}
 /* Square on a laptop: the 4/5 frame was 600px tall beside a 110px title and pushed the page's content below the first screen (16 Oct 2026 QA). */
 .mh-pic{position:relative;aspect-ratio:4/5;border-radius:var(--r-tile);overflow:hidden;background:var(--accent-soft)}
@@ -361,11 +384,37 @@ export const PARTS_CSS = `${CRUMBS_CSS}${MENU_CSS}
 .mh-frame{z-index:0}
 .mh[data-kind=poster]{text-align:center}
 .mh[data-kind=poster] .mh-crumb{display:flex;justify-content:center}
-.mh[data-kind=poster] .mh-title{font-size:clamp(2.7rem,9vw,7rem);margin-inline:auto;max-width:14ch}
+.mh[data-kind=poster] .mh-title{font-size:calc(clamp(2.7rem,9vw,7rem)*var(--mh-fs,1));margin-inline:auto;max-width:14ch}
 .mh[data-kind=poster] .mh-lede{margin-inline:auto}
 .mh[data-kind=poster] .mh-aside{justify-content:center}
 .mh[data-kind=poster] .kicker{display:flex;align-items:center;justify-content:center;gap:var(--s4)}
 .mh[data-kind=poster] .kicker::before,.mh[data-kind=poster] .kicker::after{content:"";width:clamp(28px,8vw,72px);height:1px;background:currentColor;opacity:.4}
+/* ---- the owner's settings for a page's top (lib/site-banner.ts pageHeadAttrs): every rule needs an attribute that is written
+   only when he set something, so a page he never touched matches none of these ---- */
+.mh[data-size=s]{--mh-fs:.72}.mh[data-size=l]{--mh-fs:1.15}
+@media (max-width:700px){.mh[data-size=l]{--mh-fs:1.06}}
+.mh[data-side=left]{text-align:left}.mh[data-side=center]{text-align:center}.mh[data-side=right]{text-align:right}
+.mh[data-side] .mh-crumb{display:flex}
+.mh[data-side=left] .mh-crumb,.mh[data-side=left] .mh-aside,.mh[data-kind=poster][data-side=left] .kicker{justify-content:flex-start}
+.mh[data-side=center] .mh-crumb,.mh[data-side=center] .mh-aside{justify-content:center}
+.mh[data-side=right] .mh-crumb,.mh[data-side=right] .mh-aside,.mh[data-kind=poster][data-side=right] .kicker{justify-content:flex-end}
+.mh[data-side=left] .mh-title,.mh[data-side=left] .mh-lede{margin-left:0;margin-right:auto}
+.mh[data-side=center] .mh-title,.mh[data-side=center] .mh-lede{margin-inline:auto}
+.mh[data-side=right] .mh-title,.mh[data-side=right] .mh-lede{margin-left:auto;margin-right:0}
+@media (min-width:701px){
+.mh[data-kind=ink][data-side=right] .mh-bg{inset:0 30% 0 0;-webkit-mask-image:linear-gradient(270deg,transparent,#000 45%);mask-image:linear-gradient(270deg,transparent,#000 45%)}
+.mh[data-kind=ink][data-side=right] .mh-glow{transform:scaleX(-1)}
+.mh[data-kind=ink][data-side=center] .mh-bg{inset:0;opacity:.5;-webkit-mask-image:none;mask-image:none}
+}
+@media (min-width:900px){.mh[data-kind=split][data-swap] .mh-grid{grid-template-columns:.85fr 1.15fr}.mh[data-kind=split][data-swap] .mh-frame{order:-1;justify-self:start}.mh[data-kind=split][data-swap] .mh-block{inset:auto auto -14px -14px}}
+.mh[data-h=s]{padding-block:clamp(.6rem,1.4vw,1rem) clamp(1.1rem,2.6vw,1.9rem)}
+.mh[data-h=s] .mh-crumb{margin-bottom:clamp(.5rem,1.2vw,.9rem)}
+.mh[data-h=s] .mh-ribbon{margin-top:clamp(1rem,2.4vw,1.6rem)}
+.mh[data-h=m],.mh[data-h=l]{display:flex;flex-direction:column;justify-content:center}
+.mh[data-h=m] .mh-in,.mh[data-h=l] .mh-in{width:100%}
+.mh[data-h=m]{min-height:min(60svh,560px)}
+.mh[data-h=l]{min-height:calc(100svh - 72px)}
+.mh-btn{text-decoration:none}
 /* ---- an item in a catalogue ---- */
 .cv{display:contents}
 .ic{position:relative;min-width:0;--d:0ms;display:flex;flex-direction:column}

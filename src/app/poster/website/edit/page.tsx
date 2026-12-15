@@ -43,8 +43,8 @@ import { AdvancedEntry } from "@/components/poster/advanced-entry";
 import { homeSections, sectionLabel, trustFacts, isEmptyBlock } from "@/lib/site-home";
 import { photoSlotTarget, textSlotTarget } from "@/lib/slot-target";
 import { HeaderPanel } from "@/components/poster/header-panel";
-import { BannerPanel } from "@/components/poster/banner-panel";
-import { bannerCan, mapLinkOf } from "@/lib/site-banner";
+import { BannerPageBar, BannerPanel, PageBannerPanel } from "@/components/poster/banner-panel";
+import { bannerCan, headKindDrawn, headLookDiffers, mapLinkOf, spreadHeadLook } from "@/lib/site-banner";
 import { heroModel } from "@/lib/site-hero";
 import { NEW_PAGE_LINE, cleanNewPage, menuDraft, menuOps, ownPage, withNewPage, withPageOps, type NewPageKind, type PageOps } from "@/lib/site-header";
 import { chromeOf } from "@/components/site-adv/nav";
@@ -418,7 +418,9 @@ export default function WebsiteEditPage() {
   const [viewPage, setViewPage] = useState("");
   const viewPageRef = useRef("");
   useEffect(() => { viewPageRef.current = viewPage; });
+  const shownRef = useRef("");
   const previewPage = sync && open ? (sync.page && sync.page !== "home" ? sync.page : "") : embedView?.page ?? (open ? "" : viewPage);
+  useEffect(() => { shownRef.current = previewPage; });
   useEffect(() => {
     const shown = embedView && card ? keepTouched(embedView.card, card, touched.current) : card;
     if (!shown) return;
@@ -486,14 +488,20 @@ export default function WebsiteEditPage() {
       const sec = d.target.sec ?? "", rows = homeRowsRef.current;
       // (only on the Home page: another page's "About" is not the Home page's part)
       const row = viewPageRef.current || key === "header" ? undefined : (d.target.blockId ? rows.find((r) => r.blk === d.target!.blockId) : undefined) ?? (sec ? rows.find((r) => r.sec === sec && !r.blk) ?? rows.find((r) => r.sec === sec) : undefined);
+      // The top of a page: the Banner panel on the page the WINDOW shows (Home's banner, or that page's own), both kept in step.
+      const ns = now.card.site as ({ advancedOn?: boolean; advanced?: { seed?: unknown } } | undefined);
+      const pagesOk = ns?.advancedOn !== false && !!ns?.advanced && !wholeSections(ns.advanced.seed as Parameters<typeof wholeSections>[0]);
+      if (key === "hero" && (pagesOk || row?.id === "hero")) {
+        const inner = pagesOk && shownRef.current && now.card.pages.some((q) => q.slug === shownRef.current) ? shownRef.current : "";
+        pin.current = null; setSync({ text: "", page: inner || "home" }); focusAsk.current = { top: true }; setEmbedDirty(false); setEmbedView(null); setSheet(null); setAtBlock(""); setGroup("content"); setTab("hero"); setOpen(true); setViewPage(inner); window.scrollTo({ top: 0 });
+        return;
+      }
       if (row && row.id !== "hero") {
         setEmbedDirty(false); setEmbedView(null); setOpen(false); pin.current = null;
         sheetFocus.current = rowFocus(row); setSheet({ id: row.id });
         window.scrollTo({ top: 0 });
         return;
       }
-      // The home banner: its own panel, everything about it in one place (15 Dec 2026).
-      if (row?.id === "hero") { pin.current = null; setSync({ text: "", page: "home" }); focusAsk.current = { top: true }; setEmbedDirty(false); setEmbedView(null); setSheet(null); setAtBlock(""); setGroup("content"); setTab("hero"); setOpen(true); window.scrollTo({ top: 0 }); return; }
       setEmbedDirty(false); setEmbedView(null); setAtBlock(p.blockId ?? ""); setGroup(TAB_GROUP[key] ?? "content"); setTab(key); setOpen(true); window.scrollTo({ top: 0 });
       // (with the block opened, so that the screen inside reporting that block does not move the window to the block's own page)
       if (wsPart) { const sy = { text: "", page: "home", wsec: ws, ...(p.blockId ? { blk: p.blockId } : {}) }; pin.current = { sync: sy, at: Date.now() }; setSync(sy); }
@@ -543,6 +551,8 @@ export default function WebsiteEditPage() {
   const lookParts: Record<string, readonly string[]> = lookDesign ? DESIGN_PARTS[lookDesign] : {};
   const partsDesign = !!lookDesign;
   /** What draws the home banner: a Premium design made of sections, a whole-page design, or the simple website (lib/site-banner.ts bannerCan). */
+  /** The other pages have a banner of their own to edit (CardPage.head): a Premium design made of sections draws it (page-parts.tsx Masthead). */
+  const canPages = !!adv && !storeDesign;
   const bKind = !adv ? "basic" as const : storeDesign || partsDesign ? "whole" as const : "adv" as const;
   /** The banner as the website writes it with no banner setting stored: the small line and the two buttons the panel calls "automatic". */
   const bCan0 = bannerCan(bKind, String(adv?.hero ?? ""));
@@ -862,7 +872,7 @@ export default function WebsiteEditPage() {
   };
   /** Which screen holds the photo of a part (none: the part has no photo of its own). */
   const SHEET_PHOTO: Partial<Record<SectionKey, string>> = { hero: "photos", about: "about", gallery: "photos", services: "products" };
-  const sheetGo = (i: number) => { const r = homeRows[i]; if (!r) return; const f = rowFocus(r); sheetFocus.current = f; setSheet({ id: r.id }); focusAsk.current = f; lastFocus.current = f; setSync({ text: "", page: "home" }); window.scrollTo({ top: 0 }); };
+  const sheetGo = (i: number) => { const r = homeRows[i]; if (!r) return; if (r.id === "masthead") { openBanner(curSlug); return; } const f = rowFocus(r); sheetFocus.current = f; setSheet({ id: r.id }); focusAsk.current = f; lastFocus.current = f; setSync({ text: "", page: "home" }); window.scrollTo({ top: 0 }); };
   /** Hides one of the Home page's sections (it stays stored) or shows it again; goes to the website with Save. */
   function hideHomeBlock(id: string, hide: boolean) {
     const h = new Set(site.home?.hidden ?? []);
@@ -883,7 +893,8 @@ export default function WebsiteEditPage() {
     if (!card) return;
     const { label, ...h } = patch;
     touched.current.add(`head:${slug}`); setNote((n) => (n?.k === "save" ? null : n));
-    setCard({ ...card, pages: card.pages.map((p) => (p.slug === slug ? { ...p, ...(label !== undefined ? { label } : {}), head: { ...(p.head ?? {}), ...h } } : p)) }); setDirty(true);
+    // (on the card as it is NOW: a photo upload ends after other changes may have been made)
+    setCard((now) => (now ? { ...now, pages: now.pages.map((p) => (p.slug === slug ? { ...p, ...(label !== undefined ? { label } : {}), head: { ...(p.head ?? {}), ...h } } : p)) } : now)); setDirty(true);
   }
   function moveHomeBlock(id: string, dir: -1 | 1) {
     if (!card) return;
@@ -1137,7 +1148,8 @@ export default function WebsiteEditPage() {
   /** Round 5: what ➕ and the window's pages strip do here. */
   const pageAct = {
     add: () => { setRtab("sections"); sheetOpen("text", "__add"); },
-    page: (slug: string) => { const ok = !slug || (card?.pages ?? []).some((p) => p.slug === slug); if (ok) setViewPage(slug); },
+    // (with the Banner panel open, the panel and the window both go to that page's banner)
+    page: (slug: string) => { const ok = !slug || (card?.pages ?? []).some((p) => p.slug === slug); if (!ok) return; if (open && tab === "hero" && canPages && card) openBanner(slug || homeSlugOf(card)); else setViewPage(slug); },
   };
   const pageActRef = useRef(pageAct);
   useEffect(() => { pageActRef.current = pageAct; });
@@ -1437,13 +1449,33 @@ export default function WebsiteEditPage() {
     embedReal.current = false;
     pin.current = null;   // sheetOpen pins again right after, when the part is opened from a section's sheet
     const g = GROUPS.find((x) => x.tabs.some((t) => t.key === key));
-    if (!g) return;
-    if (embedDirty && key !== tab && !window.confirm(hi ? "बदलाव save नहीं हुआ। छोड़ दें?" : "Your change is not saved. Leave it?")) return;
+    if (!g) return false;
+    if (embedDirty && key !== tab && !window.confirm(hi ? "बदलाव save नहीं हुआ। छोड़ दें?" : "Your change is not saved. Leave it?")) return false;
     setEmbedDirty(false); setAtBlock(""); setGroup(g.key); pick(key as Tab); setOpen(true); window.scrollTo({ top: 0 });
+    // "Home banner" opened from anywhere is the Home page's; another page's banner is opened with openBanner (which sets the page after this).
+    if (key === "hero") setViewPage("");
     // The window goes to what this part changes, on whichever page it lives (owner, 19 Nov 2026: Products opened and the window showed
     // another section): the first section of that kind on the card — its page, its heading, else its first line.
     const at = partPlace(key);
     if (at) setSync(at);
+    return true;
+  };
+  /** The Banner panel on one page's banner (Home, or the top of another page): the panel and the window both go to that page. */
+  const openBanner = (slug: string) => {
+    if (!openPart("hero")) return;
+    const home = !card || !canPages || slug === homeSlugOf(card);
+    sheetFocus.current = null; setSheet(null); pin.current = null;
+    setViewPage(home ? "" : slug); setSync({ text: "", page: home ? "home" : slug }); focusAsk.current = { top: true };
+  };
+  /** The row of pages on top of the Banner panel (Home · About · …): one panel for every page's banner. */
+  const pageBar = canPages && card ? <BannerPageBar hi={hi} pages={visiblePages.map((p) => ({ slug: p.slug, label: p.label || p.slug }))} current={curSlug} onPick={openBanner} /> : undefined;
+  /** "Use this look on all pages": every other page takes this page's shape, position, size and height (lib/site-banner.ts). */
+  const lookOnAll = () => {
+    if (!card) return;
+    if (!window.confirm(hi ? "बाकी सभी pages इस page का रूप, शब्दों की जगह, size और ऊँचाई ले लेंगे। उनके नाम, photo और बटन वैसे ही रहेंगे। करें?" : "Every other page takes this page's shape, word position, size and height. Their names, photos and buttons stay. Go ahead?")) return;
+    const next = spreadHeadLook(card.pages, curSlug, homeSlugOf(card));
+    next.forEach((p, i) => { if (p !== card.pages[i]) touched.current.add(`head:${p.slug}`); });
+    setNote((n) => (n?.k === "save" ? null : n)); setCard({ ...card, pages: next }); setDirty(true);
   };
   /** A whole-page design's section opened from its row: its part, with the window kept on that section of the Home page. */
   const openStore = (k: string, part: string) => {
@@ -1623,62 +1655,7 @@ export default function WebsiteEditPage() {
       {/* eslint-disable-next-line react-hooks/refs -- the picks and moves run on the tap, never while drawing */}
       {!open && sheet && adv && card && (() => {
         const i = homeRows.findIndex((r) => r.id === sheet.id); const row = homeRows[i]; if (!row) return null;
-        if (row.id === "masthead") {
-          const pg = card.pages.find((p) => p.slug === curSlug); if (!pg) return null;
-          const hd = pg.head ?? {};
-          const mode = hd.noPhoto ? "none" : hd.photo ? "own" : "auto";
-          // The website's own pictures to pick from: the gallery, the product photos, the story's photo.
-          const picks = [...new Set(card.pages.flatMap((p) => p.blocks).flatMap((b) => b.kind === "gallery" ? b.images.map((q) => q.url ?? "") : b.kind === "image" || b.kind === "carousel" ? b.images.map((q) => q.url) : b.kind === "product" ? b.items.flatMap((it) => [it.imageUrl ?? "", ...(it.images ?? [])]) : b.kind === "about" ? [b.imageUrl ?? ""] : []).filter((u) => /^(https:\/\/|\/)/.test(u)))].slice(0, 10);
-          const CH = (on: boolean) => `rounded-lg border px-3 py-1.5 text-[12px] font-semibold transition ${on ? "border-brand bg-brand-soft text-brand-ink" : "border-border bg-surface text-ink hover:border-brand/50"}`;
-          const CAP = "text-[11px] font-semibold uppercase tracking-wide text-muted";
-          const KINDS: [NonNullable<CardPage["head"]>["kind"] | undefined, string][] = [[undefined, "As the design"], ["ink", "Photo band"], ["split", "Photo card beside the name"], ["type", "Big letters"], ["poster", "Centred letters"]];
-          return (
-          <section className="overflow-hidden rounded-2xl border border-border bg-surface shadow-[0_1px_2px_rgba(16,24,40,0.06),0_12px_28px_-10px_rgba(16,24,40,0.18)]">
-            <div className="flex items-center gap-2 border-b border-border px-2.5 py-2">
-              <div className="min-w-0 flex-1 pl-1"><p className="text-[11px] text-muted">Section {i + 1} of {homeRows.length}</p><p className="truncate text-sm font-bold text-ink">Page heading — {pg.label}</p></div>
-              <button type="button" disabled className={TBW}>Previous</button>
-              <button type="button" onClick={() => sheetGo(i + 1)} className={TBW}>Next</button>
-            </div>
-            <div className="space-y-4 p-3">
-              <label className="block"><span className={CAP}>Page name</span>
-                <input value={pg.label} maxLength={40} onChange={(e) => setHead(curSlug, { label: e.target.value })} className="ed-input mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm" /></label>
-              <label className="block"><span className={CAP}>Short line under the name (optional)</span>
-                <input value={hd.line ?? ""} maxLength={160} placeholder="e.g. Fresh arrivals every Friday" onChange={(e) => setHead(curSlug, { line: e.target.value })} className="ed-input mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm" /></label>
-              <div>
-                <p className={CAP}>Photo on top</p>
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  <button type="button" aria-pressed={mode === "auto"} onClick={() => setHead(curSlug, { photo: "", noPhoto: false })} className={CH(mode === "auto")}>Automatic</button>
-                  <label className={`${CH(mode === "own")} inline-flex cursor-pointer items-center gap-1.5`}>{busy === "head" ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Camera className="h-3.5 w-3.5" />} Upload a photo<input type="file" accept="image/*" className="hidden" onChange={(e) => { void upload(e.target.files?.[0] ?? null, "head"); e.target.value = ""; }} /></label>
-                  <button type="button" aria-pressed={mode === "none"} onClick={() => setHead(curSlug, { noPhoto: true })} className={CH(mode === "none")}>No photo</button>
-                </div>
-                <p className="mt-1.5 text-[12px] text-muted">{mode === "auto" ? "Automatic: this page’s own first photo, or the Home banner." : mode === "own" ? "This page shows the photo you chose." : "This page’s top is words only."}</p>
-                {picks.length > 0 && <>
-                  <p className="mt-2 text-[12px] text-muted">Or pick one of your photos — best is a wide photo, 1600 × 900 px:</p>
-                  <div className="mt-1.5 grid grid-cols-5 gap-1.5">
-                    {picks.map((u) => (
-                      // eslint-disable-next-line @next/next/no-img-element -- a small tile of the owner's own photo to pick from
-                      <button key={u} type="button" aria-pressed={hd.photo === u && !hd.noPhoto} onClick={() => setHead(curSlug, { photo: u, noPhoto: false })} className={`overflow-hidden rounded-lg border-2 ${hd.photo === u && !hd.noPhoto ? "border-brand" : "border-transparent"}`}><img src={u} alt="" loading="lazy" className="aspect-square w-full object-cover" /></button>
-                    ))}
-                  </div>
-                </>}
-              </div>
-              {mode !== "none" && <div>
-                <p className={CAP}>Which part of the photo to keep</p>
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {([["", "Automatic"], ["50% 12%", "Top"], ["50% 50%", "Middle"], ["50% 88%", "Bottom"], ["12% 40%", "Left"], ["88% 40%", "Right"]] as const).map(([f, name]) => <button key={name} type="button" aria-pressed={(hd.focus ?? "") === f} onClick={() => setHead(curSlug, { focus: f })} className={CH((hd.focus ?? "") === f)}>{name}</button>)}
-                </div>
-                <p className="mt-1.5 text-[12px] text-muted">A small photo card shows only a square of a wide photo. If someone is cut off, pick the side they stand on.</p>
-              </div>}
-              <div>
-                <p className={CAP}>Shape of the heading</p>
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {KINDS.map(([k, name]) => <button key={name} type="button" aria-pressed={hd.kind === k} onClick={() => setHead(curSlug, { kind: k })} className={CH(hd.kind === k)}>{name}</button>)}
-                </div>
-              </div>
-              <p className="flex items-center gap-1.5 text-[12px] text-muted"><Info className="h-3.5 w-3.5" /> The window shows it at once; press Save to keep it. The Home page has its own banner.</p>
-            </div>
-          </section>);
-        }
+        if (row.id === "masthead") return null;   // the Banner panel edits a page's top (openBanner)
         const sec = row.sec;
         const w = row.blk ? partFor(card, { kind: "block", blockId: row.blk }, true) : sheetWords(sec ?? "hero");
         // The photo button only where that screen edits THIS section: the About screen edits the first About only, Products edits the
@@ -1696,7 +1673,7 @@ export default function WebsiteEditPage() {
         <section className="overflow-hidden rounded-2xl border border-border bg-surface shadow-[0_1px_2px_rgba(16,24,40,0.06),0_12px_28px_-10px_rgba(16,24,40,0.18)]">
           <div className="flex items-center gap-2 border-b border-border px-2.5 py-2">
             <div className="min-w-0 flex-1 pl-1"><p className="text-[11px] text-muted">Section {i + 1} of {homeRows.length}</p><p className="truncate text-sm font-bold text-ink">{row.name}</p></div>
-            <button type="button" disabled={i === 0} onClick={() => sheetGo(i - 1)} className={TBW}>Previous</button>
+            <button type="button" disabled={i === 0 || homeRows[i - 1]?.id === "masthead"} onClick={() => sheetGo(i - 1)} className={TBW}>Previous</button>
             {i < homeRows.length - 1
               ? <button type="button" onClick={() => sheetGo(i + 1)} className={TBW}>Next</button>
               : <button type="button" onClick={sheetClose} className={TBW}><Check className="h-3.5 w-3.5" /> Done</button>}
@@ -1822,7 +1799,7 @@ export default function WebsiteEditPage() {
         </> : rtab === "sections" && (homeRows.length > 0 ? <>
           <div className="flex items-center justify-between px-1">
             <p className="text-[13px] font-semibold text-ink">{curName} page — top to bottom</p>
-            <button type="button" onClick={() => sheetGo(0)} className="text-[12px] font-semibold text-brand-ink hover:underline">Review one by one</button>
+            <button type="button" onClick={() => sheetGo(homeRows[0]?.id === "masthead" ? 1 : 0)} className="text-[12px] font-semibold text-brand-ink hover:underline">Review one by one</button>
           </div>
           <div className={BOX}>
             <EdRow Icon={Menu} title={LABEL.header[0]} sub={LABEL.header[1]} onClick={() => openPart("header")} />
@@ -2091,8 +2068,59 @@ export default function WebsiteEditPage() {
       )}
 
       {/* The Banner panel: everything about the home banner in one place. What the design cannot draw is not offered (bannerCan). */}
-      {tab === "hero" && autoHero && (
-          <BannerPanel hi={hi} banner={site.banner} onChange={setBanner} can={bCan} kind={bKind} unsaved={dirty} fullName={ADV_HERO_NAMES["full-bleed"][hi ? 1 : 0]}
+      {/* The banner of another page (its name, line, photo, shape, position, size, height, one button): the same panel, the row of pages on top. */}
+      {tab === "hero" && canPages && card && curSlug !== homeSlugOf(card) && (() => {
+        const pg = card.pages.find((p) => p.slug === curSlug); if (!pg) return null;
+        const hd = pg.head ?? {};
+        const mode = hd.noPhoto ? "none" : hd.photo ? "own" : "auto";
+        // The website's own pictures to pick from: the gallery, the product photos, the story's photo.
+        const picks = [...new Set(card.pages.flatMap((p) => p.blocks).flatMap((b) => b.kind === "gallery" ? b.images.map((q) => q.url ?? "") : b.kind === "image" || b.kind === "carousel" ? b.images.map((q) => q.url) : b.kind === "product" ? b.items.flatMap((it) => [it.imageUrl ?? "", ...(it.images ?? [])]) : b.kind === "about" ? [b.imageUrl ?? ""] : []).filter((u) => /^(https:\/\/|\/)/.test(u)))].slice(0, 10);
+        const CH = (on: boolean) => `rounded-lg border px-3 py-2 text-[13px] font-semibold transition ${on ? "border-brand bg-brand-soft text-brand-ink" : "border-border bg-surface text-ink hover:bg-brand-soft/40"}`;
+        const CAP = "text-xs font-semibold text-muted";
+        const mast = chromeOf(adv as unknown as Parameters<typeof chromeOf>[0]).mast;
+        // The same rule the website draws by (lib/site-banner.ts headKindDrawn); "has a picture" = one of its own, or any the page could take.
+        const hasPic = !hd.noPhoto && (!!hd.photo || picks.length > 0 || !!site.hero?.imageUrl || !!site.bannerUrl || !!card.coverUrl || s.images.length > 0);
+        const autoKind = headKindDrawn({ ...hd, kind: undefined }, mast, hasPic);
+        const homeSl = homeSlugOf(card);
+        return (
+          // eslint-disable-next-line react-hooks/refs -- the changes and uploads run on the tap, never while drawing
+          <PageBannerPanel key={curSlug} hi={hi} label={pg.label} head={pg.head} onHead={(patch) => setHead(curSlug, patch)} autoKind={autoKind} drawn={headKindDrawn(hd, mast, hasPic)}
+            pages={menuPagesOf(card).filter((x) => !x.state && x.id !== pg.id).map((x) => ({ id: x.id, label: x.label }))}
+            hasWa={card.links.some((l) => l.type === "whatsapp" && !!l.value)} hasPhone={card.links.some((l) => l.type === "phone" && !!l.value)} hasMap={!!mapLinkOf(card)} onNumbers={() => openPart("you")}
+            others={visiblePages.filter((p) => p.slug !== curSlug && p.slug !== homeSl).length} differs={headLookDiffers([...visiblePages, pg], curSlug, homeSl)} onAll={lookOnAll}
+            phoneView={phoneView} onPhoneView={setPhoneView} unsaved={dirty} pageBar={pageBar}
+            photoSlot={<>
+              <div>
+                <p className={CAP}>{hi ? "ऊपर की photo" : "Photo on top"}</p>
+                <div className="mt-1.5 flex flex-wrap gap-2">
+                  <button type="button" aria-pressed={mode === "auto"} onClick={() => setHead(curSlug, { photo: "", noPhoto: false })} className={CH(mode === "auto")}>{hi ? "अपने-आप" : "Automatic"}</button>
+                  <label className={`${CH(mode === "own")} inline-flex cursor-pointer items-center gap-1.5`}>{busy === "head" ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Camera className="h-3.5 w-3.5" />} {hi ? "Photo upload करें" : "Upload a photo"}<input type="file" accept="image/*" className="hidden" onChange={(e) => { void upload(e.target.files?.[0] ?? null, "head"); e.target.value = ""; }} /></label>
+                  <button type="button" aria-pressed={mode === "none"} onClick={() => setHead(curSlug, { noPhoto: true })} className={CH(mode === "none")}>{hi ? "कोई photo नहीं" : "No photo"}</button>
+                </div>
+                <p className="mt-1.5 text-[12px] text-muted">{mode === "auto" ? (hi ? "अपने-आप: इस page की अपनी पहली photo, नहीं तो Home का banner।" : "Automatic: this page’s own first photo, or the Home banner.") : mode === "own" ? (hi ? "इस page पर आपकी चुनी photo दिखती है।" : "This page shows the photo you chose.") : (hi ? "इस page के ऊपर सिर्फ़ शब्द हैं।" : "This page’s top is words only.")}</p>
+                {line("save", "mt-2")}
+                {picks.length > 0 && <>
+                  <p className="mt-2 text-[12px] text-muted">{hi ? "या अपनी photos में से एक चुनें:" : "Or pick one of your photos:"}</p>
+                  <div className="mt-1.5 grid grid-cols-5 gap-1.5">
+                    {picks.map((u) => (
+                      // eslint-disable-next-line @next/next/no-img-element -- a small tile of the owner's own photo to pick from
+                      <button key={u} type="button" aria-pressed={hd.photo === u && !hd.noPhoto} onClick={() => setHead(curSlug, { photo: u, noPhoto: false })} className={`overflow-hidden rounded-lg border-2 ${hd.photo === u && !hd.noPhoto ? "border-brand" : "border-transparent"}`}><img src={u} alt="" loading="lazy" className="aspect-square w-full object-cover" /></button>
+                    ))}
+                  </div>
+                </>}
+              </div>
+              {mode !== "none" && <div>
+                <p className={CAP}>{hi ? "Photo का कौन-सा हिस्सा दिखे" : "Which part of the photo to keep"}</p>
+                <div className="mt-1.5 flex flex-wrap gap-2">
+                  {([["", hi ? "अपने-आप" : "Automatic"], ["50% 12%", hi ? "ऊपर" : "Top"], ["50% 50%", hi ? "बीच" : "Middle"], ["50% 88%", hi ? "नीचे" : "Bottom"], ["12% 40%", hi ? "बायाँ" : "Left"], ["88% 40%", hi ? "दायाँ" : "Right"]] as const).map(([fc, name]) => <button key={fc} type="button" aria-pressed={(hd.focus ?? "") === fc} onClick={() => setHead(curSlug, { focus: fc })} className={CH((hd.focus ?? "") === fc)}>{name}</button>)}
+                </div>
+                <p className="mt-1.5 text-[12px] text-muted">{hi ? "छोटा photo card चौड़ी photo का सिर्फ़ एक हिस्सा दिखाता है। कोई कट रहा हो तो वह तरफ़ चुनें जहाँ वह खड़ा है।" : "A small photo card shows only a part of a wide photo. If someone is cut off, pick the side they stand on."}</p>
+              </div>}
+            </>} />
+        );
+      })()}
+      {tab === "hero" && autoHero && !(canPages && card && curSlug !== homeSlugOf(card)) && (
+          <BannerPanel pageBar={pageBar} hi={hi} banner={site.banner} onChange={setBanner} can={bCan} kind={bKind} unsaved={dirty} fullName={ADV_HERO_NAMES["full-bleed"][hi ? 1 : 0]}
             headline={slideOn ? slides0[0].headline : site.hero?.headline ?? ""} sub={slideOn ? slides0[0].sub ?? "" : site.hero?.sub ?? ""}
             headlineHint={s.defaults.headline} subHint={s.defaults.sub} onWords={setTop} slideOn={slideOn} slidesCount={slides0.filter((sl) => sl && sl.headline).length}
             autoKicker={autoHero.kicker} autoBtns={{ primary: autoHero.primary.label, ...(autoHero.secondary ? { secondary: autoHero.secondary.label } : {}) }}
@@ -2328,9 +2356,11 @@ function keepTouched(fresh: Card, mine: Card, touched: Set<string>): Card {
       const n = Math.max(fs.length, ms.length);
       const slides = n ? Array.from({ length: n }, (_, i) => ({ ...(fs[i] ?? {}), ...(ms[i] ?? {}), ...(fs[i]?.imageUrl ? { imageUrl: fs[i].imageUrl } : {}) }) as HeroSlide).filter((x) => x.headline !== undefined) : undefined;
       site.hero = { ...fh, headline: mh.headline, sub: mh.sub, ctaLabel: mh.ctaLabel, ...(slides ? { slides } : {}) };
-    } else site[k] = b[k];
+    } else if (!k.includes(":")) site[k] = b[k];
   }
-  return { ...fresh, site: site as Card["site"] };
+  // A page's top changed here and not saved yet ("head:<slug>"): its name and top stay mine; the rest of the page is the fresh one.
+  const pages = fresh.pages.map((p) => { const m = touched.has(`head:${p.slug}`) ? mine.pages.find((q) => q.slug === p.slug) : undefined; if (!m) return p; const { head: _h, ...bare } = p; void _h; return { ...bare, label: m.label, ...(m.head ? { head: m.head } : {}) }; });
+  return { ...fresh, pages, site: site as Card["site"] };
 }
 
 /** One heading of a long part: a bar, and its boxes under it when open. */

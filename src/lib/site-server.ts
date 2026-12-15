@@ -417,7 +417,7 @@ export type SitePatch = {
   /** The other pages' sections in the order the owner wants, page by page (slug → ids). */
   pageOrders?: Record<string, string[]>;
   /** The top of a page, page by page (slug → its name, photo, line and shape): CardPage.label and CardPage.head. */
-  pageHeads?: Record<string, { label?: string; photo?: string; noPhoto?: boolean; line?: string; kind?: "ink" | "split" | "type" | "poster"; focus?: string }>;
+  pageHeads?: Record<string, import("./site-banner").PageHead & { label?: string }>;
   /** The drafted sections of this website (Phase 7, docs/kit-grows.md) as the editor holds them — NOT trusted: patchSite cleans them
    *  with validateRecipe (lib/site-drafts.ts draftsForSave: anything invalid dropped, at most three). An empty list removes them. */
   drafts?: unknown[];
