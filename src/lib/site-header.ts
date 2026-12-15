@@ -34,7 +34,7 @@ export type SiteHeader = {
   sticky?: false;
 };
 
-export const HEADER_LIMITS = { items: 14, children: 8, label: 30, cta: 24 } as const;
+export const HEADER_LIMITS = { items: 40, children: 8, label: 30, cta: 24 } as const;
 const ID = /^[\w-]{1,60}$/;
 const text = (v: unknown, max: number) => (typeof v === "string" ? Array.from(v.replace(/\s+/g, " ").trim()).slice(0, max).join("").trim() : "");
 
@@ -58,12 +58,12 @@ export function cleanHeader(raw: unknown): SiteHeader | null {
       const label = text((v as { label?: unknown }).label, HEADER_LIMITS.label);
       return { page: p, ...(label ? { label } : {}) };
     };
-    for (const it of o.menu.slice(0, 40)) {
+    for (const it of o.menu.slice(0, 60)) {
       if (menu.length >= HEADER_LIMITS.items) break;
       if (!it || typeof it !== "object") continue;
       const g = it as { id?: unknown; group?: unknown; items?: unknown; off?: unknown };
       if (typeof g.group === "string" || Array.isArray(g.items)) {
-        const name = text(g.group, HEADER_LIMITS.label);
+        const name = text(g.group, HEADER_LIMITS.label) || "More";
         const id = typeof g.id === "string" && ID.test(g.id) && !groupIds.has(g.id) ? g.id : "";
         if (!name || !id) continue;
         const items = (Array.isArray(g.items) ? g.items : []).slice(0, 20).map(leaf).filter((x): x is { page: string; label?: string } => !!x).slice(0, HEADER_LIMITS.children);

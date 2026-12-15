@@ -10,6 +10,7 @@ import { fetchCloudCard, fetchCardPaused } from "@/lib/supabase/public";
 import { clientKey, publicAiAllowed, rateLimited, sameOriginStrict } from "@/lib/api-security";
 import { getCardByUsername } from "@/lib/sample-data";
 import type { Card, CardBlock } from "@/lib/types";
+import { headerOf } from "@/lib/site-header";
 
 export const LANGS: Record<string, string> = {
   en: "English",
@@ -119,6 +120,13 @@ function collect(card: Card): string[] {
     out.push(p.label);
     for (const b of p.blocks ?? []) out.push(...blockStrings(b));
   }
+  // The owner's own header words (editor → Header): menu names, dropdown names, the button. None stored: nothing added.
+  const hd = headerOf(card);
+  for (const it of hd?.menu ?? []) {
+    if ("group" in it) { out.push(it.group); for (const c of it.items) if (c.label) out.push(c.label); }
+    else if (it.label) out.push(it.label);
+  }
+  if (hd?.cta?.label) out.push(hd.cta.label);
   // A card saved by an older editor can hold a non-string here (a number price, null): never let one break the whole language.
   return [...new Set(out.map((s) => (typeof s === "string" ? s : "").trim()).filter((s) => s.length > 1))];
 }

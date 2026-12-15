@@ -42,7 +42,9 @@ test("cleanHeader keeps only listed values, caps sizes, and a page sits in one p
   assert.deepEqual(c.cta, { kind: "page", page: "p1", label: "Book a visit now please" });
   assert.equal(c.menu[0].label.length, 30);
   assert.deepEqual(c.menu.slice(1), [{ id: "g", group: "Courses", items: [{ page: "b" }] }, { page: "z", off: true }]);
-  assert.equal(cleanHeader({ menu: Array.from({ length: 30 }, (_, i) => ({ page: `p${i}` })) }).menu.length, 14);
+  assert.equal(cleanHeader({ menu: Array.from({ length: 70 }, (_, i) => ({ page: `p${i}` })) }).menu.length, 40);
+  // a dropdown whose name was emptied keeps its place and its pages
+  assert.deepEqual(cleanHeader({ menu: [{ id: "g1", group: "  ", items: [{ page: "a", label: "A1" }] }, { page: "b" }] }).menu, [{ id: "g1", group: "More", items: [{ page: "a", label: "A1" }] }, { page: "b" }]);
 });
 test("a long menu keeps its first lines and puts the rest under More, dropdowns opened flat", () => {
   const m = resolveMenu([...pages, { id: "e" }, { id: "f" }], { menu: [{ page: "a" }, { page: "b" }, { page: "c" }, { id: "g", group: "G", items: [{ page: "d" }, { page: "e" }] }, { page: "f" }] });

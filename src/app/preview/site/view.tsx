@@ -317,7 +317,8 @@ function PreviewInner() {
     const add = () => {
       const secs = Array.from(document.querySelectorAll<HTMLElement>("section, header, footer")).filter((el) => !el.parentElement?.closest("section") && el.offsetHeight > 120);
       secs.forEach((el, i) => {
-        if (el.querySelector(":scope > [data-pv-chip]")) return;
+        if (el.querySelector(":scope > [data-pv-bar]") || (el.tagName !== "HEADER" && el.querySelector(":scope > [data-pv-chip]"))) return;
+        el.querySelector(":scope > [data-pv-head]")?.remove();   // a header grown tall (its menu open) takes the full bar in place of its small button
         if (getComputedStyle(el).position === "static") el.style.position = "relative";
         const isTop = el.tagName === "HEADER" || el.id === "adv-hero" || el.dataset.sec === "hero" || (i === 0 && !!el.querySelector("h1"));
         // The owner's own section (flow.tsx): opened by its id, whatever its heading says.

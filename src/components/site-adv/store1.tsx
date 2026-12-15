@@ -94,7 +94,7 @@ function Header({ s, logo, lang }: { s: S; logo: ReactNode; lang: ReactNode }) {
             {x.wa && <a className="s1-ib s1-wa" data-slot="contact.whatsapp" href={s.wa()} target="_blank" rel="noreferrer" aria-label="WhatsApp" onClick={() => x.track("s1-wa")}><Icon name="whatsapp" size={21} /></a>}
           </div>
         </div>
-        <nav className="s1-nav"><a href={x.hrefFor(x.pages.home)} onClick={go(x.pages.home)} data-on={x.pages.active === x.pages.home ? "" : undefined}>{x.ui("Home", "होम")}</a><MenuLinks x={x} link={link} go={go} /></nav>
+        <nav className="s1-nav"><a href={x.hrefFor(x.pages.home)} onClick={go(x.pages.home)} data-on={x.pages.active === x.pages.home ? "" : undefined}>{x.ui("Home", "होम")}</a><MenuLinks x={x} flatNarrow link={link} go={go} /></nav>
       </header>
     </>
   );
@@ -391,7 +391,7 @@ function StudioHeader({ s, lang }: { s: S; lang: ReactNode }) {
       <div className="s2-hd-row">
         <a className="s2-name" href={x.hrefFor(x.pages.home)} onClick={go(x.pages.home)} data-slot="header.name">{a}{b && <em> {b}</em>}</a>
         <nav className="s2-nav"><a href={x.hrefFor(x.pages.home)} onClick={go(x.pages.home)} data-on={x.pages.active === x.pages.home ? "" : undefined}>{x.ui("Home", "होम")}</a>
-          <MenuLinks x={x} go={go} link={(e, own) => <a key={e.slug} href={e.href} onClick={go(e.slug)} data-on={x.pages.active === e.slug ? "" : undefined}>{own ? x.t(own) : e.owner ? x.t(e.label) : e.label}</a>} /></nav>
+          <MenuLinks x={x} flatNarrow go={go} link={(e, own) => <a key={e.slug} href={e.href} onClick={go(e.slug)} data-on={x.pages.active === e.slug ? "" : undefined}>{own ? x.t(own) : e.owner ? x.t(e.label) : e.label}</a>} /></nav>
         <div className="s2-hd-r"><span className="s2-lang" data-ui="">{lang}</span>{book && <a className="s2-btn s2-btn-line" data-slot="header.cta" {...book} onClick={(book as { onClick?: (e: React.MouseEvent) => void }).onClick ?? (() => x.track("s2-book"))}>{x.ui("Book appointment", "अपॉइंटमेंट")}</a>}</div>
       </div>
     </header>

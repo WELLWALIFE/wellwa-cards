@@ -43,6 +43,7 @@ import { AdvancedEntry } from "@/components/poster/advanced-entry";
 import { homeSections, sectionLabel, trustFacts, isEmptyBlock } from "@/lib/site-home";
 import { photoSlotTarget, textSlotTarget } from "@/lib/slot-target";
 import { HeaderPanel } from "@/components/poster/header-panel";
+import { activeNotice } from "@/lib/notice";
 import { chromeOf } from "@/components/site-adv/nav";
 import { draftAct, draftBarRows, draftsPatch } from "@/lib/site-drafts";
 import { BookingHours } from "@/components/poster/booking-hours";
@@ -2089,14 +2090,20 @@ export default function WebsiteEditPage() {
         // The pages exactly as the website's menu lists them (site-adv/nav.tsx buildPages): live pages other than home, by CardPage.id.
         const shown = adv ? withAdvancedPages(card) : card;
         const homeSlug = homeSlugOf(shown);
-        const menuPages = livePages(shown).filter((p) => p.slug !== homeSlug).map((p) => ({ id: p.id, label: p.id === "adv-about" ? "About" : p.id === "adv-gallery" ? "Gallery" : p.label }));
+        // A page hidden for now keeps its line (its name, its dropdown) for the day it is shown again; Updates is the daily-posters page.
+        const liveIds = new Set(livePages(shown).map((p) => p.id));
+        const menuPages = [
+          ...shown.pages.filter((p) => p.slug !== homeSlug).map((p) => ({ id: p.id, label: `${p.id === "adv-about" ? "About" : p.id === "adv-gallery" ? "Gallery" : p.label}${liveIds.has(p.id) ? "" : " (page not shown now)"}` })),
+          ...(!(site.hidden ?? []).includes("updates") ? [{ id: "updates", label: "Updates (your daily posters)" }] : []),
+        ];
+        const notice = activeNotice(card);
         const full = !!adv && !storeDesign && !partsDesign;
         return (
-          <HeaderPanel hi={hi} header={site.header} onChange={setHeader} pages={menuPages} full={full}
+          <HeaderPanel hi={hi} header={site.header} onChange={setHeader} pages={menuPages} full={full} dropdowns={!!adv} logoShown={!(adv && typeof adv.seed === "string" && adv.seed.includes("|fix:bridal-lookbook"))}
             autoLayout={full ? chromeOf(adv as unknown as Parameters<typeof chromeOf>[0]).header : undefined}
             name={card.company ?? ""} onName={(v) => slotText("header.name", v)}
             logoUrl={site.logoUrl || undefined} onLogo={(file) => upload(file, "logo")} onLogoClear={() => set({ logoUrl: "" })} logoNote={line("logo")}
-            lineText={card.notice?.text?.trim() || undefined} onLine={() => openPart("offer")}
+            lineText={notice?.text?.trim() || undefined} onLine={() => openPart("offer")}
             hasWa={card.links.some((l) => l.type === "whatsapp" && !!l.value)} hasPhone={card.links.some((l) => l.type === "phone" && !!l.value)} />
         );
       })()}

@@ -217,8 +217,9 @@ export function AdvHeader({ x, name, logo, scrolled, showCta, lang, chrome, onHo
   const half = Math.ceil(items.length / 2);
   // The button. The owner's choice (editor → Header) when there is one — then it shows from the top of the page, not only after the
   // banner: a button the owner set and cannot see reads as broken. With none: WhatsApp, else Call, as it always was.
-  const own = hd?.cta;
-  const ctaPage = own?.kind === "page" ? pages.list.find((e) => e.id === own.page) : undefined;
+  const own0 = hd?.cta;
+  const ctaPage = own0?.kind === "page" ? pages.list.find((e) => e.id === own0.page) : undefined;
+  const own = own0?.kind === "page" && !ctaPage ? undefined : own0;
   const ownShow = !!own || showCta;
   const ctaWords = (en: string, hin: string) => (own?.label ? x.t(own.label) : x.ui(en, hin));
   const wantCall = own?.kind === "call" && !!x.phone;
@@ -283,26 +284,32 @@ export function AdvHeader({ x, name, logo, scrolled, showCta, lang, chrome, onHo
       {/* The phone's menu: the whole screen, in the ink field, every page as a large numbered line. */}
       <div id="nv-menu" ref={menuRef} className="nv-menu hero-dark" data-open={open ? "" : undefined} inert={!open} role="dialog" aria-modal="true" aria-label={x.ui("Menu", "मेन्यू")}>
         <nav className="nv-menu-links" aria-label={x.ui("Pages", "पेज")}>
-          {(hd?.menu?.length
+          {hd?.menu?.length
             // The owner's menu: Home, then its lines in order; a dropdown is its name over its pages (no tap needed to open it).
             ? [...(homeEntry ? [{ e: homeEntry, own: undefined as string | undefined, group: "", head: "" }] : []),
                ...pages.menu.flatMap((n) => (n.kind === "page" ? [{ e: n.entry, own: n.label, group: "", head: "" }] : n.items.map((c, k) => ({ e: c.entry, own: c.label, group: n.label, head: k === 0 ? n.label : "" }))))]
-            : pages.list.map((e) => ({ e, own: undefined as string | undefined, group: "", head: "" }))
-          ).map(({ e, own: mine, group, head }, i) => (
-            <span key={e.slug} className="nv-menu-line" style={{ display: "contents" }}>
-              {head && <p className="nv-menu-group" style={{ ["--i" as string]: i }}>{x.t(head)}</p>}
-              <a href={e.href} style={{ ["--i" as string]: i }} data-sub={group ? "" : undefined} aria-current={pages.active === e.slug ? "page" : undefined} onClick={(ev) => go(ev, e.slug)}>
-                <small aria-hidden="true">{String(i + 1).padStart(2, "0")}</small>{e.role === "home" ? x.ui("Home", "होम") : words(e, mine)}
+              .map(({ e, own: mine, group, head }, i) => (
+                <span key={e.slug} className="nv-menu-line" style={{ display: "contents" }}>
+                  {head && <p className="nv-menu-group" style={{ ["--i" as string]: i }}>{x.t(head)}</p>}
+                  <a href={e.href} style={{ ["--i" as string]: i }} data-sub={group ? "" : undefined} aria-current={pages.active === e.slug ? "page" : undefined} onClick={(ev) => go(ev, e.slug)}>
+                    <small aria-hidden="true">{String(i + 1).padStart(2, "0")}</small>{e.role === "home" ? x.ui("Home", "होम") : words(e, mine)}
+                  </a>
+                </span>
+              ))
+            // Nothing stored: every page, as it always was.
+            : pages.list.map((e, i) => (
+              <a key={e.slug} href={e.href} style={{ ["--i" as string]: i }} aria-current={pages.active === e.slug ? "page" : undefined} onClick={(ev) => go(ev, e.slug)}>
+                <small aria-hidden="true">{String(i + 1).padStart(2, "0")}</small>{label(e)}
               </a>
-            </span>
-          ))}
+            ))}
         </nav>
         <div className="nv-menu-foot" style={{ ["--i" as string]: pages.list.length }}>
           {addressOf(x) ? <p className="nv-menu-addr" data-slot="visit.address"><Icon name="pin" /> {addressOf(x)}</p> : null}
           <div className="nv-menu-act">
             {startHref && <a className="btn-ghost" data-ui="" href={startHref} onClick={() => x.track("menu-start")}>{x.ui("Get started", "शुरू करें")}</a>}
-            {x.wa && <a className="btn-primary" data-slot="contact.whatsapp" href={x.waHref()} target="_blank" rel="noreferrer" onClick={() => x.track("menu-whatsapp")}><Icon name="whatsapp" /> WhatsApp</a>}
-            {x.phone && <a className="btn-ghost" data-slot="contact.phone" href={linkHref(x.phone.type, x.phone.value)} onClick={() => x.track("menu-call")}><Icon name="phone" /> {x.ui("Call", "कॉल")}</a>}
+            {ctaPage && <a className="btn-primary" data-slot="header.cta" href={ctaPage.href} onClick={(ev) => { x.track("menu-page"); go(ev, ctaPage.slug); }}>{own?.label ? x.t(own.label) : label(ctaPage)}</a>}
+            {x.wa && <a className={ctaPage ? "btn-ghost" : "btn-primary"} data-slot="contact.whatsapp" href={x.waHref()} target="_blank" rel="noreferrer" onClick={() => x.track("menu-whatsapp")}><Icon name="whatsapp" /> {own?.kind === "whatsapp" && own.label ? x.t(own.label) : "WhatsApp"}</a>}
+            {x.phone && <a className="btn-ghost" data-slot="contact.phone" href={linkHref(x.phone.type, x.phone.value)} onClick={() => x.track("menu-call")}><Icon name="phone" /> {own?.kind === "call" && own.label ? x.t(own.label) : x.ui("Call", "कॉल")}</a>}
           </div>
           <div className="nv-menu-lang" data-ui="">{lang}</div>
         </div>
@@ -326,8 +333,10 @@ const addressOf = (x: AdvCtxPlus): string => {
  * With no menu stored it returns exactly what these headers drew before: the pages other than home, the first `max` on the bar.
  * `all`: the open (phone) menu — every line, a dropdown as its name over its pages.
  */
-export function MenuLinks({ x, max, all, link, go }: {
+export function MenuLinks({ x, max, all, flatNarrow, link, go }: {
   x: AdvCtxPlus; max?: number; all?: boolean;
+  /** The strip scrolls sideways at 1024px and under (the stores): a list hung under it would be cut off, so there the dropdown's pages stand flat. */
+  flatNarrow?: boolean;
   link: (e: AdvPageEntry, own?: string) => ReactNode;
   go: (slug: string) => (ev: React.MouseEvent) => void;
 }) {
@@ -355,7 +364,9 @@ export function MenuLinks({ x, max, all, link, go }: {
     const isOpen = open === n.id;
     const on = n.items.some((c) => c.entry.slug === x.pages.active);
     return (
-      <span key={`g-${n.id}`} className="hm-dd" data-open={isOpen ? "" : undefined} onMouseEnter={() => setOpen(n.id)} onMouseLeave={() => setOpen("")}>
+      <span key={`g-${n.id}`} style={{ display: "contents" }}>
+      {flatNarrow && <span className="hm-narrow">{n.items.map((c) => link(c.entry, c.label))}</span>}
+      <span className={flatNarrow ? "hm-dd hm-wide" : "hm-dd"} data-open={isOpen ? "" : undefined} onMouseEnter={() => setOpen(n.id)} onMouseLeave={() => setOpen("")}>
         <a href="#" role="button" className="hm-dd-btn" aria-haspopup="true" aria-expanded={isOpen} data-on={on ? "" : undefined} onClick={(ev) => { ev.preventDefault(); setOpen(isOpen ? "" : n.id); }}>
           {n.id === "more" ? n.label : x.t(n.label)}<i aria-hidden="true" />
         </a>
@@ -367,6 +378,7 @@ export function MenuLinks({ x, max, all, link, go }: {
           ))}
         </span>
       </span>
+      </span>
     );
   })}</>;
 }
@@ -377,11 +389,13 @@ export const MENU_CSS = `
 .hm-dd-btn{display:inline-flex!important;align-items:center;gap:.4em;cursor:pointer}
 .hm-dd-btn i{flex:none;width:.42em;height:.42em;margin-top:-.2em;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg)}
 .hm-dd-list{position:absolute;top:100%;left:0;z-index:70;display:grid;min-width:210px;max-width:300px;padding:6px;border:1px solid rgba(0,0,0,.1);border-radius:12px;background:#fff;box-shadow:0 18px 40px -18px rgba(0,0,0,.45);opacity:0;visibility:hidden;transform:translateY(6px);transition:opacity .2s,transform .2s,visibility 0s .2s}
-.hm-dd[data-open] .hm-dd-list,.hm-dd:focus-within .hm-dd-list{opacity:1;visibility:visible;transform:none;transition:opacity .2s,transform .2s}
+.hm-dd[data-open] .hm-dd-list{opacity:1;visibility:visible;transform:none;transition:opacity .2s,transform .2s}
 .hm-dd:last-child .hm-dd-list{left:auto;right:0}
 .hm-dd-list a.hm-dd-a{display:block;height:auto;min-height:0;margin:0;padding:.6rem .8rem;border:0;border-radius:8px;background:none;box-shadow:none;font-size:14.5px;font-weight:500;line-height:1.3;letter-spacing:0;text-transform:none;text-align:left;white-space:normal;color:#3a3a3a;opacity:1;text-decoration:none}
 .hm-dd-list a.hm-dd-a::before,.hm-dd-list a.hm-dd-a::after{display:none}
 .hm-dd-list a.hm-dd-a:hover,.hm-dd-list a.hm-dd-a[aria-current=page]{color:#111;background:rgba(0,0,0,.06)}
+.hm-narrow{display:none}
+@media (max-width:1024px){.hm-narrow{display:contents}.hm-dd.hm-wide{display:none}}
 .hm-head{display:block;margin-top:.9em;font-size:.72em;font-weight:600;letter-spacing:.1em;text-transform:uppercase;opacity:.6}
 `;
 
@@ -503,7 +517,7 @@ export const NAV_CSS = `
 .nv-dd[data-open] .nv-dd-btn i{transform:translateY(3px) rotate(-135deg)}
 .nv-dd-btn[data-on],.nv-dd[data-open] .nv-dd-btn{color:var(--ink)}.nv-dd-btn[data-on]::after{transform:scaleX(1)}
 .nv-dd-list{position:absolute;top:100%;left:0;z-index:5;display:grid;min-width:210px;max-width:300px;padding:6px;border:1px solid var(--line);border-radius:var(--r-card,12px);background:var(--paper);box-shadow:0 18px 40px -18px color-mix(in srgb,var(--ink) 50%,transparent);opacity:0;visibility:hidden;transform:translateY(6px);transition:opacity .2s,transform .2s,visibility 0s .2s}
-.nv-dd[data-open] .nv-dd-list,.nv-dd:focus-within .nv-dd-list{opacity:1;visibility:visible;transform:none;transition:opacity .2s,transform .2s}
+.nv-dd[data-open] .nv-dd-list{opacity:1;visibility:visible;transform:none;transition:opacity .2s,transform .2s}
 .nv-dd-list a{padding:.6rem .8rem;border-radius:var(--r-ctl);font-size:14.5px;font-weight:500;line-height:1.3;color:var(--muted);text-decoration:none}
 .nv-dd-list a:hover,.nv-dd-list a[aria-current=page]{color:var(--ink);background:color-mix(in srgb,var(--ink) 6%,transparent)}
 .nv-rightlinks .nv-dd-list,.nv-links>.nv-dd:last-child .nv-dd-list{left:auto;right:0}
