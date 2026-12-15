@@ -7,6 +7,7 @@ import type { Card, CardBlock, FaqItem, HoursRow, TestimonialItem } from "@/lib/
 import { heroModel, tradeLabel, type HeroModel } from "@/lib/site-hero";
 import { isEmptyBlock, trustFacts, type TrustFact } from "@/lib/site-home";
 import { cardProducts } from "@/lib/product-page";
+import { catalogOf } from "@/lib/site-catalog";
 import { advancedItems, type AdvItem } from "@/lib/site-advanced";
 import { splitGlyph } from "@/lib/glyph";
 import { cleanPoints, pagePointsOnce } from "@/lib/site-points";
@@ -32,7 +33,7 @@ export type SiteContent = {
   /** "UPI accepted", "Home delivery"... the owner's short facilities, emoji stripped. */
   highlights: string[];
   about?: { title: string; paras: string[]; image?: string };
-  offerings?: { kind: "products" | "services"; title: string; items: Offering[]; total: number };
+  offerings?: { kind: "products" | "services"; title: string; items: Offering[]; total: number; /** The owner's own small label and line for the section (site.catalog, lib/site-catalog.ts); unset = the website's own label, no line. */ kicker?: string; lede?: string };
   steps: { name: string; desc: string }[];
   gallery: { url: string; label: string }[];
   reviews: { items: TestimonialItem[]; avg: number; total: number };
@@ -82,10 +83,12 @@ export function buildContent(card: Card, lang: string): SiteContent {
   const serviceBlocks = all("services");
   const services = once(serviceBlocks.filter((b) => !isSteps(b)).flatMap((b) => b.items).filter((s) => (s.name ?? "").trim()));
   const steps = serviceBlocks.filter(isSteps).flatMap((b) => b.items).filter((s) => (s.name ?? "").trim()).slice(0, 6).map((s) => ({ name: unstep(s.name), desc: (s.desc ?? "").trim() }));
+  const cat = catalogOf(card);
+  const catHead = cat ? { ...(cat.kicker ? { kicker: cat.kicker } : {}), ...(cat.line ? { lede: cat.line } : {}) } : {};
   const offerings: SiteContent["offerings"] = products.length
-    ? { kind: "products", title: prodBlocks[0]?.title?.trim() || (hi ? "हमारे प्रोडक्ट" : "Our products"), items: products.slice(0, 9).map(toOffering), total: products.length }
+    ? { kind: "products", title: prodBlocks[0]?.title?.trim() || (hi ? "हमारे प्रोडक्ट" : "Our products"), items: products.slice(0, 9).map(toOffering), total: products.length, ...catHead }
     : services.length
-      ? { kind: "services", title: serviceBlocks.find((b) => !isSteps(b))?.title?.trim() || (hi ? "हमारी सेवाएँ" : "What we do"), items: services.slice(0, 9).map((s, i) => ({ name: s.name.trim(), desc: (s.desc ?? "").trim() || undefined, images: s.imageUrl ? [s.imageUrl] : [], no: itemNo(s, s.name, "service", i) })), total: services.length }
+      ? { kind: "services", title: serviceBlocks.find((b) => !isSteps(b))?.title?.trim() || (hi ? "हमारी सेवाएँ" : "What we do"), items: services.slice(0, 9).map((s, i) => ({ name: s.name.trim(), desc: (s.desc ?? "").trim() || undefined, images: s.imageUrl ? [s.imageUrl] : [], no: itemNo(s, s.name, "service", i) })), total: services.length, ...catHead }
       : undefined;
 
   /* ---- about ---- */

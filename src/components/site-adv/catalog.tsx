@@ -44,7 +44,7 @@ function inr(n: number): string {
   const s = String(Math.round(n));
   return s.length <= 3 ? s : `${s.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ",")},${s.slice(-3)}`;
 }
-const kindLabel = (o: Off, x: AdvCtx) => (o.kind === "products" ? x.ui("Products", "प्रोडक्ट") : x.ui("Services", "सेवाएँ"));
+const kindLabel = (o: Off, x: AdvCtx) => (o.kicker ? x.t(o.kicker) : o.kind === "products" ? x.ui("Products", "प्रोडक्ट") : x.ui("Services", "सेवाएँ"));
 const pad2 = (i: number) => String(i + 1).padStart(2, "0");
 /** The slot name of an item's field (site-slots.ts): "item.3.price", numbered by its place among ALL the items (Offering.no). */
 const sl = (it: Offering, f: "name" | "price" | "photo" | "line" | "badge") => `item.${it.no}.${f}`;
@@ -132,7 +132,7 @@ export function ServicesFeatureCards({ c, x, index }: VariantProps) {
   const lead = o.items.length % 2 === 1;
   return (
     <Sec k="services" tone={index % 2 ? "alt" : "paper"} wide>
-      <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} />
+      <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} lede={o.lede ? x.t(o.lede) : undefined} />
       <div className="cfc">
         {o.items.map((it, i) => {
           const big = lead && i === 0;
@@ -177,7 +177,7 @@ export function ServicesPriceList({ c, x, index }: VariantProps) {
     <Sec k="services" tone={index % 2 ? "alt" : "paper"} wide>
       <div className="cpl">
         <div className="cpl-aside">
-          <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} />
+          <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} lede={o.lede ? x.t(o.lede) : undefined} />
           <p className="cpl-count" data-ui="">{count}</p>
           <More o={o} x={x} />
         </div>
@@ -232,7 +232,7 @@ export function ServicesMagazine({ c, x, index }: VariantProps) {
   return (
     <Sec k="services" tone={index % 2 ? "alt" : "paper"} wide>
       <div className="cmg-head">
-        <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} />
+        <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} lede={o.lede ? x.t(o.lede) : undefined} />
         <More o={o} x={x} />
       </div>
       <div className="cmg">
@@ -292,7 +292,7 @@ function ScrollerInner({ c, x, o, index }: { c: SiteContent; x: AdvCtx; o: Off; 
   return (
     <Sec k="services" tone={index % 2 ? "alt" : "paper"} wide>
       <div className="csc-head">
-        <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} />
+        <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} lede={o.lede ? x.t(o.lede) : undefined} />
         <div className="csc-nav" data-fit={edge.fit ? "" : undefined}>
           <button type="button" className="cz-iconbtn" onClick={() => go(-1)} disabled={edge.start} aria-label={x.ui("Previous", "पिछला")}><Icon name="arrow-right" size={18} className="csc-prev" /></button>
           <button type="button" className="cz-iconbtn" onClick={() => go(1)} disabled={edge.end} aria-label={x.ui("Next", "अगला")}><Icon name="arrow-right" size={18} /></button>
@@ -416,7 +416,7 @@ function TabsInner({ c, x, o, index }: { c: SiteContent; x: AdvCtx; o: Off; inde
   const card = (it: Offering, i: number) => <TabItem key={i} it={it} c={c} x={x} eager={i < 4} n={i} />;
   return (
     <Sec k="services" tone={index % 2 ? "alt" : "paper"} wide>
-      <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} />
+      <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} lede={o.lede ? x.t(o.lede) : undefined} />
       {groups ? (
         <>
           <div className="ctb-tabs" role="tablist" aria-label={x.t(o.title)}>
@@ -456,7 +456,7 @@ export function ServicesMenuLeaders({ c, x, index }: VariantProps) {
   const thumbs = o.items.filter((it) => it.images[0]).length * 2 >= o.items.length;
   return (
     <Sec k="services" tone={index % 2 ? "alt" : "paper"}>
-      <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} className="cml-head" />
+      <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} lede={o.lede ? x.t(o.lede) : undefined} className="cml-head" />
       <ul className="cml-list">
         {o.items.map((it, i) => (
           <li key={i} className="cml-item" data-thumbs={thumbs ? "" : undefined}>
@@ -509,7 +509,7 @@ export function ServicesTiers({ c, x, index }: VariantProps) {
   const feat = o.items.findIndex((it) => !!it.badge);
   return (
     <Sec k="services" tone={index % 2 ? "alt" : "paper"} wide>
-      <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} className="ctr-headline" />
+      <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} lede={o.lede ? x.t(o.lede) : undefined} className="ctr-headline" />
       <div className="ctr">
         {o.items.map((it, i) => {
           const { list, text } = pointsOf(it.desc);
@@ -554,7 +554,7 @@ export function ServicesIndexRows({ c, x, index }: VariantProps) {
   return (
     <Sec k="services" tone={index % 2 ? "alt" : "paper"} wide>
       <div className="cmg-head">
-        <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} />
+        <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} lede={o.lede ? x.t(o.lede) : undefined} />
         <More o={o} x={x} />
       </div>
       <ol className="cix">
@@ -600,7 +600,7 @@ export function ServicesListingRows({ c, x, index }: VariantProps) {
   return (
     <Sec k="services" tone={index % 2 ? "alt" : "paper"} wide>
       <div className="cmg-head">
-        <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} />
+        <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} lede={o.lede ? x.t(o.lede) : undefined} />
         <More o={o} x={x} />
       </div>
       <div className="clr">
@@ -661,7 +661,7 @@ function ShopInner({ c, x, o, index }: { c: SiteContent; x: AdvCtx; o: Off; inde
   const search = o.items.length >= 6;
   return (
     <Sec k="services" tone={index % 2 ? "alt" : "paper"} wide>
-      <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} />
+      <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} lede={o.lede ? x.t(o.lede) : undefined} />
       {(groups || search) && (
         <div className="csg-tools">
           {search && (
@@ -745,7 +745,7 @@ function RateInner({ c, x, o, index }: { c: SiteContent; x: AdvCtx; o: Off; inde
   return (
     <Sec k="services" tone={index % 2 ? "alt" : "paper"} wide>
       <div className="crl-head">
-        <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} />
+        <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} lede={o.lede ? x.t(o.lede) : undefined} />
         {o.items.length >= 8 && (
           <label className="csg-search crl-search">
             <Search size={17} aria-hidden="true" />
@@ -814,7 +814,10 @@ export function ServicesLookbook({ c, x }: VariantProps) {
   const o = c.offerings; if (!o) return null;
   return (
     <Sec k="services" wide className="clb">
+      {/* the owner's own small label and line (site.catalog): drawn only when set, so nothing stored = the heading alone, as before */}
+      {o.kicker && <p className="kicker" data-slot="services.kicker" style={{ textAlign: "center" }}>{x.t(o.kicker)}</p>}
       <h2 className="st-h" data-slot="services.title">{x.t(o.title)}</h2>
+      {o.lede && <p className="adv-lede" data-slot="services.lede" style={{ textAlign: "center", marginInline: "auto" }}>{x.t(o.lede)}</p>}
       <ul className="clb-row" data-n={storeCols(o.items.length)}>
         {o.items.map((it, i) => <li key={i}><StoreTile it={it} x={x} i={i} sizes="(min-width: 1024px) 25vw, 72vw" /></li>)}
       </ul>
@@ -827,7 +830,10 @@ export function ServicesEditTiles({ c, x }: VariantProps) {
   const o = c.offerings; if (!o) return null;
   return (
     <Sec k="services" wide className="cet">
+      {/* the owner's own small label and line (site.catalog): drawn only when set, so nothing stored = the heading alone, as before */}
+      {o.kicker && <p className="kicker" data-slot="services.kicker" style={{ textAlign: "center" }}>{x.t(o.kicker)}</p>}
       <h2 className="st-h" data-slot="services.title">{x.t(o.title)}</h2>
+      {o.lede && <p className="adv-lede" data-slot="services.lede" style={{ textAlign: "center", marginInline: "auto" }}>{x.t(o.lede)}</p>}
       <ul className="cet-row" data-n={Math.min(o.items.length, 3)} data-c={o.items.length}>
         {o.items.map((it, i) => <li key={i}><StoreTile it={it} x={x} i={i} sizes="(min-width: 1024px) 33vw, 50vw" over /></li>)}
       </ul>

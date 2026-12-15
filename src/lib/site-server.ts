@@ -407,6 +407,8 @@ export type SitePatch = {
   header?: import("./site-header").SiteHeader | null;
   /** The home banner's settings, already cleaned (lib/site-banner.ts cleanBanner); null takes them off (the design's own banner again). */
   banner?: import("./site-banner").SiteBanner | null;
+  /** The Products / Services section's settings, already cleaned (lib/site-catalog.ts); null takes them off. */
+  catalog?: import("./site-catalog").SiteCatalog | null;
   /** A page made from the Header panel (lib/site-header.ts cleanNewPage): added at the end with its first line. */
   addPages?: import("./site-header").NewPage[];
   /** Pages renamed or removed from the Header panel (kept at once, like a new page). */
@@ -496,6 +498,7 @@ export async function patchSite(userId: string, patch: SitePatch, cardId?: strin
     ...(patch.float ? { float: patch.float } : {}),
     ...(patch.header !== undefined ? { header: patch.header ?? undefined } : {}),
     ...(patch.banner !== undefined ? { banner: patch.banner ?? undefined } : {}),
+    ...(patch.catalog !== undefined ? { catalog: patch.catalog ?? undefined } : {}),
   };
   // Drafted sections: only when the editor sent them, and only what passes the recipe rules; none left = no `drafts` key at all.
   if (patch.drafts) {

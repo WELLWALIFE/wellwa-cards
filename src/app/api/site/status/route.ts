@@ -3,6 +3,7 @@
 import { packageRunning } from "@/lib/site-tier";
 import { cleanHeader, cleanNewPage, cleanPageOps } from "@/lib/site-header";
 import { cleanBanner, cleanPageHead, cleanSlideSpot } from "@/lib/site-banner";
+import { cleanCatalog } from "@/lib/site-catalog";
 import { HEADING_FONTS, HERO_IDS, SECTION_KEYS, SHAPES, VARIANT_IDS, cleanParts, repairOrder } from "@/lib/site-advanced";
 import { PALETTE_KEYS } from "@/lib/site-style";
 import { NextResponse } from "next/server";
@@ -101,6 +102,9 @@ export async function PATCH(request: Request) {
   // The home banner's settings (editor → Home banner): cleaned by lib/site-banner.ts; null or nothing valid = the design's own banner again.
   if (b.banner === null) patch.banner = null;
   else if (b.banner && typeof b.banner === "object") patch.banner = cleanBanner(b.banner);
+  // The Products / Services section's settings (editor → Products / Services): null or nothing valid = as the website draws it itself.
+  if (b.catalog === null) patch.catalog = null;
+  else if (b.catalog && typeof b.catalog === "object") patch.catalog = cleanCatalog(b.catalog);
   const home = cleanHome(b.home); if (home) patch.home = home;
   // The Home page's own sections in a new order (website editor → a part's sheet → Move up / down): ids only, the server re-orders
   // the sections it already has — nothing is added, removed or rewritten.

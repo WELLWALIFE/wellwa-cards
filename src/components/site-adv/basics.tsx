@@ -34,7 +34,7 @@ export function ServicesGrid({ c, x, index }: VariantProps) {
   const imgs = o.items.map((it) => it.images[0]).filter((u): u is string => !!u);
   return (
     <Sec k="services" tone={index % 2 ? "alt" : "paper"} wide>
-      <Head eyebrow={products ? x.ui("Products", "प्रोडक्ट") : x.ui("Services", "सेवाएँ")} title={x.t(o.title)} part="services" />
+      <Head eyebrow={o.kicker ? x.t(o.kicker) : products ? x.ui("Products", "प्रोडक्ट") : x.ui("Services", "सेवाएँ")} title={x.t(o.title)} lede={o.lede ? x.t(o.lede) : undefined} part="services" />
       <div className={products ? "asv-grid" : "asv-rows"}>
         {o.items.map((it, i) => {
           const ask = x.waHref(x.hi ? `नमस्ते ${c.name}, मुझे "${it.name}" के बारे में जानना है` : `Hi ${c.name}, I'd like to know about "${it.name}"`);

@@ -329,7 +329,7 @@ export default function WebsiteEditPage() {
     });
     // Back to exactly what is saved → nothing to save (owner, 25 Nov 2026: Undo to the start still said "Unsaved changes").
     const saved = lastSaved.current;
-    setDirty(!saved || v !== snapOf(saved));
+    setDirty(!saved || v !== snapOf(saved) || typed.current.length > 0);   // (words typed on a heading are not in the snapshot: still not saved)
   }, `${card?.id ?? ""}-${histReset}`);
   // Phase 7: what the owner does with a look (kept / undone / replaced) teaches the kit — fire-and-forget (lib/use-look-events.ts).
   const lookUse = useLookEvents(s?.hasCard ? s.cardId : undefined, card?.site, dirty);
@@ -425,7 +425,9 @@ export default function WebsiteEditPage() {
   const previewPage = sync && open ? (sync.page && sync.page !== "home" ? sync.page : "") : embedView?.page ?? (open ? "" : viewPage);
   useEffect(() => { shownRef.current = previewPage; });
   useEffect(() => {
-    const shown = embedView && card ? keepTouched(embedView.card, card, touched.current) : card;
+    // (The Products / Services panel keeps the Products screen open inside it: that screen's copy of the card is shown only while it
+    // holds typing not saved — else the heading, label and design changed in the panel's other steps never reached the window.)
+    const shown = embedView && card && !(tab === "products" && !embedDirty) ? keepTouched(embedView.card, card, touched.current) : card;
     if (!shown) return;
     try { localStorage.setItem(PREVIEW_KEY, JSON.stringify(shown)); } catch { /* full or private */ }
     try { frame.current?.contentWindow?.postMessage(`preview:${PREVIEW_KEY}`, window.location.origin); } catch { /* ignore */ }
@@ -433,7 +435,7 @@ export default function WebsiteEditPage() {
     const ef = open ? { ...(sync ? (sync.text || sync.alt?.length || sync.sec || sync.blk || sync.wsec ? { text: sync.text, alt: sync.alt, sec: sync.sec, blk: sync.blk, wsec: sync.wsec, quiet: true } : { top: true }) : embedView?.focus && !embedView.focus.top ? embedView.focus : {}), part: tab } : embedView?.focus ?? null;
     const f = focusAsk.current ?? ef ?? null; focusAsk.current = null;
     if (f) { lastFocus.current = f; try { frame.current?.contentWindow?.postMessage({ type: "preview-focus", key: PREVIEW_KEY, ...f }, window.location.origin); } catch { /* ignore */ } }
-  }, [card, embedView, open, tab, sync]);
+  }, [card, embedView, open, tab, sync, embedDirty]);
 
   // A part opened: the window goes to the section it changes (back to the top on the list).
   useEffect(() => {
@@ -1223,6 +1225,8 @@ export default function WebsiteEditPage() {
         ...(JSON.stringify(site.header ?? null) !== JSON.stringify(before?.site?.header ?? null) ? { header: site.header ?? null } : {}),
         // The home banner's settings (Banner panel): the same rule — sent only on a difference; null = the design's own banner again.
         ...(JSON.stringify(site.banner ?? null) !== JSON.stringify(before?.site?.banner ?? null) ? { banner: site.banner ?? null } : {}),
+        // The Products / Services section's label and line (Products / Services panel): the same rule.
+        ...(JSON.stringify(site.catalog ?? null) !== JSON.stringify(before?.site?.catalog ?? null) ? { catalog: site.catalog ?? null } : {}),
         // Drafted sections (Phase 7): sent only when they differ from what is saved — a card with none sends nothing, as before.
         ...draftsPatch(site.drafts, before?.site?.drafts),
         // Booking hours (Settings → Booking hours): sent only when they differ from what is saved; null = back to the default hours.
@@ -1439,6 +1443,7 @@ export default function WebsiteEditPage() {
   const catBlocks = card.pages.filter((p) => !p.hidden).flatMap((p) => p.blocks.map((b) => ({ b, page: p.label })));
   const catServices = catBlocks.flatMap(({ b, page }) => (b.kind === "services" ? [{ id: b.id, title: (b.title ?? "").trim(), n: b.items.length, page }] : []));
   const catCount = { products: catBlocks.reduce((n, { b }) => n + (b.kind === "product" ? b.items.length : 0), 0), services: catServices.reduce((n, b) => n + b.n, 0) };
+  const catTitle = textSlotTarget(card, "services.title");
   const showCatalog = () => {
     // The place already chosen (a tap on that section, or the part's own place) stays; only with none, the Home page's section.
     const sy = pin.current?.sync ?? partPlace("products") ?? { text: "", page: "home", sec: "services" };
@@ -1984,6 +1989,8 @@ export default function WebsiteEditPage() {
       {tab === "products" && card && (
         <CatalogPanel hi={hi} word={tradeWord ? tradeWord.charAt(0).toUpperCase() + tradeWord.slice(1) : ""} products={catCount.products} services={catCount.services}
           phoneView={phoneView} onPhoneView={setPhoneView} unsaved={dirty} itemsDirty={embedDirty} onStep={showCatalog}
+          // (the heading, label and line only where the home page draws them: a Premium design made of sections)
+          {...(canPages ? { heading: catTitle?.value, onHeading: (v: string) => slotText("services.title", v), catalog: site.catalog ?? null, onCatalog: (c: NonNullable<Card["site"]>["catalog"] | null) => { showCatalog(); set({ catalog: c ?? undefined }); }, autoKicker: catCount.products ? (hi ? "प्रोडक्ट" : "Products") : (hi ? "सेवाएँ" : "Services") } : {})}
           designSlot={canPages && adv && VARIANT_IDS.services.length > 1
             // eslint-disable-next-line react-hooks/refs -- the design chooser reads its refs on a tap, as in the section sheet
             ? <div><p className="mb-2 text-[12px] text-muted">{hi ? "कोई design दबाएँ — preview तुरंत बदलता है; रखने के लिए ऊपर Save दबाएँ।" : "Tap a design — the preview changes at once; press Save on top to keep it."}</p>{layoutPicker("services", (adv.sections as Record<string, string> | undefined)?.services ?? VARIANT_IDS.services[0], (id) => setAdvSection("services", id))}</div>

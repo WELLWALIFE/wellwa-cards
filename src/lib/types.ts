@@ -403,6 +403,8 @@ export interface Card {
     header?: import("./site-header").SiteHeader;
     /** The home banner as the owner set it in the editor (lib/site-banner.ts): where the words sit, their size, the two buttons, the offer tag… Unset = as before. */
     banner?: import("./site-banner").SiteBanner;
+    /** The Products / Services section's settings (lib/site-catalog.ts): its small label and the line under its heading. */
+    catalog?: import("./site-catalog").SiteCatalog;
     /** The ADVANCED website (the Rs 5,999 segment, src/lib/site-advanced.ts): a per-business layout spec. When present and
      *  valid the public site draws it (src/components/site-adv) instead of a blueprint; the basic design stays stored. */
     advanced?: AdvancedSpec;
