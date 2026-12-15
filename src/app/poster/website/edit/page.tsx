@@ -1147,7 +1147,9 @@ export default function WebsiteEditPage() {
   useEffect(() => { slotAiOpenRef.current = slotAiOpen; });
   /** Round 5: what ➕ and the window's pages strip do here. */
   const pageAct = {
-    add: () => { setRtab("sections"); sheetOpen("text", "__add"); },
+    // The "+" in the window: the list to add from opens on the right — and is brought into view, or the tap looks like it did nothing
+    // (owner, 16 Dec 2026: "is par click karne se to kuch hota hi nahi").
+    add: () => { setRtab("sections"); sheetOpen("text", "__add"); [150, 700].forEach((ms) => setTimeout(() => document.getElementById("add-here")?.scrollIntoView({ behavior: "smooth", block: "start" }), ms)); },
     // (with the Banner panel open, the panel and the window both go to that page's banner)
     page: (slug: string) => { const ok = !slug || (card?.pages ?? []).some((p) => p.slug === slug); if (!ok) return; if (open && tab === "hero" && canPages && card) openBanner(slug || homeSlugOf(card)); else setViewPage(slug); },
   };
@@ -1943,6 +1945,12 @@ export default function WebsiteEditPage() {
       )}
       {/* A screen of its own (Products, Timings & address …), shown right here: it saves by itself, the window above shows its change. */}
       {/* Add section → "More sections" (Phase 7 round 2): the kit's extra sections and "Ask AI to make one" — nothing is drawn while there is none to offer. Only where drafted sections are drawn: the home page of a Premium design that is not a whole-page one. */}
+      {tab === "text" && atBlock === "__add" && (
+        <div id="add-here" className="flex scroll-mt-28 items-center gap-3 rounded-xl border-2 border-brand bg-brand-soft px-3 py-2.5 shadow-[0_6px_16px_-8px_rgba(47,91,245,0.55)]">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full grad-brand text-white"><Plus className="h-5 w-5" /></span>
+          <span className="min-w-0"><span className="block text-[14px] font-bold text-brand-ink">{hi ? "यहाँ नया हिस्सा जोड़ें" : "Add a new section"}</span><span className="block text-[12px] text-ink">{hi ? "नीचे की सूची से चुनें — जो चुनेंगे वह इस page पर जुड़ जाएगा।" : "Pick one from the list below — it is added to this page."}</span></span>
+        </div>
+      )}
       {tab === "text" && atBlock === "__add" && card && barOnHome && adv && !storeDesign && <KitSections card={card} cardId={s.cardId} hi={hi} onDrafts={(d) => set({ drafts: d })} />}
       {embedSrc && (
         <EmbedPane src={embedSrc} title={TABS.find((t) => t.key === tab)?.label ?? ""} saveTick={saveTick} onSync={onEmbedSync}

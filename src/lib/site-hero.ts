@@ -135,7 +135,8 @@ export function heroModel(card: Card, lang: Lang): HeroModel {
   const wa = links.find((l) => l.type === "whatsapp");
   const phone = links.find((l) => l.type === "phone");
   const bookingSlug = card.pages.find((p) => !p.hidden && p.blocks.some((b) => b.kind === "appointment"))?.slug ?? (blocks.some((b) => b.kind === "contact") ? "contact" : "");
-  const call = phone ? { label: `${hi ? "कॉल" : "Call"} ${fmtPhone(phone.value)}`, href: `tel:${phone.value.trim()}`, kind: "call" as const } : null;
+  // "Call now", not the number written out (owner, 16 Dec 2026: "site par aise mobile number kaun likhta hai… Call now ka button lagaiye").
+  const call = phone ? { label: hi ? "अभी कॉल करें" : "Call now", href: `tel:${phone.value.trim()}`, kind: "call" as const } : null;
   const book = bookingSlug ? { label: hi ? "बुक करें" : "Book a visit", href: `#${bookingSlug}`, kind: "book" as const } : null;
   // The stored label is the composer's stock wording ("Book an appointment" over a hotel, "Order on WhatsApp" over a school): the trade's
   // own words replace it, in the visitor's language. A line the AI or the owner wrote stays as written (16 Oct 2026).

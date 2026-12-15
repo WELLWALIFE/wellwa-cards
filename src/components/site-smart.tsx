@@ -139,6 +139,7 @@ export function CtaPair({ primary, secondary, username, secondaryStyle = "ghost"
   const ext = primary.kind === "whatsapp" || primary.kind === "map" || primary.kind === "link" ? { target: "_blank", rel: "noreferrer" } : {};
   // The second button opens a new tab only for the kinds the owner's Banner panel can put there (it never did before: call / book).
   const ext2 = secondary && (secondary.kind === "whatsapp" || secondary.kind === "map" || secondary.kind === "link") ? { target: "_blank", rel: "noreferrer" } : {};
+  const callPill = secondaryStyle === "link" && secondary?.kind === "call";
   return (
     <div className={`hero-ctas ${className}`}>
       <a href={primary.href} {...ext} data-kind={primary.kind} data-slot="hero.cta" className="btn-primary hero-cta"
@@ -147,9 +148,11 @@ export function CtaPair({ primary, secondary, username, secondaryStyle = "ghost"
       </a>
       {secondary && (
         <a href={secondary.href} {...ext2} data-kind={secondary.kind} data-slot="hero.cta2" className={secondaryStyle === "link" ? "btn-link hero-cta" : "btn-ghost hero-cta"}
+          // A call is a button one can see, with a phone on it — also where the second action is drawn as a plain line of text.
+          {...(callPill ? { style: { border: "1.5px solid currentColor", borderRadius: 999, padding: ".6rem 1.15rem", textDecoration: "none", fontWeight: 600 } } : {})}
           onClick={(e) => { trackClick(username, `site-hero-${secondary.kind}`); book(secondary.href)(e); }}>
-          {secondaryStyle === "ghost" && <Icon name={icon(secondary.kind)} />} <span>{secondary.label}</span>
-          {secondaryStyle === "link" && <Icon name="arrow-right" />}
+          {(secondaryStyle === "ghost" || callPill) && <Icon name={icon(secondary.kind)} />} <span>{secondary.label}</span>
+          {secondaryStyle === "link" && !callPill && <Icon name="arrow-right" />}
         </a>
       )}
     </div>
