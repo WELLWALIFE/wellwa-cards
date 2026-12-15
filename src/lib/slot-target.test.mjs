@@ -104,3 +104,37 @@ test("the owner's own banners: hero.<n>.title / .sub / .photo write that banner;
   assert.equal(out.site.hero.slides[0].sub, "a");
   assert.equal(photoSlotTarget(c, "hero.1.photo").write(c, "/n.jpg").site.hero.slides[0].imageUrl, "/n.jpg");
 });
+
+// 15 Dec 2026: a service's name and line, the offerings heading and a list's lines are typed in place too.
+const courseCard = () => ({
+  id: "c2", username: "t2", name: "T", company: "T Gurukul", about: "", links: [],
+  site: { enabled: true, hero: { headline: "", sub: "" } },
+  pages: [{ id: "p1", slug: "home", label: "Home", blocks: [
+    { id: "sv", kind: "services", title: "Tuition & courses", items: [{ name: "Astrology Classes", desc: "Charts" }, { name: "Vastu Classes", desc: "Homes" }] },
+    { id: "st", kind: "services", title: "How to start", items: [{ name: "1. Call us", desc: "" }] },
+    { id: "hl", kind: "highlights", title: "Why us", items: ["✅ Small batches", "✅ Notes given"] },
+  ] }],
+});
+test("a service's name and line are typed in place; the steps list is not an offering", () => {
+  const c = courseCard();
+  const n = textSlotTarget(c, "item.2.name");
+  assert.equal(n?.value, "Vastu Classes");
+  const out = n.write(c, "  Vastu   Shastra ");
+  assert.equal(out.pages[0].blocks[0].items[1].name, "Vastu Shastra");
+  assert.equal(n.write(c, "   ").pages[0].blocks[0].items[1].name, "Vastu Classes", "an emptied name is not kept");
+  const l = textSlotTarget(c, "item.1.line");
+  assert.equal(l.write(c, "Birth charts").pages[0].blocks[0].items[0].desc, "Birth charts");
+});
+test("the offerings heading writes the services block's title", () => {
+  const c = courseCard();
+  const t = textSlotTarget(c, "services.title");
+  assert.equal(t?.value, "Tuition & courses");
+  assert.equal(t.write(c, "Courses").pages[0].blocks[0].title, "Courses");
+  assert.equal(t.write(c, "Courses").pages[0].blocks[1].title, "How to start");
+});
+test("a highlights line keeps its mark", () => {
+  const c = courseCard();
+  const t = textSlotTarget(c, "block.3.2.item", "home", "hl");
+  assert.equal(t?.value, "Notes given");
+  assert.equal(t.write(c, "Printed notes").pages[0].blocks[2].items[1], "✅ Printed notes");
+});

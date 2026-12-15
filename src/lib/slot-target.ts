@@ -8,6 +8,7 @@ import type { Card, CardBlock, CardPage } from "./types";
 import { isEmptyBlock } from "./site-home";
 import { slotDef } from "./site-slots";
 import { draftWordsTarget } from "./site-drafts";
+import { advancedItems } from "./site-advanced";
 
 export type SlotTarget = {
   /** The words in the card now (what the owner is changing). */
@@ -51,8 +52,47 @@ function fitParas(name: string, words: string): string {
  */
 export function textSlotTarget(card: Card, name: string, page?: string, blockId?: string, opts?: { /** The page is shown in Hindi (a drafted section's own words are kept per language). */ hi?: boolean }): SlotTarget | null {
   const def = slotDef(name);
-  if (!def || def.kind !== "text") return null;
   const parts = name.split(".");
+  // A SERVICE the owner lists (a course, a treatment — the services block's own entry) is typed in place like any other words: its name
+  // and its line (owner, 15 Dec 2026: "text jahan website hai wahin pe likh sakein"). A PRODUCT stays shop data (its sheet, ✏️).
+  if (parts[0] === "item" && parts.length === 3 && (parts[2] === "name" || parts[2] === "line")) {
+    // The website numbers every item (products, then services) as advancedItems() lists them; that list holds copies, so the entry is
+    // found again in the card: the same place among the services, checked by its name.
+    const all = advancedItems(card);
+    const n = Number(parts[1]);
+    const a = all[n - 1];
+    if (!a || a.kind !== "service") return null;
+    const ord = all.slice(0, n).filter((x) => x.kind === "service").length - 1;
+    const list = ofKind(card, "services").filter((b) => !/^\s*1[.)]\s/.test(b.items[0]?.name ?? "")).flatMap((b) => b.items.map((it, i) => ({ b, i, it }))).filter((x) => (x.it.name ?? "").trim());
+    const same = (x: (typeof list)[number]) => (x.it.name ?? "").trim() === a.item.name;
+    const hit = list[ord] && same(list[ord]) ? list[ord] : list.find(same);
+    if (!hit) return null;
+    const field = parts[2] === "name" ? "name" : "desc";
+    const cut = (w: string) => w.replace(/\s+/g, " ").trim().slice(0, field === "name" ? 80 : 200);
+    return {
+      value: String((hit.b.items[hit.i] as unknown as Record<string, unknown>)[field] ?? ""),
+      write: (c, w) => (field === "name" && !cut(w) ? c : withBlock(c, hit.b.id, (b) => ({ ...b, items: (b as typeof hit.b).items.map((x, j) => (j === hit.i ? { ...x, [field]: cut(w) } : x)) }) as CardBlock)),
+    };
+  }
+  if (!def || def.kind !== "text") return null;
+
+  // The heading over the offerings: the title of the block they come from (the products block, else the services list that is not steps).
+  if (name === "services.title") {
+    const isStepList = (b: Extract<CardBlock, { kind: "services" }>) => /^\s*1[.)]\s/.test(b.items[0]?.name ?? "");
+    const pb = ofKind(card, "product").find((b) => b.items.some((p) => (p.name ?? "").trim()));
+    const blk = pb ?? ofKind(card, "services").find((b) => !isStepList(b) && b.items.some((s) => (s.name ?? "").trim()));
+    return blk ? { value: blk.title ?? "", write: (c, w) => withBlock(c, blk.id, (b) => ({ ...b, title: fit(name, w) }) as CardBlock) } : null;
+  }
+
+  // "Good to know" points drawn by the About designs (about.<n>.point): the n-th line of the highlights list they are read from.
+  if (parts[0] === "about" && parts.length === 3 && parts[2] === "point") {
+    const hl = ofKind(card, "highlights").find((b) => !b.items.some((x) => (x ?? "").startsWith("✅")));
+    if (!hl) return null;
+    const kept = hl.items.map((s, i) => ({ s: (s ?? "").trim(), i })).filter((x) => x.s);
+    const hit = kept[Number(parts[1]) - 1];
+    if (!hit) return null;
+    return { value: hit.s, write: (c, w) => (fit(name, w) ? withBlock(c, hl.id, (b) => ({ ...b, items: (b as typeof hl).items.map((x, j) => (j === hit.i ? fit(name, w) : x)) }) as CardBlock) : c) };
+  }
 
   // A drafted section's own heading / line (Phase 7, lib/site-drafts.ts): the recipe's words in the language on show, within the recipe's
   // rules. Words a recipe takes `from` a shop slot are drawn in that slot's name and land in the cases below, as before.
@@ -123,6 +163,24 @@ export function textSlotTarget(card: Card, name: string, page?: string, blockId?
     const key = "body" in blk ? "body" : "text" in blk ? "text" : null;
     if (!key) return null;
     return { value: String((blk as Record<string, unknown>)[key] ?? ""), write: (c, w) => withBlock(c, blk.id, (b) => ({ ...b, [key]: key === "body" ? fitParas(name, w) : fit(name, w) }) as CardBlock) };
+  }
+
+  // A line of the owner's own list drawn as it is: block.<n>.<k>.item — a highlights point (its ✅ / emoji mark stays) or a service's name.
+  if (parts[0] === "block" && parts.length === 4 && parts[3] === "item") {
+    const pg = card.pages.find((p) => p.slug === (page || "home")) ?? card.pages[0];
+    const blk = (blockId ? card.pages.flatMap((p) => p.blocks).find((b) => b.id === blockId) : undefined) ?? (pg?.blocks ?? [])[Number(parts[1]) - 1];
+    const k = Number(parts[2]) - 1;
+    if (!blk || !(k >= 0)) return null;
+    if (blk.kind === "highlights" && typeof blk.items[k] === "string") {
+      const full = blk.items[k] ?? "";
+      const mark = /^\s*(?:✅|✔️?|[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]\uFE0F?)\s*/u.exec(full)?.[0] ?? "";
+      return { value: full.slice(mark.length), write: (c, w) => (fit(name, w) ? withBlock(c, blk.id, (b) => ({ ...b, items: (b as typeof blk).items.map((x, j) => (j === k ? `${mark}${fit(name, w)}` : x)) }) as CardBlock) : c) };
+    }
+    if (blk.kind === "services" && blk.items[k]) {
+      const pre = stepPrefix(blk.items[k].name ?? "");
+      return { value: (blk.items[k].name ?? "").slice(pre.length), write: (c, w) => (fit(name, w) ? withBlock(c, blk.id, (b) => ({ ...b, items: (b as typeof blk).items.map((x, j) => (j === k ? { ...x, name: `${pre}${fit(name, w)}` } : x)) }) as CardBlock) : c) };
+    }
+    return null;
   }
 
   return null;
