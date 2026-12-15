@@ -2326,7 +2326,7 @@ function SlidesEditor({ hi, card, images, slides, onChange, cardId, can, all, on
   }
   const SIDE: Record<string, string> = { left: T("Left", "बाएँ"), center: T("Centre", "बीच में"), right: T("Right", "दाएँ") };
   const PLACE: Record<string, string> = { top: T("Top", "ऊपर"), middle: T("Middle", "बीच"), bottom: T("Bottom", "नीचे") };
-  const sc = (on: boolean) => `rounded-md border px-2 py-1 text-[11.5px] font-semibold ${on ? "border-brand bg-brand-soft text-brand-ink" : "border-border bg-surface text-ink hover:bg-brand-soft/40"}`;
+  const sc = (on: boolean) => `rounded-md border px-2 py-1 text-[11.5px] font-semibold ${on ? "border-brand bg-brand text-white" : "border-border bg-surface text-ink hover:bg-brand-soft/40"}`;
   return (
     <div className="space-y-2.5 rounded-xl border-2 border-ai/30 bg-ai-soft/20 p-3">
       <div className="flex items-start justify-between gap-2">
@@ -2352,13 +2352,12 @@ function SlidesEditor({ hi, card, images, slides, onChange, cardId, can, all, on
           {can && (can.side.length > 0 || can.place) && (
             <div className="space-y-1 rounded-md bg-surface2 px-2 py-1.5">
               <p className="text-[11px] font-semibold text-muted">{T("Words on this banner", "इस banner पर शब्द कहाँ")}</p>
-              {can.side.length > 0 && <div className="flex flex-wrap gap-1">
-                <button type="button" aria-pressed={!sl.side} onClick={() => setOne(i, { side: undefined })} className={sc(!sl.side)}>{T("Same as all", "सबके जैसा")}{all?.side && SIDE[all.side] ? ` (${SIDE[all.side]})` : ""}</button>
-                {can.side.map((k) => <button key={k} type="button" aria-pressed={sl.side === k} onClick={() => setOne(i, { side: k })} className={sc(sl.side === k)}>{SIDE[k]}</button>)}
+              {/* Six buttons, the place in use shown picked; a pick equal to the one for all banners is stored as nothing. */}
+              {can.side.length > 0 && <div className={`grid gap-1 ${can.side.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
+                {can.side.map((k) => { const allS = all?.side ?? can.home.side, now = sl.side ?? allS; return <button key={k} type="button" aria-pressed={now === k} onClick={() => setOne(i, { side: k === allS ? undefined : k })} className={sc(now === k)}>{SIDE[k]}</button>; })}
               </div>}
-              {can.place && <div className="flex flex-wrap gap-1">
-                <button type="button" aria-pressed={!sl.place} onClick={() => setOne(i, { place: undefined })} className={sc(!sl.place)}>{T("Same as all", "सबके जैसा")}{all?.place && PLACE[all.place] ? ` (${PLACE[all.place]})` : ""}</button>
-                {(["top", "middle", "bottom"] as const).map((k) => <button key={k} type="button" aria-pressed={sl.place === k} onClick={() => setOne(i, { place: k })} className={sc(sl.place === k)}>{PLACE[k]}</button>)}
+              {can.place && <div className="grid grid-cols-3 gap-1">
+                {(["top", "middle", "bottom"] as const).map((k) => { const allP = all?.place ?? can.home.place, now = sl.place ?? allP; return <button key={k} type="button" aria-pressed={now === k} onClick={() => setOne(i, { place: k === allP ? undefined : k })} className={sc(now === k)}>{PLACE[k]}</button>; })}
               </div>}
             </div>
           )}

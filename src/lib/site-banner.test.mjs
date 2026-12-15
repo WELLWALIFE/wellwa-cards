@@ -112,6 +112,13 @@ test("long lines are named", () => {
   assert.deepEqual(bannerWarnings({ headline: "x".repeat(60), sub: "y".repeat(200) }), { headline: "long", sub: "long" });
 });
 
+test("where a design puts the words by itself (the choice shown as picked)", () => {
+  assert.deepEqual(bannerCan("adv", "full-bleed").home, { side: "left", place: "bottom" });
+  assert.deepEqual(bannerCan("adv", "storefront").home, { side: "center", place: "bottom" });
+  assert.deepEqual(bannerCan("adv", "split-frame").home, { side: "left", place: "bottom" });
+  assert.deepEqual(bannerCan("whole").home, { side: "left", place: "bottom" });
+});
+
 /* ---------- one sliding banner's own place for its words ---------- */
 test("a sliding banner: its own side / place win over the one set for all; nothing set anywhere = no attribute", async () => {
   const { cleanSlideSpot, slideAttrs } = await jiti.import("./site-banner.ts");

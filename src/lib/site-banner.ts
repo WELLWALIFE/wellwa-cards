@@ -147,10 +147,12 @@ export function bannerButtons(b: SiteBanner | null, f: BannerBtnFacts, auto: { p
 export type BannerCan = {
   /** Sides the words can be moved to ([] = the design places them itself). */ side: BannerSide[];
   place: boolean; height: boolean; size: boolean; ink: boolean; shade: boolean;
+  /** Where this design puts the words when nothing is set: the choice the editor shows as picked (no "as the design" button). */
+  home: { side: BannerSide; place: BannerPlace };
   buttons: boolean; kicker: boolean; badge: boolean; speed: boolean; phone: boolean;
 };
 
-const NONE: BannerCan = { side: [], place: false, height: false, size: false, ink: false, shade: false, buttons: false, kicker: false, badge: false, speed: false, phone: false };
+const NONE: BannerCan = { home: { side: "left", place: "bottom" }, side: [], place: false, height: false, size: false, ink: false, shade: false, buttons: false, kicker: false, badge: false, speed: false, phone: false };
 /** Premium banners whose words lie over the photo: everything can be moved. */
 const OVER = new Set(["full-bleed", "storefront"]);
 /** Photo on one side, words on the other: the two swap. */
@@ -168,6 +170,7 @@ export function bannerCan(kind: "adv" | "whole" | "basic", hero?: string): Banne
   const over = OVER.has(h);
   return {
     side: over ? [...BANNER_SIDES] : SWAP.has(h) ? ["left", "right"] : [],
+    home: { side: h === "storefront" ? "center" : "left", place: "bottom" },
     place: over, height: TALL.has(h), size: true, ink: over, shade: over,
     buttons: !OWN_BTNS.has(h), kicker: true, badge: true, speed: true, phone: h !== "kinetic-type" && h !== "product-spotlight",
   };

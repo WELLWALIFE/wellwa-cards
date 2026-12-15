@@ -52,8 +52,10 @@ const BTN = "inline-flex items-center justify-center gap-1.5 rounded-lg border b
 const FIELD = "w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-brand";
 const NOTE = "rounded-lg bg-brand-soft/40 px-3 py-2 text-[12px] leading-snug text-ink";
 const WARN = "rounded-lg border border-[#f0c36d] bg-[#fff8e6] px-3 py-2 text-[12px] leading-snug text-[#6b4a00]";
-const CAP = "flex flex-wrap items-center gap-1 text-xs font-semibold text-muted";
-const chip = (on: boolean) => `inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[13px] font-semibold ${on ? "border-brand bg-brand-soft text-brand-ink" : "border-border bg-surface text-ink hover:bg-brand-soft/40"}`;
+const CAP = "flex flex-wrap items-center gap-1.5 text-[12.5px] font-bold text-ink before:h-3.5 before:w-1 before:shrink-0 before:rounded-full before:bg-brand before:content-['']";
+/** One setting with its choices: its own tinted box, so each is seen apart from the next (owner, 16 Dec 2026: "box thode highlighted dikhne chahiye"). */
+const GROUP = "rounded-xl border border-border bg-surface2/70 p-3 shadow-[0_1px_2px_rgba(16,24,40,0.05)]";
+const chip = (on: boolean) => `inline-flex items-center justify-center gap-1.5 rounded-lg border-[1.5px] px-2.5 py-2 text-[13px] font-semibold transition ${on ? "border-brand bg-brand text-white shadow-[0_6px_14px_-6px_rgba(47,91,245,0.7)]" : "border-border bg-surface text-ink shadow-[0_1px_2px_rgba(16,24,40,0.08)] hover:border-brand/60 hover:bg-brand-soft/40"}`;
 
 /** The "?" beside a word: a tap shows two short lines of plain help right there. */
 function Help({ label, children }: { label: string; children: ReactNode }) {
@@ -72,8 +74,8 @@ function Spot({ x, y }: { x: "left" | "center" | "right"; y: "top" | "middle" | 
   const jx = x === "left" ? "items-start" : x === "right" ? "items-end" : "items-center";
   const jy = y === "top" ? "justify-start" : y === "bottom" ? "justify-end" : "justify-center";
   return (
-    <span aria-hidden="true" className={`flex h-7 w-11 shrink-0 flex-col gap-[2px] rounded-[4px] bg-ink/15 p-1 ${jx} ${jy}`}>
-      <i className="block h-[3px] w-5 rounded-full bg-ink/80" /><i className="block h-[2px] w-3.5 rounded-full bg-ink/50" />
+    <span aria-hidden="true" className={`flex h-7 w-10 shrink-0 flex-col gap-[2px] rounded-[4px] border border-black/10 bg-[#e6e9f2] p-1 ${jx} ${jy}`}>
+      <i className="block h-[3px] w-5 rounded-full bg-[#1f2937]" /><i className="block h-[2px] w-3.5 rounded-full bg-[#6b7280]" />
     </span>
   );
 }
@@ -108,12 +110,14 @@ export function BannerPanel(p: BannerPanelProps) {
   const [tgt0, setTgt] = useState(-1);
   const tgt = spots && tgt0 < spots.length ? tgt0 : -1;
   const one = tgt >= 0 && spots ? spots[tgt] : null;
-  const sideNow = one ? one.side : b.side, placeNow = one ? one.place : b.place;
-  const setSide = (k: BannerSide | undefined) => { if (one) { p.onSlideSpot!(tgt, { side: k }); p.onShowSlide?.(tgt); } else put({ side: k }); };
-  const setPlace = (k: BannerPlace | undefined) => { if (one) { p.onSlideSpot!(tgt, { place: k }); p.onShowSlide?.(tgt); } else put({ place: k }); };
+  // No "as the design" / "same as all" button (owner, 16 Dec 2026: "unnecessary confusion"): the place in use is the one shown picked.
+  // A pick equal to what it would be anyway is stored as nothing, so the page stays as it was and a banner keeps following "all".
+  const allSide = b.side ?? can.home.side, allPlace = b.place ?? can.home.place;
+  const sideNow = one ? one.side ?? allSide : allSide, placeNow = one ? one.place ?? allPlace : allPlace;
+  const setSide = (k: BannerSide) => { if (one) { p.onSlideSpot!(tgt, { side: k === allSide ? undefined : k }); p.onShowSlide?.(tgt); } else put({ side: k === can.home.side ? undefined : k }); };
+  const setPlace = (k: BannerPlace) => { if (one) { p.onSlideSpot!(tgt, { place: k === allPlace ? undefined : k }); p.onShowSlide?.(tgt); } else put({ place: k === can.home.place ? undefined : k }); };
   const SIDE_NAME = { left: T("Left", "बाएँ"), center: T("Centre", "बीच में"), right: T("Right", "दाएँ") };
   const PLACE_NAME = { top: T("Top", "ऊपर"), middle: T("Middle", "बीच"), bottom: T("Bottom", "नीचे") };
-  const asAll = (v: string | undefined) => (one ? T("Same as all", "सबके जैसा") + (v ? ` (${v})` : "") : T("As the design", "Design जैसा"));
   const cant = (what: string) => <p className={NOTE}>{p.kind === "whole"
     ? T(`This design draws ${what} itself, so it cannot be changed here.`, `इस design में ${what} design खुद तय करता है, इसलिए यहाँ नहीं बदलता।`)
     : p.kind === "basic"
@@ -152,7 +156,7 @@ export function BannerPanel(p: BannerPanelProps) {
     return (
       <div className="space-y-2 rounded-xl border border-border p-3">
         <p className="text-[13px] font-semibold text-ink">{n === 1 ? T("Button 1 — the filled one", "बटन 1 — भरा हुआ") : T("Button 2 — the plain one", "बटन 2 — सादा")}</p>
-        <label className="block"><span className={CAP}>{T("What it does", "यह क्या करे")}</span>
+        <label className={`block ${GROUP}`}><span className={CAP}>{T("What it does", "यह क्या करे")}</span>
           <select className={FIELD} value={v.kind ?? ""} onChange={(e) => pick(e.target.value)}>
             <option value="">{T("Automatic", "अपने-आप")}{auto ? ` — ${auto}` : n === 2 ? T(" — none", " — कोई नहीं") : ""}</option>
             {(Object.keys(KIND) as (keyof typeof KIND)[]).map((k) => <option key={k} value={k} disabled={!KIND[k][1]}>{KIND[k][0]}{KIND[k][1] ? "" : T(" — not ready", " — अभी नहीं")}</option>)}
@@ -164,19 +168,19 @@ export function BannerPanel(p: BannerPanelProps) {
         )}
         {blocked && <p className={WARN}>{KIND[v.kind as keyof typeof KIND][2]} {T("Until then the website keeps its own button.", "तब तक website अपना बटन दिखाती है।")}</p>}
         {v.kind === "page" && (
-          <label className="block"><span className={CAP}>{T("Which page", "कौन-सा page")}</span>
+          <label className={`block ${GROUP}`}><span className={CAP}>{T("Which page", "कौन-सा page")}</span>
             <select className={FIELD} value={v.page ?? ""} onChange={(e) => setBtn({ page: e.target.value })}>{p.pages.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
           </label>
         )}
         {v.kind === "link" && (
-          <label className="block"><span className={CAP}>{T("The link", "Link")}</span>
+          <label className={`block ${GROUP}`}><span className={CAP}>{T("The link", "Link")}</span>
             <input className={FIELD} inputMode="url" placeholder="https://" maxLength={BANNER_LIMITS.url} value={v.url ?? ""} onChange={(e) => put({ [key]: { ...v, url: e.target.value.trim() } })} />
             {badLink && <span className={`${WARN} mt-1 block`}>{T("Paste the full link, starting with https:// — until then the website keeps its own button.", "पूरा link डालें, https:// से शुरू — तब तक website अपना बटन दिखाती है।")}</span>}
           </label>
         )}
         {!off && !v.kind && !auto && <p className="text-[12px] text-muted">{T("The website draws no button here by itself. Choose above what this button should do.", "Website यहाँ खुद कोई बटन नहीं बनाती। ऊपर चुनें कि यह बटन क्या करे।")}</p>}
         {!off && (v.kind || auto) && (
-          <label className="block"><span className={CAP}>{T("Words on the button", "बटन पर लिखा")}<Help label={T("About the words", "शब्दों के बारे में")}>{T("Leave it empty and the website writes the words itself. 2–3 words read best.", "ख़ाली छोड़ें तो website खुद लिखती है। 2–3 शब्द सबसे अच्छे लगते हैं।")}</Help></span>
+          <label className={`block ${GROUP}`}><span className={CAP}>{T("Words on the button", "बटन पर लिखा")}<Help label={T("About the words", "शब्दों के बारे में")}>{T("Leave it empty and the website writes the words itself. 2–3 words read best.", "ख़ाली छोड़ें तो website खुद लिखती है। 2–3 शब्द सबसे अच्छे लगते हैं।")}</Help></span>
             <input className={FIELD} maxLength={BANNER_LIMITS.label} value={v.label ?? ""} placeholder={v.kind ? KIND[v.kind as keyof typeof KIND][0] : auto ?? ""} onChange={(e) => setBtn({ label: e.target.value })} />
           </label>
         )}
@@ -195,7 +199,7 @@ export function BannerPanel(p: BannerPanelProps) {
     design: (
       <div className="space-y-3">
         {p.designSlot}
-        <div>
+        <div className={GROUP}>
           <p className={CAP}>{T("Height", "ऊँचाई")}<Help label={T("About height", "ऊँचाई के बारे में")}>{T("Small leaves room for what comes next. Full screen fills the first screen with the banner.", "छोटा रखने पर नीचे की चीज़ें जल्दी दिखती हैं। पूरी screen पर पहली screen में सिर्फ़ banner दिखता है।")}</Help></p>
           {can.height ? (
             <div className="mt-1.5 flex flex-wrap gap-2">
@@ -210,22 +214,22 @@ export function BannerPanel(p: BannerPanelProps) {
       <div className="space-y-3">
         {p.slideOn && <p className={NOTE}>{T("Sliding banners are on — these lines are on the first banner. The other banners' lines are in step 5.", "बदलते banner चालू हैं — ये lines पहले banner की हैं। बाकी banner की lines चरण 5 में।")}</p>}
         {can.kicker && (
-          <label className="block"><span className={CAP}>{T("Small line on top", "ऊपर की छोटी line")}<Help label={T("About the small line", "छोटी line के बारे में")}>{T("A few words over the big line, like “Since 1998” or “Jeweller · Rewari”. Empty = the website writes your trade and city.", "बड़ी line के ऊपर कुछ शब्द, जैसे “1998 से” या “ज्वेलर · रेवाड़ी”। ख़ाली = website आपका काम और शहर लिखती है।")}</Help></span>
+          <label className={`block ${GROUP}`}><span className={CAP}>{T("Small line on top", "ऊपर की छोटी line")}<Help label={T("About the small line", "छोटी line के बारे में")}>{T("A few words over the big line, like “Since 1998” or “Jeweller · Rewari”. Empty = the website writes your trade and city.", "बड़ी line के ऊपर कुछ शब्द, जैसे “1998 से” या “ज्वेलर · रेवाड़ी”। ख़ाली = website आपका काम और शहर लिखती है।")}</Help></span>
             <input className={FIELD} maxLength={BANNER_LIMITS.kicker} value={b.kicker ?? ""} placeholder={p.autoKicker} onChange={(e) => put({ kicker: e.target.value })} />
           </label>
         )}
-        <label className="block"><span className={CAP}>{T("Big line", "बड़ी line")}</span>
+        <label className={`block ${GROUP}`}><span className={CAP}>{T("Big line", "बड़ी line")}</span>
           <input className={FIELD} maxLength={90} value={p.headline} placeholder={p.headlineHint} onChange={(e) => p.onWords({ headline: e.target.value })} />
           {warn.headline && <span className={`${WARN} mt-1 block`}>{T("This line is long — it is drawn smaller and may cover the photo. 4–7 words look best.", "यह line लंबी है — छोटी दिखेगी और photo ढक सकती है। 4–7 शब्द सबसे अच्छे।")}</span>}
         </label>
-        <label className="block"><span className={CAP}>{T("Line under it", "उसके नीचे की line")}</span>
+        <label className={`block ${GROUP}`}><span className={CAP}>{T("Line under it", "उसके नीचे की line")}</span>
           <textarea className={FIELD} rows={2} maxLength={240} value={p.sub} placeholder={p.subHint} onChange={(e) => p.onWords({ sub: e.target.value })} />
           {warn.sub && <span className={`${WARN} mt-1 block`}>{T("Long — one or two short lines read best here.", "लंबी है — यहाँ एक-दो छोटी lines सबसे अच्छी।")}</span>}
         </label>
-        <div>
+        <div className={GROUP}>
           <p className={CAP}>{T("Where the words sit", "शब्द कहाँ दिखें")}<Help label={T("About the position", "जगह के बारे में")}>{T("If the words cover the important part of your photo, move them to the other side.", "अगर शब्द photo का ज़रूरी हिस्सा ढक रहे हैं तो उन्हें दूसरी तरफ़ कर दें।")}</Help></p>
           {spots && (can.side.length > 0 || can.place) && (
-            <div className="mt-1.5 rounded-xl border-2 border-brand/50 bg-brand-soft/40 p-2.5">
+            <div className="mt-2 rounded-xl border-2 border-brand/60 bg-brand-soft/60 p-2.5">
               <p className="text-[12.5px] font-semibold text-ink">{T("You have sliding banners. Whose words are you placing?", "आपके पास बदलते banner हैं। किसके शब्दों की जगह तय कर रहे हैं?")}</p>
               <div className="mt-1.5 flex flex-wrap gap-1.5" role="tablist">
                 <button type="button" role="tab" aria-selected={tgt < 0} className={chip(tgt < 0)} onClick={() => setTgt(-1)}>{T("All banners", "सभी banner")}</button>
@@ -233,26 +237,24 @@ export function BannerPanel(p: BannerPanelProps) {
               </div>
               <p className="mt-1.5 text-[12px] text-muted">{one
                 ? T(`Banner ${tgt + 1}: “${one.name}”. What you pick below is only for this banner — the window shows it.`, `Banner ${tgt + 1}: “${one.name}”। नीचे जो चुनेंगे वह सिर्फ़ इसी banner के लिए है — preview में यही दिख रहा है।`)
-                : T("What you pick below is for every banner. Tap “Banner 1”, “Banner 2”… to place one banner differently (one left, the next right).", "नीचे जो चुनेंगे वह हर banner के लिए है। किसी एक banner को अलग रखना हो (एक बाएँ, दूसरा दाएँ) तो “Banner 1”, “Banner 2”… दबाएँ।")}</p>
+                : T("What you pick below is for every banner. To place one banner differently, tap “Banner 1”, “Banner 2”…", "नीचे जो चुनेंगे वह हर banner के लिए है। किसी एक banner को अलग रखना हो तो “Banner 1”, “Banner 2”… दबाएँ।")}</p>
             </div>
           )}
           {can.side.length ? (
-            <div className="mt-1.5 flex flex-wrap gap-2">
-              <button type="button" className={chip(!sideNow)} onClick={() => setSide(undefined)}>{asAll(b.side ? SIDE_NAME[b.side] : undefined)}</button>
-              {can.side.map((k) => <button key={k} type="button" className={chip(sideNow === k)} onClick={() => setSide(k)}><Spot x={k} y={placeNow ?? b.place ?? "bottom"} />{SIDE_NAME[k]}</button>)}
+            <div className={`mt-2 grid gap-2 ${can.side.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
+              {can.side.map((k) => <button key={k} type="button" aria-pressed={sideNow === k} className={chip(sideNow === k)} onClick={() => setSide(k)}><Spot x={k} y={placeNow} />{SIDE_NAME[k]}</button>)}
             </div>
           ) : <div className="mt-1.5">{cant(T("the words", "शब्दों की जगह"))}</div>}
         </div>
         {can.place && (
-          <div>
+          <div className={GROUP}>
             <p className={CAP}>{T("Top, middle or bottom", "ऊपर, बीच या नीचे")}</p>
-            <div className="mt-1.5 flex flex-wrap gap-2">
-              <button type="button" className={chip(!placeNow)} onClick={() => setPlace(undefined)}>{asAll(b.place ? PLACE_NAME[b.place] : undefined)}</button>
-              {(["top", "middle", "bottom"] as const).map((k) => <button key={k} type="button" className={chip(placeNow === k)} onClick={() => setPlace(k)}><Spot x={sideNow ?? b.side ?? "left"} y={k} />{PLACE_NAME[k]}</button>)}
+            <div className="mt-2 grid grid-cols-3 gap-2">
+              {(["top", "middle", "bottom"] as const).map((k) => <button key={k} type="button" aria-pressed={placeNow === k} className={chip(placeNow === k)} onClick={() => setPlace(k)}><Spot x={sideNow} y={k} />{PLACE_NAME[k]}</button>)}
             </div>
           </div>
         )}
-        <div>
+        <div className={GROUP}>
           <p className={CAP}>{T("Size of the big line", "बड़ी line का size")}</p>
           {can.size ? (
             <div className="mt-1.5 flex flex-wrap gap-2">
@@ -261,7 +263,7 @@ export function BannerPanel(p: BannerPanelProps) {
           ) : <div className="mt-1.5">{cant(T("the size", "size"))}</div>}
         </div>
         {can.ink && (
-          <div>
+          <div className={GROUP}>
             <p className={CAP}>{T("Colour of the words", "शब्दों का रंग")}<Help label={T("About the colour", "रंग के बारे में")}>{T("White words suit a dark photo. On a light photo, pick dark words so they can be read.", "गहरी photo पर सफ़ेद शब्द अच्छे लगते हैं। हल्की photo पर गहरे शब्द चुनें ताकि पढ़े जा सकें।")}</Help></p>
             <div className="mt-1.5 flex flex-wrap gap-2">
               <button type="button" className={chip(!b.ink)} onClick={() => put({ ink: undefined })}><span aria-hidden="true" className="grid h-5 w-5 place-items-center rounded bg-ink text-[11px] font-bold text-white">A</span>{T("Light words", "हल्के शब्द")}</button>
@@ -278,7 +280,7 @@ export function BannerPanel(p: BannerPanelProps) {
         <p className={NOTE}>{T("Best: a wide photo, 1600 px or more across, with the main thing away from where the words sit. A small photo looks blurred when stretched.", "सबसे अच्छा: चौड़ी photo, 1600 px या ज़्यादा, जिसमें ख़ास चीज़ शब्दों की जगह से हटकर हो। छोटी photo खिंचने पर धुँधली दिखती है।")}</p>
         {p.photoSlot}
         {can.shade && (
-          <div>
+          <div className={GROUP}>
             <p className={CAP}>{T("Darkness over the photo", "Photo पर गहरापन")}<Help label={T("About darkness", "गहरेपन के बारे में")}>{T("A soft dark veil keeps the words readable. Deeper = words clearer, photo dimmer.", "हल्का गहरा पर्दा शब्दों को पढ़ने लायक रखता है। ज़्यादा गहरा = शब्द साफ़, photo थोड़ी दबी।")}</Help></p>
             <div className="mt-1.5 flex flex-wrap gap-2">
               {([["light", T("Light", "हल्का")], [undefined, T("Medium", "मध्यम")], ["deep", T("Deep", "गहरा")]] as const).map(([k, l]) => <button key={l} type="button" className={chip(b.shade === k)} onClick={() => put({ shade: k })}>{l}</button>)}
@@ -286,7 +288,7 @@ export function BannerPanel(p: BannerPanelProps) {
           </div>
         )}
         {can.phone && (
-          <div>
+          <div className={GROUP}>
             <p className={CAP}>{T("A separate photo for phones", "Phone के लिए अलग photo")}<Help label={T("About the phone photo", "Phone की photo के बारे में")}>{T("A wide photo gets cut at the sides on a phone. Add an upright one (like 1080 × 1350) and phones show that instead.", "चौड़ी photo phone पर किनारों से कट जाती है। एक खड़ी photo (जैसे 1080 × 1350) लगाएँ, phone पर वही दिखेगी।")}</Help></p>
             <div className="mt-1.5 flex flex-wrap items-center gap-2">
               {/* eslint-disable-next-line @next/next/no-img-element -- a small thumbnail of the owner's own upload */}
@@ -314,7 +316,7 @@ export function BannerPanel(p: BannerPanelProps) {
       <div className="space-y-3">
         {p.slidesSlot}
         {can.speed && (
-          <div>
+          <div className={GROUP}>
             <p className={CAP}>{T("How fast they change", "कितनी देर में बदलें")}</p>
             {p.slidesCount >= 2 ? (
               <div className="mt-1.5 flex flex-wrap gap-2">
@@ -329,7 +331,7 @@ export function BannerPanel(p: BannerPanelProps) {
     offer: (
       <div className="space-y-3">
         {can.badge ? (
-          <label className="block"><span className={CAP}>{T("Offer tag over the words", "शब्दों के ऊपर offer tag")}<Help label={T("About the offer tag", "Offer tag के बारे में")}>{T("A small coloured tag, like “20% off this week” or “Free home delivery”. Empty = no tag.", "छोटा रंगीन tag, जैसे “इस हफ़्ते 20% छूट” या “Free home delivery”। ख़ाली = tag नहीं।")}</Help></span>
+          <label className={`block ${GROUP}`}><span className={CAP}>{T("Offer tag over the words", "शब्दों के ऊपर offer tag")}<Help label={T("About the offer tag", "Offer tag के बारे में")}>{T("A small coloured tag, like “20% off this week” or “Free home delivery”. Empty = no tag.", "छोटा रंगीन tag, जैसे “इस हफ़्ते 20% छूट” या “Free home delivery”। ख़ाली = tag नहीं।")}</Help></span>
             <input className={FIELD} maxLength={BANNER_LIMITS.badge} value={b.badge ?? ""} placeholder={T("20% off this week", "इस हफ़्ते 20% छूट")} onChange={(e) => put({ badge: e.target.value })} />
           </label>
         ) : cant(T("the offer tag", "offer tag"))}
@@ -454,13 +456,13 @@ function StepShell({ hi, steps, body, guideKey, startGuided, firstOpen, pageBar,
       {steps.map((s, i) => {
         const on = openK === s.k;
         return (
-          <div key={s.k} className="rounded-xl border border-border">
-            <button type="button" aria-expanded={on} onClick={() => setOpenK(on ? "" : s.k)} className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left">
-              <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-brand-soft text-[12px] font-bold text-brand-ink">{i + 1}</span>
+          <div key={s.k} className={`overflow-hidden rounded-xl border-[1.5px] ${on ? "border-brand/70 shadow-[0_8px_20px_-12px_rgba(47,91,245,0.6)]" : "border-border shadow-[0_1px_2px_rgba(16,24,40,0.06)]"}`}>
+            <button type="button" aria-expanded={on} onClick={() => setOpenK(on ? "" : s.k)} className={`flex w-full items-center gap-2.5 px-3 py-2.5 text-left ${on ? "bg-brand-soft" : "bg-surface2/70 hover:bg-brand-soft/50"}`}>
+              <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-[12.5px] font-bold ${on ? "bg-brand text-white" : "bg-brand-soft text-brand-ink"}`}>{i + 1}</span>
               <span className="min-w-0 flex-1"><span className="block text-[13.5px] font-semibold text-ink">{s.name}</span><span className="block truncate text-[11.5px] text-muted">{s.sub}</span></span>
               <ChevronDown className={`h-4 w-4 shrink-0 text-muted transition-transform ${on ? "rotate-180" : ""}`} />
             </button>
-            {on && <div className="border-t border-border p-3">{body[s.k]}</div>}
+            {on && <div className="border-t border-brand/30 bg-surface p-3">{body[s.k]}</div>}
           </div>
         );
       })}
@@ -549,11 +551,11 @@ export function PageBannerPanel(p: PageBannerPanelProps) {
   const body: Record<string, ReactNode> = {
     name: (
       <div className="space-y-3">
-        <label className="block"><span className={CAP}>{T("Page name", "Page का नाम")}<Help label={T("About the name", "नाम के बारे में")}>{T("The big words on top of this page. The menu shows the same name.", "इस page के ऊपर के बड़े शब्द। Menu में भी यही नाम दिखता है।")}</Help></span>
+        <label className={`block ${GROUP}`}><span className={CAP}>{T("Page name", "Page का नाम")}<Help label={T("About the name", "नाम के बारे में")}>{T("The big words on top of this page. The menu shows the same name.", "इस page के ऊपर के बड़े शब्द। Menu में भी यही नाम दिखता है।")}</Help></span>
           <input className={FIELD} maxLength={HEAD_LIMITS.label} value={p.label} onChange={(e) => put({ label: e.target.value })} />
           {!p.label.trim() && <span className={`${WARN} mt-1 block`}>{T("A page needs a name — the old name stays until you write one.", "Page को नाम चाहिए — जब तक नया न लिखें, पुराना ही रहेगा।")}</span>}
         </label>
-        <label className="block"><span className={CAP}>{T("Short line under the name (optional)", "नाम के नीचे छोटी line (चाहें तो)")}</span>
+        <label className={`block ${GROUP}`}><span className={CAP}>{T("Short line under the name (optional)", "नाम के नीचे छोटी line (चाहें तो)")}</span>
           <textarea className={FIELD} rows={2} maxLength={HEAD_LIMITS.line} value={h.line ?? ""} placeholder={T("e.g. Fresh arrivals every Friday", "जैसे: हर शुक्रवार नया माल")} onChange={(e) => put({ line: e.target.value })} />
           {lineLen > 110 && <span className={`${WARN} mt-1 block`}>{T("Long — one short line reads best here.", "लंबी है — यहाँ एक छोटी line सबसे अच्छी।")}</span>}
         </label>
@@ -569,7 +571,7 @@ export function PageBannerPanel(p: PageBannerPanelProps) {
     ),
     shape: (
       <div className="space-y-3">
-        <div>
+        <div className={GROUP}>
           <p className={CAP}>{T("Shape", "रूप")}<Help label={T("About the shape", "रूप के बारे में")}>{T("Photo band: the photo behind the name. Photo card: a framed photo beside the name. Big / centred letters: words only.", "Photo की पट्टी: नाम के पीछे photo। Photo card: नाम के बगल में frame वाली photo। बड़े / बीच के अक्षर: सिर्फ़ शब्द।")}</Help></p>
           <div className="mt-1.5 flex flex-wrap gap-2">
             <button type="button" className={chip(!h.kind)} onClick={() => put({ kind: undefined })}>{T("As the design", "Design जैसा")} — {KIND_NAME[p.autoKind]}</button>
@@ -577,7 +579,7 @@ export function PageBannerPanel(p: PageBannerPanelProps) {
           </div>
           {(h.kind === "ink" || h.kind === "split") && h.noPhoto && <p className={`${WARN} mt-2`}>{T("This shape needs a photo, and this page is set to “No photo” (step 2) — it is drawn as letters until you allow a photo.", "इस रूप को photo चाहिए, और इस page पर “कोई photo नहीं” चुना है (चरण 2) — photo चुनने तक अक्षरों में दिखेगा।")}</p>}
         </div>
-        <div>
+        <div className={GROUP}>
           <p className={CAP}>{T("Height", "ऊँचाई")}<Help label={T("About height", "ऊँचाई के बारे में")}>{T("Small trims the empty space so the page's content comes sooner. Full screen fills the first screen.", "छोटा रखने पर ख़ाली जगह घटती है और page की चीज़ें जल्दी दिखती हैं। पूरी screen पर पहली screen भर जाती है।")}</Help></p>
           <div className="mt-1.5 flex flex-wrap gap-2">
             {([[undefined, T("As the design", "Design जैसा")], ["s", T("Small", "छोटा")], ["m", T("Medium", "मध्यम")], ["l", T("Full screen", "पूरी screen")]] as const).map(([k, l]) => <button key={l} type="button" className={chip(h.height === k)} onClick={() => put({ height: k })}>{l}</button>)}
@@ -588,7 +590,7 @@ export function PageBannerPanel(p: PageBannerPanelProps) {
     ),
     words: (
       <div className="space-y-3">
-        <div>
+        <div className={GROUP}>
           <p className={CAP}>{T("Where the words sit", "शब्द कहाँ दिखें")}</p>
           <div className="mt-1.5 flex flex-wrap gap-2">
             <button type="button" className={chip(!h.side || (split && h.side === "center"))} onClick={() => put({ side: undefined })}>{T("As the design", "Design जैसा")}</button>
@@ -596,7 +598,7 @@ export function PageBannerPanel(p: PageBannerPanelProps) {
           </div>
           {split && <p className="mt-1.5 text-[12px] text-muted">{T("With a photo card, “Right” puts the words on the right and the photo on the left (on a computer).", "Photo card के साथ “दाएँ” चुनने पर शब्द दाईं ओर और photo बाईं ओर आती है (computer पर)।")}</p>}
         </div>
-        <div>
+        <div className={GROUP}>
           <p className={CAP}>{T("Size of the name", "नाम का size")}</p>
           <div className="mt-1.5 flex flex-wrap gap-2">
             {([["s", T("Small", "छोटा"), "text-[12px]"], [undefined, T("Normal", "सामान्य"), "text-[15px]"], ["l", T("Large", "बड़ा"), "text-[18px]"]] as const).map(([k, l, c]) => <button key={l} type="button" className={chip(h.size === k)} onClick={() => put({ size: k })}><span aria-hidden="true" className={`font-bold leading-none ${c}`}>A</span>{l}</button>)}
@@ -607,7 +609,7 @@ export function PageBannerPanel(p: PageBannerPanelProps) {
     ),
     button: (
       <div className="space-y-2">
-        <label className="block"><span className={CAP}>{T("What the button does", "बटन क्या करे")}</span>
+        <label className={`block ${GROUP}`}><span className={CAP}>{T("What the button does", "बटन क्या करे")}</span>
           <select className={FIELD} value={v.kind ?? ""} onChange={(e) => pickBtn(e.target.value)}>
             <option value="">{T("Automatic — “Enquire” on the products page, none on others", "अपने-आप — products page पर “पूछें”, बाकी पर कोई नहीं")}</option>
             <option value="none">{T("No button", "कोई बटन नहीं")}</option>
@@ -617,7 +619,7 @@ export function PageBannerPanel(p: PageBannerPanelProps) {
         {(!p.hasWa || !p.hasPhone || !p.hasMap) && <p className="text-[11.5px] text-muted">{T("A greyed choice needs a number or an address first. ", "धुँधला विकल्प पहले नंबर या पता माँगता है। ")}<button type="button" className="font-semibold text-brand-ink hover:underline" onClick={p.onNumbers}>{T("Add them →", "यहाँ जोड़ें →")}</button></p>}
         {blocked && <p className={WARN}>{KIND[bk!][2]} {T("Until then no button is drawn.", "तब तक बटन नहीं दिखेगा।")}</p>}
         {bk === "page" && p.pages.length > 0 && (
-          <label className="block"><span className={CAP}>{T("Which page", "कौन-सा page")}</span>
+          <label className={`block ${GROUP}`}><span className={CAP}>{T("Which page", "कौन-सा page")}</span>
             <select className={FIELD} value={gonePage ? "" : v.page ?? ""} onChange={(e) => put({ btn: { ...v, page: e.target.value } })}>
               {gonePage && <option value="">{T("Choose a page", "Page चुनें")}</option>}
               {p.pages.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
@@ -626,13 +628,13 @@ export function PageBannerPanel(p: PageBannerPanelProps) {
           </label>
         )}
         {bk === "link" && (
-          <label className="block"><span className={CAP}>{T("The link", "Link")}</span>
+          <label className={`block ${GROUP}`}><span className={CAP}>{T("The link", "Link")}</span>
             <input className={FIELD} inputMode="url" placeholder="https://" maxLength={BANNER_LIMITS.url} value={v.url ?? ""} onChange={(e) => put({ btn: { ...v, url: e.target.value.trim() } })} />
             {badLink && <span className={`${WARN} mt-1 block`}>{T("Paste the full link, starting with https:// — until then no button is drawn.", "पूरा link डालें, https:// से शुरू — तब तक बटन नहीं दिखेगा।")}</span>}
           </label>
         )}
         {bk && (
-          <label className="block"><span className={CAP}>{T("Words on the button", "बटन पर लिखा")}<Help label={T("About the words", "शब्दों के बारे में")}>{T("Leave it empty and the website writes the words itself. 2–3 words read best.", "ख़ाली छोड़ें तो website खुद लिखती है। 2–3 शब्द सबसे अच्छे लगते हैं।")}</Help></span>
+          <label className={`block ${GROUP}`}><span className={CAP}>{T("Words on the button", "बटन पर लिखा")}<Help label={T("About the words", "शब्दों के बारे में")}>{T("Leave it empty and the website writes the words itself. 2–3 words read best.", "ख़ाली छोड़ें तो website खुद लिखती है। 2–3 शब्द सबसे अच्छे लगते हैं।")}</Help></span>
             <input className={FIELD} maxLength={BANNER_LIMITS.label} value={v.label ?? ""} placeholder={KIND[bk][0]} onChange={(e) => put({ btn: { ...v, label: e.target.value } })} />
           </label>
         )}
