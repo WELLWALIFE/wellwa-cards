@@ -44,6 +44,7 @@ import { homeSections, sectionLabel, trustFacts, isEmptyBlock } from "@/lib/site
 import { photoSlotTarget, textSlotTarget } from "@/lib/slot-target";
 import { HeaderPanel } from "@/components/poster/header-panel";
 import { BannerPageBar, BannerPanel, PageBannerPanel } from "@/components/poster/banner-panel";
+import { CatalogPanel } from "@/components/poster/catalog-panel";
 import { bannerCan, headKindDrawn, headLookDiffers, mapLinkOf, spreadHeadLook, type BannerCan } from "@/lib/site-banner";
 import { heroModel } from "@/lib/site-hero";
 import { NEW_PAGE_LINE, cleanNewPage, menuDraft, menuOps, ownPage, withNewPage, withPageOps, type NewPageKind, type PageOps } from "@/lib/site-header";
@@ -498,6 +499,15 @@ export default function WebsiteEditPage() {
         pin.current = null; setSync({ text: "", page: inner || "home" }); focusAsk.current = { top: true }; setEmbedDirty(false); setEmbedView(null); setSheet(null); setAtBlock(""); setGroup("content"); setTab("hero"); setOpen(true); setViewPage(inner); window.scrollTo({ top: 0 });
         return;
       }
+      // The products / services section: its own panel (design, items, services, buttons in one place), the window staying on it.
+      // (Only a row of a Premium home page: a whole-page design, the simple website and the inner pages keep their own way below,
+      // which opens the same panel and places the window by the section's own name.)
+      if (row && row.id !== "hero" && (key === "products" || (row.sec === "services" && !row.blk))) {
+        const sy = { text: "", page: "home", ...(row.blk ? { blk: row.blk } : {}), ...(row.sec ? { sec: row.sec } : {}) };
+        pin.current = { sync: sy, at: Date.now() }; setSync(sy);
+        setEmbedDirty(false); setEmbedView(null); setSheet(null); setAtBlock(""); setGroup("content"); setTab("products"); setOpen(true); window.scrollTo({ top: 0 });
+        return;
+      }
       if (row && row.id !== "hero") {
         setEmbedDirty(false); setEmbedView(null); setOpen(false); pin.current = null;
         sheetFocus.current = rowFocus(row); setSheet({ id: row.id });
@@ -863,7 +873,7 @@ export default function WebsiteEditPage() {
     const blk = (...kinds: string[]) => all.find((b) => kinds.includes(b.kind));
     if (sec === "hero") return { key: "hero" };
     if (sec === "about") return { key: "about" };
-    if (sec === "services") return { key: blk("product", "table") ? "products" : "details" };
+    if (sec === "services") return { key: "products" };   // the Products / Services panel holds both (catalog-panel.tsx)
     if (sec === "gallery") return { key: "photos" };
     if (sec === "proof") return { key: "reviews" };
     if (sec === "visit" || sec === "footer") return { key: "where" };
@@ -1425,6 +1435,16 @@ export default function WebsiteEditPage() {
   // only sorted by what a shop owner looks for: the design, the sections and their words, the photos, the shop's details, settings.
   // The business's own word for what it sells ("Menu", "Treatments", "Products"), as its website says it.
   const tradeWord = catalogLabel(recipeFor(card.seo?.categoryKey ?? "").catalog, "en");
+  // The Products / Services panel (catalog-panel.tsx): what the card holds, and the window brought to that section.
+  const catBlocks = card.pages.filter((p) => !p.hidden).flatMap((p) => p.blocks.map((b) => ({ b, page: p.label })));
+  const catServices = catBlocks.flatMap(({ b, page }) => (b.kind === "services" ? [{ id: b.id, title: (b.title ?? "").trim(), n: b.items.length, page }] : []));
+  const catCount = { products: catBlocks.reduce((n, { b }) => n + (b.kind === "product" ? b.items.length : 0), 0), services: catServices.reduce((n, b) => n + b.n, 0) };
+  const showCatalog = () => {
+    // The place already chosen (a tap on that section, or the part's own place) stays; only with none, the Home page's section.
+    const sy = pin.current?.sync ?? partPlace("products") ?? { text: "", page: "home", sec: "services" };
+    // eslint-disable-next-line react-hooks/purity -- runs on a tap (a step of the guide), never while drawing
+    pin.current = { sync: sy, at: Date.now() }; setSync({ ...sy });
+  };
   const allTabs = RAW_GROUPS.flatMap((g) => g.tabs).map((t) => (LABEL[t.key] ? { ...t, label: t.key === "products" && tradeWord ? tradeWord.charAt(0).toUpperCase() + tradeWord.slice(1) : LABEL[t.key][0], sub: t.key === "products" ? "Items, prices and their photos" : LABEL[t.key][1] } : t));
   const tabsOf = (...ks: Tab[]) => ks.map((k) => allTabs.find((t) => t.key === k)).filter((t): t is TabDef => !!t);
   const GROUPS: { key: Group; label: string; Icon: typeof Palette; tabs: TabDef[] }[] = [
@@ -1437,6 +1457,20 @@ export default function WebsiteEditPage() {
   const pick = (t: Tab) => { setNote((n) => (n?.k === "save" ? n : null)); setEmbedView(null); setSync(null); setTab(t); };
   // "+ Add section": the page editor opens with its "Add section" list already open (atBlock "__add").
   const embedSrc = tab === "text" && atBlock === "__page" ? `${EMBED.text!(s.cardId)}&addpage=1` : tab === "text" && atBlock === "__add" ? `${EMBED.text!(s.cardId)}&add=${encodeURIComponent(curSlug)}${addReq ? `&addkind=${addReq.kind}&after=${encodeURIComponent(addReq.after)}&n=${addReq.n}` : ""}` : tab === "text" && atBlock ? `${EMBED.text!(s.cardId)}&block=${encodeURIComponent(atBlock)}` : EMBED[tab]?.(s.cardId);
+  // A screen of its own (Products, Timings & address …), shown inside this page: below the part's heading, or inside the Products /
+  // Services panel's second step.
+  const embedPane = embedSrc ? (
+    <EmbedPane src={embedSrc} title={TABS.find((t) => t.key === tab)?.label ?? ""} saveTick={saveTick} onSync={onEmbedSync}
+          // The full editor inside ("All pages & text", "Contact buttons") posts its card from its first moment — a blank "Your Name /
+          // Good work, done properly" card while it is still loading — and "not saved" with it: the window showed that blank site and the
+          // bar said "Unsaved changes" every time the screen opened (owner, 25 Nov 2026: "ye page beech beech me kaise aa jata hai?").
+          // Only this website's own card is shown, and "not saved" counts only once it has arrived.
+          onLive={(v) => { if (!card || v.card?.id !== card.id) return; embedReal.current = true; setEmbedView(v); }}
+          onDirty={(d) => { if (d && (tab === "text" || tab === "buttons") && !embedReal.current) return; setEmbedDirty(d); }}
+          onSaved={() => { setEmbedDirty(false); setEmbedView(null); if (ownAfter.current) { ownAfter.current = false; void save().then(() => refresh()); } else void refresh(); say("save", hi ? "✅ Save हो गया — website पर live है।" : "✅ Saved — it is live on your website.", false); }}
+          onError={(t) => { ownAfter.current = false; say("save", t); }}
+          onDone={(saved) => { setEmbedView(null); if (saved) { setSavedTab(tab); void refresh(); setTimeout(() => setSavedTab(""), 4000); } }} />
+  ) : null;
   const domainOk = tier === "growth" || tier === "pro";
   const siteOn = !!(s.site?.enabled ?? card.site?.enabled);
   async function setEnabled(on: boolean) {
@@ -1937,18 +1971,6 @@ export default function WebsiteEditPage() {
       </div>}
       {savedTab && savedTab === tab && <p role="status" className="flex items-center gap-2 rounded-xl border border-good/40 bg-good/10 px-3 py-2 text-sm font-semibold text-good"><Check className="h-4 w-4" /> {hi ? "Save हो गया — website पर live है" : "Saved — it is live on your website"}</p>}
 
-      {/* Shop or information website (owner, 14 Nov 2026): a showroom that does not sell online keeps its products on show without an
-          order / WhatsApp button on each one. Saved with Save, like the rest of this screen. */}
-      {tab === "products" && card && (
-        <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-border bg-surface p-3.5">
-          <input type="checkbox" className="mt-0.5 h-[18px] w-[18px] accent-[var(--color-brand)]" checked={(card.site as { showcase?: boolean } | undefined)?.showcase === true}
-            onChange={(e) => set({ showcase: e.target.checked } as Partial<Card["site"] & object>)} />
-          <span className="min-w-0">
-            <span className="block text-sm font-semibold">{hi ? "सिर्फ़ जानकारी वाली website (online बिक्री नहीं)" : "Information website (no online selling)"}</span>
-            <span className="block text-xs text-muted">{hi ? "Products दिखेंगे, पर हर product पर WhatsApp / Order का button नहीं। Website का अपना WhatsApp और Call बना रहेगा। बदलाव के बाद Save दबाएँ।" : "Products are shown, but with no WhatsApp / Order button on each one. The website's own WhatsApp and Call stay. Tap Save after changing it."}</span>
-          </span>
-        </label>
-      )}
       {/* A screen of its own (Products, Timings & address …), shown right here: it saves by itself, the window above shows its change. */}
       {/* Add section → "More sections" (Phase 7 round 2): the kit's extra sections and "Ask AI to make one" — nothing is drawn while there is none to offer. Only where drafted sections are drawn: the home page of a Premium design that is not a whole-page one. */}
       {tab === "text" && atBlock === "__add" && (
@@ -1958,17 +1980,34 @@ export default function WebsiteEditPage() {
         </div>
       )}
       {tab === "text" && atBlock === "__add" && card && barOnHome && adv && !storeDesign && <KitSections card={card} cardId={s.cardId} hi={hi} onDrafts={(d) => set({ drafts: d })} />}
-      {embedSrc && (
-        <EmbedPane src={embedSrc} title={TABS.find((t) => t.key === tab)?.label ?? ""} saveTick={saveTick} onSync={onEmbedSync}
-          // The full editor inside ("All pages & text", "Contact buttons") posts its card from its first moment — a blank "Your Name /
-          // Good work, done properly" card while it is still loading — and "not saved" with it: the window showed that blank site and the
-          // bar said "Unsaved changes" every time the screen opened (owner, 25 Nov 2026: "ye page beech beech me kaise aa jata hai?").
-          // Only this website's own card is shown, and "not saved" counts only once it has arrived.
-          onLive={(v) => { if (!card || v.card?.id !== card.id) return; embedReal.current = true; setEmbedView(v); }}
-          onDirty={(d) => { if (d && (tab === "text" || tab === "buttons") && !embedReal.current) return; setEmbedDirty(d); }}
-          onSaved={() => { setEmbedDirty(false); setEmbedView(null); if (ownAfter.current) { ownAfter.current = false; void save().then(() => refresh()); } else void refresh(); say("save", hi ? "✅ Save हो गया — website पर live है।" : "✅ Saved — it is live on your website.", false); }}
-          onError={(t) => { ownAfter.current = false; say("save", t); }}
-          onDone={(saved) => { setEmbedView(null); if (saved) { setSavedTab(tab); void refresh(); setTimeout(() => setSavedTab(""), 4000); } }} />
+      {tab !== "products" && embedPane}
+      {tab === "products" && card && (
+        <CatalogPanel hi={hi} word={tradeWord ? tradeWord.charAt(0).toUpperCase() + tradeWord.slice(1) : ""} products={catCount.products} services={catCount.services}
+          phoneView={phoneView} onPhoneView={setPhoneView} unsaved={dirty} itemsDirty={embedDirty} onStep={showCatalog}
+          designSlot={canPages && adv && VARIANT_IDS.services.length > 1
+            // eslint-disable-next-line react-hooks/refs -- the design chooser reads its refs on a tap, as in the section sheet
+            ? <div><p className="mb-2 text-[12px] text-muted">{hi ? "कोई design दबाएँ — preview तुरंत बदलता है; रखने के लिए ऊपर Save दबाएँ।" : "Tap a design — the preview changes at once; press Save on top to keep it."}</p>{layoutPicker("services", (adv.sections as Record<string, string> | undefined)?.services ?? VARIANT_IDS.services[0], (id) => setAdvSection("services", id))}</div>
+            : <p className="rounded-lg bg-brand-soft/40 px-3 py-2 text-[12px] leading-snug text-ink">{adv ? (hi ? "इस design में यह हिस्सा design खुद बनाता है, इसलिए यहाँ इसका रूप नहीं बदलता।" : "This design draws this section itself, so its look is not changed here.") : (hi ? "साधारण website यह हिस्सा खुद सजाती है। Premium design में इसका रूप चुना जा सकता है।" : "The simple website lays this section out itself. A Premium design lets you pick its look.")}</p>}
+          itemsSlot={embedPane}
+          servicesSlot={<div className="space-y-2">
+            {catServices.length === 0 && <p className="text-[12.5px] text-muted">{hi ? "अभी services की कोई सूची नहीं है।" : "There is no list of services yet."}</p>}
+            {catServices.map((b) => (
+              <div key={b.id} className="flex items-center gap-2 rounded-xl border border-border bg-surface2/70 px-3 py-2.5">
+                <span className="min-w-0 flex-1"><span className="block truncate text-[13.5px] font-semibold text-ink">{b.title || (hi ? "Services" : "Services")}</span><span className="block truncate text-[11.5px] text-muted">{b.page} · {b.n} {hi ? "चीज़ें" : b.n === 1 ? "item" : "items"}</span></span>
+                <button type="button" onClick={() => sheetOpen("text", b.id)} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 text-[13px] font-semibold text-ink hover:bg-brand-soft/40"><Pencil className="h-3.5 w-3.5" /> {hi ? "बदलें" : "Edit"}</button>
+              </div>
+            ))}
+            <button type="button" onClick={() => pageActRef.current.add("services", "")} className="flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-border py-2.5 text-[13px] font-semibold text-brand-ink hover:bg-brand-soft/40"><Plus className="h-4 w-4" /> {hi ? "Services की नई सूची जोड़ें" : "Add a list of services"}</button>
+            <p className="text-[11.5px] text-muted">{hi ? "“बदलें” दबाने पर उस सूची का नाम और lines भरने की जगह खुलती है।" : "“Edit” opens that list, where you type each service and its line."}</p>
+          </div>}
+          buttonsSlot={<><label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-border bg-surface p-3.5">
+          <input type="checkbox" className="mt-0.5 h-[18px] w-[18px] accent-[var(--color-brand)]" checked={(card.site as { showcase?: boolean } | undefined)?.showcase === true}
+            onChange={(e) => set({ showcase: e.target.checked } as Partial<Card["site"] & object>)} />
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold">{hi ? "सिर्फ़ जानकारी वाली website (online बिक्री नहीं)" : "Information website (no online selling)"}</span>
+            <span className="block text-xs text-muted">{hi ? "Products दिखेंगे, पर हर product पर WhatsApp / Order का button नहीं। Website का अपना WhatsApp और Call बना रहेगा। बदलाव के बाद Save दबाएँ।" : "Products are shown, but with no WhatsApp / Order button on each one. The website's own WhatsApp and Call stay. Tap Save after changing it."}</span>
+          </span>
+        </label></>} />
       )}
       {tab === "photos" && (
         <section className="rounded-2xl border border-border bg-surface p-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.06),0_12px_28px_-10px_rgba(16,24,40,0.18)]">

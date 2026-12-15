@@ -48,6 +48,7 @@ export type BannerPanelProps = {
 };
 
 const GUIDE_KEY = "bn-guide-done";
+const NO_KEEP: readonly string[] = [];
 const BTN = "inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 text-[13px] font-semibold text-ink hover:bg-brand-soft/40 disabled:opacity-40";
 const FIELD = "w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-brand";
 const NOTE = "rounded-lg bg-brand-soft/40 px-3 py-2 text-[12px] leading-snug text-ink";
@@ -375,7 +376,13 @@ export function BannerPanel(p: BannerPanelProps) {
 
 /* ================= the shell both panels share: steps one by one (first visit) or all in a list ================= */
 
-function StepShell({ hi, steps, body, guideKey, startGuided, firstOpen, pageBar, onStep, phoneView, onPhoneView, unsaved, title, intro, note }: {
+/** The numbered steps of a part's panel: a guide (one step at a time, Back / Next) or all rows at once. Shared by the Banner panels
+ *  and the Products / Services panel (catalog-panel.tsx). */
+export function StepShell({ hi, steps, body, guideKey, startGuided, firstOpen, pageBar, onStep, phoneView, onPhoneView, unsaved, title, intro, note, keep = NO_KEEP, modeLock }: {
+  /** Steps whose body stays on the page while closed (a screen of its own inside: closing its row must not throw its typing away). */
+  keep?: readonly string[];
+  /** Set while such a screen has typing not saved: guide ⇄ all-at-once would re-load it, so the switch shows this line instead. */
+  modeLock?: string;
   hi: boolean; steps: { k: string; name: string; sub: string }[]; body: Record<string, ReactNode>;
   guideKey: string; startGuided: boolean; firstOpen: string; pageBar?: ReactNode; onStep?: () => void;
   phoneView: boolean; onPhoneView: (phone: boolean) => void; unsaved: boolean; title: string; intro: string; note?: string;
@@ -384,6 +391,9 @@ function StepShell({ hi, steps, body, guideKey, startGuided, firstOpen, pageBar,
   const [guided, setGuided] = useState(false);
   const [at, setAt] = useState(0);
   const [openK, setOpenK] = useState(firstOpen);
+  const [locked, setLocked] = useState(false);
+  const lockNote = locked && modeLock ? <p className={WARN}>{modeLock}</p> : null;
+  if (locked && !modeLock) setLocked(false);   // saved: the line is not owed any more
   // The first visit to this panel, when nothing was ever set here, walks the steps one by one.
   useEffect(() => {
     let done = false;
@@ -404,7 +414,7 @@ function StepShell({ hi, steps, body, guideKey, startGuided, firstOpen, pageBar,
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the step changes
   }, [at, guided]);
   const endGuide = () => { try { localStorage.setItem(guideKey, "1"); } catch { /* ignore */ } setGuided(false); setOpenK(""); };
-  const next = () => { if (at >= steps.length - 1) endGuide(); else setAt(at + 1); };
+  const next = () => { if (at >= steps.length - 1) { if (modeLock) setLocked(true); else endGuide(); } else setAt(at + 1); };
   const view = (
     <div className="inline-flex overflow-hidden rounded-lg border border-border" role="group" aria-label={T("Preview size", "Preview का size")}>
       <button type="button" aria-pressed={!phoneView} onClick={() => onPhoneView(false)} className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-[12px] font-semibold ${!phoneView ? "bg-brand-soft text-brand-ink" : "text-muted"}`}><Monitor className="h-3.5 w-3.5" />{T("Computer", "Computer")}</button>
@@ -422,11 +432,12 @@ function StepShell({ hi, steps, body, guideKey, startGuided, firstOpen, pageBar,
         {at === 0 && <p className={NOTE}>{intro}</p>}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-[12px] font-semibold text-brand-ink">{T(`Step ${at + 1} of ${steps.length}`, `चरण ${at + 1} / ${steps.length}`)}</p>
-          <div className="flex items-center gap-2">{view}<button type="button" className="text-[12px] font-semibold text-muted hover:underline" onClick={endGuide}>{T("See all at once", "सब एक साथ देखें")}</button></div>
+          <div className="flex items-center gap-2">{view}<button type="button" className="text-[12px] font-semibold text-muted hover:underline" onClick={() => { if (modeLock) setLocked(true); else endGuide(); }}>{T("See all at once", "सब एक साथ देखें")}</button></div>
         </div>
         <div className="flex gap-1" aria-hidden="true">{steps.map((s, i) => <span key={s.k} className={`h-1 flex-1 rounded-full ${i <= at ? "bg-brand" : "bg-border"}`} />)}</div>
         <div><p className="text-[15px] font-semibold text-ink">{st.name}</p><p className="text-[12px] text-muted">{st.sub}</p></div>
-        {body[st.k]}
+        {lockNote}
+        {steps.map((s) => (keep.includes(s.k) ? <div key={s.k} hidden={s.k !== st.k}>{body[s.k]}</div> : s.k === st.k ? <div key={s.k}>{body[s.k]}</div> : null))}
         {at >= steps.length - 1 && saveLine}
         <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
           <button type="button" className={BTN} disabled={at === 0} onClick={() => setAt(at - 1)}>{T("← Back", "← पीछे")}</button>
@@ -447,7 +458,8 @@ function StepShell({ hi, steps, body, guideKey, startGuided, firstOpen, pageBar,
         {view}
       </div>
       {/* The guide is a button one cannot miss (owner, 15 Dec 2026: "highlight kariye taaki saamne wala use dekhe aur us par jaaye"). */}
-      <button type="button" onClick={() => { setAt(0); setGuided(true); }} className="flex w-full items-center gap-3 rounded-xl border-2 border-brand bg-brand-soft px-3 py-2.5 text-left shadow-[0_6px_16px_-8px_rgba(79,70,229,0.55)] transition hover:brightness-[0.97]">
+      {lockNote}
+      <button type="button" onClick={() => { if (modeLock) { setLocked(true); return; } setAt(0); setGuided(true); }} className="flex w-full items-center gap-3 rounded-xl border-2 border-brand bg-brand-soft px-3 py-2.5 text-left shadow-[0_6px_16px_-8px_rgba(79,70,229,0.55)] transition hover:brightness-[0.97]">
         <span className="relative grid h-9 w-9 shrink-0 place-items-center rounded-full grad-brand text-white"><ListOrdered className="h-[18px] w-[18px]" /><span aria-hidden="true" className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 animate-ping rounded-full bg-brand" /><span aria-hidden="true" className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-brand" /></span>
         <span className="min-w-0 flex-1"><span className="block text-[14px] font-bold text-brand-ink">{T("Guide me step by step", "मुझे एक-एक चरण में बताइए")}</span><span className="block text-[12px] text-ink">{T(`${steps.length} easy steps, one at a time — nothing is missed`, `${steps.length} आसान चरण, एक-एक करके — कुछ छूटता नहीं`)}</span></span>
         <span className="shrink-0 rounded-lg grad-brand px-3 py-1.5 text-[12.5px] font-semibold text-white">{T("Start →", "शुरू करें →")}</span>
@@ -462,7 +474,7 @@ function StepShell({ hi, steps, body, guideKey, startGuided, firstOpen, pageBar,
               <span className="min-w-0 flex-1"><span className="block text-[13.5px] font-semibold text-ink">{s.name}</span><span className="block truncate text-[11.5px] text-muted">{s.sub}</span></span>
               <ChevronDown className={`h-4 w-4 shrink-0 text-muted transition-transform ${on ? "rotate-180" : ""}`} />
             </button>
-            {on && <div className="border-t border-brand/30 bg-surface p-3">{body[s.k]}</div>}
+            {(on || keep.includes(s.k)) && <div className={on ? "border-t border-brand/30 bg-surface p-3" : "hidden"}>{body[s.k]}</div>}
           </div>
         );
       })}
