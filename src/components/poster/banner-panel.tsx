@@ -29,6 +29,8 @@ export type BannerPanelProps = {
   hasWa: boolean; hasPhone: boolean; hasMap: boolean;
   /** Opens the screen where the phone number, WhatsApp and address are kept. */
   onNumbers: () => void;
+  /** The name of the full-photo banner design, as the design picker shows it. */
+  fullName: string;
   designSlot?: ReactNode; photoSlot: ReactNode; slidesSlot: ReactNode; wordsSlot?: ReactNode; buttonsSlot?: ReactNode; offerSlot?: ReactNode;
   /** The owner's own trust numbers; undefined = worked out from the card. */
   stats: Fact[] | undefined; autoStats: Fact[]; onStats: (s: Fact[] | undefined) => void;
@@ -108,7 +110,9 @@ export function BannerPanel(p: BannerPanelProps) {
 
   const cant = (what: string) => <p className={NOTE}>{p.kind === "whole"
     ? T(`This design draws ${what} itself, so it cannot be changed here.`, `इस design में ${what} design खुद तय करता है, इसलिए यहाँ नहीं बदलता।`)
-    : T(`This banner design places ${what} itself. Pick “Photo full width” in step 1 to change it.`, `यह banner design ${what} खुद तय करता है। बदलने के लिए चरण 1 में “Photo पूरी चौड़ाई” चुनें।`)}</p>;
+    : p.kind === "basic"
+    ? T(`The simple website places ${what} itself. A Premium design lets you change it.`, `साधारण website ${what} खुद तय करती है। Premium design में यह बदला जा सकता है।`)
+    : T(`This banner design places ${what} itself. Pick “${p.fullName}” in step 1 to change it.`, `यह banner design ${what} खुद तय करता है। बदलने के लिए चरण 1 में “${p.fullName}” चुनें।`)}</p>;
   const warn = bannerWarnings({ headline: p.headline, sub: p.sub });
 
   /* ---------- buttons ---------- */
@@ -164,7 +168,8 @@ export function BannerPanel(p: BannerPanelProps) {
             {badLink && <span className={`${WARN} mt-1 block`}>{T("Paste the full link, starting with https:// — until then the website keeps its own button.", "पूरा link डालें, https:// से शुरू — तब तक website अपना बटन दिखाती है।")}</span>}
           </label>
         )}
-        {!off && (
+        {!off && !v.kind && !auto && <p className="text-[12px] text-muted">{T("The website draws no button here by itself. Choose above what this button should do.", "Website यहाँ खुद कोई बटन नहीं बनाती। ऊपर चुनें कि यह बटन क्या करे।")}</p>}
+        {!off && (v.kind || auto) && (
           <label className="block"><span className={CAP}>{T("Words on the button", "बटन पर लिखा")}<Help label={T("About the words", "शब्दों के बारे में")}>{T("Leave it empty and the website writes the words itself. 2–3 words read best.", "ख़ाली छोड़ें तो website खुद लिखती है। 2–3 शब्द सबसे अच्छे लगते हैं।")}</Help></span>
             <input className={FIELD} maxLength={BANNER_LIMITS.label} value={v.label ?? ""} placeholder={v.kind ? KIND[v.kind as keyof typeof KIND][0] : auto ?? ""} onChange={(e) => setBtn({ label: e.target.value })} />
           </label>
@@ -284,7 +289,7 @@ export function BannerPanel(p: BannerPanelProps) {
           ? <>{btnBox("btn1", 1)}{btnBox("btn2", 2)}</>
           : cant(T("its buttons", "अपने बटन"))}
         {p.buttonsSlot}
-        {can.buttons && back(["btn1", "btn2"])}
+        {back(["btn1", "btn2"])}
       </div>
     ),
     slides: (

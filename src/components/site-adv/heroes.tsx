@@ -1151,6 +1151,8 @@ const BANNER_CSS = `
 /* ===== the owner's banner settings (site.banner, lib/site-banner.ts). Every rule hangs on .adv-bn[data-…], a wrapper that is drawn
    only when a setting is stored: with nothing stored not one of these rules can match. ===== */
 .bn-badge{display:inline-flex;align-items:center;align-self:flex-start;max-width:100%;padding:.34em .9em;border-radius:999px;background:var(--accent);color:var(--on-accent,#fff);font-size:.8rem;font-weight:700;letter-spacing:.02em;line-height:1.3;box-shadow:0 6px 18px -8px rgba(0,0,0,.5)}
+:is(.ahg-card,.ahp-inner,.ahc-inner,.ahl-words)>.bn-badge,:is(.ahe-top,.ahh-rule,.ahk-top)>.bn-badge{align-self:center}
+:is(.ahe-top,.ahh-rule,.ahk-top)>.bn-badge+.kicker{margin-right:auto}
 .adv-bn[data-size=s]{--bn-fs:.8}
 .adv-bn[data-size=l]{--bn-fs:1.16}
 .adv-bn[data-size=s] .hero-sub{font-size:calc(var(--t-sub) * .92)}
@@ -1205,6 +1207,8 @@ const BANNER_CSS = `
 .adv-bn[data-shade=light] .ahsf::after{opacity:.55}
 .site .adv-bn[data-shade=deep] .ahb .hero-scrim{background-color:color-mix(in srgb,var(--hero-ink) 40%,transparent)}
 .adv-bn[data-shade=deep] .ahsf::after{background-color:rgba(0,0,0,.36)}
+.site .adv-bn[data-place=middle][data-shade=deep] .ahb .hero-scrim{background:color-mix(in srgb,var(--hero-ink) 70%,transparent)}
+.adv-bn[data-place=middle][data-shade=deep] .ahsf::after{background:rgba(0,0,0,.6)}
 /* dark words over a light photo: the banner's ink and paper change places */
 .site .adv-bn[data-ink=dark] .ahb{--hero-ink:#fbfaf7;--hero-text:#15130f;--hero-muted:#4a463f;--hero-line:rgba(20,18,14,.22)}
 .site .adv-bn[data-ink=dark] .ahb .btn-primary{background:#15130f;color:#fbfaf7}
@@ -1215,6 +1219,7 @@ const BANNER_CSS = `
 .adv-bn[data-ink=dark][data-place=top] .ahsf::after{background-image:linear-gradient(180deg,rgba(255,255,255,.74) 0%,rgba(255,255,255,.18) 55%,rgba(255,255,255,.3) 100%)}
 .adv-bn[data-ink=dark][data-place=middle] .ahsf::after{background:rgba(255,255,255,.5)}
 .adv-bn[data-ink=dark][data-shade=deep] .ahsf::after{background-color:rgba(255,255,255,.36)}
+.adv-bn[data-ink=dark][data-place=middle][data-shade=deep] .ahsf::after{background:rgba(255,255,255,.68)}
 .adv-bn[data-ink=dark] .ahsf-shop{background:#15130f;color:#fff}
 .adv-bn[data-ink=dark] .ahsf-wa{color:#15130f;border-bottom-color:rgba(20,18,14,.55)}
 `;

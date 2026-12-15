@@ -31,7 +31,7 @@ export function WordmarkHero({ card, hi, t, onBook }: { card: Card; hi: boolean;
         <div className="mark-side">
           <Sub lang={lang}>{t(m.sub)}</Sub>
           <TrustRow trust={m.trust} hours={m.hours} hi={hi} />
-          <CtaPair primary={m.primary} secondary={m.secondary} username={card.username} secondaryStyle="link" onBook={onBook} className="mark-ctas" />
+          {!m.noCta && <CtaPair primary={m.primary} secondary={m.secondary} username={card.username} secondaryStyle="link" onBook={onBook} className="mark-ctas" />}
           {address && <p className="mark-addr" data-slot="visit.address"><Icon name="pin" /><span>{t(address)}</span></p>}
         </div>
       </div>

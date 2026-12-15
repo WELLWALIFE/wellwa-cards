@@ -19,7 +19,7 @@ export function PosterHero({ card, hi, t, onBook }: { card: Card; hi: boolean; t
           <Kicker lang={lang}>{t(m.kicker)}</Kicker>
           <Display lang={lang}>{t(m.headline)}</Display>
           <Sub lang={lang}>{t(m.sub)}</Sub>
-          <CtaPair primary={m.primary} secondary={m.secondary} username={card.username} secondaryStyle="ghost" onBook={onBook} className="poster-ctas" />
+          {!m.noCta && <CtaPair primary={m.primary} secondary={m.secondary} username={card.username} secondaryStyle="ghost" onBook={onBook} className="poster-ctas" />}
           <TrustRow trust={m.trust} hours={m.hours} hi={hi} className="poster-trust" />
         </div>
         {photo && (

@@ -109,6 +109,19 @@ export function textSlotTarget(card: Card, name: string, page?: string, blockId?
   if (parts[0] === "draft") return draftWordsTarget(card, name, !!opts?.hi);
 
   // The banner: the owner's own words over the ones the build wrote.
+  // The small line the owner wrote in the Banner panel (site.banner.kicker) is the one drawn: typing on it writes there.
+  const ownKicker = (card.site as { banner?: { kicker?: string } } | undefined)?.banner?.kicker;
+  if (name === "hero.kicker" && ownKicker) {
+    return {
+      value: ownKicker,
+      write: (c, w) => {
+        const b: Record<string, unknown> = { ...((c.site as { banner?: Record<string, unknown> } | undefined)?.banner ?? {}) };
+        const v = fit(name, w);
+        if (v) b.kicker = v; else delete b.kicker;
+        return { ...c, site: { ...(c.site ?? { enabled: true }), banner: Object.keys(b).length ? b : undefined } as Card["site"] };
+      },
+    };
+  }
   if (name === "hero.title" || name === "hero.sub" || name === "hero.kicker") {
     const field = name === "hero.title" ? "headline" : name === "hero.sub" ? "sub" : "kicker";
     const hero = card.site?.hero ?? { headline: "", sub: "" };

@@ -493,7 +493,7 @@ export default function WebsiteEditPage() {
         return;
       }
       // The home banner: its own panel, everything about it in one place (15 Dec 2026).
-      if (row?.id === "hero") { setEmbedDirty(false); setEmbedView(null); setSheet(null); setAtBlock(""); setGroup("content"); setTab("hero"); setOpen(true); window.scrollTo({ top: 0 }); return; }
+      if (row?.id === "hero") { pin.current = null; setSync({ text: "", page: "home" }); focusAsk.current = { top: true }; setEmbedDirty(false); setEmbedView(null); setSheet(null); setAtBlock(""); setGroup("content"); setTab("hero"); setOpen(true); window.scrollTo({ top: 0 }); return; }
       setEmbedDirty(false); setEmbedView(null); setAtBlock(p.blockId ?? ""); setGroup(TAB_GROUP[key] ?? "content"); setTab(key); setOpen(true); window.scrollTo({ top: 0 });
       // (with the block opened, so that the screen inside reporting that block does not move the window to the block's own page)
       if (wsPart) { const sy = { text: "", page: "home", wsec: ws, ...(p.blockId ? { blk: p.blockId } : {}) }; pin.current = { sync: sy, at: Date.now() }; setSync(sy); }
@@ -545,7 +545,10 @@ export default function WebsiteEditPage() {
   /** What draws the home banner: a Premium design made of sections, a whole-page design, or the simple website (lib/site-banner.ts bannerCan). */
   const bKind = !adv ? "basic" as const : storeDesign || partsDesign ? "whole" as const : "adv" as const;
   /** The banner as the website writes it with no banner setting stored: the small line and the two buttons the panel calls "automatic". */
+  const bCan0 = bannerCan(bKind, String(adv?.hero ?? ""));
   const autoHero = useMemo(() => (card ? heroModel({ ...card, site: { ...(card.site ?? { enabled: true }), banner: undefined } }, hi ? "hi" : "en") : null), [card, hi]);
+  /** What this design can draw of the banner settings; the phone photo only where a banner photo is really shown. */
+  const bCan = { ...bCan0, phone: bCan0.phone && !!autoHero?.photo && !(String(adv?.hero ?? "") === "video-first" && !!autoHero?.clip) };
   // The Premium home page, top to bottom, as the website draws it (its design owns the order — the sections of "Text & pages" feed it but do
   // not order it; owner, 19 Nov 2026: "right side ka sequence screen jaisa nahi hai"). Only the sections that have something to show.
   // Where each design section is REALLY drawn — the first page that draws it, Home first, read with the renderer's own rule (flowParts:
@@ -1298,8 +1301,8 @@ export default function WebsiteEditPage() {
   /** A banner photo, kept wide. The editor used to send every banner as a "logo" (600 px at most), which looked blurred on a full-width
    *  banner (found while building the Banner panel, 15 Dec 2026). A PNG keeps its see-through parts; anything else becomes a JPEG. */
   async function bannerUpload(file: File): Promise<string | null> {
-    return /png$/i.test(file.type)
-      ? uploadImage(await compressToFile(file, "banner.png", 1400, 0.9, "png"), "product")
+    return /png|gif|svg|webp/i.test(file.type)
+      ? uploadImage(await compressToFile(file, "banner.png", 1600, 0.9, "png"), "banner")
       : uploadImage(await compressToFile(file, "banner.jpg", 1600, 0.9, "jpeg"), "wide");
   }
   /** The photo's width in pixels, 0 when the browser cannot read it. */
@@ -1315,7 +1318,7 @@ export default function WebsiteEditPage() {
       const w = kind === "logo" ? 0 : await widthOf(file);
       const u = kind === "logo" ? await uploadImage(await compressToFile(file, "logo.png", 800, 1, "png"), "logo") : await bannerUpload(file);
       if (!u) { say(at, failed); return; }
-      if (kind === "hero") setHero({ imageUrl: u }); else if (kind === "head") setHead(curSlug, { photo: u, noPhoto: false }); else if (kind === "phone") setBanner({ ...(site.banner ?? {}), phone: u }); else set({ logoUrl: u });
+      if (kind === "hero") setHero({ imageUrl: u }); else if (kind === "head") setHead(curSlug, { photo: u, noPhoto: false }); else if (kind === "phone") { touched.current.add("banner"); setCard((now) => (now ? { ...now, site: { ...(now.site ?? { enabled: true }), banner: { ...(now.site?.banner ?? {}), phone: u } } } : now)); setDirty(true); focus({ top: true }); } else set({ logoUrl: u });
       if (w > 0 && w < (kind === "phone" ? 700 : 1000)) say(at, SMALL(w), false);
     } catch { say(at, failed); }
     finally { setBusy(""); }
@@ -2089,7 +2092,7 @@ export default function WebsiteEditPage() {
 
       {/* The Banner panel: everything about the home banner in one place. What the design cannot draw is not offered (bannerCan). */}
       {tab === "hero" && autoHero && (
-          <BannerPanel hi={hi} banner={site.banner} onChange={setBanner} can={bannerCan(bKind, String(adv?.hero ?? ""))} kind={bKind} unsaved={dirty}
+          <BannerPanel hi={hi} banner={site.banner} onChange={setBanner} can={bCan} kind={bKind} unsaved={dirty} fullName={ADV_HERO_NAMES["full-bleed"][hi ? 1 : 0]}
             headline={slideOn ? slides0[0].headline : site.hero?.headline ?? ""} sub={slideOn ? slides0[0].sub ?? "" : site.hero?.sub ?? ""}
             headlineHint={s.defaults.headline} subHint={s.defaults.sub} onWords={setTop} slideOn={slideOn} slidesCount={slides0.filter((sl) => sl && sl.headline).length}
             autoKicker={autoHero.kicker} autoBtns={{ primary: autoHero.primary.label, ...(autoHero.secondary ? { secondary: autoHero.secondary.label } : {}) }}
@@ -2099,7 +2102,7 @@ export default function WebsiteEditPage() {
             phoneView={phoneView} onPhoneView={setPhoneView} onPhonePhoto={(file) => void upload(file, "phone")} phoneBusy={busy === "phone"} phoneNote={line("phone", "mt-2")}
             designSlot={bKind === "adv"
               // eslint-disable-next-line react-hooks/refs -- the pick runs on the tap, never while drawing
-              ? <div><p className="text-xs font-semibold text-muted">{hi ? "Banner का design" : "Banner design"}</p><p className="mb-2 text-[12px] text-muted">{hi ? "कोई design दबाएँ — preview तुरंत बदलता है। “Cinematic cover” = photo पूरी चौड़ाई में।" : "Tap a design — the preview changes at once."}</p>{layoutPicker("hero", String(adv?.hero ?? ""), (id) => sheetLayout("hero", id))}</div>
+              ? <div><p className="text-xs font-semibold text-muted">{hi ? "Banner का design" : "Banner design"}</p><p className="mb-2 text-[12px] text-muted">{hi ? "कोई design दबाएँ — preview तुरंत बदलता है।" : "Tap a design — the preview changes at once."}</p>{layoutPicker("hero", String(adv?.hero ?? ""), (id) => sheetLayout("hero", id))}</div>
               : <button type="button" onClick={() => { openPart("look"); if (bKind === "whole") setLookMode("sections"); }} className="flex w-full items-center justify-between gap-2 rounded-xl border border-border px-3 py-2.5 text-left text-sm font-semibold">{hi ? "Banner का design बदलना है? “Design” खोलें" : "Want another banner design? Open “Design”"}<span className="text-brand-ink">→</span></button>}
             wordsSlot={<label className="flex items-center justify-between rounded-lg bg-surface2 px-3 py-2.5"><span className="text-sm font-medium">{hi ? "बड़ी लाइन के नीचे मेरी फ़ोटो + नाम" : "My photo + name under the big line"}</span><input type="checkbox" className="h-5 w-5" checked={!site.hideProfile} onChange={(e) => set({ hideProfile: !e.target.checked })} /></label>}
             photoSlot={<>
@@ -2121,7 +2124,8 @@ export default function WebsiteEditPage() {
           </div>
             </>}
             slidesSlot={<SlidesEditor hi={hi} card={card} images={s.images} slides={site.hero?.slides ?? []} onChange={(slides) => setHero({ slides })} cardId={s.cardId} />}
-            buttonsSlot={<div className="rounded-xl border border-border p-3">
+            buttonsSlot={<div className="space-y-3 rounded-xl border border-border p-3">
+              <label className="block"><span className="text-xs font-semibold text-muted">{hi ? "WhatsApp बटन के शब्द (पूरी website पर)" : "Words on the WhatsApp button (all over the website)"}</span><input value={site.hero?.ctaLabel ?? ""} onChange={(e) => setHero({ ctaLabel: e.target.value })} placeholder="WhatsApp" maxLength={30} className={field} /><span className="mt-1 block text-[11px] text-muted">{hi ? "यह banner के अपने-आप वाले WhatsApp बटन और page के नीचे वाले WhatsApp बटन पर लिखा आता है।" : "Shown on the banner's automatic WhatsApp button and on the WhatsApp button at the foot of the page."}</span></label>
           <div>
             <p className="text-sm font-semibold">{hi ? "गोल बटन (वेबसाइट पर)" : "Round button on the website"}</p>
             <div className="mt-1.5 flex flex-wrap gap-2">

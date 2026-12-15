@@ -92,7 +92,7 @@ export function sentToMeNote(to: string | undefined, hi: boolean): string {
     : `Sent ✓ — open the “Message yourself” (You) chat ${tail ? `in the WhatsApp of ${tail}` : "in your linked WhatsApp"}. It gives no notification — type your own name or “You” in search.`;
 }
 
-export async function uploadImage(file: File, kind: "photo" | "logo" | "product" | "wide"): Promise<string | null> {
+export async function uploadImage(file: File, kind: "photo" | "logo" | "product" | "wide" | "banner"): Promise<string | null> {
   try {
     const headers = await authHeaders();
     delete headers["content-type"];

@@ -78,7 +78,7 @@ export function ShopHero({ card, hi, t, onBook, facts, onProduct }: {
             <Kicker lang={lang}>{t(m.kicker)}</Kicker>
             <Display lang={lang}>{t(m.headline)}</Display>
             <Sub lang={lang}>{t(m.sub)}</Sub>
-            <CtaPair primary={m.primary} secondary={m.secondary} username={card.username} secondaryStyle={ink ? "link" : "ghost"} onBook={onBook} />
+            {!m.noCta && <CtaPair primary={m.primary} secondary={m.secondary} username={card.username} secondaryStyle={ink ? "link" : "ghost"} onBook={onBook} />}
           </div>
           {m.photo && <div className="shelf-ph"><HeroPhoto photo={m.photo} crop="tile" priority alt={m.name} className="shelf-ph-pic" /></div>}
         </div>

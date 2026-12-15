@@ -12,8 +12,8 @@ import type { Sharp } from "sharp";
 import { userFromRequest } from "@/lib/poster-server";
 import { serviceHeaders, SUPA_URL } from "@/lib/admin-guard";
 
-type Kind = "photo" | "logo" | "product" | "wide" | "doc" | "video" | "video_thumb";
-const KINDS: readonly Kind[] = ["photo", "logo", "product", "wide", "doc", "video", "video_thumb"];
+type Kind = "photo" | "logo" | "product" | "wide" | "banner" | "doc" | "video" | "video_thumb";
+const KINDS: readonly Kind[] = ["photo", "logo", "product", "wide", "banner", "doc", "video", "video_thumb"];
 const VIDEO_MAX = 60 * 1024 * 1024;
 
 export async function POST(request: Request) {
@@ -69,6 +69,9 @@ export async function POST(request: Request) {
       ? await polish(sharp(src).rotate().resize({ width: 1400, height: 1400, fit: "inside", withoutEnlargement: true })).png().toBuffer()
       : kind === "logo"
       ? await sharp(src).rotate().resize({ width: 600, height: 300, fit: "inside", withoutEnlargement: true }).png().toBuffer()
+      // A banner picture that may be see-through (a PNG / WebP cut-out or a logo): kept wide, as PNG, exactly as drawn.
+      : kind === "banner"
+      ? await sharp(src).rotate().resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true }).png().toBuffer()
       : kind === "wide"
       ? await polish(sharp(src).rotate().resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true })).jpeg({ quality: 84, mozjpeg: true }).toBuffer()
       : await polish(sharp(src).rotate().resize(600, 600, { fit: "cover", position: "attention" })).jpeg({ quality: 88 }).toBuffer();

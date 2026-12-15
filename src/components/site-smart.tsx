@@ -361,6 +361,7 @@ export const HERO_CSS = `
 .site .hero-ph-wrap[data-clip=always] .hero-clip{display:block}
 .site .hero-ph-wrap[data-bright] .hero-ph{filter:saturate(.92)}
 .site .hero-ph-wrap .hero-ph-m{display:none}
+.site .hero-ph-wrap .hero-ph.hero-ph-m{scale:1!important;transform:none!important;filter:none!important;object-position:50% 50%!important}
 @media (max-width:700px){.site .hero-ph-wrap[data-m] .hero-ph:not(.hero-ph-m){display:none}.site .hero-ph-wrap[data-m] .hero-ph-m{display:block}}
 .site .hero-ph-wrap[data-bright] .hero-scrim{--scrim-bot:color-mix(in srgb,var(--hero-ink) 90%,transparent)}
 /* The trade banners carry a pale fade along the top and the left third (made for the poster look). On a full-bleed cover the top 15% is cropped off by a

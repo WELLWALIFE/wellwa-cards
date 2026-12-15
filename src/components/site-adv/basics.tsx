@@ -209,7 +209,7 @@ export function CtaBand({ c, x }: VariantProps) {
           <p className="adv-lede" data-slot="cta.lede">{x.t(x.card.tagline || x.ui("Usually replies within a few hours on WhatsApp.", "आमतौर पर कुछ घंटों में WhatsApp पर जवाब।"))}</p>
         </div>
         <div className="adv-btn-row">
-          {x.wa && <Btn href={x.waHref()} external data-kind="whatsapp" onClick={() => x.track("cta-whatsapp")} slot="cta.action"><Icon name="whatsapp" /> {x.t(x.card.site?.hero?.ctaLabel || c.hm.primary.label)}</Btn>}
+          {x.wa && <Btn href={x.waHref()} external data-kind="whatsapp" onClick={() => x.track("cta-whatsapp")} slot="cta.action"><Icon name="whatsapp" /> {x.t(x.card.site?.hero?.ctaLabel || (c.hm.primary.kind === "whatsapp" ? c.hm.primary.label : x.ui("Chat on WhatsApp", "WhatsApp पर बात करें")))}</Btn>}
           {x.phone && <Btn kind="link" href={linkHref(x.phone.type, x.phone.value)} onClick={() => x.track("cta-phone")} slot="contact.phone">{x.ui("Call", "कॉल करें")} <Icon name="arrow-right" /></Btn>}
         </div>
       </div>

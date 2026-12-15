@@ -29,7 +29,7 @@ export function CollageHero({ card, hi, t, onBook, facts }: { card: Card; hi: bo
           <Kicker lang={lang}>{t(m.kicker)}</Kicker>
           <Display lang={lang}>{t(m.headline)}</Display>
           <Sub lang={lang}>{t(m.sub)}</Sub>
-          <CtaPair primary={m.primary} secondary={m.secondary} username={card.username} secondaryStyle="ghost" onBook={onBook} />
+          {!m.noCta && <CtaPair primary={m.primary} secondary={m.secondary} username={card.username} secondaryStyle="ghost" onBook={onBook} />}
           <TrustRow trust={m.trust} hours={m.hours} hi={hi} />
           {(map || extraBooking) && (
             <div className="collage-links">

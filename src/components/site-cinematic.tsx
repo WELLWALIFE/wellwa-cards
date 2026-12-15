@@ -49,7 +49,7 @@ export function CinematicHero({ card, hi, t, clip, textSide, onBook }: {
           <Sub lang={lang}>{t(m.sub)}</Sub>
           <TrustRow trust={m.trust} hours={m.hours} hi={hi} />
           <i aria-hidden="true" className="cin-rule" />
-          <CtaPair primary={m.primary} secondary={m.secondary} username={card.username} secondaryStyle="link" onBook={onBook} />
+          {!m.noCta && <CtaPair primary={m.primary} secondary={m.secondary} username={card.username} secondaryStyle="link" onBook={onBook} />}
         </div>
         {still && <div className="cin-still"><Img src={still} alt="" className="cin-still-img" sizes="(max-width: 1023px) 100vw, 480px" eager slot={stillNo > 0 ? `item.${stillNo}.photo` : undefined} /></div>}
       </div>

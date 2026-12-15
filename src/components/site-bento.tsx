@@ -134,18 +134,18 @@ export function BentoHero(i: BentoInput) {
             <Display lang={lang}>{t(m.headline)}</Display>
             <Sub lang={lang}>{t(m.sub)}</Sub>
             <TrustRow trust={trust} hours={!openTile ? m.hours : undefined} hi={hi} />
-            {has("contact") && (
+            {has("contact") && !m.noCta && (
               <div className="board-ctas hero-ctas">
                 <a href={m.primary.href} {...ext(m.primary.kind)} data-kind={m.primary.kind} data-slot="hero.cta" className={`btn-primary hero-cta board-cta ${FOCUS}`}
                   onClick={(e) => { trackClick(card.username, `site-hero-${m.primary.kind}`); onBook(m.primary.href)(e); }}>
                   <Icon name={ctaIcon(m.primary.kind)} /><span>{t(m.primary.label)}</span><Icon name="arrow-right" className="board-cta-arrow" />
                 </a>
                 {m.secondary && (
-                  <a href={m.secondary.href} data-kind={m.secondary.kind} data-slot="hero.cta2" className={`btn-ghost hero-cta board-cta ${FOCUS}`} aria-label={m.secondary.label}
+                  <a href={m.secondary.href} {...ext(m.secondary.kind)} data-kind={m.secondary.kind} data-slot="hero.cta2" className={`btn-ghost hero-cta board-cta ${FOCUS}`} aria-label={m.secondary.label}
                     onClick={(e) => { trackClick(card.username, `site-hero-${m.secondary!.kind}`); onBook(m.secondary!.href)(e); }}>
                     <Icon name={ctaIcon(m.secondary.kind)} />
                     <span className="board-cta-long">{t(m.secondary.label)}</span>
-                    <span className="board-cta-short">{m.secondary.kind === "call" ? label("Call", "कॉल") : label("Book", "बुक करें")}</span>
+                    <span className="board-cta-short">{m.secondary.kind === "call" ? label("Call", "कॉल") : m.secondary.kind === "whatsapp" ? "WhatsApp" : m.secondary.kind === "map" ? label("Directions", "रास्ता") : m.secondary.kind === "link" ? label("Open", "देखें") : label("Book", "बुक करें")}</span>
                   </a>
                 )}
               </div>
