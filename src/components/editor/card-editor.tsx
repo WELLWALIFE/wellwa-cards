@@ -609,6 +609,26 @@ export function CardEditor({ id }: { id: string }) {
     if (q.get("addpage") === "1") { focused.current = true; addPage(); return; }
     const addTo = q.get("add");
     const addIn = addTo ? card.pages.find((p) => p.slug === addTo) ?? (addTo === "1" ? card.pages[0] : undefined) : undefined;
+    // ?addkind=<kind>&after=<section>&n=<once>: picked from the "+" list in Website edit's window — that section is added after the one
+    // the + hung under (the top of the page for the banner, else the end) and opened. Once per `n`: a reload never adds it again.
+    const addKind = q.get("addkind") ?? "", addN = q.get("n") ?? "";
+    if (addIn && blockKinds.some((k) => k.kind === addKind)) {
+      focused.current = true;
+      let done = false;
+      try { done = !!addN && sessionStorage.getItem("ed-add-n") === addN; if (addN) sessionStorage.setItem("ed-add-n", addN); } catch { /* private mode */ }
+      if (done) { setOpenPage(addIn.id); return; }
+      const nb = newBlock(addKind as CardBlock["kind"]);
+      const after = q.get("after") ?? "";
+      setCard((c) => ({ ...c, pages: c.pages.map((p) => {
+        if (p.id !== addIn.id) return p;
+        const i = p.blocks.findIndex((b) => b.id === after);
+        const at = i >= 0 ? i + 1 : after === "hero" ? 0 : p.blocks.length;
+        return { ...p, blocks: [...p.blocks.slice(0, at), nb, ...p.blocks.slice(at)] };
+      }) }));
+      setActivePage(addIn.id); setOpenPage(addIn.id); setTab("content");
+      flash(`ed-block-${nb.id}`);
+      return;
+    }
     if (addIn) { focused.current = true; setOpenPage(addIn.id); return; }
     if (!f) return;
     focused.current = true;
@@ -1123,6 +1143,7 @@ function PageSections({ page, index, total, L, onRename, onMove, onRemove, onBlo
   const [adding, setAdding] = useState(() => {
     if (typeof window === "undefined") return false;
     const a = new URLSearchParams(window.location.search).get("add");
+    if (new URLSearchParams(window.location.search).get("addkind")) return false;   // the section was picked already (the "+" list)
     return a === page.slug || (a === "1" && index === 0);
   });
   const dnd = useDragReorder(page.blocks, onBlocks);

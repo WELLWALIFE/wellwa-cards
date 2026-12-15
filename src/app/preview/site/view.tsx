@@ -377,7 +377,43 @@ function PreviewInner() {
           const plus = document.createElement("button");
           plus.type = "button"; plus.dataset.pvAdd = "1"; plus.dataset.pvChip = "1"; plus.textContent = "➕"; plus.title = "Add a section here / यहाँ नया हिस्सा";
           plus.textContent = "+"; plus.style.cssText = "position:absolute;left:50%;bottom:-18px;z-index:61;font:700 24px/1 system-ui,sans-serif;width:36px;height:36px;border-radius:999px;border:2px solid #fff;background:#12144a;color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.25);cursor:pointer;display:grid;place-items:center;padding:0";
-          plus.onclick = (e) => { e.preventDefault(); e.stopPropagation(); try { window.parent.postMessage({ type: "preview-add", key, after: blk || hk || el.dataset.sec || "" }, window.location.origin); } catch { /* ignore */ } };
+          // A tap opens the list right here, at the + (owner, 16 Dec 2026: "wahin se dekh ke insaan apna plus kar paye"): what to add;
+          // a pick adds that section after this one and opens it in the editor. "More…" = the editor's full list.
+          plus.onclick = (e) => {
+            e.preventDefault(); e.stopPropagation();
+            const old = document.getElementById("pv-add-menu");
+            const mine = old?.dataset.for === String(i);
+            old?.remove();
+            if (mine) return;
+            const after = blk || hk || el.dataset.sec || "";
+            const send = (kind?: string) => { try { window.parent.postMessage({ type: "preview-add", key, after, ...(kind ? { kind } : {}) }, window.location.origin); } catch { /* ignore */ } };
+            const m = document.createElement("div");
+            m.id = "pv-add-menu"; m.dataset.for = String(i); m.dataset.ui = "1"; m.setAttribute("role", "menu");
+            const r = plus.getBoundingClientRect();
+            const below = window.innerHeight - r.bottom > 330;
+            m.style.cssText = `position:absolute;z-index:2147483000;left:${Math.round(r.left + r.width / 2 + window.scrollX)}px;top:${Math.round((below ? r.bottom + 8 : r.top - 8) + window.scrollY)}px;transform:translate(-50%,${below ? "0" : "-100%"});zoom:var(--pv-k,1);width:300px;max-width:92vw;background:#fff;color:#12144a;border-radius:16px;box-shadow:0 18px 48px rgba(2,6,23,.35),0 0 0 2px #12144a;padding:10px;font:600 14px/1.2 system-ui,sans-serif;text-align:left`;
+            const h = document.createElement("div");
+            h.textContent = "What do you want to add here? · यहाँ क्या जोड़ना है?"; h.style.cssText = "font:700 13.5px/1.3 system-ui,sans-serif;padding:4px 6px 8px;color:#12144a";
+            m.appendChild(h);
+            const grid = document.createElement("div"); grid.style.cssText = "display:grid;grid-template-columns:1fr 1fr;gap:6px";
+            ([["about", "📝", "Text"], ["highlights", "✅", "Key points"], ["services", "🧰", "Services"], ["product", "📦", "Products"], ["gallery", "🖼️", "Gallery"], ["image", "📷", "Photos"], ["video", "🎬", "Video"], ["testimonials", "⭐", "Reviews"], ["faq", "❓", "Questions"], ["offer", "🏷️", "Offer"], ["contact", "📞", "Contact"], ["form", "🧾", "Form"]] as const).forEach(([kind, ic, label]) => {
+              const b = document.createElement("button");
+              b.type = "button"; b.setAttribute("role", "menuitem"); b.textContent = `${ic}  ${label}`;
+              b.style.cssText = "font:600 14px/1 system-ui,sans-serif;height:42px;padding:0 10px;border:1.5px solid #d9def0;border-radius:10px;background:#f5f7ff;color:#12144a;cursor:pointer;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
+              b.onmouseenter = () => { b.style.background = "#e8edff"; b.style.borderColor = "#2f5bf5"; }; b.onmouseleave = () => { b.style.background = "#f5f7ff"; b.style.borderColor = "#d9def0"; };
+              b.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); m.remove(); send(kind); };
+              grid.appendChild(b);
+            });
+            m.appendChild(grid);
+            const more = document.createElement("button");
+            more.type = "button"; more.textContent = "More… (all sections, or ask AI) →";
+            more.style.cssText = "margin-top:8px;width:100%;height:38px;border:0;border-radius:10px;background:#12144a;color:#fff;font:600 13.5px/1 system-ui,sans-serif;cursor:pointer";
+            more.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); m.remove(); send(); };
+            m.appendChild(more);
+            document.body.appendChild(m);
+            const shut = (ev: Event) => { if (!m.contains(ev.target as Node)) { m.remove(); document.removeEventListener("pointerdown", shut, true); } };
+            setTimeout(() => document.addEventListener("pointerdown", shut, true), 0);
+          };
           el.appendChild(plus);
         }
       });

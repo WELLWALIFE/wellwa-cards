@@ -265,6 +265,8 @@ export default function WebsiteEditPage() {
   const [open, setOpen] = useState(false);
   /** Text & pages opened from a ✏️ on one section: the editor starts right at it. */
   const [atBlock, setAtBlock] = useState("");
+  /** A section picked from the "+" list in the window: the kind to add and the section it goes after (the pages editor adds it once, by `n`). */
+  const [addReq, setAddReq] = useState<{ kind: string; after: string; n: number } | null>(null);
   /** The section the owner has scrolled to inside Text & pages: the window follows it (and opens its page). */
   const [sync, setSync] = useState<{ text: string; page?: string; alt?: string[]; sec?: string; blk?: string; /** a whole-page design's section by its own name (data-wsec) */ wsec?: string } | null>(null);
   // Opened from the Card editor's switch with a part open (?part=): that part opens here too.
@@ -1149,7 +1151,11 @@ export default function WebsiteEditPage() {
   const pageAct = {
     // The "+" in the window: the list to add from opens on the right — and is brought into view, or the tap looks like it did nothing
     // (owner, 16 Dec 2026: "is par click karne se to kuch hota hi nahi").
-    add: () => { setRtab("sections"); sheetOpen("text", "__add"); [150, 700].forEach((ms) => setTimeout(() => document.getElementById("add-here")?.scrollIntoView({ behavior: "smooth", block: "start" }), ms)); },
+    add: (kind?: string, after?: string) => {
+      // eslint-disable-next-line react-hooks/purity -- runs on the tap (a handler), never while drawing
+      setAddReq(kind ? { kind, after: after ?? "", n: Date.now() } : null);
+      setRtab("sections"); sheetOpen("text", "__add"); [150, 700].forEach((ms) => setTimeout(() => document.getElementById("add-here")?.scrollIntoView({ behavior: "smooth", block: "start" }), ms));
+    },
     // (with the Banner panel open, the panel and the window both go to that page's banner)
     page: (slug: string) => { const ok = !slug || (card?.pages ?? []).some((p) => p.slug === slug); if (!ok) return; if (open && tab === "hero" && canPages && card) openBanner(slug || homeSlugOf(card)); else setViewPage(slug); },
   };
@@ -1173,7 +1179,7 @@ export default function WebsiteEditPage() {
       if (d.type === "preview-text" && typeof d.slot === "string" && typeof d.text === "string") { slotTextRef.current(d.slot, d.text.slice(0, 4000), d.page, d.blockId); return; }
       if (d.type === "preview-photo" && typeof d.slot === "string") { slotPhotoRef.current(d.slot, d.page, d.blockId); return; }
       // Round 5: ➕ under a section → the editor's own "Add section"; a page in the window's strip → the editor shows that page too.
-      if (d.type === "preview-add") { pageActRef.current.add(); return; }
+      if (d.type === "preview-add") { const a = d as { kind?: unknown; after?: unknown }; pageActRef.current.add(typeof a.kind === "string" && /^[a-z]{2,20}$/.test(a.kind) ? a.kind : undefined, typeof a.after === "string" ? a.after.slice(0, 80) : ""); return; }
       if (d.type === "preview-page" && typeof (d as { slug?: unknown }).slug === "string") { pageActRef.current.page(String((d as { slug?: string }).slug)); return; }
       if (d.type === "preview-ai" && typeof d.slot === "string") { slotAiOpenRef.current(d.slot, typeof d.text === "string" ? d.text.slice(0, 2000) : "", d.page, d.blockId); return; }
       if (d.type === "preview-act" && typeof d.id === "string" && (d.act === "up" || d.act === "down" || d.act === "hide" || d.act === "show" || d.act === "look+" || d.act === "look-")) barActRef.current(d.id, d.act);
@@ -1430,7 +1436,7 @@ export default function WebsiteEditPage() {
   const TABS = GROUPS.find((g) => g.key === group)!.tabs;
   const pick = (t: Tab) => { setNote((n) => (n?.k === "save" ? n : null)); setEmbedView(null); setSync(null); setTab(t); };
   // "+ Add section": the page editor opens with its "Add section" list already open (atBlock "__add").
-  const embedSrc = tab === "text" && atBlock === "__page" ? `${EMBED.text!(s.cardId)}&addpage=1` : tab === "text" && atBlock === "__add" ? `${EMBED.text!(s.cardId)}&add=${encodeURIComponent(curSlug)}` : tab === "text" && atBlock ? `${EMBED.text!(s.cardId)}&block=${encodeURIComponent(atBlock)}` : EMBED[tab]?.(s.cardId);
+  const embedSrc = tab === "text" && atBlock === "__page" ? `${EMBED.text!(s.cardId)}&addpage=1` : tab === "text" && atBlock === "__add" ? `${EMBED.text!(s.cardId)}&add=${encodeURIComponent(curSlug)}${addReq ? `&addkind=${addReq.kind}&after=${encodeURIComponent(addReq.after)}&n=${addReq.n}` : ""}` : tab === "text" && atBlock ? `${EMBED.text!(s.cardId)}&block=${encodeURIComponent(atBlock)}` : EMBED[tab]?.(s.cardId);
   const domainOk = tier === "growth" || tier === "pro";
   const siteOn = !!(s.site?.enabled ?? card.site?.enabled);
   async function setEnabled(on: boolean) {
@@ -1948,7 +1954,7 @@ export default function WebsiteEditPage() {
       {tab === "text" && atBlock === "__add" && (
         <div id="add-here" className="flex scroll-mt-52 items-center gap-3 rounded-xl border-2 border-brand bg-brand-soft px-3 py-2.5 shadow-[0_6px_16px_-8px_rgba(47,91,245,0.55)]">
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full grad-brand text-white"><Plus className="h-5 w-5" /></span>
-          <span className="min-w-0"><span className="block text-[14px] font-bold text-brand-ink">{hi ? "यहाँ नया हिस्सा जोड़ें" : "Add a new section"}</span><span className="block text-[12px] text-ink">{hi ? "नीचे की सूची से चुनें — जो चुनेंगे वह इस page पर जुड़ जाएगा।" : "Pick one from the list below — it is added to this page."}</span></span>
+          <span className="min-w-0"><span className="block text-[14px] font-bold text-brand-ink">{addReq ? (hi ? "नया हिस्सा जुड़ गया" : "New section added") : (hi ? "यहाँ नया हिस्सा जोड़ें" : "Add a new section")}</span><span className="block text-[12px] text-ink">{addReq ? (hi ? "नीचे इसे भरें, फिर ऊपर Save दबाएँ।" : "Fill it in below, then press Save on top.") : (hi ? "नीचे की सूची से चुनें — जो चुनेंगे वह इस page पर जुड़ जाएगा।" : "Pick one from the list below — it is added to this page.")}</span></span>
         </div>
       )}
       {tab === "text" && atBlock === "__add" && card && barOnHome && adv && !storeDesign && <KitSections card={card} cardId={s.cardId} hi={hi} onDrafts={(d) => set({ drafts: d })} />}
