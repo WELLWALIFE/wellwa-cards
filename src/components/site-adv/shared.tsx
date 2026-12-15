@@ -6,7 +6,8 @@
 // Tokens come from the root (`advancedVars`, src/lib/site-advanced.ts): --r-ctl/--r-card/--r-tile/--r-img (shape),
 // --section-pad/--gap (density), --font-display/--font-text, and the OKLCH colour tokens (--paper, --paper-2, --ink,
 // --muted, --line, --accent, --accent-soft, --hero-ink, ...). A variant never hard-codes a colour, radius or font.
-import { useState, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
+import type { SiteHeads } from "@/lib/site-heads";
 import type { Card, CardLink } from "@/lib/types";
 import type { CardBrand } from "@/components/card-view";
 import type { AdvancedSpec } from "@/lib/site-advanced";
@@ -94,9 +95,14 @@ export function Lede({ children, className = "", slot }: { children: ReactNode; 
 }
 /** Eyebrow + title + lede, stacked: the head most sections open with. `align="center"` centres all three; `split` sets the lede
  *  beside the title on a wide screen (title left, lede right, bottoms aligned) - the editorial head of a section that has room. */
-export function Head({ eyebrow, title, lede, className = "", align, split = false, part }: { eyebrow?: ReactNode; title: ReactNode; lede?: ReactNode; className?: string; align?: "center"; split?: boolean;
+/** The owner's own heading words per section (site.heads, lib/site-heads.ts), already in the page's language: given by AdvancedSite
+ *  to a website made of sections, read by Head below. None given (every other place a Head is drawn) = the design's own words. */
+export const HeadsCtx = createContext<SiteHeads | null>(null);
+export function Head({ eyebrow: eyebrow0, title: title0, lede: lede0, className = "", align, split = false, part }: { eyebrow?: ReactNode; title: ReactNode; lede?: ReactNode; className?: string; align?: "center"; split?: boolean;
   /** The section's part (site-slots.ts PARTS): its three lines become the slots <part>.kicker / .title / .lede. */
   part?: string }) {
+  const own = (useContext(HeadsCtx) as Record<string, { kicker?: string; title?: string; line?: string }> | null)?.[part ?? ""];
+  const eyebrow = own?.kicker || eyebrow0, title = own?.title || title0, lede = own?.line || lede0;
   return <div className={`adv-head ${align === "center" ? "is-center" : ""} ${split && lede ? "is-split" : ""} ${className}`}><Eyebrow slot={part && `${part}.kicker`}>{eyebrow}</Eyebrow><H2 className={eyebrow ? "mt-3" : ""} slot={part && `${part}.title`}>{title}</H2><Lede slot={part && `${part}.lede`}>{lede}</Lede></div>;
 }
 

@@ -35,7 +35,8 @@ import { advancedPalette, advancedVars, homeSlugOf, pageItems, validateSpec, var
 import { FlowSections } from "@/components/site-adv/flow";
 import type { SiteUpdate } from "@/components/site-view";
 import { buildContent, sectionHasContent } from "@/components/site-adv/content";
-import { ADV_BASE_CSS, type SiteContent, type VariantProps, isShowcase } from "@/components/site-adv/shared";
+import { ADV_BASE_CSS, HeadsCtx, type SiteContent, type VariantProps, isShowcase } from "@/components/site-adv/shared";
+import { headsOf, type SiteHeads } from "@/lib/site-heads";
 import { homeItems, shownCard } from "@/lib/site-catalog";
 import { VARIANT_CSS, variantComponent } from "@/components/site-adv/registry";
 import { AdvHeader, MobileBar, NAV_CSS, buildPages, chromeOf, useScrolled, type AdvCtxPlus } from "@/components/site-adv/nav";
@@ -140,6 +141,8 @@ export function AdvancedSite({ card: card0, spec: rawSpec, qr, brand, shareUrl, 
   const hi = L.lang === "hi";
   const t = L.t;
   const c = useMemo(() => buildContent(card, L.lang), [card, L.lang]);
+  // The owner's own heading words for the sections (site.heads), in the page's language; none stored = null = the designs' own words.
+  const heads = useMemo(() => { const h = headsOf(card); return h ? Object.fromEntries(Object.entries(h).map(([k, v]) => [k, Object.fromEntries(Object.entries(v ?? {}).map(([f, w]) => [f, t(w as string)]))])) as SiteHeads : null; }, [card, t]);
   const theme = advancedPalette(card, spec).mid;
   const chrome = useMemo(() => chromeOf(spec), [spec]);
   const addr = hrefFor ?? ((slug: string) => `#${slug}`);
@@ -343,7 +346,7 @@ export function AdvancedSite({ card: card0, spec: rawSpec, qr, brand, shareUrl, 
   }
 
   return (
-    <TranslateCtx.Provider value={t}>
+    <HeadsCtx.Provider value={isHome ? heads : null}><TranslateCtx.Provider value={t}>
       <style dangerouslySetInnerHTML={{ __html: `${SMART_CSS}${HERO_CSS}.site[data-adv]{${advancedVars(card, spec)}}${ADV_BASE_CSS}${CHROME_CSS}${NAV_CSS}${PAGES_CSS}${VARIANT_CSS}${INSTALL_APP_CSS}${BOOK_CSS}${drafts.length ? DRAFT_CSS : ""}${modulesCss(card)}` }} />
       <div ref={rootRef} lang={L.lang} className="site min-h-screen flex flex-col" data-adv="" data-motion={spec.motion} data-shape={spec.shape} data-density={spec.density} data-page={route.kind === "page" ? route.entry.role : route.kind}>
         <a href="#adv-main" className="nv-skip" onClick={(e) => { e.preventDefault(); const m = document.getElementById("adv-main"); m?.focus({ preventScroll: true }); m?.scrollIntoView({ block: "start" }); }}>{hi ? "सीधे कंटेंट पर जाएँ" : "Skip to content"}</a>
@@ -402,6 +405,6 @@ export function AdvancedSite({ card: card0, spec: rawSpec, qr, brand, shareUrl, 
         {nudge && joinHandle && !brand && <JoinNudge username={card.username} href={`/signup?by=${encodeURIComponent(joinHandle)}`} lang={L.lang} page={isHome ? "home" : slug} />}
         {shubhora && !brand && <ShubhoraBar username={card.username} joinHref={shubhora.joinHref} moreHref={shubhora.moreHref} free={shubhora.free !== false} lang={L.lang} aboveBar={!!(phone || wa || mapLink)} />}
       </div>
-    </TranslateCtx.Provider>
+    </TranslateCtx.Provider></HeadsCtx.Provider>
   );
 }

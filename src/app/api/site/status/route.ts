@@ -4,6 +4,7 @@ import { packageRunning } from "@/lib/site-tier";
 import { cleanHeader, cleanNewPage, cleanPageOps } from "@/lib/site-header";
 import { cleanBanner, cleanPageHead, cleanSlideSpot } from "@/lib/site-banner";
 import { cleanCatalog } from "@/lib/site-catalog";
+import { cleanHeads } from "@/lib/site-heads";
 import { HEADING_FONTS, HERO_IDS, SECTION_KEYS, SHAPES, VARIANT_IDS, cleanParts, repairOrder } from "@/lib/site-advanced";
 import { PALETTE_KEYS } from "@/lib/site-style";
 import { NextResponse } from "next/server";
@@ -105,6 +106,9 @@ export async function PATCH(request: Request) {
   // The Products / Services section's settings (editor → Products / Services): null or nothing valid = as the website draws it itself.
   if (b.catalog === null) patch.catalog = null;
   else if (b.catalog && typeof b.catalog === "object") patch.catalog = cleanCatalog(b.catalog);
+  // The sections' own heading words (a tap on a section → its heading): the same rule.
+  if (b.heads === null) patch.heads = null;
+  else if (b.heads && typeof b.heads === "object") patch.heads = cleanHeads(b.heads);
   const home = cleanHome(b.home); if (home) patch.home = home;
   // The Home page's own sections in a new order (website editor → a part's sheet → Move up / down): ids only, the server re-orders
   // the sections it already has — nothing is added, removed or rewritten.

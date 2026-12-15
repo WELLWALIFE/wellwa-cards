@@ -21,6 +21,8 @@ import { DESIGN_PARTS, DESIGN_PART_LABELS, designKey, partLook } from "@/lib/des
 import { LookSketch } from "@/components/site-adv/look-sketch";
 import { orderHomeLike, refPlanOf, specFromRef } from "@/lib/site-reference";
 import { pageRole } from "@/lib/site-advanced";
+import { isHeadPart, withHead } from "@/lib/site-heads";
+import { HeadFields } from "@/components/poster/head-fields";
 import { ADV_HERO_NAMES, isRefSeed, HEADING_FONTS, HERO_IDS, SHAPES, SHOWROOM_SECTION_LABELS, STORE_SECTIONS, showroomOrder, wholeSections, type ShowroomParts, VARIANT_IDS, homeSlugOf, repairOrder, type SectionKey, type ShowroomPartKey, withAdvancedPages, livePages } from "@/lib/site-advanced";
 import { variantName } from "@/lib/site-advanced-names";
 import { LayoutThumb } from "@/components/site-adv/layout-thumb";
@@ -1228,6 +1230,8 @@ export default function WebsiteEditPage() {
         ...(JSON.stringify(site.banner ?? null) !== JSON.stringify(before?.site?.banner ?? null) ? { banner: site.banner ?? null } : {}),
         // The Products / Services section's label and line (Products / Services panel): the same rule.
         ...(JSON.stringify(site.catalog ?? null) !== JSON.stringify(before?.site?.catalog ?? null) ? { catalog: site.catalog ?? null } : {}),
+        // The sections' own heading words (a section's sheet): the same rule.
+        ...(JSON.stringify(site.heads ?? null) !== JSON.stringify(before?.site?.heads ?? null) ? { heads: site.heads ?? null } : {}),
         // Drafted sections (Phase 7): sent only when they differ from what is saved — a card with none sends nothing, as before.
         ...draftsPatch(site.drafts, before?.site?.drafts),
         // Booking hours (Settings → Booking hours): sent only when they differ from what is saved; null = back to the default hours.
@@ -1737,6 +1741,10 @@ export default function WebsiteEditPage() {
               <button type="button" onClick={() => sheetOpen(w.key, w.blockId)} className={BIG}><Pencil className="h-4 w-4" /> {ph === w.key ? (w.key === "products" ? "Edit products" : w.key === "photos" ? (sec === "hero" ? "Change banner photos" : "Change photos") : "Edit text & photo") : w.key === "text" ? (withPics ? "Edit text & photos" : "Edit text") : `Edit: ${LABEL[w.key]?.[0] ?? "text"}`}</button>
               {ph && ph !== w.key && <button type="button" onClick={() => sheetOpen(ph)} className={BIG}><Camera className="h-4 w-4" /> Change photo</button>}
             </div>
+            {/* The section's own heading words (site.heads): where the shared heading draws them — a website made of sections. */}
+            {canPages && isHeadPart(sec) && <HeadFields hi={hi} value={site.heads?.[sec]} onChange={(patch) => set({ heads: withHead(site.heads, sec, patch) ?? undefined })} />}
+            {/* The About's heading and photo are in its own text (the About screen has the story only). */}
+            {sec === "about" && bk?.kind === "about" && w.key !== "text" && <button type="button" onClick={() => sheetOpen("text", bk.id)} className={BIG + " w-full"}><Camera className="h-4 w-4" /> {hi ? "Heading और photo बदलें" : "Change heading & photo"}</button>}
             {isHero && <BannerKeep hi={hi} card={card} onKeep={keepBanner} onReplace={replaceBanner} replacing={busy === "hero"} onPhotos={() => sheetOpen("photos")} />}
             {sec && ids.length > 1 && <div>
               <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Design</p><p className="text-[12px] text-muted">Tap a design — the preview changes at once; press Save to keep it.</p>

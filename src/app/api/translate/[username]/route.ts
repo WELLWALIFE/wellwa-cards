@@ -11,6 +11,8 @@ import { clientKey, publicAiAllowed, rateLimited, sameOriginStrict } from "@/lib
 import { getCardByUsername } from "@/lib/sample-data";
 import type { Card, CardBlock } from "@/lib/types";
 import { headerOf } from "@/lib/site-header";
+import { headsOf } from "@/lib/site-heads";
+import { catalogOf } from "@/lib/site-catalog";
 
 export const LANGS: Record<string, string> = {
   en: "English",
@@ -116,6 +118,9 @@ ${JSON.stringify(numbered)}` }],
 /** Every human-readable string on a card, in render order. */
 function collect(card: Card): string[] {
   const out: string[] = [card.jobTitle, card.company, card.tagline, card.about];
+  // The owner's own words for the sections' headings and the products section (site.heads, site.catalog): translated like the rest.
+  for (const h of Object.values(headsOf(card) ?? {})) out.push(h?.kicker ?? "", h?.title ?? "", h?.line ?? "");
+  const cat = catalogOf(card); if (cat) out.push(cat.kicker ?? "", cat.line ?? "", cat.btnLabel ?? "");
   for (const p of card.pages ?? []) {
     out.push(p.label);
     for (const b of p.blocks ?? []) out.push(...blockStrings(b));
