@@ -31,7 +31,7 @@ import { Pic } from "@/components/pic";
 import { HERO_CSS, SMART_CSS, Wordmark } from "@/components/site-smart";
 import { trackClick } from "@/lib/track";
 import { catalogLabel, recipeFor } from "@/lib/site-recipes";
-import { advancedPalette, advancedVars, homeSlugOf, validateSpec, variantOf, type AdvancedSpec, type SectionKey } from "@/lib/site-advanced";
+import { advancedPalette, advancedVars, homeSlugOf, pageItems, validateSpec, variantOf, type AdvancedSpec, type SectionKey } from "@/lib/site-advanced";
 import { FlowSections } from "@/components/site-adv/flow";
 import type { SiteUpdate } from "@/components/site-view";
 import { buildContent, sectionHasContent } from "@/components/site-adv/content";
@@ -266,7 +266,7 @@ export function AdvancedSite({ card: card0, spec: rawSpec, qr, brand, shareUrl, 
   const itemPrice = item ? (item.item.price ?? "").trim() : "";
   const word = catalogLabel(recipeFor(card.seo?.categoryKey ?? "").catalog, hi ? "hi" : "en");
   const catPage = pages.byRole("catalogue");
-  const catCount = catPage ? items.filter((i) => i.page === catPage.slug && !i.twin).length : 0;
+  const catCount = catPage ? pageItems(items, card, catPage.slug).length : 0;
   const galPage = pages.byRole("gallery");
   const shotCount = galPage ? shotsOf(card.pages.filter((p) => !p.hidden).flatMap((p) => p.blocks)).length : 0;
   // On the home page a band after the catalogue and the gallery leads into the page that holds all of it.

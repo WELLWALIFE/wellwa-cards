@@ -634,6 +634,19 @@ export function withAdvancedPages(card: Card): Card {
 /** Every product AND service of the site with the address it answers at. Products keep the address the basic site gave them
  *  (product-page.ts); a service ("Bridal makeup", "AC repair") gets one made the same way, so every item has a page of its own. */
 export type AdvItem = { item: ProductItem; slug: string; page: string; kind: "product" | "service"; twin?: boolean };
+/** The items a list page shows: its own (each product once). A page whose every item is a copy of one kept on another page (the
+ *  same products on Home and on "Collection", Home holding as many or more) would be empty — "Nothing matches" on a page the menu
+ *  links to (Demo1, 16 Dec 2026): it then lists the items its own blocks name, each once, from wherever they are kept. */
+export function pageItems(items: AdvItem[], card: Pick<Card, "pages">, slug: string): AdvItem[] {
+  const mine = items.filter((i) => i.page === slug && !i.twin);
+  if (mine.length) return mine;
+  const key = (n: string | undefined) => (n ?? "").trim().toLowerCase();
+  const pg = card.pages.find((p) => p.slug === slug);
+  const names = (pg?.blocks ?? []).flatMap((b) => (b.kind === "product" ? b.items.map((it) => key(it.name)) : b.kind === "services" && !isStepsBlock(b) ? b.items.map((it) => key(it.name)) : [])).filter(Boolean);
+  if (!names.length) return mine;
+  const kept = new Map(items.filter((i) => !i.twin).map((i) => [key(i.item.name), i] as const));
+  return [...new Set(names)].map((n) => kept.get(n)).filter((i): i is AdvItem => !!i);
+}
 export function advancedItems(card: Card): AdvItem[] {
   const hidden = new Set(card.site?.hidden ?? []);
   // Pages made for the request (`adv-…`, `prod-…`) never hold the owner's items.

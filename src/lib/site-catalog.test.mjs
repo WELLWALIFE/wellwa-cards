@@ -69,3 +69,16 @@ test("Products list → website item: button words and colours only when the pro
   assert.deepEqual(syncExtras({ cta_label: " Book a demo ", variants: ["red", "Blue", "red", ""] }, { variants: [{ name: "Red", color: "#f00" }] }),
     { ctaLabel: "Book a demo", variants: [{ name: "Red", color: "#f00" }, { name: "Blue" }] });
 });
+
+const { advancedItems, pageItems } = await jiti.import("./site-advanced.ts");
+test("a list page whose products are all copies of Home's still lists them; a page with its own items is unchanged", () => {
+  const p = (name) => ({ name, features: [], specs: [] });
+  const card = { username: "t", site: { enabled: true }, pages: [
+    { id: "h", slug: "home", label: "Home", blocks: [{ id: "a", kind: "product", title: "T", items: [p("Saree"), p("Lehenga")] }] },
+    { id: "c", slug: "products", label: "Collection", blocks: [{ id: "b", kind: "product", title: "T", items: [p("Saree"), p("Lehenga")] }] }] };
+  const items = advancedItems(card);
+  assert.equal(items.filter((i) => i.page === "products" && !i.twin).length, 0);   // the case that drew "Nothing matches"
+  assert.deepEqual(pageItems(items, card, "products").map((i) => i.item.name), ["Saree", "Lehenga"]);
+  assert.deepEqual(pageItems(items, card, "home").map((i) => i.item.name), ["Saree", "Lehenga"]);
+  assert.deepEqual(pageItems(items, card, "none"), []);
+});

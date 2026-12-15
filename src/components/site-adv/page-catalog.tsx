@@ -3,7 +3,7 @@
 // sort) and an item's own page (gallery, price, description, benefits, specs, enquiry, share, related items). Both are drawn from
 // advancedItems() (src/lib/site-advanced.ts), so a service has a page like a product has.
 import { useMemo, useState } from "react";
-import type { AdvItem } from "@/lib/site-advanced";
+import { pageItems, type AdvItem } from "@/lib/site-advanced";
 import { catalogLabel, ctaLabel, recipeFor } from "@/lib/site-recipes";
 import { linkHref } from "@/components/link-icon";
 import { Icon } from "@/components/site-icons";
@@ -27,7 +27,7 @@ function priceRange(items: AdvItem[]): string {
 /* ================= the catalogue ================= */
 
 export function CataloguePage({ c, spec, x, chrome, entry, items, bare = false }: PageProps & { entry: AdvPageEntry; items: AdvItem[]; /** Drawn inside a page of the owner's: no masthead of its own. */ bare?: boolean }) {
-  const mine = items.filter((i) => i.page === entry.slug && !i.twin);
+  const mine = pageItems(items, x.card, entry.slug);
   const products = mine.filter((i) => i.kind === "product");
   const services = mine.filter((i) => i.kind === "service");
   // What the page lists first: the products; a page of services only has the services as its main list.
