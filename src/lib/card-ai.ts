@@ -165,7 +165,7 @@ Products on the card (exact names): ${products.length ? products.join(" | ") : "
 In the owner's words (and, if given, text from the owner's OWN website — its facts may be used):
 ${brief.details.slice(0, 8000)}
 ${ref ? `
-${ref.words ? `REFERENCE WEBSITE the owner wants THEIR website modelled on (${ref.url}). Follow its CONTENT PLAN closely — the owner will edit or delete what does not fit:
+${ref.words ? `REFERENCE WEBSITE the owner wants THEIR website modelled on (${ref.url}). Follow its CONTENT PLAN closely — the owner will edit or delete what does not fit${ref.same ? ". The owner says THIS business does the SAME kind of work as the reference: treat its offerings, selling points and customer questions as this business's own (re-worded), and where the TRADE GUIDE below differs from the reference, follow the reference" : ""}:
 - services: list the SAME offerings it lists (its courses / services / product kinds), ALL of them up to 12, in its order, each name adapted to this business; the owner's own named services come first.
 - highlights and promise: the same KIND of selling points it makes, as short points.
 - faq: the same kind of questions its visitors would ask.

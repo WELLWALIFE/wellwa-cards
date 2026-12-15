@@ -54,6 +54,9 @@ const BY_KEY: Record<string, TradeQuestion[]> = {
     one("approach", "Approach", "तरीक़ा", "Play-way|खेल-खेल में, Montessori|मोंटेसरी, Mixed|मिला-जुला"),
   ],
   coaching: [
+    // What is taught comes first (owner, 15 Dec 2026): a centre for astrology / vastu / reiki courses chose "Coaching" and every question
+    // below was about school classes and exams — it left them all empty and its website was written as a school tuition centre.
+    many("teach", "What you teach", "आप क्या सिखाते हैं", "School classes|स्कूल की कक्षाएँ, Competitive exams|प्रतियोगी परीक्षा, Astrology / vastu / occult sciences|ज्योतिष / वास्तु / गूढ़ विद्या, Reiki / healing / yoga|रेकी / हीलिंग / योग, Spoken English / languages|स्पोकन इंग्लिश / भाषाएँ, Computer / IT|कंप्यूटर / IT, Music / dance / art|संगीत / नृत्य / कला, Professional or skill courses|प्रोफ़ेशनल / स्किल कोर्स"),
     many("classes", "Classes taught", "कौन सी कक्षाएँ", "Class 1–5|कक्षा 1–5, Class 6–8|कक्षा 6–8, Class 9–10|कक्षा 9–10, Class 11–12|कक्षा 11–12, Competitive exams|प्रतियोगी परीक्षा, Spoken English, Computer|कंप्यूटर", "📚"),
     many("exams", "Exams prepared for", "किन परीक्षाओं की तैयारी", "Board exams|बोर्ड परीक्षा, IIT-JEE, NEET, Bank / SSC|बैंक / SSC, REET / CTET, Defence / NDA|डिफ़ेंस / NDA, CA / CS, Railway / Police|रेलवे / पुलिस"),
     one("batch", "Batches", "बैच", BATCH),

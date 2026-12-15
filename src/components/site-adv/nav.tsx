@@ -291,6 +291,17 @@ export function MobileBar({ x, shown, lead }: { x: AdvCtxPlus; shown: boolean; /
 
 /* ================= CSS ================= */
 
+/** The breadcrumb's own rules: also drawn by the whole-page designs (campus, store…), which bring their own header and do not load NAV_CSS —
+ *  there it stood as a bare list, one crumb under the other (15 Dec 2026). Loaded with the page tops (PARTS_CSS). */
+export const CRUMBS_CSS = `
+.nv-crumbs ol{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem .5rem;margin:0;padding:0;list-style:none;font-size:var(--t-meta);color:var(--muted)}
+.nv-crumbs li{display:inline-flex;align-items:center;gap:.5rem;min-width:0}
+.nv-crumbs li+li::before{content:"";width:5px;height:5px;border-top:1.5px solid currentColor;border-right:1.5px solid currentColor;transform:rotate(45deg);opacity:.5}
+.nv-crumbs a{display:inline-flex;align-items:center;min-height:36px;color:inherit;text-decoration:none;background:linear-gradient(currentColor,currentColor) 0 100%/0 1px no-repeat;transition:background-size .3s,color .2s}
+.nv-crumbs a:hover{color:var(--ink);background-size:100% 1px}
+.nv-crumbs [aria-current=page]{color:var(--ink);font-weight:500;max-width:34ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+`;
+
 export const NAV_CSS = `
 .nv-skip{position:fixed;left:12px;top:-60px;z-index:100;padding:.7em 1.1em;border-radius:var(--r-ctl);background:var(--ink);color:var(--paper);font-size:14px;font-weight:600;text-decoration:none;transition:top .2s}
 .nv-skip:focus{top:12px}
@@ -356,12 +367,6 @@ export const NAV_CSS = `
 .nv-menu .btn-ghost{border-color:var(--hero-line);color:var(--hero-text)}
 .nv-menu .btn-primary{background:var(--hero-text);color:var(--hero-ink)}
 /* ---- breadcrumb ---- */
-.nv-crumbs ol{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem .5rem;margin:0;padding:0;list-style:none;font-size:var(--t-meta);color:var(--muted)}
-.nv-crumbs li{display:inline-flex;align-items:center;gap:.5rem;min-width:0}
-.nv-crumbs li+li::before{content:"";width:5px;height:5px;border-top:1.5px solid currentColor;border-right:1.5px solid currentColor;transform:rotate(45deg);opacity:.5}
-.nv-crumbs a{display:inline-flex;align-items:center;min-height:36px;color:inherit;text-decoration:none;background:linear-gradient(currentColor,currentColor) 0 100%/0 1px no-repeat;transition:background-size .3s,color .2s}
-.nv-crumbs a:hover{color:var(--ink);background-size:100% 1px}
-.nv-crumbs [aria-current=page]{color:var(--ink);font-weight:500;max-width:34ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* ---- the phone's sticky bar ---- */
 .nv-bar{position:fixed;left:0;right:0;bottom:0;z-index:45;display:grid;grid-template-columns:repeat(var(--n,2),1fr);gap:1px;background:var(--line);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);transform:translateY(110%);transition:transform .35s cubic-bezier(.2,.7,.2,1)}
 .nv-bar[data-shown]{transform:none}

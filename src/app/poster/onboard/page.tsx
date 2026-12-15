@@ -268,6 +268,9 @@ function Onboard() {
   const siteRef = useRef(site);
   siteRef.current = site;
   const [siteErr, setSiteErr] = useState("");
+  /** How far the reference website is followed (CardFacts.referenceMode). */
+  const [refMode, setRefMode] = useState<"look" | "whole" | "same">("whole");
+  const refModeAtLoad = useRef<"look" | "whole" | "same">("whole");
   const [peek, setPeek] = useState<PeekState>(NO_PEEK);
   /** A peek that comes back after a newer one started, or after Save, is thrown away. */
   const peekSeq = useRef(0);
@@ -432,6 +435,7 @@ function Onboard() {
       const storedUrl = cleanSiteUrl(f?.website || "") || (isShubhoraHost(meta.business?.website ?? "") ? "" : cleanSiteUrl(meta.business?.website ?? ""));
       const storedRole = f?.website ? f.websiteRole : "own";
       siteAtLoad.current = { url: storedUrl, role: storedRole };
+      if (f?.referenceMode) { setRefMode(f.referenceMode); refModeAtLoad.current = f.referenceMode; }
       hadLiveCard.current = cards.some((c) => c.active !== false);
       const lc = cards.find((c) => c.active !== false);
       liveCard.current = lc ? { company: (lc.company ?? "").trim(), kb: lc.kb } : null;
@@ -1452,13 +1456,13 @@ function Onboard() {
     const url = st.kind === "none" ? "" : cleanSiteUrl(st.url);
     const role = toFactsRole(st.kind);
     const facts: Record<string, unknown> = {
-      website: url, websiteRole: role,
+      website: url, websiteRole: role, ...(role === "reference" && url ? { referenceMode: refMode } : {}),
       dealerAssertedAt: st.kind === "dealer" && url ? st.assertedAt : "",
     };
     const social = Object.fromEntries(detours.filter((d) => d.key !== "map").map((d) => [d.key, d.url]));
     if (Object.keys(social).length) facts.social = social;
     await api("/api/card/facts", { method: "PATCH", json: { facts } });
-    const changed = url !== siteAtLoad.current.url || (url ? role : "own") !== (siteAtLoad.current.url ? siteAtLoad.current.role : "own");
+    const changed = url !== siteAtLoad.current.url || (url ? role : "own") !== (siteAtLoad.current.url ? siteAtLoad.current.role : "own") || (role === "reference" && !!url && refMode !== refModeAtLoad.current);
     if (changed && uid) {
       // This phone's copy of the V-Card form would otherwise show the OLD preview again, or let a stale backup
       // put the old website back over this one.
@@ -2028,6 +2032,22 @@ function Onboard() {
                             : T("This website does not let us read it — you can go on, but nothing will come from it.", "ये website हमें पढ़ने नहीं देती — आगे बढ़ सकते हैं, पर इससे कुछ नहीं मिलेगा")}
                         </span>
                       </p>
+                    )}
+                    {c.k === "reference" && !!site.url.trim() && (
+                      <div role="radiogroup" aria-label={T("How much to take from it", "इससे कितना लेना है")} className="space-y-1.5">
+                        <p className="text-xs font-semibold text-ink">{T("How much should we take from it?", "इससे कितना लेना है?")}</p>
+                        {([
+                          ["look", T("Only the look", "सिर्फ़ लुक"), T("Its colours, letters and style. The sections and words are made for your business.", "उसके रंग, अक्षर और अंदाज़। Sections और शब्द आपके business के हिसाब से।")],
+                          ["whole", T("The whole website", "पूरी website जैसी"), T("Its look, its sections in the same order, and the same kind of content — written fresh for you.", "उसका लुक, उसी क्रम में sections और उसी तरह की सामग्री — आपके लिए नए शब्दों में।")],
+                          ["same", T("Same business as mine", "मेरा काम भी यही है"), T("Everything above, and its services / courses are listed as yours. Delete later what you do not offer.", "ऊपर का सब, और उसकी services / courses आपकी मानकर लिखी जाएँगी। जो आप नहीं देते, बाद में हटा दें।")],
+                        ] as const).map(([k, name, sub]) => (
+                          <button key={k} type="button" role="radio" aria-checked={refMode === k} onClick={() => setRefMode(k)} className={`flex w-full items-start gap-2 rounded-lg border px-3 py-2 text-left transition ${refMode === k ? "border-brand bg-brand/5" : "border-line bg-surface hover:border-brand/40"}`}>
+                            <span className={`mt-0.5 h-4 w-4 shrink-0 rounded-full border-2 ${refMode === k ? "border-brand bg-brand shadow-[inset_0_0_0_2.5px_white]" : "border-line"}`} aria-hidden="true" />
+                            <span className="min-w-0"><span className="block text-sm font-semibold text-ink">{name}</span><span className="block text-[11px] text-muted">{sub}</span></span>
+                          </button>
+                        ))}
+                        <p className="text-[11px] text-muted">{T("We never take its photos, logo, name, phone, prices or reviews.", "उसकी photos, logo, नाम, phone, दाम या reviews हम कभी नहीं लेते।")}</p>
+                      </div>
                     )}
                     {siteAtLoad.current.url && (
                       <button type="button" onClick={() => { setSite({ kind: "reference", url: "", assertedAt: "" }); peekSeq.current++; peekFor.current = { url: "", role: "", state: "" }; setPeek(NO_PEEK); dropRead(); setSiteErr(""); }} className="text-xs font-semibold text-muted underline">{T("Remove this website", "ये website हटाएँ")}</button>

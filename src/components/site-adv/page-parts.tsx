@@ -14,7 +14,7 @@ import { parsePrice } from "@/components/card-view";
 import { ctaLabel, recipeFor } from "@/lib/site-recipes";
 import { Photo, type SiteContent } from "@/components/site-adv/shared";
 import { CartAdd } from "@/components/site-adv/cart";
-import { Crumbs, type AdvCtxPlus, type Chrome } from "@/components/site-adv/nav";
+import { CRUMBS_CSS, Crumbs, type AdvCtxPlus, type Chrome } from "@/components/site-adv/nav";
 
 /* ================= small helpers ================= */
 
@@ -326,11 +326,11 @@ export function ZoomPhoto({ src, alt, onOpen, className = "", sizes, slot }: { s
 
 /* ================= CSS ================= */
 
-export const PARTS_CSS = `
+export const PARTS_CSS = `${CRUMBS_CSS}
 /* ---- masthead: how an inner page opens ---- */
-.mh{position:relative;overflow:hidden;background:var(--paper);padding-block:clamp(1.25rem,3vw,2.25rem) clamp(2.5rem,7vw,5.5rem)}
+.mh{position:relative;overflow:hidden;background:var(--paper);padding-block:clamp(1rem,2.4vw,1.75rem) clamp(2rem,5vw,3.75rem)}
 .mh-in{position:relative;z-index:2}
-.mh-crumb{margin-bottom:clamp(2rem,6vw,4.5rem)}
+.mh-crumb{margin-bottom:clamp(1rem,2.6vw,2rem)}
 .mh-title{font-family:var(--font-display);font-weight:var(--display-w);font-size:clamp(2.9rem,10.5vw,8.6rem);line-height:.94;letter-spacing:var(--display-tr);text-wrap:balance;margin:0;overflow-wrap:anywhere}
 .site:lang(hi) .mh-title{line-height:1.22;letter-spacing:0;font-weight:var(--display-w-hi);font-size:clamp(2.5rem,9vw,7rem)}
 .mh .kicker{margin:0 0 var(--s4)}
@@ -350,8 +350,10 @@ export const PARTS_CSS = `
 .mh-ribbon em{font-style:normal;font-family:var(--font-display);font-size:clamp(2.6rem,7vw,5.6rem);line-height:1.1;color:transparent;-webkit-text-stroke:1px color-mix(in srgb,var(--ink) 38%,transparent);letter-spacing:var(--display-tr);padding-right:.5em}
 .mh-ribbon em::after{content:"";display:inline-block;width:.22em;height:.22em;margin-left:.5em;background:var(--accent);border-radius:50%;vertical-align:.12em}
 @keyframes mh-run{to{transform:translateX(-50%)}}
-.mh[data-kind=split] .mh-grid{display:grid;gap:clamp(2rem,5vw,4rem);align-items:end}
-@media (min-width:900px){.mh[data-kind=split] .mh-pic{aspect-ratio:1/1}.mh[data-kind=split] .mh-grid{grid-template-columns:1.15fr .85fr}.mh[data-kind=split] .mh-title{font-size:clamp(3rem,7.4vw,7rem)}}
+/* The words sit beside the middle of the photo, and the photo is a wide card: a square 480px one with the words at its foot left the
+   whole left half of the first screen empty above the title (owner, 15 Dec 2026). */
+.mh[data-kind=split] .mh-grid{display:grid;gap:clamp(1.5rem,4vw,3.5rem);align-items:center}
+@media (min-width:900px){.mh[data-kind=split] .mh-pic{aspect-ratio:4/3}.mh[data-kind=split] .mh-frame{max-width:440px}.mh[data-kind=split] .mh-grid{grid-template-columns:1.15fr .85fr}.mh[data-kind=split] .mh-title{font-size:clamp(3rem,7.4vw,7rem)}}
 .mh-frame{position:relative;max-width:480px;width:100%;justify-self:end}
 /* Square on a laptop: the 4/5 frame was 600px tall beside a 110px title and pushed the page's content below the first screen (16 Oct 2026 QA). */
 .mh-pic{position:relative;aspect-ratio:4/5;border-radius:var(--r-tile);overflow:hidden;background:var(--accent-soft)}

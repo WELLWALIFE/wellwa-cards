@@ -70,6 +70,8 @@ export type Reference = {
   /** The page's own words in full (headings, lists, paragraphs — pageWords), for a reference the site is MODELLED on: the writer
    *  takes its offerings, selling points and questions from here and rewrites them (owner, 14 Dec 2026). Only with `look`. */
   words?: string;
+  /** The owner said they do the same kind of business as the reference (CardFacts.referenceMode "same"). */
+  same?: boolean;
 };
 
 const GENERIC_FONT = /^(?:inherit|initial|unset|sans-serif|serif|monospace|system-ui|ui-sans-serif|ui-serif|cursive|fantasy|emoji|math|arial|helvetica(?: neue)?|verdana|tahoma|segoe ui|roboto|-apple-system|blinkmacsystemfont|times new roman|courier new|noto sans|noto serif|sans serif)$/i;

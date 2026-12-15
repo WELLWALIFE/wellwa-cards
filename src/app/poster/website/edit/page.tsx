@@ -1208,6 +1208,20 @@ export default function WebsiteEditPage() {
     } catch { say(kind === "head" ? "save" : kind, failed); }
     finally { setBusy(""); }
   }
+  /** "Replace" beside a banner's "which part to keep" (owner, 15 Dec 2026: "left/right kar sakte hain, par replace ke liye doosri jagah
+   *  jaana padta hai"): a new photo for THAT banner, from the phone — the Change photos screen stays as the other way. */
+  async function replaceBanner(i: number, file: File | null) {
+    if (!file) return; setBusy("hero"); setNote(null);
+    const failed = hi ? "Photo upload नहीं हुई। दोबारा try करें।" : "Could not upload the photo. Please try again.";
+    try {
+      const u = await uploadImage(await compressToFile(file, "hero.png", 1400, 0.9, "png"), "logo");
+      if (!u) { say("hero", failed); return; }
+      const h = site.hero ?? { headline: "", sub: "" };
+      if (i >= 0) setHero({ slides: (h.slides ?? []).map((x, j) => (j !== i ? x : { ...x, imageUrl: u, focus: undefined, focusOwn: undefined })) });
+      else setHero({ imageUrl: u });
+    } catch { say("hero", failed); }
+    finally { setBusy(""); }
+  }
   async function aiHeroPhoto() {
     if (!s?.hasCard) return;
     if (!access.active) { setUnlock(true); return; }
@@ -1574,7 +1588,7 @@ export default function WebsiteEditPage() {
               <button type="button" onClick={() => sheetOpen(w.key, w.blockId)} className={BIG}><Pencil className="h-4 w-4" /> {ph === w.key ? (w.key === "products" ? "Edit products" : w.key === "photos" ? (sec === "hero" ? "Change banner photos" : "Change photos") : "Edit text & photo") : w.key === "text" ? (withPics ? "Edit text & photos" : "Edit text") : `Edit: ${LABEL[w.key]?.[0] ?? "text"}`}</button>
               {ph && ph !== w.key && <button type="button" onClick={() => sheetOpen(ph)} className={BIG}><Camera className="h-4 w-4" /> Change photo</button>}
             </div>
-            {isHero && <BannerKeep hi={hi} card={card} onKeep={keepBanner} onPhotos={() => sheetOpen("photos")} />}
+            {isHero && <BannerKeep hi={hi} card={card} onKeep={keepBanner} onReplace={replaceBanner} replacing={busy === "hero"} onPhotos={() => sheetOpen("photos")} />}
             {sec && ids.length > 1 && <div>
               <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Design</p><p className="text-[12px] text-muted">Tap a design — the preview changes at once; press Save to keep it.</p>
               <div className="mt-2">
@@ -1958,7 +1972,7 @@ export default function WebsiteEditPage() {
 
       {tab === "hero" && (
         <section className="space-y-2.5 rounded-2xl border border-border bg-surface p-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.06),0_12px_28px_-10px_rgba(16,24,40,0.18)]">
-          <BannerKeep hi={hi} card={card} onKeep={keepBanner} onPhotos={() => openPart("photos")} />
+          <BannerKeep hi={hi} card={card} onKeep={keepBanner} onReplace={replaceBanner} replacing={busy === "hero"} onPhotos={() => openPart("photos")} />
           {/* One heading, its own boxes under it; one opens at a time (owner, 19 Nov 2026: "jo heading hai uski editing usi ke andar ho"). */}
           <Fold title={hi ? "बड़ी line और उसके नीचे के शब्द" : "Big line and the words under it"} open={foldIs("hero:0", true)} onToggle={() => foldTap("hero:0", true)}>
           {slideOn && <p className="rounded-lg bg-brand-soft px-3 py-2 text-[12px] leading-snug text-ink">{hi ? "आपकी website पर बदलते banner चल रहे हैं — यह line पहले banner पर आती है। बाकी banner की lines नीचे “बदलते banner” में।" : "Your website shows sliding banners — this line is on the first banner. The other banners' lines are under “Sliding banners” below."}</p>}
@@ -2081,7 +2095,7 @@ export default function WebsiteEditPage() {
  *  fills three different big lines from the card's facts (/api/site/slides); the owner changes anything, then Save. */
 /** The banner photos and, under each, which part of it stays in view (owner, 25 Nov 2026: "banner ko edit kar rahe hain to usi page pe
  *  saath me banner ke next option bhi de do"): first on the banner's screen and on its section card, with the way to change the photos. */
-function BannerKeep({ hi, card, onKeep, onPhotos }: { hi: boolean; card: Card; onKeep: (i: number, f: string) => void; onPhotos: () => void }) {
+function BannerKeep({ hi, card, onKeep, onPhotos, onReplace, replacing }: { hi: boolean; card: Card; onKeep: (i: number, f: string) => void; onPhotos: () => void; onReplace: (i: number, file: File | null) => void; replacing: boolean }) {
   const T = (en: string, h: string) => (hi ? h : en);
   const h = card.site?.hero;
   const all = h?.slides ?? [];
@@ -2108,6 +2122,10 @@ function BannerKeep({ hi, card, onKeep, onPhotos }: { hi: boolean; card: Card; o
                 const on = r.own === f;
                 return <button key={f || "auto"} type="button" aria-pressed={on} onClick={() => onKeep(r.i, f)} className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${on ? "border-brand bg-brand-soft text-brand-ink" : "border-border bg-surface text-ink"}`}>{T(en, hn)}</button>;
               })}
+              <label className={`inline-flex cursor-pointer items-center gap-1 rounded-md border border-brand/50 bg-surface px-2 py-0.5 text-[11px] font-semibold text-brand-ink hover:bg-brand-soft ${replacing ? "pointer-events-none opacity-60" : ""}`}>
+                <Camera className="h-3 w-3" /> {replacing ? T("Uploading…", "Upload हो रही है…") : T("Replace photo", "Photo बदलें")}
+                <input type="file" accept="image/*" className="sr-only" disabled={replacing} onChange={(e) => { const file = e.target.files?.[0] ?? null; e.target.value = ""; onReplace(r.i, file); }} />
+              </label>
             </div>
           </div>
         </div>

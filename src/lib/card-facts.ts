@@ -27,6 +27,10 @@ export type CardFacts = {
    *  a website the owner LIKES: only its look (colours, fonts, layout) and tone are followed, no fact, picture or
    *  product is taken from it and it is never shown as the owner's own website. */
   websiteRole: "own" | "dealer" | "reference";
+  /** How far a reference website is followed (owner, 15 Dec 2026): "look" — only its colours, letters and the style of its top;
+   *  "whole" (the default) — also its sections, their order and its content plan (offerings, selling points, questions, re-worded);
+   *  "same" — the owner does the SAME kind of business: everything of "whole", and its offerings are taken as this business's own. */
+  referenceMode?: "look" | "whole" | "same";
   /** When the owner ticked "I am this brand's authorised dealer / distributor" for the dealer site above (ISO
    *  time), kept with the URL so the claim is on record. "" when never ticked (accounts from before the box). */
   dealerAssertedAt: string;
@@ -214,6 +218,7 @@ function normalizeObj(r: Obj): CardFacts {
     // A competitor's site is a reference site (look only) — the word reaches here from older clients and must
     // never fall through to "own", which would import the competitor's name and products.
     websiteRole: r.websiteRole === "dealer" ? "dealer" : r.websiteRole === "reference" || r.websiteRole === "competitor" ? "reference" : "own",
+    ...(r.referenceMode === "look" || r.referenceMode === "same" || r.referenceMode === "whole" ? { referenceMode: r.referenceMode as "look" | "whole" | "same" } : {}),
     dealerAssertedAt: /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(assertedAt) ? assertedAt : "",
     work: text(r.work, 800, true),
     customers: list(r.customers, 8, 60),

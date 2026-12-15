@@ -543,7 +543,13 @@ async function runBuild(me: Me, b: Obj, step: (s: BuildStage) => void): Promise<
   ]);
   // A reference site that blocked the browser (or an empty page) measures as a blank: treat it as not read,
   // so the owner is told — rather than getting our default look with no word about why.
-  const reference = referenceRaw && referenceRaw.look && lookIsBlank(referenceRaw.look) ? null : referenceRaw;
+  const reference0 = referenceRaw && referenceRaw.look && lookIsBlank(referenceRaw.look) ? null : referenceRaw;
+  // How far it is followed (CardFacts.referenceMode): "look" keeps the colours, letters and the style of the top only — no section order,
+  // no enquiry form, none of its words; "same" tells the writer this business does the same work.
+  const refMode = facts.referenceMode ?? "whole";
+  const reference = !reference0 ? null
+    : refMode === "look" ? { ...reference0, words: undefined, ...(reference0.plan ? { plan: { ...reference0.plan, order: [], sections: {}, form: undefined } } : {}) }
+    : refMode === "same" ? { ...reference0, same: true } : reference0;
   const extra = got ? siteImportText(got.imp, importRole) : "";
   const joined = siteText ? (extra ? { ...siteText, text: `${siteText.text}\n${extra}`.slice(0, 11000) } : siteText) : got ? { url: got.imp.url, text: extra } : null;
   const site = joined ? { ...joined, dealer: importRole === "dealer" } : null;
