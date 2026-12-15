@@ -754,16 +754,19 @@ export default function WebsiteEditPage() {
     if (card.pages.length >= 30) return hi ? "Website पर 30 pages हो चुके हैं।" : "The website already has its 30 pages.";
     const r = await api<{ ok?: boolean; error?: string }>("/api/site/status", { method: "PATCH", json: { card_id: s.cardId, addPages: [np] } });
     if (!r.ok) return r.data?.error ?? (hi ? "Page नहीं जुड़ा। दोबारा कोशिश करें।" : "Could not add the page. Try again.");
-    const pages = withNewPage(card.pages, np, NEW_PAGE_LINE);
     if (lastSaved.current) lastSaved.current = { ...lastSaved.current, pages: withNewPage(lastSaved.current.pages, np, NEW_PAGE_LINE) };
-    let next: Card = { ...card, pages };
-    if (under) {
-      const cur = next.site ?? { enabled: true };
-      const menu = menuOps.under(menuDraft(menuPagesOf(next), cur.header), np.id, under);
-      next = { ...next, site: { ...cur, header: { ...(cur.header ?? {}), menu } } };
-      touched.current.add("header"); setDirty(true);
-    }
-    setCard(next);
+    if (under) { touched.current.add("header"); setDirty(true); }
+    // from the card as it is now: a change made while the page was being kept stays
+    setCard((c0) => {
+      if (!c0) return c0;
+      let next: Card = { ...c0, pages: withNewPage(c0.pages, np, NEW_PAGE_LINE) };
+      if (under) {
+        const cur = next.site ?? { enabled: true };
+        const menu = menuOps.under(menuDraft(menuPagesOf(next), cur.header), np.id, under);
+        next = { ...next, site: { ...cur, header: { ...(cur.header ?? {}), menu } } };
+      }
+      return next;
+    });
     return "";
   }
   /** A page renamed or removed from the Header panel: kept at once (like a new page), in the window and in what Save compares with. */
@@ -771,7 +774,12 @@ export default function WebsiteEditPage() {
     if (!card || !s?.hasCard) return "";
     const r = await api<{ ok?: boolean; error?: string }>("/api/site/status", { method: "PATCH", json: { card_id: s.cardId, pageOps: ops } });
     if (!r.ok) return r.data?.error ?? (hi ? "नहीं हुआ। दोबारा कोशिश करें।" : "That did not work. Try again.");
-    const apply = (c: Card): Card => ({ ...c, pages: withPageOps(c.pages, ops, homeSlugOf(c)) });
+    const apply = (c: Card): Card => {
+      const pages = withPageOps(c.pages, ops, homeSlugOf(c));
+      const left = new Set(pages.map((p) => p.slug));
+      const hidden = c.site?.hidden?.filter((x) => left.has(x) || !c.pages.some((p) => p.slug === x));
+      return { ...c, pages, ...(c.site && hidden && hidden.length !== c.site.hidden?.length ? { site: { ...c.site, hidden } } : {}) };
+    };
     if (lastSaved.current) lastSaved.current = apply(lastSaved.current);
     setCard((cur) => (cur ? apply(cur) : cur));
     return "";

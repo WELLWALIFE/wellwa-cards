@@ -575,7 +575,13 @@ export async function patchSite(userId: string, patch: SitePatch, cardId?: strin
   // Sections moved by the owner: his order is the page's from now on (a partner's home is no longer re-sorted when drawn).
   if (patch.homeBlocks?.length) (site as Record<string, unknown>).homeOwnOrder = true;
   for (const np of patch.addPages ?? []) if (Array.isArray(pages)) pages = withNewPage(pages, np, NEW_PAGE_LINE);
-  if (patch.pageOps && Array.isArray(pages)) pages = withPageOps(pages, patch.pageOps, homeSlugOf(row.data));
+  if (patch.pageOps && Array.isArray(pages)) {
+    pages = withPageOps(pages, patch.pageOps, homeSlugOf(row.data));
+    // a removed page's address leaves "Pages shown" too: a new page given that address later must not start switched off
+    const left = new Set(pages.map((p) => p.slug));
+    const gone = new Set(row.data.pages.filter((p) => !left.has(p.slug)).map((p) => p.slug));
+    if (gone.size && site.hidden?.length) site.hidden = site.hidden.filter((s) => !gone.has(s));
+  }
   let data: Card = { ...row.data, site, pages } as Card;
   // Until 15 Dec 2026 these were never sent: a line typed on the page showed in the window, Save said "saved", and the website kept
   // the old words (only the banner's were saved). The banner's and drafted sections' words keep their own part of the patch.

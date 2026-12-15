@@ -192,7 +192,8 @@ export function menuDraft(pages: (MenuPage & { label?: string })[], header: Site
       out.push({ page: head.page, ...(own ? { label: own } : {}), ...(subs.length ? { items: subs } : {}) });
       continue;
     }
-    if (!ok(it.page)) continue;
+    // a page gone from the website: the pages under it stand in its place as lines of their own, as the headers draw them
+    if (!ok(it.page)) { for (const c of it.items ?? []) if (ok(c.page)) out.push({ ...c }); continue; }
     const subs = (it.items ?? []).filter((c) => ok(c.page));
     const { items: _i, ...rest } = it; void _i;
     out.push(subs.length ? { ...rest, items: subs } : rest);

@@ -155,7 +155,7 @@ export function AdvHeader({ x, name, logo, scrolled, showCta, lang, chrome, onHo
   const nodes: MenuNode<AdvPageEntry>[] = hd?.menu?.length ? fitMenu(pages.menu, 6, x.ui("More", "और")) : pages.list.filter((e) => e.primary).map((entry) => ({ kind: "page", entry }));
   const [dd, setDd] = useState("");
   /** The phone menu's page whose pages under it are shown (when the owner folds them). */
-  const [unfold, setUnfold] = useState("");
+  const [unfold, setUnfold] = useState<string | null>(null);
   useEffect(() => {
     if (!dd) return;
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") setDd(""); };
@@ -209,8 +209,7 @@ export function AdvHeader({ x, name, logo, scrolled, showCta, lang, chrome, onHo
     const toggle = () => setDd(isOpen && !hov.current ? "" : n.id);
     return (
       <div key={`g-${n.id}`} className="nv-dd" data-open={isOpen ? "" : undefined}
-        onFocus={(e) => { if ((e.target as HTMLElement).matches?.(":focus-visible")) setDd(n.id); }}
-        onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDd(""); }} onPointerEnter={(e) => { if (e.pointerType === "mouse") { hov.current = true; setDd(n.id); } }} onPointerLeave={(e) => { if (e.pointerType === "mouse") { hov.current = false; setDd(""); } }}>
+        onBlur={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) setDd(""); }} onPointerEnter={(e) => { if (e.pointerType === "mouse") { hov.current = true; setDd(n.id); } }} onPointerLeave={(e) => { if (e.pointerType === "mouse") { hov.current = false; setDd(""); } }}>
         {n.parent ? (
           // A page with pages under it: its name opens the page, the arrow beside it (or the mouse over it) shows the pages under it.
           <>
@@ -234,7 +233,7 @@ export function AdvHeader({ x, name, logo, scrolled, showCta, lang, chrome, onHo
   // banner: a button the owner set and cannot see reads as broken. With none: WhatsApp, else Call, as it always was.
   const own0 = hd?.cta;
   const ctaPage = own0?.kind === "page" ? pages.list.find((e) => e.id === own0.page) : undefined;
-  const own = own0?.kind === "page" && !ctaPage ? undefined : own0;
+  const own = (own0?.kind === "page" && !ctaPage) || (own0?.kind === "map" && !mapOf(x)) ? undefined : own0;
   const ownShow = !!own || showCta;
   const ctaWords = (en: string, hin: string) => (own?.label ? x.t(own.label) : x.ui(en, hin));
   const wantCall = own?.kind === "call" && !!x.phone;
@@ -308,10 +307,11 @@ export function AdvHeader({ x, name, logo, scrolled, showCta, lang, chrome, onHo
                  // a page with pages under it: the page, then its pages a step in
                  : n.parent ? [{ e: n.parent.entry, own: n.parent.label, group: "", head: "", kids: n.items.length }, ...n.items.map((c) => ({ e: c.entry, own: c.label, group: "sub", head: "", of: n.parent!.entry.slug }))]
                  : n.items.map((c, k) => ({ e: c.entry, own: c.label, group: n.label, head: k === 0 ? n.label : "" }))))]
-              .map((ln: { e: AdvPageEntry; own?: string; group: string; head: string; kids?: number; of?: string }, i) => {
+              // the owner's choice: pages under a page fold behind a ▾ beside it (those of the page being viewed start open)
+              .filter((ln: { e: AdvPageEntry; own?: string; group: string; head: string; kids?: number; of?: string }, _k, all) => !(hd.fold && ln.of && (unfold ?? (all as { e: AdvPageEntry; of?: string }[]).find((l) => l.e.slug === pages.active)?.of) !== ln.of))
+              .map((ln: { e: AdvPageEntry; own?: string; group: string; head: string; kids?: number; of?: string }, i, all) => {
                 const { e, own: mine, group, head } = ln;
-                // the owner's choice: pages under a page fold behind a ▾ beside it
-                if (hd.fold && ln.of && unfold !== ln.of) return null;
+                const openNow = unfold ?? (all as { e: AdvPageEntry; of?: string }[]).find((l) => l.e.slug === pages.active)?.of ?? "";
                 const a = (
                   <a href={e.href} style={{ ["--i" as string]: i }} data-sub={group ? "" : undefined} aria-current={pages.active === e.slug ? "page" : undefined} onClick={(ev) => go(ev, e.slug)}>
                     <small aria-hidden="true">{String(i + 1).padStart(2, "0")}</small>{e.role === "home" ? x.ui("Home", "होम") : words(e, mine)}
@@ -321,7 +321,7 @@ export function AdvHeader({ x, name, logo, scrolled, showCta, lang, chrome, onHo
                   <span key={e.slug} className="nv-menu-line" style={{ display: "contents" }}>
                     {head && <p className="nv-menu-group" style={{ ["--i" as string]: i }}>{x.t(head)}</p>}
                     {hd.fold && ln.kids ? (
-                      <span className="nv-menu-pl">{a}<button type="button" className="nv-menu-tog" style={{ ["--i" as string]: i }} aria-expanded={unfold === e.slug} aria-label={x.ui("Pages under ", "इसके pages: ") + words(e, mine)} onClick={() => setUnfold(unfold === e.slug ? "" : e.slug)}><i aria-hidden="true" /></button></span>
+                      <span className="nv-menu-pl">{a}<button type="button" className="nv-menu-tog" style={{ ["--i" as string]: i }} aria-expanded={openNow === e.slug} aria-label={x.ui("Pages under ", "इसके pages: ") + words(e, mine)} onClick={() => setUnfold(openNow === e.slug ? "" : e.slug)}><i aria-hidden="true" /></button></span>
                     ) : a}
                   </span>
                 );
@@ -411,8 +411,7 @@ export function MenuLinks({ x, max, all, flatNarrow, link, go }: {
       <span key={`g-${n.id}`} style={{ display: "contents" }}>
       {flatNarrow && <span className="hm-narrow">{n.parent && link(n.parent.entry, n.parent.label)}{n.items.map((c) => link(c.entry, c.label))}</span>}
       <span className={flatNarrow ? "hm-dd hm-wide" : "hm-dd"} data-open={isOpen ? "" : undefined}
-        onFocus={(e) => { if ((e.target as HTMLElement).matches?.(":focus-visible")) setOpen(n.id); }}
-        onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(""); }} onPointerEnter={(e) => { if (e.pointerType === "mouse") { hov.current = true; setOpen(n.id); } }} onPointerLeave={(e) => { if (e.pointerType === "mouse") { hov.current = false; setOpen(""); } }}>
+        onBlur={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) setOpen(""); }} onPointerEnter={(e) => { if (e.pointerType === "mouse") { hov.current = true; setOpen(n.id); } }} onPointerLeave={(e) => { if (e.pointerType === "mouse") { hov.current = false; setOpen(""); } }}>
         {n.parent ? (
           <>
             <a href={n.parent.entry.href} className="hm-dd-btn" aria-current={x.pages.active === n.parent.entry.slug ? "page" : undefined} data-on={on ? "" : undefined} onClick={(ev) => { setOpen(""); go(n.parent!.entry.slug)(ev); }}>{nm(n.parent)}</a>

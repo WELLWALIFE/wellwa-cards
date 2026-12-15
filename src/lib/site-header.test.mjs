@@ -133,3 +133,8 @@ test("a new page's kind, the Directions button, logo size and the phone fold are
   assert.deepEqual(ch2({ cta: { kind: "map" }, logo: "l", fold: true }), { cta: { kind: "map" }, logo: "l", fold: true });
   assert.equal(ch2({ logo: "xl", fold: "yes" }), null);
 });
+test("a page gone from the website: the panel keeps the pages under it where the website draws them", () => {
+  const h = { menu: [{ page: "gone", items: [{ page: "b" }, { page: "c" }] }, { page: "a" }, { page: "d" }] };
+  assert.deepEqual(shape(menuDraft(pages, h)), ["b", "c", "a", "d"]);
+  assert.deepEqual(ids(resolveMenu(pages, h)), ["b", "c", "a", "d"]);
+});
