@@ -4,7 +4,7 @@
  * buttons, the sliding banners, the offer tag and the trust numbers. The settings are ONE object, card.site.banner
  * (lib/site-banner.ts); the words, photo and slides stay in site.hero and are edited through the slots the editor page hands in.
  * A control a design cannot draw is not shown (bannerCan) — a line says why and what to pick instead. */
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, HelpCircle, ListOrdered, LoaderCircle, Monitor, RotateCcw, Smartphone, Trash2 } from "lucide-react";
 import { BANNER_LIMITS, HEAD_LIMITS, bannerWarnings, cleanBanner, type BannerBtn, type BannerBtnKind, type BannerCan, type HeadKind, type PageHead, type SiteBanner } from "@/lib/site-banner";
 
@@ -39,6 +39,8 @@ export type BannerPanelProps = {
   unsaved: boolean;
   /** The row of pages on top (Home · About · …): the same panel edits every page's banner. */
   pageBar?: ReactNode;
+  /** A step of the guide was opened: the editor moves the window to the banner. */
+  onStep?: () => void;
 };
 
 const GUIDE_KEY = "bn-guide-done";
@@ -334,7 +336,7 @@ export function BannerPanel(p: BannerPanelProps) {
   };
 
   return (
-    <StepShell hi={hi} steps={steps} body={body} guideKey={GUIDE_KEY} startGuided={!banner} firstOpen="words" pageBar={p.pageBar}
+    <StepShell hi={hi} steps={steps} body={body} guideKey={GUIDE_KEY} startGuided={!banner} firstOpen="words" pageBar={p.pageBar} onStep={p.onStep}
       phoneView={p.phoneView} onPhoneView={p.onPhoneView} unsaved={p.unsaved}
       title={T("Home banner — the first thing a visitor sees", "Home banner — visitor सबसे पहले यही देखता है")}
       intro={T("Banner = the big picture and words a visitor sees first. A few easy steps; every change shows in the preview at once.", "Banner = बड़ी photo और शब्द जो visitor सबसे पहले देखता है। कुछ आसान चरण; हर बदलाव preview में तुरंत दिखता है।")}
@@ -344,9 +346,9 @@ export function BannerPanel(p: BannerPanelProps) {
 
 /* ================= the shell both panels share: steps one by one (first visit) or all in a list ================= */
 
-function StepShell({ hi, steps, body, guideKey, startGuided, firstOpen, pageBar, phoneView, onPhoneView, unsaved, title, intro, note }: {
+function StepShell({ hi, steps, body, guideKey, startGuided, firstOpen, pageBar, onStep, phoneView, onPhoneView, unsaved, title, intro, note }: {
   hi: boolean; steps: { k: string; name: string; sub: string }[]; body: Record<string, ReactNode>;
-  guideKey: string; startGuided: boolean; firstOpen: string; pageBar?: ReactNode;
+  guideKey: string; startGuided: boolean; firstOpen: string; pageBar?: ReactNode; onStep?: () => void;
   phoneView: boolean; onPhoneView: (phone: boolean) => void; unsaved: boolean; title: string; intro: string; note?: string;
 }) {
   const T = (en: string, hin: string) => (hi ? hin : en);
@@ -360,6 +362,18 @@ function StepShell({ hi, steps, body, guideKey, startGuided, firstOpen, pageBar,
     if (!done && startGuided) setGuided(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- decided once, when the panel opens
   }, []);
+  // "Next" / "Back" / starting the guide: the panel comes to the start of that step, and the window to the part it changes (owner,
+  // 15 Dec 2026: "Next dabane par page sahi position par open hona chahiye"). Before, the screen stayed where the last step ended.
+  const topRef = useRef<HTMLElement>(null);
+  const stepSeen = useRef(false);
+  useEffect(() => {
+    if (!stepSeen.current) { stepSeen.current = true; if (!guided) return; }
+    if (!guided) return;
+    const el = topRef.current;
+    if (el) { const y = el.getBoundingClientRect().top; if (y < 90 || y > window.innerHeight * 0.45) window.scrollTo({ top: Math.max(0, window.scrollY + y - 96), behavior: "smooth" }); }
+    onStep?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the step changes
+  }, [at, guided]);
   const endGuide = () => { try { localStorage.setItem(guideKey, "1"); } catch { /* ignore */ } setGuided(false); setOpenK(""); };
   const next = () => { if (at >= steps.length - 1) endGuide(); else setAt(at + 1); };
   const view = (
@@ -374,7 +388,7 @@ function StepShell({ hi, steps, body, guideKey, startGuided, firstOpen, pageBar,
   if (guided) {
     const st = steps[Math.min(at, steps.length - 1)];
     return (
-      <section className={`space-y-3 ${SHELL}`}>
+      <section ref={topRef} className={`space-y-3 ${SHELL}`}>
         {pageBar}
         {at === 0 && <p className={NOTE}>{intro}</p>}
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -459,7 +473,7 @@ export type PageBannerPanelProps = {
   hasWa: boolean; hasPhone: boolean; hasMap: boolean; onNumbers: () => void;
   /** "Use this look on all pages": how many other pages there are, and whether any of them looks different now. */
   others: number; differs: boolean; onAll: () => void;
-  phoneView: boolean; onPhoneView: (phone: boolean) => void; unsaved: boolean; pageBar?: ReactNode;
+  phoneView: boolean; onPhoneView: (phone: boolean) => void; unsaved: boolean; pageBar?: ReactNode; onStep?: () => void;
 };
 
 const PAGE_GUIDE_KEY = "bn-page-guide-done";
@@ -611,7 +625,7 @@ export function PageBannerPanel(p: PageBannerPanelProps) {
     ),
   };
   return (
-    <StepShell hi={hi} steps={steps} body={body} guideKey={PAGE_GUIDE_KEY} startGuided={!p.head || !Object.keys(p.head).length} firstOpen="name" pageBar={p.pageBar}
+    <StepShell hi={hi} steps={steps} body={body} guideKey={PAGE_GUIDE_KEY} startGuided={!p.head || !Object.keys(p.head).length} firstOpen="name" pageBar={p.pageBar} onStep={p.onStep}
       phoneView={p.phoneView} onPhoneView={p.onPhoneView} unsaved={p.unsaved}
       title={T(`Banner of the “${p.label || "…"}” page`, `“${p.label || "…"}” page का banner`)}
       intro={T("This is the top of this page: its name, a line, a photo. A few easy steps; every change shows in the preview at once.", "यह इस page का ऊपरी हिस्सा है: नाम, एक line, photo। कुछ आसान चरण; हर बदलाव preview में तुरंत दिखता है।")} />

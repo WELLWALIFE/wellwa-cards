@@ -1467,6 +1467,8 @@ export default function WebsiteEditPage() {
     sheetFocus.current = null; setSheet(null); pin.current = null;
     setViewPage(home ? "" : slug); setSync({ text: "", page: home ? "home" : slug }); focusAsk.current = { top: true };
   };
+  /** The window goes to the top of the page it shows (the header, the banner): asked by a panel's guide on every step. */
+  const previewTop = () => { const f = { top: true }; lastFocus.current = f; try { frame.current?.contentWindow?.postMessage({ type: "preview-focus", key: PREVIEW_KEY, ...f }, window.location.origin); } catch { /* ignore */ } };
   /** The row of pages on top of the Banner panel (Home · About · …): one panel for every page's banner. */
   const pageBar = canPages && card ? <BannerPageBar hi={hi} pages={visiblePages.map((p) => ({ slug: p.slug, label: p.label || p.slug }))} current={curSlug} onPick={openBanner} /> : undefined;
   /** "Use this look on all pages": every other page takes this page's shape, position, size and height (lib/site-banner.ts). */
@@ -2091,7 +2093,7 @@ export default function WebsiteEditPage() {
             pages={menuPagesOf(card).filter((x) => !x.state && x.id !== pg.id).map((x) => ({ id: x.id, label: x.label }))}
             hasWa={card.links.some((l) => l.type === "whatsapp" && !!l.value)} hasPhone={card.links.some((l) => l.type === "phone" && !!l.value)} hasMap={!!mapLinkOf(card)} onNumbers={() => openPart("you")}
             others={visiblePages.filter((p) => p.slug !== curSlug && p.slug !== homeSl).length} differs={headLookDiffers([...visiblePages, pg], curSlug, homeSl)} onAll={lookOnAll}
-            phoneView={phoneView} onPhoneView={setPhoneView} unsaved={dirty} pageBar={pageBar}
+            phoneView={phoneView} onPhoneView={setPhoneView} unsaved={dirty} pageBar={pageBar} onStep={previewTop}
             photoSlot={<>
               <div>
                 <p className={CAP}>{hi ? "ऊपर की photo" : "Photo on top"}</p>
@@ -2123,7 +2125,7 @@ export default function WebsiteEditPage() {
         );
       })()}
       {tab === "hero" && autoHero && !(canPages && card && curSlug !== homeSlugOf(card)) && (
-          <BannerPanel pageBar={pageBar} hi={hi} banner={site.banner} onChange={setBanner} can={bCan} kind={bKind} unsaved={dirty} fullName={ADV_HERO_NAMES["full-bleed"][hi ? 1 : 0]}
+          <BannerPanel pageBar={pageBar} onStep={previewTop} hi={hi} banner={site.banner} onChange={setBanner} can={bCan} kind={bKind} unsaved={dirty} fullName={ADV_HERO_NAMES["full-bleed"][hi ? 1 : 0]}
             headline={slideOn ? slides0[0].headline : site.hero?.headline ?? ""} sub={slideOn ? slides0[0].sub ?? "" : site.hero?.sub ?? ""}
             headlineHint={s.defaults.headline} subHint={s.defaults.sub} onWords={setTop} slideOn={slideOn} slidesCount={slides0.filter((sl) => sl && sl.headline).length}
             autoKicker={autoHero.kicker} autoBtns={{ primary: autoHero.primary.label, ...(autoHero.secondary ? { secondary: autoHero.secondary.label } : {}) }}
@@ -2212,7 +2214,7 @@ export default function WebsiteEditPage() {
         const addr = card.pages.flatMap((p) => p.blocks).map((b) => (b.kind === "location" ? (b.address ?? "").trim() : "")).find(Boolean) ?? card.seo?.city ?? "";
         const phone = card.links.find((l) => l.type === "phone" && !!l.value)?.value ?? "";
         return (
-          <HeaderPanel hi={hi} header={site.header} onChange={setHeader} pages={menuPages} full={full} unsaved={dirty}
+          <HeaderPanel onStep={previewTop} hi={hi} header={site.header} onChange={setHeader} pages={menuPages} full={full} unsaved={dirty}
             onAddPage={addMenuPage} onEditPage={editMenuPage}
             onShowPage={showMenuPage}
             dropdowns={!!adv} logoShown={!(adv && typeof adv.seed === "string" && adv.seed.includes("|fix:bridal-lookbook"))}

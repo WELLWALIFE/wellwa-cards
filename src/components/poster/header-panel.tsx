@@ -10,7 +10,7 @@
 // once, and say so: a new page, and the announcement line (its own box, components/poster/notice-box.tsx).
 // The rules live in lib/site-header.ts (menuDraft / menuOps); this file only draws them.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, ChevronDown, CornerDownRight, Eye, EyeOff, HelpCircle, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, CornerDownRight, Eye, EyeOff, HelpCircle, ListOrdered, Pencil, Plus, Trash2 } from "lucide-react";
 import { HEADER_LAYOUTS, HEADER_LIMITS, menuDraft, menuOps, type NewPageKind, type HeaderCtaKind, type HeaderLayout, type HeaderMenuItem, type SiteHeader } from "@/lib/site-header";
 
 /** A page of the website as the panel lists it. `state`: why the website does not show it right now — "hidden" (switched off in
@@ -60,6 +60,8 @@ export type HeaderPanelProps = {
   onShowPage: (id: string) => void;
   /** The editor holds a change that is not on the website yet. */
   unsaved: boolean;
+  /** A step of the guide was opened: the editor moves the window to the header. */
+  onStep?: () => void;
 };
 
 const GUIDE_KEY = "hdr-guide-done";
@@ -139,6 +141,18 @@ export function HeaderPanel(p: HeaderPanelProps) {
     /* eslint-enable react-hooks/set-state-in-effect */
     // eslint-disable-next-line react-hooks/exhaustive-deps -- decided once, when the panel opens
   }, []);
+  // "Next" / "Back" / starting the guide: the panel comes to the start of that step, and the window to the part it changes (owner,
+  // 15 Dec 2026: "Next dabane par page sahi position par open hona chahiye"). Before, the screen stayed where the last step ended.
+  const topRef = useRef<HTMLElement>(null);
+  const stepSeen = useRef(false);
+  useEffect(() => {
+    if (!stepSeen.current) { stepSeen.current = true; if (!guided) return; }
+    if (!guided) return;
+    const el = topRef.current;
+    if (el) { const y = el.getBoundingClientRect().top; if (y < 90 || y > window.innerHeight * 0.45) window.scrollTo({ top: Math.max(0, window.scrollY + y - 96), behavior: "smooth" }); }
+    p.onStep?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the step changes
+  }, [at, guided]);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stopTimer = () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; } };
   const endGuide = () => { stopTimer(); try { localStorage.setItem(GUIDE_KEY, "1"); sessionStorage.removeItem(GUIDE_AT); } catch { /* ignore */ } setGuided(false); setOpenK(""); };
@@ -451,7 +465,7 @@ export function HeaderPanel(p: HeaderPanelProps) {
   if (guided) {
     const st = steps[Math.min(at, steps.length - 1)];
     return (
-      <section className="space-y-3 rounded-2xl border border-border bg-surface p-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.06),0_12px_28px_-10px_rgba(16,24,40,0.18)]">
+      <section ref={topRef} className="space-y-3 rounded-2xl border border-border bg-surface p-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.06),0_12px_28px_-10px_rgba(16,24,40,0.18)]">
         {at === 0 && <p className={NOTE}>{T("Header = the strip at the very top of your website: logo, menu and button. A few easy steps.", "Header = website की सबसे ऊपर की पट्टी: logo, menu और बटन। कुछ आसान चरण।")}</p>}
         <div className="flex items-center justify-between gap-2">
           <p className="text-[12px] font-semibold text-brand-ink">{T(`Step ${at + 1} of ${steps.length}`, `चरण ${at + 1} / ${steps.length}`)}</p>
@@ -476,8 +490,13 @@ export function HeaderPanel(p: HeaderPanelProps) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="flex flex-wrap items-center gap-1 text-sm font-semibold">{T("Header — the strip at the top", "Header — सबसे ऊपर की पट्टी")}
           <Help label={T("How this screen works", "यह screen कैसे चलती है")}>{T("Tap a row to open it. A change shows on the left at once; press Save on top to put it on your website.", "कोई लाइन दबाकर खोलें। बदलाव बाईं तरफ़ तुरंत दिखता है; website पर लगाने के लिए ऊपर Save दबाएँ।")}</Help></p>
-        <button type="button" className="text-[12px] font-semibold text-brand-ink hover:underline" onClick={() => { try { localStorage.removeItem(GUIDE_KEY); } catch { /* ignore */ } setAt(0); setGuided(true); }}>{T("Guide me step by step", "एक-एक करके पूछें")}</button>
       </div>
+      {/* The guide is a button one cannot miss, the same as on the Banner panel (owner, 15 Dec 2026). */}
+      <button type="button" onClick={() => { try { localStorage.removeItem(GUIDE_KEY); } catch { /* ignore */ } setAt(0); setGuided(true); }} className="flex w-full items-center gap-3 rounded-xl border-2 border-brand bg-brand-soft px-3 py-2.5 text-left shadow-[0_6px_16px_-8px_rgba(79,70,229,0.55)] transition hover:brightness-[0.97]">
+        <span className="relative grid h-9 w-9 shrink-0 place-items-center rounded-full grad-brand text-white"><ListOrdered className="h-[18px] w-[18px]" /><span aria-hidden="true" className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 animate-ping rounded-full bg-brand" /><span aria-hidden="true" className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-brand" /></span>
+        <span className="min-w-0 flex-1"><span className="block text-[14px] font-bold text-brand-ink">{T("Guide me step by step", "मुझे एक-एक चरण में बताइए")}</span><span className="block text-[12px] text-ink">{T(`${steps.length} easy steps, one at a time — nothing is missed`, `${steps.length} आसान चरण, एक-एक करके — कुछ छूटता नहीं`)}</span></span>
+        <span className="shrink-0 rounded-lg grad-brand px-3 py-1.5 text-[12.5px] font-semibold text-white">{T("Start →", "शुरू करें →")}</span>
+      </button>
       {!full && <p className={NOTE}>{T("This design has its own header: here you set the logo, the name, the menu and the announcement line. Its look and button are part of the design.", "इस design का अपना header है: यहाँ logo, नाम, menu और सूचना की लाइन बदलें। उसका रूप और बटन design का हिस्सा हैं।")}</p>}
       {steps.map((s, i) => {
         const on = openK === s.k;
