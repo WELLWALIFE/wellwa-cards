@@ -125,7 +125,12 @@ export async function POST(request: Request) {
   // { first: true }: a new website goes live straight on the first of its twelve designs (owner, 24 Nov 2026: the card build no
   // longer asks to pick one of six basic looks — "seedhe naya design"). A library design: no AI, no try spent, nothing to pay.
   // Only for a website that is on and has no new design yet; one that has a design is answered as it is, never replaced.
-  if (b.first === true) {
+  // …and a paid order's own design step ({ mode: "apply", quiet: true }) on an account whose paid tries are all used — a website cleared
+  // and ordered again, every demo account: the AI design below is refused ("used all 3 layouts"), nobody is there to answer it, and the
+  // website stayed in the basic look with "Premium design pending" for ever (Demo1, 15 Dec 2026). It gets this first design instead:
+  // the reference's look when one was given, else the trade's template or a library design.
+  const orderNoTries = b.mode === "apply" && b.quiet === true && data.site?.enabled === true && !data.site.advanced && (await advancedTriesLeft(me.id)) === 0;
+  if (b.first === true || orderNoTries) {
     if (data.site?.advanced) return NextResponse.json({ ok: true, current: advancedState(data), username: row.username });
     if (data.site?.enabled !== true) return NextResponse.json({ error: "Turn your website on first." }, { status: 400 });
     await fillDesigns(me.id, row).catch((e) => console.log("[advanced] first design: fill failed:", e instanceof Error ? e.message : e));
