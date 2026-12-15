@@ -11,10 +11,15 @@ import { hash32, livePages, pageRole, type AdvPageRole, type AdvancedSpec, homeS
 import type { AdvCtx } from "@/components/site-adv/shared";
 import { Icon } from "@/components/site-icons";
 import { linkHref } from "@/components/link-icon";
+import { fitMenu, headerOf, resolveMenu, type MenuNode, type SiteHeader } from "@/lib/site-header";
 
 /* ================= the list of pages ================= */
 
 export type AdvPageEntry = {
+  /** CardPage.id ("updates" for the Updates page): what a stored menu names a page by (a slug changes on a rename). */
+  id: string;
+  /** The home page (never a line of the menu: every header draws its own Home link). */
+  home?: boolean;
   slug: string;
   role: AdvPageRole | "updates";
   /** The label as stored (the owner's words: run it through `t`) or, for pages made here, an `owner: false` interface string. */
@@ -27,6 +32,11 @@ export type AdvPageEntry = {
 export type AdvPages = {
   /** Every page of the website in menu order, home first. */
   list: AdvPageEntry[];
+  /** The menu as the owner arranged it (editor → Header; lib/site-header.ts): the pages other than home in menu order, some under
+   *  dropdowns. With nothing stored it is `list` without home. `list` itself is never reordered — pages are found in it by role. */
+  menu: MenuNode<AdvPageEntry>[];
+  /** The owner's header settings, or null (every header then draws what it always drew). */
+  header: SiteHeader | null;
   /** Slug of the home page. */
   home: string;
   /** Slug of the page on screen (an item's own page shows its catalogue as active). */
@@ -53,16 +63,17 @@ export function buildPages(card: Card, opts: { hrefFor: (slug: string) => string
     const role = p.slug === first ? "home" : pageRole(card, p);
     // The About and Gallery pages made for the advanced site (withAdvancedPages) are interface words, said in the visitor's language.
     const made = p.id === "adv-about" ? (opts.hi ? "हमारे बारे में" : "About") : p.id === "adv-gallery" ? (opts.hi ? "फ़ोटो" : "Gallery") : "";
-    return { slug: p.slug, role, label: made || p.label, owner: !made, href: opts.hrefFor(p.slug), primary: false };
+    return { id: p.id, ...(role === "home" ? { home: true } : {}), slug: p.slug, role, label: made || p.label, owner: !made, href: opts.hrefFor(p.slug), primary: false };
   });
-  if (opts.hasUpdates) rows.push({ slug: "updates", role: "updates", label: opts.hi ? "अपडेट" : "Updates", owner: false, href: opts.hrefFor("updates"), primary: false });
+  if (opts.hasUpdates) rows.push({ id: "updates", slug: "updates", role: "updates", label: opts.hi ? "अपडेट" : "Updates", owner: false, href: opts.hrefFor("updates"), primary: false });
   // The menu is the owner's order of pages (Home first, Updates last); six fit the header, every one is in the full menu (19 Nov 2026).
   const list = [...rows.filter((e) => e.role === "home"), ...rows.filter((e) => e.role !== "home")];
   void RANK;
   list.forEach((e, i) => { e.primary = e.role !== "home" && i <= 6; });
   const home = list.find((e) => e.role === "home")?.slug ?? first;
   const byRole: AdvPages["byRole"] = (role) => list.find((e) => e.role === role);
-  return { list, home, active: opts.active, byRole, forSection: (key) => (SECTION_ROLE[key] ? byRole(SECTION_ROLE[key]) : undefined) };
+  const header = headerOf(card);
+  return { list, menu: resolveMenu(list, header), header, home, active: opts.active, byRole, forSection: (key) => (SECTION_ROLE[key] ? byRole(SECTION_ROLE[key]) : undefined) };
 }
 
 /* ================= small choices from the seed ================= */
@@ -134,11 +145,24 @@ export function AdvHeader({ x, name, logo, scrolled, showCta, lang, chrome, onHo
   const headRef = useRef<HTMLElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const { pages } = x;
+  const hd = pages.header;
+  // The owner's layout (editor → Header) or, with none chosen, the one the design picked for itself.
+  const layout = hd?.layout ?? chrome.header;
   // "Home" is always the first link (owner, 20 Oct 2026): the logo alone was not read as the way back to the first page.
   const homeEntry = pages.list.find((e) => e.role === "home");
-  const items = [...(homeEntry && !homeEntry.primary ? [homeEntry] : []), ...pages.list.filter((e) => e.primary)];
+  // The lines after Home. With no menu stored: the six pages that always stood here. With one: the owner's lines (a dropdown is one
+  // line), and what does not fit goes under "More" instead of leaving the bar.
+  const nodes: MenuNode<AdvPageEntry>[] = hd?.menu?.length ? fitMenu(pages.menu, 6, x.ui("More", "और")) : pages.list.filter((e) => e.primary).map((entry) => ({ kind: "page", entry }));
+  const [dd, setDd] = useState("");
+  useEffect(() => {
+    if (!dd) return;
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setDd(""); };
+    const out = (e: MouseEvent) => { if (!(e.target as HTMLElement | null)?.closest?.(".nv-dd")) setDd(""); };
+    window.addEventListener("keydown", key); document.addEventListener("click", out);
+    return () => { window.removeEventListener("keydown", key); document.removeEventListener("click", out); };
+  }, [dd]);
   const go = (e: React.MouseEvent, slug: string) => {
-    e.preventDefault(); setOpen(false);
+    e.preventDefault(); setOpen(false); setDd("");
     if (x.goto) x.goto(slug); else x.jump(slug);
   };
   // The menu locks the page behind it, closes on Escape, and hands focus back to the button.
@@ -158,20 +182,51 @@ export function AdvHeader({ x, name, logo, scrolled, showCta, lang, chrome, onHo
   }, [open]);
   // A wide window has no menu: leaving it open across a resize would lock a page with nothing to close it.
   useEffect(() => {
+    // (the "lean" layout keeps the button and its menu on a wide window too)
+    if (layout === "lean") return;
     const mq = window.matchMedia("(min-width: 900px)");
     const on = () => { if (mq.matches) setOpen(false); };
     mq.addEventListener("change", on);
     return () => mq.removeEventListener("change", on);
-  }, []);
+  }, [layout]);
 
   const label = (e: AdvPageEntry) => (e.role === "home" ? x.ui("Home", "होम") : e.owner ? x.t(e.label) : e.label);
-  const link = (e: AdvPageEntry) => (
-    <a key={e.slug} href={e.href} className="nv-link" aria-current={pages.active === e.slug ? "page" : undefined} onClick={(ev) => go(ev, e.slug)}>{label(e)}</a>
+  // A line's words: the owner's menu name for it when set, else the page's own.
+  const words = (e: AdvPageEntry, own?: string) => (own ? x.t(own) : label(e));
+  const link = (e: AdvPageEntry, own?: string) => (
+    <a key={e.slug} href={e.href} className="nv-link" aria-current={pages.active === e.slug ? "page" : undefined} onClick={(ev) => go(ev, e.slug)}>{words(e, own)}</a>
   );
+  // A dropdown: a button that opens the pages under it (hover or tap; Escape or a tap elsewhere closes it). Its name is the owner's
+  // own words, except "More", which is ours.
+  const node = (n: MenuNode<AdvPageEntry>) => {
+    if (n.kind === "page") return link(n.entry, n.label);
+    const on = n.items.some((c) => c.entry.slug === pages.active);
+    const isOpen = dd === n.id;
+    return (
+      <div key={`g-${n.id}`} className="nv-dd" data-open={isOpen ? "" : undefined} onMouseEnter={() => setDd(n.id)} onMouseLeave={() => setDd("")}>
+        <button type="button" className="nv-link nv-dd-btn" aria-haspopup="true" aria-expanded={isOpen} data-on={on ? "" : undefined} onClick={() => setDd(isOpen ? "" : n.id)}>
+          {n.id === "more" ? n.label : x.t(n.label)}<i aria-hidden="true" />
+        </button>
+        <div className="nv-dd-list" role="group" aria-label={n.label}>
+          {n.items.map((c) => <a key={c.entry.slug} href={c.entry.href} aria-current={pages.active === c.entry.slug ? "page" : undefined} tabIndex={isOpen ? undefined : -1} onClick={(ev) => go(ev, c.entry.slug)}>{words(c.entry, c.label)}</a>)}
+        </div>
+      </div>
+    );
+  };
+  const items: ReactNode[] = [...(homeEntry && !homeEntry.primary ? [link(homeEntry)] : []), ...nodes.map(node)];
   const half = Math.ceil(items.length / 2);
-  const cta = x.wa
-    ? <a href={x.waHref()} target="_blank" rel="noreferrer" className="nv-cta btn-primary btn-sm" data-show={showCta ? "" : undefined} tabIndex={showCta ? undefined : -1} aria-hidden={showCta ? undefined : true} data-slot="contact.whatsapp" onClick={() => x.track("nav-whatsapp")}><Icon name="whatsapp" /> {x.ui("Enquire", "पूछें")}</a>
-    : x.phone ? <a href={linkHref(x.phone.type, x.phone.value)} className="nv-cta btn-primary btn-sm" data-show={showCta ? "" : undefined} tabIndex={showCta ? undefined : -1} aria-hidden={showCta ? undefined : true} data-slot="contact.phone" onClick={() => x.track("nav-call")}><Icon name="phone" /> {x.ui("Call", "कॉल")}</a> : null;
+  // The button. The owner's choice (editor → Header) when there is one — then it shows from the top of the page, not only after the
+  // banner: a button the owner set and cannot see reads as broken. With none: WhatsApp, else Call, as it always was.
+  const own = hd?.cta;
+  const ctaPage = own?.kind === "page" ? pages.list.find((e) => e.id === own.page) : undefined;
+  const ownShow = !!own || showCta;
+  const ctaWords = (en: string, hin: string) => (own?.label ? x.t(own.label) : x.ui(en, hin));
+  const wantCall = own?.kind === "call" && !!x.phone;
+  const cta = own?.kind === "none" ? null
+    : ctaPage ? <a href={ctaPage.href} className="nv-cta btn-primary btn-sm" data-show="" data-slot="header.cta" onClick={(ev) => { x.track("nav-page"); go(ev, ctaPage.slug); }}>{own?.label ? x.t(own.label) : label(ctaPage)}</a>
+    : x.wa && !wantCall
+    ? <a href={x.waHref()} target="_blank" rel="noreferrer" className="nv-cta btn-primary btn-sm" data-show={ownShow ? "" : undefined} tabIndex={ownShow ? undefined : -1} aria-hidden={ownShow ? undefined : true} data-slot="contact.whatsapp" onClick={() => x.track("nav-whatsapp")}><Icon name="whatsapp" /> {ctaWords("Enquire", "पूछें")}</a>
+    : x.phone ? <a href={linkHref(x.phone.type, x.phone.value)} className="nv-cta btn-primary btn-sm" data-show={ownShow ? "" : undefined} tabIndex={ownShow ? undefined : -1} aria-hidden={ownShow ? undefined : true} data-slot="contact.phone" onClick={() => x.track("nav-call")}><Icon name="phone" /> {ctaWords("Call", "कॉल")}</a> : null;
   const start = startHref ? (
     <>
       <a href="/login" className="nv-link nv-login" data-ui="">{x.ui("Log in", "लॉग इन")}</a>
@@ -185,23 +240,36 @@ export function AdvHeader({ x, name, logo, scrolled, showCta, lang, chrome, onHo
   );
   return (
     <>
-      <header ref={headRef} className="nv-head" data-style={chrome.header} data-scrolled={scrolled ? "" : undefined} data-open={open ? "" : undefined}>
+      <header ref={headRef} className="nv-head" data-style={layout} data-static={hd?.sticky === false ? "" : undefined} data-scrolled={scrolled ? "" : undefined} data-open={open ? "" : undefined}>
+        {layout === "strip" && (x.phone || addressOf(x)) ? (
+          <div className="nv-strip">
+            <div className="adv-wrap adv-wide">
+              {addressOf(x) ? <span data-slot="visit.address"><Icon name="pin" /> {addressOf(x)}</span> : <span />}
+              {x.phone && <a href={linkHref(x.phone.type, x.phone.value)} data-slot="contact.phone" onClick={() => x.track("strip-call")}><Icon name="phone" /> {x.phone.value}</a>}
+            </div>
+          </div>
+        ) : null}
         <div className="adv-wrap adv-wide nv-row">
-          {chrome.header === "split" ? (
+          {layout === "split" ? (
             <>
-              <nav className="nv-links nv-left" aria-label={x.ui("Pages", "पेज")}>{items.slice(0, half).map(link)}</nav>
+              <nav className="nv-links nv-left" aria-label={x.ui("Pages", "पेज")}>{items.slice(0, half)}</nav>
               {brand}
               <div className="nv-right">
-                <nav className="nv-links nv-rightlinks" aria-label={x.ui("More pages", "और पेज")}>{items.slice(half).map(link)}</nav>
+                <nav className="nv-links nv-rightlinks" aria-label={x.ui("More pages", "और पेज")}>{items.slice(half)}</nav>
                 <div className="nv-lang" data-ui="">{lang}</div>
                 {start}
                 {cta}
               </div>
             </>
+          ) : layout === "center" || layout === "lean" ? (
+            <>
+              {brand}
+              <div className="nv-right"><div className="nv-lang" data-ui="">{lang}</div>{start}{cta}</div>
+            </>
           ) : (
             <>
               {brand}
-              <nav className="nv-links" aria-label={x.ui("Pages", "पेज")}>{items.map(link)}</nav>
+              <nav className="nv-links" aria-label={x.ui("Pages", "पेज")}>{items}</nav>
               <div className="nv-right"><div className="nv-lang" data-ui="">{lang}</div>{start}{cta}</div>
             </>
           )}
@@ -209,15 +277,24 @@ export function AdvHeader({ x, name, logo, scrolled, showCta, lang, chrome, onHo
             <i /><i />
           </button>
         </div>
+        {layout === "center" && <div className="adv-wrap adv-wide nv-row2"><nav className="nv-links" aria-label={x.ui("Pages", "पेज")}>{items}</nav></div>}
         <ScrollProgress />
       </header>
       {/* The phone's menu: the whole screen, in the ink field, every page as a large numbered line. */}
       <div id="nv-menu" ref={menuRef} className="nv-menu hero-dark" data-open={open ? "" : undefined} inert={!open} role="dialog" aria-modal="true" aria-label={x.ui("Menu", "मेन्यू")}>
         <nav className="nv-menu-links" aria-label={x.ui("Pages", "पेज")}>
-          {pages.list.map((e, i) => (
-            <a key={e.slug} href={e.href} style={{ ["--i" as string]: i }} aria-current={pages.active === e.slug ? "page" : undefined} onClick={(ev) => go(ev, e.slug)}>
-              <small aria-hidden="true">{String(i + 1).padStart(2, "0")}</small>{e.role === "home" ? x.ui("Home", "होम") : label(e)}
-            </a>
+          {(hd?.menu?.length
+            // The owner's menu: Home, then its lines in order; a dropdown is its name over its pages (no tap needed to open it).
+            ? [...(homeEntry ? [{ e: homeEntry, own: undefined as string | undefined, group: "", head: "" }] : []),
+               ...pages.menu.flatMap((n) => (n.kind === "page" ? [{ e: n.entry, own: n.label, group: "", head: "" }] : n.items.map((c, k) => ({ e: c.entry, own: c.label, group: n.label, head: k === 0 ? n.label : "" }))))]
+            : pages.list.map((e) => ({ e, own: undefined as string | undefined, group: "", head: "" }))
+          ).map(({ e, own: mine, group, head }, i) => (
+            <span key={e.slug} className="nv-menu-line" style={{ display: "contents" }}>
+              {head && <p className="nv-menu-group" style={{ ["--i" as string]: i }}>{x.t(head)}</p>}
+              <a href={e.href} style={{ ["--i" as string]: i }} data-sub={group ? "" : undefined} aria-current={pages.active === e.slug ? "page" : undefined} onClick={(ev) => go(ev, e.slug)}>
+                <small aria-hidden="true">{String(i + 1).padStart(2, "0")}</small>{e.role === "home" ? x.ui("Home", "होम") : words(e, mine)}
+              </a>
+            </span>
           ))}
         </nav>
         <div className="nv-menu-foot" style={{ ["--i" as string]: pages.list.length }}>
@@ -349,6 +426,39 @@ export const NAV_CSS = `
   .nv-head[data-style=split] .nv-brand .hero-wordmark{align-items:center;text-align:center}
 }
 @media (max-width:899px){.nv-row{height:60px}.nv-head[data-scrolled] .nv-row{height:54px}.nv-brand img{height:34px}}
+/* ---- the owner's header (editor → Header): dropdowns, three more layouts, a header that scrolls away ---- */
+.nv-head[data-static]{position:relative}
+.nv-dd{position:relative;display:flex;align-items:center}
+.nv-dd-btn{display:inline-flex;align-items:center;gap:.4rem;border:0;background:none;font-family:inherit;cursor:pointer}
+.nv-dd-btn i{width:6px;height:6px;margin-top:-3px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);transition:transform .25s}
+.nv-dd[data-open] .nv-dd-btn i{transform:translateY(3px) rotate(-135deg)}
+.nv-dd-btn[data-on],.nv-dd[data-open] .nv-dd-btn{color:var(--ink)}.nv-dd-btn[data-on]::after{transform:scaleX(1)}
+.nv-dd-list{position:absolute;top:100%;left:0;z-index:5;display:grid;min-width:210px;max-width:300px;padding:6px;border:1px solid var(--line);border-radius:var(--r-card,12px);background:var(--paper);box-shadow:0 18px 40px -18px color-mix(in srgb,var(--ink) 50%,transparent);opacity:0;visibility:hidden;transform:translateY(6px);transition:opacity .2s,transform .2s,visibility 0s .2s}
+.nv-dd[data-open] .nv-dd-list,.nv-dd:focus-within .nv-dd-list{opacity:1;visibility:visible;transform:none;transition:opacity .2s,transform .2s}
+.nv-dd-list a{padding:.6rem .8rem;border-radius:var(--r-ctl);font-size:14.5px;font-weight:500;line-height:1.3;color:var(--muted);text-decoration:none}
+.nv-dd-list a:hover,.nv-dd-list a[aria-current=page]{color:var(--ink);background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.nv-rightlinks .nv-dd-list,.nv-links>.nv-dd:last-child .nv-dd-list{left:auto;right:0}
+.nv-strip{font-size:13px;color:var(--hero-text);background:var(--hero-ink);max-height:40px;overflow:hidden;transition:max-height .3s}
+.nv-head[data-scrolled] .nv-strip,.nv-head[data-open] .nv-strip{max-height:0}
+.nv-strip>div{display:flex;align-items:center;justify-content:space-between;gap:var(--s4);min-height:34px}
+.nv-strip span,.nv-strip a{display:inline-flex;align-items:center;gap:.4rem;min-width:0;color:inherit;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nv-strip a{flex:none;font-weight:600}.nv-strip svg{flex:none;width:14px;height:14px}
+.nv-row2{display:none}
+.nv-menu-group{margin:var(--s5) 0 0;font-size:12px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--hero-muted);opacity:0;transition:opacity .5s}
+.nv-menu[data-open] .nv-menu-group{opacity:1;transition-delay:calc(.28s + var(--i) * 55ms)}
+.nv-menu-links a[data-sub]{padding-left:var(--s5);font-size:clamp(1.5rem,7vw,2.3rem)}
+@media (min-width:900px){
+  .nv-head[data-style=strip] .nv-links{margin-left:auto}.nv-head[data-style=strip] .nv-right{margin-left:var(--s3)}
+  .nv-head[data-style=center] .nv-row{display:grid;grid-template-columns:1fr auto 1fr}
+  .nv-head[data-style=center] .nv-brand{grid-column:2;justify-self:center}
+  .nv-head[data-style=center] .nv-brand .hero-wordmark{align-items:center;text-align:center}
+  .nv-head[data-style=center] .nv-right{grid-column:3;justify-self:end;margin-left:0}
+  .nv-head[data-style=center] .nv-row2{display:flex;justify-content:center;align-items:center;height:46px;border-top:1px solid var(--line)}
+  .nv-head[data-style=center][data-scrolled] .nv-row2{height:40px}
+  .nv-head[data-style=lean] .nv-burger{display:grid;margin-left:var(--s3)}
+  .nv-head[data-style=lean] ~ .nv-menu{display:flex}
+  .nv-head[data-style=lean] ~ .nv-menu .nv-menu-links{max-width:720px}
+}
 .nv-progress{position:absolute;left:0;right:0;bottom:-1px;height:2px;pointer-events:none}
 .nv-progress i{display:block;height:100%;background:var(--accent);transform-origin:0 50%;transform:scaleX(var(--nv-p,0))}
 /* ---- the phone's menu: the whole screen, opened with a circle from the button ---- */

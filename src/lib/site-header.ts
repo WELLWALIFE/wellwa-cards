@@ -1,0 +1,146 @@
+// The website's header as the owner set it (editor → Header, owner 15 Dec 2026: "top ki patti ke options ek hi jagah — design, logo,
+// pages aage-peeche, dropdown, button"). ONE place holds it (card.site.header) and ONE function turns it into the menu every header
+// draws (resolveMenu), so the eleven header renderers cannot disagree.
+//
+// The rule that keeps live websites as they are: every field is optional and an unset field draws exactly what was drawn before this
+// file existed — no `menu` is the pages in their own order, no `layout` is the design's own header, no `cta` is its own button.
+//
+// Pages are named by CardPage.id (the Updates page, which is no CardPage, by "updates"): a slug changes when the owner renames a page
+// in the full editor, an id never does. A stored menu also outlives the pages it names: a page deleted, emptied or taken off the
+// website is dropped when the menu is drawn, and a page added later is put at its end, so no page is ever lost from the menu.
+//
+// Isomorphic and pure: no 'use client', no 'server-only'. Tests: site-header.test.mjs.
+
+/** Header layouts of the standard Premium shell (site-adv/nav.tsx). Ids are stored on cards: add, never rename.
+ *  bar = logo left, pages right · split = logo in the middle, pages on both sides · center = logo on top, pages under it ·
+ *  strip = a thin line with the phone and hours over the bar · lean = logo and button only, the pages in the full-screen menu. */
+export const HEADER_LAYOUTS = ["bar", "split", "center", "strip", "lean"] as const;
+export type HeaderLayout = (typeof HEADER_LAYOUTS)[number];
+
+export const HEADER_CTA_KINDS = ["whatsapp", "call", "page", "none"] as const;
+export type HeaderCtaKind = (typeof HEADER_CTA_KINDS)[number];
+
+/** One line of the menu: a page, or a dropdown (a name with pages under it; one level only). */
+export type HeaderMenuItem =
+  | { page: string; /** Shown in the menu instead of the page's own name. */ label?: string; /** Kept as a page, left out of the menu. */ off?: true }
+  | { id: string; group: string; items: { page: string; label?: string }[] };
+
+export type SiteHeader = {
+  layout?: HeaderLayout;
+  menu?: HeaderMenuItem[];
+  /** The header's button. `page` opens a page of the website (by CardPage.id). */
+  cta?: { kind: HeaderCtaKind; label?: string; page?: string };
+  /** false: the header scrolls away with the page. Unset: it stays on top (as before). */
+  sticky?: false;
+};
+
+export const HEADER_LIMITS = { items: 14, children: 8, label: 30, cta: 24 } as const;
+const ID = /^[\w-]{1,60}$/;
+const text = (v: unknown, max: number) => (typeof v === "string" ? Array.from(v.replace(/\s+/g, " ").trim()).slice(0, max).join("").trim() : "");
+
+/**
+ * What came from the phone, made safe to store: listed layouts and button kinds only, ids by pattern, sizes capped, one level of
+ * dropdowns, a page in one place only (its first). Returns null when nothing valid is left (the caller then stores no header).
+ */
+export function cleanHeader(raw: unknown): SiteHeader | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const o = raw as Record<string, unknown>;
+  const out: SiteHeader = {};
+  if (typeof o.layout === "string" && (HEADER_LAYOUTS as readonly string[]).includes(o.layout)) out.layout = o.layout as HeaderLayout;
+  if (Array.isArray(o.menu)) {
+    const seen = new Set<string>(), groupIds = new Set<string>();
+    const menu: HeaderMenuItem[] = [];
+    const leaf = (v: unknown): { page: string; label?: string } | null => {
+      if (!v || typeof v !== "object") return null;
+      const p = (v as { page?: unknown }).page;
+      if (typeof p !== "string" || !ID.test(p) || seen.has(p)) return null;
+      seen.add(p);
+      const label = text((v as { label?: unknown }).label, HEADER_LIMITS.label);
+      return { page: p, ...(label ? { label } : {}) };
+    };
+    for (const it of o.menu.slice(0, 40)) {
+      if (menu.length >= HEADER_LIMITS.items) break;
+      if (!it || typeof it !== "object") continue;
+      const g = it as { id?: unknown; group?: unknown; items?: unknown; off?: unknown };
+      if (typeof g.group === "string" || Array.isArray(g.items)) {
+        const name = text(g.group, HEADER_LIMITS.label);
+        const id = typeof g.id === "string" && ID.test(g.id) && !groupIds.has(g.id) ? g.id : "";
+        if (!name || !id) continue;
+        const items = (Array.isArray(g.items) ? g.items : []).slice(0, 20).map(leaf).filter((x): x is { page: string; label?: string } => !!x).slice(0, HEADER_LIMITS.children);
+        // A dropdown with no page yet is kept: the owner makes the name first and puts pages in it next.
+        groupIds.add(id);
+        menu.push({ id, group: name, items });
+        continue;
+      }
+      const l = leaf(it);
+      if (l) menu.push({ ...l, ...(g.off === true ? { off: true as const } : {}) });
+    }
+    if (menu.length) out.menu = menu;
+  }
+  if (o.cta && typeof o.cta === "object" && !Array.isArray(o.cta)) {
+    const c = o.cta as { kind?: unknown; label?: unknown; page?: unknown };
+    if (typeof c.kind === "string" && (HEADER_CTA_KINDS as readonly string[]).includes(c.kind)) {
+      const label = text(c.label, HEADER_LIMITS.cta);
+      const page = typeof c.page === "string" && ID.test(c.page) ? c.page : "";
+      // A "page" button with no page is no setting at all.
+      if (c.kind !== "page" || page) out.cta = { kind: c.kind as HeaderCtaKind, ...(label ? { label } : {}), ...(c.kind === "page" ? { page } : {}) };
+    }
+  }
+  if (o.sticky === false) out.sticky = false;
+  return Object.keys(out).length ? out : null;
+}
+
+/** A page as a header knows it. `id` is CardPage.id ("updates" for the Updates page). */
+export type MenuPage = { id: string; home?: boolean };
+export type MenuNode<T> =
+  | { kind: "page"; entry: T; /** The owner's menu name for it, when set. */ label?: string }
+  | { kind: "group"; id: string; label: string; items: { entry: T; label?: string }[] };
+
+/**
+ * The menu to draw: `entries` are the website's live pages in their own order (home among them, marked). Home is never part of the
+ * menu (every header draws its own Home link and the logo). With no stored menu: every other page, in order — what was drawn before.
+ * With one: its order, names and dropdowns; names of pages that are gone are dropped (a dropdown left empty with them), a page
+ * switched `off` is left out, and live pages the menu does not name follow at the end.
+ */
+export function resolveMenu<T extends MenuPage>(entries: T[], header: SiteHeader | null | undefined): MenuNode<T>[] {
+  const rest = entries.filter((e) => !e.home);
+  const menu = header?.menu;
+  if (!menu?.length) return rest.map((entry) => ({ kind: "page", entry }));
+  const byId = new Map(rest.map((e) => [e.id, e]));
+  const used = new Set<string>();
+  const take = (id: string) => { const e = byId.get(id); if (!e || used.has(id)) return null; used.add(id); return e; };
+  const out: MenuNode<T>[] = [];
+  for (const it of menu) {
+    if ("group" in it) {
+      const items = it.items.map((c) => { const e = take(c.page); return e ? { entry: e, ...(c.label ? { label: c.label } : {}) } : null; }).filter((x): x is { entry: T; label?: string } => !!x);
+      if (items.length) out.push({ kind: "group", id: it.id, label: it.group, items });
+      continue;
+    }
+    const e = take(it.page);
+    if (e && !it.off) out.push({ kind: "page", entry: e, ...(it.label ? { label: it.label } : {}) });
+  }
+  for (const e of rest) if (!used.has(e.id)) out.push({ kind: "page", entry: e });
+  return out;
+}
+
+/** Every page of a menu in drawing order, dropdowns opened flat (a footer, a count). */
+export function flatMenu<T>(nodes: MenuNode<T>[]): { entry: T; label?: string; group?: string }[] {
+  return nodes.flatMap((n) => (n.kind === "page" ? [{ entry: n.entry, ...(n.label ? { label: n.label } : {}) }] : n.items.map((c) => ({ ...c, group: n.label }))));
+}
+
+/**
+ * The first `max` lines stay on the bar; the rest go under one "More" dropdown (id "more", its name is the caller's interface word).
+ * A dropdown counts as one line. Lines that are dropdowns themselves are opened flat inside More — one level only.
+ */
+export function fitMenu<T>(nodes: MenuNode<T>[], max: number, moreLabel: string): MenuNode<T>[] {
+  if (nodes.length <= max) return nodes;
+  const keep = nodes.slice(0, Math.max(1, max - 1));
+  const over = flatMenu(nodes.slice(keep.length)).map(({ entry, label }) => ({ entry, ...(label ? { label } : {}) }));
+  return [...keep, { kind: "group", id: "more", label: moreLabel, items: over }];
+}
+
+/** The header as stored on a card (cleaned again on the way out: a hand-edited row cannot break a page). */
+export function headerOf(card: { site?: unknown } | null | undefined): SiteHeader | null {
+  const s = card?.site as { header?: unknown } | undefined;
+  return s?.header ? cleanHeader(s.header) : null;
+}

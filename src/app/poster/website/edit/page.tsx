@@ -1105,6 +1105,8 @@ export default function WebsiteEditPage() {
         hidden: site.hidden ?? [],
         bar: site.bar?.text?.trim() ? { text: site.bar.text.trim(), link: site.bar.link ?? "", until: site.bar.until ?? "" } : null,
         float: site.float ?? "whatsapp",
+        // The header (Header panel): sent only when it differs from what is saved; null = the design's own header again (an Undo too).
+        ...(JSON.stringify(site.header ?? null) !== JSON.stringify(before?.site?.header ?? null) ? { header: site.header ?? null } : {}),
         // Drafted sections (Phase 7): sent only when they differ from what is saved — a card with none sends nothing, as before.
         ...draftsPatch(site.drafts, before?.site?.drafts),
         // Booking hours (Settings → Booking hours): sent only when they differ from what is saved; null = back to the default hours.

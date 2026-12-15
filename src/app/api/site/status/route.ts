@@ -1,6 +1,7 @@
 // GET (bearer) → website status for the user's card (`?full=1` adds the whole card, for the website editor's
 // live preview). PATCH { enabled?, hidden?, hideProfile?, logoUrl?, hero?, style?, home?, reference? }.
 import { packageRunning } from "@/lib/site-tier";
+import { cleanHeader } from "@/lib/site-header";
 import { HEADING_FONTS, HERO_IDS, SECTION_KEYS, SHAPES, VARIANT_IDS, cleanParts, repairOrder } from "@/lib/site-advanced";
 import { PALETTE_KEYS } from "@/lib/site-style";
 import { NextResponse } from "next/server";
@@ -91,6 +92,9 @@ export async function PATCH(request: Request) {
     patch.bar = t ? { text: t, ...(/^https?:\/\/.{3,300}$/.test(link) || /^#[\w-]{1,30}$/.test(link) ? { link } : {}), ...(/^\d{4}-\d{2}-\d{2}$/.test(until) ? { until } : {}) } : null;
   }
   if (b.float === "whatsapp" || b.float === "call" || b.float === "none") patch.float = b.float;
+  // The header (editor → Header): cleaned by lib/site-header.ts (listed values, capped sizes); null or nothing valid = back to the design's own.
+  if (b.header === null) patch.header = null;
+  else if (b.header && typeof b.header === "object") patch.header = cleanHeader(b.header);
   const home = cleanHome(b.home); if (home) patch.home = home;
   // The Home page's own sections in a new order (website editor → a part's sheet → Move up / down): ids only, the server re-orders
   // the sections it already has — nothing is added, removed or rewritten.

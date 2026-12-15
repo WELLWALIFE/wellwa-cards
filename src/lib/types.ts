@@ -398,6 +398,8 @@ export interface Card {
     bar?: { text: string; link?: string; until?: string };
     /** The floating button on the website (bottom-left on desktop, the sticky bar on phones); default WhatsApp. */
     float?: "whatsapp" | "call" | "none";
+    /** The header as the owner set it in the editor (lib/site-header.ts): layout, menu order / names / dropdowns, button. Unset = as before. */
+    header?: import("./site-header").SiteHeader;
     /** The ADVANCED website (the Rs 5,999 segment, src/lib/site-advanced.ts): a per-business layout spec. When present and
      *  valid the public site draws it (src/components/site-adv) instead of a blueprint; the basic design stays stored. */
     advanced?: AdvancedSpec;

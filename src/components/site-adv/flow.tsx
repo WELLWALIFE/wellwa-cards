@@ -101,7 +101,7 @@ type FlowProps = {
 export function FlowSections({ card, page, c, spec, x, chrome, lang, hasContact, slotWith, items, home, after, start = 0 }: FlowProps): ReactNode {
   const parts = flowParts(card, page, c, lang, hasContact);
   const entry: AdvPageEntry = x.pages.list.find((e) => e.slug === page.slug)
-    ?? { slug: page.slug, role: "catalogue", label: page.label, owner: true, href: x.hrefFor(page.slug), primary: false };
+    ?? { id: page.id, slug: page.slug, role: "catalogue", label: page.label, owner: true, href: x.hrefFor(page.slug), primary: false };
   // Every product and service of a page is drawn once, where its first such part is (the catalogue holds them all, each with its own page).
   const firstCat = home ? -1 : parts.findIndex((p) => isCatalogue(p.b));
   const shown = parts.filter((p, n) => home || !isCatalogue(p.b) || n === firstCat);

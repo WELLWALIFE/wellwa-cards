@@ -402,6 +402,8 @@ export type SitePatch = {
   advancedLook?: { heading?: string; hero?: string; shape?: string; tone?: "light" | "dark"; corners?: boolean; order?: string[]; sections?: Record<string, string>; parts?: Record<string, unknown> };
   /** The ids of the Home page's sections in the order the owner wants; a section not named keeps its place. */
   homeBlocks?: string[];
+  /** The header as set in the editor, already cleaned (lib/site-header.ts cleanHeader); null takes it off (the design's own header again). */
+  header?: import("./site-header").SiteHeader | null;
   /** Words typed on the page itself: each is written into the card field its slot stands for (lib/slot-target.ts — the same checked
    *  mapper the editor's window uses; a slot that is not the owner's words is skipped). */
   words?: { slot: string; text: string; page?: string; blockId?: string; hi?: boolean }[];
@@ -484,6 +486,7 @@ export async function patchSite(userId: string, patch: SitePatch, cardId?: strin
     ...(reference ? { reference } : {}),
     ...(patch.bar === null ? { bar: undefined } : patch.bar ? { bar: patch.bar } : {}),
     ...(patch.float ? { float: patch.float } : {}),
+    ...(patch.header !== undefined ? { header: patch.header ?? undefined } : {}),
   };
   // Drafted sections: only when the editor sent them, and only what passes the recipe rules; none left = no `drafts` key at all.
   if (patch.drafts) {
