@@ -14,7 +14,7 @@ import { parsePrice } from "@/components/card-view";
 import { ctaLabel, recipeFor } from "@/lib/site-recipes";
 import { Photo, type SiteContent } from "@/components/site-adv/shared";
 import { CartAdd } from "@/components/site-adv/cart";
-import { CRUMBS_CSS, Crumbs, type AdvCtxPlus, type Chrome } from "@/components/site-adv/nav";
+import { CRUMBS_CSS, MENU_CSS, Crumbs, type AdvCtxPlus, type Chrome } from "@/components/site-adv/nav";
 
 /* ================= small helpers ================= */
 
@@ -326,7 +326,7 @@ export function ZoomPhoto({ src, alt, onOpen, className = "", sizes, slot }: { s
 
 /* ================= CSS ================= */
 
-export const PARTS_CSS = `${CRUMBS_CSS}
+export const PARTS_CSS = `${CRUMBS_CSS}${MENU_CSS}
 /* ---- masthead: how an inner page opens ---- */
 .mh{position:relative;overflow:hidden;background:var(--paper);padding-block:clamp(1rem,2.4vw,1.75rem) clamp(2rem,5vw,3.75rem)}
 .mh-in{position:relative;z-index:2}

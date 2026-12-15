@@ -316,6 +316,75 @@ const addressOf = (x: AdvCtxPlus): string => {
   return x.card.seo?.city ?? "";
 };
 
+/* ================= the owner's menu for a design that draws its own header ================= */
+
+/**
+ * The whole-page designs (campus, care, desk, estate, food, profile, showroom, the stores) each draw their own header. This gives
+ * them the owner's menu (editor → Header) without each one learning its rules: the lines in his order, under his names, the
+ * dropdowns he made. `link` is the design's own way of drawing a page (so a line looks as it always did); a dropdown's button is
+ * an <a> too, so the design's "nav a" rules dress it like its neighbours, and its list is a small panel of its own (MENU_CSS).
+ * With no menu stored it returns exactly what these headers drew before: the pages other than home, the first `max` on the bar.
+ * `all`: the open (phone) menu — every line, a dropdown as its name over its pages.
+ */
+export function MenuLinks({ x, max, all, link, go }: {
+  x: AdvCtxPlus; max?: number; all?: boolean;
+  link: (e: AdvPageEntry, own?: string) => ReactNode;
+  go: (slug: string) => (ev: React.MouseEvent) => void;
+}) {
+  const [open, setOpen] = useState("");
+  useEffect(() => {
+    if (!open) return;
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(""); };
+    const out = (e: MouseEvent) => { if (!(e.target as HTMLElement | null)?.closest?.(".hm-dd")) setOpen(""); };
+    window.addEventListener("keydown", key); document.addEventListener("click", out);
+    return () => { window.removeEventListener("keydown", key); document.removeEventListener("click", out); };
+  }, [open]);
+  const rest = x.pages.list.filter((e) => e.role !== "home");
+  if (!x.pages.header?.menu?.length) return <>{(all || !max ? rest : rest.slice(0, max)).map((e) => link(e))}</>;
+  if (all) {
+    return <>{x.pages.menu.map((n) => (n.kind === "page" ? link(n.entry, n.label) : (
+      <span key={`g-${n.id}`} className="hm-group" style={{ display: "contents" }}>
+        <span className="hm-head">{x.t(n.label)}</span>
+        {n.items.map((c) => link(c.entry, c.label))}
+      </span>
+    )))}</>;
+  }
+  const nodes = max ? fitMenu(x.pages.menu, max, x.ui("More", "और")) : x.pages.menu;
+  return <>{nodes.map((n) => {
+    if (n.kind === "page") return link(n.entry, n.label);
+    const isOpen = open === n.id;
+    const on = n.items.some((c) => c.entry.slug === x.pages.active);
+    return (
+      <span key={`g-${n.id}`} className="hm-dd" data-open={isOpen ? "" : undefined} onMouseEnter={() => setOpen(n.id)} onMouseLeave={() => setOpen("")}>
+        <a href="#" role="button" className="hm-dd-btn" aria-haspopup="true" aria-expanded={isOpen} data-on={on ? "" : undefined} onClick={(ev) => { ev.preventDefault(); setOpen(isOpen ? "" : n.id); }}>
+          {n.id === "more" ? n.label : x.t(n.label)}<i aria-hidden="true" />
+        </a>
+        <span className="hm-dd-list" role="group" aria-label={n.label}>
+          {n.items.map((c) => (
+            <a key={c.entry.slug} className="hm-dd-a" href={c.entry.href} tabIndex={isOpen ? undefined : -1} aria-current={x.pages.active === c.entry.slug ? "page" : undefined} onClick={(ev) => { setOpen(""); go(c.entry.slug)(ev); }}>
+              {c.label ? x.t(c.label) : c.entry.owner ? x.t(c.entry.label) : c.entry.label}
+            </a>
+          ))}
+        </span>
+      </span>
+    );
+  })}</>;
+}
+
+/** The dropdown of MenuLinks: a plain panel in its own colours (it sits in headers of every colour), loaded with the page tops. */
+export const MENU_CSS = `
+.hm-dd{position:relative;display:inline-flex;align-items:center}
+.hm-dd-btn{display:inline-flex!important;align-items:center;gap:.4em;cursor:pointer}
+.hm-dd-btn i{flex:none;width:.42em;height:.42em;margin-top:-.2em;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg)}
+.hm-dd-list{position:absolute;top:100%;left:0;z-index:70;display:grid;min-width:210px;max-width:300px;padding:6px;border:1px solid rgba(0,0,0,.1);border-radius:12px;background:#fff;box-shadow:0 18px 40px -18px rgba(0,0,0,.45);opacity:0;visibility:hidden;transform:translateY(6px);transition:opacity .2s,transform .2s,visibility 0s .2s}
+.hm-dd[data-open] .hm-dd-list,.hm-dd:focus-within .hm-dd-list{opacity:1;visibility:visible;transform:none;transition:opacity .2s,transform .2s}
+.hm-dd:last-child .hm-dd-list{left:auto;right:0}
+.hm-dd-list a.hm-dd-a{display:block;height:auto;min-height:0;margin:0;padding:.6rem .8rem;border:0;border-radius:8px;background:none;box-shadow:none;font-size:14.5px;font-weight:500;line-height:1.3;letter-spacing:0;text-transform:none;text-align:left;white-space:normal;color:#3a3a3a;opacity:1;text-decoration:none}
+.hm-dd-list a.hm-dd-a::before,.hm-dd-list a.hm-dd-a::after{display:none}
+.hm-dd-list a.hm-dd-a:hover,.hm-dd-list a.hm-dd-a[aria-current=page]{color:#111;background:rgba(0,0,0,.06)}
+.hm-head{display:block;margin-top:.9em;font-size:.72em;font-weight:600;letter-spacing:.1em;text-transform:uppercase;opacity:.6}
+`;
+
 /* ================= breadcrumb ================= */
 
 export function Crumbs({ x, trail }: { x: AdvCtxPlus; trail: { label: string; slug?: string }[] }) {

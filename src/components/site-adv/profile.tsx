@@ -22,6 +22,7 @@ import { partAttr } from "@/lib/design-parts";
 import { PROFILE_SECTIONS, showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
 import type { SiteContent } from "@/components/site-adv/content";
 import type { AdvCtxPlus, AdvPageEntry } from "@/components/site-adv/nav";
+import { MenuLinks } from "@/components/site-adv/nav";
 import type { AdvRoute } from "@/components/site-adv/pages";
 import type { SiteUpdate } from "@/components/site-view";
 import { Photo } from "@/components/site-adv/shared";
@@ -124,13 +125,12 @@ const Head = ({ eyebrow, title, slot, light = false }: { eyebrow?: string; title
 function Header({ s, logo, lang }: { s: S; logo: ReactNode; lang: ReactNode }) {
   const { x, go } = s;
   const [openMenu, setOpen] = useState(false);
-  const nav = x.pages.list.filter((e) => e.role !== "home").slice(0, 5);
-  const link = (e: AdvPageEntry) => <a key={e.slug} href={e.href} onClick={(ev) => { setOpen(false); go(e.slug)(ev); }} data-on={x.pages.active === e.slug ? "" : undefined}>{e.owner ? x.t(e.label) : e.label}</a>;
+  const link = (e: AdvPageEntry, own?: string) => <a key={e.slug} href={e.href} onClick={(ev) => { setOpen(false); go(e.slug)(ev); }} data-on={x.pages.active === e.slug ? "" : undefined}>{own ? x.t(own) : e.owner ? x.t(e.label) : e.label}</a>;
   return (
     <header className="pf-hd">
       <div className="pf-wrap pf-hd-bar">
         <a className="pf-logo" href={x.hrefFor(x.pages.home)} onClick={go(x.pages.home)} data-slot="header.logo">{logo}</a>
-        <nav className="pf-nav">{nav.map(link)}</nav>
+        <nav className="pf-nav"><MenuLinks x={x} max={5} link={link} go={go} /></nav>
         <div className="pf-hd-r">
           {(x.wa || s.call) && <span className="pf-hd-cta"><MainBtn s={s} label={s.main} cls="pf-btn pf-btn-deep pf-btn-sm" track="pf-hd-main" slot="header.cta" /></span>}
           <button type="button" className="pf-sq" onClick={() => setOpen(!openMenu)} aria-expanded={openMenu} aria-label={x.ui("Menu", "मेनू")}><Icon name="menu" size={20} /></button>
@@ -139,7 +139,7 @@ function Header({ s, logo, lang }: { s: S; logo: ReactNode; lang: ReactNode }) {
       {openMenu && (
         <div className="pf-menu">
           <a href={x.hrefFor(x.pages.home)} onClick={(ev) => { setOpen(false); go(x.pages.home)(ev); }}>{x.ui("Home", "होम")}</a>
-          {x.pages.list.filter((e) => e.role !== "home").map(link)}
+          <MenuLinks x={x} all link={link} go={go} />
           <div className="pf-menu-lang">{lang}</div>
         </div>
       )}

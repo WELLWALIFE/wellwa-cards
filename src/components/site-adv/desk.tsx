@@ -24,6 +24,7 @@ import { partAttr } from "@/lib/design-parts";
 import { DESK_SECTIONS, showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
 import type { SiteContent } from "@/components/site-adv/content";
 import type { AdvCtxPlus, AdvPageEntry } from "@/components/site-adv/nav";
+import { MenuLinks } from "@/components/site-adv/nav";
 import type { AdvRoute } from "@/components/site-adv/pages";
 import { Photo } from "@/components/site-adv/shared";
 import { Icon } from "@/components/site-icons";
@@ -133,13 +134,12 @@ function Head({ title, slot, lede, ledeSlot, dark }: { title: ReactNode; slot: s
 function Header({ s, logo, lang }: { s: S; logo: ReactNode; lang: ReactNode }) {
   const { x, go } = s;
   const [openMenu, setOpen] = useState(false);
-  const nav = x.pages.list.filter((e) => e.role !== "home").slice(0, 5);
-  const link = (e: AdvPageEntry) => <a key={e.slug} href={e.href} onClick={(ev) => { setOpen(false); go(e.slug)(ev); }} data-on={x.pages.active === e.slug ? "" : undefined}>{e.owner ? x.t(e.label) : e.label}</a>;
+  const link = (e: AdvPageEntry, own?: string) => <a key={e.slug} href={e.href} onClick={(ev) => { setOpen(false); go(e.slug)(ev); }} data-on={x.pages.active === e.slug ? "" : undefined}>{own ? x.t(own) : e.owner ? x.t(e.label) : e.label}</a>;
   return (
     <header className="dk-hd">
       <div className="dk-wrap dk-hd-bar">
         <a className="dk-logo" href={x.hrefFor(x.pages.home)} onClick={go(x.pages.home)} data-slot="header.logo">{logo}</a>
-        <nav className="dk-nav">{nav.map(link)}</nav>
+        <nav className="dk-nav"><MenuLinks x={x} max={5} link={link} go={go} /></nav>
         <div className="dk-hd-r">
           {s.call && <a className="dk-hd-call" data-slot="header.cta" href={s.call} onClick={() => x.track("dk-hd-call")}><Icon name="phone" size={16} /><span>{phoneText(x.phone?.value)}</span></a>}
           <button type="button" className="dk-sq" onClick={() => setOpen(!openMenu)} aria-expanded={openMenu} aria-label={x.ui("Menu", "मेनू")}><Icon name="menu" size={18} /></button>
@@ -148,7 +148,7 @@ function Header({ s, logo, lang }: { s: S; logo: ReactNode; lang: ReactNode }) {
       {openMenu && (
         <div className="dk-menu">
           <a href={x.hrefFor(x.pages.home)} onClick={(ev) => { setOpen(false); go(x.pages.home)(ev); }}>{x.ui("Home", "होम")}</a>
-          {x.pages.list.filter((e) => e.role !== "home").map(link)}
+          <MenuLinks x={x} all link={link} go={go} />
           <div className="dk-menu-lang">{lang}</div>
         </div>
       )}

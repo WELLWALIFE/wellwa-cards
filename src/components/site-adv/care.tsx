@@ -23,6 +23,7 @@ import { partAttr } from "@/lib/design-parts";
 import { CARE_SECTIONS, showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
 import type { SiteContent } from "@/components/site-adv/content";
 import type { AdvCtxPlus, AdvPageEntry } from "@/components/site-adv/nav";
+import { MenuLinks } from "@/components/site-adv/nav";
 import type { AdvRoute } from "@/components/site-adv/pages";
 import { Photo } from "@/components/site-adv/shared";
 import { BookTime } from "@/components/site-adv/book-time";
@@ -112,8 +113,7 @@ function OpenNow({ s, slot }: { s: S; slot?: string }) {
 function Header({ s, logo, lang }: { s: S; logo: ReactNode; lang: ReactNode }) {
   const { x, go, c } = s;
   const [openMenu, setOpen] = useState(false);
-  const nav = x.pages.list.filter((e) => e.role !== "home").slice(0, 5);
-  const link = (e: AdvPageEntry) => <a key={e.slug} href={e.href} onClick={(ev) => { setOpen(false); go(e.slug)(ev); }} data-on={x.pages.active === e.slug ? "" : undefined}>{e.owner ? x.t(e.label) : e.label}</a>;
+  const link = (e: AdvPageEntry, own?: string) => <a key={e.slug} href={e.href} onClick={(ev) => { setOpen(false); go(e.slug)(ev); }} data-on={x.pages.active === e.slug ? "" : undefined}>{own ? x.t(own) : e.owner ? x.t(e.label) : e.label}</a>;
   const strip = c.hm.trust.open || s.call;
   return (
     <header className="cr-hd">
@@ -127,7 +127,7 @@ function Header({ s, logo, lang }: { s: S; logo: ReactNode; lang: ReactNode }) {
       )}
       <div className="cr-wrap cr-hd-bar">
         <a className="cr-logo" href={x.hrefFor(x.pages.home)} onClick={go(x.pages.home)} data-slot="header.logo">{logo}</a>
-        <nav className="cr-nav">{nav.map(link)}</nav>
+        <nav className="cr-nav"><MenuLinks x={x} max={5} link={link} go={go} /></nav>
         <div className="cr-hd-r">
           <span className="cr-hd-cta" data-slot="header.cta"><Book s={s} cls="cr-btn cr-btn-acc cr-btn-sm" label={x.ui("Book", "बुक करें")} track="cr-hd-book" /></span>
           <button type="button" className="cr-round" onClick={() => setOpen(!openMenu)} aria-expanded={openMenu} aria-label={x.ui("Menu", "मेनू")}><Icon name="menu" size={18} /></button>
@@ -136,7 +136,7 @@ function Header({ s, logo, lang }: { s: S; logo: ReactNode; lang: ReactNode }) {
       {openMenu && (
         <div className="cr-menu">
           <a href={x.hrefFor(x.pages.home)} onClick={(ev) => { setOpen(false); go(x.pages.home)(ev); }}>{x.ui("Home", "होम")}</a>
-          {x.pages.list.filter((e) => e.role !== "home").map(link)}
+          <MenuLinks x={x} all link={link} go={go} />
           <div className="cr-menu-lang">{lang}</div>
         </div>
       )}

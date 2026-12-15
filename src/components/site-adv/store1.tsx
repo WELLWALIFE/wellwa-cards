@@ -18,6 +18,7 @@ import type { Card } from "@/lib/types";
 import { STORE_SECTIONS, showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts } from "@/lib/site-advanced";
 import type { SiteContent } from "@/components/site-adv/content";
 import type { AdvCtxPlus, AdvPageEntry } from "@/components/site-adv/nav";
+import { MenuLinks } from "@/components/site-adv/nav";
 import type { AdvRoute } from "@/components/site-adv/pages";
 import { Photo } from "@/components/site-adv/shared";
 import { Icon } from "@/components/site-icons";
@@ -80,8 +81,7 @@ type S = ReturnType<typeof useStore>;
 function Header({ s, logo, lang }: { s: S; logo: ReactNode; lang: ReactNode }) {
   const { c, x, go } = s;
   const tick = [...(c.offer ? [c.offer.title || c.offer.text] : []), ...c.highlights, `${x.t(c.trade)}${c.city ? ` · ${x.t(c.city)}` : ""}`, ...(x.wa ? [x.ui("Order on WhatsApp", "WhatsApp पर ऑर्डर करें")] : [])].filter(Boolean).slice(0, 5);
-  const nav = x.pages.list.filter((e) => e.role !== "home");
-  const link = (e: AdvPageEntry) => <a key={e.slug} href={e.href} onClick={go(e.slug)} data-on={x.pages.active === e.slug ? "" : undefined}>{e.owner ? x.t(e.label) : e.label}</a>;
+  const link = (e: AdvPageEntry, own?: string) => <a key={e.slug} href={e.href} onClick={go(e.slug)} data-on={x.pages.active === e.slug ? "" : undefined}>{own ? x.t(own) : e.owner ? x.t(e.label) : e.label}</a>;
   return (
     <>
       {tick.length > 0 && <div className="s1-tick" aria-hidden="true"><div className="s1-tick-in">{[...tick, ...tick].map((t, i) => <span key={i}>{x.t(t)}</span>)}</div></div>}
@@ -94,7 +94,7 @@ function Header({ s, logo, lang }: { s: S; logo: ReactNode; lang: ReactNode }) {
             {x.wa && <a className="s1-ib s1-wa" data-slot="contact.whatsapp" href={s.wa()} target="_blank" rel="noreferrer" aria-label="WhatsApp" onClick={() => x.track("s1-wa")}><Icon name="whatsapp" size={21} /></a>}
           </div>
         </div>
-        <nav className="s1-nav"><a href={x.hrefFor(x.pages.home)} onClick={go(x.pages.home)} data-on={x.pages.active === x.pages.home ? "" : undefined}>{x.ui("Home", "होम")}</a>{nav.map(link)}</nav>
+        <nav className="s1-nav"><a href={x.hrefFor(x.pages.home)} onClick={go(x.pages.home)} data-on={x.pages.active === x.pages.home ? "" : undefined}>{x.ui("Home", "होम")}</a><MenuLinks x={x} link={link} go={go} /></nav>
       </header>
     </>
   );
@@ -385,14 +385,13 @@ const nameParts = (name: string): [string, string] => { const w = name.trim().sp
 function StudioHeader({ s, lang }: { s: S; lang: ReactNode }) {
   const { c, x, go } = s;
   const [a, b] = nameParts(x.t(c.name));
-  const nav = x.pages.list.filter((e) => e.role !== "home");
   const book = s.contact ? { href: s.contact.href, onClick: go(s.contact.slug) } : x.wa ? { href: s.wa(x.ui("Hi, I'd like to book an appointment", "नमस्ते, मुझे अपॉइंटमेंट बुक करना है")), target: "_blank", rel: "noreferrer" } : null;
   return (
     <header className="s2-hd">
       <div className="s2-hd-row">
         <a className="s2-name" href={x.hrefFor(x.pages.home)} onClick={go(x.pages.home)} data-slot="header.name">{a}{b && <em> {b}</em>}</a>
         <nav className="s2-nav"><a href={x.hrefFor(x.pages.home)} onClick={go(x.pages.home)} data-on={x.pages.active === x.pages.home ? "" : undefined}>{x.ui("Home", "होम")}</a>
-          {nav.map((e) => <a key={e.slug} href={e.href} onClick={go(e.slug)} data-on={x.pages.active === e.slug ? "" : undefined}>{e.owner ? x.t(e.label) : e.label}</a>)}</nav>
+          <MenuLinks x={x} go={go} link={(e, own) => <a key={e.slug} href={e.href} onClick={go(e.slug)} data-on={x.pages.active === e.slug ? "" : undefined}>{own ? x.t(own) : e.owner ? x.t(e.label) : e.label}</a>} /></nav>
         <div className="s2-hd-r"><span className="s2-lang" data-ui="">{lang}</span>{book && <a className="s2-btn s2-btn-line" data-slot="header.cta" {...book} onClick={(book as { onClick?: (e: React.MouseEvent) => void }).onClick ?? (() => x.track("s2-book"))}>{x.ui("Book appointment", "अपॉइंटमेंट")}</a>}</div>
       </div>
     </header>

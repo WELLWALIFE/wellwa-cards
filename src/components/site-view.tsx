@@ -47,6 +47,7 @@ import type { BlueprintKey } from "@/lib/site-blueprints";
 import { aboutLayout, faqLayout, galleryLayout, productsLayout, reviewsLayout, servicesLayout, preferredLayouts, type ProductsLayout } from "@/lib/site-layout";
 import { catalogLabel, ctaLabel as recipeCta, recipeFor } from "@/lib/site-recipes";
 import { SiteHeader, HEAD_CSS } from "@/components/site-head";
+import { flatMenu, headerOf, resolveMenu } from "@/lib/site-header";
 import { BackToTop, ClosingFacts, FaqAsk, HoursList, PROOF_CSS, ReviewBy, SOCIAL_TYPES, VisitPanel, tidyBlurb } from "@/components/site-proof";
 import { AdvancedSite } from "@/components/site-adv";
 import { BasicDrafts } from "@/components/site-adv/draft-host";
@@ -275,7 +276,14 @@ function SiteViewInner({ card: cardIn, qr, brand, shareUrl, free = false, initia
   // A product's own page is reached from a product card or from search, never from the menu.
   const unlistedSet = new Set(unlisted);
   // A hidden page (the owner's Shubhora page on a "both" card) opens by its own address only — never from the menu.
-  const navPages = pages.filter((p) => !unlistedSet.has(p.slug) && !p.hidden);
+  const navPages0 = pages.filter((p) => !unlistedSet.has(p.slug) && !p.hidden);
+  // The owner's menu (editor → Header, lib/site-header.ts): its order, its names, the lines left out. This basic header has no
+  // dropdowns of its own beyond "More", so a dropdown's pages stand in its place, in order. Nothing stored: the pages as they were.
+  const hdr = headerOf(card);
+  const navPages = hdr?.menu?.length
+    ? [...navPages0.filter((p) => p.slug === first),
+       ...flatMenu(resolveMenu(navPages0.map((p) => ({ id: p.id === "__updates" ? "updates" : p.id, home: p.slug === first, p })), hdr)).map(({ entry, label }) => (label ? { ...entry.p, label } : entry.p))]
+    : navPages0;
   const navMain = navPages.slice(0, MAX_NAV), navMore = navPages.slice(MAX_NAV);
   const L = useCardLang(card.username);
   const t = L.t;
