@@ -39,6 +39,12 @@ export function HeroSlides({ Hero, slides, every = EVERY_MS, attrsFor, ...p }: V
     const t = setInterval(() => setAt((i) => (i + 1) % n), every);
     return () => clearInterval(t);
   }, [hold, n, every]);
+  // The editor's window: "show banner N" (the one being edited) — it comes up and stays, instead of sliding away while it is worked on.
+  useEffect(() => {
+    const on = (e: Event) => { const i = Number((e as CustomEvent).detail); if (Number.isInteger(i) && i >= 0 && i < n) { setAt(i); setHold(true); } };
+    window.addEventListener("adv-slide", on);
+    return () => window.removeEventListener("adv-slide", on);
+  }, [n]);
   return (
     // One column exactly as wide as the page (minmax(0, 1fr)): an auto column grew to a wide hero's content and pushed its words and
     // picture far off the right edge, so the top looked empty (found on a new design, 25 Oct 2026). Held only while the keyboard is

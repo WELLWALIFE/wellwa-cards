@@ -1469,6 +1469,8 @@ export default function WebsiteEditPage() {
   };
   /** The window goes to the top of the page it shows (the header, the banner): asked by a panel's guide on every step. */
   const previewTop = () => { const f = { top: true }; lastFocus.current = f; try { frame.current?.contentWindow?.postMessage({ type: "preview-focus", key: PREVIEW_KEY, ...f }, window.location.origin); } catch { /* ignore */ } };
+  /** The window brings up one of the sliding banners (the one being edited) and stays on it; asked again once the change is drawn. */
+  const showSlide = (i: number) => { const go = () => { try { frame.current?.contentWindow?.postMessage({ type: "preview-slide", key: PREVIEW_KEY, i }, window.location.origin); } catch { /* ignore */ } }; go(); setTimeout(go, 500); setTimeout(go, 1200); };
   /** The row of pages on top of the Banner panel (Home · About · …): one panel for every page's banner. */
   const pageBar = canPages && card ? <BannerPageBar hi={hi} pages={visiblePages.map((p) => ({ slug: p.slug, label: p.label || p.slug }))} current={curSlug} onPick={openBanner} /> : undefined;
   /** "Use this look on all pages": every other page takes this page's shape, position, size and height (lib/site-banner.ts). */
@@ -2125,7 +2127,9 @@ export default function WebsiteEditPage() {
         );
       })()}
       {tab === "hero" && autoHero && !(canPages && card && curSlug !== homeSlugOf(card)) && (
-          <BannerPanel pageBar={pageBar} onStep={previewTop} hi={hi} banner={site.banner} onChange={setBanner} can={bCan} kind={bKind} unsaved={dirty} fullName={ADV_HERO_NAMES["full-bleed"][hi ? 1 : 0]}
+          <BannerPanel pageBar={pageBar} onStep={previewTop} onShowSlide={showSlide}
+            slideSpots={slideOn ? slides0.filter((sl) => sl && sl.headline).length === slides0.length ? slides0.map((sl) => ({ name: sl.headline, side: sl.side, place: sl.place })) : undefined : undefined}
+            onSlideSpot={(i, patch) => setHero({ slides: slides0.map((sl, j) => (j === i ? { ...sl, ...patch } : sl)) })} hi={hi} banner={site.banner} onChange={setBanner} can={bCan} kind={bKind} unsaved={dirty} fullName={ADV_HERO_NAMES["full-bleed"][hi ? 1 : 0]}
             headline={slideOn ? slides0[0].headline : site.hero?.headline ?? ""} sub={slideOn ? slides0[0].sub ?? "" : site.hero?.sub ?? ""}
             headlineHint={s.defaults.headline} subHint={s.defaults.sub} onWords={setTop} slideOn={slideOn} slidesCount={slides0.filter((sl) => sl && sl.headline).length}
             autoKicker={autoHero.kicker} autoBtns={{ primary: autoHero.primary.label, ...(autoHero.secondary ? { secondary: autoHero.secondary.label } : {}) }}
@@ -2156,7 +2160,7 @@ export default function WebsiteEditPage() {
             <p className="text-[11px] text-muted mt-1">{hi ? "कुछ न चुनें तो पहले product की photo लग जाती है। अपनी खुद की फ़ोटो यहाँ न लगाएँ।" : "If you choose nothing, your first product photo is used. Do not put a photo of your own face here."}</p>
           </div>
             </>}
-            slidesSlot={<SlidesEditor hi={hi} card={card} images={s.images} slides={site.hero?.slides ?? []} onChange={(slides) => setHero({ slides })} cardId={s.cardId} can={bCan} all={{ side: site.banner?.side, place: site.banner?.place }} />}
+            slidesSlot={<SlidesEditor hi={hi} card={card} images={s.images} slides={site.hero?.slides ?? []} onChange={(slides) => setHero({ slides })} cardId={s.cardId} can={bCan} all={{ side: site.banner?.side, place: site.banner?.place }} onShow={showSlide} />}
             buttonsSlot={<div className="space-y-3 rounded-xl border border-border p-3">
               <label className="block"><span className="text-xs font-semibold text-muted">{hi ? "WhatsApp बटन के शब्द (पूरी website पर)" : "Words on the WhatsApp button (all over the website)"}</span><input value={site.hero?.ctaLabel ?? ""} onChange={(e) => setHero({ ctaLabel: e.target.value })} placeholder="WhatsApp" maxLength={30} className={field} /><span className="mt-1 block text-[11px] text-muted">{hi ? "यह banner के अपने-आप वाले WhatsApp बटन और page के नीचे वाले WhatsApp बटन पर लिखा आता है।" : "Shown on the banner's automatic WhatsApp button and on the WhatsApp button at the foot of the page."}</span></label>
           <div>
@@ -2301,9 +2305,9 @@ function BannerKeep({ hi, card, onKeep, onPhotos, onReplace, replacing }: { hi: 
     </div>
   );
 }
-function SlidesEditor({ hi, card, images, slides, onChange, cardId, can, all }: { hi: boolean; card: Card; images: { label: string; url: string }[]; slides: HeroSlide[]; onChange: (s: HeroSlide[]) => void; cardId: string;
+function SlidesEditor({ hi, card, images, slides, onChange, cardId, can, all, onShow }: { hi: boolean; card: Card; images: { label: string; url: string }[]; slides: HeroSlide[]; onChange: (s: HeroSlide[]) => void; cardId: string;
   /** What this banner design can draw, and the place set for all banners (site.banner): each banner may have its own place for its words. */
-  can?: BannerCan; all?: { side?: string; place?: string } }) {
+  can?: BannerCan; all?: { side?: string; place?: string }; onShow?: (i: number) => void }) {
   const T = (en: string, h: string) => (hi ? h : en);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -2312,7 +2316,7 @@ function SlidesEditor({ hi, card, images, slides, onChange, cardId, can, all }: 
     const all = [card.site?.hero?.imageUrl, card.coverUrl, ...gallery, ...images.filter((im) => im.label !== "Logo").map((im) => im.url)];
     return [...new Set(all.filter((u): u is string => !!u && /^https:\/\//.test(u)))].slice(0, 14);
   }, [card, images]);
-  const setOne = (i: number, patch: Partial<HeroSlide>) => onChange(slides.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const setOne = (i: number, patch: Partial<HeroSlide>) => { onChange(slides.map((x, j) => (j === i ? { ...x, ...patch } : x))); if ("side" in patch || "place" in patch || "imageUrl" in patch) onShow?.(i); };
   async function write() {
     setBusy(true); setErr("");
     const r = await api<{ slides?: { headline: string; sub: string }[]; error?: string }>("/api/site/slides", { method: "POST", json: { card_id: cardId } }).catch(() => null);

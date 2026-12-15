@@ -6,7 +6,7 @@
  * A control a design cannot draw is not shown (bannerCan) — a line says why and what to pick instead. */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, HelpCircle, ListOrdered, LoaderCircle, Monitor, RotateCcw, Smartphone, Trash2 } from "lucide-react";
-import { BANNER_LIMITS, HEAD_LIMITS, bannerWarnings, cleanBanner, type BannerBtn, type BannerBtnKind, type BannerCan, type HeadKind, type PageHead, type SiteBanner } from "@/lib/site-banner";
+import { BANNER_LIMITS, HEAD_LIMITS, bannerWarnings, cleanBanner, type BannerSide, type BannerPlace, type BannerBtn, type BannerBtnKind, type BannerCan, type HeadKind, type PageHead, type SiteBanner } from "@/lib/site-banner";
 
 type Fact = { value: string; label: string };
 export type BannerPanelProps = {
@@ -41,6 +41,10 @@ export type BannerPanelProps = {
   pageBar?: ReactNode;
   /** A step of the guide was opened: the editor moves the window to the banner. */
   onStep?: () => void;
+  /** The sliding banners (2 or more): each may have its own place for its words. `onShowSlide` brings that banner up in the window. */
+  slideSpots?: { name: string; side?: BannerSide; place?: BannerPlace }[];
+  onSlideSpot?: (i: number, patch: { side?: BannerSide; place?: BannerPlace }) => void;
+  onShowSlide?: (i: number) => void;
 };
 
 const GUIDE_KEY = "bn-guide-done";
@@ -99,6 +103,17 @@ export function BannerPanel(p: BannerPanelProps) {
     { k: "slides", name: T("Sliding banners", "बदलते banner"), sub: T("2–3 banners that change by themselves", "2–3 banner जो अपने-आप बदलें") },
     { k: "offer", name: T("Offer tag & trust numbers", "Offer tag और भरोसे के आँकड़े"), sub: T("A small offer over the words; your own numbers", "शब्दों के ऊपर छोटा offer; आपके अपने आँकड़े") },
   ];
+  // Whose words are being placed: all banners (-1), or one sliding banner.
+  const spots = p.slideSpots && p.slideSpots.length >= 2 && p.onSlideSpot ? p.slideSpots : null;
+  const [tgt0, setTgt] = useState(-1);
+  const tgt = spots && tgt0 < spots.length ? tgt0 : -1;
+  const one = tgt >= 0 && spots ? spots[tgt] : null;
+  const sideNow = one ? one.side : b.side, placeNow = one ? one.place : b.place;
+  const setSide = (k: BannerSide | undefined) => { if (one) { p.onSlideSpot!(tgt, { side: k }); p.onShowSlide?.(tgt); } else put({ side: k }); };
+  const setPlace = (k: BannerPlace | undefined) => { if (one) { p.onSlideSpot!(tgt, { place: k }); p.onShowSlide?.(tgt); } else put({ place: k }); };
+  const SIDE_NAME = { left: T("Left", "बाएँ"), center: T("Centre", "बीच में"), right: T("Right", "दाएँ") };
+  const PLACE_NAME = { top: T("Top", "ऊपर"), middle: T("Middle", "बीच"), bottom: T("Bottom", "नीचे") };
+  const asAll = (v: string | undefined) => (one ? T("Same as all", "सबके जैसा") + (v ? ` (${v})` : "") : T("As the design", "Design जैसा"));
   const cant = (what: string) => <p className={NOTE}>{p.kind === "whole"
     ? T(`This design draws ${what} itself, so it cannot be changed here.`, `इस design में ${what} design खुद तय करता है, इसलिए यहाँ नहीं बदलता।`)
     : p.kind === "basic"
@@ -209,20 +224,31 @@ export function BannerPanel(p: BannerPanelProps) {
         </label>
         <div>
           <p className={CAP}>{T("Where the words sit", "शब्द कहाँ दिखें")}<Help label={T("About the position", "जगह के बारे में")}>{T("If the words cover the important part of your photo, move them to the other side.", "अगर शब्द photo का ज़रूरी हिस्सा ढक रहे हैं तो उन्हें दूसरी तरफ़ कर दें।")}</Help></p>
+          {spots && (can.side.length > 0 || can.place) && (
+            <div className="mt-1.5 rounded-xl border-2 border-brand/50 bg-brand-soft/40 p-2.5">
+              <p className="text-[12.5px] font-semibold text-ink">{T("You have sliding banners. Whose words are you placing?", "आपके पास बदलते banner हैं। किसके शब्दों की जगह तय कर रहे हैं?")}</p>
+              <div className="mt-1.5 flex flex-wrap gap-1.5" role="tablist">
+                <button type="button" role="tab" aria-selected={tgt < 0} className={chip(tgt < 0)} onClick={() => setTgt(-1)}>{T("All banners", "सभी banner")}</button>
+                {spots.map((sp, i) => <button key={i} type="button" role="tab" aria-selected={tgt === i} title={sp.name} className={chip(tgt === i)} onClick={() => { setTgt(i); p.onShowSlide?.(i); }}>{T(`Banner ${i + 1}`, `Banner ${i + 1}`)}{sp.side || sp.place ? " •" : ""}</button>)}
+              </div>
+              <p className="mt-1.5 text-[12px] text-muted">{one
+                ? T(`Banner ${tgt + 1}: “${one.name}”. What you pick below is only for this banner — the window shows it.`, `Banner ${tgt + 1}: “${one.name}”। नीचे जो चुनेंगे वह सिर्फ़ इसी banner के लिए है — preview में यही दिख रहा है।`)
+                : T("What you pick below is for every banner. Tap “Banner 1”, “Banner 2”… to place one banner differently (one left, the next right).", "नीचे जो चुनेंगे वह हर banner के लिए है। किसी एक banner को अलग रखना हो (एक बाएँ, दूसरा दाएँ) तो “Banner 1”, “Banner 2”… दबाएँ।")}</p>
+            </div>
+          )}
           {can.side.length ? (
             <div className="mt-1.5 flex flex-wrap gap-2">
-              <button type="button" className={chip(!b.side)} onClick={() => put({ side: undefined })}>{T("As the design", "Design जैसा")}</button>
-              {can.side.map((k) => <button key={k} type="button" className={chip(b.side === k)} onClick={() => put({ side: k })}><Spot x={k} y={b.place ?? "bottom"} />{k === "left" ? T("Left", "बाएँ") : k === "right" ? T("Right", "दाएँ") : T("Centre", "बीच में")}</button>)}
+              <button type="button" className={chip(!sideNow)} onClick={() => setSide(undefined)}>{asAll(b.side ? SIDE_NAME[b.side] : undefined)}</button>
+              {can.side.map((k) => <button key={k} type="button" className={chip(sideNow === k)} onClick={() => setSide(k)}><Spot x={k} y={placeNow ?? b.place ?? "bottom"} />{SIDE_NAME[k]}</button>)}
             </div>
           ) : <div className="mt-1.5">{cant(T("the words", "शब्दों की जगह"))}</div>}
-          {p.slideOn && (can.side.length > 0 || can.place) && <p className="mt-1.5 text-[12px] text-muted">{T("This is for all your banners. To put one banner's words somewhere else (one left, the next right), open step 5 — each banner has its own choice there.", "यह आपके सभी banner के लिए है। किसी एक banner के शब्द अलग जगह रखने हों (एक में बाएँ, दूसरे में दाएँ) तो चरण 5 खोलें — वहाँ हर banner का अपना विकल्प है।")}</p>}
         </div>
         {can.place && (
           <div>
             <p className={CAP}>{T("Top, middle or bottom", "ऊपर, बीच या नीचे")}</p>
             <div className="mt-1.5 flex flex-wrap gap-2">
-              <button type="button" className={chip(!b.place)} onClick={() => put({ place: undefined })}>{T("As the design", "Design जैसा")}</button>
-              {(["top", "middle", "bottom"] as const).map((k) => <button key={k} type="button" className={chip(b.place === k)} onClick={() => put({ place: k })}><Spot x={b.side ?? "left"} y={k} />{k === "top" ? T("Top", "ऊपर") : k === "middle" ? T("Middle", "बीच") : T("Bottom", "नीचे")}</button>)}
+              <button type="button" className={chip(!placeNow)} onClick={() => setPlace(undefined)}>{asAll(b.place ? PLACE_NAME[b.place] : undefined)}</button>
+              {(["top", "middle", "bottom"] as const).map((k) => <button key={k} type="button" className={chip(placeNow === k)} onClick={() => setPlace(k)}><Spot x={sideNow ?? b.side ?? "left"} y={k} />{PLACE_NAME[k]}</button>)}
             </div>
           </div>
         )}

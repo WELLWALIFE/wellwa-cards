@@ -141,6 +141,8 @@ function PreviewInner() {
       // The editor asks to show the part just changed (owner, 24 Oct 2026: "jo change hua wo hi portion apne aap window me dikhe"):
       // after the new paint, find it (the top, or a heading / line with that text), tell the editor where it is and mark it for a moment.
       const d = e.data as { type?: string; key?: string; top?: boolean; text?: string; body?: boolean; part?: string; quiet?: boolean; /** A Premium section by its key (about, services…): the row tapped in "Order of your home page". */ sec?: string; /** Other words to look for when the heading is not on the page. */ alt?: string[]; /** The owner's section by its id (flow.tsx data-blk): the surest. */ blk?: string; /** A whole-page design's section by its own name (data-wsec). */ wsec?: string } | null;
+      // The editor asks for one of the sliding banners (the one whose words are being placed): hero-slides.tsx shows it and stays on it.
+      if (d && d.key === key && (d.type as string) === "preview-slide") { window.dispatchEvent(new CustomEvent("adv-slide", { detail: Number((d as { i?: number }).i) || 0 })); return; }
       if (!d || d.type !== "preview-focus" || d.key !== key) return;
       setTimeout(() => {
         let el: HTMLElement | null = null;
