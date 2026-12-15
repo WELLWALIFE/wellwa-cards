@@ -54,3 +54,36 @@ test("headerOf reads a card's header through the cleaner", () => {
   assert.equal(headerOf({ site: {} }), null);
   assert.deepEqual(headerOf({ site: { header: { layout: "lean", junk: true } } }), { layout: "lean" });
 });
+
+const { menuDraft, menuOps } = await jiti.import("./site-header.ts");
+const shape = (m) => m.map((it) => ("group" in it ? `${it.group}[${it.items.map((c) => c.page).join(",")}]` : `${it.page}${it.off ? "!" : ""}`));
+test("the editor's copy names every page, keeps hidden lines and empty dropdowns", () => {
+  assert.deepEqual(shape(menuDraft(pages, null)), ["a", "b", "c", "d"]);
+  const h = { menu: [{ page: "c", off: true }, { id: "g1", group: "G", items: [] }, { page: "gone" }] };
+  assert.deepEqual(shape(menuDraft(pages, h)), ["c!", "G[]", "a", "b", "d"]);
+});
+test("the panel's changes: move, name, hide, dropdowns", () => {
+  let m = menuDraft(pages, null);
+  m = menuOps.move(m, 2, -1);
+  assert.deepEqual(shape(m), ["a", "c", "b", "d"]);
+  assert.equal(menuOps.move(m, 0, -1), m, "the first line cannot go higher");
+  m = menuOps.addGroup(m, " Courses ");
+  m = menuOps.place(m, "b", "g1"); m = menuOps.place(m, "d", "g1");
+  assert.deepEqual(shape(m), ["a", "c", "Courses[b,d]"]);
+  m = menuOps.moveChild(m, "g1", 1, -1);
+  assert.deepEqual(shape(m), ["a", "c", "Courses[d,b]"]);
+  m = menuOps.place(m, "d", "");
+  assert.deepEqual(shape(m), ["a", "c", "Courses[b]", "d"]);
+  m = menuOps.label(menuOps.label(m, "b", "Batches"), "a", "Shop");
+  assert.equal(m[0].label, "Shop"); assert.equal(m[2].items[0].label, "Batches");
+  assert.equal(menuOps.label(m, "a", "")[0].label, undefined);
+  m = menuOps.off(m, "c", true);
+  assert.deepEqual(shape(m), ["a", "c!", "Courses[b]", "d"]);
+  m = menuOps.place(m, "c", "g1");
+  assert.deepEqual(shape(m), ["a", "Courses[b,c]", "d"], "a hidden line put in a dropdown is shown there");
+  m = menuOps.removeGroup(m, "g1");
+  assert.deepEqual(shape(m), ["a", "b", "c", "d"]);
+  // what the panel makes is what the cleaner keeps and the headers draw
+  const kept = cleanHeader({ menu: menuOps.place(menuOps.addGroup(m, "X"), "d", "g1") });
+  assert.deepEqual(ids(resolveMenu(pages, kept)), ["a", "b", "c", "X[d]"]);
+});

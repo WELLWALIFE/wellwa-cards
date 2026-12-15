@@ -144,3 +144,74 @@ export function headerOf(card: { site?: unknown } | null | undefined): SiteHeade
   const s = card?.site as { header?: unknown } | undefined;
   return s?.header ? cleanHeader(s.header) : null;
 }
+
+/* ================= the editor's working copy of the menu ================= */
+
+type Leaf = { page: string; label?: string; off?: true };
+type Group = { id: string; group: string; items: { page: string; label?: string }[] };
+const isGroup = (it: HeaderMenuItem): it is Group => "group" in it;
+
+/**
+ * The menu as the Header panel edits it: EVERY page of the website other than home is named in it (a line of its own, hidden or not,
+ * or inside a dropdown), in the order drawn, and a dropdown with no page yet is kept. Pages the stored menu names and the website no
+ * longer has are dropped. With nothing stored: the pages in their own order.
+ */
+export function menuDraft(pages: MenuPage[], header: SiteHeader | null | undefined): HeaderMenuItem[] {
+  const live = new Set(pages.filter((p) => !p.home).map((p) => p.id));
+  const used = new Set<string>();
+  const ok = (id: string) => { if (!live.has(id) || used.has(id)) return false; used.add(id); return true; };
+  const out: HeaderMenuItem[] = [];
+  for (const it of header?.menu ?? []) {
+    if (isGroup(it)) out.push({ id: it.id, group: it.group, items: it.items.filter((c) => ok(c.page)) });
+    else if (ok(it.page)) out.push(it);
+  }
+  for (const p of pages) if (!p.home && !used.has(p.id)) out.push({ page: p.id });
+  return out;
+}
+
+const swap = <T,>(xs: T[], i: number, j: number): T[] => { if (i < 0 || j < 0 || i >= xs.length || j >= xs.length) return xs; const c = xs.slice(); [c[i], c[j]] = [c[j], c[i]]; return c; };
+
+/** The panel's changes, each a new list (the stored menu is never changed in place). `top` is a line's place in the list. */
+export const menuOps = {
+  /** A line (a page or a whole dropdown) one place up (-1) or down (+1). */
+  move: (m: HeaderMenuItem[], top: number, dir: -1 | 1) => swap(m, top, top + dir),
+  /** A page inside a dropdown one place up or down. */
+  moveChild: (m: HeaderMenuItem[], groupId: string, at: number, dir: -1 | 1) => m.map((it) => (isGroup(it) && it.id === groupId ? { ...it, items: swap(it.items, at, at + dir) } : it)),
+  /** The menu name of a page ("" = its own name again), wherever it sits. */
+  label: (m: HeaderMenuItem[], page: string, label: string): HeaderMenuItem[] => {
+    const set = <T extends { page: string; label?: string }>(c: T): T => { if (c.page !== page) return c; const { label: _l, ...rest } = c; void _l; return (label ? { ...rest, label } : rest) as T; };
+    return m.map((it) => (isGroup(it) ? { ...it, items: it.items.map(set) } : set(it)));
+  },
+  /** A page shown in the menu or left out of it (the page itself stays on the website). */
+  off: (m: HeaderMenuItem[], page: string, off: boolean): HeaderMenuItem[] => m.map((it) => { if (isGroup(it) || it.page !== page) return it; const { off: _o, ...rest } = it; void _o; return off ? { ...rest, off: true as const } : rest; }),
+  /** A new, empty dropdown at the end, under a name not used yet. */
+  addGroup: (m: HeaderMenuItem[], name: string): HeaderMenuItem[] => {
+    if (m.filter(isGroup).length >= 6 || m.length >= HEADER_LIMITS.items) return m;
+    const ids = new Set(m.filter(isGroup).map((g) => g.id));
+    let n = 1; while (ids.has(`g${n}`)) n++;
+    return [...m, { id: `g${n}`, group: text(name, HEADER_LIMITS.label) || "More", items: [] }];
+  },
+  renameGroup: (m: HeaderMenuItem[], groupId: string, name: string): HeaderMenuItem[] => m.map((it) => (isGroup(it) && it.id === groupId ? { ...it, group: name } : it)),
+  /** A dropdown taken away: its pages stand in its place as lines of their own. */
+  removeGroup: (m: HeaderMenuItem[], groupId: string): HeaderMenuItem[] => m.flatMap((it) => (isGroup(it) && it.id === groupId ? it.items.map((c): HeaderMenuItem => ({ ...c })) : [it])),
+  /** A page put into a dropdown (at its end) or, with "", taken out of its dropdown (it then stands right after that dropdown). */
+  place: (m: HeaderMenuItem[], page: string, groupId: string): HeaderMenuItem[] => {
+    let found: Leaf | null = null;
+    const out: HeaderMenuItem[] = [];
+    for (const it of m) {
+      if (isGroup(it)) {
+        const c = it.items.find((x) => x.page === page);
+        if (!c) { out.push(it); continue; }
+        if (it.id === groupId) return m;
+        found = { ...c };
+        out.push({ ...it, items: it.items.filter((x) => x.page !== page) });
+        if (!groupId) out.push(found);
+      } else if (it.page === page) { const { off: _o, ...rest } = it; void _o; found = rest; if (!groupId) return m; } else out.push(it);
+    }
+    if (!found) return m;
+    if (!groupId) return out;
+    const g = out.find((it): it is Group => isGroup(it) && it.id === groupId);
+    if (!g || g.items.length >= HEADER_LIMITS.children) return m;
+    return out.map((it) => (it === g ? { ...g, items: [...g.items, found as { page: string; label?: string }] } : it));
+  },
+};

@@ -8,7 +8,7 @@ import { isShubhoraSellerCard, sellerBaked, withoutFreeCard } from "@/lib/shubho
 import { Children, Fragment, isValidElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { LoaderCircle, Sparkles, ExternalLink, Eye, EyeOff, ChevronUp, ChevronDown, RefreshCw, Check, Palette, Type, LayoutTemplate, ListOrdered, Files, Link2, Image as ImageIcon, Sun, Moon, FileText, MousePointerClick, Package, BookUser, ListChecks, Star, User, Clock, Wallet, Megaphone, Globe, Search, Store, Camera, Paintbrush, Phone, Settings,  QrCode, Copy, MessageCircle, X, LayoutGrid, ChevronLeft, Undo2, Redo2, RotateCcw, Pencil, Plus, Maximize2, Minimize2, Info } from "lucide-react";
+import { Menu, LoaderCircle, Sparkles, ExternalLink, Eye, EyeOff, ChevronUp, ChevronDown, RefreshCw, Check, Palette, Type, LayoutTemplate, ListOrdered, Files, Link2, Image as ImageIcon, Sun, Moon, FileText, MousePointerClick, Package, BookUser, ListChecks, Star, User, Clock, Wallet, Megaphone, Globe, Search, Store, Camera, Paintbrush, Phone, Settings,  QrCode, Copy, MessageCircle, X, LayoutGrid, ChevronLeft, Undo2, Redo2, RotateCcw, Pencil, Plus, Maximize2, Minimize2, Info } from "lucide-react";
 import QRCode from "qrcode";
 import { api, isLoggedIn, uploadImage } from "@/lib/poster-client";
 import { compressToFile } from "@/lib/image-utils";
@@ -20,7 +20,7 @@ import { SITE_PALETTES, FONT_PAIRS, HERO_LAYOUTS, RADII, brandPalette, type Site
 import { DESIGN_PARTS, DESIGN_PART_LABELS, designKey, partLook } from "@/lib/design-parts";
 import { LookSketch } from "@/components/site-adv/look-sketch";
 import { orderHomeLike, refPlanOf, specFromRef } from "@/lib/site-reference";
-import { ADV_HERO_NAMES, isRefSeed, HEADING_FONTS, HERO_IDS, SHAPES, SHOWROOM_SECTION_LABELS, STORE_SECTIONS, showroomOrder, wholeSections, type ShowroomParts, VARIANT_IDS, homeSlugOf, repairOrder, type SectionKey, type ShowroomPartKey } from "@/lib/site-advanced";
+import { ADV_HERO_NAMES, isRefSeed, HEADING_FONTS, HERO_IDS, SHAPES, SHOWROOM_SECTION_LABELS, STORE_SECTIONS, showroomOrder, wholeSections, type ShowroomParts, VARIANT_IDS, homeSlugOf, repairOrder, type SectionKey, type ShowroomPartKey, withAdvancedPages, livePages } from "@/lib/site-advanced";
 import { variantName } from "@/lib/site-advanced-names";
 import { LayoutThumb } from "@/components/site-adv/layout-thumb";
 import { allowedByFit, fitOf, groupOfCard, tradeAllows } from "@/lib/site-advanced-archetypes";
@@ -42,6 +42,8 @@ import { type Scope } from "@/components/poster/edit-parts";
 import { AdvancedEntry } from "@/components/poster/advanced-entry";
 import { homeSections, sectionLabel, trustFacts, isEmptyBlock } from "@/lib/site-home";
 import { photoSlotTarget, textSlotTarget } from "@/lib/slot-target";
+import { HeaderPanel } from "@/components/poster/header-panel";
+import { chromeOf } from "@/components/site-adv/nav";
 import { draftAct, draftBarRows, draftsPatch } from "@/lib/site-drafts";
 import { BookingHours } from "@/components/poster/booking-hours";
 import { GoogleSync } from "@/components/poster/google-sync";
@@ -88,7 +90,7 @@ const RELATED_NAME: Record<string, Record<string, string>> = {
   hero: { photos: "Change banner photos" },
 };
 type Status = { hasCard: false } | { hasCard: true; cards: { id: string; username: string; name: string }[]; cardId: string; username: string; url: string; site: Card["site"] | null; pages: { slug: string; label: string; blocks: number }[]; images: { label: string; url: string }[]; defaults: { headline: string; sub: string; jobTitle: string }; card?: Card };
-type Tab = "look" | "hero" | "home" | "pages" | "text" | "buttons" | "website" | "photos" | "products" | "about" | "details" | "reviews" | "you" | "where" | "links" | "offer" | "domain" | "seo" | "trade";
+type Tab = "look" | "hero" | "home" | "pages" | "text" | "buttons" | "website" | "photos" | "products" | "about" | "details" | "reviews" | "you" | "where" | "links" | "offer" | "domain" | "seo" | "trade" | "header";
 type Group = "design" | "content" | "photos" | "contact" | "settings";
 /** Off: nothing in the editor goes live by itself any more — Save puts it on the website (owner, 24 Nov 2026). */
 const AUTO_SAVE = false as boolean;
@@ -99,6 +101,7 @@ const snapOf = (c: Card) => JSON.stringify({ site: c.site ? { ...c.site, photoKi
 /** The editor's names (final review, 24 Nov 2026 — https://claude.ai/artifact/HkXgzpjpzf9AgS5oP1bp8h): short, in English, one name per thing. */
 const LABEL: Record<string, [string, string]> = {
   hero: ["Home banner", "The big heading and banner photos at the top of your home page"],
+  header: ["Header & menu", "The strip on top: its design, logo, menu, dropdowns and button"],
   look: ["Colours & fonts", "Colour, font, background and corners"],
   text: ["All pages & text", "Every page's text; add, rename or remove a page"],
   photos: ["Photo library", "Banner photos and the photo gallery"],
@@ -171,7 +174,7 @@ const IB = "grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted hover
 const BOX = "space-y-2";
 const ROW = "flex items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2.5 shadow-[0_1px_2px_rgba(16,24,40,0.06),0_6px_16px_-8px_rgba(16,24,40,0.16)] transition hover:-translate-y-px hover:border-brand/40 hover:shadow-[0_2px_4px_rgba(16,24,40,0.08),0_12px_24px_-10px_rgba(16,24,40,0.22)]";
 const TAB_GROUP: Record<string, Group> = {
-  look: "design", hero: "content", home: "content", text: "content", products: "content", about: "content", details: "content", reviews: "content",
+  look: "design", header: "design", hero: "content", home: "content", text: "content", products: "content", about: "content", details: "content", reviews: "content",
   photos: "content", you: "contact", where: "contact", links: "contact", buttons: "contact", trade: "contact",
   offer: "settings", website: "settings", pages: "settings", seo: "settings", domain: "settings",
 };
@@ -473,12 +476,12 @@ export default function WebsiteEditPage() {
       const ws = !viewPageRef.current ? d.target.wsec ?? "" : "";
       const wsPart = ws ? (SHOWROOM_SECTION_LABELS as Record<string, [string, string, string] | undefined>)[ws]?.[2] : undefined;
       const p = wsPart ? { key: wsPart, blockId: wsPart === "text" ? storeBlockId(now.card, ws) || undefined : undefined } : partFor(now.card, d.target, true);
-      const key = p.key as Tab;
+      const key = (d.target.kind === "header" ? "header" : p.key) as Tab;
       if (now.embedDirty && !window.confirm(now.hi ? "बदलाव save नहीं हुआ। छोड़ दें?" : "Your change is not saved. Leave it?")) return;
       // A part of a Premium home page: its sheet (layout, words, photo) instead of going straight into one screen.
       const sec = d.target.sec ?? "", rows = homeRowsRef.current;
       // (only on the Home page: another page's "About" is not the Home page's part)
-      const row = viewPageRef.current ? undefined : (d.target.blockId ? rows.find((r) => r.blk === d.target!.blockId) : undefined) ?? (sec ? rows.find((r) => r.sec === sec && !r.blk) ?? rows.find((r) => r.sec === sec) : undefined);
+      const row = viewPageRef.current || key === "header" ? undefined : (d.target.blockId ? rows.find((r) => r.blk === d.target!.blockId) : undefined) ?? (sec ? rows.find((r) => r.sec === sec && !r.blk) ?? rows.find((r) => r.sec === sec) : undefined);
       if (row) {
         setEmbedDirty(false); setEmbedView(null); setOpen(false); pin.current = null;
         sheetFocus.current = rowFocus(row); setSheet({ id: row.id });
@@ -722,6 +725,8 @@ export default function WebsiteEditPage() {
     : style.palette && SITE_PALETTES.some((p) => p.key === style.palette) ? style.palette : "brand";
   /** A change to the Premium design itself (fonts, the top, corners): shown in the window at once, saved with Save like the rest. */
   const setAdv = (patch: Record<string, unknown>) => { if (!adv) return; focus({ top: true }); set({ advanced: { ...adv, ...patch } as NonNullable<Card["site"]>["advanced"] }); };
+  /** The Header panel's change (components/poster/header-panel.tsx): the window goes to the top, where the header is. */
+  const setHeader = (h: NonNullable<Card["site"]>["header"]) => { focus({ top: true }); set({ header: h }); };
   /** The Showroom's own parts: header, banner, models — each a few looks, drawn as a small sketch. Shown at once, saved with Save. */
   const setShowroomPart = (k: string, id: string) => {
     if (!adv) return; focus({ top: k === "header" || k === "hero" });
@@ -1270,6 +1275,7 @@ export default function WebsiteEditPage() {
   const RAW_GROUPS: { key: string; label: string; Icon: typeof Palette; tabs: TabDef[] }[] = [
     { key: "design", label: hi ? "डिज़ाइन" : "Design", Icon: Paintbrush, tabs: [
       { key: "look", label: hi ? "अक्षर और look" : "Letters & look", Icon: Palette, sub: hi ? "अक्षर, background, कोने — और पसंद की site का look" : "Letters, background, corners — and copy a look you like", scope: "site" },
+      { key: "header", label: "Header & menu", Icon: Menu, sub: "The strip on top: its design, logo, menu, dropdowns and button", scope: "site" },
       { key: "hero", label: hi ? "ऊपर का हिस्सा" : "Top of page", Icon: ImageIcon, sub: hi ? "बड़ी heading, banners और ऊपर की photo" : "The big heading, the banners and the top photo", scope: "site" },
     ] },
     { key: "content", label: hi ? "सामग्री" : "Content", Icon: Camera, tabs: [
@@ -1306,7 +1312,7 @@ export default function WebsiteEditPage() {
   const tabsOf = (...ks: Tab[]) => ks.map((k) => allTabs.find((t) => t.key === k)).filter((t): t is TabDef => !!t);
   const GROUPS: { key: Group; label: string; Icon: typeof Palette; tabs: TabDef[] }[] = [
     { key: "content", label: "Sections", Icon: ListOrdered, tabs: tabsOf("hero", "text", "products", "about", "details", "reviews", "photos", "home") },
-    { key: "design", label: "Design", Icon: Paintbrush, tabs: tabsOf("look") },
+    { key: "design", label: "Design", Icon: Paintbrush, tabs: tabsOf("look", "header") },
     { key: "contact", label: "Business info", Icon: Store, tabs: tabsOf("trade", "you", "where", "links", "buttons") },
     { key: "settings", label: "Settings", Icon: Settings, tabs: tabsOf("offer", "pages", "seo", "domain", "website") },
   ];
@@ -1722,6 +1728,7 @@ export default function WebsiteEditPage() {
             <button type="button" onClick={() => sheetGo(0)} className="text-[12px] font-semibold text-brand-ink hover:underline">Review one by one</button>
           </div>
           <div className={BOX}>
+            <EdRow Icon={Menu} title={LABEL.header[0]} sub={LABEL.header[1]} onClick={() => openPart("header")} />
             {homeRows.map((r, i) => (
               <EdRow key={r.id} Icon={ROW_ICON[r.ic ?? ""] ?? FileText} title={r.name} sub={r.kind && !r.name.toLowerCase().startsWith((r.kind.split(" · ")[0] ?? "").toLowerCase()) ? r.kind : r.kind?.includes(" · ") ? r.kind : undefined} onClick={() => sheetGo(i)}>
                 {r.blk
@@ -1772,6 +1779,7 @@ export default function WebsiteEditPage() {
           {/* The first-time two questions, reopened (lib/site-taste.ts): re-orders the designs offered on the choose screen; never changes the design on the website by itself. */}
           <EdRow Icon={MessageCircle} title={hi ? "Style और अंदाज़" : "Style & tone"} sub={hi ? "दो छोटे सवाल — आपकी पसंद के designs पहले दिखेंगे" : "Two quick questions — designs that suit you are shown first"} onClick={() => router.push("/poster/site/choose?all=1&taste=1")} />
           <EdRow Icon={Palette} title={LABEL.look[0]} sub={LABEL.look[1]} onClick={() => { openPart("look"); setLookMode("style"); }} />
+          <EdRow Icon={Menu} title={LABEL.header[0]} sub={LABEL.header[1]} onClick={() => openPart("header")} />
           {adv && (!storeDesign || partsDesign) && <EdRow Icon={LayoutTemplate} title="Section designs" sub={showroomDesign ? "The design of the header, the home banner and the models" : lookDesign ? `The design of the home banner and of “${DESIGN_PART_LABELS[lookDesign][Object.keys(lookParts)[1] ?? "hero"].name[0]}”` : "The design of the home banner and of each section"} onClick={() => { openPart("look"); setLookMode("sections"); }} />}
         </div>}
 
@@ -2076,6 +2084,22 @@ export default function WebsiteEditPage() {
           </div>
         </section>
       )}
+
+      {tab === "header" && (() => {
+        // The pages exactly as the website's menu lists them (site-adv/nav.tsx buildPages): live pages other than home, by CardPage.id.
+        const shown = adv ? withAdvancedPages(card) : card;
+        const homeSlug = homeSlugOf(shown);
+        const menuPages = livePages(shown).filter((p) => p.slug !== homeSlug).map((p) => ({ id: p.id, label: p.id === "adv-about" ? "About" : p.id === "adv-gallery" ? "Gallery" : p.label }));
+        const full = !!adv && !storeDesign && !partsDesign;
+        return (
+          <HeaderPanel hi={hi} header={site.header} onChange={setHeader} pages={menuPages} full={full}
+            autoLayout={full ? chromeOf(adv as unknown as Parameters<typeof chromeOf>[0]).header : undefined}
+            name={card.company ?? ""} onName={(v) => slotText("header.name", v)}
+            logoUrl={site.logoUrl || undefined} onLogo={(file) => upload(file, "logo")} onLogoClear={() => set({ logoUrl: "" })} logoNote={line("logo")}
+            lineText={card.notice?.text?.trim() || undefined} onLine={() => openPart("offer")}
+            hasWa={card.links.some((l) => l.type === "whatsapp" && !!l.value)} hasPhone={card.links.some((l) => l.type === "phone" && !!l.value)} />
+        );
+      })()}
 
       {tab === "pages" && (
         <section className="space-y-2 rounded-2xl border border-border bg-surface p-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.06),0_12px_28px_-10px_rgba(16,24,40,0.18)]">

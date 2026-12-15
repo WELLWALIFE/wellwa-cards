@@ -312,6 +312,8 @@ function PreviewInner() {
       document.head.appendChild(st);
     }
     const act = (id: string, a: "up" | "down" | "hide" | "show" | "look+" | "look-") => { try { window.parent.postMessage({ type: "preview-act", key, id, act: a }, window.location.origin); } catch { /* ignore */ } };
+    // The website's own header (the strip with the logo and the pages), not a page top that happens to be a <header>.
+    const siteHead = (el: HTMLElement) => el.tagName === "HEADER" && !!el.querySelector('nav, [data-slot^="header."]');
     const add = () => {
       const secs = Array.from(document.querySelectorAll<HTMLElement>("section, header, footer")).filter((el) => !el.parentElement?.closest("section") && el.offsetHeight > 120);
       secs.forEach((el, i) => {
@@ -347,7 +349,7 @@ function PreviewInner() {
           // A whole-page design's section by its own name (data-wsec: "campus-timings", "talk"): two of them can carry the same data-sec
           // ("Batch timings" and "Visit" are both "visit"), so the editor could not tell which one was tapped (owner, 14 Dec 2026).
           const ws = el.closest<HTMLElement>("[data-wsec]")?.dataset.wsec ?? "";
-          tellEdit(key, { ...(el.tagName === "FOOTER" ? { kind: "footer" } : isTop ? { kind: "hero" } : blk ? { kind: "block", blockId: blk } : { kind: "text", text: head }), ...(sec ? { sec } : {}), ...(ws && !isTop && el.tagName !== "FOOTER" ? { wsec: ws } : {}) });
+          tellEdit(key, { ...(el.tagName === "FOOTER" ? { kind: "footer" } : siteHead(el) ? { kind: "header" } : isTop ? { kind: "hero" } : blk ? { kind: "block", blockId: blk } : { kind: "text", text: head }), ...(sec ? { sec } : {}), ...(ws && !isTop && el.tagName !== "FOOTER" ? { wsec: ws } : {}) });
         });
         if (item) {
           mk("▲", "Move up / ऊपर", item.up ? () => act(item.id, "up") : null);
@@ -375,6 +377,17 @@ function PreviewInner() {
           plus.onclick = (e) => { e.preventDefault(); e.stopPropagation(); try { window.parent.postMessage({ type: "preview-add", key, after: blk || hk || el.dataset.sec || "" }, window.location.origin); } catch { /* ignore */ } };
           el.appendChild(plus);
         }
+      });
+      // The header is too short for the bar above (120px rule), so it carries one small button of its own, hung just under it: a tap
+      // opens the editor's Header panel — design, logo, menu, dropdowns, button, all in one place (owner, 15 Dec 2026).
+      document.querySelectorAll<HTMLElement>("header").forEach((el) => {
+        if (!el.offsetHeight || el.offsetHeight > 120 || el.parentElement?.closest("section") || !siteHead(el) || el.querySelector(":scope > [data-pv-chip]")) return;
+        if (getComputedStyle(el).position === "static") el.style.position = "relative";
+        const b = document.createElement("button");
+        b.type = "button"; b.dataset.pvChip = "1"; b.dataset.pvHead = "1"; b.textContent = "✏️ Header & menu"; b.title = "Edit the header and menu / Header और menu बदलें"; b.setAttribute("aria-label", b.title);
+        b.style.cssText = `${btn};position:absolute;left:12px;top:calc(100% + 6px);z-index:60;height:34px;font-size:13px;border-radius:10px;background:#12144a;box-shadow:0 6px 18px rgba(0,0,0,.3)`;
+        b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); tellEdit(key, { kind: "header" }); };
+        el.appendChild(b);
       });
       // Round 5: the website's pages in a strip at the foot of the window — a tap shows that page here (the editor follows).
       if (!document.getElementById("pv-pages") && card) {
