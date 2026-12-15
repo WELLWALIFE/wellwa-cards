@@ -5,7 +5,7 @@
  * (lib/site-banner.ts); the words, photo and slides stay in site.hero and are edited through the slots the editor page hands in.
  * A control a design cannot draw is not shown (bannerCan) — a line says why and what to pick instead. */
 import { useEffect, useState, type ReactNode } from "react";
-import { ChevronDown, HelpCircle, LoaderCircle, Monitor, RotateCcw, Smartphone, Trash2 } from "lucide-react";
+import { ChevronDown, HelpCircle, ListOrdered, LoaderCircle, Monitor, RotateCcw, Smartphone, Trash2 } from "lucide-react";
 import { BANNER_LIMITS, HEAD_LIMITS, bannerWarnings, cleanBanner, type BannerBtn, type BannerBtnKind, type BannerCan, type HeadKind, type PageHead, type SiteBanner } from "@/lib/site-banner";
 
 type Fact = { value: string; label: string };
@@ -401,8 +401,14 @@ function StepShell({ hi, steps, body, guideKey, startGuided, firstOpen, pageBar,
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="flex flex-wrap items-center gap-1 text-sm font-semibold">{title}
           <Help label={T("How this screen works", "यह screen कैसे चलती है")}>{T("Tap a row to open it. A change shows in the preview at once; press Save on top to put it on your website.", "कोई लाइन दबाकर खोलें। बदलाव preview में तुरंत दिखता है; website पर डालने के लिए ऊपर Save दबाएँ।")}</Help></p>
-        <div className="flex items-center gap-2">{view}<button type="button" className="text-[12px] font-semibold text-brand-ink hover:underline" onClick={() => { setAt(0); setGuided(true); }}>{T("Guide me step by step", "एक-एक करके पूछें")}</button></div>
+        {view}
       </div>
+      {/* The guide is a button one cannot miss (owner, 15 Dec 2026: "highlight kariye taaki saamne wala use dekhe aur us par jaaye"). */}
+      <button type="button" onClick={() => { setAt(0); setGuided(true); }} className="flex w-full items-center gap-3 rounded-xl border-2 border-brand bg-brand-soft px-3 py-2.5 text-left shadow-[0_6px_16px_-8px_rgba(79,70,229,0.55)] transition hover:brightness-[0.97]">
+        <span className="relative grid h-9 w-9 shrink-0 place-items-center rounded-full grad-brand text-white"><ListOrdered className="h-[18px] w-[18px]" /><span aria-hidden="true" className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 animate-ping rounded-full bg-brand" /><span aria-hidden="true" className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-brand" /></span>
+        <span className="min-w-0 flex-1"><span className="block text-[14px] font-bold text-brand-ink">{T("Guide me step by step", "मुझे एक-एक चरण में बताइए")}</span><span className="block text-[12px] text-ink">{T(`${steps.length} easy steps, one at a time — nothing is missed`, `${steps.length} आसान चरण, एक-एक करके — कुछ छूटता नहीं`)}</span></span>
+        <span className="shrink-0 rounded-lg grad-brand px-3 py-1.5 text-[12.5px] font-semibold text-white">{T("Start →", "शुरू करें →")}</span>
+      </button>
       {note && <p className={NOTE}>{note}</p>}
       {steps.map((s, i) => {
         const on = openK === s.k;
