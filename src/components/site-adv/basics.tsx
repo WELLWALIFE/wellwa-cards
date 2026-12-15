@@ -8,6 +8,7 @@ import { Icon } from "@/components/site-icons";
 import { LinkIcon, linkHref } from "@/components/link-icon";
 import { Pic } from "@/components/pic";
 import { Btn, H2, Head, Photo, Sec, Stars, type VariantProps, isShowcase } from "@/components/site-adv/shared";
+import { homeItems, itemButtonLabel } from "@/lib/site-catalog";
 import { LiveOpen } from "@/components/site-adv/motion";
 import { Seen } from "@/components/site-adv/abouts";
 import { Mono } from "@/components/site-adv/proof";
@@ -29,7 +30,7 @@ export function TrustStrip({ c, x }: VariantProps) {
 
 /* ---------- services: products or services as a grid ---------- */
 export function ServicesGrid({ c, x, index }: VariantProps) {
-  const o = c.offerings; if (!o) return null;
+  const o = c.offerings && homeItems(c.offerings); if (!o) return null;
   const products = o.kind === "products";
   const imgs = o.items.map((it) => it.images[0]).filter((u): u is string => !!u);
   return (
@@ -50,7 +51,7 @@ export function ServicesGrid({ c, x, index }: VariantProps) {
                 <div className="asv-foot">
                   {it.price && <p className="asv-price" data-slot={`item.${it.no}.price`}>{it.price}{it.mrp && <s>{it.mrp}</s>}</p>}
                   <div className="adv-btn-row">
-                    {x.wa && !isShowcase(x) && <a href={ask} target="_blank" rel="noreferrer" className="btn-link" onClick={() => x.track("product-ask")} data-slot="contact.whatsapp"><Icon name="whatsapp" /> {x.ui("Ask", "पूछें")}</a>}
+                    {x.wa && !isShowcase(x) && <a href={ask} target="_blank" rel="noreferrer" className="btn-link" onClick={() => x.track("product-ask")} data-slot="contact.whatsapp"><Icon name="whatsapp" /> {((b) => (b.own ? x.t(b.text) : b.text))(itemButtonLabel(x.card, undefined, x.ui("Ask", "पूछें")))}</a>}
                     {it.slug && x.goto && <a href={x.hrefFor(it.slug)} className="btn-link" onClick={(e) => { e.preventDefault(); x.goto!(it.slug!); }}>{x.ui("Details", "डिटेल")} <Icon name="arrow-right" /></a>}
                   </div>
                 </div>

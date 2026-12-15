@@ -154,6 +154,12 @@ export function BlockEditor({
                 </div>
                 <label className="ed-lab"><span>{lab("Short description")}</span><input className="ed-input" value={s.desc} placeholder="Short description"
                   onChange={(e) => { const items = block.items.slice(); items[i] = { ...s, desc: e.target.value }; onChange({ ...block, items }); }} /></label>
+                {/* A photo for this service (the Premium designs draw it on the service's tile); none = as before. */}
+                <div>
+                  <p className="text-[13px] font-medium mb-1 text-muted">{lab("Photo (optional)")}</p>
+                  <ImageUpload shape="cover" value={s.imageUrl}
+                    onChange={(url) => { const items = block.items.slice(); const { imageUrl: _old, ...rest } = s; void _old; items[i] = url ? { ...rest, imageUrl: url } : rest; onChange({ ...block, items }); }} />
+                </div>
               </div>
             ))}
             <button className="ed-add" onClick={() => onChange({ ...block, items: [...block.items, { name: "", desc: "" }] })}>

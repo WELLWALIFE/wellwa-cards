@@ -32,8 +32,9 @@ import { SETUP_SCREENS, screenNo } from "@/lib/setup-steps";
 import { goBack } from "@/lib/nav-back";
 
 
-type Product = { id: string; name: string; brand_id?: string | null; photo_url: string | null; benefits: string[]; offer: string; active: boolean; category?: string; price?: string; mrp?: string | null; brand?: string; photos?: ProductPhoto[]; facts_confirmed_at?: string | null };
-type Draft = { id?: string; name: string; photo_url: string | null; benefits: string; offer: string; category: string; price: string; mrp?: string; brand: string; photos: ProductPhoto[] };
+type Product = { id: string; name: string; brand_id?: string | null; photo_url: string | null; benefits: string[]; offer: string; active: boolean; category?: string; price?: string; mrp?: string | null; brand?: string; photos?: ProductPhoto[]; facts_confirmed_at?: string | null; cta_label?: string | null; variants?: string[] | null };
+type Draft = { id?: string; name: string; photo_url: string | null; benefits: string; offer: string; category: string; price: string; mrp?: string; brand: string; photos: ProductPhoto[];
+  /** The product's own button words and its colours / sizes, comma separated (migration 0114; the fields show only once it has run). */ cta_label?: string; variantText?: string };
 
 /** A detail (size, material…) is one benefit line written "Label: value" (no new column: the poster and the website both read the same lines). */
 const SPEC_RE = /^([^:\n]{1,24}):\s*(\S.{0,54})$/;
@@ -320,6 +321,8 @@ export default function ProductsPage() {
   const [savedN, setSavedN] = useState(0);
   useEmbedForm(draft ? JSON.stringify(draft) : null, () => void save(), savedN, err || priceErr);
 
+  // The button words / colours fields exist once migration 0114 has run: the list's rows then carry the columns.
+  const hasExtras = (list ?? []).some((p) => p.cta_label !== undefined);
   async function save(again = false) {
     if (!draft) return;
     // The editor's top Save can be pressed with the name still empty (the form's own Save is greyed out then): say it, save nothing.
@@ -334,6 +337,7 @@ export default function ProductsPage() {
     try {
       const r = await api<{ product?: Product; error?: string }>("/api/poster/products", { method: "POST", json: {
         ...draft, benefits: draft.benefits.split("\n"), ...(brandAdmin ? { for_brand: forBrand } : {}),
+        ...(draft.variantText !== undefined ? { variants: draft.variantText.split(/[,،\n]/).map((v) => v.trim()).filter(Boolean) } : {}),
       } });
       if (!r.ok) { setErr(replyText(r.status, (r.data as { code?: string }).code, r.data.error, "other", t.saveFail)); return; }
       // A new product saved with no picture: the note under the form offers the fix (never spends credits by itself).
@@ -722,6 +726,11 @@ export default function ProductsPage() {
                 {specRows.length < 6 && <button type="button" onClick={() => setSpecRows([...specRows, { label: "", value: "" }])} className="inline-flex items-center gap-1 rounded-lg border border-dashed border-border px-3 py-2 text-xs font-semibold"><Plus className="h-3.5 w-3.5" /> {C("Add a detail", "Detail जोड़ें")}</button>}
               </div>
               <input className={inp} placeholder={t.offerLabel} value={draft.offer} onChange={(e) => setDraft({ ...draft, offer: e.target.value })} />
+              {/* The button's own words and the colours / sizes: here with everything else about the product (shown once the list has the columns). */}
+              {hasExtras && <>
+                <input className={inp} maxLength={24} placeholder={en ? "Button words (optional) e.g. Book a demo" : "बटन के शब्द (ज़रूरी नहीं) जैसे: Demo book करें"} value={draft.cta_label ?? ""} onChange={(e) => setDraft({ ...draft, cta_label: e.target.value })} />
+                <input className={inp} placeholder={en ? "Colours / sizes (optional), with commas: Red, Blue, XL" : "रंग / size (ज़रूरी नहीं), comma से: लाल, नीला, XL"} value={draft.variantText ?? ""} onChange={(e) => setDraft({ ...draft, variantText: e.target.value })} />
+              </>}
               <input className={inp} list="product-cats" placeholder={en ? `Category (optional) e.g. ${categoryExampleFor(category).split(", ").slice(0, 3).join(", ")}` : `Category (optional) जैसे ${categoryExampleFor(category).split(", ").slice(0, 3).join(", ")}`} value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })} />
               <datalist id="product-cats">{[...new Set([...(list ?? []).map((p) => p.category), ...categoryExampleFor(category).split(", ")].filter(Boolean))].map((c) => <option key={c} value={c} />)}</datalist>
               {brandAdmin && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={forBrand} onChange={(e) => setForBrand(e.target.checked)} /> {en ? "For the whole team (company product)" : "पूरी team / सभी members के लिए (company product)"}</label>}
@@ -785,7 +794,7 @@ export default function ProductsPage() {
               <p className="text-xs text-muted truncate">{p.price ? <b className="text-ink">{rs(p.price)}</b> : null}{mrpShown(p.price, p.mrp) ? <> <s>{rs(p.mrp ?? "")}</s></> : null}{p.price && (p.brand || p.category) ? " · " : ""}{[p.brand, p.category].filter(Boolean).join(" · ")}</p>
             </div>
             {!setupMode && <button type="button" disabled={locked} onClick={() => setChecking(p)} className={`rounded-full border px-2 py-1 text-[11px] font-semibold disabled:opacity-60 ${p.facts_confirmed_at ? "border-good/40 bg-good/10 text-good" : "border-lead/50 bg-lead/10 text-lead"}`}>{p.facts_confirmed_at ? "✓ Product check" : "Product check"}</button>}
-            <button type="button" disabled={locked || working} onClick={() => { setForBrand(!!brandAdmin && p.brand_id === brandAdmin); setDraft({ id: p.id, name: p.name, photo_url: p.photo_url, benefits: (p.benefits ?? []).join("\n"), offer: p.offer ?? "", category: p.category ?? "", price: p.price ?? "", mrp: p.mrp ?? "", brand: p.brand ?? "", photos: p.photos?.length ? p.photos : p.photo_url ? [{ url: p.photo_url, view: "front", role: "identity" }] : [] }); }} className="p-2 text-muted text-xs disabled:opacity-50">{C("Edit", "बदलें")}</button>
+            <button type="button" disabled={locked || working} onClick={() => { setForBrand(!!brandAdmin && p.brand_id === brandAdmin); setDraft({ id: p.id, name: p.name, photo_url: p.photo_url, benefits: (p.benefits ?? []).join("\n"), offer: p.offer ?? "", category: p.category ?? "", price: p.price ?? "", mrp: p.mrp ?? "", brand: p.brand ?? "", photos: p.photos?.length ? p.photos : p.photo_url ? [{ url: p.photo_url, view: "front", role: "identity" }] : [], ...(p.cta_label !== undefined ? { cta_label: p.cta_label ?? "", variantText: (Array.isArray(p.variants) ? p.variants : []).join(", ") } : {}) }); }} className="p-2 text-muted text-xs disabled:opacity-50">{C("Edit", "बदलें")}</button>
             {/* One tap decides whether this product is on the card at all — the Shubhora plans and an old
                 range do not have to be deleted to be kept off it. */}
             <button type="button" onClick={() => toggle(p)} title={p.active === false ? (en ? "Show on my card" : "Card पर दिखाओ") : (en ? "Hide from my card" : "Card से हटाओ")}

@@ -4,10 +4,11 @@
 // advancedItems() (src/lib/site-advanced.ts), so a service has a page like a product has.
 import { useMemo, useState } from "react";
 import type { AdvItem } from "@/lib/site-advanced";
-import { catalogLabel, recipeFor } from "@/lib/site-recipes";
+import { catalogLabel, ctaLabel, recipeFor } from "@/lib/site-recipes";
 import { linkHref } from "@/components/link-icon";
 import { Icon } from "@/components/site-icons";
 import { Photo, Sec, type SiteContent, itemCtx } from "@/components/site-adv/shared";
+import { catalogLook, catalogOf } from "@/lib/site-catalog";
 import type { AdvCtxPlus, AdvPageEntry, Chrome } from "@/components/site-adv/nav";
 import { Crumbs } from "@/components/site-adv/nav";
 import { Cover, ItemCard, Masthead, SearchBox, ShareBtn, ZoomPhoto, askText, enquireLabel, cutFor, layoutFor, photosOf, priceOf } from "@/components/site-adv/page-parts";
@@ -52,7 +53,10 @@ export function CataloguePage({ c, spec, x, chrome, entry, items, bare = false }
     if (sort) list = [...list].sort((a, b) => ((priceOf(a.item).num ?? 1e12) - (priceOf(b.item).num ?? 1e12)) * (sort === "low" ? 1 : -1));
     return list;
   }, [main, q, pick, sort]);
-  const layout = layoutFor(spec, main);
+  // The owner's choices for this page (site.catalog): its look, and the search / sorting / category tools taken away.
+  const cs = catalogOf(x.card);
+  const layout = catalogLook(cs, layoutFor(spec, main), main.some((i) => photosOf(i.item).length > 0));
+  const tools = { search: main.length >= 6 && cs?.search !== "off", sort: priced >= 4 && cs?.sort !== "off", cats: cats.length >= 2 && cs?.cats !== "off" };
   const range = priceRange(main);
   const lead = main.map((i) => photosOf(i.item)[0]).find(Boolean) ?? c.hm.photo?.src ?? c.photos[0];
   const filtering = !!(q.trim() || pick);
@@ -62,13 +66,13 @@ export function CataloguePage({ c, spec, x, chrome, entry, items, bare = false }
       {!bare && <Masthead slug={entry.slug} x={x} chrome={chrome} name={c.name} kicker={x.t(c.trade)} title={x.t(entry.label)} image={lead}
         trail={[{ label: x.t(entry.label) }]}
         lede={x.hi ? `${main.length} ${word}${range ? ` · ${range}` : ""}` : `${main.length} ${word.toLowerCase()}${range ? ` · ${range}` : ""}`}
-        asideIsBtn aside={x.wa ? <a className="btn-primary" href={x.waHref()} target="_blank" rel="noreferrer" onClick={() => x.track("cat-enquire")}><Icon name="whatsapp" /> {enquireLabel(x, {}, x.card.seo?.categoryKey)}</a> : undefined} />}
+        asideIsBtn aside={x.wa ? <a className="btn-primary" href={x.waHref()} target="_blank" rel="noreferrer" onClick={() => x.track("cat-enquire")}><Icon name="whatsapp" /> {ctaLabel(recipeFor(x.card.seo?.categoryKey ?? "").cta, x.hi ? "hi" : "en")}</a> : undefined} />}
       <section className="cg" aria-label={x.t(entry.label)}>
         <div className="adv-wrap adv-wide">
-          {(main.length >= 6 || cats.length >= 2 || priced >= 4) && (
+          {(tools.search || tools.cats || tools.sort) && (
             <div className="cg-tools">
-              {main.length >= 6 && <SearchBox value={q} onChange={setQ} label={x.ui("Search", "खोजें")} placeholder={x.ui(`Search ${main.length} ${word.toLowerCase()}`, `${main.length} ${word} में खोजें`)} />}
-              {priced >= 4 && (
+              {tools.search && <SearchBox value={q} onChange={setQ} label={x.ui("Search", "खोजें")} placeholder={x.ui(`Search ${main.length} ${word.toLowerCase()}`, `${main.length} ${word} में खोजें`)} />}
+              {tools.sort && (
                 <label className="cg-sort"><span className="sr-only">{x.ui("Sort", "क्रम")}</span>
                   <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
                     <option value="">{x.ui("Featured", "खास पहले")}</option>
@@ -77,7 +81,7 @@ export function CataloguePage({ c, spec, x, chrome, entry, items, bare = false }
                   </select>
                 </label>
               )}
-              {cats.length >= 2 && (
+              {tools.cats && (
                 <div className="cg-chips" role="group" aria-label={x.ui("Categories", "श्रेणियाँ")}>
                   <button type="button" aria-pressed={!pick} onClick={() => setPick("")}>{x.ui("All", "सभी")} <small>{main.length}</small></button>
                   {cats.map(([k, n]) => <button key={k} type="button" aria-pressed={pick === k} onClick={() => setPick(pick === k ? "" : k)}>{x.t(k)} <small>{n}</small></button>)}

@@ -20,6 +20,7 @@ import { SITE_PALETTES, FONT_PAIRS, HERO_LAYOUTS, RADII, brandPalette, type Site
 import { DESIGN_PARTS, DESIGN_PART_LABELS, designKey, partLook } from "@/lib/design-parts";
 import { LookSketch } from "@/components/site-adv/look-sketch";
 import { orderHomeLike, refPlanOf, specFromRef } from "@/lib/site-reference";
+import { pageRole } from "@/lib/site-advanced";
 import { ADV_HERO_NAMES, isRefSeed, HEADING_FONTS, HERO_IDS, SHAPES, SHOWROOM_SECTION_LABELS, STORE_SECTIONS, showroomOrder, wholeSections, type ShowroomParts, VARIANT_IDS, homeSlugOf, repairOrder, type SectionKey, type ShowroomPartKey, withAdvancedPages, livePages } from "@/lib/site-advanced";
 import { variantName } from "@/lib/site-advanced-names";
 import { LayoutThumb } from "@/components/site-adv/layout-thumb";
@@ -1444,6 +1445,8 @@ export default function WebsiteEditPage() {
   const catServices = catBlocks.flatMap(({ b, page }) => (b.kind === "services" ? [{ id: b.id, title: (b.title ?? "").trim(), n: b.items.length, page }] : []));
   const catCount = { products: catBlocks.reduce((n, { b }) => n + (b.kind === "product" ? b.items.length : 0), 0), services: catServices.reduce((n, b) => n + b.n, 0) };
   const catTitle = textSlotTarget(card, "services.title");
+  /** The page that lists everything (the "full list page"): a shown page, not Home, holding the products or services. */
+  const catListPage = card.pages.find((p) => !p.hidden && !(card.site?.hidden ?? []).includes(p.slug) && p.slug !== homeSlugOf(card) && pageRole(card, p) === "catalogue");
   const showCatalog = () => {
     // The place already chosen (a tap on that section, or the part's own place) stays; only with none, the Home page's section.
     const sy = pin.current?.sync ?? partPlace("products") ?? { text: "", page: "home", sec: "services" };
@@ -1990,7 +1993,10 @@ export default function WebsiteEditPage() {
         <CatalogPanel hi={hi} word={tradeWord ? tradeWord.charAt(0).toUpperCase() + tradeWord.slice(1) : ""} products={catCount.products} services={catCount.services}
           phoneView={phoneView} onPhoneView={setPhoneView} unsaved={dirty} itemsDirty={embedDirty} onStep={showCatalog}
           // (the heading, label and line only where the home page draws them: a Premium design made of sections)
-          {...(canPages ? { heading: catTitle?.value, onHeading: (v: string) => slotText("services.title", v), catalog: site.catalog ?? null, onCatalog: (c: NonNullable<Card["site"]>["catalog"] | null) => { showCatalog(); set({ catalog: c ?? undefined }); }, autoKicker: catCount.products ? (hi ? "प्रोडक्ट" : "Products") : (hi ? "सेवाएँ" : "Services") } : {})}
+          premium={!!adv} sections={canPages} made={canPages && !partsDesign} hasListPage={!!catListPage}
+          onListPage={() => { if (catListPage) { pin.current = null; setSync({ text: "", page: catListPage.slug }); } }}
+          {...(canPages ? { heading: catTitle?.value, onHeading: (v: string) => slotText("services.title", v) } : {})}
+          {...(adv ? { catalog: site.catalog ?? null, onCatalog: (c: NonNullable<Card["site"]>["catalog"] | null) => { showCatalog(); set({ catalog: c ?? undefined }); }, autoKicker: catCount.products ? (hi ? "प्रोडक्ट" : "Products") : (hi ? "सेवाएँ" : "Services") } : {})}
           designSlot={canPages && adv && VARIANT_IDS.services.length > 1
             // eslint-disable-next-line react-hooks/refs -- the design chooser reads its refs on a tap, as in the section sheet
             ? <div><p className="mb-2 text-[12px] text-muted">{hi ? "कोई design दबाएँ — preview तुरंत बदलता है; रखने के लिए ऊपर Save दबाएँ।" : "Tap a design — the preview changes at once; press Save on top to keep it."}</p>{layoutPicker("services", (adv.sections as Record<string, string> | undefined)?.services ?? VARIANT_IDS.services[0], (id) => setAdvSection("services", id))}</div>

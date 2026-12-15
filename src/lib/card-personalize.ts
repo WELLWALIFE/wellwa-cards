@@ -269,12 +269,22 @@ export async function syncCardFromSetup(s: SetupApply) {
 }
 
 /** A product row as the Products page keeps it (the fields the live card shows). */
-export type ProductSync = { name: string; price?: string | null; mrp?: string | null; photo_url?: string | null; photos?: { url: string }[] | null; benefits?: unknown; offer?: string | null; active?: boolean; category?: string | null };
+export type ProductSync = { name: string; price?: string | null; mrp?: string | null; photo_url?: string | null; photos?: { url: string }[] | null; benefits?: unknown; offer?: string | null; active?: boolean; category?: string | null; cta_label?: string | null; variants?: unknown };
 
 /** The Products page's rows onto the live website (audit, 7 Oct 2026: a changed price or photo waited for "Write
  *  again"). Every product block on the card: an item whose product still exists takes its current price, MRP, photos
  *  and points; an item whose product was switched off or deleted goes; an active product on no block yet joins the
  *  first product block. Words the AI wrote (desc) stay. Nothing happens without a live card. */
+/** The product's own button words and the colours / sizes it comes in (Products screen, migration 0114): written onto the website's
+ *  item only when the product has them — an item whose product has none keeps what it had. A variant already on the item keeps its
+ *  colour, price and photo (set in the pages editor); only the list of names follows the product. */
+export function syncExtras(r: Pick<ProductSync, "cta_label" | "variants">, it: { variants?: { name: string }[] }): { ctaLabel?: string; variants?: { name: string }[] } {
+  const cta = (r.cta_label ?? "").trim().slice(0, 24);
+  const names = Array.isArray(r.variants) ? [...new Set((r.variants as unknown[]).map((x) => String(x ?? "").trim()).filter(Boolean))].slice(0, 8) : [];
+  const key = (n: string) => n.trim().toLowerCase();
+  return { ...(cta ? { ctaLabel: cta } : {}), ...(names.length ? { variants: names.map((n) => (it.variants ?? []).find((v) => key(v.name) === key(n)) ?? { name: n }) } : {}) };
+}
+
 export async function syncProductsToCard(rows: ProductSync[]) {
   const { fetchMyCardsStrict, publishCard } = await import("@/lib/cloud");
   let cards: Card[];
@@ -335,7 +345,7 @@ export async function syncProductsToCard(rows: ProductSync[]) {
         seen.add(key(it.name));
         const imgs = imagesOf(r);
         const benefits = Array.isArray(r.benefits) ? (r.benefits as unknown[]).map((x) => String(x ?? "").trim()).filter(Boolean).slice(0, 6) : it.features;
-        return [{ ...it, ...(price(r.price) ? { price: price(r.price) } : {}), ...(price(r.mrp) ? { mrp: price(r.mrp) } : {}), ...(imgs.length ? { images: imgs, imageUrl: imgs[0] } : {}), ...(r.offer?.trim() ? { badge: r.offer.trim().slice(0, 30) } : {}), features: benefits.length ? benefits : it.features }];
+        return [{ ...it, ...(price(r.price) ? { price: price(r.price) } : {}), ...(price(r.mrp) ? { mrp: price(r.mrp) } : {}), ...(imgs.length ? { images: imgs, imageUrl: imgs[0] } : {}), ...(r.offer?.trim() ? { badge: r.offer.trim().slice(0, 30) } : {}), ...syncExtras(r, it), features: benefits.length ? benefits : it.features }];
       });
     }
   }

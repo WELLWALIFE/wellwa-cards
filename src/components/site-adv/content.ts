@@ -33,7 +33,7 @@ export type SiteContent = {
   /** "UPI accepted", "Home delivery"... the owner's short facilities, emoji stripped. */
   highlights: string[];
   about?: { title: string; paras: string[]; image?: string };
-  offerings?: { kind: "products" | "services"; title: string; items: Offering[]; total: number; /** The owner's own small label and line for the section (site.catalog, lib/site-catalog.ts); unset = the website's own label, no line. */ kicker?: string; lede?: string };
+  offerings?: { kind: "products" | "services"; title: string; items: Offering[]; total: number; /** The owner's own small label and line for the section (site.catalog, lib/site-catalog.ts); unset = the website's own label, no line. */ kicker?: string; lede?: string; /** How many of `items` the home section draws (site.catalog.count, lib/site-catalog.ts homeItems); unset = all of them. */ home?: number };
   steps: { name: string; desc: string }[];
   gallery: { url: string; label: string }[];
   reviews: { items: TestimonialItem[]; avg: number; total: number };
@@ -84,7 +84,7 @@ export function buildContent(card: Card, lang: string): SiteContent {
   const services = once(serviceBlocks.filter((b) => !isSteps(b)).flatMap((b) => b.items).filter((s) => (s.name ?? "").trim()));
   const steps = serviceBlocks.filter(isSteps).flatMap((b) => b.items).filter((s) => (s.name ?? "").trim()).slice(0, 6).map((s) => ({ name: unstep(s.name), desc: (s.desc ?? "").trim() }));
   const cat = catalogOf(card);
-  const catHead = cat ? { ...(cat.kicker ? { kicker: cat.kicker } : {}), ...(cat.line ? { lede: cat.line } : {}) } : {};
+  const catHead = cat ? { ...(cat.kicker ? { kicker: cat.kicker } : {}), ...(cat.line ? { lede: cat.line } : {}), ...(cat.count ? { home: cat.count } : {}) } : {};
   const offerings: SiteContent["offerings"] = products.length
     ? { kind: "products", title: prodBlocks[0]?.title?.trim() || (hi ? "हमारे प्रोडक्ट" : "Our products"), items: products.slice(0, 9).map(toOffering), total: products.length, ...catHead }
     : services.length

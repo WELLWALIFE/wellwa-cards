@@ -23,6 +23,7 @@ import { isShubhoraCard } from "../../../../bridge/shubhora-kb.mjs";
 import { recentUpdates } from "@/lib/site-server";
 import { findProduct, isProductSlug, productPageOf } from "@/lib/product-page";
 import { searchListed } from "@/lib/seo-urls";
+import { shownCard } from "@/lib/site-catalog";
 import { activeAdvanced, advancedItemStubs, findAdvancedItem, homeSlugOf, withAdvancedPages } from "@/lib/site-advanced";
 import { publicCard, sitePending } from "@/lib/site-ready";
 import { restAsService } from "@/lib/poster-server";
@@ -96,7 +97,9 @@ const urlFor = (home: string, card: Card, page: CardPage | null) => (page && pag
 export async function cardMetadata(username: string, slug?: string | null): Promise<Metadata> {
   const card0 = await loadCard(username);
   // A Shubhora partner's title and description are the company's current words ("Website, Digital Card & AI"), as drawn on the page.
-  const card = card0 && isShubhoraSellerCard(card0) ? withoutFreeCard(card0, true) : card0;
+  // "Show prices: off" (site.catalog): the prices leave the card here, so the page's title, description and Google data carry none either.
+  const card1 = card0 && isShubhoraSellerCard(card0) ? withoutFreeCard(card0, true) : card0;
+  const card = card1 ? shownCard(card1) : card1;
   if (!card) {
     // A guessed link opens the one card it clearly means (also for the WhatsApp preview, which follows the redirect).
     const alt = await findCardByLooseLink(username);
@@ -200,7 +203,8 @@ export async function CardPageView({ username, slug, viewParam, googleShown }: {
   const withPage: Card = shPage ? { ...stored, pages: [...stored.pages, shPage] } : stored;
   const seller = isShubhoraSellerCard(stored);
   // The website check's safe fixes (lib/site-quality.ts): e.g. no map for an "All India" address. Drawing only, nothing saved changes.
-  const card: Card = withQuality(withoutFreeCard(seller ? withPage : withoutShubhoraLeaks(withPage), seller));
+  // ("Show prices: off", site.catalog: the prices leave the card here too, so the page's Google data carries none.)
+  const card: Card = shownCard(withQuality(withoutFreeCard(seller ? withPage : withoutShubhoraLeaks(withPage), seller)));
   // The V-Card's year ended more than 7 days ago with no renewal and no paid plan: "Card renew karein" instead of the
   // card, on every page and view of it (owner's call, 27 Sep 2026). Renewing brings everything back at once.
   // Everything the page needs from the database is asked at once (it used to be asked one after another — about 4 seconds a visit).

@@ -20,3 +20,52 @@ test("words are trimmed, spaces joined and capped; unknown fields are dropped", 
 test("read from the card", () => {
   assert.deepEqual(catalogOf({ site: { enabled: true, catalog: { kicker: "Menu" } } }), { kicker: "Menu" });
 });
+
+const { shownCard, itemButtonLabel, catalogLook, catalogCount, homeItems } = await jiti.import("./site-catalog.ts");
+const shop = (catalog) => ({ site: { enabled: true, ...(catalog ? { catalog } : {}) }, pages: [{ slug: "home", blocks: [
+  { id: "a", kind: "product", title: "T", items: [{ name: "Saree", price: "₹900", mrp: "₹1,200", badge: "New", features: [], specs: [], variants: [{ name: "Red", price: "₹950", color: "#f00" }] }] },
+  { id: "b", kind: "services", title: "S", items: [{ name: "Stitching", desc: "x" }] }] }] });
+
+test("only listed values: count, look, the off switches, the button words", () => {
+  assert.deepEqual(cleanCatalog({ price: "off", count: 6, look: "list", search: "off", sort: "off", cats: "off", btnLabel: "  Order   now " }),
+    { price: "off", count: 6, btnLabel: "Order now", search: "off", sort: "off", cats: "off", look: "list" });
+  assert.equal(cleanCatalog({ price: "on", count: 9, look: "fancy", search: true, sort: 1, cats: "no", btnLabel: "  " }), null);
+  assert.equal(cleanCatalog({ count: "6" }), null);
+  assert.equal(cleanCatalog({ btnLabel: "b".repeat(80) }).btnLabel.length, CATALOG_LIMITS.btnLabel);
+});
+test("how many on Home: 9 when nothing is set, as before", () => {
+  assert.equal(catalogCount(null), 9); assert.equal(catalogCount({}), 9); assert.equal(catalogCount({ count: 4 }), 4);
+});
+test("prices on: the very same card; prices off: no price or MRP on any product, the rest untouched", () => {
+  const a = shop(); assert.equal(shownCard(a), a);
+  const b = shop({ kicker: "x" }); assert.equal(shownCard(b), b);
+  const c = shop({ price: "off" }); const s = shownCard(c);
+  assert.deepEqual(s.pages[0].blocks[0].items[0], { name: "Saree", badge: "New", features: [], specs: [], variants: [{ name: "Red", color: "#f00" }] });
+  assert.equal(s.pages[0].blocks[1], c.pages[0].blocks[1]);
+  assert.equal(c.pages[0].blocks[0].items[0].price, "₹900");   // the stored card is never changed
+});
+test("button words: the item's own, then the owner's for all, then the website's own", () => {
+  assert.deepEqual(itemButtonLabel(shop(), undefined, "Ask"), { text: "Ask", own: false });
+  assert.deepEqual(itemButtonLabel(shop({ btnLabel: "Order now" }), "", "Ask"), { text: "Order now", own: true });
+  assert.deepEqual(itemButtonLabel(shop({ btnLabel: "Order now" }), "Book demo", "Ask"), { text: "Book demo", own: true });
+});
+test("the list page's look: the owner's pick, but a list without photos stays a plain list", () => {
+  assert.equal(catalogLook(null, "cards", true), "cards");
+  assert.equal(catalogLook({ look: "wide" }, "cards", true), "wide");
+  assert.equal(catalogLook({ look: "wide" }, "list", true), "wide");
+  assert.equal(catalogLook({ look: "wide" }, "list", false), "list");
+});
+test("the home section's items: all of them with no count, the first n with one", () => {
+  const o = { items: [1, 2, 3, 4, 5], total: 5 };
+  assert.equal(homeItems(o), o);
+  assert.deepEqual(homeItems({ ...o, home: 3 }).items, [1, 2, 3]);
+  const same = { ...o, home: 8 }; assert.equal(homeItems(same), same);
+});
+
+const { syncExtras } = await jiti.import("./card-personalize.ts");
+test("Products list → website item: button words and colours only when the product has them; a colour keeps what it had", () => {
+  assert.deepEqual(syncExtras({}, {}), {});
+  assert.deepEqual(syncExtras({ cta_label: "", variants: [] }, { variants: [{ name: "Red", color: "#f00" }] }), {});
+  assert.deepEqual(syncExtras({ cta_label: " Book a demo ", variants: ["red", "Blue", "red", ""] }, { variants: [{ name: "Red", color: "#f00" }] }),
+    { ctaLabel: "Book a demo", variants: [{ name: "Red", color: "#f00" }, { name: "Blue" }] });
+});

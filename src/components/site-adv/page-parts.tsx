@@ -13,6 +13,7 @@ import { Icon } from "@/components/site-icons";
 import { parsePrice } from "@/components/card-view";
 import { ctaLabel, recipeFor } from "@/lib/site-recipes";
 import { Photo, type SiteContent } from "@/components/site-adv/shared";
+import { itemButtonLabel } from "@/lib/site-catalog";
 import { CartAdd } from "@/components/site-adv/cart";
 import { CRUMBS_CSS, MENU_CSS, Crumbs, type AdvCtxPlus, type Chrome } from "@/components/site-adv/nav";
 import { linkHref } from "@/components/link-icon";
@@ -43,8 +44,9 @@ export function askText(x: AdvCtxPlus, c: SiteContent, name: string, price?: str
 /** "₹1,099 / kg" stays on one line ("/" glued to its unit); a longer price ("₹9,500 for 100 guests") may wrap at its spaces. */
 export const nbUnit = (s: string) => s.replace(/\s*\/\s*/g, "\u00a0/\u00a0");
 export function enquireLabel(x: AdvCtxPlus, it: { ctaLabel?: string }, cat: string | undefined): string {
-  const own = (it.ctaLabel ?? "").trim();
-  return own ? x.t(own) : ctaLabel(recipeFor(cat ?? "").cta, x.hi ? "hi" : "en");
+  // The item's own words, else the owner's for every item (site.catalog.btnLabel), else the trade's.
+  const b = itemButtonLabel(x.card, it.ctaLabel, ctaLabel(recipeFor(cat ?? "").cta, x.hi ? "hi" : "en"));
+  return b.own ? x.t(b.text) : b.text;
 }
 
 /* ================= masthead ================= */

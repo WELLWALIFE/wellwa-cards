@@ -16,6 +16,7 @@ import { Icon } from "@/components/site-icons";
 import { linkHref } from "@/components/link-icon";
 import { CartAdd } from "@/components/site-adv/cart";
 import { Head, Photo, Sec, splitUnit, type AdvCtx, type Offering, type SiteContent, type VariantProps, isShowcase } from "@/components/site-adv/shared";
+import { homeItems, itemButtonLabel } from "@/lib/site-catalog";
 
 type Off = NonNullable<SiteContent["offerings"]>;
 
@@ -72,7 +73,9 @@ function Ask({ it, c, x, kind = "ghost", icon = false, label, className = "" }: 
   const href = wa
     ? x.waHref(x.hi ? `नमस्ते ${c.name}, मुझे "${it.name}" के बारे में जानना है` : `Hi ${c.name}, I'd like to know about "${it.name}"`)
     : linkHref(x.phone!.type, x.phone!.value);
-  const text = label ?? (wa ? x.ui("Ask", "पूछें") : x.ui("Call", "कॉल करें"));
+  // The owner's own words for every item's button (site.catalog.btnLabel) come before the website's "Ask" / "Call".
+  const own = itemButtonLabel(x.card, undefined, "");
+  const text = own.own ? x.t(own.text) : label ?? (wa ? x.ui("Ask", "पूछें") : x.ui("Call", "कॉल करें"));
   const cls = icon ? "cz-iconbtn" : kind === "primary" ? "btn-primary cz-sm" : kind === "link" ? "btn-link" : "btn-ghost cz-sm";
   // Modules B: "+ Add" to the order beside the ask, when the owner switched the order cart on (cart.tsx; nothing otherwise).
   return (<><CartAdd x={x} name={it.name} price={it.price} round={icon} />
@@ -127,7 +130,7 @@ function More({ o, x }: { o: Off; x: AdvCtx }) {
 /* ================= feature-cards ================= */
 
 export function ServicesFeatureCards({ c, x, index }: VariantProps) {
-  const o = c.offerings; if (!o) return null;
+  const o = c.offerings && homeItems(c.offerings); if (!o) return null;
   // An odd count lets the first card lead across the full width and the rest pair up with no hole.
   const lead = o.items.length % 2 === 1;
   return (
@@ -166,7 +169,7 @@ export function ServicesFeatureCards({ c, x, index }: VariantProps) {
 /* ================= price-list ================= */
 
 export function ServicesPriceList({ c, x, index }: VariantProps) {
-  const o = c.offerings; if (!o) return null;
+  const o = c.offerings && homeItems(c.offerings); if (!o) return null;
   // One thumbnail column for the whole list as soon as any item has a photo (rows without one keep an empty slot, so the names line up).
   const thumbs = o.items.some((it) => it.images[0]);
   const part = o.total > o.items.length;
@@ -227,7 +230,7 @@ function spansFor(n: number): { cs: number; rs: number }[] {
 }
 
 export function ServicesMagazine({ c, x, index }: VariantProps) {
-  const o = c.offerings; if (!o) return null;
+  const o = c.offerings && homeItems(c.offerings); if (!o) return null;
   const spans = spansFor(o.items.length);
   return (
     <Sec k="services" tone={index % 2 ? "alt" : "paper"} wide>
@@ -328,7 +331,7 @@ function ScrollerInner({ c, x, o, index }: { c: SiteContent; x: AdvCtx; o: Off; 
   );
 }
 export function ServicesScroller(p: VariantProps) {
-  const o = p.c.offerings; if (!o) return null;
+  const o = p.c.offerings && homeItems(p.c.offerings); if (!o) return null;
   return <ScrollerInner c={p.c} x={p.x} o={o} index={p.index} />;
 }
 
@@ -444,14 +447,14 @@ function TabsInner({ c, x, o, index }: { c: SiteContent; x: AdvCtx; o: Off; inde
   );
 }
 export function ServicesCategoryTabs(p: VariantProps) {
-  const o = p.c.offerings; if (!o) return null;
+  const o = p.c.offerings && homeItems(p.c.offerings); if (!o) return null;
   return <TabsInner c={p.c} x={p.x} o={o} index={p.index} />;
 }
 
 /* ================= menu-leaders ================= */
 
 export function ServicesMenuLeaders({ c, x, index }: VariantProps) {
-  const o = c.offerings; if (!o) return null;
+  const o = c.offerings && homeItems(c.offerings); if (!o) return null;
   // Round thumbnails only when at least half the items have a photo (a menu with two pictures among ten reads as a mistake).
   const thumbs = o.items.filter((it) => it.images[0]).length * 2 >= o.items.length;
   return (
@@ -504,7 +507,7 @@ function pointsOf(desc?: string): { list: string[]; text?: string } {
 }
 
 export function ServicesTiers({ c, x, index }: VariantProps) {
-  const o = c.offerings; if (!o) return null;
+  const o = c.offerings && homeItems(c.offerings); if (!o) return null;
   // Only a tier the owner badged is lifted: the page never invents a "most popular".
   const feat = o.items.findIndex((it) => !!it.badge);
   return (
@@ -550,7 +553,7 @@ export function ServicesTiers({ c, x, index }: VariantProps) {
  *  of the row under the pointer floats up beside it; on a phone the photo is a small round thumbnail. Borrowed from the menu index
  *  of a cocktail bar's site (Wix "Caveau Nocturne", seen 16 Oct 2026): big type plus rows is the quickest catalogue to read. */
 export function ServicesIndexRows({ c, x, index }: VariantProps) {
-  const o = c.offerings; if (!o) return null;
+  const o = c.offerings && homeItems(c.offerings); if (!o) return null;
   return (
     <Sec k="services" tone={index % 2 ? "alt" : "paper"} wide>
       <div className="cmg-head">
@@ -596,7 +599,7 @@ export function ServicesIndexRows({ c, x, index }: VariantProps) {
  *  overlaps one side, then the other. On a phone the card sits under the photo, so nothing overlaps and nothing shifts. For things
  *  worth looking at (properties, furniture, vehicles, jewellery). Pattern from the Wix real-estate demo "Aria Blake". */
 export function ServicesListingRows({ c, x, index }: VariantProps) {
-  const o = c.offerings; if (!o) return null;
+  const o = c.offerings && homeItems(c.offerings); if (!o) return null;
   return (
     <Sec k="services" tone={index % 2 ? "alt" : "paper"} wide>
       <div className="cmg-head">
@@ -729,7 +732,7 @@ function ShopInner({ c, x, o, index }: { c: SiteContent; x: AdvCtx; o: Off; inde
   );
 }
 export function ServicesShopGrid(p: VariantProps) {
-  const o = p.c.offerings; if (!o) return null;
+  const o = p.c.offerings && homeItems(p.c.offerings); if (!o) return null;
   return <ShopInner c={p.c} x={p.x} o={o} index={p.index} />;
 }
 
@@ -780,7 +783,7 @@ function RateInner({ c, x, o, index }: { c: SiteContent; x: AdvCtx; o: Off; inde
   );
 }
 export function ServicesRateList(p: VariantProps) {
-  const o = p.c.offerings; if (!o) return null;
+  const o = p.c.offerings && homeItems(p.c.offerings); if (!o) return null;
   return <RateInner c={p.c} x={p.x} o={o} index={p.index} />;
 }
 
@@ -811,7 +814,7 @@ const storeCols = (n: number) => (n <= 5 ? n : n % 3 === 0 ? 3 : 4);
 
 /** lookbook: tall portrait photographs in a row (a sideways shelf on a phone), the name and price in small capitals under each. */
 export function ServicesLookbook({ c, x }: VariantProps) {
-  const o = c.offerings; if (!o) return null;
+  const o = c.offerings && homeItems(c.offerings); if (!o) return null;
   return (
     <Sec k="services" wide className="clb">
       {/* the owner's own small label and line (site.catalog): drawn only when set, so nothing stored = the heading alone, as before */}
@@ -827,7 +830,7 @@ export function ServicesLookbook({ c, x }: VariantProps) {
 }
 /** edit-tiles: large photographs with the name laid over the foot of each - the "shop by" tiles of a store's front page. */
 export function ServicesEditTiles({ c, x }: VariantProps) {
-  const o = c.offerings; if (!o) return null;
+  const o = c.offerings && homeItems(c.offerings); if (!o) return null;
   return (
     <Sec k="services" wide className="cet">
       {/* the owner's own small label and line (site.catalog): drawn only when set, so nothing stored = the heading alone, as before */}

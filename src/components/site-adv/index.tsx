@@ -36,6 +36,7 @@ import { FlowSections } from "@/components/site-adv/flow";
 import type { SiteUpdate } from "@/components/site-view";
 import { buildContent, sectionHasContent } from "@/components/site-adv/content";
 import { ADV_BASE_CSS, type SiteContent, type VariantProps, isShowcase } from "@/components/site-adv/shared";
+import { homeItems, shownCard } from "@/lib/site-catalog";
 import { VARIANT_CSS, variantComponent } from "@/components/site-adv/registry";
 import { AdvHeader, MobileBar, NAV_CSS, buildPages, chromeOf, useScrolled, type AdvCtxPlus } from "@/components/site-adv/nav";
 import { AdvPageBody, PAGES_CSS, catalogueOf, itemsOf, routeOf } from "@/components/site-adv/pages";
@@ -128,8 +129,10 @@ function useReveal(root: React.RefObject<HTMLDivElement | null>, deps: unknown[]
 
 const setDocTitle = (title: string) => { document.title = title; };
 
-export function AdvancedSite({ card, spec: rawSpec, qr, brand, shareUrl, free = false, linkBase, joinHandle, nudge = false, shubhora = null, initialLang, page, updates = [], goto, hrefFor }: AdvancedSiteProps) {
+export function AdvancedSite({ card: card0, spec: rawSpec, qr, brand, shareUrl, free = false, linkBase, joinHandle, nudge = false, shubhora = null, initialLang, page, updates = [], goto, hrefFor }: AdvancedSiteProps) {
   // The spec comes from the AI or the database: it is repaired here too, so a hand-edited row can never crash the page.
+  // "Show prices: off" (site.catalog, lib/site-catalog.ts): the prices are taken out of the card here, once, for every page drawn below.
+  const card = useMemo(() => shownCard(card0), [card0]);
   const spec = useMemo(() => validateSpec(rawSpec, card.username), [rawSpec, card.username]);
   const L = useCardLang(card.username);
   const setLang = L.setLang;
@@ -374,7 +377,7 @@ export function AdvancedSite({ card, spec: rawSpec, qr, brand, shareUrl, free = 
                 {card.jewelRate && <div className="mx-auto max-w-6xl px-5 pt-6 md:px-6"><TodayRate rate={card.jewelRate} accent={card.themeColor} hi={hi} /></div>}
                 {card.jewelCatalog && <div className="mx-auto max-w-6xl px-5 pt-6 md:px-6"><CatalogueStrip card={card} hi={hi} /></div>}
                 {has("trust") && slot("trust", 1)}
-                {homePage && <FlowSections card={card} page={homePage} c={c} spec={spec} x={x} chrome={chrome} lang={L.lang} hasContact={hasContact} slotWith={slotWith} items={items} home after={(k, cc) => (k === "services" && cc.offerings && cc.offerings.total > cc.offerings.items.length ? seeMore(k) : null)} start={2} />}
+                {homePage && <FlowSections card={card} page={homePage} c={c} spec={spec} x={x} chrome={chrome} lang={L.lang} hasContact={hasContact} slotWith={slotWith} items={items} home after={(k, cc) => (k === "services" && cc.offerings && cc.offerings.total > homeItems(cc.offerings).items.length ? seeMore(k) : null)} start={2} />}
                 {/* Drafted sections (Phase 7, docs/kit-grows.md): only on a card that carries them (site.drafts) — data drawn by the one generic
                     renderer (draft.tsx), each checked again as it is drawn. No card carries any until round 2 writes them. */}
                 {onPage.map(({ d, n }) => <DraftSection key={n} draft={d} n={n} c={c} x={x} />)}

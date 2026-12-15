@@ -60,6 +60,9 @@ export async function POST(request: Request) {
   if (has("price")) row.price = money(b.price);
   if (has("mrp")) row.mrp = money(b.mrp);
   if (has("brand")) row.brand = String(b.brand ?? "").trim().slice(0, 40);
+  // The product's own button words and the colours / sizes it comes in (migration 0114): only when sent.
+  if (has("cta_label")) row.cta_label = String(b.cta_label ?? "").replace(/\s+/g, " ").trim().slice(0, 24);
+  if (Array.isArray(b.variants)) row.variants = [...new Set(b.variants.map((x: unknown) => String(x ?? "").replace(/\s+/g, " ").trim().slice(0, 30)).filter(Boolean))].slice(0, 8);
   if (all) row.brand_id = null;
   if (has("for_brand")) {
     if (b.for_brand) {
@@ -81,6 +84,12 @@ export async function POST(request: Request) {
   if (!r.ok && r.status === 400 && /\b(price|mrp|brand)\b/i.test(r.text)) {
     const rest = { ...row };
     delete rest.price; delete rest.mrp; delete rest.brand;
+    if (Object.keys(rest).length) r = await send(rest);
+  }
+  // The same until migration 0114 has run: the button words and variants are left out, the rest is saved.
+  if (!r.ok && r.status === 400 && /\b(cta_label|variants)\b/i.test(r.text)) {
+    const rest = { ...row };
+    delete rest.cta_label; delete rest.variants;
     if (Object.keys(rest).length) r = await send(rest);
   }
   if (!r.ok) return NextResponse.json({ error: r.text.slice(0, 200) }, { status: 400 });
