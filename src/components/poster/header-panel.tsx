@@ -11,7 +11,7 @@
 // The rules live in lib/site-header.ts (menuDraft / menuOps); this file only draws them.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, CornerDownRight, Eye, EyeOff, HelpCircle, ListOrdered, Pencil, Plus, Trash2 } from "lucide-react";
-import { HEADER_LAYOUTS, HEADER_LIMITS, menuDraft, menuOps, type NewPageKind, type HeaderCtaKind, type HeaderLayout, type HeaderMenuItem, type SiteHeader } from "@/lib/site-header";
+import { HEADER_PICKER, HEADER_LIMITS, drawnLayout, menuDraft, menuOps, type NewPageKind, type HeaderCtaKind, type HeaderLayout, type HeaderMenuItem, type SiteHeader } from "@/lib/site-header";
 
 /** A page of the website as the panel lists it. `state`: why the website does not show it right now — "hidden" (switched off in
  *  "Pages shown"), "empty" (nothing written on it yet), "updates" (the daily-posters page: there once a poster is made). */
@@ -92,6 +92,29 @@ function Sketch({ id }: { id: HeaderLayout }) {
   const links = (n: number) => <span className="flex items-center gap-1">{Array.from({ length: n }, (_, k) => link(k))}</span>;
   const cta = <span className="h-2.5 w-5 shrink-0 rounded-full bg-brand" />;
   const burger = <span className="grid gap-[2px]"><i className="block h-[1.5px] w-3 bg-ink/70" /><i className="block h-[1.5px] w-3 bg-ink/70" /></span>;
+  // the four designs of 16 Dec 2026 each have a look of their own: a dark band, a pill over a photo, a big name, two buttons
+  if (id === "ink") return (
+    <span className="flex h-[38px] w-full items-center justify-between gap-1 overflow-hidden rounded-md border border-border bg-[#23233f] px-1.5" aria-hidden="true">
+      <span className="h-2.5 w-6 shrink-0 rounded-sm bg-white/90" />
+      <span className="flex items-center gap-1.5"><span className="flex items-center gap-1">{[0, 1, 2, 3].map((k) => <span key={k} className="h-1 w-3.5 rounded-full bg-white/55" />)}</span><span className="h-2.5 w-5 shrink-0 rounded-full bg-white" /></span>
+    </span>
+  );
+  if (id === "float") return (
+    <span className="block h-[38px] w-full overflow-hidden rounded-md border border-border bg-gradient-to-br from-[#c9a27a] to-[#6b7f8f] p-1.5" aria-hidden="true">
+      <span className="flex h-full items-center justify-between gap-1 rounded-full bg-white/80 px-1.5 shadow-sm">{logo}<span className="flex items-center gap-1.5">{links(3)}{cta}</span></span>
+    </span>
+  );
+  if (id === "name" || id === "split") return (
+    <span className="block w-full overflow-hidden rounded-md border border-border bg-white" aria-hidden="true">
+      <span className="grid h-6 grid-cols-[1fr_auto_1fr] items-center px-1.5"><span /><span className="h-3.5 w-12 rounded-sm bg-ink/85" /><span className="justify-self-end">{cta}</span></span>
+      <span className="flex h-3 items-center justify-center">{links(4)}</span>
+    </span>
+  );
+  if (id === "action") return (
+    <span className="flex h-[38px] w-full items-center justify-between gap-1 overflow-hidden rounded-md border border-border bg-white px-1.5" aria-hidden="true">
+      {logo}<span className="flex items-center gap-1">{links(3)}<span className="h-2.5 w-4 shrink-0 rounded-full border border-ink/50" /><span className="h-2.5 w-5 shrink-0 rounded-full bg-[#1a8f4c]" /></span>
+    </span>
+  );
   return (
     <span className="block w-full overflow-hidden rounded-md border border-border bg-white" aria-hidden="true">
       {id === "strip" && <span className="flex h-2 items-center justify-between bg-ink/80 px-1.5"><i className="block h-[2px] w-6 rounded-full bg-white/70" /><i className="block h-[2px] w-4 rounded-full bg-white/70" /></span>}
@@ -100,8 +123,6 @@ function Sketch({ id }: { id: HeaderLayout }) {
           <span className="grid h-5 grid-cols-[1fr_auto_1fr] items-center px-1.5"><span />{logo}<span className="justify-self-end">{cta}</span></span>
           <span className="flex h-3.5 items-center justify-center border-t border-border">{links(4)}</span>
         </>
-      ) : id === "split" ? (
-        <span className="grid h-7 grid-cols-[1fr_auto_1fr] items-center gap-1 px-1.5">{links(2)}{logo}<span className="flex items-center justify-end gap-1">{links(2)}{cta}</span></span>
       ) : id === "lean" ? (
         <span className="flex h-7 items-center justify-between px-1.5">{logo}<span className="flex items-center gap-1.5">{cta}{burger}</span></span>
       ) : (
@@ -120,6 +141,10 @@ export function HeaderPanel(p: HeaderPanelProps) {
     center: [T("Logo on top, pages below", "Logo ऊपर, pages नीचे"), T("Two rows, for a long menu (up to 9)", "दो लाइन, लंबे menu के लिए (9 तक)")],
     strip: [T("With a line for phone and address", "Phone और पते की पट्टी के साथ"), T("A thin dark line above the header", "Header के ऊपर पतली गहरी पट्टी")],
     lean: [T("Logo and button only", "सिर्फ़ logo और बटन"), T("Pages open from the menu button", "Pages menu बटन से खुलें")],
+    ink: [T("Dark band", "गहरी पट्टी"), T("Your brand's deep colour, white letters", "आपके brand का गहरा रंग, सफ़ेद अक्षर")],
+    float: [T("Floating pill", "तैरती गोल पट्टी"), T("A rounded bar with space around it", "चारों ओर जगह वाली गोल पट्टी")],
+    name: [T("Big name", "बड़ा नाम"), T("Your name large in the middle, pages below", "आपका नाम बीच में बड़ा, pages नीचे")],
+    action: [T("Call and WhatsApp", "Call और WhatsApp"), T("Two buttons at the right, on the phone too", "दाएँ दो बटन, phone पर भी")],
   };
   const steps = [
     ...(full ? [{ k: "design", name: T("Design", "Design"), sub: T("How the header looks", "Header कैसा दिखे") }] : []),
@@ -300,10 +325,10 @@ export function HeaderPanel(p: HeaderPanelProps) {
         </div>
         <p className="text-[12px] text-muted">{T("Tap a design. The website on the left changes at once.", "कोई design दबाएँ। बाईं तरफ़ website तुरंत बदलती है।")}</p>
         <div className="grid grid-cols-2 gap-2">
-          {/* "lean" is retired (drawn as bar): not offered, and a card that stored it shows "bar" as chosen */}
-          {HEADER_LAYOUTS.filter((id) => id !== "lean").map((id) => {
-            const on = (header?.layout === "lean" ? "bar" : header?.layout ?? "") === id;
-            const now = !header?.layout && p.autoLayout === id;
+          {/* "lean" and "split" are retired (drawn as bar / name): not offered, and a card that stored one shows what it is drawn as */}
+          {HEADER_PICKER.map((id) => {
+            const on = (header?.layout ? drawnLayout(header.layout) : "") === id;
+            const now = !header?.layout && !!p.autoLayout && drawnLayout(p.autoLayout) === id;
             return (
               <button key={id} type="button" aria-pressed={on} onClick={() => { put({ layout: id }); if (guided && at === 0 && !(id === "strip" && !p.stripText)) { stopTimer(); timer.current = setTimeout(() => { timer.current = null; setAt(1); }, 900); } }}
                 className={`grid gap-1.5 rounded-xl border p-2 text-left ${on ? "border-brand bg-brand-soft/50 ring-1 ring-brand" : "border-border hover:bg-brand-soft/30"}`}>
@@ -317,7 +342,8 @@ export function HeaderPanel(p: HeaderPanelProps) {
         {header?.layout === "strip" && (p.stripText
           ? <p className={NOTE}>{T("The line shows: ", "पट्टी में दिखेगा: ")}<b>{p.stripText}</b> <button type="button" className="font-semibold text-brand-ink underline" onClick={p.onNumbers}>{T("Change", "बदलें")}</button></p>
           : <p className={WARN}>{T("This line needs your phone number or address. You have not added them yet, so it is not shown.", "इस पट्टी के लिए phone number या पता चाहिए। अभी दोनों नहीं हैं, इसलिए पट्टी नहीं दिखेगी।")} <button type="button" className="font-semibold underline" onClick={p.onNumbers}>{T("Add them", "जोड़ें")}</button></p>)}
-        <p className="text-[11.5px] text-muted">{T("On a phone and tablet every design shows the logo and a menu button (the phone and address line shows there too). The difference shows on a computer.", "Phone और tablet पर हर design में logo और menu बटन दिखता है (phone-पते की पट्टी वहाँ भी दिखती है)। फ़र्क computer पर दिखता है।")}</p>
+        <p className="text-[11.5px] text-muted">{T("Each design has its own look on a phone too: the dark band and the pill stay, the big name sits in the middle, Call and WhatsApp show as round buttons.", "हर design phone पर भी अलग दिखता है: गहरी पट्टी और गोल पट्टी वैसी ही रहती हैं, बड़ा नाम बीच में, Call और WhatsApp गोल बटन बनकर दिखते हैं।")}</p>
+        {header?.layout === "action" && !p.hasWa && !p.hasPhone && <p className={WARN}>{T("This design shows Call and WhatsApp buttons, but your website has no phone or WhatsApp number yet. Until you add one, it shows the usual button.", "यह design Call और WhatsApp बटन दिखाता है, पर website पर अभी phone या WhatsApp नंबर नहीं है। नंबर जोड़ने तक आम बटन दिखेगा।")} <button type="button" className="font-semibold underline" onClick={p.onNumbers}>{T("Add them", "जोड़ें")}</button></p>}
         {header?.layout && <button type="button" className="text-[12px] font-semibold text-brand-ink hover:underline" onClick={() => put({ layout: undefined })}>{T("Use the design's own header again", "Design का अपना header वापस लगाएँ")}</button>}
       </div>
     ),

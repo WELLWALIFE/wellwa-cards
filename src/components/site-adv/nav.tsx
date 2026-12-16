@@ -11,7 +11,8 @@ import { hash32, livePages, pageRole, type AdvPageRole, type AdvancedSpec, homeS
 import type { AdvCtx } from "@/components/site-adv/shared";
 import { Icon } from "@/components/site-icons";
 import { linkHref } from "@/components/link-icon";
-import { fitMenu, headerOf, resolveMenu, type MenuNode, type SiteHeader } from "@/lib/site-header";
+import { drawnLayout, fitMenu, headerOf, resolveMenu, type MenuNode, type SiteHeader } from "@/lib/site-header";
+import { INDIC } from "@/components/site-adv/theme";
 
 /* ================= the list of pages ================= */
 
@@ -157,17 +158,20 @@ export function AdvHeader({ x, name, logo, scrolled, lang, chrome, onHome, start
   const hd = pages.header;
   // The mark's slot: the owner's logo picture (a Pic with a src) is header.logo; the name set as a wordmark is header.name.
   const hasPic = isValidElement<{ src?: string }>(logo) && !!logo.props.src;
-  // The owner's layout (editor → Header) or, with none chosen, the one the design picked for itself. "lean" is retired: drawn as bar.
-  const want = hd?.layout === "lean" ? "bar" : hd?.layout ?? chrome.header;
+  // The owner's layout (editor → Header) or, with none chosen, the one the design picked for itself. The retired ones are drawn as
+  // their stand-in: lean as bar, split as name (16 Dec 2026: with no logo picture split drew exactly like bar).
+  const layout = drawnLayout(hd?.layout ?? chrome.header);
+  /** The two-row designs: the name on the first row, the pages on the second. */
+  const tworow = layout === "center" || layout === "name";
   // "Home" is always the first link (owner, 20 Oct 2026): the logo alone was not read as the way back to the first page.
   const homeEntry = pages.list.find((e) => e.role === "home");
   // The lines after Home: the owner's lines (a dropdown is one line) or, with none stored, the pages in order. What does not fit
-  // goes under "More" instead of leaving the bar: 5 on one row (4 in Hindi, its words are wider), 9 on the second row of "center".
+  // goes under "More" instead of leaving the bar: 5 on one row (4 in Hindi, its words are wider), 8 on the second row of "center" and
+  // "name" (that row also wraps, so no page is ever cut off: 9 left Look_1..3 out of sight on a narrow computer, 16 Dec 2026), 4 beside
+  // the two buttons of "action" and in the shorter pill of "float".
   const more = x.ui("More", "और");
-  const nodes: MenuNode<AdvPageEntry>[] = fitMenu(pages.menu, want === "center" ? (x.hi ? 7 : 9) : (x.hi ? 4 : 5), more);
-  const nLines = (homeEntry ? 1 : 0) + nodes.length;
-  // split holds a logo picture and a short menu only; otherwise it is drawn as the bar.
-  const layout = want === "split" && (!hasPic || nLines > 5 || nLines < 2) ? "bar" : want;
+  const max = tworow ? (x.hi ? 6 : 8) : layout === "action" || layout === "float" ? (x.hi ? 3 : 4) : (x.hi ? 4 : 5);
+  const nodes: MenuNode<AdvPageEntry>[] = fitMenu(pages.menu, max, more);
   const place = () => placeMenu(menuRef.current, burger.current, headRef.current);
   const [dd, setDd] = useState("");
   /** The phone menu's page whose pages under it are shown (when the owner folds them). */
@@ -244,7 +248,6 @@ export function AdvHeader({ x, name, logo, scrolled, lang, chrome, onHome, start
   const items: ReactNode[] = [...(homeEntry ? [link(homeEntry)] : []), ...nodes.map(node)];
   // A one-page website has no menu to show: a lone "Home" link to the page already open says nothing.
   const showLinks = items.length > 1;
-  const half = Math.ceil(items.length / 2);
   // The button. The owner's choice (editor → Header) when there is one; with none: WhatsApp, else Call, as it always was. On a
   // computer it shows from the top of the page (16 Dec 2026: hidden on the home banner, the most useful action was missing there).
   const own0 = hd?.cta;
@@ -270,8 +273,27 @@ export function AdvHeader({ x, name, logo, scrolled, lang, chrome, onHome, start
   ) : null;
   const brandSlot = hasPic ? "header.logo" : "header.name";
   const brand = (
-    <a href={pages.list.find((e) => e.role === "home")?.href ?? "#"} className="nv-brand" data-slot={brandSlot} aria-label={`${name} — ${x.ui("home", "होम")}`} onClick={(e) => { e.preventDefault(); onHome(); }}>{logo}</a>
+    <a href={pages.list.find((e) => e.role === "home")?.href ?? "#"} className="nv-brand" data-slot={brandSlot} aria-label={`${name} — ${x.ui("home", "होम")}`} onClick={(e) => { e.preventDefault(); onHome(); }}>
+      {logo}
+      {/* "name" is the big name: with a logo picture the name still stands beside it */}
+      {layout === "name" && hasPic && <b className="nv-bigname" data-slot="header.name">{x.t(name)}</b>}
+    </a>
   );
+  // "action": a Call and a WhatsApp button at the right (only those the card has). The owner's own button (a page, Directions) keeps
+  // its place, with the WhatsApp (else Call) one beside it; "no button" is kept too. With neither number: the usual button.
+  const tel = x.phone ? linkHref(x.phone.type, x.phone.value) : "";
+  const callBtn = x.phone ? <a key="call" href={tel} className="nv-cta nv-act-call btn-ghost btn-sm" data-slot="contact.phone" onClick={() => x.track("nav-call")}><Icon name="phone" /> {ctaWords("call", "Call", "कॉल")}</a> : null;
+  const waBtn = x.wa ? <a key="wa" href={x.waHref()} target="_blank" rel="noreferrer" className="nv-cta nv-act-wa btn-primary btn-sm" data-slot="contact.whatsapp" onClick={() => x.track("nav-whatsapp")}><Icon name="whatsapp" /> {own?.kind === "whatsapp" && own.label ? x.t(own.label) : "WhatsApp"}</a> : null;
+  const buttons = layout !== "action" || own?.kind === "none" || (!callBtn && !waBtn) ? cta
+    : map || ctaPage ? <>{cta}{waBtn ?? callBtn}</> : <>{callBtn}{waBtn}</>;
+  // The phone's round buttons beside ☰: "action" has WhatsApp and Call, "name" one Call (else WhatsApp) at the right of the name.
+  const waIcon = x.wa ? <a key="wa" href={x.waHref()} target="_blank" rel="noreferrer" className="nv-pi nv-pi-wa" aria-label="WhatsApp" data-slot="contact.whatsapp" onClick={() => x.track("nav-whatsapp")}><Icon name="whatsapp" /></a> : null;
+  const callIcon = x.phone ? <a key="call" href={tel} className="nv-pi" aria-label={x.ui("Call", "कॉल करें")} data-slot="contact.phone" onClick={() => x.track("nav-call")}><Icon name="phone" /></a> : null;
+  const pact = layout === "action" && (waIcon || callIcon) ? <div className="nv-pact">{waIcon}{callIcon}</div>
+    : layout === "name" ? <div className="nv-pact">{callIcon ?? waIcon}</div> : null;
+  // The strip's line on a phone: the town only (a whole address does not fit beside the number).
+  const town = x.card.seo?.city?.trim() ?? "";
+  const city = town ? x.t(town) : "";
   return (
     <>
       {/* The address-and-phone line stands over the header, outside it: it scrolls away with the page (no height change, no flicker). */}
@@ -279,41 +301,31 @@ export function AdvHeader({ x, name, logo, scrolled, lang, chrome, onHome, start
         <div className="nv-strip">
           <div className="adv-wrap adv-wide">
             {/* an empty span keeps the phone at the right */}
-            {addressOf(x) ? <span data-slot="visit.address"><Icon name="pin" /> {addressOf(x)}</span> : <span />}
+            {addressOf(x) ? <span data-slot="visit.address"><Icon name="pin" /> <span className="nv-strip-full">{addressOf(x)}</span>{city && city !== addressOf(x) && <span className="nv-strip-city">{city}</span>}</span> : <span />}
             {x.phone && <a href={linkHref(x.phone.type, x.phone.value)} data-slot="contact.phone" onClick={() => x.track("strip-call")}><Icon name="phone" /> {x.phone.value}</a>}
           </div>
         </div>
       ) : null}
       <header ref={headRef} className="nv-head" data-style={layout} data-static={hd?.sticky === false ? "" : undefined} data-logo={hd?.logo} data-scrolled={scrolled ? "" : undefined} data-open={open ? "" : undefined}>
         <div className="adv-wrap adv-wide nv-row">
-          {layout === "split" ? (
-            <>
-              <nav className="nv-links nv-left" aria-label={x.ui("Pages", "पेज")}>{items.slice(0, half)}</nav>
-              {brand}
-              <div className="nv-right">
-                <nav className="nv-links nv-rightlinks" aria-label={x.ui("More pages", "और पेज")}>{items.slice(half)}</nav>
-                <div className="nv-lang" data-ui="">{lang}</div>
-                {start}
-                {cta}
-              </div>
-            </>
-          ) : layout === "center" ? (
+          {tworow ? (
             <>
               {brand}
-              <div className="nv-right"><div className="nv-lang" data-ui="">{lang}</div>{start}{cta}</div>
+              <div className="nv-right"><div className="nv-lang" data-ui="">{lang}</div>{start}{buttons}</div>
             </>
           ) : (
             <>
               {brand}
               {showLinks && <nav className="nv-links" aria-label={x.ui("Pages", "पेज")}>{items}</nav>}
-              <div className="nv-right"><div className="nv-lang" data-ui="">{lang}</div>{start}{cta}</div>
+              <div className="nv-right"><div className="nv-lang" data-ui="">{lang}</div>{start}{buttons}</div>
             </>
           )}
+          {pact}
           <button ref={burger} type="button" className="nv-burger" aria-expanded={open} aria-controls="nv-menu" aria-label={open ? x.ui("Close menu", "मेन्यू बंद करें") : x.ui("Menu", "मेन्यू")} onClick={() => { if (!open) place(); setOpen(!open); }}>
             <i /><i />
           </button>
         </div>
-        {layout === "center" && showLinks && <div className="adv-wrap adv-wide nv-row2"><nav className="nv-links" aria-label={x.ui("Pages", "पेज")}>{items}</nav></div>}
+        {tworow && showLinks && <div className="adv-wrap adv-wide nv-row2"><nav className="nv-links" aria-label={x.ui("Pages", "पेज")}>{items}</nav></div>}
         <ScrollProgress />
       </header>
       {/* The phone's menu: the whole screen, in the ink field, every page as a large numbered line. */}
@@ -578,11 +590,6 @@ export const NAV_CSS = `
 @media (min-width:1100px){
   .nv-links,.nv-right{display:flex}.nv-burger,.nv-menu{display:none}
   .nv-head[data-style=bar] .nv-links{margin-left:auto}.nv-head[data-style=bar] .nv-right{margin-left:var(--s3)}
-  .nv-head[data-style=split] .nv-row{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:var(--s6)}
-  .nv-head[data-style=split] .nv-left{justify-self:start}
-  .nv-head[data-style=split] .nv-brand{justify-self:center}
-  .nv-head[data-style=split] .nv-right{justify-self:end;margin-left:0}
-  .nv-head[data-style=split] .nv-brand .hero-wordmark{align-items:center;text-align:center}
 }
 @media (max-width:1099px){.nv-row{height:60px}.nv-head[data-scrolled] .nv-row{height:54px}.nv-brand img{height:34px}
   .nv-head[data-logo=s] .nv-brand img{height:28px}.nv-head[data-logo=l] .nv-brand img{height:44px;max-width:180px}}
@@ -617,13 +624,97 @@ export const NAV_CSS = `
 .nv-menu-tog[aria-expanded=true] i{transform:translateY(4px) rotate(-135deg)}
 @media (min-width:1100px){
   .nv-head[data-style=strip] .nv-links{margin-left:auto}.nv-head[data-style=strip] .nv-right{margin-left:var(--s3)}
+  .nv-head:is([data-style=ink],[data-style=float],[data-style=action]) .nv-links{margin-left:auto}.nv-head:is([data-style=ink],[data-style=float],[data-style=action]) .nv-right{margin-left:var(--s3)}
   .nv-head[data-style=center] .nv-row{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
   .nv-head[data-style=center] .nv-brand{grid-column:2;justify-self:center}
   .nv-head[data-style=center] .nv-brand .hero-wordmark{align-items:center;text-align:center}
   .nv-head[data-style=center] .nv-right{grid-column:3;justify-self:end;margin-left:0}
   .nv-head[data-style=center] .nv-row{height:64px}.nv-head[data-style=center][data-scrolled] .nv-row{height:54px}
-  .nv-head[data-style=center] .nv-row2{display:flex;justify-content:center;align-items:center;height:44px;border-top:1px solid var(--line)}
-  .nv-head[data-style=center][data-scrolled] .nv-row2{height:40px}
+  .nv-head[data-style=center] .nv-row2{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;min-height:44px;border-top:1px solid var(--line)}
+  .nv-head[data-style=center][data-scrolled] .nv-row2{min-height:40px}
+  .nv-head[data-style=center] .nv-row{height:76px}.nv-head[data-style=center][data-scrolled] .nv-row{height:58px}
+  .nv-head[data-style=center] .nv-brand{max-width:min(460px,40vw)}
+}
+/* center: the name at a proper display size (it was the 15px of the bar), smaller once scrolled */
+.nv-head[data-style=center] .nv-brand .hero-wordmark b{font-size:clamp(1.15rem,.95rem + .7vw,1.65rem);line-height:1.15}
+.nv-head[data-style=center][data-scrolled] .nv-brand .hero-wordmark b{font-size:clamp(1.05rem,.95rem + .4vw,1.3rem)}
+.nv-head:is([data-style=center],[data-style=name]) .nv-brand .hero-wordmark{align-items:center;text-align:center}
+@media (max-width:1099px){
+  /* center on a phone: the name in the middle, ☰ at the right */
+  .nv-head[data-style=center] .nv-row{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:var(--s3)}
+  .nv-head[data-style=center] .nv-brand{grid-column:2;justify-self:center;max-width:100%}
+  .nv-head[data-style=center] .nv-burger{grid-column:3;margin-left:0}
+}
+
+/* ---- name: the business name large in the display font, centred; pages on the row under it ---- */
+.nv-head[data-style=name] .nv-brand{gap:var(--s3)}
+.nv-head[data-style=name] .nv-brand .hero-wordmark b,.nv-bigname{display:block;font-family:var(--font-display);font-weight:var(--display-w);font-size:clamp(1.3rem,.9rem + 1.8vw,2.6rem);line-height:1.05;letter-spacing:var(--display-tr);overflow-wrap:anywhere}
+.nv-head[data-style=name][data-scrolled] .nv-brand .hero-wordmark b,.nv-head[data-style=name][data-scrolled] .nv-bigname{font-size:clamp(1.15rem,.95rem + .8vw,1.6rem)}
+.site${INDIC} .nv-head[data-style=name] :is(.hero-wordmark,.hero-wordmark b,.nv-bigname){letter-spacing:0;line-height:1.3}
+.nv-head[data-style=name] .nv-bigname{color:inherit}
+@media (min-width:1100px){
+  .nv-head[data-style=name] .nv-row{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);height:92px}
+  .nv-head[data-style=name][data-scrolled] .nv-row{height:62px}
+  .nv-head[data-style=name] .nv-brand{grid-column:2;justify-self:center;max-width:min(680px,52vw)}
+  .nv-head[data-style=name] .nv-right{grid-column:3;justify-self:end;margin-left:0}
+  .nv-head[data-style=name] .nv-row2{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;min-height:44px;padding-bottom:6px}
+  .nv-head[data-style=name][data-scrolled] .nv-row2{min-height:40px;padding-bottom:2px}
+}
+@media (max-width:1099px){
+  /* name on a phone: ☰ at the left, the name in the middle, a round Call button at the right */
+  .nv-head[data-style=name] .nv-row{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:var(--s3);height:66px}
+  .nv-head[data-style=name][data-scrolled] .nv-row{height:56px}
+  .nv-head[data-style=name] .nv-burger{grid-row:1;grid-column:1;margin-left:0}
+  .nv-head[data-style=name] .nv-brand{grid-row:1;grid-column:2;justify-self:center;max-width:100%;min-width:0}
+  .nv-head[data-style=name] .nv-pact{grid-row:1;grid-column:3;margin-left:0}
+  .nv-head[data-style=name] .nv-brand .hero-wordmark small{display:none}
+}
+
+/* ---- the phone's round buttons beside ☰ (name, action); a computer has its own buttons at the right ---- */
+.nv-pact{display:flex;align-items:center;gap:8px;margin-left:auto}
+.nv-pact+.nv-burger{margin-left:0}
+.nv-pi{display:grid;place-items:center;flex:none;width:44px;height:44px;border:1px solid var(--line);border-radius:50%;color:inherit;text-decoration:none}
+.nv-pi svg{width:19px;height:19px}
+.nv-pi.nv-pi-wa{border-color:transparent;background:color-mix(in srgb,var(--wa) 68%,#000);color:#fff}
+@media (min-width:1100px){.nv-pact{display:none}}
+
+/* ---- action: Call and WhatsApp side by side at the right; on a phone two round buttons beside ☰ ---- */
+.site .nv-head a:is(.nv-act-call,.nv-act-wa){min-height:40px;padding:0 var(--s4);font-size:14px;white-space:nowrap}
+.site .nv-head a.nv-act-wa{background:color-mix(in srgb,var(--wa) 68%,#000);color:#fff;box-shadow:none}
+.site .nv-head a.nv-act-wa:hover{background:color-mix(in srgb,var(--wa) 56%,#000);color:#fff}
+@media (max-width:1099px){
+  .nv-head[data-style=action] .nv-row{gap:var(--s3)}
+  .nv-head[data-style=action] .nv-brand{flex:0 1 auto;min-width:0;overflow:hidden}
+}
+
+/* ---- ink: a dark band in the website's own deep colour (the footer's), white letters; a light edge shows it over a dark banner ---- */
+.nv-head[data-style=ink]:not([data-open]){background:var(--hero-ink);background:oklch(.27 .085 var(--h,260));backdrop-filter:none;-webkit-backdrop-filter:none;color:#fff;box-shadow:inset 0 -1px 0 rgb(255 255 255/.16)}
+.nv-head[data-style=ink][data-scrolled]:not([data-open]){box-shadow:inset 0 -1px 0 rgb(255 255 255/.16),0 12px 30px -14px rgb(0 0 0/.55)}
+.nv-head[data-style=ink] .nv-links :is(.nv-link,.nv-dd-tog){color:rgb(255 255 255/.78)}
+.nv-head[data-style=ink] .nv-links :is(.nv-link:hover,.nv-link[aria-current=page],.nv-link[data-on],.nv-dd[data-open] .nv-link,.nv-dd[data-open] .nv-dd-tog){color:#fff}
+.nv-head[data-style=ink] .nv-link::after{background:var(--accent-ink,#fff)}
+.nv-head[data-style=ink] .hero-wordmark small{color:rgb(255 255 255/.7)}
+.nv-head[data-style=ink] .nv-burger{border-color:rgb(255 255 255/.3)}
+/* a dark logo picture would vanish on the band: it sits on a light pill */
+.nv-head[data-style=ink] .nv-brand img{background:#fff;padding:4px 8px;border-radius:8px;box-sizing:content-box}
+.site .nv-head[data-style=ink] .nv-cta.btn-primary{background:#fff;color:oklch(.27 .085 var(--h,260));box-shadow:none}
+.site .nv-head[data-style=ink] .nv-cta.btn-primary:hover{background:rgb(255 255 255/.88)}
+
+/* ---- float: a rounded pill with room around it, see-through (blurred) at the top, solid with a shadow once scrolled ---- */
+.nv-head[data-style=float]{padding-top:10px;pointer-events:none}
+.nv-head[data-style=float]:not([data-open]){background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none}
+.nv-head[data-style=float] .nv-row{pointer-events:auto;width:calc(100% - 24px);max-width:1360px;height:62px;padding-inline:clamp(14px,2.2vw,28px);border:1px solid color-mix(in srgb,var(--ink) 12%,transparent);border-radius:999px;background:color-mix(in srgb,var(--paper) 76%,transparent);backdrop-filter:saturate(1.5) blur(16px);-webkit-backdrop-filter:saturate(1.5) blur(16px);box-shadow:0 8px 28px -18px rgb(0 0 0/.4);transition:height .3s cubic-bezier(.2,.7,.2,1),background .3s,box-shadow .3s}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.nv-head[data-style=float] .nv-row{background:var(--paper)}}
+.nv-head[data-style=float][data-scrolled] .nv-row{height:54px;background:var(--paper);box-shadow:0 14px 34px -14px color-mix(in srgb,var(--ink) 50%,transparent)}
+.nv-head[data-style=float][data-open] .nv-row{background:transparent;border-color:transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+.nv-head[data-style=float] .nv-progress{display:none}
+@media (max-width:1099px){.nv-head[data-style=float]{padding-top:8px}.nv-head[data-style=float] .nv-row{width:calc(100% - 16px);height:56px;padding-inline:14px 6px}.nv-head[data-style=float][data-scrolled] .nv-row{height:52px}.nv-head[data-style=float] .nv-burger{border:0}}
+
+/* ---- strip on a phone: smaller, the town instead of the whole address ---- */
+.nv-strip .nv-strip-city{display:none}
+@media (max-width:1099px){
+  .nv-strip{font-size:12px}.nv-strip>div{min-height:32px}
+  .nv-strip .nv-strip-full:has(+.nv-strip-city){display:none}.nv-strip .nv-strip-city{display:inline}
 }
 .nv-progress{position:absolute;left:0;right:0;bottom:-1px;height:2px;pointer-events:none}
 .nv-progress i{display:block;height:100%;background:var(--accent);transform-origin:0 50%;transform:scaleX(var(--nv-p,0))}

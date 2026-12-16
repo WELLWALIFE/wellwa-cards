@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createJiti } from "jiti";
 const jiti = createJiti(import.meta.url, { alias: { "@": new URL("..", import.meta.url).pathname } });
-const { cleanHeader, resolveMenu, fitMenu, flatMenu, headerOf } = await jiti.import("./site-header.ts");
+const { cleanHeader, resolveMenu, fitMenu, flatMenu, headerOf, HEADER_LAYOUTS, HEADER_PICKER, drawnLayout } = await jiti.import("./site-header.ts");
 
 const pages = [{ id: "h", home: true }, { id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }];
 const ids = (nodes) => nodes.map((n) => (n.kind === "page" ? n.entry.id : `${n.label}[${n.items.map((c) => c.entry.id).join(",")}]`));
@@ -137,4 +137,18 @@ test("a page gone from the website: the panel keeps the pages under it where the
   const h = { menu: [{ page: "gone", items: [{ page: "b" }, { page: "c" }] }, { page: "a" }, { page: "d" }] };
   assert.deepEqual(shape(menuDraft(pages, h)), ["b", "c", "a", "d"]);
   assert.deepEqual(ids(resolveMenu(pages, h)), ["b", "c", "a", "d"]);
+});
+
+test("header layouts: old ids stay valid and keep their place, the four new ones are stored, unknown ones are not", () => {
+  assert.deepEqual(HEADER_LAYOUTS.slice(0, 5), ["bar", "split", "center", "strip", "lean"]);
+  for (const l of ["bar", "split", "center", "strip", "lean", "ink", "float", "name", "action"]) assert.equal(cleanHeader({ layout: l })?.layout, l);
+  assert.equal(cleanHeader({ layout: "wobble" }), null);
+});
+test("retired layouts are drawn as their stand-in; the picker offers neither", () => {
+  assert.equal(drawnLayout("split"), "name");
+  assert.equal(drawnLayout("lean"), "bar");
+  for (const l of ["bar", "center", "strip", "ink", "float", "name", "action"]) assert.equal(drawnLayout(l), l);
+  assert.ok(!HEADER_PICKER.includes("split") && !HEADER_PICKER.includes("lean"));
+  for (const l of HEADER_PICKER) assert.ok(HEADER_LAYOUTS.includes(l));
+  assert.equal(HEADER_PICKER.length, 7);
 });

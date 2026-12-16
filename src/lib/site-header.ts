@@ -14,9 +14,19 @@
 /** Header layouts of the standard Premium shell (site-adv/nav.tsx). Ids are stored on cards: add, never rename.
  *  bar = logo left, pages right · split = logo picture in the middle, up to 5 lines on both sides (else drawn as bar) ·
  *  center = logo on top, up to 9 lines under it (the long menu) · strip = a thin line with the address and phone over the bar
- *  (it scrolls away) · lean = retired 16 Dec 2026: drawn as bar, the id stays valid for cards that stored it. */
-export const HEADER_LAYOUTS = ["bar", "split", "center", "strip", "lean"] as const;
+ *  (it scrolls away) · lean = retired 16 Dec 2026: drawn as bar, the id stays valid for cards that stored it.
+ *  Added 16 Dec 2026 (owner: "jo header sahi hain rakho, baaki ke naye banao"): ink = a dark band in the brand's deep colour ·
+ *  float = a rounded pill with room around it, see-through until the page scrolls · name = the business name large in the middle,
+ *  pages on a row under it · action = logo and pages, with a Call and a WhatsApp button at the right.
+ *  split is retired the same day (with no logo picture it drew exactly like bar): drawn as name, the id stays valid. */
+export const HEADER_LAYOUTS = ["bar", "split", "center", "strip", "lean", "ink", "float", "name", "action"] as const;
 export type HeaderLayout = (typeof HEADER_LAYOUTS)[number];
+/** The layouts the editor offers, in its order (split and lean are retired: a card that stored one sees what it is drawn as). */
+export const HEADER_PICKER = ["bar", "strip", "center", "ink", "float", "name", "action"] as const satisfies readonly HeaderLayout[];
+/** The layout a stored one is drawn as: lean → bar, split → name, the rest as they are. */
+export function drawnLayout(l: HeaderLayout): HeaderLayout {
+  return l === "lean" ? "bar" : l === "split" ? "name" : l;
+}
 
 /** "map" = Directions: the business's Google Maps link, else a Maps search for its address. */
 export const HEADER_CTA_KINDS = ["whatsapp", "call", "page", "none", "map"] as const;
