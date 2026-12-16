@@ -9,6 +9,7 @@ import { isEmptyBlock } from "./site-home";
 import { slotDef } from "./site-slots";
 import { draftWordsTarget } from "./site-drafts";
 import { advancedItems } from "./site-advanced";
+import { headsOf, withHead } from "./site-heads";
 
 export type SlotTarget = {
   /** The words in the card now (what the owner is changing). */
@@ -82,6 +83,9 @@ export function textSlotTarget(card: Card, name: string, page?: string, blockId?
   if (!def || def.kind !== "text") return null;
 
   // The footer's line: the business's own tagline (with none, the footer shows the start of the About — typing here gives it one).
+  // The owner's own footer line (site.heads.footer.line) is the one drawn when set: typing on it writes there, not the tagline.
+  const ownFoot = headsOf(card)?.footer?.line;
+  if (name === "footer.lede" && ownFoot) return { value: ownFoot, write: (c, w) => ({ ...c, site: { ...(c.site ?? { enabled: true }), heads: withHead(headsOf(c), "footer", { line: Array.from(w.replace(/\s+/g, " ").trim()).slice(0, 160).join("") }) ?? undefined } as Card["site"] }) };
   if (name === "footer.lede") return { value: card.tagline ?? "", write: (c, w) => ({ ...c, tagline: Array.from(w.replace(/\s+/g, " ").trim()).slice(0, 160).join("") }) };
   // The About's opening line is the first sentence of the About itself: a tap there types the About.
   if (name === "about.lede") return textSlotTarget(card, "about.text", page, blockId, opts);

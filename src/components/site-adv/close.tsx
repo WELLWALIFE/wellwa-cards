@@ -17,7 +17,7 @@ import type { HoursRow, LinkType } from "@/lib/types";
 import type { SectionKey } from "@/lib/site-advanced";
 import type { AdvCtxPlus } from "@/components/site-adv/nav";
 import { sectionHasContent } from "@/components/site-adv/content";
-import { Btn, Head, Photo, Sec, sparePhoto, type AdvCtx, type SiteContent, type VariantProps } from "@/components/site-adv/shared";
+import { Btn, FootLine, Head, Own, Photo, Sec, sparePhoto, useSectionSet, type AdvCtx, type SiteContent, type VariantProps } from "@/components/site-adv/shared";
 import { SiteLegalLinks } from "@/components/site-legal-links";
 
 /* ================= small helpers shared by the four sections ================= */
@@ -176,7 +176,8 @@ const tone = (index: number) => (index % 2 ? "alt" : "paper") as "alt" | "paper"
 
 /** "Still have a question?" with the WhatsApp (else call) button: the way out of every FAQ variant. Nothing without a contact. */
 function Ask({ c, x, lead = true }: { c: SiteContent; x: AdvCtx; lead?: boolean }) {
-  if (!x.wa && !x.phone) return null;
+  const off = useSectionSet("faq")?.ask === "off";   // the owner switched this button off (site.heads.faq.ask)
+  if ((!x.wa && !x.phone) || off) return null;
   return (
     <div className="qa-ask">
       {lead && <p data-ui="">{x.ui("Still have a question?", "कोई और सवाल है?")}</p>}
@@ -618,11 +619,11 @@ export function CtaWideBand({ c, x }: VariantProps) {
     <section id="adv-cta" data-sec="cta" data-tone="paper" data-reveal className="adv-sec cx-wide">
       <div className="adv-wrap adv-wide cx-wide-in">
         <div className="cx-wide-head">
-          <p className="kicker" data-slot="cta.kicker">{x.ui("Get in touch", "संपर्क करें")}</p>
-          <h2 className="adv-display" data-slot="cta.title">{x.ui("Let's talk.", "बात करते हैं।")}</h2>
+          <p className="kicker" data-slot="cta.kicker"><Own part="cta" f="kicker">{x.ui("Get in touch", "संपर्क करें")}</Own></p>
+          <h2 className="adv-display" data-slot="cta.title"><Own part="cta" f="title">{x.ui("Let's talk.", "बात करते हैं।")}</Own></h2>
         </div>
         <div className="cx-wide-side">
-          <p className="adv-lede" data-slot="cta.lede">{ctaLede(x)}</p>
+          <p className="adv-lede" data-slot="cta.lede"><Own part="cta" f="line">{ctaLede(x)}</Own></p>
           <div className="adv-btn-row"><MainBtn c={c} x={x} where="cta" /><CallBtn x={x} kind="link" where="cta" /></div>
         </div>
         {rows.length > 0 && (
@@ -652,9 +653,9 @@ export function CtaFloatingCard({ c, x, spec }: VariantProps) {
       <div className="adv-wrap adv-wide">
         <div className="cx-fc" data-photo={photo ? "" : undefined}>
           <div className="cx-fc-body">
-            <p className="kicker" data-slot="cta.kicker">{x.ui("Say hello", "नमस्ते कहिए")}</p>
-            <h2 className="adv-h2" data-slot="cta.title">{x.ui("Ready when you are", "आप जब कहें, हम तैयार हैं")}</h2>
-            <p className="adv-lede" data-slot="cta.lede">{ctaLede(x)}</p>
+            <p className="kicker" data-slot="cta.kicker"><Own part="cta" f="kicker">{x.ui("Say hello", "नमस्ते कहिए")}</Own></p>
+            <h2 className="adv-h2" data-slot="cta.title"><Own part="cta" f="title">{x.ui("Ready when you are", "आप जब कहें, हम तैयार हैं")}</Own></h2>
+            <p className="adv-lede" data-slot="cta.lede"><Own part="cta" f="line">{ctaLede(x)}</Own></p>
             <div className="adv-btn-row"><MainBtn c={c} x={x} where="cta" /><CallBtn x={x} where="cta" /></div>
           </div>
           {photo && <div className="cx-fc-photo" aria-hidden="true"><Photo src={photo} sizes="(min-width: 900px) 36vw, 0px" slot="cta.photo" /></div>}
@@ -672,9 +673,9 @@ export function CtaSplitQr({ c, x, index }: VariantProps) {
     <Sec k="cta" tone={tone(index)} wide>
       <div className="cx-qr" data-qr={x.qr ? "" : undefined}>
         <div>
-          <p className="kicker" data-slot="cta.kicker">{x.ui("Keep us close", "हमें पास रखिए")}</p>
-          <h2 className="adv-h2 mt-3" data-slot="cta.title">{x.ui("Take us with you", "हमें अपने साथ ले जाइए")}</h2>
-          <p className="adv-lede" data-slot="cta.lede">{ctaLede(x)}</p>
+          <p className="kicker" data-slot="cta.kicker"><Own part="cta" f="kicker">{x.ui("Keep us close", "हमें पास रखिए")}</Own></p>
+          <h2 className="adv-h2 mt-3" data-slot="cta.title"><Own part="cta" f="title">{x.ui("Take us with you", "हमें अपने साथ ले जाइए")}</Own></h2>
+          <p className="adv-lede" data-slot="cta.lede"><Own part="cta" f="line">{ctaLede(x)}</Own></p>
           <div className="adv-btn-row cx-qr-btns"><MainBtn c={c} x={x} where="cta" /><CallBtn x={x} where="cta" /></div>
         </div>
         {x.qr && (
@@ -717,9 +718,9 @@ export function CtaRibbon({ c, x, index }: VariantProps) {
       {/* Always on paper: the footer under it is dark, and a dark closing block ran into it as one slab (owner, 20 Oct 2026). */}
       <Sec k="cta" tone="paper">
         <div className="cx-end">
-          <p className="kicker" data-slot="cta.kicker">{x.ui("Get in touch", "संपर्क करें")}</p>
-          <h2 className="adv-h2 mt-3" data-slot="cta.title">{x.ui("Talk to us today", "आज ही बात करें")}</h2>
-          <p className="adv-lede" data-slot="cta.lede">{ctaLede(x)}</p>
+          <p className="kicker" data-slot="cta.kicker"><Own part="cta" f="kicker">{x.ui("Get in touch", "संपर्क करें")}</Own></p>
+          <h2 className="adv-h2 mt-3" data-slot="cta.title"><Own part="cta" f="title">{x.ui("Talk to us today", "आज ही बात करें")}</Own></h2>
+          <p className="adv-lede" data-slot="cta.lede"><Own part="cta" f="line">{ctaLede(x)}</Own></p>
           <div className="adv-btn-row cx-end-btns"><MainBtn c={c} x={x} where="cta" /><CallBtn x={x} kind="link" where="cta" /></div>
         </div>
       </Sec>
@@ -892,7 +893,7 @@ export function FooterMega({ c, x, spec }: VariantProps) {
       <div className="adv-wrap adv-wide ft-mega">
         <div className="ft-brand">
           <FtLogo c={c} x={x} />
-          {m.blurb && <p className="ft-blurb" data-slot="footer.lede">{x.t(m.blurb)}</p>}
+          <FootLine className="ft-blurb" blurb={m.blurb ? x.t(m.blurb) : ""} />
           <FtSocial m={m} x={x} />
           {gstin(x) && <p className="ft-small mono">GSTIN {gstin(x)}</p>}
           {x.qr && (
@@ -964,7 +965,7 @@ export function FooterBigWordmark({ c, x, spec }: VariantProps) {
       <div className="adv-wrap adv-wide">
         <div className="ft-bw">
           <div className="ft-bw-lead">
-            {m.blurb && <p className="ft-blurb" data-slot="footer.lede">{x.t(m.blurb)}</p>}
+            <FootLine className="ft-blurb" blurb={m.blurb ? x.t(m.blurb) : ""} />
             <FtSocial m={m} x={x} />
           </div>
           <div><p className="kicker ft-h" data-ui="">{x.ui("Explore", "देखें")}</p><FtQuick m={m} x={x} /></div>
@@ -988,7 +989,7 @@ export function FooterLinkGrid({ c, x, spec }: VariantProps) {
       <div className="adv-wrap adv-wide ft-lg">
         <div className="ft-tile ft-t-brand">
           <FtLogo c={c} x={x} />
-          {m.blurb && <p className="ft-blurb" data-slot="footer.lede">{x.t(m.blurb)}</p>}
+          <FootLine className="ft-blurb" blurb={m.blurb ? x.t(m.blurb) : ""} />
           <FtSocial m={m} x={x} />
         </div>
         {/* The pages as one compact list (owner, 14 Nov 2026: each page was a big empty box of its own and the footer filled a screen). */}
@@ -1067,7 +1068,7 @@ export function FooterAtelier({ c, x, spec }: VariantProps) {
       <div className="adv-wrap adv-wide">
         <FitName text={name} className="at-wm" style={vars} />
         <div className="at-lead">
-          {m.blurb && <p className="ft-blurb at-blurb" data-slot="footer.lede">{x.t(m.blurb)}</p>}
+          <FootLine className="ft-blurb at-blurb" blurb={m.blurb ? x.t(m.blurb) : ""} />
           {act && <Btn href={act.href} {...(act.ext ? { external: true } : {})} data-kind={act.id} slot={`contact.${act.id}`} onClick={() => x.track(`footer-cta-${act.id}`)}><Icon name={act.icon} /> {act.label}</Btn>}
         </div>
         <div className="at-cols">
@@ -1107,7 +1108,7 @@ export function FooterHotline({ c, x, spec }: VariantProps) {
           </div>
           <div className="hl-side">
             <FtLogo c={c} x={x} />
-            {m.blurb && <p className="ft-blurb" data-slot="footer.lede">{x.t(m.blurb)}</p>}
+            <FootLine className="ft-blurb" blurb={m.blurb ? x.t(m.blurb) : ""} />
             {m.address && <address className="ft-addr hl-addr" data-slot="visit.address">{x.t(m.address)}</address>}
             <FtSocial m={m} x={x} />
           </div>

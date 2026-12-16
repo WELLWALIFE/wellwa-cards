@@ -26,3 +26,26 @@ test("one section changed in the editor: the others stay; an emptied section lea
   assert.equal(withHead(a, "faq", { title: "" }), null);
   assert.deepEqual(headsOf({ site: { enabled: true, heads: b } }), { faq: { title: "Questions" }, gallery: { kicker: "Photos" } });
 });
+
+const { galleryMax } = await jiti.import("./site-heads.ts");
+const { textSlotTarget } = await jiti.import("./slot-target.ts");
+test("typing on the footer line: the owner's own line when one is set, else the tagline as before", () => {
+  const a = { tagline: "Old tag", pages: [], site: { enabled: true } };
+  assert.equal(textSlotTarget(a, "footer.lede").write(a, "New tag").tagline, "New tag");
+  const b = { tagline: "Old tag", pages: [], site: { enabled: true, heads: { footer: { line: "Since 1990" } } } };
+  const t = textSlotTarget(b, "footer.lede"); assert.equal(t.value, "Since 1990");
+  const n = t.write(b, "Since  1991 "); assert.equal(n.site.heads.footer.line, "Since 1991"); assert.equal(n.tagline, "Old tag");
+});
+test("the closing strip, the footer's one line, and each section's own switch", () => {
+  assert.deepEqual(cleanHeads({ cta: { kicker: "Hello", title: "Call us", line: "Any time" }, footer: { kicker: "x", title: "y", line: " Since 1990 " } }),
+    { cta: { kicker: "Hello", title: "Call us", line: "Any time" }, footer: { line: "Since 1990" } });
+  assert.deepEqual(cleanHeads({ gallery: { count: 6 }, proof: { avg: "off" }, faq: { ask: "off" } }), { gallery: { count: 6 }, proof: { avg: "off" }, faq: { ask: "off" } });
+  // a switch on the wrong section, or a value not listed, is dropped
+  assert.equal(cleanHeads({ gallery: { count: 5, avg: "off" }, proof: { ask: "off", count: 6 }, faq: { avg: "off" }, visit: { ask: "off" } }), null);
+  assert.deepEqual(withHead({ faq: { ask: "off" } }, "faq", { ask: undefined }), null);
+});
+test("gallery: the owner's count only lowers the design's own limit", () => {
+  assert.equal(galleryMax({}, 18), 18);
+  assert.equal(galleryMax({ site: { enabled: true, heads: { gallery: { count: 6 } } } }, 18), 6);
+  assert.equal(galleryMax({ site: { enabled: true, heads: { gallery: { count: 12 } } } }, 9), 9);
+});

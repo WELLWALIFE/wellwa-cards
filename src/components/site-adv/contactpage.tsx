@@ -12,7 +12,7 @@ import type { CardBlock, CardPage } from "@/lib/types";
 import { Icon } from "@/components/site-icons";
 import { LinkIcon, linkHref } from "@/components/link-icon";
 import { AppointmentBlock } from "@/components/card-view";
-import { Btn, Head, Sec, type AdvCtx, type SiteContent, type VariantProps } from "@/components/site-adv/shared";
+import { Btn, Head, Own, Sec, type AdvCtx, type SiteContent, type VariantProps } from "@/components/site-adv/shared";
 import type { AdvCtxPlus, AdvPageEntry, Chrome } from "@/components/site-adv/nav";
 import { AdvForm, Masthead } from "@/components/site-adv/page-parts";
 import { MapArt, OpenPill, prettyPhone, SOCIAL_NAME, daysOf, socialHref, ctaLede, mainAction, useIst } from "@/components/site-adv/close";
@@ -271,9 +271,9 @@ export function CtaCallback({ c, x }: VariantProps) {
     <Sec k="cta" tone="ink" wide>
       <div className="cb">
         <div className="cb-words">
-          <p className="kicker" data-slot="cta.kicker">{x.ui("Get in touch", "संपर्क करें")}</p>
-          <h2 className="adv-display" data-slot="cta.title">{x.ui("Want a call back?", "कॉल बैक चाहिए?")}</h2>
-          <p className="adv-lede" data-slot="cta.lede">{ctaLede(x)}</p>
+          <p className="kicker" data-slot="cta.kicker"><Own part="cta" f="kicker">{x.ui("Get in touch", "संपर्क करें")}</Own></p>
+          <h2 className="adv-display" data-slot="cta.title"><Own part="cta" f="title">{x.ui("Want a call back?", "कॉल बैक चाहिए?")}</Own></h2>
+          <p className="adv-lede" data-slot="cta.lede"><Own part="cta" f="line">{ctaLede(x)}</Own></p>
           {act && (
             <div className="adv-btn-row">
               <Btn kind="ghost" href={act.href} {...(act.ext ? { external: true } : {})} data-kind={act.id} onClick={() => x.track(`cta-${act.id}`)} slot="cta.action"><Icon name={act.icon} /> {act.label}</Btn>

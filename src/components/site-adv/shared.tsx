@@ -26,6 +26,8 @@ export type AdvCtx = {
   hi: boolean;
   /** Translate a string the owner wrote (the card's own words) into the visitor's language. */
   t: (s: string) => string;
+  /** The owner's "how many photos at most" for the gallery section, on the Home page of a website (site.heads.gallery.count); unset = the design's own limit. */
+  galleryMax?: number;
   /** A fixed interface string in both languages: `ui("Call", "कॉल")`. Never for the owner's words. */
   ui: (en: string, hi: string) => string;
   /** A wa.me link opening with the business name and "I saw your website"; `text` replaces the opening line. */
@@ -98,10 +100,28 @@ export function Lede({ children, className = "", slot }: { children: ReactNode; 
 /** The owner's own heading words per section (site.heads, lib/site-heads.ts), already in the page's language: given by AdvancedSite
  *  to a website made of sections, read by Head below. None given (every other place a Head is drawn) = the design's own words. */
 export const HeadsCtx = createContext<SiteHeads | null>(null);
+/** The Home page is on screen: a section's own heading words are for Home only (an inner page keeps the design's). */
+export const HeadsHomeCtx = createContext(false);
+/** One line of a section that does not use Head (the closing strip, the footer): the owner's own words, else what the design wrote.
+ *  The footer is the same on every page; the closing strip's words are for Home. */
+export function Own({ part, f, children }: { part: "cta" | "footer"; f: "kicker" | "title" | "line"; children: ReactNode }) {
+  const h = useContext(HeadsCtx), home = useContext(HeadsHomeCtx);
+  const v = part === "footer" || home ? h?.[part]?.[f] : undefined;
+  return <>{v || children}</>;
+}
+/** The footer's line under the name: the owner's own (site.heads.footer.line), else the tagline / start of the About the footer
+ *  always drew; nothing when there is neither. */
+export function FootLine({ className, blurb }: { className: string; blurb: string }) {
+  const own = useContext(HeadsCtx)?.footer?.line;
+  return own || blurb ? <p className={className} data-slot="footer.lede">{own || blurb}</p> : null;
+}
+/** A section's own switch (the rating line off, the "ask us" button off): the same on every page of the website. */
+export function useSectionSet(part: "proof" | "faq") { return useContext(HeadsCtx)?.[part]; }
 export function Head({ eyebrow: eyebrow0, title: title0, lede: lede0, className = "", align, split = false, part }: { eyebrow?: ReactNode; title: ReactNode; lede?: ReactNode; className?: string; align?: "center"; split?: boolean;
   /** The section's part (site-slots.ts PARTS): its three lines become the slots <part>.kicker / .title / .lede. */
   part?: string }) {
-  const own = (useContext(HeadsCtx) as Record<string, { kicker?: string; title?: string; line?: string }> | null)?.[part ?? ""];
+  const heads = useContext(HeadsCtx) as Record<string, { kicker?: string; title?: string; line?: string }> | null, home = useContext(HeadsHomeCtx);
+  const own = home ? heads?.[part ?? ""] : undefined;
   const eyebrow = own?.kicker || eyebrow0, title = own?.title || title0, lede = own?.line || lede0;
   return <div className={`adv-head ${align === "center" ? "is-center" : ""} ${split && lede ? "is-split" : ""} ${className}`}><Eyebrow slot={part && `${part}.kicker`}>{eyebrow}</Eyebrow><H2 className={eyebrow ? "mt-3" : ""} slot={part && `${part}.title`}>{title}</H2><Lede slot={part && `${part}.lede`}>{lede}</Lede></div>;
 }

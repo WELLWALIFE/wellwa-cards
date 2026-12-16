@@ -25,7 +25,7 @@
 import { useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { CountUp } from "@/components/site-smart";
 import { Icon, iconFor, type IconName } from "@/components/site-icons";
-import { Btn, Eyebrow, H2, Head, Photo, Sec, Stars, type AdvCtx, type SiteContent, type VariantProps } from "@/components/site-adv/shared";
+import { Btn, Eyebrow, H2, Head, Photo, Sec, Stars, useSectionSet, type AdvCtx, type SiteContent, type VariantProps } from "@/components/site-adv/shared";
 import { PlayMark } from "@/components/card-view";
 import { portfolioPhotos } from "@/lib/module-portfolio";
 
@@ -58,7 +58,7 @@ export function framesOf(c: SiteContent, x: AdvCtx, max = 18): Frame[] {
     if (!f.url || seen.has(f.url)) continue;
     seen.add(f.url); out.push(f);
   }
-  return out.slice(0, max);
+  return out.slice(0, Math.min(max, x.galleryMax ?? max));   // the owner's "how many photos" on Home (site.heads.gallery.count) only lowers the limit
 }
 
 /** One photo as a button that opens the lightbox on `urls` at `i`. A caption (the owner's label) shows on hover / focus and
@@ -106,7 +106,8 @@ export const countLabel = (x: AdvCtx, n: number) => (x.hi ? `${n} रिव्�
 
 /** The average, five stars and the review count in one line (only when there are enough ratings to average). */
 export function AvgLine({ r, x }: { r: Reviews; x: AdvCtx }) {
-  if (r.rated < 3) return null;
+  const off = useSectionSet("proof")?.avg === "off";   // the owner switched the rating line off (site.heads.proof.avg)
+  if (r.rated < 3 || off) return null;
   return <p className="prf-avg" data-slot="proof.lede"><b>{r.avg.toFixed(1)}</b><Stars n={r.avg} size={16} /><span>{countLabel(x, r.total)}</span></p>;
 }
 /** A round monogram of the reviewer's name (nothing when the review has no name). */

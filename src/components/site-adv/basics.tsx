@@ -7,7 +7,7 @@ import { CountUp, Wordmark } from "@/components/site-smart";
 import { Icon } from "@/components/site-icons";
 import { LinkIcon, linkHref } from "@/components/link-icon";
 import { Pic } from "@/components/pic";
-import { Btn, H2, Head, Photo, Sec, Stars, type VariantProps, isShowcase } from "@/components/site-adv/shared";
+import { Btn, FootLine, H2, Head, Own, Photo, Sec, Stars, useSectionSet, type VariantProps, isShowcase } from "@/components/site-adv/shared";
 import { homeItems, itemButtonLabel } from "@/lib/site-catalog";
 import { LiveOpen } from "@/components/site-adv/motion";
 import { Seen } from "@/components/site-adv/abouts";
@@ -73,7 +73,9 @@ export function ServicesGrid({ c, x, index }: VariantProps) {
 }
 
 /* ---------- gallery: one large tile and a ring of small ones ---------- */
-export function GalleryMosaic({ c, x, index }: VariantProps) {
+export function GalleryMosaic({ c: c0, x, index }: VariantProps) {
+  // the owner's "how many photos" (site.heads.gallery.count) only lowers what is drawn
+  const c = { ...c0, gallery: c0.gallery.slice(0, Math.min(c0.gallery.length, x.galleryMax ?? c0.gallery.length)) };
   const urls = c.gallery.map((g) => g.url);
   // One big tile plus a ring that fills a four-column grid with no hole (5 or 9 photos); fewer than five, an even grid with no big tile.
   const n = c.gallery.length;
@@ -95,12 +97,13 @@ export function GalleryMosaic({ c, x, index }: VariantProps) {
 
 /* ---------- proof: up to three reviews as quote cards ---------- */
 export function ProofCards({ c, x, index }: VariantProps) {
+  const avgOff = useSectionSet("proof")?.avg === "off";
   const r = c.reviews;
   return (
     <Sec k="proof" tone={index % 2 ? "alt" : "paper"} wide>
       <div className="apr-head">
         <Head eyebrow={x.ui("Reviews", "रिव्यू")} title={x.ui("What customers say", "ग्राहक क्या कहते हैं")} part="proof" />
-        {r.total >= 3 && (
+        {r.total >= 3 && !avgOff && (
           <p className="apr-avg"><b>{r.avg.toFixed(1)}</b><Stars n={r.avg} size={16} /><span>{x.hi ? `${r.total} रिव्यू` : `${r.total} reviews`}</span></p>
         )}
       </div>
@@ -156,12 +159,13 @@ export function ProcessStackCards({ c, x, index }: VariantProps) {
 
 /* ---------- faq: questions that open ---------- */
 export function FaqAccordion({ c, x, index }: VariantProps) {
+  const askOff = useSectionSet("faq")?.ask === "off";
   return (
     <Sec k="faq" tone={index % 2 ? "alt" : "paper"} wide>
       <div className="afq">
         <div className="afq-side">
           <Head eyebrow="FAQ" title={x.ui("Questions, answered", "आपके सवाल, हमारे जवाब")} part="faq" />
-          {x.wa && <p className="afq-ask"><span data-ui="">{x.ui("Not here? Ask us directly.", "यहाँ नहीं मिला? सीधे पूछिए।")}</span><Btn kind="ghost" href={x.waHref()} external onClick={() => x.track("faq-ask")} slot="contact.whatsapp"><Icon name="whatsapp" /> {x.ui("Ask on WhatsApp", "WhatsApp पर पूछें")}</Btn></p>}
+          {x.wa && !askOff && <p className="afq-ask"><span data-ui="">{x.ui("Not here? Ask us directly.", "यहाँ नहीं मिला? सीधे पूछिए।")}</span><Btn kind="ghost" href={x.waHref()} external onClick={() => x.track("faq-ask")} slot="contact.whatsapp"><Icon name="whatsapp" /> {x.ui("Ask on WhatsApp", "WhatsApp पर पूछें")}</Btn></p>}
         </div>
         <div className="afq-list">
           {c.faq.map((f, i) => (
@@ -206,8 +210,8 @@ export function CtaBand({ c, x }: VariantProps) {
     <Sec k="cta" tone="paper" wide>
       <div className="acb">
         <div>
-          <H2 slot="cta.title">{x.ui("Talk to us today", "आज ही बात करें")}</H2>
-          <p className="adv-lede" data-slot="cta.lede">{x.t(x.card.tagline || x.ui("Usually replies within a few hours on WhatsApp.", "आमतौर पर कुछ घंटों में WhatsApp पर जवाब।"))}</p>
+          <H2 slot="cta.title"><Own part="cta" f="title">{x.ui("Talk to us today", "आज ही बात करें")}</Own></H2>
+          <p className="adv-lede" data-slot="cta.lede"><Own part="cta" f="line">{x.t(x.card.tagline || x.ui("Usually replies within a few hours on WhatsApp.", "आमतौर पर कुछ घंटों में WhatsApp पर जवाब।"))}</Own></p>
         </div>
         <div className="adv-btn-row">
           {x.wa && <Btn href={x.waHref()} external data-kind="whatsapp" onClick={() => x.track("cta-whatsapp")} slot="cta.action"><Icon name="whatsapp" /> {x.t(x.card.site?.hero?.ctaLabel || (c.hm.primary.kind === "whatsapp" ? c.hm.primary.label : x.ui("Chat on WhatsApp", "WhatsApp पर बात करें")))}</Btn>}
@@ -234,7 +238,7 @@ export function FooterColumns({ c, x }: VariantProps) {
       <div className="adv-wrap adv-wide aft-grid">
         <div>
           {c.hm.logo ? <Pic src={c.hm.logo} alt="" className="aft-logo" w={180} slot="header.logo" /> : <Wordmark name={x.t(c.name)} trade={x.t(c.trade)} lang={x.lang} className="aft-mark" />}
-          {blurb && <p className="aft-blurb" data-slot="footer.lede">{x.t(blurb)}</p>}
+          <FootLine className="aft-blurb" blurb={blurb ? x.t(blurb) : ""} />
           {card.gstin?.trim() && <p className="aft-small mono">GSTIN {card.gstin.trim()}</p>}
           <div className="aft-qr" data-ui="">
             {x.qr && <Pic src={x.qr} alt="QR code" className="aft-qrimg" w={80} />}

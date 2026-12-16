@@ -21,8 +21,8 @@ import { DESIGN_PARTS, DESIGN_PART_LABELS, designKey, partLook } from "@/lib/des
 import { LookSketch } from "@/components/site-adv/look-sketch";
 import { orderHomeLike, refPlanOf, specFromRef } from "@/lib/site-reference";
 import { pageRole } from "@/lib/site-advanced";
-import { isHeadPart, withHead } from "@/lib/site-heads";
-import { HeadFields } from "@/components/poster/head-fields";
+import { GALLERY_COUNTS, isOwnPart, withHead, type HeadSet } from "@/lib/site-heads";
+import { HEAD_CAP, HEAD_GROUP, HeadFields, headChip } from "@/components/poster/head-fields";
 import { ADV_HERO_NAMES, isRefSeed, HEADING_FONTS, HERO_IDS, SHAPES, SHOWROOM_SECTION_LABELS, STORE_SECTIONS, showroomOrder, wholeSections, type ShowroomParts, VARIANT_IDS, homeSlugOf, repairOrder, type SectionKey, type ShowroomPartKey, withAdvancedPages, livePages } from "@/lib/site-advanced";
 import { variantName } from "@/lib/site-advanced-names";
 import { LayoutThumb } from "@/components/site-adv/layout-thumb";
@@ -1742,7 +1742,24 @@ export default function WebsiteEditPage() {
               {ph && ph !== w.key && <button type="button" onClick={() => sheetOpen(ph)} className={BIG}><Camera className="h-4 w-4" /> Change photo</button>}
             </div>
             {/* The section's own heading words (site.heads): where the shared heading draws them — a website made of sections. */}
-            {canPages && isHeadPart(sec) && <HeadFields hi={hi} value={site.heads?.[sec]} onChange={(patch) => set({ heads: withHead(site.heads, sec, patch) ?? undefined })} />}
+            {canPages && isOwnPart(sec) && (() => {
+              const hs = site.heads?.[sec]; const put = (patch: HeadSet) => set({ heads: withHead(site.heads, sec, patch) ?? undefined });
+              const two = (name: string, on: boolean, flip: (on: boolean) => void) => (
+                <div className={HEAD_GROUP}><p className={HEAD_CAP}>{name}</p><div className="mt-2 grid grid-cols-2 gap-2">
+                  <button type="button" aria-pressed={on} onClick={() => flip(true)} className={headChip(on)}>{hi ? "दिखाएँ" : "Show"}</button>
+                  <button type="button" aria-pressed={!on} onClick={() => flip(false)} className={headChip(!on)}>{hi ? "छिपाएँ" : "Hide"}</button>
+                </div></div>);
+              const extra = sec === "gallery" ? (
+                <div className={HEAD_GROUP}><p className={HEAD_CAP}>{hi ? "ज़्यादा से ज़्यादा कितनी photos" : "How many photos at most"}</p><div className="mt-2 grid grid-cols-5 gap-2">
+                  {GALLERY_COUNTS.map((n) => <button key={n} type="button" aria-pressed={hs?.count === n} onClick={() => put({ count: n })} className={headChip(hs?.count === n)}>{n}</button>)}
+                  <button type="button" aria-pressed={!hs?.count} onClick={() => put({ count: undefined })} className={headChip(!hs?.count)}>{hi ? "अपने आप" : "Auto"}</button>
+                </div><p className="mt-1 text-[11.5px] text-muted">{hi ? "Design अपनी बनावट के हिसाब से इससे कम भी दिखा सकता है।" : "A design may draw fewer than this to keep its shape."}</p></div>)
+                : sec === "proof" ? two(hi ? "Rating की line (4.8 ★ · 120 reviews)" : "The rating line (4.8 ★ · 120 reviews)", hs?.avg !== "off", (on) => put({ avg: on ? undefined : "off" }))
+                : sec === "faq" ? two(hi ? "“कोई और सवाल है?” का बटन" : "The “Still have a question?” button", hs?.ask !== "off", (on) => put({ ask: on ? undefined : "off" })) : null;
+              return sec === "footer"
+                ? <HeadFields hi={hi} value={hs} onChange={put} lineOnly lineName={hi ? "Footer की line (नाम के नीचे)" : "The footer's line (under your name)"} note={hi ? "खाली = आपकी tagline, जैसा अभी है। हर page के footer में यही दिखती है।" : "Empty = your tagline (or the start of your About), as now. It shows in the footer of every page. The smallest footer design has no line."} />
+                : <HeadFields hi={hi} value={hs} onChange={put} extra={extra} />;
+            })()}
             {/* The About's heading and photo are in its own text (the About screen has the story only). */}
             {sec === "about" && bk?.kind === "about" && w.key !== "text" && <button type="button" onClick={() => sheetOpen("text", bk.id)} className={BIG + " w-full"}><Camera className="h-4 w-4" /> {hi ? "Heading और photo बदलें" : "Change heading & photo"}</button>}
             {isHero && <BannerKeep hi={hi} card={card} onKeep={keepBanner} onReplace={replaceBanner} replacing={busy === "hero"} onPhotos={() => sheetOpen("photos")} />}
