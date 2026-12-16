@@ -10,7 +10,7 @@ import { useEffect, useMemo, useState } from "react";
 import { LoaderCircle, Plus, Sparkles } from "lucide-react";
 import { api } from "@/lib/poster-client";
 import { buildContent } from "@/components/site-adv/content";
-import { RECIPE_LIMITS, type SiteDraft } from "@/lib/kit-recipe";
+import { RECIPE_LIMITS, type DraftAt, type SiteDraft } from "@/lib/kit-recipe";
 import { addDraft, addProblem, cleanNeed, dropDraft, fitsContent } from "@/lib/site-drafts";
 import { askKitDraft, exampleItems, fetchKitSections, kitDraftOn, offerable, type ApiLike, type KitItem } from "@/lib/kit-sections-client";
 import type { Card } from "@/lib/types";
@@ -21,7 +21,13 @@ const KIN: Record<string, [string, string]> = {
   process: ["How it works", "काम का तरीका"], faq: ["Questions", "सवाल"], visit: ["Visit", "पता और समय"], cta: ["Contact", "संपर्क"],
 };
 
-export function KitSections({ card, cardId, hi, onDrafts }: { card: Card; cardId: string; hi: boolean; onDrafts: (next: SiteDraft[]) => void }) {
+export function KitSections({ card, cardId, hi, onDrafts, at, pageName = "", afterName = "", role = "home" }: {
+  card: Card; cardId: string; hi: boolean; onDrafts: (next: SiteDraft[]) => void;
+  /** The page the Add section was opened on (its slug) and the section the "+" was under: what is added here stands there (16 Dec 2026). */
+  at?: DraftAt;
+  /** That page's name ("" = the home page), the name of the section it follows ("" = none: above the closing strip), the page's role. */
+  pageName?: string; afterName?: string; role?: string;
+}) {
   const [items, setItems] = useState<KitItem[]>([]);
   const [aiOn, setAiOn] = useState(false);
   const [need, setNeed] = useState("");
@@ -48,28 +54,31 @@ export function KitSections({ card, cardId, hi, onDrafts }: { card: Card; cardId
   const t = (en: string, h: string) => (hi ? h : en);
   const nameOf = (n: { en: string; hi?: string }) => (hi && n.hi) || n.en;
   const fullText = t("A page carries three of these at most — take one off the page first (👁 on it).", "एक पेज पर ऐसे तीन ही हिस्से रहते हैं — पहले एक हटाएँ (उस पर 👁)।");
+  // Where it is now, in the owner's words: this page (or the home page) and after which section (or above the closing strip).
+  const page = pageName ? t(`on this page (“${pageName}”)`, `इस पेज (“${pageName}”) पर`) : t("on your home page", "आपके होम पेज पर");
+  const spot = afterName ? t(`after “${afterName}”`, `“${afterName}” के बाद`) : t("above the closing strip", "आख़िरी पट्टी के ऊपर");
   const add = (it: KitItem) => {
-    const next = addDraft(drafts, it.recipe, it.row);
+    const next = addDraft(drafts, it.recipe, it.row, at);
     if (!next) { setMsg({ text: fullText, bad: true }); return; }
     onDrafts(next);
-    setMsg({ text: t(`“${nameOf(it.name)}” is on your home page now, above the closing strip. Save to put it on your website; Undo takes it back.`, `“${nameOf(it.name)}” अब आपके होम पेज पर है, आख़िरी पट्टी के ऊपर। वेबसाइट पर लाने के लिए Save करें; Undo से वापस।`), bad: false });
+    setMsg({ text: t(`“${nameOf(it.name)}” is ${page} now, ${spot}. Save to put it on your website; Undo takes it back.`, `“${nameOf(it.name)}” अब ${page} है, ${spot}। वेबसाइट पर लाने के लिए Save करें; Undo से वापस।`), bad: false });
   };
   async function ask() {
     const words = cleanNeed(need);
     if (!words) { setMsg({ text: t("Write what your website needs, in a few words.", "कुछ शब्दों में लिखें कि वेबसाइट पर क्या चाहिए।"), bad: true }); return; }
     if (full) { setMsg({ text: fullText, bad: true }); return; }
     setBusy(true); setMsg(null);
-    const r = await askKitDraft(call, cardId, words);
+    const r = await askKitDraft(call, cardId, words, role);
     setBusy(false);
     if (!r.ok) { setMsg({ text: r.error || t("The AI could not make it now. Please try again.", "AI अभी नहीं बना पाया। दोबारा try करें।"), bad: true }); return; }
-    // Asked from the home page's Add section, so it stands on the home page (owner, 16 Dec 2026: the AI put "new arrivals" on the
-    // Collection page and the owner could not find it). A recipe without `place` is a home-page one.
+    // It stands on the page where Add was pressed, at that place (`at`) — never a page the AI picks (owner, 16 Dec 2026: the AI put
+    // "new arrivals" on the Collection page and the owner could not find it). So its `place` is dropped.
     if (r.recipe && typeof r.recipe === "object") delete (r.recipe as { place?: unknown }).place;
     const why = addProblem(drafts, r.recipe);
     if (why === "there") { setMsg({ text: t("That section is already on your page.", "यह हिस्सा पहले से आपके पेज पर है।"), bad: true }); return; }
     // A recipe can only arrange what the card already has: with too little behind it, it would draw nothing.
     if (!fitsContent(r.recipe, content)) { setMsg({ text: t("The AI's section has nothing to show from your details yet — add those details first, or ask in other words.", "AI के हिस्से के लिए आपकी जानकारी में अभी कुछ नहीं है — पहले वह जानकारी जोड़ें, या दूसरे शब्दों में पूछें।"), bad: true }); return; }
-    const next = addDraft(drafts, r.recipe, r.row);
+    const next = addDraft(drafts, r.recipe, r.row, at);
     if (!next) { setMsg({ text: fullText, bad: true }); return; }
     onDrafts(next); setFresh(r.recipe.id); setNeed("");
   }
@@ -102,7 +111,7 @@ export function KitSections({ card, cardId, hi, onDrafts }: { card: Card; cardId
       )}
       {freshOne && (
         <div className="grid gap-2 rounded-xl border border-brand/40 bg-surface2 px-3 py-2.5">
-          <p className="text-sm text-ink"><b>{nameOf(freshOne.recipe.name)}</b> — {t("the AI's new section is on your home page now, above the closing strip. Keep it?", "AI का नया हिस्सा अब आपके होम पेज पर है, आख़िरी पट्टी के ऊपर। रखें?")}</p>
+          <p className="text-sm text-ink"><b>{nameOf(freshOne.recipe.name)}</b> — {t(`the AI's new section is ${page} now, ${spot}. Keep it?`, `AI का नया हिस्सा अब ${page} है, ${spot}। रखें?`)}</p>
           <div className="flex gap-2">
             <button type="button" onClick={() => { setFresh(""); setMsg({ text: t("Kept. Save to put it on your website.", "रख लिया। वेबसाइट पर लाने के लिए Save करें।"), bad: false }); }} className="rounded-lg grad-brand px-3 py-1.5 text-xs font-semibold text-white">✓ {t("Keep it", "रखें")}</button>
             <button type="button" onClick={() => { onDrafts(dropDraft(drafts, fresh)); setFresh(""); setMsg(null); }} className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-ink">✕ {t("Drop it", "हटाएँ")}</button>

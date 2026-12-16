@@ -32,7 +32,7 @@ import { HERO_CSS, SMART_CSS, Wordmark } from "@/components/site-smart";
 import { trackClick } from "@/lib/track";
 import { catalogLabel, recipeFor } from "@/lib/site-recipes";
 import { SECTION_KEYS, advancedPalette, advancedVars, drawnAs, homeSlugOf, pageItems, validateSpec, variantOf, type AdvancedSpec, type SectionKey } from "@/lib/site-advanced";
-import { FlowSections } from "@/components/site-adv/flow";
+import { FlowSections, drawnBlockIds } from "@/components/site-adv/flow";
 import type { SiteUpdate } from "@/components/site-view";
 import { buildContent, sectionHasContent } from "@/components/site-adv/content";
 import { ADV_BASE_CSS, HeadsCtx, HeadsHomeCtx, type SiteContent, type VariantProps, isShowcase } from "@/components/site-adv/shared";
@@ -66,7 +66,7 @@ import { CAMPUS_CSS, CampusSite, isCampus } from "@/components/site-adv/campus";
 import { DESK_CSS, DeskSite, isDesk } from "@/components/site-adv/desk";
 import { BOOK_CSS } from "@/components/site-adv/book-time";
 import { DRAFTS_PER_PAGE, DRAFT_CSS, DraftSection } from "@/components/site-adv/draft";
-import { draftsOnPage } from "@/lib/kit-recipe";
+import { draftSpots, draftsOnPage } from "@/lib/kit-recipe";
 import { DRAFT_WHOLE_CSS, DraftsProvider, WholeDrafts } from "@/components/site-adv/draft-host";
 import { CartBar } from "@/components/site-adv/cart";
 import { ModuleSections, modulesCss } from "@/components/site-adv/modules";
@@ -305,9 +305,19 @@ export function AdvancedSite({ card: card0, spec: rawSpec, qr, brand, shareUrl, 
   // each with its number in the whole list. The bridal store draws its own inner pages, so there every section stays on home.
   const inWhole = WHOLE_DESIGNS.some((w) => w.is(spec)) || isStore1(spec) || isStore2(spec);
   const draftPage = route.kind === "home" ? "home" : route.kind === "page" && pages0.byRole(route.entry.role)?.slug === route.entry.slug ? route.entry.role : "";
-  const onPage = drafts.length ? draftsOnPage(drafts, draftPage, isStore1(spec) || isStore2(spec) ? null : new Set<string>(pages0.list.map((e) => e.role))) : [];
-  const wholeDrafts = onPage.length && inWhole ? <WholeDrafts drafts={onPage.map((o) => o.d)} at={onPage.map((o) => o.n)} c={c} x={x} /> : null;
-  const innerDrafts = isHome || !onPage.length ? null : inWhole ? wholeDrafts : <>{onPage.map(({ d, n }) => <DraftSection key={n} draft={d} n={n} c={c} x={x} />)}</>;
+  // 16 Dec 2026 (owner: "jis page par Add dabaya, wahin, usi jagah"): a section added from a page's Add section carries `at` — that
+  // page's slug and the section it follows. It stands on that page (home when the page is gone) and right after that section when the
+  // page draws it (flow.tsx afterBlock); else in the old place above the closing strip. Never twice (kit-recipe.ts draftSpots).
+  const stores = isStore1(spec) || isStore2(spec);
+  const hereSlug = route.kind === "home" ? pages0.list.find((e) => e.role === "home")?.slug ?? first : route.kind === "page" ? route.entry.slug : "";
+  const onPage = drafts.length ? draftsOnPage(drafts, draftPage, stores ? null : new Set<string>(pages0.list.map((e) => e.role)), { slug: hereSlug, slugs: stores ? null : new Set<string>(pages0.list.map((e) => e.slug)) }) : [];
+  // The owner's page drawn section by section here: the home page of a design made of sections, any inner page with its own sections.
+  const flowPage = route.kind === "home" ? (inWhole ? undefined : homePage) : route.kind === "page" && route.entry.role !== "updates" ? route.page : undefined;
+  const spots = draftSpots(onPage, onPage.length && flowPage ? drawnBlockIds(card, flowPage, route.kind === "home") : new Set<string>());
+  const drawDrafts = (list: typeof onPage) => (inWhole ? <WholeDrafts drafts={list.map((o) => o.d)} at={list.map((o) => o.n)} c={c} x={x} /> : <>{list.map(({ d, n }) => <DraftSection key={n} draft={d} n={n} c={c} x={x} />)}</>);
+  const afterBlock = spots.after.size ? (id: string) => { const l = spots.after.get(id); return l ? drawDrafts(l) : null; } : undefined;
+  const wholeDrafts = spots.rest.length && inWhole ? drawDrafts(spots.rest) : null;
+  const innerDrafts = isHome || !spots.rest.length ? null : drawDrafts(spots.rest);
   const wholeDraftCss = drafts.length ? `${DRAFT_CSS}${DRAFT_WHOLE_CSS}` : "";
 
   // The whole-page designs (Phase 6 of docs/website-engine-roadmap.md): each draws its own header, home and footer; the other pages
@@ -324,7 +334,7 @@ export function AdvancedSite({ card: card0, spec: rawSpec, qr, brand, shareUrl, 
         <div ref={rootRef} lang={L.lang} className="site min-h-screen flex flex-col" data-adv="" data-motion={spec.motion} data-shape={spec.shape} data-density={spec.density} data-page={route.kind === "page" ? route.entry.role : route.kind}>
           <NoticeBar card={card} hi={hi} />
           <DraftsProvider value={isHome ? <ModuleSections c={c} x={x} whole>{wholeDrafts}</ModuleSections> : null}><Whole card={card} c={c} x={x} items={items} route={route} open={open} logo={logo} lang={lang} parts={spec.parts} updates={updates}
-            fallback={route.kind === "home" ? null : <AdvPageBody route={route} {...bodyProps} drafts={innerDrafts} />} /></DraftsProvider>
+            fallback={route.kind === "home" ? null : <AdvPageBody route={route} {...bodyProps} drafts={innerDrafts} afterBlock={afterBlock} />} /></DraftsProvider>
           {linkBase !== undefined && !free && premiumOn(card) && <InstallSiteApp name={t(c.name)} hi={hi} accent={typeof wholeDesign.accent === "function" ? wholeDesign.accent(card) : wholeDesign.accent} onTrack={(k) => track(k)} />}
           <CartBar x={x} biz={t(c.name)} accent={typeof wholeDesign.accent === "function" ? wholeDesign.accent(card) : wholeDesign.accent} />
           {zoom && <ImageLightbox videos={galleryVideos(card)} images={zoom.images} index={zoom.i} onIndex={(i) => setZoom({ ...zoom, i })} onClose={() => setZoom(null)} alt={zoom.alt} />}
@@ -348,7 +358,7 @@ export function AdvancedSite({ card: card0, spec: rawSpec, qr, brand, shareUrl, 
           <NoticeBar card={card} hi={hi} />
           <DraftsProvider value={isHome ? <ModuleSections c={c} x={x} whole>{wholeDrafts}</ModuleSections> : null}><Store1 card={card} c={c} x={x} items={items} route={route} open={open} logo={logo} lang={lang} look={isStore2(spec) ? "studio" : "store"} parts={spec.parts}
             tint={spec.palette.own ? { h: advancedPalette(card, spec).h, c: advancedPalette(card, spec).c } : null} corners={spec.palette.corners ? spec.shape : undefined}
-            fallback={route.kind === "home" ? null : <AdvPageBody route={route} {...bodyProps} drafts={innerDrafts} />} /></DraftsProvider>
+            fallback={route.kind === "home" ? null : <AdvPageBody route={route} {...bodyProps} drafts={innerDrafts} afterBlock={afterBlock} />} /></DraftsProvider>
           {linkBase !== undefined && !free && premiumOn(card) && <InstallSiteApp name={t(c.name)} hi={hi} accent="#7a1f2e" onTrack={(k) => track(k)} />}
           <CartBar x={x} biz={t(c.name)} accent="#7a1f2e" />
           {zoom && <ImageLightbox videos={galleryVideos(card)} images={zoom.images} index={zoom.i} onIndex={(i) => setZoom({ ...zoom, i })} onClose={() => setZoom(null)} alt={zoom.alt} />}
@@ -401,15 +411,15 @@ export function AdvancedSite({ card: card0, spec: rawSpec, qr, brand, shareUrl, 
                 {card.jewelRate && <div className="mx-auto max-w-6xl px-5 pt-6 md:px-6"><TodayRate rate={card.jewelRate} accent={card.themeColor} hi={hi} /></div>}
                 {card.jewelCatalog && <div className="mx-auto max-w-6xl px-5 pt-6 md:px-6"><CatalogueStrip card={card} hi={hi} /></div>}
                 {has("trust") && slot("trust", 1)}
-                {homePage && <FlowSections card={card} page={homePage} c={c} spec={spec} x={x} chrome={chrome} lang={L.lang} hasContact={hasContact} slotWith={slotWith} items={items} home after={(k, cc) => (k === "services" && cc.offerings && cc.offerings.total > homeItems(cc.offerings).items.length ? seeMore(k) : null)} start={2} />}
+                {homePage && <FlowSections card={card} page={homePage} c={c} spec={spec} x={x} chrome={chrome} lang={L.lang} hasContact={hasContact} slotWith={slotWith} items={items} home afterBlock={afterBlock} after={(k, cc) => (k === "services" && cc.offerings && cc.offerings.total > homeItems(cc.offerings).items.length ? seeMore(k) : null)} start={2} />}
                 {/* Drafted sections (Phase 7, docs/kit-grows.md): only on a card that carries them (site.drafts) — data drawn by the one generic
                     renderer (draft.tsx), each checked again as it is drawn. No card carries any until round 2 writes them. */}
-                {onPage.map(({ d, n }) => <DraftSection key={n} draft={d} n={n} c={c} x={x} />)}
+                {spots.rest.map(({ d, n }) => <DraftSection key={n} draft={d} n={n} c={c} x={x} />)}
                 <ModuleSections c={c} x={x} />
                 {has("cta") && slot("cta", 40)}
               </>
             )
-            : <AdvPageBody route={route} {...bodyProps} drafts={innerDrafts} />}
+            : <AdvPageBody route={route} {...bodyProps} drafts={innerDrafts} afterBlock={afterBlock} />}
         </main>
         {slot("footer", drawn.length)}
         {/* The Premium website as the business's own app (owner, 31 Oct 2026): under the footer on the live site (not in previews), the

@@ -238,6 +238,58 @@ test("draftsOnPage: each page draws the sections placed on it, and every section
   assert.equal(k.draftsOnPage(drafts, "faq", roles)[0].d, drafts[0]);
 });
 
+test("cleanAt / atOf: a page slug and a section id are kept, anything else is no `at`", () => {
+  assert.deepEqual(k.cleanAt({ page: "Look_1", after: "0f8fad5b-d9cb-469f-a165-70867728950e" }), { page: "Look_1", after: "0f8fad5b-d9cb-469f-a165-70867728950e" });
+  assert.deepEqual(k.cleanAt({ page: "home" }), { page: "home" });
+  assert.deepEqual(k.cleanAt({ page: "सेवाएँ" }), { page: "सेवाएँ" }, "a page slug in Hindi");
+  assert.deepEqual(k.cleanAt({ page: "about", after: "<b>x</b>" }), { page: "about" }, "a bad `after` alone is dropped");
+  for (const junk of [null, "home", 7, {}, { page: "" }, { page: "a b" }, { page: "x".repeat(81) }, { page: "-x" }, { page: "<script>" }, { page: ["home"] }]) assert.equal(k.cleanAt(junk), null);
+  const r = k.EXAMPLE_RECIPES[0];
+  assert.deepEqual(k.atOf({ recipe: r, at: { page: "faq", after: "b1", extra: 1 } }), { page: "faq", after: "b1" });
+  assert.equal(k.atOf({ recipe: r }), null, "a draft from before 16 Dec 2026");
+  assert.equal(k.atOf(r), null, "a bare recipe has none");
+});
+
+test("draftsOnPage with `at`: the page with that slug; home when the website has no such page; old drafts by place as before", () => {
+  const r = (id, place) => k.validateRecipe({ ...good(), id, ...(place ? { place } : {}) }).recipe;
+  const drafts = [
+    { recipe: r("on-look", "faq"), at: { page: "look-1" } },   // added on a custom page: its place (faq) is not read
+    { recipe: r("old-faq", "faq") },                           // before 16 Dec 2026: by its place
+    { recipe: r("gone"), at: { page: "deleted-page" } },       // its page is gone: home
+    { recipe: r("on-home"), at: { page: "home", after: "b2" } },
+  ];
+  const roles = new Set(["home", "faq"]);
+  const slugs = new Set(["home", "look-1", "questions"]);
+  const ns = (page, slug, s = slugs) => k.draftsOnPage(drafts, page, roles, { slug, slugs: s }).map((x) => x.n);
+  assert.deepEqual(ns("home", "home"), [3, 4]);
+  assert.deepEqual(ns("", "look-1"), [1], "a custom page (no role) draws the one added on it");
+  assert.deepEqual(ns("faq", "questions"), [2]);
+  assert.deepEqual(ns("", "deleted-page"), []);
+  // The bridal store (no slugs: home only): every section with an `at` stands on home.
+  assert.deepEqual(ns("home", "home", null), [1, 3, 4]);
+  // Without `here` (older callers) an `at` means home.
+  assert.deepEqual(k.draftsOnPage(drafts, "home", roles).map((x) => x.n), [1, 3, 4]);
+});
+
+test("draftSpots: after its section when that section is drawn, else the old place; never twice, order kept", () => {
+  const r = k.EXAMPLE_RECIPES[0];
+  const on = [
+    { d: { recipe: r, at: { page: "home", after: "b1" } }, n: 1 },
+    { d: { recipe: r, at: { page: "home", after: "gone" } }, n: 2 },   // its section was deleted or hidden
+    { d: { recipe: r }, n: 3 },                                         // no `at`
+    { d: { recipe: r, at: { page: "home" } }, n: 4 },                   // no `after`: the page's end
+    { d: { recipe: r, at: { page: "home", after: "b1" } }, n: 5 },
+  ];
+  const s = k.draftSpots(on, new Set(["b1", "b2"]));
+  assert.deepEqual([...s.after.keys()], ["b1"]);
+  assert.deepEqual(s.after.get("b1").map((x) => x.n), [1, 5]);
+  assert.deepEqual(s.rest.map((x) => x.n), [2, 3, 4]);
+  // A page with none of its sections drawn here (a whole-page design's home): all in the old place.
+  const none = k.draftSpots(on, new Set());
+  assert.equal(none.after.size, 0);
+  assert.deepEqual(none.rest.map((x) => x.n), [1, 2, 3, 4, 5]);
+});
+
 test("the prompt names the pages a section may stand on, and the page that was asked for", () => {
   const p = k.draftPrompt({ need: "questions people ask before they visit", group: "clinic", place: "faq" });
   for (const w of k.PLACES) assert.ok(p.system.includes(`"${w}"`) || p.system.includes(w), `system prompt lacks "${w}"`);

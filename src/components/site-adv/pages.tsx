@@ -53,6 +53,8 @@ type BodyProps = {
   slotWith: SlotWith; lang: string; hasContact: boolean;
   /** The drafted sections placed on THIS page (docs/kit-grows.md round 3), already drawn by the shell; null on most pages. */
   drafts?: ReactNode;
+  /** The drafted sections added after one of the page's own sections, drawn right after it (flow.tsx FlowSections afterBlock). */
+  afterBlock?: (id: string) => ReactNode;
 };
 
 /** The body of an inner page (everything between the header and the footer). The drafted sections placed on the page stand just
@@ -69,7 +71,7 @@ export function placeDrafts(drafts: ReactNode, hasCta: boolean, slot: Slot): { s
   return { slot: (k, i) => (k === "cta" ? <>{drafts}{slot(k, i)}</> : slot(k, i)), tail: null };
 }
 
-function PageBody({ route, c, spec, x, chrome, slot, has, items, updates, slotWith, lang, hasContact }: Omit<BodyProps, "drafts">): ReactNode {
+function PageBody({ route, c, spec, x, chrome, slot, has, items, updates, slotWith, lang, hasContact, afterBlock }: Omit<BodyProps, "drafts">): ReactNode {
   if (route.kind === "item") {
     return <ProductPage c={c} spec={spec} x={x} item={route.item} items={items} entry={x.pages.list.find((e) => e.slug === route.item.page)} />;
   }
@@ -84,7 +86,7 @@ function PageBody({ route, c, spec, x, chrome, slot, has, items, updates, slotWi
       <>
         <Masthead slug={entry.slug} x={x} chrome={chrome} name={c.name} kicker={x.t(c.trade)} title={x.t(entry.label)} image={pagePhoto || c.hm.photo?.src || c.photos[0]}
           lede={firstAbout && firstAbout.kind === "about" ? x.t(firstSentence(firstAbout.body)) : undefined} trail={[{ label: x.t(entry.label) }]} />
-        <FlowSections card={x.card} page={page} c={c} spec={spec} x={x} chrome={chrome} lang={lang} hasContact={hasContact} slotWith={slotWith} items={items} home={false} start={1} />
+        <FlowSections card={x.card} page={page} c={c} spec={spec} x={x} chrome={chrome} lang={lang} hasContact={hasContact} slotWith={slotWith} items={items} home={false} start={1} afterBlock={afterBlock} />
         <div className="gb-share adv-wrap adv-wide"><ShareBtn x={x} title={`${x.t(entry.label)} — ${c.name}`} /></div>
         {has("cta") && slot("cta", 99)}
       </>

@@ -4,7 +4,7 @@
 //   POST /api/site/kit-sections            { cardId, action: "add" | "remove", draft }   (the route's own write; the editor adds locally
 //        and saves with Save, so it does not call this — see src/app/api/site/kit-sections/route.ts)
 //   GET  /api/site/kit-draft               → { on }                       is "Ask AI to make one" switched on (KIT_OWNER_DRAFTS=1)?
-//   POST /api/site/kit-draft               { card_id, need } → { recipe, draft? }   one section drafted for this card
+//   POST /api/site/kit-draft               { card_id, need, page_role? } → { recipe, draft? }   one section drafted for this card
 // Everything FAILS SOFT: a missing route, a table not in the database yet, a network error or an answer of another shape is "nothing to
 // offer" — never an error for the owner. Whatever comes back is checked again with validateRecipe before the editor may use it.
 // The caller passes the app's own `api` (lib/poster-client.ts), so this module has no browser import and the tests can stand in for it.
@@ -85,10 +85,11 @@ export function cleanDraftAnswer(ok: boolean, data: unknown): KitDraftAnswer {
   const row = typeof data.draft === "string" && /^[0-9a-f-]{36}$/i.test(data.draft) ? data.draft : undefined;
   return { ok: true, recipe, ...(row ? { row } : {}) };
 }
-/** Asks the AI for one section this shop needs. Never throws. */
-export async function askKitDraft(api: ApiLike, cardId: string, need: string): Promise<KitDraftAnswer> {
+/** Asks the AI for one section this shop needs. `role`: the role of the page it is asked from (home, about, faq…), so the ask says
+ *  which page it stands on; absent = the home page. Never throws. */
+export async function askKitDraft(api: ApiLike, cardId: string, need: string, role?: string): Promise<KitDraftAnswer> {
   try {
-    const r = await api<unknown>(DRAFT_PATH, { method: "POST", json: { card_id: cardId, need } });
+    const r = await api<unknown>(DRAFT_PATH, { method: "POST", json: { card_id: cardId, need, ...(role && role !== "home" ? { page_role: role } : {}) } });
     return cleanDraftAnswer(r.ok, r.data);
   } catch { return { ok: false, error: "" }; }
 }

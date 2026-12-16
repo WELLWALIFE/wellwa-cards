@@ -2,7 +2,7 @@
 // website needs that the kit lacks ("brands we stock", "our team") and gets ONE drafted section for it — a RECIPE (data, never code,
 // src/lib/kit-recipe.ts), validated here and again wherever it is drawn or saved.
 //   GET                          → { on }                 is the box switched on? (no AI call, nothing read)
-//   POST (bearer) { card_id?, need } → { recipe, draft? } the recipe, and the kit_drafts row it was filed in as "new" (when the table exists)
+//   POST (bearer) { card_id?, need, page_role? } → { recipe, draft? } the recipe, and the kit_drafts row it was filed in as "new" (when the table exists)
 // SWITCH: env KIT_OWNER_DRAFTS=1 on the server. OFF by default: GET says { on: false } and POST refuses before anything else happens.
 // Nothing is written to the card here: the editor shows the section in its window, and it reaches the website only with the owner's Save.
 // The ask carries the card's facts only as COUNTS (which lists it has) and its trade — no word of the shop goes to the model, and the
@@ -14,7 +14,7 @@ import { myCard } from "@/lib/site-server";
 import { svc } from "@/lib/service";
 import { geminiComplete } from "@/lib/gemini";
 import { groupInfo, groupOfCard } from "@/lib/site-advanced-archetypes";
-import { cleanDraftOutput, draftPrompt } from "@/lib/kit-recipe";
+import { PLACES, cleanDraftOutput, draftPrompt, type Place } from "@/lib/kit-recipe";
 import { cardHas, cleanNeed } from "@/lib/site-drafts";
 import type { Card } from "@/lib/types";
 
@@ -34,7 +34,7 @@ export async function POST(req: Request) {
   const user = await userFromRequest(req);
   if (!user) return NextResponse.json({ error: "sign in required" }, { status: 401 });
   if (rateLimited(`kit-owner-draft:${user.id}`, 10, 60 * 60_000)) return NextResponse.json({ error: "AI hourly limit reached. Please try later." }, { status: 429 });
-  const b = (await req.json().catch(() => ({}))) as { card_id?: string; need?: string };
+  const b = (await req.json().catch(() => ({}))) as { card_id?: string; need?: string; page_role?: string };
   const need = cleanNeed(b.need);
   if (!need) return NextResponse.json({ error: "Say what your website needs." }, { status: 400 });
   const key = process.env.GEMINI_API_KEY;
@@ -43,8 +43,10 @@ export async function POST(req: Request) {
   if (!row) return NextResponse.json({ error: "no card" }, { status: 404 });
   const card = row.data as Card;
   const group = groupInfo(groupOfCard(card));
-  // Asked from the home page's Add section: the section stands on the home page (owner, 16 Dec 2026).
-  const p = draftPrompt({ need, place: "home", group: group.key, groupAbout: group.about, trade: String(card.jobTitle ?? "").replace(/\s+/g, " ").trim().slice(0, 80) || group.label, has: cardHas(card) });
+  // Asked from a page's Add section: the section stands on that page (owner, 16 Dec 2026) — the editor sends the page's role when it
+  // has one (about, faq…); anything else, and none, is said as the home page. The editor places it by its own `at`, not by this.
+  const place: Place = (PLACES as readonly string[]).includes(String(b.page_role)) ? (b.page_role as Place) : "home";
+  const p = draftPrompt({ need, place, group: group.key, groupAbout: group.about, trade: String(card.jobTitle ?? "").replace(/\s+/g, " ").trim().slice(0, 80) || group.label, has: cardHas(card) });
   try {
     const { text, blocked } = await geminiComplete({ apiKey: key, system: p.system, contents: [{ role: "user", parts: [{ text: p.user }] }], maxOutputTokens: 1500, temperature: 0.9, json: true, tag: "kit-owner-draft" });
     if (blocked || !text) return NextResponse.json({ error: "The AI gave no section. Try again." }, { status: 502 });

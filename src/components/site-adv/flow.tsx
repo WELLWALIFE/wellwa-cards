@@ -53,9 +53,9 @@ function sliceOf(card: Card, page: CardPage, blocks: CardBlock[], c: SiteContent
 
 export type FlowPart = { b: CardBlock; key: SectionKey | null; c: SiteContent };
 
-/** The parts of a page, in its order: each with the design section that draws it (null = the plain block) and its own content. */
-export function flowParts(card: Card, page: CardPage, c: SiteContent, lang: string, hasContact: boolean): FlowPart[] {
-  const out: FlowPart[] = [];
+/** The page's parts that are drawn at all, in its order (no content built — cheap): not empty, not hidden, one visit part. */
+function flowBlocks(card: Card, page: CardPage): CardBlock[] {
+  const out: CardBlock[] = [];
   let visitDone = false;
   // A section the owner hid (site.home.hidden, by its id — on any page) is not drawn; it stays stored and can be shown again.
   const hid = new Set(card.site?.home?.hidden ?? []);
@@ -65,8 +65,29 @@ export function flowParts(card: Card, page: CardPage, c: SiteContent, lang: stri
   for (const b0 of page.blocks) {
     const b = (pf.size && (b0.kind === "gallery" || b0.kind === "carousel" || b0.kind === "image") ? { ...b0, images: (b0.images as { url?: string }[]).filter((q) => !q.url || !pf.has(q.url)) } : b0) as CardBlock;
     if (isEmptyBlock(b) || hid?.has(b.id)) continue;
+    if (sectionOf(b) === "visit") { if (visitDone) continue; visitDone = true; }
+    out.push(b);
+  }
+  return out;
+}
+
+/** Every product and service of an inner page is drawn once, where its first such part is (the catalogue holds them all). */
+const shownOf = <T,>(list: T[], blockOf: (t: T) => CardBlock, home: boolean): T[] => {
+  const firstCat = home ? -1 : list.findIndex((p) => isCatalogue(blockOf(p)));
+  return list.filter((p, n) => home || !isCatalogue(blockOf(p)) || n === firstCat);
+};
+
+/** The ids of the page's sections FlowSections draws — where a drafted section added "after" one of them can stand (index.tsx). */
+export function drawnBlockIds(card: Card, page: CardPage, home: boolean): Set<string> {
+  return new Set(shownOf(flowBlocks(card, page), (b) => b, home).map((b) => b.id));
+}
+
+/** The parts of a page, in its order: each with the design section that draws it (null = the plain block) and its own content. */
+export function flowParts(card: Card, page: CardPage, c: SiteContent, lang: string, hasContact: boolean): FlowPart[] {
+  const out: FlowPart[] = [];
+  const onHome = page.slug === homeSlugOf(card);
+  for (const b of flowBlocks(card, page)) {
     let key = sectionOf(b);
-    if (key === "visit") { if (visitDone) continue; visitDone = true; }
     let cx = c;
     if (key) {
       cx = sliceOf(card, page, key === "visit" ? page.blocks.filter((x) => x.kind === "hours" || x.kind === "location") : [b], c, lang);
@@ -95,16 +116,17 @@ type FlowProps = {
   /** The "see all" band after a home section (all the products on their page). */
   after?: (k: SectionKey, c: SiteContent) => ReactNode;
   start?: number;
+  /** What stands right after a section (by its id): the drafted sections the owner added after it (index.tsx). Outside its data-blk. */
+  afterBlock?: (id: string) => ReactNode;
 };
 
 /** The owner's sections of one page, top to bottom. */
-export function FlowSections({ card, page, c, spec, x, chrome, lang, hasContact, slotWith, items, home, after, start = 0 }: FlowProps): ReactNode {
+export function FlowSections({ card, page, c, spec, x, chrome, lang, hasContact, slotWith, items, home, after, start = 0, afterBlock }: FlowProps): ReactNode {
   const parts = flowParts(card, page, c, lang, hasContact);
   const entry: AdvPageEntry = x.pages.list.find((e) => e.slug === page.slug)
     ?? { id: page.id, slug: page.slug, role: "catalogue", label: page.label, owner: true, href: x.hrefFor(page.slug), primary: false };
   // Every product and service of a page is drawn once, where its first such part is (the catalogue holds them all, each with its own page).
-  const firstCat = home ? -1 : parts.findIndex((p) => isCatalogue(p.b));
-  const shown = parts.filter((p, n) => home || !isCatalogue(p.b) || n === firstCat);
+  const shown = shownOf(parts, (p) => p.b, home);
   return (
     <>
       {shown.map(({ b, key, c: cx }, n) => {
@@ -117,7 +139,7 @@ export function FlowSections({ card, page, c, spec, x, chrome, lang, hasContact,
         } else {
           body = <Block b={b} x={x} c={c} i={i} v={variantOf(spec, "trust")} />;
         }
-        return <div key={b.id} data-blk={b.id} style={{ display: "contents" }}><Fragment>{body}</Fragment></div>;
+        return <Fragment key={b.id}><div data-blk={b.id} style={{ display: "contents" }}>{body}</div>{afterBlock?.(b.id)}</Fragment>;
       })}
     </>
   );

@@ -86,7 +86,7 @@ export type DraftRecipe = {
 };
 
 /** A drafted section as a card carries it (`card.site.drafts`): the recipe, and the kit_drafts row it came from. */
-export type SiteDraft = { recipe: DraftRecipe; draft?: string };
+export type SiteDraft = { recipe: DraftRecipe; draft?: string; /** The page it was added on and the section it follows (see cleanAt). */ at?: DraftAt };
 
 /* ---- limits ---- */
 export const RECIPE_LIMITS = { parts: [2, 6], json: 3000, name: 40, title: 60, lede: 160, list: [2, 8], facts: [2, 4], perPage: 3 } as const;
@@ -246,10 +246,53 @@ export function standsOn(place: Place, roles: ReadonlySet<string> | null): Place
 /**
  * The drafts of `site.drafts` that one page draws, each with its number `n` — its place in the WHOLE list (from 1), whatever page it
  * is on, because `n` names its slots (`draft.<n>.title`) and its id (`adv-draft-<n>`), and the editor counts the same way.
- * `page` is "home" or the role of the page on screen; `roles` are the page roles the website has.
+ * `page` is "home" or the role of the page on screen; `roles` are the page roles the website has. A draft with an `at` (added on a
+ * page) goes by `here` instead — the page with that slug, or home when the website has no such page; its recipe.place is not read.
  */
-export function draftsOnPage<T>(drafts: readonly T[], page: string, roles: ReadonlySet<string> | null): { d: T; n: number }[] {
-  return drafts.map((d, i) => ({ d, n: i + 1 })).filter(({ d }) => standsOn(placeOf(d), roles) === page);
+export function draftsOnPage<T>(drafts: readonly T[], page: string, roles: ReadonlySet<string> | null, here?: DraftHere): { d: T; n: number }[] {
+  return drafts.map((d, i) => ({ d, n: i + 1 })).filter(({ d }) => {
+    // Added from a page's own Add section (owner, 16 Dec 2026): it stands on THAT page while the website has it, else on home.
+    const at = atOf(d);
+    if (at && here) return here.slugs?.has(at.page) ? at.page === here.slug : page === "home";
+    if (at) return page === "home";
+    return standsOn(placeOf(d), roles) === page;
+  });
+}
+
+/* ================= where a section was added: the page and the section it follows ================= */
+
+/** The page (its slug) a drafted section was added on, and the id of the section it follows there ("after"; none = the page's end). */
+export type DraftAt = { page: string; after?: string };
+/** The page on screen (its slug) and the slugs of the website's live pages (null = a website that draws drafted sections on home only). */
+export type DraftHere = { slug: string; slugs: ReadonlySet<string> | null };
+// A page slug or a section id: letters (with their vowel signs, as in Hindi), digits, "-" and "_" — no space, no markup, short.
+const AT_ID = /^[\p{L}\p{N}][\p{L}\p{M}\p{N}_-]{0,79}$/u;
+
+/** A stored `at` cleaned: the page slug must be one, `after` is kept only when it is an id; anything else is null (no `at`). */
+export function cleanAt(v: unknown): DraftAt | null {
+  if (!isObj(v) || typeof v.page !== "string" || !AT_ID.test(v.page)) return null;
+  return { page: v.page, ...(typeof v.after === "string" && AT_ID.test(v.after) ? { after: v.after } : {}) };
+}
+
+/** The `at` of a stored draft (`{ recipe, at }`), or null — a bare recipe, and every draft from before 16 Dec 2026, has none. */
+export function atOf(draft: unknown): DraftAt | null {
+  return isObj(draft) && isObj(draft.recipe) ? cleanAt(draft.at) : null;
+}
+
+/**
+ * Where each of a page's drafted sections is drawn: right after the section it was added after, when that section is drawn on the
+ * page (`drawn`: the ids of the page's sections on show) — else in the old place (`rest`: above the closing strip / the page's end).
+ * Every section is in exactly one of the two, in its order in the whole list.
+ */
+export function draftSpots<T>(onPage: readonly { d: T; n: number }[], drawn: ReadonlySet<string>): { after: Map<string, { d: T; n: number }[]>; rest: { d: T; n: number }[] } {
+  const after = new Map<string, { d: T; n: number }[]>();
+  const rest: { d: T; n: number }[] = [];
+  for (const o of onPage) {
+    const id = atOf(o.d)?.after;
+    if (id && drawn.has(id)) after.set(id, [...(after.get(id) ?? []), o]);
+    else rest.push(o);
+  }
+  return { after, rest };
 }
 
 /** The safe recipe or null — for the renderer, which draws nothing rather than something unchecked. */

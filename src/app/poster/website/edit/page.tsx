@@ -52,7 +52,7 @@ import { bannerCan, headKindDrawn, headLookDiffers, mapLinkOf, spreadHeadLook, t
 import { heroModel } from "@/lib/site-hero";
 import { NEW_PAGE_LINE, cleanNewPage, menuDraft, menuOps, ownPage, withNewPage, withPageOps, type NewPageKind, type PageOps } from "@/lib/site-header";
 import { chromeOf } from "@/components/site-adv/nav";
-import { draftAct, draftBarRows, draftsPatch } from "@/lib/site-drafts";
+import { draftAct, draftBarRows, draftNsOn, draftsPatch } from "@/lib/site-drafts";
 import { BookingHours } from "@/components/poster/booking-hours";
 import { GoogleSync } from "@/components/poster/google-sync";
 import { SiteModulesRow } from "@/components/poster/site-modules";
@@ -271,6 +271,8 @@ export default function WebsiteEditPage() {
   const [atBlock, setAtBlock] = useState("");
   /** A section picked from the "+" list in the window: the kind to add and the section it goes after (the pages editor adds it once, by `n`). */
   const [addReq, setAddReq] = useState<{ kind: string; after: string; n: number } | null>(null);
+  /** The section the "+" in the window was under, also when "More…" was picked (no kind): a drafted section added now stands after it. "" = the page's end. */
+  const [addAfter, setAddAfter] = useState("");
   /** The section the owner has scrolled to inside Text & pages: the window follows it (and opens its page). */
   const [sync, setSync] = useState<{ text: string; page?: string; alt?: string[]; sec?: string; blk?: string; /** a whole-page design's section by its own name (data-wsec) */ wsec?: string } | null>(null);
   // Opened from the Card editor's switch with a part open (?part=): that part opens here too.
@@ -660,6 +662,16 @@ export default function WebsiteEditPage() {
   /** The page whose sections the list shows, and its name. */
   const curSlug = card ? (viewPage && card.pages.some((p) => p.slug === viewPage) ? viewPage : homeSlugOf(card)) : "home";
   const curName = card?.pages.find((p) => p.slug === curSlug)?.label || "Home";
+  /** Where a section from "More sections" goes (owner, 16 Dec 2026: on the page where Add was pressed, at that place): this page, after
+   *  the section the "+" was under while it is still on this page ("" = above the closing strip), and that section's name. */
+  // Where a section added now stands, read in one memo (calls that take the card stay inside memos, so the React Compiler keeps them).
+  const { kitAfter, kitAfterName, kitLive, kitRole, liveSlugs } = useMemo(() => {
+    const page = card?.pages.find((p) => p.slug === curSlug);
+    const after = addAfter && page?.blocks.some((b) => b.id === addAfter) ? addAfter : "";
+    // A page with nothing on it yet (or hidden) is not on the website: a section added there is drawn on home until it is.
+    const slugs = new Set(card ? livePages(card).map((p) => p.slug) : []);
+    return { kitAfter: after, kitAfterName: after ? homeRows.find((r) => r.blk === after)?.name ?? "" : "", kitLive: slugs.has(curSlug), kitRole: card && page ? pageRole(card, page) : "home", liveSlugs: slugs };
+  }, [card, curSlug, addAfter, homeRows]);
   useEffect(() => { homeRowsRef.current = homeRows; }, [homeRows]);
   const haveCard = !!card;
   useEffect(() => {
@@ -1044,6 +1056,8 @@ export default function WebsiteEditPage() {
      button, upar le jana, neeche le jana"): the window shows ✏️ ⬆️ ⬇️ 👁️ on each home section. What each may do comes from the same
      lists as the right side's "top to bottom", and a tap there changes the same order / hidden list here (Undo, Draft, Save as always). */
   const barOnHome = !!card && curSlug === homeSlugOf(card);
+  // The drafted sections of the page on screen (lib/site-drafts.ts draftNsOn): each page's bar lists its own, ↑ ↓ among them.
+  const draftNs = useMemo(() => (card && site.drafts?.length ? draftNsOn(site.drafts, curSlug, homeSlugOf(card), liveSlugs) : []), [card, site.drafts, curSlug, liveSlugs]);
   type BarRow = { id: string; label: string; up: boolean; down: boolean; hide: boolean; hidden?: boolean; /** ‹ 🎨 › other looks (round 4). */ looks?: boolean };
   const visibleMoves = <T,>(list: T[], off: (x: T) => boolean, idOf: (x: T) => string, labelOf: (x: T) => string): BarRow[] => {
     const vis = list.filter((x) => !off(x));
@@ -1074,7 +1088,7 @@ export default function WebsiteEditPage() {
     if (!card) return;
     const at = id.indexOf(":"), kind = id.slice(0, at), k = id.slice(at + 1);
     // A drafted section (Phase 7, lib/site-drafts.ts): ↑ ↓ among the drafted ones, 👁 takes it out of site.drafts — through set(), so Undo / Save work.
-    if (kind === "draft") { const next = draftAct(site.drafts, Number(k), act); if (next) set({ drafts: next }); return; }
+    if (kind === "draft") { const next = draftAct(site.drafts, Number(k), act, draftNs); if (next) set({ drafts: next }); return; }
     // Round 4: the next / previous look of a part, the way the picker would set it (Undo brings the old one back).
     if (kind === "part" && (act === "look+" || act === "look-") && adv) {
       const step = act === "look+" ? 1 : -1;
@@ -1108,7 +1122,7 @@ export default function WebsiteEditPage() {
       if (l) { focus({ text: secText(k) }); setHome({ order: l }); }
     }
   }
-  const barSig = JSON.stringify([...barRows, ...lookRows, ...(barOnHome && site.drafts?.length ? draftBarRows(site.drafts, hi) : [])]);
+  const barSig = JSON.stringify([...barRows, ...lookRows, ...(draftNs.length ? draftBarRows(site.drafts, hi, draftNs) : [])]);
   const barSent = useRef(barSig);
   useEffect(() => { barSent.current = barSig; sendBar(frame.current, barSig); }, [barSig]);
   const barActRef = useRef(barAct);
@@ -1177,6 +1191,7 @@ export default function WebsiteEditPage() {
     add: (kind?: string, after?: string) => {
       // eslint-disable-next-line react-hooks/purity -- runs on the tap (a handler), never while drawing
       setAddReq(kind ? { kind, after: after ?? "", n: Date.now() } : null);
+      setAddAfter(after ?? "");
       setRtab("sections"); sheetOpen("text", "__add"); [150, 700].forEach((ms) => setTimeout(() => document.getElementById("add-here")?.scrollIntoView({ behavior: "smooth", block: "start" }), ms));
     },
     // (with the Banner panel open, the panel and the window both go to that page's banner)
@@ -1906,7 +1921,7 @@ export default function WebsiteEditPage() {
               {hiddenHome.map((x) => <EdRow key={x.id} title={x.name} sub="Hidden — not on the website" dim><button type="button" onClick={() => hideHomeBlock(x.id, false)} className={TBW}><EyeOff className="h-3.5 w-3.5" /> Show again</button></EdRow>)}
             </div>
           </>}
-          <button type="button" onClick={() => sheetOpen("text", "__add")} className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-dashed border-border py-3 text-sm font-semibold text-brand-ink hover:bg-surface2"><Plus className="h-4 w-4" /> Add section</button>
+          <button type="button" onClick={() => { setAddAfter(""); sheetOpen("text", "__add"); }} className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-dashed border-border py-3 text-sm font-semibold text-brand-ink hover:bg-surface2"><Plus className="h-4 w-4" /> Add section</button>
         </> : <>
           <p className="px-1 text-[13px] font-semibold text-ink">{curName} page — top to bottom</p>
           {curSlug !== homeSlugOf(card) ? <div className={BOX}>
@@ -1927,7 +1942,7 @@ export default function WebsiteEditPage() {
               );
             })}
           </div>}
-          <button type="button" onClick={() => sheetOpen("text", "__add")} className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-dashed border-border py-3 text-sm font-semibold text-brand-ink hover:bg-surface2"><Plus className="h-4 w-4" /> Add section</button>
+          <button type="button" onClick={() => { setAddAfter(""); sheetOpen("text", "__add"); }} className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-dashed border-border py-3 text-sm font-semibold text-brand-ink hover:bg-surface2"><Plus className="h-4 w-4" /> Add section</button>
         </>)}
         {rtab === "sections" && <>
           <p className="px-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Library</p>
@@ -2014,7 +2029,7 @@ export default function WebsiteEditPage() {
       {savedTab && savedTab === tab && <p role="status" className="flex items-center gap-2 rounded-xl border border-good/40 bg-good/10 px-3 py-2 text-sm font-semibold text-good"><Check className="h-4 w-4" /> {hi ? "Save हो गया — website पर live है" : "Saved — it is live on your website"}</p>}
 
       {/* A screen of its own (Products, Timings & address …), shown right here: it saves by itself, the window above shows its change. */}
-      {/* Add section → "More sections" (Phase 7 round 2): the kit's extra sections and "Ask AI to make one" — nothing is drawn while there is none to offer. Only where drafted sections are drawn: the home page of a Premium design that is not a whole-page one. */}
+      {/* Add section → "More sections" (Phase 7 round 2): the kit's extra sections and "Ask AI to make one" — nothing is drawn while there is none to offer. Only where drafted sections are drawn: any page of a Premium design that is not a whole-page one. */}
       {tab === "text" && atBlock === "__add" && (
         // The whole card is a button (owner, 16 Dec 2026: a tap on the + did nothing): it opens the page's "Add section" list below.
         <button type="button" id="add-here" onClick={() => { for (const f of document.querySelectorAll("iframe")) { if (/[?&]add=/.test(f.getAttribute("src") ?? "")) try { f.contentWindow?.postMessage({ type: "embed-add-open" }, window.location.origin); } catch { /* ignore */ } } }}
@@ -2023,7 +2038,9 @@ export default function WebsiteEditPage() {
           <span className="min-w-0"><span className="block text-[14px] font-bold text-brand-ink">{addReq ? (hi ? "नया हिस्सा जुड़ गया" : "New section added") : (hi ? "यहाँ नया हिस्सा जोड़ें" : "Add a new section")}</span><span className="block text-[12px] text-ink">{addReq ? (hi ? "नीचे इसे भरें, फिर ऊपर Save दबाएँ।" : "Fill it in below, then press Save on top.") : (hi ? "यहाँ tap करें और सूची से चुनें — जो चुनेंगे वह इस page पर जुड़ जाएगा।" : "Tap here and pick one from the list — it is added to this page.")}</span></span>
         </button>
       )}
-      {tab === "text" && atBlock === "__add" && card && barOnHome && adv && !storeDesign && <KitSections card={card} cardId={s.cardId} hi={hi} onDrafts={(d) => set({ drafts: d })} />}
+      {/* Any page of a Premium design made of sections (16 Dec 2026; it was the home page only): the section stands on this page. */}
+      {tab === "text" && atBlock === "__add" && card && adv && !storeDesign && <KitSections card={card} cardId={s.cardId} hi={hi} onDrafts={(d) => set({ drafts: d })}
+        at={{ page: curSlug, ...(kitAfter ? { after: kitAfter } : {}) }} pageName={barOnHome || !kitLive ? "" : curName} afterName={kitLive ? kitAfterName : ""} role={kitRole} />}
       {tab !== "products" && embedPane}
       {tab === "products" && card && (
         <CatalogPanel hi={hi} word={tradeWord ? tradeWord.charAt(0).toUpperCase() + tradeWord.slice(1) : ""} products={catCount.products} services={catCount.services}

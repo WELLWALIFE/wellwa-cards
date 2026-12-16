@@ -3,7 +3,7 @@
 //
 // A drafted section is a recipe (lib/kit-recipe.ts) — data, never code. Everything here goes through validateRecipe again, so whatever a
 // browser sends, the card only ever stores recipes that pass, at most RECIPE_LIMITS.perPage of them, each id once.
-import { RECIPE_LIMITS, WORD_SLOTS, drawRecipe, safeRecipe, validateRecipe, wordsProblem, type DraftRecipe, type RecipeContent, type SiteDraft, type Words } from "./kit-recipe";
+import { RECIPE_LIMITS, WORD_SLOTS, atOf, cleanAt, drawRecipe, safeRecipe, validateRecipe, wordsProblem, type DraftAt, type DraftRecipe, type RecipeContent, type SiteDraft, type Words } from "./kit-recipe";
 import type { Card, CardBlock } from "./types";
 import { isEmptyBlock } from "./site-home";
 
@@ -13,8 +13,8 @@ const ROW_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
  * Whatever a browser (or an old row) holds as `site.drafts` → the list a card may store: each entry a recipe that passes validateRecipe
- * (a bare recipe or `{ recipe, draft? }`), anything invalid dropped, one of each id, at most three. `draft` (the kit_drafts row it came
- * from) is kept only when it is a row id.
+ * (a bare recipe or `{ recipe, draft?, at? }`), anything invalid dropped, one of each id, at most three. `draft` (the kit_drafts row it
+ * came from) is kept only when it is a row id; `at` (the page it was added on, kit-recipe.ts cleanAt) only when it is a valid one.
  */
 export function cleanDrafts(input: unknown): SiteDraft[] {
   if (!Array.isArray(input)) return [];
@@ -25,7 +25,8 @@ export function cleanDrafts(input: unknown): SiteDraft[] {
     if (!r.ok || seen.has(r.recipe.id)) continue;
     seen.add(r.recipe.id);
     const row = isObj(raw) && typeof raw.draft === "string" && ROW_ID.test(raw.draft) ? raw.draft : "";
-    out.push({ recipe: r.recipe, ...(row ? { draft: row } : {}) });
+    const at = atOf(raw);
+    out.push({ recipe: r.recipe, ...(row ? { draft: row } : {}), ...(at ? { at } : {}) });
     if (out.length >= MAX) break;
   }
   return out;
@@ -48,22 +49,40 @@ const recipeOf = (d: unknown): DraftRecipe | null => safeRecipe(isObj(d) && "rec
 
 export type DraftBarRow = { id: string; label: string; up: boolean; down: boolean; hide: boolean; tag: string };
 /** One row per drafted section for the on-page bar ("preview-bar"): `draft:<n>`, ↑ ↓ among the drafted sections, 👁, and the "New" tag.
- *  No `looks`: a drafted section has no other looks and no Premium sheet. */
-export function draftBarRows(drafts: unknown, hi = false): DraftBarRow[] {
+ *  No `looks`: a drafted section has no other looks and no Premium sheet. `among` (draftNsOn): only the sections of the page on
+ *  screen get a row, ↑ ↓ among them; absent = every section, as before. */
+export function draftBarRows(drafts: unknown, hi = false, among?: readonly number[]): DraftBarRow[] {
   const list = drawn(drafts);
+  const ns = among ?? list.map((_, i) => i + 1);
   return list.flatMap((d, i) => {
     const r = recipeOf(d);
-    return r ? [{ id: `draft:${i + 1}`, label: (hi && r.name.hi) || r.name.en, up: i > 0, down: i < list.length - 1, hide: true, tag: hi ? "नया" : "New" }] : [];
+    const k = ns.indexOf(i + 1);
+    return r && k >= 0 ? [{ id: `draft:${i + 1}`, label: (hi && r.name.hi) || r.name.en, up: k > 0, down: k < ns.length - 1, hide: true, tag: hi ? "नया" : "New" }] : [];
   });
 }
 
-/** A tap on a drafted section's bar → the new `site.drafts`, or null when nothing changes. "hide" takes it off the page (Undo brings it back). */
-export function draftAct(drafts: unknown, n: number, act: string): SiteDraft[] | null {
+/**
+ * The numbers (n, from 1) of the drafted sections the editor lists for the page on screen: one added on a page (`at`) on that page
+ * while the card has it, else on home; one from before 16 Dec 2026 (no `at`) on home, as before. `slugs` = the card's page slugs.
+ */
+export function draftNsOn(drafts: unknown, slug: string, homeSlug: string, slugs: ReadonlySet<string>): number[] {
+  return drawn(drafts).flatMap((d, i) => {
+    if (!recipeOf(d)) return [];
+    const at = atOf(d);
+    return (at && slugs.has(at.page) ? at.page : homeSlug) === slug ? [i + 1] : [];
+  });
+}
+
+/** A tap on a drafted section's bar → the new `site.drafts`, or null when nothing changes. "hide" takes it off the page (Undo brings it back).
+ *  `among` (draftNsOn): ↑ ↓ swap it with the next section of the same page, never one on another page. */
+export function draftAct(drafts: unknown, n: number, act: string, among?: readonly number[]): SiteDraft[] | null {
   const list = Array.isArray(drafts) ? [...(drafts as SiteDraft[])] : [];
   const i = n - 1;
   if (!Number.isInteger(i) || i < 0 || i >= Math.min(list.length, MAX)) return null;
   if (act === "hide") { list.splice(i, 1); return list; }
-  const j = act === "up" ? i - 1 : act === "down" ? i + 1 : -1;
+  const k = among ? among.indexOf(n) : -1;
+  const near = (d: -1 | 1) => (!among ? i + d : k >= 0 && k + d >= 0 && k + d < among.length ? among[k + d] - 1 : -1);
+  const j = act === "up" ? near(-1) : act === "down" ? near(1) : -1;
   if (j < 0 || j >= Math.min(list.length, MAX)) return null;
   [list[i], list[j]] = [list[j], list[i]];
   return list;
@@ -77,10 +96,12 @@ export function addProblem(drafts: unknown, recipe: unknown): "" | "invalid" | "
   if (now.some((d) => d.recipe.id === r.id)) return "there";
   return now.length >= MAX ? "full" : "";
 }
-/** `site.drafts` with one more section at the end, or null when it cannot be added (not a recipe, already there, three already). */
-export function addDraft(drafts: unknown, recipe: unknown, row?: string): SiteDraft[] | null {
+/** `site.drafts` with one more section at the end, or null when it cannot be added (not a recipe, already there, three already).
+ *  `at`: the page it was added on and the section it follows (dropped when not a valid one — it then stands as before, by recipe.place). */
+export function addDraft(drafts: unknown, recipe: unknown, row?: string, at?: DraftAt): SiteDraft[] | null {
   if (addProblem(drafts, recipe)) return null;
-  return [...cleanDrafts(drafts), { recipe: safeRecipe(recipe)!, ...(row && ROW_ID.test(row) ? { draft: row } : {}) }];
+  const where = cleanAt(at);
+  return [...cleanDrafts(drafts), { recipe: safeRecipe(recipe)!, ...(row && ROW_ID.test(row) ? { draft: row } : {}), ...(where ? { at: where } : {}) }];
 }
 /** `site.drafts` without the section of that recipe id. */
 export const dropDraft = (drafts: unknown, recipeId: string): SiteDraft[] => (Array.isArray(drafts) ? (drafts as SiteDraft[]).filter((d) => recipeOf(d)?.id !== recipeId) : []);
@@ -133,7 +154,8 @@ export function draftWordsTarget(card: Card, name: string, hi = false): { value:
       const v = validateRecipe({ ...hit.recipe, parts: hit.recipe.parts.map((p, k) => (k === hit.at ? { ...p, words } : p)) });
       if (!v.ok) return c;
       const row = isObj(hit.entry) && typeof (hit.entry as SiteDraft).draft === "string" ? (hit.entry as SiteDraft).draft : undefined;
-      const drafts = (c.site!.drafts ?? []).map((d, k) => (k === i ? { recipe: v.recipe, ...(row ? { draft: row } : {}) } : d));
+      const at = atOf(hit.entry);
+      const drafts = (c.site!.drafts ?? []).map((d, k) => (k === i ? { recipe: v.recipe, ...(row ? { draft: row } : {}), ...(at ? { at } : {}) } : d));
       return { ...c, site: { ...c.site!, drafts } };
     },
   };

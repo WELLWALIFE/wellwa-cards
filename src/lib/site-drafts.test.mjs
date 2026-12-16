@@ -42,6 +42,37 @@ test("cleanDrafts: only recipes that pass, one of each id, at most three, the ro
   assert.equal(dirty.tone, "paper");
 });
 
+test("cleanDrafts / addDraft / draftsForSave keep a valid `at` (the page it was added on), drop an invalid one", () => {
+  const out = D.cleanDrafts([
+    { recipe: A, at: { page: "look-1", after: "blk-2", x: 1 } },
+    { recipe: B, at: { page: "<script>", after: "blk-2" } },   // not a page slug: no `at`, it stands as before
+    { recipe: third, at: { page: "about", after: "a b" } },    // a bad `after` alone is dropped
+  ]);
+  assert.deepEqual(out.map((d) => d.at), [{ page: "look-1", after: "blk-2" }, undefined, { page: "about" }]);
+  assert.equal("at" in out[1], false);
+  const added = D.addDraft([{ recipe: A }], B, ROW, { page: "home", after: "b1" });
+  assert.deepEqual(added[1], { recipe: B, draft: ROW, at: { page: "home", after: "b1" } });
+  assert.equal("at" in D.addDraft([], B, undefined, { page: "" })[0], false);
+  assert.equal("at" in D.addDraft([], B)[0], false, "no `at` given: as before");
+  assert.deepEqual(D.draftsForSave(added, [{ recipe: A }], true)[1].at, { page: "home", after: "b1" });
+  assert.deepEqual(D.draftsForSave([{ recipe: A, at: { page: "faq" } }], [{ recipe: A }], false)[0].at, { page: "faq" }, "moving one to a page is not adding");
+});
+
+test("draftNsOn + the bar on each page: a page lists its own drafted sections, ↑ ↓ among them only", () => {
+  const list = [{ recipe: A, at: { page: "look-1" } }, { recipe: B }, { recipe: third, at: { page: "gone" } }, { recipe: fourth, at: { page: "look-1" } }];
+  const slugs = new Set(["home", "look-1"]);
+  assert.deepEqual(D.draftNsOn(list, "home", "home", slugs), [2, 3], "old ones and a gone page's on home");
+  const look = D.draftNsOn(list.slice(0, 3).concat([{ recipe: { nope: 1 } }]), "look-1", "home", slugs);
+  assert.deepEqual(look, [1]);
+  const ns = [1, 3];
+  const rows = D.draftBarRows([{ recipe: A }, { recipe: B }, { recipe: third }], false, ns);
+  assert.deepEqual(rows.map((r) => [r.id, r.up, r.down]), [["draft:1", false, true], ["draft:3", true, false]]);
+  const ids = (l) => l.map((d) => d.recipe.id);
+  assert.deepEqual(ids(D.draftAct([{ recipe: A }, { recipe: B }, { recipe: third }], 1, "down", ns)), ["third-one", B.id, A.id], "swaps with the next one of this page");
+  assert.equal(D.draftAct([{ recipe: A }, { recipe: B }, { recipe: third }], 3, "down", ns), null);
+  assert.equal(D.draftAct([{ recipe: A }, { recipe: B }, { recipe: third }], 2, "up", ns), null, "not one of this page");
+});
+
 test("draftsForSave: with every switch off a save can remove, move and retype — never add", () => {
   const prev = [{ recipe: A }, { recipe: B }];
   assert.deepEqual(D.draftsForSave([{ recipe: B }, { recipe: A }, { recipe: third }], prev, false).map((d) => d.recipe.id), [B.id, A.id]);

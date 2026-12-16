@@ -1187,7 +1187,7 @@ function PageSections({ page, index, total, L, onRename, onMove, onRemove, onBlo
       </div>
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs text-muted">{L("Tap a section to open it. Drag it, or use the arrows, to move it; the bin removes it.", "हिस्से पर tap करके खोलें। खींचकर या तीर से ऊपर-नीचे करें; bin से हटाएँ।")}</p>
-        <div ref={addBtn} className="relative shrink-0 scroll-mt-24">
+        <div ref={addBtn} className="relative shrink-0 scroll-mt-52">
           <button className="ed-add !w-auto" onClick={() => setAdding((v) => !v)}><Plus className="h-3.5 w-3.5" /> {L("Add section", "हिस्सा जोड़ें")}</button>
           {adding && (
             <div className="absolute right-0 mt-1 z-20 w-48 max-h-72 overflow-y-auto rounded-xl border border-border bg-surface shadow-float p-1">

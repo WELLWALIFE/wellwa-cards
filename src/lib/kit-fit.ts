@@ -11,7 +11,7 @@
 //
 // Round 3: a recipe may stand on an inner page (`place`). "Duplicate" then looks at THAT page: the sections the page itself draws
 // (`FitOpts.at`), and a second draft is the same only when it is the same kin, the same sources AND on the same page.
-import { RECIPE_LIMITS, drawRecipe, safeRecipe, standsOn, type Action, type DraftRecipe, type Kin, type Place, type RecipeContent, type SiteDraft } from "./kit-recipe";
+import { RECIPE_LIMITS, atOf, drawRecipe, safeRecipe, standsOn, type Action, type DraftRecipe, type Kin, type Place, type RecipeContent, type SiteDraft } from "./kit-recipe";
 import type { Card, CardBlock } from "./types";
 import { isEmptyBlock } from "./site-home";
 import { homeSlugOf, livePages, pageRole, wholeSections } from "./site-advanced";
@@ -179,7 +179,9 @@ export function cleanSiteDrafts(v: unknown): SiteDraft[] {
     const recipe = safeRecipe(wrapped ? (d as { recipe: unknown }).recipe : d);
     if (!recipe || out.some((x) => x.recipe.id === recipe.id)) continue;
     const row = wrapped ? (d as { draft?: unknown }).draft : undefined;
-    out.push({ recipe, ...(typeof row === "string" && /^[0-9a-f-]{36}$/i.test(row) ? { draft: row } : {}) });
+    // The page it was added on (kit-recipe.ts atOf) stays with it, so a server write never moves it back to home.
+    const at = atOf(d);
+    out.push({ recipe, ...(typeof row === "string" && /^[0-9a-f-]{36}$/i.test(row) ? { draft: row } : {}), ...(at ? { at } : {}) });
     if (out.length >= SITE_DRAFTS_MAX) break;
   }
   return out;
