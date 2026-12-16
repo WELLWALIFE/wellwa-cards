@@ -43,7 +43,8 @@ export async function POST(req: Request) {
   if (!row) return NextResponse.json({ error: "no card" }, { status: 404 });
   const card = row.data as Card;
   const group = groupInfo(groupOfCard(card));
-  const p = draftPrompt({ need, group: group.key, groupAbout: group.about, trade: String(card.jobTitle ?? "").replace(/\s+/g, " ").trim().slice(0, 80) || group.label, has: cardHas(card) });
+  // Asked from the home page's Add section: the section stands on the home page (owner, 16 Dec 2026).
+  const p = draftPrompt({ need, place: "home", group: group.key, groupAbout: group.about, trade: String(card.jobTitle ?? "").replace(/\s+/g, " ").trim().slice(0, 80) || group.label, has: cardHas(card) });
   try {
     const { text, blocked } = await geminiComplete({ apiKey: key, system: p.system, contents: [{ role: "user", parts: [{ text: p.user }] }], maxOutputTokens: 1500, temperature: 0.9, json: true, tag: "kit-owner-draft" });
     if (blocked || !text) return NextResponse.json({ error: "The AI gave no section. Try again." }, { status: 502 });

@@ -1149,6 +1149,19 @@ function PageSections({ page, index, total, L, onRename, onMove, onRemove, onBlo
     if (new URLSearchParams(window.location.search).get("addkind")) return false;   // the section was picked already (the "+" list)
     return a === page.slug || (a === "1" && index === 0);
   });
+  // Website edit's "+ Add a new section" card (owner, 16 Dec 2026: a tap on the + did nothing): it asks this page to show its list again.
+  const addBtn = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const on = (e: MessageEvent) => {
+      if (e.origin !== window.location.origin || e.source !== window.parent || (e.data as { type?: string })?.type !== "embed-add-open") return;
+      const a = new URLSearchParams(window.location.search).get("add");
+      if (!(a === page.slug || (a === "1" && index === 0))) return;
+      setAdding(true);
+      setTimeout(() => addBtn.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+    };
+    window.addEventListener("message", on);
+    return () => window.removeEventListener("message", on);
+  }, [page.slug, index]);
   const dnd = useDragReorder(page.blocks, onBlocks);
   const update = (bid: string, b: CardBlock) => onBlocks(page.blocks.map((x) => (x.id === bid ? b : x)));
   const remove = (bid: string) => onBlocks(page.blocks.filter((x) => x.id !== bid));
@@ -1174,7 +1187,7 @@ function PageSections({ page, index, total, L, onRename, onMove, onRemove, onBlo
       </div>
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs text-muted">{L("Tap a section to open it. Drag it, or use the arrows, to move it; the bin removes it.", "हिस्से पर tap करके खोलें। खींचकर या तीर से ऊपर-नीचे करें; bin से हटाएँ।")}</p>
-        <div className="relative shrink-0">
+        <div ref={addBtn} className="relative shrink-0 scroll-mt-24">
           <button className="ed-add !w-auto" onClick={() => setAdding((v) => !v)}><Plus className="h-3.5 w-3.5" /> {L("Add section", "हिस्सा जोड़ें")}</button>
           {adding && (
             <div className="absolute right-0 mt-1 z-20 w-48 max-h-72 overflow-y-auto rounded-xl border border-border bg-surface shadow-float p-1">

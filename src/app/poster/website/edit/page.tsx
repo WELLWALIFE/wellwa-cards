@@ -2016,10 +2016,12 @@ export default function WebsiteEditPage() {
       {/* A screen of its own (Products, Timings & address …), shown right here: it saves by itself, the window above shows its change. */}
       {/* Add section → "More sections" (Phase 7 round 2): the kit's extra sections and "Ask AI to make one" — nothing is drawn while there is none to offer. Only where drafted sections are drawn: the home page of a Premium design that is not a whole-page one. */}
       {tab === "text" && atBlock === "__add" && (
-        <div id="add-here" className="flex scroll-mt-52 items-center gap-3 rounded-xl border-2 border-brand bg-brand-soft px-3 py-2.5 shadow-[0_6px_16px_-8px_rgba(47,91,245,0.55)]">
+        // The whole card is a button (owner, 16 Dec 2026: a tap on the + did nothing): it opens the page's "Add section" list below.
+        <button type="button" id="add-here" onClick={() => { for (const f of document.querySelectorAll("iframe")) { if (/[?&]add=/.test(f.getAttribute("src") ?? "")) try { f.contentWindow?.postMessage({ type: "embed-add-open" }, window.location.origin); } catch { /* ignore */ } } }}
+          className="flex w-full scroll-mt-52 items-center gap-3 rounded-xl border-2 border-brand bg-brand-soft px-3 py-2.5 text-left shadow-[0_6px_16px_-8px_rgba(47,91,245,0.55)] hover:bg-brand-soft/70">
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full grad-brand text-white"><Plus className="h-5 w-5" /></span>
-          <span className="min-w-0"><span className="block text-[14px] font-bold text-brand-ink">{addReq ? (hi ? "नया हिस्सा जुड़ गया" : "New section added") : (hi ? "यहाँ नया हिस्सा जोड़ें" : "Add a new section")}</span><span className="block text-[12px] text-ink">{addReq ? (hi ? "नीचे इसे भरें, फिर ऊपर Save दबाएँ।" : "Fill it in below, then press Save on top.") : (hi ? "नीचे की सूची से चुनें — जो चुनेंगे वह इस page पर जुड़ जाएगा।" : "Pick one from the list below — it is added to this page.")}</span></span>
-        </div>
+          <span className="min-w-0"><span className="block text-[14px] font-bold text-brand-ink">{addReq ? (hi ? "नया हिस्सा जुड़ गया" : "New section added") : (hi ? "यहाँ नया हिस्सा जोड़ें" : "Add a new section")}</span><span className="block text-[12px] text-ink">{addReq ? (hi ? "नीचे इसे भरें, फिर ऊपर Save दबाएँ।" : "Fill it in below, then press Save on top.") : (hi ? "यहाँ tap करें और सूची से चुनें — जो चुनेंगे वह इस page पर जुड़ जाएगा।" : "Tap here and pick one from the list — it is added to this page.")}</span></span>
+        </button>
       )}
       {tab === "text" && atBlock === "__add" && card && barOnHome && adv && !storeDesign && <KitSections card={card} cardId={s.cardId} hi={hi} onDrafts={(d) => set({ drafts: d })} />}
       {tab !== "products" && embedPane}

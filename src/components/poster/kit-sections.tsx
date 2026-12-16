@@ -62,6 +62,9 @@ export function KitSections({ card, cardId, hi, onDrafts }: { card: Card; cardId
     const r = await askKitDraft(call, cardId, words);
     setBusy(false);
     if (!r.ok) { setMsg({ text: r.error || t("The AI could not make it now. Please try again.", "AI अभी नहीं बना पाया। दोबारा try करें।"), bad: true }); return; }
+    // Asked from the home page's Add section, so it stands on the home page (owner, 16 Dec 2026: the AI put "new arrivals" on the
+    // Collection page and the owner could not find it). A recipe without `place` is a home-page one.
+    if (r.recipe && typeof r.recipe === "object") delete (r.recipe as { place?: unknown }).place;
     const why = addProblem(drafts, r.recipe);
     if (why === "there") { setMsg({ text: t("That section is already on your page.", "यह हिस्सा पहले से आपके पेज पर है।"), bad: true }); return; }
     // A recipe can only arrange what the card already has: with too little behind it, it would draw nothing.
