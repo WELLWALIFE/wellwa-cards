@@ -838,7 +838,7 @@ function FtQuick({ m, x, className = "" }: { m: FooterModel; x: AdvCtx; classNam
   if (m.quick.length < 2) return null;
   return (
     <nav aria-label={x.ui("Pages", "पेज")} className={className}>
-      <ul className="ft-list">
+      <ul className="ft-list ft-pl">
         {m.quick.map((q, n) => <li key={q.key}><a href={q.href} onClick={quickClick(q, x)} data-slot={`footer.${n + 1}.link`}>{q.label}</a></li>)}
       </ul>
     </nav>
@@ -887,10 +887,15 @@ function FtVisit({ m, x }: { m: FooterModel; x: AdvCtx }) {
   if (!m.address && !m.hours.length && !m.dir) return null;
   return (
     <div className="ft-visit">
-      <p className="kicker ft-h" data-ui="">{x.ui("Visit us", "हमसे मिलें")}</p>
-      {m.hours.length > 0 && <OpenPill rows={m.hours} x={x} className="ft-open" />}
-      {m.address && <address className="ft-addr" data-slot="visit.address">{x.t(m.address)}</address>}
-      {m.dir && <a className="btn-link ft-dir" data-slot="visit.map" href={m.dir} target="_blank" rel="noreferrer" onClick={() => x.track("footer-directions")}>{x.ui("Get directions", "रास्ता देखें")} <Icon name="arrow-up-right" /></a>}
+      {/* heading and open-now pill share one line; the address part and the timings sit side by side in a wide tile */}
+      <div className="ft-vl">
+        <div className="ft-vh">
+          <p className="kicker ft-h" data-ui="">{x.ui("Visit us", "हमसे मिलें")}</p>
+          {m.hours.length > 0 && <OpenPill rows={m.hours} x={x} className="ft-open" />}
+        </div>
+        {m.address && <address className="ft-addr" data-slot="visit.address">{x.t(m.address)}</address>}
+        {m.dir && <a className="btn-link ft-dir" data-slot="visit.map" href={m.dir} target="_blank" rel="noreferrer" onClick={() => x.track("footer-directions")}>{x.ui("Get directions", "रास्ता देखें")} <Icon name="arrow-up-right" /></a>}
+      </div>
       <FtHours m={m} x={x} />
     </div>
   );
@@ -898,7 +903,8 @@ function FtVisit({ m, x }: { m: FooterModel; x: AdvCtx }) {
 /** The "Explore" column: nothing at all on a one-page site (the heading stood alone over an empty list). */
 function FtExplore({ m, x, className }: { m: FooterModel; x: AdvCtx; className?: string }) {
   if (m.quick.length < 2) return null;
-  return <div className="ft-x"><p className="kicker ft-h" data-ui="">{x.ui("Explore", "देखें")}</p><FtQuick m={m} x={x} className={className} /></div>;
+  // a short list (a one-page site) takes a narrow column; a long one gets the room to flow into 3-4 columns
+  return <div className="ft-x" data-few={m.quick.length <= 4 ? "" : undefined}><p className="kicker ft-h" data-ui="">{x.ui("Explore", "देखें")}</p><FtQuick m={m} x={x} className={className} /></div>;
 }
 function FtContactCol({ m, x }: { m: FooterModel; x: AdvCtx }) {
   if (!m.contact.length) return null;
@@ -910,7 +916,7 @@ function Legal({ c, x }: { c: SiteContent; x: AdvCtx }) {
     <div className="ft-legal-wrap">
       <div className="adv-wrap adv-wide ft-legal">
         <span data-ui="">© {new Date().getFullYear()} {x.t(c.name)}. {x.hi ? "सर्वाधिकार सुरक्षित।" : "All rights reserved."}</span>
-        <SiteLegalLinks card={x.card} href={x.hrefFor} ui={x.ui} />
+        <SiteLegalLinks card={x.card} href={x.hrefFor} ui={x.ui} className="ft-law" style={{ margin: 0, fontSize: 12, columnGap: 12 }} />
         <button type="button" className="ft-top" data-ui="" onClick={() => x.jump("top")}><Icon name="arrow-right" size={14} className="ft-up" /> {x.ui("Back to top", "ऊपर जाएँ")}</button>
         {/* The shop's staff sign in here for the job cards (Orders · Silai switched on; render.tsx sets the flag for the request). */}
         {(x.card.site as { staffLogin?: boolean } | undefined)?.staffLogin && (
@@ -935,12 +941,13 @@ export function FooterMega({ c, x, spec }: VariantProps) {
           <FootLine className="ft-blurb" blurb={m.blurb ? x.t(m.blurb) : ""} />
           <FtSocial m={m} x={x} />
           {gstin(x) && <p className="ft-small mono">GSTIN {gstin(x)}</p>}
+          {/* one compact row: a small QR, then the two small buttons side by side (owner, 16 Dec 2026: big stacked pills made the footer ~900px) */}
           {x.qr && (
             <div className="ft-qr" data-ui="">
-              <Pic src={x.qr} alt={x.ui("QR code that opens this website", "QR कोड, जो यह वेबसाइट खोलता है")} className="ft-qrimg" w={72} />
-              <div>
+              <Pic src={x.qr} alt={x.ui("QR code that opens this website", "QR कोड, जो यह वेबसाइट खोलता है")} className="ft-qrimg" w={64} />
+              <div className="ft-qr-r">
                 <p className="ft-small ft-scan">{x.ui("Scan to open this site on your phone", "फ़ोन पर यह साइट खोलने के लिए स्कैन करें")}</p>
-                <div className="adv-btn-row">
+                <div className="ft-qr-btns">
                   <a href={`/c/${card.username}/vcf`} className="btn-ghost ft-xs" onClick={() => x.track("vcard")}><Download size={14} aria-hidden="true" /> {x.ui("Save contact", "कॉन्टैक्ट सेव करें")}</a>
                   <a href="?view=card" className="btn-ghost ft-xs">{x.ui("Digital card", "डिजिटल कार्ड")}</a>
                 </div>
@@ -965,12 +972,15 @@ export function FooterMinimal({ c, x, spec }: VariantProps) {
   return (
     <footer id="adv-footer" data-sec="footer" className="hero-dark ft ft-min">
       <div className="adv-wrap adv-wide">
+        {/* the name with its line under it, the page links inline beside them, the social icons at the end: one row on a computer */}
         <div className="ft-min-row">
-          <FtLogo c={c} x={x} />
+          <div className="ft-min-brand">
+            <FtLogo c={c} x={x} />
+            <FootLine className="ft-blurb ft-min-line" blurb={m.blurb ? x.t(m.blurb) : ""} />
+          </div>
           <FtQuick m={m} x={x} className="ft-nav-in" />
           <FtSocial m={m} x={x} />
         </div>
-        <FootLine className="ft-blurb ft-min-line" blurb={m.blurb ? x.t(m.blurb) : ""} />
         <div className="ft-min-mid">
           <FtContact m={m} x={x} className="ft-inline" />
           {(m.address || m.dir) && (
@@ -1017,7 +1027,7 @@ export function FooterBigWordmark({ c, x, spec }: VariantProps) {
           <FtContactCol m={m} x={x} />
           <FtVisit m={m} x={x} />
         </div>
-        <FitName text={name} className="ft-wm" style={vars} max={160} hideBelow={40} />
+        <FitName text={name} className="ft-wm" style={vars} max={120} hideBelow={40} />
         {gstin(x) && <p className="ft-small mono ft-gst">GSTIN {gstin(x)}</p>}
       </div>
       <Legal c={c} x={x} />
@@ -1152,36 +1162,46 @@ export function FooterHotline({ c, x, spec }: VariantProps) {
   return (
     <footer id="adv-footer" data-sec="footer" className="hero-dark ft ft-hl">
       <div className="adv-wrap adv-wide">
+        {/* top: the number with its buttons on one line, the name and its line beside; then one compact row of links, reach, timings, QR */}
         <div className="hl-top">
           <div className="hl-call">
-            <p className="kicker" data-ui="">{x.phone ? x.ui("Call us", "कॉल करें") : x.ui("Message us", "मैसेज करें")}</p>
-            {num && <a className="hl-num" data-slot={x.phone ? "contact.phone" : "contact.whatsapp"} href={numHref} {...(x.phone ? {} : { target: "_blank", rel: "noreferrer" })} onClick={() => x.track("footer-hotline")}>{prettyPhone(num)}</a>}
-            <div className="adv-btn-row hl-btns">
-              {x.wa && <Btn href={x.waHref()} external data-kind="whatsapp" slot="contact.whatsapp" onClick={() => x.track("footer-whatsapp")}><Icon name="whatsapp" /> {x.ui("WhatsApp us", "WhatsApp करें")}</Btn>}
-              {m.dir && <Btn kind="ghost" href={m.dir} external slot="visit.map" onClick={() => x.track("footer-directions")}><Icon name="directions" /> {x.ui("Directions", "रास्ता")}</Btn>}
+            <div className="hl-k">
+              <p className="kicker" data-ui="">{x.phone ? x.ui("Call us", "कॉल करें") : x.ui("Message us", "मैसेज करें")}</p>
+              {m.hours.length > 0 && <OpenPill rows={m.hours} x={x} className="hl-open" />}
             </div>
-            {m.hours.length > 0 && <OpenPill rows={m.hours} x={x} className="hl-open" />}
+            <div className="hl-line">
+              {num && <a className="hl-num" data-slot={x.phone ? "contact.phone" : "contact.whatsapp"} href={numHref} {...(x.phone ? {} : { target: "_blank", rel: "noreferrer" })} onClick={() => x.track("footer-hotline")}>{prettyPhone(num)}</a>}
+              <div className="adv-btn-row hl-btns">
+                {x.wa && <Btn href={x.waHref()} external data-kind="whatsapp" slot="contact.whatsapp" onClick={() => x.track("footer-whatsapp")}><Icon name="whatsapp" /> {x.ui("WhatsApp us", "WhatsApp करें")}</Btn>}
+                {m.dir && <Btn kind="ghost" href={m.dir} external slot="visit.map" onClick={() => x.track("footer-directions")}><Icon name="directions" /> {x.ui("Directions", "रास्ता")}</Btn>}
+              </div>
+            </div>
           </div>
           <div className="hl-side">
             <FtLogo c={c} x={x} />
             <FootLine className="ft-blurb" blurb={m.blurb ? x.t(m.blurb) : ""} />
-            {m.address && <address className="ft-addr hl-addr" data-slot="visit.address">{x.t(m.address)}</address>}
-            <FtContact m={rest} x={x} />
-            <FtSocial m={m} x={x} />
             {gstin(x) && <p className="ft-small mono">GSTIN {gstin(x)}</p>}
           </div>
         </div>
         <div className="hl-cols">
           <FtExplore m={m} x={x} className="hl-quick" />
+          {(m.address || rest.contact.length > 0 || m.social.length > 0) && (
+            <div className="hl-reach">
+              <p className="kicker ft-h" data-ui="">{x.ui("Contact", "संपर्क")}</p>
+              {m.address && <address className="ft-addr hl-addr" data-slot="visit.address">{x.t(m.address)}</address>}
+              <FtContact m={rest} x={x} />
+              <FtSocial m={m} x={x} />
+            </div>
+          )}
           {m.hours.length > 0 && (
-            <div>
+            <div className="hl-time">
               <p className="kicker ft-h" data-ui="">{x.ui("Timings", "समय")}</p>
               <FtHours m={m} x={x} className="hl-hours" />
             </div>
           )}
           {x.qr && (
             <div className="hl-qr" data-ui="">
-              <Pic src={x.qr} alt={x.ui("QR code that opens this website", "QR कोड, जो यह वेबसाइट खोलता है")} className="ft-qrimg" w={88} />
+              <Pic src={x.qr} alt={x.ui("QR code that opens this website", "QR कोड, जो यह वेबसाइट खोलता है")} className="ft-qrimg" w={72} />
               <p className="ft-small">{x.ui("Scan to open this site on your phone", "फ़ोन पर यह साइट खोलने के लिए स्कैन करें")}</p>
             </div>
           )}
@@ -1460,26 +1480,33 @@ a.vz-mapcard:hover .btn-link{text-decoration:underline}
 @media (max-width:767px){.cx-rib{display:none}}
 
 /* ---- footer: shared ---- */
-.ft{padding-top:clamp(3.25rem,7vw,5.5rem)}
+/* Compact (owner, 16 Dec 2026: the footer was ~900px on a computer): less room above, the page links in columns, small buttons. */
+.ft{padding-top:clamp(2rem,3.5vw,3rem)}
 .ft a{color:inherit;text-decoration:none}
-.ft-h{margin:0 0 var(--s4)}
+.ft-h{margin:0 0 var(--s3)}
 .ft-logo{display:block;height:40px;width:auto;max-width:180px;object-fit:contain;background:rgb(255 255 255/.92);border-radius:var(--r-img);padding:4px}
 .ft .ft-mark{font-size:19px}
-.ft-blurb{margin:var(--s4) 0 0;max-width:34rem;font-size:var(--t-meta);line-height:1.65;color:var(--hero-muted);text-wrap:pretty}
+/* the line under the name: two lines at most (three on a phone) */
+.ft-blurb{margin:var(--s3) 0 0;max-width:34rem;font-size:var(--t-meta);line-height:1.6;color:var(--hero-muted);text-wrap:pretty;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 /* overflow-wrap, not break-all: "Scan to open this site on yo|ur phone" broke inside a word (review, 24 Nov 2026) */
 .ft-small{margin:var(--s3) 0 0;font-size:12px;line-height:1.5;color:var(--hero-muted);overflow-wrap:anywhere}
 /* a phone number never breaks in two; its small note drops under it when the column is narrow */
 .ft-contact a{flex-wrap:wrap;row-gap:0}
 .ft-nw{white-space:nowrap}
-.ft-list{list-style:none;margin:0;padding:0;display:grid;gap:var(--s1);font-size:var(--t-meta)}
-.ft-list a,.ft-plain{display:inline-flex;align-items:center;gap:var(--s2);max-width:100%;padding-block:.35rem;opacity:.88;overflow-wrap:anywhere;transition:opacity .15s}
+.ft-list{list-style:none;margin:0;padding:0;display:grid;gap:2px;font-size:var(--t-meta);line-height:1.35}
+.ft-list a,.ft-plain{display:inline-flex;align-items:center;gap:var(--s2);max-width:100%;padding-block:.4rem;opacity:.88;overflow-wrap:anywhere;transition:opacity .15s}
 .ft-list a:hover{opacity:1;text-decoration:underline;text-underline-offset:.22em}
 .ft-list small{opacity:.7}
 @media (max-width:767px){.ft-list a,.ft-top{min-height:40px}}
-.ft-addr{margin:0;font-style:normal;font-size:var(--t-meta);line-height:1.65;opacity:.88}
-.ft-dir{margin-top:var(--s2);font-size:var(--t-meta)}
-.ft-hours{width:100%;border-collapse:collapse;margin-top:var(--s4);font-size:var(--t-meta)}
-.ft-hours th,.ft-hours td{padding:.28rem 0;font-weight:400;text-align:left;opacity:.88}
+/* the page links flow into as many columns as fit (11 pages were one 600px column) */
+.ft-pl{grid-template-columns:repeat(auto-fill,minmax(8rem,1fr));column-gap:var(--s4)}
+.ft-addr{margin:0;font-style:normal;font-size:var(--t-meta);line-height:1.55;opacity:.88}
+.ft-dir{margin-top:var(--s1);font-size:var(--t-meta)}
+/* "Visit us" and the open-now pill on one line */
+.ft-vh{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3);margin-bottom:var(--s3)}
+.ft-vh .ft-h,.ft-vh .ft-open{margin:0}
+.ft-hours{width:100%;max-width:22rem;border-collapse:collapse;margin-top:var(--s3);font-size:var(--t-meta);line-height:1.4}
+.ft-hours th,.ft-hours td{padding:.15rem 0;font-weight:400;text-align:left;opacity:.88}
 .ft-hours td{text-align:right;font-variant-numeric:tabular-nums}
 .ft-hours tr[data-today]>*{opacity:1;font-weight:600}
 .ft-hours em{margin-left:.5em;padding:.1em .5em;border-radius:var(--r-pill);border:1px solid var(--hero-line);font-style:normal;font-size:11px;font-weight:600;white-space:nowrap}
@@ -1492,61 +1519,85 @@ a.vz-mapcard:hover .btn-link{text-decoration:underline}
 .site:has([data-sec=visit] [data-slot="visit.hours"]) .ft-min-hrs[data-wait] .ft-min-h~.ft-min-h{display:none}
 .site:has([data-sec=visit] [data-slot="visit.hours"]) :is(.ft-hours[data-wait] tr,.ft-min-hrs[data-wait] .ft-min-h){visibility:hidden}
 /* a QR cannot be scanned by the phone that shows it: the image and its line go, "Save contact" stays */
-@media (max-width:767px){.ft .ft-qrimg,.ft-scan,.hl-qr{display:none}.ft-qr .adv-btn-row{margin-top:0}}
-.ft-soc{display:flex;flex-wrap:wrap;gap:var(--s2);list-style:none;margin:var(--s5) 0 0;padding:0}
-.ft-soc a{display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--hero-line);border-radius:var(--r-ctl);color:var(--hero-text);transition:background .2s,color .2s,border-color .2s}
+@media (max-width:767px){.ft .ft-qrimg,.ft-scan,.hl-qr{display:none}}
+.ft-soc{display:flex;flex-wrap:wrap;gap:var(--s2);list-style:none;margin:var(--s4) 0 0;padding:0}
+.ft-soc a{display:grid;place-items:center;width:40px;height:40px;border:1px solid var(--hero-line);border-radius:var(--r-ctl);color:var(--hero-text);transition:background .2s,color .2s,border-color .2s}
 .ft-soc a:hover{background:var(--hero-text);color:var(--hero-ink);border-color:var(--hero-text)}
-.ft-xs{min-height:34px;padding:0 var(--s3);font-size:12.5px;gap:.35rem}
-.ft-legal-wrap{margin-top:clamp(1.5rem,3vw,2.25rem);border-top:1px solid var(--hero-line)}
+/* .site .btn-ghost (48px, wide padding) outranked a lone .ft-xs, so these came out as big pills */
+.site .ft .ft-xs{min-height:40px;padding:0 var(--s3);font-size:13px;gap:.35rem;white-space:nowrap}
+.ft-legal-wrap{margin-top:var(--s6);border-top:1px solid var(--hero-line)}
 .ft-staff{display:inline-flex;align-items:center;gap:.4em;padding:.35em .8em;border:1px solid var(--hero-line);border-radius:var(--r-pill);color:var(--hero-text);font-weight:600;text-decoration:none}
 .ft-staff:hover{border-color:color-mix(in srgb,var(--hero-text) 40%,transparent)}
 /* The bottom blank is counted once: below 1100px the phone bar (52px + the iPhone's safe area) covers the last line, so the legal
    line keeps exactly that room; when the install band follows the footer it keeps the room itself, and the legal line does not. */
-.ft-legal{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s2) var(--s5);padding-block:var(--s5) calc(52px + env(safe-area-inset-bottom) + 12px);font-size:12px;color:var(--hero-muted)}
+.ft-legal{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s1) var(--s5);padding-block:var(--s4) calc(52px + env(safe-area-inset-bottom) + 12px);font-size:12px;line-height:1.4;color:var(--hero-muted)}
+/* the policy links draw 44px rows of their own (site-legal-links.tsx): one 32px line on a computer, the full tap height on a phone */
+@media (min-width:768px){.ft-legal .ft-law a{min-height:32px !important}}
 @media (min-width:1100px){.ft-legal{padding-bottom:var(--s4)}}
 .site[data-adv]:has(.adv-app) .ft-legal{padding-bottom:var(--s4)}
 /* no phone bar drawn (no phone and no WhatsApp): no room kept for it */
 .site[data-adv]:not(:has(.nv-bar)) .ft-legal{padding-bottom:var(--s4)}
-.ft-top{display:inline-flex;align-items:center;gap:.4rem;padding:.4rem 0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;transition:color .15s}
+.ft-top{display:inline-flex;align-items:center;gap:.4rem;padding:.3rem 0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;transition:color .15s}
 .ft-top:hover{color:var(--hero-text)}
 .ft-up{transform:rotate(-90deg)}
 /* room on the right only for the floating chat button (card-chat.tsx, bottom-right on a wide screen) */
 @media (min-width:768px){.site:has(> .shadow-float) .ft-legal{padding-right:15rem}}
 
 /* ---- footer on a phone: closer and tidier (owner, 25 Oct 2026: "footer ke link bade khule khule, mobile me unmanaged") ----
-   Links sit closer (still a 34px tap row), headings nearer their lists, and the short "Explore" list shares a row with the next
-   column instead of each column taking the whole width. */
+   Links sit close (a 40px tap row each), headings nearer their lists, the page links in short columns. */
 @media (max-width:767px){
-  .ft{padding-top:2.5rem}
+  .ft{padding-top:2rem}
   .ft-h{margin:0 0 var(--s2)}
   .ft-list{gap:0}
-  .ft-list a,.ft-plain{padding-block:.15rem;min-height:30px}
-  .ft-blurb{margin-top:var(--s3)}
-  .ft-soc{margin-top:var(--s4)}
-  .ft-soc a{width:40px;height:40px}
-  .ft-qr{margin-top:var(--s4)}
-  .ft-legal-wrap{margin-top:var(--s6)}
+  .ft-list a,.ft-plain{padding-block:.2rem;min-height:40px}
+  /* three short columns of page links on a phone (two on a very narrow one), each still a 40px tap row */
+  .ft-pl{grid-template-columns:repeat(auto-fill,minmax(6.5rem,1fr));column-gap:var(--s3)}
+  .ft-blurb{-webkit-line-clamp:3}
+  .ft-soc{margin-top:var(--s3)}
+  .ft-qr{margin-top:var(--s3)}
+  .ft-legal-wrap{margin-top:var(--s5)}
   .ft-hours{margin-top:var(--s2)}
+  .ft-legal{column-gap:var(--s4)}
 }
-/* ---- footer: mega ---- */
-.ft-mega{display:grid;gap:var(--s7) var(--s6);grid-template-columns:repeat(2,minmax(0,1fr))}
-.ft-brand{grid-column:1/-1;min-width:0}
-.ft-qr{display:flex;align-items:flex-start;gap:var(--s4);margin-top:var(--s5)}
-.ft-qr>div{min-width:0}
-.ft-qr .ft-small{margin-top:0}
-.ft-qrimg{flex:none;width:72px;height:72px;padding:5px;border-radius:var(--r-img);background:#fff}
-.ft-qr .adv-btn-row{margin-top:var(--s2)}
-@media (min-width:900px){.ft-mega{grid-template-columns:1.45fr .7fr 1.25fr 1.2fr}.ft-brand{grid-column:auto}}
-@media (max-width:767px){.ft-mega{gap:var(--s6) var(--s5)}}
-/* small phone: Explore and Contact side by side, Visit under them full width (the timings and the open-now pill wrapped in half a column) */
-@media (max-width:560px){.ft-mega>.ft-visit,.ft-bw>.ft-visit{grid-column:1/-1;order:2}.ft-mega:not(:has(.ft-x))>.ft-c,.ft-bw:not(:has(.ft-x))>.ft-c{grid-column:1/-1}}
+/* ---- footer: mega and big-wordmark columns ----
+   Phone: brand, contact, the page links, visit, one under the other. Tablet: brand | contact, then the links and visit as full rows.
+   Computer: one row of columns that fills the width (a fixed 4-column grid left ~40% empty with no visit column); the page links
+   take the most room when there are many, so they flow into 3-4 short columns. */
+.ft-mega,.ft-bw{display:grid;gap:var(--s5);grid-template-columns:minmax(0,1fr)}
+.ft-brand,.ft-bw-lead{min-width:0}
+.ft-mega>.ft-c,.ft-bw>.ft-c{order:1}
+.ft-mega>.ft-x,.ft-bw>.ft-x{order:2}
+.ft-mega>.ft-visit,.ft-bw>.ft-visit{order:3}
+@media (min-width:600px){
+  .ft-mega,.ft-bw{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s6) var(--s5)}
+  :is(.ft-mega,.ft-bw)>:is(.ft-x,.ft-visit),.ft-mega:not(:has(>.ft-c))>.ft-brand,.ft-bw:not(:has(>.ft-c))>.ft-bw-lead{grid-column:1/-1}
+}
+@media (min-width:900px){
+  .ft-mega,.ft-bw{display:flex;align-items:flex-start;gap:var(--s6)}
+  :is(.ft-mega,.ft-bw)>*{flex:1 1 0;min-width:0}
+  :is(.ft-mega,.ft-bw)>:is(.ft-c,.ft-x,.ft-visit){order:0}
+  .ft-mega>.ft-brand,.ft-bw>.ft-bw-lead{flex-grow:1.3;min-width:15rem}
+  :is(.ft-mega,.ft-bw)>.ft-x{flex-grow:2}
+  :is(.ft-mega,.ft-bw)>.ft-x[data-few]{flex-grow:.9}
+  :is(.ft-mega,.ft-bw)>.ft-c{min-width:12rem}
+  :is(.ft-mega,.ft-bw)>.ft-visit{flex-grow:1.2}
+}
+/* the brand's one compact row: a small QR, then "Scan..." over two small buttons side by side */
+.ft-qr{display:flex;align-items:center;gap:var(--s3);margin-top:var(--s4)}
+.ft-qr-r{display:grid;gap:var(--s2);min-width:0}
+.ft-qr .ft-small{margin:0}
+.ft-qrimg{flex:none;width:64px;height:64px;padding:4px;border-radius:var(--r-img);background:#fff}
+.ft-qr-btns{display:flex;flex-wrap:wrap;gap:var(--s2)}
 
 /* ---- footer: minimal ---- */
-.ft-min{padding-top:clamp(2.5rem,5vw,3.5rem)}
-.ft-min-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s5) var(--s6)}
+.ft.ft-min{padding-top:clamp(1.75rem,3vw,2.5rem)}
+.ft-min-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s3) var(--s6)}
+.ft-min-brand{flex:0 1 20rem;min-width:0}
+.ft-min .ft-nav-in{flex:1 1 24rem;min-width:0}
 .ft-min .ft-nav-in .ft-list{display:flex;flex-wrap:wrap;gap:0 var(--s5)}
 .ft-min .ft-soc{margin:0}
-.ft-min-mid{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s3) var(--s6);margin-top:var(--s6);padding-top:var(--s5);border-top:1px solid var(--hero-line);font-size:var(--t-meta)}
+@media (max-width:767px){.ft-min-brand,.ft-min .ft-nav-in{flex-basis:100%}.ft-min .ft-nav-in .ft-list{gap:0 var(--s4)}}
+.ft-min-mid{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s6);margin-top:var(--s4);padding-top:var(--s4);border-top:1px solid var(--hero-line);font-size:var(--t-meta)}
 .ft-inline{display:flex;flex-wrap:wrap;gap:0 var(--s5)}
 .ft-min-addr,.ft-min-hrs{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem var(--s3);margin:0;line-height:1.5;opacity:.88}
 .ft-min-addr svg,.ft-min-hrs svg{flex:none}
@@ -1555,65 +1606,60 @@ a.vz-mapcard:hover .btn-link{text-decoration:underline}
 .ft-min-h+.ft-min-h::before{content:"·";margin-right:var(--s3);opacity:.6}
 .site:has([data-sec=visit] [data-slot="visit.hours"]) .ft-min-h[data-today]::before{content:none}
 .ft-min-h[data-today]{opacity:1}
-.ft-min-line{margin-top:var(--s4)}
+.ft-min-line{margin-top:var(--s1)}
 .ft-min .ft-small{margin:0}
-.ft-min .ft-legal-wrap{margin-top:clamp(1.5rem,4vw,2.5rem)}
+.ft-min .ft-legal-wrap{margin-top:var(--s5)}
 
 /* ---- footer: big-wordmark ---- */
-.ft-bw{display:grid;gap:var(--s7) var(--s6);grid-template-columns:repeat(2,minmax(0,1fr))}
-.ft-bw-lead{grid-column:1/-1}
-@media (min-width:900px){.ft-bw{grid-template-columns:1.4fr .8fr 1fr 1.1fr}.ft-bw-lead{grid-column:auto}}
-@media (max-width:767px){.ft-bw{gap:var(--s6) var(--s5)}}
-.ft-bw .ft-soc{margin-top:var(--s4)}
+/* (the columns: with mega, above) */
+.ft-bw .ft-soc{margin-top:var(--s3)}
 .ft-bw-lead .ft-blurb{margin-top:var(--s3)}
-/* at most 160px tall (it took 220-360px of a desktop footer); a long name that would come out under 40px is folded away (FitName) */
-.ft-wm{margin:clamp(1.5rem,3vw,2.5rem) 0 0;padding-bottom:.06em;font-family:var(--font-display);font-weight:var(--display-w);font-size:clamp(2.4rem,min(var(--wm,12vw),var(--wmx,170px)),10rem);line-height:.86;letter-spacing:-.04em;overflow-wrap:break-word;color:var(--hero-text);opacity:.95;user-select:none;-webkit-mask-image:linear-gradient(to bottom,#000 52%,transparent 99%);mask-image:linear-gradient(to bottom,#000 52%,transparent 99%)}
+/* at most 120px tall (160px still made the footer ~600px); a long name that would come out under 40px is folded away (FitName) */
+.ft-wm{margin:clamp(1.25rem,2.5vw,2rem) 0 0;padding-bottom:.06em;font-family:var(--font-display);font-weight:var(--display-w);font-size:clamp(2.4rem,min(var(--wm,12vw),var(--wmx,170px)),7.5rem);line-height:.86;letter-spacing:-.04em;overflow-wrap:break-word;color:var(--hero-text);opacity:.95;user-select:none;-webkit-mask-image:linear-gradient(to bottom,#000 52%,transparent 99%);mask-image:linear-gradient(to bottom,#000 52%,transparent 99%)}
 .site${INDIC} .ft-wm{line-height:1.2;letter-spacing:0;font-weight:var(--display-w-hi)}
 .ft-wm[data-small]{height:0;margin:0;padding:0;overflow:hidden}
 .ft-gst{margin-top:var(--s4)}
 
 /* ---- footer: link-grid ---- */
-.ft-lg{display:grid;gap:var(--s3);grid-template-columns:repeat(2,minmax(0,1fr))}
-.ft-tile{position:relative;display:flex;flex-direction:column;gap:var(--s4);min-width:0;padding:var(--s5);border:1px solid var(--hero-line);border-radius:var(--r-card);font-size:var(--t-meta)}
+.ft-lg{display:grid;gap:var(--s3);grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+.ft-tile{position:relative;display:flex;flex-direction:column;gap:var(--s2);min-width:0;padding:var(--s4) var(--s5);border:1px solid var(--hero-line);border-radius:var(--r-card);font-size:var(--t-meta)}
 .ft-tile .ft-blurb{margin-top:0}
-.ft-tile .ft-soc{margin-top:auto}
-.ft-tile .ft-hours{margin-top:var(--s3)}
-a.ft-link{justify-content:space-between;min-height:104px;transition:background .25s,border-color .25s}
+.ft-tile .ft-soc{margin-top:auto;padding-top:var(--s2)}
+.ft-tile .ft-hours{margin-top:var(--s2)}
+a.ft-link{justify-content:space-between;transition:background .25s,border-color .25s}
 a.ft-link:hover{background:color-mix(in srgb,var(--hero-text) 7%,transparent);border-color:color-mix(in srgb,var(--hero-text) 38%,transparent)}
 a.ft-link>svg{align-self:flex-end;margin-top:auto;transition:transform .25s}
 a.ft-link:hover>svg{transform:translate(3px,-3px)}
 .ft-link>span:first-child{font-family:var(--font-display);font-weight:var(--display-w);font-size:clamp(1.15rem,2.2vw,1.5rem);line-height:1.2;letter-spacing:var(--display-tr)}
-.site:lang(hi) .ft-link>span:first-child{font-weight:var(--display-w-hi);letter-spacing:0}
-.ft-t-contact{justify-content:space-between;min-height:104px}
+.site${INDIC} .ft-link>span:first-child{font-weight:var(--display-w-hi);letter-spacing:0}
+.ft-t-contact{justify-content:flex-start;min-height:0}
 .ft-t-contact small{font:600 11px/1 var(--font-text);letter-spacing:.1em;text-transform:uppercase;color:var(--hero-muted)}
-.site:lang(hi) .ft-t-contact small{letter-spacing:0;text-transform:none;font-size:13px}
+.site${INDIC} .ft-t-contact small{letter-spacing:0;text-transform:none;font-size:13px}
 .ft-val{display:flex;align-items:center;gap:var(--s2);font-size:1rem;font-weight:500;overflow-wrap:anywhere}
 .ft-val svg{flex:none}
-.ft-t-brand,.ft-t-visit{grid-column:1/-1}
-.ft-t-pages ul{list-style:none;margin:0;padding:0;display:grid;gap:0}
-.ft-t-pages li a{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);padding:.55rem 0;border-bottom:1px solid var(--hero-line);font-size:15px;font-weight:500;color:var(--hero-text);transition:padding .2s,color .2s}
-.ft-t-pages li:last-child a{border-bottom:0}
+.ft-t-brand,.ft-t-visit,.ft-t-pages{grid-column:1/-1}
+/* Compact (owner, 14 Nov and 16 Dec 2026): tiles as tall as what they hold, the pages as a 3-column list in one small tile. */
+.ft-t-pages ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(8rem,1fr));gap:0 var(--s5)}
+.ft-t-pages li a{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);padding:.4rem 0;font-size:14px;line-height:1.35;font-weight:500;color:var(--hero-text);transition:padding .2s,color .2s}
 .ft-t-pages li a:hover{padding-left:.3rem;color:color-mix(in srgb,var(--accent) 45%,var(--hero-text))}
 .ft-t-pages li a svg{flex:none;opacity:.6}
 .ft-t-head{font:600 11px/1 var(--font-text);letter-spacing:.1em;text-transform:uppercase;color:var(--hero-muted)}
-.site:lang(hi) .ft-t-head{letter-spacing:0;text-transform:none;font-size:13px}
+.site${INDIC} .ft-t-head{letter-spacing:0;text-transform:none;font-size:13px}
 .ft-t-gst{grid-column:1/-1;margin:0}
-.ft-t-pages{grid-column:1/-1}
-/* Compact (owner, 14 Nov 2026: "footer ki height bahut zyada"): tiles as tall as what they hold, the pages in two columns. */
-.ft-lg{align-items:stretch}
-.ft-lg .ft-tile{padding:var(--s4) var(--s5);gap:var(--s2)}
-.ft-lg .ft-t-contact{justify-content:flex-start;min-height:0}
-.ft-lg .ft-t-pages ul{grid-template-columns:1fr 1fr;column-gap:var(--s5)}
-.ft-lg .ft-t-pages li a{border-bottom:0;padding:.4rem 0}
-.ft:has(.ft-lg){padding-top:clamp(2rem,4vw,3rem)}
 /* a quarter-width tile cut an e-mail address in two on a small laptop: the contact tiles take half the row there */
 /* (on every wide screen: a long address broke in a quarter tile at 1400px too) and with two such tiles the visit tile takes the row under them */
 /* the visit tile takes a whole row only when the tiles before it fill whole rows (data-wide, FooterLinkGrid), else the half left over */
-@media (min-width:768px){.ft-lg .ft-t-contact{grid-column:span 2}.ft-lg .ft-t-visit[data-wide]{grid-column:1/-1}}
-.ft-t-visit .ft-hours{max-width:22rem}
+@media (min-width:768px){.ft-lg{grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-flow:row dense}.ft-t-brand,.ft-t-pages,.ft-t-visit,.ft-lg .ft-t-contact{grid-column:span 2}.ft-lg .ft-t-visit[data-wide]{grid-column:1/-1}}
+/* a whole-row visit tile: the address part and the timings side by side, not stacked */
+@media (min-width:768px){.ft-t-visit[data-wide] .ft-visit{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,22rem);gap:0 var(--s7);align-items:start}.ft-t-visit[data-wide] .ft-hours{margin-top:0}}
 /* …and on a phone each takes the whole row: half a phone broke the number and the e-mail address into three lines */
-@media (max-width:767px){.ft-lg .ft-t-contact{grid-column:1/-1}}
-@media (min-width:768px){.ft-lg{grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--s3);grid-auto-flow:row dense}.ft-t-brand{grid-column:span 2}.ft-t-pages{grid-column:span 2}.ft-t-visit{grid-column:span 2}}
+@media (max-width:767px){
+  .ft-lg .ft-t-contact{grid-column:1/-1}
+  .ft-lg .ft-tile{padding:var(--s3) var(--s4)}
+  .ft-t-pages ul{grid-template-columns:repeat(auto-fill,minmax(6rem,1fr));column-gap:var(--s3)}
+  .ft-t-pages li a{min-height:40px;padding:.2rem 0}
+  .ft-t-pages li a svg{display:none}
+}
 
 /* ---- open now pill (every variant that shows timings) ---- */
 .op-pill{display:inline-flex;align-items:center;gap:.55em;align-self:flex-start;padding:.42em .95em .42em .8em;border:1px solid var(--line);border-radius:var(--r-pill);background:var(--paper);color:var(--ink);font-size:13px;font-weight:600;line-height:1.2;white-space:nowrap}
@@ -1630,8 +1676,8 @@ a.ft-link:hover>svg{transform:translate(3px,-3px)}
 .ft-name{margin:0;display:grid;gap:.15rem}
 .ft-name b{font-family:var(--font-display);font-weight:var(--display-w);font-size:clamp(1.5rem,3vw,2rem);line-height:1.1;letter-spacing:var(--display-tr)}
 .ft-name small{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--hero-muted)}
-.site:lang(hi) .ft-name b{font-weight:var(--display-w-hi);letter-spacing:0;line-height:1.35}
-.site:lang(hi) .ft-name small{letter-spacing:0;text-transform:none;font-size:13px}
+.site${INDIC} .ft-name b{font-weight:var(--display-w-hi);letter-spacing:0;line-height:1.35}
+.site${INDIC} .ft-name small{letter-spacing:0;text-transform:none;font-size:13px}
 
 /* ---- footer: atelier ---- */
 .ft-at{padding-top:0;overflow:hidden}
@@ -1656,22 +1702,36 @@ a.ft-link:hover>svg{transform:translate(3px,-3px)}
 @media (max-width:560px){.at-cols>div{grid-column:1/-1}}
 
 /* ---- footer: hotline ---- */
-.ft.ft-hl{padding-top:clamp(2.25rem,4.5vw,3.25rem)}
-.hl-top{display:grid;gap:clamp(1.5rem,3vw,2.25rem);padding-bottom:clamp(1.5rem,3vw,2.25rem);border-bottom:1px solid var(--hero-line)}
-.hl-call{display:flex;flex-direction:column;align-items:flex-start;gap:var(--s4);min-width:0}
-.hl-num{display:block;max-width:100%;font-family:var(--font-display);font-weight:var(--display-w);font-size:clamp(1.75rem,5vw,3.5rem);line-height:1.05;letter-spacing:-.01em;font-variant-numeric:lining-nums;color:var(--hero-text);text-decoration:none;white-space:nowrap;background:linear-gradient(var(--accent),var(--accent)) 0 100%/0 .06em no-repeat;transition:background-size .5s cubic-bezier(.2,.7,.2,1)}
+/* Compact (owner, 16 Dec 2026): the number and its buttons on one line, the name beside; then one row of links, contact, timings, QR */
+.hl-top{display:grid;gap:var(--s5);padding-bottom:var(--s5);border-bottom:1px solid var(--hero-line)}
+.hl-call{display:flex;flex-direction:column;align-items:flex-start;gap:var(--s3);min-width:0;max-width:100%}
+.hl-k{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3)}
+.hl-k .kicker,.hl-k .hl-open{margin:0}
+.hl-line{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s3) var(--s5);max-width:100%}
+.hl-num{display:block;max-width:100%;font-family:var(--font-display);font-weight:var(--display-w);font-size:clamp(1.75rem,4.2vw,3.5rem);line-height:1.05;letter-spacing:-.01em;font-variant-numeric:lining-nums;color:var(--hero-text);text-decoration:none;white-space:nowrap;background:linear-gradient(var(--accent),var(--accent)) 0 100%/0 .06em no-repeat;transition:background-size .5s cubic-bezier(.2,.7,.2,1)}
 .hl-num:hover{background-size:100% .06em}
-.hl-btns{margin-top:var(--s2)}
-.hl-side{display:grid;gap:var(--s4);align-content:start}
-.hl-side .ft-blurb,.hl-side .ft-soc{margin:0}
-.hl-addr{max-width:26rem}
-.hl-cols{display:grid;gap:var(--s6);grid-template-columns:repeat(2,minmax(0,1fr));padding-top:clamp(1.5rem,3vw,2.25rem)}
-.hl-qr{display:flex;flex-direction:column;gap:var(--s2)}
-.hl-qr p{max-width:15rem}
-@media (min-width:900px){.hl-top{grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);align-items:start}.hl-cols{grid-template-columns:1fr 1.3fr 1fr}}
-@media (max-width:560px){.hl-cols>div{grid-column:1/-1}}
-/* no timings to show: the page links take two columns and the QR sits at the far edge, not alone in the middle with a third of the row empty */
-@media (min-width:900px){.hl-qr{grid-column:-2;justify-self:end}.hl-cols:not(:has(.hl-hours))>div:first-child{grid-column:span 2}.hl-cols:not(:has(.hl-hours)) .hl-quick .ft-list{grid-template-columns:repeat(3,minmax(0,1fr));column-gap:var(--s6)}}
+.hl-btns{margin:0}
+.hl-side{display:grid;gap:var(--s2);align-content:start;min-width:0}
+.hl-side .ft-blurb,.hl-side .ft-small{margin:0}
+.hl-addr{max-width:26rem;margin-bottom:var(--s1)}
+.hl-reach .ft-soc{margin-top:var(--s3)}
+.hl-cols{display:grid;gap:var(--s5);grid-template-columns:minmax(0,1fr);padding-top:var(--s5)}
+.hl-qr{display:flex;align-items:center;gap:var(--s3)}
+.hl-qr .ft-qrimg{width:72px;height:72px}
+.hl-qr p{margin:0;max-width:9rem}
+@media (min-width:600px){.hl-cols{grid-template-columns:repeat(2,minmax(0,1fr))}.hl-cols>.ft-x{grid-column:1/-1}}
+/* a computer: the columns fill the row (the page links take the most room when there are many), the QR keeps its own size at the end */
+@media (min-width:900px){
+  .hl-top{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);align-items:center;gap:var(--s6)}
+  .hl-cols{display:flex;align-items:flex-start;gap:var(--s6)}
+  .hl-cols>*{flex:1 1 0;min-width:0}
+  .hl-cols>.ft-x{flex-grow:2}
+  .hl-cols>.ft-x[data-few]{flex-grow:.9}
+  .hl-cols>.hl-reach{flex-grow:1.2;min-width:12rem}
+  .hl-cols>.hl-qr{flex:none;flex-direction:column;align-items:flex-start;gap:var(--s2)}
+}
+/* a QR cannot be scanned by the phone that shows it (the shared rule above lost to .hl-qr's own display, so its line showed alone) */
+@media (max-width:767px){.hl-cols>.hl-qr{display:none}}
 
 /* ---- faq: spotlight ---- */
 .sp{display:grid;gap:var(--gap)}
