@@ -67,9 +67,20 @@ function storySlots(s: Story) {
   return { eyebrow: own ? "about.kicker" : "about.title", statement: own ? "about.title" : "about.lede" };
 }
 
-/** Pictures for a variant that wants several: the About photo, then the page's others, the hero's own picture last. */
+/** Pictures for a variant that wants several: the About photo, then the page's others. The hero's own picture only when there is no
+ *  other, so the About does not repeat the banner just above it. */
 function storyPhotos(c: SiteContent, x: AdvCtx, max: number): string[] {
-  return aboutPhotos(c, x.card.coverUrl, max);
+  const own = aboutPhotos(c, undefined, max);
+  return own.length ? own : aboutPhotos(c, x.card.coverUrl, max);
+}
+
+/** The size tier of a heading by its length: a long opening sentence is set smaller, not as an eight-line heading. */
+const tier = (s: string) => { const n = Array.from(s).length; return n <= 60 ? "s" : n <= 110 ? "m" : "l"; };
+
+/** The fixed small line for a design that already prints the block's title as its heading; none when the title says the same. */
+function storyKick(s: Story, x: AdvCtx): string {
+  const k = x.ui("Our story", "हमारी कहानी");
+  return s.title.trim().toLowerCase() === k.toLowerCase() ? "" : k;
 }
 
 /** A photo that opens the lightbox: a real button, so the keyboard reaches it. `list`/`at` are the lightbox's pictures and place. */
@@ -106,22 +117,29 @@ export function AboutEditorialSplit({ c, x, index }: VariantProps) {
   const photo = s.image || storyPhotos(c, x, 1)[0];
   const long = s.rest.join(" ").length > 560;
   const ss = storySlots(s);
+  const sideLede = !c.highlights.length && s.statement !== s.title;
+  // Nothing for the right-hand column but (maybe) the opening line: one column, not a title beside an empty two-thirds.
+  const solo = !photo && !s.rest.length;
+  const mainEmpty = solo && (sideLede || s.statement === s.title);
   return (
     <Sec k="about" tone={index % 2 ? "alt" : "paper"} wide>
-      <div className="abe">
+      <div className={`abe ${solo ? "abe-solo" : ""}`}>
         <div className="abe-side">
-          <Eyebrow slot={ss.eyebrow}>{s.eyebrow}</Eyebrow>
+          {/* the title is the heading below: the small line over it is the fixed "Our story", not the title a second time */}
+          <Eyebrow slot="about.kicker">{storyKick(s, x)}</Eyebrow>
           <hr className="adv-rule" />
           <H2 className="abe-title" slot="about.title">{s.title}</H2>
           <Ticks items={c.highlights} x={x} className="abe-ticks" />
           {/* No "good to know" list for this column: the opening line stands here, so the left half is not a title over nothing. */}
-          {!c.highlights.length && s.statement !== s.title && <p className="abe-lede abe-lede-side" data-slot={ss.statement}>{s.statement}</p>}
+          {sideLede && <p className="abe-lede abe-lede-side" data-slot={ss.statement}>{s.statement}</p>}
         </div>
-        <div className="abe-main">
-          {c.highlights.length > 0 && s.statement !== s.title && <p className="abe-lede" data-slot={ss.statement}>{s.statement}</p>}
-          {photo && <figure className="abe-fig"><Zoomable src={photo} list={[photo]} x={x} name={c.name} sizes="(min-width: 960px) 62vw, 100vw" slot="about.photo" /></figure>}
-          {s.rest.length > 0 && <div className={`adv-body abe-text ${long ? "abe-cols" : ""}`} data-slot="about.text">{s.rest.map((p, i) => <p key={i}>{p}</p>)}</div>}
-        </div>
+        {!mainEmpty && (
+          <div className="abe-main">
+            {c.highlights.length > 0 && s.statement !== s.title && <p className="abe-lede" data-slot={ss.statement}>{s.statement}</p>}
+            {photo && <figure className="abe-fig"><Zoomable src={photo} list={[photo]} x={x} name={c.name} sizes="(min-width: 960px) 62vw, 100vw" slot="about.photo" /></figure>}
+            {s.rest.length > 0 && <div className={`adv-body abe-text ${long ? "abe-cols" : ""}`} data-slot="about.text">{s.rest.map((p, i) => <p key={i}>{p}</p>)}</div>}
+          </div>
+        )}
       </div>
     </Sec>
   );
@@ -129,11 +147,15 @@ export function AboutEditorialSplit({ c, x, index }: VariantProps) {
 
 /* ================= about: pull-quote ================= */
 
-export function AboutPullQuote({ c, x, index }: VariantProps) {
+export function AboutPullQuote(props: VariantProps) {
+  const { c, x, index } = props;
   const s = readStory(c, x); if (!s) return null;
+  // No real opening sentence (a story written without full stops): the quote would be the bare title, "About us" at headline size.
+  if (s.statement === s.title) return <AboutPhotoCollage {...props} />;
   const o = ownerOf(c, x);
   const long = s.rest.join(" ").length > 520;
   const ss = storySlots(s);
+  const photo = s.image || storyPhotos(c, x, 1)[0];
   return (
     <Sec k="about" tone={index % 2 ? "alt" : "paper"}>
       <figure className="abq">
@@ -145,6 +167,7 @@ export function AboutPullQuote({ c, x, index }: VariantProps) {
           <span><b data-slot={o.isPerson ? "owner.name" : "header.name"}>{o.name}</b>{o.role && o.role !== o.name && <small data-slot="owner.role">{o.role}</small>}</span>
         </figcaption>
       </figure>
+      {photo && <figure className="abq-fig"><Zoomable src={photo} list={[photo]} x={x} name={c.name} sizes="(min-width: 1000px) 62rem, 100vw" slot="about.photo" /></figure>}
       {(s.rest.length > 0 || c.highlights.length > 0) && (
         <div className="abq-after">
           {s.rest.length > 0 && <div className={`adv-body abq-text ${long ? "abq-cols" : ""}`} data-slot="about.text">{s.rest.map((p, i) => <p key={i}>{p}</p>)}</div>}
@@ -157,51 +180,67 @@ export function AboutPullQuote({ c, x, index }: VariantProps) {
 
 /* ================= about: year-timeline ================= */
 
-const YEAR = /\b(19[5-9]\d|20[0-4]\d)\b/;
 type Beat = { label: string; text: string };
-
-/** The story as beats. Sentences that name a year become dated beats (two or more years make a timeline); the undated ones are the
- *  intro. A story with fewer than two years falls back to chapters: its paragraphs (or, for a short one, its sentences in pairs). */
-function beatsOf(paras: string[]): { dated: boolean; intro: string; beats: Beat[] } {
-  const now = new Date().getFullYear();
-  const sents = paras.flatMap(sentencesOf);
-  const byYear = new Map<number, string[]>();
-  const plain: string[] = [];
-  for (const s of sents) {
-    const m = YEAR.exec(s);
-    if (m && Number(m[1]) <= now) byYear.set(Number(m[1]), [...(byYear.get(Number(m[1])) ?? []), s]);
-    else plain.push(s);
+/** Words that date what follows ("since 1998", "in 2005", "est. 2004", "सन् 1998") or, in Hindi, what comes before ("1998 से"). */
+const CUE_BEFORE = /(?:\b(?:since|in|from|est\.?|established|founded|started|opened|began|year)|सन्?|वर्ष|साल)\s*$/i;
+const CUE_AFTER = /^\s*(?:से|में|तक)/;
+/** The year a sentence really dates: only after (or, in Hindi, before) a cue word, and never a price (₹1999), a count (2000+), a
+ *  figure with a comma (2,000) or a per cent. */
+function yearIn(s: string, now: number): number | null {
+  const re = /(19[5-9]\d|20[0-4]\d)/g;
+  for (let m = re.exec(s); m; m = re.exec(s)) {
+    const before = s.slice(0, m.index), after = s.slice(m.index + 4);
+    if (/[\d₹$]$|\d,$|(?:rs\.?|inr)\s*$/i.test(before) || /^(?:\d|\+|%|,\d|\.\d)/.test(after)) continue;
+    const y = Number(m[1]);
+    if (y <= now && (CUE_BEFORE.test(before.slice(-24)) || CUE_AFTER.test(after))) return y;
   }
-  if (byYear.size >= 2) {
-    const beats = [...byYear.entries()].sort((a, b) => a[0] - b[0]).slice(0, 7).map(([y, t]) => ({ label: String(y), text: t.join(" ") }));
-    return { dated: true, intro: plain.slice(0, 5).join(" "), beats };
-  }
-  const chunks = paras.length >= 3 ? paras.slice() : Array.from({ length: Math.ceil(sents.length / 2) }, (_, i) => sents.slice(i * 2, i * 2 + 2).join(" "));
-  const kept = chunks.length > 6 ? [...chunks.slice(0, 5), chunks.slice(5).join(" ")] : chunks;
-  return { dated: false, intro: "", beats: kept.filter(Boolean).map((text, i) => ({ label: String(i + 1).padStart(2, "0"), text })) };
+  return null;
 }
 
-export function AboutYearTimeline({ c, x, index }: VariantProps) {
+/** The story after its opening line as dated beats (each sentence that dates a year; the undated ones are the intro). Null when it
+ *  names fewer than two real years: the design then draws photo-collage instead of a rail of chopped sentences. */
+function beatsOf(paras: string[]): { intro: string; beats: Beat[] } | null {
+  const now = new Date().getFullYear();
+  const byYear = new Map<number, string[]>();
+  const plain: string[] = [];
+  for (const s of paras.flatMap(sentencesOf)) {
+    const y = yearIn(s, now);
+    if (y) byYear.set(y, [...(byYear.get(y) ?? []), s]);
+    else plain.push(s);
+  }
+  if (byYear.size < 2) return null;
+  const years = [...byYear.entries()].sort((a, b) => a[0] - b[0]);
+  // more than seven years: the later ones share the seventh beat, so no sentence is lost
+  const kept = years.length > 7 ? [...years.slice(0, 6), [years[6][0], years.slice(6).flatMap(([, t]) => t)] as [number, string[]]] : years;
+  return { intro: plain.join(" "), beats: kept.map(([y, t]) => ({ label: String(y), text: t.join(" ") })) };
+}
+
+export function AboutYearTimeline(props: VariantProps) {
+  const { c, x, index } = props;
   const s = readStory(c, x); if (!s) return null;
-  const { dated, intro, beats } = beatsOf(s.paras);
+  const tl = beatsOf(s.rest);
+  if (!tl) return <AboutPhotoCollage {...props} />;
+  const { intro, beats } = tl;
   const photo = s.image || storyPhotos(c, x, 1)[0];
+  const ss = storySlots(s);
   return (
     <Sec k="about" tone={index % 2 ? "alt" : "paper"} wide>
       <div className={`aby-grid ${photo ? "aby-photo" : ""}`}>
         <div className="aby-main">
-          <Head eyebrow={s.eyebrow} title={s.statement} className="aby-head" part="about" />
-          {intro && <p className="adv-body aby-intro" data-slot="about.text">{intro}</p>}
-          {beats.length >= 2 ? (
-            <ol className={`aby ${dated ? "aby-dated" : "aby-chapters"}`} role="list">
-              {beats.map((b, i) => (
-                <li key={i}>
-                  <span className="aby-dot" aria-hidden="true" />
-                  <span className="aby-label">{b.label}</span>
-                  <p className="aby-text" data-slot="about.text">{b.text}</p>
-                </li>
-              ))}
-            </ol>
-          ) : beats[0] && <p className="adv-body aby-intro" data-slot="about.text">{beats[0].text}</p>}
+          <div className="adv-head aby-head">
+            <Eyebrow slot={ss.eyebrow}>{s.eyebrow}</Eyebrow>
+            <h2 className="adv-h2 mt-3 aby-title" data-t={tier(s.statement)} data-slot={ss.statement}>{s.statement}</h2>
+          </div>
+          {intro && <div className="aby-intro"><StoryMore paras={[intro]} x={x} slot="about.text" /></div>}
+          <ol className="aby aby-dated" role="list">
+            {beats.map((b, i) => (
+              <li key={i}>
+                <span className="aby-dot" aria-hidden="true" />
+                <span className="aby-label">{b.label}</span>
+                <p className="aby-text" data-slot="about.text">{b.text}</p>
+              </li>
+            ))}
+          </ol>
           <Ticks items={c.highlights} x={x} className="aby-ticks" />
         </div>
         {photo && <figure className="aby-fig"><Zoomable src={photo} list={[photo]} x={x} name={c.name} sizes="(min-width: 1000px) 34vw, 100vw" slot="about.photo" /></figure>}
@@ -212,10 +251,14 @@ export function AboutYearTimeline({ c, x, index }: VariantProps) {
 
 /* ================= about: owner-card ================= */
 
-export function AboutOwnerCard({ c, x, index }: VariantProps) {
+export function AboutOwnerCard(props: VariantProps) {
+  const { c, x, index } = props;
   const s = readStory(c, x); if (!s) return null;
   const o = ownerOf(c, x);
-  const portrait = o.avatar || s.image || storyPhotos(c, x, 1)[0];
+  // No real portrait (none, or a square logo): a shop photo or the banner's cover must not carry a person's name plate, and a 4:5
+  // tile with one letter is no portrait either. The story's own photos tell it instead.
+  if (!o.avatar) return <AboutPhotoCollage {...props} />;
+  const portrait = o.avatar;
   const msg = o.isPerson ? x.ui(`Message ${o.first}`, `${o.first} को मैसेज करें`) : x.ui("Message us", "हमें मैसेज करें");
   const ss = storySlots(s);
   return (
@@ -223,7 +266,7 @@ export function AboutOwnerCard({ c, x, index }: VariantProps) {
       <div className="abw">
         <div className="abw-who">
           <div className="abw-frame">
-            {portrait ? <Zoomable src={portrait} list={[portrait]} x={x} name={o.name} sizes="(min-width: 900px) 40vw, 100vw" slot={o.avatar ? "owner.photo" : "about.photo"} /> : <Photo fallback={o.name} slot="owner.photo" />}
+            <Zoomable src={portrait} list={[portrait]} x={x} name={o.name} sizes="(min-width: 900px) 40vw, 100vw" slot="owner.photo" />
           </div>
           <div className="abw-plate">
             <b data-slot={o.isPerson ? "owner.name" : "header.name"}>{o.name}</b>
@@ -233,7 +276,7 @@ export function AboutOwnerCard({ c, x, index }: VariantProps) {
         </div>
         <div className="abw-note">
           <Eyebrow slot={o.isPerson ? "about.kicker" : ss.eyebrow}>{o.isPerson ? x.ui("Meet the owner", "मालिक से मिलिए") : s.eyebrow}</Eyebrow>
-          <H2 className="abw-statement mt-3" slot={ss.statement}>{s.statement}</H2>
+          <h2 className="adv-h2 abw-statement mt-3" data-t={tier(s.statement)} data-slot={ss.statement}>{s.statement}</h2>
           <StoryMore paras={s.rest} x={x} className="abw-text" slot="about.text" />
           <Ticks items={c.highlights} x={x} className="abw-ticks" />
           {(x.wa || x.phone) && (
@@ -250,21 +293,22 @@ export function AboutOwnerCard({ c, x, index }: VariantProps) {
 
 /* ================= about: numbers-led ================= */
 
-export function AboutNumbersLed({ c, x, index }: VariantProps) {
+export function AboutNumbersLed(props: VariantProps) {
+  const { c, x, index } = props;
   const s = readStory(c, x); if (!s) return null;
   const facts = c.facts.slice(0, 4);
+  // A numbers-led story with fewer than two numbers is plain text: the photo story tells it better.
+  if (facts.length < 2) return <AboutPhotoCollage {...props} />;
   const long = s.rest.join(" ").length > 480;
   const ss = storySlots(s);
   return (
     <Sec k="about" tone={index % 2 ? "alt" : "paper"} wide>
       <Eyebrow slot={ss.eyebrow}>{s.eyebrow}</Eyebrow>
-      {facts.length >= 2 && (
-        <dl className="abn-facts" style={{ "--n": facts.length } as CSSProperties}>
-          {facts.map((f, i) => <div key={i} className="abn-fact" data-slot={`trust.${i + 1}.item`}><dd className="abn-val">{x.t(f.value)}</dd><dt className="abn-lab">{x.t(f.label)}</dt></div>)}
-        </dl>
-      )}
+      <dl className="abn-facts" style={{ "--n": facts.length } as CSSProperties}>
+        {facts.map((f, i) => <div key={i} className="abn-fact" data-slot={`trust.${i + 1}.item`}><dd className="abn-val">{x.t(f.value)}</dd><dt className="abn-lab">{x.t(f.label)}</dt></div>)}
+      </dl>
       <div className={`abn ${s.rest.length || c.highlights.length ? "" : "abn-solo"}`}>
-        <H2 className="abn-statement" slot={ss.statement}>{s.statement}</H2>
+        <h2 className="adv-h2 abn-statement" data-t={tier(s.statement)} data-slot={ss.statement}>{s.statement}</h2>
         {(s.rest.length > 0 || c.highlights.length > 0) && (
           <div className="abn-body">
             {s.rest.length > 0 && <div className={`adv-body ${long ? "abn-cols" : ""}`} data-slot="about.text">{s.rest.map((p, i) => <p key={i}>{p}</p>)}</div>}
@@ -292,8 +336,8 @@ export function AboutPhotoCollage({ c, x, index }: VariantProps) {
         )}
         <div className="abc-copy">
           <Eyebrow slot={ss.eyebrow}>{s.eyebrow}</Eyebrow>
-          <H2 className="mt-3 abc-title" slot={ss.statement}>{s.statement}</H2>
-          <StoryMore paras={s.rest.slice(0, 4)} x={x} className="abc-text" slot="about.text" />
+          <h2 className="adv-h2 mt-3 abc-title" data-t={tier(s.statement)} data-slot={ss.statement}>{s.statement}</h2>
+          <StoryMore paras={s.rest} x={x} className="abc-text" slot="about.text" />
           <Ticks items={c.highlights} x={x} className="abc-ticks" />
         </div>
       </div>
@@ -487,7 +531,8 @@ export const ABOUT_CSS = `
 .abe-main>.abe-fig:first-child{margin-top:0}
 .abe-text p:not(:only-child){break-inside:avoid-column}
 .site:lang(en) .abe-lede~.abe-text>p:first-child::first-letter,.site:lang(en) .abe-fig~.abe-text>p:first-child::first-letter{float:left;font-family:var(--font-display);font-size:3.5em;line-height:.8;padding:.07em .1em 0 0;color:var(--accent)}
-@media (min-width:960px){.abe{grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:clamp(3rem,6vw,6rem)}.abe-side{position:sticky;top:96px;align-self:start}.abe-cols{column-count:2}}
+@media (min-width:960px){.abe{grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:clamp(3rem,6vw,6rem)}.abe-side{position:sticky;top:96px;align-self:start}.abe-cols{column-count:2}
+.abe-solo{grid-template-columns:1fr;max-width:52rem}.abe-solo .abe-side{position:static}.abe-solo .abe-title{max-width:20ch}}
 
 .abq{margin:0;display:flex;flex-direction:column;align-items:center;text-align:center;gap:var(--s4)}
 .abq-mark{font-family:var(--font-display);font-size:clamp(5rem,14vw,9rem);line-height:.7;height:.5em;color:var(--accent);opacity:.9}
@@ -504,12 +549,14 @@ export const ABOUT_CSS = `
 .abq-cols{column-gap:clamp(1.5rem,4vw,3.5rem)}
 .abq-text p:not(:only-child){break-inside:avoid-column}
 .abq-chips{display:flex;flex-wrap:wrap;justify-content:center;gap:var(--s2);margin:var(--s5) 0 0;padding:0;list-style:none}
+.abq-fig{position:relative;margin:clamp(2rem,5vw,3.5rem) auto 0;max-width:62rem;aspect-ratio:16/9;border-radius:var(--r-tile);overflow:hidden;background:var(--paper-2)}
 @media (min-width:800px){.abq-cols{column-count:2}}
 
 .aby-grid{display:grid;gap:clamp(2rem,5vw,3.5rem)}
 .aby-head{margin-bottom:clamp(1.25rem,3vw,2rem)}
 .aby-head .adv-h2{font-size:clamp(1.8rem,4.2vw,3rem)}
 .aby-intro{max-width:60ch;margin:0 0 clamp(1.5rem,4vw,2.5rem)}
+.aby-intro .adv-body p:last-child{margin-bottom:0}
 .aby{--aby-fs:clamp(1.5rem,3.6vw,2.4rem);--aby-x:10px;position:relative;list-style:none;margin:0;padding:0;display:grid;gap:clamp(1.5rem,3.5vw,2.5rem)}
 .aby::before{content:"";position:absolute;left:calc(var(--aby-x) - .5px);top:calc(var(--aby-fs) / 2);bottom:.75rem;width:1px;background:linear-gradient(var(--accent),var(--line))}
 .aby li{position:relative;display:grid;grid-template-columns:20px minmax(0,1fr);column-gap:var(--s3);row-gap:var(--s2)}
@@ -574,6 +621,10 @@ export const ABOUT_CSS = `
 .abc-ticks{margin-top:var(--s5);padding-top:var(--s5);border-top:1px solid var(--line)}
 .abc-bare{max-width:48rem}
 @media (min-width:900px){.abc{grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:clamp(3rem,6vw,6rem)}.abc-bare{grid-template-columns:1fr}}
+/* an opening sentence used as the heading, by its length: a long one is set smaller instead of running to eight lines */
+:is(.abc-title,.abw-statement,.abn-statement,.aby-head .aby-title)[data-t=m]{font-size:clamp(1.5rem,3vw,2.2rem);line-height:1.18;max-width:26ch}
+:is(.abc-title,.abw-statement,.abn-statement,.aby-head .aby-title)[data-t=l]{font-size:clamp(1.3rem,2.4vw,1.75rem);line-height:1.25;max-width:32ch}
+.site:lang(hi) :is(.abc-title,.abw-statement,.abn-statement,.aby-title)[data-t]{line-height:1.35}
 
 .pcl{display:grid;gap:clamp(2rem,5vw,3.5rem)}
 .pcl-side{display:flex;flex-direction:column;align-items:flex-start;gap:var(--s6)}

@@ -116,8 +116,8 @@ export function HeaderPanel(p: HeaderPanelProps) {
   const T = (en: string, hin: string) => (hi ? hin : en);
   const LAYOUT: Record<HeaderLayout, [string, string]> = {
     bar: [T("Logo left, pages right", "Logo बाएँ, pages दाएँ"), T("The usual header", "सबसे आम header")],
-    split: [T("Logo in the middle", "Logo बीच में"), T("Pages on both sides of it", "Pages दोनों तरफ़")],
-    center: [T("Logo on top, pages below", "Logo ऊपर, pages नीचे"), T("Two rows, for a long menu", "दो लाइन, लंबे menu के लिए")],
+    split: [T("Logo in the middle", "Logo बीच में"), T("Needs a logo picture and up to 4 pages", "Logo फ़ोटो और 4 pages तक के लिए")],
+    center: [T("Logo on top, pages below", "Logo ऊपर, pages नीचे"), T("Two rows, for a long menu (up to 9)", "दो लाइन, लंबे menu के लिए (9 तक)")],
     strip: [T("With a line for phone and address", "Phone और पते की पट्टी के साथ"), T("A thin dark line above the header", "Header के ऊपर पतली गहरी पट्टी")],
     lean: [T("Logo and button only", "सिर्फ़ logo और बटन"), T("Pages open from the menu button", "Pages menu बटन से खुलें")],
   };
@@ -300,8 +300,9 @@ export function HeaderPanel(p: HeaderPanelProps) {
         </div>
         <p className="text-[12px] text-muted">{T("Tap a design. The website on the left changes at once.", "कोई design दबाएँ। बाईं तरफ़ website तुरंत बदलती है।")}</p>
         <div className="grid grid-cols-2 gap-2">
-          {HEADER_LAYOUTS.map((id) => {
-            const on = (header?.layout ?? "") === id;
+          {/* "lean" is retired (drawn as bar): not offered, and a card that stored it shows "bar" as chosen */}
+          {HEADER_LAYOUTS.filter((id) => id !== "lean").map((id) => {
+            const on = (header?.layout === "lean" ? "bar" : header?.layout ?? "") === id;
             const now = !header?.layout && p.autoLayout === id;
             return (
               <button key={id} type="button" aria-pressed={on} onClick={() => { put({ layout: id }); if (guided && at === 0 && !(id === "strip" && !p.stripText)) { stopTimer(); timer.current = setTimeout(() => { timer.current = null; setAt(1); }, 900); } }}
@@ -316,7 +317,7 @@ export function HeaderPanel(p: HeaderPanelProps) {
         {header?.layout === "strip" && (p.stripText
           ? <p className={NOTE}>{T("The line shows: ", "पट्टी में दिखेगा: ")}<b>{p.stripText}</b> <button type="button" className="font-semibold text-brand-ink underline" onClick={p.onNumbers}>{T("Change", "बदलें")}</button></p>
           : <p className={WARN}>{T("This line needs your phone number or address. You have not added them yet, so it is not shown.", "इस पट्टी के लिए phone number या पता चाहिए। अभी दोनों नहीं हैं, इसलिए पट्टी नहीं दिखेगी।")} <button type="button" className="font-semibold underline" onClick={p.onNumbers}>{T("Add them", "जोड़ें")}</button></p>)}
-        <p className="text-[11.5px] text-muted">{T("On a phone every design shows the logo and a menu button. The difference shows on a computer.", "Phone पर हर design में logo और menu बटन दिखता है। फ़र्क computer पर दिखता है।")}</p>
+        <p className="text-[11.5px] text-muted">{T("On a phone and tablet every design shows the logo and a menu button (the phone and address line shows there too). The difference shows on a computer.", "Phone और tablet पर हर design में logo और menu बटन दिखता है (phone-पते की पट्टी वहाँ भी दिखती है)। फ़र्क computer पर दिखता है।")}</p>
         {header?.layout && <button type="button" className="text-[12px] font-semibold text-brand-ink hover:underline" onClick={() => put({ layout: undefined })}>{T("Use the design's own header again", "Design का अपना header वापस लगाएँ")}</button>}
       </div>
     ),

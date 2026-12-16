@@ -14,7 +14,7 @@ import type { AdvancedSpec } from "@/lib/site-advanced";
 import { Pic } from "@/components/pic";
 import { Icon } from "@/components/site-icons";
 import type { SiteContent, Offering } from "@/components/site-adv/content";
-import { THEME_CSS } from "@/components/site-adv/theme";
+import { INDIC, THEME_CSS } from "@/components/site-adv/theme";
 
 export type { SiteContent, Offering };
 
@@ -56,9 +56,10 @@ export type Variant = (p: VariantProps) => ReactNode;
 
 /* ---------- building blocks ---------- */
 
-export type Tone = "paper" | "alt" | "ink";
+export type Tone = "paper" | "alt" | "ink" | "accent";
 /** A page section: anchor id (`adv-<key>`), reveal on scroll, tone (page / second paper / the ink field), the inner width.
- *  `tone="ink"` re-points the colour tokens at the hero's ink so every child written for paper reads right on it. */
+ *  `tone="ink"` re-points the colour tokens at the hero's ink so every child written for paper reads right on it.
+ *  `tone="accent"` is a section that paints its own field (a floating card, a wide band): drawn on paper, never in the same-tone gap rule. */
 export function Sec({ k, tone = "paper", wide = false, className = "", children, label }: { k: string; tone?: Tone; wide?: boolean; className?: string; children: ReactNode; label?: string }) {
   return (
     <section id={`adv-${k}`} data-sec={k} data-tone={tone} data-reveal aria-label={label} className={`adv-sec ${tone === "ink" ? "hero-dark" : ""} ${className}`}>
@@ -192,16 +193,17 @@ export const ADV_BASE_CSS = `
 .adv-sec[data-tone=alt]{background:var(--paper-2)}
 .adv-sec[data-tone=ink]{--ink:var(--hero-text);--muted:var(--hero-muted);--line:var(--hero-line);--paper:var(--hero-ink);--paper-2:color-mix(in srgb,var(--hero-ink) 86%,#fff);background:var(--hero-ink);color:var(--hero-text)}
 .site[data-adv] .hero-dark .btn-primary{background:var(--hero-text);color:var(--hero-ink)}
-.adv-h2{font-size:clamp(1.9rem,4.8vw,3.4rem);line-height:1.04;letter-spacing:var(--display-tr);text-wrap:balance}
-.site:lang(hi) .adv-h2,.site:lang(hi) .adv-display{line-height:1.28;letter-spacing:0;font-weight:var(--display-w-hi)}
-.adv-display{font-size:clamp(2.6rem,8.4vw,6.4rem);line-height:var(--display-lh);letter-spacing:var(--display-tr);text-wrap:balance;margin:0}
+.adv-display{font-size:clamp(2.1rem,8.4vw,6.4rem);line-height:var(--display-lh);letter-spacing:var(--display-tr);text-wrap:balance;margin:0}
+/* Hindi and the other Indian scripts: room for the vowel marks, no negative tracking (Tamil and Malayalam need a little more) */
+.site${INDIC} .adv-h2,.site${INDIC} .adv-display{line-height:1.28;letter-spacing:0;font-weight:var(--display-w-hi)}
+.site:is(:lang(ta),:lang(ml)) .adv-h2,.site:is(:lang(ta),:lang(ml)) .adv-display{line-height:1.34}
 .adv-lede{margin:var(--s4) 0 0;font-size:var(--t-sub);line-height:1.5;color:var(--muted);max-width:54ch;text-wrap:pretty}
-.adv-head{max-width:46rem;margin-bottom:clamp(2rem,5vw,3.5rem)}
+.adv-head{max-width:46rem}
 .adv-body{font-size:var(--t-body);line-height:var(--body-lh);color:var(--muted)}
 .adv-body p{margin:0 0 1em}
 /* StoryMore: a long story beside a photo, folded to about seven lines so the words and the photo end together */
 .adv-fold{max-height:11.6em;overflow:hidden;-webkit-mask-image:linear-gradient(#000 58%,transparent);mask-image:linear-gradient(#000 58%,transparent)}
-.adv-more{display:inline-flex;align-items:center;gap:.35em;margin:.2em 0 0;padding:.45em 0;border:0;background:none;font:600 var(--t-meta)/1.2 var(--font-text);color:var(--ink);cursor:pointer;text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:2px;text-underline-offset:.3em}
+.adv-more{display:inline-flex;align-items:center;gap:.35em;min-height:44px;margin:.2em 0 0;padding:.45em 0;border:0;background:none;font:600 var(--t-meta)/1.2 var(--font-text);color:var(--ink);cursor:pointer;text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:2px;text-underline-offset:.3em}
 .adv-more:hover{color:var(--accent)}
 @media print{.adv-fold{max-height:none;-webkit-mask-image:none;mask-image:none}.adv-more{display:none}}
 .adv-photo{display:block;width:100%;height:100%;object-fit:cover;object-position:var(--focus,50% 22%)}

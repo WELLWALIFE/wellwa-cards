@@ -3,7 +3,7 @@
 // the sketch says it at a glance). Pure SVG, no photos, no requests: the same sketch is right for every trade.
 // A new id without a sketch here still shows — as a plain "title and lines" sketch — and missingThumbs() lists it.
 import type { ReactElement } from "react";
-import { VARIANT_IDS, type SectionKey } from "@/lib/site-advanced";
+import { VARIANT_IDS, drawnAs, type SectionKey } from "@/lib/site-advanced";
 
 type S = readonly [string, ...(number | string)[]];
 const W = 64;
@@ -218,7 +218,8 @@ function draw(s: S, i: number): ReactElement | null {
 
 /** The sketch of one layout. `k` is the section, `id` the layout id. Decorative: the tile's own text names the layout. */
 export function LayoutThumb({ k, id, className }: { k: SectionKey; id: string; className?: string }) {
-  const shapes = SKETCH[k]?.[id] ?? PLAIN;
+  // A retired layout still stored on a site shows the sketch of the layout it is drawn as.
+  const shapes = SKETCH[k]?.[drawnAs(k, id)] ?? SKETCH[k]?.[id] ?? PLAIN;
   return (
     <svg viewBox="0 0 64 40" aria-hidden="true" focusable="false" className={className} style={{ display: "block", width: "100%", height: "auto", background: PAPER }}>
       {shapes.map(draw)}

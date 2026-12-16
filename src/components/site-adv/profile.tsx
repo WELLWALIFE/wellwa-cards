@@ -16,7 +16,7 @@
 // steps `step.*`), work → services (`item.<n>.*`), news → gallery (`update.*`), moments → gallery, about, points → trust
 // (`about.<n>.point`), reviews → proof, visit, faq, talk → cta.
 import { HomeDrafts } from "@/components/site-adv/draft-host";
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useContext, useState, type ReactNode } from "react";
 import type { Card } from "@/lib/types";
 import { partAttr } from "@/lib/design-parts";
 import { PROFILE_SECTIONS, showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
@@ -25,7 +25,8 @@ import type { AdvCtxPlus, AdvPageEntry } from "@/components/site-adv/nav";
 import { MenuLinks } from "@/components/site-adv/nav";
 import type { AdvRoute } from "@/components/site-adv/pages";
 import type { SiteUpdate } from "@/components/site-view";
-import { Photo } from "@/components/site-adv/shared";
+import { FootLine, HeadsCtx, Photo } from "@/components/site-adv/shared";
+import { itemButtonLabel } from "@/lib/site-catalog";
 import { Icon } from "@/components/site-icons";
 import { linkHref } from "@/components/link-icon";
 import { cleanPoints } from "@/lib/site-points";
@@ -94,7 +95,7 @@ function useProfile(p: Props) {
   const hero = cleanBannerPhoto(card, [c.hm.photo?.src, ...c.photos].filter((u) => !(u && kinds[u] === "poster")));
   const portrait = card.avatarUrl && card.avatarUrl !== hero && !/\.svg(?:[?#]|$)/i.test(card.avatarUrl) && !card.avatarUrl.startsWith("/api/monogram/") ? card.avatarUrl : undefined;
   const used = new Set<string>([...(hero ? [hero] : []), ...(portrait ? [portrait] : [])]);
-  const shown = work.slice(0, 6);
+  const shown = work.slice(0, c.offerings?.home ?? 6);
   const workPic = new Map<string, string>();
   for (const it of shown) { const u = imgsOf(it).find((v) => !used.has(v)); if (u) { workPic.set(it.slug, u); used.add(u); } }
   const aboutPic = c.about?.image && !used.has(c.about.image) ? c.about.image : undefined;
@@ -111,14 +112,20 @@ const MainBtn = ({ s, label, cls = "pf-btn pf-btn-acc", track, slot }: { s: S; l
   s.x.wa ? <a className={cls} data-slot={slot} href={s.ask()} target="_blank" rel="noreferrer" onClick={() => s.x.track(track)}><Icon name="whatsapp" size={19} />{label}</a>
     : s.call ? <a className={cls} data-slot={slot} href={s.call} onClick={() => s.x.track(track)}><Icon name="phone" size={19} />{label}</a> : null;
 
-/** A section's heading: a short marigold bar, the eyebrow (design words), the heading. */
-const Head = ({ eyebrow, title, slot, light = false }: { eyebrow?: string; title: string; slot: string; light?: boolean }) => (
-  <div className="pf-head" data-light={light ? "" : undefined}>
-    <span className="pf-bar" aria-hidden="true" />
-    {eyebrow && <p className="pf-eyebrow" data-ui="">{eyebrow}</p>}
-    <h2 className="pf-h2" data-slot={slot}>{title}</h2>
-  </div>
-);
+/** A section's heading: a short marigold bar, the eyebrow (design words), the heading. `part`: the owner's own words for that
+ *  section (site.heads) come first, and their line under the heading. */
+const Head = ({ eyebrow: eyebrow0, title: title0, slot, light = false, part }: { eyebrow?: string; title: string; slot: string; light?: boolean; part?: "gallery" | "proof" | "faq" }) => {
+  const heads = useContext(HeadsCtx), own = part ? heads?.[part] : undefined;
+  const eyebrow = own?.kicker || eyebrow0, title = own?.title || title0;
+  return (
+    <div className="pf-head" data-light={light ? "" : undefined}>
+      <span className="pf-bar" aria-hidden="true" />
+      {eyebrow && <p className="pf-eyebrow" data-ui="">{eyebrow}</p>}
+      <h2 className="pf-h2" data-slot={slot}>{title}</h2>
+      {own?.line && <p className="pf-head-line">{own.line}</p>}
+    </div>
+  );
+};
 
 /* ================= shell ================= */
 
@@ -156,6 +163,7 @@ function Footer({ s }: { s: S }) {
           <p className="pf-ft-name" data-slot="header.name">{x.t(c.name)}</p>
           {s.person && <p className="pf-ft-line" data-slot="owner.name">{x.t(s.person)}</p>}
           {c.visit?.address && <p className="pf-ft-line" data-slot="visit.address">{x.t(c.visit.address)}</p>}
+          <FootLine className="pf-ft-line" blurb="" />
           {x.phone && <p className="pf-ft-line"><a href={s.call} data-slot="contact.phone" onClick={() => x.track("pf-ft-call")}>{phoneText(x.phone.value)}</a></p>}
         </div>
         <nav className="pf-ft-nav">{x.pages.list.map((e) => <a key={e.slug} href={e.href} onClick={go(e.slug)}>{e.role === "home" ? x.ui("Home", "होम") : e.owner ? x.t(e.label) : e.label}</a>)}</nav>
@@ -269,7 +277,7 @@ function Work({ s, look }: { s: S; look?: string }) {
                   <h3 data-slot={`item.${n}.name`}><a href={x.hrefFor(it.slug)} onClick={go(it.slug)}>{x.t(it.item.name)}</a></h3>
                   {desc && <p data-slot={`item.${n}.line`}>{x.t(desc)}</p>}
                   {price && <b className="pf-work-price" data-slot={`item.${n}.price`}>{price}</b>}
-                  {x.wa && <a className="pf-ask" data-slot="contact.whatsapp" href={s.askAbout(it.item.name)} target="_blank" rel="noreferrer" onClick={() => x.track("pf-work-ask")}><Icon name="whatsapp" size={16} />{x.ui("Ask about this", "इसके बारे में पूछें")}</a>}
+                  {x.wa && <a className="pf-ask" data-slot="contact.whatsapp" href={s.askAbout(it.item.name)} target="_blank" rel="noreferrer" onClick={() => x.track("pf-work-ask")}><Icon name="whatsapp" size={16} />{askWords(s, it)}</a>}
                 </div>
                 {pic && <a className="pf-work-pic" href={x.hrefFor(it.slug)} onClick={go(it.slug)} aria-label={x.t(it.item.name)}><Photo src={pic} alt={x.t(it.item.name)} slot={`item.${n}.photo`} sizes={look === "rail" ? "340px" : "(min-width:900px) 200px, 30vw"} /></a>}
               </li>
@@ -281,6 +289,9 @@ function Work({ s, look }: { s: S; look?: string }) {
     </section>
   );
 }
+
+/** An item's ask button words: the owner's own (the item's, else the website's, site.catalog), else the design's. */
+const askWords = (s: S, it: AdvItem) => { const b = itemButtonLabel(s.card, it.item.ctaLabel, ""); return b.own ? s.x.t(b.text) : s.x.ui("Ask about this", "इसके बारे में पूछें"); };
 
 /** The latest of the owner's posts (the Updates page): photo, date, heading. */
 function News({ s }: { s: S }) {
@@ -312,14 +323,14 @@ function News({ s }: { s: S }) {
 function Moments({ s }: { s: S }) {
   const { x, shots, go } = s;
   if (shots.length < 3) return null;
-  const list = shots.slice(0, 7);
+  const list = shots.slice(0, Math.min(7, x.galleryMax ?? 7));
   const urls = list.map((g) => g.url);
   const gal = x.pages.byRole("gallery");
   const [first, ...rest] = list;
   return (
     <section data-sec="gallery" className="pf-sec pf-dark">
       <div className="pf-wrap">
-        <Head eyebrow={x.ui("Photo story", "फ़ोटो कहानी")} title={x.ui("Moments from the work", "काम की झलकियाँ")} slot="gallery.title" light />
+        <Head eyebrow={x.ui("Photo story", "फ़ोटो कहानी")} title={x.ui("Moments from the work", "काम की झलकियाँ")} slot="gallery.title" light part="gallery" />
         <button type="button" className="pf-lead" onClick={() => x.zoom(urls, 0, first.label)} aria-label={first.label || `${x.ui("Photo", "फ़ोटो")} 1`}>
           <Photo src={first.url} alt={first.label} slot={`gallery.${first.n}.photo`} sizes="(min-width:1160px) 1120px, 100vw" />
           {first.label && <span className="pf-cap" data-slot={`gallery.${first.n}.caption`}>{x.t(first.label)}</span>}
@@ -384,7 +395,7 @@ function Reviews({ s }: { s: S }) {
   return (
     <section data-sec="proof" className="pf-sec pf-soft">
       <div className="pf-wrap">
-        <Head eyebrow={x.ui("In their words", "उनकी ज़ुबानी")} title={x.ui("What people say", "लोगों की बात")} slot="proof.title" />
+        <Head eyebrow={x.ui("In their words", "उनकी ज़ुबानी")} title={x.ui("What people say", "लोगों की बात")} slot="proof.title" part="proof" />
         <div className="pf-revs">{revs.slice(0, 3).map(({ r, n }) => <figure key={n} className="pf-rev"><blockquote data-slot={`review.${n}.text`}>{x.t(r.text)}</blockquote><figcaption data-slot={`review.${n}.name`}>{r.name}</figcaption></figure>)}</div>
       </div>
     </section>
@@ -395,13 +406,16 @@ function Visit({ s }: { s: S }) {
   const { c, x, who } = s;
   const v = c.visit;
   const hours = v?.hours ?? [];
+  const own = useContext(HeadsCtx)?.visit;
   if (!v?.address && !hours.length) return null;
   return (
     <section data-sec="visit" className="pf-sec">
       <div className="pf-wrap">
         <div className="pf-visit" data-hours={hours.length ? "" : undefined}>
           <div className="pf-visit-main">
-            <h2 className="pf-h2" data-slot="visit.title">{who === "leader" ? x.ui("Meet at the office", "दफ़्तर में मिलें") : x.ui("Where to find us", "हमारा पता")}</h2>
+            {own?.kicker && <p className="pf-eyebrow pf-visit-k">{own.kicker}</p>}
+            <h2 className="pf-h2" data-slot="visit.title">{own?.title || (who === "leader" ? x.ui("Meet at the office", "दफ़्तर में मिलें") : x.ui("Where to find us", "हमारा पता"))}</h2>
+            {own?.line && <p className="pf-visit-own">{own.line}</p>}
             {v?.address && <p className="pf-visit-line" data-slot="visit.address"><Icon name="pin" size={20} />{x.t(v.address)}</p>}
             <OpenNow s={s} />
             <div className="pf-visit-btns">
@@ -427,7 +441,7 @@ function Faq({ s }: { s: S }) {
   return (
     <section data-sec="faq" className="pf-sec pf-soft">
       <div className="pf-wrap pf-narrow">
-        <Head eyebrow={x.ui("Good to know", "जानने लायक")} title={x.ui("Questions", "सवाल-जवाब")} slot="faq.title" />
+        <Head eyebrow={x.ui("Good to know", "जानने लायक")} title={x.ui("Questions", "सवाल-जवाब")} slot="faq.title" part="faq" />
         <div className="pf-faq">{c.faq.slice(0, 6).map((f, i) => <details key={i}><summary><span className="pf-faq-n" aria-hidden="true">{two(i + 1)}</span><span data-slot={`faq.${i + 1}.q`}>{x.t(f.q)}</span></summary><p data-slot={`faq.${i + 1}.a`}>{x.t(f.a)}</p></details>)}</div>
       </div>
     </section>
@@ -436,6 +450,7 @@ function Faq({ s }: { s: S }) {
 
 function Talk({ s }: { s: S }) {
   const { c, x, who } = s;
+  const own = useContext(HeadsCtx)?.cta;
   if (!x.wa && !s.call) return null;
   const to = s.person || c.name;
   const title = who === "leader" ? x.ui("Your word, sent straight", "अपनी बात, सीधे भेजिए") : who === "join" ? x.ui("Be part of the work", "काम का हिस्सा बनिए") : x.ui("Write to us", "हमें लिखिए");
@@ -445,8 +460,9 @@ function Talk({ s }: { s: S }) {
     <section data-sec="cta" className="pf-sec pf-talk">
       <div className="pf-wrap pf-talk-in">
         <span className="pf-rule" aria-hidden="true" />
-        <h2 data-slot="cta.title">{title}</h2>
-        <p data-slot="cta.lede">{lede}</p>
+        {own?.kicker && <p className="pf-talk-k">{own.kicker}</p>}
+        <h2 data-slot="cta.title">{own?.title || title}</h2>
+        <p data-slot="cta.lede">{own?.line || lede}</p>
         <div className="pf-talk-btns">
           <MainBtn s={s} label={x.wa ? s.main : x.ui("Call now", "अभी कॉल करें")} track="pf-talk-main" slot="cta.action" />
           {x.wa && s.call && <a className="pf-btn pf-btn-line" data-slot="contact.phone" href={s.call} onClick={() => x.track("pf-talk-call")}><Icon name="phone" size={18} />{x.ui("Call now", "अभी कॉल करें")}</a>}
@@ -521,7 +537,7 @@ export const PROFILE_CSS = `
 .pf-hero:not([data-pic]) .pf-face{margin-top:0}
 .pf-kicker{font-size:15px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--acc);margin:0 0 10px}
 .pf-kicker:lang(hi){letter-spacing:0;text-transform:none}
-.pf-h1{font-family:var(--font-display);font-weight:700;font-size:clamp(40px,9.5vw,84px);line-height:1.02;letter-spacing:-.025em;margin:0;max-width:15ch;overflow-wrap:anywhere}
+.pf-h1{font-family:var(--font-display);font-weight:700;font-size:clamp(34px,9vw,84px);line-height:1.02;letter-spacing:-.025em;margin:0;max-width:15ch;overflow-wrap:anywhere}
 .pf-h1:lang(hi){line-height:1.22;letter-spacing:0;font-weight:700}
 .pf-person{margin:12px 0 0;font-size:19px;font-weight:600;opacity:.95}
 .pf-rule{display:block;width:64px;height:6px;background:var(--acc);margin:22px 0 18px}
@@ -553,6 +569,11 @@ export const PROFILE_CSS = `
 .pf-head[data-light] .pf-eyebrow{color:var(--acc)}
 .pf-h2{font-family:var(--font-display);font-weight:700;font-size:clamp(30px,4.6vw,46px);line-height:1.08;letter-spacing:-.02em;margin:0;max-width:22ch}
 .pf-h2:lang(hi){line-height:1.25;letter-spacing:0;font-weight:700}
+.pf-head-line{margin:12px 0 0;max-width:60ch;font-size:17px;color:var(--mu)}
+.pf-head[data-light] .pf-head-line{color:rgba(255,255,255,.82)}
+.pf-visit-k{color:var(--acc)}
+.pf-visit-own{margin:-6px 0 16px;opacity:.9}
+.pf-talk .pf-talk-k{margin:0 0 10px;font-weight:700;font-size:15px;color:var(--acc);opacity:1}
 .pf-h3{font-family:var(--font-display);font-size:22px;line-height:1.25;margin:0 0 18px;font-weight:700}
 .pf-acts{display:grid;gap:12px}
 @media(min-width:700px){.pf-acts[data-n="2"]{grid-template-columns:1fr 1fr}.pf-acts[data-n="3"]{grid-template-columns:repeat(3,1fr)}}
@@ -649,16 +670,20 @@ export const PROFILE_CSS = `
 .pf-talk h2:lang(hi){line-height:1.25;letter-spacing:0;font-weight:700}
 .pf-talk p{margin:14px auto 0;max-width:46ch;font-size:18px;opacity:.92}
 .pf-talk-btns{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:28px}
-.pf-ft{background:var(--deep2);color:rgba(255,255,255,.86);padding:48px 0 96px}
+.pf-ft{background:var(--deep2);color:rgba(255,255,255,.86);padding:36px 0 24px}
+@media(max-width:899px){.pf-ft{padding-bottom:84px}}
 .pf-ft-in{display:grid;gap:26px}
 @media(min-width:900px){.pf-ft-in{grid-template-columns:1.3fr 1fr}}
 .pf-ft-name{font-family:var(--font-display);font-weight:700;font-size:clamp(26px,4vw,36px);line-height:1.15;margin:0 0 12px;color:#fff}
 .pf-ft-line{margin:4px 0}
 .pf-ft-line a{display:inline-block;padding:10px 0;font-weight:700;color:#fff}
-.pf-ft-nav{display:flex;flex-wrap:wrap;gap:4px 22px;align-content:start}
-.pf-ft-nav a{padding:10px 0}
+.pf-ft-nav{display:flex;flex-wrap:wrap;gap:0 18px;align-content:start}
+.pf-ft-nav a{display:flex;align-items:center;min-height:44px}
+@media(max-width:599px){.pf-ft-nav{display:grid;grid-template-columns:1fr 1fr}}
 .pf-ft-bottom{margin-top:30px;padding-top:18px;border-top:1px solid rgba(255,255,255,.14);font-size:15px;opacity:.75}
 .pf-float{position:fixed;right:16px;bottom:16px;z-index:45;display:inline-flex;align-items:center;gap:8px;min-height:54px;padding:0 20px 0 16px;border-radius:6px;background:var(--acc);color:var(--acc-ink);font-weight:700;box-shadow:0 10px 26px rgba(0,0,0,.28),0 3px 0 rgba(0,0,0,.16)}
+/* Above the chat button (card-chat.tsx), which sits bottom right on a wide screen. */
+@media(min-width:1100px){.site:has(> .shadow-float) .pf-float{bottom:84px}}
 .pf-inner{padding:28px 0 40px}
 /* The owner's looks (lib/design-parts.ts): the banner "cover" / "type", the work "lines" / "rail". No attribute = the first look. */
 .pf-hero[data-look=cover]{display:flex;align-items:flex-end;min-height:min(84vh,720px);overflow:hidden}

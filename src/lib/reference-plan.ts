@@ -5,7 +5,7 @@ import "server-only";
 // (lib/site-reference.ts cleanRefPlan) and kept on the card. One call with up to three pictures, about ₹0.30; null — and the build
 // carries on exactly as before — when there is no key, no picture, or the model is slow.
 import { logUsage } from "@/lib/ai-usage";
-import { ADV_FONTS, BODY_FONTS, SECTION_KEYS, VARIANT_IDS } from "@/lib/site-advanced";
+import { ADV_FONTS, BODY_FONTS, SECTION_KEYS, pickable } from "@/lib/site-advanced";
 import { cleanRefPlan, type RefPlan } from "@/lib/site-reference";
 import type { MeasuredLook } from "@/lib/site-style";
 
@@ -76,7 +76,7 @@ const GLOSS: Record<string, Record<string, string>> = {
     "address-poster": "the address set very large on a dark field", "branch-list": "several branches as rows", "contact-desk": "a phone number set huge, a map, and an enquiry form",
   },
   cta: {
-    band: "a closing dark band with one button", "wide-band": "a full-width coloured field with a very large line", "floating-card": "a coloured card with a photo, overlapping the footer",
+    band: "a closing band with one button", "wide-band": "a full-width coloured field with a very large line", "floating-card": "a coloured card with a photo, overlapping the footer",
     "split-qr": "words on one side, a QR or app box on the other", "sticky-ribbon": "a slim ribbon that follows the visitor", callback: "a short 'call me back' / newsletter form in a band",
   },
   footer: {
@@ -86,7 +86,8 @@ const GLOSS: Record<string, Record<string, string>> = {
   },
 };
 
-const menu = () => SECTION_KEYS.map((k) => `${k}:\n${(VARIANT_IDS[k] as readonly string[]).map((id) => `  - ${id}: ${GLOSS[k]?.[id] ?? id}`).join("\n")}`).join("\n");
+// Retired designs (site-advanced.ts DRAWN_AS) are left out: the model picks among the ones still offered.
+const menu = () => SECTION_KEYS.map((k) => `${k}:\n${pickable(k).map((id) => `  - ${id}: ${GLOSS[k]?.[id] ?? id}`).join("\n")}`).join("\n");
 
 const BRIEF = `You are a senior web designer. A small-business owner showed you a website they like and asked for their own site "in that style". You are shown that website as pictures (top of the page first, then further down) plus a few measurements. Describe its HOME PAGE in the vocabulary of our site builder so we can build theirs about 90% like it in structure and feel.
 

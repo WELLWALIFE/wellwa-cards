@@ -28,7 +28,7 @@ import { categoryOf } from "@/lib/poster-categories";
 import type { CardFacts } from "@/lib/card-facts";
 import type { Card, CardBlock } from "@/lib/types";
 import {
-  HERO_IDS, SECTION_KEYS, VARIANT_IDS, parseAdvanced, validateSpec, variantOf, ADV_FONTS, BODY_FONTS,
+  SECTION_KEYS, VARIANT_IDS, parseAdvanced, pickable, unretired, validateSpec, variantOf, ADV_FONTS, BODY_FONTS,
   type AdvancedSpec, type SectionKey,
 } from "@/lib/site-advanced";
 import { PALETTE_KEYS } from "@/lib/site-style";
@@ -337,8 +337,9 @@ async function neighbours(group: string, ownCardId: string): Promise<AdvancedSpe
 
 function designPrompt(card: Card, s: Signals, critique: Critique, owner: string, seed: string, wish: string, cands: ReturnType<typeof candidatesFor>, near: AdvancedSpec[], group: string): string {
   const menu = [
-    `hero: ${idList(HERO_IDS)}`,
-    ...SECTION_KEYS.filter((k) => k !== "hero" && k !== "footer" && VARIANT_IDS[k].length > 1).map((k) => `${k}: ${idList(VARIANT_IDS[k])}`),
+    // Retired designs (site-advanced.ts DRAWN_AS) are never offered.
+    `hero: ${idList(pickable("hero"))}`,
+    ...SECTION_KEYS.filter((k) => k !== "hero" && k !== "footer" && VARIANT_IDS[k].length > 1).map((k) => `${k}: ${idList(pickable(k))}`),
   ].join("\n");
   const others = near.slice(0, 8).map((o) => `hero=${o.hero}, trust=${variantOf(o, "trust")}, about=${variantOf(o, "about")}, services=${variantOf(o, "services")}, gallery=${variantOf(o, "gallery")}, proof=${variantOf(o, "proof")}, process=${variantOf(o, "process")}, order=${o.order.slice(1, 5).join(">")}, palette=${o.palette.key}/${o.palette.tone}`).join("\n");
   return `You are the design director of a studio that builds PREMIUM websites for small Indian businesses (a Rs 5,999 tier above the basic template). You have reviewed the business's current website and now design its new layout. The layout must be THIS business's own: not a template, not the trade's usual page. Return ONLY JSON.
@@ -365,7 +366,7 @@ WHAT THE RENDERER CAN DRAW (use these ids only)
 ${menu}
 palette key: one of ${PALETTE_KEYS.join(", ")}  ("brand" + "color":"#rrggbb" to wear the business's own colour); tone "light" (paper) or "dark" (ink field); "luxe":true only for jewellery, bridal, hotels, high-end interiors.
 fonts.heading: one of ${Object.keys(ADV_FONTS).join(", ")}   fonts.body: one of ${BODY_FONTS.join(", ")} (Mukta for a Hindi-first site)
-shape: sharp | soft | pill   density: airy | compact   motion: none | subtle | rich
+shape: sharp | soft | pill   density: compact (airy only for jewellery, bridal and hotels)   motion: none | subtle | rich
 order: every section once, hero first and footer last: ${SECTION_KEYS.join(", ")}. Put first what THIS business's visitor needs first (a shop: the range; a clinic: who the doctor is; a restaurant: the room and the menu; a builder: the projects).
 
 RULES
@@ -387,7 +388,7 @@ async function designSpec(card: Card, s: Signals, critique: Critique, owner: str
   const against = [...near, ...(prev ? [prev] : []), ...previous];
   const cands = candidatesFor(cat, seed, 3, fitOfSignals(s));
   const finish = (spec: AdvancedSpec, why: string): AdvancedSpec => {
-    const guarded = guardSpec({ ...spec, seed }, s, seed);
+    const guarded = guardSpec(unretired({ ...spec, seed }), s, seed);
     // Only onto ids the card can carry: diversify after the guard would otherwise put a photo hero back on a card with no banner.
     const unique = diversify(guarded, seed, against, previous.length ? 6 : 4, allowedByFit(fitOfSignals(s)));
     // The owner's own earlier previews: a different colour, background tone and heading face too, not only another layout.

@@ -8,7 +8,7 @@
 // The first (default) variant of each section is the plain one in basics.tsx; these sit beside it. Every variant reads only the
 // shared props (shared.tsx) and the page's content (content.ts), draws nothing when its slice is empty, and takes every
 // colour, radius and font from the spec's tokens. CLOSE_CSS rides in the page's one inline <style> (registry.ts).
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Download, Search, X } from "lucide-react";
 import { Icon } from "@/components/site-icons";
 import { LinkIcon, linkHref } from "@/components/link-icon";
@@ -17,8 +17,11 @@ import type { HoursRow, LinkType } from "@/lib/types";
 import type { SectionKey } from "@/lib/site-advanced";
 import type { AdvCtxPlus } from "@/components/site-adv/nav";
 import { sectionHasContent } from "@/components/site-adv/content";
-import { Btn, FootLine, Head, Own, Photo, Sec, sparePhoto, useSectionSet, type AdvCtx, type SiteContent, type VariantProps } from "@/components/site-adv/shared";
+import { Btn, FootLine, Head, HeadsCtx, HeadsHomeCtx, Own, Photo, Sec, sparePhoto, useSectionSet, type AdvCtx, type SiteContent, type VariantProps } from "@/components/site-adv/shared";
+import { INDIC } from "@/components/site-adv/theme";
 import { SiteLegalLinks } from "@/components/site-legal-links";
+// basics.tsx imports shownValue from here: the cycle is safe, VisitSplit is only used while rendering.
+import { VisitSplit } from "@/components/site-adv/basics";
 
 /* ================= small helpers shared by the four sections ================= */
 
@@ -232,19 +235,24 @@ export function FaqNumbered({ c, x, index }: VariantProps) {
 
 /* ---------- two-column: every answer in view, as a pair of columns of cards ---------- */
 export function FaqTwoColumn({ c, x, index }: VariantProps) {
+  const [all, setAll] = useState(false);
   if (!c.faq.length) return null;
+  // Every answer is open, so a long list is cut to six cards with a "show all" button (nine open cards filled two phone screens).
+  // From seven: content.ts keeps eight at most, so "more than eight" never came.
+  const cut = c.faq.length > 6 && !all;
   return (
     <Sec k="faq" tone={tone(index)} wide>
       <Head part="faq" eyebrow="FAQ" title={x.ui("Good to know before you ask", "पूछने से पहले जान लें")} />
       <div className="qa-two">
-        {c.faq.map((f, i) => (
-          <article key={i} className="adv-card adv-lift qa-card">
+        {(cut ? c.faq.slice(0, 6) : c.faq).map((f, i) => (
+          <article key={i} className="adv-card qa-card">
             <span className="qa-mark" aria-hidden="true">{x.ui("Q", "प्र")}</span>
             <h3 data-slot={`faq.${i + 1}.q`}>{x.t(f.q)}</h3>
             <p data-slot={`faq.${i + 1}.a`}>{x.t(f.a)}</p>
           </article>
         ))}
       </div>
+      {cut && <button type="button" className="btn-ghost qa-all" onClick={() => setAll(true)}>{x.ui(`Show all ${c.faq.length} questions`, `सभी ${c.faq.length} सवाल देखें`)}</button>}
       <Ask c={c} x={x} />
     </Sec>
   );
@@ -316,9 +324,10 @@ export function FaqSearch({ c, x, index }: VariantProps) {
 
 /* ---------- chat-bubble: each question as a message from the visitor, each answer a reply from the business ---------- */
 export function FaqChat({ c, x, index }: VariantProps) {
+  const off = useSectionSet("faq")?.ask === "off";   // the owner switched the "ask us" way out off (site.heads.faq.ask)
   if (!c.faq.length) return null;
   const letter = Array.from(c.name)[0] ?? "";
-  const open = x.wa ? { href: x.waHref(), ext: true } : x.phone ? { href: linkHref(x.phone.type, x.phone.value), ext: false } : null;
+  const open = off ? null : x.wa ? { href: x.waHref(), ext: true } : x.phone ? { href: linkHref(x.phone.type, x.phone.value), ext: false } : null;
   return (
     <Sec k="faq" tone={tone(index)}>
       <div className="qa-chat">
@@ -401,7 +410,7 @@ export function VisitMapHours({ c, x, index }: VariantProps) {
   return (
     <Sec k="visit" tone={tone(index)} wide>
       <Head part="visit" eyebrow={x.ui("Visit us", "हमसे मिलें")} title={visitTitle(c, x)} />
-      <div className="vz-mh" data-solo={v.hours.length || !hasMap ? undefined : ""}>
+      <div className="vz-mh" data-solo={hasMap && v.hours.length ? undefined : ""}>
         {hasMap && (dir
           ? <a className="vz-mapcard" href={dir} target="_blank" rel="noreferrer" onClick={() => x.track("visit-directions")} aria-label={`${x.ui("Get directions", "रास्ता देखें")}${v.address ? `: ${x.t(v.address)}` : ""}`}>{art}{cap}</a>
           : <div className="vz-mapcard">{art}{cap}</div>)}
@@ -447,11 +456,14 @@ export function VisitTimeline({ c, x, index }: VariantProps) {
         {hasWhere && (
           <aside className="vz-where hero-dark" aria-label={x.ui("Where to find us", "हम कहाँ हैं")}>
             <p className="kicker" data-ui="">{x.ui("Find us", "यहाँ आइए")}</p>
-            {v.address && <address className="vz-where-addr" data-slot="visit.address">{x.t(v.address)}</address>}
+            {/* a long Indian address ("Shop 12, 1st floor, ... , Haryana 123401") is set smaller so it stays a few lines */}
+            {v.address && <address className="vz-where-addr" data-slot="visit.address" data-long={x.t(v.address).length > 60 ? "" : undefined}>{x.t(v.address)}</address>}
             {!v.address && c.city && <p className="vz-where-addr">{c.city}</p>}
             <div className="vz-where-btns">
               {dir && <Btn href={dir} external slot="visit.map" onClick={() => x.track("visit-directions")}><Icon name="directions" /> {x.ui("Get directions", "रास्ता देखें")}</Btn>}
-              {x.phone && <Btn kind="ghost" href={linkHref(x.phone.type, x.phone.value)} slot="contact.phone" onClick={() => x.track("visit-call")}><Icon name="phone" /> {x.ui("Call", "कॉल करें")}</Btn>}
+              {x.phone
+                ? <Btn kind="ghost" href={linkHref(x.phone.type, x.phone.value)} slot="contact.phone" onClick={() => x.track("visit-call")}><Icon name="phone" /> {x.ui("Call", "कॉल करें")}</Btn>
+                : x.wa && <Btn kind="ghost" href={x.waHref()} external slot="contact.whatsapp" onClick={() => x.track("visit-whatsapp")}><Icon name="whatsapp" /> WhatsApp</Btn>}
             </div>
           </aside>
         )}
@@ -520,12 +532,14 @@ function branchesOf(c: SiteContent, x: AdvCtx): Branch[] {
   if (!out.length && c.visit && (c.visit.address || c.visit.mapUrl)) out.push({ name: "", address: c.visit.address, dir: dirOf(c.visit) });
   return out.slice(0, 8);
 }
-export function VisitBranches({ c, x, index }: VariantProps) {
+export function VisitBranches({ c, x, index, spec }: VariantProps) {
   const today = useToday();
   const v = c.visit;
   if (!v) return null;
   const branches = branchesOf(c, x);
   if (!branches.length && !v.hours.length) return null;
+  // Most shops have one place: a "list" of one row read as unfinished, so one place is drawn as the plain address-and-timings design.
+  if (branches.length < 2) return <VisitSplit c={c} x={x} index={index} spec={spec} />;
   const many = branches.length > 1;
   const at = todayRow(v.hours, today);
   return (
@@ -591,6 +605,12 @@ function MainBtn({ c, x, where }: { c: SiteContent; x: AdvCtx; where: string }) 
   if (!a) return null;
   return <Btn href={a.href} {...(a.ext ? { external: true } : {})} data-kind={a.id} slot="cta.action" onClick={() => x.track(`${where}-${a.id}`)}><Icon name={a.icon} /> {a.label}</Btn>;
 }
+/** The owner wrote their own closing title (Home only, as Own shows it): it is usually a sentence, so it is set at the h2 size,
+ *  not the giant display size the design's two-word line uses. */
+export function useOwnCtaTitle(): boolean {
+  const h = useContext(HeadsCtx), home = useContext(HeadsHomeCtx);
+  return !!(home && (h?.cta?.title ?? "").trim());
+}
 /** Which sections the page draws, in the spec's order: a variant that joins the footer needs to know whether it is the last. */
 function drawnKeys(c: SiteContent, x: AdvCtx, spec: VariantProps["spec"]): SectionKey[] {
   const contact = !!(x.wa || x.phone);
@@ -613,14 +633,16 @@ function reachRows(x: AdvCtx): Row[] {
   return rows.slice(0, 3);
 }
 export function CtaWideBand({ c, x }: VariantProps) {
+  const ownTitle = useOwnCtaTitle();
   if (!mainAction(c, x)) return null;
-  const rows = reachRows(x);
+  // The WhatsApp and call buttons already sit above: the rows keep only what has no button (the e-mail).
+  const rows = reachRows(x).filter((r) => r.type === "email");
   return (
-    <section id="adv-cta" data-sec="cta" data-tone="paper" data-reveal className="adv-sec cx-wide">
+    <section id="adv-cta" data-sec="cta" data-tone="accent" data-reveal className="adv-sec cx-wide">
       <div className="adv-wrap adv-wide cx-wide-in">
         <div className="cx-wide-head">
           <p className="kicker" data-slot="cta.kicker"><Own part="cta" f="kicker">{x.ui("Get in touch", "संपर्क करें")}</Own></p>
-          <h2 className="adv-display" data-slot="cta.title"><Own part="cta" f="title">{x.ui("Let's talk.", "बात करते हैं।")}</Own></h2>
+          <h2 className={ownTitle ? "adv-h2" : "adv-display"} data-slot="cta.title"><Own part="cta" f="title">{x.ui("Let's talk.", "बात करते हैं।")}</Own></h2>
         </div>
         <div className="cx-wide-side">
           <p className="adv-lede" data-slot="cta.lede"><Own part="cta" f="line">{ctaLede(x)}</Own></p>
@@ -649,7 +671,7 @@ export function CtaFloatingCard({ c, x, spec }: VariantProps) {
   const last = drawn[drawn.length - 1] === "cta";
   const photo = sparePhoto(c, "cta");
   return (
-    <section id="adv-cta" data-sec="cta" data-tone="paper" data-reveal className="adv-sec cx-float" data-last={last ? "" : undefined}>
+    <section id="adv-cta" data-sec="cta" data-tone="accent" data-reveal className="adv-sec cx-float" data-last={last ? "" : undefined}>
       <div className="adv-wrap adv-wide">
         <div className="cx-fc" data-photo={photo ? "" : undefined}>
           <div className="cx-fc-body">
@@ -729,7 +751,7 @@ export function CtaRibbon({ c, x, index }: VariantProps) {
           <p>{(x.card.tagline ?? "").trim() ? x.t(x.card.tagline) : x.ui(`Questions? ${c.name} is a message away.`, `सवाल है? ${c.name} बस एक मैसेज दूर है।`)}</p>
           <div className="adv-btn-row">
             <Btn href={act.href} {...(act.ext ? { external: true } : {})} className="vz-sm" slot="cta.action" onClick={() => x.track(`ribbon-${act.id}`)}><Icon name={act.icon} /> {act.label}</Btn>
-            {x.wa && x.phone && <Btn kind="link" href={linkHref(x.phone.type, x.phone.value)} slot="contact.phone" onClick={() => x.track("ribbon-phone")}><Icon name="phone" /> {x.phone.value}</Btn>}
+            {x.wa && x.phone && <Btn kind="link" href={linkHref(x.phone.type, x.phone.value)} slot="contact.phone" onClick={() => x.track("ribbon-phone")}><Icon name="phone" /> {prettyPhone(x.phone.value)}</Btn>}
           </div>
         </div>
       </div>
@@ -848,22 +870,39 @@ function FtSocial({ m, x }: { m: FooterModel; x: AdvCtx }) {
     </ul>
   );
 }
+/** The footer's timings. Today's row is marked; when the page on screen already shows the full timings (a Visit section, the Contact
+ *  desk) the CSS keeps only today's row here (FOOTER CSS, "hours once"), so the same seven rows are not read twice. */
+function FtHours({ m, x, className = "" }: { m: FooterModel; x: AdvCtx; className?: string }) {
+  const day = useToday();
+  const at = todayRow(m.hours, day);
+  if (!m.hours.length) return null;
+  return (
+    <table className={`ft-hours ${className}`} data-slot="visit.hours" data-wait={day === null ? "" : undefined}>
+      <caption className="sr-only">{x.ui("Opening hours", "खुलने का समय")}</caption>
+      <tbody>{m.hours.map((r, i) => <tr key={i} data-today={i === at ? "" : undefined}><th scope="row">{x.t(r.day)}{i === at && <em>{x.ui("Today", "आज")}</em>}</th><td>{x.t(r.time)}</td></tr>)}</tbody>
+    </table>
+  );
+}
 function FtVisit({ m, x }: { m: FooterModel; x: AdvCtx }) {
   if (!m.address && !m.hours.length && !m.dir) return null;
   return (
-    <div>
+    <div className="ft-visit">
       <p className="kicker ft-h" data-ui="">{x.ui("Visit us", "हमसे मिलें")}</p>
       {m.hours.length > 0 && <OpenPill rows={m.hours} x={x} className="ft-open" />}
       {m.address && <address className="ft-addr" data-slot="visit.address">{x.t(m.address)}</address>}
       {m.dir && <a className="btn-link ft-dir" data-slot="visit.map" href={m.dir} target="_blank" rel="noreferrer" onClick={() => x.track("footer-directions")}>{x.ui("Get directions", "रास्ता देखें")} <Icon name="arrow-up-right" /></a>}
-      {m.hours.length > 0 && (
-        <table className="ft-hours" data-slot="visit.hours">
-          <caption className="sr-only">{x.ui("Opening hours", "खुलने का समय")}</caption>
-          <tbody>{m.hours.map((r, i) => <tr key={i}><th scope="row">{x.t(r.day)}</th><td>{x.t(r.time)}</td></tr>)}</tbody>
-        </table>
-      )}
+      <FtHours m={m} x={x} />
     </div>
   );
+}
+/** The "Explore" column: nothing at all on a one-page site (the heading stood alone over an empty list). */
+function FtExplore({ m, x, className }: { m: FooterModel; x: AdvCtx; className?: string }) {
+  if (m.quick.length < 2) return null;
+  return <div className="ft-x"><p className="kicker ft-h" data-ui="">{x.ui("Explore", "देखें")}</p><FtQuick m={m} x={x} className={className} /></div>;
+}
+function FtContactCol({ m, x }: { m: FooterModel; x: AdvCtx }) {
+  if (!m.contact.length) return null;
+  return <div className="ft-c"><p className="kicker ft-h" data-ui="">{x.ui("Contact", "संपर्क")}</p><FtContact m={m} x={x} /></div>;
 }
 /** The closing line of every footer. The copyright wording and the "Powered by" line are the same in all four variants. */
 function Legal({ c, x }: { c: SiteContent; x: AdvCtx }) {
@@ -900,7 +939,7 @@ export function FooterMega({ c, x, spec }: VariantProps) {
             <div className="ft-qr" data-ui="">
               <Pic src={x.qr} alt={x.ui("QR code that opens this website", "QR कोड, जो यह वेबसाइट खोलता है")} className="ft-qrimg" w={72} />
               <div>
-                <p className="ft-small">{x.ui("Scan to open this site on your phone", "फ़ोन पर यह साइट खोलने के लिए स्कैन करें")}</p>
+                <p className="ft-small ft-scan">{x.ui("Scan to open this site on your phone", "फ़ोन पर यह साइट खोलने के लिए स्कैन करें")}</p>
                 <div className="adv-btn-row">
                   <a href={`/c/${card.username}/vcf`} className="btn-ghost ft-xs" onClick={() => x.track("vcard")}><Download size={14} aria-hidden="true" /> {x.ui("Save contact", "कॉन्टैक्ट सेव करें")}</a>
                   <a href="?view=card" className="btn-ghost ft-xs">{x.ui("Digital card", "डिजिटल कार्ड")}</a>
@@ -909,8 +948,8 @@ export function FooterMega({ c, x, spec }: VariantProps) {
             </div>
           )}
         </div>
-        <div><p className="kicker ft-h" data-ui="">{x.ui("Explore", "देखें")}</p><FtQuick m={m} x={x} /></div>
-        {m.contact.length > 0 && <div><p className="kicker ft-h" data-ui="">{x.ui("Contact", "संपर्क")}</p><FtContact m={m} x={x} /></div>}
+        <FtExplore m={m} x={x} />
+        <FtContactCol m={m} x={x} />
         <FtVisit m={m} x={x} />
       </div>
       <Legal c={c} x={x} />
@@ -921,6 +960,8 @@ export function FooterMega({ c, x, spec }: VariantProps) {
 /* ---------- minimal: one quiet row of name, links and social, one line of contact and timings ---------- */
 export function FooterMinimal({ c, x, spec }: VariantProps) {
   const m = footerModel(c, x, spec);
+  const day = useToday();
+  const at = todayRow(m.hours, day);
   return (
     <footer id="adv-footer" data-sec="footer" className="hero-dark ft ft-min">
       <div className="adv-wrap adv-wide">
@@ -929,6 +970,7 @@ export function FooterMinimal({ c, x, spec }: VariantProps) {
           <FtQuick m={m} x={x} className="ft-nav-in" />
           <FtSocial m={m} x={x} />
         </div>
+        <FootLine className="ft-blurb ft-min-line" blurb={m.blurb ? x.t(m.blurb) : ""} />
         <div className="ft-min-mid">
           <FtContact m={m} x={x} className="ft-inline" />
           {(m.address || m.dir) && (
@@ -938,11 +980,12 @@ export function FooterMinimal({ c, x, spec }: VariantProps) {
               {m.dir && <a data-slot="visit.map" href={m.dir} target="_blank" rel="noreferrer" onClick={() => x.track("footer-directions")}>{x.ui("Directions", "रास्ता")}</a>}
             </p>
           )}
+          {m.hours.length > 0 && <OpenPill rows={m.hours} x={x} />}
           {m.hours.length > 0 && (
-            <p className="ft-min-hrs" data-slot="visit.hours">
+            <p className="ft-min-hrs" data-slot="visit.hours" data-wait={day === null ? "" : undefined}>
               <Icon name="clock" size={16} />
               <span className="sr-only">{x.ui("Opening hours", "खुलने का समय")}: </span>
-              {m.hours.map((r, i) => <span key={i}>{x.t(r.day)} <b>{x.t(r.time)}</b></span>)}
+              {m.hours.map((r, i) => <span key={i} className="ft-min-h" data-today={i === at ? "" : undefined}>{x.t(r.day)} <b>{x.t(r.time)}</b></span>)}
             </p>
           )}
           {gstin(x) && <p className="ft-small mono">GSTIN {gstin(x)}</p>}
@@ -964,15 +1007,17 @@ export function FooterBigWordmark({ c, x, spec }: VariantProps) {
     <footer id="adv-footer" data-sec="footer" className="hero-dark ft">
       <div className="adv-wrap adv-wide">
         <div className="ft-bw">
+          {/* the logo (or the name) leads, so the column is never empty and a screen reader hears the name first */}
           <div className="ft-bw-lead">
+            <FtLogo c={c} x={x} />
             <FootLine className="ft-blurb" blurb={m.blurb ? x.t(m.blurb) : ""} />
             <FtSocial m={m} x={x} />
           </div>
-          <div><p className="kicker ft-h" data-ui="">{x.ui("Explore", "देखें")}</p><FtQuick m={m} x={x} /></div>
-          {m.contact.length > 0 && <div><p className="kicker ft-h" data-ui="">{x.ui("Contact", "संपर्क")}</p><FtContact m={m} x={x} /></div>}
+          <FtExplore m={m} x={x} />
+          <FtContactCol m={m} x={x} />
           <FtVisit m={m} x={x} />
         </div>
-        <FitName text={name} className="ft-wm" style={vars} />
+        <FitName text={name} className="ft-wm" style={vars} max={160} hideBelow={40} />
         {gstin(x) && <p className="ft-small mono ft-gst">GSTIN {gstin(x)}</p>}
       </div>
       <Legal c={c} x={x} />
@@ -984,6 +1029,9 @@ export function FooterBigWordmark({ c, x, spec }: VariantProps) {
 export function FooterLinkGrid({ c, x, spec }: VariantProps) {
   const m = footerModel(c, x, spec);
   const quick = m.quick;
+  // On a wide screen every tile before the visit tile takes half the row (brand, pages, each contact). An even count fills whole rows,
+  // so the visit tile takes a row of its own; an odd count leaves half a row, which the visit tile fills (3 contacts left a hole).
+  const halves = 1 + (quick.length > 1 ? 1 : 0) + m.contact.length;
   return (
     <footer id="adv-footer" data-sec="footer" className="hero-dark ft">
       <div className="adv-wrap adv-wide ft-lg">
@@ -1010,7 +1058,7 @@ export function FooterLinkGrid({ c, x, spec }: VariantProps) {
             : <div key={i.id} className="ft-tile ft-t-contact" data-slot={contactSlot(i, x)}>{body}</div>;
         })}
         {(m.address || m.hours.length > 0 || m.dir) && (
-          <div className="ft-tile ft-t-visit"><FtVisit m={m} x={x} /></div>
+          <div className="ft-tile ft-t-visit" data-wide={halves % 2 === 0 ? "" : undefined}><FtVisit m={m} x={x} /></div>
         )}
         {gstin(x) && <p className="ft-small mono ft-t-gst">GSTIN {gstin(x)}</p>}
       </div>
@@ -1023,7 +1071,7 @@ export function FooterLinkGrid({ c, x, spec }: VariantProps) {
 
 /** The business's name set so it spans its box exactly (owner, 16 Oct 2026: a "very large name" that stops short of the edge looks
  *  unfinished). Measured in the browser, once fonts are in and on every resize; until then the CSS size from the name's length shows. */
-function FitName({ text, className, style }: { text: string; className: string; style?: React.CSSProperties }) {
+function FitName({ text, className, style, max = 340, hideBelow = 0 }: { text: string; className: string; style?: React.CSSProperties; max?: number; hideBelow?: number }) {
   const ref = useRef<HTMLParagraphElement>(null);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -1035,14 +1083,18 @@ function FitName({ text, className, style }: { text: string; className: string; 
       const w = inner.getBoundingClientRect().width;
       // The floor was 28px: on a phone a 29-letter name needs about 19px to fit, so it ran off the edge and was cut ("SSM - AL MOBILE
       // SOLUTION W", review on a phone, 24 Nov 2026). It always fits its one line now; 14px is only a guard against a broken measure.
-      if (w > 0) el.style.fontSize = `${Math.min(340, Math.max(14, (100 * el.clientWidth * 0.985) / w)).toFixed(1)}px`;
+      if (w <= 0) return;
+      const size = Math.min(max, Math.max(14, (100 * el.clientWidth * 0.985) / w));
+      el.style.fontSize = `${size.toFixed(1)}px`;
+      // A long name that only fits at a small size is not a "big wordmark": it is folded away (the width stays, so a resize measures again).
+      if (hideBelow && size < hideBelow) el.setAttribute("data-small", ""); else el.removeAttribute("data-small");
     };
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el);
     void document.fonts?.ready.then(fit);
     return () => ro.disconnect();
-  }, [text]);
+  }, [text, max, hideBelow]);
   return <p ref={ref} className={className} style={style} aria-hidden="true"><span>{text}</span></p>;
 }
 
@@ -1093,6 +1145,10 @@ export function FooterHotline({ c, x, spec }: VariantProps) {
   const m = footerModel(c, x, spec);
   const num = x.phone?.value ?? x.wa?.value ?? "";
   const numHref = x.phone ? linkHref(x.phone.type, x.phone.value) : x.wa ? x.waHref() : "";
+  // A footer built round the number has nothing to stand on without one: the mega footer says the rest better.
+  if (!num) return <FooterMega c={c} x={x} spec={spec} index={0} />;
+  // The number is the headline: the other ways to reach (e-mail, UPI) are listed beside the address.
+  const rest = { ...m, contact: m.contact.filter((i) => i.type === "email" || i.type === "upi") };
   return (
     <footer id="adv-footer" data-sec="footer" className="hero-dark ft ft-hl">
       <div className="adv-wrap adv-wide">
@@ -1110,22 +1166,23 @@ export function FooterHotline({ c, x, spec }: VariantProps) {
             <FtLogo c={c} x={x} />
             <FootLine className="ft-blurb" blurb={m.blurb ? x.t(m.blurb) : ""} />
             {m.address && <address className="ft-addr hl-addr" data-slot="visit.address">{x.t(m.address)}</address>}
+            <FtContact m={rest} x={x} />
             <FtSocial m={m} x={x} />
+            {gstin(x) && <p className="ft-small mono">GSTIN {gstin(x)}</p>}
           </div>
         </div>
         <div className="hl-cols">
-          <div><p className="kicker ft-h" data-ui="">{x.ui("Explore", "देखें")}</p><FtQuick m={m} x={x} className="hl-quick" /></div>
+          <FtExplore m={m} x={x} className="hl-quick" />
           {m.hours.length > 0 && (
             <div>
               <p className="kicker ft-h" data-ui="">{x.ui("Timings", "समय")}</p>
-              <table className="ft-hours hl-hours" data-slot="visit.hours"><caption className="sr-only">{x.ui("Opening hours", "खुलने का समय")}</caption><tbody>{m.hours.map((r, i) => <tr key={i}><th scope="row">{x.t(r.day)}</th><td>{x.t(r.time)}</td></tr>)}</tbody></table>
+              <FtHours m={m} x={x} className="hl-hours" />
             </div>
           )}
           {x.qr && (
             <div className="hl-qr" data-ui="">
               <Pic src={x.qr} alt={x.ui("QR code that opens this website", "QR कोड, जो यह वेबसाइट खोलता है")} className="ft-qrimg" w={88} />
               <p className="ft-small">{x.ui("Scan to open this site on your phone", "फ़ोन पर यह साइट खोलने के लिए स्कैन करें")}</p>
-              {gstin(x) && <p className="ft-small mono">GSTIN {gstin(x)}</p>}
             </div>
           )}
         </div>
@@ -1142,7 +1199,10 @@ export function FaqSpotlight({ c, x, index }: VariantProps) {
   const uid = useId();
   const items = c.faq;
   if (!items.length) return null;
-  const cur = items[Math.min(open, items.length - 1)];
+  const at = Math.max(0, Math.min(open, items.length - 1));
+  const cur = items[at];
+  // On a phone the answer opens under its question, so a second tap closes it; on a wide screen one answer is always in the card.
+  const pick = (i: number) => setOpen(open === i && !window.matchMedia("(min-width:900px)").matches ? -1 : i);
   return (
     <Sec k="faq" tone={tone(index)} wide>
       <Head part="faq" eyebrow="FAQ" title={x.ui("Ask away", "बेझिझक पूछिए")} lede={x.ui("Pick a question - the answer is right here.", "कोई सवाल चुनिए - जवाब यहीं है।")} />
@@ -1153,7 +1213,7 @@ export function FaqSpotlight({ c, x, index }: VariantProps) {
             return (
               <li key={i} data-open={on ? "" : undefined}>
                 <h3>
-                  <button type="button" id={`${id}-b`} className="sp-btn" aria-expanded={on} aria-controls={`${id}-p`} onClick={() => setOpen(i)}>
+                  <button type="button" id={`${id}-b`} className="sp-btn" aria-expanded={on} aria-controls={`${id}-p`} onClick={() => pick(i)}>
                     <span className="qa-n" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>
                     <span className="sp-q" data-slot={`faq.${i + 1}.q`}>{x.t(f.q)}</span>
                     <span className="sp-ar" aria-hidden="true"><Icon name="arrow-right" size={20} /></span>
@@ -1164,13 +1224,15 @@ export function FaqSpotlight({ c, x, index }: VariantProps) {
             );
           })}
         </ul>
-        <aside className="sp-card" aria-live="polite" key={open}>
+        <aside className="sp-card" aria-live="polite" key={at}>
           <span className="sp-mark" aria-hidden="true">{x.ui("A", "उ")}</span>
-          <p className="sp-q2" data-slot={`faq.${Math.min(open, items.length - 1) + 1}.q`}>{x.t(cur.q)}</p>
-          <p className="sp-a" data-slot={`faq.${Math.min(open, items.length - 1) + 1}.a`}>{x.t(cur.a)}</p>
+          <p className="sp-q2" data-slot={`faq.${at + 1}.q`}>{x.t(cur.q)}</p>
+          <p className="sp-a" data-slot={`faq.${at + 1}.a`}>{x.t(cur.a)}</p>
           <Ask c={c} x={x} lead={false} />
         </aside>
       </div>
+      {/* the card (and its button) is hidden on a phone: the way out sits under the list there */}
+      <div className="sp-ask"><Ask c={c} x={x} /></div>
     </Sec>
   );
 }
@@ -1207,12 +1269,14 @@ li[data-open]>h3 .qa-pm::after{transform:rotate(0)}
 @media (min-width:900px){.qa-num{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:clamp(3rem,7vw,6rem);align-items:start}.qa-side{position:sticky;top:96px}}
 
 /* ---- faq: two-column ---- */
-.qa-two{columns:1;column-gap:var(--gap)}
-.qa-card{position:relative;break-inside:avoid;margin:0 0 var(--gap);padding:var(--s5) var(--s5) var(--s6)}
+/* a grid, not CSS columns: two or three cards no longer sit lopsided, and the cards of a row are equally tall */
+.qa-two{display:grid;gap:var(--gap)}
+.qa-card{position:relative;margin:0;padding:var(--s5) var(--s5) var(--s6)}
+.qa-all{margin-top:var(--s5)}
 .qa-mark{display:inline-grid;place-items:center;min-width:34px;height:34px;padding:0 .5em;margin-bottom:var(--s4);border-radius:var(--r-pill);background:var(--accent-soft);color:var(--accent);font:700 13px/1 var(--font-text)}
 .site[data-adv] .qa-card h3{margin:0;font-family:var(--font-text);font-weight:600;font-size:1.0625rem;line-height:1.4;letter-spacing:0;text-wrap:pretty}
 .qa-card p{margin:var(--s3) 0 0;font-size:var(--t-meta);line-height:1.65;color:var(--muted);text-wrap:pretty}
-@media (min-width:760px){.qa-two{columns:2}.qa-card{padding:var(--s6) var(--s6) calc(var(--s6) + var(--s2))}}
+@media (min-width:760px){.qa-two{grid-template-columns:repeat(2,minmax(0,1fr))}.qa-card{padding:var(--s6) var(--s6) calc(var(--s6) + var(--s2))}}
 
 /* ---- faq: searchable ---- */
 .qa-find{position:relative;max-width:36rem;margin-bottom:var(--s6)}
@@ -1230,7 +1294,6 @@ li[data-open]>h3 .qa-pm::after{transform:rotate(0)}
 .qa-chev{display:grid;place-items:center;width:36px;height:36px;border:1px solid var(--line);border-radius:var(--r-pill);color:var(--muted);transition:transform .35s cubic-bezier(.2,.7,.2,1),background .2s,color .2s,border-color .2s}
 .qa-btn-s:hover .qa-chev{border-color:var(--accent);color:var(--accent)}
 li[data-open]>h3 .qa-chev{transform:rotate(180deg);background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
-.qa-btn-s:hover .qa-chev{border-color:var(--accent)}
 .qa-find~.qa-s mark,.qa-s mark{padding:0 .12em;border-radius:3px;background:color-mix(in srgb,var(--accent) 22%,transparent);color:inherit}
 .qa-empty{padding:var(--s7) 0;border-top:1px solid var(--line)}
 .qa-empty p{margin:0;font-size:var(--t-sub);color:var(--muted)}
@@ -1255,7 +1318,7 @@ li[data-open]>h3 .qa-chev{transform:rotate(180deg);background:var(--accent);bord
 .qa-compose:hover b{transform:translateX(3px)}
 
 /* ---- visit: shared ---- */
-.vz-sm{min-height:40px;padding:0 var(--s4);font-size:14px}
+.vz-sm{min-height:44px;padding:0 var(--s4);font-size:14px}
 .vz-hours{width:100%;border-collapse:collapse;font-size:var(--t-body)}
 .vz-hours th,.vz-hours td{padding:.8rem 0;border-bottom:1px solid var(--line);font-weight:500;vertical-align:baseline;text-align:left}
 .vz-hours tr:last-child>*{border-bottom:0}
@@ -1268,7 +1331,8 @@ li[data-open]>h3 .qa-chev{transform:rotate(180deg);background:var(--accent);bord
 .vz-mh{display:grid;gap:var(--gap);align-items:stretch}
 .vz-mapcard{display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--line);border-radius:var(--r-tile);background:var(--paper);color:inherit;text-decoration:none;transition:box-shadow .3s,border-color .3s}
 a.vz-mapcard:hover{box-shadow:var(--e-1);border-color:color-mix(in srgb,var(--ink) 28%,transparent)}
-.vz-art{position:relative;display:block;aspect-ratio:16/10;overflow:hidden;background:var(--accent-soft)}
+/* the drawing is not the real place: a short strip on a phone, at most 280px beside the timings (it stretched to about 470px) */
+.vz-art{position:relative;display:block;height:clamp(120px,40vw,160px);overflow:hidden;background:var(--accent-soft)}
 .vz-map{position:absolute;inset:0;width:100%;height:100%}
 .vz-map .bg{fill:var(--accent-soft)}
 .vz-map .bl rect{fill:var(--accent);opacity:.09}
@@ -1282,22 +1346,23 @@ a.vz-mapcard:hover{box-shadow:var(--e-1);border-color:color-mix(in srgb,var(--in
 a.vz-mapcard:hover .btn-link{text-decoration:underline}
 .vz-hoursbox{display:flex;flex-direction:column;gap:var(--s4);padding:var(--s6)}
 .vz-hoursbox .btn-ghost{align-self:flex-start;margin-top:auto}
-@media (min-width:900px){.vz-mh{grid-template-columns:minmax(0,1.3fr) minmax(0,.7fr)}.vz-mh[data-solo]{grid-template-columns:minmax(0,1fr)}.vz-art{flex:1;aspect-ratio:auto;min-height:340px}}
+@media (min-width:900px){.vz-mh{grid-template-columns:minmax(0,1.3fr) minmax(0,.7fr);align-items:start}.vz-mh[data-solo]{grid-template-columns:minmax(0,1fr)}.vz-art{height:clamp(200px,22vw,280px)}}
 
 /* ---- visit: hours-timeline ---- */
 .vz-tlw{display:grid;gap:clamp(2.5rem,6vw,4rem)}
 .vz-tl{position:relative;list-style:none;margin:0;padding:0 0 0 var(--s6)}
 .vz-tl::before{content:"";position:absolute;left:5px;top:1.2rem;bottom:1.2rem;width:1px;background:var(--line)}
-.vz-tl li{position:relative;display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:var(--s1) var(--s5);padding:var(--s4) 0;border-bottom:1px solid var(--line)}
+.vz-tl li{position:relative;display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:var(--s1) var(--s5);padding:var(--s3) 0;border-bottom:1px solid var(--line)}
 .vz-tl li:last-child{border-bottom:0}
-.vz-tl li::before{content:"";position:absolute;left:calc(-1 * var(--s6));top:calc(var(--s4) + .72rem);width:11px;height:11px;border-radius:50%;background:var(--paper);border:1.5px solid var(--muted)}
+.vz-tl li::before{content:"";position:absolute;left:calc(-1 * var(--s6));top:calc(var(--s3) + .6rem);width:11px;height:11px;border-radius:50%;background:var(--paper);border:1.5px solid var(--muted)}
 .vz-tl li[data-today]::before{background:var(--accent);border-color:var(--accent);box-shadow:0 0 0 5px color-mix(in srgb,var(--accent) 22%,transparent)}
 .vz-day{font-size:var(--t-sub);color:var(--muted)}
 .vz-tl li[data-today] .vz-day{color:var(--ink);font-weight:600}
-.vz-time{font-family:var(--font-display);font-weight:var(--display-w);font-size:clamp(1.3rem,2.8vw,2rem);line-height:1.2;letter-spacing:var(--display-tr);font-variant-numeric:lining-nums tabular-nums}
-.site:lang(hi) .vz-time{font-weight:var(--display-w-hi);letter-spacing:0}
+.vz-time{font-family:var(--font-display);font-weight:var(--display-w);font-size:clamp(1.05rem,1.6vw,1.3rem);line-height:1.3;letter-spacing:var(--display-tr);font-variant-numeric:lining-nums tabular-nums}
+.site${INDIC} .vz-time{font-weight:var(--display-w-hi);letter-spacing:0}
 .vz-where{display:flex;flex-direction:column;gap:var(--s4);padding:clamp(1.5rem,4vw,2.5rem);border-radius:var(--r-tile)}
-.vz-where-addr{margin:0;font-style:normal;font-family:var(--font-display);font-weight:var(--display-w);font-size:clamp(1.35rem,2.6vw,1.9rem);line-height:1.3;letter-spacing:var(--display-tr);text-wrap:balance}
+.vz-where-addr{margin:0;font-style:normal;font-family:var(--font-display);font-weight:var(--display-w);font-size:clamp(1.35rem,2.6vw,1.9rem);line-height:1.3;letter-spacing:var(--display-tr);text-wrap:balance;overflow-wrap:break-word}
+.vz-where-addr[data-long]{font-size:clamp(1.1rem,1.7vw,1.4rem);line-height:1.45;text-wrap:pretty}
 .site:lang(hi) .vz-where-addr{font-weight:var(--display-w-hi);letter-spacing:0;line-height:1.5}
 .vz-where-btns{display:flex;flex-wrap:wrap;gap:var(--s3);margin-top:var(--s3)}
 @media (min-width:900px){.vz-tlw{grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:clamp(3rem,7vw,6rem);align-items:start}.vz-tlw[data-solo]{grid-template-columns:minmax(0,1fr)}.vz-where{position:sticky;top:96px}}
@@ -1329,7 +1394,7 @@ a.vz-mapcard:hover .btn-link{text-decoration:underline}
 .vz-br-txt address{margin:var(--s2) 0 0;font-style:normal;font-size:var(--t-body);line-height:1.55;color:var(--muted);max-width:52ch}
 .vz-br-act{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:var(--s3) var(--s5)}
 .vz-brh{display:grid;gap:var(--s4);margin-top:clamp(2rem,5vw,3.5rem)}
-.vz-hgrid{display:grid;gap:var(--s3);grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));list-style:none;margin:0;padding:0}
+.vz-hgrid{display:grid;gap:var(--s3);grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));list-style:none;margin:0;padding:0}
 .vz-hgrid li{display:flex;flex-direction:column;gap:.3rem;padding:var(--s4);border:1px solid var(--line);border-radius:var(--r-card);font-size:var(--t-meta);color:var(--muted)}
 .vz-hgrid b{font-size:var(--t-body);font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums lining-nums}
 .vz-hgrid li[data-today]{border-color:var(--accent);background:var(--accent-soft)}
@@ -1346,7 +1411,8 @@ a.vz-mapcard:hover .btn-link{text-decoration:underline}
 .cx-wide{overflow:hidden;isolation:isolate}
 .cx-wide::before{content:"";position:absolute;z-index:-1;right:-14vw;top:50%;width:min(64vw,760px);aspect-ratio:1;transform:translateY(-50%);border-radius:50%;box-shadow:0 0 0 clamp(24px,4vw,60px) color-mix(in srgb,var(--on-accent) 7%,transparent),0 0 0 clamp(48px,8vw,120px) color-mix(in srgb,var(--on-accent) 5%,transparent)}
 .cx-wide-in{display:grid;gap:clamp(2rem,5vw,3.5rem)}
-.cx-wide-head .adv-display{margin-top:var(--s4)}
+.cx-wide-head .adv-display{margin-top:var(--s4);font-size:clamp(2.4rem,6vw,4.8rem)}
+.cx-wide-head .adv-h2{margin-top:var(--s3)}
 .cx-wide-side .adv-lede{margin-top:0;margin-bottom:var(--s5)}
 .cx-rows{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
 .cx-rows a{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:var(--s1) var(--s4);padding:var(--s4) 0;border-bottom:1px solid var(--line);color:inherit;text-decoration:none;font-family:var(--font-display);font-size:clamp(1.15rem,2.6vw,1.9rem);line-height:1.2;overflow-wrap:anywhere;transition:padding .25s cubic-bezier(.2,.7,.2,1)}
@@ -1359,11 +1425,13 @@ a.vz-mapcard:hover .btn-link{text-decoration:underline}
 /* ---- cta: floating-card ---- */
 .cx-float{z-index:2;margin-top:calc(var(--section-pad) * -.35);padding-block:0;background:transparent}
 .cx-float[data-last]{background:linear-gradient(to bottom,transparent 50%,var(--hero-ink) 50%)}
+/* not the last section: room under the card, so it does not sit on the next one */
+.cx-float:not([data-last]){padding-bottom:var(--section-pad)}
 .cx-fc{position:relative;overflow:hidden;isolation:isolate;display:grid;gap:var(--s6);padding:clamp(1.75rem,5vw,4rem);border-radius:var(--r-tile);box-shadow:var(--e-1),0 40px 80px -40px color-mix(in srgb,var(--accent) 60%,transparent)}
 .cx-fc::before{content:"";position:absolute;z-index:-1;left:-8%;bottom:-40%;width:60%;aspect-ratio:1;border-radius:50%;background:color-mix(in srgb,var(--on-accent) 8%,transparent)}
 .cx-fc .adv-h2{margin-top:var(--s3)}
 .cx-fc .adv-lede{margin-bottom:var(--s5)}
-.cx-fc-photo{display:none;position:relative;aspect-ratio:4/5;overflow:hidden;border-radius:var(--r-card);background:color-mix(in srgb,var(--on-accent) 14%,transparent)}
+.cx-fc-photo{display:none;position:relative;aspect-ratio:1;max-height:320px;overflow:hidden;border-radius:var(--r-card);background:color-mix(in srgb,var(--on-accent) 14%,transparent)}
 @media (min-width:900px){.cx-fc[data-photo]{grid-template-columns:minmax(0,1.25fr) minmax(0,.75fr);align-items:center}.cx-fc-photo{display:block}}
 
 /* ---- cta: split-qr ---- */
@@ -1375,6 +1443,8 @@ a.vz-mapcard:hover .btn-link{text-decoration:underline}
 .cx-qr-txt p{margin:0;font-size:var(--t-meta);line-height:1.5;color:var(--muted)}
 .cx-qr-txt .cx-qr-url{word-break:break-all;font-size:12px}
 @media (min-width:900px){.cx-qr[data-qr]{grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr)}.cx-qr-card{justify-self:end;max-width:30rem}}
+/* a QR cannot be scanned by the phone that shows it: only "Save contact" stays, as a plain button under the others */
+@media (max-width:767px){.cx-qr-img,.cx-qr-url,.cx-qr-txt>p:first-child{display:none}.site[data-adv] .cx-qr-card{padding:0;border:0;background:none;box-shadow:none}}
 
 /* ---- cta: sticky-ribbon ---- */
 .cx-end{max-width:44rem;margin-inline:auto;text-align:center}
@@ -1411,6 +1481,18 @@ a.vz-mapcard:hover .btn-link{text-decoration:underline}
 .ft-hours{width:100%;border-collapse:collapse;margin-top:var(--s4);font-size:var(--t-meta)}
 .ft-hours th,.ft-hours td{padding:.28rem 0;font-weight:400;text-align:left;opacity:.88}
 .ft-hours td{text-align:right;font-variant-numeric:tabular-nums}
+.ft-hours tr[data-today]>*{opacity:1;font-weight:600}
+.ft-hours em{margin-left:.5em;padding:.1em .5em;border-radius:var(--r-pill);border:1px solid var(--hero-line);font-style:normal;font-size:11px;font-weight:600;white-space:nowrap}
+/* Hours once: when the page on screen already shows the full timings (a Visit section, the Contact desk), the footer keeps the
+   open-now pill and today's row only. A table whose rows cannot be read as weekdays (no today row) stays whole. */
+.site:has([data-sec=visit] [data-slot="visit.hours"]) .ft-hours:has(tr[data-today]) tr:not([data-today]),
+.site:has([data-sec=visit] [data-slot="visit.hours"]) .ft-min-hrs:has([data-today]) .ft-min-h:not([data-today]){display:none}
+/* ...and before the day is known (the server's paint, until mount): one row's room, kept blank, so the footer does not jump */
+.site:has([data-sec=visit] [data-slot="visit.hours"]) .ft-hours[data-wait] tr~tr,
+.site:has([data-sec=visit] [data-slot="visit.hours"]) .ft-min-hrs[data-wait] .ft-min-h~.ft-min-h{display:none}
+.site:has([data-sec=visit] [data-slot="visit.hours"]) :is(.ft-hours[data-wait] tr,.ft-min-hrs[data-wait] .ft-min-h){visibility:hidden}
+/* a QR cannot be scanned by the phone that shows it: the image and its line go, "Save contact" stays */
+@media (max-width:767px){.ft .ft-qrimg,.ft-scan,.hl-qr{display:none}.ft-qr .adv-btn-row{margin-top:0}}
 .ft-soc{display:flex;flex-wrap:wrap;gap:var(--s2);list-style:none;margin:var(--s5) 0 0;padding:0}
 .ft-soc a{display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--hero-line);border-radius:var(--r-ctl);color:var(--hero-text);transition:background .2s,color .2s,border-color .2s}
 .ft-soc a:hover{background:var(--hero-text);color:var(--hero-ink);border-color:var(--hero-text)}
@@ -1418,11 +1500,18 @@ a.vz-mapcard:hover .btn-link{text-decoration:underline}
 .ft-legal-wrap{margin-top:clamp(1.5rem,3vw,2.25rem);border-top:1px solid var(--hero-line)}
 .ft-staff{display:inline-flex;align-items:center;gap:.4em;padding:.35em .8em;border:1px solid var(--hero-line);border-radius:var(--r-pill);color:var(--hero-text);font-weight:600;text-decoration:none}
 .ft-staff:hover{border-color:color-mix(in srgb,var(--hero-text) 40%,transparent)}
-.ft-legal{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s2) var(--s5);padding-block:var(--s5) 5rem;font-size:12px;color:var(--hero-muted)}
+/* The bottom blank is counted once: below 1100px the phone bar (52px + the iPhone's safe area) covers the last line, so the legal
+   line keeps exactly that room; when the install band follows the footer it keeps the room itself, and the legal line does not. */
+.ft-legal{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s2) var(--s5);padding-block:var(--s5) calc(52px + env(safe-area-inset-bottom) + 12px);font-size:12px;color:var(--hero-muted)}
+@media (min-width:1100px){.ft-legal{padding-bottom:var(--s4)}}
+.site[data-adv]:has(.adv-app) .ft-legal{padding-bottom:var(--s4)}
+/* no phone bar drawn (no phone and no WhatsApp): no room kept for it */
+.site[data-adv]:not(:has(.nv-bar)) .ft-legal{padding-bottom:var(--s4)}
 .ft-top{display:inline-flex;align-items:center;gap:.4rem;padding:.4rem 0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;transition:color .15s}
 .ft-top:hover{color:var(--hero-text)}
 .ft-up{transform:rotate(-90deg)}
-@media (min-width:768px){.ft-legal{padding-bottom:var(--s5);padding-right:15rem}}
+/* room on the right only for the floating chat button (card-chat.tsx, bottom-right on a wide screen) */
+@media (min-width:768px){.site:has(> .shadow-float) .ft-legal{padding-right:15rem}}
 
 /* ---- footer on a phone: closer and tidier (owner, 25 Oct 2026: "footer ke link bade khule khule, mobile me unmanaged") ----
    Links sit closer (still a 34px tap row), headings nearer their lists, and the short "Explore" list shares a row with the next
@@ -1449,7 +1538,8 @@ a.vz-mapcard:hover .btn-link{text-decoration:underline}
 .ft-qr .adv-btn-row{margin-top:var(--s2)}
 @media (min-width:900px){.ft-mega{grid-template-columns:1.45fr .7fr 1.25fr 1.2fr}.ft-brand{grid-column:auto}}
 @media (max-width:767px){.ft-mega{gap:var(--s6) var(--s5)}}
-@media (max-width:560px){.ft-mega>div:has(.ft-contact){grid-column:1/-1;order:1}}
+/* small phone: Explore and Contact side by side, Visit under them full width (the timings and the open-now pill wrapped in half a column) */
+@media (max-width:560px){.ft-mega>.ft-visit,.ft-bw>.ft-visit{grid-column:1/-1;order:2}.ft-mega:not(:has(.ft-x))>.ft-c,.ft-bw:not(:has(.ft-x))>.ft-c{grid-column:1/-1}}
 
 /* ---- footer: minimal ---- */
 .ft-min{padding-top:clamp(2.5rem,5vw,3.5rem)}
@@ -1462,6 +1552,10 @@ a.vz-mapcard:hover .btn-link{text-decoration:underline}
 .ft-min-addr svg,.ft-min-hrs svg{flex:none}
 .ft-min-addr a{display:inline-flex;align-items:center;min-height:40px;text-decoration:underline;text-underline-offset:.22em}
 .ft-min-hrs b{font-weight:600;font-variant-numeric:tabular-nums}
+.ft-min-h+.ft-min-h::before{content:"·";margin-right:var(--s3);opacity:.6}
+.site:has([data-sec=visit] [data-slot="visit.hours"]) .ft-min-h[data-today]::before{content:none}
+.ft-min-h[data-today]{opacity:1}
+.ft-min-line{margin-top:var(--s4)}
 .ft-min .ft-small{margin:0}
 .ft-min .ft-legal-wrap{margin-top:clamp(1.5rem,4vw,2.5rem)}
 
@@ -1470,10 +1564,12 @@ a.vz-mapcard:hover .btn-link{text-decoration:underline}
 .ft-bw-lead{grid-column:1/-1}
 @media (min-width:900px){.ft-bw{grid-template-columns:1.4fr .8fr 1fr 1.1fr}.ft-bw-lead{grid-column:auto}}
 @media (max-width:767px){.ft-bw{gap:var(--s6) var(--s5)}}
-@media (max-width:560px){.ft-bw>div:has(.ft-contact){grid-column:1/-1;order:1}}
 .ft-bw .ft-soc{margin-top:var(--s4)}
-.ft-wm{margin:clamp(2.5rem,6vw,4.5rem) 0 0;padding-bottom:.06em;font-family:var(--font-display);font-weight:var(--display-w);font-size:clamp(2.4rem,min(var(--wm,12vw),var(--wmx,170px)),15rem);line-height:.86;letter-spacing:-.04em;overflow-wrap:break-word;color:var(--hero-text);opacity:.95;user-select:none;-webkit-mask-image:linear-gradient(to bottom,#000 52%,transparent 99%);mask-image:linear-gradient(to bottom,#000 52%,transparent 99%)}
-.site:lang(hi) .ft-wm{line-height:1.2;letter-spacing:0;font-weight:var(--display-w-hi)}
+.ft-bw-lead .ft-blurb{margin-top:var(--s3)}
+/* at most 160px tall (it took 220-360px of a desktop footer); a long name that would come out under 40px is folded away (FitName) */
+.ft-wm{margin:clamp(1.5rem,3vw,2.5rem) 0 0;padding-bottom:.06em;font-family:var(--font-display);font-weight:var(--display-w);font-size:clamp(2.4rem,min(var(--wm,12vw),var(--wmx,170px)),10rem);line-height:.86;letter-spacing:-.04em;overflow-wrap:break-word;color:var(--hero-text);opacity:.95;user-select:none;-webkit-mask-image:linear-gradient(to bottom,#000 52%,transparent 99%);mask-image:linear-gradient(to bottom,#000 52%,transparent 99%)}
+.site${INDIC} .ft-wm{line-height:1.2;letter-spacing:0;font-weight:var(--display-w-hi)}
+.ft-wm[data-small]{height:0;margin:0;padding:0;overflow:hidden}
 .ft-gst{margin-top:var(--s4)}
 
 /* ---- footer: link-grid ---- */
@@ -1512,7 +1608,9 @@ a.ft-link:hover>svg{transform:translate(3px,-3px)}
 .ft:has(.ft-lg){padding-top:clamp(2rem,4vw,3rem)}
 /* a quarter-width tile cut an e-mail address in two on a small laptop: the contact tiles take half the row there */
 /* (on every wide screen: a long address broke in a quarter tile at 1400px too) and with two such tiles the visit tile takes the row under them */
-@media (min-width:768px){.ft-lg .ft-t-contact{grid-column:span 2}.ft-lg:has(.ft-t-contact~.ft-t-contact) .ft-t-visit{grid-column:1/-1}}
+/* the visit tile takes a whole row only when the tiles before it fill whole rows (data-wide, FooterLinkGrid), else the half left over */
+@media (min-width:768px){.ft-lg .ft-t-contact{grid-column:span 2}.ft-lg .ft-t-visit[data-wide]{grid-column:1/-1}}
+.ft-t-visit .ft-hours{max-width:22rem}
 /* …and on a phone each takes the whole row: half a phone broke the number and the e-mail address into three lines */
 @media (max-width:767px){.ft-lg .ft-t-contact{grid-column:1/-1}}
 @media (min-width:768px){.ft-lg{grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--s3);grid-auto-flow:row dense}.ft-t-brand{grid-column:span 2}.ft-t-pages{grid-column:span 2}.ft-t-visit{grid-column:span 2}}
@@ -1597,10 +1695,13 @@ a.ft-link:hover>svg{transform:translate(3px,-3px)}
   .sp-card .btn-ghost{color:var(--on-accent);border-color:var(--line)}
   .sp-mark{position:absolute;right:-.06em;top:-.22em;font-family:var(--font-display);font-size:clamp(9rem,16vw,15rem);line-height:1;opacity:.12;pointer-events:none;user-select:none}
   .sp-q2{position:relative;margin:0 0 var(--s5);font-size:var(--t-meta);font-weight:600;letter-spacing:.06em;text-transform:uppercase;opacity:.82}
-  .sp-a{position:relative;margin:0;font-family:var(--font-display);font-weight:var(--display-w);font-size:clamp(1.4rem,2.4vw,2rem);line-height:1.3;letter-spacing:var(--display-tr);text-wrap:pretty}
+  .sp-a{position:relative;margin:0;font-family:var(--font-display);font-weight:var(--display-w);font-size:clamp(1.1rem,1.5vw,1.35rem);line-height:1.45;letter-spacing:var(--display-tr);text-wrap:pretty}
   .sp-card .qa-ask{position:relative;margin-top:var(--s6)}
+  /* a long answer scrolls inside the card instead of running past the screen */
+  .sp-card{max-height:calc(100vh - 120px);overflow:hidden auto;overscroll-behavior:contain}
+  .sp-ask{display:none}
 }
-.site:lang(hi) .sp-q2{letter-spacing:0;text-transform:none;font-size:14px}
-.site:lang(hi) .sp-a{line-height:1.6;letter-spacing:0;font-weight:var(--display-w-hi)}
+.site${INDIC} .sp-q2{letter-spacing:0;text-transform:none;font-size:14px}
+.site${INDIC} .sp-a{line-height:1.6;letter-spacing:0;font-weight:var(--display-w-hi)}
 @keyframes sp-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 `;

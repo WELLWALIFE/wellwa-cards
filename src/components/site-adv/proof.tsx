@@ -6,8 +6,8 @@
 //   masonry         staggered columns of tall and wide frames, captions on hover / focus
 //   filmstrip       one dark strip of large frames to swipe, with arrows, a counter and a progress line
 //   bento           one large frame and a ring of smaller ones, laid out by how many photos there are
-//   album-tabs      the owner's album headings (GalleryImage.group) as tabs; no groups -> a plain grid
-//   lightbox-grid   an even, numbered grid; the last tile says "+N more"; one button opens everything
+//   album-tabs      the owner's album headings (GalleryImage.group) as tabs; fewer than two -> drawn as lightbox-grid
+//   lightbox-grid   an even grid of 8; the last tile says "+N more"; a button opens everything when some are hidden
 // PROOF (the owner's reviews; the page's own list is capped at three, these read the card for the rest)
 //   review-wall     a masonry of review cards, one in the ink field
 //   testimonial-carousel   one large quote at a time, swipe / arrows / dots
@@ -28,6 +28,8 @@ import { Icon, iconFor, type IconName } from "@/components/site-icons";
 import { Btn, Eyebrow, H2, Head, Photo, Sec, Stars, useSectionSet, type AdvCtx, type SiteContent, type VariantProps } from "@/components/site-adv/shared";
 import { PlayMark } from "@/components/card-view";
 import { portfolioPhotos } from "@/lib/module-portfolio";
+// A review design with too little to show draws as the plain cards (basics.tsx imports Mono from here; both are used only at render).
+import { ProofCards } from "@/components/site-adv/basics";
 
 /* ================= shared helpers ================= */
 
@@ -108,7 +110,7 @@ export const countLabel = (x: AdvCtx, n: number) => (x.hi ? `${n} रिव्�
 export function AvgLine({ r, x }: { r: Reviews; x: AdvCtx }) {
   const off = useSectionSet("proof")?.avg === "off";   // the owner switched the rating line off (site.heads.proof.avg)
   if (r.rated < 3 || off) return null;
-  return <p className="prf-avg" data-slot="proof.lede"><b>{r.avg.toFixed(1)}</b><Stars n={r.avg} size={16} /><span>{countLabel(x, r.total)}</span></p>;
+  return <p className="prf-avg" data-slot="proof.lede"><b>{r.avg.toFixed(1)}</b><Stars n={r.avg} size={16} /><span>{countLabel(x, r.rated)}</span></p>;
 }
 /** A round monogram of the reviewer's name (nothing when the review has no name). */
 export function Mono({ name }: { name: string }) {
@@ -153,7 +155,7 @@ export function GallerySmall({ c, x, index }: VariantProps) {
   const urls = fr.map((f) => f.url);
   return (
     <Sec k="gallery" tone={index % 2 ? "alt" : "paper"} wide>
-      <Head part="gallery" eyebrow={x.ui("Gallery", "फ़ोटो")} title={x.ui("Photos", "फ़ोटो")} />
+      <Head part="gallery" eyebrow={x.ui("Gallery", "फ़ोटो")} title={x.ui("Photos", "हमारी तस्वीरें")} />
       <div className="gx-small" data-n={fr.length}>
         {fr.map((f, i) => <FrameBtn key={f.url} f={f} i={i} urls={urls} x={x} name={c.name} style={{ aspectRatio: "4/3" }} sizes="(min-width:768px) 50vw, 100vw" />)}
       </div>
@@ -166,13 +168,28 @@ export function GalleryMasonry({ c, x, index }: VariantProps) {
   const fr = framesOf(c, x);
   if (fr.length < 3) return null;
   const urls = fr.map((f) => f.url);
+  // At most 12 on a laptop and 8 on a phone (CSS hides the rest); the last one drawn says "+N" and opens the viewer on everything.
+  const shown = fr.slice(0, 12);
+  const rest = fr.length - shown.length;
   return (
     <Sec k="gallery" tone={index % 2 ? "alt" : "paper"} wide>
       <Head part="gallery" eyebrow={x.ui("Gallery", "फ़ोटो")} title={x.ui("Moments, framed", "कुछ यादगार पल")} />
-      <div className="gx-masonry" data-big={fr.length >= 9 ? "" : undefined}>
-        {fr.map((f, i) => (
-          <FrameBtn key={f.url} f={f} i={i} urls={urls} x={x} name={c.name} style={{ aspectRatio: MASONRY_AR[i % MASONRY_AR.length] }} sizes="(min-width:1200px) 25vw, (min-width:768px) 33vw, 50vw" />
-        ))}
+      <div className="gx-masonry" data-big={shown.length >= 9 ? "" : undefined}>
+        {shown.map((f, i) => {
+          const lastD = i === shown.length - 1 && rest > 0;
+          // Tile 8 hides more only on a phone (a laptop draws them all): it keeps the plain "photo 8 of N" label, true on both.
+          const lastP = i === 7 && fr.length > 8;
+          return (
+            <FrameBtn
+              key={f.url} f={f} i={i} urls={urls} x={x} name={c.name} cls={i >= 8 ? "gx-off-ph" : ""} style={{ aspectRatio: MASONRY_AR[i % MASONRY_AR.length] }}
+              sizes="(min-width:1200px) 25vw, (min-width:768px) 33vw, 50vw"
+              label={lastD ? x.ui(`Open photo ${i + 1} of ${urls.length}: see all`, `फ़ोटो ${i + 1} / ${urls.length}: सब देखें`) : undefined}
+            >
+              {lastP && <span className="gx-more gx-ph" aria-hidden="true">+{fr.length - 7}</span>}
+              {lastD && <span className="gx-more gx-dt" aria-hidden="true">+{rest + 1}</span>}
+            </FrameBtn>
+          );
+        })}
       </div>
     </Sec>
   );
@@ -225,15 +242,16 @@ export function GalleryFilmstrip({ c, x }: VariantProps) {
 /* ---------- bento ---------- */
 // [columns, rows] of every tile on the four-column desktop grid, by how many photos are drawn (3..7). Each table fills its
 // grid with no hole; the grid packs "dense".
-const BENTO: Record<number, [number, number][]> = {
+export const BENTO: Record<number, [number, number][]> = {
   3: [[2, 2], [2, 1], [2, 1]],
   4: [[2, 2], [2, 1], [1, 1], [1, 1]],
-  5: [[2, 2], [1, 1], [1, 2], [1, 1], [4, 1]],
+  5: [[2, 2], [1, 1], [1, 1], [1, 1], [1, 1]],   // was a 5:1 panorama as the last tile
   6: [[2, 2], [1, 1], [1, 2], [1, 1], [2, 1], [2, 1]],
   7: [[2, 2], [1, 1], [1, 2], [1, 1], [2, 1], [1, 1], [1, 1]],
 };
-export function GalleryBento({ c, x, index }: VariantProps) {
-  const all = framesOf(c, x);
+/** The bento grid alone (no section, no heading): one big tile and up to six more laid out by BENTO, the last saying "+N" when
+ *  there are more photos than tiles. `all` is the whole list (framesOf); the viewer opens on all of it. Used by mosaic too. */
+export function BentoGrid({ all, x, name }: { all: Frame[]; x: AdvCtx; name: string }) {
   if (all.length < 3) return null;
   const shown = all.slice(0, 7);
   const urls = all.map((f) => f.url);
@@ -242,29 +260,37 @@ export function GalleryBento({ c, x, index }: VariantProps) {
   // On a phone (two columns) the first tile is the big square and, when the rest do not pair up, the last one runs across.
   const oddRest = (shown.length - 1) % 2 === 1;
   return (
+    <div className="gx-bento">
+      {shown.map((f, i) => {
+        const last = i === shown.length - 1 && rest > 0;
+        return (
+          <FrameBtn
+            key={f.url} f={f} i={i} urls={urls} x={x} name={name}
+            style={css({ "--dc": spans[i][0], "--dr": spans[i][1], "--mc": i === 0 || (oddRest && i === shown.length - 1) ? 2 : 1, "--mr": i === 0 ? 2 : 1 })}
+            sizes={i === 0 ? "(min-width:768px) 50vw, 100vw" : "(min-width:768px) 25vw, 50vw"}
+            label={last ? x.ui(`Open photo ${i + 1} of ${urls.length}: see all`, `फ़ोटो ${i + 1} / ${urls.length}: सब देखें`) : undefined}
+          >
+            {last && <span className="gx-more" aria-hidden="true">+{rest + 1}</span>}
+          </FrameBtn>
+        );
+      })}
+    </div>
+  );
+}
+export function GalleryBento({ c, x, index }: VariantProps) {
+  const all = framesOf(c, x);
+  if (all.length < 3) return null;
+  return (
     <Sec k="gallery" tone={index % 2 ? "alt" : "paper"} wide>
       <Head part="gallery" eyebrow={x.ui("Gallery", "फ़ोटो")} title={x.ui("A look inside", "एक झलक")} />
-      <div className="gx-bento">
-        {shown.map((f, i) => {
-          const last = i === shown.length - 1 && rest > 0;
-          return (
-            <FrameBtn
-              key={f.url} f={f} i={i} urls={urls} x={x} name={c.name}
-              style={css({ "--dc": spans[i][0], "--dr": spans[i][1], "--mc": i === 0 || (oddRest && i === shown.length - 1) ? 2 : 1, "--mr": i === 0 ? 2 : 1 })}
-              sizes={i === 0 ? "(min-width:768px) 50vw, 100vw" : "(min-width:768px) 25vw, 50vw"}
-              label={last ? x.ui(`Open photo ${i + 1} of ${urls.length}: see all`, `फ़ोटो ${i + 1} / ${urls.length}: सब देखें`) : undefined}
-            >
-              {last && <span className="gx-more" aria-hidden="true">+{rest + 1}</span>}
-            </FrameBtn>
-          );
-        })}
-      </div>
+      <BentoGrid all={all} x={x} name={c.name} />
     </Sec>
   );
 }
 
 /* ---------- album tabs ---------- */
-export function GalleryAlbumTabs({ c, x, index }: VariantProps) {
+export function GalleryAlbumTabs(p: VariantProps) {
+  const { c, x, index } = p;
   const fr = framesOf(c, x, 24);
   const uid = useId();
   const [tab, setTab] = useState(0);
@@ -272,20 +298,18 @@ export function GalleryAlbumTabs({ c, x, index }: VariantProps) {
   if (fr.length < 3) return null;
   // One album per heading, in the order the owner wrote them; photos without a heading join the last tab ("More photos").
   const heads = [...new Set(fr.map((f) => f.group).filter(Boolean))];
-  const tabbed = heads.length >= 2;
-  const albums = tabbed
-    ? [
-      { key: "all", label: x.ui("All", "सभी"), items: fr },
-      ...heads.map((h) => ({ key: h, label: x.t(h), items: fr.filter((f) => f.group === h) })),
-      ...(fr.some((f) => !f.group) ? [{ key: "more", label: x.ui("More photos", "और फ़ोटो"), items: fr.filter((f) => !f.group) }] : []),
-    ]
-    : [{ key: "all", label: "", items: fr }];
+  // Fewer than two albums: there is nothing to pick between, so the photos are drawn as the even grid (8 and "+N").
+  if (heads.length < 2) return <GalleryLightboxGrid {...p} />;
+  const albums = [
+    { key: "all", label: x.ui("All", "सभी"), items: fr },
+    ...heads.map((h) => ({ key: h, label: x.t(h), items: fr.filter((f) => f.group === h) })),
+    ...(fr.some((f) => !f.group) ? [{ key: "more", label: x.ui("More photos", "और फ़ोटो"), items: fr.filter((f) => !f.group) }] : []),
+  ];
   const at = Math.min(tab, albums.length - 1);
   const album = albums[at];
-  // A plain grid is four wide on a laptop: 5 or 6 photos left a half-empty last row (16 Oct 2026 QA). It shows the count that fills whole rows
-  // (3 or 4 across), the rest stay one swipe away in the viewer.
-  const fit = (n: number) => (n <= 4 || n % 4 === 0 || n % 3 === 0 ? n : Math.max(n - (n % 4), n - (n % 3)));
-  const shownItems = tabbed ? album.items : album.items.slice(0, fit(album.items.length));
+  // "All" shows the first 8; the 8th says "+N" and the viewer holds the rest. An album is shown whole.
+  const shownItems = album.key === "all" ? album.items.slice(0, 8) : album.items;
+  const more = album.items.length - shownItems.length;
   const urls = album.items.map((f) => f.url);
   const pick = (i: number) => { const j = (i + albums.length) % albums.length; setTab(j); refs.current[j]?.focus(); };
   const onKey = (e: KeyboardEvent, i: number) => {
@@ -296,28 +320,36 @@ export function GalleryAlbumTabs({ c, x, index }: VariantProps) {
     else if (k === "End") { e.preventDefault(); pick(albums.length - 1); }
   };
   const grid = (
-    <div className="gx-panel" key={album.key} data-n={shownItems.length} {...(tabbed ? { role: "tabpanel", id: `${uid}-p`, "aria-labelledby": `${uid}-t${at}`, tabIndex: 0 } : {})}>
-      {shownItems.map((f, i) => <FrameBtn key={f.url} f={f} i={i} urls={urls} x={x} name={c.name} n={fr.indexOf(f) + 1} sizes="(min-width:900px) 22vw, 50vw" />)}
+    <div className="gx-panel" key={album.key} data-n={shownItems.length} role="tabpanel" id={`${uid}-p`} aria-labelledby={`${uid}-t${at}`} tabIndex={0}>
+      {shownItems.map((f, i) => {
+        const last = more > 0 && i === shownItems.length - 1;
+        return (
+          <FrameBtn
+            key={f.url} f={f} i={i} urls={urls} x={x} name={c.name} n={fr.indexOf(f) + 1} sizes="(min-width:900px) 22vw, 50vw"
+            label={last ? x.ui(`Open photo ${i + 1} of ${urls.length}: see all`, `फ़ोटो ${i + 1} / ${urls.length}: सब देखें`) : undefined}
+          >
+            {last && <span className="gx-more" aria-hidden="true">+{more + 1}</span>}
+          </FrameBtn>
+        );
+      })}
     </div>
   );
   return (
     <Sec k="gallery" tone={index % 2 ? "alt" : "paper"} wide>
-      <div className="gx-album" data-plain={tabbed ? undefined : ""}>
+      <div className="gx-album">
         <div className="gx-album-side">
-          <Head part="gallery" eyebrow={x.ui("Gallery", "फ़ोटो")} title={tabbed ? x.ui("Our albums", "हमारे एल्बम") : x.ui("Photo gallery", "फ़ोटो गैलरी")} />
-          {tabbed && (
-            <div className="gx-tabs" role="tablist" aria-label={x.ui("Albums", "एल्बम")}>
-              {albums.map((a, i) => (
-                <button
-                  key={a.key} ref={(el) => { refs.current[i] = el; }} type="button" role="tab" id={`${uid}-t${i}`} className="gx-tab"
-                  aria-selected={i === at} aria-controls={`${uid}-p`} tabIndex={i === at ? 0 : -1}
-                  onClick={() => setTab(i)} onKeyDown={(e) => onKey(e, i)}
-                >
-                  <span>{a.label}</span><small>{a.items.length}</small>
-                </button>
-              ))}
-            </div>
-          )}
+          <Head part="gallery" eyebrow={x.ui("Gallery", "फ़ोटो")} title={x.ui("Our albums", "हमारे एल्बम")} />
+          <div className="gx-tabs" role="tablist" aria-label={x.ui("Albums", "एल्बम")}>
+            {albums.map((a, i) => (
+              <button
+                key={a.key} ref={(el) => { refs.current[i] = el; }} type="button" role="tab" id={`${uid}-t${i}`} className="gx-tab"
+                aria-selected={i === at} aria-controls={`${uid}-p`} tabIndex={i === at ? 0 : -1}
+                onClick={() => setTab(i)} onKeyDown={(e) => onKey(e, i)}
+              >
+                <span>{a.label}</span><small>{a.items.length}</small>
+              </button>
+            ))}
+          </div>
         </div>
         {grid}
       </div>
@@ -344,18 +376,19 @@ export function GalleryLightboxGrid({ c, x, index }: VariantProps) {
                 f={f} i={i} urls={urls} x={x} name={c.name} sizes="(min-width:768px) 25vw, 50vw"
                 label={last ? x.ui(`Open photo ${i + 1} of ${urls.length}: see all`, `फ़ोटो ${i + 1} / ${urls.length}: सब देखें`) : undefined}
               >
-                <span className="gx-no" aria-hidden="true">{pad2(i + 1)}</span>
-                {last ? <span className="gx-more" aria-hidden="true">+{rest + 1}</span> : <span className="gx-zoom" aria-hidden="true"><Icon name="arrow-up-right" size={16} /></span>}
+                {last ?<span className="gx-more" aria-hidden="true">+{rest + 1}</span> : <span className="gx-zoom" aria-hidden="true"><Icon name="arrow-up-right" size={16} /></span>}
               </FrameBtn>
             </li>
           );
         })}
       </ul>
-      <p className="gx-all">
-        <button type="button" className="btn-ghost" data-ui="" onClick={() => { x.track("gallery-zoom"); x.zoom(urls, 0, c.name); }}>
-          {x.ui(`View all ${all.length} photos`, `सभी ${all.length} फ़ोटो देखें`)} <Icon name="arrow-right" />
-        </button>
-      </p>
+      {rest > 0 && (
+        <p className="gx-all">
+          <button type="button" className="btn-ghost" data-ui="" onClick={() => { x.track("gallery-zoom"); x.zoom(urls, 0, c.name); }}>
+            {x.ui(`View all ${all.length} photos`, `सभी ${all.length} फ़ोटो देखें`)} <Icon name="arrow-right" />
+          </button>
+        </p>
+      )}
     </Sec>
   );
 }
@@ -367,30 +400,40 @@ export function GalleryLightboxGrid({ c, x, index }: VariantProps) {
 // two share the row). One review: just the large quote.
 export function ProofWall({ c, x, index }: VariantProps) {
   const r = reviewsOf(c, x);
+  const [open, setOpen] = useState(false);
   if (!r.total) return null;
   const items = r.all.slice(0, 9);
   const [lead, ...rest] = items;
   const rem = Math.max(0, rest.length - 2) % 3;
+  // On a phone (one column) the lead and three cards show; "More reviews" opens the rest in place.
+  const fold = rest.length > 3 && !open;
   return (
     <Sec k="proof" tone={index % 2 ? "alt" : "paper"} wide>
       <div className="prf-top">
         <Head part="proof" eyebrow={x.ui("Reviews", "रिव्यू")} title={x.ui("Words from our customers", "हमारे ग्राहकों की ज़ुबानी")} />
         <AvgLine r={r} x={x} />
       </div>
-      <div className="prf-wall" data-n={Math.min(items.length, 4)}>
+      <div className="prf-wall" data-n={Math.min(items.length, 4)} data-fold={fold ? "" : undefined}>
         <figure className="prf-feat" data-l={lead.text.length <= 140 ? "l" : lead.text.length <= 260 ? "m" : "s"}>
           <span className="prf-feat-qm" aria-hidden="true">&ldquo;</span>
           <blockquote data-slot="review.1.text">{x.t(lead.text)}</blockquote>
-          <figcaption><Stars n={lead.rating} size={16} />{lead.name && <span className="prf-who" data-slot="review.1.name"><Mono name={lead.name} />{x.t(lead.name)}</span>}</figcaption>
+          <figcaption>{lead.rating >= 1 && <Stars n={lead.rating} size={16} />}{lead.name && <span className="prf-who" data-slot="review.1.name"><Mono name={lead.name} />{x.t(lead.name)}</span>}</figcaption>
         </figure>
         {rest.map((q, i) => (
           <figure key={i} className="adv-card prf-note" data-last={i === rest.length - 1 && i >= 2 ? (rem === 1 ? "full" : rem === 2 ? "half" : undefined) : undefined} data-half={rem === 2 && i === rest.length - 2 && i >= 2 ? "" : undefined}>
-            <Stars n={q.rating} />
+            {q.rating >= 1 && <Stars n={q.rating} />}
             <blockquote data-slot={`review.${i + 2}.text`}>{x.t(q.text)}</blockquote>
             {q.name && <figcaption><Mono name={q.name} /><span data-slot={`review.${i + 2}.name`}>{x.t(q.name)}</span></figcaption>}
           </figure>
         ))}
       </div>
+      {fold && (
+        <p className="prf-wall-more">
+          <button type="button" className="btn-ghost" data-ui="" aria-expanded={false} onClick={() => setOpen(true)}>
+            {x.ui(`More reviews (${rest.length - 3})`, `और रिव्यू (${rest.length - 3})`)} <Icon name="chevron-down" />
+          </button>
+        </p>
+      )}
     </Sec>
   );
 }
@@ -401,7 +444,7 @@ export function ProofCarousel({ c, x, index }: VariantProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [cur, setCur] = useState(0);
   if (!r.total) return null;
-  const items = r.all.slice(0, 8);
+  const items = r.all.slice(0, 7);   // 7 dots of 32px and the two arrows fit one line on a 390px phone
   const n = items.length;
   const go = (to: number) => {
     const el = ref.current; if (!el) return;
@@ -416,15 +459,14 @@ export function ProofCarousel({ c, x, index }: VariantProps) {
   };
   return (
     <Sec k="proof" tone={index % 2 ? "alt" : "paper"}>
-      <H2 className="sr-only" slot="proof.title">{x.ui("What customers say", "ग्राहक क्या कहते हैं")}</H2>
+      <Head part="proof" align="center" className="prf-car-head" eyebrow={x.ui("Reviews", "रिव्यू")} title={x.ui("What customers say", "ग्राहक क्या कहते हैं")} />
       <div className="prf-car" role="group" aria-roledescription="carousel" aria-label={x.ui("Customer reviews", "ग्राहकों के रिव्यू")}>
-        <Eyebrow className="prf-car-eye" slot="proof.kicker">{x.ui("Reviews", "रिव्यू")}</Eyebrow>
         <div ref={ref} onScroll={onScroll} onKeyDown={onKey} className="prf-car-view" tabIndex={n > 1 ? 0 : undefined} aria-label={n > 1 ? x.ui("Scroll sideways for more reviews", "और रिव्यू के लिए बग़ल में स्क्रोल करें") : undefined}>
           {items.map((q, i) => (
             <figure key={i} className="prf-slide" data-l={q.text.length <= 110 ? "l" : q.text.length <= 220 ? "m" : "s"} role="group" aria-roledescription="slide" aria-label={`${i + 1} / ${n}`}>
               <span className="prf-qm" aria-hidden="true">&ldquo;</span>
               <blockquote data-slot={`review.${i + 1}.text`}>{x.t(q.text)}</blockquote>
-              <figcaption><Stars n={q.rating} size={16} />{q.name && <span className="prf-who" data-slot={`review.${i + 1}.name`}><Mono name={q.name} />{x.t(q.name)}</span>}</figcaption>
+              <figcaption>{q.rating >= 1 && <Stars n={q.rating} size={16} />}{q.name && <span className="prf-who" data-slot={`review.${i + 1}.name`}><Mono name={q.name} />{x.t(q.name)}</span>}</figcaption>
             </figure>
           ))}
         </div>
@@ -444,11 +486,15 @@ export function ProofCarousel({ c, x, index }: VariantProps) {
 }
 
 /* ---------- star summary + cards ---------- */
-export function ProofSummary({ c, x, index }: VariantProps) {
+export function ProofSummary(p: VariantProps) {
+  const { c, x, index } = p;
   const r = reviewsOf(c, x);
+  const off = useSectionSet("proof")?.avg === "off";   // the owner switched the rating line off: the quotes stay
   if (!r.total) return null;
+  // An average of one or two ratings is not a summary: draw the plain cards. Bars only from five ratings.
+  if (r.rated < 3) return <ProofCards {...p} />;
   const items = r.all.slice(0, 4);
-  const showAvg = r.rated >= 1;
+  const showAvg = !off;
   const top = Math.max(1, ...r.dist);
   return (
     <Sec k="proof" tone={index % 2 ? "alt" : "paper"} wide>
@@ -459,8 +505,8 @@ export function ProofSummary({ c, x, index }: VariantProps) {
             <>
               <p className="prf-big" data-slot="proof.lede"><b>{r.avg.toFixed(1)}</b><span aria-hidden="true">/ 5</span></p>
               <Stars n={r.avg} size={20} />
-              <p className="prf-based" data-ui="">{x.hi ? `${r.total} ग्राहकों के रिव्यू के आधार पर` : `Based on ${countLabel(x, r.total)}`}</p>
-              {r.rated >= 3 && (
+              <p className="prf-based" data-ui="">{x.hi ? `${r.rated} रिव्यू के आधार पर` : `Based on ${countLabel(x, r.rated)}`}</p>
+              {r.rated >= 5 && (
                 <ul className="prf-bars" aria-label={x.ui("Ratings breakdown", "रेटिंग का ब्योरा")}>
                   {[5, 4, 3, 2, 1].map((s) => (
                     <li key={s}>
@@ -480,7 +526,7 @@ export function ProofSummary({ c, x, index }: VariantProps) {
             <figure key={i} className="adv-card prf-row">
               <div className="prf-row-h">
                 {q.name ? <span className="prf-who" data-slot={`review.${i + 1}.name`}><Mono name={q.name} />{x.t(q.name)}</span> : <span />}
-                <Stars n={q.rating} />
+                {q.rating >= 1 && <Stars n={q.rating} />}
               </div>
               <blockquote data-slot={`review.${i + 1}.text`}>{x.t(q.text)}</blockquote>
             </figure>
@@ -492,15 +538,18 @@ export function ProofSummary({ c, x, index }: VariantProps) {
 }
 
 /* ---------- results / achievements band ---------- */
-export function ProofResults({ c, x }: VariantProps) {
+export function ProofResults(p: VariantProps) {
+  const { c, x } = p;
   const r = reviewsOf(c, x);
+  const off = useSectionSet("proof")?.avg === "off";   // the owner switched the rating line off: the quotes stay
   if (!r.total) return null;
-  // Numbers only when they mean something: the owner's own figures (years, students placed, pass rate) lead when the card has them,
-  // else what the reviews say; an average of two reviews is not a result.
-  const stats: { value: string; label: string }[] = c.facts.length >= 2 ? c.facts.slice(0, 4).map((f) => ({ value: x.t(f.value), label: x.t(f.label) })) : [];
-  if (!stats.length && r.rated >= 3) {
+  // Only what the reviews say (the Trust section shows the owner's own figures; drawing them here too repeated them word for word).
+  // An average of one or two ratings is not a result: the plain cards instead.
+  if (r.rated < 3) return <ProofCards {...p} />;
+  const stats: { value: string; label: string }[] = [];
+  if (!off) {
     stats.push({ value: `${r.avg.toFixed(1)}★`, label: x.ui("average rating", "औसत रेटिंग") });
-    stats.push({ value: String(r.total), label: x.ui("customer reviews", "ग्राहक रिव्यू") });
+    stats.push({ value: String(r.rated), label: x.ui("customer reviews", "ग्राहक रिव्यू") });
     const five = Math.round((r.dist[4] / r.rated) * 100);
     if (five >= 50) stats.push({ value: `${five}%`, label: x.ui("gave 5 stars", "ने 5 स्टार दिए") });
   }
@@ -508,21 +557,22 @@ export function ProofResults({ c, x }: VariantProps) {
   const short = r.all.filter((q) => q.text.length <= 200 && q.rating >= 4);
   const quotes = (short.length ? short : r.all.filter((q) => q.text.length <= 200)).slice(0, 3);
   const pickQ = quotes.length ? quotes : r.all.slice(0, 1);
-  const solo = !stats.length;
+  const bare = !stats.length;               // the rating line is off: the heading and the quotes only
+  const solo = bare && pickQ.length === 1;  // one quote alone is set large and centred
   return (
     <Sec k="proof" tone="ink" wide label={x.ui("Customer results", "ग्राहकों के नतीजे")}>
-      {stats.length > 0 && <Head part="proof" className="prf-res-head" eyebrow={x.ui("Results", "नतीजे")} title={x.ui("The numbers we stand behind", "वो आँकड़े जिन पर हमें भरोसा है")} />}
+      <Head part="proof" className="prf-res-head" eyebrow={x.ui("Reviews", "रिव्यू")} title={bare ? x.ui("What customers say", "ग्राहक क्या कहते हैं") : x.ui("The numbers behind our reviews", "हमारे रिव्यू, आँकड़ों में")} />
       {stats.length > 0 && (
         <ul className="prf-res-stats" data-n={stats.length} style={css({ "--n": stats.length })}>
           {stats.map((s, i) => (
-            <li key={i} data-l={lenOf(s.value)} data-slot={c.facts.length >= 2 ? `trust.${i + 1}.item` : undefined}><CountUp value={s.value} className="prf-res-num" /><span>{s.label}</span></li>
+            <li key={i} data-l={lenOf(s.value)}><CountUp value={s.value} className="prf-res-num" /><span>{s.label}</span></li>
           ))}
         </ul>
       )}
-      <div className="prf-res-q" data-solo={solo ? "" : undefined} style={css({ "--q": pickQ.length })}>
+      <div className="prf-res-q" data-solo={solo ? "" : undefined} data-bare={bare ? "" : undefined} style={css({ "--q": pickQ.length })}>
         {pickQ.map((q, i) => (
           <figure key={i}>
-            {solo && <Stars n={q.rating} size={18} />}
+            {bare && q.rating >= 1 && <Stars n={q.rating} size={18} />}
             <blockquote data-slot={`review.${r.all.indexOf(q) + 1}.text`}>{x.t(q.text)}</blockquote>
             {q.name && <figcaption data-slot={`review.${r.all.indexOf(q) + 1}.name`}>{x.t(q.name)}</figcaption>}
           </figure>
@@ -555,7 +605,7 @@ export function ProofClients({ c, x, index }: VariantProps) {
       )}
       <div className="adv-wrap adv-wide">
         <figure className="prf-cl-lead">
-          <Stars n={lead.rating} size={18} />
+          {lead.rating >= 1 && <Stars n={lead.rating} size={18} />}
           <blockquote data-slot="review.1.text">{x.t(lead.text)}</blockquote>
           {lead.name && <figcaption data-slot="review.1.name"><Mono name={lead.name} />{x.t(lead.name)}</figcaption>}
         </figure>
@@ -647,7 +697,7 @@ const PROOF_BASE_CSS = `
 /* ---- the slow ribbon (trust ticker, clients strip) ---- */
 .rl{overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
 .rl-track{display:flex;width:max-content;animation:rl-run 38s linear infinite}
-.rl:hover .rl-track{animation-play-state:paused}
+.rl:hover .rl-track,.rl:focus-within .rl-track{animation-play-state:paused}
 .rl-copy{display:flex;flex:none;align-items:center;gap:var(--rl-gap,2.5rem);padding-right:var(--rl-gap,2.5rem)}
 .rl-set{display:contents;list-style:none;margin:0;padding:0}
 .rl-set>li{display:flex;align-items:center;flex:none}
@@ -673,7 +723,8 @@ const PROOF_BASE_CSS = `
 .gx-masonry{column-count:2;column-gap:var(--s3)}
 .gx-small{display:grid;gap:var(--s4);grid-template-columns:repeat(2,minmax(0,1fr));max-width:960px;margin-inline:auto}.gx-small[data-n="1"]{grid-template-columns:minmax(0,1fr);max-width:640px}
 .gx-masonry .gx-tile{margin:0 0 var(--s3);break-inside:avoid}
-@media (min-width:768px){.gx-masonry{column-count:3;column-gap:var(--s4)}.gx-masonry .gx-tile{margin-bottom:var(--s4)}}
+@media (max-width:767px){.gx-masonry .gx-off-ph,.gx-masonry .gx-dt{display:none}}
+@media (min-width:768px){.gx-masonry{column-count:3;column-gap:var(--s4)}.gx-masonry .gx-tile{margin-bottom:var(--s4)}.gx-masonry .gx-ph{display:none}}
 @media (min-width:1200px){.gx-masonry[data-big]{column-count:4}}
 
 /* ---- gallery: filmstrip ---- */
@@ -703,7 +754,6 @@ const PROOF_BASE_CSS = `
 .gx-tab small{font-size:12px;opacity:.7;font-variant-numeric:tabular-nums lining-nums}
 .gx-panel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s2);align-content:start;animation:gx-in .45s cubic-bezier(.2,.7,.2,1)}
 .gx-panel .gx-tile{aspect-ratio:4/5}
-.gx-album[data-plain] .gx-panel>:first-child:nth-last-child(odd){grid-column:span 2}.gx-album[data-plain] .gx-panel>:first-child:nth-last-child(odd) .gx-tile{aspect-ratio:16/10}
 @keyframes gx-in{from{opacity:0;transform:translateY(8px)}}
 @media (min-width:900px){
 .gx-album{grid-template-columns:minmax(15rem,.34fr) minmax(0,1fr);gap:var(--s8);align-items:start}
@@ -711,11 +761,6 @@ const PROOF_BASE_CSS = `
 .gx-tabs{flex-direction:column;overflow:visible;margin:0;padding:0}
 .gx-tab{justify-content:space-between;border-radius:var(--r-ctl);padding:.7rem 1rem}
 .gx-panel{grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s3)}
-.gx-album[data-plain]{grid-template-columns:minmax(0,1fr);gap:0}
-.gx-album[data-plain] .gx-album-side{position:static}
-.gx-album[data-plain] .gx-panel>:first-child:nth-last-child(odd){grid-column:auto}.gx-album[data-plain] .gx-panel>:first-child:nth-last-child(odd) .gx-tile{aspect-ratio:4/5}
-.gx-album[data-plain] .gx-panel{grid-template-columns:repeat(4,minmax(0,1fr))}
-.gx-album[data-plain] .gx-panel:is([data-n="3"],[data-n="6"],[data-n="9"],[data-n="15"]){grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 
 /* ---- gallery: lightbox grid ---- */
@@ -723,7 +768,6 @@ const PROOF_BASE_CSS = `
 .gx-lg>li{min-width:0}
 .gx-lg>li:first-child:nth-last-child(odd){grid-column:span 2}
 .gx-lg .gx-tile{height:100%}
-.gx-no{position:absolute;top:var(--s3);left:var(--s3);z-index:1;padding:.2em .6em;border-radius:var(--r-pill);background:color-mix(in srgb,var(--hero-ink) 55%,transparent);color:var(--hero-text);font-size:12px;font-weight:600;letter-spacing:.04em;font-variant-numeric:tabular-nums lining-nums;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .gx-zoom{position:absolute;top:var(--s3);right:var(--s3);z-index:1;display:grid;place-items:center;width:34px;height:34px;border-radius:999px;background:var(--hero-text);color:var(--hero-ink);opacity:0;transform:scale(.85);transition:opacity .25s,transform .25s}
 .gx-tile:hover .gx-zoom,.gx-tile:focus-visible .gx-zoom{opacity:1;transform:none}
 .gx-all{margin:clamp(1.5rem,3vw,2.25rem) 0 0;display:flex;justify-content:center}
@@ -759,7 +803,10 @@ const PROOF_BASE_CSS = `
 .prf-note blockquote{margin:0;font-family:var(--font-display);font-weight:400;font-size:clamp(1.05rem,1.5vw,1.2rem);line-height:1.5;text-wrap:pretty;color:var(--ink)}
 .site:lang(hi) .prf-note blockquote,.site:lang(hi) .prf-row blockquote{line-height:1.7}
 .prf-note figcaption{margin-top:auto;display:flex;align-items:center;gap:var(--s3);font-size:var(--t-meta);font-weight:600;color:var(--muted)}
+.prf-wall-more{display:flex;justify-content:center;margin:var(--s5) 0 0}
+@media (max-width:899px){.prf-wall[data-fold]>.prf-note:nth-child(n+5){display:none}}
 @media (min-width:900px){
+.prf-wall-more{display:none}
 .prf-wall{grid-template-columns:repeat(6,minmax(0,1fr))}
 .prf-feat{grid-column:span 4;grid-row:span 2}
 .prf-note{grid-column:span 2}
@@ -772,7 +819,7 @@ const PROOF_BASE_CSS = `
 
 /* ---- proof: carousel ---- */
 .prf-car{max-width:58rem;margin-inline:auto;text-align:center}
-.prf-car-eye{margin-bottom:var(--s5)}
+.prf-car-head{max-width:46rem;margin-inline:auto}
 .prf-car-view{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;border-radius:var(--r-card)}
 .prf-car-view::-webkit-scrollbar{display:none}
 .prf-slide{flex:0 0 100%;scroll-snap-align:center;margin:0;padding:0 clamp(.25rem,2vw,1.5rem);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--s5)}
@@ -783,7 +830,7 @@ const PROOF_BASE_CSS = `
 .prf-slide figcaption{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:var(--s3) var(--s5)}
 .prf-car-ctl{display:flex;align-items:center;justify-content:center;gap:var(--s4);margin-top:clamp(1.75rem,4vw,2.75rem)}
 .prf-dots{display:flex;align-items:center;flex-wrap:wrap;justify-content:center}
-.prf-dot{display:grid;place-items:center;width:24px;height:44px;padding:0;border:0;background:none;cursor:pointer}
+.prf-dot{display:grid;place-items:center;width:32px;height:44px;padding:0;border:0;background:none;cursor:pointer}
 .prf-dot::before{content:"";width:8px;height:8px;border-radius:99px;background:color-mix(in srgb,var(--ink) 25%,transparent);transition:width .3s,background .3s}
 .prf-dot:hover::before{background:color-mix(in srgb,var(--ink) 55%,transparent)}
 .prf-dot[aria-current=true]::before{width:22px;background:var(--accent)}
@@ -824,6 +871,7 @@ const PROOF_BASE_CSS = `
 .prf-res-q blockquote{margin:0;font-family:var(--font-display);font-weight:400;font-size:clamp(1.05rem,1.6vw,1.25rem);line-height:1.45;text-wrap:pretty}
 .site:lang(hi) .prf-res-q blockquote{line-height:1.65}
 .prf-res-q figcaption{font-size:var(--t-meta);font-weight:600;color:var(--muted)}
+.prf-res-q[data-bare]{margin-top:0;padding-top:0;border-top:0}
 .prf-res-q[data-solo]{margin-top:0;padding-top:0;border-top:0;max-width:52rem;margin-inline:auto;text-align:center}
 .prf-res-q[data-solo] figure{align-items:center;gap:var(--s5)}
 .prf-res-q[data-solo] blockquote{font-size:clamp(1.4rem,3.4vw,2.4rem);line-height:1.25;text-wrap:balance}

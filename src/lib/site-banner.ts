@@ -157,22 +157,27 @@ const NONE: BannerCan = { home: { side: "left", place: "bottom" }, side: [], pla
 const OVER = new Set(["full-bleed", "storefront"]);
 /** Photo on one side, words on the other: the two swap. */
 const SWAP = new Set(["split-frame"]);
-const TALL = new Set(["full-bleed", "storefront", "diagonal", "parallax-collage"]);
-/** Banners that draw their own buttons (a shop's "View the collection"): the two buttons are not ours to change there. */
-const OWN_BTNS = new Set(["storefront"]);
+const TALL = new Set(["full-bleed", "storefront", "diagonal"]);
+/** Retired banner designs and the design each is drawn as now (design review, 16 Dec 2026). The stored id stays; every rule here
+ *  reads the design actually drawn, so a rule meant for the old one never bends the new one (a collage site gets no tall banner on
+ *  mosaic). Safe to apply twice: a target maps to itself. video-first is drawn as editorial-marquee only without a clip, and both
+ *  get the same rules here. */
+const HERO_DRAWN: Record<string, string> = { "kinetic-type": "editorial-marquee", "pinned-story": "full-bleed", "parallax-collage": "mosaic" };
+export const heroDrawnAs = (hero: string): string => HERO_DRAWN[hero] ?? hero;
 
 /** `kind`: "adv" = a Premium design made of sections (`hero` = its banner design id); "whole" = a whole-page design (campus,
  *  showroom…), which draws its own banner; "basic" = the simple website. */
 export function bannerCan(kind: "adv" | "whole" | "basic", hero?: string): BannerCan {
   if (kind === "whole") return NONE;
   if (kind === "basic") return { ...NONE, buttons: true, kicker: true };
-  const h = hero ?? "";
+  const h = heroDrawnAs(hero ?? "");
   const over = OVER.has(h);
+  // The shop window draws the owner's two buttons too now (16 Dec 2026); with none set it keeps its own "View the collection".
   return {
     side: over ? [...BANNER_SIDES] : SWAP.has(h) ? ["left", "right"] : [],
     home: { side: h === "storefront" ? "center" : "left", place: "bottom" },
     place: over, height: TALL.has(h), size: true, ink: over, shade: over,
-    buttons: !OWN_BTNS.has(h), kicker: true, badge: true, speed: true, phone: h !== "kinetic-type" && h !== "product-spotlight",
+    buttons: true, kicker: true, badge: true, speed: true, phone: h !== "product-spotlight",
   };
 }
 

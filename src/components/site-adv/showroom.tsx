@@ -14,14 +14,15 @@
 // which shares data-sec "cta" with the closing band and so keeps its own key (`quick.title`, `quick.<n>.action`). Models are
 // `item.<n>.*` with n the item's place in all the items (the same on every page), banner slides `hero.<n>.title / .sub / .photo` (plain `hero.*` with one slide).
 import { HomeDrafts } from "@/components/site-adv/draft-host";
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Card } from "@/lib/types";
 import { showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
 import type { SiteContent } from "@/components/site-adv/content";
 import type { AdvCtxPlus, AdvPageEntry } from "@/components/site-adv/nav";
 import { MenuLinks } from "@/components/site-adv/nav";
 import type { AdvRoute } from "@/components/site-adv/pages";
-import { Photo } from "@/components/site-adv/shared";
+import { FootLine, HeadsCtx, Photo } from "@/components/site-adv/shared";
+import { itemButtonLabel } from "@/lib/site-catalog";
 import { Icon } from "@/components/site-icons";
 import { linkHref } from "@/components/link-icon";
 import { cleanPoints } from "@/lib/site-points";
@@ -74,6 +75,24 @@ function useShowroom(p: Props) {
 }
 type S = ReturnType<typeof useShowroom>;
 
+/** A section's heading: the owner's own small label / heading / line for that section (site.heads) first, else the design's. */
+function SrHead({ part, title, slot, center = false }: { part: "gallery" | "proof" | "faq" | "visit"; title: string; slot: string; center?: boolean }) {
+  const own = useContext(HeadsCtx)?.[part];
+  return (<>
+    {own?.kicker && <p className={`sr-kick${center ? " sr-c" : ""}`}>{own.kicker}</p>}
+    <h2 className={`sr-h2${center ? " sr-c" : ""}`} data-slot={slot}>{own?.title || title}</h2>
+    {own?.line && <p className={`sr-head-line${center ? " sr-c" : ""}`}>{own.line}</p>}
+  </>);
+}
+/** A model's button words: the owner's own (the item's, else the website's, site.catalog), else the design's; words that name
+ *  WhatsApp only on the WhatsApp button (not on a test-ride booking). */
+const modelWords = (s: S, it: AdvItem, auto: string) => {
+  const ok = (t: string) => !s.motors || !/whatsapp/i.test(t);
+  const own = (it.item.ctaLabel ?? "").trim();
+  const b = itemButtonLabel(s.card, own && ok(own) ? own : undefined, "");
+  return b.own && ok(b.text) ? s.x.t(b.text) : auto;
+};
+
 /* ================= shell ================= */
 
 function Header({ s, logo, lang }: { s: S; logo: ReactNode; lang: ReactNode }) {
@@ -110,7 +129,8 @@ function Footer({ s }: { s: S }) {
         <div>
           <p className="sr-ft-name" data-slot="header.name">{x.t(c.name)}</p>
           {c.visit?.address && <p className="sr-ft-line" data-slot="visit.address">{x.t(c.visit.address)}</p>}
-          {x.phone && <p className="sr-ft-line" data-slot="contact.phone">{phoneText(x.phone.value)}</p>}
+          <FootLine className="sr-ft-line" blurb="" />
+          {x.phone && <p className="sr-ft-line"><a className="sr-ft-tel" href={s.call} data-slot="contact.phone" onClick={() => x.track("sr-ft-call")}>{phoneText(x.phone.value)}</a></p>}
         </div>
         <nav className="sr-ft-nav">{x.pages.list.map((e) => <a key={e.slug} href={e.href} onClick={go(e.slug)}>{e.role === "home" ? x.ui("Home", "होम") : e.owner ? x.t(e.label) : e.label}</a>)}</nav>
       </div>
@@ -180,6 +200,12 @@ function Hero({ s, look }: { s: S; look?: ShowroomParts["hero"] }) {
       </div>
     </section>
   );
+  // No photo on any slide: no empty grey box — the buttons sit under the words.
+  if (!slides.some((v) => v.img)) return (
+    <section data-sec="hero" className="sr-hero sr-hero-bare">
+      <div className="sr-wrap sr-hero-txt">{words}{btns}</div>
+    </section>
+  );
   return (
     <section data-sec="hero" className="sr-hero">
       <div className="sr-wrap sr-hero-txt">{words}</div>
@@ -221,9 +247,11 @@ function ModelCard({ s, it, big = false, shared }: { s: S; it: AdvItem; big?: bo
   const mrp = (it.item.mrp ?? "").trim();
   return (
     <article className={`sr-model${big ? " sr-model-big" : ""}`}>
-      <a className="sr-model-pic" href={x.hrefFor(it.slug)} onClick={go(it.slug)} aria-label={x.t(it.item.name)}>
-        {im[0] ? <Photo src={im[0]} alt={x.t(it.item.name)} slot={`item.${n}.photo`} sizes={big ? "(min-width:1200px) 1160px, 100vw" : "(min-width:900px) 560px, 100vw"} /> : <span className="sr-noimg" data-slot={`item.${n}.photo`}>{Array.from(it.item.name)[0] ?? ""}</span>}
-      </a>
+      {im[0] && (
+        <a className="sr-model-pic" href={x.hrefFor(it.slug)} onClick={go(it.slug)} aria-label={x.t(it.item.name)}>
+          <Photo src={im[0]} alt={x.t(it.item.name)} slot={`item.${n}.photo`} sizes={big ? "(min-width:1200px) 1160px, 100vw" : "(min-width:900px) 560px, 100vw"} />
+        </a>
+      )}
       <div className="sr-model-txt">
         <h3 data-slot={`item.${n}.name`}>{x.t(it.item.name)}</h3>
         {(() => {
@@ -234,8 +262,8 @@ function ModelCard({ s, it, big = false, shared }: { s: S; it: AdvItem; big?: bo
         {price ? <p className="sr-model-price"><span>{x.ui("Price", "प्राइस")}</span> <b data-slot={`item.${n}.price`}>{price}</b>{mrp && mrp !== price ? <s>{mrp}</s> : null}</p>
           : mrp ? <p className="sr-model-price"><span>MRP</span> <b data-slot={`item.${n}.price`}>{mrp}</b></p> : null}
         <div className="sr-model-btns" data-slot="cta.action">
-          {s.motors ? <BookTime username={s.card.username} x={x} service={`${x.ui("Test ride", "टेस्ट राइड")} — ${it.item.name}`} label={x.ui("Test ride", "टेस्ट राइड")} className="sr-pill sr-pill-dark" icon={false} onOpen={() => x.track("sr-model-wa")} />
-            : x.wa && <a className="sr-pill sr-pill-dark" data-slot="contact.whatsapp" href={s.ask(it.item.name)} target="_blank" rel="noreferrer" onClick={() => x.track("sr-model-wa")}>{x.ui("Enquire", "पूछें")}</a>}
+          {s.motors ? <BookTime username={s.card.username} x={x} service={`${x.ui("Test ride", "टेस्ट राइड")} — ${it.item.name}`} label={modelWords(s, it, x.ui("Test ride", "टेस्ट राइड"))} className="sr-pill sr-pill-dark" icon={false} onOpen={() => x.track("sr-model-wa")} />
+            : x.wa && <a className="sr-pill sr-pill-dark" data-slot="contact.whatsapp" href={s.ask(it.item.name)} target="_blank" rel="noreferrer" onClick={() => x.track("sr-model-wa")}>{modelWords(s, it, x.ui("Enquire", "पूछें"))}</a>}
           <a className="sr-pill sr-pill-light" data-ui="" href={x.hrefFor(it.slug)} onClick={go(it.slug)}>{x.ui("Explore", "देखें")}</a>
         </div>
       </div>
@@ -246,7 +274,7 @@ function ModelCard({ s, it, big = false, shared }: { s: S; it: AdvItem; big?: bo
 function Models({ s, look }: { s: S; look?: ShowroomParts["models"] }) {
   const { x, c, cat, go, models } = s;
   if (!models.length) return null;
-  const max = look === "grid" ? 9 : look === "rail" ? 12 : 7;
+  const max = c.offerings?.home ?? (look === "grid" ? 9 : look === "rail" ? 12 : 7);
   const [first, ...rest] = models.slice(0, max);
   const lines = models.map((m) => oneLine(m.item.desc).toLowerCase()).filter(Boolean);
   const shared = new Set(lines.filter((l, i) => lines.indexOf(l) !== i));
@@ -307,9 +335,9 @@ function Gallery({ s }: { s: S }) {
   const urls = shots.map((g) => g.url);
   return (
     <section data-sec="gallery" className="sr-sec">
-      <div className="sr-wrap"><h2 className="sr-h2" data-slot="gallery.title">{x.ui("At the showroom", "शोरूम से")}</h2></div>
+      <div className="sr-wrap"><SrHead part="gallery" slot="gallery.title" title={x.ui("At the showroom", "शोरूम से")} /></div>
       <div className="sr-strip" role="list">
-        {shots.slice(0, 9).map((g, i) => <button key={g.url} type="button" role="listitem" className="sr-strip-pic" onClick={() => x.zoom(urls, i, g.label)} aria-label={g.label || `${x.ui("Photo", "फ़ोटो")} ${i + 1}`}><Photo src={g.url} alt={g.label} slot={`gallery.${i + 1}.photo`} sizes="(min-width:900px) 380px, 80vw" /></button>)}
+        {shots.slice(0, Math.min(9, x.galleryMax ?? 9)).map((g, i) => <button key={g.url} type="button" role="listitem" className="sr-strip-pic" onClick={() => x.zoom(urls, i, g.label)} aria-label={g.label || `${x.ui("Photo", "फ़ोटो")} ${i + 1}`}><Photo src={g.url} alt={g.label} slot={`gallery.${i + 1}.photo`} sizes="(min-width:900px) 380px, 80vw" /></button>)}
       </div>
     </section>
   );
@@ -317,12 +345,13 @@ function Gallery({ s }: { s: S }) {
 
 function Reviews({ s }: { s: S }) {
   const { c, x } = s;
+  const avgOff = useContext(HeadsCtx)?.proof?.avg === "off";
   const revs = c.reviews.items.filter((r) => !r.sample && (r.text ?? "").trim());
   if (revs.length < 2) return null;
   return (
     <section data-sec="proof" className="sr-sec">
       <div className="sr-wrap">
-        <h2 className="sr-h2" data-slot="proof.title">{c.reviews.total >= 3 ? x.ui(`${c.reviews.avg.toFixed(1)}★ from ${c.reviews.total} customers`, `${c.reviews.total} ग्राहकों से ${c.reviews.avg.toFixed(1)}★`) : x.ui("What customers say", "ग्राहक क्या कहते हैं")}</h2>
+        <SrHead part="proof" slot="proof.title" title={c.reviews.total >= 3 && !avgOff ? x.ui(`${c.reviews.avg.toFixed(1)}★ from ${c.reviews.total} customers`, `${c.reviews.total} ग्राहकों से ${c.reviews.avg.toFixed(1)}★`) : x.ui("What customers say", "ग्राहक क्या कहते हैं")} />
         <div className="sr-revs">{revs.slice(0, 3).map((r, i) => <figure key={i} className="sr-rev"><blockquote data-slot={`review.${i + 1}.text`}>{x.t(r.text)}</blockquote><figcaption data-slot={`review.${i + 1}.name`}>{r.name}</figcaption></figure>)}</div>
       </div>
     </section>
@@ -338,7 +367,7 @@ function Visit({ s }: { s: S }) {
       <div className="sr-wrap">
         <div className="sr-visit">
           <div>
-            <h2 className="sr-h2" data-slot="visit.title">{s.motors ? x.ui("Visit the showroom", "शोरूम आइए") : x.ui("Visit us", "हमसे मिलिए")}</h2>
+            <SrHead part="visit" slot="visit.title" title={s.motors ? x.ui("Visit the showroom", "शोरूम आइए") : x.ui("Visit us", "हमसे मिलिए")} />
             {v?.address && <p className="sr-visit-line" data-slot="visit.address"><Icon name="pin" size={18} />{x.t(v.address)}</p>}
             {(v?.hours ?? []).slice(0, 4).map((h, i) => <p key={i} className="sr-visit-line sr-muted" data-slot={`visit.${i + 1}.hours`}><Icon name="clock" size={18} />{x.t(h.day)} · {x.t(h.time)}</p>)}
           </div>
@@ -358,7 +387,7 @@ function Faq({ s }: { s: S }) {
   return (
     <section data-sec="faq" className="sr-sec">
       <div className="sr-wrap sr-narrow">
-        <h2 className="sr-h2 sr-c" data-slot="faq.title">{x.ui("Frequently asked questions", "अक्सर पूछे जाने वाले सवाल")}</h2>
+        <SrHead center part="faq" slot="faq.title" title={x.ui("Frequently asked questions", "अक्सर पूछे जाने वाले सवाल")} />
         <div className="sr-faq">{c.faq.slice(0, 6).map((f, i) => <details key={i}><summary data-slot={`faq.${i + 1}.q`}>{x.t(f.q)}</summary><p data-slot={`faq.${i + 1}.a`}>{x.t(f.a)}</p></details>)}</div>
       </div>
     </section>
@@ -367,13 +396,15 @@ function Faq({ s }: { s: S }) {
 
 function Talk({ s }: { s: S }) {
   const { c, x } = s;
+  const own = useContext(HeadsCtx)?.cta;
   if (!x.wa && !s.call) return null;
   return (
     <section data-sec="cta" className="sr-sec">
       <div className="sr-wrap">
         <div className="sr-talk">
-          <h2 data-slot="cta.title">{s.motors ? x.ui("Ready for a ride?", "राइड के लिए तैयार?") : x.ui("Let's talk", "बात करें")}</h2>
-          <p data-slot="cta.lede">{x.ui(`${c.name} answers on WhatsApp and phone.`, `${c.name} WhatsApp और फ़ोन पर जवाब देते हैं।`)}</p>
+          {own?.kicker && <p className="sr-talk-k">{own.kicker}</p>}
+          <h2 data-slot="cta.title">{own?.title || (s.motors ? x.ui("Ready for a ride?", "राइड के लिए तैयार?") : x.ui("Let's talk", "बात करें"))}</h2>
+          <p data-slot="cta.lede">{own?.line || x.ui(`${c.name} answers on WhatsApp and phone.`, `${c.name} WhatsApp और फ़ोन पर जवाब देते हैं।`)}</p>
           <div className="sr-talk-btns" data-slot="cta.action">
             {s.motors ? <BookTime username={s.card.username} x={x} service={x.ui("Test ride", "टेस्ट राइड")} label={s.primary} className="sr-pill sr-pill-white" onOpen={() => x.track("sr-talk-wa")} />
               : x.wa && <a className="sr-pill sr-pill-white" data-slot="cta.action" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("sr-talk-wa")}><Icon name="whatsapp" size={18} />{s.primary}</a>}
@@ -428,7 +459,7 @@ export const SHOWROOM_CSS = `
 .sr-nav a[data-on],.sr-nav a:hover{color:var(--ink)}
 .sr-hd-r{display:flex;align-items:center;gap:8px;margin-left:auto}
 .sr-nav+.sr-hd-r{margin-left:20px}
-.sr-round{width:40px;height:40px;border-radius:999px;display:grid;place-items:center;border:1px solid var(--ln);background:#fff}
+.sr-round{width:44px;height:44px;border-radius:999px;display:grid;place-items:center;border:1px solid var(--ln);background:#fff}
 .sr-menu{max-width:1200px;margin:8px auto 0;background:#fff;border-radius:16px;box-shadow:0 12px 32px rgba(0,0,0,.1);padding:10px 20px 16px;display:flex;flex-direction:column}
 .sr-menu a{padding:12px 0;border-bottom:1px solid var(--ln);font-size:16px}
 .sr-menu-lang{padding-top:12px}
@@ -438,7 +469,7 @@ export const SHOWROOM_CSS = `
 .sr-pill-light{background:#fff;color:var(--ink);border:1px solid var(--ln)}.sr-pill-light:hover{border-color:#bbb}
 .sr-pill-white{background:#fff;color:var(--ink)}
 .sr-pill-ghost{border:1px solid rgba(255,255,255,.45);color:#fff}
-.sr-hd-cta{min-height:40px;padding:0 18px;font-size:14px}
+.sr-hd-cta{min-height:44px;padding:0 18px;font-size:15px}
 .sr-hero{padding:40px 0 8px}
 .sr-hero-txt{text-align:center}
 .sr-h1{font:500 clamp(34px,6vw,64px)/1.05 var(--font-display);letter-spacing:-.02em;margin:0;animation:srUp .5s ease both}
@@ -450,11 +481,18 @@ export const SHOWROOM_CSS = `
 .sr-hero-btns{position:absolute;left:0;right:0;bottom:28px;display:flex;justify-content:center;gap:10px;flex-wrap:wrap;padding:0 16px}
 .sr-hero-pic:after{content:"";position:absolute;inset:auto 0 0;height:40%;background:linear-gradient(transparent,rgba(0,0,0,.28));pointer-events:none}
 .sr-hero-btns{z-index:2}
-.sr-dots{position:absolute;z-index:2;left:0;right:0;bottom:10px;display:flex;justify-content:center;gap:6px}
-.sr-dots button{width:22px;height:3px;border-radius:2px;background:rgba(255,255,255,.5)}
-.sr-dots button[data-on]{background:#fff}
+.sr-dots{position:absolute;z-index:2;left:0;right:0;bottom:2px;display:flex;justify-content:center;gap:6px}
+.sr-dots{gap:2px}
+.sr-dots button{position:relative;width:26px;height:24px}
+.sr-dots button::after{content:"";position:absolute;left:2px;right:2px;top:50%;height:3px;margin-top:-1px;border-radius:2px;background:rgba(255,255,255,.55)}
+.sr-dots button[data-on]::after{background:#fff}
 .sr-sec{padding:56px 0 0}
 .sr-h2{font:500 clamp(26px,3.4vw,36px)/1.15 var(--font-display);letter-spacing:-.015em;margin:0 0 24px}
+.sr-kick{margin:0 0 8px;font-size:15px;font-weight:600;color:var(--mu)}
+.sr-head-line{margin:-12px 0 24px;max-width:60ch;font-size:17px;color:var(--mu)}
+.sr-head-line.sr-c{margin-left:auto;margin-right:auto}
+.sr-visit .sr-head-line{margin:-6px 0 14px}
+.sr-hero-bare .sr-hero-btns{position:static;margin-top:24px;padding:0}
 .sr-qa{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
 .sr-qa[data-n="2"]{grid-template-columns:repeat(2,1fr)}.sr-qa[data-n="3"]{grid-template-columns:repeat(3,1fr)}
 .sr-qa-tile{display:flex;align-items:center;justify-content:center;gap:10px;height:64px;background:#fff;border:1px solid var(--ln);border-radius:16px;font-size:15px;transition:border-color .15s}
@@ -464,7 +502,6 @@ export const SHOWROOM_CSS = `
 .sr-model-big .sr-model-pic{aspect-ratio:16/8;background:#fff}
 .sr-model-big .sr-model-pic .adv-photo{object-fit:contain;padding:12px 0;background:transparent}
 .sr-model-pic .adv-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.sr-noimg{position:absolute;inset:0;display:grid;place-items:center;font:500 64px var(--font-display);color:#c9c9c4}
 .sr-model-txt{padding:22px 24px 24px}
 .sr-model-big{margin-bottom:16px}
 .sr-model-big .sr-model-txt{display:grid;grid-template-columns:1fr auto;align-items:end;gap:6px 24px}
@@ -473,7 +510,7 @@ export const SHOWROOM_CSS = `
 .sr-model-big h3{font-size:clamp(26px,3vw,34px)}
 .sr-sws{display:flex;align-items:center;gap:6px;margin:8px 0 0}
 .sr-sws span{width:14px;height:14px;border-radius:999px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.2)}
-.sr-sws small{margin-left:4px;font-size:12px;color:var(--mu)}
+.sr-sws small{margin-left:4px;font-size:14px;color:var(--mu)}
 .sr-model-line{margin:6px 0 0;color:var(--mu);font-size:15px}
 .sr-model-price{margin:10px 0 0;font-size:15px;color:var(--mu)}
 .sr-model-price b{color:var(--ink);font-size:20px;font-weight:600;margin-left:4px}
@@ -510,13 +547,18 @@ export const SHOWROOM_CSS = `
 .sr-talk{background:var(--ink);color:#fff;border-radius:var(--r);padding:56px 24px;text-align:center}
 .sr-talk h2{font:500 clamp(28px,4vw,44px)/1.1 var(--font-display);margin:0;letter-spacing:-.02em}
 .sr-talk p{margin:12px 0 0;color:rgba(255,255,255,.7)}
+.sr-talk .sr-talk-k{margin:0 0 10px;font-size:15px;font-weight:600;color:rgba(255,255,255,.85)}
 .sr-talk-btns{display:flex;justify-content:center;gap:10px;margin-top:28px;flex-wrap:wrap}
-.sr-ft{margin-top:64px;padding:40px 0 28px;border-top:1px solid var(--ln)}
+.sr-ft{margin-top:64px;padding:36px 0 24px;border-top:1px solid var(--ln)}
+@media(max-width:899px){.sr-ft{padding-bottom:84px}}
 .sr-ft-in{display:flex;justify-content:space-between;gap:32px;flex-wrap:wrap}
 .sr-ft-name{font:500 20px var(--font-display);margin:0 0 6px}
-.sr-ft-line{margin:2px 0;color:var(--mu);font-size:14px;max-width:420px}
-.sr-ft-nav{display:flex;flex-wrap:wrap;gap:10px 22px;font-size:14px;color:var(--mu);align-content:flex-start}
-.sr-ft-bottom{margin-top:28px;font-size:13px;color:var(--mu)}
+.sr-ft-line{margin:2px 0;color:var(--mu);font-size:15px;max-width:420px}
+.sr-ft-tel{display:inline-flex;align-items:center;min-height:44px;font-weight:600;color:var(--ink)}
+.sr-ft-nav{display:flex;flex-wrap:wrap;gap:0 18px;font-size:15px;color:var(--mu);align-content:flex-start}
+.sr-ft-nav a{display:flex;align-items:center;min-height:44px}
+@media(max-width:599px){.sr-ft-in{display:grid}.sr-ft-nav{display:grid;grid-template-columns:1fr 1fr}}
+.sr-ft-bottom{margin-top:28px;font-size:14px;color:var(--mu)}
 .sr-wa-float{position:fixed;right:18px;bottom:18px;z-index:45;width:56px;height:56px;border-radius:999px;display:grid;place-items:center;background:#25d366;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.18)}
 .sr-inner{padding-top:16px}
 /* ---- header looks (data-hd): float = the bar floating over the page (above); bar = full width, flat; center = logo in the middle, the pages under it ---- */
@@ -568,14 +610,13 @@ export const SHOWROOM_CSS = `
   .sr-nav+.sr-hd-r{margin-left:auto}
   .sr-hide-sm{display:none}
   .sr-hero{padding-top:28px}
-  .sr-hero-pic{aspect-ratio:16/10;margin-top:20px;overflow:visible;background:none}
-  .sr-hero-slide{border-radius:var(--r);overflow:hidden;background:#e6e6e3}
+  .sr-hero-pic{display:grid;aspect-ratio:auto;margin-top:20px;overflow:visible;background:none}
+  .sr-hero-slide{position:relative;inset:auto;grid-area:1/1;aspect-ratio:16/10;border-radius:var(--r);overflow:hidden;background:#e6e6e3}
   .sr-hero-pic:after{display:none}
-  .sr-hero-btns{position:absolute;top:calc(100% + 14px);bottom:auto;flex-direction:column;align-items:stretch;padding:0}
-  .sr-hero{padding-bottom:132px}
-  .sr-dots{bottom:10px}
+  .sr-hero-btns{position:static;grid-area:2/1;flex-direction:column;align-items:stretch;padding:0;margin-top:14px}
+  .sr-hero .sr-dots{position:relative;grid-area:1/1;align-self:end;bottom:auto;padding-bottom:2px}
   .sr-qa,.sr-qa[data-n="2"],.sr-qa[data-n="3"]{grid-template-columns:repeat(auto-fit,minmax(72px,1fr));gap:8px}
-  .sr-qa-tile{flex-direction:column;gap:6px;height:76px;font-size:13px;border-radius:14px;text-align:center;padding:0 4px}
+  .sr-qa-tile{flex-direction:column;gap:6px;min-height:76px;height:auto;font-size:14px;border-radius:14px;text-align:center;padding:8px 4px}
   .sr-models,.sr-revs{grid-template-columns:1fr}
   .sr-adv-grid{grid-template-columns:repeat(2,1fr)}
   .sr-adv-grid>:last-child:nth-child(odd){grid-column:1/-1}

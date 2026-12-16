@@ -91,7 +91,7 @@ test("what each design can draw", () => {
   assert.equal(bannerCan("adv", "split-frame").place, false);
   assert.deepEqual(bannerCan("adv", "glass-card").side, []);
   assert.equal(bannerCan("adv", "glass-card").size, true);
-  assert.equal(bannerCan("adv", "storefront").buttons, false);
+  assert.equal(bannerCan("adv", "storefront").buttons, true);
   assert.equal(bannerCan("whole").size, false);
   assert.equal(bannerCan("basic").buttons, true);
   assert.equal(bannerCan("basic").badge, false);
@@ -117,6 +117,17 @@ test("where a design puts the words by itself (the choice shown as picked)", () 
   assert.deepEqual(bannerCan("adv", "storefront").home, { side: "center", place: "bottom" });
   assert.deepEqual(bannerCan("adv", "split-frame").home, { side: "left", place: "bottom" });
   assert.deepEqual(bannerCan("whole").home, { side: "left", place: "bottom" });
+});
+
+test("a retired design reads the rules of the design it is drawn as (never its old ones)", () => {
+  assert.deepEqual(bannerCan("adv", "parallax-collage"), bannerCan("adv", "mosaic"));
+  assert.equal(bannerCan("adv", "parallax-collage").height, false);
+  assert.deepEqual(bannerCan("adv", "pinned-story"), bannerCan("adv", "full-bleed"));
+  assert.deepEqual(bannerCan("adv", "kinetic-type"), bannerCan("adv", "editorial-marquee"));
+  assert.deepEqual(bannerCan("adv", "video-first"), bannerCan("adv", "editorial-marquee"));
+  // already resolved: the same answer
+  assert.deepEqual(bannerCan("adv", "mosaic"), bannerCan("adv", "mosaic"));
+  assert.equal(bannerAttrs({ height: "l" }, bannerCan("adv", "parallax-collage")), null);
 });
 
 /* ---------- one sliding banner's own place for its words ---------- */

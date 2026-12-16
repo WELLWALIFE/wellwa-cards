@@ -9,7 +9,7 @@ import type {
   AboutVariantId, CtaVariantId, FaqVariantId, FooterVariantId, GalleryVariantId, HeroVariantId, ProcessVariantId, ProofVariantId,
   SectionKey, ServicesVariantId, TrustVariantId, VisitVariantId,
 } from "@/lib/site-advanced";
-import { VARIANT_IDS } from "@/lib/site-advanced";
+import { VARIANT_IDS, drawnAs } from "@/lib/site-advanced";
 import {
   HeroCenteredMinimal, HeroDiagonal, HeroEditorialMarquee, HeroFullBleed, HeroGlassCard, HeroMasthead, HeroMosaic, HeroSplitFrame,
   HeroStackedPoster, HeroVideoFirst, HeroKinetic, HeroPinnedStory, HeroCollage, HeroSpotlight, HeroStorefront, HEROES_CSS,
@@ -186,7 +186,8 @@ export const REGISTRY: { [K in SectionKey]: Record<string, Variant> } = {
 
 /** The component for a section's variant id; an id this build does not know falls to the section's first (default) one. */
 export function variantComponent(key: SectionKey, id: string): Variant {
-  return REGISTRY[key][id] ?? REGISTRY[key][VARIANT_IDS[key][0]];
+  // The first id may be retired (footer "columns"): fall to what it is drawn as.
+  return REGISTRY[key][id] ?? REGISTRY[key][drawnAs(key, VARIANT_IDS[key][0])];
 }
 
 /** The CSS of every variant, concatenated into the page's one inline <style>. */

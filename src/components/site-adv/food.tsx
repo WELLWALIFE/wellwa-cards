@@ -15,14 +15,15 @@
 // visit, faq, talk → cta. Dishes are `item.<n>.*` with n the item's place among all the items (the same on every page).
 import { HomeDrafts } from "@/components/site-adv/draft-host";
 import { CartAdd } from "@/components/site-adv/cart";
-import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useContext, useMemo, useState, type ReactNode } from "react";
 import type { Card } from "@/lib/types";
 import { FOOD_SECTIONS, showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
 import type { SiteContent } from "@/components/site-adv/content";
 import type { AdvCtxPlus, AdvPageEntry } from "@/components/site-adv/nav";
 import { MenuLinks } from "@/components/site-adv/nav";
 import type { AdvRoute } from "@/components/site-adv/pages";
-import { Photo } from "@/components/site-adv/shared";
+import { FootLine, HeadsCtx, Photo } from "@/components/site-adv/shared";
+import { itemButtonLabel } from "@/lib/site-catalog";
 import { Icon } from "@/components/site-icons";
 import { linkHref } from "@/components/link-icon";
 import { cleanPoints } from "@/lib/site-points";
@@ -94,6 +95,24 @@ const OrderBtn = ({ s, label, what, cls = "kt-btn kt-btn-acc", track }: { s: S; 
   s.x.wa ? <a className={cls} href={s.ask(what)} target="_blank" rel="noreferrer" onClick={() => s.x.track(track)}><Icon name="whatsapp" size={18} />{label}</a>
     : s.call ? <a className={cls} href={s.call} onClick={() => s.x.track(track)}><Icon name="phone" size={18} />{label}</a> : null;
 
+/** A section's heading: the owner's own small label / heading / line for that section (site.heads) first, else the design's. */
+function KtHead({ part, title, slot, center = false }: { part: "gallery" | "proof" | "faq" | "visit"; title: string; slot: string; center?: boolean }) {
+  const own = useContext(HeadsCtx)?.[part];
+  return (<>
+    {own?.kicker && <p className={`kt-eyebrow${center ? " kt-c" : ""}`}>{own.kicker}</p>}
+    <h2 className={`kt-h2${center ? " kt-c" : ""}`} data-slot={slot}>{own?.title || title}</h2>
+    {own?.line && <p className={`kt-head-line${center ? " kt-c" : ""}`}>{own.line}</p>}
+  </>);
+}
+/** A dish's Order button words: the owner's own (the item's, else the website's, site.catalog), else "Order"; words that name
+ *  WhatsApp only on a WhatsApp button. */
+const orderWords = (s: S, it: AdvItem) => {
+  const ok = (t: string) => !!s.x.wa || !/whatsapp/i.test(t);
+  const own = (it.item.ctaLabel ?? "").trim();
+  const b = itemButtonLabel(s.card, own && ok(own) ? own : undefined, "");
+  return b.own && ok(b.text) ? s.x.t(b.text) : s.x.ui("Order", "ऑर्डर");
+};
+
 /* ================= shell ================= */
 
 function Header({ s, logo, lang }: { s: S; logo: ReactNode; lang: ReactNode }) {
@@ -129,7 +148,8 @@ function Footer({ s }: { s: S }) {
         <div>
           <p className="kt-ft-name" data-slot="header.name">{x.t(c.name)}</p>
           {c.visit?.address && <p className="kt-ft-line" data-slot="visit.address">{x.t(c.visit.address)}</p>}
-          {x.phone && <p className="kt-ft-line" data-slot="contact.phone">{phoneText(x.phone.value)}</p>}
+          <FootLine className="kt-ft-line" blurb="" />
+          {x.phone && <p className="kt-ft-line"><a className="kt-ft-tel" href={s.call} data-slot="contact.phone" onClick={() => x.track("kt-ft-call")}>{phoneText(x.phone.value)}</a></p>}
         </div>
         <nav className="kt-ft-nav">{x.pages.list.map((e) => <a key={e.slug} href={e.href} onClick={go(e.slug)}>{e.role === "home" ? x.ui("Home", "होम") : e.owner ? x.t(e.label) : e.label}</a>)}</nav>
       </div>
@@ -220,7 +240,7 @@ function Signature({ s }: { s: S }) {
                   {line && <p data-slot={`item.${n}.line`}>{x.t(line)}</p>}
                   <div className="kt-sig-foot">
                     {price && <b className="kt-price" data-slot={`item.${n}.price`}>{price}</b>}
-                    <OrderBtn s={s} label={x.ui("Order", "ऑर्डर")} what={it.item.name} cls="kt-btn kt-btn-ink kt-btn-sm" track="kt-sig-order" />
+                    <OrderBtn s={s} label={orderWords(s, it)} what={it.item.name} cls="kt-btn kt-btn-ink kt-btn-sm" track="kt-sig-order" />
                     <CartAdd x={x} name={it.item.name} price={price} />
                   </div>
                 </div>
@@ -247,7 +267,7 @@ function Menu({ s, look }: { s: S; look?: string }) {
   const other = x.ui("More", "और");
   const kindOf = (d: AdvItem) => (d.item.category ?? "").trim() || other;
   const allTabs = tabs.length && dishes.some((d) => !(d.item.category ?? "").trim()) ? [...tabs, other] : tabs;
-  const shown = (tab ? dishes.filter((d) => kindOf(d) === tab) : dishes).slice(0, 14);
+  const shown = (tab ? dishes.filter((d) => kindOf(d) === tab) : dishes).slice(0, c.offerings?.home ?? 14);
   const priced = dishes.some((d) => (d.item.price ?? d.item.mrp ?? "").trim());
   return (
     <section data-sec="services" className="kt-sec kt-menu-sec" id="kt-menu" data-look={look}>
@@ -268,7 +288,7 @@ function Menu({ s, look }: { s: S; look?: string }) {
                 <li key={it.slug} className="kt-row">
                   <a href={x.hrefFor(it.slug)} onClick={go(it.slug)} className="kt-row-main">
                     <span className="kt-row-name" data-slot={`item.${n}.name`}>{x.t(name)}</span>
-                    <span className="kt-dots" aria-hidden="true" />
+                    {(price || mrp) && <span className="kt-dots" aria-hidden="true" />}
                     {(price || mrp) && <span className="kt-row-price" data-slot={`item.${n}.price`}>{price || mrp}{price && mrp && mrp !== price ? <s>{mrp}</s> : null}</span>}
                   </a>
                   {line && <p className="kt-row-line" data-slot={`item.${n}.line`}>{x.t(line)}</p>}
@@ -292,11 +312,12 @@ function KitchenPhotos({ s }: { s: S }) {
   const { x, shots } = s;
   if (shots.length < 3) return null;
   const urls = shots.map((g) => g.url);
-  const list = shots.slice(0, shots.length >= 5 ? 5 : 3);
+  const max = Math.min(shots.length, x.galleryMax ?? 5);
+  const list = shots.slice(0, max >= 5 ? 5 : 3);
   return (
     <section data-sec="gallery" className="kt-sec">
       <div className="kt-wrap">
-        <h2 className="kt-h2" data-slot="gallery.title">{x.ui("From our kitchen", "हमारी रसोई से")}</h2>
+        <KtHead part="gallery" slot="gallery.title" title={x.ui("From our kitchen", "हमारी रसोई से")} />
         <div className="kt-mosaic" data-n={list.length}>
           {list.map((g, i) => <button key={g.url} type="button" className="kt-mosaic-pic" onClick={() => x.zoom(urls, i, g.label)} aria-label={g.label || `${x.ui("Photo", "फ़ोटो")} ${i + 1}`}><Photo src={g.url} alt={g.label} slot={`gallery.${i + 1}.photo`} sizes={i === 0 ? "(min-width:900px) 600px, 100vw" : "(min-width:900px) 300px, 50vw"} /></button>)}
         </div>
@@ -327,12 +348,13 @@ function About({ s }: { s: S }) {
 
 function Reviews({ s }: { s: S }) {
   const { c, x } = s;
+  const avgOff = useContext(HeadsCtx)?.proof?.avg === "off";
   const revs = c.reviews.items.filter((r) => !r.sample && (r.text ?? "").trim());
   if (revs.length < 2) return null;
   return (
     <section data-sec="proof" className="kt-sec kt-revs-sec">
       <div className="kt-wrap">
-        <h2 className="kt-h2 kt-c" data-slot="proof.title">{c.reviews.total >= 3 ? x.ui(`${c.reviews.avg.toFixed(1)}★ from ${c.reviews.total} guests`, `${c.reviews.total} ग्राहकों से ${c.reviews.avg.toFixed(1)}★`) : x.ui("What guests say", "ग्राहक क्या कहते हैं")}</h2>
+        <KtHead center part="proof" slot="proof.title" title={c.reviews.total >= 3 && !avgOff ? x.ui(`${c.reviews.avg.toFixed(1)}★ from ${c.reviews.total} guests`, `${c.reviews.total} ग्राहकों से ${c.reviews.avg.toFixed(1)}★`) : x.ui("What guests say", "ग्राहक क्या कहते हैं")} />
         <div className="kt-revs">{revs.slice(0, 3).map((r, i) => <figure key={i} className="kt-rev"><blockquote data-slot={`review.${i + 1}.text`}>{x.t(r.text)}</blockquote><figcaption data-slot={`review.${i + 1}.name`}>{r.name}</figcaption></figure>)}</div>
       </div>
     </section>
@@ -348,7 +370,7 @@ function Visit({ s }: { s: S }) {
       <div className="kt-wrap">
         <div className="kt-visit">
           <div>
-            <h2 className="kt-h2" data-slot="visit.title">{x.ui("Come and eat", "आइए, खाइए")}</h2>
+            <KtHead part="visit" slot="visit.title" title={x.ui("Come and eat", "आइए, खाइए")} />
             {v?.address && <p className="kt-visit-line" data-slot="visit.address"><Icon name="pin" size={18} />{x.t(v.address)}</p>}
             <OpenNow s={s} />
           </div>
@@ -371,7 +393,7 @@ function Faq({ s }: { s: S }) {
   return (
     <section data-sec="faq" className="kt-sec">
       <div className="kt-wrap kt-narrow">
-        <h2 className="kt-h2 kt-c" data-slot="faq.title">{x.ui("Good to know", "जानने लायक")}</h2>
+        <KtHead center part="faq" slot="faq.title" title={x.ui("Good to know", "जानने लायक")} />
         <div className="kt-faq">{c.faq.slice(0, 6).map((f, i) => <details key={i}><summary data-slot={`faq.${i + 1}.q`}>{x.t(f.q)}</summary><p data-slot={`faq.${i + 1}.a`}>{x.t(f.a)}</p></details>)}</div>
       </div>
     </section>
@@ -380,13 +402,15 @@ function Faq({ s }: { s: S }) {
 
 function Talk({ s }: { s: S }) {
   const { c, x } = s;
+  const own = useContext(HeadsCtx)?.cta;
   if (!x.wa && !s.call) return null;
   return (
     <section data-sec="cta" className="kt-sec">
       <div className="kt-wrap">
         <div className="kt-talk">
-          <h2 data-slot="cta.title">{x.ui("Hungry? Order now.", "भूख लगी? अभी ऑर्डर करें।")}</h2>
-          <p data-slot="cta.lede">{x.ui(`${c.name} takes orders on WhatsApp and phone.`, `${c.name} WhatsApp और फ़ोन पर ऑर्डर लेते हैं।`)}</p>
+          {own?.kicker && <p className="kt-talk-k">{own.kicker}</p>}
+          <h2 data-slot="cta.title">{own?.title || x.ui("Hungry? Order now.", "भूख लगी? अभी ऑर्डर करें।")}</h2>
+          <p data-slot="cta.lede">{own?.line || x.ui(`${c.name} takes orders on WhatsApp and phone.`, `${c.name} WhatsApp और फ़ोन पर ऑर्डर लेते हैं।`)}</p>
           <div className="kt-talk-btns" data-slot="cta.action">
             <OrderBtn s={s} label={x.wa ? x.ui("Order on WhatsApp", "WhatsApp पर ऑर्डर") : x.ui("Call to order", "कॉल करके ऑर्डर")} cls="kt-btn kt-btn-cream" track="kt-talk-order" />
             {x.wa && s.call && <a className="kt-btn kt-btn-ghost" data-slot="contact.phone" href={s.call} onClick={() => x.track("kt-talk-call")}><Icon name="phone" size={18} />{x.ui("Call now", "अभी कॉल करें")}</a>}
@@ -477,6 +501,10 @@ export const KITCHEN_CSS = `
 .kt-eyebrow{color:var(--acc);font-weight:700;font-size:14px;letter-spacing:.08em;text-transform:uppercase;margin:0 0 8px}
 .kt-eyebrow:lang(hi){letter-spacing:0;text-transform:none;font-size:15px}
 .kt-order{padding:40px 0;background:var(--paper);border-bottom:1px solid var(--ln)}
+.kt-head-line{margin:-16px 0 26px;font-size:17px;color:var(--mu)}
+.kt-head-line:not(.kt-c){max-width:60ch}
+.kt-head-line.kt-c{max-width:60ch;margin-left:auto;margin-right:auto}
+.kt-visit .kt-head-line{margin:-6px 0 14px}
 .kt-order .kt-h2{font-size:clamp(24px,3.4vw,30px);margin-bottom:20px}
 .kt-order-row{display:grid;gap:12px;grid-template-columns:1fr}
 @media(min-width:640px){.kt-order-row[data-n="2"]{grid-template-columns:1fr 1fr}.kt-order-row[data-n="3"]{grid-template-columns:1fr 1fr 1fr}}
@@ -558,16 +586,22 @@ export const KITCHEN_CSS = `
 .kt-talk{background:var(--acc);color:#fff;border-radius:calc(var(--r) + 10px);padding:44px 24px;text-align:center;background-image:radial-gradient(circle at 15% 20%,rgba(255,255,255,.12) 0 2px,transparent 3px),radial-gradient(circle at 80% 70%,rgba(255,255,255,.1) 0 2px,transparent 3px);background-size:38px 38px,46px 46px}
 .kt-talk h2{font-family:var(--font-display);font-size:clamp(30px,5vw,48px);line-height:1.1;margin:0}
 .kt-talk p{margin:12px auto 0;max-width:46ch;opacity:.95}
+.kt-talk .kt-talk-k{margin:0 0 10px;font-size:15px;font-weight:700;opacity:1}
 .kt-talk-btns{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:24px}
-.kt-ft{background:var(--ink);color:#f3e6d4;padding:44px 0 90px;margin-top:24px}
+.kt-ft{background:var(--ink);color:#f3e6d4;padding:36px 0 24px;margin-top:24px}
+@media(max-width:899px){.kt-ft{padding-bottom:84px}}
 .kt-ft-in{display:grid;gap:24px}
 @media(min-width:900px){.kt-ft-in{grid-template-columns:1fr 1fr}}
 .kt-ft-name{font-family:var(--font-display);font-size:26px;margin:0 0 8px;color:#fff}
 .kt-ft-line{margin:4px 0;opacity:.85}
-.kt-ft-nav{display:flex;flex-wrap:wrap;gap:4px 20px}
-.kt-ft-nav a{padding:10px 0;opacity:.9}
+.kt-ft-tel{display:inline-flex;align-items:center;min-height:44px;font-weight:700;color:#fff}
+.kt-ft-nav{display:flex;flex-wrap:wrap;gap:0 18px;align-content:flex-start}
+.kt-ft-nav a{display:flex;align-items:center;min-height:44px;opacity:.9}
+@media(max-width:599px){.kt-ft-nav{display:grid;grid-template-columns:1fr 1fr}}
 .kt-ft-bottom{margin-top:28px;padding-top:18px;border-top:1px solid rgba(255,255,255,.15);font-size:14px;opacity:.75}
 .kt-float{position:fixed;right:16px;bottom:16px;z-index:45;display:inline-flex;align-items:center;gap:8px;min-height:52px;padding:0 20px 0 16px;border-radius:999px;background:var(--acc);color:#fff;font-weight:700;box-shadow:0 10px 26px rgba(120,30,5,.35)}
+/* Above the chat button (card-chat.tsx), which sits bottom right on a wide screen. */
+@media(min-width:1100px){.site:has(> .shadow-float) .kt-float{bottom:84px}}
 .kt-inner{padding:28px 0 40px}
 /* The owner's looks (lib/design-parts.ts): the banner "split" / "type", the menu "board" / "tiles". No attribute = the first look. */
 .kt-hero[data-look=split],.kt-hero[data-look=type]{min-height:0;background:var(--paper);color:var(--ink);border-bottom:1px solid var(--ln)}

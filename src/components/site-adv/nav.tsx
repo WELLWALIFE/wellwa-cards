@@ -66,7 +66,8 @@ export function buildPages(card: Card, opts: { hrefFor: (slug: string) => string
     return { id: p.id, ...(role === "home" ? { home: true } : {}), slug: p.slug, role, label: made || p.label, owner: !made, href: opts.hrefFor(p.slug), primary: false };
   });
   if (opts.hasUpdates) rows.push({ id: "updates", slug: "updates", role: "updates", label: opts.hi ? "अपडेट" : "Updates", owner: false, href: opts.hrefFor("updates"), primary: false });
-  // The menu is the owner's order of pages (Home first, Updates last); six fit the header, every one is in the full menu (19 Nov 2026).
+  // The menu is the owner's order of pages (Home first, Updates last); every one is in the full menu (19 Nov 2026). `primary` is
+  // kept for other readers: the header itself puts what does not fit under "More" (AdvHeader).
   const list = [...rows.filter((e) => e.role === "home"), ...rows.filter((e) => e.role !== "home")];
   void RANK;
   list.forEach((e, i) => { e.primary = e.role !== "home" && i <= 6; });
@@ -82,14 +83,14 @@ export type Chrome = { header: "bar" | "split"; mast: "ink" | "type" | "split" |
 export function chromeOf(spec: AdvancedSpec): Chrome {
   const h = hash32(`${spec.seed}|chrome`);
   const hero = spec.hero;
-  const luxe = !!spec.palette.luxe || spec.palette.tone === "dark";
   const mast: Chrome["mast"] =
     hero === "editorial-marquee" || hero === "masthead" ? "type"
     : hero === "centered-minimal" || hero === "stacked-poster" ? "poster"
     : hero === "split-frame" || hero === "mosaic" ? (h % 2 ? "split" : "type")
     : hero === "full-bleed" || hero === "glass-card" || hero === "video-first" || hero === "diagonal" ? (h % 3 === 0 ? "split" : "ink")
     : (["ink", "type", "split", "poster"] as const)[h % 4];
-  return { header: luxe && h % 2 === 0 || hero === "masthead" || hero === "centered-minimal" ? "split" : "bar", mast };
+  // Always the bar (16 Dec 2026): the split one only holds a logo picture and a short menu, so it is the owner's choice, never ours.
+  return { header: "bar", mast };
 }
 
 /* ================= hooks ================= */
@@ -125,13 +126,21 @@ export function ScrollProgress() {
 
 /* ================= header + menu ================= */
 
+/** The circle of the phone menu opens from the button, wherever the button is; the links start under the header. */
+function placeMenu(m: HTMLElement | null, b: HTMLElement | null, head: HTMLElement | null) {
+  if (!m) return;
+  const r = b?.getBoundingClientRect();
+  if (r && r.width) { m.style.setProperty("--nv-cx", `${Math.round(r.left + r.width / 2)}px`); m.style.setProperty("--nv-cy", `${Math.round(r.top + r.height / 2)}px`); }
+  m.style.setProperty("--nv-hb", `${Math.round(head?.getBoundingClientRect().bottom ?? 60)}px`);
+}
+
 type HeaderProps = {
   x: AdvCtxPlus;
   name: string;
   logo?: ReactNode;
   scrolled: boolean;
-  /** Show the WhatsApp button in the header (inner pages, or once the home hero has gone). */
-  showCta: boolean;
+  /** No longer read (16 Dec 2026): on a computer the button always shows, on a phone it is in the menu and the bottom bar. */
+  showCta?: boolean;
   lang: ReactNode;
   chrome: Chrome;
   onHome: () => void;
@@ -139,20 +148,27 @@ type HeaderProps = {
   startHref?: string;
 };
 
-export function AdvHeader({ x, name, logo, scrolled, showCta, lang, chrome, onHome, startHref }: HeaderProps) {
+export function AdvHeader({ x, name, logo, scrolled, lang, chrome, onHome, startHref }: HeaderProps) {
   const [open, setOpen] = useState(false);
   const burger = useRef<HTMLButtonElement>(null);
   const headRef = useRef<HTMLElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const { pages } = x;
   const hd = pages.header;
-  // The owner's layout (editor → Header) or, with none chosen, the one the design picked for itself.
-  const layout = hd?.layout ?? chrome.header;
+  // The mark's slot: the owner's logo picture (a Pic with a src) is header.logo; the name set as a wordmark is header.name.
+  const hasPic = isValidElement<{ src?: string }>(logo) && !!logo.props.src;
+  // The owner's layout (editor → Header) or, with none chosen, the one the design picked for itself. "lean" is retired: drawn as bar.
+  const want = hd?.layout === "lean" ? "bar" : hd?.layout ?? chrome.header;
   // "Home" is always the first link (owner, 20 Oct 2026): the logo alone was not read as the way back to the first page.
   const homeEntry = pages.list.find((e) => e.role === "home");
-  // The lines after Home. With no menu stored: the six pages that always stood here. With one: the owner's lines (a dropdown is one
-  // line), and what does not fit goes under "More" instead of leaving the bar.
-  const nodes: MenuNode<AdvPageEntry>[] = hd?.menu?.length ? fitMenu(pages.menu, 6, x.ui("More", "और")) : pages.list.filter((e) => e.primary).map((entry) => ({ kind: "page", entry }));
+  // The lines after Home: the owner's lines (a dropdown is one line) or, with none stored, the pages in order. What does not fit
+  // goes under "More" instead of leaving the bar: 5 on one row (4 in Hindi, its words are wider), 9 on the second row of "center".
+  const more = x.ui("More", "और");
+  const nodes: MenuNode<AdvPageEntry>[] = fitMenu(pages.menu, want === "center" ? (x.hi ? 7 : 9) : (x.hi ? 4 : 5), more);
+  const nLines = (homeEntry ? 1 : 0) + nodes.length;
+  // split holds a logo picture and a short menu only; otherwise it is drawn as the bar.
+  const layout = want === "split" && (!hasPic || nLines > 5 || nLines < 2) ? "bar" : want;
+  const place = () => placeMenu(menuRef.current, burger.current, headRef.current);
   const [dd, setDd] = useState("");
   /** The phone menu's page whose pages under it are shown (when the owner folds them). */
   const [unfold, setUnfold] = useState<string | null>(null);
@@ -175,7 +191,7 @@ export function AdvHeader({ x, name, logo, scrolled, showCta, lang, chrome, onHo
     root.style.overflow = "hidden";
     root.dataset.navOpen = "";
     // The links start under the header, wherever the header is (at the very top of a page it sits below the announcement strips).
-    menuRef.current?.style.setProperty("--nv-hb", `${Math.round(headRef.current?.getBoundingClientRect().bottom ?? 60)}px`);
+    placeMenu(menuRef.current, burger.current, headRef.current);
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") { setOpen(false); burger.current?.focus(); } };
     window.addEventListener("keydown", key);
     const first = document.querySelector<HTMLElement>(".nv-menu a");
@@ -184,13 +200,11 @@ export function AdvHeader({ x, name, logo, scrolled, showCta, lang, chrome, onHo
   }, [open]);
   // A wide window has no menu: leaving it open across a resize would lock a page with nothing to close it.
   useEffect(() => {
-    // (the "lean" layout keeps the button and its menu on a wide window too)
-    if (layout === "lean") return;
-    const mq = window.matchMedia("(min-width: 900px)");
+    const mq = window.matchMedia("(min-width: 1100px)");
     const on = () => { if (mq.matches) setOpen(false); };
     mq.addEventListener("change", on);
     return () => mq.removeEventListener("change", on);
-  }, [layout]);
+  }, []);
 
   const label = (e: AdvPageEntry) => (e.role === "home" ? x.ui("Home", "होम") : e.owner ? x.t(e.label) : e.label);
   // A line's words: the owner's menu name for it when set, else the page's own.
@@ -227,45 +241,50 @@ export function AdvHeader({ x, name, logo, scrolled, showCta, lang, chrome, onHo
       </div>
     );
   };
-  const items: ReactNode[] = [...(homeEntry && !homeEntry.primary ? [link(homeEntry)] : []), ...nodes.map(node)];
+  const items: ReactNode[] = [...(homeEntry ? [link(homeEntry)] : []), ...nodes.map(node)];
+  // A one-page website has no menu to show: a lone "Home" link to the page already open says nothing.
+  const showLinks = items.length > 1;
   const half = Math.ceil(items.length / 2);
-  // The button. The owner's choice (editor → Header) when there is one — then it shows from the top of the page, not only after the
-  // banner: a button the owner set and cannot see reads as broken. With none: WhatsApp, else Call, as it always was.
+  // The button. The owner's choice (editor → Header) when there is one; with none: WhatsApp, else Call, as it always was. On a
+  // computer it shows from the top of the page (16 Dec 2026: hidden on the home banner, the most useful action was missing there).
   const own0 = hd?.cta;
   const ctaPage = own0?.kind === "page" ? pages.list.find((e) => e.id === own0.page) : undefined;
   const own = (own0?.kind === "page" && !ctaPage) || (own0?.kind === "map" && !mapOf(x)) ? undefined : own0;
-  const ownShow = !!own || showCta;
-  const ctaWords = (en: string, hin: string) => (own?.label ? x.t(own.label) : x.ui(en, hin));
+  // The owner's words go on the button of the kind he chose, never on another (his "Chat on WhatsApp" on a Call button).
+  const ctaWords = (kind: string, en: string, hin: string) => (own?.kind === kind && own.label ? x.t(own.label) : x.ui(en, hin));
   const wantCall = own?.kind === "call" && !!x.phone;
   const map = own?.kind === "map" ? mapOf(x) : "";
   const cta = own?.kind === "none" ? null
-    : map ? <a href={map} target="_blank" rel="noreferrer" className="nv-cta btn-primary btn-sm" data-show="" onClick={() => x.track("nav-map")}><Icon name="pin" /> {ctaWords("Directions", "रास्ता देखें")}</a>
+    : map ? <a href={map} target="_blank" rel="noreferrer" className="nv-cta btn-primary btn-sm" data-show="" onClick={() => x.track("nav-map")}><Icon name="pin" /> {ctaWords("map", "Directions", "रास्ता देखें")}</a>
     : ctaPage ? <a href={ctaPage.href} className="nv-cta btn-primary btn-sm" data-show="" data-slot="header.cta" onClick={(ev) => { x.track("nav-page"); go(ev, ctaPage.slug); }}>{own?.label ? x.t(own.label) : label(ctaPage)}</a>
     : x.wa && !wantCall
-    ? <a href={x.waHref()} target="_blank" rel="noreferrer" className="nv-cta btn-primary btn-sm" data-show={ownShow ? "" : undefined} tabIndex={ownShow ? undefined : -1} aria-hidden={ownShow ? undefined : true} data-slot="contact.whatsapp" onClick={() => x.track("nav-whatsapp")}><Icon name="whatsapp" /> {ctaWords("Enquire", "पूछें")}</a>
-    : x.phone ? <a href={linkHref(x.phone.type, x.phone.value)} className="nv-cta btn-primary btn-sm" data-show={ownShow ? "" : undefined} tabIndex={ownShow ? undefined : -1} aria-hidden={ownShow ? undefined : true} data-slot="contact.phone" onClick={() => x.track("nav-call")}><Icon name="phone" /> {ctaWords("Call", "कॉल")}</a> : null;
+    ? <a href={x.waHref()} target="_blank" rel="noreferrer" className="nv-cta btn-primary btn-sm" data-show="" data-slot="contact.whatsapp" onClick={() => x.track("nav-whatsapp")}><Icon name="whatsapp" /> {ctaWords("whatsapp", "Enquire", "पूछें")}</a>
+    : x.phone ? <a href={linkHref(x.phone.type, x.phone.value)} className="nv-cta btn-primary btn-sm" data-show="" data-slot="contact.phone" onClick={() => x.track("nav-call")}><Icon name="phone" /> {ctaWords("call", "Call", "कॉल")}</a> : null;
+  // The phone menu's main button is the kind the owner chose; the others stand beside it, plain.
+  const mainKind = map ? "map" : ctaPage ? "page" : wantCall ? "call" : x.wa ? "whatsapp" : "call";
   const start = startHref ? (
     <>
       <a href="/login" className="nv-link nv-login" data-ui="">{x.ui("Log in", "लॉग इन")}</a>
       <a href={startHref} className="nv-start btn-ghost btn-sm" data-ui="" onClick={() => x.track("nav-start")}>{x.ui("Get started", "शुरू करें")}</a>
     </>
   ) : null;
-  // The mark's slot: the owner's logo picture (a Pic with a src) is header.logo; the name set as a wordmark is header.name.
-  const brandSlot = isValidElement<{ src?: string }>(logo) && logo.props.src ? "header.logo" : "header.name";
+  const brandSlot = hasPic ? "header.logo" : "header.name";
   const brand = (
     <a href={pages.list.find((e) => e.role === "home")?.href ?? "#"} className="nv-brand" data-slot={brandSlot} aria-label={`${name} — ${x.ui("home", "होम")}`} onClick={(e) => { e.preventDefault(); onHome(); }}>{logo}</a>
   );
   return (
     <>
-      <header ref={headRef} className="nv-head" data-style={layout} data-static={hd?.sticky === false ? "" : undefined} data-logo={hd?.logo} data-scrolled={scrolled ? "" : undefined} data-open={open ? "" : undefined}>
-        {layout === "strip" && (x.phone || addressOf(x)) ? (
-          <div className="nv-strip">
-            <div className="adv-wrap adv-wide">
-              {addressOf(x) ? <span data-slot="visit.address"><Icon name="pin" /> {addressOf(x)}</span> : <span />}
-              {x.phone && <a href={linkHref(x.phone.type, x.phone.value)} data-slot="contact.phone" onClick={() => x.track("strip-call")}><Icon name="phone" /> {x.phone.value}</a>}
-            </div>
+      {/* The address-and-phone line stands over the header, outside it: it scrolls away with the page (no height change, no flicker). */}
+      {layout === "strip" && (x.phone || addressOf(x)) ? (
+        <div className="nv-strip">
+          <div className="adv-wrap adv-wide">
+            {/* an empty span keeps the phone at the right */}
+            {addressOf(x) ? <span data-slot="visit.address"><Icon name="pin" /> {addressOf(x)}</span> : <span />}
+            {x.phone && <a href={linkHref(x.phone.type, x.phone.value)} data-slot="contact.phone" onClick={() => x.track("strip-call")}><Icon name="phone" /> {x.phone.value}</a>}
           </div>
-        ) : null}
+        </div>
+      ) : null}
+      <header ref={headRef} className="nv-head" data-style={layout} data-static={hd?.sticky === false ? "" : undefined} data-logo={hd?.logo} data-scrolled={scrolled ? "" : undefined} data-open={open ? "" : undefined}>
         <div className="adv-wrap adv-wide nv-row">
           {layout === "split" ? (
             <>
@@ -278,7 +297,7 @@ export function AdvHeader({ x, name, logo, scrolled, showCta, lang, chrome, onHo
                 {cta}
               </div>
             </>
-          ) : layout === "center" || layout === "lean" ? (
+          ) : layout === "center" ? (
             <>
               {brand}
               <div className="nv-right"><div className="nv-lang" data-ui="">{lang}</div>{start}{cta}</div>
@@ -286,15 +305,15 @@ export function AdvHeader({ x, name, logo, scrolled, showCta, lang, chrome, onHo
           ) : (
             <>
               {brand}
-              <nav className="nv-links" aria-label={x.ui("Pages", "पेज")}>{items}</nav>
+              {showLinks && <nav className="nv-links" aria-label={x.ui("Pages", "पेज")}>{items}</nav>}
               <div className="nv-right"><div className="nv-lang" data-ui="">{lang}</div>{start}{cta}</div>
             </>
           )}
-          <button ref={burger} type="button" className="nv-burger" aria-expanded={open} aria-controls="nv-menu" aria-label={open ? x.ui("Close menu", "मेन्यू बंद करें") : x.ui("Menu", "मेन्यू")} onClick={() => setOpen(!open)}>
+          <button ref={burger} type="button" className="nv-burger" aria-expanded={open} aria-controls="nv-menu" aria-label={open ? x.ui("Close menu", "मेन्यू बंद करें") : x.ui("Menu", "मेन्यू")} onClick={() => { if (!open) place(); setOpen(!open); }}>
             <i /><i />
           </button>
         </div>
-        {layout === "center" && <div className="adv-wrap adv-wide nv-row2"><nav className="nv-links" aria-label={x.ui("Pages", "पेज")}>{items}</nav></div>}
+        {layout === "center" && showLinks && <div className="adv-wrap adv-wide nv-row2"><nav className="nv-links" aria-label={x.ui("Pages", "पेज")}>{items}</nav></div>}
         <ScrollProgress />
       </header>
       {/* The phone's menu: the whole screen, in the ink field, every page as a large numbered line. */}
@@ -337,10 +356,11 @@ export function AdvHeader({ x, name, logo, scrolled, showCta, lang, chrome, onHo
           {addressOf(x) ? <p className="nv-menu-addr" data-slot="visit.address"><Icon name="pin" /> {addressOf(x)}</p> : null}
           <div className="nv-menu-act">
             {startHref && <a className="btn-ghost" data-ui="" href={startHref} onClick={() => x.track("menu-start")}>{x.ui("Get started", "शुरू करें")}</a>}
-            {map && <a className="btn-primary" href={map} target="_blank" rel="noreferrer" onClick={() => x.track("menu-map")}><Icon name="pin" /> {ctaWords("Directions", "रास्ता देखें")}</a>}
+            {map && <a className="btn-primary" href={map} target="_blank" rel="noreferrer" onClick={() => x.track("menu-map")}><Icon name="pin" /> {ctaWords("map", "Directions", "रास्ता देखें")}</a>}
             {ctaPage && <a className="btn-primary" data-slot="header.cta" href={ctaPage.href} onClick={(ev) => { x.track("menu-page"); go(ev, ctaPage.slug); }}>{own?.label ? x.t(own.label) : label(ctaPage)}</a>}
-            {x.wa && <a className={ctaPage || map ? "btn-ghost" : "btn-primary"} data-slot="contact.whatsapp" href={x.waHref()} target="_blank" rel="noreferrer" onClick={() => x.track("menu-whatsapp")}><Icon name="whatsapp" /> {own?.kind === "whatsapp" && own.label ? x.t(own.label) : "WhatsApp"}</a>}
-            {x.phone && <a className="btn-ghost" data-slot="contact.phone" href={linkHref(x.phone.type, x.phone.value)} onClick={() => x.track("menu-call")}><Icon name="phone" /> {own?.kind === "call" && own.label ? x.t(own.label) : x.ui("Call", "कॉल")}</a>}
+            {x.phone && mainKind === "call" && <a className="btn-primary" data-slot="contact.phone" href={linkHref(x.phone.type, x.phone.value)} onClick={() => x.track("menu-call")}><Icon name="phone" /> {ctaWords("call", "Call", "कॉल")}</a>}
+            {x.wa && <a className={mainKind === "whatsapp" ? "btn-primary" : "btn-ghost"} data-slot="contact.whatsapp" href={x.waHref()} target="_blank" rel="noreferrer" onClick={() => x.track("menu-whatsapp")}><Icon name="whatsapp" /> {own?.kind === "whatsapp" && own.label ? x.t(own.label) : "WhatsApp"}</a>}
+            {x.phone && mainKind !== "call" && <a className="btn-ghost" data-slot="contact.phone" href={linkHref(x.phone.type, x.phone.value)} onClick={() => x.track("menu-call")}><Icon name="phone" /> {ctaWords("call", "Call", "कॉल")}</a>}
           </div>
           <div className="nv-menu-lang" data-ui="">{lang}</div>
         </div>
@@ -526,8 +546,6 @@ export const NAV_CSS = `
 .nv-row{display:flex;align-items:center;gap:var(--s5);height:72px;transition:height .3s cubic-bezier(.2,.7,.2,1)}
 .nv-head[data-scrolled] .nv-row{height:58px}
 .nv-brand{display:flex;align-items:center;min-height:44px;min-width:0;max-width:260px;color:inherit;text-decoration:none;border-radius:var(--r-ctl);flex:none}
-/* a long name ("SSM - AL MOBILE SOLUTION WORLD") stays on one line on a wide screen instead of breaking in two */
-@media (min-width:1100px){.nv-brand{max-width:400px}}
 .nv-brand img{height:40px;width:auto;max-width:170px;object-fit:contain;transition:height .3s cubic-bezier(.2,.7,.2,1)}
 .nv-head[data-scrolled] .nv-brand img{height:32px}
 .nv-head[data-logo=s] .nv-brand img{height:30px;max-width:130px}.nv-head[data-logo=s][data-scrolled] .nv-brand img{height:26px}
@@ -544,27 +562,29 @@ export const NAV_CSS = `
 .nv-start,.nv-login{white-space:nowrap}
 @media (min-width:1100px){.nv-start{display:inline-flex!important}}
 @media (min-width:1280px){.nv-login{display:inline-flex!important}}
-.nv-cta{visibility:hidden;opacity:0;transform:translateY(-4px);transition:opacity .3s,transform .3s,visibility 0s .3s}
-.nv-cta[data-show]{visibility:visible;opacity:1;transform:none;transition:opacity .3s,transform .3s}
-.nv-cta.btn-primary{min-height:40px;padding:0 var(--s4);font-size:14px}
+.nv-cta.btn-primary{min-height:40px;padding:0 var(--s4);font-size:14px;white-space:nowrap}
 .nv-burger{margin-left:auto;position:relative;display:grid;place-content:center;gap:6px;width:44px;height:44px;border:1px solid var(--line);border-radius:var(--r-ctl);background:none;color:inherit;cursor:pointer}
 /* open menu: the header turns transparent over the ink field and its words go light, so the logo and the close button stay */
 .nv-head[data-open]{background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none;color:var(--hero-text);transition:none}
 .nv-head[data-open] .nv-progress{opacity:0}
+/* a dark logo picture would vanish on the ink field: it sits on a light pill while the menu is open */
+.nv-head[data-open] .nv-brand img{background:var(--paper);padding:4px 8px;border-radius:8px;box-sizing:content-box}
+.nv-head[data-open] .nv-brand .hero-wordmark small{color:var(--hero-muted)}
 .nv-burger i{display:block;width:20px;height:1.5px;background:currentColor;transition:transform .4s cubic-bezier(.2,.7,.2,1)}
 .nv-burger[aria-expanded=true]{color:var(--hero-text);border-color:var(--hero-line)}
 .nv-burger[aria-expanded=true] i:first-child{transform:translateY(3.75px) rotate(45deg)}
 .nv-burger[aria-expanded=true] i:last-child{transform:translateY(-3.75px) rotate(-45deg)}
-@media (min-width:900px){
+/* links on the row from 1100px only: under it Home + 5 pages, the logo and the button do not fit and the button was cut off */
+@media (min-width:1100px){
   .nv-links,.nv-right{display:flex}.nv-burger,.nv-menu{display:none}
   .nv-head[data-style=bar] .nv-links{margin-left:auto}.nv-head[data-style=bar] .nv-right{margin-left:var(--s3)}
-  .nv-head[data-style=split] .nv-row{display:grid;grid-template-columns:1fr auto 1fr;gap:var(--s6)}
+  .nv-head[data-style=split] .nv-row{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:var(--s6)}
   .nv-head[data-style=split] .nv-left{justify-self:start}
   .nv-head[data-style=split] .nv-brand{justify-self:center}
   .nv-head[data-style=split] .nv-right{justify-self:end;margin-left:0}
   .nv-head[data-style=split] .nv-brand .hero-wordmark{align-items:center;text-align:center}
 }
-@media (max-width:899px){.nv-row{height:60px}.nv-head[data-scrolled] .nv-row{height:54px}.nv-brand img{height:34px}
+@media (max-width:1099px){.nv-row{height:60px}.nv-head[data-scrolled] .nv-row{height:54px}.nv-brand img{height:34px}
   .nv-head[data-logo=s] .nv-brand img{height:28px}.nv-head[data-logo=l] .nv-brand img{height:44px;max-width:180px}}
 /* ---- the owner's header (editor → Header): dropdowns, three more layouts, a header that scrolls away ---- */
 .nv-head[data-static]{position:relative}
@@ -572,7 +592,7 @@ export const NAV_CSS = `
 .nv-dd-btn{display:inline-flex;align-items:center;gap:.4rem;border:0;background:none;font-family:inherit;cursor:pointer}
 .nv-dd-btn i{width:6px;height:6px;margin-top:-3px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);transition:transform .25s}
 .nv-dd[data-open] .nv-dd-btn i{transform:translateY(3px) rotate(-135deg)}
-.nv-dd-tog{display:inline-flex;align-items:center;justify-content:center;width:24px;height:30px;margin-left:-.35rem;padding:0;border:0;background:none;color:var(--muted);cursor:pointer}
+.nv-dd-tog{display:inline-flex;align-items:center;justify-content:center;width:36px;height:44px;margin-left:-.6rem;padding:0;border:0;background:none;color:var(--muted);cursor:pointer}
 .nv-dd-tog i{width:6px;height:6px;margin-top:-3px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);transition:transform .25s}
 .nv-dd[data-open] .nv-dd-tog{color:var(--ink)}.nv-dd[data-open] .nv-dd-tog i{transform:translateY(3px) rotate(-135deg)}
 .nv-dd-btn[data-on],.nv-dd[data-open] .nv-dd-btn{color:var(--ink)}.nv-dd-btn[data-on]::after{transform:scaleX(1)}
@@ -581,39 +601,37 @@ export const NAV_CSS = `
 .nv-dd-list a{padding:.6rem .8rem;border-radius:var(--r-ctl);font-size:14.5px;font-weight:500;line-height:1.3;color:var(--muted);text-decoration:none}
 .nv-dd-list a:hover,.nv-dd-list a[aria-current=page]{color:var(--ink);background:color-mix(in srgb,var(--ink) 6%,transparent)}
 .nv-rightlinks .nv-dd-list,.nv-links>.nv-dd:last-child .nv-dd-list{left:auto;right:0}
-.nv-strip{font-size:13px;color:var(--hero-text);background:var(--hero-ink);max-height:40px;overflow:hidden;transition:max-height .3s}
-.nv-head[data-scrolled] .nv-strip,.nv-head[data-open] .nv-strip{max-height:0}
-.nv-strip>div{display:flex;align-items:center;justify-content:space-between;gap:var(--s4);min-height:34px}
+/* the address-and-phone line: over the header, not in it, so it simply scrolls away; its edge shows on a dark site too */
+.nv-strip{font-size:13px;color:var(--hero-text);background:var(--hero-ink);border-bottom:1px solid var(--hero-line)}
+.nv-strip>div{display:flex;align-items:center;justify-content:space-between;gap:var(--s4);min-height:36px}
 .nv-strip span,.nv-strip a{display:inline-flex;align-items:center;gap:.4rem;min-width:0;color:inherit;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.nv-strip a{flex:none;font-weight:600}.nv-strip svg{flex:none;width:14px;height:14px}
+.nv-strip a{flex:none;min-height:44px;margin-block:-4px;font-weight:600}.nv-strip svg{flex:none;width:14px;height:14px}
 .nv-row2{display:none}
 .nv-menu-group{margin:var(--s5) 0 0;font-size:12px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--hero-muted);opacity:0;transition:opacity .5s}
 .nv-menu[data-open] .nv-menu-group{opacity:1;transition-delay:calc(.28s + var(--i) * 55ms)}
-.nv-menu-links a[data-sub]{padding-left:var(--s5);font-size:clamp(1.5rem,7vw,2.3rem)}
+.nv-menu-links a[data-sub]{padding-left:var(--s5);font-size:1.25rem}
 .nv-menu-pl{display:flex;align-items:stretch}.nv-menu-pl>a{flex:1;min-width:0}
 .nv-menu-tog{flex:none;width:52px;border:0;border-bottom:1px solid var(--hero-line);background:none;color:var(--hero-text);cursor:pointer;opacity:0;transition:opacity .5s}
 .nv-menu[data-open] .nv-menu-tog{opacity:1;transition-delay:calc(.28s + var(--i) * 55ms)}
 .nv-menu-tog i{display:block;width:12px;height:12px;margin:auto;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);transition:transform .25s}
 .nv-menu-tog[aria-expanded=true] i{transform:translateY(4px) rotate(-135deg)}
-@media (min-width:900px){
+@media (min-width:1100px){
   .nv-head[data-style=strip] .nv-links{margin-left:auto}.nv-head[data-style=strip] .nv-right{margin-left:var(--s3)}
-  .nv-head[data-style=center] .nv-row{display:grid;grid-template-columns:1fr auto 1fr}
+  .nv-head[data-style=center] .nv-row{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
   .nv-head[data-style=center] .nv-brand{grid-column:2;justify-self:center}
   .nv-head[data-style=center] .nv-brand .hero-wordmark{align-items:center;text-align:center}
   .nv-head[data-style=center] .nv-right{grid-column:3;justify-self:end;margin-left:0}
-  .nv-head[data-style=center] .nv-row2{display:flex;justify-content:center;align-items:center;height:46px;border-top:1px solid var(--line)}
+  .nv-head[data-style=center] .nv-row{height:64px}.nv-head[data-style=center][data-scrolled] .nv-row{height:54px}
+  .nv-head[data-style=center] .nv-row2{display:flex;justify-content:center;align-items:center;height:44px;border-top:1px solid var(--line)}
   .nv-head[data-style=center][data-scrolled] .nv-row2{height:40px}
-  .nv-head[data-style=lean] .nv-burger{display:grid;margin-left:var(--s3)}
-  .nv-head[data-style=lean] ~ .nv-menu{display:flex}
-  .nv-head[data-style=lean] ~ .nv-menu .nv-menu-links{max-width:720px}
 }
 .nv-progress{position:absolute;left:0;right:0;bottom:-1px;height:2px;pointer-events:none}
 .nv-progress i{display:block;height:100%;background:var(--accent);transform-origin:0 50%;transform:scaleX(var(--nv-p,0))}
 /* ---- the phone's menu: the whole screen, opened with a circle from the button ---- */
-.nv-menu{position:fixed;inset:0;z-index:39;display:flex;flex-direction:column;justify-content:space-between;padding:calc(var(--nv-hb,60px) + 28px) var(--gutter) max(24px,env(safe-area-inset-bottom));overflow-y:auto;background:var(--hero-ink);color:var(--hero-text);clip-path:circle(0 at calc(100% - 42px) 38px);visibility:hidden;transition:clip-path .7s cubic-bezier(.7,0,.2,1),visibility 0s .7s}
-.nv-menu[data-open]{clip-path:circle(150% at calc(100% - 42px) 38px);visibility:visible;transition:clip-path .7s cubic-bezier(.7,0,.2,1),visibility 0s}
+.nv-menu{position:fixed;inset:0;z-index:39;display:flex;flex-direction:column;justify-content:space-between;padding:calc(var(--nv-hb,60px) + 28px) var(--gutter) max(24px,env(safe-area-inset-bottom));overflow-y:auto;background:var(--hero-ink);color:var(--hero-text);clip-path:circle(0 at var(--nv-cx,calc(100% - 42px)) var(--nv-cy,38px));visibility:hidden;transition:clip-path .7s cubic-bezier(.7,0,.2,1),visibility 0s .7s}
+.nv-menu[data-open]{clip-path:circle(150% at var(--nv-cx,calc(100% - 42px)) var(--nv-cy,38px));visibility:visible;transition:clip-path .7s cubic-bezier(.7,0,.2,1),visibility 0s}
 .nv-menu-links{display:flex;flex-direction:column}
-.nv-menu-links a{display:flex;align-items:baseline;gap:var(--s4);padding:.55rem 0;border-bottom:1px solid var(--hero-line);font-family:var(--font-display);font-size:clamp(2rem,9.5vw,3.2rem);line-height:1.1;letter-spacing:var(--display-tr);color:var(--hero-text);text-decoration:none;opacity:0;transform:translateY(22px);transition:opacity .5s,transform .6s cubic-bezier(.2,.7,.2,1);transition-delay:0s}
+.nv-menu-links a{display:flex;align-items:baseline;gap:var(--s4);padding:.55rem 0;border-bottom:1px solid var(--hero-line);font-family:var(--font-display);font-size:clamp(1.5rem,7vw,2.2rem);line-height:1.15;overflow-wrap:anywhere;letter-spacing:var(--display-tr);color:var(--hero-text);text-decoration:none;opacity:0;transform:translateY(22px);transition:opacity .5s,transform .6s cubic-bezier(.2,.7,.2,1);transition-delay:0s}
 .site:lang(hi) .nv-menu-links a{line-height:1.35;letter-spacing:0}
 .nv-menu[data-open] .nv-menu-links a{opacity:1;transform:none;transition-delay:calc(.28s + var(--i) * 55ms)}
 .nv-menu-links a small{font-family:var(--font-text);font-size:12px;letter-spacing:.08em;color:var(--hero-muted);min-width:1.8em}
@@ -637,7 +655,8 @@ body[data-sheet] .nv-bar,html[data-nav-open] .nv-bar{transform:translateY(110%)}
 .nv-bar-lead b{font-size:13.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nv-bar-lead span{font-size:13px;color:var(--accent);font-weight:600}
 .nv-bar[data-lead] a.nv-bar-wa{padding:0 var(--s6)}
-@media (min-width:768px){.nv-bar{display:none}}
+/* shown up to 1099px: below that the header has no button of its own (a tablet had no contact action at all) */
+@media (min-width:1100px){.nv-bar{display:none}}
 /* ---- one page leaves, the next arrives (CSS only: the page's wrapper is re-keyed by its slug) ---- */
 .nv-page{animation:nv-in .6s cubic-bezier(.2,.7,.2,1) both}
 @keyframes nv-in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}

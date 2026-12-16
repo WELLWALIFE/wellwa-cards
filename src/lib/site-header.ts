@@ -12,8 +12,9 @@
 // Isomorphic and pure: no 'use client', no 'server-only'. Tests: site-header.test.mjs.
 
 /** Header layouts of the standard Premium shell (site-adv/nav.tsx). Ids are stored on cards: add, never rename.
- *  bar = logo left, pages right · split = logo in the middle, pages on both sides · center = logo on top, pages under it ·
- *  strip = a thin line with the phone and hours over the bar · lean = logo and button only, the pages in the full-screen menu. */
+ *  bar = logo left, pages right · split = logo picture in the middle, up to 5 lines on both sides (else drawn as bar) ·
+ *  center = logo on top, up to 9 lines under it (the long menu) · strip = a thin line with the address and phone over the bar
+ *  (it scrolls away) · lean = retired 16 Dec 2026: drawn as bar, the id stays valid for cards that stored it. */
 export const HEADER_LAYOUTS = ["bar", "split", "center", "strip", "lean"] as const;
 export type HeaderLayout = (typeof HEADER_LAYOUTS)[number];
 

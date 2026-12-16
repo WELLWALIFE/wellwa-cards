@@ -16,6 +16,7 @@ import { Icon } from "@/components/site-icons";
 import { linkHref } from "@/components/link-icon";
 import { CartAdd } from "@/components/site-adv/cart";
 import { Head, Photo, Sec, splitUnit, type AdvCtx, type Offering, type SiteContent, type VariantProps, isShowcase } from "@/components/site-adv/shared";
+import { INDIC } from "@/components/site-adv/theme";
 import { homeItems, itemButtonLabel } from "@/lib/site-catalog";
 
 type Off = NonNullable<SiteContent["offerings"]>;
@@ -73,8 +74,9 @@ function Ask({ it, c, x, kind = "ghost", icon = false, label, className = "" }: 
   const href = wa
     ? x.waHref(x.hi ? `नमस्ते ${c.name}, मुझे "${it.name}" के बारे में जानना है` : `Hi ${c.name}, I'd like to know about "${it.name}"`)
     : linkHref(x.phone!.type, x.phone!.value);
-  // The owner's own words for every item's button (site.catalog.btnLabel) come before the website's "Ask" / "Call".
-  const own = itemButtonLabel(x.card, undefined, "");
+  // The item's own words (ProductItem.ctaLabel), else the owner's for every item (site.catalog.btnLabel), come before the website's
+  // "Ask" / "Call". Words that name WhatsApp are not put on a call button.
+  const own = itemButtonLabel(x.card, wa || !/whatsapp/i.test(it.cta ?? "") ? it.cta : undefined, "");
   const text = own.own ? x.t(own.text) : label ?? (wa ? x.ui("Ask", "पूछें") : x.ui("Call", "कॉल करें"));
   const cls = icon ? "cz-iconbtn" : kind === "primary" ? "btn-primary cz-sm" : kind === "link" ? "btn-link" : "btn-ghost cz-sm";
   // Modules B: "+ Add" to the order beside the ask, when the owner switched the order cart on (cart.tsx; nothing otherwise).
@@ -114,10 +116,15 @@ function Cover({ it, x, className = "", eager = false, sizes, badge = true, n }:
   );
 }
 
-/** "12 more - ask us" under the list, when the card has more than the page draws. */
-function More({ o, x }: { o: Off; x: AdvCtx }) {
+/** The website's list page (x.pages is there on the live site and the preview; AdvCtx does not name it). */
+const listPage = (x: AdvCtx) => (x as { pages?: { byRole?: (role: string) => unknown } }).pages?.byRole?.("catalogue");
+/** Home draws only part of the list, and a "Browse all" band follows the section (index.tsx seeMore): the same rule it uses. */
+const bandFollows = (c: SiteContent, x: AdvCtx) => !!(c.offerings && listPage(x) && c.offerings.total > homeItems(c.offerings).items.length);
+
+/** "12 more - ask us" under the list, when the card has more than the page draws - and no "Browse all" band says it already. */
+function More({ o, c, x }: { o: Off; c: SiteContent; x: AdvCtx }) {
   const n = o.total - o.items.length;
-  if (n <= 0 || !x.wa) return null;
+  if (n <= 0 || !x.wa || bandFollows(c, x)) return null;
   return (
     <p className="cz-more">
       <a href={x.waHref()} target="_blank" rel="noreferrer" className="btn-link" data-slot="contact.whatsapp" onClick={() => x.track("services-more")}>
@@ -161,31 +168,44 @@ export function ServicesFeatureCards({ c, x, index }: VariantProps) {
           );
         })}
       </div>
-      <More o={o} x={x} />
+      <More o={o} c={c} x={x} />
     </Sec>
   );
 }
 
 /* ================= price-list ================= */
 
-export function ServicesPriceList({ c, x, index }: VariantProps) {
-  const o = c.offerings && homeItems(c.offerings); if (!o) return null;
+function PriceListInner({ c, x, o, index }: { c: SiteContent; x: AdvCtx; o: Off; index: number }) {
+  const [q, setQ] = useState("");
   // One thumbnail column for the whole list as soon as any item has a photo (rows without one keep an empty slot, so the names line up).
   const thumbs = o.items.some((it) => it.images[0]);
   const part = o.total > o.items.length;
   const count = x.hi
     ? (part ? `${o.total} में से ${o.items.length} यहाँ` : `${o.total} ${o.kind === "products" ? "आइटम" : "सेवाएँ"}`)
     : (part ? `${o.items.length} of ${o.total} shown` : `${o.total} ${o.kind === "products" ? "items" : "services"}`);
+  // A search box from eight items (the old rate-list's), only when the whole list is here: a search over part of it would say
+  // "nothing matches" for an item the shop has.
+  const search = !part && o.items.length >= 8;
+  const needle = search ? q.trim().toLowerCase() : "";
+  const rows = o.items.map((it, i) => ({ it, i })).filter(({ it }) => !needle || `${it.name} ${it.desc ?? ""}`.toLowerCase().includes(needle));
   return (
     <Sec k="services" tone={index % 2 ? "alt" : "paper"} wide>
       <div className="cpl">
         <div className="cpl-aside">
           <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} lede={o.lede ? x.t(o.lede) : undefined} />
           <p className="cpl-count" data-ui="">{count}</p>
-          <More o={o} x={x} />
+          {search && (
+            <label className="csg-search cpl-search">
+              <Search size={17} aria-hidden="true" />
+              <span className="sr-only">{x.ui("Search", "खोजें")}</span>
+              <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={x.ui("Search the list", "सूची में खोजें")} enterKeyHint="search" />
+            </label>
+          )}
+          <More o={o} c={c} x={x} />
         </div>
         <ul className="cpl-list">
-          {o.items.map((it, i) => (
+          {rows.length === 0 && <li className="cpl-none" data-ui="">{x.ui("Nothing matches that. Ask us - we may have it.", "इससे मिलता कुछ नहीं मिला। हमसे पूछिए - शायद हमारे पास हो।")}</li>}
+          {rows.map(({ it, i }) => (
             <li key={i} className="cpl-row" data-thumbs={thumbs ? "" : undefined}>
               {thumbs && (it.images[0]
                 ? <Cover it={it} x={x} n={i} className="cpl-thumb" eager={i < 4} sizes="72px" badge={false} />
@@ -197,7 +217,10 @@ export function ServicesPriceList({ c, x, index }: VariantProps) {
               </div>
               <div className="cpl-end">
                 <Price it={it} x={x} n={i} className="cpl-p" />
-                <Ask it={it} c={c} x={x} icon />
+                {/* No price: the button says it ("Ask rate", or the owner's words), as the old rate-list did; with a price, the round one. */}
+                {it.price
+                  ? <Ask it={it} c={c} x={x} icon />
+                  : <Ask it={it} c={c} x={x} kind="ghost" className="cpl-ask" label={x.wa && o.kind === "products" ? x.ui("Ask rate", "रेट पूछें") : undefined} />}
               </div>
             </li>
           ))}
@@ -205,6 +228,10 @@ export function ServicesPriceList({ c, x, index }: VariantProps) {
       </div>
     </Sec>
   );
+}
+export function ServicesPriceList(p: VariantProps) {
+  const o = p.c.offerings && homeItems(p.c.offerings); if (!o) return null;
+  return <PriceListInner c={p.c} x={p.x} o={o} index={p.index} />;
 }
 
 /* ================= magazine ================= */
@@ -236,7 +263,7 @@ export function ServicesMagazine({ c, x, index }: VariantProps) {
     <Sec k="services" tone={index % 2 ? "alt" : "paper"} wide>
       <div className="cmg-head">
         <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} lede={o.lede ? x.t(o.lede) : undefined} />
-        <More o={o} x={x} />
+        <More o={o} c={c} x={x} />
       </div>
       <div className="cmg">
         {o.items.map((it, i) => {
@@ -326,12 +353,14 @@ function ScrollerInner({ c, x, o, index }: { c: SiteContent; x: AdvCtx; o: Off; 
         </ul>
       </div>
       <div className="csc-prog" aria-hidden="true" data-fit={edge.fit ? "" : undefined}><span ref={bar} /></div>
-      <More o={o} x={x} />
+      <More o={o} c={c} x={x} />
     </Sec>
   );
 }
 export function ServicesScroller(p: VariantProps) {
   const o = p.c.offerings && homeItems(p.c.offerings); if (!o) return null;
+  // One or two cards are no shelf: they sat at the left with idle arrows. Big cards instead.
+  if (o.items.length <= 2) return <ServicesFeatureCards {...p} />;
   return <ScrollerInner c={p.c} x={p.x} o={o} index={p.index} />;
 }
 
@@ -346,6 +375,16 @@ function groupsFor(o: Off, x: AdvCtx): Group[] | null {
   const items = o.items;
   if (items.length < 4) return null;
   const all: Group = { key: "all", label: x.ui("All", "सभी"), idx: items.map((_, i) => i) };
+
+  // The owner's own categories first (ProductItem.category, "Barfi", "Sofas"): 2 to 8 of them.
+  const cats = new Map<string, Group>();
+  items.forEach((it, i) => {
+    const b = (it.category ?? "").trim(); if (!b) return;
+    const k = b.toLowerCase();
+    const g = cats.get(k) ?? { key: `c-${cats.size}`, label: x.t(b), idx: [] };
+    g.idx.push(i); cats.set(k, g);
+  });
+  if (cats.size >= 2 && cats.size <= 8) return [all, ...cats.values()];
 
   const badges = new Map<string, Group>();
   items.forEach((it, i) => {
@@ -442,7 +481,7 @@ function TabsInner({ c, x, o, index }: { c: SiteContent; x: AdvCtx; o: Off; inde
       ) : (
         <div className="ctb-grid">{o.items.map((it, i) => card(it, i))}</div>
       )}
-      <More o={o} x={x} />
+      <More o={o} c={c} x={x} />
     </Sec>
   );
 }
@@ -484,7 +523,7 @@ export function ServicesMenuLeaders({ c, x, index }: VariantProps) {
           </li>
         ))}
       </ul>
-      <div className="cml-more"><More o={o} x={x} /></div>
+      <div className="cml-more"><More o={o} c={c} x={x} /></div>
     </Sec>
   );
 }
@@ -506,8 +545,11 @@ function pointsOf(desc?: string): { list: string[]; text?: string } {
   return parts.length >= 2 && parts.every((s) => s.length <= 64) ? { list: parts.slice(0, 7) } : { list: [], text: d };
 }
 
-export function ServicesTiers({ c, x, index }: VariantProps) {
+export function ServicesTiers(p: VariantProps) {
+  const { c, x, index } = p;
   const o = c.offerings && homeItems(c.offerings); if (!o) return null;
+  // Pricing columns are for 2-4 plans that each have a price; any other list (nine items, services with no price) is big cards.
+  if (o.items.length < 2 || o.items.length > 4 || !o.items.every((it) => !!it.price)) return <ServicesFeatureCards {...p} />;
   // Only a tier the owner badged is lifted: the page never invents a "most popular".
   const feat = o.items.findIndex((it) => !!it.badge);
   return (
@@ -542,25 +584,27 @@ export function ServicesTiers({ c, x, index }: VariantProps) {
           );
         })}
       </div>
-      <More o={o} x={x} />
+      <More o={o} c={c} x={x} />
     </Sec>
   );
 }
 
 /* ================= index-rows ================= */
 
-/** A numbered index: one large line per offering, a hairline between, the price and the ask at the right. On a laptop a tilted photo
- *  of the row under the pointer floats up beside it; on a phone the photo is a small round thumbnail. Borrowed from the menu index
+/** A numbered index: one large line per offering, a hairline between, the price and the ask at the right, and a 72px round
+ *  thumbnail on every row when the list has photos (it used to show on a laptop only under the pointer). Borrowed from the menu index
  *  of a cocktail bar's site (Wix "Caveau Nocturne", seen 16 Oct 2026): big type plus rows is the quickest catalogue to read. */
 export function ServicesIndexRows({ c, x, index }: VariantProps) {
   const o = c.offerings && homeItems(c.offerings); if (!o) return null;
+  // A 72px thumbnail on every row as soon as any item has a photo (an empty slot on the others, so the prices line up).
+  const thumbs = o.items.some((it) => it.images[0]);
   return (
     <Sec k="services" tone={index % 2 ? "alt" : "paper"} wide>
       <div className="cmg-head">
         <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} lede={o.lede ? x.t(o.lede) : undefined} />
-        <More o={o} x={x} />
+        <More o={o} c={c} x={x} />
       </div>
-      <ol className="cix">
+      <ol className="cix" data-thumbs={thumbs ? "" : undefined}>
         {o.items.map((it, i) => {
           const go = x.goto, slug = it.slug;
           const link = !!(slug && go);
@@ -578,12 +622,15 @@ export function ServicesIndexRows({ c, x, index }: VariantProps) {
               {link
                 ? <a href={x.hrefFor(slug!)} className="cix-link" onClick={(e) => { e.preventDefault(); go!(slug!); }} aria-label={`${x.ui("Details", "डिटेल")}: ${x.t(it.name)}`}>{inner}</a>
                 : <div className="cix-link">{inner}</div>}
-              {it.images[0] && <span className="cix-pic" aria-hidden="true"><Photo src={it.images[0]} sizes="200px" slot={sl(it, "photo")} /></span>}
+              {it.images[0]
+                ? <span className="cix-pic" aria-hidden="true"><Photo src={it.images[0]} sizes="72px" slot={sl(it, "photo")} /></span>
+                : thumbs && <span className="cix-pic cix-gap" aria-hidden="true" />}
               <span className="cix-end">
                 {it.badge && <span className="cz-badge" data-slot={sl(it, "badge")}>{x.t(it.badge)}</span>}
                 <Price it={it} x={x} n={i} className="cix-price" />
                 <Ask it={it} c={c} x={x} icon />
-                <span className="cix-go" aria-hidden="true"><Icon name="arrow-right" size={20} /></span>
+                {/* the arrow only on a row that opens a page */}
+                {link && <span className="cix-go" aria-hidden="true"><Icon name="arrow-right" size={20} /></span>}
               </span>
             </li>
           );
@@ -599,12 +646,26 @@ export function ServicesIndexRows({ c, x, index }: VariantProps) {
  *  overlaps one side, then the other. On a phone the card sits under the photo, so nothing overlaps and nothing shifts. For things
  *  worth looking at (properties, furniture, vehicles, jewellery). Pattern from the Wix real-estate demo "Aria Blake". */
 export function ServicesListingRows({ c, x, index }: VariantProps) {
-  const o = c.offerings && homeItems(c.offerings); if (!o) return null;
+  const o0 = c.offerings && homeItems(c.offerings); if (!o0) return null;
+  // Each row is a big photo: four at most, or nine of them were about 6,000px of page. The rest must stay reachable: the
+  // "Browse all" band, else a link to the list page, else "N more - ask us" on WhatsApp; with none of them, every row is drawn.
+  const lp = listPage(x) as { href?: string; slug?: string } | undefined;
+  const band = bandFollows(c, x);
+  const toList = !band && !!lp?.href && !!lp.slug;
+  const cut = o0.items.length > 4 && (band || toList || !!x.wa);
+  const o = cut ? { ...o0, items: o0.items.slice(0, 4) } : o0;
+  const hidden = o.total - o.items.length;
   return (
     <Sec k="services" tone={index % 2 ? "alt" : "paper"} wide>
       <div className="cmg-head">
         <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} lede={o.lede ? x.t(o.lede) : undefined} />
-        <More o={o} x={x} />
+        {toList && hidden > 0 ? (
+          <p className="cz-more">
+            <a href={lp!.href} className="btn-link" onClick={(e) => { if (x.goto) { e.preventDefault(); x.goto(lp!.slug!); } }}>
+              {x.hi ? `सभी ${o.total} देखें` : `See all ${o.total}`} <Icon name="arrow-right" size={16} />
+            </a>
+          </p>
+        ) : <More o={o} c={c} x={x} />}
       </div>
       <div className="clr">
         {o.items.map((it, i) => (
@@ -660,8 +721,9 @@ function ShopInner({ c, x, o, index }: { c: SiteContent; x: AdvCtx; o: Off; inde
   const active = groups?.some((g) => g.key === picked) ? picked : "all";
   const needle = q.trim().toLowerCase();
   const inGroup = groups?.find((g) => g.key === active)?.idx;
-  const shown = o.items.map((it, i) => ({ it, i })).filter(({ it, i }) => (!inGroup || inGroup.includes(i)) && (!needle || `${it.name} ${it.desc ?? ""}`.toLowerCase().includes(needle)));
-  const search = o.items.length >= 6;
+  // No search when Home holds only part of the list: it would say "Nothing matches" for an item the shop has.
+  const search = o.items.length >= 6 && o.total <= o.items.length;
+  const shown = o.items.map((it, i) => ({ it, i })).filter(({ it, i }) => (!inGroup || inGroup.includes(i)) && (!search || !needle || `${it.name} ${it.desc ?? ""}`.toLowerCase().includes(needle)));
   return (
     <Sec k="services" tone={index % 2 ? "alt" : "paper"} wide>
       <Head part="services" eyebrow={kindLabel(o, x)} title={x.t(o.title)} lede={o.lede ? x.t(o.lede) : undefined} />
@@ -683,7 +745,7 @@ function ShopInner({ c, x, o, index }: { c: SiteContent; x: AdvCtx; o: Off; inde
       )}
       <p className="csg-count" data-ui="" role="status" aria-live="polite">{q || active !== "all" ? x.ui(`Showing ${shown.length} of ${o.items.length}`, `${o.items.length} में से ${shown.length}`) : ""}</p>
       {shown.length > 0 ? (
-        <div className="csg" key={`${active}|${needle}`} data-three={shown.length % 4 !== 0 && shown.length % 3 === 0 ? "" : undefined}>
+        <div className="csg" key={active} data-three={shown.length % 4 !== 0 && shown.length % 3 === 0 ? "" : undefined}>
           {shown.map(({ it, i }, k) => {
             const pc = offPct(it);
             return (
@@ -727,7 +789,7 @@ function ShopInner({ c, x, o, index }: { c: SiteContent; x: AdvCtx; o: Off; inde
           </div>
         </div>
       )}
-      <More o={o} x={x} />
+      <More o={o} c={c} x={x} />
     </Sec>
   );
 }
@@ -778,7 +840,7 @@ function RateInner({ c, x, o, index }: { c: SiteContent; x: AdvCtx; o: Off; inde
         ))}
         {rows.length === 0 && <p className="crl-none" data-ui="" role="row">{x.ui("Nothing matches that. Ask us - we may have it.", "इससे मिलता कुछ नहीं मिला। हमसे पूछिए - शायद हमारे पास हो।")}</p>}
       </div>
-      <More o={o} x={x} />
+      <More o={o} c={c} x={x} />
     </Sec>
   );
 }
@@ -813,34 +875,40 @@ function StoreTile({ it, x, i, sizes, over = false }: { it: Offering; x: AdvCtx;
 const storeCols = (n: number) => (n <= 5 ? n : n % 3 === 0 ? 3 : 4);
 
 /** lookbook: tall portrait photographs in a row (a sideways shelf on a phone), the name and price in small capitals under each. */
-export function ServicesLookbook({ c, x }: VariantProps) {
+/** Under a tile with no own page: the item's ask (a tile with a page opens it, and the page has its own button). */
+function TileAsk({ it, c, x }: { it: Offering; c: SiteContent; x: AdvCtx }) {
+  if (it.slug && x.goto) return null;
+  return <div className="clb-ask"><Ask it={it} c={c} x={x} kind="link" /></div>;
+}
+
+export function ServicesLookbook({ c, x, index }: VariantProps) {
   const o = c.offerings && homeItems(c.offerings); if (!o) return null;
   return (
-    <Sec k="services" wide className="clb">
+    <Sec k="services" tone={index % 2 ? "alt" : "paper"} wide className="clb">
       {/* the owner's own small label and line (site.catalog): drawn only when set, so nothing stored = the heading alone, as before */}
       {o.kicker && <p className="kicker" data-slot="services.kicker" style={{ textAlign: "center" }}>{x.t(o.kicker)}</p>}
       <h2 className="st-h" data-slot="services.title">{x.t(o.title)}</h2>
       {o.lede && <p className="adv-lede" data-slot="services.lede" style={{ textAlign: "center", marginInline: "auto" }}>{x.t(o.lede)}</p>}
       <ul className="clb-row" data-n={storeCols(o.items.length)}>
-        {o.items.map((it, i) => <li key={i}><StoreTile it={it} x={x} i={i} sizes="(min-width: 1024px) 25vw, 72vw" /></li>)}
+        {o.items.map((it, i) => <li key={i}><StoreTile it={it} x={x} i={i} sizes="(min-width: 1024px) 25vw, 72vw" /><TileAsk it={it} c={c} x={x} /></li>)}
       </ul>
-      <More o={o} x={x} />
+      <More o={o} c={c} x={x} />
     </Sec>
   );
 }
 /** edit-tiles: large photographs with the name laid over the foot of each - the "shop by" tiles of a store's front page. */
-export function ServicesEditTiles({ c, x }: VariantProps) {
+export function ServicesEditTiles({ c, x, index }: VariantProps) {
   const o = c.offerings && homeItems(c.offerings); if (!o) return null;
   return (
-    <Sec k="services" wide className="cet">
+    <Sec k="services" tone={index % 2 ? "alt" : "paper"} wide className="cet">
       {/* the owner's own small label and line (site.catalog): drawn only when set, so nothing stored = the heading alone, as before */}
       {o.kicker && <p className="kicker" data-slot="services.kicker" style={{ textAlign: "center" }}>{x.t(o.kicker)}</p>}
       <h2 className="st-h" data-slot="services.title">{x.t(o.title)}</h2>
       {o.lede && <p className="adv-lede" data-slot="services.lede" style={{ textAlign: "center", marginInline: "auto" }}>{x.t(o.lede)}</p>}
       <ul className="cet-row" data-n={Math.min(o.items.length, 3)} data-c={o.items.length}>
-        {o.items.map((it, i) => <li key={i}><StoreTile it={it} x={x} i={i} sizes="(min-width: 1024px) 33vw, 50vw" over /></li>)}
+        {o.items.map((it, i) => <li key={i}><StoreTile it={it} x={x} i={i} sizes="(min-width: 1024px) 33vw, 50vw" over /><TileAsk it={it} c={c} x={x} /></li>)}
       </ul>
-      <More o={o} x={x} />
+      <More o={o} c={c} x={x} />
     </Sec>
   );
 }
@@ -854,9 +922,11 @@ export const CATALOG_STORE_CSS = `
 .clb-media .adv-photo{transition:transform .9s cubic-bezier(.2,.7,.2,1)}
 .clb-tile:hover .adv-photo{transform:scale(1.04)}
 .clb-media .cz-badge{position:absolute;top:10px;left:10px}
-.clb-name{font-size:12px;letter-spacing:.16em;text-transform:uppercase;font-weight:500;line-height:1.5}
-.clb-price{font-size:12.5px;letter-spacing:.06em;color:var(--muted)}
-.site:lang(hi) .clb-name{letter-spacing:0;font-size:14px}
+.clb-name{font-size:14px;letter-spacing:.08em;text-transform:uppercase;font-weight:500;line-height:1.45}
+.clb-price{font-size:14px;letter-spacing:.04em;color:var(--muted)}
+.clb-ask{display:flex;justify-content:center;margin-top:.35rem}
+.clb-ask .btn-link{min-height:44px;font-size:14px}
+.site${INDIC} .clb-name{letter-spacing:0;font-size:14px}
 @media (min-width:640px){.clb-row{grid-auto-columns:40%}}
 @media (min-width:1024px){.clb-row{grid-auto-flow:row;grid-auto-columns:auto;grid-template-columns:repeat(4,1fr);gap:34px 18px;overflow:visible}
 .clb-row[data-n="5"]{grid-template-columns:repeat(5,1fr)}.clb-row[data-n="3"]{grid-template-columns:repeat(3,1fr)}
@@ -864,9 +934,11 @@ export const CATALOG_STORE_CSS = `
 .cet-row{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
 .cet-row .clb-media{aspect-ratio:3/4;margin:0}
 .cet-label{position:absolute;inset:auto 0 0 0;display:grid;gap:.2rem;padding:3.2rem 1rem 1.15rem;background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.62));color:#fff;text-align:center}
-.cet-label b{font-size:12.5px;letter-spacing:.2em;text-transform:uppercase;font-weight:500;line-height:1.45}
-.cet-label small{font-size:12px;letter-spacing:.06em;opacity:.85}
-.site:lang(hi) .cet-label b{letter-spacing:0;font-size:15px}
+.cet-label b{font-size:14px;letter-spacing:.08em;text-transform:uppercase;font-weight:500;line-height:1.4}
+.cet-label small{font-size:14px;letter-spacing:.04em;opacity:.9}
+.site${INDIC} .cet-label b{letter-spacing:0;font-size:15px}
+/* an odd count on the two-column phone grid: the last tile takes the whole row (wider, so less tall), not a lonely half */
+@media (max-width:1023px){.cet-row>li:last-child:nth-child(odd){grid-column:1/-1}.cet-row>li:last-child:nth-child(odd) .clb-media{aspect-ratio:16/10}}
 @media (min-width:1024px){.cet-row{grid-template-columns:repeat(3,1fr);gap:16px}.cet-row[data-n="2"]{grid-template-columns:repeat(2,1fr)}.cet-row[data-n="1"]{grid-template-columns:1fr;max-width:520px;margin-inline:auto}/* four or eight tiles sit four across: three across left one tile alone on a row of its own */.cet-row[data-c="4"],.cet-row[data-c="8"]{grid-template-columns:repeat(4,1fr)}.cet-label b{font-size:14px}}
 `;
 
@@ -904,6 +976,8 @@ export const CATALOG_CSS = `
 .cfc-desc{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
 .cfc-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s3) var(--s4);margin-top:auto;padding-top:var(--s4);border-top:1px solid var(--line)}
 .cfc-foot .cz-now{font-family:var(--font-display);font-weight:var(--display-w);font-size:clamp(1.4rem,2.6vw,1.8rem)}
+/* a phone: a lower photo and two lines of words, or each card was about 500px tall */
+@media (max-width:559px){.cfc-media{aspect-ratio:16/10}.cfc-desc{-webkit-line-clamp:2}}
 @media (min-width:900px){
   .cfc{grid-template-columns:repeat(2,minmax(0,1fr))}
   .cfc-card[data-lead]{grid-column:1/-1}
@@ -932,6 +1006,11 @@ export const CATALOG_CSS = `
 .cpl-details{font-size:14px}
 .cpl-end{display:flex;flex-direction:column;align-items:flex-end;gap:var(--s2);text-align:right}
 .cpl-p{justify-content:flex-end;flex-direction:column;align-items:flex-end;gap:2px}
+.cpl-search{width:min(100%,320px);margin-top:var(--s4)}
+.cpl-none{padding:var(--s6) var(--s2);border-bottom:1px solid var(--line);color:var(--muted)}
+/* the worded ask on a row with no price: may wrap to two short lines, never pushes the name off a phone */
+.site[data-adv] .cpl-ask{max-width:10rem;white-space:normal;line-height:1.2;text-align:center;font-size:13px;padding-inline:var(--s3)}
+@media (min-width:640px){.site[data-adv] .cpl-ask{font-size:14px;max-width:13rem}}
 @media (min-width:640px){.cpl-row[data-thumbs]{grid-template-columns:72px minmax(0,1fr) auto}.cpl-thumb{width:72px;height:72px}.cpl-end{flex-direction:row;align-items:center;gap:var(--s4)}}
 @media (min-width:1000px){.cpl{grid-template-columns:minmax(0,4fr) minmax(0,8fr);align-items:start}.cpl-aside{position:sticky;top:96px}}
 
@@ -954,7 +1033,8 @@ export const CATALOG_CSS = `
 .cmg-tile[data-photo] .cz-off{background:rgb(255 255 255/.16);color:var(--hero-text)}
 .cmg-tile[data-photo] .cz-iconbtn{border-color:rgb(255 255 255/.4);color:var(--hero-text);background:rgb(0 0 0/.18)}
 .cmg-tile[data-photo] .btn-link{color:var(--hero-text)}
-.cmg-name{font-size:clamp(1.05rem,2.2vw,1.35rem)}
+.cmg-name{font-size:clamp(1.05rem,2.2vw,1.35rem);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.site:lang(hi) .cmg-name{padding-block:.05em}
 .cmg-tile[data-i="0"] .cmg-name{font-size:clamp(1.6rem,4.4vw,2.9rem);max-width:18ch}
 .cmg-desc{margin:0;max-width:46ch;font-size:.9375rem;line-height:1.55;color:var(--hero-muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .cmg-tile:not([data-photo]) .cmg-desc{color:var(--muted)}
@@ -969,10 +1049,14 @@ export const CATALOG_CSS = `
   .cmg-tile[data-cs="2"]{grid-column:span 2}.cmg-tile[data-cs="4"]{grid-column:span 4}
   .cmg-tile[data-rs="2"]{grid-row:span 2}
 }
-@media (max-width:1199px) and (min-width:900px){.cmg-details{display:none}}
+/* small tiles: the round ask is enough (Details crowded it), and no MRP / "% off" beside the price on a 160px phone tile */
+@media (max-width:1199px){.cmg-details{display:none}}
+@media (max-width:899px){.cmg-tile:not([data-i="0"]) .cz-mrp,.cmg-tile:not([data-i="0"]) .cz-off{display:none}}
 
 /* scroller */
-.csc-head{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--s4)}
+.csc-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:0 var(--s4)}
+/* a phone swipes the shelf; the arrows only took the heading's room */
+@media (max-width:639px){.csc-nav{display:none}}
 .csc-nav{display:flex;gap:var(--s2);margin-bottom:clamp(2rem,5vw,3.5rem)}
 .csc-nav[data-fit]{visibility:hidden}
 .csc-prev{transform:scaleX(-1)}
@@ -1081,12 +1165,17 @@ a.cix-link:focus-visible{outline-offset:-2px}
 .cix-end .cz-iconbtn{margin-left:auto}
 .cix-go{display:none}
 .cix-price .cz-off{display:none}
-.cix-row[data-photo] .cix-link{padding-right:calc(60px + var(--s4))}
-.cix-pic{position:absolute;right:0;top:var(--s5);width:60px;height:60px;border-radius:var(--r-pill);overflow:hidden;pointer-events:none}
+/* the 72px round thumbnail: always shown (no hover-only photo); on a phone it sits at the top right of the row */
+.cix-row[data-photo] .cix-link{padding-right:calc(72px + var(--s4))}
+.cix-pic{position:absolute;right:0;top:var(--s5);width:72px;height:72px;border-radius:var(--r-pill);overflow:hidden;pointer-events:none;background:var(--paper-2)}
 .cix-pic .adv-photo{position:absolute;inset:0}
+.cix-gap{display:none}
 @media (min-width:900px){
   .cix-row{grid-template-columns:minmax(0,1fr) auto;gap:var(--s5)}
+  .cix[data-thumbs] .cix-row{grid-template-columns:minmax(0,1fr) 72px auto}
   .cix-link,.cix-row[data-photo] .cix-link{grid-template-columns:4rem minmax(0,1fr);padding:clamp(1.4rem,2.6vw,2.2rem) 0}
+  .cix-pic{position:relative;right:auto;top:auto}
+  .cix-gap{display:block;background:none}
   .cix-end{flex-wrap:nowrap;padding:0 var(--s3) 0 0;gap:var(--s5)}
   .cix-end .cz-iconbtn{margin-left:0}
   .cix-end .cz-badge{order:0}
@@ -1094,11 +1183,8 @@ a.cix-link:focus-visible{outline-offset:-2px}
   .cix-price .cz-off{display:inline-flex}
   .cix-go{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--ink);color:var(--paper);transition:transform .35s cubic-bezier(.2,.7,.2,1)}
   .cix-row:hover .cix-go{transform:translateX(4px) rotate(-45deg)}
-  .cix-row:hover .cix-name{transform:translateX(10px)}
-  .cix-pic{right:30%;top:50%;width:clamp(120px,13vw,190px);height:auto;aspect-ratio:4/5;border-radius:var(--r-img);opacity:0;transform:translateY(-44%) rotate(-6deg) scale(.88);transition:opacity .35s,transform .5s cubic-bezier(.2,.7,.2,1);z-index:2;box-shadow:var(--e-1)}
-  .cix-row[data-photo]:hover .cix-pic{opacity:1;transform:translateY(-50%) rotate(-3deg) scale(1)}
+  .cix-row:has(a.cix-link):hover .cix-name{transform:translateX(10px)}
 }
-@media (hover:none) and (min-width:900px){.cix-pic{display:none}}
 
 /* listing-rows */
 .clr{display:grid;gap:clamp(2rem,5vw,3.5rem)}
@@ -1112,7 +1198,7 @@ a.cix-link:focus-visible{outline-offset:-2px}
 .clr-price .cz-now{font-family:var(--font-display);font-weight:var(--display-w);font-size:clamp(1.5rem,3vw,2rem)}
 .clr-row:not([data-photo]) .clr-card{padding:clamp(1.5rem,4vw,2.5rem);background:var(--accent-soft);border-radius:var(--r-tile)}
 @media (min-width:900px){
-  .clr-row[data-photo]{min-height:clamp(420px,52vw,640px);align-items:center}
+  .clr-row[data-photo]{min-height:clamp(300px,34vw,440px);align-items:center}
   .clr-media{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto}
   .clr-row[data-photo]>.clr-card{position:relative;z-index:2;width:min(31rem,46%);margin-left:clamp(1.5rem,6%,5rem);padding:clamp(1.75rem,3vw,2.75rem);background:var(--paper);border:1px solid var(--line);border-radius:var(--r-card);box-shadow:var(--e-1)}
   .clr-row[data-photo][data-flip]>.clr-card{margin-left:auto;margin-right:clamp(1.5rem,6%,5rem)}
@@ -1157,6 +1243,9 @@ a.cix-link:focus-visible{outline-offset:-2px}
 .csg-price .cz-now{font-size:1.1rem}
 .csg-acts{display:flex;align-items:center;gap:var(--s2);padding-top:var(--s2)}
 .csg-acts .csg-ask{flex:1;min-width:0;justify-content:center}
+/* the owner's own button words (up to 24 letters) wrap inside the button instead of running out of a phone card */
+.site[data-adv] .csg-ask{font-size:13px;white-space:normal;line-height:1.2;text-align:center;padding-inline:var(--s2)}
+@media (min-width:640px){.site[data-adv] .csg-ask{font-size:14px}}
 .csg-details{display:inline-flex}
 .csg-share{width:44px;height:44px}
 @media (max-width:520px){.csg-desc{display:none}.csg-acts .csg-details{display:none}}

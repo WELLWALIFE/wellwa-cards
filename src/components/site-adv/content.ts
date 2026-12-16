@@ -22,6 +22,10 @@ export type Offering = {
   /** Its slot number (site-slots.ts NUMBERS): 1 + its place among ALL the website's items (advancedItems order), the same
    *  number the catalogue and its own page give it — not its place in this list. */
   no: number;
+  /** The product's own button words (ProductItem.ctaLabel), when it has some; unset = the website's own ("Ask"). */
+  cta?: string;
+  /** The owner's category for the product (ProductItem.category): the shop's filter chips use it first. */
+  category?: string;
 };
 export type SiteContent = {
   /** The hero as one model (kicker, claim, line, trust, the two buttons, the photo) in the visitor's language. */
@@ -77,6 +81,8 @@ export function buildContent(card: Card, lang: string): SiteContent {
     badge: (p.badge ?? "").trim() || undefined,
     images: [...(p.images ?? []), ...(p.imageUrl ? [p.imageUrl] : [])].filter((u, i, a) => u && a.indexOf(u) === i),
     slug: slugOf.get(p), no: itemNo(p, p.name, "product", i),
+    ...((p.ctaLabel ?? "").trim() ? { cta: p.ctaLabel!.trim() } : {}),
+    ...((p.category ?? "").trim() ? { category: p.category!.trim() } : {}),
   });
   // A services block whose first item starts "1. " is the owner's steps ("how it works"), not an offering.
   const isSteps = (b: Extract<CardBlock, { kind: "services" }>) => /^\s*1[.)]\s/.test(b.items[0]?.name ?? "");
@@ -117,8 +123,10 @@ export function buildContent(card: Card, lang: string): SiteContent {
   const revItems = all("testimonials").flatMap((b) => b.items).filter((x) => (x.text ?? "").trim());
   // Placeholders (TestimonialItem.sample: the owner's preview only) are drawn in the reviews' place but are never a rating or a count.
   const realRev = revItems.filter((x) => !x.sample);
-  const avg = realRev.length ? realRev.reduce((s, x) => s + (Number(x.rating) || 0), 0) / realRev.length : 0;
-  const reviews = { items: [...(realRev.length ? realRev : revItems)].sort((a, b) => (b.rating - a.rating) || (b.text.length - a.text.length)).slice(0, 3), avg, total: realRev.length };
+  // The average and the count are over the rated reviews only: "5, 5 and one with no stars" is 5.0 from 2, not 3.3 from 3.
+  const rated = realRev.filter((x) => (Number(x.rating) || 0) >= 1);
+  const avg = rated.length ? rated.reduce((s, x) => s + Number(x.rating), 0) / rated.length : 0;
+  const reviews = { items: [...(realRev.length ? realRev : revItems)].sort((a, b) => (b.rating - a.rating) || (b.text.length - a.text.length)).slice(0, 3), avg, total: rated.length };
 
   const faq = all("faq").flatMap((b) => b.items).filter((x) => (x.q ?? "").trim() && (x.a ?? "").trim()).slice(0, 8);
 

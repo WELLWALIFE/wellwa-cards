@@ -33,6 +33,18 @@ function detect(): Env {
 }
 
 /** This page, opened by the app: `?view=site` (the website, not the card) and `install=1` (shows the install bar at once). */
+/** The words' colour on the band: dark on a light accent (a yellow, a pastel), white on a dark one. `var(--accent)` has its own pair. */
+function onColor(accent: string): string {
+  if (/var\(--accent\)/.test(accent)) return "var(--on-accent,#fff)";
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(accent.trim());
+  if (!m) return "#fff";
+  const h = m[1].length === 3 ? m[1].split("").map((c) => c + c).join("") : m[1];
+  const [r, g, b] = [0, 2, 4].map((i) => { const c = parseInt(h.slice(i, i + 2), 16) / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+  const L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  // the colour with more contrast: white gives 1.05/(L+.05), near-black (#111) about (L+.05)/.056
+  return 1.05 / (L + 0.05) >= (L + 0.05) / 0.056 ? "#fff" : "#111";
+}
+
 function pageUrl(install: boolean) {
   const u = new URL(window.location.href);
   u.searchParams.set("view", "site");
@@ -125,7 +137,7 @@ export function InstallSiteApp({ name, hi, accent, onTrack }: { name: string; hi
 
   return (
     <>
-      <div className="adv-app" style={{ ["--app-accent" as string]: accent }}>
+      <div className="adv-app" style={{ ["--app-accent" as string]: accent, ["--app-on" as string]: onColor(accent) }}>
         <div className="adv-app-in">
           <span className="adv-app-ic" aria-hidden="true"><Smartphone size={20} /></span>
           <span className="adv-app-txt">
@@ -140,7 +152,7 @@ export function InstallSiteApp({ name, hi, accent, onTrack }: { name: string; hi
 
       {/* Arrived from WhatsApp in Chrome: the install, right at hand. */}
       {arrived && !sheet && (
-        <div className="adv-app-bar" style={{ ["--app-accent" as string]: accent }} role="dialog" aria-label={T("Install the app", "App install करें")}>
+        <div className="adv-app-bar" style={{ ["--app-accent" as string]: accent, ["--app-on" as string]: onColor(accent) }} role="dialog" aria-label={T("Install the app", "App install करें")}>
           <span className="adv-app-txt"><b>{T(`Install the ${name} app`, `${name} का app install करें`)}</b><small>{T("One more tap.", "बस एक tap और।")}</small></span>
           {btn}
           <button type="button" onClick={() => setArrived(false)} className="adv-app-x" aria-label={T("Close", "बंद करें")}><X size={18} /></button>
@@ -186,21 +198,23 @@ export function InstallSiteApp({ name, hi, accent, onTrack }: { name: string; hi
 }
 
 export const INSTALL_APP_CSS = `
-.adv-app{padding:14px 20px 88px;background:var(--app-accent);color:#fff}
+.adv-app{padding:14px 20px 88px;background:var(--app-accent);color:var(--app-on,#fff)}
 /* The floating "Ask" button sits at the bottom corner: the band leaves room under it (phone) and beside it (computer), so Install app is never covered. */
 @media(min-width:768px){.adv-app{padding:14px 20px}.adv-app-in{padding-right:13rem}}
+/* The standard Premium shell has the phone's action bar (52px) at the bottom up to 1099px: the band ends just above it — room kept once, no blank of its own. */
+@media(max-width:1099px){.site[data-adv]:has(.nv-bar) .adv-app{padding-bottom:calc(52px + env(safe-area-inset-bottom) + 12px)}}
 .adv-app-in{max-width:1180px;margin:0 auto;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-.adv-app-ic{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:rgba(255,255,255,.18);flex:none}
+.adv-app-ic{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:color-mix(in srgb,var(--app-on,#fff) 18%,transparent);flex:none}
 .adv-app-txt{flex:1;min-width:180px;display:flex;flex-direction:column;gap:2px;line-height:1.3}
-.adv-app-txt b{font-size:15px;font-weight:700}.adv-app-txt small{font-size:12px;opacity:.9}
+.adv-app-txt b{font-size:15px;font-weight:700}.adv-app-txt small{font-size:13px;opacity:.92}
 .adv-app-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 16px;border-radius:999px;background:#fff;color:#111;font-weight:700;font-size:13px;border:0;cursor:pointer;text-decoration:none}
 .adv-app-btn:disabled{opacity:.8;cursor:default}
 .adv-app-btn{white-space:nowrap}
 .adv-app-bar .adv-app-txt{min-width:0}
 .adv-app-spin{animation:advAppSpin 1s linear infinite}
 @keyframes advAppSpin{to{transform:rotate(360deg)}}
-.adv-app-bar{position:fixed;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));z-index:79;display:flex;align-items:center;gap:10px;padding:12px 12px 12px 16px;border-radius:18px;background:var(--app-accent);color:#fff;box-shadow:0 12px 32px rgba(0,0,0,.25);max-width:520px;margin:0 auto}
-.adv-app-x{border:0;background:rgba(255,255,255,.18);color:#fff;border-radius:10px;padding:6px;cursor:pointer;flex:none}
+.adv-app-bar{position:fixed;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));z-index:79;display:flex;align-items:center;gap:10px;padding:12px 12px 12px 16px;border-radius:18px;background:var(--app-accent);color:var(--app-on,#fff);box-shadow:0 12px 32px rgba(0,0,0,.25);max-width:520px;margin:0 auto}
+.adv-app-x{display:grid;place-items:center;min-width:44px;min-height:44px;border:0;background:color-mix(in srgb,var(--app-on,#fff) 18%,transparent);color:inherit;border-radius:10px;padding:6px;cursor:pointer;flex:none}
 .adv-app-help{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center}
 @media(min-width:640px){.adv-app-help{align-items:center;padding:16px}}
 .adv-app-sheet{width:100%;max-width:440px;background:#fff;color:#111;border-radius:24px 24px 0 0;padding:20px 20px max(20px,env(safe-area-inset-bottom));font-size:14px;line-height:1.5}

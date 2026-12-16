@@ -16,7 +16,7 @@
 // band), courses → services, timings → the courses' own spec rows and the hours, join → process (`step.<n>.*`), place → gallery,
 // about, results → trust, reviews → proof, visit, faq, talk → cta. Courses are `item.<n>.*` with n the item's place among all the items.
 import { HomeDrafts } from "@/components/site-adv/draft-host";
-import { Fragment, type ReactNode, useState } from "react";
+import { Fragment, type ReactNode, useContext, useState } from "react";
 import type { Card } from "@/lib/types";
 import { partAttr } from "@/lib/design-parts";
 import { CAMPUS_SECTIONS, showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
@@ -24,7 +24,8 @@ import type { SiteContent } from "@/components/site-adv/content";
 import type { AdvCtxPlus, AdvPageEntry } from "@/components/site-adv/nav";
 import { MenuLinks } from "@/components/site-adv/nav";
 import type { AdvRoute } from "@/components/site-adv/pages";
-import { Photo } from "@/components/site-adv/shared";
+import { FootLine, HeadsCtx, Photo } from "@/components/site-adv/shared";
+import { itemButtonLabel } from "@/lib/site-catalog";
 import { Icon } from "@/components/site-icons";
 import { linkHref } from "@/components/link-icon";
 import { cleanPoints } from "@/lib/site-points";
@@ -125,7 +126,7 @@ function useCampus(p: Props) {
   const kinds = card.site?.photoKinds ?? {};
   const hero = cleanBannerPhoto(card, [c.hm.photo?.src, ...c.photos].filter((u) => !(u && kinds[u] === "poster")));
   const used = new Set<string>(hero ? [hero] : []);
-  const shown = courses.slice(0, 6);
+  const shown = courses.slice(0, c.offerings?.home ?? 6);
   const coursePic = new Map<string, string>();
   for (const it of shown) { const u = imgsOf(it).find((v) => !used.has(v)); if (u) { coursePic.set(it.slug, u); used.add(u); } }
   // A photo on some cards and none on others reads as a mistake: the courses carry photos only when at least half of them have one.
@@ -152,6 +153,23 @@ type S = ReturnType<typeof useCampus>;
 /** The enrolment button: a real booking (book-time.tsx). `what` books for one course. */
 const Book = ({ s, label, what, cls = "cp-btn cp-btn-sun", track }: { s: S; label: string; what?: string; cls?: string; track: string }) =>
   <BookTime username={s.card.username} x={s.x} service={what ? `${s.x.ui(...s.w.service)} — ${what}` : s.x.ui(...s.w.service)} label={label} className={cls} onOpen={() => s.x.track(track)} />;
+
+/** A section's heading: the owner's own small label / heading / line for that section (site.heads) first, else the design's. */
+function CpHead({ part, title, slot }: { part: "gallery" | "proof" | "faq" | "visit" | "process"; title: string; slot: string }) {
+  const own = useContext(HeadsCtx)?.[part];
+  return (<>
+    {own?.kicker && <p className="cp-eyebrow">{own.kicker}</p>}
+    <h2 className="cp-h2" data-slot={slot}>{own?.title || title}</h2>
+    {own?.line && <p className="cp-head-line">{own.line}</p>}
+  </>);
+}
+/** A course's Book button words: the owner's own (the item's, else the website's, site.catalog), else the design's; words that
+ *  name WhatsApp are not put on a booking button. */
+const bookWords = (s: S, it: AdvItem) => {
+  const own = (it.item.ctaLabel ?? "").trim();
+  const b = itemButtonLabel(s.card, own && !/whatsapp/i.test(own) ? own : undefined, "");
+  return b.own && !/whatsapp/i.test(b.text) ? s.x.t(b.text) : s.x.ui(...s.w.short);
+};
 
 /* ================= shell ================= */
 
@@ -188,7 +206,8 @@ function Footer({ s }: { s: S }) {
         <div>
           <p className="cp-ft-name" data-slot="header.name">{x.t(c.name)}</p>
           {c.visit?.address && <p className="cp-ft-line" data-slot="visit.address">{x.t(c.visit.address)}</p>}
-          {x.phone && <p className="cp-ft-line" data-slot="contact.phone">{phoneText(x.phone.value)}</p>}
+          <FootLine className="cp-ft-line" blurb="" />
+          {x.phone && <p className="cp-ft-line"><a className="cp-ft-tel" href={s.call} data-slot="contact.phone" onClick={() => x.track("cp-ft-call")}>{phoneText(x.phone.value)}</a></p>}
         </div>
         <nav className="cp-ft-nav">{x.pages.list.map((e) => <a key={e.slug} href={e.href} onClick={go(e.slug)}>{e.role === "home" ? x.ui("Home", "होम") : e.owner ? x.t(e.label) : e.label}</a>)}</nav>
       </div>
@@ -290,7 +309,7 @@ function Courses({ s, look }: { s: S; look?: string }) {
                   {specs.length > 0 && <dl className="cp-specs">{specs.map(({ r, k }) => <div key={k} data-slot={`item.${n}.${k + 1}.spec`}><dt>{TIME_LABEL.test(r.label) && <Icon name="clock" size={15} />}{x.t(r.label)}</dt><dd>{x.t(r.value)}</dd></div>)}</dl>}
                   {feats.length > 0 && <ul className="cp-feats">{feats.map(({ f, k }) => <li key={k} data-slot={`item.${n}.${k + 1}.feature`}><Icon name="check" size={15} strokeWidth={2.4} />{x.t(f)}</li>)}</ul>}
                   <div className="cp-course-btns" data-slot="cta.action">
-                    <Book s={s} label={x.ui(...w.short)} what={it.item.name} cls="cp-btn cp-btn-ink cp-btn-sm" track="cp-course-book" />
+                    <Book s={s} label={bookWords(s, it)} what={it.item.name} cls="cp-btn cp-btn-ink cp-btn-sm" track="cp-course-book" />
                     {x.wa && <a className="cp-round cp-round-wa" data-slot="contact.whatsapp" href={s.ask(it.item.name)} target="_blank" rel="noreferrer" aria-label={x.ui("Ask on WhatsApp", "WhatsApp पर पूछें")} onClick={() => x.track("cp-course-wa")}><Icon name="whatsapp" size={19} /></a>}
                   </div>
                 </div>
@@ -338,7 +357,7 @@ function Join({ s }: { s: S }) {
   return (
     <section data-sec="process" className="cp-sec cp-join">
       <div className="cp-wrap">
-        <h2 className="cp-h2" data-slot="process.title">{x.ui(...w.join)}</h2>
+        <CpHead part="process" slot="process.title" title={x.ui(...w.join)} />
         <ol className="cp-steps" data-n={Math.min(c.steps.length, 4)}>
           {c.steps.map((st, i) => <li key={i}><b className="cp-step-no" aria-hidden="true">{i + 1}</b><h3 data-slot={`step.${i + 1}.name`}>{x.t(st.name)}</h3>{st.desc && <p data-slot={`step.${i + 1}.text`}>{x.t(st.desc)}</p>}</li>)}
         </ol>
@@ -353,12 +372,14 @@ function Place({ s }: { s: S }) {
   const { x, shots, w } = s;
   if (shots.length < 3) return null;
   const urls = shots.map((g) => g.url);
-  // One wide photo and then pairs on a phone; on a computer the first stands tall beside two rows of two (five) or two (three).
-  const list = shots.slice(0, shots.length >= 5 ? 5 : 3);
+  // One wide photo and then pairs on a phone (four: a square of four); on a computer the first stands tall beside two rows of two
+  // (five), a column of three (four) or two (three). The owner's "at most 4" is kept as four.
+  const max = Math.min(shots.length, x.galleryMax ?? 5);
+  const list = shots.slice(0, max >= 5 ? 5 : max === 4 ? 4 : 3);
   return (
     <section data-sec="gallery" className="cp-sec">
       <div className="cp-wrap">
-        <h2 className="cp-h2" data-slot="gallery.title">{x.ui(...w.place)}</h2>
+        <CpHead part="gallery" slot="gallery.title" title={x.ui(...w.place)} />
         <div className="cp-place" data-n={list.length}>
           {list.map((g, i) => (
             <figure key={g.url} className="cp-place-pic">
@@ -407,12 +428,13 @@ function Results({ s }: { s: S }) {
 
 function Reviews({ s }: { s: S }) {
   const { c, x, w } = s;
+  const avgOff = useContext(HeadsCtx)?.proof?.avg === "off";
   const revs = c.reviews.items.filter((r) => !r.sample && (r.text ?? "").trim());
   if (revs.length < 2) return null;
   return (
     <section data-sec="proof" className="cp-sec cp-revs-sec">
       <div className="cp-wrap">
-        <h2 className="cp-h2" data-slot="proof.title">{c.reviews.total >= 3 ? x.ui(`${w.reviews[0]} · ${c.reviews.avg.toFixed(1)}★`, `${w.reviews[1]} · ${c.reviews.avg.toFixed(1)}★`) : x.ui(...w.reviews)}</h2>
+        <CpHead part="proof" slot="proof.title" title={c.reviews.total >= 3 && !avgOff ? x.ui(`${w.reviews[0]} · ${c.reviews.avg.toFixed(1)}★`, `${w.reviews[1]} · ${c.reviews.avg.toFixed(1)}★`) : x.ui(...w.reviews)} />
         <div className="cp-revs">{revs.slice(0, 3).map((r, i) => <figure key={i} className="cp-rev"><blockquote data-slot={`review.${i + 1}.text`}>{x.t(r.text)}</blockquote><figcaption data-slot={`review.${i + 1}.name`}>{r.name}</figcaption></figure>)}</div>
       </div>
     </section>
@@ -429,7 +451,7 @@ function Visit({ s, hours }: { s: S; hours: boolean }) {
       <div className="cp-wrap">
         <div className="cp-visit" data-hours={rows.length ? "" : undefined}>
           <div>
-            <h2 className="cp-h2" data-slot="visit.title">{x.ui(...w.visit)}</h2>
+            <CpHead part="visit" slot="visit.title" title={x.ui(...w.visit)} />
             {v?.address && <p className="cp-visit-line" data-slot="visit.address"><Icon name="pin" size={20} />{x.t(v.address)}</p>}
             <div className="cp-visit-btns">
               {s.map && <a className="cp-btn cp-btn-ink" data-slot="visit.map" href={s.map} target="_blank" rel="noreferrer" onClick={() => x.track("cp-visit-map")}><Icon name="directions" size={18} />{x.ui("Get directions", "रास्ता देखें")}</a>}
@@ -449,7 +471,7 @@ function Faq({ s }: { s: S }) {
   return (
     <section data-sec="faq" className="cp-sec">
       <div className="cp-wrap cp-narrow">
-        <h2 className="cp-h2" data-slot="faq.title">{x.ui(...w.faq)}</h2>
+        <CpHead part="faq" slot="faq.title" title={x.ui(...w.faq)} />
         <div className="cp-faq">{c.faq.slice(0, 6).map((f, i) => <details key={i}><summary data-slot={`faq.${i + 1}.q`}>{x.t(f.q)}</summary><p data-slot={`faq.${i + 1}.a`}>{x.t(f.a)}</p></details>)}</div>
       </div>
     </section>
@@ -458,12 +480,14 @@ function Faq({ s }: { s: S }) {
 
 function Talk({ s }: { s: S }) {
   const { c, x, w } = s;
+  const own = useContext(HeadsCtx)?.cta;
   return (
     <section data-sec="cta" className="cp-sec">
       <div className="cp-wrap">
         <div className="cp-talk">
-          <h2 data-slot="cta.title">{x.ui(...w.talk)}</h2>
-          <p data-slot="cta.lede">{x.wa || s.call ? x.ui(`Pick a time that suits you — ${c.name} will confirm it with you.`, `अपनी सुविधा का समय चुनिए — ${c.name} आपसे पक्का कर लेंगे।`) : x.ui("Pick a time that suits you.", "अपनी सुविधा का समय चुनिए।")}</p>
+          {own?.kicker && <p className="cp-talk-k">{own.kicker}</p>}
+          <h2 data-slot="cta.title">{own?.title || x.ui(...w.talk)}</h2>
+          <p data-slot="cta.lede">{own?.line || (x.wa || s.call ? x.ui(`Pick a time that suits you — ${c.name} will confirm it with you.`, `अपनी सुविधा का समय चुनिए — ${c.name} आपसे पक्का कर लेंगे।`) : x.ui("Pick a time that suits you.", "अपनी सुविधा का समय चुनिए।"))}</p>
           <div className="cp-talk-btns" data-slot="cta.action">
             <Book s={s} label={x.ui(...w.book)} cls="cp-btn cp-btn-ink" track="cp-talk-book" />
             {x.wa ? <a className="cp-btn cp-btn-line" data-slot="contact.whatsapp" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("cp-talk-wa")}><Icon name="whatsapp" size={18} />{x.ui("WhatsApp us", "WhatsApp करें")}</a>
@@ -575,6 +599,8 @@ export const CAMPUS_CSS = `
 .cp-h2{font-family:var(--font-display);font-weight:800;font-size:clamp(28px,4.6vw,44px);line-height:1.08;letter-spacing:-.015em;margin:0 0 26px}
 .cp-h2:lang(hi){letter-spacing:0;line-height:1.25}
 .cp-link{display:inline-flex;align-items:center;gap:6px;min-height:44px;font-weight:800;color:var(--ind);border-bottom:2px solid var(--sun)}
+.cp-head-line{margin:-14px 0 26px;max-width:60ch;font-size:17px;color:var(--mu)}
+.cp-visit .cp-head-line{margin:-6px 0 14px}
 .cp-eyebrow{display:inline-block;margin:0 0 10px;padding:4px 12px;border-radius:999px;background:var(--sun);color:var(--sun-ink);font-weight:800;font-size:15px}
 .cp-courses{display:grid;gap:18px}
 @media(min-width:700px){.cp-courses{grid-template-columns:1fr 1fr}}
@@ -624,7 +650,8 @@ export const CAMPUS_CSS = `
 .cp-place-pic:first-child button{aspect-ratio:16/9}
 .cp-place-pic img{width:100%;height:100%;object-fit:cover}
 .cp-place-pic figcaption{margin-top:8px;font-weight:700;font-size:15px}
-@media(min-width:900px){.cp-place[data-n="3"]{grid-template-columns:2fr 1fr}.cp-place[data-n="5"]{grid-template-columns:2fr 1fr 1fr}.cp-place .cp-place-pic:first-child{grid-column:auto;grid-row:span 2;display:flex;flex-direction:column}.cp-place .cp-place-pic:first-child button{aspect-ratio:auto;flex:1;min-height:320px}}
+@media(max-width:899px){.cp-place[data-n="4"] .cp-place-pic:first-child{grid-column:auto}.cp-place[data-n="4"] .cp-place-pic:first-child button{aspect-ratio:1}}
+@media(min-width:900px){.cp-place[data-n="3"],.cp-place[data-n="4"]{grid-template-columns:2fr 1fr}.cp-place[data-n="5"]{grid-template-columns:2fr 1fr 1fr}.cp-place .cp-place-pic:first-child{grid-column:auto;grid-row:span 2;display:flex;flex-direction:column}.cp-place[data-n="4"] .cp-place-pic:first-child{grid-row:span 3}.cp-place .cp-place-pic:first-child button{aspect-ratio:auto;flex:1;min-height:320px}}
 .cp-word{background:var(--ind);color:#fff}
 .cp-word-in{display:grid;gap:28px;align-items:center}
 @media(min-width:900px){.cp-word-in[data-pic]{grid-template-columns:4fr 7fr;gap:56px}}
@@ -664,18 +691,24 @@ export const CAMPUS_CSS = `
 .cp-talk h2{position:relative;font-family:var(--font-display);font-weight:800;font-size:clamp(30px,5vw,50px);line-height:1.06;letter-spacing:-.015em;margin:0}
 .cp-talk h2:lang(hi){line-height:1.25;letter-spacing:0}
 .cp-talk p{position:relative;margin:12px auto 0;max-width:46ch;font-weight:600}
+.cp-talk .cp-talk-k{margin:0 0 10px;font-size:15px;font-weight:800}
 .cp-talk-btns{position:relative;display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-top:24px}
 .cp-talk .cp-btn-line{color:var(--sun-ink)}
-.cp-ft{background:var(--ink);color:#e3e5f7;padding:44px 0 96px;margin-top:24px;border-top:8px solid var(--sun)}
+.cp-ft{background:var(--ink);color:#e3e5f7;padding:36px 0 24px;margin-top:24px;border-top:8px solid var(--sun)}
+@media(max-width:899px){.cp-ft{padding-bottom:84px}}
 .cp-ft-in{display:grid;gap:24px}
 @media(min-width:900px){.cp-ft-in{grid-template-columns:1fr 1fr}}
 .cp-ft-name{font-family:var(--font-display);font-weight:800;font-size:26px;margin:0 0 8px;color:#fff}
 .cp-ft-line{margin:4px 0;opacity:.85}
-.cp-ft-nav{display:flex;flex-wrap:wrap;gap:4px 20px}
-.cp-ft-nav a{padding:10px 0;opacity:.9}
+.cp-ft-tel{display:inline-flex;align-items:center;min-height:44px;font-weight:700;color:#fff}
+.cp-ft-nav{display:flex;flex-wrap:wrap;gap:0 18px;align-content:flex-start}
+.cp-ft-nav a{display:flex;align-items:center;min-height:44px;opacity:.9}
+@media(max-width:599px){.cp-ft-nav{display:grid;grid-template-columns:1fr 1fr}}
 .cp-ft-bottom{margin-top:28px;padding-top:18px;border-top:1px solid rgba(255,255,255,.14);font-size:14px;opacity:.75}
 .cp-float-at{position:fixed;right:16px;bottom:16px;z-index:45}
 .cp-float{display:inline-flex;align-items:center;gap:8px;min-height:52px;padding:0 20px 0 16px;border-radius:14px;border:0;background:var(--sun);color:var(--sun-ink);font-weight:800;font-size:16px;font-family:inherit;box-shadow:0 4px 0 #d9a21a,0 12px 28px rgba(18,20,90,.35)}
+/* Above the chat button (card-chat.tsx), which sits bottom right on a wide screen. */
+@media(min-width:1100px){.site:has(> .shadow-float) .cp-float-at{bottom:84px}}
 .cp-inner{padding:28px 0 40px}
 /* The owner's looks (lib/design-parts.ts): the banner "cover" / "type", the courses "rows" / "rail". No attribute = the first look. */
 .cp-hero[data-look=cover]{display:flex;align-items:flex-end;min-height:min(82vh,700px);background-image:none;background-color:var(--deep)}

@@ -143,7 +143,7 @@ export const VISIT_IDS = [
   // SLOT visit ids (append here)
 ] as const;
 export const CTA_IDS = [
-  "band",          // the closing ink band with the one primary button
+  "band",          // the closing band (on paper) with the one primary button
   "wide-band",     // a full-bleed accent field, a very large line, the ways to reach in ruled rows
   "floating-card", // an accent card straddling the page and the footer, a photo beside the words
   "split-qr",      // words and buttons on one side, the site's QR on a card on the other
@@ -178,6 +178,57 @@ export type FooterVariantId = (typeof FOOTER_IDS)[number];
 export const VARIANT_IDS: { [K in SectionKey]: readonly string[] } = {
   hero: HERO_IDS, trust: TRUST_IDS, about: ABOUT_IDS, services: SERVICES_IDS, gallery: GALLERY_IDS,
   proof: PROOF_IDS, process: PROCESS_IDS, faq: FAQ_IDS, visit: VISIT_IDS, cta: CTA_IDS, footer: FOOTER_IDS,
+};
+
+/* ================= retired designs (16 Dec 2026) ================= */
+// A retired id stays in its list above forever (live sites store it, validateSpec keeps it), but it is DRAWN as the design
+// named here, and it is never offered again: not in the editor's picker, the random pools, the trade moods or the AI's lists.
+// "video-first" is retired only when the site has no video clip (it then draws as editorial-marquee).
+export const DRAWN_AS: { [K in SectionKey]?: Record<string, string> } = {
+  hero: { "kinetic-type": "editorial-marquee", "pinned-story": "full-bleed", "parallax-collage": "mosaic", "video-first": "editorial-marquee" },
+  services: { "category-tabs": "shop-grid", "rate-list": "price-list" },
+  gallery: { "pinned-reel": "filmstrip", bento: "mosaic" },
+  proof: { "clients-strip": "testimonial-carousel" },
+  process: { "step-accordion": "numbered-list" },
+  about: { "owner-card": "founder-letter" },
+  faq: { "numbered-accordion": "accordion" },
+  visit: { "address-poster": "hours-timeline" },
+  footer: { columns: "mega", atelier: "big-wordmark" },
+};
+/** The id a stored id is DRAWN as: a retired id gives its stand-in, any other id itself. The hero "video-first" keeps its own
+ *  look unless `hasClip` is false (no video to show). */
+export function drawnAs(key: string, id: string, hasClip?: boolean): string {
+  if (key === "hero" && id === "video-first" && hasClip !== false) return id;
+  return (DRAWN_AS as Record<string, Record<string, string> | undefined>)[key]?.[id] ?? id;
+}
+/** True for an id that is never offered any more (video-first stays offered: it is retired only on a site with no clip). */
+export function isRetired(key: string, id: string): boolean {
+  if (key === "hero" && id === "video-first") return false;
+  return !!(DRAWN_AS as Record<string, Record<string, string> | undefined>)[key]?.[id];
+}
+/** The ids the editor's design picker offers for a section: its list without the retired ones, in the same order. */
+export function pickable(key: SectionKey): string[] {
+  return VARIANT_IDS[key].filter((id) => !isRetired(key, id));
+}
+/** A new design with every retired id swapped for the one it is drawn as (the AI may still name one). video-first stays. */
+export function unretired<T extends { hero: string; sections: object }>(spec: T): T {
+  const sections: Record<string, string> = {};
+  for (const [k, v] of Object.entries(spec.sections as Record<string, string | undefined>)) if (typeof v === "string") sections[k] = isRetired(k, v) ? drawnAs(k, v) : v;
+  return { ...spec, hero: isRetired("hero", spec.hero) ? drawnAs("hero", spec.hero) : spec.hero, sections } as T;
+}
+/** The strong designs a new site's random fill draws from, per section (review, 16 Dec 2026). Never a retired id. */
+export const STRONG_IDS: { [K in SectionKey]: readonly string[] } = {
+  hero: ["split-frame", "full-bleed", "glass-card", "diagonal", "centered-minimal", "mosaic", "stacked-poster"],
+  trust: ["icon-row", "ticker", "strip"],
+  about: ["photo-collage", "banner-columns", "story-columns", "founder-letter", "overlap-card"],
+  services: ["grid", "price-list", "feature-cards", "shop-grid", "menu-leaders"],
+  gallery: ["lightbox-grid", "mosaic", "filmstrip", "masonry"],
+  proof: ["cards", "testimonial-carousel", "review-wall"],
+  process: ["numbered-list", "timeline-h", "steps"],
+  faq: ["accordion", "searchable"],
+  visit: ["split", "map-hours", "hours-timeline"],
+  cta: ["band", "floating-card", "sticky-ribbon"],
+  footer: ["mega", "minimal", "link-grid", "hotline"],
 };
 /** Variant per section (the hero's is `spec.hero`, so it is not repeated here). */
 export type SectionVariants = {
@@ -437,7 +488,7 @@ export const SAFE_SPEC: AdvancedSpec = {
   v: 1, seed: "safe", archetype: "editorial",
   palette: { key: "brand", tone: "light" },
   fonts: { heading: "Newsreader", body: "Inter" },
-  shape: "soft", density: "airy", hero: HERO_IDS[0], order: [...DEFAULT_ORDER], sections: {}, motion: "subtle", notes: "",
+  shape: "soft", density: "compact", hero: HERO_IDS[0], order: [...DEFAULT_ORDER], sections: {}, motion: "subtle", notes: "",
 };
 
 /** Any input -> a spec the renderer can draw. Never throws, never returns an unknown id, a missing section or a family that is
@@ -514,8 +565,8 @@ export const SHAPE_VARS: Record<Shape, string> = {
 };
 /** Vertical rhythm by density. */
 export const DENSITY_VARS: Record<Density, string> = {
-  airy: "--section-pad:clamp(4.5rem,10vw,8.5rem);--gap:clamp(1.5rem,3vw,2.5rem)",
-  compact: "--section-pad:clamp(2.75rem,6vw,4.75rem);--gap:clamp(1rem,2vw,1.5rem)",
+  airy: "--section-pad:clamp(3.5rem,7vw,6rem);--gap:clamp(1.5rem,3vw,2.5rem)",
+  compact: "--section-pad:clamp(2.25rem,5vw,3.75rem);--gap:clamp(1rem,2vw,1.5rem)",
 };
 
 /** The palette a spec means: a named one, or the "brand" palette built from the spec's colour, else the card's. Its `mid` is the

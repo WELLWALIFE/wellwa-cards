@@ -16,7 +16,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Icon } from "@/components/site-icons";
 import { Stamp, Parallax } from "@/components/site-adv/motion";
+import { linkHref } from "@/components/link-icon";
 import { Btn, Eyebrow, H2, Photo, Sec, StoryMore, aboutPhotos, type AdvCtx, type SiteContent, type VariantProps } from "@/components/site-adv/shared";
+import { AboutPhotoCollage } from "@/components/site-adv/about";
 
 /* ================= helpers ================= */
 
@@ -69,9 +71,17 @@ function sinceOf(c: SiteContent, x: AdvCtx): string | null {
   return null;
 }
 
-/** Pictures for a variant that wants several: the About photo, then the page's others, the hero's own picture last. */
+/** Pictures for a variant that wants several: the About photo, then the page's others. The hero's own picture only when there is no
+ *  other, so the About does not repeat the banner just above it. */
 function storyPics(c: SiteContent, x: AdvCtx, max: number): string[] {
-  return aboutPhotos(c, x.card.coverUrl, max);
+  const own = aboutPhotos(c, undefined, max);
+  return own.length ? own : aboutPhotos(c, x.card.coverUrl, max);
+}
+
+/** The fixed small line for a design that already prints the block's title as its heading; none when the title says the same. */
+function storyKick(s: Story, x: AdvCtx): string {
+  const k = x.ui("Our story", "हमारी कहानी");
+  return s.title.trim().toLowerCase() === k.toLowerCase() ? "" : k;
 }
 
 /** The person behind the business, from the card: a name only when the card names someone other than the business. */
@@ -82,7 +92,9 @@ function ownerOf(c: SiteContent, x: AdvCtx) {
   const name = isPerson ? person : c.name;
   const role = isPerson ? x.t((card.jobTitle ?? "").trim()) || c.name : c.trade;
   const first = Array.from(name.split(/\s+/).filter((w) => !/^(dr|mr|mrs|ms|shri|smt)\.?$/i.test(w))[0] ?? name).join("");
-  return { isPerson, name, role, first, avatar: card.avatarUrl || undefined };
+  // a square picture is a logo, not a face: it is not cropped into the portrait arch
+  const avatar = card.avatarUrl && card.avatarShape !== "square" ? card.avatarUrl : undefined;
+  return { isPerson, name, role, first, avatar };
 }
 
 /** A photo that opens the lightbox: a real button, so the keyboard reaches it. */
@@ -112,10 +124,12 @@ export function Seen({ className = "", children }: { className?: string; childre
   return <div ref={ref} className={className}>{children}</div>;
 }
 
-/** The text with its last `n` words set in the accent (italic where the script has one); short lines are left plain. */
-function Emph({ text, n = 3 }: { text: string; n?: number }) {
+/** The text with its last `n` words set in the accent (italic where the script has one); short lines are left plain. A Hindi line
+ *  ends on its verb ("काम करते हैं।"), so there the `n` words before the last two are coloured. */
+function Emph({ text, n = 3, hi = false }: { text: string; n?: number; hi?: boolean }) {
   const w = text.trim().split(/\s+/);
   if (w.length < 7) return <>{text}</>;
+  if (hi && w.length >= n + 4) { const k = w.length - 2; return <>{w.slice(0, k - n).join(" ")} <em>{w.slice(k - n, k).join(" ")}</em> {w.slice(k).join(" ")}</>; }
   return <>{w.slice(0, -n).join(" ")} <em>{w.slice(-n).join(" ")}</em></>;
 }
 /** The size tier of a statement by its length: a one-line claim can be set far larger than a two-sentence one. */
@@ -143,12 +157,14 @@ export function AboutStoryColumns({ c, x, index }: VariantProps) {
   const photo = s.image || storyPics(c, x, 1)[0];
   const long = s.rest.join(" ").length > 520;
   const ss = storySlots(s);
+  // no story after the opening line and no "good to know": one column, not a heading beside an empty half
+  const solo = !s.rest.length && !c.highlights.length;
   return (
     <Sec k="about" tone={index % 2 ? "alt" : "paper"} wide>
-      <Seen className="aba">
+      <Seen className={`aba ${solo ? "aba-solo" : ""}`}>
         <div className="aba-lead">
           <Eyebrow className="abx-rv" slot={ss.eyebrow}>{s.eyebrow}</Eyebrow>
-          <h2 className="adv-h2 aba-statement abx-rv" data-t={tier(s.statement)} style={css({ "--i": 1 })} data-slot={ss.statement}><Emph text={s.statement} /></h2>
+          <h2 className="adv-h2 aba-statement abx-rv" data-t={tier(s.statement)} style={css({ "--i": 1 })} data-slot={ss.statement}><Emph text={s.statement} hi={x.hi} /></h2>
           <hr className="adv-rule abx-rv" style={css({ "--i": 2 })} />
           {photo && (
             <figure className="aba-inset abx-rv" style={css({ "--i": 3 })}>
@@ -157,10 +173,12 @@ export function AboutStoryColumns({ c, x, index }: VariantProps) {
             </figure>
           )}
         </div>
-        <div className={`aba-body adv-body abx-rv ${long ? "aba-cols" : ""}`} style={css({ "--i": 2 })} data-slot="about.text">
-          {s.rest.map((p, i) => <p key={i}>{p}</p>)}
-          <Chips items={c.highlights} x={x} className="aba-chips" />
-        </div>
+        {!solo && (
+          <div className={`aba-body adv-body abx-rv ${long ? "aba-cols" : ""}`} style={css({ "--i": 2 })} data-slot="about.text">
+            {s.rest.map((p, i) => <p key={i}>{p}</p>)}
+            <Chips items={c.highlights} x={x} className="aba-chips" />
+          </div>
+        )}
       </Seen>
     </Sec>
   );
@@ -187,10 +205,11 @@ export function AboutOverlapCard({ c, x, index }: VariantProps) {
           </div>
         )}
         <div className="abo-card abx-rv" style={css({ "--i": 2 })}>
-          <Eyebrow slot={ss.eyebrow}>{s.eyebrow}</Eyebrow>
-          <H2 className="abo-title mt-3" slot="about.title">{s.title}</H2>
+          {/* the title is the heading: the small line over it is the fixed "Our story", not the title a second time */}
+          <Eyebrow slot="about.kicker">{storyKick(s, x)}</Eyebrow>
+          <H2 className={`abo-title ${storyKick(s, x) ? "mt-3" : ""}`} slot="about.title">{s.title}</H2>
           {lead && <p className="abo-lead" data-t={tier(lead)} data-slot={ss.statement}>{lead}</p>}
-          <StoryMore paras={body.slice(0, 4)} x={x} className="abo-text" slot="about.text" />
+          <StoryMore paras={body} x={x} className="abo-text" slot="about.text" />
           <Chips items={c.highlights} x={x} className="abo-chips" />
         </div>
       </Seen>
@@ -200,8 +219,11 @@ export function AboutOverlapCard({ c, x, index }: VariantProps) {
 
 /* ================= manifesto ================= */
 
-export function AboutManifesto({ c, x, index }: VariantProps) {
+export function AboutManifesto(props: VariantProps) {
+  const { c, x, index } = props;
   const s = readStory(c, x); if (!s) return null;
+  // No real opening sentence (a story written without full stops): the poster line would be the bare title, "About us" at 7rem.
+  if (s.statement === s.title) return <AboutPhotoCollage {...props} />;
   const pics = storyPics(c, x, 2);
   const [p1, p2] = pics;
   const ss = storySlots(s);
@@ -212,7 +234,7 @@ export function AboutManifesto({ c, x, index }: VariantProps) {
           <Eyebrow slot={ss.eyebrow}>{s.eyebrow}</Eyebrow>
           <SinceStamp c={c} x={x} className="abf-stamp" tone="ink" />
         </div>
-        <p className="abf-statement abx-rv" data-t={tier(s.statement)} style={css({ "--i": 1 })} data-slot={ss.statement}>{s.statement !== s.title && <span className="abf-qm" aria-hidden="true">&ldquo;</span>}<Emph text={s.statement} n={4} /></p>
+        <p className="abf-statement abx-rv" data-t={tier(s.statement)} style={css({ "--i": 1 })} data-slot={ss.statement}><span className="abf-qm" aria-hidden="true">&ldquo;</span><Emph text={s.statement} n={4} hi={x.hi} /></p>
         <div className={`abf-grid ${p1 ? "" : "abf-solo"}`}>
           {p1 && <figure className="abf-p1 abx-rv" style={css({ "--i": 1 })}><Parallax className="abm-par" depth={5} range="cover"><Photo src={p1} alt="" sizes="(min-width: 900px) 34vw, 80vw" slot="about.0.photo" /></Parallax><button type="button" className="abf-hit" onClick={() => x.zoom(pics, 0, c.name)} aria-label={x.ui("View photo larger", "फ़ोटो बड़ी करके देखें")} /></figure>}
           <div className="abf-text abx-rv" style={css({ "--i": 2 })}>
@@ -233,7 +255,8 @@ type Chapter = { n: number; lead: string; body: string };
  *  opens with its first sentence in the display face (when it is short enough to read as a line). Nothing is written here. */
 function chaptersOf(paras: string[]): Chapter[] {
   let groups: string[][];
-  if (paras.length >= 3) groups = paras.slice(0, 5).map((p) => sentencesOf(p));
+  // more than five paragraphs: the later ones join the fifth chapter, so no words are dropped
+  if (paras.length >= 3) groups = (paras.length > 5 ? [...paras.slice(0, 4), paras.slice(4).join(" ")] : paras).map((p) => sentencesOf(p));
   else {
     const all = paras.flatMap(sentencesOf);
     const k = all.length >= 8 ? 4 : all.length >= 5 ? 3 : all.length >= 3 ? 2 : 1;
@@ -247,7 +270,8 @@ function chaptersOf(paras: string[]): Chapter[] {
   });
 }
 
-export function AboutChapters({ c, x, index }: VariantProps) {
+export function AboutChapters(props: VariantProps) {
+  const { c, x, index } = props;
   const s = readStory(c, x);
   const ref = useRef<HTMLOListElement>(null);
   const [cur, setCur] = useState(0);
@@ -264,28 +288,29 @@ export function AboutChapters({ c, x, index }: VariantProps) {
   }, [n]);
   if (!s || !n) return null;
   const pics = storyPics(c, x, n);
-  const pic = (i: number) => pics[Math.min(i, pics.length - 1)];
+  // A lone "01" (a one- or two-sentence story) or one photo for every chapter is no chapter story: the photo story tells it instead.
+  if (n < 2 || pics.length < 2) return <AboutPhotoCollage {...props} />;
   return (
     <Sec k="about" tone={index % 2 ? "alt" : "paper"} wide>
-      <Seen className={`abch ${pics.length ? "" : "abch-bare"}`}>
-        {pics.length > 0 && (
-          <div className="abch-stage" aria-hidden="true">
-            <div className="abch-frame">
-              {pics.map((u, i) => <div key={u} className="abch-img" data-on={i === Math.min(cur, pics.length - 1) ? "" : undefined}><Photo src={u} alt="" sizes="(min-width: 900px) 38vw, 0px" slot={`about.${i + 1}.photo`} /></div>)}
-              <span className="abch-count">{pad2(cur + 1)} <i>/ {pad2(n)}</i></span>
-            </div>
-            <SinceStamp c={c} x={x} className="abch-stamp" />
+      <Seen className="abch">
+        <div className="abch-stage" aria-hidden="true">
+          <div className="abch-frame">
+            {pics.map((u, i) => <div key={u} className="abch-img" data-on={i === Math.min(cur, pics.length - 1) ? "" : undefined}><Photo src={u} alt="" sizes="(min-width: 900px) 38vw, 0px" slot={`about.${i + 1}.photo`} /></div>)}
+            <span className="abch-count">{pad2(cur + 1)} <i>/ {pad2(n)}</i></span>
           </div>
-        )}
+          <SinceStamp c={c} x={x} className="abch-stamp" />
+        </div>
         <div className="abch-main">
           <div className="abch-head abx-rv">
-            <Eyebrow slot={storySlots(s).eyebrow}>{s.eyebrow}</Eyebrow>
-            <H2 className="mt-3 abch-title" slot="about.title">{s.title}</H2>
+            {/* the title is the heading: the small line over it is the fixed "Our story", not the title a second time */}
+            <Eyebrow slot="about.kicker">{storyKick(s, x)}</Eyebrow>
+            <H2 className={`abch-title ${storyKick(s, x) ? "mt-3" : ""}`} slot="about.title">{s.title}</H2>
           </div>
           <ol ref={ref} className="abch-list">
             {chapters.map((ch, i) => (
               <li key={i} data-ch={i} data-on={i === cur ? "" : undefined} className="abch-item">
-                {pics.length > 0 && <div className="abch-pic"><Photo src={pic(i)} alt="" sizes="(max-width: 899px) 92vw, 0px" slot={`about.${Math.min(i, pics.length - 1) + 1}.photo`} /></div>}
+                {/* on a phone each chapter shows its own photo; one photo is never repeated down the page */}
+                {i < pics.length && <div className="abch-pic"><Photo src={pics[i]} alt="" sizes="(max-width: 899px) 92vw, 0px" slot={`about.${i + 1}.photo`} /></div>}
                 <span className="abch-no" aria-hidden="true">{pad2(ch.n)}</span>
                 {ch.lead && <p className="abch-lead" data-t={tier(ch.lead)} data-slot="about.text">{ch.lead}</p>}
                 {ch.body && <p className="adv-body abch-body" data-slot="about.text">{ch.body}</p>}
@@ -304,25 +329,41 @@ export function AboutChapters({ c, x, index }: VariantProps) {
 export function AboutFounderLetter({ c, x, index }: VariantProps) {
   const s = readStory(c, x); if (!s) return null;
   const o = ownerOf(c, x);
+  // The name plate goes only on a real portrait. With none, the arch holds the story's own photo with no name on it: a counter or a
+  // product is never labelled as the owner.
   const portrait = o.avatar || s.image || storyPics(c, x, 1)[0];
   const contact = x.wa ? x.waHref(x.hi ? `नमस्ते ${o.first}, ` : `Hi ${o.first}, `) : "";
+  const city = c.city ? x.t(c.city) : "";
   return (
     <Sec k="about" tone={index % 2 ? "alt" : "paper"} wide>
       <Seen className={`abl ${portrait ? "" : "abl-bare"}`}>
         {portrait && (
           <figure className="abl-who abx-rv">
             <div className="abl-pic"><Zoom src={portrait} list={[portrait]} x={x} name={o.name} sizes="(min-width: 900px) 30vw, 70vw" slot={o.avatar ? "owner.photo" : "about.photo"} /></div>
-            <figcaption className="abl-plate"><b data-slot={o.isPerson ? "owner.name" : "header.name"}>{x.t(o.name)}</b><span data-slot="owner.role">{o.role}</span></figcaption>
+            {o.avatar && (
+              <figcaption className="abl-plate">
+                <b data-slot={o.isPerson ? "owner.name" : "header.name"}>{x.t(o.name)}</b>
+                {o.role && o.role !== o.name && <span data-slot="owner.role">{o.role}</span>}
+                {city && <span className="abl-city"><Icon name="pin" size={13} />{city}</span>}
+              </figcaption>
+            )}
             <SinceStamp c={c} x={x} className="abl-stamp" tone="paper" />
           </figure>
         )}
         <article className="abl-letter abx-rv" style={css({ "--i": 2 })}>
           <Eyebrow slot="about.kicker">{o.isPerson ? x.ui(`A note from ${o.first}`, `${o.first} की ओर से`) : x.ui("A note from us", "हमारी ओर से")}</Eyebrow>
-          <p className="abl-lead" data-t={tier(s.statement)} data-slot={storySlots(s).statement}><Emph text={s.statement} n={3} /></p>
-          <StoryMore paras={s.rest.slice(0, 4)} x={x} className="abl-text" limit={700} slot="about.text" />
+          <p className="abl-lead" data-t={tier(s.statement)} data-slot={storySlots(s).statement}><Emph text={s.statement} n={3} hi={x.hi} /></p>
+          <StoryMore paras={s.rest} x={x} className="abl-text" limit={700} slot="about.text" />
           <p className="abl-sign" aria-label={x.ui(`Signed, ${o.name}`, `${o.name}`)}><span aria-hidden="true" data-slot={o.isPerson ? "owner.name" : "header.name"}>&mdash; {o.isPerson ? o.first : x.t(c.name)}</span></p>
+          {/* no plate to carry it: the city stands under the signature */}
+          {!o.avatar && city && <p className="abl-where"><Icon name="pin" size={13} />{city}</p>}
           <div className="abl-foot">
-            {contact && <Btn href={contact} external onClick={() => x.track("about-owner")} slot="contact.whatsapp"><Icon name="whatsapp" /> {o.isPerson ? x.ui(`Message ${o.first}`, `${o.first} को मैसेज करें`) : x.ui("Message us", "हमें मैसेज करें")}</Btn>}
+            {(contact || x.phone) && (
+              <div className="adv-btn-row abl-btns">
+                {contact && <Btn href={contact} external data-kind="whatsapp" onClick={() => x.track("about-owner")} slot="contact.whatsapp"><Icon name="whatsapp" /> {o.isPerson ? x.ui(`Message ${o.first}`, `${o.first} को मैसेज करें`) : x.ui("Message us", "हमें मैसेज करें")}</Btn>}
+                {x.phone && <Btn kind={contact ? "link" : "primary"} href={linkHref(x.phone.type, x.phone.value)} onClick={() => x.track("about-call")} slot="contact.phone">{!contact && <Icon name="phone" />}{x.ui("Call", "कॉल करें")}{contact && <Icon name="arrow-right" />}</Btn>}
+              </div>
+            )}
             <Chips items={c.highlights.slice(0, 3)} x={x} />
           </div>
         </article>
@@ -351,9 +392,10 @@ export function AboutBannerColumns({ c, x, index }: VariantProps) {
         <div className={`abb-panel abx-rv ${list.length ? "" : "abb-nolist"}`} style={css({ "--i": 2 })}>
           <div className="abb-title">
             <Eyebrow slot={ss.eyebrow}>{s.eyebrow}</Eyebrow>
-            <h2 className="adv-h2 mt-3 abb-h" data-t={tier(s.statement)} data-slot={ss.statement}><Emph text={s.statement} /></h2>
+            <h2 className="adv-h2 mt-3 abb-h" data-t={tier(s.statement)} data-slot={ss.statement}><Emph text={s.statement} hi={x.hi} /></h2>
           </div>
-          <div className="adv-body abb-text" data-slot="about.text">{s.rest.map((p, i) => <p key={i}>{p}</p>)}</div>
+          {/* a long story folds behind "Read more" instead of running on down a narrow column */}
+          <div className="abb-copy"><StoryMore paras={s.rest} x={x} className="abb-text" limit={620} slot="about.text" /></div>
           {list.length > 0 && (
             <ol className="abb-list" aria-label={x.ui("Good to know", "जानने लायक बातें")}>
               {list.map((h, i) => <li key={i} data-slot={`about.${i + 1}.point`}><span aria-hidden="true">{pad2(i + 1)}</span>{x.t(h)}</li>)}
@@ -400,6 +442,7 @@ export const ABOUTS_CSS = `
 .site:lang(en) .aba-body>p:first-child::first-letter{float:left;font-family:var(--font-display);font-size:4.4em;line-height:.78;padding:.07em .12em 0 0;color:var(--accent)}
 @media (min-width:900px){.aba{grid-template-columns:minmax(0,6fr) minmax(0,5fr);align-items:start}.aba-cols{column-count:1}.aba-body{padding-top:clamp(1rem,4vw,3rem)}.aba-stamp{right:-26%;bottom:-6%;--st:104px}}
 @media (min-width:1180px){.aba-cols{column-count:2}.aba{grid-template-columns:minmax(0,5fr) minmax(0,6fr)}}
+@media (min-width:900px){.aba.aba-solo{grid-template-columns:1fr;max-width:52rem}.aba-solo .aba-stamp{right:var(--s3);bottom:var(--s3)}}
 
 /* ---- overlap-card ---- */
 .abo{display:grid;position:relative}
@@ -418,7 +461,7 @@ export const ABOUTS_CSS = `
 @media (min-width:900px){
 .abo{grid-template-columns:repeat(12,minmax(0,1fr));align-items:center}
 .abo-media{grid-column:1 / span 8;grid-row:1;height:100%}
-.abo-photo{aspect-ratio:auto;min-height:600px;height:100%}
+.abo-photo{aspect-ratio:auto;min-height:clamp(380px,34vw,520px);height:100%}
 .abo-mini{display:block;left:var(--s5);bottom:var(--s5);width:24%}
 .abo-card{grid-column:7 / span 6;grid-row:1;margin:0;max-height:none}
 .abo-bare .abo-card{grid-column:2 / span 9}
@@ -434,7 +477,8 @@ export const ABOUTS_CSS = `
 .abf-qm{display:block;height:.46em;font-size:1.3em;line-height:1;color:var(--accent);opacity:.9}
 .abf-grid{display:grid;gap:var(--s6);align-items:start}
 .abf-p1,.abf-p2{position:relative;margin:0;overflow:hidden;border-radius:var(--r-tile);background:var(--paper-2)}
-.abf-p1{aspect-ratio:4/5}.abf-p2{aspect-ratio:1;width:62%;margin-left:auto}
+/* a phone: one wide photo, not a tall one plus a square under the story */
+.abf-p1{aspect-ratio:16/10}.abf-p2{display:none}
 .abf-hit,.abb-hit{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;background:none;cursor:zoom-in}
 .abf-text{display:grid;gap:var(--s5);align-content:start}
 .abf-two{column-gap:clamp(1.5rem,3vw,3rem)}.abf-cols p{orphans:3;widows:3}
@@ -442,7 +486,7 @@ export const ABOUTS_CSS = `
 @media (min-width:900px){
 .abf-grid{grid-template-columns:minmax(0,4fr) minmax(0,5fr) minmax(0,3fr);gap:clamp(1.5rem,3vw,3rem)}
 .abf-solo{grid-template-columns:minmax(0,1fr)}.abf-solo .abf-text{max-width:60rem}
-.abf-p1{aspect-ratio:3/4}.abf-p2{width:100%;aspect-ratio:3/4;margin-top:clamp(3rem,9vw,8rem)}
+.abf-p1{aspect-ratio:3/4}.abf-p2{display:block;width:100%;aspect-ratio:3/4;margin-top:clamp(3rem,9vw,8rem)}
 .abf-text{padding-top:clamp(1rem,3vw,2.5rem)}
 .abf-two{column-count:1}
 }
@@ -472,7 +516,7 @@ export const ABOUTS_CSS = `
 .abch-stage{display:block;position:sticky;top:clamp(72px,12vh,120px)}
 .abch-stamp{right:-12%;top:8%;--st:100px}
 .abch-pic{display:none}
-.abch-item{min-height:clamp(12rem,28vh,20rem);align-content:start;opacity:.55}
+.abch-item{min-height:clamp(12rem,28vh,20rem);align-content:start;opacity:.8}
 .abch-item[data-on]{opacity:1}
 .abch-bare .abch-item{opacity:1;min-height:0}.abch-bare .abch-main{max-width:56rem}
 }
@@ -487,7 +531,10 @@ export const ABOUTS_CSS = `
 .abl-plate{display:grid;gap:2px;padding-left:var(--s4);border-left:2px solid var(--accent)}
 .abl-plate b{font-family:var(--font-display);font-weight:var(--display-w);font-size:1.4rem;line-height:1.15;letter-spacing:var(--display-tr)}
 .abl-plate span{font-size:var(--t-meta);color:var(--muted)}
-.abl-stamp{position:absolute;right:var(--s3);top:var(--s3);--st:88px}
+.abl-city,.abl-where{display:inline-flex;align-items:center;gap:.3em}
+.abl-where{margin:var(--s3) 0 0;font-size:var(--t-meta);color:var(--muted)}
+/* above the letter, which overlaps the portrait on a wide screen and would cover most of the stamp */
+.abl-stamp{position:absolute;right:var(--s3);top:var(--s3);--st:88px;z-index:2}
 .abl-letter{position:relative;padding:clamp(1.5rem,4.5vw,3.5rem);border-radius:var(--r-tile);background:var(--paper-2);border:1px solid var(--line)}
 .adv-sec[data-tone=alt] .abl-letter{background:var(--paper)}
 .abl-letter::before{content:"\\201C";position:absolute;top:-.12em;right:.18em;font-family:var(--font-display);font-size:clamp(7rem,16vw,12rem);line-height:1;color:var(--accent);opacity:.16;pointer-events:none}
@@ -528,6 +575,7 @@ export const ABOUTS_CSS = `
 .abb-stamp{bottom:auto;top:var(--s5);left:auto;right:var(--s5)}
 /* no "good to know" list: the story takes the room of both columns, instead of a third of the panel standing empty */
 .abb-panel.abb-nolist{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}.abb-nolist .abb-text{column-count:2;column-gap:clamp(1.5rem,3vw,3rem)}
+.abb-nolist .abb-text.adv-fold{column-count:1}
 }
 @media (min-width:900px) and (max-width:1179px){.abb-panel{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.abb-list{grid-column:1 / -1}}
 `;

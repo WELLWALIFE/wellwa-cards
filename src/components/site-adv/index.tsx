@@ -31,7 +31,7 @@ import { Pic } from "@/components/pic";
 import { HERO_CSS, SMART_CSS, Wordmark } from "@/components/site-smart";
 import { trackClick } from "@/lib/track";
 import { catalogLabel, recipeFor } from "@/lib/site-recipes";
-import { advancedPalette, advancedVars, homeSlugOf, pageItems, validateSpec, variantOf, type AdvancedSpec, type SectionKey } from "@/lib/site-advanced";
+import { SECTION_KEYS, advancedPalette, advancedVars, drawnAs, homeSlugOf, pageItems, validateSpec, variantOf, type AdvancedSpec, type SectionKey } from "@/lib/site-advanced";
 import { FlowSections } from "@/components/site-adv/flow";
 import type { SiteUpdate } from "@/components/site-view";
 import { buildContent, sectionHasContent } from "@/components/site-adv/content";
@@ -72,7 +72,15 @@ import { CartBar } from "@/components/site-adv/cart";
 import { ModuleSections, modulesCss } from "@/components/site-adv/modules";
 
 /** The layout of words a photo-led products layout gives way to when the list it draws has no photo (slotWith below). */
-const NO_PHOTO_LAYOUT: Record<string, string> = { "edit-tiles": "index-rows", lookbook: "price-list", magazine: "index-rows", scroller: "price-list", "feature-cards": "listing-rows", "shop-grid": "grid" };
+const NO_PHOTO_LAYOUT: Record<string, string> = { "edit-tiles": "index-rows", lookbook: "price-list", magazine: "index-rows", scroller: "price-list", "feature-cards": "price-list", "shop-grid": "price-list" };
+
+/** The spec with every section (stored or the default) and the hero named by the design it is DRAWN as (video-first keeps its look
+ *  only when there is a clip). Stored ids are never changed: this copy is only for drawing. */
+function drawnSpec(s: AdvancedSpec, hasClip: boolean): AdvancedSpec {
+  const sections: Record<string, string> = {};
+  for (const k of SECTION_KEYS) if (k !== "hero") sections[k] = drawnAs(k, variantOf(s, k), hasClip);
+  return { ...s, hero: drawnAs("hero", s.hero, hasClip) as AdvancedSpec["hero"], sections: sections as AdvancedSpec["sections"] };
+}
 
 export type AdvancedSiteProps = {
   card: Card;
@@ -104,8 +112,12 @@ const CHROME_CSS = `
 .adv-ann .adv-ann-short{display:none}
 @media (max-width:640px){.adv-ann{padding:8px 14px;font-size:12.5px}.adv-ann .adv-ann-full{display:none}.adv-ann .adv-ann-short{display:inline}}
 .adv-ann a{display:inline-flex;align-items:center;min-height:32px;color:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px;white-space:nowrap;padding:12px 0;margin:-12px 0}
-.adv-ann button{min-width:36px;min-height:36px}
-.adv-ann button{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:0;color:inherit;padding:6px;cursor:pointer;opacity:.85}
+.adv-ann button{min-width:44px;min-height:44px;display:grid;place-items:center}
+.adv-ann button{position:absolute;right:2px;top:50%;transform:translateY(-50%);background:none;border:0;color:inherit;padding:6px;cursor:pointer;opacity:.85}
+/* the words never run under the close button */
+.adv-ann.has-x{padding-inline:48px}
+/* two strips in a row (announcement + offer): a hairline between them */
+.adv-ann+.adv-ann{box-shadow:inset 0 1px 0 color-mix(in srgb,var(--on-accent) 24%,transparent)}
 `;
 
 /** Sections fade up as they scroll into view (the basic site's rule): only once JS runs, whatever is on screen is shown before
@@ -134,13 +146,16 @@ export function AdvancedSite({ card: card0, spec: rawSpec, qr, brand, shareUrl, 
   // The spec comes from the AI or the database: it is repaired here too, so a hand-edited row can never crash the page.
   // "Show prices: off" (site.catalog, lib/site-catalog.ts): the prices are taken out of the card here, once, for every page drawn below.
   const card = useMemo(() => shownCard(card0), [card0]);
-  const spec = useMemo(() => validateSpec(rawSpec, card.username), [rawSpec, card.username]);
   const L = useCardLang(card.username);
   const setLang = L.setLang;
   useEffect(() => { if (initialLang) setLang(initialLang); }, [initialLang, setLang]);
   const hi = L.lang === "hi";
   const t = L.t;
   const c = useMemo(() => buildContent(card, L.lang), [card, L.lang]);
+  // A retired design (lib/site-advanced.ts DRAWN_AS) is drawn as its stand-in: resolved here, once, so the banner rules, the chips,
+  // the no-photo layouts and the registry all see the id that is really drawn.
+  const hasClip = !!c.hm.clip;
+  const spec = useMemo(() => drawnSpec(validateSpec(rawSpec, card.username), hasClip), [rawSpec, card.username, hasClip]);
   // The owner's own heading words for the sections (site.heads), in the page's language; none stored = null = the designs' own words.
   const heads = useMemo(() => { const h = headsOf(card); return h ? Object.fromEntries(Object.entries(h).map(([k, v]) => [k, Object.fromEntries(Object.entries(v ?? {}).map(([f, w]) => [f, f === "kicker" || f === "title" || f === "line" ? t(w as string) : w]))])) as SiteHeads : null; }, [card, t]);
   const theme = advancedPalette(card, spec).mid;
@@ -276,7 +291,7 @@ export function AdvancedSite({ card: card0, spec: rawSpec, qr, brand, shareUrl, 
   // On the home page a band after the catalogue and the gallery leads into the page that holds all of it.
   const seeMore = (k: SectionKey) => {
     if (k === "services" && catPage && catCount > 0) return <SeeMore x={x} href={catPage.href} slug={catPage.slug} label={hi ? `सभी ${word} देखें` : `Browse all ${word.toLowerCase()}`} count={hi ? `${catCount} आइटम` : `${catCount} ${catCount === 1 ? "item" : "items"}`} />;
-    if (k === "gallery" && galPage && shotCount > Math.min(c.gallery.length, heads?.gallery?.count ?? c.gallery.length)) return <SeeMore x={x} href={galPage.href} slug={galPage.slug} label={x.ui("See the full gallery", "पूरी गैलरी देखें")} count={hi ? `${shotCount} फ़ोटो` : `${shotCount} photos`} />;
+    if (k === "gallery" && galPage && shotCount > Math.min(c.gallery.length, x.galleryMax ?? c.gallery.length)) return <SeeMore x={x} href={galPage.href} slug={galPage.slug} label={x.ui("See the full gallery", "पूरी गैलरी देखें")} count={hi ? `${shotCount} फ़ोटो` : `${shotCount} photos`} />;
     return null;
   };
 
@@ -302,8 +317,9 @@ export function AdvancedSite({ card: card0, spec: rawSpec, qr, brand, shareUrl, 
   const wholeDesign = WHOLE_DESIGNS.find((w) => w.is(spec));
   if (wholeDesign) {
     const Whole = wholeDesign.Site;
+    // The owner's own words (site.heads) reach the whole-page designs too, the same way as a website made of sections.
     return (
-      <TranslateCtx.Provider value={t}>
+      <HeadsCtx.Provider value={heads}><HeadsHomeCtx.Provider value={isHome}><TranslateCtx.Provider value={t}>
         <style dangerouslySetInnerHTML={{ __html: `${SMART_CSS}${HERO_CSS}.site[data-adv]{${advancedVars(card, spec)}}${ADV_BASE_CSS}${PAGES_CSS}${VARIANT_CSS}${INSTALL_APP_CSS}${wholeDesign.css}${BOOK_CSS}${wholeDraftCss}${modulesCss(card)}` }} />
         <div ref={rootRef} lang={L.lang} className="site min-h-screen flex flex-col" data-adv="" data-motion={spec.motion} data-shape={spec.shape} data-density={spec.density} data-page={route.kind === "page" ? route.entry.role : route.kind}>
           <NoticeBar card={card} hi={hi} />
@@ -318,7 +334,7 @@ export function AdvancedSite({ card: card0, spec: rawSpec, qr, brand, shareUrl, 
           {nudge && joinHandle && !brand && <JoinNudge username={card.username} href={`/signup?by=${encodeURIComponent(joinHandle)}`} lang={L.lang} page={isHome ? "home" : slug} />}
           {shubhora && !brand && <ShubhoraBar username={card.username} joinHref={shubhora.joinHref} moreHref={shubhora.moreHref} free={shubhora.free !== false} lang={L.lang} aboveBar={false} />}
         </div>
-      </TranslateCtx.Provider>
+      </TranslateCtx.Provider></HeadsHomeCtx.Provider></HeadsCtx.Provider>
     );
   }
 
@@ -326,7 +342,7 @@ export function AdvancedSite({ card: card0, spec: rawSpec, qr, brand, shareUrl, 
   // the advanced page bodies inside its shell.
   if (isStore1(spec) || isStore2(spec)) {
     return (
-      <TranslateCtx.Provider value={t}>
+      <HeadsCtx.Provider value={heads}><HeadsHomeCtx.Provider value={isHome}><TranslateCtx.Provider value={t}>
         <style dangerouslySetInnerHTML={{ __html: `${SMART_CSS}${HERO_CSS}.site[data-adv]{${advancedVars(card, spec)}}${ADV_BASE_CSS}${PAGES_CSS}${VARIANT_CSS}${INSTALL_APP_CSS}${STORE1_CSS}${BOOK_CSS}${wholeDraftCss}${modulesCss(card)}` }} />
         <div ref={rootRef} lang={L.lang} className="site min-h-screen flex flex-col" data-adv="" data-motion={spec.motion} data-shape={spec.shape} data-density={spec.density} data-page={route.kind === "page" ? route.entry.role : route.kind}>
           <NoticeBar card={card} hi={hi} />
@@ -342,7 +358,7 @@ export function AdvancedSite({ card: card0, spec: rawSpec, qr, brand, shareUrl, 
           {nudge && joinHandle && !brand && <JoinNudge username={card.username} href={`/signup?by=${encodeURIComponent(joinHandle)}`} lang={L.lang} page={isHome ? "home" : slug} />}
           {shubhora && !brand && <ShubhoraBar username={card.username} joinHref={shubhora.joinHref} moreHref={shubhora.moreHref} free={shubhora.free !== false} lang={L.lang} aboveBar={false} />}
         </div>
-      </TranslateCtx.Provider>
+      </TranslateCtx.Provider></HeadsHomeCtx.Provider></HeadsCtx.Provider>
     );
   }
 
@@ -352,7 +368,7 @@ export function AdvancedSite({ card: card0, spec: rawSpec, qr, brand, shareUrl, 
       <div ref={rootRef} lang={L.lang} className="site min-h-screen flex flex-col" data-adv="" data-motion={spec.motion} data-shape={spec.shape} data-density={spec.density} data-page={route.kind === "page" ? route.entry.role : route.kind}>
         <a href="#adv-main" className="nv-skip" onClick={(e) => { e.preventDefault(); const m = document.getElementById("adv-main"); m?.focus({ preventScroll: true }); m?.scrollIntoView({ block: "start" }); }}>{hi ? "सीधे कंटेंट पर जाएँ" : "Skip to content"}</a>
         {barLive && !barClosed && (
-          <div className="adv-ann" style={{ position: "relative", zIndex: 31 }}>
+          <div className="adv-ann has-x" style={{ position: "relative", zIndex: 31 }}>
             <Megaphone size={16} aria-hidden="true" />
             {barHref ? <a href={barHref} target="_blank" rel="noreferrer">{t(bar!.text)}</a> : <span>{t(bar!.text)}</span>}
             <button type="button" onClick={closeBar} aria-label={hi ? "बंद करें" : "Close"}><X size={16} /></button>
@@ -362,7 +378,11 @@ export function AdvancedSite({ card: card0, spec: rawSpec, qr, brand, shareUrl, 
           <div className="adv-ann" role="note">
             <span className="adv-ann-full">{t(c.offer.title ? `${c.offer.title}: ${c.offer.text}` : c.offer.text)}</span>
             <span className="adv-ann-short">{t(c.offer.title ? `${c.offer.title}: ${firstSentence(c.offer.text)}` : firstSentence(c.offer.text))}</span>
-            {wa && <a href={waHref(c.offer.title || c.offer.text)} target="_blank" rel="noreferrer" onClick={() => track("offer-strip")}>{hi ? "यह ऑफ़र WhatsApp पर पाएँ" : t("Get this offer on WhatsApp")}</a>}
+            {wa && <a href={waHref(c.offer.title || c.offer.text)} target="_blank" rel="noreferrer" onClick={() => track("offer-strip")} aria-label={hi ? "यह ऑफ़र WhatsApp पर पाएँ" : t("Get this offer on WhatsApp")}>
+              <span className="adv-ann-full">{hi ? "यह ऑफ़र WhatsApp पर पाएँ" : t("Get this offer on WhatsApp")}</span>
+              {/* short on a phone */}
+              <span className="adv-ann-short" aria-hidden="true">{hi ? "WhatsApp पर पाएँ" : "WhatsApp →"}</span>
+            </a>}
           </div>
         )}
 

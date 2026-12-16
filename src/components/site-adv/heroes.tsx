@@ -2,7 +2,7 @@
 // Advanced-site HERO variants. Each is a different composition, not a recolour (owner, 16 Oct 2026: "the user's mouth must say WOW"):
 //   split-frame        words on paper, a tall framed photo beside them with a stamp, a small inset photo and a live open chip
 //   full-bleed         the photo edge to edge and slowly drifting, an oversized headline low over a scrim, a glass facts bar
-//   editorial-marquee  oversized type on paper, two ribbons (the card's facts, its name in outline), a wide photograph
+//   editorial-marquee  oversized type on paper, a ribbon of the card's facts, a wide photograph
 //   glass-card         the photo edge to edge, the words on a frosted card, two figures floating on the other side
 //   stacked-poster     centred words on the ink field, an arched photograph rising from the bottom edge, a round badge
 //   mosaic             a bento of words, photographs and figures that re-forms around what the card has
@@ -18,13 +18,28 @@
 // own; a part the card has nothing for is left out and the composition closes up. With no banner photo each falls to an art-directed
 // type-led composition (motion.tsx ArtField: rings / blobs / stripes / grid from the palette, the first letter, the card's own
 // figures) instead of stretching a logo or a product shot. The motion lives in motion.tsx; this file only composes it.
-import { Fragment, useEffect, useRef, useState, type CSSProperties } from "react";
-import { CountUp, CtaPair, HeroPhoto, TrustRow } from "@/components/site-smart";
+import { Fragment, createContext, useContext, useEffect, useRef, useState, type ComponentProps, type CSSProperties } from "react";
+import { CountUp, CtaPair, HeroPhoto as HeroPhoto0, TrustRow } from "@/components/site-smart";
 import { Icon } from "@/components/site-icons";
-import { Photo, type AdvCtx, type SiteContent, type VariantProps, isShowcase } from "@/components/site-adv/shared";
+import { Photo as Photo0, type AdvCtx, type SiteContent, type VariantProps, isShowcase } from "@/components/site-adv/shared";
+import { INDIC } from "@/components/site-adv/theme";
+import { bannerOf } from "@/lib/site-banner";
 import {
   ArtField, LiveOpen, MOTION_CSS, MaskPhoto, Parallax, PointerStage, ScrollCue, SplitHeadline, Stamp, Ticker, usePinProgress,
 } from "@/components/site-adv/motion";
+
+/** Set by the sliding banners (hero-slides.tsx): `inSlides` = this hero is one of several banners; `rest` = it is not the first.
+ *  A banner after the first has no page id, no h1 and no high-priority photo (the first banner is the page's title and LCP). */
+export const HeroSlideCtx = createContext<{ inSlides: boolean; rest: boolean }>({ inSlides: false, rest: false });
+const useHeroId = () => (useContext(HeroSlideCtx).rest ? undefined : "adv-hero");
+function HeroPhoto(p: ComponentProps<typeof HeroPhoto0>) {
+  const { rest } = useContext(HeroSlideCtx);
+  return <HeroPhoto0 {...p} {...(rest ? { priority: false, lazy: true } : {})} />;
+}
+function Photo(p: ComponentProps<typeof Photo0>) {
+  const { rest } = useContext(HeroSlideCtx);
+  return <Photo0 {...p} {...(rest ? { priority: false } : {})} />;
+}
 
 const initialOf = (s: string) => Array.from(s.replace(/^(dr\.?|mr\.?|mrs\.?|ms\.?|डॉ\.?)\s+/i, "").trim())[0] ?? "";
 const bookOf = (x: AdvCtx) => (slug: string) => (x.goto ? x.goto(slug) : x.jump(slug));
@@ -43,9 +58,10 @@ const extraPhotos = (c: SiteContent, max: number) => {
 /** How long a title is, so a long business name steps down one size instead of wrapping to four lines. */
 const lenTier = (s: string) => { const n = Array.from(s).length; return n > 26 ? "l" : n > 16 ? "m" : "s"; };
 
-/** The round badge's words, from what the card says: the year it began, else its rating. Nothing when it says neither.
+/** The round badge's words: the year the business began. One fact once (design review, 16 Dec 2026): the trust row owns the
+ *  rating, so the badge falls back to the rating only where the hero draws no trust row (`ratingOk`). Nothing when it has neither.
  *  The ring holds about 34 capitals: parts are added in order of worth until the next would not fit, so no word is cut. */
-function badgeOf(c: SiteContent, x: AdvCtx, prefer: "since" | "rating" = "since") {
+function badgeOf(c: SiteContent, x: AdvCtx, ratingOk = false) {
   const { rating, since } = c.hm.trust;
   const fit = (parts: (string | false | undefined)[]) => {
     let out = "";
@@ -54,7 +70,7 @@ function badgeOf(c: SiteContent, x: AdvCtx, prefer: "since" | "rating" = "since"
   };
   const bySince = since ? { value: String(since), sub: x.ui("Since", "से"), ring: fit([x.ui(`Since ${since}`, `${since} से`), x.t(c.trade), c.city && x.t(c.city)]) } : null;
   const byRating = rating ? { value: rating.v.toFixed(1), sub: `★ ${rating.n}`, ring: fit([x.ui("Rated by customers", "ग्राहकों की पसंद"), c.city && x.t(c.city), x.t(c.trade)]) } : null;
-  return prefer === "since" ? bySince ?? byRating : byRating ?? bySince;
+  return bySince ?? (ratingOk ? byRating : null);
 }
 
 function Kick({ c, x, className = "" }: { c: SiteContent; x: AdvCtx; className?: string }) {
@@ -82,15 +98,18 @@ function Cta({ c, x, link = false }: { c: SiteContent; x: AdvCtx; link?: boolean
 /** The headline: words rising out of a mask. `cls` carries the hero's own size. */
 function Head({ c, x, cls, accent = "last", as = "h1", from }: { c: SiteContent; x: AdvCtx; cls: string; accent?: "last" | "none"; as?: "h1" | "p"; from?: number }) {
   const text = x.t(c.hm.headline);
-  return <SplitHeadline as={as} text={text} len={Array.from(text).length >= 40 ? "long" : undefined} className={`ah-title ${cls}`} lang={x.lang} accent={accent} from={from} slot="hero.title" />;
+  const { rest } = useContext(HeroSlideCtx);
+  // One step smaller from 28 letters (design review, 16 Dec 2026: at 40 a phone already wrapped a 30-letter line to four lines).
+  return <SplitHeadline as={rest ? "p" : as} text={text} len={Array.from(text).length >= 28 ? "long" : undefined} className={`ah-title ${cls}`} lang={x.lang} accent={accent} from={from} slot="hero.title" />;
 }
 /** The live open chip (moving dot, state, until when); nothing when the card has no readable hours. */
 function Live({ c, x }: { c: SiteContent; x: AdvCtx }) {
   return c.hm.hours?.length ? <LiveOpen rows={c.hm.hours} hi={x.hi} slot="visit.hours" /> : null;
 }
 /** The rating / since facts as a quiet line, without the open state (the live chip says that better). */
-function Trust({ c, x, open = false }: { c: SiteContent; x: AdvCtx; open?: boolean }) {
-  const t = c.hm.trust;
+function Trust({ c, x, open = false, noSince = false }: { c: SiteContent; x: AdvCtx; open?: boolean; /** The badge already says the year. */ noSince?: boolean }) {
+  const t0 = c.hm.trust;
+  const t = noSince ? { ...t0, since: undefined } : t0;
   if (!(t.rating || t.since || (open && t.open))) return null;
   return <TrustRow trust={open ? t : { ...t, open: undefined }} hours={open ? c.hm.hours : undefined} hi={x.hi} />;
 }
@@ -109,9 +128,10 @@ export function HeroSplitFrame({ c, x, spec }: VariantProps) {
   const { hm } = c;
   const badge = badgeOf(c, x);
   const second = extraPhotos(c, 1)[0];
-  const rating = hm.trust.rating;
+  const sid = useHeroId();
+  // The rating lives in the trust row only (the chip that repeated it on the photo is gone, 16 Dec 2026).
   return (
-    <section id="adv-hero" data-sec="hero" className="adv-hero ahs" aria-label={hm.name}>
+    <section id={sid} data-sec="hero" className="adv-hero ahs" aria-label={hm.name}>
       <i className="ahs-glow" aria-hidden="true" />
       <div className="adv-wrap adv-wide ahs-grid">
         <div className="ahs-words hero-stagger">
@@ -119,7 +139,7 @@ export function HeroSplitFrame({ c, x, spec }: VariantProps) {
           <Head c={c} x={x} cls="ahs-title" />
           <Sub c={c} x={x} />
           <Cta c={c} x={x} />
-          <div className="ahs-meta"><Live c={c} x={x} /><Trust c={c} x={x} /></div>
+          <div className="ahs-meta"><Live c={c} x={x} /><Trust c={c} x={x} noSince={!!badge} /></div>
           <Figures c={c} x={x} max={3} className="ahs-figs" />
         </div>
         <div className="ahs-art">
@@ -129,11 +149,6 @@ export function HeroSplitFrame({ c, x, spec }: VariantProps) {
           </MaskPhoto>
           {badge && <Stamp className="ahs-stamp" value={badge.value} sub={badge.sub} ring={badge.ring} hi={x.hi} />}
           {second && <MaskPhoto className="ahs-inset" reveal="left" delay={650}><Photo src={second} eager sizes="(min-width: 900px) 20vw, 34vw" slot="hero.inset" /></MaskPhoto>}
-          {rating && (
-            <div className="ahs-chip mo-up" style={{ "--mo-delay": "900ms" } as CSSProperties}>
-              <Icon name="star" size={14} fill className="hero-star" /> <b>{rating.v.toFixed(1)}</b> <small>({rating.n})</small>
-            </div>
-          )}
         </div>
       </div>
     </section>
@@ -143,10 +158,12 @@ export function HeroSplitFrame({ c, x, spec }: VariantProps) {
 /* ---------- full-bleed ---------- */
 export function HeroFullBleed({ c, x, spec }: VariantProps) {
   const { hm } = c;
-  const badge = badgeOf(c, x, "rating");
   const hasFacts = c.facts.length >= 2;
+  // With figures there is no trust row, so the badge may carry the rating there.
+  const badge = badgeOf(c, x, hasFacts);
+  const sid = useHeroId();
   return (
-    <section id="adv-hero" data-sec="hero" className="adv-hero ahb hero-dark" aria-label={hm.name}>
+    <section id={sid} data-sec="hero" className="adv-hero ahb hero-dark" aria-label={hm.name}>
       <Parallax className="ahb-photo" depth={6} slot={hm.photo ? "hero.photo" : undefined}>
         {hm.photo
           ? <HeroPhoto photo={hm.photo} clip={hm.clip} clipOn="desktop" crop="cover" priority scrim grain kenBurns side="left" />
@@ -163,7 +180,7 @@ export function HeroFullBleed({ c, x, spec }: VariantProps) {
           </div>
           {hasFacts
             ? <Figures c={c} x={x} max={3} className="ahb-figs" />
-            : (hm.trust.rating || hm.trust.since) && <div className="ahb-facts"><Trust c={c} x={x} /></div>}
+            : (hm.trust.rating || (hm.trust.since && !badge)) && <div className="ahb-facts"><Trust c={c} x={x} noSince={!!badge} /></div>}
         </div>
       </div>
     </section>
@@ -179,7 +196,7 @@ const HEROES_BASE_CSS = `
 .ahs-glow{position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(48% 62% at 76% 42%,var(--accent-soft),transparent 72%)}
 .ahs-grid{display:grid;gap:clamp(2.75rem,5vw,3rem);align-items:center}
 .ahs-words{display:flex;flex-direction:column;align-items:flex-start;gap:var(--s5)}
-.ahs-title{--ah-fs:clamp(3.3rem,7.6vw,7rem);line-height:.94;max-width:11ch}
+.ahs-title{--ah-fs:clamp(2.5rem,7.6vw,7rem);line-height:.94;max-width:11ch}
 .ahs-words .hero-sub{max-width:38ch}
 .ahs-meta{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s3) var(--s4)}
 .ahs-figs{display:flex;flex-wrap:wrap;gap:var(--s4) clamp(1.5rem,3.5vw,2.75rem);width:100%;margin-top:var(--s3);padding-top:var(--s5);border-top:1px solid var(--line)}
@@ -190,8 +207,8 @@ const HEROES_BASE_CSS = `
 .ahs-frame .mo-art-letter{font-size:clamp(11rem,32vw,22rem)}
 .ahs-stamp{position:absolute;z-index:3;top:-5%;right:-1%;--rot:-10deg}
 .ahs-inset{position:absolute;z-index:2;left:2%;bottom:-3%;width:34%;aspect-ratio:1;border:5px solid var(--paper);box-shadow:var(--e-1);transform:rotate(-4deg)}
-.ahs-chip{position:absolute;z-index:3;right:10%;bottom:-1%;display:inline-flex;align-items:center;gap:.4em;padding:.6rem 1rem;border-radius:var(--r-pill);background:var(--paper);border:1px solid var(--line);box-shadow:var(--e-1);font-size:var(--t-meta);color:var(--muted)}
-.ahs-chip b{color:var(--ink)}
+/* phone: the photo first, landscape, so the words follow within the first screen (design review, 16 Dec 2026) */
+@media (max-width:899px){.ahs-art{order:-1}.ahs-frame{aspect-ratio:4/3}}
 @media (min-width:900px){.ahs-grid{grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr)}.ahs-art{justify-self:end}.ahs-inset{left:-12%}.ahs-stamp{right:-6%}}
 
 .ahb{position:relative;display:flex;align-items:flex-end;min-height:min(92svh,860px);isolation:isolate}
@@ -204,7 +221,7 @@ const HEROES_BASE_CSS = `
 .ahb-inner{position:relative;z-index:1;padding-top:clamp(7rem,18vw,12rem);padding-bottom:clamp(1.75rem,4vw,3rem)}
 .site .hero-dark .ahb-top .kicker{color:var(--hero-text);opacity:.85}
 .ahb-top{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s3) var(--s5);margin-bottom:var(--s4)}
-.ahb-title{--ah-fs:clamp(2.75rem,8.5vw,7rem);max-width:15ch;line-height:.95}
+.ahb-title{--ah-fs:clamp(2.5rem,8.5vw,7rem);max-width:15ch;line-height:.95}
 .site:lang(hi) .ahb-title{max-width:16ch}
 .ahb-foot{display:grid;gap:var(--s5);margin-top:clamp(1.5rem,4vw,3rem);padding-top:var(--s5);border-top:1px solid var(--hero-line);align-items:end}
 .ahb-say{display:flex;flex-direction:column;gap:var(--s4);align-items:flex-start}
@@ -236,14 +253,14 @@ function tickerItems(c: SiteContent): string[] {
 export function HeroEditorialMarquee({ c, x, spec }: VariantProps) {
   const { hm } = c;
   const items = tickerItems(c).map((s) => x.t(s));
-  const hollow = [x.t(hm.name), x.t(c.trade), c.city && x.t(c.city)].filter((s): s is string => !!s);
-  const badge = badgeOf(c, x, "rating");
+  const badge = hm.photo ? badgeOf(c, x) : null;
+  const sid = useHeroId();
   return (
-    <section id="adv-hero" data-sec="hero" className="adv-hero ahe" aria-label={hm.name}>
+    <section id={sid} data-sec="hero" className="adv-hero ahe" aria-label={hm.name}>
       <div className="adv-wrap adv-wide">
         <div className="ahe-top">
           <Kick c={c} x={x} />
-          <span className="ahe-meta"><Live c={c} x={x} /><Trust c={c} x={x} /></span>
+          <span className="ahe-meta"><Live c={c} x={x} /><Trust c={c} x={x} noSince={!!badge} /></span>
         </div>
         <div className="hero-stagger">
           <Head c={c} x={x} cls="ahe-title" />
@@ -256,7 +273,6 @@ export function HeroEditorialMarquee({ c, x, spec }: VariantProps) {
       {items.length >= 3 && (
         <div className="ahe-band">
           <Ticker items={items} look="solid" speed={60} label={hm.name} lang={x.lang} />
-          {hollow.length >= 2 && <Ticker items={hollow} look="outline" speed={80} reverse lang={x.lang} className="ahe-hollow" />}
         </div>
       )}
       <div className="adv-wrap adv-wide">
@@ -264,7 +280,7 @@ export function HeroEditorialMarquee({ c, x, spec }: VariantProps) {
           <MaskPhoto className="ahe-photo" reveal="up" delay={200} slot={hm.photo ? "hero.photo" : undefined}>
             {hm.photo ? <Parallax depth={7} range="cover"><HeroPhoto photo={hm.photo} crop="cover" priority /></Parallax> : <ArtField seed={spec.seed} letter={initialOf(hm.name)} />}
           </MaskPhoto>
-          {badge && hm.photo && <Stamp className="ahe-stamp" value={badge.value} sub={badge.sub} ring={badge.ring} hi={x.hi} />}
+          {badge && <Stamp className="ahe-stamp" value={badge.value} sub={badge.sub} ring={badge.ring} hi={x.hi} />}
         </div>
       </div>
     </section>
@@ -276,8 +292,9 @@ export function HeroGlassCard({ c, x, spec }: VariantProps) {
   const { hm } = c;
   const stats = c.facts.slice(0, 2);
   const badge = badgeOf(c, x);
+  const sid = useHeroId();
   return (
-    <section id="adv-hero" data-sec="hero" className="adv-hero ahg" aria-label={hm.name}>
+    <section id={sid} data-sec="hero" className="adv-hero ahg" aria-label={hm.name}>
       <PointerStage className="ahg-stage">
         <Parallax className="ahg-bg" depth={4} range="cover" slot={hm.photo ? "hero.photo" : undefined}>
           {hm.photo
@@ -291,7 +308,7 @@ export function HeroGlassCard({ c, x, spec }: VariantProps) {
             <Head c={c} x={x} cls="ahg-title" />
             <Sub c={c} x={x} />
             <Cta c={c} x={x} />
-            {(hm.trust.rating || hm.trust.since || hm.trust.open) && <div className="ahg-meta"><Live c={c} x={x} /><Trust c={c} x={x} /></div>}
+            {(hm.trust.rating || (hm.trust.since && !badge) || hm.trust.open) && <div className="ahg-meta"><Live c={c} x={x} /><Trust c={c} x={x} noSince={!!badge} /></div>}
             {stats.length >= 2 && (
               <ul className="ahg-stats ah-figs">
                 {stats.map((f, i) => (
@@ -311,10 +328,12 @@ export function HeroGlassCard({ c, x, spec }: VariantProps) {
 /* ---------- stacked-poster: centred words on the ink field, an arched photograph rising from the bottom edge ---------- */
 export function HeroStackedPoster({ c, x, spec }: VariantProps) {
   const { hm } = c;
-  const badge = badgeOf(c, x, "rating");
+  // No trust row here: the badge may carry the rating.
+  const badge = badgeOf(c, x, true);
   const strip = tickerItems(c).slice(1).map((s) => x.t(s));
+  const sid = useHeroId();
   return (
-    <section id="adv-hero" data-sec="hero" className={`adv-hero ahp hero-dark ${hm.photo ? "" : "ahp-bare"}`} aria-label={hm.name}>
+    <section id={sid} data-sec="hero" className={`adv-hero ahp hero-dark ${hm.photo ? "" : "ahp-bare"}`} aria-label={hm.name}>
       <i aria-hidden="true" className="hero-grain" />
       {!hm.photo && <ArtField seed={spec.seed} kind="rings" />}
       {strip.length >= 3 && <Ticker items={strip} look="caps" speed={70} lang={x.lang} className="ahp-strip" />}
@@ -343,15 +362,17 @@ type MosaicSide = { kind: "photo"; src: string } | { kind: "stat"; value: string
 export function HeroMosaic({ c, x, spec }: VariantProps) {
   const { hm } = c;
   const extras = extraPhotos(c, 4);
-  const badge = badgeOf(c, x);
+  const sid = useHeroId();
   // The main tile is the cover; a card without one lets its first other photo stand in. Side tiles: photos, then figures.
   const main: { cover: true } | { src: string } | null = hm.photo ? { cover: true } : extras.length ? { src: extras.shift()! } : null;
   const sides: MosaicSide[] = extras.slice(0, 2).map((src) => ({ kind: "photo", src }));
   for (let i = 0; sides.length < 2 && i < c.facts.length; i++) sides.push({ kind: "stat", value: c.facts[i].value, label: c.facts[i].label, n: i + 1 });
   let stats = 0;
   const at = (n: number) => ({ "--mo-delay": `${n}ms` }) as CSSProperties;
+  // The badge sits on the main photo; the trust row then leaves out the year it says.
+  const badge = main ? badgeOf(c, x) : null;
   return (
-    <section id="adv-hero" data-sec="hero" className="adv-hero ahx" aria-label={hm.name}>
+    <section id={sid} data-sec="hero" className="adv-hero ahx" aria-label={hm.name}>
       <div className="adv-wrap adv-wide">
         <div className="ahx-grid" data-l={`m${main ? 1 : 0}s${sides.length}`}>
           <div className="ahx-w hero-stagger">
@@ -359,7 +380,7 @@ export function HeroMosaic({ c, x, spec }: VariantProps) {
             <Head c={c} x={x} cls="ahx-title" />
             <Sub c={c} x={x} />
             <Cta c={c} x={x} />
-            <div className="ahx-meta"><Live c={c} x={x} /><Trust c={c} x={x} /></div>
+            <div className="ahx-meta"><Live c={c} x={x} /><Trust c={c} x={x} noSince={!!badge} /></div>
           </div>
           {main && (
             <MaskPhoto className="ahx-m" reveal="up" delay={150} slot={"cover" in main ? "hero.photo" : undefined}>
@@ -391,8 +412,9 @@ export function HeroVideoFirst({ c, x, spec }: VariantProps) {
   const still = hm.photo ? undefined : [hm.clip?.poster ?? "", ...extraPhotos(c, 1)].map((u) => u.trim()).find(isPhoto);
   const clip = hm.clip && play ? hm.clip : undefined;
   const media = !!(hm.photo || hm.clip || still);
+  const sid = useHeroId();
   return (
-    <section id="adv-hero" data-sec="hero" className="adv-hero ahv" aria-label={hm.name}>
+    <section id={sid} data-sec="hero" className="adv-hero ahv" aria-label={hm.name}>
       <div className="adv-wrap adv-wide">
         <div className="ahv-head">
           <div className="hero-stagger">
@@ -426,8 +448,9 @@ export function HeroVideoFirst({ c, x, spec }: VariantProps) {
 export function HeroCenteredMinimal({ c, x, spec }: VariantProps) {
   const { hm } = c;
   const hasTrust = !!(hm.trust.rating || hm.trust.since || hm.trust.open);
+  const sid = useHeroId();
   return (
-    <section id="adv-hero" data-sec="hero" className="adv-hero ahc" aria-label={hm.name}>
+    <section id={sid} data-sec="hero" className="adv-hero ahc" aria-label={hm.name}>
       <i className="ahc-halo" aria-hidden="true" />
       <div className="adv-wrap ahc-inner hero-stagger">
         <span className="ahc-arch-wrap">
@@ -450,9 +473,10 @@ export function HeroCenteredMinimal({ c, x, spec }: VariantProps) {
 export function HeroDiagonal({ c, x, spec }: VariantProps) {
   const { hm } = c;
   const facts = !hm.photo && c.facts.length >= 2 ? c.facts.slice(0, 3) : [];
-  const badge = badgeOf(c, x, "rating");
+  const badge = hm.photo ? badgeOf(c, x) : null;
+  const sid = useHeroId();
   return (
-    <section id="adv-hero" data-sec="hero" className="adv-hero ahd" aria-label={hm.name}>
+    <section id={sid} data-sec="hero" className="adv-hero ahd" aria-label={hm.name}>
       <div className="ahd-art">
         <span className="ahd-band" aria-hidden="true" />
         <div className="ahd-pic ah-fill" data-slot={hm.photo ? "hero.photo" : undefined}>
@@ -461,7 +485,7 @@ export function HeroDiagonal({ c, x, spec }: VariantProps) {
             <ul className="ahd-facts ah-figs">{facts.map((f, i) => <li key={i} data-slot={`trust.${i + 1}.item`}><CountUp value={x.t(f.value)} className="ah-fig-v" /><span>{x.t(f.label)}</span></li>)}</ul>
           )}
         </div>
-        {badge && hm.photo && <Stamp className="ahd-stamp" value={badge.value} sub={badge.sub} ring={badge.ring} hi={x.hi} />}
+        {badge && <Stamp className="ahd-stamp" value={badge.value} sub={badge.sub} ring={badge.ring} hi={x.hi} />}
       </div>
       <div className="adv-wrap adv-wide">
         <div className="ahd-words hero-stagger">
@@ -469,7 +493,7 @@ export function HeroDiagonal({ c, x, spec }: VariantProps) {
           <Head c={c} x={x} cls="ahd-title" />
           <Sub c={c} x={x} />
           <Cta c={c} x={x} />
-          <div className="ahd-meta"><Live c={c} x={x} /><Trust c={c} x={x} /></div>
+          <div className="ahd-meta"><Live c={c} x={x} /><Trust c={c} x={x} noSince={!!badge} /></div>
         </div>
       </div>
     </section>
@@ -483,10 +507,12 @@ export function HeroMasthead({ c, x }: VariantProps) {
   const pic = hm.photo ? "cover" : extraPhotos(c, 1)[0];
   const good = !pic ? c.highlights.slice(0, 5) : [];
   const facts = c.facts.slice(0, 4);
+  const sid = useHeroId();
+  const { rest } = useContext(HeroSlideCtx);
   return (
-    <section id="adv-hero" data-sec="hero" className="adv-hero ahh" aria-label={hm.name}>
+    <section id={sid} data-sec="hero" className="adv-hero ahh" aria-label={hm.name}>
       <div className="adv-wrap adv-wide">
-        <SplitHeadline text={name} accent="none" className="ah-title ahh-mast" lang={x.lang} len={lenTier(name)} slot="header.name" />
+        <SplitHeadline as={rest ? "p" : "h1"} text={name} accent="none" className="ah-title ahh-mast" lang={x.lang} len={lenTier(name)} slot="header.name" />
         <div className="ahh-rule">
           <Kick c={c} x={x} />
           <span className="ahh-issue"><Live c={c} x={x} /><Trust c={c} x={x} /></span>
@@ -507,7 +533,6 @@ export function HeroMasthead({ c, x }: VariantProps) {
           {pic && (
             <figure className="ahh-fig">
               <MaskPhoto className="ahh-ph" reveal="up" delay={350} slot={pic === "cover" ? "hero.photo" : picSlot(c, pic)}>{pic === "cover" ? <HeroPhoto photo={hm.photo} crop="split" priority /> : <Photo src={pic} eager priority sizes="(min-width: 900px) 40vw, 100vw" />}</MaskPhoto>
-              {hm.kicker && <figcaption lang={x.lang} data-slot="hero.kicker">{x.t(hm.kicker)}</figcaption>}
             </figure>
           )}
           {!pic && good.length >= 2 && (
@@ -525,6 +550,8 @@ export function HeroMasthead({ c, x }: VariantProps) {
 /* ---------- kinetic-type: a giant headline with round photographs set inside the sentence, a hollow ribbon behind it ---------- */
 export function HeroKinetic({ c, x, spec }: VariantProps) {
   const { hm } = c;
+  const id = useHeroId();
+  const T = useContext(HeroSlideCtx).rest ? "p" : "h1";   // a banner after the first is not the page's title
   const words = x.t(hm.headline).trim().split(/\s+/).filter(Boolean);
   const n = words.length;
   const pics = [hm.photo?.src ?? "", ...extraPhotos(c, 2)].filter(isPhoto);
@@ -542,19 +569,19 @@ export function HeroKinetic({ c, x, spec }: VariantProps) {
     );
   };
   return (
-    <section id="adv-hero" data-sec="hero" className="adv-hero ahk" aria-label={hm.name}>
+    <section id={id} data-sec="hero" className="adv-hero ahk" aria-label={hm.name}>
       <div className="adv-wrap adv-wide ahk-inner">
         <div className="ahk-top"><Kick c={c} x={x} /><span className="ahk-live"><Live c={c} x={x} /></span></div>
         <div className="ahk-head">
         {hollow.length >= 2 && <div className="ahk-back" aria-hidden="true"><Ticker items={hollow} look="outline" speed={90} /></div>}
-        <h1 className="ah-title ahk-title" lang={x.lang} data-slot="hero.title" style={{ "--d0": "80ms" } as CSSProperties}>
+        <T className="ah-title ahk-title" lang={x.lang} data-slot="hero.title" style={{ "--d0": "80ms" } as CSSProperties}>
           {words.map((w, i) => (
             <Fragment key={i}>
               <span className="mo-w"><span className={`mo-wi ${i === n - 1 && n > 1 ? "mo-acc" : ""}`} style={{ "--wi": Math.min(i, 9) } as CSSProperties}>{w}</span></span>{" "}
               {pillAt.has(i) && <>{pill(pillAt.get(i)!, Math.min(i, 9) + 1)}{" "}</>}
             </Fragment>
           ))}
-        </h1>
+        </T>
         </div>
         <div className="ahk-foot hero-stagger">
           <Sub c={c} x={x} />
@@ -570,6 +597,7 @@ export function HeroKinetic({ c, x, spec }: VariantProps) {
 export function HeroPinnedStory({ c, x, spec }: VariantProps) {
   const { hm } = c;
   const ref = useRef<HTMLElement>(null);
+  const id = useHeroId();
   usePinProgress(ref, 3);
   const pics = [hm.photo?.src ?? "", ...extraPhotos(c, 2)].filter(isPhoto).slice(0, 3);
   // A background per chapter; fewer pictures than chapters, the last one stays. No picture at all: the card's own art, all through.
@@ -578,7 +606,7 @@ export function HeroPinnedStory({ c, x, spec }: VariantProps) {
   const facts = c.facts.slice(0, 3);
   const bigSub = facts.length < 2;
   return (
-    <section ref={ref} id="adv-hero" data-sec="hero" data-ch="0" className="adv-hero ahn hero-dark" aria-label={hm.name}>
+    <section ref={ref} id={id} data-sec="hero" data-ch="0" className="adv-hero ahn hero-dark" aria-label={hm.name}>
       <div className="ahn-stage">
         <div className="ahn-bgs" aria-hidden="true">
           {bgs.map((src, i) => (
@@ -620,6 +648,7 @@ type Tile = { kind: "photo"; src: string } | { kind: "cover" } | { kind: "stat";
 const COLLAGE_SHAPES = ["arch", "circle", "rect", "pill", "rect"] as const;
 export function HeroCollage({ c, x, spec }: VariantProps) {
   const { hm } = c;
+  const id = useHeroId();
   const badge = badgeOf(c, x);
   const tiles: Tile[] = [];
   if (hm.photo) tiles.push({ kind: "cover" });
@@ -634,7 +663,7 @@ export function HeroCollage({ c, x, spec }: VariantProps) {
   // The fifth slot is the badge when there is one and a picture did not take it.
   const slot = (i: number): CSSProperties => ({ "--i": i } as CSSProperties);
   return (
-    <section id="adv-hero" data-sec="hero" className="adv-hero ahl" aria-label={hm.name}>
+    <section id={id} data-sec="hero" className="adv-hero ahl" aria-label={hm.name}>
       <i className="ahl-glow" aria-hidden="true" />
       <div className="adv-wrap adv-wide ahl-inner">
         <div className="ahl-words hero-stagger">
@@ -679,15 +708,18 @@ export function HeroSpotlight({ c, x, spec }: VariantProps) {
   const [i, setI] = useState(0);
   const [held, setHeld] = useState(false);
   const [still, setStill] = useState(false);
+  const { inSlides } = useContext(HeroSlideCtx);
+  const sid = useHeroId();
   useEffect(() => { if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches || document.querySelector('.site[data-motion="none"]')) setStill(true); }, []);
-  // Four and a half seconds a product; stops under the pointer or focus, and under reduced motion (the dots still work).
+  // Four and a half seconds a product; stops under the pointer or focus, and under reduced motion (the dots still work). Inside
+  // sliding banners it does not turn by itself: one carousel inside another was too much movement (design review, 16 Dec 2026).
   useEffect(() => {
-    if (items.length < 2 || held || still) return;
+    if (items.length < 2 || held || still || inSlides) return;
     const id = window.setInterval(() => setI((v) => (v + 1) % items.length), 4500);
     return () => window.clearInterval(id);
-  }, [items.length, held, still]);
+  }, [items.length, held, still, inSlides]);
   const cur = items[Math.min(i, items.length - 1)];
-  const badge = badgeOf(c, x, "rating");
+  const badge = badgeOf(c, x);
   const listed = !items.length ? (c.offerings?.items ?? []).slice(0, 4) : [];
   /** A product's slot number (site-slots.ts): its place among ALL the website's items, item.<n>.name / .price / .photo. */
   const itemNo = (o: (typeof items)[number]) => o.no;
@@ -695,7 +727,7 @@ export function HeroSpotlight({ c, x, spec }: VariantProps) {
   const ask = cur ? x.waHref(x.hi ? `नमस्ते ${c.name}, मुझे "${x.t(cur.name)}"${price ? ` (${price})` : ""} के बारे में जानकारी चाहिए।` : `Hi ${c.name}, I saw your website - I'd like to know more about "${cur.name}"${price ? ` (${price})` : ""}.`) : "";
   const open = (slug?: string) => (e: React.MouseEvent) => { if (slug && x.goto) { e.preventDefault(); x.goto(slug); } };
   return (
-    <section id="adv-hero" data-sec="hero" className="adv-hero aho" aria-label={hm.name}>
+    <section id={sid} data-sec="hero" className="adv-hero aho" aria-label={hm.name}>
       <i className="aho-glow" aria-hidden="true" />
       <div className="adv-wrap adv-wide aho-grid">
         <div className="aho-words hero-stagger">
@@ -703,7 +735,7 @@ export function HeroSpotlight({ c, x, spec }: VariantProps) {
           <Head c={c} x={x} cls="aho-title" />
           <Sub c={c} x={x} />
           <Cta c={c} x={x} />
-          <div className="aho-meta"><Live c={c} x={x} /><Trust c={c} x={x} /></div>
+          <div className="aho-meta"><Live c={c} x={x} /><Trust c={c} x={x} noSince={!!badge} /></div>
         </div>
         <div className="aho-stage" onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)} onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}>
           <span className="aho-disc" aria-hidden="true"><i /><i /></span>
@@ -717,8 +749,14 @@ export function HeroSpotlight({ c, x, spec }: VariantProps) {
                 ))}
               </div>
               <div className="aho-card ah-glass mo-up" style={{ "--mo-delay": "500ms" } as CSSProperties}>
+                {/* The dots ride just above the card (they sat over its Enquire button on a narrow phone), each a 44px target. */}
+                {items.length > 1 && (
+                  <div className="aho-dots" role="group" aria-label={x.ui("Featured products", "खास प्रोडक्ट")}>
+                    {items.map((o, k) => <button key={k} type="button" aria-label={x.t(o.name)} aria-pressed={k === i} onClick={() => setI(k)} />)}
+                  </div>
+                )}
                 <p className="aho-kick">{x.ui("Featured", "खास")} <span aria-hidden="true">{String(i + 1).padStart(2, "0")} / {String(items.length).padStart(2, "0")}</span></p>
-                <p className="aho-name" lang={x.lang} aria-live="polite" data-slot={`item.${itemNo(cur)}.name`}>{x.t(cur.name)}</p>
+                <p className="aho-name" lang={x.lang} data-slot={`item.${itemNo(cur)}.name`}>{x.t(cur.name)}</p>
                 <p className="aho-price">
                   {price && <b data-slot={`item.${itemNo(cur)}.price`}>{price}</b>}{cur.mrp && cur.mrp !== price && <s>{cur.mrp}</s>}
                   {cur.badge && <em>{x.t(cur.badge)}</em>}
@@ -728,11 +766,6 @@ export function HeroSpotlight({ c, x, spec }: VariantProps) {
                   {x.wa && !isShowcase(x) && <a href={ask} target="_blank" rel="noreferrer" className={`${cur.slug ? "btn-link" : "btn-primary"} aho-btn`} onClick={() => x.track("spot-enquire")}><Icon name="whatsapp" size={16} /> {x.ui("Enquire", "पूछें")}</a>}
                 </div>
               </div>
-              {items.length > 1 && (
-                <div className="aho-dots" role="group" aria-label={x.ui("Featured products", "खास प्रोडक्ट")}>
-                  {items.map((o, k) => <button key={k} type="button" aria-label={x.t(o.name)} aria-pressed={k === i} onClick={() => setI(k)} />)}
-                </div>
-              )}
             </>
           ) : hm.photo ? (
             <MaskPhoto className="aho-solo" shape="arch" reveal="iris" delay={200} slot="hero.photo"><HeroPhoto photo={hm.photo} crop="split" priority /></MaskPhoto>
@@ -751,10 +784,13 @@ export function HeroSpotlight({ c, x, spec }: VariantProps) {
 
 export const HEROES_MORE_CSS = `
 /* shared by the eight newer heroes: the title scale (Hindi steps down and loosens), the figure pairs, the fill box */
-.ah-title{margin:0;font-family:var(--font-display);font-weight:var(--display-w);font-size:calc(var(--ah-fs,clamp(2.6rem,8vw,6rem)) * var(--bn-fs,1));line-height:var(--display-lh);letter-spacing:var(--display-tr);text-wrap:balance;overflow-wrap:break-word}
-.ah-title[data-len="long"]{font-size:calc(var(--ah-fs,clamp(2.6rem,8vw,6rem)) * .76 * var(--bn-fs,1));max-width:18ch}
+.ah-title{margin:0;font-family:var(--font-display);font-weight:var(--display-w);font-size:calc(var(--ah-fs,clamp(2.6rem,8vw,6rem)) * var(--bn-fs,1));line-height:var(--display-lh);letter-spacing:var(--display-tr);text-wrap:balance;overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto;hyphenate-limit-chars:10 5 5}
+/* a long line steps down, but never below a readable phone size */
+.ah-title[data-len="long"]{font-size:max(calc(2.1rem * var(--bn-fs,1)),calc(var(--ah-fs,clamp(2.6rem,8vw,6rem)) * .76 * var(--bn-fs,1)));max-width:18ch}
 .site:lang(hi) .ah-title{font-size:calc(var(--ah-fs,clamp(2.6rem,8vw,6rem))*.86*var(--bn-fs,1));line-height:1.26;letter-spacing:0;font-weight:var(--display-w-hi)}
-.site:lang(hi) .ah-title[data-len="long"]{font-size:calc(var(--ah-fs,clamp(2.6rem,8vw,6rem)) * .72 * var(--bn-fs,1))}
+.site:lang(hi) .ah-title[data-len="long"]{font-size:max(calc(1.95rem * var(--bn-fs,1)),calc(var(--ah-fs,clamp(2.6rem,8vw,6rem)) * .72 * var(--bn-fs,1)))}
+/* phone: the whole column is the measure, so a long word (Physiotherapy) fits on its line instead of breaking in two */
+@media (max-width:599px){.site .ah-title{max-width:none}}
 .site .ah-fill>.hero-ph-wrap{position:absolute;inset:0}
 .ah-fill{position:relative;overflow:hidden}
 .ah-fill>.adv-photo,.ah-fill>.adv-tile{position:absolute;inset:0}
@@ -770,13 +806,12 @@ export const HEROES_MORE_CSS = `
 .ahe-meta{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s4)}
 /* 12-design review (21 Nov 2026): the headline was so big the top read as a type experiment and pushed the photo below the fold; the
    outlined second ticker cut across the page. One thin ticker stays as the separator. */
-.ahe-title{--ah-fs:clamp(2.8rem,9vw,8rem);line-height:.92;max-width:13ch;margin-top:clamp(1.25rem,3.5vw,2.5rem)}
+.ahe-title{--ah-fs:clamp(2.4rem,9vw,6.5rem);line-height:.92;max-width:13ch;margin-top:clamp(1.25rem,3.5vw,2.5rem)}
 .ahe-row{display:grid;gap:var(--s5);align-items:end;margin-top:clamp(1.5rem,4vw,3rem)}
 .ahe-row .hero-sub{max-width:40ch}
 @media (min-width:900px){.ahe-row{grid-template-columns:minmax(0,1fr) auto}.ahe-row .hero-ctas{justify-content:flex-end}}
 .ahe-band{margin-top:clamp(2rem,5vw,3.5rem);border-block:1px solid var(--line);padding-block:clamp(.7rem,1.6vw,1.15rem);overflow:hidden}
 .ahe-band .mo-tk[data-look=solid]{margin-bottom:0}
-.ahe-hollow{display:none}
 .ahe-photo-wrap{position:relative;margin-top:clamp(1.5rem,4vw,3rem)}
 .ahe-photo{aspect-ratio:4/3;background:var(--paper-2)}
 @media (min-width:700px){.ahe-photo{aspect-ratio:21/9}}
@@ -788,20 +823,22 @@ export const HEROES_MORE_CSS = `
 /* glass-card */
 .ahg{position:relative;background:var(--paper-2);padding-block:clamp(1rem,4vw,3rem) clamp(2rem,5vw,4rem)}
 .ahg-stage{width:100%}
-.ahg-bg{position:relative;margin-inline:var(--gutter);height:clamp(12rem,28vw,26rem);border-radius:var(--r-tile);background:var(--paper)}
+.ahg-bg{position:relative;margin-inline:var(--gutter);height:clamp(15rem,56vw,26rem);border-radius:var(--r-tile);background:var(--paper)}
+@media (min-width:900px){.ahg-bg{height:clamp(12rem,28vw,26rem)}}
 .ahg-bg .hero-ph-wrap,.ahg-bg .mo-art{position:absolute;inset:0;width:100%;height:100%}
 .ahg-glow{position:absolute;inset:0;background:radial-gradient(60% 75% at 82% 18%,color-mix(in srgb,var(--accent) 35%,transparent),transparent 70%)}
 .ahg-inner{position:relative;display:grid;justify-items:center;gap:var(--s4);margin-top:clamp(-5rem,-7vw,-2rem)}
 .ahg-card{display:flex;flex-direction:column;align-items:center;text-align:center;gap:var(--s4);width:min(100%,46rem);padding:clamp(1.25rem,4vw,3rem);border:1px solid var(--line);border-radius:var(--r-tile);background:color-mix(in srgb,var(--paper) 94%,transparent);box-shadow:var(--e-1);backdrop-filter:blur(18px)}
 .ahg-card .hero-ctas,.ahg-card .trust-row{justify-content:center}
-.ahg-title{--ah-fs:clamp(2.3rem,5.2vw,4.3rem);line-height:1.04}
+.ahg-title{--ah-fs:clamp(2.4rem,5.2vw,4.3rem);line-height:1.04}
 .ahg-card .hero-sub{max-width:42ch}
 .ahg-meta{display:flex;justify-content:center;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s4);width:100%;padding-top:var(--s4);border-top:1px solid var(--line)}
 .ahg-stats{display:none;flex-wrap:wrap;justify-content:center;gap:var(--s3)}
 .ahg-stat{padding:var(--s3) var(--s5);border:1px solid var(--line);border-radius:var(--r-card);background:var(--paper)}
 .ahg-stat span:last-child{color:var(--muted)}
-.ahg-stamp{display:none;position:absolute;top:var(--s4);right:calc(var(--gutter) + var(--s4));--rot:8deg}
-@media (min-width:900px){.ahg-stats,.ahg-stamp{display:flex}}
+/* the badge shows on a phone too (smaller): it is the only place the year is said */
+.ahg-stamp{position:absolute;z-index:2;top:var(--s4);right:calc(var(--gutter) + var(--s4));--rot:8deg;--st:84px}
+@media (min-width:900px){.ahg-stats{display:flex}.ahg-stamp{--st:clamp(96px,11vw,132px)}}
 
 /* stacked-poster */
 .ahp{position:relative;overflow:hidden;isolation:isolate;padding-top:0;text-align:center}
@@ -812,7 +849,7 @@ export const HEROES_MORE_CSS = `
 .ahp-inner{position:relative;display:flex;flex-direction:column;align-items:center;gap:var(--s4)}
 .ahp-kicker{display:flex;align-items:center;gap:var(--s4)}
 .ahp-kicker::before,.ahp-kicker::after{content:"";width:clamp(24px,6vw,64px);height:1px;background:currentColor;opacity:.4}
-.ahp-title{--ah-fs:clamp(2.9rem,10.4vw,8.5rem);line-height:.9;max-width:12ch}
+.ahp-title{--ah-fs:clamp(2.4rem,10.4vw,8.5rem);line-height:.9;max-width:12ch}
 .ahp .hero-sub{max-width:44ch;margin-inline:auto;text-align:center}
 .ahp .hero-ctas{justify-content:center}
 .ahp-stage{position:relative;display:flex;justify-content:center;height:clamp(250px,38vw,450px);margin-top:clamp(2rem,5vw,3.5rem);overflow:hidden}
@@ -822,6 +859,8 @@ export const HEROES_MORE_CSS = `
 .ahp-arch{aspect-ratio:3/4}
 .site[data-shape=sharp] .ahp-wrap::before,.site[data-shape=sharp] .ahp-wrap::after{border-radius:var(--r-tile) var(--r-tile) 0 0}
 .ahp-stamp{position:absolute;z-index:2;right:-6%;top:14%;--rot:-8deg}
+/* phone: more of the arch shows (it was cut to its top 220px) */
+@media (max-width:899px){.ahp-stage{height:clamp(300px,70vw,450px)}}
 .ahp-facts{position:relative;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));margin-top:clamp(2rem,5vw,3.5rem);border-top:1px solid var(--hero-line)}
 .ahp-facts li{align-items:center;padding:var(--s5) var(--s3);text-align:center}
 .ahp-facts li+li{border-left:1px solid var(--hero-line)}
@@ -867,7 +906,7 @@ export const HEROES_MORE_CSS = `
 /* video-first */
 .ahv{padding-block:clamp(1.25rem,3.5vw,3rem) clamp(1.5rem,4vw,3rem)}
 .ahv-head{display:grid;gap:var(--s5);align-items:end;margin-bottom:clamp(1.5rem,3.5vw,2.5rem)}
-.ahv-title{--ah-fs:clamp(3.1rem,7.4vw,6.25rem);line-height:.93;max-width:14ch;margin-top:var(--s4)}
+.ahv-title{--ah-fs:clamp(2.5rem,7.4vw,6.25rem);line-height:.93;max-width:14ch;margin-top:var(--s4)}
 .ahv-head .hero-stagger{display:flex;flex-direction:column;gap:var(--s4)}.ahv-head .ahv-title{margin-top:0}
 .ahv-side{display:flex;flex-direction:column;align-items:flex-start;gap:var(--s4)}
 @media (min-width:900px){.ahv-head{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}}
@@ -889,8 +928,10 @@ export const HEROES_MORE_CSS = `
 .ahc-inner{display:flex;flex-direction:column;align-items:center;gap:var(--s5);max-width:56rem}
 .ahc-arch-wrap{position:relative;display:block;padding:7px;border:1px solid var(--line);border-radius:999px 999px 14px 14px}
 .site[data-shape=sharp] .ahc-arch-wrap{border-radius:var(--r-img)}
-.ahc-arch{width:clamp(104px,16vw,210px);aspect-ratio:3/4;box-shadow:0 0 0 5px var(--paper)}
-.ahc-title{--ah-fs:clamp(2.6rem,8vw,6.6rem);line-height:.95;max-width:14ch}
+/* the owner's photo is seen on a phone too (it was a 104px thumbnail) */
+.ahc-arch{width:clamp(150px,40vw,210px);aspect-ratio:3/4;box-shadow:0 0 0 5px var(--paper)}
+@media (min-width:900px){.ahc-arch{width:clamp(150px,16vw,210px)}}
+.ahc-title{--ah-fs:clamp(2.5rem,8vw,6.6rem);line-height:.95;max-width:14ch}
 .ahc .hero-sub{max-width:40ch;text-align:center}
 .ahc .hero-ctas{justify-content:center}
 .ahc-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:var(--s2) var(--s4);width:min(100%,36rem);padding-top:var(--s5);border-top:1px solid var(--line)}
@@ -910,7 +951,7 @@ export const HEROES_MORE_CSS = `
 .ahd-facts li:nth-child(n+3){display:none}
 .ahd-stamp{position:absolute;z-index:2;left:var(--gutter);bottom:-4px;--st:88px;--rot:-9deg}
 .ahd-words{display:flex;flex-direction:column;align-items:flex-start;gap:var(--s4);padding-block:clamp(1.5rem,5vw,3rem) var(--section-pad)}
-.ahd-title{--ah-fs:clamp(2.6rem,5.8vw,5.6rem);line-height:.95}
+.ahd-title{--ah-fs:clamp(2.5rem,5.8vw,5.6rem);line-height:.95}
 .ahd-meta{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s4)}
 @media (min-width:960px){
 .ahd{display:flex;align-items:center;min-height:min(84vh,780px);min-height:min(84svh,780px)}
@@ -928,7 +969,7 @@ export const HEROES_MORE_CSS = `
 
 /* masthead */
 .ahh{padding-block:clamp(1.25rem,3.5vw,2.5rem) clamp(2.5rem,6vw,4.5rem)}
-.ahh-mast{--ah-fs:clamp(3rem,12.5vw,10.5rem);line-height:.88;letter-spacing:-.035em;text-wrap:balance}
+.ahh-mast{--ah-fs:clamp(2.5rem,12.5vw,10.5rem);line-height:.88;letter-spacing:-.035em;text-wrap:balance}
 .ahh-mast[data-len=m]{--ah-fs:clamp(2.6rem,9vw,7.5rem)}
 .ahh-mast[data-len=l]{--ah-fs:clamp(2.2rem,6.4vw,5.25rem);line-height:.95}
 .site:lang(hi) .ahh-mast{letter-spacing:0}
@@ -943,10 +984,11 @@ export const HEROES_MORE_CSS = `
 .ahh-lines li:nth-child(even){padding-left:var(--s4);border-left:1px solid var(--line)}
 .ahh-lines .ah-fig-v{font-size:clamp(1.5rem,2.6vw,2.1rem)}
 .ahh-lines li>span:last-child{font-size:var(--t-meta);color:var(--muted);line-height:1.35}
-.ahh-no{font-size:11px;font-weight:600;letter-spacing:.12em;color:var(--accent);font-variant-numeric:tabular-nums}
+.ahh-no{font-size:13px;font-weight:600;letter-spacing:.12em;color:var(--accent);font-variant-numeric:tabular-nums}
 .ahh-fig{margin:0}
 .ahh-ph{aspect-ratio:4/5;border-radius:var(--r-img)}
-.ahh-fig figcaption{margin-top:var(--s3);padding-top:var(--s2);border-top:1px solid var(--line);font-size:var(--t-meta);color:var(--muted)}
+/* phone: the photo right under the title, landscape (it came after every figure) */
+@media (max-width:899px){.ahh-fig{order:-1}.ahh-ph{aspect-ratio:16/10}}
 .ahh-good{align-self:start;padding:clamp(1.25rem,3vw,2rem);border:1px solid var(--line);border-radius:var(--r-card);background:var(--accent-soft)}
 .ahh-good ul{display:grid;gap:var(--s3);margin:var(--s4) 0 0;padding:0;list-style:none}
 .ahh-good li{display:flex;align-items:flex-start;gap:var(--s3);line-height:1.4}
@@ -1065,7 +1107,7 @@ export const HEROES_NEW_CSS = `
 .aho-glow{position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(44% 56% at 76% 46%,var(--accent-soft),transparent 72%)}
 .aho-grid{display:grid;gap:clamp(2.5rem,5vw,3rem);align-items:center}
 .aho-words{display:flex;flex-direction:column;align-items:flex-start;gap:var(--s5)}
-.aho-title{--ah-fs:clamp(2.8rem,7.4vw,6.6rem);line-height:.94;max-width:11ch}
+.aho-title{--ah-fs:clamp(2.5rem,7.4vw,6.6rem);line-height:.94;max-width:11ch}
 .aho-words .hero-sub{max-width:38ch}
 .aho-meta{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s4)}
 .aho-stage{position:relative;width:100%;max-width:560px;justify-self:center;aspect-ratio:1/1.04}
@@ -1077,30 +1119,33 @@ export const HEROES_NEW_CSS = `
 .aho-pic[data-on]{opacity:1;transform:rotate(-2deg)}
 .aho-pic .adv-photo{position:absolute;inset:0}
 .aho-card{position:absolute;z-index:2;left:0;right:0;bottom:0;display:flex;flex-direction:column;gap:.3rem;padding:.95rem 1.2rem 1rem;background:color-mix(in srgb,var(--hero-ink) 86%,transparent)}
-.aho-kick{display:flex;justify-content:space-between;margin:0;font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--hero-muted)}
-.site:lang(hi) .aho-kick{letter-spacing:0;text-transform:none;font-size:12px}
+.aho-kick{display:flex;justify-content:space-between;margin:0;font-size:13px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--hero-muted)}
+.site${INDIC} .aho-kick{letter-spacing:0;text-transform:none;font-size:13px}
 .aho-name{margin:0;font-family:var(--font-display);font-weight:var(--display-w);font-size:clamp(1.2rem,2.2vw,1.6rem);line-height:1.15;color:var(--hero-text)}
 .aho-price{display:flex;flex-wrap:wrap;align-items:baseline;gap:.2rem .7rem;margin:0;font-variant-numeric:tabular-nums;color:var(--hero-text)}
 .aho-price b{font-size:1.15rem}.aho-price s{color:var(--hero-muted);font-size:var(--t-meta)}
-.aho-price em{font-style:normal;font-size:11px;font-weight:600;padding:.2em .6em;border-radius:var(--r-pill);background:var(--accent);color:var(--on-accent)}
+.aho-price em{font-style:normal;font-size:13px;font-weight:600;padding:.2em .6em;border-radius:var(--r-pill);background:var(--accent);color:var(--on-accent)}
 .aho-act{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .9rem;margin-top:.35rem}
-.aho-act .btn-primary,.aho-act .btn-link{min-height:40px;padding-block:.5rem;font-size:14px;display:inline-flex;align-items:center;gap:.4em}
+.aho-act .btn-primary,.aho-act .btn-link{min-height:44px;padding-block:.5rem;font-size:14px;display:inline-flex;align-items:center;gap:.4em}
 .aho-act .btn-primary{background:var(--hero-text);color:var(--hero-ink)}
 .aho-act .btn-link{color:var(--hero-text)}
 .aho-act :focus-visible{outline-color:var(--hero-text)}
-.aho-dots{position:absolute;z-index:3;right:.6rem;bottom:.7rem;display:flex;gap:0}
-.aho-dots button{position:relative;width:24px;height:24px;border:0;background:none;padding:0;cursor:pointer}
-.aho-dots button::after{content:"";position:absolute;inset:8px;border-radius:50%;background:transparent;border:1px solid var(--hero-text);opacity:.7;transition:background .3s,transform .3s,opacity .3s}
+.aho-dots{position:absolute;z-index:3;right:.25rem;bottom:calc(100% + 4px);display:flex;gap:0;isolation:isolate}
+.aho-dots::before{content:"";position:absolute;inset:10px 6px;z-index:-1;border-radius:999px;background:rgb(0 0 0/.38);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.aho-dots button{position:relative;width:44px;height:44px;border:0;background:none;padding:0;cursor:pointer}
+.aho-dots button::after{content:"";position:absolute;inset:17px;border-radius:50%;background:transparent;border:1px solid var(--hero-text);opacity:.7;transition:background .3s,transform .3s,opacity .3s}
 .aho-dots button[aria-pressed=true]::after{background:var(--hero-text);transform:scale(1.25);opacity:1}
 .aho-stamp{position:absolute;z-index:3;top:0;right:0;--rot:10deg}
 .aho-solo{position:absolute;left:16%;right:16%;top:4%;bottom:4%}
 .aho-list{position:absolute;inset:8%;display:flex;align-items:flex-end;overflow:hidden;border-radius:var(--r-tile)}
 .aho-list ol{position:relative;display:grid;width:100%;gap:0;margin:0;padding:clamp(1rem,3vw,1.75rem);list-style:none}
 .aho-list li{display:grid;grid-template-columns:2.2rem 1fr auto;align-items:baseline;gap:.5rem;padding-block:.7rem;border-top:1px solid var(--hero-line)}
-.aho-list li span{font-size:11px;font-weight:600;letter-spacing:.1em;color:var(--hero-muted)}
+.aho-list li span{font-size:13px;font-weight:600;letter-spacing:.1em;color:var(--hero-muted)}
 .aho-list li b{font-family:var(--font-display);font-weight:var(--display-w);font-size:clamp(1.1rem,2vw,1.4rem)}
 .aho-list li em{font-style:normal;font-size:var(--t-meta);color:var(--hero-muted)}
 @media (min-width:900px){.aho-grid{grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr)}.aho-stage{justify-self:end}}
+/* phone: the product first (design review, 16 Dec 2026) */
+@media (max-width:899px){.aho-stage{order:-1}}
 @media (prefers-reduced-motion:reduce){.aho-pic{transition:none}}
 `;
 
@@ -1110,8 +1155,14 @@ export const HEROES_NEW_CSS = `
 /** The photograph edge to edge and almost no words: a small line, a modest title, "view the collection". How a clothing store opens. */
 export function HeroStorefront({ c, x, spec }: VariantProps) {
   const { hm } = c;
+  const sid = useHeroId();
+  const { rest } = useContext(HeroSlideCtx);
+  const Title = rest ? "p" : "h1";
+  // The owner's own buttons (site.banner btn1 / btn2) win over the shop's "View the collection"; both taken off = no buttons.
+  const own = bannerOf(x.card);
+  const ownBtns = !!(own?.btn1 || own?.btn2);
   return (
-    <section id="adv-hero" data-sec="hero" className="adv-hero ahsf hero-dark" aria-label={hm.name}>
+    <section id={sid} data-sec="hero" className="adv-hero ahsf hero-dark" aria-label={hm.name}>
       <div className="ahsf-photo" data-slot={hm.photo ? "hero.photo" : undefined}>
         {hm.photo
           ? <HeroPhoto photo={hm.photo} clip={hm.clip} clipOn="desktop" crop="cover" priority kenBurns side="center" />
@@ -1119,8 +1170,9 @@ export function HeroStorefront({ c, x, spec }: VariantProps) {
       </div>
       <div className="adv-wrap ahsf-inner hero-stagger">
         <Kick c={c} x={x} className="ahsf-kicker" />
-        <h1 className="ahsf-title" lang={x.lang} data-slot="hero.title">{x.t(hm.headline)}</h1>
-        {c.offerings
+        <Title className="ahsf-title" lang={x.lang} data-slot="hero.title">{x.t(hm.headline)}</Title>
+        <Sub c={c} x={x} />
+        {hm.noCta ? null : c.offerings && !ownBtns
           ? (
             <div className="ahsf-cta">
               <a href="#adv-services" className="ahsf-shop" onClick={(e) => { e.preventDefault(); x.track("hero-shop"); x.jump("services"); }}>{x.ui("View the collection", "कलेक्शन देखें")}</a>
@@ -1138,13 +1190,18 @@ const HERO_STORE_CSS = `
 .ahsf-photo>.hero-ph-wrap{position:absolute;inset:0;height:100%}
 .ahsf::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.08) 0%,rgba(0,0,0,0) 38%,rgba(0,0,0,.62) 100%);pointer-events:none}
 .ahsf-inner{position:relative;z-index:2;display:grid;justify-items:center;gap:.9rem;text-align:center;padding-block:clamp(2.4rem,7vw,4.4rem)}
-.site[data-adv] .ahsf-kicker{color:#fff;opacity:.92;letter-spacing:.3em;font-size:11px}
+.site[data-adv] .ahsf-kicker{color:#fff;opacity:.92;letter-spacing:.24em;font-size:13px}
+/* Hindi: no wide spacing, a readable size (it was 11px, spaced) */
+.site[data-adv]${INDIC} .ahsf-kicker{letter-spacing:0;font-size:14px;text-transform:none}
 .site[data-adv] .ahsf-title{font-size:calc(clamp(1.8rem,4.4vw,3.3rem) * var(--bn-fs,1));line-height:1.1;letter-spacing:.01em;color:#fff;max-width:22ch;text-wrap:balance}
 .site:lang(hi) .ahsf-title{line-height:1.3}
-.ahsf-cta{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.9rem 1.6rem;margin-top:.5rem}
-.ahsf-shop{display:inline-flex;align-items:center;min-height:46px;padding:0 1.9rem;background:#fff;color:#141414;font-size:12px;letter-spacing:.2em;text-transform:uppercase;font-weight:600;text-decoration:none;border-radius:var(--r-ctl)}
-.ahsf-wa{display:inline-flex;align-items:center;gap:.5em;color:#fff;font-size:12px;letter-spacing:.18em;text-transform:uppercase;font-weight:500;text-decoration:none;border-bottom:1px solid rgba(255,255,255,.6);padding-bottom:3px}
-.site:lang(hi) .ahsf-shop,.site:lang(hi) .ahsf-wa{letter-spacing:0;font-size:14px}
+.site[data-adv] .ahsf .hero-sub{max-width:40ch;margin:0;color:#fff;opacity:.9;text-wrap:pretty}
+.ahsf-inner .hero-ctas{justify-content:center}
+.ahsf-cta{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.4rem 1.6rem;margin-top:.5rem}
+.ahsf-shop{display:inline-flex;align-items:center;min-height:46px;padding:0 1.9rem;background:#fff;color:#141414;font-size:13px;letter-spacing:.2em;text-transform:uppercase;font-weight:600;text-decoration:none;border-radius:var(--r-ctl)}
+/* a 44px target; the line under the word is an underline now, so it stays close to the text */
+.ahsf-wa{display:inline-flex;align-items:center;gap:.5em;min-height:44px;color:#fff;font-size:13px;letter-spacing:.18em;text-transform:uppercase;font-weight:500;text-decoration:underline;text-decoration-color:rgba(255,255,255,.6);text-underline-offset:6px}
+.site${INDIC} :is(.ahsf-shop,.ahsf-wa){letter-spacing:0;font-size:14px;text-transform:none}
 `;
 
 const BANNER_CSS = `
@@ -1221,6 +1278,11 @@ const BANNER_CSS = `
 .adv-bn[data-ink=dark][data-shade=deep] .ahsf::after{background-color:rgba(255,255,255,.36)}
 .adv-bn[data-ink=dark][data-place=middle][data-shade=deep] .ahsf::after{background:rgba(255,255,255,.68)}
 .adv-bn[data-ink=dark] .ahsf-shop{background:#15130f;color:#fff}
-.adv-bn[data-ink=dark] .ahsf-wa{color:#15130f;border-bottom-color:rgba(20,18,14,.55)}
+.adv-bn[data-ink=dark] .ahsf-wa{color:#15130f;text-decoration-color:rgba(20,18,14,.55)}
+.site[data-adv] .adv-bn[data-ink=dark] .ahsf .hero-sub{color:#15130f}
+.site .adv-bn[data-ink=dark] .ahsf .btn-primary{background:#15130f;color:#fbfaf7}
+.site .adv-bn[data-ink=dark] .ahsf .btn-link{color:#15130f}
+.adv-bn[data-side=left] .ahsf-inner .hero-ctas{justify-content:flex-start}
+.adv-bn[data-side=right] .ahsf-inner .hero-ctas{justify-content:flex-end}
 `;
 export const HEROES_CSS = MOTION_CSS + HEROES_BASE_CSS + HEROES_MORE_CSS + HEROES_NEW_CSS + HERO_STORE_CSS + BANNER_CSS;

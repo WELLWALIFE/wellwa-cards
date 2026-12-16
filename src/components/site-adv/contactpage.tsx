@@ -13,9 +13,10 @@ import { Icon } from "@/components/site-icons";
 import { LinkIcon, linkHref } from "@/components/link-icon";
 import { AppointmentBlock } from "@/components/card-view";
 import { Btn, Head, Own, Sec, type AdvCtx, type SiteContent, type VariantProps } from "@/components/site-adv/shared";
+import { INDIC } from "@/components/site-adv/theme";
 import type { AdvCtxPlus, AdvPageEntry, Chrome } from "@/components/site-adv/nav";
 import { AdvForm, Masthead } from "@/components/site-adv/page-parts";
-import { MapArt, OpenPill, prettyPhone, SOCIAL_NAME, daysOf, socialHref, ctaLede, mainAction, useIst } from "@/components/site-adv/close";
+import { MapArt, OpenPill, prettyPhone, SOCIAL_NAME, daysOf, socialHref, mainAction, useIst } from "@/components/site-adv/close";
 import type { SectionKey, AdvancedSpec } from "@/lib/site-advanced";
 
 type Slot = (k: SectionKey, index: number) => ReactNode;
@@ -203,10 +204,14 @@ function HoursCard({ c, x }: { c: SiteContent; x: AdvCtx }) {
 }
 
 /** The body of both the page and the variant: info on the left, the form on the right (sticky on a wide screen). */
-function Desk({ c, x, formBlock, appt }: { c: SiteContent; x: AdvCtx; formBlock?: Extract<CardBlock, { kind: "form" }>; appt?: Extract<CardBlock, { kind: "appointment" }> }) {
+function Desk({ c, x, formBlock, appt, onHome = false }: { c: SiteContent; x: AdvCtx; formBlock?: Extract<CardBlock, { kind: "form" }>; appt?: Extract<CardBlock, { kind: "appointment" }>; onHome?: boolean }) {
   const own = !!formBlock?.fields.some((f) => f.label);
+  // On Home, a website with a Contact page keeps the form there: the desk shows the number, map and timings, and a link to the form
+  // (the whole desk was about 1,900px on a phone, right above the closing strip and the footer).
+  const contactPage = onHome ? (x as Partial<AdvCtxPlus>).pages?.byRole("contact") : undefined;
+  const H = onHome ? "h3" : "h2";   // the section's own heading is the h2 on Home
   return (
-    <div className="cd-grid">
+    <div className="cd-grid" data-solo={contactPage ? "" : undefined}>
       <div className="cd-info">
         <Hotline x={x} />
         <MapCard c={c} x={x} />
@@ -214,16 +219,21 @@ function Desk({ c, x, formBlock, appt }: { c: SiteContent; x: AdvCtx; formBlock?
         {appt && (appt.note || appt.url) && (
           <div className="cd-card"><p className="kicker">{x.t(appt.title)}</p>{appt.url ? <AppointmentBlock block={appt} username={x.card.username} theme="var(--accent)" /> : <p className="cd-note">{x.t(appt.note)}</p>}</div>
         )}
+        {contactPage && (
+          <a className="btn-ghost cd-write" href={contactPage.href} onClick={(e) => { x.track("contact-page"); if (x.goto) { e.preventDefault(); x.goto(contactPage.slug); } }}>
+            <Send size={16} aria-hidden="true" /> {x.ui("Write to us", "हमें लिखिए")}
+          </a>
+        )}
       </div>
-      <div className="cd-form">
+      {!contactPage && <div className="cd-form">
         <div className="cd-formcard">
           <p className="kicker">{x.ui("Write to us", "हमें लिखिए")}</p>
-          <h2 className="cd-h">{own ? x.t(formBlock!.title) : x.ui("Tell us what you need", "बताइए, आपको क्या चाहिए")}</h2>
+          <H className="cd-h">{own ? x.t(formBlock!.title) : x.ui("Tell us what you need", "बताइए, आपको क्या चाहिए")}</H>
           <p className="cd-sub">{x.ui("We reply on WhatsApp or phone, whichever you leave.", "हम WhatsApp या फ़ोन पर जवाब देंगे।")}</p>
           {/* The owner's own form (their fields, their button) wins over ours: it is what they set up in the editor. */}
           {own ? <AdvForm x={x as AdvCtxPlus} title={formBlock!.title} fields={formBlock!.fields} button={formBlock!.button} note={formBlock!.note} interest={c.offerings?.items.map((o) => o.name).slice(0, 14)} /> : <EnquiryForm c={c} x={x} />}
         </div>
-      </div>
+      </div>}
     </div>
   );
 }
@@ -259,7 +269,7 @@ export function VisitContactDesk({ c, x, index }: VariantProps) {
   return (
     <Sec k="visit" tone={index % 2 ? "alt" : "paper"} wide>
       <Head part="visit" eyebrow={x.ui("Visit us", "हमसे मिलें")} title={c.city ? (x.hi ? `${c.city} में हमसे मिलें` : `Find us in ${c.city}`) : x.ui("Come and see us", "आइए, मिलिए")} />
-      <Desk c={c} x={x} />
+      <Desk c={c} x={x} onHome />
     </Sec>
   );
 }
@@ -267,13 +277,16 @@ export function VisitContactDesk({ c, x, index }: VariantProps) {
 /* ---------- cta variant "callback": a closing band with a short call-back form ---------- */
 export function CtaCallback({ c, x }: VariantProps) {
   const act = mainAction(c, x);
+  // On paper, never ink: the dark footer comes straight after, and ink on ink read as one slab (owner, 20 Oct 2026).
+  // The line under the title matches the form beside it (the WhatsApp line said "replies on WhatsApp" next to a call-back form).
+  const line = (x.card.tagline ?? "").trim() ? x.t(x.card.tagline) : x.ui("Leave your number - we call you back today.", "अपना नंबर छोड़िए - हम आज ही कॉल करेंगे।");
   return (
-    <Sec k="cta" tone="ink" wide>
+    <Sec k="cta" tone="paper" wide>
       <div className="cb">
         <div className="cb-words">
           <p className="kicker" data-slot="cta.kicker"><Own part="cta" f="kicker">{x.ui("Get in touch", "संपर्क करें")}</Own></p>
-          <h2 className="adv-display" data-slot="cta.title"><Own part="cta" f="title">{x.ui("Want a call back?", "कॉल बैक चाहिए?")}</Own></h2>
-          <p className="adv-lede" data-slot="cta.lede"><Own part="cta" f="line">{ctaLede(x)}</Own></p>
+          <h2 className="adv-h2" data-slot="cta.title"><Own part="cta" f="title">{x.ui("Want a call back?", "कॉल बैक चाहिए?")}</Own></h2>
+          <p className="adv-lede" data-slot="cta.lede"><Own part="cta" f="line">{line}</Own></p>
           {act && (
             <div className="adv-btn-row">
               <Btn kind="ghost" href={act.href} {...(act.ext ? { external: true } : {})} data-kind={act.id} onClick={() => x.track(`cta-${act.id}`)} slot="cta.action"><Icon name={act.icon} /> {act.label}</Btn>
@@ -313,7 +326,6 @@ export const CONTACT_CSS = `
 .ef-status[data-state=ok]{color:var(--ink);font-weight:600}
 .ef-status[data-state=ok]::before{content:"";display:inline-block;width:8px;height:8px;margin-right:.6em;border-radius:50%;background:var(--wa)}
 .ef-status[data-state=err]{color:#b3261e;font-weight:600}
-.cb-card .ef-status[data-state=err]{color:#ff9a90}
 .ef-alt{margin:0;font-size:var(--t-meta);color:var(--muted)}
 .ef-alt a{display:inline-flex;align-items:center;gap:.35em;color:var(--ink);font-weight:600;text-underline-offset:.2em}
 @media (min-width:560px){.ef-row{grid-template-columns:1fr 1fr}}
@@ -328,7 +340,8 @@ export const CONTACT_CSS = `
 .cd-soc a{display:inline-flex;align-items:center;gap:.5em;min-height:40px;padding:0 1em;border:1px solid var(--line);border-radius:var(--r-pill);color:var(--ink);font-size:13.5px;font-weight:500;text-decoration:none;transition:background .2s,border-color .2s}
 .cd-soc a:hover{background:var(--accent-soft);border-color:var(--accent)}
 .cd-map{display:grid;overflow:hidden;border:1px solid var(--line);border-radius:var(--r-tile);background:var(--paper)}
-.cd-map-art{position:relative;display:block;aspect-ratio:16/8;min-height:170px;overflow:hidden;background:var(--accent-soft)}
+/* the street drawing is not the real place: a strip, not a block (it was about 300px tall beside the form) */
+.cd-map-art{position:relative;display:block;height:clamp(120px,34vw,180px);overflow:hidden;background:var(--accent-soft)}
 .cd-map-art .vz-map{position:absolute;inset:0;width:100%;height:100%}
 .cd-map-art .vz-map .bg{fill:var(--accent-soft)}
 .cd-map-art .vz-map .bl rect{fill:var(--accent);opacity:.09}
@@ -356,17 +369,20 @@ export const CONTACT_CSS = `
 .adv-sec[data-tone=alt] .cd-formcard{background:var(--paper)}
 .cd-formcard .kicker{margin:0 0 var(--s2)}
 .cd-h{font-size:clamp(1.8rem,3.4vw,2.6rem);line-height:1.08;letter-spacing:var(--display-tr);text-wrap:balance}
-.site:lang(hi) .cd-h{line-height:1.3;letter-spacing:0;font-weight:var(--display-w-hi)}
+.site${INDIC} .cd-h{line-height:1.3;letter-spacing:0;font-weight:var(--display-w-hi)}
 .cd-sub{margin:var(--s2) 0 var(--s5);color:var(--muted)}
 @media (min-width:960px){.cd-grid{grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr)}.cd-form{position:sticky;top:88px}}
+/* Home with a Contact page: no form here; the number across the top, the map and the timings side by side */
+.cd-write{justify-self:start}
+@media (min-width:960px){.cd-grid[data-solo]{grid-template-columns:minmax(0,1fr)}.cd-grid[data-solo] .cd-info{grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));align-items:start}.cd-grid[data-solo] .cd-hot,.cd-grid[data-solo] .cd-write,.cd-grid[data-solo] .cd-card{grid-column:1/-1}}
 
-/* ---- cta: callback ---- */
-.adv-sec:has(>.adv-wrap>.cb){background-image:radial-gradient(60% 90% at 88% 0%,color-mix(in srgb,var(--accent) 34%,transparent),transparent 70%),radial-gradient(40% 60% at 0% 100%,color-mix(in srgb,var(--accent) 16%,transparent),transparent 70%)}
+/* ---- cta: callback (on paper: the dark footer follows) ---- */
+.adv-sec:has(>.adv-wrap>.cb){background-image:radial-gradient(60% 90% at 88% 0%,color-mix(in srgb,var(--accent) 10%,transparent),transparent 70%),radial-gradient(40% 60% at 0% 100%,color-mix(in srgb,var(--accent) 6%,transparent),transparent 70%)}
 .cb{display:grid;gap:clamp(2rem,5vw,4rem);align-items:center}
-.cb-words .adv-display{margin-top:var(--s4)}
+.cb-words .adv-h2{margin-top:var(--s3)}
 .cb-words .adv-lede{margin-bottom:var(--s5)}
-.cb-card{padding:clamp(1.25rem,3vw,2.25rem);border:1px solid var(--line);border-radius:var(--r-tile);background:color-mix(in srgb,var(--paper) 100%,transparent)}
-.cb-card .ef-f input,.cb-card .ef-f select{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.cb-card{padding:clamp(1.25rem,3vw,2.25rem);border:1px solid var(--line);border-radius:var(--r-tile);background:var(--paper-2);box-shadow:var(--e-1)}
+.cb-card .ef-f input,.cb-card .ef-f select{background:var(--paper)}
 .cb-card .ef-go{width:100%}
 .cb-card .ef-status{flex:1 1 100%}
 @media (min-width:640px){.cb-card .ef-go{width:auto}}

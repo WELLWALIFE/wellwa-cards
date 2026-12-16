@@ -90,11 +90,47 @@ const WAVE = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' 
 const SCALLOP = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 14' preserveAspectRatio='none'%3E%3Cpath d='M0 14V10A24 10 0 0 1 48 10V14Z'/%3E%3C/svg%3E")`;
 const NOISE = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`;
 
+/** The Indian languages whose scripts need Hindi's heading and button settings (room for the vowel marks, no tracking, no caps). */
+export const INDIC = ":is(:lang(hi),:lang(mr),:lang(gu),:lang(pa),:lang(bn),:lang(ta),:lang(te),:lang(kn),:lang(ml))";
+
+/* ---- neighbours: on Home each section sits alone in a display:contents <div data-blk> (flow.tsx), so `a+b` alone never matches ---- */
+// A section as the one BEFORE: drawn plain, or the last thing in its part's wrapper.
+const before = (s: string) => [s, `[data-blk]:has(>${s}:last-child)`];
+// A section as the one AFTER: drawn plain, or the first thing in its part's wrapper.
+const after = (s: string) => [s, `[data-blk]>${s}:first-child`];
+const pairs = (a: string[], b: string[]) => a.flatMap((p) => b.map((n) => `${p}+${n}`));
+const PAPER = ".adv-sec[data-tone=paper]", ALT = ".adv-sec[data-tone=alt]", INK = ".adv-sec[data-tone=ink]";
+// Two neighbours of one tone (accent = a section that paints its own field, never counted).
+const SAME_TONE = [...pairs(before(PAPER), after(PAPER)), ...pairs(before(ALT), after(ALT))].join(",");
+const PAPER_PAIR = pairs(before(PAPER), after(PAPER)).join(",");
+// A hero, a page header, a banner wrapper; on Home the hero is followed by a 1px sentinel (index.tsx) before the next section.
+const HEROISH = ":is(.mh,.adv-hero,[data-sec=hero],.adv-bn,.adv-slides)";
+const DARK_HERO = ":is(.adv-hero.hero-dark,.mh.hero-dark,.adv-bn:has(>.hero-dark),.adv-slides:has(.adv-hero.hero-dark))";
+const afterHero = (hero: string, s: string) => after(s).flatMap((n) => [`${hero}+${n}`, `${hero}+[aria-hidden]+${n}`]);
+// No edge: the first section of a container (not a flow wrapper), after a "see all" band, after a hero or page header.
+const NO_EDGE = [
+  ":not([data-blk])>.adv-sec:first-child", ":not([data-blk])>[data-blk]:first-child>.adv-sec:first-child",
+  ...pairs(before(".sm"), after(".adv-sec")), ...afterHero(HEROISH, ".adv-sec"),
+].join(",");
+// Never dark after dark: a second ink section in a row, an ink section right after a dark hero, and an ink section that is the last
+// thing before the footer (always dark) is drawn in the alt tone instead. Plain siblings (trust, the closing strip) and flow parts alike.
+// Three ink sections in a row alternate (ink, alt, ink): an ink section that follows two inks is not flipped (it touches the flipped
+// one, not a dark one). The page's id sits in :where() so the rule keeps a class-level weight and a design's own background still wins.
+const INK_MID = [INK, `[data-blk]:has(>${INK}:first-child):has(>${INK}:last-child)`];
+const NOT_THIRD = `:not(${pairs(before(INK), INK_MID).map((s) => `${s}+*`).join(",")})`;
+const afterNot = (s: string, not: string) => [`${s}${not}`, `[data-blk]${not}>${s}:first-child`];
+const INK_FLIP = [
+  ...pairs(before(INK), afterNot(INK, NOT_THIRD)), ...afterHero(DARK_HERO, INK),
+  `:where(#adv-main)>${INK}:last-child`, `:where(#adv-main)>[data-blk]:last-child>${INK}:first-child:last-child`,
+].join(",");
+// A flipped section right above a real alt section: two alt fields would touch, so the flipped one takes the paper tone.
+const NEXT_ALT = `:is(:has(+${ALT}),:has(+[data-blk]>${ALT}:first-child),[data-blk]:has(+${ALT},+[data-blk]>${ALT}:first-child)>:last-child)`;
+
 export const THEME_CSS = `
 /* ---- tokens: type scale (fluid 360 -> 1440), reading size, rhythm ---- */
 .site[data-adv]{
   --adv-h1:clamp(2.9rem,1.1rem + 8vw,7.6rem);
-  --adv-h2:clamp(2.15rem,1.25rem + 3.9vw,4.3rem);
+  --adv-h2:clamp(1.85rem,1.2rem + 2.6vw,3.5rem);
   --adv-h3:clamp(1.3rem,1.05rem + .9vw,1.75rem);
   --t-sub:clamp(1.0625rem,1rem + .35vw,1.25rem);
   --t-body:clamp(1rem,.96rem + .14vw,1.0625rem);
@@ -104,10 +140,12 @@ export const THEME_CSS = `
   --accent-2:var(--accent);
   --alt:color-mix(in oklab,var(--paper-2) 88%,var(--accent) 12%);
   --grain:${NOISE};
+  /* the page's own tokens, kept under other names so a dark section turned light can take them back */
+  --pg-ink:var(--ink);--pg-muted:var(--muted);--pg-line:var(--line);--pg-paper:var(--paper);--pg-paper-2:var(--paper-2);--pg-accent:var(--accent);--pg-on-accent:var(--on-accent);
 }
 @supports (color:oklch(from red l c h)){.site[data-adv]{--accent-2:oklch(from var(--accent) l c calc(h + 36))}}
 .site[data-adv][data-density=compact]{--edge:clamp(16px,2.4vw,30px)}
-.site[data-adv]:lang(hi){--body-lh:1.72}
+.site[data-adv]${INDIC}{--body-lh:1.72}
 .site[data-adv] ::selection{background:var(--accent);color:var(--on-accent)}
 .site[data-adv] p{text-wrap:pretty}
 .site[data-adv] .adv-body,.site[data-adv] .adv-lede{hanging-punctuation:first}
@@ -115,20 +153,20 @@ export const THEME_CSS = `
 .site[data-adv] :is(td,dd,.price,[data-num]){font-variant-numeric:tabular-nums}
 
 /* ---- headings: bigger steps, one accent word ---- */
-.adv-h2{font-size:var(--adv-h2);line-height:1.02;letter-spacing:var(--display-tr)}
+.adv-h2{font-size:var(--adv-h2);line-height:1.08;letter-spacing:var(--display-tr);text-wrap:balance}
 .site[data-adv] :is(.adv-h2,.adv-display) em{font-style:normal;color:var(--accent)}
 .site[data-adv] .adv-h3{font-family:var(--font-display);font-weight:var(--display-w);font-size:var(--adv-h3);line-height:1.15;letter-spacing:calc(var(--display-tr) * .6)}
-.adv-head{margin-bottom:clamp(2.25rem,5.5vw,4rem)}
+.adv-head{margin-bottom:clamp(1.5rem,3.5vw,2.75rem)}
 .adv-lede{font-size:var(--t-sub)}
 
-/* ---- section rhythm: two neighbours of one tone share one gap, not two ---- */
-.adv-sec[data-tone=paper]+.adv-sec[data-tone=paper],.adv-sec[data-tone=alt]+.adv-sec[data-tone=alt]{padding-top:calc(var(--section-pad) * .55)}
-.site[data-adv][data-shape=sharp] .adv-sec[data-tone=paper]+.adv-sec[data-tone=paper]{border-top:1px solid var(--line)}
+/* ---- section rhythm: two neighbours of one tone share one gap, not two (low weight: a design's own padding still wins) ---- */
+.adv-sec:where(${SAME_TONE}){padding-top:calc(var(--section-pad) * .55)}
+.site[data-adv][data-shape=sharp] :is(${PAPER_PAIR}){border-top:1px solid var(--line)}
 .site[data-adv] .adv-sec{background-clip:padding-box}
 
-/* ---- the kicker above a title: a number (sharp), a dot (soft), a chip (pill) ---- */
+/* ---- the kicker above a title: a number (sharp), a dot (soft), a chip (pill); only a shown kicker counts ---- */
 .site[data-adv]{counter-reset:advsec}
-.adv-sec{counter-increment:advsec}
+.adv-head .kicker{counter-increment:advsec}
 .adv-head .kicker{display:inline-flex;align-items:center;gap:.75em}
 .site[data-adv][data-shape=sharp] .adv-head .kicker::before{content:counter(advsec,decimal-leading-zero);font-variant-numeric:tabular-nums;font-weight:700;letter-spacing:.06em}
 .site[data-adv][data-shape=sharp] .adv-head .kicker::after{content:"";width:clamp(1.5rem,4vw,3rem);height:1px;background:currentColor;opacity:.55}
@@ -155,8 +193,16 @@ export const THEME_CSS = `
 .site[data-adv][data-shape=soft] .adv-sec:is([data-tone=ink],[data-tone=alt])::before{left:-8%;right:-8%;border-radius:50% 50% 0 0/100% 100% 0 0}
 .site[data-adv][data-shape=pill] .adv-sec:is([data-tone=ink],[data-tone=alt])::before{-webkit-mask:${WAVE} repeat-x 0 100%/clamp(120px,16vw,220px) 100%;mask:${WAVE} repeat-x 0 100%/clamp(120px,16vw,220px) 100%}
 /* a band, a header strip or the first section of a page is not a section edge */
-.adv-sec:first-child::before,.sm+.adv-sec::before,:is(.mh,.adv-hero,[data-sec=hero])+.adv-sec::before{display:none}
+:is(${NO_EDGE})::before{display:none}
+/* the basic site's dark-band glow (globals.css) must not take over an ink section's edge */
+.site[data-adv] section.adv-sec[data-tone=ink]:not(.close-band)::before{top:auto;bottom:calc(100% - 1px);z-index:1;background:var(--hero-ink)}
 
+/* ---- never dark after dark: the second ink section (or ink under a dark hero, or ink just above the footer) wears the alt tone ---- */
+:is(${INK_FLIP}){--hero-ink:var(--alt);--hero-text:var(--pg-ink);--hero-muted:var(--pg-muted);--hero-line:var(--pg-line);--paper:var(--pg-paper);--paper-2:var(--pg-paper-2);--accent:var(--pg-accent);--on-accent:var(--pg-on-accent);background-color:var(--alt);background-image:none;color:var(--pg-ink)}
+:is(${INK_FLIP})${NEXT_ALT}{--hero-ink:var(--pg-paper);background-color:var(--pg-paper)}
+:is(${INK_FLIP}) :is(h1,h2,h3,p,.kicker){text-shadow:none}
+.site[data-adv] :is(${INK_FLIP}) .btn-primary{background:var(--accent);color:var(--on-accent)}
+.site[data-adv] :is(${INK_FLIP}) .btn-primary:hover{background:color-mix(in oklab,var(--accent) 88%,var(--ink))}
 /* ---- ink: the field the dark sections stand on (a glow of the page's own hue, never a stock gradient) ---- */
 .adv-sec[data-tone=ink]{background-image:radial-gradient(70% 90% at 100% 0%,color-mix(in oklab,var(--accent) 24%,transparent),transparent 62%),radial-gradient(55% 70% at 0% 100%,color-mix(in oklab,var(--accent-2) 14%,transparent),transparent 65%)}
 .adv-sec[data-tone=ink] :focus-visible,.hero-dark :focus-visible{outline-color:var(--hero-text)}
@@ -172,7 +218,7 @@ export const THEME_CSS = `
 /* ---- controls: the shape chooses the voice ---- */
 .site[data-adv] :is(.btn-primary,.btn-ghost){min-height:52px;padding-inline:clamp(1.25rem,2.4vw,1.75rem);font-weight:600}
 .site[data-adv][data-shape=sharp] :is(.btn-primary,.btn-ghost){text-transform:uppercase;letter-spacing:.08em;font-size:12.5px;font-weight:700}
-.site[data-adv]:lang(hi) :is(.btn-primary,.btn-ghost){text-transform:none;letter-spacing:0;font-size:var(--t-cta)}
+.site[data-adv]${INDIC} :is(.btn-primary,.btn-ghost){text-transform:none;letter-spacing:0;font-size:var(--t-cta)}
 .site[data-adv]:is([data-shape=soft],[data-shape=pill]) .btn-primary{box-shadow:inset 0 1px 0 rgb(255 255 255/.22),0 8px 20px -8px color-mix(in oklab,var(--accent) 70%,transparent)}
 /* the basic hero paints a WhatsApp glyph in WhatsApp green (site-smart.tsx): on a filled accent button that is green on rust, so it follows the label */
 .site[data-adv] .btn-primary svg,.site[data-adv] .hero-cta.btn-primary[data-kind=whatsapp] svg{color:inherit}

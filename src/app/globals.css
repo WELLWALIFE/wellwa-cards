@@ -380,9 +380,9 @@ button, a[role="button"] { transition: transform 80ms ease, filter 80ms ease; }
 .site :is(a, button, summary, input, select, textarea, [tabindex]):focus-visible:not([class*="ring-"]) { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--r-ctl); }
 .site .hero-dark :is(a, button, summary, input, select, textarea, [tabindex]):focus-visible:not([class*="ring-"]) { outline-color: var(--hero-text); }
 /* Hindi headings: no tracking, and room for the matras above and below the line (the .display rule above covers the H1 only). */
-.site:lang(hi) :is(h2, h3, .sec-h2, .stat) { letter-spacing: 0; text-transform: none; }
-.site:lang(hi) :is(h2, .sec-h2) { line-height: 1.28; }
-.site:lang(hi) h3 { line-height: 1.38; }
+.site:is(:lang(hi),:lang(mr),:lang(gu),:lang(pa),:lang(bn),:lang(ta),:lang(te),:lang(kn),:lang(ml)) :is(h2, h3, .sec-h2, .stat) { letter-spacing: 0; text-transform: none; }
+.site:is(:lang(hi),:lang(mr),:lang(gu),:lang(pa),:lang(bn),:lang(ta),:lang(te),:lang(kn),:lang(ml)) :is(h2, .sec-h2) { line-height: 1.28; }
+.site:is(:lang(hi),:lang(mr),:lang(gu),:lang(pa),:lang(bn),:lang(ta),:lang(te),:lang(kn),:lang(ml)) h3 { line-height: 1.38; }
 /* The primary button: a lit top edge and a soft coloured shadow, so it reads as a thing to press and not a flat label. */
 .site .btn-primary { box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 20%, transparent), 0 6px 16px -8px color-mix(in srgb, var(--accent) 70%, transparent); }
 .site .hero-dark .btn-primary { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 8px 22px -10px rgba(0, 0, 0, .6); }
@@ -397,7 +397,8 @@ button, a[role="button"] { transition: transform 80ms ease, filter 80ms ease; }
 .site section.hero-dark:not(.close-band) { position: relative; isolation: isolate; }
 .site section.hero-dark:not(.close-band)::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(55% 80% at 10% 0%, var(--glow-a), transparent 70%), radial-gradient(45% 70% at 96% 100%, var(--glow-b), transparent 72%); }
 /* A hairline between sections: the tint change alone left two paper tones touching with a soft edge. */
-.site main > section[data-reveal]:not(.hero-dark) { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--line) 70%, transparent); }
+/* (Not on a Premium website: there it hit only the two sections drawn straight in <main>, trust and the closing strip.) */
+.site:not([data-adv]) main > section[data-reveal]:not(.hero-dark) { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--line) 70%, transparent); }
 /* Reduced motion, as a floor: nothing loops, slides or springs; end states still apply (animations are `both`). */
 @media (prefers-reduced-motion: reduce) {
   .site *, .site *::before, .site *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }

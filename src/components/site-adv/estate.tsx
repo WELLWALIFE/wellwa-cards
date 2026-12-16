@@ -17,7 +17,7 @@
 // strip shares the part "cta" with the closing band and so keeps its own key (`find.*`). Listings are `item.<n>.*` with n the item's
 // place among all the items (the same on every page); an item's detail rows `item.<n>.<k>.spec`, its points `item.<n>.<k>.feature`.
 import { HomeDrafts } from "@/components/site-adv/draft-host";
-import { Fragment, type ReactNode, useState } from "react";
+import { Fragment, type ReactNode, useContext, useState } from "react";
 import type { Card } from "@/lib/types";
 import { partAttr } from "@/lib/design-parts";
 import { ESTATE_SECTIONS, showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
@@ -25,7 +25,9 @@ import type { SiteContent } from "@/components/site-adv/content";
 import type { AdvCtxPlus, AdvPageEntry } from "@/components/site-adv/nav";
 import { MenuLinks } from "@/components/site-adv/nav";
 import type { AdvRoute } from "@/components/site-adv/pages";
-import { Photo } from "@/components/site-adv/shared";
+import { FootLine, HeadsCtx, Photo } from "@/components/site-adv/shared";
+import { INDIC } from "@/components/site-adv/theme";
+import { itemButtonLabel } from "@/lib/site-catalog";
 import { Icon } from "@/components/site-icons";
 import { linkHref } from "@/components/link-icon";
 import { cleanPoints } from "@/lib/site-points";
@@ -81,7 +83,7 @@ function useEstate(p: Props) {
   // Photos, each once on the home page: the banner, the listings shown, the owner's word, then the gallery.
   const kinds = card.site?.photoKinds ?? {};
   const hero = cleanBannerPhoto(card, [c.hm.photo?.src, ...c.photos].filter((u) => !(u && kinds[u] === "poster")));
-  const shown = listings.slice(0, 6);
+  const shown = listings.slice(0, c.offerings?.home ?? 6);
   const used = new Set<string>(hero ? [hero] : []);
   const picOf = new Map<AdvItem, string>();
   for (const it of shown) { const u = imgsOf(it).find((v) => !used.has(v)); if (u) { picOf.set(it, u); used.add(u); } }
@@ -104,6 +106,17 @@ function Next({ s, label, what, cls, track, wa = false }: { s: S; label?: string
   if (x.wa) return <a className={cls} href={s.ask(what)} target="_blank" rel="noreferrer" onClick={() => x.track(track)}><Icon name="whatsapp" size={18} />{label ?? s.primary}</a>;
   if (s.call) return <a className={cls} href={s.call} onClick={() => x.track(track)}><Icon name="phone" size={18} />{label ?? s.primary}</a>;
   return null;
+}
+
+/** A section's small label and heading: the owner's own words for that section (site.heads) first, and their line under it. */
+function EtHead({ part, eyebrow, title, slot }: { part: "gallery" | "proof" | "faq" | "visit" | "process"; eyebrow?: string; title: string; slot: string }) {
+  const own = useContext(HeadsCtx)?.[part];
+  const k = own?.kicker || eyebrow;
+  return (<>
+    {k && <p className="ets-eyebrow" data-ui="">{k}</p>}
+    <h2 className="ets-h2" data-slot={slot}>{own?.title || title}</h2>
+    {own?.line && <p className="ets-head-line">{own.line}</p>}
+  </>);
 }
 
 /* ================= shell ================= */
@@ -141,7 +154,8 @@ function Footer({ s }: { s: S }) {
         <div>
           <p className="ets-ft-name" data-slot="header.name">{x.t(c.name)}</p>
           {c.visit?.address && <p className="ets-ft-line" data-slot="visit.address">{x.t(c.visit.address)}</p>}
-          {x.phone && <p className="ets-ft-line" data-slot="contact.phone">{phoneText(x.phone.value)}</p>}
+          <FootLine className="ets-ft-line" blurb="" />
+          {x.phone && <p className="ets-ft-line"><a className="ets-ft-tel" href={s.call} data-slot="contact.phone" onClick={() => x.track("ets-ft-call")}>{phoneText(x.phone.value)}</a></p>}
         </div>
         <nav className="ets-ft-nav">{x.pages.list.map((e) => <a key={e.slug} href={e.href} onClick={go(e.slug)}>{e.role === "home" ? x.ui("Home", "होम") : e.owner ? x.t(e.label) : e.label}</a>)}</nav>
       </div>
@@ -205,6 +219,15 @@ function Find({ s }: { s: S }) {
   );
 }
 
+/** A listing's button words: the owner's own (the item's, else the website's, site.catalog), else the design's; words that name
+ *  WhatsApp only on a WhatsApp button (a stay with WhatsApp). */
+const cardWords = (s: S, it: AdvItem) => {
+  const onWa = s.stay && !!s.x.wa, ok = (t: string) => onWa || !/whatsapp/i.test(t);
+  const own = (it.item.ctaLabel ?? "").trim();
+  const b = itemButtonLabel(s.card, own && ok(own) ? own : undefined, "");
+  return b.own && ok(b.text) ? s.x.t(b.text) : s.stay ? s.x.ui("Check availability", "उपलब्धता पूछें") : s.x.ui("Book a visit", "विज़िट बुक करें");
+};
+
 /** The listings / rooms: the first one wide, the rest two by two — photograph, name, price and the owner's own detail rows. */
 function Listings({ s, look }: { s: S; look?: string }) {
   const { x, c, cat, go, shown, listings } = s;
@@ -241,7 +264,7 @@ function Listings({ s, look }: { s: S; look?: string }) {
                   {feats.length > 0 && <ul className="ets-feats">{feats.map((f, k) => <li key={k} data-slot={`item.${n}.${k + 1}.feature`}>{x.t(f)}</li>)}</ul>}
                   {!specs.length && !feats.length && line && <p className="ets-card-line" data-slot={`item.${n}.line`}>{x.t(line)}</p>}
                   <div className="ets-card-acts">
-                    <Next s={s} what={it.item.name} label={s.stay ? x.ui("Check availability", "उपलब्धता पूछें") : x.ui("Book a visit", "विज़िट बुक करें")} cls="ets-btn ets-btn-acc ets-btn-sm" track="ets-card-next" />
+                    <Next s={s} what={it.item.name} label={cardWords(s, it)} cls="ets-btn ets-btn-acc ets-btn-sm" track="ets-card-next" />
                     <a className="ets-more" href={x.hrefFor(it.slug)} onClick={go(it.slug)} data-ui="">{x.ui("Details", "पूरी जानकारी")}<Icon name="arrow-right" size={16} /></a>
                   </div>
                 </div>
@@ -279,13 +302,13 @@ function Amenities({ s }: { s: S }) {
 function Gallery({ s }: { s: S }) {
   const { x, shots } = s;
   if (shots.length < 3) return null;
-  const list = shots.slice(0, 7);
+  const list = shots.slice(0, Math.min(7, x.galleryMax ?? 7));
   const urls = list.map((g) => g.url);
   return (
     <section data-sec="gallery" className="ets-sec ets-gal-sec">
       <div className="ets-wrap">
         <div className="ets-head ets-head-row">
-          <h2 className="ets-h2" data-slot="gallery.title">{s.stay ? x.ui("Around the property", "होटल की झलक") : x.ui("From our sites", "हमारी साइट से")}</h2>
+          <div><EtHead part="gallery" slot="gallery.title" title={s.stay ? x.ui("Around the property", "होटल की झलक") : x.ui("From our sites", "हमारी साइट से")} /></div>
           <p className="ets-count" data-ui="">{x.ui(`${list.length} photos`, `${list.length} फ़ोटो`)}</p>
         </div>
       </div>
@@ -336,7 +359,7 @@ function Steps({ s }: { s: S }) {
     <section data-sec="process" className="ets-sec">
       <div className="ets-wrap">
         <div className="ets-head">
-          <h2 className="ets-h2" data-slot="process.title">{s.stay ? x.ui("How booking works", "बुकिंग कैसे होती है") : x.ui("From visit to keys", "विज़िट से चाबी तक")}</h2>
+          <EtHead part="process" slot="process.title" title={s.stay ? x.ui("How booking works", "बुकिंग कैसे होती है") : x.ui("From visit to keys", "विज़िट से चाबी तक")} />
         </div>
         <ol className="ets-steps" data-n={steps.length}>
           {steps.map((st, i) => <li key={i}><span className="ets-num" data-ui="">{two(i + 1)}</span><b data-slot={`step.${i + 1}.name`}>{x.t(st.name)}</b>{st.desc && <p data-slot={`step.${i + 1}.text`}>{x.t(oneLine(st.desc, 140))}</p>}</li>)}
@@ -358,8 +381,7 @@ function Location({ s }: { s: S }) {
     <section data-sec="visit" className="ets-sec ets-loc-sec">
       <div className="ets-wrap ets-loc">
         <div className="ets-loc-txt">
-          <p className="ets-eyebrow" data-ui="">{x.ui("Location", "लोकेशन")}</p>
-          <h2 className="ets-h2" data-slot="visit.title">{s.stay ? x.ui("How to reach us", "हम तक कैसे पहुँचें") : x.ui("Visit our office", "हमारे ऑफ़िस आइए")}</h2>
+          <EtHead part="visit" eyebrow={x.ui("Location", "लोकेशन")} slot="visit.title" title={s.stay ? x.ui("How to reach us", "हम तक कैसे पहुँचें") : x.ui("Visit our office", "हमारे ऑफ़िस आइए")} />
           {v?.address && <p className="ets-addr" data-slot="visit.address"><Icon name="pin" size={18} />{x.t(v.address)}</p>}
           {areas.length > 0 && (
             <div className="ets-areas">
@@ -387,6 +409,7 @@ function Location({ s }: { s: S }) {
 
 function Reviews({ s }: { s: S }) {
   const { c, x } = s;
+  const avgOff = useContext(HeadsCtx)?.proof?.avg === "off";
   const revs = c.reviews.items.filter((r) => !r.sample && (r.text ?? "").trim());
   if (revs.length < 2) return null;
   const [first, ...rest] = revs.slice(0, 3);
@@ -394,8 +417,7 @@ function Reviews({ s }: { s: S }) {
     <section data-sec="proof" className="ets-sec ets-rev-sec">
       <div className="ets-wrap">
         <div className="ets-head">
-          <p className="ets-eyebrow" data-ui="">{s.stay ? x.ui("Guests", "मेहमान") : x.ui("Clients", "ग्राहक")}</p>
-          <h2 className="ets-h2" data-slot="proof.title">{c.reviews.total >= 3 ? x.ui(`${c.reviews.avg.toFixed(1)}★ from ${c.reviews.total} reviews`, `${c.reviews.total} रिव्यू, ${c.reviews.avg.toFixed(1)}★`) : s.stay ? x.ui("What guests say", "मेहमान क्या कहते हैं") : x.ui("What clients say", "ग्राहक क्या कहते हैं")}</h2>
+          <EtHead part="proof" eyebrow={s.stay ? x.ui("Guests", "मेहमान") : x.ui("Clients", "ग्राहक")} slot="proof.title" title={c.reviews.total >= 3 && !avgOff ? x.ui(`${c.reviews.avg.toFixed(1)}★ from ${c.reviews.total} reviews`, `${c.reviews.total} रिव्यू, ${c.reviews.avg.toFixed(1)}★`) : s.stay ? x.ui("What guests say", "मेहमान क्या कहते हैं") : x.ui("What clients say", "ग्राहक क्या कहते हैं")} />
         </div>
         <div className="ets-revs">
           <figure className="ets-rev ets-rev-big"><blockquote data-slot="review.1.text">{x.t(first.text)}</blockquote><figcaption data-slot="review.1.name">{first.name}</figcaption></figure>
@@ -412,7 +434,7 @@ function Faq({ s }: { s: S }) {
   return (
     <section data-sec="faq" className="ets-sec">
       <div className="ets-wrap ets-faq-in">
-        <h2 className="ets-h2" data-slot="faq.title">{x.ui("Questions, answered", "आपके सवाल, हमारे जवाब")}</h2>
+        <div><EtHead part="faq" slot="faq.title" title={x.ui("Questions, answered", "आपके सवाल, हमारे जवाब")} /></div>
         <div className="ets-faq">{c.faq.slice(0, 6).map((f, i) => <details key={i}><summary data-slot={`faq.${i + 1}.q`}>{x.t(f.q)}</summary><p data-slot={`faq.${i + 1}.a`}>{x.t(f.a)}</p></details>)}</div>
       </div>
     </section>
@@ -421,13 +443,15 @@ function Faq({ s }: { s: S }) {
 
 function Talk({ s }: { s: S }) {
   const { c, x } = s;
+  const own = useContext(HeadsCtx)?.cta;
   if (!x.wa && !s.call && s.stay) return null;
   return (
     <section data-sec="cta" className="ets-sec">
       <div className="ets-wrap">
         <div className="ets-talk">
-          <h2 data-slot="cta.title">{s.stay ? x.ui("Plan your stay", "अपना ठहरना तय करें") : x.ui("See it in person", "ख़ुद आकर देखें")}</h2>
-          <p data-slot="cta.lede">{s.stay ? x.ui(`Tell ${c.name} your dates — we reply on WhatsApp or phone.`, `${c.name} को अपनी तारीख़ें बताइए — हम WhatsApp या फ़ोन पर जवाब देंगे।`) : x.ui(`Pick a day and time — ${c.name} will take you to the site.`, `दिन और समय चुनिए — ${c.name} आपको साइट दिखाएँगे।`)}</p>
+          {own?.kicker && <p className="ets-talk-k">{own.kicker}</p>}
+          <h2 data-slot="cta.title">{own?.title || (s.stay ? x.ui("Plan your stay", "अपना ठहरना तय करें") : x.ui("See it in person", "ख़ुद आकर देखें"))}</h2>
+          <p data-slot="cta.lede">{own?.line || (s.stay ? x.ui(`Tell ${c.name} your dates — we reply on WhatsApp or phone.`, `${c.name} को अपनी तारीख़ें बताइए — हम WhatsApp या फ़ोन पर जवाब देंगे।`) : x.ui(`Pick a day and time — ${c.name} will take you to the site.`, `दिन और समय चुनिए — ${c.name} आपको साइट दिखाएँगे।`))}</p>
           <div className="ets-talk-btns" data-slot="cta.action">
             <Next s={s} cls="ets-btn ets-btn-light" track="ets-talk-next" />
             {!s.stay && x.wa && <a className="ets-btn ets-btn-ghost" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("ets-talk-wa")}><Icon name="whatsapp" size={18} />{x.ui("WhatsApp", "WhatsApp")}</a>}
@@ -524,12 +548,13 @@ export const ESTATE_CSS = `
 .ets-find-go .ets-btn{width:100%}
 @media(min-width:900px){.ets-find{display:flex;margin:0 24px}.ets-find-cell{flex:1;border-bottom:0;padding:20px 28px}.ets-find-cell:nth-child(2){border-right:1px solid var(--ln)}.ets-find[data-n="3"] .ets-find-cell:nth-child(3){border-right:1px solid var(--ln)}.ets-find-go{display:flex;align-items:center;padding:12px 14px}}
 .ets-sec{padding:72px 0}
-@media(min-width:900px){.ets-sec{padding:104px 0}}
+@media(min-width:900px){.ets-sec{padding:80px 0}}
 .ets-head{margin-bottom:34px;max-width:720px}
 .ets-head-row{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;max-width:none}
 .ets-eyebrow{display:flex;align-items:center;gap:12px;font-size:15px;letter-spacing:.16em;text-transform:uppercase;color:var(--acc);margin:0 0 12px}
 .ets-eyebrow::before{content:"";width:28px;height:1px;background:currentColor}
 .ets-h2{font-family:var(--font-display);font-weight:400;font-size:clamp(32px,4.8vw,52px);line-height:1.08;letter-spacing:-.01em;margin:0}
+.ets-head-line{margin:12px 0 0;max-width:60ch;font-size:17px;color:var(--mu)}
 .ets-count{color:var(--mu);font-size:15px;margin:0;white-space:nowrap}
 .ets-list{display:grid;gap:28px}
 @media(min-width:900px){.ets-list{grid-template-columns:1fr 1fr;gap:40px 32px}.ets-card[data-wide]{grid-column:1/-1;display:grid;grid-template-columns:1.45fr 1fr}.ets-card[data-wide] .ets-card-pic{aspect-ratio:auto;min-height:440px}.ets-card[data-wide] .ets-card-txt{padding:40px 40px 36px;align-self:center}}
@@ -541,6 +566,7 @@ export const ESTATE_CSS = `
 .ets-badge-flat{position:static;display:inline-block;align-self:flex-start;background:var(--stone);margin-bottom:12px}
 .ets-card-txt{padding:22px 22px 24px;display:flex;flex-direction:column;flex:1}
 .ets-card-kind{margin:0 0 6px;font-size:15px;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.ets-card-kind${INDIC}{letter-spacing:0;text-transform:none}
 .ets-card h3{font-family:var(--font-display);font-weight:400;font-size:clamp(24px,2.6vw,32px);line-height:1.15;margin:0}
 .ets-price{margin:10px 0 0;font-size:22px;font-weight:600;color:var(--acc)}
 .ets-price s{color:var(--mu);font-weight:400;font-size:16px;margin-left:10px}
@@ -637,18 +663,24 @@ export const ESTATE_CSS = `
 .ets-talk::before{content:"";position:absolute;inset:12px;border:1px solid rgba(255,255,255,.22);pointer-events:none}
 .ets-talk h2{position:relative;font-family:var(--font-display);font-weight:400;font-size:clamp(34px,5.4vw,58px);line-height:1.08;margin:0}
 .ets-talk p{position:relative;margin:14px auto 0;max-width:48ch;opacity:.92;font-size:17px}
+.ets-talk .ets-talk-k{margin:0 0 10px;font-size:15px;font-weight:600;opacity:1}
 .ets-talk-btns{position:relative;display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-top:30px}
 @media(min-width:900px){.ets-talk{padding:84px 40px}}
-.ets-ft{background:#17201c;color:#e6e0d4;padding:56px 0 96px}
+.ets-ft{background:#17201c;color:#e6e0d4;padding:36px 0 24px}
+@media(max-width:899px){.ets-ft{padding-bottom:84px}}
 .ets[data-kind=stay] .ets-ft{background:#141c2b}
 .ets-ft-in{display:grid;gap:28px}
 @media(min-width:900px){.ets-ft-in{grid-template-columns:1.2fr 1fr}}
 .ets-ft-name{font-family:var(--font-display);font-size:30px;margin:0 0 10px;color:#fff}
 .ets-ft-line{margin:4px 0;opacity:.85}
-.ets-ft-nav{display:flex;flex-wrap:wrap;gap:2px 24px;align-content:flex-start}
-.ets-ft-nav a{padding:11px 0;opacity:.9}
+.ets-ft-tel{display:inline-flex;align-items:center;min-height:44px;font-weight:600;color:#fff}
+.ets-ft-nav{display:flex;flex-wrap:wrap;gap:0 18px;align-content:flex-start}
+.ets-ft-nav a{display:flex;align-items:center;min-height:44px;opacity:.9}
+@media(max-width:599px){.ets-ft-nav{display:grid;grid-template-columns:1fr 1fr}}
 .ets-ft-bottom{margin-top:32px;padding-top:20px;border-top:1px solid rgba(255,255,255,.14);font-size:15px;opacity:.7}
 .ets-float{position:fixed;right:16px;bottom:16px;z-index:45;display:inline-flex;align-items:center;gap:8px;min-height:52px;padding:0 20px 0 16px;border-radius:2px;background:var(--acc);color:#fff;font-weight:600;letter-spacing:.02em;box-shadow:0 12px 28px -8px rgba(16,24,20,.5)}
+/* Above the chat button (card-chat.tsx), which sits bottom right on a wide screen. */
+@media(min-width:1100px){.site:has(> .shadow-float) .ets-float{bottom:84px}}
 .ets-inner{padding:28px 0 40px}
 /* The owner's looks (lib/design-parts.ts): the banner "split" / "type", the listings "rows" / "rail". No attribute = the first look. */
 .ets-hero[data-look] .ets-hero-frame{min-height:0;color:var(--ink);background:var(--paper)}

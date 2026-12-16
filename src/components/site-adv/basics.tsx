@@ -2,17 +2,20 @@
 // The first (default) variant of every section that has no richer one yet: trust, services, gallery, proof, process, faq,
 // visit, cta, footer. Complete and correct on their own, so a spec always renders end to end; a designer adds more
 // variants beside these (registry.ts slots) and the AI/seed picks among them. Kept plain on purpose.
+import { useContext, useState } from "react";
 import { Download } from "lucide-react";
 import { CountUp, Wordmark } from "@/components/site-smart";
 import { Icon } from "@/components/site-icons";
 import { LinkIcon, linkHref } from "@/components/link-icon";
 import { Pic } from "@/components/pic";
-import { Btn, FootLine, H2, Head, Own, Photo, Sec, Stars, useSectionSet, type VariantProps, isShowcase } from "@/components/site-adv/shared";
+import { Btn, FootLine, H2, Head, HeadsCtx, HeadsHomeCtx, Own, Photo, Sec, Stars, useSectionSet, type AdvCtx, type Offering, type SiteContent, type VariantProps, isShowcase } from "@/components/site-adv/shared";
+import { INDIC } from "@/components/site-adv/theme";
 import { homeItems, itemButtonLabel } from "@/lib/site-catalog";
 import { LiveOpen } from "@/components/site-adv/motion";
 import { Seen } from "@/components/site-adv/abouts";
-import { Mono } from "@/components/site-adv/proof";
-import { shownValue } from "@/components/site-adv/close";
+import { FrameBtn, Mono, countLabel, framesOf, lenOf, reviewsOf } from "@/components/site-adv/proof";
+import { ctaLede, daysOf, shownValue, useIst } from "@/components/site-adv/close";
+import { CartAdd } from "@/components/site-adv/cart";
 import { SiteLegalLinks } from "@/components/site-legal-links";
 
 /* ---------- trust: the card's own numbers in one ruled row ---------- */
@@ -21,7 +24,7 @@ export function TrustStrip({ c, x }: VariantProps) {
     <section id="adv-trust" data-sec="trust" data-reveal className="atr" aria-label={x.ui("In numbers", "एक नज़र में")}>
       <ul className="adv-wrap atr-list">
         {c.facts.map((f, i) => (
-          <li key={i} data-slot={`trust.${i + 1}.item`}><i className="atr-no" aria-hidden="true">{String(i + 1).padStart(2, "0")}</i><CountUp value={x.t(f.value)} className="atr-num" /><span>{x.t(f.label)}</span></li>
+          <li key={i} data-slot={`trust.${i + 1}.item`} data-l={lenOf(x.t(f.value))}><i className="atr-no" aria-hidden="true">{String(i + 1).padStart(2, "0")}</i><CountUp value={x.t(f.value)} className="atr-num" /><span>{x.t(f.label)}</span></li>
         ))}
       </ul>
     </section>
@@ -29,17 +32,42 @@ export function TrustStrip({ c, x }: VariantProps) {
 }
 
 /* ---------- services: products or services as a grid ---------- */
+/** The first number in a price ("₹1,299 onwards" -> 1299); null when there is none. */
+const amt = (s?: string) => { const m = /\d[\d,]*(?:\.\d+)?/.exec(s ?? ""); const n = m ? Number(m[0].replace(/,/g, "")) : 0; return Number.isFinite(n) && n > 0 ? n : null; };
+/** The MRP shows only when it is above the price, or cannot be compared (the same rule as catalog.tsx). */
+const mrpShown = (it: Offering) => { if (!it.price || !it.mrp) return false; const p = amt(it.price), m = amt(it.mrp); return !(p && m && m <= p); };
+/** The item's own ask: WhatsApp, else a call; nothing on an information website or without a contact. The owner's own button words first. */
+function ItemAsk({ it, c, x, cls }: { it: Offering; c: SiteContent; x: AdvCtx; cls: string }) {
+  const wa = !!x.wa;
+  if ((!wa && !x.phone) || isShowcase(x)) return null;
+  const href = wa
+    ? x.waHref(x.hi ? `नमस्ते ${c.name}, मुझे "${it.name}" के बारे में जानना है` : `Hi ${c.name}, I'd like to know about "${it.name}"`)
+    : linkHref(x.phone!.type, x.phone!.value);
+  // The item's own words (Offering.cta) first; words that name WhatsApp are not put on a call button (as catalog.tsx).
+  const b = itemButtonLabel(x.card, wa || !/whatsapp/i.test(it.cta ?? "") ? it.cta : undefined, "");
+  const text = b.own ? x.t(b.text) : wa ? x.ui("Ask", "पूछें") : x.ui("Call", "कॉल करें");
+  return (
+    <a href={href} {...(wa ? { target: "_blank", rel: "noreferrer" } : {})} className={cls} aria-label={`${text}: ${x.t(it.name)}`} data-slot={wa ? "contact.whatsapp" : "contact.phone"} onClick={() => x.track(wa ? "product-ask" : "product-call")}>
+      <Icon name={wa ? "whatsapp" : "phone"} size={16} /> {text}
+    </a>
+  );
+}
+
 export function ServicesGrid({ c, x, index }: VariantProps) {
   const o = c.offerings && homeItems(c.offerings); if (!o) return null;
   const products = o.kind === "products";
   const imgs = o.items.map((it) => it.images[0]).filter((u): u is string => !!u);
+  // Cards only for products with photos. Services, and products with no photo at all, are ruled rows: a small photo when the item
+  // has one, the price and the item's own ask button (never a number and a name only, never a wall of big first letters).
+  const cards = products && imgs.length > 0;
+  const thumbs = !cards && imgs.length > 0;
+  const canAsk = (!!x.wa || !!x.phone) && !isShowcase(x);
   return (
     <Sec k="services" tone={index % 2 ? "alt" : "paper"} wide>
       <Head eyebrow={o.kicker ? x.t(o.kicker) : products ? x.ui("Products", "प्रोडक्ट") : x.ui("Services", "सेवाएँ")} title={x.t(o.title)} lede={o.lede ? x.t(o.lede) : undefined} part="services" />
-      <div className={products ? "asv-grid" : "asv-rows"}>
+      <div className={cards ? "asv-grid" : "asv-rows"}>
         {o.items.map((it, i) => {
-          const ask = x.waHref(x.hi ? `नमस्ते ${c.name}, मुझे "${it.name}" के बारे में जानना है` : `Hi ${c.name}, I'd like to know about "${it.name}"`);
-          return products ? (
+          return cards ? (
             <article key={i} className="adv-card adv-lift asv-item">
               <button type="button" className="asv-img" onClick={() => it.images.length && x.zoom(imgs, Math.max(0, imgs.indexOf(it.images[0])), it.name)} aria-label={x.t(it.name)} disabled={!it.images.length}>
                 <Photo src={it.images[0]} alt={x.t(it.name)} fallback={it.name} sizes="(min-width: 1024px) 380px, (min-width: 640px) 45vw, 100vw" eager={i < 3} slot={`item.${it.no}.photo`} />
@@ -49,9 +77,10 @@ export function ServicesGrid({ c, x, index }: VariantProps) {
                 <h3 className="asv-name" data-slot={`item.${it.no}.name`}>{x.t(it.name)}</h3>
                 {it.desc && <p className="asv-desc" data-slot={`item.${it.no}.line`}>{x.t(it.desc)}</p>}
                 <div className="asv-foot">
-                  {it.price && <p className="asv-price" data-slot={`item.${it.no}.price`}>{it.price}{it.mrp && <s>{it.mrp}</s>}</p>}
+                  {it.price && <p className="asv-price" data-slot={`item.${it.no}.price`}>{it.price}{mrpShown(it) && <s>{it.mrp}</s>}</p>}
                   <div className="adv-btn-row">
-                    {x.wa && !isShowcase(x) && <a href={ask} target="_blank" rel="noreferrer" className="btn-link" onClick={() => x.track("product-ask")} data-slot="contact.whatsapp"><Icon name="whatsapp" /> {((b) => (b.own ? x.t(b.text) : b.text))(itemButtonLabel(x.card, undefined, x.ui("Ask", "पूछें")))}</a>}
+                    <CartAdd x={x} name={it.name} price={it.price} />
+                    <ItemAsk it={it} c={c} x={x} cls="btn-link" />
                     {it.slug && x.goto && <a href={x.hrefFor(it.slug)} className="btn-link" onClick={(e) => { e.preventDefault(); x.goto!(it.slug!); }}>{x.ui("Details", "डिटेल")} <Icon name="arrow-right" /></a>}
                   </div>
                 </div>
@@ -59,8 +88,23 @@ export function ServicesGrid({ c, x, index }: VariantProps) {
             </article>
           ) : (
             <article key={i} className="asv-row">
-              <span className="asv-no">{String(i + 1).padStart(2, "0")}</span>
-              <div><h3 className="asv-name" data-slot={`item.${it.no}.name`}>{x.t(it.name)}</h3>{it.desc && <p className="asv-desc" data-slot={`item.${it.no}.line`}>{x.t(it.desc)}</p>}</div>
+              {thumbs
+                ? it.images[0]
+                  ? <button type="button" className="asv-thumb" onClick={() => x.zoom(it.images, 0, x.t(it.name))} aria-label={`${x.ui("View photo", "फ़ोटो देखें")}: ${x.t(it.name)}`}><Photo src={it.images[0]} alt="" sizes="64px" slot={`item.${it.no}.photo`} /></button>
+                  : <span className="asv-thumb asv-gap" aria-hidden="true" />
+                : <span className="asv-no" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>}
+              <div className="asv-main">
+                {it.badge && <span className="asv-tag" data-slot={`item.${it.no}.badge`}>{x.t(it.badge)}</span>}
+                <h3 className="asv-name" data-slot={`item.${it.no}.name`}>{x.t(it.name)}</h3>
+                {it.desc && <p className="asv-desc" data-slot={`item.${it.no}.line`}>{x.t(it.desc)}</p>}
+                {it.slug && x.goto && <a href={x.hrefFor(it.slug)} className="btn-link asv-details" onClick={(e) => { e.preventDefault(); x.goto!(it.slug!); }}>{x.ui("Details", "डिटेल")} <Icon name="arrow-right" /></a>}
+              </div>
+              {(it.price || canAsk) && (
+                <div className="asv-end">
+                  {it.price && <p className="asv-price" data-slot={`item.${it.no}.price`}>{it.price}{mrpShown(it) && <s>{it.mrp}</s>}</p>}
+                  <div className="asv-acts"><CartAdd x={x} name={it.name} price={it.price} /><ItemAsk it={it} c={c} x={x} cls="btn-ghost asv-ask" /></div>
+                </div>
+              )}
             </article>
           );
         })}
@@ -73,46 +117,70 @@ export function ServicesGrid({ c, x, index }: VariantProps) {
 }
 
 /* ---------- gallery: one large tile and a ring of small ones ---------- */
-export function GalleryMosaic({ c: c0, x, index }: VariantProps) {
-  // the owner's "how many photos" (site.heads.gallery.count) only lowers what is drawn
-  const c = { ...c0, gallery: c0.gallery.slice(0, Math.min(c0.gallery.length, x.galleryMax ?? c0.gallery.length)) };
-  const urls = c.gallery.map((g) => g.url);
-  // One big tile plus a ring that fills a four-column grid with no hole (5 or 9 photos); fewer than five, an even grid with no big tile.
-  const n = c.gallery.length;
+export function GalleryMosaic({ c, x, index }: VariantProps) {
+  // framesOf keeps the owner's "how many photos" (site.heads.gallery.count), the album photos past nine, captions and video marks.
+  const fr = framesOf(c, x);
+  if (!fr.length) return null;
+  const urls = fr.map((f) => f.url);
+  // One big tile plus a ring that fills a four-column grid with no hole (5 or 9 photos); fewer than five, an even grid with no big
+  // tile. Photos past what is drawn: the last tile says "+N" and opens them all (bento's, which now draws as this one).
+  const n = fr.length;
   const shown = n >= 9 ? 9 : n >= 5 ? 5 : n;
   const big = shown >= 5;
+  const rest = n - shown;
   return (
     <Sec k="gallery" tone={index % 2 ? "alt" : "paper"} wide>
       <Head eyebrow={x.ui("Gallery", "फ़ोटो")} title={x.ui("A look inside", "एक झलक")} part="gallery" />
       <div className="agl" data-n={shown} data-big={big ? "" : undefined}>
-        {c.gallery.slice(0, shown).map((g, i) => (
-          <button key={g.url} type="button" className="agl-tile" data-big={big && i === 0 ? "" : undefined} onClick={() => x.zoom(urls, i, g.label || c.name)} aria-label={g.label || x.ui("Open photo", "फ़ोटो खोलें")}>
-            <Photo src={g.url} alt={g.label} sizes={i === 0 ? "(min-width: 900px) 50vw, 100vw" : "(min-width: 900px) 25vw, 50vw"} slot={`gallery.${i + 1}.photo`} />
-          </button>
-        ))}
+        {fr.slice(0, shown).map((f, i) => {
+          const last = rest > 0 && i === shown - 1;
+          return (
+            <FrameBtn
+              key={f.url} f={f} i={i} urls={urls} x={x} name={c.name} cls={`agl-tile${big && i === 0 ? " agl-big" : ""}`}
+              sizes={big && i === 0 ? "(min-width: 900px) 50vw, 100vw" : "(min-width: 900px) 25vw, 50vw"}
+              label={last ? x.ui(`Open photo ${i + 1} of ${urls.length}: see all`, `फ़ोटो ${i + 1} / ${urls.length}: सब देखें`) : undefined}
+            >
+              {last && <span className="gx-more" aria-hidden="true">+{rest + 1}</span>}
+            </FrameBtn>
+          );
+        })}
       </div>
     </Sec>
   );
 }
 
 /* ---------- proof: up to three reviews as quote cards ---------- */
+/** A review's words; a long one is folded to eight lines with "Read more" (the whole text stays in the page). */
+function ReviewText({ text, slot, x }: { text: string; slot: string; x: AdvCtx }) {
+  const [open, setOpen] = useState(false);
+  const long = Array.from(text).length > 320;
+  return (
+    <>
+      <blockquote data-slot={slot} data-fold={long && !open ? "" : undefined}>{text}</blockquote>
+      {long && <button type="button" className="adv-more apr-more" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? x.ui("Show less", "कम दिखाएँ") : x.ui("Read more", "पूरा पढ़ें")}</button>}
+    </>
+  );
+}
+
 export function ProofCards({ c, x, index }: VariantProps) {
   const avgOff = useSectionSet("proof")?.avg === "off";
   const r = c.reviews;
+  // The average counts only reviews that carry a rating (an unrated one is not a 0), and shows from three of them, as AvgLine does.
+  const rv = reviewsOf(c, x);
   return (
     <Sec k="proof" tone={index % 2 ? "alt" : "paper"} wide>
       <div className="apr-head">
         <Head eyebrow={x.ui("Reviews", "रिव्यू")} title={x.ui("What customers say", "ग्राहक क्या कहते हैं")} part="proof" />
-        {r.total >= 3 && !avgOff && (
-          <p className="apr-avg"><b>{r.avg.toFixed(1)}</b><Stars n={r.avg} size={16} /><span>{x.hi ? `${r.total} रिव्यू` : `${r.total} reviews`}</span></p>
+        {rv.rated >= 3 && !avgOff && (
+          <p className="apr-avg"><b>{rv.avg.toFixed(1)}</b><Stars n={rv.avg} size={16} /><span>{countLabel(x, rv.rated)}</span></p>
         )}
       </div>
       <div className="apr-grid">
         {r.items.map((q, i) => (
           <figure key={i} className="adv-card adv-lift apr-card" data-lead={i === 0 ? "" : undefined}>
             <span className="apr-qm" aria-hidden="true">&ldquo;</span>
-            <Stars n={q.rating} />
-            <blockquote data-slot={`review.${i + 1}.text`}>{x.t(q.text)}</blockquote>
+            {!q.sample && q.rating >= 1 && <Stars n={q.rating} />}
+            <ReviewText text={x.t(q.text)} slot={`review.${i + 1}.text`} x={x} />
             {q.name && <figcaption><Mono name={q.name} /><span data-slot={`review.${i + 1}.name`}>{x.t(q.name)}</span></figcaption>}
           </figure>
         ))}
@@ -126,7 +194,7 @@ export function ProcessSteps({ c, x, index }: VariantProps) {
   return (
     <Sec k="process" tone={index % 2 ? "alt" : "paper"} wide>
       <Head eyebrow={x.ui("How it works", "कैसे काम करते हैं")} title={x.ui("Simple, in steps", "आसान, कुछ ही कदम में")} part="process" />
-      <Seen><ol className="apc" style={{ ["--n" as string]: c.steps.length }}>
+      <Seen><ol className="apc" data-n={Math.min(c.steps.length, 8)} style={{ ["--n" as string]: c.steps.length }}>
         {c.steps.map((s, i) => (
           <li key={i} style={{ ["--i" as string]: i }}><span className="apc-no">{String(i + 1).padStart(2, "0")}</span><i className="apc-dot" aria-hidden="true" /><h3 data-slot={`step.${i + 1}.name`}>{x.t(s.name)}</h3>{s.desc && <p data-slot={`step.${i + 1}.text`}>{x.t(s.desc)}</p>}</li>
         ))}
@@ -165,7 +233,13 @@ export function FaqAccordion({ c, x, index }: VariantProps) {
       <div className="afq">
         <div className="afq-side">
           <Head eyebrow="FAQ" title={x.ui("Questions, answered", "आपके सवाल, हमारे जवाब")} part="faq" />
-          {x.wa && !askOff && <p className="afq-ask"><span data-ui="">{x.ui("Not here? Ask us directly.", "यहाँ नहीं मिला? सीधे पूछिए।")}</span><Btn kind="ghost" href={x.waHref()} external onClick={() => x.track("faq-ask")} slot="contact.whatsapp"><Icon name="whatsapp" /> {x.ui("Ask on WhatsApp", "WhatsApp पर पूछें")}</Btn></p>}
+          {(x.wa || x.phone) && !askOff && (
+            <p className="afq-ask"><span data-ui="">{x.ui("Not here? Ask us directly.", "यहाँ नहीं मिला? सीधे पूछिए।")}</span>
+              {x.wa
+                ? <Btn kind="ghost" href={x.waHref()} external onClick={() => x.track("faq-ask")} slot="contact.whatsapp"><Icon name="whatsapp" /> {x.ui("Ask on WhatsApp", "WhatsApp पर पूछें")}</Btn>
+                : <Btn kind="ghost" href={linkHref(x.phone!.type, x.phone!.value)} onClick={() => x.track("faq-call")} slot="contact.phone"><Icon name="phone" /> {x.ui("Call us", "कॉल करें")}</Btn>}
+            </p>
+          )}
         </div>
         <div className="afq-list">
           {c.faq.map((f, i) => (
@@ -179,11 +253,13 @@ export function FaqAccordion({ c, x, index }: VariantProps) {
 
 /* ---------- visit: address, buttons and timings ---------- */
 export function VisitSplit({ c, x, index }: VariantProps) {
+  const today = useIst()?.day ?? null;   // India time, after mount (null on the server: no row marked)
   const v = c.visit; if (!v) return null;
+  const at = today === null ? -1 : v.hours.findIndex((r) => daysOf(r.day)?.includes(today));
   const dir = v.mapUrl || (v.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(v.address)}` : "");
   return (
     <Sec k="visit" tone={index % 2 ? "alt" : "paper"} wide>
-      <div className="avs">
+      <div className="avs" data-hours={v.hours.length > 0 ? "" : undefined}>
         <div>
           <Head eyebrow={x.ui("Visit us", "हमसे मिलें")} title={c.city ? (x.hi ? `${c.city} में हमसे मिलें` : `Find us in ${c.city}`) : x.ui("Come and see us", "आइए, मिलिए")} part="visit" />
           {v.hours.length > 0 && <p className="avs-live" data-slot="visit.hours"><LiveOpen rows={v.hours} hi={x.hi} /></p>}
@@ -196,7 +272,7 @@ export function VisitSplit({ c, x, index }: VariantProps) {
         {v.hours.length > 0 && (
           <div className="adv-card avs-hours">
             <p className="kicker" data-ui="">{x.ui("Timings", "समय")}</p>
-            <table data-slot="visit.hours"><tbody>{v.hours.map((r, i) => <tr key={i}><td>{x.t(r.day)}</td><td>{x.t(r.time)}</td></tr>)}</tbody></table>
+            <table data-slot="visit.hours"><tbody>{v.hours.map((r, i) => <tr key={i} data-today={i === at ? "" : undefined}><td>{x.t(r.day)}{i === at && <small className="avs-today" data-ui="">{x.ui("Today", "आज")}</small>}</td><td>{x.t(r.time)}</td></tr>)}</tbody></table>
           </div>
         )}
       </div>
@@ -206,16 +282,24 @@ export function VisitSplit({ c, x, index }: VariantProps) {
 
 /* ---------- cta: the closing band — on paper, because the dark footer follows it (owner, 20 Oct 2026: ink on ink read as one slab) ---------- */
 export function CtaBand({ c, x }: VariantProps) {
+  // The owner's small label over the heading (site.heads.cta.kicker, Home only); the band has none of its own.
+  const heads = useContext(HeadsCtx), home = useContext(HeadsHomeCtx);
+  const kicker = home ? heads?.cta?.kicker : undefined;
   return (
     <Sec k="cta" tone="paper" wide>
       <div className="acb">
         <div>
-          <H2 slot="cta.title"><Own part="cta" f="title">{x.ui("Talk to us today", "आज ही बात करें")}</Own></H2>
-          <p className="adv-lede" data-slot="cta.lede"><Own part="cta" f="line">{x.t(x.card.tagline || x.ui("Usually replies within a few hours on WhatsApp.", "आमतौर पर कुछ घंटों में WhatsApp पर जवाब।"))}</Own></p>
+          {kicker && <p className="kicker" data-slot="cta.kicker"><Own part="cta" f="kicker">{kicker}</Own></p>}
+          <H2 slot="cta.title" className={kicker ? "mt-3" : ""}><Own part="cta" f="title">{x.ui("Talk to us today", "आज ही बात करें")}</Own></H2>
+          {/* the tagline, else a sentence true for the contact there is (no "replies on WhatsApp" without WhatsApp) */}
+          <p className="adv-lede" data-slot="cta.lede"><Own part="cta" f="line">{ctaLede(x)}</Own></p>
         </div>
         <div className="adv-btn-row">
           {x.wa && <Btn href={x.waHref()} external data-kind="whatsapp" onClick={() => x.track("cta-whatsapp")} slot="cta.action"><Icon name="whatsapp" /> {x.t(x.card.site?.hero?.ctaLabel || (c.hm.primary.kind === "whatsapp" ? c.hm.primary.label : x.ui("Chat on WhatsApp", "WhatsApp पर बात करें")))}</Btn>}
-          {x.phone && <Btn kind="link" href={linkHref(x.phone.type, x.phone.value)} onClick={() => x.track("cta-phone")} slot="contact.phone">{x.ui("Call", "कॉल करें")} <Icon name="arrow-right" /></Btn>}
+          {/* WhatsApp leads: the call is a quiet link beside it; a business with only a phone gets the call as the filled button */}
+          {x.phone && (x.wa
+            ? <Btn kind="link" href={linkHref(x.phone.type, x.phone.value)} onClick={() => x.track("cta-phone")} slot="contact.phone">{x.ui("Call", "कॉल करें")} <Icon name="arrow-right" /></Btn>
+            : <Btn href={linkHref(x.phone.type, x.phone.value)} data-kind="phone" onClick={() => x.track("cta-phone")} slot="cta.action"><Icon name="phone" /> {x.ui("Call us", "कॉल करें")}</Btn>)}
         </div>
       </div>
     </Sec>
@@ -301,6 +385,11 @@ export const BASICS_CSS = `
 .atr-no{font-style:normal;font-size:11px;font-weight:600;letter-spacing:.12em;color:var(--accent);font-variant-numeric:tabular-nums lining-nums}
 .atr-num{font-family:var(--font-display);font-weight:var(--display-w);font-size:clamp(2rem,6.4vw,4.4rem);line-height:.98;letter-spacing:var(--display-tr);font-variant-numeric:lining-nums tabular-nums;color:var(--ink)}
 .atr-list span:not(.atr-num){font-size:var(--t-meta);line-height:1.4;color:var(--muted)}
+/* a long value ("Home delivery", "Since 2004") is set smaller than a short number, as the other trust designs do */
+.atr-list li[data-l=m] .atr-num{font-size:clamp(1.6rem,4.4vw,3rem)}
+.atr-list li[data-l=l] .atr-num{font-size:clamp(1.3rem,3vw,2rem);line-height:1.1}
+/* 3 or 5 facts on a phone: the last runs across, so no empty cell is left; the one before it keeps its rule */
+@media (max-width:767px){.atr-list li:last-child:nth-child(odd){grid-column:1/-1}.atr-list li:nth-last-child(2):nth-child(even){border-bottom:1px solid var(--line)}}
 @media (min-width:768px){.atr-list{grid-template-columns:repeat(auto-fit,minmax(0,1fr))}.atr-list li,.atr-list li:nth-child(even){border-bottom:0;padding:clamp(1.8rem,3.4vw,2.8rem) var(--s5)}.atr-list li+li{border-left:1px solid var(--line)}.atr-list li:first-child{padding-left:0}}
 
 .asv-grid{display:grid;gap:var(--gap);grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))}
@@ -315,26 +404,36 @@ export const BASICS_CSS = `
 .asv-desc{margin:0;font-size:var(--t-meta);line-height:1.5;color:var(--muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .asv-foot{margin-top:auto;padding-top:var(--s3);display:flex;flex-direction:column;gap:var(--s2)}
 .asv-price{margin:0;font-size:1.0625rem;font-weight:600;font-variant-numeric:tabular-nums lining-nums}.asv-price s{margin-left:.6em;font-weight:400;font-size:.85em;color:var(--muted)}
+/* rows: services, and products with no photo at all - a small photo when there is one, the name and line, then the price and the ask */
 .asv-rows{display:grid;gap:0 var(--s7);border-top:1px solid var(--line)}
-.asv-row{display:flex;gap:var(--s4);padding:var(--s5) 0;border-bottom:1px solid var(--line)}
-.asv-no{font-family:var(--font-display);font-size:1.5rem;color:var(--accent);min-width:2.2ch;font-variant-numeric:lining-nums}
+.asv-row{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:var(--s3) var(--s4);padding:var(--s5) 0;border-bottom:1px solid var(--line)}
+.asv-no{font-family:var(--font-display);font-size:1.5rem;line-height:1.1;color:var(--accent);min-width:2.2ch;font-variant-numeric:lining-nums}
+.asv-thumb{display:block;width:64px;height:64px;padding:0;border:0;border-radius:var(--r-img);overflow:hidden;background:var(--paper-2);cursor:zoom-in}
+.asv-gap{background:none;cursor:default}
+.asv-main{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}
+.asv-tag{padding:.15em .65em;border-radius:var(--r-pill);background:var(--accent-soft);color:var(--ink);font-size:12px;font-weight:600;line-height:1.4}
+.asv-details{font-size:14px;min-height:40px}
+.asv-end{grid-column:2;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s2) var(--s4)}
+.asv-acts{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2)}
+.site[data-adv] .asv-ask{min-height:44px;padding:0 var(--s4);font-size:14px}
 .asv-more{margin:var(--s5) 0 0}
+@media (min-width:560px){.asv-row{grid-template-columns:auto minmax(0,1fr) auto;align-items:center}.asv-end{grid-column:auto;flex-direction:column;align-items:flex-end;text-align:right}}
 @media (min-width:900px){.asv-rows{grid-template-columns:1fr 1fr}}
 
 .agl{display:grid;gap:var(--s2);grid-template-columns:repeat(2,minmax(0,1fr))}
 .agl-tile{position:relative;padding:0;border:0;overflow:hidden;aspect-ratio:1;border-radius:var(--r-img);background:var(--paper-2);cursor:zoom-in;color:var(--hero-text);font:inherit}
-.agl-tile[data-big]{grid-column:span 2;aspect-ratio:16/10}
-.agl-tile .adv-photo{transition:transform .9s cubic-bezier(.2,.7,.2,1)}.agl-tile:hover .adv-photo,.agl-tile:focus-visible .adv-photo{transform:scale(1.05)}
-.agl-cap{position:absolute;inset:auto 0 0 0;display:flex;align-items:baseline;gap:.7em;padding:2.5rem var(--s4) var(--s3);background:linear-gradient(transparent,var(--scrim-bot));font-size:var(--t-meta);font-weight:500;line-height:1.3;text-align:left;opacity:0;transform:translateY(6px);transition:opacity .3s,transform .3s}
-.agl-cap i{font-style:normal;font-family:var(--font-display);font-size:1.1rem;font-variant-numeric:lining-nums}
-.agl-tile:hover .agl-cap,.agl-tile:focus-visible .agl-cap{opacity:1;transform:none}
-@media (hover:none){.agl-cap{opacity:1;transform:none}.agl-cap i{display:none}.agl-cap:not(:has(span)){display:none}}
-@media (min-width:900px){.agl{grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--s3)}.agl[data-n="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}.agl-tile[data-big]{grid-column:span 2;grid-row:span 2;aspect-ratio:auto;min-height:0}.agl-tile[data-big] .adv-photo{position:absolute;inset:0}.agl:not([data-big]) .agl-tile{aspect-ratio:4/5}}
+.agl-tile.agl-big{grid-column:span 2;aspect-ratio:16/10}
+/* the tiles are FrameBtn (proof.tsx .gx-tile): the caption (.gx-cap), a video's play mark and the "+N" (.gx-more) come from there */
+@media (max-width:899px){.agl[data-n="3"] .agl-tile:last-child{grid-column:span 2;aspect-ratio:16/10}}
+@media (min-width:900px){.agl{grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--s3)}.agl[data-n="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}.agl-tile.agl-big{grid-column:span 2;grid-row:span 2;aspect-ratio:auto;min-height:0}.agl-tile.agl-big .adv-photo{position:absolute;inset:0}.agl:not([data-big]) .agl-tile{aspect-ratio:4/5}}
 
 .apr-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:var(--s5)}
 .apr-avg{display:flex;align-items:center;gap:var(--s3);margin:0 0 clamp(2rem,5vw,3.5rem);font-size:var(--t-meta);color:var(--muted)}
 .apr-avg b{font-family:var(--font-display);font-weight:var(--display-w);font-size:clamp(2.2rem,5vw,3.4rem);line-height:1;color:var(--ink)}
 .apr-grid{display:grid;gap:var(--gap);grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
+.apr-grid:not(:has(>:nth-child(2))){max-width:44rem}
+.apr-card blockquote[data-fold]{display:-webkit-box;-webkit-line-clamp:8;-webkit-box-orient:vertical;overflow:hidden}
+.apr-more{align-self:flex-start;min-height:44px;margin:calc(var(--s4) * -.5) 0 0}
 .apr-card{position:relative;margin:0;padding:var(--s5);display:flex;flex-direction:column;gap:var(--s4);overflow:hidden;border-top:3px solid var(--accent)}
 .apr-qm{position:absolute;top:-.05em;right:.15em;font-family:var(--font-display);font-size:6.5rem;line-height:1;color:var(--accent);opacity:.14;pointer-events:none}
 .apr-card blockquote{margin:0;font-family:var(--font-display);font-weight:400;font-size:clamp(1.1rem,2vw,1.35rem);line-height:1.4;text-wrap:pretty}
@@ -343,13 +442,17 @@ export const BASICS_CSS = `
 .apr-card figcaption{margin-top:auto;display:flex;align-items:center;gap:var(--s3);font-size:var(--t-meta);font-weight:600;color:var(--muted)}
 @media (min-width:900px){.apr-grid:has(.apr-card:nth-child(3)){grid-template-columns:1.25fr 1fr 1fr}}
 
-.apc{display:grid;gap:var(--s6) var(--gap);list-style:none;margin:0;padding:0;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));counter-reset:apc}
+/* columns by the number of steps, so 5 or 6 never leave one alone on a row: 2-4 in one row, 5-6 in threes, 7-8 in fours */
+.apc{display:grid;gap:var(--s6) var(--gap);list-style:none;margin:0;padding:0;grid-template-columns:minmax(0,1fr);counter-reset:apc}
+@media (min-width:640px){.apc{grid-template-columns:repeat(2,minmax(0,1fr))}.apc[data-n="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (min-width:640px) and (max-width:899px){.apc:not([data-n="3"]) li:last-child:nth-child(odd){grid-column:1/-1}}
+@media (min-width:900px){.apc[data-n="4"],.apc[data-n="7"],.apc[data-n="8"]{grid-template-columns:repeat(4,minmax(0,1fr))}.apc[data-n="5"],.apc[data-n="6"]{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .apc li{position:relative;padding-top:var(--s5);border-top:1px solid var(--line)}
 .apc-dot{position:absolute;top:-6px;left:0;width:11px;height:11px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 5px var(--paper)}
 .adv-sec[data-tone=alt] .apc-dot{box-shadow:0 0 0 5px var(--paper-2)}
-.apc-no{display:block;font-family:var(--font-display);font-weight:var(--display-w);font-size:clamp(3rem,7vw,5.2rem);line-height:.9;letter-spacing:var(--display-tr);color:transparent;-webkit-text-stroke:1.2px var(--accent);font-variant-numeric:lining-nums}
+.apc-no{display:block;font-family:var(--font-display);font-weight:var(--display-w);font-size:clamp(3rem,7vw,5.2rem);line-height:.9;letter-spacing:var(--display-tr);color:color-mix(in srgb,var(--accent) 14%,transparent);-webkit-text-stroke:1.2px var(--accent);font-variant-numeric:lining-nums}
 .apc h3{margin-top:var(--s4);font-family:var(--font-text);font-size:1.125rem;font-weight:600;line-height:1.3}
-.apc p{margin:var(--s2) 0 0;font-size:var(--t-meta);line-height:1.6;color:var(--muted)}
+.apc p{margin:var(--s2) 0 0;font-size:var(--t-body);line-height:1.6;color:var(--muted)}
 @media (prefers-reduced-motion:no-preference){[data-arm]:not([data-seen]) .apc li{opacity:0;transform:translateY(22px)}.site[data-adv]:not([data-motion=none]) [data-arm] .apc li{transition:opacity .8s cubic-bezier(.2,.7,.2,1) calc(var(--i,0)*110ms),transform .8s cubic-bezier(.2,.7,.2,1) calc(var(--i,0)*110ms)}}
 
 /* process: stacking cards */
@@ -375,6 +478,7 @@ export const BASICS_CSS = `
 .afq-list{border-top:1px solid var(--ink)}
 .afq details{border-bottom:1px solid var(--line)}
 .afq summary{display:grid;grid-template-columns:2.2rem 1fr auto;align-items:baseline;gap:var(--s3);cursor:pointer;list-style:none;padding:var(--s5) 0;font-size:clamp(1.05rem,2vw,1.3rem);font-weight:600;line-height:1.35}
+.site${INDIC} .afq summary{line-height:1.55}
 .afq summary::-webkit-details-marker{display:none}
 .afq summary:hover .afq-q{color:var(--accent)}
 .afq-n{font-size:12px;font-weight:600;letter-spacing:.1em;color:var(--accent);font-variant-numeric:tabular-nums lining-nums}
@@ -390,7 +494,11 @@ export const BASICS_CSS = `
 .avs-hours{padding:var(--s5)}
 .avs-hours table,.aft-hours{width:100%;border-collapse:collapse;margin-top:var(--s3);font-size:var(--t-meta)}
 .avs-hours td{padding:.55rem 0;border-bottom:1px solid var(--line)}.avs-hours tr:last-child td{border-bottom:0}.avs-hours td+td{text-align:right;font-variant-numeric:tabular-nums}
-@media (min-width:900px){.avs{grid-template-columns:1.1fr .9fr}}
+/* today's row (India time) stands out; without timings the section is one column, no empty half */
+.avs-hours tr[data-today] td{font-weight:600;color:var(--ink)}
+.avs-hours tr[data-today] td:first-child{box-shadow:inset 3px 0 0 var(--accent);padding-left:.7rem}
+.avs-today{margin-left:.5em;padding:.1em .55em;border-radius:var(--r-pill);background:var(--accent-soft);color:var(--ink);font-size:13px;font-weight:600}
+@media (min-width:900px){.avs[data-hours]{grid-template-columns:1.1fr .9fr}}
 
 .acb{display:grid;gap:var(--s6);align-items:end}
 .acb .adv-lede{max-width:40ch}
@@ -411,8 +519,13 @@ export const BASICS_CSS = `
 .aft-addr{margin:var(--s4) 0 0;line-height:1.6;opacity:.88}
 .aft-hours td{padding:.2rem 0;opacity:.88}.aft-hours td+td{text-align:right}
 .aft-legal-wrap{margin-top:clamp(2rem,5vw,3.5rem);border-top:1px solid var(--hero-line)}
-.aft-legal{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--s2);padding-block:var(--s4) 4.5rem;font-size:12px;color:var(--hero-muted)}
-@media (min-width:768px){.aft-grid{grid-template-columns:1.3fr 1fr 1fr}.aft-grid:has(nav){grid-template-columns:1.3fr .8fr 1fr 1fr}.aft-legal{padding-bottom:var(--s4)}}
+/* the room under the last line for the phone's bottom bar: the same as close.tsx .ft-legal; once only when the install band follows */
+.aft-legal{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--s2);padding-block:var(--s4) calc(52px + env(safe-area-inset-bottom) + 12px);font-size:12px;color:var(--hero-muted)}
+@media (min-width:1100px){.aft-legal{padding-bottom:var(--s4)}}
+.site[data-adv]:has(.adv-app) .aft-legal{padding-bottom:var(--s4)}
+/* no phone bar drawn (no phone and no WhatsApp): no room kept for it */
+.site[data-adv]:not(:has(.nv-bar)) .aft-legal{padding-bottom:var(--s4)}
+@media (min-width:768px){.aft-grid{grid-template-columns:1.3fr 1fr 1fr}.aft-grid:has(nav){grid-template-columns:1.3fr .8fr 1fr 1fr}}
 /* "Columns" was the same picture as the "Big footer" (review, 24 Nov 2026). Its own shape on a wide screen: the name, the line and the
    QR as one band across the top, then equal columns under it, ruled apart. */
 @media (min-width:900px){

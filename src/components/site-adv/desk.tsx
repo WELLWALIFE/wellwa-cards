@@ -18,7 +18,7 @@
 // steps → process, why → trust, work → gallery, about, reviews → proof, visit, faq, talk → cta. Services are `item.<n>.*` with n the
 // item's place among all the items (the same on every page).
 import { HomeDrafts } from "@/components/site-adv/draft-host";
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode, useContext } from "react";
 import type { Card } from "@/lib/types";
 import { partAttr } from "@/lib/design-parts";
 import { DESK_SECTIONS, showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
@@ -26,7 +26,8 @@ import type { SiteContent } from "@/components/site-adv/content";
 import type { AdvCtxPlus, AdvPageEntry } from "@/components/site-adv/nav";
 import { MenuLinks } from "@/components/site-adv/nav";
 import type { AdvRoute } from "@/components/site-adv/pages";
-import { Photo } from "@/components/site-adv/shared";
+import { FootLine, HeadsCtx, Photo } from "@/components/site-adv/shared";
+import { itemButtonLabel } from "@/lib/site-catalog";
 import { Icon } from "@/components/site-icons";
 import { linkHref } from "@/components/link-icon";
 import { cleanPoints } from "@/lib/site-points";
@@ -118,13 +119,16 @@ const CallBtn = ({ s, label, cls, track }: { s: S; label: string; cls: string; t
 const Book = ({ s, cls, track }: { s: S; cls: string; track: string }) =>
   <BookTime username={s.card.username} x={s.x} service={s.x.ui("Consultation", "परामर्श")} label={s.x.ui("Book a time", "समय बुक करें")} className={cls} onOpen={() => s.x.track(track)} />;
 
-/** A section's head: the running number of the sheet (CSS counter, design), the heading, a line. */
-function Head({ title, slot, lede, ledeSlot, dark }: { title: ReactNode; slot: string; lede?: ReactNode; ledeSlot?: string; dark?: boolean }) {
+/** A section's head: the running number of the sheet (CSS counter, design), the heading, a line. `part`: the owner's own small
+ *  label / heading / line for that section (site.heads) first. */
+function Head({ title, slot, lede, ledeSlot, dark, part }: { title: ReactNode; slot: string; lede?: ReactNode; ledeSlot?: string; dark?: boolean; part?: "gallery" | "proof" | "faq" | "visit" | "process" }) {
+  const heads = useContext(HeadsCtx), own = part ? heads?.[part] : undefined;
   return (
     <div className="dk-head" data-dark={dark ? "" : undefined}>
       <span className="dk-no" aria-hidden="true" />
-      <h2 className="dk-h2" data-slot={slot}>{title}</h2>
-      {lede && <p className="dk-lede" data-slot={ledeSlot}>{lede}</p>}
+      {own?.kicker && <p className="dk-head-k">{own.kicker}</p>}
+      <h2 className="dk-h2" data-slot={slot}>{own?.title || title}</h2>
+      {(own?.line || lede) && <p className="dk-lede" data-slot={ledeSlot}>{own?.line || lede}</p>}
     </div>
   );
 }
@@ -164,6 +168,7 @@ function Footer({ s }: { s: S }) {
         <div>
           <p className="dk-ft-name" data-slot="header.name">{x.t(c.name)}</p>
           {c.visit?.address && <p className="dk-ft-line" data-slot="visit.address">{x.t(c.visit.address)}</p>}
+          <FootLine className="dk-ft-line" blurb="" />
           {s.call && <a className="dk-ft-phone" data-slot="contact.phone" href={s.call}>{phoneText(x.phone?.value)}</a>}
         </div>
         <nav className="dk-ft-nav">{x.pages.list.map((e) => <a key={e.slug} href={e.href} onClick={go(e.slug)}>{e.role === "home" ? x.ui("Home", "होम") : e.owner ? x.t(e.label) : e.label}</a>)}</nav>
@@ -227,7 +232,7 @@ function Hero({ s, look: chosen }: { s: S; look?: string }) {
 function Services({ s, look }: { s: S; look?: string }) {
   const { x, c, cat, go, jobs } = s;
   if (!jobs.length) return null;
-  const shown = jobs.slice(0, 8);
+  const shown = jobs.slice(0, c.offerings?.home ?? 8);
   const priced = jobs.some((d) => (d.item.price ?? d.item.mrp ?? "").trim());
   return (
     <section data-sec="services" className="dk-sec dk-svc" id="dk-services" data-look={look}>
@@ -248,7 +253,7 @@ function Services({ s, look }: { s: S; look?: string }) {
                   {line && <span className="dk-rate-line" data-slot={`item.${n}.line`}>{x.t(line)}</span>}
                 </a>
                 {price && <span className="dk-rate-price">{from && !x.hi && <small data-ui="">{x.ui("from", "से")}</small>}<b data-slot={`item.${n}.price`}>{price}</b>{from && x.hi && <small data-ui="">से</small>}</span>}
-                {(x.wa || s.call) && <a className="dk-rate-ask" href={x.wa ? s.ask(it.item.name) : s.call} {...(x.wa ? { target: "_blank", rel: "noreferrer" } : {})} aria-label={`${x.ui("Ask about", "पूछें")} ${x.t(name)}`} onClick={() => x.track("dk-rate-ask")}><Icon name={x.wa ? "whatsapp" : "phone"} size={18} /></a>}
+                {(x.wa || s.call) && <a className="dk-rate-ask" href={x.wa ? s.ask(it.item.name) : s.call} {...(x.wa ? { target: "_blank", rel: "noreferrer" } : {})} aria-label={`${askWords(s, it)} ${x.t(name)}`} onClick={() => x.track("dk-rate-ask")}><Icon name={x.wa ? "whatsapp" : "phone"} size={18} /></a>}
               </li>
             );
           })}
@@ -258,6 +263,15 @@ function Services({ s, look }: { s: S; look?: string }) {
     </section>
   );
 }
+
+/** A row's ask button words (its label; the button is an icon): the owner's own (the item's, else the website's, site.catalog),
+ *  else the design's; words that name WhatsApp only on a WhatsApp button. */
+const askWords = (s: S, it: AdvItem) => {
+  const ok = (t: string) => !!s.x.wa || !/whatsapp/i.test(t);
+  const own = (it.item.ctaLabel ?? "").trim();
+  const b = itemButtonLabel(s.card, own && ok(own) ? own : undefined, "");
+  return b.own && ok(b.text) ? `${s.x.t(b.text)}:` : s.x.ui("Ask about", "पूछें");
+};
 
 /** "Ask for a price" in two taps: the work and the area; the WhatsApp message is written for the visitor. */
 function Quote({ s }: { s: S }) {
@@ -325,7 +339,7 @@ function Steps({ s }: { s: S }) {
   return (
     <section data-sec="process" className="dk-sec dk-steps-sec">
       <div className="dk-wrap">
-        <Head title={x.ui("How it works", "काम कैसे होता है")} slot="process.title" />
+        <Head title={x.ui("How it works", "काम कैसे होता है")} slot="process.title" part="process" />
         <ol className="dk-steps" data-n={steps.length}>
           {steps.map((st, i) => (
             <li key={i}>
@@ -364,11 +378,12 @@ function Work({ s }: { s: S }) {
   const { x, shots } = s;
   if (shots.length < 3) return null;
   const urls = shots.map((g) => g.url);
-  const list = shots.slice(0, shots.length >= 6 ? 6 : shots.length >= 4 ? 4 : 3);
+  const max = Math.min(shots.length, x.galleryMax ?? 6);
+  const list = shots.slice(0, max >= 6 ? 6 : max >= 4 ? 4 : 3);
   return (
     <section data-sec="gallery" className="dk-sec">
       <div className="dk-wrap">
-        <Head title={x.ui("Work we have done", "हमारा किया काम")} slot="gallery.title" />
+        <Head title={x.ui("Work we have done", "हमारा किया काम")} slot="gallery.title" part="gallery" />
         <div className="dk-work" data-n={list.length}>
           {list.map((g, i) => <button key={g.url} type="button" className="dk-work-pic" onClick={() => x.zoom(urls, i, g.label)} aria-label={g.label || `${x.ui("Photo", "फ़ोटो")} ${i + 1}`}><Photo src={g.url} alt={g.label} slot={`gallery.${i + 1}.photo`} sizes="(min-width:900px) 380px, 50vw" /></button>)}
         </div>
@@ -401,12 +416,13 @@ function About({ s }: { s: S }) {
 
 function Reviews({ s }: { s: S }) {
   const { c, x } = s;
+  const avgOff = useContext(HeadsCtx)?.proof?.avg === "off";
   const revs = c.reviews.items.filter((r) => !r.sample && (r.text ?? "").trim());
   if (revs.length < 2) return null;
   return (
     <section data-sec="proof" className="dk-sec dk-revs-sec">
       <div className="dk-wrap">
-        <Head title={c.reviews.total >= 3 ? x.ui(`${c.reviews.avg.toFixed(1)}★ from ${c.reviews.total} customers`, `${c.reviews.total} ग्राहकों से ${c.reviews.avg.toFixed(1)}★`) : x.ui("What customers say", "ग्राहक क्या कहते हैं")} slot="proof.title" />
+        <Head part="proof" title={c.reviews.total >= 3 && !avgOff ? x.ui(`${c.reviews.avg.toFixed(1)}★ from ${c.reviews.total} customers`, `${c.reviews.total} ग्राहकों से ${c.reviews.avg.toFixed(1)}★`) : x.ui("What customers say", "ग्राहक क्या कहते हैं")} slot="proof.title" />
         <div className="dk-revs">{revs.slice(0, 3).map((r, i) => <figure key={i} className="dk-rev"><blockquote data-slot={`review.${i + 1}.text`}>{x.t(r.text)}</blockquote><figcaption data-slot={`review.${i + 1}.name`}>{r.name}</figcaption></figure>)}</div>
       </div>
     </section>
@@ -419,7 +435,7 @@ function Faq({ s }: { s: S }) {
   return (
     <section data-sec="faq" className="dk-sec">
       <div className="dk-wrap dk-faq-in">
-        <Head title={x.ui("Questions, answered", "सवाल और जवाब")} slot="faq.title" />
+        <Head title={x.ui("Questions, answered", "सवाल और जवाब")} slot="faq.title" part="faq" />
         <div className="dk-faq">{c.faq.slice(0, 6).map((f, i) => <details key={i}><summary data-slot={`faq.${i + 1}.q`}>{x.t(f.q)}</summary><p data-slot={`faq.${i + 1}.a`}>{x.t(f.a)}</p></details>)}</div>
       </div>
     </section>
@@ -436,7 +452,7 @@ function Visit({ s }: { s: S }) {
       <div className="dk-wrap">
         <div className="dk-visit">
           <div>
-            <Head title={x.ui("Address and hours", "पता और समय")} slot="visit.title" />
+            <Head title={x.ui("Address and hours", "पता और समय")} slot="visit.title" part="visit" />
             {v?.address && <p className="dk-visit-line" data-slot="visit.address"><Icon name="pin" size={18} />{x.t(v.address)}</p>}
             {places.length > 0 && <p className="dk-visit-line dk-visit-areas"><Icon name="check" size={18} /><span><span data-ui="">{x.ui("We serve: ", "हम यहाँ काम करते हैं: ")}</span>{places.map((a, i) => <Fragment key={a}>{i ? " · " : ""}<span data-slot={`visit.${i + 1}.area`}>{x.t(a)}</span></Fragment>)}</span></p>}
             <div className="dk-visit-btns">
@@ -453,13 +469,15 @@ function Visit({ s }: { s: S }) {
 
 function Talk({ s }: { s: S }) {
   const { c, x } = s;
+  const own = useContext(HeadsCtx)?.cta;
   if (!x.wa && !s.call) return null;
   return (
     <section data-sec="cta" className="dk-sec">
       <div className="dk-wrap">
         <div className="dk-talk">
-          <h2 data-slot="cta.title">{s.booked ? x.ui("Talk it through first", "पहले बात कर लीजिए") : x.ui("Have a job for us?", "कोई काम है?")}</h2>
-          <p data-slot="cta.lede">{x.ui(`${c.name} answers on WhatsApp and phone.`, `${c.name} WhatsApp और फ़ोन पर जवाब देते हैं।`)}</p>
+          {own?.kicker && <p className="dk-talk-k">{own.kicker}</p>}
+          <h2 data-slot="cta.title">{own?.title || (s.booked ? x.ui("Talk it through first", "पहले बात कर लीजिए") : x.ui("Have a job for us?", "कोई काम है?"))}</h2>
+          <p data-slot="cta.lede">{own?.line || x.ui(`${c.name} answers on WhatsApp and phone.`, `${c.name} WhatsApp और फ़ोन पर जवाब देते हैं।`)}</p>
           <div className="dk-talk-btns" data-slot="cta.action">
             {s.booked ? <Book s={s} cls="dk-btn dk-btn-acc" track="dk-talk-book" />
               : <AskBtn s={s} label={x.wa ? x.ui("Get a quote on WhatsApp", "WhatsApp पर दाम पूछें") : x.ui("Call for a quote", "कॉल करके दाम पूछें")} track="dk-talk-ask" />}
@@ -573,6 +591,8 @@ export const DESK_CSS = `
 .dk-head[data-dark] .dk-no{color:rgba(255,255,255,.55)}
 .dk-h2{font-family:var(--font-display);font-size:clamp(28px,4.4vw,44px);line-height:1.08;letter-spacing:-.02em;margin:0;font-weight:700}
 .dk-h2:lang(hi){line-height:1.25;letter-spacing:0}
+.dk-head-k{margin:0 0 8px;font-size:15px;font-weight:700;color:var(--mu)}
+.dk-head[data-dark] .dk-head-k{color:rgba(255,255,255,.75)}
 .dk-lede{margin:12px 0 0;color:var(--mu);font-size:17px;max-width:56ch}
 .dk-head[data-dark] .dk-lede{color:rgba(255,255,255,.75)}
 .dk-rates{list-style:none;margin:0;padding:0;border-top:2px solid var(--ink);background:var(--paper)}
@@ -660,18 +680,23 @@ export const DESK_CSS = `
 .dk-talk h2{font-family:var(--font-display);font-size:clamp(30px,5vw,50px);line-height:1.05;letter-spacing:-.02em;margin:0;max-width:18ch}
 .dk-talk h2:lang(hi){line-height:1.25;letter-spacing:0}
 .dk-talk p{margin:12px 0 0;max-width:46ch;color:rgba(255,255,255,.78)}
+.dk-talk .dk-talk-k{margin:0 0 10px;font-size:15px;font-weight:700;color:var(--acc)}
 .dk-talk-btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}
 .dk-home > div:last-child .dk-sec{border-bottom:0}
-.dk-ft{background:var(--ink);color:#e9e7e1;padding:44px 0 92px;margin-top:24px;border-top:4px solid var(--acc)}
+.dk-ft{background:var(--ink);color:#e9e7e1;padding:36px 0 24px;margin-top:24px;border-top:4px solid var(--acc)}
+@media(max-width:899px){.dk-ft{padding-bottom:84px}}
 .dk-ft-in{display:grid;gap:24px}
 @media(min-width:900px){.dk-ft-in{grid-template-columns:1fr 1fr}}
 .dk-ft-name{font-family:var(--font-display);font-size:24px;font-weight:700;margin:0 0 8px;color:#fff}
 .dk-ft-line{margin:4px 0;opacity:.8}
 .dk-ft-phone{display:inline-flex;align-items:center;min-height:44px;font-weight:700;color:var(--acc);font-variant-numeric:tabular-nums}
-.dk-ft-nav{display:flex;flex-wrap:wrap;gap:4px 20px}
-.dk-ft-nav a{padding:10px 0;opacity:.9}
+.dk-ft-nav{display:flex;flex-wrap:wrap;gap:0 18px;align-content:flex-start}
+.dk-ft-nav a{display:flex;align-items:center;min-height:44px;opacity:.9}
+@media(max-width:599px){.dk-ft-nav{display:grid;grid-template-columns:1fr 1fr}}
 .dk-ft-bottom{margin-top:28px;padding-top:18px;border-top:1px solid rgba(255,255,255,.14);font-size:15px;opacity:.7}
 .dk-float{position:fixed;right:16px;bottom:16px;z-index:45;display:inline-flex;align-items:center;gap:8px;min-height:52px;padding:0 20px 0 16px;border-radius:var(--r);background:var(--acc);color:var(--acc-ink);font-weight:700;box-shadow:0 2px 0 #b97a10,0 12px 28px rgba(17,22,29,.35)}
+/* Above the chat button (card-chat.tsx), which sits bottom right on a wide screen. */
+@media(min-width:1100px){.site:has(> .shadow-float) .dk-float{bottom:84px}}
 .dk-inner{padding:28px 0 40px}
 /* The owner's looks (lib/design-parts.ts): the banner "cover" / "light", the services "cards" / "rail". No attribute = the first look. */
 .dk-hero[data-look=cover]{display:flex;align-items:flex-end;min-height:min(80vh,680px);background-image:none;overflow:hidden}

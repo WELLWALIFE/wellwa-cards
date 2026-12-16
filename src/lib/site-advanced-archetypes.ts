@@ -12,7 +12,7 @@
 //
 // Pure module (no React, no fetch, no DOM, no server-only): the engine, the preview and the tests import it.
 import {
-  ADV_FONTS, BODY_FONTS, DEFAULT_ORDER, DENSITIES, HERO_IDS, hash32, isRefSeed, parseAdvanced, SANS_HEADINGS, SECTION_KEYS, SERIF_HEADINGS, SHAPES, VARIANT_IDS, rng, validateSpec, variantOf,
+  ADV_FONTS, BODY_FONTS, DEFAULT_ORDER, drawnAs, HERO_IDS, hash32, isRefSeed, isRetired, parseAdvanced, SANS_HEADINGS, SECTION_KEYS, SERIF_HEADINGS, SHAPES, STRONG_IDS, VARIANT_IDS, rng, validateSpec, variantOf,
   type AdvancedSpec, type SectionKey,
 } from "./site-advanced";
 import { PALETTE_KEYS, SITE_PALETTES, hexToOklch } from "./site-style";
@@ -980,14 +980,21 @@ function mergeGroups(...sets: Record<string, Archetype[]>[]): Record<string, Arc
  *  ends in a wide band and a big wordmark, a pill page in a sticky ribbon and a tile footer - and, for trades where the phone is the
  *  product, a call-back form, a contact desk and a hotline footer. Deterministic per archetype (its id), so it never reshuffles. */
 const CLOSING: Record<"faq" | "visit" | "cta" | "footer", Record<Archetype["shape"], string[]>> = {
-  faq: { sharp: ["accordion", "numbered-accordion", "two-column", "spotlight"], soft: ["accordion", "chat-bubble", "two-column", "searchable"], pill: ["chat-bubble", "two-column", "accordion", "searchable"] },
-  visit: { sharp: ["address-poster", "split", "map-hours", "hours-timeline"], soft: ["map-hours", "split", "hours-timeline", "address-poster"], pill: ["map-hours", "split", "hours-timeline", "split"] },
+  // The retired ones (numbered-accordion, address-poster, columns, atelier) are replaced in place, so every other archetype keeps its pick.
+  faq: { sharp: ["accordion", "searchable", "two-column", "spotlight"], soft: ["accordion", "chat-bubble", "two-column", "searchable"], pill: ["chat-bubble", "two-column", "accordion", "searchable"] },
+  visit: { sharp: ["hours-timeline", "split", "map-hours", "hours-timeline"], soft: ["map-hours", "split", "hours-timeline", "split"], pill: ["map-hours", "split", "hours-timeline", "split"] },
   cta: { sharp: ["wide-band", "band", "wide-band", "split-qr"], soft: ["floating-card", "band", "split-qr", "floating-card"], pill: ["sticky-ribbon", "floating-card", "band", "sticky-ribbon"] },
-  footer: { sharp: ["big-wordmark", "minimal", "columns", "atelier"], soft: ["columns", "mega", "big-wordmark", "link-grid"], pill: ["link-grid", "mega", "columns", "link-grid"] },
+  footer: { sharp: ["big-wordmark", "minimal", "mega", "minimal"], soft: ["mega", "mega", "big-wordmark", "link-grid"], pill: ["link-grid", "mega", "minimal", "link-grid"] },
 };
 const CALL_FIRST = new Set(["homeservice", "clinic", "pharmacy", "motors", "advisory", "property", "coaching", "school", "college", "tech", "travel", "industry", "wholesale", "leader"]);
+/** The trades that keep an airy page (calm luxury); every other trade is drawn compact (review, 16 Dec 2026: airy pages were too tall on a phone). */
+const AIRY_GROUPS = new Set(["bridal", "jewellery", "stay"]);
 function finish(arch: Archetype, group: string): Archetype {
-  const sections = { ...arch.sections };
+  // A retired design (site-advanced.ts DRAWN_AS) written in an archetype becomes the design it is drawn as. video-first stays.
+  const hero = isRetired("hero", arch.hero) ? drawnAs("hero", arch.hero) : arch.hero;
+  const sections: Record<string, string> = {};
+  for (const [k, v] of Object.entries(arch.sections)) sections[k] = isRetired(k, v) ? drawnAs(k, v) : v;
+  arch = { ...arch, hero, density: AIRY_GROUPS.has(group) ? arch.density : "compact" };
   for (const k of ["faq", "visit", "cta", "footer"] as const) {
     if (sections[k]) continue;
     const pool = [...CLOSING[k][arch.shape]];
@@ -1163,6 +1170,8 @@ export function fitOf(card: Card): Fit {
 export const PHOTO_HEROES: ReadonlySet<string> = new Set(["full-bleed", "glass-card", "video-first", "diagonal", "storefront"]);
 /** Heroes that stand on type alone: what a card with no banner gets. */
 export const TEXT_HEROES: readonly string[] = ["editorial-marquee", "masthead", "centered-minimal", "stacked-poster", "split-frame", "mosaic"];
+/** The type-only heroes the guard draws a stand-in from: the strong ones only. */
+const STRONG_TEXT_HEROES = TEXT_HEROES.filter((h) => STRONG_IDS.hero.includes(h));
 const PHOTO_SERVICES = new Set(["magazine", "scroller", "feature-cards"]);
 
 /** How well an archetype suits what the card has: negative = a lead the card cannot carry, positive = the card has plenty for it.
@@ -1189,7 +1198,7 @@ export function fitScore(arch: Archetype, fit: Fit): number {
 export function guardByFit(spec: AdvancedSpec, fit: Fit, seed: string): AdvancedSpec {
   const r = rng(`${seed}|guard`);
   const out: AdvancedSpec = { ...spec, sections: { ...spec.sections }, palette: { ...spec.palette } };
-  if ((!fit.cover && PHOTO_HEROES.has(out.hero)) || (out.hero === "product-spotlight" && fit.productPhotos < 2)) out.hero = TEXT_HEROES[Math.floor(r() * TEXT_HEROES.length)] as AdvancedSpec["hero"];
+  if ((!fit.cover && PHOTO_HEROES.has(out.hero)) || (out.hero === "product-spotlight" && fit.productPhotos < 2)) out.hero = STRONG_TEXT_HEROES[Math.floor(r() * STRONG_TEXT_HEROES.length)] as AdvancedSpec["hero"];
   const svc = variantOf(out, "services");
   if (PHOTO_SERVICES.has(svc) && fit.productPhotos === 0) (out.sections as Record<string, string>).services = "price-list";
   if (svc === "tiers" && fit.products < 2) (out.sections as Record<string, string>).services = "grid";
@@ -1248,12 +1257,14 @@ export function candidatesFor(categoryKey: string | undefined | null, seed: stri
 /** An archetype as a raw spec object, for validateSpec (the no-AI path and the baseline the AI is told about). The sections the
  *  archetype does not name are drawn from the seed instead of all falling to each section's first variant, so two businesses
  *  on one archetype still differ in their FAQ, timings, closing band and footer. */
-export function archetypeSpec(arch: Archetype, seed: string): unknown {
+export function archetypeSpec(arch: Archetype, seed: string, allow?: (key: string, id: string) => boolean): unknown {
   const r = rng(`${seed}|fill`);
   const sections: Record<string, string> = { ...arch.sections };
   for (const k of SECTION_KEYS) {
     if (k === "hero" || sections[k]) continue;
-    const ids = VARIANT_IDS[k];
+    // Only the strong designs (STRONG_IDS), and only those this card and trade can carry (`allow`).
+    const strong = STRONG_IDS[k].filter((id) => !allow || allow(k, id));
+    const ids = strong.length ? strong : STRONG_IDS[k];
     sections[k] = ids[Math.floor(r() * ids.length)];
   }
   return {
@@ -1279,7 +1290,11 @@ export function specFromSeed(card: Card): AdvancedSpec {
   const arch = pickArchetype(cat, seed, fit);
   const r = rng(`${seed}|vary`);
   const mood = tradeMood(cat);
-  const base = archetypeSpec(arch, seed) as {
+  // What the random draws below may land on: this card's fit and its trade (a printed menu only for food, tiers only for plans ...).
+  const canFit = allowedByFit(fit);
+  const group = groupOfCard(card);
+  const allow = (key: string, id: string) => canFit(key, id) && tradeAllows(group, key, id);
+  const base = archetypeSpec(arch, seed, allow) as {
     palette: { key: string; tone: "light" | "dark"; luxe?: boolean; color?: string }; fonts: { heading: string; body: string };
     shape: string; density: string; motion: string; hero: string; order: SectionKey[]; sections: Record<string, string>; notes: string; archetype: string;
   };
@@ -1306,7 +1321,8 @@ export function specFromSeed(card: Card): AdvancedSpec {
   const fonts = { heading: swap?.heading ?? (r() < 0.2 ? pickOf(r, kind) : base.fonts.heading), body: card.language === "hi" ? "Mukta" : swap?.body ?? base.fonts.body };
 
   const shape = r() < 0.7 ? base.shape : pickOf(r, mood.luxe ? ["sharp", "soft"] : SHAPES);
-  const density = r() < 0.75 ? base.density : pickOf(r, DENSITIES);
+  // The archetype's own density (compact except for the calm trades, finish()); the extra draw keeps the seed's later choices as they were.
+  const density = r() < 0.75 ? base.density : (r(), base.density);
   const motion = r() < 0.8 ? base.motion : pickOf(r, ["subtle", "rich"]);
 
   // Layout: redraw one or two of the six content sections, and swap two sections the archetype did not lead with.
@@ -1314,8 +1330,11 @@ export function specFromSeed(card: Card): AdvancedSpec {
   // 15-Oct-2026 review: with 6 archetypes in a trade and only 1-2 sections redrawn, 5-6% of same-trade pairs were within two of eight
   // layout slots (one pair identical); two or three redraws plus an occasional other hero brings that to a few in a hundred.
   const redraw = ["trust", "about", "services", "gallery", "proof", "process"].sort(() => r() - 0.5).slice(0, r() < 0.5 ? 2 : 3);
-  for (const k of redraw) sections[k] = pickOf(r, VARIANT_IDS[k as SectionKey]);
-  const hero = r() < 0.3 ? pickOf(r, HERO_IDS) : base.hero;
+  // Redrawn only from the strong designs this card and trade can carry (never a retired one).
+  const strongOf = (k: SectionKey) => STRONG_IDS[k].filter((id) => allow(k, id));
+  for (const k of redraw) { const pool = strongOf(k as SectionKey); const id = pickOf(r, pool.length ? pool : [sections[k]]); if (id) sections[k] = id; }
+  const heroPool = strongOf("hero");
+  const hero = r() < 0.3 ? pickOf(r, heroPool.length ? heroPool : [base.hero]) : base.hero;
   const order = [...base.order];
   const tail = 1 + arch.lead.length;
   if (order.length - 1 - tail >= 2 && r() < 0.6) { const i = tail + Math.floor(r() * (order.length - 2 - tail)); [order[i], order[i + 1]] = [order[i + 1], order[i]]; }
@@ -1325,6 +1344,13 @@ export function specFromSeed(card: Card): AdvancedSpec {
     notes: `Library design "${arch.name}" (no AI): ${arch.idea}.`,
   }, seed);
   const guarded = guardByFit(spec, fit, seed);
+  // A layout of another trade (a printed menu on a salon) gives way to a strong one this trade can wear, as the picker does.
+  const rt = rng(`${seed}|trade`);
+  for (const k of SECTION_KEYS) {
+    if (k === "hero" || tradeAllows(group, k, variantOf(guarded, k))) continue;
+    const pool = strongOf(k);
+    if (pool.length) (guarded.sections as Record<string, string>)[k] = pickOf(rt, pool);
+  }
   if (LIGHT_ONLY.has(guarded.palette.key)) guarded.palette.tone = "light";
   if (guarded.palette.luxe && guarded.palette.tone === "dark") delete guarded.palette.luxe;
   return guarded;
@@ -1359,11 +1385,14 @@ export function fixedSpecs(card: Card): AdvancedSpec[] {
   const base = `${name}|${card.seo?.categoryKey ?? ""}|${card.username ?? ""}`;
   const fit = fitOf(card);
   const out: AdvancedSpec[] = [];
+  const canFit = allowedByFit(fit);
+  const group = groupOfCard(card);
+  const allow = (key: string, id: string) => canFit(key, id) && tradeAllows(group, key, id);
   for (const raw of list) {
-    const arch = finish(raw, groupOfCard(card));
+    const arch = finish(raw, group);
     const seed = `${base}|fix:${arch.id}`;
     try {
-      const spec = guardByFit(validateSpec({ ...(archetypeSpec(arch, seed) as object), seed }, seed), fit, seed);
+      const spec = guardByFit(validateSpec({ ...(archetypeSpec(arch, seed, allow) as object), seed }, seed), fit, seed);
       if (LIGHT_ONLY.has(spec.palette.key)) spec.palette.tone = "light";
       if (spec.palette.luxe && spec.palette.tone === "dark") delete spec.palette.luxe;
       if (card.language === "hi") spec.fonts = { ...spec.fonts, body: "Mukta" };
@@ -1405,7 +1434,7 @@ export function spreadSections<T extends { spec?: unknown }>(items: T[], card: C
   const next = specs.map((sp) => (sp ? { ...(sp.sections as Record<string, string>) } : {}));
   for (const key of SECTION_KEYS) {
     if (key === "hero") continue;
-    const pool = (VARIANT_IDS[key] as readonly string[]).filter((id) => allowed(key, id) && tradeAllows(group, key, id));
+    const pool = (VARIANT_IDS[key] as readonly string[]).filter((id) => !isRetired(key, id) && allowed(key, id) && tradeAllows(group, key, id));
     if (pool.length < 2) continue;
     const cap = Math.ceil(n / pool.length);
     const count = new Map<string, number>();
@@ -1452,13 +1481,13 @@ export function distinctTradeHeroes<T extends { spec?: unknown }>(items: T[], ca
     ...[...archetypesFor(card.seo?.categoryKey)].sort((a, b) => fitScore(b, fit) - fitScore(a, fit)).map((item) => item.hero),
     ...HERO_IDS,
   ];
-  const fallback = HERO_IDS.filter((hero) => candidates.includes(hero) && allowed("hero", hero))
+  const fallback = HERO_IDS.filter((hero) => candidates.includes(hero) && !isRetired("hero", hero) && allowed("hero", hero))
     .sort((a, b) => candidates.indexOf(a) - candidates.indexOf(b));
   const used = new Set<AdvancedSpec["hero"]>(refHeroes);
   return items.map((item, index) => {
     const spec = specs[index];
     if (!spec || isKeptSeed(spec.seed)) return item;
-    const hero = allowed("hero", spec.hero) && !used.has(spec.hero) ? spec.hero
+    const hero = allowed("hero", spec.hero) && !isRetired("hero", spec.hero) && !used.has(spec.hero) ? spec.hero
       : fallback.find((candidate) => !reserved.has(candidate) && !used.has(candidate))
         ?? fallback.find((candidate) => !used.has(candidate))
         ?? fallback[0];
@@ -1559,7 +1588,7 @@ export function diversify(spec: AdvancedSpec, seed: string, others: AdvancedSpec
       continue;
     }
     const k = same.length ? same[Math.floor(r() * same.length)] : LAYOUT_KEYS[Math.floor(r() * LAYOUT_KEYS.length)];
-    const ids = (k === "hero" ? HERO_IDS : VARIANT_IDS[k]).filter((id) => id !== variantOf(cur, k) && (!allow || allow(k, id)));
+    const ids = (k === "hero" ? HERO_IDS : VARIANT_IDS[k]).filter((id) => id !== variantOf(cur, k) && !isRetired(k, id) && (!allow || allow(k, id)));
     if (!ids.length) continue;
     const id = ids[Math.floor(r() * ids.length)];
     if (k === "hero") cur.hero = id as AdvancedSpec["hero"]; else (cur.sections as Record<string, string>)[k] = id;

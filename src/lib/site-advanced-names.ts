@@ -47,7 +47,7 @@ export const VARIANT_NAMES: Record<Exclude<SectionKey, "hero">, Record<string, [
     "address-poster": ["Address as a poster", "पता poster जैसा"], "branch-list": ["List of branches", "शाखाओं की सूची"], "contact-desk": ["Big number + enquiry form", "बड़ा नंबर + enquiry form"],
   },
   cta: {
-    band: ["Dark band, one button", "काली पट्टी, एक बटन"], "wide-band": ["Full colour band, big line", "पूरी रंगीन पट्टी, बड़ी line"], "floating-card": ["Floating card with photo", "तैरता card, फ़ोटो के साथ"],
+    band: ["Closing band, one button", "आख़िरी पट्टी, एक बटन"], "wide-band": ["Full colour band, big line", "पूरी रंगीन पट्टी, बड़ी line"], "floating-card": ["Floating card with photo", "तैरता card, फ़ोटो के साथ"],
     "split-qr": ["Buttons + QR code", "बटन + QR code"], "sticky-ribbon": ["Ribbon that follows", "साथ चलती पट्टी"], callback: ["'Call me back' form", "'मुझे call करें' form"],
   },
   footer: {

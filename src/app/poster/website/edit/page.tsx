@@ -20,7 +20,7 @@ import { SITE_PALETTES, FONT_PAIRS, HERO_LAYOUTS, RADII, brandPalette, type Site
 import { DESIGN_PARTS, DESIGN_PART_LABELS, designKey, partLook } from "@/lib/design-parts";
 import { LookSketch } from "@/components/site-adv/look-sketch";
 import { orderHomeLike, refPlanOf, specFromRef } from "@/lib/site-reference";
-import { pageRole } from "@/lib/site-advanced";
+import { drawnAs, isRetired, pageRole } from "@/lib/site-advanced";
 import { GALLERY_COUNTS, isOwnPart, withHead, type HeadSet } from "@/lib/site-heads";
 import { HEAD_CAP, HEAD_GROUP, HeadFields, headChip } from "@/components/poster/head-fields";
 import { ADV_HERO_NAMES, isRefSeed, HEADING_FONTS, HERO_IDS, SHAPES, SHOWROOM_SECTION_LABELS, STORE_SECTIONS, showroomOrder, wholeSections, type ShowroomParts, VARIANT_IDS, homeSlugOf, repairOrder, type SectionKey, type ShowroomPartKey, withAdvancedPages, livePages } from "@/lib/site-advanced";
@@ -576,6 +576,12 @@ export default function WebsiteEditPage() {
   const autoHero = useMemo(() => (card ? heroModel({ ...card, site: { ...(card.site ?? { enabled: true }), banner: undefined } }, hi ? "hi" : "en") : null), [card, hi]);
   /** What this design can draw of the banner settings; the phone photo only where a banner photo is really shown. */
   const bCan = { ...bCan0, phone: bCan0.phone && !!autoHero?.photo && !(String(adv?.hero ?? "") === "video-first" && !!autoHero?.clip) };
+  /** The design a section shows now: the stored one, else what the website draws with nothing stored (drawnAs of its default, so
+   *  never a retired id: the footer's first id "columns" is drawn as "mega"). One rule for the sheet, the pickers and the arrows. */
+  const defOf = (k: SectionKey) => drawnAs(k, VARIANT_IDS[k]?.[0] ?? "");
+  const curOf = (k: SectionKey): string => (k === "hero" ? String(adv?.hero ?? "") : (adv?.sections as Record<string, string> | undefined)?.[k] ?? defOf(k));
+  /** A design the pickers offer: not retired, and no "video-first" on a site with no clip (it is drawn as editorial-marquee there). */
+  const offered = (k: string, id: string) => !isRetired(k, id) && !(k === "hero" && id === "video-first" && !autoHero?.clip);
   // The Premium home page, top to bottom, as the website draws it (its design owns the order — the sections of "Text & pages" feed it but do
   // not order it; owner, 19 Nov 2026: "right side ka sequence screen jaisa nahi hai"). Only the sections that have something to show.
   // Where each design section is REALLY drawn — the first page that draws it, Home first, read with the renderer's own rule (flowParts:
@@ -871,7 +877,7 @@ export default function WebsiteEditPage() {
     </div>
   );
   /** One part of the home page takes another layout; the window moves to that part so the change is seen. */
-  const setAdvSection = (k: SectionKey, id: string) => { if (!adv || k === "hero") return; remember(k, (adv.sections as Record<string, string> | undefined)?.[k] ?? VARIANT_IDS[k][0]); mixHold.current = true; setMixHeld(true); set({ advanced: { ...adv, sections: { ...((adv.sections as Record<string, string> | undefined) ?? {}), [k]: id } } as NonNullable<Card["site"]>["advanced"] }); showAdv(k); };
+  const setAdvSection = (k: SectionKey, id: string) => { if (!adv || k === "hero") return; remember(k, curOf(k)); mixHold.current = true; setMixHeld(true); set({ advanced: { ...adv, sections: { ...((adv.sections as Record<string, string> | undefined) ?? {}), [k]: id } } as NonNullable<Card["site"]>["advanced"] }); showAdv(k); };
   /** Which screen holds the words of a part of the home page (and the section inside "Text & pages", when it is one of those). */
   const sheetWords = (sec: SectionKey): { key: string; blockId?: string } => {
     const all = card ? card.pages.filter((p) => !p.hidden).flatMap((p) => p.blocks).filter((b) => !isEmptyBlock(b)) : [];
@@ -935,7 +941,8 @@ export default function WebsiteEditPage() {
   /** The looks a section may take, in the order the picker offers them (round 4: ‹ 🎨 › on the page goes through these): the same
    *  rule as the picker — what this business can show, not another trade's layouts. */
   const looksFor = (k: SectionKey, cur: string): string[] => {
-    const all: readonly string[] = k === "hero" ? HERO_IDS : (VARIANT_IDS as Record<string, readonly string[]>)[k] ?? [];
+    // retired designs (drawn as another, lib/site-advanced.ts drawnAs) are offered only to the site still storing one
+    const all: readonly string[] = (k === "hero" ? HERO_IDS : (VARIANT_IDS as Record<string, readonly string[]>)[k] ?? []).filter((id) => id === cur || offered(k, id));
     const trade = card ? groupOfCard(card) : "general";
     return all.filter((id) => id === cur || ((mixAllow(k, id) || mixSeen.has(`${k}:${id}`)) && tradeAllows(trade, k, id)));
   };
@@ -944,8 +951,9 @@ export default function WebsiteEditPage() {
    *  few made for another kind of business (a menu, a rate list, plans) left out unless one is in use. A design that needs more (a banner
    *  photo, product photos) says what and opens the place to add it, instead of sitting greyed out. */
   const layoutPicker = (k: SectionKey, cur: string, onPick: (id: string) => void) => {
-    const all: readonly string[] = k === "hero" ? HERO_IDS : (VARIANT_IDS as Record<string, readonly string[]>)[k] ?? [];
-    const rec = new Set((mixDesigns ?? []).map((d) => (k === "hero" ? d.hero : d.sections?.[k] ?? all[0])).filter((x): x is string => !!x));
+    // retired designs (drawn as another, lib/site-advanced.ts drawnAs) are offered only to the site still storing one
+    const all: readonly string[] = (k === "hero" ? HERO_IDS : (VARIANT_IDS as Record<string, readonly string[]>)[k] ?? []).filter((id) => id === cur || offered(k, id));
+    const rec = new Set((mixDesigns ?? []).map((d) => (k === "hero" ? d.hero : d.sections?.[k] ?? defOf(k))).filter((x): x is string => !!x));
     const okOf = (id: string) => mixAllow(k, id) || cur === id || mixSeen.has(`${k}:${id}`);
     // A menu, a rate list or plans side by side belong to their own trades — even when one of this trade's 12 designs happens to use
     // one (a mobile shop was offered "Plans side by side" and "Trader's rate list", 24 Nov 2026).
@@ -1053,7 +1061,7 @@ export default function WebsiteEditPage() {
   const lookRows: BarRow[] = !card || !barOnHome || !adv ? []
     : partsDesign ? Object.keys(lookParts).map((k) => ({ id: `part:${k}`, label: k, up: false, down: false, hide: false, looks: true }))
     : storeDesign ? []
-    : advRows.filter((r) => looksFor(r.key, r.key === "hero" ? String(adv.hero ?? "") : (adv.sections as Record<string, string> | undefined)?.[r.key] ?? VARIANT_IDS[r.key][0]).length > 1)
+    : advRows.filter((r) => looksFor(r.key, curOf(r.key)).length > 1)
       .map((r) => ({ id: `part:${r.key}`, label: r.name, up: false, down: false, hide: false, looks: true }));
   /** A key moved past its visible neighbour (hidden ones in between do not take a tap each). */
   const moveVisible = <T,>(list: T[], item: T, dir: -1 | 1, off: (x: T) => boolean): T[] | null => {
@@ -1078,7 +1086,7 @@ export default function WebsiteEditPage() {
         return;
       }
       const sk = k as SectionKey;
-      const cur = sk === "hero" ? String(adv.hero ?? "") : (adv.sections as Record<string, string> | undefined)?.[sk] ?? VARIANT_IDS[sk]?.[0] ?? "";
+      const cur = curOf(sk);
       const list = looksFor(sk, cur);
       if (list.length < 2) return;
       const next = list[(list.indexOf(cur) + step + list.length) % list.length];
@@ -1723,8 +1731,9 @@ export default function WebsiteEditPage() {
         const bk = row.blk ? card.pages.flatMap((p) => p.blocks).find((b) => b.id === row.blk) : undefined;
         const withPics = !!bk && ["about", "services", "product", "gallery", "image", "carousel", "story", "showcase"].includes(bk.kind);
         const isHero = sec === "hero";
-        const ids: readonly string[] = !sec ? [] : isHero ? HERO_IDS : (VARIANT_IDS as Record<string, readonly string[]>)[sec] ?? [];
-        const cur = isHero ? String(adv.hero ?? "") : sec ? (adv.sections as Record<string, string> | undefined)?.[sec] ?? ids[0] : "";
+        const stored = isHero ? String(adv.hero ?? "") : sec ? (adv.sections as Record<string, string> | undefined)?.[sec] : undefined;
+        const ids: readonly string[] = (!sec ? [] : isHero ? HERO_IDS : (VARIANT_IDS as Record<string, readonly string[]>)[sec] ?? []).filter((id) => id === stored || offered(sec ?? "", id));
+        const cur = sec ? curOf(sec) : "";
         const own = homeRows.filter((r) => r.blk), at = own.findIndex((r) => r.id === row.id);
         const BIG = "flex items-center justify-center gap-2 rounded-xl border border-border bg-surface px-3 py-3 text-sm font-semibold text-ink hover:bg-surface2";
         return (
@@ -2024,7 +2033,7 @@ export default function WebsiteEditPage() {
           {...(adv ? { catalog: site.catalog ?? null, onCatalog: (c: NonNullable<Card["site"]>["catalog"] | null) => { showCatalog(); set({ catalog: c ?? undefined }); }, autoKicker: catCount.products ? (hi ? "प्रोडक्ट" : "Products") : (hi ? "सेवाएँ" : "Services") } : {})}
           designSlot={canPages && adv && VARIANT_IDS.services.length > 1
             // eslint-disable-next-line react-hooks/refs -- the design chooser reads its refs on a tap, as in the section sheet
-            ? <div><p className="mb-2 text-[12px] text-muted">{hi ? "कोई design दबाएँ — preview तुरंत बदलता है; रखने के लिए ऊपर Save दबाएँ।" : "Tap a design — the preview changes at once; press Save on top to keep it."}</p>{layoutPicker("services", (adv.sections as Record<string, string> | undefined)?.services ?? VARIANT_IDS.services[0], (id) => setAdvSection("services", id))}</div>
+            ? <div><p className="mb-2 text-[12px] text-muted">{hi ? "कोई design दबाएँ — preview तुरंत बदलता है; रखने के लिए ऊपर Save दबाएँ।" : "Tap a design — the preview changes at once; press Save on top to keep it."}</p>{layoutPicker("services", curOf("services"),(id) => setAdvSection("services", id))}</div>
             : <p className="rounded-lg bg-brand-soft/40 px-3 py-2 text-[12px] leading-snug text-ink">{adv ? (hi ? "इस design में यह हिस्सा design खुद बनाता है, इसलिए यहाँ इसका रूप नहीं बदलता।" : "This design draws this section itself, so its look is not changed here.") : (hi ? "साधारण website यह हिस्सा खुद सजाती है। Premium design में इसका रूप चुना जा सकता है।" : "The simple website lays this section out itself. A Premium design lets you pick its look.")}</p>}
           itemsSlot={embedPane}
           servicesSlot={<div className="space-y-2">
@@ -2105,7 +2114,7 @@ export default function WebsiteEditPage() {
               <p className="mt-0.5 text-[11px] text-muted">Each section of your home page, with the designs recommended for your business first. Tap one — the preview changes at once. Colours and letters stay the same, so everything matches. Press Save to put it on the website.</p>
               <div className="mt-2 space-y-3">
                 {/* eslint-disable-next-line react-hooks/refs -- the picks and moves run on the tap, never while drawing */}
-                {advRows.filter((r) => r.key !== "hero").map((r) => { const cur = (adv.sections as Record<string, string> | undefined)?.[r.key] ?? VARIANT_IDS[r.key][0]; return (
+                {advRows.filter((r) => r.key !== "hero").map((r) => { const cur = curOf(r.key); return (
                   <div key={r.key}>
                     <button type="button" onClick={() => showAdv(r.key)} className="text-left text-[13px] font-semibold underline decoration-dotted underline-offset-2">{r.name}</button>
                     {(() => { const at = drawnAt.get(r.key); if (!at) return null; return <p className="text-[11px] text-muted">On: {at.on.join(" · ")}{at.list ? " — the products page takes the broad look of this design" : ""}</p>; })()}
