@@ -11,6 +11,7 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, LoaderCircle, MessageCircle, ShieldCheck } from "lucide-react";
 import { PayRequestButton } from "@/components/poster/pay-request";
 import { SiteProgress } from "@/components/poster/website-plan";
+import { LiveNowButton } from "@/components/poster/site-making";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { rupees } from "@/lib/billing";
@@ -120,6 +121,8 @@ export default function SiteOrderPage() {
           <p className="mt-3 flex items-start gap-1.5 text-xs text-muted"><MessageCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {T("You do not have to do anything. We will WhatsApp you the moment your website is live.", "आपको कुछ नहीं करना है। Website live होते ही WhatsApp पर बता देंगे।")}</p>
         </section>
       )}
+      {/* Made and waiting out its 24–48 hours: the owner who needs it today puts it live now and finishes the rest himself (owner, 16 Dec 2026). */}
+      {made && !o.paused && <LiveNowButton hi={hi} onLive={() => router.push("/poster/site")} />}
       {live
         ? <Link href="/poster/site" className="inline-flex w-full items-center justify-center rounded-2xl grad-brand py-3.5 text-base font-semibold text-white">{T("Open Card & Website", "Card & Website खोलें")}</Link>
         : <Link href="/poster" className="inline-flex w-full items-center justify-center rounded-2xl border border-border bg-surface py-3.5 text-sm font-semibold">{T("Go to the app", "App खोलें")}</Link>}

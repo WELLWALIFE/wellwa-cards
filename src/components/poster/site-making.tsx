@@ -47,3 +47,26 @@ export function SiteMakingNote({ hi }: { hi: boolean }) {
     </section>
   );
 }
+
+/** "I want my website now" (owner, 16 Dec 2026): a made website that waits out its 24–48 hours goes live at once; whatever is still left
+ *  the owner finishes himself in the editor. POST /api/site/order { op: "live" }. Shown on the order page and on Card & Website. */
+export function LiveNowButton({ hi, onLive, className = "" }: { hi: boolean; onLive: () => void; className?: string }) {
+  const T = (en: string, h: string) => (hi ? h : en);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const go = async () => {
+    setBusy(true); setErr("");
+    const r = await api<{ ok?: boolean; error?: string }>("/api/site/order", { method: "POST", json: { op: "live" } }).catch(() => null);
+    setBusy(false);
+    if (r?.ok) onLive(); else setErr(r?.data?.error || T("Could not do it now. Please try again.", "अभी नहीं हो पाया। फिर से कोशिश करें।"));
+  };
+  return (
+    <div className={`space-y-1.5 ${className}`}>
+      <button type="button" onClick={() => void go()} disabled={busy} className="inline-flex w-full items-center justify-center gap-2 rounded-2xl grad-brand px-4 py-3.5 text-base font-bold text-white disabled:opacity-60">
+        {busy && <LoaderCircle className="h-5 w-5 animate-spin" />} {T("Make my website live now", "मेरी website अभी live करें")}
+      </button>
+      <p className="text-center text-xs text-muted">{T("Need it today? It goes live at once — whatever is left, you finish yourself in Edit website.", "आज ही चाहिए? अभी live हो जाएगी — जो बाकी है, वो आप Edit website में खुद पूरा कर लें।")}</p>
+      {err && <p className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-1.5 text-center text-xs font-semibold text-danger">{err}</p>}
+    </div>
+  );
+}

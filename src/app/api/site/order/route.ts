@@ -1,6 +1,7 @@
 // The website order (lib/site-order.ts).
 //   GET  (bearer) → where the order stands: { stage, pkg, wanted, until, readyAt, hasCard, receipt }
 //   POST (bearer) { op: "change", note } → "Not happy? Tell us": the request goes to Shubhora and the franchise (the first is free)
+//   POST (bearer) { op: "live" }  → a made website waiting out its 24–48 hours goes live now (the owner finishes the rest himself)
 //   POST (bearer) { op: "start" } → a paid order whose website is not made yet: the build starts on the server (once — a running one is
 //                                   joined) and finishes by itself. Called by the thank-you page; safe to call again.
 import { NextResponse } from "next/server";
@@ -42,6 +43,23 @@ export async function POST(request: Request) {
     const admins = (await restAsService<{ id: string }[]>("admin_users?franchise_id=is.null&active=is.true&select=id&limit=20")).data;
     await Promise.all((Array.isArray(admins) ? admins : []).map((a) => notify(a.id, "franchise_update", { ...n, path: "/admin/websites" }).catch(() => undefined)));
     return NextResponse.json({ ok: true, free, count: asks.length });
+  }
+  // "I want it now" (owner, 16 Dec 2026: the owner needs the website today and finishes what is left himself): a made website that
+  // waits out its 24–48 hours goes live at once — the same as Super Admin → Websites → Live now, for the owner's own card only.
+  // One paused by Shubhora stays paused.
+  if (b.op === "live") {
+    const row = await myCard(me.id);
+    const site = row?.data.site as (Record<string, unknown> & { enabled?: boolean; readyAt?: string; advancedReadyAt?: string }) | undefined;
+    if (!row || !site?.enabled) return NextResponse.json({ error: "Your website is not made yet." }, { status: 400 });
+    const st = await orderState(me.id);
+    if (st.paused) return NextResponse.json({ error: "Shubhora has put your website on hold. Please write to support." }, { status: 409 });
+    if (!site.readyAt && !site.advancedReadyAt) return NextResponse.json({ ok: true, live: true });
+    const next = { ...site, liveToldAt: new Date().toISOString() };
+    delete next.readyAt; delete next.advancedReadyAt;
+    const w = await restAsService(`cards?id=eq.${row.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ data: { ...row.data, site: next } }) });
+    if (!w.ok) return NextResponse.json({ error: "Could not do it now. Please try again." }, { status: 500 });
+    console.log("[site-order] owner made it live now", me.id, row.username);
+    return NextResponse.json({ ok: true, live: true });
   }
   if (b.op !== "start") return NextResponse.json({ error: "unknown op" }, { status: 400 });
   const st = await orderState(me.id);
