@@ -160,6 +160,8 @@ function SideAccount({ hi }: { hi: boolean }) {
   const kind = useAccountKind();
   const [me, setMe] = useState<{ name: string; photo: string | null; partnerId: string } | null>(null);
   const [username, setUsername] = useState("");
+  /** "Website Premium" while a website package runs (see below); "" otherwise. */
+  const [pkgLabel, setPkgLabel] = useState("");
   const [loaded, setLoaded] = useState(false);
   const [open, setOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -174,6 +176,17 @@ function SideAccount({ hi }: { hi: boolean }) {
       setMe({ name: String(md.display_name ?? md.full_name ?? md.name ?? "").trim() || (u.email ?? ""), photo: (md.photo_url as string) || null, partnerId: typeof md.associate_id === "string" ? md.associate_id : "" });
     });
     import("@/lib/poster-client").then(({ api }) => api<{ username: string | null }>("/api/account").then((r) => { if (r.ok && r.data.username) setUsername(r.data.username); })).catch(() => {});
+    // The website package (profiles.package / package_until — the same row the order page's "Plan: Website Premium" reads): a paid
+    // Website Premium account read "Free plan" here, because the plan below is the Growth plan only (owner's new-user test, 16 Dec 2026).
+    void (async () => {
+      try {
+        const uid = (await sb.auth.getUser()).data.user?.id;
+        if (!uid) return;
+        const { data: p } = await sb.from("profiles").select("package,package_until").eq("id", uid).maybeSingle<{ package: string | null; package_until: string | null }>();
+        if (!p?.package_until || Date.parse(p.package_until) <= Date.now()) return;
+        setPkgLabel(p.package === "site_premium" ? "Website Premium" : p.package === "site_standard" ? "Website Standard" : p.package === "custom" ? "Custom Solutions" : "");
+      } catch { /* the plan below shows */ }
+    })();
     const { data: sub } = sb.auth.onAuthStateChange((_e, s) => { if (!s) setMe(null); });
     return () => sub.subscription.unsubscribe();
   }, []);
@@ -196,7 +209,7 @@ function SideAccount({ hi }: { hi: boolean }) {
     router.replace("/login");
   }
   // Only a free account is named as such here (the plan context reads a running Standard / Premium as "pro"); the plan page has the rest.
-  const planLabel = plan === "free" ? (hi ? "Free plan" : "Free plan") : "";
+  const planLabel = pkgLabel || (plan === "free" ? (hi ? "Free plan" : "Free plan") : "");
   const item = "flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-sm hover:bg-surface2";
   return (
     <div ref={box} className="relative border-t border-border p-3">

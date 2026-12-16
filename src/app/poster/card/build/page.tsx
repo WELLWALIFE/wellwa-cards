@@ -201,6 +201,9 @@ export default function BuildCard() {
   const [setup, setSetup] = useState<SetupInfo | null>(null);
   const [facts, setFacts] = useState<CardFacts>(() => normalizeFacts({}));
   const [rows, setRows] = useState<Row[]>([]);
+  /** The products saved on the account (named, not taken off the card): what the server's build really uses. The review counted the
+   *  form's rows — three EMPTY rows read "Products: 3 kept" (owner's new-user test, 16 Dec 2026). */
+  const [savedProducts, setSavedProducts] = useState(0);
   const [brandProducts, setBrandProducts] = useState(false);
   const [existing, setExisting] = useState<Card | null>(null);
   const [edits, setEdits] = useState(0);
@@ -554,6 +557,7 @@ export default function BuildCard() {
       const backupRows = backup && Array.isArray(backup.rows) ? backup.rows.slice(0, MAX_ROWS).map((r) => ({ ...r, busy: false, note: "", bad: false })) : null;
       const startRows = backupRows?.length ? backupRows : fromSaved.length ? fromSaved : [emptyRow(), emptyRow(), emptyRow()];
       setRows(startRows);
+      setSavedProducts(fromSaved.filter((p) => p.name.trim()).length);
 
       // A build asked for earlier — still running on the server, or finished while this screen was closed — is
       // picked up here: the website made then is shown (and a first card goes live), never made a second time.
@@ -2018,9 +2022,11 @@ export default function BuildCard() {
                 { l: T("City", "शहर"), v: setup.city, step: "trade" },
                 ...(freshDone ? [{ l: T("Address", "पता"), v: setup.address, step: "trade" }] : []),
                 { l: T("Timings", "समय"), v: facts.hours, step: "where" },
-                { l: T("About", "परिचय"), v: setup.about ? `${setup.about.slice(0, 60)}${setup.about.length > 60 ? "…" : ""}` : "", step: "about" },
+                // An About the app drafted (or one for the business's OLD name — lib/own-words.ts) is no source for the build: the AI writes
+                // the About fresh from the details, so that is what is said here, not the old text as if it were kept.
+                { l: T("About", "परिचय"), v: setup.about && !setup.aboutGuessed ? `${setup.about.slice(0, 60)}${setup.about.length > 60 ? "…" : ""}` : T("Will be written fresh from your details", "आपकी details से नया लिखा जाएगा"), step: "about" },
                 ...(freshDone ? [
-                  { l: T("Products", "Products"), v: rows.length ? T(`${rows.length} kept`, `${rows.length} रखे हैं`) : "", step: "products" },
+                  { l: T("Products", "Products"), v: savedProducts ? T(`${savedProducts} kept`, `${savedProducts} रखे हैं`) : T("From what you ticked", "आपने जो चुना उससे"), step: "products" },
                   { l: T("Photos", "Photos"), v: facts.photos.length ? T(`${facts.photos.length} kept`, `${facts.photos.length} रखी हैं`) : "", step: "extras" },
                 ] : []),
               ] as { l: string; v: string; step: string }[]).map((r) => (

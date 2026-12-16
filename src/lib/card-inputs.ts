@@ -8,6 +8,7 @@ import { restAsService } from "@/lib/poster-server";
 import { categoryOf } from "@/lib/poster-categories";
 import { noClaims } from "@/lib/product-lookup";
 import { normalizeFacts, type CardFacts, type SavedProduct, type SetupInfo } from "@/lib/card-facts";
+import { aboutNamesOther } from "@/lib/own-words";
 
 type Meta = {
   display_name?: string; full_name?: string; phone?: string; contact_email?: string;
@@ -215,7 +216,10 @@ export async function loadCardInputs(me: { id: string; token: string }): Promise
   // written from it as the owner's own words (15 Dec 2026). Same fingerprint as the form's textSum().
   const sum = (s: string) => { let h = 5381; for (const c of s.trim()) h = ((h << 5) + h + c.charCodeAt(0)) | 0; return (h >>> 0).toString(36); };
   const made = (biz as { aboutMade?: { h?: unknown } }).aboutMade;
-  const aboutGuessed = !!about && !!made && typeof made.h === "string" && (made.h === sum(about) || made.h === sum(String(biz.about ?? "")));
+  // …and an About that welcomes visitors to the business's OLD name ("Welcome to Meri Apni Dukan…" after the name became "Hariom
+  // Sweets", owner's new-user test 16 Dec 2026): a draft for someone else's business, not the owner's words for this one.
+  const bizName = S(biz.name, 80) || (profile?.persona === "business" ? S(profile?.name, 80) : "");
+  const aboutGuessed = !!about && ((!!made && typeof made.h === "string" && (made.h === sum(about) || made.h === sum(String(biz.about ?? "")))) || aboutNamesOther(about, bizName));
 
   const email = who?.email && !/@phone\./.test(who.email) ? who.email : S(meta.contact_email, 120);
   const setup: SetupInfo = {

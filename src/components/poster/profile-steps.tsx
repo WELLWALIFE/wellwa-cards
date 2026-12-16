@@ -39,16 +39,19 @@ export function ProfileSteps({ current, category, screen, onBack, skipped = ["pr
   const hi = lang === "hi";
   const copy = catalogCopyFor(category);
   const org = orgWordFor(category);
-  const name = (s: { key: ProfileStepKey; en: string; hi: string }) =>
-    s.key === "products" ? (hi ? copy.shortHi : copy.short) : s.key === "business" && category ? (hi ? org.hi.replace(/^./, (c) => c.toUpperCase()) : org.En) : hi ? s.hi : s.en;
+  /** A tab's short name: the business screen is called what the trade calls it (Shop, School…). */
+  const tabName = (k: ScreenKey) =>
+    k === "trade" ? (category ? (hi ? org.hi.replace(/^./, (c) => c.toUpperCase()) : org.En) : "Business")
+      : k === "you" ? (hi ? "आप" : "You") : k === "promote" ? (hi ? "Card किसलिए" : "Card for") : k === "site" ? "Website"
+      : k === "details" ? (hi ? "जानकारी" : "Details") : k === "make" ? (hi ? "बनाएँ" : "Make") : k === "products" ? (hi ? copy.shortHi : copy.short) : k;
   const { steps } = useJourney();
   const done = (k: ProfileStepKey) => {
     const j = (key: string) => !!steps?.find((s) => s.key === key)?.done;
     return k === "you" ? j("you") : k === "business" ? j("business") : k === "products" ? j("products") : k === "make" ? j("card") : false;
   };
-  const at = PROFILE_STEPS.findIndex((s) => s.key === current);
   const key: ScreenKey = screen ?? (current === "products" ? "products" : current === "make" ? "make" : current === "you" ? "you" : "trade");
-  const n = screenNo(key, skipped), total = flowOf(skipped).length;
+  const flow = flowOf(skipped);
+  const n = screenNo(key, skipped), total = flow.length;
   const here = SETUP_SCREENS.find((s) => s.key === key);
   const pct = Math.min(100, Math.round(((n - 1) / total) * 100));
   const backCls = "inline-flex items-center gap-0.5 text-xs font-semibold text-muted hover:text-ink";
@@ -60,12 +63,14 @@ export function ProfileSteps({ current, category, screen, onBack, skipped = ["pr
         <span className="ml-auto text-xs font-semibold text-muted">{hi ? `Step ${n} / ${total}` : `Step ${n} of ${total}`}{here ? ` · ${hi ? here.hi : here.en}` : ""}</span>
       </div>
       <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface2"><div className="h-full rounded-full grad-brand transition-[width]" style={{ width: `${pct}%` }} /></div>
+      {/* One tab per screen of the walk, so "Step 2 of 5" has five tabs under it (owner's new-user test, 16 Dec 2026: "Step 5 of 5"
+          over three tabs). A screen before this one is done; a later one shows done when its chapter is. */}
       <ol className="flex items-center gap-1 text-[11px] font-semibold">
-        {PROFILE_STEPS.map((s, i) => {
-          const isCur = i === at, isDone = done(s.key);
-          const cls = `min-w-0 flex-1 truncate rounded-full px-1.5 py-1.5 text-center ${isCur ? "bg-brand text-white" : isDone ? "bg-good/10 text-good" : "bg-surface2 text-muted"}`;
-          const label = <>{isDone && !isCur ? <Check className="mr-0.5 inline h-3 w-3" /> : null}{name(s)}</>;
-          return <li key={s.key} className="min-w-0 flex-1">{isCur ? <span className={`block ${cls}`}>{label}</span> : <Link href={s.href} className={`block ${cls}`}>{label}</Link>}</li>;
+        {flow.map((s, i) => {
+          const isCur = i === n - 1, isDone = i < n - 1 || done(s.chapter === "make" ? "make" : s.chapter === "you" ? "you" : "business");
+          const cls = `min-w-0 flex-1 truncate rounded-full px-1 py-1.5 text-center ${isCur ? "bg-brand text-white" : isDone ? "bg-good/10 text-good" : "bg-surface2 text-muted"}`;
+          const label = <>{isDone && !isCur ? <Check className="mr-0.5 inline h-3 w-3" /> : null}{tabName(s.key)}</>;
+          return <li key={s.key} className="min-w-0 flex-1">{isCur ? <span className={`block ${cls}`}>{label}</span> : <Link href={screenHref(s.key)} className={`block ${cls}`}>{label}</Link>}</li>;
         })}
       </ol>
     </div>

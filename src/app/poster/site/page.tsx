@@ -7,6 +7,7 @@
 // sometimes (banner, name, timings…), rarely (design, pages, settings). The banner is each one's own; everything else is shared,
 // so a change made from either page shows on both.
 import { FinishBar } from "@/components/poster/site-finish";
+import { SiteMakingNote, useSiteMaking } from "@/components/poster/site-making";
 import { OwnSiteByCard } from "@/components/poster/bot-site-box";
 import { AdvancedFeatures } from "@/components/poster/advanced-features";
 import { ChatEditByCard } from "@/components/poster/card-chat-edit";
@@ -173,6 +174,8 @@ export default function WebsitePage() {
   }, []);
   // Replace, not push: Back from the login page must not land here again and bounce straight back to it. The address (Edit / Share) comes back as it was.
   useEffect(() => { (async () => { if (!(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(`/poster/site${window.location.search}`)}`); return; } load(); })(); }, [router, load]);
+  // No card yet: is the website being made right now (a paid order's build)? Then that is said, not "Make your website first".
+  const siteMaking = useSiteMaking(!!s && !s.hasCard, () => { void load(undefined, true); });
 
   /** Back = the screen the owner was just on (lib/nav-back); only when there is none, the Create tab this page hangs off. The Edit address is
    *  the first screen's child: its Back is leaveEdit. A focused edit's Save replaces its own form, so Back never lands on a finished one. */
@@ -209,7 +212,9 @@ export default function WebsitePage() {
           <p className="mt-1 text-sm text-muted">{T("Share them below on WhatsApp. Tap Edit to add your photo and your words.", "नीचे से WhatsApp पर share करें। Edit दबाकर अपनी photo और बातें डालें।")}</p>
         </section>
       )}
-      {!s.hasCard ? (
+      {!s.hasCard && siteMaking !== false ? (
+        siteMaking ? <SiteMakingNote hi={hi} /> : <div className="py-16 grid place-items-center"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>
+      ) : !s.hasCard ? (
         <section className="rounded-xl border border-border p-4 text-center space-y-3">
           {/* The same start for everyone (owner, 2 Nov 2026): website + card; a free account's card is made first, its website plan after. */}
           <p className="text-sm text-muted">{!paid ? T("Fill your details, choose your website plan and pay. Your website and card are made after the payment.", "अपनी details भरें, website का plan चुनें और payment करें। Payment के बाद website और card बनते हैं।") : T("Make your website first. Your card is made from it.", "पहले अपनी website बनाएँ। card उसी से बन जाता है।")}</p>

@@ -31,6 +31,7 @@ import { buildContent, sectionHasContent } from "@/components/site-adv/content";
 import { catalogLabel, recipeFor } from "@/lib/site-recipes";
 import { flowParts } from "@/components/site-adv/flow";
 import { SitePhotos } from "@/components/poster/site-photos";
+import { SiteMakingNote, useSiteMaking } from "@/components/poster/site-making";
 import { NoticeBox } from "@/components/poster/notice-box";
 import { DomainConnect } from "@/components/domain-connect";
 import { usePlan } from "@/lib/plan";
@@ -415,6 +416,8 @@ export default function WebsiteEditPage() {
   }, []);
   // Replace, not push: Back from the login page must not land here again and bounce straight back to it.
   useEffect(() => { (async () => { if (!(await isLoggedIn())) { router.replace("/login?next=/poster/website/edit"); return; } load(); })(); }, [router, load]);
+  // No card yet: the website may be being made right now (a paid order's build) — said so, not "Make your card first".
+  const siteMaking = useSiteMaking(!!s && !s.hasCard, () => { void load(); });
 
   // The live preview: the working copy goes to localStorage, the iframe (the real website renderer) re-reads it.
   // What the window shows: this page's working copy, or a tab screen's unsaved copy with this page's own unsaved changes on it.
@@ -1419,10 +1422,13 @@ export default function WebsiteEditPage() {
       <p className="font-semibold">{err}</p>
       <button type="button" onClick={() => load()} className="inline-flex items-center gap-2 rounded-xl grad-brand px-5 py-3 text-base font-semibold text-white"><RefreshCw className="h-5 w-5" /> Try again</button>
     </div>
-  ) : s && !s.hasCard ? (
+  ) : s && !s.hasCard && siteMaking ? (
+    <div className="mx-auto max-w-md py-12"><SiteMakingNote hi={hi} /></div>
+  ) : s && !s.hasCard && siteMaking === false ? (
     <div className="py-20 grid place-items-center gap-3 text-center">
-      <p className="text-sm text-muted">{hi ? "पहले अपना card बनाएँ।" : "Make your card first."}</p>
-      <Link href="/poster/card/build" className="inline-block rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white">{hi ? "मेरा card बनाएँ →" : "Make my card →"}</Link>
+      {/* The same words as Card & Website: the website is made first and the card from it. */}
+      <p className="text-sm text-muted">{hi ? "पहले अपनी website बनाएँ। card उसी से बन जाता है।" : "Make your website first. Your card is made from it."}</p>
+      <Link href="/poster/card/build?make=1" className="inline-block rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white">{hi ? "मेरी website बनाएँ →" : "Make my website →"}</Link>
     </div>
   ) : <div className="py-24 grid place-items-center"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   if (!s.hasCard) return null;

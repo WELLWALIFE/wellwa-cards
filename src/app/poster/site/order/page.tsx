@@ -42,7 +42,9 @@ export default function SiteOrderPage() {
         if (st.stage === "none" || st.review || st.fresh) { router.replace("/poster/card/build?make=1"); return; }
         setO(st);
         try { sessionStorage.setItem("shubhora.order-seen", "1"); } catch { /* */ }
-        if (st.stage === "queued" || st.stage === "building" || st.premiumPending) timer = setTimeout(load, 15_000);
+        // Being made (about a minute): read again often, so "ready" shows the moment it is.
+        if (st.stage === "queued" || st.stage === "building") timer = setTimeout(load, 5_000);
+        else if (st.premiumPending) timer = setTimeout(load, 15_000);
       } else timer = setTimeout(load, 15_000);
     };
     void load();
@@ -82,6 +84,10 @@ export default function SiteOrderPage() {
     );
   }
   const live = o.stage === "live";
+  // The website is made by the server in about a minute (owner's new-user test, 16 Dec 2026: it was live in 30 s while this page still
+  // said "our team is working… 24 to 48 hours"). Made: it says so; being made: "about a minute"; the 24–48 hours only for a held one.
+  const making = o.stage === "queued" || o.stage === "building";
+  const made = o.stage === "waiting";
   const when = o.readyAt ? readyText(new Date(o.readyAt), hi) : "";
   const paidOn = o.receipt ? new Date(o.receipt.paidAt).toLocaleDateString(hi ? "hi-IN" : "en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }) : "";
   const planName = o.receipt?.label ?? (o.pkg === "site_premium" ? "Website Premium" : o.pkg === "site_standard" ? "Website Standard" : o.pkg === "custom" ? "Custom Solutions" : "");
@@ -92,7 +98,11 @@ export default function SiteOrderPage() {
         <h1 className="mt-3 text-2xl font-extrabold">{live ? T("Your website is live", "आपकी website live है") : T("Thank you for your payment", "Payment के लिए धन्यवाद")}</h1>
         <p className="mt-1 text-sm text-white/90">{live
           ? T("Thank you. Open it, share it, and change anything you like.", "धन्यवाद। खोलें, share करें, और जो चाहें बदलें।")
-          : T(`Our team is working on your ${siteName} website. We will deliver it within 24 to 48 hours.`, `हमारी team आपकी ${siteName} website पर काम कर रही है। 24 से 48 घंटे में आपको मिल जाएगी।`)}</p>
+          : making
+            ? T(`Your ${siteName} website is being made — about a minute. This page shows it the moment it is ready.`, `आपकी ${siteName} website बन रही है — लगभग एक मिनट। तैयार होते ही यहीं दिख जाएगी।`)
+            : made && !o.paused && when
+              ? T(`Your ${siteName} website is made — ${when}.`, `आपकी ${siteName} website बन गई है — ${when}।`)
+              : T(`Our team is working on your ${siteName} website. We will deliver it within 24 to 48 hours.`, `हमारी team आपकी ${siteName} website पर काम कर रही है। 24 से 48 घंटे में आपको मिल जाएगी।`)}</p>
         {!live && (o.custom || o.pkg === "custom") && <p className="mt-1 text-sm text-white/90">{T("The custom work is done within a week.", "Custom काम एक हफ़्ते के अंदर हो जाएगा।")}</p>}
       </section>
       <section className="rounded-3xl border border-border bg-surface shadow-card">
@@ -106,12 +116,12 @@ export default function SiteOrderPage() {
       {!live && (
         <section className="rounded-3xl border border-border bg-surface p-4 shadow-card">
           <p className="mb-3 text-sm font-bold">{T("What happens now", "अब आगे क्या होगा")}</p>
-          <SiteProgress hi={hi} stage={1} when={o.paused ? T("Our team is giving it the final touches", "हमारी team इसे final touch दे रही है") : when || undefined} />
+          <SiteProgress hi={hi} stage={made && !o.paused ? 2 : 1} when={o.paused ? T("Our team is giving it the final touches", "हमारी team इसे final touch दे रही है") : making ? T("About a minute", "लगभग एक मिनट") : when || undefined} />
           <p className="mt-3 flex items-start gap-1.5 text-xs text-muted"><MessageCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {T("You do not have to do anything. We will WhatsApp you the moment your website is live.", "आपको कुछ नहीं करना है। Website live होते ही WhatsApp पर बता देंगे।")}</p>
         </section>
       )}
       {live
-        ? <Link href="/poster/site/choose" className="inline-flex w-full items-center justify-center rounded-2xl grad-brand py-3.5 text-base font-semibold text-white">{T("Next: choose your design", "आगे: अपना design चुनें")}</Link>
+        ? <Link href="/poster/site" className="inline-flex w-full items-center justify-center rounded-2xl grad-brand py-3.5 text-base font-semibold text-white">{T("Open Card & Website", "Card & Website खोलें")}</Link>
         : <Link href="/poster" className="inline-flex w-full items-center justify-center rounded-2xl border border-border bg-surface py-3.5 text-sm font-semibold">{T("Go to the app", "App खोलें")}</Link>}
     </div>
   );

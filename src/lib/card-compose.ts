@@ -19,6 +19,7 @@ import { tradeAnswerLines, tradeAnswerPills, pickedOfferings, tradeQuestionsFor 
 import { answerCatalog, catalogBlocks, catalogTitle, joinPage, priceTable, servicesTitle } from "@/lib/trade-pages";
 import { monogramUrl } from "@/lib/brand-identity";
 import { samePoint } from "@/lib/site-points";
+import { backedByOwner } from "@/lib/own-words";
 import type { TradeData } from "@/lib/trade-data/types";
 import { PERSONAL, PERSONAL_DEFAULT } from "@/lib/trade-data/personal";
 import {
@@ -518,7 +519,17 @@ export function composeCard(input: ComposeInput): { card: TemplateCard; checks: 
   // never reached the website, and a list of only typed ones lost its Services section).
   const own = ownOfferings(setup.category, facts.tradeAnswers, trade);
   const tradeSeeds = own.seeds && trade ? { ...trade, services: own.seeds } : trade;
-  const aiServices = (copy.services ?? []).filter((s) => s.name && !productNames.has(s.name.toLowerCase()) && !isGeneric(s.name, trade));
+  // A shop's or eatery's services are shown as things to buy (the Kitchen design prints each one as a dish on its menu): only names the
+  // owner's own words back — their ticks, "Famous for", products, typed items, their own website. The AI listed "Kaju Katli", "Motichoor
+  // Ladoo" and "Crispy Namkeen" for a sweet shop that gave Ghewar and Rasgulla (owner's new-user test, 16 Dec 2026); the trade's ticked
+  // seeds fill the list instead (fillServices below).
+  const sells = recipe.catalog === "products" || recipe.catalog === "menu";
+  const ownText = !sells ? "" : [
+    factsText({ setup: setup.aboutGuessed ? { ...setup, about: "" } : setup, facts, products: input.products, info: new Map(), site: null }),
+    input.siteUrl ? input.details ?? "" : "",
+    ...own.typed, ...(own.seeds ?? trade?.services ?? []).flatMap((s) => [s.en, s.hi]), ...items.map((i) => i.name),
+  ].join("\n");
+  const aiServices = (copy.services ?? []).filter((s) => s.name && !productNames.has(s.name.toLowerCase()) && !isGeneric(s.name, trade) && (!sells || backedByOwner(s.name, ownText)));
   const typed: ServiceItem[] = own.typed.filter((n) => !productNames.has(n.toLowerCase()))
     .map((n) => ({ name: n.charAt(0).toUpperCase() + n.slice(1), desc: aiServices.find((s) => sameText(s.name, n))?.desc ?? "" }));
   const services: ServiceItem[] = personal ? [] : fillServices(
