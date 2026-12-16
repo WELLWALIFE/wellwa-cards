@@ -695,6 +695,9 @@ export const NAV_CSS = `
 .nv-head[data-style=ink] .nv-link::after{background:var(--accent-ink,#fff)}
 .nv-head[data-style=ink] .hero-wordmark small{color:rgb(255 255 255/.7)}
 .nv-head[data-style=ink] .nv-burger{border-color:rgb(255 255 255/.3)}
+/* the language button on the dark band: see-through with white words (it kept its light fill, so white on white) */
+.nv-head[data-style=ink] .nv-lang :is(button,select){background:rgb(255 255 255/.1);border-color:rgb(255 255 255/.3);color:#fff}
+.nv-head[data-style=ink] .nv-lang :is(button,select) svg{color:#fff}
 /* a dark logo picture would vanish on the band: it sits on a light pill */
 .nv-head[data-style=ink] .nv-brand img{background:#fff;padding:4px 8px;border-radius:8px;box-sizing:content-box}
 .site .nv-head[data-style=ink] .nv-cta.btn-primary{background:#fff;color:oklch(.27 .085 var(--h,260));box-shadow:none}
