@@ -25,11 +25,14 @@ export default function SiteOrderPage() {
   const [o, setO] = useState<OrderState | null>(null);
   const started = useRef(false);
   const [tick, setTick] = useState(0);   // read the order again (just paid)
+  // Paid earlier, website made again (a Fresh start / a rebuild): no "Thank you for your payment" — nothing was paid now (owner, 17 Dec 2026).
+  const [again, setAgain] = useState(false);
+  const wasMaking = useRef(false);
   useEffect(() => {
     let stop = false; let timer: ReturnType<typeof setTimeout> | undefined;
     const load = async () => {
       if (!(await isLoggedIn())) { router.replace("/login?next=/poster/site/order"); return; }
-      let r = await api<OrderState>("/api/site/order").catch(() => null);
+      let r = await api<OrderState>("/api/site/order", { fresh: true }).catch(() => null);
       if (stop) return;
       // Paid and not made yet: the server is asked to make it — once from this page; a failed build is tried again on a later visit.
       if (r?.ok && (r.data.stage === "queued" || r.data.premiumPending) && !r.data.fresh && !started.current) {
@@ -41,6 +44,12 @@ export default function SiteOrderPage() {
         const st = r.data;
         // "none", or a Fresh start not walked yet (lib/fresh-start.ts): the build page, which opens the set-up walk.
         if (st.stage === "none" || st.review || st.fresh) { router.replace("/poster/card/build?make=1"); return; }
+        const makingNow = st.stage === "queued" || st.stage === "building";
+        // Made while this page watched: straight to Card & Website — the link, Share, See website (owner, 17 Dec 2026: "processing ke
+        // baad sidha link"), not a second "Open Card & Website" tap.
+        if (wasMaking.current && st.stage === "live") { router.replace("/poster/site?made=1"); return; }
+        wasMaking.current = makingNow;
+        setAgain(!!st.receipt && Date.now() - Date.parse(st.receipt.paidAt) > 60 * 60_000);
         setO(st);
         try { sessionStorage.setItem("shubhora.order-seen", "1"); } catch { /* */ }
         // Being made (about a minute): read again often, so "ready" shows the moment it is.
@@ -91,6 +100,13 @@ export default function SiteOrderPage() {
   const made = o.stage === "waiting";
   const when = o.readyAt ? readyText(new Date(o.readyAt), hi) : "";
   const paidOn = o.receipt ? new Date(o.receipt.paidAt).toLocaleDateString(hi ? "hi-IN" : "en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }) : "";
+  if (again && making) return (
+    <div className="mx-auto grid w-full max-w-md place-items-center gap-3 px-4 py-24 text-center">
+      <LoaderCircle className="h-8 w-8 animate-spin text-brand" />
+      <h1 className="text-xl font-extrabold">{T("Your new website is being made", "आपकी नई website बन रही है")}</h1>
+      <p className="text-sm text-muted">{T("About a minute. It opens here by itself when it is ready.", "लगभग एक मिनट। तैयार होते ही यहीं अपने आप खुल जाएगी।")}</p>
+    </div>
+  );
   const planName = o.receipt?.label ?? (o.pkg === "site_premium" ? "Website Premium" : o.pkg === "site_standard" ? "Website Standard" : o.pkg === "custom" ? "Custom Solutions" : "");
   return (
     <div className="mx-auto w-full max-w-md space-y-4 px-4 pb-10 pt-5">
