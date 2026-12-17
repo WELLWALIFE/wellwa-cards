@@ -5,7 +5,7 @@
 // month plan, where every day's post is written and can be changed.
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { LoaderCircle, CalendarDays, Sparkles } from "lucide-react";
+import { LoaderCircle, CalendarDays, Sparkles, Lock } from "lucide-react";
 import { api, currentProfileId, type Profile } from "@/lib/poster-client";
 import { usePlan } from "@/lib/plan";
 
@@ -18,7 +18,8 @@ export function FirstPosters({ hi }: { hi: boolean }) {
   const [shots, setShots] = useState<Shot[]>([{ date: ist(0) }, { date: ist(1) }, { date: ist(2) }]);
   const started = useRef(false);
   useEffect(() => {
-    if (started.current) return; started.current = true;
+    // Owner, 17 Dec 2026: nothing is drawn for a free account — it sees the "take a plan" box below.
+    if (loading || free || started.current) return; started.current = true;
     (async () => {
       const r = await api<{ profiles?: Profile[] }>("/api/poster/profiles").catch(() => null);
       const list = r?.data.profiles ?? [];
@@ -33,7 +34,17 @@ export function FirstPosters({ hi }: { hi: boolean }) {
         } catch { setShots((s) => s.map((x) => x.date === date ? { date, err: "—" } : x)); }
       }
     })();
-  }, []);
+  }, [loading, free]);
+  if (loading) return null;
+  if (free) return (
+    <Link href="/poster/plan" className="block overflow-hidden rounded-3xl border border-border bg-surface shadow-card">
+      <div className="flex items-center gap-3 bg-[#12144a] px-4 py-3 text-white">
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/20"><Lock className="h-4 w-4" /></span>
+        <div className="min-w-0"><p className="text-base font-bold leading-tight">{hi ? "रोज़ का poster — Standard plan में" : "A poster every day — in the Standard plan"}</p><p className="text-[11px] text-white/80">{hi ? "आपके नाम, नंबर और रंग के साथ, हर सुबह तैयार" : "With your name, number and colours, ready every morning"}</p></div>
+      </div>
+      <div className="p-3"><span className="flex items-center justify-center gap-2 rounded-2xl grad-brand py-3 text-sm font-semibold text-white"><Sparkles className="h-4 w-4" /> {hi ? "Plan लें और posters शुरू करें" : "Take a plan and start your posters"}</span></div>
+    </Link>
+  );
   if (shots.every((s) => s.err)) return null;   // nothing could be shown: the box stays away rather than showing three errors
   const day = (d: string, i: number) => i === 0 ? (hi ? "आज" : "Today") : i === 1 ? (hi ? "कल" : "Tomorrow") : new Date(d + "T00:00:00").toLocaleDateString(hi ? "hi-IN" : "en-IN", { weekday: "long" });
   return (

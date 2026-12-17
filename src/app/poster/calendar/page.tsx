@@ -25,7 +25,7 @@ type Act = { date: string; provider: string; kind: string; status: "ok" | "error
 type Data = { days: Day[]; entries: Entry[]; products: Prod[]; offers: Offer[]; posters?: { for_date: string; url: string }[]; planReady?: boolean; activity?: Act[]; channels?: { on: string[]; fix: string[] }; strategy?: string };
 type Sheet = { date: string; kind: string; product_id: string | null; title: string; sub: string; custom: string; caption: string; hashtags: string; style: string; voice: string; music: string; why: string; hint: string; photo: string; carousel: boolean; slides: Slide[] };
 /** A day's preview: the poster (url), or a carousel's slides (url = its cover). */
-type Shot = { url?: string; slides?: string[]; err?: string; busy?: boolean };
+type Shot = { url?: string; slides?: string[]; err?: string; busy?: boolean; locked?: boolean };
 /** Kinds a carousel fits (a festival wish or an offer stays one poster). */
 const CAR_KINDS = new Set(["tip", "trust", "testimonial", "about", "product", "greeting", "auto"]);
 const sheetCarousel = (s: Pick<Sheet, "carousel" | "slides" | "kind">) => s.carousel && CAR_KINDS.has(s.kind) && s.slides.filter((x) => x.h.trim()).length >= 2;
@@ -79,7 +79,7 @@ export default function CalendarPage() {
   const [tagsCopied, setTagsCopied] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const dayPhotoIn = useRef<HTMLInputElement>(null);
-  const { plan: myPlan, services } = usePlan();
+  const { plan: myPlan, services, loading: planLoading } = usePlan();
   // The daily posters bought alone (single service) open the month plan too.
   const paidPlan = (!!myPlan && myPlan !== "free") || !!services.posters;
   const NET = hi ? "Internet नहीं चल रहा। फिर से कोशिश करें।" : "No internet. Please try again.";
@@ -134,7 +134,9 @@ export default function CalendarPage() {
   }
 
   async function seePoster(date: string, carousel = isCarousel(byDate[date]?.brief)) {
-    if (!profile) return;
+    if (!profile || planLoading) return;
+    // Owner, 17 Dec 2026: no poster for a free account — the tap shows the "take a plan" box.
+    if (!paidPlan) { setShots((s) => ({ ...s, [date]: { locked: true } })); return; }
     setShots((s) => ({ ...s, [date]: { busy: true } }));
     if (carousel) {
       // A carousel day: all its slides (cover + steps + the ending with the number) — the cover stands for the day in the lists.
@@ -155,7 +157,7 @@ export default function CalendarPage() {
   const autoSeen = useRef("");
   useEffect(() => {
     // Only the month that holds today (another month's previews stay one tap away — a free account may see only the next three anyway).
-    if (!profile || !hasAiPlan || !next3.length || month !== today.slice(0, 7)) return;
+    if (!profile || planLoading || !paidPlan || !hasAiPlan || !next3.length || month !== today.slice(0, 7)) return;
     const key = `${profile.id}|${next3.map((e) => e.for_date).join(",")}`;
     if (autoSeen.current === key) return;
     autoSeen.current = key;
@@ -409,7 +411,8 @@ export default function CalendarPage() {
                 <p className="mt-1 text-center text-[11px] text-muted">{hi ? `${shot.slides.length} slides — बगल में सरकाएँ` : `${shot.slides.length} slides — swipe sideways`}</p>
               </div>
             ) : <div className="aspect-[4/5] overflow-hidden rounded-xl border border-border bg-surface2 grid place-items-center">
-              {shot?.busy ? <div className="text-center text-xs text-muted"><LoaderCircle className="mx-auto mb-1 h-5 w-5 animate-spin" />{hi ? "Poster बन रहा है…" : "Making the poster…"}</div>
+              {shot?.locked ? <Link href="/poster/plan" className="grid h-full w-full place-items-center bg-gradient-to-br from-[#12144a] to-[#3b2a8f] p-4 text-center text-white"><span><Sparkles className="mx-auto mb-2 h-7 w-7" /><span className="block text-sm font-bold">{hi ? "यह poster Standard plan में बनेगा" : "This poster comes with the Standard plan"}</span><span className="mt-2 inline-block rounded-full bg-white px-4 py-1.5 text-xs font-bold text-[#12144a]">{hi ? "Plan लें" : "Take a plan"}</span></span></Link>
+                : shot?.busy ? <div className="text-center text-xs text-muted"><LoaderCircle className="mx-auto mb-1 h-5 w-5 animate-spin" />{hi ? "Poster बन रहा है…" : "Making the poster…"}</div>
                 : shot?.url || posterOf[s.date] ? /* eslint-disable-line @next/next/no-img-element */ <img src={shot?.url || posterOf[s.date]} alt="" className="h-full w-full object-cover" />
                 : <div className="p-3 text-center text-xs text-muted">{shot?.err ? <span className="text-danger font-semibold">{shot.err}</span> : s.kind === "skip" ? (hi ? "इस दिन कोई post नहीं।" : "No post this day.") : (hi ? "इस दिन का असली poster देखें — जैसा जाएगा।" : "See this day's real poster — exactly as it will go.")}</div>}
             </div>}

@@ -20,6 +20,10 @@ export async function GET(request: Request) {
     `posters?profile_id=eq.${profile.id}&for_date=eq.${date}&select=id,url,title,occasion_slug,shares,style,video_url,caption`,
   );
   const quota = await posterQuota(me.token, me.id, { posters: true });
+  // Owner, 17 Dec 2026: "free user ka koi poster nahi banana chahiye … free ke liye hum credit use na karein — poster par click par
+  // subscription ke liye bole". A free account gets NO poster, not even the marked sample (each drawing costs us an AI picture);
+  // the screens show a "take a plan" box instead. The sample code below stays for a later change of mind, but never runs.
+  if (quota.plan === "free") return NextResponse.json({ error: "plan", quota, message: "Daily posters are part of the Standard plan. Take a plan to get a fresh poster every day." }, { status: 402 });
   // The month plan's "see it first" (1 Nov 2026): a free account may SEE the first three planned posters of its plan — drawn
   // with the Shubhora mark, never saved as a poster, never posted. Paid plans see every day.
   const sample = q.get("sample") === "1" && q.get("preview") === "1" && quota.plan === "free";

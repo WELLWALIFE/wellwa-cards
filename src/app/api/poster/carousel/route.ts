@@ -22,7 +22,9 @@ export async function GET(request: Request) {
   if (!cal || cal.kind === "skip" || !isCarousel(cal.brief)) return NextResponse.json({ error: "not a carousel", message: "This day is not a carousel post." }, { status: 404 });
 
   const quota = await posterQuota(me.token, me.id, { posters: true });
-  const sample = quota.plan === "free";
+  // Owner, 17 Dec 2026: no poster of any kind for a free account (see /api/poster/today).
+  if (quota.plan === "free") return NextResponse.json({ error: "plan", quota, message: "Posters are part of the Standard plan." }, { status: 402 });
+  const sample = false;
   if (sample) {
     const first = (await restAsService<{ for_date: string }[]>(`poster_calendar?profile_id=eq.${profile.id}&for_date=gte.${istDate()}&kind=neq.skip&order=for_date&limit=3&select=for_date`)).data;
     const allowed = Array.isArray(first) ? first.map((r) => r.for_date) : [];

@@ -1,11 +1,11 @@
 "use client";
 // Home: "Your next posts" (owner, 2 Nov 2026 — better than Scalio's "Ideas for you", where every idea past the first few costs a credit
 // to unlock): the month plan's next posts, written for THIS business, free to see and change. No plan yet → one card that makes it.
-// And FreePosterPreview: a free account sees today's real poster with the Shubhora mark (/api/poster/today?preview=1&sample=1), not a
+// And FreePosterPreview: a free account sees a "take a plan" box (no poster is drawn for it since 17 Dec 2026), not a
 // "posters are part of Standard" note.
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { CalendarDays, ChevronRight, LoaderCircle, Sparkles } from "lucide-react";
+import { CalendarDays, ChevronRight, LoaderCircle, Sparkles, Lock } from "lucide-react";
 import { api } from "@/lib/poster-client";
 import { KIND_TEXT, type DayKind } from "@/lib/brand-plan";
 
@@ -84,28 +84,16 @@ export function NextPosts({ profileId, name, hi }: { profileId?: string; name?: 
   );
 }
 
-/** Today's (or tomorrow's) poster for a free account: the real one, with the Shubhora mark, and one line to take Standard. */
-export function FreePosterPreview({ profileId, date, hi }: { profileId: string; date: string; hi: boolean }) {
-  const [shot, setShot] = useState<{ url?: string; failed?: boolean; for?: string }>({});
-  useEffect(() => {
-    let live = true;
-    const key = `${profileId}|${date}`;
-    void api<{ poster?: { url: string } }>(`/api/poster/today?profile=${profileId}&date=${date}&preview=1&sample=1`, { fresh: true })
-      .then((r) => { if (live) setShot(r.ok && r.data.poster ? { url: r.data.poster.url, for: key } : { failed: true, for: key }); })
-      .catch(() => { if (live) setShot({ failed: true, for: key }); });
-    return () => { live = false; };
-  }, [profileId, date]);
-  const ready = shot.for === `${profileId}|${date}`;
+/** The poster box for a free account. */
+// Owner, 17 Dec 2026: a free account gets no poster (not even a marked sample) — the box asks for a plan instead.
+export function FreePosterPreview({ hi }: { profileId?: string; date?: string; hi: boolean }) {
   return (
     <div className="overflow-hidden rounded-3xl border border-border bg-surface shadow-card" id="free-poster">
-      {ready && shot.url ? (
-        <a href={shot.url} target="_blank" rel="noreferrer" className="block">{/* eslint-disable-line @next/next/no-img-element */}<img src={shot.url} alt="" className="aspect-[4/5] w-full object-cover" /></a>
-      ) : ready && shot.failed ? null : (
-        <div className="grid aspect-[4/5] place-items-center bg-surface2"><LoaderCircle className="h-6 w-6 animate-spin text-brand" /></div>
-      )}
+      <Link href="/poster/plan" className="grid aspect-[4/3] place-items-center bg-gradient-to-br from-[#12144a] to-[#3b2a8f] p-6 text-center text-white">
+        <span><Lock className="mx-auto mb-3 h-10 w-10 opacity-90" /><span className="block text-lg font-bold">{hi ? "रोज़ का poster Standard plan में है" : "Daily posters are in the Standard plan"}</span><span className="mt-1 block text-xs text-white/80">{hi ? "आपके नाम, नंबर और रंग के साथ — हर सुबह नया" : "With your name, number and colours — a new one every morning"}</span></span>
+      </Link>
       <div className="space-y-2 p-4">
-        <p className="text-sm font-semibold">{hi ? "ये poster आपके नाम और नंबर के साथ बना है" : "Made for you — with your name and number"}</p>
-        <p className="text-xs text-muted">{hi ? "Standard में बिना निशान, हर सुबह Facebook, Instagram और WhatsApp Status पर अपने-आप।" : "With Standard: no mark, posted every morning to Facebook, Instagram and WhatsApp Status by itself."}</p>
+        <p className="text-xs text-muted">{hi ? "Plan लेते ही हर सुबह poster तैयार — Facebook, Instagram और WhatsApp Status पर अपने-आप।" : "With a plan, a poster is ready every morning — posted to Facebook, Instagram and WhatsApp Status by itself."}</p>
         <Link href="/poster/plan" className="flex items-center justify-center gap-2 rounded-2xl grad-brand py-3 text-sm font-semibold text-white"><Sparkles className="h-4 w-4" /> {hi ? "रोज़ का poster पाएँ — Standard" : "Get a poster every day — Standard"}</Link>
       </div>
     </div>
