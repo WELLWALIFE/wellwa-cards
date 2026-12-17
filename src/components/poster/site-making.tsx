@@ -24,7 +24,8 @@ export function useSiteMaking(watch: boolean, onReady: () => void): boolean | nu
       const r = await api<OrderState>("/api/site/order").catch(() => null);
       if (stop) return;
       const now = !!r?.ok && isMaking(r.data);
-      // It was being made and is not any more: made (or failed) — the page reads itself again.
+      // It was being made and is not any more: made (or failed) — the page reads itself again (a whole reload: the api helper keeps
+      // its last answer a moment, and re-reading got the old "no card" one — Card & Website said "Make your website first", 17 Dec 2026).
       if (was && !now) { setMaking(false); onReady(); return; }
       was = now; setMaking(now);
       if (now) timer = setTimeout(look, 5_000);

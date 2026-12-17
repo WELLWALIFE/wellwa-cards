@@ -175,7 +175,7 @@ export default function WebsitePage() {
   // Replace, not push: Back from the login page must not land here again and bounce straight back to it. The address (Edit / Share) comes back as it was.
   useEffect(() => { (async () => { if (!(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(`/poster/site${window.location.search}`)}`); return; } load(); })(); }, [router, load]);
   // No card yet: is the website being made right now (a paid order's build)? Then that is said, not "Make your website first".
-  const siteMaking = useSiteMaking(!!s && !s.hasCard, () => { void load(undefined, true); });
+  const siteMaking = useSiteMaking(!!s && !s.hasCard, () => window.location.reload());
 
   /** Back = the screen the owner was just on (lib/nav-back); only when there is none, the Create tab this page hangs off. The Edit address is
    *  the first screen's child: its Back is leaveEdit. A focused edit's Save replaces its own form, so Back never lands on a finished one. */

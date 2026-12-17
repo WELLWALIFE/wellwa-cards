@@ -417,7 +417,7 @@ export default function WebsiteEditPage() {
   // Replace, not push: Back from the login page must not land here again and bounce straight back to it.
   useEffect(() => { (async () => { if (!(await isLoggedIn())) { router.replace("/login?next=/poster/website/edit"); return; } load(); })(); }, [router, load]);
   // No card yet: the website may be being made right now (a paid order's build) — said so, not "Make your card first".
-  const siteMaking = useSiteMaking(!!s && !s.hasCard, () => { void load(); });
+  const siteMaking = useSiteMaking(!!s && !s.hasCard, () => window.location.reload());
 
   // The live preview: the working copy goes to localStorage, the iframe (the real website renderer) re-reads it.
   // What the window shows: this page's working copy, or a tab screen's unsaved copy with this page's own unsaved changes on it.
