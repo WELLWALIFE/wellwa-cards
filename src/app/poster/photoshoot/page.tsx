@@ -14,12 +14,14 @@ import { AddCredits } from "@/components/poster/add-credits";
 import { confirmSpend } from "@/components/poster/confirm-spend";
 import { goBack } from "@/lib/nav-back";
 
-type MyProduct = { id: string; name: string; photo_url: string | null; photos?: { url: string; role?: string }[] };
+type MyProduct = { id: string; name: string; photo_url: string | null; photos?: { url: string; role?: string }[]; benefits?: string[] };
 const SHOTS: Record<string, [string, string, string][]> = {
   lifestyle: [["lifestyle", "In daily use", "रोज़ के इस्तेमाल में"], ["angle", "From another side", "दूसरी तरफ़ से"], ["white", "White background", "सफ़ेद background पर"], ["scene", "In a real place", "असली जगह पर"]],
   marketplace: [["front", "Front, white background", "सामने से, सफ़ेद background"], ["three-quarter", "A little from the side", "थोड़ा साइड से"], ["detail", "Close-up", "पास से"], ["scale", "In use", "इस्तेमाल करते हुए"]],
   model: [["model-f", "Woman using it", "महिला इस्तेमाल करते हुए"], ["model-m", "Man using it", "पुरुष इस्तेमाल करते हुए"], ["family", "Family", "परिवार"], ["hands", "Hands, close-up", "हाथों के साथ, पास से"]],
   fashion: [["wear-front", "Front view", "सामने से"], ["wear-side", "Side view", "साइड से"], ["wear-close", "Close-up of the fabric", "कपड़े का close-up"], ["wear-pose", "Styled pose", "स्टाइल वाला pose"]],
+  sales: [["callouts", "Features with labels", "खूबियाँ लिखी हुई"], ["multi", "Many angles, one photo", "एक photo में कई तरफ़ से"], ["benefit", "The benefit as a picture", "फ़ायदा दिखाती photo"], ["box", "What is in the box", "डिब्बे में क्या है"]],
+  custom: [["custom", "My own idea", "मेरी अपनी सोच"]],
   social: [["flatlay", "From above", "ऊपर से"], ["story", "Tall, for Status or Story", "लंबी, Status या Story के लिए"], ["feed", "For a Feed post", "Feed post के लिए"], ["minimal", "Clean and simple", "साफ़ और सादी"]],
 };
 const PER_PHOTO = 5;
@@ -44,7 +46,11 @@ function PhotoshootPageInner() {
   
   const [product, setProduct] = useState("");
   const [category, setCategory] = useState("");
-  const [preset, setPreset] = useState<"lifestyle" | "marketplace" | "model" | "social" | "fashion">("lifestyle");
+  const [preset, setPreset] = useState<"lifestyle" | "marketplace" | "model" | "social" | "fashion" | "sales" | "custom">("lifestyle");
+  // Selling photos: the labels are the product's own benefits (one per line); "My own idea": the owner's description; any size (Dec 2026).
+  const [features, setFeatures] = useState("");
+  const [customIdea, setCustomIdea] = useState("");
+  const [ratio, setRatio] = useState<"" | "1:1" | "4:5" | "3:4" | "9:16">("");
   // Marketplace photo pack (Dec 2026): the store decides the size — Myntra/Ajio 3:4, Amazon/Flipkart/Meesho square.
   const [market, setMarket] = useState<"" | "amazon" | "flipkart" | "meesho" | "myntra" | "ajio">("");
   const shotName = (key: string, fallback: string) => { for (const list of Object.values(SHOTS)) { const m = list.find((x) => x[0] === key); if (m) return hi ? m[2] : m[1]; } return fallback; };
@@ -79,6 +85,8 @@ function PhotoshootPageInner() {
   function fillFromProduct(id: string) {
     const p = products.find((x) => x.id === id); if (!p) return;
     setNameErr(""); setSlotErr(""); setErr("");
+    // spec lines ("Type: …", "Brand: …", "Model: …") are not selling points — only the real benefits become labels
+    setFeatures((p.benefits ?? []).map((x) => String(x ?? "").trim()).filter((x) => x && !/^(type|brand|model|series|category|sku|code)\s*:/i.test(x)).slice(0, 4).join("\n"));
     setProduct(p.name); const all = (p.photos ?? []).filter((x) => x.role !== "context").map((x) => x.url); const list = (all.length ? all : p.photo_url ? [p.photo_url] : []).slice(0, 5); const byView: Record<string, string> = {}; const vmap: Record<string, string> = { front: "front", three_quarter: "right", back: "back" }; const free = ["front", "left", "right", "top", "back"]; (p.photos ?? []).forEach((x) => { const v = vmap[(x as { view?: string }).view ?? ""]; if (v && !byView[v] && list.includes(x.url)) byView[v] = x.url; }); list.forEach((u) => { if (!Object.values(byView).includes(u)) { const k = free.find((f) => !byView[f]); if (k) byView[k] = u; } }); setSlots(byView);
   }
   async function pick(file: File | null, view: string) {
@@ -95,10 +103,11 @@ function PhotoshootPageInner() {
     if (product.trim().length < 2) { setSlotErr(""); setNameErr(hi ? "पहले product का नाम लिखें।" : "Write the product name first."); nameRef.current?.focus(); nameRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }); return; }
     setNameErr(""); setSlotErr("");
     if (!chosen.length) { setErr(hi ? "कम से कम एक photo चुनें।" : "Pick at least one photo to make."); return; }
+    if (preset === "custom" && customIdea.trim().length < 5) { setErr(hi ? "लिखें कि photo कैसी चाहिए।" : "Write how the photo should look."); return; }
     if (!(await confirmSpend({ cost: chosen.length * PER_PHOTO, have: credits, hi, what: hi ? `${chosen.length} photo बनाएँ?` : `Make ${chosen.length} photo${chosen.length === 1 ? "" : "s"}?` }))) return;
     setBusy(true); setErr(""); setNeedCredits(null); setShots(null); setShotMsg({});
     let r: { ok: boolean; status: number; data: { photos?: Shot[]; error?: string; cost?: number } };
-    try { r = await api<{ photos?: Shot[]; error?: string; cost?: number }>("/api/poster/photoshoot", { method: "POST", json: { photo_urls: SLOTS.filter(([k]) => slots[k]).map(([k]) => slots[k]), views: SLOTS.filter(([k]) => slots[k]).map(([k]) => k), product, category, preset, shots: chosen, market: preset === "marketplace" || preset === "fashion" ? market : "" } }); }
+    try { r = await api<{ photos?: Shot[]; error?: string; cost?: number }>("/api/poster/photoshoot", { method: "POST", json: { photo_urls: SLOTS.filter(([k]) => slots[k]).map(([k]) => slots[k]), views: SLOTS.filter(([k]) => slots[k]).map(([k]) => k), product, category, preset, shots: chosen, market: preset === "marketplace" || preset === "fashion" || preset === "sales" ? market : "", ratio, features: features.split("\n").map((x) => x.trim()).filter(Boolean), custom: customIdea } }); }
     catch { setBusy(false); setErr(hi ? "Internet नहीं चल रहा। फिर से कोशिश करें।" : "No internet. Please try again."); return; }
     fetch("/api/media/jobs", { cache: "no-store" }).then((x) => x.json()).then((j) => typeof j.credits === "number" && setCredits(j.credits)).catch(() => {});
     setBusy(false);
@@ -193,12 +202,25 @@ function PhotoshootPageInner() {
         <div>
           <p className="text-xs font-semibold text-muted mb-1">{hi ? "कैसी photos चाहिए?" : "What kind of photos?"}</p>
           <div className="grid grid-cols-2 gap-2">
-            {([["lifestyle", hi ? "रोज़ की ज़िंदगी में" : "In daily life", hi ? "इस्तेमाल करते हुए, दूसरी तरफ़ से, सफ़ेद background, असली जगह" : "In use, another side, white background, a real place"], ["marketplace", hi ? "Online store के लिए" : "For online stores", hi ? "Amazon / Flipkart के लिए: सफ़ेद background, साइड से, पास से, इस्तेमाल में" : "For Amazon / Flipkart: white background, side view, close-up, in use"], ["model", hi ? "इंसान के साथ" : "With a person", hi ? "महिला, पुरुष, परिवार या हाथ इस्तेमाल करते हुए" : "A woman, a man, a family or hands using it"], ["social", hi ? "Social media के लिए" : "For social media", hi ? "ऊपर से, Story, Feed, साफ़ और सादी" : "From above, Story, Feed, clean and simple"], ["fashion", hi ? "कपड़े — model पर" : "Clothes on a model", hi ? "Saree, suit, kurti, shirt — model पहनकर: सामने, साइड, close-up, pose" : "Saree, suit, kurti, shirt worn by a model: front, side, close-up, pose"]] as const).map(([k, l, d]) => (
+            {([["lifestyle", hi ? "रोज़ की ज़िंदगी में" : "In daily life", hi ? "इस्तेमाल करते हुए, दूसरी तरफ़ से, सफ़ेद background, असली जगह" : "In use, another side, white background, a real place"], ["marketplace", hi ? "Online store के लिए" : "For online stores", hi ? "Amazon / Flipkart के लिए: सफ़ेद background, साइड से, पास से, इस्तेमाल में" : "For Amazon / Flipkart: white background, side view, close-up, in use"], ["model", hi ? "इंसान के साथ" : "With a person", hi ? "महिला, पुरुष, परिवार या हाथ इस्तेमाल करते हुए" : "A woman, a man, a family or hands using it"], ["social", hi ? "Social media के लिए" : "For social media", hi ? "ऊपर से, Story, Feed, साफ़ और सादी" : "From above, Story, Feed, clean and simple"], ["fashion", hi ? "कपड़े — model पर" : "Clothes on a model", hi ? "Saree, suit, kurti, shirt — model पहनकर: सामने, साइड, close-up, pose" : "Saree, suit, kurti, shirt worn by a model: front, side, close-up, pose"], ["sales", hi ? "बिकने वाली photos" : "Selling photos", hi ? "खूबियाँ लिखी हुई, कई तरफ़ से, फ़ायदा, डिब्बे में क्या है" : "Features with labels, many angles, the benefit, what is in the box"], ["custom", hi ? "मेरी अपनी सोच" : "My own idea", hi ? "लिखें photo कैसी चाहिए — AI वैसी बनाएगा" : "Write how the photo should look — the AI makes it"]] as const).map(([k, l, d]) => (
               <button key={k} type="button" onClick={() => { setPreset(k); setOff([]); }} className={`rounded-xl border-2 p-2.5 text-left ${preset === k ? "border-brand bg-brand-soft" : "border-border"}`}><span className="block text-sm font-semibold">{l}</span><span className="block text-[11px] text-muted leading-tight">{d}</span></button>
             ))}
           </div>
         </div>
-        {(preset === "marketplace" || preset === "fashion") && <div>
+        {preset === "sales" && <div>
+          <p className="text-xs font-semibold text-muted mb-1">{hi ? "Photo पर लिखी जाने वाली खूबियाँ (हर line में एक, 2–4)" : "Features to write on the photo (one a line, 2–4)"}</p>
+          <textarea value={features} onChange={(e) => setFeatures(e.target.value)} rows={3} maxLength={200} placeholder={hi ? "जैसे:\n7 plate ionizer\nTouch screen\n5 साल की warranty" : "e.g.\n7 plate ionizer\nTouch screen\n5-year warranty"} className={inp} />
+          <p className="mt-1 text-[11px] text-muted">{hi ? "खाली छोड़ें तो AI सिर्फ़ दिखने वाले हिस्सों के नाम लिखेगा — कोई दावा नहीं।" : "Left empty, the AI names only the parts it can see — no claims."}</p>
+        </div>}
+        {preset === "custom" && <div>
+          <p className="text-xs font-semibold text-muted mb-1">{hi ? "Photo कैसी चाहिए?" : "How should the photo look?"}</p>
+          <textarea value={customIdea} onChange={(e) => setCustomIdea(e.target.value)} rows={2} maxLength={300} placeholder={hi ? "जैसे: marble वाले kitchen counter पर, पास में फल और पानी का गिलास, सुबह की धूप" : "e.g. on a marble kitchen counter, fruit and a glass of water nearby, morning sunlight"} className={inp} />
+        </div>}
+        {!(market && ["marketplace", "fashion", "sales"].includes(preset)) && <div>
+          <p className="text-xs font-semibold text-muted mb-1">{hi ? "Photo का size" : "Photo size"}</p>
+          <div className="flex flex-wrap gap-1.5">{([["", hi ? "अपने-आप" : "Auto"], ["1:1", hi ? "चौकोर 1:1" : "Square 1:1"], ["4:5", "Feed 4:5"], ["3:4", hi ? "लंबी 3:4" : "Portrait 3:4"], ["9:16", "Status / Story 9:16"]] as const).map(([k, l]) => <button key={k || "auto"} type="button" onClick={() => setRatio(k)} className={`rounded-full border px-3 py-1.5 text-xs ${ratio === k ? "border-brand bg-brand-soft text-brand-ink font-semibold" : "border-border text-muted"}`}>{ratio === k ? "✓ " : ""}{l}</button>)}</div>
+        </div>}
+        {(preset === "marketplace" || preset === "fashion" || preset === "sales") && <div>
           <p className="text-xs font-semibold text-muted mb-1">{hi ? "किस online store के लिए? (उसी size में बनेंगी)" : "For which online store? (made in its size)"}</p>
           <div className="flex flex-wrap gap-1.5">{([["amazon", "Amazon"], ["flipkart", "Flipkart"], ["meesho", "Meesho"], ["myntra", "Myntra"], ["ajio", "Ajio"]] as const).map(([k, l]) => <button key={k} type="button" onClick={() => setMarket(market === k ? "" : k)} className={`rounded-full border px-3 py-1.5 text-xs ${market === k ? "border-brand bg-brand-soft text-brand-ink font-semibold" : "border-border text-muted"}`}>{market === k ? "✓ " : ""}{l}</button>)}</div>
           <p className="mt-1 text-[11px] text-muted">{market === "myntra" || market === "ajio" ? (hi ? "3:4 लंबी photo — Myntra / Ajio का size" : "3:4 portrait — the Myntra / Ajio size") : market ? (hi ? "1:1 चौकोर photo — Amazon / Flipkart / Meesho का size" : "1:1 square — the Amazon / Flipkart / Meesho size") : (hi ? "न चुनें तो चौकोर (1:1) बनेंगी" : "If you pick none, they come square (1:1)")}</p>

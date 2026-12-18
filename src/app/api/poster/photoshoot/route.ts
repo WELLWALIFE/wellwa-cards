@@ -14,7 +14,8 @@ export const maxDuration = 120;
 const PER_PHOTO = 5;
 
 type Ratio = "1:1" | "3:4" | "4:5" | "9:16" | "4:3";
-type Shot = { key: string; label: string; ratio?: Ratio; prompt: (p: string, c: string) => string };
+type Extra = { features: string[]; custom: string };
+type Shot = { key: string; label: string; ratio?: Ratio; prompt: (p: string, c: string, x: Extra) => string };
 const NO_TEXT = "ABSOLUTELY NO TEXT, letters, numbers, logos or watermarks anywhere in the image.";
 const PRESETS: Record<string, { label: string; shots: Shot[] }> = {
   lifestyle: { label: "Lifestyle", shots: [
@@ -41,6 +42,18 @@ const PRESETS: Record<string, { label: string; shots: Shot[] }> = {
     { key: "wear-side", label: "Side view", prompt: (p, c) => `Photorealistic fashion catalogue photograph: a real Indian model WEARING the EXACT garment from the reference images ("${c || p}"), full-length side / three-quarter view showing the fall and fit, plain light-grey studio background, soft even light, garment true to the references. ${NO_TEXT}` },
     { key: "wear-close", label: "Close-up", prompt: () => `Photorealistic close-up of the EXACT garment from the reference images being worn: fabric texture, print, embroidery or border detail sharp and true, plain studio background. ${NO_TEXT}` },
     { key: "wear-pose", label: "Styled pose", prompt: (p, c) => `Photorealistic fashion photograph: a real Indian model WEARING the EXACT garment from the reference images ("${c || p}") in a graceful styled pose (hands clasped low or one hand on the waist), full-length, soft warm studio light, plain backdrop, garment exactly as in the references. ${NO_TEXT}` },
+  ] },
+  // The selling photos of a marketplace listing (images 2–7), learned from Scalio's product studio (19 Dec 2026). The callout labels
+  // are the owner's OWN product benefits (never guessed claims); without them the AI names only what is plainly visible.
+  sales: { label: "Selling photos", shots: [
+    { key: "callouts", label: "Features with labels", prompt: (p, c, x) => `Photorealistic e-commerce infographic image: the EXACT product from the reference image, large and sharp, on a clean light studio background, with ${x.features.length || 3} neat feature callouts (thin pointer lines from the product to short labels in a modern clean sans-serif, high contrast). ${x.features.length ? `The labels must read exactly, spelled exactly as given (Hindi in correct Devanagari), one label each: ${x.features.map((f) => `"${f}"`).join(", ")}. No other text at all.` : "Each label names a part or feature that is plainly visible on the product (2–3 English words); never a number, award, certificate or claim."} No logos, prices or watermarks.` },
+    { key: "multi", label: "Many angles, one photo", prompt: () => `Photorealistic e-commerce image: the EXACT product from the reference images shown from 3 angles in one frame (front, three-quarter and side), same scale and lighting, evenly spaced on a pure white background (#FFFFFF), soft shadows. ${NO_TEXT}` },
+    { key: "benefit", label: "The benefit as a picture", prompt: (p, c, x) => `Photorealistic image that shows the RESULT a buyer wants from the EXACT product in the reference image ("${c || p}"${x.features.length ? `; what it gives: ${x.features.join(", ")}` : ""}): a happy real Indian person in a real Indian home or shop enjoying that result, the product clearly visible and true to the reference, warm natural light. ${NO_TEXT}` },
+    { key: "box", label: "What is in the box", prompt: () => `Photorealistic top-down flat-lay of the EXACT product from the reference image with a plain unprinted packaging box and the usual accessories that come with such a product, neatly arranged on a light background, marketplace "what's in the box" style. ${NO_TEXT}` },
+  ] },
+  // One photo the owner describes in their own words ("on a marble kitchen counter with fruits").
+  custom: { label: "My own idea", shots: [
+    { key: "custom", label: "My own idea", prompt: (p, c, x) => `Photorealistic product photograph of the EXACT product from the reference image ("${c || p}"), exactly as the owner describes: "${x.custom}". The product stays exactly as in the reference — same shape, colours and details — and is clearly visible and sharp. ${NO_TEXT}` },
   ] },
   social: { label: "Social (Insta / Story)", shots: [
     { key: "flatlay", label: "Flat-lay", ratio: "1:1", prompt: (p, c) => `Photorealistic top-down flat-lay: the EXACT product from the reference image with 2-3 tasteful props relevant to "${c || p}", pastel or textured backdrop, soft light, Instagram aesthetic. ${NO_TEXT}` },
@@ -111,8 +124,16 @@ export async function POST(request: Request) {
   // The marketplace decides the picture size: Myntra and Ajio ask for 3:4 portraits, Amazon, Flipkart and Meesho for squares.
   const market = String(b.market ?? "");
   const mRatio: Ratio | null = ["myntra", "ajio"].includes(market) ? "3:4" : ["amazon", "flipkart", "meesho"].includes(market) ? "1:1" : null;
-  const shots = shots0.map((s) => (mRatio && ["marketplace", "fashion"].includes(String(b.preset)) ? { ...s, ratio: mRatio } : s));
+  // otherwise the size the owner picked (Dec 2026: every kind of photo in any of the four sizes)
+  const pick = String(b.ratio ?? "");
+  const uRatio: Ratio | null = (["1:1", "4:5", "3:4", "9:16"] as const).find((r) => r === pick) ?? null;
+  const shots = shots0.map((s) => (mRatio && ["marketplace", "fashion", "sales"].includes(String(b.preset)) ? { ...s, ratio: mRatio } : uRatio ? { ...s, ratio: uRatio } : s));
   if (!shots.length) return NextResponse.json({ error: "Choose at least one shot." }, { status: 400 });
+  const extra: Extra = {
+    features: (Array.isArray(b.features) ? b.features : []).map((f: unknown) => String(f ?? "").replace(/["\n]/g, " ").trim().slice(0, 40)).filter(Boolean).slice(0, 5),
+    custom: String(b.custom ?? "").replace(/["\n]/g, " ").trim().slice(0, 300),
+  };
+  if (String(b.preset) === "custom" && extra.custom.length < 5) return NextResponse.json({ error: "Write how the photo should look." }, { status: 400 });
   const SHOOT_CREDITS = PER_PHOTO * shots.length;
   if (!urls0.length) return NextResponse.json({ error: "Product photo is required." }, { status: 400 });
   const fetched = await Promise.all(urls0.map((u) => fetchRef(u.split("?")[0], me.id)));
@@ -122,7 +143,7 @@ export async function POST(request: Request) {
   const ts = Date.now(); const ref = `shoot:${me.id}:${ts}`;
   const spend = await restAsService(`rpc/spend_credits`, { method: "POST", body: JSON.stringify({ p_user: me.id, p_amount: SHOOT_CREDITS, p_reason: "photoshoot", p_ref: ref }) });
   if (!spend.ok) return NextResponse.json({ error: spend.text.includes("INSUFFICIENT_CREDITS") ? `Not enough credits (${SHOOT_CREDITS} needed).` : "Could not charge credits.", cost: SHOOT_CREDITS }, { status: 402 });
-  const bufs = await Promise.all(shots.map((s) => genShot(s.key, s.prompt(product, category), refs, s.ratio ?? "1:1")));
+  const bufs = await Promise.all(shots.map((s) => genShot(s.key, s.prompt(product, category, extra), refs, s.ratio ?? "1:1")));
   const urls = await Promise.all(bufs.map((buf, i) => (buf ? upload(me.id, shots[i].key, ts, buf) : Promise.resolve(null))));
   const photos = shots.map((s, i) => ({ key: s.key, label: s.label, url: urls[i] })).filter((p): p is { key: string; label: string; url: string } => !!p.url);
   const failed = shots.length - photos.length;

@@ -21,12 +21,17 @@ export default function LibraryPage() {
   const [tab, setTab] = useState<Tab>("all");
   const [open, setOpen] = useState<Item | null>(null);
   const [msg, setMsg] = useState("");
-  useEffect(() => { api<{ items?: Item[] }>("/api/poster/library").then((r) => { if (r.ok) setItems(r.data.items ?? []); else { setErr(true); setItems([]); } }).catch(() => { setErr(true); setItems([]); }); }, []);
+  const [now, setNow] = useState(0);
+  useEffect(() => { api<{ items?: Item[] }>("/api/poster/library").then((r) => { setNow(Date.now()); if (r.ok) setItems(r.data.items ?? []); else { setErr(true); setItems([]); } }).catch(() => { setErr(true); setItems([]); }); }, []);
 
   const tabs: [Tab, string][] = [["all", hi ? "सब" : "All"], ["poster", "Posters"], ["photo", "Photos"], ["video", "Videos"]];
   const count = (t: Tab) => (items ?? []).filter((i) => t === "all" || i.type === t).length;
   const list = (items ?? []).filter((i) => tab === "all" || i.type === tab);
   const date = (s: string) => { const d = new Date(s); return isNaN(+d) ? "" : d.toLocaleDateString(hi ? "hi-IN" : "en-IN", { day: "numeric", month: "short" }); };
+  // "13 min ago" and where it was made (learned from Scalio's Library, 19 Dec 2026)
+  const ago = (s: string) => { const m = Math.floor((now - +new Date(s)) / 60000); if (!now || isNaN(m) || m < 0) return date(s); if (m < 60) return hi ? `${Math.max(1, m)} मिनट पहले` : `${Math.max(1, m)} min ago`; const h = Math.floor(m / 60); if (h < 24) return hi ? `${h} घंटे पहले` : `${h} h ago`; const d = Math.floor(h / 24); return d < 7 ? (hi ? `${d} दिन पहले` : `${d} d ago`) : date(s); };
+  const SOURCE: Record<string, [string, string]> = { "/poster/photoshoot": ["Photoshoot", "Photoshoot"], "/poster/idea": ["Idea post", "Idea से post"], "/poster/history": ["Daily poster", "रोज़ का poster"], "/poster/reel": ["Reel", "Reel"], "/poster/explainer": ["Long video", "लंबा video"], "/poster/videos": ["Video", "Video"] };
+  const source = (i: Item) => { const s = SOURCE[i.href ?? ""]; return s ? (hi ? s[1] : s[0]) : ""; };
   const ext = (i: Item) => (i.type === "video" ? "mp4" : i.url.split("?")[0].split(".").pop() || "png");
 
   return (
@@ -48,7 +53,7 @@ export default function LibraryPage() {
                   ? <video src={`${i.url}#t=0.5`} muted playsInline preload="metadata" className="aspect-[4/5] w-full bg-black object-cover" />
                   /* eslint-disable-next-line @next/next/no-img-element */
                   : <img src={i.url} alt="" loading="lazy" className="aspect-[4/5] w-full bg-surface2 object-cover" />}
-                <div className="px-2 py-1.5"><p className="truncate text-xs font-semibold">{i.type === "video" ? "🎬 " : i.type === "photo" ? "📸 " : "🖼️ "}{i.title}</p><p className="text-[10px] text-muted">{date(i.at)}</p></div>
+                <div className="px-2 py-1.5"><p className="truncate text-xs font-semibold">{i.type === "video" ? "🎬 " : i.type === "photo" ? "📸 " : "🖼️ "}{i.title}</p><p className="text-[10px] text-muted">{source(i) ? `${source(i)} · ` : ""}{ago(i.at)}</p></div>
               </button>
             ))}
           </div>}
