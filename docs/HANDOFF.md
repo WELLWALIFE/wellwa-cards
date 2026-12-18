@@ -16,7 +16,7 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
-## 18 Dec 2026 — Sales team (Admin → My team) BUILT, NOT deployed; migration 0115 NOT run
+## 18 Dec 2026 — Sales team (Admin → My team) LIVE: deployed, migration 0115 run (18 Dec); no real member added yet
 - Owner: "start karo". `/admin/team` (franchise login + Super Admin; menu "My team"): telecaller / sales executive / manager by
   name + mobile. No second CRM: a team works in ONE account's member-app CRM (franchise: `owner_user_id`, else its first panel
   login; Shubhora: the Super Admin who adds the first member — `sales_teams.crm_owner_id`); a member is a `crm_agents` row there and
@@ -33,7 +33,7 @@ fixes it; the 500 serves nothing and nothing links to it).
 - Funnel: CRM stages `visit_fixed`, `visit_done` (every stage list; hi + en); a lead in Visit fixed with a holder and a time → that
   person gets an app notification (`lib/crm-visit.ts`, push only); Funnel tab: leads → called → visit fixed → visit done → paid
   (visits read from the stage-change lines in `lead_events`, so a lead that went on to Won keeps its visit).
-- `supabase/migrations/0115_sales_team.sql` (owner runs it; until then the page says so and nothing else changes).
+- `supabase/migrations/0115_sales_team.sql` — RUN 18 Dec 2026 (SQL editor, "sales team ready").
 - tsc, eslint, 423 unit tests pass. NOT opened in a browser, NOT run against the database. Not built: a telecaller handing his own
   lead to an executive himself (the owner / a manager assigns it).
 
