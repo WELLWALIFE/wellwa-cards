@@ -16,7 +16,7 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
-## 18 Dec 2026 — Part 5: website PREVIEW first, pay later — BUILT, NOT deployed; migration 0117 NOT run
+## 18 Dec 2026 — Part 5: website PREVIEW first, pay later — LIVE: deployed + migration 0117 run (18 Dec); no real preview made yet, never paid for real
 - Why: people stop at the payment ("pehle website bana do"). Make screen: first button "See my website free (preview)" (Hindi twin),
   the three order buttons stay below under "Pay and go live now". Shown only while `orderState.previewOk` (never once paid, never twice;
   hidden before 0117 → the old flow exactly).
