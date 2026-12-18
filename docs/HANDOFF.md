@@ -16,7 +16,7 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
-## 18 Dec 2026 — Part 6: Facebook / Instagram Lead Ads forms → CRM — BUILT, NOT deployed; migration 0118 NOT run; DORMANT
+## 18 Dec 2026 — Part 6: Facebook / Instagram Lead Ads forms → CRM — DEPLOYED + migration 0118 run (18 Dec); DORMANT until Meta App Review + env flag; never tried with real Meta
 - Off for everyone until `META_LEADS_ENABLED=1` (Super Admin / owner emails see it for testing) AND migration 0118 ran AND Meta approves
   `leads_retrieval` + `pages_manage_metadata` (docs/meta-app-review.md Part 7: dashboard steps, use-case text, Video 4). Existing Facebook
   connect / posting / ads / WhatsApp Cloud unchanged (SCOPES untouched; /api/social/callback only branches on state provider "fbleads").
