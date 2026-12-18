@@ -16,10 +16,10 @@ function label(reason: string, hi: boolean): string {
   const refund = /-refund$|-unused$|^failed$|cancel/.test(r);
   const base = r.replace(/-(refund|unused)$/, "");
   const T: [RegExp, string, string][] = [
-    [/^purchase/, "Credits ख़रीदे", "Credits bought"], [/^welcome/, "Welcome bonus", "Welcome bonus"], [/^manual/, "Shubhora ने जोड़े", "Added by Shubhora"],
+    [/^purchase/, "Credits ख़रीदे", "Credits bought"], [/^welcome/, "Welcome bonus", "Welcome bonus"], [/^(manual|admin|franchise|grant|topup|bonus)/, "Shubhora ने जोड़े", "Added by Shubhora"],
     [/^partner/, "Partner bonus", "Partner bonus"], [/^(monthly|plan|subscription)/, "Plan के credits", "Plan credits"],
     [/^poster-remake/, "Poster में बदलाव", "Poster change"], [/^idea-post/, "Idea से post", "Post from my idea"], [/^photoshoot/, "Product photoshoot", "Product photoshoot"],
-    [/^reel/, "Reel", "Reel"], [/^explainer/, "लंबा video", "Long video"], [/^(ad|banner)/, "Product video / ad", "Product video / ad"],
+    [/^reel/, "Reel", "Reel"], [/^explainer/, "लंबा video", "Long video"], [/^(ad-|ad$|banner)/, "Product video / ad", "Product video / ad"],
     [/write-again/, "AI से दोबारा लिखा", "AI rewrite"], [/(site|website)/, "Website photo / AI", "Website photo / AI"], [/product/, "Product photo", "Product photo"],
     [/logo/, "Logo", "Logo"], [/premium-design/, "Premium design", "Premium design"], [/ai-card/, "AI card", "AI card"],
   ];
