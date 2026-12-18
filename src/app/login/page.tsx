@@ -9,6 +9,8 @@ import { BrandLogo, BrandWelcome } from "@/components/brand-context";
 import { ArrowRight, Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { GoogleButton } from "@/components/google-button";
+import { HelpTip } from "@/components/poster/field-help";
+import { HELP_AUTH } from "@/lib/help-texts";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -76,7 +78,7 @@ export default function LoginPage() {
       <div className="w-full max-w-sm">
         <div className="flex justify-center mb-8"><BrandLogo /></div>
         <form onSubmit={submit} className="rounded-2xl border border-border bg-surface p-6">
-          <h1 className="text-xl font-semibold tracking-tight">Log in</h1>
+          <h1 className="text-xl font-semibold tracking-tight">Log in<HelpTip e={HELP_AUTH.memberLogin} both /></h1>
           <p className="text-sm text-muted mt-1"><BrandWelcome /></p>
 
           <div className="mt-5 space-y-4">
@@ -112,7 +114,7 @@ export default function LoginPage() {
                 <p className="text-center text-xs text-faint">Cloud login activates once Supabase keys are set.</p>
               </>
             )}
-            <p className="text-right text-sm"><Link href="/forgot" className="font-medium text-brand-ink">Forgot password?</Link></p>
+            <p className="text-right text-sm"><Link href="/forgot" className="font-medium text-brand-ink">Forgot password?</Link><HelpTip e={HELP_AUTH.memberForgot} both /></p>
           </div>
 
           {sb && (

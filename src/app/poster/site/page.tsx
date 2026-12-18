@@ -9,6 +9,8 @@
 import { FinishBar } from "@/components/poster/site-finish";
 import { LiveNowButton, SiteMakingNote, useSiteMaking } from "@/components/poster/site-making";
 import { SitePreviewSlot } from "@/components/poster/site-preview-box";
+import { HelpTip } from "@/components/poster/field-help";
+import { HELP_SITE } from "@/lib/help-texts";
 import { OwnSiteByCard } from "@/components/poster/bot-site-box";
 import { AdvancedFeatures } from "@/components/poster/advanced-features";
 import { ChatEditByCard } from "@/components/poster/card-chat-edit";
@@ -247,7 +249,7 @@ export default function WebsitePage() {
             <section className="flex items-start gap-3 rounded-2xl border border-amber/40 bg-amber/10 p-3.5">
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-amber/20 text-xl" aria-hidden="true">🛠️</span>
               <span className="min-w-0 flex-1">
-                <b className="block text-sm">{making ? T("Your website is being made", "आपकी website बन रही है") : T("Your Premium website is being prepared", "आपकी Premium website तैयार हो रही है")}</b>
+                <b className="block text-sm">{making ? T("Your website is being made", "आपकी website बन रही है") : T("Your Premium website is being prepared", "आपकी Premium website तैयार हो रही है")}<HelpTip e={HELP_SITE.wait} hi={hi} /></b>
                 <span className="block text-xs text-muted">{T("Ready within 24–48 hours", "24–48 घंटे में तैयार")} · {readyText((making ?? makingAdv)!, hi)}. {T("We will WhatsApp you the moment it is live.", "Live होते ही WhatsApp आएगा।")} {making ? T("Your card is live now; everything you add meanwhile goes into the website.", "आपका card अभी से live है; इस बीच जो जोड़ेंगे, website में आ जाएगा।") : T("Until then your link shows the website it showed before.", "तब तक link पर पहले वाली website दिखेगी।")}</span>
                 {making && <LiveNowButton hi={hi} className="mt-3" onLive={() => window.location.reload()} />}
               </span>

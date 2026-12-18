@@ -11,6 +11,8 @@ import { compressToFile } from "@/lib/image-utils";
 import { captureThumbFromUrl, captureVideoThumb, listUploadedVideos, uploadVideo, uploadVideoThumb, videoFileProblem, videoFrameSrc, type UploadedVideo } from "@/lib/video-upload";
 import { useT } from "@/lib/poster-i18n";
 import { Guide } from "@/components/poster/guide";
+import { HelpTip } from "@/components/poster/field-help";
+import { HELP_ADS } from "@/lib/help-texts";
 import { goBack } from "@/lib/nav-back";
 import { usePlan } from "@/lib/plan";
 import { AD_BUDGET, GOALS, ALL_GOALS, LEADS_GOAL, roughResults, adStateOf, AD_STATE_TEXT, friendlyAdError, costPer, NEW_AD_ACCOUNT_URL, managerUrl } from "@/lib/ads-shared";
@@ -325,7 +327,7 @@ export default function AdsPage() {
   const fbGate = !acc.connected || acc.permission !== "ok" ? (
     <div id="fb-gate" className="space-y-4">
       <section className="rounded-2xl border border-border p-4 space-y-3">
-        <p className="flex items-center gap-2 text-base font-bold"><Megaphone className="h-5 w-5 text-brand" /> {hi ? "पहले Facebook जोड़ें" : "Connect Facebook first"}</p>
+        <p className="flex items-center gap-2 text-base font-bold"><Megaphone className="h-5 w-5 text-brand" /> {hi ? "पहले Facebook जोड़ें" : "Connect Facebook first"}<HelpTip e={HELP_ADS.account} hi={hi} className="ml-0" /></p>
         {!acc.connected
           ? <p className="text-sm text-muted">{hi ? "Ads आपके अपने Facebook ad account से चलती हैं। Connections में अपना Facebook Page जोड़ें और 'Manage ads' की इजाज़त दें।" : "Your ads run from your own Facebook ad account. Open Connections, add your Facebook Page, and say yes to 'Manage ads'."}</p>
           : acc.permission === "missing"
@@ -504,6 +506,7 @@ export default function AdsPage() {
       <div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-xs">
         {acc.picture ? /* eslint-disable-line @next/next/no-img-element */ <img src={acc.picture} alt="" className="h-7 w-7 rounded-full" /> : <span className="grid h-7 w-7 place-items-center rounded-full bg-brand-soft text-brand"><Megaphone className="h-4 w-4" /></span>}
         <span className="min-w-0 flex-1 truncate"><b>{acc.page}</b> · {selectedAcct ? `${selectedAcct.name}${selectedAcct.ok ? "" : (hi ? " (बंद है / payment बाकी)" : " (switched off / payment due)")}` : ""}</span>
+        <HelpTip e={HELP_ADS.account} hi={hi} className="ml-0" />
         {acc.accounts.length > 1 && <select value={acc.selected} onChange={async (e) => { const v = e.target.value; setAcctErr(""); try { const r = await api("/api/ads/accounts", { method: "POST", json: { ad_account: v } }); if (!r.ok) { setAcctErr(hi ? "यह ad account नहीं बदल पाए। फिर से कोशिश करें।" : "Could not switch the ad account. Please try again."); return; } setAcc({ ...acc, selected: v }); } catch { setAcctErr(hi ? "Internet नहीं चल रहा। फिर से कोशिश करें।" : "No internet. Please try again."); } }} className="max-w-[40%] rounded-lg border border-border bg-surface px-2 py-1 text-xs">{acc.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>}
       </div>
       ) : (
@@ -552,11 +555,11 @@ export default function AdsPage() {
         <section className="space-y-3">
           <Guide hi="Ad का button क्या करे? ज़्यादातर दुकान और services के लिए WhatsApp सबसे अच्छा रहता है।" en="What should the button do? For most shops and services, WhatsApp works best." />
           {(acc?.leadsGoal ? [...GOALS, LEADS_GOAL] : GOALS).map((g) => { const I = g.key === "whatsapp" ? MessageCircle : g.key === "calls" ? Phone : g.key === "leads" ? ClipboardList : Globe; return (
-            <button key={g.key} type="button" onClick={() => setGoal(g.key)} className={`flex w-full items-center gap-3 rounded-xl border-2 p-3 text-left ${goal === g.key ? "border-brand bg-brand-soft/40" : "border-border"}`}>
+            <div key={g.key} className="flex items-center gap-1"><button type="button" onClick={() => setGoal(g.key)} className={`flex w-full min-w-0 flex-1 items-center gap-3 rounded-xl border-2 p-3 text-left ${goal === g.key ? "border-brand bg-brand-soft/40" : "border-border"}`}>
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-soft text-brand"><I className="h-5 w-5" /></span>
               <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{hi ? g.hi : g.en}</span><span className="block text-xs text-muted">{hi ? g.subHi : g.sub}</span></span>
               {goal === g.key && <Check className="h-5 w-5 text-brand" />}
-            </button>
+            </button><HelpTip e={HELP_ADS[g.key]} hi={hi} /></div>
           ); })}
           {goal !== "website" && <label className="block text-sm font-semibold">{goal === "whatsapp" ? "WhatsApp number" : goal === "leads" ? (hi ? "Form भरने के बाद WhatsApp button (आपका नंबर)" : "WhatsApp button after the form (your number)") : (hi ? "Phone number" : "Phone number")}<input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="98765 43210" readOnly={phoneLocked} className={`${field} ${phoneLocked ? "bg-black/[.04] text-muted" : ""}`} />{phoneLocked && <button type="button" onClick={() => setPhoneLocked(false)} className="mt-1 text-xs font-semibold text-brand-ink">{hi ? "इस ad के लिए दूसरा number डालें" : "Use a different number for this ad"}</button>}
             {goal === "whatsapp" && acc?.pageWhatsapp && (phone.replace(/\D/g, "").slice(-10) === acc.pageWhatsapp
@@ -621,7 +624,7 @@ export default function AdsPage() {
         <section className="space-y-4">
           <Guide hi="खर्च रोज़ का है और दिन तय हैं — इससे ज़्यादा Facebook कभी नहीं लेगा। छोटे से शुरू करें, नतीजे देखकर बढ़ाएँ।" en="You choose how much to spend each day and for how many days. Facebook will never take more than this. Start small. Spend more once you see results." />
           <div>
-            <p className="text-sm font-semibold">{hi ? "रोज़ का खर्च" : "Spend each day"} <span className="font-normal text-muted">{inr(daily)}/{hi ? "दिन" : "day"}</span></p>
+            <p className="text-sm font-semibold">{hi ? "रोज़ का खर्च" : "Spend each day"} <span className="font-normal text-muted">{inr(daily)}/{hi ? "दिन" : "day"}</span><HelpTip e={HELP_ADS.budget} hi={hi} /></p>
             <div className="mt-1.5 flex flex-wrap gap-2">{[100, 200, 300, 500, 1000].map((v) => <button key={v} type="button" onClick={() => setDaily(v)} className={chip(daily === v)}>{inr(v)}</button>)}</div>
             <input type="number" min={AD_BUDGET.minDaily} max={AD_BUDGET.maxDaily} value={daily} onChange={(e) => setDaily(Math.min(AD_BUDGET.maxDaily, Math.max(0, Number(e.target.value) || 0)))} className={`${field} max-w-[10rem]`} />
           </div>

@@ -14,6 +14,8 @@ import {
 import { api, authHeaders } from "@/lib/poster-client";
 import { waNum, waClick, openWhatsAppChat } from "@/lib/wa-open";
 import { LeadSourcesSheet } from "@/components/crm/lead-sources";
+import { AppHelp } from "@/components/poster/field-help";
+import { HELP_CRM } from "@/lib/help-texts";
 
 /* ---------------- types ---------------- */
 export type Lead = {
@@ -869,7 +871,7 @@ export function TeamSheet({ ctx, onClose, onChanged }: { ctx: Ctx; onClose: () =
       <div className="space-y-4 text-sm">
         {ctx.role === "owner" && (
           <>
-            <p className="text-xs text-muted">Add your sales agents. Each gets a join code; they log in to Shubhora with their own number and enter it. <b>Agents</b> see only leads you assign to them, <b>managers</b> see everything. Replies go out from your WhatsApp number.</p>
+            <p className="text-xs text-muted">Add your sales agents. Each gets a join code; they log in to Shubhora with their own number and enter it. <b>Agents</b> see only leads you assign to them, <b>managers</b> see everything. Replies go out from your WhatsApp number.<AppHelp e={HELP_CRM.agents} /></p>
             {agents === null ? <LoaderCircle className="mx-auto h-5 w-5 animate-spin text-muted" /> : agents.map((a) => (
               <div key={a.id} className={`rounded-xl border border-border p-2.5 ${a.active ? "" : "opacity-60"}`}>
                 <div className="flex items-center gap-2">

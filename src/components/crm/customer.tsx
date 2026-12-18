@@ -13,6 +13,8 @@ import { TaskSheet, TaskRow } from "@/components/crm/tasks";
 import { SalesTab, SaleSheet } from "@/components/crm/sales";
 import { CallOutcomeSheet, PersonalButton } from "@/components/crm/call";
 import { FollowupLine } from "@/components/crm/followup";
+import { AppHelp } from "@/components/poster/field-help";
+import { HELP_CRM } from "@/lib/help-texts";
 
 type TimelineItem = { id: string; at: string; kind: "message" | "event" | "call" | "task" | "task_done" | "booking"; icon: string; text: string; sub?: string; data?: Record<string, unknown> };
 type Full = { lead: LeadPro; tasks: Task[]; calls: Call[]; timeline: TimelineItem[] };
@@ -94,7 +96,7 @@ export function CustomerScreen({ id, onBack, initialTab = "chat" }: { id: string
         </div>
       )}
       {ctx.role !== "agent" && ctx.agents.length > 0 && (
-        <div className="flex items-center gap-2 text-[11px] text-muted">{L.assigned}
+        <div className="flex items-center gap-2 text-[11px] text-muted"><span className="inline-flex items-center">{L.assigned}<AppHelp e={HELP_CRM.assign} /></span>
           <select value={l.assigned_to ?? ""} onChange={(e) => patch({ assigned_to: e.target.value || null })} className="rounded-lg border border-border bg-surface px-2 py-1 text-xs text-ink"><option value="">{L.nobody}</option>{ctx.agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
         </div>
       )}
@@ -166,7 +168,7 @@ export function CustomerScreen({ id, onBack, initialTab = "chat" }: { id: string
       {sheet === "stage" && (
         <BottomSheet title={L.stage} onClose={() => setSheet("")}>
           <div className="flex flex-wrap gap-2">{STAGES.map((s) => <Chip key={s.key} on={l.status === s.key || (s.key === "converted" && l.status === "won")} tone={s.key === "converted" ? "good" : s.key === "lost" ? "danger" : "brand"} onClick={async () => { const ok = await patch({ status: s.key }); if (ok) setSheet(s.key === "converted" ? "sale" : ""); }}>{STAGE_LABEL[s.key][L.lang]}</Chip>)}</div>
-          <p className="mt-3 text-[11px] text-muted">{L.convertedHint}</p>
+          <p className="mt-3 text-[11px] text-muted">{L.convertedHint}<AppHelp e={HELP_CRM.stage} /></p>
         </BottomSheet>
       )}
     </div>

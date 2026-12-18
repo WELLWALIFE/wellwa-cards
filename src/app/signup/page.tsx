@@ -7,6 +7,8 @@ import { BrandLogo } from "@/components/brand-context";
 import { ArrowRight, Check, Eye, EyeOff, LoaderCircle, Lock, MailCheck, UserRound, X } from "lucide-react";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { toE164, phoneEmail } from "@/lib/phone";
+import { HelpTip } from "@/components/poster/field-help";
+import { HELP_AUTH } from "@/lib/help-texts";
 import { cleanAccountUsername, looksLikePartnerId, usernameOk, USERNAME_HINT, INTRODUCER_KEY, INTRODUCER_LEG_KEY } from "@/lib/username";
 
 type Check = { state: "idle" | "checking" | "ok" | "bad"; reason?: string };
@@ -270,7 +272,7 @@ function SignupInner() {
         )}
 
         <form onSubmit={submit} className="rounded-2xl border border-border bg-surface p-6">
-          <h1 className="text-xl font-semibold tracking-tight">Create your Shubhora account</h1>
+          <h1 className="text-xl font-semibold tracking-tight">Create your Shubhora account<HelpTip e={HELP_AUTH.signup} both /></h1>
           <p className="text-sm text-muted mt-1">Your website and digital business card.</p>
 
           <div className="mt-5 space-y-4">

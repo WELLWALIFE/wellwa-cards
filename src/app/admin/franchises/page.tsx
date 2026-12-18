@@ -8,6 +8,8 @@ import { adminApi, fmtDate, useAdminMe } from "@/lib/admin-client";
 import { Badge, Btn, Card, Empty, ErrorBox, Field, Modal, PageHeader, Spinner, Stat, Table, Tabs, Toggle, inputCls, money, td, toast, useConfirm } from "@/components/admin/ui";
 import { FranchiseApplications } from "@/components/admin/franchise-applications";
 import { FranchiseBoard } from "@/components/admin/franchise-board";
+import { HelpTip } from "@/components/poster/field-help";
+import { HELP_ADMIN } from "@/lib/help-texts";
 
 type Row = { id: string; code: string; name: string; company: string; phone: string; city: string; state: string; status: string; commission_first_pct: number; commission_renewal_pct: number; can_activate: boolean; users: number; paid: number; earned: number; balance: number; pendingPayouts: number; logins: { email: string; active: boolean }[]; parent_id?: string | null; kyc?: string; lastJoin?: string | null; quietDays?: number };
 type Payout = { id: string; franchise_id: string; amount_paise: number; status: string; utr?: string; note: string; requested_at: string; decided_at?: string; paid_at?: string; tds_paise?: number; franchise: { id: string; code: string; name: string; bank: Record<string, string>; kyc?: string } | null };
@@ -62,7 +64,7 @@ function FranchisesInner() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Franchises" sub="Channel partners who bring users. Each has a code and a sign-up link; every payment by their users earns them a commission — a percent of the amount without GST."
+      <PageHeader title={<>Franchises<HelpTip e={HELP_ADMIN.franchises} both /></>} sub="Channel partners who bring users. Each has a code and a sign-up link; every payment by their users earns them a commission — a percent of the amount without GST."
         actions={canManage ? <Btn variant="primary" icon={Plus} onClick={() => setAdding(true)}>New franchise</Btn> : undefined} />
       {err && <ErrorBox>{err}</ErrorBox>}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -98,7 +100,7 @@ function FranchisesInner() {
 
       {tab === "payouts" && (
         <div className="space-y-4">
-          <Card title="Waiting" sub="Approve, transfer the money by bank / UPI, then mark paid with the UTR. The balance updates at “paid”." pad={false}>
+          <Card title={<>Waiting<HelpTip e={HELP_ADMIN.payouts} both /></>} sub="Approve, transfer the money by bank / UPI, then mark paid with the UTR. The balance updates at “paid”." pad={false}>
             <Table head={["Franchise", "Amount", "Pay to", "Requested", "Status", "Decide"]} minW={860} empty="Nothing waiting.">
               {(payouts?.open ?? []).map((p) => (
                 <tr key={p.id} className="hover:bg-surface2/50">
@@ -141,9 +143,9 @@ function FranchisesInner() {
           <Field label="E-mail"><input className={inputCls} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
           <Field label="State"><input className={inputCls} value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} /></Field>
           <Field label="Area / territory"><input className={inputCls} value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} placeholder="Jaipur city" /></Field>
-          <Field label={`Commission, first payment (%) · default ${settings?.first ?? 20}`}><input type="number" min={0} max={100} step={0.5} className={inputCls} value={form.commission_first_pct} onChange={(e) => setForm({ ...form, commission_first_pct: e.target.value })} placeholder={String(settings?.first ?? 20)} /></Field>
+          <Field label={<>Commission, first payment (%) · default {settings?.first ?? 20}<HelpTip e={HELP_ADMIN.commission} both /></>}><input type="number" min={0} max={100} step={0.5} className={inputCls} value={form.commission_first_pct} onChange={(e) => setForm({ ...form, commission_first_pct: e.target.value })} placeholder={String(settings?.first ?? 20)} /></Field>
           <Field label={`Commission, renewals (%) · default ${settings?.renewal ?? 10}`}><input type="number" min={0} max={100} step={0.5} className={inputCls} value={form.commission_renewal_pct} onChange={(e) => setForm({ ...form, commission_renewal_pct: e.target.value })} placeholder={String(settings?.renewal ?? 10)} /></Field>
-          <Field label="Under (parent franchise)" hint="Optional. A sub-franchise earns up to its parent's %; the parent keeps the difference." className="sm:col-span-2"><select className={inputCls} value={form.parent_id} onChange={(e) => setForm({ ...form, parent_id: e.target.value })}><option value="">— None: a main franchise —</option>{(rows ?? []).filter((r) => !r.parent_id && r.status === "active").map((r) => <option key={r.id} value={r.id}>{r.code} · {r.name} ({r.commission_first_pct}% / {r.commission_renewal_pct}%)</option>)}</select></Field>
+          <Field label={<>Under (parent franchise)<HelpTip e={HELP_ADMIN.subFranchise} both /></>} hint="Optional. A sub-franchise earns up to its parent's %; the parent keeps the difference." className="sm:col-span-2"><select className={inputCls} value={form.parent_id} onChange={(e) => setForm({ ...form, parent_id: e.target.value })}><option value="">— None: a main franchise —</option>{(rows ?? []).filter((r) => !r.parent_id && r.status === "active").map((r) => <option key={r.id} value={r.id}>{r.code} · {r.name} ({r.commission_first_pct}% / {r.commission_renewal_pct}%)</option>)}</select></Field>
           <div className="sm:col-span-2"><Toggle on={form.can_activate} onChange={(v) => setForm({ ...form, can_activate: v })} label="May activate plans for its users" hint="For payments the franchise takes by hand. Can be changed later." /></div>
         </div>
       </Modal>

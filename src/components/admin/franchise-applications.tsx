@@ -6,6 +6,8 @@ import Link from "next/link";
 import { Check, ChevronDown, ChevronUp, MessageCircle, Phone, X } from "lucide-react";
 import { adminApi, ago, fmtDate } from "@/lib/admin-client";
 import { Badge, Btn, Card, CopyBtn, Empty, Field, Modal, Table, Toggle, inputCls, td, toast, useConfirm } from "@/components/admin/ui";
+import { HelpTip } from "@/components/poster/field-help";
+import { HELP_ADMIN } from "@/lib/help-texts";
 import { STATUS_LABEL, type ApplicationStatus, type FranchiseApplication } from "@/lib/franchise-apply";
 
 type Filter = ApplicationStatus | "all";
@@ -41,7 +43,7 @@ export function FranchiseApplications({ canManage, codes, defaults, onApproved }
 
   return (
     <div className="space-y-4">
-      <Card pad={false} title="Applications from shubhora.com/franchise" sub="Call within 2 working days, agree the territory and the commission, then Approve: the franchise, its login and the welcome message are made in one go."
+      <Card pad={false} title={<>Applications from shubhora.com/franchise<HelpTip e={HELP_ADMIN.applications} both /></>} sub="Call within 2 working days, agree the territory and the commission, then Approve: the franchise, its login and the welcome message are made in one go."
         actions={<div className="flex flex-wrap gap-1.5">{chips.map((c) => <button key={c.k} type="button" onClick={() => setFilter(c.k)} className={`rounded-full border px-3 py-1 text-xs font-semibold ${filter === c.k ? "border-brand bg-brand-soft text-brand-ink" : "border-border text-muted hover:text-ink"}`}>{c.l} {c.k === "all" ? rows?.length ?? 0 : counts[c.k] ?? 0}</button>)}</div>}>
         {err && <p className="px-4 py-3 text-sm font-semibold text-danger">{err}</p>}
         {rows && shown.length === 0 && !err ? <Empty title={filter === "new" ? "No new application" : "Nothing here"} sub={filter === "new" ? "New applications land here the moment someone sends the form — you also get a push and a WhatsApp." : undefined} /> : (
@@ -141,7 +143,7 @@ function ApproveModal({ app, codes, defaults, onClose, onDone }: { app: Franchis
         <Field label="Panel login (mobile or e-mail)" hint={app.has_account ? "This mobile already has a Shubhora account — they log in with that password." : "They log in at /admin/login with this and the password they set in the application."}><input className={inputCls} value={f.login} onChange={(e) => setF({ ...f, login: e.target.value })} /></Field>
         <Field label="Territory"><input className={inputCls} value={f.area} onChange={(e) => setF({ ...f, area: e.target.value })} /></Field>
         <Field label="Company / firm"><input className={inputCls} value={f.company} onChange={(e) => setF({ ...f, company: e.target.value })} /></Field>
-        <Field label="Commission, first payment (%)" hint="Of the amount without GST."><input type="number" min={0} max={100} step={0.5} className={inputCls} value={f.commission_first_pct} onChange={(e) => setF({ ...f, commission_first_pct: e.target.value })} /></Field>
+        <Field label={<>Commission, first payment (%)<HelpTip e={HELP_ADMIN.commission} both /></>} hint="Of the amount without GST."><input type="number" min={0} max={100} step={0.5} className={inputCls} value={f.commission_first_pct} onChange={(e) => setF({ ...f, commission_first_pct: e.target.value })} /></Field>
         <Field label="Commission, renewals (%)"><input type="number" min={0} max={100} step={0.5} className={inputCls} value={f.commission_renewal_pct} onChange={(e) => setF({ ...f, commission_renewal_pct: e.target.value })} /></Field>
         <div className="sm:col-span-2"><Toggle on={f.can_activate} onChange={(v) => setF({ ...f, can_activate: v })} label="May activate plans for its users" hint="For payments the franchise takes by hand. Can be changed later." /></div>
       </div>

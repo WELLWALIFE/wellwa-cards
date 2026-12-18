@@ -7,6 +7,8 @@ import { Link2, Plus, Search, XCircle } from "lucide-react";
 import { adminApi, ago, fmtDate } from "@/lib/admin-client";
 import { Badge, Btn, Card, CopyBtn, Empty, ErrorBox, PageHeader, Spinner, Table, Tabs, inputCls, td, toast, useConfirm } from "@/components/admin/ui";
 import { PaymentRequestModal, type Made } from "@/components/admin/payment-request";
+import { HelpTip } from "@/components/poster/field-help";
+import { HELP_ADMIN } from "@/lib/help-texts";
 import { rupeesOf } from "@/lib/payments";
 
 type Row = Made & { user: { name: string; username: string } };
@@ -39,7 +41,7 @@ export default function PaymentsPage() {
   return (
     <div className="space-y-5">
       {dialog}
-      <PageHeader title="Payment links" sub="A payment at any agreed amount — a plan for N months, an advance, or a custom item. Paid links apply by themselves."
+      <PageHeader title={<>Payment links<HelpTip e={HELP_ADMIN.payLink} both /></>} sub="A payment at any agreed amount — a plan for N months, an advance, or a custom item. Paid links apply by themselves."
         actions={<Btn variant="primary" icon={Plus} onClick={() => { setPickOpen(true); setQ(""); }}>New link</Btn>} />
       {pickOpen && (
         <Card title="Who is paying?" actions={<Btn size="sm" onClick={() => setPickOpen(false)}>Close</Btn>}>

@@ -15,6 +15,8 @@ import { CustomerScreen } from "@/components/crm/customer";
 import { CalendarSection } from "@/components/crm/tasks";
 import { SettingsSection, ReportsSection } from "@/components/crm/settings";
 import type { Ctx } from "@/components/crm/crm";
+import { AppHelp } from "@/components/poster/field-help";
+import { HELP_CRM } from "@/lib/help-texts";
 
 const WS_KEY = "akp-crm-ws";
 let loggedCb: (() => void) | null = null;   // what to do once the call outcome is saved (the call list moves on)
@@ -81,6 +83,7 @@ function CrmPage() {
             <div className="flex gap-1.5 overflow-x-auto text-xs [scrollbar-width:none] @3xl:flex-col">
               <button type="button" onClick={() => switchWs(null)} className={`shrink-0 rounded-full border px-2.5 py-1 font-semibold ${!as ? "border-brand bg-brand-soft text-brand-ink" : "border-border bg-surface text-muted"}`}>{L.hi ? "मेरा CRM" : "My CRM"}</button>
               {ws.teams.map((t) => <button key={t.owner_id} type="button" onClick={() => switchWs(t.owner_id)} className={`shrink-0 rounded-full border px-2.5 py-1 font-semibold ${as === t.owner_id ? "border-brand bg-brand-soft text-brand-ink" : "border-border bg-surface text-muted"}`}><Users className="mr-1 inline h-3 w-3" />{t.owner_name} · {t.role}</button>)}
+              <AppHelp e={HELP_CRM.teamView} className="self-center" />
             </div>
           )}
           <div className="flex gap-1 overflow-x-auto rounded-full border border-border bg-surface p-0.5 text-sm font-semibold [scrollbar-width:none] @3xl:flex-col @3xl:rounded-2xl @3xl:p-1">

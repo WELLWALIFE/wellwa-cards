@@ -7,6 +7,8 @@ import { Activity, FileCheck2, Upload, ArrowDownLeft, ArrowUpRight, Banknote, Do
 import { useRouter } from "next/navigation";
 import { adminApi, adminHeaders, ago, fmtDate, useAdminMe, viewAsFranchise } from "@/lib/admin-client";
 import { FranchiseBoard, Progress } from "@/components/admin/franchise-board";
+import { HelpTip } from "@/components/poster/field-help";
+import { HELP_ADMIN } from "@/lib/help-texts";
 import { Badge, Btn, Card, CopyBtn, Empty, ErrorBox, Field, Modal, PageHeader, Spinner, Stat, Table, Tabs, Toggle, inputCls, money, td, toast, useConfirm } from "@/components/admin/ui";
 
 type Fr = { id: string; code: string; name: string; company: string; phone: string; email: string; gstin: string; pan: string; area: string; city: string; state: string; pincode: string; commission_first_pct: number; commission_renewal_pct: number; can_activate: boolean; status: "active" | "paused" | "ended"; bank: Record<string, string>; agreement_at: string | null; target_paise: number; notes: string; created_at: string; parent_id?: string | null; kyc?: KycView };
@@ -125,7 +127,7 @@ export function FranchiseDetail({ id, mine = false }: { id: string; mine?: boole
             <Field label="State"><input className={inputCls} disabled={mine} value={form.state ?? ""} onChange={(e) => setForm({ ...form, state: e.target.value })} /></Field>
             <Field label="Pincode"><input className={inputCls} value={form.pincode ?? ""} onChange={(e) => setForm({ ...form, pincode: e.target.value })} /></Field>
             {!mine && <>
-              <Field label="Commission on first payment (%)"><input type="number" min={0} max={100} step={0.5} className={inputCls} disabled={!canManage} value={form.commission_first_pct ?? 0} onChange={(e) => setForm({ ...form, commission_first_pct: Number(e.target.value) })} /></Field>
+              <Field label={<>Commission on first payment (%)<HelpTip e={HELP_ADMIN.commission} both /></>}><input type="number" min={0} max={100} step={0.5} className={inputCls} disabled={!canManage} value={form.commission_first_pct ?? 0} onChange={(e) => setForm({ ...form, commission_first_pct: Number(e.target.value) })} /></Field>
               <Field label="Commission on renewals (%)" hint={<>Both percents are of the amount <b>without GST</b> (₹2,999 paid → on ₹2,541).</>}><input type="number" min={0} max={100} step={0.5} className={inputCls} disabled={!canManage} value={form.commission_renewal_pct ?? 0} onChange={(e) => setForm({ ...form, commission_renewal_pct: Number(e.target.value) })} /></Field>
               <Field label="Monthly target (₹)"><input type="number" min={0} step={1000} className={inputCls} disabled={!canManage} value={Math.round((form.target_paise ?? 0) / 100)} onChange={(e) => setForm({ ...form, target_paise: Math.round(Number(e.target.value) * 100) })} /></Field>
               <Field label="Agreement date"><input type="date" className={inputCls} disabled={!canManage} value={form.agreement_at ?? ""} onChange={(e) => setForm({ ...form, agreement_at: e.target.value || null })} /></Field>
@@ -192,7 +194,7 @@ export function FranchiseDetail({ id, mine = false }: { id: string; mine?: boole
       {tab === "payouts" && <PayoutsTab d={d} mine={mine} canPay={canPay} act={act} confirm={confirm} />}
 
       {tab === "logins" && !mine && (
-        <Card title="Logins" sub="People who open this panel as this franchise: they see only its users and earnings." actions={canManage && me?.rights.includes("staff.manage") ? <CreateLogin franchise={f} onDone={load} /> : undefined} pad={false}>
+        <Card title={<>Logins<HelpTip e={HELP_ADMIN.logins} both /></>} sub="People who open this panel as this franchise: they see only its users and earnings." actions={canManage && me?.rights.includes("staff.manage") ? <CreateLogin franchise={f} onDone={load} /> : undefined} pad={false}>
           <Table head={["Person", "Login", "Status", "Last login"]} minW={520} empty="No login yet. Create one so the franchise can see its users and earnings.">
             {d.logins.map((l) => <tr key={l.id}><td className={`${td} font-semibold`}>{l.name}</td><td className={`${td} text-xs text-muted`}>{/^p91(\d{10})@phone\./.test(l.email) ? `+91 ${l.email.slice(3, 13)}` : l.email}</td><td className={td}>{l.active ? <Badge tone="good" dot>Active</Badge> : <Badge tone="danger">Stopped</Badge>}</td><td className={`${td} text-xs text-muted`}>{l.last_login_at ? ago(l.last_login_at) : "never"}</td></tr>)}
           </Table>
@@ -351,7 +353,7 @@ function SubsTab({ d, mine, canCreate, reload, confirm }: { d: Detail; mine: boo
         <Stat label="Your override" value={money(overrideAll)} hint="your % minus theirs, on their users' payments" icon={ArrowDownLeft} tone="good" />
         <Stat label="They earned" value={money(subs.reduce((a, s) => a + s.earned, 0))} hint="paid to them by Shubhora" icon={Banknote} tone="neutral" />
       </div>
-      <Card title="Sub-franchises" sub={<>Your share: {f.commission_first_pct}% first / {f.commission_renewal_pct}% renewal. A sub-franchise gets what you set (up to this); you get the rest as override. Shubhora pays both directly.</>}
+      <Card title={<>Sub-franchises<HelpTip e={HELP_ADMIN.subFranchise} both /></>} sub={<>Your share: {f.commission_first_pct}% first / {f.commission_renewal_pct}% renewal. A sub-franchise gets what you set (up to this); you get the rest as override. Shubhora pays both directly.</>}
         actions={canCreate ? <NewSub parent={f} onDone={reload} /> : undefined} pad={false}>
         <Table head={["Sub-franchise", "Share", "Users", "Earned / balance", "Your override", "Login", "Status", ""]} minW={900} empty={<Empty title="No sub-franchise yet" sub={canCreate ? "Add one with “New sub-franchise”. They get their own login and see only their own users." : "None under this franchise."} />}>
           {subs.map((s) => (

@@ -8,7 +8,7 @@ import { createPortal } from "react-dom";
 import { CircleQuestionMark, X } from "lucide-react";
 import { useT } from "@/lib/poster-i18n";
 
-type Entry = { t: string; th: string; en: string; hi: string };
+export type Entry = { t: string; th: string; en: string; hi: string };
 
 export const HELP = {
   // ---- about you ----
@@ -89,9 +89,20 @@ export type HelpKey = keyof typeof HELP;
 /** The "?" beside a label. `k` is a HELP key. */
 export function Help({ k, className = "" }: { k: HelpKey; className?: string }) {
   const { lang } = useT();
-  const hi = lang !== "en";
+  return <HelpTip e={HELP[k]} hi={lang !== "en"} className={className} />;
+}
+
+/** The "?" for a process (texts in lib/help-texts.ts), in the app's language — for the member app's pages. */
+export function AppHelp({ e, className = "" }: { e: Entry; className?: string }) {
+  const { lang } = useT();
+  return <HelpTip e={e} hi={lang !== "en"} className={className} />;
+}
+
+/** The same "?" and sheet for any Entry. `hi` shows the Hindi text; `both` shows English first and the Hindi under it
+ *  (the admin panel and the English-only login / sign-up pages: franchise owners read Hindi, 18 Dec 2026). */
+export function HelpTip({ e, hi: hiIn = false, both = false, className = "" }: { e: Entry; hi?: boolean; both?: boolean; className?: string }) {
+  const hi = hiIn && !both;
   const [open, setOpen] = useState(false);
-  const e: Entry = HELP[k];
   useEffect(() => {
     if (!open) return;
     const onKey = (ev: KeyboardEvent) => { if (ev.key === "Escape") setOpen(false); };
@@ -108,13 +119,14 @@ export function Help({ k, className = "" }: { k: HelpKey; className?: string }) 
       {/* Through a portal: the "?" sits inside labels and <p>s, where a sheet's <div> may not live. */}
       {open && typeof document !== "undefined" && createPortal(
         <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/40 p-3 sm:items-center" onClick={() => setOpen(false)} role="dialog" aria-modal="true">
-          <div className="w-full max-w-md rounded-2xl bg-surface p-4 shadow-float" onClick={(ev) => ev.stopPropagation()}>
+          <div className="w-full max-w-md rounded-2xl bg-surface p-4 text-left shadow-float" onClick={(ev) => ev.stopPropagation()}>
             <div className="flex items-start justify-between gap-3">
-              <p className="text-base font-bold">{hi ? e.th : e.t}</p>
+              <p className="text-base font-bold">{hi ? e.th : e.t}{both && e.th !== e.t && <span className="block text-sm font-semibold text-muted">{e.th}</span>}</p>
               <button type="button" onClick={() => setOpen(false)} aria-label={hi ? "बंद करें" : "Close"} className="rounded-full border border-border p-1 text-muted"><X className="h-4 w-4" /></button>
             </div>
             <p className="mt-2 text-sm leading-relaxed text-ink">{hi ? e.hi : e.en}</p>
-            <button type="button" onClick={() => setOpen(false)} className="mt-4 w-full rounded-xl grad-brand py-3 text-sm font-semibold text-white">{hi ? "समझ गया" : "Got it"}</button>
+            {both && <p className="mt-2 border-t border-border pt-2 text-sm leading-relaxed text-ink">{e.hi}</p>}
+            <button type="button" onClick={() => setOpen(false)} className="mt-4 w-full rounded-xl grad-brand py-3 text-sm font-semibold text-white">{hi ? "समझ गया" : both ? "Got it / समझ गया" : "Got it"}</button>
           </div>
         </div>,
         document.body,

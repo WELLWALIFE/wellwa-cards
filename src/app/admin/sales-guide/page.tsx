@@ -8,6 +8,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Check, X, ExternalLink } from "lucide-react";
 import { PageHeader, Card, Tabs, CopyBtn, Badge } from "@/components/admin/ui";
+import { HelpTip } from "@/components/poster/field-help";
+import { HELP_SALES_GUIDE } from "@/lib/help-texts";
 import { sgGuide, type SgLang } from "@/lib/sales-guide-en";
 
 type Tab = "visit" | "trade" | "price" | "no" | "msg" | "rules";
@@ -84,7 +86,7 @@ export default function SalesGuide() {
 
   return (
     <div className="max-w-4xl">
-      <PageHeader title="Sales guide" sub={u.sub} />
+      <PageHeader title={<>Sales guide<HelpTip e={HELP_SALES_GUIDE} hi={lang === "hi"} /></>} sub={u.sub} />
 
       <div className="mb-3 inline-flex rounded-full border border-border bg-surface p-0.5" role="group" aria-label="Language">
         {LANGS.map(([k, label]) => (

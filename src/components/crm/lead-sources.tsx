@@ -8,6 +8,8 @@ import { Check, ChevronDown, Copy, FileSpreadsheet, Globe, LoaderCircle, Plug, S
 import { api } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { Sheet } from "@/components/crm/crm";
+import { AppHelp } from "@/components/poster/field-help";
+import { HELP_CRM } from "@/lib/help-texts";
 
 type Info = {
   inbound_url: string;
@@ -237,7 +239,7 @@ export function LeadSourcesSheet({ onClose, onImport, fbReturn }: { onClose: () 
       {!info ? (err ? <p className="text-xs text-danger">{err}</p> : <LoaderCircle className="mx-auto h-5 w-5 animate-spin text-muted" />) : (
         <div className="space-y-2.5">
           <p className="text-xs text-muted">{T("Connect a place once — every enquiry from it comes into this CRM by itself, marked with where it came from, and you get an alert. The numbers show leads from each place in the last 30 days.",
-            "एक बार जोड़ दें — वहाँ की हर enquiry अपने-आप इस CRM में आएगी, साथ में लिखा होगा कि कहाँ से आई, और आपको alert मिलेगा। नंबर = पिछले 30 दिन में वहाँ से आई leads।")}</p>
+            "एक बार जोड़ दें — वहाँ की हर enquiry अपने-आप इस CRM में आएगी, साथ में लिखा होगा कि कहाँ से आई, और आपको alert मिलेगा। नंबर = पिछले 30 दिन में वहाँ से आई leads।")}<AppHelp e={HELP_CRM.sources} /></p>
 
           <Source icon={<Globe className="h-4 w-4" />} title={T("Any website", "कोई भी website")} sub={T("A ready form, or your own form", "तैयार form, या आपका अपना form")} count={n("website")} open={open === "website"} onToggle={() => toggle("website")}>
             <p className="font-semibold text-ink">{T("A — Ready form (easiest)", "A — तैयार form (सबसे आसान)")}</p>

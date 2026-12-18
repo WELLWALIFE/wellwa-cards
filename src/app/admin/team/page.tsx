@@ -8,6 +8,8 @@ import Link from "next/link";
 import { BarChart3, Check, Clock, Link2, Pencil, Plus, RefreshCw, Trash2, UserCheck, UserX, Users } from "lucide-react";
 import { adminApi, fmtDate } from "@/lib/admin-client";
 import { Badge, Btn, Card, CopyBtn, Empty, ErrorBox, Field, Modal, PageHeader, Spinner, Stat, Table, Tabs, inputCls, money, td, toast, useConfirm } from "@/components/admin/ui";
+import { HelpTip } from "@/components/poster/field-help";
+import { HELP_TEAM } from "@/lib/help-texts";
 import { FUNNEL_LABEL, FUNNEL_STEPS, SALES_ROLES, SALES_ROLE_LABEL, tenDigits, type Funnel, type Incentives, type SalesRole } from "@/lib/sales-team";
 
 type Fr = { id: string; code: string; name: string };
@@ -80,7 +82,7 @@ export default function TeamPage() {
   return (
     <div className="space-y-5">
       {dialog}
-      <PageHeader title="My team" sub="Telecallers and sales executives. Each one logs in with their own mobile and sees only their own leads."
+      <PageHeader title={<>My team<HelpTip e={HELP_TEAM.page} both /></>} sub="Telecallers and sales executives. Each one logs in with their own mobile and sees only their own leads."
         actions={write ? <Btn variant="primary" icon={Plus} onClick={() => setAddOpen(true)}>Add member</Btn> : undefined} />
       {data && data.franchises.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -89,7 +91,7 @@ export default function TeamPage() {
             <option value="">{data.own ? `${data.own.code} · ${data.own.name} (mine)` : "Shubhora (direct team)"}</option>
             {data.franchises.filter((f) => f.id !== data.own?.id).map((f) => <option key={f.id} value={f.id}>{f.code} · {f.name}</option>)}
           </select>
-          {fr && <Badge tone="warn">Read-only</Badge>}
+          {fr && <span className="inline-flex items-center"><Badge tone="warn">Read-only</Badge><HelpTip e={HELP_TEAM.readOnly} both /></span>}
         </div>
       )}
       {err && <ErrorBox>{err}</ErrorBox>}
@@ -118,7 +120,7 @@ export default function TeamPage() {
                       <td className={td}>
                         {m.linked ? <><Badge tone="good" dot>Linked</Badge>{m.user_id && <Link href={`/admin/users/${m.user_id}`} className="ml-2 text-xs text-muted hover:text-brand-ink">open</Link>}<span className="block text-[11px] text-faint">{fmtDate(m.linked_at)}</span></>
                           : m.found ? <>
-                            <Badge tone="brand" dot>Account found</Badge>
+                            <Badge tone="brand" dot>Account found</Badge><HelpTip e={HELP_TEAM.confirm} both />
                             <span className="block text-xs text-ink"><b>{m.found.name}</b>{m.found.created_at && <span className="text-muted"> · made {fmtDate(m.found.created_at)}</span>}</span>
                             {write && m.active && <Btn size="sm" variant="primary" className="mt-1" loading={busy === m.id} onClick={() => confirmAccount(m)}>Confirm</Btn>}
                           </>
@@ -142,7 +144,7 @@ export default function TeamPage() {
                     </tr>
                   ))}
                 </Table>
-                <p className="border-t border-border px-4 py-2.5 text-xs text-muted"><b>Invite</b> copies the words to send the member on WhatsApp yourself. <b>Sale link</b> is the member&apos;s own sign-up link — a customer who signs up with it is counted as that member&apos;s sale.</p>
+                <p className="border-t border-border px-4 py-2.5 text-xs text-muted"><HelpTip e={HELP_TEAM.links} className="ml-0 mr-1.5" both /><HelpTip e={HELP_TEAM.offRemove} className="ml-0 mr-1.5" both /><b>Invite</b> copies the words to send the member on WhatsApp yourself. <b>Sale link</b> is the member&apos;s own sign-up link — a customer who signs up with it is counted as that member&apos;s sale.</p>
               </Card>
             ))}
 
@@ -172,7 +174,7 @@ function CrmOwnerNote({ data, teamName }: { data: Team; teamName: string }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-border bg-surface px-4 py-3 text-sm">
       <Link2 className="h-4 w-4 text-muted" />
-      <span>Sales CRM: the app account <b>{data.crm_owner.name}</b>.</span>
+      <span>Sales CRM: the app account <b>{data.crm_owner.name}</b>.<HelpTip e={HELP_TEAM.crm} both /></span>
       <span className="text-muted">Log in to the app with that account → CRM to add leads and give them to the team. Each member sees only their own.</span>
       {data.write && <a href="/poster/crm" target="_blank" rel="noreferrer" className="font-semibold text-brand-ink hover:underline">Open the CRM</a>}
     </div>
@@ -196,12 +198,12 @@ function AddMember({ open, fr, onClose, onMade }: { open: boolean; fr: string; o
     onMade({ ...r.data.member, leads: { all: 0, open: 0 }, sales: 0, sales_paise: 0 });
   }
   return (
-    <Modal open={open} title="Add a team member" sub="They log in with their own mobile. You confirm their account before they see any lead. No password is made here and no message is sent by the app." onClose={onClose}
+    <Modal open={open} title={<>Add a team member<HelpTip e={HELP_TEAM.add} both /></>} sub="They log in with their own mobile. You confirm their account before they see any lead. No password is made here and no message is sent by the app." onClose={onClose}
       footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" loading={saving} onClick={save}>Add</Btn></>}>
       <div className="space-y-3">
         <Field label="Name"><input autoFocus className={inputCls} value={name} onChange={(e) => setName(e.target.value)} maxLength={60} /></Field>
         <Field label="Mobile" hint="The number they use (or will use) to log in to Shubhora."><input className={inputCls} value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="numeric" maxLength={14} placeholder="98765 43210" /></Field>
-        <Field label="Role" hint={role === "manager" ? "A manager sees every lead of the team's CRM." : "Sees only the leads given to them."}>
+        <Field label={<>Role<HelpTip e={HELP_TEAM.roles} both /></>} hint={role === "manager" ? "A manager sees every lead of the team's CRM." : "Sees only the leads given to them."}>
           <select className={inputCls} value={role} onChange={(e) => setRole(e.target.value as SalesRole)}>{SALES_ROLES.map((r) => <option key={r} value={r}>{SALES_ROLE_LABEL[r]}</option>)}</select>
         </Field>
         {err && <ErrorBox>{err}</ErrorBox>}
@@ -247,7 +249,7 @@ function MoneyTab({ data, write, fr, month, setMonth, onSaved }: { data: Team; w
   const total = data.statement.reduce((s, l) => ({ sales: s.sales + l.sales, net: s.net + l.netPaise, inc: s.inc + l.incentivePaise }), { sales: 0, net: 0, inc: 0 });
   return (
     <div className="space-y-4">
-      <Card title="Incentive per sale" sub="What you pay your own team member for a sale. It only makes the statement below — Shubhora pays nothing from it and your commission does not change.">
+      <Card title={<>Incentive per sale<HelpTip e={HELP_TEAM.incentive} both /></>} sub="What you pay your own team member for a sale. It only makes the statement below — Shubhora pays nothing from it and your commission does not change.">
         <div className="grid gap-3 sm:grid-cols-3">
           {SALES_ROLES.map((r) => (
             <Field key={r} label={SALES_ROLE_LABEL[r]}>
@@ -261,7 +263,7 @@ function MoneyTab({ data, write, fr, month, setMonth, onSaved }: { data: Team; w
         </div>
         {write && <div className="mt-3 flex justify-end"><Btn variant="primary" loading={saving} onClick={save}>Save</Btn></div>}
       </Card>
-      <Card pad={false} title={`Statement · ${monthLabel(month)}`} sub="A sale = a paid payment of a customer the member signed up (their Sale link), or a payment link made in the member's name. Amounts are without GST."
+      <Card pad={false} title={<>Statement · {monthLabel(month)}<HelpTip e={HELP_TEAM.statement} both /></>} sub="A sale = a paid payment of a customer the member signed up (their Sale link), or a payment link made in the member's name. Amounts are without GST."
         actions={<span className="inline-flex gap-1"><Btn size="sm" onClick={() => setMonth(shiftMonth(month, -1))}>← Earlier</Btn><Btn size="sm" onClick={() => setMonth(shiftMonth(month, 1))}>Later →</Btn></span>}>
         {data.statement.length === 0 ? <div className="px-4 pb-4"><Empty title="No member" /></div> : (
           <Table head={["Member", "Role", "Sales", "Amount", "Incentive"]} minW={620}>
@@ -297,7 +299,7 @@ function FunnelTab({ fr }: { fr: string }) {
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         {(["today", "week", "month"] as const).map((k) => <Btn key={k} size="sm" variant={range === k ? "primary" : "secondary"} onClick={() => pick(k)}>{k === "today" ? "Today" : k === "week" ? "7 days" : "This month"}</Btn>)}
-        <span className="text-xs text-muted">Leads that came into the sales CRM in this period, and how far each has gone.</span>
+        <span className="text-xs text-muted">Leads that came into the sales CRM in this period, and how far each has gone.<HelpTip e={HELP_TEAM.funnel} both /></span>
       </div>
       {err && <ErrorBox>{err}</ErrorBox>}
       {!d && !err ? <Spinner /> : d && (

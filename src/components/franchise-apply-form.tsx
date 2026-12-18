@@ -5,6 +5,8 @@ import { useState, type FormEvent } from "react";
 import { ArrowRight, CheckCircle2, Eye, EyeOff, Loader2, MessageCircle } from "lucide-react";
 import { waLink } from "@/lib/site-brand";
 import { PASSWORD_MIN } from "@/lib/franchise-apply";
+import { HelpTip } from "@/components/poster/field-help";
+import { HELP_AUTH } from "@/lib/help-texts";
 
 // All 28 states and 8 union territories (owner, 18 Dec 2026: Jammu was missing — the list had 22 states).
 const STATES = ["Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jharkhand",
@@ -52,7 +54,7 @@ export function FranchiseApplyForm() {
   return (
     <form id="apply" onSubmit={(e) => void submit(e)} className="rounded-2xl border border-border bg-surface p-6 md:p-8 space-y-4 shadow-card scroll-mt-24">
       <div>
-        <h3 className="text-xl font-semibold">Apply for a franchise</h3>
+        <h3 className="text-xl font-semibold">Apply for a franchise<HelpTip e={HELP_AUTH.franchiseApply} both /></h3>
         <p className="mt-1 text-sm text-muted">Two minutes. No fee to apply. We call you back.</p>
       </div>
       <div className="grid sm:grid-cols-2 gap-4">
@@ -70,7 +72,7 @@ export function FranchiseApplyForm() {
       </div>
       <label className="block"><span className="text-sm font-medium mb-1.5 block">Why you? <span className="text-faint">(optional)</span></span><textarea name="background" rows={3} maxLength={1000} placeholder="How many local businesses do you meet or know? Any sales or agency experience?" className="ct-input" /></label>
       <div className="rounded-xl border border-border bg-bg p-4 space-y-3">
-        <p className="text-sm font-medium">Set your franchise panel password</p>
+        <p className="text-sm font-medium">Set your franchise panel password<HelpTip e={HELP_AUTH.franchisePassword} both /></p>
         <p className="text-xs text-muted">After approval you log in at shubhora.com/admin/login with your mobile number and this password. (If your mobile already has a Shubhora account, that password is used — leave this as you like.)</p>
         <div className="grid sm:grid-cols-2 gap-4">
           <label className="block relative"><span className="text-sm font-medium mb-1.5 block">Password</span><input name="password" type={show ? "text" : "password"} minLength={PASSWORD_MIN} maxLength={72} autoComplete="new-password" placeholder={`At least ${PASSWORD_MIN} characters`} className="ct-input pr-10" /><button type="button" onClick={() => setShow(!show)} aria-label={show ? "Hide" : "Show"} className="absolute right-3 top-[34px] text-muted">{show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button></label>

@@ -9,6 +9,8 @@ import { PayRequestButton } from "@/components/poster/pay-request";
 import { api } from "@/lib/poster-client";
 import { rupees } from "@/lib/billing";
 import { SITE_PKG, type OrderState, type SitePkg } from "@/lib/site-order";
+import { HelpTip } from "@/components/poster/field-help";
+import { HELP_SITE } from "@/lib/help-texts";
 
 export function SitePreviewBox({ o, hi, onChange }: { o: OrderState; hi: boolean; onChange: () => void }) {
   const T = (en: string, h: string) => (hi ? h : en);
@@ -52,7 +54,7 @@ export function SitePreviewBox({ o, hi, onChange }: { o: OrderState; hi: boolean
           <h1 className="text-2xl font-extrabold">{T("Your preview has ended", "आपका preview खत्म हो गया")}</h1>
           <p className="mt-1 text-sm text-white/90">{T("Your website is kept for you. Pay and this same website goes live at once.", "आपकी website आपके लिए रखी है। Payment करते ही यही website तुरंत live हो जाएगी।")}</p>
         </>) : (<>
-          <h1 className="text-2xl font-extrabold">{T("Your preview is ready", "आपका preview तैयार है")}</h1>
+          <h1 className="text-2xl font-extrabold">{T("Your preview is ready", "आपका preview तैयार है")}<HelpTip e={HELP_SITE.preview} hi={hi} /></h1>
           <p className="mt-1 text-sm text-white/90">{T(`Only people with this link can see it. ${p.daysLeft} day${p.daysLeft === 1 ? "" : "s"} left — pay and it goes live at once.`, `ये सिर्फ़ इस link से दिखता है। ${p.daysLeft} दिन बाकी — payment करते ही तुरंत live।`)}</p>
           <a href={p.url} target="_blank" rel="noreferrer" className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-white py-3.5 text-base font-bold text-[#12144a]"><Eye className="h-5 w-5" /> {T("Open my preview", "मेरा preview खोलें")}</a>
           <div className="mt-2 flex gap-2">
@@ -62,7 +64,7 @@ export function SitePreviewBox({ o, hi, onChange }: { o: OrderState; hi: boolean
         </>)}
       </section>
       <section className="space-y-3 rounded-3xl border border-border bg-surface p-4 shadow-card">
-        <p className="text-sm font-bold">{T("Pay and go live now", "अभी payment करके live करें")}</p>
+        <p className="text-sm font-bold">{T("Pay and go live now", "अभी payment करके live करें")}<HelpTip e={HELP_SITE.payLive} hi={hi} /></p>
         {plans.map((pkg) => (
           <PayRequestButton key={pkg} code="" getCode={codeFor(pkg)} amountPaise={SITE_PKG[pkg].amount} hi={hi} onPaid={onChange}
             label={pkg === "site_premium" ? T(`Premium — ${rupees(SITE_PKG.site_premium.amount)} / year`, `Premium — ${rupees(SITE_PKG.site_premium.amount)} / साल`) : T(`Standard — ${rupees(SITE_PKG.site_standard.amount)} / year`, `Standard — ${rupees(SITE_PKG.site_standard.amount)} / साल`)}
@@ -89,7 +91,7 @@ export function SitePreviewSlot({ hi }: { hi: boolean }) {
   if (!p) return null;
   return (
     <section className="space-y-2 rounded-2xl border-2 border-brand/40 bg-brand-soft/30 p-4">
-      <p className="text-base font-bold">{p.made ? (p.ended ? T("Your preview has ended — pay to make it live", "आपका preview खत्म — live करने के लिए payment करें") : T("Your preview is ready — open it", "आपका preview तैयार है — खोलकर देखें")) : T("Your free preview is being made", "आपका free preview बन रहा है")}</p>
+      <p className="text-base font-bold">{p.made ? (p.ended ? T("Your preview has ended — pay to make it live", "आपका preview खत्म — live करने के लिए payment करें") : T("Your preview is ready — open it", "आपका preview तैयार है — खोलकर देखें")) : T("Your free preview is being made", "आपका free preview बन रहा है")}<HelpTip e={HELP_SITE.preview} hi={hi} /></p>
       {p.made && !p.ended && <p className="text-xs text-muted">{T(`${p.daysLeft} day${p.daysLeft === 1 ? "" : "s"} left. Pay and it goes live at once.`, `${p.daysLeft} दिन बाकी। Payment करते ही तुरंत live।`)}</p>}
       <div className="flex flex-wrap gap-2">
         {p.made && !p.ended && <a href={p.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-xl bg-[#12144a] px-4 py-2.5 text-sm font-semibold text-white"><Eye className="h-4 w-4" /> {T("Open my preview", "मेरा preview खोलें")}</a>}

@@ -5,6 +5,8 @@ import { useCallback, useEffect, useState } from "react";
 import { LoaderCircle, Check, Repeat } from "lucide-react";
 import { api } from "@/lib/poster-client";
 import { useShell, inputCls } from "@/components/crm/shared";
+import { AppHelp } from "@/components/poster/field-help";
+import { HELP_CRM } from "@/lib/help-texts";
 import { defaultSteps, FU_MAX_STEPS, FU_LIMITS, PLACEHOLDERS, type FollowupStep, type FollowupKind } from "@/lib/crm-followup";
 
 type Meta = { ready: boolean; kind: FollowupKind };
@@ -62,7 +64,7 @@ export function FollowupCard({ onChanged }: { onChanged: () => void }) {
   ];
   return (
     <section className="space-y-2 rounded-2xl border border-border bg-surface p-3 text-sm">
-      <h3 className="flex items-center gap-1.5 font-bold text-ink"><Repeat className="h-4 w-4 text-brand" /> {T("Auto follow-up", "अपने-आप follow-up")}</h3>
+      <h3 className="flex items-center gap-1.5 font-bold text-ink"><Repeat className="h-4 w-4 text-brand" /> {T("Auto follow-up", "अपने-आप follow-up")}<AppHelp e={HELP_CRM.followupCard} /></h3>
       {!meta.ready && <p className="rounded-xl bg-danger/10 px-3 py-2 text-[11px] font-semibold text-danger">{T("Run migration 0116 first — until then nothing is sent.", "पहले migration 0116 चलाएँ — तब तक कुछ नहीं जाएगा।")}</p>}
       <label className="flex items-center justify-between gap-3 text-xs font-semibold text-ink">{T("Send these messages by themselves", "ये messages अपने-आप भेजें")}<input type="checkbox" checked={on} disabled={busy} onChange={(e) => void save(e.target.checked)} /></label>
       <ul className="list-disc space-y-0.5 pl-4 text-[11px] text-muted">{rules.map((r) => <li key={r}>{r}</li>)}</ul>
@@ -125,6 +127,7 @@ export function FollowupLine({ leadId }: { leadId: string }) {
             : row ? T(`Auto follow-up stopped: ${REASON[row.stop_reason]?.en ?? row.stop_reason} (${row.sends} sent)`, `अपने-आप follow-up रुका: ${REASON[row.stop_reason]?.hi ?? row.stop_reason} (${row.sends} गए)`)
             : T("Auto follow-up: not started — starts once they write first or a call connects", "अपने-आप follow-up: शुरू नहीं — पहले उनका message या connected call चाहिए")}
         </span>
+        <AppHelp e={HELP_CRM.followupLine} className="ml-0" />
         {running ? btn(T("Stop", "रोकें"), () => void act("stop")) : v.on ? btn(row ? T("Restart", "फिर शुरू") : T("Start", "शुरू करें"), () => void act("restart")) : null}
       </div>
       {running && row.last_error && <p className="text-[11px] text-danger">{row.last_error}</p>}

@@ -8,6 +8,8 @@ import Link from "next/link";
 import { LoaderCircle } from "lucide-react";
 import { api } from "@/lib/poster-client";
 import type { OrderState } from "@/lib/site-order";
+import { HelpTip } from "@/components/poster/field-help";
+import { HELP_SITE } from "@/lib/help-texts";
 
 /** Paid and being made: a build running, or a paid order waiting for its build (the order page starts it). A Fresh start's order
  *  waits for its own Make button, so it is not "being made". */
@@ -66,7 +68,7 @@ export function LiveNowButton({ hi, onLive, className = "" }: { hi: boolean; onL
       <button type="button" onClick={() => void go()} disabled={busy} className="inline-flex w-full items-center justify-center gap-2 rounded-2xl grad-brand px-4 py-3.5 text-base font-bold text-white disabled:opacity-60">
         {busy && <LoaderCircle className="h-5 w-5 animate-spin" />} {T("Make my website live now", "मेरी website अभी live करें")}
       </button>
-      <p className="text-center text-xs text-muted">{T("Need it today? It goes live at once — whatever is left, you finish yourself in Edit website.", "आज ही चाहिए? अभी live हो जाएगी — जो बाकी है, वो आप Edit website में खुद पूरा कर लें।")}</p>
+      <p className="text-center text-xs text-muted">{T("Need it today? It goes live at once — whatever is left, you finish yourself in Edit website.", "आज ही चाहिए? अभी live हो जाएगी — जो बाकी है, वो आप Edit website में खुद पूरा कर लें।")}<HelpTip e={HELP_SITE.liveNow} hi={hi} /></p>
       {err && <p className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-1.5 text-center text-xs font-semibold text-danger">{err}</p>}
     </div>
   );

@@ -9,6 +9,8 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { getAdminSupabase, setAdminSlot, type AdminSlot } from "@/lib/supabase/admin-browser";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { inputCls } from "@/components/admin/ui";
+import { HelpTip } from "@/components/poster/field-help";
+import { HELP_AUTH } from "@/lib/help-texts";
 
 const loginAddress = (login: string) => {
   const s = login.trim().toLowerCase();
@@ -116,7 +118,7 @@ function LoginForm() {
       <div className="mb-6 flex items-center gap-3">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/icons/app-192.png" alt="" className="h-11 w-11 rounded-xl shadow-sm" />
-        <div><h1 className="text-lg font-semibold tracking-tight text-ink">Shubhora Admin</h1><p className="text-xs text-muted">Staff, franchise and owner logins</p></div>
+        <div><h1 className="text-lg font-semibold tracking-tight text-ink">Shubhora Admin<HelpTip e={HELP_AUTH.adminLogin} both /></h1><p className="text-xs text-muted">Staff, franchise and owner logins</p></div>
       </div>
       <form onSubmit={step === "login" ? submit : verify} className="space-y-4 rounded-2xl border border-border bg-surface p-6 shadow-float">
         {step === "login" ? (
@@ -143,7 +145,7 @@ function LoginForm() {
           {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}{step === "login" ? "Log in" : "Verify"}
         </button>
         {step === "login"
-          ? <p className="text-center text-xs text-muted"><Link href="/forgot" className="font-semibold text-brand-ink">Forgot password?</Link></p>
+          ? <p className="text-center text-xs text-muted"><Link href="/forgot" className="font-semibold text-brand-ink">Forgot password?</Link><HelpTip e={HELP_AUTH.adminForgot} both /></p>
           : <p className="text-center text-xs text-muted">Lost the app? Ask the Super Admin to reset your 2-step under Staff & roles.</p>}
       </form>
       <p className="mt-4 text-center text-[11px] text-faint">Every login and every action in this panel is recorded.</p>

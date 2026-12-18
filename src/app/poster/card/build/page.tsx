@@ -18,6 +18,8 @@ import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
 import Link from "next/link";
 import { SITE_PALETTES, FONT_PAIRS } from "@/lib/site-style";
+import { HelpTip } from "@/components/poster/field-help";
+import { HELP_SITE } from "@/lib/help-texts";
 import { MessageCircle, Palette, Camera, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleDashed, ExternalLink, Globe, LoaderCircle, Monitor, Pencil, Plus, RefreshCw, SlidersHorizontal, Smartphone, Sparkles, X, Eye } from "lucide-react";
 import { FactsFields, Sec, type FactsPatch } from "@/components/poster/facts-fields";
 import { TradeQuestions } from "@/components/poster/trade-questions";
@@ -2076,7 +2078,7 @@ export default function BuildCard() {
         )}
         {freeMake && !freshPaid && (
           <section className="space-y-3 rounded-3xl border-2 border-brand/40 bg-brand-soft/30 p-4 shadow-card" id="make-site">
-            <p className="text-base font-bold">{T("Your website + digital card", "आपकी website + digital card")}</p>
+            <p className="text-base font-bold">{T("Your website + digital card", "आपकी website + digital card")}<HelpTip e={HELP_SITE.choose} hi={hi} /></p>
             <ul className="space-y-1">
               {li(T("Choose which website you want", "चुनें कौन सी website चाहिए"))}
               {li(T("Our team makes your website and digital card", "हमारी team आपकी website और digital card बनाती है"))}

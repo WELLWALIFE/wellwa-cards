@@ -9,6 +9,8 @@ import { Btn, CopyBtn, Field, Modal, inputCls, toast } from "@/components/admin/
 import { KIND_LABEL, TIER_LABEL, rupeesOf, type PayKind, type PayTier, type PaymentRequest } from "@/lib/payments";
 import { SAAS_PLANS, PREMIUM_FIRST_PAISE } from "@/lib/billing";
 import { SERVICE_KEYS, SINGLE_SERVICES, type ServiceKey } from "@/lib/single-services";
+import { HelpTip } from "@/components/poster/field-help";
+import { HELP_ADMIN } from "@/lib/help-texts";
 
 export type Made = PaymentRequest & { label: string; link: string };
 
@@ -52,7 +54,7 @@ export function PaymentRequestModal({ user, onClose, onMade }: { user: { id: str
   const waHref = made ? `https://wa.me/${(user.phone ?? "").replace(/\D/g, "").replace(/^(\d{10})$/, "91$1")}?text=${encodeURIComponent(waText)}` : "";
 
   return (
-    <Modal open title={made ? "Payment link ready" : "Request a payment"} sub={<>For <b>{user.name}</b></>} onClose={onClose}
+    <Modal open title={<>{made ? "Payment link ready" : "Request a payment"}<HelpTip e={HELP_ADMIN.payLink} both /></>} sub={<>For <b>{user.name}</b></>} onClose={onClose}
       footer={made
         ? <Btn variant="primary" onClick={onClose}>Done</Btn>
         : <><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" icon={Link2} loading={busy} disabled={amountPaise < 10000} onClick={make}>Make the link</Btn></>}>
@@ -110,7 +112,7 @@ export function PaymentRequestModal({ user, onClose, onMade }: { user: { id: str
           </Field>
           <Field label="Note (optional)"><input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} className={inputCls} placeholder="Anything agreed on the phone" /></Field>
           {team.length > 0 && (
-            <Field label="Sold by (team member)" hint="Counted as this member's sale in My team.">
+            <Field label={<>Sold by (team member)<HelpTip e={HELP_ADMIN.soldBy} both /></>} hint="Counted as this member's sale in My team.">
               <select value={seller} onChange={(e) => setSeller(e.target.value)} className={inputCls}><option value="">Whoever signed this user up</option>{team.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
             </Field>
           )}

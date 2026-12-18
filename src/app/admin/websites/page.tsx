@@ -8,6 +8,8 @@ import { ExternalLink, Globe, Pause, Play, Rocket } from "lucide-react";
 import { adminApi, fmtDate } from "@/lib/admin-client";
 import { Badge, Btn, Card, Empty, ErrorBox, PageHeader, Spinner, Table, Tabs, td, toast, useConfirm } from "@/components/admin/ui";
 import { SitesToNew } from "@/components/admin/sites-to-new";
+import { HelpTip } from "@/components/poster/field-help";
+import { HELP_ADMIN } from "@/lib/help-texts";
 
 type Row = { id: string; username: string; business: string; owner: string; ownerId: string; readyAt: string | null; advancedReadyAt: string | null; liveAt: string | null; premium: boolean; status: "waiting" | "paused" | "live" };
 type TabKey = "waiting" | "paused" | "live" | "all" | "previews";
@@ -71,7 +73,7 @@ export default function WebsitesPage() {
   return (
     <div className="space-y-5">
       {dialog}
-      <PageHeader title="Websites" sub="New websites go live by themselves 24 hours after they are made. Make one live sooner, or pause one." />
+      <PageHeader title={<>Websites<HelpTip e={HELP_ADMIN.websites} both /></>} sub="New websites go live by themselves 24 hours after they are made. Make one live sooner, or pause one." />
       <SitesToNew />
       {!pauseReady && <ErrorBox>Pause needs migration 0085 (cards.site_paused) in Supabase. Live now works without it.</ErrorBox>}
       <Tabs tabs={[{ key: "waiting", label: "Waiting", count: count("waiting") }, { key: "paused", label: "Paused", count: count("paused") }, { key: "live", label: "Live (7 days)", count: count("live") }, { key: "all", label: "All", count: count("all") }, { key: "previews", label: "Previews", count: count("previews") }]} value={tab} onChange={setTab} />
@@ -79,7 +81,7 @@ export default function WebsitesPage() {
       {tab === "previews" ? (
         !pvs ? <Spinner /> : !pvReady ? <ErrorBox>Previews need migration 0117 (site_previews) in Supabase.</ErrorBox> : pvs.length === 0 ? <Empty icon={Globe} title="No preview yet" sub="A free website preview made from the app shows here, so you can follow up and collect the payment." /> : (
           <Card pad={false}>
-            <Table head={["Business", "Mobile", "Plan", "Made", "Days left", "Reminders", "Paid", ""]} minW={900}>
+            <Table head={["Business", "Mobile", "Plan", "Made", "Days left", "Reminders", "Paid", <HelpTip key="help" e={HELP_ADMIN.previews} both />]} minW={900}>
               {pvs.map((p) => (
                 <tr key={p.userId} className="hover:bg-surface2/50">
                   <td className={td}><span className="font-semibold">{p.business || "—"}</span><Link href={`/admin/users/${p.userId}`} className="block text-[11px] text-faint hover:text-brand-ink">{p.owner || "User"}</Link></td>
@@ -105,7 +107,7 @@ export default function WebsitesPage() {
         )
       ) : !rows ? <Spinner /> : shown.length === 0 ? <Empty icon={Globe} title={tab === "waiting" ? "No website is waiting" : tab === "paused" ? "Nothing paused" : "Nothing here"} sub="A website made in the app appears here for its first 24 hours." /> : (
         <Card pad={false}>
-          <Table head={["Business", "Owner", "Status", "Goes live", ""]} minW={760}>
+          <Table head={["Business", "Owner", "Status", "Goes live", <HelpTip key="help" e={HELP_ADMIN.siteActions} both />]} minW={760}>
             {shown.map((r) => {
               const due = r.readyAt ?? r.advancedReadyAt;
               return (
