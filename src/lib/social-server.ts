@@ -185,6 +185,7 @@ async function rowsOfMetaUser(metaUserId: string): Promise<MetaRow[]> {
 /** Deauthorize: the user removed Shubhora on Facebook, so every token from that login is dead. Mark the rows so the
  *  app shows "Reconnect" instead of failing silently at 4 AM; tokens are blanked, rows kept for the user to see. */
 export async function deauthorizeMetaUser(metaUserId: string): Promise<number> {
+  await forgetLeadPagesOf(metaUserId);
   const rows = await rowsOfMetaUser(metaUserId);
   if (!rows.length) return 0;
   const ids = rows.map((x) => x.id).join(",");
@@ -196,7 +197,16 @@ export async function deauthorizeMetaUser(metaUserId: string): Promise<number> {
  *  Instagram rows (tokens, ids, names, pictures), the post log and the ad-campaign log tied to them. The user's own
  *  Shubhora account, posters and leads are theirs and stay; deleting those is the account-deletion flow. Returns a
  *  confirmation code Meta shows the user; /data-deletion?code=… reports the status. */
+/** Lead-forms connections (Part 6, migration 0118) made by this Facebook user: their Page tokens are dropped and the Pages forgotten.
+ *  Best effort: before 0118 runs the tables are not there and nothing happens. */
+async function forgetLeadPagesOf(metaUserId: string) {
+  const q = `meta_user_id=eq.${encodeURIComponent(metaUserId)}`;
+  await restAsService(`fb_lead_pages?${q}`, { method: "DELETE" }).catch(() => undefined);
+  await restAsService(`fb_lead_candidates?${q}`, { method: "DELETE" }).catch(() => undefined);
+}
+
 export async function deleteMetaUserData(metaUserId: string): Promise<{ code: string; removed: number }> {
+  await forgetLeadPagesOf(metaUserId);
   const rows = await rowsOfMetaUser(metaUserId);
   const code = `SH-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
   let removed = 0;

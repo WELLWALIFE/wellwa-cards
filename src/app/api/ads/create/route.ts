@@ -7,6 +7,8 @@ import { fbAccount, createAd, saveCampaign, isPermissionError, myCampaigns, sear
 import { cleanTargeting, AD_BUDGET, waMismatchText, startAtFor } from "@/lib/ads-shared";
 import { standardRunning } from "@/lib/advanced-access";
 import { ownerPlanExpiry } from "@/lib/crm-server";
+import { fbLeadsAllowed, leadsPageFor, privacyUrlFor } from "@/lib/fb-leads-server";
+import { SITE_URL } from "@/lib/site-url";
 
 export const maxDuration = 120;
 const https = (u: unknown) => (typeof u === "string" && /^https:\/\/.{5,600}$/.test(u) ? u : "");
@@ -23,11 +25,20 @@ export async function POST(request: Request) {
     const made = await myCampaigns(me.id);
     if (made.length >= 1) return NextResponse.json({ error: "Your first ad was free. To make more, take the Standard plan (My plan) — the ad money itself always goes to Facebook from your own ad account.", code: "plan" }, { status: 402 });
   }
-  const goal: AdGoal = ["whatsapp", "calls", "website"].includes(b.goal) ? b.goal : "whatsapp";
+  const goal: AdGoal = ["whatsapp", "calls", "website", "leads"].includes(b.goal) ? b.goal : "whatsapp";
   const url = https(b.creative?.url), thumbUrl = https(b.creative?.thumbUrl);
   if (!url) return NextResponse.json({ error: "Pick a picture or a video for the ad." }, { status: 400 });
   const phone = String(b.phone ?? "").replace(/\D/g, "").slice(-10);
-  if (goal !== "website" && phone.length !== 10) return NextResponse.json({ error: "Add your WhatsApp / phone number in the profile first." }, { status: 400 });
+  // A lead form ad (Part 6) only when the lead-forms switch is on for this login AND the ad's Page is connected for lead forms
+  // (else the form's leads would reach nobody's CRM).
+  let leadForm: { pageToken: string; privacyUrl: string; thankYouUrl: string; thankYouText: string } | undefined;
+  if (goal === "leads") {
+    const page = (await fbLeadsAllowed(me)) ? await leadsPageFor(me.id, fb.page_id) : null;
+    if (!page) return NextResponse.json({ error: "Lead form ads need your Facebook lead forms connected first: CRM → Settings → Lead sources → Facebook." }, { status: 400 });
+    const site = https(b.link);
+    leadForm = { pageToken: page.page_token, privacyUrl: await privacyUrlFor(me.id), thankYouUrl: phone.length === 10 ? `https://wa.me/91${phone}` : site || SITE_URL, thankYouText: phone.length === 10 ? "WhatsApp us" : "Visit website" };
+  }
+  if (goal !== "website" && goal !== "leads" && phone.length !== 10) return NextResponse.json({ error: "Add your WhatsApp / phone number in the profile first." }, { status: 400 });
   const dailyRupees = Math.min(AD_BUDGET.maxDaily, Math.max(AD_BUDGET.minDaily, Math.round(Number(b.daily_rupees) || AD_BUDGET.defaultDaily)));
   const days = Math.min(AD_BUDGET.maxDays, Math.max(1, Math.round(Number(b.days) || 5)));
   const primaryText = String(b.primary_text ?? "").trim().slice(0, 1500);
@@ -51,6 +62,7 @@ export async function POST(request: Request) {
     targeting: cleanTargeting(b.targeting), startNow: b.start_now === true,
     placements: (b.placements === "feeds" || b.placements === "stories" ? b.placements : "auto") as "auto" | "feeds" | "stories",
     startAt: startAtFor(typeof b.start_date === "string" ? b.start_date : null),
+    leadForm,
   };
   try {
     const r = await createAd(fb, spec);

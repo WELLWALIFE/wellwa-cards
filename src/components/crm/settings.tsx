@@ -2,6 +2,7 @@
 // Settings (docs/crm-pro.md 6, 3.13): calling behaviour + the existing sheets (quick replies, team, menu bot,
 // integrations, import, export). Reports = the existing analytics sheet, inline, plus a calls line.
 import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Zap, Users, GitBranch, Plug, Link2, Upload, Download, UserCheck, LoaderCircle, Check, PhoneCall } from "lucide-react";
 import { api } from "@/lib/poster-client";
 import { Templates, TeamSheet, ImportSheet, FlowSheet, IntegrationsSheet, AnalyticsSheet } from "@/components/crm/crm";
@@ -12,7 +13,9 @@ import { FollowupCard } from "@/components/crm/followup";
 
 export function SettingsSection({ onChanged }: { onChanged: () => void }) {
   const { L, ws, ctx, as } = useShell();
-  const [sheet, setSheet] = useState<"" | "tpl" | "team" | "import" | "flow" | "integrations" | "dups" | "sources">("");
+  // Back from the Facebook lead-forms login (?fbleads=pick or a reason): Lead sources opens at its Facebook card.
+  const fbReturn = useSearchParams().get("fbleads") ?? "";
+  const [sheet, setSheet] = useState<"" | "tpl" | "team" | "import" | "flow" | "integrations" | "dups" | "sources">(() => (fbReturn ? "sources" : ""));
   const [p, setP] = useState<Prefs>(ws.prefs);
   const [busy, setBusy] = useState(false); const [ok, setOk] = useState(false); const [err, setErr] = useState("");
   const owner = ctx.role === "owner";
@@ -105,7 +108,7 @@ export function SettingsSection({ onChanged }: { onChanged: () => void }) {
       {sheet === "import" && <ImportSheet ctx={ctx} onClose={() => setSheet("")} onDone={() => { setSheet(""); onChanged(); }} />}
       {sheet === "flow" && <FlowSheet onClose={() => setSheet("")} />}
       {sheet === "integrations" && <IntegrationsSheet onClose={() => setSheet("")} />}
-      {sheet === "sources" && <LeadSourcesSheet onClose={() => setSheet("")} onImport={() => setSheet("import")} />}
+      {sheet === "sources" && <LeadSourcesSheet onClose={() => setSheet("")} onImport={() => setSheet("import")} fbReturn={fbReturn || undefined} />}
       {sheet === "dups" && <DuplicatesSheet onClose={() => setSheet("")} onChanged={onChanged} />}
       <ContactsImport onDone={onChanged} />
     </div>

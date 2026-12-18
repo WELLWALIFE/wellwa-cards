@@ -16,6 +16,30 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
+## 18 Dec 2026 — Part 6: Facebook / Instagram Lead Ads forms → CRM — BUILT, NOT deployed; migration 0118 NOT run; DORMANT
+- Off for everyone until `META_LEADS_ENABLED=1` (Super Admin / owner emails see it for testing) AND migration 0118 ran AND Meta approves
+  `leads_retrieval` + `pages_manage_metadata` (docs/meta-app-review.md Part 7: dashboard steps, use-case text, Video 4). Existing Facebook
+  connect / posting / ads / WhatsApp Cloud unchanged (SCOPES untouched; /api/social/callback only branches on state provider "fbleads").
+- CRM → Settings → Lead sources → Facebook card: "Connect Facebook lead forms" (separate login, `META_LEADS_CONFIG_ID` config if set,
+  else a scope list) → tick Pages → `POST /{page}/subscribed_apps subscribed_fields=leadgen` → `fb_lead_pages` (one owner per Page).
+  Per Page: connected, last lead, last error, Disconnect; failed fetches ("reconnect") + Retry; leads without a phone listed (not created:
+  crm_inbound_lead keys on phone). Zapier steps kept as option B.
+- `/api/meta/webhook`: GET verify (`META_WEBHOOK_VERIFY_TOKEN`, else `WHATSAPP_VERIFY_TOKEN`); POST HMAC with `META_APP_SECRET` (401 if
+  bad), 200 at once, work in `after()`: once per leadgen id (`fb_leadgen_seen`) → Graph lead with the Page token → crm_inbound_lead
+  (source "Facebook lead form", tag facebook-lead) → leads.src=facebook_lead, ad_title, email → alertNewLead. Failed ones retried on the
+  Page's next webhook or the Retry button.
+- Ads: goal "Get leads (form)" (OUTCOME_LEADS, LEAD_GENERATION, ON_AD, a simple FULL_NAME/PHONE/CITY form, SIGN_UP CTA) shown and
+  accepted only when the switch is on and the ad's Page is connected for lead forms. Lead-ad results (cost per lead) in "My ads" NOT built.
+- Safety (review fixes, 18 Dec): the lead-forms state carries a nonce that must equal an httpOnly cookie (sh_fbl, 15 min) of the
+  browser that pressed Connect, and the Supabase cookie login at callback time must be the owner in the state; candidates live 15 min
+  and only that owner can tick them. Leads stuck "pending" over 10 min (restart) are re-claimed by the next webhook of the Page / Retry
+  (card shows "N leads waiting"); a lead is only ever given to the owner it arrived for (else owner_changed); Disconnect drops the
+  owner's pending/failed rows for that Page.
+- **TODO (not fixed, by choice — do not change live behaviour unasked):** the NORMAL Facebook/Instagram connect (/api/social/connect →
+  callback) has the same weakness: its state is only HMAC + 15 min, not bound to the browser, so a dialog link sent to a Page admin
+  would land their Pages as candidates in the sender's account. Same fix as above (nonce cookie + logged-in check) when the owner agrees.
+- NOT verified: no real Meta call made (no App Review yet); tests src/lib/fb-leads.test.mjs (pure part only).
+
 ## 18 Dec 2026 — Part 5: website PREVIEW first, pay later — LIVE: deployed + migration 0117 run (18 Dec); no real preview made yet, never paid for real
 - Why: people stop at the payment ("pehle website bana do"). Make screen: first button "See my website free (preview)" (Hindi twin),
   the three order buttons stay below under "Pay and go live now". Shown only while `orderState.previewOk` (never once paid, never twice;

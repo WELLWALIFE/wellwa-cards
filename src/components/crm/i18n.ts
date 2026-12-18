@@ -76,6 +76,14 @@ export function useCrmT(): CrmStrings & { lang: "hi" | "en"; hi: boolean } {
 export const STAGE_LABEL: Record<string, { hi: string; en: string }> = {
   new: { hi: "नया", en: "New" }, contacted: { hi: "बात हुई", en: "Contacted" }, interested: { hi: "रुचि है", en: "Interested" }, follow_up: { hi: "Follow-up", en: "Follow-up" }, visit_fixed: { hi: "Visit तय", en: "Visit fixed" }, visit_done: { hi: "Visit हुई", en: "Visit done" }, converted: { hi: "बिका", en: "Won" }, lost: { hi: "गया", en: "Lost" },
 };
+/** Where a lead came from, by its source (lower case). Anything not here shows as it was saved. */
+export const SOURCE_LABEL: Record<string, { hi: string; en: string }> = {
+  "facebook lead form": { hi: "Facebook lead form से", en: "Facebook lead form" },
+};
+export const sourceLabel = (source: string | null | undefined, hi: boolean): string => {
+  const l = SOURCE_LABEL[String(source ?? "").trim().toLowerCase()];
+  return l ? (hi ? l.hi : l.en) : String(source ?? "");
+};
 export const OUTCOME_LABEL: Record<string, { hi: string; en: string }> = {
   connected: { hi: "बात हुई", en: "Connected" }, no_answer: { hi: "नहीं उठाया", en: "No answer" }, busy: { hi: "Busy", en: "Busy" }, switched_off: { hi: "बंद था", en: "Switched off" }, wrong_number: { hi: "गलत नंबर", en: "Wrong number" }, call_back: { hi: "बाद में call", en: "Call back later" }, not_interested: { hi: "रुचि नहीं", en: "Not interested" }, unknown: { hi: "Call", en: "Call" },
 };

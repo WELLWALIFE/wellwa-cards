@@ -155,3 +155,45 @@ Upload: App Review → each permission → "Add screencast" → pick the video f
 - ads_management: Meta also checks the Marketing API access level (Use cases → Marketing API → "Standard access" needs this same review) and that the campaign has a budget and end date — ours always does.
 
 If a permission is rejected, only that permission is rejected: fix the video/text and resubmit it alone; the approved ones stay approved.
+
+---
+
+## Part 7 — Lead Ads forms into the CRM (`leads_retrieval`, `pages_manage_metadata`) — BUILT 18 Dec 2026, dormant
+
+Code: `src/lib/fb-leads.ts` (pure), `src/lib/fb-leads-server.ts`, `/api/meta/webhook`, `/api/crm/fb-leads`, CRM → Settings → Lead sources →
+Facebook card. A SEPARATE login ("Connect Facebook lead forms") asks only for `leads_retrieval`, `pages_manage_metadata`, `pages_show_list`,
+`pages_read_engagement`; the posting/ads login (`SCOPES`, config "Shubhora Connect") is unchanged. Hidden for everyone until
+`META_LEADS_ENABLED=1`, except the Super Admin (Meta app-role users can grant unapproved permissions, so the owner can record the video first).
+
+**Dashboard (owner):**
+1. Use cases → **Capture & manage ad leads with Marketing API** (or "Manage everything on your Page" → Customize) → add `leads_retrieval`
+   and `pages_manage_metadata` (`pages_show_list`, `pages_read_engagement` are already there).
+2. Facebook Login for Business → Configurations → **Create** a second configuration "Shubhora Lead forms" with ONLY those 4 permissions →
+   copy its ID into `.env.local` as `META_LEADS_CONFIG_ID` (without it the login sends a plain scope list, which a Login-for-Business app
+   may ignore). Do not add them to "Shubhora Connect".
+   **Warning:** with a Login-for-Business configuration, the second login shows Facebook's Page picker again, and what the person ticks
+   there may change which Pages (and assets) the app can use for that Facebook user — including the Pages used for posting and ads.
+   Test it ONCE with the Super Admin account first; in the dialog keep every Page already used for posting/ads ticked (do not untick
+   them), then check that posting and Ads still work. Tell owners the same in the help line if it shows up in testing.
+3. Webhooks → product **Page** → callback URL `https://shubhora.com/api/meta/webhook`, verify token = the value of
+   `META_WEBHOOK_VERIFY_TOKEN` (any long random string you choose; if unset, `WHATSAPP_VERIFY_TOKEN` is used) → Verify and save →
+   subscribe the field **leadgen**. The signature is checked with `META_APP_SECRET` (already set).
+4. `.env.local` names (values never in git): `META_WEBHOOK_VERIFY_TOKEN`, `META_LEADS_CONFIG_ID`, and `META_LEADS_ENABLED=1` only after
+   Meta approves. Run migration `supabase/migrations/0118_facebook_leads.sql` before testing.
+5. Test before review: Meta's **Lead Ads Testing Tool** (developers.facebook.com/tools/lead-ads-testing) → pick the Page and a form →
+   "Create lead" → the lead shows in the Super Admin's CRM within seconds.
+
+**"How will your app use this permission?"**
+- `leads_retrieval`: `Small Indian businesses run Facebook / Instagram lead form ads. After the business owner connects their own Page in Shubhora (CRM → Lead sources → Connect Facebook lead forms), each new lead form submission (name, phone, city and their answers) is fetched once when Meta's leadgen webhook arrives and saved as a lead in that owner's own CRM, so they can call or WhatsApp the person at once. We never contact the lead automatically, never share or sell lead data, and only fetch leads of Pages the owner connected. Screencast: Video 4.`
+- `pages_manage_metadata`: `Used only to subscribe our app to the "leadgen" webhook field of the Pages the owner ticks (POST /{page-id}/subscribed_apps), and to unsubscribe when they press Disconnect. Nothing else on the Page is changed. Screencast: Video 4.`
+
+**Video 4 — lead forms** (leads_retrieval, pages_manage_metadata)
+1. Log in → CRM → Settings → Lead sources → Facebook / Instagram Lead Ads → "Connect Facebook lead forms".
+2. The Facebook dialog: show the 4 permissions, Allow, pick the Page. Back in Shubhora: tick the Page → "Connect these Pages" → Connected.
+3. New tab: Lead Ads Testing Tool → the same Page and form → Create lead (or fill the real form from a phone).
+4. Back in Shubhora: CRM → Customers → the new lead with the "Facebook lead form" badge, name, phone, city and the answers; Lead sources
+   shows "Last lead: just now".
+5. Press Disconnect on the Page (shows the unsubscribe).
+
+Data: the lead's answers are stored only as the owner's CRM lead; Page tokens are server-only (RLS, no policies); deauthorize / data
+deletion callbacks also delete the lead-forms Pages of that Facebook user.

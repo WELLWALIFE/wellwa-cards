@@ -87,12 +87,111 @@ function Source({ icon, title, sub, count, status, open, onToggle, children }: {
 
 const Steps = ({ items }: { items: ReactNode[] }) => <ol className="list-decimal space-y-1 pl-4">{items.map((x, i) => <li key={i}>{x}</li>)}</ol>;
 
-export function LeadSourcesSheet({ onClose, onImport }: { onClose: () => void; onImport: () => void }) {
+/** Facebook lead forms straight into the CRM (Part 6, 18 Dec 2026) — shown only when the server says so (api/crm/fb-leads `show`). */
+type FbLeads = {
+  show: boolean;
+  pages: { page_id: string; page_name: string; connected_at: string; last_lead_at: string | null; last_error: string; subscribed: boolean }[];
+  candidates: { page_id: string; page_name: string; taken: boolean }[];
+  problems: { leadgen_id: string; status: string; error: string; created_at: string }[];
+  failed: number; noPhone: number; waiting: number;
+  results?: { page_id: string; name: string; ok: boolean; error?: string }[];
+  error?: string;
+};
+
+const FB_RETURN: Record<string, [string, string]> = {
+  session: ["For your safety, finish the Facebook login in the same browser where you pressed Connect, while logged in to this account. Press Connect again.", "सुरक्षा के लिए Facebook login उसी browser में पूरा करें जहाँ Connect दबाया था, इसी account में login रहते हुए। फिर Connect दबाएँ।"],
+  denied: ["Facebook login was cancelled. Press Connect again and allow every permission.", "Facebook login बीच में बंद हुआ। फिर Connect दबाएँ और सारी permissions allow करें।"],
+  permission: ["Facebook did not give the lead permissions. Press Connect again and keep every switch ON.", "Facebook ने lead permissions नहीं दीं। फिर Connect दबाएँ और सारे switch ON रखें।"],
+  nopages: ["No Facebook Page found on this login. You must be an admin of the Page.", "इस login पर कोई Facebook Page नहीं मिला। आपको Page का admin होना चाहिए।"],
+  migration: ["This needs a small server update first (migration 0118). Ask Shubhora support.", "इसके लिए पहले server update चाहिए (migration 0118)। Shubhora support से कहें।"],
+  graph: ["Facebook did not answer. Please try again.", "Facebook से जवाब नहीं आया। दोबारा try करें।"],
+  nocode: ["Facebook login did not finish. Please try again.", "Facebook login पूरा नहीं हुआ। दोबारा try करें।"],
+};
+
+function FbLeadForms({ data, hi, ret, onData }: { data: FbLeads; hi: boolean; ret?: string; onData: (d: FbLeads) => void }) {
+  const T = (en: string, h: string) => (hi ? h : en);
+  const [ticked, setTicked] = useState<string[]>([]);
+  const [busy, setBusy] = useState("");
+  const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(() => {
+    const m = ret && ret !== "pick" ? FB_RETURN[ret] : null;
+    return m ? { text: hi ? m[1] : m[0], bad: true } : null;
+  });
+  const when = (iso: string) => new Date(iso).toLocaleString(hi ? "hi-IN" : "en-IN", { hour: "numeric", minute: "2-digit", day: "numeric", month: "short" });
+
+  async function act(action: string, extra: Record<string, unknown> = {}) {
+    setBusy(action + String(extra.page_id ?? "")); setMsg(null);
+    const r = await api<FbLeads & { url?: string; tried?: number; ok?: boolean }>("/api/crm/fb-leads", { method: "POST", json: { action, ...extra } }).catch(() => null);
+    if (action === "connect" && r?.ok && r.data.url) { window.location.assign(r.data.url); return; }
+    setBusy("");
+    if (!r?.ok) { setMsg({ text: r?.data.error || T("Could not do it. Please try again.", "नहीं हो पाया। दोबारा try करें।"), bad: true }); return; }
+    onData({ ...data, ...r.data, show: true });
+    if (action === "pick") {
+      const bad = (r.data.results ?? []).filter((x) => !x.ok);
+      setTicked([]);
+      setMsg(bad.length
+        ? { text: bad.map((x) => `${x.name}: ${x.error === "taken" ? T("already connected to another Shubhora account — it must be disconnected there first.", "किसी दूसरे Shubhora account से पहले से जुड़ा है — पहले वहाँ से हटाना होगा।") : x.error}`).join(" · "), bad: true }
+        : { text: T("✅ Connected. Every new lead from these Pages' forms comes into this CRM by itself.", "✅ जुड़ गया। इन Pages के forms की हर नई lead अपने-आप इस CRM में आएगी।") });
+    }
+    if (action === "retry") setMsg({ text: T(`Tried ${r.data.tried ?? 0} again.`, `${r.data.tried ?? 0} दोबारा try कीं।`) });
+  }
+
+  return (
+    <div className="space-y-2">
+      <p className="font-semibold text-ink">{T("A — Connect Facebook lead forms (direct)", "A — Facebook lead forms सीधे जोड़ें")}</p>
+      {data.pages.map((p) => (
+        <div key={p.page_id} className="space-y-0.5 rounded-xl border border-border p-2.5">
+          <div className="flex items-center gap-2">
+            <b className="min-w-0 flex-1 truncate text-ink">{p.page_name || p.page_id}</b>
+            <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${p.subscribed ? "bg-good/15 text-good" : "bg-danger/15 text-danger"}`}>{p.subscribed ? T("Connected", "जुड़ा है") : T("Not connected", "नहीं जुड़ा")}</span>
+          </div>
+          <p>{T("Last lead", "पिछली lead")}: {p.last_lead_at ? when(p.last_lead_at) : T("none yet", "अभी कोई नहीं")}</p>
+          {p.last_error && <p className="font-semibold text-danger">{/^reconnect/.test(p.last_error) ? T("Facebook stopped giving leads to this login — press “Reconnect” below.", "Facebook ने इस login को leads देना बंद कर दिया — नीचे “Reconnect” दबाएँ।") : p.last_error}</p>}
+          <button type="button" onClick={() => void act("disconnect", { page_id: p.page_id })} disabled={!!busy} className="text-xs font-semibold text-danger underline disabled:opacity-50">{busy === `disconnect${p.page_id}` ? "…" : T("Disconnect", "हटाएँ")}</button>
+        </div>
+      ))}
+      {data.candidates.length > 0 && (
+        <div className="space-y-1.5 rounded-xl bg-surface2/60 p-2.5">
+          <p className="font-semibold text-ink">{T("Tick the Pages whose lead forms should come here:", "जिन Pages के lead forms यहाँ आने चाहिए, उन्हें tick करें:")}</p>
+          {data.candidates.map((c) => (
+            <label key={c.page_id} className={`flex items-center gap-2 ${c.taken ? "opacity-60" : ""}`}>
+              <input type="checkbox" disabled={c.taken} checked={ticked.includes(c.page_id)} onChange={(e) => setTicked((t) => (e.target.checked ? [...t, c.page_id] : t.filter((x) => x !== c.page_id)))} />
+              <span className="text-ink">{c.page_name || c.page_id}</span>
+              {c.taken && <span className="text-[10px] text-danger">{T("connected to another Shubhora account", "दूसरे Shubhora account से जुड़ा")}</span>}
+            </label>
+          ))}
+          <button type="button" onClick={() => void act("pick", { page_ids: ticked })} disabled={!!busy || !ticked.length} className="rounded-xl grad-brand px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{busy === "pick" ? "…" : T("Connect these Pages", "ये Pages जोड़ें")}</button>
+        </div>
+      )}
+      {(data.failed > 0 || data.waiting > 0) && (
+        <div className="space-y-1 rounded-xl border border-danger/40 p-2.5">
+          {data.failed > 0 && <p className="font-semibold text-danger">{T(`${data.failed} lead${data.failed > 1 ? "s" : ""} could not be fetched — reconnect, then press Retry.`, `${data.failed} lead Facebook से नहीं आ पाईं — Reconnect करें, फिर Retry दबाएँ।`)}</p>}
+          {data.waiting > 0 && <p className="font-semibold text-ink">{T(`${data.waiting} lead${data.waiting > 1 ? "s" : ""} waiting — press Retry to bring ${data.waiting > 1 ? "them" : "it"} in.`, `${data.waiting} lead रुकी हुई हैं — लाने के लिए Retry दबाएँ।`)}</p>}
+          <button type="button" onClick={() => void act("retry")} disabled={!!busy} className="rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-brand-ink disabled:opacity-50">{busy === "retry" ? "…" : T("Retry", "Retry")}</button>
+        </div>
+      )}
+      {data.noPhone > 0 && (
+        <div className="space-y-0.5 rounded-xl border border-border p-2.5">
+          <p className="font-semibold text-ink">{T(`${data.noPhone} lead${data.noPhone > 1 ? "s" : ""} had no phone number, so they are not in the list:`, `${data.noPhone} lead में phone नंबर नहीं था, इसलिए list में नहीं हैं:`)}</p>
+          {data.problems.filter((p) => p.status === "no_phone").slice(0, 5).map((p) => <p key={p.leadgen_id} className="truncate">{when(p.created_at)} · {p.error.replace(/^no phone\s*·?\s*/, "") || "—"}</p>)}
+          <p className="text-[11px] text-faint">{T("Make “Phone number” a question in your Facebook form.", "अपने Facebook form में “Phone number” का सवाल रखें।")}</p>
+        </div>
+      )}
+      <button type="button" onClick={() => void act("connect")} disabled={!!busy} className="rounded-xl grad-brand px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
+        {busy === "connect" ? "…" : data.pages.length ? T("Reconnect / add a Page", "Reconnect / नया Page जोड़ें") : T("Connect Facebook lead forms", "Facebook lead forms जोड़ें")}
+      </button>
+      <p className="text-[11px] text-faint">{T("A separate Facebook login that only lets Shubhora read your Pages' form leads — your posting and ads connection stays as it is. Leads go to the CRM of the account you are logged in with now (a franchise or sales team: connect from your sales CRM login).", "एक अलग Facebook login, जो Shubhora को सिर्फ आपके Pages के form leads पढ़ने देता है — posting और ads वाला connection जैसा है वैसा रहेगा। Leads उसी account के CRM में आएँगी जिससे आप अभी login हैं (franchise या sales team: अपने sales CRM login से जोड़ें)।")}</p>
+      {msg && <p className={`text-xs font-semibold ${msg.bad ? "text-danger" : "text-good"}`}>{msg.text}</p>}
+    </div>
+  );
+}
+
+export function LeadSourcesSheet({ onClose, onImport, fbReturn }: { onClose: () => void; onImport: () => void; fbReturn?: string }) {
   const { lang } = useT(); const hi = lang !== "en";
   const T = (en: string, h: string) => (hi ? h : en);
   const [info, setInfo] = useState<Info | null>(null);
+  const [fbl, setFbl] = useState<FbLeads | null>(null);
   const [err, setErr] = useState("");
-  const [open, setOpen] = useState("website");
+  const [open, setOpen] = useState(fbReturn ? "fb" : "website");
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState<{ k: string; text: string; bad?: boolean } | null>(null);
@@ -101,6 +200,9 @@ export function LeadSourcesSheet({ onClose, onImport }: { onClose: () => void; o
     const r = await api<Info>("/api/crm/integrations").catch(() => null);
     if (!r?.ok) { setErr(r?.data.error || T("Could not load. Please try again.", "Load नहीं हुआ। दोबारा try करें।")); return; }
     setInfo(r.data);
+    // Facebook lead forms: hidden (show false) until the server switch is on and migration 0118 ran — then the card is as before.
+    const f = await api<FbLeads>("/api/crm/fb-leads").catch(() => null);
+    if (f?.ok && f.data.show) setFbl(f.data);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -200,7 +302,12 @@ export function LeadSourcesSheet({ onClose, onImport }: { onClose: () => void; o
             {noteOf("im")}
           </Source>
 
-          <Source icon={<Zap className="h-4 w-4" />} title={T("Facebook / Instagram Lead Ads", "Facebook / Instagram Lead Ads")} sub={T("Through Zapier, Make or Pabbly", "Zapier, Make या Pabbly से")} count={n("facebook", "instagram", "meta")} open={open === "fb"} onToggle={() => toggle("fb")}>
+          <Source icon={<Zap className="h-4 w-4" />} title={T("Facebook / Instagram Lead Ads", "Facebook / Instagram Lead Ads")}
+            sub={fbl?.show ? (fbl.pages.length ? T(`Connected · ${fbl.pages.length} Page${fbl.pages.length > 1 ? "s" : ""}`, `जुड़ा है · ${fbl.pages.length} Page`) : T("Connect your lead forms directly", "अपने lead forms सीधे जोड़ें")) : T("Through Zapier, Make or Pabbly", "Zapier, Make या Pabbly से")}
+            status={fbl?.show && (fbl.failed > 0 || fbl.noPhone > 0 || fbl.waiting > 0) ? <span className="shrink-0 rounded-full bg-danger/15 px-2 py-0.5 text-[10px] font-bold text-danger">!</span> : fbl?.show && fbl.pages.length ? <span className="shrink-0 rounded-full bg-good/15 px-2 py-0.5 text-[10px] font-bold text-good">{T("ON", "चालू")}</span> : undefined}
+            count={n("facebook", "instagram", "meta", "facebook lead form")} open={open === "fb"} onToggle={() => toggle("fb")}>
+            {fbl?.show && <FbLeadForms data={fbl} hi={hi} ret={fbReturn} onData={setFbl} />}
+            {fbl?.show && <p className="pt-1 font-semibold text-ink">{T("B — Or through Zapier / Make / Pabbly", "B — या Zapier / Make / Pabbly से")}</p>}
             <Steps items={[
               T("In Zapier / Make / Pabbly Connect: trigger “Facebook Lead Ads → New lead”, pick your page and form.", "Zapier / Make / Pabbly Connect में: trigger “Facebook Lead Ads → New lead”, अपना page और form चुनें।"),
               T("Action “Webhooks → POST” (Make: HTTP → Make a request) to your lead link.", "Action “Webhooks → POST” (Make: HTTP → Make a request) — आपके lead link पर।"),

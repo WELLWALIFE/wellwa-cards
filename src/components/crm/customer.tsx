@@ -8,7 +8,7 @@ import Link from "next/link";
 import { api } from "@/lib/poster-client";
 import { Thread, STAGES } from "@/components/crm/crm";
 import { useShell, waLink, inputCls, Chip, Avatar, StagePill, BottomSheet, fmtWhen, ago, rupees, isPast, CLOSED, type LeadPro, type Task, type Call, waClick, openWhatsAppChat, Stars, starsOf, shownTags, STAR_TAG, TEMP_TAG, LastCallBox, TempPill, tempOf, nextTemp } from "@/components/crm/shared";
-import { STAGE_LABEL, OUTCOME_LABEL } from "@/components/crm/i18n";
+import { STAGE_LABEL, OUTCOME_LABEL, sourceLabel } from "@/components/crm/i18n";
 import { TaskSheet, TaskRow } from "@/components/crm/tasks";
 import { SalesTab, SaleSheet } from "@/components/crm/sales";
 import { CallOutcomeSheet, PersonalButton } from "@/components/crm/call";
@@ -283,7 +283,7 @@ function Details({ lead, onSave }: { lead: LeadPro; onSave: (p: Record<string, u
       {lead.status === "lost" && row("lost_reason", L.lostReason)}
       <label className="block text-xs text-muted">{L.notes}<textarea value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} rows={3} placeholder={L.notesPh} className={inputCls} /></label>
       <label className="flex items-center gap-2 text-xs text-muted"><input type="checkbox" checked={f.opted_out} onChange={(e) => setF({ ...f, opted_out: e.target.checked })} /> {L.optOut}</label>
-      <p className="text-[11px] text-faint">{L.source}: {lead.source} · {L.scoreHint} {lead.score}/100 · {ago(lead.created_at, L.hi)}{lead.calls_count ? ` · ${lead.calls_count} ${L.callsReport.toLowerCase()}` : ""}{lead.next_follow_up && isPast(lead.next_follow_up) ? ` · ⏰ ${L.overdueTag}` : ""}{lead.value_paise ? ` · ${rupees(lead.value_paise)}` : ""}</p>
+      <p className="text-[11px] text-faint">{L.source}: {sourceLabel(lead.source, L.hi)} · {L.scoreHint} {lead.score}/100 · {ago(lead.created_at, L.hi)}{lead.calls_count ? ` · ${lead.calls_count} ${L.callsReport.toLowerCase()}` : ""}{lead.next_follow_up && isPast(lead.next_follow_up) ? ` · ⏰ ${L.overdueTag}` : ""}{lead.value_paise ? ` · ${rupees(lead.value_paise)}` : ""}</p>
       <button type="button" disabled={busy} onClick={save} className="grad-brand inline-flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold text-white disabled:opacity-60">{busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : ok ? <Check className="h-4 w-4" /> : null} {ok ? L.saved : L.save}</button>
       <a href={waLink(lead.phone)} onClick={waClick(lead.phone)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-good"><ExternalLink className="h-3.5 w-3.5" /> {L.openWa}</a>
     </div>

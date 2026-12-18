@@ -10,7 +10,9 @@ import { geminiComplete } from "@/lib/gemini";
 import { SITE_URL } from "@/lib/site-url";
 import { fitAdImage, ratioFor } from "@/lib/ads-image";
 
-export type AdGoal = "whatsapp" | "calls" | "website";
+/** "leads" = a Facebook lead form ad (Part 6, 18 Dec 2026): offered only when the lead-forms switch is on AND the ad's Page is
+ *  connected for lead forms (CRM → Lead sources), so the leads land in the CRM by the Page webhook. Never made by itself. */
+export type AdGoal = "whatsapp" | "calls" | "website" | "leads";
 export type AdTargeting = {
   /** Meta city / region keys with a radius (km, cities only); empty = whole of India. */
   cities: { key: string; name: string; radius: number; type?: "city" | "region" }[];
@@ -31,6 +33,8 @@ export type AdSpec = {
   placements: "auto" | "feeds" | "stories";
   /** A later first day (ISO; owner, 1 Nov 2026) — else the ad starts as soon as it is switched on. */
   startAt?: string | null;
+  /** goal "leads" only: the Page token of the lead-forms connection (fb_lead_pages), the privacy page and the thank-you button. */
+  leadForm?: { pageToken: string; privacyUrl: string; thankYouUrl: string; thankYouText: string };
 };
 export type AdAccountInfo = { id: string; name: string; status: number; currency: string; spent: string; funding: string; ok: boolean };
 
@@ -113,12 +117,12 @@ const LANGS: Record<string, string> = { en: "simple Indian English", hi: "Hindi 
 /** Primary text + headline for the ad, from the owner's own facts only. Falls back to plain lines built by code. */
 export async function writeAdCopy(o: { business: string; trade: string; city: string; goal: AdGoal; product?: { name: string; price?: string; benefits?: string[]; offer?: string } | null; offer?: string; lang: string; phone: string; usps?: string[] }): Promise<AdCopy> {
   const key = process.env.GEMINI_API_KEY;
-  const goalLine = o.goal === "whatsapp" ? "The button opens WhatsApp — end with an invitation to message." : o.goal === "calls" ? "The button calls the number — end with an invitation to call." : "The button opens the website — end with an invitation to see it.";
+  const goalLine = o.goal === "leads" ? "The button opens a short form (name, phone, city) — end with an invitation to fill it." : o.goal === "whatsapp" ? "The button opens WhatsApp — end with an invitation to message." : o.goal === "calls" ? "The button calls the number — end with an invitation to call." : "The button opens the website — end with an invitation to see it.";
   const fallback = (): AdCopy => {
     const what = o.product?.name ? `${o.product.name}${o.product.price ? ` — ₹${o.product.price}` : ""}` : o.trade;
     const offer = o.offer || o.product?.offer || "";
     return {
-      primaryText: [`${o.business}${o.city ? `, ${o.city}` : ""}: ${what}.`, ...(o.product?.benefits?.slice(0, 3).map((b) => `✓ ${b}`) ?? []), offer ? `🎁 ${offer}` : "", o.goal === "whatsapp" ? "WhatsApp par message karein 👇" : o.goal === "calls" ? `Call karein: ${o.phone}` : "Website dekhein 👇"].filter(Boolean).join("\n"),
+      primaryText: [`${o.business}${o.city ? `, ${o.city}` : ""}: ${what}.`, ...(o.product?.benefits?.slice(0, 3).map((b) => `✓ ${b}`) ?? []), offer ? `🎁 ${offer}` : "", o.goal === "leads" ? "Form bharein, hum aapko call karenge 👇" : o.goal === "whatsapp" ? "WhatsApp par message karein 👇" : o.goal === "calls" ? `Call karein: ${o.phone}` : "Website dekhein 👇"].filter(Boolean).join("\n"),
       headline: S(o.product?.name || o.business, 40),
       description: S(offer || o.trade, 30),
     };
@@ -144,7 +148,23 @@ Rules: primaryText 3-5 short lines (max 80 words), the first line is a hook a lo
 const CAMPAIGN_PREFIX = "Shubhora · ";
 // A WhatsApp ad is a click-to-WhatsApp ad: Meta optimises for people who START a chat (owner, 22 Oct 2026: a traffic ad
 // with a WhatsApp button gave 73 link clicks and 1 message). Calls and website stay traffic ads.
-const objectiveFor = (goal: AdGoal): string => (goal === "whatsapp" ? "OUTCOME_ENGAGEMENT" : "OUTCOME_TRAFFIC");
+// A lead form ad is an OUTCOME_LEADS campaign: the form opens on Facebook / Instagram itself (destination ON_AD).
+const objectiveFor = (goal: AdGoal): string => (goal === "leads" ? "OUTCOME_LEADS" : goal === "whatsapp" ? "OUTCOME_ENGAGEMENT" : "OUTCOME_TRAFFIC");
+
+/** A simple lead form on the Page (name, phone, city) for one ad: the owner's privacy page, a thank-you screen with one button
+ *  (their WhatsApp or website). Needs the lead-forms Page token. Returns the form id. */
+export async function createLeadForm(pageId: string, pageToken: string, o: { name: string; privacyUrl: string; thankYouUrl: string; thankYouText: string }): Promise<string> {
+  const f = await graphStep<{ id: string }>("lead form", `${pageId}/leadgen_forms`, {
+    name: S(`${o.name} · ${new Date().toISOString().slice(0, 10)}`, 100),
+    questions: JSON.stringify([{ type: "FULL_NAME" }, { type: "PHONE" }, { type: "CITY" }]),
+    privacy_policy: JSON.stringify({ url: o.privacyUrl, link_text: "Privacy policy" }),
+    follow_up_action_url: o.thankYouUrl,
+    thank_you_page: JSON.stringify({ title: "Thank you!", body: "We have your details and will contact you soon.", button_type: "VIEW_WEBSITE", button_text: S(o.thankYouText, 30), website_url: o.thankYouUrl }),
+    locale: "EN_US",
+    access_token: pageToken,
+  }, "POST");
+  return f.id;
+}
 
 /** The WhatsApp number linked to the Facebook Page (digits; "" when none is linked; null when it could not be read). Meta sends EVERY WhatsApp ad
  *  button of the Page to this number, whatever link the ad carries — so the ad must use it. */
@@ -186,9 +206,10 @@ export async function createAd(fb: AccountRow, spec: AdSpec): Promise<{ adAccoun
     // so only a Page with no number at all is refused here. A number that is not linked is refused by Meta itself.
     if (linked === "") throw new Error("WA_NOT_LINKED");
   }
+  if (spec.goal === "leads" && !spec.leadForm?.pageToken) throw new Error("Connect your Facebook lead forms first (CRM → Lead sources).");
   const wa = "https://api.whatsapp.com/send";
   const link = spec.goal === "whatsapp" ? wa : spec.link || `${SITE_URL}`;
-  const cta = spec.goal === "whatsapp" ? { type: "WHATSAPP_MESSAGE", value: { app_destination: "WHATSAPP" } } : spec.goal === "calls" ? { type: "CALL_NOW", value: { link: `tel:+91${digits}` } } : { type: "LEARN_MORE", value: { link } };
+  let cta: Record<string, unknown> = spec.goal === "whatsapp" ?{ type: "WHATSAPP_MESSAGE", value: { app_destination: "WHATSAPP" } } : spec.goal === "calls" ? { type: "CALL_NOW", value: { link: `tel:+91${digits}` } } : { type: "LEARN_MORE", value: { link } };
   const status = spec.startNow ? "ACTIVE" : "PAUSED";
   const name = `${CAMPAIGN_PREFIX}${S(spec.name, 60)}`;
   const later = spec.startAt ? Date.parse(spec.startAt) : NaN;
@@ -201,7 +222,9 @@ export async function createAd(fb: AccountRow, spec: AdSpec): Promise<{ adAccoun
     daily_budget: String(spec.dailyPaise), billing_event: "IMPRESSIONS", bid_strategy: "LOWEST_COST_WITHOUT_CAP",
     ...(spec.goal === "whatsapp"
       ? { optimization_goal: "CONVERSATIONS", destination_type: "WHATSAPP", promoted_object: JSON.stringify({ page_id: fb.page_id, whatsapp_phone_number: `+91${digits}` }) }
-      : { optimization_goal: "LINK_CLICKS" }),
+      : spec.goal === "leads"
+        ? { optimization_goal: "LEAD_GENERATION", destination_type: "ON_AD", promoted_object: JSON.stringify({ page_id: fb.page_id }) }
+        : { optimization_goal: "LINK_CLICKS" }),
     start_time: start.toISOString(), end_time: end.toISOString(),
     targeting: JSON.stringify(targetingSpec(spec.targeting, spec.placements)), access_token: ut,
   }, "POST");
@@ -209,6 +232,11 @@ export async function createAd(fb: AccountRow, spec: AdSpec): Promise<{ adAccoun
   let creativeId: string;
   const message = S(spec.primaryText, 1500).replace(/ {2,}/g, " ");
   try {
+  if (spec.goal === "leads" && spec.leadForm) {
+    // The form is made inside the try: if it fails, the half-made campaign is discarded like any other failed step.
+    const formId = await createLeadForm(fb.page_id, spec.leadForm.pageToken, { name, privacyUrl: spec.leadForm.privacyUrl, thankYouUrl: spec.leadForm.thankYouUrl, thankYouText: spec.leadForm.thankYouText });
+    cta = { type: "SIGN_UP", value: { lead_gen_form_id: formId, ...(spec.creative.kind === "video" ? { link: "http://fb.me/" } : {}) } };
+  }
   if (spec.creative.kind === "video") {
     const videoId = await uploadVideo(acct, ut, spec.creative.url, name);
     const thumb = spec.creative.thumbUrl || `${SITE_URL}/og-shubhora.jpg`;

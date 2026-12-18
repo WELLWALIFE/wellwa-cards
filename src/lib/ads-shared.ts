@@ -9,6 +9,10 @@ export const GOALS: { key: AdGoal; en: string; hi: string; sub: string; subHi: s
   { key: "calls", en: "Phone calls", hi: "Phone call", sub: "The button calls your number — for urgent services (doctor, repair, taxi)", subHi: "बटन दबाने पर आपके नंबर पर call लगेगी — जल्दी वाली services के लिए (doctor, repair, taxi)" },
   { key: "website", en: "Website / card visits", hi: "Website / card visit", sub: "The button opens your card or website — products, prices, photos", subHi: "बटन दबाने पर आपका card या website खुलेगा — products, दाम, photos" },
 ];
+/** The lead form goal (Part 6): shown in the wizard only when /api/ads/accounts says `leadsGoal` (switch on + Page connected for lead
+ *  forms). ALL_GOALS is for looking a goal up (an ad already made keeps its label even when the switch is off). */
+export const LEADS_GOAL: (typeof GOALS)[number] = { key: "leads", en: "Get leads (form)", hi: "Leads (form)", sub: "A short form opens on Facebook / Instagram — name, phone, city go straight into your CRM", subHi: "Facebook / Instagram पर ही छोटा form खुलेगा — नाम, फ़ोन, शहर सीधे आपके CRM में आएँगे" };
+export const ALL_GOALS = [...GOALS, LEADS_GOAL];
 
 /** Only known keys, bounded values. */
 export function cleanTargeting(x: unknown): AdTargeting {
@@ -26,8 +30,9 @@ export function cleanTargeting(x: unknown): AdTargeting {
 /** A rough Indian benchmark for what the budget buys (Meta's own estimate replaces it when it answers):
  *  a link click on a local shop's ad usually costs ₹3–8, so ₹200 a day ≈ 25–65 clicks. */
 export function roughResults(dailyRupees: number, days: number, goal: AdGoal) {
-  const [lo, hi] = goal === "website" ? [3, 8] : goal === "calls" ? [8, 20] : [4, 12];
-  return { low: Math.round((dailyRupees * days) / hi), high: Math.round((dailyRupees * days) / lo), unit: goal === "whatsapp" ? "messages" : goal === "calls" ? "calls" : "visits" };
+  // A form lead on a local Indian ad: roughly ₹30–120.
+  const [lo, hi] = goal === "leads" ? [30, 120] : goal === "website" ? [3, 8] : goal === "calls" ? [8, 20] : [4, 12];
+  return { low: Math.round((dailyRupees * days) / hi), high: Math.round((dailyRupees * days) / lo), unit: goal === "leads" ? "leads" : goal === "whatsapp" ? "messages" : goal === "calls" ? "calls" : "visits" };
 }
 
 /** The ad asked for one WhatsApp number but the Facebook Page has another linked (Meta always opens the Page's number). */

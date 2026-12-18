@@ -11,7 +11,7 @@ export async function POST(request: Request) {
   const b = await request.json().catch(() => ({}));
   const profile = await ownProfile(me.token, String(b.profile_id ?? ""));
   if (!profile) return NextResponse.json({ error: "Profile not found." }, { status: 404 });
-  const goal: AdGoal = ["whatsapp", "calls", "website"].includes(b.goal) ? b.goal : "whatsapp";
+  const goal: AdGoal = ["whatsapp", "calls", "website", "leads"].includes(b.goal) ? b.goal : "whatsapp";
   let product = null;
   if (typeof b.product_id === "string" && /^[0-9a-f-]{36}$/i.test(b.product_id)) {
     const p = (await restAsService<{ name: string; price?: string; benefits?: string[]; offer?: string; user_id: string }[]>(`poster_products?id=eq.${b.product_id}&select=name,price,benefits,offer,user_id`)).data?.[0];

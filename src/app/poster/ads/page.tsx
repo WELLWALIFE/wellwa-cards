@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { LoaderCircle, ChevronLeft, ChevronRight, Megaphone, MessageCircle, Phone, Globe, Check, Sparkles, Play, Pause, ExternalLink, RefreshCw, MapPin, X, Image as ImageIcon, Film, Upload, AlertTriangle, Wallet, CalendarDays, RotateCcw, SlidersHorizontal, CreditCard } from "lucide-react";
+import { ClipboardList, LoaderCircle, ChevronLeft, ChevronRight, Megaphone, MessageCircle, Phone, Globe, Check, Sparkles, Play, Pause, ExternalLink, RefreshCw, MapPin, X, Image as ImageIcon, Film, Upload, AlertTriangle, Wallet, CalendarDays, RotateCcw, SlidersHorizontal, CreditCard } from "lucide-react";
 import { api, isLoggedIn, uploadImage } from "@/lib/poster-client";
 import { compressToFile } from "@/lib/image-utils";
 import { captureThumbFromUrl, captureVideoThumb, listUploadedVideos, uploadVideo, uploadVideoThumb, videoFileProblem, videoFrameSrc, type UploadedVideo } from "@/lib/video-upload";
@@ -13,7 +13,7 @@ import { useT } from "@/lib/poster-i18n";
 import { Guide } from "@/components/poster/guide";
 import { goBack } from "@/lib/nav-back";
 import { usePlan } from "@/lib/plan";
-import { AD_BUDGET, GOALS, roughResults, adStateOf, AD_STATE_TEXT, friendlyAdError, costPer, NEW_AD_ACCOUNT_URL, managerUrl } from "@/lib/ads-shared";
+import { AD_BUDGET, GOALS, ALL_GOALS, LEADS_GOAL, roughResults, adStateOf, AD_STATE_TEXT, friendlyAdError, costPer, NEW_AD_ACCOUNT_URL, managerUrl } from "@/lib/ads-shared";
 import type { AdGoal, AdTargeting, AdAccountInfo, CampaignRow, CampaignLive } from "@/lib/ads-server";
 
 type Profile = { id: string; name: string; tagline?: string | null; phone?: string | null; city?: string | null; category?: string; lang?: string; logo_url?: string | null; is_default?: boolean; card_facts?: { primaryCardId?: string } | null };
@@ -22,7 +22,7 @@ type Product = { id: string; name: string; photo_url: string | null; photos?: { 
 type Job = { id: string; kind?: string; status: string; output_url: string | null; created_at: string; input?: { title?: string; product?: string; tier?: string; outputs?: Record<string, string> } };
 type Creative = { kind: "image" | "video"; url: string; thumbUrl?: string; label: string };
 type AcctV2 = AdAccountInfo & { hasFunding?: boolean; billingUrl?: string };
-type Accounts = { connected: boolean; page?: string; picture?: string | null; accounts: AcctV2[]; selected: string; permission: "ok" | "missing" | "none" | "error"; error?: string; pageWhatsapp?: string | null; newAccountUrl?: string };
+type Accounts = { connected: boolean; page?: string; picture?: string | null; accounts: AcctV2[]; selected: string; permission: "ok" | "missing" | "none" | "error"; error?: string; pageWhatsapp?: string | null; newAccountUrl?: string; leadsGoal?: boolean };
 type Tab = "new" | "mine";
 
 const field = "mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-sm outline-none focus:border-brand";
@@ -290,7 +290,7 @@ export default function AdsPage() {
 
   const paid = planLoading || plan !== "free";
   const rough = roughResults(daily, days, goal);
-  const goalMeta = GOALS.find((g) => g.key === goal)!;
+  const goalMeta = ALL_GOALS.find((g) => g.key === goal) ?? GOALS[0];
   const selectedAcct = acc?.accounts.find((a) => a.id === acc.selected);
   const audienceLine = useMemo(() => `${targeting.cities.length ? targeting.cities.map((c) => `${c.name}${c.type === "region" ? "" : ` +${c.radius} km`}`).join(", ") : (hi ? "पूरा भारत" : "All India")} · ${targeting.ageMin}–${targeting.ageMax} · ${targeting.gender === "all" ? (hi ? "सब" : "everyone") : hi ? (targeting.gender === "men" ? "पुरुष" : "महिला") : targeting.gender}${targeting.interests.length ? ` · ${targeting.interests.map((i) => i.name).join(", ")}` : ""}`, [targeting, hi]);
   const canNext = [!!creative, true, true, daily >= AD_BUDGET.minDaily && days >= 1, !!copy.primaryText.trim() && !!copy.headline.trim()][step];
@@ -409,7 +409,7 @@ export default function AdsPage() {
               // Start / Pause follows what the campaign is SET to, not what it is doing now: a started ad that is still
               // "in review" (or waiting for its start time) will spend once Facebook lets it, so it must offer Pause.
               const switchedOn = (l?.status ?? c.status) === "ACTIVE" && eff !== "PAUSED";
-              const G = GOALS.find((g) => g.key === c.goal);
+              const G = ALL_GOALS.find((g) => g.key === c.goal);
               const st = AD_STATE_TEXT[state];
               const results = l?.chats || l?.linkClicks || l?.clicks || 0;
               const cp = costPer(l?.spend ?? 0, results);
@@ -551,14 +551,14 @@ export default function AdsPage() {
       {step === 1 && (
         <section className="space-y-3">
           <Guide hi="Ad का button क्या करे? ज़्यादातर दुकान और services के लिए WhatsApp सबसे अच्छा रहता है।" en="What should the button do? For most shops and services, WhatsApp works best." />
-          {GOALS.map((g) => { const I = g.key === "whatsapp" ? MessageCircle : g.key === "calls" ? Phone : Globe; return (
+          {(acc?.leadsGoal ? [...GOALS, LEADS_GOAL] : GOALS).map((g) => { const I = g.key === "whatsapp" ? MessageCircle : g.key === "calls" ? Phone : g.key === "leads" ? ClipboardList : Globe; return (
             <button key={g.key} type="button" onClick={() => setGoal(g.key)} className={`flex w-full items-center gap-3 rounded-xl border-2 p-3 text-left ${goal === g.key ? "border-brand bg-brand-soft/40" : "border-border"}`}>
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-soft text-brand"><I className="h-5 w-5" /></span>
               <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{hi ? g.hi : g.en}</span><span className="block text-xs text-muted">{hi ? g.subHi : g.sub}</span></span>
               {goal === g.key && <Check className="h-5 w-5 text-brand" />}
             </button>
           ); })}
-          {goal !== "website" && <label className="block text-sm font-semibold">{goal === "whatsapp" ? "WhatsApp number" : (hi ? "Phone number" : "Phone number")}<input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="98765 43210" readOnly={phoneLocked} className={`${field} ${phoneLocked ? "bg-black/[.04] text-muted" : ""}`} />{phoneLocked && <button type="button" onClick={() => setPhoneLocked(false)} className="mt-1 text-xs font-semibold text-brand-ink">{hi ? "इस ad के लिए दूसरा number डालें" : "Use a different number for this ad"}</button>}
+          {goal !== "website" && <label className="block text-sm font-semibold">{goal === "whatsapp" ? "WhatsApp number" : goal === "leads" ? (hi ? "Form भरने के बाद WhatsApp button (आपका नंबर)" : "WhatsApp button after the form (your number)") : (hi ? "Phone number" : "Phone number")}<input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="98765 43210" readOnly={phoneLocked} className={`${field} ${phoneLocked ? "bg-black/[.04] text-muted" : ""}`} />{phoneLocked && <button type="button" onClick={() => setPhoneLocked(false)} className="mt-1 text-xs font-semibold text-brand-ink">{hi ? "इस ad के लिए दूसरा number डालें" : "Use a different number for this ad"}</button>}
             {goal === "whatsapp" && acc?.pageWhatsapp && (phone.replace(/\D/g, "").slice(-10) === acc.pageWhatsapp
               ? <span className="mt-1 block text-xs font-normal text-muted">{hi ? `✓ यह नंबर आपके Facebook Page से जुड़ा है — ad के messages इसी पर आएँगे।` : `✓ This number is linked to your Facebook Page — the ad's messages come here.`}</span>
               : <span className="mt-1 block rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-xs font-normal text-ink">{hi ? `WhatsApp ad सिर्फ़ उसी नंबर पर खुलता है जो Facebook Page से जुड़ा हो (Page का मुख्य नंबर: +91 ${acc.pageWhatsapp})। यह नंबर Page की Settings → Linked accounts → WhatsApp में जुड़ा हो, तभी ad बनेगा — या ` : `A WhatsApp ad opens only a number linked to your Facebook Page (main number: +91 ${acc.pageWhatsapp}). Link this number in Page Settings → Linked accounts → WhatsApp first — or `}<button type="button" onClick={() => { setPhone(acc.pageWhatsapp ?? ""); setPhoneLocked(true); }} className="font-semibold text-brand-ink underline">{hi ? "मुख्य नंबर लगाएँ" : "use the main number"}</button>.</span>)}
@@ -641,7 +641,7 @@ export default function AdsPage() {
           <div className="rounded-2xl border border-border p-4">
             <p className="text-xs text-muted">{hi ? "कुल खर्च (ज़्यादा से ज़्यादा)" : "Total you can spend (at most)"}</p>
             <p className="text-2xl font-bold">{inr(daily * days)}</p>
-            <p className="mt-1 text-sm text-muted">{hi ? "अंदाज़ा:" : "Rough guess:"} <b>{rough.low}–{rough.high}</b> {hi ? (goal === "whatsapp" ? "WhatsApp message" : goal === "calls" ? "call" : "visit") : rough.unit}{est?.daily ? ` · ${hi ? "रोज़ लगभग" : "about"} ${est.daily.toLocaleString("en-IN")} ${hi ? "लोगों तक पहुँच" : "people reached a day"}` : ""}</p>
+            <p className="mt-1 text-sm text-muted">{hi ? "अंदाज़ा:" : "Rough guess:"} <b>{rough.low}–{rough.high}</b> {hi ? (goal === "leads" ? "lead" : goal === "whatsapp" ? "WhatsApp message" : goal === "calls" ? "call" : "visit") : rough.unit}{est?.daily ? ` · ${hi ? "रोज़ लगभग" : "about"} ${est.daily.toLocaleString("en-IN")} ${hi ? "लोगों तक पहुँच" : "people reached a day"}` : ""}</p>
             <p className="mt-1 text-[11px] text-muted">{hi ? "यह सिर्फ़ अंदाज़ा है — असली नतीजे आपकी ad, offer और इलाके के हिसाब से अलग होंगे। Facebook आपके ad account (card या UPI) से पैसा लेता है, Shubhora के credits से नहीं।" : "This is only a guess. Real results depend on your ad, your offer and your area. Facebook takes the money from your ad account (card or UPI), not from Shubhora credits."}</p>
           </div>
         </section>
@@ -673,7 +673,7 @@ export default function AdsPage() {
                     <img src={creative.url} alt="" className="relative h-full w-full object-contain" />
                   </div>
                 )}
-                <div className="flex items-center gap-3 bg-gray-100 px-3 py-2.5"><div className="min-w-0 flex-1"><p className="truncate text-[11px] uppercase text-gray-500">{goal === "whatsapp" ? "wa.me" : (link || "shubhora.com").replace(/^https?:\/\//, "").split("/")[0]}</p><p className="truncate text-sm font-semibold">{copy.headline}</p>{copy.description && <p className="truncate text-xs text-gray-500">{copy.description}</p>}</div><span className="shrink-0 rounded-md bg-gray-200 px-3 py-1.5 text-sm font-semibold">{goal === "whatsapp" ? "WhatsApp" : goal === "calls" ? "Call now" : "Learn more"}</span></div>
+                <div className="flex items-center gap-3 bg-gray-100 px-3 py-2.5"><div className="min-w-0 flex-1"><p className="truncate text-[11px] uppercase text-gray-500">{goal === "whatsapp" ? "wa.me" : (link || "shubhora.com").replace(/^https?:\/\//, "").split("/")[0]}</p><p className="truncate text-sm font-semibold">{copy.headline}</p>{copy.description && <p className="truncate text-xs text-gray-500">{copy.description}</p>}</div><span className="shrink-0 rounded-md bg-gray-200 px-3 py-1.5 text-sm font-semibold">{goal === "whatsapp" ? "WhatsApp" : goal === "calls" ? "Call now" : goal === "leads" ? "Sign up" : "Learn more"}</span></div>
               </div>
               <div className="rounded-2xl border border-border p-3 text-sm space-y-1">
                 <p><b>{hi ? "मक़सद:" : "Goal:"}</b> {hi ? goalMeta.hi : goalMeta.en}{goal !== "website" ? ` · ${phone}` : ""}</p>
