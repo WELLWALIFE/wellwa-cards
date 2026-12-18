@@ -16,6 +16,27 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
+## 18 Dec 2026 — Sales team (Admin → My team) BUILT, NOT deployed; migration 0115 NOT run
+- Owner: "start karo". `/admin/team` (franchise login + Super Admin; menu "My team"): telecaller / sales executive / manager by
+  name + mobile. No second CRM: a team works in ONE account's member-app CRM (franchise: `owner_user_id`, else its first panel
+  login; Shubhora: the Super Admin who adds the first member — `sales_teams.crm_owner_id`); a member is a `crm_agents` row there and
+  opens `/poster/crm?team=<owner id>`. A mobile is NEVER linked by itself (sign-up has no OTP): an account on it is only noted
+  (`found_user_id`: at add, by "Check again", or by `notePendingAccount` in /api/account and /api/crm/workspace) and the row shows
+  "Account found: <name>, made <date> — Confirm"; only the franchise's Confirm makes the `crm_agents` row. No login is made,
+  nothing is sent — the page gives the invite words to copy. Remove / switch off → the CRM row first (a failure is shown and
+  nothing is marked), then open leads and tasks go back to unassigned.
+- Files: `lib/sales-team.ts` (pure, tests), `lib/sales-team-server.ts`, `lib/sales-team-access.ts` (who sees / changes which team:
+  own = write; a parent's sub-franchises and the Super Admin's franchise filter = read-only), `/api/admin/v2/team` (+ `/funnel`).
+- Who sold it: member link `/start?f=CODE&s=<member code>` → `sales_attributions` (once, new accounts only); payment links carry
+  `payment_requests.seller_id` ("Sold by" in the ₹ link form); Users list shows "by <member>"; incentive per role (flat ₹ / %) and a
+  monthly statement on the page — numbers only, franchise_ledger untouched.
+- Funnel: CRM stages `visit_fixed`, `visit_done` (every stage list; hi + en); a lead in Visit fixed with a holder and a time → that
+  person gets an app notification (`lib/crm-visit.ts`, push only); Funnel tab: leads → called → visit fixed → visit done → paid
+  (visits read from the stage-change lines in `lead_events`, so a lead that went on to Won keeps its visit).
+- `supabase/migrations/0115_sales_team.sql` (owner runs it; until then the page says so and nothing else changes).
+- tsc, eslint, 423 unit tests pass. NOT opened in a browser, NOT run against the database. Not built: a telecaller handing his own
+  lead to an executive himself (the owner / a manager assigns it).
+
 ## 6 Dec 2026 — Website modules C (batches, property listing, portfolio) DEPLOYED (ddc16508) on the owner's yes
 - Built by 3 agents in parallel, merged here; docs/website-framework.md "Modules C — …". Editor → Settings → Website modules: three
   more switches. Batches (`lib/module-batches.ts`, `mb-`), Property listing from items' Details (`lib/module-property.ts`, `mp-`,

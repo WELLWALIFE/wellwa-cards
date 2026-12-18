@@ -8,6 +8,7 @@
 import { NextResponse } from "next/server";
 import { userFromRequest, restAsService } from "@/lib/poster-server";
 import { resolveScope, addEvent, STAGES } from "@/lib/crm-server";
+import { tellVisitFixed, type VisitLead } from "@/lib/crm-visit";
 import { sendCustomer } from "@/lib/customer-send";
 import { logCall, patchCall, createTask, nextServiceAfter, isUuid, OUTCOMES, OUTCOME_TEXT, CALL_COLS, TASK_KINDS, AI_STOP_TAG, type Outcome, type CallRow, type TaskKind } from "@/lib/crm-pro";
 
@@ -71,6 +72,11 @@ export async function POST(request: Request) {
   if (typeof b.stage === "string" && (STAGES as readonly string[]).includes(b.stage) && b.stage !== lead.status) {
     await restAsService(`leads?id=eq.${lead.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: b.stage, updated_at: new Date().toISOString() }) });
     await addEvent(scope.token, scope.ownerId, lead.id, "status", `Stage → ${b.stage.replace("_", " ")}`).catch(() => null);
+    // Visit fixed on a call (owner, 18 Dec 2026): the person holding the lead is told, with the time of the next task.
+    if (b.stage === "visit_fixed") {
+      const row = (await restAsService<VisitLead[]>(`leads?id=eq.${lead.id}&owner_id=eq.${scope.ownerId}&select=id,name,phone,city,status,assigned_to,next_follow_up&limit=1`)).data?.[0];
+      if (row) void tellVisitFixed(scope.ownerId, row, me.id);
+    }
   }
   // Not interested (owner, 23 Oct 2026): the customer is marked lost, their open follow-ups are closed, and every automatic message
   // stops — the AI does not reply or follow up (bridge / Cloud check the tag), and wishes and broadcasts skip them (opted_out).

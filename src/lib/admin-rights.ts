@@ -4,7 +4,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   LayoutDashboard, Users, Store, UserCog, ScrollText, IndianRupee, CreditCard, Wallet, Headset, LayoutTemplate, Image as ImageIcon,
-  Building2, Sparkles, Bot, Bell, Globe, Settings, Network, Activity, SlidersHorizontal, ShieldCheck, Link2, Search, Inbox, Gauge, Presentation,
+  Building2, Sparkles, Bot, Bell, Globe, Settings, Network, Activity, SlidersHorizontal, ShieldCheck, Link2, Search, Inbox, Gauge, Presentation, UsersRound,
 } from "lucide-react";
 
 export const RIGHTS = [
@@ -60,6 +60,9 @@ export const MENU: { title: string; items: MenuItem[] }[] = [
     { href: "/admin/sales-guide", label: "Sales guide", icon: Presentation, right: null, franchise: true }] },
   { title: "People", items: [
     { href: "/admin/users", label: "Users", icon: Users, right: "users.view", franchise: true },
+    // My team (owner, 18 Dec 2026): a franchise's own telecallers / sales executives; among Shubhora's staff only those who manage
+    // staff see it (menuFor below) — it shows Shubhora's own team and, by a filter, any franchise's.
+    { href: "/admin/team", label: "My team", icon: UsersRound, right: "users.view", franchise: true },
     { href: "/admin/franchises", label: "Franchises", icon: Store, right: "franchises.view" },
     { href: "/admin/support", label: "Live help", icon: Headset, right: "support.live", franchise: true },
     { href: "/admin/cards", label: "Cards", icon: CreditCard, right: "users.view" },
@@ -111,5 +114,5 @@ export type AdminMe = {
 export const can = (me: Pick<AdminMe, "rights"> | null | undefined, r: Right | null) => r === null || !!me?.rights.includes(r);
 export function menuFor(me: AdminMe | null) {
   if (!me) return [];
-  return MENU.map((g) => ({ ...g, items: g.items.filter((i) => can(me, i.right) && (!me.franchise || i.franchise) && (i.href !== "/admin/earnings" || !!me.franchise)) })).filter((g) => g.items.length);
+  return MENU.map((g) => ({ ...g, items: g.items.filter((i) => can(me, i.right) && (!me.franchise || i.franchise) && (i.href !== "/admin/earnings" || !!me.franchise) && (i.href !== "/admin/team" || !!me.franchise || me.rights.includes("staff.manage"))) })).filter((g) => g.items.length);
 }

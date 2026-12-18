@@ -72,9 +72,9 @@ export function Avatar({ name, phone, size = 11 }: { name: string; phone: string
   return <div className={`grid h-${size} w-${size} shrink-0 place-items-center rounded-full text-base font-bold text-white`} style={{ background: `hsl(${hue(phone || name)} 55% 50%)`, width: size * 4, height: size * 4 }}>{initial(name, phone)}</div>;
 }
 export function StagePill({ status, hi }: { status: string; hi: boolean }) {
-  const k = ["new", "contacted", "interested", "follow_up", "converted", "lost"].includes(status) ? status : status === "won" ? "converted" : status === "hot" ? "interested" : status === "warm" ? "contacted" : "new";
-  const cls: Record<string, string> = { new: "bg-surface2 text-muted", contacted: "bg-ai/10 text-ai", interested: "bg-brand-soft text-brand-ink", follow_up: "bg-lead/15 text-lead", converted: "bg-good/15 text-good", lost: "bg-surface2 text-faint" };
-  const label: Record<string, [string, string]> = { new: ["नया", "New"], contacted: ["बात हुई", "Contacted"], interested: ["रुचि है", "Interested"], follow_up: ["Follow-up", "Follow-up"], converted: ["बिका", "Won"], lost: ["गया", "Lost"] };
+  const k = ["new", "contacted", "interested", "follow_up", "visit_fixed", "visit_done", "converted", "lost"].includes(status) ? status : status === "won" ? "converted" : status === "hot" ? "interested" : status === "warm" ? "contacted" : "new";
+  const cls: Record<string, string> = { new: "bg-surface2 text-muted", contacted: "bg-ai/10 text-ai", interested: "bg-brand-soft text-brand-ink", follow_up: "bg-lead/15 text-lead", visit_fixed: "bg-ai/10 text-ai", visit_done: "bg-brand-soft text-brand-ink", converted: "bg-good/15 text-good", lost: "bg-surface2 text-faint" };
+  const label: Record<string, [string, string]> = { new: ["नया", "New"], contacted: ["बात हुई", "Contacted"], interested: ["रुचि है", "Interested"], follow_up: ["Follow-up", "Follow-up"], visit_fixed: ["Visit तय", "Visit fixed"], visit_done: ["Visit हुई", "Visit done"], converted: ["बिका", "Won"], lost: ["गया", "Lost"] };
   return <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${cls[k]}`}>{label[k][hi ? 0 : 1]}</span>;
 }
 export function BottomSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {

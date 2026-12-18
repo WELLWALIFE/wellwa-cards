@@ -38,10 +38,14 @@ export const STAGES = [
   { key: "contacted", label: "Contacted", cls: "bg-ai/10 text-ai" },
   { key: "interested", label: "Interested", cls: "bg-brand-soft text-brand-ink" },
   { key: "follow_up", label: "Follow-up", cls: "bg-lead/15 text-lead" },
+  // Sales team funnel (owner, 18 Dec 2026).
+  { key: "visit_fixed", label: "Visit fixed", cls: "bg-ai/10 text-ai" },
+  { key: "visit_done", label: "Visit done", cls: "bg-brand-soft text-brand-ink" },
   { key: "converted", label: "Won", cls: "bg-good/15 text-good" },
   { key: "lost", label: "Lost", cls: "bg-surface2 text-faint" },
 ] as const;
-export const stage = (k: string) => STAGES.find((s) => s.key === k) ?? (k === "hot" ? STAGES[2] : k === "warm" ? STAGES[1] : k === "won" ? STAGES[4] : STAGES[0]);
+const stageByKey = (k: string) => STAGES.find((s) => s.key === k) ?? STAGES[0];
+export const stage = (k: string) => STAGES.find((s) => s.key === k) ?? stageByKey(k === "hot" ? "interested" : k === "warm" ? "contacted" : k === "won" ? "converted" : "new");
 
 const IST = "Asia/Kolkata";
 export function ago(iso: string | null | undefined): string {

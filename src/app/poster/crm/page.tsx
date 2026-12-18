@@ -25,7 +25,8 @@ function CrmPage() {
   const sp = useSearchParams();
   const L = useCrmT();
   const [ready, setReady] = useState(false);
-  const [as, setAs] = useState<string | null>(() => { try { return localStorage.getItem(WS_KEY); } catch { return null; } });
+  // ?team=<owner id> (sales team invite, owner 18 Dec 2026): opens straight in that team's CRM and remembers it.
+  const [as, setAs] = useState<string | null>(() => { try { const t = sp.get("team"); if (t && /^[0-9a-f-]{36}$/i.test(t)) { localStorage.setItem(WS_KEY, t); return t; } return localStorage.getItem(WS_KEY); } catch { return null; } });
   const [ws, setWs] = useState<Workspace | null>(null);
   const [wsErr, setWsErr] = useState("");
   const [section, setSection] = useState<Section>(() => { const s = sp.get("s"); return s === "customers" || s === "calendar" || s === "reports" || s === "settings" ? s : "today"; });

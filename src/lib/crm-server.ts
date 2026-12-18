@@ -11,7 +11,8 @@ import { SUPA_URL } from "@/lib/admin-guard";
 const BRIDGE = "http://127.0.0.1:8787";
 const GEMINI = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent";
 
-export const STAGES = ["new", "contacted", "interested", "follow_up", "converted", "lost"] as const;
+// visit_fixed / visit_done (owner, 18 Dec 2026): a sales team's funnel — a telecaller fixes a visit, a sales executive does it.
+export const STAGES = ["new", "contacted", "interested", "follow_up", "visit_fixed", "visit_done", "converted", "lost"] as const;
 export type Stage = (typeof STAGES)[number];
 
 export type LeadRow = {
@@ -137,7 +138,7 @@ export async function analytics(ownerId: string, agents: AgentRow[]): Promise<An
   for (const l of leads) { const d = byDay.get(dayKey(l.created_at)); if (d) d.leads += 1; }
   for (const m of msgs) { const d = byDay.get(dayKey(m.sent_at)); if (d) { if (m.direction === "in") d.in += 1; else d.out += 1; } }
   const won = (s: string) => s === "converted" || s === "won";
-  const stageOf = (s: string) => (["new", "contacted", "interested", "follow_up", "converted", "lost"].includes(s) ? s : s === "hot" ? "interested" : s === "warm" ? "contacted" : s === "won" ? "converted" : "new");
+  const stageOf = (s: string) => ((STAGES as readonly string[]).includes(s) ? s : s === "hot" ? "interested" : s === "warm" ? "contacted" : s === "won" ? "converted" : "new");
   const funnel = STAGES.map((st) => ({ stage: st, count: 0, value: 0 }));
   for (const l of leads) { const f = funnel.find((x) => x.stage === stageOf(l.status)); if (f) { f.count += 1; f.value += l.value_paise || 0; } }
   const srcMap = new Map<string, number>();

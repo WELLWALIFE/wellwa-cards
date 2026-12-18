@@ -8,10 +8,14 @@ import { cloudAccount } from "@/lib/wa-cloud";
 import { serviceExpiry } from "@/lib/single-services-server";
 import { prefsOf } from "@/lib/crm-pro";
 import { outboundLine, exotelReady } from "@/lib/crm-pro2";
+import { notePendingAccount } from "@/lib/sales-team-server";
 
 export async function GET(request: Request) {
   const me = await userFromRequest(request);
   if (!me) return NextResponse.json({ error: "Please log in." }, { status: 401 });
+  // Sales team (owner, 18 Dec 2026): a franchise that added this mobile to its team is shown "Account found" to confirm. The
+  // number alone gives no access (sign-up has no OTP). One small write for a mobile login; nothing before migration 0115.
+  await notePendingAccount(me.id, me.email);
   const scope = await resolveScope(me, new URL(request.url).searchParams.get("as"));
   if (!scope) return NextResponse.json({ error: "You are not a member of that team." }, { status: 403 });
   const [exp, teams, agents, cloud, card, prefs, line] = await Promise.all([

@@ -20,7 +20,7 @@ export async function GET(request: Request) {
   const [sales, open, prefs] = await Promise.all([
     restAsService<{ agent_id: string | null; amount_paise: number }[]>(`crm_sales?owner_id=eq.${scope.ownerId}${agentF}&status=neq.refunded&sold_at=gte.${encodeURIComponent(since)}&select=agent_id,amount_paise&limit=5000`),
     // Expected: customers who are interested or in follow-up, at their deal value (else their budget).
-    restAsService<{ value_paise: number | null; budget_paise: number | null }[]>(`leads?${scopeFilter(scope)}&status=in.(interested,follow_up)&tags=not.cs.%7Bpersonal%7D&select=value_paise,budget_paise&limit=5000`),
+    restAsService<{ value_paise: number | null; budget_paise: number | null }[]>(`leads?${scopeFilter(scope)}&status=in.(interested,follow_up,visit_fixed,visit_done)&tags=not.cs.%7Bpersonal%7D&select=value_paise,budget_paise&limit=5000`),
     prefsOf(scope.ownerId),
   ]);
   const rows = Array.isArray(sales.data) ? sales.data : [];

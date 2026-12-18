@@ -20,6 +20,8 @@ import { franchiseOf } from "@/lib/franchise-server";
 import type { AccountKind } from "@/lib/account-kind";
 import { SUPA_URL, serviceHeaders } from "@/lib/admin-guard";
 import { attachFranchise } from "@/lib/franchise-server";
+import { attachSeller, notePendingAccount } from "@/lib/sales-team-server";
+import { cleanMemberCode } from "@/lib/sales-team";
 
 async function saveMeta(userId: string, patch: Record<string, unknown>) {
   const r = await fetch(`${SUPA_URL}/auth/v1/admin/users/${userId}`, { headers: serviceHeaders(), cache: "no-store" });
@@ -113,9 +115,13 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const me = await userFromRequest(request);
   if (!me) return NextResponse.json({ error: "Please log in." }, { status: 401 });
-  const b = (await request.json().catch(() => ({}))) as { username?: unknown; by?: unknown; leg?: unknown; kind?: unknown; action?: unknown; dob?: unknown; gender?: unknown; agree?: unknown; franchise?: unknown };
+  const b = (await request.json().catch(() => ({}))) as { username?: unknown; by?: unknown; leg?: unknown; kind?: unknown; action?: unknown; dob?: unknown; gender?: unknown; agree?: unknown; franchise?: unknown; seller?: unknown };
   // The franchise whose link / code brought this person (shubhora.com/start?f=CODE): the account joins it once (Admin v2, 31 Oct 2026).
   if (typeof b.franchise === "string" && b.franchise.trim()) await attachFranchise(me.id, b.franchise).catch(() => undefined);
+  // Sales team (owner, 18 Dec 2026; both silent before migration 0115): the member whose link brought this sign-up (?s=CODE) is
+  // its seller; and a team that added this mobile is shown "Account found" to confirm (no access is given by the number alone).
+  if (typeof b.seller === "string" && b.seller.trim()) await attachSeller(me.id, cleanMemberCode(b.seller));
+  await notePendingAccount(me.id, me.email);
   // Owner, 1 Nov 2026: a franchise's user is a CONSUMER whatever link they came by — no partner programme, no team, no Business tab.
   if (await franchiseOf(me.id).catch(() => null)) b.kind = "consumer";
 

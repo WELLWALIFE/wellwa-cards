@@ -66,6 +66,9 @@ export async function GET(request: Request) {
       scope ? Promise.resolve({ ok: false, status: 0, data: { error: "scoped" } } as Awaited<ReturnType<typeof partnerCall<{ members?: PartnerRow[] }>>>) : partnerCall<{ members?: PartnerRow[] }>("members", {}, 15000),
     ]);
     const franchises = new Map((await svc<{ id: string; code: string }[]>("franchises?select=id,code")).data?.map((f) => [f.id, f.code]) ?? []);
+    // Sales team (owner, 18 Dec 2026): the team member whose link signed the user up. No rows before migration 0115.
+    const soldRows = (await svc<{ user_id: string; sales_team_members: { name: string } | null }[]>("sales_attributions?select=user_id,sales_team_members(name)&limit=20000")).data;
+    const soldBy = new Map((Array.isArray(soldRows) ? soldRows : []).filter((a) => a?.sales_team_members?.name).map((a) => [a.user_id, a.sales_team_members!.name]));
     const partners: PartnerRow[] = pm.ok && Array.isArray(pm.data.members) ? pm.data.members : [];
     const partnerByUser = new Map(partners.filter((p) => p.suiteUserId).map((p) => [p.suiteUserId as string, p]));
     const pprofiles: { user_id: string; name: string; phone: string | null; is_default: boolean }[] = ppRes && ppRes.ok ? await ppRes.json() : [];
@@ -113,6 +116,7 @@ export async function GET(request: Request) {
         accountKind: kindOf(u.app_metadata),
         franchiseId: pr?.franchise_id ?? null,
         franchise: pr?.franchise_id ? franchises.get(pr.franchise_id) ?? "" : "",
+        soldBy: soldBy.get(u.id) ?? "",
         // Advanced features switched on for this account (see src/lib/addons.ts)
         addons: Object.entries(u.app_metadata?.addons ?? {}).filter(([, v]) => v?.on === true).map(([k]) => k),
         joined: (u.created_at ?? "").slice(0, 10),

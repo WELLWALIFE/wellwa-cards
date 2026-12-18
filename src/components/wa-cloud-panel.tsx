@@ -270,7 +270,7 @@ function Templates({ acc }: { acc: Account }) {
 }
 
 /* ---------------- broadcast ---------------- */
-const STAGES = ["new", "contacted", "interested", "follow_up", "converted", "lost"];
+const STAGES = ["new", "contacted", "interested", "follow_up", "visit_fixed", "visit_done", "converted", "lost"];
 function Broadcast({ acc }: { acc: Account }) {
   const [list, setList] = useState<Bc[] | null>(null);
   const [tpls, setTpls] = useState<Tpl[]>([]);

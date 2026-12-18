@@ -22,18 +22,28 @@ export function PaymentRequestModal({ user, onClose, onMade }: { user: { id: str
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [made, setMade] = useState<Made | null>(null);
+  // Sales team (owner, 18 Dec 2026): whose sale this payment is. Empty = the member who signed this user up, if any.
+  const [team, setTeam] = useState<{ id: string; name: string; active: boolean }[]>([]);
+  const [seller, setSeller] = useState("");
+  const open = !!user;
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    void adminApi<{ setup?: boolean; members?: { id: string; name: string; active: boolean }[] }>("/api/admin/v2/team").then((r) => { if (live) setTeam(r.ok && r.data.setup ? (r.data.members ?? []).filter((m) => m.active) : []); });
+    return () => { live = false; };
+  }, [open]);
   // The list price, as a starting point the admin can change (the whole point: the payment may differ from the package).
   const listPrice = kind === "plan" ? (tier === "premium" ? PREMIUM_FIRST_PAISE + SAAS_PLANS.growth.amount * Math.max(0, months - 1) : SAAS_PLANS.growth.amount * months)
     : kind === "service" ? SINGLE_SERVICES[service].paise * months : 0;
   useEffect(() => { if (kind === "plan" || kind === "service") setRupees(String(Math.round(listPrice / 100))); }, [kind, tier, service, months, listPrice]);
-  useEffect(() => { if (!user) { setMade(null); setKind("plan"); setTier("growth"); setMonths(1); setTitle(""); setNote(""); } }, [user]);
+  useEffect(() => { if (!user) { setMade(null); setKind("plan"); setTier("growth"); setMonths(1); setTitle(""); setNote(""); setSeller(""); } }, [user]);
   if (!user) return null;
   const amountPaise = Math.round(Number(rupees.replace(/[^\d.]/g, "")) * 100) || 0;
   const off = listPrice && amountPaise ? Math.round((1 - amountPaise / listPrice) * 100) : 0;
 
   async function make() {
     setBusy(true);
-    const r = await adminApi<{ request: Made }>("/api/admin/v2/payments", { json: { user_id: user!.id, kind, tier: kind === "plan" ? tier : undefined, service: kind === "service" ? service : undefined, months: kind === "plan" || kind === "service" ? months : 1, amount_paise: amountPaise, title, note } });
+    const r = await adminApi<{ request: Made }>("/api/admin/v2/payments", { json: { user_id: user!.id, kind, tier: kind === "plan" ? tier : undefined, service: kind === "service" ? service : undefined, months: kind === "plan" || kind === "service" ? months : 1, amount_paise: amountPaise, title, note, seller_id: seller || undefined } });
     setBusy(false);
     if (!r.ok) { toast(r.data.error || "Could not make the link.", "err"); return; }
     setMade(r.data.request); onMade?.(r.data.request);
@@ -99,6 +109,11 @@ export function PaymentRequestModal({ user, onClose, onMade }: { user: { id: str
             <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} className={inputCls} placeholder={kind === "custom" ? "e.g. Orders · Silai set-up" : kind === "advance" ? "e.g. Advance for Premium" : "e.g. Standard — Diwali offer"} />
           </Field>
           <Field label="Note (optional)"><input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} className={inputCls} placeholder="Anything agreed on the phone" /></Field>
+          {team.length > 0 && (
+            <Field label="Sold by (team member)" hint="Counted as this member's sale in My team.">
+              <select value={seller} onChange={(e) => setSeller(e.target.value)} className={inputCls}><option value="">Whoever signed this user up</option>{team.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
+            </Field>
+          )}
         </div>
       )}
     </Modal>

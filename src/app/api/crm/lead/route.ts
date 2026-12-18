@@ -6,6 +6,7 @@ import { userFromRequest, restAsUser, restAsService } from "@/lib/poster-server"
 import { STAGES, LEAD_COLS, addEvent, leadById, resolveScope, agentsFor, type LeadRow } from "@/lib/crm-server";
 import { askForReview } from "@/lib/customer-send";
 import { createTask, patchTask, TASK_COLS, PRO_COLS, type TaskRow } from "@/lib/crm-pro";
+import { tellVisitFixed } from "@/lib/crm-visit";
 
 const S = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : undefined);
 const cleanPhone = (v: unknown) => { let d = String(v ?? "").replace(/[^0-9]/g, ""); if (d.length === 11 && d.startsWith("0")) d = d.slice(1); if (d.length < 10 || d.length > 15) return ""; return "+" + (d.length === 10 ? "91" + d : d); };
@@ -105,9 +106,11 @@ export async function PATCH(request: Request) {
     const open = (await restAsService<TaskRow[]>(`crm_tasks?lead_id=eq.${lead.id}&done_at=is.null&select=${TASK_COLS}&order=due_at&limit=1`)).data?.[0];
     if (followUp === null) { if (open) await restAsService(`crm_tasks?lead_id=eq.${lead.id}&done_at=is.null`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ done_at: new Date().toISOString(), outcome: "cleared" }) }); await addEvent(me.token, scope.ownerId, lead.id, "followup", "Follow-up cleared"); }
     else if (open) await patchTask(scope, open.id, { due_at: followUp });
-    else await createTask(scope, { lead_id: lead.id, kind: "call", title: "Follow-up", due_at: followUp });
+    else await createTask(scope, lead.status === "visit_fixed" ? { lead_id: lead.id, kind: "visit", title: "Visit", due_at: followUp } : { lead_id: lead.id, kind: "call", title: "Follow-up", due_at: followUp });
     lead.next_follow_up = followUp;
   }
+  // Visit fixed (owner, 18 Dec 2026): the stage, the person or the time just changed → the person holding the lead is told.
+  if (lead.status === "visit_fixed" && (patch.status === "visit_fixed" || "assigned_to" in patch || (followUp !== undefined && followUp !== before.next_follow_up))) void tellVisitFixed(scope.ownerId, lead, me.id);
   // Converted → thank-you with the Google review link (phase 2: review collector).
   if (patch.status === "converted" && lead.phone) void askForReview(scope.ownerId, { name: lead.name, phone: lead.phone }, `lead:${lead.id}`);
   return NextResponse.json({ lead });

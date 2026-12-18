@@ -10,10 +10,10 @@ const sourceIcon = { whatsapp: MessageCircle, form: Send, vcard: FileText, qr: Q
 const statusStyle: Record<string, string> = {
   hot: "bg-lead/15 text-lead", warm: "bg-brand-soft text-brand-ink",
   new: "bg-surface2 text-muted", contacted: "bg-ai/10 text-ai", interested: "bg-brand-soft text-brand-ink",
-  follow_up: "bg-lead/15 text-lead", converted: "bg-good/15 text-good", lost: "bg-surface2 text-faint",
+  follow_up: "bg-lead/15 text-lead", visit_fixed: "bg-ai/10 text-ai", visit_done: "bg-brand-soft text-brand-ink", converted: "bg-good/15 text-good", lost: "bg-surface2 text-faint",
   won: "bg-good/15 text-good", cold: "bg-surface2 text-faint",
 };
-const STATUSES = ["new", "contacted", "interested", "follow_up", "converted", "lost"] as const;
+const STATUSES = ["new", "contacted", "interested", "follow_up", "visit_fixed", "visit_done", "converted", "lost"] as const;
 
 type Lead = {
   id: string; name: string; phone: string; email: string; message: string;

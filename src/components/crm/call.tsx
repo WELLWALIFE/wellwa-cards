@@ -172,7 +172,7 @@ export function CallOutcomeSheet({ pending, onClose, onSaved, dialHint }: { pend
         {outcome && outcome !== "not_interested" && (more || !!stage) && (
           <div>
             <div className="mb-1 text-xs text-muted">{L.moveStage}</div>
-            <div className="flex flex-wrap gap-1.5">{["contacted", "interested", "follow_up", "converted", "lost"].map((s) => <Chip key={s} on={stage === s} onClick={() => setStage(stage === s ? "" : s)} tone={s === "converted" ? "good" : s === "lost" ? "danger" : "brand"}>{STAGE_LABEL[s][L.lang]}</Chip>)}</div>
+            <div className="flex flex-wrap gap-1.5">{["contacted", "interested", "follow_up", "visit_fixed", "visit_done", "converted", "lost"].map((s) => <Chip key={s} on={stage === s} onClick={() => setStage(stage === s ? "" : s)} tone={s === "converted" ? "good" : s === "lost" ? "danger" : "brand"}>{STAGE_LABEL[s][L.lang]}</Chip>)}</div>
           </div>
         )}
         {outcome && outcome !== "connected" && outcome !== "wrong_number" && outcome !== "not_interested" && (more || sendWa) && (

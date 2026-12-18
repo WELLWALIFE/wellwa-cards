@@ -57,6 +57,8 @@ type User = {
   addons?: string[];
   franchiseId?: string | null;
   franchise?: string;
+  /** The sales team member whose link signed this user up (My team, 18 Dec 2026). */
+  soldBy?: string;
   joined: string;
   lastSeen?: string;
   cards: number;
@@ -535,6 +537,7 @@ export default function AdminUsers() {
                       {acct && u.accountKind === "pending" && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">to review</span>}
                       {acct && u.accountKind === "consumer" && <span className="rounded bg-good/10 px-1.5 py-0.5 text-[10px] font-semibold text-good">consumer</span>}
                       {u.franchise && <span className="rounded bg-violet-100 px-1.5 py-0.5 text-[10px] font-semibold text-violet-800">{u.franchise}</span>}
+                      {u.soldBy && <span className="rounded bg-surface2 px-1.5 py-0.5 text-[10px] font-semibold text-muted" title="Sold by this team member">by {u.soldBy}</span>}
                     </div>
                   </td>
                   {!meFr && <td className="px-3 py-3">
