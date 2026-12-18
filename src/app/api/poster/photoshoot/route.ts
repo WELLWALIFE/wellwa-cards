@@ -13,7 +13,8 @@ export const maxDuration = 120;
 /** Owner's price (2026-09-17): 5 credits per photo; the user picks which of the 4 shots to make. A failed shot is refunded. */
 const PER_PHOTO = 5;
 
-type Shot = { key: string; label: string; ratio?: "1:1" | "4:5" | "9:16" | "4:3"; prompt: (p: string, c: string) => string };
+type Ratio = "1:1" | "3:4" | "4:5" | "9:16" | "4:3";
+type Shot = { key: string; label: string; ratio?: Ratio; prompt: (p: string, c: string) => string };
 const NO_TEXT = "ABSOLUTELY NO TEXT, letters, numbers, logos or watermarks anywhere in the image.";
 const PRESETS: Record<string, { label: string; shots: Shot[] }> = {
   lifestyle: { label: "Lifestyle", shots: [
@@ -33,6 +34,13 @@ const PRESETS: Record<string, { label: string; shots: Shot[] }> = {
     { key: "model-m", label: "Man using it", prompt: (p, c) => `Photorealistic photograph of a real Indian man (around 35) using or presenting the EXACT product from the reference image in a real setting relevant to "${c || p}", warm natural light, product clearly visible. ${NO_TEXT}` },
     { key: "family", label: "Family", prompt: (p, c) => `Photorealistic photograph of a happy Indian family with the EXACT product from the reference image in their home, relevant to "${c || p}", bright natural light, product in focus. ${NO_TEXT}` },
     { key: "hands", label: "Hands close-up", prompt: () => `Photorealistic close-up of hands holding or operating the EXACT product from the reference image, soft background, product sharp and true to the reference. ${NO_TEXT}` },
+  ] },
+  // Clothes worn by a model, the 4 views fashion marketplaces ask for (Scalio-style "Marketplace Photo Pack", Dec 2026).
+  fashion: { label: "Clothes on a model", shots: [
+    { key: "wear-front", label: "Front view", prompt: (p, c) => `Photorealistic fashion catalogue photograph: a real Indian model (age and gender that suit "${c || p}") WEARING the EXACT garment from the reference images, full-length straight-on front view, standing naturally, plain light-grey studio background, even soft lighting, the garment fills most of the frame; colour, print, pattern, borders, neckline and fit EXACTLY as in the references. ${NO_TEXT}` },
+    { key: "wear-side", label: "Side view", prompt: (p, c) => `Photorealistic fashion catalogue photograph: a real Indian model WEARING the EXACT garment from the reference images ("${c || p}"), full-length side / three-quarter view showing the fall and fit, plain light-grey studio background, soft even light, garment true to the references. ${NO_TEXT}` },
+    { key: "wear-close", label: "Close-up", prompt: () => `Photorealistic close-up of the EXACT garment from the reference images being worn: fabric texture, print, embroidery or border detail sharp and true, plain studio background. ${NO_TEXT}` },
+    { key: "wear-pose", label: "Styled pose", prompt: (p, c) => `Photorealistic fashion photograph: a real Indian model WEARING the EXACT garment from the reference images ("${c || p}") in a graceful styled pose (hands clasped low or one hand on the waist), full-length, soft warm studio light, plain backdrop, garment exactly as in the references. ${NO_TEXT}` },
   ] },
   social: { label: "Social (Insta / Story)", shots: [
     { key: "flatlay", label: "Flat-lay", ratio: "1:1", prompt: (p, c) => `Photorealistic top-down flat-lay: the EXACT product from the reference image with 2-3 tasteful props relevant to "${c || p}", pastel or textured backdrop, soft light, Instagram aesthetic. ${NO_TEXT}` },
@@ -54,7 +62,7 @@ async function fetchRef(url: string, userId: string): Promise<Buffer | null> {
 }
 
 /** A shot that is right the first time: checked against the product, drawn once more (free to the owner) when flawed; the better one is kept. */
-async function genShot(key: string, prompt: string, refs: { buf: Buffer; view: string }[], ratio: "1:1" | "4:5" | "9:16" | "4:3" = "1:1"): Promise<Buffer | null> {
+async function genShot(key: string, prompt: string, refs: { buf: Buffer; view: string }[], ratio: Ratio = "1:1"): Promise<Buffer | null> {
   let best: { img: Buffer; score: number } | null = null;
   let fix = "";
   for (let n = 0; n < 2; n++) {
@@ -68,7 +76,7 @@ async function genShot(key: string, prompt: string, refs: { buf: Buffer; view: s
   return best?.img ?? null;
 }
 
-async function genShotOnce(key: string, prompt: string, refs: { buf: Buffer; view: string }[], ratio: "1:1" | "4:5" | "9:16" | "4:3" = "1:1"): Promise<Buffer | null> {
+async function genShotOnce(key: string, prompt: string, refs: { buf: Buffer; view: string }[], ratio: Ratio = "1:1"): Promise<Buffer | null> {
   try {
     const r = await fetch(`${GEMINI}/${IMG_MODEL}:generateContent`, {
       method: "POST", headers: { "x-goog-api-key": process.env.GEMINI_API_KEY ?? "", "Content-Type": "application/json" },
@@ -99,7 +107,11 @@ export async function POST(request: Request) {
   const category = String(b.category ?? "").trim().slice(0, 60);
   const allShots = (PRESETS[String(b.preset)] ?? PRESETS.lifestyle).shots;
   const want: string[] = Array.isArray(b.shots) ? b.shots.map(String) : [];
-  const shots = want.length ? allShots.filter((x) => want.includes(x.key)) : allShots;
+  const shots0 = want.length ? allShots.filter((x) => want.includes(x.key)) : allShots;
+  // The marketplace decides the picture size: Myntra and Ajio ask for 3:4 portraits, Amazon, Flipkart and Meesho for squares.
+  const market = String(b.market ?? "");
+  const mRatio: Ratio | null = ["myntra", "ajio"].includes(market) ? "3:4" : ["amazon", "flipkart", "meesho"].includes(market) ? "1:1" : null;
+  const shots = shots0.map((s) => (mRatio && ["marketplace", "fashion"].includes(String(b.preset)) ? { ...s, ratio: mRatio } : s));
   if (!shots.length) return NextResponse.json({ error: "Choose at least one shot." }, { status: 400 });
   const SHOOT_CREDITS = PER_PHOTO * shots.length;
   if (!urls0.length) return NextResponse.json({ error: "Product photo is required." }, { status: 400 });

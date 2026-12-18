@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Home, PlusCircle, Users, Handshake, UserCircle, Globe, CreditCard, Settings, Package, CalendarDays, Share2, LogOut, Languages, Link2, ChevronsUpDown, HelpCircle, Store, Scissors, BarChart3, Megaphone, Zap, BrainCircuit } from "lucide-react";
+import { Home, PlusCircle, Users, Handshake, UserCircle, Globe, CreditCard, Settings, Package, CalendarDays, Share2, LogOut, Languages, Link2, ChevronsUpDown, HelpCircle, Store, Scissors, BarChart3, Megaphone, Zap, BrainCircuit, Images } from "lucide-react";
 import { useAccountKind, showsPartnerUi } from "@/lib/use-account-kind";
 import { useT, LangToggle } from "@/lib/poster-i18n";
 import { usePlan } from "@/lib/plan";
@@ -75,6 +75,7 @@ export function PosterNav() {
     { href: "/poster/numbers", label: hi ? "मेरे नंबर" : "My numbers", icon: BarChart3 },
     { href: "/poster/products", label: hi ? "Products" : "Products", icon: Package },
     { href: "/poster/calendar", label: hi ? "Posters" : "Posters", icon: CalendarDays },
+    { href: "/poster/library", label: hi ? "मेरा सारा काम" : "All my work", icon: Images },
     { href: "/poster/social", label: hi ? "Social और Google" : "Social & Google", icon: Megaphone },
     { href: "/poster/automations", label: "Automations", icon: Zap },
     { href: "/poster/manager", label: "AI Manager", icon: BrainCircuit },

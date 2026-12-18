@@ -15,6 +15,7 @@ import { useT } from "@/lib/poster-i18n";
 import { VOICE_OPTIONS } from "@/lib/media/voices";
 import { adCredits, AD_LENGTHS, REALISTIC_MAX_LENGTH } from "@/lib/media/ad-pricing";
 import { AddCredits } from "@/components/poster/add-credits";
+import { confirmSpend } from "@/components/poster/confirm-spend";
 import { Guide } from "@/components/poster/guide";
 import { goBack } from "@/lib/nav-back";
 import { VideoSteps } from "@/components/poster/video-steps";
@@ -278,7 +279,7 @@ function VideoTabInner() {
   async function generate() {
     if (!plan || busy || submitted) return;
     const free = storyboardFree && f.tier === "realistic" && !!productId;
-    if (!window.confirm(free ? (hi ? "आपका storyboard बनाएँ? यह free है — credits तभी लगेंगे जब आप Animate दबाएँगे।" : "Make your storyboard? It is free. Credits are used only when you tap Animate.") : (hi ? `यह video बनाएँ? ${f.length} सेकंड · ${total} credits।` : `Make this video? ${f.length} seconds · ${total} credits.`))) return;
+    if (free ? !window.confirm(hi ? "आपका storyboard बनाएँ? यह free है — credits तभी लगेंगे जब आप Animate दबाएँगे।" : "Make your storyboard? It is free. Credits are used only when you tap Animate.") : !(await confirmSpend({ cost: total, have: credits, hi, what: hi ? `यह video बनाएँ? ${f.length} सेकंड` : `Make this video? ${f.length} seconds` }))) return;
     setBusy(true); setGenErr(""); setNeedCredits(null);
     if (!idem.current) newIdem();
     try {

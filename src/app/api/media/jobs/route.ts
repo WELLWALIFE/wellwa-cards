@@ -200,3 +200,20 @@ export async function POST(request: Request) {
   }
   return NextResponse.json({ ok: true, id, cost });
 }
+
+// PATCH { id, feedback } — "How was it?" under a finished video (Dec 2026, learned from Scalio): Loved / OK / Slow / Poor
+// quality. One answer per video, the owner's own videos only; the admin reads it to see where quality is weak.
+const FEEDBACK = new Set(["loved", "ok", "slow", "quality"]);
+export async function PATCH(request: Request) {
+  if (!sameOrigin(request)) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  const session = await requireUser();
+  if (!session) return NextResponse.json({ error: "sign in required" }, { status: 401 });
+  const admin = getAdminSupabase();
+  if (!admin) return NextResponse.json({ error: "service unavailable" }, { status: 503 });
+  const b = (await request.json().catch(() => ({}))) as { id?: string; feedback?: string };
+  if (!b.id || !FEEDBACK.has(b.feedback ?? "")) return NextResponse.json({ error: "bad request" }, { status: 400 });
+  const { error, count } = await admin.from("media_jobs").update({ feedback: b.feedback, feedback_at: new Date().toISOString() }, { count: "exact" })
+    .eq("id", b.id).eq("owner_id", session.user.id).eq("status", "done");
+  if (error) return NextResponse.json({ error: "could not save" }, { status: 500 });
+  return NextResponse.json({ ok: (count ?? 0) > 0 });
+}

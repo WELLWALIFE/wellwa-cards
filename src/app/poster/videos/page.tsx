@@ -9,6 +9,7 @@ import { ChevronLeft, ChevronRight, Camera, Clapperboard, Coins, SlidersHorizont
 import { useT } from "@/lib/poster-i18n";
 import { goBack } from "@/lib/nav-back";
 import { adCredits, proCredits } from "@/lib/media/ad-pricing";
+import { VideoGuide } from "@/components/poster/video-guide";
 
 export default function VideoDoor() {
   const router = useRouter();
@@ -26,6 +27,7 @@ export default function VideoDoor() {
       </div>
       <p className="text-sm text-muted">{hi ? "एक tap में video। शब्द, आवाज़, music — सब हम लगा देंगे। बनने के बाद 🚀 Boost से Facebook / Instagram पर चला सकते हैं।" : "A video in one tap. We write the words and add the voice and music. Once made, 🚀 Boost runs it on Facebook / Instagram."}</p>
 
+      <VideoGuide hi={hi} />
       <Link href="/poster/reel" className="block rounded-2xl border-2 border-brand bg-brand-soft p-4">
         <div className="flex items-center gap-3">
           <span className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-white text-brand"><Camera className="h-7 w-7" /></span>

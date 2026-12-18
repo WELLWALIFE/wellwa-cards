@@ -3,6 +3,7 @@
 // to unlock): the month plan's next posts, written for THIS business, free to see and change. No plan yet → one card that makes it.
 // And FreePosterPreview: a free account sees a "take a plan" box (no poster is drawn for it since 17 Dec 2026), not a
 // "posters are part of Standard" note.
+import { reelCredits } from "@/lib/media/ad-pricing";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CalendarDays, ChevronRight, LoaderCircle, Sparkles, Lock } from "lucide-react";
@@ -60,22 +61,23 @@ export function NextPosts({ profileId, name, hi }: { profileId?: string; name?: 
         <p className="flex items-center gap-1.5 text-base font-bold"><Sparkles className="h-4 w-4 text-brand" /> {hi ? "आपके अगले posts" : "Your next posts"}</p>
         <Link href="/poster/calendar" className="inline-flex items-center gap-0.5 text-xs font-semibold text-brand-ink">{hi ? "पूरा महीना" : "Whole month"} <ChevronRight className="h-3.5 w-3.5" /></Link>
       </div>
-      <p className="px-4 text-[11px] text-muted">{hi ? "आपके business के लिए लिखे — कोई भी बदलें" : "Written for your business — change any of them"}</p>
+      <p className="px-4 text-[11px] text-muted">{hi ? "आपके business के लिए लिखे — कोई भी बदलें, या 🎬 से उसी idea की reel बनाएँ" : "Written for your business — change any, or tap 🎬 for a reel of that idea"}</p>
       <ul className="mt-2 divide-y divide-border">
         {rows.map((e) => {
           const k = KIND_TEXT[(e.kind in KIND_TEXT ? e.kind : "auto") as DayKind];
           const line = e.brief?.hook || e.overrides?.title || (hi ? k.hi : k.en);
           return (
-            <li key={e.for_date}>
-              <Link href="/poster/calendar" className="flex items-center gap-3 px-4 py-2.5">
+            <li key={e.for_date} className="flex items-center">
+              <Link href="/poster/calendar" className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-4 pr-2">
                 <span className="w-16 shrink-0 text-xs font-semibold text-muted">{dayLabel(e.for_date, hi)}</span>
                 {pics[e.for_date]
                   // eslint-disable-next-line @next/next/no-img-element -- the owner's own poster
                   ? <img src={pics[e.for_date]} alt="" loading="lazy" className="h-14 w-11 shrink-0 rounded-lg object-cover object-top shadow-sm" />
                   : <span className="grid h-14 w-11 shrink-0 place-items-center rounded-lg bg-surface2 text-lg" aria-hidden="true">{k.icon}</span>}
                 <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{line}</span><span className="block text-[11px] text-muted">{hi ? k.hi : k.en}</span></span>
-                <ChevronRight className="h-4 w-4 shrink-0 text-faint" />
               </Link>
+              {/* One tap: this idea as a reel, filled in (Scalio-style "ideas for you", Dec 2026). Visual reel = no presenter, cheapest. */}
+              <Link href={`/poster/reel?date=${e.for_date}`} className="mr-3 shrink-0 rounded-lg border border-ai/40 bg-ai-soft/40 px-2 py-1 text-center text-ai"><span className="block text-[11px] font-bold">🎬 Reel</span><span className="block text-[9px]">{reelCredits(15)} credits</span></Link>
             </li>
           );
         })}

@@ -13,6 +13,8 @@ import { LoaderCircle, ChevronLeft, Download, Share2, Clapperboard, Trash2, Chec
 import { api, isLoggedIn, shareFile, downloadPoster, uploadImage, LANGS, currentProfileId } from "@/lib/poster-client";
 import { compressToFile } from "@/lib/image-utils";
 import { AddCredits } from "@/components/poster/add-credits";
+import { confirmSpend } from "@/components/poster/confirm-spend";
+import { VideoFeedback } from "@/components/poster/video-feedback";
 import { goBack } from "@/lib/nav-back";
 import { useT } from "@/lib/poster-i18n";
 import { REEL_KINDS as KINDS, type ReelKind } from "@/lib/reel-kinds";
@@ -154,6 +156,9 @@ export default function Reel() {
       const hit = want ? ideas.find((x) => x.date === want) : null;
       if (hit) applyDay(hit, pr?.data.products ?? []);
     }
+    // From the video door's "AI asks" helper (Dec 2026): ?kind=offer for an ad, ?presenter=1 when a speaking person was asked for.
+    const qk = q.get("kind"); if (qk && KINDS.some((x) => x.k === qk)) setKind(qk as ReelKind);
+    if (q.get("presenter") === "1") setPickFace(true);
     setDraftReady(true);
     setReady(true);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once on open; openEdit only sets state
@@ -207,6 +212,7 @@ export default function Reel() {
   /** Step 2 → 3: the reel is queued. */
   async function make() {
     if (!plan) return;
+    if (!(await confirmSpend({ cost, maxCost: nAuto ? cost + nAuto : undefined, have: credits, hi, what: hi ? "Reel बनाना शुरू करें?" : "Start making the reel?" }))) return;
     setErr(""); setNeedCredits(null); setBusy("create");
     try {
       const r = await post({ action: "create", ...form(), title: plan.title, scenes: plan.scenes, cta: plan.cta, caption: plan.caption, presenter: nTalk ? { photo: presenter!.photo, name: presenter!.name } : undefined });
@@ -365,6 +371,7 @@ export default function Reel() {
           <button type="button" onClick={() => share(j)} disabled={acting === j.id} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#25D366] px-3 py-3 text-sm font-bold text-white"><Share2 className="h-4 w-4" /> WhatsApp / Share</button>
           <button type="button" onClick={() => download(j)} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-3 text-sm font-semibold"><Download className="h-4 w-4" /> Download</button>
         </div>
+        <VideoFeedback jobId={j.id} hi={hi} />
         {/* Make → run (owner, 27 Oct 2026): this video straight into Ads Boost, already chosen. */}
         <Link href={`/poster/ads?job=${j.id}`} className="flex items-center justify-center gap-2 rounded-xl border border-ai/30 bg-ai-soft/40 px-3 py-2.5 text-sm font-semibold text-ai">🚀 {hi ? "Boost करें — Facebook / Instagram पर ज़्यादा लोगों तक" : "Boost — show it to more people on Facebook / Instagram"}</Link>
         {j.input?.caption && <div className="rounded-lg bg-surface2 p-2">

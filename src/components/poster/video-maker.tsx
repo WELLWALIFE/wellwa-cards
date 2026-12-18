@@ -17,6 +17,7 @@ import Link from "next/link";
 import { LoaderCircle, ChevronLeft, Download, Share2, Clapperboard, Trash2, Check, Copy, ChevronDown, Pencil, RotateCw, Plus, ArrowRight, Play, Pause, Coins, SlidersHorizontal } from "lucide-react";
 import { api, isLoggedIn, shareFile, downloadPoster, LANGS } from "@/lib/poster-client";
 import { AddCredits } from "@/components/poster/add-credits";
+import { confirmSpend } from "@/components/poster/confirm-spend";
 import { goBack } from "@/lib/nav-back";
 import { useT } from "@/lib/poster-i18n";
 import { adCredits, proCredits } from "@/lib/media/ad-pricing";
@@ -172,7 +173,7 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
   /** Step 2 → 3: charged once, then queued. */
   async function make() {
     if (!plan) return;
-    if (!window.confirm(hi ? `ये video बनाएँ? ${length} सेकंड · ${cost} credits।` : `Make this video? ${length} seconds · ${cost} credits.`)) return;
+    if (!(await confirmSpend({ cost, have: credits, hi, what: hi ? `ये video बनाएँ? ${length} सेकंड` : `Make this video? ${length} seconds` }))) return;
     if (!idem.current) { try { idem.current = crypto.randomUUID(); } catch { idem.current = `${Date.now()}-${Math.random().toString(36).slice(2)}`; } }
     setErr(""); setNeedCredits(null); setBusy("create");
     try {

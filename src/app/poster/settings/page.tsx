@@ -247,6 +247,7 @@ export default function SettingsPage() {
         <Link href="/poster/products" className="block rounded-xl border border-border p-3">📦 {t.productsTitle} <span className="block text-[11px] text-muted">{en ? "Products shown on your daily posters" : "जो product रोज़ के poster पर आएँगे"}</span></Link>
         <Link href="/poster/social" className="block rounded-xl border border-border p-3">📣 {en ? "Social media & Google" : "Social media और Google"} <span className="block text-[11px] text-muted">{en ? "Facebook, Instagram, WhatsApp Status, Google, Reviews — each with what runs, recent posts and tools" : "Facebook, Instagram, WhatsApp Status, Google, Reviews — हर एक में क्या चल रहा है, हाल के posts और tools"}</span></Link>
         <Link href="/poster/setup" className="block rounded-xl border border-border p-3">✅ {en ? "Setup checklist" : "Setup की list"} <span className="block text-[11px] text-muted">{en ? "See what is still left to do" : "देखें अभी क्या-क्या करना बाकी है"}</span></Link>
+        <Link href="/poster/library" className="block rounded-xl border border-border p-3">🗂️ {lang === "en" ? "All my work — posters, photos, videos" : "मेरा सारा काम — posters, photos, videos"}</Link>
         <Link href="/poster/history" className="block rounded-xl border border-border p-3">🖼️ {t.oldPosters}</Link>
       </section>
 

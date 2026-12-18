@@ -20,6 +20,7 @@ import { CardRenewBanner } from "@/components/poster/card-renew-banner";
 import { HomeHeader, HomeActions, TodayWork, QuickGrid } from "@/components/poster/home-parts";
 import { FinishBar } from "@/components/poster/site-finish";
 import { NeedsAttention } from "@/components/poster/automations";
+import { HomeNudges } from "@/components/poster/home-nudges";
 
 import { useT } from "@/lib/poster-i18n";
 import type { DayOverrides, PosterWords } from "@/components/poster/poster-editor";
@@ -243,6 +244,7 @@ export default function TodayPage() {
       {/* Four big doors with the day's real numbers (home redesign, 1 Dec 2026). The poster door scrolls to the poster below / beside. */}
       <HomeActions hi={hi} posterUrl={day === "today" ? today?.poster?.url : undefined} onPoster={() => document.getElementById("home-poster")?.scrollIntoView({ behavior: "smooth", block: "start" })} />
       <NeedsAttention hi={hi} />
+      <HomeNudges hi={hi} logo={profile ? profile.logo_url : undefined} />
       <TodayWork hi={hi} />
       <FinishBar hi={hi} />
       {/* A partner's team, one dark line (opens Business). */}

@@ -8,6 +8,8 @@ import { ChevronLeft, Clapperboard, Download, ImagePlus, LoaderCircle, Mic, Penc
 import { api, isLoggedIn, uploadImage, shareFile, downloadPoster, LANGS, uploadAudio } from "@/lib/poster-client";
 import { compressToFile } from "@/lib/image-utils";
 import { AddCredits } from "@/components/poster/add-credits";
+import { confirmSpend } from "@/components/poster/confirm-spend";
+import { VideoFeedback } from "@/components/poster/video-feedback";
 import { goBack } from "@/lib/nav-back";
 import { VideoSteps, CostLine } from "@/components/poster/video-steps";
 import { EXPLAINER_MAX_MIN, explainerCredits, explainerMinutes } from "@/lib/media/ad-pricing";
@@ -137,6 +139,7 @@ export default function LongVideo() {
       setTimeout(() => textErrRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }), 30);
       return;
     }
+    if (!(await confirmSpend({ cost, have: credits, what: "Start making the video?" }))) return;
     setBusy("make"); setMakeErr(""); setTextErr(""); setNeedCredits(null);
     try {
       const r = await fetch("/api/media/explainer", {
@@ -334,6 +337,7 @@ export default function LongVideo() {
               {j.status === "done" && j.output_url && (
                 <div className="space-y-2">
                   <video src={j.output_url} controls playsInline preload={jobIdx === 0 ? "auto" : "metadata"} className="w-full rounded-lg bg-black" />
+                  {jobIdx === 0 && <VideoFeedback jobId={j.id} hi={false} />}
                   <div className="grid grid-cols-3 gap-2">
                     <button type="button" onClick={async () => { clearRow(j.id); setRow(j.id, "Opening share…", true); const r = await shareFile(j.output_url!, j.input?.title || "My video", "long-video.mp4", "video/mp4"); if (r === "shared") setRow(j.id, "Shared — pick WhatsApp in the sheet that opened.", true); else if (r === "downloaded") setRow(j.id, "Saved to your Downloads folder.", true); else setRow(j.id, "Not shared. Tap Share to try again, or tap Save.", true); }} className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#25D366] py-2.5 text-sm font-semibold text-white"><Share2 className="h-4 w-4" /> Share</button>
                     <button type="button" onClick={async () => { clearRow(j.id); setRow(j.id, "Downloading — check your Downloads folder…", true); const ok = await downloadPoster(j.output_url!, "long-video.mp4"); if (ok) setRow(j.id, "Saved — check your Downloads folder.", true); else setRow(j.id, "Could not save — try again."); }} className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-border py-2.5 text-sm font-semibold"><Download className="h-4 w-4" /> Save</button>
