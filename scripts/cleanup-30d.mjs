@@ -49,8 +49,11 @@ async function listAll(prefix = "", acc = []) {
   return acc;
 }
 if (SUPA && KEY) {
-  const all = await listAll();
-  const old = all.filter((o) => o.at && o.at < cutoff);
+  // ONLY generated videos / audio / temp files under ai-media/. Until 18 Dec 2026 this deleted EVERY object older
+  // than 30 days — card logos, website photos, products — which broke live sites. Never widen this without the owner.
+  const GENERATED = (k) => k.startsWith("ai-media/") && (/\.(mp4|webm|mov|m4a|mp3|wav|aac)$/i.test(k) || /\/(tmp-|jobs\/|scenes\/)/.test(k));
+  const all = await listAll("ai-media");
+  const old = all.filter((o) => o.at && o.at < cutoff && GENERATED(o.key));
   const size = old.reduce((a, o) => a + o.size, 0);
   console.log(`[cleanup] media objects older than ${DAYS}d: ${old.length} of ${all.length}, ${fmt(size)}${APPLY ? " — deleting" : ""}`);
   if (APPLY) {
