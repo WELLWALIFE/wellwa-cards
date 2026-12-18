@@ -41,25 +41,29 @@ for (const k of keys) {
 }
 console.log(`[restore] missing in storage: ${missing.length}`);
 
-const WIDTHS = [3840, 2048, 1920, 1200, 1080, 828, 750, 640, 384, 256, 128, 96, 64, 48];
-const QS = [75, 80, 90, 70, 60, 100, 85, 50];
+// Next's default sizes, biggest first; browsers ask with webp in Accept and q=75 (no quality= anywhere in src).
+const WIDTHS = [3840, 2048, 1920, 1200, 1080, 828, 750, 640, 384, 256, 128, 96, 64, 48, 32, 16];
 async function fromCache(k) {
   const url = encodeURIComponent(PUB + k);
-  for (const w of WIDTHS) for (const q of QS) {
-    for (const accept of ["image/avif,image/webp,*/*", "image/webp,*/*", "*/*"]) {
-      const r = await fetch(`${LOCAL}/_next/image?url=${url}&w=${w}&q=${q}`, { headers: { Accept: accept } }).catch(() => null);
-      if (r && r.ok) return { buf: Buffer.from(await r.arrayBuffer()), w, q };
-    }
+  for (const w of WIDTHS) {
+    const r = await fetch(`${LOCAL}/_next/image?url=${url}&w=${w}&q=75`, { headers: { Accept: "image/avif,image/webp,image/apng,*/*" }, signal: AbortSignal.timeout(15000) }).catch(() => null);
+    if (r && r.ok) return { buf: Buffer.from(await r.arrayBuffer()), w, q: 75 };
   }
   return null;
 }
 
 const BACK = path.join(APP, "restore-backup");
-let ok = 0, none = 0;
+let ok = 0, none = 0, done = 0;
 const lost = [];
-for (const k of missing) {
+const queue = [...missing];
+async function worker() { for (let k = queue.shift(); k; k = queue.shift()) { await one(k); if (++done % 25 === 0) console.log(`[restore] ${done}/${missing.length} checked, ${ok} ok`); } }
+await Promise.all(Array.from({ length: 8 }, worker));
+console.log(`[restore] ${APPLY ? "restored" : "recoverable"}: ${ok}, not in cache: ${none}`);
+if (lost.length) console.log(`[restore] not recoverable:\n${lost.join("\n")}`);
+
+async function one(k) {
   const got = await fromCache(k);
-  if (!got) { none++; lost.push(k); continue; }
+  if (!got) { none++; lost.push(k); return; }
   const ext = path.extname(k).toLowerCase();
   const img = sharp(got.buf);
   const out = ext === ".png" ? await img.png().toBuffer() : ext === ".webp" ? await img.webp({ quality: 90 }).toBuffer() : await img.jpeg({ quality: 90 }).toBuffer();
@@ -68,9 +72,7 @@ for (const k of missing) {
   if (APPLY) {
     const f = path.join(BACK, k); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, out);
     const up = await fetch(`${SUPA}/storage/v1/object/media/${k}`, { method: "POST", headers: { ...H, "Content-Type": type, "x-upsert": "false", "Cache-Control": "max-age=3600" }, body: out });
-    if (!up.ok) { console.log(`[restore]   upload failed ${up.status} ${await up.text().catch(() => "")}`); continue; }
+    if (!up.ok) { console.log(`[restore]   upload failed ${up.status} ${await up.text().catch(() => "")}`); return; }
   }
   ok++;
 }
-console.log(`[restore] ${APPLY ? "restored" : "recoverable"}: ${ok}, not in cache: ${none}`);
-if (lost.length) console.log(`[restore] not recoverable:\n${lost.join("\n")}`);
