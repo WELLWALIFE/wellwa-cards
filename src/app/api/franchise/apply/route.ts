@@ -17,7 +17,7 @@ export async function POST(request: Request) {
   if (rateLimited(clientKey(request, "franchise-apply"), 4, 10 * 60_000)) return Response.json({ ok: false, error: "Please try again in a few minutes." }, { status: 429 });
   let b: Record<string, unknown>;
   try { b = await request.json(); } catch { return Response.json({ ok: false, error: "Invalid request." }, { status: 400 }); }
-  if (b.website) return Response.json({ ok: true });            // honeypot
+  if (b.hp_note) return Response.json({ ok: true });            // honeypot (was "website", which Chrome autofill could fill)
   const name = clean(b.name, 80);
   const phone = cleanPhone(b.phone);
   const city = clean(b.city, 60);

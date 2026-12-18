@@ -1,12 +1,16 @@
 "use client";
 // The "Become a franchise" application (shubhora.com/franchise). Little is asked: who, where, what they do today. Saved by
 // /api/franchise/apply; the Shubhora team calls back. If saving fails the person can finish on WhatsApp with the same details.
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { ArrowRight, CheckCircle2, Eye, EyeOff, Loader2, MessageCircle } from "lucide-react";
 import { waLink } from "@/lib/site-brand";
 import { PASSWORD_MIN } from "@/lib/franchise-apply";
 
-const STATES = ["Andhra Pradesh", "Assam", "Bihar", "Chhattisgarh", "Delhi", "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh", "Maharashtra", "Odisha", "Punjab", "Rajasthan", "Tamil Nadu", "Telangana", "Uttar Pradesh", "Uttarakhand", "West Bengal", "Other"];
+// All 28 states and 8 union territories (owner, 18 Dec 2026: Jammu was missing — the list had 22 states).
+const STATES = ["Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jharkhand",
+  "Karnataka", "Kerala", "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya", "Mizoram", "Nagaland", "Odisha", "Punjab", "Rajasthan", "Sikkim",
+  "Tamil Nadu", "Telangana", "Tripura", "Uttar Pradesh", "Uttarakhand", "West Bengal",
+  "Andaman and Nicobar Islands", "Chandigarh", "Dadra and Nagar Haveli and Daman and Diu", "Delhi", "Jammu and Kashmir", "Ladakh", "Lakshadweep", "Puducherry"];
 
 export function FranchiseApplyForm() {
   const [state, setState] = useState<"idle" | "sending" | "sent" | "again">("idle");
@@ -15,10 +19,13 @@ export function FranchiseApplyForm() {
   const [show, setShow] = useState(false);
   const [hasAccount, setHasAccount] = useState(false);
 
-  async function submit(formData: FormData) {
+  // onSubmit, not <form action>: a form action empties every field when it ends, so one wrong password wiped the whole form and the
+  // person saw a blank form — "the form does not submit" (owner, 18 Dec 2026). Now the fields stay and the error shows above the button.
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const formData = new FormData(e.currentTarget);
     setError(""); setState("sending");
     const data = Object.fromEntries(formData.entries()) as Record<string, string>;
-    if ((data.password ?? "").length < PASSWORD_MIN) { setError(`Choose a panel password of at least ${PASSWORD_MIN} characters.`); setState("idle"); return; }
     if (data.password !== data.password2) { setError("The two passwords do not match."); setState("idle"); return; }
     try {
       const r = await fetch("/api/franchise/apply", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(data) });
@@ -43,7 +50,7 @@ export function FranchiseApplyForm() {
     );
   }
   return (
-    <form id="apply" action={submit} className="rounded-2xl border border-border bg-surface p-6 md:p-8 space-y-4 shadow-card scroll-mt-24">
+    <form id="apply" onSubmit={(e) => void submit(e)} className="rounded-2xl border border-border bg-surface p-6 md:p-8 space-y-4 shadow-card scroll-mt-24">
       <div>
         <h3 className="text-xl font-semibold">Apply for a franchise</h3>
         <p className="mt-1 text-sm text-muted">Two minutes. No fee to apply. We call you back.</p>
@@ -70,12 +77,12 @@ export function FranchiseApplyForm() {
           <label className="block"><span className="text-sm font-medium mb-1.5 block">Confirm password</span><input name="password2" type={show ? "text" : "password"} minLength={PASSWORD_MIN} maxLength={72} autoComplete="new-password" placeholder="Type it again" className="ct-input" /></label>
         </div>
       </div>
-      <input name="website" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden="true" />
+      <input name="hp_note" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden="true" />
+      {error && <p role="alert" className="rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-sm text-center font-medium text-red-700">{error}</p>}
       <button disabled={state === "sending"} className="w-full inline-flex items-center justify-center gap-2 rounded-xl grad-brand px-4 py-3 text-sm font-semibold text-white hover:opacity-95 disabled:opacity-60">
         {state === "sending" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}Send application <ArrowRight className="h-4 w-4" />
       </button>
       <p className="text-xs text-faint text-center">By applying you agree to be contacted by Shubhora about the franchise. Your details are not shared with anyone else.</p>
-      {error && <p role="alert" className="text-sm text-center text-red-600">{error}</p>}
       {error && wa && <a href={wa} target="_blank" rel="noopener noreferrer" className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#25D366] px-4 py-3 text-sm font-semibold text-white"><MessageCircle className="h-4 w-4" /> Send on WhatsApp instead</a>}
       <style>{`.ct-input{width:100%;background:var(--surface);border:1px solid var(--border);border-radius:.7rem;padding:.72rem .85rem;font-size:.875rem;outline:none;color:var(--ink)}.ct-input:focus{border-color:var(--brand)}`}</style>
     </form>
