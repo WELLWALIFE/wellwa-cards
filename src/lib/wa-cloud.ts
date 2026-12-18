@@ -4,6 +4,7 @@
 // the webhook route and the CRM send route are thin wrappers.
 import { restAsService } from "@/lib/poster-server";
 import { AI_STOP_TAG } from "@/lib/crm-pro";
+import { isStopText } from "@/lib/crm-followup";
 import { isBlocked } from "@/lib/crm-block";
 import { aiReply, splitAlert, splitOrder, orderSummary, orderPaise, sellerSiteUrl, completeFileSets, ensureDemoLink, demoLink, getBrandTraining, type ChatMsg } from "@/lib/wa-ai";
 import { istInstant } from "@/lib/bookings";
@@ -288,7 +289,6 @@ async function deskCloud(c: DeskCtx, text: string, flow: Flow | null): Promise<D
 type WaMsg = { id: string; from: string; timestamp?: string; type: string; text?: { body: string }; image?: { caption?: string }; video?: { caption?: string }; document?: { caption?: string; filename?: string }; interactive?: { button_reply?: { title: string }; list_reply?: { title: string } }; button?: { text: string }; location?: { name?: string; address?: string }; contacts?: unknown[]; audio?: unknown; sticker?: unknown; reaction?: unknown };
 type WaValue = { metadata?: { phone_number_id?: string }; contacts?: { wa_id: string; profile?: { name?: string } }[]; messages?: WaMsg[]; statuses?: { id: string; status: string; recipient_id?: string; errors?: { code: number; title?: string }[] }[] };
 const seen = new Map<string, number>(); // message id → ts (webhook retries)
-const STOP_RE = /^\s*(stop|unsubscribe|band karo|band kar do|no more|don't message|dont message)\s*[.!]*\s*$/i;
 
 function textOf(m: WaMsg): { kind: string; text: string } {
   switch (m.type) {
@@ -327,10 +327,15 @@ export async function handleCloudValue(acc: CloudAccount, v: WaValue): Promise<v
     // A personal number the owner removed from the CRM for good: not saved, never answered (lib/crm-block.ts).
     if (await isBlocked(acc.owner_id, phone).catch(() => false)) continue;
     const leadId = await logCloud({ ownerId: acc.owner_id, cardId: card?.id ?? null, phone, name, waId: m.id, direction: "in", sender: "customer", kind, text: text || (kind === "text" ? "" : `[${kind}]`), sentAt });
+    // STOP is honoured even when the account is switched off here (nothing automatic may go to them from anywhere).
+    const stop = isStopText(text);
+    if (stop && leadId) await restAsService(`leads?id=eq.${leadId}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ opted_out: true }) });
+    // Auto follow-up (lib/crm-followup-server.ts): STOP ends it, a reply stops it (call-back task), a first message may start it.
+    // Loaded lazily: that module imports this one.
+    if (leadId) void import("@/lib/crm-followup-server").then((f) => f.onFollowupInbound(acc.owner_id, leadId, text)).catch(() => null);
     if (!acc.enabled) continue;
     markRead(acc, m.id);
-    if (STOP_RE.test(text)) {
-      if (leadId) await restAsService(`leads?id=eq.${leadId}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ opted_out: true }) });
+    if (stop) {
       await reply(acc, card, phone, "ठीक है 🙏 अब आपको हमारी तरफ़ से promotional message नहीं आएँगे। कभी भी ज़रूरत हो तो यहीं लिख दें।");
       continue;
     }

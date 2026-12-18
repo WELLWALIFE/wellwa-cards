@@ -8,6 +8,7 @@ import { Templates, TeamSheet, ImportSheet, FlowSheet, IntegrationsSheet, Analyt
 import { useShell, inputCls, Chip, type Prefs, type CrmField } from "@/components/crm/shared";
 import { DuplicatesSheet, ContactsImport, Leaderboard } from "@/components/crm/sales";
 import { LeadSourcesSheet } from "@/components/crm/lead-sources";
+import { FollowupCard } from "@/components/crm/followup";
 
 export function SettingsSection({ onChanged }: { onChanged: () => void }) {
   const { L, ws, ctx, as } = useShell();
@@ -19,7 +20,7 @@ export function SettingsSection({ onChanged }: { onChanged: () => void }) {
   const setField = (i: number, patch: Partial<CrmField>) => { setOk(false); setP({ ...p, fields: fieldList.map((f, j) => (j === i ? { ...f, ...patch } : f)) }); };
   async function save() {
     setBusy(true); setOk(false); setErr("");
-    const r = await api<{ prefs: Prefs; error?: string }>("/api/crm/automations", { method: "PUT", json: { ...p, sales_target_k: undefined, segments: undefined, fields: (p.fields ?? []).map((f) => ({ ...f, options: f.type === "choice" ? (f.options ?? []).map((o) => o.trim()).filter(Boolean) : undefined })) } });   // the target is set on Reports, saved filters on Customers
+    const r = await api<{ prefs: Prefs; error?: string }>("/api/crm/automations", { method: "PUT", json: { ...p, sales_target_k: undefined, segments: undefined, followup: undefined, fields: (p.fields ?? []).map((f) => ({ ...f, options: f.type === "choice" ? (f.options ?? []).map((o) => o.trim()).filter(Boolean) : undefined })) } });   // the target is set on Reports, saved filters on Customers, auto follow-up on its own card
     setBusy(false); if (!r.ok) { setErr(r.data.error || L.failed); return; } setP(r.data.prefs); setOk(true); onChanged();
   }
   async function exportCsv() {
@@ -64,6 +65,7 @@ export function SettingsSection({ onChanged }: { onChanged: () => void }) {
           <a href="/poster/automations" className="block text-[11px] font-semibold text-brand-ink">{L.hi ? "बिक्री के बाद review माँगना, त्योहार की शुभकामनाएँ और सबको offer भेजना: Automations →" : "Review ask after a sale, festival wishes and sending an offer to everyone: Automations →"}</a>
         </section>
       )}
+      {owner && !as && <FollowupCard onChanged={onChanged} />}
       {owner && !as && (
         <section className="space-y-2 rounded-2xl border border-border bg-surface p-3 text-sm">
           <h3 className="font-bold text-ink">🧩 {L.hi ? "आपके अपने field" : "Your own fields"}</h3>

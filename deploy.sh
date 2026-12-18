@@ -123,6 +123,9 @@ $SSH "$SERVER" "test -f /etc/cron.d/shubhora-indexnow || printf '%s\n' 'PATH=/us
 $SSH "$SERVER" "test -f /etc/cron.d/shubhora-ai-manager || printf '%s\n' 'PATH=/usr/local/bin:/usr/bin:/bin' '*/15 * * * * root bash $APP/scripts/ai-manager.sh >> /var/log/shubhora-ai-manager.log 2>&1' > /etc/cron.d/shubhora-ai-manager && chmod 644 /etc/cron.d/shubhora-ai-manager"
 # CRM Pro automations (docs/crm-pro.md): 09:00 IST birthday wishes + "going cold" nudge, 20:00 IST daily summary. Written once.
 $SSH "$SERVER" "test -f /etc/cron.d/shubhora-crm-daily || printf '%s\n' 'PATH=/usr/local/bin:/usr/bin:/bin' '30 3 * * * root bash $APP/scripts/crm-daily.sh morning >> /var/log/shubhora-crm-daily.log 2>&1' '30 14 * * * root bash $APP/scripts/crm-daily.sh evening >> /var/log/shubhora-crm-daily.log 2>&1' > /etc/cron.d/shubhora-crm-daily && chmod 644 /etc/cron.d/shubhora-crm-daily"
+# CRM automatic follow-up (lib/crm-followup-server.ts): every 15 minutes (at :07/:22/:37/:52, off the other quarter-hour jobs);
+# sends only 10:00-19:00 IST and only for owners who switched it on. One cron file, written once.
+$SSH "$SERVER" "test -f /etc/cron.d/shubhora-crm-followup || printf '%s\n' 'PATH=/usr/local/bin:/usr/bin:/bin' '7,22,37,52 * * * * root bash $APP/scripts/crm-followup.sh >> /var/log/shubhora-crm-followup.log 2>&1' > /etc/cron.d/shubhora-crm-followup && chmod 644 /etc/cron.d/shubhora-crm-followup"
 # Festival wishes to every owner's customers, 9:00 IST daily (sends only on a festival day). One cron file, written once.
 $SSH "$SERVER" "test -f /etc/cron.d/shubhora-festival-wishes || printf '%s\n' 'PATH=/usr/local/bin:/usr/bin:/bin' '30 3 * * * root bash $APP/scripts/festival-wishes.sh >> /var/log/shubhora-festival-wishes.log 2>&1' > /etc/cron.d/shubhora-festival-wishes"
 # CRM → Lead sources: new IndiaMART enquiries every 15 minutes for the owners who saved a key. One cron file, written once.

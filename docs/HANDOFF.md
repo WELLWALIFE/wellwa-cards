@@ -16,6 +16,25 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
+## 18 Dec 2026 — CRM Part 4: automatic follow-up sequence BUILT, NOT deployed; migration 0116 NOT run; default OFF
+- CRM → Settings → "Auto follow-up" (owner, own CRM only): on/off + up to 5 steps (day after start + text; fill-ins {name}
+  {business} {phone} {site} {card} {checklink} {price}). Defaults days 1/3/7/14, English or Hindi by the app language; a Shubhora
+  sales CRM (seller card or `sales_teams.crm_owner_id`) gets Google-check / our work / price / last check-in, a shop gets shop ones.
+  Saved in `owner_prefs.crm.followup` (no migration for settings). Off for everyone until the owner switches it on.
+- Start ONLY if the lead wrote first (wa_messages in) or a call logged connected / call_back; never opted out, not-interested,
+  personal/team, blocked list, won/lost, hidden number, last message a STOP (STOP_RE in lib/crm-followup.ts, Hindi too; now also
+  used by wa-cloud, which opts out even with the account switched off). Bridge follow-up enabled (GET /followups; offline = assume
+  on) → anyone who EVER wrote in is never started, and a running row stops when they write (bridge_ai). Cron picks up leads touched in the last 3 days (trigger within 3 days); hooks: wa-cloud inbound, /api/crm/calls. A stopped row
+  never restarts by itself; the lead page line (Stop / Restart) restarts under the same rules.
+- Stop: a reply after a send → "Replied to follow-up — call back" task for the holder + push (before the first send a reply only
+  moves the start); won/lost/opted out/not interested/blocked; bridge took over. Detected in the cron too (bridge inbound).
+- Send: cron `/api/cron/crm-followup` + scripts/crm-followup.sh, deploy.sh cron line at :07/:22/:37/:52; 10:00–19:00 IST; 5 per owner
+  per run, 60 per owner per IST day, 20–40 s between sends, ≥20 h between two to one lead. Cloud: step 1 ~20 h after their last message (inside 24 h),
+  later steps outside 24 h → WhatsApp task. Re-check of lead / block list / inbound right before each send. Fail → retry next run
+  once, then skip; a timeout is never retried (advance, last_error timeout). Lines with an empty fill-in are dropped; a shop with no
+  business name sends nothing (held, last_error). Cron: phase 1 checks every owner, phase 2 sends oldest-waiting owner first. Files: lib/crm-followup.ts (+ .test.mjs), lib/crm-followup-server.ts,
+  api/crm/followup, components/crm/followup.tsx, migration 0116_crm_followup.sql. Never run against real WhatsApp yet.
+
 ## 18 Dec 2026 — Sales team (Admin → My team) LIVE: deployed, migration 0115 run (18 Dec); no real member added yet
 - Owner: "start karo". `/admin/team` (franchise login + Super Admin; menu "My team"): telecaller / sales executive / manager by
   name + mobile. No second CRM: a team works in ONE account's member-app CRM (franchise: `owner_user_id`, else its first panel

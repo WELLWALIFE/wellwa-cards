@@ -10,6 +10,7 @@ import { userFromRequest, restAsService } from "@/lib/poster-server";
 import { resolveScope, addEvent, STAGES } from "@/lib/crm-server";
 import { tellVisitFixed, type VisitLead } from "@/lib/crm-visit";
 import { sendCustomer } from "@/lib/customer-send";
+import { maybeStartFollowup } from "@/lib/crm-followup-server";
 import { logCall, patchCall, createTask, nextServiceAfter, isUuid, OUTCOMES, OUTCOME_TEXT, CALL_COLS, TASK_KINDS, AI_STOP_TAG, type Outcome, type CallRow, type TaskKind } from "@/lib/crm-pro";
 
 const iso = (v: unknown) => (typeof v === "string" && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null);
@@ -88,6 +89,8 @@ export async function POST(request: Request) {
     if (lead.status !== "lost") await addEvent(scope.token, scope.ownerId, lead.id, "status", "Stage → lost (not interested) · AI messages stopped").catch(() => null);
     return NextResponse.json({ call, task: null, sent: null });
   }
+  // A person spoke to them: the automatic follow-up may start now (lib/crm-followup-server.ts — off unless the owner switched it on).
+  if (call.outcome === "connected" || call.outcome === "call_back") void maybeStartFollowup(scope.ownerId, lead.id);
   let sent: boolean | null = null;
   if (typeof b.wa_text === "string" && b.wa_text.trim()) {
     sent = await sendCustomer(scope.ownerId, lead.phone, b.wa_text.trim().slice(0, 1500)).catch(() => false);
