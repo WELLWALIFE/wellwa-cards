@@ -6,7 +6,9 @@
 //                                                    opens WhatsApp with the message ready. The customer becomes the executive's lead.
 //   POST { step: "report", placeId, phone?, name? } → the full report. A visitor leaves a phone number (the lead); a signed-in
 //                                                    account (every account is a partner) needs none and gets a bigger daily limit.
-// Limits per IP a day: find 20; report 3 (visitor) / 20 (signed in). A report already made in the last 7 days costs nothing.
+// Limits a day (raised by the owner, 18 Dec 2026 — the team ran out while testing): find 100 per IP; report 5 per IP (visitor) /
+// 50 per IP (the "checking for a customer" tick) / 100 per ACCOUNT when signed in (by account, not IP: a sales team on one office
+// Wi-Fi shared one limit). A report already made in the last 7 days costs nothing.
 import { clientIp, clientKey, rateLimited, requireUser, sameOrigin } from "@/lib/api-security";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { buildReport, cachedReport, findPlaces, placesConfigured, replaceReport, saveReport, withSiteSpeed } from "@/lib/google-check";
@@ -28,7 +30,7 @@ export async function POST(request: Request) {
   if (b.website) return Response.json({ ok: true });                                            // honeypot
 
   if (b.step === "find") {
-    if (rateLimited(clientKey(request, "gcheck-find"), 20, DAY)) return Response.json({ ok: false, error: "Daily limit reached. Try again tomorrow." }, { status: 429 });
+    if (rateLimited(clientKey(request, "gcheck-find"), 100, DAY)) return Response.json({ ok: false, error: "Daily limit reached. Try again tomorrow." }, { status: 429 });
     const q = clean(b.q, 80); const city = clean(b.city, 60);
     if (q.length < 2) return Response.json({ ok: false, error: "Type the business name." }, { status: 400 });
     try {
@@ -39,7 +41,7 @@ export async function POST(request: Request) {
 
   // A lead's own link (?l=, lib/check-link.ts): who it is for, so the page asks no name or number. Only the first name goes back.
   if (b.step === "lead") {
-    if (rateLimited(clientKey(request, "gcheck-lead"), 30, DAY)) return Response.json({ ok: false }, { status: 429 });
+    if (rateLimited(clientKey(request, "gcheck-lead"), 100, DAY)) return Response.json({ ok: false }, { status: 429 });
     const lead = await linkLead(b.l);
     if (!lead) return Response.json({ ok: false, error: "This link is not valid any more. You can still check your business below." }, { status: 404 });
     return Response.json({ ok: true, name: (lead.name || "").trim().split(/\s+/)[0] || "" });
@@ -52,7 +54,7 @@ export async function POST(request: Request) {
     // From a lead's own link: that lead, nothing to type; the agent hears of it (lib/check-link.ts).
     const viaLink = await linkLead(b.l);
     if (viaLink) {
-      if (rateLimited(clientKey(request, "gcheck-noprofile"), 5, DAY)) return Response.json({ ok: false, error: "Daily limit reached. Try again tomorrow." }, { status: 429 });
+      if (rateLimited(clientKey(request, "gcheck-noprofile"), 15, DAY)) return Response.json({ ok: false, error: "Daily limit reached. Try again tomorrow." }, { status: 429 });
       const biz = clean(b.q, 80), city = clean(b.city, 60);
       if (biz.length < 2) return Response.json({ ok: false, error: "Type the business name." }, { status: 400 });
       await onLinkCheck(viaLink, `🔎 Google check by the customer: "${biz}"${city ? ` (${city})` : ""} is NOT on Google. They need a Google Business Profile made — call them.`, `${viaLink.name || "Customer"}: "${biz}" Google पर नहीं है`, `Google profile बनानी है — अभी call करें · ${viaLink.phone}`, `np:${biz}`).catch((e) => console.error("google-check link np", e));
@@ -62,7 +64,7 @@ export async function POST(request: Request) {
     }
     const phone = clean(b.phone, 20).replace(/[^\d+]/g, "");
     if (phone.replace(/\D/g, "").length < 10) return Response.json({ ok: false, error: "Enter your WhatsApp number." }, { status: 400 });
-    if (rateLimited(clientKey(request, "gcheck-noprofile"), 5, DAY)) return Response.json({ ok: false, error: "Daily limit reached. Try again tomorrow." }, { status: 429 });
+    if (rateLimited(clientKey(request, "gcheck-noprofile"), 15, DAY)) return Response.json({ ok: false, error: "Daily limit reached. Try again tomorrow." }, { status: 429 });
     const biz = clean(b.q, 80), city = clean(b.city, 60), name = clean(b.name, 100);
     if (name.length < 2) return Response.json({ ok: false, error: "Enter your name." }, { status: 400 });
     if (biz.length < 2) return Response.json({ ok: false, error: "Type the business name." }, { status: 400 });
@@ -100,9 +102,9 @@ export async function POST(request: Request) {
     const tester = !viaLink && b.tester === true;
     if (!viaLink && who.length < 2) return Response.json({ ok: false, error: "Enter your name." }, { status: 400 });
     if (!viaLink && phone.replace(/\D/g, "").length < 10) return Response.json({ ok: false, error: tester ? "Enter your WhatsApp number." : "Enter your WhatsApp number to see the full report." }, { status: 400 });
-    // A team member without an account (the tick) checks many businesses a day: 10; signed in: 20; anyone else: 3. A report already
+    // A team member without an account (the tick) checks many businesses a day: 50; signed in: 100 (per account); anyone else: 5. A report already
     // made in the last 7 days costs nothing and still counts here.
-    if (rateLimited(clientKey(request, me ? "gcheck-user" : tester ? "gcheck-tester" : "gcheck-public"), me ? 20 : tester ? 10 : 3, DAY)) return Response.json({ ok: false, error: "Daily limit reached. Try again tomorrow." }, { status: 429 });
+    if (rateLimited(me ? `gcheck-user:${me.user.id}` : clientKey(request, tester ? "gcheck-tester" : "gcheck-public"), me ? 100 : tester ? 50 : 5, DAY)) return Response.json({ ok: false, error: "Daily limit reached. Try again tomorrow." }, { status: 429 });
 
     const query = clean(b.q, 120);
     const sells = clean(b.sells, 40);
@@ -134,7 +136,7 @@ export async function POST(request: Request) {
     const placeId = clean(b.placeId, 300); if (!placeId) return Response.json({ ok: false, error: "Pick a business first." }, { status: 400 });
     const phone = clean(b.phone, 20).replace(/[^\d+]/g, "");
     if (phone.replace(/\D/g, "").length < 10) return Response.json({ ok: false, error: "Enter the customer's WhatsApp number." }, { status: 400 });
-    if (rateLimited(clientKey(request, "gcheck-send"), 40, DAY)) return Response.json({ ok: false, error: "Daily limit reached. Try again tomorrow." }, { status: 429 });
+    if (rateLimited(clientKey(request, "gcheck-send"), 100, DAY)) return Response.json({ ok: false, error: "Daily limit reached. Try again tomorrow." }, { status: 429 });
     const report = await cachedReport(placeId);
     if (!report) return Response.json({ ok: false, error: "This report is too old. Check the business again." }, { status: 404 });
     const name = clean(b.name, 100);
@@ -152,7 +154,7 @@ export async function POST(request: Request) {
   // made and still waiting for it: nothing new is asked of Google Places, and nobody's number is needed again.
   if (b.step === "speed") {
     const placeId = clean(b.placeId, 300); if (!placeId) return Response.json({ ok: false }, { status: 400 });
-    if (rateLimited(clientKey(request, "gcheck-speed"), 30, DAY)) return Response.json({ ok: false, error: "Daily limit reached." }, { status: 429 });
+    if (rateLimited(clientKey(request, "gcheck-speed"), 100, DAY)) return Response.json({ ok: false, error: "Daily limit reached." }, { status: 429 });
     const kept = await cachedReport(placeId);
     if (!kept) return Response.json({ ok: false }, { status: 404 });
     if (!kept.sitePending) return Response.json({ ok: true, report: kept });
