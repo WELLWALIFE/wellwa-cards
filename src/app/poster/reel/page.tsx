@@ -33,6 +33,8 @@ type Job = { id: string; status: string; stage?: string | null; output_url: stri
 type MyProduct = { id: string; name: string; brand?: string | null; category?: string; photo_url?: string | null; photos?: { url: string; role?: string }[] };
 type ReelDraft = { at: number; stage: "choose" | "review" | "track"; kind: ReelKind; productId: string; note: string; lang: string; length: number; voiceStyle: string; music: string; subs: boolean; gallery: string[]; plan: Plan | null; editing: boolean; trackId: string; presenter?: Presenter | null };
 type PlanDayIdea = { date: string; kind: string; hook: string; caption: string; product_id: string | null };
+// The talking presenter is hidden until its lip-sync works live (owner, 18 Dec 2026: the face came out as a still photo).
+const PRESENTER_ON = false;
 /** A plan day's kind → the reel kind closest to it. */
 const REEL_OF: Record<string, ReelKind> = { product: "benefit", offer: "offer", tip: "tip", testimonial: "review", festival: "festival", trust: "benefit", about: "story", greeting: "story" };
 type Reply = { ok: boolean; status: number; data: Record<string, unknown> };
@@ -158,7 +160,7 @@ export default function Reel() {
     }
     // From the video door's "AI asks" helper (Dec 2026): ?kind=offer for an ad, ?presenter=1 when a speaking person was asked for.
     const qk = q.get("kind"); if (qk && KINDS.some((x) => x.k === qk)) setKind(qk as ReelKind);
-    if (q.get("presenter") === "1") setPickFace(true);
+    if (PRESENTER_ON && q.get("presenter") === "1") setPickFace(true);
     setDraftReady(true);
     setReady(true);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once on open; openEdit only sets state
@@ -343,7 +345,7 @@ export default function Reel() {
   const when = (d: string) => new Date(d).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "numeric", minute: "2-digit" });
   const nAi = plan ? plan.scenes.filter((x) => !x.image && x.source === "ai").length : 0;
   const nAuto = plan ? plan.scenes.filter((x) => !x.image && (x.source ?? "auto") === "auto").length : 0;
-  const nTalk = presenter && plan ? plan.scenes.filter((x) => x.source === "presenter").length : 0;
+  const nTalk = PRESENTER_ON && presenter && plan ? plan.scenes.filter((x) => x.source === "presenter").length : 0;
   const cost = reelCredits(length) + nAi + (nTalk ? PRESENTER_CREDITS : 0); // the reel's own price (1 credit a second) + 1 per AI picture + the talking presenter
   const tracked = jobs.find((j) => j.id === trackId);
   const flow = stage === "choose" ? 0 : stage === "review" ? 1 : tracked?.status === "done" ? 3 : 2;
@@ -463,7 +465,7 @@ export default function Reel() {
 
             {/* The talking presenter (owner, 12 Dec 2026 — "HeyGen jaisa"): a person says the opening line to camera, lip-synced;
                 the product scenes keep only the voice. */}
-            <div className="space-y-3 rounded-2xl border border-border bg-surface p-4">
+            {PRESENTER_ON && <div className="space-y-3 rounded-2xl border border-border bg-surface p-4">
               <div className="flex items-center gap-3">
                 <div className="h-14 w-14 shrink-0 overflow-hidden rounded-full bg-surface2">{presenter ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={presenter.thumb} alt="" className="h-full w-full object-cover" /> : <span className="grid h-full place-items-center text-2xl">🧑</span>}</div>
                 <div className="min-w-0 flex-1"><p className="text-sm font-bold">{presenter ? (hi ? `${presenter.name} बोलेंगे` : `${presenter.name} will talk`) : (hi ? "कोई सामने बोले? (Presenter)" : "Someone talking to camera? (Presenter)")}</p><p className="text-[11px] text-muted">{presenter ? (hi ? `🧑 वाले scene में चेहरा बोलेगा, बाकी में आपका product · +${PRESENTER_CREDITS} credits` : `The face talks in the 🧑 scenes, your product shows in the rest · +${PRESENTER_CREDITS} credits`) : (hi ? `होंठ आवाज़ के साथ चलेंगे · +${PRESENTER_CREDITS} credits` : `Lips move with the voice · +${PRESENTER_CREDITS} credits`)}</p></div>
@@ -477,7 +479,7 @@ export default function Reel() {
                 </div>
                 <p className="text-[11px] text-muted">{hi ? "चेहरा चुनते ही उसकी आवाज़ सुनाई देगी और वही reel में लगेगी। अपनी photo: सामने देखती, साफ़ रोशनी, अकेले आप।" : "Picking a face plays its voice, which the reel then uses. Your own photo: facing the camera, good light, only you."}</p>
               </div>}
-            </div>
+            </div>}
 
             <div className="space-y-3 rounded-2xl border border-border bg-surface p-4">
               <div className="flex items-center justify-between gap-2"><p className="text-sm font-bold">{hi ? "Reel में यह बोला जाएगा" : "The reel will say"}</p><button type="button" onClick={() => writeWords()} disabled={busy !== ""} className="inline-flex items-center gap-1 text-xs font-semibold text-brand-ink disabled:opacity-50"><RotateCw className={`h-3.5 w-3.5 ${busy === "plan" ? "animate-spin" : ""}`} /> {hi ? "नए शब्द" : "New words"}</button></div>

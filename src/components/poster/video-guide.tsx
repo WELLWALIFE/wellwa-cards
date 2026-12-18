@@ -23,10 +23,10 @@ export function VideoGuide({ hi }: { hi: boolean }) {
         <Link href="/poster/reel" className="block rounded-xl grad-brand px-4 py-3 text-center text-sm font-bold text-white">{hi ? `Visual reel बनाओ · ${reelCredits(15)} credits` : `Make a visual reel · ${reelCredits(15)} credits`}</Link>
       </div>}
       {goal === "ad" && <div className="space-y-2">
-        <p className="text-sm font-semibold">{hi ? "Ad में कोई इंसान बोलता दिखे?" : "Should a person talk in the ad?"}</p>
+        {/* "A person talking" comes back here once the presenter lip-sync works live (hidden by the owner, 18 Dec 2026). */}
         <div className="grid grid-cols-2 gap-2">
-          <Link href="/poster/reel?kind=offer&presenter=1" className={chip}>🧑 {hi ? "हाँ, बोलने वाला चाहिए" : "Yes, someone talking"}<span className="block text-[11px] font-normal text-muted">{hi ? "भरोसा ज़्यादा · थोड़े ज़्यादा credits" : "More trust · a few more credits"}</span></Link>
           <Link href="/poster/video" className={chip}>📦 {hi ? "नहीं, सिर्फ़ product" : "No, just the product"}<span className="block text-[11px] font-normal text-muted">{hi ? "Product की photo से video" : "A video from your product photo"}</span></Link>
+          <Link href="/poster/reel?kind=offer" className={chip}>🎬 {hi ? "Offer की visual reel" : "A visual offer reel"}<span className="block text-[11px] font-normal text-muted">{hi ? `सबसे सस्ता · ${reelCredits(15)} credits` : `Cheapest · ${reelCredits(15)} credits`}</span></Link>
         </div>
       </div>}
     </div>
