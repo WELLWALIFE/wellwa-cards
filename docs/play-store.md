@@ -3,6 +3,14 @@
 Built 18 Dec 2026. The app is a Trusted Web Activity: it opens https://shubhora.com/poster full screen, so every website change
 reaches the app at once — no new upload is needed for normal changes.
 
+## Status
+18 Dec 2026: everything filled in Play Console (Google account shubhoraindia@gmail.com, console /u/1/) and 11 changes sent
+for review: production release 1 (1.0.0), India only, target audience 18+, content rating (Everyone; Brazil 14+), Data safety,
+advertising ID = No, store name "Shubhora – Business App", reviewer login = demo mobile 9999999999 (password entered by
+the owner). Managed publishing is OFF, so the app goes live as soon as Google approves (usually up to 7 days).
+assetlinks.json has both keys: Play App Signing D4:E1:…:C0:2B and the upload key E0:2B:…:1C:F0.
+Store screenshots are the promo "real screens" images (public/demo); swap in real phone screenshots later.
+
 ## Files (on the owner's computer, NOT in git)
 `C:\Users\hp\Documents\Shubhora-Android\`
 - `shubhora-1.0.0.aab` — upload this to Play Console (version 1.0.0, version code 1).
