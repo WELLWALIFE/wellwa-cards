@@ -14,6 +14,7 @@ import { reportPaidToPartner } from "@/lib/partner-link";
 import { notify } from "@/lib/notify";
 import { SITE_PKG, isCustomNote, pkgOfNote } from "@/lib/site-order";
 import { applyPackage } from "@/lib/site-order-server";
+import { makePreviewLive } from "@/lib/site-preview-server";
 import { newPayCode, PAY_MAX_PAISE, PAY_MIN_PAISE, requestTitle, rupeesOf, type PaymentRequest, type PayKind, type PayTier } from "@/lib/payments";
 import { SINGLE_SERVICES, isServiceKey, type ServiceKey } from "@/lib/single-services";
 import { forgetServiceDates } from "@/lib/single-services-server";
@@ -98,9 +99,13 @@ export async function settleRequest(req: PaymentRequest, p: { paymentId: string;
   }
   const hi = false;
   const what = requestTitle(req, hi);
-  // Only the account's own request at the list price is a package: a hand-made "custom" request never opens one by its note.
-  const pkg0 = req.kind === "custom" && req.created_role === "self" ? pkgOfNote(req.note) : null;
-  const pkg = pkg0 && p.amount === SITE_PKG[pkg0].amount ? pkg0 : null;
+  // A package is the account's own request at the list price — or (Part 5, 18 Dec 2026: a sales executive collects a preview's payment)
+  // a link Shubhora or the franchise made with the package mark, paid at the list price or more. Never below the list price.
+  const pkg0 = req.kind === "custom" ? pkgOfNote(req.note) : null;
+  const pkg = !pkg0 ? null
+    : req.created_role === "self" ? (p.amount === SITE_PKG[pkg0].amount ? pkg0 : null)
+    : (req.created_role === "admin" || req.created_role === "franchise") && p.amount >= SITE_PKG[pkg0].amount && req.amount_paise >= SITE_PKG[pkg0].amount ? pkg0 : null;
+  let previewLive = false;
   if (req.kind === "plan" && req.tier) {
     const rpc = await restAsService<{ ok?: boolean; replayed?: boolean }>("rpc/apply_flex_plan", { method: "POST", body: JSON.stringify({ p_user: req.owner_id, p_tier: "growth", p_months: req.months, p_ref: p.paymentId, p_order_ref: p.orderId, p_amount: p.amount, p_credits: SAAS_PLANS.growth.credits }) });
     if (!rpc.ok) return { ok: false, error: `Paid, but the plan could not be applied (${rpc.status}). Shubhora will set it by hand.` };
@@ -109,6 +114,9 @@ export async function settleRequest(req: PaymentRequest, p: { paymentId: string;
   } else if (pkg) {
     // A website package (lib/site-order.ts): the year, a month of the Growth features, Premium's website. The build starts from the app.
     if (!(await applyPackage(req.owner_id, pkg, p.paymentId, isCustomNote(req.note)))) return { ok: false, error: "Paid, but the package could not be set. Shubhora will set it by hand." };
+    // A free preview (lib/site-preview-server.ts) becomes the live website now — no build, no 24-hour wait. None: the build starts
+    // from the order page as before.
+    previewLive = await makePreviewLive(req.owner_id).catch((e) => { console.log("[pay] preview not made live", req.owner_id, e instanceof Error ? e.message : e); return "failed"; }) === "live";
   } else if (req.kind === "service" && isServiceKey(req.service)) {
     // One single service for N months (migration 0101). No partner BV yet: the owner has not fixed a BV for single services in the
     // partner panel, so nothing is reported there (owner, 28 Nov 2026). The franchise still earns below, as on every payment.
@@ -126,8 +134,8 @@ export async function settleRequest(req: PaymentRequest, p: { paymentId: string;
   // The user's franchise earns on every payment that reaches Shubhora (src/lib/franchise-server.ts), once per payment id.
   await franchiseEarning(req.owner_id, { paise: p.amount, ref: p.paymentId, what: `${req.kind}:${what}` });
   await notify(req.owner_id, "payment", {
-    title: "Payment received", body: pkg ? `Thank you. ${rupeesOf(p.amount)} — ${what}. Your website will be delivered within 24 to 48 hours of your order.` : `Thank you. ${rupeesOf(p.amount)} — ${what}.`, path: pkg ? "/poster/site/order" : "/poster/plan", ref: p.paymentId,
-    whatsappText: `*Payment received — ${rupeesOf(p.amount)}* ✅\n${what}\n\n${isGbpRequest(req) ? "धन्यवाद! Shubhora team आपकी Google profile बनाने के लिए जल्द call करेगी। Google की verification (video / code) आपको खुद करनी होगी — क्या करना है, हम बताएँगे।" : pkg ? "धन्यवाद! आपकी website order के 24 से 48 घंटे के अंदर deliver होगी। Live होते ही WhatsApp पर बताएँगे।" : req.kind === "plan" || req.kind === "service" ? "आपका plan चालू हो गया है।" : req.kind === "advance" ? "रकम आपके account में advance की तरह जमा है — plan लेते समय इसी से कटेगी।" : "Shubhora team को खबर मिल गई है।"}`,
+    title: "Payment received", body: previewLive ? `Thank you. ${rupeesOf(p.amount)} — ${what}. Your website is live now.` : pkg ? `Thank you. ${rupeesOf(p.amount)} — ${what}. Your website will be delivered within 24 to 48 hours of your order.` : `Thank you. ${rupeesOf(p.amount)} — ${what}.`, path: pkg ? "/poster/site/order" : "/poster/plan", ref: p.paymentId,
+    whatsappText: `*Payment received — ${rupeesOf(p.amount)}* ✅\n${what}\n\n${isGbpRequest(req) ? "धन्यवाद! Shubhora team आपकी Google profile बनाने के लिए जल्द call करेगी। Google की verification (video / code) आपको खुद करनी होगी — क्या करना है, हम बताएँगे।" : previewLive ? "धन्यवाद! आपकी website अब live है — link अलग message में भेजा है।" : pkg ? "धन्यवाद! आपकी website order के 24 से 48 घंटे के अंदर deliver होगी। Live होते ही WhatsApp पर बताएँगे।" : req.kind === "plan" || req.kind === "service" ? "आपका plan चालू हो गया है।" : req.kind === "advance" ? "रकम आपके account में advance की तरह जमा है — plan लेते समय इसी से कटेगी।" : "Shubhora team को खबर मिल गई है।"}`,
   }).catch(() => undefined);
   return { ok: true, replayed: false, applied: req.kind };
 }

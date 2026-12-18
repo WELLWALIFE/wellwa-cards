@@ -51,6 +51,14 @@ const nextConfig: NextConfig = {
         { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
       ],
     }, {
+      // The free website preview (/preview/<token>, Part 5) and the app's own previews: never indexed, framed by this site only.
+      source: "/preview/:path*",
+      headers: [
+        { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        { key: "X-Frame-Options", value: "SAMEORIGIN" },
+        { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
+      ],
+    }, {
       source: "/templates/:path*",
       headers: [
         { key: "X-Content-Type-Options", value: "nosniff" },

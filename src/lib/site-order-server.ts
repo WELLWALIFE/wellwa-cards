@@ -20,6 +20,9 @@ import { tellSiteLive } from "@/lib/site-live-server";
 import { SUPA_URL, serviceHeaders } from "@/lib/admin-guard";
 import { freshPending } from "@/lib/fresh-start";
 import { specFromRef } from "@/lib/site-reference";
+import { previewRowOf } from "@/lib/site-preview-db";
+import { daysLeft, previewStatus } from "@/lib/site-preview";
+import { SITE_URL } from "@/lib/site-url";
 import type { Card } from "@/lib/types";
 import type { PaymentRequest } from "@/lib/payments";
 
@@ -77,7 +80,7 @@ async function freshOf(uid: string): Promise<{ review: boolean; fresh: boolean }
 }
 
 export async function orderState(uid: string): Promise<OrderState> {
-  const [prof, row, job, reqs] = await Promise.all([profileOf(uid), myCard(uid).catch(() => null), currentJob(uid).catch(() => null), packageRequests(uid).catch(() => ({ open: null, paid: null }))]);
+  const [prof, row, job, reqs, pv] = await Promise.all([profileOf(uid), myCard(uid).catch(() => null), currentJob(uid).catch(() => null), packageRequests(uid).catch(() => ({ open: null, paid: null })), previewRowOf(uid).catch(() => ({ ready: false, row: null }))]);
   const pkg = prof?.package === "site_standard" || prof?.package === "site_premium" || prof?.package === "custom" ? prof.package : "";
   const paid = !!pkg && runs(prof?.package_until);
   const site = row?.data?.site as (Card["site"] & { readyAt?: string }) | undefined;
@@ -89,7 +92,15 @@ export async function orderState(uid: string): Promise<OrderState> {
   const wanted = reqs.open ? pkgOfNote(reqs.open.note) : null;
   // The order whose clock counts: the one waiting for its payment, else the one that was paid.
   const ord = !paid ? reqs.open : reqs.paid;
-  const stage: OrderState["stage"] = !paid ? (siteOn ? "live" : wanted ? "pay" : "none")
+  // The free preview (Part 5, lib/site-preview.ts): never on the card, so never "live" — its own stage until it is paid (or gone,
+  // 30 days after it ended). A paid account never sees it.
+  const pvRow = pv.row;
+  // A preview never made (tries used up, or stale) is "failed": no preview stage, the normal Pay buttons with a short note.
+  const pvSt = pvRow ? previewStatus({ ...pvRow, has_data: !!pvRow.built_at }, Date.now(), job?.state === "running") : null;
+  const preview: OrderState["preview"] = !paid && !siteOn && pvRow && (pvSt === "building" || pvSt === "ready" || pvSt === "ended")
+    ? { url: `${SITE_URL}/preview/${pvRow.token}`, until: pvRow.until, daysLeft: daysLeft(pvRow.until), plan: pvRow.plan, made: pvSt !== "building", ended: pvSt === "ended", building: pvSt === "building" && job?.state === "running" }
+    : null;
+  const stage: OrderState["stage"] = !paid ? (siteOn ? "live" : preview ? "preview" : wanted ? "pay" : "none")
     : !siteOn ? (job?.state === "running" ? "building" : "queued")
     : pending || paused ? "waiting" : "live";
   const p = reqs.paid;
@@ -102,6 +113,7 @@ export async function orderState(uid: string): Promise<OrderState> {
     // the website is delivered in the design made for it; the other designs stay one tap away (Edit → Design → Change the whole layout).
     chooseDesign: false,
     stage, pkg: paid ? pkg : "", wanted, pay: !paid && reqs.open && wanted ? { code: reqs.open.code, amount: reqs.open.amount_paise } : null,
+    preview, previewOk: pv.ready && !pvRow && !paid && !siteOn, previewFailed: !paid && !siteOn && pvSt === "failed",
     custom: !!ord && isCustomNote(ord.note), orderedAt: ord?.created_at ?? null, until: paid ? prof?.package_until ?? null : null, readyAt: pending && !paused ? pending.toISOString() : null, paused, hasCard: !!row,
     receipt: paid && p && p.payment_id && p.paid_at ? { amount: p.amount_paise, paymentId: p.payment_id, paidAt: p.paid_at, label: SITE_PKG[pkgOfNote(p.note)!].label } : null,
   };
@@ -126,7 +138,7 @@ const linkFree = async (u: string, uid: string) => {
   return r.ok && Array.isArray(r.data) && r.data.length === 0 && p.ok && Array.isArray(p.data) && p.data.length === 0;
 };
 /** The card's link: the person's name, else the business, else the account's username (the same order as the app), else a random one. */
-async function pickLink(names: string[], account: string, uid: string): Promise<string> {
+export async function pickLink(names: string[], account: string, uid: string): Promise<string> {
   const bases = [...new Set(names.map(slug).filter((b) => b.length >= 3))];
   // Each name as it is first (the person, then the business — "astroaura-gurukul" reads better than "akhilesh2"), then the numbered ones.
   for (const base of bases) if (await linkFree(base, uid).catch(() => false)) return base;
@@ -136,7 +148,30 @@ async function pickLink(names: string[], account: string, uid: string): Promise<
   return `card-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-type Built = { card?: Parameters<typeof mergeBuiltCard>[1]; looks?: Parameters<typeof threeLooks>[2] };
+export type Built = { card?: Parameters<typeof mergeBuiltCard>[1]; looks?: Parameters<typeof threeLooks>[2] };
+
+/** The website a finished build makes: merged into the account's card (if any), in the look a first build opens on, colours made safe.
+ *  The same for a paid order and for the free preview (lib/site-preview-server.ts), so the preview is exactly what goes live. */
+export function composeSite(existing: Card | null, built: Built & { card: NonNullable<Built["card"]> }, id: string, username: string): Card {
+  let out = mergeBuiltCard(existing, built.card, { id, username });
+  // The look a first build opens on (the same choice the app makes on its preview).
+  if (out.site && built.card.site) {
+    const look = openingLook(threeLooks(built.card as unknown as Card, built.card.site.style, built.looks?.length ? built.looks : undefined), built.card.seo?.categoryKey);
+    if (look) out = applyLook(out, look);
+  }
+  return { ...out, themeColor: safeColor(out.themeColor), avatarColor: safeColor(out.avatarColor, safeColor(out.themeColor)) };
+}
+
+/** Writes the website as the account's card row (a new row, or the existing one changed). */
+export async function saveSiteCard(uid: string, existingId: string | null, out: Card, username: string): Promise<{ ok: boolean; status: number; text: string }> {
+  const row = {
+    owner_id: uid, username, name: out.name, job_title: out.jobTitle, company: out.company, tagline: out.tagline, about: out.about,
+    theme_color: out.themeColor, avatar_url: out.avatarUrl ?? null, cover_url: out.coverUrl ?? null, active: out.active, data: out,
+  };
+  return existingId
+    ? await restAsService(`cards?id=eq.${existingId}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify(row) })
+    : await restAsService("cards", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ id: out.id, ...row }) });
+}
 
 /** Called when a paid order's build job ends (api/card/build, `order: true`). `advanced`: starts the Premium design with the owner's
  *  own session (the route that makes it is theirs). A failed build is left for the thank-you page, which starts it again. */
@@ -152,12 +187,7 @@ export async function finishOrder(job: CardJob, advanced: (body?: object) => Pro
     if (!prof || !(prof.package === "site_standard" || prof.package === "site_premium" || prof.package === "custom") || !runs(prof.package_until)) return "no-package";
     if (existing && isShubhoraSellerCard(existing.data)) return "seller-card";
     const username = existing?.username || await pickLink([built.card.name || built.card.company || "", built.card.company || ""], prof?.username ?? "", uid);
-    let out = mergeBuiltCard((existing?.data as Card | undefined) ?? null, built.card, { id: existing?.id ?? randomUUID(), username });
-    // The look a first build opens on (the same choice the app makes on its preview).
-    if (out.site && built.card.site) {
-      const look = openingLook(threeLooks(built.card as unknown as Card, built.card.site.style, built.looks?.length ? built.looks : undefined), built.card.seo?.categoryKey);
-      if (look) out = applyLook(out, look);
-    }
+    let out = composeSite((existing?.data as Card | undefined) ?? null, { ...built, card: built.card }, existing?.id ?? randomUUID(), username);
     // The package is paid: the website is on, and held 24 hours before visitors see it (the card shows meanwhile).
     // Delivery is 24 hours from the ORDER (owner, 14 Nov 2026): paid inside them, the website is held until they end; paid after them,
     // it is live the moment it is made. A package set by hand has no order: 24 hours from now, as before.
@@ -167,14 +197,7 @@ export async function finishOrder(job: CardJob, advanced: (body?: object) => Pro
     const hold = Number.isFinite(due) ? (due > Date.now() + 5 * 60_000 ? new Date(due).toISOString() : "") : readyIn();
     // `ordered`: made by an order — the app then opens on "select any one from 6" until a design is chosen (site.designChosenAt).
     if (out.site) out = { ...out, site: { ...out.site, enabled: true, ...({ ordered: true } as object), ...(!wasOn && !demo && hold ? { readyAt: hold } : {}), ...(demo ? { noindex: true } : {}) } };
-    out = { ...out, themeColor: safeColor(out.themeColor), avatarColor: safeColor(out.avatarColor, safeColor(out.themeColor)) };
-    const row = {
-      owner_id: uid, username, name: out.name, job_title: out.jobTitle, company: out.company, tagline: out.tagline, about: out.about,
-      theme_color: out.themeColor, avatar_url: out.avatarUrl ?? null, cover_url: out.coverUrl ?? null, active: out.active, data: out,
-    };
-    const w = existing
-      ? await restAsService(`cards?id=eq.${existing.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify(row) })
-      : await restAsService("cards", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ id: out.id, ...row }) });
+    const w = await saveSiteCard(uid, existing?.id ?? null, out, username);
     if (!w.ok) { console.log("[site-order] website not saved", uid, w.status, w.text.slice(0, 200)); return `not-saved ${w.status} ${w.text.slice(0, 160)}`; }
     await claim(uid, job.id);
     console.log("[site-order] website saved", uid, username, prof?.package, hold ? `held till ${hold}` : "live now");

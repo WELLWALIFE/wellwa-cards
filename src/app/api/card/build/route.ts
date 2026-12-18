@@ -18,6 +18,7 @@ import { researchTrade, researchText } from "@/lib/trade-research";
 import { NextResponse, after } from "next/server";
 import { claim, currentJob, jobView, startJob, touch, type BuildStage, type CardJob } from "@/lib/card-jobs";
 import { finishOrder, hasRunningPackage } from "@/lib/site-order-server";
+import { finishPreview, takePreviewBuild } from "@/lib/site-preview-server";
 import { notify } from "@/lib/notify";
 import { bannerKeys } from "@/lib/banners-server";
 import { rateLimited } from "@/lib/api-security";
@@ -106,7 +107,9 @@ export async function GET(request: Request) {
   const me = await userFromRequest(request);
   if (!me) return NextResponse.json({ error: "Please log in." }, { status: 401 });
   const job = await currentJob(me.id);
-  if (!job) return NextResponse.json({ job: null });
+  // The free preview's build (lib/site-preview-server.ts) is kept by the server, never handed to the phone: the Make screen could put it
+  // live without the payment.
+  if (!job || job.preview) return NextResponse.json({ job: null });
   touch(me.id);
   return NextResponse.json(jobView(job));
 }
@@ -123,6 +126,10 @@ export async function POST(request: Request) {
 
   // A second tap while a build runs joins it — never a second paid build (owner's call, 5 Oct 2026).
   const running = await currentJob(me.id);
+  // A running free-preview build (Part 5) is never joined by a request that would wait for its result: its content goes only to
+  // site_previews and is drawn only at /preview/<token>. The answer says it runs (jobView carries no result for a preview job);
+  // finishPreview makes it live if the account has paid meanwhile.
+  if (running?.state === "running" && running.preview) return NextResponse.json({ ...jobView(running), joined: true }, { status: 202 });
   if (running?.state !== "running") {
     // Keyed on the logged-in owner alone: an IP from X-Forwarded-For is whatever the caller sent, so mixing it
     // in would hand anybody a fresh bucket (and a new one every time a phone changes mobile tower).
@@ -130,18 +137,22 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "You have made your V-Card 6 times in the last hour. Please try again in an hour." }, { status: 429 });
     }
   }
-  // Nothing is made before the payment (owner, 16 Nov 2026): no website package and no paid plan → no AI build at all, only the plans.
-  if (running?.state !== "running" && !(await hasRunningPackage(me.id)) && !(await hasPaidPlan(me.token, me.id))) {
-    return NextResponse.json({ error: "Choose your website plan and pay first. Your website and card are made after the payment.", plan: true }, { status: 402 });
-  }
   // A paid order (lib/site-order.ts): when the build ends the website is saved and held by the server itself — the owner is not asked
   // to look, choose or publish — and a Premium order's design is started with this same session.
   const order = b.order === true;
+  // The ONE free preview (Part 5, lib/site-preview-server.ts): allowed without payment only while the account's own preview row waits
+  // for its build (startPreview made it, after the limits). Never a general bypass: any other unpaid build still answers 402.
+  const preview = !order && b.preview === true && running?.state !== "running" && await takePreviewBuild(me.id);
+  // Nothing is made before the payment (owner, 16 Nov 2026): no website package and no paid plan → no AI build at all, only the plans.
+  if (running?.state !== "running" && !preview && !(await hasRunningPackage(me.id)) && !(await hasPaidPlan(me.token, me.id))) {
+    return NextResponse.json({ error: "Choose your website plan and pay first. Your website and card are made after the payment.", plan: true }, { status: 402 });
+  }
   const origin = `http://127.0.0.1:${process.env.PORT || 3001}`;
   const premiumNext = (body: object = { mode: "apply", quiet: true }) => fetch(`${origin}/api/card/advanced`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${me.token}` }, body: JSON.stringify(body) }).then(() => undefined);
-  const { job, done, joined } = await startJob(me.id, { fresh: !!b.fresh }, (step) => runBuild(me, b, step), order ? (j) => finishOrder(j, premiumNext).then(() => undefined).finally(() => afterBuild(j, 2 * 60_000)) : (j) => tellOwner(j).finally(() => afterBuild(j, 10 * 60_000)));
+  const { job, done, joined } = await startJob(me.id, { fresh: !!b.fresh, preview }, (step) => runBuild(me, b, step), preview ? (j) => finishPreview(j).then(() => undefined) : order ? (j) => finishOrder(j, premiumNext).then(() => undefined).finally(() => afterBuild(j, 2 * 60_000)) : (j) => tellOwner(j).finally(() => afterBuild(j, 10 * 60_000)));
   if (joined) console.log("[card] build joined", job.id, me.id);
-  if (b.async === true) {
+  // A preview build always answers at once (never the old wait-for-the-card answer, which would hand the content to the phone).
+  if (b.async === true || job.preview) {
     // The build outlives this answer; a graceful restart waits for it.
     if (!joined) after(() => done.then(() => undefined));
     return NextResponse.json({ ...jobView(job), joined }, { status: 202 });

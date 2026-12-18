@@ -23,6 +23,8 @@ export type CardJob = {
   stage: BuildStage;
   /** Write again (Premium): the phone's finishing step differs a little. */
   fresh: boolean;
+  /** The free website preview's build (lib/site-preview-server.ts): never handed to the phone (GET /api/card/build hides it). */
+  preview?: boolean;
   startedAt: number;
   endedAt?: number;
   /** Last time a phone asked about this build: a phone that stopped asking is told when it finishes. */
@@ -95,14 +97,14 @@ export async function claim(uid: string, id: string): Promise<boolean> {
 /** The running build of this account, or a new one started with `run`. `joined` says the tap found one running. */
 export async function startJob(
   uid: string,
-  opts: { fresh: boolean },
+  opts: { fresh: boolean; preview?: boolean },
   run: (step: (s: BuildStage) => void) => Promise<{ status: number; body: unknown }>,
   onEnd: (job: CardJob) => Promise<void>,
 ): Promise<{ job: CardJob; done: Promise<CardJob>; joined: boolean }> {
   const running = reg.live.get(uid);
   if (running) return { ...running, joined: true };
 
-  const job: CardJob = { id: randomUUID(), uid, state: "running", stage: "details", fresh: opts.fresh, startedAt: Date.now(), seenAt: Date.now(), boot: reg.boot };
+  const job: CardJob = { id: randomUUID(), uid, state: "running", stage: "details", fresh: opts.fresh, ...(opts.preview ? { preview: true } : {}), startedAt: Date.now(), seenAt: Date.now(), boot: reg.boot };
   // Writes go one after another: a stage write finishing late must never put "running" back over "done".
   let chain = Promise.resolve();
   const persist = () => (chain = chain.then(() => save({ ...job })));
@@ -137,6 +139,7 @@ export function jobView(job: CardJob) {
     startedAt: job.startedAt,
     elapsed: Math.round(((job.endedAt ?? Date.now()) - job.startedAt) / 1000),
     claimed: !!job.claimed,
-    ...(job.state !== "running" ? { status: job.status, result: job.result } : {}),
+    // A free-preview build's result (the whole made website) never leaves the server: it is drawn only at /preview/<token>.
+    ...(job.state !== "running" ? { status: job.status, ...(job.preview ? {} : { result: job.result }) } : {}),
   };
 }

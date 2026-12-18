@@ -48,7 +48,9 @@ export function searchListed(r: Row, now = Date.now()): boolean {
   // Standard and Premium both go on Google (owner, 16 Nov 2026: basic listing for Standard); what is listed differs, see cardUrls `full`.
   const s = r.site;
   if (!s || s.noindex === true || sitePaused(s)) return false;
+  // Still in its first-day wait (or a preview mark of any kind): never listed, Premium or not — the Premium check used to come first.
+  if (sitePending(s, now) || (s as { preview?: unknown }).preview) return false;
   if (isPremiumRow(r)) return true;
-  if (s.enabled !== true || sitePending(s, now)) return false;
+  if (s.enabled !== true) return false;
   return (r.pages ?? []).some((p) => (p.blocks ?? []).length > 0);
 }

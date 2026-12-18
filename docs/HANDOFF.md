@@ -16,6 +16,33 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
+## 18 Dec 2026 — Part 5: website PREVIEW first, pay later — BUILT, NOT deployed; migration 0117 NOT run
+- Why: people stop at the payment ("pehle website bana do"). Make screen: first button "See my website free (preview)" (Hindi twin),
+  the three order buttons stay below under "Pay and go live now". Shown only while `orderState.previewOk` (never once paid, never twice;
+  hidden before 0117 → the old flow exactly).
+- `POST /api/site/preview {op:"start"}` → `lib/site-preview-server.ts startPreview`: limits (lib/site-preview.ts): filled form (name +
+  business), account ≥ 2 min old, once per account, once per MOBILE LOGIN (p91…@phone only; email logins get no preview; metadata and
+  business phones only block; unique index on mobile), once per browser (httpOnly cookie `sh_pvd`), 200 a day in all, 40 per franchise,
+  2 per IP. **Real protection needs an OTP at sign-up — NOT built**; these only make a second free preview slow and visible. Then the SAME
+  AI build (`/api/card/build {preview:true}`, allowed unpaid only by `takePreviewBuild` — the account's own unbuilt row, 3 tries). Premium
+  extras never run for a preview. The made website goes to `site_previews.data` (service role only, RLS no policies) — NEVER to cards, so
+  /c, custom domains, sitemap, OG, vcf, manifest, IndexNow never see it; the job is claimed, hidden from GET /api/card/build, never
+  joined by another POST and never returned (jobView drops a preview job's result) — the content is only drawn at /preview/<token>.
+  A preview never made (3 tries used, or 3 days old) is "failed": the normal Pay buttons with a short note.
+- `/preview/<token>` (+ `/<page>`): same SiteView renderer, noindex meta + X-Robots-Tag (next.config), fixed top/bottom bars "Preview — goes
+  live after payment · Pay and go live", diagonal PREVIEW. 7 days; then "Preview ended — pay to make it live" (kept 30 more days).
+  `/preview/<token>/pay` opens the payment with no login (an open package link, else a new own one at list price).
+- Order page stage `preview` (lib/site-order.ts): open / copy / WhatsApp the link, days left, Pay Standard / Premium. Card & Website shows it too.
+- Pay → `settleRequest` → `applyPackage` → `makePreviewLive`: the preview is the live website at once (no 24 h hold), tellSiteLive,
+  paid_at. Premium's design then runs from the order page (premiumPending → start) — needs the owner to open the app once. Package links
+  made by admin / franchise (`[pkg:…]` note, ≥ list price) now apply the package like a self order (seller_id kept). Admin → Websites →
+  "Previews" tab (franchise-scoped): mobile, plan, made, days left, reminders, paid; Copy preview link; "Payment link" (admin/franchise link).
+- Reminders: `/api/cron/site-preview` + scripts/site-preview.sh, deploy.sh cron :25 hourly; notify type `site_preview`; 1 day, 4 days,
+  6 days ("ends today / tomorrow" by the IST end date), 10:00–19:00 IST, 3 max, never after payment, never to demo or "(ignore)" accounts;
+  Hindi for a hi / hinglish account, else English (isHindiLang).
+- Also: `searchListed` no longer lists a Premium website still in its first-day wait. Tests: src/lib/site-preview.test.mjs.
+- NOT verified: no browser run, no database run, no real payment. To go live: run migration 0117, deploy (cron line is in deploy.sh).
+
 ## 18 Dec 2026 — CRM Part 4: automatic follow-up sequence LIVE: deployed + migration 0116 run (18 Dec); default OFF, no account has switched it on; never tried on real WhatsApp
 - CRM → Settings → "Auto follow-up" (owner, own CRM only): on/off + up to 5 steps (day after start + text; fill-ins {name}
   {business} {phone} {site} {card} {checklink} {price}). Defaults days 1/3/7/14, English or Hindi by the app language; a Shubhora

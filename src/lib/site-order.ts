@@ -34,8 +34,11 @@ export const pkgOfNote = (note: string | null | undefined): SitePkg | null => {
  *   queued   paid, the build has not started         → the thank-you page (it starts the build)
  *   building paid, the build is running              → the thank-you page
  *   waiting  made; goes live by itself at `readyAt`  → the thank-you page / the app
+ *   preview  not paid; the free preview (lib/site-preview.ts) is made or being made — private, at /preview/<token> only; payment makes it live
  *   live     the website shows to visitors */
-export type OrderStage = "none" | "pay" | "queued" | "building" | "waiting" | "live";
+export type OrderStage = "none" | "pay" | "preview" | "queued" | "building" | "waiting" | "live";
+/** The account's free preview (Part 5, lib/site-preview.ts), as the screens show it. `url` is the private /preview/<token> link. */
+export type PreviewInfo = { url: string; until: string | null; daysLeft: number; plan: SitePkg; made: boolean; ended: boolean; /** Not made yet and its build is running now (not made and not building = the build failed: "Try again"). */ building: boolean };
 export type OrderState = {
   stage: OrderStage;
   pkg: SitePkg | "custom" | "";
@@ -63,6 +66,12 @@ export type OrderState = {
   /** Paid, no website, and a Fresh start since: the website is made only when the owner taps Make on the review screen (POST start with
    *  go: true) — never by the order page or the Home screen on their own. */
   fresh?: boolean;
+  /** The free preview, when the account has one that is not paid yet (stage "preview"). */
+  preview?: PreviewInfo | null;
+  /** The account may still make its free preview: the "See my website free (preview)" button shows (false before migration 0117). */
+  previewOk?: boolean;
+  /** The free preview could not be made (its tries used up, or still not made after 3 days): the normal Pay buttons, with a short note. */
+  previewFailed?: boolean;
   /** The last payment for the package, for the receipt. */
   receipt: { amount: number; paymentId: string; paidAt: string; label: string } | null;
 };

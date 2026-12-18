@@ -12,6 +12,7 @@ import { CheckCircle2, LoaderCircle, MessageCircle, ShieldCheck } from "lucide-r
 import { PayRequestButton } from "@/components/poster/pay-request";
 import { SiteProgress } from "@/components/poster/website-plan";
 import { LiveNowButton } from "@/components/poster/site-making";
+import { SitePreviewBox } from "@/components/poster/site-preview-box";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { rupees } from "@/lib/billing";
@@ -28,6 +29,8 @@ export default function SiteOrderPage() {
   // Paid earlier, website made again (a Fresh start / a rebuild): no "Thank you for your payment" — nothing was paid now (owner, 17 Dec 2026).
   const [again, setAgain] = useState(false);
   const wasMaking = useRef(false);
+  // When the order was last read (the render itself never asks the clock — React Compiler purity).
+  const [readAt, setReadAt] = useState(0);
   useEffect(() => {
     let stop = false; let timer: ReturnType<typeof setTimeout> | undefined;
     const load = async () => {
@@ -50,10 +53,11 @@ export default function SiteOrderPage() {
         if (wasMaking.current && st.stage === "live") { router.replace("/poster/site?made=1"); return; }
         wasMaking.current = makingNow;
         setAgain(!!st.receipt && Date.now() - Date.parse(st.receipt.paidAt) > 60 * 60_000);
+        setReadAt(Date.now());
         setO(st);
         try { sessionStorage.setItem("shubhora.order-seen", "1"); } catch { /* */ }
-        // Being made (about a minute): read again often, so "ready" shows the moment it is.
-        if (st.stage === "queued" || st.stage === "building") timer = setTimeout(load, 5_000);
+        // Being made (about a minute): read again often, so "ready" shows the moment it is. The free preview the same (Part 5).
+        if (st.stage === "queued" || st.stage === "building" || (st.stage === "preview" && st.preview?.building)) timer = setTimeout(load, 5_000);
         else if (st.premiumPending) timer = setTimeout(load, 15_000);
       } else timer = setTimeout(load, 15_000);
     };
@@ -63,9 +67,16 @@ export default function SiteOrderPage() {
   if (!o) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   // The plan that is PAID names the website (an order for Standard that was given Premium said "Standard website" beside "Website Premium", 19 Nov 2026).
   const siteName = `${(o.pkg === "site_standard" || o.pkg === "site_premium" ? o.pkg : o.wanted) === "site_standard" ? "Standard" : "Premium"}${o.custom ? " + Customise" : ""}`;
+  // The free preview (Part 5, lib/site-preview.ts): its private link and the Pay buttons — the payment makes it live at once.
+  if (o.stage === "preview" && o.preview) return (
+    <div className="mx-auto w-full max-w-md space-y-4 px-4 pb-10 pt-5">
+      <SitePreviewBox o={o} hi={hi} onChange={() => { started.current = false; setO(null); setTick((n) => n + 1); }} />
+      <Link href="/poster" className="block text-center text-sm font-semibold text-muted underline underline-offset-2">{T("Go to the app", "App खोलें")}</Link>
+    </div>
+  );
   if (o.stage === "pay" && o.pay) {
     const due = o.orderedAt ? Date.parse(o.orderedAt) + ORDER_HOURS * 3600_000 : 0;
-    const late = !!due && due <= Date.now();
+    const late = !!due && due <= readAt;
     const by = due && !late ? new Date(due).toLocaleString(hi ? "hi-IN" : "en-IN", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" }) : "";
     return (
       <div className="mx-auto w-full max-w-md space-y-4 px-4 pb-10 pt-5">
@@ -83,6 +94,7 @@ export default function SiteOrderPage() {
             <div className="flex justify-between py-2.5"><dt className="text-muted">{T("Amount", "रकम")}</dt><dd className="font-semibold">{rupees(o.pay.amount)} <span className="font-normal text-muted">{T("for 1 year · GST included", "1 साल · GST शामिल")}</span></dd></div>
             {by && <div className="flex justify-between py-2.5"><dt className="text-muted">{T("Delivery", "Delivery")}</dt><dd className="font-semibold">{T(`by ${by}`, `${by} तक`)}</dd></div>}
           </dl>
+          {o.previewFailed && <p className="rounded-xl border border-amber/50 bg-amber/10 px-3 py-2 text-xs">{T("Your free preview could not be made — after the payment our team makes your website.", "आपका free preview नहीं बन पाया — payment के बाद हमारी team आपकी website बनाएगी।")}</p>}
           {o.custom && <p className="text-xs text-muted">{T("Customising is charged separately, as per the work. Our team will talk to you about it after this payment.", "Customise का charge अलग से, काम के हिसाब से। इस payment के बाद हमारी team आपसे बात करेगी।")}</p>}
           <PayRequestButton code={o.pay.code} amountPaise={o.pay.amount} hi={hi} label={T(`Pay ${rupees(o.pay.amount)} now`, `अभी ${rupees(o.pay.amount)} दें`)}
             onPaid={() => { started.current = false; setO(null); setTick((n) => n + 1); }}

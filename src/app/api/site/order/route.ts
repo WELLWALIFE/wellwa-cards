@@ -13,6 +13,7 @@ import { grantAdvanced, readAdvancedMeta } from "@/lib/advanced-access";
 import { rateLimited } from "@/lib/api-security";
 import { currentJob } from "@/lib/card-jobs";
 import { finishOrder, orderState } from "@/lib/site-order-server";
+import { makePreviewLive } from "@/lib/site-preview-server";
 
 export async function GET(request: Request) {
   const me = await userFromRequest(request);
@@ -74,6 +75,10 @@ export async function POST(request: Request) {
   if (st.stage !== "queued") return NextResponse.json({ ok: true, ...st });
   // A Fresh start the owner has not walked yet: never built from the old answers (lib/fresh-start.ts).
   if (st.review) return NextResponse.json({ ok: true, ...st });
+  // Paid, and a free preview was made before (Part 5; e.g. a package set by hand, or the payment's own step failed): that website goes
+  // live now instead of a second build.
+  const pv = await makePreviewLive(me.id).catch(() => "failed");
+  if (pv === "live" || pv === "had-site") return NextResponse.json({ ok: true, ...(await orderState(me.id)), finish: `preview-${pv}` });
   // After a Fresh start the website is made only by the review screen's own Make button (go: true), never by a page opening.
   if (st.fresh && b.go !== true) return NextResponse.json({ ok: true, ...st });
   // A build that just failed is not hammered: the next try waits ten minutes (and three starts an hour at most).

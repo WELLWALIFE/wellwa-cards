@@ -1304,6 +1304,11 @@ export default function BuildCard() {
   }, [state, cardOnly]);
   // Paid from the sheet (an account that already has a free card): the order's own page — the website is made there by the server.
   const onSitePaid = (p: PaidInfo | null) => { setSitePlan(false); setPaidInfo(p); access.refresh(); setErr(""); router.replace("/poster/site/order"); };
+  /** "See my website free (preview)" (Part 5, lib/site-preview.ts): the same AI build, kept private until the payment makes it live. */
+  const [previewOk, setPreviewOk] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
+  const [previewErr, setPreviewErr] = useState("");
+  const [previewFailed, setPreviewFailed] = useState(false);
   // The website order (lib/site-order.ts, owner 13 Nov 2026). A paid order that is not made yet is made by the server from its own page,
   // never from this screen; a plan chosen but not paid — or "Make my website" tapped earlier on this phone — opens the plans again,
   // not the Make screen.
@@ -1316,10 +1321,18 @@ export default function BuildCard() {
       if (r.data.review || r.data.fresh) { setFreshPaid(true); return; }
       // ?change=1: "Change my choice" on the order page — the three buttons again.
       const change = (() => { try { return new URLSearchParams(window.location.search).get("change") === "1"; } catch { return false; } })();
-      if (st === "queued" || st === "building" || (st === "pay" && !r.data.hasCard && !change)) router.replace("/poster/site/order");
+      if (st === "queued" || st === "building" || ((st === "pay" || st === "preview") && !r.data.hasCard && !change)) { router.replace("/poster/site/order"); return; }
+      // The free preview (Part 5): its button shows only while the account may still make one (never once paid, never twice).
+      setPreviewOk(!!r.data.previewOk); setPreviewFailed(!!r.data.previewFailed);
     }).catch(() => undefined);
     return () => { off = true; };
   }, [router]);
+  async function startPreview() {
+    setPreviewing(true); setPreviewErr("");
+    const r = await api<{ ok?: boolean; error?: string }>("/api/site/preview", { method: "POST", json: { op: "start", lang: hi ? "hi" : "en" } }).catch(() => null);
+    if (r?.ok && r.data.ok) { router.push("/poster/site/order"); return; }
+    setPreviewing(false); setPreviewErr(r?.data?.error || T("Could not start the preview now. Please try again.", "Preview अभी शुरू नहीं हुआ। दोबारा try करें।"));
+  }
   /** One of the three "Make my … website" buttons on an account with no plan: the order is placed (nothing is made before the payment)
    *  and its page opens — thank you, and Pay. */
   const [ordering, setOrdering] = useState(false);
@@ -2069,6 +2082,18 @@ export default function BuildCard() {
               {li(T("Our team makes your website and digital card", "हमारी team आपकी website और digital card बनाती है"))}
               {li(T("Delivered within 24 to 48 hours", "24 से 48 घंटे में तैयार"))}
             </ul>
+            {/* Preview first, pay later (Part 5, 18 Dec 2026): "first make the website, then I'll pay" — the same AI build, free, on a
+                private link; the payment makes it live. Only while the account may still make its one preview (orderState.previewOk). */}
+            {previewOk && (<>
+              <button type="button" onClick={() => void startPreview()} disabled={!!busy || ordering || previewing || needDetails} className="flex w-full items-center gap-3 rounded-2xl border-2 border-good bg-good/10 px-4 py-3.5 text-left text-ink disabled:opacity-60">
+                {previewing ? <LoaderCircle className="h-5 w-5 shrink-0 animate-spin text-good" /> : <Eye className="h-5 w-5 shrink-0 text-good" />}
+                <span className="min-w-0 flex-1"><span className="block text-base font-bold leading-tight">{T("See my website free (preview)", "मेरी website free में देखें (preview)")}</span><span className="block text-xs text-muted">{T("Ready in about a minute · a private link · pay only if you like it", "लगभग एक मिनट में · private link · पसंद आए तभी payment")}</span></span>
+                <span className="shrink-0 text-right text-sm font-extrabold text-good">{T("Free", "Free")}</span>
+              </button>
+              {previewErr && <p role="alert" className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-sm font-medium text-danger">{previewErr}</p>}
+              <p className="pt-1 text-center text-xs font-bold uppercase tracking-wide text-muted">{T("Pay and go live now", "अभी payment करके live करें")}</p>
+            </>)}
+            {previewFailed && <p className="rounded-xl border border-amber/50 bg-amber/10 px-3 py-2 text-sm">{T("Your free preview could not be made. Choose your plan and pay — our team makes your website.", "आपका free preview नहीं बन पाया। अपना plan चुनकर payment करें — हमारी team आपकी website बनाएगी।")}</p>}
             {/* Which website? (owner, 14 Nov 2026) — the price on each button; a tap places the order and opens its page (thank you + Pay). */}
             {([
               ["site_standard", false, T("Make my Standard website", "मेरी Standard website बनाएँ"), `${rupees(SITE_PKG.site_standard.amount)} ${T("/ year", "/ साल")}`, T("Dynamic website, up to 5 pages", "Dynamic website, 5 pages तक"), "grad-brand text-white"],

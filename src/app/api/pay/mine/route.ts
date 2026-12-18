@@ -13,6 +13,7 @@ import { isServiceKey, type ServiceKey } from "@/lib/single-services";
 import { requestEffect, requestTitle } from "@/lib/payments";
 import { CUSTOM_MARK, SITE_PKG, isSitePkg, pkgNote } from "@/lib/site-order";
 import { openPackageRequests, orderState, sameOrder } from "@/lib/site-order-server";
+import { setPreviewPlan } from "@/lib/site-preview-server";
 
 export async function GET(request: Request) {
   const me = await userFromRequest(request);
@@ -48,6 +49,8 @@ export async function POST(request: Request) {
     if (st.pkg === "site_premium" || st.pkg === "custom" || st.pkg === b.pkg) return NextResponse.json({ already: true, stage: st.stage });
     // One order at a time: the same one is used again (its time stays — the 24 hours run from the first tap); another choice replaces it.
     const custom = b.pkg === "site_premium" && b.custom === true;
+    // A free preview's plan follows this choice (its reminders and /preview/<token>/pay then ask for it). Silent before migration 0117.
+    await setPreviewPlan(me.id, b.pkg);
     const open = await openPackageRequests(me.id);
     const have = open.find((r) => sameOrder(r, b.pkg as "site_standard" | "site_premium", custom));
     await Promise.all(open.filter((r) => r !== have).map((r) => cancelRequest(r.id)));

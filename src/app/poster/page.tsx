@@ -158,6 +158,8 @@ export default function TodayPage() {
           if (o.data.chooseDesign && !chose) { router.replace("/poster/site/choose"); return; }
           // Ordered and not paid: the order page (thank you + Pay) every time, until it is paid.
           if (st === "pay" && !o.data.hasCard) { router.replace("/poster/site/order"); return; }
+          // A free preview (Part 5): its link and the Pay buttons are on the order page — opened once per visit, so "Go to the app" stays.
+          if (st === "preview" && !o.data.hasCard && !seen) { router.replace("/poster/site/order"); return; }
           // Super Admin's Fresh start, not walked yet (lib/fresh-start.ts): the set-up walk opens, every answer filled in — once per visit,
           // so Back still reaches the home screen; nothing can build until the walk is done.
           if (!o.data.hasCard) {

@@ -8,6 +8,7 @@
 // so a change made from either page shows on both.
 import { FinishBar } from "@/components/poster/site-finish";
 import { LiveNowButton, SiteMakingNote, useSiteMaking } from "@/components/poster/site-making";
+import { SitePreviewSlot } from "@/components/poster/site-preview-box";
 import { OwnSiteByCard } from "@/components/poster/bot-site-box";
 import { AdvancedFeatures } from "@/components/poster/advanced-features";
 import { ChatEditByCard } from "@/components/poster/card-chat-edit";
@@ -214,13 +215,15 @@ export default function WebsitePage() {
       )}
       {!s.hasCard && siteMaking !== false ? (
         siteMaking ? <SiteMakingNote hi={hi} /> : <div className="py-16 grid place-items-center"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>
-      ) : !s.hasCard ? (
+      ) : !s.hasCard ? (<>
+        {/* The free preview (Part 5), when there is one: open it, or pay and go live. */}
+        <SitePreviewSlot hi={hi} />
         <section className="rounded-xl border border-border p-4 text-center space-y-3">
           {/* The same start for everyone (owner, 2 Nov 2026): website + card; a free account's card is made first, its website plan after. */}
           <p className="text-sm text-muted">{!paid ? T("Fill your details, choose your website plan and pay. Your website and card are made after the payment.", "अपनी details भरें, website का plan चुनें और payment करें। Payment के बाद website और card बनते हैं।") : T("Make your website first. Your card is made from it.", "पहले अपनी website बनाएँ। card उसी से बन जाता है।")}</p>
           <Link href={setupHref} className="inline-block rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white">{!paid ? T("Make my website & card →", "मेरी website और card बनाएँ →") : T("Make my website →", "मेरी website बनाएँ →")}</Link>
         </section>
-      ) : (
+      </>) : (
         <>
           {s.cards.length > 1 && (
             <div className="space-y-1.5">
