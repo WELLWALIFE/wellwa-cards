@@ -8,6 +8,8 @@ export async function GET(request: Request) {
   const profileId = new URL(request.url).searchParams.get("profile") ?? "";
   const profile = await ownProfile(me.token, profileId);
   if (!profile) return NextResponse.json({ error: "Profile not found." }, { status: 404 });
-  const r = await restAsService<unknown[]>(`posters?profile_id=eq.${profile.id}&select=id,for_date,occasion_slug,title,url,shares,style,video_url,music,caption&order=for_date.desc&limit=30`);
+  // Poster files stay on the server disk for 30 days (scripts/cleanup-30d.mjs): older rows would show a broken picture.
+  const since = new Date(Date.now() - 29 * 86_400_000).toISOString().slice(0, 10);
+  const r = await restAsService<unknown[]>(`posters?profile_id=eq.${profile.id}&for_date=gte.${since}&select=id,for_date,occasion_slug,title,url,shares,style,video_url,music,caption&order=for_date.desc&limit=30`);
   return NextResponse.json({ posters: r.data ?? [] });
 }

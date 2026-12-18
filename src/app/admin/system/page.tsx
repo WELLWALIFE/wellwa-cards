@@ -11,6 +11,7 @@ type Sys = {
   processes: { name: string; status: string; memory: number; cpu: number; restarts: number; uptime: number | null }[];
   workers: { bridge: string; mediaQueue: number; broadcastsDue: number; waCloudAccounts: number };
   db: { ok: boolean; ms: number }; errors24h: number; at: string;
+  videoFeedback?: { counts: Record<string, number>; recent: { id: string; kind: string; feedback: string; feedback_at: string; output_url: string | null }[] };
 };
 const gb = (b: number) => `${(b / 1024 ** 3).toFixed(1)} GB`;
 const mb = (b: number) => `${Math.round(b / 1024 ** 2)} MB`;
@@ -53,6 +54,16 @@ export default function SystemPage() {
             <li className="flex items-center justify-between"><span>WhatsApp Cloud accounts</span><b>{d.workers.waCloudAccounts}</b></li>
             <li className="flex items-center justify-between"><span>Server up for</span><b>{dur(d.server.uptime)}</b></li>
             <li className="flex items-center justify-between"><span>App up for</span><b>{dur(d.server.appUptime)}</b></li>
+          </ul>
+        </Card>
+        <Card title="Video feedback (30 days)">
+          {/* "How was this video?" under every finished video (Dec 2026): where quality is weak. */}
+          <ul className="grid grid-cols-4 gap-2 text-center text-sm">
+            {([["loved", "😍 Loved"], ["ok", "🙂 OK"], ["slow", "🐢 Slow"], ["quality", "👎 Poor"]] as const).map(([k, l]) => <li key={k} className="rounded-lg border border-border p-2"><b className="block text-lg">{d.videoFeedback?.counts[k] ?? 0}</b><span className="text-[11px] text-muted">{l}</span></li>)}
+          </ul>
+          <ul className="mt-3 space-y-1 text-xs">
+            {(d.videoFeedback?.recent ?? []).map((x) => <li key={x.id} className="flex items-center justify-between gap-2"><span>{x.kind} · {({ loved: "😍", ok: "🙂", slow: "🐢", quality: "👎" } as Record<string, string>)[x.feedback] ?? x.feedback}</span><span className="text-muted">{fmtDate(x.feedback_at)}</span>{x.output_url ? <a href={x.output_url} target="_blank" rel="noreferrer" className="text-brand-ink underline">open</a> : null}</li>)}
+            {!(d.videoFeedback?.recent ?? []).length && <li className="text-muted">No answers yet.</li>}
           </ul>
         </Card>
         <Card title="Processes (pm2)" className="lg:col-span-2" pad={false}>
