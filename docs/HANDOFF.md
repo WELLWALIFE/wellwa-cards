@@ -16,7 +16,7 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
-## 18 Dec 2026 — CRM Part 4: automatic follow-up sequence BUILT, NOT deployed; migration 0116 NOT run; default OFF
+## 18 Dec 2026 — CRM Part 4: automatic follow-up sequence LIVE: deployed + migration 0116 run (18 Dec); default OFF, no account has switched it on; never tried on real WhatsApp
 - CRM → Settings → "Auto follow-up" (owner, own CRM only): on/off + up to 5 steps (day after start + text; fill-ins {name}
   {business} {phone} {site} {card} {checklink} {price}). Defaults days 1/3/7/14, English or Hindi by the app language; a Shubhora
   sales CRM (seller card or `sales_teams.crm_owner_id`) gets Google-check / our work / price / last check-in, a shop gets shop ones.
