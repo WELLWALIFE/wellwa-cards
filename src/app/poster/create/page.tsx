@@ -2,7 +2,7 @@
 // Create — four doors, not fourteen links. Each door opens its choices on the next step (only where a choice exists).
 import { Suspense } from "react";
 import Link from "next/link";
-import { LoaderCircle, Bot, Sparkles, Clapperboard, Palette, CreditCard, ChevronRight, ChevronLeft, CalendarDays, MessageSquareQuote, Camera, Wand2, Film, Share2, Gift, Link2, Megaphone } from "lucide-react";
+import { LoaderCircle, Bot, Sparkles, Clapperboard, Palette, CreditCard, ChevronRight, ChevronLeft, CalendarDays, MessageSquareQuote, Camera, Wand2, Film, Share2, Gift, Link2, Megaphone, PenLine } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { goBack } from "@/lib/nav-back";
 import { Guide } from "@/components/poster/guide";
@@ -28,6 +28,7 @@ function CreateHubInner() {
   const doors: Door[] = [
     { key: "poster", I: Sparkles, t: hi ? "Poster & Status" : "Poster & Status", s: hi ? "रोज़ का poster और 15 सेकंड का video status — free" : "A new poster every day and a 15-second video for Status — free", items: [
       { href: "/poster", I: Sparkles, t: hi ? "आज का poster" : "Today's poster", s: hi ? "रोज़ अपने-आप बनता है — देखें, WhatsApp या Status पर भेजें" : "Made for you every day. Look at it and send it on WhatsApp or Status", tag: "FREE" },
+      { href: "/poster/idea", I: PenLine, t: hi ? "अपने idea से post" : "A post from my idea", s: hi ? "एक line लिखें — AI poster और caption बनाएगा · 2 credits" : "Write one line — the AI makes the poster and caption · 2 credits", tag: "AI" },
       { href: "/poster/calendar", I: CalendarDays, t: hi ? "महीने का plan" : "Plan for the month", s: hi ? "AI पूरे महीने के posts लिखता है — poster के शब्द, caption, hashtags; आप बदलें" : "The AI writes the month's posts — poster words, caption, hashtags; you change any" },
       { href: "/poster/brand/setup", I: Palette, t: hi ? "मेरा brand" : "My brand", s: hi ? "रंग, अंदाज़, भाषा, ग्राहक — हर poster और caption इसी से" : "Colours, tone, language, customers — every poster and caption follows it" },
       { href: "/poster/testimonials", I: MessageSquareQuote, t: hi ? "ग्राहकों के reviews" : "Customer reviews", s: hi ? "Reviews माँगें और उनसे poster बनाएँ" : "Ask customers for reviews and make posters from them" },
