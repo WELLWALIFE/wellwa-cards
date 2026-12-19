@@ -5,7 +5,7 @@ import { NextResponse } from "next/server";
 import { userFromRequest } from "@/lib/poster-server";
 import { memberships } from "@/lib/crm-server";
 import { ADDONS, type AddonsAnswer } from "@/lib/addons";
-import { addonOn, fitsBusiness, premiumActive, readAddons } from "@/lib/addons-server";
+import { fitsBusiness, premiumActive, readAddons } from "@/lib/addons-server";
 
 export async function GET(request: Request) {
   const me = await userFromRequest(request);
@@ -15,19 +15,12 @@ export async function GET(request: Request) {
     readAddons(me.id),
     memberships(me.token, me.id).catch(() => [] as { owner_id: string }[]),
   ]);
+  // All at once (19 Dec 2026, Home was slow): each check used to wait for the one before it.
+  const fitsAll = await Promise.all(ADDONS.map((a) => (flags[a.key]?.on === true ? Promise.resolve(true) : fitsBusiness(me.id, a))));
   const list: AddonsAnswer["list"] = [];
-  for (const a of ADDONS) {
-    const on = flags[a.key]?.on === true;
-    const fits = on || (await fitsBusiness(me.id, a));
-    if (on || fits) list.push({ key: a.key, on, fits });
-  }
-  let teamOrders = false, teamJewellery = false, teamMobile = false;
-  for (const t of (teams as { owner_id: string }[]).slice(0, 10)) {
-    if (!teamOrders && (await addonOn(t.owner_id, "orders"))) teamOrders = true;
-    if (!teamJewellery && (await addonOn(t.owner_id, "jewellery"))) teamJewellery = true;
-    if (!teamMobile && (await addonOn(t.owner_id, "mobile"))) teamMobile = true;
-    if (teamOrders && teamJewellery && teamMobile) break;
-  }
+  ADDONS.forEach((a, i) => { const on = flags[a.key]?.on === true; const fits = on || fitsAll[i]; if (on || fits) list.push({ key: a.key, on, fits }); });
+  const shops = await Promise.all((teams as { owner_id: string }[]).slice(0, 10).map((t) => readAddons(t.owner_id).catch(() => ({} as Awaited<ReturnType<typeof readAddons>>))));
+  const teamOrders = shops.some((f) => f.orders?.on === true), teamJewellery = shops.some((f) => f.jewellery?.on === true), teamMobile = shops.some((f) => f.mobile?.on === true);
   const out: AddonsAnswer = { premium, list, teamOrders, teamJewellery, teamMobile };
   return NextResponse.json(out);
 }

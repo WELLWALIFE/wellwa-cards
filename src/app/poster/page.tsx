@@ -138,6 +138,8 @@ export default function TodayPage() {
     setPhase("loading");
     try {
       if (!(await isLoggedIn())) { setPhase("welcome"); return; }
+      // The order check goes out with the profiles, not after them (19 Dec 2026: one round trip less on every Home open).
+      const orderP = api<OrderState>("/api/site/order").catch(() => null);
       const r = await api<{ profiles: Profile[] }>("/api/poster/profiles");
       if (r.status === 401) { setPhase("welcome"); return; }
       if (!r.ok) { setPhase("offline"); return; }
@@ -149,8 +151,8 @@ export default function TodayPage() {
       // The website order (lib/site-order.ts, owner 13 Nov 2026). Paid and being made: the thank-you page opens first, once per visit.
       // A website ordered but not paid: its order page opens — the payment is the next step.
       try {
-        const o = await api<OrderState>("/api/site/order");
-        if (o.ok) {
+        const o = await orderP;
+        if (o?.ok) {
           const st = o.data.stage;
           let seen = false;
           try { seen = sessionStorage.getItem("shubhora.order-seen") === "1"; } catch { /* */ }

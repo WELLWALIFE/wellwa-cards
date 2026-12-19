@@ -44,16 +44,21 @@ export async function GET(request: Request) {
   if (!UUID.test(profile) || !/^\d{4}-\d{2}$/.test(month)) return NextResponse.json({ error: "bad params" }, { status: 400 });
   const eng = await posterEngine();
   const days = daysOf(month).map((d) => { const t = eng.themeFor(d); return { date: d, festival: t.kind === "occasion" ? t.hi : null }; });
-  const q0 = `poster_calendar?profile_id=eq.${profile}&for_date=gte.${month}-01&for_date=lte.${days[days.length - 1].date}&order=for_date&select=id,for_date,kind,product_id,note,status,overrides`;
-  let r = await restAsUser<Entry[]>(me.token, `${q0},brief`);
-  const planReady = r.ok; // false until migration 0083 adds `brief`
-  if (!r.ok) r = await restAsUser<Entry[]>(me.token, q0);
-  const offers = await restAsUser<Offer[]>(me.token, "poster_offers?select=id,text,starts,ends,scope,product_ids,categories,active&order=starts.desc&limit=50");
-  const posterRows = list((await restAsService<{ id: string; for_date: string; url: string }[]>(`posters?profile_id=eq.${profile}&for_date=gte.${month}-01&for_date=lte.${days[days.length - 1].date}&select=id,for_date,url`)).data);
+  const last = days[days.length - 1].date;
+  const q0 = `poster_calendar?profile_id=eq.${profile}&for_date=gte.${month}-01&for_date=lte.${last}&order=for_date&select=id,for_date,kind,product_id,note,status,overrides`;
+  // All at once (19 Dec 2026, Home was slow): seven reads used to wait for each other.
+  const [r0, offers, postersRes, prods, channels, strategy] = await Promise.all([
+    restAsUser<Entry[]>(me.token, `${q0},brief`),
+    restAsUser<Offer[]>(me.token, "poster_offers?select=id,text,starts,ends,scope,product_ids,categories,active&order=starts.desc&limit=50"),
+    restAsService<{ id: string; for_date: string; url: string }[]>(`posters?profile_id=eq.${profile}&for_date=gte.${month}-01&for_date=lte.${last}&select=id,for_date,url`),
+    products(me.id), autoChannels(me.id), monthNote(me.token, profile, month),
+  ]);
+  const planReady = r0.ok; // false until migration 0083 adds `brief`
+  const r = r0.ok ? r0 : await restAsUser<Entry[]>(me.token, q0);
+  const posterRows = list(postersRes.data);
   const posters = posterRows.filter((p) => p.url).map(({ for_date, url }) => ({ for_date, url }));
-  return NextResponse.json({ days, entries: Array.isArray(r.data) ? r.data : [], products: await products(me.id), offers: Array.isArray(offers.data) ? offers.data : [], posters, planReady,
-    activity: await monthActivity(me.id, month, days[days.length - 1].date, posterRows), channels: await autoChannels(me.id),
-    strategy: await monthNote(me.token, profile, month) });
+  return NextResponse.json({ days, entries: Array.isArray(r.data) ? r.data : [], products: prods, offers: Array.isArray(offers.data) ? offers.data : [], posters, planReady,
+    activity: await monthActivity(me.id, month, last, posterRows), channels, strategy });
 }
 
 export async function POST(request: Request) {
