@@ -22,5 +22,10 @@ module.exports = {
     cron("neuraledge-broadcast", "wa-broadcast.mjs", "* * * * *"),
     cron("neuraledge-autopost", "social-autopost.mjs", "30 22 * * *"),            // 4:00 AM IST
     cron("neuraledge-prerender", "social-autopost.mjs", "30 6 * * *", "--prerender"), // 12 noon IST
+    // The post time the owner picked for Facebook / Instagram / Google (post_slot, migration 0120 — 19 Dec 2026).
+    // Started once on the server: pm2 start ecosystem.config.cjs --only neuraledge-autopost-9,neuraledge-autopost-13,neuraledge-autopost-19
+    cron("neuraledge-autopost-9", "social-autopost.mjs", "30 3 * * *", "--slot=morning"),    // 9:00 AM IST
+    cron("neuraledge-autopost-13", "social-autopost.mjs", "30 7 * * *", "--slot=afternoon"), // 1:00 PM IST
+    cron("neuraledge-autopost-19", "social-autopost.mjs", "30 13 * * *", "--slot=evening"),  // 7:00 PM IST
   ],
 };

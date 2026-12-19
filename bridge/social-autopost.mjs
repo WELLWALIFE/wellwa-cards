@@ -1,7 +1,9 @@
-// Auto-post: every morning (pm2 cron 02:30 UTC = 08:00 IST) post today's
-// poster to every social account that has auto_post on (4 AM IST cron); with
+// Auto-post: post today's poster to every social account that has auto_post on (4 AM IST cron); with
 // --prerender (noon IST cron) it only prepares TOMORROW's poster + status video. One post per
 // account per day (last_auto_post guards re-runs).
+// --slot=morning|afternoon|evening (9 AM / 1 PM / 7 PM IST crons, owner 19 Dec 2026): only the Facebook / Instagram /
+// Google accounts whose owner picked that time (post_slot, migration 0120). No --slot = "early", the 4 AM run: WhatsApp
+// Status always, and every account left at the default (or before the migration, when post_slot is missing).
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -322,8 +324,8 @@ async function main() {
   if (!HAS_PLAN) console.log("[autopost] migration 0045 not applied yet → weekly content plan is off");
   const res = await rest(`social_accounts?auto_post=eq.true&is_active=eq.true&status=eq.ok&select=*`);
   if (!Array.isArray(res)) { console.log("[autopost] query failed (migration 0025 applied?)", JSON.stringify(res)); return; }
-  const accts = res;
-  console.log(`[autopost] ${date} ${accts.length} account(s)`);
+  const accts = res.filter((a) => slotOf(a) === SLOT);
+  console.log(`[autopost] ${date} slot ${SLOT}: ${accts.length} of ${res.length} account(s)`);
   for (const a of accts) {
     if (a.last_auto_post === date) continue;
     // Auto-post ON but the number was never linked (or unlinked since): the bridge would refuse the post, so no
@@ -423,7 +425,7 @@ async function googleMain() {
   const rows = await rest("google_accounts?auto_post=eq.true&status=eq.ok&select=*");
   if (!Array.isArray(rows) || !rows.length) return;
   for (const g of rows) {
-    if (g.last_auto_post === date || !g.refresh_token) continue;
+    if (g.last_auto_post === date || !g.refresh_token || slotOf(g) !== SLOT) continue;
     // A paid part (owner, 28 Nov 2026): the Growth Plan (or a card plan), or Google reviews bought alone. No account was posting
     // without a plan when this was added.
     const gp = (await rest(`profiles?id=eq.${g.user_id}&select=plan,plan_expires_at,saas_expires_at`))?.[0];
@@ -496,4 +498,8 @@ async function prerender() {
 }
 
 const PRERENDER = process.argv.includes("--prerender");
+const SLOTS = ["early", "morning", "afternoon", "evening"];
+const SLOT = (() => { const s = process.argv.find((x) => x.startsWith("--slot="))?.slice(7) ?? "early"; return SLOTS.includes(s) ? s : "early"; })();
+/** The run an account belongs to: WhatsApp Status always at 4 AM; the others at the time their owner picked. */
+function slotOf(a) { return a.provider === "whatsapp" ? "early" : SLOTS.includes(a.post_slot) ? a.post_slot : "early"; }
 (PRERENDER ? prerender() : main().then(() => googleMain())).then(() => process.exit(0)).catch((e) => { console.error(e); process.exit(1); });

@@ -32,7 +32,7 @@ function CreateHubInner() {
       { href: "/poster/calendar", I: CalendarDays, t: hi ? "महीने का plan" : "Plan for the month", s: hi ? "AI पूरे महीने के posts लिखता है — poster के शब्द, caption, hashtags; आप बदलें" : "The AI writes the month's posts — poster words, caption, hashtags; you change any" },
       { href: "/poster/brand/setup", I: Palette, t: hi ? "मेरा brand" : "My brand", s: hi ? "रंग, अंदाज़, भाषा, ग्राहक — हर poster और caption इसी से" : "Colours, tone, language, customers — every poster and caption follows it" },
       { href: "/poster/testimonials", I: MessageSquareQuote, t: hi ? "ग्राहकों के reviews" : "Customer reviews", s: hi ? "Reviews माँगें और उनसे poster बनाएँ" : "Ask customers for reviews and make posters from them" },
-      { href: "/poster/social", I: Share2, t: hi ? "अपने-आप post" : "Post by itself", s: hi ? "Facebook, Instagram, Status — रोज़ सुबह 4 बजे अपने-आप" : "Facebook, Instagram, Status — every morning at 4 AM, by itself", paid: true },
+      { href: "/poster/social", I: Share2, t: hi ? "अपने-आप post" : "Post by itself", s: hi ? "Facebook, Instagram, Status — रोज़ अपने-आप, आपके चुने समय पर" : "Facebook, Instagram, Status — every morning at 4 AM, by itself", paid: true },
     ] },
     // The Video door opens the hub (/poster/videos): every kind with its length, credits and time, then the same 4 steps.
     { key: "video", I: Clapperboard, t: "Video", s: hi ? "Reel, Product video या असली Pro video — शब्द, आवाज़, music सब तैयार" : "A Reel, a Product video or a real Pro video — words, voice and music all done", href: "/poster/videos", items: [

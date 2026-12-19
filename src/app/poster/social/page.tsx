@@ -15,6 +15,7 @@ import { useT } from "@/lib/poster-i18n";
 import { Guide } from "@/components/poster/guide";
 import { AutomationList, Toggle, needsReconnect } from "@/components/poster/automations";
 import { Sec, History } from "@/components/poster/channel-parts";
+import { PostTime } from "@/components/poster/post-time";
 
 
 // eslint-disable-next-line @next/next/no-img-element
@@ -119,7 +120,8 @@ function SocialTabInner() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between"><h1 className="text-lg font-bold">{t.socialTitle2}</h1><Link href="/poster/report" className="text-xs rounded-full border border-border px-2.5 py-1 font-semibold">📊 {en ? "Report" : "रिपोर्ट"}</Link></div>
-      <Guide hi="एक बार अपना Facebook Page / Instagram / WhatsApp जोड़ दें — फिर रोज़ का poster सुबह 4 बजे अपने-आप post होगा।" en="Connect your Facebook Page / Instagram / WhatsApp once — then the daily poster posts itself at 4 AM." />
+      <Guide hi="एक बार अपना Facebook Page / Instagram / WhatsApp जोड़ दें — फिर रोज़ का poster आपके चुने समय पर अपने-आप post होगा।" en="Connect your Facebook Page / Instagram / WhatsApp once — then the daily poster posts itself at the time you pick." />
+      {(tab === "facebook" || tab === "instagram" || tab === "google") && <PostTime hi={!en} />}
       <div className="grid grid-cols-5 rounded-xl border border-border p-1 bg-surface text-xs font-semibold">
         {TABS.map((k) => (
           <button key={k} type="button" onClick={() => { setTab(k); say("", ""); }} className={`flex flex-col items-center justify-center gap-0.5 rounded-lg py-1.5 ${tab === k ? "bg-brand-soft text-brand-ink" : "text-muted"}`}>
