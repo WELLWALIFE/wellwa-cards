@@ -34,7 +34,7 @@ function exact(key: string, s: string): boolean {
 }
 
 /** A leader is a person too (owner, 20 Dec 2026): Politics and MLA / sarpanch also show under Personal, not only Community. */
-const ALSO_IN: Record<string, string[]> = { Personal: ["political", "mla"] };
+const ALSO_IN: Record<string, string[]> = { Personal: ["political", "mla", "mlm"] };
 
 export function CategoryPicker({ value, onChange, lang = "en", placeholder = "Choose…", className = "", custom = "", onCustom }: {
   value: string; onChange: (key: string) => void; lang?: "en" | "hi"; placeholder?: string; className?: string;

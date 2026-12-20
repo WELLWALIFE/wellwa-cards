@@ -653,7 +653,8 @@ export default function ProductsPage() {
             <input id="product-name" className={inp} placeholder={C(copy.name, copy.nameHi)} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
           </label>
           {/* Two prices: the offer price (what the customer pays) and, if there is a discount, the MRP. */}
-          <div className={`grid gap-2 ${copy.mrp ? "grid-cols-2" : "grid-cols-1"}`}>
+          {/* An honour, a medal, a katha or a news story has no price (copy.price empty, 20 Dec 2026): no price box. */}
+          {!!copy.price && <div className={`grid gap-2 ${copy.mrp ? "grid-cols-2" : "grid-cols-1"}`}>
             <label className="block space-y-1">
               <span className="block text-xs font-semibold">{C(copy.price, copy.priceHi)}<Help k="price" /></span>
               <input id="product-price" className={inp} inputMode="decimal" placeholder={C(copy.priceEg, copy.priceEgHi)} value={draft.price} onChange={(e) => { setPriceErr(""); setDraft({ ...draft, price: e.target.value }); }} />
@@ -664,7 +665,7 @@ export default function ProductsPage() {
                 <input className={inp} inputMode="decimal" placeholder={en ? "e.g. 1,100" : "जैसे 1,100"} value={draft.mrp ?? ""} onChange={(e) => { setPriceErr(""); setDraft({ ...draft, mrp: e.target.value }); }} />
               </label>
             )}
-          </div>
+          </div>}
           {priceErr && <p role="alert" className="rounded-lg border border-danger/40 bg-danger/10 px-2.5 py-1.5 text-xs font-semibold text-danger">{priceErr}</p>}
           {mrpShown(draft.price, draft.mrp) && (() => {
             const off = Math.round(((amount(draft.mrp) - amount(draft.price)) / amount(draft.mrp)) * 100);

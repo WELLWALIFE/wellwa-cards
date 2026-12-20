@@ -71,7 +71,7 @@ export const CATEGORIES: Category[] = [
   c("dance", "डांस / म्यूज़िक / आर्ट क्लास", "Dance / music / art class", "Education", "home", "festive", "#db2777", "एकेडमी का नाम"),
   c("student", "छात्र / बच्चे", "Student", "Education", "student", "festive", "#f59e0b", "स्कूल / कक्षा"),
   // network & sales
-  c("mlm", "नेटवर्क मार्केटिंग / डायरेक्ट सेलिंग", "Network marketing", "Sales", "business", "clean", "#0e9e90", "Independent Distributor"),
+  c("mlm", "नेटवर्क मार्केटिंग / नेटवर्कर", "Network marketing / networker", "Sales", "business", "clean", "#0e9e90", "Independent Distributor"),
   c("distributor", "डिस्ट्रीब्यूटर / डीलर / एजेंसी", "Distributor / dealer", "Sales", "business", "bold", "#2563eb", "Authorised Dealer"),
   c("sales", "सेल्स / मार्केटिंग एग्ज़ीक्यूटिव", "Sales executive", "Sales", "professional", "clean", "#1d4ed8", "पद, कंपनी"),
   c("agent", "एजेंट / कमीशन एजेंट", "Agent", "Sales", "professional", "clean", "#b45309", "किसका एजेंट"),

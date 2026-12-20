@@ -178,7 +178,153 @@ const BY_WORD: Record<CatalogWord, CatalogCopy> = {
 };
 
 /** Step 3's words for a trade. Nothing chosen yet → a shop's words. */
+/** A person who is a brand by themselves (owner, 20 Dec 2026: "har category me uski requirement ke hisaab se poochho, sales wala
+ *  pattern mat lagao"): a singer is asked about shows, a player about wins, a kathavachak about kathas — never the interior
+ *  designer's "designs to your taste, on-time delivery, clear quotation". Built on the "work" words (no MRP, no brand). */
+type PersonCopy = Pick<CatalogCopy, "title" | "titleHi" | "short" | "shortHi" | "add" | "addHi" | "one" | "oneHi" | "name" | "nameHi" | "special" | "customers"
+  | "specialEg" | "specialEgHi" | "aboutEg" | "aboutEgHi" | "offerEg" | "offerEgHi" | "workEg" | "workEgHi"> & Partial<CatalogCopy>;
+const PERSON_BASE: Partial<CatalogCopy> = {
+  specialQ: "What are you known for?", specialQHi: "आप किस बात के लिए जाने जाते हैं?",
+  customersQ: "Who invites or books you?", customersQHi: "आपको कौन बुलाता है?",
+  work: "What do you do, and for whom?", workHi: "आप क्या करते हैं, और किसके लिए?",
+  price: "Fee ₹ (optional)", priceHi: "फ़ीस ₹ (optional)", priceEg: "Leave blank to share on WhatsApp", priceEgHi: "खाली छोड़ें — WhatsApp पर बताएँगे",
+  lines: "Details (one per line)", linesHi: "जानकारी (हर लाइन अलग)",
+  guide: "Add photos with a name. People see these on your card, website and posters.", guideHi: "फ़ोटो नाम के साथ डालें। लोग इन्हें आपके card, website और poster पर देखेंगे।",
+  empty: "Nothing added yet. Add the first one with a photo — it shows on your card, website and posters.", emptyHi: "अभी कुछ नहीं जोड़ा। पहला फ़ोटो के साथ जोड़ें — card, website और poster पर दिखेगा।",
+};
+const EVENTS = ["💒 Weddings & family functions", "🏫 Schools & colleges", "🏢 Companies", "🏛️ Government programmes", "🛕 Temples & samaj", "🎪 Event organisers"];
+const PERSON_COPY: Record<string, PersonCopy> = {
+  honoured: {
+    title: "Honours & achievements", titleHi: "सम्मान और उपलब्धियाँ", short: "Honours", shortHi: "सम्मान", add: "Add an honour", addHi: "सम्मान जोड़ें", one: "an honour", oneHi: "एक सम्मान",
+    name: "Honour / achievement — e.g. Padma Shri 2024, State award", nameHi: "सम्मान / उपलब्धि — जैसे पद्म श्री 2024, राज्य पुरस्कार",
+    price: "", priceHi: "", priceEg: "", priceEgHi: "", lines: "Year, given by, for what (one per line)", linesHi: "साल, किसने दिया, किस काम के लिए (हर लाइन अलग)",
+    special: ["🏅 A lifetime of work", "🙏 Work for society", "🇮🇳 National recognition", "🌱 Inspires the young", "🤝 Simple and approachable", "🎤 Comes to programmes"],
+    customers: EVENTS, specialEg: "folk music kept alive for 40 years", specialEgHi: "40 साल से लोक संगीत को ज़िंदा रखा",
+    aboutEg: "Padma Shri, folk music, Rohtak", aboutEgHi: "पद्म श्री, लोक संगीत, रोहतक", offerEg: "Available for school programmes this month", offerEgHi: "इस महीने स्कूल कार्यक्रमों के लिए उपलब्ध",
+    workEg: "e.g. I have worked for folk music for 40 years and now teach young singers.", workEgHi: "जैसे 40 साल से लोक संगीत के लिए काम किया, अब युवा गायकों को सिखाता हूँ।",
+  },
+  sports: {
+    title: "Achievements & matches", titleHi: "उपलब्धियाँ और मुकाबले", short: "Wins", shortHi: "उपलब्धि", add: "Add an achievement", addHi: "उपलब्धि जोड़ें", one: "an achievement", oneHi: "एक उपलब्धि",
+    name: "Competition / medal — e.g. Gold, State wrestling 2025", nameHi: "प्रतियोगिता / पदक — जैसे Gold, राज्य कुश्ती 2025",
+    price: "", priceHi: "", priceEg: "", priceEgHi: "", lines: "Where, which year, which category (one per line)", linesHi: "कहाँ, किस साल, किस वर्ग में (हर लाइन अलग)",
+    special: ["🥇 Medals & wins", "🏆 National / state level", "💪 Fitness & discipline", "🌱 Inspires the young", "🤝 Works with brands", "🎤 Comes to events"],
+    customers: ["🏫 Schools & colleges", "🏢 Brands & companies", "🎪 Tournament organisers", "🏛️ Government programmes", "🏘️ Village & city events", "📺 Media"],
+    specialEg: "national medal, trains every day at the akhada", specialEgHi: "राष्ट्रीय पदक, रोज़ अखाड़े में अभ्यास",
+    aboutEg: "wrestler, state gold, Sonipat", aboutEgHi: "पहलवान, राज्य gold, सोनीपत", offerEg: "Available for sports-day appearances", offerEgHi: "खेल दिवस के कार्यक्रमों के लिए उपलब्ध",
+    workEg: "e.g. I wrestle in the 74 kg category and have played state and national championships.", workEgHi: "जैसे मैं 74 kg में कुश्ती लड़ता हूँ, राज्य और राष्ट्रीय प्रतियोगिता खेल चुका हूँ।",
+  },
+  coach: {
+    title: "Batches & training", titleHi: "Batches और ट्रेनिंग", short: "Batches", shortHi: "Batch", add: "Add a batch", addHi: "Batch जोड़ें", one: "a batch", oneHi: "एक batch",
+    name: "Batch — e.g. Morning wrestling (kids), Evening cricket", nameHi: "Batch — जैसे सुबह कुश्ती (बच्चे), शाम क्रिकेट",
+    price: "Monthly fee ₹ (optional)", priceHi: "महीने की फ़ीस ₹ (optional)", priceEg: "e.g. 1,500 a month, or leave blank", priceEgHi: "जैसे 1,500 महीना, या खाली छोड़ें",
+    lines: "Timings, age, what is taught (one per line)", linesHi: "समय, उम्र, क्या सिखाते हैं (हर लाइन अलग)",
+    special: ["🧑‍🏫 Experienced coach", "🏅 Players selected", "👧 Batch for girls", "⏰ Morning & evening batches", "🥗 Diet & fitness guidance", "🏋️ Proper equipment"],
+    customers: ["👦 Children", "🧑 Youth", "👧 Girls", "🧑‍💼 Adults", "🏆 Competitive players", "🏫 Schools"],
+    specialEg: "players selected for state teams", specialEgHi: "खिलाड़ी राज्य टीम में चुने गए",
+    aboutEg: "wrestling akhada, kids and youth, Jhajjar", aboutEgHi: "कुश्ती अखाड़ा, बच्चे और युवा, झज्जर", offerEg: "First week's training free", offerEgHi: "पहले हफ़्ते की ट्रेनिंग free",
+    workEg: "e.g. I run a wrestling akhada with morning and evening batches for boys and girls.", workEgHi: "जैसे मैं कुश्ती अखाड़ा चलाता हूँ, लड़के-लड़कियों के सुबह-शाम batch।",
+  },
+  singer: {
+    title: "Shows & songs", titleHi: "Shows और गीत", short: "Shows", shortHi: "Shows", add: "Add a show / song", addHi: "Show / गीत जोड़ें", one: "a show", oneHi: "एक show",
+    name: "Show / song — e.g. Jagran night, Wedding sangeet, New bhajan", nameHi: "Show / गीत — जैसे जागरण, शादी संगीत, नया भजन",
+    lines: "What is included, video / audio link (one per line)", linesHi: "क्या शामिल है, video / audio link (हर लाइन अलग)",
+    special: ["🎤 A sweet voice", "🎸 Own band / team", "🎶 Songs in many languages", "🔊 Sound system with us", "⏰ On time, every show", "✨ A memorable evening"],
+    customers: ["💒 Weddings", "🪔 Jagran & bhajan sandhya", "🎪 Stage shows", "🏢 Corporate events", "🎙️ Recording studios", "🏛️ Government programmes"],
+    specialEg: "bhajan and folk songs with a full band", specialEgHi: "पूरी band के साथ भजन और लोक गीत",
+    aboutEg: "bhajan and folk singer, own band, Panipat", aboutEgHi: "भजन और लोक गायक, अपनी band, पानीपत", offerEg: "Booking open for the wedding season", offerEgHi: "शादी के सीज़न की booking खुली है",
+    workEg: "e.g. I sing bhajans and folk songs with my band at jagrans, weddings and stage shows.", workEgHi: "जैसे मैं अपनी band के साथ जागरण, शादी और stage show में भजन व लोक गीत गाता हूँ।",
+  },
+  artist: {
+    title: "My work & roles", titleHi: "मेरा काम और किरदार", short: "Work", shortHi: "काम", add: "Add a work", addHi: "काम जोड़ें", one: "a work", oneHi: "एक काम",
+    name: "Film / play / show — e.g. Haryanvi film, Street play", nameHi: "फ़िल्म / नाटक / show — जैसे हरियाणवी फ़िल्म, नुक्कड़ नाटक",
+    lines: "Role, year, video link (one per line)", linesHi: "किरदार, साल, video link (हर लाइन अलग)",
+    special: ["🎭 Experienced artist", "🎬 Stage and screen", "🪘 Folk art", "🎨 Fits every role", "⏰ Always on time", "👏 Loved by audiences"],
+    customers: ["🎬 Film & web producers", "🎪 Stage shows", "💒 Weddings & functions", "🏢 Brands & ads", "🏫 Schools & colleges", "🏛️ Cultural programmes"],
+    specialEg: "folk theatre and Haryanvi films", specialEgHi: "लोक रंगमंच और हरियाणवी फ़िल्में",
+    aboutEg: "actor, theatre and films, Hisar", aboutEgHi: "अभिनेता, रंगमंच और फ़िल्में, हिसार", offerEg: "Available for shoots this month", offerEgHi: "इस महीने shoot के लिए उपलब्ध",
+    workEg: "e.g. I act in Haryanvi films and stage plays, and perform folk dance at events.", workEgHi: "जैसे मैं हरियाणवी फ़िल्मों और नाटकों में काम करता हूँ, कार्यक्रमों में लोक नृत्य भी।",
+  },
+  writer: {
+    title: "Books & writing", titleHi: "किताबें और रचनाएँ", short: "Books", shortHi: "रचनाएँ", add: "Add a book / work", addHi: "किताब / रचना जोड़ें", one: "a book", oneHi: "एक किताब",
+    name: "Book / poem — e.g. Mitti ki Khushboo (poems)", nameHi: "किताब / कविता — जैसे मिट्टी की ख़ुशबू (कविताएँ)",
+    price: "Price ₹ (optional)", priceHi: "दाम ₹ (optional)", priceEg: "e.g. 250, or leave blank", priceEgHi: "जैसे 250, या खाली छोड़ें",
+    lines: "Where to buy or read, year (one per line)", linesHi: "कहाँ मिलेगी / पढ़ें, साल (हर लाइन अलग)",
+    special: ["✍️ Words that touch the heart", "🎤 Kavi sammelan", "📚 Published books", "🎙️ Hosts stage too", "🪶 Hindi / Urdu", "❤️ Loved by readers"],
+    customers: ["🎤 Kavi sammelan organisers", "🏫 Schools & colleges", "📚 Readers", "📰 Magazines & papers", "🏛️ Cultural programmes", "🏢 Companies"],
+    specialEg: "veer ras poems, kavi sammelans across India", specialEgHi: "वीर रस की कविताएँ, देश भर के कवि सम्मेलन",
+    aboutEg: "poet, two books, Bhiwani", aboutEgHi: "कवि, दो किताबें, भिवानी", offerEg: "Signed copies of my new book", offerEgHi: "नई किताब की signed copy",
+    workEg: "e.g. I write poems and ghazals and recite at kavi sammelans.", workEgHi: "जैसे मैं कविता और ग़ज़ल लिखता हूँ और कवि सम्मेलनों में सुनाता हूँ।",
+  },
+  speaker: {
+    title: "Talks & topics", titleHi: "सत्र और विषय", short: "Talks", shortHi: "सत्र", add: "Add a talk", addHi: "सत्र जोड़ें", one: "a talk", oneHi: "एक सत्र",
+    name: "Talk / session — e.g. Exam without fear, Leadership for teams", nameHi: "सत्र — जैसे बिना डर के परीक्षा, टीम लीडरशिप",
+    lines: "For whom, how long, what they take away (one per line)", linesHi: "किसके लिए, कितनी देर, क्या सीखेंगे (हर लाइन अलग)",
+    special: ["🎙️ Talks that move people", "🌱 Real life experience", "🏫 School & college sessions", "🏢 Company training", "💻 Online sessions", "🗣️ Hindi / English"],
+    customers: ["🏫 Schools & colleges", "🏢 Companies", "🏛️ Government departments", "🎪 Events & conferences", "👥 Groups & clubs", "💻 Online audiences"],
+    specialEg: "student motivation in simple Hindi", specialEgHi: "सरल हिंदी में छात्रों को प्रेरणा",
+    aboutEg: "motivational speaker, schools and companies", aboutEgHi: "motivational speaker, स्कूल और company", offerEg: "One free session for schools this month", offerEgHi: "इस महीने स्कूलों के लिए एक सत्र free",
+    workEg: "e.g. I take motivation and exam-stress sessions in schools and leadership sessions in companies.", workEgHi: "जैसे मैं स्कूलों में motivation और परीक्षा के डर पर, company में leadership पर सत्र लेता हूँ।",
+  },
+  guru: {
+    title: "Kathas & programmes", titleHi: "कथा और कार्यक्रम", short: "Kathas", shortHi: "कथा", add: "Add a katha / programme", addHi: "कथा / कार्यक्रम जोड़ें", one: "a katha", oneHi: "एक कथा",
+    name: "Katha / programme — e.g. Shrimad Bhagwat Katha, Kurukshetra", nameHi: "कथा / कार्यक्रम — जैसे श्रीमद् भागवत कथा, कुरुक्षेत्र",
+    price: "", priceHi: "", priceEg: "", priceEgHi: "", lines: "Place, dates, timings (one per line)", linesHi: "जगह, तारीख़, समय (हर लाइन अलग)",
+    special: ["🙏 Bhagwat / Ram katha", "📿 Pravachan in simple words", "🎶 Katha with bhajans", "🌏 Kathas in India and abroad", "🧘 Dhyan / satsang", "👥 Full mandali with us"],
+    customers: ["🛕 Temples & trusts", "🏘️ Samaj & committees", "👪 Families", "🏛️ Religious events", "🌏 Devotees abroad", "📺 Channels"],
+    specialEg: "Bhagwat katha with bhajans in simple Hindi", specialEgHi: "सरल हिंदी में भजनों के साथ भागवत कथा",
+    aboutEg: "Bhagwat kathavachak, Vrindavan", aboutEgHi: "भागवत कथावाचक, वृंदावन", offerEg: "Katha dates open for the coming months", offerEgHi: "आने वाले महीनों की कथा की तारीख़ें खुली हैं",
+    workEg: "e.g. I do Shrimad Bhagwat and Ram katha with my mandali for temples and families.", workEgHi: "जैसे मैं अपनी मंडली के साथ मंदिरों और परिवारों के लिए भागवत व राम कथा करता हूँ।",
+  },
+  craftartist: {
+    title: "My artworks", titleHi: "मेरी कलाकृतियाँ", short: "Art", shortHi: "कला", add: "Add an artwork", addHi: "कलाकृति जोड़ें", one: "an artwork", oneHi: "एक कलाकृति",
+    name: "Artwork — e.g. Radha Krishna oil painting, Marble Ganesh", nameHi: "कलाकृति — जैसे राधा कृष्ण oil painting, संगमरमर के गणेश",
+    price: "Price ₹ (optional)", priceHi: "दाम ₹ (optional)", priceEg: "e.g. 8,000, or leave blank", priceEgHi: "जैसे 8,000, या खाली छोड़ें",
+    lines: "Size, material, made to order? (one per line)", linesHi: "साइज़, material, ऑर्डर पर? (हर लाइन अलग)",
+    special: ["🖐️ Made by hand", "✂️ Made to order", "🛕 For temples & homes", "🏺 Traditional art", "🖼️ Shown at exhibitions", "🎁 Made for gifting"],
+    customers: ["🏠 Homes", "🛕 Temples", "🏢 Offices & hotels", "🎁 Gift buyers", "🖼️ Galleries & exhibitions", "🌏 Buyers abroad"],
+    specialEg: "marble idols made by hand to order", specialEgHi: "ऑर्डर पर हाथ से बनी संगमरमर की मूर्तियाँ",
+    aboutEg: "oil paintings and murals, Jaipur", aboutEgHi: "oil painting और murals, जयपुर", offerEg: "Custom portrait orders open", offerEgHi: "Portrait के ऑर्डर लिए जा रहे हैं",
+    workEg: "e.g. I make oil paintings and wall murals for homes, temples and hotels.", workEgHi: "जैसे मैं घरों, मंदिरों और होटलों के लिए oil painting और murals बनाता हूँ।",
+  },
+  anchor: {
+    title: "Events I have hosted", titleHi: "कार्यक्रम जो किए", short: "Events", shortHi: "कार्यक्रम", add: "Add an event", addHi: "कार्यक्रम जोड़ें", one: "an event", oneHi: "एक कार्यक्रम",
+    name: "Event — e.g. Wedding sangeet, College fest, Stand-up show", nameHi: "कार्यक्रम — जैसे शादी संगीत, कॉलेज फ़ेस्ट, stand-up show",
+    lines: "Where, for how many people, video link (one per line)", linesHi: "कहाँ, कितने लोग, video link (हर लाइन अलग)",
+    special: ["🎤 Hosts every kind of event", "😂 Laughter and energy", "🗣️ Hindi / English / Haryanvi", "⏰ Always on time", "📝 Well prepared", "💒 Weddings and corporate"],
+    customers: ["💒 Weddings", "🏢 Companies", "🎓 College fests", "🎪 Event organisers", "🏛️ Government programmes", "🎭 Comedy clubs"],
+    specialEg: "weddings and corporate shows in three languages", specialEgHi: "तीन भाषाओं में शादी और corporate show",
+    aboutEg: "anchor and comedian, weddings and corporate, Gurugram", aboutEgHi: "anchor और comedian, शादी और corporate, गुरुग्राम", offerEg: "Wedding season dates open", offerEgHi: "शादी सीज़न की तारीख़ें खुली हैं",
+    workEg: "e.g. I host weddings, corporate events and college fests, and do stand-up shows.", workEgHi: "जैसे मैं शादी, corporate event और कॉलेज फ़ेस्ट होस्ट करता हूँ, stand-up show भी।",
+  },
+  journalist: {
+    title: "Stories & reports", titleHi: "ख़बरें और रिपोर्ट", short: "Stories", shortHi: "ख़बरें", add: "Add a story", addHi: "ख़बर जोड़ें", one: "a story", oneHi: "एक ख़बर",
+    name: "Story / report — headline", nameHi: "ख़बर / रिपोर्ट — शीर्षक",
+    price: "", priceHi: "", priceEg: "", priceEgHi: "", lines: "Where it came out, date, link (one per line)", linesHi: "कहाँ छपी / चली, तारीख़, link (हर लाइन अलग)",
+    special: ["📰 News from the ground", "⚖️ Fair reporting", "🏘️ District news", "🎙️ Interviews", "⚡ Fast updates", "📺 Own channel / page"],
+    customers: ["👥 Readers & viewers", "🏛️ Government offices", "🏢 Businesses with news", "🏫 Schools & colleges", "🎪 Event organisers", "📺 Channels & papers"],
+    specialEg: "district news first, fair and on the ground", specialEgHi: "ज़िले की ख़बर सबसे पहले, ज़मीन से और निष्पक्ष",
+    aboutEg: "reporter, district news, Karnal", aboutEgHi: "reporter, ज़िले की ख़बरें, करनाल", offerEg: "Send your event news on WhatsApp", offerEgHi: "अपने कार्यक्रम की ख़बर WhatsApp पर भेजें",
+    workEg: "e.g. I report district news for a Hindi daily and run my own YouTube news channel.", workEgHi: "जैसे मैं एक हिंदी अख़बार के लिए ज़िले की ख़बरें लिखता हूँ और अपना YouTube news channel चलाता हूँ।",
+  },
+  freelancer: {
+    title: "Services & projects", titleHi: "Services और projects", short: "Services", shortHi: "Services", add: "Add a service", addHi: "Service जोड़ें", one: "a service", oneHi: "एक service",
+    name: "Service / project — e.g. GST filing, Logo design", nameHi: "Service / project — जैसे GST filing, Logo design",
+    price: "Starting price ₹ (optional)", priceHi: "शुरुआती दाम ₹ (optional)", priceEg: "e.g. 2,000 onwards, or leave blank", priceEgHi: "जैसे 2,000 से, या खाली छोड़ें",
+    lines: "What is included (one per line)", linesHi: "क्या शामिल है (हर लाइन अलग)",
+    specialQ: "What makes your work special?", specialQHi: "आपके काम की खास बात क्या है?", customersQ: "Who are your clients?", customersQHi: "आपके client कौन हैं?",
+    special: ["🎯 Expert in my field", "💰 Clear quotation", "💻 Online too", "⏱️ Work on time", "😊 Happy past clients", "📞 Talk to me directly"],
+    customers: ["🏪 Small businesses", "🏢 Companies", "🚀 Startups", "🧑 Individuals", "🌏 Clients abroad", "🏛️ Institutions"],
+    specialEg: "GST and accounts for small shops, online", specialEgHi: "छोटी दुकानों के GST और हिसाब, online",
+    aboutEg: "freelance designer, logos and social posts", aboutEgHi: "freelance designer, logo और social posts", offerEg: "First consultation free", offerEgHi: "पहली सलाह free",
+    workEg: "e.g. I design logos, menus and social media posts for shops and startups.", workEgHi: "जैसे मैं दुकानों और startups के लिए logo, menu और social media posts बनाता हूँ।",
+  },
+};
+/** True for the categories above: a person who is the brand (the form's hours box asks "when to reach you", not shop timings). */
+export const isPersonBrand = (categoryKey: string | null | undefined): boolean => !!categoryKey && categoryKey in PERSON_COPY;
+
 export function catalogCopyFor(categoryKey: string | null | undefined): CatalogCopy {
+  const own = categoryKey ? PERSON_COPY[categoryKey] : undefined;
+  if (own) return { ...BY_WORD.work, ...PERSON_BASE, ...own, word: BY_WORD.work?.word ?? "work" } as CatalogCopy;
   const word = categoryKey ? recipeFor(categoryKey).catalog : "products";
   return BY_WORD[word] ?? PRODUCTS;
 }

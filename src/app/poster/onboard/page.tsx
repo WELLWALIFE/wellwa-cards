@@ -42,7 +42,7 @@ import { normalizeFacts, vcardDraftKey, vcardFormKey, UPI_RE, type CardFacts, ty
 import { COMPANY_FACT_KEYS, FactsFields, pickFacts, PRODUCT_FACT_KEYS, type FactsPatch } from "@/components/poster/facts-fields";
 /** Every fact the business screens ask (the highlights moved here from the Products page, 6 Oct 2026). */
 const SCREEN_FACT_KEYS = [...COMPANY_FACT_KEYS, ...PRODUCT_FACT_KEYS] as const;
-import { catalogCopyFor, exampleNameFor, exampleSiteFor, orgWordFor } from "@/lib/catalog-copy";
+import { catalogCopyFor, exampleNameFor, exampleSiteFor, isPersonBrand, orgWordFor } from "@/lib/catalog-copy";
 import { TradeQuestions } from "@/components/poster/trade-questions";
 import { partsLabel, partsOf } from "@/lib/trade-parts";
 import { BrandQuick } from "@/components/poster/brand-quick";
@@ -2313,7 +2313,7 @@ function Onboard() {
           {!editing && profile?.id && <BrandQuick hidden profileId={profile.id} hi={hi} onChange={(x) => setProfile((p) => (p ? { ...p, lang: x.lang || p.lang, layout: { ...(p.layout ?? {}), ...(x.accent ? { accent: x.accent } : {}), palette: x.palette, tone: x.tone } } : p))} />}
           {/* What the old "Where & when" and "About & logo" screens asked beyond the basics, closed until ticked (owner, 24 Oct 2026). */}
           {!editing && ([
-            { k: "hours" as const, t: T("Add opening hours / delivery", "खुलने का समय / delivery जोड़ें"), body: <FactsFields group="company" only={["q-hours", "q-delivery"]} category={biz.category} facts={facts} setF={setF} hi={hi} professional={biz.role === "professional"} role={biz.role} hasAbout={!!(biz.about ?? "").trim()} /> },
+            { k: "hours" as const, t: isPersonBrand(biz.category) ? T(biz.category === "coach" ? "Add batch timings" : "Add when people can reach you", biz.category === "coach" ? "Batch का समय जोड़ें" : "संपर्क / booking का समय जोड़ें") : T("Add opening hours / delivery", "खुलने का समय / delivery जोड़ें"), body: <FactsFields group="company" only={isPersonBrand(biz.category) ? ["q-hours"] : ["q-hours", "q-delivery"]} category={biz.category} facts={facts} setF={setF} hi={hi} professional={biz.role === "professional"} role={biz.role} hasAbout={!!(biz.about ?? "").trim()} /> },
             { k: "more" as const, t: T("Add more (since when, post, degree)", "और जानकारी (कब से, पद, degree)"), body: <FactsFields group="company" only={biz.role === "personal" ? ["q-designation"] : ["q-since", "q-designation", "q-qual"]} category={biz.category} facts={facts} setF={setF} hi={hi} professional={biz.role === "professional"} role={biz.role} hasAbout={!!(biz.about ?? "").trim()} /> },
           ]).map((x) => {
             const on = extraOpen[x.k];
