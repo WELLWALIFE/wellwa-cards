@@ -119,7 +119,7 @@ export function BlockEditor({
           value={block.title}
           placeholder="Section title"
           onChange={(e) => onChange({ ...block, title: e.target.value })}
-        /></label>
+        />{block.kind === "about" && <span className="mt-1 block text-[11.5px] font-normal text-muted">{hiUi ? "कई website designs में यह ऊपर की छोटी line होती है; बड़े शब्द नीचे की लिखाई की पहली line होते हैं।" : "In many website designs this is the small line on top; the big words are the first line of the text below."}</span>}</label>
 
         {block.kind === "about" && (
           <>

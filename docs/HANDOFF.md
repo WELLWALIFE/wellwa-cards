@@ -16,6 +16,22 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
+## 20 Dec 2026 (later) — poster caption / versions, photoshoot outfits, full editor test — all DEPLOYED and pushed
+- **Poster card** (6b82e6a5, 4bc6a795): "Caption और hashtags" box (read / edit / AI rewrite / copy / save on posters.caption —
+  /api/poster/caption; the AI also reads the calendar's title / sub / offer / note) and "पुराने versions" (every picture made for the
+  day, tap = keep, free — remake action "versions"). Tested live on @JS_Yadav (caption AI not saved).
+- **Photoshoot "Clothes on a model"**: who wears it + background (7dca9d67); up to 4 more garments in one go, one front photo + name
+  each, same model / background, results labelled per garment, total credits asked first (4bc6a795). The box shows live; NOT run
+  with real credits (no garment photo).
+- **Editor test (owner: "Poora editor test karo")** on Licure, nothing saved while testing; fixes 0dfba0ba, f35da2fd + the next one:
+  banner step-1 note says "above"; About counter says "words"; a logo upload trims plain edges (upload logoTrim) and the Header panel
+  offers "Cut empty edges" when a logo has wide margins (Licure's logo trimmed and SAVED on the owner's yes: header logo 40×40 → 120×40;
+  "Undo save" brings the old one back); the Home gallery row is named "Photo gallery" / the owner's own heading (every gallery design
+  draws its own words, never the block title); a button section has its words + page / link in its sheet; a products / services block
+  sheet has a button to the full Products & services panel; the About buttons say what each changes; Save goes dark again when a change
+  is taken back by hand (card equals lastSaved); the About "Heading" box says it is often the small line on top.
+- Not tested: the editor at phone width (Chrome would not shrink; the built-in browser needs a login).
+
 ## 19–20 Dec 2026 — post time, Home speed, spelling check — all DEPLOYED and pushed
 - **Post time** (a3a085c1): Social page picker — Facebook / Instagram / Google post at 4 AM (default), 9 AM, 1 PM or 7 PM IST.
   Migration 0120 (`post_slot` on social_accounts + google_accounts, run). `social-autopost.mjs --slot=morning|afternoon|evening`;

@@ -312,6 +312,13 @@ export default function WebsiteEditPage() {
   const line = (k: "save" | "ref" | "hero" | "logo" | "ai" | "phone", cls = "") => note?.k === k ? <p role={note.bad ? "alert" : "status"} className={`rounded-lg border px-3 py-2 text-xs font-semibold ${note.bad ? "border-danger/40 bg-danger/10 text-danger" : "border-good/40 bg-good/10 text-good"} ${cls}`}>{note.text}</p> : null;
   const [err, setErr] = useState("");
   const [dirty, setDirty] = useState(false);
+  // A change taken back by hand (Large → Medium again, a word typed and deleted) leaves the card as it was saved: Save goes dark
+  // again instead of staying lit for nothing (editor test, 20 Dec 2026). Compared a moment after the last change.
+  useEffect(() => {
+    if (!dirty || !card || !lastSaved.current) return;
+    const t = setTimeout(() => { if (lastSaved.current && JSON.stringify(card) === JSON.stringify(lastSaved.current)) { setDirty(false); touched.current.clear(); typed.current = []; } }, 400);
+    return () => clearTimeout(t);
+  }, [card, dirty]);
   /** ↶ ↷ on the bar: each change on this screen is a step; loading or a Save starts afresh. */
   const [histReset, setHistReset] = useState(0);
   // Undo / Redo cover the website settings and the order of the Home page's sections (moved from the Sections tab).
