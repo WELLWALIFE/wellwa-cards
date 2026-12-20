@@ -34,6 +34,7 @@ import { cleanPoints } from "@/lib/site-points";
 import { cleanBannerPhoto } from "@/lib/site-quality";
 import { BookTime } from "@/components/site-adv/book-time";
 import { SiteLegalLinks } from "@/components/site-legal-links";
+import { priceText } from "@/lib/cart";
 
 /** The spec of the Desk design (the fixed template "<group>-desk": homeservice-desk, advisory-desk, tech-desk, …). */
 export const isDesk = (spec: AdvancedSpec): boolean => typeof spec.seed === "string" && /\|fix:[a-z]+-desk\b/.test(spec.seed);
@@ -67,7 +68,7 @@ const splitName = (n: string): [string, string] => {
 };
 /** A bare amount ("₹649", "1,599") reads "from ₹649"; a rate with its own words ("₹650 per metre", "on request") stays as written. */
 const bareAmount = (p: string) => /^(?:₹|rs\.?)?\s*[\d,]+(?:\.\d+)?$/i.test(p.trim());
-const withRupee = (p: string) => (/^[\d,]+(?:\.\d+)?$/.test(p.trim()) ? `₹${p.trim()}` : p.trim());
+const withRupee = (p: string) => priceText(p); // Indian commas too ("₹1,25,000"), lib/cart.ts
 /** "Serving Dharuhera +2" / "धारूहेड़ा में सेवा": the areas line the build adds to the highlights — the areas have their own section. */
 const AREA_POINT = /serving|में सेवा|mein seva/i;
 

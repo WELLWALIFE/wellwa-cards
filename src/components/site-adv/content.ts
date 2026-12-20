@@ -10,6 +10,7 @@ import { cardProducts } from "@/lib/product-page";
 import { catalogOf } from "@/lib/site-catalog";
 import { advancedItems, type AdvItem } from "@/lib/site-advanced";
 import { splitGlyph } from "@/lib/glyph";
+import { priceText } from "@/lib/cart";
 import { cleanPoints, pagePointsOnce } from "@/lib/site-points";
 import { portfolioPhotos } from "@/lib/module-portfolio";
 
@@ -77,7 +78,7 @@ export function buildContent(card: Card, lang: string): SiteContent {
     return k >= 0 ? k + 1 : i + 1;
   };
   const toOffering = (p: (typeof products)[number], i: number): Offering => ({
-    name: p.name.trim(), desc: (p.desc ?? "").trim() || undefined, price: (p.price ?? "").trim() || undefined, mrp: (p.mrp ?? "").trim() || undefined,
+    name: p.name.trim(), desc: (p.desc ?? "").trim() || undefined, price: priceText(p.price) || undefined, mrp: priceText(p.mrp) || undefined,
     badge: (p.badge ?? "").trim() || undefined,
     images: [...(p.images ?? []), ...(p.imageUrl ? [p.imageUrl] : [])].filter((u, i, a) => u && a.indexOf(u) === i),
     slug: slugOf.get(p), no: itemNo(p, p.name, "product", i),

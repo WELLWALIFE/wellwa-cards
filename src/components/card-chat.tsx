@@ -179,12 +179,13 @@ export function CardChat({
       {/* launcher */}
       {!open && (
         <button
-          onClick={() => setOpen(true)}
-          className="fixed bottom-[76px] min-[1100px]:bottom-6 right-4 min-[1100px]:right-6 z-40 flex items-center gap-2 rounded-full pl-3 pr-4 py-3 shadow-float hover:-translate-y-0.5 transition-transform motion-reduce:transform-none"
+          onClick={() => setOpen(true)} aria-label={`Ask ${first}`}
+          // Phone: a round icon only (final test, 21 Dec 2026: the "Ask …" pill sat on the banner's Call button); the words from 640px.
+          className="fixed bottom-[76px] min-[1100px]:bottom-6 right-4 min-[1100px]:right-6 z-40 flex items-center gap-2 rounded-full p-3 sm:pl-3 sm:pr-4 shadow-float hover:-translate-y-0.5 transition-transform motion-reduce:transform-none"
           style={{ background: `linear-gradient(135deg, ${theme}, color-mix(in srgb, ${theme} 80%, #0b1214))`, color: onTheme(theme) }}
         >
           <Bot className="h-5 w-5" />
-          <span className="text-sm font-semibold">Ask {first}</span>
+          <span className="hidden sm:inline text-sm font-semibold">Ask {first}</span>
         </button>
       )}
 

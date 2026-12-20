@@ -98,7 +98,8 @@ export function InstallHelp({ env, onClose }: { env: Env; onClose: () => void })
 }
 
 /** The install button. `variant`: "nav" (header), "hero" (big, the /app page), "card" (inside the app, Me tab). */
-export function InstallAppButton({ variant = "nav", className = "" }: { variant?: "nav" | "navMobile" | "hero" | "card"; className?: string }) {
+// `hi`: the card's words in Hindi (the Me page in Hindi mode; final test, 21 Dec 2026 — it stayed English). Other variants are unchanged.
+export function InstallAppButton({ variant = "nav", className = "", hi = false }: { variant?: "nav" | "navMobile" | "hero" | "card"; className?: string; hi?: boolean }) {
   const { env, install } = useInstall();
   const [help, setHelp] = useState(false);
   async function click() { if ((await install()) === "help") setHelp(true); }
@@ -116,8 +117,8 @@ export function InstallAppButton({ variant = "nav", className = "" }: { variant?
         {variant === "card" ? (
           <>
             <span className="min-w-0">
-              <span className="block text-base font-bold">Install the Shubhora app</span>
-              <span className="block text-xs text-muted">One tap — on your home screen, full screen, always the latest</span>
+              <span className="block text-base font-bold">{hi ? "Shubhora app install करें" : "Install the Shubhora app"}</span>
+              <span className="block text-xs text-muted">{hi ? "एक tap — home screen पर, पूरी screen, हमेशा नया version" : "One tap — on your home screen, full screen, always the latest"}</span>
             </span>
             <Download className="h-5 w-5 shrink-0 text-brand" />
           </>

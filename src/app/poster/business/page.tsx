@@ -102,7 +102,11 @@ function BusinessInner() {
                 <div key={l} className="rounded-xl bg-white/10 p-2.5"><p className="text-lg font-bold leading-tight">{v}</p><p className="text-[11px] text-white/70">{l}</p><p className="text-[10px] text-white/50">{h}</p></div>
               ))}
             </div>
-            {green
+            {/* An ended subscription says so with the way to renew (final test, 21 Dec 2026: a Green ID read "Active · till 23 Oct" while
+                the Subscription page said "Ended 59 days ago"; Green is the ID, the subscription is its own thing). */}
+            {green && p.subscription.state === "lapsed"
+              ? <p className="mt-3 text-xs text-white/75"><span className="font-semibold text-amber-200">{en ? "Subscription ended" : "Subscription ख़त्म"}{p.subscription.validTill ? ` · ${day(p.subscription.validTill)}` : ""}</span> · <Link href="/poster/business/subscription" className="font-semibold text-white underline">{en ? "Renew" : "Renew करें"}</Link>{p.renewalsDue ? ` · ${p.renewalsDue} ${en ? "team renewals due this week" : "team renewals इस हफ़्ते"}` : ""}</p>
+              : green
               ? <p className="mt-3 text-xs text-white/75">{en ? "Active" : "Active"}{p.subscription.validTill ? ` · ${en ? "till" : "तक"} ${day(p.subscription.validTill)}` : ""}{p.subscription.state === "due soon" ? ` · ${en ? "renew soon" : "जल्द renew करें"}` : ""}{p.renewalsDue ? ` · ${p.renewalsDue} ${en ? "team renewals due this week" : "team renewals इस हफ़्ते"}` : ""}</p>
               : (() => { const n = p.team.left + p.team.right; return (
                 <div className="mt-3 rounded-xl bg-white/10 p-3 text-xs text-white/85">

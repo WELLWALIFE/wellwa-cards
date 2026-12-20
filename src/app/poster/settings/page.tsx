@@ -27,7 +27,8 @@ type PlanRes = {
 };
 
 const rupee = (paise: number) => `₹${Math.round(paise / 100).toLocaleString("en-IN")}`;
-const day = (s: string | null) => (s ? new Date(s).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "");
+// The year too when it is not this year (final test, 21 Dec 2026: a Pro plan "Active till 6 Dec" read as expired; it runs till 6 Dec 2027).
+const day = (s: string | null) => { if (!s) return ""; const d = new Date(s); return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", ...(d.getFullYear() !== new Date().getFullYear() ? { year: "numeric" as const } : {}) }); };
 const dayY = (s: string | null) => (s ? new Date(s).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "");
 
 export default function SettingsPage() {
@@ -187,7 +188,7 @@ export default function SettingsPage() {
       <p className="-mt-3 text-[11px] text-faint">{t.payFallback} <a className="text-brand-ink" href="https://wa.me/917665669888?text=Shubhora%20plan%20chahiye">+91 76656 69888</a></p>
 
       {/* Install the app (PWA) — shown only in the browser, hidden once installed. */}
-      <InstallAppButton variant="card" />
+      <InstallAppButton variant="card" hi={!en} />
 
       {/* Share — card + LEFT / RIGHT join links. */}
       <Link href="/poster/share" className="flex items-center justify-between rounded-2xl bg-[#25D366]/10 border border-[#25D366]/40 p-4">

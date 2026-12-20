@@ -35,6 +35,7 @@ import { cleanBannerPhoto } from "@/lib/site-quality";
 import { BookTime } from "@/components/site-adv/book-time";
 import { SiteLegalLinks } from "@/components/site-legal-links";
 import { PropertySection, propertyTakesOver } from "@/components/site-adv/mod-property";
+import { rupeeCommas } from "@/lib/cart";
 
 /** The spec of the Address design (the fixed template "<group>-estate": property-estate, stay-estate). */
 export const isEstate = (spec: AdvancedSpec): boolean => typeof spec.seed === "string" && /\|fix:[a-z]+-estate\b/.test(spec.seed);
@@ -318,7 +319,7 @@ function Gallery({ s }: { s: S }) {
             <button type="button" onClick={() => x.zoom(urls, i, g.label)} aria-label={g.label || `${x.ui("Photo", "फ़ोटो")} ${i + 1}`}>
               <Photo src={g.url} alt={g.label} slot={`gallery.${i + 1}.photo`} sizes="(min-width:900px) 420px, 80vw" />
             </button>
-            <figcaption><span data-ui="">{two(i + 1)}</span>{g.label && <span data-slot={`gallery.${i + 1}.caption`}>{x.t(g.label)}</span>}</figcaption>
+            <figcaption><span data-ui="">{two(i + 1)}</span>{g.label && <span data-slot={`gallery.${i + 1}.caption`}>{rupeeCommas(x.t(g.label))}</span>}</figcaption>
           </figure>
         ))}
       </div>

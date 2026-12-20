@@ -30,6 +30,7 @@ import { PlayMark } from "@/components/card-view";
 import { portfolioPhotos } from "@/lib/module-portfolio";
 // A review design with too little to show draws as the plain cards (basics.tsx imports Mono from here; both are used only at render).
 import { ProofCards } from "@/components/site-adv/basics";
+import { rupeeCommas } from "@/lib/cart";
 
 /* ================= shared helpers ================= */
 
@@ -70,7 +71,7 @@ export function FrameBtn({ f, i, urls, x, name, cls = "", style, sizes, label, c
   /** The photo's place in the section's whole list (its slot number, `gallery.<n>.photo`); i + 1 when not given. */
   n?: number;
 }) {
-  const cap = f.label ? x.t(f.label) : "";
+  const cap = f.label ? rupeeCommas(x.t(f.label)) : "";
   const no = n ?? i + 1;
   return (
     <button

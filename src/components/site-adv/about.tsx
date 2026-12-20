@@ -425,11 +425,12 @@ export function ProcessIconCards({ c, x, index }: VariantProps) {
       <Head eyebrow={x.ui("How it works", "कैसे काम करते हैं")} title={x.ui(...PROCESS_HEAD.cards)} part="process" />
       <ol className="pci" role="list">
         {steps.map((s, i) => {
-          const ic = stepIcon(s);
+          // No icon matched: the last step gets a tick, and the corner number shows only beside an icon (final test, 21 Dec 2026: "03" twice).
+          const ic = stepIcon(s) ?? (i === steps.length - 1 ? "check" : null);
           return (
             <li key={i} className="adv-card pci-card adv-lift">
               <span className="pci-badge" aria-hidden="true">{ic ? <Icon name={ic} size={22} /> : num(i)}</span>
-              <span className="pci-no" aria-hidden="true">{num(i)}</span>
+              {ic && <span className="pci-no" aria-hidden="true">{num(i)}</span>}
               <h3 data-slot={`step.${i + 1}.name`}>{s.name}</h3>
               {s.desc && <p data-slot={`step.${i + 1}.text`}>{s.desc}</p>}
             </li>

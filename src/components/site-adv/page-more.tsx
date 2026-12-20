@@ -17,6 +17,7 @@ import { AdvForm, Masthead, ShareBtn } from "@/components/site-adv/page-parts";
 import { shownValue } from "@/components/site-adv/close";
 import { youtubeId } from "@/lib/youtube";
 import { pagePointsOnce } from "@/lib/site-points";
+import { rupeeCommas } from "@/lib/cart";
 
 export type Slot = (k: SectionKey, index: number) => ReactNode;
 type Props = { c: SiteContent; spec: AdvancedSpec; x: AdvCtxPlus; chrome: Chrome; slot: Slot; has: (k: SectionKey) => boolean };
@@ -374,7 +375,7 @@ function Albums({ b, x, i, tone, title }: { b: Extract<CardBlock, { kind: "galle
                 <button type="button" onClick={() => x.zoom(a.items.map((q) => q.url), k, g.label || a.name)} aria-label={g.label || `${a.name} ${k + 1}`}>
                   <Pic src={g.url} alt={g.label || a.name} className="adv-photo" sizes="(min-width:900px) 25vw, 50vw" slot={`block.${i + 1}.${n + 1}.${k + 1}.photo`} />
                   {g.video && <PlayMark />}
-                  {g.label && <span className="gl-cap" data-slot={`block.${i + 1}.${n + 1}.${k + 1}.caption`}>{x.t(g.label)}</span>}
+                  {g.label && <span className="gl-cap" data-slot={`block.${i + 1}.${n + 1}.${k + 1}.caption`}>{rupeeCommas(x.t(g.label))}</span>}
                 </button>
               </li>
             ))}

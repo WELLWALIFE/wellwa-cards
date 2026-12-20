@@ -33,6 +33,7 @@ import { cleanPoints } from "@/lib/site-points";
 import { cleanBannerPhoto } from "@/lib/site-quality";
 import { isOrgTrade } from "@/lib/site-recipes";
 import { SiteLegalLinks } from "@/components/site-legal-links";
+import { rupeeCommas } from "@/lib/cart";
 
 /** The spec of the Profile design (the fixed template "<group>-profile": leader-profile, community-profile). */
 export const isProfile = (spec: AdvancedSpec): boolean => typeof spec.seed === "string" && /\|fix:[a-z]+-profile\b/.test(spec.seed);
@@ -339,7 +340,7 @@ function Moments({ s }: { s: S }) {
           {rest.map((g, i) => (
             <button key={g.url} type="button" className="pf-strip-pic" onClick={() => x.zoom(urls, i + 1, g.label)} aria-label={g.label || `${x.ui("Photo", "फ़ोटो")} ${i + 2}`}>
               <Photo src={g.url} alt={g.label} slot={`gallery.${g.n}.photo`} sizes="(min-width:900px) 280px, 64vw" />
-              {g.label && <span className="pf-cap" data-slot={`gallery.${g.n}.caption`}>{x.t(g.label)}</span>}
+              {g.label && <span className="pf-cap" data-slot={`gallery.${g.n}.caption`}>{rupeeCommas(x.t(g.label))}</span>}
             </button>
           ))}
         </div>

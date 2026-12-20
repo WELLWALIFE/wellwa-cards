@@ -33,6 +33,22 @@ export function inr(n: number): string {
   return paise ? `${g}.${String(paise).padStart(2, "0")}` : g;
 }
 
+/** A price as the website shows it (final test, 21 Dec 2026: a live site read "₹125000"): one plain price gets Indian commas and ₹
+ *  ("125000" → "₹1,25,000", "Rs 1500/kg" → "Rs 1,500/kg"); anything else ("₹1,299 onwards", "₹500–800", "Ask") stays as written. */
+export function priceText(input?: string | null): string {
+  const s = String(input ?? "").trim();
+  const p = readPrice(s);
+  if (!p) return s;
+  const out = s.replace(/\d[\d,]*(?:\.\d{1,2})?/, inr(p.amount));
+  return /^(₹|rs\.?|inr|रु\.?|रुपये)/i.test(out) ? out : `₹${out}`;
+}
+
+/** Indian commas for a "₹" amount inside free text (a photo caption "Aura Plus — ₹125000" → "Aura Plus — ₹1,25,000"). Only "₹" and
+ *  4+ plain digits; a number with commas, paise or a range after it stays as written. */
+export function rupeeCommas(text: string): string {
+  return text.replace(/₹\s?(\d{4,})(?!\d|[,.]\d)/g, (_m, d: string) => `₹${inr(Number(d))}`);
+}
+
 /** One line of a cart: the item's name as the owner wrote it, its price as written ("" = none), how many. */
 export type CartLine = { name: string; price: string; qty: number };
 

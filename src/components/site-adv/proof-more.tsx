@@ -27,6 +27,7 @@ import { Btn, Head, Photo, Sec, Stars, useSectionSet, type VariantProps } from "
 import {
   AvgLine, FrameBtn, Mono, Rail, countLabel, css, factIcon, framesOf, lenOf, pad2, reducedMotion, reviewsOf, MASONRY_AR,
 } from "@/components/site-adv/proof";
+import { rupeeCommas } from "@/lib/cart";
 
 /* ================= GALLERY ================= */
 
@@ -49,7 +50,7 @@ export function GalleryScrapbook({ c, x }: VariantProps) {
       </div>
       <div className="gsb-board" data-cols={cols} data-n={fr.length} style={css({ "--cols": cols })}>
         {fr.map((f, i) => {
-          const cap = f.label ? x.t(f.label) : "";
+          const cap = f.label ? rupeeCommas(x.t(f.label)) : "";
           const more = phMore > 0 && i === 7;
           return (
             <figure key={f.url} className="gsb-print" data-cap={caps ? "" : undefined} style={css({ "--rot": `${TILT[i % TILT.length]}deg`, "--ar": MASONRY_AR[(i + 2) % MASONRY_AR.length] })}>
@@ -82,7 +83,7 @@ export function GalleryRooms({ c, x, index }: VariantProps) {
       <div className="grm-head"><Head part="gallery" eyebrow={x.ui("Gallery", "फ़ोटो")} title={x.ui("A look around", "एक नज़र, चारों ओर")} /></div>
       <ul className="grm" data-n={shown.length} data-big={big ? "" : undefined}>
         {shown.map((f, i) => {
-          const cap = f.label ? x.t(f.label) : "";
+          const cap = f.label ? rupeeCommas(x.t(f.label)) : "";
           const last = i === shown.length - 1 && rest > 0;
           return (
             <li key={f.url} className="grm-cell" data-lead={big && i === 0 ? "" : undefined}>
@@ -209,7 +210,7 @@ export function GalleryStage({ c, x, index }: VariantProps) {
     if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) { swiped.current = true; go(cur + (dx < 0 ? 1 : -1)); }
   };
   const f = fr[cur];
-  const cap = f.label ? x.t(f.label) : "";
+  const cap = f.label ? rupeeCommas(x.t(f.label)) : "";
   return (
     <Sec k="gallery" tone={index % 2 ? "alt" : "paper"} wide>
       <div className="gst-top">

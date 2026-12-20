@@ -32,6 +32,7 @@ import { cleanPoints } from "@/lib/site-points";
 import { BookTime } from "@/components/site-adv/book-time";
 import { cleanBannerPhoto } from "@/lib/site-quality";
 import { SiteLegalLinks } from "@/components/site-legal-links";
+import { rupeeCommas } from "@/lib/cart";
 
 /** The spec of the Campus design (the fixed template "<group>-campus": coaching-campus, school-campus, fitness-campus …). */
 export const isCampus = (spec: AdvancedSpec): boolean => typeof spec.seed === "string" && /\|fix:[a-z]+-campus\b/.test(spec.seed);
@@ -384,7 +385,7 @@ function Place({ s }: { s: S }) {
           {list.map((g, i) => (
             <figure key={g.url} className="cp-place-pic">
               <button type="button" onClick={() => x.zoom(urls, i, g.label)} aria-label={g.label || `${x.ui("Photo", "फ़ोटो")} ${i + 1}`}><Photo src={g.url} alt={g.label} slot={`gallery.${i + 1}.photo`} sizes={i === 0 ? "(min-width:900px) 600px, 100vw" : "(min-width:900px) 300px, 50vw"} /></button>
-              {g.label && <figcaption data-slot={`gallery.${i + 1}.caption`}>{x.t(g.label)}</figcaption>}
+              {g.label && <figcaption data-slot={`gallery.${i + 1}.caption`}>{rupeeCommas(x.t(g.label))}</figcaption>}
             </figure>
           ))}
         </div>

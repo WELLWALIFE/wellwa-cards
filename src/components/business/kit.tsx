@@ -24,7 +24,8 @@ function fmtWhen(s: string | null | undefined, o: Intl.DateTimeFormatOptions): s
   return p ? p.date.toLocaleDateString("en-IN", { ...o, timeZone: p.dayOnly ? "UTC" : "Asia/Kolkata" }) : "";
 }
 export const dayOf = (s: string | null | undefined) => fmtWhen(s, { day: "numeric", month: "short", year: "numeric" });
-export const dayShort = (s: string | null | undefined) => fmtWhen(s, { day: "numeric", month: "short" });
+// The year too when it is not this year (final test, 21 Dec 2026: a date with no year cannot tell this year's 23 Oct from next year's).
+export const dayShort = (s: string | null | undefined) => { const p = s ? parseWhen(s) : null; const other = !!p && p.date.getUTCFullYear() !== new Date().getUTCFullYear(); return fmtWhen(s, { day: "numeric", month: "short", ...(other ? { year: "numeric" as const } : {}) }); };
 
 /** The kinds of income, as [English, Hindi] — one list for the Income and Wallet pages. */
 export const INCOME_KIND: Record<string, [string, string]> = {

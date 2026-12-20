@@ -47,10 +47,18 @@ export function PosterNav() {
       try {
         const sb = getBrowserSupabase(); const { data } = (await sb?.auth.getSession()) ?? { data: { session: null } };
         const tok = data.session?.access_token; if (!tok) return;
-        const r = await fetch("/api/admin/v2/me", { headers: { Authorization: `Bearer ${tok}` }, cache: "no-store" });
-        if (!r.ok) return;
-        const j = (await r.json()) as { me?: { franchise?: { code?: string } | null } };
-        if (on && j.me?.franchise?.code) setFranchiseCode(j.me.franchise.code);
+        // Asked once per login and tab (final test, 21 Dec 2026: every page asked again, and a plain customer's 401 filled the console).
+        const key = `shubhora.franchise:${data.session?.user?.id ?? ""}`;
+        let code: string | null = null;
+        try { code = sessionStorage.getItem(key); } catch { /* storage off */ }
+        if (code === null) {
+          const r = await fetch("/api/admin/v2/me", { headers: { Authorization: `Bearer ${tok}` }, cache: "no-store" });
+          const j = r.ok ? ((await r.json()) as { me?: { franchise?: { code?: string } | null } }) : null;
+          code = j?.me?.franchise?.code ?? "";
+          // Only a clear answer is kept (an admin answer or "not an admin"); a server hiccup is asked again on the next page.
+          if (r.ok || r.status === 401 || r.status === 403) { try { sessionStorage.setItem(key, code); } catch { /* storage off */ } }
+        }
+        if (on && code) setFranchiseCode(code);
       } catch { /* not a franchise */ }
     })();
     return () => { on = false; };
@@ -157,12 +165,14 @@ export function PosterNav() {
  *  (settings, connections, share links, language, log out). */
 function SideAccount({ hi }: { hi: boolean }) {
   const router = useRouter();
-  const { plan } = usePlan();
+  const { plan, loading: planLoading } = usePlan();
   const kind = useAccountKind();
   const [me, setMe] = useState<{ name: string; photo: string | null; partnerId: string } | null>(null);
   const [username, setUsername] = useState("");
   /** "Website Premium" while a website package runs (see below); "" otherwise. */
   const [pkgLabel, setPkgLabel] = useState("");
+  // "Free plan" only once both reads are back (final test, 21 Dec 2026: a Website Premium account read "Free plan" while the page loaded).
+  const [pkgRead, setPkgRead] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [open, setOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -187,6 +197,7 @@ function SideAccount({ hi }: { hi: boolean }) {
         if (!p?.package_until || Date.parse(p.package_until) <= Date.now()) return;
         setPkgLabel(p.package === "site_premium" ? "Website Premium" : p.package === "site_standard" ? "Website Standard" : p.package === "custom" ? "Custom Solutions" : "");
       } catch { /* the plan below shows */ }
+      finally { setPkgRead(true); }
     })();
     const { data: sub } = sb.auth.onAuthStateChange((_e, s) => { if (!s) setMe(null); });
     return () => sub.subscription.unsubscribe();
@@ -210,7 +221,7 @@ function SideAccount({ hi }: { hi: boolean }) {
     router.replace("/login");
   }
   // Only a free account is named as such here (the plan context reads a running Standard / Premium as "pro"); the plan page has the rest.
-  const planLabel = pkgLabel || (plan === "free" ? (hi ? "Free plan" : "Free plan") : "");
+  const planLabel = pkgLabel || (plan === "free" && !planLoading && pkgRead ? (hi ? "Free plan" : "Free plan") : "");
   const item = "flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-sm hover:bg-surface2";
   return (
     <div ref={box} className="relative border-t border-border p-3">

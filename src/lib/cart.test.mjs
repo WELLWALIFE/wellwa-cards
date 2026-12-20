@@ -76,3 +76,28 @@ test("orderText: items × qty, total, note, name and address — only what was g
   assert.match(hi, /पता: रेवाड़ी$/);
   assert.equal(k.orderText([], "X", false), "");
 });
+
+test("priceText: one plain price gets Indian commas and ₹; anything else stays as written", () => {
+  assert.equal(k.priceText("125000"), "₹1,25,000");
+  assert.equal(k.priceText("₹125000"), "₹1,25,000");
+  assert.equal(k.priceText("₹11800"), "₹11,800");
+  assert.equal(k.priceText("₹1,25,000"), "₹1,25,000");
+  assert.equal(k.priceText("999"), "₹999");
+  assert.equal(k.priceText("Rs 1500/kg"), "Rs 1,500/kg");
+  assert.equal(k.priceText("₹60 / piece"), "₹60 / piece");
+  assert.equal(k.priceText("₹1,299 onwards"), "₹1,299 onwards");
+  assert.equal(k.priceText("₹500–800"), "₹500–800");
+  assert.equal(k.priceText("Ask"), "Ask");
+  assert.equal(k.priceText(""), "");
+});
+
+test("rupeeCommas: a ₹ amount inside a caption gets Indian commas; nothing else changes", () => {
+  assert.equal(k.rupeeCommas("Aura Plus 7-Plate — ₹125000"), "Aura Plus 7-Plate — ₹1,25,000");
+  assert.equal(k.rupeeCommas("Pack ₹11800, set ₹ 90000"), "Pack ₹11,800, set ₹90,000");
+  assert.equal(k.rupeeCommas("₹1,25,000 only"), "₹1,25,000 only");
+  assert.equal(k.rupeeCommas("₹999 and 125000 views"), "₹999 and 125000 views");
+  assert.equal(k.rupeeCommas("₹1500.50"), "₹1500.50");
+  assert.equal(k.rupeeCommas("₹5000-8000"), "₹5,000-8000");
+  assert.equal(k.rupeeCommas("₹1250,00"), "₹1250,00");
+  assert.equal(k.rupeeCommas(""), "");
+});
