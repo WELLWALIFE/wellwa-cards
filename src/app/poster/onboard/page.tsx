@@ -2411,7 +2411,7 @@ function Onboard() {
             <FieldErr id="about" msg={fe("about")} />
             <span className="mt-1 flex justify-between gap-2 text-xs font-normal text-muted">
               <span>{T("Used on your card and website.", "Card और website पर यही जाएगा।")}</span>
-              <span className={`shrink-0 tabular-nums ${words(biz.about ?? "") >= ABOUT_MAX_WORDS ? "text-amber" : ""}`}>{words(biz.about ?? "")}/{Math.max(ABOUT_MAX_WORDS, words(biz.about ?? ""))}</span>
+              <span className={`shrink-0 tabular-nums ${words(biz.about ?? "") >= ABOUT_MAX_WORDS ? "text-amber" : ""}`}>{words(biz.about ?? "")}/{Math.max(ABOUT_MAX_WORDS, words(biz.about ?? ""))} {T("words", "शब्द")}</span>
             </span>
           </div>
           {(biz.role === "business" || !!(biz.name ?? "").trim()) && <div><div className="flex items-center"><Photo url={biz.logo} label={biz.role === "business" ? T("your logo", "अपना logo") : T("company / brand logo", "company / brand logo")}

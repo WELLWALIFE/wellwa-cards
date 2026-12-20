@@ -119,11 +119,11 @@ export function BannerPanel(p: BannerPanelProps) {
   const setPlace = (k: BannerPlace) => { if (one) { p.onSlideSpot!(tgt, { place: k === allPlace ? undefined : k }); p.onShowSlide?.(tgt); } else put({ place: k === can.home.place ? undefined : k }); };
   const SIDE_NAME = { left: T("Left", "बाएँ"), center: T("Centre", "बीच में"), right: T("Right", "दाएँ") };
   const PLACE_NAME = { top: T("Top", "ऊपर"), middle: T("Middle", "बीच"), bottom: T("Bottom", "नीचे") };
-  const cant = (what: string) => <p className={NOTE}>{p.kind === "whole"
+  const cant = (what: string, here = false) => <p className={NOTE}>{p.kind === "whole"
     ? T(`This design draws ${what} itself, so it cannot be changed here.`, `इस design में ${what} design खुद तय करता है, इसलिए यहाँ नहीं बदलता।`)
     : p.kind === "basic"
     ? T(`The simple website places ${what} itself. A Premium design lets you change it.`, `साधारण website ${what} खुद तय करती है। Premium design में यह बदला जा सकता है।`)
-    : T(`This banner design places ${what} itself. Pick “${p.fullName}” in step 1 to change it.`, `यह banner design ${what} खुद तय करता है। बदलने के लिए चरण 1 में “${p.fullName}” चुनें।`)}</p>;
+    : T(`This banner design places ${what} itself. Pick “${p.fullName}” ${here ? "above" : "in step 1"} to change it.`, `यह banner design ${what} खुद तय करता है। बदलने के लिए ${here ? "ऊपर" : "चरण 1 में"} “${p.fullName}” चुनें।`)}</p>;
   const warn = bannerWarnings({ headline: p.headline, sub: p.sub });
 
   /* ---------- buttons ---------- */
@@ -206,7 +206,7 @@ export function BannerPanel(p: BannerPanelProps) {
             <div className="mt-1.5 flex flex-wrap gap-2">
               {([[undefined, T("As the design", "Design जैसा")], ["s", T("Small", "छोटा")], ["m", T("Medium", "मध्यम")], ["l", T("Full screen", "पूरी screen")]] as const).map(([k, l]) => <button key={l} type="button" className={chip(b.height === k)} onClick={() => put({ height: k })}>{l}</button>)}
             </div>
-          ) : <div className="mt-1.5">{cant(T("the height", "ऊँचाई"))}</div>}
+          ) : <div className="mt-1.5">{cant(T("the height", "ऊँचाई"), true)}</div>}
         </div>
         {back(["height"])}
       </div>
