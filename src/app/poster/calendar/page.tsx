@@ -107,7 +107,6 @@ export default function CalendarPage() {
   const posterOf = useMemo(() => Object.fromEntries((data?.posters ?? []).map((p) => [p.for_date, p.url])) as Record<string, string>, [data]);
   const planned = (data?.entries ?? []).filter((e) => e.kind !== "skip");
   const hasAiPlan = planned.some((e) => e.brief?.caption || e.overrides?.title);
-  const posted = planned.filter((e) => e.status === "done").length;
   const nextPost = planned.find((e) => e.for_date >= today && e.status !== "done");
   const showPlanCard = planOpen || !hasAiPlan;
   const next3 = planned.filter((e) => e.for_date >= today && e.status !== "done").slice(0, 3);
@@ -315,7 +314,7 @@ export default function CalendarPage() {
   const stats = (
     <div className="grid grid-cols-3 gap-2">
       <div className="rounded-xl border border-border p-2.5 text-center"><p className="text-lg font-bold">{planned.length}</p><p className="text-[11px] text-muted">{hi ? "posts तय" : "posts planned"}</p></div>
-      <div className="rounded-xl border border-border p-2.5 text-center"><p className="text-lg font-bold">{posted}</p><p className="text-[11px] text-muted">{hi ? "जा चुके" : "posted"}</p></div>
+      <div className="rounded-xl border border-border p-2.5 text-center"><p className="text-lg font-bold">{counts.done}</p><p className="text-[11px] text-muted">{hi ? "जा चुके" : "posted"}</p></div>
       <div className="rounded-xl border border-border p-2.5 text-center"><p className="text-lg font-bold truncate">{nextPost ? new Date(nextPost.for_date + "T00:00:00").toLocaleDateString(hi ? "hi-IN" : "en-IN", { day: "numeric", month: "short" }) : "—"}</p><p className="text-[11px] text-muted">{hi ? "अगला post" : "next post"}</p></div>
     </div>
   );
