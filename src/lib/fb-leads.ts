@@ -80,6 +80,14 @@ export function fbPhone(v: unknown): string {
 }
 
 export type FieldData = { name?: unknown; values?: unknown }[];
+
+/** A lead made by Meta's Lead Ads Testing Tool: its answers read "<test lead: dummy data for …>" and it has no real phone. */
+export function isMetaTestLead(fd: FieldData | null | undefined): boolean {
+  return (fd ?? []).some((f) => (Array.isArray(f?.values) ? f.values : [f?.values]).some((v) => /^<test lead\b/i.test(String(v ?? "").trim())));
+}
+/** The phone such a test lead is saved under, so it shows in the CRM (owner, 20 Dec 2026: for the App Review video). It cannot be a
+ *  real mobile (Indian mobiles start 6-9), so nothing sent to it reaches anyone; repeated test leads land on this one CRM lead. */
+export const META_TEST_PHONE = "+910000000000";
 export type MappedLead = { name: string; phone: string; email: string; city: string; lines: string[] };
 
 const clean = (s: unknown, n = 200) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);

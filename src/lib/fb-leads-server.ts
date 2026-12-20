@@ -15,7 +15,7 @@ import { isOwnerEmail } from "@/lib/owner-emails";
 import { alertNewLead } from "@/lib/lead-in";
 import { legalPagesOn } from "@/lib/site-legal";
 import {
-  FB_LEAD_SOURCE, FB_LEAD_SRC, FB_LEAD_TAG, LEADS_SCOPES, leadMessage, leadsFlagOn, mapFieldData, needsReconnect, type LeadgenEvent,
+  FB_LEAD_SOURCE, FB_LEAD_SRC, FB_LEAD_TAG, LEADS_SCOPES, META_TEST_PHONE, isMetaTestLead, leadMessage, leadsFlagOn, mapFieldData, needsReconnect, type FieldData, type LeadgenEvent,
 } from "@/lib/fb-leads";
 
 const list = <T,>(r: { ok: boolean; data: T[] | null } | null) => (r?.ok && Array.isArray(r.data) ? r.data : []);
@@ -227,6 +227,10 @@ async function deliver(ev: { leadgen_id: string; page_id: string; owner_id: stri
     return "failed";
   }
   const m = mapFieldData(lead.field_data);
+  if (!m.phone && isMetaTestLead(lead.field_data as FieldData)) {
+    m.phone = META_TEST_PHONE;
+    if (!m.name || /^<test lead/i.test(m.name)) m.name = "Test lead (Meta)";
+  }
   const message = leadMessage(m, { ad_name: lead.ad_name, campaign_name: lead.campaign_name });
   if (!m.phone) {
     // crm_inbound_lead keys a lead on its phone (an empty phone would merge different people), so a form without one is kept here.
