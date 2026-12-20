@@ -97,6 +97,19 @@ export const CATEGORIES: Category[] = [
   c("govt", "सरकारी अधिकारी / कर्मचारी", "Government officer", "Personal", "professional", "traditional", "#1e3a8a", "पद और विभाग"),
   c("army", "सेना / पुलिस / रिटायर्ड", "Army / police / retired", "Personal", "professional", "bold", "#166534", "पद / रैंक"),
   c("influencer", "इन्फ़्लुएंसर / क्रिएटर", "Influencer / creator", "Personal", "professional", "minimal", "#db2777", "आपका handle"),
+  // a person who is a brand by themselves (owner, 20 Dec 2026: "Padam Shree, politician, sportsman — individual category jo apne aap me business hai")
+  c("honoured", "सम्मानित व्यक्तित्व / पद्म पुरस्कार", "Honoured personality / Padma award", "Personal", "professional", "traditional", "#b45309", "पुरस्कार और क्षेत्र"),
+  c("sports", "खिलाड़ी / Sportsperson", "Sportsperson / athlete", "Personal", "professional", "bold", "#0369a1", "आपका खेल"),
+  c("coach", "Sports coach / अखाड़ा / academy", "Sports coach / akhada / academy", "Personal", "professional", "bold", "#15803d", "खेल और academy"),
+  c("singer", "गायक / संगीतकार", "Singer / musician", "Personal", "professional", "festive", "#7c3aed", "गायन की शैली"),
+  c("artist", "कलाकार / अभिनेता", "Artist / actor / performer", "Personal", "professional", "minimal", "#be123c", "आपकी कला"),
+  c("writer", "लेखक / कवि / शायर", "Writer / poet / shayar", "Personal", "professional", "traditional", "#78350f", "किताब / विधा"),
+  c("speaker", "वक्ता / Motivational speaker", "Speaker / motivational / life coach", "Personal", "professional", "clean", "#1d4ed8", "आपका विषय"),
+  c("guru", "कथावाचक / आध्यात्मिक गुरु", "Kathavachak / spiritual guru", "Personal", "community", "traditional", "#ea580c", "कथा / प्रवचन"),
+  c("craftartist", "चित्रकार / मूर्तिकार / हस्तशिल्पी", "Painter / sculptor / artisan", "Personal", "professional", "minimal", "#a16207", "आपकी कला"),
+  c("anchor", "एंकर / मंच संचालक / कॉमेडियन", "Anchor / emcee / comedian", "Personal", "professional", "bold", "#c026d3", "किस तरह के event"),
+  c("journalist", "पत्रकार / Reporter", "Journalist / reporter", "Personal", "professional", "clean", "#334155", "चैनल / अख़बार"),
+  c("freelancer", "फ़्रीलांसर / सलाहकार", "Freelancer / consultant", "Personal", "professional", "clean", "#0f766e", "आपकी expertise"),
   c("other", "अन्य", "Other", "Personal", "business", "classic", "#0e9e90", "नाम / पद"),
 ];
 export const CATEGORY_GROUPS = [...new Set(CATEGORIES.map((c) => c.group))];

@@ -33,6 +33,9 @@ function exact(key: string, s: string): boolean {
   return [c.en, c.hi, ...c.en.split("/"), ...c.hi.split("/"), c.key, ...(ALIASES[key] ?? [])].some((x) => x.trim().toLowerCase() === t);
 }
 
+/** A leader is a person too (owner, 20 Dec 2026): Politics and MLA / sarpanch also show under Personal, not only Community. */
+const ALSO_IN: Record<string, string[]> = { Personal: ["political", "mla"] };
+
 export function CategoryPicker({ value, onChange, lang = "en", placeholder = "Choose…", className = "", custom = "", onCustom }: {
   value: string; onChange: (key: string) => void; lang?: "en" | "hi"; placeholder?: string; className?: string;
   /** The trade in the owner's own words (the parent's biz.trade). Shown in the box for ANY category key: alone when
@@ -81,7 +84,7 @@ export function CategoryPicker({ value, onChange, lang = "en", placeholder = "Ch
   const groups = useMemo(() => {
     const s = sheetQ.trim().toLowerCase();
     return CATEGORY_GROUPS.map((g) => ({
-      g, items: CATEGORIES.filter((c) => c.group === g && (!s || c.en.toLowerCase().includes(s) || c.hi.includes(sheetQ.trim()) || c.key.includes(s) || aliasMatch(c.key, s))),
+      g, items: CATEGORIES.filter((c) => (c.group === g || ALSO_IN[g]?.includes(c.key)) && (!s || c.en.toLowerCase().includes(s) || c.hi.includes(sheetQ.trim()) || c.key.includes(s) || aliasMatch(c.key, s))),
     })).filter((x) => x.items.length);
   }, [sheetQ]);
 

@@ -123,7 +123,7 @@ export const TRADE_GROUP: Record<string, string> = {
   agri: "farm", dairy: "farm", manufacturer: "industry",
   temple: "community", ngo: "community", samaj: "community", club: "community", union: "community", housing: "community",
   political: "leader", mla: "leader", astro: "astro",
-  personal: "personal", employee: "personal", govt: "personal", army: "personal", influencer: "personal", sales: "personal", agent: "personal",
+  personal: "personal", employee: "personal", govt: "personal", army: "personal", influencer: "personal", honoured: "personal", sports: "personal", coach: "personal", singer: "personal", artist: "personal", writer: "personal", speaker: "personal", guru: "personal", craftartist: "personal", anchor: "personal", journalist: "personal", freelancer: "personal", sales: "personal", agent: "personal",
   other: "general",
 };
 

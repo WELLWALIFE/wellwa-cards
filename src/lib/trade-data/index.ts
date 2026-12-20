@@ -10,9 +10,11 @@ import { SALES, SALES_DEFAULT } from "./sales";
 import { INDUSTRY, INDUSTRY_DEFAULT } from "./industry";
 import { COMMUNITY, COMMUNITY_DEFAULT } from "./community";
 import { PERSONAL, PERSONAL_DEFAULT } from "./personal";
+import { PERSONALITIES } from "./personalities";
 
 export const TRADE_DATA: Record<string, TradeData> = {
   ...FOOD, ...RETAIL, ...HEALTH, ...SERVICES, ...EDUCATION, ...SALES, ...INDUSTRY, ...COMMUNITY, ...PERSONAL,
+  ...PERSONALITIES,
 };
 
 /** One general entry per group (poster-categories.ts group names). */

@@ -56,6 +56,20 @@ export const ALIASES: Record<string, string[]> = {
   lawyer: ["advocate", "legal"],
   builder: ["construction", "contractor"],
   cleaning: ["pest control", "housekeeping"],
+  political: ["politician", "neta", "leader", "party", "karyakarta"],
+  mla: ["mp", "sarpanch", "parshad", "councillor", "pradhan", "minister"],
+  honoured: ["padma", "padma shri", "padam shree", "padmashri", "padma bhushan", "award winner", "awardee", "puraskar", "sammanit"],
+  sports: ["sportsman", "sportswoman", "player", "khiladi", "cricketer", "wrestler", "pahalwan", "boxer", "athlete", "kabaddi", "medalist"],
+  coach: ["sports coach", "akhada", "sports academy", "cricket academy", "trainer coach"],
+  singer: ["gayak", "musician", "bhajan", "band", "music director", "composer", "gayika"],
+  artist: ["actor", "actress", "abhineta", "kalakar", "theatre", "performer", "folk artist", "dancer"],
+  writer: ["author", "poet", "kavi", "shayar", "lekhak", "novelist"],
+  speaker: ["motivational speaker", "motivational", "life coach", "public speaker", "corporate trainer"],
+  guru: ["kathavachak", "katha", "bhagwat", "pravachan", "sant", "baba", "spiritual", "guruji", "maharaj"],
+  craftartist: ["painter", "sculptor", "murtikar", "chitrakar", "artisan", "handicraft", "hastshilp"],
+  anchor: ["emcee", "host", "comedian", "stand up", "manch sanchalak", "event anchor"],
+  journalist: ["reporter", "patrakar", "editor", "news", "media person"],
+  freelancer: ["consultant", "salahkar", "freelance", "advisor", "expert"],
 };
 
 const norm = (s: string) => ` ${s.toLowerCase().replace(/[^a-z0-9ऀ-ॿ]+/g, " ").trim()} `;

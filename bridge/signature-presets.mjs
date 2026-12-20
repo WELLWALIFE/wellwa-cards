@@ -81,6 +81,18 @@ export const CATEGORY = {
   "govt": { hi: "सरकारी अधिकारी / कर्मचारी", en: "Government officer", group: "Personal", accent: "#1e3a8a" },
   "army": { hi: "सेना / पुलिस / रिटायर्ड", en: "Army / police / retired", group: "Personal", accent: "#166534" },
   "influencer": { hi: "इन्फ़्लुएंसर / क्रिएटर", en: "Influencer / creator", group: "Personal", accent: "#db2777" },
+  "honoured": { hi: "सम्मानित व्यक्तित्व / पद्म पुरस्कार", en: "Honoured personality / Padma award", group: "Personal", accent: "#b45309" },
+  "sports": { hi: "खिलाड़ी / Sportsperson", en: "Sportsperson / athlete", group: "Personal", accent: "#0369a1" },
+  "coach": { hi: "Sports coach / अखाड़ा / academy", en: "Sports coach / akhada / academy", group: "Personal", accent: "#15803d" },
+  "singer": { hi: "गायक / संगीतकार", en: "Singer / musician", group: "Personal", accent: "#7c3aed" },
+  "artist": { hi: "कलाकार / अभिनेता", en: "Artist / actor / performer", group: "Personal", accent: "#be123c" },
+  "writer": { hi: "लेखक / कवि / शायर", en: "Writer / poet / shayar", group: "Personal", accent: "#78350f" },
+  "speaker": { hi: "वक्ता / Motivational speaker", en: "Speaker / motivational / life coach", group: "Personal", accent: "#1d4ed8" },
+  "guru": { hi: "कथावाचक / आध्यात्मिक गुरु", en: "Kathavachak / spiritual guru", group: "Personal", accent: "#ea580c" },
+  "craftartist": { hi: "चित्रकार / मूर्तिकार / हस्तशिल्पी", en: "Painter / sculptor / artisan", group: "Personal", accent: "#a16207" },
+  "anchor": { hi: "एंकर / मंच संचालक / कॉमेडियन", en: "Anchor / emcee / comedian", group: "Personal", accent: "#c026d3" },
+  "journalist": { hi: "पत्रकार / Reporter", en: "Journalist / reporter", group: "Personal", accent: "#334155" },
+  "freelancer": { hi: "फ़्रीलांसर / सलाहकार", en: "Freelancer / consultant", group: "Personal", accent: "#0f766e" },
   "other": { hi: "अन्य", en: "Other", group: "Personal", accent: "#0e9e90" },
 };
 
@@ -220,6 +232,7 @@ const CATEGORY_PALETTE = {
   builder: "steel", interior: "steel", security: "steel", manufacturer: "steel", lawyer: "steel", photography: "steel",
   political: "saffron", mla: "saffron", temple: "saffron", astro: "saffron",
   event: "rose", mlm: "sky", distributor: "sky", sales: "sky", agent: "sky", personal: "sky", student: "sky", other: "sky",
+  honoured: "gold", sports: "ocean", coach: "emerald", singer: "royal", artist: "royal", writer: "cocoa", speaker: "ocean", guru: "saffron", craftartist: "cocoa", anchor: "rose", journalist: "steel", freelancer: "teal",
 };
 const GROUP_PALETTE = { Retail: "sunrise", Food: "crimson", Health: "teal", Services: "ocean", Education: "ocean", Sales: "sky", Industry: "emerald", Community: "saffron", Personal: "sky" };
 /** The colour world of a trade (its category first, its group otherwise). */

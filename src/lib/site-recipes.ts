@@ -71,6 +71,8 @@ const BY_KEY: Record<string, Recipe> = {
   manufacturer: { ...SHOP, cta: "enquire" }, wholesale: { ...SHOP, cta: "enquire" }, cleanprod: { ...SHOP, cta: "enquire" }, agri: SHOP, dairy: SHOP, textile: SHOP,
   // personal
   influencer: { ...PERSON, catalog: "work", cta: "enquire" }, other: SERVICE,
+  // a person who is a brand (20 Dec 2026): their work and proof first, bookings by enquiry
+  honoured: { ...PERSON, catalog: "work", cta: "enquire" }, sports: { ...PERSON, catalog: "work", cta: "enquire" }, coach: { ...PERSON, catalog: "work", cta: "enquire" }, singer: { ...PERSON, catalog: "work", cta: "enquire" }, artist: { ...PERSON, catalog: "work", cta: "enquire" }, writer: { ...PERSON, catalog: "work", cta: "enquire" }, speaker: { ...PERSON, catalog: "work", cta: "enquire" }, guru: { ...PERSON, catalog: "work", cta: "enquire" }, craftartist: { ...PERSON, catalog: "work", cta: "enquire" }, anchor: { ...PERSON, catalog: "work", cta: "enquire" }, journalist: { ...PERSON, catalog: "work", cta: "enquire" }, freelancer: { ...PERSON, catalog: "work", cta: "enquire" },
   // a residents' society lists its facilities and charges, not "What I do" (15 Oct 2026 sweep)
   housing: { ...PERSON, catalog: "services" },
 };
