@@ -111,16 +111,17 @@ export default function CalendarPage() {
   const nextPost = planned.find((e) => e.for_date >= today && e.status !== "done");
   const showPlanCard = planOpen || !hasAiPlan;
   const next3 = planned.filter((e) => e.for_date >= today && e.status !== "done").slice(0, 3);
-  /** one word per planned day: posted, coming up, or needs a look (a post that failed). */
+  /** One word per day: posted (also a day that went out before the plan was made), coming up, or needs a look (a post that failed). */
   const stateOf = (date: string): "done" | "next" | "fix" | "past" | null => {
-    const e = byDate[date]; if (!e || e.kind === "skip") return null;
+    const e = byDate[date];
     const act = (data?.activity ?? []).filter((a) => a.date === date);
-    if (e.status === "done" || act.some((a) => a.status === "ok")) return "done";
+    if (e?.status === "done" || act.some((a) => a.status === "ok")) return "done";
     if (act.some((a) => a.status === "error")) return "fix";
+    if (!e || e.kind === "skip") return null;
     if (date < today) return "past"; // gone by with no social post recorded (WhatsApp-only accounts): no alarm
     return "next";
   };
-  const counts = planned.reduce((c, e) => { const s = stateOf(e.for_date); if (s) c[s]++; return c; }, { done: 0, next: 0, fix: 0, past: 0 });
+  const counts = (data?.days ?? []).reduce((c, d) => { const s = stateOf(d.date); if (s) { c[s]++; c.all++; } return c; }, { all: 0, done: 0, next: 0, fix: 0, past: 0 });
   const photoCount = (data?.products ?? []).filter((p) => p.photo_url).length;
   const shown = (date: string) => show === "all" || stateOf(date) === show;
 
@@ -581,9 +582,9 @@ export default function CalendarPage() {
         {hasAiPlan && !planOpen && <button type="button" onClick={() => setPlanOpen(true)} className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold"><Sparkles className="h-3.5 w-3.5 text-brand" /> {hi ? "Plan फिर से" : "Plan again"}</button>}
       </div>
       {!planned.length && !hasAiPlan && <p className="text-xs text-muted">{hi ? "अभी इस महीने का plan नहीं है — ऊपर से बनाइए। बिना plan के भी रोज़ का poster अपने-आप बनता है।" : "No plan for this month yet — make one above. Even without a plan, the daily poster is made by itself."}</p>}
-      {planned.length > 0 && (
+      {counts.all > 0 && (
         <div className="flex flex-wrap gap-1.5" role="group" aria-label={hi ? "Posts छाँटें" : "Filter posts"}>
-          {([["all", hi ? "सब" : "All", planned.length], ["next", hi ? "आने वाले" : "Coming up", counts.next], ["done", hi ? "जा चुके" : "Posted", counts.done], ["fix", hi ? "ध्यान दें" : "Needs a look", counts.fix]] as const).map(([k, label, n]) => (
+          {([["all", hi ? "सब" : "All", counts.all], ["next", hi ? "आने वाले" : "Coming up", counts.next], ["done", hi ? "जा चुके" : "Posted", counts.done], ["fix", hi ? "ध्यान दें" : "Needs a look", counts.fix]] as const).map(([k, label, n]) => (
             <button key={k} type="button" aria-pressed={show === k} onClick={() => setShow(k)} disabled={k !== "all" && !n}
               className={`rounded-full border px-3 py-1 text-xs disabled:opacity-40 ${show === k ? "border-brand bg-brand-soft font-semibold text-brand-ink" : k === "fix" && n ? "border-danger/40 text-danger" : "border-border text-muted"}`}>
               {label} <b>{n}</b>
@@ -593,7 +594,7 @@ export default function CalendarPage() {
       )}
       {show === "fix" && counts.fix > 0 && <p className="text-[11px] text-muted">{hi ? "ये posts नहीं गए — दिन पर tap करके वजह देखें, या आज फिर से भेजें।" : "These posts did not go out — tap a day to see why, or send it again today."}</p>}
       {view === "list" ? listView : gridView}
-      {hasAiPlan && (
+      {(planned.length > 0 || hasAiPlan) && (
         <Link href="/poster/photos" className="flex items-center gap-2 rounded-xl border border-border px-3 py-2.5 text-sm">
           <ImagePlus className="h-4 w-4 shrink-0 text-brand" />
           <span className="flex-1 min-w-0">{photoCount
