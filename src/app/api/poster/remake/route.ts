@@ -50,6 +50,15 @@ export async function POST(request: Request) {
   const eng = await posterEngine();
   const design = DESIGNS.includes(String(b.design)) ? String(b.design) : "";
 
+  // Version history (owner, 20 Dec 2026): every picture made for this profile and day is still on disk — list them,
+  // newest first; tapping one sends it back through "keep" below.
+  if (b.action === "versions") {
+    const pre = `${profile}-${date}`;
+    const files = fs.readdirSync(eng.OUT_DIR).filter((f) => f.startsWith(pre) && /\.jpg$/.test(f) && !/(\.raw|-11)\.jpg$/.test(f))
+      .map((f) => ({ f, t: fs.statSync(path.join(eng.OUT_DIR, f)).mtimeMs })).sort((x, y) => y.t - x.t).slice(0, 12);
+    const current = path.basename(String(row.url ?? "").split("?")[0]);
+    return NextResponse.json({ versions: files.map(({ f, t }) => ({ url: OUT_URL(path.join(eng.OUT_DIR, f)), at: new Date(t).toISOString(), current: f === current })) });
+  }
   if (b.action === "keep") {
     const name = path.basename(String(b.url ?? "").split("?")[0]);
     // only a candidate of THIS profile and day, really on disk

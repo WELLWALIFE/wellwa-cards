@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { Share2, Download, LoaderCircle, Check, Clapperboard, Pencil, Music2, Mic, RefreshCw } from "lucide-react";
 import { api, sharePoster, downloadPoster, shareFile, type Poster, type Profile } from "@/lib/poster-client";
 import { SocialPostButton } from "@/components/poster/social-post";
+import { CaptionBox } from "@/components/poster/caption-box";
+import { VersionsBox } from "@/components/poster/versions-box";
 import { PosterEditor, type DayOverrides, type PosterWords } from "@/components/poster/poster-editor";
 // design (Colourful / Gold) is picked in the editor (PosterEditor → Design)
 import { LANGS } from "@/lib/poster-client";
@@ -131,6 +133,8 @@ export function PosterCard({ poster, date, caption, profile, style, restyling, o
         {state === "saving" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : state === "saved" ? <Check className="h-4 w-4 text-good" /> : <Download className="h-4 w-4" />} {state === "saved" ? t.downloaded : t.download}
       </button>
       {state === "failed" && failAt === "save" && <p role="alert" className="-mt-1 text-center text-xs font-semibold text-danger">{en ? "Could not save the picture. Please try again." : "तस्वीर सेव नहीं हुई। फिर से कोशिश करें।"}</p>}
+      <CaptionBox posterId={poster.id} hi={!en} />
+      {profile && onEdited && plan !== "free" && <VersionsBox profileId={profile.id} date={date} hi={!en} onKept={() => onEdited(undefined, true)} />}
 
       {video.open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 md:items-center" onClick={() => setVideo((v) => ({ ...v, open: false }))}>
