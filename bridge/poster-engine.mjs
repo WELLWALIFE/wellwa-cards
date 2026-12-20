@@ -1351,13 +1351,19 @@ async function aiImage(parts) {
   }
   throw new Error(last || "no image");
 }
-const looseText = (s) => String(s || "").toLowerCase().normalize("NFC").replace(/[^\p{L}\p{N}\p{M}]/gu, "");
+const looseText = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/\u093C/g, "").replace(/[^\p{L}\p{N}\p{M}]/gu, "");   // nukta (ड़ / ड) ignored: readers drop it
 function closeEnough(a, b) {
   const x = looseText(a), y = looseText(b);
   if (!x || !y) return false;
   const d = Array.from({ length: y.length + 1 }, (_, i) => i);
   for (let i = 1; i <= x.length; i++) { let prev = d[0]; d[0] = i; for (let j = 1; j <= y.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (x[i - 1] === y[j - 1] ? 0 : 1)); prev = t; } }
-  return 1 - d[y.length] / Math.max(x.length, y.length) >= 0.85;
+  if (1 - d[y.length] / Math.max(x.length, y.length) < 0.85) return false;
+  // …and word by word (20 Dec 2026: "बड़ी क्षमता वाला आरओ" came out "…वाला आओ" — one letter of 17, so the whole line still
+  // looked 94% right). Every asked-for word must be there: short words (≤ 4 letters) exactly, longer ones nearly.
+  const words = (s) => String(s || "").normalize("NFC").split(/[\s,.!?।:;"'()\-–—/]+/u).map(looseText).filter(Boolean);
+  const sim = (p, q) => { const e = Array.from({ length: q.length + 1 }, (_, i) => i); for (let i = 1; i <= p.length; i++) { let pv = e[0]; e[0] = i; for (let j = 1; j <= q.length; j++) { const t = e[j]; e[j] = Math.min(e[j] + 1, e[j - 1] + 1, pv + (p[i - 1] === q[j - 1] ? 0 : 1)); pv = t; } } return 1 - e[q.length] / Math.max(p.length, q.length); };
+  const read = words(a);
+  return words(b).every((w) => read.some((r) => (w.length <= 4 ? r === w : sim(r, w) >= 0.8)));
 }
 /** The headline an AI picture really shows (vision read) matches the one asked for — a misspelt Hindi headline never goes out. */
 async function aiHeadlineOk(buf, want) {

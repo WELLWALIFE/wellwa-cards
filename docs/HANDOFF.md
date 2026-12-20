@@ -16,6 +16,21 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
+## 19–20 Dec 2026 — post time, Home speed, spelling check — all DEPLOYED and pushed
+- **Post time** (a3a085c1): Social page picker — Facebook / Instagram / Google post at 4 AM (default), 9 AM, 1 PM or 7 PM IST.
+  Migration 0120 (`post_slot` on social_accounts + google_accounts, run). `social-autopost.mjs --slot=morning|afternoon|evening`;
+  pm2 crons neuraledge-autopost-9 / -13 / -19 (started once on the server with `pm2 start ecosystem.config.cjs --only …` + `pm2 save`;
+  deploy.sh does not start new crons). WhatsApp Status always stays in the 4 AM run. Tested live: 9 AM saved, set back to 4 AM.
+- **Home speed** (55f96f2b): site/order goes out with the profiles; /api/poster/calendar and /api/poster/addons read in parallel.
+  Measured: calendar 1.6 → 1.05 s, addons up to 3.3 → 0.9 s. The rest is distance: the VPS is in Singapore (owner's ping ~270 ms);
+  an India (Mumbai) server would be the next big gain — owner's money decision, not raised yet.
+- **AI headline spelling check** (poster-engine.mjs closeEnough): now word by word (≤ 4-letter words exactly, nukta ignored). The
+  old 85% whole-line match let "वाला आओ" pass for "वाला आरओ". After 2 failed tries the day falls back to a code-drawn design.
+- **Photoshoot**: a product's screen is shown lit as in the reference, never a blank black panel.
+- **Meta App Review** (20 Dec): Instagram publish counted; `pages_manage_posts` still "0 of 1" — a real post went to the Wellwa Life
+  Page on 20 Dec ~10 AM IST (Home → Post on Facebook); Meta counts within 24 h, then Save + Submit (owner wants it submitted).
+  Creating a scheduled task that submits by itself was refused — check it when the owner asks. **Play Store**: in review since 18 Dec.
+
 ## 18 Dec 2026 — Part 6: Facebook / Instagram Lead Ads forms → CRM — DEPLOYED + migration 0118 run (18 Dec); DORMANT until Meta App Review + env flag; never tried with real Meta
 - Off for everyone until `META_LEADS_ENABLED=1` (Super Admin / owner emails see it for testing) AND migration 0118 ran AND Meta approves
   `leads_retrieval` + `pages_manage_metadata` (docs/meta-app-review.md Part 7: dashboard steps, use-case text, Video 4). Existing Facebook
