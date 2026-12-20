@@ -50,6 +50,8 @@ function PhotoshootPageInner() {
   // Selling photos: the labels are the product's own benefits (one per line); "My own idea": the owner's description; any size (Dec 2026).
   const [features, setFeatures] = useState("");
   const [customIdea, setCustomIdea] = useState("");
+  const [wearer, setWearer] = useState<"auto" | "woman" | "man" | "girl" | "boy">("auto");
+  const [scene, setScene] = useState<"studio" | "home" | "outdoor" | "festive">("studio");
   const [ratio, setRatio] = useState<"" | "1:1" | "4:5" | "3:4" | "9:16">("");
   // Marketplace photo pack (Dec 2026): the store decides the size — Myntra/Ajio 3:4, Amazon/Flipkart/Meesho square.
   const [market, setMarket] = useState<"" | "amazon" | "flipkart" | "meesho" | "myntra" | "ajio">("");
@@ -107,7 +109,7 @@ function PhotoshootPageInner() {
     if (!(await confirmSpend({ cost: chosen.length * PER_PHOTO, have: credits, hi, what: hi ? `${chosen.length} photo बनाएँ?` : `Make ${chosen.length} photo${chosen.length === 1 ? "" : "s"}?` }))) return;
     setBusy(true); setErr(""); setNeedCredits(null); setShots(null); setShotMsg({});
     let r: { ok: boolean; status: number; data: { photos?: Shot[]; error?: string; cost?: number } };
-    try { r = await api<{ photos?: Shot[]; error?: string; cost?: number }>("/api/poster/photoshoot", { method: "POST", json: { photo_urls: SLOTS.filter(([k]) => slots[k]).map(([k]) => slots[k]), views: SLOTS.filter(([k]) => slots[k]).map(([k]) => k), product, category, preset, shots: chosen, market: preset === "marketplace" || preset === "fashion" || preset === "sales" ? market : "", ratio, features: features.split("\n").map((x) => x.trim()).filter(Boolean), custom: customIdea } }); }
+    try { r = await api<{ photos?: Shot[]; error?: string; cost?: number }>("/api/poster/photoshoot", { method: "POST", json: { photo_urls: SLOTS.filter(([k]) => slots[k]).map(([k]) => slots[k]), views: SLOTS.filter(([k]) => slots[k]).map(([k]) => k), product, category, preset, shots: chosen, market: preset === "marketplace" || preset === "fashion" || preset === "sales" ? market : "", ratio, features: features.split("\n").map((x) => x.trim()).filter(Boolean), custom: customIdea, model: wearer, scene } }); }
     catch { setBusy(false); setErr(hi ? "Internet नहीं चल रहा। फिर से कोशिश करें।" : "No internet. Please try again."); return; }
     fetch("/api/media/jobs", { cache: "no-store" }).then((x) => x.json()).then((j) => typeof j.credits === "number" && setCredits(j.credits)).catch(() => {});
     setBusy(false);
@@ -215,6 +217,15 @@ function PhotoshootPageInner() {
         {preset === "custom" && <div>
           <p className="text-xs font-semibold text-muted mb-1">{hi ? "Photo कैसी चाहिए?" : "How should the photo look?"}</p>
           <textarea value={customIdea} onChange={(e) => setCustomIdea(e.target.value)} rows={2} maxLength={300} placeholder={hi ? "जैसे: marble वाले kitchen counter पर, पास में फल और पानी का गिलास, सुबह की धूप" : "e.g. on a marble kitchen counter, fruit and a glass of water nearby, morning sunlight"} className={inp} />
+        </div>}
+        {preset === "fashion" && <div>
+          <p className="text-xs font-semibold text-muted mb-1">{hi ? "कौन पहने?" : "Who wears it?"}</p>
+          <div className="flex flex-wrap gap-1.5">{([["auto", hi ? "अपने-आप" : "Auto"], ["woman", hi ? "महिला" : "Woman"], ["man", hi ? "पुरुष" : "Man"], ["girl", hi ? "लड़की (बच्ची)" : "Girl"], ["boy", hi ? "लड़का (बच्चा)" : "Boy"]] as const).map(([k, l]) => <button key={k} type="button" onClick={() => setWearer(k)} className={`rounded-full border px-3 py-1.5 text-xs ${wearer === k ? "border-brand bg-brand-soft text-brand-ink font-semibold" : "border-border text-muted"}`}>{wearer === k ? "✓ " : ""}{l}</button>)}</div>
+          {!market && <>
+            <p className="text-xs font-semibold text-muted mb-1 mt-3">{hi ? "पीछे क्या हो?" : "Background"}</p>
+            <div className="flex flex-wrap gap-1.5">{([["studio", hi ? "सादा studio" : "Plain studio"], ["home", hi ? "घर में" : "At home"], ["outdoor", hi ? "बाहर (garden / street)" : "Outdoors"], ["festive", hi ? "त्योहार वाला" : "Festive"]] as const).map(([k, l]) => <button key={k} type="button" onClick={() => setScene(k)} className={`rounded-full border px-3 py-1.5 text-xs ${scene === k ? "border-brand bg-brand-soft text-brand-ink font-semibold" : "border-border text-muted"}`}>{scene === k ? "✓ " : ""}{l}</button>)}</div>
+          </>}
+          {market && <p className="mt-1 text-[11px] text-muted">{hi ? "Online store की photo में पीछे सादा studio ही रहता है — उनका नियम।" : "Online-store photos keep a plain studio background (their rule)."}</p>}
         </div>}
         {!(market && ["marketplace", "fashion", "sales"].includes(preset)) && <div>
           <p className="text-xs font-semibold text-muted mb-1">{hi ? "Photo का size" : "Photo size"}</p>

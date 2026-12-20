@@ -14,7 +14,12 @@ export const maxDuration = 120;
 const PER_PHOTO = 5;
 
 type Ratio = "1:1" | "3:4" | "4:5" | "9:16" | "4:3";
-type Extra = { features: string[]; custom: string };
+type Extra = { features: string[]; custom: string; model: string; scene: string };
+// Clothes on a model: who wears it and where (learned from Scalio's Fashion Studio, 20 Dec 2026). "auto" = what suits the garment.
+const MODELS: Record<string, string> = { auto: "", woman: "a real Indian woman model (around 25)", man: "a real Indian man model (around 28)", girl: "a real Indian girl (around 8)", boy: "a real Indian boy (around 8)" };
+const SCENES: Record<string, string> = { studio: "plain light-grey studio background, even soft lighting", home: "a bright, tidy modern Indian home interior softly out of focus behind, natural window light", outdoor: "an outdoor Indian setting (a garden or a clean street with soft daylight), softly out of focus behind", festive: "a warm festive Indian setting (diyas, marigolds, soft lights) softly out of focus behind" };
+const who = (x: Extra, c: string, p: string) => MODELS[x.model] || `a real Indian model (age and gender that suit "${c || p}")`;
+const bg = (x: Extra) => SCENES[x.scene] || SCENES.studio;
 type Shot = { key: string; label: string; ratio?: Ratio; prompt: (p: string, c: string, x: Extra) => string };
 const NO_TEXT = "ABSOLUTELY NO TEXT, letters, numbers, logos or watermarks anywhere in the image.";
 const PRESETS: Record<string, { label: string; shots: Shot[] }> = {
@@ -38,10 +43,10 @@ const PRESETS: Record<string, { label: string; shots: Shot[] }> = {
   ] },
   // Clothes worn by a model, the 4 views fashion marketplaces ask for (Scalio-style "Marketplace Photo Pack", Dec 2026).
   fashion: { label: "Clothes on a model", shots: [
-    { key: "wear-front", label: "Front view", prompt: (p, c) => `Photorealistic fashion catalogue photograph: a real Indian model (age and gender that suit "${c || p}") WEARING the EXACT garment from the reference images, full-length straight-on front view, standing naturally, plain light-grey studio background, even soft lighting, the garment fills most of the frame; colour, print, pattern, borders, neckline and fit EXACTLY as in the references. ${NO_TEXT}` },
-    { key: "wear-side", label: "Side view", prompt: (p, c) => `Photorealistic fashion catalogue photograph: a real Indian model WEARING the EXACT garment from the reference images ("${c || p}"), full-length side / three-quarter view showing the fall and fit, plain light-grey studio background, soft even light, garment true to the references. ${NO_TEXT}` },
-    { key: "wear-close", label: "Close-up", prompt: () => `Photorealistic close-up of the EXACT garment from the reference images being worn: fabric texture, print, embroidery or border detail sharp and true, plain studio background. ${NO_TEXT}` },
-    { key: "wear-pose", label: "Styled pose", prompt: (p, c) => `Photorealistic fashion photograph: a real Indian model WEARING the EXACT garment from the reference images ("${c || p}") in a graceful styled pose (hands clasped low or one hand on the waist), full-length, soft warm studio light, plain backdrop, garment exactly as in the references. ${NO_TEXT}` },
+    { key: "wear-front", label: "Front view", prompt: (p, c, x) => `Photorealistic fashion catalogue photograph: ${who(x, c, p)} WEARING the EXACT garment from the reference images, full-length straight-on front view, standing naturally, ${bg(x)}, the garment fills most of the frame; colour, print, pattern, borders, neckline and fit EXACTLY as in the references. ${NO_TEXT}` },
+    { key: "wear-side", label: "Side view", prompt: (p, c, x) => `Photorealistic fashion catalogue photograph: ${who(x, c, p)} WEARING the EXACT garment from the reference images ("${c || p}"), full-length side / three-quarter view showing the fall and fit, ${bg(x)}, garment true to the references. ${NO_TEXT}` },
+    { key: "wear-close", label: "Close-up", prompt: (p, c, x) => `Photorealistic close-up of the EXACT garment from the reference images being worn by ${who(x, c, p)}: fabric texture, print, embroidery or border detail sharp and true, ${bg(x)}. ${NO_TEXT}` },
+    { key: "wear-pose", label: "Styled pose", prompt: (p, c, x) => `Photorealistic fashion photograph: ${who(x, c, p)} WEARING the EXACT garment from the reference images ("${c || p}") in a graceful styled pose (hands clasped low or one hand on the waist), full-length, ${bg(x)}, garment exactly as in the references. ${NO_TEXT}` },
   ] },
   // The selling photos of a marketplace listing (images 2–7), learned from Scalio's product studio (19 Dec 2026). The callout labels
   // are the owner's OWN product benefits (never guessed claims); without them the AI names only what is plainly visible.
@@ -132,6 +137,9 @@ export async function POST(request: Request) {
   const extra: Extra = {
     features: (Array.isArray(b.features) ? b.features : []).map((f: unknown) => String(f ?? "").replace(/["\n]/g, " ").trim().slice(0, 40)).filter(Boolean).slice(0, 5),
     custom: String(b.custom ?? "").replace(/["\n]/g, " ").trim().slice(0, 300),
+    model: String(b.model ?? "auto") in MODELS ? String(b.model ?? "auto") : "auto",
+    // a marketplace listing needs the plain studio background
+    scene: b.market ? "studio" : String(b.scene ?? "studio") in SCENES ? String(b.scene ?? "studio") : "studio",
   };
   if (String(b.preset) === "custom" && extra.custom.length < 5) return NextResponse.json({ error: "Write how the photo should look." }, { status: 400 });
   const SHOOT_CREDITS = PER_PHOTO * shots.length;
