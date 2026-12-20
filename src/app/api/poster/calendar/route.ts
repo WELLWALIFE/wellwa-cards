@@ -32,8 +32,8 @@ function daysOf(month: string) {
   return out;
 }
 async function products(userId: string) {
-  let list = (await restAsService<{ id: string; name: string; offer: string; category: string }[]>(`poster_products?user_id=eq.${userId}&brand_id=is.null&active=eq.true&order=sort,created_at&select=id,name,offer,category`)).data ?? [];
-  if (!list.length) { const bid = (await restAsService<{ brand_id: string | null }[]>(`profiles?id=eq.${userId}&select=brand_id`)).data?.[0]?.brand_id; if (bid) list = (await restAsService<{ id: string; name: string; offer: string; category: string }[]>(`poster_products?brand_id=eq.${bid}&active=eq.true&order=sort,created_at&select=id,name,offer,category`)).data ?? []; }
+  let list = (await restAsService<{ id: string; name: string; offer: string; category: string; photo_url?: string | null }[]>(`poster_products?user_id=eq.${userId}&brand_id=is.null&active=eq.true&order=sort,created_at&select=id,name,offer,category,photo_url`)).data ?? [];
+  if (!list.length) { const bid = (await restAsService<{ brand_id: string | null }[]>(`profiles?id=eq.${userId}&select=brand_id`)).data?.[0]?.brand_id; if (bid) list = (await restAsService<{ id: string; name: string; offer: string; category: string; photo_url?: string | null }[]>(`poster_products?brand_id=eq.${bid}&active=eq.true&order=sort,created_at&select=id,name,offer,category,photo_url`)).data ?? []; }
   return list;
 }
 

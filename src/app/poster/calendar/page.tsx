@@ -18,7 +18,7 @@ import { goBack } from "@/lib/nav-back";
 type Day = { date: string; festival: string | null };
 type Over = { style?: string; voice?: "on" | "off"; music?: string; custom?: string; title?: string; sub?: string; photo?: string };
 type Entry = { id: string; for_date: string; kind: string; product_id: string | null; note: string; status: string; overrides?: Over; brief?: DayBrief };
-type Prod = { id: string; name: string; offer: string; category?: string };
+type Prod = { id: string; name: string; offer: string; category?: string; photo_url?: string | null };
 type Offer = { id: string; text: string; starts: string; ends: string; scope: "all" | "products" | "category"; product_ids: string[]; categories?: string[]; active: boolean };
 /** What went out for a day, per account (or failed, with why) — the API's month activity. */
 type Act = { date: string; provider: string; kind: string; status: "ok" | "error"; error: string; at: string };
@@ -53,6 +53,8 @@ export default function CalendarPage() {
   // The month as a grid of posters opens first on a computer (a wide screen shows the whole month at a glance, as the competitor's
   // calendar does — review 1 Dec 2026); a phone keeps the list. The owner's last choice is remembered.
   const [view, setViewRaw] = useState<"list" | "grid">("list");
+  // Status chips over the month (Scalio review, 20 Dec 2026): all · coming up · posted · needs a look.
+  const [show, setShow] = useState<"all" | "next" | "done" | "fix">("all");
   useEffect(() => {
     let saved = ""; try { saved = localStorage.getItem("shubhora.calendar-view") ?? ""; } catch { /* storage off */ }
     if (saved === "list" || saved === "grid") setViewRaw(saved);
@@ -109,6 +111,18 @@ export default function CalendarPage() {
   const nextPost = planned.find((e) => e.for_date >= today && e.status !== "done");
   const showPlanCard = planOpen || !hasAiPlan;
   const next3 = planned.filter((e) => e.for_date >= today && e.status !== "done").slice(0, 3);
+  /** one word per planned day: posted, coming up, or needs a look (a post that failed). */
+  const stateOf = (date: string): "done" | "next" | "fix" | "past" | null => {
+    const e = byDate[date]; if (!e || e.kind === "skip") return null;
+    const act = (data?.activity ?? []).filter((a) => a.date === date);
+    if (e.status === "done" || act.some((a) => a.status === "ok")) return "done";
+    if (act.some((a) => a.status === "error")) return "fix";
+    if (date < today) return "past"; // gone by with no social post recorded (WhatsApp-only accounts): no alarm
+    return "next";
+  };
+  const counts = planned.reduce((c, e) => { const s = stateOf(e.for_date); if (s) c[s]++; return c; }, { done: 0, next: 0, fix: 0, past: 0 });
+  const photoCount = (data?.products ?? []).filter((p) => p.photo_url).length;
+  const shown = (date: string) => show === "all" || stateOf(date) === show;
 
   async function makePlan() {
     if (!profile) return; setPlanning(true); setPlanMsg(null);
@@ -318,6 +332,7 @@ export default function CalendarPage() {
       {data.days.map((d) => {
         const e = byDate[d.date]; const dt = new Date(d.date + "T00:00:00"); const past = d.date < today; const skip = e?.kind === "skip" || (!e && !d.festival);
         if (skip && !hasAiPlan && !e) return null;
+        if (!shown(d.date)) return null;
         return (
           <button key={d.date} type="button" onClick={() => openDay(d.date)} className={`w-full flex items-center gap-3 rounded-xl border p-2 text-left ${d.date === today ? "border-brand" : "border-border"} ${skip ? "opacity-55" : ""} ${past && e?.status !== "done" ? "opacity-60" : ""}`}>
             <span className="w-10 shrink-0 text-center"><span className="block text-sm font-bold">{dt.getDate()}</span><span className="block text-[10px] text-muted">{(hi ? WEEK_HI : WEEK_EN)[(dt.getDay() + 6) % 7]}</span></span>
@@ -349,7 +364,7 @@ export default function CalendarPage() {
         {data.days.map((d) => {
           const e = byDate[d.date]; const skip = e?.kind === "skip" || (!e && !d.festival); const url = shots[d.date]?.url || posterOf[d.date];
           return (
-            <button key={d.date} type="button" onClick={() => openDay(d.date)} className={`relative aspect-[4/5] overflow-hidden rounded-lg border text-left ${d.date === today ? "border-brand" : "border-border"} ${skip ? "opacity-50" : ""}`} style={!url && !skip ? { background: brand?.accent ? `${brand.accent}14` : undefined } : undefined}>
+            <button key={d.date} type="button" onClick={() => openDay(d.date)} className={`relative aspect-[4/5] overflow-hidden rounded-lg border text-left ${d.date === today ? "border-brand" : "border-border"} ${skip ? "opacity-50" : ""} ${!skip && !shown(d.date) ? "opacity-25" : ""}`} style={!url && !skip ? { background: brand?.accent ? `${brand.accent}14` : undefined } : undefined}>
               {url && /* eslint-disable-line @next/next/no-img-element */ <img src={url} alt="" className="absolute inset-0 h-full w-full object-cover" />}
               <span className={`absolute left-1 top-0.5 text-[11px] font-bold ${url ? "rounded bg-black/55 px-1 text-white" : ""}`}>{Number(d.date.slice(8))}</span>
               {!skip && !url && <span className="absolute inset-x-1 bottom-1 hidden text-[10px] leading-tight line-clamp-3 sm:block">{headline(d, e)}</span>}
@@ -566,7 +581,27 @@ export default function CalendarPage() {
         {hasAiPlan && !planOpen && <button type="button" onClick={() => setPlanOpen(true)} className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold"><Sparkles className="h-3.5 w-3.5 text-brand" /> {hi ? "Plan फिर से" : "Plan again"}</button>}
       </div>
       {!planned.length && !hasAiPlan && <p className="text-xs text-muted">{hi ? "अभी इस महीने का plan नहीं है — ऊपर से बनाइए। बिना plan के भी रोज़ का poster अपने-आप बनता है।" : "No plan for this month yet — make one above. Even without a plan, the daily poster is made by itself."}</p>}
+      {planned.length > 0 && (
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label={hi ? "Posts छाँटें" : "Filter posts"}>
+          {([["all", hi ? "सब" : "All", planned.length], ["next", hi ? "आने वाले" : "Coming up", counts.next], ["done", hi ? "जा चुके" : "Posted", counts.done], ["fix", hi ? "ध्यान दें" : "Needs a look", counts.fix]] as const).map(([k, label, n]) => (
+            <button key={k} type="button" aria-pressed={show === k} onClick={() => setShow(k)} disabled={k !== "all" && !n}
+              className={`rounded-full border px-3 py-1 text-xs disabled:opacity-40 ${show === k ? "border-brand bg-brand-soft font-semibold text-brand-ink" : k === "fix" && n ? "border-danger/40 text-danger" : "border-border text-muted"}`}>
+              {label} <b>{n}</b>
+            </button>
+          ))}
+        </div>
+      )}
+      {show === "fix" && counts.fix > 0 && <p className="text-[11px] text-muted">{hi ? "ये posts नहीं गए — दिन पर tap करके वजह देखें, या आज फिर से भेजें।" : "These posts did not go out — tap a day to see why, or send it again today."}</p>}
       {view === "list" ? listView : gridView}
+      {hasAiPlan && (
+        <Link href="/poster/photos" className="flex items-center gap-2 rounded-xl border border-border px-3 py-2.5 text-sm">
+          <ImagePlus className="h-4 w-4 shrink-0 text-brand" />
+          <span className="flex-1 min-w-0">{photoCount
+            ? (hi ? <><b>{photoCount}</b> product photos posters के लिए तैयार · आगे के posts के लिए और जोड़ें</> : <><b>{photoCount}</b> product photos ready for posters · add more for future posts</>)
+            : (hi ? "अभी आपकी कोई product photo नहीं — posters में आम तस्वीर लगती है। अपनी photo जोड़ें" : "No product photo yet — posters use a general picture. Add your own photos")}</span>
+          <ChevronRight className="h-4 w-4 shrink-0 text-faint" />
+        </Link>
+      )}
       {offersBox}
       {sheetView}
     </div>

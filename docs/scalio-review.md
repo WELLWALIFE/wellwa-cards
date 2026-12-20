@@ -103,3 +103,16 @@ Customers, Connections. Today:
 - Their posts: mostly AI photos of people at work with a big headline; captions in English, generic for the trade.
 Ideas to take (proposed, waiting for the owner): posting time of the owner's choice; status chips with counts on our calendar;
 a "photos left for future posts" line.
+
+## 20 Dec 2026 (late night) — the rest, one by one (read only, nothing generated or paid) and what was applied
+| Scalio part | Ours | Done |
+|---|---|---|
+| Own posting time per post | Already built 19 Dec (components/poster/post-time.tsx: 4 AM / 9 AM / 1 PM / 7 PM for FB, IG, Google; WhatsApp Status stays 4 AM) | — |
+| Calendar chips Ready / Drafts / Needs attention | **Added**: All · Coming up · Posted · Needs a look (a failed post only; WhatsApp-only past days are no alarm), tap filters list and grid | ✓ |
+| "5 photos ready · Add more for future posts" | **Added** under the calendar: N product photos ready (or none) → /poster/photos; the calendar API now sends products.photo_url | ✓ |
+| Grow: "Connect Instagram so your posts publish on their own" | **Added** to Home nudges: paid plan with no FB/IG → "Connect Facebook / Instagram"; a dropped connection → "got disconnected" (both → /poster/social, "Later" hides 14 days) | ✓ |
+| Customise: post mix, focus, language, photos, Manual / Auto Pilot | Ours: focus chips, posts a week, carousels a week, own ideas; language from Brand | — |
+| Product Photoshoot "Feature Callouts" | Already taken 19 Dec (photoshoot "Features with labels") | — |
+| Maya video ideas with storyboard panels, 20–60 credits | Waits on the presenter reel (fal balance) | — |
+| Credits ₹999/200 · ₹1,999/440 · ₹4,999/1,150, never expire | "My credits" built 19 Dec | — |
+| Google Growth, Website Studio, Customers | Locked on their Starter; ours open | — |
