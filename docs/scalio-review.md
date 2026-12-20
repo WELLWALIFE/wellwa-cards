@@ -92,3 +92,14 @@ Customers, Connections. Today:
   42 days). Nothing new taken from it.
 - **Automations**: AI replies and Google review answers locked (Professional); only posting Manual / Auto Pilot. Ours is ahead.
 - **Support**: a human chat, offline on Sunday. Ours: "?" help on every screen.
+
+## 20 Dec 2026 (night) — Calendar, post screen, Grow (Starter account, read only, nothing generated or paid)
+- **Calendar**: month grid, each day's picture + one word (Ready 26 · Drafts 5 · Needs attention) with filter chips on top; a
+  "What supports this calendar" box (who the customers are, key moments: Christmas, New Year's Eve); "5 photos ready · Add more
+  for future posts". Ours (poster/calendar) already has the real poster per day, caption, why-this-post, strategy and activity.
+- **A day's post**: caption, a separate call-to-action line, hashtags, "Why this was suggested?", change / publish history,
+  reference photos, and **its own posting time (20:30 IST)** with Manual / Auto publish. Ours posts every day at 4 AM.
+- "Create Social Media Posts" on Home opens the same calendar. Google Growth and Website Studio: Professional only (locked).
+- Their posts: mostly AI photos of people at work with a big headline; captions in English, generic for the trade.
+Ideas to take (proposed, waiting for the owner): posting time of the owner's choice; status chips with counts on our calendar;
+a "photos left for future posts" line.
