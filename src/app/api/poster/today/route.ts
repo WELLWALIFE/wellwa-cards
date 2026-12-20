@@ -127,6 +127,9 @@ export async function GET(request: Request) {
     const keepFrom = keepPic && existing.data?.[0]?.url ? path.join(eng.OUT_DIR, path.basename(String(existing.data[0].url).split("?")[0])) : "";
     const opts: Record<string, unknown> = { force: forceOk || cand || keepPic, note: candNote, suffix: cand ? `-r${Date.now().toString(36)}` : "", keepFrom, watermark: quota.plan === "free" && !sample, products, premium: quota.plan !== "free" || sample, style, custom: dayCustom, stock: { category, kind: stockKind }, link: link?.show ?? "", card: cardDay ? link!.data : null };
     if (testimonial) opts.testimonial = testimonial;
+    // A day without a product (a thought, a greeting, a festival): one of the business's photographed products goes along, so a
+    // machine the AI picture shows is theirs, not one it made up (owner, 21 Dec 2026). The engine uses it only on such a day.
+    if (!dayProd && !cardDay && pictured.length) opts.sideProduct = pictured[dayN % pictured.length];
     if (sample) {
       // The free sample (reviewed 2 Nov 2026): the clean poster must never stay on disk — its address is the sample's minus "-sample",
       // and the image route serves any file by name. So: the marked copy is looked for first (no drawing, no count), else the clean

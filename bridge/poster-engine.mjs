@@ -452,7 +452,7 @@ export function offerFor(offers, dateStr, productId, productCategory = "") {
 // note: the owner's own request for the AI picture ("show a showroom behind"); suffix: write a candidate beside the day's poster
 // (the editor's before / after — the day's poster changes only when the owner keeps it); keepFrom: the poster whose AI picture
 // is reused as it is (name / phone / language changed → only the contact strip is drawn again, no AI call, no cost).
-export async function renderPoster(dateStr, profile0, { force = false, watermark = false, products = [], premium = false, testimonial = null, style: styleOpt = "", custom = "", tag = "", stock = null, link = "", card = null, nameOnly = false, note = "", suffix = "", keepFrom = "" } = {}) {
+export async function renderPoster(dateStr, profile0, { force = false, watermark = false, products = [], premium = false, testimonial = null, style: styleOpt = "", custom = "", tag = "", stock = null, link = "", card = null, nameOnly = false, note = "", suffix = "", keepFrom = "", sideProduct = null } = {}) {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const style = effectiveStyle(profile0, dateStr, styleOpt);
   // day-specific extra line (offer / calendar note) rides on the layout without touching the saved profile
@@ -482,7 +482,7 @@ export async function renderPoster(dateStr, profile0, { force = false, watermark
   // Signature draws its own page from a real photo + the layout code, so it never needs (or pays for) the day's base art;
   // only when it cannot render does the day fall through to the original styles below.
   if (sigLook) {
-    try { return await renderSignaturePoster(out, dateStr, profile, { look: sigLook, theme: { ...themeFor(dateStr), date: dateStr }, products, testimonial, custom, link, stock, card, note, keepFrom }); }
+    try { return await renderSignaturePoster(out, dateStr, profile, { look: sigLook, theme: { ...themeFor(dateStr), date: dateStr }, products, testimonial, custom, link, stock, card, note, keepFrom, sideProduct }); }
     catch (e) { console.log(`[poster] signature/${sigLook} failed (${e.message}) → original style`); }
   }
   let base;
@@ -1191,7 +1191,7 @@ function sigBadge(text, lang) {
   if (/free|फ़्री|फ्री|मुफ़्त/i.test(t)) return ["FREE", SIG_LANG(lang) === "hi" ? "ऑफ़र" : "offer"];
   return null;
 }
-async function renderSignaturePoster(out, dateStr, profile, { look, theme, products = [], testimonial = null, custom = "", link = "", stock = null, card = null, note = "", keepFrom = "" }) {
+async function renderSignaturePoster(out, dateStr, profile, { look, theme, products = [], testimonial = null, custom = "", link = "", stock = null, card = null, note = "", keepFrom = "", sideProduct = null }) {
   const lang = profile.lang || "hi", L2 = SIG_LANG(lang);
   const layout = profile.layout && typeof profile.layout === "object" ? profile.layout : {};
   const group = sigGroupOf(profile.category, profile.persona);
@@ -1294,8 +1294,14 @@ async function renderSignaturePoster(out, dateStr, profile, { look, theme, produ
     hero, meta: { profileId: profile.id, date: dateStr, kind, theme: theme.slug, group },
   };
   if (look === "editorial") {
+    // A day without a product (a thought, a greeting, a festival) still shows the trade's world, and the AI drew a machine of its
+    // own in it (owner, 21 Dec 2026: "product image poster me alag hai, product se match nahi hai" — a silver dispenser on a
+    // Wellwa ionizer's poster). The business's real product photo goes along, so any machine in the scene is theirs.
+    // Software (Shubhora's plans, V-Card icons) is never sent: the AI turns an icon into a thing on a table.
+    const sp = !prod && !cardDay && sideProduct?.photo_url && !isDigitalProduct(sideProduct) && !isShubhoraProduct(sideProduct) ? sideProduct : null;
+    const side = sp ? await cachedImage(sp.photo_url, "prod").catch(() => null) : null;
     try {
-      await renderEditorialPoster(spec, out, { trade: sigLabelOf(profile.category, "en") || group, city, kind, note, keepFrom });
+      await renderEditorialPoster(spec, out, { trade: sigLabelOf(profile.category, "en") || group, city, kind, note, keepFrom, side });
       fs.writeFileSync(`${out}.spec.json`, JSON.stringify(spec));
       // 1:1 (Google): the whole AI picture on its own blurred copy — a crop would cut the AI headline at the top.
       try {
@@ -1373,7 +1379,7 @@ async function aiHeadlineOk(buf, want) {
     return closeEnough(o.headline, want);
   } catch { return true; }   // the checker down never blocks the day
 }
-async function renderEditorialPoster(spec, out, { trade = "", city = "", kind = "", note = "", keepFrom = "" } = {}) {
+async function renderEditorialPoster(spec, out, { trade = "", city = "", kind = "", note = "", keepFrom = "", side = null } = {}) {
   const pid = spec.meta?.profileId;
   // Only the strip changes (name / phone / language): the AI picture of the poster being replaced is used as it is.
   const kept = keepFrom && fs.existsSync(`${keepFrom}.raw.jpg`) ? `${keepFrom}.raw.jpg` : "";
@@ -1391,12 +1397,15 @@ async function renderEditorialPoster(spec, out, { trade = "", city = "", kind = 
   const dev = /[ऀ-ॿ]/.test(`${spec.h0}${spec.h1}${spec.h2}`);
   // only a real photo of theirs goes along (the product, or the photo they gave for the day) — never a stock / banner photo
   const hero = spec.hero?.file && fs.existsSync(spec.hero.file) && (spec.hero.mode === "product" || /[\/]day-[^\/]+$/.test(spec.hero.file)) ? spec.hero : null;
+  // the business's own product on a day without one (see renderSignaturePoster): only when no photo of the day goes along
+  const sideFile = !hero && side && fs.existsSync(side) ? side : null;
   const prompt = [
     `Design a finished 4:5 portrait social-media poster for a small business in India: ${trade || "a local business"}${city ? ` in ${city}` : ""}.`,
     `Look: a premium editorial magazine ad. A photorealistic, bright, natural-light scene that belongs to this trade${kind === "festival" ? " and to the day's festival" : ""}, set in today's India: a NEW, clean, premium modern place that suits the trade (a modern showroom, shop, clinic, office or home — bright, tidy, contemporary interiors; Indian people wherever people appear). Never old, worn, run-down or heritage buildings, havelis, ruins, dusty streets or clutter. Clean modern typography on a calm part of the photo near the top, generous breathing room, one accent colour ${spec.accent || "#0e9e90"}.`,
     "The headline must read instantly on a phone: very dark (near-black or a deep shade of the accent) on a light area, or pure white on a dark area — never a pale, pastel or low-contrast colour. Full-bleed picture edge to edge: no border, frame or line around it.",
     "Products, machines and vehicles carry NO lettering, badges or brand names of their own (plain surfaces) — unless an attached photo shows the real product, then keep it exactly as it is.",
     hero ? (hero.mode === "product" ? "Use the attached photo: show THIS exact product as the hero of the scene — same shape, colours and details, never redesigned; place it naturally in the scene." : "Use the attached photo as the scene (keep its people and place); improve light and framing only.") : "",
+    sideFile ? "The attached photo is this business's OWN product. The only product, machine or appliance of this trade that may appear anywhere in the scene is THIS exact one — same shape, colours, panel, display and details, never redesigned; never draw any other model, make or a generic one, and never several of them. Show it once, naturally in the scene (for example on the counter or on the wall beside the person); it need not be the hero — the day's words carry the message." : "",
     "TEXT — print exactly these words, spelled exactly as given, and no other text at all:",
     spec.h0 ? `1. a small rounded label chip: "${spec.h0}"` : "",
     `2. the big bold headline, 2–3 lines, heavy sans-serif with strong contrast: "${spec.h1}"`,
@@ -1408,7 +1417,8 @@ async function renderEditorialPoster(spec, out, { trade = "", city = "", kind = 
     note ? `The business owner also asks: "${String(note).replace(/["\n]/g, " ").slice(0, 300)}" — follow it, as long as it keeps every rule above (exact words, calm bottom strip, no extra text).` : "",
   ].filter(Boolean).join("\n");
   const parts = [{ text: prompt }];
-  if (hero) { const img = await sharp(hero.file).resize(1024, 1024, { fit: "inside" }).png().toBuffer(); parts.unshift({ inlineData: { mimeType: "image/png", data: img.toString("base64") } }); }
+  const ref = hero?.file || sideFile;
+  if (ref) { const img = await sharp(ref).resize(1024, 1024, { fit: "inside" }).png().toBuffer(); parts.unshift({ inlineData: { mimeType: "image/png", data: img.toString("base64") } }); }
   let pic = null;
   for (let attempt = 0; attempt < 2 && !pic; attempt++) {
     const raw = await aiImage(parts);

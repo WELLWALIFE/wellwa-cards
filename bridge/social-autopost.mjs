@@ -197,7 +197,11 @@ async function prepareDay(userId, prof, date, paid, { redo = false } = {}) {
   // is what goes out); the AI painting only when no fitting photo was found. Until 29 Sep 2026 this path skipped
   // `stock`, so every 4 AM / noon poster paid for an AI painting per trade group per day.
   const stock = { category: String(prof.category ?? dayProd?.category ?? ""), kind: theme.kind === "occasion" ? "festival" : (dayProd && !cardDay) ? "product" : "greeting" };
-  const file = reuse ? seen : await renderPoster(date, dayProf, { force: redo, watermark: !paid, products: Array.isArray(products) ? products : [], premium: !!paid, testimonial, style, custom, stock, link: link?.show ?? "", card: cardDay ? link.data : null });
+  // A day without a product: one photographed product of the business goes along, so a machine in the AI picture is theirs
+  // (owner, 21 Dec 2026; the same rule as /api/poster/today). Asked only when a new poster is drawn.
+  const sideProduct = reuse || dayProd || cardDay ? null
+    : pList.find((p) => p?.photo_url) ?? (await rest(`poster_products?user_id=eq.${userId}&brand_id=is.null&active=eq.true&photo_url=not.is.null&order=sort,created_at&limit=1&select=*`))?.[0] ?? null;
+  const file = reuse ? seen : await renderPoster(date, dayProf, { force: redo, watermark: !paid, products: Array.isArray(products) ? products : [], premium: !!paid, testimonial, style, custom, stock, link: link?.show ?? "", sideProduct, card: cardDay ? link.data : null });
   const url = `${SITE}/api/poster/img/${path.basename(file)}`;
   // make sure the poster row exists (history / share counts)
   await rest(`posters?on_conflict=profile_id,for_date`, { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ profile_id: prof.id, for_date: date, occasion_slug: theme.slug, title: theme.hi, url: `/api/poster/img/${path.basename(file)}`, style }) });
