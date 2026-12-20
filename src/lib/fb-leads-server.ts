@@ -36,8 +36,13 @@ export async function fbLeadsAllowed(user: { id: string; email?: string }): Prom
   if (leadsFlagOn()) return true;
   if (isOwnerEmail(user.email)) return true;
   const row = await adminRow(user.id).catch(() => null);
-  return !!row && row.active && row.role === "super_admin";
+  if (row && row.active && row.role === "super_admin") return true;
+  // The owner's own test account (owner, 20 Dec 2026), so the lead-forms login can be tried and recorded before App Review.
+  // The login handle (@JS_Yadav, @Next_Level) is profiles.username, not the card's address.
+  const prof = list(await restAsService<{ username: string }[]>(`profiles?id=eq.${enc(user.id)}&select=username&limit=1`).catch(() => null));
+  return prof.some((p) => TEST_USERNAMES.has(String(p.username ?? "").replace(/^@/, "").toLowerCase()));
 }
+const TEST_USERNAMES = new Set(["js_yadav", "next_level"]);
 
 /** Migration 0118 has run (the tables answer). */
 export async function fbLeadsMigrated(): Promise<boolean> {

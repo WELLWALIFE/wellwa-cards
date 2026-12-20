@@ -9,7 +9,7 @@ import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { userFromRequest } from "@/lib/poster-server";
 import { rateLimited } from "@/lib/api-security";
-import { signState } from "@/lib/social-server";
+import { metaConfigured, signState } from "@/lib/social-server";
 import { FB_LEADS_COOKIE, disconnectPage, fbLeadsAllowed, fbLeadsMigrated, leadsCard, leadsDialogUrl, pickPages, retryFailed } from "@/lib/fb-leads-server";
 
 export const maxDuration = 120;
@@ -17,7 +17,10 @@ export const maxDuration = 120;
 export async function GET(request: Request) {
   const me = await userFromRequest(request);
   if (!me) return NextResponse.json({ error: "Please log in." }, { status: 401 });
-  if (!(await fbLeadsAllowed(me)) || !(await fbLeadsMigrated())) return NextResponse.json({ show: false });
+  // `why` (no secrets): which check hid the card — "meta" (app keys missing), "account" (not allowed yet), "table" (migration 0118).
+  if (!metaConfigured()) return NextResponse.json({ show: false, why: "meta" });
+  if (!(await fbLeadsAllowed(me))) return NextResponse.json({ show: false, why: "account" });
+  if (!(await fbLeadsMigrated())) return NextResponse.json({ show: false, why: "table" });
   return NextResponse.json({ show: true, ...(await leadsCard(me.id)) });
 }
 
