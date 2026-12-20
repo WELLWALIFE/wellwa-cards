@@ -135,6 +135,18 @@ function Sketch({ id }: { id: HeaderLayout }) {
 export function HeaderPanel(p: HeaderPanelProps) {
   const { hi, header, onChange, pages, full } = p;
   const T = (en: string, hin: string) => (hi ? hin : en);
+  // A logo with wide empty edges looks tiny in the header whatever size is picked (editor test, 20 Dec 2026): say so, and offer to
+  // cut them — the same logo sent again, the upload trims it (api/poster/upload logoTrim).
+  const [padded, setPadded] = useState(false);
+  const [trimErr, setTrimErr] = useState("");
+  useEffect(() => { setPadded(false); setTrimErr(""); if (p.logoUrl) logoHasMargin(p.logoUrl).then(setPadded); }, [p.logoUrl]);
+  const trimLogo = async () => {
+    setTrimErr("");
+    try {
+      const b = await fetch(p.logoUrl!, { cache: "no-store" }).then((r) => { if (!r.ok) throw new Error(); return r.blob(); });
+      p.onLogo(new File([b], "logo.png", { type: b.type || "image/png" }));
+    } catch { setTrimErr(T("Could not do it now. Please try again.", "अभी नहीं हो पाया। फिर से कोशिश करें।")); }
+  };
   const LAYOUT: Record<HeaderLayout, [string, string]> = {
     bar: [T("Logo left, pages right", "Logo बाएँ, pages दाएँ"), T("The usual header", "सबसे आम header")],
     split: [T("Logo in the middle", "Logo बीच में"), T("Needs a logo picture and up to 4 pages", "Logo फ़ोटो और 4 pages तक के लिए")],
@@ -359,11 +371,14 @@ export function HeaderPanel(p: HeaderPanelProps) {
               <label className={`${BTN} cursor-pointer ${p.logoBusy ? "pointer-events-none opacity-60" : ""}`}>{p.logoBusy ? T("Uploading…", "Upload हो रहा है…") : p.logoUrl ? T("Change logo", "Logo बदलें") : T("Upload logo", "Logo डालें")}
                 <input type="file" accept="image/*" className="sr-only" disabled={p.logoBusy} onChange={(e) => { p.onLogo(e.target.files?.[0] ?? null); e.target.value = ""; }} />
               </label>
+              {p.logoUrl && !p.logoBusy && padded && <button type="button" className={`${BTN} border-brand/50 bg-brand-soft text-brand-ink`} onClick={trimLogo}>{T("Cut empty edges", "खाली किनारे हटाएँ")}</button>}
               {p.logoUrl && !p.logoBusy && <button type="button" className={BTN} onClick={p.onLogoClear}>{T("Remove logo", "Logo हटाएँ")}</button>}
               <Help label={T("Which picture?", "कौन सी photo?")}>{T("A wide logo on a white or clear background looks best. With a logo, the name is not written beside it.", "सफ़ेद या पारदर्शी background वाला चौड़ा logo सबसे अच्छा दिखता है। Logo लगाने पर नाम साथ में नहीं लिखा जाता।")}</Help>
             </div>
           </div>
         )}
+        {p.logoShown && padded && !p.logoBusy && <p className={NOTE}>{T("Your logo picture has empty space around it, so it looks small in the header. “Cut empty edges” fixes it — then press Save.", "आपकी logo photo के चारों तरफ़ खाली जगह है, इसलिए header में logo छोटा दिखता है। “खाली किनारे हटाएँ” दबाएँ — फिर Save करें।")}</p>}
+        {trimErr && <p className={NOTE}>{trimErr}</p>}
         {full && p.logoUrl && (
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[12px] font-semibold text-muted">{T("Logo size", "Logo का size")}</span>
@@ -549,4 +564,33 @@ function NameField({ value, onCommit }: { value: string; onCommit: (v: string) =
   const [seen, setSeen] = useState(value);
   if (seen !== value) { setSeen(value); setV(value); }
   return <input className={`${FIELD} mt-1`} maxLength={60} value={v} onChange={(e) => setV(e.target.value)} onBlur={() => { if (v.trim() && v.trim() !== value) onCommit(v.trim()); else setV(value); }} />;
+}
+
+/** True when a logo picture has wide plain edges: what differs from its corner colour fills less than 60% of it. Any failure = false. */
+function logoHasMargin(url: string): Promise<boolean> {
+  return new Promise((done) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onerror = () => done(false);
+    img.onload = () => {
+      try {
+        const W = Math.min(200, img.naturalWidth), H = Math.round((img.naturalHeight / img.naturalWidth) * W);
+        if (!W || !H) return done(false);
+        const c = document.createElement("canvas"); c.width = W; c.height = H;
+        const g = c.getContext("2d"); if (!g) return done(false);
+        g.drawImage(img, 0, 0, W, H);
+        const d = g.getImageData(0, 0, W, H).data;
+        const k = [d[0], d[1], d[2], d[3]];
+        let x0 = W, y0 = H, x1 = -1, y1 = -1;
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+          const i = (y * W + x) * 4;
+          const diff = Math.abs(d[i] - k[0]) + Math.abs(d[i + 1] - k[1]) + Math.abs(d[i + 2] - k[2]) + Math.abs(d[i + 3] - k[3]) * 2;
+          if (diff > 60) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+        }
+        if (x1 < 0) return done(false);
+        done(((x1 - x0 + 1) * (y1 - y0 + 1)) / (W * H) < 0.6);
+      } catch { done(false); }
+    };
+    img.src = url;
+  });
 }

@@ -657,7 +657,11 @@ export default function WebsiteEditPage() {
     if (onHome && sectionHasContent("trust", c, hasContact)) rows.push({ id: "trust", sec: "trust", ic: "trust", name: nm("trust"), kind: "Key figures · fixed position" });
     // A section the website adds by itself (the plans copy, the Google check) is not one of the owner's: fixed, no Move or Hide.
     const stored = new Set((card.pages.find((p) => p.slug === slug)?.blocks ?? []).map((b) => b.id));
-    if (hp) for (const p of flowParts(dc, hp, c, lang, hasContact)) rows.push({ id: p.b.id, sec: p.key, ic: p.b.kind, kind: kindLine(p.b), ...(stored.has(p.b.id) ? { blk: p.b.id } : {}), name: ("title" in p.b ? (p.b.title ?? "").trim() : "") || (p.b.kind === "story" && p.b.style === "stats" ? "Key figures" : "") || (p.b.kind === "cta" && (p.b.joinLabel ?? "").trim() ? `${hi ? "बटन" : "Button"}: ${p.b.joinLabel.trim()}` : "") || (p.key ? nm(p.key) : sectionLabel({ key: p.b.id, kind: "block", block: p.b } as Parameters<typeof sectionLabel>[0], card.language)) });
+    // On Home every photo-gallery design draws its own heading ("A look inside", "Work we have done"…) and never the block's stored
+    // title, so the list named it by words a visitor never sees ("Our range" — editor test, 20 Dec 2026): it says the owner's own
+    // heading when one is set, else "Photo gallery".
+    const galleryName = (card.site?.heads?.gallery?.title ?? "").trim() || (hi ? "फ़ोटो gallery" : "Photo gallery");
+    if (hp) for (const p of flowParts(dc, hp, c, lang, hasContact)) rows.push({ id: p.b.id, sec: p.key, ic: p.b.kind, kind: kindLine(p.b), ...(stored.has(p.b.id) ? { blk: p.b.id } : {}), name: onHome && p.key === "gallery" ? galleryName : ("title" in p.b ? (p.b.title ?? "").trim() : "") || (p.b.kind === "story" && p.b.style === "stats" ? "Key figures" : "") || (p.b.kind === "cta" && (p.b.joinLabel ?? "").trim() ? `${hi ? "बटन" : "Button"}: ${p.b.joinLabel.trim()}` : "") || (p.key ? nm(p.key) : sectionLabel({ key: p.b.id, kind: "block", block: p.b } as Parameters<typeof sectionLabel>[0], card.language)) });
     if (sectionHasContent("cta", c, hasContact)) rows.push({ id: "cta", sec: "cta", ic: "cta", name: nm("cta"), kind: "WhatsApp and Call · fixed position" });
     rows.push({ id: "footer", sec: "footer", ic: "footer", name: nm("footer"), kind: "Address and links · always at the bottom" });
     return rows;
@@ -1768,7 +1772,7 @@ export default function WebsiteEditPage() {
           </div>
           <div className="space-y-4 p-3">
             <div className={`grid gap-2 ${ph && ph !== w.key ? "grid-cols-2" : ""}`}>
-              <button type="button" onClick={() => sheetOpen(w.key, w.blockId)} className={BIG}><Pencil className="h-4 w-4" /> {ph === w.key ? (w.key === "products" ? "Edit products" : w.key === "photos" ? (sec === "hero" ? "Change banner photos" : "Change photos") : "Edit text & photo") : w.key === "text" ? (withPics ? "Edit text & photos" : "Edit text") : `Edit: ${LABEL[w.key]?.[0] ?? "text"}`}</button>
+              <button type="button" onClick={() => sheetOpen(w.key, w.blockId)} className={BIG}><Pencil className="h-4 w-4" /> {ph === w.key ? (w.key === "products" ? "Edit products" : w.key === "photos" ? (sec === "hero" ? "Change banner photos" : "Change photos") : sec === "about" ? (hi ? "आपकी कहानी (About की लिखाई) और logo" : "Your story (the About words) & logo") : "Edit text & photo") : w.key === "text" ? (withPics ? "Edit text & photos" : bk?.kind === "cta" ? (hi ? "बाकी लिखाई (heading, line)" : "More words (heading, line)") : "Edit text") : `Edit: ${LABEL[w.key]?.[0] ?? "text"}`}</button>
               {ph && ph !== w.key && <button type="button" onClick={() => sheetOpen(ph)} className={BIG}><Camera className="h-4 w-4" /> Change photo</button>}
             </div>
             {/* The section's own heading words (site.heads): where the shared heading draws them — a website made of sections. */}
@@ -1790,8 +1794,48 @@ export default function WebsiteEditPage() {
                 ? <HeadFields hi={hi} value={hs} onChange={put} lineOnly lineName={hi ? "Footer की line (नाम के नीचे)" : "The footer's line (under your name)"} note={hi ? "खाली = आपकी tagline, जैसा अभी है। हर page के footer में यही दिखती है।" : "Empty = your tagline (or the start of your About), as now. It shows in the footer of every page. The smallest footer design has no line."} />
                 : <HeadFields hi={hi} value={hs} onChange={put} extra={extra} />;
             })()}
+            {/* A products / services list of the owner's own (a block): the whole Products / Services panel is one tap away — from this
+                sheet it was only reachable from the Library (editor test, 20 Dec 2026). */}
+            {row.blk && (bk?.kind === "services" || bk?.kind === "product") && (
+              <button type="button" onClick={() => {
+                const sy = { text: "", page: "home", blk: row.blk, ...(row.sec ? { sec: row.sec } : {}) };
+                pin.current = { sync: sy, at: Date.now() }; setSync(sy);
+                setEmbedDirty(false); setEmbedView(null); setSheet(null); setAtBlock(""); setGroup("content"); setTab("products"); setOpen(true); window.scrollTo({ top: 0 });
+              }} className="flex w-full items-center gap-3 rounded-xl border border-brand/40 bg-brand-soft px-3 py-3 text-left">
+                <Package className="h-5 w-5 shrink-0 text-brand" />
+                <span className="min-w-0 flex-1"><span className="block text-sm font-bold text-brand-ink">{hi ? "Products और services — पूरा panel" : "Products & services — the full panel"}</span>
+                  <span className="block text-[11.5px] text-muted">{hi ? "Heading, items, दाम, order buttons, पूरी list वाला page — 6 आसान steps" : "Heading, items, prices, order buttons, the full list page — 6 easy steps"}</span></span>
+                <span className="text-brand">→</span>
+              </button>
+            )}
+            {/* A button section: its words and where it goes, right here (editor test, 20 Dec 2026: "Edit text" took the owner to the
+                list of every page's text, with a "#products" box to fill). */}
+            {bk?.kind === "cta" && (() => {
+              const putCta = (patch: { joinLabel?: string; joinUrl?: string }) => {
+                setCard((now) => (now ? { ...now, pages: now.pages.map((p) => ({ ...p, blocks: p.blocks.map((b) => (b.id === bk.id && b.kind === "cta" ? { ...b, ...patch } : b)) })) } : now));
+                setDirty(true);
+              };
+              const url = (bk.joinUrl ?? "").trim();
+              const pageOpts = card.pages.filter((p) => p.slug !== homeSlugOf(card)).map((p) => ({ v: `#${p.slug}`, name: p.label || p.slug }));
+              const known = pageOpts.some((o) => o.v === url);
+              const own = !known && url !== "";
+              return (
+                <div className={HEAD_GROUP}>
+                  <p className={HEAD_CAP}>{hi ? "बटन पर क्या लिखा हो" : "Words on the button"}</p>
+                  <input value={bk.joinLabel ?? ""} maxLength={40} onChange={(e) => putCta({ joinLabel: e.target.value })} placeholder={hi ? "जैसे: सभी models देखें" : "e.g. View all models"} className="mt-2 w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm" />
+                  <p className={`${HEAD_CAP} mt-3`}>{hi ? "दबाने पर कहाँ जाए" : "Where it takes the visitor"}</p>
+                  <select value={known ? url : own ? "own" : ""} onChange={(e) => putCta({ joinUrl: e.target.value === "own" ? (own ? url : "https://") : e.target.value })} className="mt-2 w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm">
+                    <option value="">{hi ? "— चुनें —" : "— choose —"}</option>
+                    {pageOpts.map((o) => <option key={o.v} value={o.v}>{hi ? `Page: ${o.name}` : `Page: ${o.name}`}</option>)}
+                    <option value="own">{hi ? "कोई और link (web address)" : "Another link (web address)"}</option>
+                  </select>
+                  {own && <input value={url} onChange={(e) => putCta({ joinUrl: e.target.value.trim() })} placeholder="https://" className="mt-2 w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm" />}
+                  <p className="mt-1 text-[11.5px] text-muted">{hi ? "Preview में तुरंत दिखता है; रखने के लिए ऊपर Save दबाएँ।" : "Shows in the preview at once; press Save on top to keep it."}</p>
+                </div>
+              );
+            })()}
             {/* The About's heading and photo are in its own text (the About screen has the story only). */}
-            {sec === "about" && bk?.kind === "about" && w.key !== "text" && <button type="button" onClick={() => sheetOpen("text", bk.id)} className={BIG + " w-full"}><Camera className="h-4 w-4" /> {hi ? "Heading और photo बदलें" : "Change heading & photo"}</button>}
+            {sec === "about" && bk?.kind === "about" && w.key !== "text" && <button type="button" onClick={() => sheetOpen("text", bk.id)} className={BIG + " w-full"}><Camera className="h-4 w-4" /> {hi ? "इस हिस्से की heading और बगल वाली photo" : "This section's heading & its side photo"}</button>}
             {isHero && <BannerKeep hi={hi} card={card} onKeep={keepBanner} onReplace={replaceBanner} replacing={busy === "hero"} onPhotos={() => sheetOpen("photos")} />}
             {sec && ids.length > 1 && <div>
               <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Design</p><p className="text-[12px] text-muted">Tap a design — the preview changes at once; press Save to keep it.</p>

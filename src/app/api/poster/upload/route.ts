@@ -14,6 +14,21 @@ import { serviceHeaders, SUPA_URL } from "@/lib/admin-guard";
 
 type Kind = "photo" | "logo" | "product" | "wide" | "banner" | "doc" | "video" | "video_thumb";
 const KINDS: readonly Kind[] = ["photo", "logo", "product", "wide", "banner", "doc", "video", "video_thumb"];
+
+/** A logo with empty margins (a 150×150 square with the name small in the middle) looks tiny in the header whatever size is
+ *  picked (editor test, 20 Dec 2026): the plain edge around it is cut off, a thin margin kept. Anything odd = the logo as sent. */
+async function logoTrim(src: Buffer): Promise<Buffer> {
+  try {
+    const turned = await sharp(src).rotate().png().toBuffer();
+    const meta = await sharp(turned).metadata();
+    const { data, info } = await sharp(turned).trim({ threshold: 18 }).png().toBuffer({ resolveWithObject: true });
+    const W = meta.width ?? 0, H = meta.height ?? 0;
+    if (!W || !H || info.width < 24 || info.height < 12) return turned;          // nearly nothing left: a plain picture
+    if (info.width * info.height > W * H * 0.85) return turned;                   // hardly any margin: leave it
+    const pad = Math.round(Math.max(info.width, info.height) * 0.04);
+    return await sharp(data).extend({ top: pad, bottom: pad, left: pad, right: pad, background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
+  } catch { return src; }
+}
 const VIDEO_MAX = 60 * 1024 * 1024;
 
 export async function POST(request: Request) {
@@ -68,7 +83,7 @@ export async function POST(request: Request) {
     out = kind === "product"
       ? await polish(sharp(src).rotate().resize({ width: 1400, height: 1400, fit: "inside", withoutEnlargement: true })).png().toBuffer()
       : kind === "logo"
-      ? await sharp(src).rotate().resize({ width: 600, height: 300, fit: "inside", withoutEnlargement: true }).png().toBuffer()
+      ? await sharp(await logoTrim(src)).resize({ width: 600, height: 300, fit: "inside", withoutEnlargement: true }).png().toBuffer()
       // A banner picture that may be see-through (a PNG / WebP cut-out or a logo): kept wide, as PNG, exactly as drawn.
       : kind === "banner"
       ? await sharp(src).rotate().resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true }).png().toBuffer()
