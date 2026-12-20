@@ -76,3 +76,19 @@ posts ready every day without "Generate now"; the 1:1 cut for Google; no credits
 2. "AI से बदलें" in our editor: type a change → new picture → before / after → "यही रखें" or "पहले वाला".
 3. Month plan settings: content focus chips, carousel share, an "instructions / ideas" box.
 4. Post page: "यह पोस्ट क्यों?" line (we store brief.why already) and the photos it used.
+
+## 20 Dec 2026 — the parts not seen before (Starter account, read only, nothing launched or paid)
+Seen earlier the same week: Fashion Studio (taken: who wears it, background, several garments), AI video, AI actor, Ideas,
+Customers, Connections. Today:
+- **Library**: All / Images / Videos, each card tagged by the studio that made it, status, age; "⋯" = Download · Share image ·
+  "Share Scalio link" (a branded page per result) · Connect Instagram. Ours (All my work) was built from it already; the link page
+  is not taken — sending the file itself on WhatsApp fits our users better.
+- **Ads** (open on Starter): one Google-ads wallet paid by UPI inside Scalio ("Scalio sets it up for you") or the owner's own
+  Google Ads account; AI search ad preview (weak, generic: "Professional Help | Shubhora Services"), search terms, All India /
+  cities, ₹300 / ₹500 / ₹1,000 a day (min ₹70). Not taken: ads cost real money and the Google Ads work waits for the owner.
+- **My Business** (settings): one profile behind every AI job — website as the source with Refresh, identity, category, brand voice
+  (tone chips, USP, services), photos with **"No new photos in 6 weeks"**, colours and video outros. Ours has the same in Brand
+  setup, and the stale-photo reminder was already taken on 18 Dec (components/poster/home-nudges.tsx, newest product photo over
+  42 days). Nothing new taken from it.
+- **Automations**: AI replies and Google review answers locked (Professional); only posting Manual / Auto Pilot. Ours is ahead.
+- **Support**: a human chat, offline on Sunday. Ours: "?" help on every screen.
