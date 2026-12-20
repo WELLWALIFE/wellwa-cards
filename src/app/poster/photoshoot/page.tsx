@@ -29,7 +29,7 @@ const PER_PHOTO = 5;
 // lands on the same photos (not an empty form after 5 credits a photo). It is read once, and only if it is fresh.
 const SNAP_KEY = "akp-photoshoot-snap";
 const SNAP_MINUTES = 30;
-type Shot = { key: string; label: string; url: string };
+type Shot = { key: string; label: string; url: string; group?: string };
 
 function PhotoshootPageInner() {
   const router = useRouter();
@@ -52,11 +52,15 @@ function PhotoshootPageInner() {
   const [customIdea, setCustomIdea] = useState("");
   const [wearer, setWearer] = useState<"auto" | "woman" | "man" | "girl" | "boy">("auto");
   const [scene, setScene] = useState<"studio" | "home" | "outdoor" | "festive">("studio");
+  const [extra, setExtra] = useState<{ url: string; name: string }[]>([]);   // more garments, each with its front photo
+  const [extraBusy, setExtraBusy] = useState(false);
+  const [progress, setProgress] = useState("");
   const [ratio, setRatio] = useState<"" | "1:1" | "4:5" | "3:4" | "9:16">("");
   // Marketplace photo pack (Dec 2026): the store decides the size — Myntra/Ajio 3:4, Amazon/Flipkart/Meesho square.
   const [market, setMarket] = useState<"" | "amazon" | "flipkart" | "meesho" | "myntra" | "ajio">("");
   const shotName = (key: string, fallback: string) => { for (const list of Object.values(SHOTS)) { const m = list.find((x) => x[0] === key); if (m) return hi ? m[2] : m[1]; } return fallback; };
   const chosen = SHOTS[preset].map(([k]) => k).filter((k) => !off.includes(k));
+  const total = chosen.length * (preset === "fashion" ? 1 + extra.filter((e) => e.url).length : 1);
   const [busy, setBusy] = useState(false);
   // Messages sit beside the control that caused them: slotErr under the five photo slots (also "add the front photo first"),
   // nameErr under the name field, err (and the credit packs) right above "Make photos" (server errors, "pick a photo"), shotMsg under that photo's Share / Download buttons.
@@ -106,19 +110,31 @@ function PhotoshootPageInner() {
     setNameErr(""); setSlotErr("");
     if (!chosen.length) { setErr(hi ? "कम से कम एक photo चुनें।" : "Pick at least one photo to make."); return; }
     if (preset === "custom" && customIdea.trim().length < 5) { setErr(hi ? "लिखें कि photo कैसी चाहिए।" : "Write how the photo should look."); return; }
-    if (!(await confirmSpend({ cost: chosen.length * PER_PHOTO, have: credits, hi, what: hi ? `${chosen.length} photo बनाएँ?` : `Make ${chosen.length} photo${chosen.length === 1 ? "" : "s"}?` }))) return;
+    // Clothes on a model: more garments in one go, each with its own front photo (learned from Scalio's Fashion Studio, 20 Dec 2026)
+    const more = preset === "fashion" ? extra.filter((e) => e.url) : [];
+    const jobs = [{ urls: SLOTS.filter(([k]) => slots[k]).map(([k]) => slots[k]), views: SLOTS.filter(([k]) => slots[k]).map(([k]) => k), name: product.trim() },
+      ...more.map((e, i) => ({ urls: [e.url], views: ["front"], name: e.name.trim() || `${product.trim()} ${i + 2}` }))];
+    const n = chosen.length * jobs.length;
+    if (!(await confirmSpend({ cost: n * PER_PHOTO, have: credits, hi, what: jobs.length > 1 ? (hi ? `${jobs.length} कपड़ों की ${n} photo बनाएँ?` : `Make ${n} photos of ${jobs.length} garments?`) : hi ? `${chosen.length} photo बनाएँ?` : `Make ${chosen.length} photo${chosen.length === 1 ? "" : "s"}?` }))) return;
     setBusy(true); setErr(""); setNeedCredits(null); setShots(null); setShotMsg({});
-    let r: { ok: boolean; status: number; data: { photos?: Shot[]; error?: string; cost?: number } };
-    try { r = await api<{ photos?: Shot[]; error?: string; cost?: number }>("/api/poster/photoshoot", { method: "POST", json: { photo_urls: SLOTS.filter(([k]) => slots[k]).map(([k]) => slots[k]), views: SLOTS.filter(([k]) => slots[k]).map(([k]) => k), product, category, preset, shots: chosen, market: preset === "marketplace" || preset === "fashion" || preset === "sales" ? market : "", ratio, features: features.split("\n").map((x) => x.trim()).filter(Boolean), custom: customIdea, model: wearer, scene } }); }
-    catch { setBusy(false); setErr(hi ? "Internet नहीं चल रहा। फिर से कोशिश करें।" : "No internet. Please try again."); return; }
-    fetch("/api/media/jobs", { cache: "no-store" }).then((x) => x.json()).then((j) => typeof j.credits === "number" && setCredits(j.credits)).catch(() => {});
-    setBusy(false);
-    if (!r.ok) {
-      setErr(r.data.error || (hi ? "कुछ गड़बड़ हो गई। फिर से कोशिश करें।" : "Something went wrong. Please try again."));
-      if (r.status === 402) setNeedCredits(Math.max(1, Number(r.data.cost) || chosen.length * PER_PHOTO)); // a refused order always shows the packs right here
-      return;
+    const made: Shot[] = [];
+    for (const [i, j] of jobs.entries()) {
+      if (jobs.length > 1) setProgress(hi ? `${i + 1} / ${jobs.length} — ${j.name}` : `${i + 1} of ${jobs.length} — ${j.name}`);
+      let r: { ok: boolean; status: number; data: { photos?: Shot[]; error?: string; cost?: number } };
+      try { r = await api<{ photos?: Shot[]; error?: string; cost?: number }>("/api/poster/photoshoot", { method: "POST", json: { photo_urls: j.urls, views: j.views, product: j.name, category, preset, shots: chosen, market: preset === "marketplace" || preset === "fashion" || preset === "sales" ? market : "", ratio, features: features.split("\n").map((x) => x.trim()).filter(Boolean), custom: customIdea, model: wearer, scene } }); }
+      catch { setErr(hi ? "Internet नहीं चल रहा। फिर से कोशिश करें।" : "No internet. Please try again."); break; }
+      if (!r.ok) {
+        setErr((jobs.length > 1 ? `${j.name}: ` : "") + (r.data.error || (hi ? "कुछ गड़बड़ हो गई। फिर से कोशिश करें।" : "Something went wrong. Please try again.")));
+        if (r.status === 402) setNeedCredits(Math.max(1, Number(r.data.cost) || chosen.length * PER_PHOTO)); // a refused order always shows the packs right here
+        break;
+      }
+      made.push(...(r.data.photos ?? []).map((s) => ({ ...s, group: jobs.length > 1 ? j.name : undefined })));
+      setShots([...made]);
     }
-    setShots(r.data.photos ?? []);
+    fetch("/api/media/jobs", { cache: "no-store" }).then((x) => x.json()).then((j) => typeof j.credits === "number" && setCredits(j.credits)).catch(() => {});
+    setBusy(false); setProgress("");
+    if (!made.length) return;
+    setShots(made);
   }
   const fileName = (url: string) => (url.split("/").pop() || "photoshoot.png").split("?")[0]; // unique per photo — a fixed name made every download overwrite the last one
   const clearShotMsg = (url: string) => setShotMsg((m) => { const n = { ...m }; delete n[url]; return n; });
@@ -197,6 +213,32 @@ function PhotoshootPageInner() {
             ))}
           </div>
           {slotErr && <p className="mt-2 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs font-semibold text-danger">{slotErr}</p>}
+          {preset === "fashion" && <div className="mt-3 rounded-xl border border-dashed border-border p-3">
+            <p className="text-sm font-semibold">{hi ? "एक साथ और कपड़े (4 तक)" : "More garments at once (up to 4)"}</p>
+            <p className="text-[11px] text-muted mb-2">{hi ? "हर कपड़े की सामने वाली एक photo डालें। सबकी वही photos बनेंगी — वही model, वही background।" : "One front photo per garment. Each gets the same photos — same model, same background."}</p>
+            {extra.length > 0 && <div className="mb-2 space-y-1.5">{extra.map((e, i) => (
+              <div key={e.url} className="flex items-center gap-2">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={e.url} alt="" className="h-12 w-12 rounded-lg border border-border object-cover" />
+                <input value={e.name} onChange={(ev) => setExtra((x) => x.map((y, j) => (j === i ? { ...y, name: ev.target.value.slice(0, 60) } : y)))} placeholder={hi ? `कपड़े का नाम (जैसे: लाल साड़ी)` : "Garment name (e.g. red saree)"} className="min-w-0 flex-1 rounded-lg border border-border bg-bg px-2 py-1.5 text-xs" />
+                <button type="button" onClick={() => setExtra((x) => x.filter((_, j) => j !== i))} className="rounded-full px-2 text-sm text-muted" aria-label={hi ? "हटाएँ" : "Remove"}>×</button>
+              </div>
+            ))}</div>}
+            {extra.length < 4 && <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-semibold">
+              {extraBusy ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Camera className="h-3.5 w-3.5" />}{hi ? "कपड़े की photo जोड़ें" : "Add a garment photo"}
+              <input type="file" accept="image/*" multiple className="hidden" onChange={async (ev) => {
+                const files = Array.from(ev.target.files ?? []).slice(0, 4 - extra.length); ev.target.value = "";
+                if (!files.length) return; setExtraBusy(true);
+                for (const file of files) {
+                  let u: string | null = null;
+                  try { u = await uploadImage(await compressToFile(file, "photoshoot.jpg"), "product"); } catch { u = null; }
+                  if (u) { const url = u; setExtra((x) => (x.length < 4 ? [...x, { url, name: "" }] : x)); }
+                  else setSlotErr(hi ? "एक photo नहीं चढ़ पाई। फिर से कोशिश करें।" : "One photo could not be added. Please try again.");
+                }
+                setExtraBusy(false);
+              }} />
+            </label>}
+          </div>}
         </div>
         <input ref={nameRef} className={inp} placeholder={hi ? "Product का नाम *" : "Product name *"} value={product} onChange={(e) => { setProduct(e.target.value); setNameErr(""); }} />
         {nameErr && product.trim().length < 2 && <p className="-mt-1.5 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs font-semibold text-danger">{nameErr}</p>}
@@ -243,7 +285,7 @@ function PhotoshootPageInner() {
         {err && <p className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm font-semibold text-danger">{err}</p>}
         {needCredits !== null && <AddCredits need={needCredits} have={credits ?? 0} onDone={() => { setNeedCredits(null); setErr(""); fetch("/api/media/jobs", { cache: "no-store" }).then((x) => x.json()).then((j) => typeof j.credits === "number" && setCredits(j.credits)).catch(() => {}); }} />}
         <button type="button" onClick={generate} disabled={busy} className="w-full inline-flex items-center justify-center gap-2 rounded-xl grad-brand px-4 py-3.5 text-base font-semibold text-white disabled:opacity-50">
-          {busy ? <span className="inline-flex items-center gap-2"><LoaderCircle className="h-5 w-5 animate-spin" /> {hi ? "बन रहा है… (लगभग 30 सेकंड)" : "Making… (about 30 seconds)"}</span> : <><Sparkles className="h-5 w-5" /> {hi ? `${chosen.length} photo बनाएँ · ${chosen.length * PER_PHOTO} credits${credits !== null ? ` (आपके पास ${credits})` : ""}` : `Make ${chosen.length} photo${chosen.length === 1 ? "" : "s"} · ${chosen.length * PER_PHOTO} credits${credits !== null ? ` (you have ${credits})` : ""}`}</>}
+          {busy ? <span className="inline-flex items-center gap-2"><LoaderCircle className="h-5 w-5 animate-spin" /> {progress || (hi ? "बन रहा है… (लगभग 30 सेकंड)" : "Making… (about 30 seconds)")}</span> : <><Sparkles className="h-5 w-5" /> {hi ? `${total} photo बनाएँ · ${total * PER_PHOTO} credits${credits !== null ? ` (आपके पास ${credits})` : ""}` : `Make ${total} photo${total === 1 ? "" : "s"} · ${total * PER_PHOTO} credits${credits !== null ? ` (you have ${credits})` : ""}`}</>}
         </button>
       </div>
 
@@ -253,11 +295,11 @@ function PhotoshootPageInner() {
       {shots && (
         <div className="grid grid-cols-2 gap-2">
           {shots.map((s) => (
-            <div key={s.key} className="rounded-xl border border-border overflow-hidden">
+            <div key={s.url} className="rounded-xl border border-border overflow-hidden">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={s.url} alt={shotName(s.key, s.label)} className="w-full aspect-square object-cover cursor-zoom-in" onClick={() => setZoom(s.url)} />
               <div className="p-2 space-y-1.5">
-                <p className="text-xs font-semibold">{shotName(s.key, s.label)}</p>
+                {s.group && <p className="text-[10px] font-semibold text-brand truncate">{s.group}</p>}<p className="text-xs font-semibold">{shotName(s.key, s.label)}</p>
                 <div className="flex gap-1.5">
                   <button type="button" onClick={() => share(s.url)} disabled={busyAction === s.url} className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg bg-[#25D366] px-2 py-1.5 text-[11px] font-semibold text-white disabled:opacity-60">{busyAction === s.url ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Share2 className="h-3.5 w-3.5" />} Share</button>
                   <button type="button" onClick={() => download(s.url)} disabled={busyAction === s.url + "dl"} className="rounded-lg border border-border px-2.5 py-1.5 text-[11px] font-semibold disabled:opacity-60">{busyAction === s.url + "dl" ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}</button>
