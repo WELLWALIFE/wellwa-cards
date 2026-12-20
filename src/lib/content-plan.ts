@@ -218,11 +218,17 @@ export async function draftMonth(userId: string, b: BrandSnapshot, month: string
   const base = mixPlan(month, c);
   const key = process.env.GEMINI_API_KEY;
   if (!key) return { days: base, ai: false, strategy: "" };
-  const dates = base.filter((d) => d.kind !== "skip").map((d) => d.for_date);
+  // Only the days still to come (20 Dec 2026, seen live): a plan made mid-month asked the AI for the gone days too — the first half
+  // (all past) came back, the second half failed, and no saved day had a caption while the plan still said "AI ready".
+  const todayIst = new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+  const all = base.filter((d) => d.kind !== "skip").map((d) => d.for_date);
+  const dates = all.some((d) => d >= todayIst) ? all.filter((d) => d >= todayIst) : all;
   // Two halves of the month at once: half the wait, and no long answer cut off in the middle. The second half is told the
   // first half's dates so the two do not repeat the same idea on the same weekday pattern (they also differ in products).
   const half = Math.ceil(dates.length / 2);
-  const parts = [dates.slice(0, half), dates.slice(half)].filter((x) => x.length);
+  // A short list (a plan made late in the month) goes in one call: two halves written at the same time repeated an idea
+  // (seen 20 Dec 2026: "सही पानी चुनने के 3 आसान तरीके" on 22 and 28 Dec).
+  const parts = (dates.length <= 12 ? [dates] : [dates.slice(0, half), dates.slice(half)]).filter((x) => x.length);
   const ai = new Map<string, PlanDay>();
   // The month's plan in two sentences (a content app shows "a 35-day strategy for …" on top of its calendar): asked of the first half.
   let strategy = "";

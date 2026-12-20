@@ -8,7 +8,9 @@ import { userFromRequest, ownProfile, restAsUser } from "@/lib/poster-server";
 import { rateLimited } from "@/lib/api-security";
 import { brandSnapshot, suggestAccent, suggestBrand } from "@/lib/content-plan";
 import { HEX6, clampStr, isTone } from "@/lib/brand-plan";
-import { LANGS } from "@/lib/poster-client";
+// The post languages (same keys as LANGS in lib/poster-client). Not imported from there: that file is "use client", and on the
+// server its LANGS is a client reference, not the list — every brand Save with a language failed with a 500 (found 20 Dec 2026).
+const LANG_KEYS = new Set(["hi", "en", "hinglish", "mr", "gu", "pa", "bn", "ta", "te", "kn", "ml", "or"]);
 import { categoryOf } from "@/lib/poster-categories";
 import { loadSavedFacts, saveFacts, ownMediaFacts } from "@/lib/card-inputs";
 import { mergeFacts } from "@/lib/card-facts";
@@ -43,7 +45,7 @@ export async function POST(request: Request) {
   if (typeof b.tagline === "string") row.tagline = clampStr(b.tagline, 80) || null;
   if (typeof b.city === "string") row.city = clampStr(b.city, 40) || null;
   if (typeof b.category === "string" && (b.category === "" || categoryOf(b.category))) row.category = b.category;
-  if (typeof b.lang === "string" && LANGS.some((l) => l.key === b.lang)) row.lang = b.lang;
+  if (typeof b.lang === "string" && LANG_KEYS.has(b.lang)) row.lang = b.lang;
   if (typeof b.logo_url === "string") { const u = b.logo_url.trim(); if (!u) row.logo_url = null; else if (/^https?:\/\//.test(u) && OWN_MEDIA(u, me.id)) row.logo_url = u; }
   if (typeof b.accent === "string") { if (HEX6.test(b.accent)) layout.accent = b.accent.toLowerCase(); else if (!b.accent) delete layout.accent; }
   if (Array.isArray(b.palette)) { const p = b.palette.map(String).filter((h) => HEX6.test(h)).slice(0, 3); if (p.length) layout.palette = p; else delete layout.palette; }
