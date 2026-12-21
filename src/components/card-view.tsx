@@ -28,6 +28,8 @@ import { FormBlock } from "@/components/form-block";
 import { trackView, trackClick } from "@/lib/track";
 import { localLine, pageHref } from "@/lib/seo";
 import { youtubeEmbed, youtubeId } from "@/lib/youtube";
+import { GalleryBrowser } from "@/components/gallery-browser";
+import { asPrograms, galleryInput } from "@/lib/gallery-programs";
 import { splitGlyph } from "@/lib/glyph";
 
 const quickTypes = ["phone", "whatsapp", "email", "website", "location", "upi"] as const;
@@ -645,9 +647,7 @@ export function PlayMark({ small = false }: { small?: boolean }) {
 
 /** The card's gallery (owner, 12 Nov 2026): albums — a heading with as many photos as the owner put in it — and YouTube videos.
  *  A tap opens the photo big; left / right (or a swipe) goes through the album one by one; a video plays in the same viewer. */
-function CardGallery({ block, t }: { block: Extract<CardBlock, { kind: "gallery" }>; t: (s: string) => string }) {
-  const [alb, setAlb] = useState("");
-  const [q, setQ] = useState("");
+function CardGallery({ block, t, hi = false }: { block: Extract<CardBlock, { kind: "gallery" }>; t: (s: string) => string; hi?: boolean }) {
   const [zoom, setZoom] = useState<{ list: string[]; i: number; alt: string } | null>(null);
   const all = block.images.filter((g) => g.url);
   // A gallery section with no photo yet draws nothing: it used to read the first photo anyway and the whole editor fell over
@@ -655,36 +655,19 @@ function CardGallery({ block, t }: { block: Extract<CardBlock, { kind: "gallery"
   if (!all.length) return null;
   const videos: Record<string, string> = {};
   for (const g of all) { const id = g.video ? youtubeId(g.video) : ""; if (id) videos[g.url!] = id; }
-  const heads = [...new Set(all.map((g) => (g.group ?? "").trim()).filter(Boolean))];
-  const ql = q.trim().toLowerCase();
-  const shown = heads.length ? all.filter((g) => (!alb || g.group === alb) && (!ql || `${g.group ?? ""} ${g.label}`.toLowerCase().includes(ql))) : all;
+  const shown = all;
   const open = (i: number) => setZoom({ list: shown.map((g) => g.url!), i, alt: shown[i].label || shown[i].group || block.title });
   const viewer = zoom && <ImageLightbox images={zoom.list} index={zoom.i} onIndex={(i) => setZoom({ ...zoom, i })} onClose={() => setZoom(null)} alt={t(zoom.alt)} videos={videos} />;
-  const chip = (on: boolean) => `rounded-full px-3 py-1 text-xs font-semibold ${on ? "bg-brand text-white" : "bg-surface2 text-muted"}`;
   const tileBtn = "relative block w-full overflow-hidden cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand";
   const label = (g: (typeof all)[number], i: number) => (g.video ? `${t("Play video")}: ` : "") + (g.label || g.group || `${t("Photo")} ${i + 1}`);
 
-  if (heads.length) {
+  // Albums or videos: THE gallery of every website too (components/gallery-browser.tsx), two album cards across.
+  if (asPrograms(all)) {
+    const gi = galleryInput([block]);
     return (
       <section>
         <BlockTitle>{t(block.title)}</BlockTitle>
-        {heads.length > 4 && <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Search a heading")} aria-label={t("Search a heading")} className="mb-2 w-full rounded-full border border-border bg-surface px-4 py-2 text-sm" />}
-        <div className="mb-3 flex flex-wrap gap-1.5">
-          {["", ...heads].map((g) => <button key={g || "all"} type="button" onClick={() => setAlb(g)} aria-pressed={alb === g} className={chip(alb === g)}>{g ? t(g) : t("All")} <span className="opacity-70">{g ? all.filter((x) => x.group === g).length : all.length}</span></button>)}
-        </div>
-        {shown.length === 0 ? <p className="text-sm text-muted">{t("No photo under that heading.")}</p> : (
-          <div className="grid grid-cols-3 gap-2">
-            {shown.map((img, i) => (
-              <div key={img.url}>
-                <button type="button" onClick={() => open(i)} aria-label={label(img, i)} className={`${tileBtn} aspect-square rounded-xl shadow-card`}>
-                  <Pic src={img.url!} alt={img.label || img.group || ""} sizes="(min-width: 640px) 150px, 33vw" className="absolute inset-0 h-full w-full object-cover" />
-                  {img.video && <PlayMark small />}
-                </button>
-                {!alb && img.group && <p className="mt-1 truncate text-[11px] text-muted">{t(img.group)}</p>}
-              </div>
-            ))}
-          </div>
-        )}
+        <GalleryBrowser compact items={gi.items} albums={gi.albums} hi={hi} t={t} onOpen={(list, i, alt) => setZoom({ list, i, alt })} />
         {viewer}
       </section>
     );
@@ -940,7 +923,7 @@ export function Block({ block, card, theme }: { block: CardBlock; card: Card; th
       );
 
     case "gallery":
-      return <CardGallery block={block} t={t} />;
+      return <CardGallery block={block} t={t} hi={card.language === "hi"} />;
 
     case "story": {
       const items = block.items.filter((it) => (it.title ?? "").trim());

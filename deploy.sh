@@ -24,6 +24,10 @@ CTL="/tmp/shubhora-deploy-$$"
 SSH="ssh -i $KEY -o IdentitiesOnly=yes -o ConnectTimeout=60 -o ServerAliveInterval=30 -o ServerAliveCountMax=10 -o ControlMaster=auto -o ControlPath=$CTL -o ControlPersist=600"
 trap 'ssh -o ControlPath="$CTL" -O exit "$SERVER" >/dev/null 2>&1 || true' EXIT
 
+# The gallery (owner, 21 Dec 2026: "aisa karo ki dobara miss na ho, hide na ho"): every website design, the phone card and the editors
+# must keep THE gallery — search, state / year chips, albums, YouTube videos. A design that draws a gallery of its own stops the deploy.
+echo "→ gallery check (search, albums and videos on every design)…"
+node --test src/lib/gallery-programs.test.mjs > /tmp/shubhora-gallery-check.log 2>&1 || { tail -40 /tmp/shubhora-gallery-check.log; echo "✗ gallery check failed — nothing was deployed. Run: node --test src/lib/gallery-programs.test.mjs"; exit 1; }
 echo "→ building production release locally…"
 # NEXT_PUBLIC_DEPLOY_ID: this release's stamp — a browser tab left open from an older release sees it differ (api/health) and offers the refresh.
 NEXT_PUBLIC_DEPLOY_ID="$(date +%s)" NEXT_PUBLIC_SITE_URL="$SITE_URL" npm run build

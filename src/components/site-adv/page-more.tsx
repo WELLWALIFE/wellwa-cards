@@ -18,6 +18,8 @@ import { shownValue } from "@/components/site-adv/close";
 import { youtubeId } from "@/lib/youtube";
 import { pagePointsOnce } from "@/lib/site-points";
 import { rupeeCommas } from "@/lib/cart";
+import { GalleryBrowser } from "@/components/gallery-browser";
+import { asPrograms, galleryInput } from "@/lib/gallery-programs";
 
 export type Slot = (k: SectionKey, index: number) => ReactNode;
 type Props = { c: SiteContent; spec: AdvancedSpec; x: AdvCtxPlus; chrome: Chrome; slot: Slot; has: (k: SectionKey) => boolean };
@@ -140,10 +142,13 @@ export function shotsOf(blocks: CardBlock[]): Shot[] {
 }
 
 export function GalleryPage({ c, spec, x, chrome, slot, has, entry }: Props & { entry: AdvPageEntry }) {
-  const shots = useMemo(() => shotsOf(visibleBlocks({ c, spec, x, chrome, slot, has })), [c, spec, x, chrome, slot, has]);
-  const albums = useMemo(() => { const m = new Map<string, number>(); for (const s of shots) if (s.album) m.set(s.album, (m.get(s.album) ?? 0) + 1); return [...m.entries()]; }, [shots]);
-  const [pick, setPick] = useState("");
-  const list = pick ? shots.filter((s) => s.album === pick) : shots;
+  const vis = useMemo(() => visibleBlocks({ c, spec, x, chrome, slot, has }), [c, spec, x, chrome, slot, has]);
+  const shots = useMemo(() => shotsOf(vis), [vis]);
+  // Albums or videos: THE gallery (components/gallery-browser.tsx) — search, state / year chips, album cards. A few loose photos keep
+  // the design's own wall below.
+  const items = useMemo(() => shots.map((s) => ({ url: s.url, label: s.label, group: s.album, ...(s.video ? { video: true } : {}) })), [shots]);
+  const list = shots;
+  const metas = useMemo(() => galleryInput(vis).albums, [vis]);
   const v = spec.sections.gallery ?? "mosaic";
   const mode = v === "filmstrip" ? "columns" : v === "lightbox-grid" || v === "album-tabs" ? "grid" : "mosaic";
   let i = 1;
@@ -153,13 +158,8 @@ export function GalleryPage({ c, spec, x, chrome, slot, has, entry }: Props & { 
         lede={x.hi ? `${shots.length} फ़ोटो` : `${shots.length} photographs`} trail={[{ label: x.t(entry.label) }]} />
       <section className="gl" aria-label={x.t(entry.label)}>
         <div className="adv-wrap adv-wide">
-          {albums.length >= 1 && shots.length > 1 && (
-            <div className="cg-chips gl-albums" role="group" aria-label={x.ui("Albums", "एल्बम")}>
-              <button type="button" aria-pressed={!pick} onClick={() => setPick("")}>{x.ui("All", "सभी")} <small>{shots.length}</small></button>
-              {albums.map(([k, n]) => <button key={k} type="button" aria-pressed={pick === k} onClick={() => setPick(pick === k ? "" : k)}>{x.t(k)} <small>{n}</small></button>)}
-            </div>
-          )}
-          <ul className="gl-grid" data-mode={mode} data-n={list.length <= 6 || list.length % 4 !== 0 && list.length % 3 === 0 ? "3" : "4"} key={pick}>
+          {asPrograms(items) ? <GalleryBrowser items={items} albums={metas} hi={x.hi} t={(s) => rupeeCommas(x.t(s))} onOpen={(u, k, alt) => x.zoom(u, k, alt)} slotOf={(u) => `gallery.${shots.findIndex((s) => s.url === u) + 1}.photo`} /> : <>
+          <ul className="gl-grid" data-mode={mode} data-n={list.length <= 6 || list.length % 4 !== 0 && list.length % 3 === 0 ? "3" : "4"}>
             {list.map((s, k) => (
               <li key={s.url} style={{ ["--d" as string]: `${Math.min(k, 10) * 40}ms` }}>
                 <button type="button" onClick={() => x.zoom(list.map((q) => q.url), k, s.label)} aria-label={s.label || `${x.ui("Photo", "फ़ोटो")} ${k + 1}`}>
@@ -169,7 +169,7 @@ export function GalleryPage({ c, spec, x, chrome, slot, has, entry }: Props & { 
                 </button>
               </li>
             ))}
-          </ul>
+          </ul></>}
         </div>
       </section>
       {has("proof") && slot("proof", i++)}
@@ -346,42 +346,22 @@ function Story({ b, x, i, tone }: { b: Extract<CardBlock, { kind: "story" }>; x:
   );
 }
 
-/** A gallery with albums: a row of the album names (each jumps to its album), then every album under its own name with its count —
- *  "Opening ceremony · 12 photos" — and its photos; photos with no album last, as "More photos". Tapping a photo opens that album big. */
+/** A stored gallery with albums (or videos): THE gallery (components/gallery-browser.tsx) — search, state / year / video chips, a card
+ *  per album, the album opened with its photos and videos. The photos keep the slot names they always had (album by album in the
+ *  owner's order, the photos in no album last), so the editor's tap-to-change finds the same photo. */
 function Albums({ b, x, i, tone, title }: { b: Extract<CardBlock, { kind: "gallery" }>; x: AdvCtxPlus; i: number; tone: "alt" | "paper"; title: string }) {
-  const all = b.images.filter((q) => q.url).map((q) => ({ url: q.url!, label: (q.label ?? "").trim(), group: (q.group ?? "").trim(), video: !!q.video }));
-  const heads = [...new Set(all.map((g) => g.group).filter(Boolean))];
-  const albums = [
-    ...heads.map((h) => ({ key: h, name: x.t(h), items: all.filter((g) => g.group === h) })),
-    ...(all.some((g) => !g.group) ? [{ key: "", name: x.ui("More photos", "और फ़ोटो"), items: all.filter((g) => !g.group) }] : []),
-  ];
-  const head = title || x.ui("Albums", "एल्बम");
-  const idOf = (n: number) => `alb-${b.id}-${n}`;
-  const count = (n: number) => (x.hi ? `${n} फ़ोटो` : `${n} ${n === 1 ? "photo" : "photos"}`);
+  const { items, albums } = useMemo(() => galleryInput([b]), [b]);
+  const slots = useMemo(() => {
+    const heads = [...new Set(items.map((g) => (g.group ?? "").trim()).filter(Boolean)), ""];
+    const m = new Map<string, string>();
+    heads.forEach((h, n) => items.filter((g) => (g.group ?? "").trim() === h).forEach((g, k) => { if (g.url) m.set(g.url, `block.${i + 1}.${n + 1}.${k + 1}.photo`); }));
+    return m;
+  }, [items, i]);
+  const head = title || x.ui("Gallery", "गैलरी");
   return (
     <Sec k={`b${i}`} tone={tone} wide label={head}>
       <Head title={head} part={title ? `block.${i + 1}` : undefined} />
-      {albums.length > 1 && (
-        <nav className="cg-chips gl-albums" aria-label={x.ui("Albums", "एल्बम")}>
-          {albums.map((a, n) => <a key={a.key || "more"} href={`#${idOf(n)}`}>{a.name} <small>{a.items.length}</small></a>)}
-        </nav>
-      )}
-      {albums.map((a, n) => (
-        <div key={a.key || "more"} id={idOf(n)} className="gl-album">
-          <h3 className="gl-album-h"><span data-slot={a.key ? `block.${i + 1}.${n + 1}.item` : undefined}>{a.name}</span> <small>{count(a.items.length)}</small></h3>
-          <ul className="gl-grid" data-mode="grid">
-            {a.items.map((g, k) => (
-              <li key={g.url}>
-                <button type="button" onClick={() => x.zoom(a.items.map((q) => q.url), k, g.label || a.name)} aria-label={g.label || `${a.name} ${k + 1}`}>
-                  <Pic src={g.url} alt={g.label || a.name} className="adv-photo" sizes="(min-width:900px) 25vw, 50vw" slot={`block.${i + 1}.${n + 1}.${k + 1}.photo`} />
-                  {g.video && <PlayMark />}
-                  {g.label && <span className="gl-cap" data-slot={`block.${i + 1}.${n + 1}.${k + 1}.caption`}>{rupeeCommas(x.t(g.label))}</span>}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
+      <GalleryBrowser items={items} albums={albums} hi={x.hi} t={(s) => rupeeCommas(x.t(s))} onOpen={(u, k, alt) => x.zoom(u, k, alt)} slotOf={(u) => slots.get(u)} />
     </Sec>
   );
 }
@@ -431,7 +411,7 @@ export function Block({ b, x, c, i, v }: { b: CardBlock; x: AdvCtxPlus; c: SiteC
     case "gallery": case "image": case "carousel": {
       const imgs = b.kind === "gallery" ? b.images.filter((q) => q.url).map((q) => ({ url: q.url!, label: q.label })) : b.images.filter((q) => q.url).map((q) => ({ url: q.url, label: q.caption ?? "" }));
       if (!imgs.length) return null;
-      if (b.kind === "gallery" && b.images.some((q) => q.url && (q.group ?? "").trim())) return <Albums b={b} x={x} i={i} tone={tone} title={title(b.title)} />;
+      if (b.kind === "gallery" && asPrograms(b.images)) return <Albums b={b} x={x} i={i} tone={tone} title={title(b.title)} />;
       return <Sec k={`b${i}`} tone={tone} wide label={title(b.title)}><Head part={P} title={title(b.title)} /><ul className="gl-grid" data-mode="grid">{imgs.map((g, k) => <li key={g.url}><button type="button" onClick={() => x.zoom(imgs.map((q) => q.url), k, g.label)} aria-label={g.label || `${x.ui("Photo", "फ़ोटो")} ${k + 1}`}><Pic src={g.url} alt={g.label ?? ""} className="adv-photo" sizes="(min-width:900px) 25vw, 50vw" slot={S(k, "photo")} /></button></li>)}</ul></Sec>;
     }
     case "testimonials": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head part={P} title={title(b.title)} /><ul className="gb-quotes">{b.items.filter((q) => q.text?.trim()).map((q, k) => <li key={k}><Stars n={q.rating} /><blockquote data-slot={S(b.items.indexOf(q), "text")}>{x.t(q.text)}</blockquote><cite data-slot={S(b.items.indexOf(q), "item")}>{q.name}</cite></li>)}</ul></Sec>;

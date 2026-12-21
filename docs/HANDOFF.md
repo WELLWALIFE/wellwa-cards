@@ -16,6 +16,22 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
+## 21 Dec 2026 — ONE gallery for every website and the card (albums = programs, search, state, YouTube) — DEPLOYED and pushed
+Owner: "politician program wise, state wise update kar sake, search ho, video YouTube link se — pehle banaya tha par miss ho jata hai,
+is baar aisa karo ki dobara miss na ho". The Premium designs had lost the search (only the old Standard site had it); names were cut
+at 40 letters (jaidevrajwal.com: "Digital India Launching On July 1 in New"); no place / state / date; 60 photos+videos in all.
+- `components/gallery-browser.tsx` (rules `lib/gallery-programs.ts`) is THE gallery: Premium Gallery page + stored gallery page,
+  Standard site, phone card. Search, state / year / videos chips, album cards newest first, album page with its own #p- link + Share,
+  YouTube played in place, show more. Loose photos with no album keep the design's own wall.
+- Album details (`GalleryAlbum` on the gallery block: place, state, date, line, cover); names 100 letters; 300 photos + 100 videos.
+  `/api/card/photos` actions album / album-remove / cover; album words translated.
+- Editors: own entry "Gallery: photos & videos" (website + card editor, `SitePhotos part="gallery"`); "Banners & photos" is the rest.
+- Guard: `src/lib/gallery-programs.test.mjs` (10 tests) runs in `deploy.sh` before the build. Rule written in docs/website-framework.md.
+- Checked live: jaidevrajwal.com/gallery (search "jammu" → 1 album, album link opens it, viewer); @Next_Level made a test album
+  (Rewari, Haryana, 20 Dec 2026 + a YouTube video) → card, chips, video plays on the site → test album and video removed again.
+- Left for the owners: old album names cut at 40 stay cut (only the owner can write the rest); place / state / date are empty until
+  each owner fills them in Gallery.
+
 ## 20 Dec 2026 (later) — poster caption / versions, photoshoot outfits, full editor test — all DEPLOYED and pushed
 - **Poster card** (6b82e6a5, 4bc6a795): "Caption और hashtags" box (read / edit / AI rewrite / copy / save on posters.caption —
   /api/poster/caption; the AI also reads the calendar's title / sub / offer / note) and "पुराने versions" (every picture made for the

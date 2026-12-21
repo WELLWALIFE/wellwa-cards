@@ -117,6 +117,8 @@ import { localLine, mapPin, pageHref } from "@/lib/seo";
 import { Pic as Img, PicAlt, decodePic, picUrl } from "@/components/pic";
 import { isPlanArt } from "@/lib/site-quality";
 import { SiteLegalLinks } from "@/components/site-legal-links";
+import { GalleryBrowser } from "@/components/gallery-browser";
+import { asPrograms, galleryInput } from "@/lib/gallery-programs";
 
 /* ---- product photo normaliser ----
  * Cut-out product photos come with wildly different transparent margins (one
@@ -1972,8 +1974,6 @@ function SiteBlock({ block, index, card, theme, ink, waHref, go, links, hrefFor,
   const [zoom, setZoom] = useState<Zoom>(null);
   const [showAll, setShowAll] = useState(false);
   const [cat, setCat] = useState("");
-  const [alb, setAlb] = useState("");       // the gallery album (heading) being looked at
-  const [albQ, setAlbQ] = useState("");     // and what was typed to search the headings
   const hasWa = links.some((l) => l.type === "whatsapp");
   const bp = useContext(BlueprintCtx);
   const uiHi = useContext(UiHiCtx);
@@ -2062,18 +2062,15 @@ function SiteBlock({ block, index, card, theme, ink, waHref, go, links, hrefFor,
     }
     case "gallery": {
       const allImgs = block.images.filter((g) => g.url);
-      // Photos grouped under headings ("Opening ceremony", "Seminar"): the visitor picks a heading or searches for one.
-      const heads = [...new Set(allImgs.map((g) => (g.group ?? "").trim()).filter(Boolean))];
-      const aq = albQ.trim().toLowerCase();
-      const imgs = allImgs.filter((g) => (!alb || g.group === alb) && (!aq || `${g.group ?? ""} ${g.label}`.toLowerCase().includes(aq)));
-      const bar = heads.length > 0 ? (
-        <div className="mb-6 space-y-3" data-ui="">
-          <input type="search" value={albQ} onChange={(e) => setAlbQ(e.target.value)} placeholder={hi ? "heading खोजें" : t("Search a heading")} aria-label={hi ? "heading खोजें" : "Search a heading"} className="w-full max-w-sm rounded-full border px-4 py-2 text-sm" style={{ borderColor: "var(--line)", background: "var(--paper-2)" }} />
-          <CategoryTabs cats={heads} value={alb} onChange={setAlb} all={hi ? "सब" : t("All")} t={t} />
-          {imgs.length === 0 && <p className="text-sm" style={{ color: "var(--muted)" }}>{hi ? "इस शीर्षक के नीचे कोई फ़ोटो नहीं है।" : t("No photo under that heading.")}</p>}
-        </div>
-      ) : null;
-      if (!imgs.length && heads.length) return <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} titleSlot={hTitle}>{bar}</Section>;
+      // Albums or videos: THE gallery (components/gallery-browser.tsx) — search, state / year chips, a card per album, its photos and
+      // videos. Every design draws the same one, so none can leave the search or the videos out (owner, 21 Dec 2026).
+      if (asPrograms(allImgs)) {
+        const gi = galleryInput([block]);
+        return <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} titleSlot={hTitle} lead={ledeT("gallery")}><GalleryBrowser items={gi.items} albums={gi.albums} hi={hi} t={t} onOpen={(u, i, alt) => setZoom({ images: u, i, alt })} slotOf={(u) => { const g = allImgs.find((x) => x.url === u); return g ? gS(g, "photo") : undefined; }} />{lightbox}</Section>;
+      }
+      // A few loose photos: the design's own picture wall.
+      const imgs = allImgs;
+      const bar = null;
       const shown = showAll ? imgs : imgs.slice(0, 12);
       const gl = preferredLayouts(card.site?.style?.layouts, { gallery: imgs.length }).gallery ?? galleryLayout(imgs.length);
       const open = (i: number) => setZoom({ images: imgs.map((x) => x.url!), i, alt: imgs[i].label });

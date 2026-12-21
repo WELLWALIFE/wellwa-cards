@@ -43,6 +43,23 @@ export interface GalleryImage {
   video?: string;
 }
 
+/** One album of the gallery — a program, an event, a project (owner, 21 Dec 2026: a politician's gallery "program wise state wise",
+ *  with a search): its name is the `group` its photos carry; the place, state and date are what visitors search and filter by.
+ *  Kept on the gallery block (`albums`); an album with no photo yet is shown only in the editor. lib/gallery-programs.ts. */
+export interface GalleryAlbum {
+  name: string;
+  /** Town, city or venue ("Jammu", "Hotel Radisson, Rewari"). */
+  place?: string;
+  /** One of INDIAN_STATES (its English name), or "Outside India". */
+  state?: string;
+  /** "YYYY-MM-DD", "YYYY-MM" or "YYYY". */
+  date?: string;
+  /** One line about it. */
+  note?: string;
+  /** The photo shown on its card (one of its own photos); else its first. */
+  cover?: string;
+}
+
 export interface CardImage {
   url: string; // uploaded image (data URL)
   caption?: string;
@@ -117,7 +134,7 @@ export type CardBlock =
   | { id: string; kind: "highlights"; title: string; items: string[] }
   | { id: string; kind: "services"; title: string; items: ServiceItem[] }
   | { id: string; kind: "product"; title: string; items: ProductItem[] }
-  | { id: string; kind: "gallery"; title: string; images: GalleryImage[] }
+  | { id: string; kind: "gallery"; title: string; images: GalleryImage[]; albums?: GalleryAlbum[] }
   | { id: string; kind: "image"; title: string; images: CardImage[] }
   | { id: string; kind: "carousel"; title: string; images: CardImage[] }
   | { id: string; kind: "video"; title: string; url: string; caption: string; posterUrl?: string }

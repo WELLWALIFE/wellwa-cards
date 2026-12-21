@@ -192,7 +192,7 @@ function normalizeObj(r: Obj): CardFacts {
   const upi = text(r.upi, 330).toLowerCase();
   const bannerUrl = httpsUrl(r.bannerUrl);
   const photos: string[] = [];
-  for (const p of Array.isArray(r.photos) ? r.photos.slice(0, 40) : []) {
+  for (const p of Array.isArray(r.photos) ? r.photos.slice(0, MAX_GALLERY_PHOTOS + 20) : []) {
     const u = httpsUrl(p);
     if (u && u !== bannerUrl && !photos.includes(u)) photos.push(u);
     if (photos.length >= MAX_GALLERY_PHOTOS) break;
@@ -555,7 +555,10 @@ export const WRITE_AGAIN_PRICE: Record<Exclude<WriteAgainWant, "pictures">, numb
 /** The most AI photos one Write again may make for the gallery, and the most the gallery holds. */
 export const MAX_WRITE_AGAIN_PHOTOS = 6;
 // 60 since 12 Nov 2026 (was 12): the gallery is albums now, each with as many photos as the owner likes ("Opening ceremony" alone can be twenty).
-export const MAX_GALLERY_PHOTOS = 60;
+// A politician or a big business keeps every program (owner, 21 Dec 2026: was 60, photos and videos together). A video is a YouTube
+// link only (nothing stored), counted apart.
+export const MAX_GALLERY_PHOTOS = 300;
+export const MAX_GALLERY_VIDEOS = 100;
 /** Credits for a Write again: one per thing asked — and one per photo asked for (owner's call, 4 Oct 2026: "every
  *  image 1 credit, every time") — at least one (a note alone is a request too). */
 export function writeAgainCredits(wants: WriteAgainWant[], note?: string, photoCount = 1): number {

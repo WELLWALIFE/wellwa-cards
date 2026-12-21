@@ -153,7 +153,8 @@ function blockStrings(block: CardBlock): string[] {
         arr(p.specs).forEach((sp) => s.push(sp?.label, sp?.value));
       });
       break;
-    case "gallery": arr(b.images).forEach((i) => s.push(i?.label)); break;
+    // The album names, places and lines are read and searched on the gallery (components/gallery-browser.tsx).
+    case "gallery": arr(b.images).forEach((i) => s.push(i?.label, i?.group ?? "")); arr(b.albums).forEach((a) => s.push(a?.name, a?.place ?? "", a?.note ?? "")); break;
     case "image": arr(b.images).forEach((i) => s.push(i?.caption ?? "")); break;
     case "carousel": arr(b.images).forEach((i) => s.push(i?.caption ?? "")); break;
     case "video": s.push(b.caption); break;

@@ -4,7 +4,7 @@
 // the Save bar; the other parts are their own screens shown inside (components/poster/embed-pane.tsx) and save by themselves.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { MousePointerClick, BookUser, Camera, Check, Clock, ExternalLink, FileText, ListChecks, LoaderCircle, Megaphone, Package, Paintbrush, Palette, Phone, RefreshCw, Settings, Star, Store, User, Wallet } from "lucide-react";
+import { MousePointerClick, BookUser, Camera, Images, Check, Clock, ExternalLink, FileText, ListChecks, LoaderCircle, Megaphone, Package, Paintbrush, Palette, Phone, RefreshCw, Settings, Star, Store, User, Wallet } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { fetchMyCardsStrict, publishCard } from "@/lib/cloud";
 import { isThinCard } from "@/lib/card-personalize";
@@ -27,7 +27,7 @@ import { EditMenu, PartHead, type Scope } from "@/components/poster/edit-parts";
 import { SitePhotos } from "@/components/poster/site-photos";
 import { NoticeBox } from "@/components/poster/notice-box";
 
-type Tab = "look" | "text" | "buttons" | "photos" | "products" | "about" | "details" | "reviews" | "you" | "where" | "links" | "offer" | "trade";
+type Tab = "look" | "text" | "buttons" | "photos" | "gallery" | "products" | "about" | "details" | "reviews" | "you" | "where" | "links" | "offer" | "trade";
 type Group = "design" | "content" | "contact" | "settings";
 const DONE = "/poster/embed-done";
 const EMBED: Partial<Record<Tab, string>> = {
@@ -157,7 +157,8 @@ export default function CardEditPage() {
     ] },
     { key: "content", label: T("Content", "सामग्री"), Icon: Camera, tabs: [
       { key: "text", label: T("Text & pages", "Text और pages"), Icon: FileText, sub: T("Change any page's words, add a new page", "किसी भी page के शब्द बदलें, नया page जोड़ें"), scope: "both" },
-      { key: "photos", label: T("Photos & banner", "Photos और banner"), Icon: Camera, sub: T("The card's top picture and the photo gallery", "Card के ऊपर की picture और photo gallery"), scope: "both" },
+      { key: "gallery", label: T("Gallery: photos & videos", "Gallery: photos और videos"), Icon: Images, sub: T("Albums for each program or event — place, state, date — and YouTube videos", "हर program / event का album: जगह, State, तारीख, और YouTube videos"), scope: "both" },
+      { key: "photos", label: T("Card banner & photos", "Card banner और photos"), Icon: Camera, sub: T("The card's top picture and the About picture", "Card के ऊपर की picture और परिचय की photo"), scope: "both" },
       { key: "products", label: T("Products & prices", "Products और दाम"), Icon: Package, sub: T("Add products, change prices, add photos", "Products जोड़ें, दाम बदलें, photo लगाएँ"), scope: "both" },
       { key: "about", label: T("About & logo", "परिचय और logo"), Icon: BookUser, sub: T("A few lines about you, your logo", "आपके बारे में कुछ लाइनें, logo"), scope: "both" },
       { key: "details", label: T("What you offer", "आप क्या देते हैं"), Icon: ListChecks, sub: T("Your work and why people choose you", "आपका काम और लोग आपको क्यों चुनते हैं"), scope: "both" },
@@ -254,7 +255,12 @@ export default function CardEditPage() {
       )}
       {tab === "photos" && (
         <section className="rounded-2xl border border-border bg-surface p-3.5 shadow-card">
-          <SitePhotos hi={hi} cardId={card.id} scope="card" onChanged={() => void refresh()} />
+          <SitePhotos hi={hi} cardId={card.id} scope="card" part="banners" onChanged={() => void refresh()} />
+        </section>
+      )}
+      {tab === "gallery" && (
+        <section className="rounded-2xl border border-border bg-surface p-3.5 shadow-card">
+          <SitePhotos hi={hi} cardId={card.id} scope="card" part="gallery" onChanged={() => void refresh()} />
         </section>
       )}
       {tab === "offer" && (

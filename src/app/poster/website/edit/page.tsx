@@ -8,7 +8,7 @@ import { isShubhoraSellerCard, sellerBaked, withoutFreeCard } from "@/lib/shubho
 import { Children, Fragment, isValidElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Menu, LoaderCircle, Sparkles, ExternalLink, Eye, EyeOff, ChevronUp, ChevronDown, RefreshCw, Check, Palette, Type, LayoutTemplate, ListOrdered, Files, Link2, Image as ImageIcon, Sun, Moon, FileText, MousePointerClick, Package, BookUser, ListChecks, Star, User, Clock, Wallet, Megaphone, Globe, Search, Store, Camera, Paintbrush, Phone, Settings,  QrCode, Copy, MessageCircle, X, LayoutGrid, ChevronLeft, Undo2, Redo2, RotateCcw, Pencil, Plus, Maximize2, Minimize2, Info } from "lucide-react";
+import { Images, Menu, LoaderCircle, Sparkles, ExternalLink, Eye, EyeOff, ChevronUp, ChevronDown, RefreshCw, Check, Palette, Type, LayoutTemplate, ListOrdered, Files, Link2, Image as ImageIcon, Sun, Moon, FileText, MousePointerClick, Package, BookUser, ListChecks, Star, User, Clock, Wallet, Megaphone, Globe, Search, Store, Camera, Paintbrush, Phone, Settings,  QrCode, Copy, MessageCircle, X, LayoutGrid, ChevronLeft, Undo2, Redo2, RotateCcw, Pencil, Plus, Maximize2, Minimize2, Info } from "lucide-react";
 import QRCode from "qrcode";
 import { api, isLoggedIn, uploadImage } from "@/lib/poster-client";
 import { compressToFile } from "@/lib/image-utils";
@@ -74,7 +74,8 @@ const KEEP: readonly (readonly [string, string, string])[] = [["", "Automatic", 
  *  every screen's title, so the owner moves on from one to the next — banner words → banner photos → which part to keep, and back. */
 const RELATED: Record<string, readonly string[]> = {
   hero: ["photos", "look", "offer", "home"],
-  photos: ["hero", "products", "about"],
+  photos: ["hero", "gallery", "about"],
+  gallery: ["photos", "text", "home"],
   products: ["photos", "details", "reviews"],
   about: ["photos", "you", "details"],
   details: ["products", "about", "text"],
@@ -99,7 +100,7 @@ const RELATED_NAME: Record<string, Record<string, string>> = {
   hero: { photos: "Change banner photos" },
 };
 type Status = { hasCard: false } | { hasCard: true; cards: { id: string; username: string; name: string }[]; cardId: string; username: string; url: string; site: Card["site"] | null; pages: { slug: string; label: string; blocks: number }[]; images: { label: string; url: string }[]; defaults: { headline: string; sub: string; jobTitle: string }; card?: Card };
-type Tab = "look" | "hero" | "home" | "pages" | "text" | "buttons" | "website" | "photos" | "products" | "about" | "details" | "reviews" | "you" | "where" | "links" | "offer" | "domain" | "seo" | "trade" | "header";
+type Tab = "look" | "hero" | "home" | "pages" | "text" | "buttons" | "website" | "photos" | "gallery" | "products" | "about" | "details" | "reviews" | "you" | "where" | "links" | "offer" | "domain" | "seo" | "trade" | "header";
 type Group = "design" | "content" | "photos" | "contact" | "settings";
 /** Off: nothing in the editor goes live by itself any more — Save puts it on the website (owner, 24 Nov 2026). */
 const AUTO_SAVE = false as boolean;
@@ -113,7 +114,9 @@ const LABEL: Record<string, [string, string]> = {
   header: ["Header & menu", "The strip on top: its design, logo, menu, dropdowns and button"],
   look: ["Colours & fonts", "Colour, font, background and corners"],
   text: ["All pages & text", "Every page's text; add, rename or remove a page"],
-  photos: ["Photo library", "Banner photos and the photo gallery"],
+  photos: ["Banners & photos", "Banner photos and the About picture"],
+  // Its own entry (owner, 21 Dec 2026: the albums and the videos must not be missed inside "Photos").
+  gallery: ["Gallery: photos & videos", "Albums for each program or event — place, state, date — and YouTube videos"],
   products: ["Products", "Products, prices and their photos"],
   about: ["About us", "Your story and your logo"],
   details: ["Services & highlights", "What you offer and why people choose you"],
@@ -911,7 +914,7 @@ export default function WebsiteEditPage() {
     if (sec === "hero") return { key: "hero" };
     if (sec === "about") return { key: "about" };
     if (sec === "services") return { key: "products" };   // the Products / Services panel holds both (catalog-panel.tsx)
-    if (sec === "gallery") return { key: "photos" };
+    if (sec === "gallery") return { key: "gallery" };
     if (sec === "proof") return { key: "reviews" };
     if (sec === "visit" || sec === "footer") return { key: "where" };
     if (sec === "cta") return { key: "buttons" };
@@ -920,7 +923,7 @@ export default function WebsiteEditPage() {
     return { key: "text", ...(b ? { blockId: b.id } : {}) };
   };
   /** Which screen holds the photo of a part (none: the part has no photo of its own). */
-  const SHEET_PHOTO: Partial<Record<SectionKey, string>> = { hero: "photos", about: "about", gallery: "photos", services: "products" };
+  const SHEET_PHOTO: Partial<Record<SectionKey, string>> = { hero: "photos", about: "about", gallery: "gallery", services: "products" };
   const sheetGo = (i: number) => { const r = homeRows[i]; if (!r) return; if (r.id === "masthead") { openBanner(curSlug); return; } const f = rowFocus(r); sheetFocus.current = f; setSheet({ id: r.id }); focusAsk.current = f; lastFocus.current = f; setSync({ text: "", page: "home" }); window.scrollTo({ top: 0 }); };
   /** Hides one of the Home page's sections (it stays stored) or shows it again; goes to the website with Save. */
   function hideHomeBlock(id: string, hide: boolean) {
@@ -1456,7 +1459,8 @@ export default function WebsiteEditPage() {
     ] },
     { key: "content", label: hi ? "सामग्री" : "Content", Icon: Camera, tabs: [
       { key: "text", label: hi ? "Text और pages" : "Text & pages", Icon: FileText, sub: hi ? "किसी भी page के शब्द बदलें, नया page जोड़ें" : "Change any page's words, add a new page", scope: "both" },
-      { key: "photos", label: hi ? "Photos और banner" : "Photos & banners", Icon: Camera, sub: hi ? "ऊपर के banners और photo gallery" : "Banners on top and the photo gallery", scope: "both" },
+      { key: "gallery", label: hi ? "Gallery: photos और videos" : "Gallery: photos & videos", Icon: Images, sub: hi ? "हर program / event का album: जगह, State, तारीख, और YouTube videos" : "Albums for each program or event — place, state, date — and YouTube videos", scope: "both" },
+      { key: "photos", label: hi ? "Banners और photos" : "Banners & photos", Icon: Camera, sub: hi ? "ऊपर के banners और परिचय की photo" : "Banners on top and the About picture", scope: "both" },
       { key: "products", label: hi ? "Products और दाम" : "Products & prices", Icon: Package, sub: hi ? "Products जोड़ें, दाम बदलें, photo लगाएँ" : "Add products, change prices, add photos", scope: "both" },
       { key: "about", label: hi ? "परिचय और logo" : "About & logo", Icon: BookUser, sub: hi ? "आपके बारे में कुछ लाइनें, logo" : "A few lines about you, your logo", scope: "both" },
       { key: "details", label: hi ? "आप क्या देते हैं" : "What you offer", Icon: ListChecks, sub: hi ? "आपका काम और लोग आपको क्यों चुनते हैं" : "Your work and why people choose you", scope: "both" },
@@ -1500,7 +1504,7 @@ export default function WebsiteEditPage() {
   const allTabs = RAW_GROUPS.flatMap((g) => g.tabs).map((t) => (LABEL[t.key] ? { ...t, label: t.key === "products" && tradeWord ? tradeWord.charAt(0).toUpperCase() + tradeWord.slice(1) : LABEL[t.key][0], sub: t.key === "products" ? "Items, prices and their photos" : LABEL[t.key][1] } : t));
   const tabsOf = (...ks: Tab[]) => ks.map((k) => allTabs.find((t) => t.key === k)).filter((t): t is TabDef => !!t);
   const GROUPS: { key: Group; label: string; Icon: typeof Palette; tabs: TabDef[] }[] = [
-    { key: "content", label: "Sections", Icon: ListOrdered, tabs: tabsOf("hero", "text", "products", "about", "details", "reviews", "photos", "home") },
+    { key: "content", label: "Sections", Icon: ListOrdered, tabs: tabsOf("hero", "text", "products", "gallery", "about", "details", "reviews", "photos", "home") },
     { key: "design", label: "Design", Icon: Paintbrush, tabs: tabsOf("look", "header") },
     { key: "contact", label: "Business info", Icon: Store, tabs: tabsOf("trade", "you", "where", "links", "buttons") },
     { key: "settings", label: "Settings", Icon: Settings, tabs: tabsOf("offer", "pages", "seo", "domain", "website") },
@@ -1589,13 +1593,13 @@ export default function WebsiteEditPage() {
     if (!card) return null;
     const KINDS: Record<string, string[][]> = {
       products: [["product"], ["table"], ["services"]], reviews: [["testimonials"]], about: [["about"]], details: [["services"], ["highlights"]],
-      where: [["hours", "location"]], photos: [["gallery", "image", "carousel"]],
+      where: [["hours", "location"]], photos: [["gallery", "image", "carousel"]], gallery: [["gallery"], ["image", "carousel"]],
     };
     if (["you", "trade", "look", "hero", "offer", "website"].includes(key)) return { text: "", page: "home" };
     const tries = KINDS[key];
     if (!tries) return null;
     // A Premium home page has its own section for each of these (data-sec): the surest place when the page shown is Home.
-    const SEC: Record<string, string> = { products: "services", details: "services", reviews: "proof", about: "about", where: "visit", photos: "gallery" };
+    const SEC: Record<string, string> = { products: "services", details: "services", reviews: "proof", about: "about", where: "visit", photos: "gallery", gallery: "gallery" };
     const pages = card.pages.filter((p) => !p.hidden && !(card.site?.hidden ?? []).includes(p.slug));
     for (const kinds of tries) for (const pg of pages) for (const b of pg.blocks) {
       if (!kinds.includes(b.kind) || isEmptyBlock(b)) continue;
@@ -1779,7 +1783,7 @@ export default function WebsiteEditPage() {
           </div>
           <div className="space-y-4 p-3">
             <div className={`grid gap-2 ${ph && ph !== w.key ? "grid-cols-2" : ""}`}>
-              <button type="button" onClick={() => sheetOpen(w.key, w.blockId)} className={BIG}><Pencil className="h-4 w-4" /> {ph === w.key ? (w.key === "products" ? "Edit products" : w.key === "photos" ? (sec === "hero" ? "Change banner photos" : "Change photos") : sec === "about" ? (hi ? "आपकी कहानी (About की लिखाई) और logo" : "Your story (the About words) & logo") : "Edit text & photo") : w.key === "text" ? (withPics ? "Edit text & photos" : bk?.kind === "cta" ? (hi ? "बाकी लिखाई (heading, line)" : "More words (heading, line)") : "Edit text") : `Edit: ${LABEL[w.key]?.[0] ?? "text"}`}</button>
+              <button type="button" onClick={() => sheetOpen(w.key, w.blockId)} className={BIG}><Pencil className="h-4 w-4" /> {ph === w.key ? (w.key === "products" ? "Edit products" : w.key === "gallery" ? (hi ? "Albums, photos और videos" : "Albums, photos & videos") : w.key === "photos" ? (sec === "hero" ? "Change banner photos" : "Change photos") : sec === "about" ? (hi ? "आपकी कहानी (About की लिखाई) और logo" : "Your story (the About words) & logo") : "Edit text & photo") : w.key === "text" ? (withPics ? "Edit text & photos" : bk?.kind === "cta" ? (hi ? "बाकी लिखाई (heading, line)" : "More words (heading, line)") : "Edit text") : `Edit: ${LABEL[w.key]?.[0] ?? "text"}`}</button>
               {ph && ph !== w.key && <button type="button" onClick={() => sheetOpen(ph)} className={BIG}><Camera className="h-4 w-4" /> Change photo</button>}
             </div>
             {/* The section's own heading words (site.heads): where the shared heading draws them — a website made of sections. */}
@@ -2004,7 +2008,7 @@ export default function WebsiteEditPage() {
         {rtab === "sections" && <>
           <p className="px-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Library</p>
           <div className={BOX}>
-            {((adv ? ["products", "photos", "reviews", "text"] : ["products", "photos", "reviews", "text", "home"]) as Tab[]).map((k) => { const t = allTabs.find((x) => x.key === k); return <EdRow key={k} Icon={t?.Icon} title={t?.label ?? k} sub={t?.sub} onClick={() => { openPart(k); if (k === "text") setSync({ text: "", page: curSlug }); }} badge={partState(card, k) === "empty" ? <span className="rounded-full bg-[#fff7ed] px-2 py-0.5 text-[11px] font-semibold text-[#b45309]">Empty</span> : undefined} />; })}
+            {((adv ? ["products", "gallery", "photos", "reviews", "text"] : ["products", "gallery", "photos", "reviews", "text", "home"]) as Tab[]).map((k) => { const t = allTabs.find((x) => x.key === k); return <EdRow key={k} Icon={t?.Icon} title={t?.label ?? k} sub={t?.sub} onClick={() => { openPart(k); if (k === "text") setSync({ text: "", page: curSlug }); }} badge={partState(card, k) === "empty" ? <span className="rounded-full bg-[#fff7ed] px-2 py-0.5 text-[11px] font-semibold text-[#b45309]">Empty</span> : undefined} />; })}
           </div>
         </>}
 
@@ -2134,7 +2138,12 @@ export default function WebsiteEditPage() {
       )}
       {tab === "photos" && (
         <section className="rounded-2xl border border-border bg-surface p-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.06),0_12px_28px_-10px_rgba(16,24,40,0.18)]">
-          <SitePhotos hi={hi} cardId={s.cardId} scope="site" onChanged={() => void refresh()} />
+          <SitePhotos hi={hi} cardId={s.cardId} scope="site" part="banners" onChanged={() => void refresh()} />
+        </section>
+      )}
+      {tab === "gallery" && (
+        <section className="rounded-2xl border border-border bg-surface p-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.06),0_12px_28px_-10px_rgba(16,24,40,0.18)]">
+          <SitePhotos hi={hi} cardId={s.cardId} scope="site" part="gallery" onChanged={() => void refresh()} />
         </section>
       )}
       {tab === "offer" && (

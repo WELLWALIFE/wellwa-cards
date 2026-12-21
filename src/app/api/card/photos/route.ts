@@ -24,10 +24,11 @@ import { loadCardInputs, saveFacts } from "@/lib/card-inputs";
 import { slotImage, IMG_MODEL } from "@/lib/media/ai-image";
 import { logImages } from "@/lib/ai-usage";
 import { bannerFocus } from "@/lib/media/photo-focus";
-import { MAX_GALLERY_PHOTOS } from "@/lib/card-facts";
+import { MAX_GALLERY_PHOTOS, MAX_GALLERY_VIDEOS } from "@/lib/card-facts";
+import { albumName, cleanAlbum, galleryInput, sameAlbum } from "@/lib/gallery-programs";
 import { SITE_PALETTES } from "@/lib/site-style";
 import { categoryOf } from "@/lib/poster-categories";
-import type { Card, CardBlock, CardPage } from "@/lib/types";
+import type { Card, CardBlock, CardPage, GalleryAlbum } from "@/lib/types";
 import { activeAdvanced } from "@/lib/site-advanced";
 import { youtubeId, youtubeThumb, youtubeWatch } from "@/lib/youtube";
 
@@ -155,8 +156,9 @@ function removeSlot(card: Card, slot: string): Card | null {
   }
   return null;   // the banner is never taken off
 }
-function addToGallery(card: Card, url: string, group = "", video = ""): Card | null {
-  // New photos go to the Gallery page's own gallery when the website has one (its albums are shown there), else to the first gallery.
+/** The gallery new photos (and album details) go to: the Gallery page's own gallery when the website has one (its albums are shown
+ *  there), else the first gallery — made when there is none. */
+function ensureGallery(card: Card): { card: Card; id: string } | null {
   const pageGallery = card.pages.find((p) => !p.hidden && p.slug === "gallery")?.blocks.find((b) => b.kind === "gallery");
   let g = pageGallery ?? card.pages.filter((p) => !p.hidden).flatMap((p) => p.blocks).find((b) => b.kind === "gallery");
   if (!g || g.kind !== "gallery") {
@@ -182,9 +184,39 @@ function addToGallery(card: Card, url: string, group = "", video = ""): Card | n
     }
     g = block;
   }
-  const colors = ["#e2e8f0", "#fde68a", "#bbf7d0", "#bfdbfe", "#fbcfe8", "#ddd6fe"];
-  return mapBlock(card, g.id, (b) => (b.kind === "gallery" ? { ...b, images: [...b.images, { url, color: colors[b.images.length % colors.length], label: "", ...(group ? { group } : {}), ...(video ? { video } : {}) }] } : b));
+  return { card, id: g.id };
 }
+function addToGallery(card: Card, url: string, group = "", video = ""): Card | null {
+  const g = ensureGallery(card);
+  if (!g) return null;
+  const colors = ["#e2e8f0", "#fde68a", "#bbf7d0", "#bfdbfe", "#fbcfe8", "#ddd6fe"];
+  return mapBlock(g.card, g.id, (b) => (b.kind === "gallery" ? { ...b, images: [...b.images, { url, color: colors[b.images.length % colors.length], label: "", ...(group ? { group } : {}), ...(video ? { video } : {}) }] } : b));
+}
+/** Every album's details on the card (owner, 21 Dec 2026: program-wise, state-wise): renames the album `from` to `a.name` on all its
+ *  photos and puts its details on the gallery that holds them; `a` null takes the album away (its photos stay, in no album). */
+function putAlbum(card: Card, from: string, a: GalleryAlbum | null): Card | null {
+  const old = galleryInput(visibleBlocks(card)).albums.find((x) => (from && sameAlbum(x.name, from)) || (a && sameAlbum(x.name, a.name)));
+  const to = a?.name ?? "";
+  let next: Card = { ...card, pages: card.pages.map((p) => ({ ...p, blocks: p.blocks.map((b) => {
+    if (b.kind !== "gallery") return b;
+    const images = from ? b.images.map((g) => {
+      if (!g.group || !sameAlbum(g.group, from)) return g;
+      if (a) return { ...g, group: to };
+      const { group: _o, ...rest } = g; void _o; return rest;
+    }) : b.images;
+    const albums = (b.albums ?? []).filter((x) => !(from && sameAlbum(x.name, from)) && !(a && sameAlbum(x.name, to)));
+    const { albums: _a, ...rest } = b; void _a;
+    return { ...rest, images, ...(albums.length ? { albums } : {}) };
+  }) })) };
+  if (!a) return next;
+  const keep: GalleryAlbum = { ...a, ...(a.cover ? {} : old?.cover ? { cover: old.cover } : {}) };
+  const holder = next.pages.filter((p) => !p.hidden).flatMap((p) => p.blocks).find((b) => b.kind === "gallery" && b.images.some((g) => g.group && sameAlbum(g.group, to)));
+  let id = holder?.id;
+  if (!id) { const made = ensureGallery(next); if (!made) return null; next = made.card; id = made.id; }
+  return mapBlock(next, id, (b) => (b.kind === "gallery" ? { ...b, albums: [...(b.albums ?? []), keep] } : b));
+}
+/** The albums the editor lists: their details as stored (an album with no photo yet is listed too). */
+const albumsOf = (card: Card) => galleryInput(visibleBlocks(card)).albums;
 const urlOf = (card: Card, slot: string) => (isBanner(slot) ? bannerOf(card, slot) : slotsOf(card).find((s) => s.id === slot)?.url ?? "");
 
 export async function GET(request: Request) {
@@ -195,14 +227,14 @@ export async function GET(request: Request) {
   const row = await myCard(me.id, cardId);
   if (!row) return NextResponse.json({ error: "Create your website first." }, { status: 404 });
   const card = row.data as Card;
-  return NextResponse.json({ cardId: row.id, username: card.username, slots: slotsOf(card, scopeOf(q.get("scope"))), max: MAX_GALLERY_PHOTOS, ideas: albumIdeas(card.seo?.categoryKey || card.jobTitle || "") });
+  return NextResponse.json({ cardId: row.id, username: card.username, slots: slotsOf(card, scopeOf(q.get("scope"))), albums: albumsOf(card), max: MAX_GALLERY_PHOTOS, maxVideos: MAX_GALLERY_VIDEOS, ideas: albumIdeas(card.seo?.categoryKey || card.jobTitle || "") });
 }
 
 export async function POST(request: Request) {
   const me = await userFromRequest(request);
   if (!me) return NextResponse.json({ error: "Please log in." }, { status: 401 });
   if (rateLimited(`card-photos:${me.id}`, 400, 60 * 60_000)) return NextResponse.json({ error: "Too many changes in an hour. Please wait a little." }, { status: 429 });
-  const b = (await request.json().catch(() => ({}))) as { action?: string; slot?: string; url?: string; cardId?: string; expect?: string; group?: string; scope?: string };
+  const b = (await request.json().catch(() => ({}))) as { action?: string; slot?: string; url?: string; cardId?: string; expect?: string; group?: string; scope?: string; from?: string; album?: Record<string, unknown> };
   if (b.action === "ai" && rateLimited(`card-photos-ai:${me.id}`, 15, 60 * 60_000)) return NextResponse.json({ error: "That is enough pictures for this hour. Please try again a little later." }, { status: 429 });
   const row = await myCard(me.id, typeof b.cardId === "string" ? b.cardId : undefined);
   if (!row) return NextResponse.json({ error: "Create your website first." }, { status: 404 });
@@ -211,14 +243,16 @@ export async function POST(request: Request) {
   const slot = typeof b.slot === "string" ? b.slot : "";
   const scope = scopeOf(b.scope);
   const url = typeof b.url === "string" ? b.url.trim() : "";
-  const group = (typeof b.group === "string" ? b.group : "").replace(/\s+/g, " ").trim().slice(0, 40);
-  const galleryCount = slotsOf(card).filter((s) => s.kind === "gallery").length;
+  const group = albumName(b.group);
+  // Photos and YouTube videos are counted apart (owner, 21 Dec 2026): a video is only a link, a photo is a file we keep.
+  const galleryCount = slotsOf(card).filter((s) => s.kind === "gallery" && !s.video).length;
+  const videoCount = slotsOf(card).filter((s) => s.kind === "gallery" && s.video).length;
   // A picture the owner sends is one that THIS app stored for them (/api/poster/upload writes to exactly this folder): never an outside
   // address, a data: or javascript: URL — it goes into the live website and is fetched server-side for the banner's focus point.
   const OWN = `${SUPA_URL}/storage/v1/object/public/media/poster/${me.id}/`;
   if ((action === "replace" || action === "add") && (!url.startsWith(OWN) || url.includes("..") || url.includes("?") || url.length > 400)) return NextResponse.json({ error: "Upload the photo first." }, { status: 400 });
   // The place must still hold the picture the owner was looking at (the gallery's numbering shifts when a photo is removed elsewhere).
-  if ((action === "replace" || action === "remove" || action === "group" || (action === "ai" && slot)) && !isBanner(slot)) {
+  if ((action === "replace" || action === "remove" || action === "group" || action === "cover" || (action === "ai" && slot)) && !isBanner(slot)) {
     const now = urlOf(card, slot);
     if (!now) return NextResponse.json({ error: "That picture is no longer there. Reload the page.", stale: true }, { status: 409 });
     if (typeof b.expect === "string" && b.expect && b.expect !== now) return NextResponse.json({ error: "The photos changed meanwhile. Reload the page.", stale: true }, { status: 409 });
@@ -240,6 +274,23 @@ export async function POST(request: Request) {
   } else if (action === "group") {
     next = setGroup(card, slot, group);
     if (!next) return NextResponse.json({ error: "Only gallery photos can have a heading." }, { status: 400 });
+  } else if (action === "album") {
+    // An album's details (owner, 21 Dec 2026): a new album (no photo yet), or one renamed or given its place, state, date and line.
+    const a = cleanAlbum(b.album ?? {});
+    if (!a) return NextResponse.json({ error: "Write the album's name." }, { status: 400 });
+    const from = albumName(b.from);
+    if (from && !slotsOf(card).some((s) => s.group && sameAlbum(s.group, from)) && !albumsOf(card).some((x) => sameAlbum(x.name, from))) return NextResponse.json({ error: "That album is no longer there. Reload the page.", stale: true }, { status: 409 });
+    next = putAlbum(card, from, a);
+  } else if (action === "album-remove") {
+    // The album goes; its photos and videos stay on the website, in no album.
+    const from = albumName(b.from);
+    if (!from) return NextResponse.json({ error: "Which album?" }, { status: 400 });
+    next = putAlbum(card, from, null);
+  } else if (action === "cover") {
+    const s = slotsOf(card).find((x) => x.id === slot);
+    if (!s || s.kind !== "gallery" || !s.group) return NextResponse.json({ error: "Only a photo in an album can be its cover." }, { status: 400 });
+    const old = albumsOf(card).find((x) => sameAlbum(x.name, s.group));
+    next = putAlbum(card, s.group, { ...(old ?? {}), name: s.group, cover: s.url });
   } else if (action === "remove") {
     next = removeSlot(card, slot);
     if (!next) return NextResponse.json({ error: "The banner stays — replace it instead." }, { status: 400 });
@@ -253,7 +304,7 @@ export async function POST(request: Request) {
     // A YouTube link only: its still picture is the tile, the link is what plays. Nothing is uploaded, nothing goes into the facts.
     const id = youtubeId(url);
     if (!id) return NextResponse.json({ error: "Paste a YouTube link, like https://youtu.be/…" }, { status: 400 });
-    if (galleryCount >= MAX_GALLERY_PHOTOS) return NextResponse.json({ error: `The gallery holds ${MAX_GALLERY_PHOTOS} photos and videos.` }, { status: 400 });
+    if (videoCount >= MAX_GALLERY_VIDEOS) return NextResponse.json({ error: `The gallery holds ${MAX_GALLERY_VIDEOS} videos.` }, { status: 400 });
     if (slotsOf(card).some((x) => x.video && youtubeId(x.video) === id)) return NextResponse.json({ error: "That video is already in the gallery." }, { status: 400 });
     next = addToGallery(card, youtubeThumb(id), group, youtubeWatch(id));
     if (!next) return NextResponse.json({ error: "This website has no gallery yet." }, { status: 400 });
@@ -289,7 +340,7 @@ export async function POST(request: Request) {
 
   // The facts keep what the website shows, so the next build starts from it.
   // The card's own banner is not a website fact (a rebuild keeps an owner's own card cover by itself, lib/card-facts.ts).
-  if (inputs.profileId && action !== "group" && action !== "video" && slot !== "cardbanner" && !(slideNo(slot) > 0)) {
+  if (inputs.profileId && action !== "group" && action !== "video" && action !== "album" && action !== "album-remove" && action !== "cover" && slot !== "cardbanner" && !(slideNo(slot) > 0)) {
     const f = inputs.facts;
     const old = slot ? urlOf(card, slot) : "";
     const facts = slot === "banner" || slot === "sitebanner" || slot === "slide:0"
@@ -299,7 +350,7 @@ export async function POST(request: Request) {
       : { ...f, photos: [...f.photos, newUrl].slice(0, MAX_GALLERY_PHOTOS) };
     if (slot.startsWith("about:")) { /* the About picture is not a fact */ } else await saveFacts(me.id, inputs.profileId, facts).catch(() => undefined);
   }
-  return NextResponse.json({ ok: true, url: newUrl, slots: slotsOf(next, scope) });
+  return NextResponse.json({ ok: true, url: newUrl, slots: slotsOf(next, scope), albums: albumsOf(next) });
   } catch {
     await refund?.().catch(() => undefined);
     return NextResponse.json({ error: "Something went wrong. If a credit was taken it has been given back. Please try again." }, { status: 500 });

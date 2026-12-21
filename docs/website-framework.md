@@ -269,3 +269,19 @@ and About pick, proof.tsx framesOf) — the album's other photos show only in th
 About and gallery (6 Dec: leaving every album photo out made a shop with all its photos in albums repeat one product photo 3×);
 the Gallery page still shows every photo. Tests: `src/lib/module-portfolio.test.mjs` (5).
 Bench: `mod-portfolio-photo` (English, Premium, one album of 1 photo left out) and `mod-portfolio-arch` (Hindi, with quote).
+
+## RULE — one gallery for every design (owner, 21 Dec 2026: "aisa karo ki dobara miss na ho, hide na ho")
+The search over the gallery was built once for the Standard site (Oct 2026) and lost when the Premium designs drew their own
+gallery. Since 21 Dec 2026 there is ONE gallery: `components/gallery-browser.tsx` (rules in `lib/gallery-programs.ts`).
+- Every website design (Standard `site-view.tsx`, Premium `site-adv/page-more.tsx` — the Gallery page and a stored gallery page)
+  and the phone card (`card-view.tsx`) draw a gallery that has an album or a video with `<GalleryBrowser>`; a design gives only its
+  colours, fonts and photo viewer. A few loose photos with no album may keep the design's own picture wall (`asPrograms`).
+- What it always has: search (program, place, state in either language, date, caption), state / year / videos chips, a card per album
+  (full name, place · state · date, counts) newest first, the album opened with its photos and YouTube videos (played in place — a
+  video is a YouTube link, never an upload), a link per album (#p-<name>) to share, "show more", "nothing found".
+- An album = the `group` its photos carry; its details (`GalleryAlbum`: place, state, date, line, cover) live on the gallery block
+  (`albums`). Names up to 100 letters. 300 photos + 100 videos. API: `/api/card/photos` actions add / video / group / album /
+  album-remove / cover.
+- The editors give it its own entry, "Gallery: photos & videos" (website editor and card editor, `SitePhotos part="gallery"`).
+- `src/lib/gallery-programs.test.mjs` checks all of this and `deploy.sh` runs it before every build: a design, editor or API that
+  drops the search, the filters, the videos or the album details stops the deploy. Do not make a design's own gallery — style this one.
