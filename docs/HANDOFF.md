@@ -70,6 +70,7 @@ at 40 letters (jaidevrajwal.com: "Digital India Launching On July 1 in New"); no
   Now api/poster/testimonials (save, approve, delete) writes the approved reviews into the owner's cards' reviews block
   (lib/review-sync.ts `withAppReviews`, items carry `rid`; the owner's own and Google's lines stay; review-sync-server.ts).
   A review saved BEFORE this fix shows after it is saved once more (Edit → Save) or any other review is saved.
+  DEPLOYED 22 Dec 2026 (owner: "haan, deploy karo"). Not yet seen on a real site: it needs a review saved from a logged-in account.
 
 ## 20 Dec 2026 (later) — poster caption / versions, photoshoot outfits, full editor test — all DEPLOYED and pushed
 - **Poster card** (6b82e6a5, 4bc6a795): "Caption और hashtags" box (read / edit / AI rewrite / copy / save on posters.caption —
