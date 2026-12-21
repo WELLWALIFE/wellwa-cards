@@ -65,6 +65,11 @@ at 40 letters (jaidevrajwal.com: "Digital India Launching On July 1 in New"); no
   Checked on the local server (1280×665, 1280×460, phone): pop-up whole and inside the screen; button 25px clear of the wave; a real
   mouse drag posted {slide 2, left, bottom} and the words drew there. NOT seen with a login: the search box and the size line in
   the editor (covered by tsc, eslint and the tests only).
+- 22 Dec 2026 (owner on astroauragurukul.com: "maine review likha, lekin site par kahin nazar nahi aa raha"): a review written in the
+  app (poster_testimonials) reached the card only when the website was first built, so the reviews section kept its placeholder.
+  Now api/poster/testimonials (save, approve, delete) writes the approved reviews into the owner's cards' reviews block
+  (lib/review-sync.ts `withAppReviews`, items carry `rid`; the owner's own and Google's lines stay; review-sync-server.ts).
+  A review saved BEFORE this fix shows after it is saved once more (Edit → Save) or any other review is saved.
 
 ## 20 Dec 2026 (later) — poster caption / versions, photoshoot outfits, full editor test — all DEPLOYED and pushed
 - **Poster card** (6b82e6a5, 4bc6a795): "Caption और hashtags" box (read / edit / AI rewrite / copy / save on posters.caption —

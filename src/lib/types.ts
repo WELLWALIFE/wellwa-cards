@@ -78,6 +78,9 @@ export interface TestimonialItem {
   rating: number; // 1..5
   /** Brought in from the owner's Google Business profile ("Sync from Google", lib/google-sync.ts); unset = written on the card. */
   source?: "google";
+  /** Written in the app's Reviews screen (table poster_testimonials): the row's id, so an edit or a delete there is followed here
+   *  (lib/review-sync.ts). Unset = typed on the card itself or brought from Google. */
+  rid?: string;
   /** A placeholder that holds the reviews' place on a new website until real ones come: it says so in its own words, carries no
    *  invented customer, and is shown only to the owner (design preview, test links) — never to visitors (site-ready.ts publicCard). */
   sample?: boolean;
