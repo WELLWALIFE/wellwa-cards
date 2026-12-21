@@ -43,7 +43,7 @@ at 40 letters (jaidevrajwal.com: "Digital India Launching On July 1 in New"); no
   `photo.whole`; site-smart.tsx HeroPhoto: contained over a blurred copy, no zoom; on a phone the poster sits at the top, the words
   under it). The Testimonials page was empty (one empty About section), so it was not on the site or its menu: the editor's page strip
   under the preview (preview/site/view.tsx) now marks such a page "· empty" / "· hidden" and a tap opens it to fill (or Header & menu).
-  Left open: on a computer the owner's slide words still sit over the poster's own printed words.
+  On a computer the owner's slide words still sit over the poster's own printed words: the owner chose to keep it so (21 Dec 2026, "Keep as is") — do not offer to hide them again.
 
 ## 20 Dec 2026 (later) — poster caption / versions, photoshoot outfits, full editor test — all DEPLOYED and pushed
 - **Poster card** (6b82e6a5, 4bc6a795): "Caption और hashtags" box (read / edit / AI rewrite / copy / save on posters.caption —
