@@ -92,6 +92,8 @@ at 40 letters (jaidevrajwal.com: "Digital India Launching On July 1 in New"); no
   "Ask which batch timing at our suits you", "is a Online coaching centre .", the About ticks "Home service / Tohana & nearby /
   Fair prices / Expert team", the empty Testimonials page, and a page named "shubhora" inside the customer's card.
   Editor: not opened (the owner's tab holds an unsaved draft and a second editor tab shares its preview storage).
+  DEPLOYED 22 Dec 2026 (3ce17273) and seen live at 1280×665 and 375×812: Contact and Updates tops, "4 courses" with letter tiles,
+  the film 683×384 beside its heading, the number beside the form, the phone banner 594px tall (was about 700).
 
 ## 20 Dec 2026 (later) — poster caption / versions, photoshoot outfits, full editor test — all DEPLOYED and pushed
 - **Poster card** (6b82e6a5, 4bc6a795): "Caption और hashtags" box (read / edit / AI rewrite / copy / save on posters.caption —
