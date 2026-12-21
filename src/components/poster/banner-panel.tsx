@@ -576,7 +576,7 @@ export function PageBannerPanel(p: PageBannerPanelProps) {
     ),
     photo: (
       <div className="space-y-3">
-        <p className={NOTE}>{T("Best: a wide photo, 1600 × 900 px or bigger. A small photo looks blurred when stretched.", "सबसे अच्छा: चौड़ी photo, 1600 × 900 px या बड़ी। छोटी photo खिंचने पर धुँधली दिखती है।")}</p>
+        <p className={NOTE}>{T("Best: a wide photo, 1600 × 686 px (21:9): it fills a computer screen edge to edge. 1600 × 900 (16:9) works too. A small photo looks blurred when stretched.", "सबसे अच्छा: चौड़ी photo, 1600 × 686 px (21:9): यह computer की screen को किनारे से किनारे तक भरती है। 1600 × 900 (16:9) भी चलेगी। छोटी photo खिंचने पर धुँधली दिखती है।")}</p>
         {p.photoSlot}
         {back(["photo", "noPhoto", "focus"])}
       </div>

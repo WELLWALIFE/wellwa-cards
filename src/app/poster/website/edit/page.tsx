@@ -49,7 +49,8 @@ import { photoSlotTarget, textSlotTarget } from "@/lib/slot-target";
 import { HeaderPanel } from "@/components/poster/header-panel";
 import { BannerPageBar, BannerPanel, PageBannerPanel } from "@/components/poster/banner-panel";
 import { CatalogPanel } from "@/components/poster/catalog-panel";
-import { bannerCan, headKindDrawn, headLookDiffers, mapLinkOf, opensWithPhotos, spreadHeadLook, type BannerCan } from "@/lib/site-banner";
+import { editorSearch } from "@/lib/editor-search";
+import { BANNER_PLACES, bannerCan, headKindDrawn, headLookDiffers, mapLinkOf, opensWithPhotos, spreadHeadLook, type BannerCan } from "@/lib/site-banner";
 import { heroModel } from "@/lib/site-hero";
 import { NEW_PAGE_LINE, cleanNewPage, menuDraft, menuOps, ownPage, withNewPage, withPageOps, type NewPageKind, type PageOps } from "@/lib/site-header";
 import { chromeOf } from "@/components/site-adv/nav";
@@ -136,6 +137,40 @@ const LABEL: Record<string, [string, string]> = {
 /** The four tabs of the editor: every job in exactly one of them. */
 const RTABS = [["sections", "Sections"], ["design", "Design"], ["info", "Business info"], ["settings", "Settings"]] as const;
 type RTab = (typeof RTABS)[number][0];
+/** The editor's search box (lib/editor-search.ts): type what you want to change — "logo", "colour", "pop-up", "phone" — and pick
+ *  the part; it opens below. Arrow keys and Enter work; Esc clears. */
+function EditorFind({ hi, parts, onPick }: { hi: boolean; parts: { key: string; label: string; sub: string; group: string; Icon: typeof Palette }[]; onPick: (key: string) => void }) {
+  const [q, setQ] = useState("");
+  const [at, setAt] = useState(0);
+  const hits = q.trim() ? editorSearch(q, parts) : [];
+  const go = (key: string) => { setQ(""); setAt(0); onPick(key); };
+  return (
+    <div className="relative">
+      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+      <input type="search" value={q} onChange={(e) => { setQ(e.target.value); setAt(0); }} enterKeyHint="search" autoComplete="off"
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") { e.preventDefault(); setAt((i) => Math.min(hits.length - 1, i + 1)); }
+          else if (e.key === "ArrowUp") { e.preventDefault(); setAt((i) => Math.max(0, i - 1)); }
+          else if (e.key === "Enter" && hits[at]) { e.preventDefault(); go(hits[at].key); }
+          else if (e.key === "Escape") { setQ(""); setAt(0); }
+        }}
+        role="combobox" aria-expanded={!!q.trim()} aria-controls="ed-find-list" aria-label={hi ? "Editor में खोजें" : "Search the editor"}
+        placeholder={hi ? "खोजें: logo, रंग, banner, pop-up, phone…" : "Search to edit: logo, colour, banner, pop-up, phone…"}
+        className="h-10 w-full rounded-xl border border-border bg-surface pl-9 pr-3 text-sm text-ink outline-none placeholder:text-muted focus:border-brand" />
+      {q.trim() && (
+        <div id="ed-find-list" role="listbox" className="absolute inset-x-0 top-full z-40 mt-1 max-h-80 overflow-y-auto rounded-xl border border-border bg-surface p-1 shadow-[0_12px_32px_-8px_rgba(16,24,40,0.3)]">
+          {hits.length ? hits.map((h, i) => (
+            <button key={h.key} type="button" role="option" aria-selected={i === at} onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setAt(i)} onClick={() => go(h.key)}
+              className={`flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left ${i === at ? "bg-brand-soft" : ""}`}>
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-surface2 text-brand-ink"><h.Icon className="h-4 w-4" /></span>
+              <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-ink">{h.label}</span><span className="block truncate text-[12px] text-muted">{h.group} · {h.sub}</span></span>
+            </button>
+          )) : <p className="px-3 py-2.5 text-[13px] text-muted">{hi ? "कुछ नहीं मिला। दूसरा शब्द लिखें, जैसे logo, photo या phone।" : "Nothing found. Try another word, like logo, photo or phone."}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
 /** A row of a list in the editor: a name, one line under it, and what can be done to it on the right. */
 function EdRow({ Icon, title, sub, onClick, badge, children, dim = false }: { Icon?: typeof Palette; title: string; sub?: string; onClick?: () => void; badge?: React.ReactNode; children?: React.ReactNode; dim?: boolean }) {
   return (
@@ -1215,6 +1250,18 @@ export default function WebsiteEditPage() {
     page: (slug: string) => { const ok = !slug || (card?.pages ?? []).some((p) => p.slug === slug); if (!ok) return; if (open && tab === "hero" && canPages && card) openBanner(slug || homeSlugOf(card)); else setViewPage(slug); },
     /** A page that is not on the website (the strip under the window marks it): empty = open it to write on it, hidden = the Header panel. */
     offPage: (slug: string, state: "empty" | "hidden") => { const pg = card?.pages.find((p) => p.slug === slug); if (!pg) return; if (state === "empty") editMenuPage(pg.id); else openPart("header"); },
+    /** The banner's words dropped at a place in the window (preview/site/banner-move.ts): kept as that sliding banner's own side /
+     *  place (`slide` counts the banners drawn — those with a big line), or the one banner's. Only what this design can draw. */
+    spot: (slide: number, side: string, place: string) => {
+      const sd = bCan.side.find((v) => v === side);
+      const pl = bCan.place ? BANNER_PLACES.find((v) => v === place) : undefined;
+      if (!sd && !pl) return;
+      const patch = { ...(sd ? { side: sd } : {}), ...(pl ? { place: pl } : {}) };
+      const drawn = slides0.map((sl, j) => (sl && sl.headline ? j : -1)).filter((j) => j >= 0).slice(0, 3);
+      if (drawn.length >= 2 && drawn[slide] !== undefined) setHero({ slides: slides0.map((sl, j) => (j === drawn[slide] ? { ...sl, ...patch } : sl)) });
+      else setBanner({ ...(site.banner ?? {}), ...patch });
+      say("save", hi ? "शब्द नई जगह पर हैं। रखने के लिए Save दबाएँ।" : "The words are in their new place. Press Save to keep it.", false);
+    },
   };
   const pageActRef = useRef(pageAct);
   useEffect(() => { pageActRef.current = pageAct; });
@@ -1243,6 +1290,7 @@ export default function WebsiteEditPage() {
         if (st === "empty" || st === "hidden") { pageActRef.current.offPage(String((d as { slug?: string }).slug), st); return; }
         pageActRef.current.page(String((d as { slug?: string }).slug)); return;
       }
+      if (d.type === "preview-banner-spot") { const b = d as { slide?: unknown; side?: unknown; place?: unknown }; pageActRef.current.spot(typeof b.slide === "number" ? b.slide : -1, typeof b.side === "string" ? b.side : "", typeof b.place === "string" ? b.place : ""); return; }
       if (d.type === "preview-ai" && typeof d.slot === "string") { slotAiOpenRef.current(d.slot, typeof d.text === "string" ? d.text.slice(0, 2000) : "", d.page, d.blockId); return; }
       if (d.type === "preview-act" && typeof d.id === "string" && (d.act === "up" || d.act === "down" || d.act === "hide" || d.act === "show" || d.act === "look+" || d.act === "look-")) barActRef.current(d.id, d.act);
     };
@@ -1517,6 +1565,8 @@ export default function WebsiteEditPage() {
     { key: "settings", label: "Settings", Icon: Settings, tabs: tabsOf("offer", "pages", "seo", "domain", "website") },
   ];
   const TABS = GROUPS.find((g) => g.key === group)!.tabs;
+  /** What the search box on top can open: every part of the four tabs. */
+  const findParts = GROUPS.flatMap((g) => g.tabs.map((t) => ({ key: t.key as string, label: t.label, sub: t.sub, group: g.label, Icon: t.Icon })));
   const pick = (t: Tab) => { setNote((n) => (n?.k === "save" ? n : null)); setEmbedView(null); setSync(null); setTab(t); };
   // "+ Add section": the page editor opens with its "Add section" list already open (atBlock "__add").
   const embedSrc = tab === "text" && atBlock === "__page" ? `${EMBED.text!(s.cardId)}&addpage=1` : tab === "text" && atBlock === "__add" ? `${EMBED.text!(s.cardId)}&add=${encodeURIComponent(curSlug)}${addReq ? `&addkind=${addReq.kind}&after=${encodeURIComponent(addReq.after)}&n=${addReq.n}` : ""}` : tab === "text" && atBlock ? `${EMBED.text!(s.cardId)}&block=${encodeURIComponent(atBlock)}` : EMBED[tab]?.(s.cardId);
@@ -1730,9 +1780,13 @@ export default function WebsiteEditPage() {
       </div>
 
       <div className="space-y-3 pb-20 lg:col-start-2 lg:min-w-0 lg:pb-0">
+      <div className="lg:hidden"><EditorFind hi={hi} parts={findParts} onPick={(k) => { openPart(k); }} /></div>
       {/* ---- The four tabs, always there whatever is open (owner, 24 Nov 2026); Back, Undo, Redo and Save are on the one top bar. On a
           computer the tabs stay at the top of this column while it scrolls; on a phone they sit at the foot of the screen. ---- */}
       <div className="fixed bottom-0 left-1/2 z-30 w-full max-w-md -translate-x-1/2 border-t border-border bg-surface/95 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:sticky lg:bottom-auto lg:left-auto lg:top-[var(--bar-top)] lg:z-20 lg:max-w-none lg:translate-x-0 lg:rounded-2xl lg:border lg:p-2 lg:shadow-[0_1px_2px_rgba(16,24,40,0.06),0_12px_28px_-10px_rgba(16,24,40,0.18)]" style={{ ["--bar-top" as string]: `${barH + 8}px` }}>
+        {/* Search on top (owner, 21 Dec 2026): on a computer it stays with the tabs; on a phone the tabs are at the foot, so the box is the
+            first thing of this column instead. */}
+        <div className="mb-2 hidden lg:block"><EditorFind hi={hi} parts={findParts} onPick={(k) => { openPart(k); }} /></div>
         <div role="tablist" aria-label="Editor" className="flex rounded-xl bg-surface2 p-1">
           {RTABS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={curTab === k} onClick={() => goTab(k)} className={`flex-1 rounded-lg px-1 py-2 text-[12.5px] font-semibold transition ${curTab === k ? "bg-brand text-white shadow-[0_2px_6px_rgba(16,24,40,0.25)]" : "text-muted hover:text-ink"}`}>{k === "info" ? <><span className="sm:hidden">Info</span><span className="hidden sm:inline">{l}</span></> : l}</button>)}
         </div>

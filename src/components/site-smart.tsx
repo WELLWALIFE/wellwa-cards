@@ -370,11 +370,14 @@ export const HERO_CSS = `
 .site .hero-ph-wrap .hero-ph.hero-ph-m{scale:1!important;transform:none!important;filter:none!important;object-position:50% 50%!important}
 /* A printed poster (data-whole, photo.whole): the whole picture — no design's crop, zoom or focus point — and a soft, dimmed copy of
    it filling the frame around it (owner, 21 Dec 2026: the poster's top line was cut off under the menu). On a phone the poster sits at
-   the top of the tall banner and the words under it (at the bottom when the words are set at the top). */
+   the top of the tall banner and the words under it (at the bottom when the words are set at the top); the fill stays dark there, as
+   the words sit on it. */
 .site .hero-ph-wrap[data-whole]{background:var(--hero-ink,#111)}
-.site .hero-ph-wrap .hero-ph-bd{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(28px) brightness(.5) saturate(1.2);transform:scale(1.18);pointer-events:none}
+/* the fill is the poster's own colours, bright enough to read as part of the banner (owner, 21 Dec 2026: "dono side blurring dikhe jisse
+   ki wo khali na lage" — at half brightness the sides read as two empty dark bands) */
+.site .hero-ph-wrap .hero-ph-bd{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(26px) brightness(.86) saturate(1.3);transform:scale(1.2);pointer-events:none}
 .site .hero-ph-wrap[data-whole] .hero-ph.hero-ph-whole{object-fit:contain!important;object-position:50% 50%!important;animation:none!important;transform:none!important;scale:1!important;filter:none}
-@media (max-width:700px){.site .hero-ph-wrap[data-whole] .hero-ph.hero-ph-whole{object-position:50% 0!important}.site .adv-bn[data-place=top] .hero-ph-wrap[data-whole] .hero-ph.hero-ph-whole{object-position:50% 100%!important}.site .hero-ph-wrap[data-m] .hero-ph-bd{display:none}}
+@media (max-width:700px){.site .hero-ph-wrap .hero-ph-bd{filter:blur(26px) brightness(.5) saturate(1.2)}.site .hero-ph-wrap[data-whole] .hero-ph.hero-ph-whole{object-position:50% 0!important}.site .adv-bn[data-place=top] .hero-ph-wrap[data-whole] .hero-ph.hero-ph-whole{object-position:50% 100%!important}.site .hero-ph-wrap[data-m] .hero-ph-bd{display:none}}
 @media (max-width:700px){.site .hero-ph-wrap[data-m] .hero-ph:not(.hero-ph-m){display:none}.site .hero-ph-wrap[data-m] .hero-ph-m{display:block}}
 .site .hero-ph-wrap[data-bright] .hero-scrim{--scrim-bot:color-mix(in srgb,var(--hero-ink) 90%,transparent)}
 /* The trade banners carry a pale fade along the top and the left third (made for the poster look). On a full-bleed cover the top 15% is cropped off by a

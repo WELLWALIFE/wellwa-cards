@@ -214,6 +214,27 @@ export function slideAttrs(b: SiteBanner | null, slide: SlideSpot | null | undef
   return bannerAttrs({ ...(b ?? {}), ...own }, can);
 }
 
+/** A WEBSITE banner (the top banner, each sliding banner) keeps its own shape between 16:9 and 21:9. On a computer the banner is
+ *  about 21:9 — one screen tall under the menu — so a picture made to that shape fills it edge to edge, and a 16:9 one is no longer
+ *  cut to fit (owner, 21 Dec 2026: "jab aapne edit size 16:9 likha hai to site par bhi 16:9 fit hona chahiye" — every banner was cut
+ *  to 16:9 on upload and then cut or padded again on the page). Outside that range it is cut to the nearer end. The phone card's own
+ *  banner keeps 16:9. `SITE_BANNER_SIZE` is the line written under each website banner in the editors. */
+export const SITE_BANNER = { min: 16 / 9, max: 21 / 9 } as const;
+export const SITE_BANNER_SIZE = "1600 × 686 px (wide, 21:9)";
+export const siteBannerRatio = (w: number, h: number): number => (w > 0 && h > 0 ? Math.min(SITE_BANNER.max, Math.max(SITE_BANNER.min, w / h)) : SITE_BANNER.min);
+
+/** Where a banner's words land when they are dropped at (x, y) inside a banner w × h — the editor's window, where the words are
+ *  dragged with the mouse (owner, 21 Dec 2026: "drag and drop — jahan set karna ho mouse se kheench ke wahin chhod dein"). They snap
+ *  to the nearest place the design can draw: the sides it has across (thirds, or halves when it only swaps), thirds down. A place on
+ *  the page, not a pixel: the same banner is drawn for a phone and a wide screen. {} when the design places its words itself. */
+export function bannerSpotAt(x: number, y: number, w: number, h: number, can: Pick<BannerCan, "side" | "place">): SlideSpot {
+  const part = (v: number, of: number, n: number) => (of > 0 && Number.isFinite(v) ? Math.min(n - 1, Math.max(0, Math.floor((v / of) * n))) : Math.floor(n / 2));
+  const out: SlideSpot = {};
+  if (can.side.length) out.side = can.side[part(x, w, can.side.length)];
+  if (can.place) out.place = BANNER_PLACES[part(y, h, BANNER_PLACES.length)];
+  return out;
+}
+
 /* ================= the banner of the other pages (CardPage.head) ================= */
 
 export const HEAD_KINDS = ["ink", "split", "type", "poster"] as const;

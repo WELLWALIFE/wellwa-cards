@@ -44,6 +44,27 @@ at 40 letters (jaidevrajwal.com: "Digital India Launching On July 1 in New"); no
   under it). The Testimonials page was empty (one empty About section), so it was not on the site or its menu: the editor's page strip
   under the preview (preview/site/view.tsx) now marks such a page "· empty" / "· hidden" and a tap opens it to fill (or Header & menu).
   On a computer the owner's slide words still sit over the poster's own printed words: the owner chose to keep it so (21 Dec 2026, "Keep as is") — do not offer to hide them again.
+- Same day, later (owner on astroauragurukul.com, "sirf is site ke liye nahi, sabhi ke liye") — pushed, NOT DEPLOYED YET: the app's
+  permission check refused the deploy command twice, so it waits for the owner's "haan". Until then the live site has none of this.
+  1. Notice pop-up (notice-view.tsx): its picture is shown whole (was a fixed 288px strip, top line cut), the box is a little
+     narrower (22rem) and never taller than the screen — the picture shrinks, the words and button stay.
+  2. A poster banner's side fill is bright, in the poster's own colours ("dono side blurring dikhe jisse ki wo khali na lage"):
+     `.hero-ph-bd` brightness .86 on a computer; on a phone it stays dark (.5), the words sit on it.
+  3. A lone button ("View all courses") keeps clear of the wave / edge of a tinted section under it (page-more.tsx `.gb-lonebtn`
+     gets `--edge` more room below).
+  4. Banner words are dragged with the mouse in the editor's window: preview/site/banner-move.ts puts a "✥ Drag words" handle on the
+     banner in view; a drag shows the places the design can draw (9 over a full photo, 2 where photo and words swap) and the drop
+     posts "preview-banner-spot"; the editor's `pageAct.spot` keeps it as that sliding banner's own side / place (or the one
+     banner's) — the same setting as the Banner panel. A place, never a pixel (lib/site-banner.ts `bannerSpotAt`).
+  5. A search box on top of the website editor (`EditorFind`, lib/editor-search.ts `editorSearch` + `EDITOR_WORDS`): "logo",
+     "colour", "रंग", "popup", "phone" … opens that part. A new editor part needs its words there (editor-search.test.mjs fails otherwise).
+  6. "Editor says 16:9, the site must fit 16:9": the computer banner is one screen tall, about 21:9, so a 16:9 picture can never fill
+     it without a cut. Now a WEBSITE banner (sitebanner, slide:N) keeps its own shape between 16:9 and 21:9 on upload
+     (`siteBannerRatio`; it was always cut to 16:9) and the editor states the size that fills a computer: 1600 × 686 px (21:9)
+     (`SITE_BANNER_SIZE`), with "16:9 works too: a poster is shown whole, with soft sides". The phone card's banner stays 16:9.
+  Checked on the local server (1280×665, 1280×460, phone): pop-up whole and inside the screen; button 25px clear of the wave; a real
+  mouse drag posted {slide 2, left, bottom} and the words drew there. NOT seen with a login: the search box and the size line in
+  the editor (covered by tsc, eslint and the tests only).
 
 ## 20 Dec 2026 (later) — poster caption / versions, photoshoot outfits, full editor test — all DEPLOYED and pushed
 - **Poster card** (6b82e6a5, 4bc6a795): "Caption और hashtags" box (read / edit / AI rewrite / copy / save on posters.caption —

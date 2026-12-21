@@ -14,6 +14,7 @@ import { withQuality } from "@/lib/site-quality";
 import { activeAdvanced, advancedItemStubs, livePages, withAdvancedPages } from "@/lib/site-advanced";
 import { photoSlotTarget, textSlotTarget } from "@/lib/slot-target";
 import { slotDef } from "@/lib/site-slots";
+import { placeBannerMove } from "./banner-move";
 
 const KEY = "vcard-preview";
 /** The website editor (/poster/website/edit) previews under its own key, passed as ?k=, so it never
@@ -481,13 +482,14 @@ function PreviewInner() {
       document.body.prepend(s);
     };
     add();
+    const moveTimer = window.setInterval(() => placeBannerMove(key), 700);
     const t = setTimeout(add, 400);
     const mo = new MutationObserver(() => { clearTimeout(tm); tm = setTimeout(add, 300); });
     let tm = setTimeout(() => undefined, 0);
     mo.observe(document.body, { childList: true, subtree: true });
     // The bars stay through a re-render (they went for a moment after every change, owner's live check 25 Oct 2026); a new `bar` (the
     // order changed, a section hidden) redraws them with the new state.
-    return () => { clearInterval(fitTimer); clearTimeout(t); clearTimeout(tm); mo.disconnect(); document.querySelectorAll("[data-pv-chip]").forEach((x) => x.remove()); document.getElementById("pv-hidden")?.remove(); document.getElementById("pv-pages")?.remove(); };
+    return () => { clearInterval(fitTimer); clearInterval(moveTimer); clearTimeout(t); clearTimeout(tm); mo.disconnect(); document.querySelectorAll("[data-pv-chip]").forEach((x) => x.remove()); document.getElementById("pv-hidden")?.remove(); document.getElementById("pv-pages")?.remove(); document.getElementById("pv-move")?.remove(); document.getElementById("pv-move-grid")?.remove(); };
   }, [tap, asCard, card, bar]);
 
   if (card === undefined) return null;

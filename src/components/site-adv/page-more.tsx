@@ -666,6 +666,9 @@ export const MORE_CSS = `
 /* a lone button ("See all services") belongs to the section above it: it sits in that section's own foot, not in a strip of its own a
    whole section's padding below (review of twelve designs, 24 Nov 2026: too much empty room round these buttons) */
 .gb-lonebtn{position:relative;z-index:1;text-align:center;margin-top:calc(var(--section-pad) * -.55);padding-block:0 calc(var(--section-pad) * .3)}
+/* the section under it is tinted: that section's edge (a wave, an arc, a slant — theme.ts) grows up over whatever is above it, and it
+   rose over the button (owner, 21 Dec 2026, astroauragurukul.com: "View all courses — ye portion overlap dikh raha hai") */
+[data-blk]:has(>.gb-lonebtn):has(+[data-blk]>.adv-sec:is([data-tone=ink],[data-tone=alt]))>.gb-lonebtn,.gb-lonebtn:has(+.adv-sec:is([data-tone=ink],[data-tone=alt])){padding-bottom:calc(var(--edge,0px) + var(--s5))}
 .gb-form{max-width:36rem}
 /* on a wide screen the form no longer sits in the left third with the rest of the row empty (review of the Contact page in twelve
    designs, 25 Nov 2026): the heading and its line on the left, the form as a card on the right */

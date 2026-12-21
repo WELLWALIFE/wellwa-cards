@@ -38,10 +38,13 @@ export function NoticePopup({ card, theme, active, hi = false }: { card: Card; t
   if (!show) return null;
   return createPortal(
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4 backdrop-blur-sm" onClick={() => setShow(false)}>
-      <div onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" className="w-full max-w-sm overflow-hidden rounded-2xl bg-white text-[#101427] shadow-2xl">
+      {/* Never taller than the screen, and the picture whole (owner, 21 Dec 2026: "popup upar ki side se kat raha hai … thoda chhota karoge
+          to perfect" — a 5:4 poster was cut to a fixed 288px strip, its top line gone): the picture takes what the screen can give
+          after the words and the button, shrinks to fit, and is never cropped. */}
+      <div onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" className="flex w-full max-w-[22rem] flex-col overflow-hidden rounded-2xl bg-white text-[#101427] shadow-2xl" style={{ maxHeight: "calc(100svh - 2rem)" }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {n.imageUrl && <img src={n.imageUrl} alt="" className="max-h-72 w-full object-cover" />}
-        <div className="p-5">
+        {n.imageUrl && <img src={n.imageUrl} alt="" className="block min-h-0 w-full shrink bg-[#0b0d1a] object-contain" style={{ maxHeight: "28rem" }} />}
+        <div className="shrink-0 p-5">
           <div className="flex items-start gap-3">
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-white" style={{ background: theme }}><Megaphone className="h-4 w-4" /></span>
             <div className="min-w-0 flex-1">

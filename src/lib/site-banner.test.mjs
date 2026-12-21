@@ -254,3 +254,37 @@ test("the editor's page strip marks a page that is not on the website (owner, 21
   assert.match(pv, /· \$\{state === "hidden" \? "hidden" : "empty"\}/, "an empty or hidden page says so in the strip");
   assert.match(src("app/poster/website/edit/page.tsx"), /offPage: \(slug: string, state: "empty" \| "hidden"\)/, "a tap on it opens what fills it");
 });
+
+test("banner words dropped in the editor's window snap to a place the design can draw (owner, 21 Dec 2026: drag and drop)", async () => {
+  const { bannerSpotAt, bannerCan } = await jiti.import("./site-banner.ts");
+  const over = bannerCan("adv", "storefront");
+  assert.deepEqual(bannerSpotAt(10, 10, 1200, 600, over), { side: "left", place: "top" });
+  assert.deepEqual(bannerSpotAt(600, 300, 1200, 600, over), { side: "center", place: "middle" });
+  assert.deepEqual(bannerSpotAt(1190, 590, 1200, 600, over), { side: "right", place: "bottom" });
+  // past the edge still lands on the nearest place; a banner with no size yet = the middle
+  assert.deepEqual(bannerSpotAt(-50, 9999, 1200, 600, over), { side: "left", place: "bottom" });
+  assert.deepEqual(bannerSpotAt(5, 5, 0, 0, over), { side: "center", place: "middle" });
+  // photo one side, words the other: the two halves swap, nothing top to bottom
+  const swap = bannerCan("adv", "split-frame");
+  assert.deepEqual(bannerSpotAt(100, 50, 1200, 600, swap), { side: "left" });
+  assert.deepEqual(bannerSpotAt(900, 550, 1200, 600, swap), { side: "right" });
+  // a design that places its own words takes nothing
+  assert.deepEqual(bannerSpotAt(100, 50, 1200, 600, bannerCan("whole")), {});
+  const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+  assert.match(src("app/preview/site/view.tsx"), /placeBannerMove\(key\)/, "the editor's window carries the drag handle");
+  assert.match(src("app/poster/website/edit/page.tsx"), /d\.type === "preview-banner-spot"/, "the editor keeps the drop");
+});
+
+test("a website banner keeps its own shape between 16:9 and 21:9, and the editor says the size that fills a computer (owner, 21 Dec 2026)", async () => {
+  const { siteBannerRatio, SITE_BANNER_SIZE } = await jiti.import("./site-banner.ts");
+  assert.equal(siteBannerRatio(1600, 900), 16 / 9);
+  assert.equal(siteBannerRatio(1600, 686), 1600 / 686);
+  assert.equal(siteBannerRatio(3000, 800), 21 / 9, "wider than 21:9 is cut to 21:9");
+  assert.equal(siteBannerRatio(900, 1200), 16 / 9, "an upright photo is cut to 16:9 as before");
+  assert.equal(siteBannerRatio(0, 0), 16 / 9);
+  assert.match(SITE_BANNER_SIZE, /21:9/);
+  const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+  const api = src("app/api/card/photos/route.ts");
+  assert.match(api, /id: `slide:\$\{i\}`, kind: "banner"[^\n]*size: SITE_BANNER_SIZE/, "each sliding banner states the website banner size");
+  assert.match(src("components/poster/site-photos.tsx"), /fitTo\(list\[n\], kind, isSiteBanner\(slot\)\)/, "a website banner is not cut to 16:9 on upload");
+});

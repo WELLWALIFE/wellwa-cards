@@ -12,6 +12,7 @@ import { api, uploadImage } from "@/lib/poster-client";
 import { UnlockDialog } from "@/lib/ai-access";
 import { ALBUM_NAME_MAX, ALBUM_NOTE_MAX, ALBUM_PLACE_MAX, INDIAN_STATES, dateText, sameAlbum, stateName } from "@/lib/gallery-programs";
 import type { GalleryAlbum } from "@/lib/types";
+import { siteBannerRatio } from "@/lib/site-banner";
 
 type Slot = { id: string; kind: "banner" | "about" | "gallery"; url: string; label: string; group?: string; size: string; ours: boolean; stock: boolean; video?: string };
 type Got = { slots?: Slot[]; albums?: GalleryAlbum[]; max?: number; maxVideos?: number; error?: string; needCredits?: number; ideas?: string[] };
@@ -21,12 +22,16 @@ const EMPTY_FORM: Form = { name: "", place: "", state: "", date: "", note: "" };
 /** The slot's width ÷ height, and the width the picture is cut to. */
 const FIT = { banner: { r: 16 / 9, w: 1600 }, about: { r: 4 / 3, w: 1200 }, gallery: { r: 4 / 3, w: 1200 } } as const;
 
-/** The photo cut to the place's shape from its centre and brought down to the place's width: JPEG, about 200 KB. */
-async function fitTo(file: File, kind: Slot["kind"]): Promise<File> {
-  const { r, w } = FIT[kind];
+/** A website banner keeps its own shape between 16:9 and 21:9 (lib/site-banner.ts siteBannerRatio); the phone card keeps 16:9. */
+const isSiteBanner = (slot: string) => slot === "sitebanner" || slot.startsWith("slide:");
+/** The photo cut to the place's shape from its centre and brought down to the place's width: JPEG, about 200 KB. `site`: a website
+ *  banner, which keeps its own shape (above) in place of the fixed 16:9. */
+async function fitTo(file: File, kind: Slot["kind"], site = false): Promise<File> {
+  const { r: r0, w } = FIT[kind];
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("not an image")); i.src = url; });
+    const r = site && kind === "banner" ? siteBannerRatio(img.naturalWidth, img.naturalHeight) : r0;
     let sw = img.naturalWidth, sh = img.naturalHeight;
     if (sw / sh > r) sw = Math.round(sh * r); else sh = Math.round(sw / r);
     const sx = Math.round((img.naturalWidth - sw) / 2), sy = Math.round((img.naturalHeight - sh) / 2);
@@ -121,7 +126,7 @@ export function SitePhotos({ hi, cardId, scope, part = "all", onChanged }: { hi:
     for (let n = 0; n < list.length; n++) {
       if (list.length > 1) setProg(`${n + 1} / ${list.length}`);
       let fitted: File;
-      try { fitted = await fitTo(list[n], kind); } catch { failed++; continue; }
+      try { fitted = await fitTo(list[n], kind, isSiteBanner(slot)); } catch { failed++; continue; }
       setBusy(key);
       let url: string | null = null;
       try { url = await uploadImage(fitted, "wide"); } catch { url = null; }
@@ -210,7 +215,7 @@ export function SitePhotos({ hi, cardId, scope, part = "all", onChanged }: { hi:
       <div key={s.id} className="overflow-hidden rounded-2xl border border-border bg-surface shadow-card">
         <div className="relative bg-surface2" style={{ aspectRatio: s.kind === "banner" ? "16 / 9" : "4 / 3" }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {s.url ? <img src={s.url} alt={s.label} loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+          {s.url ? <img src={s.url} alt={s.label} loading="lazy" className={`absolute inset-0 h-full w-full ${s.kind === "banner" ? "object-contain" : "object-cover"}`} />
             : <span className="absolute inset-0 grid place-items-center text-xs font-semibold text-muted">{T("No banner yet — add one below", "अभी banner नहीं है — नीचे से लगाएँ")}</span>}
           {s.url && <span className="absolute left-2 top-2 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-semibold text-white">{s.video ? "YouTube" : tag(s)}</span>}
           {s.video && <span className="absolute inset-0 grid place-items-center"><span className="grid h-10 w-10 place-items-center rounded-full bg-black/65 text-white"><Play className="h-5 w-5 fill-current" /></span></span>}
@@ -235,7 +240,9 @@ export function SitePhotos({ hi, cardId, scope, part = "all", onChanged }: { hi:
             : <button type="button" disabled={!!busy} onClick={() => void run(`${s.id}:cover`, { action: "cover", slot: s.id })} className="inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-1 text-[11px] font-semibold text-muted disabled:opacity-50"><Star className="h-3 w-3" /> {T("Make it the cover", "Cover बनाएँ")}</button>)}
           <p className="text-sm font-semibold">{s.id === "cardbanner" ? T("Card banner (only on your phone card)", "Card का banner (सिर्फ़ phone card पर)") : s.id === "sitebanner" ? T("Website banner (only on your website)", "Website का banner (सिर्फ़ website पर)") : s.id.startsWith("slide:") ? `${T("Banner", "Banner")} ${Number(s.id.slice(6)) + 1}` : s.kind === "banner" ? T("Top banner", "ऊपर का banner") : s.kind === "about" ? T("About picture", "परिचय की picture") : s.label}</p>
           {/* The size of this place, so a picture can be made to fit it exactly (owner, 13 Nov 2026); any other photo is cut to it from its centre. */}
-          {!s.video && <p className="text-[11px] text-muted"><b className="font-semibold text-ink">{T("Size", "Size")}: {s.size}</b><br />{T("Any other photo works too — we fit it.", "कोई और photo भी चलेगी, हम fit कर देंगे।")}</p>}
+          {!s.video && <p className="text-[11px] text-muted"><b className="font-semibold text-ink">{T("Size", "Size")}: {s.size}</b><br />{isSiteBanner(s.id)
+            ? T("This shape fills a computer screen edge to edge. A 16:9 photo (1600 × 900) works too: a poster is shown whole, with soft sides.", "यह shape computer की screen को किनारे से किनारे तक भरती है। 16:9 photo (1600 × 900) भी चलेगी: poster पूरा दिखेगा, दोनों तरफ़ हल्का धुंधला किनारा रहेगा।")
+            : T("Any other photo works too — we fit it.", "कोई और photo भी चलेगी, हम fit कर देंगे।")}</p>}
           <div className={`grid gap-1.5 ${s.video ? "grid-cols-1" : "grid-cols-3"}`}>
             {!s.video && <button type="button" className={btn} disabled={!!busy} onClick={() => choose(s.id)}><Camera className="h-3.5 w-3.5" /> {T("Replace", "बदलें")}</button>}
             {!s.video && <button type="button" className={btn} disabled={!!busy} onClick={() => void run(`${s.id}:ai`, { action: "ai", slot: s.id })}><Sparkles className="h-3.5 w-3.5 text-brand" /> {T("Make by AI", "AI से बनाएँ")}</button>}

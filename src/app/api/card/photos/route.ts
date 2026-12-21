@@ -27,6 +27,7 @@ import { bannerFocus } from "@/lib/media/photo-focus";
 import { MAX_GALLERY_PHOTOS, MAX_GALLERY_VIDEOS } from "@/lib/card-facts";
 import { albumName, cleanAlbum, galleryInput, sameAlbum } from "@/lib/gallery-programs";
 import { SITE_PALETTES } from "@/lib/site-style";
+import { SITE_BANNER_SIZE } from "@/lib/site-banner";
 import { categoryOf } from "@/lib/poster-categories";
 import type { Card, CardBlock, CardPage, GalleryAlbum } from "@/lib/types";
 import { activeAdvanced } from "@/lib/site-advanced";
@@ -52,6 +53,7 @@ const inFlight = new Set<string>();
 const madeByUs = (u: string) => /\/ref-\d+(-\d+)?\.(png|jpe?g|webp)(\?|$)/i.test(u);
 const isStock = (u: string) => /^\/(api\/stock|art)\//.test(u) || /\/api\/stock\//.test(u);
 // The size each place is cut to (components/poster/site-photos.tsx fitTo): written under every photo, so the owner can make a picture of exactly that size.
+// A website banner (the top banner of the website, each sliding banner) has its own, wider size: lib/site-banner.ts SITE_BANNER_SIZE.
 const SIZE: Record<Kind, string> = { banner: "1600 × 900 px (wide, 16:9)", about: "1200 × 900 px (4:3)", gallery: "1200 × 900 px (4:3)" };
 const visibleBlocks = (card: Card) => card.pages.filter((p) => !p.hidden).flatMap((p) => p.blocks);
 
@@ -76,10 +78,10 @@ function slotsOf(card: Card, scope: Scope = ""): PhotoSlot[] {
   const banner = bannerOf(card, id);
   if (slideMode(card, scope)) {
     const n = Math.max(1, Math.min(MAX_SLIDES, (card.site?.hero?.slides ?? []).length));
-    for (let i = 0; i < n; i++) { const u = bannerOf(card, `slide:${i}`); out.push({ id: `slide:${i}`, kind: "banner", url: u, label: `Banner ${i + 1}`, group: "", size: SIZE.banner, ours: madeByUs(u), stock: isStock(u) }); }
+    for (let i = 0; i < n; i++) { const u = bannerOf(card, `slide:${i}`); out.push({ id: `slide:${i}`, kind: "banner", url: u, label: `Banner ${i + 1}`, group: "", size: SITE_BANNER_SIZE, ours: madeByUs(u), stock: isStock(u) }); }
   }
   // A card or website without a banner yet still gets its place (empty), so one can be put there.
-  else if (banner || scope) out.push({ id, kind: "banner", url: banner, label: id === "cardbanner" ? "Card banner" : "Top banner", group: "", size: SIZE.banner, ours: madeByUs(banner), stock: isStock(banner) });
+  else if (banner || scope) out.push({ id, kind: "banner", url: banner, label: id === "cardbanner" ? "Card banner" : "Top banner", group: "", size: id === "sitebanner" ? SITE_BANNER_SIZE : SIZE.banner, ours: madeByUs(banner), stock: isStock(banner) });
   for (const b of visibleBlocks(card)) {
     if (b.kind === "about" && b.imageUrl) out.push({ id: `about:${b.id}`, kind: "about", url: b.imageUrl, label: "About picture", group: "", size: SIZE.about, ours: madeByUs(b.imageUrl), stock: isStock(b.imageUrl) });
     if (b.kind === "gallery") b.images.forEach((g, i) => { if (g.url) out.push({ id: `gallery:${b.id}:${i}`, kind: "gallery", url: g.url, label: g.label || `Gallery photo ${out.filter((x) => x.kind === "gallery").length + 1}`, group: g.group ?? "", size: SIZE.gallery, ours: madeByUs(g.url), stock: isStock(g.url), ...(g.video ? { video: g.video } : {}) }); });
