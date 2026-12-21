@@ -19,11 +19,13 @@ const TOUCH_HOLD_MS = 12000;
 const CHIP_TOPS = new Set(["storefront"]);
 
 /** The content one banner shows: its words, and its picture when it has one (else the hero's own). */
-function contentFor(c: SiteContent, s: HeroSlide): SiteContent {
+function contentFor(c: SiteContent, s: HeroSlide, kinds: Record<string, string> = {}): SiteContent {
   const photo = s.imageUrl
     ? { src: s.imageUrl, focus: s.focus || "50% 50%", bright: false, dark: true, ...(c.hm.photo && c.hm.photo.src === s.imageUrl ? { focus: s.focusOwn && s.focus ? s.focus : c.hm.photo.focus, lqip: c.hm.photo.lqip, bright: c.hm.photo.bright, dark: c.hm.photo.dark, ...(c.hm.photo.phone ? { phone: c.hm.photo.phone } : {}) } : {}) }
     : c.hm.photo;
-  return { ...c, hm: { ...c.hm, headline: s.headline || c.hm.headline, sub: s.sub ?? c.hm.sub, ...(photo ? { photo } : {}), ...(s.imageUrl ? { clip: undefined } : {}) } };
+  // A printed poster (site.photoKinds) is drawn whole (site-smart.tsx HeroPhoto): its own words are not cut off at the top or the sides.
+  const drawn = photo && s.imageUrl ? { ...photo, whole: kinds[s.imageUrl] === "poster" } : photo;
+  return { ...c, hm: { ...c.hm, headline: s.headline || c.hm.headline, sub: s.sub ?? c.hm.sub, ...(drawn ? { photo: drawn } : {}), ...(s.imageUrl ? { clip: undefined } : {}) } };
 }
 
 export function HeroSlides({ Hero, slides, every = EVERY_MS, attrsFor, ...p }: VariantProps & { Hero: ComponentType<VariantProps>; slides: HeroSlide[]; /** Milliseconds on each banner (the owner's, site.banner.speed); 0 = they change only when tapped. */ every?: number;
@@ -69,7 +71,7 @@ export function HeroSlides({ Hero, slides, every = EVERY_MS, attrsFor, ...p }: V
           style={{ gridArea: "1 / 1", minWidth: 0, opacity: i === at ? 1 : 0, pointerEvents: i === at ? "auto" : "none", zIndex: i === at ? 1 : 0 }}>
           {/* Banners after the first: no page id, no h1, no high-priority photo (heroes.tsx); a product carousel stays still inside. */}
           <HeroSlideCtx.Provider value={{ inSlides: n > 1, rest: i > 0 }}>
-            {createElement(Hero, { ...p, c: contentFor(p.c, s) })}
+            {createElement(Hero, { ...p, c: contentFor(p.c, s, p.x.card.site?.photoKinds) })}
           </HeroSlideCtx.Provider>
           {!!s.chips?.length && CHIP_TOPS.has(p.spec.hero) && (
             // The app as the customer would see it, floating over the picture (owner, 20 Nov 2026: the big SaaS sites show the product

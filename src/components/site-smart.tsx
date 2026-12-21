@@ -235,11 +235,14 @@ export function HeroPhoto({ photo, clip, clipOn = "always", crop = "cover", prio
   useEffect(() => { if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) setStill(true); }, []);
   if (!photo && !clip) return null;
   const lqip = photo?.lqip ? (photo.lqip.startsWith("data:") ? photo.lqip : `data:image/webp;base64,${photo.lqip}`) : undefined;
-  const kb = kenBurns && !still && !clip && !photo?.bright;
+  // A printed poster (photo.whole) is shown whole: no crop, no slow zoom; a soft, dimmed copy of it fills the rest of the frame.
+  const whole = !!photo?.whole && !clip;
+  const kb = kenBurns && !still && !clip && !photo?.bright && !whole;
   return (
     <div className={`hero-ph-wrap hero-ph-in ${className}`} data-slot={slot} style={lqip ? { backgroundImage: `url(${lqip})` } : undefined}
-      data-m={photo?.phone ? "" : undefined} data-bright={photo?.bright ? "" : undefined} data-stock={photo?.src.startsWith("/api/stock/banners/") ? "" : undefined} data-bar={photo && /^\/api\/stock\/banners\/(restaurant|student|kirana)\.jpg/.test(photo.src) ? "" : undefined} data-top={photo ? /^\/api\/stock\/banners\/(gym|realestate|ca|event)\.jpg/.exec(photo.src)?.[1] : undefined} data-side={side} data-clip={clip ? clipOn : undefined}>
-      {photo && <Pic src={photo.src} alt={alt} className={`hero-ph ${kb ? "hero-kb" : ""}`} style={{ objectPosition: photo.focus }}
+      data-m={photo?.phone ? "" : undefined} data-whole={whole ? "" : undefined} data-bright={photo?.bright ? "" : undefined} data-stock={photo?.src.startsWith("/api/stock/banners/") ? "" : undefined} data-bar={photo && /^\/api\/stock\/banners\/(restaurant|student|kirana)\.jpg/.test(photo.src) ? "" : undefined} data-top={photo ? /^\/api\/stock\/banners\/(gym|realestate|ca|event)\.jpg/.exec(photo.src)?.[1] : undefined} data-side={side} data-clip={clip ? clipOn : undefined}>
+      {photo && whole && <Pic src={photo.src} alt="" className="hero-ph-bd" eager={!lazy} sizes={sizes ?? heroSizes(crop)} aria-hidden />}
+      {photo && <Pic src={photo.src} alt={alt} className={`hero-ph ${kb ? "hero-kb" : ""}${whole ? " hero-ph-whole" : ""}`} style={whole ? undefined : { objectPosition: photo.focus }}
         priority={priority} eager={!lazy && !priority} sizes={sizes ?? heroSizes(crop)} aria-hidden={alt ? undefined : true} />}
       {/* The owner's own photo for phones (site.banner.phone): shown under 700 px in place of the wide one. */}
       {photo?.phone && <Pic src={photo.phone} alt={alt} className="hero-ph hero-ph-m" style={{ objectPosition: "50% 50%" }} eager={!lazy} sizes="100vw" aria-hidden={alt ? undefined : true} />}
@@ -365,6 +368,13 @@ export const HERO_CSS = `
 .site .hero-ph-wrap[data-bright] .hero-ph{filter:saturate(.92)}
 .site .hero-ph-wrap .hero-ph-m{display:none}
 .site .hero-ph-wrap .hero-ph.hero-ph-m{scale:1!important;transform:none!important;filter:none!important;object-position:50% 50%!important}
+/* A printed poster (data-whole, photo.whole): the whole picture — no design's crop, zoom or focus point — and a soft, dimmed copy of
+   it filling the frame around it (owner, 21 Dec 2026: the poster's top line was cut off under the menu). On a phone the poster sits at
+   the top of the tall banner and the words under it (at the bottom when the words are set at the top). */
+.site .hero-ph-wrap[data-whole]{background:var(--hero-ink,#111)}
+.site .hero-ph-wrap .hero-ph-bd{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(28px) brightness(.5) saturate(1.2);transform:scale(1.18);pointer-events:none}
+.site .hero-ph-wrap[data-whole] .hero-ph.hero-ph-whole{object-fit:contain!important;object-position:50% 50%!important;animation:none!important;transform:none!important;scale:1!important;filter:none}
+@media (max-width:700px){.site .hero-ph-wrap[data-whole] .hero-ph.hero-ph-whole{object-position:50% 0!important}.site .adv-bn[data-place=top] .hero-ph-wrap[data-whole] .hero-ph.hero-ph-whole{object-position:50% 100%!important}.site .hero-ph-wrap[data-m] .hero-ph-bd{display:none}}
 @media (max-width:700px){.site .hero-ph-wrap[data-m] .hero-ph:not(.hero-ph-m){display:none}.site .hero-ph-wrap[data-m] .hero-ph-m{display:block}}
 .site .hero-ph-wrap[data-bright] .hero-scrim{--scrim-bot:color-mix(in srgb,var(--hero-ink) 90%,transparent)}
 /* The trade banners carry a pale fade along the top and the left third (made for the poster look). On a full-bleed cover the top 15% is cropped off by a

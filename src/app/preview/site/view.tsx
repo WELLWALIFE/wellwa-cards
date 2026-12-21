@@ -11,7 +11,7 @@ import { SITE_URL } from "@/lib/site-url";
 import type { Card } from "@/lib/types";
 import { isShubhoraSellerCard, sellerDrawsPremium, withoutFreeCard, withoutShubhoraLeaks } from "@/lib/shubhora-page";
 import { withQuality } from "@/lib/site-quality";
-import { activeAdvanced, advancedItemStubs, withAdvancedPages } from "@/lib/site-advanced";
+import { activeAdvanced, advancedItemStubs, livePages, withAdvancedPages } from "@/lib/site-advanced";
 import { photoSlotTarget, textSlotTarget } from "@/lib/slot-target";
 import { slotDef } from "@/lib/site-slots";
 
@@ -435,18 +435,28 @@ function PreviewInner() {
       });
       // Round 5: the website's pages in a strip at the foot of the window — a tap shows that page here (the editor follows).
       if (!document.getElementById("pv-pages") && card) {
-        const pages = card.pages.filter((p) => !p.hidden && (p.blocks?.length ?? 0) > 0);
+        const pages = card.pages.filter((p) => !p.hidden);
         if (pages.length > 1) {
           const cur = pageParam() ?? "";
           const strip = document.createElement("nav");
           strip.id = "pv-pages"; strip.setAttribute("data-ui", ""); strip.setAttribute("aria-label", "Pages");
           strip.style.cssText = "position:sticky;bottom:0;z-index:70;display:flex;gap:12px;overflow-x:auto;padding:14px 18px;background:rgba(18,20,74,.94);font:600 24px/1 system-ui,sans-serif";
+          // Only a page with something on it (and not hidden in the Header panel) is on the website and its menu (site-advanced.ts
+          // livePages). The others stay in the strip, marked, and a tap opens what fills them — the strip listed an empty page like any
+          // other, so the owner looked for it in the menu (owner, 21 Dec 2026, astroauragurukul.com: "Testimonials ka page add kiya tha, but
+          // it not show on header menu").
+          const live = new Set(livePages(card).map((p) => p.slug));
+          const off = new Set(card.site?.hidden ?? []);
           for (const p of pages) {
             const on = (cur || "home") === p.slug || (!cur && p === pages[0]);
             const b = document.createElement("button");
-            b.type = "button"; b.textContent = p.label || p.slug;
-            b.style.cssText = `flex:none;padding:12px 20px;border-radius:999px;border:0;cursor:pointer;${on ? "background:#fff;color:#12144a" : "background:rgba(255,255,255,.14);color:#fff"}`;
-            b.onclick = (e) => { e.preventDefault(); try { window.parent.postMessage({ type: "preview-page", key, slug: p === pages[0] ? "" : p.slug }, window.location.origin); } catch { /* ignore */ } };
+            const state = live.has(p.slug) ? "" : off.has(p.slug) ? "hidden" : "empty";
+            b.type = "button"; b.textContent = state ? `${p.label || p.slug} · ${state === "hidden" ? "hidden" : "empty"}` : p.label || p.slug;
+            if (state) b.title = state === "hidden"
+              ? "Hidden: not on the website or its menu. Tap to open Header & menu, where its eye shows it again / यह page छिपा है, website और menu में नहीं है। Header & menu में आँख वाला बटन इसे दोबारा दिखाता है"
+              : "Empty: not on the website or its menu until something is written on it. Tap to add it / यह page खाली है, इसलिए website और menu में नहीं है। कुछ लिखने के लिए दबाएँ";
+            b.style.cssText = `flex:none;padding:12px 20px;border-radius:999px;border:0;cursor:pointer;${state ? "background:transparent;color:rgba(255,255,255,.7);outline:2px dashed rgba(255,255,255,.45);outline-offset:-2px" : on ? "background:#fff;color:#12144a" : "background:rgba(255,255,255,.14);color:#fff"}`;
+            b.onclick = (e) => { e.preventDefault(); try { window.parent.postMessage({ type: "preview-page", key, slug: p === pages[0] ? "" : p.slug, ...(state ? { state } : {}) }, window.location.origin); } catch { /* ignore */ } };
             strip.appendChild(b);
           }
           document.body.appendChild(strip);

@@ -64,7 +64,10 @@ export type HeroModel = {
   /** `card.coverUrl` only — never hero.imageUrl, a product shot or the logo. `focus` is the card's one subject point;
    *  `bpFocus()` derives the crop per blueprint at render. `dark` = the bottom of the picture is dark (= !bright), so
    *  the standard scrim is enough and grain may sit on it. */
-  photo?: { src: string; focus: string; lqip?: string; bright: boolean; dark: boolean; /** The owner's separate photo for phones (site.banner.phone). */ phone?: string };
+  photo?: { src: string; focus: string; lqip?: string; bright: boolean; dark: boolean; /** The owner's separate photo for phones (site.banner.phone). */ phone?: string;
+    /** A printed poster / flyer (site.photoKinds, the photo check): drawn whole, never cropped, the rest of the banner filled with a
+     *  soft copy of it (owner, 21 Dec 2026, astroauragurukul.com: "banner bhi top menu ke niche daba hua hai" — the poster's top line was cut off). */
+    whole?: boolean };
   /** The Premium trade clip (card.site.hero.video !== false): `cover` and `poster` only, desktop only on cover. */
   clip?: { url: string; poster: string };
   logo?: string;
@@ -169,7 +172,7 @@ export function heroModel(card: Card, lang: Lang): HeroModel {
   // heavier scrim and the calmer colour apply to them without the owner's flag (16 Oct 2026: the cinematic cover opened on a washed-out grey band).
   const bright = !!hero?.bright || !!src?.startsWith("/api/stock/banners/");
   const photo: HeroModel["photo"] | undefined = src
-    ? { src, focus: bpFocus(hero?.focus || defaultFocus(src), bp), ...(hero?.lqip ? { lqip: hero.lqip } : {}), bright: bright, dark: !bright, ...(own?.phone ? { phone: own.phone } : {}) }
+    ? { src, focus: bpFocus(hero?.focus || defaultFocus(src), bp), ...(hero?.lqip ? { lqip: hero.lqip } : {}), bright: bright, dark: !bright, ...(own?.phone ? { phone: own.phone } : {}), ...(site?.photoKinds?.[src] === "poster" ? { whole: true } : {}) }
     : undefined;
   const logo = (site?.logoUrl ?? "").trim();
   const ownLogo = logo && !logo.startsWith("/api/monogram/") ? logo : undefined;

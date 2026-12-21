@@ -1213,6 +1213,8 @@ export default function WebsiteEditPage() {
     },
     // (with the Banner panel open, the panel and the window both go to that page's banner)
     page: (slug: string) => { const ok = !slug || (card?.pages ?? []).some((p) => p.slug === slug); if (!ok) return; if (open && tab === "hero" && canPages && card) openBanner(slug || homeSlugOf(card)); else setViewPage(slug); },
+    /** A page that is not on the website (the strip under the window marks it): empty = open it to write on it, hidden = the Header panel. */
+    offPage: (slug: string, state: "empty" | "hidden") => { const pg = card?.pages.find((p) => p.slug === slug); if (!pg) return; if (state === "empty") editMenuPage(pg.id); else openPart("header"); },
   };
   const pageActRef = useRef(pageAct);
   useEffect(() => { pageActRef.current = pageAct; });
@@ -1235,7 +1237,12 @@ export default function WebsiteEditPage() {
       if (d.type === "preview-photo" && typeof d.slot === "string") { slotPhotoRef.current(d.slot, d.page, d.blockId); return; }
       // Round 5: ➕ under a section → the editor's own "Add section"; a page in the window's strip → the editor shows that page too.
       if (d.type === "preview-add") { const a = d as { kind?: unknown; after?: unknown }; pageActRef.current.add(typeof a.kind === "string" && /^[a-z]{2,20}$/.test(a.kind) ? a.kind : undefined, typeof a.after === "string" ? a.after.slice(0, 80) : ""); return; }
-      if (d.type === "preview-page" && typeof (d as { slug?: unknown }).slug === "string") { pageActRef.current.page(String((d as { slug?: string }).slug)); return; }
+      if (d.type === "preview-page" && typeof (d as { slug?: unknown }).slug === "string") {
+        // a page the strip marks as not on the website: an empty one opens to be filled, a hidden one opens the Header panel (its eye)
+        const st = (d as { state?: unknown }).state;
+        if (st === "empty" || st === "hidden") { pageActRef.current.offPage(String((d as { slug?: string }).slug), st); return; }
+        pageActRef.current.page(String((d as { slug?: string }).slug)); return;
+      }
       if (d.type === "preview-ai" && typeof d.slot === "string") { slotAiOpenRef.current(d.slot, typeof d.text === "string" ? d.text.slice(0, 2000) : "", d.page, d.blockId); return; }
       if (d.type === "preview-act" && typeof d.id === "string" && (d.act === "up" || d.act === "down" || d.act === "hide" || d.act === "show" || d.act === "look+" || d.act === "look-")) barActRef.current(d.id, d.act);
     };

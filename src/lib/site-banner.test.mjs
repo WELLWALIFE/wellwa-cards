@@ -2,6 +2,7 @@
 // The home banner's stored settings (lib/site-banner.ts): what may be stored, the two buttons, and what each design can draw.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createJiti } from "jiti";
 const jiti = createJiti(import.meta.url, { alias: { "@": new URL("..", import.meta.url).pathname } });
 const { cleanBanner, bannerOf, bannerButtons, bannerCan, bannerAttrs, slideMs, bannerWarnings } = await jiti.import("./site-banner.ts");
@@ -230,4 +231,26 @@ test("opensWithPhotos: the first section with anything in it is a gallery", asyn
   assert.equal(opensWithPhotos([{ kind: "gallery", title: "", images: [] }, gal]), true);
   assert.equal(opensWithPhotos([{ kind: "about", title: "", body: "We make…" }, gal]), false);
   assert.equal(opensWithPhotos([]), false);
+});
+
+test("a printed poster in the banner is drawn whole, never cropped (owner, 21 Dec 2026: astroauragurukul.com top line under the menu)", async () => {
+  const { heroModel } = await jiti.import("./site-hero.ts");
+  const poster = "https://x.supabase.co/storage/v1/object/public/m/wide-1.jpg";
+  const base = { id: "c", username: "u", name: "Astroaura", pages: [{ id: "p", slug: "home", label: "Home", blocks: [] }], links: [], coverUrl: poster };
+  assert.equal(heroModel({ ...base, site: { enabled: true, photoKinds: { [poster]: "poster" } } }, "en").photo?.whole, true);
+  assert.equal(heroModel({ ...base, site: { enabled: true, photoKinds: { [poster]: "photo" } } }, "en").photo?.whole, undefined);
+  assert.equal(heroModel({ ...base, site: { enabled: true } }, "en").photo?.whole, undefined);
+  const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+  const smart = src("components/site-smart.tsx");
+  assert.match(smart, /const whole = !!photo\?\.whole && !clip;/, "HeroPhoto reads photo.whole");
+  assert.match(smart, /\.hero-ph-wrap\[data-whole\] \.hero-ph\.hero-ph-whole\{object-fit:contain!important/, "a whole poster is contained, not covered");
+  assert.match(src("components/site-adv/hero-slides.tsx"), /contentFor\(p\.c, s, p\.x\.card\.site\?\.photoKinds\)/, "each sliding banner knows which photos are posters");
+});
+
+test("the editor's page strip marks a page that is not on the website (owner, 21 Dec 2026: Testimonials page not in the menu)", () => {
+  const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+  const pv = src("app/preview/site/view.tsx");
+  assert.match(pv, /const live = new Set\(livePages\(card\)\.map\(\(p\) => p\.slug\)\);/, "the strip reads which pages are on the website");
+  assert.match(pv, /· \$\{state === "hidden" \? "hidden" : "empty"\}/, "an empty or hidden page says so in the strip");
+  assert.match(src("app/poster/website/edit/page.tsx"), /offPage: \(slug: string, state: "empty" \| "hidden"\)/, "a tap on it opens what fills it");
 });
