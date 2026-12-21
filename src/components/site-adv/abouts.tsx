@@ -100,7 +100,7 @@ function ownerOf(c: SiteContent, x: AdvCtx) {
 /** A photo that opens the lightbox: a real button, so the keyboard reaches it. */
 function Zoom({ src, list, at = 0, x, name, sizes, className = "", slot }: { src: string; list: string[]; at?: number; x: AdvCtx; name: string; sizes?: string; className?: string; slot?: string }) {
   return (
-    <button type="button" className={`abm-zoom ${className}`} onClick={() => x.zoom(list, at, name)} aria-label={x.ui("View photo larger", "फ़ोटो बड़ी करके देखें")}>
+    <button type="button" className={`abm-zoom ${className}`} data-poster={x.card.site?.photoKinds?.[src] === "poster" ? "" : undefined} onClick={() => x.zoom(list, at, name)} aria-label={x.ui("View photo larger", "फ़ोटो बड़ी करके देखें")}>
       <Photo src={src} alt="" sizes={sizes} slot={slot} />
     </button>
   );
@@ -412,6 +412,9 @@ export function AboutBannerColumns({ c, x, index }: VariantProps) {
 export const ABOUTS_CSS = `
 /* ---- shared ---- */
 .abm-zoom{position:absolute;inset:0;display:block;width:100%;height:100%;padding:0;border:0;background:none;cursor:zoom-in;overflow:hidden;border-radius:inherit}
+/* a printed poster is shown whole: a crop cut its words off at the sides (overnight review, 22 Dec 2026) */
+.abm-zoom[data-poster]{background:var(--accent-soft)}
+.abm-zoom[data-poster] .adv-photo{object-fit:contain;object-position:50% 50%}
 .abm-zoom .adv-photo{transition:transform 1.1s cubic-bezier(.2,.7,.2,1)}.abm-zoom:hover .adv-photo{transform:scale(1.04)}
 .abm-par{position:absolute;inset:0}
 .abm-chips{display:flex;flex-wrap:wrap;gap:var(--s2);margin:0;padding:0;list-style:none}

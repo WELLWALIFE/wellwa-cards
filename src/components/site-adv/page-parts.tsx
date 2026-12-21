@@ -51,7 +51,7 @@ export function enquireLabel(x: AdvCtxPlus, it: { ctaLabel?: string }, cat: stri
 
 /* ================= masthead ================= */
 
-export function Masthead({ x, chrome, kicker, title, lede: lede0, trail, image: image0, aside: aside0, asideIsBtn, name, slug, photoPage }: {
+export function Masthead({ x, chrome, kicker, title, lede: lede0, trail, image: image0, aside: aside0, asideIsBtn, name, slug, photoPage, poster }: {
   x: AdvCtxPlus; chrome: Chrome; kicker?: string; title: string; lede?: string; trail: { label: string; slug?: string }[]; image?: string; aside?: ReactNode;
   /** `aside` is this page's own button (the catalogue's "Enquire"): the owner's button for this page (head.btn) takes its place. */
   asideIsBtn?: boolean;
@@ -59,6 +59,8 @@ export function Masthead({ x, chrome, kicker, title, lede: lede0, trail, image: 
   slug?: string;
   /** The page is its photos (the Gallery, a page that opens with its gallery): its photo is its top on every design (site-banner.ts). */
   photoPage?: boolean;
+  /** The photo is a printed poster whatever the photo check says (a post of the Updates page is one by nature). */
+  poster?: boolean;
   /** The business's name: the type style's ribbon repeats it. */
   name: string;
 }) {
@@ -76,6 +78,12 @@ export function Masthead({ x, chrome, kicker, title, lede: lede0, trail, image: 
   const focus = head?.focus || (isBanner && /^\s*\d{1,3}%\s+\d{1,3}%\s*$/.test(hero?.focus ?? "") ? hero!.focus! : "");
   const crop = focus ? ({ "--focus": focus } as CSSProperties) : undefined;
   const ribbon = [name, kicker, title].filter(Boolean) as string[];
+  // A printed poster as the page's photo (site.photoKinds, or a post of the Updates page): its own words ran under the page's big
+  // title and neither could be read (overnight review, 22 Dec 2026, astroauragurukul.com: "Courses" over "Divine Arpana Batra").
+  // The poster is now shown whole beside the title, over a soft blurred copy of itself. On a phone it is shown whole above the
+  // title when the owner chose it for this page; otherwise only the soft copy stays behind the words.
+  const isPoster = !!image && (!!poster || x.card.site?.photoKinds?.[image] === "poster");
+  const whole = isPoster && kind === "ink";
   // The Banner panel's settings for this page (lib/site-banner.ts): where the words sit, their size, the height and one button.
   // Nothing set = no attribute and no button, so the page's top is drawn exactly as before.
   const own = head ? cleanPageHead(head) : null;
@@ -97,14 +105,15 @@ export function Masthead({ x, chrome, kicker, title, lede: lede0, trail, image: 
   ) : null;
   const aside = asideIsBtn && (btn || own?.btn?.kind === "none") ? undefined : aside0;
   return (
-    <section className={`mh ${kind === "ink" ? "hero-dark" : ""}`} data-kind={kind} {...(attrs ?? {})} aria-labelledby="mh-title">
+    <section className={`mh ${kind === "ink" ? "hero-dark" : ""}`} data-kind={kind} data-poster={whole ? "" : undefined} {...(attrs ?? {})} aria-labelledby="mh-title">
       {kind === "ink" && (
         <>
-          {image && <div className="mh-bg" aria-hidden="true" style={crop}><Photo src={image} eager sizes="100vw" slot="page.photo" /></div>}
+          {image && <div className="mh-bg" aria-hidden="true" style={whole ? undefined : crop}><Photo src={image} eager sizes="100vw" slot="page.photo" /></div>}
           <i className="mh-glow" aria-hidden="true" />
         </>
       )}
       <div className="adv-wrap adv-wide mh-in">
+        {whole && <div className="mh-whole" aria-hidden="true" data-own={head?.photo || photoPage ? "" : undefined}><Photo src={image} eager sizes="(min-width:900px) 40vw, 92vw" /></div>}
         <div className="mh-crumb"><Crumbs x={x} trail={trail} /></div>
         <div className="mh-grid">
           <div className="mh-words">
@@ -114,7 +123,7 @@ export function Masthead({ x, chrome, kicker, title, lede: lede0, trail, image: 
             {(btn || aside) && <div className="mh-aside">{btn}{aside}</div>}
           </div>
           {kind === "split" && image && (
-            <div className="mh-frame"><span className="mh-block" aria-hidden="true" /><div className="mh-pic" style={crop}><Photo src={image} eager sizes="(min-width:900px) 40vw, 90vw" slot="page.photo" /></div></div>
+            <div className="mh-frame"><span className="mh-block" aria-hidden="true" /><div className="mh-pic" style={isPoster ? undefined : crop} data-poster={isPoster ? "" : undefined}><Photo src={image} eager sizes="(min-width:900px) 40vw, 90vw" slot="page.photo" /></div></div>
           )}
         </div>
       </div>
@@ -371,6 +380,25 @@ export const PARTS_CSS = `${CRUMBS_CSS}${MENU_CSS}
 .mh-glow{position:absolute;inset:0;background:radial-gradient(60% 80% at 85% 10%,color-mix(in srgb,var(--accent) 38%,transparent),transparent 70%);pointer-events:none}
 @media (max-width:700px){.mh-bg{inset:0;opacity:.45;-webkit-mask-image:linear-gradient(0deg,transparent,#000 80%);mask-image:linear-gradient(0deg,transparent,#000 80%)}}
 .mh[data-kind=type] .mh-title{font-size:calc(clamp(3.1rem,12.5vw,10.5rem)*var(--mh-fs,1))}
+/* a printed poster as the page's photo: whole beside the title, a soft copy of it behind (22 Dec 2026) */
+.mh.mh[data-poster] .mh-bg{inset:0;opacity:.42;-webkit-mask-image:none;mask-image:none}
+.mh[data-poster] .mh-bg .adv-photo{filter:blur(24px) saturate(1.25);transform:scale(1.18);object-position:50% 50%}
+.mh-whole{display:none}
+.mh-whole .adv-photo{width:100%;height:100%;object-fit:contain;object-position:100% 50%;filter:drop-shadow(0 14px 32px rgba(0,0,0,.42))}
+.mh-pic[data-poster]{background:var(--hero-ink)}
+.mh-pic[data-poster] .adv-photo{object-fit:contain;object-position:50% 50%}
+@media (max-width:899px){.mh-whole[data-own]{display:block;margin-bottom:var(--s5)}.mh-whole[data-own] .adv-photo{height:auto;max-height:52svh;object-position:50% 50%}}
+@media (min-width:900px){
+.mh-whole{display:flex;align-items:center;justify-content:flex-end;position:absolute;inset:0 var(--gutter) 0 auto;width:42%;pointer-events:none}
+.mh[data-poster] .mh-words{max-width:54%}
+.mh[data-poster] .mh-title{font-size:calc(clamp(3rem,7.4vw,7rem)*var(--mh-fs,1))}
+.mh[data-poster][data-side=right] .mh-whole{inset:0 auto 0 var(--gutter);justify-content:flex-start}
+.mh[data-poster][data-side=right] .mh-whole .adv-photo{object-position:0 50%}
+.mh[data-poster][data-side=right] .mh-words{margin-left:auto}
+.mh[data-poster][data-side=center] .mh-whole{display:none}
+.mh[data-poster][data-side=center] .mh-words{max-width:none}
+.mh[data-poster]:not([data-h]) .mh-in{min-height:clamp(200px,20vw,280px);display:flex;flex-direction:column;justify-content:center}
+}
 /* The moving line closes the page's top: no empty band under it (owner, 21 Dec 2026: "beech me space sahi se set nahi hai"). */
 .mh.mh[data-kind=type]{padding-bottom:0}
 .mh-ribbon{overflow:hidden;margin-top:clamp(2rem,5vw,3.5rem);border-block:1px solid var(--line);padding-block:.4em;white-space:nowrap;user-select:none}

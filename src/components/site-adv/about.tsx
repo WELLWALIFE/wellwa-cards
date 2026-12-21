@@ -86,7 +86,7 @@ function storyKick(s: Story, x: AdvCtx): string {
 /** A photo that opens the lightbox: a real button, so the keyboard reaches it. `list`/`at` are the lightbox's pictures and place. */
 function Zoomable({ src, list, at = 0, x, name, sizes, className = "", slot }: { src: string; list: string[]; at?: number; x: AdvCtx; name: string; sizes?: string; className?: string; slot?: string }) {
   return (
-    <button type="button" className={`abx-zoom ${className}`} onClick={() => x.zoom(list, at, name)} aria-label={x.ui("View photo larger", "फ़ोटो बड़ी करके देखें")}>
+    <button type="button" className={`abx-zoom ${className}`} data-poster={x.card.site?.photoKinds?.[src] === "poster" ? "" : undefined} onClick={() => x.zoom(list, at, name)} aria-label={x.ui("View photo larger", "फ़ोटो बड़ी करके देखें")}>
       <Photo src={src} alt="" sizes={sizes} slot={slot} />
     </button>
   );
@@ -512,6 +512,9 @@ ${each(sel, " li>h3")}{padding-top:0}`;
 
 export const ABOUT_CSS = `
 .site[data-adv] .abx-zoom{position:absolute;inset:0;display:block;width:100%;height:100%;padding:0;border:0;background:var(--paper-2);cursor:zoom-in;overflow:hidden;border-radius:inherit;color:inherit}
+/* a printed poster is shown whole: a crop cut its words off at the sides (overnight review, 22 Dec 2026) */
+.site[data-adv] .abx-zoom[data-poster]{background:var(--accent-soft)}
+.site[data-adv] .abx-zoom[data-poster] .adv-photo{object-fit:contain;object-position:50% 50%}
 .abx-zoom .adv-photo{transition:transform .9s cubic-bezier(.2,.7,.2,1)}
 .abx-zoom:hover .adv-photo{transform:scale(1.035)}
 .site[data-adv] .abx-zoom:focus-visible{outline-offset:-4px}

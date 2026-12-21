@@ -378,6 +378,9 @@ export const HERO_CSS = `
 .site .hero-ph-wrap .hero-ph-bd{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(26px) brightness(.86) saturate(1.3);transform:scale(1.2);pointer-events:none}
 .site .hero-ph-wrap[data-whole] .hero-ph.hero-ph-whole{object-fit:contain!important;object-position:50% 50%!important;animation:none!important;transform:none!important;scale:1!important;filter:none}
 @media (max-width:700px){.site .hero-ph-wrap .hero-ph-bd{filter:blur(26px) brightness(.5) saturate(1.2)}.site .hero-ph-wrap[data-whole] .hero-ph.hero-ph-whole{object-position:50% 0!important}.site .adv-bn[data-place=top] .hero-ph-wrap[data-whole] .hero-ph.hero-ph-whole{object-position:50% 100%!important}.site .hero-ph-wrap[data-m] .hero-ph-bd{display:none}}
+/* A whole poster on a phone: it fills only the top strip, and a banner as tall as the screen left a long empty dark band between it and
+   the words (overnight review, 22 Dec 2026). The banner is now as tall as the poster plus its words; a height the owner set stays. */
+@media (max-width:700px){.site :is(.ahb,.ahsf):not(.adv-bn[data-h] *):has(.hero-ph-wrap[data-whole]:not([data-m])){min-height:0}.site :is(.ahb,.ahsf):not(.adv-bn[data-h] *):has(.hero-ph-wrap[data-whole]:not([data-m])) :is(.ahb-inner,.ahsf-inner){padding-top:calc(56.25vw + var(--s6,2rem))}.site .adv-bn[data-place=top]:not([data-h]) :is(.ahb,.ahsf):has(.hero-ph-wrap[data-whole]:not([data-m])) :is(.ahb-inner,.ahsf-inner){padding-top:var(--s7,3rem);padding-bottom:calc(56.25vw + var(--s6,2rem))}}
 @media (max-width:700px){.site .hero-ph-wrap[data-m] .hero-ph:not(.hero-ph-m){display:none}.site .hero-ph-wrap[data-m] .hero-ph-m{display:block}}
 .site .hero-ph-wrap[data-bright] .hero-scrim{--scrim-bot:color-mix(in srgb,var(--hero-ink) 90%,transparent)}
 /* The trade banners carry a pale fade along the top and the left third (made for the poster look). On a full-bleed cover the top 15% is cropped off by a

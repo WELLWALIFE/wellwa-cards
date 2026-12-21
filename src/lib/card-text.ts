@@ -243,7 +243,7 @@ export function plainAbout(card: TemplateCard, ctx: TextContext): string {
     const p2 = tidy(`${why.length ? `${why.join(", ")} — यही हमारी पहचान है। ` : ""}${steps.length ? `काम ऐसे होता है: ${steps.join(" → ")}। ` : ""}WhatsApp पर संदेश भेजें, हम जल्दी जवाब देते हैं${ctx.city ? ` — ${ctx.city} और आसपास के लिए` : ""}।`);
     return `${p1}\n\n${p2}`;
   }
-  const p1 = tidy(`${ctx.business} is a ${ctx.tradeLabel.toLowerCase()} ${where} ${since}.${services.length ? ` We offer ${services.join(", ").toLowerCase()}.` : ""} We give every customer our full time and tell the price before we start.`);
+  const p1 = tidy(`${ctx.business} is ${/^[aeiou]/i.test(ctx.tradeLabel.trim()) ? "an" : "a"} ${ctx.tradeLabel.toLowerCase()} ${where} ${since}.${services.length ? ` We offer ${services.join(", ").toLowerCase()}.` : ""} We give every customer our full time and tell the price before we start.`);
   const p2 = tidy(`${why.length ? `${why.join(", ")} — that is how we work. ` : ""}${steps.length ? `How it goes: ${steps.join(" → ")}. ` : ""}Message us on WhatsApp and we reply quickly${ctx.city ? ` — for ${ctx.city} and nearby` : ""}.`);
   return `${p1}\n\n${p2}`;
 }

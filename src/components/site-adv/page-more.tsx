@@ -14,7 +14,7 @@ import { Pic } from "@/components/pic";
 import { Btn, Head, Photo, Sec, Stars, type SiteContent } from "@/components/site-adv/shared";
 import type { AdvCtxPlus, AdvPageEntry, Chrome } from "@/components/site-adv/nav";
 import { AdvForm, Masthead, ShareBtn } from "@/components/site-adv/page-parts";
-import { shownValue } from "@/components/site-adv/close";
+import { prettyPhone, shownValue } from "@/components/site-adv/close";
 import { youtubeId } from "@/lib/youtube";
 import { pagePointsOnce } from "@/lib/site-points";
 import { rupeeCommas } from "@/lib/cart";
@@ -279,7 +279,7 @@ const dateOf = (iso: string, hi: boolean) => { const d = new Date(iso); return N
 export function UpdatesPage({ c, x, chrome, entry, updates }: Pick<Props, "c" | "x" | "chrome"> & { entry: AdvPageEntry; updates: SiteUpdate[] }) {
   return (
     <>
-      <Masthead slug={entry.slug} x={x} chrome={chrome} name={c.name} kicker={x.t(c.trade)} title={entry.label} image={updates[0]?.url}
+      <Masthead slug={entry.slug} x={x} chrome={chrome} name={c.name} kicker={x.t(c.trade)} title={entry.label} image={updates[0]?.url} poster
         lede={x.ui("What is new with us, as we post it.", "हमारे यहाँ क्या नया है।")} trail={[{ label: entry.label }]} />
       <section className="up" aria-label={entry.label}>
         <div className="adv-wrap adv-wide">
@@ -384,6 +384,24 @@ const POINTS_LOOK: Record<string, "rule" | "cards" | "chips"> = { strip: "rule",
 const POINTS_ORDER = ["rule", "cards", "chips"] as const;
 const pointsLook = (v: string | undefined, i: number) => POINTS_ORDER[(POINTS_ORDER.indexOf(POINTS_LOOK[v ?? ""] ?? "rule") + (i % 2)) % 3];
 
+/** The heading beside a form, with the two direct ways under it on a wide screen: the heading stood alone in an empty half of the
+ *  page (overnight review, 22 Dec 2026). A showcase site (no number) and a phone (the footer and the bar carry them) draw none. */
+function FormSide({ x, children }: { x: AdvCtxPlus; children: ReactNode }) {
+  const d = (v: string) => v.replace(/\D/g, "").slice(-10);
+  const same = !!x.wa && !!x.phone && d(x.wa.value) === d(x.phone.value);
+  return (
+    <div className="gb-form-side">
+      {children}
+      {(x.wa || x.phone) && (
+        <ul className="gb-form-ways" data-ui="">
+          {x.wa && <li><a href={x.waHref()} target="_blank" rel="noreferrer" onClick={() => x.track("form-whatsapp")}><i><Icon name="whatsapp" /></i><span><small>{same ? x.ui("WhatsApp or call", "WhatsApp या कॉल") : "WhatsApp"}</small><b>{prettyPhone(x.wa.value)}</b></span></a></li>}
+          {x.phone && !same && <li><a href={linkHref(x.phone.type, x.phone.value)} onClick={() => x.track("form-call")}><i><Icon name="phone" /></i><span><small>{x.ui("Call us", "कॉल करें")}</small><b>{prettyPhone(x.phone.value)}</b></span></a></li>}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function Block({ b, x, c, i, v }: { b: CardBlock; x: AdvCtxPlus; c: SiteContent; i: number; v?: string }): ReactNode {
   const tone = i % 2 ? "alt" : "paper";
   const title = (s?: string) => (s ?? "").trim() ? x.t(s!.trim()) : "";
@@ -418,7 +436,7 @@ export function Block({ b, x, c, i, v }: { b: CardBlock; x: AdvCtxPlus; c: SiteC
     case "faq": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head part={P} title={title(b.title)} /><div className="gb-faq">{b.items.filter((q) => q.q?.trim() && q.a?.trim()).map((q, k) => <details key={k}><summary data-slot={S(b.items.indexOf(q), "item")}>{x.t(q.q)}</summary><p data-slot={S(b.items.indexOf(q), "text")}>{x.t(q.a)}</p></details>)}</div></Sec>;
     case "offer": return <Sec k={`b${i}`} tone="ink" label={title(b.title)}><Head part={P} title={title(b.title) || x.ui("Offer", "ऑफ़र")} lede={x.t(b.text)} />{b.code && <p className="gb-code">{x.ui("Use code", "कोड")} <b data-slot={`${P}.1.item`}>{b.code}</b></p>}{x.wa && <Btn href={x.waHref(b.title || b.text)} external slot="contact.whatsapp"><Icon name="whatsapp" /> {x.ui("Get this offer", "यह ऑफ़र पाएँ")}</Btn>}</Sec>;
     case "table": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head part={P} title={title(b.title)} /><div className="gb-table"><table><thead><tr>{b.columns.map((col, k) => <th key={k} scope="col" data-slot={`${P}.0.${k + 1}.item`}>{x.t(col)}</th>)}</tr></thead><tbody>{b.rows.map((r, k) => <tr key={k}>{r.map((cell, j) => <td key={j} data-hl={b.highlight === j ? "" : undefined} data-slot={`${P}.${k + 1}.${j + 1}.item`}>{x.t(cell)}</td>)}</tr>)}</tbody></table></div>{b.note && <p className="adv-lede" data-slot={`${P}.text`}>{x.t(b.note)}</p>}</Sec>;
-    case "form": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><div className="gb-form"><Head part={P} title={title(b.title)} /><AdvForm x={x} title={b.title} fields={b.fields} button={b.button} note={b.note} /></div></Sec>;
+    case "form": return <Sec k={`b${i}`} tone={tone} wide label={title(b.title)}><div className="gb-form"><FormSide x={x}><Head part={P} title={title(b.title)} /></FormSide><AdvForm x={x} title={b.title} fields={b.fields} button={b.button} note={b.note} /></div></Sec>;
     case "appointment": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head part={P} title={title(b.title)} lede={x.t(b.note)} />{x.wa && <Btn href={x.waHref(x.hi ? `नमस्ते ${c.name}, मैं अपॉइंटमेंट लेना चाहता/चाहती हूँ। ` : `Hi ${c.name}, I'd like to book an appointment. `)} external slot="contact.whatsapp"><Icon name="calendar" /> {x.ui("Book on WhatsApp", "WhatsApp पर बुक करें")}</Btn>}</Sec>;
     // A row may carry its hours inside the day ("Mon–Sat 10am–8pm", time empty): a real row, as isEmptyBlock counts it — dropping it
     // drew the heading over an empty table (engine test bench, 30 Nov 2026: "Enquiry timings" on the Join page).
@@ -442,13 +460,18 @@ export function Block({ b, x, c, i, v }: { b: CardBlock; x: AdvCtxPlus; c: SiteC
       // A clip of our own library ("/api/stock/…mp4") or any web address of an .mp4 / .webm plays in the page's own player.
       if (!src && !/^(https?:\/\/|\/)[^\s]+\.(mp4|webm)(\?|$)/i.test(b.url ?? "")) return null;
       return (
-        <Sec k={`b${i}`} tone={tone} label={title(b.title)}>
-          <Head part={P} title={title(b.title)} />
+        <Sec k={`b${i}`} tone={tone} wide label={title(b.title)}>
+          {/* The heading beside the film on a wide screen: a film as wide as the page was taller than a laptop's screen (22 Dec 2026). */}
+          <div className="gb-vid" data-solo={title(b.title) || (b.caption ?? "").trim() ? undefined : ""}>
+          <div className="gb-vid-words">
+            <Head part={P} title={title(b.title)} />
+            {(b.caption ?? "").trim() && <p className="adv-body" data-slot={`${P}.text`}>{x.t(b.caption.trim())}</p>}
+          </div>
           <div style={{ position: "relative", aspectRatio: "16/9", borderRadius: "var(--r-card)", overflow: "hidden", background: "#000" }} data-slot={`${P}.video`}>
             {src ? <iframe src={src} title={title(b.title) || x.ui("Video", "वीडियो")} loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0 }} />
               : <video src={/#t=/.test(b.url ?? "") ? b.url : `${b.url}#t=0.5`} poster={videoPoster(b.url ?? "", b.posterUrl, c.photos[0])} controls playsInline preload="metadata" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />}
           </div>
-          {(b.caption ?? "").trim() && <p className="adv-body" style={{ marginTop: "var(--s3)" }} data-slot={`${P}.text`}>{x.t(b.caption.trim())}</p>}
+          </div>
         </Sec>
       );
     }
@@ -469,7 +492,7 @@ export function Block({ b, x, c, i, v }: { b: CardBlock; x: AdvCtxPlus; c: SiteC
       );
     }
     case "pdf": return (b.fileUrl ?? "").trim() ? <Sec k={`b${i}`} tone={tone} label={title(b.title)}><Head part={P} title={title(b.title)} lede={(b.hint ?? "").trim() ? x.t(b.hint!.trim()) : undefined} /><Btn href={b.fileUrl!} external slot={`${P}.action`}>{x.t((b.fileLabel ?? "").trim() || x.ui("Open the file", "फ़ाइल खोलें"))}</Btn></Sec> : null;
-    case "contact": return <Sec k={`b${i}`} tone={tone} label={title(b.title)}><div className="gb-form"><Head part={P} title={title(b.title) || x.ui("Send us a message", "हमें संदेश भेजें")} lede={(b.note ?? "").trim() ? x.t(b.note!.trim()) : undefined} /><AdvForm x={x} title={b.title || x.ui("Send us a message", "हमें संदेश भेजें")} /></div></Sec>;
+    case "contact": return <Sec k={`b${i}`} tone={tone} wide label={title(b.title)}><div className="gb-form"><FormSide x={x}><Head part={P} title={title(b.title) || x.ui("Send us a message", "हमें संदेश भेजें")} lede={(b.note ?? "").trim() ? x.t(b.note!.trim()) : undefined} /></FormSide><AdvForm x={x} title={b.title || x.ui("Send us a message", "हमें संदेश भेजें")} /></div></Sec>;
     default: return null;
   }
 }
@@ -673,6 +696,21 @@ export const MORE_CSS = `
 /* on a wide screen the form no longer sits in the left third with the rest of the row empty (review of the Contact page in twelve
    designs, 25 Nov 2026): the heading and its line on the left, the form as a card on the right */
 @media (min-width:900px){.gb-form{max-width:none;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(2rem,5vw,5rem);align-items:start}.gb-form>:last-child{padding:clamp(1.25rem,2.5vw,2rem);border:1px solid var(--line);border-radius:var(--r-card);background:var(--paper)}}
+.gb-form-ways{display:none}
+@media (min-width:900px){
+.gb-form-ways{display:grid;gap:var(--s3);margin:var(--s6) 0 0;padding:var(--s5) 0 0;list-style:none;border-top:1px solid var(--line);max-width:22rem}
+.gb-form-ways a{display:flex;align-items:center;gap:var(--s4);color:inherit;text-decoration:none}
+.gb-form-ways i{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-style:normal}
+.gb-form-ways i svg{width:20px;height:20px}
+.gb-form-ways span{display:grid;line-height:1.25}
+.gb-form-ways small{font-size:var(--t-meta,.8rem);color:var(--muted);letter-spacing:.04em}
+.gb-form-ways b{font-size:1.1rem;font-weight:600;font-variant-numeric:tabular-nums}
+.gb-form-ways a:hover b{color:var(--accent)}
+.gb-vid{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:clamp(2rem,5vw,5rem);align-items:center}
+.gb-vid .adv-head{margin-bottom:var(--s4)}
+.gb-vid[data-solo]{display:block;max-width:calc(72svh * 16 / 9);margin-inline:auto}
+}
+@media (max-width:899px){.gb-vid-words>.adv-body{margin-bottom:var(--s4)}}
 .gb-hours{max-width:34rem}.gb-addr{font-style:normal;margin-bottom:var(--s4);font-size:var(--t-sub)}
 .gb-show{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s5);margin:0;padding:0;list-style:none}
 @media (min-width:900px){.gb-show{grid-template-columns:repeat(3,1fr)}}

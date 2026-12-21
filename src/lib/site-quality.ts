@@ -94,8 +94,10 @@ const title = (b: CardBlock) => ("title" in b ? (b.title ?? "").trim() : "");
 export function bannerPhotos(card: Card): string[] {
   const hero = card.site?.hero;
   const gallery = (card.pages ?? []).flatMap((p) => p.blocks ?? []).flatMap((b) => (b.kind === "gallery" ? b.images.map((i) => i.url) : [])).slice(0, 4);
-  const list = [...(hero?.slides ?? []).map((s) => s.imageUrl), hero?.imageUrl, card.coverUrl, ...gallery];
-  return [...new Set(list.filter((u): u is string => !!u && /^https:\/\//.test(u)))].slice(0, 10);
+  // A page's own top photo too (22 Dec 2026): a poster there is shown whole beside the page's title (site-adv/page-parts.tsx Masthead).
+  const heads = (card.pages ?? []).map((p) => p.head?.photo);
+  const list = [...(hero?.slides ?? []).map((s) => s.imageUrl), hero?.imageUrl, card.coverUrl, ...heads, ...gallery];
+  return [...new Set(list.filter((u): u is string => !!u && /^https:\/\//.test(u)))].slice(0, 12);
 }
 
 /** A clean photo to stand in for a banner photo that is a poster: a known photograph first, else one not known to be a poster. */

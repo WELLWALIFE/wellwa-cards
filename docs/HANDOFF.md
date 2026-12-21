@@ -71,6 +71,27 @@ at 40 letters (jaidevrajwal.com: "Digital India Launching On July 1 in New"); no
   (lib/review-sync.ts `withAppReviews`, items carry `rid`; the owner's own and Google's lines stay; review-sync-server.ts).
   A review saved BEFORE this fix shows after it is saved once more (Edit → Save) or any other review is saved.
   DEPLOYED 22 Dec 2026 (owner: "haan, deploy karo"). Not yet seen on a real site: it needs a review saved from a logged-in account.
+- 22 Dec 2026, overnight review of every page of astroauragurukul.com (owner: "har page ka lookup dekhna … jo galtiyan hain sahi
+  karo … professional look", with leave to build and deploy without asking). Fixed in the software, for every site:
+  (1) an inner page whose top photo is a printed poster (site.photoKinds, or a post on the Updates page) shows the poster WHOLE beside
+  the title over a soft blurred copy of itself — the title no longer runs over the poster's own words (page-parts.tsx Masthead,
+  `data-poster`, `.mh-whole`); on a phone the whole poster is drawn above the title only when the owner chose it for that page.
+  A page's own top photo (CardPage.head.photo) is now in the photo check (site-quality.ts bannerPhotos), so it is marked the next
+  time the editor is opened — until then such a page looks as before (Astroaura: Courses and About Trainer).
+  (2) About photos that are posters are drawn whole (about.tsx / abouts.tsx `data-poster`).
+  (3) the home list of services: a row with no photo shows the item's first letter on a soft tile (not an empty hole), and the count
+  uses the trade's word ("4 courses", not "4 services") (catalog.tsx PriceListInner).
+  (4) a video section: heading left, film right on a wide screen (it was 675px tall on a laptop) (page-more.tsx `.gb-vid`).
+  (5) a form section is as wide as its neighbours, and the WhatsApp / call number sits under its heading on a wide screen
+  (page-more.tsx FormSide, `.gb-form-ways`).
+  (6) a whole poster banner on a phone: the banner is as tall as the poster plus its words (no long dark empty band); a height the
+  owner set stays (site-smart.tsx).
+  (7) the story template writes "an online …" (card-text.ts).
+  Checked locally at 1280×665 and 375×812 (Contact, Updates, Home); tsc, eslint clean; 55 tests pass.
+  NOT changed (the customer's own words, for the owner to fix in the editor): "Classes at Video/Live", "Classes are held at online",
+  "Ask which batch timing at our suits you", "is a Online coaching centre .", the About ticks "Home service / Tohana & nearby /
+  Fair prices / Expert team", the empty Testimonials page, and a page named "shubhora" inside the customer's card.
+  Editor: not opened (the owner's tab holds an unsaved draft and a second editor tab shares its preview storage).
 
 ## 20 Dec 2026 (later) — poster caption / versions, photoshoot outfits, full editor test — all DEPLOYED and pushed
 - **Poster card** (6b82e6a5, 4bc6a795): "Caption और hashtags" box (read / edit / AI rewrite / copy / save on posters.caption —

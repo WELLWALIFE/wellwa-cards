@@ -10,6 +10,7 @@
 // All seven draw the same `c.offerings` (photo, name, line, price, MRP, badge, own page) and give every item its own
 // WhatsApp enquiry (a call link when the card has no WhatsApp). No offerings -> nothing is drawn (the renderer hides the
 // section). An item without a photo is drawn without one - never a grey placeholder.
+import { catalogLabel, recipeFor } from "@/lib/site-recipes";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Check, Search, Share2 } from "lucide-react";
 import { Icon } from "@/components/site-icons";
@@ -180,9 +181,15 @@ function PriceListInner({ c, x, o, index }: { c: SiteContent; x: AdvCtx; o: Off;
   // One thumbnail column for the whole list as soon as any item has a photo (rows without one keep an empty slot, so the names line up).
   const thumbs = o.items.some((it) => it.images[0]);
   const part = o.total > o.items.length;
+  // The count uses the trade's own word ("4 courses", "6 treatments"), as the list page does: "4 services" under the heading
+  // "Courses" read as two different things (overnight review, 22 Dec 2026). "8 menu" is not English, so those stay "items".
+  const label = catalogLabel(recipeFor(x.card.seo?.categoryKey ?? "").catalog, x.hi ? "hi" : "en").trim();
+  const noun = o.kind === "products" || /^(menu|catalogue|catalog|collection|मेन्यू|कलेक्शन|कैटलॉग)$/i.test(label) || !label
+    ? (o.kind === "products" ? x.ui("items", "आइटम") : x.ui("services", "सेवाएँ"))
+    : (x.hi ? label : label.toLowerCase());
   const count = x.hi
-    ? (part ? `${o.total} में से ${o.items.length} यहाँ` : `${o.total} ${o.kind === "products" ? "आइटम" : "सेवाएँ"}`)
-    : (part ? `${o.items.length} of ${o.total} shown` : `${o.total} ${o.kind === "products" ? "items" : "services"}`);
+    ? (part ? `${o.total} में से ${o.items.length} यहाँ` : `${o.total} ${noun}`)
+    : (part ? `${o.items.length} of ${o.total} shown` : `${o.total} ${noun}`);
   // A search box from eight items (the old rate-list's), only when the whole list is here: a search over part of it would say
   // "nothing matches" for an item the shop has.
   const search = !part && o.items.length >= 8;
@@ -209,7 +216,7 @@ function PriceListInner({ c, x, o, index }: { c: SiteContent; x: AdvCtx; o: Off;
             <li key={i} className="cpl-row" data-thumbs={thumbs ? "" : undefined}>
               {thumbs && (it.images[0]
                 ? <Cover it={it} x={x} n={i} className="cpl-thumb" eager={i < 4} sizes="72px" badge={false} />
-                : <span className="cpl-thumb cpl-gap" aria-hidden="true" />)}
+                : <span className="cpl-thumb cpl-gap" aria-hidden="true">{Array.from(x.t(it.name).trim())[0] ?? ""}</span>)}
               <div className="cpl-main">
                 <h3 className="cz-name cpl-name" data-slot={sl(it, "name")}>{x.t(it.name)}{it.badge && <span className="cz-badge" data-slot={sl(it, "badge")}>{x.t(it.badge)}</span>}</h3>
                 {it.desc && <p className="cz-desc cpl-desc" data-slot={sl(it, "line")}>{x.t(it.desc)}</p>}
@@ -998,7 +1005,8 @@ export const CATALOG_CSS = `
 .cpl-row[data-thumbs]{grid-template-columns:56px minmax(0,1fr) auto}
 .cpl-row:hover,.cpl-row:focus-within{background:color-mix(in srgb,var(--accent) 6%,transparent)}
 .cpl-thumb{width:56px;height:56px;border-radius:var(--r-img);flex:none}
-.cpl-gap{display:block;background:none}
+/* a row with no photo of its own: the item's first letter on a soft tile, not an empty hole beside the rows that have one (22 Dec 2026) */
+.cpl-gap{display:grid;place-items:center;background:var(--accent-soft);color:var(--accent);font-family:var(--font-display);font-weight:600;font-size:1.35rem;line-height:1;text-transform:uppercase}
 .cpl-main{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}
 .cpl-name{display:flex;flex-wrap:wrap;align-items:center;gap:.2em .6em;font-size:clamp(1.05rem,1.8vw,1.25rem)}
 .cpl-name .cz-badge{font-size:11px}
