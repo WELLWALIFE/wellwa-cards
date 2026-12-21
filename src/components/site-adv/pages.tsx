@@ -21,6 +21,7 @@ import { AboutPage, ContactPage, GalleryPage, GenericPage, MORE_CSS, UpdatesPage
 import { Masthead, PARTS_CSS, ShareBtn } from "@/components/site-adv/page-parts";
 import { FlowSections, type SlotWith } from "@/components/site-adv/flow";
 import { firstSentence } from "@/lib/first-sentence";
+import { opensWithPhotos } from "@/lib/site-banner";
 
 export type AdvRoute =
   | { kind: "home" }
@@ -84,7 +85,7 @@ function PageBody({ route, c, spec, x, chrome, slot, has, items, updates, slotWi
     const pagePhoto = page.blocks.flatMap((b) => b.kind === "gallery" ? b.images.map((q) => q.url ?? "") : b.kind === "image" || b.kind === "carousel" ? b.images.map((q) => q.url) : b.kind === "about" ? [b.imageUrl ?? ""] : []).find(Boolean);
     return (
       <>
-        <Masthead slug={entry.slug} x={x} chrome={chrome} name={c.name} kicker={x.t(c.trade)} title={x.t(entry.label)} image={pagePhoto || c.hm.photo?.src || c.photos[0]}
+        <Masthead slug={entry.slug} x={x} chrome={chrome} name={c.name} kicker={x.t(c.trade)} title={x.t(entry.label)} image={pagePhoto || c.hm.photo?.src || c.photos[0]} photoPage={opensWithPhotos(page.blocks)}
           lede={firstAbout && firstAbout.kind === "about" ? x.t(firstSentence(firstAbout.body)) : undefined} trail={[{ label: x.t(entry.label) }]} />
         <FlowSections card={x.card} page={page} c={c} spec={spec} x={x} chrome={chrome} lang={lang} hasContact={hasContact} slotWith={slotWith} items={items} home={false} start={1} afterBlock={afterBlock} />
         <div className="gb-share adv-wrap adv-wide"><ShareBtn x={x} title={`${x.t(entry.label)} — ${c.name}`} /></div>

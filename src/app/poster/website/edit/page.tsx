@@ -49,7 +49,7 @@ import { photoSlotTarget, textSlotTarget } from "@/lib/slot-target";
 import { HeaderPanel } from "@/components/poster/header-panel";
 import { BannerPageBar, BannerPanel, PageBannerPanel } from "@/components/poster/banner-panel";
 import { CatalogPanel } from "@/components/poster/catalog-panel";
-import { bannerCan, headKindDrawn, headLookDiffers, mapLinkOf, spreadHeadLook, type BannerCan } from "@/lib/site-banner";
+import { bannerCan, headKindDrawn, headLookDiffers, mapLinkOf, opensWithPhotos, spreadHeadLook, type BannerCan } from "@/lib/site-banner";
 import { heroModel } from "@/lib/site-hero";
 import { NEW_PAGE_LINE, cleanNewPage, menuDraft, menuOps, ownPage, withNewPage, withPageOps, type NewPageKind, type PageOps } from "@/lib/site-header";
 import { chromeOf } from "@/components/site-adv/nav";
@@ -2272,11 +2272,12 @@ export default function WebsiteEditPage() {
         const mast = chromeOf(adv as unknown as Parameters<typeof chromeOf>[0]).mast;
         // The same rule the website draws by (lib/site-banner.ts headKindDrawn); "has a picture" = one of its own, or any the page could take.
         const hasPic = !hd.noPhoto && (!!hd.photo || picks.length > 0 || !!site.hero?.imageUrl || !!site.bannerUrl || !!card.coverUrl || s.images.length > 0);
-        const autoKind = headKindDrawn({ ...hd, kind: undefined }, mast, hasPic);
+        const photoPage = opensWithPhotos(pg.blocks);
+        const autoKind = headKindDrawn({ ...hd, kind: undefined }, mast, hasPic, photoPage);
         const homeSl = homeSlugOf(card);
         return (
           // eslint-disable-next-line react-hooks/refs -- the changes and uploads run on the tap, never while drawing
-          <PageBannerPanel key={curSlug} hi={hi} label={pg.label} head={pg.head} onHead={(patch) => setHead(curSlug, patch)} autoKind={autoKind} drawn={headKindDrawn(hd, mast, hasPic)}
+          <PageBannerPanel key={curSlug} hi={hi} label={pg.label} head={pg.head} onHead={(patch) => setHead(curSlug, patch)} autoKind={autoKind} drawn={headKindDrawn(hd, mast, hasPic, photoPage)}
             pages={menuPagesOf(card).filter((x) => !x.state && x.id !== pg.id).map((x) => ({ id: x.id, label: x.label }))}
             hasWa={card.links.some((l) => l.type === "whatsapp" && !!l.value)} hasPhone={card.links.some((l) => l.type === "phone" && !!l.value)} hasMap={!!mapLinkOf(card)} onNumbers={() => openPart("you")}
             others={visiblePages.filter((p) => p.slug !== curSlug && p.slug !== homeSl).length} differs={headLookDiffers([...visiblePages, pg], curSlug, homeSl)} onAll={lookOnAll}

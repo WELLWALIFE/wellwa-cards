@@ -31,6 +31,13 @@ at 40 letters (jaidevrajwal.com: "Digital India Launching On July 1 in New"); no
   (Rewari, Haryana, 20 Dec 2026 + a YouTube video) → card, chips, video plays on the site → test album and video removed again.
 - Left for the owners: old album names cut at 40 stay cut (only the owner can write the rest); place / state / date are empty until
   each owner fills them in Gallery.
+- Later the same day (owner: "galary me banner nahi show ho raha … beech me space … text half screen me … footer bhi dekh lo"):
+  a photo page (the Gallery, a page that opens with its gallery: `opensWithPhotos`) shows its photo at the top on the letters-only
+  designs (`headKindDrawn(..., photoPage)`, the editor's Banner panel uses the same rule); no empty band under the moving line
+  (`.mh.mh[data-kind=type]`); a heading over 44 letters reads across the page a size down (`.adv-head.is-long`); Share sits under
+  the last section. Footer: a logo that is a mark gets the name beside it (`.ft-id[data-mark]`), 3 or fewer social links show
+  their names, "Powered by" in plain words, page links in balanced columns, the app band lines up with the footer.
+  Rajwal's own page still has a generic story section under the gallery (his data, view-only: not touched).
 
 ## 20 Dec 2026 (later) — poster caption / versions, photoshoot outfits, full editor test — all DEPLOYED and pushed
 - **Poster card** (6b82e6a5, 4bc6a795): "Caption और hashtags" box (read / edit / AI rewrite / copy / save on posters.caption —

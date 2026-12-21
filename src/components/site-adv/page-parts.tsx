@@ -51,12 +51,14 @@ export function enquireLabel(x: AdvCtxPlus, it: { ctaLabel?: string }, cat: stri
 
 /* ================= masthead ================= */
 
-export function Masthead({ x, chrome, kicker, title, lede: lede0, trail, image: image0, aside: aside0, asideIsBtn, name, slug }: {
+export function Masthead({ x, chrome, kicker, title, lede: lede0, trail, image: image0, aside: aside0, asideIsBtn, name, slug, photoPage }: {
   x: AdvCtxPlus; chrome: Chrome; kicker?: string; title: string; lede?: string; trail: { label: string; slug?: string }[]; image?: string; aside?: ReactNode;
   /** `aside` is this page's own button (the catalogue's "Enquire"): the owner's button for this page (head.btn) takes its place. */
   asideIsBtn?: boolean;
   /** The page this is the top of: its own photo, line and shape (CardPage.head) win over what the page and the design give. */
   slug?: string;
+  /** The page is its photos (the Gallery, a page that opens with its gallery): its photo is its top on every design (site-banner.ts). */
+  photoPage?: boolean;
   /** The business's name: the type style's ribbon repeats it. */
   name: string;
 }) {
@@ -65,7 +67,7 @@ export function Masthead({ x, chrome, kicker, title, lede: lede0, trail, image: 
   const image = head?.noPhoto ? undefined : head?.photo || image0;
   const lede = head?.line?.trim() ? x.t(head.line.trim()) : lede0;
   // The owner's own photo is always seen: a design whose page tops are letters only gives way to the photo band for that page.
-  const kind = headKindDrawn(head, chrome.mast, !!image);
+  const kind = headKindDrawn(head, chrome.mast, !!image, photoPage);
   // The crop (owner, 25 Nov 2026: "full banner me sahi lagti hai, par chhote me?"): the small photo card is a square cut out of what is
   // usually a wide banner, and it was cut from the middle whatever the picture — the people at one side were lost. It now keeps the
   // owner's chosen part in view; for the home banner, the subject point read from that photo when it was made (site.hero.focus).
@@ -369,6 +371,8 @@ export const PARTS_CSS = `${CRUMBS_CSS}${MENU_CSS}
 .mh-glow{position:absolute;inset:0;background:radial-gradient(60% 80% at 85% 10%,color-mix(in srgb,var(--accent) 38%,transparent),transparent 70%);pointer-events:none}
 @media (max-width:700px){.mh-bg{inset:0;opacity:.45;-webkit-mask-image:linear-gradient(0deg,transparent,#000 80%);mask-image:linear-gradient(0deg,transparent,#000 80%)}}
 .mh[data-kind=type] .mh-title{font-size:calc(clamp(3.1rem,12.5vw,10.5rem)*var(--mh-fs,1))}
+/* The moving line closes the page's top: no empty band under it (owner, 21 Dec 2026: "beech me space sahi se set nahi hai"). */
+.mh.mh[data-kind=type]{padding-bottom:0}
 .mh-ribbon{overflow:hidden;margin-top:clamp(2rem,5vw,3.5rem);border-block:1px solid var(--line);padding-block:.4em;white-space:nowrap;user-select:none}
 .mh-ribbon>div{display:inline-flex;animation:mh-run 55s linear infinite;will-change:transform}
 .mh-ribbon span{display:inline-flex;align-items:center}

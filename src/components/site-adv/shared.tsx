@@ -124,7 +124,9 @@ export function Head({ eyebrow: eyebrow0, title: title0, lede: lede0, className 
   const heads = useContext(HeadsCtx) as Record<string, { kicker?: string; title?: string; line?: string }> | null, home = useContext(HeadsHomeCtx);
   const own = home ? heads?.[part ?? ""] : undefined;
   const eyebrow = own?.kicker || eyebrow0, title = own?.title || title0, lede = own?.line || lede0;
-  return <div className={`adv-head ${align === "center" ? "is-center" : ""} ${split && lede ? "is-split" : ""} ${className}`}><Eyebrow slot={part && `${part}.kicker`}>{eyebrow}</Eyebrow><H2 className={eyebrow ? "mt-3" : ""} slot={part && `${part}.title`}>{title}</H2><Lede slot={part && `${part}.lede`}>{lede}</Lede></div>;
+  // A long heading (a program's full name, 77 letters on jaidevrajwal.com) reads across the page a size down (ADV_BASE_CSS .is-long).
+  const long = typeof title === "string" && Array.from(title.trim()).length > 44;
+  return <div className={`adv-head ${align === "center" ? "is-center" : ""} ${split && lede ? "is-split" : ""} ${long ? "is-long" : ""} ${className}`}><Eyebrow slot={part && `${part}.kicker`}>{eyebrow}</Eyebrow><H2 className={eyebrow ? "mt-3" : ""} slot={part && `${part}.title`}>{title}</H2><Lede slot={part && `${part}.lede`}>{lede}</Lede></div>;
 }
 
 /** The three control shapes of the shared design system (filled, ghost, plain link); the corners follow the spec's shape. */
@@ -199,6 +201,9 @@ export const ADV_BASE_CSS = `
 .site:is(:lang(ta),:lang(ml)) .adv-h2,.site:is(:lang(ta),:lang(ml)) .adv-display{line-height:1.34}
 .adv-lede{margin:var(--s4) 0 0;font-size:var(--t-sub);line-height:1.5;color:var(--muted);max-width:54ch;text-wrap:pretty}
 .adv-head{max-width:46rem}
+/* Owner, 21 Dec 2026: "text sahi se nahi likha, half screen me hi hai" — a long heading was five lines of display letters in half the page. */
+.adv-head.is-long{max-width:66rem}
+.adv-head.is-long .adv-h2{font-size:min(var(--adv-h2),clamp(1.55rem,3vw,2.6rem))}
 .adv-body{font-size:var(--t-body);line-height:var(--body-lh);color:var(--muted)}
 .adv-body p{margin:0 0 1em}
 /* StoryMore: a long story beside a photo, folded to about seven lines so the words and the photo end together */

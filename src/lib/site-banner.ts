@@ -6,7 +6,8 @@
  *  2. Every reader (website, preview, editor panel) goes through `bannerOf` / `bannerButtons` / `bannerCan` here.
  *  3. Each rule has a test (site-banner.test.mjs).
  *  4. A setting a design cannot draw is not offered for it (`bannerCan`), so the panel never shows a control that does nothing. */
-import type { Card } from "./types";
+import type { Card, CardBlock } from "./types";
+import { isEmptyBlock } from "./site-home";
 
 export const BANNER_SIDES = ["left", "center", "right"] as const;
 export const BANNER_PLACES = ["top", "middle", "bottom"] as const;
@@ -250,9 +251,18 @@ export function cleanPageHead(raw: unknown): PageHead | null {
 
 /** The shape a page's top is drawn in — one rule for the website (Masthead) and the editor panel. `mast` = the design's own shape.
  *  The owner's own photo is always seen (a letters-only design gives way to the photo band); a photo card with no picture is letters. */
-export function headKindDrawn(h: PageHead | null | undefined, mast: HeadKind, hasImage: boolean): HeadKind {
-  const want = h?.kind ?? (h?.photo && !h.noPhoto && (mast === "type" || mast === "poster") ? "ink" : mast);
+export function headKindDrawn(h: PageHead | null | undefined, mast: HeadKind, hasImage: boolean, photoPage = false): HeadKind {
+  // A page that is its photos (photoPage — the Gallery, a page that opens with its gallery) shows one at its top the same way
+  // (owner, 21 Dec 2026: "galary me banner nahi show ho raha" — a letters-only design left the Gallery's top without a picture).
+  const photo = (!!h?.photo || (photoPage && hasImage)) && !h?.noPhoto;
+  const want = h?.kind ?? (photo && (mast === "type" || mast === "poster") ? "ink" : mast);
   return want === "split" && !hasImage ? "type" : want;
+}
+
+/** The page is its photos: its first section with anything in it is a gallery (lib/site-advanced.ts pageRole gives the role
+ *  "gallery" only to a page of photos alone; a gallery followed by a story is still a photo page at its top). */
+export function opensWithPhotos(blocks: CardBlock[]): boolean {
+  return blocks.find((b) => !isEmptyBlock(b))?.kind === "gallery";
 }
 
 /** The attributes on a page's top (lib → CSS). Nothing set = no attribute, so no rule can match. */

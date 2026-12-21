@@ -181,6 +181,14 @@ test("page head: the shape drawn — the owner's pick, his photo over a letters-
   assert.equal(headKindDrawn({ kind: "split" }, "ink", false), "type");
   assert.equal(headKindDrawn({}, "split", true), "split");
   assert.equal(headKindDrawn({ kind: "poster" }, "split", true), "poster");
+  // A photo page (the Gallery, a page that opens with its gallery) shows its photo on a letters-only design; the owner's "no photo" and own shape win.
+  assert.equal(headKindDrawn(undefined, "type", true, true), "ink");
+  assert.equal(headKindDrawn(undefined, "poster", true, true), "ink");
+  assert.equal(headKindDrawn(undefined, "type", false, true), "type");
+  assert.equal(headKindDrawn({ noPhoto: true }, "type", false, true), "type");
+  assert.equal(headKindDrawn({ kind: "type" }, "type", true, true), "type");
+  assert.equal(headKindDrawn(undefined, "split", true, true), "split");
+  assert.equal(headKindDrawn(undefined, "type", true), "type");
 });
 
 test("page head: the button is drawn only when the card can back it, and never opens its own page", () => {
@@ -213,4 +221,13 @@ test("use this look on all pages: the look is copied, words / photo / button sta
   const back = spreadHeadLook(out, "contact2", "home");
   assert.equal("head" in back[3], false);
   assert.deepEqual(back[2].head, { line: "Shop", btn: { kind: "whatsapp" } });
+});
+
+test("opensWithPhotos: the first section with anything in it is a gallery", async () => {
+  const { opensWithPhotos } = await jiti.import("./site-banner.ts");
+  const gal = { kind: "gallery", title: "", images: [{ url: "/a.jpg", color: "", label: "" }] };
+  assert.equal(opensWithPhotos([gal, { kind: "story", title: "x", items: [{ title: "y" }] }]), true);
+  assert.equal(opensWithPhotos([{ kind: "gallery", title: "", images: [] }, gal]), true);
+  assert.equal(opensWithPhotos([{ kind: "about", title: "", body: "We make…" }, gal]), false);
+  assert.equal(opensWithPhotos([]), false);
 });

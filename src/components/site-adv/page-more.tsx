@@ -154,7 +154,7 @@ export function GalleryPage({ c, spec, x, chrome, slot, has, entry }: Props & { 
   let i = 1;
   return (
     <>
-      <Masthead slug={entry.slug} x={x} chrome={chrome} name={c.name} kicker={x.t(c.trade)} title={x.t(entry.label)} image={(shots.length > 1 ? shots[shots.length - 1] : shots[0])?.url}
+      <Masthead slug={entry.slug} x={x} chrome={chrome} name={c.name} kicker={x.t(c.trade)} title={x.t(entry.label)} image={(shots.length > 1 ? shots[shots.length - 1] : shots[0])?.url} photoPage
         lede={x.hi ? `${shots.length} फ़ोटो` : `${shots.length} photographs`} trail={[{ label: x.t(entry.label) }]} />
       <section className="gl" aria-label={x.t(entry.label)}>
         <div className="adv-wrap adv-wide">
@@ -675,5 +675,6 @@ export const MORE_CSS = `
 @media (min-width:900px){.gb-show{grid-template-columns:repeat(3,1fr)}}
 .gb-show li div{position:relative;aspect-ratio:4/3;border-radius:var(--r-card);overflow:hidden;margin-bottom:var(--s3);background:var(--accent-soft)}
 .gb-show b{display:block;font-family:var(--font-display);font-weight:var(--display-w);font-size:1.2rem}.gb-show span{color:var(--muted);font-size:var(--t-meta)}
-.gb-share{padding-bottom:var(--s7)}
+/* The page's Share button sits under its last section, not in a band of its own (owner, 21 Dec 2026: the gaps round it). */
+.gb-share{position:relative;margin-top:calc(var(--section-pad) * -.55);padding-bottom:var(--s5)}
 `;

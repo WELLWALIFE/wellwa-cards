@@ -369,7 +369,7 @@ export function FooterColumns({ c, x }: VariantProps) {
         <div className="adv-wrap adv-wide aft-legal">
           <span data-ui="">© {new Date().getFullYear()} {x.t(c.name)}. {x.hi ? "सर्वाधिकार सुरक्षित।" : "All rights reserved."}</span>
           <SiteLegalLinks card={x.card} href={x.hrefFor} ui={x.ui} />
-          <span className="mono" data-ui="">{x.brand ? (x.brand.hideBranding ? "" : `Powered by ${x.brand.name}`) : "Powered by Shubhora"}</span>
+          {!x.brand?.hideBranding && <span className="ft-pow" data-ui="">Powered by <b>{x.brand ? x.brand.name : "Shubhora"}</b></span>}
         </div>
       </div>
     </footer>

@@ -822,9 +822,20 @@ function footerModel(c: SiteContent, x: AdvCtx, spec: VariantProps["spec"]): Foo
 
 function FtLogo({ c, x }: { c: SiteContent; x: AdvCtx }) {
   // No logo: the name set in the display face, with the trade as a light line (the shared Wordmark's second line was lost on the ink field).
-  return c.hm.logo
-    ? <Pic src={c.hm.logo} alt={x.t(c.name)} className="ft-logo" w={180} slot="header.logo" />
-    : <p className="ft-name" data-slot="header.name"><b>{x.t(c.name)}</b>{c.trade && <small>{x.t(c.trade)}</small>}</p>;
+  if (!c.hm.logo) return <p className="ft-name" data-slot="header.name"><b>{x.t(c.name)}</b>{c.trade && <small>{x.t(c.trade)}</small>}</p>;
+  // A logo that is a mark (a square, no words in it) stood alone in a small white circle with no name (owner, 21 Dec 2026: "footer
+  // sahi nahi lag raha"): it carries the business's name beside it. A wide logo (a wordmark: the name is in it) stays alone. The
+  // shape is read from the picture itself once it is in (a DOM flag, not React state: nothing re-draws, the server's paint stays).
+  const mark = (el: HTMLElement | null, img?: HTMLImageElement | null) => {
+    const i = img ?? el?.querySelector("img");
+    if (el && i && i.complete && i.naturalWidth > 0) el.toggleAttribute("data-mark", i.naturalWidth / i.naturalHeight < 1.7);
+  };
+  return (
+    <span className="ft-id" ref={(el) => mark(el)} onLoadCapture={(e) => mark(e.currentTarget, e.target as HTMLImageElement)}>
+      <Pic src={c.hm.logo} alt={x.t(c.name)} className="ft-logo" w={180} slot="header.logo" />
+      <b className="ft-id-name" aria-hidden="true">{x.t(c.name)}</b>
+    </span>
+  );
 }
 /** One footer link: a real page opens through the shell (curtain, scroll to top), a section anchor scrolls. */
 function quickClick(q: QuickLink, x: AdvCtx) {
@@ -862,10 +873,13 @@ function FtContact({ m, x, className = "" }: { m: FooterModel; x: AdvCtx; classN
 const contactSlot = (i: Item, x: AdvCtx) => i.type === "whatsapp" || i.type === "phone" || i.type === "email" ? `contact.${i.type}` : `contact.${x.card.links.findIndex((l) => l.id === i.id) + 1}.link`;
 function FtSocial({ m, x }: { m: FooterModel; x: AdvCtx }) {
   if (!m.social.length) return null;
+  // Three or fewer: each with its name beside the icon (owner, 21 Dec 2026: a globe and a camera with no word did not say Website
+  // and YouTube). More than three stay a row of icons, which a phone keeps on one line.
+  const named = m.social.length <= 3;
   return (
-    <ul className="ft-soc" aria-label={x.ui("Follow us", "हमें फ़ॉलो करें")}>
+    <ul className="ft-soc" data-named={named ? "" : undefined} aria-label={x.ui("Follow us", "हमें फ़ॉलो करें")}>
       {m.social.map((s) => (
-        <li key={s.id}><a href={s.href} target="_blank" rel="noreferrer noopener" aria-label={s.label} title={s.label} onClick={() => x.track(`footer-${s.type}`)}><LinkIcon type={s.type} className="h-4 w-4" /></a></li>
+        <li key={s.id}><a href={s.href} target="_blank" rel="noreferrer noopener" aria-label={s.label} title={s.label} onClick={() => x.track(`footer-${s.type}`)}><LinkIcon type={s.type} className="h-4 w-4" />{named && <span aria-hidden="true">{s.label}</span>}</a></li>
       ))}
     </ul>
   );
@@ -922,7 +936,7 @@ function Legal({ c, x }: { c: SiteContent; x: AdvCtx }) {
         {(x.card.site as { staffLogin?: boolean } | undefined)?.staffLogin && (
           <a className="ft-staff" data-ui="" href="/login?next=%2Fposter%2Forders" rel="nofollow"><Icon name="shield" size={13} /> {x.ui("Staff login · job cards", "Staff login · job card")}</a>
         )}
-        <span className="mono" data-ui="">{x.brand ? (x.brand.hideBranding ? "" : `Powered by ${x.brand.name}`) : "Powered by Shubhora"}</span>
+        {!x.brand?.hideBranding && <span className="ft-pow" data-ui="">Powered by <b>{x.brand ? x.brand.name : "Shubhora"}</b></span>}
       </div>
     </div>
   );
@@ -1485,6 +1499,12 @@ a.vz-mapcard:hover .btn-link{text-decoration:underline}
 .ft a{color:inherit;text-decoration:none}
 .ft-h{margin:0 0 var(--s3)}
 .ft-logo{display:block;height:40px;width:auto;max-width:180px;object-fit:contain;background:rgb(255 255 255/.92);border-radius:var(--r-img);padding:4px}
+/* A logo that is a mark carries the name beside it (FtLogo sets data-mark from the picture's own shape). */
+.ft-id{display:inline-flex;align-items:center;gap:var(--s3);max-width:100%;min-width:0}
+.ft-id-name{display:none;min-width:0;font-family:var(--font-display);font-weight:var(--display-w);font-size:clamp(1.15rem,1.7vw,1.45rem);line-height:1.2;color:var(--hero-text);overflow-wrap:anywhere}
+.ft-id[data-mark] .ft-id-name{display:block}
+.ft-id[data-mark] .ft-logo{width:48px;height:48px;padding:6px;flex:none}
+.ft-pow b{font-weight:700;color:var(--hero-text)}
 .ft .ft-mark{font-size:19px}
 /* the line under the name: two lines at most (three on a phone) */
 .ft-blurb{margin:var(--s3) 0 0;max-width:34rem;font-size:var(--t-meta);line-height:1.6;color:var(--hero-muted);text-wrap:pretty;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
@@ -1499,7 +1519,9 @@ a.vz-mapcard:hover .btn-link{text-decoration:underline}
 .ft-list small{opacity:.7}
 @media (max-width:767px){.ft-list a,.ft-top{min-height:40px}}
 /* the page links flow into as many columns as fit (11 pages were one 600px column) */
-.ft-pl{grid-template-columns:repeat(auto-fill,minmax(8rem,1fr));column-gap:var(--s4)}
+.ft-pl{display:block;columns:8rem 4;column-gap:var(--s4)}
+/* ...down short columns, at most four (row by row, 9 pages were 4 + 4 + 1: "Updates" alone on its own row) */
+.ft-pl>li{break-inside:avoid}
 .ft-addr{margin:0;font-style:normal;font-size:var(--t-meta);line-height:1.55;opacity:.88}
 .ft-dir{margin-top:var(--s1);font-size:var(--t-meta)}
 /* "Visit us" and the open-now pill on one line */
@@ -1523,6 +1545,8 @@ a.vz-mapcard:hover .btn-link{text-decoration:underline}
 .ft-soc{display:flex;flex-wrap:wrap;gap:var(--s2);list-style:none;margin:var(--s4) 0 0;padding:0}
 .ft-soc a{display:grid;place-items:center;width:40px;height:40px;border:1px solid var(--hero-line);border-radius:var(--r-ctl);color:var(--hero-text);transition:background .2s,color .2s,border-color .2s}
 .ft-soc a:hover{background:var(--hero-text);color:var(--hero-ink);border-color:var(--hero-text)}
+/* three or fewer: the name beside each icon (FtSocial) */
+.ft-soc[data-named] a{display:inline-flex;align-items:center;gap:var(--s2);width:auto;padding:0 var(--s4) 0 var(--s3);border-radius:var(--r-pill);font-size:13px;font-weight:600;white-space:nowrap}
 /* .site .btn-ghost (48px, wide padding) outranked a lone .ft-xs, so these came out as big pills */
 .site .ft .ft-xs{min-height:40px;padding:0 var(--s3);font-size:13px;gap:.35rem;white-space:nowrap}
 .ft-legal-wrap{margin-top:var(--s6);border-top:1px solid var(--hero-line)}
@@ -1551,7 +1575,7 @@ a.vz-mapcard:hover .btn-link{text-decoration:underline}
   .ft-list{gap:0}
   .ft-list a,.ft-plain{padding-block:.2rem;min-height:40px}
   /* three short columns of page links on a phone (two on a very narrow one), each still a 40px tap row */
-  .ft-pl{grid-template-columns:repeat(auto-fill,minmax(6.5rem,1fr));column-gap:var(--s3)}
+  .ft-pl{columns:6.5rem 3;column-gap:var(--s3)}
   .ft-blurb{-webkit-line-clamp:3}
   .ft-soc{margin-top:var(--s3)}
   .ft-qr{margin-top:var(--s3)}

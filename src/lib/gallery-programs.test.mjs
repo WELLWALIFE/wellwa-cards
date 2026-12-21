@@ -140,3 +140,11 @@ test("the editors keep the Gallery entry and the album details; the API keeps vi
   for (const re of [/action === "video"/, /action === "album"/, /action === "album-remove"/, /action === "cover"/, /MAX_GALLERY_VIDEOS/, /albumName\(b\.group\)/]) assert.match(api, re, `api/card/photos lost ${re}`);
   assert.match(src("app/api/translate/[username]/route.ts"), /b\.albums/, "album names and places are translated");
 });
+
+test("the Gallery page keeps its photo banner, its long heading across the page and no empty band (owner, 21 Dec 2026)", () => {
+  assert.match(src("components/site-adv/page-more.tsx"), /<Masthead [^\n]*photoPage/, "the Gallery page's top is a photo page");
+  assert.match(src("components/site-adv/pages.tsx"), /photoPage=\{opensWithPhotos\(page\.blocks\)\}/, "a page that opens with its gallery shows its photo");
+  assert.match(src("components/site-adv/page-parts.tsx"), /headKindDrawn\(head, chrome\.mast, !!image, photoPage\)/, "the masthead passes photoPage on");
+  assert.match(src("components/site-adv/page-parts.tsx"), /\.mh\.mh\[data-kind=type\]\{padding-bottom:0\}/, "no empty band under the moving line");
+  assert.match(src("components/site-adv/shared.tsx"), /\.adv-head\.is-long\{/, "a long heading reads across the page");
+});

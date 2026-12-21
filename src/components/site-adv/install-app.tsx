@@ -198,12 +198,15 @@ export function InstallSiteApp({ name, hi, accent, onTrack }: { name: string; hi
 }
 
 export const INSTALL_APP_CSS = `
-.adv-app{padding:14px 20px 88px;background:var(--app-accent);color:var(--app-on,#fff)}
+.adv-app{padding:14px var(--gutter,20px) 88px;background:var(--app-accent);color:var(--app-on,#fff)}
 /* The floating "Ask" button sits at the bottom corner: the band leaves room under it (phone) and beside it (computer), so Install app is never covered. */
-@media(min-width:768px){.adv-app{padding:14px 20px}.adv-app-in{padding-right:13rem}}
+@media(min-width:768px){.adv-app{padding:14px var(--gutter,20px)}.adv-app-in{padding-right:13rem}}
+/* A wide screen: the chat button stands outside the page's width, so the band's button can sit at its right edge like the footer's. */
+@media(min-width:1700px){.adv-app-in{padding-right:0}}
 /* The standard Premium shell has the phone's action bar (52px) at the bottom up to 1099px: the band ends just above it — room kept once, no blank of its own. */
 @media(max-width:1099px){.site[data-adv]:has(.nv-bar) .adv-app{padding-bottom:calc(52px + env(safe-area-inset-bottom) + 12px)}}
-.adv-app-in{max-width:1180px;margin:0 auto;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+/* the band lines up with the footer above it (the page's own width and edge, theme.ts --gutter) */
+.adv-app-in{max-width:calc(1400px - 2 * var(--gutter,20px));margin:0 auto;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .adv-app-ic{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:color-mix(in srgb,var(--app-on,#fff) 18%,transparent);flex:none}
 .adv-app-txt{flex:1;min-width:180px;display:flex;flex-direction:column;gap:2px;line-height:1.3}
 .adv-app-txt b{font-size:15px;font-weight:700}.adv-app-txt small{font-size:13px;opacity:.92}
