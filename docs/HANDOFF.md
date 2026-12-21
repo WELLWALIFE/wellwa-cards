@@ -44,8 +44,8 @@ at 40 letters (jaidevrajwal.com: "Digital India Launching On July 1 in New"); no
   under it). The Testimonials page was empty (one empty About section), so it was not on the site or its menu: the editor's page strip
   under the preview (preview/site/view.tsx) now marks such a page "· empty" / "· hidden" and a tap opens it to fill (or Header & menu).
   On a computer the owner's slide words still sit over the poster's own printed words: the owner chose to keep it so (21 Dec 2026, "Keep as is") — do not offer to hide them again.
-- Same day, later (owner on astroauragurukul.com, "sirf is site ke liye nahi, sabhi ke liye") — pushed, NOT DEPLOYED YET: the app's
-  permission check refused the deploy command twice, so it waits for the owner's "haan". Until then the live site has none of this.
+- Same day, later (owner on astroauragurukul.com, "sirf is site ke liye nahi, sabhi ke liye") — DEPLOYED and pushed (the owner said "haan, deploy karo" after the app's
+  permission check had refused the deploy command twice). Live astroauragurukul.com checked: pop-up whole, bright sides, button clear.
   1. Notice pop-up (notice-view.tsx): its picture is shown whole (was a fixed 288px strip, top line cut), the box is a little
      narrower (22rem) and never taller than the screen — the picture shrinks, the words and button stay.
   2. A poster banner's side fill is bright, in the poster's own colours ("dono side blurring dikhe jisse ki wo khali na lage"):
