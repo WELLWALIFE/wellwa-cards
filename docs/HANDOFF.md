@@ -56,7 +56,7 @@ fixes it; the 500 serves nothing and nothing links to it).
   answer and the login faked (removed): all four steps by Next, a jump by the step buttons, Done, phone width, Hindi. NOT tried: the
   four screens inside their frames (they need a real login) and Save.
   After the deploy: all sites and /poster/website/edit 200, the new words are in the shipped code. Still NOT seen signed in.
-- Two faults the owner found in Header → Menu & pages on @Radhe_Radhe (22 Dec 2026, screenshots), fixed, NOT deployed:
+- Two faults the owner found in Header → Menu & pages on @Radhe_Radhe (22 Dec 2026, screenshots), fixed and DEPLOYED (6c0c106f, owner: "Haan, deploy karo"):
   (1) "Add something under this" seemed to do nothing: its box opened under the whole list, out of sight on a long menu. It now opens
   right under that line (menu-list.tsx `add.at`, `addHost`), is scrolled into view and says "What do you want to add under “Features”?".
   (2) "Change its text and photos" opened "All pages & text" with every page listed and Home open, while the window showed the page he
@@ -65,6 +65,7 @@ fixes it; the 500 serves nothing and nothing links to it).
   page row and the pages list; "Show all pages" brings the rest back. "All pages & text" opened any other way is as before.
   Tried in the real editor on temporary pages in a copy (removed): the box under "Products", a link added there, the frame's address
   and title for "Services", and the one-page view on a sample card at phone width. NOT tried: signed in, on a real card, with Save.
+  After the deploy: all sites and /poster/website/edit 200, the new words are in the shipped code.
 - STILL TO DO, one at a time, each checked in the real editor: (b) About us = story + "why
   choose us" together (today "about" and "details"); (c) Offer = the top line, the pop-up and the banner's offer tag in one place (today
   Header step 4, Settings → Announcement bar, Banner step 6); (d) plain different names ("Home banner" / "Banners & photos",
