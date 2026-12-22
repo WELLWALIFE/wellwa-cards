@@ -92,10 +92,7 @@ fixes it; the 500 serves nothing and nothing links to it).
   and opens the next one; after Contact's last step, "Done — back to the list". It replaces the button the two step sets had under
   their frame. Not on another page's banner, and not on parts outside the list (offer, colours, settings). Walked in the real editor
   on a temporary page in a copy (removed), phone width: all eleven, then the list. NOT tried: signed in, with an unsaved change.
-- STILL TO DO: (b), (c), (d) and (e) are done above; the ten-name list is built. Left from it: About us = story + "why
-  choose us" together (today "about" and "details"); (c) Offer = the top line, the pop-up and the banner's offer tag in one place (today
-  Header step 4, Settings → Announcement bar, Banner step 6); (d) plain different names ("Home banner" / "Banners & photos",
-  "All pages & text" / "Pages shown"); (e) a "Next" button from one part to the next in the list's order.
+- The ten-name list is built: (a) to (e) are all done above. Left: the owner has not yet confirmed the new screens signed in, with Save.
 
 ## 21 Dec 2026 — ONE gallery for every website and the card (albums = programs, search, state, YouTube) — DEPLOYED and pushed
 Owner: "politician program wise, state wise update kar sake, search ho, video YouTube link se — pehle banaya tha par miss ho jata hai,
