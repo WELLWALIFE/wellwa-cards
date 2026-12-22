@@ -118,6 +118,16 @@ at 40 letters (jaidevrajwal.com: "Digital India Launching On July 1 in New"); no
   on top of the "Your website" screen (24 Oct 2026 merge), shown when the account has a partner ID. Screenshot given to the owner
   (work/signup-who-is-it-for.jpg, untracked). The owner's test account (@TusharYadav395) has no partner ID, so by the 17 Oct 2026 rule
   it does not see the box. Asked what a non-partner should get, the owner said "pehle jaisa rahne do": NOTHING CHANGED, do not re-offer.
+- 22 Dec 2026 (owner: "edit itna easy … simple, khachpach nahi, classic … naya banda bhi kar paaye", then "haan, shuru karo" for parts 2, 3, 4 of
+  the list): the menu list of the Header panel is rebuilt (components/poster/menu-list.tsx): one plain row a line, hold ⠿ to drag
+  (arrow keys too), a tap on the row opens its actions in words, and ONE "+ Add to menu": new page / link to another website / a part
+  of the home page. A link or part is a menu line with `url` or `sec` and an id "x-…" (lib/site-header.ts MenuTarget, menuTargets,
+  menuOps add / drag / retarget / drop). Headers get them as extra entries of resolveMenu, so every design draws them; the tap is
+  handled in one place each: site-adv/index.tsx `open` and site-view.tsx `go` (lib/menu-target.ts). A line to a part that was removed or
+  hidden is not drawn. No stored link/part = every header exactly as before. Tests 73 pass, tsc and eslint clean. Tried on a
+  temporary local page (removed): drag, link, bad address refused, part, put under / take out, phone menu, basic site, sweets-kitchen
+  design (link only). NOT tried: inside the real editor with Save (not logged in locally). NOT DEPLOYED.
+  Still to do from the owner's list: 5 (two header buttons), 6 (fewer notes in the other steps), 1 (short first screen of the editor).
 
 ## 20 Dec 2026 (later) — poster caption / versions, photoshoot outfits, full editor test — all DEPLOYED and pushed
 - **Poster card** (6b82e6a5, 4bc6a795): "Caption और hashtags" box (read / edit / AI rewrite / copy / save on posters.caption —

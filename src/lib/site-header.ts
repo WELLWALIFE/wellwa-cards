@@ -34,10 +34,14 @@ export type HeaderCtaKind = (typeof HEADER_CTA_KINDS)[number];
 
 /** One line of the menu: a page — with pages under it, its dropdown (owner, 15 Dec 2026: "jis page ke saath select kare usi page ke
  *  saath add ho jaaye"; one level only) — or, as stored by the first Header panel, a dropdown with a name of its own (still drawn). */
+/** A line that is no page of the website (owner, 22 Dec 2026: "ek + jodein button: page, bahar ka link, home ka hissa"): `page` is then an id
+ *  of its own ("x-…") and `label` its words. `url`: another website, opened in a new tab. `sec`: a part of the home page, scrolled to —
+ *  "blk:<block id>" (Premium), "hk:<key>" (the basic website) or "sec:<name>" (a whole-page design). */
+export type MenuTarget = { url?: string; sec?: string };
 export type HeaderMenuItem =
-  | { page: string; /** Shown in the menu instead of the page's own name. */ label?: string; /** Kept as a page, left out of the menu. */ off?: true;
-      /** The pages under this one: hover or ▾ opens them; the name itself opens this page. */ items?: { page: string; label?: string }[] }
-  | { id: string; group: string; items: { page: string; label?: string }[] };
+  | { page: string; /** Shown in the menu instead of the page's own name. */ label?: string; /** Kept as a page, left out of the menu. */ off?: true; url?: string; sec?: string;
+      /** The pages under this one: hover or ▾ opens them; the name itself opens this page. */ items?: ({ page: string; label?: string } & MenuTarget)[] }
+  | { id: string; group: string; items: ({ page: string; label?: string } & MenuTarget)[] };
 
 export type SiteHeader = {
   layout?: HeaderLayout;
@@ -54,6 +58,17 @@ export type SiteHeader = {
 
 export const HEADER_LIMITS = { items: 40, children: 8, label: 30, cta: 24 } as const;
 const ID = /^[\w-]{1,60}$/;
+/** A web address as typed ("mysite.com/book") made whole, or "" when it is not one. Only http(s): never javascript:, data: or a bare word. */
+export function menuUrl(v: unknown): string {
+  const s = typeof v === "string" ? v.trim() : "";
+  if (!s || s.length > 400 || /\s/.test(s)) return "";
+  const full = /^https?:\/\//i.test(s) ? s : /^[a-z][a-z0-9+.-]*:(?!\d)/i.test(s) ? "" : `https://${s}`;
+  try { const u = new URL(full); return /^https?:$/.test(u.protocol) && !u.username && /^[^.]+(\.[^.]+)+$/.test(u.hostname) ? full : ""; } catch { return ""; }
+}
+const SEC = /^(blk|hk|sec):[\w.:-]{1,80}$/;
+/** The line is a link or a part of the home page, not a page. */
+export const isTarget = (l: MenuTarget | null | undefined): boolean => !!(l && (l.url || l.sec));
+const target = (l: MenuTarget): MenuTarget => (l.url ? { url: l.url } : l.sec ? { sec: l.sec } : {});
 const text = (v: unknown, max: number) => (typeof v === "string" ? Array.from(v.replace(/\s+/g, " ").trim()).slice(0, max).join("").trim() : "");
 
 /**
@@ -68,12 +83,20 @@ export function cleanHeader(raw: unknown): SiteHeader | null {
   if (Array.isArray(o.menu)) {
     const seen = new Set<string>(), groupIds = new Set<string>();
     const menu: HeaderMenuItem[] = [];
-    const leaf = (v: unknown): { page: string; label?: string } | null => {
+    const leaf = (v: unknown): ({ page: string; label?: string } & MenuTarget) | null => {
       if (!v || typeof v !== "object") return null;
       const p = (v as { page?: unknown }).page;
       if (typeof p !== "string" || !ID.test(p) || seen.has(p)) return null;
-      seen.add(p);
       const label = text((v as { label?: unknown }).label, HEADER_LIMITS.label);
+      const { url, sec } = v as { url?: unknown; sec?: unknown };
+      if (url !== undefined || sec !== undefined) {
+        // a link or a part of the home page: it needs its own words, an id that is no page's, and a place to go
+        const to: MenuTarget = menuUrl(url) ? { url: menuUrl(url) } : typeof sec === "string" && SEC.test(sec) ? { sec } : {};
+        if (!label || !p.startsWith("x-") || !isTarget(to)) return null;
+        seen.add(p);
+        return { page: p, label, ...to };
+      }
+      seen.add(p);
       return { page: p, ...(label ? { label } : {}) };
     };
     for (const it of o.menu.slice(0, 60)) {
@@ -84,7 +107,7 @@ export function cleanHeader(raw: unknown): SiteHeader | null {
         const name = text(g.group, HEADER_LIMITS.label) || "More";
         const id = typeof g.id === "string" && ID.test(g.id) && !groupIds.has(g.id) ? g.id : "";
         if (!name || !id) continue;
-        const items = (Array.isArray(g.items) ? g.items : []).slice(0, 20).map(leaf).filter((x): x is { page: string; label?: string } => !!x).slice(0, HEADER_LIMITS.children);
+        const items = (Array.isArray(g.items) ? g.items : []).slice(0, 20).map(leaf).filter((x): x is Sub => !!x).slice(0, HEADER_LIMITS.children);
         // A dropdown with no page yet is kept: the owner makes the name first and puts pages in it next.
         groupIds.add(id);
         menu.push({ id, group: name, items });
@@ -92,7 +115,7 @@ export function cleanHeader(raw: unknown): SiteHeader | null {
       }
       const l = leaf(it);
       if (!l) continue;
-      const subs = (Array.isArray(g.items) ? g.items : []).slice(0, 20).map(leaf).filter((x): x is { page: string; label?: string } => !!x).slice(0, HEADER_LIMITS.children);
+      const subs = (Array.isArray(g.items) ? g.items : []).slice(0, 20).map(leaf).filter((x): x is Sub => !!x).slice(0, HEADER_LIMITS.children);
       menu.push({ ...l, ...(g.off === true ? { off: true as const } : {}), ...(subs.length ? { items: subs } : {}) });
     }
     if (menu.length) out.menu = menu;
@@ -150,6 +173,19 @@ export function resolveMenu<T extends MenuPage>(entries: T[], header: SiteHeader
   return out;
 }
 
+/** The menu's lines that are no pages (links, parts of the home page), to be handed to resolveMenu beside the website's pages. `has` says
+ *  whether a part of the home page is still there: a line to a part that was removed or hidden is not drawn. */
+export function menuTargets(header: SiteHeader | null | undefined, has: (sec: string) => boolean): ({ id: string; label: string } & MenuTarget)[] {
+  return (header?.menu ?? []).flatMap((it) => ("group" in it ? it.items : [it, ...(it.items ?? [])]))
+    .filter((l) => l.url || (l.sec && has(l.sec))).map((l) => ({ id: l.page, label: l.label ?? "", ...target(l) }));
+}
+/** Is this part of the home page still on the website? */
+export function homePartLive(card: { pages: { blocks: { id: string }[] }[]; site?: { home?: { hidden?: string[] } } }, sec: string): boolean {
+  const key = sec.replace(/^\w+:/, "");
+  if ((card.site?.home?.hidden ?? []).includes(key)) return false;
+  return !sec.startsWith("blk:") || card.pages.some((p) => p.blocks.some((b) => b.id === key));
+}
+
 /** Every page of a menu in drawing order, dropdowns opened flat (a footer, a count). */
 export function flatMenu<T>(nodes: MenuNode<T>[]): { entry: T; label?: string; group?: string }[] {
   return nodes.flatMap((n) => (n.kind === "page" ? [{ entry: n.entry, ...(n.label ? { label: n.label } : {}) }]
@@ -175,8 +211,8 @@ export function headerOf(card: { site?: unknown } | null | undefined): SiteHeade
 
 /* ================= the editor's working copy of the menu ================= */
 
-type Sub = { page: string; label?: string };
-type Leaf = { page: string; label?: string; off?: true; items?: Sub[] };
+export type Sub = { page: string; label?: string } & MenuTarget;
+export type Leaf = Sub & { off?: true; items?: Sub[] };
 type Group = { id: string; group: string; items: Sub[] };
 const isGroup = (it: HeaderMenuItem): it is Group => "group" in it;
 const lower = (s: string) => s.trim().toLowerCase();
@@ -190,22 +226,22 @@ const lower = (s: string) => s.trim().toLowerCase();
 export function menuDraft(pages: (MenuPage & { label?: string })[], header: SiteHeader | null | undefined): Leaf[] {
   const live = new Map(pages.filter((p) => !p.home).map((p) => [p.id, p]));
   const used = new Set<string>();
-  const ok = (id: string) => { if (!live.has(id) || used.has(id)) return false; used.add(id); return true; };
+  const ok = (l: Sub) => { if ((!live.has(l.page) && !isTarget(l)) || used.has(l.page)) return false; used.add(l.page); return true; };
   const out: Leaf[] = [];
   for (const it of header?.menu ?? []) {
     if (isGroup(it)) {
-      const items = it.items.filter((c) => ok(c.page));
+      const items = it.items.filter(ok);
       if (!items.length) continue;
       const at = Math.max(0, items.findIndex((c) => lower(live.get(c.page)?.label ?? "") === lower(it.group)));
       const head = items[at], name = lower(live.get(head.page)?.label ?? "") === lower(it.group) ? "" : it.group.trim();
       const subs = items.filter((_, k) => k !== at);
       const own = name || head.label;
-      out.push({ page: head.page, ...(own ? { label: own } : {}), ...(subs.length ? { items: subs } : {}) });
+      out.push({ page: head.page, ...(own ? { label: own } : {}), ...target(head), ...(subs.length ? { items: subs } : {}) });
       continue;
     }
     // a page gone from the website: the pages under it stand in its place as lines of their own, as the headers draw them
-    if (!ok(it.page)) { for (const c of it.items ?? []) if (ok(c.page)) out.push({ ...c }); continue; }
-    const subs = (it.items ?? []).filter((c) => ok(c.page));
+    if (!ok(it)) { for (const c of it.items ?? []) if (ok(c)) out.push({ ...c }); continue; }
+    const subs = (it.items ?? []).filter(ok);
     const { items: _i, ...rest } = it; void _i;
     out.push(subs.length ? { ...rest, items: subs } : rest);
   }
@@ -214,7 +250,8 @@ export function menuDraft(pages: (MenuPage & { label?: string })[], header: Site
 }
 
 const swap = <T,>(xs: T[], i: number, j: number): T[] => { if (i < 0 || j < 0 || i >= xs.length || j >= xs.length) return xs; const c = xs.slice(); [c[i], c[j]] = [c[j], c[i]]; return c; };
-const bare = (l: Leaf): Sub => ({ page: l.page, ...(l.label ? { label: l.label } : {}) });
+const bare = (l: Leaf): Sub => ({ page: l.page, ...(l.label ? { label: l.label } : {}), ...target(l) });
+const shift = <T,>(xs: T[], from: number, to: number): T[] => { if (from === to || from < 0 || to < 0 || from >= xs.length || to >= xs.length) return xs; const c = xs.slice(); const [x] = c.splice(from, 1); c.splice(to, 0, x); return c; };
 
 /** The panel's changes, each a new list (the stored menu is never changed in place). `top` is a line's place in the list. */
 export const menuOps = {
@@ -222,6 +259,26 @@ export const menuOps = {
   move: (m: Leaf[], top: number, dir: -1 | 1) => swap(m, top, top + dir),
   /** A page under another one place up or down. */
   moveSub: (m: Leaf[], parent: string, at: number, dir: -1 | 1) => m.map((it) => (it.page === parent && it.items ? { ...it, items: swap(it.items, at, at + dir) } : it)),
+  /** A line dragged to another place: among the lines ("" ) or among the pages under `parent`. */
+  drag: (m: Leaf[], parent: string, from: number, to: number) => (parent ? m.map((it) => (it.page === parent && it.items ? { ...it, items: shift(it.items, from, to) } : it)) : shift(m, from, to)),
+  /** A link or a part of the home page added at the end of the menu, or under a page (a full list takes no more). */
+  add: (m: Leaf[], line: Sub, parent: string): Leaf[] => {
+    if (m.some((it) => it.page === line.page || it.items?.some((c) => c.page === line.page))) return m;
+    if (!parent) return [...m, line];
+    return m.map((it) => (it.page === parent && (it.items?.length ?? 0) < HEADER_LIMITS.children ? { ...it, items: [...(it.items ?? []), line] } : it));
+  },
+  /** A link's words and address (or a home part's words and place) changed. */
+  retarget: (m: Leaf[], page: string, label: string, to: MenuTarget): Leaf[] => {
+    const set = <T extends Sub>(c: T): T => { if (c.page !== page || !isTarget(c)) return c; const { url: _u, sec: _s, ...rest } = c; void _u; void _s; return { ...rest, label, ...target(to) } as T; };
+    return m.map((it) => (it.items ? { ...set(it), items: it.items.map(set) } : set(it)));
+  },
+  /** A link or a home part taken out of the menu for good; what stood under it becomes lines of their own. A page is never removed here. */
+  drop: (m: Leaf[], page: string): Leaf[] => m.flatMap((it) => {
+    if (it.page === page && isTarget(it)) return (it.items ?? []).map((c) => ({ ...c }));
+    if (!it.items?.some((c) => c.page === page && isTarget(c))) return [it];
+    const rest = it.items.filter((c) => c.page !== page); const { items: _i, ...h } = it; void _i;
+    return [rest.length ? { ...h, items: rest } : h];
+  }),
   /** The menu name of a page ("" = its own name again), wherever it sits. */
   label: (m: Leaf[], page: string, label: string): Leaf[] => {
     const set = <T extends Sub>(c: T): T => { if (c.page !== page) return c; const { label: _l, ...rest } = c; void _l; return (label ? { ...rest, label } : rest) as T; };

@@ -11,7 +11,7 @@ import { hash32, livePages, pageRole, type AdvPageRole, type AdvancedSpec, homeS
 import type { AdvCtx } from "@/components/site-adv/shared";
 import { Icon } from "@/components/site-icons";
 import { linkHref } from "@/components/link-icon";
-import { drawnLayout, fitMenu, headerOf, resolveMenu, type MenuNode, type SiteHeader } from "@/lib/site-header";
+import { drawnLayout, fitMenu, headerOf, homePartLive, menuTargets, resolveMenu, type MenuNode, type MenuTarget, type SiteHeader } from "@/lib/site-header";
 import { INDIC } from "@/components/site-adv/theme";
 
 /* ================= the list of pages ================= */
@@ -29,6 +29,8 @@ export type AdvPageEntry = {
   href: string;
   /** Shown in the header menu (the footer and the phone menu list every page). */
   primary: boolean;
+  /** A menu line that is no page: a link, or a part of the home page. Its `slug` is the line's own id; `goto` knows what to do with it. */
+  to?: MenuTarget;
 };
 export type AdvPages = {
   /** Every page of the website in menu order, home first. */
@@ -36,6 +38,8 @@ export type AdvPages = {
   /** The menu as the owner arranged it (editor → Header; lib/site-header.ts): the pages other than home in menu order, some under
    *  dropdowns. With nothing stored it is `list` without home. `list` itself is never reordered — pages are found in it by role. */
   menu: MenuNode<AdvPageEntry>[];
+  /** The menu's lines that are no pages (never in `list`). */
+  extras: AdvPageEntry[];
   /** The owner's header settings, or null (every header then draws what it always drew). */
   header: SiteHeader | null;
   /** Slug of the home page. */
@@ -75,7 +79,8 @@ export function buildPages(card: Card, opts: { hrefFor: (slug: string) => string
   const home = list.find((e) => e.role === "home")?.slug ?? first;
   const byRole: AdvPages["byRole"] = (role) => list.find((e) => e.role === role);
   const header = headerOf(card);
-  return { list, menu: resolveMenu(list, header), header, home, active: opts.active, byRole, forSection: (key) => (SECTION_ROLE[key] ? byRole(SECTION_ROLE[key]) : undefined) };
+  const extras = menuTargets(header, (sec) => homePartLive(card, sec)).map((l): AdvPageEntry => ({ id: l.id, slug: l.id, role: "page", label: l.label, owner: true, href: l.url ?? opts.hrefFor(home), primary: false, to: l.url ? { url: l.url } : { sec: l.sec } }));
+  return { list, extras, menu: resolveMenu([...list, ...extras], header), header, home, active: opts.active, byRole, forSection: (key) => (SECTION_ROLE[key] ? byRole(SECTION_ROLE[key]) : undefined) };
 }
 
 /* ================= small choices from the seed ================= */

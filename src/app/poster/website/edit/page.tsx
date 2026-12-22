@@ -2463,11 +2463,16 @@ export default function WebsiteEditPage() {
       {tab === "header" && (() => {
         const menuPages = menuPagesOf(card);
         const full = !!adv && !storeDesign && !partsDesign;
+        // The parts of the home page a menu line can lead to, named as the page's own bar names them (barRows).
+        const homeOff = new Set(site.home?.hidden ?? []);
+        const homeParts = storeDesign ? srList.filter((k) => !srHide.has(k)).map((k) => ({ id: `sec:${k}`, label: SHOWROOM_SECTION_LABELS[k][hi ? 1 : 0] }))
+          : adv ? (card.pages.find((p) => p.slug === homeSlugOf(card))?.blocks ?? []).filter((b) => !homeOff.has(b.id) && !isEmptyBlock(b)).map((b) => ({ id: `blk:${b.id}`, label: homeRows.find((r) => r.blk === b.id)?.name || ("title" in b ? (b.title ?? "").trim() : "") || sectionLabel({ key: b.id, kind: "block", block: b }, hi ? "hi" : "en") }))
+          : sections.filter((x) => !homeOff.has(x.key)).map((x) => ({ id: `hk:${x.key}`, label: sectionLabel(x, hi ? "hi" : "en") }));
         // What the "phone and address" design writes in its line (site-adv/nav.tsx: the first address, else the city; the first phone).
         const addr = card.pages.flatMap((p) => p.blocks).map((b) => (b.kind === "location" ? (b.address ?? "").trim() : "")).find(Boolean) ?? card.seo?.city ?? "";
         const phone = card.links.find((l) => l.type === "phone" && !!l.value)?.value ?? "";
         return (
-          <HeaderPanel onStep={previewTop} hi={hi} header={site.header} onChange={setHeader} pages={menuPages} full={full} unsaved={dirty}
+          <HeaderPanel onStep={previewTop} hi={hi} header={site.header} onChange={setHeader} pages={menuPages} homeParts={homeParts} full={full} unsaved={dirty}
             onAddPage={addMenuPage} onEditPage={editMenuPage}
             onShowPage={showMenuPage}
             dropdowns={!!adv} logoShown={!(adv && typeof adv.seed === "string" && adv.seed.includes("|fix:bridal-lookbook"))}

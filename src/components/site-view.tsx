@@ -47,7 +47,8 @@ import type { BlueprintKey } from "@/lib/site-blueprints";
 import { aboutLayout, faqLayout, galleryLayout, productsLayout, reviewsLayout, servicesLayout, preferredLayouts, type ProductsLayout } from "@/lib/site-layout";
 import { catalogLabel, ctaLabel as recipeCta, recipeFor } from "@/lib/site-recipes";
 import { SiteHeader, HEAD_CSS } from "@/components/site-head";
-import { flatMenu, headerOf, resolveMenu } from "@/lib/site-header";
+import { flatMenu, headerOf, homePartLive, menuTargets, resolveMenu } from "@/lib/site-header";
+import { openLink, scrollToPart } from "@/lib/menu-target";
 import { BackToTop, ClosingFacts, FaqAsk, HoursList, PROOF_CSS, ReviewBy, SOCIAL_TYPES, VisitPanel, tidyBlurb } from "@/components/site-proof";
 import { AdvancedSite } from "@/components/site-adv";
 import { BasicDrafts } from "@/components/site-adv/draft-host";
@@ -261,7 +262,10 @@ function SiteViewInner({ card: cardIn, qr, brand, shareUrl, free = false, initia
   const first = card.pages.find((p) => p.slug === "home")?.slug ?? card.pages[0]?.slug ?? "home";
   const [active, setActive] = useState(initialPage && pages.some((p) => p.slug === initialPage) ? initialPage : pages.some((p) => p.slug === first) ? first : pages[0]?.slug ?? "home");
   // Every page has its own address (search engines index each one); "#slug" in the editor preview.
-  const hrefFor = (slug: string) => (linkBase === undefined ? `#${slug}` : pageHref(linkBase, encodeURIComponent(slug), slug === first));
+  const pageAddr = (slug: string) => (linkBase === undefined ? `#${slug}` : pageHref(linkBase, encodeURIComponent(slug), slug === first));
+  // The menu's lines that are no pages (editor → Header): a link, or a part of the home page.
+  const menuLines = menuTargets(headerOf(card), (sec) => homePartLive(card, sec));
+  const hrefFor = (slug: string) => { const l = menuLines.find((x) => x.id === slug); return l ? l.url ?? pageAddr(first) : pageAddr(slug); };
   const page = pages.find((p) => p.slug === active) ?? pages[0];
   const hero = card.site?.hero;
   // Where the banner's subject is (set at build time, src/lib/media/photo-focus.ts): the crop keeps it in view and
@@ -284,7 +288,7 @@ function SiteViewInner({ card: cardIn, qr, brand, shareUrl, free = false, initia
   const hdr = headerOf(card);
   const navPages = hdr?.menu?.length
     ? [...navPages0.filter((p) => p.slug === first),
-       ...flatMenu(resolveMenu(navPages0.map((p) => ({ id: p.id === "__updates" ? "updates" : p.id, home: p.slug === first, p })), hdr)).map(({ entry, label }) => (label ? { ...entry.p, label } : entry.p))]
+       ...flatMenu(resolveMenu([...navPages0.map((p) => ({ id: p.id === "__updates" ? "updates" : p.id, home: p.slug === first, p })), ...menuLines.map((l) => ({ id: l.id, home: false, p: { id: l.id, slug: l.id, label: l.label, blocks: [] } as CardPage }))], hdr)).map(({ entry, label }) => (label ? { ...entry.p, label } : entry.p))]
     : navPages0;
   const navMain = navPages.slice(0, MAX_NAV), navMore = navPages.slice(MAX_NAV);
   const L = useCardLang(card.username);
@@ -448,6 +452,9 @@ function SiteViewInner({ card: cardIn, qr, brand, shareUrl, free = false, initia
   }, []);
   useReveal(rootRef, [active, card]);
   function go(slug: string) {
+    const line = menuLines.find((l) => l.id === slug);
+    if (line?.url) { openLink(line.url); return; }
+    if (line?.sec) { const away = active !== first; if (away) go(first); scrollToPart(line.sec, away); return; }
     setActive(slug);
     if (typeof history !== "undefined") {
       if (linkBase !== undefined) history.pushState({ slug }, "", hrefFor(slug) + window.location.search);
@@ -526,7 +533,7 @@ function SiteViewInner({ card: cardIn, qr, brand, shareUrl, free = false, initia
   // reviews or FAQ preview carries its own "see all"; a services block on the home links to its page).
   const previewed = new Set(sections.filter((s) => s.kind !== "block").map((s) => (s as { page: string }).page));
   const homeKinds = new Set((pages.find((p) => p.slug === "home")?.blocks ?? []).map((b) => b.kind));
-  const explorePages = navPages.filter((p) => p.slug !== first && p.slug !== "contact" && !previewed.has(p.slug) && !(p.slug === "services" && homeKinds.has("services")));
+  const explorePages = navPages.filter((p) => p.slug !== first && !menuLines.some((l) => l.id === p.slug) && p.slug !== "contact" && !previewed.has(p.slug) && !(p.slug === "services" && homeKinds.has("services")));
   // The footer prints each way of reaching the business once: the same number as WhatsApp AND Call was two
   // identical lines, which read as a mistake.
   const digitsOf = (v: string) => (v ?? "").replace(/\D/g, "").slice(-10);

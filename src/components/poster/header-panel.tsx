@@ -10,8 +10,9 @@
 // once, and say so: a new page, and the announcement line (its own box, components/poster/notice-box.tsx).
 // The rules live in lib/site-header.ts (menuDraft / menuOps); this file only draws them.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, ChevronDown, CornerDownRight, Eye, EyeOff, HelpCircle, ListOrdered, Pencil, Plus, Trash2 } from "lucide-react";
-import { HEADER_PICKER, HEADER_LIMITS, drawnLayout, menuDraft, menuOps, type NewPageKind, type HeaderCtaKind, type HeaderLayout, type HeaderMenuItem, type SiteHeader } from "@/lib/site-header";
+import { ChevronDown, HelpCircle, ListOrdered } from "lucide-react";
+import { HEADER_PICKER, HEADER_LIMITS, drawnLayout, menuDraft, type NewPageKind, type HeaderCtaKind, type HeaderLayout, type HeaderMenuItem, type SiteHeader } from "@/lib/site-header";
+import { MenuList, type HomePart } from "@/components/poster/menu-list";
 
 /** A page of the website as the panel lists it. `state`: why the website does not show it right now — "hidden" (switched off in
  *  "Pages shown"), "empty" (nothing written on it yet), "updates" (the daily-posters page: there once a poster is made). */
@@ -22,6 +23,8 @@ export type HeaderPanelProps = {
   onChange: (next: SiteHeader | undefined) => void;
   /** The website's pages other than home, in their own order (CardPage.id and the name shown today). */
   pages: PanelPage[];
+  /** The parts of the home page a menu line can lead to. */
+  homeParts: HomePart[];
   /** The design draws pages under a page as a dropdown (every Premium design does; the basic website's header lists them flat). */
   dropdowns: boolean;
   /** The design's header shows a logo picture (one store design writes the name only). */
@@ -68,7 +71,6 @@ const GUIDE_KEY = "hdr-guide-done";
 /** Where the step-by-step walk stands, kept while the owner steps out to another screen and comes back. */
 const GUIDE_AT = "hdr-guide-at";
 const BTN = "inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 text-[13px] font-semibold text-ink hover:bg-brand-soft/40 disabled:opacity-40";
-const IB = "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border text-ink hover:bg-brand-soft/40 disabled:opacity-30";
 const FIELD = "w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-brand";
 const NOTE = "rounded-lg bg-brand-soft/40 px-3 py-2 text-[12px] leading-snug text-ink";
 const WARN = "rounded-lg border border-[#f0c36d] bg-[#fff8e6] px-3 py-2 text-[12px] leading-snug text-[#6b4a00]";
@@ -173,9 +175,7 @@ export function HeaderPanel(p: HeaderPanelProps) {
   useEffect(() => {
     let done = false, was = -1;
     try { done = !!localStorage.getItem(GUIDE_KEY); const v = sessionStorage.getItem(GUIDE_AT); if (v !== null) was = Math.max(0, Math.min(steps.length - 1, Number(v) || 0)); } catch { /* private window */ }
-    /* eslint-disable react-hooks/set-state-in-effect -- read once from the browser after the first paint */
     if (!done && (was >= 0 || !header)) { setGuided(true); if (was > 0) setAtRaw(was); }
-    /* eslint-enable react-hooks/set-state-in-effect */
     // eslint-disable-next-line react-hooks/exhaustive-deps -- decided once, when the panel opens
   }, []);
   // "Next" / "Back" / starting the guide: the panel comes to the start of that step, and the window to the part it changes (owner,
@@ -207,125 +207,6 @@ export function HeaderPanel(p: HeaderPanelProps) {
   const pageOf = (id: string) => pages.find((x) => x.id === id);
   const nameOf = (id: string) => pageOf(id)?.label ?? id;
   const livePages = pages.filter((x) => !x.state);
-
-  // ---- a new page, made right here: as a line of its own (`at` "top") or under a page (`at` = that page) ----
-  const [at2, setAt2] = useState("");
-  const [newName, setNewName] = useState("");
-  const [pick, setPick] = useState("");
-  const [kind, setKind] = useState<NewPageKind>("text");
-  const [addBusy, setAddBusy] = useState(false);
-  const [addErr, setAddErr] = useState("");
-  const [added, setAdded] = useState("");
-  const openAdd = (where: string) => { setAt2(where); setNewName(""); setPick(""); setKind("text"); setAddErr(""); setAdded(""); };
-  const addPage = async () => {
-    const under = at2 === "top" ? "" : at2;
-    if (under && pick) { menu(menuOps.under(draft, pick, under)); setAt2(""); return; }
-    const label = newName.replace(/\s+/g, " ").trim();
-    if (!label) { setAddErr(under ? T("Type a name for the new page, or choose a page you already have.", "नए page का नाम लिखें, या पहले से बना page चुनें।") : T("Type a name for the page.", "Page का नाम लिखें।")); return; }
-    if (pages.some((x) => x.label.toLowerCase() === label.toLowerCase())) { setAddErr(T("A page with this name is already there.", "इस नाम का page पहले से है।")); return; }
-    setAddBusy(true); setAddErr(""); setAdded("");
-    const bad = await p.onAddPage(label, under, kind).catch(() => T("Could not add the page. Try again.", "Page नहीं जुड़ा। दोबारा कोशिश करें।"));
-    if (bad) setAddErr(bad); else { setAdded(label); setAt2(""); setNewName(""); }
-    setAddBusy(false);
-  };
-  const addedPage = added ? pages.find((x) => x.label === added) : undefined;
-  // ---- a page's own name, or the page removed ----
-  const [renaming, setRenaming] = useState("");
-  const [newLabel, setNewLabel] = useState("");
-  const [pageBusy, setPageBusy] = useState("");
-  const [pageErr, setPageErr] = useState<{ id: string; text: string } | null>(null);
-  const rename = async (id: string) => {
-    const label = newLabel.replace(/\s+/g, " ").trim();
-    if (!label || label === nameOf(id)) { setRenaming(""); return; }
-    if (pages.some((x) => x.id !== id && x.label.toLowerCase() === label.toLowerCase())) { setPageErr({ id, text: T("A page with this name is already there.", "इस नाम का page पहले से है।") }); return; }
-    setPageBusy(id); setPageErr(null);
-    const bad = await p.onRenamePage(id, label).catch(() => T("Could not rename. Try again.", "नाम नहीं बदला। दोबारा कोशिश करें।"));
-    setPageBusy("");
-    if (bad) setPageErr({ id, text: bad }); else setRenaming("");
-  };
-  const remove = async (id: string) => {
-    if (!window.confirm(T(`Remove the page “${nameOf(id)}” from your website? Its words and photos go with it.`, `“${nameOf(id)}” page website से हटा दें? उसके शब्द और photos भी हट जाएँगे।`))) return;
-    setPageBusy(id); setPageErr(null);
-    const bad = await p.onDeletePage(id).catch(() => T("Could not remove. Try again.", "नहीं हटा। दोबारा कोशिश करें।"));
-    setPageBusy("");
-    if (bad) setPageErr({ id, text: bad });
-  };
-  /** A page's name line: its own name, and for the owner's own pages a pencil (rename) and a bin (remove). */
-  const nameLine = (id: string, sub: boolean, extra?: ReactNode) => {
-    const pg = pageOf(id);
-    if (renaming === id) return (
-      <span className="flex basis-full flex-wrap items-center gap-1.5">
-        <input autoFocus className={`${FIELD} min-w-0 flex-1 py-1.5`} value={newLabel} maxLength={40} aria-label={T("Page name", "Page का नाम")} onChange={(e) => { setNewLabel(e.target.value); setPageErr(null); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void rename(id); } if (e.key === "Escape") setRenaming(""); }} />
-        <button type="button" disabled={pageBusy === id} className="rounded-lg grad-brand px-3 py-1.5 text-[12px] font-semibold text-white disabled:opacity-60" onClick={() => void rename(id)}>{pageBusy === id ? T("Saving…", "बदल रहा है…") : T("Rename", "नाम बदलें")}</button>
-        <button type="button" className={`${BTN} px-2 py-1.5 text-[12px]`} onClick={() => setRenaming("")}>{T("Cancel", "रहने दें")}</button>
-        {pageErr?.id === id && <span role="alert" className="basis-full text-[12px] font-semibold text-danger">{pageErr.text}</span>}
-      </span>
-    );
-    return (
-      <span className={`flex basis-full items-center gap-1 px-1 ${sub ? "text-[11.5px]" : "text-[12px]"} font-semibold`}>
-        {sub && <CornerDownRight className="h-3.5 w-3.5 shrink-0 text-muted" />}
-        <span className="min-w-0 truncate">{extra}</span>
-        {pg?.own && <>
-          <button type="button" className="ml-auto grid h-7 w-7 shrink-0 place-items-center rounded-md text-muted hover:bg-brand-soft hover:text-brand-ink" aria-label={T(`Rename the page “${nameOf(id)}”`, `“${nameOf(id)}” page का नाम बदलें`)} title={T("Rename the page", "Page का नाम बदलें")} onClick={() => { setRenaming(id); setNewLabel(nameOf(id)); setPageErr(null); }}><Pencil className="h-3.5 w-3.5" /></button>
-          <button type="button" disabled={pageBusy === id} className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-muted hover:bg-[#fdecec] hover:text-danger disabled:opacity-40" aria-label={T(`Remove the page “${nameOf(id)}”`, `“${nameOf(id)}” page हटाएँ`)} title={T("Remove the page from the website", "Page website से हटाएँ")} onClick={() => void remove(id)}><Trash2 className="h-3.5 w-3.5" /></button>
-        </>}
-        {pageErr?.id === id && <span role="alert" className="ml-1 text-[11.5px] font-semibold text-danger">{pageErr.text}</span>}
-      </span>
-    );
-  };
-  /** The form that adds a page — new, or (under a page) one the website already has. */
-  const addForm = (under: string) => {
-    const movable = under ? draft.filter((it) => it.page !== under && !it.items?.length) : [];
-    return (
-      <div className={`space-y-2 rounded-xl border border-brand bg-brand-soft/30 p-2.5 ${under ? "ml-4" : ""}`}>
-        <p className="text-[13px] font-semibold text-ink">{under ? T(`Add a page under “${nameOf(under)}”`, `“${nameOf(under)}” के नीचे page जोड़ें`) : T("New page", "नया page")}</p>
-        <input autoFocus className={FIELD} value={newName} maxLength={40} disabled={!!pick} placeholder={T("New page name, e.g. Price list", "नए page का नाम, जैसे Price list")} aria-label={T("New page name", "नए page का नाम")} onChange={(e) => { setNewName(e.target.value); setAddErr(""); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void addPage(); } }} />
-        {under && movable.length > 0 && (
-          <label className="block text-[12px] font-semibold text-muted">{T("Or a page you already have", "या पहले से बना page")}
-            <select className={`${FIELD} mt-1`} value={pick} aria-label={T("Or a page you already have", "या पहले से बना page")} onChange={(e) => { setPick(e.target.value); setAddErr(""); }}>
-              <option value="">{T("— a new page —", "— नया page —")}</option>
-              {movable.map((it) => <option key={it.page} value={it.page}>{nameOf(it.page)}</option>)}
-            </select>
-          </label>
-        )}
-        {!pick && (
-          <div role="radiogroup" aria-label={T("What goes on it", "इस पर क्या होगा")} className="space-y-1">
-            <p className="text-[12px] font-semibold text-muted">{T("What goes on it", "इस पर क्या होगा")}</p>
-            <div className="grid grid-cols-3 gap-1.5">
-              {([["text", T("Text", "Text"), T("Words about it", "शब्द / जानकारी")], ["photos", T("Photos", "Photos"), T("A photo gallery", "Photos की gallery")], ["products", T("Products", "Products"), T("Items with prices", "सामान और दाम")]] as [NewPageKind, string, string][]).map(([k, name, sub]) => (
-                <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={`rounded-lg border px-2 py-1.5 text-left ${kind === k ? "border-brand bg-brand-soft/60 ring-1 ring-brand" : "border-border bg-surface hover:bg-brand-soft/30"}`}>
-                  <span className="block text-[12.5px] font-semibold text-ink">{name}</span><span className="block text-[10.5px] leading-tight text-muted">{sub}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-        {addErr && <p role="alert" className="text-[12px] font-semibold text-danger">{addErr}</p>}
-        <div className="flex items-center gap-2">
-          <button type="button" disabled={addBusy} className="inline-flex items-center justify-center rounded-lg grad-brand px-4 py-2 text-[13px] font-semibold text-white disabled:opacity-60" onClick={() => void addPage()}>{addBusy ? T("Adding…", "जुड़ रहा है…") : pick ? T("Put it here", "यहाँ रखें") : T("Add page", "Page जोड़ें")}</button>
-          <button type="button" disabled={addBusy} className={BTN} onClick={() => { setAt2(""); setAddErr(""); }}>{T("Cancel", "रहने दें")}</button>
-        </div>
-        {!pick && <p className="text-[11px] text-muted">{kind === "photos" ? T("The page is made at once. Add its photos right after — until then it shows its first line.", "Page तुरंत बन जाता है। उसके बाद photos डालें — तब तक उस पर पहली लाइन दिखेगी।")
-          : kind === "products" ? T("The page is made at once. Add its items right after — until then it shows its first line.", "Page तुरंत बन जाता है। उसके बाद सामान डालें — तब तक उस पर पहली लाइन दिखेगी।")
-          : T("A new page is made at once with one starter line. You can write its text and add photos right after.", "नया page तुरंत बन जाता है, एक शुरुआती लाइन के साथ। उसके बाद उसका text और photo डाल सकते हैं।")}</p>}
-      </div>
-    );
-  };
-
-  /** What a line of the menu says about its page when the website does not show that page right now. */
-  const stateNote = (id: string) => {
-    const pg = pageOf(id);
-    if (!pg?.state) return null;
-    return (
-      <p className="basis-full text-[11.5px] text-[#8a5a00]">
-        {pg.state === "hidden" ? T("This page is switched off, so it is not on the website.", "यह page बंद है, इसलिए website पर नहीं है।")
-          : pg.state === "empty" ? T("This page is empty, so it is not on the website yet.", "यह page खाली है, इसलिए अभी website पर नहीं है।")
-          : T("Shows by itself once you make a daily poster.", "रोज़ का poster बनते ही यह अपने-आप दिखेगा।")}{" "}
-        {pg.state === "hidden" && <button type="button" className="font-semibold text-brand-ink underline" onClick={() => p.onShowPage(id)}>{T("Switch it on", "चालू करें")}</button>}
-        {pg.state === "empty" && <button type="button" className="font-semibold text-brand-ink underline" onClick={() => p.onEditPage(id)}>{T("Add its text & photos", "Text और photo डालें")}</button>}
-      </p>
-    );
-  };
 
   const body: Record<string, ReactNode> = {
     design: (
@@ -395,60 +276,16 @@ export function HeaderPanel(p: HeaderPanelProps) {
       </div>
     ),
     menu: (
-      <div className="space-y-2">
-        <p className="flex flex-wrap items-center gap-1 text-[12px] text-muted">{T("Home is always first. Each box is one page in your menu, in this order.", "Home हमेशा पहले रहता है। हर डिब्बा आपके menu का एक page है, इसी क्रम में।")}
-          {p.dropdowns && <Help label={T("Pages under a page", "Page के नीचे page")}>{T("Tap “+ Page under this” on a page. The pages you add there open from it like a list (a dropdown); the page itself still opens with a tap on its name.", "किसी page पर “+ इसके नीचे page” दबाएँ। वहाँ जोड़े pages उसी के नीचे list (dropdown) में खुलेंगे; उस page के नाम पर tap करने से वह page खुद खुलेगा।")}</Help>}</p>
+      <div className="space-y-2.5">
+        <MenuList hi={hi} draft={draft} onMenu={menu} pages={pages} homeParts={p.homeParts} dropdowns={p.dropdowns} onAddPage={p.onAddPage} onRenamePage={p.onRenamePage} onDeletePage={p.onDeletePage} onEditPage={p.onEditPage} onShowPage={p.onShowPage} />
         {!p.dropdowns && draft.some((it) => it.items?.length) && <p className={WARN}>{T("This website shows the pages under a page one after another, without a dropdown.", "यह website किसी page के नीचे वाले pages को एक के बाद एक दिखाती है, dropdown नहीं बनता।")}</p>}
-        {draft.length === 0 && <p className="rounded-lg border border-dashed border-border px-3 py-3 text-[12.5px] text-muted">{T("Your website has only the home page. Add a page below.", "Website पर अभी सिर्फ़ home page है। नीचे से page जोड़ें।")}</p>}
-        {draft.map((it, i) => {
-          const subs = it.items ?? [];
-          const canHold = p.dropdowns && !it.off && subs.length < HEADER_LIMITS.children;
-          return (
-            <div key={it.page} className={`space-y-1.5 rounded-xl border p-2 ${subs.length ? "border-brand/40 bg-brand-soft/20" : "border-border"}`}>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {nameLine(it.page, false, <><span className={it.off ? "text-muted line-through" : "text-ink"}>{nameOf(it.page)}</span>
-                  {subs.length > 0 && p.dropdowns && <span className="ml-1.5 rounded bg-brand-soft px-1.5 py-0.5 text-[10px] font-semibold text-brand-ink">▾ {T(`${subs.length} under it`, `नीचे ${subs.length}`)}</span>}
-                  {it.off && <span className="ml-1.5 rounded bg-ink/10 px-1.5 py-0.5 text-[10px] font-semibold text-muted">{T("hidden from menu", "menu से छुपा")}</span>}</>)}
-                <input className={`${FIELD} min-w-0 flex-1`} value={it.label ?? ""} maxLength={HEADER_LIMITS.label} placeholder={T("Name in menu (optional)", "Menu में नाम (ज़रूरी नहीं)")} aria-label={`${nameOf(it.page)} — ${T("name in menu", "menu में नाम")}`} onChange={(e) => menu(menuOps.label(draft, it.page, e.target.value))} />
-                <button type="button" className={IB} aria-label={T("Move up", "ऊपर")} title={T("Move up", "ऊपर")} disabled={i === 0} onClick={() => menu(menuOps.move(draft, i, -1))}><ArrowUp className="h-4 w-4" /></button>
-                <button type="button" className={IB} aria-label={T("Move down", "नीचे")} title={T("Move down", "नीचे")} disabled={i === draft.length - 1} onClick={() => menu(menuOps.move(draft, i, 1))}><ArrowDown className="h-4 w-4" /></button>
-                <button type="button" className={IB} aria-pressed={!it.off} aria-label={it.off ? T("Hidden from the menu — tap to show", "Menu से छुपा है — दिखाने के लिए दबाएँ") : T("Shown in the menu — tap to hide", "Menu में दिखता है — छुपाने के लिए दबाएँ")} title={it.off ? T("Hidden from the menu — tap to show", "Menu से छुपा है — दिखाने के लिए दबाएँ") : T("Shown in the menu — tap to hide", "Menu में दिखता है — छुपाने के लिए दबाएँ")} onClick={() => menu(menuOps.off(draft, it.page, !it.off))}>{it.off ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
-                {stateNote(it.page)}
-              </div>
-              {subs.map((c, k) => (
-                <div key={c.page} className="ml-4 flex flex-wrap items-center gap-1.5 rounded-lg border border-border bg-surface p-1.5">
-                  {nameLine(c.page, true, <span className="text-ink">{nameOf(c.page)}</span>)}
-                  <input className={`${FIELD} min-w-0 flex-1`} value={c.label ?? ""} maxLength={HEADER_LIMITS.label} placeholder={T("Name in menu (optional)", "Menu में नाम (ज़रूरी नहीं)")} aria-label={`${nameOf(c.page)} — ${T("name in menu", "menu में नाम")}`} onChange={(e) => menu(menuOps.label(draft, c.page, e.target.value))} />
-                  <button type="button" className={IB} aria-label={T("Move up", "ऊपर")} title={T("Move up", "ऊपर")} disabled={k === 0} onClick={() => menu(menuOps.moveSub(draft, it.page, k, -1))}><ArrowUp className="h-4 w-4" /></button>
-                  <button type="button" className={IB} aria-label={T("Move down", "नीचे")} title={T("Move down", "नीचे")} disabled={k === subs.length - 1} onClick={() => menu(menuOps.moveSub(draft, it.page, k, 1))}><ArrowDown className="h-4 w-4" /></button>
-                  <button type="button" className={`${BTN} shrink-0 px-2 py-1.5 text-[11.5px]`} title={T("Make it a line of its own in the menu", "इसे menu में अलग लाइन बनाएँ")} onClick={() => menu(menuOps.under(draft, c.page, ""))}>{T("Take out", "बाहर निकालें")}</button>
-                  {stateNote(c.page)}
-                </div>
-              ))}
-              {at2 === it.page ? addForm(it.page)
-                : canHold && <button type="button" className="ml-4 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-semibold text-brand-ink hover:bg-brand-soft/50" onClick={() => openAdd(it.page)}><Plus className="h-3.5 w-3.5" />{T("Page under this", "इसके नीचे page")}</button>}
-            </div>
-          );
-        })}
-        {draft.length > 0 && <p className="flex flex-wrap items-center gap-1 text-[11.5px] text-muted">{T("Arrows move a page. The eye hides it from the menu.", "तीर से page आगे-पीछे होता है। आँख से menu में छुपता है।")}
-          <Help label={T("More about these buttons", "इन बटनों के बारे में")}>{T("“Name in menu” is a shorter name for the menu only; leave it empty to use the page's own name. The eye hides a page from the menu only — the page stays on your website. The pencil changes the page's own name; the bin removes the page.", "“Menu में नाम” सिर्फ़ menu के लिए छोटा नाम है; खाली छोड़ें तो page का अपना नाम दिखेगा। आँख page को सिर्फ़ menu से छुपाती है — page website पर रहता है। पेंसिल से page का अपना नाम बदलता है; डिब्बे से page हट जाता है।")}</Help></p>}
-        {at2 === "top" ? addForm("") : (
-          <button type="button" className={`${BTN} border-brand text-brand-ink`} disabled={pages.length >= 29} onClick={() => openAdd("top")}><Plus className="h-4 w-4" />{T("Add a page", "Page जोड़ें")}</button>
-        )}
-        {added && (
-          <p className="rounded-lg border border-good/40 bg-good/10 px-3 py-2 text-[12.5px] text-ink">
-            {T(`Page “${added}” is added and is in your menu.`, `Page “${added}” जुड़ गया और menu में आ गया।`)}{" "}
-            {addedPage && <button type="button" className="font-semibold text-brand-ink underline" onClick={() => p.onEditPage(addedPage.id)}>{T("Write its text & add photos →", "इसका text और photo डालें →")}</button>}
-          </p>
-        )}
         {full && draft.some((it) => it.items?.length) && (
           <label className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 text-[12.5px]">
             <span>{T("On a phone, open the pages under a page with a ▾", "Phone पर नीचे वाले pages ▾ दबाकर खुलें")}</span>
             <input type="checkbox" className="h-5 w-5 shrink-0" checked={header?.fold === true} onChange={(e) => put({ fold: e.target.checked ? true : undefined })} />
           </label>
         )}
-        {p.dropdowns && <p className="text-[11px] text-muted">{T("If all the lines do not fit in the header, the last ones go under “More” by themselves.", "सारी लाइनें header में न आएँ तो आख़िरी वाली अपने-आप “More” में चली जाती हैं।")}</p>}
-        {header?.menu && <button type="button" className="text-[12px] font-semibold text-muted underline" onClick={() => { if (window.confirm(T("Remove your menu order, names and pages under pages? The pages stay.", "Menu का क्रम, नाम और नीचे लगे pages हटा दें? Pages बने रहेंगे।"))) put({ menu: undefined }); }}>{T("Start the menu again (automatic)", "Menu फिर से शुरू करें (अपने-आप)")}</button>}
+        {header?.menu && <button type="button" className="text-[12px] font-semibold text-muted underline" onClick={() => { if (window.confirm(T("Remove your menu order, names, links and pages under pages? The pages stay.", "Menu का क्रम, नाम, links और नीचे लगे pages हटा दें? Pages बने रहेंगे।"))) put({ menu: undefined }); }}>{T("Start the menu again (automatic)", "Menu फिर से शुरू करें (अपने-आप)")}</button>}
       </div>
     ),
     line: (

@@ -152,3 +152,45 @@ test("retired layouts are drawn as their stand-in; the picker offers neither", (
   for (const l of HEADER_PICKER) assert.ok(HEADER_LAYOUTS.includes(l));
   assert.equal(HEADER_PICKER.length, 7);
 });
+
+const H = await jiti.import("./site-header.ts");
+
+test("links and home parts: checked when stored, kept in their place, never a page's", () => {
+  assert.equal(H.menuUrl("mysite.com/book"), "https://mysite.com/book");
+  assert.equal(H.menuUrl(" https://youtube.com/@me "), "https://youtube.com/@me");
+  for (const bad of ["", "javascript:alert(1)", "data:text/html,x", "hello", "a b.com", "https://", "mailto:a@b.com", "https://u:p@x.com", "//x"]) assert.equal(H.menuUrl(bad), "", bad);
+  const menu = [{ page: "x-1", label: "Book now", url: "book.com" }, { page: "b", items: [{ page: "x-2", label: "Reviews", sec: "blk:r1" }, { page: "a" }] },
+    { page: "x-3", label: "", url: "https://a.com" }, { page: "x-4", label: "Bad", url: "javascript:1" }, { page: "c", label: "C", url: "https://a.com" }, { page: "x-5", label: "S", sec: "<b>" }];
+  const h = H.cleanHeader({ menu });
+  assert.deepEqual(h.menu, [{ page: "x-1", label: "Book now", url: "https://book.com" }, { page: "b", items: [{ page: "x-2", label: "Reviews", sec: "blk:r1" }, { page: "a" }] }]);
+  assert.deepEqual(H.cleanHeader(h), h, "cleaning twice changes nothing");
+  const all = H.menuTargets(h, () => true), noPart = H.menuTargets(h, () => false);
+  assert.deepEqual(all.map((l) => l.id), ["x-1", "x-2"]);
+  assert.deepEqual(H.resolveMenu([...pages, ...all], h).map((n) => (n.kind === "page" ? n.entry.id : `${n.parent.entry.id}[${n.items.map((c) => c.entry.id)}]`)), ["x-1", "b[x-2,a]", "c", "d"]);
+  assert.deepEqual(H.flatMenu(H.resolveMenu([...pages, ...noPart], h)).map((n) => n.entry.id), ["x-1", "b", "a", "c", "d"], "a part that is gone is not drawn");
+  assert.equal(H.homePartLive({ pages: [{ blocks: [{ id: "r1" }] }] }, "blk:r1"), true);
+  assert.equal(H.homePartLive({ pages: [{ blocks: [] }] }, "blk:r1"), false);
+  assert.equal(H.homePartLive({ pages: [], site: { home: { hidden: ["faq"] } } }, "hk:faq"), false);
+});
+test("links and home parts in the panel: add, drag, change, put under, take out, remove", () => {
+  let m = H.menuDraft(pages, null);
+  m = H.menuOps.add(m, { page: "x-1", label: "Book", url: "https://b.com" }, "");
+  assert.deepEqual(m.map((l) => l.page), ["a", "b", "c", "d", "x-1"]);
+  assert.equal(H.menuOps.add(m, { page: "x-1", label: "Again", url: "https://b.com" }, ""), m);
+  m = H.menuOps.drag(m, "", 4, 0);
+  assert.deepEqual(m.map((l) => l.page), ["x-1", "a", "b", "c", "d"]);
+  assert.equal(H.menuOps.drag(m, "", 0, 9), m);
+  m = H.menuOps.under(m, "x-1", "b");
+  assert.deepEqual(m.find((l) => l.page === "b").items, [{ page: "x-1", label: "Book", url: "https://b.com" }], "the address goes along");
+  m = H.menuOps.add(m, { page: "x-2", label: "Reviews", sec: "blk:r1" }, "b");
+  m = H.menuOps.drag(m, "b", 1, 0);
+  assert.deepEqual(m.find((l) => l.page === "b").items.map((c) => c.page), ["x-2", "x-1"]);
+  m = H.menuOps.retarget(m, "x-1", "Order", { url: "https://o.com" });
+  assert.deepEqual(m.find((l) => l.page === "b").items[1], { page: "x-1", label: "Order", url: "https://o.com" });
+  assert.deepEqual(H.menuDraft(pages, H.cleanHeader({ menu: m })), m, "stored and opened again: the same list");
+  m = H.menuOps.under(m, "x-1", "");
+  assert.deepEqual(m.map((l) => l.page), ["a", "b", "x-1", "c", "d"]);
+  m = H.menuOps.drop(H.menuOps.drop(m, "x-1"), "x-2");
+  assert.deepEqual(m, [{ page: "a" }, { page: "b" }, { page: "c" }, { page: "d" }]);
+  assert.deepEqual(H.menuOps.drop(m, "a"), m, "a page is never removed here");
+});

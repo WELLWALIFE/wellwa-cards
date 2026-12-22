@@ -39,6 +39,7 @@ import { ADV_BASE_CSS, HeadsCtx, HeadsHomeCtx, type SiteContent, type VariantPro
 import { headsOf, type SiteHeads } from "@/lib/site-heads";
 import { homeItems, shownCard } from "@/lib/site-catalog";
 import { VARIANT_CSS, variantComponent } from "@/components/site-adv/registry";
+import { openLink, scrollToPart } from "@/lib/menu-target";
 import { AdvHeader, MobileBar, NAV_CSS, buildPages, chromeOf, useScrolled, type AdvCtxPlus } from "@/components/site-adv/nav";
 import { AdvPageBody, PAGES_CSS, catalogueOf, itemsOf, routeOf } from "@/components/site-adv/pages";
 import { SeeMore } from "@/components/site-adv/page-parts";
@@ -213,7 +214,14 @@ export function AdvancedSite({ card: card0, spec: rawSpec, qr, brand, shareUrl, 
   const reduce = () => !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   // A page opened from the site arrives under a curtain that lifts (nav.tsx); the first paint (the server's HTML) does not.
   const [moved, setMoved] = useState(false);
-  const open = (to: string) => { setMoved(true); goto?.(to); };
+  const open = (to: string) => {
+    // a menu line that is no page: a link opens in a new tab, a part of the home page is scrolled to (the home page first)
+    const line = pages.extras.find((e) => e.slug === to)?.to;
+    if (line?.url) { track("nav-link"); openLink(line.url); return; }
+    if (!line?.sec) { setMoved(true); goto?.(to); return; }
+    if (!isHome) { setMoved(true); goto?.(pages.home); }
+    scrollToPart(line.sec, !isHome);
+  };
   /** A footer or a hero asks for a section by its key: the page that holds it opens (smoothly scrolled to the top), else the
    *  section on this page is scrolled to. "top" always scrolls. */
   const jump = (key: string) => {
