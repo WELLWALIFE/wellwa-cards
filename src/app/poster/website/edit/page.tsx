@@ -317,6 +317,8 @@ export default function WebsiteEditPage() {
   const [open, setOpen] = useState(false);
   /** Text & pages opened from a ✏️ on one section: the editor starts right at it. */
   const [atBlock, setAtBlock] = useState("");
+  /** "All pages & text" opened for ONE page (Header → a page's "Change its text and photos"): its slug; "" = every page. */
+  const [textPage, setTextPage] = useState("");
   /** A section picked from the "+" list in the window: the kind to add and the section it goes after (the pages editor adds it once, by `n`). */
   const [addReq, setAddReq] = useState<{ kind: string; after: string; n: number } | null>(null);
   /** The section the "+" in the window was under, also when "More…" was picked (no kind): a drafted section added now stands after it. "" = the page's end. */
@@ -911,7 +913,7 @@ export default function WebsiteEditPage() {
   const renameMenuPage = (id: string, label: string) => pageOp({ rename: [{ id, label }] });
   const deleteMenuPage = (id: string) => pageOp({ drop: [id] });
   /** From the Header panel: a page's own words and photos; a page switched off for the website, on again; the announcement line kept. */
-  const editMenuPage = (id: string) => { const pg = card?.pages.find((p) => p.id === id); if (!pg) return; openPart("text"); setSync({ text: "", page: pg.slug }); };
+  const editMenuPage = (id: string) => { const pg = card?.pages.find((p) => p.id === id); if (!pg) return; if (!openPart("text")) return; setTextPage(pg.slug); setSync({ text: "", page: pg.slug }); };
   const showMenuPage = (id: string) => { const pg = card?.pages.find((p) => p.id === id); if (pg) set({ hidden: (card?.site?.hidden ?? []).filter((x) => x !== pg.slug) }); };
   const noticeChanged = (c: Card) => setCard((cur) => (cur ? keepTouched(c, cur, touched.current) : c));
   /** The Header panel's change (components/poster/header-panel.tsx): the window goes to the top, where the header is. */
@@ -1580,9 +1582,11 @@ export default function WebsiteEditPage() {
   const TABS = GROUPS.find((g) => g.key === group)!.tabs;
   /** What the search box on top can open: every part of the four tabs. */
   const findParts = GROUPS.flatMap((g) => g.tabs.map((t) => ({ key: t.key as string, label: t.label, sub: t.sub, group: g.label, Icon: t.Icon })));
-  const pick = (t: Tab) => { setNote((n) => (n?.k === "save" ? n : null)); setEmbedView(null); setSync(null); setTab(t); };
+  /** The one page "All pages & text" is open for, while it is still on the card. */
+  const soloText = tab === "text" && textPage ? card.pages.find((p) => p.slug === textPage) : undefined;
+  const pick = (t: Tab) => { setNote((n) => (n?.k === "save" ? n : null)); setEmbedView(null); setSync(null); setTextPage(""); setTab(t); };
   // "+ Add section": the page editor opens with its "Add section" list already open (atBlock "__add").
-  const embedSrc = tab === "text" && atBlock === "__page" ? `${EMBED.text!(s.cardId)}&addpage=1` : tab === "text" && atBlock === "__add" ? `${EMBED.text!(s.cardId)}&add=${encodeURIComponent(curSlug)}${addReq ? `&addkind=${addReq.kind}&after=${encodeURIComponent(addReq.after)}&n=${addReq.n}` : ""}` : tab === "text" && atBlock ? `${EMBED.text!(s.cardId)}&block=${encodeURIComponent(atBlock)}` : EMBED[tab]?.(s.cardId);
+  const embedSrc = tab === "text" && atBlock === "__page" ? `${EMBED.text!(s.cardId)}&addpage=1` : tab === "text" && atBlock === "__add" ? `${EMBED.text!(s.cardId)}&add=${encodeURIComponent(curSlug)}${addReq ? `&addkind=${addReq.kind}&after=${encodeURIComponent(addReq.after)}&n=${addReq.n}` : ""}` : tab === "text" && atBlock ? `${EMBED.text!(s.cardId)}&block=${encodeURIComponent(atBlock)}` : tab === "text" && soloText ? `${EMBED.text!(s.cardId)}&page=${encodeURIComponent(soloText.slug)}` : EMBED[tab]?.(s.cardId);
   // A screen of its own (Products, Timings & address …), shown inside this page: below the part's heading, or inside the Products /
   // Services panel's second step.
   const embedPane = embedSrc ? (
@@ -2144,9 +2148,9 @@ export default function WebsiteEditPage() {
         return (
         <div className="flex items-center gap-2.5 px-1">
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-surface2 text-muted"><I className="h-[18px] w-[18px]" /></span>
-          <div className="min-w-0"><p className="text-base font-bold leading-tight text-ink">{tab === "look" && lookMode === "sections" ? "Section designs" : pgBn ? (hi ? `“${curName}” page का banner` : `Banner of the “${curName}” page`) : d.label}</p><p className="truncate text-[12px] text-muted">{tab === "look" && lookMode === "sections" ? "The design of the home banner and of each section" : pgBn ? (hi ? "इस page का ऊपरी हिस्सा: नाम, line, photo, रूप और बटन" : "The top of this page: its name, line, photo, shape and button") : d.sub}</p></div>
+          <div className="min-w-0"><p className="text-base font-bold leading-tight text-ink">{tab === "look" && lookMode === "sections" ? "Section designs" : pgBn ? (hi ? `“${curName}” page का banner` : `Banner of the “${curName}” page`) : soloText && !atBlock ? (hi ? `“${soloText.label}” page` : `“${soloText.label}” page`) : d.label}</p><p className="truncate text-[12px] text-muted">{tab === "look" && lookMode === "sections" ? "The design of the home banner and of each section" : pgBn ? (hi ? "इस page का ऊपरी हिस्सा: नाम, line, photo, रूप और बटन" : "The top of this page: its name, line, photo, shape and button") : soloText && !atBlock ? (hi ? "इस page का text और photo" : "This page's text and photos") : d.sub}</p></div>
         </div>); })()}
-      {open && !CONTACT_STEPS.some((x) => x.key === tab) && (RELATED[tab] ?? []).length > 0 && !(tab === "hero" && canPages && !!card && curSlug !== homeSlugOf(card)) && (
+      {open && !CONTACT_STEPS.some((x) => x.key === tab) && !(soloText && !atBlock) && (RELATED[tab] ?? []).length > 0 && !(tab === "hero" && canPages && !!card && curSlug !== homeSlugOf(card)) && (
         <div className="flex flex-wrap items-center gap-1.5 px-1" aria-label="Related">
           <span className="text-[11px] font-semibold text-muted">{hi ? "साथ में:" : "Next:"}</span>
           {(RELATED[tab] ?? []).filter((k) => LABEL[k] && GROUPS.some((g) => g.tabs.some((t) => t.key === k))).map((k) => (

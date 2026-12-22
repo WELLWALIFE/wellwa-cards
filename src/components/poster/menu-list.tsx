@@ -3,7 +3,7 @@
 // One plain row for each line of the menu: hold ⠿ to move it, tap ⋮ for everything else, each said in words. One "+ Add to menu"
 // button makes any kind of line: a new page, a link to another website, a part of the home page. The rules are in lib/site-header.ts
 // (menuDraft / menuOps); a new page, a page's own name and a removed page are kept at once by the editor, the rest goes with Save.
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CornerDownRight, ExternalLink, FileText, GripVertical, LayoutList, MoreVertical, Plus } from "lucide-react";
 import { HEADER_LIMITS, isTarget, menuOps, menuUrl, type Leaf, type MenuTarget, type NewPageKind, type Sub } from "@/lib/site-header";
 import type { PanelPage } from "@/components/poster/header-panel";
@@ -186,10 +186,15 @@ export function MenuList(p: Props) {
 
   /* ---------------- the one Add button ---------------- */
   type What = "" | "page" | "link" | "part";
-  const [add, setAdd] = useState<{ what: What; under: string } | null>(null);
+  // `at`: the line the box was opened from ("" = the Add button under the list). The box is drawn right there (owner, 22 Dec 2026:
+  // "Add something under this — ye link work nahi kar raha": it opened under the whole list, out of sight, so nothing seemed to happen).
+  const [add, setAdd] = useState<{ what: What; under: string; at: string } | null>(null);
+  const addRef = useRef<HTMLDivElement>(null);
+  const addAt = add ? add.at : null;
+  useEffect(() => { if (addAt !== null) addRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, [addAt]);
   const [n, setN] = useState({ name: "", url: "", sec: "", kind: "text" as NewPageKind });
   const [added, setAdded] = useState<{ name: string; page: boolean } | null>(null);
-  const openAdd = (under: string) => { close(); setAdded(null); setN({ name: "", url: "", sec: "", kind: "text" }); setAdd({ what: "", under }); };
+  const openAdd = (under: string) => { close(); setAdded(null); setN({ name: "", url: "", sec: "", kind: "text" }); setAdd({ what: "", under, at: under }); };
   const doAdd = async () => {
     if (!add) return;
     const name = squeeze(n.name);
@@ -216,9 +221,11 @@ export function MenuList(p: Props) {
     ["link", ExternalLink, T("Link to another website", "दूसरी website का link"), T("Booking, YouTube, online store…", "Booking, YouTube, online store…"), true],
     ["part", LayoutList, T("A part of the home page", "Home page का कोई हिस्सा"), p.homeParts.length ? T("A tap goes straight to it", "दबाते ही सीधे वहीं पहुँचे") : T("The home page has no parts yet", "Home page पर अभी कोई हिस्सा नहीं है"), p.homeParts.length > 0],
   ];
+  /** The line the box hangs under, when it was opened from one that is still in the menu. */
+  const addHost = add && add.at ? draft.find((x) => x.page === add.at) : undefined;
   const addBox = add && (
-    <div className="space-y-2.5 rounded-xl border border-brand bg-brand-soft/20 p-3">
-      <p className="text-[13.5px] font-semibold text-ink">{add.what ? CHOICES.find((c) => c[0] === add.what)![2] : T("What do you want to add?", "क्या जोड़ना है?")}</p>
+    <div ref={addRef} className="scroll-mt-24 space-y-2.5 rounded-xl border border-brand bg-brand-soft/20 p-3">
+      <p className="text-[13.5px] font-semibold text-ink">{add.what ? CHOICES.find((c) => c[0] === add.what)![2] : addHost ? T(`What do you want to add under “${nameOf(addHost)}”?`, `“${nameOf(addHost)}” के नीचे क्या जोड़ना है?`) : T("What do you want to add?", "क्या जोड़ना है?")}</p>
       {!add.what ? (
         <div className="grid gap-1.5">{CHOICES.map(([k, Icon, name, sub, ok]) => (
           <button key={k} type="button" disabled={!ok} onClick={() => { setErr(""); setAdd({ ...add, what: k }); }} className="flex items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2.5 text-left hover:border-brand disabled:opacity-50">
@@ -264,12 +271,13 @@ export function MenuList(p: Props) {
                   {k === it.items!.length - 1 && gap(it.page, k + 1)}
                 </div>
               ))}
+              {addHost?.page === it.page && <div className="border-t border-border p-2">{addBox}</div>}
             </div>
             {i === draft.length - 1 && gap("", i + 1)}
           </div>
         ))}
       </div>
-      {addBox || <button type="button" className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-brand/60 px-3 py-2.5 text-[14px] font-semibold text-brand-ink hover:bg-brand-soft/40" onClick={() => openAdd("")}><Plus className="h-4 w-4" />{T("Add to menu", "Menu में जोड़ें")}</button>}
+      {addHost ? null : addBox || <button type="button" className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-brand/60 px-3 py-2.5 text-[14px] font-semibold text-brand-ink hover:bg-brand-soft/40" onClick={() => openAdd("")}><Plus className="h-4 w-4" />{T("Add to menu", "Menu में जोड़ें")}</button>}
       {added && <p role="status" className="rounded-lg border border-good/40 bg-good/10 px-3 py-2 text-[12.5px] text-ink">{T(`“${added.name}” is in your menu.`, `“${added.name}” menu में आ गया।`)}{" "}
         {newPage && <button type="button" className="font-semibold text-brand-ink underline" onClick={() => p.onEditPage(newPage.id)}>{T("Write its text and add photos →", "इसका text और photo डालें →")}</button>}</p>}
     </div>

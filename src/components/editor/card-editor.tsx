@@ -551,6 +551,18 @@ export function CardEditor({ id }: { id: string }) {
   /** ?only=pages — Website edit's "Text & pages": the pages and their sections only; the card's photo, name and shape are card things. */
   const [onlyPages, setOnlyPages] = useState(false);
   useEffect(() => { try { setOnlyPages(new URLSearchParams(window.location.search).get("only") === "pages"); } catch { /* ignore */ } }, []);
+  /** ?page=<slug> — Website edit → Header → a page's "Change its text and photos": that ONE page, open, without the list of every page
+   *  (owner, 22 Dec 2026: "jo page open hota hai wo bada confusing hai"). Kept by the page's id, so renaming it here keeps it open. */
+  const [soloPage, setSoloPage] = useState("");
+  const soloDone = useRef(false);
+  useEffect(() => {
+    if (!loaded || soloDone.current || typeof window === "undefined") return;
+    soloDone.current = true;
+    const slug = new URLSearchParams(window.location.search).get("page") ?? "";
+    const pg = slug ? card.pages.find((p) => p.slug === slug) : undefined;
+    if (pg) { setSoloPage(pg.id); setActivePage(pg.id); setOpenPage(pg.id); setTab("content"); }
+  }, [loaded, card.pages]);
+  const solo = soloPage ? card.pages.find((p) => p.id === soloPage) : undefined;
   // Only once the real card has arrived: before that `card` is blankCard() with the SAME id ("Your Name / Good work, done properly"), so
   // the window's id check let it through and Website edit showed that blank site for 2-3 s every time this screen opened (demo shop,
   // 9 Dec 2026, FAQ → Edit).
@@ -875,7 +887,11 @@ export function CardEditor({ id }: { id: string }) {
 
               {/* Every page of the card, one after the other (owner's call, 28 Sep 2026: only the open page's text used to
                   show — people thought the rest was missing). Each page: its name, arrows, bin, then its sections. */}
-              <div id="ed-pages" className="scroll-mt-28 rounded-2xl border border-border bg-surface p-3 shadow-card">
+              {solo && <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                <p className="text-sm font-semibold">{L(`“${solo.label || "Page"}” page: its text and photos`, `“${solo.label || "Page"}” page: इसका text और photo`)}</p>
+                <button type="button" className="text-xs font-semibold text-brand-ink underline" onClick={() => setSoloPage("")}>{L("Show all pages", "सारे pages दिखाएँ")}</button>
+              </div>}
+              <div id="ed-pages" className={`scroll-mt-28 rounded-2xl border border-border bg-surface p-3 shadow-card ${solo ? "hidden" : ""}`}>
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-sm font-semibold">{onlyPages ? L("Pages", "Pages") : L("Pages on your card", "Card के pages")} <span className="font-normal text-muted">({card.pages.length})</span></h2>
                   <button className="ed-add !w-auto" onClick={addPage}><Plus className="h-3.5 w-3.5" /> {L("Add page", "Page जोड़ें")}</button>
@@ -900,8 +916,8 @@ export function CardEditor({ id }: { id: string }) {
                   ))}
                 </div>
               </div>
-              {card.pages.map((p, i) => (
-                <PageSections key={p.id} page={p} index={i} total={card.pages.length} L={L}
+              {card.pages.map((p, i) => (solo && p.id !== solo.id ? null :
+                <PageSections key={p.id} page={p} index={i} total={card.pages.length} L={L} solo={!!solo}
                   onRename={(label) => updatePage(p.id, { label, slug: label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "page" })}
                   onMove={(dir) => movePage(p.id, dir)} onRemove={() => removePage(p.id)}
                   onBlocks={(blocks) => updatePage(p.id, { blocks })} onFocus={() => setActivePage(p.id)}
@@ -1136,8 +1152,9 @@ function indianMobile(v: string): string {
 }
 
 /** One page of the card in the editor: its name (tap to rename), arrows, bin — and every section on it, open for editing. */
-function PageSections({ page, index, total, L, onRename, onMove, onRemove, onBlocks, onFocus, open, onToggle, openBlock, onOpenBlock }: {
+function PageSections({ page, index, total, L, onRename, onMove, onRemove, onBlocks, onFocus, open, onToggle, openBlock, onOpenBlock, solo }: {
   openBlock: string; onOpenBlock: (id: string) => void;
+  /** The one page shown by itself (?page=): always open, and without the row that names, moves and removes the page. */ solo?: boolean;
   /** Closed = only the page's name row shows; a tap on it opens the page's text and photos. */ open: boolean; onToggle: () => void;
   page: CardPage; index: number; total: number; L: (en: string, hi: string) => string;
   onRename: (label: string) => void; onMove: (dir: -1 | 1) => void; onRemove: () => void; onBlocks: (blocks: CardBlock[]) => void; onFocus: () => void;
@@ -1173,8 +1190,8 @@ function PageSections({ page, index, total, L, onRename, onMove, onRemove, onBlo
     onBlocks(next);
   };
   return (
-    <section id={`ed-page-${page.id}`} className={`scroll-mt-28 rounded-2xl border bg-surface p-3 shadow-card space-y-3 ${open ? "border-brand/30" : "border-border [&>*:not(:first-child)]:hidden"}`} onFocusCapture={onFocus}>
-      <div className="flex items-center gap-2 rounded-xl bg-brand-soft/50 p-2">
+    <section id={`ed-page-${page.id}`} className={`scroll-mt-28 rounded-2xl border bg-surface p-3 shadow-card space-y-3 ${open || solo ? "border-brand/30" : "border-border [&>*:not(:first-child)]:hidden"}`} onFocusCapture={onFocus}>
+      <div className={`flex items-center gap-2 rounded-xl bg-brand-soft/50 p-2 ${solo ? "hidden" : ""}`}>
         <button type="button" onClick={onToggle} aria-expanded={open} title={open ? L("Close this page", "यह page बंद करें") : L("Open this page to change its text and photos", "इस page के शब्द और photo बदलने के लिए खोलें")}
           className="inline-flex shrink-0 items-center gap-1 rounded-full bg-brand px-2 py-0.5 text-[11px] font-bold text-white">
           <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "" : "-rotate-90"}`} />{L("Page", "Page")} {index + 1}</button>
