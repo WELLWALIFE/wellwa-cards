@@ -1,6 +1,7 @@
 // The public card / website, shared by /c/<user> (home) and /c/<user>/<page> (every other page).
 // Each page has its own address, title, description and structured data, so search engines index all of it.
 // Canonical address: the owner's own domain when connected, else the white-label address, else Shubhora.
+import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { headers, cookies } from "next/headers";
@@ -74,13 +75,36 @@ const pageOf = (card: Card, slug?: string | null): CardPage | null =>
   (slug ? card.pages.find((p) => p.slug === slug) : null) ?? null;
 
 /** Where this card lives: the canonical origin+path of its home, and the base for page links on this host. */
-/** The owner's id (service read; a failed lookup is null). */
-export async function ownerIdOf(username: string): Promise<string | null> {
+/** The owner's id (service read; a failed lookup is null). Asked once per request: the title and the page both need it. */
+export const ownerIdOf = cache(async (username: string): Promise<string | null> => {
   try { return (await restAsService<{ owner_id: string }[]>(`cards?username=eq.${encodeURIComponent(username)}&select=owner_id&limit=1`)).data?.[0]?.owner_id ?? null; } catch { return null; }
-}
+});
+const ownerPackageOf = cache(async (username: string) => packageOf(await ownerIdOf(username)).catch(() => null));
+const ordersOnFor = cache(async (username: string): Promise<boolean> => {
+  try { const id = await ownerIdOf(username); return id ? await addonOn(id, "orders") : false; } catch { return false; }
+});
+const updatesOf = cache(async (username: string) => recentUpdates(username, 4, await ownerIdOf(username)));
+
+/**
+ * Starts every database read a card page needs at the same time as the card itself (22 Dec 2026). The database is about 0.2 s away and
+ * the reads used to wait for one another, 6–7 trips in a row (1.3–2 s before the first byte). Every one of these is kept for THIS request only
+ * (React cache), so the code below asks as before and gets the answer already on its way: nothing is remembered between two
+ * visits, and an owner's Save shows on the next one. None of them throws. A new read that needs only the username belongs here.
+ */
+const startReads = cache((username: string): void => {
+  void fetchCloudCard(username);
+  void fetchCardPaused(username);
+  void fetchCardExpired(username);
+  void fetchCardTracking(username);
+  void fetchCardOwnerUsername(username);
+  void fetchCardDomain(username);
+  void ownerPackageOf(username);
+  void ordersOnFor(username);
+});
+
 /** Premium features for this website (on Google and the AI search engines, installable as an app): the owner's package, lib/site-tier.ts. */
 export async function premiumOf(username: string, site: unknown): Promise<boolean> {
-  return premiumTier(site, username, await packageOf(await ownerIdOf(username)).catch(() => null));
+  return premiumTier(site, username, await ownerPackageOf(username));
 }
 
 export async function addresses(card: Card) {
@@ -95,6 +119,7 @@ export async function addresses(card: Card) {
 const urlFor = (home: string, card: Card, page: CardPage | null) => (page && page.slug !== homeSlugOf(card) ? `${home}/${page.slug}` : home);
 
 export async function cardMetadata(username: string, slug?: string | null): Promise<Metadata> {
+  startReads(username);
   const card0 = await loadCard(username);
   // A Shubhora partner's title and description are the company's current words ("Website, Digital Card & AI"), as drawn on the page.
   // "Show prices: off" (site.catalog): the prices leave the card here, so the page's title, description and Google data carry none either.
@@ -161,6 +186,9 @@ export async function cardMetadata(username: string, slug?: string | null): Prom
 }
 
 export async function CardPageView({ username, slug, viewParam, googleShown }: { username: string; slug?: string | null; viewParam?: string; /** The page shows the Google rating (an area page, lib/area-pages.ts): its stars may then carry it. */ googleShown?: GoogleRating | null }) {
+  startReads(username);
+  // The website's recent posters (two reads after the owner's id), unless the card itself is asked for. A phone too: a Premium website opens on it.
+  if (viewParam !== "card") void updatesOf(username);
   const stored0 = await loadCard(username);
   if (!stored0) {
     const alt = await findCardByLooseLink(username);
@@ -170,11 +198,9 @@ export async function CardPageView({ username, slug, viewParam, googleShown }: {
   // A shop with Orders · Silai switched on (owner, 14 Nov 2026): its website's footer carries "Staff login" for the job cards. Read for this
   // request only (never stored on the card); a failed lookup simply leaves the link out.
   const ownerId = await ownerIdOf(username);
-  const ordersOn = await (async () => {
-    try { return ownerId ? await addonOn(ownerId, "orders") : false; } catch { return false; }
-  })();
+  const ordersOn = await ordersOnFor(username);
   // A Premium website (lib/site-tier.ts) carries its Premium features (Get our app, the AI chat) whichever design it wears; for this request only, like staffLogin.
-  const appOn = premiumTier(stored0.site, username, await packageOf(ownerId).catch(() => null));
+  const appOn = premiumTier(stored0.site, username, await ownerPackageOf(username));
   // Always written here (true or false), so a value saved on the card itself is never what decides.
   // A shop with Shubhora Jewellery shows today's rate (Jewellery → Settings → "Show today's rate"); for this request only, like staffLogin.
   // …but only on a jeweller's own card (owner, 25 Nov 2026: "koi site mix nahi honi chahiye"): one account can run Shubhora Jewellery and
@@ -306,7 +332,7 @@ export async function CardPageView({ username, slug, viewParam, googleShown }: {
           </a>
         )}
         {freeSite && story && <style>{`.site{--site-top:30px}`}</style>}
-        <SiteView card={pub} qr={qr} brand={brand} shareUrl={shareUrl} free={expired} initialPage={initialPage} linkBase={linkBase} joinHandle={joinHandle} nudge={nudge} shubhora={shubhora} updates={card.site?.hidden?.includes("updates") ? [] : await recentUpdates(card.username)} unlisted={adv ? itemStubs.map((p) => p.slug) : product ? [page!.slug] : []} />
+        <SiteView card={pub} qr={qr} brand={brand} shareUrl={shareUrl} free={expired} initialPage={initialPage} linkBase={linkBase} joinHandle={joinHandle} nudge={nudge} shubhora={shubhora} updates={card.site?.hidden?.includes("updates") ? [] : await updatesOf(card.username)} unlisted={adv ? itemStubs.map((p) => p.slug) : product ? [page!.slug] : []} />
         <PixelNotice active={tracked} />
       </>
     );

@@ -16,6 +16,20 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
+## 22 Dec 2026 — customer websites answer faster (all database reads start together) — committed, NOT deployed (waits for the owner's yes)
+- Measured on the server: astroauragurukul.com 1.6–2.0 s to the first byte, jaidevrajwal.com 1.3–1.5 s; TLS 0.013 s, server idle. The database
+  is about 0.17–0.2 s away per question, and a page asked 6–7 rounds one after another (card → owner → package → plan / tracking → recent posters, 3 rounds).
+- Fix (c/[username]/render.tsx `startReads`, `updatesOf`; site-server.ts `recentUpdates` takes the owner's id): every read starts at once with
+  the card, each asked once per request (React `cache`). NOTHING is kept between visits, so a Save shows on the next visit as before. A new read a
+  card page needs from the username alone belongs in `startReads`, never as one more `await` in the chain.
+- Production builds of before and after against a fake database with the measured delays: 1.60 → 0.66 s (own domain home and inner page, platform
+  link, phone, Googlebot), ?view=card 1.24 → 0.66 s, unknown link the same (about 0.2 s). Same page HTML in every case (scripts and links in the
+  head left out of the comparison), also for paused, expired, switched off, website paused by admin and failed lookups; 3 visits = 3 views,
+  a paused card counts none. tsc clean, 473 tests pass. The live time after a deploy is not measured yet.
+- Not done, what is left of the time: (1) the card's own JSON (Astroaura 150 KB, about 0.6 s) is now the longest read. Keeping it between visits
+  needs a "changed at" mark on `cards` (there is no updated_at; about 28 places write the card), so a migration. (2) proxy.ts asks for the
+  domain again after 60 s (about 0.2 s for the first visitor of that minute).
+
 ## 21 Dec 2026 — ONE gallery for every website and the card (albums = programs, search, state, YouTube) — DEPLOYED and pushed
 Owner: "politician program wise, state wise update kar sake, search ho, video YouTube link se — pehle banaya tha par miss ho jata hai,
 is baar aisa karo ki dobara miss na ho". The Premium designs had lost the search (only the old Standard site had it); names were cut
