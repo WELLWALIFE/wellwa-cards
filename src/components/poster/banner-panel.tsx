@@ -5,7 +5,7 @@
  * (lib/site-banner.ts); the words, photo and slides stay in site.hero and are edited through the slots the editor page hands in.
  * A control a design cannot draw is not shown (bannerCan) — a line says why and what to pick instead. */
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, HelpCircle, ListOrdered, LoaderCircle, Monitor, RotateCcw, Smartphone, Trash2 } from "lucide-react";
+import { ChevronDown, HelpCircle, ListOrdered, LoaderCircle, RotateCcw, Smartphone, Trash2 } from "lucide-react";
 import { BANNER_LIMITS, HEAD_LIMITS, bannerWarnings, cleanBanner, type BannerSide, type BannerPlace, type BannerBtn, type BannerBtnKind, type BannerCan, type HeadKind, type PageHead, type SiteBanner } from "@/lib/site-banner";
 
 type Fact = { value: string; label: string };
@@ -378,7 +378,7 @@ export function BannerPanel(p: BannerPanelProps) {
 
 /** The numbered steps of a part's panel: a guide (one step at a time, Back / Next) or all rows at once. Shared by the Banner panels
  *  and the Products / Services panel (catalog-panel.tsx). */
-export function StepShell({ hi, steps, body, guideKey, startGuided, firstOpen, pageBar, onStep, phoneView, onPhoneView, unsaved, title, intro, note, keep = NO_KEEP, modeLock }: {
+export function StepShell({ hi, steps, body, guideKey, startGuided, firstOpen, pageBar, onStep, unsaved, title, intro, note, keep = NO_KEEP, modeLock }: {
   /** Steps whose body stays on the page while closed (a screen of its own inside: closing its row must not throw its typing away). */
   keep?: readonly string[];
   /** Set while such a screen has typing not saved: guide ⇄ all-at-once would re-load it, so the switch shows this line instead. */
@@ -415,12 +415,6 @@ export function StepShell({ hi, steps, body, guideKey, startGuided, firstOpen, p
   }, [at, guided]);
   const endGuide = () => { try { localStorage.setItem(guideKey, "1"); } catch { /* ignore */ } setGuided(false); setOpenK(""); };
   const next = () => { if (at >= steps.length - 1) { if (modeLock) setLocked(true); else endGuide(); } else setAt(at + 1); };
-  const view = (
-    <div className="inline-flex overflow-hidden rounded-lg border border-border" role="group" aria-label={T("Preview size", "Preview का size")}>
-      <button type="button" aria-pressed={!phoneView} onClick={() => onPhoneView(false)} className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-[12px] font-semibold ${!phoneView ? "bg-brand-soft text-brand-ink" : "text-muted"}`}><Monitor className="h-3.5 w-3.5" />{T("Computer", "Computer")}</button>
-      <button type="button" aria-pressed={phoneView} onClick={() => onPhoneView(true)} className={`inline-flex items-center gap-1 border-l border-border px-2.5 py-1.5 text-[12px] font-semibold ${phoneView ? "bg-brand-soft text-brand-ink" : "text-muted"}`}><Smartphone className="h-3.5 w-3.5" />{T("Phone", "Phone")}</button>
-    </div>
-  );
   const saveLine = unsaved ? <p className={`${WARN} font-semibold`}>{T("Looks right? Press Save on top — then it is on your website.", "ठीक लगे तो ऊपर Save दबाएँ — तभी website पर जाएगा।")}</p> : null;
   const SHELL = "rounded-2xl border border-border bg-surface p-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.06),0_12px_28px_-10px_rgba(16,24,40,0.18)]";
 
@@ -432,7 +426,7 @@ export function StepShell({ hi, steps, body, guideKey, startGuided, firstOpen, p
         {at === 0 && <p className={NOTE}>{intro}</p>}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-[12px] font-semibold text-brand-ink">{T(`Step ${at + 1} of ${steps.length}`, `चरण ${at + 1} / ${steps.length}`)}</p>
-          <div className="flex items-center gap-2">{view}<button type="button" className="text-[12px] font-semibold text-muted hover:underline" onClick={() => { if (modeLock) setLocked(true); else endGuide(); }}>{T("See all at once", "सब एक साथ देखें")}</button></div>
+          <div className="flex items-center gap-2"><button type="button" className="text-[12px] font-semibold text-muted hover:underline" onClick={() => { if (modeLock) setLocked(true); else endGuide(); }}>{T("See all at once", "सब एक साथ देखें")}</button></div>
         </div>
         <div className="flex gap-1" aria-hidden="true">{steps.map((s, i) => <span key={s.k} className={`h-1 flex-1 rounded-full ${i <= at ? "bg-brand" : "bg-border"}`} />)}</div>
         <div><p className="text-[15px] font-semibold text-ink">{st.name}</p><p className="text-[12px] text-muted">{st.sub}</p></div>
@@ -452,10 +446,11 @@ export function StepShell({ hi, steps, body, guideKey, startGuided, firstOpen, p
   return (
     <section className={`space-y-2 ${SHELL}`}>
       {pageBar}
+      {/* One plain line (owner, 22 Dec 2026: "bada confusing hai … easily samajh aaye"): the part's name is already the heading above
+          this box, and Computer / Phone is on the top bar — both were here a second time. */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="flex flex-wrap items-center gap-1 text-sm font-semibold">{title}
+        <p className="flex flex-wrap items-center gap-1 text-[13.5px] font-semibold text-ink" title={title}>{T("What do you want to change? Tap a row.", "क्या बदलना है? उस लाइन को दबाएँ।")}
           <Help label={T("How this screen works", "यह screen कैसे चलती है")}>{T("Tap a row to open it. A change shows in the preview at once; press Save on top to put it on your website.", "कोई लाइन दबाकर खोलें। बदलाव preview में तुरंत दिखता है; website पर डालने के लिए ऊपर Save दबाएँ।")}</Help></p>
-        {view}
       </div>
       {/* The guide is a button one cannot miss (owner, 15 Dec 2026: "highlight kariye taaki saamne wala use dekhe aur us par jaaye"). */}
       {lockNote}
@@ -489,12 +484,12 @@ export function StepShell({ hi, steps, body, guideKey, startGuided, firstOpen, p
 export function BannerPageBar({ hi, pages, current, onPick }: { hi: boolean; pages: { slug: string; label: string; home?: boolean }[]; current: string; onPick: (slug: string) => void }) {
   if (pages.length < 2) return null;
   return (
-    <div className="space-y-1.5 border-b border-border pb-2.5">
-      <p className="text-xs font-semibold text-muted">{hi ? "किस page का banner?" : "Which page's banner?"}</p>
-      <div className="flex gap-1.5 overflow-x-auto pb-0.5" role="tablist">
-        {pages.map((p) => <button key={p.slug} type="button" role="tab" aria-selected={p.slug === current} onClick={() => onPick(p.slug)} className={`h-8 shrink-0 rounded-full border px-3 text-[12px] font-semibold ${p.slug === current ? "border-brand bg-brand text-white" : "border-border bg-surface text-ink hover:bg-brand-soft/40"}`}>{p.label}</button>)}
-      </div>
-    </div>
+    <label className="flex flex-wrap items-center gap-2 border-b border-border pb-2.5 text-[12.5px] font-semibold text-muted">
+      {hi ? "किस page का banner:" : "Banner of which page:"}
+      <select value={current} onChange={(e) => onPick(e.target.value)} className="min-w-0 flex-1 rounded-lg border border-border bg-surface px-2.5 py-2 text-[13px] font-semibold text-ink outline-none focus:border-brand">
+        {pages.map((p) => <option key={p.slug} value={p.slug}>{p.label}</option>)}
+      </select>
+    </label>
   );
 }
 

@@ -2165,9 +2165,10 @@ export default function WebsiteEditPage() {
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-surface2 text-muted"><I className="h-[18px] w-[18px]" /></span>
           <div className="min-w-0"><p className="text-base font-bold leading-tight text-ink">{tab === "look" && lookMode === "sections" ? "Section designs" : pgBn ? (hi ? `“${curName}” page का banner` : `Banner of the “${curName}” page`) : soloText && !atBlock ? (hi ? `“${soloText.label}” page` : `“${soloText.label}” page`) : d.label}</p><p className="truncate text-[12px] text-muted">{tab === "look" && lookMode === "sections" ? "The design of the home banner and of each section" : pgBn ? (hi ? "इस page का ऊपरी हिस्सा: नाम, line, photo, रूप और बटन" : "The top of this page: its name, line, photo, shape and button") : soloText && !atBlock ? (hi ? "इस page का text और photo" : "This page's text and photos") : d.sub}</p></div>
         </div>); })()}
-      {open && !stepSetOf(tab) && !(soloText && !atBlock) && (RELATED[tab] ?? []).length > 0 && !(tab === "hero" && canPages && !!card && curSlug !== homeSlugOf(card)) && (
+      {/* Not on the Banner: its photos and its offer are steps of its own panel, and four more buttons over it only hid them (owner, 22 Dec 2026). */}
+      {open && tab !== "hero" && !stepSetOf(tab) && !(soloText && !atBlock) && (RELATED[tab] ?? []).length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 px-1" aria-label="Related">
-          <span className="text-[11px] font-semibold text-muted">{hi ? "साथ में:" : "Next:"}</span>
+          <span className="text-[11px] font-semibold text-muted">{hi ? "साथ में:" : "Related:"}</span>
           {(RELATED[tab] ?? []).filter((k) => LABEL[k] && GROUPS.some((g) => g.tabs.some((t) => t.key === k))).map((k) => (
             <button key={k} type="button" onClick={() => openPart(k)} className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-1 text-[12px] font-semibold text-ink hover:border-brand/60 hover:text-brand-ink">
               {RELATED_NAME[tab]?.[k] ?? LABEL[k][0]} <ChevronLeft className="h-3 w-3 rotate-180" />
