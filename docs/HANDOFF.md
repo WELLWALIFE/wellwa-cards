@@ -126,7 +126,7 @@ at 40 letters (jaidevrajwal.com: "Digital India Launching On July 1 in New"); no
   handled in one place each: site-adv/index.tsx `open` and site-view.tsx `go` (lib/menu-target.ts). A line to a part that was removed or
   hidden is not drawn. No stored link/part = every header exactly as before. Tests 73 pass, tsc and eslint clean. Tried on a
   temporary local page (removed): drag, link, bad address refused, part, put under / take out, phone menu, basic site, sweets-kitchen
-  design (link only). NOT tried: inside the real editor with Save (not logged in locally). NOT DEPLOYED.
+  design (link only). NOT tried: inside the real editor with Save. DEPLOYED 22 Dec 2026 (owner: "haan, deploy karo"), live sites checked.
   Still to do from the owner's list: 5 (two header buttons), 6 (fewer notes in the other steps), 1 (short first screen of the editor).
 
 ## 20 Dec 2026 (later) — poster caption / versions, photoshoot outfits, full editor test — all DEPLOYED and pushed
