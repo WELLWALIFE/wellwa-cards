@@ -101,7 +101,7 @@ at 40 letters (jaidevrajwal.com: "Digital India Launching On July 1 in New"); no
   tops show the new whole-poster look (the photo check ran when the editor was opened); phone checked on Courses, Contact, Updates,
   Gallery. (c) the editor's search box was tried live ("popup" → Announcement bar, "रंग" → Colours & fonts).
   (d) editor top bar: "Undo save" / "View site" are icons below 1536px so Save stays on the one row at 1280px
-  (poster/website/edit/page.tsx) — committed, NOT DEPLOYED (waits for the owner's yes), not seen in a logged-in editor.
+  (poster/website/edit/page.tsx) — DEPLOYED 23 Dec 2026 (owner: "haan, deploy karo") and seen in the live editor at 1280px: one row.
   Still open: the empty Testimonials page and the "shubhora" page inside that card (the customer's); the drag handle was not dragged live.
 
 ## 20 Dec 2026 (later) — poster caption / versions, photoshoot outfits, full editor test — all DEPLOYED and pushed
