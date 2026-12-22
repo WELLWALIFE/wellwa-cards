@@ -72,7 +72,7 @@ fixes it; the 500 serves nothing and nothing links to it).
   `stepSetOf` now draw the steps of both Contact and About us. The row says "Empty" when either step is empty. The Sections list
   still has both entries. Tried in the real editor on a temporary page in a copy (removed), phone width: both steps, Next, Done, and
   Contact still as before. NOT tried: signed in, the screens inside the frames, Save.
-- Step 4 of the ten-name list, "Offer / notice" (owner, 22 Dec 2026: "Haan, shuru karo"), NOT deployed: name 8 opens ONE place with
+- Step 4 of the ten-name list, "Offer / notice" (owner, 22 Dec 2026: "Haan, shuru karo"), DEPLOYED (8db63d77, owner: "Haan, deploy karo"; sites and the editor page 200 after it): name 8 opens ONE place with
   "1. A line on top, or a pop-up" (the notice box, unchanged, kept with its own button) and "2. A small offer tag on the banner"
   (card.site.banner.badge, the same field as Banner panel → Offer tag; shown at once in the window, kept with Save on top; a design
   that cannot draw it, bannerCan().badge, says so). The part is named "Offer / notice" everywhere. Tried in the real editor on a
