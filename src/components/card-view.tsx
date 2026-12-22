@@ -667,7 +667,7 @@ function CardGallery({ block, t, hi = false }: { block: Extract<CardBlock, { kin
     return (
       <section>
         <BlockTitle>{t(block.title)}</BlockTitle>
-        <GalleryBrowser compact items={gi.items} albums={gi.albums} hi={hi} t={t} onOpen={(list, i, alt) => setZoom({ list, i, alt })} />
+        <GalleryBrowser compact items={gi.items} albums={gi.albums} oldFirst={block.order === "old"} hi={hi} t={t} onOpen={(list, i, alt) => setZoom({ list, i, alt })} />
         {viewer}
       </section>
     );

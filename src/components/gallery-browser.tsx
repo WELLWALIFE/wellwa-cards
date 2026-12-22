@@ -20,6 +20,8 @@ const noSub = () => () => {};
 type Props = {
   items: GalleryItemIn[];
   albums?: GalleryAlbum[];
+  /** The owner's switch: the album and photo added first are shown first (not set = the newest first). */
+  oldFirst?: boolean;
   /** The visitor reads Hindi (the words of the page itself). */
   hi: boolean;
   /** The owner's words in the visitor's language (album names, places, captions). */
@@ -37,9 +39,9 @@ const Cal = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 const Find = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2" /></svg>;
 const Play = () => <span className="gbx-play" aria-hidden="true"><span>▶</span></span>;
 
-export function GalleryBrowser({ items, albums = [], hi, t = (s) => s, onOpen, compact = false, slotOf }: Props) {
+export function GalleryBrowser({ items, albums = [], oldFirst = false, hi, t = (s) => s, onOpen, compact = false, slotOf }: Props) {
   const ui = (en: string, h: string) => (hi ? h : en);
-  const programs = useMemo(() => programsOf(items, albums), [items, albums]);
+  const programs = useMemo(() => programsOf(items, albums, oldFirst), [items, albums, oldFirst]);
   const facets = useMemo(() => programFacets(programs.filter((p) => p.key)), [programs]);
   const [q, setQ] = useState("");
   const [state, setState] = useState("");

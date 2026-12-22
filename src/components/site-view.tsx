@@ -2066,7 +2066,7 @@ function SiteBlock({ block, index, card, theme, ink, waHref, go, links, hrefFor,
       // videos. Every design draws the same one, so none can leave the search or the videos out (owner, 21 Dec 2026).
       if (asPrograms(allImgs)) {
         const gi = galleryInput([block]);
-        return <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} titleSlot={hTitle} lead={ledeT("gallery")}><GalleryBrowser items={gi.items} albums={gi.albums} hi={hi} t={t} onOpen={(u, i, alt) => setZoom({ images: u, i, alt })} slotOf={(u) => { const g = allImgs.find((x) => x.url === u); return g ? gS(g, "photo") : undefined; }} />{lightbox}</Section>;
+        return <Section wide index={index} theme={theme} eyebrow={eyebrow} title={t(block.title)} titleSlot={hTitle} lead={ledeT("gallery")}><GalleryBrowser items={gi.items} albums={gi.albums} oldFirst={block.order === "old"} hi={hi} t={t} onOpen={(u, i, alt) => setZoom({ images: u, i, alt })} slotOf={(u) => { const g = allImgs.find((x) => x.url === u); return g ? gS(g, "photo") : undefined; }} />{lightbox}</Section>;
       }
       // A few loose photos: the design's own picture wall.
       const imgs = allImgs;

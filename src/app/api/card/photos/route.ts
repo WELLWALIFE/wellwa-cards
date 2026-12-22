@@ -25,7 +25,7 @@ import { slotImage, IMG_MODEL } from "@/lib/media/ai-image";
 import { logImages } from "@/lib/ai-usage";
 import { bannerFocus } from "@/lib/media/photo-focus";
 import { MAX_GALLERY_PHOTOS, MAX_GALLERY_VIDEOS } from "@/lib/card-facts";
-import { albumName, cleanAlbum, galleryInput, sameAlbum } from "@/lib/gallery-programs";
+import { albumName, cleanAlbum, galleryInput, galleryOldFirst, sameAlbum } from "@/lib/gallery-programs";
 import { SITE_PALETTES } from "@/lib/site-style";
 import { SITE_BANNER_SIZE } from "@/lib/site-banner";
 import { categoryOf } from "@/lib/poster-categories";
@@ -219,6 +219,14 @@ function putAlbum(card: Card, from: string, a: GalleryAlbum | null): Card | null
 }
 /** The albums the editor lists: their details as stored (an album with no photo yet is listed too). */
 const albumsOf = (card: Card) => galleryInput(visibleBlocks(card)).albums;
+/** The gallery's order switch (owner, 23 Dec 2026): the newest album and photo first unless the owner asked for the oldest first. */
+const oldFirstOf = (card: Card) => galleryOldFirst(visibleBlocks(card));
+/** The switch is written on every gallery of the website, so all of them read the same way. */
+const setOrder = (card: Card, old: boolean): Card => ({ ...card, pages: card.pages.map((p) => ({ ...p, blocks: p.blocks.map((b) => {
+  if (b.kind !== "gallery") return b;
+  const { order: _o, ...rest } = b; void _o;
+  return old ? { ...rest, order: "old" as const } : rest;
+}) })) });
 const urlOf = (card: Card, slot: string) => (isBanner(slot) ? bannerOf(card, slot) : slotsOf(card).find((s) => s.id === slot)?.url ?? "");
 
 export async function GET(request: Request) {
@@ -229,14 +237,14 @@ export async function GET(request: Request) {
   const row = await myCard(me.id, cardId);
   if (!row) return NextResponse.json({ error: "Create your website first." }, { status: 404 });
   const card = row.data as Card;
-  return NextResponse.json({ cardId: row.id, username: card.username, slots: slotsOf(card, scopeOf(q.get("scope"))), albums: albumsOf(card), max: MAX_GALLERY_PHOTOS, maxVideos: MAX_GALLERY_VIDEOS, ideas: albumIdeas(card.seo?.categoryKey || card.jobTitle || "") });
+  return NextResponse.json({ cardId: row.id, username: card.username, slots: slotsOf(card, scopeOf(q.get("scope"))), albums: albumsOf(card), oldFirst: oldFirstOf(card), max: MAX_GALLERY_PHOTOS, maxVideos: MAX_GALLERY_VIDEOS, ideas: albumIdeas(card.seo?.categoryKey || card.jobTitle || "") });
 }
 
 export async function POST(request: Request) {
   const me = await userFromRequest(request);
   if (!me) return NextResponse.json({ error: "Please log in." }, { status: 401 });
   if (rateLimited(`card-photos:${me.id}`, 400, 60 * 60_000)) return NextResponse.json({ error: "Too many changes in an hour. Please wait a little." }, { status: 429 });
-  const b = (await request.json().catch(() => ({}))) as { action?: string; slot?: string; url?: string; cardId?: string; expect?: string; group?: string; scope?: string; from?: string; album?: Record<string, unknown> };
+  const b = (await request.json().catch(() => ({}))) as { action?: string; slot?: string; url?: string; cardId?: string; expect?: string; group?: string; scope?: string; from?: string; album?: Record<string, unknown>; oldFirst?: boolean };
   if (b.action === "ai" && rateLimited(`card-photos-ai:${me.id}`, 15, 60 * 60_000)) return NextResponse.json({ error: "That is enough pictures for this hour. Please try again a little later." }, { status: 429 });
   const row = await myCard(me.id, typeof b.cardId === "string" ? b.cardId : undefined);
   if (!row) return NextResponse.json({ error: "Create your website first." }, { status: 404 });
@@ -283,6 +291,10 @@ export async function POST(request: Request) {
     const from = albumName(b.from);
     if (from && !slotsOf(card).some((s) => s.group && sameAlbum(s.group, from)) && !albumsOf(card).some((x) => sameAlbum(x.name, from))) return NextResponse.json({ error: "That album is no longer there. Reload the page.", stale: true }, { status: 409 });
     next = putAlbum(card, from, a);
+  } else if (action === "order") {
+    // Which comes first on the website: the newest album and photo (the default) or the oldest.
+    if (!visibleBlocks(card).some((x) => x.kind === "gallery")) return NextResponse.json({ error: "Add a photo to the gallery first." }, { status: 400 });
+    next = setOrder(card, b.oldFirst === true);
   } else if (action === "album-remove") {
     // The album goes; its photos and videos stay on the website, in no album.
     const from = albumName(b.from);
@@ -342,7 +354,7 @@ export async function POST(request: Request) {
 
   // The facts keep what the website shows, so the next build starts from it.
   // The card's own banner is not a website fact (a rebuild keeps an owner's own card cover by itself, lib/card-facts.ts).
-  if (inputs.profileId && action !== "group" && action !== "video" && action !== "album" && action !== "album-remove" && action !== "cover" && slot !== "cardbanner" && !(slideNo(slot) > 0)) {
+  if (inputs.profileId && action !== "group" && action !== "video" && action !== "album" && action !== "album-remove" && action !== "order" && action !== "cover" && slot !== "cardbanner" && !(slideNo(slot) > 0)) {
     const f = inputs.facts;
     const old = slot ? urlOf(card, slot) : "";
     const facts = slot === "banner" || slot === "sitebanner" || slot === "slide:0"
@@ -352,7 +364,7 @@ export async function POST(request: Request) {
       : { ...f, photos: [...f.photos, newUrl].slice(0, MAX_GALLERY_PHOTOS) };
     if (slot.startsWith("about:")) { /* the About picture is not a fact */ } else await saveFacts(me.id, inputs.profileId, facts).catch(() => undefined);
   }
-  return NextResponse.json({ ok: true, url: newUrl, slots: slotsOf(next, scope), albums: albumsOf(next) });
+  return NextResponse.json({ ok: true, url: newUrl, slots: slotsOf(next, scope), albums: albumsOf(next), oldFirst: oldFirstOf(next) });
   } catch {
     await refund?.().catch(() => undefined);
     return NextResponse.json({ error: "Something went wrong. If a credit was taken it has been given back. Please try again." }, { status: 500 });

@@ -19,7 +19,7 @@ import { youtubeId } from "@/lib/youtube";
 import { pagePointsOnce } from "@/lib/site-points";
 import { rupeeCommas } from "@/lib/cart";
 import { GalleryBrowser } from "@/components/gallery-browser";
-import { asPrograms, galleryInput } from "@/lib/gallery-programs";
+import { asPrograms, galleryInput, galleryOldFirst } from "@/lib/gallery-programs";
 
 export type Slot = (k: SectionKey, index: number) => ReactNode;
 type Props = { c: SiteContent; spec: AdvancedSpec; x: AdvCtxPlus; chrome: Chrome; slot: Slot; has: (k: SectionKey) => boolean };
@@ -158,7 +158,7 @@ export function GalleryPage({ c, spec, x, chrome, slot, has, entry }: Props & { 
         lede={x.hi ? `${shots.length} फ़ोटो` : `${shots.length} photographs`} trail={[{ label: x.t(entry.label) }]} />
       <section className="gl" aria-label={x.t(entry.label)}>
         <div className="adv-wrap adv-wide">
-          {asPrograms(items) ? <GalleryBrowser items={items} albums={metas} hi={x.hi} t={(s) => rupeeCommas(x.t(s))} onOpen={(u, k, alt) => x.zoom(u, k, alt)} slotOf={(u) => `gallery.${shots.findIndex((s) => s.url === u) + 1}.photo`} /> : <>
+          {asPrograms(items) ? <GalleryBrowser items={items} albums={metas} oldFirst={galleryOldFirst(vis)} hi={x.hi} t={(s) => rupeeCommas(x.t(s))} onOpen={(u, k, alt) => x.zoom(u, k, alt)} slotOf={(u) => `gallery.${shots.findIndex((s) => s.url === u) + 1}.photo`} /> : <>
           <ul className="gl-grid" data-mode={mode} data-n={list.length <= 6 || list.length % 4 !== 0 && list.length % 3 === 0 ? "3" : "4"}>
             {list.map((s, k) => (
               <li key={s.url} style={{ ["--d" as string]: `${Math.min(k, 10) * 40}ms` }}>
@@ -361,7 +361,7 @@ function Albums({ b, x, i, tone, title }: { b: Extract<CardBlock, { kind: "galle
   return (
     <Sec k={`b${i}`} tone={tone} wide label={head}>
       <Head title={head} part={title ? `block.${i + 1}` : undefined} />
-      <GalleryBrowser items={items} albums={albums} hi={x.hi} t={(s) => rupeeCommas(x.t(s))} onOpen={(u, k, alt) => x.zoom(u, k, alt)} slotOf={(u) => slots.get(u)} />
+      <GalleryBrowser items={items} albums={albums} oldFirst={b.order === "old"} hi={x.hi} t={(s) => rupeeCommas(x.t(s))} onOpen={(u, k, alt) => x.zoom(u, k, alt)} slotOf={(u) => slots.get(u)} />
     </Sec>
   );
 }

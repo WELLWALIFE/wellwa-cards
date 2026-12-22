@@ -137,7 +137,9 @@ export type CardBlock =
   | { id: string; kind: "highlights"; title: string; items: string[] }
   | { id: string; kind: "services"; title: string; items: ServiceItem[] }
   | { id: string; kind: "product"; title: string; items: ProductItem[] }
-  | { id: string; kind: "gallery"; title: string; images: GalleryImage[]; albums?: GalleryAlbum[] }
+  | { id: string; kind: "gallery"; title: string; images: GalleryImage[]; albums?: GalleryAlbum[];
+      /** "old" = the album and the photo added first are shown first. Not set = the newest first (owner, 23 Dec 2026). */
+      order?: "old" }
   | { id: string; kind: "image"; title: string; images: CardImage[] }
   | { id: string; kind: "carousel"; title: string; images: CardImage[] }
   | { id: string; kind: "video"; title: string; url: string; caption: string; posterUrl?: string }

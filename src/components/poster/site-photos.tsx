@@ -15,7 +15,7 @@ import type { GalleryAlbum } from "@/lib/types";
 import { siteBannerRatio } from "@/lib/site-banner";
 
 type Slot = { id: string; kind: "banner" | "about" | "gallery"; url: string; label: string; group?: string; size: string; ours: boolean; stock: boolean; video?: string };
-type Got = { slots?: Slot[]; albums?: GalleryAlbum[]; max?: number; maxVideos?: number; error?: string; needCredits?: number; ideas?: string[] };
+type Got = { slots?: Slot[]; albums?: GalleryAlbum[]; oldFirst?: boolean; max?: number; maxVideos?: number; error?: string; needCredits?: number; ideas?: string[] };
 type Form = { name: string; place: string; state: string; date: string; note: string };
 const EMPTY_FORM: Form = { name: "", place: "", state: "", date: "", note: "" };
 
@@ -51,6 +51,8 @@ export function SitePhotos({ hi, cardId, scope, part = "all", onChanged }: { hi:
   const [maxVideos, setMaxVideos] = useState(100);
   // The albums' details (place, state, date, line, cover), and the details form: the album it is for ("" a new one, null closed).
   const [albums, setAlbums] = useState<GalleryAlbum[]>([]);
+  // The gallery's order on the website: the newest album and photo first (the default), or the oldest first.
+  const [oldFirst, setOldFirst] = useState(false);
   const [formFor, setFormFor] = useState<string | null>(null);
   const [form, setForm] = useState<Form>(EMPTY_FORM);
   const [busy, setBusy] = useState("");   // "<slot id>:<what>" or "add" / "add-ai"
@@ -80,7 +82,7 @@ export function SitePhotos({ hi, cardId, scope, part = "all", onChanged }: { hi:
   const load = useCallback(async () => {
     const qs = new URLSearchParams({ ...(cardId ? { cardId } : {}), ...(scope ? { scope } : {}) }).toString();
     const r = await api<Got>(`/api/card/photos${qs ? `?${qs}` : ""}`);
-    if (r.ok) { setSlots(r.data.slots ?? []); setAlbums(r.data.albums ?? []); setMax(r.data.max ?? 12); setMaxVideos(r.data.maxVideos ?? 100); setIdeas(r.data.ideas ?? []); } else { setSlots([]); setErr(r.data.error ?? T("Could not load the photos.", "Photos नहीं खुलीं।")); }
+    if (r.ok) { setSlots(r.data.slots ?? []); setAlbums(r.data.albums ?? []); setOldFirst(!!r.data.oldFirst); setMax(r.data.max ?? 12); setMaxVideos(r.data.maxVideos ?? 100); setIdeas(r.data.ideas ?? []); } else { setSlots([]); setErr(r.data.error ?? T("Could not load the photos.", "Photos नहीं खुलीं।")); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -102,6 +104,7 @@ export function SitePhotos({ hi, cardId, scope, part = "all", onChanged }: { hi:
       }
       if (r.data.slots) setSlots(r.data.slots);
       if (r.data.albums) setAlbums(r.data.albums);
+      if (typeof r.data.oldFirst === "boolean") setOldFirst(r.data.oldFirst);
       onChanged?.(slot);
       return true;
     } catch {
@@ -152,10 +155,13 @@ export function SitePhotos({ hi, cardId, scope, part = "all", onChanged }: { hi:
   const sliding = banners.some((s) => s.id.startsWith("slide:"));
   const nextSlide = sliding && banners.length < 3 ? `slide:${banners.length}` : "";
   const about = slots.filter((s) => s.kind === "about");
-  const gallery = slots.filter((s) => s.kind === "gallery");
+  // The list reads as the website does: the newest photo and album first, unless the owner asked for the oldest first.
+  const galleryAsAdded = slots.filter((s) => s.kind === "gallery");
+  const gallery = oldFirst ? galleryAsAdded : [...galleryAsAdded].reverse();
   // Every album: those with photos in the order they were made, then the ones made with their details and no photo yet.
-  const groups = [...new Set(gallery.map((x) => (x.group ?? "").trim()).filter(Boolean))];
-  for (const a of albums) if (!groups.some((g) => sameAlbum(g, a.name))) groups.push(a.name);
+  const groupsAsAdded = [...new Set(galleryAsAdded.map((x) => (x.group ?? "").trim()).filter(Boolean))];
+  for (const a of albums) if (!groupsAsAdded.some((g) => sameAlbum(g, a.name))) groupsAsAdded.push(a.name);
+  const groups = oldFirst ? groupsAsAdded : [...groupsAsAdded].reverse();
   const shownGallery = gallery;
   const loose = gallery.filter((x) => !(x.group ?? "").trim());
   // Photos and YouTube videos are counted apart: a video is only a link.
@@ -289,6 +295,18 @@ export function SitePhotos({ hi, cardId, scope, part = "all", onChanged }: { hi:
       {part !== "banners" && <section className="space-y-3">
         <h3 className="text-sm font-bold">{T("Gallery — photos & videos", "Gallery — photos और videos")} <span className="font-normal text-muted">({photoN}/{max} photos · {videoN} {videoN === 1 ? "video" : "videos"})</span></h3>
         <p className="text-xs text-muted">{T("Make one album for each program, event or project — its full name, place, state and date — and put in as many photos as you like and its YouTube videos. On your website visitors search the albums and pick a state or a year.", "हर program, event या project का एक album बनाइए: उसका पूरा नाम, जगह, State और तारीख। उसमें जितनी चाहें photos और उसके YouTube videos डालिए। Website पर लोग albums में खोजते हैं और State या साल चुनकर देखते हैं।")}</p>
+        {gallery.length > 1 && (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2">
+            <span className="text-xs font-semibold">{T("Show first on the website", "Website पर पहले क्या दिखे")}</span>
+            <div className="ml-auto inline-flex rounded-lg border border-border p-0.5" role="group" aria-label={T("Gallery order", "Gallery का क्रम")}>
+              {([[false, T("Newest first", "नई पहले")], [true, T("Oldest first", "पुरानी पहले")]] as const).map(([v, label]) => (
+                <button key={String(v)} type="button" disabled={!!busy} aria-pressed={oldFirst === v} onClick={() => { if (oldFirst !== v) void run("order", { action: "order", oldFirst: v }); }}
+                  className={`rounded-md px-2.5 py-1 text-xs font-semibold disabled:opacity-50 ${oldFirst === v ? "bg-brand text-white" : "text-muted"}`}>{label}</button>
+              ))}
+            </div>
+            <p className="w-full text-[11px] text-muted">{T("Newest first: a new album or photo takes the first place and the earlier ones move down. An album with a date is placed by its date.", "नई पहले: नया album या photo सबसे ऊपर आएगा, पहले वाले नीचे खिसकेंगे। जिस album में तारीख है वह अपनी तारीख के हिसाब से लगेगा।")}</p>
+          </div>
+        )}
         {prog && <p className="flex items-center gap-2 rounded-xl bg-brand-soft/60 px-3 py-2 text-xs font-semibold text-brand-ink"><LoaderCircle className="h-4 w-4 animate-spin" /> {T(`Adding photo ${prog}…`, `Photo ${prog} जुड़ रही है…`)}</p>}
         {/* A new album first (owner, 21 Dec 2026: it must not be missed): its details, then its photos and videos in its own box. */}
         {formFor === "" ? detailsForm : (

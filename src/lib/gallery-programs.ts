@@ -81,7 +81,11 @@ export type Program = {
   /** Its address on the page (#p-<slug>), unique on the page. */
   slug: string;
 };
-type BlockLike = { kind?: string; title?: string; images?: GalleryItemIn[]; albums?: GalleryAlbum[] };
+type BlockLike = { kind?: string; title?: string; images?: GalleryItemIn[]; albums?: GalleryAlbum[]; order?: string };
+
+/** The owner asked for the oldest first (the gallery's own switch, CardBlock.order). Not asked = the newest album and photo first
+ *  (owner, 23 Dec 2026, on jaidevrajwal.com: "jo album pehle bani thi wo pehle hi hai … nayi wali sabse upar dikhni chahiye"). */
+export const galleryOldFirst = (blocks: BlockLike[]) => blocks.some((b) => b.kind === "gallery" && b.order === "old");
 
 /** The photos and album details of a card's gallery blocks. With more than one gallery and no album names, each gallery's own
  *  title is its album (as the Premium Gallery page always did). */
@@ -104,9 +108,10 @@ export function galleryInput(blocks: BlockLike[]): { items: GalleryItemIn[]; alb
 
 export const slugOf = (name: string) => norm(name).replace(/[^\p{L}\p{M}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "album";
 
-/** The gallery as programs, in the order visitors see them: dated albums newest first, then the rest in the owner's order, and the
- *  photos in no album last. An album with no photo is left out. */
-export function programsOf(items: GalleryItemIn[], albums: GalleryAlbum[] = []): Program[] {
+/** The gallery as programs, in the order visitors see them: dated albums by their date (newest date first), then the albums with no
+ *  date, and the photos in no album last. Albums with no date and the photos inside every album are newest-added first; `oldFirst`
+ *  keeps them in the order they were added. An album with no photo is left out. */
+export function programsOf(items: GalleryItemIn[], albums: GalleryAlbum[] = [], oldFirst = false): Program[] {
   const byKey = new Map<string, Program>();
   const order: Program[] = [];
   for (const im of items) {
@@ -123,6 +128,7 @@ export function programsOf(items: GalleryItemIn[], albums: GalleryAlbum[] = []):
     p.items.push({ url: im.url, label: (im.label ?? "").trim(), video });
     if (video) p.videos++; else p.photos++;
   }
+  if (!oldFirst) { order.reverse(); for (const p of order) p.items.reverse(); }
   for (const p of order) if (!p.items.some((i) => i.url === p.cover)) p.cover = p.items.find((i) => !i.video)?.url ?? p.items[0]?.url ?? "";
   const named = order.filter((p) => p.key);
   const dated = named.filter((p) => p.date).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));

@@ -59,7 +59,7 @@ const albums = [
 ];
 
 test("programsOf: dated albums newest first, then the owner's order, loose photos last; counts, covers, slugs", () => {
-  const ps = g.programsOf(items, albums);
+  const ps = g.programsOf(items, albums, true);
   assert.deepEqual(ps.map((p) => p.key), ["EBIOTORIUM Launching at Jammu", "Jan Sabha Rewari", "Seminar", "उद्घाटन समारोह", ""]);
   const jammu = ps[0];
   assert.equal(jammu.state, "Jammu & Kashmir");   // details found whatever the case of the name
@@ -73,7 +73,7 @@ test("programsOf: dated albums newest first, then the owner's order, loose photo
 });
 
 test("programMatches: every word typed, in names, places, states (either language), dates, captions and translations", () => {
-  const ps = g.programsOf(items, albums);
+  const ps = g.programsOf(items, albums, true);
   const find = (f, tr) => ps.filter((p) => g.programMatches(p, f, tr)).map((p) => p.key);
   assert.deepEqual(find({ q: "rewari" }), ["Jan Sabha Rewari"]);
   assert.deepEqual(find({ q: "जम्मू और कश्मीर" }), ["EBIOTORIUM Launching at Jammu"]);
@@ -147,4 +147,24 @@ test("the Gallery page keeps its photo banner, its long heading across the page 
   assert.match(src("components/site-adv/page-parts.tsx"), /headKindDrawn\(head, chrome\.mast, !!image, photoPage\)/, "the masthead passes photoPage on");
   assert.match(src("components/site-adv/page-parts.tsx"), /\.mh\.mh\[data-kind=type\]\{padding-bottom:0\}/, "no empty band under the moving line");
   assert.match(src("components/site-adv/shared.tsx"), /\.adv-head\.is-long\{/, "a long heading reads across the page");
+});
+
+test("programsOf: the newest album and photo first by default; a dated album keeps its place by date; oldFirst keeps the order added", () => {
+  const its = [
+    { url: "/a1", group: "First made" }, { url: "/a2", group: "First made" },
+    { url: "/d1", group: "Dated" },
+    { url: "/b1", group: "Made later" }, { url: "/b2", group: "Made later" },
+    { url: "/x1" }, { url: "/x2" },
+  ];
+  const al = [{ name: "Dated", date: "2026-05-01" }];
+  const now = g.programsOf(its, al);
+  assert.deepEqual(now.map((p) => p.name), ["Dated", "Made later", "First made", ""]);
+  assert.deepEqual(now[1].items.map((i) => i.url), ["/b2", "/b1"]);
+  assert.equal(now[1].cover, "/b2");
+  assert.deepEqual(now[3].items.map((i) => i.url), ["/x2", "/x1"]);
+  const old = g.programsOf(its, al, true);
+  assert.deepEqual(old.map((p) => p.name), ["Dated", "First made", "Made later", ""]);
+  assert.deepEqual(old[1].items.map((i) => i.url), ["/a1", "/a2"]);
+  assert.equal(g.galleryOldFirst([{ kind: "gallery", order: "old" }]), true);
+  assert.equal(g.galleryOldFirst([{ kind: "gallery" }, { kind: "about" }]), false);
 });

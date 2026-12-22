@@ -103,6 +103,16 @@ at 40 letters (jaidevrajwal.com: "Digital India Launching On July 1 in New"); no
   (d) editor top bar: "Undo save" / "View site" are icons below 1536px so Save stays on the one row at 1280px
   (poster/website/edit/page.tsx) — DEPLOYED 23 Dec 2026 (owner: "haan, deploy karo") and seen in the live editor at 1280px: one row.
   Still open: the empty Testimonials page and the "shubhora" page inside that card (the customer's); the drag handle was not dragged live.
+- 23 Dec 2026 (owner, on jaidevrajwal.com: "jo album pehle bani thi wo pehle hi hai … nayi wali sabse upar dikhni chahiye, ek option
+  lagaiye"): the gallery of albums shows the NEWEST album and photo first by default; a switch in the Gallery panel ("Newest first /
+  Oldest first", components/poster/site-photos.tsx) turns it back. Stored as `order: "old"` on the gallery block (lib/types.ts), set by
+  POST /api/card/photos { action: "order", oldFirst }. lib/gallery-programs.ts programsOf(items, albums, oldFirst): albums with a date
+  still go by their date (newest date first, before the undated ones); undated albums, the photos inside every album and the loose
+  photos are newest-added first. The panel lists them the same way. A plain photo wall with no album and no video is unchanged (its
+  tap-to-change slots go by position). tsc, eslint clean; gallery tests 12 pass. NOT DEPLOYED, not seen in a browser.
+  Set-up "Who is it for?" (My business / Shubhora / Both): the owner asked to bring the page back "for everyone"; today it is the box
+  on top of the "Your website" screen (24 Oct 2026 merge), shown when the account has a partner ID. Screenshot given to the owner
+  (work/signup-who-is-it-for.jpg, untracked); nothing changed yet — waits for the owner's answer.
 
 ## 20 Dec 2026 (later) — poster caption / versions, photoshoot outfits, full editor test — all DEPLOYED and pushed
 - **Poster card** (6b82e6a5, 4bc6a795): "Caption और hashtags" box (read / edit / AI rewrite / copy / save on posters.caption —
