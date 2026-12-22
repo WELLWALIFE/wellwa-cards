@@ -47,6 +47,7 @@ import { AdvancedEntry } from "@/components/poster/advanced-entry";
 import { homeSections, sectionLabel, trustFacts, isEmptyBlock } from "@/lib/site-home";
 import { photoSlotTarget, textSlotTarget } from "@/lib/slot-target";
 import { HeaderPanel } from "@/components/poster/header-panel";
+import { EditorStart } from "@/components/poster/editor-start";
 import { BannerPageBar, BannerPanel, PageBannerPanel } from "@/components/poster/banner-panel";
 import { CatalogPanel } from "@/components/poster/catalog-panel";
 import { editorSearch } from "@/lib/editor-search";
@@ -404,6 +405,10 @@ export default function WebsiteEditPage() {
   // changed about it — layout, words, photo — in one place (owner, 24 Nov 2026: "kuch chhupa na rahe"; master list #6, #11).
   const [sheet, setSheet] = useState<{ id: string } | null>(null);
   const [rtab, setRtab] = useState<RTab>("sections");
+  /** The first screen: six big names (false), or everything — the four tabs and their lists (true). Kept while this browser tab lives,
+   *  so somebody who works in the lists is not sent back to the short screen each time. */
+  const [more, setMoreRaw] = useState(() => { try { return typeof window !== "undefined" && sessionStorage.getItem("ed-more") === "1"; } catch { return false; } });
+  const setMore = (on: boolean) => { setMoreRaw(on); try { sessionStorage.setItem("ed-more", on ? "1" : "0"); } catch { /* private window */ } };
   /** Colours & fonts, or Section designs: two rows of the Design tab, one screen each. */
   const [lookMode, setLookMode] = useState<"style" | "sections">("style");
   const [healthOpen, setHealthOpen] = useState(false);
@@ -1682,8 +1687,10 @@ export default function WebsiteEditPage() {
       setEmbedDirty(false); setEmbedView(null); setOpen(false); pin.current = null;
     }
     if (sheet) { sheetFocus.current = null; setSheet(null); }
-    setRtab(k); window.scrollTo({ top: 0 });
+    setMore(true); setRtab(k); window.scrollTo({ top: 0 });
   };
+  /** The short first screen is showing: no part or section open, "More options" not picked. */
+  const simple = !open && !sheet && !more;
   const liveUrl = `${s.url}?view=site`;
   const doSave = () => { if (embedDirty) { setNote(null); ownAfter.current = dirty; setSaveTick((n) => n + 1); } else if (dirty) void save(); };
   const doBack = () => {
@@ -1785,13 +1792,13 @@ export default function WebsiteEditPage() {
       <div className="lg:hidden"><EditorFind hi={hi} parts={findParts} onPick={(k) => { openPart(k); }} /></div>
       {/* ---- The four tabs, always there whatever is open (owner, 24 Nov 2026); Back, Undo, Redo and Save are on the one top bar. On a
           computer the tabs stay at the top of this column while it scrolls; on a phone they sit at the foot of the screen. ---- */}
-      <div className="fixed bottom-0 left-1/2 z-30 w-full max-w-md -translate-x-1/2 border-t border-border bg-surface/95 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:sticky lg:bottom-auto lg:left-auto lg:top-[var(--bar-top)] lg:z-20 lg:max-w-none lg:translate-x-0 lg:rounded-2xl lg:border lg:p-2 lg:shadow-[0_1px_2px_rgba(16,24,40,0.06),0_12px_28px_-10px_rgba(16,24,40,0.18)]" style={{ ["--bar-top" as string]: `${barH + 8}px` }}>
+      <div className={`${simple ? "hidden lg:block" : ""} fixed bottom-0 left-1/2 z-30 w-full max-w-md -translate-x-1/2 border-t border-border bg-surface/95 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:sticky lg:bottom-auto lg:left-auto lg:top-[var(--bar-top)] lg:z-20 lg:max-w-none lg:translate-x-0 lg:rounded-2xl lg:border lg:p-2 lg:shadow-[0_1px_2px_rgba(16,24,40,0.06),0_12px_28px_-10px_rgba(16,24,40,0.18)]`} style={{ ["--bar-top" as string]: `${barH + 8}px` }}>
         {/* Search on top (owner, 21 Dec 2026): on a computer it stays with the tabs; on a phone the tabs are at the foot, so the box is the
             first thing of this column instead. */}
-        <div className="mb-2 hidden lg:block"><EditorFind hi={hi} parts={findParts} onPick={(k) => { openPart(k); }} /></div>
-        <div role="tablist" aria-label="Editor" className="flex rounded-xl bg-surface2 p-1">
+        <div className={`${simple ? "" : "mb-2"} hidden lg:block`}><EditorFind hi={hi} parts={findParts} onPick={(k) => { openPart(k); }} /></div>
+        {!simple && <div role="tablist" aria-label="Editor" className="flex rounded-xl bg-surface2 p-1">
           {RTABS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={curTab === k} onClick={() => goTab(k)} className={`flex-1 rounded-lg px-1 py-2 text-[12.5px] font-semibold transition ${curTab === k ? "bg-brand text-white shadow-[0_2px_6px_rgba(16,24,40,0.25)]" : "text-muted hover:text-ink"}`}>{k === "info" ? <><span className="sm:hidden">Info</span><span className="hidden sm:inline">{l}</span></> : l}</button>)}
-        </div>
+        </div>}
       </div>
       {s.cards.length > 1 && (
         <div className="space-y-1.5">
@@ -1930,8 +1937,11 @@ export default function WebsiteEditPage() {
           </div>
         </section>); })()}
 
+      {/* ---- The first screen: six big names; "More options" opens the list below as it always was ---- */}
+      {simple && <EditorStart hi={hi} names={{ products: allTabs.find((t) => t.key === "products")?.label }} empty={(k) => partState(card, k as Tab) === "empty"} onPick={(k) => { openPart(k); if (k === "text") setSync({ text: "", page: curSlug }); }} onMore={() => { setMore(true); window.scrollTo({ top: 0 }); }} />}
       {/* ---- The list: the health line, then four tabs — every job in exactly one of them ---- */}
       {!open && !sheet && (<>
+        {more && <button type="button" onClick={() => { setMore(false); window.scrollTo({ top: 0 }); }} className="flex items-center gap-1 px-1 text-[13px] font-semibold text-brand-ink hover:underline"><ChevronLeft className="h-4 w-4" /> {hi ? "छोटी screen पर वापस" : "Back to the short screen"}</button>}
         {(() => {
           const comp = completeness(card, true);
           const todo = checkSite(isShubhoraSellerCard(card) ? withoutFreeCard(card, true) : card).filter((n) => n.level === "todo");
@@ -1979,7 +1989,7 @@ export default function WebsiteEditPage() {
           );
         })()}
 
-
+        {more && <>
         {/* A website still on one of the older looks (no Premium design): the same editor, but the section designs come with the new
             designs — said plainly, with the way there (owner, 24 Nov 2026: "Haryana wali id me kuch aur dikhta hai, Sunita wali me kuch aur"). */}
         {/* The two whole-store designs (bridal couture house / lookbook) draw the page their own fixed way: no design per section.
@@ -2096,6 +2106,7 @@ export default function WebsiteEditPage() {
           {/* Website modules B (components/poster/site-modules.tsx): cart, quote, packages, team — through set(), like Booking hours. */}
           {rtab === "settings" && adv && card && <SiteModulesRow hi={hi} card={card} value={site.modules} onChange={(modules) => set({ modules })} />}
         </div>}
+        </>}
       </>)}
       {/* The open part's name and what it changes; Back is on the top bar (final review: no second Back, no "Website only" tag). */}
       {open && (() => { const d = TABS.find((x) => x.key === tab); if (!d) return null; const I = d.Icon;

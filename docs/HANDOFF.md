@@ -127,14 +127,22 @@ at 40 letters (jaidevrajwal.com: "Digital India Launching On July 1 in New"); no
   hidden is not drawn. No stored link/part = every header exactly as before. Tests 73 pass, tsc and eslint clean. Tried on a
   temporary local page (removed): drag, link, bad address refused, part, put under / take out, phone menu, basic site, sweets-kitchen
   design (link only). NOT tried: inside the real editor with Save. DEPLOYED 22 Dec 2026 (owner: "haan, deploy karo"), live sites checked.
-  Parts 5 and 6: the next note. Still to do from the owner's list: 1 (short first screen of the editor).
+  Parts 5, 6 and 1: the next notes.
 - 22 Dec 2026 (owner: "haan, shuru karo", parts 5 and 6 of the same list): the header can have TWO buttons. `site.header.cta2` (lib/site-header.ts
   HeaderCta, secondCta) is a plainer button to the left of the first; both can also be a link to another website (kind "link", `url`).
   No cta2 = the header exactly as before. The second is not drawn when it repeats the first, when the business lacks what it needs, or
   with "No button". With two buttons a one-row header shows one page less before "More". On a phone they are in the menu. Only the
   standard Premium header has buttons to choose (as before). Header panel: "Buttons" step (CtaPick), long notes shortened or moved
   behind "?". Tests 74 pass, tsc and eslint clean. Tried on a temporary local page (removed): all choices, 6 header designs at 1110 px, the phone menu,
-  Hindi panel. NOT tried: the real editor with Save; the website itself in Hindi with two buttons. NOT DEPLOYED.
+  Hindi panel. NOT tried: the website itself in Hindi with two buttons. DEPLOYED 22 Dec 2026 (owner: "haan, deploy karo"), live sites checked.
+- 22 Dec 2026 (owner: "ab editor ki chhoti pehli screen wala kaam shuru karo", part 1, the last of that list): the website editor opens on six big
+  names (components/poster/editor-start.tsx: Header, Banner, Pages, Products in the trade's own word, Photos = the gallery, Contact) and
+  "More options", which opens the four tabs and their lists exactly as before (`more` in website/edit/page.tsx, kept in sessionStorage
+  "ed-more"; "Back to the short screen" returns). The search box and the "% ready" line are on both. The four tabs show as soon as a
+  part or section is open. Tried in the real editor on a temporary local page with every /api answer faked (removed): the six names,
+  all four tabs, back, 1280 px and 375 px, a Premium and a basic website; and Save after adding a second header button and a
+  home-part menu line (the right `header` is sent). NOT tried: signed in on a real account; the screens inside frames (Pages, Contact)
+  need a login. NOT DEPLOYED.
 
 ## 20 Dec 2026 (later) — poster caption / versions, photoshoot outfits, full editor test — all DEPLOYED and pushed
 - **Poster card** (6b82e6a5, 4bc6a795): "Caption और hashtags" box (read / edit / AI rewrite / copy / save on posters.caption —
