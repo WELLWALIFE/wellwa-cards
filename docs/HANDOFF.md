@@ -94,6 +94,15 @@ at 40 letters (jaidevrajwal.com: "Digital India Launching On July 1 in New"); no
   Editor: not opened (the owner's tab holds an unsaved draft and a second editor tab shares its preview storage).
   DEPLOYED 22 Dec 2026 (3ce17273) and seen live at 1280×665 and 375×812: Contact and Updates tops, "4 courses" with letter tiles,
   the film 683×384 beside its heading, the number beside the form, the phone banner 594px tall (was about 700).
+- 23 Dec 2026 (owner: "jo baaki hai wo bhi update kar do"): (a) the wrong sentences on astroauragurukul.com were corrected in the
+  editor and saved (live): "Live online classes on video", "Ask which batch timing suits you.", "Classes are held online, Monday to
+  Saturday.", "…is an online coaching centre.", "…master chart analysis, call us…", and the About points are now "Flexible learning
+  from home / Learn from anywhere / Expert guidance & certification" (words from the customer's own posters). (b) Courses and Gallery
+  tops show the new whole-poster look (the photo check ran when the editor was opened); phone checked on Courses, Contact, Updates,
+  Gallery. (c) the editor's search box was tried live ("popup" → Announcement bar, "रंग" → Colours & fonts).
+  (d) editor top bar: "Undo save" / "View site" are icons below 1536px so Save stays on the one row at 1280px
+  (poster/website/edit/page.tsx) — committed, NOT DEPLOYED (waits for the owner's yes), not seen in a logged-in editor.
+  Still open: the empty Testimonials page and the "shubhora" page inside that card (the customer's); the drag handle was not dragged live.
 
 ## 20 Dec 2026 (later) — poster caption / versions, photoshoot outfits, full editor test — all DEPLOYED and pushed
 - **Poster card** (6b82e6a5, 4bc6a795): "Caption और hashtags" box (read / edit / AI rewrite / copy / save on posters.caption —

@@ -1733,11 +1733,13 @@ export default function WebsiteEditPage() {
           <p className="mt-2 text-[11px] text-muted">{hi ? "AI सिर्फ़ यही लाइन बदलता है; नंबर, दाम, फ़ोन कभी नहीं बनाता। Save से website पर जाएगा।" : "The AI changes only this line and never makes up numbers, prices or phones. It goes live with Save."}</p>
         </div>
       )}
-      {/* ---- Top bar (final review, 24 Nov 2026): where you are, whether it is live, the view, Undo / Redo and one Save — always here. ---- */}
+      {/* ---- Top bar (final review, 24 Nov 2026): where you are, whether it is live, the view, Undo / Redo and one Save — always here.
+          On a laptop (1280px, the app menu at the side) the bar is one row: "Undo save" and "View site" are icons there, their words
+          come at 1536px — Save had dropped alone onto a second row (seen in the live editor, 23 Dec 2026). ---- */}
       <div ref={topBar} className="sticky z-30 -mx-4 border-b border-border bg-surface/95 px-3 py-2 backdrop-blur lg:col-span-2 lg:mx-0 lg:rounded-2xl lg:border lg:px-4 lg:shadow-[0_1px_2px_rgba(16,24,40,0.06),0_12px_28px_-10px_rgba(16,24,40,0.18)]" style={{ top: "calc(env(safe-area-inset-top) + var(--help-banner, 0px))" }}>
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={doBack} aria-label={open ? "Back to the list" : "Back"} title={open ? "Back to the list" : "Back"} className={TB}><ChevronLeft className="h-5 w-5" /></button>
-          <div className="min-w-[120px] flex-1 lg:pr-2">
+          <div className="min-w-[100px] flex-1 lg:pr-2">
             <p className="text-sm font-bold leading-tight text-ink">Website</p>
             <a href={liveUrl} target="_blank" rel="noreferrer" className={`flex min-w-0 items-center gap-1 text-[11px] font-semibold ${siteOn ? "text-good" : "text-muted"}`}><span className={`h-1.5 w-1.5 shrink-0 rounded-full ${siteOn ? "bg-good" : "bg-muted"}`} /><span className="truncate">{siteOn ? "Live" : "Off"} · {liveUrl.replace(/^https?:\/\//, "").replace(/\?view=site$/, "")}</span></a>
           </div>
@@ -1751,8 +1753,8 @@ export default function WebsiteEditPage() {
           <span className={`hidden whitespace-nowrap text-[12px] font-medium xl:inline ${unsaved ? "text-[#b45309]" : "text-muted"}`}>{busy === "save" ? "Saving…" : unsaved ? (hi ? "Draft · अभी website पर नहीं" : "Draft · not on the website yet") : (hi ? "Website पर live ✓" : "Live on the website ✓")}</span>
           {/* Every earlier version of the card and website, kept by the database (0102) — the undo that outlives this page. */}
           {s.hasCard && <VersionHistory cardId={s.cardId} hi={hi} disabled={unsaved || busy === "save"} onRestored={() => { setUndo(null); void load(s.cardId).then(() => say("save", hi ? "✅ पुराना version वापस आ गया — आज वाला भी “पुराने versions” में रखा है।" : "✅ The earlier version is back — today's is kept under Earlier versions.", false)); }} className={TB} />}
-          {undo && !unsaved && <button type="button" onClick={() => void save(undo)} className={TBW.replace("inline-flex", "hidden sm:inline-flex")} title="Put back the website as it was before the last Save"><RotateCcw className="h-3.5 w-3.5" /> <span className="hidden xl:inline">Undo save</span></button>}
-          <a href={unsaved ? `/preview/site?k=${PREVIEW_KEY}` : liveUrl} target="_blank" rel="noreferrer" className={TBW.replace("inline-flex", "hidden sm:inline-flex")} title="View site"><ExternalLink className="h-3.5 w-3.5" /> <span className="hidden xl:inline">View site</span></a>
+          {undo && !unsaved && <button type="button" onClick={() => void save(undo)} className={TBW.replace("inline-flex", "hidden sm:inline-flex")} title="Put back the website as it was before the last Save"><RotateCcw className="h-3.5 w-3.5" /> <span className="hidden 2xl:inline">Undo save</span></button>}
+          <a href={unsaved ? `/preview/site?k=${PREVIEW_KEY}` : liveUrl} target="_blank" rel="noreferrer" className={TBW.replace("inline-flex", "hidden sm:inline-flex")} title="View site"><ExternalLink className="h-3.5 w-3.5" /> <span className="hidden 2xl:inline">View site</span></a>
           <button type="button" onClick={doSave} disabled={!unsaved || busy === "save"} className="h-9 shrink-0 rounded-lg bg-brand px-4 text-sm font-bold text-white shadow-sm transition hover:brightness-110 shadow-[0_2px_6px_rgba(16,24,40,0.25)] disabled:opacity-40 disabled:shadow-none">{busy === "save" ? "Saving…" : "Save"}</button>
         </div>
         <SaveToast note={note?.k === "save" ? { text: note.text, bad: note.bad } : null} />
