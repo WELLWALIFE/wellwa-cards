@@ -112,7 +112,8 @@ at 40 letters (jaidevrajwal.com: "Digital India Launching On July 1 in New"); no
   tap-to-change slots go by position). tsc, eslint clean; gallery tests 12 pass. NOT DEPLOYED, not seen in a browser.
   Set-up "Who is it for?" (My business / Shubhora / Both): the owner asked to bring the page back "for everyone"; today it is the box
   on top of the "Your website" screen (24 Oct 2026 merge), shown when the account has a partner ID. Screenshot given to the owner
-  (work/signup-who-is-it-for.jpg, untracked); nothing changed yet — waits for the owner's answer.
+  (work/signup-who-is-it-for.jpg, untracked). The owner's test account (@TusharYadav395) has no partner ID, so by the 17 Oct 2026 rule
+  it does not see the box. Asked what a non-partner should get, the owner said "pehle jaisa rahne do": NOTHING CHANGED, do not re-offer.
 
 ## 20 Dec 2026 (later) — poster caption / versions, photoshoot outfits, full editor test — all DEPLOYED and pushed
 - **Poster card** (6b82e6a5, 4bc6a795): "Caption और hashtags" box (read / edit / AI rewrite / copy / save on posters.caption —
