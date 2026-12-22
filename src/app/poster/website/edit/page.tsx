@@ -158,8 +158,32 @@ const LABEL: Record<string, [string, string]> = {
   seo: ["Google search", "Be found on Google in your city"],
   domain: ["Your own domain", "Your own address, like www.yourshop.com"],
 };
+/** The same names in Hindi: a Hindi screen had every title in English over Hindi words (owner, 22 Dec 2026: "confusing na rakhein"). */
+const LABEL_HI: Record<string, [string, string]> = {
+  header: ["Header और menu", "ऊपर की पट्टी: design, logo, menu और बटन"],
+  hero: ["Home banner", "Home page के ऊपर की बड़ी heading और banner की photos"],
+  look: ["रंग और अक्षर", "रंग, अक्षर, background और कोने"],
+  text: ["सारे pages और text", "हर page का text; page जोड़ें, नाम बदलें या हटाएँ"],
+  photos: ["Banner की photos और परिचय की photo", "Banner की photos और आपके परिचय के बगल की photo"],
+  gallery: ["Photos और videos", "हर program या event का album, और YouTube videos"],
+  products: ["Products", "Products, दाम और उनकी photos"],
+  about: ["हमारे बारे में: परिचय और logo", "आपके बारे में कुछ लाइनें, और आपका logo"],
+  details: ["हमारे बारे में: लोग आपको क्यों चुनें", "आपका काम और लोग आपको क्यों चुनते हैं"],
+  reviews: ["Reviews", "ग्राहकों के reviews और Google review का link"],
+  you: ["संपर्क: Phone और WhatsApp", "आपका नाम, number और photo; poster पर भी दिखते हैं"],
+  where: ["संपर्क: पता और समय", "पता, map pin और खुलने का समय"],
+  links: ["संपर्क: UPI और social", "UPI और social media के links"],
+  buttons: ["संपर्क: बटन", "Call, WhatsApp, Email, Map — जोड़ें, हटाएँ, क्रम बदलें"],
+  trade: ["नाम और category", "आपके business का नाम और काम"],
+  offer: ["Offer / सूचना", "ऊपर की लाइन, pop-up, banner का offer tag"],
+  website: ["Website चालू / बंद", "Website दिखे या नहीं; Premium की सुविधाएँ"],
+  home: ["खास आँकड़े", "बड़ी लाइन के नीचे के भरोसे के आँकड़े, और हिस्सों का क्रम"],
+  pages: ["Pages दिखाएँ या छिपाएँ", "Website के menu में कौन से pages दिखें"],
+  seo: ["Google search", "अपने शहर में Google पर मिलें"],
+  domain: ["अपना domain", "आपका अपना address, जैसे www.yourshop.com"],
+};
 /** The four tabs of the editor: every job in exactly one of them. */
-const RTABS = [["sections", "Sections"], ["design", "Design"], ["info", "Business info"], ["settings", "Settings"]] as const;
+const RTABS = [["sections", "Sections", "हिस्से"], ["design", "Design", "Design"], ["info", "Business info", "जानकारी"], ["settings", "Settings", "Settings"]] as const;
 type RTab = (typeof RTABS)[number][0];
 /** The editor's search box (lib/editor-search.ts): type what you want to change — "logo", "colour", "pop-up", "phone" — and pick
  *  the part; it opens below. Arrow keys and Enter work; Esc clears. */
@@ -727,9 +751,9 @@ export default function WebsiteEditPage() {
     const onHome = slug === homeSl;
     const hp = dc.pages.find((p) => p.slug === slug);
     const rows: HomeRow[] = onHome
-      ? [{ id: "hero", sec: "hero", ic: "hero", name: nm("hero"), kind: "Heading and photos · always on top" }]
-      : [{ id: "masthead", sec: null, ic: "masthead", name: "Page heading", kind: "Page name and photo · always on top" }];
-    if (onHome && sectionHasContent("trust", c, hasContact)) rows.push({ id: "trust", sec: "trust", ic: "trust", name: nm("trust"), kind: "Key figures · fixed position" });
+      ? [{ id: "hero", sec: "hero", ic: "hero", name: nm("hero"), kind: hi ? "Heading और photos · हमेशा सबसे ऊपर" : "Heading and photos · always on top" }]
+      : [{ id: "masthead", sec: null, ic: "masthead", name: hi ? "Page की heading" : "Page heading", kind: hi ? "Page का नाम और photo · हमेशा सबसे ऊपर" : "Page name and photo · always on top" }];
+    if (onHome && sectionHasContent("trust", c, hasContact)) rows.push({ id: "trust", sec: "trust", ic: "trust", name: nm("trust"), kind: hi ? "खास आँकड़े · जगह तय है" : "Key figures · fixed position" });
     // A section the website adds by itself (the plans copy, the Google check) is not one of the owner's: fixed, no Move or Hide.
     const stored = new Set((card.pages.find((p) => p.slug === slug)?.blocks ?? []).map((b) => b.id));
     // On Home every photo-gallery design draws its own heading ("A look inside", "Work we have done"…) and never the block's stored
@@ -737,8 +761,8 @@ export default function WebsiteEditPage() {
     // heading when one is set, else "Photo gallery".
     const galleryName = (card.site?.heads?.gallery?.title ?? "").trim() || (hi ? "फ़ोटो gallery" : "Photo gallery");
     if (hp) for (const p of flowParts(dc, hp, c, lang, hasContact)) rows.push({ id: p.b.id, sec: p.key, ic: p.b.kind, kind: kindLine(p.b), ...(stored.has(p.b.id) ? { blk: p.b.id } : {}), name: onHome && p.key === "gallery" ? galleryName : ("title" in p.b ? (p.b.title ?? "").trim() : "") || (p.b.kind === "story" && p.b.style === "stats" ? "Key figures" : "") || (p.b.kind === "cta" && (p.b.joinLabel ?? "").trim() ? `${hi ? "बटन" : "Button"}: ${p.b.joinLabel.trim()}` : "") || (p.key ? nm(p.key) : sectionLabel({ key: p.b.id, kind: "block", block: p.b } as Parameters<typeof sectionLabel>[0], card.language)) });
-    if (sectionHasContent("cta", c, hasContact)) rows.push({ id: "cta", sec: "cta", ic: "cta", name: nm("cta"), kind: "WhatsApp and Call · fixed position" });
-    rows.push({ id: "footer", sec: "footer", ic: "footer", name: nm("footer"), kind: "Address and links · always at the bottom" });
+    if (sectionHasContent("cta", c, hasContact)) rows.push({ id: "cta", sec: "cta", ic: "cta", name: nm("cta"), kind: hi ? "WhatsApp और Call · जगह तय है" : "WhatsApp and Call · fixed position" });
+    rows.push({ id: "footer", sec: "footer", ic: "footer", name: nm("footer"), kind: hi ? "पता और links · हमेशा सबसे नीचे" : "Address and links · always at the bottom" });
     return rows;
   }, [adv, storeDesign, card, advRows, hi, viewPage]);
   /** The page whose sections the list shows, and its name. */
@@ -1586,7 +1610,9 @@ export default function WebsiteEditPage() {
     // eslint-disable-next-line react-hooks/purity -- runs on a tap (a step of the guide), never while drawing
     pin.current = { sync: sy, at: Date.now() }; setSync({ ...sy });
   };
-  const allTabs = RAW_GROUPS.flatMap((g) => g.tabs).map((t) => (LABEL[t.key] ? { ...t, label: t.key === "products" && tradeWord ? tradeWord.charAt(0).toUpperCase() + tradeWord.slice(1) : LABEL[t.key][0], sub: t.key === "products" ? "Items, prices and their photos" : LABEL[t.key][1] } : t));
+  /** A part's name and line in the screen's language. */
+  const lab = (k: string): [string, string] => (hi ? LABEL_HI[k] ?? LABEL[k] : LABEL[k]);
+  const allTabs = RAW_GROUPS.flatMap((g) => g.tabs).map((t) => (LABEL[t.key] ? { ...t, label: t.key === "products" && tradeWord ? tradeWord.charAt(0).toUpperCase() + tradeWord.slice(1) : lab(t.key)[0], sub: t.key === "products" ? (hi ? "चीज़ें, दाम और उनकी photos" : "Items, prices and their photos") : lab(t.key)[1] } : t));
   const tabsOf = (...ks: Tab[]) => ks.map((k) => allTabs.find((t) => t.key === k)).filter((t): t is TabDef => !!t);
   const GROUPS: { key: Group; label: string; Icon: typeof Palette; tabs: TabDef[] }[] = [
     { key: "content", label: "Sections", Icon: ListOrdered, tabs: tabsOf("hero", "text", "products", "gallery", "about", "details", "reviews", "photos", "home") },
@@ -1826,7 +1852,7 @@ export default function WebsiteEditPage() {
             first thing of this column instead. */}
         <div className={`${simple ? "" : "mb-2"} hidden lg:block`}><EditorFind hi={hi} parts={findParts} onPick={(k) => { openPart(k); }} /></div>
         {!simple && <div role="tablist" aria-label="Editor" className="flex rounded-xl bg-surface2 p-1">
-          {RTABS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={curTab === k} onClick={() => goTab(k)} className={`flex-1 rounded-lg px-1 py-2 text-[12.5px] font-semibold transition ${curTab === k ? "bg-brand text-white shadow-[0_2px_6px_rgba(16,24,40,0.25)]" : "text-muted hover:text-ink"}`}>{k === "info" ? <><span className="sm:hidden">Info</span><span className="hidden sm:inline">{l}</span></> : l}</button>)}
+          {RTABS.map(([k, en, hin]) => { const l = hi ? hin : en; return <button key={k} type="button" role="tab" aria-selected={curTab === k} onClick={() => goTab(k)} className={`flex-1 rounded-lg px-1 py-2 text-[12.5px] font-semibold transition ${curTab === k ? "bg-brand text-white shadow-[0_2px_6px_rgba(16,24,40,0.25)]" : "text-muted hover:text-ink"}`}>{k === "info" && !hi ? <><span className="sm:hidden">Info</span><span className="hidden sm:inline">{l}</span></> : l}</button>; })}
         </div>}
       </div>
       {s.cards.length > 1 && (
@@ -1871,20 +1897,24 @@ export default function WebsiteEditPage() {
         const cur = sec ? curOf(sec) : "";
         const own = homeRows.filter((r) => r.blk), at = own.findIndex((r) => r.id === row.id);
         const BIG = "flex items-center justify-center gap-2 rounded-xl border border-border bg-surface px-3 py-3 text-sm font-semibold text-ink hover:bg-surface2";
+        const MAIN = "flex items-center justify-center gap-2 rounded-xl grad-brand px-3 py-3 text-sm font-semibold text-white shadow-[0_6px_14px_-6px_rgba(47,91,245,0.7)] hover:brightness-[0.97]";
         return (
         <section className="overflow-hidden rounded-2xl border border-border bg-surface shadow-[0_1px_2px_rgba(16,24,40,0.06),0_12px_28px_-10px_rgba(16,24,40,0.18)]">
           <div className="flex items-center gap-2 border-b border-border px-2.5 py-2">
-            <div className="min-w-0 flex-1 pl-1"><p className="text-[11px] text-muted">Section {i + 1} of {homeRows.length}</p><p className="truncate text-sm font-bold text-ink">{row.name}</p></div>
-            <button type="button" disabled={i === 0 || homeRows[i - 1]?.id === "masthead"} onClick={() => sheetGo(i - 1)} className={TBW}>Previous</button>
+            <div className="min-w-0 flex-1 pl-1"><p className="text-[11px] text-muted">{hi ? `Home page का हिस्सा ${i + 1} / ${homeRows.length}` : `Home page · section ${i + 1} of ${homeRows.length}`}</p><p className="truncate text-sm font-bold text-ink">{row.name}</p></div>
+            <button type="button" disabled={i === 0 || homeRows[i - 1]?.id === "masthead"} onClick={() => sheetGo(i - 1)} className={TBW}>{hi ? "पिछला" : "Previous"}</button>
             {i < homeRows.length - 1
-              ? <button type="button" onClick={() => sheetGo(i + 1)} className={TBW}>Next</button>
-              : <button type="button" onClick={sheetClose} className={TBW}><Check className="h-3.5 w-3.5" /> Done</button>}
+              ? <button type="button" onClick={() => sheetGo(i + 1)} className={TBW}>{hi ? "अगला" : "Next"}</button>
+              : <button type="button" onClick={sheetClose} className={TBW}><Check className="h-3.5 w-3.5" /> {hi ? "हो गया" : "Done"}</button>}
           </div>
           <div className="space-y-4 p-3">
+            {/* What this small screen is, in one line (owner, 22 Dec 2026: "pencil dikha rakhi hai par samajh nahi aa raha what it is"). */}
+            <p className="text-[12.5px] leading-snug text-muted">{hi ? "यह आपके Home page का एक हिस्सा है — ऊपर की खिड़की में यही दिख रहा है। नीचे से इसे बदलें, ऊपर-नीचे करें या छिपाएँ।" : "This is one part of your Home page — the window shows it now. Below you can change it, move it or hide it."}</p>
             <div className={`grid gap-2 ${ph && ph !== w.key ? "grid-cols-2" : ""}`}>
-              <button type="button" onClick={() => sheetOpen(w.key, w.blockId)} className={BIG}><Pencil className="h-4 w-4" /> {ph === w.key ? (w.key === "products" ? "Edit products" : w.key === "gallery" ? (hi ? "Albums, photos और videos" : "Albums, photos & videos") : w.key === "photos" ? (sec === "hero" ? "Change banner photos" : "Change photos") : sec === "about" ? (hi ? "आपकी कहानी (About की लिखाई) और logo" : "Your story (the About words) & logo") : "Edit text & photo") : w.key === "text" ? (withPics ? "Edit text & photos" : bk?.kind === "cta" ? (hi ? "बाकी लिखाई (heading, line)" : "More words (heading, line)") : "Edit text") : `Edit: ${LABEL[w.key]?.[0] ?? "text"}`}</button>
-              {ph && ph !== w.key && <button type="button" onClick={() => sheetOpen(ph)} className={BIG}><Camera className="h-4 w-4" /> Change photo</button>}
+              <button type="button" onClick={() => sheetOpen(w.key, w.blockId)} className={MAIN}><Pencil className="h-4 w-4" /> {ph === w.key ? (w.key === "products" ? "Edit products" : w.key === "gallery" ? (hi ? "Albums, photos और videos" : "Albums, photos & videos") : w.key === "photos" ? (sec === "hero" ? "Change banner photos" : "Change photos") : sec === "about" ? (hi ? "आपकी कहानी (About की लिखाई) और logo" : "Your story (the About words) & logo") : (hi ? "इस हिस्से के शब्द और photo बदलें" : "Change this section's words & photo")) : w.key === "text" ? (withPics ? (hi ? "इस हिस्से के शब्द और photos बदलें" : "Change this section's words & photos") : bk?.kind === "cta" ? (hi ? "बाकी लिखाई (heading, line)" : "More words (heading, line)") : (hi ? "इस हिस्से के शब्द बदलें" : "Change this section's words")) : (hi ? `बदलें: ${lab(w.key)?.[0] ?? "text"}` : `Change: ${lab(w.key)?.[0] ?? "text"}`)}</button>
+              {ph && ph !== w.key && <button type="button" onClick={() => sheetOpen(ph)} className={BIG}><Camera className="h-4 w-4" /> {hi ? "Photo बदलें" : "Change photo"}</button>}
             </div>
+            <p className="-mt-2 text-[11.5px] text-muted">{hi ? "दबाने पर इस हिस्से का अपना form खुलता है। वहाँ बदलकर ऊपर Save दबाएँ।" : "A tap opens this section's own form. Change it there, then press Save on top."}</p>
             {/* The section's own heading words (site.heads): where the shared heading draws them — a website made of sections. */}
             {canPages && isOwnPart(sec) && (() => {
               const hs = site.heads?.[sec]; const put = (patch: HeadSet) => set({ heads: withHead(site.heads, sec, patch) ?? undefined });
@@ -1948,21 +1978,22 @@ export default function WebsiteEditPage() {
             {sec === "about" && bk?.kind === "about" && w.key !== "text" && <button type="button" onClick={() => sheetOpen("text", bk.id)} className={BIG + " w-full"}><Camera className="h-4 w-4" /> {hi ? "इस हिस्से की heading और बगल वाली photo" : "This section's heading & its side photo"}</button>}
             {isHero && <BannerKeep hi={hi} card={card} onKeep={keepBanner} onReplace={replaceBanner} replacing={busy === "hero"} onPhotos={() => sheetOpen("photos")} />}
             {sec && ids.length > 1 && <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Design</p><p className="text-[12px] text-muted">Tap a design — the preview changes at once; press Save to keep it.</p>
+              <p className="text-[13px] font-bold text-ink">{hi ? "इस हिस्से का design" : "Design of this section"}</p><p className="text-[12px] text-muted">{hi ? "कोई design दबाएँ — खिड़की में तुरंत बदलता है; रखने के लिए Save दबाएँ।" : "Tap a design — the window changes at once; press Save to keep it."}</p>
               <div className="mt-2">
                 {layoutPicker(sec, cur, (id) => sheetLayout(sec, id))}
               </div>
             </div>}
             {row.blk
               ? <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Position and visibility</p>
+                  <p className="text-[13px] font-bold text-ink">{hi ? "ऊपर-नीचे करें या छिपाएँ" : "Move or hide this section"}</p>
                   <div className="mt-1.5 flex flex-wrap gap-2">
-                    <button type="button" disabled={at <= 0} onClick={() => moveHomeBlock(row.blk!, -1)} className={TBW}><ChevronUp className="h-4 w-4" /> Move up</button>
-                    <button type="button" disabled={at < 0 || at >= own.length - 1} onClick={() => moveHomeBlock(row.blk!, 1)} className={TBW}><ChevronDown className="h-4 w-4" /> Move down</button>
-                    <button type="button" onClick={() => hideHomeBlock(row.blk!, true)} className={TBW}><Eye className="h-4 w-4" /> Hide</button>
+                    <button type="button" disabled={at <= 0} onClick={() => moveHomeBlock(row.blk!, -1)} className={TBW}><ChevronUp className="h-4 w-4" /> {hi ? "ऊपर करें" : "Move up"}</button>
+                    <button type="button" disabled={at < 0 || at >= own.length - 1} onClick={() => moveHomeBlock(row.blk!, 1)} className={TBW}><ChevronDown className="h-4 w-4" /> {hi ? "नीचे करें" : "Move down"}</button>
+                    <button type="button" onClick={() => hideHomeBlock(row.blk!, true)} className={TBW}><EyeOff className="h-4 w-4" /> {hi ? "छिपाएँ" : "Hide"}</button>
                   </div>
                 </div>
-              : <p className="flex items-center gap-1.5 text-[12px] text-muted"><Info className="h-3.5 w-3.5" /> This section has a fixed position on every website.</p>}
+              : <p className="flex items-center gap-1.5 text-[12px] text-muted"><Info className="h-3.5 w-3.5" /> {hi ? "इस हिस्से की जगह हर website पर तय है; इसे ऊपर-नीचे नहीं किया जाता।" : "This section has a fixed place on every website; it cannot be moved."}</p>}
+            <button type="button" onClick={sheetClose} className="flex items-center gap-1 text-[13px] font-semibold text-brand-ink hover:underline"><ChevronLeft className="h-4 w-4" /> {hi ? "Home page के सारे हिस्सों पर वापस" : "Back to all the sections"}</button>
           </div>
         </section>); })()}
 
@@ -1994,9 +2025,9 @@ export default function WebsiteEditPage() {
           return (
             <section className="rounded-2xl border border-border bg-surface shadow-[0_1px_2px_rgba(16,24,40,0.06),0_12px_28px_-10px_rgba(16,24,40,0.18)]">
               <button type="button" onClick={() => toFix && setHealthOpen((o) => !o)} aria-expanded={healthOpen} className="flex w-full items-center gap-3 px-3.5 py-3 text-left">
-                <span className="text-sm font-bold text-ink">{comp.pct}% ready</span>
+                <span className="text-sm font-bold text-ink">{hi ? `${comp.pct}% तैयार` : `${comp.pct}% ready`}</span>
                 <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface2"><span className="block h-full rounded-full bg-brand" style={{ width: `${comp.pct}%` }} /></span>
-                <span className={`whitespace-nowrap text-[12px] font-semibold ${toFix ? "text-[#b45309]" : "text-good"}`}>{toFix ? `${toFix} to fix` : "All good"}</span>
+                <span className={`whitespace-nowrap text-[12px] font-semibold ${toFix ? "text-[#b45309]" : "text-good"}`}>{toFix ? (hi ? `${toFix} चीज़ें बाकी` : `${toFix} to fix`) : (hi ? "सब ठीक" : "All good")}</span>
                 {toFix > 0 && <ChevronDown className={`h-4 w-4 text-muted transition-transform ${healthOpen ? "rotate-180" : ""}`} />}
               </button>
               {next && !healthOpen && (
@@ -2008,7 +2039,7 @@ export default function WebsiteEditPage() {
               )}
               {healthOpen && toFix > 0 && (
                 <ul className="space-y-2 border-t border-border px-3.5 py-3">
-                  {comp.empty.map((k) => <li key={k} className="flex items-center gap-2 text-[13px]"><span className="min-w-0 flex-1">{k === "you" && youGap(card) ? <span className="font-semibold">{youGap(card)![hi ? 1 : 0]}</span> : <><span className="font-semibold">{LABEL[k]?.[0] ?? k}</span> is empty</>}</span><button type="button" onClick={() => openPart(k)} className={FIX}>Fix</button></li>)}
+                  {comp.empty.map((k) => <li key={k} className="flex items-center gap-2 text-[13px]"><span className="min-w-0 flex-1">{k === "you" && youGap(card) ? <span className="font-semibold">{youGap(card)![hi ? 1 : 0]}</span> : <><span className="font-semibold">{lab(k)?.[0] ?? k}</span> {hi ? "खाली है" : "is empty"}</>}</span><button type="button" onClick={() => openPart(k)} className={FIX}>Fix</button></li>)}
                   {bare.map((b) => <li key={b.id} className="flex items-center gap-2 text-[13px]"><span className="min-w-0 flex-1"><span className="font-semibold">{("title" in b && b.title?.trim()) || KIND_NAME[b.kind]}</span> has no photos — the website shows letters instead</span><button type="button" onClick={() => { if (b.kind === "product") openPart("products"); else sheetOpen("text", b.id); }} className={FIX}>Add photos</button></li>)}
                   {depth.map((n, j) => <li key={`d${j}`} className="flex items-start gap-2 text-[13px]"><span className="min-w-0 flex-1">{hi ? n.hi : n.en}</span>{n.part && <button type="button" onClick={() => openPart(n.part!)} className={FIX}>Fix</button>}</li>)}
                   {todo.map((n, j) => <li key={j} className="flex items-start gap-2 text-[13px]"><span className="min-w-0 flex-1"><span className="font-semibold">{n.page}:</span> {n.en}</span>{(n.blockId || n.part) && <button type="button" onClick={() => { if (n.blockId) sheetOpen("text", n.blockId); else if (n.part) openPart(n.part); }} className={FIX}>Fix</button>}</li>)}
@@ -2045,9 +2076,9 @@ export default function WebsiteEditPage() {
         )}
         {/* The Showroom draws its own home page: the list is ITS sections, and hiding / moving them changes the page. */}
         {rtab === "sections" && storeDesign && curSlug === homeSlugOf(card) ? <>
-          <p className="px-1 text-[13px] font-semibold text-ink">{curName} page — top to bottom</p>
+          <p className="px-1 text-[13px] font-semibold text-ink">{hi ? `${curName} page — ऊपर से नीचे` : `${curName} page — top to bottom`}</p>
           <div className={BOX}>
-            <EdRow Icon={ImageIcon} title="Home banner" sub="Heading and photos · always on top" onClick={() => openPart("hero")}><button type="button" aria-label="Edit" onClick={() => openPart("hero")} className={IB}><Pencil className="h-4 w-4" /></button></EdRow>
+            <EdRow Icon={ImageIcon} title="Home banner" sub={hi ? "Heading और photos · हमेशा सबसे ऊपर" : "Heading and photos · always on top"} onClick={() => openPart("hero")}><button type="button" aria-label="Edit" onClick={() => openPart("hero")} className={IB}><Pencil className="h-4 w-4" /></button></EdRow>
             {srList.map((k, i) => {
               const off = srHide.has(k);
               const [en, hiName, part] = SHOWROOM_SECTION_LABELS[k];
@@ -2064,11 +2095,11 @@ export default function WebsiteEditPage() {
           <p className="px-1 text-[11px] text-muted">{partsDesign && !showroomDesign ? (hi ? "शब्द और फ़ोटो ✏️ से बदलें; banner और मुख्य सूची का रूप “Section designs” में, या पेज पर ◀ 🎨 ▶ से।" : "Words and photos with ✏️; the look of the banner and of the main list in “Section designs”, or with ◀ 🎨 ▶ on the page.") : showroomDesign ? (hi ? "शब्द और फ़ोटो ✏️ से बदलें; हेडर, banner और models का रूप “Section designs” में।" : "Words and photos with ✏️; the look of the header, banner and models in “Section designs”.") : (hi ? "शब्द और फ़ोटो ✏️ से बदलें। कोई हिस्सा तभी दिखता है जब उसमें कुछ भरा हो (जैसे बजट के लिए 3 दाम)।" : "Words and photos with ✏️. A section shows once it has something in it (e.g. three prices for “Shop by budget”).")}</p>
         </> : rtab === "sections" && (homeRows.length > 0 ? <>
           <div className="flex items-center justify-between px-1">
-            <p className="text-[13px] font-semibold text-ink">{curName} page — top to bottom</p>
-            <button type="button" onClick={() => sheetGo(homeRows[0]?.id === "masthead" ? 1 : 0)} className="text-[12px] font-semibold text-brand-ink hover:underline">Review one by one</button>
+            <p className="text-[13px] font-semibold text-ink">{hi ? `${curName} page — ऊपर से नीचे` : `${curName} page — top to bottom`}</p>
+            <button type="button" onClick={() => sheetGo(homeRows[0]?.id === "masthead" ? 1 : 0)} className="text-[12px] font-semibold text-brand-ink hover:underline">{hi ? "एक-एक करके देखें" : "Review one by one"}</button>
           </div>
           <div className={BOX}>
-            <EdRow Icon={Menu} title={LABEL.header[0]} sub={LABEL.header[1]} onClick={() => openPart("header")} />
+            <EdRow Icon={Menu} title={lab("header")[0]} sub={lab("header")[1]} onClick={() => openPart("header")} />
             {homeRows.map((r, i) => (
               <EdRow key={r.id} Icon={ROW_ICON[r.ic ?? ""] ?? FileText} title={r.name} sub={r.kind && !r.name.toLowerCase().startsWith((r.kind.split(" · ")[0] ?? "").toLowerCase()) ? r.kind : r.kind?.includes(" · ") ? r.kind : undefined} onClick={() => (r.id === "hero" ? openPart("hero") : sheetGo(i))}>
                 {r.blk
@@ -2086,12 +2117,12 @@ export default function WebsiteEditPage() {
           </>}
           <button type="button" onClick={() => { setAddAfter(""); sheetOpen("text", "__add"); }} className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-dashed border-border py-3 text-sm font-semibold text-brand-ink hover:bg-surface2"><Plus className="h-4 w-4" /> Add section</button>
         </> : <>
-          <p className="px-1 text-[13px] font-semibold text-ink">{curName} page — top to bottom</p>
+          <p className="px-1 text-[13px] font-semibold text-ink">{hi ? `${curName} page — ऊपर से नीचे` : `${curName} page — top to bottom`}</p>
           {curSlug !== homeSlugOf(card) ? <div className={BOX}>
             {/* Another page of an older-design website: its sections, each opening in the page editor. */}
             {(card.pages.find((p) => p.slug === curSlug)?.blocks ?? []).filter((b) => !isEmptyBlock(b)).map((b) => <EdRow key={b.id} title={("title" in b ? (b.title ?? "").trim() : "") || KIND_NAME[b.kind] || b.kind} sub={kindLine(b)} onClick={() => sheetOpen("text", b.id)}><button type="button" aria-label="Edit" onClick={() => sheetOpen("text", b.id)} className={IB}><Pencil className="h-4 w-4" /></button></EdRow>)}
           </div> : <div className={BOX}>
-            <EdRow Icon={ImageIcon} title="Home banner" sub="Heading and photos · always on top" onClick={() => openPart("hero")}><button type="button" aria-label="Edit" onClick={() => openPart("hero")} className={IB}><Pencil className="h-4 w-4" /></button></EdRow>
+            <EdRow Icon={ImageIcon} title="Home banner" sub={hi ? "Heading और photos · हमेशा सबसे ऊपर" : "Heading and photos · always on top"} onClick={() => openPart("hero")}><button type="button" aria-label="Edit" onClick={() => openPart("hero")} className={IB}><Pencil className="h-4 w-4" /></button></EdRow>
             {sections.map((sec, i) => {
               const off = hiddenSections.has(sec.key);
               const edit = () => { const p = sec.kind === "block" ? partFor(card, { kind: "block", blockId: sec.key }, true) : partFor(card, { kind: "text", text: secText(sec.key) }, true); sheetOpen(p.key, p.blockId); };
@@ -2108,9 +2139,9 @@ export default function WebsiteEditPage() {
           <button type="button" onClick={() => { setAddAfter(""); sheetOpen("text", "__add"); }} className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-dashed border-border py-3 text-sm font-semibold text-brand-ink hover:bg-surface2"><Plus className="h-4 w-4" /> Add section</button>
         </>)}
         {rtab === "sections" && <>
-          <p className="px-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Library</p>
+          <p className="px-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-muted">{hi ? "और जगहें" : "More places"}</p>
           <div className={BOX}>
-            {((adv ? ["products", "gallery", "photos", "reviews", "text"] : ["products", "gallery", "photos", "reviews", "text", "home"]) as Tab[]).map((k) => { const t = allTabs.find((x) => x.key === k); return <EdRow key={k} Icon={t?.Icon} title={t?.label ?? k} sub={t?.sub} onClick={() => { openPart(k); if (k === "text") setSync({ text: "", page: curSlug }); }} badge={partState(card, k) === "empty" ? <span className="rounded-full bg-[#fff7ed] px-2 py-0.5 text-[11px] font-semibold text-[#b45309]">Empty</span> : undefined} />; })}
+            {((adv ? ["products", "gallery", "photos", "reviews", "text"] : ["products", "gallery", "photos", "reviews", "text", "home"]) as Tab[]).map((k) => { const t = allTabs.find((x) => x.key === k); return <EdRow key={k} Icon={t?.Icon} title={t?.label ?? k} sub={t?.sub} onClick={() => { openPart(k); if (k === "text") setSync({ text: "", page: curSlug }); }} badge={partState(card, k) === "empty" ? <span className="rounded-full bg-[#fff7ed] px-2 py-0.5 text-[11px] font-semibold text-[#b45309]">{hi ? "खाली" : "Empty"}</span> : undefined} />; })}
           </div>
         </>}
 
@@ -2118,15 +2149,15 @@ export default function WebsiteEditPage() {
           <Link href="/poster/site/choose?all=1" className={ROW}><span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand-ink"><LayoutGrid className="h-4 w-4" /></span><span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-ink">{hi ? "पूरा layout बदलें" : "Change the whole layout"}</span><span className="block truncate text-[12px] text-muted">{hi ? "दूसरे तैयार designs देखें — हर design के sections भी बदल सकते हैं" : "See the other ready designs — each one's sections can be changed too"}</span></span><ChevronLeft className="h-4 w-4 rotate-180 text-muted" /></Link>
           {/* The first-time two questions, reopened (lib/site-taste.ts): re-orders the designs offered on the choose screen; never changes the design on the website by itself. */}
           <EdRow Icon={MessageCircle} title={hi ? "Style और अंदाज़" : "Style & tone"} sub={hi ? "दो छोटे सवाल — आपकी पसंद के designs पहले दिखेंगे" : "Two quick questions — designs that suit you are shown first"} onClick={() => router.push("/poster/site/choose?all=1&taste=1")} />
-          <EdRow Icon={Palette} title={LABEL.look[0]} sub={LABEL.look[1]} onClick={() => { openPart("look"); setLookMode("style"); }} />
-          <EdRow Icon={Menu} title={LABEL.header[0]} sub={LABEL.header[1]} onClick={() => openPart("header")} />
-          {adv && (!storeDesign || partsDesign) && <EdRow Icon={LayoutTemplate} title="Section designs" sub={showroomDesign ? "The design of the header, the home banner and the models" : lookDesign ? `The design of the home banner and of “${DESIGN_PART_LABELS[lookDesign][Object.keys(lookParts)[1] ?? "hero"].name[0]}”` : "The design of the home banner and of each section"} onClick={() => { openPart("look"); setLookMode("sections"); }} />}
+          <EdRow Icon={Palette} title={lab("look")[0]} sub={lab("look")[1]} onClick={() => { openPart("look"); setLookMode("style"); }} />
+          <EdRow Icon={Menu} title={lab("header")[0]} sub={lab("header")[1]} onClick={() => openPart("header")} />
+          {adv && (!storeDesign || partsDesign) && <EdRow Icon={LayoutTemplate} title={hi ? "हिस्सों के design" : "Section designs"} sub={showroomDesign ? "The design of the header, the home banner and the models" : lookDesign ? `The design of the home banner and of “${DESIGN_PART_LABELS[lookDesign][Object.keys(lookParts)[1] ?? "hero"].name[0]}”` : hi ? "Home banner और हर हिस्से का design" : "The design of the home banner and of each section"} onClick={() => { openPart("look"); setLookMode("sections"); }} />}
         </div>}
 
         {(rtab === "info" || rtab === "settings") && <div className={BOX}>
           {(rtab === "info" ? (["you", "where", "links", "buttons"] as const) : (["trade", "offer", "pages", "seo", "domain", "website"] as const)).map((k) => {
             const t = allTabs.find((x) => x.key === k);
-            return <EdRow key={k} Icon={t?.Icon} title={LABEL[k][0]} sub={LABEL[k][1]} onClick={() => openPart(k)} badge={partState(card, k) === "empty" ? <span className="rounded-full bg-[#fff7ed] px-2 py-0.5 text-[11px] font-semibold text-[#b45309]">Empty</span> : undefined} />;
+            return <EdRow key={k} Icon={t?.Icon} title={lab(k)[0]} sub={lab(k)[1]} onClick={() => openPart(k)} badge={partState(card, k) === "empty" ? <span className="rounded-full bg-[#fff7ed] px-2 py-0.5 text-[11px] font-semibold text-[#b45309]">{hi ? "खाली" : "Empty"}</span> : undefined} />;
           })}
           {/* The owner's own booking hours (components/poster/booking-hours.tsx): through set(), so Undo / Draft / Save work as always. */}
           {rtab === "settings" && <BookingHours hi={hi} value={site.booking} onChange={(booking) => set({ booking })} />}
@@ -2163,16 +2194,16 @@ export default function WebsiteEditPage() {
         return (
         <div className="flex items-center gap-2.5 px-1">
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-surface2 text-muted"><I className="h-[18px] w-[18px]" /></span>
-          <div className="min-w-0"><p className="text-base font-bold leading-tight text-ink">{tab === "look" && lookMode === "sections" ? "Section designs" : pgBn ? (hi ? `“${curName}” page का banner` : `Banner of the “${curName}” page`) : soloText && !atBlock ? (hi ? `“${soloText.label}” page` : `“${soloText.label}” page`) : d.label}</p><p className="truncate text-[12px] text-muted">{tab === "look" && lookMode === "sections" ? "The design of the home banner and of each section" : pgBn ? (hi ? "इस page का ऊपरी हिस्सा: नाम, line, photo, रूप और बटन" : "The top of this page: its name, line, photo, shape and button") : soloText && !atBlock ? (hi ? "इस page का text और photo" : "This page's text and photos") : d.sub}</p></div>
+          <div className="min-w-0"><p className="text-base font-bold leading-tight text-ink">{tab === "look" && lookMode === "sections" ? (hi ? "हिस्सों के design" : "Section designs") : pgBn ? (hi ? `“${curName}” page का banner` : `Banner of the “${curName}” page`) : soloText && !atBlock ? (hi ? `“${soloText.label}” page` : `“${soloText.label}” page`) : d.label}</p><p className="truncate text-[12px] text-muted">{tab === "look" && lookMode === "sections" ? (hi ? "Home banner और हर हिस्से का design" : "The design of the home banner and of each section") : pgBn ? (hi ? "इस page का ऊपरी हिस्सा: नाम, line, photo, रूप और बटन" : "The top of this page: its name, line, photo, shape and button") : soloText && !atBlock ? (hi ? "इस page का text और photo" : "This page's text and photos") : d.sub}</p></div>
         </div>); })()}
-      {/* Not on the Banner, Products or Header: each is a panel with its own numbered steps, and a row of other screens' buttons over
-          them only hid the steps (owner, 22 Dec 2026: "bada confusing hai"). */}
-      {open && tab !== "hero" && tab !== "products" && tab !== "header" && !stepSetOf(tab) && !(soloText && !atBlock) && (RELATED[tab] ?? []).length > 0 && (
+      {/* Not on the parts of the first screen's list (PART_FLOW): each has "Next" at its end, and a row of other screens' buttons over
+          it only hid what the screen is for (owner, 22 Dec 2026: "bada confusing hai"). The whole-website parts keep them. */}
+      {open && !PART_FLOW.includes(tab) && !stepSetOf(tab) && !(soloText && !atBlock) && (RELATED[tab] ?? []).length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 px-1" aria-label="Related">
           <span className="text-[11px] font-semibold text-muted">{hi ? "साथ में:" : "Related:"}</span>
           {(RELATED[tab] ?? []).filter((k) => LABEL[k] && GROUPS.some((g) => g.tabs.some((t) => t.key === k))).map((k) => (
             <button key={k} type="button" onClick={() => openPart(k)} className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-1 text-[12px] font-semibold text-ink hover:border-brand/60 hover:text-brand-ink">
-              {RELATED_NAME[tab]?.[k] ?? LABEL[k][0]} <ChevronLeft className="h-3 w-3 rotate-180" />
+              {(hi ? undefined : RELATED_NAME[tab]?.[k]) ?? lab(k)[0]} <ChevronLeft className="h-3 w-3 rotate-180" />
             </button>
           ))}
         </div>
@@ -2330,8 +2361,8 @@ export default function WebsiteEditPage() {
               </div>
             </div>}
             {lookMode === "sections" && !storeDesign && advRows.some((r) => r.key !== "hero") && <div ref={mixBox} className="scroll-mt-24 rounded-xl border border-brand/30 bg-brand-soft/40 p-3">
-              <p className="text-sm font-bold">Each section</p>
-              <p className="mt-0.5 text-[11px] text-muted">Each section of your home page, with the designs recommended for your business first. Tap one — the preview changes at once. Colours and letters stay the same, so everything matches. Press Save to put it on the website.</p>
+              <p className="text-sm font-bold">{hi ? "हर हिस्सा" : "Each section"}</p>
+              <p className="mt-0.5 text-[11px] text-muted">{hi ? "आपके Home page का हर हिस्सा; आपके business के लिए सुझाए design पहले हैं। कोई एक दबाएँ — खिड़की में तुरंत बदलता है। रंग और अक्षर वही रहते हैं। Website पर लगाने के लिए Save दबाएँ।" : "Each section of your home page, with the designs recommended for your business first. Tap one — the preview changes at once. Colours and letters stay the same, so everything matches. Press Save to put it on the website."}</p>
               <div className="mt-2 space-y-3">
                 {/* eslint-disable-next-line react-hooks/refs -- the picks and moves run on the tap, never while drawing */}
                 {advRows.filter((r) => r.key !== "hero").map((r) => { const cur = curOf(r.key); return (
@@ -2587,7 +2618,7 @@ export default function WebsiteEditPage() {
         const nx = PART_FLOW[at + 1] as Tab | undefined, set = nx ? stepSetOf(nx) : undefined, st = set?.steps.find((x) => x.key === nx);
         // the next step of the same place by its own name; another place, or a plain part, by the name the first screen gives it
         const sp = nx ? START_PARTS.find((x) => x.key === (set ? set.steps[0].key : nx)) : undefined;
-        const name = !nx ? "" : set && st && set === stepSetOf(tab) ? (hi ? st.hi : st.en) : nx === "products" ? (allTabs.find((t) => t.key === "products")?.label ?? "Products") : sp ? (hi ? sp.hi : sp.en) : LABEL[nx][0];
+        const name = !nx ? "" : set && st && set === stepSetOf(tab) ? (hi ? st.hi : st.en) : nx === "products" ? (allTabs.find((t) => t.key === "products")?.label ?? "Products") : sp ? (hi ? sp.hi : sp.en) : lab(nx)[0];
         return (
           <div className="space-y-1.5 px-1">
             {embedDirty && <p className="text-[12px] font-semibold text-[#b45309]">{hi ? "पहले ऊपर Save दबाएँ, फिर आगे बढ़ें।" : "Press Save on top first, then go on."}</p>}

@@ -108,6 +108,12 @@ fixes it; the 500 serves nothing and nothing links to it).
   on a temporary page in a copy (removed), computer width, on the AC-repair card. NOT tried: signed in (the test copy's fake login
   showed "Please log in." from the Products screen inside), phone width. NOT changed: the Products screen inside says "Add plan" from
   the business category while the editor's heading comes from the card's category (two sources) — tell the owner, fix on his word.
+- Editor review, night of 22 Dec 2026 (owner: "pencil dikha rakhi hai par samajh nahi aa raha" + "sabhi pages ka review karein, confusing na rakhein"). NOT deployed. All in `website/edit/page.tsx`:
+  - The small screen of one Home-page section (the sheet): a line saying what it is, the main button is the coloured one and says what it changes ("Change this section's words & photos", "Change: Key figures"), a line under it saying a form opens, "Design of this section", "Move or hide this section", a "Back to all the sections" link; every word in Hindi too.
+  - `LABEL_HI` + `lab(k)`: the names and lines of every part in Hindi (lists of the four tabs, open-part title, Related chips, Next button, "is empty"). Before, a Hindi screen had English titles over Hindi words. The four tabs, "91% ready / 4 to fix", "top to bottom", "Review one by one", "Library" (now "More places"), the fixed rows' lines and "Section designs" also have Hindi.
+  - The "Related:" chips are not drawn on any part of the first screen's list (PART_FLOW): each has "Next" at its end. Whole-website parts (Offer, Colours, Settings rows, All pages & text, Banner photos) keep them.
+  - Looked at, left as is: Gallery, Reviews, Contact steps, Offer, Colours & fonts, Google search, Name & category, Own domain, Website on/off, Show or hide pages. Not changed: design names in the pickers ("Card grid", "One neat row") and section kinds ("Key points · 4") are English only; the screens inside frames keep their own words.
+  - Tested in the test copy with fake data, Hindi, computer width only. Not tested: English screen by eye, phone width, signed in, Save.
 - The ten-name list is built: (a) to (e) are all done above. Left: the owner has not yet confirmed the new screens signed in, with Save.
 
 ## 21 Dec 2026 — ONE gallery for every website and the card (albums = programs, search, state, YouTube) — DEPLOYED and pushed
