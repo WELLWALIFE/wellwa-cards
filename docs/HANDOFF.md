@@ -142,7 +142,7 @@ at 40 letters (jaidevrajwal.com: "Digital India Launching On July 1 in New"); no
   part or section is open. Tried in the real editor on a temporary local page with every /api answer faked (removed): the six names,
   all four tabs, back, 1280 px and 375 px, a Premium and a basic website; and Save after adding a second header button and a
   home-part menu line (the right `header` is sent). NOT tried: signed in on a real account; the screens inside frames (Pages, Contact)
-  need a login. NOT DEPLOYED.
+  need a login. DEPLOYED 22 Dec 2026 (owner: "haan, deploy karo"), live pages checked.
 
 ## 20 Dec 2026 (later) — poster caption / versions, photoshoot outfits, full editor test — all DEPLOYED and pushed
 - **Poster card** (6b82e6a5, 4bc6a795): "Caption और hashtags" box (read / edit / AI rewrite / copy / save on posters.caption —
