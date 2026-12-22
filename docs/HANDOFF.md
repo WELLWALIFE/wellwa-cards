@@ -86,7 +86,7 @@ fixes it; the 500 serves nothing and nothing links to it).
   "Reviews". The editor's search still finds them by the old words (lib/editor-search.ts synonyms; "seo" tried). Seen in the real
   editor on a temporary page in a copy (removed), phone width: the Settings, Info and Sections lists. Card edit and the setup
   screens keep their own words. NOT tried: signed in.
-- Step 6 of the ten-name list, "Next" under every part (owner, 22 Dec 2026: "Agla button wala kadam shuru karo"), NOT deployed:
+- Step 6 of the ten-name list, "Next" under every part (owner, 22 Dec 2026: "Agla button wala kadam shuru karo"), DEPLOYED (8022210f, owner: "Haan, deploy karo"; sites and the editor page 200 after it):
   website/edit/page.tsx `PART_FLOW` is the first screen's order with each step of About us and Contact in its place (header, banner,
   products, about, details, gallery, reviews, you, where, links, buttons). The button at the very end of an open part says "Next: …"
   and opens the next one; after Contact's last step, "Done — back to the list". It replaces the button the two step sets had under
