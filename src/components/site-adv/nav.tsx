@@ -11,7 +11,7 @@ import { hash32, livePages, pageRole, type AdvPageRole, type AdvancedSpec, homeS
 import type { AdvCtx } from "@/components/site-adv/shared";
 import { Icon } from "@/components/site-icons";
 import { linkHref } from "@/components/link-icon";
-import { drawnLayout, fitMenu, headerOf, homePartLive, menuTargets, resolveMenu, type MenuNode, type MenuTarget, type SiteHeader } from "@/lib/site-header";
+import { drawnLayout, fitMenu, headerOf, homePartLive, menuTargets, menuUrl, resolveMenu, secondCta, type HeaderCta, type MenuNode, type MenuTarget, type SiteHeader } from "@/lib/site-header";
 import { INDIC } from "@/components/site-adv/theme";
 
 /* ================= the list of pages ================= */
@@ -175,7 +175,20 @@ export function AdvHeader({ x, name, logo, scrolled, lang, chrome, onHome, start
   // "name" (that row also wraps, so no page is ever cut off: 9 left Look_1..3 out of sight on a narrow computer, 16 Dec 2026), 4 beside
   // the two buttons of "action" and in the shorter pill of "float".
   const more = x.ui("More", "और");
-  const max = tworow ? (x.hi ? 6 : 8) : layout === "action" || layout === "float" ? (x.hi ? 3 : 4) : (x.hi ? 4 : 5);
+  // ---- the buttons at the right: which ones (drawn further down) ----
+  // The owner's choice (editor → Header) when there is one; with none: WhatsApp, else Call, as it always was.
+  const own0 = hd?.cta;
+  const pageOf = (c?: HeaderCta) => (c?.kind === "page" ? pages.list.find((e) => e.id === c.page) : undefined);
+  const ctaPage = pageOf(own0);
+  const ctaLink = own0?.kind === "link" ? menuUrl(own0.url) : "";
+  const own = (own0?.kind === "page" && !ctaPage) || (own0?.kind === "link" && !ctaLink) || (own0?.kind === "map" && !mapOf(x)) ? undefined : own0;
+  const wantCall = own?.kind === "call" && !!x.phone;
+  const map = own?.kind === "map" ? mapOf(x) : "";
+  // The kind of the first button; the phone menu's main button is the same one, the others stand beside it, plain.
+  const mainKind = map ? "map" : ctaPage ? "page" : ctaLink ? "link" : wantCall ? "call" : x.wa ? "whatsapp" : "call";
+  // The second button, when the owner added one that can work here and is not the first again.
+  const own2 = secondCta(hd, { kind: mainKind, page: own?.page, url: own?.url }, (c) => (c.kind === "whatsapp" ? !!x.wa : c.kind === "call" ? !!x.phone : c.kind === "map" ? !!mapOf(x) : c.kind === "page" ? !!pageOf(c) : true));
+  const max = tworow ? (x.hi ? 6 : 8) : layout === "action" || layout === "float" || own2 ? (x.hi ? 3 : 4) : (x.hi ? 4 : 5);
   const nodes: MenuNode<AdvPageEntry>[] = fitMenu(pages.menu, max, more);
   const place = () => placeMenu(menuRef.current, burger.current, headRef.current);
   const [dd, setDd] = useState("");
@@ -253,23 +266,18 @@ export function AdvHeader({ x, name, logo, scrolled, lang, chrome, onHome, start
   const items: ReactNode[] = [...(homeEntry ? [link(homeEntry)] : []), ...nodes.map(node)];
   // A one-page website has no menu to show: a lone "Home" link to the page already open says nothing.
   const showLinks = items.length > 1;
-  // The button. The owner's choice (editor → Header) when there is one; with none: WhatsApp, else Call, as it always was. On a
-  // computer it shows from the top of the page (16 Dec 2026: hidden on the home banner, the most useful action was missing there).
-  const own0 = hd?.cta;
-  const ctaPage = own0?.kind === "page" ? pages.list.find((e) => e.id === own0.page) : undefined;
-  const own = (own0?.kind === "page" && !ctaPage) || (own0?.kind === "map" && !mapOf(x)) ? undefined : own0;
-  // The owner's words go on the button of the kind he chose, never on another (his "Chat on WhatsApp" on a Call button).
-  const ctaWords = (kind: string, en: string, hin: string) => (own?.kind === kind && own.label ? x.t(own.label) : x.ui(en, hin));
-  const wantCall = own?.kind === "call" && !!x.phone;
-  const map = own?.kind === "map" ? mapOf(x) : "";
+  // The button. On a computer it shows from the top of the page (16 Dec 2026: hidden on the home banner, the most useful action was
+  // missing there). The owner's words go on the button of the kind he chose, never on another (his "Chat on WhatsApp" on a Call button).
+  const ownWords = (kind: string) => (own?.kind === kind && own.label) || (own2?.kind === kind && own2.label) || "";
+  const ctaWords = (kind: string, en: string, hin: string) => { const w = ownWords(kind); return w ? x.t(w) : x.ui(en, hin); };
+  const linkWords = (c?: HeaderCta) => (c?.label ? x.t(c.label) : x.ui("Open link", "Link खोलें"));
   const cta = own?.kind === "none" ? null
     : map ? <a href={map} target="_blank" rel="noreferrer" className="nv-cta btn-primary btn-sm" data-show="" onClick={() => x.track("nav-map")}><Icon name="pin" /> {ctaWords("map", "Directions", "रास्ता देखें")}</a>
     : ctaPage ? <a href={ctaPage.href} className="nv-cta btn-primary btn-sm" data-show="" data-slot="header.cta" onClick={(ev) => { x.track("nav-page"); go(ev, ctaPage.slug); }}>{own?.label ? x.t(own.label) : label(ctaPage)}</a>
+    : ctaLink ? <a href={ctaLink} target="_blank" rel="noopener noreferrer" className="nv-cta btn-primary btn-sm" data-show="" data-slot="header.cta" onClick={() => x.track("nav-link")}>{linkWords(own)}</a>
     : x.wa && !wantCall
     ? <a href={x.waHref()} target="_blank" rel="noreferrer" className="nv-cta btn-primary btn-sm" data-show="" data-slot="contact.whatsapp" onClick={() => x.track("nav-whatsapp")}><Icon name="whatsapp" /> {ctaWords("whatsapp", "Enquire", "पूछें")}</a>
     : x.phone ? <a href={linkHref(x.phone.type, x.phone.value)} className="nv-cta btn-primary btn-sm" data-show="" data-slot="contact.phone" onClick={() => x.track("nav-call")}><Icon name="phone" /> {ctaWords("call", "Call", "कॉल")}</a> : null;
-  // The phone menu's main button is the kind the owner chose; the others stand beside it, plain.
-  const mainKind = map ? "map" : ctaPage ? "page" : wantCall ? "call" : x.wa ? "whatsapp" : "call";
   const start = startHref ? (
     <>
       <a href="/login" className="nv-link nv-login" data-ui="">{x.ui("Log in", "लॉग इन")}</a>
@@ -288,9 +296,19 @@ export function AdvHeader({ x, name, logo, scrolled, lang, chrome, onHome, start
   // its place, with the WhatsApp (else Call) one beside it; "no button" is kept too. With neither number: the usual button.
   const tel = x.phone ? linkHref(x.phone.type, x.phone.value) : "";
   const callBtn = x.phone ? <a key="call" href={tel} className="nv-cta nv-act-call btn-ghost btn-sm" data-slot="contact.phone" onClick={() => x.track("nav-call")}><Icon name="phone" /> {ctaWords("call", "Call", "कॉल")}</a> : null;
-  const waBtn = x.wa ? <a key="wa" href={x.waHref()} target="_blank" rel="noreferrer" className="nv-cta nv-act-wa btn-primary btn-sm" data-slot="contact.whatsapp" onClick={() => x.track("nav-whatsapp")}><Icon name="whatsapp" /> {own?.kind === "whatsapp" && own.label ? x.t(own.label) : "WhatsApp"}</a> : null;
-  const buttons = layout !== "action" || own?.kind === "none" || (!callBtn && !waBtn) ? cta
-    : map || ctaPage ? <>{cta}{waBtn ?? callBtn}</> : <>{callBtn}{waBtn}</>;
+  const waBtn = x.wa ? <a key="wa" href={x.waHref()} target="_blank" rel="noreferrer" className="nv-cta nv-act-wa btn-primary btn-sm" data-slot="contact.whatsapp" onClick={() => x.track("nav-whatsapp")}><Icon name="whatsapp" /> {ownWords("whatsapp") ? x.t(ownWords("whatsapp")) : "WhatsApp"}</a> : null;
+  // The second button (editor → Header → Buttons): plain, to the left of the first. `cls`: in the header, or in the phone's menu
+  // (which always has WhatsApp and Call, so only the other kinds are added there).
+  const page2 = pageOf(own2 ?? undefined);
+  const second = (cls: string, from: string) => (!own2 ? null
+    : own2.kind === "map" ? <a href={mapOf(x)} target="_blank" rel="noreferrer" className={cls} onClick={() => x.track(`${from}-map`)}><Icon name="pin" /> {ctaWords("map", "Directions", "रास्ता देखें")}</a>
+    : page2 ? <a href={page2.href} className={cls} data-slot="header.cta" onClick={(ev) => { x.track(`${from}-page`); go(ev, page2.slug); }}>{own2.label ? x.t(own2.label) : label(page2)}</a>
+    : own2.kind === "link" ? <a href={menuUrl(own2.url)} target="_blank" rel="noopener noreferrer" className={cls} data-slot="header.cta" onClick={() => x.track(`${from}-link`)}>{linkWords(own2)}</a>
+    : from === "menu" ? null
+    : own2.kind === "call" ? <a href={tel} className={cls} data-slot="contact.phone" onClick={() => x.track("nav-call")}><Icon name="phone" /> {ctaWords("call", "Call", "कॉल")}</a>
+    : <a href={x.waHref()} target="_blank" rel="noreferrer" className={cls} data-slot="contact.whatsapp" onClick={() => x.track("nav-whatsapp")}><Icon name="whatsapp" /> {ownWords("whatsapp") ? x.t(ownWords("whatsapp")) : "WhatsApp"}</a>);
+  const buttons = own2 ? <>{second("nv-cta nv-cta2 btn-ghost btn-sm", "nav")}{layout === "action" && mainKind === "whatsapp" && waBtn ? waBtn : cta}</> : layout !== "action" || own?.kind === "none" || (!callBtn && !waBtn) ? cta
+    : map || ctaPage || ctaLink ? <>{cta}{waBtn ?? callBtn}</> : <>{callBtn}{waBtn}</>;
   // The phone's round buttons beside ☰: "action" has WhatsApp and Call, "name" one Call (else WhatsApp) at the right of the name.
   const waIcon = x.wa ? <a key="wa" href={x.waHref()} target="_blank" rel="noreferrer" className="nv-pi nv-pi-wa" aria-label="WhatsApp" data-slot="contact.whatsapp" onClick={() => x.track("nav-whatsapp")}><Icon name="whatsapp" /></a> : null;
   const callIcon = x.phone ? <a key="call" href={tel} className="nv-pi" aria-label={x.ui("Call", "कॉल करें")} data-slot="contact.phone" onClick={() => x.track("nav-call")}><Icon name="phone" /></a> : null;
@@ -375,8 +393,10 @@ export function AdvHeader({ x, name, logo, scrolled, lang, chrome, onHome, start
             {startHref && <a className="btn-ghost" data-ui="" href={startHref} onClick={() => x.track("menu-start")}>{x.ui("Get started", "शुरू करें")}</a>}
             {map && <a className="btn-primary" href={map} target="_blank" rel="noreferrer" onClick={() => x.track("menu-map")}><Icon name="pin" /> {ctaWords("map", "Directions", "रास्ता देखें")}</a>}
             {ctaPage && <a className="btn-primary" data-slot="header.cta" href={ctaPage.href} onClick={(ev) => { x.track("menu-page"); go(ev, ctaPage.slug); }}>{own?.label ? x.t(own.label) : label(ctaPage)}</a>}
+            {ctaLink && <a className="btn-primary" data-slot="header.cta" href={ctaLink} target="_blank" rel="noopener noreferrer" onClick={() => x.track("menu-link")}>{linkWords(own)}</a>}
+            {second("btn-ghost", "menu")}
             {x.phone && mainKind === "call" && <a className="btn-primary" data-slot="contact.phone" href={linkHref(x.phone.type, x.phone.value)} onClick={() => x.track("menu-call")}><Icon name="phone" /> {ctaWords("call", "Call", "कॉल")}</a>}
-            {x.wa && <a className={mainKind === "whatsapp" ? "btn-primary" : "btn-ghost"} data-slot="contact.whatsapp" href={x.waHref()} target="_blank" rel="noreferrer" onClick={() => x.track("menu-whatsapp")}><Icon name="whatsapp" /> {own?.kind === "whatsapp" && own.label ? x.t(own.label) : "WhatsApp"}</a>}
+            {x.wa && <a className={mainKind === "whatsapp" ? "btn-primary" : "btn-ghost"} data-slot="contact.whatsapp" href={x.waHref()} target="_blank" rel="noreferrer" onClick={() => x.track("menu-whatsapp")}><Icon name="whatsapp" /> {ownWords("whatsapp") ? x.t(ownWords("whatsapp")) : "WhatsApp"}</a>}
             {x.phone && mainKind !== "call" && <a className="btn-ghost" data-slot="contact.phone" href={linkHref(x.phone.type, x.phone.value)} onClick={() => x.track("menu-call")}><Icon name="phone" /> {ctaWords("call", "Call", "कॉल")}</a>}
           </div>
           <div className="nv-menu-lang" data-ui="">{lang}</div>
@@ -675,6 +695,9 @@ export const NAV_CSS = `
   .nv-head[data-style=name] .nv-brand .hero-wordmark small{display:none}
 }
 
+/* two buttons beside a name in the middle: the right column is as wide as they are, so the name makes room instead of going under them */
+@media (min-width:1100px){.site .nv-head:is([data-style=center],[data-style=name]) .nv-row:has(.nv-cta2){grid-template-columns:minmax(0,1fr) auto minmax(max-content,1fr);gap:var(--s3)}}
+
 /* ---- the phone's round buttons beside ☰ (name, action); a computer has its own buttons at the right ---- */
 .nv-pact{display:flex;align-items:center;gap:8px;margin-left:auto}
 .nv-pact+.nv-burger{margin-left:0}
@@ -684,7 +707,7 @@ export const NAV_CSS = `
 @media (min-width:1100px){.nv-pact{display:none}}
 
 /* ---- action: Call and WhatsApp side by side at the right; on a phone two round buttons beside ☰ ---- */
-.site .nv-head a:is(.nv-act-call,.nv-act-wa){min-height:40px;padding:0 var(--s4);font-size:14px;white-space:nowrap}
+.site .nv-head a:is(.nv-act-call,.nv-act-wa,.nv-cta2,.nv-cta2+.nv-cta){min-height:40px;padding:0 var(--s4);font-size:14px;white-space:nowrap}
 .site .nv-head a.nv-act-wa{background:color-mix(in srgb,var(--wa) 68%,#000);color:#fff;box-shadow:none}
 .site .nv-head a.nv-act-wa:hover{background:color-mix(in srgb,var(--wa) 56%,#000);color:#fff}
 @media (max-width:1099px){
@@ -707,6 +730,8 @@ export const NAV_CSS = `
 .nv-head[data-style=ink] .nv-brand img{background:#fff;padding:4px 8px;border-radius:8px;box-sizing:content-box}
 .site .nv-head[data-style=ink] .nv-cta.btn-primary{background:#fff;color:oklch(.27 .085 var(--h,260));box-shadow:none}
 .site .nv-head[data-style=ink] .nv-cta.btn-primary:hover{background:rgb(255 255 255/.88)}
+.site .nv-head[data-style=ink] a.nv-cta2{background:transparent;border-color:rgb(255 255 255/.45);color:#fff}
+.site .nv-head[data-style=ink] a.nv-cta2:hover{background:rgb(255 255 255/.12);color:#fff}
 
 /* ---- float: a rounded pill with room around it, see-through (blurred) at the top, solid with a shadow once scrolled ---- */
 .nv-head[data-style=float]{padding-top:10px;pointer-events:none}

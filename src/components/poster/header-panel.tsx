@@ -10,8 +10,8 @@
 // once, and say so: a new page, and the announcement line (its own box, components/poster/notice-box.tsx).
 // The rules live in lib/site-header.ts (menuDraft / menuOps); this file only draws them.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, HelpCircle, ListOrdered } from "lucide-react";
-import { HEADER_PICKER, HEADER_LIMITS, drawnLayout, menuDraft, type NewPageKind, type HeaderCtaKind, type HeaderLayout, type HeaderMenuItem, type SiteHeader } from "@/lib/site-header";
+import { ChevronDown, HelpCircle, ListOrdered, Plus } from "lucide-react";
+import { HEADER_PICKER, HEADER_LIMITS, drawnLayout, menuDraft, menuUrl, type NewPageKind, type HeaderCta, type HeaderCtaKind, type HeaderLayout, type HeaderMenuItem, type SiteHeader } from "@/lib/site-header";
 import { MenuList, type HomePart } from "@/components/poster/menu-list";
 
 /** A page of the website as the panel lists it. `state`: why the website does not show it right now — "hidden" (switched off in
@@ -163,9 +163,9 @@ export function HeaderPanel(p: HeaderPanelProps) {
   const steps = [
     ...(full ? [{ k: "design", name: T("Design", "Design"), sub: T("How the header looks", "Header कैसा दिखे") }] : []),
     { k: "logo", name: T("Logo & name", "Logo और नाम"), sub: T("What stands first in the header", "Header में सबसे पहले क्या दिखे") },
-    { k: "menu", name: T("Menu & pages", "Menu और pages"), sub: T("Add a page, change the order and the names", "Page जोड़ें, क्रम और नाम बदलें") },
+    { k: "menu", name: T("Menu & pages", "Menu और pages"), sub: T("Add, move and rename pages", "Page जोड़ें, क्रम और नाम बदलें") },
     { k: "line", name: T("Announcement line", "सूचना की लाइन"), sub: T("One line of news or an offer at the top", "ऊपर offer या ख़बर की एक लाइन") },
-    ...(full ? [{ k: "button", name: T("Button", "बटन"), sub: T("The button at the right of the header", "Header के दाएँ का बटन") }] : []),
+    ...(full ? [{ k: "button", name: T("Buttons", "बटन"), sub: T("One or two, at the right", "दाईं तरफ़ एक या दो बटन") }] : []),
   ];
   const [guided, setGuided] = useState(false);
   const [at, setAtRaw] = useState(0);
@@ -204,8 +204,6 @@ export function HeaderPanel(p: HeaderPanelProps) {
   };
   const draft = menuDraft(pages, header);
   const menu = (m: HeaderMenuItem[]) => put({ menu: m });
-  const pageOf = (id: string) => pages.find((x) => x.id === id);
-  const nameOf = (id: string) => pageOf(id)?.label ?? id;
   const livePages = pages.filter((x) => !x.state);
 
   const body: Record<string, ReactNode> = {
@@ -216,7 +214,8 @@ export function HeaderPanel(p: HeaderPanelProps) {
             <Help label={T("What is this?", "यह क्या है?")}>{T("On: the header stays in view while people move down the page. Off: it goes up with the page.", "चालू: नीचे जाने पर भी header दिखता रहता है। बंद: header page के साथ ऊपर चला जाता है।")}</Help></span>
           <input type="checkbox" className="h-5 w-5 shrink-0" aria-label={T("Header stays on top while scrolling", "Scroll करते समय header ऊपर टिका रहे")} checked={header?.sticky !== false} onChange={(e) => put({ sticky: e.target.checked ? undefined : false })} />
         </div>
-        <p className="text-[12px] text-muted">{T("Tap a design. The website on the left changes at once.", "कोई design दबाएँ। बाईं तरफ़ website तुरंत बदलती है।")}</p>
+        <p className="flex flex-wrap items-center gap-1 text-[12.5px] text-muted">{T("Tap a design to see it.", "कोई design दबाकर देखें।")}
+          <Help label={T("And on a phone?", "Phone पर कैसा दिखेगा?")}>{T("Each design has its own look on a phone too: the dark band and the pill stay, the big name sits in the middle, Call and WhatsApp show as round buttons.", "हर design phone पर भी अलग दिखता है: गहरी पट्टी और गोल पट्टी वैसी ही रहती हैं, बड़ा नाम बीच में, Call और WhatsApp गोल बटन बनकर दिखते हैं।")}</Help></p>
         <div className="grid grid-cols-2 gap-2">
           {/* "lean" and "split" are retired (drawn as bar / name): not offered, and a card that stored one shows what it is drawn as */}
           {HEADER_PICKER.map((id) => {
@@ -234,9 +233,8 @@ export function HeaderPanel(p: HeaderPanelProps) {
         </div>
         {header?.layout === "strip" && (p.stripText
           ? <p className={NOTE}>{T("The line shows: ", "पट्टी में दिखेगा: ")}<b>{p.stripText}</b> <button type="button" className="font-semibold text-brand-ink underline" onClick={p.onNumbers}>{T("Change", "बदलें")}</button></p>
-          : <p className={WARN}>{T("This line needs your phone number or address. You have not added them yet, so it is not shown.", "इस पट्टी के लिए phone number या पता चाहिए। अभी दोनों नहीं हैं, इसलिए पट्टी नहीं दिखेगी।")} <button type="button" className="font-semibold underline" onClick={p.onNumbers}>{T("Add them", "जोड़ें")}</button></p>)}
-        <p className="text-[11.5px] text-muted">{T("Each design has its own look on a phone too: the dark band and the pill stay, the big name sits in the middle, Call and WhatsApp show as round buttons.", "हर design phone पर भी अलग दिखता है: गहरी पट्टी और गोल पट्टी वैसी ही रहती हैं, बड़ा नाम बीच में, Call और WhatsApp गोल बटन बनकर दिखते हैं।")}</p>
-        {header?.layout === "action" && !p.hasWa && !p.hasPhone && <p className={WARN}>{T("This design shows Call and WhatsApp buttons, but your website has no phone or WhatsApp number yet. Until you add one, it shows the usual button.", "यह design Call और WhatsApp बटन दिखाता है, पर website पर अभी phone या WhatsApp नंबर नहीं है। नंबर जोड़ने तक आम बटन दिखेगा।")} <button type="button" className="font-semibold underline" onClick={p.onNumbers}>{T("Add them", "जोड़ें")}</button></p>}
+          : <p className={WARN}>{T("This line needs your phone number or address.", "इस पट्टी के लिए phone number या पता चाहिए।")} <button type="button" className="font-semibold underline" onClick={p.onNumbers}>{T("Add them", "जोड़ें")}</button></p>)}
+        {header?.layout === "action" && !p.hasWa && !p.hasPhone && <p className={WARN}>{T("These buttons need your phone or WhatsApp number.", "इन बटनों के लिए phone या WhatsApp number चाहिए।")} <button type="button" className="font-semibold underline" onClick={p.onNumbers}>{T("Add them", "जोड़ें")}</button></p>}
         {header?.layout && <button type="button" className="text-[12px] font-semibold text-brand-ink hover:underline" onClick={() => put({ layout: undefined })}>{T("Use the design's own header again", "Design का अपना header वापस लगाएँ")}</button>}
       </div>
     ),
@@ -258,7 +256,7 @@ export function HeaderPanel(p: HeaderPanelProps) {
             </div>
           </div>
         )}
-        {p.logoShown && padded && !p.logoBusy && <p className={NOTE}>{T("Your logo picture has empty space around it, so it looks small in the header. “Cut empty edges” fixes it — then press Save.", "आपकी logo photo के चारों तरफ़ खाली जगह है, इसलिए header में logo छोटा दिखता है। “खाली किनारे हटाएँ” दबाएँ — फिर Save करें।")}</p>}
+        {p.logoShown && padded && !p.logoBusy && <p className={NOTE}>{T("Your logo has empty space around it, so it looks small. Press “Cut empty edges”.", "Logo के चारों तरफ़ खाली जगह है, इसलिए छोटा दिखता है। “खाली किनारे हटाएँ” दबाएँ।")}</p>}
         {trimErr && <p className={NOTE}>{trimErr}</p>}
         {full && p.logoUrl && (
           <div className="flex flex-wrap items-center gap-1.5">
@@ -269,10 +267,9 @@ export function HeaderPanel(p: HeaderPanelProps) {
           </div>
         )}
         {p.logoNote}
-        <label className="block text-[12px] font-semibold text-muted">{T("Business name", "बिज़नेस का नाम")}
+        <label className="block text-[12px] font-semibold text-muted">{T("Business name (changes everywhere)", "बिज़नेस का नाम (हर जगह बदलेगा)")}
           <NameField value={p.name} onCommit={p.onName} />
         </label>
-        <p className="text-[11px] text-muted">{T("The name changes everywhere on the website and the card.", "नाम website और card पर हर जगह बदलेगा।")}</p>
       </div>
     ),
     menu: (
@@ -290,50 +287,38 @@ export function HeaderPanel(p: HeaderPanelProps) {
     ),
     line: (
       <div className="space-y-2">
-        <p className="flex flex-wrap items-center gap-1 text-[12px] text-muted">{T("A thin line at the top of the website for an offer or news.", "Website के ऊपर offer या ख़बर की एक पतली लाइन।")}
+        <p className="flex flex-wrap items-center gap-1 text-[12px] text-muted">{T("For an offer or news.", "Offer या ख़बर के लिए।")}
           <Help label={T("How it works", "यह कैसे चलता है")}>{T("Write the line and press its own Save button here — it is kept at once. Leave it empty for no line.", "लाइन लिखें और यहीं का Save बटन दबाएँ — यह तुरंत लग जाती है। लाइन न चाहिए तो खाली छोड़ें।")}</Help></p>
         {p.lineSlot}
       </div>
     ),
     button: (() => {
-      const kind = header?.cta?.kind ?? "";
-      const pageOk = livePages.some((x) => x.id === header?.cta?.page);
-      const opts: [HeaderCtaKind | "", string, boolean][] = [
-        ["", T("Automatic", "अपने-आप"), true],
-        ["whatsapp", "WhatsApp", p.hasWa],
-        ["call", T("Call", "Call"), p.hasPhone],
-        ["page", T("Open a page", "कोई page खोले"), livePages.length > 0],
-        ["map", T("Directions", "रास्ता (Map)"), p.hasMap],
-        ["none", T("No button", "बटन नहीं"), true],
-      ];
+      const set = (k: "cta" | "cta2", c: HeaderCta | undefined) => {
+        // the first button turned into what the second already is: the second goes, one of a kind is enough
+        const other = k === "cta" ? header?.cta2 : undefined;
+        const now = c?.kind ?? (p.hasWa ? "whatsapp" : "call");
+        put({ [k]: c, ...(k === "cta" && (now === "none" || (other && other.kind === now && now !== "page" && now !== "link")) ? { cta2: undefined } : {}) });
+      };
+      const first = header?.cta?.kind ?? (p.hasWa ? "whatsapp" : "call");
+      const can: Record<string, boolean> = { whatsapp: p.hasWa, call: p.hasPhone, map: p.hasMap, page: livePages.length > 0, link: true };
+      const free = (["call", "whatsapp", "map", "page", "link"] as const).find((k) => can[k] && k !== first);
+      const missing = [!p.hasWa && "WhatsApp", !p.hasPhone && "Call", !p.hasMap && T("Directions", "रास्ता (Map)")].filter(Boolean).join(", ");
       return (
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {opts.map(([k, label, ok]) => (
-              <button key={k || "auto"} type="button" disabled={!ok} aria-pressed={kind === k}
-                onClick={() => put({ cta: k === "" ? undefined : k === "page" ? { kind: "page", page: pageOk ? header!.cta!.page : livePages[0].id, ...(header?.cta?.label ? { label: header.cta.label } : {}) } : { kind: k, ...(header?.cta?.label && k !== "none" ? { label: header.cta.label } : {}) } })}
-                className={`rounded-full border px-3 py-1.5 text-[12.5px] font-semibold disabled:opacity-40 ${kind === k ? "border-brand bg-brand text-white" : "border-border text-ink hover:bg-brand-soft/40"}`}>{label}</button>
-            ))}
-            <Help label={T("What do these do?", "ये क्या करते हैं?")}>{T("Automatic: WhatsApp (or Call), shown after the visitor scrolls down. Directions opens your shop on Google Maps. The others show your choice from the top of every page.", "अपने-आप: WhatsApp (या Call), नीचे scroll करने पर दिखता है। रास्ता (Map) से Google Maps पर आपकी दुकान का रास्ता खुलता है। बाकी में आपकी पसंद का बटन हर page पर ऊपर से दिखता है।")}</Help>
-          </div>
-          {!p.hasMap && <p className="text-[11.5px] text-muted">{T("Directions is grey because no address or Maps link is saved.", "रास्ता (Map) बंद है क्योंकि पता या Maps link नहीं है।")} <button type="button" className="font-semibold text-brand-ink underline" onClick={p.onNumbers}>{T("Add address", "पता जोड़ें")}</button></p>}
-          {(!p.hasWa || !p.hasPhone) && <p className={WARN}>{!p.hasWa && !p.hasPhone ? T("WhatsApp and Call are grey because no number is saved.", "WhatsApp और Call बंद हैं क्योंकि कोई number नहीं है।") : !p.hasWa ? T("WhatsApp is grey because no WhatsApp number is saved.", "WhatsApp बंद है क्योंकि WhatsApp number नहीं है।") : T("Call is grey because no phone number is saved.", "Call बंद है क्योंकि phone number नहीं है।")} <button type="button" className="font-semibold underline" onClick={p.onNumbers}>{T("Add number", "Number जोड़ें")}</button></p>}
-          {kind === "page" && (
-            <label className="block text-[12px] font-semibold text-muted">{T("Which page", "कौन सा page")}
-              <select className={`${FIELD} mt-1`} value={pageOk ? header!.cta!.page : ""} onChange={(e) => { if (e.target.value) put({ cta: { ...header!.cta!, page: e.target.value } }); }}>
-                {!pageOk && <option value="">{T("That page is not on the website — choose a page", "वह page website पर नहीं है — page चुनें")}</option>}
-                {livePages.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
-              </select>
-            </label>
-          )}
-          {kind && kind !== "none" && (
-            <label className="block text-[12px] font-semibold text-muted">{T("Words on the button (optional)", "बटन पर लिखे शब्द (ज़रूरी नहीं)")}
-              <input className={`${FIELD} mt-1`} maxLength={HEADER_LIMITS.cta} value={header?.cta?.label ?? ""} placeholder={kind === "call" ? T("Call", "कॉल") : kind === "map" ? T("Directions", "रास्ता देखें") : kind === "page" ? nameOf(header?.cta?.page ?? "") : T("Enquire", "पूछें")} onChange={(e) => { const { label: _l, ...rest } = header!.cta!; void _l; put({ cta: e.target.value ? { ...rest, label: e.target.value } : rest }); }} />
-            </label>
-          )}
-          <p className="text-[11px] text-muted">{kind === "none" ? T("No button in the header. The phone menu still has WhatsApp and Call.", "Header में बटन नहीं रहेगा। Phone के menu में WhatsApp और Call रहेंगे।")
-            : kind ? T("Your button shows from the top of every page; on a phone it is inside the menu.", "आपका बटन हर page पर ऊपर से दिखेगा; phone पर यह menu के अंदर रहता है।")
-            : T("Automatic: WhatsApp (or Call), shown once the visitor scrolls past the banner.", "अपने-आप: WhatsApp (या Call), banner के नीचे जाने पर दिखता है।")}</p>
+        <div className="space-y-3">
+          <CtaPick T={T} cta={header?.cta} main can={can} pages={livePages} onChange={(c) => set("cta", c)} />
+          {header?.cta?.kind !== "none" && (header?.cta2 ? (
+            <div className="space-y-2 border-t border-border pt-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[13px] font-semibold text-ink">{T("Second button", "दूसरा बटन")}</p>
+                <button type="button" className="text-[12.5px] font-semibold text-muted underline" onClick={() => set("cta2", undefined)}>{T("Remove", "हटाएँ")}</button>
+              </div>
+              <CtaPick T={T} cta={header.cta2} can={{ ...can, ...(first !== "page" && first !== "link" ? { [first]: false } : {}) }} pages={livePages} onChange={(c) => set("cta2", c)} />
+            </div>
+          ) : free && (
+            <button type="button" onClick={() => set("cta2", free === "page" ? { kind: "page", page: (livePages.find((x) => x.id !== header?.cta?.page) ?? livePages[0]).id } : { kind: free })}
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-border px-3 py-2.5 text-[13.5px] font-semibold text-brand-ink hover:bg-brand-soft/40"><Plus className="h-4 w-4" /> {header?.layout === "action" && (first === "call" || first === "whatsapp") ? T("Change the second button", "दूसरा बटन बदलें") : T("Add a second button", "दूसरा बटन जोड़ें")}</button>
+          ))}
+          {missing && <p className="text-[11.5px] text-muted">{T(`Not available yet: ${missing}.`, `अभी नहीं चुन सकते: ${missing}।`)} <button type="button" className="font-semibold text-brand-ink underline" onClick={p.onNumbers}>{T("Add number or address", "Number या पता जोड़ें")}</button></p>}
         </div>
       );
     })(),
@@ -376,7 +361,7 @@ export function HeaderPanel(p: HeaderPanelProps) {
         <span className="min-w-0 flex-1"><span className="block text-[14px] font-bold text-brand-ink">{T("Guide me step by step", "मुझे एक-एक चरण में बताइए")}</span><span className="block text-[12px] text-ink">{T(`${steps.length} easy steps, one at a time — nothing is missed`, `${steps.length} आसान चरण, एक-एक करके — कुछ छूटता नहीं`)}</span></span>
         <span className="shrink-0 rounded-lg grad-brand px-3 py-1.5 text-[12.5px] font-semibold text-white">{T("Start →", "शुरू करें →")}</span>
       </button>
-      {!full && <p className={NOTE}>{T("This design has its own header: here you set the logo, the name, the menu and the announcement line. Its look and button are part of the design.", "इस design का अपना header है: यहाँ logo, नाम, menu और सूचना की लाइन बदलें। उसका रूप और बटन design का हिस्सा हैं।")}</p>}
+      {!full && <p className={NOTE}>{T("The look and the button of this header come with your design.", "इस header का रूप और बटन आपके design के साथ आते हैं।")}</p>}
       {steps.map((s, i) => {
         const on = openK === s.k;
         return (
@@ -392,6 +377,55 @@ export function HeaderPanel(p: HeaderPanelProps) {
       })}
       {saveLine}
     </section>
+  );
+}
+
+/** One header button: what it does (one tap), then only what that choice needs: the page or the address, and its words. */
+function CtaPick({ T, cta, main, can, pages, onChange }: { T: (en: string, hin: string) => string; cta?: HeaderCta; main?: boolean; can: Record<string, boolean>; pages: PanelPage[]; onChange: (c: HeaderCta | undefined) => void }) {
+  const kind = cta?.kind ?? "";
+  const pageOk = pages.some((x) => x.id === cta?.page);
+  const opts: [HeaderCtaKind | "", string][] = [
+    ...(main ? [["", T("Automatic", "अपने-आप")] as [HeaderCtaKind | "", string]] : []),
+    ["whatsapp", "WhatsApp"], ["call", "Call"], ["page", T("Open a page", "कोई page खोले")], ["map", T("Directions", "रास्ता (Map)")], ["link", T("A link", "कोई link")],
+    ...(main ? [["none", T("No button", "बटन नहीं")] as [HeaderCtaKind | "", string]] : []),
+  ];
+  const pick = (k: HeaderCtaKind | "") => {
+    if (k === kind) return;
+    if (!k) return onChange(undefined);
+    onChange({ kind: k, ...(k === "page" ? { page: pageOk ? cta!.page : pages[0].id } : {}), ...(k === "link" ? { url: "" } : {}) });
+  };
+  const patch = (v: Partial<HeaderCta>) => { const n = { ...cta!, ...v }; if (!n.label) delete n.label; onChange(n); };
+  const bad = kind === "link" && !menuUrl(cta?.url);
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {opts.map(([k, name]) => (
+          <button key={k || "auto"} type="button" disabled={k in can && !can[k]} aria-pressed={kind === k} onClick={() => pick(k)}
+            className={`rounded-full border px-3 py-1.5 text-[12.5px] font-semibold disabled:opacity-40 ${kind === k ? "border-brand bg-brand text-white" : "border-border text-ink hover:bg-brand-soft/40"}`}>{name}</button>
+        ))}
+        {main && <Help label={T("What do these do?", "ये क्या करते हैं?")}>{T("Automatic: WhatsApp, or Call when there is no WhatsApp number. Directions opens your shop on Google Maps. A link opens another website. On a phone the buttons are inside the menu.", "अपने-आप: WhatsApp, और WhatsApp number न हो तो Call। रास्ता (Map) से Google Maps पर दुकान का रास्ता खुलता है। Link से दूसरी website खुलती है। Phone पर बटन menu के अंदर रहते हैं।")}</Help>}
+      </div>
+      {kind === "page" && (
+        <label className="block text-[12px] font-semibold text-muted">{T("Which page", "कौन सा page")}
+          <select className={`${FIELD} mt-1`} value={pageOk ? cta!.page : ""} onChange={(e) => { if (e.target.value) patch({ page: e.target.value }); }}>
+            {!pageOk && <option value="">{T("That page is not on the website — choose a page", "वह page website पर नहीं है — page चुनें")}</option>}
+            {pages.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+          </select>
+        </label>
+      )}
+      {kind === "link" && (
+        <label className="block text-[12px] font-semibold text-muted">{T("Website address", "Website का address")}
+          <input className={`${FIELD} mt-1`} inputMode="url" autoCapitalize="none" maxLength={400} value={cta?.url ?? ""} placeholder="www.example.com" onChange={(e) => patch({ url: e.target.value })} />
+          {bad && <span className="mt-1 block font-normal text-[#8a5a00]">{T("The button shows once the address is complete, like www.mysite.com", "पूरा address लिखने पर बटन दिखेगा, जैसे www.mysite.com")}</span>}
+        </label>
+      )}
+      {kind && kind !== "none" && (
+        <label className="block text-[12px] font-semibold text-muted">{T("Words on the button (optional)", "बटन पर लिखे शब्द (ज़रूरी नहीं)")}
+          <input className={`${FIELD} mt-1`} maxLength={HEADER_LIMITS.cta} value={cta?.label ?? ""} onChange={(e) => patch({ label: e.target.value })}
+            placeholder={kind === "call" ? T("Call", "कॉल") : kind === "map" ? T("Directions", "रास्ता देखें") : kind === "page" ? pages.find((x) => x.id === cta?.page)?.label ?? "" : kind === "link" ? T("Book now", "अभी book करें") : main ? T("Enquire", "पूछें") : "WhatsApp"} />
+        </label>
+      )}
+    </div>
   );
 }
 

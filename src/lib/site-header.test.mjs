@@ -194,3 +194,22 @@ test("links and home parts in the panel: add, drag, change, put under, take out,
   assert.deepEqual(m, [{ page: "a" }, { page: "b" }, { page: "c" }, { page: "d" }]);
   assert.deepEqual(H.menuOps.drop(m, "a"), m, "a page is never removed here");
 });
+
+test("two buttons: a second one and a link are kept safely, and never drawn twice", () => {
+  const c = H.cleanHeader({ cta: { kind: "link", url: "mysite.com/book", label: " Book  now " }, cta2: { kind: "call", label: "Ring us", url: "x" } });
+  assert.deepEqual(c, { cta: { kind: "link", label: "Book now", url: "https://mysite.com/book" }, cta2: { kind: "call", label: "Ring us" } });
+  assert.equal(H.cleanHeader({ cta: { kind: "link", url: "javascript:alert(1)" }, cta2: { kind: "none" } }), null);
+  assert.equal(H.cleanHeader({ cta2: { kind: "page" } }), null);
+  const yes = () => true, wa = { kind: "whatsapp" };
+  assert.equal(H.secondCta(undefined, wa, yes), null);
+  assert.equal(H.secondCta({ cta: wa }, wa, yes), null);
+  assert.equal(H.secondCta({ cta2: wa }, wa, yes), null);
+  assert.deepEqual(H.secondCta({ cta2: { kind: "call" } }, wa, yes), { kind: "call" });
+  assert.equal(H.secondCta({ cta2: { kind: "call" } }, wa, () => false), null);
+  assert.equal(H.secondCta({ cta: { kind: "none" }, cta2: { kind: "call" } }, wa, yes), null);
+  const p = (page) => ({ kind: "page", page }), l = (url) => ({ kind: "link", url });
+  assert.equal(H.secondCta({ cta2: p("a") }, p("a"), yes), null);
+  assert.deepEqual(H.secondCta({ cta2: p("b") }, p("a"), yes), p("b"));
+  assert.equal(H.secondCta({ cta2: l("a.com") }, l("https://a.com"), yes), null);
+  assert.equal(H.secondCta({ cta2: l("typing") }, wa, yes), null);
+});

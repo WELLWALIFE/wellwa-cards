@@ -28,9 +28,11 @@ export function drawnLayout(l: HeaderLayout): HeaderLayout {
   return l === "lean" ? "bar" : l === "split" ? "name" : l;
 }
 
-/** "map" = Directions: the business's Google Maps link, else a Maps search for its address. */
-export const HEADER_CTA_KINDS = ["whatsapp", "call", "page", "none", "map"] as const;
+/** "map" = Directions: the business's Google Maps link, else a Maps search for its address. "link" = another website (new tab). */
+export const HEADER_CTA_KINDS = ["whatsapp", "call", "page", "none", "map", "link"] as const;
 export type HeaderCtaKind = (typeof HEADER_CTA_KINDS)[number];
+/** A header button. `page` opens a page of the website (by CardPage.id), `url` another website. */
+export type HeaderCta = { kind: HeaderCtaKind; label?: string; page?: string; url?: string };
 
 /** One line of the menu: a page — with pages under it, its dropdown (owner, 15 Dec 2026: "jis page ke saath select kare usi page ke
  *  saath add ho jaaye"; one level only) — or, as stored by the first Header panel, a dropdown with a name of its own (still drawn). */
@@ -46,8 +48,10 @@ export type HeaderMenuItem =
 export type SiteHeader = {
   layout?: HeaderLayout;
   menu?: HeaderMenuItem[];
-  /** The header's button. `page` opens a page of the website (by CardPage.id). */
-  cta?: { kind: HeaderCtaKind; label?: string; page?: string };
+  /** The header's button. Unset: WhatsApp, else Call (as before). */
+  cta?: HeaderCta;
+  /** A second, plainer button beside it (owner, 22 Dec 2026: "do button tak"). Unset: none (as before). */
+  cta2?: HeaderCta;
   /** false: the header scrolls away with the page. Unset: it stays on top (as before). */
   sticky?: false;
   /** The logo picture's size: small or large. Unset: as before (medium). */
@@ -70,6 +74,30 @@ const SEC = /^(blk|hk|sec):[\w.:-]{1,80}$/;
 export const isTarget = (l: MenuTarget | null | undefined): boolean => !!(l && (l.url || l.sec));
 const target = (l: MenuTarget): MenuTarget => (l.url ? { url: l.url } : l.sec ? { sec: l.sec } : {});
 const text = (v: unknown, max: number) => (typeof v === "string" ? Array.from(v.replace(/\s+/g, " ").trim()).slice(0, max).join("").trim() : "");
+
+/** One button made safe to store. A "page" button with no page, or a link with no real address, is no setting at all. */
+function cleanCta(v: unknown): HeaderCta | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const c = v as { kind?: unknown; label?: unknown; page?: unknown; url?: unknown };
+  if (typeof c.kind !== "string" || !(HEADER_CTA_KINDS as readonly string[]).includes(c.kind)) return null;
+  const label = text(c.label, HEADER_LIMITS.cta);
+  const page = typeof c.page === "string" && ID.test(c.page) ? c.page : "";
+  const url = menuUrl(c.url);
+  if ((c.kind === "page" && !page) || (c.kind === "link" && !url)) return null;
+  return { kind: c.kind as HeaderCtaKind, ...(label ? { label } : {}), ...(c.kind === "page" ? { page } : {}), ...(c.kind === "link" ? { url } : {}) };
+}
+
+/**
+ * The second button to draw, or null: none is set, the owner wants no buttons, the business lacks what it needs (`can`), or it would
+ * repeat the first. `first` is the first button as drawn (its kind, page and address).
+ */
+export function secondCta(header: SiteHeader | null | undefined, first: HeaderCta | null, can: (c: HeaderCta) => boolean): HeaderCta | null {
+  const c = header?.cta2;
+  if (!c || c.kind === "none" || header?.cta?.kind === "none" || !can(c)) return null;
+  if (c.kind === "link" && !menuUrl(c.url)) return null;
+  const same = first?.kind === c.kind && (c.kind === "page" ? first.page === c.page : c.kind === "link" ? menuUrl(first.url) === menuUrl(c.url) : true);
+  return same ? null : c;
+}
 
 /**
  * What came from the phone, made safe to store: listed layouts and button kinds only, ids by pattern, sizes capped, one level of
@@ -120,15 +148,9 @@ export function cleanHeader(raw: unknown): SiteHeader | null {
     }
     if (menu.length) out.menu = menu;
   }
-  if (o.cta && typeof o.cta === "object" && !Array.isArray(o.cta)) {
-    const c = o.cta as { kind?: unknown; label?: unknown; page?: unknown };
-    if (typeof c.kind === "string" && (HEADER_CTA_KINDS as readonly string[]).includes(c.kind)) {
-      const label = text(c.label, HEADER_LIMITS.cta);
-      const page = typeof c.page === "string" && ID.test(c.page) ? c.page : "";
-      // A "page" button with no page is no setting at all.
-      if (c.kind !== "page" || page) out.cta = { kind: c.kind as HeaderCtaKind, ...(label ? { label } : {}), ...(c.kind === "page" ? { page } : {}) };
-    }
-  }
+  const cta = cleanCta(o.cta), cta2 = cleanCta(o.cta2);
+  if (cta) out.cta = cta;
+  if (cta2 && cta2.kind !== "none") out.cta2 = cta2;
   if (o.sticky === false) out.sticky = false;
   if (o.logo === "s" || o.logo === "l") out.logo = o.logo;
   if (o.fold === true) out.fold = true;
