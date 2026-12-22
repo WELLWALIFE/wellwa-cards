@@ -100,6 +100,14 @@ fixes it; the 500 serves nothing and nothing links to it).
   own steps), and elsewhere their label is "Related:", not "Next:" (that is now the button at the end). Nothing removed from the
   steps. Seen in the real editor on a temporary page in a copy (removed), computer width: guide and list, the page select picks
   "Menu" and back. NOT tried: signed in, phone width, the Products panel by eye.
+- The Products / Services screen made plain the same way (owner, 22 Dec 2026, screenshot of @Radhe_Radhe: "service page bhi
+  confusing bana hua hai"), NOT deployed. On a business whose word is "Services", step 2 and step 3 were both named "Services": step
+  3 is now "More lists, without prices" and step 2's line says it is the main list with prices (catalog-panel.tsx). The related
+  buttons are not drawn over Products and Header either (as over Banner). Both panels (Banner, Products) now open with every step
+  closed (StepShell firstOpen ""), so all the rows are seen at once; the first-visit guide is as before. Seen in the real editor
+  on a temporary page in a copy (removed), computer width, on the AC-repair card. NOT tried: signed in (the test copy's fake login
+  showed "Please log in." from the Products screen inside), phone width. NOT changed: the Products screen inside says "Add plan" from
+  the business category while the editor's heading comes from the card's category (two sources) — tell the owner, fix on his word.
 - The ten-name list is built: (a) to (e) are all done above. Left: the owner has not yet confirmed the new screens signed in, with Save.
 
 ## 21 Dec 2026 — ONE gallery for every website and the card (albums = programs, search, state, YouTube) — DEPLOYED and pushed

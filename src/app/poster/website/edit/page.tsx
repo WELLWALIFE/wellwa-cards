@@ -2165,8 +2165,9 @@ export default function WebsiteEditPage() {
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-surface2 text-muted"><I className="h-[18px] w-[18px]" /></span>
           <div className="min-w-0"><p className="text-base font-bold leading-tight text-ink">{tab === "look" && lookMode === "sections" ? "Section designs" : pgBn ? (hi ? `“${curName}” page का banner` : `Banner of the “${curName}” page`) : soloText && !atBlock ? (hi ? `“${soloText.label}” page` : `“${soloText.label}” page`) : d.label}</p><p className="truncate text-[12px] text-muted">{tab === "look" && lookMode === "sections" ? "The design of the home banner and of each section" : pgBn ? (hi ? "इस page का ऊपरी हिस्सा: नाम, line, photo, रूप और बटन" : "The top of this page: its name, line, photo, shape and button") : soloText && !atBlock ? (hi ? "इस page का text और photo" : "This page's text and photos") : d.sub}</p></div>
         </div>); })()}
-      {/* Not on the Banner: its photos and its offer are steps of its own panel, and four more buttons over it only hid them (owner, 22 Dec 2026). */}
-      {open && tab !== "hero" && !stepSetOf(tab) && !(soloText && !atBlock) && (RELATED[tab] ?? []).length > 0 && (
+      {/* Not on the Banner, Products or Header: each is a panel with its own numbered steps, and a row of other screens' buttons over
+          them only hid the steps (owner, 22 Dec 2026: "bada confusing hai"). */}
+      {open && tab !== "hero" && tab !== "products" && tab !== "header" && !stepSetOf(tab) && !(soloText && !atBlock) && (RELATED[tab] ?? []).length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 px-1" aria-label="Related">
           <span className="text-[11px] font-semibold text-muted">{hi ? "साथ में:" : "Related:"}</span>
           {(RELATED[tab] ?? []).filter((k) => LABEL[k] && GROUPS.some((g) => g.tabs.some((t) => t.key === k))).map((k) => (
@@ -2240,14 +2241,14 @@ export default function WebsiteEditPage() {
             : <p className="rounded-lg bg-brand-soft/40 px-3 py-2 text-[12px] leading-snug text-ink">{adv ? (hi ? "इस design में यह हिस्सा design खुद बनाता है, इसलिए यहाँ इसका रूप नहीं बदलता।" : "This design draws this section itself, so its look is not changed here.") : (hi ? "साधारण website यह हिस्सा खुद सजाती है। Premium design में इसका रूप चुना जा सकता है।" : "The simple website lays this section out itself. A Premium design lets you pick its look.")}</p>}
           itemsSlot={embedPane}
           servicesSlot={<div className="space-y-2">
-            {catServices.length === 0 && <p className="text-[12.5px] text-muted">{hi ? "अभी services की कोई सूची नहीं है।" : "There is no list of services yet."}</p>}
+            {catServices.length === 0 && <p className="text-[12.5px] text-muted">{hi ? "अभी ऐसी कोई सूची नहीं है।" : "There is no such list yet."}</p>}
             {catServices.map((b) => (
               <div key={b.id} className="flex items-center gap-2 rounded-xl border border-border bg-surface2/70 px-3 py-2.5">
                 <span className="min-w-0 flex-1"><span className="block truncate text-[13.5px] font-semibold text-ink">{b.title || (hi ? "Services" : "Services")}</span><span className="block truncate text-[11.5px] text-muted">{b.page} · {b.n} {hi ? "चीज़ें" : b.n === 1 ? "item" : "items"}</span></span>
                 <button type="button" onClick={() => sheetOpen("text", b.id)} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 text-[13px] font-semibold text-ink hover:bg-brand-soft/40"><Pencil className="h-3.5 w-3.5" /> {hi ? "बदलें" : "Edit"}</button>
               </div>
             ))}
-            <button type="button" onClick={() => pageActRef.current.add("services", "")} className="flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-border py-2.5 text-[13px] font-semibold text-brand-ink hover:bg-brand-soft/40"><Plus className="h-4 w-4" /> {hi ? "Services की नई सूची जोड़ें" : "Add a list of services"}</button>
+            <button type="button" onClick={() => pageActRef.current.add("services", "")} className="flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-border py-2.5 text-[13px] font-semibold text-brand-ink hover:bg-brand-soft/40"><Plus className="h-4 w-4" /> {hi ? "नई सूची जोड़ें" : "Add a new list"}</button>
             <p className="text-[11.5px] text-muted">{hi ? "“बदलें” दबाने पर उस सूची का नाम और lines भरने की जगह खुलती है।" : "“Edit” opens that list, where you type each service and its line."}</p>
           </div>}
           buttonsSlot={<><label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-border bg-surface p-3.5">

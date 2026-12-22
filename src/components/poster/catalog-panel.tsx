@@ -39,8 +39,9 @@ export function CatalogPanel(p: CatalogPanelProps) {
   const W = p.word || T("Products", "Products");
   const steps = [
     { k: "design", name: T("Heading & design", "Heading और design"), sub: T("The section's name, a line under it, and how it looks", "हिस्से का नाम, उसके नीचे की line, और रूप") },
-    { k: "items", name: `${W}${p.products ? ` · ${p.products}` : ""}`, sub: T("Add one, change a price, put a photo, hide or remove", "जोड़ें, दाम बदलें, photo लगाएँ, छिपाएँ या हटाएँ") },
-    { k: "services", name: `${T("Services", "Services")}${p.services ? ` · ${p.services}` : ""}`, sub: T("The list of what you do, with a line for each", "आप क्या करते हैं उसकी सूची, हर एक की एक line") },
+    // Two steps never share a name (owner, 22 Dec 2026, on a business whose word is "Services": step 2 and step 3 both read "Services").
+    { k: "items", name: `${W}${p.products ? ` · ${p.products}` : ""}`, sub: T("Your main list, each with its price and photo: add, change, hide, remove", "आपकी मुख्य सूची, हर एक का दाम और photo: जोड़ें, बदलें, छिपाएँ, हटाएँ") },
+    { k: "services", name: `${T("More lists, without prices", "और सूचियाँ, बिना दाम की")}${p.services ? ` · ${p.services}` : ""}`, sub: T("Short lists like “What we do” or “How it works”, one line each", "छोटी सूचियाँ जैसे “हम क्या करते हैं”, हर एक की एक line") },
     ...(p.premium && p.onCatalog ? [{ k: "show", name: T("What shows", "क्या दिखे"), sub: T("Prices on or off, and how many on the Home page", "दाम दिखें या नहीं, और Home पर कितने") }] : []),
     { k: "buttons", name: T("Order buttons", "Order के बटन"), sub: p.made && p.onCatalog ? T("A WhatsApp / Order button on each one, its words, or none", "हर एक पर WhatsApp / Order का बटन, उसके शब्द, या कोई नहीं") : T("A WhatsApp / Order button on each one, or none", "हर एक पर WhatsApp / Order का बटन, या कोई नहीं") },
     ...(p.sections && p.onCatalog && p.hasListPage ? [{ k: "page", name: T("Full list page", "पूरी list का page"), sub: T("Its look, search, sorting and categories", "उसका रूप, खोज, क्रम और categories") }] : []),
@@ -121,7 +122,7 @@ export function CatalogPanel(p: CatalogPanelProps) {
     </div>
   );
   return (
-    <StepShell hi={p.hi} steps={steps} guideKey="cat-guide-done" startGuided={p.products === 0 && p.services === 0} firstOpen="items" keep={KEEP}
+    <StepShell hi={p.hi} steps={steps} guideKey="cat-guide-done" startGuided={p.products === 0 && p.services === 0} firstOpen="" keep={KEEP}
       modeLock={p.itemsDirty ? T("Save the product you are typing first (the Save button on top), then switch.", "पहले जो product लिख रहे हैं उसे save करें (ऊपर Save बटन), फिर बदलें।") : undefined}
       onStep={p.onStep} phoneView={p.phoneView} onPhoneView={p.onPhoneView} unsaved={p.unsaved}
       title={T(`${W} & services — what you sell or do`, `${W} और services — आप क्या बेचते या करते हैं`)}

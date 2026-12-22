@@ -366,7 +366,7 @@ export function BannerPanel(p: BannerPanelProps) {
   };
 
   return (
-    <StepShell hi={hi} steps={steps} body={body} guideKey={GUIDE_KEY} startGuided={!banner} firstOpen="words" pageBar={p.pageBar} onStep={p.onStep}
+    <StepShell hi={hi} steps={steps} body={body} guideKey={GUIDE_KEY} startGuided={!banner} firstOpen="" pageBar={p.pageBar} onStep={p.onStep}
       phoneView={p.phoneView} onPhoneView={p.onPhoneView} unsaved={p.unsaved}
       title={T("Home banner — the first thing a visitor sees", "Home banner — visitor सबसे पहले यही देखता है")}
       intro={T("Banner = the big picture and words a visitor sees first. A few easy steps; every change shows in the preview at once.", "Banner = बड़ी photo और शब्द जो visitor सबसे पहले देखता है। कुछ आसान चरण; हर बदलाव preview में तुरंत दिखता है।")}
