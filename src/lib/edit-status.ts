@@ -90,8 +90,8 @@ export function completeness(c: Card, site: boolean): { done: number; total: num
 
 /** A part's name for "Next: …" lines (the same words as the editor's list). */
 export const PART_NAME: Record<string, [string, string]> = {
-  photos: ["Photos & banner", "Photos और banner"], products: ["Products & prices", "Products और दाम"], about: ["About & logo", "परिचय और logo"],
-  details: ["What you offer", "आप क्या देते हैं"], reviews: ["Reviews", "Reviews"], you: ["Name, number, photo", "नाम, number, photo"],
-  where: ["Timings & address", "समय और पता"], links: ["UPI & social", "UPI और social"], buttons: ["Buttons", "Buttons"],
-  trade: ["Business name & type", "Business का नाम और काम"], seo: ["Google SEO", "Google SEO"],
+  photos: ["Banner photos & About picture", "Banner की photos और परिचय की photo"], products: ["Products", "Products"], about: ["About us: your story & logo", "हमारे बारे में: परिचय और logo"],
+  details: ["About us: why choose us", "हमारे बारे में: लोग आपको क्यों चुनें"], reviews: ["Reviews", "Reviews"], you: ["Contact: phone & WhatsApp", "संपर्क: Phone और WhatsApp"],
+  where: ["Contact: address & hours", "संपर्क: पता और समय"], links: ["Contact: UPI & social", "संपर्क: UPI और social"], buttons: ["Contact: buttons", "संपर्क: बटन"],
+  trade: ["Name & category", "नाम और category"], seo: ["Google search", "Google search"],
 };

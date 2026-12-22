@@ -133,27 +133,28 @@ const snapOf = (c: Card) => JSON.stringify({ site: c.site ? { ...c.site, photoKi
 /** The editor's names (final review, 24 Nov 2026 — https://claude.ai/artifact/HkXgzpjpzf9AgS5oP1bp8h): short, in English, one name per thing. */
 const LABEL: Record<string, [string, string]> = {
   hero: ["Home banner", "The big heading and banner photos at the top of your home page"],
+  // One name for one thing, the same words as the first screen and the steps (owner's list, 22 Dec 2026, rule 2: "har naam saaf aur alag").
   header: ["Header & menu", "The strip on top: its design, logo, menu, dropdowns and button"],
   look: ["Colours & fonts", "Colour, font, background and corners"],
   text: ["All pages & text", "Every page's text; add, rename or remove a page"],
-  photos: ["Banners & photos", "Banner photos and the About picture"],
+  photos: ["Banner photos & About picture", "The photos on the banner and the picture beside your story"],
   // Its own entry (owner, 21 Dec 2026: the albums and the videos must not be missed inside "Photos").
-  gallery: ["Gallery: photos & videos", "Albums for each program or event — place, state, date — and YouTube videos"],
+  gallery: ["Photos & videos", "Albums for each program or event — place, state, date — and YouTube videos"],
   products: ["Products", "Products, prices and their photos"],
-  about: ["About us", "Your story and your logo"],
-  details: ["Services & highlights", "What you offer and why people choose you"],
-  reviews: ["Reviews & Google link", "Customer reviews and your Google review link"],
-  you: ["Phone, WhatsApp & photo", "Also shown on your posters"],
-  where: ["Address & hours", "Address, map pin and opening hours"],
-  links: ["Payments & social", "UPI and social media links"],
-  buttons: ["Contact buttons", "Call, WhatsApp, Email, Map — add, remove, reorder"],
+  about: ["About us: your story & logo", "A few lines about you, and your logo"],
+  details: ["About us: why choose us", "Your work and why people choose you"],
+  reviews: ["Reviews", "Customer reviews and your Google review link"],
+  you: ["Contact: phone & WhatsApp", "Your name, number and photo; also shown on your posters"],
+  where: ["Contact: address & hours", "Address, map pin and opening hours"],
+  links: ["Contact: UPI & social", "UPI and social media links"],
+  buttons: ["Contact: buttons", "Call, WhatsApp, Email, Map — add, remove, reorder"],
   trade: ["Name & category", "Your business name and what you do"],
   offer: ["Offer / notice", "A line on top, a pop-up, the banner's offer tag"],
   website: ["Website on / off", "Show or hide the website; Premium features"],
   home: ["Key figures", "The trust numbers under the big line, and the section order"],
-  pages: ["Pages shown", "Which pages appear in the website menu"],
-  seo: ["Google search (SEO)", "Be found on Google in your city"],
-  domain: ["Custom domain", "Your own address, like www.yourshop.com"],
+  pages: ["Show or hide pages", "Which pages appear in the website menu"],
+  seo: ["Google search", "Be found on Google in your city"],
+  domain: ["Your own domain", "Your own address, like www.yourshop.com"],
 };
 /** The four tabs of the editor: every job in exactly one of them. */
 const RTABS = [["sections", "Sections"], ["design", "Design"], ["info", "Business info"], ["settings", "Settings"]] as const;
