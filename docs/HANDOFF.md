@@ -92,8 +92,8 @@ fixes it; the 500 serves nothing and nothing links to it).
   and opens the next one; after Contact's last step, "Done — back to the list". It replaces the button the two step sets had under
   their frame. Not on another page's banner, and not on parts outside the list (offer, colours, settings). Walked in the real editor
   on a temporary page in a copy (removed), phone width: all eleven, then the list. NOT tried: signed in, with an unsaved change.
-- The Banner screen made plain (owner, 22 Dec 2026, screenshot of @Radhe_Radhe: "bada confusing hai, samajh hi nahi aa raha"), NOT
-  deployed. It showed the name twice, Computer / Phone twice, four "Next:" buttons, a row of page chips with a scroll bar, the guide
+- The Banner screen made plain (owner, 22 Dec 2026, screenshot of @Radhe_Radhe: "bada confusing hai, samajh hi nahi aa raha"),
+  DEPLOYED (6f3b878c, owner: "Haan, deploy karo"; sites and the editor page 200 after it). It showed the name twice, Computer / Phone twice, four "Next:" buttons, a row of page chips with a scroll bar, the guide
   and only then the steps. Now: the heading, "Banner of which page: [Home ▾]" (a select, BannerPageBar), one line "What do you want to
   change? Tap a row.", the guide button, the six steps. StepShell (also the Products panel) no longer draws its own Computer / Phone
   switch (the top bar has it) nor the second title; the related buttons are not drawn over the Banner (its photos and offer are its
