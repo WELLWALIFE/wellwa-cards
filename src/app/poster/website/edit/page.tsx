@@ -47,7 +47,7 @@ import { AdvancedEntry } from "@/components/poster/advanced-entry";
 import { homeSections, sectionLabel, trustFacts, isEmptyBlock } from "@/lib/site-home";
 import { photoSlotTarget, textSlotTarget } from "@/lib/slot-target";
 import { HeaderPanel } from "@/components/poster/header-panel";
-import { EditorStart } from "@/components/poster/editor-start";
+import { EditorStart, START_PARTS } from "@/components/poster/editor-start";
 import { BannerPageBar, BannerPanel, PageBannerPanel } from "@/components/poster/banner-panel";
 import { CatalogPanel } from "@/components/poster/catalog-panel";
 import { editorSearch } from "@/lib/editor-search";
@@ -124,6 +124,8 @@ const STEP_SETS = [
   { en: "About us", hi: "हमारे बारे में", Icon: BookUser, steps: ABOUT_STEPS },
 ] as const;
 const stepSetOf = (t: Tab) => STEP_SETS.find((s) => s.steps.some((x) => x.key === t));
+/** The parts of the first screen's list in its order, each step of Contact and About us in its place: what "Next" walks through. */
+const PART_FLOW: readonly Tab[] = ["header", "hero", "products", "about", "details", "gallery", "reviews", "you", "where", "links", "buttons"];
 /** Off: nothing in the editor goes live by itself any more — Save puts it on the website (owner, 24 Nov 2026). */
 const AUTO_SAVE = false as boolean;
 /** What Undo / Redo step through: the website settings, each page's order of sections and each page's top. */
@@ -2223,15 +2225,6 @@ export default function WebsiteEditPage() {
       {tab === "text" && atBlock === "__add" && card && adv && !storeDesign && <KitSections card={card} cardId={s.cardId} hi={hi} onDrafts={(d) => set({ drafts: d })}
         at={{ page: curSlug, ...(kitAfter ? { after: kitAfter } : {}) }} pageName={barOnHome || !kitLive ? "" : curName} afterName={kitLive ? kitAfterName : ""} role={kitRole} />}
       {tab !== "products" && embedPane}
-      {/* The next step of "Contact" or "About us", under its screen; after the last one, back to the list. */}
-      {(() => { const steps = stepSetOf(tab)?.steps ?? [], cAt = steps.findIndex((x) => x.key === tab); if (cAt < 0) return null; const nx = steps[cAt + 1];
-        return (
-          <div className="space-y-1.5 px-1">
-            {embedDirty && <p className="text-[12px] font-semibold text-[#b45309]">{hi ? "पहले ऊपर Save दबाएँ, फिर आगे बढ़ें।" : "Press Save on top first, then go on."}</p>}
-            <button type="button" onClick={() => contactGo(nx?.key)} className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-border bg-surface py-3 text-sm font-semibold text-brand-ink hover:bg-surface2">
-              {nx ? (hi ? `अगला: ${nx.hi}` : `Next: ${nx.en}`) : (hi ? "हो गया — list पर वापस" : "Done — back to the list")} <ChevronLeft className="h-4 w-4 rotate-180" />
-            </button>
-          </div>); })()}
       {tab === "products" && card && (
         <CatalogPanel hi={hi} word={tradeWord ? tradeWord.charAt(0).toUpperCase() + tradeWord.slice(1) : ""} products={catCount.products} services={catCount.services}
           phoneView={phoneView} onPhoneView={setPhoneView} unsaved={dirty} itemsDirty={embedDirty} onStep={showCatalog}
@@ -2586,6 +2579,20 @@ export default function WebsiteEditPage() {
         </section>
       )}
 
+      {/* "Next" under every part of the first screen's list, in its order (the owner's list, 22 Dec 2026, rule 4: "har hissa ek jaisa chale —
+          chhote kadam, Next"): a step of Contact / About us goes to its next step, a part to the next part; after the last, back to the list. */}
+      {(() => { const at = PART_FLOW.indexOf(tab); if (at < 0 || (tab === "hero" && canPages && !!card && curSlug !== homeSlugOf(card))) return null;
+        const nx = PART_FLOW[at + 1] as Tab | undefined, set = nx ? stepSetOf(nx) : undefined, st = set?.steps.find((x) => x.key === nx);
+        // the next step of the same place by its own name; another place, or a plain part, by the name the first screen gives it
+        const sp = nx ? START_PARTS.find((x) => x.key === (set ? set.steps[0].key : nx)) : undefined;
+        const name = !nx ? "" : set && st && set === stepSetOf(tab) ? (hi ? st.hi : st.en) : nx === "products" ? (allTabs.find((t) => t.key === "products")?.label ?? "Products") : sp ? (hi ? sp.hi : sp.en) : LABEL[nx][0];
+        return (
+          <div className="space-y-1.5 px-1">
+            {embedDirty && <p className="text-[12px] font-semibold text-[#b45309]">{hi ? "पहले ऊपर Save दबाएँ, फिर आगे बढ़ें।" : "Press Save on top first, then go on."}</p>}
+            <button type="button" onClick={() => contactGo(nx)} className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-border bg-surface py-3 text-sm font-semibold text-brand-ink hover:bg-surface2">
+              {nx ? (hi ? `अगला: ${name}` : `Next: ${name}`) : (hi ? "हो गया — list पर वापस" : "Done — back to the list")} <ChevronLeft className="h-4 w-4 rotate-180" />
+            </button>
+          </div>); })()}
       </>)}
       </div>
       {unlock && <UnlockDialog reason="Make good-looking AI photos for your website." onClose={() => { setUnlock(false); access.refresh(); }} />}

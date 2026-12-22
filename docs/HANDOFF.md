@@ -78,7 +78,7 @@ fixes it; the 500 serves nothing and nothing links to it).
   that cannot draw it, bannerCan().badge, says so). The part is named "Offer / notice" everywhere. Tried in the real editor on a
   temporary page in a copy (removed), phone width: the cafe card (tag typed, seen on the banner, Save lit) and the bridal store
   (the "does not draw" line). NOT tried: signed in, Save, the notice box's own save.
-- Step 5 of the ten-name list, plain and different names (owner, 22 Dec 2026: "Haan, shuru karo"), NOT deployed: only words changed,
+- Step 5 of the ten-name list, plain and different names (owner, 22 Dec 2026: "Haan, shuru karo"), DEPLOYED (ab61146d, owner: "Haan, deploy karo"; sites and the editor page 200 after it): only words changed,
   in website/edit/page.tsx `LABEL` and lib/edit-status.ts `PART_NAME` (the "Next: …" lines, also read by site-finish.tsx). The four
   contact entries start with "Contact:" and the two about entries with "About us:", the same words as their steps; "Gallery: photos &
   videos" is "Photos & videos" (as on the first screen) and "Banners & photos" is "Banner photos & About picture"; "Google search
@@ -86,7 +86,13 @@ fixes it; the 500 serves nothing and nothing links to it).
   "Reviews". The editor's search still finds them by the old words (lib/editor-search.ts synonyms; "seo" tried). Seen in the real
   editor on a temporary page in a copy (removed), phone width: the Settings, Info and Sections lists. Card edit and the setup
   screens keep their own words. NOT tried: signed in.
-- STILL TO DO, one at a time, each checked in the real editor: (b), (c) and (d) are done above; left: About us = story + "why
+- Step 6 of the ten-name list, "Next" under every part (owner, 22 Dec 2026: "Agla button wala kadam shuru karo"), NOT deployed:
+  website/edit/page.tsx `PART_FLOW` is the first screen's order with each step of About us and Contact in its place (header, banner,
+  products, about, details, gallery, reviews, you, where, links, buttons). The button at the very end of an open part says "Next: …"
+  and opens the next one; after Contact's last step, "Done — back to the list". It replaces the button the two step sets had under
+  their frame. Not on another page's banner, and not on parts outside the list (offer, colours, settings). Walked in the real editor
+  on a temporary page in a copy (removed), phone width: all eleven, then the list. NOT tried: signed in, with an unsaved change.
+- STILL TO DO: (b), (c), (d) and (e) are done above; the ten-name list is built. Left from it: About us = story + "why
   choose us" together (today "about" and "details"); (c) Offer = the top line, the pop-up and the banner's offer tag in one place (today
   Header step 4, Settings → Announcement bar, Banner step 6); (d) plain different names ("Home banner" / "Banners & photos",
   "All pages & text" / "Pages shown"); (e) a "Next" button from one part to the next in the list's order.
