@@ -18,7 +18,7 @@ export const START_PARTS: readonly Part[] = [
 ];
 /** The jobs of the whole website. "settings" is not a part: it opens the Settings list. */
 export const START_SITE: readonly Part[] = [
-  { key: "offer", Icon: Megaphone, en: "Offer / notice", hi: "Offer / सूचना", subEn: "A line on top or a pop-up", subHi: "ऊपर की लाइन या pop-up" },
+  { key: "offer", Icon: Megaphone, en: "Offer / notice", hi: "Offer / सूचना", subEn: "Top line, pop-up, banner offer tag", subHi: "ऊपर की लाइन, pop-up, banner का tag" },
   { key: "look", Icon: Palette, en: "Colours & design", hi: "रंग और design", subEn: "Colours, letters, the whole design", subHi: "रंग, अक्षर, पूरा design" },
   { key: "settings", Icon: Settings, en: "Settings", hi: "Settings", subEn: "Name, Google search, domain, on / off", subHi: "नाम, Google search, domain, चालू / बंद" },
 ];

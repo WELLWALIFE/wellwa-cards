@@ -72,7 +72,13 @@ fixes it; the 500 serves nothing and nothing links to it).
   `stepSetOf` now draw the steps of both Contact and About us. The row says "Empty" when either step is empty. The Sections list
   still has both entries. Tried in the real editor on a temporary page in a copy (removed), phone width: both steps, Next, Done, and
   Contact still as before. NOT tried: signed in, the screens inside the frames, Save.
-- STILL TO DO, one at a time, each checked in the real editor: (b) is done above; left: About us = story + "why
+- Step 4 of the ten-name list, "Offer / notice" (owner, 22 Dec 2026: "Haan, shuru karo"), NOT deployed: name 8 opens ONE place with
+  "1. A line on top, or a pop-up" (the notice box, unchanged, kept with its own button) and "2. A small offer tag on the banner"
+  (card.site.banner.badge, the same field as Banner panel → Offer tag; shown at once in the window, kept with Save on top; a design
+  that cannot draw it, bannerCan().badge, says so). The part is named "Offer / notice" everywhere. Tried in the real editor on a
+  temporary page in a copy (removed), phone width: the cafe card (tag typed, seen on the banner, Save lit) and the bridal store
+  (the "does not draw" line). NOT tried: signed in, Save, the notice box's own save.
+- STILL TO DO, one at a time, each checked in the real editor: (b) and (c) are done above; left: About us = story + "why
   choose us" together (today "about" and "details"); (c) Offer = the top line, the pop-up and the banner's offer tag in one place (today
   Header step 4, Settings → Announcement bar, Banner step 6); (d) plain different names ("Home banner" / "Banners & photos",
   "All pages & text" / "Pages shown"); (e) a "Next" button from one part to the next in the list's order.

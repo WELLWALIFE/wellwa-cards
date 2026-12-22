@@ -51,7 +51,7 @@ import { EditorStart } from "@/components/poster/editor-start";
 import { BannerPageBar, BannerPanel, PageBannerPanel } from "@/components/poster/banner-panel";
 import { CatalogPanel } from "@/components/poster/catalog-panel";
 import { editorSearch } from "@/lib/editor-search";
-import { BANNER_PLACES, bannerCan, headKindDrawn, headLookDiffers, mapLinkOf, opensWithPhotos, spreadHeadLook, type BannerCan } from "@/lib/site-banner";
+import { BANNER_LIMITS, BANNER_PLACES, bannerCan, headKindDrawn, headLookDiffers, mapLinkOf, opensWithPhotos, spreadHeadLook, type BannerCan } from "@/lib/site-banner";
 import { heroModel } from "@/lib/site-hero";
 import { NEW_PAGE_LINE, cleanNewPage, menuDraft, menuOps, ownPage, withNewPage, withPageOps, type NewPageKind, type PageOps } from "@/lib/site-header";
 import { chromeOf } from "@/components/site-adv/nav";
@@ -148,7 +148,7 @@ const LABEL: Record<string, [string, string]> = {
   links: ["Payments & social", "UPI and social media links"],
   buttons: ["Contact buttons", "Call, WhatsApp, Email, Map — add, remove, reorder"],
   trade: ["Name & category", "Your business name and what you do"],
-  offer: ["Announcement bar", "A line on top or a pop-up, e.g. “Diwali 20% off”"],
+  offer: ["Offer / notice", "A line on top, a pop-up, the banner's offer tag"],
   website: ["Website on / off", "Show or hide the website; Premium features"],
   home: ["Key figures", "The trust numbers under the big line, and the section order"],
   pages: ["Pages shown", "Which pages appear in the website menu"],
@@ -1555,7 +1555,7 @@ export default function WebsiteEditPage() {
       { key: "buttons", label: hi ? "Buttons (जोड़ें / हटाएँ)" : "Buttons (add / remove)", Icon: MousePointerClick, sub: hi ? "Call, WhatsApp, Email, Map … जोड़ें, हटाएँ, क्रम बदलें" : "Call, WhatsApp, Email, Map … add, remove, reorder", scope: "both" },
     ] },
     { key: "settings", label: hi ? "Settings" : "Settings", Icon: Settings, tabs: [
-      { key: "offer", label: hi ? "Offer / pop-up" : "Offer / pop-up", Icon: Megaphone, sub: hi ? "ऊपर पट्टी या pop-up: “Diwali 20% छूट”" : "A line on top or a pop-up: “Diwali 20% off”", scope: "both" },
+      { key: "offer", label: hi ? "Offer / pop-up" : "Offer / pop-up", Icon: Megaphone, sub: hi ? "ऊपर की लाइन, pop-up, banner का offer tag" : "A line on top, a pop-up, the banner's offer tag", scope: "both" },
       { key: "website", label: hi ? "Website ON/OFF और Premium" : "Website on/off & Premium", Icon: Sparkles, sub: hi ? "Computer पर website दिखे या नहीं; Premium design" : "Show the website on computers; the Premium design", scope: "site" },
       { key: "trade", label: hi ? "Business का नाम और काम" : "Business name & type", Icon: Store, sub: hi ? "आपके business का नाम और काम" : "Your business name and what you do", scope: "both" },
     ] },
@@ -2274,9 +2274,20 @@ export default function WebsiteEditPage() {
           <SitePhotos hi={hi} cardId={s.cardId} scope="site" part="gallery" onChanged={() => void refresh()} />
         </section>
       )}
+      {/* "Offer / notice" is ONE place (the owner's list, 22 Dec 2026, name 8: "top line, pop-up, banner offer tag"): the line on top and
+          the pop-up are the notice box as before; the banner's small offer tag (Banner panel → Offer tag) can be written here too. */}
       {tab === "offer" && (
-        <section className="rounded-2xl border border-border bg-surface p-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.06),0_12px_28px_-10px_rgba(16,24,40,0.18)]">
+        <section className="space-y-3 rounded-2xl border border-border bg-surface p-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.06),0_12px_28px_-10px_rgba(16,24,40,0.18)]">
+          <p className="px-1 text-[13px] font-bold text-ink">1. {hi ? "ऊपर की लाइन या pop-up" : "A line on top, or a pop-up"}</p>
           <NoticeBox card={card} url={s.url} locked={!paid} onChanged={(c) => setCard((cur) => (cur ? keepTouched(c, cur, touched.current) : c))} />
+          <div className="space-y-1.5 rounded-2xl border border-border bg-surface p-3">
+            <p className="text-[13px] font-bold text-ink">2. {hi ? "Banner पर छोटा offer tag" : "A small offer tag on the banner"}</p>
+            {bCan0.badge ? (<>
+              <input className={field} maxLength={BANNER_LIMITS.badge} value={site.banner?.badge ?? ""} placeholder={hi ? "इस हफ़्ते 20% छूट" : "20% off this week"} aria-label={hi ? "Banner का offer tag" : "Offer tag on the banner"}
+                onChange={(e) => setBanner({ ...(site.banner ?? {}), badge: e.target.value })} />
+              <p className="text-[12px] text-muted">{hi ? "Banner के शब्दों के ऊपर छोटा रंगीन tag। ख़ाली = tag नहीं। लिखकर ऊपर Save दबाएँ।" : "A small coloured tag over the banner's words. Empty = no tag. Write it, then press Save on top."}</p>
+            </>) : <p className="text-[12px] text-muted">{hi ? "यह design banner पर offer tag नहीं दिखाता।" : "This design does not draw an offer tag on the banner."}</p>}
+          </div>
         </section>
       )}
       {tab === "website" && (
