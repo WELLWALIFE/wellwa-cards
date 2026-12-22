@@ -109,7 +109,11 @@ at 40 letters (jaidevrajwal.com: "Digital India Launching On July 1 in New"); no
   POST /api/card/photos { action: "order", oldFirst }. lib/gallery-programs.ts programsOf(items, albums, oldFirst): albums with a date
   still go by their date (newest date first, before the undated ones); undated albums, the photos inside every album and the loose
   photos are newest-added first. The panel lists them the same way. A plain photo wall with no album and no video is unchanged (its
-  tap-to-change slots go by position). tsc, eslint clean; gallery tests 12 pass. NOT DEPLOYED, not seen in a browser.
+  tap-to-change slots go by position). tsc, eslint clean; gallery tests 12 pass. DEPLOYED 22 Dec 2026 (owner: "haan, deploy karo")
+  and seen live on jaidevrajwal.com/gallery (Wellwa, Jammu, Business Meeting, Digital India: newest first). The panel switch was not
+  tried live. That deploy lost its SSH connection twice: during the .next upload (new files under the old running app, so pages broke
+  with ChunkLoadError until it was finished) and again during npm ci. Finished by hand: BUILD_ID on the server matched and node_modules
+  was complete, then only the steps of deploy.sh after npm ci were run. After any EXIT=255: check the live site at once.
   Set-up "Who is it for?" (My business / Shubhora / Both): the owner asked to bring the page back "for everyone"; today it is the box
   on top of the "Your website" screen (24 Oct 2026 merge), shown when the account has a partner ID. Screenshot given to the owner
   (work/signup-who-is-it-for.jpg, untracked). The owner's test account (@TusharYadav395) has no partner ID, so by the 17 Oct 2026 rule
