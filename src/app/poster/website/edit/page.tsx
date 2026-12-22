@@ -1566,8 +1566,8 @@ export default function WebsiteEditPage() {
   const GROUPS: { key: Group; label: string; Icon: typeof Palette; tabs: TabDef[] }[] = [
     { key: "content", label: "Sections", Icon: ListOrdered, tabs: tabsOf("hero", "text", "products", "gallery", "about", "details", "reviews", "photos", "home") },
     { key: "design", label: "Design", Icon: Paintbrush, tabs: tabsOf("look", "header") },
-    { key: "contact", label: "Business info", Icon: Store, tabs: tabsOf("trade", "you", "where", "links", "buttons") },
-    { key: "settings", label: "Settings", Icon: Settings, tabs: tabsOf("offer", "pages", "seo", "domain", "website") },
+    { key: "contact", label: "Business info", Icon: Store, tabs: tabsOf("you", "where", "links", "buttons") },
+    { key: "settings", label: "Settings", Icon: Settings, tabs: tabsOf("trade", "offer", "pages", "seo", "domain", "website") },
   ];
   const TABS = GROUPS.find((g) => g.key === group)!.tabs;
   /** What the search box on top can open: every part of the four tabs. */
@@ -1937,8 +1937,8 @@ export default function WebsiteEditPage() {
           </div>
         </section>); })()}
 
-      {/* ---- The first screen: six big names; "More options" opens the list below as it always was ---- */}
-      {simple && <EditorStart hi={hi} names={{ products: allTabs.find((t) => t.key === "products")?.label }} empty={(k) => partState(card, k as Tab) === "empty"} onPick={(k) => { openPart(k); if (k === "text") setSync({ text: "", page: curSlug }); }} onMore={() => { setMore(true); window.scrollTo({ top: 0 }); }} />}
+      {/* ---- The first screen: the ten names of the owner's list (22 Dec 2026); the full list below is behind "Add a section" and "Settings" ---- */}
+      {simple && <EditorStart hi={hi} names={{ products: allTabs.find((t) => t.key === "products")?.label }} state={(k) => partState(card, k as Tab)} onPick={(k) => { if (openPart(k) && k === "look") setLookMode("style"); }} onSections={() => goTab("sections")} onSettings={() => goTab("settings")} />}
       {/* ---- The list: the health line, then four tabs — every job in exactly one of them ---- */}
       {!open && !sheet && (<>
         {more && <button type="button" onClick={() => { setMore(false); window.scrollTo({ top: 0 }); }} className="flex items-center gap-1 px-1 text-[13px] font-semibold text-brand-ink hover:underline"><ChevronLeft className="h-4 w-4" /> {hi ? "छोटी screen पर वापस" : "Back to the short screen"}</button>}
@@ -2095,7 +2095,7 @@ export default function WebsiteEditPage() {
         </div>}
 
         {(rtab === "info" || rtab === "settings") && <div className={BOX}>
-          {(rtab === "info" ? (["trade", "you", "where", "links", "buttons"] as const) : (["offer", "pages", "seo", "domain", "website"] as const)).map((k) => {
+          {(rtab === "info" ? (["you", "where", "links", "buttons"] as const) : (["trade", "offer", "pages", "seo", "domain", "website"] as const)).map((k) => {
             const t = allTabs.find((x) => x.key === k);
             return <EdRow key={k} Icon={t?.Icon} title={LABEL[k][0]} sub={LABEL[k][1]} onClick={() => openPart(k)} badge={partState(card, k) === "empty" ? <span className="rounded-full bg-[#fff7ed] px-2 py-0.5 text-[11px] font-semibold text-[#b45309]">Empty</span> : undefined} />;
           })}
