@@ -48,13 +48,14 @@ fixes it; the 500 serves nothing and nothing links to it).
   cut text, every row calls its part. NOT tried: inside the real editor signed in.
   After the deploy: all sites 200, /poster/website/edit 200, the new screen's words are in the shipped code and the old
   "More options" line is not. Still NOT seen signed in on a real account.
-- STEP 2 built, NOT deployed: "Contact" is ONE place with four steps (website/edit/page.tsx CONTACT_STEPS, contactGo): Phone & WhatsApp,
+- STEP 2 DEPLOYED (6661bc71, owner: "Haan, deploy karo"): "Contact" is ONE place with four steps (website/edit/page.tsx CONTACT_STEPS, contactGo): Phone & WhatsApp,
   Address & hours, UPI & social, Buttons. Each step is that part's own screen, unchanged (the same frames, the same Save); the open part
   says "Contact · Step 2 of 4", shows the four steps with "Empty" where one is, and "Next: …" / "Done — back to the list" under the
   screen (with "Press Save on top first" while a change is unsaved). The "Next:" chips are gone for these four. On the first screen
   Contact says Empty when the phone part or the address part is. Tried in the REAL editor on a temporary page in a copy with every /api
   answer and the login faked (removed): all four steps by Next, a jump by the step buttons, Done, phone width, Hindi. NOT tried: the
   four screens inside their frames (they need a real login) and Save.
+  After the deploy: all sites and /poster/website/edit 200, the new words are in the shipped code. Still NOT seen signed in.
 - STILL TO DO, one at a time, each checked in the real editor: (b) About us = story + "why
   choose us" together (today "about" and "details"); (c) Offer = the top line, the pop-up and the banner's offer tag in one place (today
   Header step 4, Settings → Announcement bar, Banner step 6); (d) plain different names ("Home banner" / "Banners & photos",
