@@ -104,6 +104,14 @@ const RELATED_NAME: Record<string, Record<string, string>> = {
 type Status = { hasCard: false } | { hasCard: true; cards: { id: string; username: string; name: string }[]; cardId: string; username: string; url: string; site: Card["site"] | null; pages: { slug: string; label: string; blocks: number }[]; images: { label: string; url: string }[]; defaults: { headline: string; sub: string; jobTitle: string }; card?: Card };
 type Tab = "look" | "hero" | "home" | "pages" | "text" | "buttons" | "website" | "photos" | "gallery" | "products" | "about" | "details" | "reviews" | "you" | "where" | "links" | "offer" | "domain" | "seo" | "trade" | "header";
 type Group = "design" | "content" | "photos" | "contact" | "settings";
+/** "Contact" is ONE place with four steps (the owner's list, 22 Dec 2026: "ek kaam ek hi jagah"): each step is that part's own screen,
+ *  unchanged — the phone, the address, the UPI id and the buttons were four separate entries a new owner had to find one by one. */
+const CONTACT_STEPS: readonly { key: Tab; en: string; hi: string }[] = [
+  { key: "you", en: "Phone & WhatsApp", hi: "Phone और WhatsApp" },
+  { key: "where", en: "Address & hours", hi: "पता और समय" },
+  { key: "links", en: "UPI & social", hi: "UPI और social" },
+  { key: "buttons", en: "Buttons", hi: "बटन" },
+];
 /** Off: nothing in the editor goes live by itself any more — Save puts it on the website (owner, 24 Nov 2026). */
 const AUTO_SAVE = false as boolean;
 /** What Undo / Redo step through: the website settings, each page's order of sections and each page's top. */
@@ -1678,6 +1686,8 @@ export default function WebsiteEditPage() {
     if (embedDirty && !window.confirm(hi ? "बदलाव save नहीं हुआ। बिना save किए वापस जाएँ?" : "Your change is not saved. Go back without saving?")) return;
     setEmbedDirty(false); setEmbedView(null); setOpen(false); pin.current = null; window.scrollTo({ top: 0 });
   };
+  /** A step of "Contact" (CONTACT_STEPS), or back to the list after the last one. */
+  const contactGo = (k?: Tab) => { if (k) openPart(k); else toList(); };
   const unsaved = dirty || embedDirty;
   /** The tab that holds what is open (a part's own screen, a section's sheet), else the one picked. */
   const curTab: RTab = open ? ({ content: "sections", design: "design", contact: "info", settings: "settings" } as Record<string, RTab>)[group] ?? rtab : sheet ? "sections" : rtab;
@@ -1938,7 +1948,7 @@ export default function WebsiteEditPage() {
         </section>); })()}
 
       {/* ---- The first screen: the ten names of the owner's list (22 Dec 2026); the full list below is behind "Add a section" and "Settings" ---- */}
-      {simple && <EditorStart hi={hi} names={{ products: allTabs.find((t) => t.key === "products")?.label }} state={(k) => partState(card, k as Tab)} onPick={(k) => { if (openPart(k) && k === "look") setLookMode("style"); }} onSections={() => goTab("sections")} onSettings={() => goTab("settings")} />}
+      {simple && <EditorStart hi={hi} names={{ products: allTabs.find((t) => t.key === "products")?.label }} state={(k) => (k === "you" ? (CONTACT_STEPS.slice(0, 2).some((x) => partState(card, x.key) === "empty") ? "empty" : "ok") : partState(card, k as Tab))} onPick={(k) => { if (openPart(k) && k === "look") setLookMode("style"); }} onSections={() => goTab("sections")} onSettings={() => goTab("settings")} />}
       {/* ---- The list: the health line, then four tabs — every job in exactly one of them ---- */}
       {!open && !sheet && (<>
         {more && <button type="button" onClick={() => { setMore(false); window.scrollTo({ top: 0 }); }} className="flex items-center gap-1 px-1 text-[13px] font-semibold text-brand-ink hover:underline"><ChevronLeft className="h-4 w-4" /> {hi ? "छोटी screen पर वापस" : "Back to the short screen"}</button>}
@@ -2110,6 +2120,25 @@ export default function WebsiteEditPage() {
       </>)}
       {/* The open part's name and what it changes; Back is on the top bar (final review: no second Back, no "Website only" tag). */}
       {open && (() => { const d = TABS.find((x) => x.key === tab); if (!d) return null; const I = d.Icon;
+        // One of the four steps of "Contact": the name says so, and the steps are under it.
+        const cAt = CONTACT_STEPS.findIndex((x) => x.key === tab);
+        if (cAt >= 0) return (
+          <div className="space-y-2.5 px-1">
+            <div className="flex items-center gap-2.5">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-surface2 text-muted"><Phone className="h-[18px] w-[18px]" /></span>
+              <div className="min-w-0"><p className="text-base font-bold leading-tight text-ink">{hi ? "संपर्क" : "Contact"}</p><p className="truncate text-[12px] text-muted">{hi ? `चरण ${cAt + 1} / ${CONTACT_STEPS.length} · ${CONTACT_STEPS[cAt].hi}` : `Step ${cAt + 1} of ${CONTACT_STEPS.length} · ${CONTACT_STEPS[cAt].en}`}</p></div>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5" role="tablist" aria-label={hi ? "संपर्क के चरण" : "Contact steps"}>
+              {CONTACT_STEPS.map((x, i) => { const on = i === cAt, st = partState(card, x.key); return (
+                // eslint-disable-next-line react-hooks/refs -- the step opens on the tap, never while drawing
+                <button key={x.key} type="button" role="tab" aria-selected={on} onClick={() => { if (!on) contactGo(x.key); }}
+                  className={`flex min-h-[44px] items-center gap-2 rounded-xl border px-2.5 py-1.5 text-left text-[12.5px] font-semibold ${on ? "border-brand bg-brand-soft/50 text-brand-ink" : "border-border bg-surface text-ink hover:border-brand/60"}`}>
+                  <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-bold ${on ? "bg-brand text-white" : "bg-surface2 text-muted"}`}>{i + 1}</span>
+                  <span className="min-w-0 flex-1 leading-tight">{hi ? x.hi : x.en}</span>
+                  {st === "empty" && <span className="shrink-0 rounded-full bg-[#fff7ed] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#b45309]">{hi ? "खाली" : "Empty"}</span>}
+                </button>); })}
+            </div>
+          </div>);
         // The Banner panel on another page's banner: the title names that page, not Home.
         const pgBn = tab === "hero" && canPages && !!card && curSlug !== homeSlugOf(card);
         return (
@@ -2117,7 +2146,7 @@ export default function WebsiteEditPage() {
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-surface2 text-muted"><I className="h-[18px] w-[18px]" /></span>
           <div className="min-w-0"><p className="text-base font-bold leading-tight text-ink">{tab === "look" && lookMode === "sections" ? "Section designs" : pgBn ? (hi ? `“${curName}” page का banner` : `Banner of the “${curName}” page`) : d.label}</p><p className="truncate text-[12px] text-muted">{tab === "look" && lookMode === "sections" ? "The design of the home banner and of each section" : pgBn ? (hi ? "इस page का ऊपरी हिस्सा: नाम, line, photo, रूप और बटन" : "The top of this page: its name, line, photo, shape and button") : d.sub}</p></div>
         </div>); })()}
-      {open && (RELATED[tab] ?? []).length > 0 && !(tab === "hero" && canPages && !!card && curSlug !== homeSlugOf(card)) && (
+      {open && !CONTACT_STEPS.some((x) => x.key === tab) && (RELATED[tab] ?? []).length > 0 && !(tab === "hero" && canPages && !!card && curSlug !== homeSlugOf(card)) && (
         <div className="flex flex-wrap items-center gap-1.5 px-1" aria-label="Related">
           <span className="text-[11px] font-semibold text-muted">{hi ? "साथ में:" : "Next:"}</span>
           {(RELATED[tab] ?? []).filter((k) => LABEL[k] && GROUPS.some((g) => g.tabs.some((t) => t.key === k))).map((k) => (
@@ -2177,6 +2206,15 @@ export default function WebsiteEditPage() {
       {tab === "text" && atBlock === "__add" && card && adv && !storeDesign && <KitSections card={card} cardId={s.cardId} hi={hi} onDrafts={(d) => set({ drafts: d })}
         at={{ page: curSlug, ...(kitAfter ? { after: kitAfter } : {}) }} pageName={barOnHome || !kitLive ? "" : curName} afterName={kitLive ? kitAfterName : ""} role={kitRole} />}
       {tab !== "products" && embedPane}
+      {/* The next step of "Contact", under its screen; after the last one, back to the list. */}
+      {(() => { const cAt = CONTACT_STEPS.findIndex((x) => x.key === tab); if (cAt < 0) return null; const nx = CONTACT_STEPS[cAt + 1];
+        return (
+          <div className="space-y-1.5 px-1">
+            {embedDirty && <p className="text-[12px] font-semibold text-[#b45309]">{hi ? "पहले ऊपर Save दबाएँ, फिर आगे बढ़ें।" : "Press Save on top first, then go on."}</p>}
+            <button type="button" onClick={() => contactGo(nx?.key)} className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-border bg-surface py-3 text-sm font-semibold text-brand-ink hover:bg-surface2">
+              {nx ? (hi ? `अगला: ${nx.hi}` : `Next: ${nx.en}`) : (hi ? "हो गया — list पर वापस" : "Done — back to the list")} <ChevronLeft className="h-4 w-4 rotate-180" />
+            </button>
+          </div>); })()}
       {tab === "products" && card && (
         <CatalogPanel hi={hi} word={tradeWord ? tradeWord.charAt(0).toUpperCase() + tradeWord.slice(1) : ""} products={catCount.products} services={catCount.services}
           phoneView={phoneView} onPhoneView={setPhoneView} unsaved={dirty} itemsDirty={embedDirty} onStep={showCatalog}

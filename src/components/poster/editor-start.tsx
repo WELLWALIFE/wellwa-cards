@@ -14,7 +14,7 @@ export const START_PARTS: readonly Part[] = [
   { key: "about", Icon: BookUser, en: "About us", hi: "हमारे बारे में", subEn: "Your story and photo", subHi: "परिचय और photo" },
   { key: "gallery", Icon: Images, en: "Photos & videos", hi: "Photos और videos", subEn: "Albums, YouTube videos", subHi: "Albums, YouTube videos" },
   { key: "reviews", Icon: Star, en: "Reviews", hi: "Reviews", subEn: "What customers say, Google link", subHi: "ग्राहकों की राय, Google link" },
-  { key: "you", Icon: Phone, en: "Contact", hi: "संपर्क", subEn: "Phone, WhatsApp", subHi: "Phone, WhatsApp" },
+  { key: "you", Icon: Phone, en: "Contact", hi: "संपर्क", subEn: "Phone, address, hours, UPI, social", subHi: "Phone, पता, समय, UPI, social" },
 ];
 /** The jobs of the whole website. "settings" is not a part: it opens the Settings list. */
 export const START_SITE: readonly Part[] = [
