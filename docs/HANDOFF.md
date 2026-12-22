@@ -66,7 +66,13 @@ fixes it; the 500 serves nothing and nothing links to it).
   Tried in the real editor on temporary pages in a copy (removed): the box under "Products", a link added there, the frame's address
   and title for "Services", and the one-page view on a sample card at phone width. NOT tried: signed in, on a real card, with Save.
   After the deploy: all sites and /poster/website/edit 200, the new words are in the shipped code.
-- STILL TO DO, one at a time, each checked in the real editor: (b) About us = story + "why
+- Step 3 of the ten-name list, "About us" (owner, 22 Dec 2026: "Hamare baare mein wala kadam shuru karo"), NOT deployed: name 4 on
+  the first screen opens ONE place with two steps, "Your story & logo" (the `about` screen) then "Why choose us" (the `details`
+  screen), each its own screen unchanged, with Next and Done like Contact. website/edit/page.tsx: `ABOUT_STEPS`, and `STEP_SETS` /
+  `stepSetOf` now draw the steps of both Contact and About us. The row says "Empty" when either step is empty. The Sections list
+  still has both entries. Tried in the real editor on a temporary page in a copy (removed), phone width: both steps, Next, Done, and
+  Contact still as before. NOT tried: signed in, the screens inside the frames, Save.
+- STILL TO DO, one at a time, each checked in the real editor: (b) is done above; left: About us = story + "why
   choose us" together (today "about" and "details"); (c) Offer = the top line, the pop-up and the banner's offer tag in one place (today
   Header step 4, Settings → Announcement bar, Banner step 6); (d) plain different names ("Home banner" / "Banners & photos",
   "All pages & text" / "Pages shown"); (e) a "Next" button from one part to the next in the list's order.

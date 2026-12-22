@@ -11,7 +11,7 @@ export const START_PARTS: readonly Part[] = [
   { key: "header", Icon: Menu, en: "Header", hi: "Header", subEn: "Logo, menu, pages, buttons", subHi: "Logo, menu, pages, बटन" },
   { key: "hero", Icon: ImageIcon, en: "Banner", hi: "Banner", subEn: "Big photo and heading", subHi: "बड़ी photo और heading" },
   { key: "products", Icon: Package, en: "Products", hi: "Products", subEn: "List, prices, photos", subHi: "सूची, दाम, photo" },
-  { key: "about", Icon: BookUser, en: "About us", hi: "हमारे बारे में", subEn: "Your story and photo", subHi: "परिचय और photo" },
+  { key: "about", Icon: BookUser, en: "About us", hi: "हमारे बारे में", subEn: "Your story, logo, why choose us", subHi: "परिचय, logo, लोग आपको क्यों चुनें" },
   { key: "gallery", Icon: Images, en: "Photos & videos", hi: "Photos और videos", subEn: "Albums, YouTube videos", subHi: "Albums, YouTube videos" },
   { key: "reviews", Icon: Star, en: "Reviews", hi: "Reviews", subEn: "What customers say, Google link", subHi: "ग्राहकों की राय, Google link" },
   { key: "you", Icon: Phone, en: "Contact", hi: "संपर्क", subEn: "Phone, address, hours, UPI, social", subHi: "Phone, पता, समय, UPI, social" },

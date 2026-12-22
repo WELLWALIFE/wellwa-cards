@@ -112,6 +112,18 @@ const CONTACT_STEPS: readonly { key: Tab; en: string; hi: string }[] = [
   { key: "links", en: "UPI & social", hi: "UPI और social" },
   { key: "buttons", en: "Buttons", hi: "बटन" },
 ];
+/** "About us" is ONE place with two steps (the owner's list, 22 Dec 2026, name 4: "story, photo, why choose us"): the story and logo, then
+ *  why people choose you — each its own screen, unchanged. They were two entries with unlike names ("About & logo", "What you offer"). */
+const ABOUT_STEPS: readonly { key: Tab; en: string; hi: string }[] = [
+  { key: "about", en: "Your story & logo", hi: "परिचय और logo" },
+  { key: "details", en: "Why choose us", hi: "लोग आपको क्यों चुनें" },
+];
+/** The parts that are one place with steps: the name on top, and its steps in order. */
+const STEP_SETS = [
+  { en: "Contact", hi: "संपर्क", Icon: Phone, steps: CONTACT_STEPS },
+  { en: "About us", hi: "हमारे बारे में", Icon: BookUser, steps: ABOUT_STEPS },
+] as const;
+const stepSetOf = (t: Tab) => STEP_SETS.find((s) => s.steps.some((x) => x.key === t));
 /** Off: nothing in the editor goes live by itself any more — Save puts it on the website (owner, 24 Nov 2026). */
 const AUTO_SAVE = false as boolean;
 /** What Undo / Redo step through: the website settings, each page's order of sections and each page's top. */
@@ -1952,7 +1964,7 @@ export default function WebsiteEditPage() {
         </section>); })()}
 
       {/* ---- The first screen: the ten names of the owner's list (22 Dec 2026); the full list below is behind "Add a section" and "Settings" ---- */}
-      {simple && <EditorStart hi={hi} names={{ products: allTabs.find((t) => t.key === "products")?.label }} state={(k) => (k === "you" ? (CONTACT_STEPS.slice(0, 2).some((x) => partState(card, x.key) === "empty") ? "empty" : "ok") : partState(card, k as Tab))} onPick={(k) => { if (openPart(k) && k === "look") setLookMode("style"); }} onSections={() => goTab("sections")} onSettings={() => goTab("settings")} />}
+      {simple && <EditorStart hi={hi} names={{ products: allTabs.find((t) => t.key === "products")?.label }} state={(k) => (k === "you" ? (CONTACT_STEPS.slice(0, 2).some((x) => partState(card, x.key) === "empty") ? "empty" : "ok") : k === "about" ? (ABOUT_STEPS.some((x) => partState(card, x.key) === "empty") ? "empty" : "ok") : partState(card, k as Tab))} onPick={(k) => { if (openPart(k) && k === "look") setLookMode("style"); }} onSections={() => goTab("sections")} onSettings={() => goTab("settings")} />}
       {/* ---- The list: the health line, then four tabs — every job in exactly one of them ---- */}
       {!open && !sheet && (<>
         {more && <button type="button" onClick={() => { setMore(false); window.scrollTo({ top: 0 }); }} className="flex items-center gap-1 px-1 text-[13px] font-semibold text-brand-ink hover:underline"><ChevronLeft className="h-4 w-4" /> {hi ? "छोटी screen पर वापस" : "Back to the short screen"}</button>}
@@ -2124,15 +2136,15 @@ export default function WebsiteEditPage() {
       </>)}
       {/* The open part's name and what it changes; Back is on the top bar (final review: no second Back, no "Website only" tag). */}
       {open && (() => { const d = TABS.find((x) => x.key === tab); if (!d) return null; const I = d.Icon;
-        // One of the four steps of "Contact": the name says so, and the steps are under it.
-        const cAt = CONTACT_STEPS.findIndex((x) => x.key === tab);
-        if (cAt >= 0) return (
+        // A step of "Contact" or "About us": the name says so, and the steps are under it.
+        const SS = stepSetOf(tab), CONTACT_STEPS = SS?.steps ?? [], cAt = CONTACT_STEPS.findIndex((x) => x.key === tab);
+        if (SS && cAt >= 0) return (
           <div className="space-y-2.5 px-1">
             <div className="flex items-center gap-2.5">
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-surface2 text-muted"><Phone className="h-[18px] w-[18px]" /></span>
-              <div className="min-w-0"><p className="text-base font-bold leading-tight text-ink">{hi ? "संपर्क" : "Contact"}</p><p className="truncate text-[12px] text-muted">{hi ? `चरण ${cAt + 1} / ${CONTACT_STEPS.length} · ${CONTACT_STEPS[cAt].hi}` : `Step ${cAt + 1} of ${CONTACT_STEPS.length} · ${CONTACT_STEPS[cAt].en}`}</p></div>
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-surface2 text-muted"><SS.Icon className="h-[18px] w-[18px]" /></span>
+              <div className="min-w-0"><p className="text-base font-bold leading-tight text-ink">{hi ? SS.hi : SS.en}</p><p className="truncate text-[12px] text-muted">{hi ? `चरण ${cAt + 1} / ${CONTACT_STEPS.length} · ${CONTACT_STEPS[cAt].hi}` : `Step ${cAt + 1} of ${CONTACT_STEPS.length} · ${CONTACT_STEPS[cAt].en}`}</p></div>
             </div>
-            <div className="grid grid-cols-2 gap-1.5" role="tablist" aria-label={hi ? "संपर्क के चरण" : "Contact steps"}>
+            <div className="grid grid-cols-2 gap-1.5" role="tablist" aria-label={hi ? `${SS.hi} के चरण` : `${SS.en} steps`}>
               {CONTACT_STEPS.map((x, i) => { const on = i === cAt, st = partState(card, x.key); return (
                 // eslint-disable-next-line react-hooks/refs -- the step opens on the tap, never while drawing
                 <button key={x.key} type="button" role="tab" aria-selected={on} onClick={() => { if (!on) contactGo(x.key); }}
@@ -2150,7 +2162,7 @@ export default function WebsiteEditPage() {
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-surface2 text-muted"><I className="h-[18px] w-[18px]" /></span>
           <div className="min-w-0"><p className="text-base font-bold leading-tight text-ink">{tab === "look" && lookMode === "sections" ? "Section designs" : pgBn ? (hi ? `“${curName}” page का banner` : `Banner of the “${curName}” page`) : soloText && !atBlock ? (hi ? `“${soloText.label}” page` : `“${soloText.label}” page`) : d.label}</p><p className="truncate text-[12px] text-muted">{tab === "look" && lookMode === "sections" ? "The design of the home banner and of each section" : pgBn ? (hi ? "इस page का ऊपरी हिस्सा: नाम, line, photo, रूप और बटन" : "The top of this page: its name, line, photo, shape and button") : soloText && !atBlock ? (hi ? "इस page का text और photo" : "This page's text and photos") : d.sub}</p></div>
         </div>); })()}
-      {open && !CONTACT_STEPS.some((x) => x.key === tab) && !(soloText && !atBlock) && (RELATED[tab] ?? []).length > 0 && !(tab === "hero" && canPages && !!card && curSlug !== homeSlugOf(card)) && (
+      {open && !stepSetOf(tab) && !(soloText && !atBlock) && (RELATED[tab] ?? []).length > 0 && !(tab === "hero" && canPages && !!card && curSlug !== homeSlugOf(card)) && (
         <div className="flex flex-wrap items-center gap-1.5 px-1" aria-label="Related">
           <span className="text-[11px] font-semibold text-muted">{hi ? "साथ में:" : "Next:"}</span>
           {(RELATED[tab] ?? []).filter((k) => LABEL[k] && GROUPS.some((g) => g.tabs.some((t) => t.key === k))).map((k) => (
@@ -2210,8 +2222,8 @@ export default function WebsiteEditPage() {
       {tab === "text" && atBlock === "__add" && card && adv && !storeDesign && <KitSections card={card} cardId={s.cardId} hi={hi} onDrafts={(d) => set({ drafts: d })}
         at={{ page: curSlug, ...(kitAfter ? { after: kitAfter } : {}) }} pageName={barOnHome || !kitLive ? "" : curName} afterName={kitLive ? kitAfterName : ""} role={kitRole} />}
       {tab !== "products" && embedPane}
-      {/* The next step of "Contact", under its screen; after the last one, back to the list. */}
-      {(() => { const cAt = CONTACT_STEPS.findIndex((x) => x.key === tab); if (cAt < 0) return null; const nx = CONTACT_STEPS[cAt + 1];
+      {/* The next step of "Contact" or "About us", under its screen; after the last one, back to the list. */}
+      {(() => { const steps = stepSetOf(tab)?.steps ?? [], cAt = steps.findIndex((x) => x.key === tab); if (cAt < 0) return null; const nx = steps[cAt + 1];
         return (
           <div className="space-y-1.5 px-1">
             {embedDirty && <p className="text-[12px] font-semibold text-[#b45309]">{hi ? "पहले ऊपर Save दबाएँ, फिर आगे बढ़ें।" : "Press Save on top first, then go on."}</p>}
