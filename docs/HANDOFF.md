@@ -33,7 +33,7 @@ fixes it; the 500 serves nothing and nothing links to it).
   needs a "changed at" mark on `cards` (there is no updated_at; about 28 places write the card), so a migration. (2) proxy.ts asks for the
   domain again after 60 s (about 0.2 s for the first visitor of that minute).
 
-## 22 Dec 2026 — the editor's first screen follows the owner's ten-name list — committed, NOT deployed
+## 22 Dec 2026 — the editor's first screen follows the owner's ten-name list — step 1 DEPLOYED (6b4eceb2, owner: "Haan, deploy karo")
 - The owner asked for "a perfect list, easy to operate, no confusion", reviewed it twice and approved it ("haan, yahi pakki"). The list:
   parts of the website top to bottom: 1 Header (logo, menu, pages, buttons) · 2 Banner · 3 Products / Services · 4 About us · 5 Photos &
   videos · 6 Reviews · 7 Contact (phone, WhatsApp, address, map, hours, UPI, social: all in one); then "+ add a section / order / hide";
@@ -46,6 +46,8 @@ fixes it; the 500 serves nothing and nothing links to it).
   The six-tile screen (8381a1b3) is replaced; "All pages & text" is in the Sections tab's Library and in the search box.
   tsc and eslint clean, 473 tests pass. Seen on a temporary page in a copy (removed) at phone width, English and Hindi: ten rows, no
   cut text, every row calls its part. NOT tried: inside the real editor signed in.
+  After the deploy: all sites 200, /poster/website/edit 200, the new screen's words are in the shipped code and the old
+  "More options" line is not. Still NOT seen signed in on a real account.
 - STILL TO DO, one at a time, each checked in the real editor: (a) Contact = one panel for phone, address, hours, UPI, social, buttons
   (today four parts; the Contact row opens "Phone, WhatsApp & photo" with the others as "Next:" chips); (b) About us = story + "why
   choose us" together (today "about" and "details"); (c) Offer = the top line, the pop-up and the banner's offer tag in one place (today
