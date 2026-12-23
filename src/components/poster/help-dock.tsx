@@ -7,7 +7,7 @@
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
-import { CircleQuestionMark, Eye, Headset, ShieldCheck, X } from "lucide-react";
+import { Eye, Headset, ScreenShare, ShieldCheck, X } from "lucide-react";
 import { isLoggedIn } from "@/lib/poster-client";
 import { SHARE_SCREEN_EVENT } from "@/components/poster/share-screen";
 import { useT } from "@/lib/poster-i18n";
@@ -16,7 +16,8 @@ export function HelpDock() {
   const path = usePathname() ?? "/poster";
   const { lang } = useT();
   const hi = lang !== "en";
-  const home = path === "/poster" || path === "/poster/";
+  /** Put away with its cross: for this visit only (a refresh, or opening the app again, brings it back). */
+  const [gone, setGone] = useState(false);
   const [open, setOpen] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
 
@@ -45,17 +46,24 @@ export function HelpDock() {
   return (
     <>
       {/* The Help button: same corner on every screen. */}
-      {/* A ring around it on every screen, and on Home its two words — "Share screen" over it, a small "Help" under it — so a new
-          person knows what the ? does (owner, 23 Dec 2026). The words are on Home only: on a working screen they would cover it. */}
-      <button type="button" onClick={() => setOpen(true)} aria-label={hi ? "Screen share और मदद" : "Share screen and help"}
-        className="fixed right-3 z-40 flex flex-col items-center gap-1"
-        style={{ bottom: "calc(68px + env(safe-area-inset-bottom))" }}>
-        {home && <span className="rounded-full bg-brand px-2 py-0.5 text-[11px] font-bold leading-tight text-white shadow-md">{hi ? "Screen share" : "Share screen"}</span>}
-        <span className="grid h-12 w-12 place-items-center rounded-full border-2 border-brand bg-surface text-brand shadow-xl ring-4 ring-brand/20">
-          <CircleQuestionMark className="h-6 w-6" />
-        </span>
-        {home && <span className="rounded-full bg-surface px-1.5 text-[10px] font-semibold leading-tight text-muted shadow-sm">{hi ? "मदद" : "Help"}</span>}
-      </button>
+      {/* One round button that says what it is: "Share screen" and a small "Help" INSIDE the circle, see-through so the screen under
+          it still shows, and a small cross to put it away (owner, 23 Dec 2026). Put away, it stays away only until the app is opened
+          or refreshed again — nothing is remembered. */}
+      {!gone && (
+        <div className="fixed right-3 z-40" style={{ bottom: "calc(68px + env(safe-area-inset-bottom))" }}>
+          <button type="button" onClick={() => setOpen(true)} aria-label={hi ? "Screen share और मदद" : "Share screen and help"}
+            className="flex h-[68px] w-[68px] flex-col items-center justify-center rounded-full border-2 border-brand/70 bg-surface/60 text-brand-ink shadow-lg backdrop-blur-[2px] transition hover:bg-surface/90 active:bg-surface/90">
+            <ScreenShare className="h-4 w-4 text-brand" />
+            <span className="mt-0.5 text-[10px] font-bold leading-[1.05]">{hi ? "Screen" : "Share"}</span>
+            <span className="text-[10px] font-bold leading-[1.05]">{hi ? "share" : "screen"}</span>
+            <span className="mt-0.5 text-[8.5px] font-semibold leading-none text-muted">{hi ? "मदद" : "Help"}</span>
+          </button>
+          <button type="button" onClick={() => setGone(true)} aria-label={hi ? "यह बटन हटाएँ" : "Hide this button"}
+            className="absolute -right-1 -top-1 grid h-[22px] w-[22px] place-items-center rounded-full border border-border bg-surface text-muted shadow-md hover:text-ink">
+            <X className="h-3 w-3" />
+          </button>
+        </div>
+      )}
 
       {open && (
         <div className="fixed inset-0 z-[55] flex items-end justify-center bg-black/40" onClick={() => setOpen(false)}>
