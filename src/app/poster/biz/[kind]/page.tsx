@@ -7,7 +7,7 @@ import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, ChevronDown, Link2, LoaderCircle, MessageCircle, Pencil, Plus, Printer, ReceiptText, Search, Trash2 } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
-import { BIZ, formOf, listCsv, listTotals, salaryNet, timesheetWorth, waWords, type BizApp, type BizField, type BizRecord } from "@/lib/biz";
+import { BIZ, copyWeek, formOf, listCsv, listTotals, salaryNet, slipsToMake, timesheetWorth, waWords, type BizApp, type BizField, type BizRecord } from "@/lib/biz";
 
 type Ans = { records: BizRecord[]; counts: Record<string, number>; username: string; ready?: boolean; error?: string; code?: string };
 const inr = (p: number) => `₹${Math.round(p / 100).toLocaleString("en-IN")}`;
@@ -127,6 +127,20 @@ export default function BizKind() {
   const shown = mon ? list.filter((r) => (r.day || r.created_at).startsWith(mon)) : list;
   const tot = listTotals(app, shown, today);
   const saveFile = (name: string, text: string) => { const u = URL.createObjectURL(new Blob(["\ufeff", text], { type: "text/csv;charset=utf-8" })); const a = document.createElement("a"); a.href = u; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 2000); };
+  // Many records in one tap (a month's salary slips, last week's duties, an applicant who joined): saved one after another.
+  async function addMany(k: string, recs: Record<string, string>[], done: (n: number) => string) {
+    if (!recs.length) { setNote({ ok: true, t: T("Nothing to add — it is all there already.", "जोड़ने को कुछ नहीं — सब पहले से है।") }); return; }
+    setBusy("many"); const made: BizRecord[] = [];
+    for (const record of recs.slice(0, 60)) { const x = await api<{ record?: BizRecord }>("/api/biz", { method: "POST", json: { kind: k, record } }).catch(() => null); if (x?.ok && x.data.record) made.push(x.data.record); }
+    if (k === kind) setD((y) => (y ? { ...y, records: [...made, ...y.records] } : y));
+    setBusy(""); setNote({ ok: made.length > 0, t: made.length ? done(made.length) : T("Could not save. Please try again.", "Save नहीं हुआ। दोबारा कोशिश करें।") });
+  }
+  async function monthSlips() {
+    const month = new Date(Date.now() + 5.5 * 3600_000).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
+    const st = await api<Ans>("/api/biz?kind=staff", { fresh: true }).catch(() => null);
+    if (!st?.ok || !st.data.records.length) { setNote({ ok: false, t: T("Add your people in Staff records first.", "पहले Staff का record में अपने लोग जोड़ें।") }); return; }
+    await addMany("salary", slipsToMake(st.data.records, d?.records ?? [], month), (n) => T(`✅ ${n} slips made for ${month}. Open each to add overtime or cuts.`, `✅ ${month} की ${n} slip बन गईं। Overtime या कटौती के लिए हर एक खोलें।`));
+  }
   const stat = (a: BizApp, r: BizRecord, parent?: string) => (
     <select aria-label="Status" disabled={busy === r.id} value={r.status} onChange={(e) => void mark(r, e.target.value, parent)} className="rounded-full border border-border bg-bg px-2 py-1 text-[11px] font-semibold">
       {a.statuses.map((s) => <option key={s[0]} value={s[0]}>{hi ? s[2] : s[1]}</option>)}
@@ -156,6 +170,8 @@ export default function BizKind() {
 
       {!edit && <button type="button" onClick={() => { setEdit({ id: "", start: formOf(app, null) }); setNote(null); }} className="inline-flex items-center gap-1.5 rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white print:hidden"><Plus className="h-4 w-4" /> {T(`Add ${app.oneEn}`, `${app.oneHi} जोड़ें`)}</button>}
       {edit && <Form key={edit.id || "new"} app={app} start={edit.start} hi={hi} busy={busy === "form"} onSave={(v) => void save(v)} onCancel={() => setEdit(null)} />}
+      {!edit && kind === "salary" && <button type="button" disabled={busy === "many"} onClick={() => void monthSlips()} className="inline-flex items-center gap-1.5 rounded-xl border border-brand/40 bg-brand-soft px-3 py-2 text-sm font-semibold text-brand-ink disabled:opacity-50 print:hidden">💵 {T("Make this month's slips for all staff", "इस महीने की slip सारे staff के लिए बनाएँ")}</button>}
+      {!edit && kind === "shift" && d.records.length > 0 && <button type="button" disabled={busy === "many"} onClick={() => void addMany("shift", copyWeek(d.records, today), (n) => T(`✅ ${n} duties copied from last week.`, `✅ पिछले हफ़्ते की ${n} duty copy हो गईं।`))} className="inline-flex items-center gap-1.5 rounded-xl border border-brand/40 bg-brand-soft px-3 py-2 text-sm font-semibold text-brand-ink disabled:opacity-50 print:hidden">🗓️ {T("Copy last week's duties to this week", "पिछले हफ़्ते की duty इस हफ़्ते में copy करें")}</button>}
       {note && <p className={`text-sm font-semibold print:hidden ${note.ok ? "text-good" : "text-danger"}`}>{note.t}</p>}
 
       {d.records.length > 4 && (
@@ -207,6 +223,7 @@ export default function BizKind() {
                   <div className="flex items-start justify-between gap-2">
                     <p className="min-w-0 text-[13px] font-semibold">{k.person || T("No name", "नाम नहीं")} {k.phone && <a href={wa(k.phone)} target="_blank" rel="noreferrer" className="font-normal text-[#128C7E] underline">{k.phone.replace(/^\+91/, "")}</a>}</p>
                     {child.kind === "refer_join" && kids[r.id].filter((o) => o.data?.by === k.id).length > 0 && <span className="shrink-0 rounded-full bg-green-100 px-2 py-0.5 text-[11px] font-bold text-green-800">{T("brought", "लाए")} {kids[r.id].filter((o) => o.data?.by === k.id).length}</span>}
+                    {child.kind === "candidate" && k.status === "joined" && <button type="button" disabled={busy === "many"} onClick={() => void addMany("staff", [{ person: k.person, phone: k.phone.replace(/^\+91/, ""), title: r.title }], () => T(`✅ ${k.person} is in Staff records now.`, `✅ ${k.person} अब Staff का record में हैं।`))} className="shrink-0 rounded-full border border-brand/40 bg-brand-soft px-2 py-0.5 text-[11px] font-bold text-brand-ink">{T("Add to staff", "Staff में जोड़ें")}</button>}
                     {stat(child, k, r.id)}
                   </div>
                   {extra(child, k).map(({ f, text }) => <p key={f.key} className={`text-[12px] ${f.type === "long" ? "whitespace-pre-line" : ""}`}><span className="text-muted">{hi ? f.hi : f.en}: </span>{text}</p>)}

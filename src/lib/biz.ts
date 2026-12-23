@@ -243,6 +243,32 @@ export function salaryNet(data: Record<string, string | number>): number {
   const n = (k: string) => Number(data?.[k]) || 0;
   return Math.max(0, n("basic") + n("allow") + n("overtime") - n("cut") - n("advance") - n("pf"));
 }
+/** Salary slips for a month, one for each person working who has none yet for it: the form values to save (money in rupees, as
+ *  the form types it). Made from Staff records, so nobody's name or salary is typed again. */
+export function slipsToMake(staff: Pick<BizRecord, "person" | "phone" | "amount_paise" | "status">[], have: Pick<BizRecord, "person" | "title">[], month: string): Record<string, string>[] {
+  const done = new Set(have.filter((h) => h.title.trim().toLowerCase() === month.trim().toLowerCase()).map((h) => h.person.trim().toLowerCase()));
+  const out: Record<string, string>[] = [];
+  for (const p of staff) {
+    const name = p.person.trim(); if (!name || p.status !== "working" || done.has(name.toLowerCase())) continue;
+    done.add(name.toLowerCase());
+    out.push({ person: name, phone: p.phone.replace(/^\+91/, ""), title: month.trim(), basic: p.amount_paise > 0 ? String(p.amount_paise / 100) : "" });
+  }
+  return out;
+}
+/** Last week's duties moved to this week: every duty of the seven days before `from` (a yyyy-mm-dd), seven days later, unless that
+ *  person already has a duty on that new day. */
+export function copyWeek(rows: Pick<BizRecord, "person" | "phone" | "day" | "data">[], from: string): Record<string, string>[] {
+  const add = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+  const start = add(from, -7); const has = new Set(rows.map((r) => `${r.person.trim().toLowerCase()}|${r.day}`));
+  const out: Record<string, string>[] = [];
+  for (const r of rows) {
+    if (!r.day || r.day < start || r.day >= from) continue;
+    const day = add(r.day, 7); const k = `${r.person.trim().toLowerCase()}|${day}`;
+    if (has.has(k)) continue; has.add(k);
+    out.push({ person: r.person, phone: r.phone.replace(/^\+91/, ""), day, time: String(r.data?.time ?? ""), note: String(r.data?.note ?? "") });
+  }
+  return out;
+}
 /** The list of one tool, summed for the bar above it (owner, 23 Dec 2026 — the Odoo comparison: no tool showed a total): how many,
  *  the money in them, and how many are late — a date that has passed while the record is still at its first status. */
 export function listTotals(app: BizApp, rows: Pick<BizRecord, "amount_paise" | "day" | "status" | "data">[], today: string): { count: number; paise: number; late: number } {

@@ -93,3 +93,11 @@ test("a tool's list: totals and late ones, a CSV that cannot run as a formula, a
   assert.equal(B.BIZ.ticket.statuses[0][0], "open"); assert.equal(B.BIZ.candidate.statuses[0][0], "new"); assert.equal(B.BIZ.rental.statuses[0][0], "out");   // a new status is never the first
   assert.ok(B.BIZ.asset && !B.BIZ.asset.hidden); for (const a of B.BIZ_APPS) { const cols = a.fields.map((f) => f.col).filter(Boolean); assert.equal(new Set(cols).size, cols.length, a.kind); const keys = a.fields.map((f) => f.key); assert.equal(new Set(keys).size, keys.length, a.kind); }
 });
+
+test("made in one tap: a month's salary slips from Staff records, and last week's duties copied to this week", () => {
+  const staff = [{ person: "Ravi", phone: "+919876543210", amount_paise: 1500000, status: "working" }, { person: "Sita", phone: "", amount_paise: 0, status: "working" }, { person: "Old", phone: "", amount_paise: 900000, status: "left" }];
+  assert.deepEqual(B.slipsToMake(staff, [{ person: "ravi", title: "december 2026" }], "December 2026"), [{ person: "Sita", phone: "", title: "December 2026", basic: "" }]);
+  assert.deepEqual(B.slipsToMake(staff, [], "Jan 2027")[0], { person: "Ravi", phone: "9876543210", title: "Jan 2027", basic: "15000" });
+  const rows = [{ person: "Ravi", phone: "", day: "2026-12-15", data: { time: "9-6" } }, { person: "Ravi", phone: "", day: "2026-12-22", data: {} }, { person: "Sita", phone: "", day: "2026-12-20", data: {} }, { person: "Sita", phone: "", day: "2026-12-01", data: {} }];
+  assert.deepEqual(B.copyWeek(rows, "2026-12-21").map((x) => `${x.person} ${x.day}`), ["Sita 2026-12-27"]);   // Ravi already has the 22nd; the 1st is too old
+});
