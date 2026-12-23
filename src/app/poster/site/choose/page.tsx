@@ -68,6 +68,10 @@ export default function ChooseDesignPage() {
   // (Edit → Design → "Style & tone"). Answering re-orders the designs offered — it never changes the design on the website.
   const [tasteOpen, setTasteOpen] = useState<null | boolean>(null);   // null = follow "never asked"
   useEffect(() => { try { if (new URLSearchParams(window.location.search).get("taste") === "1") setTasteOpen(true); } catch { /* */ } }, []);
+  // Opened from the editor's Design tab ("Style & tone" = ?taste=1, "Change the whole layout" = ?all=1): the screen says so and has a
+  // way back; it used to open under "Your website is ready — three small steps" with no way back (owner, 23 Dec 2026).
+  const [fromEdit, setFromEdit] = useState<"" | "taste" | "all">("");
+  useEffect(() => { try { const q = new URLSearchParams(window.location.search); setFromEdit(q.get("taste") === "1" ? "taste" : q.get("all") === "1" ? "all" : ""); } catch { /* */ } }, []);
   async function tasteSaved(taste: SiteTaste) {
     if (!savedCard?.site) return;
     setCard({ ...savedCard, site: { ...savedCard.site, taste } });
@@ -233,11 +237,22 @@ export default function ChooseDesignPage() {
   ].filter(([, v]) => (v ?? "").trim());
   const waText = encodeURIComponent(`${card.company || card.name}\n${link}`);
   return (
-    <div className="mx-auto w-full max-w-2xl space-y-4 px-4 pb-10 pt-5">
-      <div>
-        <h1 className="text-2xl font-extrabold tracking-tight">{T("Your website is ready", "आपकी website तैयार है")}</h1>
-        <p className="mt-1 text-sm text-muted">{T("Three small steps. You can come back and change any of them later.", "तीन छोटे steps। बाद में कभी भी वापस आकर बदल सकते हैं।")}</p>
-      </div>
+    <div className={`mx-auto w-full max-w-2xl space-y-4 px-4 pb-10 pt-5 ${fromEdit === "taste" && tasteOpen ? "[&>*:nth-child(n+3)]:hidden" : ""}`}>
+      {/* The two questions opened from the editor show alone (the rest of this screen is under them only after an answer or Skip). */}
+      {fromEdit ? (
+        <div>
+          <Link href="/poster/website/edit" className="inline-flex items-center gap-1 text-[13px] font-semibold text-brand-ink hover:underline">← {T("Back to the editor", "Editor पर वापस")}</Link>
+          <h1 className="mt-2 text-2xl font-extrabold tracking-tight">{fromEdit === "taste" && tasteOpen ? T("Style & tone", "Style और अंदाज़") : T("Change the whole layout", "पूरा layout बदलें")}</h1>
+          <p className="mt-1 text-sm text-muted">{fromEdit === "taste" && tasteOpen
+            ? T("Tell us the look and the way of speaking you like. Nothing on your website changes here.", "बताइए कैसा रूप और बोलने का कैसा अंदाज़ पसंद है। यहाँ आपकी website पर कुछ नहीं बदलता।")
+            : T("The ready designs for your business. Your website changes only when you choose one and confirm.", "आपके business के तैयार designs। Website तभी बदलती है जब आप कोई एक चुनकर पक्का करें।")}</p>
+        </div>
+      ) : (
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight">{T("Your website is ready", "आपकी website तैयार है")}</h1>
+          <p className="mt-1 text-sm text-muted">{T("Three small steps. You can come back and change any of them later.", "तीन छोटे steps। बाद में कभी भी वापस आकर बदल सकते हैं।")}</p>
+        </div>
+      )}
 
       {(tasteOpen ?? !tasteAsked(card.site)) && <TasteCard hi={hi} cardId={savedCard?.id} initial={tasteOf(card.site)} onSaved={tasteSaved} onClose={() => setTasteOpen(false)} />}
 
