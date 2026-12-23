@@ -113,3 +113,18 @@ test("dates coming up: the next 7 days and what is late; finished records and fa
   assert.deepEqual(got.map((x) => `${x.title}:${x.en}:${x.late ? "late" : "soon"}`), ["van:service due:late", "tent:due back:late", "van:insurance ends:soon", "mela:event:soon", "licence:valid until:soon"]);
   for (const k of B.SOON_KINDS) assert.ok(B.BIZ[k], k);
 });
+
+test("a feedback form that can be counted, and leave at a glance", () => {
+  assert.deepEqual(B.askOf("How was the service? (1-5)"), { text: "How was the service?", kind: "stars", opts: ["1", "2", "3", "4", "5"] });
+  assert.deepEqual(B.askOf("Come again? [Yes / No, Maybe]").opts, ["Yes", "No", "Maybe"]);
+  assert.equal(B.askOf("Anything else?").kind, "text"); assert.equal(B.askOf("(1-5)").kind, "text"); assert.equal(B.askOf("Why [one]").kind, "text");
+  const qs = ["Service? (1-5)", "Tell us more", "Again? [Yes / No]"];
+  const ans = (s, t, y) => `${qs[0]}\n→ ${s}\n\n${qs[1]}\n→ ${t}\n\n${qs[2]}\n→ ${y}`;
+  const sum = B.surveySummary(qs, [ans("5", "good\n\nvery", "Yes"), ans("4", "ok", "Yes"), ans("9", "x", "Perhaps")]);
+  assert.deepEqual(sum.map((x) => [x.text, x.n, x.avg]), [["Service?", 2, 4.5], ["Again?", 2, 0]]);
+  assert.deepEqual(sum[1].counts, [["Yes", 2], ["No", 0]]);
+  const L = (person, day, status, data = {}) => ({ person, day, status, data });
+  const got = B.leaveSummary([L("Ravi", "2026-12-23", "approved", { until: "2026-12-25", days: 3 }), L("ravi", "2026-03-02", "approved", { type: "half" }), L("Ravi", "2026-05-01", "approved", { type: "unpaid", days: 4 }), L("Ravi", "2025-12-30", "approved", { days: 2 }), L("Sita", "2026-12-24", "pending", {}), L("Sita", "2026-12-20", "approved", {})],
+    [{ person: "Ravi", status: "working", data: { leaves: 12 } }, { person: "Sita", status: "working", data: {} }, { person: "Old", status: "left", data: { leaves: 12 } }], "2026-12-24");
+  assert.deepEqual(got, { off: ["Ravi"], rows: [{ name: "Ravi", allowed: 12, used: 3.5, left: 8.5 }] });
+});

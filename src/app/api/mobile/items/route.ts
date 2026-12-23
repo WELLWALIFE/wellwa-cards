@@ -74,6 +74,23 @@ export async function POST(request: Request) {
     if (rows.length) { const r = await restAsService("ms_items", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify(rows) }); if (!r.ok) return NextResponse.json({ error: "Could not bring them in. Please try again." }, { status: 500 }); }
     return NextResponse.json({ added: rows.length, found: prods.length });
   }
+  // Items read from a CSV file on the phone (lib/mobile.ts `itemsFromCsv`): cleaned again here; a name or barcode already in the
+  // shop is skipped, so the same file can be sent twice.
+  if (b.action === "import_csv") {
+    const asked = (Array.isArray(b.rows) ? b.rows : []).slice(0, 500) as Record<string, unknown>[];
+    const old = list(await restAsService<{ name: string; barcode: string | null }[]>(`ms_items?owner_id=eq.${o}&select=name,barcode&limit=5000`));
+    const have = new Set(old.map((x) => x.name.trim().toLowerCase())); const codes = new Set(old.map((x) => (x.barcode ?? "").trim()).filter(Boolean));
+    const rows: Record<string, unknown>[] = [];
+    for (const r of asked) {
+      const f = cleanItemFields({ ...(r && typeof r === "object" ? r : {}), kind: "accessory", serial: false });
+      if (!f.name || have.has(f.name.toLowerCase())) continue;
+      have.add(f.name.toLowerCase());
+      if (f.barcode && codes.has(f.barcode)) f.barcode = ""; else if (f.barcode) codes.add(f.barcode);
+      rows.push({ ...f, owner_id: o, qty: Math.max(0, Math.min(1_000_000, Math.round(Number(r?.qty) || 0))) });
+    }
+    if (rows.length) { const r = await restAsService("ms_items", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify(rows) }); if (!r.ok) return NextResponse.json({ error: "Could not bring them in. Please check the file and try again." }, { status: 500 }); }
+    return NextResponse.json({ added: rows.length, found: asked.length });
+  }
   const setCount = async (it: ItemRow, qty: number, branches: Record<string, Record<string, number>>) => {
     const delta = qty - qtyAt(it, place, branches);
     if (delta) await qtyAdd(o, it.id, delta, undefined, place);

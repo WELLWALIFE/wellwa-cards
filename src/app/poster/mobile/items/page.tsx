@@ -11,7 +11,7 @@ import { useT } from "@/lib/poster-i18n";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { FieldTip } from "@/components/field-tip";
 import { inr, paiseOf } from "@/lib/jewellery";
-import { CATEGORIES, ITEM_KINDS, itemMatches, itemTitle, storeName, type ItemKind, type ItemRow, type MsSetup, type UnitRow } from "@/lib/mobile";
+import { CATEGORIES, ITEM_KINDS, itemMatches, itemsFromCsv, itemTitle, storeName, type ItemKind, type ItemRow, type MsSetup, type UnitRow } from "@/lib/mobile";
 import type { MsAccess } from "@/lib/mobile-types";
 import { MsHelp } from "@/components/mobile/page-help";
 
@@ -138,6 +138,10 @@ export default function ItemsPage() {
   return (
     <div className="space-y-3">
       <Link href={`/poster/mobile${asQ}`} className="inline-flex items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {shopLabel(g, hi)}</Link>
+      {can("stock") && <label className="block w-full cursor-pointer rounded-xl border border-border bg-surface px-3 py-2 text-[13px] font-semibold">📄 {T("Bring in items from a CSV file", "CSV file से items लाएँ")}
+        <span className="mt-0.5 block text-[12px] font-normal text-muted">{T("First row = column names: Name, Price, MRP, Cost, Stock, Barcode, Brand, GST, HSN. Save your Excel sheet as CSV. Items already here are skipped.", "पहली row = column के नाम: Name, Price, MRP, Cost, Stock, Barcode, Brand, GST, HSN। अपनी Excel sheet को CSV में save करें। जो item पहले से हैं वो छोड़ दिए जाते हैं।")}</span>
+        <input type="file" accept=".csv,text/csv,text/plain" className="hidden" disabled={busy} onChange={async (e) => { const file = e.target.files?.[0]; e.target.value = ""; if (!file) return; const got = itemsFromCsv(await file.text()); if (got.error) { setNote(got.error); return; } const r = await post({ action: "import_csv", rows: got.items }) as { added?: number; found?: number } | null; if (r) { setNote(r.added ? T(`${r.added} of ${r.found} items brought in. Check their stock and GST.`, `${r.found} में से ${r.added} item आ गए। इनका stock और GST जाँच लें।`) : T("Every item of this file is already here.", "इस file का हर item पहले से यहाँ है।")); if (r.added) void load(); } }} />
+      </label>}
       {can("stock") && <button type="button" disabled={busy} onClick={async () => { const r = await post({ action: "import_products" }) as { added?: number; found?: number } | null; if (r) { setNote(r.added ? T(`${r.added} products of your website are items now. Set their stock and GST.`, `आपकी website के ${r.added} products अब items हैं। इनका stock और GST भर दें।`) : r.found ? T("Every product of your website is already here.", "आपकी website का हर product पहले से यहाँ है।") : T("No products on your website yet.", "आपकी website पर अभी कोई product नहीं है।")); if (r.added) void load(); } }} className="w-full rounded-xl border border-brand/40 bg-brand-soft px-3 py-2 text-left text-[13px] font-semibold text-brand-ink disabled:opacity-50">🛍️ {T("Bring in my website's products — no typing twice", "मेरी website के products यहाँ लाएँ — दोबारा लिखना नहीं")}</button>}
       <div className="flex items-center justify-between gap-2"><h1 className="text-lg font-bold">{T("Items & stock", "Items और स्टॉक")}</h1>
         {can("stock") && <button type="button" onClick={() => { setNote(""); setF({ ...BLANK }); }} className="inline-flex items-center gap-1 rounded-xl grad-brand px-3 py-2 text-sm font-semibold text-white"><Plus className="h-4 w-4" /> {T("Add item", "item जोड़ें")}</button>}</div>

@@ -13,7 +13,7 @@ import { inr, paiseOf } from "@/lib/jewellery";
 import { RECUR_EVERY, type RecurPlan } from "@/lib/recurring";
 
 type Ans = { plans: RecurPlan[]; gstOn: boolean; today: string; error?: string };
-const EMPTY = { id: "", name: "", phone: "", what: "", amount: "", gstBp: 1800, day: 1, every: 1 };
+const EMPTY = { id: "", name: "", phone: "", what: "", amount: "", gstBp: 1800, day: 1, every: 1, until: "" };
 const nice = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 
 export default function RecurringPage() {
@@ -82,10 +82,11 @@ export default function RecurringPage() {
             <label className={lab}>{T("Amount ₹", "रक़म ₹")}{d.gstOn && <span className="font-normal"> ({T("GST included", "GST शामिल")})</span>}<input className={inp} inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></label>
             <label className={lab}>{T("How often", "कितने समय में")}<select className={inp} value={f.every} onChange={(e) => setF({ ...f, every: Number(e.target.value) })}>{RECUR_EVERY.map((x) => <option key={x.v} value={x.v}>{hi ? x.hi : x.en}</option>)}</select></label>
             <label className={lab}>{T("On which date of the month", "महीने की कौन सी तारीख़")}<select className={inp} value={f.day} onChange={(e) => setF({ ...f, day: Number(e.target.value) })}>{Array.from({ length: 28 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}</select></label>
+            <label className={lab}>{T("Last day", "आख़िरी दिन")} <span className="font-normal">({T("empty = goes on", "खाली = चलता रहेगा")})</span><input type="date" className={inp} value={f.until} onChange={(e) => setF({ ...f, until: e.target.value })} /></label>
             {d.gstOn && <label className={lab}>GST %<select className={inp} value={f.gstBp} onChange={(e) => setF({ ...f, gstBp: Number(e.target.value) })}>{[0, 500, 1200, 1800, 2800].map((x) => <option key={x} value={x}>{x / 100}%</option>)}</select></label>}
           </div>
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={!ok || !!busy} onClick={() => void save({ id: f.id || undefined, name: f.name, phone: f.phone, what: f.what, paise: paiseOf(f.amount), gstBp: d.gstOn ? f.gstBp : 0, day: f.day, every: f.every }, "form")} className="inline-flex items-center gap-2 rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{busy === "form" && <LoaderCircle className="h-4 w-4 animate-spin" />}{T("Save", "Save करें")}</button>
+            <button type="button" disabled={!ok || !!busy} onClick={() => void save({ id: f.id || undefined, name: f.name, phone: f.phone, what: f.what, paise: paiseOf(f.amount), gstBp: d.gstOn ? f.gstBp : 0, day: f.day, every: f.every, until: f.until || undefined }, "form")} className="inline-flex items-center gap-2 rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{busy === "form" && <LoaderCircle className="h-4 w-4 animate-spin" />}{T("Save", "Save करें")}</button>
             <button type="button" onClick={() => setF(null)} className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold">{T("Cancel", "रहने दें")}</button>
           </div>
         </section>
@@ -98,13 +99,13 @@ export default function RecurringPage() {
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <p className="truncate text-sm font-bold">{p.name} <span className="font-normal text-muted">· {p.phone}</span></p>
-              <p className="text-sm">{p.what} — <b>{inr(p.paise)}</b> · {(() => { const e = RECUR_EVERY.find((x) => x.v === p.every); return e ? (hi ? e.hi : e.en) : ""; })()}</p>
+              <p className="text-sm">{p.what} — <b>{inr(p.paise)}</b> · {(() => { const e = RECUR_EVERY.find((x) => x.v === p.every); return e ? (hi ? e.hi : e.en) : ""; })()}{p.until ? ` · ${T("until", "कब तक")} ${p.until}` : ""}</p>
               <p className="mt-0.5 text-[12px] text-muted">{p.on ? `${T("Next bill", "अगला बिल")}: ${nice(p.next)}` : T("Paused — no bills are made", "रुका हुआ — बिल नहीं बन रहे")}{p.lastCode ? ` · ${T("last", "पिछला")}: ${p.lastCode}` : ""}</p>
             </div>
             {busy === p.id && <LoaderCircle className="h-4 w-4 shrink-0 animate-spin text-muted" />}
           </div>
           <div className="mt-2 flex flex-wrap gap-2 text-xs font-semibold">
-            <button type="button" disabled={!!busy} onClick={() => { setF({ id: p.id, name: p.name, phone: p.phone, what: p.what, amount: String(p.paise / 100), gstBp: p.gstBp, day: p.day, every: p.every }); setNote(null); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="rounded-full border border-border px-3 py-1.5">{T("Change", "बदलें")}</button>
+            <button type="button" disabled={!!busy} onClick={() => { setF({ id: p.id, name: p.name, phone: p.phone, what: p.what, amount: String(p.paise / 100), gstBp: p.gstBp, day: p.day, every: p.every, until: p.until ?? "" }); setNote(null); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="rounded-full border border-border px-3 py-1.5">{T("Change", "बदलें")}</button>
             <button type="button" disabled={!!busy} onClick={() => void save({ ...p, on: !p.on }, p.id)} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5">{p.on ? <><Pause className="h-3.5 w-3.5" /> {T("Pause", "रोकें")}</> : <><Play className="h-3.5 w-3.5" /> {T("Start again", "फिर चालू")}</>}</button>
             <button type="button" disabled={!!busy} onClick={() => void remove(p)} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5 text-danger"><Trash2 className="h-3.5 w-3.5" /> {T("Remove", "हटाएँ")}</button>
           </div>

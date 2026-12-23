@@ -32,3 +32,11 @@ test("due today: only plans that are on and whose day has come; a missed day sti
 test("the list drops plans with no id and a repeated id", () => {
   assert.equal(R.cleanPlans([P(), P(), P({ id: "" })], "2026-12-23").length, 1);
 });
+
+test("a repeat bill with a last day: no bill is made after it", () => {
+  const p = R.cleanPlan(P({ until: "2027-01-31" }), "2026-12-24");
+  assert.equal(p.until, "2027-01-31"); assert.equal(R.cleanPlan(P({ until: "soon" }), "2026-12-24").until, "");
+  assert.equal(R.duePlans([{ ...p, next: "2027-01-05" }], "2027-01-05").length, 1);
+  assert.equal(R.duePlans([{ ...p, next: "2027-02-05" }], "2027-02-05").length, 0);
+  assert.equal(R.duePlans([{ ...p, until: "", next: "2027-02-05" }], "2027-02-05").length, 1);
+});

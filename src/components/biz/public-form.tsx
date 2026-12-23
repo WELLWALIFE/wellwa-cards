@@ -2,6 +2,7 @@
 // The customer's side of a "More tools" form (/f/<username>/<kind>[/<id>]): the boxes marked public for that tool, one button.
 import { useState } from "react";
 import type { BizField } from "@/lib/biz";
+import { askOf } from "@/lib/biz";
 
 export function BizPublicForm({ username, kind, id, by, fields, questions, button, hi }: { username: string; kind: string; id?: string; /** a referral: the record of the person whose link this is */ by?: string; fields: BizField[]; questions?: string[]; button: string; hi: boolean }) {
   const [mine, setMine] = useState("");
@@ -36,7 +37,13 @@ export function BizPublicForm({ username, kind, id, by, fields, questions, butto
   if (done) return <p className="rounded-xl bg-green-50 px-4 py-6 text-center text-base font-bold text-green-800">✅ {T("Received. Thank you! We will contact you soon.", "मिल गया। धन्यवाद! हम जल्दी संपर्क करेंगे।")}</p>;
   return (
     <form onSubmit={send} className="space-y-3">
-      {questions?.map((q, i) => <label key={i} className="block text-sm font-semibold text-neutral-700">{q}<textarea rows={2} required className={inp} value={ans[i] ?? ""} onChange={(e) => { const n = [...ans]; n[i] = e.target.value; setAns(n); }} /></label>)}
+      {questions?.map((q, i) => { const a = askOf(q); const put = (val: string) => { const n = [...ans]; n[i] = val; setAns(n); };
+        return a.kind === "text"
+          ? <label key={i} className="block text-sm font-semibold text-neutral-700">{q}<textarea rows={2} required className={inp} value={ans[i] ?? ""} onChange={(e) => put(e.target.value)} /></label>
+          : <div key={i} className="text-sm font-semibold text-neutral-700"><p>{a.text}</p>
+              <div className="mt-1 flex flex-wrap gap-2">{a.opts.map((o) => <button key={o} type="button" aria-pressed={ans[i] === o} aria-label={a.kind === "stars" ? `${o} / 5` : o} onClick={() => put(o)} className={a.kind === "stars" ? `text-3xl leading-none ${Number(ans[i] ?? 0) >= Number(o) ? "text-amber-400" : "text-neutral-300"}` : `rounded-full border px-4 py-2 text-base ${ans[i] === o ? "border-black bg-black text-white" : "border-neutral-300 bg-white text-black"}`}>{a.kind === "stars" ? "★" : o}</button>)}</div>
+              <input tabIndex={-1} aria-hidden required value={ans[i] ?? ""} onChange={() => {}} className="h-0 w-full opacity-0" />
+            </div>; })}
       {fields.filter((f) => !(questions && f.key === "answers")).map((f) => (
         <label key={f.key} className="block text-sm font-semibold text-neutral-700">{hi ? f.hi : f.en}{!f.req && <span className="font-normal text-neutral-400"> ({T("optional", "ज़रूरी नहीं")})</span>}
           {f.type === "long"

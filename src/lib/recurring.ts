@@ -9,6 +9,8 @@ export type RecurPlan = {
   day: number; every: RecurEvery;
   /** the day its next bill is made */
   next: string; on: boolean; lastCode: string; lastAt: string;
+  /** no bill is made after this day ("" = it goes on until switched off) */
+  until: string;
 };
 export const RECUR_MAX = 300;
 export const RECUR_EVERY: { v: RecurEvery; en: string; hi: string }[] = [
@@ -45,7 +47,7 @@ export function cleanPlan(v: unknown, today: string): RecurPlan | null {
   const every = ([1, 3, 6, 12] as const).find((e) => e === Number(x.every)) ?? 1;
   const id = /^[a-z0-9]{6,20}$/.test(String(x.id ?? "")) ? String(x.id) : "";
   return { id, name, phone, what, paise, gstBp: int(x.gstBp, 0, 2800, 0), hsn: txt(x.hsn, 8), day, every,
-    next: isDay(x.next) ? x.next : firstDue(today, day), on: x.on !== false, lastCode: txt(x.lastCode, 40), lastAt: isDay(x.lastAt) ? x.lastAt : "" };
+    next: isDay(x.next) ? x.next : firstDue(today, day), on: x.on !== false, lastCode: txt(x.lastCode, 40), lastAt: isDay(x.lastAt) ? x.lastAt : "", until: isDay(x.until) ? x.until : "" };
 }
 export function cleanPlans(v: unknown, today: string): RecurPlan[] {
   const out: RecurPlan[] = [];
@@ -53,4 +55,4 @@ export function cleanPlans(v: unknown, today: string): RecurPlan[] {
   return out;
 }
 /** The plans whose bill is to be made today (or was missed: the server was down, the plan was switched on late). */
-export const duePlans = (plans: RecurPlan[], today: string) => plans.filter((p) => p.on && p.next <= today);
+export const duePlans = (plans: RecurPlan[], today: string) => plans.filter((p) => p.on && p.next <= today && (!p.until || p.next <= p.until));

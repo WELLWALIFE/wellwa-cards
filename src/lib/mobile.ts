@@ -88,6 +88,39 @@ export type MsCombo = { id: string; name: string; items: string[]; off: number }
 export type MsStore = { id: string; name: string; address: string; phone: string };
 /** A staff login's rights, its branch, its commission (basis points of its sale, and of the repair charge on jobs it repaired) and its monthly sale target (paise). */
 export type MsStaff = { title: string; rights: MsRight[]; store: string; commissionBp: number; repairBp: number; target: number };
+/** Items read from a CSV file (owner, 24 Dec 2026 — the Odoo comparison: a shop with 300 items had to type each). The first row
+ *  names the columns, in any order: Name (or Item), Price, MRP, Cost, Stock (or Qty), Barcode, Brand, GST, HSN, Low stock. A row
+ *  with no name is skipped; a name twice in the file is taken once; at most 500 rows. Money in rupees in the file, paise here. */
+export type CsvItem = { name: string; brand: string; price_paise: number; mrp_paise: number; cost_paise: number; barcode: string; qty: number; gst_bp?: number; hsn: string; low_qty: number };
+export function itemsFromCsv(text: string): { items: CsvItem[]; error: string } {
+  const rows: string[][] = []; let row: string[] = [], cell = "", q = false;
+  const src = text.replace(/^\ufeff/, "");
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (q) { if (c === '"') { if (src[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+    else if (c === '"') q = true;
+    else if (c === "," || c === ";" || c === "\t") { row.push(cell); cell = ""; }
+    else if (c === "\n" || c === "\r") { if (c === "\r" && src[i + 1] === "\n") i++; row.push(cell); cell = ""; if (row.some((x) => x.trim())) rows.push(row); row = []; }
+    else cell += c;
+  }
+  row.push(cell); if (row.some((x) => x.trim())) rows.push(row);
+  if (rows.length < 2) return { items: [], error: "The file needs a first row of column names and at least one item." };
+  const head = rows[0].map((h) => h.trim().toLowerCase());
+  const col = (...names: string[]) => head.findIndex((h) => names.some((n) => h === n || h.startsWith(n)));
+  const at = { name: col("name", "item", "product"), price: col("price", "selling", "rate"), mrp: col("mrp"), cost: col("cost", "purchase"), qty: col("stock", "qty", "quantity"), barcode: col("barcode", "code"), brand: col("brand"), gst: col("gst"), hsn: col("hsn"), low: col("low") };
+  if (at.name < 0) return { items: [], error: 'The first row must have a column called "Name".' };
+  const paise = (v: string | undefined) => { const n = Math.round(Number(String(v ?? "").replace(/[^0-9.]/g, "")) * 100); return Number.isFinite(n) && n > 0 && n < 1e11 ? n : 0; };
+  const whole = (v: string | undefined, max: number) => { const n = Math.round(Number(String(v ?? "").replace(/[^0-9.]/g, ""))); return Number.isFinite(n) && n > 0 ? Math.min(max, n) : 0; };
+  const seen = new Set<string>(); const items: CsvItem[] = [];
+  for (const r of rows.slice(1)) {
+    const name = (r[at.name] ?? "").replace(/\s+/g, " ").trim().slice(0, 100); if (!name || seen.has(name.toLowerCase())) continue;
+    seen.add(name.toLowerCase());
+    const gst = at.gst >= 0 && String(r[at.gst] ?? "").trim() !== "" ? Math.min(2800, Math.round(Number(String(r[at.gst]).replace(/[^0-9.]/g, "")) * 100) || 0) : undefined;
+    items.push({ name, brand: (r[at.brand] ?? "").trim().slice(0, 40), price_paise: paise(r[at.price]), mrp_paise: paise(r[at.mrp]), cost_paise: paise(r[at.cost]), barcode: (r[at.barcode] ?? "").trim().slice(0, 40), qty: whole(r[at.qty], 1_000_000), ...(gst !== undefined ? { gst_bp: gst } : {}), hsn: (r[at.hsn] ?? "").replace(/\D/g, "").slice(0, 8), low_qty: whole(r[at.low], 100000) });
+    if (items.length >= 500) break;
+  }
+  return items.length ? { items, error: "" } : { items: [], error: "No item with a name was found in the file." };
+}
 /** Low-stock items as lines of an order to a supplier (owner, 24 Dec 2026 — the Odoo comparison). The number suggested fills the
  *  shelf to twice the item's "low stock at" mark; with no mark set, 1 — the owner changes it before sending. */
 export function lowToOrder<T extends { id: string; active: boolean; kind: string; low_qty: number; stock: number }>(items: T[]): { item: T; qty: number }[] {

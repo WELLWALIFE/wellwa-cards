@@ -7,7 +7,7 @@ import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, ChevronDown, Link2, LoaderCircle, MessageCircle, Pencil, Plus, Printer, ReceiptText, Search, Trash2 } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
-import { BIZ, copyWeek, formOf, listCsv, listTotals, salaryNet, slipsToMake, timesheetWorth, waWords, type BizApp, type BizField, type BizRecord } from "@/lib/biz";
+import { BIZ, copyWeek, formOf, leaveSummary, questionsOf, surveySummary, listCsv, listTotals, salaryNet, slipsToMake, timesheetWorth, waWords, type BizApp, type BizField, type BizRecord } from "@/lib/biz";
 
 type Ans = { records: BizRecord[]; counts: Record<string, number>; username: string; ready?: boolean; error?: string; code?: string };
 const inr = (p: number) => `₹${Math.round(p / 100).toLocaleString("en-IN")}`;
@@ -70,6 +70,9 @@ export default function BizKind() {
   const [q, setQ] = useState("");
   const [only, setOnly] = useState("");
   const [mon, setMon] = useState("");
+  // Leave: the staff list, for each person's paid leave a year.
+  const [team, setTeam] = useState<BizRecord[]>([]);
+  useEffect(() => { if (kind !== "leave") return; void api<{ records?: BizRecord[] }>("/api/biz?kind=staff").then((r) => { if (r.ok) setTeam(r.data.records ?? []); }).catch(() => {}); }, [kind]);
   const [today] = useState(() => new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10));
   const [open, setOpen] = useState<string | null>(null);
   const [kids, setKids] = useState<Record<string, BizRecord[]>>({});
@@ -170,6 +173,12 @@ export default function BizKind() {
 
       {!edit && <button type="button" onClick={() => { setEdit({ id: "", start: formOf(app, null) }); setNote(null); }} className="inline-flex items-center gap-1.5 rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white print:hidden"><Plus className="h-4 w-4" /> {T(`Add ${app.oneEn}`, `${app.oneHi} जोड़ें`)}</button>}
       {edit && <Form key={edit.id || "new"} app={app} start={edit.start} hi={hi} busy={busy === "form"} onSave={(v) => void save(v)} onCancel={() => setEdit(null)} />}
+      {kind === "leave" && d.records.length > 0 && (() => { const L = leaveSummary(d.records, team, today); return (L.off.length > 0 || L.rows.length > 0) && (
+        <div className="space-y-1.5 rounded-xl border border-border bg-surface px-3 py-2 text-[13px] print:hidden">
+          <p><b>{T("Off today", "आज छुट्टी पर")}:</b> {L.off.length ? L.off.join(", ") : T("nobody", "कोई नहीं")}</p>
+          {L.rows.length > 0 && <p className="text-muted">{T("Paid leave left this year", "इस साल बची तनख़्वाह वाली छुट्टी")}: {L.rows.map((x) => <span key={x.name} className={`mr-2 inline-block font-semibold ${x.left < 0 ? "text-red-700" : "text-ink"}`}>{x.name} {x.left}/{x.allowed}</span>)}</p>}
+        </div>
+      ); })()}
       {!edit && kind === "salary" && <button type="button" disabled={busy === "many"} onClick={() => void monthSlips()} className="inline-flex items-center gap-1.5 rounded-xl border border-brand/40 bg-brand-soft px-3 py-2 text-sm font-semibold text-brand-ink disabled:opacity-50 print:hidden">💵 {T("Make this month's slips for all staff", "इस महीने की slip सारे staff के लिए बनाएँ")}</button>}
       {!edit && kind === "shift" && d.records.length > 0 && <button type="button" disabled={busy === "many"} onClick={() => void addMany("shift", copyWeek(d.records, today), (n) => T(`✅ ${n} duties copied from last week.`, `✅ पिछले हफ़्ते की ${n} duty copy हो गईं।`))} className="inline-flex items-center gap-1.5 rounded-xl border border-brand/40 bg-brand-soft px-3 py-2 text-sm font-semibold text-brand-ink disabled:opacity-50 print:hidden">🗓️ {T("Copy last week's duties to this week", "पिछले हफ़्ते की duty इस हफ़्ते में copy करें")}</button>}
       {note && <p className={`text-sm font-semibold print:hidden ${note.ok ? "text-good" : "text-danger"}`}>{note.t}</p>}
@@ -216,6 +225,9 @@ export default function BizKind() {
             {kind === "salary" && <button type="button" onClick={() => { setSlip(r); setTimeout(() => window.print(), 150); }} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5"><Printer className="h-3.5 w-3.5" /> {T("Print slip", "Slip छापें")}</button>}
             <button type="button" disabled={busy === r.id} onClick={() => void remove(r)} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5 text-danger"><Trash2 className="h-3.5 w-3.5" /> {T("Remove", "हटाएँ")}</button>
           </div>
+          {kind === "survey" && open === r.id && (kids[r.id]?.length ?? 0) > 0 && surveySummary(questionsOf(r), kids[r.id].map((k) => String(k.data?.answers ?? ""))).map((x) => (
+            <p key={x.text} className="rounded-lg bg-bg px-3 py-1.5 text-[13px]"><b>{x.text}</b> — {x.kind === "stars" ? <span className="font-bold text-amber-600">★ {x.avg} <span className="font-normal text-muted">({x.n})</span></span> : x.counts.map((c) => <span key={c[0]} className="mr-2">{c[0]}: <b>{c[1]}</b></span>)}</p>
+          ))}
           {child && open === r.id && (
             <div className="mt-2 space-y-1.5 border-t border-border pt-2">
               {!kids[r.id] ? <LoaderCircle className="h-4 w-4 animate-spin text-muted" /> : !kids[r.id].length ? <p className="text-[12px] text-muted">{T("Nobody yet. Share the link.", "अभी कोई नहीं। लिंक भेजें।")}</p> : kids[r.id].map((k) => (

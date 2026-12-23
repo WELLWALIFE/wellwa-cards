@@ -69,7 +69,7 @@ export const BIZ_APPS: BizApp[] = [
     noteHi: "ग्राहकों से कुछ सवाल पूछें — service कैसी लगी, आगे क्या चाहिए। हर line में एक सवाल लिखें, लिंक भेजें, जवाब यहीं पढ़ें।",
     pubEn: "Send", pubHi: "भेजें", statuses: [["open", "Open", "चालू"], ["closed", "Closed", "बंद"]],
     fields: [F("title", "Form name", "Form का नाम", "text", { col: "title", req: true, ph: "How was our service?" }),
-      F("questions", "Questions (one on each line)", "सवाल (हर line में एक)", "long", { req: true })] },
+      F("questions", "Questions (one on each line). End a line with (1-5) for stars, or [Yes / No] for choices", "सवाल (हर line में एक)। Line के अंत में (1-5) लिखें तो सितारे, [हाँ / नहीं] लिखें तो विकल्प", "long", { req: true })] },
   { kind: "survey_ans", emoji: "📝", group: "customers", hidden: true, en: "Answers", hi: "जवाब", oneEn: "answer", oneHi: "जवाब",
     noteEn: "", noteHi: "", statuses: [["new", "New", "नया"], ["seen", "Seen", "देख लिया"]],
     fields: [NAME({ pub: true, req: false }), PHONE({ pub: true }), F("answers", "Answers", "जवाब", "long", { pub: true, req: true })] },
@@ -242,6 +242,47 @@ export function formOf(app: BizApp, r: Pick<BizRecord, "title" | "person" | "pho
 export function salaryNet(data: Record<string, string | number>): number {
   const n = (k: string) => Number(data?.[k]) || 0;
   return Math.max(0, n("basic") + n("allow") + n("overtime") - n("cut") - n("advance") - n("pf"));
+}
+/** One question of a feedback form (owner, 24 Dec 2026 — the Odoo comparison: every answer was free text, so nothing could be
+ *  counted). A line ending "(1-5)" is answered with stars; a line ending "[Yes / No / Maybe]" with one tap on a choice. */
+export type Ask = { text: string; kind: "text" | "stars" | "pick"; opts: string[] };
+export function askOf(q: string): Ask {
+  const stars = /^(.*?)\s*\(\s*1\s*[-–]\s*5\s*\)\s*$/.exec(q);
+  if (stars && stars[1].trim()) return { text: stars[1].trim(), kind: "stars", opts: ["1", "2", "3", "4", "5"] };
+  const pick = /^(.*?)\s*\[([^\]]+)\]\s*$/.exec(q);
+  const opts = pick ? pick[2].split(/[\/,]/).map((o) => o.trim()).filter(Boolean).slice(0, 8) : [];
+  if (pick && pick[1].trim() && opts.length >= 2) return { text: pick[1].trim(), kind: "pick", opts };
+  return { text: q, kind: "text", opts: [] };
+}
+/** What the answers add up to, for the questions that can be counted: the average of the stars, and how many chose each choice. */
+export function surveySummary(questions: string[], answers: string[]): { text: string; kind: "stars" | "pick"; n: number; avg: number; counts: [string, number][] }[] {
+  const out: { text: string; kind: "stars" | "pick"; n: number; avg: number; counts: [string, number][] }[] = [];
+  for (const q of questions) {
+    const a = askOf(q); if (a.kind === "text") continue;
+    const tally = new Map<string, number>(a.opts.map((o) => [o, 0]));
+    for (const all of answers) {
+      const at = all.indexOf(`${q}\n→ `); if (at < 0) continue;
+      const rest = all.slice(at + q.length + 3); const end = rest.indexOf("\n\n"); const v = (end < 0 ? rest : rest.slice(0, end)).trim();
+      if (tally.has(v)) tally.set(v, (tally.get(v) ?? 0) + 1);
+    }
+    const counts = [...tally.entries()]; const n = counts.reduce((s, c) => s + c[1], 0);
+    out.push({ text: a.text, kind: a.kind, n, avg: a.kind === "stars" && n ? Math.round((counts.reduce((s, c) => s + Number(c[0]) * c[1], 0) / n) * 10) / 10 : 0, counts });
+  }
+  return out;
+}
+/** Leave at a glance: who is off today, and for each person with "Paid leave a year" in Staff records, the approved days taken
+ *  this year and what is left. Leave without pay is not counted; a half day with no number of days counts as half. */
+export function leaveSummary(leaves: Pick<BizRecord, "person" | "day" | "status" | "data">[], staff: Pick<BizRecord, "person" | "status" | "data">[], today: string): { off: string[]; rows: { name: string; allowed: number; used: number; left: number }[] } {
+  const ok = leaves.filter((l) => l.status === "approved" && l.day && l.person.trim());
+  const off = [...new Set(ok.filter((l) => l.day! <= today && today <= (String(l.data?.until ?? "") || l.day!)).map((l) => l.person.trim()))];
+  const used = new Map<string, number>();
+  for (const l of ok) {
+    if (!l.day!.startsWith(today.slice(0, 4)) || l.data?.type === "unpaid") continue;
+    const n = Number(l.data?.days) > 0 ? Number(l.data?.days) : l.data?.type === "half" ? 0.5 : 1;
+    used.set(l.person.trim().toLowerCase(), (used.get(l.person.trim().toLowerCase()) ?? 0) + n);
+  }
+  const rows = staff.filter((p) => p.status === "working" && Number(p.data?.leaves) > 0 && p.person.trim()).map((p) => { const allowed = Number(p.data?.leaves), u = used.get(p.person.trim().toLowerCase()) ?? 0; return { name: p.person.trim(), allowed, used: u, left: allowed - u }; });
+  return { off, rows };
 }
 /** Dates the owner must not miss (owner, 24 Dec 2026 — the Odoo comparison had no reminder for any date): what falls due in the
  *  next `days` days, and what is already up to 30 days late. A record that is finished (returned, done, sold…) is left out. */

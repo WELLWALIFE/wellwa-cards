@@ -28,6 +28,8 @@ export default function ExpensesPage() {
   const asQ = ws.q ? `?${ws.q}` : "";
   const amp = ws.q ? `?${ws.q}&` : "?";
   const [month, setMonth] = useState("");
+  // Last month's expenses, to add the ones that come every month (rent, salary, internet) again in one tap each.
+  const [prev, setPrev] = useState<ExpenseRow[] | null>(null);
   const [d, setD] = useState<Ans | null>(null);
   const [close, setClose] = useState<DayClose | null>(null);
   const [err, setErr] = useState("");
@@ -77,6 +79,15 @@ export default function ExpensesPage() {
       <Link href={`/poster/mobile${asQ}`} className="inline-flex items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {shopLabel(g, hi)}</Link>
       <h1 className="text-lg font-bold">{T("Expenses & cash book", "ख़र्चे और रोकड़")}</h1>
       {d.expenses.length > 0 && <button type="button" onClick={() => { const u = URL.createObjectURL(new Blob(["\ufeff", toCsv(expensesCsvRows(d.expenses))], { type: "text/csv;charset=utf-8" })); const el = document.createElement("a"); el.href = u; el.download = `expenses-${d.month}.csv`; el.click(); setTimeout(() => URL.revokeObjectURL(u), 2000); }} className="rounded-full border border-border px-3 py-1 text-[13px] font-semibold">{T("Download this month (CSV)", "ये महीना download करें (CSV)")}</button>}
+      {!prev && <button type="button" onClick={() => void api<Ans>(`/api/mobile/expenses${amp}month=${shift(d.today.slice(0, 7), -1)}`, { fresh: true }).then((r) => setPrev(r.ok ? r.data.expenses : [])).catch(() => setPrev([]))} className="ml-2 rounded-full border border-border px-3 py-1 text-[13px] font-semibold">🔁 {T("Repeat from last month", "पिछले महीने से दोहराएँ")}</button>}
+      {prev && (
+        <div className="space-y-1 rounded-xl border border-border bg-surface p-3 text-[13px]">
+          <p className="font-semibold">{prev.length ? T("Last month's expenses — tap to add the same today:", "पिछले महीने के ख़र्चे — वही आज जोड़ने के लिए दबाएँ:") : T("No expenses were written last month.", "पिछले महीने कोई ख़र्चा नहीं लिखा था।")}</p>
+          {prev.map((e) => <p key={e.id} className="flex items-center justify-between gap-2"><span className="min-w-0 truncate">{expenseCat(e.category, hi)}{e.note ? ` · ${e.note}` : ""} — <b>₹{(e.amount_paise / 100).toLocaleString("en-IN")}</b></span>
+            <button type="button" onClick={() => void api<{ error?: string }>("/api/mobile/expenses", { method: "POST", json: { as: ws.as || undefined, category: e.category, amount_paise: e.amount_paise, mode: e.mode, note: e.note, store: e.store || undefined } }).then((r) => { if (r.ok) { setPrev((p) => (p ?? []).filter((x) => x.id !== e.id)); void load(d.today.slice(0, 7)); } else setNote({ ok: false, t: r.data?.error || T("Could not save.", "Save नहीं हुआ।") }); }).catch(() => {})} className="shrink-0 rounded-full border border-brand/40 bg-brand-soft px-3 py-1 font-semibold text-brand-ink">{T("Add", "जोड़ें")}</button></p>)}
+          <button type="button" onClick={() => setPrev(null)} className="text-[12px] font-semibold text-muted">{T("Close", "बंद करें")}</button>
+        </div>
+      )}
       <MsHelp k="expenses" />
 
       {close && can("reports") && (

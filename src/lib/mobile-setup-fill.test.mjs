@@ -50,3 +50,9 @@ test("stock: low items become an order, and what did not sell is listed", () => 
   assert.deepEqual(M.lowToOrder(items).map((x) => `${x.item.id}:${x.qty}`), ["a:8", "c:1", "f:8"]);
   assert.deepEqual(M.slowStock([it("a", 2, 0), it("b", 50, 0), it("c", 0, 0), it("g", 5, 0)], (i) => `${i.name} X`, ["B x", "g"]).map((i) => i.id), ["a"]);
 });
+test("items from a CSV file: columns in any order, quotes, repeats and empty rows", () => {
+  const got = M.itemsFromCsv('\ufeffBarcode,Item name,Selling price,Stock,GST %\r\n8901,"Cover, blue ""soft""",₹1,250.50,12,18\n,Charger,299,,\n\n,charger,1,1,\n,,5,5,\n');
+  assert.equal(got.error, "");
+  assert.deepEqual(got.items.map((i) => [i.name, i.price_paise, i.qty, i.barcode, i.gst_bp]), [['Cover, blue "soft"', 100, 251, "8901", 1200], ["Charger", 29900, 0, "", undefined]]);
+  assert.ok(M.itemsFromCsv("Price\n5").error.includes("Name")); assert.ok(M.itemsFromCsv("Name").error); assert.ok(M.itemsFromCsv("Name\n \n").error);
+});
