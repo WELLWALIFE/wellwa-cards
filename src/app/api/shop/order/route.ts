@@ -1,0 +1,35 @@
+// A website's order cart (components/site-adv/cart.tsx) also tells the shop's account about the order it sends on WhatsApp (owner,
+// 23 Dec 2026: "ek super app" — until then nothing reached the server, so an order to a number that is not linked to Shubhora was
+// in nobody's list). The order becomes a row in the shop's Customers (CRM) with the tag "order" and its total, and the owner gets a
+// push. Public, like /api/leads/submit: same-origin, rate-limited, no payment, nothing about the customer beyond what they typed.
+import { notify } from "@/lib/notify";
+import { clientKey, rateLimited, sameOrigin } from "@/lib/api-security";
+import { getAdminSupabase } from "@/lib/supabase/admin";
+
+const clean = (v: unknown, max: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+
+export async function POST(request: Request) {
+  if (!sameOrigin(request)) return Response.json({ ok: false }, { status: 403 });
+  if (rateLimited(clientKey(request, "shop-order"), 6, 10 * 60_000)) return Response.json({ ok: false }, { status: 429 });
+  if (Number(request.headers.get("content-length") ?? 0) > 20_000) return Response.json({ ok: false }, { status: 413 });
+  const b = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!b || b.website) return Response.json({ ok: true });   // honeypot
+  const username = clean(b.username, 32).toLowerCase();
+  const text = String(b.text ?? "").trim().slice(0, 2000);
+  const digits = String(b.phone ?? "").replace(/\D/g, "");
+  const phone = digits.length >= 10 ? `+91${digits.slice(-10)}` : "";
+  const total = Math.max(0, Math.min(1e9, Math.round(Number(b.total) || 0)));
+  if (!username || !text) return Response.json({ ok: false }, { status: 400 });
+  const admin = getAdminSupabase();
+  if (!admin) return Response.json({ ok: false }, { status: 503 });
+  const { data: card } = await admin.from("cards").select("id,owner_id,active").eq("username", username).maybeSingle();
+  if (!card?.active) return Response.json({ ok: false }, { status: 404 });
+  const name = clean(b.name, 100) || "Website order";
+  const { error } = await admin.from("leads").insert({
+    card_id: card.id, owner_id: card.owner_id, name, phone, email: "", message: text, source: "form", src: "website-order",
+    tags: ["order"], value_paise: total * 100, address: clean(b.address, 300),
+  });
+  if (error) return Response.json({ ok: false }, { status: 500 });
+  await notify(card.owner_id, "new_lead", { title: `New order: ${name}${total ? ` · ₹${total.toLocaleString("en-IN")}` : ""}`, body: text.slice(0, 120), path: "/leads", channels: ["push"] }).catch(() => undefined);
+  return Response.json({ ok: true });
+}

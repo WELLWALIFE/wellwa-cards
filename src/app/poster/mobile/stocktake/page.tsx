@@ -2,6 +2,7 @@
 // Stock take ("milaan"): count what is really on the shelf and set the stock to it. Scan a barcode (one scan = one piece) or
 // type a count; scan phones by IMEI. The count is kept on this phone until it is finished, so the work can stop and go on.
 // Only items that were counted are changed; phones are only reported (found / not found), never changed here.
+import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -23,6 +24,7 @@ export default function StockTake() {
   const router = useRouter();
   const { lang } = useT(); const hi = lang !== "en";
   const T = (en: string, h: string) => (hi ? h : en);
+  const g = useGeneral();
   const ws = useWorkspace();
   const asQ = ws.q ? `?${ws.q}` : "";
   const [items, setItems] = useState<Item[] | null>(null);
@@ -96,7 +98,7 @@ export default function StockTake() {
       <MsHelp k="stocktake" />
       <div className="relative">
         <ScanLine className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted" />
-        <input ref={box} autoFocus className="w-full rounded-xl border border-border bg-surface py-2.5 pl-9 pr-3 text-sm" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onEnter(); } }} placeholder={T("Scan barcode / IMEI, or type the item's name", "barcode / IMEI scan करें, या item का नाम लिखें")} />
+        <input ref={box} autoFocus className="w-full rounded-xl border border-border bg-surface py-2.5 pl-9 pr-3 text-sm" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onEnter(); } }} placeholder={g ? T("Scan the barcode, or type the item's name", "barcode scan करें, या item का नाम लिखें") : T("Scan barcode / IMEI, or type the item's name", "barcode / IMEI scan करें, या item का नाम लिखें")} />
       </div>
       {q.trim() && found.length > 0 && <div className="max-h-56 space-y-1 overflow-y-auto rounded-2xl border border-border bg-surface p-1.5">{found.map((i) => <button key={i.id} type="button" onClick={() => bump(i)} className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-sm hover:bg-bg"><span className="truncate font-semibold">{itemTitle(i)}</span><span className="shrink-0 text-[11px] text-muted">+1</span></button>)}</div>}
       {last && <p className={`text-sm font-semibold ${last.ok ? "text-good" : "text-danger"}`}>{last.t}</p>}

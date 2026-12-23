@@ -1,5 +1,6 @@
 "use client";
 // Mobile shop settings: what prints on the bill, GST, paper size, the counter's discount limit, and each staff login's rights.
+import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -19,6 +20,7 @@ export default function MobileSettings() {
   const router = useRouter();
   const { lang } = useT(); const hi = lang !== "en";
   const T = (en: string, h: string) => (hi ? h : en);
+  const g = useGeneral();
   const ws = useWorkspace();
   const asQ = ws.q ? `?${ws.q}` : "";
   const [d, setD] = useState<Ans | null>(null);
@@ -61,7 +63,7 @@ export default function MobileSettings() {
   const tip = (en: string, h: string) => <FieldTip lang={lang} en={en} hi={h} />;
   return (
     <div className="space-y-3">
-      <Link href={`/poster/mobile${asQ}`} className="inline-flex items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {T("Mobile shop", "मोबाइल दुकान")}</Link>
+      <Link href={`/poster/mobile${asQ}`} className="inline-flex items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {shopLabel(g, hi)}</Link>
       <h1 className="text-lg font-bold">Settings</h1>
       <MsHelp k="settings" />
 
@@ -93,7 +95,7 @@ export default function MobileSettings() {
         </div>
       </section>
 
-      <section className={card}>
+      <section className={g ? "hidden" : card}>
         <h2 className="text-sm font-bold">🔧 {T("Repair", "रिपेयर")}</h2>
         <div className="grid gap-3 sm:grid-cols-3">
           <label className={lab}>{T("Job prefix", "Job prefix")}{tip("Letters before the job number, e.g. MJ → MJ/2026-27/1.", "job नंबर के पहले के अक्षर, जैसे MJ → MJ/2026-27/1।")}<input className={inp} value={s.jobPrefix} onChange={(e) => set({ jobPrefix: e.target.value })} /></label>
@@ -163,11 +165,11 @@ export default function MobileSettings() {
             return (
               <div key={m.id} className="rounded-xl border border-border p-2.5">
                 <p className="text-sm font-semibold">{m.name} <span className="font-normal text-muted">· {m.phone}</span></p>
-                <div className="mt-1.5 grid gap-1 sm:grid-cols-2">{MS_RIGHTS.map((r) => <label key={r.key} className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={st.rights.includes(r.key)} onChange={() => toggle(r.key)} /> {hi ? r.hi : r.en}</label>)}</div>
+                <div className="mt-1.5 grid gap-1 sm:grid-cols-2">{MS_RIGHTS.filter((r) => !g || r.key !== "repair").map((r) => <label key={r.key} className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={st.rights.includes(r.key)} onChange={() => toggle(r.key)} /> {hi ? r.hi : r.en}</label>)}</div>
                 <div className="mt-2 grid gap-2 border-t border-border pt-2 sm:grid-cols-4">
                   {s.stores.length > 0 && <label className="text-[11px] font-semibold text-muted">{T("Works at", "कहाँ काम करता है")}<select className="mt-0.5 w-full rounded-lg border border-border bg-surface px-2 py-1.5 text-sm" value={st.store} onChange={(e) => put({ store: e.target.value })}><option value="">{T("Main shop / any", "मेन दुकान / कहीं भी")}</option>{s.stores.map((b) => <option key={b.id} value={b.id}>{b.name || "…"}</option>)}</select></label>}
                   <label className="text-[11px] font-semibold text-muted">{T("Commission on sale %", "बिक्री पर commission %")}{tip("Worked out on the bills this login makes (after returns). See it in Reports → Staff.", "इस login के बनाए बिलों पर (वापसी घटाकर)। रिपोर्ट → Staff में दिखता है।")}<input className="mt-0.5 w-full rounded-lg border border-border bg-surface px-2 py-1.5 text-sm" inputMode="decimal" value={st.commissionBp ? st.commissionBp / 100 : ""} onChange={(e) => put({ commissionBp: Math.max(0, Math.min(50, Number(e.target.value) || 0)) * 100 })} placeholder="0" /></label>
-                  <label className="text-[11px] font-semibold text-muted">{T("On repair charge %", "रिपेयर charge पर %")}{tip("For a technician: on the repair charge of jobs given back where this person is the technician.", "Technician के लिए: जिन jobs में ये technician है, उनके दिए जाने पर repair charge पर।")}<input className="mt-0.5 w-full rounded-lg border border-border bg-surface px-2 py-1.5 text-sm" inputMode="decimal" value={st.repairBp ? st.repairBp / 100 : ""} onChange={(e) => put({ repairBp: Math.max(0, Math.min(100, Number(e.target.value) || 0)) * 100 })} placeholder="0" /></label>
+                  <label className={g ? "hidden" : "text-[11px] font-semibold text-muted"}>{T("On repair charge %", "रिपेयर charge पर %")}{tip("For a technician: on the repair charge of jobs given back where this person is the technician.", "Technician के लिए: जिन jobs में ये technician है, उनके दिए जाने पर repair charge पर।")}<input className="mt-0.5 w-full rounded-lg border border-border bg-surface px-2 py-1.5 text-sm" inputMode="decimal" value={st.repairBp ? st.repairBp / 100 : ""} onChange={(e) => put({ repairBp: Math.max(0, Math.min(100, Number(e.target.value) || 0)) * 100 })} placeholder="0" /></label>
                   <label className="text-[11px] font-semibold text-muted">{T("Monthly sale target ₹", "महीने का बिक्री target ₹")}<input className="mt-0.5 w-full rounded-lg border border-border bg-surface px-2 py-1.5 text-sm" inputMode="numeric" value={st.target ? st.target / 100 : ""} onChange={(e) => put({ target: paiseOf(e.target.value) })} placeholder="0" /></label>
                 </div>
               </div>

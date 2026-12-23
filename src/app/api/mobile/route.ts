@@ -17,7 +17,7 @@ export async function GET(request: Request) {
   const all = msHas(access, "reports");
   const from = new Date(`${day}T00:00:00+05:30`).toISOString();
   const mine = all ? "" : `&created_by=eq.${scope.userId}`;
-  const seeJobs = all || msHas(access, "repair");
+  const seeJobs = !access.general && (all || msHas(access, "repair"));
   const seeExp = all || msHas(access, "expense");
   const monthStart = new Date(`${today.slice(0, 7)}-01T00:00:00+05:30`).toISOString();
   const target = access.agentId ? setup.staff[access.agentId]?.target ?? 0 : 0;

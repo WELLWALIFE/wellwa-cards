@@ -4,8 +4,8 @@ import "server-only";
 // the owner gave it in Mobile → Settings (a manager with nothing set gets all, an agent can make bills).
 import { NextResponse } from "next/server";
 import { restAsService, userFromRequest } from "@/lib/poster-server";
-import { addonGate } from "@/lib/addons-server";
-import { resolveScope, type Scope } from "@/lib/crm-server";
+import { addonOn } from "@/lib/addons-server";
+import { ownerPlanExpiry, resolveScope, type Scope } from "@/lib/crm-server";
 import { shopName, shopSend } from "@/lib/jobs-server";
 import { SITE_URL } from "@/lib/site-url";
 import { finYear } from "@/lib/jewellery";
@@ -35,8 +35,16 @@ export async function saveMsSetup(ownerId: string, setup: MsSetup): Promise<bool
   return r.ok;
 }
 
+/** Who may use these screens (owner, 23 Dec 2026: "ek super app — saari services ek platform par"): a shop with the Mobile shop add-on
+ *  gets all of it ("mobile"); any other account with a running paid plan gets the same bills, udhaar, stock, purchase and expenses as
+ *  "Bills & accounts" ("general"); nobody else (null). ONE place to change who gets it. */
+export async function shopOpen(ownerId: string): Promise<"mobile" | "general" | null> {
+  if (await addonOn(ownerId, "mobile")) return "mobile";
+  return (await ownerPlanExpiry(ownerId)) ? "general" : null;
+}
+
 export const msHas = (a: MsAccess, right: MsRight) => a.owner || a.rights.includes(right);
-export const msDenied = (what: string) => NextResponse.json({ error: `You do not have the right to ${what}. Ask the owner (Mobile shop → Settings → Staff).` }, { status: 403 });
+export const msDenied = (what: string) => NextResponse.json({ error: `You do not have the right to ${what}. Ask the owner (Settings → Staff).` }, { status: 403 });
 
 export async function msCtx(request: Request, as: string | null): Promise<{ ok: true; scope: Scope; setup: MsSetup; access: MsAccess } | { ok: false; res: NextResponse }> {
   const me = await userFromRequest(request);
@@ -44,17 +52,18 @@ export async function msCtx(request: Request, as: string | null): Promise<{ ok: 
   const scope = await resolveScope(me, as);
   if (!scope) return { ok: false, res: NextResponse.json({ error: "Not allowed." }, { status: 403 }) };
   const [gate, setup, row, prof] = await Promise.all([
-    addonGate(scope.ownerId, "mobile"),
+    shopOpen(scope.ownerId),
     msSetup(scope.ownerId),
     scope.role === "owner" ? Promise.resolve(null) : restAsService<{ id: string; name: string }[]>(`crm_agents?owner_id=eq.${scope.ownerId}&agent_user_id=eq.${scope.userId}&active=is.true&select=id,name&limit=1`).then((r) => list(r)[0] ?? null),
     restAsService<{ full_name: string | null }[]>(`profiles?id=eq.${scope.userId}&select=full_name&limit=1`).then((r) => list(r)[0]?.full_name ?? ""),
   ]);
-  if (gate) return { ok: false, res: gate };
+  if (!gate) return { ok: false, res: NextResponse.json({ error: "Bills & accounts works with a running plan (Standard or Premium). See More → Plan.", code: "plan_needed" }, { status: 403 }) };
+  const general = gate === "general";
   const name = (row?.name || prof || "").trim().slice(0, 60);
-  if (scope.role === "owner") return { ok: true, scope, setup, access: { title: "Owner", rights: MS_ALL_RIGHTS, owner: true, name: name || "Owner", store: "", agentId: "" } };
+  if (scope.role === "owner") return { ok: true, scope, setup, access: { title: "Owner", rights: MS_ALL_RIGHTS, owner: true, name: name || "Owner", store: "", agentId: "", general } };
   const st = row ? setup.staff[row.id] : undefined;
   const rights: MsRight[] = st ? st.rights : scope.role === "manager" ? MS_ALL_RIGHTS : ["bill"];
-  return { ok: true, scope, setup, access: { title: st?.title || (scope.role === "manager" ? "Manager" : "Counter"), rights, owner: false, name, store: st?.store ?? "", agentId: row?.id ?? "" } };
+  return { ok: true, scope, setup, access: { title: st?.title || (scope.role === "manager" ? "Manager" : "Counter"), rights, owner: false, name, store: st?.store ?? "", agentId: row?.id ?? "", general } };
 }
 
 /** Cost and profit are for those with the "cost" right only. */

@@ -1,6 +1,7 @@
 "use client";
 // One bill or estimate: the slip itself, and what the counter does next — print, WhatsApp, take the udhaar payment, turn an
 // estimate into a bill, or cancel it with a reason (its stock comes back; a bill is never deleted).
+import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
@@ -24,6 +25,7 @@ function BillView() {
   const sp = useSearchParams();
   const { lang } = useT(); const hi = lang !== "en";
   const T = (en: string, h: string) => (hi ? h : en);
+  const g = useGeneral();
   const ws = useWorkspace();
   const made = sp.get("new");
   const [d, setD] = useState<Ans | null>(null);
@@ -80,7 +82,7 @@ function BillView() {
       {/* Only the slip goes to paper. */}
       <style>{`@media print { body * { visibility: hidden !important; } .ms-doc, .ms-doc * { visibility: visible !important; } .ms-doc { position: absolute; left: 0; top: 0; } @page { margin: ${slip ? "2mm" : "8mm"}; } }`}</style>
       <div className="flex items-center justify-between print:hidden">
-        <Link href={`/poster/mobile${asQ}`} className="inline-flex items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {T("Mobile shop", "मोबाइल दुकान")}</Link>
+        <Link href={`/poster/mobile${asQ}`} className="inline-flex items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {shopLabel(g, hi)}</Link>
         {can("bill") && <Link href={`/poster/mobile/bill${asQ}`} className="inline-flex items-center gap-1 rounded-xl grad-brand px-3 py-2 text-sm font-semibold text-white"><Plus className="h-4 w-4" /> {T("Next bill", "अगला बिल")}</Link>}
       </div>
       <MsHelp k="billView" />

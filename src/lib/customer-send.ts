@@ -110,9 +110,12 @@ export async function askForReview(ownerId: string, who: { name: string; phone: 
 
 /** Every customer the owner may message: distinct numbers from the CRM, opted-out ones left out. */
 export async function customersOf(ownerId: string): Promise<{ name: string; phone: string }[]> {
-  const rows = (await restAsService<{ name: string; phone: string; opted_out: boolean | null }[]>(`leads?owner_id=eq.${ownerId}&phone=neq.&select=name,phone,opted_out&order=created_at.desc&limit=3000`)).data ?? [];
+  const rows = (await restAsService<{ name: string; phone: string; opted_out: boolean | null; tags: string[] | null }[]>(`leads?owner_id=eq.${ownerId}&phone=neq.&select=name,phone,opted_out,tags&order=created_at.desc&limit=3000`)).data ?? [];
   const seen = new Set<string>(); const out: { name: string; phone: string }[] = [];
-  for (const r of rows) { const d = digitsOf(r.phone); if (!d || seen.has(d) || r.opted_out) continue; seen.add(d); out.push({ name: r.name ?? "", phone: r.phone }); }
+  // The owner's own team and personal chats sit in the same table (tags "team" / "personal"): an offer or a festival wish to
+  // "every customer" never goes to them (23 Dec 2026).
+  const notCustomer = (t: string[] | null) => (t ?? []).some((x) => x === "team" || x === "personal");
+  for (const r of rows) { const d = digitsOf(r.phone); if (!d || seen.has(d) || r.opted_out || notCustomer(r.tags)) continue; seen.add(d); out.push({ name: r.name ?? "", phone: r.phone }); }
   return out;
 }
 

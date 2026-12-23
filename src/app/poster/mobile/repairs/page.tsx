@@ -1,6 +1,7 @@
 "use client";
 // Repair jobs: what is in the shop, what is ready and not collected, what is late — and search by name, mobile, job number,
 // phone model or IMEI.
+import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -19,6 +20,7 @@ function Jobs() {
   const sp = useSearchParams();
   const { lang } = useT(); const hi = lang !== "en";
   const T = (en: string, h: string) => (hi ? h : en);
+  const g = useGeneral();
   const ws = useWorkspace();
   const asQ = ws.q ? `?${ws.q}` : "";
   const v0 = sp.get("view");
@@ -40,7 +42,7 @@ function Jobs() {
   const tab = (v: View, label: string) => <button type="button" onClick={() => { setD(null); setView(v); }} className={`rounded-xl border px-3 py-2 text-sm font-semibold ${view === v && !q.trim() ? "border-brand bg-brand text-white" : "border-border bg-surface"}`}>{label}</button>;
   return (
     <div className="space-y-3">
-      <Link href={`/poster/mobile${asQ}`} className="inline-flex items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {T("Mobile shop", "मोबाइल दुकान")}</Link>
+      <Link href={`/poster/mobile${asQ}`} className="inline-flex items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {shopLabel(g, hi)}</Link>
       <div className="flex items-center justify-between gap-2"><h1 className="text-lg font-bold">🔧 {T("Repair jobs", "रिपेयर jobs")}</h1>
         <Link href={`/poster/mobile/repair${asQ}`} className="inline-flex items-center gap-1 rounded-xl grad-brand px-3 py-2 text-sm font-semibold text-white"><Plus className="h-4 w-4" /> {T("New job", "नया job")}</Link></div>
       <MsHelp k="repairs" />

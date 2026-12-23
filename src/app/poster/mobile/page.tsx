@@ -1,6 +1,7 @@
 "use client";
 // Shubhora Mobile Shop — home (plan https://claude.ai/artifact/Ji6XdzU2WzSU8eHGgmjEyd): the big New bill button, today's close
 // (sale, cash and UPI apart, profit for those who may see it), udhaar, low stock and the latest bills.
+import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -24,6 +25,7 @@ export default function MobileHome() {
   const router = useRouter();
   const { lang } = useT(); const hi = lang !== "en";
   const T = (en: string, h: string) => (hi ? h : en);
+  const g = useGeneral();
   const ws = useWorkspace();
   const [d, setD] = useState<Home | null>(null);
   const [err, setErr] = useState("");
@@ -37,7 +39,7 @@ export default function MobileHome() {
   }, [ws.q]);
   useEffect(() => { (async () => { if (navigator.onLine && !(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } void load(); })(); }, [router, load]);
 
-  if (err) return <div className="space-y-3 py-16 text-center"><p className="font-semibold">{err}</p>{/advanced feature/i.test(err) && <Link href="/poster/dukaan" className="text-sm font-semibold text-brand-ink">{T("See My Shop →", "दुकान देखें →")}</Link>}</div>;
+  if (err) return <div className="space-y-3 py-16 text-center"><p className="font-semibold">{err}</p>{/running plan/i.test(err) && <Link href="/poster/plan" className="inline-block rounded-xl grad-brand px-4 py-2.5 text-sm font-bold text-white">{T("See the plans →", "Plan देखें →")}</Link>}{/advanced feature/i.test(err) && <Link href="/poster/dukaan" className="text-sm font-semibold text-brand-ink">{T("See My Shop →", "दुकान देखें →")}</Link>}</div>;
   if (!d && offline) return (
     <div className="space-y-3 py-6">
       <OfflineBar as={ws.as} onSynced={() => void load()} />
@@ -54,15 +56,15 @@ export default function MobileHome() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-lg font-bold">📱 {T("Mobile shop", "मोबाइल दुकान")}</h1>
+        <h1 className="text-lg font-bold">{g ? "🧾" : "📱"} {shopLabel(g, hi)}</h1>
         <div className="flex items-center gap-2">
           <WorkspaceSwitch as={ws.as} setAs={ws.setAs} teams={ws.teams} hi={hi} />
           {can("setup") && <Link href={`/poster/mobile/settings${q}`} className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface px-3 py-2 text-sm font-semibold"><Settings2 className="h-4 w-4" /> Settings</Link>}
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-2"><MsHelp k="home" /><Link href={`/poster/mobile/guide${q}`} className="inline-flex items-center gap-1.5 rounded-full border border-brand/30 bg-brand-soft px-3 py-1 text-xs font-semibold text-brand-ink"><BookOpen className="h-3.5 w-3.5" /> {T("Full guide: how to use", "पूरी guide: कैसे चलाएँ")}</Link></div>
+      <div className="flex flex-wrap items-center gap-2"><MsHelp k="home" />{!g && <Link href={`/poster/mobile/guide${q}`} className="inline-flex items-center gap-1.5 rounded-full border border-brand/30 bg-brand-soft px-3 py-1 text-xs font-semibold text-brand-ink"><BookOpen className="h-3.5 w-3.5" /> {T("Full guide: how to use", "पूरी guide: कैसे चलाएँ")}</Link>}</div>
       <OfflineBar as={ws.as} onSynced={() => void load()} />
-      {access.owner && <MobileStartList hi={hi} q={ws.q ?? ""} auto={[!!(d.setup.shopName && d.setup.phone && d.setup.address), d.items > 0, d.recent.some((b) => b.kind === "sale"), (!!d.jobs && d.jobs.open > 0) || d.recent.some((b) => /^Repair job/.test(b.notes ?? "")), false, false, false]} />}
+      {access.owner && <MobileStartList general={g} hi={hi} q={ws.q ?? ""} auto={[!!(d.setup.shopName && d.setup.phone && d.setup.address), d.items > 0, d.recent.some((b) => b.kind === "sale"), (!!d.jobs && d.jobs.open > 0) || d.recent.some((b) => /^Repair job/.test(b.notes ?? "")), false, false, false]} />}
       {d.items === 0 && can("stock") && <Link href={`/poster/mobile/items${q}`} className="block rounded-2xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm font-semibold text-amber-900">{T("Start here: add the items you sell (name and price) →", "यहाँ से शुरू करें: जो बेचते हैं वो items जोड़ें (नाम और दाम) →")}</Link>}
 
       <div className="grid grid-cols-2 gap-3">

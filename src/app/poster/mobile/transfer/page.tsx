@@ -1,5 +1,6 @@
 "use client";
 // Stock transfer between the main shop and the branches (Mobile → Settings → Branches). Counted items move by number, phones by IMEI.
+import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -21,6 +22,7 @@ export default function TransferPage() {
   const router = useRouter();
   const { lang } = useT(); const hi = lang !== "en";
   const T = (en: string, h: string) => (hi ? h : en);
+  const g = useGeneral();
   const ws = useWorkspace();
   const asQ = ws.q ? `?${ws.q}` : "";
   const [items, setItems] = useState<Item[] | null>(null);
@@ -69,7 +71,7 @@ export default function TransferPage() {
   const name = (id: string) => storeName(setup, id, hi);
   return (
     <div className="space-y-3">
-      <Link href={`/poster/mobile${asQ}`} className="inline-flex items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {T("Mobile shop", "मोबाइल दुकान")}</Link>
+      <Link href={`/poster/mobile${asQ}`} className="inline-flex items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {shopLabel(g, hi)}</Link>
       <h1 className="text-lg font-bold">{T("Stock transfer", "स्टॉक ट्रांसफ़र")}</h1>
       <MsHelp k="transfer" />
       <div className="flex flex-wrap items-center gap-2">

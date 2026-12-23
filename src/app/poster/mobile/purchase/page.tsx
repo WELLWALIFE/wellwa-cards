@@ -1,6 +1,7 @@
 "use client";
 // Purchase: stock that came in from a supplier. Counted items go up by their number and take the new cost; a phone gets one
 // unit for every IMEI scanned.
+import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -28,6 +29,7 @@ export default function PurchasePage() {
   const router = useRouter();
   const { lang } = useT(); const hi = lang !== "en";
   const T = (en: string, h: string) => (hi ? h : en);
+  const g = useGeneral();
   const ws = useWorkspace();
   const asQ = ws.q ? `?${ws.q}` : "";
   const [d, setD] = useState<Loaded | null>(null);
@@ -114,7 +116,7 @@ export default function PurchasePage() {
   const lab = "block text-[12px] font-semibold text-muted";
   return (
     <div className="space-y-3">
-      <Link href={`/poster/mobile${asQ}`} className="inline-flex items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {T("Mobile shop", "मोबाइल दुकान")}</Link>
+      <Link href={`/poster/mobile${asQ}`} className="inline-flex items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {shopLabel(g, hi)}</Link>
       <h1 className="text-lg font-bold">{T("Purchase (stock in)", "ख़रीद (माल आया)")}</h1>
       <MsHelp k="purchase" />
       <div className="flex flex-wrap gap-2">
@@ -122,7 +124,7 @@ export default function PurchasePage() {
         <button type="button" onClick={() => { setOrder(true); setPoId(""); setSendPo(null); }} className={`rounded-xl border px-3 py-2 text-sm font-semibold ${order ? "border-brand bg-brand text-white" : "border-border bg-surface"}`}>{T("Order to supplier (PO)", "सप्लायर को order (PO)")}</button>
         <FieldTip lang={lang} en="Order = a list of what you want from a supplier, sent on WhatsApp. Stock does not change until the goods come — then tap 'Goods came' on the order." hi="Order = सप्लायर से जो चाहिए उसकी list, WhatsApp पर भेजी जाती है। माल आने तक स्टॉक नहीं बदलता — तब order पर 'माल आ गया' दबाएँ।" />
       </div>
-      {poId && <p className="rounded-xl bg-brand-soft px-3 py-2 text-sm font-semibold text-brand-ink">{T("Receiving an order: check the numbers, scan phone IMEIs, then Save.", "Order का माल चढ़ा रहे हैं: गिनती जाँचें, फ़ोन के IMEI scan करें, फिर Save करें।")} <button type="button" onClick={() => { setPoId(""); setLines([]); }} className="ml-1 text-xs underline">{T("Stop", "छोड़ें")}</button></p>}
+      {poId && <p className="rounded-xl bg-brand-soft px-3 py-2 text-sm font-semibold text-brand-ink">{T(g ? "Receiving an order: check the numbers, then Save." : "Receiving an order: check the numbers, scan phone IMEIs, then Save.", "Order का माल चढ़ा रहे हैं: गिनती जाँचें, फ़ोन के IMEI scan करें, फिर Save करें।")} <button type="button" onClick={() => { setPoId(""); setLines([]); }} className="ml-1 text-xs underline">{T("Stop", "छोड़ें")}</button></p>}
       {sendPo && <a href={waTo(sendPo.phone, sendPo.text)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-xl border border-[#25D366] bg-surface px-3 py-2 text-sm font-semibold text-[#128C7E]"><MessageCircle className="h-4 w-4" /> {T("Send the order to the supplier on WhatsApp", "Order सप्लायर को WhatsApp पर भेजें")}</a>}
       {orders.length > 0 && !poId && (
         <section className="space-y-2 rounded-2xl border border-brand/40 bg-surface p-3">

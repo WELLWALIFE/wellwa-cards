@@ -1,6 +1,7 @@
 "use client";
 // Barcode labels for the shelf: pick items and how many stickers of each; an item with no barcode gets one of ours. 50×25 mm
 // stickers (label printer) or the same on an A4 sticker sheet. Only the labels go to paper.
+import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -21,6 +22,7 @@ export default function LabelsPage() {
   const router = useRouter();
   const { lang } = useT(); const hi = lang !== "en";
   const T = (en: string, h: string) => (hi ? h : en);
+  const g = useGeneral();
   const ws = useWorkspace();
   const asQ = ws.q ? `?${ws.q}` : "";
   const [items, setItems] = useState<Item[] | null>(null);

@@ -5,7 +5,8 @@
 //     dishes, an item's own page), a − n + stepper once it is in the cart;
 //   • <CartBar>: a small sticky bar (count, total of the prices that are one plain number) that opens the order: quantities, a note,
 //     name and address (optional), "Send order on WhatsApp" — WhatsApp opens with the order typed out (lib/cart.ts orderText).
-// No payment and nothing sent to our server. The cart is kept per website in sessionStorage (gone when the tab closes).
+// No payment. The same order is also saved in the shop's Customers list (/api/shop/order), so it is not lost when the WhatsApp
+// message is never sent or the number is not linked. The cart is kept per website in sessionStorage (gone when the tab closes).
 import { useState, useSyncExternalStore } from "react";
 import { Minus, Plus, ShoppingBag, X } from "lucide-react";
 import type { Card, CardLink } from "@/lib/types";
@@ -74,11 +75,14 @@ export function CartBar({ x, biz, accent }: { x: CartCtx; biz: string; accent: s
   const [note, setNote] = useState("");
   const [name, setName] = useState("");
   const [addr, setAddr] = useState("");
+  const [phone, setPhone] = useState("");
   if (!cartOn(x) || !lines.length) return null;
   const n = cartCount(lines);
   const { total, cur, unpriced } = cartTotal(lines);
   const sum = total > 0 ? `${cur}${inr(total)}` : "";
   const text = orderText(lines, biz, x.hi, { note, name, address: addr });
+  /** The shop's account gets the same order (kept even if WhatsApp is closed without sending). Never blocks the WhatsApp link. */
+  const tell = () => { try { void fetch("/api/shop/order", { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ username: x.card.username, text, name, phone, address: addr, total }) }).catch(() => undefined); } catch { /* the WhatsApp order still goes */ } };
   return (
     <div className="ct-root" style={{ ["--ct-acc" as string]: accent }}>
       {!open && (
@@ -115,7 +119,8 @@ export function CartBar({ x, biz, accent }: { x: CartCtx; biz: string; accent: s
               <label className="ct-f"><span>{x.ui("Name (optional)", "नाम (वैकल्पिक)")}</span><input value={name} maxLength={80} autoComplete="name" onChange={(e) => setName(e.target.value)} /></label>
               <label className="ct-f"><span>{x.ui("Address (optional)", "पता (वैकल्पिक)")}</span><input value={addr} maxLength={300} autoComplete="street-address" onChange={(e) => setAddr(e.target.value)} /></label>
             </div>
-            <a className="ct-send" href={x.waHref(text)} target="_blank" rel="noreferrer" onClick={() => x.track("cart-send")}>{x.ui("Send order on WhatsApp", "WhatsApp पर ऑर्डर भेजें")}</a>
+            <label className="ct-f"><span>{x.ui("Your mobile number (optional)", "आपका मोबाइल नंबर (वैकल्पिक)")}</span><input value={phone} maxLength={15} inputMode="tel" autoComplete="tel" onChange={(e) => setPhone(e.target.value)} /></label>
+            <a className="ct-send" href={x.waHref(text)} target="_blank" rel="noreferrer" onClick={() => { x.track("cart-send"); tell(); }}>{x.ui("Send order on WhatsApp", "WhatsApp पर ऑर्डर भेजें")}</a>
             <p className="ct-small">{x.ui("No payment here — the shop confirms your order and the total on WhatsApp.", "यहाँ कोई पेमेंट नहीं — दुकान WhatsApp पर ऑर्डर और कुल दाम पक्का करेगी।")}</p>
             <button type="button" className="ct-clear" onClick={() => { set([]); setOpen(false); }}>{x.ui("Empty the cart", "कार्ट खाली करें")}</button>
           </div>

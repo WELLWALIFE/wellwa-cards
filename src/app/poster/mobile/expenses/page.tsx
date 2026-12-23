@@ -1,6 +1,7 @@
 "use client";
 // Shop expenses and the day's cash book (owner, 26 Nov 2026 — Vyapar / myBillBook have it): rent, electricity, salary, tea… are
 // written in two taps, the month's total by head, and "cash that should be in the drawer" = cash in today − cash spent today.
+import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -20,6 +21,7 @@ export default function ExpensesPage() {
   const router = useRouter();
   const { lang } = useT(); const hi = lang !== "en";
   const T = (en: string, h: string) => (hi ? h : en);
+  const g = useGeneral();
   const ws = useWorkspace();
   const asQ = ws.q ? `?${ws.q}` : "";
   const amp = ws.q ? `?${ws.q}&` : "?";
@@ -70,7 +72,7 @@ export default function ExpensesPage() {
   const shift = (m: string, by: number) => { const [y, mo] = m.split("-").map(Number); const t = new Date(Date.UTC(y, mo - 1 + by, 1)); return t.toISOString().slice(0, 7); };
   return (
     <div className="space-y-3">
-      <Link href={`/poster/mobile${asQ}`} className="inline-flex items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {T("Mobile shop", "मोबाइल दुकान")}</Link>
+      <Link href={`/poster/mobile${asQ}`} className="inline-flex items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {shopLabel(g, hi)}</Link>
       <h1 className="text-lg font-bold">{T("Expenses & cash book", "ख़र्चे और रोकड़")}</h1>
       <MsHelp k="expenses" />
 

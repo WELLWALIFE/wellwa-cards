@@ -3,6 +3,14 @@
 import { useState } from "react";
 import { HelpCircle, X } from "lucide-react";
 import { useT } from "@/lib/poster-i18n";
+import { useGeneral } from "@/components/mobile/general";
+
+/** A step that is only about phones, IMEI or repair — left out of "Bills & accounts" for other trades. */
+export const phoneOnly = (en: string) => /\bphones?\b|imei|repair|\bfits\b|redmi/i.test(en);
+const GENERAL_FIRST: Record<string, [string, string]> = {
+  bill: ["Type the item's name or brand, or scan its barcode.", "item का नाम या brand लिखें, या barcode scan करें।"],
+  items: ["Add item: name and selling price. Pick Product (kept in stock) or Service (a charge for work).", "Item जोड़ें: नाम और बेचने का दाम। सामान (स्टॉक में) या Service (काम का charge) चुनें।"],
+};
 
 type Help = { en: string; hi: string; steps: [string, string][] };
 const HELP: Record<string, Help> = {
@@ -102,8 +110,10 @@ const HELP: Record<string, Help> = {
 export function MsHelp({ k }: { k: string }) {
   const { lang } = useT(); const hi = lang !== "en";
   const [open, setOpen] = useState(false);
-  const h = HELP[k];
-  if (!h) return null;
+  const g = useGeneral();
+  const h0 = HELP[k];
+  if (!h0) return null;
+  const h = !g ? h0 : { en: k === "home" ? "Bills & accounts" : h0.en, hi: k === "home" ? "बिल और हिसाब" : h0.hi, steps: [...(GENERAL_FIRST[k] ? [GENERAL_FIRST[k]] : []), ...h0.steps.filter((s) => !phoneOnly(s[0]))] };
   return (
     <div className="print:hidden">
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="inline-flex items-center gap-1.5 rounded-full border border-brand/30 bg-brand-soft px-3 py-1 text-xs font-semibold text-brand-ink"><HelpCircle className="h-3.5 w-3.5" /> {hi ? "इस page को कैसे चलाएँ" : "How to use this page"}</button>

@@ -1,6 +1,7 @@
 "use client";
 // Mobile shop reports: pick a period — sale and returns, GST by HSN, profit, money in by mode, best sellers, repair work — with
 // the day close for WhatsApp and CSV files for Excel / the CA.
+import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -37,6 +38,7 @@ export default function MobileReports() {
   const router = useRouter();
   const { lang } = useT(); const hi = lang !== "en";
   const T = (en: string, h: string) => (hi ? h : en);
+  const g = useGeneral();
   const ws = useWorkspace();
   const asQ = ws.q ? `?${ws.q}` : "";
   const [pick, setPick] = useState<Pick>("today");
@@ -75,7 +77,7 @@ export default function MobileReports() {
   const inp = "rounded-lg border border-border bg-surface px-2 py-2 text-sm";
   return (
     <div className="space-y-3">
-      <Link href={`/poster/mobile${asQ}`} className="inline-flex items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {T("Mobile shop", "मोबाइल दुकान")}</Link>
+      <Link href={`/poster/mobile${asQ}`} className="inline-flex items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {shopLabel(g, hi)}</Link>
       <h1 className="text-lg font-bold">{T("Reports", "रिपोर्ट")}</h1>
       <MsHelp k="reports" />
       <div className="flex flex-wrap gap-2">{chip("today", T("Today", "आज"))}{chip("yesterday", T("Yesterday", "कल"))}{chip("month", T("This month", "ये महीना"))}{chip("last", T("Last month", "पिछला महीना"))}{chip("fy", T("This fin. year", "ये वित्त वर्ष"))}{chip("custom", T("Dates", "तारीख़ें"))}</div>

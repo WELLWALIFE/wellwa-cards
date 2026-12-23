@@ -24,20 +24,24 @@ type Ticks = Record<string, boolean>;
 const read = (): Ticks => { try { return JSON.parse(localStorage.getItem(KEY) || "{}") as Ticks; } catch { return {}; } };
 
 /** `auto`: what the home screen already knows, per step (true = done). */
-export function MobileStartList({ hi, auto, q }: { hi: boolean; auto: boolean[]; q: string }) {
+export function MobileStartList({ hi, auto: auto0, q, general = false }: { hi: boolean; auto: boolean[]; q: string; general?: boolean }) {
+  // "Bills & accounts" for other trades: the same steps without the repair one, and without the words about phones.
+  const keep = MS_START.map((s) => !(general && /repair/i.test(s.en)));
+  const LIST = MS_START.filter((_, i) => keep[i]).map((s) => (general ? { ...s, whyEn: s.whyEn.replace(" Phones with their IMEI.", "").replace("Bills, “repair ready” and", "Bills and"), whyHi: s.whyHi.replace(/ फ़ोन[^।]*IMEI[^।]*।/, "").replace(/, “रिपेयर[^”]*”/, "") } : s));
+  const auto = auto0.filter((_, i) => keep[i]);
   const T = (en: string, h: string) => (hi ? h : en);
   const [ticks, setTicks] = useState<Ticks>({});
   const [open, setOpen] = useState<boolean | null>(null);
   useEffect(() => { setTicks(read()); }, []);
   const tick = (k: string, v: boolean) => { const n = { ...ticks, [k]: v }; setTicks(n); try { localStorage.setItem(KEY, JSON.stringify(n)); } catch { /* private window */ } };
-  const done = MS_START.map((s, i) => !!auto[i] || !!ticks[s.en]);
+  const done = LIST.map((s, i) => !!auto[i] || !!ticks[s.en]);
   const doneN = done.filter(Boolean).length;
-  const shown = open ?? doneN < MS_START.length;
+  const shown = open ?? doneN < LIST.length;
   const withQ = (href: string) => (q ? `${href}${href.includes("?") ? "&" : "?"}${q}` : href);
 
   if (!shown) return (
     <button type="button" onClick={() => setOpen(true)} className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-ink underline underline-offset-2">
-      <ListChecks className="h-3.5 w-3.5" /> {T("How to start", "शुरुआत कैसे करें")} ({doneN}/{MS_START.length})
+      <ListChecks className="h-3.5 w-3.5" /> {T("How to start", "शुरुआत कैसे करें")} ({doneN}/{LIST.length})
     </button>
   );
   return (
@@ -46,12 +50,12 @@ export function MobileStartList({ hi, auto, q }: { hi: boolean; auto: boolean[];
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl grad-brand text-white"><ListChecks className="h-5 w-5" /></span>
         <div className="min-w-0 flex-1">
           <p className="text-base font-bold leading-tight">{T("How to start — step by step", "शुरुआत कैसे करें — एक-एक step")}</p>
-          <p className="text-xs text-muted">{T(`${doneN} of ${MS_START.length} done. Tap a step to go there; tick it when it is done.`, `${MS_START.length} में से ${doneN} हो गए। Step दबाएँ, वहाँ पहुँचें; हो जाए तो tick करें।`)}</p>
+          <p className="text-xs text-muted">{T(`${doneN} of ${LIST.length} done. Tap a step to go there; tick it when it is done.`, `${LIST.length} में से ${doneN} हो गए। Step दबाएँ, वहाँ पहुँचें; हो जाए तो tick करें।`)}</p>
         </div>
         <button type="button" onClick={() => setOpen(false)} aria-label={T("Close", "बंद करें")} className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted"><ChevronUp className="h-4 w-4" /></button>
       </div>
       <ol className="space-y-2">
-        {MS_START.map((s, i) => (
+        {LIST.map((s, i) => (
           <li key={s.en} className={`flex items-start gap-3 rounded-2xl border bg-surface p-3 ${done[i] ? "border-good/40" : "border-border"}`}>
             <button type="button" onClick={() => !auto[i] && tick(s.en, !ticks[s.en])} disabled={!!auto[i]} aria-pressed={done[i]} aria-label={T("Done", "हो गया")}
               className={`mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 ${done[i] ? "border-good bg-good text-white" : "border-border bg-surface"}`}>

@@ -2,6 +2,7 @@
 // New bill / estimate — the counter screen. The item list sits on the phone, so the search is instant ("cover redmi 13" finds the
 // cover that fits it) and a barcode scanner (it types the code and presses Enter) adds the item by itself. A phone is added by
 // scanning its IMEI. With no internet the bill is kept on the phone and sent later (lib/mobile-offline.ts).
+import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -36,6 +37,7 @@ function NewBill() {
   const kind = sp.get("kind") === "estimate" ? "estimate" : "sale";
   const { lang } = useT(); const hi = lang !== "en";
   const T = (en: string, h: string) => (hi ? h : en);
+  const g = useGeneral();
   const ws = useWorkspace();
   const asQ = ws.q ? `?${ws.q}` : "";
   const [d, setD] = useState<Loaded | null>(null);
@@ -178,7 +180,7 @@ function NewBill() {
     setCart([]); setCust({ name: "", phone: "" }); setKnown(null); setUsePts(""); setMode("cash"); setEmi(""); setEx({ open: false, model: "", imei: "", value: "" }); setPart({ amount: "", mode: "cash" }); setDisc(""); setNotes(""); setNote(""); setOfflineBill(null);
   }
 
-  if (err) return <div className="space-y-3 py-16 text-center"><p className="font-semibold">{err}</p><Link href={`/poster/mobile${asQ}`} className="text-sm font-semibold text-brand-ink">← {T("Mobile shop", "मोबाइल दुकान")}</Link></div>;
+  if (err) return <div className="space-y-3 py-16 text-center"><p className="font-semibold">{err}</p><Link href={`/poster/mobile${asQ}`} className="text-sm font-semibold text-brand-ink">← {shopLabel(g, hi)}</Link></div>;
   if (!d || !setup) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   const inp = "w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-sm";
   const small = "rounded-lg border border-border bg-surface px-2 py-1.5 text-sm";
@@ -199,7 +201,7 @@ function NewBill() {
 
   return (
     <div className="space-y-3">
-      <Link href={`/poster/mobile${asQ}`} className="inline-flex items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {T("Mobile shop", "मोबाइल दुकान")}</Link>
+      <Link href={`/poster/mobile${asQ}`} className="inline-flex items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {shopLabel(g, hi)}</Link>
       <h1 className="text-lg font-bold">{kind === "estimate" ? "Estimate" : T("New bill", "नया बिल")}</h1>
       <MsHelp k="bill" />
       <OfflineBar as={ws.as} tick={tick} onSynced={() => void load()} />
@@ -213,10 +215,10 @@ function NewBill() {
       <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted" />
         <input ref={box} autoFocus className={`${inp} pl-9 pr-10`} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void onEnter(); } }}
-          placeholder={T("Search item / phone model, or scan barcode / IMEI", "item / फ़ोन model खोजें, या barcode / IMEI scan करें")} />
+          placeholder={(g ? T("Search item, or scan its barcode", "item खोजें, या उसका barcode scan करें") : T("Search item / phone model, or scan barcode / IMEI", "item / फ़ोन model खोजें, या barcode / IMEI scan करें"))} />
         <span className="absolute right-3 top-2.5 text-muted">{busy === "scan" ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <ScanLine className="h-5 w-5" />}</span>
       </div>
-      <p className="text-[11px] text-muted">{T("How to search", "कैसे खोजें")}<FieldTip lang={lang} en="Type part of the name, the brand, or the phone it fits — like 'cover redmi 13'. With a scanner: click this box and scan; the item is added by itself. For a phone, scan its IMEI." hi="नाम का हिस्सा, brand, या किस फ़ोन का है लिखें — जैसे 'cover redmi 13'। Scanner हो तो: इस box पर click करके scan करें; item अपने-आप जुड़ जाता है। फ़ोन के लिए उसका IMEI scan करें।" /></p>
+      <p className="text-[11px] text-muted">{T("How to search", "कैसे खोजें")}<FieldTip lang={lang} en={g ? "Type part of the item's name or its brand. With a barcode scanner: click this box and scan; the item is added by itself." : "Type part of the name, the brand, or the phone it fits — like 'cover redmi 13'. With a scanner: click this box and scan; the item is added by itself. For a phone, scan its IMEI."} hi={g ? "item के नाम का हिस्सा या brand लिखें। Barcode scanner हो तो: इस box पर click करके scan करें; item अपने-आप जुड़ जाता है।" : "नाम का हिस्सा, brand, या किस फ़ोन का है लिखें — जैसे 'cover redmi 13'। Scanner हो तो: इस box पर click करके scan करें; item अपने-आप जुड़ जाता है। फ़ोन के लिए उसका IMEI scan करें।"} /></p>
       {q.trim() && (
         <div className="max-h-72 space-y-1 overflow-y-auto rounded-2xl border border-border bg-surface p-1.5">
           {found.map((i) => (
@@ -225,7 +227,7 @@ function NewBill() {
               <span className="shrink-0 text-right"><span className="block text-sm font-bold tabular-nums">{inr(i.price_paise)}</span><span className={`text-[11px] ${i.kind !== "service" && i.stock <= 0 ? "font-semibold text-danger" : "text-muted"}`}>{i.kind === "service" ? "" : `${T("Stock", "स्टॉक")} ${i.stock}`}</span></span>
             </button>
           ))}
-          {!found.length && <p className="px-2 py-2 text-sm text-muted">{T("Not in your items. Press Enter if it is a barcode / IMEI, or add it as a custom line below.", "आपके items में नहीं है। barcode / IMEI हो तो Enter दबाएँ, या नीचे custom line से जोड़ें।")}</p>}
+          {!found.length && <p className="px-2 py-2 text-sm text-muted">{(g ? T("Not in your items. Add it as a custom line below, or add it once in Items.", "आपके items में नहीं है। नीचे custom line से जोड़ें, या Items में एक बार जोड़ लें।") : T("Not in your items. Press Enter if it is a barcode / IMEI, or add it as a custom line below.", "आपके items में नहीं है। barcode / IMEI हो तो Enter दबाएँ, या नीचे custom line से जोड़ें।"))}</p>}
         </div>
       )}
 
@@ -289,7 +291,7 @@ function NewBill() {
                 <input className={`${small} w-28`} inputMode="decimal" value={ex.value} onChange={(e) => setEx({ ...ex, value: e.target.value })} placeholder={T("Value ₹", "क़ीमत ₹")} />
               </div>
             </section>
-          ) : <button type="button" onClick={() => setEx({ ...ex, open: true })} className="text-sm font-semibold text-brand-ink">+ {T("Old phone in exchange", "पुराना फ़ोन exchange में")}</button>)}
+          ) : g ? null : <button type="button" onClick={() => setEx({ ...ex, open: true })} className="text-sm font-semibold text-brand-ink">+ {T("Old phone in exchange", "पुराना फ़ोन exchange में")}</button>)}
 
           {kind === "sale" && (
             <section className="space-y-2 rounded-2xl border border-border bg-surface p-3">
