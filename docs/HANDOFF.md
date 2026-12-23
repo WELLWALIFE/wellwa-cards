@@ -126,7 +126,7 @@ fixes it; the 500 serves nothing and nothing links to it).
   - New message `embed-at { y }` (card-editor `flash` → EmbedPane): the page outside scrolls so the opened place shows, under the website window on a phone, under the top bar on a computer. Said twice (at once and after 0.7 s, when the section has its full height).
   - `?block=` with `?only=pages`: that ONE section shows, open (`soloBlock`, PageSections `onlyBlock`), under "This section, on the “Home” page" with "Show the whole page" (which leads to the one-page view, and that to "Show all pages"). The card editor (no `only=pages`) is as before.
   - Tested in the test copy: a page chip tapped inside a frame scrolled the outer page to that page (its top 96 px from the top); `?block=` shows one section, open, the pages box hidden. Not tested: the two together inside the real editor (the frame needs a signed-in card), a phone with the website window on top, Hindi.
-- Same rule ("the thing I tapped is what shows") in the other forms, 23 Dec 2026 (owner: "Haan, shuru karo"). NOT deployed.
+- Same rule ("the thing I tapped is what shows") in the other forms, 23 Dec 2026 (owner: "Haan, shuru karo"). DEPLOYED 23 Dec 2026 (17e6979f, owner: "Haan, deploy karo").
   - `embed-mode.tsx` `showPlace(el)`: inside Website edit's frame it sends `embed-at` (the page outside scrolls), alone it scrolls this page.
   - Products (`poster/products/page.tsx`): a product tapped far down the list opened its form at the top of the screen, out of sight, with no scroll at all. Now the form that opens (edit or add) is brought into view.
   - Reviews (`poster/testimonials/page.tsx`): its two scrollIntoView calls go through `showPlace`.
