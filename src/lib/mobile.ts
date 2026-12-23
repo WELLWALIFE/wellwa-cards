@@ -86,6 +86,17 @@ export type MsCombo = { id: string; name: string; items: string[]; off: number }
 export type MsStore = { id: string; name: string; address: string; phone: string };
 /** A staff login's rights, its branch, its commission (basis points of its sale, and of the repair charge on jobs it repaired) and its monthly sale target (paise). */
 export type MsStaff = { title: string; rights: MsRight[]; store: string; commissionBp: number; repairBp: number; target: number };
+/** Udhaar by how old it is (owner, 23 Dec 2026 — the Odoo comparison): money still to come in on bills up to 30 days old,
+ *  31–60 days, and older. The older the udhaar, the harder it is to get back. */
+export function dueAgeing(bills: { balance_paise: number; created_at: string }[], now: number): { d30: number; d60: number; older: number } {
+  const out = { d30: 0, d60: 0, older: 0 };
+  for (const b of bills) {
+    const left = Math.max(0, Number(b.balance_paise) || 0); if (!left) continue;
+    const days = Math.floor((now - Date.parse(b.created_at)) / 86_400_000);
+    if (days <= 30) out.d30 += left; else if (days <= 60) out.d60 += left; else out.older += left;
+  }
+  return out;
+}
 /** A picture address safe to print on a bill: https, short, nothing that breaks out of src="", and never Shubhora's own brand art. */
 export const billLogo = (u: unknown): string => {
   const s = String(u ?? "").trim();

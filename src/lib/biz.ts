@@ -49,10 +49,10 @@ export const BIZ_APPS: BizApp[] = [
     noteEn: "Every customer complaint or service request in one list: who, what, who is on it, and when it closed. Share your complaint link and customers can write it themselves.",
     noteHi: "हर ग्राहक की शिकायत या service की माँग एक list में: किसकी, क्या, कौन देख रहा है, कब बंद हुई। अपना शिकायत लिंक दें तो ग्राहक खुद लिख सकता है।",
     pubEn: "Tell us your problem", pubHi: "अपनी समस्या बताएँ",
-    statuses: [["open", "New", "नई"], ["working", "Being fixed", "काम चल रहा है"], ["done", "Solved", "हल हो गई"]],
+    statuses: [["open", "New", "नई"], ["working", "Being fixed", "काम चल रहा है"], ["done", "Solved", "हल हो गई"], ["waiting", "Waiting for a part", "सामान का इंतज़ार"]],
     fields: [NAME({ pub: true }), PHONE({ pub: true, req: true }), F("title", "Problem", "समस्या", "text", { col: "title", req: true, pub: true, ph: "AC not cooling" }),
       F("detail", "Details", "पूरी बात", "long", { pub: true }), F("priority", "How urgent", "कितनी जल्दी", "select", { opts: [["normal", "Normal", "सामान्य"], ["urgent", "Urgent", "जल्दी"]] }),
-      F("staff", "Given to", "किसे दिया", "text"), F("day", "Fix by", "कब तक", "date", { col: "day" }), F("fix", "What was done", "क्या किया गया", "long")] },
+      F("staff", "Given to", "किसे दिया", "text"), F("day", "Fix by", "कब तक", "date", { col: "day" }), F("fix", "What was done", "क्या किया गया", "long"), F("type", "Type", "किस तरह की", "select", { opts: [["complaint", "Complaint", "शिकायत"], ["service", "Service", "Service"], ["return", "Return", "वापसी"], ["warranty", "Warranty", "Warranty"]] }), F("item", "Product / bill no", "कौन सा सामान / बिल नंबर", "text", { pub: true }), F("address", "Address for the visit", "घर का पता", "long", { pub: true }), F("visit", "Visit time", "कब आएँगे", "text"), F("parts", "Parts used", "लगा हुआ सामान", "long"), F("charge", "Service charge ₹", "Service का पैसा ₹", "money", { col: "amount" }), F("rating", "Customer's rating", "ग्राहक ने कितने नंबर दिए", "select", { opts: [["5", "5 — very happy", "5 — बहुत ख़ुश"], ["4", "4", "4"], ["3", "3", "3"], ["2", "2", "2"], ["1", "1 — unhappy", "1 — नाख़ुश"]] })] },
   { kind: "event", emoji: "🎟️", group: "customers", en: "Events", hi: "Events", oneEn: "event", oneHi: "event", child: "event_reg",
     noteEn: "A camp, workshop, sale day or function: make it once, share its link, and people register themselves. Each one also lands in Customers.",
     noteHi: "शिविर, workshop, sale का दिन या कोई कार्यक्रम: एक बार बनाएँ, लिंक भेजें, लोग खुद नाम लिखवाएँ। हर नाम ग्राहकों में भी आ जाता है।",
@@ -86,10 +86,10 @@ export const BIZ_APPS: BizApp[] = [
   { kind: "rental", emoji: "🔑", group: "customers", en: "Rentals", hi: "किराये पर", oneEn: "rental", oneHi: "किराया",
     noteEn: "Things you give on rent — tent, camera, machine, room: who has it, from when to when, the rent and the deposit. Mark it returned when it comes back.",
     noteHi: "जो चीज़ें आप किराये पर देते हैं — tent, camera, मशीन, कमरा: किसके पास है, कब से कब तक, किराया और जमा राशि। वापस आने पर 'वापस आया' करें।",
-    statuses: [["out", "With customer", "ग्राहक के पास"], ["returned", "Returned", "वापस आया"]],
+    statuses: [["out", "With customer", "ग्राहक के पास"], ["returned", "Returned", "वापस आया"], ["closed", "Deposit returned", "जमा राशि लौटा दी"]],
     fields: [F("title", "What is on rent", "क्या किराये पर है", "text", { col: "title", req: true }), NAME(), PHONE(),
       F("day", "From", "कब से", "date", { col: "day", req: true }), F("until", "Until", "कब तक", "date"), F("rent", "Rent ₹", "किराया ₹", "money", { col: "amount" }),
-      F("deposit", "Deposit ₹", "जमा राशि ₹", "money"), F("note", "Note", "नोट", "text")] },
+      F("deposit", "Deposit ₹", "जमा राशि ₹", "money"), F("note", "Note", "नोट", "text"), F("qty", "Quantity", "कितने", "number"), F("per", "Rent is per", "किराया किस हिसाब से", "select", { opts: [["day", "Day", "दिन"], ["hour", "Hour", "घंटा"], ["month", "Month", "महीना"]] }), F("idproof", "ID taken", "कौन सी ID ली", "text", { ph: "Aadhaar copy" }), F("back", "Returned on", "कब वापस आया", "date"), F("late", "Late fee ₹", "देरी का पैसा ₹", "money")] },
   // ── Team ──
   { kind: "refer", emoji: "🎁", group: "customers", en: "Refer & earn", hi: "ग्राहक लाओ, इनाम पाओ", oneEn: "referral offer", oneHi: "offer", child: "refer_join",
     noteEn: "Your customers bring you new customers. Make an offer once and share its link: every customer who joins gets a link of their own, and you see who brought whom — and who is owed a reward.",
@@ -113,14 +113,14 @@ export const BIZ_APPS: BizApp[] = [
     statuses: [["new", "Ordered", "Order आया"], ["kitchen", "In the kitchen", "Kitchen में"], ["served", "Served", "परोस दिया"], ["paid", "Paid", "पैसा आया"]],
     fields: [F("title", "Table no / name", "Table नंबर / नाम", "text", { col: "title", req: true, ph: "Table 4" }), F("items", "Order (one item on each line)", "Order (हर line में एक चीज़)", "long", { req: true, ph: "2 Paneer butter masala\n4 Butter naan" }),
       F("people", "People", "कितने लोग", "number"), F("waiter", "Waiter", "Waiter", "text"), F("amount", "Amount ₹", "रक़म ₹", "money", { col: "amount" }),
-      NAME({ en: "Customer name", hi: "ग्राहक का नाम", req: false }), PHONE(), F("note", "Note for the kitchen", "Kitchen के लिए नोट", "text", { ph: "Less spicy" })] },
+      NAME({ en: "Customer name", hi: "ग्राहक का नाम", req: false }), PHONE(), F("note", "Note for the kitchen", "Kitchen के लिए नोट", "text", { ph: "Less spicy" }), F("type", "Order type", "Order कैसा", "select", { opts: [["dine", "Dine-in", "यहीं खाना"], ["parcel", "Parcel", "Parcel"], ["delivery", "Delivery", "Delivery"]] })] },
   { kind: "staff", emoji: "🪪", group: "team", en: "Staff records", hi: "Staff का record", oneEn: "staff member", oneHi: "staff",
     noteEn: "One record for each person who works for you: work, salary, joining date, address, ID and bank details, and who to call in an emergency.",
     noteHi: "आपके यहाँ काम करने वाले हर व्यक्ति का एक record: काम, तनख़्वाह, कब से, पता, ID और bank की जानकारी, और मुसीबत में किसे फ़ोन करें।",
     statuses: [["working", "Working", "काम पर"], ["left", "Left", "छोड़ गए"]],
     fields: [NAME(), PHONE(), F("title", "Work / post", "काम / पद", "text", { col: "title", ph: "Sales, tailor, driver" }), F("salary", "Monthly salary ₹", "महीने की तनख़्वाह ₹", "money", { col: "amount" }),
       F("day", "Joined on", "कब से काम पर", "date", { col: "day" }), F("address", "Address", "पता", "long"), F("idno", "ID (Aadhaar / PAN) number", "ID (Aadhaar / PAN) नंबर", "text"),
-      F("bank", "Bank account / UPI", "Bank खाता / UPI", "text"), F("sos", "Emergency contact", "मुसीबत में किसे फ़ोन करें", "text"), F("paper", "Papers (link)", "काग़ज़ (लिंक)", "link"), F("note", "Note", "नोट", "long")] },
+      F("bank", "Bank account / UPI", "Bank खाता / UPI", "text"), F("sos", "Emergency contact", "मुसीबत में किसे फ़ोन करें", "text"), F("paper", "Papers (link)", "काग़ज़ (लिंक)", "link"), F("note", "Note", "नोट", "long"), F("dob", "Birthday", "जन्मदिन", "date"), F("jobtype", "Job type", "काम का तरीक़ा", "select", { opts: [["full", "Full time", "पूरा दिन"], ["part", "Part time", "आधा दिन"], ["daily", "Daily wage", "दिहाड़ी"]] }), F("timing", "Timing", "समय", "text", { ph: "10 am – 8 pm" }), F("weekoff", "Weekly off", "हफ़्ते की छुट्टी", "text", { ph: "Monday" }), F("leaves", "Paid leave a year", "साल में तनख़्वाह वाली छुट्टी", "number"), F("given", "Things given", "Staff को दी हुई चीज़ें", "long", { ph: "Uniform, shop key, phone" }), F("left", "Left on", "कब छोड़ा", "date")] },
   { kind: "timesheet", emoji: "⏱️", group: "team", en: "Work hours", hi: "काम के घंटे", oneEn: "entry", oneHi: "entry",
     noteEn: "Hours each person gave to each job or customer, day by day — to pay by the hour or to bill a customer for the time.",
     noteHi: "किस व्यक्ति ने किस काम या ग्राहक को रोज़ कितने घंटे दिए — घंटे के हिसाब से पैसा देने या ग्राहक से समय का बिल लेने के लिए।",
@@ -131,7 +131,7 @@ export const BIZ_APPS: BizApp[] = [
     noteEn: "Who asked for leave, for which days, and whether you said yes. One list, so nobody's leave is forgotten at salary time.",
     noteHi: "किसने छुट्टी माँगी, कौन से दिन, और आपने हाँ कहा या नहीं। एक list, ताकि तनख़्वाह के समय किसी की छुट्टी न भूलें।", statuses: ASK,
     fields: [NAME({ en: "Staff name", hi: "Staff का नाम" }), F("day", "From", "कब से", "date", { col: "day", req: true }), F("until", "Until", "कब तक", "date"),
-      F("days", "How many days", "कितने दिन", "number"), F("type", "Type", "किस तरह की", "select", { opts: [["paid", "Paid leave", "तनख़्वाह वाली"], ["unpaid", "Without pay", "बिना तनख़्वाह"], ["sick", "Sick", "बीमारी"]] }),
+      F("days", "How many days", "कितने दिन", "number"), F("type", "Type", "किस तरह की", "select", { opts: [["paid", "Paid leave", "तनख़्वाह वाली"], ["unpaid", "Without pay", "बिना तनख़्वाह"], ["sick", "Sick", "बीमारी"], ["half", "Half day", "आधा दिन"], ["casual", "Casual", "Casual"], ["festival", "Festival", "त्योहार"]] }),
       F("title", "Reason", "कारण", "text", { col: "title" })] },
   { kind: "shift", emoji: "🗓️", group: "team", en: "Duty roster", hi: "Duty roster", oneEn: "duty", oneHi: "duty",
     noteEn: "Who works on which day and at what time. Write it once for the week and send it to the staff.",
@@ -145,37 +145,44 @@ export const BIZ_APPS: BizApp[] = [
     fields: [NAME({ en: "Staff name", hi: "Staff का नाम" }), PHONE(), F("title", "Month", "महीना", "text", { col: "title", req: true, ph: "December 2026" }),
       F("basic", "Salary ₹", "तनख़्वाह ₹", "money", { req: true }), F("allow", "Allowance / bonus ₹", "भत्ता / bonus ₹", "money"), F("overtime", "Overtime ₹", "Overtime ₹", "money"),
       F("cut", "Cut (leave, fine) ₹", "कटौती (छुट्टी, fine) ₹", "money"), F("advance", "Advance taken ₹", "लिया हुआ advance ₹", "money"),
-      F("day", "Paid on", "कब दिया", "date", { col: "day" }), F("mode", "Paid by", "कैसे दिया", "select", { opts: [["cash", "Cash", "Cash"], ["upi", "UPI", "UPI"], ["bank", "Bank", "Bank"]] })] },
+      F("day", "Paid on", "कब दिया", "date", { col: "day" }), F("mode", "Paid by", "कैसे दिया", "select", { opts: [["cash", "Cash", "Cash"], ["upi", "UPI", "UPI"], ["bank", "Bank", "Bank"]] }), F("days", "Days worked", "कितने दिन काम किया", "number"), F("pf", "PF / ESI cut ₹", "PF / ESI कटौती ₹", "money")] },
   { kind: "job", emoji: "🧑‍💼", group: "team", en: "Hiring", hi: "भर्ती", oneEn: "job opening", oneHi: "नौकरी", child: "candidate",
     noteEn: "Need a new person? Write the job once and share its link; people apply with their name and number, and you mark who you called and who you chose.",
     noteHi: "नया व्यक्ति चाहिए? नौकरी एक बार लिखें, लिंक भेजें; लोग नाम और नंबर से apply करें, और आप निशान लगाएँ किसे call किया, किसे चुना।",
     pubEn: "Apply for this job", pubHi: "इस नौकरी के लिए apply करें", statuses: [["open", "Hiring", "भर्ती चालू"], ["closed", "Filled", "भर गई"]],
     fields: [F("title", "Job", "नौकरी", "text", { col: "title", req: true, ph: "Shop helper" }), F("pay", "Salary", "तनख़्वाह", "text", { show: true, ph: "₹12,000 a month" }),
-      F("time", "Timing", "समय", "text", { show: true }), F("detail", "About the work", "काम के बारे में", "long", { show: true })] },
+      F("time", "Timing", "समय", "text", { show: true }), F("detail", "About the work", "काम के बारे में", "long", { show: true }), F("count", "People needed", "कितने लोग चाहिए", "number"), F("place", "Place", "जगह", "text", { show: true }), F("last", "Apply by", "कब तक apply करें", "date", { show: true })] },
   { kind: "candidate", emoji: "🧑‍💼", group: "team", hidden: true, en: "Applicants", hi: "Applicants", oneEn: "applicant", oneHi: "applicant",
-    noteEn: "", noteHi: "", statuses: [["new", "Applied", "Apply किया"], ["called", "Called", "Call किया"], ["chosen", "Chosen", "चुना"], ["no", "Not chosen", "नहीं चुना"]],
-    fields: [NAME({ pub: true }), PHONE({ pub: true, req: true }), F("exp", "Experience", "अनुभव", "text", { pub: true }), F("lives", "Where do you live", "कहाँ रहते हैं", "text", { pub: true })] },
+    noteEn: "", noteHi: "", statuses: [["new", "Applied", "Apply किया"], ["called", "Called", "Call किया"], ["chosen", "Chosen", "चुना"], ["no", "Not chosen", "नहीं चुना"], ["interview", "Interview", "Interview"], ["joined", "Joined", "काम पर आ गए"]],
+    fields: [NAME({ pub: true }), PHONE({ pub: true, req: true }), F("exp", "Experience", "अनुभव", "text", { pub: true }), F("lives", "Where do you live", "कहाँ रहते हैं", "text", { pub: true }), F("resume", "Resume / photo link", "Resume / photo का लिंक", "link", { pub: true }), F("pay", "Salary expected", "कितनी तनख़्वाह चाहिए", "text", { pub: true }), F("day", "Interview on", "Interview कब", "date", { col: "day" }), F("note", "My note", "मेरा नोट", "long")] },
   // ── Office ──
   { kind: "task", emoji: "✅", group: "office", en: "Projects & tasks", hi: "Project और काम", oneEn: "task", oneHi: "काम",
     noteEn: "Bigger work broken into small tasks: what, for which project, who does it, by when. Tick it off when done.",
     noteHi: "बड़ा काम छोटे कामों में: क्या, किस project का, कौन करेगा, कब तक। पूरा होने पर निशान लगाएँ।",
-    statuses: [["todo", "To do", "करना है"], ["doing", "Being done", "चल रहा है"], ["done", "Done", "पूरा"]],
+    statuses: [["todo", "To do", "करना है"], ["doing", "Being done", "चल रहा है"], ["done", "Done", "पूरा"], ["hold", "On hold", "रुका है"]],
     fields: [F("title", "Task", "काम", "text", { col: "title", req: true }), F("project", "Project", "Project", "text"), F("person", "Who does it", "कौन करेगा", "text", { col: "person" }),
-      F("day", "By when", "कब तक", "date", { col: "day" }), F("detail", "Details", "पूरी बात", "long")] },
+      F("day", "By when", "कब तक", "date", { col: "day" }), F("detail", "Details", "पूरी बात", "long"), F("priority", "How urgent", "कितनी जल्दी", "select", { opts: [["normal", "Normal", "सामान्य"], ["urgent", "Urgent", "जल्दी"]] }), F("customer", "Customer", "ग्राहक", "text"), F("steps", "Steps (one on each line)", "छोटे काम (हर line में एक)", "long")] },
   { kind: "approval", emoji: "👍", group: "office", en: "Approvals", hi: "मंज़ूरी", oneEn: "request", oneHi: "माँग",
     noteEn: "What your staff asks you to allow — a purchase, a discount, an advance: who asked, how much, and your yes or no, kept on record.",
     noteHi: "Staff आपसे जो मंज़ूरी माँगता है — ख़रीद, छूट, advance: किसने माँगा, कितना, और आपकी हाँ या ना, record में।", statuses: ASK,
     fields: [F("title", "What is asked", "क्या माँगा", "text", { col: "title", req: true }), NAME({ en: "Asked by", hi: "किसने माँगा" }), F("amount", "Amount ₹", "रक़म ₹", "money", { col: "amount" }),
-      F("day", "Needed by", "कब तक चाहिए", "date", { col: "day" }), F("detail", "Why", "क्यों", "long"), F("reply", "Your reply", "आपका जवाब", "text")] },
+      F("day", "Needed by", "कब तक चाहिए", "date", { col: "day" }), F("detail", "Why", "क्यों", "long"), F("reply", "Your reply", "आपका जवाब", "text"), F("type", "Type", "किस चीज़ की", "select", { opts: [["buy", "Purchase", "ख़रीद"], ["discount", "Discount", "छूट"], ["advance", "Advance", "Advance"], ["other", "Other", "कुछ और"]] }), F("paper", "Bill / photo link", "बिल / photo का लिंक", "link")] },
   { kind: "note", emoji: "📒", group: "office", en: "Notes & how-to", hi: "Notes और तरीक़े", oneEn: "note", oneHi: "note",
     noteEn: "Your business's own notebook: how a job is done, supplier rates, rules for staff — written once, found by search.",
-    noteHi: "आपके business की अपनी diary: कोई काम कैसे होता है, supplier के rate, staff के नियम — एक बार लिखें, search से मिल जाए।", statuses: [["kept", "Saved", "रखा है"]],
-    fields: [F("title", "Heading", "शीर्षक", "text", { col: "title", req: true }), F("tag", "Topic", "विषय", "text"), F("detail", "The note", "Note", "long", { req: true })] },
+    noteHi: "आपके business की अपनी diary: कोई काम कैसे होता है, supplier के rate, staff के नियम — एक बार लिखें, search से मिल जाए।", statuses: [["kept", "Saved", "रखा है"], ["pin", "Important", "ज़रूरी"]],
+    fields: [F("title", "Heading", "शीर्षक", "text", { col: "title", req: true }), F("tag", "Topic", "विषय", "text"), F("detail", "The note", "Note", "long", { req: true }), F("link", "Photo / video link", "Photo / video का लिंक", "link")] },
   { kind: "doc", emoji: "📁", group: "office", en: "Documents", hi: "काग़ज़ात", oneEn: "document", oneHi: "काग़ज़",
     noteEn: "A list of your important papers — licence, rent agreement, insurance, GST certificate — with the link where each is kept (Google Drive) and its expiry date.",
     noteHi: "ज़रूरी काग़ज़ों की list — licence, किरायानामा, बीमा, GST certificate — हर एक का लिंक जहाँ वो रखा है (Google Drive) और ख़त्म होने की तारीख़।", statuses: [["ok", "Valid", "चालू"], ["renew", "To renew", "नया कराना है"]],
     fields: [F("title", "Document", "काग़ज़", "text", { col: "title", req: true }), F("link", "Link (Google Drive…)", "लिंक (Google Drive…)", "link"), F("tag", "Type", "किस तरह का", "text"),
-      F("day", "Valid until", "कब तक चालू", "date", { col: "day" }), F("detail", "Note", "नोट", "text")] },
+      F("day", "Valid until", "कब तक चालू", "date", { col: "day" }), F("detail", "Note", "नोट", "text"), F("number", "Document number", "काग़ज़ का नंबर", "text"), F("owner", "Belongs to", "किसका है", "text")] },
+  { kind: "asset", emoji: "🚚", group: "office", en: "Machines & vehicles", hi: "मशीन और गाड़ी", oneEn: "machine / vehicle", oneHi: "मशीन / गाड़ी",
+    noteEn: "Your AC, fridge, machines and delivery vehicle in one list: when each was bought, its warranty and insurance dates, and when the next service is due — so a breakdown or a lapsed insurance never surprises you.",
+    noteHi: "आपका AC, fridge, मशीनें और delivery की गाड़ी एक list में: कब ख़रीदा, warranty और बीमा कब तक, और अगली service कब — ताकि ख़राबी या ख़त्म हुआ बीमा अचानक न पता चले।",
+    statuses: [["ok", "Working", "चालू"], ["due", "Service due", "Service करानी है"], ["broken", "Broken", "ख़राब"], ["sold", "Sold", "बेच दिया"]],
+    fields: [F("title", "Name", "नाम", "text", { col: "title", req: true, ph: "Delivery scooter" }), F("tag", "Type", "किस तरह की", "text", { ph: "Vehicle, AC, machine" }), F("serial", "Serial / vehicle number", "Serial / गाड़ी नंबर", "text"),
+      F("bought", "Bought on", "कब ख़रीदा", "date"), F("cost", "Cost ₹", "क़ीमत ₹", "money", { col: "amount" }), F("warranty", "Warranty until", "Warranty कब तक", "date"), F("insurance", "Insurance until", "बीमा कब तक", "date"),
+      F("day", "Next service on", "अगली service कब", "date", { col: "day" }), F("person", "Mechanic / used by", "मिस्त्री / कौन चलाता है", "text", { col: "person" }), PHONE(), F("note", "Service history", "Service का record", "long")] },
 ];
 export const BIZ: Record<string, BizApp> = Object.fromEntries(BIZ_APPS.map((a) => [a.kind, a]));
 export const BIZ_GROUPS: { key: BizApp["group"]; en: string; hi: string }[] = [
@@ -234,7 +241,34 @@ export function formOf(app: BizApp, r: Pick<BizRecord, "title" | "person" | "pho
 /** A salary slip's amount to pay: salary + allowance + overtime − cut − advance (paise). */
 export function salaryNet(data: Record<string, string | number>): number {
   const n = (k: string) => Number(data?.[k]) || 0;
-  return Math.max(0, n("basic") + n("allow") + n("overtime") - n("cut") - n("advance"));
+  return Math.max(0, n("basic") + n("allow") + n("overtime") - n("cut") - n("advance") - n("pf"));
+}
+/** The list of one tool, summed for the bar above it (owner, 23 Dec 2026 — the Odoo comparison: no tool showed a total): how many,
+ *  the money in them, and how many are late — a date that has passed while the record is still at its first status. */
+export function listTotals(app: BizApp, rows: Pick<BizRecord, "amount_paise" | "day" | "status" | "data">[], today: string): { count: number; paise: number; late: number } {
+  const first = app.statuses[0]?.[0]; let paise = 0, late = 0;
+  for (const r of rows) {
+    paise += app.kind === "salary" ? salaryNet(r.data as Record<string, string | number>) : app.kind === "timesheet" ? timesheetWorth(r.data as Record<string, string | number>) : Number(r.amount_paise) || 0;
+    const due = app.kind === "rental" ? String(r.data?.until ?? "") : app.kind === "timesheet" || app.kind === "leave" || app.kind === "shift" || app.kind === "salary" || app.kind === "blog" ? "" : r.day ?? "";
+    if (due && due < today && r.status === first && app.statuses.length > 1) late++;
+  }
+  return { count: rows.length, paise, late };
+}
+/** One tool's list as a CSV file: the tool's own boxes, then the status. A cell that starts like a formula is made plain text. */
+export function listCsv(app: BizApp, rows: BizRecord[]): string {
+  const cell = (v: string) => { const t = /^[=+\-@]/.test(v) ? `'${v}` : v; return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  const head = [...app.fields.map((f) => f.en), "Status", "Added on"];
+  const body = rows.map((r) => { const v = formOf(app, r); return [...app.fields.map((f) => (f.type === "select" ? f.opts?.find((o) => o[0] === v[f.key])?.[1] ?? v[f.key] ?? "" : v[f.key] ?? "")), app.statuses.find((x) => x[0] === r.status)?.[1] ?? r.status, r.created_at.slice(0, 10)]; });
+  return [head, ...body].map((row) => row.map((c) => cell(String(c))).join(",")).join("\r\n");
+}
+/** The words that go with a WhatsApp tap on a record ("" = just open the chat). */
+export function waWords(app: BizApp, r: Pick<BizRecord, "title" | "status" | "data" | "day">, hi: boolean): string {
+  const st = app.statuses.find((x) => x[0] === r.status); const status = st ? (hi ? st[2] : st[1]) : "";
+  if (app.kind === "salary") { const net = `₹${Math.round(salaryNet(r.data as Record<string, string | number>) / 100).toLocaleString("en-IN")}`; return hi ? `Salary slip — ${r.title}: देने की रक़म ${net}` : `Salary slip — ${r.title}: amount to pay ${net}`; }
+  if (app.kind === "ticket") return hi ? `आपकी शिकायत «${r.title}» — अभी: ${status}` : `Your complaint "${r.title}" — now: ${status}`;
+  if (app.kind === "rental") { const u = String(r.data?.until ?? ""); return hi ? `याद दिला दें: «${r.title}»${u ? ` ${u} तक` : ""} वापस करना है।` : `A reminder: "${r.title}" is due back${u ? ` by ${u}` : ""}.`; }
+  if (app.kind === "shift") return hi ? `आपकी duty: ${r.day ?? ""} ${String(r.data?.time ?? "")}`.trim() : `Your duty: ${r.day ?? ""} ${String(r.data?.time ?? "")}`.trim();
+  return "";
 }
 /** A salary slip marked "Paid" is an expense of the shop (owner, 23 Dec 2026: "baaki badi kamiyan bhi bana do" — the profit report
  *  did not see salaries). The row for Bills & accounts → Expenses, or null when there is nothing to pay. */

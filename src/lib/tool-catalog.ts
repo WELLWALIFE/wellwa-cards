@@ -10,6 +10,7 @@ const t = (href: string, emoji: string, en: string, hi: string, noteEn: string, 
 const first = (s: string) => s.split(/[:.।]/)[0].trim();
 /** A small tool's line is the first sentence of its own note; where that runs long, the short line here. */
 const SHORT: Record<string, [string, string]> = {
+  asset: ["Machines and vehicles: warranty, insurance and next service dates", "मशीन और गाड़ी: warranty, बीमा और अगली service की तारीख़"],
   refer: ["Customers bring new customers; you see who brought whom", "ग्राहक नए ग्राहक लाएँ; आप देखें कौन किसे लाया"],
   blog: ["Articles on your own website that bring people from Google", "अपनी website पर लेख, जो Google से लोग लाएँ"],
   timesheet: ["Hours each person gave to each job or customer, day by day", "किसने किस काम या ग्राहक को रोज़ कितने घंटे दिए"],

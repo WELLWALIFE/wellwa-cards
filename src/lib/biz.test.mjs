@@ -80,3 +80,16 @@ test("joined-up data: a paid salary is an expense, a website product becomes a b
   assert.equal(B.productAsItem({ name: " " }), null); assert.equal(B.productAsItem({ name: "Tea", price: "ask us" }).price_paise, 0);
   assert.deepEqual(B.mergePeople([{ name: "Ravi", phone: "" }, { name: "Sita", phone: "+91 98765 43210" }], [{ name: "ravi ", phone: "9123456780" }, { name: "" }]), [{ name: "Ravi", phone: "9123456780" }, { name: "Sita", phone: "9876543210" }]);
 });
+
+test("a tool's list: totals and late ones, a CSV that cannot run as a formula, and the words for WhatsApp", () => {
+  const T = B.BIZ.ticket;
+  const rows = [{ amount_paise: 50000, day: "2026-12-01", status: "open", data: {} }, { amount_paise: 25000, day: "2026-12-30", status: "open", data: {} }, { amount_paise: 0, day: "2026-12-01", status: "done", data: {} }];
+  assert.deepEqual(B.listTotals(T, rows, "2026-12-23"), { count: 3, paise: 75000, late: 1 });
+  assert.equal(B.listTotals(B.BIZ.salary, [{ amount_paise: 0, day: null, status: "due", data: { basic: 1000000, pf: 120000 } }], "2026-12-23").paise, 880000);
+  const csv = B.listCsv(B.BIZ.note, [{ id: "x", owner_id: "o", kind: "note", parent_id: null, title: "=SUM(A1)", person: "", phone: "", amount_paise: 0, day: null, status: "pin", data: { detail: 'say "hi", ok' }, created_at: "2026-12-23T00:00:00Z", updated_at: "" }]);
+  assert.ok(csv.split("\r\n")[1].startsWith("'=SUM(A1)")); assert.ok(csv.includes('"say ""hi"", ok"')); assert.ok(csv.includes("Important"));
+  assert.equal(B.waWords(T, { title: "AC", status: "waiting", data: {}, day: null }, false), 'Your complaint "AC" — now: Waiting for a part');
+  assert.equal(B.waWords(B.BIZ.note, { title: "x", status: "kept", data: {}, day: null }, false), "");
+  assert.equal(B.BIZ.ticket.statuses[0][0], "open"); assert.equal(B.BIZ.candidate.statuses[0][0], "new"); assert.equal(B.BIZ.rental.statuses[0][0], "out");   // a new status is never the first
+  assert.ok(B.BIZ.asset && !B.BIZ.asset.hidden); for (const a of B.BIZ_APPS) { const cols = a.fields.map((f) => f.col).filter(Boolean); assert.equal(new Set(cols).size, cols.length, a.kind); const keys = a.fields.map((f) => f.key); assert.equal(new Set(keys).size, keys.length, a.kind); }
+});

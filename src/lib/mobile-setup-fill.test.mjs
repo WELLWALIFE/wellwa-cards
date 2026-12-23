@@ -27,3 +27,7 @@ test("a card with a photo but no logo: the bill gets no picture", () => {
   assert.equal(M.cardLogo({ avatarUrl: "https://cdn.example.com/face.jpg", site: { logoUrl: "https://cdn.example.com/logo.png" } }), "https://cdn.example.com/logo.png");
   assert.equal(M.cardLogo({ site: { logoUrl: "https://shubhora.com/art/brand/shubhora-mark.png" } }), ""); assert.equal(M.cardLogo(null), "");
 });
+test("udhaar by age: up to 30 days, 31 to 60, and older; paid bills do not count", () => {
+  const now = Date.parse("2026-12-23T12:00:00Z"); const ago = (d) => new Date(now - d * 86400000).toISOString();
+  assert.deepEqual(M.dueAgeing([{ balance_paise: 1000, created_at: ago(2) }, { balance_paise: 500, created_at: ago(30) }, { balance_paise: 700, created_at: ago(45) }, { balance_paise: 900, created_at: ago(200) }, { balance_paise: 0, created_at: ago(300) }, { balance_paise: -50, created_at: ago(300) }], now), { d30: 1500, d60: 700, older: 900 });
+});

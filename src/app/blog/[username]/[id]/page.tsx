@@ -3,7 +3,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { blogDay, blogOwn, blogPost, blogSite, niceDay } from "@/lib/blog-server";
+import { headers } from "next/headers";
+import { blogDay, blogOwn, blogPost, blogPosts, blogSite, niceDay } from "@/lib/blog-server";
 import { blogBlocks, blogSummary } from "@/lib/biz";
 
 export const dynamic = "force-dynamic";
@@ -25,6 +26,9 @@ export default async function BlogPostPage({ params }: P) {
   // On the business's own domain an address that is not a published article goes to its home, never to the platform's 404.
   if ((!site || !post) && (await blogOwn())) redirect("/");
   if (!site || !post) notFound();
+  const host = ((await headers()).get("host") ?? "shubhora.com").replace(/[^a-z0-9.:-]/gi, "");
+  const url = `https://${host}${site.base}/${post.id}`;
+  const more = (await blogPosts(site.ownerId)).filter((m) => m.id !== post.id).slice(0, 3);
   const ld = { "@context": "https://schema.org", "@type": "BlogPosting", headline: post.title, datePublished: blogDay(post), dateModified: post.updated_at, author: { "@type": "Organization", name: site.biz || site.username } };
   return (
     <main className="min-h-screen bg-neutral-50 px-4 py-8 text-black">
@@ -38,6 +42,12 @@ export default async function BlogPostPage({ params }: P) {
         <div className="mt-6 space-y-4 text-[17px] leading-[1.75] text-neutral-800">
           {blogBlocks(String(post.data?.body ?? "")).map((b, i) => b.h ? <h2 key={i} className="pt-2 text-2xl font-bold leading-snug text-black">{b.text}</h2> : <p key={i} className="whitespace-pre-line">{b.text}</p>)}
         </div>
+        <div className="mt-8 flex flex-wrap items-center gap-2 text-sm font-semibold">
+          <span className="text-neutral-500">{site.hi ? "इसे भेजें:" : "Share this:"}</span>
+          <a href={`https://wa.me/?text=${encodeURIComponent(`${post.title}\n${url}`)}`} target="_blank" rel="noreferrer" className="rounded-full bg-[#25D366] px-3 py-1.5 text-white">WhatsApp</a>
+          <a href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`} target="_blank" rel="noreferrer" className="rounded-full bg-[#1877F2] px-3 py-1.5 text-white">Facebook</a>
+        </div>
+        {more.length > 0 && <div className="mt-8"><h2 className="text-lg font-bold">{site.hi ? "और लेख" : "More articles"}</h2><div className="mt-2 space-y-2">{more.map((m) => <Link key={m.id} href={`${site.base}/${m.id}`} className="block rounded-xl border border-neutral-200 bg-white px-4 py-3"><p className="font-bold leading-snug">{m.title}</p><p className="text-[12px] text-neutral-500">{niceDay(blogDay(m), site.hi)}</p></Link>)}</div></div>}
         <div className="mt-10 rounded-2xl border border-neutral-200 bg-white p-5 text-center">
           <p className="text-lg font-bold">{site.biz}</p>
           <Link href={site.home} className="mt-3 inline-block rounded-xl bg-[#0b5cff] px-5 py-2.5 text-sm font-bold text-white">{site.hi ? "हमसे संपर्क करें" : "Contact us"}</Link>

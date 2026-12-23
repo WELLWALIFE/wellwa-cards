@@ -7,7 +7,7 @@ import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, ChevronDown, Link2, LoaderCircle, MessageCircle, Pencil, Plus, Printer, ReceiptText, Search, Trash2 } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
-import { BIZ, formOf, salaryNet, timesheetWorth, type BizApp, type BizField, type BizRecord } from "@/lib/biz";
+import { BIZ, formOf, listCsv, listTotals, salaryNet, timesheetWorth, waWords, type BizApp, type BizField, type BizRecord } from "@/lib/biz";
 
 type Ans = { records: BizRecord[]; counts: Record<string, number>; username: string; ready?: boolean; error?: string; code?: string };
 const inr = (p: number) => `₹${Math.round(p / 100).toLocaleString("en-IN")}`;
@@ -69,6 +69,8 @@ export default function BizKind() {
   const [note, setNote] = useState<{ ok: boolean; t: string } | null>(null);
   const [q, setQ] = useState("");
   const [only, setOnly] = useState("");
+  const [mon, setMon] = useState("");
+  const [today] = useState(() => new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10));
   const [open, setOpen] = useState<string | null>(null);
   const [kids, setKids] = useState<Record<string, BizRecord[]>>({});
   const [slip, setSlip] = useState<BizRecord | null>(null);
@@ -120,7 +122,11 @@ export default function BizKind() {
   }
   const linkOf = (r?: BizRecord) => (d?.username ? `${location.origin}/f/${d.username}/${kind}${r ? `/${r.id}` : ""}` : "");
   const copy = (url: string) => { void navigator.clipboard?.writeText(url).catch(() => {}); setNote({ ok: true, t: T("✅ Link copied. Send it to your customers.", "✅ लिंक कॉपी हो गया। ग्राहकों को भेजें।") }); };
-  const wa = (phone: string) => `https://wa.me/${phone.replace(/\D/g, "")}`;
+  const wa = (phone: string, words = "") => `https://wa.me/${phone.replace(/\D/g, "").replace(/^(\d{10})$/, "91$1")}${words ? `?text=${encodeURIComponent(words)}` : ""}`;
+  // The list of the picked month (a record's own date, else the day it was added), its totals, and a file of it.
+  const shown = mon ? list.filter((r) => (r.day || r.created_at).startsWith(mon)) : list;
+  const tot = listTotals(app, shown, today);
+  const saveFile = (name: string, text: string) => { const u = URL.createObjectURL(new Blob(["\ufeff", text], { type: "text/csv;charset=utf-8" })); const a = document.createElement("a"); a.href = u; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 2000); };
   const stat = (a: BizApp, r: BizRecord, parent?: string) => (
     <select aria-label="Status" disabled={busy === r.id} value={r.status} onChange={(e) => void mark(r, e.target.value, parent)} className="rounded-full border border-border bg-bg px-2 py-1 text-[11px] font-semibold">
       {a.statuses.map((s) => <option key={s[0]} value={s[0]}>{hi ? s[2] : s[1]}</option>)}
@@ -160,7 +166,17 @@ export default function BizKind() {
       )}
       {!d.records.length && !edit && <p className="rounded-2xl border border-dashed border-border px-4 py-8 text-center text-sm text-muted print:hidden">{T("Nothing here yet.", "अभी यहाँ कुछ नहीं।")}</p>}
 
-      {list.map((r) => (
+      {d.records.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-[13px] print:hidden">
+          <input type="month" aria-label={T("Month", "महीना")} value={mon} onChange={(e) => setMon(e.target.value)} className="rounded-lg border border-border bg-bg px-2 py-1 text-[13px]" />
+          {mon && <button type="button" onClick={() => setMon("")} className="text-[12px] font-semibold text-brand-ink">{T("All months", "सारे महीने")}</button>}
+          <span className="font-semibold">{tot.count} {hi ? app.oneHi : app.oneEn}</span>
+          {tot.paise > 0 && <span className="font-bold text-ink">{inr(tot.paise)}</span>}
+          {tot.late > 0 && <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-bold text-red-700">{tot.late} {T("late", "देर से")}</span>}
+          <button type="button" onClick={() => saveFile(`${kind}${mon ? `-${mon}` : ""}.csv`, listCsv(app, shown))} className="ml-auto rounded-full border border-border px-3 py-1 text-[12px] font-semibold">{T("Download list (CSV)", "List download (CSV)")}</button>
+        </div>
+      )}
+      {shown.map((r) => (
         <div key={r.id} className="rounded-2xl border border-border bg-surface p-3 print:hidden">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
@@ -172,10 +188,12 @@ export default function BizKind() {
           {extra(app, r).map(({ f, text }) => <p key={f.key} className={`mt-1 text-[13px] ${f.type === "long" ? "whitespace-pre-line" : ""}`}><span className="text-muted">{hi ? f.hi : f.en}: </span>{f.type === "link" ? <a href={text} target="_blank" rel="noreferrer" className="font-semibold text-brand-ink underline">{T("Open", "खोलें")}</a> : text}</p>)}
           <div className="mt-2 flex flex-wrap gap-2 text-xs font-semibold">
             <button type="button" onClick={() => { setEdit({ id: r.id, start: formOf(app, r) }); setNote(null); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5"><Pencil className="h-3.5 w-3.5" /> {T("Change", "बदलें")}</button>
-            {r.phone && <a href={wa(r.phone)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-full border border-[#25D366] px-3 py-1.5 text-[#128C7E]"><MessageCircle className="h-3.5 w-3.5" /> WhatsApp</a>}
+            {r.phone && <a href={wa(r.phone, waWords(app, r, hi))} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-full border border-[#25D366] px-3 py-1.5 text-[#128C7E]"><MessageCircle className="h-3.5 w-3.5" /> WhatsApp</a>}
             {kind === "blog" && d.username && r.status === "live" && <button type="button" onClick={() => copy(`${location.origin}/blog/${d.username}/${r.id}`)} className="inline-flex items-center gap-1 rounded-full border border-brand/40 bg-brand-soft px-3 py-1.5 text-brand-ink"><Link2 className="h-3.5 w-3.5" /> {T("Copy link", "लिंक कॉपी")}</button>}
             {child && d.username && <button type="button" onClick={() => copy(linkOf(r))} className="inline-flex items-center gap-1 rounded-full border border-brand/40 bg-brand-soft px-3 py-1.5 text-brand-ink"><Link2 className="h-3.5 w-3.5" /> {T("Copy link", "लिंक कॉपी")}</button>}
             {child && <button type="button" onClick={() => void showKids(r.id)} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5">{hi ? child.hi : child.en} ({kids[r.id]?.length ?? d.counts[r.id] ?? 0}) <ChevronDown className={`h-3.5 w-3.5 ${open === r.id ? "rotate-180" : ""}`} /></button>}
+            {child && open === r.id && (kids[r.id]?.length ?? 0) > 0 && <button type="button" onClick={() => saveFile(`${child.kind}-${r.title.replace(/[^A-Za-z0-9]+/g, "-").slice(0, 30)}.csv`, listCsv(child, kids[r.id]))} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5">{T("Download names (CSV)", "नाम download (CSV)")}</button>}
+            {child && open === r.id && (kids[r.id]?.length ?? 0) > 0 && <button type="button" onClick={() => { void navigator.clipboard?.writeText(kids[r.id].map((k) => k.phone.replace(/^\+91/, "")).filter(Boolean).join(", ")).catch(() => {}); setNote({ ok: true, t: T("✅ Mobile numbers copied.", "✅ मोबाइल नंबर कॉपी हो गए।") }); }} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5">{T("Copy numbers", "नंबर कॉपी")}</button>}
             {app.group === "customers" && (kind === "table" || r.amount_paise > 0) && <Link href={`/poster/mobile/bill?name=${encodeURIComponent(r.person || "")}&phone=${(r.phone || "").replace(/\D/g, "").slice(-10)}`} className="inline-flex items-center gap-1 rounded-full border border-brand/40 bg-brand-soft px-3 py-1.5 text-brand-ink"><ReceiptText className="h-3.5 w-3.5" /> {T("Make bill", "बिल बनाएँ")}</Link>}
             {app.print && <button type="button" onClick={() => { setSlip(r); setTimeout(() => window.print(), 150); }} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5"><Printer className="h-3.5 w-3.5" /> {T("Print kitchen slip", "Kitchen slip छापें")}</button>}
             {kind === "salary" && r.status === "paid" && !!r.data?.expenseId && <Link href="/poster/mobile/expenses" className="inline-flex items-center gap-1 rounded-full border border-good/40 px-3 py-1.5 text-good">✓ {T("In Expenses", "ख़र्चों में दर्ज")}</Link>}
@@ -215,7 +233,7 @@ export default function BizKind() {
           <p className="mt-3"><b>{slip.person}</b>{slip.phone ? ` · ${slip.phone.replace(/^\+91/, "")}` : ""}</p>
           <p>Month: <b>{slip.title}</b></p>
           <table className="mt-3 w-full border-collapse"><tbody>
-            {([["Salary", "basic", 1], ["Allowance / bonus", "allow", 1], ["Overtime", "overtime", 1], ["Cut (leave, fine)", "cut", -1], ["Advance taken", "advance", -1]] as [string, string, number][]).filter(([, k]) => Number(slip.data?.[k]) > 0).map(([l, k, s]) => (
+            {([["Salary", "basic", 1], ["Allowance / bonus", "allow", 1], ["Overtime", "overtime", 1], ["Cut (leave, fine)", "cut", -1], ["Advance taken", "advance", -1], ["PF / ESI", "pf", -1]] as [string, string, number][]).filter(([, k]) => Number(slip.data?.[k]) > 0).map(([l, k, s]) => (
               <tr key={k} className="border-b border-neutral-300"><td className="py-1.5">{l}</td><td className="py-1.5 text-right">{s < 0 ? "− " : ""}{inr(Number(slip.data[k]))}</td></tr>))}
             <tr className="border-y-2 border-black font-bold"><td className="py-2">Amount to pay</td><td className="py-2 text-right">{inr(salaryNet(slip.data))}</td></tr>
           </tbody></table>

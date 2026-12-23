@@ -10,6 +10,7 @@ import { useT } from "@/lib/poster-i18n";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { inr } from "@/lib/jewellery";
 import type { BillRow } from "@/lib/mobile";
+import { dueAgeing } from "@/lib/mobile";
 import { BillLink } from "@/components/mobile/bill-link";
 import { MsHelp } from "@/components/mobile/page-help";
 
@@ -45,6 +46,7 @@ function Bills() {
   useEffect(() => { const t = setTimeout(() => void load(view, q), q ? 350 : 0); return () => clearTimeout(t); }, [view, q, load]);
 
   const tab = (v: View, label: string) => <button type="button" onClick={() => { setBills(null); setView(v); }} className={`rounded-xl border px-3 py-2 text-sm font-semibold ${view === v ? "border-brand bg-brand text-white" : "border-border bg-surface"}`}>{label}</button>;
+  const [now] = useState(() => Date.now());
   const due = (bills ?? []).reduce((a, b) => a + Math.max(0, b.balance_paise), 0);
   async function remindAll() {
     setBusy(true); setRem(null);
@@ -73,6 +75,13 @@ function Bills() {
       )}
       {view === "due" && bills && bills.length > 0 && <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-semibold">{T("Total udhaar", "कुल उधार")}: <span className="text-danger">{inr(due)}</span> · {bills.length} {T("bills", "बिल")}</p>
         <button type="button" disabled={busy} onClick={() => void remindAll()} className="inline-flex items-center gap-1.5 rounded-xl border border-[#25D366] bg-surface px-3 py-2 text-sm font-semibold text-[#128C7E] disabled:opacity-50">{busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <MessageCircle className="h-4 w-4" />} {T("Remind everyone on WhatsApp", "सबको WhatsApp पर याद दिलाएँ")}</button></div>}
+      {view === "due" && bills && bills.length > 0 && (() => { const g = dueAgeing(bills, now); return (
+        <div className="grid grid-cols-3 gap-2 text-center text-[12px]">
+          <p className="rounded-xl border border-border bg-surface px-2 py-2"><span className="block text-muted">{T("Up to 30 days", "30 दिन तक")}</span><b className="text-sm text-ink">{inr(g.d30)}</b></p>
+          <p className="rounded-xl border border-amber-300 bg-amber-50 px-2 py-2"><span className="block text-amber-800">{T("31–60 days", "31–60 दिन")}</span><b className="text-sm text-amber-900">{inr(g.d60)}</b></p>
+          <p className="rounded-xl border border-red-300 bg-red-50 px-2 py-2"><span className="block text-red-700">{T("Older than 60", "60 दिन से पुराना")}</span><b className="text-sm text-red-800">{inr(g.older)}</b></p>
+        </div>
+      ); })()}
       {view === "due" && <p className="text-[11px] text-muted">{T("Each customer gets one message with all their bills and a UPI QR link. Anyone reminded (or billed) in the last 3 days is skipped. To send by itself every few days: Settings → Udhaar reminders.", "हर ग्राहक को एक message जाता है जिसमें उनके सारे बिल और UPI QR का लिंक होता है। पिछले 3 दिन में जिन्हें याद दिलाया (या बिल बना), वो छूट जाते हैं। हर कुछ दिन में अपने-आप भेजने के लिए: Settings → उधार की याद-दिलाई।")}</p>}
       {rem && (
         <div className="space-y-1 rounded-2xl border border-border bg-surface p-3 text-sm">
