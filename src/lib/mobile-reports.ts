@@ -114,6 +114,15 @@ export const msHsnCsv = (r: MsReport) => toCsv([["HSN", "GST %", "Qty", "Taxable
   ...r.hsn.map((h) => [h.hsn, h.gstBp / 100, h.qty, rupees(h.taxable), rupees(h.cgst), rupees(h.sgst), rupees(h.igst), rupees(h.cgst + h.sgst + h.igst)])]);
 export const msItemsCsv = (r: MsReport, withProfit: boolean) => toCsv([["Item", "Qty sold", "Amount", ...(withProfit ? ["Profit"] : [])],
   ...r.items.map((i) => [i.name, i.qty, rupees(i.amount), ...(withProfit ? [rupees(i.profit)] : [])])]);
+/** Profit and loss of the period for the CA: sale without tax − cost of the goods sold = profit on goods; − expenses, head by
+ *  head = net profit. (Goods with no cost typed count as full profit, as everywhere in these reports.) */
+export function msPnlCsv(r: MsReport, expenses: { total: number; byCat: Record<string, number> }, catName: (k: string) => string): string {
+  const amt = (p: number) => Math.round(p) / 100;   // a number, so a loss is not written as text
+  const heads = Object.entries(expenses.byCat).sort((a, b) => b[1] - a[1]);
+  return toCsv([["Profit and loss", `${r.range.from} to ${r.range.to}`], [], ["Income", ""], ["Sale (without tax, after returns)", amt(r.taxable)], ["Cost of goods sold", amt(r.taxable - r.profit)],
+    ["Profit on goods", amt(r.profit)], [], ["Expenses", ""], ...heads.map(([k, v]) => [catName(k), amt(v)]), ["Total expenses", amt(expenses.total)], [],
+    ["Net profit", amt(r.profit - expenses.total)], [], ["For information", ""], ["GST collected (not income)", amt(r.gst)], ["Money received in the period", amt(r.moneyTotal)], ["Udhaar given in the period", amt(r.udhaarGiven)]]);
+}
 export const msDaysCsv = (r: MsReport) => toCsv([["Date", "Sale", "Money in"], ...r.days.map((d) => [d.day, rupees(d.sale), rupees(d.money)])]);
 
 export function msCloseText(r: MsReport, shop: string, dueTotal: number, withProfit: boolean): string {

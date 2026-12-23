@@ -1,0 +1,86 @@
+"use client";
+// A customer's account ("khaata"): type the mobile number → every bill and payment with the running balance; send it on WhatsApp,
+// print it, or download it for Excel.
+import { Suspense, useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ArrowLeft, Download, LoaderCircle, MessageCircle, Printer, Search } from "lucide-react";
+import { api, isLoggedIn } from "@/lib/poster-client";
+import { useT } from "@/lib/poster-i18n";
+import { useWorkspace } from "@/components/orders/orders-common";
+import { inr } from "@/lib/jewellery";
+import { ledgerCsv, ledgerText, type Ledger } from "@/lib/ledger";
+
+type Ans = { phone: string; name: string; shop: string; ledger: Ledger; error?: string };
+const nice = (d: string) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "2-digit" }) : "");
+
+function LedgerScreen() {
+  const router = useRouter();
+  const { lang } = useT(); const hi = lang !== "en";
+  const T = (en: string, h: string) => (hi ? h : en);
+  const ws = useWorkspace();
+  const q = ws.q ? `?${ws.q}` : "";
+  const first = (useSearchParams().get("phone") ?? "").replace(/\D/g, "").slice(-10);
+  const [phone, setPhone] = useState(first);
+  const [d, setD] = useState<Ans | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+
+  const find = useCallback(async (p: string) => {
+    if (p.replace(/\D/g, "").length < 10) { setErr(hi ? "10 अंकों का मोबाइल नंबर लिखें।" : "Type the 10-digit mobile number."); return; }
+    setBusy(true); setErr("");
+    try {
+      const r = await api<Ans>(`/api/mobile/ledger?phone=${encodeURIComponent(p)}${ws.q ? `&${ws.q}` : ""}`, { fresh: true });
+      if (r.ok) setD(r.data); else { setD(null); setErr(r.data?.error || "Could not load."); }
+    } catch { setErr(hi ? "इंटरनेट नहीं है।" : "No internet."); }
+    setBusy(false);
+  }, [ws.q, hi]);
+  useEffect(() => { (async () => { if (navigator.onLine && !(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } if (first.length === 10) void find(first); })(); }, [router, first, find]);
+
+  const save = (name: string, text: string) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + text], { type: "text/csv" })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
+  const l = d?.ledger;
+  return (
+    <div className="space-y-3">
+      <Link href={`/poster/mobile${q}`} className="inline-flex items-center gap-1 text-sm font-semibold text-muted print:hidden"><ArrowLeft className="h-4 w-4" /> {T("Bills & accounts", "बिल और हिसाब")}</Link>
+      <h1 className="text-lg font-bold print:hidden">{T("Customer account (khaata)", "ग्राहक का खाता")}</h1>
+      <p className="text-[13px] text-muted print:hidden">{T("Every bill and payment of one customer, with what is left to pay.", "एक ग्राहक का हर बिल और हर जमा, और कितना बाक़ी है।")}</p>
+      <form onSubmit={(e) => { e.preventDefault(); void find(phone); }} className="flex gap-2 print:hidden">
+        <input className="min-w-0 flex-1 rounded-xl border border-border bg-surface px-3 py-2.5 text-sm" inputMode="numeric" placeholder={T("Customer's mobile number", "ग्राहक का मोबाइल नंबर")} value={phone} onChange={(e) => setPhone(e.target.value)} />
+        <button type="submit" disabled={busy} className="inline-flex items-center gap-1.5 rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />} {T("See", "देखें")}</button>
+      </form>
+      {err && <p className="text-sm font-semibold text-danger print:hidden">{err}</p>}
+      {d && l && (!l.rows.length ? <p className="rounded-2xl border border-dashed border-border px-4 py-8 text-center text-sm text-muted">{T("No bill for this number yet.", "इस नंबर का अभी कोई बिल नहीं।")}</p> : (
+        <>
+          <section className="rounded-2xl border border-border bg-surface p-3">
+            <p className="text-sm font-bold">{d.name || T("Customer", "ग्राहक")} <span className="font-normal text-muted">· {d.phone.replace(/^\+91/, "")}</span></p>
+            <p className="hidden text-[12px] print:block">{d.shop}</p>
+            <div className="mt-2 grid grid-cols-3 gap-2 text-center">
+              <div><p className="text-[11px] text-muted">{T("Billed", "कुल बिल")}</p><p className="text-sm font-bold">{inr(l.billed)}</p></div>
+              <div><p className="text-[11px] text-muted">{T("Received", "जमा")}</p><p className="text-sm font-bold text-good">{inr(l.paid)}</p></div>
+              <div><p className="text-[11px] text-muted">{T("Balance", "बाक़ी")}</p><p className={`text-sm font-bold ${l.balance > 0 ? "text-danger" : ""}`}>{inr(l.balance)}</p></div>
+            </div>
+          </section>
+          <div className="flex flex-wrap gap-2 print:hidden">
+            <a href={`https://wa.me/${d.phone.replace(/\D/g, "")}?text=${encodeURIComponent(ledgerText(l, d.name, d.shop, hi))}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-xl border border-[#25D366] px-3 py-2 text-sm font-semibold text-[#128C7E]"><MessageCircle className="h-4 w-4" /> {T("Send on WhatsApp", "WhatsApp पर भेजें")}</a>
+            <button type="button" onClick={() => window.print()} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-sm font-semibold"><Printer className="h-4 w-4" /> {T("Print", "छापें")}</button>
+            <button type="button" onClick={() => save(`account_${d.phone.slice(-10)}.csv`, ledgerCsv(l, d.name, d.phone))} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-sm font-semibold"><Download className="h-4 w-4" /> Excel</button>
+          </div>
+          <section className="overflow-x-auto rounded-2xl border border-border bg-surface">
+            <table className="w-full text-left text-[13px]">
+              <thead><tr className="border-b border-border text-[11px] text-muted"><th className="px-3 py-2 font-semibold">{T("Date", "तारीख़")}</th><th className="px-2 py-2 font-semibold">{T("Bill", "बिल")}</th><th className="px-2 py-2 text-right font-semibold">{T("Bill ₹", "बिल ₹")}</th><th className="px-2 py-2 text-right font-semibold">{T("Received ₹", "जमा ₹")}</th><th className="px-3 py-2 text-right font-semibold">{T("Balance", "बाक़ी")}</th></tr></thead>
+              <tbody>{l.rows.map((r, i) => (
+                <tr key={i} className="border-b border-border/60 last:border-0">
+                  <td className="whitespace-nowrap px-3 py-2">{nice(r.day)}</td>
+                  <td className="px-2 py-2">{r.code}{r.note && <span className="block text-[11px] text-muted">{r.note}</span>}</td>
+                  <td className="px-2 py-2 text-right tabular-nums">{r.debit ? inr(r.debit) : ""}</td>
+                  <td className="px-2 py-2 text-right tabular-nums text-good">{r.credit ? inr(r.credit) : ""}</td>
+                  <td className="px-3 py-2 text-right font-semibold tabular-nums">{inr(r.balance)}</td>
+                </tr>))}</tbody>
+            </table>
+          </section>
+        </>
+      ))}
+    </div>
+  );
+}
+export default function LedgerPage() { return <Suspense fallback={null}><LedgerScreen /></Suspense>; }

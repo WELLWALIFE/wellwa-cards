@@ -75,3 +75,11 @@ test("GSTR-1 data: a customer with a GSTIN is listed bill by bill and rate by ra
   const csv = R.msGstr1Csv(r);
   assert.match(csv, /08ABCDE1234F1Z5/); assert.match(csv, /B2C/); assert.match(csv, /HSN summary/);
 });
+
+test("profit and loss file: sale without tax, cost of goods, expenses by head and the net profit", () => {
+  const r = R.buildMsReport([B({ code: "MB/1", gst_on: true, created_at: "2026-11-23T06:00:00.000Z", lines: [L()] })], [], "08", day);
+  const csv = R.msPnlCsv(r, { total: 150000, byCat: { rent: 100000, tea: 50000 } }, (k) => k.toUpperCase());
+  assert.match(csv, /Profit and loss/); assert.match(csv, /RENT,1000\r/); assert.match(csv, /Total expenses,1500\r/);
+  assert.ok(csv.includes(`Net profit,${(r.profit - 150000) / 100}\r`));
+  assert.ok(csv.indexOf("RENT") < csv.indexOf("TEA"));
+});

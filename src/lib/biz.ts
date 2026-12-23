@@ -25,6 +25,8 @@ export type BizApp = {
   ownPublic?: boolean;
   /** the public form's heading and button */
   pubEn?: string; pubHi?: string;
+  /** a small slip of the record can be printed (a kitchen order) */
+  print?: boolean;
   /** answers are not on the menu: they show under their parent */
   hidden?: boolean;
 };
@@ -87,6 +89,26 @@ export const BIZ_APPS: BizApp[] = [
       F("day", "From", "कब से", "date", { col: "day", req: true }), F("until", "Until", "कब तक", "date"), F("rent", "Rent ₹", "किराया ₹", "money", { col: "amount" }),
       F("deposit", "Deposit ₹", "जमा राशि ₹", "money"), F("note", "Note", "नोट", "text")] },
   // ── Team ──
+  { kind: "table", emoji: "🍽️", group: "customers", en: "Tables & kitchen orders", hi: "Table और kitchen order", oneEn: "table order", oneHi: "table order", print: true,
+    noteEn: "For a restaurant, dhaba or café: write what a table ordered, print the kitchen slip (KOT), mark it served, then paid. For the final GST bill use New bill in Bills & accounts.",
+    noteHi: "Restaurant, ढाबा या café के लिए: table ने क्या मँगाया लिखें, kitchen slip (KOT) छापें, परोसने पर निशान लगाएँ, फिर पैसा आने पर। पक्के GST बिल के लिए «बिल और हिसाब» में New bill बनाएँ।",
+    statuses: [["new", "Ordered", "Order आया"], ["kitchen", "In the kitchen", "Kitchen में"], ["served", "Served", "परोस दिया"], ["paid", "Paid", "पैसा आया"]],
+    fields: [F("title", "Table no / name", "Table नंबर / नाम", "text", { col: "title", req: true, ph: "Table 4" }), F("items", "Order (one item on each line)", "Order (हर line में एक चीज़)", "long", { req: true, ph: "2 Paneer butter masala\n4 Butter naan" }),
+      F("people", "People", "कितने लोग", "number"), F("waiter", "Waiter", "Waiter", "text"), F("amount", "Amount ₹", "रक़म ₹", "money", { col: "amount" }),
+      NAME({ en: "Customer name", hi: "ग्राहक का नाम", req: false }), PHONE(), F("note", "Note for the kitchen", "Kitchen के लिए नोट", "text", { ph: "Less spicy" })] },
+  { kind: "staff", emoji: "🪪", group: "team", en: "Staff records", hi: "Staff का record", oneEn: "staff member", oneHi: "staff",
+    noteEn: "One record for each person who works for you: work, salary, joining date, address, ID and bank details, and who to call in an emergency.",
+    noteHi: "आपके यहाँ काम करने वाले हर व्यक्ति का एक record: काम, तनख़्वाह, कब से, पता, ID और bank की जानकारी, और मुसीबत में किसे फ़ोन करें।",
+    statuses: [["working", "Working", "काम पर"], ["left", "Left", "छोड़ गए"]],
+    fields: [NAME(), PHONE(), F("title", "Work / post", "काम / पद", "text", { col: "title", ph: "Sales, tailor, driver" }), F("salary", "Monthly salary ₹", "महीने की तनख़्वाह ₹", "money", { col: "amount" }),
+      F("day", "Joined on", "कब से काम पर", "date", { col: "day" }), F("address", "Address", "पता", "long"), F("idno", "ID (Aadhaar / PAN) number", "ID (Aadhaar / PAN) नंबर", "text"),
+      F("bank", "Bank account / UPI", "Bank खाता / UPI", "text"), F("sos", "Emergency contact", "मुसीबत में किसे फ़ोन करें", "text"), F("paper", "Papers (link)", "काग़ज़ (लिंक)", "link"), F("note", "Note", "नोट", "long")] },
+  { kind: "timesheet", emoji: "⏱️", group: "team", en: "Timesheet", hi: "काम के घंटे", oneEn: "entry", oneHi: "entry",
+    noteEn: "Hours each person gave to each job or customer, day by day — to pay by the hour or to bill a customer for the time.",
+    noteHi: "किस व्यक्ति ने किस काम या ग्राहक को रोज़ कितने घंटे दिए — घंटे के हिसाब से पैसा देने या ग्राहक से समय का बिल लेने के लिए।",
+    statuses: [["open", "Not billed", "बिल नहीं बना"], ["billed", "Billed / paid", "बिल बन गया / दे दिया"]],
+    fields: [NAME({ en: "Staff name", hi: "Staff का नाम" }), F("day", "Date", "तारीख़", "date", { col: "day", req: true }), F("title", "Job / customer", "काम / ग्राहक", "text", { col: "title", req: true }),
+      F("hours", "Hours", "घंटे", "number", { req: true }), F("rate", "Rate per hour ₹", "एक घंटे का rate ₹", "money"), F("note", "What was done", "क्या किया", "long")] },
   { kind: "leave", emoji: "🏖️", group: "team", en: "Leave", hi: "छुट्टी", oneEn: "leave", oneHi: "छुट्टी",
     noteEn: "Who asked for leave, for which days, and whether you said yes. One list, so nobody's leave is forgotten at salary time.",
     noteHi: "किसने छुट्टी माँगी, कौन से दिन, और आपने हाँ कहा या नहीं। एक list, ताकि तनख़्वाह के समय किसी की छुट्टी न भूलें।", statuses: ASK,
@@ -196,5 +218,7 @@ export function salaryNet(data: Record<string, string | number>): number {
   const n = (k: string) => Number(data?.[k]) || 0;
   return Math.max(0, n("basic") + n("allow") + n("overtime") - n("cut") - n("advance"));
 }
+/** A timesheet entry's worth: hours × rate (paise). */
+export const timesheetWorth = (data: Record<string, string | number>): number => Math.max(0, Math.round((Number(data?.hours) || 0) * (Number(data?.rate) || 0)));
 /** The lines of a survey's question box. */
 export const questionsOf = (r: Pick<BizRecord, "data">): string[] => String(r.data?.questions ?? "").split("\n").map((q) => q.trim()).filter(Boolean).slice(0, 20);

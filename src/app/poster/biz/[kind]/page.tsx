@@ -7,7 +7,7 @@ import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, ChevronDown, Link2, LoaderCircle, MessageCircle, Pencil, Plus, Printer, Search, Trash2 } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
-import { BIZ, formOf, salaryNet, type BizApp, type BizField, type BizRecord } from "@/lib/biz";
+import { BIZ, formOf, salaryNet, timesheetWorth, type BizApp, type BizField, type BizRecord } from "@/lib/biz";
 
 type Ans = { records: BizRecord[]; counts: Record<string, number>; username: string; ready?: boolean; error?: string; code?: string };
 const inr = (p: number) => `₹${Math.round(p / 100).toLocaleString("en-IN")}`;
@@ -143,7 +143,7 @@ export default function BizKind() {
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <p className="text-sm font-bold leading-snug">{r.title || r.person}</p>
-              <p className="text-[12px] text-muted">{[r.title ? r.person : "", r.phone.replace(/^\+91/, ""), r.day ? nice(r.day) : "", kind === "salary" ? `${T("To pay", "देना है")}: ${inr(salaryNet(r.data))}` : r.amount_paise > 0 ? inr(r.amount_paise) : ""].filter(Boolean).join(" · ")}</p>
+              <p className="text-[12px] text-muted">{[r.title ? r.person : "", r.phone.replace(/^\+91/, ""), r.day ? nice(r.day) : "", kind === "salary" ? `${T("To pay", "देना है")}: ${inr(salaryNet(r.data))}` : kind === "timesheet" && timesheetWorth(r.data) > 0 ? inr(timesheetWorth(r.data)) : r.amount_paise > 0 ? inr(r.amount_paise) : ""].filter(Boolean).join(" · ")}</p>
             </div>
             {app.statuses.length > 1 && stat(app, r)}
           </div>
@@ -153,6 +153,7 @@ export default function BizKind() {
             {r.phone && <a href={wa(r.phone)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-full border border-[#25D366] px-3 py-1.5 text-[#128C7E]"><MessageCircle className="h-3.5 w-3.5" /> WhatsApp</a>}
             {child && d.username && <button type="button" onClick={() => copy(linkOf(r))} className="inline-flex items-center gap-1 rounded-full border border-brand/40 bg-brand-soft px-3 py-1.5 text-brand-ink"><Link2 className="h-3.5 w-3.5" /> {T("Copy link", "लिंक कॉपी")}</button>}
             {child && <button type="button" onClick={() => void showKids(r.id)} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5">{hi ? child.hi : child.en} ({kids[r.id]?.length ?? d.counts[r.id] ?? 0}) <ChevronDown className={`h-3.5 w-3.5 ${open === r.id ? "rotate-180" : ""}`} /></button>}
+            {app.print && <button type="button" onClick={() => { setSlip(r); setTimeout(() => window.print(), 150); }} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5"><Printer className="h-3.5 w-3.5" /> {T("Print kitchen slip", "Kitchen slip छापें")}</button>}
             {kind === "salary" && <button type="button" onClick={() => { setSlip(r); setTimeout(() => window.print(), 150); }} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5"><Printer className="h-3.5 w-3.5" /> {T("Print slip", "Slip छापें")}</button>}
             <button type="button" disabled={busy === r.id} onClick={() => void remove(r)} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5 text-danger"><Trash2 className="h-3.5 w-3.5" /> {T("Remove", "हटाएँ")}</button>
           </div>
@@ -173,7 +174,16 @@ export default function BizKind() {
         </div>
       ))}
 
-      {slip && (
+      {slip && app.print && (
+        <article className="biz-slip hidden bg-white p-4 text-black print:block" style={{ fontFamily: "Arial, sans-serif", fontSize: 15, maxWidth: 320 }}>
+          <h1 className="border-b-2 border-dashed border-black pb-1 text-center text-base font-bold uppercase">Kitchen order</h1>
+          <p className="mt-2 text-lg font-bold">{slip.title}</p>
+          <p className="text-[12px]">{new Date(slip.created_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}{slip.data?.waiter ? ` · ${slip.data.waiter}` : ""}{slip.data?.people ? ` · ${slip.data.people} people` : ""}</p>
+          <p className="mt-2 whitespace-pre-line border-y border-dashed border-black py-2 text-base font-semibold leading-relaxed">{String(slip.data?.items ?? "")}</p>
+          {slip.data?.note && <p className="mt-1 font-bold">Note: {String(slip.data.note)}</p>}
+        </article>
+      )}
+      {slip && !app.print && (
         <article className="biz-slip hidden bg-white p-8 text-black print:block" style={{ fontFamily: "Arial, sans-serif", fontSize: 13 }}>
           <h1 className="border-b-2 border-black pb-1 text-center text-lg font-bold uppercase tracking-wide">Salary slip</h1>
           <p className="mt-3"><b>{slip.person}</b>{slip.phone ? ` · ${slip.phone.replace(/^\+91/, "")}` : ""}</p>

@@ -43,3 +43,13 @@ test("money is kept in paise and comes back in rupees on the form; salary to pay
 test("a feedback form's questions are its lines", () => {
   assert.deepEqual(B.questionsOf({ data: { questions: "How was it?\n\n  Would you come again? \n" } }), ["How was it?", "Would you come again?"]);
 });
+
+test("the later tools: a restaurant table order keeps its lines, a staff record and a timesheet entry are worked out right", () => {
+  const t = B.cleanRecord(B.BIZ.table, { title: "Table 4", items: "2 Paneer\n4 Naan", amount: "560" });
+  assert.equal(t.ok, true); assert.equal(t.rec.status, "new"); assert.equal(t.rec.amount_paise, 56000); assert.equal(t.rec.data.items, "2 Paneer\n4 Naan");
+  assert.equal(B.BIZ.table.print, true);
+  assert.equal(B.cleanRecord(B.BIZ.staff, { person: "Sunil", phone: "98765 43210", salary: "15000" }).rec.amount_paise, 1500000);
+  const h = B.cleanRecord(B.BIZ.timesheet, { person: "Sunil", day: "2026-12-23", title: "Sharma ji site", hours: "6", rate: "150" });
+  assert.equal(h.ok, true); assert.equal(B.timesheetWorth(h.rec.data), 90000);
+  assert.equal(B.cleanRecord(B.BIZ.timesheet, { person: "Sunil", title: "x", hours: "6" }).ok, false);   // no date
+});
