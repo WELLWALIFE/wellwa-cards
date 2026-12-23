@@ -12,6 +12,8 @@ export type BizField = {
   pub?: boolean;
   /** shown to the customer on the public page of the parent (an event's place, a course's fee) */
   show?: boolean; ph?: string;
+  /** the most letters a long box keeps (3000 when not said) */
+  max?: number;
 };
 export type BizApp = {
   kind: string; emoji: string; group: "customers" | "team" | "office";
@@ -89,6 +91,22 @@ export const BIZ_APPS: BizApp[] = [
       F("day", "From", "कब से", "date", { col: "day", req: true }), F("until", "Until", "कब तक", "date"), F("rent", "Rent ₹", "किराया ₹", "money", { col: "amount" }),
       F("deposit", "Deposit ₹", "जमा राशि ₹", "money"), F("note", "Note", "नोट", "text")] },
   // ── Team ──
+  { kind: "refer", emoji: "🎁", group: "customers", en: "Refer & earn", hi: "ग्राहक लाओ, इनाम पाओ", oneEn: "referral offer", oneHi: "offer", child: "refer_join",
+    noteEn: "Your customers bring you new customers. Make an offer once and share its link: every customer who joins gets a link of their own, and you see who brought whom — and who is owed a reward.",
+    noteHi: "आपके ग्राहक आपके लिए नए ग्राहक लाएँ। एक बार offer बनाएँ और लिंक भेजें: जुड़ने वाले हर ग्राहक को अपना लिंक मिलता है, और आप देखते हैं कि कौन किसे लाया — और किसे इनाम देना है।",
+    pubEn: "Join and get my link", pubHi: "जुड़ें और अपना लिंक पाएँ", statuses: [["open", "Running", "चालू"], ["closed", "Closed", "बंद"]],
+    fields: [F("title", "Offer name", "Offer का नाम", "text", { col: "title", req: true, ph: "Bring a friend, both get ₹100 off" }),
+      F("give", "Reward for bringing", "लाने वाले को", "text", { req: true, show: true, ph: "₹100 off on the next bill" }), F("get", "Reward for the friend", "नए ग्राहक को", "text", { show: true, ph: "10% off on the first bill" }),
+      F("detail", "Rules", "नियम", "long", { show: true })] },
+  { kind: "refer_join", emoji: "🎁", group: "customers", hidden: true, en: "People", hi: "लोग", oneEn: "person", oneHi: "व्यक्ति",
+    noteEn: "", noteHi: "", statuses: [["new", "Joined", "जुड़े"], ["bought", "Bought", "ख़रीदा"], ["given", "Reward given", "इनाम दे दिया"]],
+    fields: [NAME({ pub: true }), PHONE({ pub: true, req: true }), F("byName", "Brought by", "किसने भेजा", "text")] },
+  { kind: "blog", emoji: "✍️", group: "customers", en: "Blog", hi: "Blog (लेख)", oneEn: "article", oneHi: "लेख",
+    noteEn: "Articles on your own website bring people from Google. Write a tip, an answer to a common question, or news of your shop; mark it Published and it is on your blog. Leave an empty line between paragraphs; start a line with ## for a heading.",
+    noteHi: "अपनी website पर लेख Google से लोग लाते हैं। कोई सुझाव, किसी आम सवाल का जवाब, या दुकान की ख़बर लिखें; «छप गया» करते ही वो आपके blog पर आ जाता है। दो paragraph के बीच एक ख़ाली line छोड़ें; heading के लिए line को ## से शुरू करें।",
+    statuses: [["draft", "Draft", "कच्चा"], ["live", "Published", "छप गया"]],
+    fields: [F("title", "Title", "शीर्षक", "text", { col: "title", req: true, ph: "5 things to check before buying a second-hand phone" }), F("body", "Article", "लेख", "long", { req: true, max: 12000 }),
+      F("photo", "Photo (link)", "Photo (लिंक)", "link"), F("day", "Date", "तारीख़", "date", { col: "day" })] },
   { kind: "table", emoji: "🍽️", group: "customers", en: "Tables & kitchen orders", hi: "Table और kitchen order", oneEn: "table order", oneHi: "table order", print: true,
     noteEn: "For a restaurant, dhaba or café: write what a table ordered, print the kitchen slip (KOT), mark it served, then paid. For the final GST bill use New bill in Bills & accounts.",
     noteHi: "Restaurant, ढाबा या café के लिए: table ने क्या मँगाया लिखें, kitchen slip (KOT) छापें, परोसने पर निशान लगाएँ, फिर पैसा आने पर। पक्के GST बिल के लिए «बिल और हिसाब» में New bill बनाएँ।",
@@ -190,7 +208,7 @@ export function cleanRecord(app: BizApp, v: unknown, opts: { pub?: boolean } = {
     else if (f.type === "date") { if (!isDay(raw)) return { ok: false, error: `"${f.en}" is not a date.` }; val = raw; }
     else if (f.type === "select") { if (!f.opts?.some((o) => o[0] === raw)) continue; val = raw; }
     else if (f.type === "link") { if (!/^https?:\/\/\S+$/i.test(raw)) return { ok: false, error: `"${f.en}" must start with https://` }; val = raw.slice(0, 500); }
-    else if (f.type === "long") val = String(x[f.key] ?? "").replace(/\r/g, "").replace(/\n{3,}/g, "\n\n").trim().slice(0, 3000);
+    else if (f.type === "long") val = String(x[f.key] ?? "").replace(/\r/g, "").replace(/\n{3,}/g, "\n\n").trim().slice(0, f.max ?? 3000);
     else val = one(raw, 200);
     if (f.col === "title") rec.title = String(val);
     else if (f.col === "person") rec.person = String(val);
@@ -217,6 +235,20 @@ export function formOf(app: BizApp, r: Pick<BizRecord, "title" | "person" | "pho
 export function salaryNet(data: Record<string, string | number>): number {
   const n = (k: string) => Number(data?.[k]) || 0;
   return Math.max(0, n("basic") + n("allow") + n("overtime") - n("cut") - n("advance"));
+}
+/** A blog article's text → its blocks: an empty line ends a paragraph, a line starting with "## " is a heading. */
+export function blogBlocks(body: string): { h: boolean; text: string }[] {
+  return body.replace(/\r/g, "").split(/\n\s*\n/).flatMap((blk) => {
+    const out: { h: boolean; text: string }[] = []; let para: string[] = [];
+    const flush = () => { if (para.length) { out.push({ h: false, text: para.join("\n") }); para = []; } };
+    for (const line of blk.split("\n")) { const m = /^#{1,3}\s+(.+)$/.exec(line.trim()); if (m) { flush(); out.push({ h: true, text: m[1].trim() }); } else if (line.trim()) para.push(line.trim()); }
+    flush(); return out;
+  });
+}
+/** The first words of an article, for the list and for search engines (headings left out). */
+export function blogSummary(body: string, max = 160): string {
+  const text = blogBlocks(body).filter((b) => !b.h).map((b) => b.text.replace(/\s+/g, " ")).join(" ");
+  return text.length <= max ? text : `${text.slice(0, max).replace(/\s+\S*$/, "")}…`;
 }
 /** A timesheet entry's worth: hours × rate (paise). */
 export const timesheetWorth = (data: Record<string, string | number>): number => Math.max(0, Math.round((Number(data?.hours) || 0) * (Number(data?.rate) || 0)));

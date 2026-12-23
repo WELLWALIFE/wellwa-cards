@@ -53,3 +53,14 @@ test("the later tools: a restaurant table order keeps its lines, a staff record 
   assert.equal(h.ok, true); assert.equal(B.timesheetWorth(h.rec.data), 90000);
   assert.equal(B.cleanRecord(B.BIZ.timesheet, { person: "Sunil", title: "x", hours: "6" }).ok, false);   // no date
 });
+
+test("blog and referral: a long article is kept whole and read as blocks; a referral join takes only what the customer may type", () => {
+  const long = "## Why\n" + "word ".repeat(1500);
+  const b = B.cleanRecord(B.BIZ.blog, { title: "Tips", body: long, status: "live" });
+  assert.equal(b.ok, true); assert.equal(b.rec.status, "live"); assert.ok(String(b.rec.data.body).length > 3000);
+  assert.deepEqual(B.blogBlocks("## A heading\nfirst line\nsecond\n\nnext para"), [{ h: true, text: "A heading" }, { h: false, text: "first line\nsecond" }, { h: false, text: "next para" }]);
+  assert.equal(B.blogSummary("## H\none two three four", 9), "one two…"); assert.equal(B.blogSummary("short"), "short");
+  const j = B.cleanRecord(B.BIZ.refer_join, { person: "Asha", phone: "9876543210", byName: "hacker", status: "given" }, { pub: true });
+  assert.equal(j.ok, true); assert.equal(j.rec.status, "new"); assert.equal(j.rec.data.byName, undefined);
+  assert.equal(B.BIZ.refer.child, "refer_join");
+});

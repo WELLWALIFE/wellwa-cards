@@ -122,6 +122,7 @@ export default function BizKind() {
       <p className="text-[13px] text-muted print:hidden">{hi ? app.noteHi : app.noteEn}</p>
       {d.ready === false && <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">{T("This tool is being set up. Please open it again in a little while.", "ये tool तैयार हो रहा है। थोड़ी देर में दोबारा खोलें।")}</p>}
 
+      {kind === "blog" && d.username && <a href={`/blog/${d.username}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-xl border border-brand/40 bg-brand-soft px-3 py-2 text-sm font-semibold text-brand-ink print:hidden"><Link2 className="h-4 w-4" /> {T("See my blog", "मेरा blog देखें")}</a>}
       {app.ownPublic && (d.username
         ? <button type="button" onClick={() => copy(linkOf())} className="inline-flex items-center gap-1.5 rounded-xl border border-brand/40 bg-brand-soft px-3 py-2 text-sm font-semibold text-brand-ink print:hidden"><Link2 className="h-4 w-4" /> {T("Copy the link for customers", "ग्राहकों के लिए लिंक कॉपी करें")}</button>
         : <p className="text-[12px] text-muted">{T("Make your digital card first; then customers get a link to write to you.", "पहले अपना digital card बनाएँ; तब ग्राहकों को लिखने का लिंक मिलेगा।")}</p>)}
@@ -151,6 +152,7 @@ export default function BizKind() {
           <div className="mt-2 flex flex-wrap gap-2 text-xs font-semibold">
             <button type="button" onClick={() => { setEdit({ id: r.id, start: formOf(app, r) }); setNote(null); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5"><Pencil className="h-3.5 w-3.5" /> {T("Change", "बदलें")}</button>
             {r.phone && <a href={wa(r.phone)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-full border border-[#25D366] px-3 py-1.5 text-[#128C7E]"><MessageCircle className="h-3.5 w-3.5" /> WhatsApp</a>}
+            {kind === "blog" && d.username && r.status === "live" && <button type="button" onClick={() => copy(`${location.origin}/blog/${d.username}/${r.id}`)} className="inline-flex items-center gap-1 rounded-full border border-brand/40 bg-brand-soft px-3 py-1.5 text-brand-ink"><Link2 className="h-3.5 w-3.5" /> {T("Copy link", "लिंक कॉपी")}</button>}
             {child && d.username && <button type="button" onClick={() => copy(linkOf(r))} className="inline-flex items-center gap-1 rounded-full border border-brand/40 bg-brand-soft px-3 py-1.5 text-brand-ink"><Link2 className="h-3.5 w-3.5" /> {T("Copy link", "लिंक कॉपी")}</button>}
             {child && <button type="button" onClick={() => void showKids(r.id)} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5">{hi ? child.hi : child.en} ({kids[r.id]?.length ?? d.counts[r.id] ?? 0}) <ChevronDown className={`h-3.5 w-3.5 ${open === r.id ? "rotate-180" : ""}`} /></button>}
             {app.print && <button type="button" onClick={() => { setSlip(r); setTimeout(() => window.print(), 150); }} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5"><Printer className="h-3.5 w-3.5" /> {T("Print kitchen slip", "Kitchen slip छापें")}</button>}
@@ -163,6 +165,7 @@ export default function BizKind() {
                 <div key={k.id} className="rounded-xl bg-bg p-2">
                   <div className="flex items-start justify-between gap-2">
                     <p className="min-w-0 text-[13px] font-semibold">{k.person || T("No name", "नाम नहीं")} {k.phone && <a href={wa(k.phone)} target="_blank" rel="noreferrer" className="font-normal text-[#128C7E] underline">{k.phone.replace(/^\+91/, "")}</a>}</p>
+                    {child.kind === "refer_join" && kids[r.id].filter((o) => o.data?.by === k.id).length > 0 && <span className="shrink-0 rounded-full bg-green-100 px-2 py-0.5 text-[11px] font-bold text-green-800">{T("brought", "लाए")} {kids[r.id].filter((o) => o.data?.by === k.id).length}</span>}
                     {stat(child, k, r.id)}
                   </div>
                   {extra(child, k).map(({ f, text }) => <p key={f.key} className={`text-[12px] ${f.type === "long" ? "whitespace-pre-line" : ""}`}><span className="text-muted">{hi ? f.hi : f.en}: </span>{text}</p>)}

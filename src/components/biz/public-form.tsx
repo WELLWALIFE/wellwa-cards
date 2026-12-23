@@ -3,7 +3,9 @@
 import { useState } from "react";
 import type { BizField } from "@/lib/biz";
 
-export function BizPublicForm({ username, kind, id, fields, questions, button, hi }: { username: string; kind: string; id?: string; fields: BizField[]; questions?: string[]; button: string; hi: boolean }) {
+export function BizPublicForm({ username, kind, id, by, fields, questions, button, hi }: { username: string; kind: string; id?: string; /** a referral: the record of the person whose link this is */ by?: string; fields: BizField[]; questions?: string[]; button: string; hi: boolean }) {
+  const [mine, setMine] = useState("");
+  const [copied, setCopied] = useState(false);
   const [v, setV] = useState<Record<string, string>>({});
   const [ans, setAns] = useState<string[]>([]);
   const [trap, setTrap] = useState("");
@@ -16,12 +18,21 @@ export function BizPublicForm({ username, kind, id, fields, questions, button, h
     e.preventDefault(); setBusy(true); setErr("");
     const values = { ...v, ...(questions ? { answers: questions.map((q, i) => `${q}\n→ ${ans[i] ?? ""}`).join("\n\n") } : {}) };
     try {
-      const r = await fetch("/api/f", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username, kind, id, values, website: trap }) });
-      const j = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string };
-      if (r.ok && j.ok) setDone(true); else setErr(j.error || T("Could not send. Please try again.", "नहीं गया। दोबारा कोशिश करें।"));
+      const r = await fetch("/api/f", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username, kind, id, by, values, website: trap }) });
+      const j = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string; id?: string };
+      if (r.ok && j.ok) { if (j.id && id) setMine(`${location.origin}/f/${username}/${kind}/${id}?by=${j.id}`); setDone(true); } else setErr(j.error || T("Could not send. Please try again.", "नहीं गया। दोबारा कोशिश करें।"));
     } catch { setErr(T("No internet. Please try again.", "इंटरनेट नहीं है। दोबारा कोशिश करें।")); }
     setBusy(false);
   }
+  // A referral: the person's own link to send to friends.
+  if (done && mine) return (
+    <div className="space-y-3 text-center">
+      <p className="rounded-xl bg-green-50 px-4 py-4 text-base font-bold text-green-800">✅ {T("You are in. This is your own link — send it to your friends.", "आप जुड़ गए। ये आपका अपना लिंक है — अपने दोस्तों को भेजें।")}</p>
+      <p className="break-all rounded-xl border border-neutral-300 bg-neutral-50 px-3 py-2 text-left text-[13px] text-neutral-700">{mine}</p>
+      <a href={`https://wa.me/?text=${encodeURIComponent(mine)}`} target="_blank" rel="noreferrer" className="block w-full rounded-xl bg-[#25D366] px-4 py-3 text-base font-bold text-white">{T("Send on WhatsApp", "WhatsApp पर भेजें")}</a>
+      <button type="button" onClick={() => { void navigator.clipboard?.writeText(mine).then(() => setCopied(true)).catch(() => {}); }} className="w-full rounded-xl border border-neutral-300 px-4 py-3 text-base font-bold text-black">{copied ? T("Copied ✓", "कॉपी हो गया ✓") : T("Copy the link", "लिंक कॉपी करें")}</button>
+    </div>
+  );
   if (done) return <p className="rounded-xl bg-green-50 px-4 py-6 text-center text-base font-bold text-green-800">✅ {T("Received. Thank you! We will contact you soon.", "मिल गया। धन्यवाद! हम जल्दी संपर्क करेंगे।")}</p>;
   return (
     <form onSubmit={send} className="space-y-3">

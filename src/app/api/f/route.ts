@@ -13,7 +13,7 @@ export async function POST(request: Request) {
   if (!sameOrigin(request)) return NextResponse.json({ error: "Not allowed." }, { status: 403 });
   if (rateLimited(clientKey(request, "biz-form"), 6, 10 * 60_000)) return NextResponse.json({ error: "Please try again in a few minutes." }, { status: 429 });
   if (Number(request.headers.get("content-length") ?? 0) > 20_000) return NextResponse.json({ error: "Too long." }, { status: 413 });
-  const b = (await request.json().catch(() => null)) as { username?: unknown; kind?: unknown; id?: unknown; values?: unknown; website?: unknown } | null;
+  const b = (await request.json().catch(() => null)) as { username?: unknown; kind?: unknown; id?: unknown; values?: unknown; website?: unknown; by?: unknown } | null;
   if (!b || b.website) return NextResponse.json({ ok: true });   // honeypot
   const username = String(b.username ?? "").trim().toLowerCase().slice(0, 40);
   const top = BIZ[String(b.kind ?? "")];
@@ -37,13 +37,21 @@ export async function POST(request: Request) {
   const app = top.child ? BIZ[top.child] : top;
   const c = cleanRecord(app, b.values, { pub: true });
   if (!c.ok) return NextResponse.json({ error: c.error }, { status: 400 });
-  const r = await restAsService("biz_records", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ ...c.rec, owner_id: o, kind: app.kind, parent_id: parent?.id ?? null }) });
+  // A referral: the link carried the person who sent it (?by=<their record>) — kept only when that record is of this same offer.
+  let byName = "";
+  if (app.kind === "refer_join" && parent && /^[0-9a-f-]{36}$/i.test(String(b.by ?? ""))) {
+    const from = (await restAsService<BizRecord[]>(`biz_records?id=eq.${String(b.by)}&owner_id=eq.${o}&kind=eq.refer_join&parent_id=eq.${parent.id}&select=id,person,phone&limit=1`)).data?.[0];
+    if (from && from.phone !== c.rec.phone) { byName = from.person || from.phone; c.rec.data.by = from.id; c.rec.data.byName = byName; }
+  }
+  const r = await restAsService<{ id: string }[]>("biz_records?select=id", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ ...c.rec, owner_id: o, kind: app.kind, parent_id: parent?.id ?? null }) });
   if (!r.ok) return NextResponse.json({ error: "Could not send just now. Please try again." }, { status: 500 });
+  const newId = Array.isArray(r.data) ? r.data[0]?.id : undefined;
   const what = parent ? `${top.oneEn}: ${parent.title}` : `${top.oneEn}: ${c.rec.title}`;
-  const text = `${top.emoji} ${what}`.slice(0, 300);
+  const text = `${top.emoji} ${what}${byName ? ` — brought by ${byName}` : ""}`.slice(0, 300);
   if (c.rec.phone && !(await mergeIntoLead(o, c.rec.phone, text, { tag: top.kind }))) {
     await restAsService("leads", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ card_id: card.id, owner_id: o, name: c.rec.person || "Website visitor", phone: c.rec.phone, email: "", message: text, source: "form", src: `tool-${top.kind}`, tags: [top.kind] }) }).catch(() => undefined);
   }
-  await notify(o, "new_lead", { title: `${top.emoji} New ${app.oneEn}: ${c.rec.person || c.rec.phone || "someone"}`, body: what.slice(0, 160), path: `/poster/biz/${top.kind}`, channels: ["push"] }).catch(() => undefined);
-  return NextResponse.json({ ok: true });
+  await notify(o, "new_lead", { title: `${top.emoji} New ${app.oneEn}: ${c.rec.person || c.rec.phone || "someone"}`, body: `${what}${byName ? ` — brought by ${byName}` : ""}`.slice(0, 160), path: `/poster/biz/${top.kind}`, channels: ["push"] }).catch(() => undefined);
+  // Only a referral gives the id back: it is the new person's own link (?by=<id>).
+  return NextResponse.json({ ok: true, ...(app.kind === "refer_join" && newId ? { id: newId } : {}) });
 }
