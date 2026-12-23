@@ -1,6 +1,7 @@
 import { notify, whatsappAllowed } from "@/lib/notify";
 import { clientKey, rateLimited, sameOrigin } from "@/lib/api-security";
 import { getAdminSupabase } from "@/lib/supabase/admin";
+import { leadPhone, mergeIntoLead } from "@/lib/lead-in";
 import { enquiryConfirmText } from "@/lib/customer-confirm";
 import { confirmToCustomer } from "@/lib/customer-confirm-server";
 
@@ -49,10 +50,12 @@ export async function POST(request: Request) {
 
   const a = body.attribution ?? {};
   const source = LEAD_SOURCES.has(String(body.source ?? "")) ? String(body.source) : "form";
-  const { error } = await admin.from("leads").insert({
+  // The same number again: its old lead takes the new words (one row per person).
+  const merged = phone ? await mergeIntoLead(card.owner_id, phone, message) : false;
+  const { error } = merged ? { error: null } : await admin.from("leads").insert({
     card_id: card.id,
     owner_id: card.owner_id,
-    name, phone, email, message,
+    name, phone: leadPhone(phone) || phone, email, message,
     source,
     src: clean(a.src, 80) || null,
     utm_source: clean(a.utm_source, 120) || null,

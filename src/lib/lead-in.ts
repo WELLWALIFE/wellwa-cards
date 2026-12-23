@@ -34,3 +34,21 @@ export function leadPhone(v: unknown): string {
   if (d.length < 10 || d.length > 15) return "";
   return "+" + (d.length === 10 ? "91" + d : d);
 }
+
+/** The same person writing again (a form, a popup, a website order) goes into the lead they already have, so the owner's list
+ *  holds one row per mobile number, not one per enquiry (owner, 23 Dec 2026). Matches the last ten digits, whatever way the
+ *  number was typed before. The new words are put on top of the old ones, with the day; the row counts as unread again.
+ *  Returns true when an old lead took it (the caller then inserts nothing); false = no such lead, or no usable number. */
+export async function mergeIntoLead(ownerId: string, phone: unknown, message: string, more: { value_paise?: number; tag?: string } = {}): Promise<boolean> {
+  const ten = leadPhone(phone).slice(-10);
+  if (ten.length !== 10) return false;
+  const old = (await restAsService<{ id: string; message: string | null; tags: string[] | null; value_paise: number | null }[]>(
+    `leads?owner_id=eq.${ownerId}&phone=like.*${ten}&select=id,message,tags,value_paise&order=created_at.asc&limit=1`).catch(() => null))?.data?.[0];
+  if (!old) return false;
+  const day = new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+  const text = [message.trim() && `${day}: ${message.trim()}`, (old.message ?? "").trim()].filter(Boolean).join("\n— ").slice(0, 2000);
+  const tags = more.tag && !(old.tags ?? []).includes(more.tag) ? [...(old.tags ?? []), more.tag] : old.tags ?? [];
+  const r = await restAsService(`leads?id=eq.${old.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
+    message: text, tags, unread: 1, ...(more.value_paise ? { value_paise: more.value_paise } : {}), updated_at: new Date().toISOString() }) }).catch(() => null);
+  return !!r?.ok;
+}

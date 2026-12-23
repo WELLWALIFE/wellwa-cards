@@ -125,13 +125,15 @@ const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms));
  *  started after it) and `claim` / `release` (claim a number before sending, false = already sent, skip it; release it
  *  again when the send failed) — the festival cron uses them to resume a big list over several runs without sending
  *  anyone the same wish twice. `complete` is false when the deadline or a gone bridge stopped the list early. */
-export async function blast(ownerId: string, text: string, opts: { max?: number; gapMs?: number; until?: number; claim?: (to: string) => Promise<boolean>; release?: (to: string) => Promise<void> } = {}): Promise<{ sent: number; total: number; linked: boolean; complete: boolean }> {
+export async function blast(ownerId: string, text: string, opts: { max?: number; from?: number; gapMs?: number; until?: number; claim?: (to: string) => Promise<boolean>; release?: (to: string) => Promise<void> } = {}): Promise<{ sent: number; total: number; linked: boolean; complete: boolean }> {
   const expiry = await ownerPlanExpiry(ownerId);
   const list = await customersOf(ownerId);
   if (!expiry) return { sent: 0, total: list.length, linked: false, complete: true };
   const max = Math.min(opts.max ?? 100, list.length);
   let sent = 0, complete = true;
-  for (const c of list.slice(0, max)) {
+  // `from`: where in the list this round starts (the "offer to everyone" goes round the whole list, 150 at a time)
+  const off = list.length ? Math.max(0, Math.round(opts.from ?? 0)) % list.length : 0;
+  for (const c of [...list.slice(off), ...list.slice(0, off)].slice(0, max)) {
     if (opts.until && Date.now() > opts.until) { complete = false; break; }
     const to = digitsOf(c.phone);
     if (opts.claim && !(await opts.claim(to))) continue;

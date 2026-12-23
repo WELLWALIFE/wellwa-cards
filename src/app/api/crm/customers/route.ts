@@ -41,7 +41,12 @@ export async function POST(request: Request) {
   if (!expiry) return NextResponse.json({ error: "Link your WhatsApp first (Leads → WhatsApp), then the message goes from your own number." }, { status: 409 });
   if (!list.length) return NextResponse.json({ error: "No customers with a number in your CRM yet." }, { status: 400 });
   const planned = Math.min(list.length, 150);
+  // More than 150 customers: each send takes the NEXT 150 (owner, 23 Dec 2026 — until then every send went to the same newest 150 and
+  // the rest were never reached). Still 150 a send and 3 sends a day, so the number stays safe. The place is kept in owner_prefs.crm.
+  const crm = ((await restAsService<{ crm: Record<string, unknown> | null }[]>(`owner_prefs?owner_id=eq.${me.id}&select=crm`)).data?.[0]?.crm ?? {}) as Record<string, unknown>;
+  const from = list.length > 150 ? Math.max(0, Math.round(Number(crm.offerNext) || 0)) % list.length : 0;
+  if (list.length > 150) void restAsService("owner_prefs", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ owner_id: me.id, crm: { ...crm, offerNext: (from + planned) % list.length }, updated_at: new Date().toISOString() }) }).catch(() => undefined);
   void restAsService("lead_events", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ owner_id: me.id, lead_id: null, kind: "sent", text: `Offer to everyone (${planned}): ${text.slice(0, 200)}` }) }).catch(() => undefined);
-  void blast(me.id, text, { max: 150 }).then((r) => notify(me.id, "announcement", { title: `📣 Sent to ${r.sent} customers`, body: text.slice(0, 120), path: "/poster/leads", ref: `blast:${Date.now()}`, channels: ["push"] })).catch(() => undefined);
-  return NextResponse.json({ ok: true, planned, total: list.length });
+  void blast(me.id, text, { max: 150, from }).then((r) => notify(me.id, "announcement", { title: `📣 Sent to ${r.sent} customers`, body: text.slice(0, 120), path: "/poster/leads", ref: `blast:${Date.now()}`, channels: ["push"] })).catch(() => undefined);
+  return NextResponse.json({ ok: true, planned, total: list.length, left: Math.max(0, list.length - planned) });
 }

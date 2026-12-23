@@ -39,10 +39,11 @@ export function CustomerTools({ offerOnly = false }: { offerOnly?: boolean } = {
   }
   async function send() {
     setBusy(true); setMsg(""); setSendErr(""); setTogErr(null);
-    const r = await api<{ ok?: boolean; planned?: number; error?: string }>("/api/crm/customers", { method: "POST", json: { text } });
+    const r = await api<{ ok?: boolean; planned?: number; left?: number; error?: string }>("/api/crm/customers", { method: "POST", json: { text } });
     setBusy(false);
     if (!r.ok) { setSendErr(r.data.error || T("भेज नहीं पाया।", "Could not send.")); return; }
-    setMsg(T(`✅ ${r.data.planned} ग्राहकों को जा रहा है — धीरे-धीरे, आपके नंबर से।`, `✅ Going to ${r.data.planned} customers — paced, from your number.`));
+    const left = r.data.left ?? 0;
+    setMsg(T(`✅ ${r.data.planned} ग्राहकों को जा रहा है — धीरे-धीरे, आपके नंबर से।${left ? ` बाकी ${left} को भेजने के लिए यही message दोबारा भेजें (एक बार में 150, दिन में 3 बार — ताकि आपका नंबर सुरक्षित रहे)।` : ""}`, `✅ Going to ${r.data.planned} customers — paced, from your number.${left ? ` To reach the other ${left}, send the same message again (150 at a time, 3 times a day — so your number stays safe).` : ""}`));
     setText(""); setOpen(false);
   }
   if (!info) return null;
