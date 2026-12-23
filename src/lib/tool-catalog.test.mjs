@@ -19,3 +19,11 @@ test("search finds a tool by a word of its name or its line, in English or Hindi
   assert.equal(C.findTools("zzzz").length, 0);
   assert.equal(C.findTools("  ").length, C.TOOL_GROUPS.length);
 });
+
+test("which tools need a plan, and which tool a screen belongs to", () => {
+  assert.equal(C.needsPlan("/poster/mobile/bill?kind=estimate"), true); assert.equal(C.needsPlan("/poster/biz/ticket"), true);
+  assert.equal(C.needsPlan("/poster/site"), false); assert.equal(C.needsPlan("/poster/mobiles"), false);
+  assert.equal(C.toolAt("/poster/video/real"), "/poster/video/real"); assert.equal(C.toolAt("/poster/video"), "/poster/video");
+  assert.equal(C.toolAt("/poster/mobile/bills"), "/poster/mobile/bills"); assert.equal(C.toolAt("/poster/mobile/bill/abc"), "/poster/mobile/bill");
+  assert.equal(C.toolAt("/poster"), ""); assert.equal(C.toolAt("/poster/plan"), "");
+});

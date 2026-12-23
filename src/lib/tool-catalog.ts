@@ -5,7 +5,7 @@
 import { BIZ_APPS, type BizApp } from "@/lib/biz";
 
 export type Tool = { href: string; emoji: string; en: string; hi: string; noteEn: string; noteHi: string };
-export type ToolGroup = { key: string; emoji: string; en: string; hi: string; tools: Tool[] };
+export type ToolGroup = { key: string; emoji: string; en: string; hi: string; tools: Tool[]; /** the group's own home screen, where it has one */ home?: string };
 const t = (href: string, emoji: string, en: string, hi: string, noteEn: string, noteHi: string): Tool => ({ href, emoji, en, hi, noteEn, noteHi });
 const first = (s: string) => s.split(/[:.।]/)[0].trim();
 /** A small tool's line is the first sentence of its own note; where that runs long, the short line here. */
@@ -51,7 +51,7 @@ export const TOOL_GROUPS: ToolGroup[] = [
     t("/poster/manager", "🧑‍💼", "AI Manager", "AI Manager", "Gives work to your staff on WhatsApp and checks it got done", "Staff को WhatsApp पर काम देता है और देखता है कि हुआ या नहीं"),
     ...biz("customers"),
   ] },
-  { key: "bills", emoji: "🧾", en: "Bills & accounts", hi: "बिल और हिसाब", tools: [
+  { key: "bills", emoji: "🧾", en: "Bills & accounts", hi: "बिल और हिसाब", home: "/poster/mobile", tools: [
     t("/poster/mobile/bill", "🧾", "New bill", "नया बिल", "A GST or plain bill in a minute, sent on WhatsApp", "एक मिनट में GST या सादा बिल, WhatsApp पर भेजें"),
     t("/poster/mobile/bill?kind=estimate", "📄", "Estimate / quotation", "Estimate / quotation", "Send a quotation; the customer accepts it on the link", "Quotation भेजें; ग्राहक लिंक पर ही मंज़ूर कर देता है"),
     t("/poster/mobile/bills", "💰", "All bills & udhaar", "सारे बिल और उधार", "Who has to pay how much, with one-tap reminders", "किसे कितना देना है, एक tap में याद दिलाएँ"),
@@ -75,6 +75,15 @@ export const TOOL_GROUPS: ToolGroup[] = [
 ];
 export const ALL_TOOLS: Tool[] = TOOL_GROUPS.flatMap((g) => g.tools);
 export const TOOL_COUNT = ALL_TOOLS.length;
+/** Tools that open only with a running plan (lib/mobile-server.ts shopOpen): Bills & accounts and the small tools. The All tools
+ *  screen shows these with a lock to an account that has no plan. */
+export const needsPlan = (href: string) => /^\/poster\/(mobile|biz)(\/|\?|$)/.test(href);
+/** The tool of the open screen: the longest tool address the path sits under ("" when none; Home is never one). */
+export function toolAt(path: string): string {
+  let best = "";
+  for (const x of ALL_TOOLS) { if (x.href === "/poster" || x.href.includes("?")) continue; if ((path === x.href || path.startsWith(`${x.href}/`)) && x.href.length > best.length) best = x.href; }
+  return best;
+}
 /** Search by any word of the name or the line under it, in either language. */
 export function findTools(q: string): ToolGroup[] {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);

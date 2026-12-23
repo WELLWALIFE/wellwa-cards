@@ -5,8 +5,8 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Boxes, LayoutGrid, ReceiptText, Home, PlusCircle, Users, Handshake, UserCircle, Globe, CreditCard, Settings, Package, CalendarDays, Share2, LogOut, Languages, Link2, ChevronsUpDown, HelpCircle, Store, Scissors, BarChart3, Megaphone, Zap, BrainCircuit, Images } from "lucide-react";
-import { TOOL_COUNT } from "@/lib/tool-catalog";
+import { ChevronDown, LayoutGrid, Home, PlusCircle, Users, Handshake, UserCircle, CreditCard, Settings, Share2, LogOut, Languages, Link2, ChevronsUpDown, HelpCircle, Store, Zap, BrainCircuit } from "lucide-react";
+import { TOOL_COUNT, TOOL_GROUPS, toolAt } from "@/lib/tool-catalog";
 import { useAccountKind, showsPartnerUi } from "@/lib/use-account-kind";
 import { useT, LangToggle } from "@/lib/poster-i18n";
 import { usePlan } from "@/lib/plan";
@@ -42,6 +42,8 @@ export function PosterNav() {
   // A franchise login that opened the app instead of its panel (owner, 5 Nov 2026: "franchise ko to uske user dikhne chahiye"):
   // one line to the panel. Asked once; a plain customer gets a 401 and nothing shows.
   const [franchiseCode, setFranchiseCode] = useState("");
+  /** the sidebar group the user opened by hand: null = follow the open screen, "" = all closed */
+  const [openG, setOpenG] = useState<string | null>(null);
   useEffect(() => {
     let on = true;
     (async () => {
@@ -78,21 +80,13 @@ export function PosterNav() {
   ].filter((x) => x.href !== "/poster/business" || showsPartnerUi(kind));   // a consumer has no Business tab
   const tabs: Tab[] = dukaan ? [...base.slice(0, 2), { href: DUKAAN, label: hi ? "दुकान" : "My Shop", icon: Store }, ...base.slice(2)] : base;
   // The screens opened most, one click away on a computer.
-  const quick: Tab[] = [
-    ...(ordersOn ? [{ href: "/poster/orders", label: hi ? "Orders · सिलाई" : "Orders · Silai", icon: Scissors }] : []),
-    // Everything the app does, with the count (lib/tool-catalog.ts; owner, 23 Dec 2026)
-    { href: "/poster/tools", label: hi ? `सारे tools · ${TOOL_COUNT}` : `All tools · ${TOOL_COUNT}`, icon: LayoutGrid },
-    { href: "/poster/site", label: hi ? "Card & Website" : "Card & Website", icon: Globe },
-    { href: "/poster/numbers", label: hi ? "मेरे नंबर" : "My numbers", icon: BarChart3 },
-    { href: "/poster/products", label: hi ? "Products" : "Products", icon: Package },
-    // On a computer Home's grid is far down the page, so the two tool doors are here too (owner, 23 Dec 2026: "tool nahi dikh rahe").
-    { href: "/poster/mobile", label: hi ? "बिल और हिसाब" : "Bills & accounts", icon: ReceiptText },
-    { href: "/poster/biz", label: hi ? "और tools" : "More tools", icon: Boxes },
-    { href: "/poster/calendar", label: hi ? "Posters" : "Posters", icon: CalendarDays },
-    { href: "/poster/library", label: hi ? "मेरा सारा काम" : "All my work", icon: Images },
-    { href: "/poster/social", label: hi ? "Social और Google" : "Social & Google", icon: Megaphone },
-    { href: "/poster/automations", label: "Automations", icon: Zap },
-    { href: "/poster/manager", label: "AI Manager", icon: BrainCircuit },
+  // The sidebar's lower part: "All tools · N", then the same seven groups as the All tools screen, each with its count and
+  // opening on a click (owner, 23 Dec 2026 — step 3 of the UI roadmap: one long list said nothing about how much is here).
+  // The trade group shows only the shop modules this account has.
+  const groups = TOOL_GROUPS.map((g) => (g.key !== "trade" ? g : { ...g, tools: g.tools.filter((x) => (x.href === "/poster/orders" ? ordersOn : x.href === "/poster/jewellery" ? shop.jewellery : true)) })).filter((g) => g.tools.length);
+  const cur = toolAt(p);
+  const curGroup = groups.find((g) => g.tools.some((x) => x.href === cur) || (g.home && (p === g.home || p.startsWith(`${g.home}/`))))?.key ?? "";
+  const rest: Tab[] = [
     { href: "/poster/plan", label: hi ? "मेरा plan" : "My plan", icon: CreditCard },
     { href: "/poster/settings", label: hi ? "Settings" : "Settings", icon: Settings },
     ...(franchiseCode ? [{ href: "/admin", label: hi ? `Franchise panel · ${franchiseCode}` : `Franchise panel · ${franchiseCode}`, icon: Store }] : []),
@@ -137,7 +131,7 @@ export function PosterNav() {
           <ul className="space-y-0.5">
             {tabs.map((x) => {
               // A Quick-open item that is the open screen (Orders · Silai under My Shop) is the one lit, not both.
-              const active = isActive(x.href, p) && !quick.some((q) => p.startsWith(q.href));
+              const active = isActive(x.href, p) && !(cur && cur !== x.href) && !rest.some((q) => p.startsWith(q.href)) && !p.startsWith("/poster/tools");
               return (
                 <li key={x.href}>
                   <Link href={x.href} aria-current={active ? "page" : undefined} className={`${SIDE} py-2.5 text-sm font-semibold ${active ? SIDE_ON : "text-ink hover:bg-surface2"}`}>
@@ -147,9 +141,33 @@ export function PosterNav() {
               );
             })}
           </ul>
-          <p className="px-3 pb-1.5 pt-5 text-[11px] font-bold uppercase tracking-wide text-faint">{hi ? "जल्दी खोलें" : "Quick open"}</p>
-          <ul className="space-y-0.5">
-            {quick.map((x) => {
+          <Link href="/poster/tools" aria-current={p.startsWith("/poster/tools") ? "page" : undefined} className={`${SIDE} mt-4 justify-between py-2 text-[13px] font-bold ${p.startsWith("/poster/tools") ? SIDE_ON : "bg-brand-soft text-brand-ink"}`}>
+            <span className="flex items-center gap-3"><LayoutGrid className="h-4 w-4" /> {hi ? "सारे tools" : "All tools"}</span><span className="rounded-full bg-white/70 px-2 text-[11px] text-brand-ink">{TOOL_COUNT}</span>
+          </Link>
+          <ul className="mt-1 space-y-0.5">
+            {groups.map((g) => {
+              const open = openG === null ? curGroup === g.key : openG === g.key;
+              return (
+                <li key={g.key}>
+                  <button type="button" aria-expanded={open} onClick={() => setOpenG(open ? "" : g.key)} className={`${SIDE} w-full justify-between py-2 text-[13px] font-semibold ${curGroup === g.key ? "text-ink" : "text-muted"} hover:bg-surface2 hover:text-ink`}>
+                    <span className="flex min-w-0 items-center gap-3"><span aria-hidden className="w-4 text-center">{g.emoji}</span><span className="truncate">{hi ? g.hi : g.en}</span></span>
+                    <span className="flex shrink-0 items-center gap-1 text-[11px] text-faint">{g.tools.length}<ChevronDown className={`h-3.5 w-3.5 transition ${open ? "rotate-180" : ""}`} /></span>
+                  </button>
+                  {open && (
+                    <ul className="mb-1 ml-5 space-y-0.5 border-l border-border pl-2">
+                      {g.home && <li><Link href={g.home} aria-current={p === g.home ? "page" : undefined} className={`${SIDE} py-1.5 text-[12.5px] font-semibold ${p === g.home ? SIDE_ON : "text-ink hover:bg-surface2"}`}>{hi ? "सब एक जगह" : "Open it"}</Link></li>}
+                      {g.tools.map((x) => {
+                        const on = cur === x.href;
+                        return <li key={x.href}><Link href={x.href} aria-current={on ? "page" : undefined} className={`${SIDE} py-1.5 text-[12.5px] font-medium ${on ? SIDE_ON : "text-muted hover:bg-surface2 hover:text-ink"}`}><span className="truncate">{hi ? x.hi : x.en}</span></Link></li>;
+                      })}
+                    </ul>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <ul className="mt-3 space-y-0.5 border-t border-border pt-3">
+            {rest.map((x) => {
               const active = p.startsWith(x.href);
               return (
                 <li key={x.href}>
