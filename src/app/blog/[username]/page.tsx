@@ -3,20 +3,31 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { blogDay, blogPosts, blogSite, niceDay } from "@/lib/blog-server";
-import { blogSummary } from "@/lib/biz";
+import { blogDay, blogOwn, blogPosts, blogSite, niceDay } from "@/lib/blog-server";
+import { blogSummary, ownBlogShows } from "@/lib/biz";
+import { CardPageView, cardMetadata } from "@/app/c/[username]/render";
 
 export const dynamic = "force-dynamic";
-type P = { params: Promise<{ username: string }> };
+type P = { params: Promise<{ username: string }>; searchParams: Promise<{ view?: string }> };
+/** On the business's own domain with nothing published: the address keeps showing what it always did (lib/biz.ts ownBlogShows). */
+async function staysCard(username: string): Promise<boolean> {
+  if (!(await blogOwn())) return false;
+  const site = await blogSite(username);
+  return ownBlogShows(site ? (await blogPosts(site.ownerId)).length : 0) === "card";
+}
 
 export async function generateMetadata({ params }: P): Promise<Metadata> {
-  const site = await blogSite((await params).username);
+  const { username } = await params;
+  if (await staysCard(username)) return cardMetadata(username, "blog");
+  const site = await blogSite(username);
   if (!site) return { title: "Blog", robots: { index: false } };
   return { title: `Blog — ${site.biz || site.username}`, description: site.hi ? `${site.biz} के लेख, सुझाव और जानकारी।` : `Articles, tips and news from ${site.biz}.` };
 }
 
-export default async function BlogList({ params }: P) {
-  const site = await blogSite((await params).username);
+export default async function BlogList({ params, searchParams }: P) {
+  const { username } = await params;
+  if (await staysCard(username)) return <CardPageView username={username} slug="blog" viewParam={(await searchParams).view} />;
+  const site = await blogSite(username);
   if (!site) notFound();
   const posts = await blogPosts(site.ownerId);
   return (

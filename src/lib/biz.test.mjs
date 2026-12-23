@@ -64,3 +64,10 @@ test("blog and referral: a long article is kept whole and read as blocks; a refe
   assert.equal(j.ok, true); assert.equal(j.rec.status, "new"); assert.equal(j.rec.data.byName, undefined);
   assert.equal(B.BIZ.refer.child, "refer_join");
 });
+
+test("the blog on a business's own domain: only /blog and /blog/<post> are its addresses, and the website's own page stays until an article is published", () => {
+  assert.equal(B.ownBlogPath("/blog", "ravi"), "/blog/ravi"); assert.equal(B.ownBlogPath("/blog/", "ravi"), "/blog/ravi");
+  assert.equal(B.ownBlogPath("/blog/0F8FAD5B-D9CB-469F-A165-70867728950E", "ravi"), "/blog/ravi/0f8fad5b-d9cb-469f-a165-70867728950e");
+  for (const p of ["/blogs", "/blog/abc", "/about", "/blog/x/y", "/"]) assert.equal(B.ownBlogPath(p, "ravi"), "", p);
+  assert.equal(B.ownBlogShows(0), "card"); assert.equal(B.ownBlogShows(2), "blog");
+});

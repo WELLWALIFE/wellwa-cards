@@ -2,8 +2,8 @@
 // own title and summary.
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { blogDay, blogPost, blogSite, niceDay } from "@/lib/blog-server";
+import { notFound, redirect } from "next/navigation";
+import { blogDay, blogOwn, blogPost, blogSite, niceDay } from "@/lib/blog-server";
 import { blogBlocks, blogSummary } from "@/lib/biz";
 
 export const dynamic = "force-dynamic";
@@ -21,9 +21,10 @@ export async function generateMetadata({ params }: P): Promise<Metadata> {
 export default async function BlogPostPage({ params }: P) {
   const { username, id } = await params;
   const site = await blogSite(username);
-  if (!site) notFound();
-  const post = await blogPost(site.ownerId, id);
-  if (!post) notFound();
+  const post = site ? await blogPost(site.ownerId, id) : null;
+  // On the business's own domain an address that is not a published article goes to its home, never to the platform's 404.
+  if ((!site || !post) && (await blogOwn())) redirect("/");
+  if (!site || !post) notFound();
   const ld = { "@context": "https://schema.org", "@type": "BlogPosting", headline: post.title, datePublished: blogDay(post), dateModified: post.updated_at, author: { "@type": "Organization", name: site.biz || site.username } };
   return (
     <main className="min-h-screen bg-neutral-50 px-4 py-8 text-black">

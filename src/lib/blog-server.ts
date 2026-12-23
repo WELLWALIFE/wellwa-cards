@@ -6,6 +6,8 @@ import { restAsService } from "@/lib/poster-server";
 import { shopOpen } from "@/lib/mobile-server";
 import type { BizRecord } from "@/lib/biz";
 
+/** The visit came to the business's own domain (proxy.ts marks it). */
+export const blogOwn = async () => (await headers()).get("x-blog-own") === "1";
 export type BlogSite = { username: string; ownerId: string; biz: string; hi: boolean; /** where the blog lives for this visitor */ base: string; home: string };
 export async function blogSite(raw: string): Promise<BlogSite | null> {
   const username = decodeURIComponent(raw).toLowerCase();
@@ -13,7 +15,7 @@ export async function blogSite(raw: string): Promise<BlogSite | null> {
   const card = (await restAsService<{ owner_id: string; active: boolean; data: { company?: string; name?: string; language?: string } | null }[]>(`cards?username=eq.${encodeURIComponent(username)}&select=owner_id,active,data&limit=1`)).data?.[0];
   if (!card?.active || !(await shopOpen(card.owner_id))) return null;
   // On the business's own domain the proxy sends /blog here and marks it, so links stay on that domain.
-  const own = (await headers()).get("x-blog-own") === "1";
+  const own = await blogOwn();
   return { username, ownerId: card.owner_id, biz: (card.data?.company || card.data?.name || "").trim(), hi: card.data?.language !== "en", base: own ? "/blog" : `/blog/${username}`, home: own ? "/" : `/c/${username}` };
 }
 const COLS = "id,title,day,data,created_at,updated_at";

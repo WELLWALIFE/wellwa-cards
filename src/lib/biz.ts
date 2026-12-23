@@ -236,6 +236,14 @@ export function salaryNet(data: Record<string, string | number>): number {
   const n = (k: string) => Number(data?.[k]) || 0;
   return Math.max(0, n("basic") + n("allow") + n("overtime") - n("cut") - n("advance"));
 }
+/** A business's OWN domain: the address of its blog there → the app's page for it ("" = not a blog address). */
+export function ownBlogPath(path: string, username: string): string {
+  const m = /^\/blog(?:\/([0-9a-f-]{36}))?\/?$/i.exec(path);
+  return m ? `/blog/${username}${m[1] ? `/${m[1].toLowerCase()}` : ""}` : "";
+}
+/** What "/blog" on a business's own domain shows: the tool's blog once an article is published; until then exactly what it
+ *  showed before the blog tool existed — the website's own page of that name, or the card (a site may have its own "blog" page). */
+export const ownBlogShows = (livePosts: number): "blog" | "card" => (livePosts > 0 ? "blog" : "card");
 /** A blog article's text → its blocks: an empty line ends a paragraph, a line starting with "## " is a heading. */
 export function blogBlocks(body: string): { h: boolean; text: string }[] {
   return body.replace(/\r/g, "").split(/\n\s*\n/).flatMap((blk) => {

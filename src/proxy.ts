@@ -1,5 +1,6 @@
 // Custom-domain routing for verified customer domains and white-label brands.
 import { PLATFORM_HOSTS, SITE_HOST, SITE_URL } from "@/lib/site-url";
+import { ownBlogPath } from "@/lib/biz";
 import { NextResponse, type NextRequest } from "next/server";
 
 const SUPA = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
@@ -61,9 +62,11 @@ export async function proxy(req: NextRequest) {
   // The review helper on the member's own address (owner, 26 Nov 2026): /r is THEIR review page — never another card's.
   if (/^\/r(\/.*)?$/.test(p)) { url.pathname = `/r/${username}`; return NextResponse.rewrite(url); }
   // The business's blog on its own address (owner, 23 Dec 2026): /blog and /blog/<post> are ITS articles (app/blog/[username]).
-  if (/^\/blog(\/[0-9a-f-]{36})?\/?$/i.test(p)) {
-    url.pathname = `/blog/${username}${p.replace(/^\/blog/i, "").replace(/\/$/, "")}`;
-    const h = new Headers(req.headers); h.set("x-blog-own", "1");
+  // That page itself shows the website's own "blog" page (or the card) while no article is published, as before the blog existed.
+  const blog = ownBlogPath(p, username);
+  if (blog) {
+    url.pathname = blog;
+    const h = new Headers(req.headers); h.set("x-blog-own", "1"); if (got?.own) h.set("x-own-domain", "1");
     return NextResponse.rewrite(url, { request: { headers: h } });
   }
   // On a member's own address only the card and the app itself exist. Any
