@@ -1246,9 +1246,17 @@ async function renderSignaturePoster(out, dateStr, profile, { look, theme, produ
     // Sunday: the owner's own V-Card drawn on a phone; the chips are what the card really has (cardFacts)
     const en = L2 === "en";
     h0 = en ? "My digital card" : "मेरा डिजिटल कार्ड"; tag = h0;
-    h1 = en ? "One link, my whole business" : "एक लिंक पर पूरा बिज़नेस";
-    h2 = en ? "Call, WhatsApp, address and products — all in one place" : "कॉल, WhatsApp, पता और products — सब एक जगह";
-    cardChips = cardFacts(card, en).slice(0, 4).map((label) => ({ label }));
+    // The words are the customer's side of this business's card — what they find on it, and "open it now" — not "one link, my whole
+    // business", which sold the card maker over a dealer's own products (owner, 23 Dec 2026: "Sunday card poster ki line bhi badal do").
+    // Only what the card really has is named (cardFacts).
+    const facts = cardFacts(card, en);
+    const got = (re) => facts.some((f) => re.test(f));
+    const parts = (en
+      ? [got(/prices/) && "Prices", got(/Address/) && "address", got(/hours/) && "timings", got(/Photos/) && "photos", got(/reviews/) && "reviews"]
+      : [got(/दाम/) && "दाम", got(/पता/) && "पता", got(/समय/) && "समय", got(/photos/) && "फ़ोटो", got(/reviews/) && "ग्राहकों की राय"]).filter(Boolean).slice(0, 3);
+    h1 = parts.length >= 2 ? (en ? `${parts.join(", ")} — all here` : `${parts.join(", ")} — सब यहीं`) : (en ? "Reach us in one tap" : "हम तक पहुँचना एक टैप दूर");
+    h2 = en ? "Call or WhatsApp in one tap — open it now" : "एक टैप में कॉल या WhatsApp — अभी खोलें";
+    cardChips = facts.slice(0, 4).map((label) => ({ label }));
   } else if (prod) {
     const benefits = (Array.isArray(prod.benefits) ? prod.benefits : []).filter(Boolean);
     const benefit = benefits.length ? benefits[Math.floor(day / products.length) % benefits.length] : "";
