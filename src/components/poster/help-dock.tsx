@@ -16,6 +16,7 @@ export function HelpDock() {
   const path = usePathname() ?? "/poster";
   const { lang } = useT();
   const hi = lang !== "en";
+  const home = path === "/poster" || path === "/poster/";
   const [open, setOpen] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
 
@@ -44,10 +45,16 @@ export function HelpDock() {
   return (
     <>
       {/* The Help button: same corner on every screen. */}
-      <button type="button" onClick={() => setOpen(true)} aria-label={hi ? "मदद" : "Help"}
-        className="fixed right-3 z-40 grid h-12 w-12 place-items-center rounded-full border border-border bg-surface text-brand shadow-xl"
+      {/* A ring around it on every screen, and on Home its two words — "Share screen" over it, a small "Help" under it — so a new
+          person knows what the ? does (owner, 23 Dec 2026). The words are on Home only: on a working screen they would cover it. */}
+      <button type="button" onClick={() => setOpen(true)} aria-label={hi ? "Screen share और मदद" : "Share screen and help"}
+        className="fixed right-3 z-40 flex flex-col items-center gap-1"
         style={{ bottom: "calc(68px + env(safe-area-inset-bottom))" }}>
-        <CircleQuestionMark className="h-6 w-6" />
+        {home && <span className="rounded-full bg-brand px-2 py-0.5 text-[11px] font-bold leading-tight text-white shadow-md">{hi ? "Screen share" : "Share screen"}</span>}
+        <span className="grid h-12 w-12 place-items-center rounded-full border-2 border-brand bg-surface text-brand shadow-xl ring-4 ring-brand/20">
+          <CircleQuestionMark className="h-6 w-6" />
+        </span>
+        {home && <span className="rounded-full bg-surface px-1.5 text-[10px] font-semibold leading-tight text-muted shadow-sm">{hi ? "मदद" : "Help"}</span>}
       </button>
 
       {open && (
