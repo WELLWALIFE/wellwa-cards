@@ -12,7 +12,7 @@ import { useWorkspace } from "@/components/orders/orders-common";
 import { inr } from "@/lib/jewellery";
 import { toCsv } from "@/lib/jewellery-reports";
 import { expenseCat, itemTitle, storeName, type ItemRow, type MsStore, type StaffLine } from "@/lib/mobile";
-import { msCloseText, msDaysCsv, msHsnCsv, msItemsCsv, msSalesCsv, msTallyMastersXml, msTallyVouchers, msTallyVouchersXml, type MsReport } from "@/lib/mobile-reports";
+import { msCloseText, msDaysCsv, msGstr1Csv, msHsnCsv, msItemsCsv, msSalesCsv, msTallyMastersXml, msTallyVouchers, msTallyVouchersXml, type MsReport } from "@/lib/mobile-reports";
 import { MsHelp } from "@/components/mobile/page-help";
 import { FieldTip } from "@/components/field-tip";
 
@@ -120,7 +120,7 @@ export default function MobileReports() {
           <h2 className="text-sm font-bold">{T("Share and download", "भेजें और डाउनलोड")}</h2>
           <a href={`https://wa.me/?text=${encodeURIComponent(msCloseText(r, d.shop, d.dueTotal, d.cost))}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-xl border border-[#25D366] px-3 py-2 text-sm font-semibold text-[#128C7E]"><MessageCircle className="h-4 w-4" /> {T("Send this summary on WhatsApp", "ये सार WhatsApp पर भेजें")}</a>
           <div className="flex flex-wrap gap-2">
-            {([["sales", T("Sales register", "बिक्री रजिस्टर"), () => msSalesCsv(r)], ...(d.gstOn ? [["hsn", T("HSN summary", "HSN सार"), () => msHsnCsv(r)] as [string, string, () => string]] : []), ["items", T("Item-wise sale", "item-वार बिक्री"), () => msItemsCsv(r, d.cost)], ["days", T("Day by day", "रोज़ का"), () => msDaysCsv(r)]] as [string, string, () => string][]).map(([k, l, f]) => (
+            {([["sales", T("Sales register", "बिक्री रजिस्टर"), () => msSalesCsv(r)], ...(d.gstOn ? [["hsn", T("HSN summary", "HSN सार"), () => msHsnCsv(r)] as [string, string, () => string], ["gstr1", T("GSTR-1 data (for CA)", "GSTR-1 data (CA के लिए)"), () => msGstr1Csv(r)] as [string, string, () => string]] : []), ["items", T("Item-wise sale", "item-वार बिक्री"), () => msItemsCsv(r, d.cost)], ["days", T("Day by day", "रोज़ का"), () => msDaysCsv(r)]] as [string, string, () => string][]).map(([k, l, f]) => (
               <button key={k} type="button" onClick={() => save(`${k}_${tag}.csv`, f())} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-semibold"><Download className="h-3.5 w-3.5" /> {l}</button>))}
             <button type="button" onClick={() => void stockCsv()} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-semibold"><Download className="h-3.5 w-3.5" /> {T("Stock list (today)", "स्टॉक list (आज की)")}</button>
           </div>

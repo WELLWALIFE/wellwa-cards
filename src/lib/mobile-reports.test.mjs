@@ -56,3 +56,22 @@ test("Tally: every voucher balances; receipts, refund and exchange go to their l
   assert.match(x, /<DATE>20261123<\/DATE><VOUCHERTYPENAME>Sales<\/VOUCHERTYPENAME>/); assert.match(x, /<ISDEEMEDPOSITIVE>Yes<\/ISDEEMEDPOSITIVE><ISPARTYLEDGER>Yes<\/ISPARTYLEDGER><ISLASTDEEMEDPOSITIVE>Yes<\/ISLASTDEEMEDPOSITIVE><AMOUNT>-119.00<\/AMOUNT>/);
   assert.match(R.msTallyMastersXml(), /<LEDGER Action="Create"><NAME>Shubhora Counter Sales<\/NAME><PARENT>Sundry Debtors<\/PARENT>/);
 });
+
+test("GSTR-1 data: a customer with a GSTIN is listed bill by bill and rate by rate; the others are summed by state and rate, returns taken off", () => {
+  const at = "2026-11-23T06:00:00.000Z";
+  const bills = [
+    B({ code: "MB/1", gst_on: true, created_at: at, customer_gstin: "08ABCDE1234F1Z5", customer_name: "Ravi Traders", customer_state: "08", lines: [L(), L({ hsn: "8517", gstBp: 1200, qty: 1, price: 11200 })] }),
+    B({ code: "MB/2", gst_on: true, created_at: at, lines: [L()] }),
+    B({ code: "MB/3", gst_on: true, created_at: at, lines: [L({ qty: 1 })] }),
+    B({ code: "CN/1", kind: "return", gst_on: true, created_at: at, lines: [L({ qty: 1 })] }),
+    B({ code: "MB/4", gst_on: false, created_at: at, lines: [L()] }),
+  ];
+  const r = R.buildMsReport(bills, [], "08", day);
+  assert.equal(r.gstr1.b2b.length, 2);
+  assert.deepEqual(r.gstr1.b2b.map((x) => [x.code, x.gstBp, x.taxable, x.gst]), [["MB/1", 1800, 20000, 3600], ["MB/1", 1200, 10000, 1200]]);
+  assert.equal(r.gstr1.b2c.length, 1);
+  assert.deepEqual([r.gstr1.b2c[0].pos, r.gstr1.b2c[0].gstBp, r.gstr1.b2c[0].taxable, r.gstr1.b2c[0].gst], ["08", 1800, 20000, 3600]);
+  assert.equal(r.gstr1.notes.length, 0);
+  const csv = R.msGstr1Csv(r);
+  assert.match(csv, /08ABCDE1234F1Z5/); assert.match(csv, /B2C/); assert.match(csv, /HSN summary/);
+});

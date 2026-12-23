@@ -12,6 +12,7 @@ import { validUpi } from "@/lib/mobile";
 import { inr } from "@/lib/jewellery";
 import { merchantPayState } from "@/lib/merchant-pay";
 import { PayOnline } from "@/components/mobile/pay-online";
+import { AcceptEstimate } from "@/components/mobile/accept-estimate";
 
 export const metadata: Metadata = { title: "Bill", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -35,6 +36,9 @@ export default async function CustomerBill({ params, searchParams }: { params: P
       <div className="mx-auto mb-3 flex max-w-[600px] justify-end px-4 print:hidden"><PrintButton /></div>
       {paid === "1" && <p className="mx-auto mb-3 max-w-[600px] rounded-xl bg-green-50 px-4 py-3 text-center text-sm font-bold text-green-800 print:hidden">✅ Payment received. Thank you!</p>}
       {paid === "0" && <p className="mx-auto mb-3 max-w-[600px] rounded-xl bg-amber-50 px-4 py-3 text-center text-sm font-semibold text-amber-900 print:hidden">The payment is not confirmed yet. If money left your account, the shop will update the bill shortly — please do not pay again.</p>}
+      {bill.kind === "estimate" && bill.status === "open" && (
+        <div className="mx-auto mb-3 max-w-[600px] rounded-xl bg-white px-4 py-4 text-center shadow print:hidden"><AcceptEstimate id={bill.id} t={t} amount={inr(bill.total_paise)} /></div>
+      )}
       {online && paid !== "1" && (
         <div className="mx-auto mb-3 max-w-[600px] rounded-xl bg-white px-4 py-4 text-center shadow print:hidden"><PayOnline id={bill.id} t={t} amount={inr(bill.balance_paise)} /></div>
       )}

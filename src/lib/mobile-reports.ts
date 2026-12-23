@@ -11,7 +11,11 @@ export type MsItemRow = { name: string; qty: number; amount: number; profit: num
 export type MsSaleRow = { day: string; code: string; kind: "sale" | "return"; name: string; phone: string; gstin: string; taxable: number; cgst: number; sgst: number; igst: number; round: number; total: number; paid: number; balance: number };
 /** Money movements by day, for the accounts file: money in by mode, money given back on returns, old phones taken in exchange. */
 export type MsCashRow = { day: string; kind: "in" | "refund" | "exchange"; mode: string; paise: number };
+/** GSTR-1 lines: one per invoice and tax rate (registered customers), and other customers summed by place of supply and rate. */
+export type G1Row = { gstin: string; name: string; code: string; day: string; pos: string; value: number; gstBp: number; taxable: number; gst: number; inter: boolean };
+export type G1Sum = { pos: string; gstBp: number; taxable: number; gst: number; inter: boolean };
 export type MsReport = {
+  gstr1: { b2b: G1Row[]; notes: G1Row[]; b2c: G1Sum[] };
   range: Range; bills: number; qty: number; sale: number; returns: number; net: number;
   taxable: number; cgst: number; sgst: number; igst: number; gst: number; profit: number; udhaarGiven: number;
   money: Record<Payment["mode"], number>; moneyTotal: number;
@@ -22,7 +26,7 @@ type JobLike = Pick<JobRow, "status" | "payments" | "bill_id" | "created_at" | "
 
 /** bills: every sale and return that was made or took money in the period. jobs: those touched in it. */
 export function buildMsReport(bills: BillRow[], jobs: JobLike[], stateCode: string, range: Range): MsReport {
-  const r: MsReport = { range, bills: 0, qty: 0, sale: 0, returns: 0, net: 0, taxable: 0, cgst: 0, sgst: 0, igst: 0, gst: 0, profit: 0, udhaarGiven: 0,
+  const r: MsReport = { gstr1: { b2b: [], notes: [], b2c: [] }, range, bills: 0, qty: 0, sale: 0, returns: 0, net: 0, taxable: 0, cgst: 0, sgst: 0, igst: 0, gst: 0, profit: 0, udhaarGiven: 0,
     money: { cash: 0, upi: 0, card: 0, bank: 0, cheque: 0, other: 0 }, moneyTotal: 0, hsn: [], items: [], rows: [], cash: [], days: [], repair: { received: 0, delivered: 0, income: 0 } };
   const hsn = new Map<string, MsHsnRow>(), items = new Map<string, MsItemRow>(), days = new Map<string, { day: string; sale: number; money: number }>();
   const dayOf = (d: string) => { let x = days.get(d); if (!x) { x = { day: d, sale: 0, money: 0 }; days.set(d, x); } return x; };
@@ -37,6 +41,20 @@ export function buildMsReport(bills: BillRow[], jobs: JobLike[], stateCode: stri
       if (b.kind === "sale") { r.bills += 1; r.sale += t.total; r.udhaarGiven += Math.max(0, b.balance_paise); } else r.returns += t.total;
       r.qty += sign * t.qty; r.taxable += sign * t.taxable; r.cgst += sign * t.cgst; r.sgst += sign * t.sgst; r.igst += sign * t.igst; r.gst += sign * t.gst; r.profit += sign * t.profit;
       dayOf(made).sale += sign * t.total;
+      if (b.gst_on) {
+        // For the return: tax by rate inside this bill; a customer with a GSTIN is listed bill by bill, the others are summed.
+        const pos = b.customer_state || stateCode, inter = t.igst > 0;
+        const per = new Map<number, { taxable: number; gst: number }>();
+        (b.lines ?? []).forEach((l, i) => { const x = per.get(l.gstBp) ?? { taxable: 0, gst: 0 }; x.taxable += t.lines[i]?.taxable ?? 0; x.gst += t.lines[i]?.gst ?? 0; per.set(l.gstBp, x); });
+        for (const [gstBp, x] of per) {
+          if (b.customer_gstin) r.gstr1[b.kind === "sale" ? "b2b" : "notes"].push({ gstin: b.customer_gstin, name: b.customer_name, code: b.code, day: made, pos, value: t.total, gstBp, taxable: x.taxable, gst: x.gst, inter });
+          else {
+            let s = r.gstr1.b2c.find((o) => o.pos === pos && o.gstBp === gstBp && o.inter === inter);
+            if (!s) { s = { pos, gstBp, taxable: 0, gst: 0, inter }; r.gstr1.b2c.push(s); }
+            s.taxable += sign * x.taxable; s.gst += sign * x.gst;
+          }
+        }
+      }
       r.rows.push({ day: made, code: b.code, kind: b.kind, name: b.customer_name, phone: b.customer_phone, gstin: b.customer_gstin, taxable: sign * t.taxable, cgst: sign * t.cgst, sgst: sign * t.sgst, igst: sign * t.igst, round: sign * t.roundOff, total: sign * t.total, paid: b.kind === "sale" ? t.paid : 0, balance: b.kind === "sale" ? Math.max(0, b.balance_paise) : 0 });
       (b.lines ?? []).forEach((l, i) => {
         const a = t.lines[i]; if (!a) return;
@@ -77,6 +95,21 @@ export function buildMsReport(bills: BillRow[], jobs: JobLike[], stateCode: stri
 const rupees = (p: number) => (p / 100).toFixed(2);
 export const msSalesCsv = (r: MsReport) => toCsv([["Date", "Bill no", "Type", "Customer", "Mobile", "GSTIN", "Taxable", "CGST", "SGST", "IGST", "Total", "Received", "Balance"],
   ...r.rows.map((x) => [x.day, x.code, x.kind === "return" ? "Return" : "Sale", x.name, x.phone, x.gstin, rupees(x.taxable), rupees(x.cgst), rupees(x.sgst), rupees(x.igst), rupees(x.total), rupees(x.paid), rupees(x.balance)])]);
+/** One file for the CA with what GSTR-1 asks: B2B invoices, B2C by state and rate, credit notes of registered customers, HSN. */
+export function msGstr1Csv(r: MsReport): string {
+  const tax = (x: { gst: number; inter: boolean }) => { const half = Math.floor(x.gst / 2); return x.inter ? [rupees(x.gst), "0.00", "0.00"] : ["0.00", rupees(half), rupees(x.gst - half)]; };
+  const inv = (x: G1Row) => [x.gstin, x.name, x.code, x.day, rupees(x.value), x.pos, `${x.gstBp / 100}`, rupees(x.taxable), ...tax(x)];
+  const head = ["GSTIN of customer", "Customer", "Invoice no", "Date", "Invoice value", "Place of supply (state code)", "GST %", "Taxable value", "IGST", "CGST", "SGST"];
+  return toCsv([
+    [`GSTR-1 data ${r.range.from} to ${r.range.to}`], [],
+    ["B2B — invoices to customers with a GSTIN"], head, ...r.gstr1.b2b.map(inv), [],
+    ["B2C — other customers, by place of supply and rate (returns taken off)"], ["Place of supply (state code)", "GST %", "Taxable value", "IGST", "CGST", "SGST"],
+    ...r.gstr1.b2c.map((x) => [x.pos, `${x.gstBp / 100}`, rupees(x.taxable), ...tax(x)]), [],
+    ["Credit notes — returns from customers with a GSTIN"], head.map((h) => h.replace("Invoice", "Note")), ...r.gstr1.notes.map(inv), [],
+    ["HSN summary"], ["HSN", "GST %", "Qty", "Taxable", "CGST", "SGST", "IGST", "Total tax"],
+    ...r.hsn.map((h) => [h.hsn, `${h.gstBp / 100}`, `${h.qty}`, rupees(h.taxable), rupees(h.cgst), rupees(h.sgst), rupees(h.igst), rupees(h.cgst + h.sgst + h.igst)]),
+  ]);
+}
 export const msHsnCsv = (r: MsReport) => toCsv([["HSN", "GST %", "Qty", "Taxable", "CGST", "SGST", "IGST", "Total tax"],
   ...r.hsn.map((h) => [h.hsn, h.gstBp / 100, h.qty, rupees(h.taxable), rupees(h.cgst), rupees(h.sgst), rupees(h.igst), rupees(h.cgst + h.sgst + h.igst)])]);
 export const msItemsCsv = (r: MsReport, withProfit: boolean) => toCsv([["Item", "Qty sold", "Amount", ...(withProfit ? ["Profit"] : [])],

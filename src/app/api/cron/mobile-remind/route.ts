@@ -6,7 +6,8 @@
 import { NextResponse } from "next/server";
 import { SUPA_URL, serviceConfigured, serviceHeaders } from "@/lib/admin-guard";
 import { cleanMsSetup } from "@/lib/mobile";
-import { sendReminders } from "@/lib/mobile-server";
+import { msSetup, sendReminders, shopOpen } from "@/lib/mobile-server";
+import { runPlans } from "@/lib/recurring-server";
 
 export const maxDuration = 3600;
 
@@ -24,5 +25,16 @@ export async function GET(request: Request) {
       shops += 1; sent += r.sent; manual += r.manual.length;
     } catch (e) { console.error("[mobile-remind]", row.owner_id, e); }
   }
-  return NextResponse.json({ ok: true, shops, sent, notLinked: manual });
+  // The same daily run makes the recurring bills that are due today (Bills → Recurring bills; lib/recurring.ts).
+  const rec = await fetch(`${SUPA_URL}/rest/v1/owner_prefs?crm->msRecurring=not.is.null&select=owner_id&limit=5000`, { headers: serviceHeaders(), cache: "no-store" })
+    .then((r) => (r.ok ? r.json() : [])).catch(() => []) as { owner_id: string }[];
+  let recMade = 0, recSent = 0;
+  for (const row of rec) {
+    try {
+      if (!(await shopOpen(row.owner_id))) continue;          // the plan ran out: nothing is billed by itself
+      const r = await runPlans(row.owner_id, await msSetup(row.owner_id));
+      recMade += r.made; recSent += r.sent;
+    } catch (e) { console.error("[recurring]", row.owner_id, e); }
+  }
+  return NextResponse.json({ ok: true, shops, sent, notLinked: manual, recurring: { made: recMade, sent: recSent } });
 }
