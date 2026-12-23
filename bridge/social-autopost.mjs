@@ -13,6 +13,7 @@ import { renderStatusVideo, suggestVoiceScript, musicFor, voiceWanted, voiceLang
 import { ensureStockClip, rosterKind } from "./stock-art.mjs";
 import { planFor, publishStory, publishReel, prepareBusinessDay, productOfDay, unpostedVideo, queuePhotoReel, waitForReel } from "./social-plan.mjs";
 import { serviceRunning } from "./single-services.mjs";
+import { tooEarly } from "./post-slot.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const APP = path.resolve(__dirname, "..");
@@ -508,4 +509,7 @@ const SLOTS = ["early", "morning", "afternoon", "evening"];
 const SLOT = (() => { const s = process.argv.find((x) => x.startsWith("--slot="))?.slice(7) ?? "early"; return SLOTS.includes(s) ? s : "early"; })();
 /** The run an account belongs to: WhatsApp Status always at 4 AM; the others at the time their owner picked. */
 function slotOf(a) { return a.provider === "whatsapp" ? "early" : SLOTS.includes(a.post_slot) ? a.post_slot : "early"; }
-(PRERENDER ? prerender() : main().then(() => googleMain())).then(() => process.exit(0)).catch((e) => { console.error(e); process.exit(1); });
+// Started before its own time (PM2 restarted itself): nothing is posted, the cron comes back at the right time. --now posts anyway (by hand).
+const WAIT = !PRERENDER && !process.argv.includes("--now") && tooEarly(SLOT);
+if (WAIT) console.log(`[autopost] ${istDate()} slot ${SLOT}: started before its time, nothing posted`);
+(PRERENDER ? prerender() : WAIT ? Promise.resolve() : main().then(() => googleMain())).then(() => process.exit(0)).catch((e) => { console.error(e); process.exit(1); });
