@@ -32,3 +32,14 @@ test("messages and late", () => {
   assert.equal(m.jobLate({ status: "repairing", due_date: "2026-11-20" }, "2026-11-23"), true);
   assert.equal(m.jobLate({ status: "ready", due_date: "2026-11-20" }, "2026-11-23"), false);
 });
+
+test("the customer's answer to the estimate: counts only for the estimate it was given for", () => {
+  const ev = (text) => ({ at: "2026-12-24T10:00:00Z", by: "Customer", text });
+  assert.equal(m.estimateAnswer({ est_paise: 150000, events: [] }), "");
+  assert.equal(m.estimateAnswer({ est_paise: 150000, events: [ev(m.estimateAnswerText(false, 150000)), ev("Repairing"), ev(m.estimateAnswerText(true, 150000))] }), "yes");
+  assert.equal(m.estimateAnswer({ est_paise: 150000, events: [ev(m.estimateAnswerText(true, 150000)), ev(m.estimateAnswerText(false, 150000))] }), "no");
+  assert.equal(m.estimateAnswer({ est_paise: 200000, events: [ev(m.estimateAnswerText(true, 150000))] }), "");   // the shop raised it: ask again
+  assert.equal(m.estimateAnswer({ est_paise: 0, events: [ev(m.estimateAnswerText(true, 0))] }), "");
+  assert.ok(m.estimateAnswerText(true, 150000).includes("₹1,500"));
+  assert.equal(m.canAnswerEstimate({ status: "repairing", est_paise: 100 }), true); assert.equal(m.canAnswerEstimate({ status: "ready", est_paise: 100 }), false); assert.equal(m.canAnswerEstimate({ status: "received", est_paise: 0 }), false);
+});

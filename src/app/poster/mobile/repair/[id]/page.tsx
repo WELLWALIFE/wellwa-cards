@@ -16,6 +16,7 @@ import { itemMatches, itemTitle, type ItemRow, type MsSetup } from "@/lib/mobile
 import type { MsAccess } from "@/lib/mobile-types";
 import { PhotoPicker, SignPad, uploadSignature } from "@/components/mobile/job-proof";
 import { JOB_PHOTOS, JOB_STATUSES, conditionText, jobLate, jobOpen, jobStatus, jobTotals, problemText, type JobRow, type JobStatus } from "@/lib/mobile-repair";
+import { estimateAnswer } from "@/lib/mobile-repair";
 
 type Item = ItemRow & { stock: number };
 type Ans = { job: JobRow; setup: MsSetup; access: MsAccess; shop: string; link: string; staff: { id: string; name: string }[]; today: string; error?: string };
@@ -110,7 +111,7 @@ function JobView() {
         {row("IMEI", job.imei)}
         {row(T("Came with", "साथ आया"), job.accessories)}
         {row(T("Lock PIN / pattern", "Lock PIN / pattern"), job.lock_code)}
-        {row(T("Estimate", "अंदाज़"), job.est_paise ? inr(job.est_paise) : "")}
+        {row(T("Estimate", "अंदाज़"), job.est_paise ? `${inr(job.est_paise)}${estimateAnswer(job) === "yes" ? T(" · ✅ customer approved", " · ✅ ग्राहक ने मंज़ूर किया") : estimateAnswer(job) === "no" ? T(" · ❌ customer said no", " · ❌ ग्राहक ने मना किया") : ""}` : "")}
         {row(T("Ready by", "कब तक"), job.due_date ?? "")}
         {row(T("Shop note", "दुकान का नोट"), job.notes)}
         {open && d.staff.length > 0 && <label className="flex items-center gap-2 text-[13px] text-muted">Technician: <select className={inp} value={job.tech_id ?? ""} onChange={(e) => void act("update", { tech_id: e.target.value || null })}><option value="">—</option>{d.staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}

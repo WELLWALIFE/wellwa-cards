@@ -4,7 +4,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { restAsService } from "@/lib/poster-server";
 import { inr } from "@/lib/jewellery";
-import { JOB_COLS, JOB_STATUSES, conditionText, jobOpen, jobTotals, problemText, publicJob, type JobRow } from "@/lib/mobile-repair";
+import { JOB_COLS, JOB_STATUSES, canAnswerEstimate, conditionText, estimateAnswer, jobOpen, jobTotals, problemText, publicJob, type JobRow } from "@/lib/mobile-repair";
+import { EstimateAnswer } from "@/components/mobile/estimate-answer";
 import { msSetup, shopOf } from "@/lib/mobile-server";
 
 export const metadata: Metadata = { title: "Repair status", robots: { index: false, follow: false } };
@@ -55,6 +56,7 @@ export default async function CustomerJob({ params, searchParams }: { params: Pr
           {line("Advance", m.paid ? inr(m.paid) : "")}
           {m.total > 0 && jobOpen(job.status) && line("देना बाकी / To pay", inr(Math.max(0, m.due)))}
         </section>
+        <EstimateAnswer id={job.id} t={t} amount={inr(job.est_paise)} answer={estimateAnswer(row)} open={canAnswerEstimate(row)} />
         {setup.repairTerms && <p className="px-2 text-[12px] text-neutral-500">{setup.repairTerms}</p>}
         <p className="text-center text-[11px] text-neutral-400">Made with Shubhora · shubhora.com</p>
       </div>

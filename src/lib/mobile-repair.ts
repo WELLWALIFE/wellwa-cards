@@ -105,6 +105,22 @@ export function publicJob(j: JobRow): JobRow {
   return { ...j, lock_code: "", notes: "", tech_id: null, created_by: null, parts: (j.parts ?? []).map((p) => ({ ...p, cost: 0 })), events: (j.events ?? []).map((e) => ({ ...e, by: "" })) };
 }
 
+/** The customer's answer to the repair estimate, given on their link (owner, 24 Dec 2026: "Repair ka estimate link par manzoor
+ *  karna"). It is kept as a line of the job's timeline — no new column. An answer counts only for the estimate it was given for:
+ *  when the shop changes the estimate, the customer is asked again. */
+const rsOf = (paise: number) => `₹${Math.round(paise / 100).toLocaleString("en-IN")}`;
+export const estimateAnswerText = (ok: boolean, paise: number) => (ok ? `✅ Customer approved the estimate of ${rsOf(paise)} (on the link)` : `❌ Customer did not approve the estimate of ${rsOf(paise)} (on the link)`);
+export function estimateAnswer(j: Pick<JobRow, "est_paise" | "events">): "yes" | "no" | "" {
+  if (!(j.est_paise > 0)) return "";
+  for (const e of [...(j.events ?? [])].reverse()) {
+    if (e.text === estimateAnswerText(true, j.est_paise)) return "yes";
+    if (e.text === estimateAnswerText(false, j.est_paise)) return "no";
+  }
+  return "";
+}
+/** May the customer still answer? While the phone is with the shop and not yet ready, and an estimate is written. */
+export const canAnswerEstimate = (j: Pick<JobRow, "status" | "est_paise">) => j.est_paise > 0 && (j.status === "received" || j.status === "repairing" || j.status === "waiting");
+
 export type JobNote = "received" | "ready" | "status";
 export function jobMessage(j: Pick<JobRow, "code" | "customer_name" | "device" | "status" | "est_paise" | "parts" | "labour_paise" | "payments">, shop: string, link: string, what: JobNote, hi = true): string {
   const rs = (p: number) => `₹${Math.round(p / 100).toLocaleString("en-IN")}`;
