@@ -45,7 +45,8 @@ function NewBill() {
   const [err, setErr] = useState("");
   const [q, setQ] = useState("");
   const [cart, setCart] = useState<CL[]>([]);
-  const [cust, setCust] = useState({ name: "", phone: "" });
+  // Opened from a customer or from a small tool's record (?name=&phone=): the customer is already filled.
+  const [cust, setCust] = useState(() => ({ name: (sp.get("name") ?? "").slice(0, 80), phone: (sp.get("phone") ?? "").replace(/\D/g, "").slice(-10) }));
   const [mode, setMode] = useState<PayMode>("cash");
   const [part, setPart] = useState({ amount: "", mode: "cash" as Payment["mode"] });
   const [disc, setDisc] = useState("");

@@ -27,3 +27,12 @@ test("which tools need a plan, and which tool a screen belongs to", () => {
   assert.equal(C.toolAt("/poster/mobile/bills"), "/poster/mobile/bills"); assert.equal(C.toolAt("/poster/mobile/bill/abc"), "/poster/mobile/bill");
   assert.equal(C.toolAt("/poster"), ""); assert.equal(C.toolAt("/poster/plan"), "");
 });
+
+test("the groups follow a shop's day, the WhatsApp assistant opens its own tab, and the blog sits with the website", () => {
+  assert.deepEqual(C.TOOL_GROUPS.map((g) => g.key), ["make", "customers", "bills", "site", "trade", "team", "office"]);
+  const of = (href) => C.TOOL_GROUPS.find((g) => g.tools.some((x) => x.href === href))?.key;
+  assert.equal(of("/poster/leads?tab=wa"), "customers"); assert.equal(of("/poster/leads"), undefined);   // bare /poster/leads goes to Customers
+  assert.equal(of("/poster/biz/blog"), "site"); assert.equal(of("/poster/manager"), "team"); assert.equal(of("/poster/biz/refer"), "customers");
+  const emo = C.ALL_TOOLS.map((x) => x.emoji); const twice = emo.filter((e, i) => emo.indexOf(e) !== i);
+  assert.ok(twice.length <= 3, `same icon on several tools: ${twice.join(" ")}`);
+});

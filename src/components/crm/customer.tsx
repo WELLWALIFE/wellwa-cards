@@ -3,8 +3,10 @@
 // (Call · WhatsApp · Task · Note · Booking · Payment), the next action, then Chat (the existing thread, embedded),
 // Activity (one timeline: messages, notes, calls, tasks, bookings) and Details (the profile).
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Phone, MessageCircle, CalendarClock, StickyNote, CalendarPlus, IndianRupee, LoaderCircle, Plus, ExternalLink, Check, Mic, UserPlus } from "lucide-react";
+import { ArrowLeft, Phone, MessageCircle, CalendarClock, StickyNote, CalendarPlus, IndianRupee, LoaderCircle, Plus, ExternalLink, Check, Mic, UserPlus, ReceiptText, BookOpen } from "lucide-react";
 import Link from "next/link";
+import { usePlan } from "@/lib/plan";
+import { useShopModules } from "@/components/poster/advanced-features";
 import { api } from "@/lib/poster-client";
 import { Thread, STAGES } from "@/components/crm/crm";
 import { useShell, waLink, inputCls, Chip, Avatar, StagePill, BottomSheet, fmtWhen, ago, rupees, isPast, CLOSED, type LeadPro, type Task, type Call, waClick, openWhatsAppChat, Stars, starsOf, shownTags, STAR_TAG, TEMP_TAG, LastCallBox, TempPill, tempOf, nextTemp } from "@/components/crm/shared";
@@ -21,6 +23,8 @@ type Full = { lead: LeadPro; tasks: Task[]; calls: Call[]; timeline: TimelineIte
 
 export function CustomerScreen({ id, onBack, initialTab = "chat" }: { id: string; onBack: () => void; initialTab?: "chat" | "activity" | "details" | "sales" }) {
   const { L, ws, ctx, as, startCall, version } = useShell();
+  const plan = usePlan(); const shopMods = useShopModules();
+  const billsOn = shopMods.mobile || (!plan.loading && plan.plan !== "free");
   const [data, setData] = useState<Full | null>(null);
   const [err, setErr] = useState("");
   const [tab, setTab] = useState<"chat" | "activity" | "details" | "sales">(initialTab);
@@ -57,6 +61,8 @@ export function CustomerScreen({ id, onBack, initialTab = "chat" }: { id: string
       if (digits.length >= 10) openWhatsAppChat(digits);
     }, 150);
   };
+  const ten = String(l.phone ?? "").replace(/\D/g, "").slice(-10);
+  const hiUi = L.call !== "Call";
   const waDigits = (() => { const d = String(l.phone ?? "").replace(/\D/g, ""); return d.length === 10 ? `91${d}` : d; })();
   /** The phone's own "add contact" screen: a vCard file opens it on Android and iPhone (owner, 23 Oct 2026: "no save"). */
   const saveContact = () => {
@@ -105,7 +111,7 @@ export function CustomerScreen({ id, onBack, initialTab = "chat" }: { id: string
       {/* action bar */}
       {/* WhatsApp: the Chat tab was already open, so the button looked dead (owner, 23 Oct 2026). Now it goes to the reply box
           when WhatsApp is linked here; otherwise it opens the customer's chat in the WhatsApp app. */}
-      <div className="grid grid-cols-6 gap-1 text-[10px] font-semibold text-ink">
+      <div className={`grid gap-1 text-[10px] font-semibold text-ink ${billsOn && ten.length === 10 ? "grid-cols-4 sm:grid-cols-8" : "grid-cols-6"}`}>
         {[
           { k: "call", I: Phone, t: L.call, f: () => startCall(l, () => load(true)), cls: "text-brand" },
           { k: "wa", I: MessageCircle, t: L.whatsapp, f: openWhatsApp, cls: "text-good" },
@@ -113,6 +119,11 @@ export function CustomerScreen({ id, onBack, initialTab = "chat" }: { id: string
           { k: "note", I: StickyNote, t: L.note, f: () => setSheet("note"), cls: "text-ai" },
           { k: "book", I: CalendarPlus, t: L.book, href: `/poster/leads?tab=bookings`, cls: "text-brand-ink" },
           { k: "pay", I: IndianRupee, t: L.sales, f: () => setTab("sales"), cls: "text-good" },
+          // Bills & accounts is open on this account: a bill for this person, and their khaata, with the name and mobile carried.
+          ...(billsOn && ten.length === 10 ? [
+            { k: "bill", I: ReceiptText, t: hiUi ? "बिल" : "Bill", href: `/poster/mobile/bill?phone=${ten}&name=${encodeURIComponent((l.name || "").trim())}`, cls: "text-brand" },
+            { k: "khaata", I: BookOpen, t: hiUi ? "खाता" : "Khaata", href: `/poster/mobile/ledger?phone=${ten}`, cls: "text-lead" },
+          ] : []),
         ].map((a) => a.href ? (
           <Link key={a.k} href={a.href} className="flex flex-col items-center gap-0.5 rounded-xl border border-border bg-surface py-2"><a.I className={`h-4 w-4 ${a.cls}`} />{a.t}</Link>
         ) : (

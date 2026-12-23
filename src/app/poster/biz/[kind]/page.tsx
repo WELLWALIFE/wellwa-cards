@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, ChevronDown, Link2, LoaderCircle, MessageCircle, Pencil, Plus, Printer, Search, Trash2 } from "lucide-react";
+import { ArrowLeft, ChevronDown, Link2, LoaderCircle, MessageCircle, Pencil, Plus, Printer, ReceiptText, Search, Trash2 } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { BIZ, formOf, salaryNet, timesheetWorth, type BizApp, type BizField, type BizRecord } from "@/lib/biz";
@@ -15,6 +15,25 @@ const nice = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("en-IN"
 
 function Form({ app, start, hi, busy, onSave, onCancel }: { app: BizApp; start: Record<string, string>; hi: boolean; busy: boolean; onSave: (v: Record<string, string>) => void; onCancel: () => void }) {
   const [v, setV] = useState(start);
+  // The name box suggests people who are already in the app (owner, 23 Dec 2026: "jo data jahan required hai wahan auto fill ho"):
+  // a team tool suggests the Staff records, every other tool suggests Customers. A tap fills the name and the mobile.
+  const hasPerson = app.fields.some((f) => f.key === "person");
+  const fromStaff = app.group === "team" && app.kind !== "staff" && app.kind !== "job";
+  const [staff, setStaff] = useState<{ name: string; phone: string }[]>([]);
+  const [found, setFound] = useState<{ name: string; phone: string }[]>([]);
+  useEffect(() => {
+    if (!hasPerson || !fromStaff) return;
+    void api<{ records?: BizRecord[] }>("/api/biz?kind=staff").then((r) => { if (r.ok) setStaff((r.data.records ?? []).map((x) => ({ name: (x.person || x.title || "").trim(), phone: x.phone || "" })).filter((x) => x.name)); }).catch(() => {});
+  }, [hasPerson, fromStaff]);
+  const typed = (v.person ?? "").trim();
+  useEffect(() => {
+    if (!hasPerson || fromStaff || app.kind === "staff" || typed.length < 2) { setFound([]); return; }
+    let on = true;
+    const t = setTimeout(() => { void api<{ leads?: { name: string | null; phone: string | null }[] }>(`/api/crm/leads?q=${encodeURIComponent(typed)}`).then((r) => { if (on && r.ok) setFound((r.data.leads ?? []).map((x) => ({ name: (x.name || "").trim(), phone: String(x.phone ?? "").replace(/\D/g, "").slice(-10) })).filter((x) => x.name).slice(0, 5)); }).catch(() => {}); }, 300);
+    return () => { on = false; clearTimeout(t); };
+  }, [typed, hasPerson, fromStaff, app.kind]);
+  const picks = (fromStaff ? staff.filter((x) => !typed || x.name.toLowerCase().includes(typed.toLowerCase())).slice(0, 6) : found).filter((x) => x.name !== typed);
+  const pick = (x: { name: string; phone: string }) => { setV({ ...v, person: x.name, ...(app.fields.some((f) => f.key === "phone") && x.phone ? { phone: x.phone } : {}) }); setFound([]); };
   const inp = "mt-1 w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-sm";
   const box = (f: BizField) => {
     const set = (x: string) => setV({ ...v, [f.key]: x });
@@ -25,7 +44,9 @@ function Form({ app, start, hi, busy, onSave, onCancel }: { app: BizApp; start: 
   return (
     <section className="space-y-3 rounded-2xl border border-border bg-surface p-3">
       <div className="grid gap-3 sm:grid-cols-2">
-        {app.fields.map((f) => <label key={f.key} className={`block text-[12px] font-semibold text-muted ${f.type === "long" ? "sm:col-span-2" : ""}`}>{hi ? f.hi : f.en}{f.req && <span className="text-danger"> *</span>}{box(f)}</label>)}
+        {app.fields.map((f) => <label key={f.key} className={`block text-[12px] font-semibold text-muted ${f.type === "long" ? "sm:col-span-2" : ""}`}>{hi ? f.hi : f.en}{f.req && <span className="text-danger"> *</span>}{box(f)}
+          {f.key === "person" && picks.length > 0 && <span className="mt-1.5 flex flex-wrap gap-1.5">{picks.map((x) => <button key={`${x.name}${x.phone}`} type="button" onClick={() => pick(x)} className="rounded-full border border-brand/40 bg-brand-soft px-2.5 py-1 text-[12px] font-semibold text-brand-ink">{x.name}{x.phone ? ` · ${x.phone.slice(-4)}` : ""}</button>)}</span>}
+        </label>)}
       </div>
       <div className="flex flex-wrap gap-2">
         <button type="button" disabled={busy} onClick={() => onSave(v)} className="inline-flex items-center gap-2 rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{busy && <LoaderCircle className="h-4 w-4 animate-spin" />}{hi ? "Save करें" : "Save"}</button>
@@ -155,6 +176,7 @@ export default function BizKind() {
             {kind === "blog" && d.username && r.status === "live" && <button type="button" onClick={() => copy(`${location.origin}/blog/${d.username}/${r.id}`)} className="inline-flex items-center gap-1 rounded-full border border-brand/40 bg-brand-soft px-3 py-1.5 text-brand-ink"><Link2 className="h-3.5 w-3.5" /> {T("Copy link", "लिंक कॉपी")}</button>}
             {child && d.username && <button type="button" onClick={() => copy(linkOf(r))} className="inline-flex items-center gap-1 rounded-full border border-brand/40 bg-brand-soft px-3 py-1.5 text-brand-ink"><Link2 className="h-3.5 w-3.5" /> {T("Copy link", "लिंक कॉपी")}</button>}
             {child && <button type="button" onClick={() => void showKids(r.id)} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5">{hi ? child.hi : child.en} ({kids[r.id]?.length ?? d.counts[r.id] ?? 0}) <ChevronDown className={`h-3.5 w-3.5 ${open === r.id ? "rotate-180" : ""}`} /></button>}
+            {app.group === "customers" && (kind === "table" || r.amount_paise > 0) && <Link href={`/poster/mobile/bill?name=${encodeURIComponent(r.person || "")}&phone=${(r.phone || "").replace(/\D/g, "").slice(-10)}`} className="inline-flex items-center gap-1 rounded-full border border-brand/40 bg-brand-soft px-3 py-1.5 text-brand-ink"><ReceiptText className="h-3.5 w-3.5" /> {T("Make bill", "बिल बनाएँ")}</Link>}
             {app.print && <button type="button" onClick={() => { setSlip(r); setTimeout(() => window.print(), 150); }} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5"><Printer className="h-3.5 w-3.5" /> {T("Print kitchen slip", "Kitchen slip छापें")}</button>}
             {kind === "salary" && <button type="button" onClick={() => { setSlip(r); setTimeout(() => window.print(), 150); }} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5"><Printer className="h-3.5 w-3.5" /> {T("Print slip", "Slip छापें")}</button>}
             <button type="button" disabled={busy === r.id} onClick={() => void remove(r)} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5 text-danger"><Trash2 className="h-3.5 w-3.5" /> {T("Remove", "हटाएँ")}</button>

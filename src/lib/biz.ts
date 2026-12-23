@@ -121,7 +121,7 @@ export const BIZ_APPS: BizApp[] = [
     fields: [NAME(), PHONE(), F("title", "Work / post", "काम / पद", "text", { col: "title", ph: "Sales, tailor, driver" }), F("salary", "Monthly salary ₹", "महीने की तनख़्वाह ₹", "money", { col: "amount" }),
       F("day", "Joined on", "कब से काम पर", "date", { col: "day" }), F("address", "Address", "पता", "long"), F("idno", "ID (Aadhaar / PAN) number", "ID (Aadhaar / PAN) नंबर", "text"),
       F("bank", "Bank account / UPI", "Bank खाता / UPI", "text"), F("sos", "Emergency contact", "मुसीबत में किसे फ़ोन करें", "text"), F("paper", "Papers (link)", "काग़ज़ (लिंक)", "link"), F("note", "Note", "नोट", "long")] },
-  { kind: "timesheet", emoji: "⏱️", group: "team", en: "Timesheet", hi: "काम के घंटे", oneEn: "entry", oneHi: "entry",
+  { kind: "timesheet", emoji: "⏱️", group: "team", en: "Work hours", hi: "काम के घंटे", oneEn: "entry", oneHi: "entry",
     noteEn: "Hours each person gave to each job or customer, day by day — to pay by the hour or to bill a customer for the time.",
     noteHi: "किस व्यक्ति ने किस काम या ग्राहक को रोज़ कितने घंटे दिए — घंटे के हिसाब से पैसा देने या ग्राहक से समय का बिल लेने के लिए।",
     statuses: [["open", "Not billed", "बिल नहीं बना"], ["billed", "Billed / paid", "बिल बन गया / दे दिया"]],

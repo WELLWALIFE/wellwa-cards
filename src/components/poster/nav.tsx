@@ -79,6 +79,9 @@ export function PosterNav() {
     { href: "/poster/more", label: t.tabMore, icon: UserCircle },
   ].filter((x) => x.href !== "/poster/business" || showsPartnerUi(kind));   // a consumer has no Business tab
   const tabs: Tab[] = dukaan ? [...base.slice(0, 2), { href: DUKAAN, label: hi ? "दुकान" : "My Shop", icon: Store }, ...base.slice(2)] : base;
+  // The phone's bar also has "Tools" (owner, 23 Dec 2026: a phone showed four icons where a computer lists every tool): it opens the
+  // All tools screen and carries the count. Before "Me", so the account stays last. A computer has the same thing in its sidebar.
+  const phoneTabs: Tab[] = [...tabs.slice(0, -1), { href: "/poster/tools", label: "Tools", icon: LayoutGrid }, ...tabs.slice(-1)];
   // The screens opened most, one click away on a computer.
   // The sidebar's lower part: "All tools · N", then the same seven groups as the All tools screen, each with its count and
   // opening on a click (owner, 23 Dec 2026 — step 3 of the UI roadmap: one long list said nothing about how much is here).
@@ -99,9 +102,12 @@ export function PosterNav() {
       {/* Phone: the bottom tab bar. z-40: stays above page content (cards, previews, sticky bars). */}
       <nav className="app-tabbar fixed bottom-0 left-1/2 -translate-x-1/2 z-40 w-full max-w-md border-t border-border bg-surface/95 backdrop-blur lg:hidden"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
-        <div className="grid" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
-          {tabs.map((x) => {
-            const active = isActive(x.href, p);
+        <div className="grid" style={{ gridTemplateColumns: `repeat(${phoneTabs.length}, minmax(0, 1fr))` }}>
+          {phoneTabs.map((x) => {
+            // A tool's own screen (a bill, a small tool) lights Tools, unless it is one of the bar's own screens.
+            const own = phoneTabs.some((q) => q.href !== "/poster" && q.href !== "/poster/tools" && isActive(q.href, p));
+            const active = x.href === "/poster/tools" ? isActive(x.href, p) || (!!cur && !own) : isActive(x.href, p) && !(x.href === "/poster" && !!cur && !own);
+            const small = phoneTabs.length >= 6 ? "text-[10px]" : "text-[11px]";
             if (x.href === DUKAAN) return (
               <Link key={x.href} href={x.href} className="flex flex-col items-center gap-0.5 pb-2 text-[11px] font-bold text-brand-ink">
                 <span className={`-mt-4 grid h-11 w-11 place-items-center rounded-full grad-brand text-white shadow-lg ring-4 ring-surface ${active ? "scale-105" : ""}`}><x.icon className="h-5 w-5" /></span>
@@ -109,8 +115,8 @@ export function PosterNav() {
               </Link>
             );
             return (
-              <Link key={x.href} href={x.href} className={`flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-medium ${active ? "text-brand-ink" : "text-muted"}`}>
-                <x.icon className={`h-5 w-5 ${active ? "text-brand" : ""}`} />
+              <Link key={x.href} href={x.href} className={`flex flex-col items-center gap-0.5 py-2.5 ${small} font-medium ${active ? "text-brand-ink" : "text-muted"}`}>
+                <span className="relative"><x.icon className={`h-5 w-5 ${active ? "text-brand" : ""}`} />{x.href === "/poster/tools" && <span className="absolute -right-3.5 -top-1.5 rounded-full grad-brand px-1 text-[9px] font-bold leading-[14px] text-white">{TOOL_COUNT}</span>}</span>
                 {x.label}
               </Link>
             );
