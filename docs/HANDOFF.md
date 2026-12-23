@@ -101,14 +101,14 @@ fixes it; the 500 serves nothing and nothing links to it).
   steps. Seen in the real editor on a temporary page in a copy (removed), computer width: guide and list, the page select picks
   "Menu" and back. NOT tried: signed in, phone width, the Products panel by eye.
 - The Products / Services screen made plain the same way (owner, 22 Dec 2026, screenshot of @Radhe_Radhe: "service page bhi
-  confusing bana hua hai"), NOT deployed. On a business whose word is "Services", step 2 and step 3 were both named "Services": step
+  confusing bana hua hai"), DEPLOYED 23 Dec 2026 with 3c623139. On a business whose word is "Services", step 2 and step 3 were both named "Services": step
   3 is now "More lists, without prices" and step 2's line says it is the main list with prices (catalog-panel.tsx). The related
   buttons are not drawn over Products and Header either (as over Banner). Both panels (Banner, Products) now open with every step
   closed (StepShell firstOpen ""), so all the rows are seen at once; the first-visit guide is as before. Seen in the real editor
   on a temporary page in a copy (removed), computer width, on the AC-repair card. NOT tried: signed in (the test copy's fake login
   showed "Please log in." from the Products screen inside), phone width. NOT changed: the Products screen inside says "Add plan" from
   the business category while the editor's heading comes from the card's category (two sources) — tell the owner, fix on his word.
-- Editor review, night of 22 Dec 2026 (owner: "pencil dikha rakhi hai par samajh nahi aa raha" + "sabhi pages ka review karein, confusing na rakhein"). NOT deployed. All in `website/edit/page.tsx`:
+- Editor review, night of 22 Dec 2026 (owner: "pencil dikha rakhi hai par samajh nahi aa raha" + "sabhi pages ka review karein, confusing na rakhein"). DEPLOYED 23 Dec 2026 (3c623139, owner: "Haan, deploy karo"). All in `website/edit/page.tsx`:
   - The small screen of one Home-page section (the sheet): a line saying what it is, the main button is the coloured one and says what it changes ("Change this section's words & photos", "Change: Key figures"), a line under it saying a form opens, "Design of this section", "Move or hide this section", a "Back to all the sections" link; every word in Hindi too.
   - `LABEL_HI` + `lab(k)`: the names and lines of every part in Hindi (lists of the four tabs, open-part title, Related chips, Next button, "is empty"). Before, a Hindi screen had English titles over Hindi words. The four tabs, "91% ready / 4 to fix", "top to bottom", "Review one by one", "Library" (now "More places"), the fixed rows' lines and "Section designs" also have Hindi.
   - The "Related:" chips are not drawn on any part of the first screen's list (PART_FLOW): each has "Next" at its end. Whole-website parts (Offer, Colours, Settings rows, All pages & text, Banner photos) keep them.
