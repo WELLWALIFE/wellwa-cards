@@ -243,6 +243,31 @@ export function salaryNet(data: Record<string, string | number>): number {
   const n = (k: string) => Number(data?.[k]) || 0;
   return Math.max(0, n("basic") + n("allow") + n("overtime") - n("cut") - n("advance") - n("pf"));
 }
+/** Dates the owner must not miss (owner, 24 Dec 2026 — the Odoo comparison had no reminder for any date): what falls due in the
+ *  next `days` days, and what is already up to 30 days late. A record that is finished (returned, done, sold…) is left out. */
+const SOON: Record<string, { at: (r: Pick<BizRecord, "day" | "data">) => [string, string, string][]; live?: string[]; future?: boolean }> = {
+  doc: { at: (r) => [[r.day ?? "", "valid until", "कब तक चालू"]] },
+  asset: { at: (r) => [[r.day ?? "", "service due", "service करानी है"], [String(r.data?.warranty ?? ""), "warranty ends", "warranty ख़त्म"], [String(r.data?.insurance ?? ""), "insurance ends", "बीमा ख़त्म"]], live: ["ok", "due", "broken"] },
+  rental: { at: (r) => [[String(r.data?.until ?? ""), "due back", "वापस आना है"]], live: ["out"] },
+  task: { at: (r) => [[r.day ?? "", "to be done", "करना है"]], live: ["todo", "doing"] },
+  ticket: { at: (r) => [[r.day ?? "", "to be fixed", "ठीक करनी है"]], live: ["open", "working", "waiting"] },
+  event: { at: (r) => [[r.day ?? "", "event", "event"]], live: ["open"], future: true },
+  candidate: { at: (r) => [[r.day ?? "", "interview", "interview"]], live: ["new", "called", "interview", "chosen"], future: true },
+};
+export const SOON_KINDS = Object.keys(SOON);
+export type SoonRow = { kind: string; id: string; title: string; day: string; en: string; hi: string; late: boolean };
+export function comingUp(rows: Pick<BizRecord, "id" | "kind" | "title" | "person" | "day" | "status" | "data">[], today: string, days = 7): SoonRow[] {
+  const shift = (n: number) => new Date(Date.parse(`${today}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+  const from = shift(-30), to = shift(days); const out: SoonRow[] = [];
+  for (const r of rows) {
+    const rule = SOON[r.kind]; if (!rule || (rule.live && !rule.live.includes(r.status))) continue;
+    for (const [day, en, hi] of rule.at(r)) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > to || day < (rule.future ? today : from)) continue;
+      out.push({ kind: r.kind, id: r.id, title: r.title || r.person || "—", day, en, hi, late: day < today });
+    }
+  }
+  return out.sort((a, b) => a.day.localeCompare(b.day)).slice(0, 12);
+}
 /** Salary slips for a month, one for each person working who has none yet for it: the form values to save (money in rupees, as
  *  the form types it). Made from Staff records, so nobody's name or salary is typed again. */
 export function slipsToMake(staff: Pick<BizRecord, "person" | "phone" | "amount_paise" | "status">[], have: Pick<BizRecord, "person" | "title">[], month: string): Record<string, string>[] {

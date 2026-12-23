@@ -10,7 +10,9 @@ import { useT } from "@/lib/poster-i18n";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { inr } from "@/lib/jewellery";
 import type { BillRow } from "@/lib/mobile";
-import { dueAgeing } from "@/lib/mobile";
+import { billsCsvRows, dueAgeing } from "@/lib/mobile";
+import { toCsv } from "@/lib/jewellery-reports";
+const saveCsv = (name: string, text: string) => { const u = URL.createObjectURL(new Blob(["\ufeff", text], { type: "text/csv;charset=utf-8" })); const a = document.createElement("a"); a.href = u; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 2000); };
 import { BillLink } from "@/components/mobile/bill-link";
 import { MsHelp } from "@/components/mobile/page-help";
 
@@ -29,21 +31,22 @@ function Bills() {
   const asQ = ws.q ? `?${ws.q}` : "";
   const [view, setView] = useState<View>(sp.get("view") === "due" ? "due" : sp.get("view") === "estimates" ? "estimates" : sp.get("view") === "returns" ? "returns" : "sale");
   const [q, setQ] = useState("");
+  const [span, setSpan] = useState({ from: "", to: "" });
   const [bills, setBills] = useState<BillRow[] | null>(null);
   const [err, setErr] = useState("");
   const [imei, setImei] = useState<ImeiStory | null>(null);
   const [rem, setRem] = useState<Remind | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async (v: View, text: string) => {
+  const load = useCallback(async (v: View, text: string, from = "", to = "") => {
     try {
-      const r = await api<{ bills?: BillRow[]; imei?: ImeiStory | null; error?: string }>(`/api/mobile/bills?view=${v}&limit=100${text.trim() ? `&q=${encodeURIComponent(text.trim())}` : ""}${ws.q ? `&${ws.q}` : ""}`, { fresh: true });
+      const r = await api<{ bills?: BillRow[]; imei?: ImeiStory | null; error?: string }>(`/api/mobile/bills?view=${v}&limit=${from || to ? 200 : 100}${from ? `&from=${from}` : ""}${to ? `&to=${to}` : ""}${text.trim() ? `&q=${encodeURIComponent(text.trim())}` : ""}${ws.q ? `&${ws.q}` : ""}`, { fresh: true });
       if (!r.ok) { setErr(r.data?.error || "Could not load."); return; }
       setErr(""); setBills(r.data.bills ?? []); setImei(r.data.imei ?? null);
     } catch { setErr("No internet."); }
   }, [ws.q]);
   useEffect(() => { (async () => { if (navigator.onLine && !(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } })(); }, [router]);
-  useEffect(() => { const t = setTimeout(() => void load(view, q), q ? 350 : 0); return () => clearTimeout(t); }, [view, q, load]);
+  useEffect(() => { const t = setTimeout(() => void load(view, q, span.from, span.to), q ? 350 : 0); return () => clearTimeout(t); }, [view, q, span.from, span.to, load]);
 
   const tab = (v: View, label: string) => <button type="button" onClick={() => { setBills(null); setView(v); }} className={`rounded-xl border px-3 py-2 text-sm font-semibold ${view === v ? "border-brand bg-brand text-white" : "border-border bg-surface"}`}>{label}</button>;
   const [now] = useState(() => Date.now());
@@ -62,6 +65,13 @@ function Bills() {
       <Link href={`/poster/mobile${asQ}`} className="inline-flex items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {shopLabel(g, hi)}</Link>
       <h1 className="text-lg font-bold">{T("Bills", "बिल")}</h1>
       <MsHelp k="bills" />
+      <div className="flex flex-wrap items-center gap-2 text-[13px]">
+        <label className="font-semibold text-muted">{T("From", "कब से")} <input type="date" value={span.from} onChange={(e) => { setBills(null); setSpan({ ...span, from: e.target.value }); }} className="rounded-lg border border-border bg-surface px-2 py-1" /></label>
+        <label className="font-semibold text-muted">{T("To", "कब तक")} <input type="date" value={span.to} onChange={(e) => { setBills(null); setSpan({ ...span, to: e.target.value }); }} className="rounded-lg border border-border bg-surface px-2 py-1" /></label>
+        {(span.from || span.to) && <button type="button" onClick={() => { setBills(null); setSpan({ from: "", to: "" }); }} className="font-semibold text-brand-ink">{T("All dates", "सारी तारीख़ें")}</button>}
+        {bills && bills.length > 0 && <button type="button" onClick={() => saveCsv(`bills-${view}${span.from ? `-${span.from}` : ""}.csv`, toCsv(billsCsvRows(bills)))} className="ml-auto rounded-full border border-border px-3 py-1 font-semibold">{T("Download (CSV)", "Download (CSV)")}</button>}
+      </div>
+      {bills && bills.length >= 200 && <p className="text-[11px] text-muted">{T("Showing the newest 200 bills of these dates. Pick fewer days to see the rest.", "इन तारीख़ों के सबसे नए 200 बिल दिख रहे हैं। बाक़ी के लिए कम दिन चुनें।")}</p>}
       <div className="flex flex-wrap gap-2">{tab("sale", T("Bills", "बिल"))}{tab("due", T("Udhaar", "उधार"))}{tab("estimates", "Estimates")}{tab("returns", T("Returns", "वापसी"))}</div>
       <div className="relative"><Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted" /><input className="w-full rounded-xl border border-border bg-surface py-2.5 pl-9 pr-3 text-sm" value={q} onChange={(e) => setQ(e.target.value)} placeholder={T("Name, mobile, bill number or IMEI", "नाम, मोबाइल, बिल नंबर या IMEI")} /></div>
       {imei && (

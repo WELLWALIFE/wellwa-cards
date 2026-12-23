@@ -79,6 +79,10 @@ export default function MobileSettings() {
           {/* eslint-disable-next-line @next/next/no-img-element -- the owner's own logo, any host */}
           {s.logo && s.showLogo && <img src={s.logo} alt="" className="h-10 w-10 rounded bg-white object-contain" />}
         </label>
+        <label className={lab}>{T("Udhaar limit for one customer ₹", "एक ग्राहक के उधार की सीमा ₹")} <span className="font-normal">({T("empty = no limit", "खाली = कोई सीमा नहीं")})</span>
+          <input className={inp} inputMode="numeric" placeholder="5000" value={s.creditLimit ? String(s.creditLimit / 100) : ""} onChange={(e) => set({ creditLimit: Math.round((Number(e.target.value.replace(/[^0-9.]/g, "")) || 0) * 100) })} />
+          <span className="mt-1 block text-[12px] font-normal text-muted">{T("The bill screen warns you when a customer already owes more than this.", "जब किसी ग्राहक पर इससे ज़्यादा उधार हो, बिल की screen आपको चेतावनी देती है।")}</span>
+        </label>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className={lab}>{T("Shop name", "दुकान का नाम")}{tip("Printed big at the top of every bill. Empty = the name on your Shubhora card.", "हर बिल के ऊपर बड़ा छपता है। खाली = आपके Shubhora card का नाम।")}<input className={inp} value={s.shopName} onChange={(e) => set({ shopName: e.target.value })} /></label>
           <label className={lab}>{T("Phone", "फ़ोन")}{tip("The shop's number, printed on bills and shown on the customer's repair link.", "दुकान का नंबर, बिल पर छपता है और ग्राहक के रिपेयर लिंक पर दिखता है।")}<input className={inp} value={s.phone} onChange={(e) => set({ phone: e.target.value })} /></label>

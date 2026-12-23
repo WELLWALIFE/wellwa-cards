@@ -52,6 +52,8 @@ export type MsSetup = {
   /** The business's logo on the bill (owner, 23 Dec 2026). `logo` is the picture of the account's card, read when the settings are
    *  opened — never typed here and never stored; `showLogo` is the owner's switch (on unless turned off). No logo = the bill as before. */
   logo: string; showLogo: boolean;
+  /** Udhaar limit for one customer, in paise (0 = no limit): the bill screen warns when a customer already owes this much. */
+  creditLimit: number;
   /** GST: off for an unregistered shop (a plain bill, no tax lines). */
   gstOn: boolean; gstin: string; stateCode: string;
   billPrefix: string; estimatePrefix: string;
@@ -86,6 +88,35 @@ export type MsCombo = { id: string; name: string; items: string[]; off: number }
 export type MsStore = { id: string; name: string; address: string; phone: string };
 /** A staff login's rights, its branch, its commission (basis points of its sale, and of the repair charge on jobs it repaired) and its monthly sale target (paise). */
 export type MsStaff = { title: string; rights: MsRight[]; store: string; commissionBp: number; repairBp: number; target: number };
+/** Low-stock items as lines of an order to a supplier (owner, 24 Dec 2026 — the Odoo comparison). The number suggested fills the
+ *  shelf to twice the item's "low stock at" mark; with no mark set, 1 — the owner changes it before sending. */
+export function lowToOrder<T extends { id: string; active: boolean; kind: string; low_qty: number; stock: number }>(items: T[]): { item: T; qty: number }[] {
+  return items.filter((i) => i.active && i.kind !== "service" && (i.low_qty > 0 ? i.stock <= i.low_qty : i.stock <= 0))
+    .map((item) => ({ item, qty: Math.max(1, item.low_qty * 2 - Math.max(0, item.stock)) }));
+}
+/** Slow stock: goods on the shelf of which none was sold in the period — money sitting still. `sold` = names sold in the period. */
+export function slowStock<T extends { name: string; kind: string; active: boolean; stock: number; cost_paise: number }>(items: T[], title: (i: T) => string, sold: string[]): T[] {
+  const went = new Set(sold.map((n) => n.trim().toLowerCase()));
+  return items.filter((i) => i.active && i.kind !== "service" && i.stock > 0 && !went.has(title(i).trim().toLowerCase()) && !went.has(i.name.trim().toLowerCase()))
+    .sort((a, b) => b.stock * b.cost_paise - a.stock * a.cost_paise);
+}
+/** Is this customer over the shop's udhaar limit? `owed` is what they owe already, `adding` what this bill leaves unpaid. */
+export const overLimit = (limit: number, owed: number, adding = 0): boolean => limit > 0 && owed + Math.max(0, adding) > limit;
+/** Bills kept aside at the counter while the next customer is served (owner, 24 Dec 2026 — the Odoo comparison). Kept on this
+ *  phone only; at most 10, the oldest dropped. Each is whatever the bill screen needs to put the bill back. */
+export type HeldBill<T = unknown> = { id: string; at: number; label: string; data: T };
+export function holdBill<T>(held: HeldBill<T>[], data: T, label: string, now: number): HeldBill<T>[] {
+  return [{ id: `h${now.toString(36)}`, at: now, label: label.trim().slice(0, 40) || "—", data }, ...held].slice(0, 10);
+}
+export function readHeld<T>(raw: string | null): HeldBill<T>[] {
+  try { const v = JSON.parse(raw ?? "[]"); return Array.isArray(v) ? v.filter((x) => x && typeof x.id === "string" && typeof x.at === "number" && x.data).slice(0, 10) : []; } catch { return []; }
+}
+/** The bills on screen as rows for a CSV file (amounts in rupees, as numbers). */
+export function billsCsvRows(bills: Pick<BillRow, "code" | "created_at" | "kind" | "status" | "customer_name" | "customer_phone" | "total_paise" | "balance_paise">[]): (string | number)[][] {
+  const day = (iso: string) => new Date(Date.parse(iso) + 5.5 * 3600_000).toISOString().slice(0, 10);
+  return [["Date", "Bill no", "Type", "Customer", "Mobile", "Total", "Received", "Balance", "Status"],
+    ...bills.map((b) => [day(b.created_at), b.code, b.kind, b.customer_name ?? "", (b.customer_phone ?? "").replace(/^\+91/, ""), b.total_paise / 100, (b.total_paise - Math.max(0, b.balance_paise)) / 100, Math.max(0, b.balance_paise) / 100, b.status])];
+}
 /** Udhaar by how old it is (owner, 23 Dec 2026 — the Odoo comparison): money still to come in on bills up to 30 days old,
  *  31–60 days, and older. The older the udhaar, the harder it is to get back. */
 export function dueAgeing(bills: { balance_paise: number; created_at: string }[], now: number): { d30: number; d60: number; older: number } {
@@ -125,7 +156,7 @@ export function fillSetup(setup: MsSetup, acc: Partial<AccountFacts> | null | un
   return { setup: next, filled };
 }
 export const DEFAULT_MS_SETUP: MsSetup = {
-  shopName: "", address: "", phone: "", logo: "", showLogo: true, gstOn: false, gstin: "", stateCode: "", billPrefix: "MB", estimatePrefix: "ME", paper: "80", billStyle: "classic",
+  shopName: "", address: "", phone: "", logo: "", showLogo: true, creditLimit: 0, gstOn: false, gstin: "", stateCode: "", billPrefix: "MB", estimatePrefix: "ME", paper: "80", billStyle: "classic",
   counterDiscountBp: 500, terms: "No return on accessories once opened. Warranty as per the brand.", upi: "",
   jobPrefix: "MJ", repairWarrantyDays: 30, repairTerms: "Data is the customer's responsibility — please take a backup. Collect the phone within 30 days of the ready message. Warranty is on the part changed only, not on water or physical damage.",
   remindDays: 0, points: { on: false, per100: 1, worth: 100, min: 50 }, combos: [], stores: [],
@@ -168,7 +199,7 @@ export function cleanMsSetup(v: unknown): MsSetup {
   const gstin = txt(s.gstin, 15).toUpperCase();
   return {
     shopName: txt(s.shopName, 80), address: String(s.address ?? "").slice(0, 300), phone: txt(s.phone, 30),
-    logo: "", showLogo: s.showLogo !== false,
+    logo: "", showLogo: s.showLogo !== false, creditLimit: int(s.creditLimit, 0, 1e11, 0),
     // Tax lines only with a GSTIN typed: an unregistered shop must not charge GST.
     gstOn: s.gstOn === true && gstin.length === 15, gstin,
     stateCode: /^\d{2}$/.test(String(s.stateCode ?? "")) ? String(s.stateCode) : /^\d{2}/.test(gstin) ? gstin.slice(0, 2) : "",
@@ -477,6 +508,8 @@ export const EXPENSE_CATS: { key: string; en: string; hi: string }[] = [
 ];
 export type ExpenseRow = { id: string; owner_id: string; day: string; category: string; amount_paise: number; mode: string; note: string; store: string; created_by: string | null; created_by_name: string; created_at: string };
 export const EXPENSE_COLS = "id,owner_id,day,category,amount_paise,mode,note,store,created_by,created_by_name,created_at";
+/** The month's expenses as rows for a CSV file. */
+export const expensesCsvRows = (rows: ExpenseRow[]): (string | number)[][] => [["Date", "Head", "Amount", "Paid by", "Note", "Written by"], ...rows.map((e) => [e.day, expenseCat(e.category), e.amount_paise / 100, e.mode, e.note, e.created_by_name])];
 export const expenseCat = (k: string, hi = false) => { const c = EXPENSE_CATS.find((x) => x.key === k) ?? EXPENSE_CATS[EXPENSE_CATS.length - 1]; return hi ? c.hi : c.en; };
 
 /* ---------------- staff: sale, target, commission ---------------- */

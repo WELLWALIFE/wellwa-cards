@@ -13,6 +13,8 @@ import { FieldTip } from "@/components/field-tip";
 import { MsHelp } from "@/components/mobile/page-help";
 import { inr, paiseOf } from "@/lib/jewellery";
 import { EXPENSE_CATS, expenseCat, storeName, type DayClose, type ExpenseRow, type MsSetup } from "@/lib/mobile";
+import { expensesCsvRows } from "@/lib/mobile";
+import { toCsv } from "@/lib/jewellery-reports";
 import type { MsAccess } from "@/lib/mobile-types";
 
 type Ans = { month: string; today: string; expenses: ExpenseRow[]; byCat: Record<string, number>; total: number; access: MsAccess; setup: MsSetup; error?: string };
@@ -74,6 +76,7 @@ export default function ExpensesPage() {
     <div className="space-y-3">
       <Link href={`/poster/mobile${asQ}`} className="inline-flex items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {shopLabel(g, hi)}</Link>
       <h1 className="text-lg font-bold">{T("Expenses & cash book", "ख़र्चे और रोकड़")}</h1>
+      {d.expenses.length > 0 && <button type="button" onClick={() => { const u = URL.createObjectURL(new Blob(["\ufeff", toCsv(expensesCsvRows(d.expenses))], { type: "text/csv;charset=utf-8" })); const el = document.createElement("a"); el.href = u; el.download = `expenses-${d.month}.csv`; el.click(); setTimeout(() => URL.revokeObjectURL(u), 2000); }} className="rounded-full border border-border px-3 py-1 text-[13px] font-semibold">{T("Download this month (CSV)", "ये महीना download करें (CSV)")}</button>}
       <MsHelp k="expenses" />
 
       {close && can("reports") && (

@@ -267,6 +267,22 @@ export function QuickGrid({ hi }: { hi: boolean }) {
 
 /** Home, for an account with Bills & accounts open: udhaar still to come in and items running low, one tap from their screens
  *  (owner, 23 Dec 2026 review: Home showed nothing of the shop). Shows nothing while there is nothing to say. */
+/** Dates the owner must not miss, from the dated small tools: a document running out, a machine's service or insurance, a rental
+ *  due back, a task, a complaint, an event, an interview. Nothing to show → nothing on the screen. */
+export function DatesSoon({ hi }: { hi: boolean }) {
+  const [rows, setRows] = useState<{ kind: string; id: string; title: string; day: string; en: string; hi: string; late: boolean }[]>([]);
+  useEffect(() => { void api<{ soon?: typeof rows }>("/api/biz?soon=1").then((r) => { if (r.ok) setRows(r.data.soon ?? []); }).catch(() => {}); }, []);
+  if (!rows.length) return null;
+  const nice = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(hi ? "hi-IN" : "en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
+  return (
+    <section className="rounded-2xl border border-border bg-surface p-3 shadow-card">
+      <p className="text-[12px] font-semibold text-muted">🗓️ {hi ? "ये तारीख़ें पास हैं" : "Dates coming up"}</p>
+      <ul className="mt-1.5 space-y-1">
+        {rows.map((r) => <li key={`${r.id}${r.en}`}><Link href={`/poster/biz/${r.kind}`} className="flex items-baseline justify-between gap-2 text-sm"><span className="min-w-0 truncate"><b>{r.title}</b> <span className="text-muted">— {hi ? r.hi : r.en}</span></span><span className={`shrink-0 text-[12px] font-bold ${r.late ? "text-red-700" : "text-ink"}`}>{nice(r.day)}{r.late ? (hi ? " · निकल गई" : " · passed") : ""}</span></Link></li>)}
+      </ul>
+    </section>
+  );
+}
 export function ShopToday({ hi }: { hi: boolean }) {
   const plan = usePlan(); const shop = useShopModules();
   const on = shop.mobile || (!plan.loading && plan.plan !== "free");

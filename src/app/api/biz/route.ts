@@ -7,7 +7,7 @@
 import { NextResponse } from "next/server";
 import { restAsService, userFromRequest } from "@/lib/poster-server";
 import { shopOpen } from "@/lib/mobile-server";
-import { BIZ, cleanRecord, mergePeople, salaryExpense, type BizRecord } from "@/lib/biz";
+import { SOON_KINDS, comingUp, BIZ, cleanRecord, mergePeople, salaryExpense, type BizRecord } from "@/lib/biz";
 import { istDay, linkCustomerPhone } from "@/lib/jewellery-server";
 
 const COLS = "id,owner_id,kind,parent_id,title,person,phone,amount_paise,day,status,data,created_at,updated_at";
@@ -24,6 +24,11 @@ async function gate(request: Request) {
 export async function GET(request: Request) {
   const g = await gate(request); if (!g.me) return g.res;
   const sp = new URL(request.url).searchParams;
+  // ?soon=1 → the dates coming up across the dated tools (documents, machines, rentals, tasks, complaints, events, interviews).
+  if (sp.get("soon")) {
+    const rows = await restAsService<BizRecord[]>(`biz_records?owner_id=eq.${g.me.id}&kind=in.(${SOON_KINDS.join(",")})&select=${COLS}&order=created_at.desc&limit=1000`);
+    return NextResponse.json({ soon: rows.ok ? comingUp(rows.data ?? [], new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10)) : [] });
+  }
   const app = BIZ[sp.get("kind") ?? ""]; const parent = sp.get("parent");
   if (!app) return NextResponse.json({ error: "Unknown tool." }, { status: 400 });
   const o = g.me.id;

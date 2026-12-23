@@ -11,7 +11,7 @@ import { useT } from "@/lib/poster-i18n";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { inr } from "@/lib/jewellery";
 import { toCsv } from "@/lib/jewellery-reports";
-import { expenseCat, itemTitle, storeName, type ItemRow, type MsStore, type StaffLine } from "@/lib/mobile";
+import { expenseCat, itemTitle, slowStock, storeName, type ItemRow, type MsStore, type StaffLine } from "@/lib/mobile";
 import { msCloseText, msDaysCsv, msGstr1Csv, msHsnCsv, msPnlCsv, msItemsCsv, msSalesCsv, msTallyMastersXml, msTallyVouchers, msTallyVouchersXml, type MsReport } from "@/lib/mobile-reports";
 import { MsHelp } from "@/components/mobile/page-help";
 import { FieldTip } from "@/components/field-tip";
@@ -69,6 +69,15 @@ export default function MobileReports() {
       ...rows.map((i) => [itemTitle(i), i.category, i.barcode, i.stock, (i.price_paise / 100).toFixed(2), ...(d?.cost ? [(i.cost_paise / 100).toFixed(2), ((i.cost_paise * Math.max(0, i.stock)) / 100).toFixed(2)] : [])])]));
   }
 
+  // Goods in stock of which none was sold in the days picked above.
+  async function slowCsv() {
+    const r = await api<{ items?: (ItemRow & { stock: number })[] }>(`/api/mobile/items?all=1${ws.q ? `&${ws.q}` : ""}`, { fresh: true }).catch(() => null);
+    if (!r?.ok || !d) return;
+    const rows = slowStock(r.data.items ?? [], itemTitle, d.report.items.map((i) => i.name));
+    save("slow-stock.csv", toCsv([["Item (none sold in these days)", "Category", "Stock", "Selling price", ...(d.cost ? ["Stock value at cost"] : [])],
+      ...rows.map((i) => [itemTitle(i), i.category, i.stock, (i.price_paise / 100).toFixed(2), ...(d.cost ? [((i.cost_paise * i.stock) / 100).toFixed(2)] : [])])]));
+  }
+
   const chip = (p: Pick, label: string) => <button type="button" onClick={() => setPick(p)} className={`rounded-xl border px-3 py-2 text-sm font-semibold ${pick === p ? "border-brand bg-brand text-white" : "border-border bg-surface"}`}>{label}</button>;
   const r = d?.report;
   const tag = r ? (r.range.from === r.range.to ? r.range.from : `${r.range.from}_${r.range.to}`) : "";
@@ -123,6 +132,7 @@ export default function MobileReports() {
             {([["sales", T("Sales register", "बिक्री रजिस्टर"), () => msSalesCsv(r)], ...(d.gstOn ? [["hsn", T("HSN summary", "HSN सार"), () => msHsnCsv(r)] as [string, string, () => string], ["gstr1", T("GSTR-1 data (for CA)", "GSTR-1 data (CA के लिए)"), () => msGstr1Csv(r)] as [string, string, () => string]] : []), ["items", T("Item-wise sale", "item-वार बिक्री"), () => msItemsCsv(r, d.cost)], ["days", T("Day by day", "रोज़ का"), () => msDaysCsv(r)], ...(d.cost && d.expenses ? [["profit_loss", T("Profit & loss (for CA)", "Profit & loss (CA के लिए)"), () => msPnlCsv(r, d.expenses!, (k) => expenseCat(k))] as [string, string, () => string]] : [])] as [string, string, () => string][]).map(([k, l, f]) => (
               <button key={k} type="button" onClick={() => save(`${k}_${tag}.csv`, f())} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-semibold"><Download className="h-3.5 w-3.5" /> {l}</button>))}
             <button type="button" onClick={() => void stockCsv()} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-semibold"><Download className="h-3.5 w-3.5" /> {T("Stock list (today)", "स्टॉक list (आज की)")}</button>
+            <button type="button" onClick={() => void slowCsv()} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-semibold"><Download className="h-3.5 w-3.5" /> {T("Slow stock (not sold in these days)", "रुका माल (इन दिनों में नहीं बिका)")}</button>
           </div>
           <p className="text-[11px] text-muted">{T("CSV files open in Excel and Google Sheets — give them to your CA.", "CSV फ़ाइलें Excel और Google Sheets में खुलती हैं — अपने CA को दें।")}</p>
         </section>

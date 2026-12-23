@@ -11,7 +11,7 @@ import { useT } from "@/lib/poster-i18n";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { FieldTip } from "@/components/field-tip";
 import { inr, paiseOf } from "@/lib/jewellery";
-import { itemMatches, itemTitle, type ItemRow, type MsSetup, type PurchaseLine } from "@/lib/mobile";
+import { itemMatches, itemTitle, lowToOrder, type ItemRow, type MsSetup, type PurchaseLine } from "@/lib/mobile";
 import type { MsAccess } from "@/lib/mobile-types";
 import { MsHelp } from "@/components/mobile/page-help";
 
@@ -38,6 +38,7 @@ export default function PurchasePage() {
   const [q, setQ] = useState("");
   const [lines, setLines] = useState<PL[]>([]);
   const [sup, setSup] = useState({ name: "", phone: "", bill_no: "", bill_date: "", paid: "" });
+  const [supGstin, setSupGstin] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; t: string } | null>(null);
   const [pay, setPay] = useState<{ id: string; amount: string }>({ id: "", amount: "" });
@@ -70,7 +71,7 @@ export default function PurchasePage() {
     let store = "";
     try { store = localStorage.getItem("shubhora.ms-store") ?? ""; } catch { /* ignore */ }
     try {
-      const r = await api<{ ok?: boolean; error?: string }>("/api/mobile/purchases", { method: "POST", json: { as: ws.as || undefined, supplier_name: sup.name, supplier_phone: sup.phone, bill_no: sup.bill_no, bill_date: sup.bill_date || undefined, paid_paise: order ? 0 : paiseOf(sup.paid), lines: body.map((l) => (order ? { ...l, imeis: [] } : l)), order, po_id: poId || undefined, store } });
+      const r = await api<{ ok?: boolean; error?: string }>("/api/mobile/purchases", { method: "POST", json: { as: ws.as || undefined, supplier_name: sup.name, supplier_phone: sup.phone, supplier_gstin: supGstin || undefined, bill_no: sup.bill_no, bill_date: sup.bill_date || undefined, paid_paise: order ? 0 : paiseOf(sup.paid), lines: body.map((l) => (order ? { ...l, imeis: [] } : l)), order, po_id: poId || undefined, store } });
       setBusy(false);
       if (!r.ok) { setNote({ ok: false, t: r.data?.error || T("Could not save.", "Save नहीं हुआ।") }); return; }
       const phone = sup.phone.replace(/\D/g, "").slice(-10);
@@ -122,6 +123,7 @@ export default function PurchasePage() {
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={() => { setOrder(false); setSendPo(null); }} className={`rounded-xl border px-3 py-2 text-sm font-semibold ${!order ? "border-brand bg-brand text-white" : "border-border bg-surface"}`}>{T("Stock came in", "माल आया")}</button>
         <button type="button" onClick={() => { setOrder(true); setPoId(""); setSendPo(null); }} className={`rounded-xl border px-3 py-2 text-sm font-semibold ${order ? "border-brand bg-brand text-white" : "border-border bg-surface"}`}>{T("Order to supplier (PO)", "सप्लायर को order (PO)")}</button>
+        {order && !poId && d && lowToOrder(d.items).some((x) => !lines.some((l) => l.itemId === x.item.id)) && <button type="button" onClick={() => setLines((c) => [...c, ...lowToOrder(d.items).filter((x) => !c.some((l) => l.itemId === x.item.id)).map((x) => ({ key: `p${++seq}`, itemId: x.item.id, name: itemTitle(x.item), serial: x.item.serial, qty: String(x.qty), cost: x.item.cost_paise ? String(x.item.cost_paise / 100) : "", imeis: "" }))])} className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">📦 {T(`Add all ${lowToOrder(d.items).length} low-stock items`, `कम स्टॉक वाले सारे ${lowToOrder(d.items).length} item जोड़ें`)}</button>}
         <FieldTip lang={lang} en="Order = a list of what you want from a supplier, sent on WhatsApp. Stock does not change until the goods come — then tap 'Goods came' on the order." hi="Order = सप्लायर से जो चाहिए उसकी list, WhatsApp पर भेजी जाती है। माल आने तक स्टॉक नहीं बदलता — तब order पर 'माल आ गया' दबाएँ।" />
       </div>
       {poId && <p className="rounded-xl bg-brand-soft px-3 py-2 text-sm font-semibold text-brand-ink">{T(g ? "Receiving an order: check the numbers, then Save." : "Receiving an order: check the numbers, scan phone IMEIs, then Save.", "Order का माल चढ़ा रहे हैं: गिनती जाँचें, फ़ोन के IMEI scan करें, फिर Save करें।")} <button type="button" onClick={() => { setPoId(""); setLines([]); }} className="ml-1 text-xs underline">{T("Stop", "छोड़ें")}</button></p>}
@@ -144,6 +146,7 @@ export default function PurchasePage() {
       )}
       <section className="grid gap-3 rounded-2xl border border-border bg-surface p-3 sm:grid-cols-2">
         <label className={lab}>{T("Supplier", "सप्लायर")} <span className="font-normal">(optional)</span><input className={inp} value={sup.name} onChange={(e) => setSup({ ...sup, name: e.target.value })} /></label>
+        {!order && <label className={lab}>{T("Supplier's GSTIN", "सप्लायर का GSTIN")} <span className="font-normal">(optional)</span><input className={`${inp} font-mono uppercase`} maxLength={15} value={supGstin} onChange={(e) => setSupGstin(e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, ""))} /></label>}
         <label className={lab}>{T("Supplier's mobile", "सप्लायर का मोबाइल")} <span className="font-normal">({order ? T("to send the order", "order भेजने के लिए") : "optional"})</span><input className={inp} inputMode="numeric" value={sup.phone} onChange={(e) => setSup({ ...sup, phone: e.target.value })} /></label>
         {!order && <label className={lab}>{T("Supplier's bill no.", "सप्लायर का बिल नंबर")} <span className="font-normal">(optional)</span><FieldTip lang={lang} en="The number on the supplier's own bill, so you can match it later." hi="सप्लायर के अपने बिल का नंबर, ताकि बाद में मिला सकें।" /><input className={inp} value={sup.bill_no} onChange={(e) => setSup({ ...sup, bill_no: e.target.value })} /></label>}
         {!order && <label className={lab}>{T("Bill date", "बिल की तारीख")} <span className="font-normal">(optional)</span><input type="date" className={inp} value={sup.bill_date} onChange={(e) => setSup({ ...sup, bill_date: e.target.value })} /></label>}

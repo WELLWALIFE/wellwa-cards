@@ -18,6 +18,10 @@ export async function GET(request: Request) {
   const all = msHas(c.access, "reports");
   const p: string[] = [`owner_id=eq.${c.scope.ownerId}`, `select=${BILL_COLS}`, "order=created_at.desc", `limit=${Math.min(200, Number(u.get("limit")) || 60)}`];
   if (!all) p.push(`created_by=eq.${c.scope.userId}`);
+  // ?from=&to= (yyyy-mm-dd, India days): the bills made in those days.
+  const dayOk = (v: string | null): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v);
+  if (dayOk(u.get("from"))) p.push(`created_at=gte.${u.get("from")}T00:00:00%2B05:30`);
+  if (dayOk(u.get("to"))) p.push(`created_at=lte.${u.get("to")}T23:59:59%2B05:30`);
   const view = u.get("view");
   if (view === "due") p.push("kind=eq.sale", "status=eq.open", "balance_paise=gt.0");
   else p.push(`kind=eq.${view === "estimates" ? "estimate" : view === "returns" ? "return" : "sale"}`);

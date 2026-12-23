@@ -12,7 +12,7 @@ import { useT } from "@/lib/poster-i18n";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { FieldTip } from "@/components/field-tip";
 import { inr, paiseOf, type Payment } from "@/lib/jewellery";
-import { billTotals, cleanCode, comboOff, itemMatches, itemTitle, storeName, validUpi, type BillLine, type BillRow, type ItemRow, type MsSetup, type UnitRow } from "@/lib/mobile";
+import { holdBill, overLimit, readHeld, type HeldBill, billTotals, cleanCode, comboOff, itemMatches, itemTitle, storeName, validUpi, type BillLine, type BillRow, type ItemRow, type MsSetup, type UnitRow } from "@/lib/mobile";
 import { UpiQr } from "@/components/mobile/upi-qr";
 import type { MsAccess } from "@/lib/mobile-types";
 import { MsHelp } from "@/components/mobile/page-help";
@@ -28,6 +28,7 @@ const keptStore = () => { try { return localStorage.getItem(STORE_KEY) ?? ""; } 
 type CL = { key: string; itemId: string; name: string; qty: number; price: string; disc: string; imei: string; serial: boolean; gstBp: number; stock: number | null };
 type PayMode = "cash" | "upi" | "card" | "emi" | "part";
 
+const HOLD_KEY = "ms_hold_v1";
 let seq = 0;
 const lineOf = (c: CL): BillLine => ({ itemId: c.itemId, name: c.name.trim(), hsn: "", qty: Math.max(1, c.qty), price: paiseOf(c.price), discount: paiseOf(c.disc), gstBp: c.gstBp, imei: cleanCode(c.imei, 20), unitId: "", warrantyMonths: 0, cost: 0 });
 
@@ -45,6 +46,11 @@ function NewBill() {
   const [err, setErr] = useState("");
   const [q, setQ] = useState("");
   const [cart, setCart] = useState<CL[]>([]);
+  // Bills kept aside while the next customer is served (this phone only).
+  type Kept = { cart: CL[]; cust: { name: string; phone: string }; disc: string; notes: string };
+  const [held, setHeld] = useState<HeldBill<Kept>[]>([]);
+  useEffect(() => { try { setHeld(readHeld<Kept>(localStorage.getItem(HOLD_KEY))); } catch { /* storage off */ } }, []);
+  const keepHeld = (next: HeldBill<Kept>[]) => { setHeld(next); try { localStorage.setItem(HOLD_KEY, JSON.stringify(next)); } catch { /* storage off */ } };
   // Opened from a customer or from a small tool's record (?name=&phone=): the customer is already filled.
   const [cust, setCust] = useState(() => ({ name: (sp.get("name") ?? "").slice(0, 80), phone: (sp.get("phone") ?? "").replace(/\D/g, "").slice(-10) }));
   // A business buyer's GSTIN (printed on the bill, for their input credit) and the day udhaar is to be paid by.
@@ -206,6 +212,15 @@ function NewBill() {
     <div className="space-y-3">
       <Link href={`/poster/mobile${asQ}`} className="inline-flex items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {shopLabel(g, hi)}</Link>
       <h1 className="text-lg font-bold">{kind === "estimate" ? "Estimate" : T("New bill", "नया बिल")}</h1>
+      {kind === "sale" && (cart.length > 0 || held.length > 0) && (
+        <div className="flex flex-wrap items-center gap-2 text-[13px]">
+          {cart.length > 0 && <button type="button" onClick={() => { keepHeld(holdBill(held, { cart, cust, disc, notes }, cust.name || cust.phone || `${cart.length} item`, Date.now())); setCart([]); setCust({ name: "", phone: "" }); setDisc(""); setNotes(""); }} className="rounded-full border border-border bg-surface px-3 py-1.5 font-semibold">⏸ {T("Hold this bill, serve the next customer", "ये बिल रोकें, अगला ग्राहक देखें")}</button>}
+          {held.map((h) => <span key={h.id} className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 py-1 pl-3 pr-1 font-semibold text-amber-900">
+            <button type="button" disabled={cart.length > 0} title={cart.length > 0 ? T("Finish or hold the open bill first", "पहले खुला बिल पूरा करें या रोकें") : undefined} onClick={() => { setCart(h.data.cart); setCust(h.data.cust); setDisc(h.data.disc); setNotes(h.data.notes); keepHeld(held.filter((x) => x.id !== h.id)); }} className="disabled:opacity-50">▶ {h.label} · {new Date(h.at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</button>
+            <button type="button" aria-label={T("Remove", "हटाएँ")} onClick={() => { if (window.confirm(T("Throw away this held bill?", "ये रोका हुआ बिल हटा दें?"))) keepHeld(held.filter((x) => x.id !== h.id)); }} className="rounded-full px-1.5 text-amber-700">✕</button>
+          </span>)}
+        </div>
+      )}
       <MsHelp k="bill" />
       <OfflineBar as={ws.as} tick={tick} onSynced={() => void load()} />
       {stale && <p className="text-[12px] text-muted">{T("Showing the item list saved on this phone.", "इस फ़ोन में रखी item list दिख रही है।")}</p>}
@@ -272,6 +287,7 @@ function NewBill() {
             <label className="text-[12px] font-semibold text-muted">{T("Mobile", "मोबाइल")}<FieldTip lang={lang} en="Needed for udhaar and to send the bill on WhatsApp. The customer is also saved in your Customers list." hi="उधार और WhatsApp पर बिल भेजने के लिए ज़रूरी। ग्राहक आपकी Customers list में भी जुड़ जाता है।" /><input className={`${inp} mt-1`} inputMode="numeric" value={cust.phone} onChange={(e) => setCust({ ...cust, phone: e.target.value })} placeholder="10 digits" /></label>
             <label className="text-[12px] font-semibold text-muted">{T("Customer's GSTIN", "ग्राहक का GSTIN")} <span className="font-normal">({T("only for a business buyer", "सिर्फ़ कारोबारी ग्राहक के लिए")})</span><input className={`${inp} font-mono uppercase`} maxLength={15} value={more.gstin} onChange={(e) => setMore({ ...more, gstin: e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, "") })} /></label>
             {kind === "sale" && <label className="text-[12px] font-semibold text-muted">{T("Udhaar to be paid by", "उधार कब तक देना है")} <span className="font-normal">(optional)</span><input type="date" className={inp} value={more.due} onChange={(e) => setMore({ ...more, due: e.target.value })} /></label>}
+            {known && overLimit(setup.creditLimit, known.due.paise) && <p role="alert" className="rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-[13px] font-bold text-red-800 sm:col-span-2">⚠ {T(`This customer already owes ${inr(known.due.paise)} — over your udhaar limit of ${inr(setup.creditLimit)}. Take payment before giving more on udhaar.`, `इस ग्राहक पर पहले से ${inr(known.due.paise)} उधार है — आपकी उधार की सीमा ${inr(setup.creditLimit)} से ज़्यादा। और उधार देने से पहले पैसा ले लें।`)}</p>}
             {known && (known.due.paise > 0 || known.points) && (
               <div className="space-y-1.5 rounded-xl bg-bg px-3 py-2 text-[13px] sm:col-span-2">
                 {known.due.paise > 0 && <p className="font-semibold text-danger">{T(`Old udhaar: ${inr(known.due.paise)} on ${known.due.count} bill(s)`, `पुराना उधार: ${inr(known.due.paise)} (${known.due.count} बिल)`)}</p>}

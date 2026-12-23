@@ -101,3 +101,15 @@ test("made in one tap: a month's salary slips from Staff records, and last week'
   const rows = [{ person: "Ravi", phone: "", day: "2026-12-15", data: { time: "9-6" } }, { person: "Ravi", phone: "", day: "2026-12-22", data: {} }, { person: "Sita", phone: "", day: "2026-12-20", data: {} }, { person: "Sita", phone: "", day: "2026-12-01", data: {} }];
   assert.deepEqual(B.copyWeek(rows, "2026-12-21").map((x) => `${x.person} ${x.day}`), ["Sita 2026-12-27"]);   // Ravi already has the 22nd; the 1st is too old
 });
+
+test("dates coming up: the next 7 days and what is late; finished records and far dates are left out", () => {
+  const r = (kind, id, day, status, data = {}) => ({ id, kind, title: id, person: "", day, status, data });
+  const got = B.comingUp([
+    r("doc", "licence", "2026-12-28", "ok"), r("doc", "old", "2026-10-01", "ok"), r("doc", "far", "2027-03-01", "ok"),
+    r("asset", "van", "2026-12-20", "ok", { insurance: "2026-12-25", warranty: "2028-01-01" }), r("asset", "sold-van", "2026-12-25", "sold"),
+    r("rental", "tent", "2026-12-01", "out", { until: "2026-12-22" }), r("rental", "back", "2026-12-01", "returned", { until: "2026-12-22" }),
+    r("task", "paint", "2026-12-24", "done"), r("event", "past-event", "2026-12-20", "open"), r("event", "mela", "2026-12-26", "open"), r("note", "n", "2026-12-25", "kept"),
+  ], "2026-12-24");
+  assert.deepEqual(got.map((x) => `${x.title}:${x.en}:${x.late ? "late" : "soon"}`), ["van:service due:late", "tent:due back:late", "van:insurance ends:soon", "mela:event:soon", "licence:valid until:soon"]);
+  for (const k of B.SOON_KINDS) assert.ok(B.BIZ[k], k);
+});

@@ -31,3 +31,22 @@ test("udhaar by age: up to 30 days, 31 to 60, and older; paid bills do not count
   const now = Date.parse("2026-12-23T12:00:00Z"); const ago = (d) => new Date(now - d * 86400000).toISOString();
   assert.deepEqual(M.dueAgeing([{ balance_paise: 1000, created_at: ago(2) }, { balance_paise: 500, created_at: ago(30) }, { balance_paise: 700, created_at: ago(45) }, { balance_paise: 900, created_at: ago(200) }, { balance_paise: 0, created_at: ago(300) }, { balance_paise: -50, created_at: ago(300) }], now), { d30: 1500, d60: 700, older: 900 });
 });
+test("at the counter: a bill kept aside and taken back, the udhaar limit, and the lists as files", () => {
+  let held = M.holdBill([], { cart: [1] }, "  Asha  ", 1000);
+  held = M.holdBill(held, { cart: [2] }, "", 2000);
+  assert.deepEqual(held.map((h) => h.label), ["—", "Asha"]); assert.equal(held[0].data.cart[0], 2);
+  for (let i = 0; i < 15; i++) held = M.holdBill(held, { i }, "x", 3000 + i);
+  assert.equal(held.length, 10);
+  assert.equal(M.readHeld(JSON.stringify(held)).length, 10); assert.deepEqual(M.readHeld("not json"), []); assert.deepEqual(M.readHeld('[{"id":1}]'), []);
+  assert.equal(M.overLimit(0, 999999), false); assert.equal(M.overLimit(500000, 400000, 100000), false); assert.equal(M.overLimit(500000, 400000, 100001), true);
+  assert.equal(M.cleanMsSetup({ creditLimit: 500000 }).creditLimit, 500000); assert.equal(M.cleanMsSetup({ creditLimit: -5 }).creditLimit, 0);
+  const rows = M.billsCsvRows([{ code: "MB-1", created_at: "2026-12-23T20:00:00Z", kind: "sale", status: "open", customer_name: "Asha", customer_phone: "+919876543210", total_paise: 150000, balance_paise: 50000 }]);
+  assert.deepEqual(rows[1], ["2026-12-24", "MB-1", "sale", "Asha", "9876543210", 1500, 1000, 500, "open"]);
+  assert.deepEqual(M.expensesCsvRows([{ id: "e", owner_id: "o", day: "2026-12-01", category: "rent", amount_paise: 800000, mode: "upi", note: "Dec", store: "", created_by: null, created_by_name: "Owner", created_at: "" }])[1], ["2026-12-01", "Rent", 8000, "upi", "Dec", "Owner"]);
+});
+test("stock: low items become an order, and what did not sell is listed", () => {
+  const it = (id, stock, low_qty, more = {}) => ({ id, name: id, active: true, kind: "accessory", low_qty, stock, cost_paise: 1000, ...more });
+  const items = [it("a", 2, 5), it("b", 9, 5), it("c", 0, 0), it("d", 0, 0, { kind: "service" }), it("e", 0, 3, { active: false }), it("f", -2, 4)];
+  assert.deepEqual(M.lowToOrder(items).map((x) => `${x.item.id}:${x.qty}`), ["a:8", "c:1", "f:8"]);
+  assert.deepEqual(M.slowStock([it("a", 2, 0), it("b", 50, 0), it("c", 0, 0), it("g", 5, 0)], (i) => `${i.name} X`, ["B x", "g"]).map((i) => i.id), ["a"]);
+});

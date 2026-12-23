@@ -149,6 +149,7 @@ export default function ItemsPage() {
         <button type="button" onClick={() => setOnly("all")} className={`rounded-xl border px-3 py-1.5 font-semibold ${only === "all" ? "border-brand bg-brand text-white" : "border-border bg-surface"}`}>{T("All", "सभी")} ({d.items.length})</button>
         <button type="button" onClick={() => setOnly("low")} className={`rounded-xl border px-3 py-1.5 font-semibold ${only === "low" ? "border-brand bg-brand text-white" : "border-border bg-surface"}`}>{T("Low stock", "कम स्टॉक")}</button>
       </div>
+      {only === "low" && shown.length > 0 && <Link href={`/poster/mobile/purchase${asQ}`} className="inline-flex rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">📦 {T("Order these from a supplier → tap “Order”, then “Add all low-stock items”", "ये सप्लायर से मँगाएँ → “Order” दबाएँ, फिर “कम स्टॉक वाले सारे item जोड़ें”")}</Link>}
       {shown.length === 0 && <p className="rounded-2xl border border-dashed border-border p-4 text-center text-sm text-muted">{d.items.length ? T("Nothing matches.", "कुछ नहीं मिला।") : T("No items yet. Tap “Add item”.", "अभी कोई item नहीं। “item जोड़ें” दबाएँ।")}</p>}
       <div className="space-y-2">
         {shown.map((i) => (
