@@ -245,6 +245,8 @@ export default function TodayPage() {
       <HomeHeader name={profile?.name ?? ""} hi={hi} />
       {/* Four big doors with the day's real numbers (home redesign, 1 Dec 2026). The poster door scrolls to the poster below / beside. */}
       <HomeActions hi={hi} posterUrl={day === "today" ? today?.poster?.url : undefined} onPoster={() => document.getElementById("home-poster")?.scrollIntoView({ behavior: "smooth", block: "start" })} />
+      {/* Every main door, with the count of all tools — high up, so a new user sees how much is here (owner, 23 Dec 2026). */}
+      <QuickGrid hi={hi} />
       <NeedsAttention hi={hi} />
       <HomeNudges hi={hi} logo={profile ? profile.logo_url : undefined} />
       <TodayWork hi={hi} />
@@ -314,7 +316,6 @@ export default function TodayPage() {
         {today?.poster && <PremiumLine plan={quota?.plan} used={quota?.used} limit={quota?.limit ?? null} />}
       </section>
 
-      <QuickGrid hi={hi} />
       {/* The three links people share most — card, LEFT join, RIGHT join — one WhatsApp tap each. */}
       <ShareLinks compact allHref="/poster/share" />
       <p className="text-center text-xs text-faint"><span className="mr-1">{persona?.emoji}</span>{persona ? t.personas[persona.key][0] : ""} · {profile?.name}</p>

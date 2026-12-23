@@ -220,40 +220,45 @@ export function TodayWork({ hi }: { hi: boolean }) {
   );
 }
 
-/** Every everyday door in one grid of eight. */
+/** The main doors of the app, right under the day's four actions, each with a few words on what it does, and the count of all
+ *  tools on top (owner, 23 Dec 2026: "jab customer ko saari facility dikhegi tabhi uska man karega" — step 2 of the UI roadmap). */
 export function QuickGrid({ hi }: { hi: boolean }) {
   const T = (en: string, h: string) => (hi ? h : en);
   const ordersOn = useOrdersOn();
   const items = [
-    ...(ordersOn ? [{ href: "/poster/orders", t: T("Orders · Silai", "Orders · सिलाई"), I: Scissors, cls: "from-[#be185d] to-[#f43f5e]" }] : []),
-    { href: "/poster/site", t: T("Card & Website", "Card & Website"), I: CreditCard, cls: "from-[#2f5bf5] to-[#5b7cff]" },
-    { href: "/poster/crm", t: T("Customers", "ग्राहक"), I: Users, cls: "from-[#16a34a] to-[#22c55e]" },
+    ...(ordersOn ? [{ href: "/poster/orders", n: T("Stitching orders and karigars", "सिलाई के order और कारीगर"), t: T("Orders · Silai", "Orders · सिलाई"), I: Scissors, cls: "from-[#be185d] to-[#f43f5e]" }] : []),
+    { href: "/poster/site", n: T("Your business on one link", "आपका कारोबार एक लिंक पर"), t: T("Card & Website", "Card & Website"), I: CreditCard, cls: "from-[#2f5bf5] to-[#5b7cff]" },
+    { href: "/poster/crm", n: T("Every enquiry, with follow-ups", "हर पूछताछ, follow-up के साथ"), t: T("Customers", "ग्राहक"), I: Users, cls: "from-[#16a34a] to-[#22c55e]" },
     // Bills, estimates, udhaar, stock, purchase, expenses — for every trade (owner, 23 Dec 2026: "ek super app")
-    { href: "/poster/mobile", t: T("Bills & accounts", "बिल और हिसाब"), I: ReceiptText, cls: "from-[#b45309] to-[#f59e0b]" },
+    { href: "/poster/mobile", n: T("Bills, udhaar, stock, GST", "बिल, उधार, stock, GST"), t: T("Bills & accounts", "बिल और हिसाब"), I: ReceiptText, cls: "from-[#b45309] to-[#f59e0b]" },
     // Complaints, events, courses, salary slips, tasks… (lib/biz.ts; owner, 23 Dec 2026)
-    { href: "/poster/biz", t: T("More tools", "और tools"), I: LayoutGrid, cls: "from-[#0f766e] to-[#14b8a6]" },
-    { href: "/poster/calendar", t: T("Calendar", "Calendar"), I: CalendarDays, cls: "from-[#f59e0b] to-[#fbbf24]" },
-    { href: "/poster/create", t: T("Create post", "Post बनाएँ"), I: ImagePlus, cls: "from-[#ec4899] to-[#f472b6]" },
-    { href: "/poster/video", t: T("AI video", "AI video"), I: Clapperboard, cls: "from-[#8b3dff] to-[#c04ee8]" },
-    { href: "/poster/share", t: T("Share links", "Share links"), I: Share2, cls: "from-[#0ea5e9] to-[#38bdf8]" },
-    { href: "/poster/connect", t: T("Connect apps", "Apps जोड़ें"), I: Link2, cls: "from-[#64748b] to-[#94a3b8]" },
-    { href: "/poster/automations", t: T("Automations", "अपने-आप काम"), I: Zap, cls: "from-[#0f766e] to-[#14b8a6]" },
-    { href: "/poster/manager", t: T("AI Manager", "AI Manager"), I: BrainCircuit, cls: "from-[#7c3aed] to-[#a78bfa]" },
-    { href: "/poster/plan", t: T("My plan", "मेरा plan"), I: Sparkles, cls: "from-[#12144a] to-[#3b3f8f]" },
+    { href: "/poster/biz", n: T("Complaints, events, staff, salary…", "शिकायत, event, staff, salary…"), t: T("More tools", "और tools"), I: LayoutGrid, cls: "from-[#0f766e] to-[#14b8a6]" },
+    { href: "/poster/calendar", n: T("The month's posts, written ahead", "महीने के posts पहले से तैयार"), t: T("Calendar", "Calendar"), I: CalendarDays, cls: "from-[#f59e0b] to-[#fbbf24]" },
+    { href: "/poster/create", n: T("Posters, videos, ads", "Poster, video, ad"), t: T("Create post", "Post बनाएँ"), I: ImagePlus, cls: "from-[#ec4899] to-[#f472b6]" },
+    { href: "/poster/video", n: T("A video from one product photo", "एक product photo से video"), t: T("AI video", "AI video"), I: Clapperboard, cls: "from-[#8b3dff] to-[#c04ee8]" },
+    { href: "/poster/share", n: T("Your links and QR, one tap", "आपके लिंक और QR, एक tap में"), t: T("Share links", "Share links"), I: Share2, cls: "from-[#0ea5e9] to-[#38bdf8]" },
+    { href: "/poster/connect", n: T("WhatsApp, Facebook, Google", "WhatsApp, Facebook, Google"), t: T("Connect apps", "Apps जोड़ें"), I: Link2, cls: "from-[#64748b] to-[#94a3b8]" },
+    { href: "/poster/automations", n: T("Follow-ups and wishes by themselves", "Follow-up और बधाई अपने-आप"), t: T("Automations", "अपने-आप काम"), I: Zap, cls: "from-[#0f766e] to-[#14b8a6]" },
+    { href: "/poster/manager", n: T("Gives work to staff and checks it", "Staff को काम देता और जाँचता है"), t: T("AI Manager", "AI Manager"), I: BrainCircuit, cls: "from-[#7c3aed] to-[#a78bfa]" },
+    { href: "/poster/plan", n: T("Your plan and what it gives", "आपका plan और उसमें क्या है"), t: T("My plan", "मेरा plan"), I: Sparkles, cls: "from-[#12144a] to-[#3b3f8f]" },
   ];
   return (
     <section className="rounded-3xl border border-border bg-surface p-3 shadow-card">
       <div className="flex items-center justify-between gap-2 px-1 pb-2.5">
-        <h2 className="text-sm font-bold text-muted">{T("Everything in your app", "आपके app में सब कुछ")}</h2>
-        <Link href="/poster/tools" className="shrink-0 rounded-full bg-brand-soft px-2.5 py-1 text-[11px] font-bold text-brand-ink">{T(`See all ${TOOL_COUNT} tools →`, `सारे ${TOOL_COUNT} tools देखें →`)}</Link>
+        <h2 className="text-sm font-bold"><span className="text-brand-ink">{TOOL_COUNT} tools</span> <span className="text-muted">{T("in your app", "आपके app में")}</span></h2>
+        <Link href="/poster/tools" className="shrink-0 rounded-full grad-brand px-3 py-1.5 text-[11px] font-bold text-white">{T("See all →", "सब देखें →")}</Link>
       </div>
-      <div className="grid grid-cols-4 gap-x-1.5 gap-y-3">
+      <div className="grid grid-cols-2 gap-2 xl:grid-cols-3">
         {items.map((x) => (
-          <Link key={x.href} href={x.href} className="flex flex-col items-center gap-1.5 text-center transition active:scale-[.96]">
-            <span className={`grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br text-white shadow-sm ${x.cls}`}><x.I className="h-5 w-5" /></span>
-            <span className="text-[11px] font-semibold leading-tight">{x.t}</span>
+          <Link key={x.href} href={x.href} className="flex items-center gap-2.5 rounded-2xl border border-border bg-bg p-2 transition active:scale-[.98]">
+            <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-white shadow-sm ${x.cls}`}><x.I className="h-5 w-5" /></span>
+            <span className="min-w-0">
+              <span className="block text-[13px] font-bold leading-tight">{x.t}</span>
+              <span className="mt-0.5 line-clamp-2 block text-[11px] leading-tight text-muted">{x.n}</span>
+            </span>
           </Link>
         ))}
+        <Link href="/poster/tools" className="flex items-center justify-center rounded-2xl border border-dashed border-brand/40 bg-brand-soft p-2 text-center text-[12px] font-bold text-brand-ink">{T(`+ ${Math.max(0, TOOL_COUNT - items.length)} more tools →`, `+ ${Math.max(0, TOOL_COUNT - items.length)} और tools →`)}</Link>
       </div>
     </section>
   );
