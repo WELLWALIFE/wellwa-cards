@@ -336,7 +336,8 @@ export async function cardLinkFor(userId: string, primaryCardId?: string | null)
   // ?view=card: opens the card on a computer too (plain /c/<user> shows the website version there)
   // The owner's own domain when connected (owner, 23 Oct 2026): the poster prints it and the caption links to it.
   const home = cardHome(row.username, typeof row.data?.customDomain === "string" ? row.data.customDomain : "");
-  return { url: `${home}?view=card`, show: home.replace(/^https?:\/\//, ""), username: row.username, data: row.data && typeof row.data === "object" ? row.data : {} };
+  // &src=poster: counted as "from a poster" on the Numbers screen (same link as bridge/social-autopost.mjs cardLinkFor)
+  return { url: `${home}?view=card&src=poster`, show: home.replace(/^https?:\/\//, ""), username: row.username, data: row.data && typeof row.data === "object" ? row.data : {} };
 }
 
 /** Post caption for a poster (cached on the row): the selling lines about the day's product / plan, the number and the

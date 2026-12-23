@@ -13,8 +13,8 @@ export type Period = "today" | "7d" | "30d";
 export const PERIODS: Period[] = ["today", "7d", "30d"];
 export const MAX_DAYS = 31;
 
-export type SourceKey = "google" | "whatsapp" | "instagram" | "facebook" | "ads" | "qr" | "direct";
-export const SOURCES: SourceKey[] = ["google", "whatsapp", "instagram", "facebook", "ads", "qr", "direct"];
+export type SourceKey = "google" | "whatsapp" | "instagram" | "facebook" | "poster" | "ads" | "qr" | "direct";
+export const SOURCES: SourceKey[] = ["google", "whatsapp", "instagram", "facebook", "poster", "ads", "qr", "direct"];
 export type ButtonKey = "whatsapp" | "call" | "directions" | "book" | "order" | "save" | "join" | "other";
 export const BUTTONS: ButtonKey[] = ["whatsapp", "call", "directions", "book", "order", "save", "join", "other"];
 
@@ -23,6 +23,7 @@ export const SOURCE_LABEL: Record<SourceKey, { en: string; hi: string; why: { en
   whatsapp: { en: "WhatsApp", hi: "WhatsApp", why: { en: "Opened a link sent on WhatsApp or your status.", hi: "WhatsApp या status पर भेजे link से आए।" } },
   instagram: { en: "Instagram", hi: "Instagram", why: { en: "Came from Instagram (bio, story or post).", hi: "Instagram (bio, story, post) से आए।" } },
   facebook: { en: "Facebook", hi: "Facebook", why: { en: "Came from a Facebook post or page.", hi: "Facebook post या page से आए।" } },
+  poster: { en: "Daily poster", hi: "रोज़ का poster", why: { en: "Opened the link under your daily poster (WhatsApp status, Facebook, a share).", hi: "आपके रोज़ के poster के नीचे वाले link से आए (WhatsApp status, Facebook, share)।" } },
   ads: { en: "Ads", hi: "Ads", why: { en: "Came from a paid ad (a link with a campaign tag).", hi: "Paid ad (campaign वाले link) से आए।" } },
   qr: { en: "QR code", hi: "QR code", why: { en: "Scanned your QR code.", hi: "आपका QR code scan किया।" } },
   direct: { en: "Direct / other", hi: "सीधे / दूसरे", why: { en: "Typed the link, a saved link, or a place we cannot tell.", hi: "Link खुद खोला, save किया हुआ, या पता नहीं चला।" } },
@@ -54,6 +55,7 @@ const PAID_MEDIUM = /^(cpc|ppc|cpm|paid|paid[_-]?social|paidsocial|ad|ads|displa
 /** One word (?src= or utm_source) → a bucket, or null when it says nothing we know. */
 function sourceWord(w: string): SourceKey | null {
   if (!w) return null;
+  if (/^poster/.test(w)) return "poster"; // the card link under a daily poster carries ?src=poster, wherever it was posted
   if (/(^|[^a-z])(qr|scan|nfc)([^a-z]|$)|^qr/.test(w)) return "qr";
   if (/whatsapp|^wa$|^wa[-_]|status|wa\.me/.test(w)) return "whatsapp";
   if (/insta|^ig$|^ig[-_]/.test(w)) return "instagram";

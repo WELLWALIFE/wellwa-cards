@@ -68,7 +68,9 @@ async function cardLinkFor(userId, prof) {
   if (!row) row = (await rest(`cards?owner_id=eq.${userId}&active=eq.true&order=created_at.asc&limit=1&select=username,data`))?.[0] ?? null;
   // ?view=card: the caption says "my digital card", so the tap opens the card on a computer too (without it a
   // computer gets the website version of the same card — owner's review, 25 Sep 2026)
-  const out = row?.username ? { url: `${SITE}/c/${row.username}?view=card`, show: `${SITE.replace(/^https?:\/\//, "")}/c/${row.username}`, data: row.data && typeof row.data === "object" ? row.data : {} } : null;
+  // &src=poster: the visit is counted as "from a poster" on the owner's Numbers screen (owner, 23 Dec 2026: "poster dabane par lead
+  // kahan jaati hai" — until then such a visit could not be told from any other link).
+  const out = row?.username ? { url: `${SITE}/c/${row.username}?view=card&src=poster`, show: `${SITE.replace(/^https?:\/\//, "")}/c/${row.username}`, data: row.data && typeof row.data === "object" ? row.data : {} } : null;
   cardCache.set(key, out);
   return out;
 }
@@ -208,7 +210,7 @@ async function prepareDay(userId, prof, date, paid, { redo = false } = {}) {
   const poster = (await rest(`posters?profile_id=eq.${prof.id}&for_date=eq.${date}&select=id`))?.[0];
   const storedCap = poster?.id ? (await rest(`posters?id=eq.${poster.id}&select=caption`))?.[0]?.caption : null;
   const kind = cardDay ? "card" : dayProd ? "product" : "";
-  const cardLinkFix = (c) => { if (!c || !link?.url) return c; const base = link.url.split("?")[0]; return c.includes(link.url) || !c.includes(base) ? c : c.split(base).join(link.url); };
+  const cardLinkFix = (c) => { if (!c || !link?.url) return c; const base = link.url.split("?")[0]; if (c.includes(link.url) || !c.includes(base)) return c; /* the link as an older caption has it, with or without its own ?… */ return c.split(base).map((part, i) => (i ? part.replace(/^\?[^\s]*/, "") : part)).join(link.url); };
   const fixedCap = cardLinkFix(storedCap);
   if (fixedCap !== storedCap && poster?.id && !custom && !redo) await rest(`posters?id=eq.${poster.id}`, { method: "PATCH", body: JSON.stringify({ caption: fixedCap }) });
   const caption = (fixedCap && !custom && !redo) ? fixedCap : await genCaption({ name: prof.name, tagline: prof.tagline, phone: prof.phone, lang: prof.lang, theme: theme.hi, offer: custom, product: kind === "product" ? dayProd : null, link: link?.url ?? "", join, kind, brief: kind === "card" ? null : cal?.brief, layout: prof.layout });
