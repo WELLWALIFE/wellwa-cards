@@ -128,3 +128,21 @@ test("a feedback form that can be counted, and leave at a glance", () => {
     [{ person: "Ravi", status: "working", data: { leaves: 12 } }, { person: "Sita", status: "working", data: {} }, { person: "Old", status: "left", data: { leaves: 12 } }], "2026-12-24");
   assert.deepEqual(got, { off: ["Ravi"], rows: [{ name: "Ravi", allowed: 12, used: 3.5, left: 8.5 }] });
 });
+
+test("a leave link for staff, and an event into the calendar", () => {
+  const L = B.BIZ.leave; assert.equal(L.ownPublic, true); assert.equal(L.statuses[0][0], "pending");
+  assert.deepEqual(L.fields.filter((f) => f.pub).map((f) => f.key), ["person", "day", "until", "days", "type", "title"]);
+  assert.ok(!L.fields.some((f) => f.type === "phone"));   // no mobile asked, so no Customer is made of a staff member
+  const got = B.cleanRecord(L, { person: "Ravi", day: "2026-12-30", title: "Wedding", status: "approved" }, { pub: true });
+  assert.ok(got.ok); assert.equal(got.rec.status, "pending");   // the link can only ask, never approve
+  const u = new URL(B.calendarLink("Health camp", "2026-12-31", "Main Road, Jaipur", "10 am"));
+  assert.equal(u.searchParams.get("dates"), "20261231/20270101"); assert.equal(u.searchParams.get("location"), "Main Road, Jaipur");
+  assert.equal(B.calendarLink("x", "soon"), "");
+});
+
+test("a table's own order link: the guest writes the table and the order, nothing else", () => {
+  const T = B.BIZ.table; assert.equal(T.ownPublic, true); assert.equal(T.statuses[0][0], "new");
+  assert.deepEqual(T.fields.filter((f) => f.pub).map((f) => f.key), ["title", "items", "note"]);
+  const got = B.cleanRecord(T, { title: "Table 4", items: "2 tea", amount: "999", status: "paid", phone: "9876543210" }, { pub: true });
+  assert.ok(got.ok); assert.equal(got.rec.status, "new"); assert.equal(got.rec.amount_paise, 0); assert.equal(got.rec.phone, "");
+});

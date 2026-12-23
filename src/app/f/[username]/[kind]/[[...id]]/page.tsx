@@ -5,7 +5,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { restAsService } from "@/lib/poster-server";
 import { shopOpen } from "@/lib/mobile-server";
-import { BIZ, questionsOf, type BizRecord } from "@/lib/biz";
+import { BIZ, calendarLink, questionsOf, type BizRecord } from "@/lib/biz";
 import { BizPublicForm } from "@/components/biz/public-form";
 
 export const metadata: Metadata = { title: "Form", robots: { index: false, follow: false } };
@@ -50,6 +50,10 @@ export default async function BizPublic({ params, searchParams }: { params: Prom
           {shown.length > 0 && <dl className="mt-3 space-y-1.5 text-[15px] text-black">
             {shown.map((s) => s.long ? <p key={s.label} className="whitespace-pre-line pt-1 text-neutral-700">{s.text}</p> : <div key={s.label} className="flex gap-2"><dt className="w-28 shrink-0 text-neutral-500">{s.label}</dt><dd className="font-semibold">{s.text}</dd></div>)}
           </dl>}
+          {top.kind === "event" && rec?.day && <div className="mt-3 flex flex-wrap gap-2 text-sm font-semibold">
+            <a href={calendarLink(rec.title, rec.day, String(rec.data?.place ?? ""), String(rec.data?.time ?? ""))} target="_blank" rel="noreferrer" className="rounded-full border border-neutral-300 px-3 py-1.5 text-black">📅 {hi ? "Calendar में जोड़ें" : "Add to my calendar"}</a>
+            {String(rec.data?.place ?? "").trim() && <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(String(rec.data?.place))}`} target="_blank" rel="noreferrer" className="rounded-full border border-neutral-300 px-3 py-1.5 text-black">📍 {hi ? "रास्ता देखें" : "See it on the map"}</a>}
+          </div>}
         </div>
         <div className="rounded-2xl bg-white p-5 shadow">
           {open

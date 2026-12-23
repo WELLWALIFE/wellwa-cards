@@ -70,6 +70,7 @@ export default function BizKind() {
   const [q, setQ] = useState("");
   const [only, setOnly] = useState("");
   const [mon, setMon] = useState("");
+  const [qr, setQr] = useState("");
   // Leave: the staff list, for each person's paid leave a year.
   const [team, setTeam] = useState<BizRecord[]>([]);
   useEffect(() => { if (kind !== "leave") return; void api<{ records?: BizRecord[] }>("/api/biz?kind=staff").then((r) => { if (r.ok) setTeam(r.data.records ?? []); }).catch(() => {}); }, [kind]);
@@ -167,8 +168,11 @@ export default function BizKind() {
       {d.ready === false && <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">{T("This tool is being set up. Please open it again in a little while.", "ये tool तैयार हो रहा है। थोड़ी देर में दोबारा खोलें।")}</p>}
 
       {kind === "blog" && d.username && <a href={`/blog/${d.username}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-xl border border-brand/40 bg-brand-soft px-3 py-2 text-sm font-semibold text-brand-ink print:hidden"><Link2 className="h-4 w-4" /> {T("See my blog", "मेरा blog देखें")}</a>}
+      {kind === "table" && d.username && (qr
+        ? <div className="rounded-xl border border-border bg-white p-3 text-center print:hidden"><img src={qr} alt="QR" className="mx-auto h-48 w-48" /><p className="mt-1 text-[12px] font-semibold text-neutral-700">{T("Print this and keep it on each table. The guest scans it, writes the table number and the order, and it comes here.", "इसे छापकर हर table पर रखें। मेहमान scan करके table नंबर और order लिखता है, और वो यहाँ आ जाता है।")}</p><a href={qr} download="table-order-qr.png" className="mt-1 inline-block text-[12px] font-bold text-brand-ink">{T("Download the QR", "QR download करें")}</a></div>
+        : <button type="button" onClick={() => void import("qrcode").then((m) => m.default.toDataURL(linkOf(), { width: 560, margin: 1 })).then(setQr).catch(() => {})} className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface px-3 py-2 text-sm font-semibold print:hidden">▦ {T("Show the QR for tables", "Table के लिए QR दिखाएँ")}</button>)}
       {app.ownPublic && (d.username
-        ? <button type="button" onClick={() => copy(linkOf())} className="inline-flex items-center gap-1.5 rounded-xl border border-brand/40 bg-brand-soft px-3 py-2 text-sm font-semibold text-brand-ink print:hidden"><Link2 className="h-4 w-4" /> {T("Copy the link for customers", "ग्राहकों के लिए लिंक कॉपी करें")}</button>
+        ? <button type="button" onClick={() => copy(linkOf())} className="inline-flex items-center gap-1.5 rounded-xl border border-brand/40 bg-brand-soft px-3 py-2 text-sm font-semibold text-brand-ink print:hidden"><Link2 className="h-4 w-4" /> {app.group === "team" ? T("Copy the link for your staff", "Staff के लिए लिंक कॉपी करें") : T("Copy the link for customers", "ग्राहकों के लिए लिंक कॉपी करें")}</button>
         : <p className="text-[12px] text-muted">{T("Make your digital card first; then customers get a link to write to you.", "पहले अपना digital card बनाएँ; तब ग्राहकों को लिखने का लिंक मिलेगा।")}</p>)}
 
       {!edit && <button type="button" onClick={() => { setEdit({ id: "", start: formOf(app, null) }); setNote(null); }} className="inline-flex items-center gap-1.5 rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white print:hidden"><Plus className="h-4 w-4" /> {T(`Add ${app.oneEn}`, `${app.oneHi} जोड़ें`)}</button>}

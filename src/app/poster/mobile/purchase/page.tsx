@@ -11,6 +11,7 @@ import { useT } from "@/lib/poster-i18n";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { FieldTip } from "@/components/field-tip";
 import { inr, paiseOf } from "@/lib/jewellery";
+import { toCsv } from "@/lib/jewellery-reports";
 import { itemMatches, itemTitle, lowToOrder, type ItemRow, type MsSetup, type PurchaseLine } from "@/lib/mobile";
 import type { MsAccess } from "@/lib/mobile-types";
 import { MsHelp } from "@/components/mobile/page-help";
@@ -18,7 +19,7 @@ import { MsHelp } from "@/components/mobile/page-help";
 type Item = ItemRow & { stock: number };
 type Loaded = { items: Item[]; setup: MsSetup; access: MsAccess; error?: string };
 type PL = { key: string; itemId: string; name: string; serial: boolean; qty: string; cost: string; imeis: string };
-type Past = { id: string; supplier_name: string; supplier_phone: string; bill_no: string; bill_date: string | null; lines: PurchaseLine[]; total_paise: number; paid_paise: number; created_at: string; status?: string; notes?: string };
+type Past = { id: string; supplier_name: string; supplier_phone: string; supplier_gstin?: string; bill_no: string; bill_date: string | null; lines: PurchaseLine[]; total_paise: number; paid_paise: number; created_at: string; status?: string; notes?: string };
 /** The order as the supplier reads it on WhatsApp. */
 const poText = (shop: string, p: Pick<Past, "lines">, hi: boolean) => [hi ? `नमस्ते 🙏 ${shop} का order:` : `Hello 🙏 Order from ${shop}:`, ...(p.lines ?? []).map((l) => `• ${l.name} × ${l.qty}`), hi ? "कृपया उपलब्धता और रेट बताएँ। धन्यवाद।" : "Please confirm availability and rates. Thank you."].join("\n");
 const waTo = (phone: string, text: string) => `https://wa.me/${phone.replace(/\D/g, "")}?text=${encodeURIComponent(text)}`;
@@ -119,6 +120,7 @@ export default function PurchasePage() {
     <div className="space-y-3">
       <Link href={`/poster/mobile${asQ}`} className="inline-flex items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {shopLabel(g, hi)}</Link>
       <h1 className="text-lg font-bold">{T("Purchase (stock in)", "ख़रीद (माल आया)")}</h1>
+      {can("cost") && done.length > 0 && <button type="button" onClick={() => { const u = URL.createObjectURL(new Blob(["\ufeff", toCsv([["Date", "Supplier", "Supplier GSTIN", "Bill no", "Bill date", "Items", "Total", "Paid", "Still to pay"], ...done.map((x) => [new Date(Date.parse(x.created_at) + 5.5 * 3600_000).toISOString().slice(0, 10), x.supplier_name, x.supplier_gstin ?? "", x.bill_no, x.bill_date ?? "", (x.lines ?? []).map((l) => `${l.name} x ${l.qty}`).join("; "), x.total_paise / 100, x.paid_paise / 100, Math.max(0, x.total_paise - x.paid_paise) / 100])])], { type: "text/csv;charset=utf-8" })); const el = document.createElement("a"); el.href = u; el.download = "purchases.csv"; el.click(); setTimeout(() => URL.revokeObjectURL(u), 2000); }} className="rounded-full border border-border px-3 py-1 text-[13px] font-semibold">{T("Download purchases (CSV)", "ख़रीद की list download (CSV)")}</button>}
       <MsHelp k="purchase" />
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={() => { setOrder(false); setSendPo(null); }} className={`rounded-xl border px-3 py-2 text-sm font-semibold ${!order ? "border-brand bg-brand text-white" : "border-border bg-surface"}`}>{T("Stock came in", "माल आया")}</button>

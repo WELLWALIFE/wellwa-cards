@@ -107,13 +107,13 @@ export const BIZ_APPS: BizApp[] = [
     statuses: [["draft", "Draft", "कच्चा"], ["live", "Published", "छप गया"]],
     fields: [F("title", "Title", "शीर्षक", "text", { col: "title", req: true, ph: "5 things to check before buying a second-hand phone" }), F("body", "Article", "लेख", "long", { req: true, max: 12000 }),
       F("photo", "Photo (link)", "Photo (लिंक)", "link"), F("day", "Date", "तारीख़", "date", { col: "day" })] },
-  { kind: "table", emoji: "🍽️", group: "customers", en: "Tables & kitchen orders", hi: "Table और kitchen order", oneEn: "table order", oneHi: "table order", print: true,
+  { kind: "table", emoji: "🍽️", group: "customers", en: "Tables & kitchen orders", hi: "Table और kitchen order", oneEn: "table order", oneHi: "table order", print: true, ownPublic: true, pubEn: "Send my order", pubHi: "मेरा order भेजें",
     noteEn: "For a restaurant, dhaba or café: write what a table ordered, print the kitchen slip (KOT), mark it served, then paid. For the final GST bill use New bill in Bills & accounts.",
     noteHi: "Restaurant, ढाबा या café के लिए: table ने क्या मँगाया लिखें, kitchen slip (KOT) छापें, परोसने पर निशान लगाएँ, फिर पैसा आने पर। पक्के GST बिल के लिए «बिल और हिसाब» में New bill बनाएँ।",
     statuses: [["new", "Ordered", "Order आया"], ["kitchen", "In the kitchen", "Kitchen में"], ["served", "Served", "परोस दिया"], ["paid", "Paid", "पैसा आया"]],
-    fields: [F("title", "Table no / name", "Table नंबर / नाम", "text", { col: "title", req: true, ph: "Table 4" }), F("items", "Order (one item on each line)", "Order (हर line में एक चीज़)", "long", { req: true, ph: "2 Paneer butter masala\n4 Butter naan" }),
+    fields: [F("title", "Table no / name", "Table नंबर / नाम", "text", { col: "title", req: true, pub: true, ph: "Table 4" }), F("items", "Order (one item on each line)", "Order (हर line में एक चीज़)", "long", { req: true, pub: true, ph: "2 Paneer butter masala\n4 Butter naan" }),
       F("people", "People", "कितने लोग", "number"), F("waiter", "Waiter", "Waiter", "text"), F("amount", "Amount ₹", "रक़म ₹", "money", { col: "amount" }),
-      NAME({ en: "Customer name", hi: "ग्राहक का नाम", req: false }), PHONE(), F("note", "Note for the kitchen", "Kitchen के लिए नोट", "text", { ph: "Less spicy" }), F("type", "Order type", "Order कैसा", "select", { opts: [["dine", "Dine-in", "यहीं खाना"], ["parcel", "Parcel", "Parcel"], ["delivery", "Delivery", "Delivery"]] })] },
+      NAME({ en: "Customer name", hi: "ग्राहक का नाम", req: false }), PHONE(), F("note", "Note for the kitchen", "Kitchen के लिए नोट", "text", { pub: true, ph: "Less spicy" }), F("type", "Order type", "Order कैसा", "select", { opts: [["dine", "Dine-in", "यहीं खाना"], ["parcel", "Parcel", "Parcel"], ["delivery", "Delivery", "Delivery"]] })] },
   { kind: "staff", emoji: "🪪", group: "team", en: "Staff records", hi: "Staff का record", oneEn: "staff member", oneHi: "staff",
     noteEn: "One record for each person who works for you: work, salary, joining date, address, ID and bank details, and who to call in an emergency.",
     noteHi: "आपके यहाँ काम करने वाले हर व्यक्ति का एक record: काम, तनख़्वाह, कब से, पता, ID और bank की जानकारी, और मुसीबत में किसे फ़ोन करें।",
@@ -127,12 +127,12 @@ export const BIZ_APPS: BizApp[] = [
     statuses: [["open", "Not billed", "बिल नहीं बना"], ["billed", "Billed / paid", "बिल बन गया / दे दिया"]],
     fields: [NAME({ en: "Staff name", hi: "Staff का नाम" }), F("day", "Date", "तारीख़", "date", { col: "day", req: true }), F("title", "Job / customer", "काम / ग्राहक", "text", { col: "title", req: true }),
       F("hours", "Hours", "घंटे", "number", { req: true }), F("rate", "Rate per hour ₹", "एक घंटे का rate ₹", "money"), F("note", "What was done", "क्या किया", "long")] },
-  { kind: "leave", emoji: "🏖️", group: "team", en: "Leave", hi: "छुट्टी", oneEn: "leave", oneHi: "छुट्टी",
+  { kind: "leave", emoji: "🏖️", group: "team", en: "Leave", hi: "छुट्टी", oneEn: "leave", oneHi: "छुट्टी", ownPublic: true, pubEn: "Ask for leave", pubHi: "छुट्टी माँगें",
     noteEn: "Who asked for leave, for which days, and whether you said yes. One list, so nobody's leave is forgotten at salary time.",
     noteHi: "किसने छुट्टी माँगी, कौन से दिन, और आपने हाँ कहा या नहीं। एक list, ताकि तनख़्वाह के समय किसी की छुट्टी न भूलें।", statuses: ASK,
-    fields: [NAME({ en: "Staff name", hi: "Staff का नाम" }), F("day", "From", "कब से", "date", { col: "day", req: true }), F("until", "Until", "कब तक", "date"),
-      F("days", "How many days", "कितने दिन", "number"), F("type", "Type", "किस तरह की", "select", { opts: [["paid", "Paid leave", "तनख़्वाह वाली"], ["unpaid", "Without pay", "बिना तनख़्वाह"], ["sick", "Sick", "बीमारी"], ["half", "Half day", "आधा दिन"], ["casual", "Casual", "Casual"], ["festival", "Festival", "त्योहार"]] }),
-      F("title", "Reason", "कारण", "text", { col: "title" })] },
+    fields: [NAME({ en: "Staff name", hi: "Staff का नाम", pub: true }), F("day", "From", "कब से", "date", { col: "day", req: true, pub: true }), F("until", "Until", "कब तक", "date", { pub: true }),
+      F("days", "How many days", "कितने दिन", "number", { pub: true }), F("type", "Type", "किस तरह की", "select", { pub: true, opts: [["paid", "Paid leave", "तनख़्वाह वाली"], ["unpaid", "Without pay", "बिना तनख़्वाह"], ["sick", "Sick", "बीमारी"], ["half", "Half day", "आधा दिन"], ["casual", "Casual", "Casual"], ["festival", "Festival", "त्योहार"]] }),
+      F("title", "Reason", "कारण", "text", { col: "title", pub: true })] },
   { kind: "shift", emoji: "🗓️", group: "team", en: "Duty roster", hi: "Duty roster", oneEn: "duty", oneHi: "duty",
     noteEn: "Who works on which day and at what time. Write it once for the week and send it to the staff.",
     noteHi: "कौन किस दिन, किस समय काम पर है। हफ़्ते का एक बार लिखें और staff को भेज दें।", statuses: [["planned", "Planned", "तय"], ["done", "Came", "आए"], ["missed", "Did not come", "नहीं आए"]],
@@ -242,6 +242,15 @@ export function formOf(app: BizApp, r: Pick<BizRecord, "title" | "person" | "pho
 export function salaryNet(data: Record<string, string | number>): number {
   const n = (k: string) => Number(data?.[k]) || 0;
   return Math.max(0, n("basic") + n("allow") + n("overtime") - n("cut") - n("advance") - n("pf"));
+}
+/** "Add to my calendar" for an event (Google Calendar opens with it filled in): an all-day entry on the event's day. */
+export function calendarLink(title: string, day: string, place = "", detail = ""): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return "";
+  const next = new Date(Date.parse(`${day}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  const q = new URLSearchParams({ action: "TEMPLATE", text: title.slice(0, 120), dates: `${day.replace(/-/g, "")}/${next.replace(/-/g, "")}` });
+  if (place.trim()) q.set("location", place.trim().slice(0, 200));
+  if (detail.trim()) q.set("details", detail.trim().slice(0, 500));
+  return `https://calendar.google.com/calendar/render?${q.toString()}`;
 }
 /** One question of a feedback form (owner, 24 Dec 2026 — the Odoo comparison: every answer was free text, so nothing could be
  *  counted). A line ending "(1-5)" is answered with stars; a line ending "[Yes / No / Maybe]" with one tap on a choice. */
