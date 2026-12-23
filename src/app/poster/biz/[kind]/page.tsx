@@ -1,0 +1,192 @@
+"use client";
+// One tool of "More tools" (lib/biz.ts): its list, a form made from the tool's fields, a status on every record, and — for tools
+// customers answer (events, forms, courses, jobs, complaints) — the link to share and the answers that came in.
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import { ArrowLeft, ChevronDown, Link2, LoaderCircle, MessageCircle, Pencil, Plus, Printer, Search, Trash2 } from "lucide-react";
+import { api, isLoggedIn } from "@/lib/poster-client";
+import { useT } from "@/lib/poster-i18n";
+import { BIZ, formOf, salaryNet, type BizApp, type BizField, type BizRecord } from "@/lib/biz";
+
+type Ans = { records: BizRecord[]; counts: Record<string, number>; username: string; ready?: boolean; error?: string; code?: string };
+const inr = (p: number) => `₹${Math.round(p / 100).toLocaleString("en-IN")}`;
+const nice = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+
+function Form({ app, start, hi, busy, onSave, onCancel }: { app: BizApp; start: Record<string, string>; hi: boolean; busy: boolean; onSave: (v: Record<string, string>) => void; onCancel: () => void }) {
+  const [v, setV] = useState(start);
+  const inp = "mt-1 w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-sm";
+  const box = (f: BizField) => {
+    const set = (x: string) => setV({ ...v, [f.key]: x });
+    if (f.type === "long") return <textarea rows={3} className={inp} value={v[f.key] ?? ""} onChange={(e) => set(e.target.value)} />;
+    if (f.type === "select") return <select className={inp} value={v[f.key] ?? ""} onChange={(e) => set(e.target.value)}><option value="">—</option>{f.opts!.map((o) => <option key={o[0]} value={o[0]}>{hi ? o[2] : o[1]}</option>)}</select>;
+    return <input className={inp} type={f.type === "date" ? "date" : "text"} inputMode={f.type === "money" ? "decimal" : f.type === "phone" || f.type === "number" ? "numeric" : undefined} placeholder={f.ph} value={v[f.key] ?? ""} onChange={(e) => set(e.target.value)} />;
+  };
+  return (
+    <section className="space-y-3 rounded-2xl border border-border bg-surface p-3">
+      <div className="grid gap-3 sm:grid-cols-2">
+        {app.fields.map((f) => <label key={f.key} className={`block text-[12px] font-semibold text-muted ${f.type === "long" ? "sm:col-span-2" : ""}`}>{hi ? f.hi : f.en}{f.req && <span className="text-danger"> *</span>}{box(f)}</label>)}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" disabled={busy} onClick={() => onSave(v)} className="inline-flex items-center gap-2 rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{busy && <LoaderCircle className="h-4 w-4 animate-spin" />}{hi ? "Save करें" : "Save"}</button>
+        <button type="button" onClick={onCancel} className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold">{hi ? "रहने दें" : "Cancel"}</button>
+      </div>
+    </section>
+  );
+}
+
+export default function BizKind() {
+  const router = useRouter();
+  const { kind } = useParams<{ kind: string }>();
+  const app = BIZ[kind];
+  const { lang } = useT(); const hi = lang !== "en";
+  const T = (en: string, h: string) => (hi ? h : en);
+  const [d, setD] = useState<Ans | null>(null);
+  const [err, setErr] = useState<{ t: string; plan?: boolean } | null>(null);
+  const [edit, setEdit] = useState<{ id: string; start: Record<string, string> } | null>(null);
+  const [busy, setBusy] = useState("");
+  const [note, setNote] = useState<{ ok: boolean; t: string } | null>(null);
+  const [q, setQ] = useState("");
+  const [only, setOnly] = useState("");
+  const [open, setOpen] = useState<string | null>(null);
+  const [kids, setKids] = useState<Record<string, BizRecord[]>>({});
+  const [slip, setSlip] = useState<BizRecord | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const r = await api<Ans>(`/api/biz?kind=${kind}`, { fresh: true });
+      if (!r.ok) { setErr({ t: r.data?.error || "Could not load.", plan: r.data?.code === "plan_needed" }); return; }
+      setD(r.data);
+    } catch { setErr({ t: "No internet." }); }
+  }, [kind]);
+  useEffect(() => { if (!app || app.hidden) return; (async () => { if (navigator.onLine && !(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } void load(); })(); }, [app, router, load]);
+
+  const child = app?.child ? BIZ[app.child] : undefined;
+  const list = useMemo(() => (d?.records ?? []).filter((r) => (!only || r.status === only) && (!q.trim() || `${r.title} ${r.person} ${r.phone} ${Object.values(r.data ?? {}).join(" ")}`.toLowerCase().includes(q.trim().toLowerCase()))), [d, q, only]);
+  if (!app || app.hidden) return <p className="py-16 text-center font-semibold">Not found.</p>;
+
+  async function save(v: Record<string, string>) {
+    setBusy("form"); setNote(null);
+    try {
+      const r = edit?.id ? await api<{ record?: BizRecord; error?: string }>("/api/biz", { method: "PATCH", json: { id: edit.id, record: v } })
+        : await api<{ record?: BizRecord; error?: string }>("/api/biz", { method: "POST", json: { kind, record: v } });
+      if (r.ok && r.data.record) { const rec = r.data.record; setD((x) => (x ? { ...x, records: edit?.id ? x.records.map((o) => (o.id === rec.id ? rec : o)) : [rec, ...x.records] } : x)); setEdit(null); setNote({ ok: true, t: T("✅ Saved.", "✅ Save हो गया।") }); }
+      else setNote({ ok: false, t: r.data?.error || T("Could not save.", "Save नहीं हुआ।") });
+    } catch { setNote({ ok: false, t: T("No internet.", "इंटरनेट नहीं है।") }); }
+    setBusy("");
+  }
+  async function mark(r: BizRecord, status: string, parent?: string) {
+    setBusy(r.id);
+    try {
+      const x = await api<{ record?: BizRecord }>("/api/biz", { method: "PATCH", json: { id: r.id, status } });
+      if (x.ok && x.data.record) { const rec = x.data.record; if (parent) setKids((k) => ({ ...k, [parent]: (k[parent] ?? []).map((o) => (o.id === rec.id ? rec : o)) })); else setD((y) => (y ? { ...y, records: y.records.map((o) => (o.id === rec.id ? rec : o)) } : y)); }
+    } catch { setNote({ ok: false, t: T("No internet.", "इंटरनेट नहीं है।") }); }
+    setBusy("");
+  }
+  async function remove(r: BizRecord, parent?: string) {
+    if (!window.confirm(T("Remove this for good?", "इसे हमेशा के लिए हटाएँ?"))) return;
+    setBusy(r.id);
+    try {
+      const x = await api<{ ok?: boolean }>(`/api/biz?id=${r.id}`, { method: "DELETE" });
+      if (x.ok) { if (parent) setKids((k) => ({ ...k, [parent]: (k[parent] ?? []).filter((o) => o.id !== r.id) })); else setD((y) => (y ? { ...y, records: y.records.filter((o) => o.id !== r.id) } : y)); }
+    } catch { setNote({ ok: false, t: T("No internet.", "इंटरनेट नहीं है।") }); }
+    setBusy("");
+  }
+  async function showKids(id: string) {
+    if (open === id) { setOpen(null); return; }
+    setOpen(id);
+    if (!kids[id] && child) { const r = await api<Ans>(`/api/biz?kind=${child.kind}&parent=${id}`, { fresh: true }).catch(() => null); if (r?.ok) setKids((k) => ({ ...k, [id]: r.data.records })); }
+  }
+  const linkOf = (r?: BizRecord) => (d?.username ? `${location.origin}/f/${d.username}/${kind}${r ? `/${r.id}` : ""}` : "");
+  const copy = (url: string) => { void navigator.clipboard?.writeText(url).catch(() => {}); setNote({ ok: true, t: T("✅ Link copied. Send it to your customers.", "✅ लिंक कॉपी हो गया। ग्राहकों को भेजें।") }); };
+  const wa = (phone: string) => `https://wa.me/${phone.replace(/\D/g, "")}`;
+  const stat = (a: BizApp, r: BizRecord, parent?: string) => (
+    <select aria-label="Status" disabled={busy === r.id} value={r.status} onChange={(e) => void mark(r, e.target.value, parent)} className="rounded-full border border-border bg-bg px-2 py-1 text-[11px] font-semibold">
+      {a.statuses.map((s) => <option key={s[0]} value={s[0]}>{hi ? s[2] : s[1]}</option>)}
+    </select>
+  );
+  const extra = (a: BizApp, r: BizRecord) => a.fields.filter((f) => !f.col && r.data?.[f.key] !== undefined && r.data[f.key] !== "").map((f) => {
+    const v = r.data[f.key];
+    const text = f.type === "money" ? inr(Number(v)) : f.type === "date" ? nice(String(v)) : f.type === "select" ? (f.opts?.find((o) => o[0] === v)?.[hi ? 2 : 1] ?? String(v)) : String(v);
+    return { f, text };
+  });
+
+  if (err) return <div className="space-y-3 py-16 text-center"><p className="font-semibold">{err.t}</p>{err.plan && <Link href="/poster/business/subscription" className="inline-block rounded-xl grad-brand px-4 py-2 text-sm font-semibold text-white">{T("See the plans →", "Plan देखें →")}</Link>}</div>;
+  if (!d) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
+
+  return (
+    <div className="space-y-3">
+      <style>{`@media print { body * { visibility: hidden !important; } .biz-slip, .biz-slip * { visibility: visible !important; } .biz-slip { position: absolute; left: 0; top: 0; width: 100%; } }`}</style>
+      <Link href="/poster/biz" className="inline-flex items-center gap-1 text-sm font-semibold text-muted print:hidden"><ArrowLeft className="h-4 w-4" /> {T("More tools", "और tools")}</Link>
+      <h1 className="text-lg font-bold print:hidden">{app.emoji} {hi ? app.hi : app.en}</h1>
+      <p className="text-[13px] text-muted print:hidden">{hi ? app.noteHi : app.noteEn}</p>
+      {d.ready === false && <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">{T("This tool is being set up. Please open it again in a little while.", "ये tool तैयार हो रहा है। थोड़ी देर में दोबारा खोलें।")}</p>}
+
+      {app.ownPublic && (d.username
+        ? <button type="button" onClick={() => copy(linkOf())} className="inline-flex items-center gap-1.5 rounded-xl border border-brand/40 bg-brand-soft px-3 py-2 text-sm font-semibold text-brand-ink print:hidden"><Link2 className="h-4 w-4" /> {T("Copy the link for customers", "ग्राहकों के लिए लिंक कॉपी करें")}</button>
+        : <p className="text-[12px] text-muted">{T("Make your digital card first; then customers get a link to write to you.", "पहले अपना digital card बनाएँ; तब ग्राहकों को लिखने का लिंक मिलेगा।")}</p>)}
+
+      {!edit && <button type="button" onClick={() => { setEdit({ id: "", start: formOf(app, null) }); setNote(null); }} className="inline-flex items-center gap-1.5 rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white print:hidden"><Plus className="h-4 w-4" /> {T(`Add ${app.oneEn}`, `${app.oneHi} जोड़ें`)}</button>}
+      {edit && <Form key={edit.id || "new"} app={app} start={edit.start} hi={hi} busy={busy === "form"} onSave={(v) => void save(v)} onCancel={() => setEdit(null)} />}
+      {note && <p className={`text-sm font-semibold print:hidden ${note.ok ? "text-good" : "text-danger"}`}>{note.t}</p>}
+
+      {d.records.length > 4 && (
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
+          <label className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2"><Search className="h-4 w-4 shrink-0 text-muted" /><input className="min-w-0 flex-1 bg-transparent text-sm outline-none" placeholder={T("Search", "खोजें")} value={q} onChange={(e) => setQ(e.target.value)} /></label>
+          {app.statuses.length > 1 && <select className="rounded-xl border border-border bg-surface px-3 py-2 text-sm font-semibold" value={only} onChange={(e) => setOnly(e.target.value)}><option value="">{T("All", "सब")}</option>{app.statuses.map((s) => <option key={s[0]} value={s[0]}>{hi ? s[2] : s[1]}</option>)}</select>}
+        </div>
+      )}
+      {!d.records.length && !edit && <p className="rounded-2xl border border-dashed border-border px-4 py-8 text-center text-sm text-muted print:hidden">{T("Nothing here yet.", "अभी यहाँ कुछ नहीं।")}</p>}
+
+      {list.map((r) => (
+        <div key={r.id} className="rounded-2xl border border-border bg-surface p-3 print:hidden">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-sm font-bold leading-snug">{r.title || r.person}</p>
+              <p className="text-[12px] text-muted">{[r.title ? r.person : "", r.phone.replace(/^\+91/, ""), r.day ? nice(r.day) : "", kind === "salary" ? `${T("To pay", "देना है")}: ${inr(salaryNet(r.data))}` : r.amount_paise > 0 ? inr(r.amount_paise) : ""].filter(Boolean).join(" · ")}</p>
+            </div>
+            {app.statuses.length > 1 && stat(app, r)}
+          </div>
+          {extra(app, r).map(({ f, text }) => <p key={f.key} className={`mt-1 text-[13px] ${f.type === "long" ? "whitespace-pre-line" : ""}`}><span className="text-muted">{hi ? f.hi : f.en}: </span>{f.type === "link" ? <a href={text} target="_blank" rel="noreferrer" className="font-semibold text-brand-ink underline">{T("Open", "खोलें")}</a> : text}</p>)}
+          <div className="mt-2 flex flex-wrap gap-2 text-xs font-semibold">
+            <button type="button" onClick={() => { setEdit({ id: r.id, start: formOf(app, r) }); setNote(null); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5"><Pencil className="h-3.5 w-3.5" /> {T("Change", "बदलें")}</button>
+            {r.phone && <a href={wa(r.phone)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-full border border-[#25D366] px-3 py-1.5 text-[#128C7E]"><MessageCircle className="h-3.5 w-3.5" /> WhatsApp</a>}
+            {child && d.username && <button type="button" onClick={() => copy(linkOf(r))} className="inline-flex items-center gap-1 rounded-full border border-brand/40 bg-brand-soft px-3 py-1.5 text-brand-ink"><Link2 className="h-3.5 w-3.5" /> {T("Copy link", "लिंक कॉपी")}</button>}
+            {child && <button type="button" onClick={() => void showKids(r.id)} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5">{hi ? child.hi : child.en} ({kids[r.id]?.length ?? d.counts[r.id] ?? 0}) <ChevronDown className={`h-3.5 w-3.5 ${open === r.id ? "rotate-180" : ""}`} /></button>}
+            {kind === "salary" && <button type="button" onClick={() => { setSlip(r); setTimeout(() => window.print(), 150); }} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5"><Printer className="h-3.5 w-3.5" /> {T("Print slip", "Slip छापें")}</button>}
+            <button type="button" disabled={busy === r.id} onClick={() => void remove(r)} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5 text-danger"><Trash2 className="h-3.5 w-3.5" /> {T("Remove", "हटाएँ")}</button>
+          </div>
+          {child && open === r.id && (
+            <div className="mt-2 space-y-1.5 border-t border-border pt-2">
+              {!kids[r.id] ? <LoaderCircle className="h-4 w-4 animate-spin text-muted" /> : !kids[r.id].length ? <p className="text-[12px] text-muted">{T("Nobody yet. Share the link.", "अभी कोई नहीं। लिंक भेजें।")}</p> : kids[r.id].map((k) => (
+                <div key={k.id} className="rounded-xl bg-bg p-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="min-w-0 text-[13px] font-semibold">{k.person || T("No name", "नाम नहीं")} {k.phone && <a href={wa(k.phone)} target="_blank" rel="noreferrer" className="font-normal text-[#128C7E] underline">{k.phone.replace(/^\+91/, "")}</a>}</p>
+                    {stat(child, k, r.id)}
+                  </div>
+                  {extra(child, k).map(({ f, text }) => <p key={f.key} className={`text-[12px] ${f.type === "long" ? "whitespace-pre-line" : ""}`}><span className="text-muted">{hi ? f.hi : f.en}: </span>{text}</p>)}
+                  <button type="button" onClick={() => void remove(k, r.id)} className="mt-1 text-[11px] font-semibold text-danger">{T("Remove", "हटाएँ")}</button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ))}
+
+      {slip && (
+        <article className="biz-slip hidden bg-white p-8 text-black print:block" style={{ fontFamily: "Arial, sans-serif", fontSize: 13 }}>
+          <h1 className="border-b-2 border-black pb-1 text-center text-lg font-bold uppercase tracking-wide">Salary slip</h1>
+          <p className="mt-3"><b>{slip.person}</b>{slip.phone ? ` · ${slip.phone.replace(/^\+91/, "")}` : ""}</p>
+          <p>Month: <b>{slip.title}</b></p>
+          <table className="mt-3 w-full border-collapse"><tbody>
+            {([["Salary", "basic", 1], ["Allowance / bonus", "allow", 1], ["Overtime", "overtime", 1], ["Cut (leave, fine)", "cut", -1], ["Advance taken", "advance", -1]] as [string, string, number][]).filter(([, k]) => Number(slip.data?.[k]) > 0).map(([l, k, s]) => (
+              <tr key={k} className="border-b border-neutral-300"><td className="py-1.5">{l}</td><td className="py-1.5 text-right">{s < 0 ? "− " : ""}{inr(Number(slip.data[k]))}</td></tr>))}
+            <tr className="border-y-2 border-black font-bold"><td className="py-2">Amount to pay</td><td className="py-2 text-right">{inr(salaryNet(slip.data))}</td></tr>
+          </tbody></table>
+          {slip.day && <p className="mt-2">Paid on {nice(slip.day)}{slip.data?.mode ? ` by ${String(slip.data.mode).toUpperCase()}` : ""}</p>}
+          <div className="mt-14 flex justify-between"><p className="border-t border-black pt-1">Employer</p><p className="border-t border-black pt-1">Received by</p></div>
+        </article>
+      )}
+    </div>
+  );
+}

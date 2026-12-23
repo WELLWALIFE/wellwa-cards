@@ -1,0 +1,45 @@
+// Run: node --test src/lib/biz.test.mjs
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createJiti } from "jiti";
+const jiti = createJiti(import.meta.url, { alias: { "@": new URL("../", import.meta.url).pathname } });
+const B = await jiti.import("./biz.ts");
+
+test("every tool is well formed: a unique kind, statuses, a first box, and its answers' kind exists", () => {
+  const kinds = B.BIZ_APPS.map((a) => a.kind);
+  assert.equal(new Set(kinds).size, kinds.length);
+  for (const a of B.BIZ_APPS) {
+    assert.ok(a.statuses.length >= 1, a.kind);
+    assert.ok(a.fields.some((f) => f.col === "title" || f.col === "person"), a.kind);
+    assert.equal(new Set(a.fields.map((f) => f.key)).size, a.fields.length, a.kind);
+    if (a.child) { assert.ok(B.BIZ[a.child]?.hidden, a.kind); assert.ok(B.BIZ[a.child].fields.some((f) => f.pub), a.kind); assert.ok(a.pubEn && a.pubHi, a.kind); }
+    if (a.ownPublic) assert.ok(a.fields.some((f) => f.pub), a.kind);
+    if (!a.hidden) assert.ok(a.noteEn && a.noteHi, a.kind);
+  }
+});
+test("a complaint: columns and data are filled, money and phone are made clean", () => {
+  const r = B.cleanRecord(B.BIZ.ticket, { person: " Ravi  Kumar ", phone: "+91 98765-43210", title: "AC not cooling", detail: "Since\n\n\n\nMonday", priority: "urgent", status: "working" });
+  assert.equal(r.ok, true);
+  assert.deepEqual([r.rec.person, r.rec.phone, r.rec.title, r.rec.status, r.rec.data.priority, r.rec.data.detail], ["Ravi Kumar", "+919876543210", "AC not cooling", "working", "urgent", "Since\n\nMonday"]);
+});
+test("a needed box left empty, a wrong mobile, a wrong date and a link without https are refused in plain words", () => {
+  assert.match(B.cleanRecord(B.BIZ.ticket, { person: "A", phone: "9876543210" }).error, /Problem/);
+  assert.match(B.cleanRecord(B.BIZ.ticket, { person: "A", phone: "12345", title: "x" }).error, /10-digit/);
+  assert.match(B.cleanRecord(B.BIZ.event, { title: "Camp", day: "23-12-2026" }).error, /date/);
+  assert.match(B.cleanRecord(B.BIZ.doc, { title: "Licence", link: "drive.google.com/x" }).error, /https/);
+});
+test("a customer's form reads only the public boxes and cannot set the status", () => {
+  const r = B.cleanRecord(B.BIZ.ticket, { person: "A", phone: "9876543210", title: "Leak", staff: "Hacker", status: "done", fix: "x" }, { pub: true });
+  assert.equal(r.ok, true); assert.equal(r.rec.status, "open"); assert.equal(r.rec.data.staff, undefined); assert.equal(r.rec.data.fix, undefined);
+});
+test("money is kept in paise and comes back in rupees on the form; salary to pay is worked out", () => {
+  const r = B.cleanRecord(B.BIZ.salary, { person: "Mohan", title: "December 2026", basic: "12,000", overtime: "850.50", cut: "500", advance: "2000" });
+  assert.equal(r.ok, true); assert.equal(r.rec.data.basic, 1200000); assert.equal(r.rec.data.overtime, 85050);
+  assert.equal(B.salaryNet(r.rec.data), 1200000 + 85050 - 50000 - 200000);
+  assert.equal(B.formOf(B.BIZ.salary, r.rec).basic, "12000"); assert.equal(B.formOf(B.BIZ.salary, r.rec).allow, "");
+  const e = B.cleanRecord(B.BIZ.event, { title: "Camp", day: "2026-12-28", fee: "200" });
+  assert.equal(e.rec.amount_paise, 20000); assert.equal(B.formOf(B.BIZ.event, e.rec).fee, "200");
+});
+test("a feedback form's questions are its lines", () => {
+  assert.deepEqual(B.questionsOf({ data: { questions: "How was it?\n\n  Would you come again? \n" } }), ["How was it?", "Would you come again?"]);
+});

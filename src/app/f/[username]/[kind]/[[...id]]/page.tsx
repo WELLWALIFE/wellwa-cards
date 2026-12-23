@@ -1,0 +1,59 @@
+// The customer's page of a "More tools" record or form: /f/<username>/ticket (a complaint), /f/<username>/event/<id>,
+// /f/<username>/survey/<id>, /f/<username>/course/<id>, /f/<username>/job/<id>. No login. Shows what the owner marked to show and
+// the public boxes of that tool; the form posts to api/f. Never indexed.
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { restAsService } from "@/lib/poster-server";
+import { shopOpen } from "@/lib/mobile-server";
+import { BIZ, questionsOf, type BizRecord } from "@/lib/biz";
+import { BizPublicForm } from "@/components/biz/public-form";
+
+export const metadata: Metadata = { title: "Form", robots: { index: false, follow: false } };
+export const dynamic = "force-dynamic";
+
+const nice = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "long", year: "numeric" });
+
+export default async function BizPublic({ params }: { params: Promise<{ username: string; kind: string; id?: string[] }> }) {
+  const p = await params;
+  const username = decodeURIComponent(p.username).toLowerCase();
+  const top = BIZ[p.kind];
+  if (!top || (!top.ownPublic && !top.child) || !/^[a-z0-9._-]{2,40}$/.test(username)) notFound();
+  const card = (await restAsService<{ owner_id: string; active: boolean; data: { company?: string; name?: string; language?: string } | null }[]>(`cards?username=eq.${encodeURIComponent(username)}&select=owner_id,active,data&limit=1`)).data?.[0];
+  if (!card?.active || !(await shopOpen(card.owner_id))) notFound();
+  const hi = card.data?.language !== "en";
+  const biz = (card.data?.company || card.data?.name || "").trim();
+  let rec: BizRecord | null = null;
+  if (top.child) {
+    const id = p.id?.[0] ?? "";
+    if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+    rec = (await restAsService<BizRecord[]>(`biz_records?id=eq.${id}&owner_id=eq.${card.owner_id}&kind=eq.${top.kind}&select=*&limit=1`)).data?.[0] ?? null;
+    if (!rec) notFound();
+  }
+  const app = top.child ? BIZ[top.child] : top;
+  const open = !rec || rec.status === top.statuses[0][0];
+  const shown = rec ? top.fields.filter((f) => f.show).map((f) => {
+    const v = f.col === "amount" ? rec!.amount_paise : f.col === "day" ? rec!.day : rec!.data?.[f.key];
+    if (v === null || v === undefined || v === "") return null;
+    const text = f.type === "money" ? (Number(v) > 0 ? `₹${(Number(v) / 100).toLocaleString("en-IN")}` : hi ? "मुफ़्त" : "Free") : f.type === "date" ? nice(String(v)) : String(v);
+    return { label: (hi ? f.hi : f.en).replace(/\s*₹.*$/, ""), text, long: f.type === "long" };
+  }).filter((x): x is { label: string; text: string; long: boolean } => !!x) : [];
+  return (
+    <main className="min-h-screen bg-neutral-100 px-3 py-6">
+      <div className="mx-auto max-w-[520px] space-y-3">
+        <div className="rounded-2xl bg-white p-5 shadow">
+          {biz && <p className="text-sm font-semibold text-neutral-500">{biz}</p>}
+          <h1 className="mt-0.5 text-2xl font-bold leading-tight text-black">{rec ? rec.title : hi ? top.pubHi : top.pubEn}</h1>
+          {shown.length > 0 && <dl className="mt-3 space-y-1.5 text-[15px] text-black">
+            {shown.map((s) => s.long ? <p key={s.label} className="whitespace-pre-line pt-1 text-neutral-700">{s.text}</p> : <div key={s.label} className="flex gap-2"><dt className="w-24 shrink-0 text-neutral-500">{s.label}</dt><dd className="font-semibold">{s.text}</dd></div>)}
+          </dl>}
+        </div>
+        <div className="rounded-2xl bg-white p-5 shadow">
+          {open
+            ? <BizPublicForm username={username} kind={top.kind} id={rec?.id} fields={app.fields.filter((f) => f.pub)} questions={top.kind === "survey" && rec ? questionsOf(rec) : undefined} button={(hi ? top.pubHi : top.pubEn) ?? "Send"} hi={hi} />
+            : <p className="py-4 text-center font-semibold text-neutral-600">{hi ? "ये अब बंद है। कृपया सीधे संपर्क करें।" : "This is closed now. Please contact us directly."}</p>}
+        </div>
+        <p className="text-center text-[11px] text-neutral-400">Made with Shubhora · shubhora.com</p>
+      </div>
+    </main>
+  );
+}

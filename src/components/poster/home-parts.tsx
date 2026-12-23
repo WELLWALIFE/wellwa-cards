@@ -4,7 +4,7 @@
 // shortcuts as one tidy grid. Short words, big tap targets, one look with the rest of the app (rounded cards, soft shadow, gradient head).
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ReceiptText, CalendarDays, Clapperboard, Copy, CreditCard, ExternalLink, Eye, Flame, Globe, ImagePlus, Link2, MessageCircle, PhoneCall, Share2, Sparkles, UserPlus, Users, Check, ChevronRight, BellRing, Scissors, Zap, BrainCircuit } from "lucide-react";
+import { LayoutGrid, ReceiptText, CalendarDays, Clapperboard, Copy, CreditCard, ExternalLink, Eye, Flame, Globe, ImagePlus, Link2, MessageCircle, PhoneCall, Share2, Sparkles, UserPlus, Users, Check, ChevronRight, BellRing, Scissors, Zap, BrainCircuit } from "lucide-react";
 import { api } from "@/lib/poster-client";
 import { useOrdersOn } from "@/components/poster/advanced-features";
 import { fetchCardDomain, fetchMyCards } from "@/lib/cloud";
@@ -229,6 +229,8 @@ export function QuickGrid({ hi }: { hi: boolean }) {
     { href: "/poster/crm", t: T("Customers", "ग्राहक"), I: Users, cls: "from-[#16a34a] to-[#22c55e]" },
     // Bills, estimates, udhaar, stock, purchase, expenses — for every trade (owner, 23 Dec 2026: "ek super app")
     { href: "/poster/mobile", t: T("Bills & accounts", "बिल और हिसाब"), I: ReceiptText, cls: "from-[#b45309] to-[#f59e0b]" },
+    // Complaints, events, courses, salary slips, tasks… (lib/biz.ts; owner, 23 Dec 2026)
+    { href: "/poster/biz", t: T("More tools", "और tools"), I: LayoutGrid, cls: "from-[#0f766e] to-[#14b8a6]" },
     { href: "/poster/calendar", t: T("Calendar", "Calendar"), I: CalendarDays, cls: "from-[#f59e0b] to-[#fbbf24]" },
     { href: "/poster/create", t: T("Create post", "Post बनाएँ"), I: ImagePlus, cls: "from-[#ec4899] to-[#f472b6]" },
     { href: "/poster/video", t: T("AI video", "AI video"), I: Clapperboard, cls: "from-[#8b3dff] to-[#c04ee8]" },
