@@ -192,6 +192,19 @@ export function HeaderPanel(p: HeaderPanelProps) {
   }, [at, guided]);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stopTimer = () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; } };
+  // A row tapped in the list: the row that opened is what shows. When an open row above it closes, everything below moves up, and the
+  // tapped row used to slide off the screen (owner, 23 Dec 2026: "jis portion pe click kare wahi portion khule").
+  const listRef = useRef<HTMLElement>(null);
+  const openSeen = useRef(false);
+  useEffect(() => {
+    if (!openSeen.current) { openSeen.current = true; return; }
+    if (guided || !openK) return;
+    const t = setTimeout(() => {
+      const el = listRef.current?.querySelector(`[data-step="${openK}"]`);
+      if (el) { const y = el.getBoundingClientRect().top; if (y < 90 || y > window.innerHeight * 0.45) window.scrollTo({ top: Math.max(0, window.scrollY + y - 96), behavior: "smooth" }); }
+    }, 60);
+    return () => clearTimeout(t);
+  }, [openK, guided]);
   const endGuide = () => { stopTimer(); try { localStorage.setItem(GUIDE_KEY, "1"); sessionStorage.removeItem(GUIDE_AT); } catch { /* ignore */ } setGuided(false); setOpenK(""); };
   const next = () => { stopTimer(); if (at >= steps.length - 1) endGuide(); else setAt(at + 1); };
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
@@ -350,7 +363,7 @@ export function HeaderPanel(p: HeaderPanelProps) {
     );
   }
   return (
-    <section className="space-y-2 rounded-2xl border border-border bg-surface p-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.06),0_12px_28px_-10px_rgba(16,24,40,0.18)]">
+    <section ref={listRef} className="space-y-2 rounded-2xl border border-border bg-surface p-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.06),0_12px_28px_-10px_rgba(16,24,40,0.18)]">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="flex flex-wrap items-center gap-1 text-sm font-semibold">{T("Header — the strip at the top", "Header — सबसे ऊपर की पट्टी")}
           <Help label={T("How this screen works", "यह screen कैसे चलती है")}>{T("Tap a row to open it. A change shows on the left at once; press Save on top to put it on your website.", "कोई लाइन दबाकर खोलें। बदलाव बाईं तरफ़ तुरंत दिखता है; website पर लगाने के लिए ऊपर Save दबाएँ।")}</Help></p>
@@ -365,7 +378,7 @@ export function HeaderPanel(p: HeaderPanelProps) {
       {steps.map((s, i) => {
         const on = openK === s.k;
         return (
-          <div key={s.k} className="rounded-xl border border-border">
+          <div key={s.k} data-step={s.k} className="rounded-xl border border-border">
             <button type="button" aria-expanded={on} onClick={() => setOpenK(on ? "" : s.k)} className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left">
               <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-brand-soft text-[12px] font-bold text-brand-ink">{i + 1}</span>
               <span className="min-w-0 flex-1"><span className="block text-[13.5px] font-semibold text-ink">{s.name}</span><span className="block truncate text-[11.5px] text-muted">{s.sub}</span></span>

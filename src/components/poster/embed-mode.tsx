@@ -11,6 +11,14 @@ export function toParent(msg: Record<string, unknown>) {
   try { if (isEmbedded()) window.parent.postMessage(msg, window.location.origin); } catch { /* ignore */ }
 }
 
+/** Bring one place of this screen into view. Inside Website edit the frame is as tall as the screen, so it is the page OUTSIDE that
+ *  scrolls (EmbedPane, "embed-at"); alone, this page scrolls. */
+export function showPlace(el: Element | null, block: ScrollLogicalPosition = "start") {
+  if (!el) return;
+  if (isEmbedded()) toParent({ type: "embed-at", y: Math.round(el.getBoundingClientRect().top + window.scrollY) });
+  else { try { el.scrollIntoView({ behavior: "smooth", block }); } catch { /* ignore */ } }
+}
+
 export function EmbedMode() {
   useEffect(() => {
     if (!isEmbedded()) return;

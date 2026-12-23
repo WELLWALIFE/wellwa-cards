@@ -413,6 +413,19 @@ export function StepShell({ hi, steps, body, guideKey, startGuided, firstOpen, p
     onStep?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the step changes
   }, [at, guided]);
+  // A row tapped in the list: the row that opened is what shows. When an open row above it closes, everything below moves up, and the
+  // tapped row used to slide off the screen (owner, 23 Dec 2026: "jis portion pe click kare wahi portion khule").
+  const listRef = useRef<HTMLElement>(null);
+  const openSeen = useRef(false);
+  useEffect(() => {
+    if (!openSeen.current) { openSeen.current = true; return; }
+    if (guided || !openK) return;
+    const t = setTimeout(() => {
+      const el = listRef.current?.querySelector(`[data-step="${openK}"]`);
+      if (el) { const y = el.getBoundingClientRect().top; if (y < 90 || y > window.innerHeight * 0.45) window.scrollTo({ top: Math.max(0, window.scrollY + y - 96), behavior: "smooth" }); }
+    }, 60);
+    return () => clearTimeout(t);
+  }, [openK, guided]);
   const endGuide = () => { try { localStorage.setItem(guideKey, "1"); } catch { /* ignore */ } setGuided(false); setOpenK(""); };
   const next = () => { if (at >= steps.length - 1) { if (modeLock) setLocked(true); else endGuide(); } else setAt(at + 1); };
   const saveLine = unsaved ? <p className={`${WARN} font-semibold`}>{T("Looks right? Press Save on top — then it is on your website.", "ठीक लगे तो ऊपर Save दबाएँ — तभी website पर जाएगा।")}</p> : null;
@@ -444,7 +457,7 @@ export function StepShell({ hi, steps, body, guideKey, startGuided, firstOpen, p
     );
   }
   return (
-    <section className={`space-y-2 ${SHELL}`}>
+    <section ref={listRef} className={`space-y-2 ${SHELL}`}>
       {pageBar}
       {/* One plain line (owner, 22 Dec 2026: "bada confusing hai … easily samajh aaye"): the part's name is already the heading above
           this box, and Computer / Phone is on the top bar — both were here a second time. */}
@@ -463,7 +476,7 @@ export function StepShell({ hi, steps, body, guideKey, startGuided, firstOpen, p
       {steps.map((s, i) => {
         const on = openK === s.k;
         return (
-          <div key={s.k} className={`overflow-hidden rounded-xl border-[1.5px] ${on ? "border-brand/70 shadow-[0_8px_20px_-12px_rgba(47,91,245,0.6)]" : "border-border shadow-[0_1px_2px_rgba(16,24,40,0.06)]"}`}>
+          <div key={s.k} data-step={s.k} className={`overflow-hidden rounded-xl border-[1.5px] ${on ? "border-brand/70 shadow-[0_8px_20px_-12px_rgba(47,91,245,0.6)]" : "border-border shadow-[0_1px_2px_rgba(16,24,40,0.06)]"}`}>
             <button type="button" aria-expanded={on} onClick={() => setOpenK(on ? "" : s.k)} className={`flex w-full items-center gap-2.5 px-3 py-2.5 text-left ${on ? "bg-brand-soft" : "bg-surface2/70 hover:bg-brand-soft/50"}`}>
               <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-[12.5px] font-bold ${on ? "bg-brand text-white" : "bg-brand-soft text-brand-ink"}`}>{i + 1}</span>
               <span className="min-w-0 flex-1"><span className="block text-[13.5px] font-semibold text-ink">{s.name}</span><span className="block truncate text-[11.5px] text-muted">{s.sub}</span></span>

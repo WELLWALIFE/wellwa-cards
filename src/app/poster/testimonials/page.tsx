@@ -4,7 +4,7 @@
 import { FinishNext } from "@/components/poster/site-finish";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useEmbedForm } from "@/components/poster/embed-mode";
+import { showPlace, useEmbedForm } from "@/components/poster/embed-mode";
 import Link from "next/link";
 import { LoaderCircle, Plus, Trash2, Camera, Images, ChevronLeft, MessageCircle, Star, Clapperboard } from "lucide-react";
 import { api, isLoggedIn, uploadImage, type Profile } from "@/lib/poster-client";
@@ -154,7 +154,7 @@ export default function TestimonialsPage() {
   const hi = lang !== "en";
   const T = (en: string, h: string) => (hi ? h : en);
   const avg = shown.length ? (shown.reduce((n, t) => n + (t.rating || 0), 0) / shown.length) : 0;
-  const newDraft = () => { openDraft({ customer_name: "", text: "", rating: 5, city: "", photo_url: null }); setTimeout(() => formRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }), 60); };
+  const newDraft = () => { openDraft({ customer_name: "", text: "", rating: 5, city: "", photo_url: null }); setTimeout(() => showPlace(formRef.current, "center"), 60); };
   // Redesigned (owner, 24 Oct 2026: "is page ko bhi redesign kar do"): one summary on top, the reviews as cards, and one box to ask for
   // more — the customer's number once, then WhatsApp or the Google link; the Google link folded behind its own row with 3 short steps.
   return (
@@ -249,7 +249,7 @@ export default function TestimonialsPage() {
                   {stars(t.rating)}
                 </div>
                 <Link href={`/poster/video?testimonial=${t.id}`} className="rounded-lg p-2 text-brand-ink" title={T("Make a video", "Video बनाएँ")}><Clapperboard className="h-4 w-4" /></Link>
-                <button type="button" onClick={() => { openDraft({ id: t.id, customer_name: t.customer_name, text: t.text, rating: t.rating, city: t.city ?? "", photo_url: t.photo_url }); setTimeout(() => formRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }), 60); }} className="rounded-lg px-2 py-1.5 text-xs font-semibold text-muted">{s.edit}</button>
+                <button type="button" onClick={() => { openDraft({ id: t.id, customer_name: t.customer_name, text: t.text, rating: t.rating, city: t.city ?? "", photo_url: t.photo_url }); setTimeout(() => showPlace(formRef.current, "center"), 60); }} className="rounded-lg px-2 py-1.5 text-xs font-semibold text-muted">{s.edit}</button>
                 <button type="button" onClick={() => remove(t)} className="rounded-lg p-2 text-muted" aria-label={T("Delete", "हटाएँ")}><Trash2 className="h-4 w-4" /></button>
               </div>
               <p className="mt-2 line-clamp-3 text-sm text-ink">“{t.text}”</p>

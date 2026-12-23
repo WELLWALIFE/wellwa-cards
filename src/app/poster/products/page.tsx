@@ -6,7 +6,7 @@
 import { FinishNext } from "@/components/poster/site-finish";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useEmbedForm } from "@/components/poster/embed-mode";
+import { showPlace, useEmbedForm } from "@/components/poster/embed-mode";
 import Link from "next/link";
 import { ClipboardList, LoaderCircle, Plus, Search, Trash2, Camera, Images, ChevronLeft, Package, RefreshCw, Sparkles } from "lucide-react";
 import { api, authHeaders, isLoggedIn, uploadImage } from "@/lib/poster-client";
@@ -131,6 +131,10 @@ export default function ProductsPage() {
     if (draftKey) { setBulkMsg(""); setFill((f) => (f.busy || !f.msg ? f : { busy: false, msg: "", tone: "good" })); }
   }, [draftKey]);
   useEffect(() => { draftKeyRef.current = draftKey; }, [draftKey]);
+  // The form that opened is what shows: a product tapped far down the list opened its form at the top of this screen, out of sight
+  // (owner, 23 Dec 2026: "click kiya page ke bottom mein, page khul gaya upar se").
+  const formTop = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (!draftKey) return; const t = setTimeout(() => showPlace(formTop.current), 80); return () => clearTimeout(t); }, [draftKey]);
   /** What a failed call to a picture or AI route says. The server's text is English: in Hindi the line for its `code` is used (else for
    *  its status). `what` only changes the "already running" line. A gateway that gives up sends no JSON, so there is no text then. */
   function replyText(status: number, code: string | undefined, text: string | undefined, what: "fill" | "find" | "other" = "other", fallback = t.error): string {
@@ -614,7 +618,7 @@ export default function ProductsPage() {
         </div>
       )}
       {draft && (
-        <div className="rounded-xl border border-brand bg-brand-soft/40 p-3 space-y-3">
+        <div ref={formTop} className="scroll-mt-24 rounded-xl border border-brand bg-brand-soft/40 p-3 space-y-3">
           <p className="text-base font-bold">{draft.id ? C("Edit product", "Product बदलें") : C(copy.add, copy.addHi)}</p>
           <div className="flex items-center gap-3">
             <span className="h-20 w-20 rounded-xl bg-surface border border-border grid place-items-center overflow-hidden shrink-0">
