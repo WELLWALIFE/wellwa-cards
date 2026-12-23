@@ -563,6 +563,10 @@ export function CardEditor({ id }: { id: string }) {
     if (pg) { setSoloPage(pg.id); setActivePage(pg.id); setOpenPage(pg.id); setTab("content"); }
   }, [loaded, card.pages]);
   const solo = soloPage ? card.pages.find((p) => p.id === soloPage) : undefined;
+  /** ?block=<id> with ?only=pages — Website edit → a section's "Change this section's words": that ONE section, open, without the rest of
+   *  its page above and below it (owner, 23 Dec 2026: "jis portion pe click kare wahi portion khule, top bottom show hoke confuse na kare"). */
+  const [soloBlock, setSoloBlock] = useState("");
+  const soloB = soloBlock ? card.pages.find((p) => p.blocks.some((b) => b.id === soloBlock)) : undefined;
   // Only once the real card has arrived: before that `card` is blankCard() with the SAME id ("Your Name / Good work, done properly"), so
   // the window's id check let it through and Website edit showed that blank site for 2-3 s every time this screen opened (demo shop,
   // 9 Dec 2026, FAQ → Edit).
@@ -593,6 +597,10 @@ export function CardEditor({ id }: { id: string }) {
       const el = document.getElementById(elId);
       if (!el) return;
       el.scrollIntoView({ behavior: "smooth", block: "start" });
+      // Inside Website edit the frame is as tall as this screen, so it is the page outside that scrolls: tell it where the place is
+      // (said again once the opened section has grown to its full height).
+      const at = () => { const now = document.getElementById(elId); if (now) toParent({ type: "embed-at", y: Math.round(now.getBoundingClientRect().top + window.scrollY) }); };
+      at(); setTimeout(at, 700);
       el.classList.add("ring-2", "ring-brand", "rounded-2xl");
       setTimeout(() => el.classList.remove("ring-2", "ring-brand"), 1800);
     }, 90);
@@ -615,7 +623,7 @@ export function CardEditor({ id }: { id: string }) {
     const f = q.get("focus") ?? "";
     // ?block=<id>: a ✏️ on that section in Card / Website edit's preview opens the editor right at it.
     const blk = q.get("block") ?? "";
-    if (blk && card.pages.some((p) => p.blocks.some((b) => b.id === blk))) { focused.current = true; editFrom({ kind: "block", blockId: blk }); return; }
+    if (blk && card.pages.some((p) => p.blocks.some((b) => b.id === blk))) { focused.current = true; if (q.get("only") === "pages") setSoloBlock(blk); editFrom({ kind: "block", blockId: blk }); return; }
     // ?add=1: the first page open, its "Add section" list showing (PageSections).
     // ?addpage=1 (Website edit → "+ Page"): a new page is added and opened at once.
     if (q.get("addpage") === "1") { focused.current = true; addPage(); return; }
@@ -891,7 +899,11 @@ export function CardEditor({ id }: { id: string }) {
                 <p className="text-sm font-semibold">{L(`“${solo.label || "Page"}” page: its text and photos`, `“${solo.label || "Page"}” page: इसका text और photo`)}</p>
                 <button type="button" className="text-xs font-semibold text-brand-ink underline" onClick={() => setSoloPage("")}>{L("Show all pages", "सारे pages दिखाएँ")}</button>
               </div>}
-              <div id="ed-pages" className={`scroll-mt-28 rounded-2xl border border-border bg-surface p-3 shadow-card ${solo ? "hidden" : ""}`}>
+              {soloB && !solo && <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                <p className="text-sm font-semibold">{L(`This section, on the “${soloB.label || "Page"}” page`, `यह हिस्सा, “${soloB.label || "Page"}” page पर`)}</p>
+                <button type="button" className="text-xs font-semibold text-brand-ink underline" onClick={() => { setSoloBlock(""); setSoloPage(soloB.id); setOpenPage(soloB.id); }}>{L("Show the whole page", "पूरा page दिखाएँ")}</button>
+              </div>}
+              <div id="ed-pages" className={`scroll-mt-28 rounded-2xl border border-border bg-surface p-3 shadow-card ${solo || soloB ? "hidden" : ""}`}>
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-sm font-semibold">{onlyPages ? L("Your website's pages", "आपकी website के pages") : L("Pages on your card", "Card के pages")} <span className="font-normal text-muted">({card.pages.length})</span></h2>
                   <button className="ed-add !w-auto" onClick={addPage}><Plus className="h-3.5 w-3.5" /> {L("Add page", "Page जोड़ें")}</button>
@@ -921,8 +933,8 @@ export function CardEditor({ id }: { id: string }) {
                   ))}
                 </div>
               </div>
-              {card.pages.map((p, i) => (solo && p.id !== solo.id ? null :
-                <PageSections key={p.id} page={p} index={i} total={card.pages.length} L={L} solo={!!solo}
+              {card.pages.map((p, i) => ((solo && p.id !== solo.id) || (!solo && soloB && p.id !== soloB.id) ? null :
+                <PageSections key={p.id} page={p} index={i} total={card.pages.length} L={L} solo={!!solo || !!soloB} onlyBlock={!solo && soloB ? soloBlock : ""}
                   onRename={(label) => updatePage(p.id, { label, slug: label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "page" })}
                   onMove={(dir) => movePage(p.id, dir)} onRemove={() => removePage(p.id)}
                   onBlocks={(blocks) => updatePage(p.id, { blocks })} onFocus={() => setActivePage(p.id)}
@@ -1158,7 +1170,8 @@ function indianMobile(v: string): string {
 
 /** One page of the card in the editor: its name (tap to rename), arrows, bin — and every section on it, open for editing. */
 const PAGE_BTN = "inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[12px] font-semibold text-ink hover:bg-surface2 disabled:opacity-40";
-function PageSections({ page, index, total, L, onRename, onMove, onRemove, onBlocks, onFocus, open, onToggle, openBlock, onOpenBlock, solo }: {
+function PageSections({ page, index, total, L, onRename, onMove, onRemove, onBlocks, onFocus, open, onToggle, openBlock, onOpenBlock, solo, onlyBlock }: {
+  /** One section shown by itself (?block=): the others of its page, and the line with "Add section", are not drawn. */ onlyBlock?: string;
   openBlock: string; onOpenBlock: (id: string) => void;
   /** The one page shown by itself (?page=): always open, and without the row that names, moves and removes the page. */ solo?: boolean;
   /** Closed = only the page's name row shows; a tap on it opens the page's text and photos. */ open: boolean; onToggle: () => void;
@@ -1218,7 +1231,7 @@ function PageSections({ page, index, total, L, onRename, onMove, onRemove, onBlo
           </div>
         </div>}
       </div>
-      <div className="flex items-center justify-between gap-2">
+      <div className={`flex items-center justify-between gap-2 ${onlyBlock ? "!hidden" : ""}`}>
         <p className="text-xs text-muted"><span className="block text-[13px] font-bold text-ink">{L("Sections of this page, top to bottom", "इस page के हिस्से, ऊपर से नीचे")}</span>{L("Tap a section to open it. The arrows move it; the bin removes it.", "हिस्से को दबाकर खोलें। तीर से ऊपर-नीचे करें; bin से हटाएँ।")}</p>
         <div ref={addBtn} className="relative shrink-0 scroll-mt-52">
           <button className="ed-add !w-auto" onClick={() => setAdding((v) => !v)}><Plus className="h-3.5 w-3.5" /> {L("Add section", "हिस्सा जोड़ें")}</button>
@@ -1237,11 +1250,11 @@ function PageSections({ page, index, total, L, onRename, onMove, onRemove, onBlo
         {/* What the website shows first, in its order; a section with nothing in it yet (an empty gallery, an offer with no words) is not on the
             website, so it waits under its own line below (owner, 19 Nov 2026). Each is a bar with its heading; one opens at a time. */}
         {[false, true].map((empty) => {
-          const rows = page.blocks.map((b, i) => ({ b, i })).filter(({ b }) => isEmptyBlock(b) === empty);
+          const rows = page.blocks.map((b, i) => ({ b, i })).filter(({ b }) => isEmptyBlock(b) === empty && (!onlyBlock || b.id === onlyBlock));
           if (!rows.length) return null;
           return (
             <div key={String(empty)} className="space-y-2">
-              {empty && <p className="pt-2 text-[11px] font-bold uppercase tracking-wide text-muted">{L("Not on your website yet — open one and fill it", "अभी website पर नहीं — खोलकर भरें")}</p>}
+              {empty && <p className="pt-2 text-[11px] font-bold uppercase tracking-wide text-muted">{onlyBlock ? L("This section is empty, so it is not on your website yet — fill it", "यह हिस्सा खाली है, इसलिए अभी website पर नहीं है — इसे भरें") : L("Not on your website yet — open one and fill it", "अभी website पर नहीं — खोलकर भरें")}</p>}
               {rows.map(({ b, i }) => (
                 <div key={b.id} id={`ed-block-${b.id}`} data-sync-text={"title" in b ? b.title ?? "" : ""} data-sync-page={page.slug} {...dnd.drop(i)} className={`scroll-mt-28 transition-shadow ${dnd.over === i ? "rounded-xl ring-1 ring-brand ring-dashed" : ""} ${empty && openBlock !== b.id ? "opacity-70" : ""}`}>
                   <BlockEditor block={b} onChange={(nb) => update(b.id, nb)} onRemove={() => remove(b.id)} onMoveUp={() => move(i, -1)} onMoveDown={() => move(i, 1)}

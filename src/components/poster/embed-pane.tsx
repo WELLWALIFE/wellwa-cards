@@ -52,6 +52,14 @@ export function EmbedPane({ src, title, onLive, onDone, onDirty, onSaved, onErro
       if (e.origin !== window.location.origin || !ref.current || e.source !== ref.current.contentWindow) return;
       const m = e.data as { type?: string; h?: number; saved?: boolean } & Partial<EmbedLive>;
       if (m?.type === "embed-height" && typeof m.h === "number") { setH(Math.max(320, Math.min(m.h, 20000))); setReadyFor(keyRef.current); }
+      else if (m?.type === "embed-at" && typeof (m as { y?: unknown }).y === "number") {
+        // The screen inside opened at one place (a section, a page): the page scrolls so that place is what shows — under the website
+        // window where the two are stacked (a phone), under the top bar otherwise. It used to stay at the top of the screen inside.
+        const pv = document.querySelector<HTMLElement>('iframe[title="Website preview"]')?.getBoundingClientRect();
+        const off = pv && window.innerWidth < 1024 && pv.top < 200 && pv.bottom > 0 && pv.bottom < window.innerHeight * 0.7 ? pv.bottom + 12 : 96;
+        const y = ref.current.getBoundingClientRect().top + window.scrollY + (m as { y: number }).y - off;
+        window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
+      }
       else if (m?.type === "embed-live" && m.card) cb.current.onLive({ card: m.card, page: m.page, focus: m.focus });
       else if (m?.type === "embed-sync") cb.current.onSync?.({ text: String((m as { text?: string }).text ?? ""), page: (m as { page?: string }).page, blk: typeof (m as { blk?: unknown }).blk === "string" ? (m as { blk: string }).blk : undefined, alt: Array.isArray((m as { alt?: unknown }).alt) ? ((m as { alt: unknown[] }).alt.filter((x) => typeof x === "string") as string[]) : undefined });
       else if (m?.type === "embed-dirty") cb.current.onDirty?.(!!(m as { dirty?: boolean }).dirty);
