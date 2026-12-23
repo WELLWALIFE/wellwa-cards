@@ -41,6 +41,7 @@ export function PhoneCalls() {
           </div>
         </div>
         {data.line && <p className="mt-3 rounded-xl bg-bg px-3 py-2 text-xs text-muted">{T("अपने फ़ोन में सेट करें: Settings → Calls → Call forwarding → \"When unanswered / busy\" → ये नंबर। तब आपकी हर मिस्ड कॉल AI उठाएगा।", "On your phone: Settings → Calls → Call forwarding → \"When unanswered / busy\" → this number. Then the AI picks up every call you miss.")}</p>}
+        <p className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">{T("⚠️ सिर्फ़ अपने BUSINESS नंबर की कॉल forward करें। Personal नंबर forward किया तो घर-परिवार और दोस्तों की कॉल भी AI उठाएगा और वे CRM में lead बन जाएँगे।", "⚠️ Forward calls from your BUSINESS number only. If you forward a personal number, the AI also answers family and friends, and they land in your CRM as leads.")}</p>
       </div>
       {!data.calls.length ? (
         <p className="rounded-2xl border border-dashed border-border px-4 py-8 text-center text-sm text-muted">{T("अभी कोई कॉल नहीं आई।", "No calls yet.")}</p>

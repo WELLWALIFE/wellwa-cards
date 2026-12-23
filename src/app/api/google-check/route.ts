@@ -9,6 +9,7 @@
 // Limits a day (raised by the owner, 18 Dec 2026 — the team ran out while testing): find 100 per IP; report 5 per IP (visitor) /
 // 50 per IP (the "checking for a customer" tick) / 100 per ACCOUNT when signed in (by account, not IP: a sales team on one office
 // Wi-Fi shared one limit). A report already made in the last 7 days costs nothing.
+import { mergeLeadId } from "@/lib/lead-in";
 import { clientIp, clientKey, rateLimited, requireUser, sameOrigin } from "@/lib/api-security";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { buildReport, cachedReport, findPlaces, placesConfigured, replaceReport, saveReport, withSiteSpeed } from "@/lib/google-check";
@@ -168,7 +169,9 @@ export async function POST(request: Request) {
 /** The lead in the CRM, with a follow-up two days later (owner, 26 Nov 2026: the check is there to bring businesses to Shubhora — a
  *  visitor who has not joined by then is called). A "call" task: the owner is reminded; nothing is sent to the customer by itself. */
 async function addLead(admin: NonNullable<ReturnType<typeof getAdminSupabase>>, card: { id: string; owner_id: string }, name: string, phone: string, message: string, biz: string) {
-  const { data } = await admin.from("leads").insert({ card_id: card.id, owner_id: card.owner_id, name, phone, email: "", message, source: "form", src: "google-check" }).select("id").maybeSingle();
+  // A number that is already a lead keeps its one row: the check is written into it, and the follow-up points at it.
+  const old = await mergeLeadId(card.owner_id, phone, message);
+  const { data } = old ? { data: { id: old } } : await admin.from("leads").insert({ card_id: card.id, owner_id: card.owner_id, name, phone, email: "", message, source: "form", src: "google-check" }).select("id").maybeSingle();
   if (!data?.id) return;
   // 11 am IST, two days on.
   const d = new Date(Date.now() + 5.5 * 3600_000 + 2 * 86_400_000); d.setUTCHours(11, 0, 0, 0);

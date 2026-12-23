@@ -14,7 +14,7 @@ const cleanLine = (s) => String(s ?? "")
 /** "2,999 / month" → "₹2,999 / month"; words stay as written ("On request — contact us"). */
 export const priceText = (p) => { const s = String(p ?? "").trim(); return /^\d/.test(s) ? `₹${s}` : s; };
 
-const cardLine = (link, lang) => `👉 ${lang === "en" ? "My digital card" : lang === "hinglish" ? "Mera digital card" : "मेरा digital card"}: ${link}`;
+const cardLine = (link, lang) => `👉 ${lang === "en" ? "Everything about us, in one place" : lang === "hinglish" ? "Hamari poori jaankari, ek jagah" : "हमारी पूरी जानकारी, एक जगह"}: ${link}`;
 /** The owner's joining link — whoever taps it gets their own free card, joined under this owner (owner's call,
  *  29 Sep 2026: every status carries "my card" and "make your free card"). */
 const joinLine = (join, lang) => `✨ ${lang === "en" ? "Make your own website + digital card" : lang === "hinglish" ? "Apni website + digital card banwayein" : "अपनी website + digital card बनवाएँ"}: ${join}`;

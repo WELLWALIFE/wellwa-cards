@@ -54,6 +54,8 @@ export type MsSetup = {
   billPrefix: string; estimatePrefix: string;
   /** Printed bill: 58 mm or 80 mm thermal roll, or A5 / A4 paper. */
   paper: "58" | "80" | "a5" | "a4";
+  /** The design of a bill on A5 / A4 paper and on the customer's link (a thermal roll always prints the plain slip). */
+  billStyle: BillStyle;
   /** The most discount a counter login may give without the "discount" right, in basis points of the bill. */
   counterDiscountBp: number;
   terms: string; upi: string;
@@ -69,13 +71,20 @@ export type MsSetup = {
   stores: MsStore[];
   staff: Record<string, MsStaff>;
 };
+export type BillStyle = "classic" | "tax" | "modern" | "letter";
+export const BILL_STYLES: { key: BillStyle; en: string; hi: string; noteEn: string; noteHi: string }[] = [
+  { key: "classic", en: "Simple", hi: "सादा", noteEn: "Everything in one column, like a counter slip.", noteHi: "सब कुछ एक column में, counter की पर्ची जैसा।" },
+  { key: "tax", en: "GST table", hi: "GST टेबल", noteEn: "Ruled boxes, black and white — the format a CA likes.", noteHi: "लाइनों वाले डिब्बे, black & white — CA को पसंद आने वाला format।" },
+  { key: "modern", en: "Modern", hi: "Modern", noteEn: "A dark band on top with your shop name, clean rows.", noteHi: "ऊपर गहरी पट्टी में दुकान का नाम, साफ़ लाइनें।" },
+  { key: "letter", en: "Letterhead", hi: "Letterhead", noteEn: "Shop name big in the middle, like a printed letterhead.", noteHi: "दुकान का नाम बीच में बड़ा, छपे letterhead जैसा।" },
+];
 export type MsPoints = { on: boolean; per100: number; worth: number; min: number };
 export type MsCombo = { id: string; name: string; items: string[]; off: number };
 export type MsStore = { id: string; name: string; address: string; phone: string };
 /** A staff login's rights, its branch, its commission (basis points of its sale, and of the repair charge on jobs it repaired) and its monthly sale target (paise). */
 export type MsStaff = { title: string; rights: MsRight[]; store: string; commissionBp: number; repairBp: number; target: number };
 export const DEFAULT_MS_SETUP: MsSetup = {
-  shopName: "", address: "", phone: "", gstOn: false, gstin: "", stateCode: "", billPrefix: "MB", estimatePrefix: "ME", paper: "80",
+  shopName: "", address: "", phone: "", gstOn: false, gstin: "", stateCode: "", billPrefix: "MB", estimatePrefix: "ME", paper: "80", billStyle: "classic",
   counterDiscountBp: 500, terms: "No return on accessories once opened. Warranty as per the brand.", upi: "",
   jobPrefix: "MJ", repairWarrantyDays: 30, repairTerms: "Data is the customer's responsibility — please take a backup. Collect the phone within 30 days of the ready message. Warranty is on the part changed only, not on water or physical damage.",
   remindDays: 0, points: { on: false, per100: 1, worth: 100, min: 50 }, combos: [], stores: [],
@@ -124,6 +133,7 @@ export function cleanMsSetup(v: unknown): MsSetup {
     billPrefix: String(s.billPrefix ?? "").replace(/[^A-Za-z0-9/-]/g, "").slice(0, 8) || "MB",
     estimatePrefix: String(s.estimatePrefix ?? "").replace(/[^A-Za-z0-9/-]/g, "").slice(0, 8) || "ME",
     paper: s.paper === "58" || s.paper === "a5" || s.paper === "a4" ? s.paper : "80",
+    billStyle: s.billStyle === "tax" || s.billStyle === "modern" || s.billStyle === "letter" ? s.billStyle : "classic",
     counterDiscountBp: int(s.counterDiscountBp, 0, 10000, 500),
     terms: String(s.terms ?? DEFAULT_MS_SETUP.terms).slice(0, 400), upi: txt(s.upi, 80),
     jobPrefix: String(s.jobPrefix ?? "").replace(/[^A-Za-z0-9/-]/g, "").slice(0, 8) || "MJ",

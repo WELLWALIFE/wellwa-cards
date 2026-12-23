@@ -7,10 +7,18 @@ import { UpiQr } from "@/components/mobile/upi-qr";
 const day = (d: string) => new Date(d).toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 const MODE: Record<string, string> = { cash: "Cash", upi: "UPI", card: "Card", bank: "Bank", cheque: "Cheque", other: "Other" };
 
+const payWord = (p: { mode: string; ref: string }, ret: boolean) => /^Razorpay /.test(p.ref) ? "Paid online (Razorpay)" : ret ? `Given back · ${MODE[p.mode] ?? p.mode}` : /^Return /.test(p.ref) ? `Goods returned (${p.ref.slice(7)})` : /^Exchange /.test(p.ref) ? `Old phone taken (${p.ref.slice(9)})` : /^Points /.test(p.ref) ? `Points used (${p.ref.slice(7)})` : /^EMI/.test(p.ref) ? p.ref : `${MODE[p.mode] ?? p.mode}${p.ref ? ` (${p.ref})` : ""}`;
+
 export function Receipt({ bill, setup: base, shop, qr = true }: { bill: BillRow; setup: MsSetup; shop: string; qr?: boolean }) {
   // A bill made in a branch prints that branch's name, address and phone.
   const branch = bill.store ? base.stores.find((s) => s.id === bill.store) : undefined;
   const setup: MsSetup = branch ? { ...base, shopName: `${base.shopName || shop} — ${branch.name}`, address: branch.address || base.address, phone: branch.phone || base.phone } : base;
+  // The owner's chosen design, on a sheet only: a 58 / 80 mm roll has no room for it.
+  if (setup.billStyle !== "classic" && (setup.paper === "a5" || setup.paper === "a4")) return <Sheet bill={bill} setup={setup} shop={shop} qr={qr} look={setup.billStyle} />;
+  return <Slip bill={bill} setup={setup} shop={shop} qr={qr} />;
+}
+
+function Slip({ bill, setup, shop, qr }: { bill: BillRow; setup: MsSetup; shop: string; qr: boolean }) {
   const t = billTotals(billInputOf(bill), { gstOn: bill.gst_on, stateCode: setup.stateCode });
   const slip = setup.paper === "58" || setup.paper === "80";
   const width = setup.paper === "58" ? "58mm" : setup.paper === "80" ? "80mm" : setup.paper === "a5" ? "148mm" : "100%";
@@ -47,7 +55,7 @@ export function Receipt({ bill, setup: base, shop, qr = true }: { bill: BillRow;
           {t.igst > 0 ? <p className="flex justify-between"><span>IGST</span><span>{inr(t.igst, true)}</span></p> : <><p className="flex justify-between"><span>CGST</span><span>{inr(t.cgst, true)}</span></p><p className="flex justify-between"><span>SGST</span><span>{inr(t.sgst, true)}</span></p></>}
         </>}
         <p className="flex justify-between border-y border-black py-0.5 font-bold" style={{ fontSize: slip ? 13 : 15 }}><span>{est ? "Estimate total" : ret ? "Returned" : "Total"} ({t.qty} pcs)</span><span>{inr(t.total)}</span></p>
-        {!est && (bill.payments ?? []).map((p, i) => <p key={i} className="flex justify-between"><span>{ret ? `Given back · ${MODE[p.mode] ?? p.mode}` : /^Return /.test(p.ref) ? `Goods returned (${p.ref.slice(7)})` : /^Exchange /.test(p.ref) ? `Old phone taken (${p.ref.slice(9)})` : /^Points /.test(p.ref) ? `Points used (${p.ref.slice(7)})` : /^EMI/.test(p.ref) ? p.ref : `${MODE[p.mode] ?? p.mode}${p.ref ? ` (${p.ref})` : ""}`}</span><span>{inr(p.paise)}</span></p>)}
+        {!est && (bill.payments ?? []).map((p, i) => <p key={i} className="flex justify-between"><span>{payWord(p, ret)}</span><span>{inr(p.paise)}</span></p>)}
         {!est && !ret && t.balance > 0 && <p className="flex justify-between font-bold"><span>Balance due</span><span>{inr(t.balance)}</span></p>}
       </div>
       {!slip && <p className="mt-1 italic">{inWords(t.total)}</p>}
@@ -58,6 +66,172 @@ export function Receipt({ bill, setup: base, shop, qr = true }: { bill: BillRow;
       {setup.points.on && bill.kind === "sale" && bill.status !== "cancelled" && pointsEarned(bill.total_paise, setup.points) > 0 && <p className="mt-1">⭐ Points earned: {pointsEarned(bill.total_paise, setup.points)}</p>}
       {setup.terms && <p className="mt-1 whitespace-pre-line opacity-80">{setup.terms}</p>}
       <p className="mt-2 text-center">Thank you 🙏</p>
+      <p className="text-center opacity-60" style={{ fontSize: 9 }}>Made with Shubhora · shubhora.com</p>
+    </article>
+  );
+}
+
+/** GST state codes (first two digits of a GSTIN), for "Place of supply" on a tax invoice. */
+const STATES: Record<string, string> = {
+  "01": "Jammu & Kashmir", "02": "Himachal Pradesh", "03": "Punjab", "04": "Chandigarh", "05": "Uttarakhand", "06": "Haryana", "07": "Delhi",
+  "08": "Rajasthan", "09": "Uttar Pradesh", "10": "Bihar", "11": "Sikkim", "12": "Arunachal Pradesh", "13": "Nagaland", "14": "Manipur",
+  "15": "Mizoram", "16": "Tripura", "17": "Meghalaya", "18": "Assam", "19": "West Bengal", "20": "Jharkhand", "21": "Odisha", "22": "Chhattisgarh",
+  "23": "Madhya Pradesh", "24": "Gujarat", "26": "Dadra & Nagar Haveli and Daman & Diu", "27": "Maharashtra", "29": "Karnataka", "30": "Goa",
+  "31": "Lakshadweep", "32": "Kerala", "33": "Tamil Nadu", "34": "Puducherry", "35": "Andaman & Nicobar", "36": "Telangana", "37": "Andhra Pradesh", "38": "Ladakh",
+};
+const stateName = (c: string) => (STATES[c] ? `${STATES[c]} (${c})` : c);
+
+/** The three sheet designs (A5 / A4 and the customer's link). The same facts in each, drawn differently:
+ *  "tax" = a full ruled grid, black and white; "modern" = a dark band on top, light rows; "letter" = a letterhead, name in the middle.
+ *  With GST on, every one carries what a tax invoice needs: both GSTINs, place of supply, HSN, the taxable value and tax of each
+ *  line, a rate-wise tax table, the total in words and the signature line. */
+function Sheet({ bill, setup, shop, qr, look }: { bill: BillRow; setup: MsSetup; shop: string; qr: boolean; look: "tax" | "modern" | "letter" }) {
+  const t = billTotals(billInputOf(bill), { gstOn: bill.gst_on, stateCode: setup.stateCode });
+  const gst = bill.gst_on, est = bill.kind === "estimate", ret = bill.kind === "return";
+  const title = est ? "Estimate" : ret ? (gst ? "Credit Note" : "Return") : gst ? "Tax Invoice" : "Bill";
+  const name = setup.shopName || shop;
+  const pos = bill.customer_state || setup.stateCode;
+  const grid = look === "tax";
+  const ink = look === "modern" ? "#1f2a44" : "#000";
+  const exact = { WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" } as const;
+  const c = grid ? "border border-black px-1.5 py-1" : "px-1.5 py-1.5";
+  const th = `${c} text-left font-bold`;
+  const headStyle = look === "modern" ? { background: ink, color: "#fff", ...exact } : look === "letter" ? { background: "#eeeeee", ...exact } : undefined;
+  const rowLine = grid ? "" : "border-b border-neutral-300";
+  // Tax by rate (and HSN), as the tax table under the items.
+  const byRate = new Map<string, { hsn: string; bp: number; taxable: number; gst: number }>();
+  if (gst) (bill.lines ?? []).forEach((l, i) => {
+    const k = `${l.hsn}|${l.gstBp}`; const x = byRate.get(k) ?? { hsn: l.hsn, bp: l.gstBp, taxable: 0, gst: 0 };
+    x.taxable += t.lines[i]?.taxable ?? 0; x.gst += t.lines[i]?.gst ?? 0; byRate.set(k, x);
+  });
+  const inter = t.igst > 0;
+  const seller = <>
+    {setup.address && <p className="whitespace-pre-line">{setup.address}</p>}
+    {setup.phone && <p>Phone: {setup.phone}</p>}
+    {gst && setup.gstin && <p><b>GSTIN: {setup.gstin}</b>{setup.stateCode ? ` · State: ${stateName(setup.stateCode)}` : ""}</p>}
+  </>;
+  const meta = <>
+    <p>{est ? "Estimate" : ret ? "Note" : gst ? "Invoice" : "Bill"} no: <b>{bill.code}</b></p>
+    <p>Date: <b>{day(bill.created_at)}</b></p>
+    {gst && pos && <p>Place of supply: <b>{stateName(pos)}</b></p>}
+  </>;
+  const buyer = (bill.customer_name || bill.customer_phone || bill.customer_gstin) ? <>
+    <p className="font-bold">{ret ? "Returned by" : "Bill to"}</p>
+    {bill.customer_name && <p>{bill.customer_name}</p>}
+    {bill.customer_phone && <p>Mobile: {bill.customer_phone}</p>}
+    {bill.customer_gstin && <p>GSTIN: {bill.customer_gstin}</p>}
+  </> : null;
+  return (
+    <article className="ms-doc mx-auto bg-white text-black" style={{ width: setup.paper === "a5" ? "148mm" : "100%", maxWidth: "100%", padding: "8mm", fontSize: 12, lineHeight: 1.35, fontFamily: "Arial, sans-serif" }}>
+      {look === "tax" && (
+        <header className="border border-black">
+          <p className="border-b border-black py-1 text-center font-bold uppercase tracking-wide">{title}</p>
+          <div className="grid grid-cols-2">
+            <div className="border-r border-black p-2"><h1 className="font-bold leading-tight" style={{ fontSize: 17 }}>{name}</h1>{seller}</div>
+            <div className="p-2">{meta}</div>
+          </div>
+          {buyer && <div className="border-t border-black p-2">{buyer}</div>}
+        </header>
+      )}
+      {look === "modern" && (
+        <header>
+          <div className="flex items-center justify-between gap-3 px-3 py-3" style={{ background: ink, color: "#fff", ...exact }}>
+            <h1 className="font-bold leading-tight" style={{ fontSize: 20 }}>{name}</h1>
+            <p className="shrink-0 font-bold uppercase tracking-widest" style={{ fontSize: 13 }}>{title}</p>
+          </div>
+          <div className="mt-2 grid grid-cols-2 gap-3"><div>{seller}</div><div className="text-right">{meta}</div></div>
+          {buyer && <div className="mt-2 border-l-4 py-1 pl-2" style={{ borderColor: ink }}>{buyer}</div>}
+        </header>
+      )}
+      {look === "letter" && (
+        <header>
+          <div className="text-center">
+            <h1 className="font-bold leading-tight" style={{ fontSize: 24, fontFamily: "Georgia, 'Times New Roman', serif" }}>{name}</h1>
+            {seller}
+          </div>
+          <p className="mt-2 border-y-2 border-black py-1 text-center font-bold uppercase" style={{ letterSpacing: "0.25em" }}>{title}</p>
+          <div className="mt-2 grid grid-cols-2 gap-3"><div>{buyer}</div><div className="text-right">{meta}</div></div>
+        </header>
+      )}
+      {bill.status === "cancelled" && <p className="mt-2 border-2 border-black py-0.5 text-center font-bold">CANCELLED</p>}
+
+      <table className="mt-2 w-full border-collapse">
+        <thead><tr style={headStyle} className={grid ? "" : look === "letter" ? "border-y border-black" : ""}>
+          <th className={th} style={{ width: 22 }}>#</th><th className={th}>Item</th>
+          {gst && <th className={th}>HSN</th>}
+          <th className={`${th} text-right`}>Qty</th><th className={`${th} text-right`}>Rate</th>
+          {gst && <><th className={`${th} text-right`}>Taxable</th><th className={`${th} text-right`}>GST</th></>}
+          <th className={`${th} text-right`}>Amount</th>
+        </tr></thead>
+        <tbody>
+          {(bill.lines ?? []).map((l, i) => (
+            <tr key={i} className={`align-top ${rowLine}`}>
+              <td className={c}>{i + 1}</td>
+              <td className={c}>{l.name}
+                {l.imei && <span className="block opacity-80">IMEI {l.imei}</span>}
+                {l.warrantyMonths > 0 && <span className="block opacity-80">Warranty {l.warrantyMonths} months</span>}
+                {l.discount > 0 && <span className="block opacity-80">Discount − {inr(l.discount)}</span>}</td>
+              {gst && <td className={c}>{l.hsn || "—"}</td>}
+              <td className={`${c} text-right`}>{l.qty}</td>
+              <td className={`${c} whitespace-nowrap text-right`}>{inr(l.price)}</td>
+              {gst && <><td className={`${c} whitespace-nowrap text-right`}>{inr(t.lines[i]?.taxable ?? 0, true)}</td>
+                <td className={`${c} whitespace-nowrap text-right`}>{inr(t.lines[i]?.gst ?? 0, true)}<span className="block opacity-70">{l.gstBp / 100}%</span></td></>}
+              <td className={`${c} whitespace-nowrap text-right font-semibold`}>{inr(lineAmounts(l, false).net)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <div className="mt-2 grid grid-cols-2 gap-3">
+        <div className="space-y-1">
+          <p><span className="opacity-70">Amount in words:</span> <i>{inWords(t.total)}</i></p>
+          {!est && (bill.payments ?? []).length > 0 && <div>
+            <p className="font-bold">{ret ? "Given back" : "Received"}</p>
+            {(bill.payments ?? []).map((p, i) => <p key={i} className="flex justify-between gap-2"><span>{payWord(p, ret)}</span><span>{inr(p.paise)}</span></p>)}
+          </div>}
+          {bill.notes && <p>Note: {bill.notes}</p>}
+        </div>
+        <div className={grid ? "border border-black p-2" : ""}>
+          {t.billDiscount > 0 && <p className="flex justify-between"><span>Discount</span><span>− {inr(t.billDiscount)}</span></p>}
+          {gst && <>
+            <p className="flex justify-between"><span>Taxable value</span><span>{inr(t.taxable, true)}</span></p>
+            {inter ? <p className="flex justify-between"><span>IGST</span><span>{inr(t.igst, true)}</span></p>
+              : <><p className="flex justify-between"><span>CGST</span><span>{inr(t.cgst, true)}</span></p><p className="flex justify-between"><span>SGST</span><span>{inr(t.sgst, true)}</span></p></>}
+            {t.roundOff !== 0 && <p className="flex justify-between"><span>Round off</span><span>{t.roundOff > 0 ? "+ " : "− "}{inr(Math.abs(t.roundOff), true)}</span></p>}
+          </>}
+          <p className="mt-1 flex justify-between px-2 py-1.5 font-bold" style={look === "modern" ? { background: ink, color: "#fff", fontSize: 15, ...exact } : { borderTop: "2px solid #000", borderBottom: "2px solid #000", fontSize: 15 }}>
+            <span>{est ? "Estimate total" : ret ? "Returned" : "Total"} ({t.qty} pcs)</span><span>{inr(t.total)}</span></p>
+          {!est && !ret && t.balance > 0 && <p className="mt-1 flex justify-between font-bold"><span>Balance due</span><span>{inr(t.balance)}</span></p>}
+        </div>
+      </div>
+
+      {gst && byRate.size > 0 && (
+        <table className="mt-2 w-full border-collapse" style={{ fontSize: 11 }}>
+          <thead><tr style={look === "modern" ? { background: "#e8ebf2", ...exact } : undefined} className={grid ? "" : "border-y border-black"}>
+            <th className={th}>HSN</th><th className={`${th} text-right`}>GST rate</th><th className={`${th} text-right`}>Taxable value</th>
+            {inter ? <th className={`${th} text-right`}>IGST</th> : <><th className={`${th} text-right`}>CGST</th><th className={`${th} text-right`}>SGST</th></>}
+            <th className={`${th} text-right`}>Total tax</th>
+          </tr></thead>
+          <tbody>{[...byRate.values()].map((x, i) => { const half = Math.floor(x.gst / 2); return (
+            <tr key={i} className={rowLine}>
+              <td className={c}>{x.hsn || "—"}</td><td className={`${c} text-right`}>{x.bp / 100}%</td><td className={`${c} text-right`}>{inr(x.taxable, true)}</td>
+              {inter ? <td className={`${c} text-right`}>{inr(x.gst, true)}</td> : <><td className={`${c} text-right`}>{inr(half, true)}</td><td className={`${c} text-right`}>{inr(x.gst - half, true)}</td></>}
+              <td className={`${c} text-right`}>{inr(x.gst, true)}</td>
+            </tr>); })}</tbody>
+        </table>
+      )}
+      {gst && <p className="mt-1 opacity-70" style={{ fontSize: 11 }}>Rates include GST; the tax is shown from inside the price.</p>}
+
+      <div className="mt-3 grid grid-cols-2 items-end gap-3">
+        <div>
+          {qr && !est && !ret && bill.status !== "cancelled" && t.balance > 0 && validUpi(setup.upi) ? <UpiQr upi={setup.upi} name={name} paise={t.balance} note={bill.code} size={120} />
+            : setup.upi && !est && !ret && <p>UPI: {setup.upi}</p>}
+          {setup.points.on && bill.kind === "sale" && bill.status !== "cancelled" && pointsEarned(bill.total_paise, setup.points) > 0 && <p className="mt-1">⭐ Points earned: {pointsEarned(bill.total_paise, setup.points)}</p>}
+        </div>
+        {!est && <div className="text-right"><p>For <b>{name}</b></p><p className="mt-10 border-t border-black pt-0.5">Authorised signatory</p></div>}
+      </div>
+      {setup.terms && <div className="mt-2"><p className="font-bold">Terms</p><p className="whitespace-pre-line opacity-80">{setup.terms}</p></div>}
+      <p className="mt-3 text-center">Thank you 🙏</p>
       <p className="text-center opacity-60" style={{ fontSize: 9 }}>Made with Shubhora · shubhora.com</p>
     </article>
   );

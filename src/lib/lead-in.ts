@@ -40,15 +40,19 @@ export function leadPhone(v: unknown): string {
  *  number was typed before. The new words are put on top of the old ones, with the day; the row counts as unread again.
  *  Returns true when an old lead took it (the caller then inserts nothing); false = no such lead, or no usable number. */
 export async function mergeIntoLead(ownerId: string, phone: unknown, message: string, more: { value_paise?: number; tag?: string } = {}): Promise<boolean> {
+  return !!(await mergeLeadId(ownerId, phone, message, more));
+}
+/** The same, answering with the old lead's id (a booking or a follow-up task then points at it); null = nothing merged. */
+export async function mergeLeadId(ownerId: string, phone: unknown, message: string, more: { value_paise?: number; tag?: string } = {}): Promise<string | null> {
   const ten = leadPhone(phone).slice(-10);
-  if (ten.length !== 10) return false;
+  if (ten.length !== 10) return null;
   const old = (await restAsService<{ id: string; message: string | null; tags: string[] | null; value_paise: number | null }[]>(
     `leads?owner_id=eq.${ownerId}&phone=like.*${ten}&select=id,message,tags,value_paise&order=created_at.asc&limit=1`).catch(() => null))?.data?.[0];
-  if (!old) return false;
+  if (!old) return null;
   const day = new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
   const text = [message.trim() && `${day}: ${message.trim()}`, (old.message ?? "").trim()].filter(Boolean).join("\n— ").slice(0, 2000);
   const tags = more.tag && !(old.tags ?? []).includes(more.tag) ? [...(old.tags ?? []), more.tag] : old.tags ?? [];
   const r = await restAsService(`leads?id=eq.${old.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
     message: text, tags, unread: 1, ...(more.value_paise ? { value_paise: more.value_paise } : {}), updated_at: new Date().toISOString() }) }).catch(() => null);
-  return !!r?.ok;
+  return r?.ok ? old.id : null;
 }

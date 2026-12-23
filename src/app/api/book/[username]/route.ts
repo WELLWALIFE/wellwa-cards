@@ -13,7 +13,7 @@ import { NextResponse } from "next/server";
 import { clientKey, rateLimited, sameOrigin } from "@/lib/api-security";
 import { restAsService } from "@/lib/poster-server";
 import { createBooking } from "@/lib/bookings-server";
-import { alertNewLead } from "@/lib/lead-in";
+import { alertNewLead, mergeLeadId } from "@/lib/lead-in";
 import { bookDays, bookOwnerSwitch, firstFreeDay, freeSlots, hourLabel, mobileOf, openDays, slotInstant, type BookOwnerFacts } from "@/lib/booking-slots";
 import { fmtWhen } from "@/lib/bookings";
 import { bookingRules, type BookingRules } from "@/lib/site-booking";
@@ -106,9 +106,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ usernam
   const when = fmtWhen(at.toISOString(), hindi);
   const what = service || (hindi ? "बुकिंग" : "booking");
   // The CRM lead first (the booking points at it), then the booking.
-  const lead = await restAsService<{ id: string }[]>("leads", {
+  // A customer who is already a lead keeps that one row (one per mobile number): the booking is written into it.
+  const leadText = `📅 ${what} — ${when}${note ? ` · ${note}` : ""}`;
+  const old = await mergeLeadId(card.owner_id, phone, leadText, { tag: "booking" });
+  const lead = old ? { data: [{ id: old }] } : await restAsService<{ id: string }[]>("leads", {
     method: "POST", headers: { Prefer: "return=representation" },
-    body: JSON.stringify({ card_id: card.id, owner_id: card.owner_id, name, phone: `+91${phone}`, message: `📅 ${what} — ${when}${note ? ` · ${note}` : ""}`, source: "form" }),
+    body: JSON.stringify({ card_id: card.id, owner_id: card.owner_id, name, phone: `+91${phone}`, message: leadText, source: "form" }),
   });
   const id = await createBooking({ ownerId: card.owner_id, cardId: card.id, leadId: lead.data?.[0]?.id ?? null, name, phone: `+91${phone}`, service: what, startsAt: at, note, source: "website" });
   if (!id) return NextResponse.json({ ok: false, error: "save" }, { status: 502 });

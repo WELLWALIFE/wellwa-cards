@@ -756,7 +756,7 @@ async function drawnFooter({ W, H, profile, who0, whoLine, phone, en, link, avat
   while (who.length * whoSize * 0.56 > room && who.includes(" ")) who = who.slice(0, who.lastIndexOf(" "));
   const nameY = whoLine ? mid - 4 : mid + 14, lineY = mid + 38;
   const pillH = 90, pillY = mid - pillH / 2;
-  const label = en ? "My digital card:" : "मेरा digital card:";
+  const label = en ? "See everything:" : "पूरी जानकारी:";
   const linkText = `<text x="0" y="38" font-family="${fam(label)}" font-size="29" font-weight="600" fill="#cfe0ff">${esc(label)}<tspan dx="12" font-family="${LAT}" font-size="31" font-weight="800" fill="#ffffff">${esc(link)}</tspan></text>`;
   let textW = 0;
   if (link) {
@@ -1325,7 +1325,7 @@ async function renderSignaturePoster(out, dateStr, profile, { look, theme, produ
     look, accent, ...(palette ? { palette } : {}), name, tagline, logo, tag, h0, h1, h2, badge,
     chips: cardChips || sigChips(profile, group, lang), usps: (cardChips || sigChips(profile, group, lang)).map((c) => c.label),
     s1: sigScriptOf(profile.category, group)[0] || "", s2: sigScriptOf(profile.category, group)[1] || "",
-    cta1: phone ? cta[0] : (L2 === "hi" ? "मेरा डिजिटल कार्ड" : "My digital card"), cta2: phone || link || "", btn: cta[1], cta: cta[2],
+    cta1: phone ? cta[0] : (L2 === "hi" ? "पूरी जानकारी यहाँ" : "See everything here"), cta2: phone || link || "", btn: cta[1], cta: cta[2],
     phone: phone || "", address: city ? city : "", link: link || "", lang,
     hero, meta: { profileId: profile.id, date: dateStr, kind, theme: theme.slug, group },
   };

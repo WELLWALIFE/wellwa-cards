@@ -32,7 +32,7 @@ type TodayResp = { poster?: Poster; date?: string; theme?: { hi: string; en: str
 function shareCaption(today: TodayResp | null, profile: Profile | null): string {
   const url = today?.card_url ?? "";
   const pen = profile?.lang === "en";
-  const linkLine = url ? `👉 ${pen ? "My digital card" : profile?.lang === "hinglish" ? "Mera digital card" : "मेरा digital card"}: ${url}` : "";
+  const linkLine = url ? `👉 ${pen ? "Everything about us, in one place" : profile?.lang === "hinglish" ? "Hamari poori jaankari, ek jagah" : "हमारी पूरी जानकारी, एक जगह"}: ${url}` : "";
   const written = today?.poster?.caption?.trim();
   let out: string;
   if (written) {

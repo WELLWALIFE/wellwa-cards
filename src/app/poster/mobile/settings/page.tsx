@@ -10,7 +10,8 @@ import { useT } from "@/lib/poster-i18n";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { FieldTip } from "@/components/field-tip";
 import { inr, paiseOf } from "@/lib/jewellery";
-import { MS_RIGHTS, itemMatches, itemTitle, validUpi, type ItemRow, type MsRight, type MsSetup, type MsStaff } from "@/lib/mobile";
+import { OnlinePayCard } from "@/components/mobile/online-pay-card";
+import { BILL_STYLES, MS_RIGHTS, itemMatches, itemTitle, validUpi, type ItemRow, type MsRight, type MsSetup, type MsStaff } from "@/lib/mobile";
 import type { MsAccess } from "@/lib/mobile-types";
 import { MsHelp } from "@/components/mobile/page-help";
 
@@ -76,9 +77,24 @@ export default function MobileSettings() {
           <label className={lab}>UPI ID <span className="font-normal">(optional)</span>{tip("Your shop's UPI ID, e.g. shopname@okaxis. A QR for the exact amount then shows at the counter (pick UPI), on bills with money due, and on the customer's bill link.", "दुकान की UPI ID, जैसे shopname@okaxis। तब सही रक़म का QR counter पर (UPI चुनें), बाकी वाले बिल पर, और ग्राहक के बिल लिंक पर दिखता है।")}<input className={inp} value={s.upi} onChange={(e) => set({ upi: e.target.value })} />{s.upi.trim() && !validUpi(s.upi) && <span className="mt-0.5 block text-[11px] text-danger">{T("This does not look like a UPI ID (name@bank).", "ये UPI ID जैसा नहीं लगता (name@bank)।")}</span>}</label>
           <label className={lab}>{T("Paper", "Paper")}{tip("58 mm or 80 mm = a thermal roll printer. A5 / A4 = a normal printer.", "58 mm या 80 mm = थर्मल roll printer। A5 / A4 = सामान्य printer।")}
             <select className={inp} value={s.paper} onChange={(e) => set({ paper: e.target.value as MsSetup["paper"] })}><option value="58">58 mm thermal</option><option value="80">80 mm thermal</option><option value="a5">A5</option><option value="a4">A4</option></select></label>
+          <div className="sm:col-span-2">
+            <p className={lab}>{T("Bill design", "बिल का design")}{tip("Pick the look of your bill. All four carry the same details (with GST on: GSTIN, HSN, taxable value, CGST / SGST, total in words, signature). It shows on A5 / A4 paper and on the customer's bill link; a thermal roll always prints the simple slip.", "अपने बिल का रूप चुनें। चारों में जानकारी वही रहती है (GST चालू हो तो: GSTIN, HSN, taxable value, CGST / SGST, शब्दों में रक़म, signature)। ये A5 / A4 paper पर और ग्राहक के बिल लिंक पर दिखता है; थर्मल roll पर हमेशा सादी पर्ची छपती है।")}</p>
+            <div className="mt-1 grid grid-cols-2 gap-2">
+              {BILL_STYLES.map((b) => (
+                <button key={b.key} type="button" onClick={() => set({ billStyle: b.key })} aria-pressed={s.billStyle === b.key}
+                  className={`rounded-xl border p-2.5 text-left ${s.billStyle === b.key ? "border-brand bg-brand-soft" : "border-border bg-surface"}`}>
+                  <span className="block text-sm font-bold">{s.billStyle === b.key ? "✓ " : ""}{hi ? b.hi : b.en}</span>
+                  <span className="mt-0.5 block text-[11px] font-normal text-muted">{hi ? b.noteHi : b.noteEn}</span>
+                </button>
+              ))}
+            </div>
+            <p className="mt-1 text-[11px] text-muted">{T("Save, then open any bill to see it.", "Save करें, फिर कोई भी बिल खोलकर देखें।")}</p>
+          </div>
           <label className={`${lab} sm:col-span-2`}>{T("Terms (bottom of the bill)", "शर्तें (बिल के नीचे)")}{tip("Your rules in one or two lines — returns, warranty. Printed at the bottom of every bill.", "आपके नियम एक-दो line में — वापसी, वारंटी। हर बिल के नीचे छपते हैं।")}<textarea className={inp} rows={2} value={s.terms} onChange={(e) => set({ terms: e.target.value })} /></label>
         </div>
       </section>
+
+      <OnlinePayCard hi={hi} asParam={ws.as || ""} />
 
       <section className={card}>
         <h2 className="text-sm font-bold">GST</h2>

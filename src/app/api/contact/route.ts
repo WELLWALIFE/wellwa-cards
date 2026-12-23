@@ -3,6 +3,7 @@
 import { clientKey, rateLimited, sameOrigin } from "@/lib/api-security";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { saveSiteLead } from "@/lib/site-leads";
+import { mergeIntoLead } from "@/lib/lead-in";
 
 const clean = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
 
@@ -24,6 +25,8 @@ export async function POST(request: Request) {
   // Always kept for Admin → Leads, whether or not a company card is set to receive it too.
   const kept = await saveSiteLead({ source: "website-contact", name, phone, email, message, card: card ? username : "" });
   if (!admin || !card) return Response.json({ ok: true, saved: kept });
+  // The same number writing again goes into its old lead (one row per mobile number, owner 23 Dec 2026).
+  if (phone && (await mergeIntoLead(card.owner_id, phone, message))) return Response.json({ ok: true, saved: true });
   const { error } = await admin.from("leads").insert({ card_id: card.id, owner_id: card.owner_id, name, phone, email, message, source: "form", src: "website-contact" });
   return Response.json({ ok: true, saved: !error });
 }

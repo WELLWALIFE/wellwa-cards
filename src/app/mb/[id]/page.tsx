@@ -9,13 +9,16 @@ import { Receipt } from "@/components/mobile/receipt";
 import { PrintButton } from "@/components/jewellery/print-button";
 import { UpiQr } from "@/components/mobile/upi-qr";
 import { validUpi } from "@/lib/mobile";
+import { inr } from "@/lib/jewellery";
+import { merchantPayState } from "@/lib/merchant-pay";
+import { PayOnline } from "@/components/mobile/pay-online";
 
 export const metadata: Metadata = { title: "Bill", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
-export default async function CustomerBill({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string }> }) {
+export default async function CustomerBill({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string; paid?: string }> }) {
   const { id } = await params;
-  const { t } = await searchParams;
+  const { t, paid } = await searchParams;
   if (!/^[0-9a-f-]{36}$/i.test(id) || !t || !/^[0-9a-f]{16,40}$/i.test(t)) notFound();
   const r = await restAsService<BillRow[]>(`ms_bills?id=eq.${id}&token=eq.${t}&select=${BILL_COLS}&limit=1`);
   const row = Array.isArray(r.data) ? r.data[0] : null;
@@ -23,10 +26,18 @@ export default async function CustomerBill({ params, searchParams }: { params: P
   const bill = publicBill(row);
   const setup = await msSetup(row.owner_id);
   const shop = await shopOf(row.owner_id, setup);
+  const due = bill.kind === "sale" && bill.status === "open" && bill.balance_paise >= 100;
+  // The shop's own Razorpay (Settings → Online payment): only then is there a "Pay online" button.
+  const online = due && (await merchantPayState(row.owner_id).catch(() => null))?.connected === true;
   // The customer's copy reads best as a sheet, whatever roll the shop prints on.
   return (
     <main className="min-h-screen bg-neutral-100 py-6 print:bg-white print:py-0">
       <div className="mx-auto mb-3 flex max-w-[600px] justify-end px-4 print:hidden"><PrintButton /></div>
+      {paid === "1" && <p className="mx-auto mb-3 max-w-[600px] rounded-xl bg-green-50 px-4 py-3 text-center text-sm font-bold text-green-800 print:hidden">✅ Payment received. Thank you!</p>}
+      {paid === "0" && <p className="mx-auto mb-3 max-w-[600px] rounded-xl bg-amber-50 px-4 py-3 text-center text-sm font-semibold text-amber-900 print:hidden">The payment is not confirmed yet. If money left your account, the shop will update the bill shortly — please do not pay again.</p>}
+      {online && paid !== "1" && (
+        <div className="mx-auto mb-3 max-w-[600px] rounded-xl bg-white px-4 py-4 text-center shadow print:hidden"><PayOnline id={bill.id} t={t} amount={inr(bill.balance_paise)} /></div>
+      )}
       {bill.kind === "sale" && bill.status === "open" && bill.balance_paise > 0 && validUpi(setup.upi) && (
         <div className="mx-auto mb-3 max-w-[600px] rounded-xl bg-white px-4 py-4 text-center shadow print:hidden"><p className="mb-2 text-sm font-semibold">Pay the balance by UPI</p><UpiQr upi={setup.upi} name={setup.shopName || shop} paise={bill.balance_paise} note={bill.code} size={170} button /></div>
       )}
