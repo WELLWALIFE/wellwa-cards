@@ -114,6 +114,12 @@ fixes it; the 500 serves nothing and nothing links to it).
   - The "Related:" chips are not drawn on any part of the first screen's list (PART_FLOW): each has "Next" at its end. Whole-website parts (Offer, Colours, Settings rows, All pages & text, Banner photos) keep them.
   - Looked at, left as is: Gallery, Reviews, Contact steps, Offer, Colours & fonts, Google search, Name & category, Own domain, Website on/off, Show or hide pages. Not changed: design names in the pickers ("Card grid", "One neat row") and section kinds ("Key points · 4") are English only; the screens inside frames keep their own words.
   - Tested in the test copy with fake data, Hindi, computer width only. Not tested: English screen by eye, phone width, signed in, Save.
+- "All pages & text" screen made plain, 23 Dec 2026 (owner: "saare pages aur text wali screen saaf karo"). NOT deployed. `card-editor.tsx` (PageSections, the pages box) + `block-editor.tsx` (a section's bar):
+  - The box on top: "Your website's pages" + three numbered steps (tap a page, tap a section, change and Save); the page chips keep the jump and the drag, under a line saying what they are.
+  - A page's row when closed is ONE row: number, whole name, "5 sections · tap to change its words and photos". Before: number pill, a name box, two arrows, bin and "Open · 5" on one row cut the name to "Produ". The name box and "Move page up / Move page down / Remove page" (words on the buttons) are inside the open page. Nothing removed.
+  - Inside a page: "Sections of this page, top to bottom"; a section's bar has its heading on the whole width (two lines when closed) with its kind under it, not beside it.
+  - The card editor (Card tab) uses the same two files, so it gets the same rows.
+  - Tested in the test copy on a sample card at phone width (400 and 480), English: open/close, move a page (the open page stays open), a section opens, `?page=` alone still hides the page row. Not tested: Hindi by eye, inside the website editor's frame, signed in, Save, drag.
 - The ten-name list is built: (a) to (e) are all done above. Left: the owner has not yet confirmed the new screens signed in, with Save.
 
 ## 21 Dec 2026 — ONE gallery for every website and the card (albums = programs, search, state, YouTube) — DEPLOYED and pushed

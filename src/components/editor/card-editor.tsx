@@ -893,11 +893,16 @@ export function CardEditor({ id }: { id: string }) {
               </div>}
               <div id="ed-pages" className={`scroll-mt-28 rounded-2xl border border-border bg-surface p-3 shadow-card ${solo ? "hidden" : ""}`}>
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-sm font-semibold">{onlyPages ? L("Pages", "Pages") : L("Pages on your card", "Card के pages")} <span className="font-normal text-muted">({card.pages.length})</span></h2>
+                  <h2 className="text-sm font-semibold">{onlyPages ? L("Your website's pages", "आपकी website के pages") : L("Pages on your card", "Card के pages")} <span className="font-normal text-muted">({card.pages.length})</span></h2>
                   <button className="ed-add !w-auto" onClick={addPage}><Plus className="h-3.5 w-3.5" /> {L("Add page", "Page जोड़ें")}</button>
                 </div>
-                <p className="mt-1 text-xs text-muted">{L("Tap a page name to open it. Drag a name to change the order of the pages.", "Page के नाम पर tap करके उसे खोलें। नाम को खींचकर pages का क्रम बदलें।")}</p>
-                <div className="mt-2 flex flex-wrap gap-1.5">
+                {/* How this screen works, in three short steps (owner, 23 Dec 2026: "saare pages aur text wali screen saaf karo"). */}
+                <ol className="mt-2 space-y-1 text-[12.5px] leading-snug text-ink">
+                  {[L("Tap a page below to open it.", "नीचे किसी page को दबाकर खोलें।"), L("Tap the section you want to change.", "जो हिस्सा बदलना है उसे दबाएँ।"), L("Change its words or photo, then press Save.", "उसके शब्द या photo बदलें, फिर Save दबाएँ।")].map((t, n) => (
+                    <li key={n} className="flex items-start gap-2"><span className="mt-px grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full bg-brand-soft text-[11px] font-bold text-brand-ink">{n + 1}</span><span>{t}</span></li>))}
+                </ol>
+                <p className="mt-3 text-[11.5px] text-muted">{L("Go straight to a page (on a computer, drag a name to change the order):", "सीधे किसी page पर जाएँ (computer पर नाम खींचकर क्रम बदलें):")}</p>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {/* A page name can be dragged to a new place (owner, 19 Nov 2026: "drag and drop … pages aage peechhe"); on a phone the arrows on each page do the same. */}
                   {card.pages.map((p) => (
                     <button key={p.id} type="button" draggable onClick={() => { setActivePage(p.id); flash(`ed-page-${p.id}`); showInWindow(p.id); }}
@@ -1152,6 +1157,7 @@ function indianMobile(v: string): string {
 }
 
 /** One page of the card in the editor: its name (tap to rename), arrows, bin — and every section on it, open for editing. */
+const PAGE_BTN = "inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[12px] font-semibold text-ink hover:bg-surface2 disabled:opacity-40";
 function PageSections({ page, index, total, L, onRename, onMove, onRemove, onBlocks, onFocus, open, onToggle, openBlock, onOpenBlock, solo }: {
   openBlock: string; onOpenBlock: (id: string) => void;
   /** The one page shown by itself (?page=): always open, and without the row that names, moves and removes the page. */ solo?: boolean;
@@ -1191,19 +1197,29 @@ function PageSections({ page, index, total, L, onRename, onMove, onRemove, onBlo
   };
   return (
     <section id={`ed-page-${page.id}`} className={`scroll-mt-28 rounded-2xl border bg-surface p-3 shadow-card space-y-3 ${open || solo ? "border-brand/30" : "border-border [&>*:not(:first-child)]:hidden"}`} onFocusCapture={onFocus}>
-      <div className={`flex items-center gap-2 rounded-xl bg-brand-soft/50 p-2 ${solo ? "hidden" : ""}`}>
-        <button type="button" onClick={onToggle} aria-expanded={open} title={open ? L("Close this page", "यह page बंद करें") : L("Open this page to change its text and photos", "इस page के शब्द और photo बदलने के लिए खोलें")}
-          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-brand px-2 py-0.5 text-[11px] font-bold text-white">
-          <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "" : "-rotate-90"}`} />{L("Page", "Page")} {index + 1}</button>
-        <input className="ed-input !bg-transparent !px-2 flex-1 !border-dashed font-semibold focus:!border-solid" value={page.label} title={L("Tap to rename this page", "नाम बदलने के लिए tap करें")} placeholder={L("Page name", "Page का नाम")}
-          onChange={(e) => onRename(e.target.value)} />
-        <button className="ed-icon" onClick={() => onMove(-1)} disabled={index === 0} aria-label="Move page up"><ChevronUp className="h-4 w-4" /></button>
-        <button className="ed-icon" onClick={() => onMove(1)} disabled={index === total - 1} aria-label="Move page down"><ChevronDown className="h-4 w-4" /></button>
-        <button className={`ed-icon hover:text-danger ${open ? "" : "hidden"}`} onClick={() => { if (total > 1 && confirm(L(`Remove the page "${page.label}" and everything on it?`, `"${page.label}" page और उसका सारा सामान हटा दें?`))) onRemove(); }} disabled={total <= 1} aria-label="Remove page"><Trash2 className="h-4 w-4" /></button>
-        {!open && <button type="button" onClick={onToggle} className="shrink-0 rounded-full border border-brand/40 bg-surface px-2.5 py-1 text-[11px] font-semibold text-brand-ink">{L("Open", "खोलें")} · {page.blocks.length}</button>}
+      {/* Closed: one plain row (its number, whole name, how many sections). The name box and the move / remove buttons are inside the open
+          page, with words on them: five small things on one row cut the name to "Produ" (owner, 23 Dec 2026). */}
+      <div className={solo ? "hidden" : ""}>
+        <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-3 rounded-xl bg-brand-soft/50 p-2.5 text-left">
+          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand text-[12px] font-bold text-white">{index + 1}</span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-bold text-ink">{page.label || L("Page", "Page")}</span>
+            <span className="block text-[11.5px] text-muted">{open ? L("Tap here to close this page", "यह page बंद करने के लिए यहाँ दबाएँ") : L(`${page.blocks.length} ${page.blocks.length === 1 ? "section" : "sections"} · tap to change its words and photos`, `${page.blocks.length} हिस्से · शब्द और photo बदलने के लिए दबाएँ`)}</span>
+          </span>
+          <ChevronDown className={`h-5 w-5 shrink-0 text-brand-ink transition-transform ${open ? "rotate-180" : ""}`} />
+        </button>
+        {open && <div className="mt-2 space-y-2 rounded-xl border border-border p-2.5">
+          <label className="block text-[11.5px] font-semibold text-muted">{L("Name of this page (shows in the menu)", "इस page का नाम (menu में दिखता है)")}
+            <input className="ed-input mt-1 font-semibold" value={page.label} placeholder={L("Page name", "Page का नाम")} onChange={(e) => onRename(e.target.value)} /></label>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={PAGE_BTN} onClick={() => onMove(-1)} disabled={index === 0}><ChevronUp className="h-4 w-4" /> {L("Move page up", "Page ऊपर करें")}</button>
+            <button type="button" className={PAGE_BTN} onClick={() => onMove(1)} disabled={index === total - 1}><ChevronDown className="h-4 w-4" /> {L("Move page down", "Page नीचे करें")}</button>
+            <button type="button" className={`${PAGE_BTN} hover:text-danger`} onClick={() => { if (total > 1 && confirm(L(`Remove the page "${page.label}" and everything on it?`, `"${page.label}" page और उसका सारा सामान हटा दें?`))) onRemove(); }} disabled={total <= 1}><Trash2 className="h-4 w-4" /> {L("Remove page", "Page हटाएँ")}</button>
+          </div>
+        </div>}
       </div>
       <div className="flex items-center justify-between gap-2">
-        <p className="text-xs text-muted">{L("Tap a section to open it. Drag it, or use the arrows, to move it; the bin removes it.", "हिस्से पर tap करके खोलें। खींचकर या तीर से ऊपर-नीचे करें; bin से हटाएँ।")}</p>
+        <p className="text-xs text-muted"><span className="block text-[13px] font-bold text-ink">{L("Sections of this page, top to bottom", "इस page के हिस्से, ऊपर से नीचे")}</span>{L("Tap a section to open it. The arrows move it; the bin removes it.", "हिस्से को दबाकर खोलें। तीर से ऊपर-नीचे करें; bin से हटाएँ।")}</p>
         <div ref={addBtn} className="relative shrink-0 scroll-mt-52">
           <button className="ed-add !w-auto" onClick={() => setAdding((v) => !v)}><Plus className="h-3.5 w-3.5" /> {L("Add section", "हिस्सा जोड़ें")}</button>
           {adding && (

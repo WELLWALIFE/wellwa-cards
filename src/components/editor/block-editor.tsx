@@ -105,8 +105,11 @@ export function BlockEditor({
         {/* The bar says what the website says: the section's own heading first, its kind beside it (owner, 19 Nov 2026: "samajh se pare"). */}
         <button type="button" onClick={onToggle} disabled={!onToggle} aria-expanded={!shut} className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
           {onToggle && <ChevronDown className={`h-4 w-4 shrink-0 text-brand transition-transform ${shut ? "-rotate-90" : ""}`} />}
-          <span className="min-w-0 truncate text-sm font-semibold text-ink">{heading || kindLabel[block.kind]}</span>
-          {heading && <span className="shrink-0 rounded-full bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-muted">{kindLabel[block.kind]}</span>}
+          {/* Two lines: the heading has the whole width, its kind sits under it (side by side the heading was cut to "Wellwa sm…"). */}
+          <span className="min-w-0 flex-1">
+            <span className={`block text-sm font-semibold leading-snug text-ink ${shut ? "line-clamp-2" : "truncate"}`}>{heading || kindLabel[block.kind]}</span>
+            {heading && <span className="block text-[11px] text-muted">{kindLabel[block.kind]}</span>}
+          </span>
         </button>
         <button onClick={onMoveUp} disabled={!canUp} className="ed-icon" aria-label="Move up"><ChevronUp className="h-4 w-4" /></button>
         <button onClick={onMoveDown} disabled={!canDown} className="ed-icon" aria-label="Move down"><ChevronDown className="h-4 w-4" /></button>
