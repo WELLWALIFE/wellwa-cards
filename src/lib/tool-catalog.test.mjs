@@ -1,0 +1,21 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createJiti } from "jiti";
+const jiti = createJiti(import.meta.url, { alias: { "@": new URL("../", import.meta.url).pathname } });
+const C = await jiti.import("./tool-catalog.ts");
+const { BIZ_APPS } = await jiti.import("./biz.ts");
+
+test("the list of all tools: every tool once, with a name and a line in both languages, and the count is the list's own length", () => {
+  const hrefs = C.ALL_TOOLS.map((x) => x.href);
+  assert.equal(new Set(hrefs).size, hrefs.length);
+  for (const x of C.ALL_TOOLS) { assert.match(x.href, /^\/poster(\/|$)/); for (const k of ["emoji", "en", "hi", "noteEn", "noteHi"]) assert.ok(x[k].trim(), `${x.href} ${k}`); assert.ok(x.noteEn.length <= 80, x.noteEn); }
+  assert.equal(C.TOOL_COUNT, C.ALL_TOOLS.length); assert.ok(C.TOOL_COUNT >= 50);
+  for (const a of BIZ_APPS.filter((b) => !b.hidden)) assert.ok(hrefs.includes(`/poster/biz/${a.kind}`), a.kind);   // a new small tool is counted by itself
+  assert.ok(C.TOOL_GROUPS.every((g) => g.tools.length > 0));
+});
+test("search finds a tool by a word of its name or its line, in English or Hindi", () => {
+  assert.ok(C.findTools("khaata").some((g) => g.tools.some((x) => x.href === "/poster/mobile/ledger")));
+  assert.ok(C.findTools("उधार").some((g) => g.tools.some((x) => x.href === "/poster/mobile/bills")));
+  assert.equal(C.findTools("zzzz").length, 0);
+  assert.equal(C.findTools("  ").length, C.TOOL_GROUPS.length);
+});

@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { LayoutGrid, ReceiptText, CalendarDays, Clapperboard, Copy, CreditCard, ExternalLink, Eye, Flame, Globe, ImagePlus, Link2, MessageCircle, PhoneCall, Share2, Sparkles, UserPlus, Users, Check, ChevronRight, BellRing, Scissors, Zap, BrainCircuit } from "lucide-react";
+import { TOOL_COUNT } from "@/lib/tool-catalog";
 import { api } from "@/lib/poster-client";
 import { useOrdersOn } from "@/components/poster/advanced-features";
 import { fetchCardDomain, fetchMyCards } from "@/lib/cloud";
@@ -242,7 +243,10 @@ export function QuickGrid({ hi }: { hi: boolean }) {
   ];
   return (
     <section className="rounded-3xl border border-border bg-surface p-3 shadow-card">
-      <h2 className="px-1 pb-2.5 text-sm font-bold text-muted">{T("Everything in your app", "आपके app में सब कुछ")}</h2>
+      <div className="flex items-center justify-between gap-2 px-1 pb-2.5">
+        <h2 className="text-sm font-bold text-muted">{T("Everything in your app", "आपके app में सब कुछ")}</h2>
+        <Link href="/poster/tools" className="shrink-0 rounded-full bg-brand-soft px-2.5 py-1 text-[11px] font-bold text-brand-ink">{T(`See all ${TOOL_COUNT} tools →`, `सारे ${TOOL_COUNT} tools देखें →`)}</Link>
+      </div>
       <div className="grid grid-cols-4 gap-x-1.5 gap-y-3">
         {items.map((x) => (
           <Link key={x.href} href={x.href} className="flex flex-col items-center gap-1.5 text-center transition active:scale-[.96]">

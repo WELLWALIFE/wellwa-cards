@@ -5,7 +5,8 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { LayoutGrid, ReceiptText, Home, PlusCircle, Users, Handshake, UserCircle, Globe, CreditCard, Settings, Package, CalendarDays, Share2, LogOut, Languages, Link2, ChevronsUpDown, HelpCircle, Store, Scissors, BarChart3, Megaphone, Zap, BrainCircuit, Images } from "lucide-react";
+import { Boxes, LayoutGrid, ReceiptText, Home, PlusCircle, Users, Handshake, UserCircle, Globe, CreditCard, Settings, Package, CalendarDays, Share2, LogOut, Languages, Link2, ChevronsUpDown, HelpCircle, Store, Scissors, BarChart3, Megaphone, Zap, BrainCircuit, Images } from "lucide-react";
+import { TOOL_COUNT } from "@/lib/tool-catalog";
 import { useAccountKind, showsPartnerUi } from "@/lib/use-account-kind";
 import { useT, LangToggle } from "@/lib/poster-i18n";
 import { usePlan } from "@/lib/plan";
@@ -79,12 +80,14 @@ export function PosterNav() {
   // The screens opened most, one click away on a computer.
   const quick: Tab[] = [
     ...(ordersOn ? [{ href: "/poster/orders", label: hi ? "Orders · सिलाई" : "Orders · Silai", icon: Scissors }] : []),
+    // Everything the app does, with the count (lib/tool-catalog.ts; owner, 23 Dec 2026)
+    { href: "/poster/tools", label: hi ? `सारे tools · ${TOOL_COUNT}` : `All tools · ${TOOL_COUNT}`, icon: LayoutGrid },
     { href: "/poster/site", label: hi ? "Card & Website" : "Card & Website", icon: Globe },
     { href: "/poster/numbers", label: hi ? "मेरे नंबर" : "My numbers", icon: BarChart3 },
     { href: "/poster/products", label: hi ? "Products" : "Products", icon: Package },
     // On a computer Home's grid is far down the page, so the two tool doors are here too (owner, 23 Dec 2026: "tool nahi dikh rahe").
     { href: "/poster/mobile", label: hi ? "बिल और हिसाब" : "Bills & accounts", icon: ReceiptText },
-    { href: "/poster/biz", label: hi ? "और tools" : "More tools", icon: LayoutGrid },
+    { href: "/poster/biz", label: hi ? "और tools" : "More tools", icon: Boxes },
     { href: "/poster/calendar", label: hi ? "Posters" : "Posters", icon: CalendarDays },
     { href: "/poster/library", label: hi ? "मेरा सारा काम" : "All my work", icon: Images },
     { href: "/poster/social", label: hi ? "Social और Google" : "Social & Google", icon: Megaphone },
