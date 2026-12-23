@@ -24,6 +24,14 @@ export function CustomersList({ onCallThese }: { onCallThese: (leads: LeadPro[])
     if (!r.ok) { setSegErr(r.data.error || L.failed); return false; }
     setSegs(r.data.prefs?.segments ?? next); return true;
   }
+  // The pipeline: a customer moved to another stage. "Converted" sends the thank-you with the review link (as it does from
+  // the customer's own screen), so that one asks first.
+  async function moveStage(id: string, to: string) {
+    if (to === "converted" && !window.confirm(L.hi ? "ग्राहक को धन्यवाद और review का लिंक WhatsApp पर जाएगा। आगे बढ़ें?" : "The customer will get a thank-you with your review link on WhatsApp. Go on?")) return;
+    const r = await api<{ lead?: LeadPro; error?: string }>("/api/crm/lead", { method: "PATCH", json: { id, status: to, ...(as ? { as } : {}) } }).catch(() => null);
+    if (r?.ok && r.data.lead) { const fresh = r.data.lead; setLeads((xs) => (xs ?? []).map((x) => (x.id === id ? { ...x, ...fresh } : x))); setErr(""); }
+    else setErr(r?.data?.error || L.failed);
+  }
   const [qy, setQy] = useState<Q>(EMPTY);
   // A tag in the address (/poster/crm?tag=order — "Website orders" in All tools) opens the list already filtered.
   useEffect(() => { const t = new URLSearchParams(window.location.search).get("tag") ?? ""; if (/^[a-z0-9:_-]{1,30}$/i.test(t)) setQy((q) => ({ ...q, tag: t })); }, []);
@@ -112,7 +120,7 @@ export function CustomersList({ onCallThese }: { onCallThese: (leads: LeadPro[])
       {err && <p className="text-xs text-danger">{err}</p>}
       {leads === null ? <div className="grid place-items-center py-16"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>
         : leads.length === 0 ? <div className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted">{active || qy.q ? L.nothing : L.noLeads}</div>
-        : view === "pipeline" ? <Pipeline leads={leads} onOpen={openCustomer} />
+        : view === "pipeline" ? <Pipeline leads={leads} onOpen={openCustomer} onMove={(id, to) => void moveStage(id, to)} />
         : (
           <>
             <div className="flex items-center justify-between text-[11px] text-muted"><span>{leads.length}{more ? "+" : ""}</span>{leads.some((l) => !CLOSED.includes(l.status)) && <button type="button" onClick={() => onCallThese(leads.filter((l) => !CLOSED.includes(l.status)))} className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 font-semibold text-brand-ink"><PhoneCall className="h-3 w-3" /> {L.callList}</button>}</div>

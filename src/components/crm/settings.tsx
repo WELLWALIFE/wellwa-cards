@@ -223,7 +223,7 @@ function PersonalNumbers() {
 }
 
 /** This month: sales against the target, per person, and the expected sales in the pipeline (owner, 23 Oct 2026). */
-type Targets = { month: string; target_paise: number; sold_paise: number; sales: number; byAgent: { id: string; sold_paise: number; sales: number }[]; pipeline: { paise: number; leads: number } };
+type Targets = { month: string; target_paise: number; sold_paise: number; sales: number; byAgent: { id: string; sold_paise: number; sales: number }[]; pipeline: { paise: number; leads: number; likely_paise?: number } };
 function TargetCard({ agentName }: { agentName: (id: string) => string }) {
   const { L, ctx, as } = useShell();
   const T = (en: string, hi: string) => (L.hi ? hi : en);
@@ -264,7 +264,7 @@ function TargetCard({ agentName }: { agentName: (id: string) => string }) {
         </div>
       )}
       {err && <p className="text-xs text-danger">{err}</p>}
-      <p className="rounded-xl bg-brand-soft/40 px-3 py-2 text-xs text-ink">{T("Expected (interested + follow-up):", "उम्मीद (रुचि + follow-up वाले):")} <b>{rs(t.pipeline.paise)}</b> · {t.pipeline.leads} {T("customers", "ग्राहक")}{t.pipeline.paise === 0 && t.pipeline.leads > 0 ? ` — ${T("add a deal value on their Details to see it", "Details में deal की कीमत डालें तो दिखेगा")}` : ""}</p>
+      <p className="rounded-xl bg-brand-soft/40 px-3 py-2 text-xs text-ink">{T("Expected (interested + follow-up):", "उम्मीद (रुचि + follow-up वाले):")} <b>{rs(t.pipeline.paise)}</b> · {t.pipeline.leads} {T("customers", "ग्राहक")}{(t.pipeline.likely_paise ?? 0) > 0 ? <> · {T("likely to come, by stage:", "stage के हिसाब से आने की उम्मीद:")} <b>{rs(t.pipeline.likely_paise ?? 0)}</b></> : null}{t.pipeline.paise === 0 && t.pipeline.leads > 0 ? ` — ${T("add a deal value on their Details to see it", "Details में deal की कीमत डालें तो दिखेगा")}` : ""}</p>
       {t.byAgent.length > 1 && (
         <ul className="space-y-1 text-xs">{t.byAgent.map((a) => <li key={a.id} className="flex justify-between"><span className="text-ink">{agentName(a.id)}</span><span className="font-semibold text-ink">{rs(a.sold_paise)} · {a.sales}</span></li>)}</ul>
       )}

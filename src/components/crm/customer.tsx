@@ -9,7 +9,7 @@ import { usePlan } from "@/lib/plan";
 import { useShopModules } from "@/components/poster/advanced-features";
 import { api } from "@/lib/poster-client";
 import { Thread, STAGES } from "@/components/crm/crm";
-import { useShell, waLink, inputCls, Chip, Avatar, StagePill, BottomSheet, fmtWhen, ago, rupees, isPast, CLOSED, type LeadPro, type Task, type Call, waClick, openWhatsAppChat, Stars, starsOf, shownTags, STAR_TAG, TEMP_TAG, LastCallBox, TempPill, tempOf, nextTemp } from "@/components/crm/shared";
+import { LOST_REASONS, useShell, waLink, inputCls, Chip, Avatar, StagePill, BottomSheet, fmtWhen, ago, rupees, isPast, CLOSED, type LeadPro, type Task, type Call, waClick, openWhatsAppChat, Stars, starsOf, shownTags, STAR_TAG, TEMP_TAG, LastCallBox, TempPill, tempOf, nextTemp } from "@/components/crm/shared";
 import { STAGE_LABEL, OUTCOME_LABEL, sourceLabel } from "@/components/crm/i18n";
 import { TaskSheet, TaskRow } from "@/components/crm/tasks";
 import { SalesTab, SaleSheet } from "@/components/crm/sales";
@@ -293,7 +293,11 @@ function Details({ lead, onSave }: { lead: LeadPro; onSave: (p: Record<string, u
           <input value={tag} onChange={(e) => setTag(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addTag(); } }} onBlur={addTag} placeholder={L.addTag} className="min-w-24 flex-1 rounded-full border border-dashed border-border bg-transparent px-2 py-0.5 text-xs outline-none" />
         </div>
       </div>
-      {lead.status === "lost" && row("lost_reason", L.lostReason)}
+      {lead.status === "lost" && <div>
+        <div className="mb-1 text-xs text-muted">{L.lostReason}</div>
+        <div className="mb-1.5 flex flex-wrap gap-1.5">{LOST_REASONS.map((r) => <button key={r[0]} type="button" onClick={() => setF({ ...f, lost_reason: r[0] })} className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${f.lost_reason === r[0] ? "border-brand bg-brand text-white" : "border-border bg-surface text-ink"}`}>{L.hi ? r[1] : r[0]}</button>)}</div>
+        <input value={f.lost_reason} onChange={(e) => setF({ ...f, lost_reason: e.target.value })} placeholder={L.hi ? "या अपना कारण लिखें" : "or write your own reason"} className={inputCls} />
+      </div>}
       <label className="block text-xs text-muted">{L.notes}<textarea value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} rows={3} placeholder={L.notesPh} className={inputCls} /></label>
       <label className="flex items-center gap-2 text-xs text-muted"><input type="checkbox" checked={f.opted_out} onChange={(e) => setF({ ...f, opted_out: e.target.checked })} /> {L.optOut}</label>
       <p className="text-[11px] text-faint">{L.source}: {sourceLabel(lead.source, L.hi)} · {L.scoreHint} {lead.score}/100 · {ago(lead.created_at, L.hi)}{lead.calls_count ? ` · ${lead.calls_count} ${L.callsReport.toLowerCase()}` : ""}{lead.next_follow_up && isPast(lead.next_follow_up) ? ` · ⏰ ${L.overdueTag}` : ""}{lead.value_paise ? ` · ${rupees(lead.value_paise)}` : ""}</p>

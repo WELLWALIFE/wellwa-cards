@@ -38,6 +38,9 @@ export const initial = (name: string, phone: string) => (name || "").trim().char
 export const hue = (s: string) => { let h = 0; for (const c of s || "x") h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
 export const isToday = (iso: string | null) => !!iso && new Date(iso).toLocaleDateString("en-CA", { timeZone: IST }) === new Date().toLocaleDateString("en-CA", { timeZone: IST });
 export const isPast = (iso: string | null) => !!iso && new Date(iso).getTime() < Date.now();
+/** Why a customer was lost (owner, 24 Dec 2026 — the comparison with Odoo CRM: the reason was free text, so "price", "Price high"
+ *  and "mehnga" were three lines in the report). The English text is what is saved, so the report counts them together. */
+export const LOST_REASONS: [string, string][] = [["Price too high", "दाम ज़्यादा लगा"], ["Bought elsewhere", "कहीं और से ले लिया"], ["No reply", "जवाब नहीं दिया"], ["Not needed now", "अभी ज़रूरत नहीं"], ["Too far / no delivery", "दूर है / delivery नहीं"], ["Was only asking", "सिर्फ़ पूछ रहे थे"]];
 export function fmtTime(iso: string, hi: boolean) { return new Date(iso).toLocaleTimeString(hi ? "hi-IN" : "en-IN", { timeZone: IST, hour: "numeric", minute: "2-digit" }); }
 /** "19 Nov" - and "19 Nov 2027" when it is not this year (a yearly renewal reminder read as if it were tomorrow, 18 Nov 2026). */
 export function fmtDay(iso: string, hi: boolean) {

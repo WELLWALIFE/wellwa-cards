@@ -267,25 +267,31 @@ function Row({ l, onClick }: { l: Lead; onClick: () => void }) {
   );
 }
 
-export function Pipeline({ leads, onOpen }: { leads: Lead[]; onOpen: (id: string) => void }) {
+export function Pipeline({ leads, onOpen, onMove }: { leads: Lead[]; onOpen: (id: string) => void; /** given → a card can be moved: dragged to another column (desktop) or with its "Move to" list (phone) */ onMove?: (id: string, to: string) => void }) {
+  const [over, setOver] = useState("");
   return (
     <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-2 [scrollbar-width:thin]">
       {STAGES.map((s) => {
         const xs = leads.filter((l) => stage(l.status).key === s.key);
         const val = xs.reduce((n, l) => n + (l.value_paise || 0), 0);
         return (
-          <div key={s.key} className="w-[68vw] max-w-[260px] shrink-0 rounded-2xl border border-border bg-surface2/40 p-2">
+          <div key={s.key} onDragOver={onMove ? (e) => { e.preventDefault(); if (over !== s.key) setOver(s.key); } : undefined} onDragLeave={onMove ? () => setOver("") : undefined}
+            onDrop={onMove ? (e) => { e.preventDefault(); setOver(""); const id = e.dataTransfer.getData("text/lead"); const from = leads.find((l) => l.id === id); if (from && stage(from.status).key !== s.key) onMove(id, s.key); } : undefined}
+            className={`w-[68vw] max-w-[260px] shrink-0 rounded-2xl border p-2 ${over === s.key ? "border-brand bg-brand-soft" : "border-border bg-surface2/40"}`}>
             <div className="flex items-center justify-between px-1 pb-2 text-xs">
               <span className={`rounded-full px-2 py-0.5 font-semibold ${s.cls}`}>{s.label} · {xs.length}</span>
               {val > 0 && <span className="text-faint">{rupees(val)}</span>}
             </div>
             <div className="space-y-1.5">
               {xs.map((l) => (
-                <button key={l.id} type="button" onClick={() => onOpen(l.id)} className="w-full rounded-xl border border-border bg-surface p-2 text-left">
+                <div key={l.id} draggable={!!onMove} onDragStart={onMove ? (e) => { e.dataTransfer.setData("text/lead", l.id); e.dataTransfer.effectAllowed = "move"; } : undefined} className="rounded-xl border border-border bg-surface">
+                <button type="button" onClick={() => onOpen(l.id)} className="w-full p-2 text-left">
                   <div className="flex items-center gap-1.5 text-sm font-semibold text-ink"><span className="truncate">{l.name || l.phone}</span>{l.score >= 70 && <span className="text-[10px]">🔥</span>}{l.unread > 0 && <span className="ml-auto h-2 w-2 rounded-full bg-brand" />}</div>
                   <p className="truncate text-[11px] text-muted">{l.ai_next || l.ai_intent || l.message}</p>
                   {l.next_follow_up && <p className={`mt-0.5 text-[10px] ${isOverdue(l.next_follow_up) ? "text-danger" : "text-faint"}`}>⏰ {when(l.next_follow_up)}</p>}
                 </button>
+                {onMove && <select aria-label="Move to" value="" onChange={(e) => { if (e.target.value) onMove(l.id, e.target.value); }} className="w-full rounded-b-xl border-t border-border bg-surface2/40 px-2 py-1 text-[11px] font-semibold text-muted"><option value="">Move to… / यहाँ ले जाएँ…</option>{STAGES.filter((x) => x.key !== s.key).map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</select>}
+                </div>
               ))}
               {xs.length === 0 && <p className="px-1 py-3 text-center text-[11px] text-faint">Empty</p>}
             </div>
@@ -605,7 +611,7 @@ export function Profile({ lead, events, error, onClose, onSave }: { lead: Lead; 
           <div className="mb-1 text-xs text-muted">Stage</div>
           <div className="flex flex-wrap gap-1.5">{STAGES.map((s) => <button key={s.key} type="button" onClick={() => setF({ ...f, status: s.key })} className={`rounded-full px-2.5 py-1 text-xs font-semibold ${f.status === s.key ? s.cls + " ring-1 ring-current" : "bg-surface2 text-faint"}`}>{s.label}</button>)}</div>
         </div>
-        {f.status === "lost" && <label className="block text-xs text-muted">Lost reason<input value={f.lost_reason} onChange={(e) => setF({ ...f, lost_reason: e.target.value })} placeholder="Price / no response / bought elsewhere" className={inputCls} /></label>}
+        {f.status === "lost" && <label className="block text-xs text-muted">Lost reason<datalist id="lost-reasons">{["Price too high", "Bought elsewhere", "No reply", "Not needed now", "Too far / no delivery", "Was only asking"].map((r) => <option key={r} value={r} />)}</datalist><input list="lost-reasons" value={f.lost_reason} onChange={(e) => setF({ ...f, lost_reason: e.target.value })} placeholder="Price / no response / bought elsewhere" className={inputCls} /></label>}
         <div>
           <div className="mb-1 flex items-center gap-1 text-xs text-muted"><Tag className="h-3 w-3" /> Tags</div>
           <div className="flex flex-wrap items-center gap-1.5">

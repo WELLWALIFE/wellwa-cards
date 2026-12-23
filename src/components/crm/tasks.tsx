@@ -1,6 +1,7 @@
 "use client";
 // Tasks (docs/crm-pro.md 3.8): the New-task sheet (kind, what, when — quick chips first), one task row with
 // Done / Snooze, and the Calendar section (tasks + bookings by day).
+import { countByDay, monthGrid } from "@/lib/crm-forecast";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, LoaderCircle, Phone, MessageCircle, Footprints, Handshake, CircleDot, Clock, Trash2, AlarmClock } from "lucide-react";
 import { api } from "@/lib/poster-client";
@@ -129,6 +130,15 @@ export function CalendarSection() {
   useEffect(() => { setTasks(null); load(day); }, [day, load, version]);
   // IST has no DST: whole days are 24 h. (setDate() works in the device's zone and slips a day across a DST change.)
   const shift = (n: number) => { const d = new Date(new Date(`${day}T12:00:00+05:30`).getTime() + n * 86400000); setDay(d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })); };
+  // The month at a glance: how many tasks fall on each day (asked again only when the month changes).
+  const month = day.slice(0, 7);
+  const [dots, setDots] = useState<Record<string, number>>({});
+  useEffect(() => {
+    let live = true; const grid = monthGrid(month).filter(Boolean) as string[]; if (!grid.length) return;
+    const from = new Date(`${grid[0]}T00:00:00+05:30`).toISOString(), to = new Date(new Date(`${grid[grid.length - 1]}T00:00:00+05:30`).getTime() + 86400000).toISOString();
+    void api<{ tasks: { due_at: string }[] }>(`/api/crm/tasks?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}${as ? `&as=${as}` : ""}`).then((r) => { if (live && r.ok) setDots(countByDay(r.data.tasks.map((t) => t.due_at))); }).catch(() => {});
+    return () => { live = false; };
+  }, [month, as, version]);
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2">
@@ -136,6 +146,12 @@ export function CalendarSection() {
         <input type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} className="rounded-lg border border-border bg-surface px-2 py-1 text-sm" />
         <button type="button" onClick={() => shift(1)} className="rounded-lg border border-border px-2 py-1 text-sm">›</button>
         <button type="button" onClick={() => setDay(new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }))} className="ml-auto rounded-lg border border-border px-2 py-1 text-xs text-muted">{L.today}</button>
+      </div>
+      <div className="grid grid-cols-7 gap-1 text-center text-[11px]">
+        {(L.hi ? ["सो", "मं", "बु", "गु", "शु", "श", "र"] : ["M", "T", "W", "T", "F", "S", "S"]).map((d, i) => <span key={i} className="font-semibold text-faint">{d}</span>)}
+        {monthGrid(month).map((d, i) => d
+          ? <button key={d} type="button" onClick={() => setDay(d)} className={`rounded-lg border py-1 ${d === day ? "border-brand bg-brand text-white" : "border-border bg-surface text-ink"}`}><span className="block font-semibold">{Number(d.slice(8))}</span><span className={`block text-[9px] leading-none ${d === day ? "text-white" : "text-brand-ink"}`}>{dots[d] ? `●${dots[d] > 1 ? dots[d] : ""}` : "\u00a0"}</span></button>
+          : <span key={`e${i}`} />)}
       </div>
       <section>
         <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">{L.tasks}</h3>

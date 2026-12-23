@@ -9,7 +9,7 @@ import { useShell, inputCls, Chip, BottomSheet, Avatar, StagePill, fmtDay, ago, 
 type Product = { id: string; name: string; price_paise: number; photo_url: string | null };
 type Item = { product_id?: string | null; name: string; qty: number; rate_paise: number; discount_pct?: number };
 type Sale = { id: string; lead_id: string; items: Item[]; amount_paise: number; paid_paise: number; status: string; method: string; sold_at: string; note: string };
-type Quote = { id: string; number: string; items: Item[]; subtotal_paise: number; discount_paise: number; gst_pct: number; total_paise: number; valid_till: string | null; pdf_url: string | null; status: string; sale_id: string | null; created_at: string };
+type Quote = { id: string; number: string; items: Item[]; subtotal_paise: number; discount_paise: number; gst_pct: number; total_paise: number; valid_till: string | null; pdf_url: string | null; status: string; sale_id: string | null; created_at: string; /** the customer's own page, where they can accept it */ link?: string };
 const rs = (p: number) => "₹" + (Math.round(p) / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 });
 const toPaise = (v: string) => Math.round((parseFloat(v.replace(/[^\d.]/g, "")) || 0) * 100);
 
@@ -120,7 +120,7 @@ export function QuoteSheet({ lead, onClose, onSaved }: { lead: Pick<LeadPro, "id
   async function send() {
     if (!made?.pdf_url || busy) return; setBusy("send"); setErr("");
     const first = (lead.name || "").split(/\s+/)[0] || "";
-    const r = await api<{ error?: string }>("/api/crm/send", { method: "POST", json: { lead_id: lead.id, as: as ?? undefined, fileUrl: made.pdf_url, fileName: `${made.number}.pdf`, text: hi ? `${first ? `${first} जी, ` : ""}आपका कोटेशन ${made.number} — कुल ${rs(made.total_paise)}। कोई सवाल हो तो बताइए 🙏` : `${first ? `${first}, ` : ""}your quotation ${made.number} — total ${rs(made.total_paise)}. Any questions, just reply 🙏` } });
+    const r = await api<{ error?: string }>("/api/crm/send", { method: "POST", json: { lead_id: lead.id, as: as ?? undefined, fileUrl: made.pdf_url, fileName: `${made.number}.pdf`, text: hi ? `${first ? `${first} जी, ` : ""}आपका कोटेशन ${made.number} — कुल ${rs(made.total_paise)}। कोई सवाल हो तो बताइए 🙏${made.link ? `\nदेखें और मंज़ूर करें: ${made.link}` : ""}` : `${first ? `${first}, ` : ""}your quotation ${made.number} — total ${rs(made.total_paise)}. Any questions, just reply 🙏${made.link ? `\nSee it and accept: ${made.link}` : ""}` } });
     if (!r.ok) { setBusy(""); setErr(r.data.error || L.failed); return; }
     await api("/api/crm/quotes", { method: "PATCH", json: { id: made.id, as: as ?? undefined, status: "sent" } });
     setBusy(""); onSaved(); onClose();
@@ -205,6 +205,7 @@ export function SalesTab({ lead, onChanged }: { lead: LeadPro; onChanged: () => 
               <div className="flex items-center gap-2"><b className="text-ink">📄 {q.number}</b><span>{rs(q.total_paise)}</span><span className="rounded-full bg-surface2 px-1.5 py-0.5 text-[10px] font-semibold text-muted">{q.status}</span><span className="ml-auto text-faint">{ago(q.created_at, hi)}</span></div>
               <div className="mt-1.5 flex flex-wrap gap-1.5">
                 {q.pdf_url && <a href={q.pdf_url} target="_blank" rel="noreferrer" className="rounded-lg border border-border px-2 py-1 text-[11px] text-ink">PDF</a>}
+                {q.link && <button type="button" onClick={() => { void navigator.clipboard?.writeText(q.link ?? "").catch(() => {}); }} className="rounded-lg border border-border px-2 py-1 text-[11px] text-ink" title={q.link}>{hi ? "ग्राहक का लिंक कॉपी" : "Copy customer's link"}</button>}
                 {!["accepted", "rejected"].includes(q.status) && <button type="button" disabled={busy === q.id} onClick={() => quoteStatus(q.id, "accepted")} className="rounded-lg border border-good/40 px-2 py-1 text-[11px] font-semibold text-good">{hi ? "मान लिया → बिक्री" : "Accepted → sale"}</button>}
                 {!["accepted", "rejected"].includes(q.status) && <button type="button" disabled={busy === q.id} onClick={() => quoteStatus(q.id, "rejected")} className="rounded-lg border border-border px-2 py-1 text-[11px] text-muted">{hi ? "नहीं माना" : "Rejected"}</button>}
               </div>

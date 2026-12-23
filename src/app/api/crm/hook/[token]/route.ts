@@ -5,6 +5,7 @@
 //   A plain HTML form (no script) gets a small thank-you page, or goes to its `_next` address.
 //   `_hp` is a hidden trap field: a bot that fills it is thanked and nothing is saved.
 //   `site` (the page the form is on) is kept as a tag, so the owner sees which website it came from.
+import { campaignTag } from "@/lib/crm-forecast";
 import { NextResponse } from "next/server";
 import { restAsService } from "@/lib/poster-server";
 import { rateLimited, clientKey } from "@/lib/api-security";
@@ -32,7 +33,7 @@ async function handle(request: Request, tokenStr: string, raw: Record<string, un
   const phone = leadPhone(pick(body, ["phone", "mobile", "phone_number", "whatsapp", "number", "contact", "SENDER_MOBILE"]));
   if (!phone) return answer({ error: "phone (10-digit mobile) is required" }, 400);
   const site = hostOf(pick(body, ["site", "page", "website"]));
-  const tags = (Array.isArray(body.tags) ? body.tags.map(String) : typeof body.tags === "string" ? body.tags.split(/[,;|]/) : []).concat(site ? [site] : []);
+  const tags = (Array.isArray(body.tags) ? body.tags.map(String) : typeof body.tags === "string" ? body.tags.split(/[,;|]/) : []).concat(site ? [site] : []).concat(campaignTag(pick(body, ["utm_campaign", "campaign"])) || []);
   const name = pick(body, ["name", "full_name", "first_name", "customer_name", "SENDER_NAME"]).slice(0, 80);
   const message = pick(body, ["message", "note", "notes", "enquiry", "query", "comment", "text", "QUERY_MESSAGE"]).slice(0, 500);
   const source = (pick(body, ["source", "platform", "utm_source", "from"]) || (site ? "website" : "webhook")).slice(0, 30).toLowerCase();
