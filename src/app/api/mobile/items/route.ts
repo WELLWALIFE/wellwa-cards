@@ -7,6 +7,7 @@ import { restAsService } from "@/lib/poster-server";
 import { ITEM_COLS, UNIT_COLS, cleanCode, cleanItemFields, validImei, type ItemRow, type UnitRow } from "@/lib/mobile";
 import { branchQtys, hideCost, itemsOf, msCtx, msDenied, msHas, qtyAdd, qtyAt, unitByImei, unitCounts } from "@/lib/mobile-server";
 import { isUuid } from "@/lib/jewellery-server";
+import { productAsItem } from "@/lib/biz";
 
 const list = <T,>(r: { data: T[] | null }) => (Array.isArray(r.data) ? r.data : []);
 
@@ -58,6 +59,21 @@ export async function POST(request: Request) {
   // With branches, a count is the count of one place (the login's own branch, or the one picked); the whole stock moves by the difference.
   const multi = c.setup.stores.length > 0;
   const place = access.store || (typeof b.store === "string" && c.setup.stores.some((s) => s.id === b.store) ? b.store : "");
+  // The products of the website → items here (owner, 23 Dec 2026: two lists of the same things). Only names that are not items
+  // yet are added, with the price; stock stays 0 and nothing existing is changed, so it can be pressed again after adding products.
+  if (b.action === "import_products") {
+    const prods = list(await restAsService<{ name: string | null; price: string | null; mrp: string | null; brand: string | null }[]>(`poster_products?user_id=eq.${o}&brand_id=is.null&active=eq.true&select=name,price,mrp,brand&order=sort,created_at&limit=200`));
+    const have = new Set(list(await restAsService<{ name: string }[]>(`ms_items?owner_id=eq.${o}&select=name&limit=5000`)).map((x) => x.name.trim().toLowerCase()));
+    const rows: Record<string, unknown>[] = [];
+    for (const p of prods) {
+      const it = productAsItem(p);
+      if (!it || have.has(it.name.toLowerCase())) continue;
+      have.add(it.name.toLowerCase());
+      rows.push({ ...cleanItemFields({ name: it.name, brand: it.brand, price_paise: it.price_paise, mrp_paise: it.mrp_paise, serial: false }), owner_id: o, qty: 0 });
+    }
+    if (rows.length) { const r = await restAsService("ms_items", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify(rows) }); if (!r.ok) return NextResponse.json({ error: "Could not bring them in. Please try again." }, { status: 500 }); }
+    return NextResponse.json({ added: rows.length, found: prods.length });
+  }
   const setCount = async (it: ItemRow, qty: number, branches: Record<string, Record<string, number>>) => {
     const delta = qty - qtyAt(it, place, branches);
     if (delta) await qtyAdd(o, it.id, delta, undefined, place);

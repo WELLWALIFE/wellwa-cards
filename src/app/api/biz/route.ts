@@ -7,7 +7,8 @@
 import { NextResponse } from "next/server";
 import { restAsService, userFromRequest } from "@/lib/poster-server";
 import { shopOpen } from "@/lib/mobile-server";
-import { BIZ, cleanRecord, type BizRecord } from "@/lib/biz";
+import { BIZ, cleanRecord, mergePeople, salaryExpense, type BizRecord } from "@/lib/biz";
+import { istDay, linkCustomerPhone } from "@/lib/jewellery-server";
 
 const COLS = "id,owner_id,kind,parent_id,title,person,phone,amount_paise,day,status,data,created_at,updated_at";
 const isId = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v);
@@ -34,7 +35,11 @@ export async function GET(request: Request) {
     for (const k of kids) if (k.parent_id) counts[k.parent_id] = (counts[k.parent_id] ?? 0) + 1;
   }
   const username = (await restAsService<{ username: string | null }[]>(`profiles?id=eq.${o}&select=username&limit=1`)).data?.[0]?.username ?? "";
-  return NextResponse.json({ records: r.data ?? [], counts, username, ready: true });
+  // The staff tool also gives the people of the other staff lists (team logins), so a name box anywhere can offer everyone.
+  const people = app.kind === "staff"
+    ? mergePeople((r.data ?? []).map((x) => ({ name: x.person || x.title, phone: x.phone })), (await restAsService<{ name: string; phone: string }[]>(`crm_agents?owner_id=eq.${o}&active=is.true&select=name,phone&limit=200`).catch(() => ({ data: null }))).data ?? [])
+    : undefined;
+  return NextResponse.json({ records: r.data ?? [], counts, username, ready: true, ...(people ? { people } : {}) });
 }
 
 export async function POST(request: Request) {
@@ -48,7 +53,10 @@ export async function POST(request: Request) {
   if (isId(b?.parent) && !(await restAsService<{ id: string }[]>(`biz_records?id=eq.${b.parent}&owner_id=eq.${o}&select=id&limit=1`)).data?.[0]) return NextResponse.json({ error: "Not found." }, { status: 404 });
   const r = await restAsService<BizRecord[]>(`biz_records?select=${COLS}`, { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ ...c.rec, owner_id: o, kind: app.kind, parent_id: isId(b?.parent) ? b.parent : null }) });
   if (!r.ok || !r.data?.[0]) return NextResponse.json({ error: notReady(r.text) ? "This tool is being set up. Please try again in a little while." : "Could not save. Please try again." }, { status: 500 });
-  return NextResponse.json({ record: r.data[0] });
+  // A record of a customer added by hand also lands in Customers (a form's answer already does): one person per mobile number.
+  const saved = r.data[0];
+  if (app.group === "customers" && saved.phone) await linkCustomerPhone(o, saved.phone, saved.person || "", `${app.emoji} ${app.oneEn}: ${saved.title || saved.person}`.slice(0, 300), null).catch(() => undefined);
+  return NextResponse.json({ record: saved });
 }
 
 export async function PATCH(request: Request) {
@@ -65,7 +73,25 @@ export async function PATCH(request: Request) {
   else return NextResponse.json({ error: "Nothing to save." }, { status: 400 });
   const r = await restAsService<BizRecord[]>(`biz_records?id=eq.${old.id}&owner_id=eq.${o}&select=${COLS}`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ ...patch, updated_at: new Date().toISOString() }) });
   if (!r.ok || !r.data?.[0]) return NextResponse.json({ error: "Could not save. Please try again." }, { status: 500 });
-  return NextResponse.json({ record: r.data[0] });
+  let rec = r.data[0];
+  // Salary: "Paid" writes the amount into Expenses once (the id is kept on the slip); back to "To pay" takes that expense out again.
+  if (rec.kind === "salary" && rec.status !== old.status) {
+    const expId = typeof rec.data?.expenseId === "string" ? rec.data.expenseId : "";
+    const keep = async (data: Record<string, unknown>) => { const u = await restAsService<BizRecord[]>(`biz_records?id=eq.${rec.id}&owner_id=eq.${o}&select=${COLS}`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ data }) }); if (u.ok && u.data?.[0]) rec = u.data[0]; };
+    if (rec.status === "paid" && !expId) {
+      const row = salaryExpense(rec, istDay());
+      if (row) {
+        const e = await restAsService<{ id: string }[]>("ms_expenses?select=id", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ ...row, owner_id: o, store: "", created_by: o, created_by_name: "Salary slip" }) }).catch(() => null);
+        const id = e?.ok && Array.isArray(e.data) ? e.data[0]?.id : undefined;
+        if (id) await keep({ ...rec.data, expenseId: id });
+      }
+    } else if (rec.status !== "paid" && expId && isId(expId)) {
+      await restAsService(`ms_expenses?id=eq.${expId}&owner_id=eq.${o}`, { method: "DELETE", headers: { Prefer: "return=minimal" } }).catch(() => undefined);
+      const { expenseId: _gone, ...rest } = rec.data as Record<string, unknown>; void _gone;
+      await keep(rest);
+    }
+  }
+  return NextResponse.json({ record: rec });
 }
 
 export async function DELETE(request: Request) {

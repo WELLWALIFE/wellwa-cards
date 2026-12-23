@@ -7,7 +7,8 @@ import Link from "next/link";
 import { LayoutGrid, ReceiptText, CalendarDays, Clapperboard, Copy, CreditCard, ExternalLink, Eye, Flame, Globe, ImagePlus, Link2, MessageCircle, PhoneCall, Share2, Sparkles, UserPlus, Users, Check, ChevronRight, BellRing, Scissors, Zap, BrainCircuit } from "lucide-react";
 import { TOOL_COUNT } from "@/lib/tool-catalog";
 import { api } from "@/lib/poster-client";
-import { useOrdersOn } from "@/components/poster/advanced-features";
+import { useOrdersOn, useShopModules } from "@/components/poster/advanced-features";
+import { usePlan } from "@/lib/plan";
 import { fetchCardDomain, fetchMyCards } from "@/lib/cloud";
 import { SITE_HOST } from "@/lib/site-url";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
@@ -260,6 +261,24 @@ export function QuickGrid({ hi }: { hi: boolean }) {
         ))}
         <Link href="/poster/tools" className="flex items-center justify-center rounded-2xl border border-dashed border-brand/40 bg-brand-soft p-2 text-center text-[12px] font-bold text-brand-ink">{T(`+ ${Math.max(0, TOOL_COUNT - items.length)} more tools →`, `+ ${Math.max(0, TOOL_COUNT - items.length)} और tools →`)}</Link>
       </div>
+    </section>
+  );
+}
+
+/** Home, for an account with Bills & accounts open: udhaar still to come in and items running low, one tap from their screens
+ *  (owner, 23 Dec 2026 review: Home showed nothing of the shop). Shows nothing while there is nothing to say. */
+export function ShopToday({ hi }: { hi: boolean }) {
+  const plan = usePlan(); const shop = useShopModules();
+  const on = shop.mobile || (!plan.loading && plan.plan !== "free");
+  const [d, setD] = useState<{ due?: { count: number; paise: number }; low?: unknown[] } | null>(null);
+  useEffect(() => { if (!on) return; void api<{ due?: { count: number; paise: number }; low?: unknown[] }>("/api/mobile").then((r) => { if (r.ok) setD(r.data); }).catch(() => {}); }, [on]);
+  const due = d?.due?.paise ?? 0, low = d?.low?.length ?? 0;
+  if (!on || !d || (!due && !low)) return null;
+  const T = (en: string, h: string) => (hi ? h : en);
+  return (
+    <section className="grid grid-cols-2 gap-2">
+      {due > 0 && <Link href="/poster/mobile/bills" className="rounded-2xl border border-border bg-surface p-3 shadow-card"><p className="text-[12px] font-semibold text-muted">💰 {T("Udhaar to collect", "उधार लेना बाक़ी")}</p><p className="text-lg font-extrabold text-ink">₹{Math.round(due / 100).toLocaleString("en-IN")}</p><p className="text-[11px] text-muted">{d.due!.count} {T("bills · remind in one tap", "बिल · एक tap में याद दिलाएँ")}</p></Link>}
+      {low > 0 && <Link href="/poster/mobile/items" className="rounded-2xl border border-border bg-surface p-3 shadow-card"><p className="text-[12px] font-semibold text-muted">📦 {T("Running low", "माल कम है")}</p><p className="text-lg font-extrabold text-ink">{low}{low >= 50 ? "+" : ""}</p><p className="text-[11px] text-muted">{T("items to order again", "items दोबारा मँगाने हैं")}</p></Link>}
     </section>
   );
 }

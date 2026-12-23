@@ -34,7 +34,7 @@ const STR = {
     socialTitle: "Facebook / Instagram", socialHint: "एक बार connect करें — फिर हर poster एक tap में आपके Facebook Page और Instagram पर post होगा।", addMore: "और account जोड़ें",
     socialSoon: "यह feature अभी setup हो रहा है — कुछ दिनों में चालू होगा।", connected: (n: string) => `✅ Connect हो गया (${n} account)।`, connectFail: (r: string) => `⚠️ Connect नहीं हुआ: ${r}`, connectErr: "Connect नहीं हो पाया। थोड़ी देर बाद try करें।", reconnect: "⚠️ दोबारा connect करें", removeAcct: "इस account को हटाएँ?", fbPage: "Facebook Page",
     // v2 tabs
-    tabHome: "होम", tabCard: "बनाएँ", tabLeads: "ग्राहक", tabSocial: "सोशल", tabBusiness: "Business", tabMore: "मेरा",
+    tabHome: "होम", tabCard: "बनाएँ", tabLeads: "ग्राहक", tabSocial: "सोशल", tabBusiness: "कमाई", tabMore: "मेरा",
     quickCard: "मेरा V-Card", quickLeads: "लीड्स", quickSocial: "सोशल", quickVideo: "AI वीडियो",
     cardTitle: "मेरा V-Card", cardNone: "अभी आपका कार्ड नहीं बना। एक tap में बनाएँ — नाम, फ़ोटो, नंबर profile से आ जाएगा।", createCard: "मेरा कार्ड बनाएँ", creating: "बन रहा है…",
     openCard: "कार्ड खोलें", editCard: "कार्ड edit करें", copyLink: "Link copy", copied: "Copy हो गया!", shareCard: "WhatsApp पर share करें", showQr: "QR code", cardViews: (n: number) => `${n} बार देखा गया`,
@@ -82,7 +82,7 @@ const STR = {
     socialTitle: "Facebook / Instagram", socialHint: "Connect once — then every poster posts to your Facebook Page and Instagram in one tap.", addMore: "Add another account",
     socialSoon: "This feature is being set up — available in a few days.", connected: (n: string) => `✅ Connected (${n} accounts).`, connectFail: (r: string) => `⚠️ Could not connect: ${r}`, connectErr: "Could not connect. Please try again later.", reconnect: "⚠️ reconnect needed", removeAcct: "Remove this account?", fbPage: "Facebook Page",
     // v2 tabs
-    tabHome: "Home", tabCard: "Create", tabLeads: "Customers", tabSocial: "Social", tabBusiness: "Business", tabMore: "Me",
+    tabHome: "Home", tabCard: "Create", tabLeads: "Customers", tabSocial: "Social", tabBusiness: "Earn", tabMore: "Me",
     quickCard: "My V-Card", quickLeads: "Leads", quickSocial: "Social", quickVideo: "AI video",
     cardTitle: "My V-Card", cardNone: "You don't have a V-Card yet — your digital visiting card. The AI makes it from your details.", createCard: "Create my V-Card", creating: "Creating…",
     openCard: "Open V-Card", editCard: "Edit V-Card", copyLink: "Copy link", copied: "Copied!", shareCard: "Share on WhatsApp", showQr: "QR code", cardViews: (n: number) => `${n} views`,

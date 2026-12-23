@@ -23,7 +23,7 @@ function Form({ app, start, hi, busy, onSave, onCancel }: { app: BizApp; start: 
   const [found, setFound] = useState<{ name: string; phone: string }[]>([]);
   useEffect(() => {
     if (!hasPerson || !fromStaff) return;
-    void api<{ records?: BizRecord[] }>("/api/biz?kind=staff").then((r) => { if (r.ok) setStaff((r.data.records ?? []).map((x) => ({ name: (x.person || x.title || "").trim(), phone: x.phone || "" })).filter((x) => x.name)); }).catch(() => {});
+    void api<{ records?: BizRecord[]; people?: { name: string; phone: string }[] }>("/api/biz?kind=staff").then((r) => { if (r.ok) setStaff(r.data.people ?? (r.data.records ?? []).map((x) => ({ name: (x.person || x.title || "").trim(), phone: x.phone || "" })).filter((x) => x.name)); }).catch(() => {});
   }, [hasPerson, fromStaff]);
   const typed = (v.person ?? "").trim();
   useEffect(() => {
@@ -178,6 +178,7 @@ export default function BizKind() {
             {child && <button type="button" onClick={() => void showKids(r.id)} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5">{hi ? child.hi : child.en} ({kids[r.id]?.length ?? d.counts[r.id] ?? 0}) <ChevronDown className={`h-3.5 w-3.5 ${open === r.id ? "rotate-180" : ""}`} /></button>}
             {app.group === "customers" && (kind === "table" || r.amount_paise > 0) && <Link href={`/poster/mobile/bill?name=${encodeURIComponent(r.person || "")}&phone=${(r.phone || "").replace(/\D/g, "").slice(-10)}`} className="inline-flex items-center gap-1 rounded-full border border-brand/40 bg-brand-soft px-3 py-1.5 text-brand-ink"><ReceiptText className="h-3.5 w-3.5" /> {T("Make bill", "बिल बनाएँ")}</Link>}
             {app.print && <button type="button" onClick={() => { setSlip(r); setTimeout(() => window.print(), 150); }} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5"><Printer className="h-3.5 w-3.5" /> {T("Print kitchen slip", "Kitchen slip छापें")}</button>}
+            {kind === "salary" && r.status === "paid" && !!r.data?.expenseId && <Link href="/poster/mobile/expenses" className="inline-flex items-center gap-1 rounded-full border border-good/40 px-3 py-1.5 text-good">✓ {T("In Expenses", "ख़र्चों में दर्ज")}</Link>}
             {kind === "salary" && <button type="button" onClick={() => { setSlip(r); setTimeout(() => window.print(), 150); }} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5"><Printer className="h-3.5 w-3.5" /> {T("Print slip", "Slip छापें")}</button>}
             <button type="button" disabled={busy === r.id} onClick={() => void remove(r)} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5 text-danger"><Trash2 className="h-3.5 w-3.5" /> {T("Remove", "हटाएँ")}</button>
           </div>

@@ -71,3 +71,12 @@ test("the blog on a business's own domain: only /blog and /blog/<post> are its a
   for (const p of ["/blogs", "/blog/abc", "/about", "/blog/x/y", "/"]) assert.equal(B.ownBlogPath(p, "ravi"), "", p);
   assert.equal(B.ownBlogShows(0), "card"); assert.equal(B.ownBlogShows(2), "blog");
 });
+
+test("joined-up data: a paid salary is an expense, a website product becomes a billing item, staff from every list is one list", () => {
+  const e = B.salaryExpense({ person: "Ravi", title: "December 2026", data: { basic: 1500000, overtime: 50000, advance: 200000 } }, "2026-12-23");
+  assert.deepEqual(e, { day: "2026-12-23", amount_paise: 1350000, category: "salary", mode: "cash", note: "Salary: Ravi — December 2026" });
+  assert.equal(B.salaryExpense({ person: "Ravi", title: "Dec", data: { basic: 100, cut: 500 } }, "2026-12-23"), null);
+  assert.deepEqual(B.productAsItem({ name: "  Silk   saree ", price: "₹1,499 only", mrp: 1999, brand: "Asha" }), { name: "Silk saree", brand: "Asha", price_paise: 149900, mrp_paise: 199900 });
+  assert.equal(B.productAsItem({ name: " " }), null); assert.equal(B.productAsItem({ name: "Tea", price: "ask us" }).price_paise, 0);
+  assert.deepEqual(B.mergePeople([{ name: "Ravi", phone: "" }, { name: "Sita", phone: "+91 98765 43210" }], [{ name: "ravi ", phone: "9123456780" }, { name: "" }]), [{ name: "Ravi", phone: "9123456780" }, { name: "Sita", phone: "9876543210" }]);
+});

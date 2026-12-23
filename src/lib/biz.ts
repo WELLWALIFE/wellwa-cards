@@ -236,6 +236,30 @@ export function salaryNet(data: Record<string, string | number>): number {
   const n = (k: string) => Number(data?.[k]) || 0;
   return Math.max(0, n("basic") + n("allow") + n("overtime") - n("cut") - n("advance"));
 }
+/** A salary slip marked "Paid" is an expense of the shop (owner, 23 Dec 2026: "baaki badi kamiyan bhi bana do" — the profit report
+ *  did not see salaries). The row for Bills & accounts → Expenses, or null when there is nothing to pay. */
+export function salaryExpense(rec: Pick<BizRecord, "person" | "title" | "data">, day: string): { day: string; amount_paise: number; category: "salary"; mode: "cash"; note: string } | null {
+  const amount = salaryNet(rec.data as Record<string, string | number>);
+  if (!(amount > 0)) return null;
+  return { day, amount_paise: amount, category: "salary", mode: "cash", note: `Salary: ${[rec.person, rec.title].filter(Boolean).join(" — ")}`.slice(0, 200) };
+}
+/** A product of the website → an item for Bills & accounts. The price is the first number in what the owner typed ("₹1,499 only"). */
+export function productAsItem(p: { name?: string | null; price?: string | number | null; mrp?: string | number | null; brand?: string | null }): { name: string; brand: string; price_paise: number; mrp_paise: number } | null {
+  const name = String(p.name ?? "").replace(/\s+/g, " ").trim().slice(0, 100);
+  if (!name) return null;
+  const paise = (v: unknown) => { const m = /\d[\d,]*(?:\.\d{1,2})?/.exec(String(v ?? "")); const n = m ? Math.round(Number(m[0].replace(/,/g, "")) * 100) : 0; return Number.isFinite(n) && n > 0 && n < 1e11 ? n : 0; };
+  return { name, brand: String(p.brand ?? "").trim().slice(0, 40), price_paise: paise(p.price), mrp_paise: paise(p.mrp) };
+}
+/** People for a staff name box, from every list the account keeps (staff records, team logins): one line per person. */
+export function mergePeople(...lists: { name?: string | null; phone?: string | null }[][]): { name: string; phone: string }[] {
+  const out = new Map<string, { name: string; phone: string }>();
+  for (const l of lists) for (const x of l) {
+    const name = String(x.name ?? "").replace(/\s+/g, " ").trim(); if (!name) continue;
+    const phone = String(x.phone ?? "").replace(/\D/g, "").slice(-10); const k = name.toLowerCase();
+    const had = out.get(k); if (!had) out.set(k, { name, phone }); else if (!had.phone && phone) had.phone = phone;
+  }
+  return [...out.values()];
+}
 /** A business's OWN domain: the address of its blog there → the app's page for it ("" = not a blog address). */
 export function ownBlogPath(path: string, username: string): string {
   const m = /^\/blog(?:\/([0-9a-f-]{36}))?\/?$/i.exec(path);
