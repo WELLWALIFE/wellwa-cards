@@ -2,7 +2,7 @@
 import { NextResponse } from "next/server";
 import { restAsService } from "@/lib/poster-server";
 import { cleanMsSetup } from "@/lib/mobile";
-import { msCtx, msDenied, msHas, saveMsSetup } from "@/lib/mobile-server";
+import { accountCard, msCtx, msDenied, msHas, msSetup, saveMsSetup } from "@/lib/mobile-server";
 
 export async function GET(request: Request) {
   const c = await msCtx(request, new URL(request.url).searchParams.get("as"));
@@ -10,7 +10,9 @@ export async function GET(request: Request) {
   const staff = msHas(c.access, "setup")
     ? (await restAsService<{ id: string; name: string; phone: string; role: string }[]>(`crm_agents?owner_id=eq.${c.scope.ownerId}&active=is.true&select=id,name,phone,role&order=created_at`)).data ?? []
     : [];
-  return NextResponse.json({ setup: c.setup, access: c.access, staff });
+  // The account's own facts, for the form's empty boxes (the page fills them; nothing is saved until Save).
+  const a = msHas(c.access, "setup") ? await accountCard(c.scope.ownerId) : null;
+  return NextResponse.json({ setup: c.setup, access: c.access, staff, account: a ? { phone: a.phone, address: a.address, gstin: a.gstin, upi: a.upi } : null });
 }
 
 export async function PUT(request: Request) {
@@ -24,5 +26,5 @@ export async function PUT(request: Request) {
   if (raw.gstOn === true && !next.gstOn) return NextResponse.json({ error: "To charge GST, type your 15-character GSTIN." }, { status: 400 });
   if (!c.access.owner) next.staff = c.setup.staff;   // only the owner gives staff rights
   if (!(await saveMsSetup(c.scope.ownerId, next))) return NextResponse.json({ error: "Could not save. Please try again." }, { status: 500 });
-  return NextResponse.json({ ok: true, setup: next });
+  return NextResponse.json({ ok: true, setup: await msSetup(c.scope.ownerId) });
 }

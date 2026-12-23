@@ -11,11 +11,11 @@ import { useWorkspace } from "@/components/orders/orders-common";
 import { FieldTip } from "@/components/field-tip";
 import { inr, paiseOf } from "@/lib/jewellery";
 import { OnlinePayCard } from "@/components/mobile/online-pay-card";
-import { BILL_STYLES, MS_RIGHTS, itemMatches, itemTitle, validUpi, type ItemRow, type MsRight, type MsSetup, type MsStaff } from "@/lib/mobile";
+import { fillSetup, type AccountFacts, BILL_STYLES, MS_RIGHTS, itemMatches, itemTitle, validUpi, type ItemRow, type MsRight, type MsSetup, type MsStaff } from "@/lib/mobile";
 import type { MsAccess } from "@/lib/mobile-types";
 import { MsHelp } from "@/components/mobile/page-help";
 
-type Ans = { setup: MsSetup; access: MsAccess; staff: { id: string; name: string; phone: string; role: string }[]; error?: string };
+type Ans = { setup: MsSetup; access: MsAccess; staff: { id: string; name: string; phone: string; role: string }[]; account?: Partial<AccountFacts> | null; error?: string };
 
 export default function MobileSettings() {
   const router = useRouter();
@@ -28,6 +28,7 @@ export default function MobileSettings() {
   const [s, setS] = useState<MsSetup | null>(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [filled, setFilled] = useState<string[]>([]);
   const [note, setNote] = useState<{ ok: boolean; t: string } | null>(null);
   const [items, setItems] = useState<ItemRow[]>([]);
   const [cq, setCq] = useState<{ at: number; q: string }>({ at: -1, q: "" });
@@ -37,7 +38,8 @@ export default function MobileSettings() {
     try {
       const r = await api<Ans>(`/api/mobile/setup${asQ}`, { fresh: true });
       if (!r.ok) { setErr(r.data?.error || "Could not load."); return; }
-      setErr(""); setD(r.data); setS(r.data.setup);
+      const f = fillSetup(r.data.setup, r.data.account);
+      setErr(""); setD(r.data); setS(f.setup); setFilled(f.filled);
       void api<{ items?: ItemRow[] }>(`/api/mobile/items${asQ}`, { fresh: true }).then((x) => setItems(x.ok ? x.data.items ?? [] : [])).catch(() => undefined);
     } catch { setErr("No internet."); }
   }, [asQ]);
@@ -70,6 +72,13 @@ export default function MobileSettings() {
 
       <section className={card}>
         <h2 className="text-sm font-bold">{T("On the bill", "बिल पर")}</h2>
+        {filled.length > 0 && <p className="rounded-xl border border-brand/30 bg-brand-soft px-3 py-2 text-[13px] text-brand-ink">{T(`Filled from your account: ${filled.map((k) => ({ phone: "phone", address: "address", gstin: "GSTIN", upi: "UPI ID" } as Record<string, string>)[k]).join(", ")}. Check them and press Save — until then your bills stay as they are.`, `आपके account से भर दिया: ${filled.map((k) => ({ phone: "फ़ोन", address: "पता", gstin: "GSTIN", upi: "UPI ID" } as Record<string, string>)[k]).join(", ")}। देख लें और Save दबाएँ — तब तक आपके बिल जैसे हैं वैसे रहेंगे।`)}</p>}
+        <label className="flex items-center gap-3 rounded-xl border border-border px-3 py-2 text-sm font-semibold">
+          <input type="checkbox" className="h-4 w-4" checked={s.showLogo} onChange={(e) => set({ showLogo: e.target.checked })} />
+          <span className="flex-1">{T("My logo on the bill", "बिल पर मेरा logo")}<span className="block text-[12px] font-normal text-muted">{s.logo ? T("The logo of your card, on every bill design.", "आपके card का logo, बिल के हर design पर।") : s.showLogo ? T("No logo on your card yet — add one in Card & website and it comes here by itself.", "आपके card पर अभी logo नहीं है — Card और website में लगाएँ, यहाँ अपने-आप आ जाएगा।") : T("Off: bills print without a logo.", "बंद: बिल बिना logo के छपेंगे।")}</span></span>
+          {/* eslint-disable-next-line @next/next/no-img-element -- the owner's own logo, any host */}
+          {s.logo && s.showLogo && <img src={s.logo} alt="" className="h-10 w-10 rounded bg-white object-contain" />}
+        </label>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className={lab}>{T("Shop name", "दुकान का नाम")}{tip("Printed big at the top of every bill. Empty = the name on your Shubhora card.", "हर बिल के ऊपर बड़ा छपता है। खाली = आपके Shubhora card का नाम।")}<input className={inp} value={s.shopName} onChange={(e) => set({ shopName: e.target.value })} /></label>
           <label className={lab}>{T("Phone", "फ़ोन")}{tip("The shop's number, printed on bills and shown on the customer's repair link.", "दुकान का नंबर, बिल पर छपता है और ग्राहक के रिपेयर लिंक पर दिखता है।")}<input className={inp} value={s.phone} onChange={(e) => set({ phone: e.target.value })} /></label>

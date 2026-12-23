@@ -49,6 +49,9 @@ export const MS_ALL_RIGHTS: MsRight[] = MS_RIGHTS.map((r) => r.key);
 
 export type MsSetup = {
   shopName: string; address: string; phone: string;
+  /** The business's logo on the bill (owner, 23 Dec 2026). `logo` is the picture of the account's card, read when the settings are
+   *  opened — never typed here and never stored; `showLogo` is the owner's switch (on unless turned off). No logo = the bill as before. */
+  logo: string; showLogo: boolean;
   /** GST: off for an unregistered shop (a plain bill, no tax lines). */
   gstOn: boolean; gstin: string; stateCode: string;
   billPrefix: string; estimatePrefix: string;
@@ -83,8 +86,28 @@ export type MsCombo = { id: string; name: string; items: string[]; off: number }
 export type MsStore = { id: string; name: string; address: string; phone: string };
 /** A staff login's rights, its branch, its commission (basis points of its sale, and of the repair charge on jobs it repaired) and its monthly sale target (paise). */
 export type MsStaff = { title: string; rights: MsRight[]; store: string; commissionBp: number; repairBp: number; target: number };
+/** A picture address safe to print on a bill: https, short, nothing that breaks out of src="", and never Shubhora's own brand art. */
+export const billLogo = (u: unknown): string => {
+  const s = String(u ?? "").trim();
+  return /^https:\/\/[^\s"'<>\\]{4,490}$/.test(s) && !/\/art\/brand\/shubhora-/i.test(s) ? s : "";
+};
+/** What the account already knows about the business (its card): used to fill the EMPTY boxes of the shop settings. */
+export type AccountFacts = { phone: string; address: string; gstin: string; upi: string };
+/** The settings form with its empty boxes filled from the account (owner, 23 Dec 2026: "settings jo dobara poochhti hain"). A box the
+ *  owner has typed in is never touched; GST is not switched on by this; nothing is saved until the owner presses Save. */
+export function fillSetup(setup: MsSetup, acc: Partial<AccountFacts> | null | undefined): { setup: MsSetup; filled: (keyof AccountFacts)[] } {
+  const filled: (keyof AccountFacts)[] = []; const next = { ...setup };
+  for (const k of ["phone", "address", "gstin", "upi"] as const) {
+    const have = String(setup[k] ?? "").trim(); const got = String(acc?.[k] ?? "").trim();
+    if (have || !got) continue;
+    if (k === "gstin" && !/^[0-9A-Z]{15}$/i.test(got)) continue;
+    next[k] = k === "gstin" ? got.toUpperCase() : k === "address" ? got.slice(0, 300) : got.slice(0, k === "phone" ? 30 : 330);
+    filled.push(k);
+  }
+  return { setup: next, filled };
+}
 export const DEFAULT_MS_SETUP: MsSetup = {
-  shopName: "", address: "", phone: "", gstOn: false, gstin: "", stateCode: "", billPrefix: "MB", estimatePrefix: "ME", paper: "80", billStyle: "classic",
+  shopName: "", address: "", phone: "", logo: "", showLogo: true, gstOn: false, gstin: "", stateCode: "", billPrefix: "MB", estimatePrefix: "ME", paper: "80", billStyle: "classic",
   counterDiscountBp: 500, terms: "No return on accessories once opened. Warranty as per the brand.", upi: "",
   jobPrefix: "MJ", repairWarrantyDays: 30, repairTerms: "Data is the customer's responsibility — please take a backup. Collect the phone within 30 days of the ready message. Warranty is on the part changed only, not on water or physical damage.",
   remindDays: 0, points: { on: false, per100: 1, worth: 100, min: 50 }, combos: [], stores: [],
@@ -127,6 +150,7 @@ export function cleanMsSetup(v: unknown): MsSetup {
   const gstin = txt(s.gstin, 15).toUpperCase();
   return {
     shopName: txt(s.shopName, 80), address: String(s.address ?? "").slice(0, 300), phone: txt(s.phone, 30),
+    logo: "", showLogo: s.showLogo !== false,
     // Tax lines only with a GSTIN typed: an unregistered shop must not charge GST.
     gstOn: s.gstOn === true && gstin.length === 15, gstin,
     stateCode: /^\d{2}$/.test(String(s.stateCode ?? "")) ? String(s.stateCode) : /^\d{2}/.test(gstin) ? gstin.slice(0, 2) : "",

@@ -26,6 +26,8 @@ function Slip({ bill, setup, shop, qr }: { bill: BillRow; setup: MsSetup; shop: 
   return (
     <article className="ms-doc mx-auto bg-white text-black" style={{ width, maxWidth: "100%", padding: slip ? "3mm" : "8mm", fontSize: slip ? (setup.paper === "58" ? 10 : 11) : 12, fontFamily: "Arial, sans-serif" }}>
       <header className="text-center">
+        {/* eslint-disable-next-line @next/next/no-img-element -- the owner's own logo, any host; must print */}
+        {setup.logo && <img src={setup.logo} alt="" style={{ maxHeight: slip ? "12mm" : "18mm", maxWidth: "45%", objectFit: "contain", background: "#fff", borderRadius: 2, display: "block", margin: "0 auto 2px" }} />}
         <h1 style={{ fontSize: slip ? 15 : 20 }} className="font-bold leading-tight">{setup.shopName || shop}</h1>
         {setup.address && <p className="whitespace-pre-line">{setup.address}</p>}
         <p>{[setup.phone && `Ph: ${setup.phone}`, bill.gst_on && setup.gstin && `GSTIN: ${setup.gstin}`].filter(Boolean).join(" · ")}</p>
@@ -105,6 +107,9 @@ function Sheet({ bill, setup, shop, qr, look }: { bill: BillRow; setup: MsSetup;
     x.taxable += t.lines[i]?.taxable ?? 0; x.gst += t.lines[i]?.gst ?? 0; byRate.set(k, x);
   });
   const inter = t.igst > 0;
+  // The business's logo above its name, in each of the three sheet designs (a white plate, so it also reads on the dark header).
+  // eslint-disable-next-line @next/next/no-img-element -- the owner's own logo, any host; must print
+  const logo = setup.logo ? <img src={setup.logo} alt="" style={{ maxHeight: "16mm", maxWidth: "40mm", objectFit: "contain", background: "#fff", borderRadius: 2, padding: 1, display: look === "letter" ? "inline-block" : "block", marginBottom: 3 }} /> : null;
   const seller = <>
     {setup.address && <p className="whitespace-pre-line">{setup.address}</p>}
     {setup.phone && <p>Phone: {setup.phone}</p>}
@@ -127,7 +132,7 @@ function Sheet({ bill, setup, shop, qr, look }: { bill: BillRow; setup: MsSetup;
         <header className="border border-black">
           <p className="border-b border-black py-1 text-center font-bold uppercase tracking-wide">{title}</p>
           <div className="grid grid-cols-2">
-            <div className="border-r border-black p-2"><h1 className="font-bold leading-tight" style={{ fontSize: 17 }}>{name}</h1>{seller}</div>
+            <div className="border-r border-black p-2">{logo}<h1 className="font-bold leading-tight" style={{ fontSize: 17 }}>{name}</h1>{seller}</div>
             <div className="p-2">{meta}</div>
           </div>
           {buyer && <div className="border-t border-black p-2">{buyer}</div>}
@@ -136,7 +141,7 @@ function Sheet({ bill, setup, shop, qr, look }: { bill: BillRow; setup: MsSetup;
       {look === "modern" && (
         <header>
           <div className="flex items-center justify-between gap-3 px-3 py-3" style={{ background: ink, color: "#fff", ...exact }}>
-            <h1 className="font-bold leading-tight" style={{ fontSize: 20 }}>{name}</h1>
+            {logo}<h1 className="font-bold leading-tight" style={{ fontSize: 20 }}>{name}</h1>
             <p className="shrink-0 font-bold uppercase tracking-widest" style={{ fontSize: 13 }}>{title}</p>
           </div>
           <div className="mt-2 grid grid-cols-2 gap-3"><div>{seller}</div><div className="text-right">{meta}</div></div>
@@ -146,7 +151,7 @@ function Sheet({ bill, setup, shop, qr, look }: { bill: BillRow; setup: MsSetup;
       {look === "letter" && (
         <header>
           <div className="text-center">
-            <h1 className="font-bold leading-tight" style={{ fontSize: 24, fontFamily: "Georgia, 'Times New Roman', serif" }}>{name}</h1>
+            {logo}<h1 className="font-bold leading-tight" style={{ fontSize: 24, fontFamily: "Georgia, 'Times New Roman', serif" }}>{name}</h1>
             {seller}
           </div>
           <p className="mt-2 border-y-2 border-black py-1 text-center font-bold uppercase" style={{ letterSpacing: "0.25em" }}>{title}</p>

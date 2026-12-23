@@ -11,7 +11,7 @@ import { SITE_URL } from "@/lib/site-url";
 import { finYear } from "@/lib/jewellery";
 import { istDay, isUuid, linkCustomerPhone } from "@/lib/jewellery-server";
 import {
-  BILL_COLS, DEFAULT_MS_SETUP, ITEM_COLS, MS_ALL_RIGHTS, UNIT_COLS, billInputOf, billMessage, billTotals, cleanCode, cleanMsSetup, pointsBalance, pointsEarned, remindMessage,
+  BILL_COLS, DEFAULT_MS_SETUP, billLogo, type AccountFacts, ITEM_COLS, MS_ALL_RIGHTS, UNIT_COLS, billInputOf, billMessage, billTotals, cleanCode, cleanMsSetup, pointsBalance, pointsEarned, remindMessage,
   type BillKind, type BillLine, type BillRow, type ItemRow, type MsRight, type MsSetup, type UnitRow,
 } from "@/lib/mobile";
 import type { MsAccess } from "@/lib/mobile-types";
@@ -23,15 +23,24 @@ export async function msSetup(ownerId: string): Promise<MsSetup> {
   const hit = setupMemo.get(ownerId);
   if (hit && hit.until > Date.now()) return hit.v;
   const r = list(await restAsService<{ crm: Record<string, unknown> | null }[]>(`owner_prefs?owner_id=eq.${ownerId}&select=crm`))[0];
-  const v = r?.crm?.mobileSetup ? cleanMsSetup(r.crm.mobileSetup) : DEFAULT_MS_SETUP;
+  const saved = r?.crm?.mobileSetup ? cleanMsSetup(r.crm.mobileSetup) : DEFAULT_MS_SETUP;
+  // The logo is the account's own (its card), read here so every bill — the print, the customer's link — carries the same one.
+  const v = { ...saved, logo: saved.showLogo ? (await accountCard(ownerId)).logo : "" };
   setupMemo.set(ownerId, { v, until: Date.now() + 60_000 });
   return v;
+}
+/** What the account's card says about the business: its logo for the bill, and the facts that fill the settings' empty boxes. */
+export async function accountCard(ownerId: string): Promise<AccountFacts & { logo: string }> {
+  const d = (list(await restAsService<{ data: Record<string, unknown> | null }[]>(`cards?owner_id=eq.${ownerId}&order=created_at&limit=1&select=data`).catch(() => ({ data: null })))[0]?.data ?? {}) as Record<string, unknown>;
+  const str = (x: unknown, n: number) => (typeof x === "string" ? x.trim().slice(0, n) : "");
+  const site = (d.site && typeof d.site === "object" ? d.site : {}) as Record<string, unknown>;
+  return { phone: str(d.phone, 30), address: str(d.address, 300), gstin: str(d.gstin, 15).toUpperCase(), upi: str(d.upi, 330), logo: billLogo(site.logoUrl) || billLogo(d.avatarUrl) };
 }
 export async function saveMsSetup(ownerId: string, setup: MsSetup): Promise<boolean> {
   const crm = list(await restAsService<{ crm: Record<string, unknown> | null }[]>(`owner_prefs?owner_id=eq.${ownerId}&select=crm`))[0]?.crm ?? {};
   const clean = cleanMsSetup(setup);
   const r = await restAsService("owner_prefs", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ owner_id: ownerId, crm: { ...crm, mobileSetup: clean }, updated_at: new Date().toISOString() }) });
-  if (r.ok) setupMemo.set(ownerId, { v: clean, until: Date.now() + 60_000 });
+  if (r.ok) setupMemo.delete(ownerId);   // read again next time: the logo is not part of what is saved
   return r.ok;
 }
 
