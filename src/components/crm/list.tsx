@@ -25,6 +25,8 @@ export function CustomersList({ onCallThese }: { onCallThese: (leads: LeadPro[])
     setSegs(r.data.prefs?.segments ?? next); return true;
   }
   const [qy, setQy] = useState<Q>(EMPTY);
+  // A tag in the address (/poster/crm?tag=order — "Website orders" in All tools) opens the list already filtered.
+  useEffect(() => { const t = new URLSearchParams(window.location.search).get("tag") ?? ""; if (/^[a-z0-9:_-]{1,30}$/i.test(t)) setQy((q) => ({ ...q, tag: t })); }, []);
   const [leads, setLeads] = useState<LeadPro[] | null>(null);
   const [more, setMore] = useState(false);
   const [page, setPage] = useState(0);
@@ -80,6 +82,8 @@ export function CustomersList({ onCallThese }: { onCallThese: (leads: LeadPro[])
         {(ctx.agents.length > 0 || as) && <Chip on={qy.assigned === "me"} onClick={() => toggle("assigned", "me")}>👤 {L.mine}</Chip>}
         {Object.keys(STAGE_LABEL).map((s) => <Chip key={s} on={qy.stage === s} onClick={() => toggle("stage", s)}>{STAGE_LABEL[s][L.lang]}</Chip>)}
         {/* Chats the AI found personal (family, friends): kept out of the list until opened here (owner, 23 Oct 2026). */}
+        {/* People who ordered from the website's cart (the order route tags them "order"). */}
+        <Chip on={qy.tag === "order"} onClick={() => toggle("tag", "order")}>🛒 {L.hi ? "Website के order" : "Website orders"}</Chip>
         <Chip on={qy.tag === "personal"} onClick={() => toggle("tag", "personal")}>🙂 {L.hi ? "Personal / Team" : "Personal / Team"}</Chip>
       </div>
       {canSaveSegs && (active > 0 || qy.q) && !onSeg && naming === null && segs.length < 12 && <button type="button" onClick={() => setNaming("")} className="text-xs font-semibold text-brand-ink">📌 {L.hi ? "यह filter नाम देकर save करें" : "Save this filter with a name"}</button>}

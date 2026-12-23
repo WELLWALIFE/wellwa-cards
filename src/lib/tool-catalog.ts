@@ -61,6 +61,7 @@ export const TOOL_GROUPS: ToolGroup[] = [
   { key: "site", emoji: "🌐", en: "Website & card", hi: "Website और card", tools: [
     t("/poster/site", "📇", "Card & website", "Card और website", "Your business on one link — share it anywhere", "आपका पूरा कारोबार एक लिंक पर — कहीं भी भेजें"),
     t("/poster/website/edit", "🖌️", "Website editor", "Website editor", "Change your website yourself: banner, products, colours", "अपनी website खुद बदलें: banner, products, रंग"),
+    t("/poster/crm?tag=order", "🛒", "Website orders", "Website के order", "Everyone who ordered from your website's cart, in one list", "आपकी website के cart से जिसने भी order किया — एक list में"),
     t("/poster/products", "🛍️", "My products", "मेरे products", "What you sell, with price and photo, on your website and posters", "आप क्या बेचते हैं — दाम और photo के साथ, website और poster पर"),
     t("/poster/photos", "🖼️", "Website photos", "Website की photos", "The photos your website needs, in the right place", "आपकी website को जो photos चाहिए, सही जगह पर"),
     t("/poster/seo", "🔎", "Show up on Google", "Google पर दिखें", "What to do so your business shows up on Google", "क्या करें कि आपका कारोबार Google पर दिखे"),
