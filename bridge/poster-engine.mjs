@@ -1121,10 +1121,14 @@ const CLICHES = `"सफलता की ओर", "आइए मिलकर", "
 // The heading is about the business whose poster it is (owner, 23 Dec 2026: "kitaabein subah chupchaap jagaati hain — bade ajeeb se
 // header … jo website hai usse related perfect header hone chahiye"). Until then this line said "a thought for the day, never an
 // advertisement, never a product mention", and the lines came back as poetry that fitted no business.
-const TRADE_LINE = (group, label) => label ? `The business is a ${label} (${group}). Both lines are about THIS trade and what it does for its customer: a benefit, a promise, or a reason to come today. It is this business's own poster, so it may gently sell. A reader must be able to tell the kind of business from the two lines alone. Do not name a product, a price or a brand (they are not known here).` : "";
+// The poster is there to sell (owner, 23 Dec 2026: "we want to sell the product … attract kare, pinch kare, click karke lead
+// generate kare"): the headline pinches a want or a worry of the customer, the second line says what this business does and asks them to act.
+const TRADE_LINE = (group, label) => label ? `The business is a ${label} (${group}). This poster must bring this business a customer: both lines are about THIS trade. A reader must be able to tell the kind of business from the two lines alone. Do not name a product, a price or a brand (they are not known here).` : "";
+/** The rules of a line that sells, shared by the trade's lines and a product's lines. */
+const SELL_RULES = `Honest only: pinch with an everyday truth the customer already feels, never with a made-up health, money or safety scare; never invent a fact, a number, a discount, a free thing or a guarantee.`;
 const TRADE_EXAMPLES = {
-  hi: `(मिठाई की दुकान) "हर ख़ुशी की पहली मिठास" · (AC की मरम्मत) "गर्मी से पहले हम पहुँचते हैं" · (कोचिंग) "आज की मेहनत, कल का नतीजा" · (पानी का purifier) "हर गिलास में भरोसा" · (ब्यूटी पार्लर) "आईना भी मुस्कुराए"`,
-  en: `(sweet shop) "The first sweet of every celebration" · (AC repair) "We reach before the heat does" · (coaching) "Today's effort, tomorrow's result" · (water purifier) "Trust in every glass" · (salon) "Make the mirror smile"`,
+  hi: `(मिठाई की दुकान) "मेहमान आ रहे हैं, मिठाई तैयार है?" → "ताज़ा मिठाई रोज़ बनती है — आज ही ऑर्डर करें" · (एसी की मरम्मत) "एसी चल रहा है, ठंडक नहीं?" → "घर आकर जाँच करते हैं — अभी कॉल करें" · (कोचिंग) "मेहनत पूरी, नंबर कम क्यों?" → "छोटे बैच में पढ़ाई — आज ही मिलकर पूछें" · (पानी की मशीन) "आपका पानी कितना साफ़ है?" → "घर के लिए सही मशीन चुनने में मदद — आज ही पूछें"`,
+  en: `(sweet shop) "Guests are coming. Sweets ready?" → "Fresh sweets made daily — order today" · (AC repair) "AC is on, but no cooling?" → "We check it at your home — call now" · (coaching) "Full effort, low marks. Why?" → "Small batches — come and ask today" · (water purifier) "How clean is your water?" → "Help choosing the right machine — WhatsApp us"`,
 };
 /** The day's two headline lines: a hook that makes people think + a warm second line, written for the trade. */
 async function signatureLines(theme, lang, dateStr, { group = "Personal", label = "" } = {}) {
@@ -1137,7 +1141,7 @@ async function signatureLines(theme, lang, dateStr, { group = "Personal", label 
   // Kept per trade (its label), not per trade GROUP: the prompt names the trade, so the first business of a group to ask used to
   // set the lines for every other trade in it (a bookshop's line on a water dealer's poster). "t2" = written under the rule above.
   const tradeKey = String(label || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
-  const file = path.join(LINES_DIR, `${dateStr}-${theme.slug}-${String(group).toLowerCase()}${tradeKey ? `-${tradeKey}` : ""}-${L}-t2.json`);
+  const file = path.join(LINES_DIR, `${dateStr}-${theme.slug}-${String(group).toLowerCase()}${tradeKey ? `-${tradeKey}` : ""}-${L}-t3.json`);
   if (fs.existsSync(file)) { try { const j = JSON.parse(fs.readFileSync(file, "utf8")); if (j.h1) return j; } catch { /* rewrite */ } }
   const occasion = theme.kind === "occasion";
   const day = Math.floor(new Date(dateStr + "T00:00:00Z").getTime() / 86400000);
@@ -1145,8 +1149,10 @@ async function signatureLines(theme, lang, dateStr, { group = "Personal", label 
 ${occasion ? `Occasion: ${theme.en} (${theme.hi}).` : `Theme of the day: ${theme.en} (${theme.hi}); mood: ${theme.greet || ""}.`}
 ${TRADE_LINE(group, label)}
 ${!occasion && label
-    ? `h1 — the headline, at most 6 words: what this trade gives its customer, said so the reader stops — ${HOOK_STYLES[day % HOOK_STYLES.length]}, about this trade. Plain, spoken words a shopkeeper would say; no exclamation marks; never a plain greeting, never a line that could sit on any other business's poster. Examples of the tone for other trades (style only, never copy; write for the trade given above): ${TRADE_EXAMPLES[L]}
-h2 — one line, at most 12 words, that says plainly what the customer gets from this business. It must say something h1 did not. No invented facts, years, numbers or guarantees.`
+    ? `h1 — the headline, at most 7 words. It must PINCH: name a want or a small worry this trade's customer already has, in their own spoken words, so they stop and think "that is me" — ${HOOK_STYLES[day % HOOK_STYLES.length]}, about this trade. No exclamation marks; never a plain greeting, never a line that could sit on any other business's poster.
+h2 — one line, at most 12 words: what this business does about it, ending with a short call to act now (call, WhatsApp, ask, order, visit — whichever suits the trade). It must say something h1 did not.
+${SELL_RULES}
+Examples for other trades, h1 → h2 (style only, never copy; write for the trade given above): ${TRADE_EXAMPLES[L]}`
     : `h1 — the headline, at most 6 words. It must make the reader pause: ${HOOK_STYLES[day % HOOK_STYLES.length]}. Plain, spoken words a shopkeeper would say; no exclamation marks; never a plain greeting. Tone examples (style only, never copy): ${HOOK_EXAMPLES[L]}
 h2 — one warm line, at most 12 words, that lands h1 in everyday life${occasion ? " and wishes the reader well for the occasion" : ""}. It must say something h1 did not.`}
 Never use: ${CLICHES}. No brand names, no numbers, no hashtags, no emojis, no quotation marks. Return JSON only: {"h1":"…","h2":"…"}`;
@@ -1166,12 +1172,14 @@ async function productLines(prod, benefit, lang, { label = "" } = {}) {
   fs.mkdirSync(LINES_DIR, { recursive: true });
   // "|2": written again under the prompt below (the old examples were Shubhora's own lines — "One link, your whole business" — and
   // the writer put them on a water ionizer's poster; owner, 23 Dec 2026: "Shubhora ke purpose se heading, product neeche").
-  const file = path.join(LINES_DIR, `product-${crypto.createHash("md5").update(`${name}|${benefit}|${L}|2`).digest("hex").slice(0, 12)}.json`);
+  const file = path.join(LINES_DIR, `product-${crypto.createHash("md5").update(`${name}|${benefit}|${L}|3`).digest("hex").slice(0, 12)}.json`);
   if (fs.existsSync(file)) { try { const j = JSON.parse(fs.readFileSync(file, "utf8")); if (j.h1) return j; } catch { /* rewrite */ } }
   const prompt = `You write the two lines on a small Indian business's product poster. Language: ${L === "hi" ? "Hindi (Devanagari script only; a product's English name may stay in English)" : "simple Indian English"}.
 Business: ${label || "a small business"}. Product: "${name}".${benefit ? ` Today's benefit to highlight: "${benefit}".` : ""}${prod?.offer ? ` Offer: "${prod.offer}".` : ""}${Array.isArray(prod?.benefits) && prod.benefits.length ? ` Other benefits: ${prod.benefits.slice(0, 4).join("; ")}.` : ""}
-h1 — the headline, at most 6 words: what this product changes for the customer, said as a hook — a question, a contrast or a small truth. Not the product name, not "buy now", no exclamation marks. The headline is about THIS product only — never about another product, an app, a link, a website or a business tool unless that is the product itself. Examples of the tone for other products (style only, never copy): ${L === "hi" ? `(पानी का ionizer) "हर गिलास में सेहत" · (काजू कतली) "मुँह में घुलती मिठास" · (AC service) "गर्मी में ठंडी नींद"` : `(water ionizer) "Health in every glass" · (kaju katli) "Sweetness that melts" · (AC service) "Cool sleep in the heat"`}
-h2 — one line, at most 12 words, that states today's benefit plainly (use the given benefit; do not invent facts, prices or guarantees).
+h1 — the headline, at most 7 words. It must PINCH: name the want or the small worry that makes a person need this product, in their own spoken words, so they stop and think "that is me" — a question, a contrast or a small truth. Not the product name, not "buy now", no exclamation marks. The headline is about THIS product only — never about another product, an app, a link, a website or a business tool unless that is the product itself.
+h2 — one line, at most 12 words: what this product does about it (use the given benefit), ending with a short call to act now (call, WhatsApp, ask, order, book — whichever suits).
+${SELL_RULES}
+Examples for other products, h1 → h2 (style only, never copy): ${L === "hi" ? `(पानी का ionizer) "आपका पानी कितना साफ़ है?" → "हर गिलास साफ़ और हल्का — आज ही demo पूछें" · (काजू कतली) "मेहमान आ रहे हैं, मिठाई तैयार है?" → "ताज़ा काजू कतली — अभी order करें" · (business का software) "ग्राहक ने message किया, जवाब कब गया?" → "हर message का जवाब तुरंत — आज ही शुरू करें"` : `(water ionizer) "How clean is your water?" → "Clean, light water in every glass — ask for a demo" · (kaju katli) "Guests are coming. Sweets ready?" → "Fresh kaju katli — order now" · (business software) "A customer messaged. When did you reply?" → "Every message answered at once — start today"`}
 No hashtags, no emojis, no quotation marks. Return JSON only: {"h1":"…","h2":"…"}`;
   try {
     const out = await writeJson(prompt, { temperature: 0.7 });
