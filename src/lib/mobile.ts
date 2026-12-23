@@ -91,6 +91,13 @@ export const billLogo = (u: unknown): string => {
   const s = String(u ?? "").trim();
   return /^https:\/\/[^\s"'<>\\]{4,490}$/.test(s) && !/\/art\/brand\/shubhora-/i.test(s) ? s : "";
 };
+/** The logo of a card for the bill: only the logo the owner set for the website. The card's photo is never used — it may be a
+ *  person's face, and a bill with no logo must print as it always did (owner's brief, 23 Dec 2026). */
+export const cardLogo = (data: unknown): string => {
+  const d = (data && typeof data === "object" ? data : {}) as { site?: unknown };
+  const site = (d.site && typeof d.site === "object" ? d.site : {}) as { logoUrl?: unknown };
+  return billLogo(site.logoUrl);
+};
 /** What the account already knows about the business (its card): used to fill the EMPTY boxes of the shop settings. */
 export type AccountFacts = { phone: string; address: string; gstin: string; upi: string };
 /** The settings form with its empty boxes filled from the account (owner, 23 Dec 2026: "settings jo dobara poochhti hain"). A box the

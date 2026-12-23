@@ -21,3 +21,9 @@ test("the logo on a bill: only a safe https picture, never stored with the setti
   const c = M.cleanMsSetup({ logo: "https://evil.example/x.png", shopName: "A" });
   assert.equal(c.logo, ""); assert.equal(c.showLogo, true); assert.equal(M.cleanMsSetup({ showLogo: false }).showLogo, false);
 });
+test("a card with a photo but no logo: the bill gets no picture", () => {
+  assert.equal(M.cardLogo({ avatarUrl: "https://cdn.example.com/face.jpg" }), "");
+  assert.equal(M.cardLogo({ avatarUrl: "https://cdn.example.com/face.jpg", site: {} }), "");
+  assert.equal(M.cardLogo({ avatarUrl: "https://cdn.example.com/face.jpg", site: { logoUrl: "https://cdn.example.com/logo.png" } }), "https://cdn.example.com/logo.png");
+  assert.equal(M.cardLogo({ site: { logoUrl: "https://shubhora.com/art/brand/shubhora-mark.png" } }), ""); assert.equal(M.cardLogo(null), "");
+});
