@@ -129,11 +129,12 @@ export async function blast(ownerId: string, text: string, opts: { max?: number;
   const expiry = await ownerPlanExpiry(ownerId);
   const list = await customersOf(ownerId);
   if (!expiry) return { sent: 0, total: list.length, linked: false, complete: true };
-  const max = Math.min(opts.max ?? 100, list.length);
+  const max = Math.max(0, opts.max ?? 100);
   let sent = 0, complete = true;
-  // `from`: where in the list this round starts (the "offer to everyone" goes round the whole list, 150 at a time)
-  const off = list.length ? Math.max(0, Math.round(opts.from ?? 0)) % list.length : 0;
-  for (const c of [...list.slice(off), ...list.slice(0, off)].slice(0, max)) {
+  // `from`: where in the list this send starts (the "offer to everyone" goes down the list 150 at a time — lib/offer-round.ts).
+  // It never wraps round: past the end there is nobody left to send to.
+  const off = Math.max(0, Math.round(opts.from ?? 0));
+  for (const c of list.slice(off, off + max)) {
     if (opts.until && Date.now() > opts.until) { complete = false; break; }
     const to = digitsOf(c.phone);
     if (opts.claim && !(await opts.claim(to))) continue;
