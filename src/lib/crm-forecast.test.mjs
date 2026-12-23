@@ -25,3 +25,9 @@ test("a quotation's answer on the link: the newest line counts, only for that qu
   assert.equal(F.quoteOpen({ status: "sent", valid_till: "2026-12-24" }, "2026-12-24"), true); assert.equal(F.quoteOpen({ status: "sent", valid_till: "2026-12-23" }, "2026-12-24"), false);
   assert.equal(F.quoteOpen({ status: "accepted", valid_till: null }, "2026-12-24"), false); assert.equal(F.quoteOpen({ status: "draft", valid_till: null }, "2026-12-24"), true);
 });
+test("the owner's own stage names: only known stages, short, and the app's name when none is given", () => {
+  assert.deepEqual(F.cleanStageNames({ new: "  Naya   grahak ", lost: "", nope: "x", visit_fixed: "y".repeat(40) }), { new: "Naya grahak", visit_fixed: "y".repeat(18) });
+  assert.deepEqual(F.cleanStageNames(null), {});
+  F.setStageNames({ interested: "Pakka" }); assert.equal(F.stageName("interested", "Interested"), "Pakka"); assert.equal(F.stageName("lost", "Lost"), "Lost");
+  F.setStageNames({}); assert.equal(F.stageName("interested", "Interested"), "Interested");
+});

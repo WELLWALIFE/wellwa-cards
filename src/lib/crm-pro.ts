@@ -76,8 +76,8 @@ export function cleanFieldValue(f: CrmField, v: unknown): string | null {
   if (f.type === "choice") return f.options?.includes(t) ? t : null;
   return t.slice(0, 200);
 }
-export type CrmPrefs = { ask_outcome: boolean; retry_after_min: number; missed_call_wa: boolean; missed_call_text: string; auto_task_new_lead: boolean; daily_summary: boolean; birthday_wish: boolean; stale_days: number; round_robin: boolean; call_target: number; sales_target_k: number; fields: CrmField[]; segments: CrmSegment[]; /** Auto follow-up (lib/crm-followup.ts), default off. */ followup: FollowupPrefs };
-export const DEFAULT_PREFS: CrmPrefs = { ask_outcome: true, retry_after_min: 180, missed_call_wa: false, missed_call_text: "Namaste {name} ji 🙏 {business} se call kiya tha, baat nahi ho paayi. Jab suvidha ho, is number par call ya message kar dein.", auto_task_new_lead: false, daily_summary: false, birthday_wish: false, stale_days: 7, round_robin: false, call_target: 0, sales_target_k: 0, fields: [], segments: [], followup: DEFAULT_FOLLOWUP };
+export type CrmPrefs = { /** the owner's own names for stages (lib/crm-forecast.ts cleanStageNames) */ stage_names: Record<string, string>; ask_outcome: boolean; retry_after_min: number; missed_call_wa: boolean; missed_call_text: string; auto_task_new_lead: boolean; daily_summary: boolean; birthday_wish: boolean; stale_days: number; round_robin: boolean; call_target: number; sales_target_k: number; fields: CrmField[]; segments: CrmSegment[]; /** Auto follow-up (lib/crm-followup.ts), default off. */ followup: FollowupPrefs };
+export const DEFAULT_PREFS: CrmPrefs = { stage_names: {}, ask_outcome: true, retry_after_min: 180, missed_call_wa: false, missed_call_text: "Namaste {name} ji 🙏 {business} se call kiya tha, baat nahi ho paayi. Jab suvidha ho, is number par call ya message kar dein.", auto_task_new_lead: false, daily_summary: false, birthday_wish: false, stale_days: 7, round_robin: false, call_target: 0, sales_target_k: 0, fields: [], segments: [], followup: DEFAULT_FOLLOWUP };
 
 const list = <T,>(r: { data: T[] | null }): T[] => (Array.isArray(r.data) ? r.data : []);
 const enc = encodeURIComponent;

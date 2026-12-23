@@ -1,6 +1,8 @@
 "use client";
 // Settings (docs/crm-pro.md 6, 3.13): calling behaviour + the existing sheets (quick replies, team, menu bot,
 // integrations, import, export). Reports = the existing analytics sheet, inline, plus a calls line.
+import { STAGE_KEYS } from "@/lib/crm-forecast";
+import { STAGE_BASE, applyStageNames } from "@/components/crm/i18n";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Zap, Users, GitBranch, Plug, Link2, Upload, Download, UserCheck, LoaderCircle, Check, PhoneCall } from "lucide-react";
@@ -135,6 +137,7 @@ export function ReportsSection() {
   return (
     <div className="space-y-3">
       <TargetCard agentName={agentName} />
+      <StageNames />
       <div className="flex gap-1.5">{([7, 30, 90] as const).map((d) => <Chip key={d} on={days === d} onClick={() => setDays(d)}>{d} {L.hi ? "दिन" : "days"}</Chip>)}</div>
       {err ? <div className="space-y-2 py-6 text-center"><p className="text-xs text-danger">{err}</p><button type="button" onClick={() => setRetry((n) => n + 1)} className="rounded-xl border border-border px-3 py-1.5 text-xs">↻</button></div>
         : !r ? <LoaderCircle className="mx-auto h-5 w-5 animate-spin text-muted" /> : (
@@ -219,6 +222,33 @@ function PersonalNumbers() {
         </>
       )}
     </section>
+  );
+}
+
+/** The owner's own names for the eight stages. Empty = the app's name. Only the name changes; reports and automatic
+ *  messages go by the stage itself. */
+export function StageNames() {
+  const { L, ctx, ws, reload } = useShell();
+  const [v, setV] = useState<Record<string, string>>(ws.prefs.stage_names ?? {});
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState("");
+  if (ctx.role !== "owner") return null;
+  const T = (en: string, hi: string) => (L.hi ? hi : en);
+  async function save() {
+    setNote("");
+    const r = await api<{ prefs?: { stage_names?: Record<string, string> }; error?: string }>("/api/crm/automations", { method: "PUT", json: { stage_names: v } }).catch(() => null);
+    if (!r?.ok) { setNote(r?.data?.error || L.failed); return; }
+    applyStageNames(r.data.prefs?.stage_names); setV(r.data.prefs?.stage_names ?? {}); setNote(T("✅ Saved.", "✅ Save हो गया।")); reload();
+  }
+  return (
+    <div className="rounded-xl border border-border bg-surface p-3">
+      <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center justify-between text-sm font-semibold text-ink">{T("Stage names", "Stage के नाम")}<span className="text-xs text-muted">{open ? "▲" : "▼"}</span></button>
+      {open && <div className="mt-2 space-y-2">
+        <p className="text-[11px] text-muted">{T("Write your own word for a stage, or leave it empty. Only the name on the screen changes.", "किसी stage के लिए अपना शब्द लिखें, या खाली छोड़ दें। सिर्फ़ screen पर नाम बदलता है।")}</p>
+        <div className="grid grid-cols-2 gap-2">{STAGE_KEYS.map((k) => <label key={k} className="text-[11px] text-muted">{STAGE_BASE[k][L.lang]}<input value={v[k] ?? ""} maxLength={18} onChange={(e) => setV({ ...v, [k]: e.target.value })} placeholder={STAGE_BASE[k][L.lang]} className="mt-0.5 w-full rounded-lg border border-border bg-bg px-2 py-1.5 text-sm text-ink" /></label>)}</div>
+        <div className="flex items-center gap-2"><button type="button" onClick={() => void save()} className="grad-brand rounded-xl px-3 py-1.5 text-xs font-semibold text-white">{L.save}</button>{note && <span className="text-xs text-muted">{note}</span>}</div>
+      </div>}
+    </div>
   );
 }
 

@@ -1,4 +1,5 @@
 "use client";
+import { stageName } from "@/lib/crm-forecast";
 import { SITE_URL } from "@/lib/site-url";
 // WhatsApp CRM for Shubhora: inbox of every lead (WhatsApp, card form, QR,
 // manual), the full chat thread with the bot's and the owner's messages, AI
@@ -279,7 +280,7 @@ export function Pipeline({ leads, onOpen, onMove }: { leads: Lead[]; onOpen: (id
             onDrop={onMove ? (e) => { e.preventDefault(); setOver(""); const id = e.dataTransfer.getData("text/lead"); const from = leads.find((l) => l.id === id); if (from && stage(from.status).key !== s.key) onMove(id, s.key); } : undefined}
             className={`w-[68vw] max-w-[260px] shrink-0 rounded-2xl border p-2 ${over === s.key ? "border-brand bg-brand-soft" : "border-border bg-surface2/40"}`}>
             <div className="flex items-center justify-between px-1 pb-2 text-xs">
-              <span className={`rounded-full px-2 py-0.5 font-semibold ${s.cls}`}>{s.label} · {xs.length}</span>
+              <span className={`rounded-full px-2 py-0.5 font-semibold ${s.cls}`}>{stageName(s.key, s.label)} · {xs.length}</span>
               {val > 0 && <span className="text-faint">{rupees(val)}</span>}
             </div>
             <div className="space-y-1.5">
@@ -290,7 +291,7 @@ export function Pipeline({ leads, onOpen, onMove }: { leads: Lead[]; onOpen: (id
                   <p className="truncate text-[11px] text-muted">{l.ai_next || l.ai_intent || l.message}</p>
                   {l.next_follow_up && <p className={`mt-0.5 text-[10px] ${isOverdue(l.next_follow_up) ? "text-danger" : "text-faint"}`}>⏰ {when(l.next_follow_up)}</p>}
                 </button>
-                {onMove && <select aria-label="Move to" value="" onChange={(e) => { if (e.target.value) onMove(l.id, e.target.value); }} className="w-full rounded-b-xl border-t border-border bg-surface2/40 px-2 py-1 text-[11px] font-semibold text-muted"><option value="">Move to… / यहाँ ले जाएँ…</option>{STAGES.filter((x) => x.key !== s.key).map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</select>}
+                {onMove && <select aria-label="Move to" value="" onChange={(e) => { if (e.target.value) onMove(l.id, e.target.value); }} className="w-full rounded-b-xl border-t border-border bg-surface2/40 px-2 py-1 text-[11px] font-semibold text-muted"><option value="">Move to… / यहाँ ले जाएँ…</option>{STAGES.filter((x) => x.key !== s.key).map((x) => <option key={x.key} value={x.key}>{stageName(x.key, x.label)}</option>)}</select>}
                 </div>
               ))}
               {xs.length === 0 && <p className="px-1 py-3 text-center text-[11px] text-faint">Empty</p>}

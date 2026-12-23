@@ -5,11 +5,13 @@ import { createContext, useContext, type ReactNode } from "react";
 import { api } from "@/lib/poster-client";
 import type { Ctx, Wa, Team, Agent, Lead } from "@/components/crm/crm";
 import type { CrmStrings } from "@/components/crm/i18n";
+import { applyStageNames } from "@/components/crm/i18n";
+import { stageName } from "@/lib/crm-forecast";
 
 export type LeadPro = Lead & { kind: "lead" | "customer" | "lost"; alt_phone: string; business: string; address: string; pincode: string; birthday: string | null; anniversary: string | null; lang: string; product_ids: string[]; budget_paise: number; last_activity_at: string; last_call_at: string | null; calls_count: number; opted_out?: boolean; last_in?: { text: string; at: string } | null; last_call?: { at: string; outcome: string; note: string } | null };
 export type Task = { id: string; lead_id: string | null; assigned_to: string | null; kind: "call" | "whatsapp" | "visit" | "meeting" | "other"; title: string; text: string; due_at: string; remind_at: string | null; done_at: string | null; outcome: string; source: string; created_at: string };
 export type Call = { id: string; lead_id: string | null; agent_id: string | null; direction: "out" | "in"; channel: string; status: string; started_at: string; seconds: number; outcome: string; note: string; recording_url: string | null };
-export type Prefs = { ask_outcome: boolean; retry_after_min: number; missed_call_wa: boolean; missed_call_text: string; auto_task_new_lead: boolean; daily_summary: boolean; birthday_wish: boolean; stale_days: number; round_robin: boolean; call_target: number; fields?: CrmField[]; segments?: CrmSegment[]; followup?: { on: boolean; steps: { day: number; text: string }[] } };
+export type Prefs = { stage_names?: Record<string, string>; ask_outcome: boolean; retry_after_min: number; missed_call_wa: boolean; missed_call_text: string; auto_task_new_lead: boolean; daily_summary: boolean; birthday_wish: boolean; stale_days: number; round_robin: boolean; call_target: number; fields?: CrmField[]; segments?: CrmSegment[]; followup?: { on: boolean; steps: { day: number; text: string }[] } };
 export type CrmField = { key: string; label: string; type: "text" | "number" | "date" | "choice"; options?: string[] };
 export type CrmSegment = { name: string; q: Record<string, string | number> };
 export type Workspace = { wa: Wa; channel: string; role: "owner" | "manager" | "agent"; ownerId: string; me: string; teams: Team[]; upi: string; payee: string; business: string; prefs: Prefs; agents: Agent[]; line: { number: string; caller_id: string; label: string } | null };
@@ -78,7 +80,7 @@ export function StagePill({ status, hi }: { status: string; hi: boolean }) {
   const k = ["new", "contacted", "interested", "follow_up", "visit_fixed", "visit_done", "converted", "lost"].includes(status) ? status : status === "won" ? "converted" : status === "hot" ? "interested" : status === "warm" ? "contacted" : "new";
   const cls: Record<string, string> = { new: "bg-surface2 text-muted", contacted: "bg-ai/10 text-ai", interested: "bg-brand-soft text-brand-ink", follow_up: "bg-lead/15 text-lead", visit_fixed: "bg-ai/10 text-ai", visit_done: "bg-brand-soft text-brand-ink", converted: "bg-good/15 text-good", lost: "bg-surface2 text-faint" };
   const label: Record<string, [string, string]> = { new: ["नया", "New"], contacted: ["बात हुई", "Contacted"], interested: ["रुचि है", "Interested"], follow_up: ["Follow-up", "Follow-up"], visit_fixed: ["Visit तय", "Visit fixed"], visit_done: ["Visit हुई", "Visit done"], converted: ["बिका", "Won"], lost: ["गया", "Lost"] };
-  return <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${cls[k]}`}>{label[k][hi ? 0 : 1]}</span>;
+  return <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${cls[k]}`}>{stageName(k, label[k][hi ? 0 : 1])}</span>;
 }
 export function BottomSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   return (
@@ -92,6 +94,7 @@ export function BottomSheet({ title, onClose, children }: { title: string; onClo
 }
 export async function loadWorkspace(as: string | null): Promise<Workspace | null> {
   const r = await api<Workspace & { error?: string }>(`/api/crm/workspace?x=1${as ? `&as=${as}` : ""}`);
+  if (r.ok) applyStageNames(r.data.prefs?.stage_names);
   return r.ok ? r.data : null;
 }
 

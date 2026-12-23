@@ -1,5 +1,6 @@
 // Every word the CRM Pro screens show, Hindi first (the owner's customers' language), English on the app's EN toggle.
 // Use: const L = useCrmT(); L.today — never a bare English string in a CRM Pro component (owner's rule, 21 Oct 2026).
+import { setStageNames, stageName } from "@/lib/crm-forecast";
 import { useT } from "@/lib/poster-i18n";
 
 const STR = {
@@ -76,6 +77,12 @@ export function useCrmT(): CrmStrings & { lang: "hi" | "en"; hi: boolean } {
 export const STAGE_LABEL: Record<string, { hi: string; en: string }> = {
   new: { hi: "नया", en: "New" }, contacted: { hi: "बात हुई", en: "Contacted" }, interested: { hi: "रुचि है", en: "Interested" }, follow_up: { hi: "Follow-up", en: "Follow-up" }, visit_fixed: { hi: "Visit तय", en: "Visit fixed" }, visit_done: { hi: "Visit हुई", en: "Visit done" }, converted: { hi: "बिका", en: "Won" }, lost: { hi: "गया", en: "Lost" },
 };
+export const STAGE_BASE: Record<string, { hi: string; en: string }> = Object.fromEntries(Object.entries(STAGE_LABEL).map(([k, v]) => [k, { ...v }]));
+/** Put the owner's own stage names in place (called when the workspace loads, and after they are saved). */
+export function applyStageNames(names: unknown) {
+  setStageNames(names);
+  for (const k of Object.keys(STAGE_BASE)) { const n = stageName(k, ""); STAGE_LABEL[k] = n ? { hi: n, en: n } : { ...STAGE_BASE[k] }; }
+}
 /** Where a lead came from, by its source (lower case). Anything not here shows as it was saved. */
 export const SOURCE_LABEL: Record<string, { hi: string; en: string }> = {
   "facebook lead form": { hi: "Facebook lead form से", en: "Facebook lead form" },

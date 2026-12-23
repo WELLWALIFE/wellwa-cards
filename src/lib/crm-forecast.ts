@@ -36,3 +36,16 @@ export function quoteAnswerOf(texts: string[], number: string): "yes" | "no" | "
 }
 /** May the customer still answer? Not after the shop closed it, and not after its last day (India days). */
 export const quoteOpen = (q: { status: string; valid_till: string | null }, today: string) => (q.status === "draft" || q.status === "sent") && (!q.valid_till || q.valid_till >= today);
+
+/** The owner's own names for the eight stages (owner, 24 Dec 2026: "sab banao"). Only the NAME on the screen changes — the
+ *  stage's key, and so every report, follow-up and automatic message, stays exactly as it was. */
+export const STAGE_KEYS = ["new", "contacted", "interested", "follow_up", "visit_fixed", "visit_done", "converted", "lost"] as const;
+export function cleanStageNames(v: unknown): Record<string, string> {
+  const out: Record<string, string> = {}; const x = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  for (const k of STAGE_KEYS) { const t = String(x[k] ?? "").replace(/\s+/g, " ").trim().slice(0, 18); if (t) out[k] = t; }
+  return out;
+}
+let stageNames: Record<string, string> = {};
+export const setStageNames = (v: unknown) => { stageNames = cleanStageNames(v); };
+/** The name to draw for a stage: the owner's own, else the app's. */
+export const stageName = (key: string, fallback: string) => stageNames[key] || fallback;
