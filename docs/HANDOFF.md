@@ -16,7 +16,7 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
-## 24 Dec 2026 — AI Manager: its own WhatsApp number, reads the books, simple setup — NOT deployed, migration 0124 NOT run
+## 24 Dec 2026 — AI Manager: its own WhatsApp number, reads the books, simple setup — DEPLOYED (9cd67c5e, owner: "हाँ, deploy करो"), migration 0124 run
 - Owner: the AI Manager is one more employee with its own number (Wellwa: 9728411011), only for the boss, staff and technicians. The business
   number (7410995599) stays for customers. Migration 0124 (additive): mgr_settings.line_phone + watch, mgr_tasks.ref (unique), table mgr_messages.
 - Own number: header `X-Shubhora-Line: manager` → worker `bridge/manager-line.mjs`, folder `tenants/<user id>.mgr` (bridge/manager.mjs). Only the
@@ -29,7 +29,7 @@ fixes it; the 500 serves nothing and nothing links to it).
 - Screen: six-step setup until switched on, then five tabs (Today, Work, People, Money, Settings); every old card kept, only moved.
 - Checked: real engine with a fake database / WhatsApp / AI (15 checks), real worker in an empty folder up to the QR, 78 bridge tests, the three
   AI Manager scripts, the screen with sample data (phone, desktop, Hindi, English, dark). NOT checked: real WhatsApp, signed in, real migration.
-- Before use: Nitin Yadav is saved with 9728411011 and needs another number (the setup asks for it).
+- Nitin Yadav is saved with 9728711011 (one digit apart from the AI Manager's 9728411011; both confirmed by the owner). Next: the owner links 9728411011 in step 1.
 
 ## 22 Dec 2026 — customer websites answer faster (all database reads start together) — DEPLOYED (8b5777e9, owner: "Haan, deploy karo")
 - Measured on the server: astroauragurukul.com 1.6–2.0 s to the first byte, jaidevrajwal.com 1.3–1.5 s; TLS 0.013 s, server idle. The database
