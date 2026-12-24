@@ -44,7 +44,7 @@ export default function RootLayout({
     >
       <body className="min-h-full flex flex-col">
         <Script id="theme-init" strategy="beforeInteractive">
-          {`try{var t=localStorage.getItem('wellwa-theme');if(t){document.documentElement.dataset.theme=t;}}catch(e){}`}
+          {`try{var t=localStorage.getItem('wellwa-theme');if(t){document.documentElement.dataset.theme=t;}}catch(e){}try{if(/(^|; )sh_staff=[^;]/.test(document.cookie))document.documentElement.dataset.staff='1';}catch(e){}`}
         </Script>
         {/* "Install app" (PWA): keep Chrome's install signal for our button. Chrome's own pop-up still shows too. */}
         <Script id="pwa-install" strategy="beforeInteractive">

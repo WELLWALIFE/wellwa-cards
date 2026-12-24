@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Coins, LoaderCircle, Sparkles, X } from "lucide-react";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { api } from "@/lib/poster-client";
+import { staffInfo, staffOwnerId } from "@/lib/staff-client";
 import { AddCredits } from "@/components/poster/add-credits";
 import { planPrice } from "@/lib/billing";
 import { SubscribeButton } from "@/components/subscribe-button";
@@ -18,6 +19,7 @@ let cached: Promise<Omit<AiAccess, "loading" | "refresh">> | null = null;
 async function load(): Promise<Omit<AiAccess, "loading" | "refresh">> {
   const sb = getBrowserSupabase();
   if (!sb) return { active: false, subscribed: false, balance: 0, associate: false };
+  if (await staffOwnerId()) { const me = await staffInfo(); const ok = !!me && me !== "off"; return { active: ok && (me.paid || me.credits > 0), subscribed: ok && me.paid, balance: ok ? me.credits : 0, associate: false }; }   // the business's plan
   const [{ data: plan }, { data: credits }, { data: user }] = await Promise.all([
     sb.rpc("my_plan"), sb.rpc("my_credits"), sb.auth.getUser(),
   ]);

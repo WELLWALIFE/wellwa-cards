@@ -44,7 +44,7 @@ export async function accessOf(scope: Scope, setup: JobSetup): Promise<JobAccess
 function accessFrom(scope: Scope, setup: JobSetup, row: { id: string; name: string } | null): JobAccess {
   if (scope.role === "owner") return { title: "Owner", rights: ALL_RIGHTS, agentId: null, owner: true };
   const st = row ? setup.staff[row.id] : undefined;
-  const rights: Right[] = st ? st.rights : scope.role === "manager" ? ALL_RIGHTS : ["book", "measure"];
+  const rights: Right[] = st ? st.rights : scope.role === "manager" && !scope.tasks ? ALL_RIGHTS : ["book", "measure"];
   return { title: st?.title || (scope.role === "manager" ? "Manager" : "Staff"), rights, agentId: row?.id ?? null, owner: false };
 }
 export const has = (a: JobAccess, r: Right) => a.rights.includes(r);

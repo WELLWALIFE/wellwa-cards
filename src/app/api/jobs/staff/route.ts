@@ -39,7 +39,7 @@ export async function POST(request: Request) {
   if (!name) return NextResponse.json({ error: "Write the person's name." }, { status: 400 });
   if (!phone) return NextResponse.json({ error: "Write their 10-digit mobile — the invite and the work messages go there." }, { status: 400 });
   const rows = list(await restAsService<Row[]>(`crm_agents?owner_id=eq.${scope.ownerId}&select=${COLS}`));
-  if (rows.length >= 20) return NextResponse.json({ error: "Team limit reached (20)." }, { status: 400 });
+  if (rows.length >= 500) return NextResponse.json({ error: "Team limit reached." }, { status: 400 });
   if (rows.some((r) => r.phone.replace(/\D/g, "").slice(-10) === phone.slice(-10) && r.active)) return NextResponse.json({ error: "This mobile is already in your staff." }, { status: 409 });
   const r = await restAsService<Row[]>(`crm_agents?select=${COLS}`, { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ owner_id: scope.ownerId, name, phone, role: "agent", join_code: newJoinCode() }) });
   const row = list(r)[0];

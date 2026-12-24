@@ -15,6 +15,7 @@ import {
   type BillKind, type BillLine, type BillRow, type ItemRow, type MsRight, type MsSetup, type UnitRow,
 } from "@/lib/mobile";
 import type { MsAccess } from "@/lib/mobile-types";
+import { billRights } from "@/lib/staff";
 
 const list = <T,>(r: { data: T[] | null }) => (Array.isArray(r.data) ? r.data : []);
 const setupMemo = new Map<string, { v: MsSetup; until: number }>();
@@ -70,7 +71,7 @@ export async function msCtx(request: Request, as: string | null): Promise<{ ok: 
   const name = (row?.name || prof || "").trim().slice(0, 60);
   if (scope.role === "owner") return { ok: true, scope, setup, access: { title: "Owner", rights: MS_ALL_RIGHTS, owner: true, name: name || "Owner", store: "", agentId: "", general } };
   const st = row ? setup.staff[row.id] : undefined;
-  const rights: MsRight[] = st ? st.rights : scope.role === "manager" ? MS_ALL_RIGHTS : ["bill"];
+  const rights: MsRight[] = scope.tasks ? billRights(scope.tasks) : st ? st.rights : scope.role === "manager" ? MS_ALL_RIGHTS : ["bill"];
   return { ok: true, scope, setup, access: { title: st?.title || (scope.role === "manager" ? "Manager" : "Counter"), rights, owner: false, name, store: st?.store ?? "", agentId: row?.id ?? "", general } };
 }
 

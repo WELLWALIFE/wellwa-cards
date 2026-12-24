@@ -1,6 +1,7 @@
 // Custom-domain routing for verified customer domains and white-label brands.
 import { PLATFORM_HOSTS, SITE_HOST, SITE_URL } from "@/lib/site-url";
 import { ownBlogPath } from "@/lib/biz";
+import { pageOk } from "@/lib/staff";
 import { NextResponse, type NextRequest } from "next/server";
 
 const SUPA = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
@@ -46,10 +47,21 @@ async function resolveDomain(host: string): Promise<{ username: string | null; o
   return got;
 }
 
+/** A staff login's phone carries its ticks in a cookie (lib/staff-client.ts): the owner's screens send it to its own Home before anything
+ *  is drawn. Only the way of the screens — every server route checks the login itself (lib/staff-server.ts). */
+function staffHome(req: NextRequest): NextResponse | null {
+  const c = req.cookies.get("sh_staff")?.value, p = req.nextUrl.pathname.replace(/\/+$/, "");
+  if (!c || !/^\/(poster|dashboard|cards|settings|leads|ads|analytics|whatsapp|studio|ai)(\/|$)/.test(p) || p === "/poster/work") return null;
+  if (p !== "/poster" && p.startsWith("/poster/") && pageOk(p, c.split("."))) return null;
+  const url = req.nextUrl.clone(); url.pathname = "/poster/work"; url.search = "";
+  return NextResponse.redirect(url, 302);
+}
+
 export async function proxy(req: NextRequest) {
   const host = (req.headers.get("host") ?? "").toLowerCase().split(":")[0];
   // One address for search engines: www → bare domain.
   if (host === `www.${SITE_HOST}`) return NextResponse.redirect(`${SITE_URL}${req.nextUrl.pathname}${req.nextUrl.search}`, 301);
+  if (OWN.has(host)) { const home = staffHome(req); if (home) return home; }
   if (!host || OWN.has(host) || host.length > 253 || !/^[a-z0-9.-]+$/.test(host)) return NextResponse.next();
 
   const got = await resolveDomain(host);

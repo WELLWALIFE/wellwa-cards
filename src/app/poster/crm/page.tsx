@@ -10,6 +10,7 @@ import { useCrmT } from "@/components/crm/i18n";
 import { Shell, loadWorkspace, type Workspace, type LeadPro, type CrmShell } from "@/components/crm/shared";
 import { CallReturnWatcher, CallOutcomeSheet, CallList, CloudCallSheet, DialSheet, UnloggedCalls, dial, type CallListItem, type PendingCall } from "@/components/crm/call";
 import { TodayScreen } from "@/components/crm/today";
+import { isStaffHere } from "@/lib/staff-client";
 import { CustomersList } from "@/components/crm/list";
 import { CustomerScreen } from "@/components/crm/customer";
 import { CalendarSection } from "@/components/crm/tasks";
@@ -71,7 +72,7 @@ function CrmPage() {
   const switchWs = (id: string | null) => { setAs(id); setWs(null); setCustomer(null); setCallList(null); try { if (id) localStorage.setItem(WS_KEY, id); else localStorage.removeItem(WS_KEY); } catch { /* ignore */ } };
   if (!ready || (!ws && !wsErr)) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   if (!ws || !shell) return <div className="space-y-3 py-16 text-center"><p className="text-sm text-danger">{wsErr}</p><button type="button" onClick={loadWs} className="rounded-xl border border-border px-4 py-2 text-sm">↻</button></div>;
-  const firstName = (ws.business || "").split(/\s+/)[0] || "";
+  const firstName = ((isStaffHere() && ws.agents.find((a) => a.id === ws.me)?.name) || ws.business || "").split(/\s+/)[0] || "";
   const sections: [Section, string][] = [["today", L.today], ["customers", L.customers], ["calendar", L.calendar], ["reports", L.reports], ["settings", L.settings]];
 
   return (

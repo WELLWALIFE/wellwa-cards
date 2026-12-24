@@ -869,7 +869,7 @@ export function TeamSheet({ ctx, onClose, onChanged }: { ctx: Ctx; onClose: () =
     if (r.ok) { setCode(""); onChanged(); }
   }
   const shareInvite = (a: AgentFull) => {
-    const t = `You are invited to our WhatsApp CRM team on Shubhora.\n1. Open ${SITE_URL}/poster and log in (or sign up)\n2. Go to CRM → ⋮ → Join a team\n3. Enter code: ${a.join_code}`;
+    const t = `You are invited to our WhatsApp CRM team on Shubhora.\n1. Open ${SITE_URL}/poster and log in (or sign up)\n2. Go to Customers → Settings → Join a team\n3. Enter code: ${a.join_code}`;
     const d = a.phone.replace(/[^0-9]/g, "");
     if (d) openWhatsAppChat(d, t); else window.open(`https://wa.me/?text=${encodeURIComponent(t)}`, "_blank");
   };

@@ -16,6 +16,15 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
+## 24 Dec 2026 — Staff login + Add staff on one screen — NOT deployed, migration 0125 NOT run
+**Order for going live: run migration 0125 FIRST, then deploy** (the admin dashboard and the CRM team list read the new columns).
+- Owner's design (24 Dec 2026): /poster/staff — name, mobile, designation, email (optional), password (made by the app or typed), tick the work, Create. No limit on the number of staff. The login page has **Login | Staff login**; the staff password alone decides which company opens (no "where do you want to work?", no list of companies). A person's own account on the same mobile is wholly separate.
+- A staff login = a `crm_agents` row with `tasks` + its own auth account `staff-<row id>@staff.neuraledge.me`, `app_metadata.staff_owner` = the owner. Only that app_metadata is trusted, never the row alone (an owner can write any id into a row). People who joined with a code (tasks null) work as before.
+- Rules are in `lib/staff.ts` (ticks → routes, screens, bill rights; anything not listed is closed) and `lib/staff-server.ts`. A NEW API route or screen stays closed for staff until it is added there.
+- Website tick: words, photos, buttons, products, reviews, SEO. The set-up screens (/poster/onboard: name, about, address, trade, social links) stay the owner's: they fill themselves from the owner's auth account and a staff save would write empty words over the website.
+- Switch off / remove: closed at once (server), login locked; customers and work stay. "AI Manager" tick keeps the person on the manager's list; that tick alone makes no login.
+- Tested: `src/lib/staff.test.mjs`; the migration and its access rules on a throw-away Postgres (17 checks); 59 checks through the real routes, and the screens in a browser, against a local stand-in for Supabase. NOT tested: the live Supabase, real WhatsApp, the Play Store app itself, posters / AI made by a staff login, jobs and jewellery screens as staff.
+
 ## 24 Dec 2026 — AI Manager is ON for Wellwa (first real use); three small fixes — DEPLOYED (8cb7acd1, owner: "हाँ, deploy करो")
 - 9728411011 is linked; the owner switched the AI Manager on at 14:15 with all four watch switches (9 AM / 6 PM / 7 PM). Real WhatsApp works both
   ways: both Nitins got their list, the owner's question at 14:18 was answered in the same minute.

@@ -27,11 +27,13 @@ export async function loadOwnDetails(): Promise<OwnDetails | null> {
   ]);
   const u = data.user;
   if (!u) return null;
-  const meta = (u.user_metadata ?? {}) as { display_name?: string; full_name?: string; phone?: string; contact_email?: string; business?: Business };
+  // A staff login edits the business's card: the business's profile speaks, never the staff member's own name or address.
+  const staff = !!(u.app_metadata as { staff_owner?: string } | undefined)?.staff_owner;
+  const meta = (staff ? {} : u.user_metadata ?? {}) as { display_name?: string; full_name?: string; phone?: string; contact_email?: string; business?: Business };
   const p = prof?.data.profiles?.find((x) => x.is_default) ?? prof?.data.profiles?.[0];
   const b = meta.business ?? {};
   const phone = (p?.phone || meta.phone || "").replace(/\D/g, "").slice(-10);
-  const email = u.email && !/@phone\./.test(u.email) ? u.email : meta.contact_email ?? "";
+  const email = u.email && !staff && !/@phone\./.test(u.email) ? u.email : meta.contact_email ?? "";
   return {
     name: meta.display_name || meta.full_name || p?.name || "", business: b.name || "", type: categoryOf(b.category ?? p?.category ?? "")?.en ?? "",
     photo: p?.photo_url ?? "", logo: p?.logo_url ?? "", phone, email,

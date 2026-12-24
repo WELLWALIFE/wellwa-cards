@@ -67,7 +67,7 @@ export async function jwCtx(request: Request, as: string | null): Promise<
   const name = (row?.name || prof || "").trim().slice(0, 60);
   if (scope.role === "owner") return { ok: true, scope, setup, access: { title: "Owner", rights: JW_ALL_RIGHTS, owner: true, name: name || "Owner" } };
   const st = row ? setup.staff[row.id] : undefined;
-  const rights: JwRight[] = st ? st.rights : scope.role === "manager" ? JW_ALL_RIGHTS : ["bill", "orders"];
+  const rights: JwRight[] = st ? st.rights : scope.role === "manager" && !scope.tasks ? JW_ALL_RIGHTS : ["bill", "orders"];
   return { ok: true, scope, setup, access: { title: st?.title || (scope.role === "manager" ? "Manager" : "Counter"), rights, owner: false, name } };
 }
 export const jwDenied = (what: string) => NextResponse.json({ error: `You do not have the right to ${what}. Ask the owner (Jewellery → Settings → Staff).` }, { status: 403 });

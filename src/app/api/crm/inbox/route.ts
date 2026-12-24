@@ -15,7 +15,7 @@ export async function GET(request: Request) {
     // A plan, or the CRM / WhatsApp AI bought alone (single services, 28 Nov 2026): the WhatsApp state is shown either way.
     (scope.role === "owner" ? waPlanExpiry(me.token) : ownerPlanExpiry(scope.ownerId))
       .then(async (e) => e ?? (await serviceExpiry(scope.ownerId, "crm")) ?? (await serviceExpiry(scope.ownerId, "wa_ai"))),
-    memberships(me.token, me.id),
+    me.staff ? [] : memberships(me.token, me.id),
     agentsFor(me.token, scope.ownerId, scope.role),
   ]);
   // Connection state is best-effort: the inbox must render even when the bridge is down.
@@ -27,5 +27,5 @@ export async function GET(request: Request) {
   const payee = card?.company || card?.name || "";
   const wa = cloud?.enabled ? "connected" : !exp ? "plan" : !st?.ok ? "offline" : st.data.state === "connected" ? "connected" : "disconnected";
   const channel = cloud?.enabled ? "cloud" : "qr";
-  return NextResponse.json({ leads, wa, channel, role: scope.role, ownerId: scope.ownerId, me: me.id, teams, upi, payee, agents: agents.map((a) => ({ id: a.agent_user_id, name: a.name || a.phone, role: a.role, joined: !!a.agent_user_id })).filter((a) => a.id) });
+  return NextResponse.json({ leads, wa, channel, role: scope.role, ownerId: scope.ownerId, me: me.id, teams, upi, payee, agents: agents.filter((a) => !a.tasks || a.tasks.includes("crm")).map((a) => ({ id: a.agent_user_id, name: a.name || a.phone, role: a.role, joined: !!a.agent_user_id })).filter((a) => a.id) });
 }

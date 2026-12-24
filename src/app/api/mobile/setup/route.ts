@@ -2,13 +2,14 @@
 import { NextResponse } from "next/server";
 import { restAsService } from "@/lib/poster-server";
 import { cleanMsSetup } from "@/lib/mobile";
+import { billRights } from "@/lib/staff";
 import { accountCard, msCtx, msDenied, msHas, msSetup, saveMsSetup } from "@/lib/mobile-server";
 
 export async function GET(request: Request) {
   const c = await msCtx(request, new URL(request.url).searchParams.get("as"));
   if (!c.ok) return c.res;
   const staff = msHas(c.access, "setup")
-    ? (await restAsService<{ id: string; name: string; phone: string; role: string }[]>(`crm_agents?owner_id=eq.${c.scope.ownerId}&active=is.true&select=id,name,phone,role&order=created_at`)).data ?? []
+    ? ((await restAsService<{ id: string; name: string; phone: string; role: string; tasks: string[] | null }[]>(`crm_agents?owner_id=eq.${c.scope.ownerId}&active=is.true&select=id,name,phone,role,tasks&order=created_at`)).data ?? []).filter((x) => !x.tasks || billRights(x.tasks).length).map(({ tasks, ...x }) => ({ ...x, ticked: !!tasks }))
     : [];
   // The account's own facts, for the form's empty boxes (the page fills them; nothing is saved until Save).
   const a = msHas(c.access, "setup") ? await accountCard(c.scope.ownerId) : null;

@@ -13,6 +13,7 @@ import QRCode from "qrcode";
 import { api, isLoggedIn, uploadImage } from "@/lib/poster-client";
 import { compressToFile } from "@/lib/image-utils";
 import { useT } from "@/lib/poster-i18n";
+import { useIsStaff } from "@/lib/staff-client";
 import { goBack } from "@/lib/nav-back";
 import { SITE_PHOTO_CREDITS } from "@/lib/site-pricing";
 import { CreditPrice, UnlockDialog, useAiAccess } from "@/lib/ai-access";
@@ -347,7 +348,7 @@ function Swatch({ p, on, onClick, label }: { p: SitePalette; on: boolean; onClic
 
 export default function WebsiteEditPage() {
   const router = useRouter();
-  const { lang } = useT(); const hi = lang !== "en";
+  const { lang } = useT(); const hi = lang !== "en"; const isStaff = useIsStaff();
   const [s, setS] = useState<Status | null>(null);
   const [card, setCard] = useState<Card | null>(null);
   const [tab, setTab] = useState<Tab>("look");
@@ -1630,7 +1631,11 @@ export default function WebsiteEditPage() {
   const embedSrc = tab === "text" && atBlock === "__page" ? `${EMBED.text!(s.cardId)}&addpage=1` : tab === "text" && atBlock === "__add" ? `${EMBED.text!(s.cardId)}&add=${encodeURIComponent(curSlug)}${addReq ? `&addkind=${addReq.kind}&after=${encodeURIComponent(addReq.after)}&n=${addReq.n}` : ""}` : tab === "text" && atBlock ? `${EMBED.text!(s.cardId)}&block=${encodeURIComponent(atBlock)}` : tab === "text" && soloText ? `${EMBED.text!(s.cardId)}&page=${encodeURIComponent(soloText.slug)}` : EMBED[tab]?.(s.cardId);
   // A screen of its own (Products, Timings & address …), shown inside this page: below the part's heading, or inside the Products /
   // Services panel's second step.
-  const embedPane = embedSrc ? (
+  // A staff login: the set-up screens fill themselves from the owner's own account, which a staff login does not have; saving one there
+  // would write empty words over the website. They stay the owner's.
+  const embedPane = isStaff && embedSrc?.startsWith("/poster/onboard") ? (
+    <p className="rounded-xl bg-surface2 p-4 text-sm text-muted">{hi ? "ये जानकारी सिर्फ़ मालिक अपने login से बदल सकते हैं।" : "Only the owner can change this, from their own login."}</p>
+  ) : embedSrc ? (
     <EmbedPane src={embedSrc} title={TABS.find((t) => t.key === tab)?.label ?? ""} saveTick={saveTick} onSync={onEmbedSync}
           // The full editor inside ("All pages & text", "Contact buttons") posts its card from its first moment — a blank "Your Name /
           // Good work, done properly" card while it is still loading — and "not saved" with it: the window showed that blank site and the

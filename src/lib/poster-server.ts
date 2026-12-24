@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { serviceHeaders, SUPA_URL } from "@/lib/admin-guard";
 import { SITE_URL, cardHome } from "@/lib/site-url";
+import type { Caller } from "@/lib/staff-server";
 
 const ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
 
@@ -22,7 +23,7 @@ export type PosterProfile = {
  * that reloads fires the same routes again). A token Supabase has confirmed is now reused for up to 5 minutes (never past
  * the token's own expiry), and calls that arrive together share one check. Signing out gives the browser a new token, so
  * the cache never answers for a different person; a deleted or banned account can still get answers for those minutes. */
-type Who = { id: string; email?: string };
+type Who = { id: string; email?: string; /** a staff login (lib/staff-server.ts): the business it belongs to */ staffOwner?: string };
 const whoCache = new Map<string, { who: Who; until: number }>();
 const whoFlying = new Map<string, Promise<Who | null>>();
 const WHO_TTL = 5 * 60_000;
@@ -37,9 +38,9 @@ async function whoIs(token: string): Promise<Who | null> {
   if (flying) return flying;
   const p = fetch(`${SUPA_URL}/auth/v1/user`, { headers: { apikey: ANON, Authorization: `Bearer ${token}` }, cache: "no-store" })
     .then((r) => (r.ok ? r.json() : null)).catch(() => null)
-    .then((j: { id?: string; email?: string } | null) => {
+    .then((j: { id?: string; email?: string; app_metadata?: { staff_owner?: string } } | null) => {
       if (!j?.id) return null;
-      const who: Who = { id: j.id, email: j.email };
+      const who: Who = { id: j.id, email: j.email, ...(j.app_metadata?.staff_owner ? { staffOwner: String(j.app_metadata.staff_owner) } : {}) };
       const exp = tokenExpiry(token);
       const until = Math.min(now + WHO_TTL, exp || now + WHO_TTL);
       if (until > now) whoCache.set(token, { who, until });
@@ -53,13 +54,16 @@ async function whoIs(token: string): Promise<Who | null> {
 /** Drop what is remembered about a token (after the account itself changed: password, metadata, deletion). */
 export function forgetUser(token: string) { whoCache.delete(token); }
 
-export async function userFromRequest(request: Request): Promise<{ id: string; token: string; email?: string } | null> {
+export async function userFromRequest(request: Request): Promise<Caller | null> {
   const auth = request.headers.get("authorization") ?? "";
   if (!auth.toLowerCase().startsWith("bearer ")) return null;
   const token = auth.slice(7);
   if (!token || token.length > 4096) return null;
   const who = await whoIs(token);
-  return who ? { id: who.id, token, email: who.email } : null;
+  if (!who) return null;
+  // A staff login: only the routes its ticks open, as itself or as the business (24 Dec 2026). Everything else is closed to it.
+  if (who.staffOwner) return (await import("@/lib/staff-server")).staffCaller(request, { ...who, staffOwner: who.staffOwner }, token);
+  return { id: who.id, token, email: who.email };
 }
 
 export function userHeaders(token: string): Record<string, string> {

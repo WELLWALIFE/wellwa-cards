@@ -11,6 +11,7 @@ import Link from "next/link";
 import { Lock, Sparkles, X, Check } from "lucide-react";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { planPrice } from "@/lib/billing";
+import { staffInfo } from "@/lib/staff-client";
 import type { Plan } from "@/lib/types";
 import { SERVICE_GRACE_DAYS, SERVICE_KEYS, serviceColumn, type ServiceKey } from "@/lib/single-services";
 
@@ -85,6 +86,11 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
     if (!sb) { setPlan("pro"); setLoading(false); return; } // demo mode → everything open
     const { data: auth } = await sb.auth.getUser();
     if (!auth.user) { setLoading(false); return; }
+    // A staff login works on its business's plan, not on its own empty account.
+    if ((auth.user.app_metadata as { staff_owner?: string } | undefined)?.staff_owner) {
+      const me = await staffInfo();
+      setPlan(me && me !== "off" && me.paid ? "pro" : "free"); setLoading(false); return;
+    }
     // my_plan() is the single source of truth and applies expiry, so a lapsed
     // plan can't keep paid features unlocked. This used to read
     // cards.data.plan, which the Razorpay path never wrote — a real payment

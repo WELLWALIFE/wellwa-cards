@@ -9,7 +9,7 @@ import { agentsFor, newJoinCode, type AgentRow } from "@/lib/crm-server";
 export async function GET(request: Request) {
   const me = await userFromRequest(request);
   if (!me) return NextResponse.json({ error: "Please log in." }, { status: 401 });
-  return NextResponse.json({ agents: await agentsFor(me.token, me.id) });
+  return NextResponse.json({ agents: (await agentsFor(me.token, me.id)).filter((a) => !a.tasks) });   // staff logins are on their own screen (/poster/staff)
 }
 export async function POST(request: Request) {
   const me = await userFromRequest(request);
@@ -23,7 +23,7 @@ export async function POST(request: Request) {
   const name = String(b.name ?? "").trim().slice(0, 60), phone = String(b.phone ?? "").replace(/[^0-9+]/g, "").slice(0, 16);
   const role = b.role === "manager" ? "manager" : "agent";
   if (!name) return NextResponse.json({ error: "Agent name is required." }, { status: 400 });
-  const existing = await agentsFor(me.token, me.id);
+  const existing = (await agentsFor(me.token, me.id)).filter((a) => !a.tasks);
   if (existing.length >= 20) return NextResponse.json({ error: "Team limit reached (20)." }, { status: 400 });
   const r = await restAsUser<AgentRow[]>(me.token, "crm_agents?select=id,owner_id,agent_user_id,name,phone,role,join_code,active,joined_at", { method: "POST", body: JSON.stringify({ owner_id: me.id, name, phone, role, join_code: newJoinCode() }), headers: { Prefer: "return=representation" } });
   const a = Array.isArray(r.data) ? r.data[0] : null;

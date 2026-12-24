@@ -91,8 +91,8 @@ export async function ownerPlanExpiry(ownerId: string): Promise<string | null> {
  * workspace they joined as an agent/manager. RLS enforces the same rule on
  * every read; this just picks the owner id and the role for the UI. */
 export type Role = "owner" | "manager" | "agent";
-export type Scope = { ownerId: string; role: Role; userId: string; token: string };
-export type AgentRow = { id: string; owner_id: string; agent_user_id: string | null; name: string; phone: string; role: "agent" | "manager"; join_code: string; active: boolean; joined_at: string | null };
+export type Scope = { ownerId: string; role: Role; userId: string; token: string; /** a staff login's ticks (lib/staff.ts); absent for the owner and for people who joined with a code */ tasks?: string[] };
+export type AgentRow = { id: string; owner_id: string; agent_user_id: string | null; name: string; phone: string; role: "agent" | "manager"; join_code: string; active: boolean; joined_at: string | null; /** a staff login's ticks; null = joined with a code */ tasks?: string[] | null };
 export type Membership = { owner_id: string; role: "agent" | "manager"; owner_name: string };
 
 export async function memberships(token: string, userId: string): Promise<Membership[]> {
@@ -104,7 +104,9 @@ export async function memberships(token: string, userId: string): Promise<Member
   }
   return out;
 }
-export async function resolveScope(me: { id: string; token: string }, as: string | null | undefined): Promise<Scope | null> {
+export async function resolveScope(me: { id: string; token: string; staff?: { ownerId: string; tasks: string[] } }, as: string | null | undefined): Promise<Scope | null> {
+  // A staff login has no business of its own: it always works in the one it belongs to.
+  if (me.staff) return !as || as === me.id || as === me.staff.ownerId ? { ownerId: me.staff.ownerId, role: me.staff.tasks.includes("crm_all") ? "manager" : "agent", userId: me.id, token: me.token, tasks: me.staff.tasks } : null;
   if (!as || as === me.id) return { ownerId: me.id, role: "owner", userId: me.id, token: me.token };
   if (!/^[0-9a-f-]{36}$/i.test(as)) return null;
   const m = list(await restAsUser<{ role: "agent" | "manager" }[]>(me.token, `crm_agents?owner_id=eq.${as}&agent_user_id=eq.${me.id}&active=is.true&select=role&limit=1`))[0];
@@ -112,9 +114,9 @@ export async function resolveScope(me: { id: string; token: string }, as: string
 }
 /** Team roster. Owners read under RLS; a verified manager gets the roster via the service role (join codes stripped). */
 export async function agentsFor(token: string, ownerId: string, role: Role = "owner"): Promise<AgentRow[]> {
-  if (role === "owner") return list(await restAsUser<AgentRow[]>(token, `crm_agents?owner_id=eq.${ownerId}&select=id,owner_id,agent_user_id,name,phone,role,join_code,active,joined_at&order=created_at`));
+  if (role === "owner") return list(await restAsUser<AgentRow[]>(token, `crm_agents?owner_id=eq.${ownerId}&select=id,owner_id,agent_user_id,name,phone,role,join_code,active,joined_at,tasks&order=created_at`));
   if (role !== "manager") return [];
-  return list(await restAsService<AgentRow[]>(`crm_agents?owner_id=eq.${ownerId}&active=is.true&select=id,owner_id,agent_user_id,name,phone,role,active,joined_at&order=created_at`)).map((a) => ({ ...a, join_code: "" }));
+  return list(await restAsService<AgentRow[]>(`crm_agents?owner_id=eq.${ownerId}&active=is.true&select=id,owner_id,agent_user_id,name,phone,role,active,joined_at,tasks&order=created_at`)).map((a) => ({ ...a, join_code: "" }));
 }
 export const newJoinCode = () => { const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let c = ""; for (let i = 0; i < 6; i += 1) c += A[Math.floor(Math.random() * A.length)]; return c; };
 

@@ -33,7 +33,7 @@ async function allAuthUsers(h: Record<string, string>): Promise<AuthUser[]> {
     out.push(...list);
     if (list.length < 1000) break;
   }
-  return out;
+  return out.filter((u) => !u.app_metadata?.staff_owner);   // a business's staff logins are not customers
 }
 
 type AuthUser = {
@@ -43,7 +43,7 @@ type AuthUser = {
   created_at?: string;
   last_sign_in_at?: string | null;
   user_metadata?: Record<string, unknown>;
-  app_metadata?: { provider?: string; providers?: string[]; account_kind?: string; addons?: Record<string, { on?: boolean }> };
+  app_metadata?: { provider?: string; providers?: string[]; account_kind?: string; staff_owner?: string; addons?: Record<string, { on?: boolean }> };
 };
 const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://shubhora.com";
 

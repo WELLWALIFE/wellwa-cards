@@ -409,6 +409,9 @@ html[data-embed] [data-chrome],html[data-embed] [data-embed-hide]{display:none!i
 html[data-edit-focus]:not([data-embed]) [data-topmenu]{display:none!important}
 /* While editing, the app's bottom tab bar steps aside: the editor has its own bar there (website editor, 24 Nov 2026). */
 html[data-edit-focus]:not([data-embed]) .app-tabbar{display:none!important}
+/* A staff login (sh_staff cookie, set on <html> by the first script of the page): the owner's menus never flash up. */
+html[data-staff] [data-owner-only]{display:none!important}
+@media (max-width:1023.98px){html[data-staff]:not([data-embed]):not([data-edit-focus]) .app-main{padding-top:calc(max(0.6rem, env(safe-area-inset-top)) + 3.9rem + var(--help-banner, 0px))!important}}
 html[data-edit-focus]:not([data-embed]) main{padding-top:calc(max(0.4rem, env(safe-area-inset-top)) + var(--help-banner, 0px))!important}
 html[data-embed] main{padding-top:.25rem!important;padding-bottom:1rem!important}
 /* Inside the website editor every card of an inner screen is raised like the editor's own (24 Nov 2026). */

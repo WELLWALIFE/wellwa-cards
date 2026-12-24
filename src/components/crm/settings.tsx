@@ -4,7 +4,7 @@
 import { STAGE_KEYS } from "@/lib/crm-forecast";
 import { STAGE_BASE, STAGE_LABEL, applyStageNames } from "@/components/crm/i18n";
 import { useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Zap, Users, GitBranch, Plug, Link2, Upload, Download, UserCheck, LoaderCircle, Check, PhoneCall } from "lucide-react";
 import { api } from "@/lib/poster-client";
 import { Templates, TeamSheet, ImportSheet, FlowSheet, IntegrationsSheet, AnalyticsSheet } from "@/components/crm/crm";
@@ -15,6 +15,7 @@ import { FollowupCard } from "@/components/crm/followup";
 
 export function SettingsSection({ onChanged }: { onChanged: () => void }) {
   const { L, ws, ctx, as } = useShell();
+  const router = useRouter();
   // Back from the Facebook lead-forms login (?fbleads=pick or a reason): Lead sources opens at its Facebook card.
   const fbReturn = useSearchParams().get("fbleads") ?? "";
   const [sheet, setSheet] = useState<"" | "tpl" | "team" | "import" | "flow" | "integrations" | "dups" | "sources">(() => (fbReturn ? "sources" : ""));
@@ -95,7 +96,7 @@ export function SettingsSection({ onChanged }: { onChanged: () => void }) {
       )}
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {btn(Zap, L.stTemplates, () => setSheet("tpl"))}
-        {owner && btn(Users, L.stTeam, () => setSheet("team"))}
+        {owner && btn(Users, L.hi ? "Staff जोड़ें और काम दें" : "Add staff and give work", () => router.push("/poster/staff"))}
         {owner && btn(GitBranch, L.stBot, () => setSheet("flow"))}
         {owner && btn(Link2, L.hi ? "Leads कहाँ से आएँ (website, IndiaMART…)" : "Lead sources (website, IndiaMART…)", () => setSheet("sources"))}
         {owner && btn(Plug, L.stIntegrations, () => setSheet("integrations"))}

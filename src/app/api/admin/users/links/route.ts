@@ -8,7 +8,7 @@
 import { adminAllowed, serviceConfigured, serviceHeaders, SUPA_URL } from "@/lib/admin-guard";
 import { partnerCall } from "@/lib/partner-link";
 
-type AuthUser = { id: string; email?: string; user_metadata?: Record<string, unknown> };
+type AuthUser = { id: string; email?: string; user_metadata?: Record<string, unknown>; app_metadata?: { staff_owner?: string } };
 
 async function allAuthUsers(): Promise<AuthUser[]> {
   const out: AuthUser[] = [];
@@ -16,7 +16,7 @@ async function allAuthUsers(): Promise<AuthUser[]> {
     const r = await fetch(`${SUPA_URL}/auth/v1/admin/users?page=${page}&per_page=1000`, { headers: serviceHeaders(), cache: "no-store" });
     if (!r.ok) { if (page === 1) throw new Error(`auth users: ${r.status}`); break; }
     const list: AuthUser[] = (await r.json()).users ?? [];
-    out.push(...list);
+    out.push(...list.filter((u) => !u.app_metadata?.staff_owner));   // staff logins are not customers
     if (list.length < 1000) break;
   }
   return out;

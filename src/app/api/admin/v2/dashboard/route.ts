@@ -56,11 +56,11 @@ export async function GET(request: Request) {
 
   const now = new Date();
   const [users, today, week, month, lastMonth, paidSaas, paidGiven, subsMonth, subsLast, tiers, frActive, frAll, payReq, payAppr, newest, auditRows, h] = await Promise.all([
-    svcCount("profiles?select=id"),
-    svcCount(`profiles?created_at=gte.${iso(daysAgo(1))}&select=id`),
-    svcCount(`profiles?created_at=gte.${iso(daysAgo(7))}&select=id`),
-    svcCount(`profiles?created_at=gte.${iso(monthStart())}&select=id`),
-    svcCount(`profiles?created_at=gte.${iso(lastMonthStart())}&created_at=lt.${iso(monthStart())}&select=id`),
+    svcCount("profiles?staff_of=is.null&select=id"),
+    svcCount(`profiles?staff_of=is.null&created_at=gte.${iso(daysAgo(1))}&select=id`),
+    svcCount(`profiles?staff_of=is.null&created_at=gte.${iso(daysAgo(7))}&select=id`),
+    svcCount(`profiles?staff_of=is.null&created_at=gte.${iso(monthStart())}&select=id`),
+    svcCount(`profiles?staff_of=is.null&created_at=gte.${iso(lastMonthStart())}&created_at=lt.${iso(monthStart())}&select=id`),
     svcCount(`profiles?saas_tier=neq.none&saas_expires_at=gte.${iso(now)}&select=id`),
     svcCount(`profiles?plan=in.(pro,team)&or=(plan_expires_at.is.null,plan_expires_at.gte.${iso(now)})&select=id`),
     svc<{ amount: number | null }[]>(`subscriptions?created_at=gte.${iso(monthStart())}&select=amount&limit=10000`),
@@ -70,7 +70,7 @@ export async function GET(request: Request) {
     svcCount("franchises?select=id"),
     svcCount("payouts?status=eq.requested&select=id"),
     svcCount("payouts?status=eq.approved&select=id"),
-    svc<Newest[]>(`profiles?select=${NEWEST}&order=created_at.desc&limit=8`),
+    svc<Newest[]>(`profiles?staff_of=is.null&select=${NEWEST}&order=created_at.desc&limit=8`),
     me.rights.includes("audit.view") ? svc<Record<string, unknown>[]>("audit_log?select=id,at,actor_email,action,target_type,target_label&order=at.desc&limit=8") : Promise.resolve({ data: [] as Record<string, unknown>[] }),
     me.rights.includes("system.view") ? health() : Promise.resolve(null),
   ]);

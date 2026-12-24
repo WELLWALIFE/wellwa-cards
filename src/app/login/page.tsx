@@ -11,6 +11,8 @@ import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { GoogleButton } from "@/components/google-button";
 import { HelpTip } from "@/components/poster/field-help";
 import { HELP_AUTH } from "@/lib/help-texts";
+import { forgetStaffHere } from "@/lib/staff-client";
+import { StaffLogin } from "@/components/staff/staff-login";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -20,6 +22,10 @@ export default function LoginPage() {
   const [showPw, setShowPw] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // "Staff login" (owner, 24 Dec 2026): the mobile and the password the business gave. ?staff=1 (the link in the WhatsApp message) opens it.
+  const [staff, setStaff] = useState(false);
+  const [other, setOther] = useState(false);
+  useEffect(() => { const t = setTimeout(() => { if (new URLSearchParams(window.location.search).get("staff") === "1") setStaff(true); }, 0); return () => clearTimeout(t); }, []);
 
   // A staff invite carries ?next=/poster/orders/join?code=… — a new person signs up (as an app user, not a partner) and lands there too.
   const [signupHref, setSignupHref] = useState("/signup");
@@ -49,7 +55,13 @@ export default function LoginPage() {
   // Already signed in? Skip the form and go straight on.
   useEffect(() => {
     if (!sb) return;
-    sb.auth.getSession().then(({ data }) => { if (data.session) go(nextPath(), true); });
+    sb.auth.getSession().then(({ data }) => {
+      if (!data.session) return;
+      const isStaff = !!(data.session.user?.app_metadata as { staff_owner?: string } | undefined)?.staff_owner;
+      // The Staff login link on a phone where another account is open: show the form (logging in replaces that account on this phone).
+      if (!isStaff && new URLSearchParams(window.location.search).get("staff") === "1") { setOther(true); return; }
+      go(isStaff ? "/poster/work" : nextPath(), true);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -64,6 +76,7 @@ export default function LoginPage() {
       if (!r.ok || !j.access_token || !j.refresh_token) { setError(j.error || "Could not log in. Please try again."); setBusy(false); return; }
       const { error } = await sb.auth.setSession({ access_token: j.access_token, refresh_token: j.refresh_token });
       if (error) { setError(error.message); setBusy(false); return; }
+      forgetStaffHere();   // a staff login used this phone before
       go(nextPath(), true);
     } catch {
       setError("No internet connection. Please try again.");
@@ -77,7 +90,12 @@ export default function LoginPage() {
     <div className="flex-1 flex items-center justify-center px-5 py-16">
       <div className="w-full max-w-sm">
         <div className="flex justify-center mb-8"><BrandLogo /></div>
-        <form onSubmit={submit} className="rounded-2xl border border-border bg-surface p-6">
+        {sb && (
+          <div role="tablist" className="mb-3 grid grid-cols-2 rounded-xl border border-border bg-surface p-1 text-sm font-semibold">
+            {[false, true].map((s) => <button key={String(s)} type="button" role="tab" aria-selected={staff === s} onClick={() => { setStaff(s); setError(""); }} className={`rounded-lg px-3 py-2 ${staff === s ? "grad-brand text-white" : "text-muted"}`}>{s ? "Staff login" : "Login"}</button>)}
+          </div>
+        )}
+        {staff ? <StaffLogin other={other} /> : <form onSubmit={submit} className="rounded-2xl border border-border bg-surface p-6">
           <h1 className="text-xl font-semibold tracking-tight">Log in<HelpTip e={HELP_AUTH.memberLogin} both /></h1>
           <p className="text-sm text-muted mt-1"><BrandWelcome /></p>
 
@@ -122,10 +140,10 @@ export default function LoginPage() {
               <div className="mt-5"><GoogleButton label="Log in with Google" divider={false} /></div>
             </>
           )}
-        </form>
-        <p className="text-center text-sm text-muted mt-5">
+        </form>}
+        {!staff && <p className="text-center text-sm text-muted mt-5">
           New to Shubhora? <Link href={signupHref} className="text-brand-ink font-medium">Create your account</Link>
-        </p>
+        </p>}
       </div>
     </div>
   );

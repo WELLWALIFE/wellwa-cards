@@ -22,7 +22,7 @@ export async function GET(request: Request) {
     // A plan, or the CRM / WhatsApp AI bought alone (single services, 28 Nov 2026): the WhatsApp state is shown either way.
     (scope.role === "owner" ? waPlanExpiry(me.token) : ownerPlanExpiry(scope.ownerId))
       .then(async (e) => e ?? (await serviceExpiry(scope.ownerId, "crm")) ?? (await serviceExpiry(scope.ownerId, "wa_ai"))),
-    memberships(me.token, me.id),
+    me.staff ? [] : memberships(me.token, me.id),   // a staff login has only its own business
     agentsFor(me.token, scope.ownerId, scope.role),
     cloudAccount(scope.ownerId),
     restAsService<{ data: { links?: { type: string; value: string }[]; company?: string; name?: string } }[]>(`cards?owner_id=eq.${scope.ownerId}&order=created_at.desc&limit=1&select=data`),
@@ -34,5 +34,5 @@ export async function GET(request: Request) {
   const upi = c?.links?.find((l) => l.type === "upi" && /@/.test(l.value))?.value ?? "";
   const wa = cloud?.enabled ? "connected" : !exp ? "plan" : !st?.ok ? "offline" : st.data.state === "connected" ? "connected" : "disconnected";
   return NextResponse.json({ wa, channel: cloud?.enabled ? "cloud" : "qr", role: scope.role, ownerId: scope.ownerId, me: me.id, teams, upi, payee: c?.company || c?.name || "", business: c?.company || c?.name || "", prefs, line: line && exotelReady() ? { number: line.number, caller_id: line.caller_id || line.number, label: line.label } : null,
-    agents: agents.map((a) => ({ id: a.agent_user_id, name: a.name || a.phone, role: a.role, joined: !!a.agent_user_id })).filter((a) => a.id) });
+    agents: agents.filter((a) => !a.tasks || a.tasks.includes("crm")).map((a) => ({ id: a.agent_user_id, name: a.name || a.phone, role: a.role, joined: !!a.agent_user_id })).filter((a) => a.id) });
 }

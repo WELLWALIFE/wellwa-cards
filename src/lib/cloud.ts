@@ -16,6 +16,9 @@ export function isCloudConfigured(): boolean {
 
 /* ---------------- auth ---------------- */
 
+/** Whose cards these are: the account's own, or — on a staff login with the Website tick — the business's (the database checks the tick). */
+const cardOwner = (u: { id: string; app_metadata?: Record<string, unknown> }): string => (typeof u.app_metadata?.staff_owner === "string" && u.app_metadata.staff_owner) || u.id;
+
 export async function getSessionUser(): Promise<{ id: string; email: string; name: string } | null> {
   const sb = getBrowserSupabase();
   if (!sb) return null;
@@ -266,7 +269,7 @@ export async function publishCard(card: Card, opts: { freshSite?: boolean } = {}
 
   let materialized: Card;
   try {
-    materialized = await materializeMedia({ ...card, username }, auth.user.id);
+    materialized = await materializeMedia({ ...card, username }, cardOwner(auth.user));
   } catch (e) {
     return { ok: false, error: `Photo upload failed: ${e instanceof Error ? e.message : "unknown error"}` };
   }
@@ -278,7 +281,7 @@ export async function publishCard(card: Card, opts: { freshSite?: boolean } = {}
   const { data: mine, error: mineError } = await sb
     .from("cards")
     .select("id, username, theme_color")
-    .eq("owner_id", auth.user.id)
+    .eq("owner_id", cardOwner(auth.user))
     .order("created_at", { ascending: false });
   // Without the list we cannot tell an update from a new card: stop rather than insert a duplicate.
   if (mineError) return { ok: false, error: isNetworkError(mineError) ? OFFLINE : "Could not reach the server. Please try again." };
@@ -300,7 +303,7 @@ export async function publishCard(card: Card, opts: { freshSite?: boolean } = {}
 
   const row = {
     ...(existing ? { id: existing.id } : {}),
-    owner_id: auth.user.id,
+    owner_id: cardOwner(auth.user),
     username,
     name: materialized.name,
     job_title: materialized.jobTitle,
@@ -371,7 +374,7 @@ export async function fetchMyCardsStrict(): Promise<Card[]> {
   const { data, error } = await sb
     .from("cards")
     .select("id, data, active, username")
-    .eq("owner_id", user.id)
+    .eq("owner_id", cardOwner(user))
     .order("created_at", { ascending: false });
   if (error) throw new Error("offline");
   return (data ?? []).map((row: { id: string; data: Card; active: boolean; username: string }) => ({
@@ -399,7 +402,7 @@ export async function fetchMyCards(): Promise<Card[]> {
     const { data } = await sb
       .from("cards")
       .select("id, data, active, username, views")
-      .eq("owner_id", auth.user.id)
+      .eq("owner_id", cardOwner(auth.user))
       .order("created_at", { ascending: false });
     const v = (data ?? []).map((row: { id: string; data: Card; active: boolean; username: string; views?: number | null }) => ({
       ...row.data,
@@ -428,7 +431,7 @@ export async function fetchMyCard(id: string): Promise<Card | null> {
     .from("cards")
     .select("id, data, active, username")
     .eq("id", id)
-    .eq("owner_id", auth.user.id)   // ownership check — never load someone else's
+    .eq("owner_id", cardOwner(auth.user))   // ownership check — never load someone else's
     .maybeSingle();
   if (!data) return null;
   return { ...(data.data as Card), id: data.id, username: data.username, active: data.active ?? true };
