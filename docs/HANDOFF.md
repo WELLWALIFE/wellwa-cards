@@ -16,6 +16,14 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
+## 24 Dec 2026: a paid website package keeps the website on (migration 0126, NOT RUN: waits for the owner's yes; no deploy needed)
+Owner: "rajwal ki website nahi khul rahi, card open hota hai". Cause: card_owner_state() looked only at the Growth plan (profiles.plan_expires_at). Website Premium gives one free month of it, so the
+website turned into the card one month after the purchase though package_until is a year ahead (Rajwal: 24 Dec 08:11 UTC). Off for the same reason: mamta-s-wedding-zone, demo1,
+bhagwan-pratap-chhablani, sunita-sharma, dr-js-yadav (Premium / Custom) and pratik-tamrakar (Standard, never had a plan). Next: vipin-thakkar on 26 Dec.
+0126 replaces two functions (card_owner_state, card_paid_until); no row changes; tested on PGlite (9 checks), live functions compared with our files first (same).
+The WhatsApp AI of Rajwal stopped by the same date, but by the RULE (first Growth month free, then Growth plan): the owner decides. Still open: /poster/site/seo and the editor's notice box ask
+usePlan() only, so a Premium owner whose free month ended sees "subscribe" there.
+
 ## 24 Dec 2026 — Staff login + Add staff on one screen — DEPLOYED (3b53bff8, owner: "हाँ, deploy करो"), migration 0125 run
 No real staff login made yet: the owner adds Nitin Rajput and Nitin Yadav on /poster/staff.
 - Owner's design (24 Dec 2026): /poster/staff — name, mobile, designation, email (optional), password (made by the app or typed), tick the work, Create. No limit on the number of staff. The login page has **Login | Staff login**; the staff password alone decides which company opens (no "where do you want to work?", no list of companies). A person's own account on the same mobile is wholly separate.
