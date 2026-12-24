@@ -60,7 +60,7 @@ owner's yes: the AI Manager is live for real people (Wellwa, @Next_Level).
 ## Phase 1 as built (24 Dec 2026)
 Files
 - `supabase/migrations/0128_ai_manager_gm.sql`: four tables of its own (`gm_settings`, `gm_goals`, `gm_days`,
-  `gm_proposals`), additive. Until it has run, every part below does nothing and the screen shows nothing.
+  `gm_proposals`), additive. Until it has run, every part below does nothing and the screen shows nothing. Run on 24 Dec 2026.
 - `src/lib/gm-calc.ts`: the rules and the words (pure; used by the server and the screen). Tests: `gm-calc.test.mjs`.
 - `src/lib/gm-server.ts`: reads the records, keeps the daily record, runs the check, keeps the advice, does a yes.
   Tests: `gm-server.test.mjs` (the whole flow against a stand-in for the database, the clock held still).
@@ -112,7 +112,11 @@ Not in phase 1 (known, on purpose)
 - Website orders are not counted as sales yet. Profit is 0 for a business that keeps sales only in the CRM.
 - "Out of stock on N days" is seen once a day (the morning check), so it is a sample.
 - One process starts at most six daily checks in ten minutes; fine for now, to be looked at when many accounts have it on.
-- Seen in a browser only with made-up data (a stand-in for the route); with real data it can be seen only after 0128 runs.
+- Seen in a browser with made-up data (a stand-in for the route) and, after the deploy of 24 Dec 2026, on one real account
+  that has no bills (the leads table by source, the empty states). Not seen yet on real data: what sells and why, a piece
+  of advice with its yes / no, a goal.
+- Opening AI Manager → Today runs the check by itself when the last one is older than 12 hours (`manager-gm.tsx`), so a
+  first visit writes the settings row and 61 days of `gm_days`; it sends nothing.
 - The top five unpaid bills a month is still all the "payments" switch chases (`findWork`); the sixth waits until one
   of the five is paid. Left as it was.
 
