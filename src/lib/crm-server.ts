@@ -182,11 +182,12 @@ export async function analytics(ownerId: string, agents: AgentRow[]): Promise<An
   };
 }
 
-export async function bridge(userId: string, expiresAt: string, path: string, body?: unknown): Promise<{ ok: boolean; status: number; data: Record<string, unknown> }> {
+/** line "manager" = the AI Manager's own number (bridge/manager-line.mjs) instead of the business number. */
+export async function bridge(userId: string, expiresAt: string, path: string, body?: unknown, line?: "manager"): Promise<{ ok: boolean; status: number; data: Record<string, unknown> }> {
   try {
     const r = await fetch(`${BRIDGE}/${path}`, {
       method: body === undefined ? "GET" : "POST",
-      headers: { "X-Shubhora-User": userId, "X-Shubhora-Plan-Expires": expiresAt, "Content-Type": "application/json" },
+      headers: { "X-Shubhora-User": userId, "X-Shubhora-Plan-Expires": expiresAt, "Content-Type": "application/json", ...(line ? { "X-Shubhora-Line": line } : {}) },
       body: body === undefined ? undefined : JSON.stringify(body), cache: "no-store", signal: AbortSignal.timeout(25_000),
     });
     return { ok: r.ok, status: r.status, data: (await r.json().catch(() => ({}))) as Record<string, unknown> };

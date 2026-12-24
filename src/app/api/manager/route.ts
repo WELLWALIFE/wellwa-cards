@@ -7,12 +7,15 @@
 //                                           metric_add | metric_std | metric_edit | metric_del | number_set |
 //                                           complaint_add | stock_add | stock_move | stock_edit | stock_del | leave_add |
 //                                           leave_decide | pay_slip | kit_apply | unit_loc | ot_set |
-//                                           self_add | self_done | self_del | job_add | job_give
+//                                           self_add | self_done | self_del | job_add | job_give | ask | hello | watch
+//   ask { question } → { answer } · hello = a first message to the owner's own number · watch = what it may find by itself
+//   Its own WhatsApp number is linked in /api/manager/line.
 //   Work (task_add) goes to people (person_ids) and / or departments (dept_ids: the head, or everyone with everyone:true); several
 //   lines in title = several pieces of work. A person sits in any number of departments (person_add / person_edit: dept_ids).
 import { NextResponse } from "next/server";
 import { userFromRequest, restAsService } from "@/lib/poster-server";
-import { setOt, addPay, decideLeave, moveStock, slipText, sendOne, deptPeople, giveJob, giveWaiting, moveJob, giveWork, hideTeamFromCrm, showInCrm, istNow, loadAll, loadCrm, markAtt, setNumber, normPhone, runOwner, sendTask, type MgrDept, type MgrPerson } from "@/lib/ai-manager";
+import { cleanWatch } from "@/lib/ai-manager-biz-calc";
+import { answerOwner, setOt, addPay, decideLeave, moveStock, slipText, sendOne, deptPeople, giveJob, giveWaiting, moveJob, giveWork, hideTeamFromCrm, showInCrm, istNow, loadAll, loadCrm, markAtt, setNumber, normPhone, runOwner, sendTask, type MgrDept, type MgrPerson } from "@/lib/ai-manager";
 import { bizKit } from "@/lib/ai-manager-kits";
 import { IN_CATS, OUT_CATS, citiesOf, jobKind, pickTech, JOB_EN, mgrLang, leaveOk, prevMonth, type AttStatus } from "@/lib/ai-manager-calc";
 import { STD_METRICS } from "@/lib/ai-manager-depts";
@@ -48,6 +51,7 @@ export async function POST(request: Request) {
         const hour = (v: unknown, d: number) => { const n = Math.round(Number(v)); return n >= 6 && n <= 23 ? n : d; };
         const phone = S(b.owner_phone, 20) ? normPhone(S(b.owner_phone, 20)) : "";
         if (S(b.owner_phone, 20) && !phone) return bad("Enter your WhatsApp number (10 digits).");
+        if (phone && phone === (await loadAll(me.id)).settings.line_phone) return bad("This is the AI Manager's own number. Enter your own number.");
         await write("mgr_settings?on_conflict=owner_id", "POST", { owner_id: me.id, enabled: b.enabled === true, checkin_hour: hour(b.checkin_hour, 19), report_hour: hour(b.report_hour, 21), ...(b.morning_hour !== undefined ? { morning_hour: hour(b.morning_hour, 9) } : {}),
           ...(b.att_proof !== undefined ? { att_proof: b.att_proof === "photo" || b.att_proof === "location" ? b.att_proof : "" } : {}),
           ...(b.attendance !== undefined ? { attendance: b.attendance !== false, paid_leaves: Math.max(0, Math.min(10, Math.round(Number(b.paid_leaves) || 0))) } : {}),
@@ -57,6 +61,18 @@ export async function POST(request: Request) {
         if (before && before !== phone && !now.people.some((p) => p.phone === before)) await showInCrm(me.id, before);
         await hideTeamFromCrm(now);
         break;
+      }
+      case "watch": await write("mgr_settings?on_conflict=owner_id", "POST", { owner_id: me.id, watch: cleanWatch(b.watch), updated_at: new Date().toISOString() }); break;
+      case "ask": {
+        const question = S(b.question, 500); if (question.length < 3) return bad("Write your question.");
+        const all = await loadAll(me.id);
+        return NextResponse.json({ ok: true, answer: (await answerOwner(all, question)).replace(/^🤖 \*AI Manager\*\n/, "") });
+      }
+      case "hello": {
+        const all = await loadAll(me.id), to = all.settings.owner_phone;
+        if (!to) return bad("Fill in your own WhatsApp number first.");
+        const sent = await sendOne(me.id, to, "🙏 नमस्ते! मैं आपका *AI Manager* हूँ।\nइस number को \"AI Manager\" नाम से save कर लीजिए। काम देना हो, हिसाब पूछना हो या report चाहिए, यहीं लिखें या बोलें। जैसे:\n• \"इस महीने कितनी बिक्री हुई?\"\n• \"किसका काम देर से है?\"\n• \"report भेजो\"");
+        return sent ? NextResponse.json({ ok: true, sent }) : bad("Could not send. Check that WhatsApp is linked.", 502);
       }
       case "unit_add": {
         const name = S(b.name, 80); if (name.length < 2) return bad("Type the company name.");
@@ -69,6 +85,7 @@ export async function POST(request: Request) {
         const name = S(b.name, 80), phone = normPhone(S(b.phone, 20));
         if (name.length < 2) return bad("Type the name.");
         if (!phone) return bad("Enter their WhatsApp number (10 digits).");
+        if (b.active !== false && phone === (await loadAll(me.id)).settings.line_phone) return bad("This is the AI Manager's own number, so it cannot message this person. Enter their own number.");
         const row = { name, phone, role: S(b.role, 60), duties: S(b.duties, 500), unit_id: isId(b.unit_id) ? b.unit_id : null, checkin: b.jobs_only === true ? false : b.checkin !== false, active: b.active !== false,
           // The cities a technician covers; jobs_only = an outside technician: jobs, but no attendance or evening question (migration 0123).
           ...(b.cities !== undefined ? { cities: citiesOf(S(b.cities, 600)).join(", "), jobs_only: b.jobs_only === true } : {}),

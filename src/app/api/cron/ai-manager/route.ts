@@ -4,9 +4,17 @@
 // remind once, chase late work, alert the owner when something needs them, and send the night report (src/lib/ai-manager.ts).
 import { NextResponse } from "next/server";
 import { serviceConfigured } from "@/lib/admin-guard";
-import { runAll } from "@/lib/ai-manager";
+import { runAll, runInbox } from "@/lib/ai-manager";
 
 export const maxDuration = 240;
+
+/** { owner }: a message has just come on that account's AI Manager number (bridge/manager-line.mjs) — answer it now. */
+export async function POST(request: Request) {
+  if (!process.env.CRON_KEY || request.headers.get("x-cron-key") !== process.env.CRON_KEY) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const { owner } = (await request.json().catch(() => ({}))) as { owner?: string };
+  if (!owner || !/^[0-9a-f-]{36}$/i.test(owner)) return NextResponse.json({ error: "owner missing" }, { status: 400 });
+  return NextResponse.json({ ok: true, stats: await runInbox(owner) });
+}
 
 export async function GET(request: Request) {
   if (!process.env.CRON_KEY || request.headers.get("x-cron-key") !== process.env.CRON_KEY) return NextResponse.json({ error: "unauthorized" }, { status: 401 });

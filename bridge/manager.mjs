@@ -24,6 +24,11 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.WA_MANAGER_PORT || 8787);
 const TENANTS_DIR = path.join(__dirname, "tenants");
 const WORKER_FILE = path.join(__dirname, "index.mjs");
+// The AI Manager's own number (24 Dec 2026): the same account's second WhatsApp, "<owner id>.mgr" — its own folder, login and a small
+// worker without anything of the customer side. Asked for with the header X-Shubhora-Line: manager.
+const LINE_FILE = path.join(__dirname, "manager-line.mjs");
+const LINE_END = ".mgr";
+const isLine = (id) => id.endsWith(LINE_END);
 const USER_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PORT_START = Number(process.env.WA_WORKER_PORT_START || 8800);
 const PORT_COUNT = 200;
@@ -147,7 +152,7 @@ async function startWorker(userId, expiresAt, aiUntil) {
     }
     saveMeta(userId, expiresAt, aiUntil);
     const port = takePort();
-    const proc = spawn(process.execPath, [`--max-old-space-size=${WORKER_HEAP_MB}`, WORKER_FILE], {
+    const proc = spawn(process.execPath, [`--max-old-space-size=${isLine(userId) ? 256 : WORKER_HEAP_MB}`, isLine(userId) ? LINE_FILE : WORKER_FILE], {
       cwd: __dirname,
       env: {
         ...process.env,
@@ -280,11 +285,12 @@ const server = createServer(async (req, res) => {
   // The app was renamed: the Next.js proxy and the CRM send X-Shubhora-*; the old X-NeuralEdge-* names
   // still work. (Reading only the old names answered every request with 401 "verified_user_required",
   // which the WhatsApp page showed as "Please sign in again" — nobody could scan the QR.)
-  const userId = String(req.headers["x-shubhora-user"] || req.headers["x-neuraledge-user"] || "").trim();
+  const accountId = String(req.headers["x-shubhora-user"] || req.headers["x-neuraledge-user"] || "").trim();
+  const userId = req.headers["x-shubhora-line"] === "manager" ? accountId + LINE_END : accountId;
   const expiresAt = String(req.headers["x-shubhora-plan-expires"] || req.headers["x-neuraledge-plan-expires"] || "").trim();
   const aiHeader = req.headers["x-shubhora-ai-until"];
   const aiUntil = aiHeader === undefined ? undefined : String(aiHeader).trim() || "none";
-  if (!USER_RE.test(userId)) return send(res, 401, { error: "verified_user_required" });
+  if (!USER_RE.test(accountId)) return send(res, 401, { error: "verified_user_required" });
   if (!activeExpiry(expiresAt)) {
     // A job for a paid feature (broadcast, a cron's status post) on an account without the plan: refused. The number
     // stays linked — a free account keeps its WhatsApp for Status and leads (owner's call, 27 Sep 2026).
@@ -321,7 +327,7 @@ server.listen(PORT, "127.0.0.1", () => {
   console.log(`[manager] multi-tenant WhatsApp bridge on http://127.0.0.1:${PORT}`);
   // Linked numbers only, paid ones first, one per second (all at once used to pin both cores for a minute).
   const restore = readdirSync(TENANTS_DIR, { withFileTypes: true })
-    .filter((item) => item.isDirectory() && USER_RE.test(item.name))
+    .filter((item) => item.isDirectory() && USER_RE.test(isLine(item.name) ? item.name.slice(0, -LINE_END.length) : item.name))
     .map((item) => ({ id: item.name, meta: readMeta(item.name) }))
     .filter((t) => t.meta && activeExpiry(t.meta.expiresAt) && isLinked(t.id))
     .sort((a, b) => Number(a.meta.aiUntil === "none") - Number(b.meta.aiUntil === "none"));
