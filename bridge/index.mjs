@@ -38,6 +38,7 @@ import {
   parseRating, ratingReply, slotMenu,
   shopItems, matchItems, asksStock, stockAnswer, orderList, orderMenu, orderTurn, orderDoneText, orderOwnerLine,
 } from "./shop-desk.mjs";
+import { isRefusal, followLimit, endReason, leadClosed, onInbound } from "./followup-rules.mjs";
 import QRCode from "qrcode";
 import pino from "pino";
 
@@ -141,8 +142,8 @@ const defaultConfig = {
   replyMode: "ai", // "ai" (menu digits→rule, rest→AI) | "ai-only" (always AI) | "rules"
   neverReply: [],  // numbers (family, friends) the bot never answers or follows up — digits, matched on the last 10
   // AI auto follow-up over WhatsApp. Consent-safe: only follows up contacts who
-  // messaged the bot first. Day 1→3→6 product nudges, then ONE gentle wellness
-  // message per week. Any inbound reply restarts the sequence.
+  // messaged the bot first. Day 1→3→6, then the end (followup-rules.mjs). A real
+  // question restarts the sequence; "ok" does not, and a "no" ends it for good.
   followup: {
     enabled: true,
     businessStart: 9,   // 24h local time — never message before this hour
@@ -473,18 +474,18 @@ try { followups = JSON.parse(readFileSync(FOLLOWUPS_PATH, "utf8")); } catch { fo
 function saveFollowups() {
   const cutoff = Date.now() - 60 * 24 * 60 * 60 * 1000;
   for (const [jid, e] of Object.entries(followups)) {
-    if ((e.updatedAt || 0) < cutoff) delete followups[jid]; // 60 days quiet — let it go
+    if (!e.optedOut && (e.updatedAt || 0) < cutoff) delete followups[jid]; // 60 days quiet — let it go; a "stop" is remembered for good
   }
   try { writeFileSync(FOLLOWUPS_PATH, JSON.stringify(followups, null, 2)); } catch {}
 }
 
 const DAY = 24 * 60 * 60 * 1000;
-// Gap before the send at each step (from the previous event): d1, d3, d6, then weekly.
+// Gap before the send at each step (from the previous event): d1, d3, d6, then the end (bridge/followup-rules.mjs; weekly only if switched on).
 /* ---------------- the owner's own message plan (AI Training → "AI ke messages", card.botFollow) ----------------
- * Every part is optional: nothing set = the AI writes every message on the old days (1 → 3 → 6, then weekly).
+ * Every part is optional: nothing set = the AI writes every message on the old days (1 → 3 → 6, then the end).
  *   welcome: { mode: "ai" | "own", text }                       the first message to a new customer
  *   steps:   [{ on, mode: "ai" | "own", text, after, imageUrl }] messages 2, 3, 4 — `after` = days after the previous one
- *   weekly:  false stops the weekly check-in after the last step
+ *   weekly:  true = a weekly check-in after the last step, 4 times (owner, 24 Dec 2026: it used to go on for ever by itself)
  *   start / end: the hours (IST) messages may go out; perTick: how many at most each run */
 function ownPlan() {
   const f = cardContext?.data?.botFollow;
@@ -588,7 +589,6 @@ setInterval(() => {
     try { writeFileSync(PEOPLE_PATH, JSON.stringify(people)); } catch {}
   }
 }, 30 * 1000);
-const OPT_OUT_RE = /\b(stop|unsubscribe|opt.?out|band karo|band kar do|mat bhejo|mat bhej[eo]|nahi chahiye)\b/i;
 
 // Business hours are India time. The server runs on UTC, so the process's local clock (getHours) put the 9–20 window
 // at 14:30–01:30 IST and follow-ups landed around midnight.
@@ -609,27 +609,17 @@ function nextBusinessTime(ts) {
   return d.getTime() - IST_MS;
 }
 
-// Any inbound reply (re)starts the sequence from Day 1 — unless they opted out.
+// A real message (re)starts the sequence from Day 1; "ok" / "thanks" does not, and a "no" ends it for good (followup-rules.mjs).
 function noteFollowupInbound(jid, name, text) {
-  if (OPT_OUT_RE.test(text)) {
-    followups[jid] = { ...(followups[jid] || {}), name, optedOut: true, active: false, updatedAt: Date.now() };
-    saveFollowups();
-    console.log(`[followup] ${jid} opted out`);
-    return;
-  }
-  const prev = followups[jid] || {};
-  if (prev.optedOut) return; // respect a prior opt-out
-  followups[jid] = {
-    name: name || prev.name || "",
-    lastMsg: text.slice(0, 240),
-    step: 0,
-    nextAt: nextBusinessTime(Date.now() + stepGap(0)),
-    active: true,
-    optedOut: false,
-    updatedAt: Date.now(),
-  };
+  const prev = followups[jid];
+  const next = onInbound(prev, { name, text, now: Date.now(), gap: stepGap(0), at: nextBusinessTime });
+  if (next === prev) return;
+  followups[jid] = next;
   saveFollowups();
+  if (next.optedOut) console.log(`[followup] ${jid} opted out`);
 }
+/** The owner's plan, or null while the card is not loaded yet (then nobody is counted out or sent a weekly message). */
+const knownPlan = () => (cardContext || !config.cardUsername ? ownPlan() : null);
 
 /* ---------------- card context (for AI + leads) ---------------- */
 let cardContext = null;   // {id, owner_id, data}
@@ -1590,6 +1580,14 @@ Rules:
 
 // Scheduler: every 10 min, send any due follow-ups (paced, business-hours only).
 async function runFollowups() {
+  // First what is over: 3 messages sent, or days too late (the AI was off, the number unlinked) — also while the AI is off, so switching
+  // it on never sends a pile of old messages.
+  let ended = 0;
+  for (const e of Object.values(followups)) {
+    const why = endReason(e, knownPlan(), Date.now());
+    if (why) { e.active = false; e.ended = why; e.updatedAt = Date.now(); ended++; }
+  }
+  if (ended) { saveFollowups(); console.log(`[followup] ended ${ended} (limit reached or too old)`); }
   if (!aiActive()) return;
   const fu = config.followup || {};
   if (!config.enabled || fu.enabled === false) return;
@@ -1616,13 +1614,13 @@ async function runFollowups() {
   for (const [jid, e] of due) {
     if (sent >= cap) break;
     // Never follow up a number on the never-reply list, or (new AI) a personal contact.
-    if ((await isNeverReply(jid).catch(() => false)) || (agentMode() && agentState[jid]?.personalAt) || (await aiStopped(jid).catch(() => false))) {
+    if ((await isNeverReply(jid).catch(() => false)) || (agentMode() && agentState[jid]?.personalAt) || (await leadFlags(jid).then((f) => f.stop || f.closed).catch(() => false))) {
       e.active = false; e.updatedAt = Date.now(); saveFollowups();
       continue;
     }
     // The owner's plan for this step: off = skipped (the next one keeps its own days), their own words / picture, or the AI's.
     const own = (e.step ?? 0) <= 2 ? planStep(e.step ?? 0) : null;
-    if ((e.step ?? 0) >= 3 && ownPlan().weekly === false) { e.active = false; e.updatedAt = Date.now(); saveFollowups(); continue; }
+    if ((e.step ?? 0) >= 3 && !knownPlan()) continue; // weekly or finished? wait until the card is loaded
     const skip = !!own && own.on === false;
     const mine = !skip && own && own.mode === "own" && String(own.text || "").trim() ? ownText(own.text, e.name) : "";
     const msg = skip ? null : mine || await followupMessage(e, jid);
@@ -1649,10 +1647,11 @@ async function runFollowups() {
         sent++; bump("followups");
       } catch (err) { console.error("[followup] send", err?.message ?? err); continue; }
     }
-    // Advance: step 0→1→2→3(weekly, stays), schedule the next send.
+    // Advance: step 0→1→2, then the end (or the weekly ones, when switched on).
     const nextStep = (e.step ?? 0) + 1;
     e.step = nextStep;
     e.nextAt = nextBusinessTime(Date.now() + stepGap(nextStep));
+    if (knownPlan() && nextStep >= followLimit(knownPlan())) { e.active = false; e.ended = "done"; }
     e.updatedAt = Date.now();
     saveFollowups();
     if (sent < cap) await new Promise((r) => setTimeout(r, 20000 + Math.floor(Math.random() * 20000)));
@@ -1851,19 +1850,19 @@ const AI_STOP_TAG = "not-interested";
 // them out of Today and the call list. "not-personal" = the owner said it is a customer: never marked personal again.
 const aiStopCache = new Map();   // jid -> { at, stop, notPersonal }
 async function leadFlags(jid) {
-  const none = { stop: false, notPersonal: false };
+  const none = { stop: false, notPersonal: false, closed: false };
   if (!cardContext || !SUPA_URL || !SUPA_KEY) return none;
   const hit = aiStopCache.get(jid);
   if (hit && Date.now() - hit.at < 60_000) return hit;
   const pn = await phoneOf(jid);
   const phone = pn ? "+" + pn : jid;
   const headers = { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` };
-  const rows = await fetch(`${SUPA_URL}/rest/v1/leads?owner_id=eq.${cardContext.owner_id}&phone=eq.${encodeURIComponent(phone)}&select=tags&limit=5`, { headers })
+  const rows = await fetch(`${SUPA_URL}/rest/v1/leads?owner_id=eq.${cardContext.owner_id}&phone=eq.${encodeURIComponent(phone)}&select=tags,status,opted_out&limit=5`, { headers })
     .then((r) => (r.ok ? r.json() : null)).catch(() => null);
   if (!Array.isArray(rows)) return hit ?? none;   // database not reachable: keep the last answer
   const tags = rows.flatMap((x) => (Array.isArray(x.tags) ? x.tags : []));
   const notPersonal = tags.includes("not-personal");
-  const flags = { at: Date.now(), stop: tags.includes(AI_STOP_TAG) || (tags.includes("personal") && !notPersonal), notPersonal };
+  const flags = { at: Date.now(), stop: tags.includes(AI_STOP_TAG) || (tags.includes("personal") && !notPersonal), notPersonal, closed: leadClosed(rows) };   // closed (sold, lost…) ends the follow-ups only; the AI still answers
   aiStopCache.set(jid, flags);
   if (aiStopCache.size > 5000) aiStopCache.delete(aiStopCache.keys().next().value);
   return flags;
@@ -2349,6 +2348,8 @@ async function startWhatsApp() {
         const text = stripMarker(raw);
 
         const name = m.pushName ?? "";
+        // "No more messages": kept at once, whoever answers this chat (the AI, the menu, the owner, nobody).
+        if (isRefusal(text)) noteFollowupInbound(jid, name, text);
         console.log(`[wa] ${name} (${jid}): ${text.slice(0, 80)}`);
         bump("in");
 
@@ -2822,7 +2823,7 @@ const server = createServer(async (req, res) => {
         if (num.length < 10) { skipped.push({ phone: c.phone ?? c, reason: "bad number" }); continue; }
         const jid = num + "@s.whatsapp.net";
         const prev = followups[jid];
-        if (prev?.optedOut) { skipped.push({ phone: "+" + num, reason: "opted out" }); continue; }
+        if (prev?.optedOut || Object.entries(followups).some(([j, e]) => e.optedOut && phoneSync(j) === num)) { skipped.push({ phone: "+" + num, reason: "opted out" }); continue; }
         if (prev?.active) { skipped.push({ phone: "+" + num, reason: "already active" }); continue; }
         const dayOffset = Math.floor(idx / rate); // 3 per day → contact #4 goes tomorrow
         const withinDay = (idx % rate) * (3 * 60 * 60 * 1000); // ~3h apart within the day

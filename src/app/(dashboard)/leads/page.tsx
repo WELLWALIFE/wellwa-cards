@@ -280,7 +280,7 @@ function LeadEditor({ lead, onClose, onSaved }: { lead: Lead; onClose: () => voi
   );
 }
 
-/* One-tap: enroll this lead into the AI WhatsApp follow-up sequence (Day 1→3→6→weekly). */
+/* One-tap: enroll this lead into the AI WhatsApp follow-up sequence (Day 1→3→6, then it stops). */
 function FollowupButton({ phone, name }: { phone: string; name: string }) {
   const [state, setState] = useState<"idle" | "busy" | "done" | "err">("idle");
   async function start() {
@@ -300,7 +300,7 @@ function FollowupButton({ phone, name }: { phone: string; name: string }) {
   return (
     <button onClick={start} disabled={state === "busy"}
       className="inline-flex items-center gap-1 text-xs font-medium text-ai hover:underline disabled:opacity-50"
-      title="AI will follow up on WhatsApp: Day 1, 3, 6, then weekly">
+      title="AI will follow up on WhatsApp: Day 1, 3 and 6, then it stops">
       {state === "busy" ? <LoaderCircle className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
       {state === "err" ? "Bridge off" : "AI follow-up"}
     </button>

@@ -77,7 +77,7 @@ export default function AiTrainingPage() {
     1: !!wa?.linked,
     2: partner ? !!m && Object.keys(m).some((k) => !["links", "linkNames", "linkOff", "extraLinks"].includes(k)) : f?.welcome?.mode === "own",
     3: (card.botFiles?.length ?? 0) > 0 || (partner ? !!(m?.links || m?.linkNames || m?.linkOff || m?.extraLinks) : (card.botKnowledge ?? "").trim().length > 0),
-    4: !!f && (Array.isArray(f.steps) || f.weekly === false || f.start !== undefined),
+    4: !!f && (Array.isArray(f.steps) || f.weekly === true || f.start !== undefined),
     5: !!(card.botPersona ?? "").trim() || !!r && Object.keys(r).some((k) => k !== "night"),
     6: !!f?.onlyNew || !!f?.away?.on || !!r?.night?.on,
   };

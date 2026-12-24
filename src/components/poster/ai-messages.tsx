@@ -1,7 +1,7 @@
 "use client";
 // AI Training → "AI के messages" (owner, 19 Nov 2026: "AI ko pehla message, doosra, teesra… user set karna chahe to kar sake, user
 // friendly"). The WhatsApp messages a new customer gets, one after the other, on one line: the welcome, then messages 2, 3 and 4 on the
-// days the owner picks, then a small weekly one. Each is the AI's own (the default — nothing to do) or the owner's words, can be switched
+// days the owner picks, then the end (a small weekly one, 4 times, only if switched on). Each is the AI's own (the default — nothing to do) or the owner's words, can be switched
 // off, carries an optional picture and is tried first on the owner's own WhatsApp. Saved on the card (card.botFollow); the WhatsApp
 // bridge reads it within five minutes.
 import { useEffect, useState } from "react";
@@ -20,7 +20,7 @@ function normal(f?: BotFollow): Required<Pick<BotFollow, "weekly" | "start" | "e
   const steps = [0, 1, 2].map((i) => ({ ...blankStep(i), ...(f?.steps?.[i] ?? {}) }));
   return {
     welcome: { mode: f?.welcome?.mode === "own" ? "own" : "ai", text: f?.welcome?.text ?? "", ...(f?.welcome?.imageUrl ? { imageUrl: f.welcome.imageUrl } : {}) },
-    steps, weekly: f?.weekly !== false, start: f?.start ?? 9, end: f?.end ?? 20,
+    steps, weekly: f?.weekly === true, start: f?.start ?? 9, end: f?.end ?? 20,
   };
 }
 
@@ -75,10 +75,10 @@ export function AiMessages({ card, onSaved, part }: { card: Card; onSaved: (c: C
     const clean: BotFollow = {
       ...(eff.welcome.mode === "own" && eff.welcome.text.trim() ? { welcome: { mode: "own", text: eff.welcome.text.trim().slice(0, 700), ...(eff.welcome.imageUrl ? { imageUrl: eff.welcome.imageUrl } : {}) } } : {}),
       steps: eff.steps.map((s) => ({ on: s.on, mode: s.mode === "own" && (s.text ?? "").trim() ? "own" : "ai", after: s.after, ...(s.mode === "own" && (s.text ?? "").trim() ? { text: s.text!.trim().slice(0, 700) } : {}), ...(s.imageUrl ? { imageUrl: s.imageUrl } : {}) })),
-      ...(eff.weekly ? {} : { weekly: false }),
+      ...(eff.weekly ? { weekly: true } : {}),
       ...(eff.start !== 9 || eff.end !== 20 ? { start: eff.start, end: eff.end } : {}),
     };
-    const plain = !clean.welcome && clean.weekly !== false && clean.start === undefined && clean.steps!.every((s, i) => s.on && s.mode === "ai" && s.after === DEFAULT_AFTER[i] && !s.imageUrl);
+    const plain = !clean.welcome && !clean.weekly && clean.start === undefined && clean.steps!.every((s, i) => s.on && s.mode === "ai" && s.after === DEFAULT_AFTER[i] && !s.imageUrl);
     // The other switches of the plan (only new numbers, shop closed) are set in their own box: kept as they are.
     const rest: BotFollow = { ...(card.botFollow?.onlyNew ? { onlyNew: true } : {}), ...(card.botFollow?.away ? { away: card.botFollow.away } : {}) };
     const merged: BotFollow = plain ? rest : { ...clean, ...rest };
@@ -237,11 +237,11 @@ export function AiMessages({ card, onSaved, part }: { card: Card; onSaved: (c: C
 
         {/* 5 — weekly */}
         {part === "later" && <li className="relative rounded-2xl border border-border bg-surface p-3.5">
-          <span className={`absolute -left-[27px] top-3.5 grid h-5 w-5 place-items-center rounded-full text-[10px] font-bold text-white ${plan.weekly ? "bg-brand" : "bg-muted"}`}>∞</span>
+          <span className={`absolute -left-[27px] top-3.5 grid h-5 w-5 place-items-center rounded-full text-[10px] font-bold text-white ${plan.weekly ? "bg-brand" : "bg-muted"}`}>+</span>
           <div className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-bold">{T("Then one small message a week", "फिर हफ़्ते में एक छोटा message")}</p>
-              <p className="text-[11px] text-muted">{T("A friendly line or a tip, not a sales push — written by the AI.", "एक अपनापन भरी line या काम की बात, बेचने का दबाव नहीं — AI लिखता है।")}</p>
+              <p className="text-sm font-bold">{T("After that: one small message a week, 4 times", "इसके बाद: हफ़्ते में एक छोटा message, 4 बार")}</p>
+              <p className="text-[11px] text-muted">{plan.weekly ? T("A friendly line or a tip, not a sales push — written by the AI. Then it stops.", "एक अपनापन भरी line या काम की बात, बेचने का दबाव नहीं — AI लिखता है। फिर बंद।") : T("Off — nothing more goes after the fourth message.", "बंद — चौथे message के बाद कुछ नहीं जाता।")}</p>
             </div>
             <button type="button" role="switch" aria-checked={plan.weekly} onClick={() => setPlan((x) => ({ ...x, weekly: !x.weekly }))} className={`relative h-6 w-11 shrink-0 rounded-full transition ${plan.weekly ? "bg-brand" : "bg-border"}`} aria-label={T("On / off", "चालू / बंद")}>
               <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${plan.weekly ? "left-[22px]" : "left-0.5"}`} />
@@ -264,8 +264,8 @@ export function AiMessages({ card, onSaved, part }: { card: Card; onSaved: (c: C
           </select>
         </div>
         <ul className="space-y-1 text-xs text-muted">
-          <li className="flex gap-1.5"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-good" />{T("When the customer replies, the line starts again from message 2.", "Customer जवाब दे, तो line फिर से दूसरे message से शुरू होती है।")}</li>
-          <li className="flex gap-1.5"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-good" />{T("If they write “stop” or “band karo”, no more messages go to them.", "Customer “stop” या “band karo” लिखे, तो उसे आगे कोई message नहीं जाता।")}</li>
+          <li className="flex gap-1.5"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-good" />{T("When the customer asks something new, the line starts again from message 2. An “ok” or “thanks” does not start it.", "Customer कुछ नया पूछे, तो line फिर से दूसरे message से शुरू होती है। सिर्फ़ “ok” या “thanks” लिखने पर नहीं।")}</li>
+          <li className="flex gap-1.5"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-good" />{T("If they say no (“stop”, “not interested”, “नहीं चाहिए”), or the CRM says Won or Lost, no more of these messages go to them.", "Customer मना करे (“stop”, “not interested”, “नहीं चाहिए”), या CRM में Won या Lost हो, तो उसे ये messages आगे नहीं जाते।")}</li>
           <li className="flex gap-1.5"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-good" />{T("When you reply yourself, the AI steps aside for 15 minutes. Family and friends get no messages.", "आप खुद जवाब दें, तो AI 15 मिनट के लिए रुक जाता है। परिवार और दोस्तों को कोई message नहीं जाता।")}</li>
         </ul>
       </div>}

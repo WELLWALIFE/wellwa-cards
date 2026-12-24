@@ -320,7 +320,7 @@ export interface Card {
   botPersona?: string;   // tone/role, e.g. "Friendly water-ionizer expert"
   botKnowledge?: string; // product/business facts, FAQs, prices (manual + PDF-extracted)
   /** The owner's message plan (AI Training → "AI ke messages", 19 Nov 2026), read by the WhatsApp bridge. Every part optional:
-   *  unset = the AI writes each message on the old days (1 → 3 → 6, then weekly). */
+   *  unset = the AI writes each message on the old days (1 → 3 → 6, then the end). */
   botFollow?: BotFollow;
   /** The owner's rules for the AI (AI Training → Jaldi setup / Aur settings, 20 Nov 2026), read by both assistants (bridge/ai-rules.mjs). */
   botRules?: BotRules;
@@ -532,7 +532,7 @@ export type BotFollow = {
   welcome?: { mode: "ai" | "own"; text?: string; imageUrl?: string };
   /** Messages 2, 3 and 4. */
   steps?: BotFollowStep[];
-  /** The weekly check-in after the last step (default on). */
+  /** The weekly check-in after the last step: only when true, 4 times (bridge/followup-rules.mjs; unset = off since 24 Dec 2026). */
   weekly?: boolean;
   /** Hours (IST, 0–24) messages may go out. */
   start?: number; end?: number;
