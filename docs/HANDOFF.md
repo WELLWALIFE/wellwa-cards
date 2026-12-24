@@ -16,7 +16,7 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
-## 24 Dec 2026 — AI Manager is ON for Wellwa (first real use); three small fixes — NOT deployed
+## 24 Dec 2026 — AI Manager is ON for Wellwa (first real use); three small fixes — DEPLOYED (8cb7acd1, owner: "हाँ, deploy करो")
 - 9728411011 is linked; the owner switched the AI Manager on at 14:15 with all four watch switches (9 AM / 6 PM / 7 PM). Real WhatsApp works both
   ways: both Nitins got their list, the owner's question at 14:18 was answered in the same minute.
 - Fixes (owner: "हाँ, बना दो"): (1) after 12 noon the list says "नमस्ते", not "सुप्रभात" (greetHi); (2) one person in two departments gets the same
