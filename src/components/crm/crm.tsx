@@ -271,7 +271,7 @@ function Row({ l, onClick }: { l: Lead; onClick: () => void }) {
 export function Pipeline({ leads, onOpen, onMove }: { leads: Lead[]; onOpen: (id: string) => void; /** given → a card can be moved: dragged to another column (desktop) or with its "Move to" list (phone) */ onMove?: (id: string, to: string) => void }) {
   const [over, setOver] = useState("");
   return (
-    <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-2 [scrollbar-width:thin]">
+    <div className="flex w-full gap-2 overflow-x-auto pb-2 [contain:inline-size] [scrollbar-width:thin]">
       {STAGES.map((s) => {
         const xs = leads.filter((l) => stage(l.status).key === s.key);
         const val = xs.reduce((n, l) => n + (l.value_paise || 0), 0);

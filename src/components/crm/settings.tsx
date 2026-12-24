@@ -71,6 +71,9 @@ export function SettingsSection({ onChanged }: { onChanged: () => void }) {
           <a href="/poster/automations" className="block text-[11px] font-semibold text-brand-ink">{L.hi ? "बिक्री के बाद review माँगना, त्योहार की शुभकामनाएँ और सबको offer भेजना: Automations →" : "Review ask after a sale, festival wishes and sending an offer to everyone: Automations →"}</a>
         </section>
       )}
+      <StageNames />
+      <StageRules />
+      <AssignRules />
       {owner && !as && <FollowupCard onChanged={onChanged} />}
       {owner && !as && (
         <section className="space-y-2 rounded-2xl border border-border bg-surface p-3 text-sm">
@@ -138,9 +141,6 @@ export function ReportsSection() {
   return (
     <div className="space-y-3">
       <TargetCard agentName={agentName} />
-      <StageNames />
-      <StageRules />
-      <AssignRules agentName={agentName} />
       <div className="flex gap-1.5">{([7, 30, 90] as const).map((d) => <Chip key={d} on={days === d} onClick={() => setDays(d)}>{d} {L.hi ? "दिन" : "days"}</Chip>)}</div>
       {err ? <div className="space-y-2 py-6 text-center"><p className="text-xs text-danger">{err}</p><button type="button" onClick={() => setRetry((n) => n + 1)} className="rounded-xl border border-border px-3 py-1.5 text-xs">↻</button></div>
         : !r ? <LoaderCircle className="mx-auto h-5 w-5 animate-spin text-muted" /> : (
@@ -295,7 +295,7 @@ export function StageRules() {
 }
 
 /** "A lead from this source / this city goes to this person." The first rule that fits wins; otherwise round-robin, if it is on. */
-export function AssignRules({ agentName }: { agentName: (id: string) => string }) {
+export function AssignRules() {
   const { L, ctx, ws, reload } = useShell();
   const [v, setV] = useState<{ source: string; city: string; agent: string }[]>(ws.prefs.assign_rules ?? []);
   const [open, setOpen] = useState(false);
@@ -320,7 +320,7 @@ export function AssignRules({ agentName }: { agentName: (id: string) => string }
           <div key={i} className="grid grid-cols-[1fr_1fr_1fr_auto] gap-1.5">
             <input value={r.source} maxLength={40} onChange={(e) => set(i, { source: e.target.value })} placeholder={T("Source", "Source")} className={cls} />
             <input value={r.city} maxLength={40} onChange={(e) => set(i, { city: e.target.value })} placeholder={T("City", "शहर")} className={cls} />
-            <select value={r.agent} onChange={(e) => set(i, { agent: e.target.value })} className={cls}><option value="">{T("Person…", "व्यक्ति…")}</option>{people.map((a) => <option key={a.id} value={a.id}>{agentName(a.id)}</option>)}</select>
+            <select value={r.agent} onChange={(e) => set(i, { agent: e.target.value })} className={cls}><option value="">{T("Person…", "व्यक्ति…")}</option>{people.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
             <button type="button" aria-label="Remove" onClick={() => setV(v.filter((_, j) => j !== i))} className="rounded-lg border border-border px-2 text-sm text-muted">✕</button>
           </div>
         ))}
