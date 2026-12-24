@@ -16,7 +16,7 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
-## 24 Dec 2026: plan reminders and "your plan has ended" in the app (NOT DEPLOYED; migrations 0126 + 0127 NOT RUN: one yes for all)
+## 24 Dec 2026: plan reminders and "your plan has ended" in the app: DEPLOYED (6d1d58fa, owner: "हाँ, deploy करो"), migrations 0126 + 0127 run. First real run of the job: 25 Dec 2026, 10:00 IST
 - Owner's rule: a website, once made, is on for 12 months. The Growth plan is by the month. Two things, each with its own end date.
 - Why nobody was told: the job read trials only; notification_log was never writable (no right on its id counter: 0 rows since 0048); no company WhatsApp chosen; a past plan date was sent to the bridge, which refused it; only 2 phones had notifications on.
 - lib/plan-status.ts (pure, 12 tests) holds the dates, the reminder days and every word, Hindi and English. Growth and single services: 7, 3, 1 day before, on the day, 3 and 7 days after. Website: 30, 7, 1 day before, then the same. Autopay on: silent until 3 days after a missed renewal. "(ignore)" accounts are skipped.
@@ -27,7 +27,7 @@ fixes it; the 500 serves nothing and nothing links to it).
 - 0126 now also counts a paid month of Growth: the website is on for 12 months from the last payment.
 - Tested on a private copy (fake database, WhatsApp and mail server): 25 flow checks, 7 renewal/sender checks, 12 database checks, all 549 lib tests. NOT tested: a real push on a phone, a real Razorpay renewal, the Super Admin sender box on screen.
 
-## 24 Dec 2026: a paid website package keeps the website on (migration 0126, NOT RUN: waits for the owner's yes; no deploy needed)
+## 24 Dec 2026: a paid website package keeps the website on (migration 0126, RUN 24 Dec 2026)
 Owner: "rajwal ki website nahi khul rahi, card open hota hai". Cause: card_owner_state() looked only at the Growth plan (profiles.plan_expires_at). Website Premium gives one free month of it, so the
 website turned into the card one month after the purchase though package_until is a year ahead (Rajwal: 24 Dec 08:11 UTC). Off for the same reason: mamta-s-wedding-zone, demo1,
 bhagwan-pratap-chhablani, sunita-sharma, dr-js-yadav (Premium / Custom) and pratik-tamrakar (Standard, never had a plan). Next: vipin-thakkar on 26 Dec.
