@@ -49,3 +49,47 @@ let stageNames: Record<string, string> = {};
 export const setStageNames = (v: unknown) => { stageNames = cleanStageNames(v); };
 /** The name to draw for a stage: the owner's own, else the app's. */
 export const stageName = (key: string, fallback: string) => stageNames[key] || fallback;
+
+/* ---- Three gaps against Odoo CRM (owner, 24 Dec 2026: "teeno asli kamiyan bhi bana do") ---- */
+
+/** A deal's "should close by" day. Open deals whose day is in this month, weighted by stage, and how many are past their day. */
+export function closingThisMonth(rows: { status: string; value_paise?: number | null; budget_paise?: number | null; close_on?: string | null }[], month: string, today: string): { paise: number; likely_paise: number; deals: number; late: number } {
+  const inMonth = rows.filter((r) => (r.close_on ?? "").slice(0, 7) === month);
+  return { paise: inMonth.reduce((n, r) => n + (Number(r.value_paise) || Number(r.budget_paise) || 0), 0), likely_paise: likelyPaise(inMonth), deals: inMonth.length, late: rows.filter((r) => !!r.close_on && r.close_on < today).length };
+}
+
+/** "When the stage becomes X": a WhatsApp message to the customer and/or a task for the team. Nothing is set until the owner writes it. */
+export type StageRule = { text: string; task: string; days: number };
+export function cleanStageRules(v: unknown): Record<string, StageRule> {
+  const out: Record<string, StageRule> = {}; const x = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  for (const k of STAGE_KEYS) {
+    const r = (x[k] && typeof x[k] === "object" ? x[k] : {}) as Record<string, unknown>;
+    const text = String(r.text ?? "").trim().slice(0, 600), task = String(r.task ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+    const days = Math.max(0, Math.min(60, Math.round(Number(r.days) || 0)));
+    if (text || task) out[k] = { text, task, days };
+  }
+  return out;
+}
+/** {name} → the customer's first name, {business} → the shop. A greeting with no name keeps no stray comma or space. */
+export function fillRule(text: string, who: { name?: string | null; business?: string | null }): string {
+  const first = (who.name ?? "").trim().split(/\s+/)[0] ?? "";
+  return text.replace(/\{name\}/gi, first).replace(/\{business\}/gi, (who.business ?? "").trim()).replace(/[ \t]+([,!.])/g, "$1").replace(/[ \t]{2,}/g, " ").trim();
+}
+
+/** "A lead from this source / this city goes to this person." The first rule that fits wins; the same check runs in SQL
+ *  (migration 0122, crm_new_lead_after), this one is for the screen and the test. */
+export type AssignRule = { source: string; city: string; agent: string };
+export function cleanAssignRules(v: unknown): AssignRule[] {
+  if (!Array.isArray(v)) return [];
+  const out: AssignRule[] = [];
+  for (const x of v as Record<string, unknown>[]) {
+    const source = String(x?.source ?? "").replace(/\s+/g, " ").trim().toLowerCase().slice(0, 40), city = String(x?.city ?? "").replace(/\s+/g, " ").trim().slice(0, 40), agent = String(x?.agent ?? "");
+    if ((source || city) && /^[0-9a-f-]{36}$/i.test(agent) && out.length < 20) out.push({ source, city, agent });
+  }
+  return out;
+}
+export function assignFor(rules: AssignRule[], lead: { source?: string | null; city?: string | null }): string {
+  const src = (lead.source ?? "").toLowerCase(), city = (lead.city ?? "").trim().toLowerCase();
+  for (const r of rules) if ((!r.source || src.includes(r.source.toLowerCase())) && (!r.city || city === r.city.trim().toLowerCase())) return r.agent;
+  return "";
+}

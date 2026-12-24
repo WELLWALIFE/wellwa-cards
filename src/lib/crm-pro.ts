@@ -3,6 +3,7 @@
 // workspace (owner id + the caller's role from resolveScope): an agent sees only leads assigned to them. Writes go
 // through the service role after that check, exactly like /api/crm/lead; reads of the lead rows use LEAD_COLS + the
 // phase-1 columns from migration 0068.
+import type { StageRule, AssignRule } from "@/lib/crm-forecast";
 import { restAsService } from "@/lib/poster-server";
 import { LEAD_COLS, addEvent, type LeadRow, type Scope } from "@/lib/crm-server";
 import { DEFAULT_FOLLOWUP, cleanFollowup, type FollowupPrefs } from "@/lib/crm-followup";
@@ -76,8 +77,8 @@ export function cleanFieldValue(f: CrmField, v: unknown): string | null {
   if (f.type === "choice") return f.options?.includes(t) ? t : null;
   return t.slice(0, 200);
 }
-export type CrmPrefs = { /** the owner's own names for stages (lib/crm-forecast.ts cleanStageNames) */ stage_names: Record<string, string>; ask_outcome: boolean; retry_after_min: number; missed_call_wa: boolean; missed_call_text: string; auto_task_new_lead: boolean; daily_summary: boolean; birthday_wish: boolean; stale_days: number; round_robin: boolean; call_target: number; sales_target_k: number; fields: CrmField[]; segments: CrmSegment[]; /** Auto follow-up (lib/crm-followup.ts), default off. */ followup: FollowupPrefs };
-export const DEFAULT_PREFS: CrmPrefs = { stage_names: {}, ask_outcome: true, retry_after_min: 180, missed_call_wa: false, missed_call_text: "Namaste {name} ji 🙏 {business} se call kiya tha, baat nahi ho paayi. Jab suvidha ho, is number par call ya message kar dein.", auto_task_new_lead: false, daily_summary: false, birthday_wish: false, stale_days: 7, round_robin: false, call_target: 0, sales_target_k: 0, fields: [], segments: [], followup: DEFAULT_FOLLOWUP };
+export type CrmPrefs = { /** "when the stage becomes X" (lib/crm-stage-rules.ts); empty until the owner writes one */ stage_rules: Record<string, StageRule>; /** who gets a new lead, by source or city (SQL: crm_new_lead_after) */ assign_rules: AssignRule[]; /** the owner's own names for stages (lib/crm-forecast.ts cleanStageNames) */ stage_names: Record<string, string>; ask_outcome: boolean; retry_after_min: number; missed_call_wa: boolean; missed_call_text: string; auto_task_new_lead: boolean; daily_summary: boolean; birthday_wish: boolean; stale_days: number; round_robin: boolean; call_target: number; sales_target_k: number; fields: CrmField[]; segments: CrmSegment[]; /** Auto follow-up (lib/crm-followup.ts), default off. */ followup: FollowupPrefs };
+export const DEFAULT_PREFS: CrmPrefs = { stage_rules: {}, assign_rules: [], stage_names: {}, ask_outcome: true, retry_after_min: 180, missed_call_wa: false, missed_call_text: "Namaste {name} ji 🙏 {business} se call kiya tha, baat nahi ho paayi. Jab suvidha ho, is number par call ya message kar dein.", auto_task_new_lead: false, daily_summary: false, birthday_wish: false, stale_days: 7, round_robin: false, call_target: 0, sales_target_k: 0, fields: [], segments: [], followup: DEFAULT_FOLLOWUP };
 
 const list = <T,>(r: { data: T[] | null }): T[] => (Array.isArray(r.data) ? r.data : []);
 const enc = encodeURIComponent;
@@ -250,6 +251,7 @@ export async function leadFull(scope: Scope, id: string): Promise<{ lead: LeadPr
   for (const t of list(tasks)) { tl.push({ id: `t-${t.id}`, at: t.created_at, kind: "task", icon: "☐", text: t.title || t.kind, sub: t.due_at, data: { kind: t.kind, due_at: t.due_at } }); if (t.done_at) tl.push({ id: `td-${t.id}`, at: t.done_at, kind: "task_done", icon: "☑", text: t.title || t.kind, sub: t.outcome }); }
   for (const b of list(bookings)) tl.push({ id: `b-${b.id}`, at: b.starts_at, kind: "booking", icon: "📅", text: b.service || "Booking", sub: b.status });
   tl.sort((a, b) => (a.at < b.at ? 1 : -1));
+  (lead as LeadPro & { close_on?: string | null }).close_on = (await restAsService<{ close_on: string | null }[]>(`leads?id=eq.${id}&select=close_on`)).data?.[0]?.close_on ?? null;
   return { lead, tasks: list(tasks), calls: list(calls), timeline: tl.slice(0, 300), bookings: list(bookings) };
 }
 

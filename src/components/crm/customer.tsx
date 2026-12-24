@@ -242,12 +242,12 @@ function Details({ lead, onSave }: { lead: LeadPro; onSave: (p: Record<string, u
     api<{ values?: Record<string, string>; ready?: boolean }>(`/api/crm/fields?lead=${lead.id}${as ? `&as=${as}` : ""}`).then((r) => { if (!live) return; setExtra(r.ok ? r.data.values ?? {} : {}); setExtraState(r.ok && r.data.ready ? "ready" : "off"); }).catch(() => { if (live) setExtraState("off"); });
     return () => { live = false; };
   }, [lead.id, as, fields.length]);
-  const [f, setF] = useState({ name: lead.name, alt_phone: lead.alt_phone ?? "", business: lead.business ?? "", city: lead.city, address: lead.address ?? "", pincode: lead.pincode ?? "", email: lead.email ?? "", birthday: lead.birthday ?? "", anniversary: lead.anniversary ?? "", lang: lead.lang ?? "", budget: lead.budget_paise ? String(lead.budget_paise / 100) : "", value: lead.value_paise ? String(lead.value_paise / 100) : "", tags: shownTags(lead.tags), notes: lead.notes, lost_reason: lead.lost_reason, opted_out: !!lead.opted_out });
+  const [f, setF] = useState({ name: lead.name, alt_phone: lead.alt_phone ?? "", business: lead.business ?? "", city: lead.city, address: lead.address ?? "", pincode: lead.pincode ?? "", email: lead.email ?? "", birthday: lead.birthday ?? "", anniversary: lead.anniversary ?? "", lang: lead.lang ?? "", budget: lead.budget_paise ? String(lead.budget_paise / 100) : "", value: lead.value_paise ? String(lead.value_paise / 100) : "", close_on: lead.close_on ?? "", tags: shownTags(lead.tags), notes: lead.notes, lost_reason: lead.lost_reason, opted_out: !!lead.opted_out });
   const [tag, setTag] = useState(""); const [busy, setBusy] = useState(false); const [ok, setOk] = useState(false);
   const addTag = () => { const t = tag.trim().replace(/^#/, "").slice(0, 24); if (t && !f.tags.includes(t)) setF({ ...f, tags: [...f.tags, t] }); setTag(""); };
   async function save() {
     setBusy(true); setOk(false);
-    const done = await onSave({ name: f.name, alt_phone: f.alt_phone, business: f.business, city: f.city, address: f.address, pincode: f.pincode, email: f.email, birthday: f.birthday || null, anniversary: f.anniversary || null, lang: f.lang, budget_paise: Math.round((parseFloat(f.budget) || 0) * 100), value_paise: Math.round((parseFloat(f.value) || 0) * 100), tags: [...f.tags, ...(lead.tags ?? []).filter((t) => STAR_TAG.test(t) || TEMP_TAG.test(t))], notes: f.notes, lost_reason: f.lost_reason, opted_out: f.opted_out });
+    const done = await onSave({ name: f.name, alt_phone: f.alt_phone, business: f.business, city: f.city, address: f.address, pincode: f.pincode, email: f.email, birthday: f.birthday || null, anniversary: f.anniversary || null, lang: f.lang, budget_paise: Math.round((parseFloat(f.budget) || 0) * 100), value_paise: Math.round((parseFloat(f.value) || 0) * 100), close_on: f.close_on || null, tags: [...f.tags, ...(lead.tags ?? []).filter((t) => STAR_TAG.test(t) || TEMP_TAG.test(t))], notes: f.notes, lost_reason: f.lost_reason, opted_out: f.opted_out });
     let extraOk = true;
     if (done && extraState === "dirty") {
       const r = await api<{ values?: Record<string, string>; error?: string }>("/api/crm/fields", { method: "PATCH", json: { lead_id: lead.id, values: extra, as: as ?? undefined } });
@@ -267,6 +267,7 @@ function Details({ lead, onSave }: { lead: LeadPro; onSave: (p: Record<string, u
       <div className="grid grid-cols-2 gap-2">{row("email", L.email, "email")}<label className="text-xs text-muted">{L.langPref}<select value={f.lang} onChange={(e) => setF({ ...f, lang: e.target.value })} className={inputCls}><option value="">—</option><option value="hi">हिंदी</option><option value="en">English</option></select></label></div>
       <div className="grid grid-cols-2 gap-2">{row("birthday", L.birthday, "date")}{row("anniversary", L.anniversary, "date")}</div>
       <div className="grid grid-cols-2 gap-2">{row("budget", L.budget, "text", "25000")}{row("value", L.dealValue, "text", "45000")}</div>
+      <label className="block text-xs text-muted">{L.hi ? "सौदा कब तक पक्का होना चाहिए" : "Deal should close by"}<input type="date" value={f.close_on} onChange={(e) => setF({ ...f, close_on: e.target.value })} className={inputCls + " mt-1"} /></label>
       {fields.length > 0 && (
         <div className="space-y-2 rounded-xl border border-border bg-surface2/30 p-2.5">
           <div className="text-xs font-semibold text-ink">{L.hi ? "आपके अपने field" : "Your own fields"}</div>

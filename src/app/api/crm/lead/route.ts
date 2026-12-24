@@ -1,6 +1,7 @@
 // POST (bearer) { name, phone, city?, tags?, note? } → create a lead by hand (owner/manager).
 // POST { leads: [{name, phone, city, tags, note}] } → bulk import (owner), skips numbers already present.
 // PATCH { id, as?, status?, tags?, rating? (0-5 stars), notes?, next_follow_up?, value_paise?, lost_reason?, name?, city?, note?, assigned_to? }
+import { runStageRule } from "@/lib/crm-stage-rules";
 import { NextResponse } from "next/server";
 import { userFromRequest, restAsUser, restAsService } from "@/lib/poster-server";
 import { STAGES, LEAD_COLS, addEvent, leadById, resolveScope, agentsFor, type LeadRow } from "@/lib/crm-server";
@@ -98,10 +99,14 @@ export async function PATCH(request: Request) {
     }
   }
   const note = S(b.note, 500); if (note) events.push(["note", note]);
+  // The deal's "should close by" day lives in its own column (migration 0122) and is written apart, so nothing here depends on it.
+  const closeOn: string | null | undefined = b.close_on === null || b.close_on === "" ? null : typeof b.close_on === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.close_on) ? b.close_on : undefined;
   const r = await restAsUser<LeadRow[]>(me.token, `leads?id=eq.${before.id}&select=${PRO_COLS}`, { method: "PATCH", body: JSON.stringify(patch), headers: { Prefer: "return=representation" } });
   const lead = Array.isArray(r.data) ? r.data[0] : null;
   if (!lead) return NextResponse.json({ error: friendly(r.text) }, { status: 502 });
   for (const [k, t] of events) await addEvent(me.token, scope.ownerId, lead.id, k, t);
+  if (closeOn !== undefined) await restAsService(`leads?id=eq.${lead.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ close_on: closeOn }) });
+  (lead as LeadRow & { close_on?: string | null }).close_on = (await restAsService<{ close_on: string | null }[]>(`leads?id=eq.${lead.id}&select=close_on`)).data?.[0]?.close_on ?? null;
   if (followUp !== undefined && followUp !== before.next_follow_up) {
     const open = (await restAsService<TaskRow[]>(`crm_tasks?lead_id=eq.${lead.id}&done_at=is.null&select=${TASK_COLS}&order=due_at&limit=1`)).data?.[0];
     if (followUp === null) { if (open) await restAsService(`crm_tasks?lead_id=eq.${lead.id}&done_at=is.null`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ done_at: new Date().toISOString(), outcome: "cleared" }) }); await addEvent(me.token, scope.ownerId, lead.id, "followup", "Follow-up cleared"); }
@@ -113,5 +118,7 @@ export async function PATCH(request: Request) {
   if (lead.status === "visit_fixed" && (patch.status === "visit_fixed" || "assigned_to" in patch || (followUp !== undefined && followUp !== before.next_follow_up))) void tellVisitFixed(scope.ownerId, lead, me.id);
   // Converted → thank-you with the Google review link (phase 2: review collector).
   if (patch.status === "converted" && lead.phone) void askForReview(scope.ownerId, { name: lead.name, phone: lead.phone }, `lead:${lead.id}`);
+  // The owner's own rule for this stage: a WhatsApp to the customer and/or a task (default: none).
+  if (patch.status) void runStageRule(scope, lead as LeadRow & { opted_out?: boolean | null });
   return NextResponse.json({ lead });
 }

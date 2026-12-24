@@ -2,7 +2,7 @@
 //   GET → { prefs, followupMeta: { ready, kind } }   PUT { ...partial } → { prefs }
 // followup (Auto follow-up, lib/crm-followup.ts) is saved cleaned: on/off and up to 5 steps; ready = migration 0116 run,
 // kind = which default messages fit this CRM (a Shubhora sales CRM or a shop).
-import { cleanStageNames } from "@/lib/crm-forecast";
+import { cleanStageNames, cleanStageRules, cleanAssignRules } from "@/lib/crm-forecast";
 import { NextResponse } from "next/server";
 import { userFromRequest } from "@/lib/poster-server";
 import { prefsOf, savePrefs, DEFAULT_PREFS, cleanFields, cleanSegments, type CrmPrefs } from "@/lib/crm-pro";
@@ -26,6 +26,8 @@ export async function PUT(request: Request) {
     if (k === "fields") { if (Array.isArray(v)) patch.fields = cleanFields(v); continue; }
     if (k === "segments") { if (Array.isArray(v)) patch.segments = cleanSegments(v); continue; }
     if (k === "stage_names") { patch.stage_names = cleanStageNames(v); continue; }
+    if (k === "stage_rules") { patch.stage_rules = cleanStageRules(v); continue; }
+    if (k === "assign_rules") { patch.assign_rules = cleanAssignRules(v); continue; }
     if (k === "followup") { if (v && typeof v === "object") patch.followup = cleanFollowup(v); continue; }
     const want = typeof DEFAULT_PREFS[k];
     if (want === "boolean" && typeof v === "boolean") (patch as Record<string, unknown>)[k] = v;

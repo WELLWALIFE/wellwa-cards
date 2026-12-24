@@ -31,3 +31,19 @@ test("the owner's own stage names: only known stages, short, and the app's name 
   F.setStageNames({ interested: "Pakka" }); assert.equal(F.stageName("interested", "Interested"), "Pakka"); assert.equal(F.stageName("lost", "Lost"), "Lost");
   F.setStageNames({}); assert.equal(F.stageName("interested", "Interested"), "Interested");
 });
+test("deals to close this month: only this month's days count, weighted by stage, and late ones are counted", () => {
+  const rows = [{ status: "visit_fixed", value_paise: 100000, close_on: "2026-12-28" }, { status: "interested", budget_paise: 50000, close_on: "2026-12-10" }, { status: "follow_up", value_paise: 70000, close_on: "2027-01-05" }, { status: "interested", value_paise: 9000, close_on: null }];
+  assert.deepEqual(F.closingThisMonth(rows, "2026-12", "2026-12-24"), { paise: 150000, likely_paise: 60000 + 15000, deals: 2, late: 1 });
+  assert.deepEqual(F.closingThisMonth([], "2026-12", "2026-12-24"), { paise: 0, likely_paise: 0, deals: 0, late: 0 });
+});
+test("stage rules: only known stages, empty ones dropped, days kept in 0..60; the message fills the name and the shop", () => {
+  assert.deepEqual(F.cleanStageRules({ visit_fixed: { text: " See you! ", task: "", days: 99 }, lost: { text: "", task: "" }, nope: { text: "x" }, contacted: { task: " Send  the catalogue ", days: 2 } }), { contacted: { text: "", task: "Send the catalogue", days: 2 }, visit_fixed: { text: "See you!", task: "", days: 60 } });
+  assert.equal(F.fillRule("Namaste {name} ji, {business} se.", { name: "Ravi Kumar", business: "Om Mobiles" }), "Namaste Ravi ji, Om Mobiles se.");
+  assert.equal(F.fillRule("Namaste {name} , thanks", { name: "" }), "Namaste, thanks");
+});
+test("lead sharing rules: the first rule that fits wins; a rule needs a source or a city and a real person", () => {
+  const a = "11111111-1111-1111-1111-111111111111", b = "22222222-2222-2222-2222-222222222222";
+  const rules = F.cleanAssignRules([{ source: " IndiaMART ", city: "", agent: a }, { source: "", city: "Jaipur", agent: b }, { source: "", city: "", agent: a }, { source: "x", city: "", agent: "nobody" }]);
+  assert.deepEqual(rules, [{ source: "indiamart", city: "", agent: a }, { source: "", city: "Jaipur", agent: b }]);
+  assert.equal(F.assignFor(rules, { source: "IndiaMART lead", city: "Jaipur" }), a); assert.equal(F.assignFor(rules, { source: "website", city: " jaipur " }), b); assert.equal(F.assignFor(rules, { source: "website", city: "Delhi" }), "");
+});

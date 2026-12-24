@@ -2,7 +2,7 @@
 // Settings (docs/crm-pro.md 6, 3.13): calling behaviour + the existing sheets (quick replies, team, menu bot,
 // integrations, import, export). Reports = the existing analytics sheet, inline, plus a calls line.
 import { STAGE_KEYS } from "@/lib/crm-forecast";
-import { STAGE_BASE, applyStageNames } from "@/components/crm/i18n";
+import { STAGE_BASE, STAGE_LABEL, applyStageNames } from "@/components/crm/i18n";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Zap, Users, GitBranch, Plug, Link2, Upload, Download, UserCheck, LoaderCircle, Check, PhoneCall } from "lucide-react";
@@ -25,7 +25,7 @@ export function SettingsSection({ onChanged }: { onChanged: () => void }) {
   const setField = (i: number, patch: Partial<CrmField>) => { setOk(false); setP({ ...p, fields: fieldList.map((f, j) => (j === i ? { ...f, ...patch } : f)) }); };
   async function save() {
     setBusy(true); setOk(false); setErr("");
-    const r = await api<{ prefs: Prefs; error?: string }>("/api/crm/automations", { method: "PUT", json: { ...p, sales_target_k: undefined, segments: undefined, followup: undefined, fields: (p.fields ?? []).map((f) => ({ ...f, options: f.type === "choice" ? (f.options ?? []).map((o) => o.trim()).filter(Boolean) : undefined })) } });   // the target is set on Reports, saved filters on Customers, auto follow-up on its own card
+    const r = await api<{ prefs: Prefs; error?: string }>("/api/crm/automations", { method: "PUT", json: { ...p, sales_target_k: undefined, stage_names: undefined, stage_rules: undefined, assign_rules: undefined, segments: undefined, followup: undefined, fields: (p.fields ?? []).map((f) => ({ ...f, options: f.type === "choice" ? (f.options ?? []).map((o) => o.trim()).filter(Boolean) : undefined })) } });   // the target is set on Reports, saved filters on Customers, auto follow-up on its own card
     setBusy(false); if (!r.ok) { setErr(r.data.error || L.failed); return; } setP(r.data.prefs); setOk(true); onChanged();
   }
   async function exportCsv() {
@@ -138,6 +138,8 @@ export function ReportsSection() {
     <div className="space-y-3">
       <TargetCard agentName={agentName} />
       <StageNames />
+      <StageRules />
+      <AssignRules agentName={agentName} />
       <div className="flex gap-1.5">{([7, 30, 90] as const).map((d) => <Chip key={d} on={days === d} onClick={() => setDays(d)}>{d} {L.hi ? "दिन" : "days"}</Chip>)}</div>
       {err ? <div className="space-y-2 py-6 text-center"><p className="text-xs text-danger">{err}</p><button type="button" onClick={() => setRetry((n) => n + 1)} className="rounded-xl border border-border px-3 py-1.5 text-xs">↻</button></div>
         : !r ? <LoaderCircle className="mx-auto h-5 w-5 animate-spin text-muted" /> : (
@@ -252,8 +254,86 @@ export function StageNames() {
   );
 }
 
+/** "When the stage becomes X": a WhatsApp to the customer and/or a task. Nothing happens until the owner writes one. */
+export function StageRules() {
+  const { L, ctx, ws, reload } = useShell();
+  const [v, setV] = useState<Record<string, { text: string; task: string; days: number }>>(ws.prefs.stage_rules ?? {});
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState("");
+  if (ctx.role !== "owner") return null;
+  const T = (en: string, hi: string) => (L.hi ? hi : en);
+  const at = (k: string) => v[k] ?? { text: "", task: "", days: 0 };
+  const on = Object.values(v).filter((r) => r.text.trim() || r.task.trim()).length;
+  async function save() {
+    setNote("");
+    const withText = STAGE_KEYS.filter((k) => at(k).text.trim());
+    if (withText.length && !window.confirm(T(`A WhatsApp message will go to the customer from your number each time a customer is moved to: ${withText.map((k) => STAGE_LABEL[k].en).join(", ")}. Save?`, `जब भी कोई ग्राहक इन stage में जाएगा, आपके नंबर से उसे WhatsApp संदेश जाएगा: ${withText.map((k) => STAGE_LABEL[k].hi).join(", ")}। Save करें?`))) return;
+    const r = await api<{ prefs?: { stage_rules?: Record<string, { text: string; task: string; days: number }> }; error?: string }>("/api/crm/automations", { method: "PUT", json: { stage_rules: v } }).catch(() => null);
+    if (!r?.ok) { setNote(r?.data?.error || L.failed); return; }
+    setV(r.data.prefs?.stage_rules ?? {}); setNote(T("✅ Saved.", "✅ Save हो गया।")); reload();
+  }
+  return (
+    <div className="rounded-xl border border-border bg-surface p-3">
+      <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center justify-between text-sm font-semibold text-ink">{T("When the stage changes", "Stage बदलने पर")}<span className="text-xs text-muted">{on ? `${on} ${T("on", "चालू")} ` : ""}{open ? "▲" : "▼"}</span></button>
+      {open && <div className="mt-2 space-y-2">
+        <p className="text-[11px] text-muted">{T("For a stage, write a WhatsApp message for the customer, a task for your team, or both. Leave both empty for nothing. It runs when one customer is moved by hand, not in a bulk change, and never for a customer who asked for no messages. {name} = the customer's name, {business} = your shop.", "किसी stage के लिए ग्राहक को जाने वाला WhatsApp संदेश, टीम के लिए काम, या दोनों लिखें। दोनों खाली = कुछ नहीं। ये तब चलता है जब एक ग्राहक को हाथ से उस stage में ले जाएँ, एक साथ कई बदलने पर नहीं; और जिसने संदेश मना किए हैं उसे कभी नहीं। {name} = ग्राहक का नाम, {business} = आपकी दुकान।")}</p>
+        {STAGE_KEYS.map((k) => (
+          <div key={k} className="rounded-lg border border-border p-2">
+            <p className="text-xs font-semibold text-ink">{STAGE_LABEL[k][L.lang]}</p>
+            <textarea value={at(k).text} maxLength={600} rows={2} onChange={(e) => setV({ ...v, [k]: { ...at(k), text: e.target.value } })} placeholder={T("WhatsApp message to the customer (empty = none)", "ग्राहक को WhatsApp संदेश (खाली = नहीं)")} className="mt-1 w-full rounded-lg border border-border bg-bg px-2 py-1.5 text-sm text-ink" />
+            <div className="mt-1 flex gap-2">
+              <input value={at(k).task} maxLength={80} onChange={(e) => setV({ ...v, [k]: { ...at(k), task: e.target.value } })} placeholder={T("Task for the team (empty = none)", "टीम के लिए काम (खाली = नहीं)")} className="min-w-0 flex-1 rounded-lg border border-border bg-bg px-2 py-1.5 text-sm text-ink" />
+              <label className="flex shrink-0 items-center gap-1 text-[11px] text-muted">{T("after days", "कितने दिन बाद")}<input type="number" min={0} max={60} value={at(k).days} onChange={(e) => setV({ ...v, [k]: { ...at(k), days: Math.max(0, Math.min(60, parseInt(e.target.value || "0", 10))) } })} className="w-14 rounded-lg border border-border bg-bg px-2 py-1.5 text-sm text-ink" /></label>
+            </div>
+          </div>
+        ))}
+        <div className="flex items-center gap-2"><button type="button" onClick={() => void save()} className="grad-brand rounded-xl px-3 py-1.5 text-xs font-semibold text-white">{L.save}</button>{note && <span className="text-xs text-muted">{note}</span>}</div>
+      </div>}
+    </div>
+  );
+}
+
+/** "A lead from this source / this city goes to this person." The first rule that fits wins; otherwise round-robin, if it is on. */
+export function AssignRules({ agentName }: { agentName: (id: string) => string }) {
+  const { L, ctx, ws, reload } = useShell();
+  const [v, setV] = useState<{ source: string; city: string; agent: string }[]>(ws.prefs.assign_rules ?? []);
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState("");
+  const people = ctx.agents.filter((a) => a.joined);
+  if (ctx.role !== "owner" || !people.length) return null;
+  const T = (en: string, hi: string) => (L.hi ? hi : en);
+  const set = (i: number, p: Partial<{ source: string; city: string; agent: string }>) => setV(v.map((r, j) => (j === i ? { ...r, ...p } : r)));
+  async function save() {
+    setNote("");
+    const r = await api<{ prefs?: { assign_rules?: { source: string; city: string; agent: string }[] }; error?: string }>("/api/crm/automations", { method: "PUT", json: { assign_rules: v } }).catch(() => null);
+    if (!r?.ok) { setNote(r?.data?.error || L.failed); return; }
+    setV(r.data.prefs?.assign_rules ?? []); setNote(T("✅ Saved. A rule with no source and no city, or no person, is dropped.", "✅ Save हो गया। बिना source और शहर वाला, या बिना व्यक्ति वाला नियम हट जाता है।")); reload();
+  }
+  const cls = "min-w-0 rounded-lg border border-border bg-bg px-2 py-1.5 text-sm text-ink";
+  return (
+    <div className="rounded-xl border border-border bg-surface p-3">
+      <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center justify-between text-sm font-semibold text-ink">{T("Who gets a new lead", "नया lead किसे मिले")}<span className="text-xs text-muted">{v.length ? `${v.length} ` : ""}{open ? "▲" : "▼"}</span></button>
+      {open && <div className="mt-2 space-y-2">
+        <p className="text-[11px] text-muted">{T("A new lead goes to the person of the first rule that fits. Source: a word from where the lead came, like indiamart, website or facebook. City: the exact city. A lead that fits no rule goes by turn, if round-robin is on.", "नया lead पहले मिलने वाले नियम के व्यक्ति को जाता है। Source: lead कहाँ से आया उसका एक शब्द, जैसे indiamart, website या facebook। शहर: पूरा नाम। जिस lead पर कोई नियम न बैठे वो बारी-बारी से जाता है, अगर round-robin चालू है।")}</p>
+        {v.map((r, i) => (
+          <div key={i} className="grid grid-cols-[1fr_1fr_1fr_auto] gap-1.5">
+            <input value={r.source} maxLength={40} onChange={(e) => set(i, { source: e.target.value })} placeholder={T("Source", "Source")} className={cls} />
+            <input value={r.city} maxLength={40} onChange={(e) => set(i, { city: e.target.value })} placeholder={T("City", "शहर")} className={cls} />
+            <select value={r.agent} onChange={(e) => set(i, { agent: e.target.value })} className={cls}><option value="">{T("Person…", "व्यक्ति…")}</option>{people.map((a) => <option key={a.id} value={a.id}>{agentName(a.id)}</option>)}</select>
+            <button type="button" aria-label="Remove" onClick={() => setV(v.filter((_, j) => j !== i))} className="rounded-lg border border-border px-2 text-sm text-muted">✕</button>
+          </div>
+        ))}
+        <div className="flex items-center gap-2">
+          {v.length < 20 && <button type="button" onClick={() => setV([...v, { source: "", city: "", agent: "" }])} className="rounded-xl border border-border px-3 py-1.5 text-xs font-semibold text-ink">+ {T("Add a rule", "नियम जोड़ें")}</button>}
+          <button type="button" onClick={() => void save()} className="grad-brand rounded-xl px-3 py-1.5 text-xs font-semibold text-white">{L.save}</button>{note && <span className="text-xs text-muted">{note}</span>}
+        </div>
+      </div>}
+    </div>
+  );
+}
+
 /** This month: sales against the target, per person, and the expected sales in the pipeline (owner, 23 Oct 2026). */
-type Targets = { month: string; target_paise: number; sold_paise: number; sales: number; byAgent: { id: string; sold_paise: number; sales: number }[]; pipeline: { paise: number; leads: number; likely_paise?: number } };
+type Targets = { month: string; target_paise: number; sold_paise: number; sales: number; byAgent: { id: string; sold_paise: number; sales: number }[]; pipeline: { paise: number; leads: number; likely_paise?: number }; closing?: { paise: number; likely_paise: number; deals: number; late: number } };
 function TargetCard({ agentName }: { agentName: (id: string) => string }) {
   const { L, ctx, as } = useShell();
   const T = (en: string, hi: string) => (L.hi ? hi : en);
@@ -294,7 +374,7 @@ function TargetCard({ agentName }: { agentName: (id: string) => string }) {
         </div>
       )}
       {err && <p className="text-xs text-danger">{err}</p>}
-      <p className="rounded-xl bg-brand-soft/40 px-3 py-2 text-xs text-ink">{T("Expected (interested + follow-up):", "उम्मीद (रुचि + follow-up वाले):")} <b>{rs(t.pipeline.paise)}</b> · {t.pipeline.leads} {T("customers", "ग्राहक")}{(t.pipeline.likely_paise ?? 0) > 0 ? <> · {T("likely to come, by stage:", "stage के हिसाब से आने की उम्मीद:")} <b>{rs(t.pipeline.likely_paise ?? 0)}</b></> : null}{t.pipeline.paise === 0 && t.pipeline.leads > 0 ? ` — ${T("add a deal value on their Details to see it", "Details में deal की कीमत डालें तो दिखेगा")}` : ""}</p>
+      <p className="rounded-xl bg-brand-soft/40 px-3 py-2 text-xs text-ink">{T("Expected (interested + follow-up):", "उम्मीद (रुचि + follow-up वाले):")} <b>{rs(t.pipeline.paise)}</b> · {t.pipeline.leads} {T("customers", "ग्राहक")}{(t.pipeline.likely_paise ?? 0) > 0 ? <> · {T("likely to come, by stage:", "stage के हिसाब से आने की उम्मीद:")} <b>{rs(t.pipeline.likely_paise ?? 0)}</b></> : null}{t.closing && t.closing.deals > 0 ? <> · {T("to close this month:", "इस महीने पक्के होने वाले:")} <b>{rs(t.closing.paise)}</b> ({t.closing.deals})</> : null}{t.closing && t.closing.late > 0 ? <> · <span className="font-semibold text-danger">{t.closing.late} {T("past their day", "की तारीख़ निकल गई")}</span></> : null}{t.pipeline.paise === 0 && t.pipeline.leads > 0 ? ` — ${T("add a deal value on their Details to see it", "Details में deal की कीमत डालें तो दिखेगा")}` : ""}</p>
       {t.byAgent.length > 1 && (
         <ul className="space-y-1 text-xs">{t.byAgent.map((a) => <li key={a.id} className="flex justify-between"><span className="text-ink">{agentName(a.id)}</span><span className="font-semibold text-ink">{rs(a.sold_paise)} · {a.sales}</span></li>)}</ul>
       )}
