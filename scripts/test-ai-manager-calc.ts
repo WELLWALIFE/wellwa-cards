@@ -1,5 +1,5 @@
 // npx tsx scripts/test-ai-manager-calc.ts — the salary sheet and weekly score maths.
-import { monthDays, prevMonth, salaryLine, scoreLine, weekdayOf, addDays, metricLine, crmRows, byCategory, partyBalances, toCsv, daysOpen, leaveDays, leaveOk, partyReminderDue, stockAfter, langFor, translationOk, MGR_LANGS, otRate, parseLoc, distM, distText, selfToday, selfRemind, type SelfItem, type AttRow, type PayRow } from "../src/lib/ai-manager-calc";
+import { dropRepeats, greetHi, monthDays, prevMonth, salaryLine, scoreLine, weekdayOf, addDays, metricLine, crmRows, byCategory, partyBalances, toCsv, daysOpen, leaveDays, leaveOk, partyReminderDue, stockAfter, langFor, translationOk, MGR_LANGS, otRate, parseLoc, distM, distText, selfToday, selfRemind, type SelfItem, type AttRow, type PayRow } from "../src/lib/ai-manager-calc";
 let fail = 0;
 const eq = (name: string, got: unknown, want: unknown) => { const ok = JSON.stringify(got) === JSON.stringify(want); if (!ok) fail += 1; console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok ? "" : ` — got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`}`); };
 
@@ -108,5 +108,11 @@ const rpt: SelfItem = { ...one, due_at: null, repeat: "weekly", on_day: 0, at_ho
 eq("own work, weekly: only on its day, not once done that day", [selfToday(rpt, "2026-12-13"), selfToday(rpt, "2026-12-14"), selfToday({ ...rpt, done_day: "2026-12-13" }, "2026-12-13"), selfToday({ ...rpt, done_day: "2026-12-06" }, "2026-12-13")], [true, false, false, true]);
 eq("own work, monthly and daily", [selfToday({ ...rpt, repeat: "monthly", on_day: 13 }, "2026-12-13"), selfToday({ ...rpt, repeat: "monthly", on_day: 5 }, "2026-12-13"), selfToday({ ...rpt, repeat: "daily" }, "2026-12-14")], [true, false, true]);
 eq("own work, repeating: reminded from its hour, once a day, not without an hour", [selfRemind(rpt, at(9), "2026-12-13", 9), selfRemind(rpt, at(10), "2026-12-13", 10), selfRemind({ ...rpt, reminded_day: "2026-12-13" }, at(11), "2026-12-13", 11), selfRemind({ ...rpt, at_hour: null }, at(11), "2026-12-13", 11)], [false, true, false, false]);
+const dd = (id: string, title: string, kind: string, std = false, photo = false) => ({ id, title, kind, std, photo });
+eq("greeting by the hour", [greetHi(9), greetHi(11), greetHi(12), greetHi(18)], ["🌅 सुप्रभात", "🌅 सुप्रभात", "🙏 नमस्ते", "🙏 नमस्ते"]);
+eq("repeats: the same work from two departments goes once", dropRepeats([dd("a", "आज का stock: क्या आया, क्या गया, क्या कम है", "stores", true), dd("b", "आज का stock: क्या आया, क्या गया, क्या कम है", "stores", true), dd("c", "आज कितने order भेजे, कितने बाकी हैं", "dispatch", true)]).map((x) => x.id), ["a", "c"]);
+eq("repeats: the one that needs a photo stays", dropRepeats([dd("a", "दुकान की सफ़ाई", "x"), dd("b", "दुकान की सफ़ाई", "x", false, true)]).map((x) => x.id), ["b"]);
+eq("repeats: a ready-made line gives way to the fuller one of the same kind, in any order", [["a", "b"], ["b", "a"]].map((o) => dropRepeats(o.map((i) => (i === "a" ? dd("a", "आज की service: कितनी पूरी, कितनी बाकी, कितना पैसा लिया", "service") : dd("b", "आज की service calls: कितनी पूरी, कितनी बाकी", "service", true)))).map((x) => x.id)), [["a"], ["a"]]);
+eq("repeats: complaints and service stay two; two typed titles that look alike stay two", dropRepeats([dd("a", "आज की शिकायतें: कितनी आईं, कितनी सुलझीं", "support", true), dd("b", "आई शिकायतें technician को दीं, बाकी कौन सी हैं बताएँ", "support"), dd("c", "Showroom A की सफ़ाई की photo भेजें", "stores"), dd("d", "Showroom B की सफ़ाई की photo भेजें", "stores")]).length, 4);
 console.log(fail ? `\n${fail} FAILED` : "\nALL PASS");
 process.exit(fail ? 1 : 0);

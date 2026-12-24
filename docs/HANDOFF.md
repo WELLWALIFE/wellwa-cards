@@ -16,6 +16,15 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
+## 24 Dec 2026 — AI Manager is ON for Wellwa (first real use); three small fixes — NOT deployed
+- 9728411011 is linked; the owner switched the AI Manager on at 14:15 with all four watch switches (9 AM / 6 PM / 7 PM). Real WhatsApp works both
+  ways: both Nitins got their list, the owner's question at 14:18 was answered in the same minute.
+- Fixes (owner: "हाँ, बना दो"): (1) after 12 noon the list says "नमस्ते", not "सुप्रभात" (greetHi); (2) one person in two departments gets the same
+  repeating work once, and a ready-made line gives way to a fuller one of the same kind (dropRepeats; titles the owner typed only word for word);
+  (3) switching on also sends the owner one message with the three times, from the AI Manager's own number.
+- Tested: 5 new checks, the engine trial with Wellwa's real departments, 78 bridge tests, tsc, eslint. (3) was not run against the live API.
+- Open: "Test lead (Meta)" in the CRM goes to staff as real work until it is closed.
+
 ## 24 Dec 2026 — AI Manager: its own WhatsApp number, reads the books, simple setup — DEPLOYED (9cd67c5e, owner: "हाँ, deploy करो"), migration 0124 run
 - Owner: the AI Manager is one more employee with its own number (Wellwa: 9728411011), only for the boss, staff and technicians. The business
   number (7410995599) stays for customers. Migration 0124 (additive): mgr_settings.line_phone + watch, mgr_tasks.ref (unique), table mgr_messages.

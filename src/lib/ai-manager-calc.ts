@@ -243,3 +243,26 @@ export function sameJob(tasks: { kind?: string; city?: string; customer?: string
   return tasks.some((t) => !!t.city && t.kind === j.kind && cityKey(t.city) === cityKey(j.city) && now - new Date(t.created_at).getTime() < 86_400_000
     && (j.customer_phone ? t.customer_phone === j.customer_phone : j.customer ? (t.customer ?? "").trim().toLowerCase() === j.customer.trim().toLowerCase() : t.title === j.title));
 }
+
+/** The greeting of the first message of the day: it can go at noon too (switched on or added late). */
+export const greetHi = (hour: number) => (hour < 12 ? "🌅 सुप्रभात" : "🙏 नमस्ते");
+
+/** One person's repeating work of a day, without saying the same thing twice. Two departments of one person can ask the same:
+ *  the same words go once (the one that needs a photo stays). A ready-made title (std) also gives way to a fuller one of a
+ *  department of the same kind ("आज की service calls: कितनी पूरी, कितनी बाकी" ← "आज की service: … कितना पैसा लिया").
+ *  Two titles the owner typed are only compared word for word: "Showroom A" and "Showroom B" are two jobs. */
+export type DayDuty = { id: string; title: string; kind: string; std: boolean; photo: boolean };
+export function dropRepeats<T extends DayDuty>(rows: T[]): T[] {
+  const words = (t: string) => [...new Set(t.toLowerCase().split(/[\s:;,.।!?/—–-]+/).filter(Boolean))];
+  const key = (t: string) => words(t).sort().join(" ");
+  const once: T[] = [];
+  for (const r of rows) {
+    const at = once.findIndex((x) => key(x.title) === key(r.title));
+    if (at < 0) once.push(r); else if (r.photo && !once[at].photo) once[at] = r;
+  }
+  return once.filter((r) => {
+    if (!r.std || r.photo) return true;
+    const mine = words(r.title);
+    return mine.length < 5 || !once.some((x) => x !== r && !x.std && x.kind === r.kind && mine.filter((w) => words(x.title).includes(w)).length / mine.length >= 0.8);
+  });
+}

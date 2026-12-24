@@ -11,7 +11,8 @@ import { bridge } from "@/lib/crm-server";
 import { serviceExpiry } from "@/lib/single-services-server";
 import { geminiComplete } from "@/lib/gemini";
 import { notify } from "@/lib/notify";
-import { citiesOf, cityKey, jobDue, jobKind, pickTech, sameJob, JOB_HI, type JobKind, parseLoc, distM, distText, FAR_M, selfToday, selfRemind, type SelfItem, langFor, mgrLang, translationOk, daysOpen, leaveDays, leaveOk, partyReminderDue, stockAfter, addDays, crmRows, metricLine, prevMonth, salaryLine, scoreLine, weekdayOf, CAT_HI, IN_CATS, OUT_CATS, type AttRow, type AttStatus, type CrmRow, type NumRow, type PayRow } from "@/lib/ai-manager-calc";
+import { stdDept } from "@/lib/ai-manager-depts";
+import { dropRepeats, greetHi, citiesOf, cityKey, jobDue, jobKind, pickTech, sameJob, JOB_HI, type JobKind, parseLoc, distM, distText, FAR_M, selfToday, selfRemind, type SelfItem, langFor, mgrLang, translationOk, daysOpen, leaveDays, leaveOk, partyReminderDue, stockAfter, addDays, crmRows, metricLine, prevMonth, salaryLine, scoreLine, weekdayOf, CAT_HI, IN_CATS, OUT_CATS, type AttRow, type AttStatus, type CrmRow, type NumRow, type PayRow } from "@/lib/ai-manager-calc";
 import { bizFigures, cleanWatch, findWork, hasBooks, strangeFigures, type BizRaw, type Watch } from "@/lib/ai-manager-biz-calc";
 import { loadBiz } from "@/lib/ai-manager-biz";
 
@@ -361,13 +362,18 @@ async function makeDuties(all: All, day: string) {
     for (const t of old) t.status = "missed";
   }
   const d = new Date(`${day}T00:00:00Z`), weekday = d.getUTCDay(), date = d.getUTCDate();
-  const rows: Record<string, unknown>[] = [];
+  const rows: Record<string, unknown>[] = [], today: { p: MgrPerson; du: MgrDuty; dept?: MgrDept }[] = [];
   for (const du of all.duties.filter((x) => x.active)) {
     if (du.freq === "weekly" && (du.on_day ?? 1) !== weekday) continue;
     if (du.freq === "monthly" && (du.on_day ?? 1) !== date) continue;
     const dept = all.depts.find((x) => x.id === du.dept_id);
     const who = du.person_id ? all.people.filter((p) => p.id === du.person_id && p.active) : du.dept_id ? deptPeople(all, du.dept_id) : [];
-    for (const p of who) if (!away(all, p, day) && !all.tasks.some((t) => t.duty_id === du.id && t.person_id === p.id && t.day === day))
+    for (const p of who) if (!away(all, p, day)) today.push({ p, du, dept });
+  }
+  for (const p of new Set(today.map((x) => x.p))) {
+    const mine = today.filter((x) => x.p === p);
+    const keep = new Set(dropRepeats(mine.map(({ du, dept }) => ({ id: du.id, title: du.title, kind: dept?.kind ?? "", std: !!dept && !!stdDept(dept.kind)?.duties.some((s) => s.title === du.title), photo: !!du.need_photo }))).map((x) => x.id));
+    for (const { du, dept } of mine) if (keep.has(du.id) && !all.tasks.some((t) => t.duty_id === du.id && t.person_id === p.id && t.day === day))
       rows.push({ owner_id: own, person_id: p.id, unit_id: dept?.unit_id ?? p.unit_id, dept_id: du.dept_id, duty_id: du.id, day, title: du.title, sent_at: new Date().toISOString(), ...(all.round4 ? { need_photo: !!du.need_photo } : {}) });
   }
   if (!rows.length) return;
@@ -853,7 +859,7 @@ async function runNow(ownerId: string, opts: { checkinNow?: boolean; reportNow?:
     if (away(all, p, day)) continue;
     const mine = all.tasks.filter((t) => t.person_id === p.id && (t.status === "open" || t.status === "stuck")).slice(0, 15);
     const ask = all.round4 && all.settings.attendance && !p.jobs_only && !attOf(all, p.id, day);
-    const text = [`🌅 सुप्रभात ${firstName(p.name)} जी!`,
+    const text = [`${greetHi(hour)} ${firstName(p.name)} जी!`,
       ask ? (all.round7 && all.settings.att_proof === "photo" ? "हाज़िरी के लिए अपनी *selfie* (photo) भेज दें। आज छुट्टी पर हों तो *छुट्टी* लिखें।" : all.round7 && all.settings.att_proof === "location" ? "हाज़िरी के लिए अपनी *location* भेज दें (📎 → Location → Send your current location)। आज छुट्टी पर हों तो *छुट्टी* लिखें।" : "हाज़िरी के लिए बस *हाज़िर* लिखकर भेज दें। आज छुट्टी पर हों तो *छुट्टी* लिखें।") : "",
       mine.length ? `\nआज के आपके काम:\n${mine.map((t, i) => `${i + 1}. ${t.title}${t.due_at ? ` (${dueText(t.due_at)} तक)` : ""}${t.need_photo ? " 📷" : ""}${t.status === "stuck" ? " — अटका" : ""}${t.ref && t.details ? `\n    ${t.details.split("\n")[0]}` : ""}`).join("\n")}\n\nजो हो जाए, यहीं "हो गया" लिख दें।${mine.some((t) => t.need_photo) ? " 📷 वाले काम की photo भी भेजें।" : ""}` : ""].filter(Boolean).join("\n");
     if ((mine.length || ask) && !(await sendTo(ownerId, p.phone, text))) continue;

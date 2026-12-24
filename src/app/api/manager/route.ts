@@ -47,11 +47,11 @@ export async function POST(request: Request) {
   try {
     switch (b.action) {
       case "settings": {
-        const before = (await loadAll(me.id)).settings.owner_phone;
+        const was = (await loadAll(me.id)).settings, before = was.owner_phone;
         const hour = (v: unknown, d: number) => { const n = Math.round(Number(v)); return n >= 6 && n <= 23 ? n : d; };
         const phone = S(b.owner_phone, 20) ? normPhone(S(b.owner_phone, 20)) : "";
         if (S(b.owner_phone, 20) && !phone) return bad("Enter your WhatsApp number (10 digits).");
-        if (phone && phone === (await loadAll(me.id)).settings.line_phone) return bad("This is the AI Manager's own number. Enter your own number.");
+        if (phone && phone === was.line_phone) return bad("This is the AI Manager's own number. Enter your own number.");
         await write("mgr_settings?on_conflict=owner_id", "POST", { owner_id: me.id, enabled: b.enabled === true, checkin_hour: hour(b.checkin_hour, 19), report_hour: hour(b.report_hour, 21), ...(b.morning_hour !== undefined ? { morning_hour: hour(b.morning_hour, 9) } : {}),
           ...(b.att_proof !== undefined ? { att_proof: b.att_proof === "photo" || b.att_proof === "location" ? b.att_proof : "" } : {}),
           ...(b.attendance !== undefined ? { attendance: b.attendance !== false, paid_leaves: Math.max(0, Math.min(10, Math.round(Number(b.paid_leaves) || 0))) } : {}),
@@ -60,6 +60,11 @@ export async function POST(request: Request) {
         const now = await loadAll(me.id);
         if (before && before !== phone && !now.people.some((p) => p.phone === before)) await showInCrm(me.id, before);
         await hideTeamFromCrm(now);
+        // Switched on: the owner hears it on WhatsApp too, from the AI Manager's own number, with what comes next.
+        if (b.enabled === true && !was.enabled && now.settings.line_phone && phone) {
+          const at = (h: number) => `${((h + 11) % 12) + 1} बजे ${h < 12 ? "सुबह" : h < 16 ? "दोपहर" : h < 20 ? "शाम" : "रात"}`;
+          await sendOne(me.id, phone, `✅ *AI Manager चालू हो गया*\nअब आपके लोगों को message जाएँगे।\n• काम देगा: ${at(now.settings.morning_hour)}\n• सबसे पूछेगा: ${at(now.settings.checkin_hour)}\n• आपको report: ${at(now.settings.report_hour)}\n\nकुछ भी पूछना हो या काम देना हो, यहीं लिखें या बोलें।`).catch(() => false);
+        }
         break;
       }
       case "watch": await write("mgr_settings?on_conflict=owner_id", "POST", { owner_id: me.id, watch: cleanWatch(b.watch), updated_at: new Date().toISOString() }); break;
