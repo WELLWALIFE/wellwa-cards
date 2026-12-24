@@ -7,14 +7,14 @@
 //                                           metric_add | metric_std | metric_edit | metric_del | number_set |
 //                                           complaint_add | stock_add | stock_move | stock_edit | stock_del | leave_add |
 //                                           leave_decide | pay_slip | kit_apply | unit_loc | ot_set |
-//                                           self_add | self_done | self_del
+//                                           self_add | self_done | self_del | job_add | job_give
 //   Work (task_add) goes to people (person_ids) and / or departments (dept_ids: the head, or everyone with everyone:true); several
 //   lines in title = several pieces of work. A person sits in any number of departments (person_add / person_edit: dept_ids).
 import { NextResponse } from "next/server";
 import { userFromRequest, restAsService } from "@/lib/poster-server";
-import { setOt, addPay, decideLeave, moveStock, slipText, sendOne, deptPeople, giveWork, hideTeamFromCrm, showInCrm, istNow, loadAll, loadCrm, markAtt, setNumber, normPhone, runOwner, sendTask, type MgrDept, type MgrPerson } from "@/lib/ai-manager";
+import { setOt, addPay, decideLeave, moveStock, slipText, sendOne, deptPeople, giveJob, giveWaiting, moveJob, giveWork, hideTeamFromCrm, showInCrm, istNow, loadAll, loadCrm, markAtt, setNumber, normPhone, runOwner, sendTask, type MgrDept, type MgrPerson } from "@/lib/ai-manager";
 import { bizKit } from "@/lib/ai-manager-kits";
-import { IN_CATS, OUT_CATS, mgrLang, leaveOk, prevMonth, type AttStatus } from "@/lib/ai-manager-calc";
+import { IN_CATS, OUT_CATS, citiesOf, jobKind, pickTech, JOB_EN, mgrLang, leaveOk, prevMonth, type AttStatus } from "@/lib/ai-manager-calc";
 import { STD_METRICS } from "@/lib/ai-manager-depts";
 import { stdDept } from "@/lib/ai-manager-depts";
 
@@ -69,7 +69,9 @@ export async function POST(request: Request) {
         const name = S(b.name, 80), phone = normPhone(S(b.phone, 20));
         if (name.length < 2) return bad("Type the name.");
         if (!phone) return bad("Enter their WhatsApp number (10 digits).");
-        const row = { name, phone, role: S(b.role, 60), duties: S(b.duties, 500), unit_id: isId(b.unit_id) ? b.unit_id : null, checkin: b.checkin !== false, active: b.active !== false,
+        const row = { name, phone, role: S(b.role, 60), duties: S(b.duties, 500), unit_id: isId(b.unit_id) ? b.unit_id : null, checkin: b.jobs_only === true ? false : b.checkin !== false, active: b.active !== false,
+          // The cities a technician covers; jobs_only = an outside technician: jobs, but no attendance or evening question (migration 0123).
+          ...(b.cities !== undefined ? { cities: citiesOf(S(b.cities, 600)).join(", "), jobs_only: b.jobs_only === true } : {}),
           ...(b.salary !== undefined ? { salary: Math.max(0, Math.min(10_000_000, Math.round(Number(b.salary) || 0))) } : {}),
           ...(b.lang !== undefined ? { lang: mgrLang(S(b.lang, 12))?.code ?? "" } : {}),
           ...(b.ot_rate !== undefined ? { ot_rate: Math.max(0, Math.min(100_000, Math.round((Number(b.ot_rate) || 0) * 100) / 100)) } : {}),
@@ -91,10 +93,14 @@ export async function POST(request: Request) {
           await write(`mgr_roles?person_id=eq.${pid}&${own}${keep.length ? `&dept_id=not.in.(${keep.join(",")})` : ""}`, "DELETE");
           if (keep.length) await write("mgr_roles?on_conflict=person_id,dept_id", "POST", keep.map((dept_id) => ({ owner_id: me.id, person_id: pid, dept_id })));
         }
+        // Someone now covers a city that had jobs waiting: they go out at once.
+        if (row.active && citiesOf(S(b.cities, 600)).length) { const n = await giveWaiting(await loadAll(me.id)); return NextResponse.json({ ok: true, waiting: n }); }
         break;
       }
       case "person_del": {
         if (!isId(b.id)) return bad("Not found.");
+        // Their open installation / service jobs are the customers': they go back to waiting, not away with the person.
+        await restAsService(`mgr_tasks?person_id=eq.${b.id}&${own}&city=neq.&status=in.(open,stuck)`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ person_id: null, status: "open", sent_at: null, nudges: 0, nudged_at: null }) });
         const gone = (await write(`mgr_people?id=eq.${b.id}&${own}`, "DELETE")) as { phone?: string } | null;
         if (gone?.phone && gone.phone !== (await loadAll(me.id)).settings.owner_phone) await showInCrm(me.id, gone.phone);
         break;
@@ -236,6 +242,29 @@ export async function POST(request: Request) {
         if (!made.length) return bad("Could not save. Try again.", 502);
         let sent = 0; for (const t of made) if (await sendTask(all, t)) sent += 1;
         return NextResponse.json({ ok: true, sent: sent > 0 });
+      }
+      case "job_add": {
+        // An installation / service visit / complaint in a city: that city's technician gets it at once, else it waits for one.
+        const city = citiesOf(S(b.city, 80)).join(", "), kind = jobKind(b.kind), customer = S(b.customer, 80), customer_phone = normPhone(S(b.customer_phone, 20));
+        if (!city) return bad("Type the city.");
+        if (S(b.customer_phone, 20) && !customer_phone) return bad("Enter the customer's number (10 digits).");
+        if (!customer && !customer_phone) return bad("Type the customer's name or number.");
+        const all = await loadAll(me.id);
+        if (!all.round8) return bad("One database step is pending (migration 0123).");
+        const due = S(b.due_at, 40), at = due && !Number.isNaN(Date.parse(due)) ? new Date(due).toISOString() : null;
+        const got = await giveJob(all, { kind, city, customer, customer_phone, address: S(b.address, 300), title: S(b.title, 200) || JOB_EN[kind], due_at: at, need_photo: b.need_photo !== false, tell_customer: b.tell_customer === true });
+        if (!got) return bad("Could not save. Try again.", 502);
+        return NextResponse.json({ ok: true, sent: got.sent, tech: got.tech?.name ?? "" });
+      }
+      case "job_give": {
+        // Another technician for a job, chosen by hand; without person_id, the city's own.
+        if (!isId(b.id)) return bad("Not found.");
+        const all = await loadAll(me.id), t = all.tasks.find((x) => x.id === b.id && !!x.city && x.status !== "done");
+        if (!t) return bad("Not found.");
+        const tech = isId(b.person_id) ? all.people.find((p) => p.id === b.person_id && p.active) : pickTech(all.people, t.city ?? "", all.tasks);
+        if (!tech) return bad("No technician covers this city yet.");
+        if (!(await moveJob(all, t, tech))) return bad("Could not save. Try again.", 502);
+        return NextResponse.json({ ok: true, tech: tech.name });
       }
       case "stock_add": {
         const name = S(b.name, 60); if (name.length < 2) return bad("Type the item's name.");

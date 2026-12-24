@@ -10,17 +10,18 @@ import { BrainCircuit, Check, ChevronDown, Loader2, Pencil, Plus, Repeat, Send, 
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { Toggle } from "@/components/poster/automations";
+import { ManagerJobs } from "@/components/poster/manager-jobs";
 import type { MgrSelf, MgrCheckin, MgrDept, MgrDue, MgrDuty, MgrLeave, MgrMetric, MgrMoney, MgrStock, MgrStockMove, MgrPerson, MgrRole, MgrSettings, MgrTask, MgrUnit } from "@/lib/ai-manager";
 import { BIZ_KITS } from "@/lib/ai-manager-kits";
 import { FREQ_EN, FREQ_HI, STD_DEPTS, STD_METRICS, stdDept } from "@/lib/ai-manager-depts";
 import { selfToday, distText, FAR_M, MGR_LANGS, daysOpen, addDays, byCategory, metricLine, partyBalances, prevMonth, salaryLine, scoreLine, toCsv, weekdayOf, CAT_HI, IN_CATS, OUT_CATS, type AttRow, type CrmRow, type NumRow, type PayRow } from "@/lib/ai-manager-calc";
 
-type Data = { missing: boolean; settings: MgrSettings; units: MgrUnit[]; people: MgrPerson[]; tasks: MgrTask[]; checkins: MgrCheckin[]; reports: { day: string; text: string; sent: boolean }[]; alerts: { id: string; text: string; created_at: string }[]; money: MgrMoney[]; dues: MgrDue[]; round2: boolean; depts: MgrDept[]; roles: MgrRole[]; duties: MgrDuty[]; round3: boolean; att: AttRow[]; pay: PayRow[]; weekCheckins: { person_id: string; day: string; answered_at: string | null }[]; round4: boolean; metrics: MgrMetric[]; numbers: NumRow[]; round5: boolean; stock: MgrStock[]; moves: MgrStockMove[]; leaves: MgrLeave[]; round6: boolean; self: MgrSelf[]; round7: boolean; crm: CrmRow[]; crmFree: number };
+type Data = { missing: boolean; settings: MgrSettings; units: MgrUnit[]; people: MgrPerson[]; tasks: MgrTask[]; checkins: MgrCheckin[]; reports: { day: string; text: string; sent: boolean }[]; alerts: { id: string; text: string; created_at: string }[]; money: MgrMoney[]; dues: MgrDue[]; round2: boolean; depts: MgrDept[]; roles: MgrRole[]; duties: MgrDuty[]; round3: boolean; att: AttRow[]; pay: PayRow[]; weekCheckins: { person_id: string; day: string; answered_at: string | null }[]; round4: boolean; metrics: MgrMetric[]; numbers: NumRow[]; round5: boolean; stock: MgrStock[]; moves: MgrStockMove[]; leaves: MgrLeave[]; round6: boolean; self: MgrSelf[]; round7: boolean; round8?: boolean; crm: CrmRow[]; crmFree: number };
 const ATT = [["present", "Present", "हाज़िर"], ["half", "Half day", "आधा दिन"], ["leave", "Leave", "छुट्टी"], ["absent", "Absent", "गैरहाज़िर"]] as const;
 const chip = (on: boolean) => `rounded-full border px-3 py-1.5 text-xs font-semibold ${on ? "border-brand bg-brand text-white" : "border-border bg-surface2 text-ink"}`;
 const flip = (a: string[], id: string) => (a.includes(id) ? a.filter((x) => x !== id) : [...a, id]);
 const DAYS_HI = ["रविवार", "सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार"], DAYS_EN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const NO_PERSON = { id: "", name: "", phone: "", role: "", duties: "", unit_id: "", salary: "", week_off: 0, lang: "", ot_rate: "", dept_ids: [] as string[] };
+const NO_PERSON = { id: "", name: "", phone: "", role: "", duties: "", unit_id: "", salary: "", week_off: 0, lang: "", ot_rate: "", cities: "", jobs_only: false, dept_ids: [] as string[] };
 const rs = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 const box = "w-full rounded-xl border border-border bg-bg px-3 py-2.5 text-sm outline-none focus:border-brand";
 const btn = "inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60";
@@ -75,13 +76,17 @@ export default function ManagerPage() {
 
   async function act(action: string, json: Record<string, unknown>, done?: string) {
     setBusy(action); setErr(""); setMsg("");
-    const r = await api<{ ok?: boolean; error?: string; sent?: boolean; made?: number; sentCount?: number; teams?: number; duties?: number; metrics?: number; empty?: string[]; stats?: Record<string, number | boolean> }>("/api/manager", { method: "POST", json: { action, ...json } });
+    const r = await api<{ ok?: boolean; error?: string; sent?: boolean; made?: number; sentCount?: number; teams?: number; duties?: number; metrics?: number; tech?: string; waiting?: number; empty?: string[]; stats?: Record<string, number | boolean> }>("/api/manager", { method: "POST", json: { action, ...json } });
     setBusy("");
     if (!r.ok) { setErr(r.data.error || T("Could not save. Try again.", "Save नहीं हुआ, फिर से करें।")); return false; }
     if (action === "task_add" && (r.data.made ?? 0) > 1) setMsg(T(`${r.data.made} pieces of work given, ${r.data.sentCount ?? 0} sent on WhatsApp.`, `${r.data.made} काम दिए, ${r.data.sentCount ?? 0} WhatsApp पर भेजे।`) + (r.data.empty?.length ? T(` No one in: ${r.data.empty.join(", ")}.`, ` इनमें कोई आदमी नहीं: ${r.data.empty.join(", ")}।`) : ""));
     else if (action === "task_add") setMsg(r.data.sent ? T("Sent to them on WhatsApp.", "WhatsApp पर भेज दिया।") : T("Saved. It goes on WhatsApp as soon as your WhatsApp is linked.", "Save हो गया। WhatsApp जुड़ते ही भेज दिया जाएगा।"));
     else if (action === "checkin_now") setMsg(T(`Asked ${r.data.stats?.asked ?? 0} people.`, `${r.data.stats?.asked ?? 0} लोगों से पूछ लिया।`));
     else if (action === "complaint_add") setMsg(r.data.sent ? T("Complaint given on WhatsApp.", "शिकायत WhatsApp पर दे दी।") : T("Saved. It goes on WhatsApp as soon as your WhatsApp is linked.", "Save हो गई। WhatsApp जुड़ते ही भेज दी जाएगी।"));
+    else if (action === "job_add" && !r.data.tech) setMsg(T("Saved. No technician in this city yet: the job waits, and goes out as soon as you add one.", "Save हो गया। इस शहर में अभी technician नहीं है: जोड़ते ही काम उसे चला जाएगा।"));
+    else if (action === "job_add") setMsg(r.data.sent ? T(`Sent to ${r.data.tech} on WhatsApp.`, `${r.data.tech} को WhatsApp पर भेज दिया।`) : T(`Given to ${r.data.tech}. It goes on WhatsApp as soon as your WhatsApp is linked.`, `${r.data.tech} को दे दिया। WhatsApp जुड़ते ही भेज दिया जाएगा।`));
+    else if (action === "job_give") setMsg(T(`Given to ${r.data.tech}.`, `${r.data.tech} को दे दिया।`));
+    else if ((action === "person_add" || action === "person_edit") && r.data.waiting) setMsg(T(`Saved. ${r.data.waiting} waiting jobs given.`, `Save हो गया। रुके हुए ${r.data.waiting} काम दे दिए।`));
     else if (action === "kit_apply") setMsg(T(`Ready: ${r.data.teams} teams, ${r.data.duties} fixed works, ${r.data.metrics} numbers. Now add your people below and tick their team.`, `तैयार: ${r.data.teams} टीम, ${r.data.duties} तय काम, ${r.data.metrics} अंक। अब नीचे अपने लोग जोड़ें और उनकी टीम चुनें।`));
     else if (action === "report_now") setMsg(T("Report sent to you.", "Report आपको भेज दी।"));
     else if (done) setMsg(done);
@@ -348,6 +353,9 @@ export default function ManagerPage() {
         </Card>
       )}
 
+      {/* Installation and service by city (round 8, migration 0123) */}
+      {d.round8 && <ManagerJobs people={d.people} tasks={d.tasks} now={now} busy={busy} act={act} startOpen={d.depts.some((x) => x.kind === "service") || d.people.some((p) => !!p.cities)} />}
+
       {/* Customer complaints */}
       {d.round6 && active.length > 0 && (() => {
         const openC = d.tasks.filter((t) => t.kind === "complaint" && (t.status === "open" || t.status === "stuck")).sort((a, b) => a.created_at.localeCompare(b.created_at));
@@ -514,7 +522,7 @@ export default function ManagerPage() {
       {d.round4 && active.length > 0 && (
         <Card title={T("Attendance today", "आज की हाज़िरी")} sub={T("People mark it themselves on WhatsApp in the morning. Tap to mark or correct; tap the same again to clear.", "लोग सुबह WhatsApp पर खुद लगाते हैं। आप दबाकर लगा या ठीक कर सकते हैं; वही दोबारा दबाने से हट जाएगी।")}>
           <ul className="divide-y divide-border">
-            {active.map((p) => {
+            {active.filter((p) => !p.jobs_only).map((p) => {
               const cur = attOf(p.id), off = weekdayOf(today) === (p.week_off ?? 0), mark = d.att.find((a) => a.person_id === p.id && a.day === today);
               return (
                 <li key={p.id} className="flex flex-wrap items-center gap-2 py-2">
@@ -579,18 +587,18 @@ export default function ManagerPage() {
               <li key={p.id} className="flex items-start gap-2 py-2.5">
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold">{p.name}{!p.active && <span className="text-xs text-muted"> · {T("paused", "रुका")}</span>}</p>
-                  <p className="text-[11px] text-muted">{[p.role, unitName(p.unit_id), p.phone].filter(Boolean).join(" · ")}</p>
+                  <p className="text-[11px] text-muted">{[p.role, unitName(p.unit_id), p.phone, p.cities ? `📍 ${p.cities}` : ""].filter(Boolean).join(" · ")}</p>
                   {deptsOfPerson(p.id).length > 0 && <p className="mt-0.5 flex flex-wrap gap-1">{deptsOfPerson(p.id).map((x) => <span key={x.id} className="rounded-full bg-surface2 px-2 py-0.5 text-[10px] font-semibold">{deptLabel(x)}{x.head_id === p.id ? " ★" : ""}</span>)}</p>}
                   {p.duties && <p className="text-[11px] text-muted">{p.duties}</p>}
                 </div>
-                <button onClick={() => { setPerson({ id: p.id, name: p.name, phone: p.phone.replace(/^\+91/, ""), role: p.role, duties: p.duties, unit_id: p.unit_id ?? "", salary: p.salary ? String(p.salary) : "", week_off: p.week_off ?? 0, lang: p.lang ?? "", ot_rate: p.ot_rate ? String(p.ot_rate) : "", dept_ids: deptsOfPerson(p.id).map((x) => x.id) }); document.getElementById("mgr-person-form")?.scrollIntoView({ behavior: "smooth", block: "center" }); }} aria-label={T("Edit", "बदलें")} className="rounded-lg p-1.5 text-muted hover:bg-surface2"><Pencil className="h-3.5 w-3.5" /></button>
+                <button onClick={() => { setPerson({ id: p.id, name: p.name, phone: p.phone.replace(/^\+91/, ""), role: p.role, duties: p.duties, unit_id: p.unit_id ?? "", salary: p.salary ? String(p.salary) : "", week_off: p.week_off ?? 0, lang: p.lang ?? "", ot_rate: p.ot_rate ? String(p.ot_rate) : "", cities: p.cities ?? "", jobs_only: p.jobs_only === true, dept_ids: deptsOfPerson(p.id).map((x) => x.id) }); document.getElementById("mgr-person-form")?.scrollIntoView({ behavior: "smooth", block: "center" }); }} aria-label={T("Edit", "बदलें")} className="rounded-lg p-1.5 text-muted hover:bg-surface2"><Pencil className="h-3.5 w-3.5" /></button>
                 <button onClick={() => void act("person_edit", { ...p, active: !p.active })} className="rounded-lg px-2 py-1 text-[11px] font-semibold text-muted hover:bg-surface2">{p.active ? T("Pause", "रोकें") : T("Resume", "चालू")}</button>
                 <button onClick={() => { if (confirm(T(`Remove ${p.name}? Their work is removed too.`, `${p.name} को हटाएँ? उनके काम भी हट जाएँगे।`))) void act("person_del", { id: p.id }); }} aria-label={T("Remove", "हटाएँ")} className="rounded-lg p-1.5 text-muted hover:bg-surface2"><Trash2 className="h-4 w-4" /></button>
               </li>
             ))}
           </ul>
         )}
-        <form id="mgr-person-form" onSubmit={(e) => { e.preventDefault(); const was = d.people.find((p) => p.id === person.id); void act(person.id ? "person_edit" : "person_add", { ...person, active: was ? was.active : true, checkin: was ? was.checkin : true }, person.id ? T("Saved.", "Save हो गया।") : T("Added.", "जोड़ दिया।")).then((ok) => ok && setPerson(NO_PERSON)); }} className="grid gap-2 sm:grid-cols-2">
+        <form id="mgr-person-form" onSubmit={(e) => { e.preventDefault(); const was = d.people.find((p) => p.id === person.id); void act(person.id ? "person_edit" : "person_add", { ...person, ...(d.round8 ? {} : { cities: undefined, jobs_only: undefined }), active: was ? was.active : true, checkin: was && !was.jobs_only ? was.checkin : true }, person.id ? T("Saved.", "Save हो गया।") : T("Added.", "जोड़ दिया।")).then((ok) => ok && setPerson(NO_PERSON)); }} className="grid gap-2 sm:grid-cols-2">
           {person.id && <p className="flex items-center justify-between rounded-xl bg-surface2 px-3 py-2 text-xs font-semibold sm:col-span-2">{T(`Changing: ${person.name}`, `बदल रहे हैं: ${person.name}`)}<button type="button" onClick={() => setPerson(NO_PERSON)} aria-label={T("Cancel", "रहने दें")} className="rounded-lg p-1 text-muted hover:bg-surface"><X className="h-3.5 w-3.5" /></button></p>}
           <input value={person.name} onChange={(e) => setPerson({ ...person, name: e.target.value })} required minLength={2} placeholder={T("Name", "नाम")} className={box} />
           <input value={person.phone} onChange={(e) => setPerson({ ...person, phone: e.target.value })} required inputMode="tel" placeholder={T("WhatsApp number", "WhatsApp नंबर")} className={box} />
@@ -610,6 +618,8 @@ export default function ManagerPage() {
             </div>
           )}
           <input value={person.duties} onChange={(e) => setPerson({ ...person, duties: e.target.value })} placeholder={T("What they look after daily (the AI asks about it)", "रोज़ क्या संभालते हैं (AI इसी के बारे में पूछेगा)")} className={`${box} sm:col-span-2`} />
+          {d.round8 && <input value={person.cities} onChange={(e) => setPerson({ ...person, cities: e.target.value })} placeholder={T("Technician: the cities they cover, e.g. Jaipur, Ajmer", "Technician हों तो इनके शहर, जैसे: Jaipur, Ajmer")} className={`${box} sm:col-span-2`} />}
+          {d.round8 && <label className="flex items-center gap-2 text-xs sm:col-span-2"><input type="checkbox" checked={person.jobs_only} onChange={(e) => setPerson({ ...person, jobs_only: e.target.checked })} />{T("Outside technician: only gets jobs (no attendance, no evening question)", "बाहर का technician: सिर्फ़ काम जाए (न हाज़िरी, न शाम का सवाल)")}</label>}
           <button disabled={busy === "person_add" || busy === "person_edit"} className={`${btn} sm:col-span-2`}>{busy === "person_add" || busy === "person_edit" ? <Loader2 className="h-4 w-4 animate-spin" /> : person.id ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}{person.id ? T("Save changes", "बदलाव save करें") : T("Add person", "आदमी जोड़ें")}</button>
         </form>
       </Card>

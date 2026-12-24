@@ -8,19 +8,19 @@ import { bridge } from "@/lib/crm-server";
 import { serviceExpiry } from "@/lib/single-services-server";
 import { geminiComplete } from "@/lib/gemini";
 import { notify } from "@/lib/notify";
-import { parseLoc, distM, distText, FAR_M, selfToday, selfRemind, type SelfItem, langFor, mgrLang, translationOk, daysOpen, leaveDays, leaveOk, partyReminderDue, stockAfter, addDays, crmRows, metricLine, prevMonth, salaryLine, scoreLine, weekdayOf, CAT_HI, IN_CATS, OUT_CATS, type AttRow, type AttStatus, type CrmRow, type NumRow, type PayRow } from "@/lib/ai-manager-calc";
+import { citiesOf, cityKey, jobDue, jobKind, pickTech, sameJob, JOB_HI, type JobKind, parseLoc, distM, distText, FAR_M, selfToday, selfRemind, type SelfItem, langFor, mgrLang, translationOk, daysOpen, leaveDays, leaveOk, partyReminderDue, stockAfter, addDays, crmRows, metricLine, prevMonth, salaryLine, scoreLine, weekdayOf, CAT_HI, IN_CATS, OUT_CATS, type AttRow, type AttStatus, type CrmRow, type NumRow, type PayRow } from "@/lib/ai-manager-calc";
 
 export type MgrSettings = { owner_id: string; enabled: boolean; checkin_hour: number; report_hour: number; approval_limit: number; owner_phone: string; lang: string; morning_hour: number; cmd_read_until: string | null; attendance: boolean; paid_leaves: number; salary_month: string | null; att_proof?: string; self_day?: string | null };
 export type MgrUnit = { id: string; owner_id: string; name: string; about: string; lat?: number | null; lng?: number | null };
 export type MgrSelf = SelfItem;
-export type MgrPerson = { id: string; owner_id: string; unit_id: string | null; name: string; phone: string; role: string; duties: string; checkin: boolean; active: boolean; read_until: string | null; morning_day?: string | null; salary?: number; week_off?: number; ot_rate?: number; lang?: string; created_at?: string };
+export type MgrPerson = { id: string; owner_id: string; unit_id: string | null; name: string; phone: string; role: string; duties: string; checkin: boolean; active: boolean; read_until: string | null; morning_day?: string | null; salary?: number; week_off?: number; ot_rate?: number; lang?: string; cities?: string; jobs_only?: boolean; created_at?: string };
 export type MgrMoney = { id: string; unit_id: string | null; person_id: string | null; day: string; kind: "in" | "out"; amount: number; note: string; source: string; category?: string; created_at?: string };
 export type MgrMetric = { id: string; dept_id: string; name: string; unit: string; target: number };
 export type MgrDue = { id: string; kind: "pay" | "receive"; party: string; amount: number; due_on: string; note: string; reminded_on: string | null; paid_at: string | null; phone?: string; remind?: boolean; party_nudges?: number; party_reminded_on?: string | null };
 export type MgrStock = { id: string; unit_id: string | null; name: string; unit: string; qty: number; low_at: number };
 export type MgrStockMove = { id: string; item_id: string; person_id: string | null; day: string; delta: number; note: string };
 export type MgrLeave = { id: string; person_id: string; from_day: string; to_day: string; reason: string; status: "pending" | "approved" | "rejected"; created_at: string };
-export type MgrTask = { id: string; owner_id: string; person_id: string | null; unit_id: string | null; title: string; details: string; due_at: string | null; status: "open" | "done" | "stuck" | "missed"; dept_id?: string | null; duty_id?: string | null; day?: string | null; need_photo?: boolean; kind?: string; customer?: string; customer_phone?: string; note: string; sent_at: string | null; nudges: number; nudged_at: string | null; done_at: string | null; created_at: string };
+export type MgrTask = { id: string; owner_id: string; person_id: string | null; unit_id: string | null; title: string; details: string; due_at: string | null; status: "open" | "done" | "stuck" | "missed"; dept_id?: string | null; duty_id?: string | null; day?: string | null; need_photo?: boolean; kind?: string; customer?: string; customer_phone?: string; city?: string; address?: string; tell_customer?: boolean; note: string; sent_at: string | null; nudges: number; nudged_at: string | null; done_at: string | null; created_at: string };
 export type MgrDept = { id: string; unit_id: string; name: string; kind: string; head_id: string | null };
 export type MgrRole = { id: string; person_id: string; dept_id: string };
 export type MgrDuty = { id: string; dept_id: string | null; person_id: string | null; title: string; freq: "daily" | "weekly" | "monthly"; on_day: number | null; active: boolean; need_photo?: boolean };
@@ -49,7 +49,7 @@ const rupees = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 export async function loadAll(ownerId: string) {
   const own = `owner_id=eq.${ownerId}`;
   const { day } = istNow();
-  const [s, u, p, t, c, r, a, m, du, dp, ro, dy, at, py, wc, mt, nm, sk, sm, lv, sf] = await Promise.all([
+  const [s, u, p, t, c, r, a, m, du, dp, ro, dy, at, py, wc, mt, nm, sk, sm, lv, sf, jb] = await Promise.all([
     restAsService<MgrSettings[]>(`mgr_settings?${own}&limit=1`),
     restAsService<MgrUnit[]>(`mgr_units?${own}&order=created_at.asc`),
     restAsService<MgrPerson[]>(`mgr_people?${own}&order=created_at.asc`),
@@ -77,6 +77,8 @@ export async function loadAll(ownerId: string) {
     restAsService<MgrLeave[]>(`mgr_leaves?${own}&or=(status.eq.pending,to_day.gte.${day})&order=from_day.asc&limit=300`),
     // The owner's own work: open, or finished in the last day and a half (migration 0113).
     restAsService<MgrSelf[]>(`mgr_self?${own}&or=(done_at.is.null,done_at.gte.${new Date(Date.now() - 36 * 3_600_000).toISOString()})&order=created_at.asc&limit=300`),
+    // Technicians by city (migration 0123): only asks whether the columns are there.
+    restAsService<{ city: string }[]>(`mgr_tasks?${own}&select=city&limit=1`),
   ]);
   // Who is written to in which language (their own, else the business's): used when a message is sent.
   const bizLang = list(s)[0]?.lang ?? "hi";
@@ -87,7 +89,7 @@ export async function loadAll(ownerId: string) {
   return { missing, settings: { ...DEFAULTS, ...(list(s)[0] ?? {}), owner_id: ownerId } as MgrSettings, units: list(u), people: list(p).map((x) => ({ ...x, salary: Number(x.salary ?? 0), ot_rate: Number(x.ot_rate ?? 0), week_off: x.week_off ?? 0 })), tasks: list(t), checkins: list(c), reports: list(r), alerts: list(a), money: list(m).map((x) => ({ ...x, amount: Number(x.amount) })), dues: list(du).map((x) => ({ ...x, amount: Number(x.amount) })), round2: m.ok && du.ok, depts: list(dp), roles: list(ro), duties: list(dy), round3: dp.ok && ro.ok && dy.ok, att: list(at), pay: list(py).map((x) => ({ ...x, amount: Number(x.amount) })), weekCheckins: list(wc), round4: at.ok && py.ok,
     metrics: list(mt).map((x) => ({ ...x, target: Number(x.target) })), numbers: list(nm).map((x) => ({ ...x, value: Number(x.value) })), round5: mt.ok && nm.ok,
     crm: [] as CrmRow[], crmFree: 0, crmLoaded: false,
-    stock: list(sk).map((x) => ({ ...x, qty: Number(x.qty), low_at: Number(x.low_at) })), moves: list(sm).map((x) => ({ ...x, delta: Number(x.delta) })), leaves: list(lv), round6: sk.ok && sm.ok && lv.ok, self: list(sf), round7: sf.ok };
+    stock: list(sk).map((x) => ({ ...x, qty: Number(x.qty), low_at: Number(x.low_at) })), moves: list(sm).map((x) => ({ ...x, delta: Number(x.delta) })), leaves: list(lv), round6: sk.ok && sm.ok && lv.ok, self: list(sf), round7: sf.ok, round8: jb.ok };
 }
 type All = Awaited<ReturnType<typeof loadAll>>;
 
@@ -231,7 +233,7 @@ const ATT_HI: Record<string, string> = { present: "हाज़िर", half: "�
 /** Who a department's work goes to: its head; everyone in it when asked, or when it has no head. */
 export function deptPeople(all: All, deptId: string, everyone = false): MgrPerson[] {
   const d = all.depts.find((x) => x.id === deptId); if (!d) return [];
-  const members = all.people.filter((p) => p.active && all.roles.some((r) => r.dept_id === deptId && r.person_id === p.id));
+  const members = all.people.filter((p) => p.active && (everyone || !p.jobs_only) && all.roles.some((r) => r.dept_id === deptId && r.person_id === p.id));
   const head = all.people.find((p) => p.id === d.head_id && p.active);
   if (head && !everyone) return [head];
   return head && !members.some((m) => m.id === head.id) ? [head, ...members] : members;
@@ -247,6 +249,100 @@ export async function giveWork(all: All, to: { person: MgrPerson; dept?: MgrDept
   all.tasks.unshift(...made);
   return made;
 }
+/* ---------------- installation and service by city ---------------- */
+export type NewJob = { kind: JobKind; customer: string; customer_phone: string; city: string; address: string; title: string; due_at: string | null; need_photo?: boolean; tell_customer?: boolean };
+/** Who looks for a technician when a city has none, and who may send jobs from WhatsApp: customer support, else sales; never an outside technician. */
+const deskKinds = ["support", "sales", "service"];
+const isDesk = (all: All, p: MgrPerson) => !p.jobs_only && all.roles.some((r) => r.person_id === p.id && deskKinds.includes(all.depts.find((d) => d.id === r.dept_id)?.kind ?? ""));
+function desk(all: All): MgrPerson[] {
+  for (const kind of deskKinds) {
+    const who = all.depts.filter((d) => d.kind === kind).flatMap((d) => deptPeople(all, d.id)).filter((p) => !p.jobs_only);
+    if (who.length) return who.filter((p, i) => who.findIndex((x) => x.id === p.id) === i).slice(0, 3);
+  }
+  return [];
+}
+/** Tell the desk (or the owner when there is none). */
+async function tellDesk(all: All, title: string, text: string) {
+  const who = desk(all);
+  if (!who.length) { await tellOwner(all, title, text, false); return; }
+  for (const p of who) await sendTo(all.settings.owner_id, p.phone, text);
+}
+const jobLine = (t: { kind?: string; customer?: string; customer_phone?: string; city?: string; title: string }) => `${JOB_HI[jobKind(t.kind)]} — ${t.city}${[t.customer, t.customer_phone].some(Boolean) ? ` · ${[t.customer, t.customer_phone].filter(Boolean).join(" · ")}` : ""}`;
+/** A new installation / service / complaint with a city: it goes to that city's technician at once, else it waits and the desk is asked to find one. */
+export async function giveJob(all: All, j: NewJob): Promise<{ task: MgrTask; tech: MgrPerson | null; sent: boolean } | null> {
+  const tech = pickTech(all.people, j.city, all.tasks), dept = tech ? soleDept(all, tech.id) : undefined;
+  const unit = dept?.unit_id ?? tech?.unit_id ?? (all.units.length === 1 ? all.units[0].id : null);
+  const row = { owner_id: all.settings.owner_id, person_id: tech?.id ?? null, unit_id: unit, dept_id: dept?.id ?? all.depts.find((d) => d.kind === "service" && (!unit || d.unit_id === unit))?.id ?? null,
+    title: j.title, due_at: j.due_at ?? jobDue(Date.now()), kind: j.kind, customer: j.customer, customer_phone: j.customer_phone, city: j.city, address: j.address, need_photo: j.need_photo !== false, tell_customer: j.tell_customer === true && !!j.customer_phone };
+  const task = list(await restAsService<MgrTask[]>("mgr_tasks", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(row) }))[0];
+  if (!task) return null;
+  all.tasks.unshift(task);
+  if (tech) return { task, tech, sent: await sendTask(all, task) };
+  await tellDesk(all, `🔧 Technician चाहिए: ${j.city}`, `🔧 *Technician चाहिए — ${j.city}*\n${jobLine(task)}\n${j.title}\n\nइस शहर में अभी कोई technician नहीं जुड़ा है। मिल जाए तो यहीं लिख दें: "technician नाम, number, ${j.city}"। जुड़ते ही ये काम अपने आप उसे चला जाएगा।`);
+  return { task, tech: null, sent: false };
+}
+/** Jobs still waiting for a technician: given as soon as someone covers the city. Returns how many went out. */
+export async function giveWaiting(all: All): Promise<number> {
+  if (!all.round8) return 0;
+  let n = 0;
+  for (const t of all.tasks.filter((x) => !!x.city && !x.person_id && x.status === "open").sort((a, b) => a.created_at.localeCompare(b.created_at))) {
+    const tech = pickTech(all.people, t.city ?? "", all.tasks);
+    if (tech && await moveJob(all, t, tech)) n += 1;
+  }
+  return n;
+}
+/** A job goes to this technician (from nobody, or from another one): a fresh start, with a day to do it when its time has passed. */
+export async function moveJob(all: All, t: MgrTask, tech: MgrPerson): Promise<boolean> {
+  const due = t.due_at && new Date(t.due_at).getTime() > Date.now() + 3 * HOUR ? t.due_at : jobDue(Date.now());
+  const patch = { person_id: tech.id, unit_id: tech.unit_id ?? t.unit_id, status: "open" as const, sent_at: null, nudges: 0, nudged_at: null, due_at: due };
+  // Only if it is still with the same person: two runs at once must not both send it.
+  const got = list(await restAsService<MgrTask[]>(`mgr_tasks?id=eq.${t.id}&owner_id=eq.${all.settings.owner_id}&person_id=${t.person_id ? `eq.${t.person_id}` : "is.null"}`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(patch) }));
+  if (!got.length) return false;
+  Object.assign(t, patch);
+  await sendTask(all, t);
+  return true;
+}
+/** A technician named on WhatsApp by the desk or the owner ("technician Ramesh, 98…, Jaipur"): added, or the city added to the one we have. */
+async function addTech(all: All, x: { name?: string; phone?: string; city?: string }): Promise<string> {
+  const phone = normPhone(x.phone ?? ""), name = (x.name ?? "").trim().slice(0, 80), cities = citiesOf(x.city);
+  if (!phone || name.length < 2 || !cities.length) return "❓ Technician जोड़ने के लिए एक ही message में नाम, 10 अंक का WhatsApp number और शहर लिखें।";
+  if (phone === normPhone(all.settings.owner_phone)) return "❓ ये number आपका अपना है। Technician का अपना number लिखें।";
+  const had = all.people.find((p) => p.phone === phone);
+  if (had) {
+    const more = citiesOf([had.cities ?? "", ...cities].join(","));
+    if (more.length === citiesOf(had.cities).length) return "";      // already covered: nothing new
+    const r = await restAsService(`mgr_people?id=eq.${had.id}&owner_id=eq.${all.settings.owner_id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ cities: more.join(", ") }) });
+    if (!r.ok) return "";
+    had.cities = more.join(", ");
+  } else {
+    const made = list(await restAsService<MgrPerson[]>("mgr_people", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ owner_id: all.settings.owner_id, name, phone, role: "Technician", cities: cities.join(", "), jobs_only: true, checkin: false, unit_id: all.units.length === 1 ? all.units[0].id : null }) }))[0];
+    if (!made) return "";
+    all.people.push({ ...made, salary: Number(made.salary ?? 0), ot_rate: Number(made.ot_rate ?? 0), week_off: made.week_off ?? 0 });
+    await hideTeamFromCrm(all).catch(() => 0);
+  }
+  const n = await giveWaiting(all);
+  return `✅ Technician जुड़ गया: ${had?.name ?? name} — ${cities.join(", ")}${n ? `। रुके हुए ${n} काम भेज दिए।` : ""}`;
+}
+/** Jobs and technicians said in a WhatsApp message (the desk or the owner). Returns the lines to answer with. */
+async function saidJobs(all: All, jobs: SaidJob[], techs: { name?: string; phone?: string; city?: string }[]): Promise<string[]> {
+  const out: string[] = [];
+  if (!all.round8) return out;
+  for (const t of (Array.isArray(techs) ? techs : []).slice(0, 5)) { const l = await addTech(all, t); if (l) out.push(l); }
+  for (const j of (Array.isArray(jobs) ? jobs : []).slice(0, 8)) {
+    const kind = jobKind(j.job), city = citiesOf(j.city)[0] ?? "", customer = (j.customer ?? "").slice(0, 80), customer_phone = normPhone(j.phone ?? "");
+    if (!customer && !customer_phone) continue;
+    if (!city) { out.push(`❓ ${JOB_HI[kind]} (${customer || customer_phone}): किस शहर में? नाम, number और शहर एक ही message में लिखें।`); continue; }
+    const title = (j.title ?? "").slice(0, 200) || JOB_HI[kind];
+    if (sameJob(all.tasks, { kind, city, customer, customer_phone, title }, Date.now())) continue;
+    const at = j.due && !Number.isNaN(Date.parse(`${j.due}:00+05:30`)) ? new Date(`${j.due}:00+05:30`) : null;
+    const got = await giveJob(all, { kind, city, customer, customer_phone, title, address: (j.address ?? "").slice(0, 300), due_at: at && at.getTime() > Date.now() ? at.toISOString() : null });
+    if (got) out.push(got.tech ? `✅ ${jobLine(got.task)} → ${got.tech.name} को दे दिया` : `⏳ ${jobLine(got.task)}: इस शहर में technician नहीं है, काम रुका है`);
+  }
+  return out;
+}
+type SaidJob = { job?: string; customer?: string; phone?: string; city?: string; address?: string; title?: string; due?: string };
+const JOB_SHAPE = `{"job":"install" (a new machine to be fitted) | "service" (service, repair visit, filter change) | "complaint","customer":name or "","phone":the customer's number or "","city":the city in English letters or "","address":area and address or "","title":the work in short,"due":"YYYY-MM-DDTHH:mm" India time or ""}`;
+
 /** Fixed work: today's rows are made once a day (in the morning list, not a message each); yesterday's undone ones become "missed". */
 async function makeDuties(all: All, day: string) {
   const own = all.settings.owner_id;
@@ -339,9 +435,11 @@ const dueText = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-
 export async function sendTask(all: All, task: MgrTask): Promise<boolean> {
   const p = all.people.find((x) => x.id === task.person_id);
   if (!p?.active) return false;
-  const text = `🙏 ${firstName(p.name)} जी, ${task.kind === "complaint" ? "ग्राहक की ये शिकायत आपको दी गई है:" : "नया काम:"}\n*${task.title}*${task.kind === "complaint" && (task.customer || task.customer_phone) ? `\n👤 ${[task.customer, task.customer_phone].filter(Boolean).join(" · ")}` : ""}${task.details ? `\n${task.details}` : ""}${task.due_at ? `\n⏰ ${dueText(task.due_at)} तक` : ""}${task.need_photo ? "\n📷 पूरा होने पर photo भेजना ज़रूरी है।" : ""}\n\nहो जाए तो यहीं "हो गया" लिख दें। कोई दिक्कत हो तो वो भी लिखें।`;
+  const text = `🙏 ${firstName(p.name)} जी, ${task.kind === "complaint" ? "ग्राहक की ये शिकायत आपको दी गई है:" : task.city ? `नया ${JOB_HI[jobKind(task.kind)]} का काम:` : "नया काम:"}\n*${task.title}*${(task.kind === "complaint" || task.city) && (task.customer || task.customer_phone) ? `\n👤 ${[task.customer, task.customer_phone].filter(Boolean).join(" · ")}` : ""}${task.city ? `\n📍 ${[task.address, task.city].filter(Boolean).join(", ")}` : ""}${task.details ? `\n${task.details}` : ""}${task.due_at ? `\n⏰ ${dueText(task.due_at)} तक` : ""}${task.need_photo ? "\n📷 पूरा होने पर photo भेजना ज़रूरी है।" : ""}\n\nहो जाए तो यहीं "हो गया" लिख दें। कोई दिक्कत हो तो वो भी लिखें।`;
   const ok = await sendTo(all.settings.owner_id, p.phone, text);
-  if (ok) await restAsService(`mgr_tasks?id=eq.${task.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ sent_at: new Date().toISOString() }) });
+  if (ok) await restAsService(`mgr_tasks?id=eq.${task.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ sent_at: new Date().toISOString(), ...(task.tell_customer ? { tell_customer: false } : {}) }) });
+  // The customer hears who is coming, once (only when the box was ticked on the screen).
+  if (ok && task.tell_customer && task.customer_phone) { task.tell_customer = false; await sendTo(all.settings.owner_id, task.customer_phone, `🙏 नमस्ते${task.customer ? ` ${task.customer} जी` : ""},\nआपके ${JOB_HI[jobKind(task.kind)]} के लिए technician तय हो गए हैं:\n👷 ${p.name}\n📞 ${p.phone}\nवे आपसे बात करके समय तय करेंगे। धन्यवाद 🙏`); }
   return ok;
 }
 
@@ -362,10 +460,10 @@ function checkinText(all: All, p: MgrPerson): string {
 }
 
 /* ---------------- reading replies ---------------- */
-type Parsed = Summary & { done?: string[]; stuck_ids?: string[]; attendance?: string; numbers?: { id: string; value: number }[]; leave_request?: { from?: string; to?: string; reason?: string } | null; stock?: { id: string; delta: number }[]; overtime_hours?: number };
+type Parsed = Summary & { done?: string[]; stuck_ids?: string[]; attendance?: string; numbers?: { id: string; value: number }[]; leave_request?: { from?: string; to?: string; reason?: string } | null; stock?: { id: string; delta: number }[]; overtime_hours?: number; jobs?: SaidJob[]; technicians?: { name?: string; phone?: string; city?: string }[] };
 async function readReply(all: All, p: MgrPerson, text: string): Promise<Parsed> {
   const key = process.env.GEMINI_API_KEY ?? "";
-  const tasks = all.tasks.filter((t) => t.person_id === p.id && (t.status === "open" || t.status === "stuck")).map((t) => ({ id: t.id, title: t.title }));
+  const tasks = all.tasks.filter((t) => t.person_id === p.id && (t.status === "open" || t.status === "stuck")).map((t) => ({ id: t.id, title: t.title, ...(t.city ? { customer: t.customer, city: t.city } : {}) }));
   if (!key) return { line: text.slice(0, 200) };
   const system = `You read a staff member's WhatsApp update for their boss. Reply ONLY with JSON:
 {"line": one short Hindi line of what they did, "sales": short text or "", "money_in": rupees received today as a number or null, "spent": rupees spent today as a number or null,
@@ -375,7 +473,9 @@ Never invent numbers. Their open tasks: ${JSON.stringify(tasks)}
 Also "numbers": [{"id": id, "value": number}] — today's value of each of these counts that they clearly state (leave out the ones they do not mention): ${JSON.stringify(metricsOf(all, p.id).map((m) => ({ id: m.id, name: m.name, unit: m.unit || "count" })))}
 Also "leave_request": {"from":"YYYY-MM-DD","to":"YYYY-MM-DD","reason":short} ONLY when they ask for leave on today or a coming day (today, India, is ${istNow().day}); else null.
 Also "stock": [{"id": id, "delta": number}] — goods they clearly say came in (+) or went out (−) today, of these items only: ${JSON.stringify(stockFor(all, p.id).map((x) => ({ id: x.id, name: x.name, unit: x.unit })))}
-Also "overtime_hours": the hours of overtime (extra work beyond their normal hours) they clearly say they did today, else 0.`;
+Also "overtime_hours": the hours of overtime (extra work beyond their normal hours) they clearly say they did today, else 0.${all.round8 && isDesk(all, p) ? `
+Also "jobs": [${JOB_SHAPE}] — ONLY new customer jobs they ask to have done (an installation, a service visit, a complaint at a customer's place), never work already finished; today, India, is ${istNow().day}. Copy numbers exactly; leave what is not said as "".
+Also "technicians": [{"name":name,"phone":number,"city":city or cities in English letters}] — ONLY when they give a technician to be added.` : ""}`;
   try {
     const r = await geminiComplete({ apiKey: key, system, contents: [{ role: "user", parts: [{ text: `${p.name} (${p.role || "staff"}): ${text.slice(0, 3000)}` }] }], json: true, temperature: 0.1, tag: "ai-manager-read" });
     const j = JSON.parse(r.text.replace(/^```(json)?|```$/g, "").trim()) as Parsed;
@@ -404,7 +504,7 @@ async function readTeam(all: All, stats: Stats) {
     // Work that needs a photo: a photo finishes the one we asked a photo for (or their only such work).
     let photo = msgs.some((m) => m.kind === "image");
     // Attendance with proof (Settings): a selfie or a shared location marks the day; the word alone does not.
-    const proof = all.round7 && all.round4 && all.settings.attendance ? all.settings.att_proof ?? "" : "";
+    const proof = all.round7 && all.round4 && all.settings.attendance && !p.jobs_only ? all.settings.att_proof ?? "" : "";
     const loc = msgs.map((m) => (m.kind === "location" ? parseLoc(m.text) : null)).find((x) => !!x) ?? null;
     if (proof === "photo" && photo && !attOf(all, p.id, day) && await markAtt(all, p, day, "present", "self")) {
       photo = false;   // this photo was the selfie, not the photo of a piece of work
@@ -428,6 +528,8 @@ async function readTeam(all: All, stats: Stats) {
         await sendTo(own, p.phone, `📷 photo मिल गई — काम पूरा: ${fin.map((t) => t.title).join(", ")}`);
         continue;
       }
+      // A technician with several jobs: which customer is the photo of?
+      if (photoWork.length && p.jobs_only) { await sendTo(own, p.phone, `📷 photo मिली। ये किस ग्राहक के काम की है? नाम लिखकर photo दोबारा साथ में भेज दें:\n${photoWork.slice(0, 8).map((t) => `• ${[t.customer, t.title, t.city].filter(Boolean).join(" · ")}`).join("\n")}`); continue; }
     }
     // "हाज़िर" / "छुट्टी" alone (the morning answer): marked without asking the AI.
     const word = said.length <= 30 ? (/^(हाज़िर|हाजिर|hazir|haazir|hajir|present|आ गय|aa gay)/i.test(said) ? "present" : /^(आज )?(छुट्टी|chhutti|chutti|leave)( पर हूँ| par hu)?[\s।.!]*$/i.test(said) ? "leave" : /(आधा दिन|half)/i.test(said) ? "half" : "") : "";
@@ -468,6 +570,9 @@ async function readTeam(all: All, stats: Stats) {
     else if (got.attendance === "present" || got.attendance === "leave" || got.attendance === "half") await markAtt(all, p, day, got.attendance, "self");
     else if (!proof && ci && (got.line || (got.done ?? []).length)) await markAtt(all, p, day, "present", "auto");
     for (const id of got.stuck_ids ?? []) await restAsService(`mgr_tasks?id=eq.${id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "stuck", note: (got.stuck ?? "").slice(0, 300) }) });
+    // A technician who cannot do a job: the desk hears now, so another one can be sent.
+    if (p.jobs_only) for (const id of got.stuck_ids ?? []) { const t = all.tasks.find((x) => x.id === id && !!x.city && x.status !== "stuck"); if (!t) continue; t.status = "stuck"; await tellDesk(all, `🚧 काम अटका: ${t.city}`, `🚧 *काम अटका*\n${jobLine(t)}\nTechnician ${p.name} (${p.phone}): ${got.stuck || got.line || "नहीं कर पा रहे"}`); }
+    if (all.round8 && isDesk(all, p)) { const lines = await saidJobs(all, got.jobs ?? [], got.technicians ?? []); if (lines.length) await sendTo(own, p.phone, lines.join("\n")); }
     if (ci) {
       const first = !ci.answered_at;
       const summary: Summary = { line: got.line, sales: got.sales, money_in: got.money_in ?? null, spent: got.spent ?? null, stuck: got.stuck, tomorrow: got.tomorrow, urgent: got.urgent };
@@ -496,7 +601,8 @@ type Cmd = { type: "task"; person_id?: string; dept_id?: string; title: string; 
   | { type: "complaint"; customer?: string; phone?: string; text: string; person_id?: string; dept_id?: string } | { type: "stock"; item_id: string; delta: number } | { type: "leave"; person_id: string; approve: boolean }
   | { type: "overtime"; person_id: string; hours: number } | { type: "self"; title: string; due?: string; repeat?: string } | { type: "self_done"; id: string }
   | { type: "attendance"; person_id: string; status: AttStatus } | { type: "pay"; person_id: string; kind: "advance" | "salary"; amount: number; note?: string }
-  | { type: "due"; kind: "pay" | "receive"; party: string; amount: number; due_on: string; note?: string } | { type: "report" };
+  | { type: "due"; kind: "pay" | "receive"; party: string; amount: number; due_on: string; note?: string } | { type: "report" }
+  | ({ type: "job" } & SaidJob) | { type: "technician"; name?: string; phone?: string; city?: string };
 /** The owner writes (or speaks) to the business WhatsApp number from their own number: "Nitin ko bolo kal 5 demo", "plant me 3000 kharch",
  *  "Sharma ko 20 tarikh ko 50000 dena hai", "report bhejo". Understood by the AI, done, and confirmed back in one message. */
 async function readOwner(all: All): Promise<boolean> {
@@ -523,7 +629,9 @@ Action shapes: {"type":"task","person_id":id or "","dept_id":department id or ""
  {"type":"self_done","id":id} the owner says one of their own listed works is done
  {"type":"attendance","person_id":id,"status":"present"|"half"|"leave"|"absent"} when the owner says a staff member is present / on leave / absent today
  {"type":"pay","person_id":id,"kind":"advance" (advance given to a staff member) | "salary" (salary paid),"amount":number,"note":short}
- {"type":"report"} when the owner asks for the report / status.
+${all.round8 ? ` {"type":"job",${JOB_SHAPE.slice(1)} an installation, a service visit or a complaint at a customer's place when a city is told (it goes to that city's technician; use this and not "complaint" then)
+ {"type":"technician","name":name,"phone":number,"city":city or cities in English letters} the owner gives a technician to be added
+` : ""} {"type":"report"} when the owner asks for the report / status.
 Use only these people: ${JSON.stringify(all.people.filter((p) => p.active).map((p) => ({ id: p.id, name: p.name, role: p.role, company: all.units.find((u) => u.id === p.unit_id)?.name ?? "" })))}
 and companies: ${JSON.stringify(all.units.map((u) => ({ id: u.id, name: u.name })))} and departments: ${JSON.stringify(all.depts.map((d) => ({ id: d.id, name: d.name, company: all.units.find((u) => u.id === d.unit_id)?.name ?? "" })))}. Stock items: ${JSON.stringify(all.stock.map((x) => ({ id: x.id, name: x.name })))}. Waiting leave requests of: ${JSON.stringify(all.leaves.filter((l) => l.status === "pending").map((l) => l.person_id))}. The owner's own open work: ${JSON.stringify(all.self.filter((x) => selfToday(x, day)).map((x) => ({ id: x.id, title: x.title })))}. A greeting, a question or anything unclear → {"actions":[]}. Never guess an amount, a person or a date that was not said.`;
   let cmds: Cmd[] = [];
@@ -581,7 +689,9 @@ and companies: ${JSON.stringify(all.units.map((u) => ({ id: u.id, name: u.name }
       // Salary paid in the first ten days of a month is last month's.
       const month = c.kind === "salary" && Number(day.slice(8)) <= 10 ? prevMonth(day.slice(0, 7)) : day.slice(0, 7);
       if (p && all.round4 && await addPay(all, p, c.kind, c.amount, month, c.note ?? "")) done.push(`✅ ${c.kind === "advance" ? "Advance" : "Salary"}: ${p.name} — ${rupees(c.amount)} (${month})`);
-    } else if (c.type === "report") wantReport = true;
+    } else if (c.type === "job") done.push(...(await saidJobs(all, [c], [])));
+    else if (c.type === "technician") done.push(...(await saidJobs(all, [], [c])));
+    else if (c.type === "report") wantReport = true;
   }
   if (done.length) await sendTo(own, ph, `🤖 *AI Manager*\n${done.join("\n")}`);
   else if (!wantReport) await sendTo(own, ph, `🤖 *AI Manager*\nये मैं समझ नहीं पाया। ऐसे लिखें या बोलें:\n• "नितिन को बोलो कल शाम तक 5 demo"\n• "Plant में आज 3000 खर्च"\n• "शर्मा जी को 20 तारीख को 50000 देना है"\n• "report भेजो"`);
@@ -604,6 +714,7 @@ export async function runOwner(ownerId: string, opts: { checkinNow?: boolean; re
   // Work given from the screen that could not be sent then (WhatsApp was offline): sent now.
   for (const t of all.tasks.filter((x) => x.status === "open" && !x.sent_at && x.person_id)) await sendTask(all, t);
 
+  if (all.round8) await giveWaiting(all).catch(() => 0);
   await readTeam(all, stats);
   await hideTeamFromCrm(all).catch(() => 0);      // anyone whose first message made a CRM entry since the last run
 
@@ -612,7 +723,7 @@ export async function runOwner(ownerId: string, opts: { checkinNow?: boolean; re
   if (all.round2 && hour >= all.settings.morning_hour && hour < Math.max(all.settings.morning_hour + 3, all.settings.checkin_hour)) for (const p of all.people.filter((x) => x.active && x.morning_day !== day)) {
     if (away(all, p, day)) continue;
     const mine = all.tasks.filter((t) => t.person_id === p.id && (t.status === "open" || t.status === "stuck")).slice(0, 15);
-    const ask = all.round4 && all.settings.attendance && !attOf(all, p.id, day);
+    const ask = all.round4 && all.settings.attendance && !p.jobs_only && !attOf(all, p.id, day);
     const text = [`🌅 सुप्रभात ${firstName(p.name)} जी!`,
       ask ? (all.round7 && all.settings.att_proof === "photo" ? "हाज़िरी के लिए अपनी *selfie* (photo) भेज दें। आज छुट्टी पर हों तो *छुट्टी* लिखें।" : all.round7 && all.settings.att_proof === "location" ? "हाज़िरी के लिए अपनी *location* भेज दें (📎 → Location → Send your current location)। आज छुट्टी पर हों तो *छुट्टी* लिखें।" : "हाज़िरी के लिए बस *हाज़िर* लिखकर भेज दें। आज छुट्टी पर हों तो *छुट्टी* लिखें।") : "",
       mine.length ? `\nआज के आपके काम:\n${mine.map((t, i) => `${i + 1}. ${t.title}${t.due_at ? ` (${dueText(t.due_at)} तक)` : ""}${t.need_photo ? " 📷" : ""}${t.status === "stuck" ? " — अटका" : ""}`).join("\n")}\n\nजो हो जाए, यहीं "हो गया" लिख दें।${mine.some((t) => t.need_photo) ? " 📷 वाले काम की photo भी भेजें।" : ""}` : ""].filter(Boolean).join("\n");
@@ -654,7 +765,7 @@ export async function runOwner(ownerId: string, opts: { checkinNow?: boolean; re
   // The evening question, once a day per person.
   if (opts.checkinNow || (hour >= all.settings.checkin_hour && hour < 23)) await loadCrm(all).catch(() => {});
   const askTime = opts.checkinNow || (hour >= all.settings.checkin_hour && hour < 23);
-  if (askTime) for (const p of all.people.filter((x) => x.active && x.checkin)) {
+  if (askTime) for (const p of all.people.filter((x) => x.active && x.checkin && !x.jobs_only)) {
     if (all.checkins.some((c) => c.person_id === p.id && c.day === day)) continue;
     if (!opts.checkinNow && away(all, p, day)) continue;      // day off or on leave: not asked
     if (!(await sendTo(ownerId, p.phone, checkinText(all, p)))) continue;
@@ -681,6 +792,8 @@ export async function runOwner(ownerId: string, opts: { checkinNow?: boolean; re
     // The department's head hears first, the owner after the second reminder.
     const head = all.people.find((x) => x.active && x.id === all.depts.find((dp) => dp.id === t.dept_id)?.head_id);
     if (nudges === 1 && head && head.id !== p.id) await sendTo(ownerId, head.phone, `⚠️ ${firstName(head.name)} जी, आपके department का ये काम देर से है:\n*${t.title}* — ${p.name} (${dueText(t.due_at)} तक था)\nकृपया देख लें।`);
+    // A late installation / service with no head over it: customer care hears, so the customer is not left waiting.
+    else if (nudges === 1 && t.city) await tellDesk(all, `⏰ देर से: ${t.city}`, `⏰ *काम देर से है*\n${jobLine(t)}\nTechnician ${p.name} (${p.phone}) — ${dueText(t.due_at)} तक होना था। कृपया पूछ लें।`);
     if (nudges === 2) { await alert(all, p, `"${t.title}" ${dueText(t.due_at)} तक होना था — 2 बार याद दिलाने पर भी नहीं हुआ।`); stats.alerts += 1; }
     stats.late += 1;
   }
@@ -710,7 +823,7 @@ export async function buildReport(all: All): Promise<string> {
   const late = all.tasks.filter((t) => t.status === "open" && t.due_at && new Date(t.due_at).getTime() < Date.now());
   const stuck = all.tasks.filter((t) => t.status === "stuck");
   const doneToday = all.tasks.filter((t) => t.status === "done" && t.done_at && istNow(new Date(t.done_at).getTime()).day === day);
-  const silent = active.filter((p) => p.checkin && !today.some((c) => c.person_id === p.id && c.answered_at));
+  const silent = active.filter((p) => p.checkin && !p.jobs_only && !today.some((c) => c.person_id === p.id && c.answered_at));
 
   const byUnit = new Map<string, string[]>();
   for (const c of today.filter((x) => x.answered_at)) {
@@ -755,6 +868,9 @@ function opsLines(all: All): string[] {
   const out: string[] = [], now = Date.now();
   const open = all.tasks.filter((t) => t.kind === "complaint" && (t.status === "open" || t.status === "stuck")).sort((a, b) => a.created_at.localeCompare(b.created_at));
   if (open.length) out.push(`\n*🛠 खुली शिकायतें: ${open.length}*`, ...open.slice(0, 5).map((t) => `• ${t.customer || "ग्राहक"}: ${t.title} — ${firstName(all.people.find((p) => p.id === t.person_id)?.name ?? "")} · ${daysOpen(t.created_at, now)} दिन से`));
+  // Installation and service: what is open, and the cities that still need a technician.
+  const jobs = all.tasks.filter((t) => !!t.city && (t.status === "open" || t.status === "stuck")), noTech = jobs.filter((t) => !t.person_id);
+  if (jobs.length) out.push(`\n*🔧 Installation / service खुले: ${jobs.length}*`, ...jobs.filter((t) => t.person_id).slice(0, 5).map((t) => `• ${jobLine(t)} — ${firstName(all.people.find((p) => p.id === t.person_id)?.name ?? "")}`), noTech.length ? `⚠️ Technician नहीं मिला: ${[...new Map(noTech.map((t) => [cityKey(t.city ?? ""), t.city])).values()].join(", ")} (${noTech.length} काम)` : "");
   const low = all.stock.filter((x) => x.low_at > 0 && x.qty <= x.low_at);
   if (low.length) out.push(`\n*📦 Stock कम*`, low.slice(0, 8).map((x) => `${x.name} ${x.qty} ${x.unit}`.trim()).join(" · "));
   const wait = all.leaves.filter((l) => l.status === "pending");
@@ -802,7 +918,7 @@ function spendLines(all: All): string[] {
 /** Today's attendance in one line (people on their weekly day off are left out). */
 function attLine(all: All, day: string): string {
   if (!all.round4 || !all.settings.attendance) return "";
-  const on = all.people.filter((p) => p.active && weekdayOf(day) !== (p.week_off ?? 0));
+  const on = all.people.filter((p) => p.active && !p.jobs_only && weekdayOf(day) !== (p.week_off ?? 0));
   if (!on.length) return "";
   const names = (s: string) => on.filter((p) => (attOf(all, p.id, day)?.status ?? "") === s).map((p) => firstName(p.name));
   const half = names("half"), leave = names("leave"), absent = names("absent"), none = names("");

@@ -204,3 +204,42 @@ export function selfRemind(x: SelfItem, now: number, day: string, hour: number):
   if (!x.repeat) return !x.done_at && !!x.due_at && !x.reminded_at && now >= new Date(x.due_at).getTime();
   return selfToday(x, day) && x.at_hour != null && hour >= x.at_hour && x.reminded_day !== day;
 }
+
+/* ---------------- technicians by city ---------------- */
+// One key for the usual spellings of a city, so "Gurgaon", "Gurugram" and "गुरुग्राम" are the same place.
+const CITY_SAME: string[][] = [
+  ["gurgaon", "gurugram", "गुड़गांव", "गुड़गाँव", "गुरुग्राम"], ["delhi", "new delhi", "दिल्ली", "नई दिल्ली"], ["bangalore", "bengaluru", "बेंगलुरु", "बैंगलोर"],
+  ["mumbai", "bombay", "मुंबई"], ["kolkata", "calcutta", "कोलकाता"], ["chennai", "madras", "चेन्नई"], ["pune", "poona", "पुणे"],
+  ["prayagraj", "allahabad", "प्रयागराज", "इलाहाबाद"], ["varanasi", "banaras", "benaras", "वाराणसी", "बनारस"], ["vadodara", "baroda", "वडोदरा"],
+  ["jaipur", "जयपुर"], ["rewari", "रेवाड़ी"], ["rohtak", "रोहतक"], ["hisar", "hissar", "हिसार"], ["faridabad", "फरीदाबाद"], ["noida", "नोएडा"],
+  ["ghaziabad", "गाज़ियाबाद", "गाजियाबाद"], ["lucknow", "लखनऊ"], ["kanpur", "कानपुर"], ["indore", "इंदौर"], ["bhopal", "भोपाल"], ["ahmedabad", "अहमदाबाद"],
+  ["surat", "सूरत"], ["chandigarh", "चंडीगढ़"], ["ludhiana", "लुधियाना"], ["patna", "पटना"], ["nagpur", "नागपुर"], ["hyderabad", "हैदराबाद"], ["alwar", "अलवर"],
+  ["mahendragarh", "महेंद्रगढ़"], ["narnaul", "नारनौल"], ["mysore", "mysuru"], ["trivandrum", "thiruvananthapuram"], ["cochin", "kochi"], ["visakhapatnam", "vizag"],
+];
+const plainCity = (v: string) => String(v ?? "").normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}]+/gu, " ").replace(/ (city|district|dist)$/, "").trim();
+const CITY_KEY = new Map(CITY_SAME.flatMap((g) => g.map((x) => [plainCity(x), g[0]] as const)));
+export const cityKey = (v: string): string => { const p = plainCity(v); return CITY_KEY.get(p) ?? p; };
+/** "Jaipur, Ajmer / Kota" → ["Jaipur", "Ajmer", "Kota"], each city once. */
+export function citiesOf(text: string | null | undefined): string[] {
+  const seen = new Set<string>();
+  return String(text ?? "").split(/[,;/\n|]+/).map((x) => x.replace(/\s+/g, " ").trim().slice(0, 40)).filter((x) => { const k = cityKey(x); if (!k || seen.has(k)) return false; seen.add(k); return true; }).slice(0, 40);
+}
+/** The technician for a job in this city: someone active who covers it, the one with the fewest open jobs. "Vaishali Nagar, Jaipur" is Jaipur. */
+export function pickTech<P extends { id: string; active: boolean; cities?: string }>(people: P[], city: string, tasks: { person_id: string | null; status: string; city?: string }[]): P | null {
+  const want = new Set(citiesOf(city).map(cityKey));
+  if (!want.size) return null;
+  const load = (id: string) => tasks.filter((t) => t.person_id === id && !!t.city && (t.status === "open" || t.status === "stuck")).length;
+  const fit = people.filter((p) => p.active && citiesOf(p.cities).some((c) => want.has(cityKey(c))));
+  return fit.length ? fit.reduce((a, b) => (load(b.id) < load(a.id) ? b : a)) : null;
+}
+export type JobKind = "install" | "service" | "complaint";
+export const jobKind = (v: unknown): JobKind => (v === "install" || v === "complaint" ? v : "service");
+export const JOB_HI: Record<JobKind, string> = { install: "Installation", service: "Service", complaint: "शिकायत" };
+export const JOB_EN: Record<JobKind, string> = { install: "Installation", service: "Service", complaint: "Complaint" };
+/** Tomorrow 7 pm (India): a job with no time still gets one, so it is chased if nobody does it. */
+export const jobDue = (now: number): string => { const day = new Date(now + 5.5 * 3_600_000 + 86_400_000).toISOString().slice(0, 10); return new Date(`${day}T19:00:00+05:30`).toISOString(); };
+/** The same job already written down in the last day (staff messages of a day are read together, so one job is seen again). */
+export function sameJob(tasks: { kind?: string; city?: string; customer?: string; customer_phone?: string; title: string; created_at: string }[], j: { kind: string; city: string; customer: string; customer_phone: string; title: string }, now: number): boolean {
+  return tasks.some((t) => !!t.city && t.kind === j.kind && cityKey(t.city) === cityKey(j.city) && now - new Date(t.created_at).getTime() < 86_400_000
+    && (j.customer_phone ? t.customer_phone === j.customer_phone : j.customer ? (t.customer ?? "").trim().toLowerCase() === j.customer.trim().toLowerCase() : t.title === j.title));
+}
