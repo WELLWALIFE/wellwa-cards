@@ -1,6 +1,6 @@
 // npx tsx scripts/test-ai-manager-biz.ts — the figures from the books, the work found in them, and the check on an answer's figures.
 import { nextStep, niceNumber, setupState } from "../src/lib/ai-manager-setup";
-import { NO_BIZ, bizFigures, cleanWatch, findWork, inStock, istDay, period, strangeFigures, type BizRaw } from "../src/lib/ai-manager-biz-calc";
+import { NO_BIZ, bizFigures, cleanWatch, findWork, foundInTurn, inStock, istDay, period, planFound, strangeFigures, type BizRaw, type Found } from "../src/lib/ai-manager-biz-calc";
 let fail = 0;
 const eq = (name: string, got: unknown, want: unknown) => { const ok = JSON.stringify(got) === JSON.stringify(want); if (!ok) fail += 1; console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok ? "" : ` — got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`}`); };
 const day = "2026-12-24", now = Date.parse("2026-12-24T12:00:00+05:30");
@@ -35,6 +35,18 @@ eq("no delivery or service team → no such work", findWork(raw, { sales: true }
 eq("an old sale brings no work", findWork(raw, { sales: true }, "2026-12-26", now + 2 * 86400_000, kinds), []);
 eq("its own stock list too", findWork(NO_BIZ, { stock: true }, day, now, kinds, [{ id: "z", name: "Plate", left: 1 }]).map((x) => x.ref), ["low:z:2026-12"]);
 eq("nothing in the books → nothing", findWork(NO_BIZ, all, day, now, kinds), []);
+// Which of it goes out now: what was given is left out, the kinds take turns, and a day has a limit for the business and for a person.
+const F = (ref: string, to = ["purchase"]): Found => ({ ref, to, title: ref, details: "", hours: 24 });
+const many = [F("leads:d", ["sales"]), F("low:a:m"), F("low:b:m"), F("low:c:m"), F("low:d:m"), F("pay:1:m", ["accounts"]), F("pay:2:m", ["accounts"]), F("deliver:x", ["dispatch"]), F("odd:1")];
+eq("found work: the kinds take turns, low stock after the rest", foundInTurn(many, []).map((x) => x.ref), ["leads:d", "deliver:x", "pay:1:m", "low:a:m", "odd:1", "pay:2:m", "low:b:m", "low:c:m", "low:d:m"]);
+eq("found work: what was given is left out, and nothing comes twice", foundInTurn([...many, F("low:a:m")], ["low:a:m", "leads:d", "pay:1:m"]).map((x) => x.ref), ["deliver:x", "pay:2:m", "low:b:m", "odd:1", "low:c:m", "low:d:m"]);
+const desk: Record<string, string> = { sales: "S", purchase: "P", accounts: "A", dispatch: "D" };
+const pickOne = (f: Found, full: (id: string) => boolean) => { const id = desk[f.to[0]]; return id && !full(id) ? { id } : null; };
+eq("found work: a person's share for the day", planFound(foundInTurn(many, []), { all: 0, by: {} }, pickOne, { day: 20, person: 2 }).map((x) => `${x.work.ref}>${x.to.id}`), ["leads:d>S", "deliver:x>D", "pay:1:m>A", "low:a:m>P", "odd:1>P", "pay:2:m>A"]);
+eq("found work: the day's limit for the business counts what went out earlier today", planFound(foundInTurn(many, []), { all: 17, by: { S: 2 } }, pickOne, { day: 20, person: 2 }).map((x) => x.work.ref), ["deliver:x", "pay:1:m", "low:a:m"]);
+eq("found work: the day is full → nothing", planFound(foundInTurn(many, []), { all: 20, by: {} }, pickOne), []);
+eq("found work: thirty low items do not hold back a payment, and one person gets six", planFound(foundInTurn([...Array.from({ length: 30 }, (_, i) => F(`low:${i}:m`)), F("pay:9:m", ["accounts"])], []), { all: 0, by: {} }, pickOne).map((x) => x.work.ref), ["pay:9:m", "low:0:m", "low:1:m", "low:2:m", "low:3:m", "low:4:m", "low:5:m"]);
+eq("found work: nobody for it → that piece waits, the next is tried", planFound([F("x:1", ["nobody"]), F("pay:1:m", ["accounts"])], { all: 0, by: {} }, pickOne).map((x) => x.work.ref), ["pay:1:m"]);
 eq("switches: only true counts", cleanWatch({ leads: true, stock: "yes", x: 1, line: "business" }), { leads: true, stock: false, payments: false, sales: false, line: "business" });
 eq("switches: junk", cleanWatch(null), { leads: false, stock: false, payments: false, sales: false });
 eq("answer: figures from the data pass", strangeFigures("इस महीने ₹1,71,000 की बिक्री, 3 bill", JSON.stringify(f)), []);

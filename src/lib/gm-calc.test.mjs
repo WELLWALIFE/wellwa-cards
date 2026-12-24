@@ -189,9 +189,10 @@ test("what the owner types for a goal and for the limits is made safe", () => {
   assert.ok("error" in G.cleanGoal({ kind: "other", title: "", from_day: "2026-12-01", to_day: "2026-12-31" }, DAY));
   assert.deepEqual(G.cleanGoal({ kind: "other", title: " Two more delivery boys ", target: 9, from_day: "2026-12-01", to_day: "2027-01-31" }, DAY).goal, { kind: "other", title: "Two more delivery boys", target: 0, from_day: "2026-12-01", to_day: "2027-01-31" });
   assert.equal(G.cleanGoal({ kind: "nonsense", target: 5, from_day: "2026-12-01", to_day: "2026-12-31" }, DAY).goal.kind, "sale");
-  assert.deepEqual(G.cleanLimits(null), { quiet_from: 21, quiet_to: 8, brief: true, auto_team: false });
-  assert.deepEqual(G.cleanLimits({ quiet_from: 0, quiet_to: "6", brief: false, auto_team: true, x: 1 }), { quiet_from: 0, quiet_to: 6, brief: false, auto_team: true });
-  assert.deepEqual(G.cleanLimits({ quiet_from: 99, quiet_to: "" }), { quiet_from: 21, quiet_to: 8, brief: true, auto_team: false });
+  // Anything that sends starts off: only a plain true turns it on.
+  assert.deepEqual(G.cleanLimits(null), { quiet_from: 21, quiet_to: 8, brief: false, auto_team: false });
+  assert.deepEqual(G.cleanLimits({ quiet_from: 0, quiet_to: "6", brief: true, auto_team: true, x: 1 }), { quiet_from: 0, quiet_to: 6, brief: true, auto_team: true });
+  assert.deepEqual(G.cleanLimits({ quiet_from: 99, quiet_to: "", brief: "yes", auto_team: 1 }), { quiet_from: 21, quiet_to: 8, brief: false, auto_team: false });
   const l = G.cleanLimits({});
   assert.deepEqual([20, 21, 23, 0, 7, 8, 12].map((h) => G.isQuiet(l, h)), [false, true, true, true, true, false, false]);
   assert.equal(G.isQuiet({ ...l, quiet_from: 13, quiet_to: 15 }, 14), true);
@@ -222,9 +223,9 @@ test("what it proposes: the pressing first, each thing once, and nothing the own
   assert.equal(ps[2].weight, 8 * 900);
   assert.deepEqual(ps[2].base, { metric: "item_units", key: "i:big", value: 2, day: DAY });
   assert.deepEqual(ps[3].action, { type: "watch", key: "payments" });
-  // Switched on already, or the stock switch already gave that item to somebody: not proposed.
+  // Switched on already, or the stock switch looks after that item: not proposed, and not a second time as "it fell because it ran out".
   const on = G.propose(x, { leads: true, payments: true }, ["i:out"]);
-  assert.deepEqual(on.map((p) => p.kind), ["leads_down", "item_fall", "item_fall", "dead_stock"]);
+  assert.deepEqual(on.map((p) => p.ref), ["leads-down:2026-12-20", "fall:i:big:2026-12", "dead:2026-12"]);
   // A portal that went quiet while the others made up for it: its own advice.
   const steady = G.propose(insight({ leads: [...Array.from({ length: 4 }, (_, i) => lead(8 + i, "indiamart")), ...Array.from({ length: 6 }, (_, i) => lead(7 + i, "whatsapp")), ...Array.from({ length: 10 }, (_, i) => lead(1 + (i % 6), "whatsapp"))] }), {});
   assert.deepEqual(steady.filter((p) => p.area === "leads").map((p) => [p.kind, p.ref, p.data.was]), [["src_stopped", "src-stop:indiamart:2026-12", 4]]);
@@ -255,7 +256,14 @@ test("the words hold the figures and never an empty one", () => {
   assert.equal(G.sayProposal(ps[0], true).plan, "ये काम लगा दूँ: IndiaMART का जोड़ (connection) जाँचें; lead का नया रास्ता जोड़ें, जैसे विज्ञापन, JustDial (CRM → Lead sources)?");
   assert.equal(G.sayProposal(ps[0], false).plan, "Shall I set this going: check the IndiaMART connection; add another way to get leads, such as Ads, JustDial (CRM → Lead sources)?");
   assert.deepEqual(G.taskOf(ps[0]), { title: "Lead बढ़ाएँ: IndiaMART का जोड़ (connection) जाँचें; lead का नया रास्ता जोड़ें, जैसे विज्ञापन, JustDial (CRM → Lead sources)",
-    details: "पिछले 7 दिन में 4, उससे पहले 10। IndiaMART से 10 की जगह 0 आईं।\nकरना है: IndiaMART का जोड़ (connection) जाँचें; lead का नया रास्ता जोड़ें, जैसे विज्ञापन, JustDial (CRM → Lead sources)" });
+    details: "पिछले 7 दिन में 4, उससे पहले 10। IndiaMART से 10 की जगह 0 आईं।\nकरना है: IndiaMART का जोड़ (connection) जाँचें; lead का नया रास्ता जोड़ें, जैसे विज्ञापन, JustDial (CRM → Lead sources)\nविज्ञापन का खर्च (budget) मालिक से पूछकर ही तय करें।" });
+  // An order, a price or an offer, and ad money stay the owner's to decide: the work says so (owner, 24 Dec 2026).
+  const stock = { kind: "item_fall", data: { name: "Aata", units: 2, was: 10, pct: -80, why: [{ k: "out" }], todo: [{ k: "restock" }, { k: "promote" }] } };
+  assert.equal(G.sayProposal(stock, true).plan, "खरीद देखने वाले से कहूँ कि supplier से rate और आने का समय पूछे? Order आपकी हाँ के बाद ही होगा।");
+  assert.deepEqual(G.taskOf(stock), { title: "Aata: supplier से rate पूछें (माल खत्म होने से बिक्री गिरी)", details: "पहले 30 दिन में 10 बिके, अब 2।\nRate और कितने दिन में आएगा, यहीं लिख दें। Order मालिक की हाँ के बाद ही करें।" });
+  assert.match(G.taskOf({ kind: "item_fall", data: { name: "Tel", units: 3, was: 9, pct: -67, why: [{ k: "price_up", from: 180, to: 199 }], todo: [{ k: "price_check" }, { k: "promote" }] } }).details, /\nदाम, ऑफ़र या छूट मालिक से पूछकर ही तय करें।$/);
+  assert.match(G.taskOf({ kind: "leads_down", data: { a: 2, b: 9, pct: -78, why: [{ k: "ad_ended", name: "Diwali" }], todo: [{ k: "ad_again", name: "Diwali" }] } }).details, /\nविज्ञापन का खर्च \(budget\) मालिक से पूछकर ही तय करें।$/);
+  assert.doesNotMatch(G.taskOf({ kind: "leads_down", data: { a: 2, b: 9, pct: -78, why: [{ k: "visits_down", from: 9, to: 2 }], todo: [{ k: "share_site" }] } }).details, /budget/);
   assert.equal(G.sayProposal({ kind: "leads_down", data: { a: 2, b: 9, pct: -78, why: [{ k: "unknown" }] } }, true).plan, "इसे ठीक करना आपके काम में जोड़ दूँ?");
   // Every fact and every step has its own words in both languages.
   for (const k of ["share", "up", "new", "buyers", "few_buyers", "repeat", "price_down", "margin", "pair", "out", "out_days", "price_up", "buyer_gone", "fewer_buyers", "returns", "all_down", "src_down", "ad_ended", "no_ads", "visits_down", "unknown"])

@@ -52,6 +52,10 @@ The owner only: writes goals, sets limits, says yes or no. One voice: every owne
 Money and messages to customers only on the owner's yes or inside a limit the owner set. Nothing only for Wellwa.
 Rule-based first (cheap, testable); an AI call only where words must be written or understood. Never invent a figure:
 a reason is given only when the records hold it, and "the records show no clear reason" is said when they do not.
+The owner's own rules for the AI Manager (24 Dec 2026): it asks the owner first for spending above Rs 10,000, a customer
+discount, a leave and a supplier order; it never sends money, removes staff or deletes data; a customer who asks for a
+human goes to customer care, not to the boss. Anything new that sends starts OFF and goes on one switch at a time, on the
+owner's yes: the AI Manager is live for real people (Wellwa, @Next_Level).
 
 ## Phase 1 as built (24 Dec 2026)
 Files
@@ -86,15 +90,20 @@ What it works out
 What it proposes, and what a yes does
 - `leads_down` → the steps as work: to marketing when there is somebody, else into the owner's own work.
 - `item_out` (runs out in 10 days or is out) → "ask the supplier's rate" to purchase / stores.
-- `item_fall` → call the buyer who stopped (sales), restock (purchase), or price / poster / offer (marketing).
+- `item_fall` → call the buyer who stopped (sales), ask the supplier's rate when it fell because it ran out (purchase;
+  the order itself waits for the owner), or price / poster / offer (marketing; the work says that a price, an offer or a
+  discount is decided only after asking the owner, and ad money likewise).
 - `src_stopped` (a portal went quiet while leads did not fall overall) → "check the connection" into the owner's work.
 - `watch_payments`, `watch_leads` → turns on the AI Manager's own switch (only offered when there is a team).
 - `dead_stock` → "decide a clearance offer" into the owner's work.
 - Nobody to give work to (no team, or the AI Manager off): the same work goes into the owner's own work.
 - Limits: five new ones a day at most, none while ten wait, gone after 14 days without an answer, each thing once a
-  month (leads once a week). One WhatsApp message a day with three at most, numbered ("1 haan / 1 nahi"), never in the
-  owner's quiet hours. "Give team work without asking" is off until the owner turns it on, and then only work inside
-  the business goes by itself, only to somebody at work that day, and the owner is told what was given.
+  month (leads once a week). An item under its own low mark is left to the AI Manager's "stock" switch when that is on.
+- Two switches, both OFF until the owner turns them on ("How far I may go" on the screen):
+  "Write my advice to me on WhatsApp too": one message a day with three at most, numbered ("1 haan / 1 nahi"), never in
+  the owner's quiet hours, and the goals and "N wait for your answer" in the night report. Off = the screen only.
+  "Give team work without asking": only work inside the business (asking a rate, calling a buyer), only to somebody at
+  work that day, and the owner is told what was given.
 - Measured later: an item's 30-day count after 14 days, a week's leads after 7 (shown under "What became of my advice").
 
 Not in phase 1 (known, on purpose)
@@ -104,9 +113,16 @@ Not in phase 1 (known, on purpose)
 - "Out of stock on N days" is seen once a day (the morning check), so it is a sample.
 - One process starts at most six daily checks in ten minutes; fine for now, to be looked at when many accounts have it on.
 - Seen in a browser only with made-up data (a stand-in for the route); with real data it can be seen only after 0128 runs.
-- Found while reading, in `giveFound` (`src/lib/ai-manager.ts`), not changed: `findWork` is cut to 15 before the insert
-  that skips duplicates, so with 13 or more low-stock items the payments and deliveries may never be given that month.
+- The top five unpaid bills a month is still all the "payments" switch chases (`findWork`); the sixth waits until one
+  of the five is paid. Left as it was.
+
+Changed with phase 1, in the work the AI Manager finds by itself (`giveFound`, `src/lib/ai-manager.ts`; the rule is
+`foundInTurn` + `planFound` in `src/lib/ai-manager-biz-calc.ts`): before, the first 15 found were tried on every run, so
+once those were given nothing behind them went out (13 low-stock items kept payments and deliveries waiting all month).
+Now what was given is read from the database, the kinds take turns (new leads, follow-ups, deliveries, installations,
+payments, low stock), and a day has a limit: 20 for the business and 6 for one person. What does not fit waits for the
+next day; a sale older than a day and a half is not brought up again, as before.
 
 After the migration, to check: open AI Manager → Today. "My advice" shows with Yes / No; add a goal; "Check my records now".
-The first WhatsApp message with advice goes the next morning (from the morning hour, outside quiet hours), only to an
-account whose AI Manager is on.
+No WhatsApp message goes until the owner turns on "Write my advice to me on WhatsApp too"; then the first one goes the
+next morning (from the morning hour, outside quiet hours), only to an account whose AI Manager is on.

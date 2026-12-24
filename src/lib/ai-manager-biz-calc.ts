@@ -114,6 +114,33 @@ export function findWork(raw: BizRaw, watch: Watch, day: string, now: number, ki
   return out;
 }
 
+/* ---------------- which of the found work goes out now ---------------- */
+/** A day's limit on the work it gives by itself: for the whole business, and for one person. */
+export const FOUND_A_DAY = 20, FOUND_A_PERSON = 6;
+const FOUND_TURN = ["leads", "followup", "deliver", "install", "pay", "low"];
+/** The found work that is not given yet (given = the refs already in the database), the kinds taking turns: a long list of low stock
+ *  cannot keep payments and deliveries waiting. Inside a kind the order stays (the biggest payment first). */
+export function foundInTurn(found: Found[], given: Iterable<string>): Found[] {
+  const had = new Set(given), kinds = new Map<string, Found[]>();
+  for (const f of found) { if (had.has(f.ref)) continue; had.add(f.ref); const k = f.ref.split(":")[0]; kinds.set(k, [...(kinds.get(k) ?? []), f]); }
+  const turn = [...FOUND_TURN.filter((k) => kinds.has(k)), ...[...kinds.keys()].filter((k) => !FOUND_TURN.includes(k))], out: Found[] = [];
+  for (let i = 0; ; i += 1) { const row = turn.flatMap((k) => kinds.get(k)?.[i] ?? []); if (!row.length) return out; out.push(...row); }
+}
+/** Deals it out inside the day's limits. used = what was given today already (in all, and to each person). pick finds the person for
+ *  a piece of work among those who are not full (null = nobody today: that piece waits, the next one is tried). */
+export function planFound<P extends { id: string }>(inTurn: Found[], used: { all: number; by: Record<string, number> }, pick: (f: Found, full: (personId: string) => boolean) => P | null,
+  caps: { day: number; person: number } = { day: FOUND_A_DAY, person: FOUND_A_PERSON }): { work: Found; to: P }[] {
+  const by: Record<string, number> = { ...used.by }, out: { work: Found; to: P }[] = [];
+  let room = caps.day - used.all;
+  for (const f of inTurn) {
+    if (room <= 0) break;
+    const to = pick(f, (id) => (by[id] ?? 0) >= caps.person);
+    if (!to) continue;
+    by[to.id] = (by[to.id] ?? 0) + 1; room -= 1; out.push({ work: f, to });
+  }
+  return out;
+}
+
 /* ---------------- an answer holds only figures from the data ---------------- */
 const DEV = "०१२३४५६७८९";
 const figures = (s: string) => (s.replace(/[०-९]/g, (c) => String(DEV.indexOf(c))).replace(/(\d),(?=\d)/g, "$1").match(/\d+(?:\.\d+)?/g) ?? []).map((n) => String(Number(n)));

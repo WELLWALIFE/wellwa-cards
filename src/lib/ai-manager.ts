@@ -13,7 +13,7 @@ import { geminiComplete } from "@/lib/gemini";
 import { notify } from "@/lib/notify";
 import { stdDept } from "@/lib/ai-manager-depts";
 import { dropRepeats, greetHi, citiesOf, cityKey, jobDue, jobKind, pickTech, sameJob, JOB_HI, type JobKind, parseLoc, distM, distText, FAR_M, selfToday, selfRemind, type SelfItem, langFor, mgrLang, translationOk, daysOpen, leaveDays, leaveOk, partyReminderDue, stockAfter, addDays, crmRows, metricLine, prevMonth, salaryLine, scoreLine, weekdayOf, CAT_HI, IN_CATS, OUT_CATS, type AttRow, type AttStatus, type CrmRow, type NumRow, type PayRow } from "@/lib/ai-manager-calc";
-import { bizFigures, cleanWatch, findWork, hasBooks, strangeFigures, type BizRaw, type Watch } from "@/lib/ai-manager-biz-calc";
+import { bizFigures, cleanWatch, findWork, foundInTurn, hasBooks, istDay, planFound, strangeFigures, type BizRaw, type Watch } from "@/lib/ai-manager-biz-calc";
 import { loadBiz } from "@/lib/ai-manager-biz";
 import { gmAnswer, gmFacts, gmReportLines, gmRun, gmWaiting, type Hands } from "@/lib/gm-server";
 
@@ -786,22 +786,41 @@ DATA: ${data.slice(0, 60_000)}${before ? `\nThe last messages with the owner:\n$
 /** The hours in which the morning list may go (somebody added at noon still gets it). */
 const morningOpen = (all: All, hour: number) => hour >= all.settings.morning_hour && hour < Math.max(all.settings.morning_hour + 3, all.settings.checkin_hour);
 /* ---------------- work it finds by itself ---------------- */
-/** From the books and the CRM (only what the owner switched on): each piece goes once to one person of the first department that has somebody. */
+/** From the books and the CRM (only what the owner switched on): each piece goes once to one person of the first department that has
+ *  somebody. What was given before is read from the database (the loaded list keeps finished work for a week only), the kinds take
+ *  turns, and a day has a limit for the business and for one person (FOUND_A_DAY, FOUND_A_PERSON): a long list of low stock cannot
+ *  hold back payments and deliveries, and nobody gets a flood. Before 24 Dec 2026 the first 15 found were tried on every run, so
+ *  once those were given nothing behind them ever went out. */
 async function giveFound(all: All, day: string, hour: number): Promise<number> {
-  const watch = cleanWatch(all.settings.watch);
+  const watch = cleanWatch(all.settings.watch), own = all.settings.owner_id;
   if (!all.round9 || !(watch.leads || watch.stock || watch.payments || watch.sales)) return 0;
-  const load = (id: string) => all.tasks.filter((t) => t.person_id === id && t.status === "open").length;
-  const pick = (kinds: string[]) => { for (const kind of kinds) for (const dept of all.depts.filter((d) => d.kind === kind)) {
-    const who = deptPeople(all, dept.id).filter((p) => !p.jobs_only && !away(all, p, day)).sort((a, b) => load(a.id) - load(b.id))[0];
-    if (who) return { who, dept };
-  } return null; };
   const kinds = [...new Set(all.depts.map((d) => d.kind))];
+  const found = findWork(await books(all), watch, day, Date.now(), kinds, all.stock.filter((x) => x.low_at > 0 && x.qty <= x.low_at).map((x) => ({ id: x.id, name: x.name, left: x.qty })));
+  // Nothing that the loaded list does not hold already: the database need not be asked.
+  if (!found.some((f) => !all.tasks.some((t) => t.ref === f.ref))) return 0;
+  // What it gave this month (a ref names its day or its month; two days more for a sale made as the last month ended), newest first.
+  // Not readable → nothing is given this time. More than three pages → the newest are known, the unique ref still stops a repeat.
+  const since = new Date(Date.parse(`${day.slice(0, 7)}-01T00:00:00+05:30`) - 2 * 86_400_000).toISOString(), had: { ref: string; person_id: string | null; created_at: string }[] = [];
+  for (let i = 0; i < 3; i += 1) {
+    const r = await restAsService<typeof had>(`mgr_tasks?owner_id=eq.${own}&ref=not.is.null&created_at=gte.${encodeURIComponent(since)}&select=ref,person_id,created_at&order=created_at.desc,id&limit=1000&offset=${i * 1000}`);
+    if (!r.ok || !Array.isArray(r.data)) return 0;
+    had.push(...r.data);
+    if (r.data.length < 1000) break;
+  }
+  const today = had.filter((t) => istDay(t.created_at) === day), by: Record<string, number> = {};
+  for (const t of today) if (t.person_id) by[t.person_id] = (by[t.person_id] ?? 0) + 1;
+  const load = (id: string) => all.tasks.filter((t) => t.person_id === id && t.status === "open").length;
+  // The first department of these kinds that has somebody at work today; of its people, the least loaded who has not had a day's share.
+  const pick = (to: string[], full: (id: string) => boolean) => { for (const kind of to) for (const dept of all.depts.filter((d) => d.kind === kind)) {
+    const here = deptPeople(all, dept.id).filter((p) => !p.jobs_only && !away(all, p, day));
+    const who = here.filter((p) => !full(p.id)).sort((a, b) => load(a.id) - load(b.id))[0];
+    if (who) return { id: who.id, who, dept };
+    if (here.length) return null;      // its people have had their share for today: it waits, and does not go to another team
+  } return null; };
   // Before their morning list has gone, the work goes in that one list and not a second time by itself.
   const inList = (p: MgrPerson) => all.round2 && p.morning_day !== day && morningOpen(all, hour);
-  const rows = findWork(await books(all), watch, day, Date.now(), kinds, all.stock.filter((x) => x.low_at > 0 && x.qty <= x.low_at).map((x) => ({ id: x.id, name: x.name, left: x.qty }))).slice(0, 15).flatMap((f) => {
-    const to = pick(f.to); if (!to) return [];
-    return [{ owner_id: all.settings.owner_id, person_id: to.who.id, unit_id: to.dept.unit_id, dept_id: to.dept.id, title: f.title.slice(0, 200), details: f.details.slice(0, 1000), due_at: new Date(Date.now() + f.hours * HOUR).toISOString(), ref: f.ref, sent_at: inList(to.who) ? new Date().toISOString() : null }];
-  });
+  const rows = planFound(foundInTurn(found, [...had.map((t) => t.ref), ...all.tasks.flatMap((t) => (t.ref ? [t.ref] : []))]), { all: today.length, by }, (f, full) => pick(f.to, full))
+    .map(({ work: f, to }) => ({ owner_id: own, person_id: to.who.id, unit_id: to.dept.unit_id, dept_id: to.dept.id, title: f.title.slice(0, 200), details: f.details.slice(0, 1000), due_at: new Date(Date.now() + f.hours * HOUR).toISOString(), ref: f.ref, sent_at: inList(to.who) ? new Date().toISOString() : null }));
   if (!rows.length) return 0;
   // Only the ones that were not there come back; those are sent.
   const made = list(await restAsService<MgrTask[]>("mgr_tasks?on_conflict=owner_id,ref", { method: "POST", headers: { Prefer: "return=representation,resolution=ignore-duplicates" }, body: JSON.stringify(rows) }));

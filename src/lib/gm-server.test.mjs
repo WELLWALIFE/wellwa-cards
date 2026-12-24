@@ -225,6 +225,16 @@ test("with a team, a yes gives the work to the least loaded person at work today
   assert.deepEqual((await S.gmDecideById(mkAll(owner2, TEAM), out2.id, true, mkHands(log2, ["p-ravi", "p-sunil"]))).result, { who: "Sunil", dept: "Purchase" });
 });
 
+test("the stock switch looks after an item under its own low mark: the same rate is not asked for a second time here", async () => {
+  // Aata is out and has a low mark (2); Cheeni has none. With the switch on and a team, Aata is the switch's; without a team it comes here.
+  const owner = shop(), kinds = (r) => r.fresh.map((p) => `${p.kind}:${p.data.name ?? ""}`);
+  assert.deepEqual(kinds(await S.gmCheckNow(mkAll(owner, { ...TEAM, settings: { watch: { stock: true } } }))), ["leads_down:", "item_out:Cheeni 5kg"]);
+  const owner2 = shop();
+  assert.deepEqual(kinds(await S.gmCheckNow(mkAll(owner2, { settings: { watch: { stock: true } } }))), ["leads_down:", "item_out:Cheeni 5kg", "item_fall:Aata 10kg"]);
+  const owner3 = shop();
+  assert.deepEqual(kinds(await S.gmCheckNow(mkAll(owner3, TEAM))), ["leads_down:", "item_out:Cheeni 5kg", "item_fall:Aata 10kg"]);
+});
+
 test("old unpaid bills with a team: the switch is offered, and a yes turns it on without touching the other switches", async () => {
   const owner = shop(), log = [];
   for (const ago of [40, 50]) db.ms_bills.push({ id: uuid(), owner_id: owner, kind: "sale", status: "open", customer_name: "Udhaar", customer_phone: "", total_paise: 300000, profit_paise: 0, balance_paise: 300000, created_at: iso(ago), lines: [] });
@@ -242,8 +252,9 @@ test("old unpaid bills with a team: the switch is offered, and a yes turns it on
   assert.deepEqual(log, []);
 });
 
-test("once a day by itself: numbered advice to the owner, answered by its number", async () => {
+test("once a day by itself, with its advice on WhatsApp turned on: numbered advice to the owner, answered by its number", async () => {
   const owner = shop(), log = [], all = mkAll(owner, TEAM), hands = mkHands(log);
+  await S.saveLimits(owner, { brief: true });
   setClock(2026, 12, 24, 8, 0);
   assert.equal(await S.gmRun(all, hands), 0);                                       // before the morning hour
   setClock(2026, 12, 24, 10, 30);
@@ -281,21 +292,25 @@ test("once a day by itself: numbered advice to the owner, answered by its number
   setClock(2026, 12, 24, 10, 30);
 });
 
-test("quiet hours: the daily check waits; with the WhatsApp advice off it runs and writes to nobody", async () => {
+test("quiet hours: the daily check waits; as it starts (advice on WhatsApp off) it runs, writes to nobody and adds nothing to the night report", async () => {
   const owner = shop(), log = [], all = mkAll(owner, { ...TEAM, settings: { morning_hour: 6 } }), hands = mkHands(log);
+  await S.saveLimits(owner, { brief: true });
   setClock(2026, 12, 24, 7, 0);                                                     // quiet until 8 by default
   assert.equal(await S.gmRun(all, hands), 0);
   assert.equal(mine("gm_proposals", owner).length, 0);
   setClock(2026, 12, 24, 8, 30);
   assert.equal(await S.gmRun(all, hands), 3);
   assert.equal(log.filter((x) => x.tell).length, 1);
-  // Advice on WhatsApp switched off.
+  // Nothing set by the owner: anything that sends is off (owner, 24 Dec 2026). The advice waits on the screen.
   const owner2 = shop(), log2 = [];
   setClock(2026, 12, 24, 7, 0);
-  assert.equal(await S.saveLimits(owner2, { brief: false, quiet_from: 21, quiet_to: 8, auto_team: false }), true);
+  assert.deepEqual((await S.gmState(owner2)).limits, { quiet_from: 21, quiet_to: 8, brief: false, auto_team: false });
   assert.equal(await S.gmRun(mkAll(owner2, { ...TEAM, settings: { morning_hour: 6 } }), mkHands(log2)), 3);
   assert.deepEqual(log2, []);
   assert.deepEqual(mine("gm_settings", owner2)[0].asked, []);
+  assert.deepEqual(await S.gmWaiting(owner2), []);
+  assert.deepEqual(await S.gmReportLines(owner2), []);
+  assert.equal((await S.gmState(owner2)).proposals.filter((p) => p.status === "pending").length, 3);
   setClock(2026, 12, 24, 10, 30);
 });
 
@@ -328,6 +343,8 @@ test("goals: counted from the daily record, in the night report, and told on Mon
     { id: uuid(), owner_id: owner, kind: "other", title: "दो और delivery वाले", target: 0, from_day: "2026-12-01", to_day: "2026-12-31", done_at: null, created_at: iso(19) });
   assert.equal((await S.gmState(owner)).goals[0].pace.done, 0);                     // nothing recorded yet
   await S.gmCheck(owner, {}, [], false);
+  assert.deepEqual(await S.gmReportLines(owner), []);                               // its advice on WhatsApp is off: the night report says nothing of it
+  await S.saveLimits(owner, { brief: true });
   const g = (await S.gmState(owner)).goals;
   // December so far: Aata 2 × 500 and Cheeni 6 × 250.
   assert.deepEqual([g[0].pace.done, g[0].pace.pct, g[0].pace.behind, g[0].pace.daysLeft], [2500, 25, true, 8]);

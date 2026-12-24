@@ -8,7 +8,7 @@
 
 create table if not exists public.gm_settings (
   owner_id   uuid primary key references public.profiles(id) on delete cascade,
-  limits     jsonb not null default '{}'::jsonb,     -- {"quiet_from":21,"quiet_to":8,"brief":true,"auto_team":false}
+  limits     jsonb not null default '{}'::jsonb,     -- {"quiet_from":21,"quiet_to":8,"brief":false,"auto_team":false}; brief and auto_team start off
   insight    jsonb not null default '{}'::jsonb,     -- what the last check found: products, leads, money
   asked      jsonb not null default '[]'::jsonb,     -- the numbers in the last WhatsApp question: [{"n":1,"id":"…"}]
   check_day  date,                                   -- the day the check last ran by itself

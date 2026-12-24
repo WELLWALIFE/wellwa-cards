@@ -266,11 +266,12 @@ export function goalLine(g: Goal, p: Pace): string {
 
 /* ---------------- its limits ---------------- */
 export type Limits = { /** hours (India) between which it writes nothing to the owner */ quiet_from: number; quiet_to: number; /** it writes its advice on WhatsApp (else on the screen only) */ brief: boolean; /** work for the team is given without asking first */ auto_team: boolean };
-export const LIMITS: Limits = { quiet_from: 21, quiet_to: 8, brief: true, auto_team: false };
+/** Anything that sends starts off, and the owner turns it on (owner, 24 Dec 2026: new sending goes on one switch at a time, on a yes). */
+export const LIMITS: Limits = { quiet_from: 21, quiet_to: 8, brief: false, auto_team: false };
 export function cleanLimits(v: unknown): Limits {
   const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
   const hour = (x: unknown, d: number) => { const n = Math.round(Number(x)); return x !== undefined && x !== null && x !== "" && n >= 0 && n <= 23 ? n : d; };
-  return { quiet_from: hour(o.quiet_from, LIMITS.quiet_from), quiet_to: hour(o.quiet_to, LIMITS.quiet_to), brief: o.brief !== false, auto_team: o.auto_team === true };
+  return { quiet_from: hour(o.quiet_from, LIMITS.quiet_from), quiet_to: hour(o.quiet_to, LIMITS.quiet_to), brief: o.brief === true, auto_team: o.auto_team === true };
 }
 /** In the quiet hours? (from 21 to 8 runs over midnight; the same hour twice = never quiet). */
 export const isQuiet = (l: Limits, hour: number) => (l.quiet_from === l.quiet_to ? false : l.quiet_from > l.quiet_to ? hour >= l.quiet_from || hour < l.quiet_to : hour >= l.quiet_from && hour < l.quiet_to);
@@ -281,7 +282,7 @@ export type Base = { metric: "item_units" | "leads_week"; key?: string; value: n
 export type Proposal = { ref: string; area: "products" | "stock" | "leads" | "money"; kind: string; lane: "team" | "owner"; data: Record<string, unknown>; action: Action; weight: number; base?: Base };
 export type Insight = { day: string; products: ProductCheck; leads: LeadCheck; money: MoneyCheck };
 /** What follows from the checks, the most pressing first. ref names the thing and its week or month, so nothing is proposed twice.
- *  lowKnown = items the "stock" switch has already given to somebody this month. team = there is somebody to give work to: without a
+ *  lowKnown = items the "stock" switch looks after (given to somebody this month, or under their own low mark). team = there is somebody to give work to: without a
  *  team the same work is offered for the owner's own list, and the switches that hand work out by themselves are not offered. */
 export function propose(x: Insight, watch: Watch, lowKnown: string[] = [], team = true): Proposal[] {
   const out: Proposal[] = [], day = x.day, month = day.slice(0, 7), week = addDays(day, -weekdayOf(day));
@@ -294,7 +295,8 @@ export function propose(x: Insight, watch: Watch, lowKnown: string[] = [], team 
     gone.add(i.key);
     out.push({ ref: `runout:${i.key}:${month}`, area: "stock", kind: "item_out", lane: "team", data: { name: i.name, units: i.units, left: i.left, daysLeft: i.daysLeft, ...solo }, action: { type: "task", to: ["purchase", "stores"], hours: 24 }, weight: i.rupees, base: { metric: "item_units", key: i.key, value: i.units, day } });
   }
-  for (const i of P.falling.filter((f) => !gone.has(f.key)).slice(0, 3)) {
+  // Fell because it ran out, and its rate is being asked already (lowKnown): nothing more to ask the owner until the stock is back.
+  for (const i of P.falling.filter((f) => !gone.has(f.key) && !(f.todo[0]?.k === "restock" && lowKnown.includes(f.key))).slice(0, 3)) {
     const first = i.todo[0]?.k ?? "promote", team = first === "call_buyer" || first === "restock";
     out.push({ ref: `fall:${i.key}:${month}`, area: "products", kind: "item_fall", lane: team ? "team" : "owner", data: { name: i.name, units: i.units, was: i.was, pct: i.pct, why: i.why, todo: i.todo, ...solo },
       action: { type: "task", to: first === "call_buyer" ? ["sales", "support"] : first === "restock" ? ["purchase", "stores"] : ["marketing", "sales"], hours: first === "promote" ? 48 : 24 }, weight: pos(i.wasRupees - i.rupees), base: { metric: "item_units", key: i.key, value: i.units, day } });
@@ -383,7 +385,7 @@ export function sayProposal(p: Said, hi: boolean): { title: string; why: string;
         why: hi ? `पहले 30 दिन में ${num(d.was)}, अब ${num(d.units)}। वजह: ${join(why.map((w) => sayWhy(w, true)))}।` : `${num(d.was)} in the 30 days before, ${num(d.units)} now. Why: ${join(why.map((w) => sayWhy(w, false)))}.`,
         plan: d.solo ? (hi ? `ये आपके अपने काम में जोड़ दूँ: ${todo.map((w) => sayTodo(w, true)).join(", ")}?` : `Shall I add this to your own work: ${todo.map((w) => sayTodo(w, false)).join(", ")}?`)
           : first?.k === "call_buyer" ? (hi ? `Sales वाले से कहूँ कि ${first.name ?? "ग्राहक"} से बात करे?` : `Shall I ask sales to speak to ${first.name ?? "the customer"}?`)
-          : first?.k === "restock" ? (hi ? "खरीद देखने वाले से कहूँ कि यह माल मँगवाए?" : "Shall I ask the person who buys to get it back in stock?")
+          : first?.k === "restock" ? (hi ? "खरीद देखने वाले से कहूँ कि supplier से rate और आने का समय पूछे? Order आपकी हाँ के बाद ही होगा।" : "Shall I ask the person who buys to get the supplier's rate and delivery time? The order waits for your yes.")
           : (hi ? `ये काम दे दूँ: ${todo.map((w) => sayTodo(w, true)).join(", ")}?` : `Shall I give this work: ${todo.map((w) => sayTodo(w, false)).join(", ")}?`) };
     }
     case "dead_stock": {
@@ -415,10 +417,14 @@ export function taskOf(p: Said): { title: string; details: string } {
   if (p.kind === "item_fall") {
     const first = todo[0], facts = why.map((w) => sayWhy(w, true)).join("; ");
     if (first?.k === "call_buyer") return cut(`${first.name ?? "ग्राहक"} से बात करें: ${name} इस बार नहीं लिया`, `${first.phone ? `${first.phone}\n` : ""}${facts}\nपूछकर बताएँ क्यों नहीं लिया और कब लेंगे।`);
-    if (first?.k === "restock") return cut(`${name} का माल मँगवाएँ: खत्म होने से बिक्री गिरी`, `पहले 30 दिन में ${num(d.was)} बिके, अब ${num(d.units)}।\nRate और कितने दिन में आएगा, यहीं लिख दें।`);
-    return cut(`${name} की बिक्री बढ़ाएँ (${num(d.was)} से ${num(d.units)} रह गई)`, `वजह: ${facts}\nकरना है: ${todo.map((w) => sayTodo(w, true)).join(", ")}`);
+    // The person asks the rate; the order itself, a price, an offer and ad money stay the owner's to decide (owner, 24 Dec 2026).
+    if (first?.k === "restock") return cut(`${name}: supplier से rate पूछें (माल खत्म होने से बिक्री गिरी)`, `पहले 30 दिन में ${num(d.was)} बिके, अब ${num(d.units)}।\nRate और कितने दिन में आएगा, यहीं लिख दें। Order मालिक की हाँ के बाद ही करें।`);
+    return cut(`${name} की बिक्री बढ़ाएँ (${num(d.was)} से ${num(d.units)} रह गई)`, `वजह: ${facts}\nकरना है: ${todo.map((w) => sayTodo(w, true)).join(", ")}\nदाम, ऑफ़र या छूट मालिक से पूछकर ही तय करें।`);
   }
-  if (p.kind === "leads_down" && todo.length) return cut(`Lead बढ़ाएँ: ${join(todo.slice(0, 2).map((w) => sayTodo(w, true)))}`, `${s.why}\nकरना है: ${join(todo.map((w) => sayTodo(w, true)))}`);
+  if (p.kind === "leads_down" && todo.length) {
+    const ads = todo.some((w) => ["ad_again", "ad_start", "ad_check"].includes(w.k) || (w.k === "add_src" && (w.name ?? "").split(",").includes("ad")));
+    return cut(`Lead बढ़ाएँ: ${join(todo.slice(0, 2).map((w) => sayTodo(w, true)))}`, `${s.why}\nकरना है: ${join(todo.map((w) => sayTodo(w, true)))}${ads ? "\nविज्ञापन का खर्च (budget) मालिक से पूछकर ही तय करें।" : ""}`);
+  }
   return cut(s.title, s.why);
 }
 /** The advice as one WhatsApp message to the owner (Hindi; it is translated as it goes out). n = the number to answer with. */

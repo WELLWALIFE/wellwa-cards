@@ -117,7 +117,9 @@ export async function gmCheck(ownerId: string, watch: Watch, lowKnown: string[],
   await upsertDays([{ owner_id: ownerId, day, books: books[day], state, updated_at: stamp }]);
 
   // What it proposes: only what is not there yet, five new ones a day at most, and none while ten still wait for an answer.
-  const want = propose(insight, watch, lowKnown, team);
+  // An item under its own low mark is the "stock" switch's to give (once a month, a few a day): it is not brought here as well.
+  const covered = team && watch.stock ? raw.items.filter((i) => i.low > 0 && i.left <= i.low).map((i) => `i:${i.id}`) : [];
+  const want = propose(insight, watch, [...lowKnown, ...covered], team);
   let fresh: ProposalRow[] = [];
   if (want.length) {
     const [had, waiting] = await Promise.all([rest<{ ref: string }[]>(`${mine}&created_at=gte.${ago(75 * DAY)}&select=ref&limit=3000`).catch(() => null), count(`${mine}&status=eq.pending`)]);
@@ -285,9 +287,9 @@ export async function gmRun(all: All, hands: Hands): Promise<number> {
   }
   return fresh.length;
 }
-/** For the night report: how the goals stand, and how much advice waits for an answer. */
+/** For the night report: how the goals stand, and how much advice waits for an answer. Only when the owner has its advice on WhatsApp. */
 export async function gmReportLines(ownerId: string): Promise<string[]> {
-  if (!(await settingsOf(ownerId))) return [];
+  if (!(await settingsOf(ownerId))?.limits.brief) return [];      // advice on WhatsApp is off: it stays on the screen
   const { day } = istNow();
   const [goals, waiting] = await Promise.all([goalsOf(ownerId, day), count(`gm_proposals?owner_id=eq.${ownerId}&status=eq.pending`)]);
   const live = goals.filter((g) => g.kind !== "other" && !g.pace.over && !g.pace.early).slice(0, 3);
