@@ -7,12 +7,12 @@ import "server-only";
 //   whatsapp — a message from the company's WhatsApp (NOTIFY_WA_USER) to the owner's number: a different sender, so it rings.
 //              Skipped for the company's own account (it would be a message to itself — silent again).
 // The same customer alerts at most once in 30 minutes (ref).
-import { notify } from "@/lib/notify";
+import { companySender, notify } from "@/lib/notify";
 
 export async function ownerAlert(ownerId: string, a: { name?: string; phone?: string; alert: string; inbound?: string }) {
   const digits = String(a.phone ?? "").replace(/\D/g, "");
   const who = `${a.name?.trim() || "Customer"}${digits ? ` (+${digits})` : ""}`;
-  const company = process.env.NOTIFY_WA_USER || "";
+  const company = await companySender();
   const channels: ("push" | "whatsapp")[] = company && company !== ownerId ? ["push", "whatsapp"] : ["push"];
   const text = `🔔 *Customer needs you now*\n👤 ${who}\n📌 ${a.alert.slice(0, 200)}${a.inbound ? `\n💬 "${a.inbound.slice(0, 160)}"` : ""}${digits ? `\n\n👉 Reply now: https://wa.me/${digits}` : ""}`;
   return notify(ownerId, "customer_alert", {

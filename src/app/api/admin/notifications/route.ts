@@ -2,7 +2,7 @@
 import { NextResponse } from "next/server";
 import { adminAllowed, serviceConfigured, serviceHeaders, SUPA_URL } from "@/lib/admin-guard";
 import {
-  defaultSettings, getNotificationSettings, isNotificationType, notify, NOTIFICATION_TYPES, saveNotificationSettings, vapidPublicKey,
+  companySender, saveCompanySender, defaultSettings, getNotificationSettings, isNotificationType, notify, NOTIFICATION_TYPES, saveNotificationSettings, vapidPublicKey,
   type NotificationSettings,
 } from "@/lib/notify";
 
@@ -24,9 +24,12 @@ export async function GET(request: Request) {
     tableReady ? count(`notification_log?channel=eq.whatsapp&ok=is.true&created_at=gte.${since}`) : 0,
     tableReady ? count(`notification_log?ok=is.false&created_at=gte.${since}`) : 0,
   ]);
+  const id = await companySender(true);
+  const who = id ? ((await (await rest(`profiles?id=eq.${id}&select=full_name,username`)).json().catch(() => [])) as { full_name: string | null; username: string | null }[])[0] : null;
+  const sender = id ? { name: who?.full_name ?? "", username: who?.username ?? "" } : null;
   return NextResponse.json({
     settings, types: NOTIFICATION_TYPES, tableReady, pushReady: !!vapidPublicKey(),
-    whatsappSender: process.env.NOTIFY_WA_USER ? "company" : "own",
+    whatsappSender: sender ? "company" : "own", sender,
     stats: { browsers, pushOk, waOk, failed },
   });
 }
@@ -70,6 +73,17 @@ export async function POST(request: Request) {
     if (!userId) return NextResponse.json({ error: "No Shubhora account with that email." }, { status: 404 });
     const result = await notify(userId, type, { title: `Test: ${NOTIFICATION_TYPES[type].label}`, body: "This is a test notification from Shubhora.", path: "/dashboard" });
     return NextResponse.json({ ok: true, result });
+  }
+
+  // The company's WhatsApp: the Shubhora account whose linked number sends every plan, payment and alert message.
+  if (b.action === "sender") {
+    const name = String(b.username ?? "").trim().replace(/^@/, "");
+    if (!name) return (await saveCompanySender(null)) ? NextResponse.json({ ok: true, sender: null }) : NextResponse.json({ error: "Could not save. Run migration 0127." }, { status: 500 });
+    if (!/^[A-Za-z0-9_.-]{2,40}$/.test(name)) return NextResponse.json({ error: "Write the account's username." }, { status: 400 });
+    const hit = ((await (await rest(`profiles?username=ilike.${encodeURIComponent(name.replace(/_/g, "\\_"))}&select=id,full_name,username&limit=2`)).json().catch(() => [])) as { id: string; full_name: string | null; username: string }[]);
+    if (!Array.isArray(hit) || hit.length !== 1) return NextResponse.json({ error: "No account with this username." }, { status: 404 });
+    if (!(await saveCompanySender(hit[0].id))) return NextResponse.json({ error: "Could not save. Run migration 0127." }, { status: 500 });
+    return NextResponse.json({ ok: true, sender: { name: hit[0].full_name ?? "", username: hit[0].username } });
   }
 
   if (b.action === "announce") {

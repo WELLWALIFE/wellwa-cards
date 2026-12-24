@@ -14,6 +14,8 @@ import { SubscribeButton } from "@/components/subscribe-button";
 import { CardRenewButton } from "@/components/card-renew-button";
 import { FlexPayments } from "@/components/poster/flex-payments";
 import { SingleServicesBox } from "@/components/poster/single-services-box";
+import { PlanParts } from "@/components/poster/plan-parts";
+import { planChanged, usePlanStatus } from "@/lib/plan-status-client";
 
 type Res = {
   tier: SaasTier | null; state: "none" | "active" | "grace" | "expired"; expires_at: string | null; days_left: number;
@@ -101,7 +103,9 @@ function MyPlan() {
   const params = useSearchParams();
   const welcome = params.get("welcome") === "1";
   // From the paused card's "Card renew karein" button or a reminder: open on the V-Card box.
-  const renew = params.get("renew") === "card";
+  const renew = params.get("renew") === "card", renewGrowth = params.get("renew") === "growth";
+  // What this account has, each part with its own end date (24 Dec 2026).
+  const status = usePlanStatus();
   const [r, setR] = useState<Res | null>(null);
   const [err, setErr] = useState("");
   const [packs, setPacks] = useState<{ credits: number; paise: number }[] | null>(null);
@@ -113,7 +117,8 @@ function MyPlan() {
     setR(res.data);
     api<{ packs?: { credits: number; paise: number }[] }>("/api/poster/pay/credits").then((x) => { if (x.ok && x.data.packs?.length) setPacks(x.data.packs); }).catch(() => {});
   }, []);
-  useEffect(() => { (async () => { if (!(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(renew ? "/poster/plan?renew=card" : "/poster/plan")}`); return; } load(); })(); }, [router, load, renew]);
+  useEffect(() => { (async () => { if (!(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(renew ? "/poster/plan?renew=card" : renewGrowth ? "/poster/plan?renew=growth" : "/poster/plan")}`); return; } load(); })(); }, [router, load, renew, renewGrowth]);
+  useEffect(() => { if (renewGrowth && status?.growth && r) document.getElementById("growth-plan")?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [renewGrowth, status, r]);
   useEffect(() => { if (renew && r?.card) document.getElementById("vcard")?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [renew, r?.card]);
 
   // This page is opened from many places (the paywalls, Me, Home, Connections, Social, Business, reminders): Back = the screen the owner was just on;
@@ -128,7 +133,8 @@ function MyPlan() {
   // A plan given by Shubhora runs everything even when an old paid subscription has ended (Wellwa, 6 Dec 2026: "Your plan has
   // ended" was shown over a Growth plan given till Nov 2027): no ended / grace warning then, the given plan is shown instead.
   const givenOn = !!r.given && (!on || r.state === "expired" || r.state === "grace");
-  const banner = givenOn && (r.state === "expired" || r.state === "grace") ? null
+  // The parts box below says it with the dates; this line stays for when the dates could not be read.
+  const banner = (givenOn || status?.growth) && (r.state === "expired" || r.state === "grace") ? null
     : r.state === "grace"
     ? { cls: "border-amber/50 bg-amber/10 text-amber", text: `Your plan ended on ${d(r.expires_at)}. Everything still works for a few more days. Renew so that nothing stops.` }
     : r.state === "expired"
@@ -152,6 +158,8 @@ function MyPlan() {
         </div>
       )}
       {banner && <p className={`rounded-xl border p-3 text-sm ${banner.cls}`}>{r.state === "expired" || r.state === "grace" ? <AlertTriangle className="mr-1.5 inline h-4 w-4" /> : null}{banner.text}</p>}
+
+      {!welcome && status && <PlanParts status={status} highlight={renewGrowth} onRenewed={() => { planChanged(); setTimeout(() => void load(), 1200); }} />}
 
       {on && r.state !== "expired" && (
         <div className="rounded-2xl border border-brand/40 bg-brand-soft/30 p-4">

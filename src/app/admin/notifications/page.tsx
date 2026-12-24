@@ -9,7 +9,7 @@ import { adminHeaders } from "@/lib/admin-client";
 type Settings = { enabled: boolean; push: boolean; whatsapp: boolean; types: Record<string, { push: boolean; whatsapp: boolean }> };
 type Info = {
   settings: Settings; types: Record<string, { label: string; hint: string }>; tableReady: boolean; pushReady: boolean;
-  whatsappSender: "company" | "own"; stats: { browsers: number; pushOk: number; waOk: number; failed: number };
+  whatsappSender: "company" | "own"; sender?: { name: string; username: string } | null; stats: { browsers: number; pushOk: number; waOk: number; failed: number };
 };
 
 
@@ -27,6 +27,7 @@ export default function NotificationsAdmin() {
   const [err, setErr] = useState("");
   const [saved, setSaved] = useState("");
   const [test, setTest] = useState({ email: "", type: "announcement", busy: false, msg: "" });
+  const [from, setFrom] = useState({ username: "", busy: false, msg: "" });
   const [ann, setAnn] = useState({ title: "", body: "", busy: false, msg: "" });
 
   const load = useCallback(async () => {
@@ -98,8 +99,19 @@ export default function NotificationsAdmin() {
           <div className="flex-1">
             <p className="font-semibold">WhatsApp notifications</p>
             <p className="text-xs text-muted">{info.whatsappSender === "company"
-              ? "Sent from the company WhatsApp number."
-              : "Sent to the user's own WhatsApp (their 'message yourself' chat) when they have linked WhatsApp. To send from the company number, link it and ask the developer to set it as the sender."}</p>
+              ? `Sent from the company WhatsApp: the number linked in ${info.sender?.name || "the chosen account"}${info.sender?.username ? ` (@${info.sender.username})` : ""}.`
+              : "No company number chosen: a message reaches only owners who linked their own WhatsApp, in their 'message yourself' chat, without a sound."}</p>
+            <form className="mt-2 flex flex-wrap items-center gap-2" onSubmit={async (e) => {
+              e.preventDefault(); setFrom((f) => ({ ...f, busy: true, msg: "" }));
+              const { ok, j } = await post({ action: "sender", username: from.username });
+              setFrom({ username: "", busy: false, msg: ok ? (j.sender ? "Saved. Send yourself a test below." : "Removed.") : j.error || "Could not save." });
+              if (ok) void load();
+            }}>
+              <input value={from.username} onChange={(e) => setFrom({ ...from, username: e.target.value })} placeholder="Username of the company's account" aria-label="Username of the company's account" className="w-64 max-w-full rounded-lg border border-border bg-surface px-3 py-1.5 text-sm" />
+              <button disabled={from.busy || (!from.username.trim() && !info.sender)} className="rounded-lg border border-border px-3 py-1.5 text-sm font-semibold disabled:opacity-50">{from.username.trim() || !info.sender ? "Use its number" : "Remove"}</button>
+              {from.msg && <span className="text-xs text-muted">{from.msg}</span>}
+            </form>
+            <p className="mt-1 text-xs text-faint">Link the number once on that account&apos;s WhatsApp page first.</p>
           </div>
           <Switch label="WhatsApp notifications" on={s.whatsapp} disabled={!s.enabled} onChange={(v) => save({ ...s, whatsapp: v })} />
         </div>

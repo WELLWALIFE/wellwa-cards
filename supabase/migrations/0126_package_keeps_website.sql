@@ -1,7 +1,7 @@
 -- A paid website package keeps the website on for its whole year (owner, 24 Dec 2026: Rajwal's website opened as the card).
 -- The public page asked only effective_plan(), the Growth plan. Website Premium gives one month of that free, so one month after the
 -- purchase the website turned into the digital card, though package_until (0087) was a year ahead; a Website Standard, which gets no
--- free month, never showed its website at all. The package now counts here too. effective_plan() and my_plan() are NOT changed: the
+-- free month, never showed its website at all. The package now counts here too, and so does a paid month of the Growth plan. effective_plan() and my_plan() are NOT changed: the
 -- Growth features (daily posters, WhatsApp AI, CRM) still end with the Growth plan.
 -- Only functions; no row is changed. Safe to run twice.
 
@@ -15,7 +15,12 @@ language sql stable security definer set search_path = public as $$
       select 1 from public.profiles p
        where p.id = c.owner_id
          and p.package in ('site_standard', 'site_premium', 'custom')
-         and p.package_until > now()))
+         and p.package_until > now())
+      -- A website made on a paid month of the Growth plan: 12 months from the last payment (owner, 24 Dec 2026: "एक बार बन गई तो 12 महीने").
+      and not exists (
+      select 1 from public.subscriptions s
+       where s.owner_id = c.owner_id and s.status = 'active' and s.plan in ('pro', 'team')
+         and s.created_at > now() - interval '12 months'))
   from public.cards c
   where lower(c.username) = lower(trim(p_username))
   limit 1;

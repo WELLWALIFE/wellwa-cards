@@ -6,6 +6,9 @@ import {
   CalendarClock, Sparkles,
 } from "lucide-react";
 import { useFeature } from "@/lib/plan";
+import { useT } from "@/lib/poster-i18n";
+import { usePlanStatus } from "@/lib/plan-status-client";
+import { day, GROWTH_PATH, GROWTH_PRICE } from "@/lib/plan-status";
 import { WaCloudPanel } from "@/components/wa-cloud-panel";
 import { api } from "@/lib/poster-client";
 
@@ -100,6 +103,16 @@ function WhatsappPageInner({ free = false }: { free?: boolean }) {
 /* ================= Mode 1: own mobile via QR ================= */
 /** The free plan's box instead of the bot settings: the number is linked, the AI auto-reply comes with Growth. */
 function GrowthForAi() {
+  const { lang } = useT(); const hi = lang !== "en";
+  const g = usePlanStatus()?.growth;
+  // The plan ran out (Rajwal, 24 Dec 2026: "chat bot kaam nahi kar raha" — nothing here said why).
+  if (g?.state === "ended") return (
+    <section className="rounded-2xl border-2 border-danger/50 bg-danger/5 p-5">
+      <h2 className="font-semibold text-danger">{hi ? "AI के जवाब बंद हैं: आपका Growth plan ख़त्म हो गया है" : "AI replies are off: your Growth plan has ended"}</h2>
+      <p className="mt-1 text-sm text-ink">{hi ? `Plan ${day(g.until)} को ख़त्म हुआ। आपका नंबर जुड़ा रहेगा और messages CRM में आते रहेंगे, लेकिन AI ग्राहकों को जवाब नहीं देगा। आपकी settings सुरक्षित हैं।` : `The plan ended on ${day(g.until, false)}. Your number stays linked and messages still come into your CRM, but the AI does not answer customers. Your settings are safe.`}</p>
+      <a href={GROWTH_PATH} className="mt-4 inline-flex items-center gap-1.5 rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white">{hi ? `Growth plan renew करें · ${GROWTH_PRICE} / महीना` : `Renew Growth plan · ${GROWTH_PRICE} / month`}</a>
+    </section>
+  );
   return (
     <section className="rounded-2xl border border-brand/30 bg-brand-soft/40 p-5">
       <h2 className="font-semibold">🤖 AI auto-reply — with the Standard plan</h2>

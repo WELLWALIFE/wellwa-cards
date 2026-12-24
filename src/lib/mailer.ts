@@ -88,6 +88,16 @@ export function cardRenewalMail(p: { mark: CardMark; until: string; pauseOn: str
   };
 }
 
+/** A plan or website reminder (lib/plan-status.ts): Hindi first, the same in English under it. */
+export function planMail(p: { hi: { title: string; body: string; path: string; button: string }; en: { title: string; body: string } }) {
+  const url = `${SITE_URL}${p.hi.path}`;
+  return {
+    subject: `${p.hi.title} | ${p.en.title}`,
+    html: layout(p.hi.title, `<p>${esc(p.hi.body)}</p><p style="font-size:13px;color:#667"><b>${esc(p.en.title)}.</b> ${esc(p.en.body)}</p>`, { label: p.hi.button, url }),
+    text: `${p.hi.body}\n\n${p.en.title}. ${p.en.body}\n\n${p.hi.button}: ${url}\n\nHelp: ${SUPPORT_PHONE} · ${SUPPORT_EMAIL}`,
+  };
+}
+
 /** Welcome to a new partner ID (no income claims — compliance). */
 export function partnerWelcomeMail(p: { name: string; code: string }) {
   const hi = p.name ? `Hi ${esc(p.name.split(" ")[0])},` : "Hi,";

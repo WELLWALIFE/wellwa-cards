@@ -3,6 +3,7 @@ import { PosterNav } from "@/components/poster/nav";
 import { NativeBridge } from "@/components/poster/native-bridge";
 import { TopMenu } from "@/components/poster/top-menu";
 import { BackBar } from "@/components/poster/back-bar";
+import { PlanStrip } from "@/components/poster/plan-strip";
 import { NavTracker } from "@/components/poster/nav-tracker";
 import { UpdateWatcher } from "@/components/update-watcher";
 import { SetupResume } from "@/components/setup-resume";
@@ -43,7 +44,7 @@ export default function PosterLayout({ children }: { children: React.ReactNode }
           <OwnerOnly><div data-chrome data-topmenu className="contents"><TopMenu /></div></OwnerOnly>
           {/* A staff login (24 Dec 2026) has its own bar and menu instead of the owner's. */}
           <div data-chrome className="contents"><StaffChrome /></div>
-          <main className="app-main flex-1 pb-24 px-4 pt-4" style={{ paddingTop: "calc(max(0.6rem, env(safe-area-inset-top)) + 2.9rem + var(--help-banner, 0px))" }}><div className="app-page"><div data-chrome className="contents"><BackBar /></div>{children}</div><OwnerOnly><div data-chrome className="contents"><SetupResume variant="float" /></div></OwnerOnly></main>
+          <main className="app-main flex-1 pb-24 px-4 pt-4" style={{ paddingTop: "calc(max(0.6rem, env(safe-area-inset-top)) + 2.9rem + var(--help-banner, 0px))" }}><div className="app-page"><div data-chrome className="contents"><BackBar /></div><OwnerOnly><div data-chrome className="contents"><PlanStrip /></div></OwnerOnly>{children}</div><OwnerOnly><div data-chrome className="contents"><SetupResume variant="float" /></div></OwnerOnly></main>
           <OwnerOnly><div data-chrome className="contents"><PosterNav /></div></OwnerOnly>
           {/* One Help button on every screen, and the live-help session behind it. */}
           <OwnerOnly><div data-chrome className="contents"><HelpDock /></div></OwnerOnly>

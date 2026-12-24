@@ -16,6 +16,17 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
+## 24 Dec 2026: plan reminders and "your plan has ended" in the app (NOT DEPLOYED; migrations 0126 + 0127 NOT RUN: one yes for all)
+- Owner's rule: a website, once made, is on for 12 months. The Growth plan is by the month. Two things, each with its own end date.
+- Why nobody was told: the job read trials only; notification_log was never writable (no right on its id counter: 0 rows since 0048); no company WhatsApp chosen; a past plan date was sent to the bridge, which refused it; only 2 phones had notifications on.
+- lib/plan-status.ts (pure, 12 tests) holds the dates, the reminder days and every word, Hindi and English. Growth and single services: 7, 3, 1 day before, on the day, 3 and 7 days after. Website: 30, 7, 1 day before, then the same. Autopay on: silent until 3 days after a missed renewal. "(ignore)" accounts are skipped.
+- The job is still /api/cron/trial-reminders (10:00 IST, already in the crontab): app push + WhatsApp + email, each once per mark. `?dry=1` lists and sends nothing. It refuses to send while notification_log cannot be written (before 0127).
+- App: plan-strip.tsx (big on Home, one line elsewhere, hidden where the owner pays or edits), plan-parts.tsx on My plan, the WhatsApp page and the old dashboard banner say the end date; SEO and the website editor open on a running website year; PushHome asks for notifications on Home.
+- Website renewal: /poster/site/plans?renew=1 in the last 30 days or after the end; the new year is added to the old end; Premium renews as Premium only; the payment message gives the new date.
+- Super Admin → Notifications: type the username of the account whose linked WhatsApp sends the company's messages (notification_settings.wa_sender, 0127). Until one is chosen, WhatsApp reaches only owners who linked their own number.
+- 0126 now also counts a paid month of Growth: the website is on for 12 months from the last payment.
+- Tested on a private copy (fake database, WhatsApp and mail server): 25 flow checks, 7 renewal/sender checks, 12 database checks, all 549 lib tests. NOT tested: a real push on a phone, a real Razorpay renewal, the Super Admin sender box on screen.
+
 ## 24 Dec 2026: a paid website package keeps the website on (migration 0126, NOT RUN: waits for the owner's yes; no deploy needed)
 Owner: "rajwal ki website nahi khul rahi, card open hota hai". Cause: card_owner_state() looked only at the Growth plan (profiles.plan_expires_at). Website Premium gives one free month of it, so the
 website turned into the card one month after the purchase though package_until is a year ahead (Rajwal: 24 Dec 08:11 UTC). Off for the same reason: mamta-s-wedding-zone, demo1,

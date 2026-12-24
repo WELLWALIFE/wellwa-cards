@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { usePlan } from "@/lib/plan";
+import { PushHome } from "@/components/push-toggle";
 import { LoaderCircle, ChevronDown, Sparkles, WifiOff, RotateCw } from "lucide-react";
 import { BusinessStrip } from "@/components/poster/business-strip";
 import { ShareLinks } from "@/components/poster/share-links";
@@ -245,6 +246,7 @@ export default function TodayPage() {
       <HomeHeader name={profile?.name ?? ""} hi={hi} />
       {/* Four big doors with the day's real numbers (home redesign, 1 Dec 2026). The poster door scrolls to the poster below / beside. */}
       <HomeActions hi={hi} posterUrl={day === "today" ? today?.poster?.url : undefined} onPoster={() => document.getElementById("home-poster")?.scrollIntoView({ behavior: "smooth", block: "start" })} />
+      <PushHome hi={hi} />
       {/* Every main door, with the count of all tools — high up, so a new user sees how much is here (owner, 23 Dec 2026). */}
       <ShopToday hi={hi} />
       <DatesSoon hi={hi} />

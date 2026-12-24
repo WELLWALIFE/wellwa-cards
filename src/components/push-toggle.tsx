@@ -98,6 +98,29 @@ export function PushInvite() {
   );
 }
 
+const HOME_KEY = "shubhora-push-home-later";
+/** The app's Home (24 Dec 2026): only two phones had notifications on, because the app itself never asked. "Later" waits 7 days. */
+export function PushHome({ hi }: { hi: boolean }) {
+  const { state, busy, error, enable } = usePush();
+  const [hidden, setHidden] = useState(true);
+  useEffect(() => { try { setHidden(Number(localStorage.getItem(HOME_KEY) || 0) > Date.now()); } catch { setHidden(false); } }, []);
+  if (hidden || (state !== "off" && state !== "ios-install" && !(state === "blocked" && error))) return null;
+  const later = () => { setHidden(true); try { localStorage.setItem(HOME_KEY, String(Date.now() + 7 * 86_400_000)); } catch { /* private mode */ } };
+  const T = (en: string, h: string) => (hi ? h : en);
+  return (
+    <div data-push-home className="flex items-start gap-3 rounded-2xl border border-brand/40 bg-brand-soft/50 p-3">
+      <Bell className="mt-0.5 h-5 w-5 shrink-0 text-brand-ink" />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-bold">{T("Turn on notifications on this phone", "इस फ़ोन पर notification चालू करें")}</p>
+        <p className="text-[12px] text-muted">{state === "ios-install" ? T("On iPhone: Share → Add to Home Screen, then open Shubhora from there.", "iPhone पर: Share → Add to Home Screen करें, फिर Shubhora वहीं से खोलें।") : T("New customers, bookings and your plan's end date reach you at once.", "नया ग्राहक, booking और plan ख़त्म होने की खबर तुरंत मिलेगी।")}</p>
+        {error && <p role="alert" className="mt-1 text-xs text-danger">{state === "blocked" ? T("Notifications are blocked. Allow them in the phone's settings for this app.", "Notification बंद किए हुए हैं। फ़ोन की settings में इस app के लिए चालू करें।") : error}</p>}
+        {state === "off" && <button type="button" onClick={enable} disabled={busy} className="mt-2 inline-flex items-center gap-1.5 rounded-lg grad-brand px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-60">{busy && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}{T("Turn on", "चालू करें")}</button>}
+      </div>
+      <button type="button" onClick={later} className="shrink-0 rounded p-1 text-muted" aria-label={T("Later", "बाद में")}><X className="h-4 w-4" /></button>
+    </div>
+  );
+}
+
 /** Settings row: this browser's notification switch. */
 export function PushSetting() {
   const { state, busy, error, enable, disable } = usePush();

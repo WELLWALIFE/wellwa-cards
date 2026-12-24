@@ -12,12 +12,31 @@ import { Clock, AlertCircle, Sparkles } from "lucide-react";
 import { usePlan } from "@/lib/plan";
 import { useAssociate } from "@/lib/associate";
 import { UnlockDialog } from "@/lib/ai-access";
+import { useT } from "@/lib/poster-i18n";
+import { usePlanStatus } from "@/lib/plan-status-client";
+import { reminderText, websiteOn } from "@/lib/plan-status";
 
 export function TrialBanner() {
   const { loading, isTrial, expired, daysLeft, refresh } = usePlan();
   const associate = useAssociate();
   const [paying, setPaying] = useState(false);
+  const { lang } = useT(); const hi = lang !== "en";
+  const status = usePlanStatus();
   if (loading) return null;
+  // A paid website runs its 12 months without the Growth plan (24 Dec 2026): an owner who never had the plan is told nothing here,
+  // and one whose plan ended reads the date and what really stopped.
+  const siteRuns = !!status && websiteOn(status);
+  if (expired && siteRuns && !status.growth) return null;
+  if (expired && status?.growth?.state === "ended") {
+    const t = reminderText({ kind: "growth", mark: "ended", ref: "" }, status, hi, "");
+    return (
+      <div className="mb-5 rounded-xl border border-danger/40 bg-danger/5 p-4">
+        <p className="flex items-center gap-2 text-sm font-medium text-danger"><AlertCircle className="h-4 w-4 shrink-0" /> {t.title}</p>
+        <p className="mt-1 text-sm text-ink">{t.body}</p>
+        <Link href={t.path} className="mt-3 inline-flex items-center gap-1.5 rounded-lg grad-brand px-3.5 py-2 text-sm font-medium text-white"><Sparkles className="h-4 w-4" /> {t.button}</Link>
+      </div>
+    );
+  }
 
   // Partners pay here too, in the app, with Razorpay (owner's call, 14 Oct 2026) — the same pay popup as everyone else,
   // so they never leave the app. Every debit is reported to the partner panel, so it still counts for their team.
@@ -42,7 +61,7 @@ export function TrialBanner() {
           Your plan has ended — you are on the free plan now.
         </p>
         <p className="text-sm text-muted mt-1">
-          Your card stays online. The website, daily posters, WhatsApp AI, auto-posting
+          Your card stays online. Daily posters, WhatsApp AI, auto-posting
           and AI chat are paused until you renew.
         </p>
         <Link href="/settings?upgrade=1"

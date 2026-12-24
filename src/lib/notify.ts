@@ -3,8 +3,8 @@ import "server-only";
 // Every send passes through notify(), which respects the Super Admin switches:
 //   master switch (all) → channel switch (push / WhatsApp) → per-type switch.
 //
-// WhatsApp goes out from the company's own connected WhatsApp when NOTIFY_WA_USER is set
-// (the Shubhora account whose WhatsApp is linked on the WhatsApp page); otherwise it lands
+// WhatsApp goes out from the company's own connected WhatsApp when Super Admin → Notifications names one (notification_settings.wa_sender,
+// migration 0127; or NOTIFY_WA_USER on the server) — the Shubhora account whose WhatsApp is linked on the WhatsApp page; otherwise it lands
 // in the user's own "message yourself" chat through their own linked WhatsApp, if any.
 import webpush from "web-push";
 import { SUPA_URL, serviceConfigured, serviceHeaders } from "@/lib/admin-guard";
@@ -21,7 +21,7 @@ export const NOTIFICATION_TYPES = {
   phone_call:    { label: "Call answered by AI",   hint: "After a call the AI receptionist took: who called, what they wanted, what to do next.", push: true, whatsapp: true },
   weekly_report: { label: "Weekly report",         hint: "Monday 9:30 am: how the website did in 7 days — views, WhatsApp taps, enquiries, orders.", push: true, whatsapp: true },
   poster_ready:  { label: "Today's poster ready",  hint: "The daily poster has been made.",                     push: true,  whatsapp: false },
-  plan_expiry:   { label: "Plan ending soon",      hint: "3 days and 1 day before the paid plan ends.",     push: true,  whatsapp: true },
+  plan_expiry:   { label: "Plan ending / ended",    hint: "Growth plan and single services: 7, 3 and 1 day before, on the day, 3 and 7 days after. Website: 30, 7 and 1 day before its year ends, then the same. Also by email.",     push: true,  whatsapp: true },
   card_renewal:  { label: "V-Card renewal",        hint: "30, 7 and 1 day before the V-Card year ends, on the end day, 2 days before the pause, and at the pause.", push: true, whatsapp: true },
   payment:       { label: "Payment received",      hint: "A payment is confirmed and the plan is active.",      push: true,  whatsapp: true },
   website_live:  { label: "Website is live",       hint: "The owner's own domain is connected and secured.",     push: true,  whatsapp: true },
@@ -132,9 +132,29 @@ async function userPhone(userId: string): Promise<string | null> {
   return null;
 }
 
+/** The date the app itself gives the bridge for this number (api/wa/[...path]): a running plan's end, else "for ever" — the linked number
+ *  works without a plan. Until 24 Dec 2026 a past plan_expires_at went out here, and the bridge refused it: exactly the owners whose plan
+ *  had just ended could get no message on their own number. */
 async function planExpiry(userId: string): Promise<string> {
-  const p = await rest(`profiles?id=eq.${userId}&select=plan_expires_at`).then((r) => r.json()).catch(() => []);
-  return p?.[0]?.plan_expires_at || "2999-12-31T23:59:59.000Z";
+  const p = (await rest(`profiles?id=eq.${userId}&select=plan,plan_expires_at,saas_tier,saas_expires_at`).then((r) => r.json()).catch(() => []))?.[0] as { plan?: string; plan_expires_at?: string | null; saas_tier?: string | null; saas_expires_at?: string | null } | undefined;
+  const FAR = "2999-12-31T23:59:59.000Z", on = (d?: string | null) => !!d && Date.parse(d) > Date.now();
+  if (p && (p.plan === "pro" || p.plan === "team") && (!p.plan_expires_at || on(p.plan_expires_at))) return p.plan_expires_at || FAR;
+  return p?.saas_tier && p.saas_tier !== "none" && on(p.saas_expires_at) ? p.saas_expires_at! : FAR;
+}
+
+/** The account whose linked WhatsApp sends the company's messages, or "" (each owner's own number then). A database without 0127 → the env. */
+let senderCache: { at: number; id: string } | null = null;
+export async function companySender(fresh = false): Promise<string> {
+  if (!fresh && senderCache && Date.now() - senderCache.at < 60_000) return senderCache.id;
+  let id = process.env.NOTIFY_WA_USER || "";
+  try { const r = await rest("notification_settings?id=eq.1&select=wa_sender"); if (r.ok) id = (await r.json())?.[0]?.wa_sender || id; } catch { /* the env */ }
+  senderCache = { at: Date.now(), id };
+  return id;
+}
+export async function saveCompanySender(userId: string | null): Promise<boolean> {
+  const r = await rest("notification_settings?id=eq.1", { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ wa_sender: userId }) });
+  senderCache = null;
+  return r.ok;
 }
 
 /** A test account — "(ignore)" in its profile or card name, the owner's mark for every test ("TEST Claude (ignore)") — never gets a
@@ -153,7 +173,7 @@ async function sendWhatsApp(userId: string, text: string): Promise<{ ok: boolean
   if (await isTestAccount(userId)) { console.log("[notify] whatsapp skipped: test account", userId); return { ok: false, error: "test account — no WhatsApp" }; }
   const to = await userPhone(userId);
   if (!to) return { ok: false, error: "no WhatsApp number" };
-  const sender = process.env.NOTIFY_WA_USER || userId;          // company WhatsApp, else the user's own
+  const sender = (await companySender()) || userId;          // company WhatsApp, else the user's own
   try {
     const r = await fetch(`${BRIDGE}/send`, {
       method: "POST", signal: AbortSignal.timeout(15_000),
@@ -181,8 +201,21 @@ async function alreadySent(userId: string, type: string, channel: string, ref?: 
 }
 
 async function log(userId: string, type: string, channel: string, ref: string | undefined, res: { ok: boolean; error?: string }) {
-  await rest("notification_log", { method: "POST", headers: { Prefer: "return=minimal" },
-    body: JSON.stringify({ user_id: userId, type, channel, ref: ref ?? null, ok: res.ok, error: res.error ?? null }) }).catch(() => undefined);
+  const r = await rest("notification_log", { method: "POST", headers: { Prefer: "return=minimal" },
+    body: JSON.stringify({ user_id: userId, type, channel, ref: ref ?? null, ok: res.ok, error: res.error ?? null }) }).catch(() => null);
+  // Said aloud: this failed on every message from the first day (no right on the id counter, migration 0127) and nobody knew.
+  if (!r?.ok) console.error("[notify] not written to notification_log", type, channel, r?.status ?? "no answer");
+}
+
+/** Can a sent message be written down? Writes one empty line and takes it away again. */
+export async function logReady(): Promise<boolean> {
+  try {
+    const r = await rest("notification_log?select=id", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ user_id: null, type: "check", channel: "push", ref: null, ok: false, error: "write check" }) });
+    if (!r.ok) return false;
+    const id = ((await r.json()) as { id: number }[])[0]?.id;
+    if (id) await rest(`notification_log?id=eq.${id}`, { method: "DELETE" });
+    return !!id;
+  } catch { return false; }
 }
 
 /** Send one notification to one user on the channels the admin has switched on. Never throws. */

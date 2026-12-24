@@ -3,6 +3,7 @@
 //   POST { op: "advance", amount_paise, note? }  → a request of my own: money kept on the account (then pay it at /api/pay/<code>)
 //   POST { op: "use", months }                   → Standard for N months paid from the advance balance
 //   POST { op: "service", service, months? }     → one single service at its list price (then pay it at /api/pay/<code>)
+import { DAY_MS, SITE_RENEW_DAYS } from "@/lib/plan-status";
 import { NextResponse } from "next/server";
 import { userFromRequest } from "@/lib/poster-server";
 import { rateLimited } from "@/lib/api-security";
@@ -46,7 +47,10 @@ export async function POST(request: Request) {
   if (b.op === "package") {
     if (!isSitePkg(b.pkg)) return NextResponse.json({ error: "Choose Website Standard or Website Premium." }, { status: 400 });
     const st = await orderState(me.id);
-    if (st.pkg === "site_premium" || st.pkg === "custom" || st.pkg === b.pkg) return NextResponse.json({ already: true, stage: st.stage });
+    // In the last 30 days of its year the same package can be bought again: the new year starts where the old one ends (applyPackage).
+    // A running Premium is renewed as Premium only: a Standard payment would carry the Premium on for a year at the lower price.
+    const renew = !!st.until && Date.parse(st.until) - Date.now() < SITE_RENEW_DAYS * DAY_MS;
+    if (st.pkg === "site_premium" || st.pkg === "custom" ? !(renew && b.pkg === "site_premium") : st.pkg === b.pkg && !renew) return NextResponse.json({ already: true, stage: st.stage });
     // One order at a time: the same one is used again (its time stays — the 24 hours run from the first tap); another choice replaces it.
     const custom = b.pkg === "site_premium" && b.custom === true;
     // A free preview's plan follows this choice (its reminders and /preview/<token>/pay then ask for it). Silent before migration 0117.

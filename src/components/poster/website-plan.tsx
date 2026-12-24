@@ -2,6 +2,7 @@
 // The website's plans, asked BEFORE anything is made (owner, 13 Nov 2026 — lib/site-order.ts): "Make my website" → these two plans, one
 // payment for the year → Razorpay → the thank-you page (/poster/site/order), where the website is made by itself and goes live within
 // 24–48 hours. Nothing is built before the payment, and no free card is offered.
+import { day } from "@/lib/plan-status";
 import { useRef, useState } from "react";
 import { Check, CheckCircle2, Clock, Globe, MessageCircle, ShieldCheck, X } from "lucide-react";
 import type { PaidInfo } from "@/components/subscribe-button";
@@ -51,7 +52,9 @@ function planList(hi: boolean) {
 
 /** "Your V-Card is ready" → the website's plans (full lists, one to pick) → Razorpay. `overlay`: drawn over the build screen (the card's
  *  preview stays behind it; "View card" closes it); else a page of its own (/poster/site/plans). "Not now" keeps the free card. */
-export function WebsitePlans({ hi, name, overlay = false, cardHref, onView, onClose, onPaid }: {
+export function WebsitePlans({ hi, name, overlay = false, cardHref, onView, onClose, onPaid, renew }: {
+  /** One more year for a website that is already there (24 Dec 2026): nothing is made again, and a running Premium is renewed as Premium. */
+  renew?: { until: string | null; premiumOnly: boolean };
   hi: boolean; name?: string; overlay?: boolean; cardHref?: string; onView?: () => void; onClose: () => void; onPaid: (p: PaidInfo | null) => void;
 }) {
   const T = (en: string, h: string) => (hi ? h : en);
@@ -59,7 +62,7 @@ export function WebsitePlans({ hi, name, overlay = false, cardHref, onView, onCl
   // A real payment calls onPaid and then onDone: only the first counts (a review, 2 Nov 2026 — the receipt lost its details).
   const gotPaid = useRef(false);
   const [note, setNote] = useState("");
-  const plans = planList(hi);
+  const plans = planList(hi).filter((p) => !renew?.premiumOnly || p.key === "premium");
   /** The plan's payment request, made when its button is tapped; an account that already has the plan goes on to its order. */
   const codeFor = (pkg: SitePkg) => async (): Promise<string | null> => {
     setNote("");
@@ -72,12 +75,12 @@ export function WebsitePlans({ hi, name, overlay = false, cardHref, onView, onCl
     <div className="mx-auto w-full max-w-3xl space-y-5 px-4 pb-10 pt-5" id="website-plan">
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-extrabold tracking-tight">{T("Choose your website plan", "अपनी website का plan चुनें")}</h1>
-          <p className="mt-1 text-sm text-muted">{name ? T(`For ${name}'s website. Pay once for the year; our team makes it and delivers it within 24 to 48 hours.`, `${name} की website के लिए। साल का एक बार payment; हमारी team बनाकर 24 से 48 घंटे में देती है।`) : T("Pay once for the year; our team makes your website and delivers it within 24 to 48 hours.", "साल का एक बार payment; हमारी team आपकी website बनाकर 24 से 48 घंटे में देती है।")}</p>
+          <h1 className="text-2xl font-extrabold tracking-tight">{renew ? T("Renew your website", "अपनी website renew करें") : T("Choose your website plan", "अपनी website का plan चुनें")}</h1>
+          <p className="mt-1 text-sm text-muted">{renew ? (renew.until ? T(`Your website is on till ${day(Date.parse(renew.until), false)}. This payment adds 12 months after that date. Nothing changes on the website.`, `आपकी website ${day(Date.parse(renew.until))} तक चालू है। यह payment उसके बाद 12 महीने और जोड़ेगा। Website में कुछ नहीं बदलेगा।`) : T("Your website's 12 months are over. After the payment the same website is on again for 12 months.", "आपकी website के 12 महीने पूरे हो गए हैं। Payment के बाद यही website फिर 12 महीने चालू रहेगी।")) : name ? T(`For ${name}'s website. Pay once for the year; our team makes it and delivers it within 24 to 48 hours.`, `${name} की website के लिए। साल का एक बार payment; हमारी team बनाकर 24 से 48 घंटे में देती है।`) : T("Pay once for the year; our team makes your website and delivers it within 24 to 48 hours.", "साल का एक बार payment; हमारी team आपकी website बनाकर 24 से 48 घंटे में देती है।")}</p>
         </div>
         {overlay && <button type="button" onClick={onClose} aria-label={T("Close", "बंद करें")} className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted"><X className="h-5 w-5" /></button>}
       </div>
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className={`grid gap-3 ${plans.length > 1 ? "md:grid-cols-2" : ""}`}>
         {plans.map((p) => {
           const dark = p.key === "premium";
           return (
@@ -87,11 +90,11 @@ export function WebsitePlans({ hi, name, overlay = false, cardHref, onView, onCl
               <span className="mt-2 text-3xl font-extrabold tracking-tight">{p.price}</span>
               <span className={`text-xs ${dark ? "text-white/70" : "text-muted"}`}>{p.per}</span>
               <span className={`mt-2 text-sm font-medium ${dark ? "text-white/90" : ""}`}>{p.lead}</span>
-              <span className="mb-5 mt-3 block space-y-2">{p.items.map((t) => <span key={t} className="flex items-start gap-2 text-sm"><Check className={`mt-0.5 h-4 w-4 shrink-0 ${dark ? "text-[#ffd54a]" : "text-good"}`} />{t}</span>)}</span>
+              <span className="mb-5 mt-3 block space-y-2">{p.items.filter((t) => !renew || !/24 (?:to|से) 48|it is live|Live होते/.test(t)).map((t) => <span key={t} className="flex items-start gap-2 text-sm"><Check className={`mt-0.5 h-4 w-4 shrink-0 ${dark ? "text-[#ffd54a]" : "text-good"}`} />{t}</span>)}</span>
               {/* Each plan has its own button: the choice and the payment are one tap (Razorpay opens). */}
               <div className="mt-auto">
                 <PayRequestButton code="" getCode={codeFor(p.pkg)} amountPaise={SITE_PKG[p.pkg].amount} hi={hi}
-                  label={T(`Pay ${p.price} — ${p.title}`, `${p.price} दें — ${p.title}`)}
+                  label={renew ? T(`Renew for ${p.price}`, `${p.price} में renew करें`) : T(`Pay ${p.price} — ${p.title}`, `${p.price} दें — ${p.title}`)}
                   onPaid={() => { if (gotPaid.current) return; gotPaid.current = true; onPaid({ paymentId: "", label: p.title, amount: SITE_PKG[p.pkg].amount, at: new Date().toISOString() }); }}
                   buttonClass={`inline-flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-3.5 text-base font-bold disabled:opacity-60 ${dark ? "bg-[#ffd54a] text-[#12144a]" : "grad-brand text-white"}`} />
               </div>

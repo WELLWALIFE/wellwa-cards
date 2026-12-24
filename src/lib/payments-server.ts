@@ -13,7 +13,8 @@ import { franchiseEarning } from "@/lib/franchise-server";
 import { reportPaidToPartner } from "@/lib/partner-link";
 import { notify } from "@/lib/notify";
 import { SITE_PKG, isCustomNote, pkgOfNote } from "@/lib/site-order";
-import { applyPackage } from "@/lib/site-order-server";
+import { applyPackage, orderState } from "@/lib/site-order-server";
+import { day } from "@/lib/plan-status";
 import { makePreviewLive } from "@/lib/site-preview-server";
 import { newPayCode, PAY_MAX_PAISE, PAY_MIN_PAISE, requestTitle, rupeesOf, type PaymentRequest, type PayKind, type PayTier } from "@/lib/payments";
 import { SINGLE_SERVICES, isServiceKey, type ServiceKey } from "@/lib/single-services";
@@ -131,11 +132,14 @@ export async function settleRequest(req: PaymentRequest, p: { paymentId: string;
     const led = await restAsService("advance_ledger", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ owner_id: req.owner_id, delta_paise: p.amount, reason: what, ref: p.paymentId }) });
     if (!led.ok && led.status !== 409) return { ok: false, error: `Paid, but the advance could not be recorded (${led.status}). Shubhora will set it by hand.` };
   }
+  // A website that is already there was renewed (24 Dec 2026): it is not "delivered in 24 to 48 hours" again.
+  const now = pkg && !previewLive ? await orderState(req.owner_id).catch(() => null) : null;
+  const renewedTill = now?.stage === "live" && now.until ? Date.parse(now.until) : 0;
   // The user's franchise earns on every payment that reaches Shubhora (src/lib/franchise-server.ts), once per payment id.
   await franchiseEarning(req.owner_id, { paise: p.amount, ref: p.paymentId, what: `${req.kind}:${what}` });
   await notify(req.owner_id, "payment", {
-    title: "Payment received", body: previewLive ? `Thank you. ${rupeesOf(p.amount)} — ${what}. Your website is live now.` : pkg ? `Thank you. ${rupeesOf(p.amount)} — ${what}. Your website will be delivered within 24 to 48 hours of your order.` : `Thank you. ${rupeesOf(p.amount)} — ${what}.`, path: pkg ? "/poster/site/order" : "/poster/plan", ref: p.paymentId,
-    whatsappText: `*Payment received — ${rupeesOf(p.amount)}* ✅\n${what}\n\n${isGbpRequest(req) ? "धन्यवाद! Shubhora team आपकी Google profile बनाने के लिए जल्द call करेगी। Google की verification (video / code) आपको खुद करनी होगी — क्या करना है, हम बताएँगे।" : previewLive ? "धन्यवाद! आपकी website अब live है — link अलग message में भेजा है।" : pkg ? "धन्यवाद! आपकी website order के 24 से 48 घंटे के अंदर deliver होगी। Live होते ही WhatsApp पर बताएँगे।" : req.kind === "plan" || req.kind === "service" ? "आपका plan चालू हो गया है।" : req.kind === "advance" ? "रकम आपके account में advance की तरह जमा है — plan लेते समय इसी से कटेगी।" : "Shubhora team को खबर मिल गई है।"}`,
+    title: "Payment received", body: previewLive ? `Thank you. ${rupeesOf(p.amount)} — ${what}. Your website is live now.` : renewedTill ? `Thank you. ${rupeesOf(p.amount)} — ${what}. Your website is on till ${day(renewedTill, false)}.` : pkg ? `Thank you. ${rupeesOf(p.amount)} — ${what}. Your website will be delivered within 24 to 48 hours of your order.` : `Thank you. ${rupeesOf(p.amount)} — ${what}.`, path: pkg ? "/poster/site/order" : "/poster/plan", ref: p.paymentId,
+    whatsappText: `*Payment received — ${rupeesOf(p.amount)}* ✅\n${what}\n\n${isGbpRequest(req) ? "धन्यवाद! Shubhora team आपकी Google profile बनाने के लिए जल्द call करेगी। Google की verification (video / code) आपको खुद करनी होगी — क्या करना है, हम बताएँगे।" : previewLive ? "धन्यवाद! आपकी website अब live है — link अलग message में भेजा है।" : renewedTill ? `धन्यवाद! आपकी website अब ${day(renewedTill)} तक चालू रहेगी।` : pkg ? "धन्यवाद! आपकी website order के 24 से 48 घंटे के अंदर deliver होगी। Live होते ही WhatsApp पर बताएँगे।" : req.kind === "plan" || req.kind === "service" ? "आपका plan चालू हो गया है।" : req.kind === "advance" ? "रकम आपके account में advance की तरह जमा है — plan लेते समय इसी से कटेगी।" : "Shubhora team को खबर मिल गई है।"}`,
   }).catch(() => undefined);
   return { ok: true, replayed: false, applied: req.kind };
 }

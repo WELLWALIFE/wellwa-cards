@@ -11,6 +11,7 @@ import { isLoggedIn } from "@/lib/poster-client";
 import { fetchMyCardsStrict, publishCard } from "@/lib/cloud";
 import { useT } from "@/lib/poster-i18n";
 import { usePlan } from "@/lib/plan";
+import { usePlanStatus } from "@/lib/plan-status-client";
 import { UnlockDialog } from "@/lib/ai-access";
 import { SeoPanel } from "@/components/editor/seo-panel";
 import { cardHomeShown } from "@/lib/site-url";
@@ -22,6 +23,7 @@ export default function SiteSeoPage() {
   const { lang } = useT(); const hi = lang !== "en";
   const T = (en: string, h: string) => (hi ? h : en);
   const { plan, loading } = usePlan();
+  const siteYear = usePlanStatus()?.site;   // a paid website's year covers Google too, with or without the Growth plan
   const [card, setCard] = useState<Card | null>(null);
   const [none, setNone] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -62,7 +64,7 @@ export default function SiteSeoPage() {
         <h1 className="flex-1 text-lg font-bold">{T("Show on Google", "Google पर दिखें")}</h1>
       </div>
       <p className="text-sm text-muted">{T("Tell Google where you are and what you do. Then people who search for your work in your city can find you.", "Google को बताइए आप कहाँ हैं और क्या काम करते हैं, ताकि आपके शहर में आपका काम खोजने वाले आपको ढूँढ सकें।")}</p>
-      {!loading && plan === "free" && (
+      {!loading && plan === "free" && !(siteYear && siteYear.state !== "ended") && (
         <section className="space-y-2 rounded-2xl border-2 border-brand bg-brand-soft/50 p-4">
           <p className="font-bold">{T("Be found on Google — with a subscription", "Google पर लोग आपको ढूँढ पाएँगे — subscription के साथ")}</p>
           <ul className="space-y-1 text-sm">

@@ -1,49 +1,52 @@
-// Trial reminders — run once a day from cron.
-//
-//   curl -H "x-cron-key: $CRON_KEY" https://shubhora.com/api/cron/trial-reminders
-//
-// Sends a nudge on the days that matter (4 days left, then 1) over the WhatsApp
-// bridge when it's connected. The dashboard banner is the reliable channel and
-// always shows regardless; this is the extra push for people who aren't logging
-// in. Each user is reminded at most once per day-mark, tracked in the profile.
-
-import { SITE_URL } from "@/lib/site-url";
+// Plan reminders — once a day, 10:00 IST (the server's crontab still calls it by its first name, trial-reminders).
+//   curl -H "x-cron-key: $CRON_KEY" http://127.0.0.1:3001/api/cron/trial-reminders[?dry=1]
+// It asked trials_ending(), which finds trial accounts only: a paid plan or one given by Super Admin ended without a word (Rajwal,
+// 24 Dec 2026). Now every account with a dated plan is read, and lib/plan-status.ts says what is due:
+//   Growth plan / a service   7, 3 and 1 day before, on the day, 3 and 7 days after
+//   Website (12 months)       30, 7 and 1 day before, on the day, 3 and 7 days after
+// To the phone, on WhatsApp and by email, each once per date and channel (notification_log). ?dry=1 only lists.
 import { NextResponse } from "next/server";
-import { notify } from "@/lib/notify";
-import { serviceHeaders, serviceConfigured, SUPA_URL } from "@/lib/admin-guard";
+import { SITE_URL } from "@/lib/site-url";
+import { getNotificationSettings, logReady, notify } from "@/lib/notify";
+import { serviceConfigured, serviceHeaders, SUPA_URL } from "@/lib/admin-guard";
+import { planMail, realEmail, sendMail } from "@/lib/mailer";
+import { restAsService } from "@/lib/poster-server";
+import { dueReminders, reminderText } from "@/lib/plan-status";
+import { everyStatus } from "@/lib/plan-status-server";
 
-const CRON_KEY = process.env.CRON_KEY ?? "";
-/** Days-left marks we send on. */
-const MARKS = [3, 1];
+export const maxDuration = 300;
 
 export async function GET(request: Request) {
-  // A cron key, not the admin password: this runs unattended from the server.
-  if (!CRON_KEY || request.headers.get("x-cron-key") !== CRON_KEY) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
+  if (!process.env.CRON_KEY || request.headers.get("x-cron-key") !== process.env.CRON_KEY) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   if (!serviceConfigured()) return NextResponse.json({ error: "service key missing" }, { status: 400 });
+  const dry = new URL(request.url).searchParams.get("dry") === "1";
+  let list: Awaited<ReturnType<typeof everyStatus>>;
+  try { list = await everyStatus(); } catch (e) { return NextResponse.json({ error: e instanceof Error ? e.message : "read failed" }, { status: 503 }); }
+  const due = list.filter((x) => !/\(ignore\)/i.test(`${x.account.full_name ?? ""} ${x.account.business ?? ""}`)).flatMap((x) => dueReminders(x.status).map((d) => ({ ...x, d })));
+  if (dry) return NextResponse.json({ ok: true, dry, considered: list.length, due: due.map((x) => ({ user: x.account.id, kind: x.d.kind, mark: x.d.mark })) });
+  // Nothing goes out when it cannot be written down: the same reminder would go again every day.
+  if (due.length && !(await logReady())) return NextResponse.json({ error: "notification_log cannot be written — nothing sent (migration 0127)" }, { status: 503 });
 
-  const r = await fetch(`${SUPA_URL}/rest/v1/rpc/trials_ending`, {
-    method: "POST", headers: serviceHeaders(), body: JSON.stringify({ p_days: 5 }), cache: "no-store",
-  });
-  if (!r.ok) return NextResponse.json({ error: await r.text() }, { status: 400 });
-
-  const rows = (await r.json()) as { user_id: string; email: string; days_left: number; expires_at: string }[];
-  const due = rows.filter((x) => MARKS.includes(x.days_left));
-
-  // Browser + WhatsApp, as the Super Admin switches allow ("Plan ending soon"). Sent once per day-mark.
-  let sent = 0;
-  for (const u of due) {
-    const text = u.days_left <= 1
-      ? "Your Shubhora trial ends tomorrow. Renew to keep your products, gallery and AI chat. Your card stays online either way."
-      : `Your Shubhora trial has ${u.days_left} days left. Pick a plan to keep everything running.`;
-    const res = await notify(u.user_id, "plan_expiry", {
-      title: u.days_left <= 1 ? "Your trial ends tomorrow" : `${u.days_left} days left in your trial`,
-      body: text, path: "/settings", ref: `trial-${u.days_left}-${u.expires_at.slice(0, 10)}`,
-      whatsappText: `${text} ${SITE_URL}/settings`,
-    });
-    if (res.push?.ok || res.whatsapp?.ok) sent++;
+  const settings = await getNotificationSettings(true);
+  const sent: Record<string, unknown>[] = [];
+  for (const { account, status, d } of due) {
+    const t = reminderText(d, status, true, SITE_URL);
+    const res = await notify(account.id, "plan_expiry", { title: t.title, body: t.body, path: t.path, ref: d.ref, whatsappText: t.whatsapp });
+    const line: Record<string, unknown> = { user: account.id, kind: d.kind, mark: d.mark, push: res.push?.skipped ?? !!res.push?.ok, whatsapp: res.whatsapp?.skipped ?? !!res.whatsapp?.ok };
+    if (settings.enabled) line.email = await email(account.id, d.ref, reminderText(d, status, true, SITE_URL), reminderText(d, status, false, SITE_URL));
+    sent.push(line);
   }
+  return NextResponse.json({ ok: true, considered: list.length, due: due.length, sent });
+}
 
-  return NextResponse.json({ ok: true, considered: rows.length, due: due.length, sent });
+type Words = ReturnType<typeof reminderText>;
+async function email(uid: string, ref: string, hi: Words, en: Words): Promise<boolean | string> {
+  const seen = await restAsService<{ id: number }[]>(`notification_log?user_id=eq.${uid}&type=eq.plan_expiry&channel=eq.email&ref=eq.${encodeURIComponent(ref)}&ok=is.true&select=id&limit=1`);
+  if (!seen.ok) return false;
+  if (seen.data?.length) return "already sent";
+  const u = await fetch(`${SUPA_URL}/auth/v1/admin/users/${uid}`, { headers: serviceHeaders(), cache: "no-store" }).then((r) => r.json()).catch(() => null) as { email?: string } | null;
+  if (!realEmail(u?.email)) return "no email";
+  const r = await sendMail({ to: u!.email!, ...planMail({ hi, en }) });
+  if (!r.skipped) await restAsService("notification_log", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ user_id: uid, type: "plan_expiry", channel: "email", ref, ok: r.ok, error: r.error ?? null }) });
+  return r.skipped ? "email not set up" : r.ok;
 }

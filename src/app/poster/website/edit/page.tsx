@@ -36,6 +36,7 @@ import { SiteMakingNote, useSiteMaking } from "@/components/poster/site-making";
 import { NoticeBox } from "@/components/poster/notice-box";
 import { DomainConnect } from "@/components/domain-connect";
 import { usePlan } from "@/lib/plan";
+import { usePlanStatus } from "@/lib/plan-status-client";
 import { EmbedPane } from "@/components/poster/embed-pane";
 import { EditFocus } from "@/components/poster/edit-focus";
 import { PART_NAME, completeness, partFor, partState, youGap } from "@/lib/edit-status";
@@ -390,7 +391,8 @@ export default function WebsiteEditPage() {
    *  Save, where the server writes each into its field. The banner's and a drafted section's words go with their own part of the save. */
   const typed = useRef<{ slot: string; text: string; page?: string; blockId?: string; hi?: boolean }[]>([]);
   const { plan, loading: planLoading } = usePlan();
-  const paid = planLoading || plan !== "free";
+  const siteYear = usePlanStatus()?.site;
+  const paid = planLoading || plan !== "free" || (!!siteYear && siteYear.state !== "ended");
   const [tier, setTier] = useState<string | null>(null);
   useEffect(() => { api<{ tier?: string | null }>("/api/poster/plan").then((r) => { if (r.ok) setTier(r.data.tier ?? null); }).catch(() => undefined); }, []);
   const [busy, setBusy] = useState("");
