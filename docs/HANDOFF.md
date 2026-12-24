@@ -16,8 +16,8 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
-## 24 Dec 2026 — Staff login + Add staff on one screen — NOT deployed, migration 0125 NOT run
-**Order for going live: run migration 0125 FIRST, then deploy** (the admin dashboard and the CRM team list read the new columns).
+## 24 Dec 2026 — Staff login + Add staff on one screen — DEPLOYED (3b53bff8, owner: "हाँ, deploy करो"), migration 0125 run
+No real staff login made yet: the owner adds Nitin Rajput and Nitin Yadav on /poster/staff.
 - Owner's design (24 Dec 2026): /poster/staff — name, mobile, designation, email (optional), password (made by the app or typed), tick the work, Create. No limit on the number of staff. The login page has **Login | Staff login**; the staff password alone decides which company opens (no "where do you want to work?", no list of companies). A person's own account on the same mobile is wholly separate.
 - A staff login = a `crm_agents` row with `tasks` + its own auth account `staff-<row id>@staff.neuraledge.me`, `app_metadata.staff_owner` = the owner. Only that app_metadata is trusted, never the row alone (an owner can write any id into a row). People who joined with a code (tasks null) work as before.
 - Rules are in `lib/staff.ts` (ticks → routes, screens, bill rights; anything not listed is closed) and `lib/staff-server.ts`. A NEW API route or screen stays closed for staff until it is added there.
