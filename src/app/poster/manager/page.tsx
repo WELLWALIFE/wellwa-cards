@@ -16,6 +16,7 @@ import { ManagerJobs } from "@/components/poster/manager-jobs";
 import { ManagerSetup, ManagerWatch } from "@/components/poster/manager-setup";
 import { ManagerLine, SameNumber } from "@/components/poster/manager-line";
 import { ManagerAsk } from "@/components/poster/manager-ask";
+import { ManagerGm } from "@/components/poster/manager-gm";
 import type { MgrSelf, MgrCheckin, MgrDept, MgrDue, MgrDuty, MgrLeave, MgrMetric, MgrMoney, MgrStock, MgrStockMove, MgrPerson, MgrRole, MgrSettings, MgrTask, MgrUnit } from "@/lib/ai-manager";
 import { BIZ_KITS } from "@/lib/ai-manager-kits";
 import { FREQ_EN, FREQ_HI, STD_DEPTS, STD_METRICS, stdDept } from "@/lib/ai-manager-depts";
@@ -190,6 +191,9 @@ export default function ManagerPage() {
           </ul>
         </Card>
       )}
+
+      {/* What it thinks: its advice (yes / no), the goals, what sells and why, where leads come from (24 Dec 2026) */}
+      <ManagerGm onChange={load} />
 
       {d.round9 && <ManagerAsk />}
 
