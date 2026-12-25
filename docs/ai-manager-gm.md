@@ -41,7 +41,7 @@ The owner only: writes goals, sets limits, says yes or no. One voice: every owne
 ## Build order (each phase is built whole, then ONE deploy on the owner's yes)
 1 Spine: approvals inbox + log, goals, daily record, limits; the lead check and the product check. **BUILT, see below.**
 2 Tell the manager, it does it: website, poster, items first; then CRM and bills (needs the action list per app). **BUILT, see below.**
-3 Chat-style sign-up and "what is still missing" (the business file).
+3 Chat-style sign-up and "what is still missing" (the business file). **BUILT in part, see below.**
 4 Eyes and brain: every other source into the manager (Google profile, social, repairs, expenses), morning three, weekly review.
 5 Own channels (low risk): Google post, reviews, social, blog, SEO, catalogue.
 6 On the owner's yes: ads (budget, a new ad), offers, credit reminders, purchase order.
@@ -181,3 +181,39 @@ Not in phase 2 (known, on purpose)
 
 After migration 0129, to check: AI Manager → Today shows "Tell your AI Manager" on top; the round button shows on Home.
 Say "remind me tomorrow at 10: go to the bank" → a card → Yes → it is on AI Manager → My work.
+
+## Phase 3 as built (25 Dec 2026): the business file, filled by telling
+What the owner gets
+- AI Manager → Today, under the advice: "What I know about your business": N of M things known, a bar, papers whose date ends
+  within 30 days or has passed, and what is still missing, the needed things first, three at a time ("See the whole file" shows
+  all, by area: who you are, how customers find you, why they trust you, what you sell and getting paid, where you are seen,
+  running the business). Each missing thing says in one line why it matters.
+- "Tell me" puts the start of the sentence in the manager's box ("Our timings are: "); the owner finishes it by typing or
+  speaking; the manager shows a card (before → after) and writes it on the yes. Taken back within a day. The rest has
+  "Open" to the screen that keeps it.
+- A new kind of work for "tell the manager", `biz_set`, 12 details: address, timings, about, Google Maps link, GST number,
+  UPI ID, a separate WhatsApp number, Instagram, Facebook, YouTube, since which year, areas served. A value that cannot be
+  the thing (a GST number of 5 characters, a link that is not Google Maps) is asked for again, never kept. The business name,
+  the city, the phone number, the logo and the photos stay on Setup: posters, the login and the card's face are made from them.
+- An About that the app wrote from the name alone counts as missing, and the list says so.
+
+How it works
+- `src/lib/gm-file-calc.ts` (which things, why, how to give each; pure; `gm-file-calc.test.mjs`), `src/lib/gm-file-server.ts`
+  (reads only: `loadCardInputs`, the card row, counts, Google, Facebook / Instagram, the business's own Razorpay, own domain,
+  team, goals, papers), `src/app/api/manager/file/route.ts` (GET), `src/components/poster/manager-file.tsx`.
+- A part that cannot be read is left out: nothing is called missing on a guess.
+- `biz_set` in `gm-tell-calc.ts` (`BIZ_FIELDS`, `bizValue`) and `gm-tell-server.ts` (`bizNow` reads through GET
+  `/api/card/facts` as the owner; `bizWrite` writes the account's business details through the new hand `bizMeta` =
+  `patchBusinessMeta`, and the saved answers through PATCH `/api/card/facts`). The website follows on the screen, by the Setup
+  screen's own step (`syncCardFromSetup`), only in the one thing that changed (`toSetup` in `manager-tell.tsx`). GST, the year
+  and the areas have no copy on the website to change.
+- No migration.
+
+Not in phase 3 (known, on purpose)
+- The sign-up itself is not changed: the walk the owner has tuned many times stays. Talking to the manager fills what the
+  walk left empty. Replacing the walk with a chat is the owner's own decision, not taken here.
+- Reading a photo or a PDF of a paper and filing it in Documents is not built: the app's upload bucket (`media`) is public,
+  and a licence or a GST paper must not sit behind a public link. It needs a private bucket first (the owner's yes).
+- The bill book keeps its own GST number and UPI (Bills → Settings); the card says so, it is not changed from here.
+- Seen in a browser with a made-up business and a stand-in route (the list, the papers, "Tell me" filling the box); 49 tests.
+  Not tried: real data, and a `biz_set` card with its yes on a real account.

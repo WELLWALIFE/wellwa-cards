@@ -185,3 +185,45 @@ test("the words: a stage by the owner's own name, and 'which one?'", () => {
   assert.equal(C.modeName("cash", true), "नकद");
   assert.equal(C.taskName("visit", false), "Visit");
 });
+
+/* ---------------- phase 3: a business detail ---------------- */
+test("a business detail: the value as it is kept, or nothing when it cannot be that thing", () => {
+  const v = (f, raw) => C.bizValue(f, raw, 2026);
+  assert.equal(v("gstin", "06abcde1234f1z5"), "06ABCDE1234F1Z5");
+  assert.equal(v("gstin", "06 ABCDE 1234 F1Z5"), "06ABCDE1234F1Z5");
+  assert.equal(v("gstin", "ABCDE1234F"), "");
+  assert.equal(v("upi", " Shop@OkHDFCBank "), "shop@okhdfcbank");
+  assert.equal(v("upi", "9876543210"), "");
+  assert.equal(v("whatsapp", "+91 98765 43210"), "9876543210");
+  assert.equal(v("whatsapp", "098765 43210"), "9876543210");
+  assert.equal(v("whatsapp", "12345"), "");
+  assert.equal(v("map", "https://maps.app.goo.gl/AbC123"), "https://maps.app.goo.gl/AbC123");
+  assert.equal(v("map", "https://www.google.com/maps/place/X/@28.4,77.0,17z"), "https://www.google.com/maps/place/X/@28.4,77.0,17z");
+  assert.equal(v("map", "https://evil.example/maps"), "");
+  assert.equal(v("map", "near the bus stand"), "");
+  assert.equal(v("instagram", "@my.shop"), "my.shop");
+  assert.equal(v("instagram", "https://www.instagram.com/my.shop/"), "https://www.instagram.com/my.shop/");
+  assert.equal(v("instagram", "https://facebook.com/my.shop"), "");
+  assert.equal(v("youtube", "https://youtu.be/abc"), "https://youtu.be/abc");
+  assert.equal(v("since", "since 2012"), "2012");
+  assert.equal(v("since", "2031"), "");
+  assert.equal(v("since", "long ago"), "");
+  assert.equal(v("hours", "Mon-Sat 10 am - 8 pm"), "Mon-Sat 10 am - 8 pm");
+  assert.equal(v("hours", "सुबह दस बजे से"), "सुबह दस बजे से");
+  assert.equal(v("hours", "daily"), "");
+  assert.equal(v("address", "Shop 12, Main Bazaar"), "Shop 12, Main Bazaar");
+  assert.equal(v("address", "Delhi"), "");
+  assert.equal(v("about", "We sell sweets."), "");
+  assert.equal(v("about", "We make fresh sweets every morning and deliver in the city."), "We make fresh sweets every morning and deliver in the city.");
+});
+
+test("a business detail from the AI: only a known field with a value is kept; the business name and the city are not its to change", () => {
+  const got = (a) => C.cleanRouted({ kind: "do", actions: [a] });
+  assert.deepEqual(got({ do: "biz_set", field: "hours", value: "  10 to 8  " }), { kind: "do", wants: [{ do: "biz_set", field: "hours", value: "10 to 8" }] });
+  assert.deepEqual(got({ do: "biz_set", field: "since", value: 2012 }), { kind: "do", wants: [{ do: "biz_set", field: "since", value: "2012" }] });
+  assert.equal(got({ do: "biz_set", field: "name", value: "New Name" }).kind, "none");
+  assert.equal(got({ do: "biz_set", field: "city", value: "Rewari" }).kind, "none");
+  assert.equal(got({ do: "biz_set", field: "hours", value: "" }).kind, "none");
+  assert.match(C.ROUTER_SYSTEM, /"do":"biz_set"/);
+  assert.doesNotMatch(C.SCREENS.setup.about, /address|timings/);
+});

@@ -146,6 +146,7 @@ export function ManagerGm({ onChange }: { onChange?: () => void }) {
       )}
 
       {/* Goals */}
+      <span id="gm-goals" className="block scroll-mt-24" />
       <Card title={T("Your goals", "आपके लक्ष्य")} sub={T("Write what you want, how much and by when. I count every day against it.", "लिखिए क्या चाहिए, कितना और कब तक। मैं हर दिन का हिसाब इसी से लगाऊँगा।")}>
         {d.goals.length > 0 && (
           <ul className="mb-3 space-y-3">

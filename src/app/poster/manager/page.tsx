@@ -18,6 +18,7 @@ import { ManagerLine, SameNumber } from "@/components/poster/manager-line";
 import { ManagerAsk } from "@/components/poster/manager-ask";
 import { ManagerTell, useTellReady } from "@/components/poster/manager-tell";
 import { ManagerGm } from "@/components/poster/manager-gm";
+import { ManagerFile } from "@/components/poster/manager-file";
 import type { MgrSelf, MgrCheckin, MgrDept, MgrDue, MgrDuty, MgrLeave, MgrMetric, MgrMoney, MgrStock, MgrStockMove, MgrPerson, MgrRole, MgrSettings, MgrTask, MgrUnit } from "@/lib/ai-manager";
 import { BIZ_KITS } from "@/lib/ai-manager-kits";
 import { FREQ_EN, FREQ_HI, STD_DEPTS, STD_METRICS, stdDept } from "@/lib/ai-manager-depts";
@@ -53,6 +54,7 @@ export default function ManagerPage() {
   const T = (en: string, h: string) => (hi ? h : en);
   const [d, setD] = useState<Data | null>(null);
   const [tab, setTab] = useState<Tab>("today");
+  const [told, setTold] = useState(0);            // counts what was done through the box: the business file reads itself again
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
@@ -178,7 +180,7 @@ export default function ManagerPage() {
 
       {tab === "today" && <>
       {/* First on the screen: tell it what to do, or ask (24 Dec 2026). It answers questions too, so the Ask box below goes when this is there. */}
-      {tellReady && <ManagerTell onChange={() => void load()} />}
+      {tellReady && <ManagerTell onChange={() => { setTold((n) => n + 1); void load(); }} />}
       {/* What waits for the owner: alerts, leave to allow, cities without a technician, a number that clashes */}
       {(needs > 0 || d.alerts.length > 0) && (
         <Card title={T("Needs you", "आपका ध्यान चाहिए")}>
@@ -199,6 +201,8 @@ export default function ManagerPage() {
 
       {/* What it thinks: its advice (yes / no), the goals, what sells and why, where leads come from (24 Dec 2026) */}
       <ManagerGm onChange={load} />
+      {/* Its file on the business: what it knows, what is still missing, one thing at a time (phase 3, 25 Dec 2026) */}
+      <ManagerFile tick={told} canTell={!!tellReady} onPeople={() => setTab("people")} />
 
       {tellReady === false && d.round9 && <ManagerAsk />}
 

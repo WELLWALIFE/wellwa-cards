@@ -12,6 +12,43 @@ export type TaskType = (typeof TASK_TYPES)[number];
 export const PAY_MODES = ["cash", "upi", "card", "bank"] as const;
 export type PayMode = (typeof PAY_MODES)[number];
 
+/* ---------------- the business's own details it may fill in ---------------- */
+/** What the owner may tell it about the business (phase 3: "what is still missing", filled by telling). Not here on purpose: the
+ *  business name, the city, the phone number, the logo and the photos: other things are made from those (posters, the login, the
+ *  card's face), so they stay on the Setup screen. */
+export const BIZ_FIELDS = ["address", "hours", "about", "map", "gstin", "upi", "whatsapp", "instagram", "facebook", "youtube", "since", "areas"] as const;
+export type BizField = (typeof BIZ_FIELDS)[number];
+export const BIZ_NAMES: Record<BizField, { en: string; hi: string }> = {
+  address: { en: "Address", hi: "पता" }, hours: { en: "Timings", hi: "खुलने का समय" }, about: { en: "About the business", hi: "बिज़नेस के बारे में" }, map: { en: "Google Maps link", hi: "Google Maps का लिंक" },
+  gstin: { en: "GST number", hi: "GST नंबर" }, upi: { en: "UPI ID", hi: "UPI ID" }, whatsapp: { en: "WhatsApp number", hi: "WhatsApp नंबर" }, instagram: { en: "Instagram", hi: "Instagram" },
+  facebook: { en: "Facebook", hi: "Facebook" }, youtube: { en: "YouTube", hi: "YouTube" }, since: { en: "In business since", hi: "कब से काम कर रहे हैं" }, areas: { en: "Areas served", hi: "किन इलाक़ों में काम" },
+};
+/** Where each is kept: the account's business details, or the saved answers on the profile (card facts). */
+export const BIZ_STORE: Record<BizField, "meta" | "facts"> = { address: "meta", about: "meta", map: "meta", gstin: "meta", hours: "facts", upi: "facts", whatsapp: "facts", instagram: "facts", facebook: "facts", youtube: "facts", since: "facts", areas: "facts" };
+const GSTIN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/;
+const UPI = /^[a-z0-9._-]{2,256}@[a-z][a-z0-9.]{1,63}$/;
+/** The value as it is kept, or "" when what was said cannot be this thing (the owner is then asked again, nothing is guessed). */
+export function bizValue(field: BizField, raw: string, thisYear = new Date().getFullYear()): string {
+  const v = (raw ?? "").trim();
+  switch (field) {
+    case "address": { const t = v.replace(/[ \t]+/g, " ").slice(0, 200); return t.length >= 8 ? t : ""; }
+    case "hours": { const t = v.replace(/[ \t]+/g, " ").slice(0, 240); return t.length >= 4 && /\d|24|always|हमेशा|बजे/i.test(t) ? t : ""; }
+    case "about": { const t = v.replace(/[ \t]+/g, " ").slice(0, 1200); return t.length >= 30 ? t : ""; }
+    case "map": return /^https:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|(www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+|g\.co\/kgs|share\.google)\/?\S*$/i.test(v) && v.length <= 300 ? v : "";
+    case "gstin": { const t = v.toUpperCase().replace(/[^0-9A-Z]/g, ""); return GSTIN.test(t) ? t : ""; }
+    case "upi": { const t = v.toLowerCase().replace(/\s+/g, ""); return UPI.test(t) ? t : ""; }
+    case "whatsapp": { const d = v.replace(/\D/g, ""); const ten = d.length === 12 && d.startsWith("91") ? d.slice(2) : d.length === 11 && d.startsWith("0") ? d.slice(1) : d; return /^[6-9]\d{9}$/.test(ten) ? ten : ""; }
+    case "instagram": case "facebook": case "youtube": {
+      const t = v.replace(/\s+/g, "").slice(0, 200);
+      if (/^https?:\/\//i.test(t)) return new RegExp(`^https://([a-z0-9-]+\\.)*${field === "youtube" ? "(youtube\\.com|youtu\\.be)" : `${field}\\.com`}/\\S+$`, "i").test(t) ? t : "";
+      const h = t.replace(/^@/, "");
+      return /^[A-Za-z0-9._-]{2,60}$/.test(h) ? h : "";
+    }
+    case "since": { const y = Number((v.match(/\b(1[89]\d{2}|20\d{2})\b/) ?? [])[1]); return y >= 1800 && y <= thisYear ? String(y) : ""; }
+    case "areas": { const t = v.replace(/[ \t]+/g, " ").slice(0, 200); return t.length >= 3 ? t : ""; }
+  }
+}
+
 /* ---------------- what the AI may ask for ---------------- */
 export type WantLine = { name: string; alt: string; qty: number; price: number | null };
 /** One thing the owner wants done, as the AI read it. Amounts are rupees. A value the owner did not say is null / "" — the app then
@@ -32,7 +69,8 @@ export type Want =
   | { do: "bill"; type: "sale" | "estimate"; customer: string; phone: string; lines: WantLine[]; paid: "" | PayMode; discount: number }
   | { do: "bill_pay"; who: string; alt: string; amount: number | null; mode: "" | PayMode }
   | { do: "work"; to: string; alt: string; title: string; at: string }
-  | { do: "remind"; title: string; at: string };
+  | { do: "remind"; title: string; at: string }
+  | { do: "biz_set"; field: BizField; value: string };
 export type Routed =
   | { kind: "do"; wants: Want[] }
   | { kind: "answer" }                                   // a question about the business: answered from the records, not here
@@ -80,6 +118,8 @@ function cleanWant(raw: unknown): Want | null {
     case "bill_pay": return who ? { do: "bill_pay", who, alt, amount: above0(o.amount), mode: mode(o.mode) } : null;
     case "work": { const title = S(o.title, 200), to = S(o.to, 80); return to && title.length >= 2 ? { do: "work", to, alt, title, at: at(o.at) } : null; }
     case "remind": { const title = S(o.title, 200); return title.length >= 2 ? { do: "remind", title, at: at(o.at) } : null; }
+    // The value is checked when the card is made (bizValue): a wrong one is asked for again, in words, not dropped here.
+    case "biz_set": { const value = (typeof o.value === "string" ? o.value : typeof o.value === "number" ? String(o.value) : "").replace(/[ \t]+/g, " ").trim().slice(0, 1200); return BIZ_FIELDS.includes(o.field as BizField) && value ? { do: "biz_set", field: o.field as BizField, value } : null; }
     default: return null;
   }
 }
@@ -99,7 +139,7 @@ export function cleanRouted(raw: unknown): Routed {
 /* ---------------- the screens it can point to ---------------- */
 /** Where the owner does what the manager cannot do yet. `about` is for the AI only. */
 export const SCREENS: Record<string, { href: string; en: string; hi: string; about: string }> = {
-  setup: { href: "/poster/setup", en: "Setup", hi: "सेटअप", about: "the business name, phone / WhatsApp number, address, timings, logo, the owner's photo, language" },
+  setup: { href: "/poster/setup", en: "Setup", hi: "सेटअप", about: "the business name, the city, the kind of business, the phone number, the logo, the owner's photo, language" },
   website: { href: "/poster/website/edit", en: "Website editor", hi: "वेबसाइट एडिटर", about: "website photos, banner and slides, header, footer, the design, a Premium site's colours, gallery" },
   products: { href: "/poster/products", en: "Products", hi: "प्रोडक्ट", about: "a product's photo and details, many products at once" },
   poster: { href: "/poster", en: "Today's poster", hi: "आज का पोस्टर", about: "today's poster: its photo or design, downloading or sharing it" },
@@ -133,7 +173,7 @@ Return exactly one of:
 {"kind":"hello"}                     only a greeting or thanks
 
 ACTIONS
-{"do":"site_edit","words":"..."}   any change of words, sections, pages, colours, the look, or a notice / offer bar / pop-up on the WEBSITE or digital card. Put the whole request in "words", in the owner's own words. NOT for: a product's price (price), adding a product (product_add), taking a product off (product_off), a photo or logo (cannot: website), the phone number, address or timings (cannot: setup).
+{"do":"site_edit","words":"..."}   any change of words, sections, pages, colours, the look, or a notice / offer bar / pop-up on the WEBSITE or digital card. Put the whole request in "words", in the owner's own words. NOT for: a product's price (price), adding a product (product_add), taking a product off (product_off), a photo or logo (cannot: website), the business name, city or phone number (cannot: setup), the address, timings or another business detail (biz_set).
 {"do":"price","name":"","alt":"","price":0,"mrp":null,"where":""}   a new selling price (and MRP if said) of a product or item. "where": "site" or "bill" only if the owner said only the website or only the bill book, else "".
 {"do":"product_add","name":"","price":null,"mrp":null,"about":""}   a new product on the website. "about": one short line about it, only if the owner said it.
 {"do":"product_off","name":"","alt":""}   take a product off the website.
@@ -149,6 +189,7 @@ ACTIONS
 {"do":"bill_pay","who":"","alt":"","amount":0,"mode":""}   money received from a customer against a bill that was due. "mode": cash, upi, card or bank, only if said.
 {"do":"work","to":"","alt":"","title":"","at":""}   give a piece of work to someone in TEAM. "at": by when, if said.
 {"do":"remind","title":"","at":""}   the owner's own reminder or to-do.
+{"do":"biz_set","field":"","value":""}   the owner TELLS you a detail of their business, to keep (it also goes on the website where the website shows it). "field" is one of: address (the full address), hours (opening timings, as the owner said them, e.g. "Mon-Sat 10 am - 8 pm, Sunday closed"), about (what the business is and does, in the owner's own words, at least two sentences: write down what they said, add nothing), map (a Google Maps link), gstin (the 15-character GST number), upi (the UPI ID, like name@bank), whatsapp (a separate WhatsApp number for customers, 10 digits), instagram, facebook, youtube (the link or the handle), since (the year the business started), areas (the areas or cities it serves). One action per detail. Only what the owner said: never make up or improve a value.
 
 RULES
 - "name", "who", "to": the name as the owner said it. If PRODUCTS, ITEMS or TEAM has the same thing, copy that name exactly as it stands there. "alt": the same name in the other script (Hindi letters ↔ English letters), else "".
@@ -261,7 +302,7 @@ export type TellCard = { title: string; lines: string[]; cost?: string; warn?: s
 export type Status = "waiting" | "doing" | "done" | "refused" | "failed" | "undone" | "expired";
 /** What the owner sees after a yes. `sync`: the screen runs the products → website step (the same one the Products screen runs).
  *  `keep`: a changed poster waits for "keep this" / "keep the old one". */
-export type Result = { text?: string; link?: Link; image?: string; caption?: string; sync?: "products"; keep?: "wait" | "kept" | "dropped" };
+export type Result = { text?: string; link?: Link; image?: string; caption?: string; sync?: "products" | "setup"; /** with sync "setup": the detail that changed, for the screen's website step */ set?: { field: BizField; value: string; was: string }; keep?: "wait" | "kept" | "dropped" };
 /** One thing it was told, as the screen shows it. */
 export type Shown = { id: string; said: string; kind: string; status: Status; card: TellCard; result: Result; can_undo: boolean; at: string };
 /** Its answer to one sentence: a line of text, a question back, or the cards that wait for a yes. */
@@ -290,7 +331,8 @@ export type Plan =
   | { do: "bill"; type: "sale" | "estimate"; customer: string; phone: string; lines: { itemId: string; name: string; qty: number; price: number }[]; discount: number; paid: "" | PayMode; total: number }
   | { do: "bill_pay"; who: string; mode: PayMode; parts: { id: string; code: string; paise: number }[] }
   | { do: "work"; personId: string; name: string; title: string; due: string | null }
-  | { do: "remind"; title: string; due: string | null };
+  | { do: "remind"; title: string; due: string | null }
+  | { do: "biz_set"; field: BizField; value: string; was: string };
 
 /** The website traps a change of words can walk into: said on the card, so the owner knows before the yes. */
 export function siteWarnings(ops: EditOp[], site: { slides: number; premium: boolean }, hi: boolean): string[] {

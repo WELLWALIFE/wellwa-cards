@@ -11,9 +11,9 @@ import type { EditLang } from "@/lib/card-edit-ai";
 import { ITEM_COLS, billTotals, cleanLine, comboOff, itemTitle, type ItemRow, type MsCombo } from "@/lib/mobile";
 import type { Card } from "@/lib/types";
 import {
-  ROUTER_SYSTEM, STAGES, atIso, billLine, billPhone, cleanPhone, cleanRouted, clip, istDay, modeName, norm, nowLine, paiseOf, pick, priceText, routerInput, rs, sayNone, sayWhich, screenLink,
-  showPhone, siteWarnings, splitPay, stageName, taskName, whenSay, withRupee,
-  type Link, type Picked, type Plan, type Reply, type Result, type Shown, type Status, type TellCard, type Want,
+  BIZ_NAMES, BIZ_STORE, ROUTER_SYSTEM, STAGES, atIso, billLine, billPhone, cleanPhone, cleanRouted, clip, istDay, modeName, norm, nowLine, paiseOf, pick, priceText, routerInput, rs, sayNone, sayWhich, screenLink,
+  bizValue, showPhone, siteWarnings, splitPay, stageName, taskName, whenSay, withRupee,
+  type BizField, type Link, type Picked, type Plan, type Reply, type Result, type Shown, type Status, type TellCard, type Want,
 } from "@/lib/gm-tell-calc";
 
 /* ---------------- what it works with ---------------- */
@@ -40,6 +40,8 @@ export type Hands = {
   plan: () => Promise<string>;
   /** "free" = no paid plan: changing the website by telling it is locked on the screen too (src/app/poster/card/page.tsx). */
   sitePlan: () => Promise<string>;
+  /** Writes business details on the account (patchBusinessMeta, src/lib/card-inputs.ts): merged key by key. */
+  bizMeta: (patch: Record<string, string>) => Promise<boolean>;
 };
 export type Ctx = { ownerId: string; hi: boolean; hands: Hands };
 /** One request's context: what is read once is not read again. */
@@ -150,6 +152,36 @@ async function findLead(ownerId: string, who: string, alt: string): Promise<Pick
 
 /* ---------------- from the owner's sentence to a card ---------------- */
 type Out = { plan: Plan; card: TellCard } | { ask: string } | { no: string; link?: Link };
+type BizNow = { setup?: { address?: string; about?: string; map?: string; gstin?: string; aboutGuessed?: boolean }; facts?: { hours?: string; upi?: string; whatsapp?: string; since?: string; areas?: string; social?: Record<string, string | undefined> } };
+/** One business detail as it stands now (the same read the Setup screen makes). null = it could not be read. */
+async function bizNow(api: Api, field: BizField): Promise<{ was: string; guessed: boolean } | null> {
+  const r = await api<BizNow>("/api/card/facts");
+  if (!r.ok || !r.data) return null;
+  const s = r.data.setup ?? {}, f = r.data.facts ?? {};
+  const was = field === "address" ? s.address : field === "about" ? s.about : field === "map" ? s.map : field === "gstin" ? s.gstin
+    : field === "instagram" || field === "facebook" || field === "youtube" ? f.social?.[field] : f[field];
+  return { was: String(was ?? "").trim(), guessed: field === "about" && !!s.aboutGuessed };
+}
+/** Writes one business detail where it is kept. "" clears it. */
+async function bizWrite(ctx: Ctx, field: BizField, value: string): Promise<ApiAnswer<unknown>> {
+  if (BIZ_STORE[field] === "meta") { const ok = await ctx.hands.bizMeta(field === "about" ? { about: value, aboutMade: "" } : { [field]: value }).catch(() => false); return { ok, status: ok ? 200 : 502, data: null, error: "" }; }
+  const facts = field === "instagram" || field === "facebook" || field === "youtube" ? { social: { [field]: value } } : { [field]: value };
+  return ctx.hands.api("/api/card/facts", { method: "PATCH", json: { facts } });
+}
+const BIZ_ASK: Record<BizField, [string, string]> = {
+  address: ["पूरा पता बताएँ (दुकान / मकान नंबर, गली, इलाक़ा)।", "Tell me the full address (shop / house number, street, area)."],
+  hours: ["खुलने और बंद होने का समय बताएँ, जैसे: सोम–शनि सुबह 10 से रात 8, रविवार बंद।", "Tell me the opening and closing time, like: Mon–Sat 10 am to 8 pm, Sunday closed."],
+  about: ["अपने काम के बारे में दो–तीन वाक्य बताएँ: क्या करते हैं, किसके लिए, और आपकी ख़ास बात।", "Tell me two or three sentences about the business: what you do, for whom, and what is special."],
+  map: ["Google Maps का लिंक भेजें (Maps में अपनी जगह खोलें → Share → लिंक कॉपी)।", "Send the Google Maps link (open your place in Maps → Share → copy link)."],
+  gstin: ["यह GST नंबर सही नहीं लगता: 15 अक्षर का पूरा नंबर बताएँ, जैसे 06ABCDE1234F1Z5।", "That does not look like a GST number: tell me all 15 characters, like 06ABCDE1234F1Z5."],
+  upi: ["यह UPI ID सही नहीं लगती: पूरी ID बताएँ, जैसे name@okhdfcbank।", "That does not look like a UPI ID: tell me the whole ID, like name@okhdfcbank."],
+  whatsapp: ["WhatsApp का 10 अंकों का मोबाइल नंबर बताएँ।", "Tell me the 10-digit mobile number of the WhatsApp."],
+  instagram: ["Instagram का लिंक या नाम (@के बाद वाला) बताएँ।", "Tell me the Instagram link or handle."],
+  facebook: ["Facebook पेज का लिंक या नाम बताएँ।", "Tell me the Facebook page's link or name."],
+  youtube: ["YouTube चैनल का लिंक या नाम बताएँ।", "Tell me the YouTube channel's link or handle."],
+  since: ["किस साल से काम कर रहे हैं? साल बताएँ, जैसे 2012।", "Since which year? Tell me the year, like 2012."],
+  areas: ["किन इलाक़ों या शहरों में काम करते हैं?", "Which areas or cities do you serve?"],
+};
 
 async function planFor(ctx: Ctx, w: Want): Promise<Out> {
   const { ownerId, hi, hands } = ctx;
@@ -387,6 +419,19 @@ async function planFor(ctx: Ctx, w: Want): Promise<Out> {
       return { plan: { do: "remind", title: w.title, due }, card: { title: T(hi, "आपका अपना काम लिखा जाएगा", "Your own to-do will be written"), undo: false,
         lines: [`“${w.title}”`, due ? `${T(hi, "कब", "When")}: ${whenSay(due, hi)}` : T(hi, "समय नहीं बताया: AI Manager → ‘मेरा काम’ की सूची में रहेगा।", "No time given: it stays on the AI Manager → My work list.")] } };
     }
+    case "biz_set": {
+      const value = bizValue(w.field, w.value), name = T(hi, BIZ_NAMES[w.field].hi, BIZ_NAMES[w.field].en);
+      if (!value) return { ask: T(hi, BIZ_ASK[w.field][0], BIZ_ASK[w.field][1]) };
+      const now = await bizNow(hands.api, w.field);
+      if (!now) return { no: T(hi, "आपकी जानकारी अभी पढ़ी नहीं जा सकी। थोड़ी देर में फिर बोलें।", "I could not read your details just now. Tell me again in a little while."), link: screenLink("setup", hi) };
+      if (now.was === value) return { no: T(hi, `${name} पहले से यही है।`, `${name} is already this.`) };
+      const warn: string[] = [];
+      if (w.field === "about" && now.was && !now.guessed) warn.push(T(hi, "अभी जो परिचय लिखा है वह हट जाएगा और यह उसकी जगह आएगा।", "The About that is written now goes, and this takes its place."));
+      if (w.field === "gstin" || w.field === "upi") { const shop = await hands.shop(); if (shop.open) warn.push(T(hi, `बिल बुक अपना ${name} अलग रखती है (बिल → सेटिंग): वह यहाँ से नहीं बदलेगा।`, `The bill book keeps its own ${name} (Bills → Settings): that one does not change from here.`)); }
+      const show = (v: string) => (v ? `“${clip(v, 160)}”` : T(hi, "(ख़ाली)", "(empty)"));
+      return { plan: { do: "biz_set", field: w.field, value, was: now.was }, card: { title: T(hi, "बिज़नेस की जानकारी बदलेगी", "A business detail will change"), undo: true, ...(warn.length ? { warn } : {}),
+        lines: [`${name}: ${show(now.was)} → ${show(value)}`, T(hi, "वेबसाइट जहाँ यह दिखाती है, वहाँ भी बदल जाएगा।", "Where the website shows it, it changes there too.")] } };
+    }
   }
 }
 /** The bill's total, worked out the way the bill book itself does (src/lib/mobile.ts): combo offers and the rounding included. */
@@ -561,6 +606,15 @@ async function run(ctx: Ctx, row: Row): Promise<Done> {
       if (!r.ok) return fail(why(hi, r, "काम नहीं लिखा गया", "The to-do was not written"));
       return { ok: true, result: { text: T(hi, "आपका काम लिख लिया।", "Your to-do is written."), link: screenLink("manager", hi) } };
     }
+    case "biz_set": {
+      const now = await bizNow(api, p.field);
+      if (!now) return fail(T(hi, "आपकी जानकारी अभी पढ़ी नहीं जा सकी, इसलिए कुछ नहीं बदला।", "I could not read your details just now, so nothing was changed."));
+      if (now.was !== p.was && now.was !== p.value) return fail(T(hi, "यह जानकारी कार्ड बनने के बाद बदल चुकी है, इसलिए मैंने नहीं छेड़ी। दोबारा बताएँ।", "This detail changed after the card was made, so I left it. Tell me again."));
+      const r = now.was === p.value ? { ok: true, status: 200, data: null, error: "" } : await bizWrite(ctx, p.field, p.value);
+      const name = T(hi, BIZ_NAMES[p.field].hi, BIZ_NAMES[p.field].en);
+      if (!r.ok) return fail(r.status === 409 ? T(hi, "पहले सेटअप में ‘आपके बारे में’ पूरा करें, फिर बताएँ।", "Finish “About you” in Setup first, then tell me again.") : why(hi, r, `${name} नहीं बदला`, `${name} was not changed`), screenLink("setup", hi));
+      return { ok: true, result: { text: T(hi, `${name} बदल दिया।`, `${name} is changed.`), sync: "setup", set: { field: p.field, value: p.value, was: p.was } }, undo: { was: p.was } };
+    }
   }
 }
 
@@ -588,7 +642,7 @@ export async function tellNo(ctx: Ctx, id: string): Promise<Shown | null> {
 }
 
 /* ---------------- taking it back ---------------- */
-async function unrun(ctx: Ctx, row: Row): Promise<{ ok: boolean; text: string; sync?: "products"; link?: Link }> {
+async function unrun(ctx: Ctx, row: Row): Promise<{ ok: boolean; text: string; sync?: "products" | "setup"; set?: Result["set"]; link?: Link }> {
   const { ownerId, hi, hands } = ctx, p = row.plan, u = row.undo ?? {}, api = hands.api;
   const changed = (what: string, whatEn: string) => ({ ok: false, text: T(hi, `${what} इसके बाद फिर बदला गया है, इसलिए मैंने उसे नहीं छेड़ा।`, `${whatEn} was changed again after this, so I left it alone.`) });
   switch (p.do) {
@@ -647,6 +701,14 @@ async function unrun(ctx: Ctx, row: Row): Promise<{ ok: boolean; text: string; s
       if (!r?.ok) return { ok: false, text: r ? why(hi, r, "बिल रद्द नहीं हुआ", "The bill was not cancelled") : T(hi, "वह बिल नहीं मिला।", "That bill was not found."), link: screenLink("bills", hi) };
       return { ok: true, text: p.type === "estimate" ? T(hi, "एस्टिमेट रद्द कर दिया।", "The estimate is cancelled.") : T(hi, "बिल रद्द कर दिया।", "The bill is cancelled.") };
     }
+    case "biz_set": {
+      const was = typeof u.was === "string" ? u.was : p.was, name = T(hi, BIZ_NAMES[p.field].hi, BIZ_NAMES[p.field].en), nameEn = BIZ_NAMES[p.field].en;
+      const now = await bizNow(api, p.field);
+      if (!now) return { ok: false, text: T(hi, "आपकी जानकारी अभी पढ़ी नहीं जा सकी।", "I could not read your details just now.") };
+      if (now.was !== p.value) return changed(name, nameEn);
+      const r = await bizWrite(ctx, p.field, was);
+      return r.ok ? { ok: true, text: T(hi, `${name} पहले जैसा कर दिया।`, `${nameEn} is as it was before.`), sync: "setup", set: { field: p.field, value: was, was: p.value } } : { ok: false, text: why(hi, r, `${name} वापस नहीं हुआ`, `${nameEn} was not put back`), link: screenLink("setup", hi) };
+    }
     default: return { ok: false, text: T(hi, "यह काम वापस नहीं होता।", "This cannot be taken back.") };
   }
 }
@@ -658,7 +720,7 @@ export async function tellUndo(ctx: Ctx, id: string): Promise<Shown | null> {
   let out: Awaited<ReturnType<typeof unrun>>;
   try { out = await unrun(ctx, row); } catch (e) { console.error("[gm-tell] undo", row.kind, e instanceof Error ? e.message : e); out = { ok: false, text: T(hi, "वापस नहीं हो पाया। स्क्रीन पर देख लें।", "It could not be taken back. Look at the screen.") }; }
   // Taken back: the row says so and keeps nothing to undo. Not taken back: it stays done, with why, and is not offered again.
-  return finish(row, out.ok ? { status: "undone", undo: null, can_undo: false, result: { text: out.text, ...(out.sync ? { sync: out.sync } : {}) } }
+  return finish(row, out.ok ? { status: "undone", undo: null, can_undo: false, result: { text: out.text, ...(out.sync ? { sync: out.sync } : {}), ...(out.set ? { set: out.set } : {}) } }
     : { status: "done", can_undo: false, undo: null, result: { ...row.result, text: [row.result?.text, out.text].filter(Boolean).join(" "), ...(out.link ? { link: out.link } : {}) } });
 }
 

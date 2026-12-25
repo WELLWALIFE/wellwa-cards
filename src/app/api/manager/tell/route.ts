@@ -5,6 +5,7 @@
 //   POST { action: "yes" | "no" | "undo" | "keep" | "drop", id, lang } → { row }: the card as it now stands
 //   Nothing is done on "say": a card is only shown. The work happens on "yes", through the app's own API, as the owner.
 import { NextResponse } from "next/server";
+import { patchBusinessMeta } from "@/lib/card-inputs";
 import { userFromRequest, posterQuota, restAsService } from "@/lib/poster-server";
 import { rateLimited } from "@/lib/api-security";
 import { geminiComplete } from "@/lib/gemini";
@@ -48,6 +49,7 @@ function handsFor(me: { id: string; token: string }): Hands {
     },
     plan: async () => (await posterQuota(me.token, me.id, { posters: true })).plan,
     sitePlan: async () => (await posterQuota(me.token, me.id)).plan,
+    bizMeta: (patch) => patchBusinessMeta(me.id, patch),
   };
 }
 

@@ -10,7 +10,7 @@ import { Check, ChevronDown, Copy, Download, LoaderCircle, Mic, RefreshCw, Send,
 import { api, downloadPoster, shareFile } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import type { ProductSync } from "@/lib/card-personalize";
-import type { Link as GoTo, Reply, Shown } from "@/lib/gm-tell-calc";
+import type { Link as GoTo, Reply, Result, Shown } from "@/lib/gm-tell-calc";
 
 /* ---------------- is it there yet ---------------- */
 let asking: Promise<boolean> | null = null;
@@ -70,7 +70,7 @@ export function ManagerTell({ bare = false, focus = false, onChange }: { /** Ins
   const [busy, setBusy] = useState("");                                 // "say" or "<action>:<id>"
   const [err, setErr] = useState("");
   const [cardErr, setCardErr] = useState<{ id: string; msg: string } | null>(null);
-  const [site, setSite] = useState<Record<string, "going" | "bad">>({});   // a product change on its way to the website
+  const [site, setSite] = useState<Record<string, "going" | "bad" | "bad2">>({});   // a product change on its way to the website
   const [copied, setCopied] = useState("");
   const [showOld, setShowOld] = useState(false);
   const [help, setHelp] = useState(false);
@@ -87,6 +87,20 @@ export function ManagerTell({ bare = false, focus = false, onChange }: { /** Ins
   }, []);
   useEffect(() => { void reload(); }, [reload]);
   useEffect(() => { if (focus && window.matchMedia?.("(pointer: fine)").matches) box.current?.focus(); }, [focus]);
+  // "Tell me" on the business file (manager-file.tsx): the start of the sentence comes into the box, the owner finishes it.
+  const filled = useRef<(t: string) => void>(() => undefined);
+  useEffect(() => { filled.current = (t) => typed(t); });
+  useEffect(() => {
+    const fill = (e: Event) => {
+      const t = (e as CustomEvent<string>).detail;
+      if (typeof t !== "string" || !t) return;
+      filled.current(t);
+      const el = box.current;
+      if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.focus({ preventScroll: true }); requestAnimationFrame(() => el.setSelectionRange(t.length, t.length)); }
+    };
+    window.addEventListener("gm-tell-fill", fill);
+    return () => window.removeEventListener("gm-tell-fill", fill);
+  }, []);
 
   // Speak instead of type (owner, 25 Dec 2026: "jab tak bole sun ke type karta rahe; chup ho jaye to chalta rahe, type kuch na kare"):
   // the mic stays on until it is tapped again, the words show in the box while they are spoken, a silence types nothing, and nothing
@@ -205,6 +219,29 @@ export function ManagerTell({ bare = false, focus = false, onChange }: { /** Ins
     setSite((s) => { const next = { ...s }; if (ok) delete next[id]; else next[id] = "bad"; return next; });
   }
 
+  /** A business detail changed: the website follows by the Setup screen's own step (syncCardFromSetup), and only in the one thing that
+   *  changed, so words written on the website by hand are never laid over. No website: nothing to follow, nothing said. */
+  async function toSetup(id: string, set: NonNullable<Result["set"]>) {
+    let ok = false;
+    try {
+      const { setupCard, syncCardFromSetup } = await import("@/lib/card-personalize");
+      if (!(await setupCard())) return;
+      const f = set.field, v = set.value, w = set.was;
+      if (f === "gstin" || f === "since" || f === "areas") return;   // the website keeps no copy of these to change
+      setSite((s) => ({ ...s, [id]: "going" }));
+      const r = await api<{ setup?: { phone?: string; city?: string } }>("/api/card/facts", { fresh: true });
+      if (r.ok) {
+        const city = (r.data.setup?.city ?? "").trim(), phone = (r.data.setup?.phone ?? "").trim();
+        const full = (a: string) => (a.trim() ? [a.trim(), city].filter(Boolean).join(", ") : "");
+        const none = { name: "", business: "", photo: null, logo: null };
+        if (f === "whatsapp") { if (phone) await syncCardFromSetup({ ...none, phone, whatsapp: v }); }
+        else await syncCardFromSetup({ ...none, phone: "", facts: f === "about" ? { about: v, oldAbout: w } : f === "hours" ? { hours: v, oldHours: w } : f === "address" ? { address: full(v), oldAddress: full(w) } : f === "map" ? { map: v } : { [f]: v } });
+        ok = true;
+      }
+    } catch { ok = false; }
+    setSite((s) => { const next = { ...s }; if (ok) delete next[id]; else next[id] = "bad2"; return next; });
+  }
+
   async function act(id: string, action: Act) {
     if (busy) return;
     setBusy(`${action}:${id}`); setCardErr(null); setErr("");
@@ -219,6 +256,7 @@ export function ManagerTell({ bare = false, focus = false, onChange }: { /** Ins
     }
     setRows((m) => ({ ...m, [id]: row }));
     if (row.result?.sync === "products" && (row.status === "done" || row.status === "undone") && (action === "yes" || action === "undo")) void toSite(id);
+    if (row.result?.sync === "setup" && row.result.set && (row.status === "done" || row.status === "undone") && (action === "yes" || action === "undo")) void toSetup(id, row.result.set);
     if (action !== "no") onChange?.();
   }
 
@@ -311,6 +349,7 @@ export function ManagerTell({ bare = false, focus = false, onChange }: { /** Ins
           {r.can_undo && r.status === "done" && <button type="button" disabled={anyBusy} onClick={() => void act(r.id, "undo")} className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-semibold disabled:opacity-60">{mine("undo") ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Undo2 className="h-3.5 w-3.5" />} {T("Take it back", "वापस करो")}</button>}
         </div>
         {site[r.id] === "going" && <p className="flex items-center gap-1.5 text-xs text-muted"><LoaderCircle className="h-3.5 w-3.5 animate-spin" /> {T("Changing the website too…", "वेबसाइट पर भी बदल रहा हूँ…")}</p>}
+        {site[r.id] === "bad2" && <p className="text-xs text-amber-700">{T("This is saved, but it has not reached the website yet. Open Card & Website → Edit once and press Save there.", "यह save हो गया, पर अभी वेबसाइट तक नहीं पहुँचा। ‘कार्ड और वेबसाइट’ → Edit एक बार खोलकर वहाँ Save दबाएँ।")}</p>}
         {site[r.id] === "bad" && <p className="text-xs text-amber-700">{T("This has not reached the website yet. Open the Products screen once: it puts it right by itself.", "यह अभी वेबसाइट तक नहीं पहुँचा। ‘प्रोडक्ट’ की स्क्रीन एक बार खोलें: वह अपने आप ठीक कर देगी।")}</p>}
         {problem}
       </div>

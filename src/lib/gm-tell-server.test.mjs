@@ -120,6 +120,10 @@ function world({ hi = false } = {}) {
       if (j.action === "keep") { const row = db.posters.find((x) => x.profile_id === j.profile && x.for_date === j.date); row.url = j.url.split("?")[0]; return ok({ poster: row }); }
     }
     if (p === "/api/poster/calendar") { w.days.push(j); return ok({ ok: true, overrides: j.overrides }); }
+    if (p === "/api/card/facts") {
+      if (method === "PATCH") { if (!w.biz.profile) return no(409, "Please finish About you first."); const f = j.facts ?? {}; w.biz.facts = { ...w.biz.facts, ...f, social: { ...w.biz.facts.social, ...(f.social ?? {}) } }; return ok({ facts: w.biz.facts }); }
+      return ok({ setup: { ...w.biz.meta }, facts: w.biz.facts });
+    }
     return no(404, `the stand-in has no ${method} ${p}`);
   };
   w.hands = {
@@ -132,7 +136,10 @@ function world({ hi = false } = {}) {
     crm: async () => w.crm,
     plan: async () => w.plan,
     sitePlan: async () => w.sitePlan,
+    bizMeta: async (patch) => { if (!w.biz.metaOk) return false; w.metaWrites.push(patch); for (const [k, v] of Object.entries(patch)) if (k !== "aboutMade") w.biz.meta[k] = v; if ("about" in patch) w.biz.meta.aboutGuessed = false; return true; },
   };
+  w.biz = { profile: true, metaOk: true, meta: { address: "", about: "", map: "", gstin: "", aboutGuessed: false }, facts: { hours: "", upi: "", whatsapp: "", since: "", areas: "", social: {} } };
+  w.metaWrites = [];
   /** A request's own context, as the route makes one for every request. */
   w.ctx = () => S.ctxOf(owner, hi, w.hands);
   w.say = (text, prev) => S.tellSay(w.ctx(), text, prev);
@@ -728,4 +735,97 @@ test("the words are Hindi when the owner's screen is Hindi", async () => {
   assert.match((await w.yes(row.id)).result.text, /गिनती 5 से 15 हो गई/);
   w.routed = { kind: "none" };
   assert.match((await w.say("…")).text, /समझ नहीं पाया/);
+});
+
+/* ---------------- phase 3: a business detail, told ---------------- */
+test("a business detail: asked again when it cannot be right, shown before → after, written on yes, and taken back", async () => {
+  const w = world();
+  // A GST number that is not one: a question back, nothing kept.
+  let r = await w.does({ do: "biz_set", field: "gstin", value: "12345" });
+  assert.equal(r.kind, "ask");
+  assert.match(r.text, /15/);
+  assert.equal(db.gm_commands.filter((c) => c.owner_id === w.owner).length, 0);
+
+  r = await w.does({ do: "biz_set", field: "hours", value: "Mon-Sat 10 am - 8 pm, Sunday closed" });
+  assert.equal(r.kind, "cards");
+  const card = r.rows[0];
+  assert.equal(card.kind, "biz_set");
+  assert.match(card.card.lines[0], /Timings: \(empty\) → “Mon-Sat 10 am - 8 pm, Sunday closed”/);
+  assert.equal(card.card.undo, true);
+  assert.equal(w.biz.facts.hours, "", "nothing is written before the yes");
+
+  const done = await w.yes(card.id);
+  assert.equal(done.status, "done");
+  assert.equal(w.biz.facts.hours, "Mon-Sat 10 am - 8 pm, Sunday closed");
+  assert.deepEqual(done.result.set, { field: "hours", value: "Mon-Sat 10 am - 8 pm, Sunday closed", was: "" });
+  assert.equal(done.result.sync, "setup");
+  assert.equal(done.can_undo, true);
+  // A second yes does nothing more.
+  const patches = () => w.calls.filter((c) => c.path === "/api/card/facts" && c.method === "PATCH").length;
+  const before = patches();
+  await w.yes(card.id);
+  assert.equal(patches(), before);
+
+  const undone = await S.tellUndo(w.ctx(), card.id);
+  assert.equal(undone.status, "undone");
+  assert.equal(w.biz.facts.hours, "");
+  assert.deepEqual(undone.result.set, { field: "hours", value: "", was: "Mon-Sat 10 am - 8 pm, Sunday closed" });
+});
+
+test("a business detail: the address goes to the account, a social link beside the others, and the same value is not a change", async () => {
+  const w = world({ hi: true });
+  w.biz.facts.social = { facebook: "myshop" };
+  let r = await w.does({ do: "biz_set", field: "address", value: "Shop 12, Main Bazaar, Sector 14" }, { do: "biz_set", field: "instagram", value: "@my.shop" });
+  assert.equal(r.rows.length, 2);
+  for (const row of r.rows) assert.equal((await w.yes(row.id)).status, "done");
+  assert.deepEqual(w.metaWrites, [{ address: "Shop 12, Main Bazaar, Sector 14" }]);
+  assert.deepEqual(w.biz.facts.social, { facebook: "myshop", instagram: "my.shop" });
+
+  r = await w.does({ do: "biz_set", field: "address", value: "Shop 12, Main Bazaar, Sector 14" });
+  assert.equal(r.rows.length, 0);
+  assert.match(r.notes[0].text, /पहले से यही है/);
+});
+
+test("a business detail: an About in the owner's words replaces the app's guess without a warning, a written one with a warning; the bill book's own GST is said", async () => {
+  const w = world();
+  const words = "We repair mobile phones and laptops the same day. We have been in Sector 14 for twelve years.";
+  w.biz.meta.about = "Welcome to our shop."; w.biz.meta.aboutGuessed = true;
+  let r = await w.does({ do: "biz_set", field: "about", value: words });
+  assert.equal(r.rows[0].card.warn, undefined);
+  await w.yes(r.rows[0].id);
+  assert.deepEqual(w.metaWrites[0], { about: words, aboutMade: "" });
+
+  r = await w.does({ do: "biz_set", field: "about", value: `${words} Home pick-up too.` });
+  assert.match(r.rows[0].card.warn[0], /takes its place/);
+
+  r = await w.does({ do: "biz_set", field: "gstin", value: "06abcde1234f1z5" });
+  assert.match(r.rows[0].card.lines[0], /06ABCDE1234F1Z5/);
+  assert.match(r.rows[0].card.warn[0], /bill book keeps its own GST number/);
+});
+
+test("a business detail: changed elsewhere since the card → left alone; not written → said, with the way to Setup; changed after → not taken back", async () => {
+  const w = world();
+  let r = await w.does({ do: "biz_set", field: "upi", value: "shop@okhdfcbank" });
+  w.biz.facts.upi = "other@upi";
+  let done = await w.yes(r.rows[0].id);
+  assert.equal(done.status, "failed");
+  assert.equal(w.biz.facts.upi, "other@upi");
+
+  w.biz.facts.upi = "";
+  r = await w.does({ do: "biz_set", field: "upi", value: "shop@okhdfcbank" });
+  w.biz.profile = false;
+  done = await w.yes(r.rows[0].id);
+  assert.equal(done.status, "failed");
+  assert.match(done.result.text, /About you/);
+  assert.equal(done.result.link.href, "/poster/setup");
+
+  w.biz.profile = true;
+  r = await w.does({ do: "biz_set", field: "since", value: "since 2012" });
+  assert.match(r.rows[0].card.lines[0], /“2012”/);
+  await w.yes(r.rows[0].id);
+  w.biz.facts.since = "2015";
+  const undone = await S.tellUndo(w.ctx(), r.rows[0].id);
+  assert.equal(undone.status, "done");
+  assert.equal(undone.can_undo, false);
+  assert.equal(w.biz.facts.since, "2015");
 });
