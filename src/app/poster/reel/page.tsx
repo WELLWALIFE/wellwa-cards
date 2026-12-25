@@ -207,19 +207,20 @@ export default function Reel() {
   function backToChoose() { if (plan && (own || editing)) { setOwnText(wordsOf(plan)); setMode("own"); } setStage("choose"); }
 
   /** Step 1 → 2: the AI makes the owner's words smooth to hear, or writes them itself; nothing is made yet.
-   *  `asWritten` = the owner's own text, to be used exactly as written ("Keep my words"). */
-  async function writeWords(len = length, asWritten?: string) {
+   *  `asWritten` = the owner's own text, to be used exactly as written ("Keep my words"); `polish` = the text to clean up when it is not the one in the box. */
+  async function writeWords(len = length, asWritten?: string, polish?: string) {
+    const text = asWritten ?? polish ?? ownText;
     if ((product?.name || business).trim().length < 2) { setErr(hi ? "पहले अपने business का नाम लिखें।" : "Write your business name first."); return; }
     if (own) {
       // Too many words are no problem on the way in: the AI brings them down to 30 seconds. Kept as written, they must fit.
-      const p = scriptProblem(splitScript(asWritten ?? ownText)), bad = p === "empty" || asWritten !== undefined ? p : "";
+      const p = scriptProblem(splitScript(text)), bad = p === "empty" || asWritten !== undefined ? p : "";
       if (bad) { setErr(bad === "empty" ? (hi ? "पहले लिखें कि reel में क्या बोलना है।" : "First write what the reel should say.") : (hi ? `शब्द ज़्यादा हैं — ${REEL_MAX_WORDS} शब्द (30 सेकंड) तक रखें।` : `Too many words — keep it to ${REEL_MAX_WORDS} (30 seconds).`)); return; }
     }
     // Nothing changed on step 1: the same scenes, with the pictures and closing line chosen there.
     if (own && asWritten === undefined && plan && stage === "choose" && ownText.trim() === wordsOf(plan) && uploads.join("|") === (plan.placed ?? "")) { setErr(""); previewAll(plan, fill); setStage("review"); toTop(); return; }
     setErr(""); setNeedCredits(null); setBusy("plan");
     try {
-      const r = await post({ action: "plan", ...form(len), ...(own ? { own_text: asWritten ?? ownText, exact: asWritten !== undefined } : {}) });
+      const r = await post({ action: "plan", ...form(len), ...(own ? { own_text: text, exact: asWritten !== undefined } : {}) });
       if (r.status === 402) { const need = Math.max(1, Number(r.data.cost) || reelCredits(len)); setErr(hi ? `Credits कम हैं — इस reel के ${need} credits लगेंगे।` : `Not enough credits — this reel needs ${need}.`); setNeedCredits(need); return; }
       if (r.data.code === "long" || r.data.code === "line") { setErr(hi ? `शब्द ज़्यादा हैं — ${REEL_MAX_WORDS} शब्द (30 सेकंड) तक रखें।` : `Too many words — keep it to ${REEL_MAX_WORDS} (30 seconds).`); return; }
       if (!r.ok) { setErr(r.status === 0 ? (hi ? "Internet नहीं है — फिर try करें।" : "No internet — please try again.") : (hi ? "शब्द नहीं लिखे जा सके। फिर try करें।" : "Could not write the words. Please try again.")); return; }
@@ -236,7 +237,7 @@ export default function Reel() {
       const had = new Map((plan?.scenes ?? []).filter((x) => x.image || x.clip).map((x) => [x.text, x]));
       p0.scenes = p0.scenes.map((s, i) => { const at = plan?.scenes.length === p0.scenes.length ? plan.scenes[i] : undefined, o = had.get(s.text) ?? (own && at && (at.image || at.clip) ? at : undefined); return o && !added[i] ? { ...s, image: o.image, clip: o.clip, source: o.source, focus: o.focus } : s; });
       p0.placed = uploads.join("|");
-      if (own) { setLength(Number(r.data.length) || 15); if (plan?.cta) p0.cta = plan.cta; p0.original = asWritten ?? ownText; p0.polished = r.data.polished === true; }
+      if (own) { setLength(Number(r.data.length) || 15); if (plan?.cta) p0.cta = plan.cta; p0.original = text; p0.polished = r.data.polished === true; }
       if (presenter && p0.scenes[0]) p0.scenes[0] = { ...p0.scenes[0], source: "presenter", image: "", clip: undefined };
       setPlan(p0); setEditing(false); setSceneErr({}); previewAll(p0, fill);
       if (stage !== "review") {
@@ -272,7 +273,7 @@ export default function Reel() {
     const inp = j.input;
     if (!inp?.scenes?.length) { setRowMsg((m) => ({ ...m, [j.id]: { t: hi ? "इस reel के शब्द save नहीं हैं — नई reel बनाइए।" : "This reel's words were not saved — please make a new one.", ok: false } })); return; }
     const scenes = inp.scenes.map((x) => ({ ...x, source: x.source ?? (x.image ? "image" : "auto") })) as Scene[];
-    const p1 = { title: inp.product || "Reel", scenes, cta: inp.cta ?? "", caption: inp.caption ?? "" }; setPlan(p1); previewAll(p1, "clip"); setMode(inp.own_words ? "own" : "ai"); setUploads([]); setSceneErr({});
+    const p1 = { title: inp.product || "Reel", scenes, cta: inp.cta ?? "", caption: inp.caption ?? "", ...(inp.own_words ? { original: scenes.map((x) => x.text).join(" "), polished: false } : {}) }; setPlan(p1); previewAll(p1, "clip"); setMode(inp.own_words ? "own" : "ai"); setUploads([]); setSceneErr({});
     if (inp.lang) setLang(inp.lang);
     setPresenter(inp.presenter?.photo ? { photo: inp.presenter.photo, thumb: inp.presenter.photo.replace(/\.jpg$/, "-thumb.jpg").replace(/^(https:.*)-thumb\.jpg$/, "$1.jpg"), name: inp.presenter.name || "" } : null);
     if (inp.length) setLength(Number(inp.length));
@@ -579,7 +580,7 @@ export default function Reel() {
               <div className="flex items-center justify-between gap-2"><p className="text-sm font-bold">{hi ? "Reel में यह बोला जाएगा" : "The reel will say"}</p>{!own && <button type="button" onClick={() => writeWords()} disabled={busy !== "" || drawingAny} className="inline-flex items-center gap-1 text-xs font-semibold text-brand-ink disabled:opacity-50"><RotateCw className={`h-3.5 w-3.5 ${busy === "plan" ? "animate-spin" : ""}`} /> {hi ? "नए शब्द" : "New words"}</button>}</div>
               <p className="-mt-2 text-[11px] text-muted">{hi ? "शब्द पर tap करके बदलें। Picture पसंद न आए तो “बदलें”। आवाज़ इन्हीं शब्दों से बनेगी; अभी कोई credit नहीं कटा।" : "Tap the words to change them. “Change” gives a scene another picture. The voice will say exactly this; nothing is charged yet."}</p>
               {own && plan.original !== undefined && <div className="flex items-center gap-2 rounded-xl bg-brand-soft px-3 py-2 text-xs text-brand-ink"><span className="min-w-0 flex-1 font-semibold">{plan.polished ? (hi ? "✨ AI ने आपके शब्द सुधार दिए" : "✨ AI polished your words") : (hi ? "ये आपके ही शब्द हैं" : "These are your own words")}</span>
-                <button type="button" disabled={busy !== "" || drawingAny} onClick={() => { const t = plan.original!; if (plan.polished) writeWords(length, t); else { setOwnText(t); writeWords(); } }} className="min-h-9 shrink-0 rounded-full border border-brand bg-surface px-3 font-bold disabled:opacity-50">{busy === "plan" ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : plan.polished ? (hi ? "मेरे ही शब्द रखो" : "Keep my words") : (hi ? "AI से सुधारो" : "Polish with AI")}</button></div>}
+                <button type="button" disabled={busy !== "" || drawingAny} onClick={() => { const t = plan.original!; if (plan.polished) writeWords(length, t); else { setOwnText(t); writeWords(length, undefined, t); } }} className="min-h-9 shrink-0 rounded-full border border-brand bg-surface px-3 font-bold disabled:opacity-50">{busy === "plan" ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : plan.polished ? (hi ? "मेरे ही शब्द रखो" : "Keep my words") : (hi ? "AI से सुधारो" : "Polish with AI")}</button></div>}
               <div className={`space-y-2 ${busy === "plan" ? "pointer-events-none opacity-40" : ""}`}>
                 {plan.scenes.map((s, i) => <ReelScene key={i} n={i + 1} s={s} hi={hi} gallery={gallery} productPhotos={productPhotos} busy={drawing[i] ?? (finding[i] ? "clip" : "")} err={sceneErr[i]} playing={playScene === i} canRemove={plan.scenes.length > 1 && !drawingAny}
                   onText={(t) => setScene(i, { text: t })} onPlay={(on) => setPlayScene(on ? i : -1)} onUpload={(f) => uploadFor(i, f)} onPick={(u) => setScene(i, { image: u, source: "image", missed: false })} onDraw={(w, p) => { draw(i, w, p); }} onClip={() => { setScene(i, { image: "", source: "auto" }); another(i); }} onRemove={() => removeScene(i)} onFocus={(x) => setScene(i, { focus: x })} />)}

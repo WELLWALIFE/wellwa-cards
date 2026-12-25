@@ -1575,12 +1575,12 @@ The owner's own app does not show "paused" yet.
 - Tested on the local copy with the real worker and voice. The local .env.local has no Gemini key, so AI pictures were not made through the app; the sample's three pictures came from Canva's AI (owner's account).
 - First real reel on the live app after deploy 51 (@Next_Level, 23 credits, voice Anika, 3 AI pictures, 21 s, about 2 minutes to make): done, and no ElevenLabs failure in the worker's log. The sound itself was not listened to by Claude.
 
-## 25 Dec 2026: Two faults the real reel showed: BUILT, NOT DEPLOYED
+## 25 Dec 2026: Two faults the real reel showed: DEPLOYED (deploy 52)
 - AI pictures for a scene came back with a blank band glued under the photo (3 of 3). The prompt asked for a calm bottom quarter; it now asks for one photograph from edge to edge (reel-maker route, action "picture").
   Extra words typed in the wish box on the live app removed the cut line (3 of 3); the new prompt itself has not been run (no Gemini key locally).
 - The end card cut a long business name at 28 letters ("Wellwa Life India Private Li"): up to 40 letters are now written smaller. Names up to 28 letters draw exactly as before (same image). bridge/ad-engine.mjs, so also for the other videos' end card.
 
-## 25 Dec 2026 (evening): Reel failure fixed, AI polishes the owner's words, phone and website on the last page are switches: BUILT, NOT DEPLOYED
+## 25 Dec 2026 (evening): Reel failure fixed, AI polishes the owner's words, phone and website on the last page are switches: DEPLOYED (deploy 52, 2b1ee53b)
 - **Why the owner's 6-picture reel failed (job 5c2f23ff, credits returned by itself):** the last step opened all scenes in one ffmpeg; it passed the server's 900 MB limit and was killed. Measured on a computer held to 2 cores:
   1040 MB for 6 pictures, 856 for 5. bridge/reel-join.mjs (4 tests) joins at most 3 clips at a time; a whole 6-picture reel now peaks at 618 MB. Do not put all clips into one filter graph again.
 - **Own words are polished by default** (reel-maker, action "plan" with own_text): spelling, dictation mistakes, rambling → short spoken lines. polishProblem() (reel-script.ts, tested) refuses an answer that loses or invents a number or changes
@@ -1589,3 +1589,5 @@ The owner's own app does not show "paused" yet.
 - **Last page:** src/components/poster/reel-end-card.tsx: mobile number and website, both OFF until switched on; the switch is remembered on that phone (localStorage reel.endcard), what was typed per business. Neither on: logo and name alone in the middle, without the
   "Call / WhatsApp" button. Other videos keep their card (plainEnd is set by the reel only).
 - Tested on the local copy with the real worker and voice and a pretend Gemini: the real AI's polishing has NOT been seen yet, only that its answer is checked and used.
+- After deploy 52 the real AI was asked on the live app (owner's own text, nothing charged, 13 s): names and spelling corrected ("subhora" → "shubhora"), 6 lines → 5. No reel of 6 pictures has been made on the server since the fix.
+- BUILT, NOT DEPLOYED: the call to act goes to the last line and no sentence is cut over two scenes (prompt); a reel opened with "Edit" also has "Polish with AI".
