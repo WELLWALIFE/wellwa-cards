@@ -21,6 +21,7 @@ import { ManagerGm } from "@/components/poster/manager-gm";
 import { ManagerFile } from "@/components/poster/manager-file";
 import { ManagerEyes } from "@/components/poster/manager-eyes";
 import { ManagerTeam } from "@/components/poster/manager-team";
+import { ManagerLearn } from "@/components/poster/manager-learn";
 import type { MgrSelf, MgrCheckin, MgrDept, MgrDue, MgrDuty, MgrLeave, MgrMetric, MgrMoney, MgrStock, MgrStockMove, MgrPerson, MgrRole, MgrSettings, MgrTask, MgrUnit } from "@/lib/ai-manager";
 import { BIZ_KITS } from "@/lib/ai-manager-kits";
 import { FREQ_EN, FREQ_HI, STD_DEPTS, STD_METRICS, stdDept } from "@/lib/ai-manager-depts";
@@ -207,6 +208,7 @@ export default function ManagerPage() {
       <ManagerGm onChange={load} />
       {/* Its file on the business: what it knows, what is still missing, one thing at a time (phase 3, 25 Dec 2026) */}
       <ManagerFile tick={told} canTell={!!tellReady} onPeople={() => setTab("people")} />
+      <ManagerLearn tick={told} />
 
       {tellReady === false && d.round9 && <ManagerAsk />}
 

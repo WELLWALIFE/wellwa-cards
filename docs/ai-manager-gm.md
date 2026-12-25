@@ -46,7 +46,7 @@ The owner only: writes goals, sets limits, says yes or no. One voice: every owne
 5 Own channels (low risk): Google post, reviews, social, blog, SEO, catalogue. **BUILT in part, see below.**
 6 On the owner's yes: ads (budget, a new ad), offers, credit reminders, purchase order. **BUILT in part, see below.**
 7 Team: one staff list, staff demand and hiring, chat check, complaints register. **BUILT in part, see below.**
-8 Learning: "what it earned", health score, rival trend.
+8 Learning: "what it earned", health score, rival trend. **BUILT in part, see below.**
 
 ## Rules that never change
 Money and messages to customers only on the owner's yes or inside a limit the owner set. Nothing only for Wellwa.
@@ -337,3 +337,25 @@ Not in phase 7 (known, on purpose)
 - Reading what staff WROTE in chats (tone, wrong promises) is not built: only waiting time.
 - Attendance and bills per counter are not in the "hands" rule yet.
 - Tests only (5 + 1); not seen in a browser with real data.
+
+## Phase 8 as built (25 Dec 2026): what it has learned
+On AI Manager → Today, under the business file, three folded cards. It only reads and stores nothing.
+- Business health (0 to 100): five parts of 20: money going out (expenses, suppliers), customers (website orders, complaints,
+  follow-ups, bookings), work in hand (repairs, orders, the team's work), being seen (Google, posting), and how much of the
+  business file is known. A part loses 8 for each thing phase 4 marks red and 4 for each amber; a part whose sources could
+  not be read is not counted; under three parts no score is given. "What pulls it down" lists the reasons, red first.
+  It is today's reading: no history is kept (keeping one needs a place in `gm_days`, written by the daily check).
+- What my work brought: the last 30 days counted (advice given, yes, no, lapsed; work done by telling). For advice that got
+  a yes and was measured by the daily check (`base` → `outcome`): "before N, after M", with a line that this is what
+  happened after, not proof of why. No rupee figure is claimed: no record links advice to money.
+- Nearby businesses on Google: the newest weekly Google report against the oldest one kept (at least two weeks apart,
+  `google_checks`, query "weekly health"): the owner's reviews, rating and place in the nearby list, and each nearby
+  business seen in BOTH reports (reviews then and now). One line says who gained more. No new paid call is made.
+- The manager's answers get the same facts (`learnFacts` in `answerOwner`).
+- Files: `gm-learn-calc.ts` (+ test), `gm-learn-server.ts`, `api/manager/learn/route.ts`,
+  `components/poster/manager-learn.tsx`. No migration.
+
+Not in phase 8 (known, on purpose)
+- The score's history and a forecast; rupees earned by the manager; benchmarks against similar businesses.
+- A business without Google connected, or with under two weekly reports, sees no rivals card.
+- Seen in a browser with made-up records and stand-in routes (phases 7 and 8); 4 tests. Not tried on real data.

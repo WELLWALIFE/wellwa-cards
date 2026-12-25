@@ -18,6 +18,7 @@ import { loadBiz } from "@/lib/ai-manager-biz";
 import { gmAnswer, gmFacts, gmReportLines, gmRun, gmWaiting, type Hands } from "@/lib/gm-server";
 import { eyesFacts } from "@/lib/gm-eyes-server";
 import { teamFacts } from "@/lib/gm-team-server";
+import { learnFacts } from "@/lib/gm-learn-server";
 
 export type MgrSettings = { owner_id: string; enabled: boolean; checkin_hour: number; report_hour: number; approval_limit: number; owner_phone: string; lang: string; morning_hour: number; cmd_read_until: string | null; attendance: boolean; paid_leaves: number; salary_month: string | null; att_proof?: string; self_day?: string | null; line_phone?: string; watch?: Watch };
 export type MgrUnit = { id: string; owner_id: string; name: string; about: string; lat?: number | null; lng?: number | null };
@@ -765,7 +766,7 @@ function facts(all: All, raw: BizRaw) {
 /** The answer in two to five short lines. Every figure must stand in the data; an answer that brings its own is asked again once, then
  *  replaced by the plain figures. */
 export async function answerOwner(all: All, question: string): Promise<string> {
-  const key = process.env.GEMINI_API_KEY ?? "", raw = await books(all), data = JSON.stringify({ ...facts(all, raw), ...(await gmFacts(all.settings.owner_id).catch(() => ({}))), ...(await eyesFacts(all.settings.owner_id)), ...(await teamFacts(all.settings.owner_id).catch(() => ({}))) });
+  const key = process.env.GEMINI_API_KEY ?? "", raw = await books(all), data = JSON.stringify({ ...facts(all, raw), ...(await gmFacts(all.settings.owner_id).catch(() => ({}))), ...(await eyesFacts(all.settings.owner_id)), ...(await teamFacts(all.settings.owner_id).catch(() => ({}))), ...(await learnFacts(all.settings.owner_id).catch(() => ({}))) });
   const b = bizFigures(raw, istNow().day, Date.now()), plain = `🤖 *AI Manager*\nइस सवाल का पक्का जवाब मुझे हिसाब में नहीं मिला। अभी जो दर्ज है:\n• इस महीने बिक्री: ${rupees(b.this_month.sale)} (${b.this_month.bills} bill)\n• आज बिक्री: ${rupees(b.today.sale)} (${b.today.bills} bill)\n• ग्राहकों से लेना: ${rupees(b.customers_owe.total)}\n• नई lead, बात बाकी: ${b.leads.not_contacted}`;
   if (!key) return plain;
   const before = all.messages.filter((m) => m.phone === all.settings.owner_phone).slice(0, 6).reverse().map((m) => `${m.direction === "in" ? "Owner" : "You"}: ${m.text.slice(0, 300)}`).join("\n");
