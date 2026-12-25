@@ -28,9 +28,9 @@ import { ReelEndCard, useEndCard } from "@/components/poster/reel-end-card";
 type Scene = { text: string; caption_text: string; visual: string; motion: string; still?: string };
 type Plan = { headline: string; scenes: Scene[]; cta: string; caption: string; features: string[]; voice?: string; music?: string; template?: string };
 type Job = { id: string; kind: string; status: string; stage?: string | null; output_url: string | null; error: string | null; created_at: string; cost?: number; progress?: { text?: string } | null;
-  input?: { tier?: string; product?: string; offer?: string; caption?: string; outputs?: Record<string, string>; script?: string[]; headline?: string; features?: string[]; scenes?: Scene[]; cta?: string; lang?: string; length?: number; voiceStyle?: string; music?: string; template?: string; captions?: string; photos?: string[] } };
+  input?: { tier?: string; product?: string; offer?: string; caption?: string; outputs?: Record<string, string>; script?: string[]; headline?: string; features?: string[]; scenes?: Scene[]; cta?: string; lang?: string; length?: number; voiceStyle?: string; music?: string; template?: string; captions?: string; photos?: string[]; brandName?: string; logoUrl?: string } };
 type MyProduct = { id: string; name: string; photo_url: string | null; category?: string; offer?: string; brand?: string | null; photos?: { url: string; role?: string }[] };
-type Draft = { at: number; stage: "choose" | "review" | "track"; productId: string; product: string; offer: string; notes: string; usage: string; lang: string; length: number; look: string; voiceStyle: string; music: string; subs: boolean; photos: string[]; plan: Plan | null; editing: boolean; trackId: string };
+type Draft = { at: number; stage: "choose" | "review" | "track"; productId: string; product: string; offer: string; notes: string; usage: string; lang: string; length: number; look: string; voiceStyle: string; music: string; subs: boolean; photos: string[]; plan: Plan | null; editing: boolean; trackId: string; brand?: BrandChoice };
 type Reply = { ok: boolean; status: number; data: Record<string, unknown> };
 const LENGTHS = [10, 20, 30];
 const MAIN_LANGS = ["hi", "hinglish", "en"];
@@ -70,6 +70,9 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
   // The number and the website on the last page: the reel's own two switches, off until switched on and remembered (owner, 25 Dec 2026). Pro video keeps its number.
   const end = useEndCard(profileId, phone); const [firm, setFirm] = useState("");
   const [brand, setBrand] = useState<BrandChoice>({ name: "", logo: "" });
+  // The name and the logo are picked in step 1. Opened straight at step 2 (a refresh, or "Edit") that block is not on the screen and the
+  // video was made without its logo (owner's video, 25 Dec 2026): the saved choice is then read by the same block, hidden.
+  const [readBrand, setReadBrand] = useState(false);
   const [offer, setOffer] = useState("");
   // Pro video: how the product is really operated (owner, 27 Oct 2026: "display se nahi chalta, button se chalta hai").
   // The AI never guesses this; it is remembered per product on this phone.
@@ -124,7 +127,7 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
         if (d.productId && l.some((x) => x.id === d.productId)) setProductId(d.productId);
         setProduct(d.product ?? ""); setOffer(d.offer ?? ""); setNotes(d.notes ?? ""); setUsage(d.usage ?? ""); if (d.lang) setLang(d.lang);
         if (d.length) setLength(d.length); if (d.look) setLook(d.look); if (d.voiceStyle) setVoiceStyle(d.voiceStyle); if (d.music !== undefined) setMusic(d.music); if (typeof d.subs === "boolean") setSubs(d.subs);
-        if (d.photos) setPhotos(d.photos); if (d.editing) setEditing(true);
+        if (d.photos) setPhotos(d.photos); if (d.editing) setEditing(true); if (d.brand?.name || d.brand?.logo) setBrand(d.brand); else setReadBrand(true);
         if (d.plan?.scenes?.length) { setPlan(d.plan); if (d.stage === "review" || d.stage === "track") setStage(d.stage); }
         if (d.stage === "track" && d.trackId) setTrackId(d.trackId);
       }
@@ -138,9 +141,9 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
   // Every change is kept on this phone, so a refresh or a closed tab never loses the words, the pictures or the step.
   useEffect(() => {
     if (!draftReady) return;
-    const t = setTimeout(() => { try { localStorage.setItem(DRAFT, JSON.stringify({ at: Date.now(), stage, productId, product, offer, notes, usage, lang, length, look, voiceStyle, music, subs, photos, plan, editing, trackId } satisfies Draft)); } catch { /* full or private */ } }, 400);
+    const t = setTimeout(() => { try { localStorage.setItem(DRAFT, JSON.stringify({ at: Date.now(), stage, productId, product, offer, notes, usage, lang, length, look, voiceStyle, music, subs, photos, plan, editing, trackId, brand } satisfies Draft)); } catch { /* full or private */ } }, 400);
     return () => clearTimeout(t);
-  }, [draftReady, DRAFT, stage, productId, product, offer, notes, usage, lang, length, look, voiceStyle, music, subs, photos, plan, editing, trackId]);
+  }, [draftReady, DRAFT, stage, productId, product, offer, notes, usage, lang, length, look, voiceStyle, music, subs, photos, plan, editing, trackId, brand]);
 
   const chosen = products.find((p) => p.id === productId);
   const name = (chosen?.name || product).trim();
@@ -203,6 +206,7 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
     if (inp.voiceStyle) setVoiceStyle(inp.voiceStyle);
     if (inp.music !== undefined) setMusic(inp.music);
     if (inp.template) setLook(inp.template);
+    if (inp.logoUrl) { setReadBrand(false); setBrand({ name: inp.brandName ?? "", logo: inp.logoUrl }); } else if (!brand.logo) setReadBrand(true);
     setSubs(inp.captions !== "off"); setPhotos(inp.photos ?? []);
     setEditing(true); setErr(""); setTab("make"); setStage("review"); toTop();
   }
@@ -260,6 +264,7 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
   const langName = LANGS.find((l) => l.key === lang)?.label ?? lang;
   const when = (d: string) => new Date(d).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "numeric", minute: "2-digit" });
   const tracked = jobs.find((j) => j.id === trackId);
+  const made = jobs.filter((j) => j.status === "done").length; // the number on the tab: only what was really made (owner, 25 Dec 2026)
   const flow = stage === "choose" ? 0 : stage === "review" ? 1 : tracked?.status === "done" ? 3 : 2;
   const FLOW = hi ? ["चुनो", "देखो", "बन रही", "तैयार"] : ["Choose", "Check", "Making", "Ready"];
   const errBox = err ? <p className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm font-semibold text-danger">{err}</p> : null;
@@ -305,7 +310,7 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
 
       <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface2 p-1 text-sm font-semibold">
         <button type="button" onClick={() => setTab("make")} className={`rounded-lg py-2 ${tab === "make" ? "bg-surface shadow-sm" : "text-muted"}`}>{hi ? "नई video" : "New video"}</button>
-        <button type="button" onClick={() => setTab("mine")} className={`rounded-lg py-2 ${tab === "mine" ? "bg-surface shadow-sm" : "text-muted"}`}>{hi ? "मेरी videos" : "My videos"}{jobs.length ? ` (${jobs.length})` : ""}{making && <span className="ml-1 inline-block h-2 w-2 animate-pulse rounded-full bg-brand align-middle" />}</button>
+        <button type="button" onClick={() => setTab("mine")} className={`rounded-lg py-2 ${tab === "mine" ? "bg-surface shadow-sm" : "text-muted"}`}>{hi ? "मेरी videos" : "My videos"}{made ? ` (${made})` : ""}{making && <span className="ml-1 inline-block h-2 w-2 animate-pulse rounded-full bg-brand align-middle" />}</button>
       </div>
 
       {tab === "mine" && (jobs.length ? <div className="space-y-3">{jobs.map((j) => videoCard(j))}</div>
@@ -357,6 +362,7 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
           </div>
         )}
 
+        {readBrand && stage !== "choose" && <div hidden><BrandPick hi={hi} firm={firm} brands={[...(chosen?.brand ? [chosen.brand] : []), ...brands]} phone={real ? phone : ""} onChange={onBrand} corner={false} /></div>}
         {stage === "review" && plan && (
           <div className="space-y-4">
             <div className="flex items-center gap-2 rounded-xl border border-border bg-surface p-3 text-sm">

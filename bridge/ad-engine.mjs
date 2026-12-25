@@ -389,7 +389,10 @@ export async function renderProScene(file, { kind, fmt, tpl, inp, cut, photo, bg
     }
     // words on top
     const top = kind === "hook" ? (inp.headline || inp.product) : kind === "offer" && inp.offer ? inp.offer : (line || inp.product);
-    const { lines, size } = fit(top, kind === "hook" ? 14 : 18, base(kind === "hook" ? 0.105 : 0.08), 3);
+    const words = fit(top, kind === "hook" ? 14 : 18, base(kind === "hook" ? 0.105 : 0.08), 3), lines = words.lines;
+    // The words end above the product, also at the camera's nearest: a three-line headline stood on the machine's tap (25 Dec 2026).
+    const prodTop = boxes[2] - boxes[1], nearTop = kind === "product" ? 0.68 - (0.68 - prodTop) * 1.1 : 0.5 - (0.5 - prodTop) * 1.12;
+    const size = prod && kind !== "offer" ? Math.min(words.size, Math.floor((H * (nearTop - 0.12) - base(0.045)) / (1 + 1.15 * (lines.length - 1) + 0.25))) : words.size;
     const y0 = Math.round(H * 0.12) + size;
     if (kind === "offer" && inp.offer) {
       const bw = Math.round(W * 0.84), bh = Math.round(lines.length * size * 1.15 + base(0.12));

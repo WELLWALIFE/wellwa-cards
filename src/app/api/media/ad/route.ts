@@ -50,7 +50,7 @@ export async function POST(request: Request) {
     photos: (Array.isArray(b.photos) ? b.photos : []).filter(okUrl).slice(0, 5),
     length: (AD_LENGTHS as readonly number[]).includes(Number(b.length)) ? Number(b.length) : 10,
     logoUrl: okUrl(b.logoUrl) ? b.logoUrl : "",
-    brandName: S(b.brandName, 40),
+    brandName: S(b.brandName, 60),
     website: S(b.website, 60),
     voice: b.voice !== false,
     voiceStyle: VOICE_KEYS.includes(b.voiceStyle) ? b.voiceStyle : "warm",

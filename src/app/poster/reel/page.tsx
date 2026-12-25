@@ -428,6 +428,7 @@ export default function Reel() {
   const ownParts = own ? splitScript(ownText) : [], ownBad = own && ownText.trim() ? scriptProblem(ownParts) : "";
   const cost = reelCredits(len) + nAi + (nTalk ? PRESENTER_CREDITS : 0); // the reel's own price (1 credit a second) + 1 per AI picture + the talking presenter
   const tracked = jobs.find((j) => j.id === trackId);
+  const made = jobs.filter((j) => j.status === "done").length; // the number on the tab: only what was really made (owner, 25 Dec 2026)
   const flow = stage === "choose" ? 0 : stage === "review" ? 1 : tracked?.status === "done" ? 3 : 2;
   const FLOW = hi ? ["चुनो", "देखो", "बन रही", "तैयार"] : ["Choose", "Check", "Making", "Ready"];
 
@@ -481,7 +482,7 @@ export default function Reel() {
       {/* Two tabs: make one / the ones made. */}
       <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface2 p-1 text-sm font-semibold">
         <button type="button" onClick={() => setTab("make")} className={`rounded-lg py-2 ${tab === "make" ? "bg-surface shadow-sm" : "text-muted"}`}>{hi ? "नई reel" : "New reel"}</button>
-        <button type="button" onClick={() => setTab("mine")} className={`rounded-lg py-2 ${tab === "mine" ? "bg-surface shadow-sm" : "text-muted"}`}>{hi ? "मेरी reels" : "My reels"}{jobs.length ? ` (${jobs.length})` : ""}{making && <span className="ml-1 inline-block h-2 w-2 animate-pulse rounded-full bg-brand align-middle" />}</button>
+        <button type="button" onClick={() => setTab("mine")} className={`rounded-lg py-2 ${tab === "mine" ? "bg-surface shadow-sm" : "text-muted"}`}>{hi ? "मेरी reels" : "My reels"}{made ? ` (${made})` : ""}{making && <span className="ml-1 inline-block h-2 w-2 animate-pulse rounded-full bg-brand align-middle" />}</button>
       </div>
 
       {tab === "mine" && (jobs.length ? <div className="space-y-3">{jobs.map((j) => reelCard(j))}</div>
