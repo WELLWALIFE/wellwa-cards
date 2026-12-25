@@ -11,9 +11,9 @@ import type { EditLang } from "@/lib/card-edit-ai";
 import { ITEM_COLS, billTotals, cleanLine, comboOff, itemTitle, type ItemRow, type MsCombo } from "@/lib/mobile";
 import type { Card } from "@/lib/types";
 import {
-  BIZ_NAMES, BIZ_STORE, ROUTER_SYSTEM, STAGES, atIso, billLine, billPhone, cleanPhone, cleanRouted, clip, istDay, modeName, norm, nowLine, paiseOf, pick, priceText, routerInput, rs, sayNone, sayWhich, screenLink,
-  bizValue, showPhone, siteWarnings, splitPay, stageName, taskName, whenSay, withRupee,
-  type BizField, type Link, type Picked, type Plan, type Reply, type Result, type Shown, type Status, type TellCard, type Want,
+  BIZ_NAMES, BIZ_STORE, PLACE_NAMES, ROUTER_SYSTEM, STAGES, atIso, billLine, billPhone, cleanPhone, cleanRouted, clip, istDay, modeName, norm, nowLine, paiseOf, pick, priceText, routerInput, rs, sayNone, sayWhich, screenLink,
+  bizValue, showPhone, siteWarnings, stars, splitPay, stageName, taskName, whenSay, withRupee,
+  type BizField, type Link, type Picked, type Place, type ReplyPlan, type Plan, type Reply, type Result, type Shown, type Status, type TellCard, type Want,
 } from "@/lib/gm-tell-calc";
 
 /* ---------------- what it works with ---------------- */
@@ -42,6 +42,8 @@ export type Hands = {
   sitePlan: () => Promise<string>;
   /** Writes business details on the account (patchBusinessMeta, src/lib/card-inputs.ts): merged key by key. */
   bizMeta: (patch: Record<string, string>) => Promise<boolean>;
+  /** A blog article written for this business about a topic (the AI writes; nothing is saved). null when it could not be written. */
+  blog: (topic: string, biz: { name: string; about: string }, hi: boolean) => Promise<{ title: string; body: string } | null>;
 };
 export type Ctx = { ownerId: string; hi: boolean; hands: Hands };
 /** One request's context: what is read once is not read again. */
@@ -419,6 +421,76 @@ async function planFor(ctx: Ctx, w: Want): Promise<Out> {
       return { plan: { do: "remind", title: w.title, due }, card: { title: T(hi, "आपका अपना काम लिखा जाएगा", "Your own to-do will be written"), undo: false,
         lines: [`“${w.title}”`, due ? `${T(hi, "कब", "When")}: ${whenSay(due, hi)}` : T(hi, "समय नहीं बताया: AI Manager → ‘मेरा काम’ की सूची में रहेगा।", "No time given: it stays on the AI Manager → My work list.")] } };
     }
+    case "post_today": {
+      const prof = await profileOf(ownerId);
+      if (!prof) return { no: T(hi, "पहले पोस्टर का सेटअप पूरा कर लें:", "Finish the poster setup first:"), link: screenLink("poster", hi) };
+      type Acc = { id: string; provider: string; name?: string | null; username?: string | null; status?: string; is_active?: boolean | null };
+      const [accs, goog] = await Promise.all([hands.api<{ accounts?: Acc[] }>("/api/social/accounts"), hands.api<{ connected?: boolean; status?: string }>("/api/google/status")]);
+      if (!accs.ok && !goog.ok) return { no: T(hi, "आपके सोशल अकाउंट अभी पढ़े नहीं जा सके। थोड़ी देर में फिर बोलें।", "I could not read your social accounts just now. Tell me again in a little while.") };
+      const wanted = (pl: Place) => !w.where.length || w.where.includes(pl);
+      let accounts = (accs.data?.accounts ?? []).filter((a) => (a.provider === "facebook" || a.provider === "instagram") && isId(a.id) && a.is_active !== false && a.status === "ok" && wanted(a.provider))
+        .slice(0, 6).map((a) => ({ id: a.id, provider: a.provider as Place, name: String(a.name || a.username || "").slice(0, 60) }));
+      let google = goog.ok && !!goog.data?.connected && goog.data.status === "ok" && wanted("google");
+      if (!accounts.length && !google) return { no: T(hi, "इसके लिए कोई सोशल अकाउंट जुड़ा नहीं है, या उसका लॉगिन ख़त्म हो गया है। पहले जोड़ें:", "No social account is connected for this, or its login has run out. Connect it first:"), link: screenLink("social", hi) };
+      const t = await hands.api<{ poster?: { id?: string; title?: string; caption?: string | null }; error?: string }>(`/api/poster/today?profile=${prof.id}`, { ms: 240_000 });
+      const poster = t.data?.poster?.id;
+      if (!t.ok || !isId(poster)) return t.status === 402 ? { no: T(hi, "रोज़ का पोस्टर paid plan में मिलता है।", "The daily poster is part of the paid plan."), link: screenLink("plan", hi) }
+        : t.status === 409 ? { no: T(hi, "आज का दिन ‘पोस्टर नहीं’ पर रखा हुआ है।", "Today is set to “no poster”."), link: screenLink("calendar", hi) }
+        : { no: T(hi, "आज का पोस्टर अभी नहीं मिल पाया। थोड़ी देर में फिर बोलें।", "I could not get today's poster just now. Tell me again in a little while."), link: screenLink("poster", hi) };
+      // Where it has already gone today is not sent again.
+      const st = await hands.api<{ posted?: Record<string, string> }>(`/api/social/post-status?poster_id=${poster}`);
+      const gone = st.ok ? (Object.keys(st.data?.posted ?? {}) as Place[]) : [];
+      const again = [...new Set([...accounts.filter((a) => gone.includes(a.provider)).map((a) => a.provider), ...(google && gone.includes("google") ? ["google" as Place] : [])])];
+      accounts = accounts.filter((a) => !gone.includes(a.provider)); if (gone.includes("google")) google = false;
+      if (!accounts.length && !google) return { no: T(hi, `आज का पोस्टर ${again.map((x) => PLACE_NAMES[x]).join(", ")} पर पहले ही जा चुका है।`, `Today's poster has already gone to ${again.map((x) => PLACE_NAMES[x]).join(", ")}.`) };
+      let caption = String(t.data?.poster?.caption ?? "").trim().slice(0, 2000), save = false;
+      if (!caption) { const c = await hands.api<{ caption?: string }>("/api/poster/caption", { json: { poster_id: poster, ai: true } }); caption = String(c.data?.caption ?? "").trim().slice(0, 2000); save = !!caption; }
+      const where = [...accounts.map((a) => `${PLACE_NAMES[a.provider]}${a.name ? ` (${a.name})` : ""}`), ...(google ? ["Google"] : [])];
+      return { plan: { do: "post_today", poster, title: String(t.data?.poster?.title ?? "").slice(0, 120), caption, save, accounts, google }, card: { title: T(hi, "आज का पोस्टर पोस्ट होगा", "Today's poster will be posted"), undo: false,
+        lines: [`${T(hi, "कहाँ", "Where")}: ${where.join(", ")}`, ...(t.data?.poster?.title ? [`${T(hi, "पोस्टर", "Poster")}: ${clip(String(t.data.poster.title), 80)}`] : []), caption ? `${T(hi, "साथ में लिखा जाएगा", "Written with it")}: “${clip(caption, 220)}”` : T(hi, "साथ में लिखने को कुछ नहीं बना: पोस्टर अकेला जाएगा।", "No words could be written for it: the poster goes alone.")],
+        warn: [T(hi, "यह सबको दिखेगा और यहाँ से वापस नहीं होता।", "Everybody will see it, and it cannot be taken back from here."), ...(again.length ? [T(hi, `${again.map((x) => PLACE_NAMES[x]).join(", ")} पर आज जा चुका है: वहाँ दोबारा नहीं भेजूँगा।`, `It has already gone to ${again.map((x) => PLACE_NAMES[x]).join(", ")} today: I will not send it there again.`)] : [])] } };
+    }
+    case "review_reply": {
+      type Item = { provider: string; kind: string; id: string; author?: string; text?: string; rating?: number | null; replied?: string | null };
+      const r = await hands.api<{ items?: Item[] }>("/api/social/reviews", { ms: 90_000 });
+      if (!r.ok) return { no: T(hi, "Review और कमेंट अभी पढ़े नहीं जा सके। थोड़ी देर में फिर बोलें।", "I could not read the reviews and comments just now. Tell me again in a little while."), link: screenLink("reviews", hi) };
+      // A Facebook Page review can only be answered on Facebook itself; one without words gets no written answer.
+      let open = (r.data?.items ?? []).filter((i) => i.replied === null && (i.text ?? "").trim() && (i.provider === "google" || i.provider === "facebook" || i.provider === "instagram") && (i.kind === "review" || i.kind === "comment") && !(i.provider === "facebook" && i.kind === "review") && (!w.only || i.kind === w.only));
+      if (w.who) {
+        const got = pick(open.map((i) => ({ id: i.id, name: String(i.author ?? "") })), w.who, w.alt);
+        if ("none" in got) return { no: T(hi, `“${w.who}” का कोई review या कमेंट बिना जवाब के नहीं मिला।`, `I found no unanswered review or comment from "${w.who}".`), link: screenLink("reviews", hi) };
+        open = "one" in got ? open.filter((i) => i.id === got.one.id) : open.filter((i) => got.many.some((m) => m.id === i.id));
+      }
+      if (!open.length) return { no: T(hi, "कोई review या कमेंट जवाब के इंतज़ार में नहीं है।", "No review or comment is waiting for a reply.") };
+      if (w.text && open.length > 1) return { ask: T(hi, `${open.length} लोग जवाब के इंतज़ार में हैं। यह जवाब किसके लिए है? नाम बताएँ।`, `${open.length} people are waiting for a reply. Whose is this answer for? Tell me the name.`) };
+      const replies: ReplyPlan[] = [];
+      for (const i of open.slice(0, 3)) {
+        const rating = typeof i.rating === "number" ? i.rating : null, base = { provider: i.provider as Place, item_id: String(i.id).slice(0, 200), kind: i.kind as "review" | "comment", author: String(i.author ?? "").slice(0, 80), rating, text: String(i.text ?? "").slice(0, 600) };
+        const reply = w.text || String((await hands.api<{ reply?: string }>("/api/social/reviews/draft", { json: { provider: base.provider, kind: base.kind, author: base.author, text: base.text, rating } })).data?.reply ?? "").trim().slice(0, 600);
+        if (reply) replies.push({ ...base, reply });
+      }
+      if (!replies.length) return { no: T(hi, "जवाब अभी लिखे नहीं जा सके। थोड़ी देर में फिर बोलें।", "I could not write the replies just now. Tell me again in a little while."), link: screenLink("reviews", hi) };
+      const left = open.length - replies.length;
+      return { plan: { do: "review_reply", replies }, card: { title: replies.length === 1 ? T(hi, "यह जवाब भेजा जाएगा", "This reply will be sent") : T(hi, `ये ${replies.length} जवाब भेजे जाएँगे`, `These ${replies.length} replies will be sent`), undo: false,
+        lines: [...replies.flatMap((x) => [`${PLACE_NAMES[x.provider]} · ${x.author || T(hi, "ग्राहक", "A customer")}${x.rating ? ` ${stars(x.rating)}` : ""}: “${clip(x.text, 140)}”`, `→ “${x.reply}”`]), ...(left > 0 ? [T(hi, `${left} और इंतज़ार में हैं: इनके बाद फिर बोलें।`, `${left} more are waiting: tell me again after these.`)] : [])],
+        warn: [T(hi, "ये जवाब सबको दिखेंगे। शब्द बदलने हों तो ‘ना’ दबाकर Review की स्क्रीन पर लिखें।", "Everybody will see these replies. To change the words, say no and write them on the Reviews screen.")] } };
+    }
+    case "google_post": {
+      const g = await hands.api<{ connected?: boolean; status?: string; title?: string }>("/api/google/status");
+      if (!g.ok) return { no: T(hi, "Google प्रोफ़ाइल अभी पढ़ी नहीं जा सकी। थोड़ी देर में फिर बोलें।", "I could not read the Google profile just now. Tell me again in a little while.") };
+      if (!g.data?.connected || g.data.status !== "ok") return { no: T(hi, "Google प्रोफ़ाइल जुड़ी नहीं है, या उसका लॉगिन ख़त्म हो गया है। पहले जोड़ें:", "The Google profile is not connected, or its login has run out. Connect it first:"), link: { href: "/poster/social?tab=google", label: "Google" } };
+      return { plan: { do: "google_post", text: w.text }, card: { title: T(hi, "Google प्रोफ़ाइल पर यह पोस्ट जाएगी", "This update will go on the Google profile"), undo: false, lines: [`“${w.text}”`, ...(g.data.title ? [`${T(hi, "प्रोफ़ाइल", "Profile")}: ${clip(String(g.data.title), 80)}`] : [])],
+        warn: [T(hi, "यह Google पर सबको दिखेगी और यहाँ से वापस नहीं होती।", "Everybody will see it on Google, and it cannot be taken back from here.")] } };
+    }
+    case "blog_write": {
+      if (!(await hands.shop()).open) return { no: T(hi, "ब्लॉग आपके अभी के प्लान में नहीं है।", "The blog is not in your plan yet."), link: screenLink("plan", hi) };
+      const c = await cardRow(ownerId);
+      const made = await hands.blog(w.topic, { name: String(c?.data?.company || c?.data?.name || "").slice(0, 80), about: String(c?.data?.about || c?.data?.tagline || "").slice(0, 600) }, hi).catch(() => null);
+      const title = (made?.title ?? "").replace(/\s+/g, " ").trim().slice(0, 200), body = (made?.body ?? "").trim().slice(0, 12000);
+      if (!title || body.length < 300) return { no: T(hi, "लेख अभी लिखा नहीं जा सका। थोड़ी देर में फिर बोलें।", "I could not write the article just now. Tell me again in a little while.") };
+      return { plan: { do: "blog_write", title, body }, card: { title: T(hi, "ब्लॉग का लेख ड्राफ़्ट में रखा जाएगा", "A blog article will be kept as a draft"), undo: false,
+        lines: [`${T(hi, "शीर्षक", "Title")}: ${title}`, `“${clip(body.replace(/^## /gm, "").replace(/\s+/g, " "), 260)}…”`, T(hi, `क़रीब ${body.split(/\s+/).length} शब्द। यह अभी किसी को नहीं दिखेगा: आप पढ़कर ‘ब्लॉग’ की स्क्रीन से प्रकाशित करेंगे।`, `About ${body.split(/\s+/).length} words. Nobody sees it yet: you read it and publish it from the Blog screen.`)] } };
+    }
     case "biz_set": {
       const value = bizValue(w.field, w.value), name = T(hi, BIZ_NAMES[w.field].hi, BIZ_NAMES[w.field].en);
       if (!value) return { ask: T(hi, BIZ_ASK[w.field][0], BIZ_ASK[w.field][1]) };
@@ -605,6 +677,41 @@ async function run(ctx: Ctx, row: Row): Promise<Done> {
       const r = await api("/api/manager", { json: { action: "self_add", title: p.title, ...(p.due ? { due_at: p.due } : {}) } });
       if (!r.ok) return fail(why(hi, r, "काम नहीं लिखा गया", "The to-do was not written"));
       return { ok: true, result: { text: T(hi, "आपका काम लिख लिया।", "Your to-do is written."), link: screenLink("manager", hi) } };
+    }
+    case "post_today": {
+      // The words that go with it are kept on the poster first, so every place gets the same ones.
+      if (p.save && p.caption) await api("/api/poster/caption", { json: { poster_id: p.poster, caption: p.caption } });
+      const went: string[] = [], not: string[] = [];
+      let silent = false;
+      if (p.accounts.length) {
+        const r = await api<{ results?: { id?: string; ok?: boolean; error?: string }[] }>("/api/social/post", { json: { poster_id: p.poster, account_ids: p.accounts.map((a) => a.id), caption: p.caption }, ms: 180_000 });
+        if (r.status === 0) silent = true;
+        for (const a of p.accounts) { const x = (r.ok ? r.data?.results ?? [] : []).find((y) => y.id === a.id), label = `${PLACE_NAMES[a.provider]}${a.name ? ` (${a.name})` : ""}`; if (x?.ok) went.push(label); else not.push(`${label}${x?.error ? `: ${clip(String(x.error), 80)}` : ""}`); }
+      }
+      if (p.google) { const g = await api("/api/google/post", { json: { poster_id: p.poster }, ms: 120_000 }); if (g.ok) went.push("Google"); else { if (g.status === 0) silent = true; not.push(`Google${g.error ? `: ${clip(g.error, 80)}` : ""}`); } }
+      const missed = not.length ? ` ${T(hi, "यहाँ नहीं गया", "It did not go to")}: ${not.join("; ")}.` : "", look = silent ? ` ${T(hi, "एक जगह से जवाब नहीं आया: दोबारा भेजने से पहले वहाँ देख लें।", "One place did not answer: look there before sending it again.")}` : "";
+      if (!went.length) return fail(`${T(hi, "पोस्टर कहीं नहीं गया।", "The poster did not go anywhere.")}${missed}${look}`, screenLink("social", hi));
+      return { ok: true, result: { text: `${T(hi, "पोस्टर यहाँ चला गया", "The poster has gone to")}: ${went.join(", ")}.${missed}${look}`, ...(not.length ? { link: screenLink("social", hi) } : {}) } };
+    }
+    case "review_reply": {
+      let sent = 0; const not: string[] = [];
+      for (const x of p.replies) {
+        const r = await api("/api/social/reviews", { json: { provider: x.provider, item_id: x.item_id, kind: x.kind, text: x.reply, author: x.author, item_text: x.text, rating: x.rating }, ms: 60_000 });
+        if (r.ok) sent += 1; else not.push(`${x.author || PLACE_NAMES[x.provider]}${r.status === 0 ? ` (${T(hi, "जवाब नहीं आया", "no answer came")})` : r.error ? `: ${clip(r.error, 80)}` : ""}`);
+      }
+      const missed = not.length ? ` ${T(hi, "ये नहीं गए", "These did not go")}: ${not.join("; ")}.` : "";
+      if (!sent) return fail(`${T(hi, "कोई जवाब नहीं गया।", "No reply was sent.")}${missed}`, screenLink("reviews", hi));
+      return { ok: true, result: { text: `${sent === 1 ? T(hi, "जवाब भेज दिया।", "The reply is sent.") : T(hi, `${sent} जवाब भेज दिए।`, `${sent} replies are sent.`)}${missed}`, link: screenLink("reviews", hi) } };
+    }
+    case "google_post": {
+      const r = await api("/api/google/post", { json: { text: p.text }, ms: 120_000 });
+      if (!r.ok) return fail(why(hi, r, "Google पर पोस्ट नहीं गई", "The update did not go on Google"), { href: "/poster/social?tab=google", label: "Google" });
+      return { ok: true, result: { text: T(hi, "Google प्रोफ़ाइल पर पोस्ट चली गई।", "The update is on the Google profile.") } };
+    }
+    case "blog_write": {
+      const r = await api("/api/biz", { json: { kind: "blog", record: { title: p.title, body: p.body, status: "draft" } } });
+      if (!r.ok) return fail(why(hi, r, "लेख नहीं रखा गया", "The article was not kept"), screenLink(r.status === 403 ? "plan" : "blog", hi));
+      return { ok: true, result: { text: T(hi, "लेख ड्राफ़्ट में रख दिया। पढ़कर ‘ब्लॉग’ की स्क्रीन से प्रकाशित करें।", "The article is kept as a draft. Read it and publish it from the Blog screen."), link: screenLink("blog", hi) } };
     }
     case "biz_set": {
       const now = await bizNow(api, p.field);

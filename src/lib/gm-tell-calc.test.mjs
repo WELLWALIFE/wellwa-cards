@@ -227,3 +227,17 @@ test("a business detail from the AI: only a known field with a value is kept; th
   assert.match(C.ROUTER_SYSTEM, /"do":"biz_set"/);
   assert.doesNotMatch(C.SCREENS.setup.about, /address|timings/);
 });
+
+/* ---------------- phase 5: its own channels ---------------- */
+test("its own channels from the AI: only known places, a real text, a real topic", () => {
+  const got = (a) => C.cleanRouted({ kind: "do", actions: [a] });
+  assert.deepEqual(got({ do: "post_today", where: ["instagram", "tiktok", "instagram", "google"] }).wants[0], { do: "post_today", where: ["instagram", "google"] });
+  assert.deepEqual(got({ do: "post_today" }).wants[0], { do: "post_today", where: [] });
+  assert.deepEqual(got({ do: "review_reply", who: "Sunita", only: "reviews" }).wants[0], { do: "review_reply", who: "Sunita", alt: "", text: "", only: "" });
+  assert.equal(got({ do: "google_post", text: "closed" }).kind, "none");
+  assert.equal(got({ do: "google_post", text: "We are closed this Sunday." }).wants[0].text, "We are closed this Sunday.");
+  assert.equal(got({ do: "blog_write", topic: "" }).kind, "none");
+  assert.equal(C.stars(4), "★★★★☆"); assert.equal(C.stars(null), "");
+  for (const k of ["post_today", "review_reply", "google_post", "blog_write"]) assert.match(C.ROUTER_SYSTEM, new RegExp(`"do":"${k}"`));
+  assert.equal(C.screenLink("reviews", false).href, "/poster/social?tab=reviews");
+});

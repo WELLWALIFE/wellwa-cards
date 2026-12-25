@@ -49,6 +49,14 @@ export function bizValue(field: BizField, raw: string, thisYear = new Date().get
   }
 }
 
+/* ---------------- its own channels (phase 5) ---------------- */
+export const PLACES = ["facebook", "instagram", "google"] as const;
+export type Place = (typeof PLACES)[number];
+export const PLACE_NAMES: Record<Place, string> = { facebook: "Facebook", instagram: "Instagram", google: "Google" };
+/** One review or comment and the answer that will be sent to it. */
+export type ReplyPlan = { provider: Place; item_id: string; kind: "review" | "comment"; author: string; rating: number | null; text: string; reply: string };
+export const stars = (n: number | null) => (n && n >= 1 && n <= 5 ? `${"★".repeat(Math.round(n))}${"☆".repeat(5 - Math.round(n))}` : "");
+
 /* ---------------- what the AI may ask for ---------------- */
 export type WantLine = { name: string; alt: string; qty: number; price: number | null };
 /** One thing the owner wants done, as the AI read it. Amounts are rupees. A value the owner did not say is null / "" — the app then
@@ -70,7 +78,11 @@ export type Want =
   | { do: "bill_pay"; who: string; alt: string; amount: number | null; mode: "" | PayMode }
   | { do: "work"; to: string; alt: string; title: string; at: string }
   | { do: "remind"; title: string; at: string }
-  | { do: "biz_set"; field: BizField; value: string };
+  | { do: "biz_set"; field: BizField; value: string }
+  | { do: "post_today"; where: Place[] }
+  | { do: "review_reply"; who: string; alt: string; text: string; only: "" | "review" | "comment" }
+  | { do: "google_post"; text: string }
+  | { do: "blog_write"; topic: string };
 export type Routed =
   | { kind: "do"; wants: Want[] }
   | { kind: "answer" }                                   // a question about the business: answered from the records, not here
@@ -120,6 +132,10 @@ function cleanWant(raw: unknown): Want | null {
     case "remind": { const title = S(o.title, 200); return title.length >= 2 ? { do: "remind", title, at: at(o.at) } : null; }
     // The value is checked when the card is made (bizValue): a wrong one is asked for again, in words, not dropped here.
     case "biz_set": { const value = (typeof o.value === "string" ? o.value : typeof o.value === "number" ? String(o.value) : "").replace(/[ \t]+/g, " ").trim().slice(0, 1200); return BIZ_FIELDS.includes(o.field as BizField) && value ? { do: "biz_set", field: o.field as BizField, value } : null; }
+    case "post_today": return { do: "post_today", where: [...new Set((Array.isArray(o.where) ? o.where : []).filter((x): x is Place => PLACES.includes(x as Place)))] };
+    case "review_reply": return { do: "review_reply", who, alt, text: S(o.text, 600), only: o.only === "review" || o.only === "comment" ? o.only : "" };
+    case "google_post": { const text = (typeof o.text === "string" ? o.text : "").replace(/[ \t]+/g, " ").trim().slice(0, 1500); return text.length >= 10 ? { do: "google_post", text } : null; }
+    case "blog_write": { const topic = S(o.topic, 200); return topic.length >= 3 ? { do: "blog_write", topic } : null; }
     default: return null;
   }
 }
@@ -144,7 +160,9 @@ export const SCREENS: Record<string, { href: string; en: string; hi: string; abo
   products: { href: "/poster/products", en: "Products", hi: "प्रोडक्ट", about: "a product's photo and details, many products at once" },
   poster: { href: "/poster", en: "Today's poster", hi: "आज का पोस्टर", about: "today's poster: its photo or design, downloading or sharing it" },
   calendar: { href: "/poster/calendar", en: "Poster calendar", hi: "पोस्टर कैलेंडर", about: "posters of the coming days, festivals, what is posted when" },
-  social: { href: "/poster/social", en: "Social accounts", hi: "सोशल अकाउंट", about: "connecting Facebook, Instagram or Google, auto-posting" },
+  social: { href: "/poster/social", en: "Social accounts", hi: "सोशल अकाउंट", about: "connecting Facebook, Instagram or Google, turning auto-posting or auto-reply on or off, posting a video or another day's poster" },
+  reviews: { href: "/poster/social?tab=reviews", en: "Reviews and comments", hi: "Review और कमेंट", about: "reading every review and comment, changing a reply's words before it goes" },
+  blog: { href: "/poster/biz/blog", en: "Blog", hi: "ब्लॉग", about: "reading, changing or publishing a blog post, its photo" },
   crm: { href: "/poster/crm", en: "Customers (CRM)", hi: "ग्राहक (CRM)", about: "deleting or merging leads, importing a list, sending WhatsApp to customers, quotations, giving a lead to a team member" },
   bill: { href: "/poster/mobile/bill", en: "New bill", hi: "नया बिल", about: "a bill with an IMEI / serial number, an exchange, a branch, part payment" },
   bills: { href: "/poster/mobile/bills", en: "Bills", hi: "बिल", about: "returns, cancelling a bill, sending a bill to the customer, payment reminders, printing" },
@@ -189,6 +207,10 @@ ACTIONS
 {"do":"bill_pay","who":"","alt":"","amount":0,"mode":""}   money received from a customer against a bill that was due. "mode": cash, upi, card or bank, only if said.
 {"do":"work","to":"","alt":"","title":"","at":""}   give a piece of work to someone in TEAM. "at": by when, if said.
 {"do":"remind","title":"","at":""}   the owner's own reminder or to-do.
+{"do":"post_today","where":[]}   put TODAY's daily poster on the connected social accounts now. "where": any of "facebook", "instagram", "google" that the owner named; [] = everywhere that is connected.
+{"do":"review_reply","who":"","alt":"","text":"","only":""}   answer the Google reviews and Facebook / Instagram comments that have no reply yet. "who": the customer's name, only if the owner means one person's. "text": the reply in the owner's own words, only if they said what to answer. "only": "review" or "comment" if the owner said only those, else "".
+{"do":"google_post","text":"..."}   put a written update on the Google Business Profile (not a poster). "text": the update as a short public post, in the owner's language, saying only what the owner said (an offer, a notice, a new arrival).
+{"do":"blog_write","topic":"..."}   write a blog article for the business's website. "topic": what it should be about, in the owner's words.
 {"do":"biz_set","field":"","value":""}   the owner TELLS you a detail of their business, to keep (it also goes on the website where the website shows it). "field" is one of: address (the full address), hours (opening timings, as the owner said them, e.g. "Mon-Sat 10 am - 8 pm, Sunday closed"), about (what the business is and does, in the owner's own words, at least two sentences: write down what they said, add nothing), map (a Google Maps link), gstin (the 15-character GST number), upi (the UPI ID, like name@bank), whatsapp (a separate WhatsApp number for customers, 10 digits), instagram, facebook, youtube (the link or the handle), since (the year the business started), areas (the areas or cities it serves). One action per detail. Only what the owner said: never make up or improve a value.
 
 RULES
@@ -332,7 +354,11 @@ export type Plan =
   | { do: "bill_pay"; who: string; mode: PayMode; parts: { id: string; code: string; paise: number }[] }
   | { do: "work"; personId: string; name: string; title: string; due: string | null }
   | { do: "remind"; title: string; due: string | null }
-  | { do: "biz_set"; field: BizField; value: string; was: string };
+  | { do: "biz_set"; field: BizField; value: string; was: string }
+  | { do: "post_today"; poster: string; title: string; caption: string; save: boolean; accounts: { id: string; provider: Place; name: string }[]; google: boolean }
+  | { do: "review_reply"; replies: ReplyPlan[] }
+  | { do: "google_post"; text: string }
+  | { do: "blog_write"; title: string; body: string };
 
 /** The website traps a change of words can walk into: said on the card, so the owner knows before the yes. */
 export function siteWarnings(ops: EditOp[], site: { slides: number; premium: boolean }, hi: boolean): string[] {

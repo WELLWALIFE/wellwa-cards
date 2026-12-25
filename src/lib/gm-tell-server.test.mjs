@@ -120,6 +120,16 @@ function world({ hi = false } = {}) {
       if (j.action === "keep") { const row = db.posters.find((x) => x.profile_id === j.profile && x.for_date === j.date); row.url = j.url.split("?")[0]; return ok({ poster: row }); }
     }
     if (p === "/api/poster/calendar") { w.days.push(j); return ok({ ok: true, overrides: j.overrides }); }
+    if (p === "/api/social/accounts") return ok({ accounts: w.soc.accounts });
+    if (p === "/api/google/status") return ok(w.soc.google);
+    if (p === "/api/poster/today") return w.soc.today ? ok({ poster: w.soc.today }) : no(402, "plan", { error: "plan" });
+    if (p === "/api/social/post-status") return ok({ posted: w.soc.posted });
+    if (p === "/api/poster/caption") { if (j.ai) return ok({ caption: "Fresh sweets today! #sweets" }); w.soc.today.caption = j.caption; return ok({ caption: j.caption }); }
+    if (p === "/api/social/post") return ok({ ok: true, results: j.account_ids.map((id) => ({ id, ok: !w.soc.badPost.includes(id), ...(w.soc.badPost.includes(id) ? { error: "Please reconnect this account." } : {}) })) });
+    if (p === "/api/google/post") return w.soc.googleFails ? no(502, "Google session expired — reconnect.") : ok({ ok: true, name: "posts/1" });
+    if (p === "/api/social/reviews") { if (method === "GET") return ok({ items: w.soc.items }); w.soc.sent.push(j); return ok({ ok: true }); }
+    if (p === "/api/social/reviews/draft") return ok({ reply: `Thank you, ${j.author}!` });
+    if (p === "/api/biz") { w.soc.blogs.push(j); return ok({ record: { id: uuid(), ...j.record } }); }
     if (p === "/api/card/facts") {
       if (method === "PATCH") { if (!w.biz.profile) return no(409, "Please finish About you first."); const f = j.facts ?? {}; w.biz.facts = { ...w.biz.facts, ...f, social: { ...w.biz.facts.social, ...(f.social ?? {}) } }; return ok({ facts: w.biz.facts }); }
       return ok({ setup: { ...w.biz.meta }, facts: w.biz.facts });
@@ -140,6 +150,8 @@ function world({ hi = false } = {}) {
   };
   w.biz = { profile: true, metaOk: true, meta: { address: "", about: "", map: "", gstin: "", aboutGuessed: false }, facts: { hours: "", upi: "", whatsapp: "", since: "", areas: "", social: {} } };
   w.metaWrites = [];
+  w.soc = { accounts: [], google: { connected: false, status: "none" }, today: { id: uuid(), title: "Fresh today", caption: null }, posted: {}, badPost: [], googleFails: false, items: [], sent: [], blogs: [], blog: { title: "How to keep sweets fresh", body: `## Storing\n\n${"Keep them in a cool and dry place. ".repeat(20)}` } };
+  w.hands.blog = async (topic) => { w.calls.push({ blog: topic }); return w.soc.blog; };
   /** A request's own context, as the route makes one for every request. */
   w.ctx = () => S.ctxOf(owner, hi, w.hands);
   w.say = (text, prev) => S.tellSay(w.ctx(), text, prev);
@@ -828,4 +840,136 @@ test("a business detail: changed elsewhere since the card → left alone; not wr
   assert.equal(undone.status, "done");
   assert.equal(undone.can_undo, false);
   assert.equal(w.biz.facts.since, "2015");
+});
+
+/* ---------------- phase 5: its own channels ---------------- */
+test("today's poster: goes where the owner is connected, not twice to one place, with the words shown first", async () => {
+  const w = world();
+  let r = await w.does({ do: "post_today", where: [] });
+  assert.match(r.notes[0].text, /Finish the poster setup first/);
+  w.poster();
+  r = await w.does({ do: "post_today", where: [] });
+  assert.match(r.notes[0].text, /No social account is connected/);
+  assert.equal(r.notes[0].link.href, "/poster/social");
+
+  const fb = uuid(), ig = uuid(), off = uuid();
+  w.soc.accounts = [{ id: fb, provider: "facebook", name: "Asha Sweets", status: "ok", is_active: true }, { id: ig, provider: "instagram", username: "asha.sweets", status: "ok", is_active: true }, { id: off, provider: "facebook", name: "Old page", status: "reconnect", is_active: true }, { id: uuid(), provider: "whatsapp", name: "Status", status: "ok", is_active: true }];
+  w.soc.google = { connected: true, status: "ok", title: "Asha Sweets" };
+  w.soc.posted = { instagram: "2026-12-24T03:00:00Z" };
+  r = await w.does({ do: "post_today", where: [] });
+  const card = r.rows[0];
+  assert.match(card.card.lines[0], /Where: Facebook \(Asha Sweets\), Google$/);
+  assert.match(card.card.lines.join("|"), /Written with it: “Fresh sweets today! #sweets”/);
+  assert.match(card.card.warn.join("|"), /cannot be taken back.*already gone to Instagram today/);
+  assert.equal(card.card.undo, false);
+  assert.equal(w.calls.filter((c) => c.path === "/api/social/post").length, 0, "nothing goes before the yes");
+
+  const done = await w.yes(card.id);
+  assert.equal(done.status, "done");
+  assert.match(done.result.text, /gone to: Facebook \(Asha Sweets\), Google\./);
+  const post = w.calls.find((c) => c.path === "/api/social/post");
+  assert.deepEqual(post.json.account_ids, [fb]);
+  assert.equal(post.json.caption, "Fresh sweets today! #sweets");
+  assert.equal(w.soc.today.caption, "Fresh sweets today! #sweets", "the words are kept on the poster");
+  assert.deepEqual(w.calls.find((c) => c.path === "/api/google/post").json, { poster_id: w.soc.today.id });
+  await w.yes(card.id);
+  assert.equal(w.calls.filter((c) => c.path === "/api/social/post").length, 1, "a second yes sends nothing more");
+
+  // Only the place the owner named; everywhere already → nothing to do.
+  w.soc.posted = {};
+  r = await w.does({ do: "post_today", where: ["instagram"] });
+  assert.match(r.rows[0].card.lines[0], /Where: Instagram \(asha.sweets\)$/);
+  w.soc.posted = { instagram: "x", facebook: "x", google: "x" };
+  r = await w.does({ do: "post_today", where: [] });
+  assert.match(r.notes[0].text, /already gone to/);
+});
+
+test("today's poster: what did not go is said; nothing gone is not called done; no plan, no poster", async () => {
+  const w = world();
+  w.poster();
+  const fb = uuid();
+  w.soc.accounts = [{ id: fb, provider: "facebook", name: "Page", status: "ok", is_active: true }];
+  w.soc.google = { connected: true, status: "ok" };
+  w.soc.today.caption = "Ready";
+  w.soc.googleFails = true;
+  let r = await w.does({ do: "post_today", where: [] });
+  let done = await w.yes(r.rows[0].id);
+  assert.equal(done.status, "done");
+  assert.match(done.result.text, /gone to: Facebook \(Page\)\. It did not go to: Google: Google session expired/);
+
+  w.soc.badPost = [fb];
+  r = await w.does({ do: "post_today", where: [] });
+  done = await w.yes(r.rows[0].id);
+  assert.equal(done.status, "failed");
+  assert.match(done.result.text, /did not go anywhere/);
+
+  w.soc.today = null;
+  r = await w.does({ do: "post_today", where: [] });
+  assert.match(r.notes[0].text, /paid plan/);
+});
+
+test("reviews: the unanswered ones get a written reply each, three at a time, sent only on yes; one person's, in the owner's words", async () => {
+  const w = world();
+  const item = (id, author, extra = {}) => ({ provider: "google", kind: "review", id, author, text: `Review of ${author}`, rating: 5, replied: null, ...extra });
+  w.soc.items = [item("r1", "Ramesh Kumar"), item("r2", "Sunita", { rating: 2 }), item("r3", "Old one", { replied: "Thanks" }), item("r4", "Page review", { provider: "facebook" }), item("r5", "Stars only", { text: "" }),
+    item("c1", "Imran", { provider: "instagram", kind: "comment", rating: null }), item("r6", "Deepak")];
+  let r = await w.does({ do: "review_reply", who: "", alt: "", text: "", only: "" });
+  const card = r.rows[0];
+  assert.equal(card.card.title, "These 3 replies will be sent");
+  assert.match(card.card.lines[0], /Google · Ramesh Kumar ★★★★★: “Review of Ramesh Kumar”/);
+  assert.equal(card.card.lines[1], "→ “Thank you, Ramesh Kumar!”");
+  assert.match(card.card.lines[2], /Sunita ★★☆☆☆/);
+  assert.match(card.card.lines[4], /Instagram · Imran: /);
+  assert.match(card.card.lines[6], /1 more are waiting/);
+  assert.equal(w.soc.sent.length, 0);
+  const done = await w.yes(card.id);
+  assert.match(done.result.text, /3 replies are sent/);
+  assert.deepEqual(w.soc.sent.map((x) => [x.provider, x.item_id, x.kind, x.text]), [["google", "r1", "review", "Thank you, Ramesh Kumar!"], ["google", "r2", "review", "Thank you, Sunita!"], ["instagram", "c1", "comment", "Thank you, Imran!"]]);
+
+  // The owner's own words need to know whose they are for.
+  r = await w.does({ do: "review_reply", who: "", alt: "", text: "Sorry, we will make it right.", only: "" });
+  assert.equal(r.kind, "ask");
+  r = await w.does({ do: "review_reply", who: "sunita", alt: "", text: "Sorry, we will make it right.", only: "" });
+  assert.equal(r.rows[0].card.title, "This reply will be sent");
+  assert.equal(r.rows[0].card.lines[1], "→ “Sorry, we will make it right.”");
+  r = await w.does({ do: "review_reply", who: "Nobody", alt: "", text: "", only: "" });
+  assert.match(r.notes[0].text, /no unanswered review or comment from "Nobody"/);
+  r = await w.does({ do: "review_reply", who: "", alt: "", text: "", only: "comment" });
+  assert.equal(r.rows[0].card.lines.length, 2);
+  w.soc.items = [];
+  r = await w.does({ do: "review_reply", who: "", alt: "", text: "", only: "" });
+  assert.match(r.notes[0].text, /No review or comment is waiting/);
+});
+
+test("a Google update: only with a profile that is connected, the exact words on the card, sent on yes", async () => {
+  const w = world();
+  let r = await w.does({ do: "google_post", text: "We are closed this Sunday for Christmas." });
+  assert.match(r.notes[0].text, /not connected/);
+  w.soc.google = { connected: true, status: "ok", title: "Asha Sweets" };
+  r = await w.does({ do: "google_post", text: "We are closed this Sunday for Christmas." });
+  assert.equal(r.rows[0].card.lines[0], "“We are closed this Sunday for Christmas.”");
+  const done = await w.yes(r.rows[0].id);
+  assert.equal(done.status, "done");
+  assert.deepEqual(w.calls.find((c) => c.path === "/api/google/post").json, { text: "We are closed this Sunday for Christmas." });
+  w.soc.googleFails = true;
+  r = await w.does({ do: "google_post", text: "New stock has arrived today." });
+  assert.equal((await w.yes(r.rows[0].id)).status, "failed");
+});
+
+test("a blog article: written, shown, and kept only as a draft; not without the plan; not when the writing failed", async () => {
+  const w = world();
+  let r = await w.does({ do: "blog_write", topic: "how to keep sweets fresh" });
+  assert.match(r.rows[0].card.title, /kept as a draft/);
+  assert.match(r.rows[0].card.lines[0], /Title: How to keep sweets fresh/);
+  assert.match(r.rows[0].card.lines[2], /Nobody sees it yet/);
+  assert.equal(w.soc.blogs.length, 0);
+  const done = await w.yes(r.rows[0].id);
+  assert.equal(done.result.link.href, "/poster/biz/blog");
+  assert.deepEqual([w.soc.blogs[0].kind, w.soc.blogs[0].record.status, w.soc.blogs[0].record.title], ["blog", "draft", "How to keep sweets fresh"]);
+  w.soc.blog = { title: "x", body: "too short" };
+  r = await w.does({ do: "blog_write", topic: "anything" });
+  assert.match(r.notes[0].text, /could not write the article/);
+  w.shopOpen = false;
+  r = await w.does({ do: "blog_write", topic: "anything" });
+  assert.match(r.notes[0].text, /not in your plan/);
 });

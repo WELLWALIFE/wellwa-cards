@@ -43,7 +43,7 @@ The owner only: writes goals, sets limits, says yes or no. One voice: every owne
 2 Tell the manager, it does it: website, poster, items first; then CRM and bills (needs the action list per app). **BUILT, see below.**
 3 Chat-style sign-up and "what is still missing" (the business file). **BUILT in part, see below.**
 4 Eyes and brain: every other source into the manager (Google profile, social, repairs, expenses), morning three, weekly review. **BUILT, see below.**
-5 Own channels (low risk): Google post, reviews, social, blog, SEO, catalogue.
+5 Own channels (low risk): Google post, reviews, social, blog, SEO, catalogue. **BUILT in part, see below.**
 6 On the owner's yes: ads (budget, a new ad), offers, credit reminders, purchase order.
 7 Team: one staff list, staff demand and hiring, chat check, complaints register.
 8 Learning: "what it earned", health score, rival trend.
@@ -250,3 +250,33 @@ Not in phase 4 (known, on purpose)
 - A repeat website order from a known customer is merged into the old lead and is not seen as new here.
 - "Ready for over 3 days" on a repair uses when the job last changed, which any edit moves.
 - Seen in a browser with made-up records and a stand-in route; 8 tests. Not tried on real data.
+
+## Phase 5 as built (25 Dec 2026): its own channels, by telling
+Four new kinds of work in "tell the manager" (21 in all). Each shows a card first and does nothing before the owner's yes.
+- `post_today` ("aaj ka poster post kar do", "Instagram par daal do"): today's daily poster to the connected Facebook pages,
+  Instagram accounts and the Google profile, or only the places the owner named. The card shows where and the words that go
+  with it (the poster's saved words; if none, the AI writes them and they are kept on the poster at the yes). A place it has
+  already gone to today is left out and said. The result names each place it went to and each it did not, with the reason.
+  WhatsApp Status is not sent from here.
+- `review_reply` ("reviews ka jawab de do", "Sunita ke review ka jawab do: ..."): the Google reviews and Facebook / Instagram
+  comments without a reply, three at a time. The card shows each one with its stars and the exact reply (the app's own
+  reply writer, or the owner's words for one person). Sent only at the yes. A Facebook Page review is left out (it can only
+  be answered on Facebook); a review with stars and no words is left out.
+- `google_post` ("Google par likh do ki Sunday ko band hai"): a written update on the Google Business Profile, the exact
+  words on the card.
+- `blog_write` ("mithai taza rakhne par blog likho"): the AI writes an article (350 to 500 words, headings, no prices, offers
+  or promises it cannot know); it is kept as a DRAFT in the Blog tool. The owner reads and publishes it there.
+- None of these can be taken back from the card (a public post), and the card says so.
+- Files: `gm-tell-calc.ts` (wants, plans, router lines, screens `reviews`, `blog`), `gm-tell-server.ts` (`planFor`, `run`),
+  `api/manager/tell/route.ts` (`hands.blog`). All through the app's own routes as the owner: `/api/social/accounts`,
+  `/api/google/status`, `/api/poster/today`, `/api/social/post-status`, `/api/poster/caption`, `/api/social/post`,
+  `/api/google/post`, `/api/social/reviews` (+ `/draft`), `/api/biz`. No migration. Nothing runs by itself.
+
+Not in phase 5 (known, on purpose)
+- SEO: there is no route that applies a fix; the SEO screen's checklist stays where it is. The parts the manager can already
+  do: the About (`biz_set`), the products (`product_add`), the areas (`biz_set`).
+- Catalogue: the app has no product catalogue to share (only the website and, for jewellers, `/jc/<username>`). Not built.
+- Nothing here posts or replies by itself: the existing auto-post and auto-reply switches are untouched.
+- An idea poster cannot go to Facebook / Instagram from here (the post route takes only a daily poster).
+- A blog article is not in the sitemap (as before).
+- Tested with stand-in routes (5 new tests). Not tried on a real account: no real post, reply or article was made.

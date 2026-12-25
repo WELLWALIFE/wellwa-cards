@@ -50,6 +50,15 @@ function handsFor(me: { id: string; token: string }): Hands {
     plan: async () => (await posterQuota(me.token, me.id, { posters: true })).plan,
     sitePlan: async () => (await posterQuota(me.token, me.id)).plan,
     bizMeta: (patch) => patchBusinessMeta(me.id, patch),
+    blog: async (topic, biz, hi) => {
+      const system = `You write one blog article for the website of a small business in India. Language: ${hi ? "simple Hindi in Devanagari (keep brand names and common English words as people say them)" : "simple Indian English"}.
+Return ONE JSON object: {"title":"...","body":"..."}. "title": under 70 characters, what a customer would search for. "body": 350 to 500 words; paragraphs separated by a blank line; three or four headings, each on its own line starting with "## "; no other markup, no lists with symbols, no links.
+Write what helps a customer of this kind of business (how to choose, how to care, what to ask, common mistakes). Do NOT state prices, offers, discounts, guarantees, awards, years in business, addresses or phone numbers, and no medical, legal or money promises: you do not know them. Mention the business by name at most twice, the last time in one closing line inviting the reader to get in touch.`;
+      const r = await geminiComplete({ apiKey: process.env.GEMINI_API_KEY ?? "", system, contents: [{ role: "user", parts: [{ text: `BUSINESS: ${biz.name || "-"}\nABOUT IT: ${biz.about || "-"}\nTOPIC (the owner's words): ${topic}` }] }], json: true, temperature: 0.6, maxOutputTokens: 4000, tag: "gm-tell-blog" }).catch(() => null);
+      if (!r || r.blocked || !r.text) return null;
+      const text = r.text.replace(/^```(?:json)?|```$/g, "").trim();
+      try { const o = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)) as { title?: unknown; body?: unknown }; return typeof o.title === "string" && typeof o.body === "string" ? { title: o.title, body: o.body } : null; } catch { return null; }
+    },
   };
 }
 
