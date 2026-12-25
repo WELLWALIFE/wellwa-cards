@@ -170,7 +170,9 @@ export async function renderScene(file, { kind, fmt, tpl, inp, photo, logo, capt
       }
       const m = await sharp(l).metadata(); imgs.push({ input: l, left: Math.round((W - m.width) / 2), top: Math.round(H * 0.14) });
       // Logo + the name people know, together on the closing card (the no-phone, no-line card below draws its own).
-      if (brand && (phone || inp.website || inp.ctaText)) body += textBlock([String(brand).slice(0, 28)], W / 2, H * 0.14 + m.height + base(0.07), base(0.05), { fill: T.text, anchor: "middle", weight: 900 });
+      // A long name is written smaller, never cut ("Wellwa Life India Private Li", 25 Dec 2026).
+      const name = String(inp.brandName || "").trim().slice(0, 40); const ns = name.length > 28 ? Math.min(base(0.05), Math.floor((W * 0.9) / (name.length * 0.6))) : base(0.05);
+      if (brand && (phone || inp.website || inp.ctaText)) body += textBlock([name], W / 2, H * 0.14 + m.height + base(0.07), ns, { fill: T.text, anchor: "middle", weight: 900 });
     }
     else if (brand) {
       // auto-fit: long firm names ("Wellwa Life India Pvt Ltd") wrap to 2 lines and shrink so they never run off the card

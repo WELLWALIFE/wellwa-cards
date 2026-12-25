@@ -1562,14 +1562,20 @@ The owner's own app does not show "paused" yet.
 - Tested on a local copy with a pretend database: the real worker, real ElevenLabs voice, real music; edit, AI picture, a failed AI picture, blank and long lines, refund, ElevenLabs down halfway.
   NOT tested: real Gemini words and pictures in this new flow (they were pretend answers), real stock clips, a real phone.
 - Live after deploy 50: pages 200, the server's worker says elevenlabs:yes, both WhatsApp numbers connected. No real reel was made on the live app yet.
-- **WRONG in b684b659 / deploy 50, corrected in the next commit (not deployed yet):** when my lines were separated from another session's uncommitted ones, `git apply --unidiff-zero` put the ElevenLabs branch of
+- **WRONG in b684b659 / deploy 50, corrected in 4b57c7c2 (deploy 51):** when my lines were separated from another session's uncommitted ones, `git apply --unidiff-zero` put the ElevenLabs branch of
   ttsLine inside another `if`, and an import in stock-reel.mjs was left out. Live effect: a reel with an "el-" voice is read by the Gemini voice "warm"; the rest of the reel is right. The local trial ran the working
   files, not the committed ones, so it did not show. To commit part of a file: put the other lines back in a copy, then check THAT copy (eslint no-undef + diff both ways), never patch without context.
 
-## 25 Dec 2026: Better photo reels: BUILT, NOT DEPLOYED (owner, on the first sample: "perfect hai ya kuchh kamiyan hain?" → "haan, theek karo")
+## 25 Dec 2026: Better photo reels: DEPLOYED (deploy 51, 4b57c7c2) (owner, on the first sample: "perfect hai ya kuchh kamiyan hain?" → "haan, theek karo")
 - bridge/photo-move.mjs (pure, 4 tests): every scene moves a different way (in / out, middle / upper part) until its last frame; the logo's corner is chosen once for the whole reel and each scene's words take the
   calmest of four heights, so they keep off the product's screen and printed name. Only photos the owner put in; stock clips, "AI at the end" pictures and presenter scenes look as before.
 - A photo that is not upright is shown whole on the scene card and in the reel, larger than before. "Fill the screen with this photo" + a slider (scene.focus 0..1) shows the chosen part instead. An automatic
   choice was tried and dropped: it showed the plants and not the machine.
 - The next picture is in place when its line begins (0.35 s earlier; not in presenter reels). End card 3 s when no closing line is spoken (was 3.5).
 - Tested on the local copy with the real worker and voice. The local .env.local has no Gemini key, so AI pictures were not made through the app; the sample's three pictures came from Canva's AI (owner's account).
+- First real reel on the live app after deploy 51 (@Next_Level, 23 credits, voice Anika, 3 AI pictures, 21 s, about 2 minutes to make): done, and no ElevenLabs failure in the worker's log. The sound itself was not listened to by Claude.
+
+## 25 Dec 2026: Two faults the real reel showed: BUILT, NOT DEPLOYED
+- AI pictures for a scene came back with a blank band glued under the photo (3 of 3). The prompt asked for a calm bottom quarter; it now asks for one photograph from edge to edge (reel-maker route, action "picture").
+  Extra words typed in the wish box on the live app removed the cut line (3 of 3); the new prompt itself has not been run (no Gemini key locally).
+- The end card cut a long business name at 28 letters ("Wellwa Life India Private Li"): up to 40 letters are now written smaller. Names up to 28 letters draw exactly as before (same image). bridge/ad-engine.mjs, so also for the other videos' end card.
