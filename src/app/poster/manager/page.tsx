@@ -20,6 +20,7 @@ import { ManagerTell, useTellReady } from "@/components/poster/manager-tell";
 import { ManagerGm } from "@/components/poster/manager-gm";
 import { ManagerFile } from "@/components/poster/manager-file";
 import { ManagerEyes } from "@/components/poster/manager-eyes";
+import { ManagerTeam } from "@/components/poster/manager-team";
 import type { MgrSelf, MgrCheckin, MgrDept, MgrDue, MgrDuty, MgrLeave, MgrMetric, MgrMoney, MgrStock, MgrStockMove, MgrPerson, MgrRole, MgrSettings, MgrTask, MgrUnit } from "@/lib/ai-manager";
 import { BIZ_KITS } from "@/lib/ai-manager-kits";
 import { FREQ_EN, FREQ_HI, STD_DEPTS, STD_METRICS, stdDept } from "@/lib/ai-manager-depts";
@@ -387,6 +388,7 @@ export default function ManagerPage() {
       </>}
 
       {tab === "people" && <>
+      <ManagerTeam tick={told} />
       {/* People */}
       <Card title={T("People", "लोग")} sub={T("Everyone the AI follows up with. They only need WhatsApp — no app.", "जिनसे AI follow-up करेगा। उन्हें बस WhatsApp चाहिए, कोई app नहीं।")}>
         {d.people.length > 0 && (

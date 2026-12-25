@@ -552,6 +552,15 @@ async function planFor(ctx: Ctx, w: Want): Promise<Out> {
         lines: [`${T(hi, "बाकी", "Owes")}: ${rs(x.paise)} (${x.bills.length} ${T(hi, "बिल", x.bills.length === 1 ? "bill" : "bills")})`, `${T(hi, "मोबाइल", "Mobile")}: ${showPhone(x.phone)}`, `${T(hi, "सबसे पुराना बिल", "Oldest bill")}: ${daySay(istDay(Date.parse(x.bills[0].created_at)), hi)}`],
         warn: [sender, ...(days >= 0 && days < 3 ? [days === 0 ? T(hi, "इन्हें आज ही याद भेजी जा चुकी है।", "A reminder already went to them today.") : T(hi, `इन्हें ${days} दिन पहले याद भेजी गई थी।`, `A reminder went to them ${days} day${days === 1 ? "" : "s"} ago.`)] : [])] } };
     }
+    case "ticket": {
+      if (!(await hands.shop()).open) return { no: T(hi, "शिकायत रजिस्टर आपके अभी के प्लान में नहीं है।", "The complaints register is not in your plan yet."), link: screenLink("plan", hi) };
+      if (!w.who) return { ask: T(hi, "यह शिकायत किस ग्राहक की है? नाम बताएँ।", "Whose complaint is this? Tell me the customer's name.") };
+      let phone = w.phone, name = w.who;
+      if (!phone) { const got = await findLead(ownerId, w.who, ""); if ("many" in got) return { ask: sayWhich(w.who, got.many, hi) }; if ("one" in got) { phone = cleanPhone(got.one.phone); name = got.one.name || name; } }
+      if (!phone) return { ask: T(hi, `${w.who} का मोबाइल नंबर क्या है? (ग्राहकों में यह नाम नहीं मिला।)`, `What is ${w.who}'s mobile number? (I did not find this name in your customers.)`) };
+      return { plan: { do: "ticket", who: name, phone, problem: w.problem, urgent: w.urgent }, card: { title: T(hi, "शिकायत रजिस्टर में लिखी जाएगी", "The complaint will be written in the register"), undo: true,
+        lines: [`${T(hi, "ग्राहक", "Customer")}: ${name} · ${showPhone(phone)}`, `${T(hi, "समस्या", "Problem")}: “${w.problem}”`, ...(w.urgent ? [T(hi, "ज़रूरी के रूप में", "Marked urgent")] : []), T(hi, "ग्राहक को कोई message नहीं जाता। किसे देनी है, यह ‘शिकायतें’ की स्क्रीन पर चुनें।", "No message goes to the customer. Choose who handles it on the Complaints screen.")] } };
+    }
     case "po": {
       const shop = await hands.shop();
       if (!shop.open) return noShop();
@@ -835,6 +844,11 @@ async function run(ctx: Ctx, row: Row): Promise<Done> {
       const wa = typeof r.data?.link === "string" && /^https:\/\/wa\.me\//.test(r.data.link) ? r.data.link : "";
       return { ok: !!wa, result: { text: T(hi, "दुकान का WhatsApp जुड़ा नहीं है, इसलिए message अपने आप नहीं गया। इस बटन से अपने WhatsApp से भेजें।", "The shop's WhatsApp is not linked, so the message did not go by itself. Send it from your own WhatsApp with this button."), link: wa ? { href: wa, label: T(hi, `${p.who} को भेजें`, `Send to ${p.who}`) } : dueLink } };
     }
+    case "ticket": {
+      const r = await api<{ record?: { id?: string } }>("/api/biz", { json: { kind: "ticket", record: { person: p.who, phone: p.phone, title: p.problem, type: "complaint", priority: p.urgent ? "urgent" : "normal", status: "open" } } });
+      if (!r.ok || !isId(r.data?.record?.id)) return fail(why(hi, r, "शिकायत नहीं लिखी गई", "The complaint was not written"), screenLink(r.status === 403 ? "plan" : "complaints", hi));
+      return { ok: true, undo: { id: r.data.record.id }, result: { text: T(hi, `${p.who} की शिकायत लिख ली। किसे देनी है, यहाँ चुनें।`, `${p.who}'s complaint is written. Choose who handles it here.`), link: screenLink("complaints", hi) } };
+    }
     case "po": {
       const r = await api<{ id?: string; total_paise?: number }>("/api/mobile/purchases", { json: { order: true, supplier_name: p.supplier, supplier_phone: p.phone, notes: T(hi, "AI Manager से लिखा गया", "Written by the AI Manager"), lines: p.lines.map((l) => ({ itemId: l.itemId, qty: l.qty, cost: l.cost })) } });
       if (!r.ok || !isId(r.data?.id)) return fail(why(hi, r, "order नहीं लिखा गया", "The order was not written"), screenLink("purchase", hi));
@@ -924,6 +938,11 @@ async function unrun(ctx: Ctx, row: Row): Promise<{ ok: boolean; text: string; s
       const to = p.mode === "set" ? was : Math.max(0, i.qty - (next - was));
       const r = await api("/api/mobile/items", { json: { action: "adjust", id: i.id, qty: to } });
       return r.ok ? { ok: true, text: T(hi, `${p.name}: गिनती वापस ${to} कर दी।`, `${p.name}: the count is back to ${to}.`) } : { ok: false, text: why(hi, r, "गिनती वापस नहीं हुई", "The count was not put back") };
+    }
+    case "ticket": {
+      if (!isId(u.id)) return { ok: false, text: T(hi, "वह शिकायत नहीं मिली।", "That complaint was not found.") };
+      const r = await api(`/api/biz?id=${u.id}`, { method: "DELETE" });
+      return r.ok ? { ok: true, text: T(hi, "शिकायत रजिस्टर से हटा दी।", "The complaint is taken off the register.") } : { ok: false, text: why(hi, r, "शिकायत नहीं हटी", "The complaint was not removed"), link: screenLink("complaints", hi) };
     }
     case "po": {
       if (!isId(u.id)) return { ok: false, text: T(hi, "वह order नहीं मिला।", "That order was not found.") };

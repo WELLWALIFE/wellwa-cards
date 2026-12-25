@@ -86,6 +86,7 @@ export type Want =
   | { do: "ad_set"; which: string; alt: string; act: "pause" | "resume" | "budget"; rupees: number | null }
   | { do: "offer"; text: string; from: string; till: string }
   | { do: "dues_remind"; who: string; alt: string }
+  | { do: "ticket"; who: string; phone: string; problem: string; urgent: boolean }
   | { do: "po"; supplier: string; alt: string; low: boolean; lines: { name: string; alt: string; qty: number | null }[] };
 export type Routed =
   | { kind: "do"; wants: Want[] }
@@ -144,6 +145,7 @@ function cleanWant(raw: unknown): Want | null {
     case "ad_set": { const act = oneOf(o.act, ["pause", "resume", "budget"] as const, "pause"); return o.act === act ? { do: "ad_set", which: S(o.which, 80), alt, act, rupees: act === "budget" ? whole(o.rupees) : null } : null; }
     case "offer": { const text = S(o.text, 60); return text.length >= 3 ? { do: "offer", text, from: dayOnly(o.from), till: dayOnly(o.till) } : null; }
     case "dues_remind": return { do: "dues_remind", who, alt };
+    case "ticket": { const problem = S(o.problem, 200); return problem.length >= 3 ? { do: "ticket", who, phone: cleanPhone(S(o.phone, 20)), problem, urgent: o.urgent === true } : null; }
     case "po": {
       const lines = (Array.isArray(o.lines) ? o.lines : []).slice(0, 12).map((l) => (l && typeof l === "object" ? (l as Record<string, unknown>) : {})).map((l) => ({ name: S(l.name, 80), alt: S(l.alt, 80), qty: whole(l.qty) })).filter((l) => l.name);
       const low = o.low === true && !lines.length;
@@ -175,6 +177,7 @@ export const SCREENS: Record<string, { href: string; en: string; hi: string; abo
   calendar: { href: "/poster/calendar", en: "Poster calendar", hi: "पोस्टर कैलेंडर", about: "posters of the coming days, festivals, what is posted when" },
   social: { href: "/poster/social", en: "Social accounts", hi: "सोशल अकाउंट", about: "connecting Facebook, Instagram or Google, turning auto-posting or auto-reply on or off, posting a video or another day's poster" },
   reviews: { href: "/poster/social?tab=reviews", en: "Reviews and comments", hi: "Review और कमेंट", about: "reading every review and comment, changing a reply's words before it goes" },
+  complaints: { href: "/poster/biz/ticket", en: "Complaints", hi: "शिकायतें", about: "reading a complaint, giving it to a staff member, closing it, the customer's rating" },
   blog: { href: "/poster/biz/blog", en: "Blog", hi: "ब्लॉग", about: "reading, changing or publishing a blog post, its photo" },
   crm: { href: "/poster/crm", en: "Customers (CRM)", hi: "ग्राहक (CRM)", about: "deleting or merging leads, importing a list, sending WhatsApp to customers, quotations, giving a lead to a team member" },
   bill: { href: "/poster/mobile/bill", en: "New bill", hi: "नया बिल", about: "a bill with an IMEI / serial number, an exchange, a branch, part payment" },
@@ -227,6 +230,7 @@ ACTIONS
 {"do":"ad_set","which":"","alt":"","act":"pause","rupees":null}   a Facebook / Instagram ad that is ALREADY made: stop it for now ("pause"), start it again ("resume"), or change its daily budget ("budget", with "rupees": the NEW rupees a day). "which": the ad's name if the owner said one. A NEW ad cannot be made here (cannot: ads).
 {"do":"offer","text":"","from":"YYYY-MM-DD","till":"YYYY-MM-DD"}   an offer for the coming posters (for example "10% off on all sweets"). "text": the offer in a few words, as the owner said it. "from": the first day (today if not said). "till": the last day, only if the owner said it. An offer strip on the WEBSITE is site_edit, not this.
 {"do":"dues_remind","who":"","alt":""}   send a payment reminder on WhatsApp to a customer who owes money on a bill. "who": the customer's name or mobile; "" = everyone who owes.
+{"do":"ticket","who":"","phone":"","problem":"","urgent":false}   write a CUSTOMER's complaint or service request into the complaints register. "who": the customer's name; "phone": their mobile if said; "problem": what is wrong, in a few words; "urgent": true only if the owner said so.
 {"do":"po","supplier":"","alt":"","low":false,"lines":[{"name":"","alt":"","qty":0}]}   write a purchase order to a supplier (goods to be bought; nothing is paid or sent). "lines": each item with how many. "low": true with no lines when the owner says to order whatever is running low. "supplier": the supplier's name, if said.
 {"do":"biz_set","field":"","value":""}   the owner TELLS you a detail of their business, to keep (it also goes on the website where the website shows it). "field" is one of: address (the full address), hours (opening timings, as the owner said them, e.g. "Mon-Sat 10 am - 8 pm, Sunday closed"), about (what the business is and does, in the owner's own words, at least two sentences: write down what they said, add nothing), map (a Google Maps link), gstin (the 15-character GST number), upi (the UPI ID, like name@bank), whatsapp (a separate WhatsApp number for customers, 10 digits), instagram, facebook, youtube (the link or the handle), since (the year the business started), areas (the areas or cities it serves). One action per detail. Only what the owner said: never make up or improve a value.
 
@@ -379,6 +383,7 @@ export type Plan =
   | { do: "ad_set"; id: string; name: string; act: "pause" | "resume" | "budget"; rupees: number; was: number }
   | { do: "offer"; text: string; from: string; till: string }
   | { do: "dues_remind"; all: boolean; bill: string; who: string; count: number; paise: number }
+  | { do: "ticket"; who: string; phone: string; problem: string; urgent: boolean }
   | { do: "po"; supplier: string; phone: string; lines: { itemId: string; name: string; qty: number; cost: number }[] };
 
 /** One day as people say it: 5 Jan. */

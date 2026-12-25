@@ -45,7 +45,7 @@ The owner only: writes goals, sets limits, says yes or no. One voice: every owne
 4 Eyes and brain: every other source into the manager (Google profile, social, repairs, expenses), morning three, weekly review. **BUILT, see below.**
 5 Own channels (low risk): Google post, reviews, social, blog, SEO, catalogue. **BUILT in part, see below.**
 6 On the owner's yes: ads (budget, a new ad), offers, credit reminders, purchase order. **BUILT in part, see below.**
-7 Team: one staff list, staff demand and hiring, chat check, complaints register.
+7 Team: one staff list, staff demand and hiring, chat check, complaints register. **BUILT in part, see below.**
 8 Learning: "what it earned", health score, rival trend.
 
 ## Rules that never change
@@ -308,3 +308,32 @@ Not in phase 6 (known, on purpose)
 - A discount that is applied on bills, or a coupon code: the app has no such system.
 - Sending the purchase order to the supplier, paying a supplier: the owner's.
 - Tested with stand-in routes (5 new tests). Not tried on a real account: no ad was touched, no reminder sent.
+
+## Phase 7 as built (25 Dec 2026): the team, as the manager sees it
+On AI Manager → People, at the top ("The team, as I see it"). It only reads.
+- Work and hands (staff demand): each person's last 30 days of work through the manager (given, done, late, open now).
+  "Overloaded" = 8 or more open, or 40% late out of 5 or more. Short of hands = 30% or more late out of 10 or more AND half
+  the people overloaded: then it says so and links to the Jobs tool (hiring is the owner's; it opens no job by itself).
+  One person overloaded while others are not → "move work across before hiring". Under 10 pieces of work → it says it
+  cannot tell.
+- Customer chats (chat check): customers whose LAST WhatsApp message is theirs and has stood for over 2 hours, in the last
+  7 days, with the longest wait. The team's own numbers are left out. An automatic reply counts as an answer.
+- Complaints: both places a complaint can sit, side by side: the complaints register (`biz_records` ticket) and work given
+  to the team (`mgr_tasks` kind complaint). They are NOT merged into one table.
+- One list of the people: AI Manager people, app logins and CRM helpers (`crm_agents`), and the staff register, matched on
+  the mobile's last ten digits, with a chip per list and one line where a person is missing ("on the register, but not in
+  the AI Manager: gets no work on WhatsApp", and the reverse). A row without a number stands alone and says so.
+- A new kind of work in "tell the manager" (26 in all): `ticket` ("Ramesh ki shikayat likho: fridge thanda nahi kar raha").
+  Customer and problem; the number comes from the customers if the name is known, else it is asked. Written on the yes
+  into the complaints register, can be taken back. No message goes to the customer.
+- The manager's answers get the same facts (`teamFacts` in `answerOwner`).
+- Files: `gm-team-calc.ts` (+ test), `gm-team-server.ts`, `api/manager/crew/route.ts`, `components/poster/manager-team.tsx`.
+  No migration.
+
+Not in phase 7 (known, on purpose)
+- The lists are shown together, not made one: adding a person still happens in each tool. Fixing a gap by one tap is not built.
+- A customer's complaint on WhatsApp still goes to the owner as an alert (the old path) and writes no ticket; "to customer
+  care, not to the boss" is not implemented on that path. Changing it changes live behaviour on real numbers: owner's yes.
+- Reading what staff WROTE in chats (tone, wrong promises) is not built: only waiting time.
+- Attendance and bills per counter are not in the "hands" rule yet.
+- Tests only (5 + 1); not seen in a browser with real data.

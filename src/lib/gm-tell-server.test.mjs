@@ -136,6 +136,8 @@ function world({ hi = false } = {}) {
     if (p === "/api/google/post") return w.soc.googleFails ? no(502, "Google session expired — reconnect.") : ok({ ok: true, name: "posts/1" });
     if (p === "/api/social/reviews") { if (method === "GET") return ok({ items: w.soc.items }); w.soc.sent.push(j); return ok({ ok: true }); }
     if (p === "/api/social/reviews/draft") return ok({ reply: `Thank you, ${j.author}!` });
+    if (p === "/api/biz" && method === "DELETE") { w.own.gone.push(path.split("id=")[1]); return ok({ ok: true }); }
+    if (p === "/api/biz" && j.kind === "ticket") { const id = uuid(); w.own.tickets.push({ id, ...j.record }); return ok({ record: { id, ...j.record } }); }
     if (p === "/api/biz") { w.soc.blogs.push(j); return ok({ record: { id: uuid(), ...j.record } }); }
     if (p === "/api/card/facts") {
       if (method === "PATCH") { if (!w.biz.profile) return no(409, "Please finish About you first."); const f = j.facts ?? {}; w.biz.facts = { ...w.biz.facts, ...f, social: { ...w.biz.facts.social, ...(f.social ?? {}) } }; return ok({ facts: w.biz.facts }); }
@@ -158,7 +160,7 @@ function world({ hi = false } = {}) {
   w.biz = { profile: true, metaOk: true, meta: { address: "", about: "", map: "", gstin: "", aboutGuessed: false }, facts: { hours: "", upi: "", whatsapp: "", since: "", areas: "", social: {} } };
   w.metaWrites = [];
   w.soc = { accounts: [], google: { connected: false, status: "none" }, today: { id: uuid(), title: "Fresh today", caption: null }, posted: {}, badPost: [], googleFails: false, items: [], sent: [], blogs: [], blog: { title: "How to keep sweets fresh", body: `## Storing\n\n${"Keep them in a cool and dry place. ".repeat(20)}` } };
-  w.own = { ads: [], live: {}, adCalls: [], adFails: false, offers: [], remindAll: 0, reminded: [], linked: true, items: [], purchases: [], orders: [], cancelled: [] };
+  w.own = { ads: [], live: {}, adCalls: [], adFails: false, offers: [], remindAll: 0, reminded: [], tickets: [], gone: [], linked: true, items: [], purchases: [], orders: [], cancelled: [] };
   w.hands.blog = async (topic) => { w.calls.push({ blog: topic }); return w.soc.blog; };
   /** A request's own context, as the route makes one for every request. */
   w.ctx = () => S.ctxOf(owner, hi, w.hands);
@@ -1101,4 +1103,26 @@ test("a purchase order: named items or whatever is low, to a supplier; written o
   w.own.items = [ghee];
   r = await w.does({ do: "po", supplier: "gupta", alt: "", low: true, lines: [] });
   assert.match(r.notes[0].text, /No item is at or under its low-stock mark/);
+});
+
+/* ---------------- phase 7: a complaint, by telling ---------------- */
+test("a complaint: needs the customer and a number (from the customers if known); written on yes; can be taken back", async () => {
+  const w = world();
+  let r = await w.does({ do: "ticket", who: "", phone: "", problem: "Fridge is not cooling", urgent: false });
+  assert.match(r.text, /Whose complaint/);
+  r = await w.does({ do: "ticket", who: "Ramesh", phone: "", problem: "Fridge is not cooling", urgent: false });
+  assert.match(r.text, /What is Ramesh's mobile number/);
+  db.leads.push({ id: uuid(), owner_id: w.owner, name: "Ramesh Kumar", phone: "+919876500001", alt_phone: "", city: "", status: "new", message: "", notes: "", updated_at: new Date().toISOString() });
+  r = await w.does({ do: "ticket", who: "Ramesh", phone: "", problem: "Fridge is not cooling", urgent: true });
+  assert.deepEqual(r.rows[0].card.lines.slice(0, 3), ["Customer: Ramesh Kumar · 98765 00001", "Problem: “Fridge is not cooling”", "Marked urgent"]);
+  assert.equal(w.own.tickets.length, 0);
+  const done = await w.yes(r.rows[0].id);
+  assert.equal(done.result.link.href, "/poster/biz/ticket");
+  assert.deepEqual({ ...w.own.tickets[0], id: 0 }, { id: 0, person: "Ramesh Kumar", phone: "+919876500001", title: "Fridge is not cooling", type: "complaint", priority: "urgent", status: "open" });
+  await w.undo(r.rows[0].id);
+  assert.deepEqual(w.own.gone, [w.own.tickets[0].id]);
+  r = await w.does({ do: "ticket", who: "Naya Grahak", phone: "+919811122233", problem: "Late delivery", urgent: false });
+  assert.match(r.rows[0].card.lines[0], /Naya Grahak · 98111 22233/);
+  w.shopOpen = false;
+  assert.match((await w.does({ do: "ticket", who: "X", phone: "", problem: "Late delivery", urgent: false })).notes[0].text, /not in your plan/);
 });
