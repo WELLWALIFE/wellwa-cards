@@ -19,6 +19,7 @@ import { ManagerAsk } from "@/components/poster/manager-ask";
 import { ManagerTell, useTellReady } from "@/components/poster/manager-tell";
 import { ManagerGm } from "@/components/poster/manager-gm";
 import { ManagerFile } from "@/components/poster/manager-file";
+import { ManagerEyes } from "@/components/poster/manager-eyes";
 import type { MgrSelf, MgrCheckin, MgrDept, MgrDue, MgrDuty, MgrLeave, MgrMetric, MgrMoney, MgrStock, MgrStockMove, MgrPerson, MgrRole, MgrSettings, MgrTask, MgrUnit } from "@/lib/ai-manager";
 import { BIZ_KITS } from "@/lib/ai-manager-kits";
 import { FREQ_EN, FREQ_HI, STD_DEPTS, STD_METRICS, stdDept } from "@/lib/ai-manager-depts";
@@ -181,6 +182,8 @@ export default function ManagerPage() {
       {tab === "today" && <>
       {/* First on the screen: tell it what to do, or ask (24 Dec 2026). It answers questions too, so the Ask box below goes when this is there. */}
       {tellReady && <ManagerTell onChange={() => { setTold((n) => n + 1); void load(); }} />}
+      {/* The three things that matter most today, what stands where around the business, the week's review (phase 4, 25 Dec 2026) */}
+      <ManagerEyes tick={told} onTab={setTab} />
       {/* What waits for the owner: alerts, leave to allow, cities without a technician, a number that clashes */}
       {(needs > 0 || d.alerts.length > 0) && (
         <Card title={T("Needs you", "आपका ध्यान चाहिए")}>

@@ -42,7 +42,7 @@ The owner only: writes goals, sets limits, says yes or no. One voice: every owne
 1 Spine: approvals inbox + log, goals, daily record, limits; the lead check and the product check. **BUILT, see below.**
 2 Tell the manager, it does it: website, poster, items first; then CRM and bills (needs the action list per app). **BUILT, see below.**
 3 Chat-style sign-up and "what is still missing" (the business file). **BUILT in part, see below.**
-4 Eyes and brain: every other source into the manager (Google profile, social, repairs, expenses), morning three, weekly review.
+4 Eyes and brain: every other source into the manager (Google profile, social, repairs, expenses), morning three, weekly review. **BUILT, see below.**
 5 Own channels (low risk): Google post, reviews, social, blog, SEO, catalogue.
 6 On the owner's yes: ads (budget, a new ad), offers, credit reminders, purchase order.
 7 Team: one staff list, staff demand and hiring, chat check, complaints register.
@@ -217,3 +217,36 @@ Not in phase 3 (known, on purpose)
 - The bill book keeps its own GST number and UPI (Bills → Settings); the card says so, it is not changed from here.
 - Seen in a browser with a made-up business and a stand-in route (the list, the papers, "Tell me" filling the box); 49 tests.
   Not tried: real data, and a `biz_set` card with its yes on a real account.
+
+## Phase 4 as built (25 Dec 2026): eyes on the rest of the business
+What the owner gets, on AI Manager → Today, under the manager's box
+- "Today's three": out of everything it looked at, the three things that matter most, the heaviest first, each with one line
+  of why and a tap to the place where it is put right. Order: a website order not answered, an urgent or overdue complaint,
+  advice waiting for a yes, a Google login that ran out, a paper past its date, repairs / orders past the promised date, new
+  leads not spoken to, follow-ups past time, a social login that ran out, a goal that is behind, the team's work running
+  late, money owed for over 30 days, then what only needs watching, then what is missing from the business file. Nothing
+  waiting → it says so.
+- "Around the business" (folded): each source with a red / amber / green dot and one to three lines: expenses (this month to
+  date against last month to the same date, the category that rose), suppliers (owed, orders placed), repairs and orders in
+  work (in work, ready, late, ready for over 3 days), complaints, website orders, follow-ups, bookings, the Google profile
+  (rating, reviews, the latest without a reply, a login that ran out), posting (the last 7 days), the team's work. A source
+  that was read and is quiet is named in one line at the end; a source that could not be read is not spoken of.
+- "The last 7 days" (folded): the last seven full days against the seven before: sale, bills, profit, new leads, expenses,
+  team work done, posts sent, with the change in percent. A daily record under two weeks old is said.
+- The manager's answers to the owner's questions (the box and WhatsApp) now have these facts too (`eyesFacts` in `answerOwner`).
+
+How it works
+- `src/lib/gm-eyes-calc.ts` (rules and words, pure; `gm-eyes-calc.test.mjs`), `src/lib/gm-eyes-server.ts` (reads only:
+  `ms_expenses`, `ms_purchases`, `ms_jobs`, `job_orders`, `biz_records` kind ticket, `crm_tasks`, `leads` tagged order,
+  `bookings`, `google_accounts`, `social_posts`, `social_accounts`, `mgr_tasks`, `gm_days`, and the daily check's own state),
+  `src/app/api/manager/eyes/route.ts` (GET), `src/components/poster/manager-eyes.tsx`.
+- It is worked out when the screen opens (about 14 small reads); nothing is stored. No migration. It sends nothing.
+
+Not in phase 4 (known, on purpose)
+- The three are on the screen and in the manager's answers; they are not sent on WhatsApp by themselves (a new sending
+  would start off anyway; the owner's daily advice message is as it was).
+- "The latest reviews without a reply" is the count the Google screen kept the last time it was opened, used only while it
+  is under a week old; Google is not asked again here.
+- A repeat website order from a known customer is merged into the old lead and is not seen as new here.
+- "Ready for over 3 days" on a repair uses when the job last changed, which any edit moves.
+- Seen in a browser with made-up records and a stand-in route; 8 tests. Not tried on real data.

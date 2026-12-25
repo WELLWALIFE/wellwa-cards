@@ -125,6 +125,7 @@ export function ManagerGm({ onChange }: { onChange?: () => void }) {
       {err && <p className="rounded-xl bg-red-500/10 p-3 text-sm text-red-600">{err}</p>}
       {msg && <p className="rounded-xl bg-green-500/10 p-3 text-sm text-green-600">{msg}</p>}
 
+      <span id="gm-advice" className="block scroll-mt-24" />
       {/* What waits for the owner's yes or no */}
       {waiting.length > 0 && (
         <Card title={T("My advice: your yes or no", "मेरी सलाह: आपकी हाँ या ना")} sub={T("From your own records. Nothing here is done until you say yes.", "आपके अपने हिसाब से निकली हैं। आपकी हाँ के बिना इनमें से कुछ नहीं होगा।")}>

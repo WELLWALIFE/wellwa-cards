@@ -46,7 +46,7 @@ export function ManagerFile({ tick = 0, canTell, onPeople }: { /** changes when 
   const areas = Object.keys(FILE_AREAS) as FileArea[];
 
   return (
-    <section className="rounded-2xl border border-border bg-surface p-4">
+    <section id="gm-file" className="scroll-mt-24 rounded-2xl border border-border bg-surface p-4">
       <h2 className="text-sm font-bold">{T("What I know about your business", "आपके बिज़नेस के बारे में मुझे क्या पता है")}</h2>
       <p className="mt-0.5 text-xs text-muted">{file.next.length === 0 ? T("I have everything I need. Thank you.", "मुझे जो चाहिए था वह सब मिल गया। धन्यवाद।")
         : T(`${file.known} of ${file.total} things known. The more I know, the less I have to ask and the better I work.`, `${file.total} में से ${file.known} बातें पता हैं। जितना ज़्यादा पता होगा, उतना कम पूछूँगा और उतना अच्छा काम करूँगा।`)}</p>
