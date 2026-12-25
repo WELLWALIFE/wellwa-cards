@@ -28,7 +28,7 @@ export function SetupResume({ variant }: { variant: "float" | "banner" }) {
   const T = (en: string, h: string) => (hi ? h : en);
   // The dashboard layout has no move counter of its own: without it Previous could not tell "an earlier screen" from "none".
   useNavTracker();
-  const { freeDone, freeTotal, nextFree, prevFree, continueTo, continueHref } = useJourney(path);
+  const { steps, freeDone, freeTotal, nextFree, prevFree, continueTo, continueHref } = useJourney(path);
   const [hidden, setHidden] = useState(true);
   useEffect(() => { try { setHidden(sessionStorage.getItem(KEY) === "1"); } catch { setHidden(false); } }, []);
   // The page the owner was on before this one, when they got here by a forward move (a tap): Previous then opens exactly that page.
@@ -57,6 +57,8 @@ export function SetupResume({ variant }: { variant: "float" | "banner" }) {
   const onSetupScreens = /^\/poster\/(welcome|setup|onboard|start|d\/editor|card\/build|card\/edit|plan|products|website\/edit|explainer\/edit|ads|site\/advanced)(\/|$)/.test(path) || /^\/poster\/business(\/|$)/.test(path) || path === "/dashboard" || /^\/cards\/[^/]+$/.test(path);
   // The Home screen of a brand-new account has its own one big button ("Make my website"): a second "Continue" bar made two buttons for one job.
   if (path === "/poster" && freeDone === 0) return null;
+  // Once the card is made, Home has the seven steps (components/poster/first-steps.tsx): one "next" on one screen.
+  if (path === "/poster" && steps?.some((s) => s.key === "card" && s.done)) return null;
   // "Website पूरी करें" has its own one-step guide: a second "Finish setup" box there named another step and covered the list (24 Oct 2026).
   // Not over the order's own screens (thank you / pay, select any one from 6): the bar covered their buttons.
   if (path === "/poster/site/order" || path === "/poster/site/choose" || path === "/poster/site/plans") return null;

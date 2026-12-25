@@ -25,6 +25,9 @@ function useKeyboard(on: boolean): number {
   return on ? kb : 0;
 }
 
+/** Opens the box from another part of a screen, with the start of a sentence in it (the seven steps, first-steps.tsx). */
+export const openManager = (text: string) => window.dispatchEvent(new CustomEvent("gm-tell-open", { detail: text }));
+
 export function ManagerDock() {
   const path = usePathname() ?? "/poster";
   const { lang } = useT();
@@ -49,6 +52,18 @@ export function ManagerDock() {
   }, [path]);
   const ready = useTellReady(signedIn);
   const kb = useKeyboard(open);
+  useEffect(() => {
+    const show = (e: Event) => {
+      const t = (e as CustomEvent<string>).detail;
+      setUsed(true); setOpenOn(path);
+      // The box is drawn first; then the sentence comes into it, as from the business file (manager-file.tsx).
+      if (typeof t === "string" && t) setTimeout(() => window.dispatchEvent(new CustomEvent("gm-tell-fill", { detail: t })), 80);
+    };
+    window.addEventListener("gm-tell-open", show);
+    return () => window.removeEventListener("gm-tell-open", show);
+  }, [path]);
+  // Closed: the screen under it may show something the box has just made.
+  const close = () => { setOpenOn(""); window.dispatchEvent(new Event("gm-tell-closed")); };
 
   // AI Manager's own screen has the box on it already.
   if (!signedIn || !ready || path.startsWith("/poster/manager")) return null;
@@ -72,11 +87,11 @@ export function ManagerDock() {
       )}
 
       {used && (
-        <div className={`fixed inset-0 z-[55] items-end justify-center bg-black/40 ${open ? "flex" : "hidden"}`} style={{ paddingBottom: kb }} onClick={() => setOpenOn("")}>
+        <div className={`fixed inset-0 z-[55] items-end justify-center bg-black/40 ${open ? "flex" : "hidden"}`} style={{ paddingBottom: kb }} onClick={close}>
           <div role="dialog" aria-label="AI Manager" className="flex max-h-[90%] min-h-[55%] w-full max-w-md flex-col rounded-t-2xl bg-surface" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between gap-3 px-4 pb-1 pt-4">
               <p className="flex items-center gap-2 text-lg font-bold"><Sparkles className="h-5 w-5 text-brand" /> {hi ? "AI Manager को बोलें" : "Tell your AI Manager"}</p>
-              <button type="button" onClick={() => setOpenOn("")} aria-label={hi ? "बंद करें" : "Close"} className="text-muted"><X className="h-5 w-5" /></button>
+              <button type="button" onClick={close} aria-label={hi ? "बंद करें" : "Close"} className="text-muted"><X className="h-5 w-5" /></button>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 pt-1">
               <ManagerTell bare focus={open} />

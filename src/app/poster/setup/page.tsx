@@ -8,6 +8,7 @@ import Link from "next/link";
 import { Check, ChevronRight, Crown, LoaderCircle } from "lucide-react";
 import { isLoggedIn } from "@/lib/poster-client";
 import { useJourney, type Step } from "@/lib/journey";
+import { FirstSteps } from "@/components/poster/first-steps";
 import { UnlockDialog, useAiAccess } from "@/lib/ai-access";
 import { PushSetting } from "@/components/push-toggle";
 import { useT } from "@/lib/poster-i18n";
@@ -71,6 +72,7 @@ export default function SetupPage() {
         </>
       )}
 
+      <FirstSteps hi={lang === "hi"} always />
       <PushSetting />
       <Link href="/poster" className="block text-center rounded-2xl border border-border px-4 py-3.5 text-sm font-semibold">{allDone ? T("Go to today's poster", "आज का poster देखें") : T("Later — go to my home", "बाद में — मेरे home पर जाएँ")}</Link>
       {locked && <UnlockDialog title={T(locked.title, locked.titleHi)} subscriptionOnly reason={T(`${locked.sub}. This does the work for you by itself, and it comes with the subscription.`, `${locked.subHi}। यह आपके लिए अपने-आप काम करता है, और subscription के साथ मिलता है।`)} onClose={() => setLocked(null)} />}

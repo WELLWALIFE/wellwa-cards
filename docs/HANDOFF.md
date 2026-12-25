@@ -16,6 +16,17 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
+## 25 Dec 2026: "Learn the app in 7 steps" on Home (owner: "7 din ki bajay 7 steps"; "banne ke baad deploy kar dena aur test bhi karna")
+- After the set-up (lib/journey.ts fills in the business) these seven teach the USE: WhatsApp, a product, a bill by speaking, the daily poster on
+  Facebook / Instagram, Google, one staff, the business in one place. Rules and words: `src/lib/first-steps.ts` (9 tests). Reads: `GET /api/first-steps`
+  (a part that cannot be read is null: never ticked, never pushed). Screen: `components/poster/first-steps.tsx` on Home and on /poster/setup ("All steps").
+- A step ticks itself from the records; two (the report; free: sharing the card) tick when their button is pressed. Skip / seen / put away live on the
+  account in `user_metadata.first_steps` (no migration). Open for accounts under 30 days or once somebody takes part; ONE line for older accounts.
+- A free account gets other steps 3 and 4 (work for the AI Manager; send the card), because the bill book and daily posters are in a plan.
+- "Speak" opens the AI Manager's sheet on the same screen with the sentence begun: `openManager(text)` in manager-dock.tsx (events gm-tell-open / gm-tell-closed).
+- The "Finish setup" bar no longer shows on Home once the card is made (one "next" on one screen); on other screens it is as before.
+- Seen in a browser on a throw-away database (new, old and free account, Hindi and English, phone and computer width). Not tried: a real new sign-up walking all seven.
+
 ## 24 Dec 2026: plan reminders and "your plan has ended" in the app: DEPLOYED (6d1d58fa, owner: "हाँ, deploy करो"), migrations 0126 + 0127 run. First real run of the job: 25 Dec 2026, 10:00 IST
 - Owner's rule: a website, once made, is on for 12 months. The Growth plan is by the month. Two things, each with its own end date.
 - Why nobody was told: the job read trials only; notification_log was never writable (no right on its id counter: 0 rows since 0048); no company WhatsApp chosen; a past plan date was sent to the bridge, which refused it; only 2 phones had notifications on.
