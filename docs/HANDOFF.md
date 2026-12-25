@@ -16,7 +16,7 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
-## 25 Dec 2026: the day's poster is made once, and an AI failure no longer leaves the old design (owner: "why old petrn use app of poster" → "हाँ, बनाकर deploy करो")
+## 25 Dec 2026: the day's poster is made once, and an AI failure no longer leaves the old design: DEPLOYED (deploy 49, 0951324e) (owner: "why old petrn use app of poster" → "हाँ, बनाकर deploy करो")
 - What happened: the noon run saved tomorrow's AI poster under the profile's old style key ("classic"), the app looked for "signature-ai", took it for another design and drew it a
   second time (a second AI picture paid). At 12:39 IST the Gemini prepaid balance was empty (402), so the drawn Colourful design came and replaced the good poster in the app.
 - Rules: `bridge/poster-reuse.mjs` (pure file reads, 8 tests), used by /api/poster/today and social-autopost.mjs. (1) A row is the day's poster by its style OR by its file name ("-sige2" = AI design);
@@ -26,6 +26,9 @@ fixes it; the 500 serves nothing and nothing links to it).
 - `spec.json` beside a stand-in now carries `aiFail: { at, retry }`; `kept: true` = the owner's own choice.
 - Tested with a pretend database and a pretend Gemini (15 checks: noon run → app, old rows, today's real case, AI down / back, two screens at once, name change, Colourful chosen).
 - Open: nobody is told when the Gemini balance runs out; the owner checks it in AI Studio.
+- Live look, 25 Dec 16:47 IST: @Next_Level's Home shows today's AI poster again (free, taken from the disk) and tomorrow's ready one; no new picture was drawn. NOT seen live: asking the AI again
+  after an outage (one other profile, 404af459, still has a stand-in for 25 Dec and gets it at its next opening), and the first noon run with the new code (26 Dec, 12:00 IST).
+- Videos: the list of ways and API prices asked for the same day is in docs/video-options.md. Nothing decided yet.
 
 ## 25 Dec 2026: "Learn the app in 7 steps" on Home: DEPLOYED (deploy 48, e10d551b). Live look: @Next_Level shows the one line, 5/7; nothing pressed on the live account (owner: "7 din ki bajay 7 steps"; "banne ke baad deploy kar dena aur test bhi karna")
 - After the set-up (lib/journey.ts fills in the business) these seven teach the USE: WhatsApp, a product, a bill by speaking, the daily poster on
