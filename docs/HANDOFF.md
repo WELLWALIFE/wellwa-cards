@@ -16,7 +16,7 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
-## 25 Dec 2026: "Learn the app in 7 steps" on Home (owner: "7 din ki bajay 7 steps"; "banne ke baad deploy kar dena aur test bhi karna")
+## 25 Dec 2026: "Learn the app in 7 steps" on Home: DEPLOYED (deploy 48, e10d551b). Live look: @Next_Level shows the one line, 5/7; nothing pressed on the live account (owner: "7 din ki bajay 7 steps"; "banne ke baad deploy kar dena aur test bhi karna")
 - After the set-up (lib/journey.ts fills in the business) these seven teach the USE: WhatsApp, a product, a bill by speaking, the daily poster on
   Facebook / Instagram, Google, one staff, the business in one place. Rules and words: `src/lib/first-steps.ts` (9 tests). Reads: `GET /api/first-steps`
   (a part that cannot be read is null: never ticked, never pushed). Screen: `components/poster/first-steps.tsx` on Home and on /poster/setup ("All steps").
