@@ -87,7 +87,9 @@ export type Want =
   | { do: "offer"; text: string; from: string; till: string }
   | { do: "dues_remind"; who: string; alt: string }
   | { do: "ticket"; who: string; phone: string; problem: string; urgent: boolean }
-  | { do: "po"; supplier: string; alt: string; low: boolean; lines: { name: string; alt: string; qty: number | null }[] };
+  | { do: "po"; supplier: string; alt: string; low: boolean; lines: { name: string; alt: string; qty: number | null }[] }
+  | { do: "seo_fix" }
+  | { do: "catalogue" };
 export type Routed =
   | { kind: "do"; wants: Want[] }
   | { kind: "answer" }                                   // a question about the business: answered from the records, not here
@@ -151,6 +153,8 @@ function cleanWant(raw: unknown): Want | null {
       const low = o.low === true && !lines.length;
       return lines.length || low ? { do: "po", supplier: S(o.supplier, 80), alt, low, lines } : null;
     }
+    case "seo_fix": return { do: "seo_fix" };
+    case "catalogue": return { do: "catalogue" };
     default: return null;
   }
 }
@@ -232,6 +236,8 @@ ACTIONS
 {"do":"dues_remind","who":"","alt":""}   send a payment reminder on WhatsApp to a customer who owes money on a bill. "who": the customer's name or mobile; "" = everyone who owes.
 {"do":"ticket","who":"","phone":"","problem":"","urgent":false}   write a CUSTOMER's complaint or service request into the complaints register. "who": the customer's name; "phone": their mobile if said; "problem": what is wrong, in a few words; "urgent": true only if the owner said so.
 {"do":"po","supplier":"","alt":"","low":false,"lines":[{"name":"","alt":"","qty":0}]}   write a purchase order to a supplier (goods to be bought; nothing is paid or sent). "lines": each item with how many. "low": true with no lines when the owner says to order whatever is running low. "supplier": the supplier's name, if said.
+{"do":"seo_fix"}   make the WEBSITE easier to find on Google ("SEO theek karo", "Google par upar lao", "website Google mein nahi aati"): fills in what is empty for Google (city, type of business, areas, the title and description Google shows). NOT for the Google Business Profile (google_post, or cannot: google) and not for an ad.
+{"do":"catalogue"}   the owner wants their product catalogue: the link to send to customers, or a PDF / print of all products with photos and prices ("catalogue bhejo", "product list ka PDF", "rate list").
 {"do":"biz_set","field":"","value":""}   the owner TELLS you a detail of their business, to keep (it also goes on the website where the website shows it). "field" is one of: address (the full address), hours (opening timings, as the owner said them, e.g. "Mon-Sat 10 am - 8 pm, Sunday closed"), about (what the business is and does, in the owner's own words, at least two sentences: write down what they said, add nothing), map (a Google Maps link), gstin (the 15-character GST number), upi (the UPI ID, like name@bank), whatsapp (a separate WhatsApp number for customers, 10 digits), instagram, facebook, youtube (the link or the handle), since (the year the business started), areas (the areas or cities it serves). One action per detail. Only what the owner said: never make up or improve a value.
 
 RULES
@@ -384,7 +390,8 @@ export type Plan =
   | { do: "offer"; text: string; from: string; till: string }
   | { do: "dues_remind"; all: boolean; bill: string; who: string; count: number; paise: number }
   | { do: "ticket"; who: string; phone: string; problem: string; urgent: boolean }
-  | { do: "po"; supplier: string; phone: string; lines: { itemId: string; name: string; qty: number; cost: number }[] };
+  | { do: "po"; supplier: string; phone: string; lines: { itemId: string; name: string; qty: number; cost: number }[] }
+  | { do: "seo_fix"; cardId: string; username: string; set: { city?: string; category?: string; areas?: string[]; seoTitle?: string; seoDescription?: string } };
 
 /** One day as people say it: 5 Jan. */
 export const daySay = (day: string, hi: boolean) => { const d = new Date(`${day}T00:00:00+05:30`); return Number.isNaN(d.getTime()) ? day : new Intl.DateTimeFormat(hi ? "hi-IN" : "en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" }).format(d); };

@@ -192,9 +192,11 @@ export async function saveFacts(userId: string, profileId: string, facts: CardFa
   return r.ok;
 }
 
-export async function loadCardInputs(me: { id: string; token: string }): Promise<CardInputs> {
+/** token: the owner's own, when the request has one. Without it (the daily run) the same details are read with the service key. */
+export async function loadCardInputs(me: { id: string; token?: string }): Promise<CardInputs> {
   const [who, profiles, prods, reviewRows, ratingRows] = await Promise.all([
-    fetch(`${SUPA_URL}/auth/v1/user`, { headers: { apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "", Authorization: `Bearer ${me.token}` }, cache: "no-store" })
+    (me.token ? fetch(`${SUPA_URL}/auth/v1/user`, { headers: { apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "", Authorization: `Bearer ${me.token}` }, cache: "no-store" })
+      : fetch(`${SUPA_URL}/auth/v1/admin/users/${me.id}`, { headers: serviceHeaders(), cache: "no-store" }))
       .then((r) => (r.ok ? r.json() : null)).catch(() => null) as Promise<{ email?: string; user_metadata?: Meta } | null>,
     selectNew<ProfileRow>(`poster_profiles?user_id=eq.${me.id}&order=is_default.desc,created_at&limit=1`, PROFILE_COLS, ",card_facts"),
     loadProducts(me.id),

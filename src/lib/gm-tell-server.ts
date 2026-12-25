@@ -10,6 +10,9 @@ import { applyEdits, type EditOp } from "@/lib/card-edits";
 import type { EditLang } from "@/lib/card-edit-ai";
 import { ITEM_COLS, billTotals, cleanLine, comboOff, itemTitle, lowToOrder, type ItemRow, type MsCombo } from "@/lib/mobile";
 import type { Card } from "@/lib/types";
+import { applySeo, cleanSeoWords, seoGaps, seoLeftLines, seoLines, type SeoFacts } from "@/lib/seo-fix";
+import { catalogueOf } from "@/lib/catalogue";
+import { cardProducts } from "@/lib/product-page";
 import {
   BIZ_NAMES, BIZ_STORE, PLACE_NAMES, ROUTER_SYSTEM, STAGES, atIso, billLine, billPhone, cleanPhone, cleanRouted, clip, istDay, modeName, norm, nowLine, paiseOf, pick, priceText, routerInput, rs, sayNone, sayWhich, screenLink,
   bizValue, daySay, daysBetween, showPhone, siteWarnings, stars, splitPay, stageName, taskName, whenSay, withRupee,
@@ -44,6 +47,10 @@ export type Hands = {
   bizMeta: (patch: Record<string, string>) => Promise<boolean>;
   /** A blog article written for this business about a topic (the AI writes; nothing is saved). null when it could not be written. */
   blog: (topic: string, biz: { name: string; about: string }, hi: boolean) => Promise<{ title: string; body: string } | null>;
+  /** What Setup knows of the business, for Google (src/lib/seo-fix.ts). null when it could not be read. */
+  seoFacts: () => Promise<SeoFacts | null>;
+  /** The title and the description Google shows, written from the facts only (the AI writes; nothing is saved). The raw answer, or null. */
+  seoWords: (f: SeoFacts & { about: string; products: string[] }, lang: string) => Promise<unknown>;
 };
 export type Ctx = { ownerId: string; hi: boolean; hands: Hands };
 /** One request's context: what is read once is not read again. */
@@ -597,6 +604,32 @@ async function planFor(ctx: Ctx, w: Want): Promise<Out> {
           : T(hi, `“${sup.name}” नाम का सप्लायर पहले की ख़रीद में नहीं है: नया नाम लिखा जाएगा। सप्लायर को कुछ नहीं जाता और कोई पैसा नहीं जाता।`, `There is no supplier named "${sup.name}" in your past purchases: it is written as a new name. Nothing goes to the supplier and no money moves.`),
           ...(total > 1000000 ? [T(hi, "यह ₹10,000 से ऊपर की ख़रीद है।", "This is a purchase above ₹10,000.")] : [])] } };
     }
+    case "seo_fix": {
+      const row = await cardRow(ownerId);
+      if (!row) return { no: T(hi, "आपकी वेबसाइट अभी बनी नहीं है। पहले उसे बना लें:", "Your website is not made yet. Make it first:"), link: { href: "/poster/card/build", label: T(hi, "वेबसाइट बनाएँ", "Make the website") } };
+      if ((await hands.sitePlan()) === "free") return { no: T(hi, "वेबसाइट को बोलकर बदलना paid plan में मिलता है।", "Changing the website by telling it is part of the paid plan."), link: screenLink("plan", hi) };
+      const f = await hands.seoFacts().catch(() => null);
+      if (!f) return { no: T(hi, "आपकी जानकारी अभी पढ़ी नहीं जा सकी। थोड़ी देर में फिर बोलें।", "I could not read your details just now. Tell me again in a little while."), link: screenLink("setup", hi) };
+      const card = liveOf(row), products = cardProducts(card).filter((x) => !(x.item as { sample?: boolean }).sample && x.item.name?.trim());
+      const gaps = seoGaps(card, f, products.length), set = { ...gaps.set };
+      // Words only where the owner wrote none, and only from what is known: one AI call for both lines.
+      if (gaps.needTitle || gaps.needDesc) {
+        const words = cleanSeoWords(await hands.seoWords({ ...f, city: f.city || card.seo?.city || "", trade: f.trade || card.seo?.category || card.jobTitle || "", business: f.business || card.company || card.name, about: String(card.about || card.tagline || "").slice(0, 600), products: products.slice(0, 8).map((x) => x.item.name) }, card.language === "hi" ? "hi" : "en").catch(() => null), f.business || card.company || card.name);
+        if (gaps.needTitle && words.title) set.seoTitle = words.title;
+        if (gaps.needDesc && words.description) set.seoDescription = words.description;
+      }
+      const lines = seoLines(set, hi), left = seoLeftLines(gaps.left, hi);
+      if (!lines.length) return { no: [T(hi, "Google के लिए जो मैं भर सकता हूँ, वह सब आपकी वेबसाइट पर पहले से भरा है।", "Everything I can fill in for Google is already filled in on your website."), ...left].join(" "), link: gaps.left.includes("items") ? screenLink("products", hi) : { href: "/poster/seo", label: T(hi, "Google की सूची देखें", "See the Google checklist") } };
+      return { plan: { do: "seo_fix", cardId: row.id, username: row.username, set }, card: { title: T(hi, "Google के लिए वेबसाइट में यह भरा जाएगा", "This will be filled in on your website, for Google"), undo: true, lines: [...lines, T(hi, "जो पहले से भरा है, उसे मैं नहीं बदलूँगा।", "What is already filled in, I leave as it is.")], ...(left.length ? { warn: left } : {}) } };
+    }
+    case "catalogue": {
+      const row = await cardRow(ownerId);
+      if (!row) return { no: T(hi, "Catalogue आपकी वेबसाइट के products से बनता है, और वेबसाइट अभी बनी नहीं है। पहले उसे बना लें:", "The catalogue is made from your website's products, and the website is not made yet. Make it first:"), link: { href: "/poster/card/build", label: T(hi, "वेबसाइट बनाएँ", "Make the website") } };
+      const cat = catalogueOf(liveOf(row));
+      if (!cat.count) return { no: T(hi, "वेबसाइट पर अभी कोई product नहीं है, इसलिए catalogue ख़ाली है। पहले products जोड़ें:", "There is no product on the website yet, so the catalogue is empty. Add products first:"), link: screenLink("products", hi) };
+      if (row.data.pages?.some((x) => x.slug === "catalogue")) return { no: T(hi, "आपकी वेबसाइट पर ‘catalogue’ नाम का अपना पेज है, वही खुलेगा:", "Your website has its own page named “catalogue”; that is the one that opens:"), link: { href: `/c/${row.username}/catalogue`, label: T(hi, "पेज खोलें", "Open the page") } };
+      return { no: T(hi, `आपका catalogue तैयार है: ${cat.count} products, फ़ोटो और दाम के साथ, हर एक पर ‘WhatsApp पर पूछें’। लिंक ग्राहकों को भेजें; उसी पेज पर ‘प्रिंट / PDF सेव करें’ का बटन है। वेबसाइट पर product बदलते ही यह अपने आप बदल जाता है।`, `Your catalogue is ready: ${cat.count} products with photos and prices, each with “Ask on WhatsApp”. Send the link to customers; the same page has a “Print / Save PDF” button. It changes by itself when a product changes on the website.`), link: { href: `/c/${row.username}/catalogue`, label: T(hi, "Catalogue खोलें", "Open the catalogue") } };
+    }
     case "biz_set": {
       const value = bizValue(w.field, w.value), name = T(hi, BIZ_NAMES[w.field].hi, BIZ_NAMES[w.field].en);
       if (!value) return { ask: T(hi, BIZ_ASK[w.field][0], BIZ_ASK[w.field][1]) };
@@ -857,6 +890,15 @@ async function run(ctx: Ctx, row: Row): Promise<Done> {
       if (!r.ok || !isId(r.data?.id)) return fail(why(hi, r, "order नहीं लिखा गया", "The order was not written"), screenLink("purchase", hi));
       return { ok: true, undo: { id: r.data.id }, result: { text: T(hi, `${p.supplier} के नाम order लिख दिया (${p.lines.length} सामान${r.data.total_paise ? `, ${rs(r.data.total_paise)}` : ""})। सप्लायर को भेजना ‘ख़रीद’ की स्क्रीन से।`, `The order to ${p.supplier} is written (${p.lines.length} item${p.lines.length === 1 ? "" : "s"}${r.data.total_paise ? `, ${rs(r.data.total_paise)}` : ""}). Send it to the supplier from the Purchases screen.`), link: screenLink("purchase", hi) } };
     }
+    case "seo_fix": {
+      const cur = await cardRow(ownerId, p.cardId);
+      if (!cur) return fail(T(hi, "वेबसाइट नहीं मिली।", "The website was not found."));
+      const done = applySeo(liveOf(cur), p.set);
+      if (!done.changed) return fail(T(hi, "ये खाने इस बीच भर दिए गए हैं, इसलिए मैंने कुछ नहीं बदला।", "These were filled in meanwhile, so I changed nothing."));
+      const saved = await saveCard(ownerId, cur.id, done.card);
+      if (!saved) return fail(T(hi, "वेबसाइट save नहीं हुई। फिर से कोशिश करें।", "The website could not be saved. Try again."));
+      return { ok: true, undo: { before: cur.data, hash: sha(saved) }, result: { text: T(hi, "भर दिया। Google इसे अगली बार वेबसाइट पढ़ने पर लेगा; इसमें कुछ दिन लगते हैं, और इससे ऊपर आने का कोई वादा नहीं है।", "Filled in. Google takes it the next time it reads the website; that takes some days, and it is no promise of a higher place."), link: { href: `/c/${p.username}`, label: T(hi, "वेबसाइट देखें", "See the website") } } };
+    }
     case "biz_set": {
       const now = await bizNow(api, p.field);
       if (!now) return fail(T(hi, "आपकी जानकारी अभी पढ़ी नहीं जा सकी, इसलिए कुछ नहीं बदला।", "I could not read your details just now, so nothing was changed."));
@@ -897,7 +939,7 @@ async function unrun(ctx: Ctx, row: Row): Promise<{ ok: boolean; text: string; s
   const { ownerId, hi, hands } = ctx, p = row.plan, u = row.undo ?? {}, api = hands.api;
   const changed = (what: string, whatEn: string) => ({ ok: false, text: T(hi, `${what} इसके बाद फिर बदला गया है, इसलिए मैंने उसे नहीं छेड़ा।`, `${whatEn} was changed again after this, so I left it alone.`) });
   switch (p.do) {
-    case "site_edit": {
+    case "site_edit": case "seo_fix": {
       const cur = await cardRow(ownerId, p.cardId);
       if (!cur || !u.before) return { ok: false, text: T(hi, "वेबसाइट नहीं मिली।", "The website was not found.") };
       if (sha(cur.data) !== u.hash) return { ...changed("वेबसाइट को", "The website"), link: screenLink("website", hi) };

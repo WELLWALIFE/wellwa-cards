@@ -10,6 +10,7 @@ import { aiReply, splitAlert, splitOrder, orderSummary, orderPaise, sellerSiteUr
 import { istInstant } from "@/lib/bookings";
 import { createBooking } from "@/lib/bookings-server";
 import { ownerAlert } from "@/lib/owner-alert";
+import { customerAlert } from "@/lib/care-alert";
 import { serviceExpiry } from "@/lib/single-services-server";
 import type { Card } from "@/lib/types";
 import { asksStock, bookDays, bookedText, bookTurn, cardAnswer, dayMenu, deskBill, deskDue, deskIntent, deskNothing, deskStatus, formQuestions, formTurn, matchItems, orderDoneText, orderList, orderMenu, orderOwnerLine, orderTurn, shopItems, stockAnswer } from "../../bridge/shop-desk.mjs";
@@ -364,7 +365,7 @@ export async function handleCloudValue(acc: CloudAccount, v: WaValue): Promise<v
     if (desk) {
       await reply(acc, card, phone, desk.text);
       if (desk.alert && leadId) await note(acc.owner_id, leadId, `🔔 ${desk.alert}`, true);
-      if (desk.alert) await ownerAlert(acc.owner_id, { name, phone, alert: desk.alert, inbound: text });
+      if (desk.alert) await customerAlert(acc.owner_id, { name, phone, alert: desk.alert, inbound: text });
       continue;
     }
     const flow = text ? await runFlow(ctx, text, firstContact) : null;
@@ -372,7 +373,7 @@ export async function handleCloudValue(acc: CloudAccount, v: WaValue): Promise<v
     if (flow && !flow.askAi) {
       if (!flow.menu || !(await replyMenu(acc, card, phone, flow.menu, flow.text))) await reply(acc, card, phone, flow.text);
       if (flow.alert && leadId) await note(acc.owner_id, leadId, `🔔 ${flow.alert}`, true);
-      if (flow.alert) await ownerAlert(acc.owner_id, { name, phone, alert: flow.alert, inbound: text });
+      if (flow.alert) await customerAlert(acc.owner_id, { name, phone, alert: flow.alert, inbound: text, ...(flow.human ? { hint: "human" as const } : {}) });
       continue;
     }
     if (flow?.askAi) ask = flow.askAi;
@@ -397,7 +398,8 @@ export async function handleCloudValue(acc: CloudAccount, v: WaValue): Promise<v
       if (out) await reply(acc, card, phone, out);
       if (alert && leadId) await note(acc.owner_id, leadId, `🔔 AI alert: ${alert}`, true);
       // With a sound on the owner's phone (owner, 27 Nov 2026) — a CRM note alone tells nobody (lib/owner-alert.ts).
-      if (alert || order) await ownerAlert(acc.owner_id, { name: order?.name || name, phone, alert: order ? `${order.kind === "booking" ? "Booking" : order.kind === "callback" ? "Call back" : "Order"}: ${orderSummary(order)}` : alert!, inbound: text });
+      // An order or a booking is the owner's to hear; a complaint or "I want a person" is customer care's when the owner turned that on (care-alert.ts).
+      if (alert || order) await (order ? ownerAlert : customerAlert)(acc.owner_id, { name: order?.name || name, phone, alert: order ? `${order.kind === "booking" ? "Booking" : order.kind === "callback" ? "Call back" : "Order"}: ${orderSummary(order)}` : alert!, inbound: text });
       // The salesman closed on WhatsApp: the lead carries the order (name, what, value) and goes hot.
       if (order && leadId) {
         const kind = order.kind === "booking" ? "Booking" : order.kind === "callback" ? "Call back" : "Order";

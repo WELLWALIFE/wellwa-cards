@@ -365,3 +365,16 @@ Not in phase 8 (known, on purpose)
   not "I did not follow".
 - Work and hands: 30% or more late AND nothing marked done in 30 days → "the team is not answering me, speak to them
   first", never "think about one more person".
+
+## The seven left-outs (25 Dec 2026)
+What phases 3 to 8 left out on purpose, built on the owner's word. A new ad by telling is still out (waits for the ads work).
+
+| What | Where | Rule that must hold |
+|---|---|---|
+| Score history + forecast | gm-learn-calc.ts `trendOf`, gm-learn-server.ts `keepHealth` / `healthDaily`, gm_days.state.health | One score per day; a score worked out without the business file is never kept; the forecast is a straight line through 30 days, only from 7 kept days over 10+, and says it is not a promise |
+| One-tap list fix | gm-team-calc.ts `Member.fix`, manager-team.tsx | Only when both lists were read; never without a number or a name; two taps; nothing is sent |
+| Complaints to customer care | care-calc.ts (rules), care-alert.ts (sending), limits.care | OFF by default; anything that cannot go to care goes to the owner as before; one message per customer per 30 minutes; orders and bookings are the owner's |
+| SEO fix by telling | seo-fix.ts, tell kind `seo_fix` | Fills only what is empty; rule-based from Setup; AI only for the two Google lines, checked; the About is never written |
+| Catalogue | catalogue.ts, /c/[username]/catalogue, tell kind `catalogue` | The website's own products and its own rules (no sample items, prices hidden when the owner hid them); nothing stored |
+| Papers from a photo | paper-read.ts, /api/biz/paper, bucket biz-docs (0130) | Private bucket, service role only, path under the owner's id; five-minute links; only what is printed is kept; Aadhaar masked |
+| Sign-up as a chat | setup-chat.ts, /api/setup/chat, /poster/hello | Nothing saved before the yes; the kind of business is the owner's pick; no phone, email or password asked; the form stays |

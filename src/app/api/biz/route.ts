@@ -5,6 +5,7 @@
 //   DELETE ?id=                 → { ok }   (its answers go with it)
 // Works on a running plan, like Bills & accounts. Everything through the service role with the owner's id in every query.
 import { NextResponse } from "next/server";
+import { SUPA_URL, serviceHeaders } from "@/lib/admin-guard";
 import { restAsService, userFromRequest } from "@/lib/poster-server";
 import { shopOpen } from "@/lib/mobile-server";
 import { SOON_KINDS, comingUp, BIZ, cleanRecord, mergePeople, salaryExpense, type BizRecord } from "@/lib/biz";
@@ -73,7 +74,11 @@ export async function PATCH(request: Request) {
   const app = old ? BIZ[old.kind] : undefined;
   if (!old || !app) return NextResponse.json({ error: "Not found." }, { status: 404 });
   let patch: Record<string, unknown>;
-  if (b.record) { const c = cleanRecord(app, b.record); if (!c.ok) return NextResponse.json({ error: c.error }, { status: 400 }); patch = c.rec; }
+  if (b.record) {
+    const c = cleanRecord(app, b.record); if (!c.ok) return NextResponse.json({ error: c.error }, { status: 400 });
+    // A document's own file (api/biz/paper) is not a field of the form: it stays with the record when the form is saved again.
+    patch = old.kind === "doc" && old.data?.file ? { ...c.rec, data: { ...c.rec.data, file: old.data.file, ...(old.data.fileName ? { fileName: old.data.fileName } : {}) } } : c.rec;
+  }
   else if (app.statuses.some((s) => s[0] === b.status)) patch = { status: b.status };
   else return NextResponse.json({ error: "Nothing to save." }, { status: 400 });
   const r = await restAsService<BizRecord[]>(`biz_records?id=eq.${old.id}&owner_id=eq.${o}&select=${COLS}`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ ...patch, updated_at: new Date().toISOString() }) });
@@ -103,6 +108,9 @@ export async function DELETE(request: Request) {
   const g = await gate(request); if (!g.me) return g.res;
   const id = new URL(request.url).searchParams.get("id");
   if (!isId(id)) return NextResponse.json({ error: "Not found." }, { status: 404 });
+  // A document's own file goes with it (the private store, api/biz/paper).
+  const file = (await restAsService<{ data: Record<string, unknown> | null }[]>(`biz_records?id=eq.${id}&owner_id=eq.${g.me.id}&kind=eq.doc&select=data&limit=1`).catch(() => null))?.data?.[0]?.data?.file;
   const r = await restAsService(`biz_records?id=eq.${id}&owner_id=eq.${g.me.id}`, { method: "DELETE", headers: { Prefer: "return=minimal" } });
+  if (r.ok && typeof file === "string" && file.startsWith(`${g.me.id}/`) && !file.includes("..")) await fetch(`${SUPA_URL}/storage/v1/object/biz-docs/${file}`, { method: "DELETE", headers: serviceHeaders() }).catch(() => null);
   return r.ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "Could not remove. Please try again." }, { status: 500 });
 }

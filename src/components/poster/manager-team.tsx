@@ -1,13 +1,14 @@
 "use client";
 
 // The AI Manager and the team (phase 7, docs/ai-manager-gm.md): one list of the people out of the app's lists (who is missing where),
-// whether the team has more work than hands, customer chats nobody answered, and the open complaints. It only reads.
+// whether the team has more work than hands, customer chats nobody answered, and the open complaints. It reads; the one thing it changes
+// is on the owner's tap: a person missing from a list is added to it (through the AI Manager's and the register's own routes).
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { api } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
-import type { Level, Team } from "@/lib/gm-team-calc";
+import type { Level, Member, Team } from "@/lib/gm-team-calc";
 
 const DOT: Record<Level, string> = { act: "bg-red-500", watch: "bg-amber-500", ok: "bg-emerald-500" };
 const chip = "rounded-full border border-border px-2 py-0.5 text-[11px]";
@@ -21,6 +22,20 @@ export function ManagerTeam({ tick = 0 }: { /** changes when something was done 
     if (r?.ok && r.data.team) setTeam(r.data.team);
   }, []);
   useEffect(() => { const t = setTimeout(() => void load(), tick ? 2000 : 0); return () => clearTimeout(t); }, [load, tick]);
+  // Closing a gap: first tap shows what will happen, the second does it. busy = the person being added; said = the result, per person.
+  const [ask, setAsk] = useState(""), [busy, setBusy] = useState(""), [said, setSaid] = useState<Record<string, { ok: boolean; text: string }>>({});
+  const fixNow = async (m: Member) => {
+    if (busy) return;
+    setBusy(m.key);
+    const r = m.fix === "manager"
+      ? await api<{ error?: string }>("/api/manager", { method: "POST", json: { action: "person_add", name: m.name, phone: m.phone, role: m.post } }).catch(() => null)
+      : await api<{ error?: string }>("/api/biz", { method: "POST", json: { kind: "staff", record: { person: m.name, phone: m.phone, title: m.post } } }).catch(() => null);
+    const plan = !r?.ok && r?.status === 403;
+    setSaid((x) => ({ ...x, [m.key]: r?.ok ? { ok: true, text: m.fix === "manager" ? T("Added to the AI Manager.", "AI Manager में जोड़ दिया।") : T("Added to the staff register. Fill in salary and joining date there.", "स्टाफ़ रजिस्टर में जोड़ दिया। वेतन और जॉइनिंग की तारीख़ वहाँ भरें।") }
+      : { ok: false, text: plan ? T("The staff register is part of a paid plan that is not running on this account.", "स्टाफ़ रजिस्टर एक paid plan का हिस्सा है, जो इस खाते पर चालू नहीं है।") : r?.data?.error || T("Could not add just now. Try again.", "अभी जोड़ नहीं पाया। फिर कोशिश करें।") } }));
+    setBusy(""); setAsk("");
+    if (r?.ok) void load();
+  };
   if (!team) return null;
   const rows = [team.demand && { key: "demand", ...team.demand, href: team.demand.hire ? "/poster/biz/job" : "", label: T("Open a job", "नौकरी निकालें") }, team.chats && { key: "chats", ...team.chats, href: team.chats.waiting ? "/crm" : "", label: T("Open the chats", "चैट खोलें") },
     team.complaints && { key: "complaints", ...team.complaints, href: (team.complaints.register ?? 0) > 0 ? "/poster/biz/ticket" : "", label: T("Open the register", "रजिस्टर खोलें") }].filter((x): x is NonNullable<typeof x> => !!x);
@@ -69,6 +84,15 @@ export function ManagerTeam({ tick = 0 }: { /** changes when something was done 
                 <span className="font-semibold">{m.name || T("No name", "नाम नहीं")}</span>{m.phone && <span className="ml-1.5 text-xs text-muted">{m.phone.slice(0, 5)} {m.phone.slice(5)}</span>}
                 <span className="mt-1 flex flex-wrap gap-1">{m.manager && <span className={chip}>AI Manager</span>}{m.register && <span className={chip}>{T("Staff register", "स्टाफ़ रजिस्टर")}</span>}{m.login && <span className={chip}>{T("App login", "ऐप लॉगिन")}</span>}{m.crm && <span className={chip}>CRM</span>}</span>
                 {m.gap && <span className="mt-1 block text-xs text-amber-700">{hi ? m.gap.hi : m.gap.en}</span>}
+                {said[m.key] ? <span role="status" className={`mt-1 block text-xs ${said[m.key].ok ? "text-emerald-700" : "text-red-600"}`}>{said[m.key].text}</span>
+                  : m.fix && ask !== m.key ? <button type="button" onClick={() => setAsk(m.key)} className="mt-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold">{m.fix === "manager" ? T("Add to the AI Manager", "AI Manager में जोड़ें") : T("Add to the staff register", "स्टाफ़ रजिस्टर में जोड़ें")}</button>
+                  : m.fix ? (
+                    <span className="mt-1.5 block rounded-lg bg-surface-2 p-2.5 text-xs">
+                      {m.fix === "manager" ? T(`${m.name} will be in the AI Manager${m.post ? ` as “${m.post}”` : ""}. Nothing is sent now; while the AI Manager is on, the evening question goes to ${m.phone.slice(0, 5)} ${m.phone.slice(5)} on WhatsApp.`, `${m.name} AI Manager में जुड़ जाएँगे${m.post ? ` (“${m.post}”)` : ""}। अभी कुछ नहीं भेजा जाएगा; AI Manager चालू रहने पर शाम का सवाल WhatsApp पर ${m.phone.slice(0, 5)} ${m.phone.slice(5)} को जाएगा।`)
+                        : T(`${m.name} will be written on the staff register${m.post ? ` as “${m.post}”` : ""}, with nothing else filled in. No message goes to anyone.`, `${m.name} स्टाफ़ रजिस्टर में लिखे जाएँगे${m.post ? ` (“${m.post}”)` : ""}, बाकी खाने खाली रहेंगे। किसी को कोई मैसेज नहीं जाएगा।`)}
+                      <span className="mt-2 flex gap-2"><button type="button" disabled={!!busy} onClick={() => void fixNow(m)} className="rounded-lg bg-primary px-3 py-1.5 font-semibold text-white disabled:opacity-60">{busy === m.key ? T("Adding…", "जोड़ रहा हूँ…") : T("Yes, add", "हाँ, जोड़ें")}</button><button type="button" disabled={!!busy} onClick={() => setAsk("")} className="rounded-lg border border-border px-3 py-1.5 font-semibold">{T("No", "नहीं")}</button></span>
+                    </span>
+                  ) : null}
               </li>
             ))}
           </ul>

@@ -66,8 +66,10 @@ export function ManagerGm({ onChange }: { onChange?: () => void }) {
     setD(r.data);
     return r.data;
   }, [hi]);
+  const [careWho, setCareWho] = useState<string[]>([]);      // who a customer's complaint would go to now
   const load = useCallback(async () => {
-    const r = await api<GmState>("/api/manager/gm", { fresh: true }).catch(() => null);
+    const r = await api<GmState & { care_people?: string[] }>("/api/manager/gm", { fresh: true }).catch(() => null);
+    if (r?.ok && Array.isArray(r.data.care_people)) setCareWho(r.data.care_people.slice(0, 3));
     if (!r?.ok || r.data.missing) return;
     setD(r.data);
     // Nothing checked yet, or not since half a day: look once now (the daily run does it for an account that is switched on).
@@ -240,6 +242,9 @@ export function ManagerGm({ onChange }: { onChange?: () => void }) {
         <div className="space-y-3">
           <div className="flex items-center gap-3"><p className="min-w-0 flex-1 text-sm">{T("Write my advice to me on WhatsApp too", "मेरी सलाह मुझे WhatsApp पर भी लिखो")}<span className="block text-xs text-muted">{T("Once a day at most. Off = only on this screen.", "दिन में ज़्यादा से ज़्यादा एक बार। बंद = सिर्फ़ इस screen पर।")}</span></p><Toggle on={d.limits.brief} busy={busy === "limits"} label={T("Advice on WhatsApp", "सलाह WhatsApp पर")} onClick={() => saveLimits({ brief: !d.limits.brief })} /></div>
           <div className="flex items-center gap-3"><p className="min-w-0 flex-1 text-sm">{T("Give work to the team without asking me first", "टीम को काम मुझसे पूछे बिना दे दो")}<span className="block text-xs text-muted">{T("Only work inside the business, such as asking a supplier's rate or calling a buyer. I am told what was given.", "सिर्फ़ अंदर का काम, जैसे supplier से rate पूछना या ग्राहक को call करना। क्या दिया, ये मुझे बताया जाएगा।")}</span></p><Toggle on={d.limits.auto_team} busy={busy === "limits"} label={T("Work without asking", "बिना पूछे काम")} onClick={() => saveLimits({ auto_team: !d.limits.auto_team })} /></div>
+          <div className="flex items-center gap-3"><p className="min-w-0 flex-1 text-sm">{T("Send a customer's complaint to customer care, not to me", "ग्राहक की शिकायत मुझे नहीं, customer care को भेजो")}<span className="block text-xs text-muted">{careWho.length
+            ? T(`A complaint, or "I want to talk to a person", on WhatsApp goes to ${careWho.join(", ")}; a complaint is also written down and followed up. Orders and bookings still come to you. If it cannot be sent, it comes to you.`, `WhatsApp पर शिकायत, या "किसी से बात करनी है", ${careWho.join(", ")} को जाएगी; शिकायत लिख भी ली जाएगी और उसका पीछा होगा। Order और booking आपको ही आएँगे। भेजी न जा सके तो आपको आएगी।`)
+            : T("Nobody is in a Customer Support department yet (People → departments). Until someone is, these keep coming to you even with this on.", "Customer Support विभाग में अभी कोई नहीं है (People → विभाग)। जब तक कोई नहीं है, यह चालू होने पर भी ये आपको ही आएँगे।")}</span></p><Toggle on={d.limits.care} busy={busy === "limits"} label={T("Complaints to customer care", "शिकायतें customer care को")} onClick={() => saveLimits({ care: !d.limits.care })} /></div>
           <div className="grid grid-cols-2 gap-2">
             <label className="text-xs text-muted">{T("Do not write to me from", "इस समय से मुझे मत लिखो")}<select value={d.limits.quiet_from} disabled={!!busy} onChange={(e) => saveLimits({ quiet_from: Number(e.target.value) })} className={box}>{HOURS.map((h) => <option key={h} value={h}>{hourLabel(h)}</option>)}</select></label>
             <label className="text-xs text-muted">{T("until", "इस समय तक")}<select value={d.limits.quiet_to} disabled={!!busy} onChange={(e) => saveLimits({ quiet_to: Number(e.target.value) })} className={box}>{HOURS.map((h) => <option key={h} value={h}>{hourLabel(h)}</option>)}</select></label>

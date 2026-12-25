@@ -4,8 +4,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, ChevronDown, Link2, LoaderCircle, MessageCircle, Pencil, Plus, Printer, ReceiptText, Search, Trash2 } from "lucide-react";
-import { api, isLoggedIn } from "@/lib/poster-client";
+import { ArrowLeft, Camera, ChevronDown, FileText, Link2, LoaderCircle, MessageCircle, Pencil, Plus, Printer, ReceiptText, Search, Trash2 } from "lucide-react";
+import { api, authHeaders, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { BIZ, copyWeek, formOf, leaveSummary, questionsOf, surveySummary, listCsv, listTotals, salaryNet, slipsToMake, timesheetWorth, waWords, type BizApp, type BizField, type BizRecord } from "@/lib/biz";
 
@@ -102,6 +102,33 @@ export default function BizKind() {
     } catch { setNote({ ok: false, t: T("No internet.", "इंटरनेट नहीं है।") }); }
     setBusy("");
   }
+  // Documents: the paper itself as a photo or PDF, kept privately (api/biz/paper). Without an id the paper is read and a document is
+  // written from it, and the form opens on it so the owner checks what was read.
+  async function addPaper(file: File | undefined, id = "") {
+    if (!file) return;
+    setBusy(id || "paper"); setNote(null);
+    try {
+      const headers = await authHeaders(); delete headers["content-type"];
+      const fd = new FormData(); fd.append("file", file); if (id) fd.append("id", id);
+      const res = await fetch("/api/biz/paper", { method: "POST", headers, body: fd });
+      const j = (await res.json().catch(() => ({}))) as { record?: BizRecord; read?: boolean; error?: string };
+      if (res.ok && j.record) {
+        const rec = j.record;
+        setD((x) => (x ? { ...x, records: id ? x.records.map((o) => (o.id === rec.id ? rec : o)) : [rec, ...x.records] } : x));
+        if (id) setNote({ ok: true, t: T("✅ The paper is kept with this document, privately.", "✅ काग़ज़ इस record के साथ private रख दिया।") });
+        else { setEdit({ id: rec.id, start: formOf(app, rec) }); window.scrollTo({ top: 0, behavior: "smooth" });
+          setNote({ ok: true, t: j.read ? T("✅ Kept privately. This is what I read from the paper: check it, correct anything wrong, and save.", "✅ Private रख दिया। काग़ज़ से मैंने यह पढ़ा है: देख लें, जो ग़लत हो ठीक करें, और save करें।") : T("✅ Kept privately. I could not read the paper, so fill in the details yourself.", "✅ Private रख दिया। काग़ज़ मैं पढ़ नहीं पाया, इसलिए जानकारी ख़ुद भर दें।") }); }
+      } else setNote({ ok: false, t: j.error || T("The paper could not be kept.", "काग़ज़ रखा नहीं जा सका।") });
+    } catch { setNote({ ok: false, t: T("No internet.", "इंटरनेट नहीं है।") }); }
+    setBusy("");
+  }
+  async function openPaper(r: BizRecord) {
+    // The window is opened at once (a pop-up opened after waiting is blocked on phones), then sent to the five-minute link.
+    const w = window.open("", "_blank");
+    const x = await api<{ url?: string; error?: string }>(`/api/biz/paper?id=${r.id}`, { fresh: true }).catch(() => null);
+    if (x?.ok && x.data.url) { if (w) w.location.href = x.data.url; else location.href = x.data.url; }
+    else { w?.close(); setNote({ ok: false, t: x?.data?.error || T("Could not open the file.", "File खुल नहीं पाई।") }); }
+  }
   async function mark(r: BizRecord, status: string, parent?: string) {
     setBusy(r.id);
     try {
@@ -176,6 +203,10 @@ export default function BizKind() {
         : <p className="text-[12px] text-muted">{T("Make your digital card first; then customers get a link to write to you.", "पहले अपना digital card बनाएँ; तब ग्राहकों को लिखने का लिंक मिलेगा।")}</p>)}
 
       {!edit && <button type="button" onClick={() => { setEdit({ id: "", start: formOf(app, null) }); setNote(null); }} className="inline-flex items-center gap-1.5 rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white print:hidden"><Plus className="h-4 w-4" /> {T(`Add ${app.oneEn}`, `${app.oneHi} जोड़ें`)}</button>}
+      {!edit && kind === "doc" && <label className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-brand/40 bg-brand-soft px-3 py-2 text-sm font-semibold text-brand-ink print:hidden ${busy === "paper" ? "pointer-events-none opacity-60" : ""}`}>
+        {busy === "paper" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />} {busy === "paper" ? T("Reading the paper…", "काग़ज़ पढ़ रहा हूँ…") : T("Add from a photo or PDF", "फ़ोटो या PDF से जोड़ें")}
+        <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="sr-only" disabled={busy === "paper"} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void addPaper(f); }} />
+      </label>}
       {edit && <Form key={edit.id || "new"} app={app} start={edit.start} hi={hi} busy={busy === "form"} onSave={(v) => void save(v)} onCancel={() => setEdit(null)} />}
       {kind === "leave" && d.records.length > 0 && (() => { const L = leaveSummary(d.records, team, today); return (L.off.length > 0 || L.rows.length > 0) && (
         <div className="space-y-1.5 rounded-xl border border-border bg-surface px-3 py-2 text-[13px] print:hidden">
@@ -217,6 +248,9 @@ export default function BizKind() {
           {extra(app, r).map(({ f, text }) => <p key={f.key} className={`mt-1 text-[13px] ${f.type === "long" ? "whitespace-pre-line" : ""}`}><span className="text-muted">{hi ? f.hi : f.en}: </span>{f.type === "link" ? <a href={text} target="_blank" rel="noreferrer" className="font-semibold text-brand-ink underline">{T("Open", "खोलें")}</a> : text}</p>)}
           <div className="mt-2 flex flex-wrap gap-2 text-xs font-semibold">
             <button type="button" onClick={() => { setEdit({ id: r.id, start: formOf(app, r) }); setNote(null); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5"><Pencil className="h-3.5 w-3.5" /> {T("Change", "बदलें")}</button>
+            {kind === "doc" && (r.data?.file
+              ? <button type="button" onClick={() => void openPaper(r)} className="inline-flex items-center gap-1 rounded-full border border-brand/40 bg-brand-soft px-3 py-1.5 text-brand-ink"><FileText className="h-3.5 w-3.5" /> {T("Open the paper", "काग़ज़ खोलें")}</button>
+              : <label className={`inline-flex cursor-pointer items-center gap-1 rounded-full border border-border px-3 py-1.5 ${busy === r.id ? "pointer-events-none opacity-60" : ""}`}><Camera className="h-3.5 w-3.5" /> {busy === r.id ? T("Keeping…", "रख रहा हूँ…") : T("Attach the paper", "काग़ज़ जोड़ें")}<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void addPaper(f, r.id); }} /></label>)}
             {r.phone && <a href={wa(r.phone, waWords(app, r, hi))} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-full border border-[#25D366] px-3 py-1.5 text-[#128C7E]"><MessageCircle className="h-3.5 w-3.5" /> WhatsApp</a>}
             {kind === "blog" && d.username && r.status === "live" && <button type="button" onClick={() => copy(`${location.origin}/blog/${d.username}/${r.id}`)} className="inline-flex items-center gap-1 rounded-full border border-brand/40 bg-brand-soft px-3 py-1.5 text-brand-ink"><Link2 className="h-3.5 w-3.5" /> {T("Copy link", "लिंक कॉपी")}</button>}
             {child && d.username && <button type="button" onClick={() => copy(linkOf(r))} className="inline-flex items-center gap-1 rounded-full border border-brand/40 bg-brand-soft px-3 py-1.5 text-brand-ink"><Link2 className="h-3.5 w-3.5" /> {T("Copy link", "लिंक कॉपी")}</button>}

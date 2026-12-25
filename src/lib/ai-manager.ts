@@ -18,7 +18,7 @@ import { loadBiz } from "@/lib/ai-manager-biz";
 import { gmAnswer, gmFacts, gmReportLines, gmRun, gmWaiting, type Hands } from "@/lib/gm-server";
 import { eyesFacts } from "@/lib/gm-eyes-server";
 import { teamFacts } from "@/lib/gm-team-server";
-import { learnFacts } from "@/lib/gm-learn-server";
+import { healthDaily, learnFacts } from "@/lib/gm-learn-server";
 
 export type MgrSettings = { owner_id: string; enabled: boolean; checkin_hour: number; report_hour: number; approval_limit: number; owner_phone: string; lang: string; morning_hour: number; cmd_read_until: string | null; attendance: boolean; paid_leaves: number; salary_month: string | null; att_proof?: string; self_day?: string | null; line_phone?: string; watch?: Watch };
 export type MgrUnit = { id: string; owner_id: string; name: string; about: string; lat?: number | null; lng?: number | null };
@@ -881,6 +881,7 @@ async function runNow(ownerId: string, opts: { checkinNow?: boolean; reportNow?:
   if (all.settings.enabled && hour >= all.settings.morning_hour && hour < 20) await giveFound(all, day, hour).catch((e) => console.error("[ai-manager] found work:", (e as Error)?.message));
   // Once a day it looks at the whole business (what sells and why, where leads come from, the goals) and asks the owner what it may do.
   await gmRun(all, gmHands(all)).catch((e) => console.error("[ai-manager] general manager:", (e as Error)?.message));
+  if (all.settings.enabled) await healthDaily(ownerId).catch(() => false);      // the day's health score, kept once a day
   // Its own number fell off WhatsApp (unlinked on the phone, or a long time offline): the owner hears on the phone, once a day.
   if (all.settings.line_phone && hour >= all.settings.morning_hour) {
     const exp = await serviceExpiry(ownerId, "crm").catch(() => null), at = exp ? await bridge(ownerId, exp, "status", undefined, "manager") : null;

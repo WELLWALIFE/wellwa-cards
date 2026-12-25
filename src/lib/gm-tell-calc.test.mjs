@@ -258,3 +258,10 @@ test("ads, offers, reminders and orders from the AI: only what makes sense is ke
   assert.equal(C.daySay("2027-01-05", false), "5 Jan");
   for (const k of ["ad_set", "offer", "dues_remind", "po"]) assert.match(C.ROUTER_SYSTEM, new RegExp(`"do":"${k}"`));
 });
+
+test("the website for Google and the catalogue: two kinds that carry nothing", () => {
+  const got = (a) => C.cleanRouted({ kind: "do", actions: [a] });
+  assert.deepEqual(got({ do: "seo_fix", x: 1 }).wants[0], { do: "seo_fix" });
+  assert.deepEqual(got({ do: "catalogue", text: "anything" }).wants[0], { do: "catalogue" });
+  for (const k of ["seo_fix", "catalogue"]) assert.match(C.ROUTER_SYSTEM, new RegExp(`"do":"${k}"`));
+});

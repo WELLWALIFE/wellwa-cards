@@ -5,6 +5,7 @@
 //   POST { action: "yes" | "no" | "undo" | "keep" | "drop", id, lang } → { row }: the card as it now stands
 //   Nothing is done on "say": a card is only shown. The work happens on "yes", through the app's own API, as the owner.
 import { NextResponse } from "next/server";
+import { loadCardInputs } from "@/lib/card-inputs";
 import { patchBusinessMeta } from "@/lib/card-inputs";
 import { userFromRequest, posterQuota, restAsService } from "@/lib/poster-server";
 import { rateLimited } from "@/lib/api-security";
@@ -50,6 +51,23 @@ function handsFor(me: { id: string; token: string }): Hands {
     plan: async () => (await posterQuota(me.token, me.id, { posters: true })).plan,
     sitePlan: async () => (await posterQuota(me.token, me.id)).plan,
     bizMeta: (patch) => patchBusinessMeta(me.id, patch),
+    seoFacts: async () => {
+      const inp = await loadCardInputs(me).catch(() => null);
+      if (!inp) return null;
+      const st = inp.setup;
+      return { business: st.business || st.person || "", trade: st.categoryLabel || "", city: st.city || "", areas: String(inp.facts.areas ?? "").split(/[,\n;]+/).map((x) => x.trim()).filter(Boolean), reach: st.reach };
+    },
+    seoWords: async (f, lang) => {
+      const system = `You write the two lines Google shows for the home page of a small business's website in India. Language: ${lang === "hi" ? "simple Hindi in Devanagari (keep the business name and common English words as people write them)" : "simple Indian English"}.
+Return ONE JSON object: {"title":"...","description":"..."}.
+"title": 30 to 60 characters. It starts with the business's name exactly as given, then what it is, then the city if one is given. Example shape: "Sharma Sweets – Sweet Shop in Jaipur".
+"description": 110 to 155 characters, one or two plain sentences: what the business offers and where, ending with how to reach it ("Call or WhatsApp today").
+Use ONLY the facts given. Do NOT state prices, offers, discounts, years in business, awards, guarantees, "best", "No. 1", "trusted by" or any number that is not in the facts. No phone number, no emoji, no quotation marks, no ALL CAPS.`;
+      const r = await geminiComplete({ apiKey: process.env.GEMINI_API_KEY ?? "", system, contents: [{ role: "user", parts: [{ text: `BUSINESS NAME: ${f.business || "-"}\nWHAT IT IS: ${f.trade || "-"}\nCITY: ${f.city || "-"}\nAREAS SERVED: ${f.areas.join(", ") || "-"}\nABOUT (the owner's words): ${f.about || "-"}\nPRODUCTS / SERVICES: ${f.products.join(", ") || "-"}` }] }], json: true, temperature: 0.3, maxOutputTokens: 400, tag: "gm-tell-seo" }).catch(() => null);
+      if (!r || r.blocked || !r.text) return null;
+      const text = r.text.replace(/^```(?:json)?|```$/g, "").trim();
+      try { return JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)); } catch { return null; }
+    },
     blog: async (topic, biz, hi) => {
       const system = `You write one blog article for the website of a small business in India. Language: ${hi ? "simple Hindi in Devanagari (keep brand names and common English words as people say them)" : "simple Indian English"}.
 Return ONE JSON object: {"title":"...","body":"..."}. "title": under 70 characters, what a customer would search for. "body": 350 to 500 words; paragraphs separated by a blank line; three or four headings, each on its own line starting with "## "; no other markup, no lists with symbols, no links.

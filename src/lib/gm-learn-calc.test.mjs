@@ -15,7 +15,7 @@ const seen = (key, level) => ({ key, level, en: key, hi: key, lines: [{ en: `${k
 const ALL = ["expenses", "suppliers", "weborders", "complaints", "followups", "bookings", "repairs", "orders", "work", "google", "posting"];
 
 test("nothing read: no score, no result, no rivals", () => {
-  assert.deepEqual(L.learnOf(NONE), { health: null, earned: null, rivals: null });
+  assert.deepEqual(L.learnOf(NONE), { health: null, trend: null, earned: null, rivals: null });
   assert.deepEqual(L.learnFactsOf(L.learnOf(NONE)), {});
 });
 
@@ -57,4 +57,32 @@ test("rivals: the newest weekly report against the oldest, two weeks apart at le
   assert.match(v.lead.en, /You gained 30 reviews/);
   assert.equal(L.rivalsOf({ ...NONE, checks: [rep(1, 44, 4, [A(130)]), rep(8, 41, 6, [A(118)])] }), null);   // one week apart: too early
   assert.equal(L.rivalsOf({ ...NONE, checks: [rep(1, 44, 4, [])] }), null);
+});
+
+const dayAgo = (d) => new Date(NOW + 5.5 * 3600_000 - d * DAY).toISOString().slice(0, 10);
+const FULL = { ...NONE, read: ALL, file: { known: 27, total: 27 } };
+
+test("the score over the days: nothing to say on the first day; changes against a week and a month ago; a forecast only from enough days", () => {
+  assert.equal(L.trendOf({ ...NONE }), null);                                  // no score, no trend
+  assert.equal(L.trendOf({ ...FULL, history: [] }), null);                     // today only
+  assert.equal(L.trendOf({ ...FULL, history: [{ day: dayAgo(0), score: 40 }] }), null);   // today's kept row is today, not a second day
+  let t = L.trendOf({ ...FULL, history: [{ day: dayAgo(7), score: 90 }, { day: dayAgo(1), score: 96 }] });
+  assert.deepEqual([t.days, t.week, t.month, t.ahead], [3, 10, null, null]);
+  assert.equal(t.points[t.points.length - 1].score, 100);                      // today's point is today's score
+  assert.match(t.say.en, /kept the score on 3 days/);
+  // ten days, rising one point a day up to today's 100: the line points past 100 and is held at 100
+  t = L.trendOf({ ...FULL, history: Array.from({ length: 12 }, (_, i) => ({ day: dayAgo(i + 1), score: 99 - i })) });
+  assert.deepEqual([t.week, t.ahead], [7, 100]);
+  assert.match(t.say.en, /held steady/);
+  // falling two points a day
+  const weak = { ...FULL, seen: [seen("weborders", "act"), seen("complaints", "act"), seen("followups", "act"), seen("expenses", "act"), seen("suppliers", "act")] };
+  const now = L.healthOf(weak).score;
+  t = L.trendOf({ ...weak, history: Array.from({ length: 12 }, (_, i) => ({ day: dayAgo(i + 1), score: Math.min(100, now + 2 * (i + 1)) })) });
+  assert.equal(t.ahead, Math.max(0, now - 60));
+  assert.match(t.say.en, /not a promise/);
+  assert.equal(t.month, null);
+  // junk and days older than 90 are left out; a month ago is found within five days
+  t = L.trendOf({ ...FULL, history: [{ day: dayAgo(200), score: 10 }, { day: "x", score: 5 }, { day: dayAgo(33), score: 70 }, { day: dayAgo(3), score: Number.NaN }] });
+  assert.deepEqual([t.days, t.week, t.month], [2, null, 30]);
+  assert.match(JSON.stringify(L.learnFactsOf(L.learnOf({ ...FULL, history: [{ day: dayAgo(7), score: 90 }] }))), /\+10 against a week ago/);
 });

@@ -155,6 +155,7 @@ function world({ hi = false } = {}) {
     crm: async () => w.crm,
     plan: async () => w.plan,
     sitePlan: async () => w.sitePlan,
+    seoFacts: async () => w.seoFacts, seoWords: async (f) => { w.calls.push({ seoWords: f }); return w.seoWords; },
     bizMeta: async (patch) => { if (!w.biz.metaOk) return false; w.metaWrites.push(patch); for (const [k, v] of Object.entries(patch)) if (k !== "aboutMade") w.biz.meta[k] = v; if ("about" in patch) w.biz.meta.aboutGuessed = false; return true; },
   };
   w.biz = { profile: true, metaOk: true, meta: { address: "", about: "", map: "", gstin: "", aboutGuessed: false }, facts: { hours: "", upi: "", whatsapp: "", since: "", areas: "", social: {} } };
@@ -1133,4 +1134,66 @@ test("the AI does not answer at all: it says so, and does not say it did not fol
   const r = await S.tellSay(w.ctx(), "kal 10 baje bank jana hai");
   assert.equal(r.kind, "text");
   assert.match(r.text, /My AI is not answering right now/);
+});
+
+test("the website for Google: fills only what is empty, the AI's words only inside their limits, and it can be taken back", async () => {
+  const w = world();
+  w.seoFacts = { business: "Asha Store", trade: "Sweet shop", city: "Jaipur", areas: [], reach: "local" };
+  w.seoWords = { title: "Asha Store – Sweet Shop in Jaipur", description: "Fresh sweets and namkeen in Jaipur, made every day. Call or WhatsApp Asha Store to order today." };
+  let r = await w.does({ do: "seo_fix" });
+  assert.match(r.notes[0].text, /not made yet/);                               // no website
+  const c = w.site({ about: "A shop.", seo: { googleVerify: "tag1" } });
+  r = await w.does({ do: "seo_fix" });
+  const card = r.rows[0].card;
+  assert.match(card.title, /for Google/);
+  assert.deepEqual(card.lines.slice(0, 5), ["City: “Jaipur”", "Type of business: “Sweet shop”", "Areas served: “Jaipur”", "The title Google shows: “Asha Store – Sweet Shop in Jaipur”", `The description Google shows: “${w.seoWords.description}”`]);
+  assert.equal(card.warn.length, 2);                                           // the About is short, and there are no products
+  assert.equal(c.data.seo.city, undefined);                                    // nothing changes before the yes
+  const done = await w.yes(r.rows[0].id);
+  assert.match(done.result.text, /no promise/);
+  assert.deepEqual(c.data.seo, { googleVerify: "tag1", city: "Jaipur", category: "Sweet shop", areas: ["Jaipur"] });
+  assert.equal(c.data.seoTitle, "Asha Store – Sweet Shop in Jaipur");
+  assert.equal(c.data.about, "A shop.");                                       // the About is never written here
+  // all filled now: nothing to do, and it says what is left for the owner
+  r = await w.does({ do: "seo_fix" });
+  assert.match(r.notes[0].text, /already filled in/); assert.match(r.notes[0].text, /About text is short/);
+  // taken back
+  const id = (await S.tellList(w.owner)).find((x) => x.can_undo)?.id;
+  const back = await w.undo(id);
+  assert.match(back.result?.text ?? back.text ?? "", /back as it was/);
+  assert.deepEqual([c.data.seo, c.data.seoTitle], [{ googleVerify: "tag1" }, undefined]);
+});
+
+test("the website for Google: bad words from the AI are dropped, and a free plan is told so", async () => {
+  const w = world();
+  w.seoFacts = { business: "Asha Store", trade: "", city: "", areas: [], reach: "local" };
+  w.seoWords = { title: "BEST SHOP", description: "short" };
+  w.site({ about: "x".repeat(100), seo: { city: "Delhi", category: "Bakery", areas: ["Rohini"] } });
+  let r = await w.does({ do: "seo_fix" });
+  assert.match(r.notes[0].text, /already filled in/);                          // nothing by rule, and the AI's two lines were not fit to keep
+  w.seoWords = null;
+  r = await w.does({ do: "seo_fix" });
+  assert.match(r.notes[0].text, /already filled in/);
+  w.seoFacts = null;
+  r = await w.does({ do: "seo_fix" });
+  assert.match(r.notes[0].text, /could not read your details/);
+  w.sitePlan = "free";
+  r = await w.does({ do: "seo_fix" });
+  assert.match(r.notes[0].text, /paid plan/);
+});
+
+test("the catalogue: the link when there are products, else what to do first", async () => {
+  const w = world();
+  let r = await w.does({ do: "catalogue" });
+  assert.match(r.notes[0].text, /website is not made yet/);
+  const c = w.site();
+  r = await w.does({ do: "catalogue" });
+  assert.match(r.notes[0].text, /catalogue is empty/); assert.equal(r.notes[0].link.href, "/poster/products");
+  c.data.pages.push({ id: "p", slug: "products", label: "Products", blocks: [{ id: "b", kind: "product", title: "", items: [{ name: "Kaju Katli", price: "900", features: [], specs: [] }, { name: "Sample", sample: true, features: [], specs: [] }] }] });
+  r = await w.does({ do: "catalogue" });
+  assert.match(r.notes[0].text, /catalogue is ready: 1 products/); assert.equal(r.notes[0].link.href, `/c/${c.username}/catalogue`);
+  assert.equal(r.rows.length, 0);                                              // nothing to say yes to: nothing is changed
+  c.data.pages.push({ id: "c", slug: "catalogue", label: "Catalogue", blocks: [] });
+  r = await w.does({ do: "catalogue" });
+  assert.match(r.notes[0].text, /its own page named/);
 });

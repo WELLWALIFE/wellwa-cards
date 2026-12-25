@@ -74,3 +74,20 @@ test("complaints: both registers, each only when it was read", () => {
   assert.equal(C.teamOf({ ...NONE, tickets: 3 }).complaints.en, "Open complaints: 3 in the complaints register.");
   assert.equal(C.teamOf({ ...NONE, tickets: 0, tasks: [] }).complaints.en, "No complaint is open.");
 });
+
+test("closing a gap: the list a person can be added to with one tap; never without a number or a name", () => {
+  const t = C.teamOf({ ...NONE, people: [{ id: "p1", name: "Ravi", phone: "+919000000001", role: "Sales" }, { id: "p2", name: "Mona", phone: "9000000002" }],
+    agents: [{ name: "Login Only", phone: "9000000004", tasks: [] }, { name: "Helper", phone: "9000000005", tasks: null }],
+    register: [{ person: "Mona", phone: "9000000002", title: "Accounts" }, { person: "Asha", phone: "90000 00003", title: "Technician" }, { person: "No Number", phone: "" }, { person: "A", phone: "9000000006" }] });
+  const m = Object.fromEntries(t.members.map((x) => [x.name, x]));
+  assert.deepEqual([m.Ravi.fix, m.Ravi.post], ["register", "Sales"]);            // in the manager, not on the register
+  assert.deepEqual([m.Asha.fix, m.Asha.post], ["manager", "Technician"]);        // on the register, not in the manager
+  assert.deepEqual([m.Mona.fix, m.Mona.gap, m.Mona.post], [null, null, "Accounts"]);
+  assert.equal(m["Login Only"].fix, "manager");                                  // a login in no staff list
+  assert.deepEqual([m.Helper.fix, m.Helper.gap], [null, null]);                  // a CRM helper without a login is no gap
+  assert.equal(m["No Number"].fix, null);                                        // cannot be matched, so cannot be added
+  assert.equal(m.A.fix, null);                                                   // a one-letter name is not sent to the other list
+  // the register was not read: nobody is offered for it
+  const u = C.teamOf({ ...NONE, people: [{ id: "p1", name: "Ravi", phone: "9000000001" }], agents: [], register: null });
+  assert.equal(u.members[0].fix, null);
+});

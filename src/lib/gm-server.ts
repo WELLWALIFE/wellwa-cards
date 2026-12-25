@@ -108,7 +108,9 @@ export async function gmCheck(ownerId: string, watch: Watch, lowKnown: string[],
   const insight: Insight = { day, products: productCheck(raw, day, outDays), leads: leadCheck(raw, addDays(day, -1), Date.now()), money: moneyCheck(raw, books, day) };
 
   const sold = new Set(soldLines(raw).map((s) => s.key)), google = list(await rest<{ rating: number | null; review_count: number | null }[]>(`google_accounts?user_id=eq.${ownerId}&select=rating,review_count&limit=1`).catch(() => null))[0];
-  const state = { owed: insight.money.owed, old_owed: insight.money.oldOwed, out: raw.items.filter((i) => i.left <= 0 && sold.has(`i:${i.id}`)).map((i) => `i:${i.id}`).slice(0, 200),
+  // The day's health score is written by gm-learn-server; this check writes the whole state again, so it carries the score over.
+  const kept = Number(list(await rest<{ state: { health?: number } | null }[]>(`gm_days?owner_id=eq.${ownerId}&day=eq.${day}&select=state&limit=1`).catch(() => null))[0]?.state?.health);
+  const state = { ...(Number.isFinite(kept) ? { health: kept } : {}), owed: insight.money.owed, old_owed: insight.money.oldOwed, out: raw.items.filter((i) => i.left <= 0 && sold.has(`i:${i.id}`)).map((i) => `i:${i.id}`).slice(0, 200),
     low: raw.items.filter((i) => i.low > 0 && i.left <= i.low).length, stock_value: Math.round(raw.items.reduce((s, i) => s + Math.max(0, i.left) * i.cost, 0)),
     ads_live: raw.ads.filter((a) => String(a.effective_status || a.status).toUpperCase() === "ACTIVE" && !a.ended_at).length, ads_spend: Math.round(raw.ads.reduce((s, a) => s + (Number(a.spend_paise) || 0), 0) / 100), ads_results: raw.ads.reduce((s, a) => s + (Number(a.results) || 0), 0),
     visits_7d: raw.visits?.a ?? null, rating: google?.rating ?? null, reviews: google?.review_count ?? null };

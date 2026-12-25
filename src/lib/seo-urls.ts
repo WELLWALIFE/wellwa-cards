@@ -3,6 +3,7 @@
 import type { MetadataRoute } from "next";
 import { advancedItems, activeAdvanced, livePages, withAdvancedPages } from "@/lib/site-advanced";
 import { cardProducts } from "@/lib/product-page";
+import { catalogueOf } from "@/lib/catalogue";
 import { sitePaused, sitePending } from "@/lib/site-ready";
 import type { Card, CardPage } from "@/lib/types";
 
@@ -22,6 +23,7 @@ export function cardUrls(home: string, r: Row, full = true): MetadataRoute.Sitem
     return [
       ...pages.map((p, i) => ({ url: i === 0 ? home : `${home}/${encodeURIComponent(p.slug)}`, lastModified, changeFrequency: "weekly" as const, priority: i === 0 ? 0.9 : 0.7 })),
       ...(full ? advancedItems(card) : []).map((it) => ({ url: `${home}/${encodeURIComponent(it.slug)}`, lastModified, changeFrequency: "weekly" as const, priority: 0.6 })),
+      ...catalogueUrl(home, card, lastModified),
     ];
   }
   const pages = (r.pages ?? []).filter((p, i) => i === 0 || (p.blocks ?? []).length > 0);
@@ -33,7 +35,13 @@ export function cardUrls(home: string, r: Row, full = true): MetadataRoute.Sitem
       lastModified, changeFrequency: "weekly" as const, priority: i === 0 ? 0.9 : 0.7,
     })),
     ...(full ? products : []).map((p) => ({ url: `${home}/${encodeURIComponent(p.slug)}`, lastModified, changeFrequency: "weekly" as const, priority: 0.6 })),
+    ...catalogueUrl(home, { username: r.username, pages, site: r.site } as Card, lastModified),
   ];
+}
+/** The catalogue page (src/lib/catalogue.ts): listed when it has a product to show and the card has no page of its own at that address. */
+function catalogueUrl(home: string, card: Card, lastModified: Date): MetadataRoute.Sitemap {
+  if ((card.pages ?? []).some((p) => p.slug === "catalogue") || !catalogueOf(card).count) return [];
+  return [{ url: `${home}/catalogue`, lastModified, changeFrequency: "weekly" as const, priority: 0.6 }];
 }
 
 

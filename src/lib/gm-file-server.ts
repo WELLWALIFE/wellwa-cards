@@ -22,7 +22,7 @@ async function count(path: string): Promise<number | null> {
 }
 const soft = <T,>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
 
-export async function fileFacts(me: { id: string; token: string }): Promise<FileFacts> {
+export async function fileFacts(me: { id: string; token?: string }): Promise<FileFacts> {
   const id = me.id, today = istDay(), soon = istDay(Date.now() + 30 * 86400_000);
   const [inputs, cardRows, products, shop, google, social, pay, team, goals, docs, due] = await Promise.all([
     loadCardInputs(me),
@@ -54,4 +54,4 @@ export async function fileFacts(me: { id: string; token: string }): Promise<File
     docsDue: due?.ok && Array.isArray(due.data) ? due.data.filter((d) => d.day).map((d) => ({ title: String(d.title ?? "").slice(0, 80), day: String(d.day) })) : [],
   };
 }
-export async function fileOf(me: { id: string; token: string }): Promise<FileView> { return fileView(await fileFacts(me), istDay()); }
+export async function fileOf(me: { id: string; token?: string }): Promise<FileView> { return fileView(await fileFacts(me), istDay()); }

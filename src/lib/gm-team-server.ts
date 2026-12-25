@@ -18,9 +18,9 @@ async function pages<T>(path: string, max = 3): Promise<T[] | null> {
 export async function teamRaw(ownerId: string): Promise<TeamRaw> {
   const now = Date.now(), own = `owner_id=eq.${ownerId}`, ago = (d: number) => enc(new Date(now - d * DAY).toISOString());
   const [people, agents, register, tasks, chats, tickets] = await Promise.all([
-    pages<{ id: string; name: string; phone: string | null }>(`mgr_people?${own}&active=is.true&order=name,id&select=id,name,phone`, 1),
+    pages<{ id: string; name: string; phone: string | null; role: string | null }>(`mgr_people?${own}&active=is.true&order=name,id&select=id,name,phone,role`, 1),
     pages<{ name: string | null; phone: string | null; tasks: string[] | null }>(`crm_agents?${own}&active=is.true&order=id&select=name,phone,tasks`, 1),
-    pages<{ person: string | null; phone: string | null }>(`biz_records?${own}&kind=eq.staff&status=eq.working&order=id&select=person,phone`, 1),
+    pages<{ person: string | null; phone: string | null; title: string | null }>(`biz_records?${own}&kind=eq.staff&status=eq.working&order=id&select=person,phone,title`, 1),
     pages<NonNullable<TeamRaw["tasks"]>[number]>(`mgr_tasks?${own}&or=(status.in.(open,stuck),created_at.gte.${ago(30)})&order=created_at.desc,id&select=person_id,status,due_at,done_at,created_at,kind`),
     pages<{ phone: string; direction: string; sent_at: string }>(`wa_messages?${own}&sent_at=gte.${ago(7)}&order=sent_at.desc,id&select=phone,direction,sent_at`, 8),
     pages<{ id: string }>(`biz_records?${own}&kind=eq.ticket&status=neq.done&order=id&select=id`, 2),

@@ -265,13 +265,13 @@ export function goalLine(g: Goal, p: Pace): string {
 }
 
 /* ---------------- its limits ---------------- */
-export type Limits = { /** hours (India) between which it writes nothing to the owner */ quiet_from: number; quiet_to: number; /** it writes its advice on WhatsApp (else on the screen only) */ brief: boolean; /** work for the team is given without asking first */ auto_team: boolean };
+export type Limits = { /** hours (India) between which it writes nothing to the owner */ quiet_from: number; quiet_to: number; /** it writes its advice on WhatsApp (else on the screen only) */ brief: boolean; /** work for the team is given without asking first */ auto_team: boolean; /** a customer's complaint or "talk to a person" on WhatsApp goes to customer care, not to the owner (care-alert.ts) */ care: boolean };
 /** Anything that sends starts off, and the owner turns it on (owner, 24 Dec 2026: new sending goes on one switch at a time, on a yes). */
-export const LIMITS: Limits = { quiet_from: 21, quiet_to: 8, brief: false, auto_team: false };
+export const LIMITS: Limits = { quiet_from: 21, quiet_to: 8, brief: false, auto_team: false, care: false };
 export function cleanLimits(v: unknown): Limits {
   const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
   const hour = (x: unknown, d: number) => { const n = Math.round(Number(x)); return x !== undefined && x !== null && x !== "" && n >= 0 && n <= 23 ? n : d; };
-  return { quiet_from: hour(o.quiet_from, LIMITS.quiet_from), quiet_to: hour(o.quiet_to, LIMITS.quiet_to), brief: o.brief === true, auto_team: o.auto_team === true };
+  return { quiet_from: hour(o.quiet_from, LIMITS.quiet_from), quiet_to: hour(o.quiet_to, LIMITS.quiet_to), brief: o.brief === true, auto_team: o.auto_team === true, care: o.care === true };
 }
 /** In the quiet hours? (from 21 to 8 runs over midnight; the same hour twice = never quiet). */
 export const isQuiet = (l: Limits, hour: number) => (l.quiet_from === l.quiet_to ? false : l.quiet_from > l.quiet_to ? hour >= l.quiet_from || hour < l.quiet_to : hour >= l.quiet_from && hour < l.quiet_to);

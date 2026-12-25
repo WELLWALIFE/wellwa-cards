@@ -11,6 +11,8 @@ export type LearnRaw = {
   seen: Seen[]; read: string[];
   /** The business file: how much of it is known. */
   file: { known: number; total: number } | null;
+  /** The score kept on earlier days (gm_days.state.health), oldest first. */
+  history?: { day: string; score: number }[] | null;
   proposals: { kind: string; data: Record<string, unknown> | null; status: string; base: { metric?: string; value?: number } | null; outcome: { value?: number } | null; created_at: string; decided_at: string | null }[] | null;
   commands: { status: string; created_at: string }[] | null;
   /** The weekly Google reports, any order. */
@@ -20,7 +22,10 @@ export type Part = { key: string; en: string; hi: string; got: number; of: numbe
 export type Health = { score: number; band: "good" | "fair" | "weak"; parts: Part[]; pulls: Say[] };
 export type Earned = { days: number; advice: number; yes: number; no: number; lapsed: number; told: number; measured: { en: string; hi: string; dir: "up" | "down" | "same" }[]; up: number; down: number };
 export type Rivals = { from: string; to: string; days: number; you: Say[]; others: { name: string; en: string; hi: string }[]; lead: Say | null };
-export type Learn = { health: Health | null; earned: Earned | null; rivals: Rivals | null };
+/** The score over the days it was kept. week / month: the change against the score about 7 / 30 days ago (null when there is no such day).
+ *  ahead: where the last 30 days point to in 30 more days (null until there are enough days). */
+export type Trend = { points: { day: string; score: number }[]; days: number; week: number | null; month: number | null; ahead: number | null; say: Say };
+export type Learn = { health: Health | null; trend: Trend | null; earned: Earned | null; rivals: Rivals | null };
 
 const DAY = 86_400_000;
 const PARTS: { key: string; en: string; hi: string; of: string[] }[] = [
@@ -96,9 +101,41 @@ export function rivalsOf(r: LearnRaw): Rivals | null {
   return { from: a.created_at.slice(0, 10), to: b.created_at.slice(0, 10), days, you, others: others.map(({ name, en, hi }) => ({ name, en, hi })), lead };
 }
 
-export const learnOf = (r: LearnRaw): Learn => ({ health: healthOf(r), earned: earnedOf(r), rivals: rivalsOf(r) });
+const ist = (ms: number) => new Date(ms + 5.5 * 3600_000).toISOString().slice(0, 10);
+const dayNo = (d: string) => Math.round(Date.parse(`${d}T00:00:00Z`) / DAY);
+/** The score over the days: today's score with the days kept before it. Under two days there is nothing to say. The forecast is a straight
+ *  line through the last 30 days and is given only from seven kept days spread over ten or more; it is never a promise. */
+export function trendOf(r: LearnRaw, health: Health | null = healthOf(r)): Trend | null {
+  if (!health) return null;
+  const today = ist(r.now), by = new Map<string, number>();
+  for (const h of r.history ?? []) if (/^\d{4}-\d{2}-\d{2}$/.test(h?.day ?? "") && Number.isFinite(Number(h.score)) && h.day < today && dayNo(today) - dayNo(h.day) <= 90) by.set(h.day, Math.max(0, Math.min(100, Math.round(Number(h.score)))));
+  by.set(today, health.score);
+  const points = [...by.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([day, score]) => ({ day, score }));
+  if (points.length < 2) return null;
+  const t0 = dayNo(today), near = (back: number, slack: number) => {
+    const c = points.filter((p) => p.day < today && Math.abs(t0 - dayNo(p.day) - back) <= slack).sort((a, b) => Math.abs(t0 - dayNo(a.day) - back) - Math.abs(t0 - dayNo(b.day) - back))[0];
+    return c ? health.score - c.score : null;
+  };
+  const week = near(7, 2), month = near(30, 5), last = points.filter((p) => t0 - dayNo(p.day) <= 30), span = dayNo(last[last.length - 1].day) - dayNo(last[0].day);
+  let ahead: number | null = null;
+  if (last.length >= 7 && span >= 10) {
+    const xs = last.map((p) => dayNo(p.day) - t0), mx = xs.reduce((a, x) => a + x, 0) / xs.length, my = last.reduce((a, p) => a + p.score, 0) / last.length;
+    const den = xs.reduce((a, x) => a + (x - mx) ** 2, 0), slope = den ? xs.reduce((a, x, i) => a + (x - mx) * (last[i].score - my), 0) / den : 0;
+    ahead = Math.max(0, Math.min(100, Math.round(my - slope * mx + slope * 30)));
+  }
+  const n = points.length, sign = (v: number) => (v > 0 ? `+${v}` : `${v}`);
+  const say: Say = ahead === null
+    ? { en: `I have kept the score on ${n} days. A forecast needs seven days of it, spread over ten or more.`, hi: `मैंने ${n} दिन का स्कोर रखा है। आगे का अनुमान तब दूँगा जब दस या ज़्यादा दिनों में फैले सात दिन का रिकॉर्ड हो।` }
+    : Math.abs(ahead - health.score) < 3
+      ? { en: `It has held steady over the last ${span} days. If things go on like this, it stays near ${ahead}.`, hi: `पिछले ${span} दिन में यह लगभग वहीं रहा है। ऐसा ही चला तो ${ahead} के आस-पास रहेगा।` }
+      : { en: `If the last ${span} days go on like this, it would be near ${ahead} in 30 days (${sign(ahead - health.score)}). That is a straight line through the record, not a promise.`, hi: `पिछले ${span} दिन जैसा ही चला तो 30 दिन में यह ${ahead} के आस-पास होगा (${sign(ahead - health.score)})। यह रिकॉर्ड से खींची सीधी लकीर है, वादा नहीं।` };
+  return { points: points.slice(-60), days: n, week, month, ahead, say };
+}
+
+export const learnOf = (r: LearnRaw): Learn => { const health = healthOf(r); return { health, trend: trendOf(r, health), earned: earnedOf(r), rivals: rivalsOf(r) }; };
 /** For the AI that answers the owner: only what was seen. */
 export function learnFactsOf(l: Learn): Record<string, unknown> {
   return { ...(l.health ? { business_health_score: `${l.health.score} of 100`, ...(l.health.pulls.length ? { what_pulls_the_score_down: l.health.pulls.map((p) => p.en) } : {}) } : {}),
+    ...(l.trend ? { health_score_over_time: [...(l.trend.week !== null ? [`${l.trend.week > 0 ? "+" : ""}${l.trend.week} against a week ago`] : []), ...(l.trend.month !== null ? [`${l.trend.month > 0 ? "+" : ""}${l.trend.month} against a month ago`] : []), l.trend.say.en] } : {}),
     ...(l.earned?.measured.length ? { what_became_of_my_advice: l.earned.measured.map((m) => m.en) } : {}), ...(l.rivals ? { nearby_businesses_on_google: [...l.rivals.you, ...l.rivals.others, ...(l.rivals.lead ? [l.rivals.lead] : [])].map((x) => x.en) } : {}) };
 }
