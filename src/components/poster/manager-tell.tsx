@@ -6,7 +6,7 @@
 // The server part is src/lib/gm-tell-server.ts; the rules and the words are src/lib/gm-tell-calc.ts.
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Check, ChevronDown, Copy, Download, LoaderCircle, Mic, MicOff, RefreshCw, Send, Share2, Sparkles, TriangleAlert, Undo2, X } from "lucide-react";
+import { Check, ChevronDown, Copy, Download, LoaderCircle, Mic, RefreshCw, Send, Share2, Sparkles, Square, TriangleAlert, Undo2, X } from "lucide-react";
 import { api, downloadPoster, shareFile } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import type { ProductSync } from "@/lib/card-personalize";
@@ -35,7 +35,14 @@ export function useTellReady(on = true): boolean | null {
 }
 
 /** The browser's speech recognition, where it exists (Chrome on Android, Safari): a mic beside the box. */
-type Recognizer = { lang: string; interimResults: boolean; maxAlternatives: number; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null; start: () => void; stop: () => void };
+type Recognizer = { lang: string; continuous: boolean; interimResults: boolean; maxAlternatives: number; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal?: boolean }> }) => void) | null;
+  onend: (() => void) | null; onerror: ((e: { error?: string }) => void) | null; start: () => void; stop: () => void };
+type Voice = "hi-IN" | "en-IN";
+const joinSaid = (...parts: string[]) => parts.map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean).join(" ").slice(0, 600);
+/** With nothing heard for this long the mic lets go by itself, so it is never left open for hours. */
+const QUIET = 3 * 60_000;
+/** The time now (asked only from a tap or an answer, never while the screen is drawn). */
+const clock = () => Date.now();
 function speechCtor(): (new () => Recognizer) | null {
   if (typeof window === "undefined") return null;
   const w = window as unknown as { SpeechRecognition?: new () => Recognizer; webkitSpeechRecognition?: new () => Recognizer };
@@ -81,23 +88,81 @@ export function ManagerTell({ bare = false, focus = false, onChange }: { /** Ins
   useEffect(() => { void reload(); }, [reload]);
   useEffect(() => { if (focus && window.matchMedia?.("(pointer: fine)").matches) box.current?.focus(); }, [focus]);
 
-  // Speak instead of type: Hindi or English by the app's language; the words land in the box, nothing is sent by itself.
+  // Speak instead of type (owner, 25 Dec 2026: "jab tak bole sun ke type karta rahe; chup ho jaye to chalta rahe, type kuch na kare"):
+  // the mic stays on until it is tapped again, the words show in the box while they are spoken, a silence types nothing, and nothing
+  // is sent by itself. The language spoken is the owner's choice, not the screen's (Hindi was heard as English on an English screen).
   const [canSpeak, setCanSpeak] = useState(false);
   const [listening, setListening] = useState(false);
+  const [voice, setVoice] = useState<Voice>("hi-IN");
   const rec = useRef<Recognizer | null>(null);
-  useEffect(() => { const can = !!speechCtor(); const t = setTimeout(() => setCanSpeak(can), 0); return () => { clearTimeout(t); rec.current?.stop(); }; }, []);
+  /** want: the owner has the mic on. base: the box before this stretch of listening. kept: base + what is final. skip / seen: results
+   *  the owner has typed over. heard: when a word last came. dry: stretches in a row with no word (a phone beeps at each new one). */
+  const mic = useRef({ want: false, base: "", kept: "", skip: 0, seen: 0, heard: 0, dry: 0 });
+  useEffect(() => {
+    const can = !!speechCtor();
+    const t = setTimeout(() => { setCanSpeak(can); try { if (localStorage.getItem("gm-voice") === "en-IN") setVoice("en-IN"); } catch { /* private mode */ } }, 0);
+    const m = mic.current;
+    return () => { clearTimeout(t); m.want = false; try { rec.current?.stop(); } catch { /* not started */ } };
+  }, []);
+  function stopMic() { mic.current.want = false; try { rec.current?.stop(); } catch { /* not started */ } setListening(false); }
+  function listen(lang: Voice) {
+    const Ctor = speechCtor(), m = mic.current;
+    if (!Ctor) { m.want = false; setListening(false); setErr(T("Speaking does not work in this browser. Please type it.", "इस browser में बोलना नहीं चलता। टाइप करें।")); return; }
+    const r = new Ctor(), phone = /Android/i.test(navigator.userAgent);
+    // A phone's Chrome repeats itself when left listening in one go: there each sentence is heard by itself and the mic starts again.
+    r.lang = lang; r.continuous = !phone; r.interimResults = true; r.maxAlternatives = 1;
+    m.skip = 0; m.seen = 0; m.kept = m.base;
+    let got = false;
+    r.onresult = (e) => {
+      if (rec.current !== r) return;
+      let fin = "", mid = "";
+      for (let i = m.skip; i < e.results.length; i += 1) { const x = e.results[i], t = x?.[0]?.transcript ?? ""; if (x?.isFinal) fin += `${t} `; else mid += t; }
+      m.seen = e.results.length; m.heard = Date.now(); got = true;
+      m.kept = joinSaid(m.base, fin);
+      setText(joinSaid(m.kept, mid));
+    };
+    r.onerror = (e) => {
+      if (rec.current !== r) return;
+      const code = e?.error ?? "";
+      if (code === "not-allowed" || code === "service-not-allowed" || code === "audio-capture") { m.want = false; setErr(T("Could not use the microphone. Allow the microphone for this site and tap the mic again, or type it.", "microphone नहीं मिला। इस साइट को microphone की इजाज़त दें और माइक दोबारा दबाएँ, या टाइप करें।")); }
+      else if (code === "network") { m.want = false; setErr(T("Speaking needs the internet. Check it and tap the mic again, or type it.", "बोलने के लिए इंटरनेट चाहिए। इंटरनेट देखें और माइक दोबारा दबाएँ, या टाइप करें।")); }
+      // "no-speech" and the rest: a silence is not a mistake; onend starts it again.
+    };
+    r.onend = () => {
+      if (rec.current !== r) return;
+      m.base = m.kept; setText(m.kept);
+      m.dry = got ? 0 : m.dry + 1;
+      if (m.want && Date.now() - m.heard < QUIET && !(phone && m.dry >= 3)) { setTimeout(() => { if (m.want && rec.current === r) listen(lang); }, 250); return; }
+      m.want = false; setListening(false);
+    };
+    rec.current = r;
+    try { r.start(); } catch { m.want = false; setListening(false); setErr(T("Could not start the microphone. Please type it.", "microphone शुरू नहीं हुआ। टाइप करें।")); }
+  }
   function speak() {
-    if (listening) { rec.current?.stop(); return; }
+    if (listening) { stopMic(); return; }
     setErr("");
-    const Ctor = speechCtor();
-    if (!Ctor) { setErr(T("Speaking does not work in this browser. Please type it.", "इस browser में बोलना नहीं चलता। टाइप करें।")); return; }
-    const r = new Ctor();
-    r.lang = hi ? "hi-IN" : "en-IN"; r.interimResults = false; r.maxAlternatives = 1;
-    r.onresult = (e) => { const t = e.results[0]?.[0]?.transcript?.trim(); if (t) setText((cur) => (cur.trim() ? `${cur.trim()} ${t}` : t)); };
-    r.onend = () => setListening(false);
-    r.onerror = () => { setListening(false); setErr(T("Could not hear you. Allow the microphone and try again, or type it.", "सुन नहीं पाया। microphone की इजाज़त दें और दोबारा बोलें, या टाइप करें।")); };
-    rec.current = r; setListening(true);
-    try { r.start(); } catch { setListening(false); setErr(T("Could not start the microphone. Please type it.", "microphone शुरू नहीं हुआ। टाइप करें।")); }
+    const m = mic.current;
+    m.want = true; m.base = text; m.heard = clock(); m.dry = 0;
+    setListening(true);
+    listen(voice);
+  }
+  /** The other language, from the next word on. */
+  function pickVoice(v: Voice) {
+    if (v === voice) return;
+    setVoice(v);
+    try { localStorage.setItem("gm-voice", v); } catch { /* private mode */ }
+    if (!listening) return;
+    const m = mic.current, old = rec.current;
+    m.base = m.kept; rec.current = null;
+    try { old?.stop(); } catch { /* not started */ }
+    listen(v);
+  }
+  /** Typed while the mic is on: what is typed stands, and the mic goes on after it. */
+  function typed(v: string) {
+    const m = mic.current;
+    m.base = v; m.kept = v; m.skip = m.seen;
+    setText(v);
+    if (err) setErr("");
   }
 
   /** The question it asked last, while it still waits for the answer. */
@@ -107,9 +172,9 @@ export function ManagerTell({ bare = false, focus = false, onChange }: { /** Ins
     const q = text.replace(/\s+/g, " ").trim();
     if (busy) return;
     if (q.length < 2) { setErr(T("Write or say what you want done.", "लिखें या बोलें कि क्या करना है।")); box.current?.focus(); return; }
-    if (listening) rec.current?.stop();
+    if (listening) stopMic();
     const prev = asked?.ask ? { said: asked.full, asked: asked.ask } : null;
-    const key = Date.now(), full = (prev ? `${prev.said} | ${q}` : q).slice(0, 600);
+    const key = clock(), full = (prev ? `${prev.said} | ${q}` : q).slice(0, 600);
     setTurns((t) => [{ key, said: q, full, busy: true }, ...t]); setText(""); setErr(""); setCardErr(null); setBusy("say");
     const r = await api<{ reply?: Reply; error?: string }>("/api/manager/tell", { method: "POST", json: { action: "say", text: q, lang: hi ? "hi" : "en", prev } }).catch(() => null);
     setBusy("");
@@ -270,16 +335,26 @@ export function ManagerTell({ bare = false, focus = false, onChange }: { /** Ins
       )}
 
       <div className="flex gap-2">
-        <textarea ref={box} value={text} rows={2} maxLength={600} onChange={(e) => { setText(e.target.value); if (err) setErr(""); }}
+        <textarea ref={box} value={text} rows={2} maxLength={600} onChange={(e) => typed(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void say(); } }}
           aria-label={T("Tell the AI Manager", "AI Manager को बोलें")}
-          placeholder={listening ? T("Listening… say it", "सुन रहा हूँ… बोलिए") : asked ? T("Your answer…", "आपका जवाब…") : T("Write here, or tap the mic and speak", "यहाँ लिखें, या माइक दबाकर बोलें")}
+          placeholder={listening ? T("Listening… speak", "सुन रहा हूँ… बोलिए") : asked ? T("Your answer…", "आपका जवाब…") : T("Write here, or tap the mic and speak", "यहाँ लिखें, या माइक दबाकर बोलें")}
           className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-brand" />
         <div className="flex shrink-0 flex-col justify-end gap-1.5">
-          {canSpeak && <button type="button" onClick={speak} disabled={!!busy} aria-label={listening ? T("Stop", "रोकें") : T("Speak", "बोलें")} aria-pressed={listening} className={`inline-flex items-center justify-center rounded-xl border px-3 py-2 ${listening ? "border-danger bg-danger/10 text-danger" : "border-brand/40 bg-surface text-brand-ink"} disabled:opacity-60`}>{listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}</button>}
+          {canSpeak && <button type="button" onClick={speak} disabled={!!busy} aria-label={listening ? T("Stop", "रोकें") : T("Speak", "बोलें")} aria-pressed={listening} className={`inline-flex items-center justify-center rounded-xl border px-3 py-2 ${listening ? "animate-pulse border-danger bg-danger text-white" : "border-brand/40 bg-surface text-brand-ink"} disabled:opacity-60`}>{listening ? <Square className="h-4 w-4 fill-current" /> : <Mic className="h-4 w-4" />}</button>}
           <button type="button" onClick={() => void say()} disabled={!!busy} aria-label={T("Send", "भेजें")} className="inline-flex items-center justify-center rounded-xl grad-brand px-3 py-2.5 text-white disabled:opacity-60">{busy === "say" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}</button>
         </div>
       </div>
+      {canSpeak && listening && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted" aria-live="polite">
+          <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 animate-pulse rounded-full bg-danger" />{T("Listening. Keep speaking; tap the red button to stop.", "सुन रहा हूँ। बोलते रहिए; रोकने के लिए लाल बटन दबाएँ।")}</span>
+          <span className="inline-flex overflow-hidden rounded-full border border-border">
+            {([["hi-IN", "हिंदी"], ["en-IN", "English"]] as [Voice, string][]).map(([v, label]) => (
+              <button key={v} type="button" onClick={() => pickVoice(v)} aria-pressed={voice === v} className={`px-2.5 py-1 font-semibold ${voice === v ? "bg-brand text-white" : "bg-surface text-fg"}`}>{label}</button>
+            ))}
+          </span>
+        </div>
+      )}
       {err && <p className="text-sm text-danger">{err}</p>}
 
       {turns.length === 0 && (
