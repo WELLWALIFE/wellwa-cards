@@ -142,6 +142,16 @@ type Engine = {
   aiUsage: (profileId: string) => { poster: number; edit: number; limits: { poster: number; edit: number } };
   /** One free remake a day when the AI got something wrong; take=true uses it. */
   freeFix: (profileId: string, date: string, o?: { take?: boolean }) => boolean;
+  /** The day's poster is made once (bridge/poster-reuse.mjs): is a saved row in this style; is a file a real AI poster; the free AI
+   *  poster already there for a stand-in; whose turn it is to ask the AI again; why it was not made. */
+  sameStyle: (row: { url?: string | null; style?: string | null }, style: string) => boolean;
+  isAiPoster: (file: string) => boolean;
+  isStandIn: (file: string) => boolean;
+  readyAiFor: (standIn: string, profileId: string, date: string) => string;
+  claimAiRetry: (file: string, date: string, o: { today: string; now?: number }) => boolean;
+  noteAiFail: (file: string, o: { retry: boolean; now?: number }) => void;
+  aiFailOf: (file: string) => { at: number; retry: boolean } | null;
+  markKept: (file: string) => void;
   offerFor: (offers: Record<string, unknown>[], date: string, productId?: string | null, productCategory?: string) => string;
   themeFor: (date: string) => { kind: string; slug: string; hi: string; en: string; greet: string };
   rosterKind: (theme: { kind: string }, date: string, o?: { hasProducts?: boolean }) => string;

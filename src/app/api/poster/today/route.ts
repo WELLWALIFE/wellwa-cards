@@ -60,15 +60,28 @@ export async function GET(request: Request) {
   // Signature is the default of paid profiles: report the look the engine will draw, so the chips and the posters row
   // say "signature" rather than the profile's old style key (a tapped chip is taken as it is).
   if (!styleParam) style = eng0.storedStyle(profile as unknown as Record<string, unknown>, style, quota.plan !== "free" || sample);
-  const restyle = !!existing.data?.[0] && (existing.data[0].style || "classic") !== style;
+  const cur = existing.data?.[0];
+  const restyle = !!cur && !eng0.sameStyle(cur, style);
   // a made AI poster is final (11 Dec 2026): a new AI picture for it goes through /api/poster/remake (1 credit), never ?force=1
   const forceOk = force && !(existing.data?.[0] && style === "signature-ai");
   // the day's own edits, all of them, so the editor opens with what is set (words, offer, colour, photo)
   const ov0 = (plan.cal?.overrides ?? {}) as Record<string, unknown>;
   const str = (v: unknown) => (typeof v === "string" ? v : "");
   const overrides = { title: str(ov0.title), sub: str(ov0.sub), custom: str(ov0.custom), accent: str(ov0.accent), photo: str(ov0.photo) };
-  if (existing.data?.[0] && !forceOk && !restyle && !preview && !cand && !keepPic) {
-    return NextResponse.json({ poster: { ...existing.data[0], v: await posterVersion(existing.data[0].url) }, date, theme: eng0.themeFor(date), quota, style, overrides, words: await posterWords(existing.data[0].url), why: await dayWhy(profile.id, date), card_url });
+  const asItIs = async () => NextResponse.json({ poster: { ...cur!, v: await posterVersion(cur!.url) }, date, theme: eng0.themeFor(date), quota, style, overrides, words: await posterWords(cur!.url), why: await dayWhy(profile.id, date), card_url });
+  // The Colourful stand-in drawn while the AI was down (owner, 25 Dec 2026): a good AI poster of the same day and words takes its
+  // place free; else the AI is asked again, at most every half hour. The stand-in stays until an AI poster is really there.
+  const curFile = cur?.url ? path.join(eng0.OUT_DIR, path.basename(String(cur.url).split("?")[0])) : "";
+  let retry = false;
+  if (cur && !forceOk && !restyle && !preview && !cand && !keepPic) {
+    if (style === "signature-ai" && eng0.isStandIn(curFile)) {
+      const ready = eng0.readyAiFor(curFile, profile.id, date);
+      if (ready) {
+        const w = await restAsService(`posters?id=eq.${cur.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ url: OUT_URL(ready), style, video_url: "" }) });
+        if (w.ok) { cur.url = OUT_URL(ready); cur.style = style; cur.video_url = ""; }
+      } else retry = plan.cal?.kind !== "skip" && eng0.claimAiRetry(curFile, date, { today: istDate() });
+    }
+    if (!retry) return asItIs();
   }
   if (!preview && !existing.data?.[0] && quota.limit !== null && quota.used >= quota.limit) {
     return NextResponse.json({ error: "quota", quota, message: "Today's free poster is made. The Standard plan removes the branding and adds tomorrow's preview and the AI voice." }, { status: 402 });
@@ -125,7 +138,7 @@ export async function GET(request: Request) {
     const cardDay = !!link && (!cal?.kind || cal.kind === "auto") && !testimonial && eng.isCardDay(date, theme0);
     // A free account's sample shows the REAL design (Signature, the business's name and colours) — marked "SAMPLE" below, never saved.
     const keepFrom = keepPic && existing.data?.[0]?.url ? path.join(eng.OUT_DIR, path.basename(String(existing.data[0].url).split("?")[0])) : "";
-    const opts: Record<string, unknown> = { force: forceOk || cand || keepPic, note: candNote, suffix: cand ? `-r${Date.now().toString(36)}` : "", keepFrom, watermark: quota.plan === "free" && !sample, products, premium: quota.plan !== "free" || sample, style, custom: dayCustom, stock: { category, kind: stockKind }, link: link?.show ?? "", card: cardDay ? link!.data : null };
+    const opts: Record<string, unknown> = { force: forceOk || cand || keepPic, note: candNote, suffix: cand ? `-r${Date.now().toString(36)}` : "", keepFrom, retryAi: retry, watermark: quota.plan === "free" && !sample, products, premium: quota.plan !== "free" || sample, style, custom: dayCustom, stock: { category, kind: stockKind }, link: link?.show ?? "", card: cardDay ? link!.data : null };
     if (testimonial) opts.testimonial = testimonial;
     // A day without a product (a thought, a greeting, a festival): one of the business's photographed products goes along, so a
     // machine the AI picture shows is theirs, not one it made up (owner, 21 Dec 2026). The engine uses it only on such a day.
@@ -145,7 +158,13 @@ export async function GET(request: Request) {
       }
     } else file = await eng.renderPoster(date, effProfile as unknown as Record<string, unknown>, opts as Parameters<typeof eng.renderPoster>[2]);
   } catch (e) {
+    if (retry) return asItIs();
     return NextResponse.json({ error: "The poster could not be made right now. Please try again in a minute.", detail: (e as Error).message.slice(0, 200) }, { status: 500 });
+  }
+  // The AI could not make it: what is there stays (never a stand-in over a good AI poster, nor over itself).
+  if (cur && !cand && !preview && !keepPic && style === "signature-ai" && !eng.isAiPoster(file) && (retry || eng.isAiPoster(curFile))) {
+    if (retry) eng.noteAiFail(curFile, { retry: eng.aiFailOf(file)?.retry !== false });
+    return asItIs();
   }
   const theme = eng.themeFor(date);
   const url = OUT_URL(file);

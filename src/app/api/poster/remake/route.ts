@@ -64,6 +64,7 @@ export async function POST(request: Request) {
     // only a candidate of THIS profile and day, really on disk
     if (!/^[\w.-]+\.jpg$/.test(name) || !name.startsWith(`${profile}-${date}`) || !fs.existsSync(path.join(eng.OUT_DIR, name)))
       return NextResponse.json({ error: "This picture is not a change of the day's poster." }, { status: 400 });
+    eng.markKept(path.join(eng.OUT_DIR, name));   // chosen by the owner: never swapped for an AI picture later
     const url = OUT_URL(path.join(eng.OUT_DIR, name));
     const style = design || row.style;
     const saved = await restAsService<{ id: string; url: string; style: string }[]>(`posters?id=eq.${row.id}`, {

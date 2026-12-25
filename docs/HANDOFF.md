@@ -16,6 +16,17 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
+## 25 Dec 2026: the day's poster is made once, and an AI failure no longer leaves the old design (owner: "why old petrn use app of poster" → "हाँ, बनाकर deploy करो")
+- What happened: the noon run saved tomorrow's AI poster under the profile's old style key ("classic"), the app looked for "signature-ai", took it for another design and drew it a
+  second time (a second AI picture paid). At 12:39 IST the Gemini prepaid balance was empty (402), so the drawn Colourful design came and replaced the good poster in the app.
+- Rules: `bridge/poster-reuse.mjs` (pure file reads, 8 tests), used by /api/poster/today and social-autopost.mjs. (1) A row is the day's poster by its style OR by its file name ("-sige2" = AI design);
+  rows made ahead are now saved under the app's style name. (2) A stand-in (Colourful drawn because the AI failed) gives way, free, to an AI poster of the same day and words already on the disk.
+  (3) Otherwise the AI is asked again when the app is opened or before the post goes out: today and later only, at most every 30 minutes, one caller at a time, and only when the AI was down
+  (402 / 429 / 5xx / no network). A misread headline or the month's limit is never asked again (it would cost). (4) A stand-in never replaces an AI poster. (5) A picture the owner picks in "versions" stays.
+- `spec.json` beside a stand-in now carries `aiFail: { at, retry }`; `kept: true` = the owner's own choice.
+- Tested with a pretend database and a pretend Gemini (15 checks: noon run → app, old rows, today's real case, AI down / back, two screens at once, name change, Colourful chosen).
+- Open: nobody is told when the Gemini balance runs out; the owner checks it in AI Studio.
+
 ## 25 Dec 2026: "Learn the app in 7 steps" on Home: DEPLOYED (deploy 48, e10d551b). Live look: @Next_Level shows the one line, 5/7; nothing pressed on the live account (owner: "7 din ki bajay 7 steps"; "banne ke baad deploy kar dena aur test bhi karna")
 - After the set-up (lib/journey.ts fills in the business) these seven teach the USE: WhatsApp, a product, a bill by speaking, the daily poster on
   Facebook / Instagram, Google, one staff, the business in one place. Rules and words: `src/lib/first-steps.ts` (9 tests). Reads: `GET /api/first-steps`

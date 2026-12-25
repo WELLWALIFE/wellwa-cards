@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { renderPoster, renderCarouselDay, themeFor, istDate, effectiveStyle, offerFor, isWaterProduct, isCardDay, OUT_DIR, storedStyle } from "./poster-engine.mjs";
+import { renderPoster, renderCarouselDay, themeFor, istDate, effectiveStyle, offerFor, isWaterProduct, isCardDay, OUT_DIR, storedStyle, sameStyle, readyAiFor, claimAiRetry, noteAiFail, aiFailOf, isAiPoster } from "./poster-engine.mjs";
 import { writeCaption, statusCaption } from "./poster-caption.mjs";
 import { renderStatusVideo, suggestVoiceScript, musicFor, voiceWanted, voiceLangOf } from "./poster-video.mjs";
 import { ensureStockClip, rosterKind } from "./stock-art.mjs";
@@ -194,20 +194,28 @@ async function prepareDay(userId, prof, date, paid, { redo = false } = {}) {
   // free-plan day is never reused for a paid post, nor one in another style than the day's (the app re-makes those too).
   const seenRow = redo ? null : (await rest(`posters?profile_id=eq.${prof.id}&for_date=eq.${date}&select=url,style`))?.[0];
   // the app stores "signature" / "signature-classic" / "signature-ai" for a Signature day (storedStyle) — compared the same way
-  const seen = seenRow?.url && [style, storedStyle(dayProf, style, !!paid)].includes(seenRow.style || "classic") ? path.join(OUT_DIR, path.basename(String(seenRow.url).split("?")[0])) : "";
+  const stored = storedStyle(dayProf, style, !!paid);
+  const seen = seenRow?.url && ((seenRow.style || "classic") === style || sameStyle(seenRow, stored)) ? path.join(OUT_DIR, path.basename(String(seenRow.url).split("?")[0])) : "";
   const reuse = !!seen && seen.endsWith(".jpg") && fs.existsSync(seen) && !(paid && seen.endsWith("-w.jpg"));
+  // The Colourful stand-in from when the AI was down (25 Dec 2026): the AI poster of the same day and words when there is one, else
+  // the AI is asked again. The stand-in goes out only when the AI still cannot make it.
+  const ready = reuse && stored === "signature-ai" ? readyAiFor(seen, prof.id, date) : "";
+  const retry = reuse && !ready && stored === "signature-ai" && claimAiRetry(seen, date, { today: istDate() });
   // A real stock photo for the trade and the day first (the same as the app's /api/poster/today — what the owner saw
   // is what goes out); the AI painting only when no fitting photo was found. Until 29 Sep 2026 this path skipped
   // `stock`, so every 4 AM / noon poster paid for an AI painting per trade group per day.
   const stock = { category: String(prof.category ?? dayProd?.category ?? ""), kind: theme.kind === "occasion" ? "festival" : (dayProd && !cardDay) ? "product" : "greeting" };
   // A day without a product: one photographed product of the business goes along, so a machine in the AI picture is theirs
   // (owner, 21 Dec 2026; the same rule as /api/poster/today). Asked only when a new poster is drawn.
-  const sideProduct = reuse || dayProd || cardDay ? null
+  const sideProduct = (reuse && !retry) || dayProd || cardDay ? null
     : pList.find((p) => p?.photo_url) ?? (await rest(`poster_products?user_id=eq.${userId}&brand_id=is.null&active=eq.true&photo_url=not.is.null&order=sort,created_at&limit=1&select=*`))?.[0] ?? null;
-  const file = reuse ? seen : await renderPoster(date, dayProf, { force: redo, watermark: !paid, products: Array.isArray(products) ? products : [], premium: !!paid, testimonial, style, custom, stock, link: link?.show ?? "", sideProduct, card: cardDay ? link.data : null });
+  const draw = () => renderPoster(date, dayProf, { force: redo, retryAi: retry, watermark: !paid, products: Array.isArray(products) ? products : [], premium: !!paid, testimonial, style, custom, stock, link: link?.show ?? "", sideProduct, card: cardDay ? link.data : null });
+  let file = reuse && !retry ? ready || seen : await (retry ? draw().catch((e) => { console.log(`  ${prof.name}: AI poster again failed (${e.message})`); return seen; }) : draw());
+  if (retry && !isAiPoster(file)) { noteAiFail(seen, { retry: aiFailOf(file)?.retry !== false }); file = seen; }
   const url = `${SITE}/api/poster/img/${path.basename(file)}`;
-  // make sure the poster row exists (history / share counts)
-  await rest(`posters?on_conflict=profile_id,for_date`, { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ profile_id: prof.id, for_date: date, occasion_slug: theme.slug, title: theme.hi, url: `/api/poster/img/${path.basename(file)}`, style }) });
+  // make sure the poster row exists (history / share counts), under the style name the app uses: under the profile's old key the app did
+  // not know it as the day's poster and drew it a second time (owner, 25 Dec 2026)
+  await rest(`posters?on_conflict=profile_id,for_date`, { method: "POST", headers: { Prefer: "resolution=merge-duplicates" }, body: JSON.stringify({ profile_id: prof.id, for_date: date, occasion_slug: theme.slug, title: theme.hi, url: `/api/poster/img/${path.basename(file)}`, style: stored, ...(seenRow?.url && path.basename(String(seenRow.url).split("?")[0]) !== path.basename(file) ? { video_url: "" } : {}) }) });
   const poster = (await rest(`posters?profile_id=eq.${prof.id}&for_date=eq.${date}&select=id`))?.[0];
   const storedCap = poster?.id ? (await rest(`posters?id=eq.${poster.id}&select=caption`))?.[0]?.caption : null;
   const kind = cardDay ? "card" : dayProd ? "product" : "";

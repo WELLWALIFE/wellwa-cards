@@ -24,6 +24,8 @@ import { uspsFor as sigUspsFor, CTA as SIG_CTA, TAG as SIG_TAG, LINES as SIG_LIN
 export { rosterKind };
 import sharp from "sharp";
 import { renderCarousel } from "./carousel.mjs";
+import { isAiPoster, isStandIn, aiWasDown, aiFailOf } from "./poster-reuse.mjs";
+export { sameStyle, isAiPoster, isStandIn, aiRetryDue, claimAiRetry, noteAiFail, aiFailOf, readyAiFor, markKept } from "./poster-reuse.mjs";
 import { guardedFetch, originOf } from "./url-guard.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -452,7 +454,8 @@ export function offerFor(offers, dateStr, productId, productCategory = "") {
 // note: the owner's own request for the AI picture ("show a showroom behind"); suffix: write a candidate beside the day's poster
 // (the editor's before / after — the day's poster changes only when the owner keeps it); keepFrom: the poster whose AI picture
 // is reused as it is (name / phone / language changed → only the contact strip is drawn again, no AI call, no cost).
-export async function renderPoster(dateStr, profile0, { force = false, watermark = false, products = [], premium = false, testimonial = null, style: styleOpt = "", custom = "", tag = "", stock = null, link = "", card = null, nameOnly = false, note = "", suffix = "", keepFrom = "", sideProduct = null } = {}) {
+// retryAi: the AI was down when this day was drawn — ask it again even though the Colourful stand-in is there (poster-reuse.mjs).
+export async function renderPoster(dateStr, profile0, { force = false, watermark = false, products = [], premium = false, testimonial = null, style: styleOpt = "", custom = "", tag = "", stock = null, link = "", card = null, nameOnly = false, note = "", suffix = "", keepFrom = "", sideProduct = null, retryAi = false } = {}) {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const style = effectiveStyle(profile0, dateStr, styleOpt);
   // day-specific extra line (offer / calendar note) rides on the layout without touching the saved profile
@@ -478,7 +481,7 @@ export async function renderPoster(dateStr, profile0, { force = false, watermark
   const out = path.join(OUT_DIR, `${profile.id}-${dateStr}${style !== "classic" ? `-${style}` : ""}${gTag}${sTag}${tag}${vTag}${hTag}${sigLook ? `-sig${sigLook[0]}2` : "-t3"}${watermark ? "-w" : ""}${/^-[a-z0-9]{2,14}$/.test(suffix) ? suffix : ""}.jpg`);
   // nameOnly: the file this call WOULD make, nothing drawn (the free sample checks for its marked copy before drawing).
   if (nameOnly) return out;
-  if (fs.existsSync(out) && !force) return out;
+  if (fs.existsSync(out) && !force && !(retryAi && isStandIn(out))) return out;
   // Signature draws its own page from a real photo + the layout code, so it never needs (or pays for) the day's base art;
   // only when it cannot render does the day fall through to the original styles below.
   if (sigLook) {
@@ -1346,7 +1349,14 @@ async function renderSignaturePoster(out, dateStr, profile, { look, theme, produ
         await sharp(bg).composite([{ input: fg, left: 108, top: 0 }]).jpeg({ quality: 90, mozjpeg: true }).toFile(out.replace(/\.jpg$/, "-11.jpg"));
       } catch (e) { console.log(`[poster] editorial 1:1: ${e.message}`); }
       return out;
-    } catch (e) { console.log(`[poster] editorial → Signature (${e.message})`); spec.look = "vibrant"; }
+    } catch (e) {
+      console.log(`[poster] editorial → Signature (${e.message})`);
+      // a good AI poster is never drawn over by the stand-in (owner, 25 Dec 2026)
+      if (!keepFrom && isAiPoster(out)) return out;
+      spec.look = "vibrant";
+      // why, so the day is asked again once the AI is back; a strip-only change of a stand-in keeps the stand-in's own note
+      spec.aiFail = (keepFrom && aiFailOf(keepFrom)) || { at: Date.now(), retry: aiWasDown(e.message) };
+    }
   }
   await renderSignature(spec, { format: "45", out });
   fs.writeFileSync(`${out}.spec.json`, JSON.stringify(spec));
