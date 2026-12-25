@@ -1,0 +1,731 @@
+// Run: node --test src/lib/gm-tell-server.test.mjs
+// "Tell the manager, it does it", the server part, against a stand-in for the database and stand-ins for the AI and for the app's own
+// API, with the clock held still. It proves the flow: a sentence → a card → the owner's yes or no → the work, once → taking it back.
+// It cannot prove that the AI reads a real sentence rightly, nor that the real API answers as the stand-in does: that is seen only on
+// the live app, after migration 0129 has run.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createJiti } from "jiti";
+
+process.env.NEXT_PUBLIC_SUPABASE_URL = "http://db.test";
+process.env.SUPABASE_SERVICE_ROLE_KEY = "test";
+
+/* ---------------- the clock ---------------- */
+const RealDate = Date;
+let NOW = RealDate.UTC(2026, 11, 24, 5, 0);            // Thursday 24 Dec 2026, 10:30 in India
+globalThis.Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(NOW); } static now() { return NOW; } };
+const MIN = 60_000, HOUR = 60 * MIN;
+const later = (ms) => { NOW += ms; };
+
+/* ---------------- the stand-in database ---------------- */
+const TABLES = ["gm_commands", "cards", "poster_products", "ms_items", "ms_bills", "leads", "poster_profiles", "posters"];
+const db = Object.fromEntries(TABLES.map((t) => [t, []]));
+const DEFAULTS = { gm_commands: () => ({ source: "app", undo: null, can_undo: false, status: "waiting", result: {}, decided_at: null, claimed_at: null }) };
+let seq = 0, migrated = false;
+const uuid = () => `00000000-0000-4000-8000-${String(++seq).padStart(12, "0")}`;
+const cmp = (a, b) => (typeof a === "number" || typeof a === "boolean" ? Number(a) - Number(b) : String(a).includes("T") && String(b).includes("T") ? RealDate.parse(a) - RealDate.parse(b) : String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0);
+function holds(v, expr) {
+  const [op, ...rest] = expr.split("."), arg = rest.join(".");
+  if (op === "is") return arg === "null" ? v == null : v === (arg === "true");
+  if (v == null) return false;
+  if (op === "eq") return String(v) === arg;
+  if (op === "neq") return String(v) !== arg;
+  if (op === "gt") return cmp(v, typeof v === "number" ? Number(arg) : arg) > 0;
+  if (op === "gte") return cmp(v, typeof v === "number" ? Number(arg) : arg) >= 0;
+  if (op === "ilike") return new RegExp(`^${arg.split("*").map((x) => x.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`, "i").test(String(v));
+  throw new Error(`the stand-in does not know "${op}"`);
+}
+const WORDS = new Set(["select", "order", "limit"]);
+globalThis.fetch = async (url, init = {}) => {
+  const u = new URL(url), table = u.pathname.split("/").pop(), method = init.method ?? "GET", prefer = String(init.headers?.Prefer ?? "");
+  const answer = (status, body) => new Response(body === null ? "" : JSON.stringify(body), { status });
+  if (!db[table] || (!migrated && table === "gm_commands")) return answer(404, { code: "PGRST205", message: `Could not find the table 'public.${table}' in the schema cache` });
+  const filters = [...u.searchParams].filter(([k]) => !WORDS.has(k));
+  const fits = (r) => filters.every(([k, e]) => (k === "or" ? e.replace(/^\(|\)$/g, "").split(",").some((part) => { const [col, ...x] = part.split("."); return holds(r[col], x.join(".")); }) : holds(r[k], e)));
+  const rows = () => db[table].filter(fits);
+  if (method === "GET") {
+    const order = (u.searchParams.get("order") ?? "").split(",").filter(Boolean).map((o) => o.split("."));
+    const out = [...rows()].sort((a, b) => { for (const [k, dir] of order) { const c = cmp(a[k] ?? "", b[k] ?? ""); if (c) return dir === "desc" ? -c : c; } return 0; });
+    return answer(200, out.slice(0, Number(u.searchParams.get("limit") ?? 1e9)));
+  }
+  const body = init.body ? JSON.parse(init.body) : null;
+  if (method === "POST") { const fresh = { id: uuid(), created_at: new Date().toISOString(), ...(DEFAULTS[table]?.() ?? {}), ...body }; db[table].push(fresh); return answer(201, prefer.includes("return=representation") ? [fresh] : null); }
+  if (method === "PATCH") { const hit = rows(); for (const r of hit) Object.assign(r, body); return answer(200, prefer.includes("return=representation") ? hit : null); }
+  return answer(405, { message: "no" });
+};
+
+const jiti = createJiti(import.meta.url, { alias: { "@": new URL("../", import.meta.url).pathname } });
+const S = await jiti.import("./gm-tell-server.ts");
+
+/* ---------------- a business, the AI, and the app's own API ---------------- */
+const STAGES = ["new", "contacted", "interested", "follow_up", "visit_fixed", "visit_done", "converted", "lost"];
+const ITEM0 = { kind: "accessory", category: "other", name: "", brand: "", model: "", variant: "", hsn: "", gst_bp: 1800, price_paise: 0, mrp_paise: 0, cost_paise: 0, barcode: "", qty: 0, low_qty: 0, fits: [], serial: false, warranty_months: 0, active: true };
+let owners = 0;
+/** A new account, with nothing in it. `w.routed` is what the AI answers next; `w.calls` is everything asked of the app's own API. */
+function world({ hi = false } = {}) {
+  const owner = `aaaaaaaa-aaaa-4aaa-8aaa-${String(++owners).padStart(12, "0")}`;
+  const w = { owner, calls: [], routed: { kind: "none" }, heard: [], answer: "This month: ₹12,000", credits: 10, freeFix: false, plan: "growth", sitePlan: "growth", shopOpen: true, multi: false, combos: [], sent: true,
+    team: [], crm: { names: {}, rules: {}, reviewAsk: false }, siteOps: null, fail: new Map(), tasks: [], selfs: [], days: [] };
+  const ok = (data) => ({ ok: true, status: 200, data, error: "" });
+  const no = (status, error, data = { error }) => ({ ok: false, status, data, error });
+  const api = async (path, init = {}) => {
+    const method = init.method ?? (init.json === undefined ? "GET" : "POST"), j = init.json ?? {}, [p] = path.split("?");
+    w.calls.push({ path: p, method, json: init.json, ms: init.ms });
+    const forced = w.fail.get(`${method} ${p}`);
+    if (forced === "dead") return { ok: false, status: 0, data: null, error: "" };
+    if (forced === "throw") throw new Error("boom");
+    if (forced) return no(forced.status, forced.error, forced.data ?? { error: forced.error });
+    if (p === "/api/poster/products") {
+      if (j.id) { const row = db.poster_products.find((x) => x.id === j.id && x.user_id === owner); if (!row) return no(400, "not found"); const rest = { ...j }; delete rest.id; Object.assign(row, rest); return ok({ product: row }); }
+      const row = { id: uuid(), user_id: owner, sort: 0, created_at: new Date().toISOString(), active: true, price: null, mrp: null, ...j }; db.poster_products.push(row); return ok({ product: row });
+    }
+    if (p === "/api/mobile/items") {
+      const it = j.id ? db.ms_items.find((x) => x.id === j.id && x.owner_id === owner) : null;
+      if (j.action === "adjust") { if (!it || it.serial) return no(400, "Pick a counted item."); it.qty = j.qty; return ok({ item: it }); }
+      if (j.id) { if (!it) return no(404, "Not found."); const rest = { ...j }; delete rest.id; Object.assign(it, rest); return ok({ item: it }); }
+      const fresh = { ...ITEM0, id: uuid(), owner_id: owner, ...j }; db.ms_items.push(fresh); return ok({ item: fresh });
+    }
+    if (p === "/api/mobile/bills") {
+      const had = db.ms_bills.find((b) => b.owner_id === owner && b.client_id === j.client_id); if (had) return ok({ bill: had, sent: null });
+      const gross = j.lines.reduce((a, l) => a + l.qty * l.price, 0), total = Math.round((gross - j.discount_paise - w.combos.reduce((a, c) => a + c.off, 0)) / 100) * 100, paid = j.payments.reduce((a, x) => a + x.paise, 0);
+      if (paid > total) return no(400, "The money received is more than the bill.");
+      if (j.kind === "sale" && total > paid && !j.customer_phone) return no(400, "For udhaar (money left), type the customer's mobile.");
+      const bill = { id: uuid(), owner_id: owner, kind: j.kind, status: "open", code: `${j.kind === "estimate" ? "E" : "S"}-${db.ms_bills.length + 1}`, client_id: j.client_id, customer_name: j.customer_name, customer_phone: j.customer_phone, total_paise: total, balance_paise: j.kind === "sale" ? total - paid : 0, lines: j.lines, created_at: new Date().toISOString() };
+      db.ms_bills.push(bill);
+      if (j.kind === "sale") for (const l of j.lines) { const it = db.ms_items.find((x) => x.id === l.itemId); if (it) it.qty -= l.qty; }
+      return ok({ bill, sent: null });
+    }
+    const one = p.match(/^\/api\/mobile\/bills\/([0-9a-f-]{36})$/);
+    if (one) {
+      const bill = db.ms_bills.find((b) => b.id === one[1] && b.owner_id === owner); if (!bill) return no(404, "Bill not found.");
+      if (j.action === "pay") { if (j.payment.paise > bill.balance_paise) return no(400, "Only that much is due."); bill.balance_paise -= j.payment.paise; bill.paid_by = j.payment.mode; return ok({ bill }); }
+      if (j.action === "cancel") { if (bill.status === "cancelled") return no(400, "Already cancelled."); bill.status = "cancelled"; bill.cancel_reason = j.reason; return ok({ bill }); }
+    }
+    if (p === "/api/crm/lead" && method === "POST") {
+      const had = db.leads.find((l) => l.owner_id === owner && l.phone === j.phone); if (had) return no(409, "This number is already in your leads.", { error: "This number is already in your leads.", id: had.id });
+      const lead = { id: uuid(), owner_id: owner, name: j.name, phone: j.phone, alt_phone: "", city: j.city, status: "new", message: j.note, notes: "", updated_at: new Date().toISOString() }; db.leads.push(lead); return ok({ lead });
+    }
+    if (p === "/api/crm/lead" && method === "PATCH") {
+      const lead = db.leads.find((l) => l.id === j.id && l.owner_id === owner); if (!lead) return no(404, "Lead not found.");
+      if (j.note) lead.notes = `${lead.notes}${j.note}`;
+      if (STAGES.includes(j.status)) { lead.status = j.status; lead.lost_reason = j.lost_reason ?? ""; }
+      return ok({ lead });
+    }
+    if (p === "/api/crm/tasks") { w.tasks.push(j); return ok({ task: { id: uuid(), ...j } }); }
+    if (p === "/api/manager") { if (j.action === "task_add") { w.tasks.push(j); return ok({ ok: true, sent: w.sent, made: 1 }); } if (j.action === "self_add") { w.selfs.push(j); return ok({ ok: true }); } }
+    if (p === "/api/poster/idea") { if (method === "GET") return ok({ price: 2, credits: w.credits }); w.credits -= 2; return ok({ url: "/out/idea-1.jpg", caption: "A caption", hashtags: ["#offer", "#shop"], credits: w.credits }); }
+    if (p === "/api/poster/remake") {
+      if (method === "GET") return ok({ credits: w.credits, freeFix: w.freeFix, price: 1 });
+      if (j.action === "make") return ok({ candidate: `/out/${j.profile}-${j.date}-c1.jpg?v=7`, ai: true, charged: j.fix ? 0 : 1, credits: w.credits });
+      if (j.action === "keep") { const row = db.posters.find((x) => x.profile_id === j.profile && x.for_date === j.date); row.url = j.url.split("?")[0]; return ok({ poster: row }); }
+    }
+    if (p === "/api/poster/calendar") { w.days.push(j); return ok({ ok: true, overrides: j.overrides }); }
+    return no(404, `the stand-in has no ${method} ${p}`);
+  };
+  w.hands = {
+    api,
+    route: async (system, input) => { w.heard.push(input); return w.routed; },
+    siteOps: async (card, words, lang) => { w.calls.push({ siteOps: words, lang }); return w.siteOps; },
+    answer: async () => w.answer,
+    team: async () => ({ people: w.team }),
+    shop: async () => ({ open: w.shopOpen, items: db.ms_items.filter((i) => i.owner_id === owner && i.active !== false), multi: w.multi, gstOn: false, stateCode: "06", combos: w.combos }),
+    crm: async () => w.crm,
+    plan: async () => w.plan,
+    sitePlan: async () => w.sitePlan,
+  };
+  /** A request's own context, as the route makes one for every request. */
+  w.ctx = () => S.ctxOf(owner, hi, w.hands);
+  w.say = (text, prev) => S.tellSay(w.ctx(), text, prev);
+  w.does = (...actions) => { w.routed = { kind: "do", actions }; return w.say("do it"); };
+  w.yes = (id) => S.tellYes(w.ctx(), id);
+  w.no = (id) => S.tellNo(w.ctx(), id);
+  w.undo = (id) => S.tellUndo(w.ctx(), id);
+  w.sent = () => w.calls.filter((c) => c.path);
+  w.row = (id) => db.gm_commands.find((r) => r.id === id);
+  w.mine = () => db.gm_commands.filter((r) => r.owner_id === owner);
+  w.bills = () => db.ms_bills.filter((b) => b.owner_id === owner);
+  w.item = (x) => { const it = { ...ITEM0, id: uuid(), owner_id: owner, created_at: new Date().toISOString(), ...x }; db.ms_items.push(it); return it; };
+  w.product = (x) => { const p = { id: uuid(), user_id: owner, sort: 0, created_at: new Date().toISOString(), active: true, price: null, mrp: null, ...x }; db.poster_products.push(p); return p; };
+  w.lead = (x) => { const l = { id: uuid(), owner_id: owner, name: "", phone: "", alt_phone: "", city: "", status: "new", updated_at: new Date().toISOString(), ...x }; db.leads.push(l); return l; };
+  w.bill = (x) => { const b = { id: uuid(), owner_id: owner, kind: "sale", status: "open", code: `S-${db.ms_bills.length + 1}`, customer_name: "", customer_phone: "", total_paise: 0, balance_paise: 0, created_at: new Date().toISOString(), ...x }; db.ms_bills.push(b); return b; };
+  w.site = (data = {}) => { const c = { id: uuid(), owner_id: owner, username: `shop${owners}`, active: true, created_at: new Date().toISOString(), data: { name: "Asha", jobTitle: "Owner", company: "Asha Store", tagline: "Since 1990", about: "A shop.", themeColor: "#112233", language: "en", pages: [{ slug: "home", label: "Home", blocks: [] }], ...data } }; db.cards.push(c); return c; };
+  w.poster = (style = "signature-ai") => { const prof = { id: uuid(), user_id: owner, name: "Asha Store", is_default: true, created_at: new Date().toISOString() }; db.poster_profiles.push(prof); const day = new RealDate(NOW + 5.5 * HOUR).toISOString().slice(0, 10); db.posters.push({ id: uuid(), profile_id: prof.id, for_date: day, style, url: "/out/today.jpg" }); return { prof, day }; };
+  return w;
+}
+const card1 = async (w, ...actions) => { const r = await w.does(...actions); assert.equal(r.kind, "cards", JSON.stringify(r)); assert.equal(r.rows.length, 1, JSON.stringify(r)); return r.rows[0]; };
+const note1 = async (w, ...actions) => { const r = await w.does(...actions); assert.equal(r.kind, "cards", JSON.stringify(r)); assert.deepEqual(r.rows, []); assert.equal(r.notes.length, 1); return r.notes[0]; };
+const ask1 = async (w, ...actions) => { const r = await w.does(...actions); assert.equal(r.kind, "ask", JSON.stringify(r)); return r.text; };
+
+/* ---------------- the tests ---------------- */
+test("before the database step has run it says so, and afterwards it is there", async () => {
+  assert.equal(await S.tellReady(), false);
+  migrated = true;
+  assert.equal(await S.tellReady(), true);
+});
+
+test("a question is answered from the records, a greeting is greeted, and nothing is written down", async () => {
+  const w = world();
+  w.routed = { kind: "answer" };
+  assert.deepEqual(await w.say("How much did we sell?"), { kind: "text", text: "This month: ₹12,000" });
+  w.routed = { kind: "hello" };
+  assert.equal((await w.say("namaste")).kind, "text");
+  w.routed = { kind: "ask", question: "Which product?" };
+  assert.deepEqual(await w.say("change the price"), { kind: "ask", text: "Which product?" });
+  w.routed = { kind: "cannot", screen: "setup" };
+  assert.deepEqual((await w.say("change my phone number")).link, { href: "/poster/setup", label: "Setup" });
+  w.routed = "I think you should…";
+  assert.equal((await w.say("hmm")).kind, "text");
+  assert.equal(w.mine().length, 0);
+  assert.equal(w.sent().length, 0);
+});
+
+test("the AI is told the business's own names, and an answer to its question goes with what was said before", async () => {
+  const w = world();
+  w.site(); w.product({ name: "Face Wash" }); w.item({ name: "Ceiling Fan" }); w.team = [{ id: uuid(), name: "Sunil" }]; w.crm.names = { converted: "Sold" };
+  w.routed = { kind: "hello" };
+  await w.say("ceiling wala", { said: "fan ka daam 950 karo", asked: "Which fan?" });
+  const heard = w.heard[0];
+  assert.match(heard, /BUSINESS: Asha Store/);
+  assert.match(heard, /PRODUCTS \(website\): Face Wash/);
+  assert.match(heard, /ITEMS \(bill book\): Ceiling Fan/);
+  assert.match(heard, /TEAM: Sunil/);
+  assert.match(heard, /converted = Sold/);
+  assert.match(heard, /EARLIER the owner said: "fan ka daam 950 karo"/);
+  assert.match(heard, /OWNER: "ceiling wala"/);
+});
+
+test("a price: shown for the website and the bill book, done on yes, done once, and taken back", async () => {
+  const w = world();
+  const p = w.product({ name: "Face Wash", price: "₹249", mrp: "299" }), it = w.item({ name: "Face Wash", brand: "Asha", price_paise: 24900, mrp_paise: 29900, cost_paise: 15000, gst_bp: 500, hsn: "3401", barcode: "890" });
+  const row = await card1(w, { do: "price", name: "face wash", price: 275 });
+  assert.equal(row.status, "waiting");
+  assert.deepEqual(row.card.lines, ["In Products: ₹249 → ₹275", "In the bill book: ₹249 → ₹275"]);
+  assert.equal(row.card.undo, true);
+  assert.equal("plan" in row, false);                         // what the app found is never sent to the screen
+  assert.equal("undo" in row, false);
+  assert.equal(w.sent().length, 0);                           // nothing is done before the yes
+  assert.equal(p.price, "₹249");
+
+  const done = await w.yes(row.id);
+  assert.equal(done.status, "done");
+  assert.equal(done.result.sync, "products");
+  assert.equal(done.can_undo, true);
+  assert.equal(p.price, "275");
+  assert.equal(it.price_paise, 27500);
+  const [toSite, toBook] = w.sent();
+  assert.deepEqual(toSite.json, { id: p.id, price: "275" });  // only the price: the product's other fields are not touched
+  // The bill book saves a whole item, so the whole item is sent, as it stood, with the new price.
+  assert.deepEqual(toBook.json, { id: it.id, kind: "accessory", category: "other", name: "Face Wash", brand: "Asha", model: "", variant: "", price_paise: 27500, mrp_paise: 29900, cost_paise: 15000, barcode: "890", low_qty: 0, fits: [], warranty_months: 0, gst_bp: 500, hsn: "3401", serial: false });
+
+  assert.equal((await w.yes(row.id)).status, "done");         // a second tap
+  assert.equal(w.sent().length, 2);
+
+  const back = await w.undo(row.id);
+  assert.equal(back.status, "undone");
+  assert.equal(back.can_undo, false);
+  assert.equal(back.result.sync, "products");
+  assert.equal(p.price, "₹249");
+  assert.equal(it.price_paise, 24900);
+  assert.equal(it.mrp_paise, 29900);
+  await w.undo(row.id);
+  assert.equal(w.sent().length, 4);                           // taken back once
+});
+
+test("a price: with an MRP, a tail like /kg, only one place, the same price, and what changed meanwhile", async () => {
+  const w = world();
+  const p = w.product({ name: "Paneer", price: "400/kg", mrp: "450" }), it = w.item({ name: "Paneer", price_paise: 40000, mrp_paise: 45000 });
+  const a = await card1(w, { do: "price", name: "paneer", price: 420, mrp: 480 });
+  assert.deepEqual(a.card.lines, ["In Products: ₹400/kg → ₹420/kg", "MRP in Products: ₹450 → ₹480", "In the bill book: ₹400 → ₹420", "MRP in the bill book: ₹450 → ₹480"]);
+  await w.yes(a.id);
+  assert.deepEqual([p.price, p.mrp, it.price_paise, it.mrp_paise], ["420/kg", "480", 42000, 48000]);
+  // The owner changes the website price by hand: taking it back leaves that alone, and still puts the bill book right.
+  p.price = "430/kg";
+  const back = await w.undo(a.id);
+  assert.equal(back.status, "undone");
+  assert.match(back.result.text, /price in Products was changed again/);
+  assert.equal(p.price, "430/kg");
+  assert.deepEqual([it.price_paise, it.mrp_paise], [40000, 45000]);
+
+  const only = await card1(w, { do: "price", name: "paneer", price: 410, where: "bill" });
+  assert.deepEqual(only.card.lines, ["In the bill book: ₹400 → ₹410"]);
+  assert.match((await note1(w, { do: "price", name: "paneer", price: 430, where: "site" })).text, /already ₹430/);
+  assert.match((await card1(w, { do: "price", name: "paneer", price: 500, where: "bill" })).card.warn[0], /above the MRP \(₹450\)/);
+  assert.match(await ask1(w, { do: "price", name: "paneer", price: null }), /new price of paneer/);
+  assert.match(await ask1(w, { do: "price", name: "paneer", price: 500, mrp: 450 }), /MRP is lower/);
+  assert.match(await ask1(w, { do: "price", name: "ghee", price: 500 }), /could not find "ghee"/);
+});
+
+test("two that fit the name: it asks which, and nothing is kept; a sentence with several things waits until all of it is clear", async () => {
+  const w = world();
+  w.product({ name: "Face Wash Neem", price: "199" }); w.product({ name: "Face Wash Rose", price: "249" });
+  const q = await ask1(w, { do: "price", name: "face wash", price: 275 });
+  assert.match(q, /"face wash" fits 2 — which one\? 1\) Face Wash Neem \(₹199\)  2\) Face Wash Rose \(₹249\)/);
+  assert.equal(w.mine().length, 0);
+  const r = await w.does({ do: "remind", title: "Call the bank" }, { do: "price", name: "face wash rose", price: null }, { do: "remind", title: "Pay rent" });
+  assert.equal(r.kind, "ask");
+  assert.equal(w.mine().length, 0);
+  const three = await w.does({ do: "remind", title: "Call the bank" }, { do: "price", name: "face wash rose", price: 260 }, { do: "product_off", name: "ghee" });
+  assert.equal(three.kind, "ask");                              // "ghee" is not there: asked, nothing kept
+  const two = await w.does({ do: "remind", title: "Call the bank" }, { do: "price", name: "face wash rose", price: 249 });
+  assert.equal(two.rows.length, 1);                             // the reminder waits for a yes
+  assert.equal(two.notes.length, 1);                            // the price is already that
+  assert.equal(w.mine().length, 1);
+});
+
+test("a new product, and a product taken off the website: neither is ever deleted", async () => {
+  const w = world();
+  const row = await card1(w, { do: "product_add", name: "Aloe Gel", price: 199, mrp: 249, about: "For dry skin" });
+  assert.match(row.card.lines[0], /Aloe Gel — ₹199 \(MRP ₹249\)/);
+  const done = await w.yes(row.id);
+  assert.equal(done.result.sync, "products");
+  assert.deepEqual(w.sent()[0].json, { name: "Aloe Gel", price: "199", mrp: "249", benefits: ["For dry skin"] });
+  const made = db.poster_products.find((x) => x.name === "Aloe Gel");
+  assert.equal(made.active, true);
+  await w.undo(row.id);
+  assert.equal(made.active, false);
+  assert.equal(db.poster_products.includes(made), true);
+  assert.match((await note1(w, { do: "product_add", name: "aloe gel", price: 150 })).text, /already in your products/);
+
+  made.active = true;
+  const off = await card1(w, { do: "product_off", name: "aloe" });
+  assert.equal(off.card.title, "This product will be switched off: Aloe Gel");
+  assert.equal(off.card.lines[0], "A product that is off does not show on the website.");
+  assert.equal((await w.yes(off.id)).result.sync, "products");
+  assert.equal(made.active, false);
+  assert.equal((await w.undo(off.id)).status, "undone");
+  assert.equal(made.active, true);
+  made.active = false;
+  assert.match(await ask1(w, { do: "product_off", name: "aloe" }), /could not find "aloe"/);        // already off
+});
+
+test("a new bill-book item, and the stock count: more pieces are added to what stands at the yes, not at the card", async () => {
+  const w = world();
+  assert.match(await ask1(w, { do: "item_add", name: "LED Bulb 9W", price: null }), /selling price/);
+  const add = await card1(w, { do: "item_add", name: "LED Bulb 9W", price: 90, qty: 40 });
+  await w.yes(add.id);
+  assert.deepEqual(w.sent()[0].json, { kind: "accessory", category: "other", name: "LED Bulb 9W", price_paise: 9000, gst_bp: 1800, qty: 40 });
+  const bulb = db.ms_items.find((x) => x.name === "LED Bulb 9W");
+  assert.match((await note1(w, { do: "item_add", name: "led bulb 9w", price: 95 })).text, /already in the bill book/);
+
+  const more = await card1(w, { do: "stock", name: "bulb", mode: "add", qty: 10 });
+  assert.equal(more.card.lines[0], "40 → 50");
+  bulb.qty = 38;                                                // two are sold before the owner taps yes
+  const done = await w.yes(more.id);
+  assert.equal(bulb.qty, 48);
+  assert.match(done.result.text, /38 to 48/);
+  bulb.qty = 45;                                                // three more are sold
+  await w.undo(more.id);
+  assert.equal(bulb.qty, 35);                                   // the ten come off again, the sales stay
+
+  const set = await card1(w, { do: "stock", name: "bulb", mode: "set", qty: 30 });
+  await w.yes(set.id);
+  assert.equal(bulb.qty, 30);
+  bulb.qty = 29;
+  const left = await w.undo(set.id);
+  assert.equal(left.status, "done");                            // counted again since: left alone, and not offered again
+  assert.equal(left.can_undo, false);
+  assert.equal(bulb.qty, 29);
+
+  assert.match(await ask1(w, { do: "stock", name: "bulb", mode: "less", qty: 60 }), /Only 29/);
+  assert.match(await ask1(w, { do: "stock", name: "bulb", mode: "set", qty: null }), /What count/);
+  assert.match((await note1(w, { do: "stock", name: "bulb", mode: "set", qty: 29 })).text, /already 29/);
+  w.item({ name: "Phone X", serial: true });
+  assert.equal((await note1(w, { do: "stock", name: "phone x", mode: "set", qty: 3 })).link.href, "/poster/mobile/items");
+  w.multi = true;
+  assert.match((await note1(w, { do: "stock", name: "bulb", mode: "set", qty: 3 })).text, /more than one branch/);
+  w.shopOpen = false;
+  assert.equal((await note1(w, { do: "item_add", name: "Fan", price: 100 })).link.href, "/poster/plan");
+
+  // Taking a new item back switches it off; it is never deleted.
+  w.shopOpen = true; w.multi = false;
+  await w.undo(add.id);
+  assert.equal(bulb.active, false);
+  assert.equal(db.ms_items.includes(bulb), true);
+});
+
+test("the website: the change is shown, saved on yes, and taken back only while nothing else has touched the website", async () => {
+  const w = world();
+  w.sitePlan = "free";
+  assert.equal((await note1(w, { do: "site_edit", words: "write closed on Sunday" })).link.href, "/poster/plan");
+  assert.equal(w.calls.length, 0);                              // the AI is not even asked
+  w.sitePlan = "growth";
+  assert.equal((await note1(w, { do: "site_edit", words: "write closed on Sunday" })).link.href, "/poster/card/build");
+  const site = w.site();
+  assert.match((await note1(w, { do: "site_edit", words: "write closed on Sunday" })).text, /AI did not answer/);
+
+  w.siteOps = { ops: [{ op: "set_notice", text: "Closed on Sunday" }], summary: "A notice" };
+  const row = await card1(w, { do: "site_edit", words: "write closed on Sunday" });
+  assert.deepEqual(w.calls.at(-1), { siteOps: "write closed on Sunday", lang: "en" });
+  assert.deepEqual(row.card.lines, ['Notice on: "Closed on Sunday"']);
+  assert.equal(site.data.notice, undefined);
+  const done = await w.yes(row.id);
+  assert.equal(done.status, "done");
+  assert.deepEqual(done.result.link, { href: `/c/${site.username}`, label: "See the website" });
+  assert.equal(site.data.notice.text, "Closed on Sunday");
+  assert.equal(site.name, "Asha");                              // the card's own columns are written as the app writes them
+  assert.equal(site.theme_color, "#112233");
+  assert.equal(done.can_undo, true);
+
+  const back = await w.undo(row.id);
+  assert.equal(back.status, "undone");
+  assert.equal(site.data.notice, undefined);
+  assert.equal(w.row(row.id).undo, null);                       // the old website is not kept once it is back
+
+  // A second change: the first one's way back is dropped, the second can be taken back until the owner edits the website himself.
+  const one = await card1(w, { do: "site_edit", words: "write closed on Sunday" });
+  await w.yes(one.id);
+  w.siteOps = { ops: [{ op: "set_notice", text: "Open all days" }], summary: "" };
+  const two = await card1(w, { do: "site_edit", words: "write open all days" });
+  await w.yes(two.id);
+  assert.equal(w.row(one.id).can_undo, false);
+  assert.equal(w.row(one.id).undo, null);
+  site.data = { ...site.data, tagline: "Edited by hand" };
+  const left = await w.undo(two.id);
+  assert.equal(left.status, "done");
+  assert.equal(left.can_undo, false);
+  assert.match(left.result.text, /changed again after this/);
+  assert.equal(site.data.tagline, "Edited by hand");
+  assert.equal(site.data.notice.text, "Open all days");
+});
+
+test("the website: the business name is not changed from here, and its traps are said on the card", async () => {
+  const w = world({ hi: true });
+  const site = w.site({ language: "hi", site: { hero: { slides: [{}, {}] } } });
+  w.siteOps = { ops: [{ op: "set_identity", company: "New Name" }], summary: "" };
+  const n = await note1(w, { do: "site_edit", words: "naam New Name kar do" });
+  assert.equal(n.link.href, "/poster/setup");
+  assert.deepEqual(w.calls.at(-1), { siteOps: "naam New Name kar do", lang: "hi" });       // the website's own language, not the screen's
+  w.siteOps = { ops: [{ op: "set_identity", company: "New Name", tagline: "शहर की सबसे अच्छी दुकान" }, { op: "set_hero", headline: "स्वागत है" }], summary: "" };
+  const row = await card1(w, { do: "site_edit", words: "tagline badlo" });
+  assert.equal(row.card.warn.length, 2);                        // the sliding banners, and the name
+  await w.yes(row.id);
+  assert.equal(site.data.company, "Asha Store");
+  assert.equal(site.data.tagline, "शहर की सबसे अच्छी दुकान");
+});
+
+test("a bill: the card shows every line and the total, the yes makes one bill, and it can be cancelled", async () => {
+  const w = world();
+  const fan = w.item({ name: "Ceiling Fan", price_paise: 240000, qty: 5 }), bulb = w.item({ name: "LED Bulb", price_paise: 4000, qty: 100 });
+  const row = await card1(w, { do: "bill", type: "sale", customer: "Asha", phone: "", lines: [{ name: "fan", alt: "", qty: 2, price: null }, { name: "bulb", alt: "", qty: 3, price: null }], paid: "cash", discount: 20 });
+  assert.deepEqual(row.card.lines, ["Customer: Asha", "2 × Ceiling Fan @ ₹2,400 = ₹4,800", "3 × LED Bulb @ ₹40 = ₹120", "Discount: ₹20", "Total: ₹4,900", "Paid in full: cash", "The stock goes down as soon as the bill is made.", "No message goes to the customer."]);
+  assert.equal(w.bills().length, 0);
+
+  const [a, b] = await Promise.all([w.yes(row.id), w.yes(row.id)]);                          // two taps at once
+  const posts = w.sent().filter((c) => c.path === "/api/mobile/bills");
+  assert.equal(posts.length, 1);
+  assert.deepEqual(posts[0].json, { kind: "sale", client_id: `gm-${row.id}`, customer_name: "Asha", customer_phone: "", discount_paise: 2000, send: false,
+    lines: [{ itemId: fan.id, name: "Ceiling Fan", qty: 2, price: 240000, discount: 0 }, { itemId: bulb.id, name: "LED Bulb", qty: 3, price: 4000, discount: 0 }], payments: [{ mode: "cash", paise: 490000, ref: "" }] });
+  assert.ok([a.status, b.status].includes("done"));
+  const done = await w.yes(row.id);
+  assert.match(done.result.text, /The bill is made: S-\d+ — ₹4,900, paid in full/);
+  assert.equal(fan.qty, 3);
+  const bill = db.ms_bills.at(-1);
+  const back = await w.undo(row.id);
+  assert.equal(back.status, "undone");
+  assert.equal(bill.status, "cancelled");
+  assert.match(bill.cancel_reason, /AI Manager/);
+});
+
+test("a bill: on credit needs the customer's number, an estimate takes no money, and what it will not do itself", async () => {
+  const w = world();
+  const fan = w.item({ name: "Ceiling Fan", price_paise: 240000, qty: 1 });
+  const line = (x = {}) => ({ name: "fan", alt: "", qty: 2, price: null, ...x });
+  const bill = (x = {}) => ({ do: "bill", type: "sale", customer: "Asha", phone: "", lines: [line()], paid: "", discount: 0, ...x });
+  assert.match(await ask1(w, bill()), /cash \/ UPI \/ card \/ bank/);
+  assert.match(await ask1(w, bill({ phone: "12345" })), /10-digit/);
+  const credit = await card1(w, bill({ phone: "98765 43210" }));
+  assert.ok(credit.card.lines.includes("On credit: ₹4,800 stays due"));
+  assert.match(credit.card.warn[0], /only 1 are in stock; the bill is for 2/);
+  await w.yes(credit.id);
+  assert.equal(w.sent().at(-1).json.customer_phone, "+919876543210");
+  assert.deepEqual(w.sent().at(-1).json.payments, []);
+  assert.equal(db.ms_bills.at(-1).balance_paise, 480000);
+
+  // The number comes from the CRM only for exactly that name.
+  w.lead({ name: "Asha Devi", phone: "+919000011111" });
+  assert.equal((await w.does(bill())).kind, "ask");
+  w.lead({ name: "Asha", phone: "+919000022222" });
+  const known = await card1(w, bill());
+  assert.match(known.card.lines[0], /Customer: Asha — 90000 22222 \(number from the CRM\)/);
+
+  const est = await card1(w, bill({ type: "estimate", paid: "cash" }));
+  assert.equal(est.card.title, "An estimate will be made");
+  assert.equal(est.card.lines.some((l) => /stock goes down|Paid/.test(l)), false);
+  const made = await w.yes(est.id);
+  assert.match(made.result.text, /The estimate is made/);
+  assert.deepEqual(w.sent().at(-1).json.payments, []);
+  assert.equal(fan.qty, -1);                                     // only the credit sale took stock, the estimate did not
+
+  const typed = await card1(w, bill({ paid: "upi", lines: [line({ name: "Fitting charge", qty: 1, price: 300 })] }));
+  await w.yes(typed.id);
+  assert.deepEqual(w.sent().at(-1).json.lines, [{ itemId: "", name: "Fitting charge", qty: 1, price: 30000, discount: 0 }]);
+  assert.match(await ask1(w, bill({ paid: "upi", lines: [line({ name: "Fitting charge" })] })), /not among the bill-book items/);
+  w.item({ name: "Phone X", serial: true, price_paise: 1500000 });
+  assert.equal((await note1(w, bill({ paid: "cash", lines: [line({ name: "phone x" })] }))).link.href, "/poster/mobile/bill");
+  w.multi = true;
+  assert.match((await note1(w, bill({ paid: "cash" }))).text, /more than one branch/);
+});
+
+test("a bill is never made for another total than the card showed", async () => {
+  const w = world();
+  const fan = w.item({ name: "Ceiling Fan", price_paise: 240000, qty: 5 }), bulb = w.item({ name: "LED Bulb", price_paise: 4000, qty: 9 });
+  const row = await card1(w, { do: "bill", type: "sale", customer: "", phone: "", lines: [{ name: "fan", alt: "", qty: 1, price: null }, { name: "bulb", alt: "", qty: 1, price: null }], paid: "cash", discount: 0 });
+  w.combos = [{ id: "c1", name: "Fan + bulb", items: [fan.id, bulb.id], off: 4000 }];          // an offer is switched on before the yes
+  const done = await w.yes(row.id);
+  assert.equal(done.status, "failed");
+  assert.match(done.result.text, /total now comes to ₹2,400/);
+  assert.equal(w.bills().length, 0);
+  assert.equal(w.sent().length, 0);
+  const again = await card1(w, { do: "bill", type: "sale", customer: "", phone: "", lines: [{ name: "fan", alt: "", qty: 1, price: null }, { name: "bulb", alt: "", qty: 1, price: null }], paid: "cash", discount: 0 });
+  assert.ok(again.card.lines.includes("Combo offer: ₹40"));
+  assert.ok(again.card.lines.includes("Total: ₹2,400"));
+});
+
+test("money received: laid on the oldest due bill first, never more than is due, and how it came must be said", async () => {
+  const w = world();
+  const old = w.bill({ customer_name: "Asha Devi", customer_phone: "+919876543210", total_paise: 30000, balance_paise: 30000, created_at: new RealDate(NOW - 5 * 24 * HOUR).toISOString() });
+  const young = w.bill({ customer_name: "Asha Devi", customer_phone: "+919876543210", total_paise: 50000, balance_paise: 50000, created_at: new RealDate(NOW - 24 * HOUR).toISOString() });
+  w.bill({ customer_name: "Asha Devi", customer_phone: "+919876543210", total_paise: 90000, balance_paise: 0 });
+  const pay = (x = {}) => ({ do: "bill_pay", who: "asha", alt: "", amount: 600, mode: "cash", ...x });
+  assert.match(await ask1(w, pay({ mode: "" })), /cash, UPI, card or bank/);
+  assert.match(await ask1(w, pay({ amount: null })), /How much/);
+  assert.match(await ask1(w, pay({ amount: 900 })), /owes ₹800 in all/);
+  assert.match(await ask1(w, pay({ who: "ravi" })), /no bill with money due/);
+  const row = await card1(w, pay());
+  assert.equal(row.card.undo, false);
+  assert.deepEqual(row.card.lines.slice(0, 2), [`Bill ${old.code}: ₹300 entered — fully paid`, `Bill ${young.code}: ₹300 entered — ₹200 stays due`]);
+  await w.yes(row.id);
+  assert.deepEqual(w.sent().map((c) => [c.path, c.json]), [[`/api/mobile/bills/${old.id}`, { action: "pay", payment: { mode: "cash", paise: 30000, ref: "" } }], [`/api/mobile/bills/${young.id}`, { action: "pay", payment: { mode: "cash", paise: 30000, ref: "" } }]]);
+  assert.deepEqual([old.balance_paise, young.balance_paise], [0, 20000]);
+  assert.equal((await w.undo(row.id)).status, "done");         // money entered is not taken back from here
+  assert.equal(w.sent().length, 2);
+
+  w.bill({ customer_name: "Asha Rani", customer_phone: "+919111122222", total_paise: 10000, balance_paise: 10000 });
+  assert.match(await ask1(w, pay({ amount: 100 })), /which one\?/);
+  const byPhone = await card1(w, pay({ who: "91111 22222", amount: 100, mode: "upi" }));
+  assert.match(byPhone.card.title, /₹100 received from Asha Rani \(UPI\)/);
+});
+
+test("leads: a new one, a note, a follow-up, and a stage that warns when it writes to the customer", async () => {
+  const w = world();
+  assert.match(await ask1(w, { do: "lead_add", name: "Ravi", phone: "", city: "", note: "" }), /mobile number of Ravi/);
+  const add = await card1(w, { do: "lead_add", name: "Ravi Kumar", phone: "98765 43210", city: "Hisar", note: "Wants a fan" });
+  assert.equal(add.card.lines[0], "Ravi Kumar — 98765 43210 — Hisar");
+  const done = await w.yes(add.id);
+  const ravi = db.leads.at(-1);
+  assert.deepEqual(w.sent()[0].json, { phone: "+919876543210", name: "Ravi Kumar", city: "Hisar", note: "Wants a fan" });
+  assert.equal(done.result.link.href, `/poster/crm?lead=${ravi.id}`);
+  assert.equal((await note1(w, { do: "lead_add", name: "Ravi", phone: "9876543210", city: "", note: "" })).link.href, `/poster/crm?lead=${ravi.id}`);
+
+  const note = await card1(w, { do: "lead_note", who: "ravi", alt: "", note: "Call after 5 pm" });
+  await w.yes(note.id);
+  assert.equal(ravi.notes, "Call after 5 pm");
+
+  assert.match(await ask1(w, { do: "lead_task", who: "ravi", alt: "", type: "call", title: "", at: "" }), /When should I remind you/);
+  assert.match(await ask1(w, { do: "lead_task", who: "ravi", alt: "", type: "call", title: "", at: "2026-12-23T11:00" }), /has passed/);
+  const task = await card1(w, { do: "lead_task", who: "98765 43210", alt: "", type: "visit", title: "Show the fans", at: "2026-12-25T11:00" });
+  await w.yes(task.id);
+  assert.deepEqual(w.tasks.at(-1), { lead_id: ravi.id, kind: "visit", title: "Show the fans", text: "", due_at: "2026-12-25T05:30:00.000Z", source: "ai" });
+
+  assert.match(await ask1(w, { do: "lead_stage", who: "ravi", alt: "", stage: "", reason: "" }), /Which stage/);
+  assert.match((await note1(w, { do: "lead_stage", who: "ravi", alt: "", stage: "new", reason: "" })).text, /already in "New"/);
+  assert.match(await ask1(w, { do: "lead_stage", who: "sunita", alt: "", stage: "lost", reason: "" }), /could not find a lead/);
+  const stage = await card1(w, { do: "lead_stage", who: "ravi", alt: "", stage: "interested", reason: "" });
+  assert.deepEqual(stage.card.lines, ["New → Interested"]);
+  assert.equal(stage.card.undo, true);
+  assert.equal(stage.card.warn, undefined);
+  await w.yes(stage.id);
+  assert.equal(ravi.status, "interested");
+  await w.undo(stage.id);
+  assert.equal(ravi.status, "new");
+
+  // The owner's own rule sends the customer a WhatsApp at "won": said on the card. Going back to a stage with a rule is not offered.
+  w.crm = { names: { converted: "Sold" }, rules: { converted: { text: "Thank you for your order!", task: "" }, new: { text: "", task: "Call the new lead" } }, reviewAsk: true };
+  const won = await card1(w, { do: "lead_stage", who: "ravi", alt: "", stage: "converted", reason: "" });
+  assert.deepEqual(won.card.lines, ["New → Sold"]);
+  assert.equal(won.card.warn.length, 2);
+  assert.match(won.card.warn[0], /Thank you for your order!/);
+  assert.match(won.card.warn[1], /review/);
+  assert.equal(won.card.undo, false);
+  const ok = await w.yes(won.id);
+  assert.equal(ok.can_undo, false);
+  assert.match(ok.result.text, /now in "Sold"/);
+
+  // A rule that sets a follow-up is said on the card as a plain line; a lead that is given to someone is told about a fixed visit.
+  const ria = w.lead({ name: "Ria", phone: "+919000044444", status: "interested", assigned_to: uuid() });
+  w.crm.rules.visit_fixed = { text: "", task: "Confirm the visit" };
+  const visit = await card1(w, { do: "lead_stage", who: "ria", alt: "", stage: "visit_fixed", reason: "" });
+  assert.deepEqual(visit.card.lines, ["Interested → Visit fixed", 'Your rule for this stage also sets this follow-up: "Confirm the visit"', "The person this lead is given to gets a notice in the app."]);
+  assert.equal(visit.card.warn, undefined);
+  assert.equal(visit.card.undo, true);                          // the stage it came from has no rule: going back does nothing else
+  await w.yes(visit.id);
+  assert.equal(ria.status, "visit_fixed");
+
+  w.lead({ name: "Ravi Sharma", phone: "+919000033333" });
+  assert.match(await ask1(w, { do: "lead_note", who: "ravi", alt: "", note: "x" }), /"ravi" fits 2/);
+  assert.equal((await w.does({ do: "lead_note", who: "ravi kumar", alt: "", note: "x" })).kind, "cards");
+});
+
+test("work for the team and the owner's own to-do", async () => {
+  const w = world();
+  assert.equal((await note1(w, { do: "work", to: "sunil", alt: "", title: "Put up the board", at: "" })).link.href, "/poster/manager");
+  w.team = [{ id: uuid(), name: "Sunil Kumar" }, { id: uuid(), name: "Ravi" }];
+  assert.match(await ask1(w, { do: "work", to: "mohan", alt: "", title: "Put up the board", at: "" }), /could not find "mohan" in your team/);
+  assert.match(await ask1(w, { do: "work", to: "sunil", alt: "", title: "Put up the board", at: "2026-12-20T10:00" }), /has passed/);
+  const row = await card1(w, { do: "work", to: "sunil", alt: "", title: "Put up the board", at: "2026-12-25T18:00" });
+  assert.equal(row.card.title, "Work will go to Sunil Kumar");
+  const done = await w.yes(row.id);
+  assert.deepEqual(w.tasks.at(-1), { action: "task_add", title: "Put up the board", person_ids: [w.team[0].id], due_at: "2026-12-25T12:30:00.000Z" });
+  assert.match(done.result.text, /sent to Sunil Kumar on WhatsApp/);
+  w.sent = false;
+  const quiet = await card1(w, { do: "work", to: "ravi", alt: "", title: "Count the stock", at: "" });
+  assert.match((await w.yes(quiet.id)).result.text, /no WhatsApp went/);
+  assert.equal("due_at" in w.tasks.at(-1), false);
+
+  const mine = await card1(w, { do: "remind", title: "Go to the bank", at: "2026-12-25T10:00" });
+  await w.yes(mine.id);
+  assert.deepEqual(w.selfs.at(-1), { action: "self_add", title: "Go to the bank", due_at: "2026-12-25T04:30:00.000Z" });
+  assert.equal((await w.yes(mine.id)).can_undo, false);
+});
+
+test("a new poster: the cost is on the card, and it is made only on yes", async () => {
+  const w = world();
+  w.plan = "free";
+  assert.equal((await note1(w, { do: "poster_make", idea: "New Year offer" })).link.href, "/poster/plan");
+  w.plan = "growth";
+  assert.equal((await note1(w, { do: "poster_make", idea: "New Year offer" })).link.href, "/poster");       // no poster setup yet
+  w.poster();
+  w.credits = 1;
+  assert.equal((await note1(w, { do: "poster_make", idea: "New Year offer" })).link.href, "/poster/credits");
+  w.credits = 10;
+  const row = await card1(w, { do: "poster_make", idea: "New Year offer" });
+  assert.equal(row.card.cost, "Cost: 2 credits (you have 10)");
+  assert.equal(w.credits, 10);
+  const done = await w.yes(row.id);
+  assert.equal(w.credits, 8);
+  assert.equal(done.result.image, "/out/idea-1.jpg");
+  assert.equal(done.result.caption, "A caption\n\n#offer #shop");
+  assert.equal(done.can_undo, false);
+  assert.equal(w.sent().at(-1).ms, 240_000);                    // a picture takes its time
+
+  const short = await card1(w, { do: "poster_make", idea: "Holi offer" });
+  w.fail.set("POST /api/poster/idea", { status: 402, error: "Not enough credits.", data: { error: "credits", message: "Not enough credits." } });
+  const bad = await w.yes(short.id);
+  assert.equal(bad.status, "failed");
+  assert.equal(bad.result.link.href, "/poster/credits");
+});
+
+test("today's poster: the new one is shown first, and the day changes only on 'keep this one'", async () => {
+  const w = world();
+  assert.match((await note1(w, { do: "poster_words", title: "Big Sale", sub: "", offer: "", note: "" })).text, /not made yet/);
+  const { prof, day } = w.poster("classic");
+  assert.match((await note1(w, { do: "poster_words", title: "", sub: "", offer: "", note: "make it brighter" })).text, /not an AI picture/);
+  const plain = await card1(w, { do: "poster_words", title: "Big Sale", sub: "", offer: "", note: "make it brighter" });
+  assert.equal(plain.card.cost, "No cost.");
+  assert.deepEqual(plain.card.lines.slice(0, 2), ["Heading: “Big Sale”", "I will show you the new poster first. Today's poster changes only when you tap Keep this."]);                    // the note is left out: this poster is not an AI picture
+
+  db.posters.at(-1).style = "signature-ai";
+  w.freeFix = true;
+  const row = await card1(w, { do: "poster_words", title: "Big Sale", sub: "", offer: "Flat 10% off", note: "" });
+  assert.match(row.card.cost, /free remake/);
+  const made = await w.yes(row.id);
+  assert.deepEqual(w.sent().at(-1).json, { action: "make", profile: prof.id, date: day, overrides: { title: "Big Sale", custom: "Flat 10% off" }, design: "", note: "", fix: true });
+  assert.equal(made.result.keep, "wait");
+  assert.equal(db.posters.at(-1).url, "/out/today.jpg");        // the day's poster has not changed yet
+  const kept = await S.tellKeep(w.ctx(), row.id, true);
+  assert.equal(kept.result.keep, "kept");
+  assert.deepEqual(w.days.at(-1), { action: "day", profile: prof.id, for_date: day, overrides: { title: "Big Sale", custom: "Flat 10% off" } });
+  assert.equal(db.posters.at(-1).url, `/out/${prof.id}-${day}-c1.jpg`);
+  const calls = w.sent().length;
+  await S.tellKeep(w.ctx(), row.id, true);
+  assert.equal(w.sent().length, calls);                         // kept once
+
+  w.freeFix = false;
+  const paid = await card1(w, { do: "poster_words", title: "", sub: "Only this week", offer: "", note: "" });
+  assert.equal(paid.card.cost, "Cost: 1 credit (you have 10)");
+  await w.yes(paid.id);
+  assert.equal(w.sent().at(-1).json.fix, false);
+  const dropped = await S.tellKeep(w.ctx(), paid.id, false);
+  assert.equal(dropped.result.keep, "dropped");
+  assert.equal(w.sent().at(-1).json.action, "make");            // nothing was saved
+  assert.equal(db.posters.at(-1).url, `/out/${prof.id}-${day}-c1.jpg`);
+});
+
+test("a card waits half an hour; a no is a no; and nobody answers another business's card", async () => {
+  const w = world(), other = world();
+  const a = await card1(w, { do: "remind", title: "Pay rent" });
+  assert.equal(await other.yes(a.id), null);
+  assert.equal(await other.no(a.id), null);
+  assert.equal(await other.undo(a.id), null);
+  assert.equal(w.row(a.id).status, "waiting");
+
+  const refused = await w.no(a.id);
+  assert.equal(refused.status, "refused");
+  assert.equal((await w.yes(a.id)).status, "refused");
+  assert.equal(w.selfs.length, 0);
+  assert.deepEqual(await S.tellList(w.owner), []);              // what was refused is not listed
+
+  const b = await card1(w, { do: "remind", title: "Pay rent" });
+  later(31 * MIN);
+  const late = await w.yes(b.id);
+  assert.equal(late.status, "expired");
+  assert.equal(w.selfs.length, 0);
+  assert.equal((await S.tellList(w.owner))[0].status, "expired");
+  const c = await card1(w, { do: "remind", title: "Pay rent" });
+  later(29 * MIN);
+  assert.equal((await w.yes(c.id)).status, "done");
+  assert.equal(w.selfs.length, 1);
+  assert.deepEqual((await S.tellList(w.owner)).map((r) => r.status), ["done", "expired"]);    // the newest first
+});
+
+test("taking back is offered for a day; work that never came back is not shown as 'being done' for ever", async () => {
+  const w = world();
+  const p = w.product({ name: "Soap", price: "40" });
+  const row = await card1(w, { do: "price", name: "soap", price: 45 });
+  await w.yes(row.id);
+  later(25 * HOUR);
+  assert.equal((await S.tellList(w.owner))[0].can_undo, false);
+  const still = await w.undo(row.id);
+  assert.equal(still.status, "done");
+  assert.equal(p.price, "45");
+
+  const stuck = await card1(w, { do: "remind", title: "Pay rent" });
+  Object.assign(w.row(stuck.id), { status: "doing", claimed_at: new Date().toISOString(), decided_at: new Date().toISOString() });
+  assert.equal((await S.tellList(w.owner))[0].status, "doing");
+  later(11 * MIN);
+  const seen = (await S.tellList(w.owner))[0];
+  assert.equal(seen.status, "failed");
+  assert.equal(seen.result.text, "");                           // the screen says, in the owner's language, to look before trying again
+});
+
+test("when the app's own API refuses, breaks or does not answer, the card says so and nothing is claimed as done", async () => {
+  const w = world();
+  w.item({ name: "Soap", price_paise: 4000, qty: 5 });
+  const a = await card1(w, { do: "stock", name: "soap", mode: "set", qty: 9 });
+  w.fail.set("POST /api/mobile/items", { status: 403, error: "You may not change stock." });
+  const refused = await w.yes(a.id);
+  assert.equal(refused.status, "failed");
+  assert.match(refused.result.text, /count did not change: You may not change stock\./);
+  assert.equal(refused.can_undo, false);
+
+  const b = await card1(w, { do: "stock", name: "soap", mode: "set", qty: 9 });
+  w.fail.set("POST /api/mobile/items", "dead");
+  assert.match((await w.yes(b.id)).result.text, /no answer came\. Look at the screen first/);
+
+  const c = await card1(w, { do: "stock", name: "soap", mode: "set", qty: 9 });
+  w.fail.set("POST /api/mobile/items", "throw");
+  const broke = await w.yes(c.id);
+  assert.equal(broke.status, "failed");
+  assert.match(broke.result.text, /could not be finished/);
+  assert.equal(db.ms_items.at(-1).qty, 5);
+});
+
+test("the words are Hindi when the owner's screen is Hindi", async () => {
+  const w = world({ hi: true });
+  w.item({ name: "पंखा", price_paise: 240000, qty: 5 });
+  const row = await card1(w, { do: "stock", name: "pankha", alt: "पंखा", mode: "add", qty: 10 });
+  assert.equal(row.card.title, "स्टॉक की गिनती बदलेगी: पंखा");
+  assert.match((await w.yes(row.id)).result.text, /गिनती 5 से 15 हो गई/);
+  w.routed = { kind: "none" };
+  assert.match((await w.say("…")).text, /समझ नहीं पाया/);
+});

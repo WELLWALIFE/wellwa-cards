@@ -40,7 +40,7 @@ The owner only: writes goals, sets limits, says yes or no. One voice: every owne
 
 ## Build order (each phase is built whole, then ONE deploy on the owner's yes)
 1 Spine: approvals inbox + log, goals, daily record, limits; the lead check and the product check. **BUILT, see below.**
-2 Tell the manager, it does it: website, poster, items first; then CRM and bills (needs the action list per app).
+2 Tell the manager, it does it: website, poster, items first; then CRM and bills (needs the action list per app). **BUILT, see below.**
 3 Chat-style sign-up and "what is still missing" (the business file).
 4 Eyes and brain: every other source into the manager (Google profile, social, repairs, expenses), morning three, weekly review.
 5 Own channels (low risk): Google post, reviews, social, blog, SEO, catalogue.
@@ -130,3 +130,53 @@ next day; a sale older than a day and a half is not brought up again, as before.
 After the migration, to check: open AI Manager → Today. "My advice" shows with Yes / No; add a goal; "Check my records now".
 No WhatsApp message goes until the owner turns on "Write my advice to me on WhatsApp too"; then the first one goes the
 next morning (from the morning hour, outside quiet hours), only to an account whose AI Manager is on.
+
+## Phase 2 as built (25 Dec 2026): "tell the manager, it does it"
+What the owner gets
+- One box, "Tell your AI Manager" (write or speak; Hindi, Hinglish or English): the first thing on AI Manager → Today, and
+  behind a round button at the bottom LEFT of every screen (Help stays bottom right; its cross hides it for the visit; it
+  stands above a bar that sits over the tabs). Staff logins do not get it.
+- A question is answered from the records (`answerOwner`, as before). A piece of work comes back as a card that says
+  exactly what will change (before → after, the cost, any warning) and is done only on "Yes, do it". Where the card says
+  so it can be taken back for 24 hours. A card waits 30 minutes for its yes.
+- 16 kinds of work: the website (words, sections, colours, a notice: the website editor's own AI edit, `editOpsFor` +
+  `applyEdits`; paid plans only, as on the screen); a price (Products and / or the bill book); a new product; a product
+  switched off (never deleted); a new bill-book item; the stock count (now N / N more / N fewer); a new poster from an idea
+  (2 credits, said before the yes); today's poster's words or picture note (shown first, today's poster changes only on
+  "Keep this"); a new lead; a note on a lead; a lead's stage (the owner's own stage rule, a WhatsApp to the customer, a
+  follow-up, the review ask, is said on the card before the yes); a follow-up on a lead; a bill or an estimate (the bill
+  book's own sums; never made for another total than the card showed; no message to the customer); money received against
+  due bills (oldest first; not taken back from here); work for a team member; the owner's own reminder.
+- What it cannot do it says, with a button to the screen that can (a photo, the logo, the phone number, salary, ads,
+  deleting, a message to customers).
+
+How it works
+- `src/lib/gm-tell-calc.ts` (rules and words, pure), `src/lib/gm-tell-server.ts` (records, cards, doing, taking back),
+  `src/app/api/manager/tell/route.ts`, `src/components/poster/manager-tell.tsx` (the box and the cards),
+  `src/components/poster/manager-dock.tsx` (the round button), `supabase/migrations/0129_ai_manager_tell.sql`
+  (`gm_commands`, one row per card; row level security, the owner reads). Tests: `src/lib/gm-tell-*.test.mjs` (38).
+- One AI call reads the sentence (`ROUTER_SYSTEM`, JSON, temperature 0) and returns only WHAT is wanted (3 actions at most),
+  checked by `cleanRouted`. The AI never sees or returns an id: the server finds the real record by name (`pick`; more than
+  one fits → it asks which), builds the card from the records and keeps the plan. The yes carries only the card's id.
+- The work goes through the app's own API as the owner (`ownApi`: the request the screen makes, so every plan lock, limit
+  and check of the screen holds). Only the website save writes the card row itself, the way `publishCard` does.
+- Two taps do it once (the status moves by a conditional update). Work "being done" for over 10 minutes is shown as not
+  done, with "look at the screen first".
+- A product change is copied to the website by the screen (the Products screen's own step, `syncProductsToCard`), only
+  where a built website exists; the card and the result speak of "Products", which is what is certain.
+- Before migration 0129 the route answers `{ready:false}`: the old "Ask" box stays and the round button does not show.
+- Limits: 40 sentences an hour and 200 a day for an owner; 120 taps an hour.
+
+Not in phase 2 (known, on purpose)
+- Not tried before the deploy: the real AI reading real sentences, and the app's real APIs answering (no key outside the
+  server). Tried instead: 38 tests with stand-ins, the screen in a browser with a stand-in route, and the instruction on
+  another model with 24 sentences (all answers passed `cleanRouted`; two rules were added from it). First thing after the
+  deploy: a few sentences on a test account.
+- No telling it on WhatsApp, no spoken reply. Nothing is deleted, no money is sent, no ad, no supplier order, no message
+  to customers: those stay the owner's, on the screens.
+- A product's photo, an IMEI bill, branch stock, returns, part payment at the bill: a button to the screen.
+- If the app is closed within a second or two of a yes on a product change, the website follows the next time the
+  Products screen is opened (that screen puts it right by itself).
+
+After migration 0129, to check: AI Manager → Today shows "Tell your AI Manager" on top; the round button shows on Home.
+Say "remind me tomorrow at 10: go to the bank" → a card → Yes → it is on AI Manager → My work.

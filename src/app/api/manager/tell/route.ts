@@ -1,0 +1,83 @@
+// AI Manager: "tell the manager, it does it" (src/lib/gm-tell-server.ts). Bearer, the signed-in owner's own account only: a staff
+// login cannot reach this route (src/lib/staff.ts opens nothing under /api/manager).
+//   GET                                          → { ready: false } before migration 0129 · else { ready: true, rows }
+//   POST { action: "say", text, lang, prev? }    → { reply }: a line of text, a question back, or the cards that wait for a yes
+//   POST { action: "yes" | "no" | "undo" | "keep" | "drop", id, lang } → { row }: the card as it now stands
+//   Nothing is done on "say": a card is only shown. The work happens on "yes", through the app's own API, as the owner.
+import { NextResponse } from "next/server";
+import { userFromRequest, posterQuota, restAsService } from "@/lib/poster-server";
+import { rateLimited } from "@/lib/api-security";
+import { geminiComplete } from "@/lib/gemini";
+import { editOpsFor } from "@/lib/card-edit-ai";
+import { answerOwner, loadAll } from "@/lib/ai-manager";
+import { itemsOf, msSetup, shopOpen } from "@/lib/mobile-server";
+import { prefsOf } from "@/lib/crm-pro";
+import { cleanStageNames, cleanStageRules } from "@/lib/crm-forecast";
+import { ctxOf, ownApi, tellKeep, tellList, tellNo, tellReady, tellSay, tellUndo, tellYes, type Hands } from "@/lib/gm-tell-server";
+
+// A poster takes a minute or two to be drawn.
+export const maxDuration = 300;
+
+const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
+const isId = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v);
+const S = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
+
+function handsFor(me: { id: string; token: string }): Hands {
+  return {
+    api: ownApi(me.token),
+    route: async (system, input) => {
+      const r = await geminiComplete({ apiKey: process.env.GEMINI_API_KEY ?? "", system, contents: [{ role: "user", parts: [{ text: input }] }], json: true, temperature: 0, tag: "gm-tell" }).catch(() => null);
+      if (!r || r.blocked || !r.text) return null;
+      const text = r.text.replace(/^```(?:json)?|```$/g, "").trim();
+      try { return JSON.parse(text); } catch { const a = text.indexOf("{"), z = text.lastIndexOf("}"); if (a >= 0 && z > a) { try { return JSON.parse(text.slice(a, z + 1)); } catch { return null; } } return null; }
+    },
+    siteOps: (card, words, lang) => editOpsFor(card, words, lang, `gm-tell-site:${me.id.slice(0, 8)}`),
+    answer: async (question) => (await answerOwner(await loadAll(me.id), question)).replace(/^🤖 \*AI Manager\*\n/, ""),
+    team: async () => {
+      const r = await restAsService<{ id: string; name: string }[]>(`mgr_people?owner_id=eq.${me.id}&active=is.true&select=id,name&order=created_at.asc&limit=200`).catch(() => null);
+      return { people: Array.isArray(r?.data) ? r.data.filter((p) => p.name) : [] };
+    },
+    shop: async () => {
+      if (!(await shopOpen(me.id))) return { open: false, items: [], multi: false, gstOn: false, stateCode: "", combos: [] };
+      const [items, setup] = await Promise.all([itemsOf(me.id), msSetup(me.id)]);
+      return { open: true, items, multi: setup.stores.length > 0, gstOn: setup.gstOn, stateCode: setup.stateCode, combos: setup.combos };
+    },
+    crm: async () => {
+      const [p, own] = await Promise.all([prefsOf(me.id), restAsService<{ review_ask: boolean | null }[]>(`owner_prefs?owner_id=eq.${me.id}&select=review_ask`).catch(() => null)]);
+      return { names: cleanStageNames(p.stage_names), rules: Object.fromEntries(Object.entries(cleanStageRules(p.stage_rules)).map(([k, v]) => [k, { text: v.text, task: v.task }])), reviewAsk: own?.data?.[0]?.review_ask ?? true };
+    },
+    plan: async () => (await posterQuota(me.token, me.id, { posters: true })).plan,
+    sitePlan: async () => (await posterQuota(me.token, me.id)).plan,
+  };
+}
+
+export async function GET(request: Request) {
+  const me = await userFromRequest(request);
+  if (!me) return bad("Please log in.", 401);
+  if (!(await tellReady())) return NextResponse.json({ ready: false });
+  return NextResponse.json({ ready: true, rows: await tellList(me.id) });
+}
+
+export async function POST(request: Request) {
+  const me = await userFromRequest(request);
+  if (!me) return bad("Please log in.", 401);
+  if (!(await tellReady())) return bad("This part is not set up yet (database step pending).", 503);
+  const b = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+  const hi = b.lang !== "en";
+  const ctx = ctxOf(me.id, hi, handsFor(me));
+  if (b.action === "say") {
+    const text = S(b.text, 600);
+    if (text.length < 2) return bad(hi ? "लिखें या बोलें कि क्या करना है।" : "Write or say what you want done.");
+    // Each sentence is an AI call: enough for a working day, not for a page that loops.
+    if (rateLimited(`gm-tell:${me.id}`, 40, 60 * 60_000) || rateLimited(`gm-tell-day:${me.id}`, 200, 24 * 60 * 60_000)) return bad(hi ? "बहुत सारे काम एक साथ आ गए। थोड़ी देर बाद बोलें।" : "Too many at once. Tell me again in a little while.", 429);
+    const p = b.prev && typeof b.prev === "object" ? (b.prev as Record<string, unknown>) : null;
+    const prev = p && S(p.said, 600) && S(p.asked, 300) ? { said: S(p.said, 600), asked: S(p.asked, 300) } : null;
+    return NextResponse.json({ reply: await tellSay(ctx, text, prev) });
+  }
+  if (!isId(b.id)) return bad("Not found.", 404);
+  if (rateLimited(`gm-tell-do:${me.id}`, 120, 60 * 60_000)) return bad(hi ? "थोड़ी देर बाद कोशिश करें।" : "Try again in a little while.", 429);
+  const row = b.action === "yes" ? await tellYes(ctx, b.id) : b.action === "no" ? await tellNo(ctx, b.id) : b.action === "undo" ? await tellUndo(ctx, b.id)
+    : b.action === "keep" ? await tellKeep(ctx, b.id, true) : b.action === "drop" ? await tellKeep(ctx, b.id, false) : undefined;
+  if (row === undefined) return bad("Unknown action.");
+  return row ? NextResponse.json({ row }) : bad("Not found.", 404);
+}

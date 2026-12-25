@@ -1,0 +1,318 @@
+// "Tell the manager, it does it" (owner, 24 Dec 2026: "app ke andar jo kuch karna ho — website edit, poster change — sirf manager
+// ko bol ke kara paaye; manager karke dega"). The rules and the words: what the AI may answer with, how its answer is checked, how a
+// name the owner said is matched to a real record, and what the owner is shown before anything is done. The AI only ever picks from
+// the list of actions below and names things; it never sees an id and never writes a record. Nothing here reads or writes: the server
+// part is src/lib/gm-tell-server.ts. No 'use client', no 'server-only'.
+import type { EditOp } from "@/lib/card-edits";
+
+export const STAGES = ["new", "contacted", "interested", "follow_up", "visit_fixed", "visit_done", "converted", "lost"] as const;
+export type Stage = (typeof STAGES)[number];
+export const TASK_TYPES = ["call", "whatsapp", "visit", "meeting", "other"] as const;
+export type TaskType = (typeof TASK_TYPES)[number];
+export const PAY_MODES = ["cash", "upi", "card", "bank"] as const;
+export type PayMode = (typeof PAY_MODES)[number];
+
+/* ---------------- what the AI may ask for ---------------- */
+export type WantLine = { name: string; alt: string; qty: number; price: number | null };
+/** One thing the owner wants done, as the AI read it. Amounts are rupees. A value the owner did not say is null / "" — the app then
+ *  asks for it, it is never guessed. */
+export type Want =
+  | { do: "site_edit"; words: string }
+  | { do: "price"; name: string; alt: string; price: number | null; mrp: number | null; where: "" | "site" | "bill" }
+  | { do: "product_add"; name: string; price: number | null; mrp: number | null; about: string }
+  | { do: "product_off"; name: string; alt: string }
+  | { do: "item_add"; name: string; price: number | null; qty: number | null }
+  | { do: "stock"; name: string; alt: string; mode: "set" | "add" | "less"; qty: number | null }
+  | { do: "poster_make"; idea: string }
+  | { do: "poster_words"; title: string; sub: string; offer: string; note: string }
+  | { do: "lead_add"; name: string; phone: string; city: string; note: string }
+  | { do: "lead_note"; who: string; alt: string; note: string }
+  | { do: "lead_stage"; who: string; alt: string; stage: Stage | ""; reason: string }
+  | { do: "lead_task"; who: string; alt: string; type: TaskType; title: string; at: string }
+  | { do: "bill"; type: "sale" | "estimate"; customer: string; phone: string; lines: WantLine[]; paid: "" | PayMode; discount: number }
+  | { do: "bill_pay"; who: string; alt: string; amount: number | null; mode: "" | PayMode }
+  | { do: "work"; to: string; alt: string; title: string; at: string }
+  | { do: "remind"; title: string; at: string };
+export type Routed =
+  | { kind: "do"; wants: Want[] }
+  | { kind: "answer" }                                   // a question about the business: answered from the records, not here
+  | { kind: "ask"; question: string }                    // something needed was not said
+  | { kind: "cannot"; screen: string }                   // not in its hands yet: the screen where the owner can do it
+  | { kind: "hello" }                                    // a greeting or thanks
+  | { kind: "none" };                                    // the answer could not be read
+
+const S = (v: unknown, n: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, n) : typeof v === "number" && Number.isFinite(v) ? String(v) : "");
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+/** A plain amount in rupees: never negative, at most ten crore, two decimals. null when it is not a number. */
+export function amount(v: unknown): number | null {
+  const n = typeof v === "number" ? v : typeof v === "string" && /^₹?\s*[\d,]+(\.\d+)?$/.test(v.trim()) ? Number(v.replace(/[₹,\s]/g, "")) : NaN;
+  return Number.isFinite(n) && n >= 0 && n <= 1e9 ? Math.round(n * 100) / 100 : null;
+}
+const whole = (v: unknown, max = 1e6): number | null => { const n = amount(v); return n !== null && Number.isInteger(n) && n <= max ? n : null; };
+const above0 = (v: unknown): number | null => { const n = amount(v); return n !== null && n > 0 ? n : null; };
+const AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+/** "2026-12-25T11:00", India time, as the AI is asked to write it. "" when it is anything else. */
+const at = (v: unknown) => { const s = S(v, 20); return AT.test(s) && !Number.isNaN(Date.parse(`${s}:00+05:30`)) ? s : ""; };
+/** That time as the database keeps it. */
+export const atIso = (v: string) => new Date(`${v}:00+05:30`).toISOString();
+const oneOf = <T extends string>(v: unknown, list: readonly T[], d: T): T => (list.includes(v as T) ? (v as T) : d);
+const mode = (v: unknown): "" | PayMode => (PAY_MODES.includes(v as PayMode) ? (v as PayMode) : "");
+
+function cleanWant(raw: unknown): Want | null {
+  const o = obj(raw), name = S(o.name, 100), alt = S(o.alt, 100), who = S(o.who, 80);
+  switch (o.do) {
+    case "site_edit": { const words = S(o.words, 600); return words.length >= 3 ? { do: "site_edit", words } : null; }
+    case "price": return name ? { do: "price", name, alt, price: above0(o.price), mrp: above0(o.mrp), where: o.where === "site" || o.where === "bill" ? o.where : "" } : null;
+    case "product_add": return name.length >= 2 ? { do: "product_add", name: name.slice(0, 60), price: above0(o.price), mrp: above0(o.mrp), about: S(o.about, 240) } : null;
+    case "product_off": return name ? { do: "product_off", name, alt } : null;
+    case "item_add": return name.length >= 2 ? { do: "item_add", name, price: above0(o.price), qty: whole(o.qty) } : null;
+    case "stock": return name ? { do: "stock", name, alt, mode: oneOf(o.mode, ["set", "add", "less"] as const, "set"), qty: whole(o.qty) } : null;
+    case "poster_make": { const idea = S(o.idea, 300); return idea.length >= 3 ? { do: "poster_make", idea } : null; }
+    case "poster_words": { const w = { title: S(o.title, 120), sub: S(o.sub, 120), offer: S(o.offer, 120), note: S(o.note, 300) }; return w.title || w.sub || w.offer || w.note ? { do: "poster_words", ...w } : null; }
+    case "lead_add": return { do: "lead_add", name: S(o.name, 80), phone: S(o.phone, 24), city: S(o.city, 60), note: S(o.note, 500) };
+    case "lead_note": { const note = S(o.note, 500); return who && note ? { do: "lead_note", who, alt, note } : null; }
+    case "lead_stage": return who ? { do: "lead_stage", who, alt, stage: STAGES.includes(o.stage as Stage) ? (o.stage as Stage) : "", reason: S(o.reason, 200) } : null;
+    case "lead_task": return who ? { do: "lead_task", who, alt, type: oneOf(o.type, TASK_TYPES, "call"), title: S(o.title, 120), at: at(o.at) } : null;
+    case "bill": {
+      const lines = (Array.isArray(o.lines) ? o.lines : []).slice(0, 12).map((x): WantLine => { const l = obj(x); return { name: S(l.name, 100), alt: S(l.alt, 100), qty: Math.max(1, whole(l.qty, 9999) ?? 1), price: above0(l.price) }; }).filter((l) => l.name);
+      return lines.length ? { do: "bill", type: o.type === "estimate" ? "estimate" : "sale", customer: S(o.customer, 80), phone: S(o.phone, 24), lines, paid: mode(o.paid), discount: amount(o.discount) ?? 0 } : null;
+    }
+    case "bill_pay": return who ? { do: "bill_pay", who, alt, amount: above0(o.amount), mode: mode(o.mode) } : null;
+    case "work": { const title = S(o.title, 200), to = S(o.to, 80); return to && title.length >= 2 ? { do: "work", to, alt, title, at: at(o.at) } : null; }
+    case "remind": { const title = S(o.title, 200); return title.length >= 2 ? { do: "remind", title, at: at(o.at) } : null; }
+    default: return null;
+  }
+}
+/** The AI's answer, checked: an unknown shape is dropped, every value is capped, at most three things at once. */
+export function cleanRouted(raw: unknown): Routed {
+  const o = obj(raw);
+  switch (o.kind) {
+    case "do": { const wants = (Array.isArray(o.actions) ? o.actions : []).slice(0, 3).map(cleanWant).filter((w): w is Want => !!w); return wants.length ? { kind: "do", wants } : { kind: "none" }; }
+    case "answer": return { kind: "answer" };
+    case "ask": { const question = S(o.question, 300); return question ? { kind: "ask", question } : { kind: "none" }; }
+    case "cannot": { const screen = S(o.screen, 30); return { kind: "cannot", screen: Object.hasOwn(SCREENS, screen) ? screen : "tools" }; }
+    case "hello": return { kind: "hello" };
+    default: return { kind: "none" };
+  }
+}
+
+/* ---------------- the screens it can point to ---------------- */
+/** Where the owner does what the manager cannot do yet. `about` is for the AI only. */
+export const SCREENS: Record<string, { href: string; en: string; hi: string; about: string }> = {
+  setup: { href: "/poster/setup", en: "Setup", hi: "सेटअप", about: "the business name, phone / WhatsApp number, address, timings, logo, the owner's photo, language" },
+  website: { href: "/poster/website/edit", en: "Website editor", hi: "वेबसाइट एडिटर", about: "website photos, banner and slides, header, footer, the design, a Premium site's colours, gallery" },
+  products: { href: "/poster/products", en: "Products", hi: "प्रोडक्ट", about: "a product's photo and details, many products at once" },
+  poster: { href: "/poster", en: "Today's poster", hi: "आज का पोस्टर", about: "today's poster: its photo or design, downloading or sharing it" },
+  calendar: { href: "/poster/calendar", en: "Poster calendar", hi: "पोस्टर कैलेंडर", about: "posters of the coming days, festivals, what is posted when" },
+  social: { href: "/poster/social", en: "Social accounts", hi: "सोशल अकाउंट", about: "connecting Facebook, Instagram or Google, auto-posting" },
+  crm: { href: "/poster/crm", en: "Customers (CRM)", hi: "ग्राहक (CRM)", about: "deleting or merging leads, importing a list, sending WhatsApp to customers, quotations, giving a lead to a team member" },
+  bill: { href: "/poster/mobile/bill", en: "New bill", hi: "नया बिल", about: "a bill with an IMEI / serial number, an exchange, a branch, part payment" },
+  bills: { href: "/poster/mobile/bills", en: "Bills", hi: "बिल", about: "returns, cancelling a bill, sending a bill to the customer, payment reminders, printing" },
+  items: { href: "/poster/mobile/items", en: "Items and stock", hi: "सामान और स्टॉक", about: "IMEI items, barcodes, the GST rate, the low-stock level, branch stock" },
+  purchase: { href: "/poster/mobile/purchase", en: "Purchase", hi: "ख़रीद", about: "goods bought from a supplier, supplier bills" },
+  expenses: { href: "/poster/mobile/expenses", en: "Expenses", hi: "ख़र्चे", about: "the shop's expenses" },
+  ads: { href: "/poster/ads", en: "Ads", hi: "विज्ञापन", about: "making or running an ad, the ad budget" },
+  manager: { href: "/poster/manager", en: "AI Manager", hi: "AI Manager", about: "adding staff, attendance, salary, leave, departments, the manager's own settings" },
+  staff: { href: "/poster/staff", en: "Staff logins", hi: "स्टाफ़ लॉगिन", about: "a login for a staff member and what it may open" },
+  plan: { href: "/poster/plan", en: "My plan", hi: "मेरा प्लान", about: "the plan, payment, renewal" },
+  credits: { href: "/poster/credits", en: "Credits", hi: "क्रेडिट", about: "buying credits" },
+  settings: { href: "/poster/settings", en: "Settings", hi: "सेटिंग", about: "account settings, password, notifications" },
+  tools: { href: "/poster/tools", en: "All tools", hi: "सभी टूल", about: "anything else" },
+};
+export type Link = { href: string; label: string };
+export const screenLink = (key: string, hi: boolean): Link => { const s = Object.hasOwn(SCREENS, key) ? SCREENS[key] : SCREENS.tools; return { href: s.href, label: hi ? s.hi : s.en }; };
+
+/* ---------------- what the AI is told ---------------- */
+export const ROUTER_SYSTEM = `You are the AI Manager inside a business app used by small businesses in India. The owner tells you, in Hindi, Hinglish or English, what they want. You do NOT do it yourself and you do NOT answer questions yourself: you read what they want and return ONE JSON object. The app checks every action against the real records and shows the owner exactly what will change before anything is done.
+
+Return exactly one of:
+{"kind":"do","actions":[...]}        the owner wants something done: at most 3 actions, only what was asked
+{"kind":"answer"}                    a question about their business (sales, money, stock, staff, leads, "what should I do"): do not answer it
+{"kind":"ask","question":"..."}      something you need was not said (a price, a number, a name, a date, which stage): ONE short question, in the owner's language
+{"kind":"cannot","screen":"<key>"}   none of the actions can do it: the key of the screen in SCREENS where the owner can
+{"kind":"hello"}                     only a greeting or thanks
+
+ACTIONS
+{"do":"site_edit","words":"..."}   any change of words, sections, pages, colours, the look, or a notice / offer bar / pop-up on the WEBSITE or digital card. Put the whole request in "words", in the owner's own words. NOT for: a product's price (price), adding a product (product_add), taking a product off (product_off), a photo or logo (cannot: website), the phone number, address or timings (cannot: setup).
+{"do":"price","name":"","alt":"","price":0,"mrp":null,"where":""}   a new selling price (and MRP if said) of a product or item. "where": "site" or "bill" only if the owner said only the website or only the bill book, else "".
+{"do":"product_add","name":"","price":null,"mrp":null,"about":""}   a new product on the website. "about": one short line about it, only if the owner said it.
+{"do":"product_off","name":"","alt":""}   take a product off the website.
+{"do":"item_add","name":"","price":0,"qty":null}   a new item in the bill book (billing and stock). "qty": opening stock, only if said.
+{"do":"stock","name":"","alt":"","mode":"set","qty":0}   correct the stock count of a bill-book item: "set" = it is now N, "add" = N more came, "less" = N fewer.
+{"do":"poster_make","idea":"..."}   make one NEW poster / social post about an idea, an offer or an occasion.
+{"do":"poster_words","title":"","sub":"","offer":"","note":""}   change TODAY's daily poster: its heading (title), the small line (sub), the offer line (offer), or a note for the picture (note). Fill only what was asked.
+{"do":"lead_add","name":"","phone":"","city":"","note":""}   a new lead / enquiry / customer in the CRM.
+{"do":"lead_note","who":"","alt":"","note":""}   write a note on a lead.
+{"do":"lead_stage","who":"","alt":"","stage":"","reason":""}   move a lead to a stage: a key from STAGES. "reason" only for lost.
+{"do":"lead_task","who":"","alt":"","type":"call","title":"","at":"YYYY-MM-DDTHH:mm"}   a follow-up on a lead. type: call, whatsapp, visit, meeting or other.
+{"do":"bill","type":"sale","customer":"","phone":"","lines":[{"name":"","alt":"","qty":1,"price":null}],"paid":"","discount":0}   make a bill (type "sale") or an estimate / quotation (type "estimate") in the bill book. A line's "price" only if the owner said a price for it. "paid": cash, upi, card or bank only if the owner said the money came and how, else "".
+{"do":"bill_pay","who":"","alt":"","amount":0,"mode":""}   money received from a customer against a bill that was due. "mode": cash, upi, card or bank, only if said.
+{"do":"work","to":"","alt":"","title":"","at":""}   give a piece of work to someone in TEAM. "at": by when, if said.
+{"do":"remind","title":"","at":""}   the owner's own reminder or to-do.
+
+RULES
+- "name", "who", "to": the name as the owner said it. If PRODUCTS, ITEMS or TEAM has the same thing, copy that name exactly as it stands there. "alt": the same name in the other script (Hindi letters ↔ English letters), else "".
+- The same thing standing in both PRODUCTS and ITEMS is ONE thing: never ask which of the two; write the PRODUCTS name (the app changes both). Ask "which one" only between two different things.
+- A person's name without ji / जी / sir / bhai / saab ("Sharma ji" → "Sharma").
+- Amounts are rupees, as plain numbers (hazaar = 1000, lakh = 100000). NEVER guess a price, an amount, a quantity, a phone number or a name. If an action needs one and it was not said, return "ask".
+- Times are India time; NOW is given. kal = tomorrow, parso = the day after. A day without a time = 10:00. No day at all = "".
+- If the owner only asks how something is or what happened, it is "answer", not an action.
+- Never invent anything the owner did not say.`;
+
+export type RouterFacts = { now: string; business: string; products: string[]; items: string[]; itemsLeft: number; team: string[]; stages: Record<string, string> };
+const names = (list: string[], max: number) => list.slice(0, max).map((x) => x.replace(/[;\s]+/g, " ").trim().slice(0, 60)).filter(Boolean).join("; ");
+/** What the AI reads for one sentence of the owner's: the clock, the names it may copy, and the sentence. */
+export function routerInput(f: RouterFacts, said: string, prev?: { said: string; asked: string } | null): string {
+  return [
+    `NOW: ${f.now}`,
+    `BUSINESS: ${f.business || "-"}`,
+    `PRODUCTS (website): ${names(f.products, 80) || "none"}`,
+    `ITEMS (bill book): ${names(f.items, 150) || "none"}${f.itemsLeft > 0 ? ` … and ${f.itemsLeft} more (for those, write the name as the owner said it)` : ""}`,
+    `TEAM: ${names(f.team, 60) || "none"}`,
+    `STAGES: ${STAGES.map((k) => `${k} = ${f.stages[k] || STAGE_NAMES[k].en}`).join("; ")}`,
+    `SCREENS: ${Object.entries(SCREENS).map(([k, s]) => `${k} = ${s.about}`).join("; ")}`,
+    ...(prev?.said && prev.asked ? [`EARLIER the owner said: "${prev.said.slice(0, 600)}"`, `You asked: "${prev.asked.slice(0, 300)}"`, "The owner now answers that question: put both together. If the new sentence is plainly a different request, read it alone."] : []),
+    `OWNER: "${said.slice(0, 600)}"`,
+  ].join("\n");
+}
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+/** "2026-12-24 (Thursday) 22:50", India time. */
+export function nowLine(ms = Date.now()): string {
+  const d = new Date(ms + 5.5 * 3600_000);
+  return `${d.toISOString().slice(0, 10)} (${DAYS[d.getUTCDay()]}) ${d.toISOString().slice(11, 16)}`;
+}
+export const istDay = (ms = Date.now()) => new Date(ms + 5.5 * 3600_000).toISOString().slice(0, 10);
+
+/* ---------------- matching a name the owner said ---------------- */
+/** Lower case, punctuation gone. Vowel signs (marks) stay, or Hindi words would fall apart. */
+export const norm = (s: string) => s.toLowerCase().normalize("NFKC").replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
+export type Named = { id: string; name: string; more?: string };
+export type Picked<T> = { one: T } | { many: T[] } | { none: true };
+/** The record the owner meant. Exactly the same name wins; else every word they said must begin a word of the name (a word of four
+ *  letters or more may also sit inside one). Two that fit as well = `many`: the owner is asked, it is never picked for them. */
+export function pick<T extends Named>(list: T[], said: string, alt = ""): Picked<T> {
+  for (const q of [said, alt]) {
+    const k = norm(q);
+    if (!k) continue;
+    const exact = list.filter((x) => norm(x.name) === k);
+    if (exact.length === 1) return { one: exact[0] };
+    if (exact.length > 1) return { many: exact.slice(0, 5) };
+    const words = k.split(" ");
+    const fits = list.filter((x) => { const hay = norm(`${x.name} ${x.more ?? ""}`).split(" "); return words.every((w) => hay.some((h) => h.startsWith(w) || (w.length >= 4 && h.includes(w)))); });
+    if (fits.length === 1) return { one: fits[0] };
+    if (fits.length > 1) return { many: fits.slice(0, 5) };
+  }
+  return { none: true };
+}
+
+/* ---------------- money, phone, time ---------------- */
+/** ₹1,250 from paise. */
+export const rs = (paise: number) => `₹${(Math.round(paise) / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+export const paiseOf = (rupees: number) => Math.round(rupees * 100);
+/** A mobile number as the CRM keeps it (+91…), or "" when it is not one. */
+export function cleanPhone(v: string): string {
+  let d = v.replace(/[^0-9]/g, "");
+  if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
+  if (d.length < 10 || d.length > 15) return "";
+  return `+${d.length === 10 ? `91${d}` : d}`;
+}
+/** An Indian mobile as the bill book keeps it (+91XXXXXXXXXX), or "": the bill book takes no other kind (cleanPhone in src/lib/jobs.ts). */
+export function billPhone(v: string): string {
+  const d = v.replace(/\D/g, "");
+  const ten = d.length === 12 && d.startsWith("91") ? d.slice(2) : d.length === 11 && d.startsWith("0") ? d.slice(1) : d;
+  return /^[6-9]\d{9}$/.test(ten) ? `+91${ten}` : "";
+}
+export const showPhone = (p: string) => { const d = p.replace(/\D/g, "").slice(-10); return d.length === 10 ? `${d.slice(0, 5)} ${d.slice(5)}` : p; };
+/** A website price keeps what stood after the number ("900/kg" → "950/kg", "₹1,200 per plate" → "1300 per plate"). */
+export function priceText(old: string, rupees: number): string {
+  const tail = (old ?? "").trim().replace(/^(?:₹|rs\.?|inr)?\s*[\d,]+(?:\.\d+)?/i, "");
+  const keep = tail.length <= 16 && /^\s*(\/|per\b|प्रति|एक\b|each\b|\+)/i.test(tail) ? tail.replace(/^\s+(?=\/)/, "") : "";
+  return `${rupees}${keep.startsWith("/") || !keep ? keep : ` ${keep.trim()}`}`.slice(0, 30);
+}
+/** The website shows a price with ₹ in front (the Products screen writes it the same way). */
+export const withRupee = (v: string) => { const t = (v ?? "").trim(); return t ? (/^(₹|rs)/i.test(t) ? t : `₹${t}`) : ""; };
+/** "25 Dec, 11:00 am" in India time. */
+export function whenSay(iso: string, hi: boolean): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return new Intl.DateTimeFormat(hi ? "hi-IN" : "en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true }).format(d);
+}
+/** A line cut at a word, never in the middle of one. */
+export function clip(v: string, max: number): string {
+  const s = v.replace(/\s+/g, " ").trim();
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max + 1), at0 = cut.lastIndexOf(" ");
+  return (at0 > max * 0.5 ? cut.slice(0, at0) : s.slice(0, max)).trim();
+}
+
+/* ---------------- the words ---------------- */
+export const STAGE_NAMES: Record<Stage, { en: string; hi: string }> = {
+  new: { en: "New", hi: "नया" }, contacted: { en: "Contacted", hi: "बात हुई" }, interested: { en: "Interested", hi: "रुचि है" }, follow_up: { en: "Follow-up", hi: "फ़ॉलो-अप" },
+  visit_fixed: { en: "Visit fixed", hi: "विज़िट तय" }, visit_done: { en: "Visit done", hi: "विज़िट हुई" }, converted: { en: "Won", hi: "सौदा पक्का" }, lost: { en: "Lost", hi: "नहीं हुआ" },
+};
+export const stageName = (k: string, own: Record<string, string>, hi: boolean) => own[k] || (STAGE_NAMES[k as Stage] ? (hi ? STAGE_NAMES[k as Stage].hi : STAGE_NAMES[k as Stage].en) : k);
+const MODES: Record<PayMode, { en: string; hi: string }> = { cash: { en: "cash", hi: "नकद" }, upi: { en: "UPI", hi: "UPI" }, card: { en: "card", hi: "कार्ड" }, bank: { en: "bank transfer", hi: "बैंक" } };
+export const modeName = (m: PayMode, hi: boolean) => (hi ? MODES[m].hi : MODES[m].en);
+const TASKS: Record<TaskType, { en: string; hi: string }> = { call: { en: "Call", hi: "कॉल" }, whatsapp: { en: "WhatsApp", hi: "WhatsApp" }, visit: { en: "Visit", hi: "विज़िट" }, meeting: { en: "Meeting", hi: "मीटिंग" }, other: { en: "Follow-up", hi: "फ़ॉलो-अप" } };
+export const taskName = (t: TaskType, hi: boolean) => (hi ? TASKS[t].hi : TASKS[t].en);
+
+/** What the owner is shown before a yes: what it understood, what changes (before → after), what it costs, and what to know. */
+export type TellCard = { title: string; lines: string[]; cost?: string; warn?: string[]; /** can it be taken back afterwards */ undo: boolean };
+export type Status = "waiting" | "doing" | "done" | "refused" | "failed" | "undone" | "expired";
+/** What the owner sees after a yes. `sync`: the screen runs the products → website step (the same one the Products screen runs).
+ *  `keep`: a changed poster waits for "keep this" / "keep the old one". */
+export type Result = { text?: string; link?: Link; image?: string; caption?: string; sync?: "products"; keep?: "wait" | "kept" | "dropped" };
+/** One thing it was told, as the screen shows it. */
+export type Shown = { id: string; said: string; kind: string; status: Status; card: TellCard; result: Result; can_undo: boolean; at: string };
+/** Its answer to one sentence: a line of text, a question back, or the cards that wait for a yes. */
+export type Reply = { kind: "text"; text: string; link?: Link } | { kind: "ask"; text: string } | { kind: "cards"; rows: Shown[]; notes: { text: string; link?: Link }[] };
+/** "Which one?" with the names it could be. */
+export function sayWhich(what: string, list: { name: string; more?: string }[], hi: boolean): string {
+  const rows = list.slice(0, 5).map((x, i) => `${i + 1}) ${x.name}${x.more ? ` (${x.more})` : ""}`).join("  ");
+  return hi ? `“${what}” नाम से ${list.length} मिले — कौन सा? ${rows}` : `"${what}" fits ${list.length} — which one? ${rows}`;
+}
+export const sayNone = (what: string, where: string, hi: boolean) => (hi ? `“${what}” ${where} में नहीं मिला। सही नाम बताएँ।` : `I could not find "${what}" in ${where}. Tell me the exact name.`);
+
+/** The saved plan of one action: everything a yes needs, with the ids the app itself found. */
+export type Plan =
+  | { do: "site_edit"; cardId: string; username: string; ops: EditOp[] }
+  | { do: "price"; name: string; price: number; mrp: number | null; site: null | { id: string; was: string; wasMrp: string; next: string; nextMrp: string | null }; bill: null | { id: string; was: number; wasMrp: number } }
+  | { do: "product_add"; name: string; price: string; mrp: string; benefits: string[] }
+  | { do: "product_off"; id: string; name: string }
+  | { do: "item_add"; name: string; price: number; qty: number }
+  | { do: "stock"; id: string; name: string; mode: "set" | "add" | "less"; qty: number; was: number; next: number }
+  | { do: "poster_make"; profile: string; idea: string }
+  | { do: "poster_words"; profile: string; date: string; overrides: { title?: string; sub?: string; custom?: string }; note: string; fix: boolean }
+  | { do: "lead_add"; name: string; phone: string; city: string; note: string }
+  | { do: "lead_note"; id: string; name: string; note: string }
+  | { do: "lead_stage"; id: string; name: string; from: string; to: Stage; reason: string; back: boolean }
+  | { do: "lead_task"; id: string; name: string; type: TaskType; title: string; due: string }
+  | { do: "bill"; type: "sale" | "estimate"; customer: string; phone: string; lines: { itemId: string; name: string; qty: number; price: number }[]; discount: number; paid: "" | PayMode; total: number }
+  | { do: "bill_pay"; who: string; mode: PayMode; parts: { id: string; code: string; paise: number }[] }
+  | { do: "work"; personId: string; name: string; title: string; due: string | null }
+  | { do: "remind"; title: string; due: string | null };
+
+/** The website traps a change of words can walk into: said on the card, so the owner knows before the yes. */
+export function siteWarnings(ops: EditOp[], site: { slides: number; premium: boolean }, hi: boolean): string[] {
+  const out: string[] = [];
+  const hero = ops.find((o): o is Extract<EditOp, { op: "set_hero" }> => o.op === "set_hero");
+  if (hero && site.slides >= 2) out.push(hi ? "आपकी वेबसाइट पर ऊपर स्लाइड चलती हैं: यह बदलाव स्लाइड में नहीं दिखेगा। स्लाइड के शब्द वेबसाइट एडिटर → Banner में बदलें।" : "Your website has sliding banners on top: this change will not show in the slides. Change a slide's words in Website editor → Banner.");
+  else if (hero?.headline && (hero.headline.includes("/") || hero.headline.trim().split(/\s+/).length > 6)) out.push(hi ? "यह हेडलाइन 6 शब्दों से लंबी है (या इसमें / है): कुछ डिज़ाइन ऐसी लाइन नहीं दिखाते। छोटी लाइन ज़्यादा ठीक रहेगी।" : "This headline is longer than 6 words (or has a slash): some designs do not show such a line. A shorter one is safer.");
+  if (site.premium && ops.some((o) => o.op === "set_style" && o.palette)) out.push(hi ? "आपकी वेबसाइट Premium डिज़ाइन पर है: उसका रंग वेबसाइट एडिटर → Colours से बदलता है, यहाँ से नहीं बदलेगा।" : "Your website is on the Premium design: its colour is changed in Website editor → Colours, not from here.");
+  return out;
+}
+
+/** How one bill line reads: "2 × Ceiling fan @ ₹2,400 = ₹4,800". */
+export const billLine = (l: { name: string; qty: number; price: number }) => `${l.qty} × ${l.name} @ ${rs(l.price)} = ${rs(l.qty * l.price)}`;
+
+/** Money received, laid on the customer's due bills, the oldest first. null when it is more than all of them together. */
+export function splitPay(bills: { id: string; code: string; balance: number }[], paise: number): { id: string; code: string; paise: number; left: number }[] | null {
+  let left = paise;
+  const out: { id: string; code: string; paise: number; left: number }[] = [];
+  for (const b of bills) {
+    if (left <= 0) break;
+    const take = Math.min(left, b.balance);
+    if (take > 0) { out.push({ id: b.id, code: b.code, paise: take, left: b.balance - take }); left -= take; }
+  }
+  return left > 0 ? null : out;
+}

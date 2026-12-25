@@ -8,6 +8,7 @@ import { NavTracker } from "@/components/poster/nav-tracker";
 import { UpdateWatcher } from "@/components/update-watcher";
 import { SetupResume } from "@/components/setup-resume";
 import { HelpDock } from "@/components/poster/help-dock";
+import { ManagerDock } from "@/components/poster/manager-dock";
 import { ShareScreen } from "@/components/poster/share-screen";
 import { InAppViewer } from "@/components/poster/card-sheet";
 import { DemoReset } from "@/components/poster/demo-reset";
@@ -48,6 +49,8 @@ export default function PosterLayout({ children }: { children: React.ReactNode }
           <OwnerOnly><div data-chrome className="contents"><PosterNav /></div></OwnerOnly>
           {/* One Help button on every screen, and the live-help session behind it. */}
           <OwnerOnly><div data-chrome className="contents"><HelpDock /></div></OwnerOnly>
+          {/* "Tell the manager, it does it" on every screen: the round button at the bottom left (24 Dec 2026). The owner's login only. */}
+          <OwnerOnly><div data-chrome className="contents"><ManagerDock /></div></OwnerOnly>
           {/* "Apni screen kisi ko dikhayein": a link that lets anyone watch this screen live, and only watch (opened from the Help panel). */}
           <ShareScreen />
           <InAppViewer />

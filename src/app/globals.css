@@ -460,6 +460,9 @@ html[data-embed] .min-h-screen{min-height:0!important}
   .app-shell:has(.app-side) .app-bar-up { bottom: 16px !important; margin-bottom: 0 !important; }
   /* The demo pill sits in the sidebar, beside the logo, not over the page. */
   .app-shell:has(.app-side) .app-pin { left: 152px !important; top: 24px !important; }
+  /* The AI Manager's round button stands beside the sidebar, not on it (components/poster/manager-dock.tsx). */
+  .app-shell:has(.app-side) .gm-dock { left: 272px; }
+  .app-shell:has(.app-side) .app-col:has(.app-bar-up) .gm-dock { bottom: 128px !important; }
   /* Forms and settings read better narrower (components/poster/desktop-width.tsx marks those routes). */
   .app-shell:has(.app-side) .app-col[data-narrow] .app-page, .app-shell:has(.app-side) .app-col[data-narrow] .app-bar { max-width: 760px; }
   /* The website previews (Website edit, Premium page) fill the height beside their controls. */
@@ -469,6 +472,10 @@ html[data-embed] .min-h-screen{min-height:0!important}
   /* The account button at the top right is the sidebar's job on a computer. */
   .app-shell:has(.app-side) [data-topmenu] { display: none; }
 }
+
+/* The AI Manager's round button (components/poster/manager-dock.tsx) never sits on a bar that stands above the tabs (.app-bar-up: the
+   "finish your setup" bar, a screen's own Save bar): it goes above the bar. On a computer the bar is at the foot, see the rule above. */
+@media (max-width: 1023.98px) { .app-col:has(.app-bar-up) .gm-dock { bottom: calc(172px + env(safe-area-inset-bottom)) !important; } }
 
 /* Words over a photo (owner, 14 Nov 2026: "hero image par black shade"): the wash is lighter, so the words carry a soft shadow of their own. */
 .site .hero-dark h1, .site .hero-dark h2, .site .hero-dark p, .site .hero-dark .kicker { text-shadow: 0 2px 20px rgba(0,0,0,.32); }

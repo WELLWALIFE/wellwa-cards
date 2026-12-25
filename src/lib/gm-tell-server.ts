@@ -1,0 +1,678 @@
+// "Tell the manager, it does it" (owner, 24 Dec 2026), the server part: the owner's sentence → what they want (one AI call that only
+// picks from the list in src/lib/gm-tell-calc.ts) → the real record found by the app itself → a card that says exactly what will
+// change → the owner's yes → the work, done by the SAME path the screen uses (the app's own API, called as the owner, so every check,
+// plan lock and side effect is the screen's own) → a line in gm_commands, with what is needed to take it back.
+// Nothing is done without the owner's tap; the AI never sees an id and its words are never written to a record unchecked.
+// Before migration 0129 runs, tellReady() is false and nothing here is reached. Server only.
+import { createHash } from "node:crypto";
+import { svc as rest } from "@/lib/service";
+import { applyEdits, type EditOp } from "@/lib/card-edits";
+import type { EditLang } from "@/lib/card-edit-ai";
+import { ITEM_COLS, billTotals, cleanLine, comboOff, itemTitle, type ItemRow, type MsCombo } from "@/lib/mobile";
+import type { Card } from "@/lib/types";
+import {
+  ROUTER_SYSTEM, STAGES, atIso, billLine, billPhone, cleanPhone, cleanRouted, clip, istDay, modeName, norm, nowLine, paiseOf, pick, priceText, routerInput, rs, sayNone, sayWhich, screenLink,
+  showPhone, siteWarnings, splitPay, stageName, taskName, whenSay, withRupee,
+  type Link, type Picked, type Plan, type Reply, type Result, type Shown, type Status, type TellCard, type Want,
+} from "@/lib/gm-tell-calc";
+
+/* ---------------- what it works with ---------------- */
+export type ApiAnswer<T> = { ok: boolean; status: number; data: T | null; error: string };
+/** The app's own API, called as the owner (the same request the screen makes). */
+export type Api = <T = Record<string, unknown>>(path: string, init?: { method?: string; json?: unknown; ms?: number }) => Promise<ApiAnswer<T>>;
+export type Shop = { open: boolean; items: ItemRow[]; multi: boolean; gstOn: boolean; stateCode: string; combos: MsCombo[] };
+export type Hands = {
+  api: Api;
+  /** The AI that reads the owner's sentence: the parsed JSON it answered with, or null. */
+  route: (system: string, input: string) => Promise<unknown>;
+  /** The owner's words about the website → checked operations (src/lib/card-edit-ai.ts). */
+  siteOps: (card: Card, words: string, lang: EditLang) => Promise<{ ops: EditOp[]; summary: string } | null>;
+  /** A question about the business, answered from the records (answerOwner, src/lib/ai-manager.ts). */
+  answer: (question: string) => Promise<string>;
+  /** The AI Manager's people (the ones who are active). */
+  team: () => Promise<{ people: { id: string; name: string }[] }>;
+  /** The bill book: open on this plan or not, its items, and what a bill's total needs. */
+  shop: () => Promise<Shop>;
+  /** The CRM's own stage names, the owner's rule for each stage (`text`: a message to the customer; `task`: a follow-up it sets), and
+   *  whether a won lead is asked for a review. */
+  crm: () => Promise<{ names: Record<string, string>; rules: Record<string, { text: string; task: string }>; reviewAsk: boolean }>;
+  /** "free" = no plan that covers posters. */
+  plan: () => Promise<string>;
+  /** "free" = no paid plan: changing the website by telling it is locked on the screen too (src/app/poster/card/page.tsx). */
+  sitePlan: () => Promise<string>;
+};
+export type Ctx = { ownerId: string; hi: boolean; hands: Hands };
+/** One request's context: what is read once is not read again. */
+export function ctxOf(ownerId: string, hi: boolean, hands: Hands): Ctx {
+  const once = <T,>(f: () => Promise<T>) => { let p: Promise<T> | null = null; return () => (p ??= f()); };
+  return { ownerId, hi, hands: { ...hands, team: once(hands.team), shop: once(hands.shop), crm: once(hands.crm), plan: once(hands.plan), sitePlan: once(hands.sitePlan) } };
+}
+/** The app's own API on this machine, with the owner's own login (the way src/lib/site-preview-server.ts calls the build). */
+export function ownApi(token: string): Api {
+  const origin = `http://127.0.0.1:${process.env.PORT || 3001}`;
+  return async <T,>(path: string, init: { method?: string; json?: unknown; ms?: number } = {}): Promise<ApiAnswer<T>> => {
+    try {
+      const r = await fetch(`${origin}${path}`, { method: init.method ?? (init.json === undefined ? "GET" : "POST"), cache: "no-store", signal: AbortSignal.timeout(init.ms ?? 45_000),
+        headers: { Authorization: `Bearer ${token}`, ...(init.json === undefined ? {} : { "Content-Type": "application/json" }) }, body: init.json === undefined ? undefined : JSON.stringify(init.json) });
+      const text = await r.text();
+      let data: T | null = null;
+      try { data = text ? (JSON.parse(text) as T) : null; } catch { data = null; }
+      const said = data as { message?: unknown; error?: unknown } | null;
+      return { ok: r.ok, status: r.status, data, error: r.ok ? "" : String(said?.message ?? said?.error ?? "").slice(0, 300) };
+    } catch { return { ok: false, status: 0, data: null, error: "" }; }
+  };
+}
+
+type Row = { id: string; owner_id: string; said: string; kind: string; plan: Plan; card: TellCard; undo?: Record<string, unknown> | null; can_undo: boolean; status: Status; result: Result; created_at: string; decided_at: string | null; claimed_at: string | null };
+
+const enc = encodeURIComponent, MIN = 60_000, HOUR = 3600_000;
+/** A card waits this long for its yes; what was done can be taken back for this long. */
+const WAIT = 30 * MIN, UNDO = 24 * HOUR;
+/** Work that has been "being done" for this long never came back (the server was restarted in the middle of it). */
+const STUCK = 10 * MIN;
+const COLS = "id,owner_id,said,kind,plan,card,can_undo,status,result,created_at,decided_at,claimed_at";
+const list = <T,>(r: { data: T[] | null } | null | undefined): T[] => (r && Array.isArray(r.data) ? r.data : []);
+const T = (hi: boolean, h: string, e: string) => (hi ? h : e);
+const back = { Prefer: "return=representation" }, quiet = { Prefer: "return=minimal" };
+const sha = (v: unknown) => createHash("sha1").update(JSON.stringify(v ?? null)).digest("hex");
+const isId = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v);
+
+/* ---------------- its own table ---------------- */
+let ready = false;
+/** false until migration 0129 has run (remembered once it has). */
+export async function tellReady(): Promise<boolean> {
+  if (ready) return true;
+  const r = await rest("gm_commands?select=id&limit=1").catch(() => null);
+  ready = !!r?.ok;
+  return ready;
+}
+function shown(r: Row, now = Date.now()): Shown {
+  const old = now - Date.parse(r.created_at) > WAIT;
+  // Not shown as "being done" for ever: the owner is told to look at the screen (the words are the screen's, in their language).
+  const stuck = r.status === "doing" && now - Date.parse(r.claimed_at ?? r.decided_at ?? r.created_at) > STUCK;
+  return { id: r.id, said: r.said, kind: r.kind, card: r.card, result: stuck ? { ...(r.result ?? {}), text: "", keep: undefined } : r.result ?? {}, at: r.created_at,
+    status: r.status === "waiting" && old ? "expired" : stuck ? "failed" : r.status,
+    can_undo: r.status === "done" && r.can_undo && !!r.decided_at && now - Date.parse(r.decided_at) < UNDO };
+}
+const rowOf = async (ownerId: string, id: string, withUndo = false) => list(await rest<Row[]>(`gm_commands?id=eq.${id}&owner_id=eq.${ownerId}&select=${COLS}${withUndo ? ",undo" : ""}&limit=1`).catch(() => null))[0] ?? null;
+/** The row moved from one state to the next, only if it still stands in the first: a second tap finds nothing to move. */
+async function claim(ownerId: string, id: string, from: Status, to: Status, more = ""): Promise<Row | null> {
+  const r = await rest<Row[]>(`gm_commands?id=eq.${id}&owner_id=eq.${ownerId}&status=eq.${from}${more}&select=${COLS},undo`, { method: "PATCH", headers: back, body: JSON.stringify({ status: to, claimed_at: new Date().toISOString(), ...(from === "waiting" ? { decided_at: new Date().toISOString() } : {}) }) }).catch(() => null);
+  return list(r)[0] ?? null;
+}
+async function finish(row: Row, patch: Partial<Pick<Row, "status" | "result" | "undo" | "can_undo">>): Promise<Shown> {
+  const r = await rest<Row[]>(`gm_commands?id=eq.${row.id}&owner_id=eq.${row.owner_id}&select=${COLS}`, { method: "PATCH", headers: back, body: JSON.stringify(patch) }).catch(() => null);
+  return shown(list(r)[0] ?? { ...row, ...patch } as Row);
+}
+/** The last things it was told, newest first. */
+export async function tellList(ownerId: string): Promise<Shown[]> {
+  return list(await rest<Row[]>(`gm_commands?owner_id=eq.${ownerId}&status=neq.refused&select=${COLS}&order=created_at.desc&limit=10`).catch(() => null)).map((r) => shown(r));
+}
+
+/* ---------------- the records it reads ---------------- */
+type CardRow = { id: string; username: string; active: boolean | null; data: Card };
+const liveOf = (r: CardRow): Card => ({ ...(r.data as Card), id: r.id, username: r.username, active: r.active ?? true });
+const cardRow = async (ownerId: string, id?: string) => list(await rest<CardRow[]>(`cards?owner_id=eq.${ownerId}${id ? `&id=eq.${id}` : "&order=created_at.desc"}&limit=1&select=id,username,active,data`).catch(() => null))[0] ?? null;
+/** The card row as the app's publishCard (src/lib/cloud.ts) and the WhatsApp bot's publish (src/lib/wa-onboard.ts) write it.
+ *  Answers with the data as the database now holds it. */
+async function saveCard(ownerId: string, id: string, card: Card): Promise<Card | null> {
+  const safe = (c: string | undefined, d = "#6d28d9") => (/^#[0-9a-f]{6}$/i.test(c ?? "") ? (c as string) : d);
+  const data: Card = { ...card, themeColor: safe(card.themeColor), avatarColor: safe(card.avatarColor, safe(card.themeColor)) };
+  const row = { name: data.name, job_title: data.jobTitle, company: data.company, tagline: data.tagline, about: data.about, theme_color: data.themeColor, avatar_url: data.avatarUrl ?? null, cover_url: data.coverUrl ?? null, active: data.active, data };
+  const r = await rest<{ data: Card }[]>(`cards?id=eq.${id}&owner_id=eq.${ownerId}&select=data`, { method: "PATCH", headers: back, body: JSON.stringify(row) }).catch(() => null);
+  return r?.ok ? list(r)[0]?.data ?? null : null;
+}
+type Product = { id: string; name: string; price: string | null; mrp: string | null; active: boolean | null };
+const productsOf = async (ownerId: string) => list(await rest<Product[]>(`poster_products?user_id=eq.${ownerId}&order=sort,created_at&select=id,name,price,mrp,active&limit=300`).catch(() => null));
+const itemById = async (ownerId: string, id: string) => list(await rest<ItemRow[]>(`ms_items?id=eq.${id}&owner_id=eq.${ownerId}&select=${ITEM_COLS}&limit=1`).catch(() => null))[0] ?? null;
+/** The item's own fields, as the Items screen sends them all when one is changed (the save is a whole-row save). */
+const itemBody = (i: ItemRow) => ({ id: i.id, kind: i.kind, category: i.category, name: i.name, brand: i.brand, model: i.model, variant: i.variant, price_paise: i.price_paise, mrp_paise: i.mrp_paise, cost_paise: i.cost_paise,
+  barcode: i.barcode, low_qty: i.low_qty, fits: i.fits ?? [], warranty_months: i.warranty_months, gst_bp: i.gst_bp, hsn: i.hsn, serial: i.serial });
+const profileOf = async (ownerId: string) => list(await rest<{ id: string; name: string }[]>(`poster_profiles?user_id=eq.${ownerId}&select=id,name&order=is_default.desc,created_at.asc&limit=1`).catch(() => null))[0] ?? null;
+type Lead = { id: string; name: string; phone: string; status: string; city: string; assigned_to?: string | null };
+/** The lead the owner means: by its number when they said digits, else by its name. */
+async function findLead(ownerId: string, who: string, alt: string): Promise<Picked<Lead & { more?: string }>> {
+  for (const q of [who, alt]) {
+    const clean = q.replace(/[,.()"\\*:%]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+    if (!clean) continue;
+    const d0 = clean.replace(/\D/g, ""), digits = d0.length > 10 ? d0.slice(-10) : d0;
+    const or = digits.length >= 6 ? `phone.ilike.${enc(`*${digits}*`)},alt_phone.ilike.${enc(`*${digits}*`)}` : `name.ilike.${enc(`*${clean}*`)}`;
+    const found = list(await rest<Lead[]>(`leads?owner_id=eq.${ownerId}&or=(${or})&select=id,name,phone,status,city,assigned_to&order=updated_at.desc&limit=6`).catch(() => null));
+    if (found.length === 1) return { one: found[0] };
+    if (found.length > 1) {
+      const exact = found.filter((l) => norm(l.name ?? "") === norm(clean));
+      if (exact.length === 1) return { one: exact[0] };
+      return { many: found.slice(0, 5).map((l) => ({ ...l, name: l.name || showPhone(l.phone), more: [showPhone(l.phone), l.city].filter(Boolean).join(", ") })) };
+    }
+  }
+  return { none: true };
+}
+
+/* ---------------- from the owner's sentence to a card ---------------- */
+type Out = { plan: Plan; card: TellCard } | { ask: string } | { no: string; link?: Link };
+
+async function planFor(ctx: Ctx, w: Want): Promise<Out> {
+  const { ownerId, hi, hands } = ctx;
+  const noShop = (): Out => ({ no: T(hi, "बिल बुक (Bills & accounts) आपके अभी के प्लान में नहीं है।", "The bill book (Bills & accounts) is not in your plan yet."), link: screenLink("plan", hi) });
+  switch (w.do) {
+    case "site_edit": {
+      if ((await hands.sitePlan()) === "free") return { no: T(hi, "वेबसाइट को बोलकर बदलना paid plan में मिलता है।", "Changing the website by telling it is part of the paid plan."), link: screenLink("plan", hi) };
+      const row = await cardRow(ownerId);
+      if (!row) return { no: T(hi, "आपकी वेबसाइट अभी बनी नहीं है। पहले उसे बना लें:", "Your website is not made yet. Make it first:"), link: { href: "/poster/card/build", label: T(hi, "वेबसाइट बनाएँ", "Make the website") } };
+      const card = liveOf(row), site = card.site as { hero?: { slides?: unknown[] }; advanced?: unknown; advancedOn?: boolean } | undefined;
+      const lang: EditLang = card.language === "en" ? "en" : card.language === "hinglish" ? "hinglish" : card.language ? "hi" : hi ? "hi" : "en";
+      const r = await hands.siteOps(card, w.words, lang).catch(() => null);
+      if (!r) return { no: T(hi, "AI ने जवाब नहीं दिया। एक बार फिर बोलें।", "The AI did not answer. Say it once more.") };
+      // The business's name is also kept in Setup, and Setup writes it over the website's: it is changed there, for everywhere at once.
+      const named = r.ops.some((o) => o.op === "set_identity" && o.company);
+      const ops = r.ops.map((o): EditOp | null => { if (o.op !== "set_identity") return o; const { company: _c, ...rest0 } = o; void _c; return Object.keys(rest0).length > 1 ? rest0 : null; }).filter((o): o is EditOp => !!o);
+      const done = applyEdits(card, ops, hi ? "hi" : "en");
+      const nameNote = T(hi, "कारोबार का नाम ‘सेटअप’ में बदलें, ताकि हर जगह एक साथ बदले।", "Change the business name in Setup, so it changes everywhere at once.");
+      if (!done.applied) return named ? { no: nameNote, link: screenLink("setup", hi) }
+        : { no: T(hi, `यह बदलाव मैं यहाँ से नहीं कर पाया${r.summary ? ` (${r.summary})` : ""}। वेबसाइट एडिटर में हो जाएगा:`, `I could not make this change from here${r.summary ? ` (${r.summary})` : ""}. The website editor can:`), link: screenLink("website", hi) };
+      const warn = [...siteWarnings(ops, { slides: Array.isArray(site?.hero?.slides) ? site.hero.slides.length : 0, premium: !!site?.advanced && site.advancedOn !== false }, hi), ...(named ? [nameNote] : [])];
+      return { plan: { do: "site_edit", cardId: row.id, username: row.username, ops }, card: { title: T(hi, "वेबसाइट में यह बदलेगा", "This will change on your website"), lines: done.notes, ...(warn.length ? { warn } : {}), undo: true } };
+    }
+    case "price": {
+      if (w.price === null) return { ask: T(hi, `${w.name} का नया दाम कितना रखना है?`, `What should the new price of ${w.name} be?`) };
+      if (w.mrp !== null && w.mrp < w.price) return { ask: T(hi, "MRP दाम से कम है। सही दाम और MRP बताएँ।", "The MRP is lower than the price. Tell me the right price and MRP.") };
+      const [products, shop] = await Promise.all([w.where === "bill" ? Promise.resolve([] as Product[]) : productsOf(ownerId), w.where === "site" ? Promise.resolve(null) : hands.shop()]);
+      const onSite = pick(products.map((p) => ({ ...p, more: withRupee(p.price ?? "") })), w.name, w.alt);
+      const inBook = pick((shop?.open ? shop.items : []).map((i) => ({ ...i, id: i.id, name: itemTitle(i), more: rs(i.price_paise) })), w.name, w.alt);
+      if ("many" in onSite) return { ask: sayWhich(w.name, onSite.many, hi) };
+      if ("many" in inBook) return { ask: sayWhich(w.name, inBook.many, hi) };
+      if (w.where === "bill" && shop && !shop.open) return noShop();
+      if ("none" in onSite && "none" in inBook) return { ask: sayNone(w.name, T(hi, "आपके प्रोडक्ट या बिल बुक के सामान", "your products or bill-book items"), hi) };
+      const p = "one" in onSite ? onSite.one : null, i = "one" in inBook ? inBook.one : null, paise = paiseOf(w.price);
+      const site = p ? { id: p.id, was: p.price ?? "", wasMrp: p.mrp ?? "", next: priceText(p.price ?? "", w.price), nextMrp: w.mrp !== null ? String(w.mrp) : null } : null;
+      const bill = i ? { id: i.id, was: i.price_paise, wasMrp: i.mrp_paise } : null;
+      const same = (!site || (site.next === site.was.replace(/^(?:₹|rs\.?|inr)\s*/i, "").trim() && site.nextMrp === null)) && (!bill || (bill.was === paise && (w.mrp === null || bill.wasMrp === paiseOf(w.mrp))));
+      if (same) return { no: T(hi, `${p?.name ?? i?.name} का दाम पहले से ${rs(paise)} है।`, `The price of ${p?.name ?? i?.name} is already ${rs(paise)}.`) };
+      const lines = [
+        ...(site ? [`${T(hi, "प्रोडक्ट में", "In Products")}: ${withRupee(site.was) || "—"} → ${withRupee(site.next)}`, ...(site.nextMrp !== null ? [`${T(hi, "प्रोडक्ट में MRP", "MRP in Products")}: ${withRupee(site.wasMrp) || "—"} → ${withRupee(site.nextMrp)}`] : [])] : []),
+        ...(bill ? [`${T(hi, "बिल बुक में", "In the bill book")}: ${rs(bill.was)} → ${rs(paise)}`, ...(w.mrp !== null ? [`${T(hi, "बिल बुक में MRP", "MRP in the bill book")}: ${rs(bill.wasMrp)} → ${rs(paiseOf(w.mrp))}`] : [])] : []),
+      ];
+      const warn = w.mrp === null && bill && bill.wasMrp > 0 && paise > bill.wasMrp ? [T(hi, `नया दाम MRP (${rs(bill.wasMrp)}) से ज़्यादा है।`, `The new price is above the MRP (${rs(bill.wasMrp)}).`)] : [];
+      return { plan: { do: "price", name: p?.name ?? i?.name ?? w.name, price: w.price, mrp: w.mrp, site, bill }, card: { title: T(hi, `दाम बदलेगा: ${p?.name ?? i?.name}`, `New price: ${p?.name ?? i?.name}`), lines, ...(warn.length ? { warn } : {}), undo: true } };
+    }
+    case "product_add": {
+      if (w.mrp !== null && w.price !== null && w.mrp < w.price) return { ask: T(hi, "MRP दाम से कम है। सही दाम और MRP बताएँ।", "The MRP is lower than the price. Tell me the right price and MRP.") };
+      const had = (await productsOf(ownerId)).find((p) => norm(p.name) === norm(w.name));
+      if (had) return { no: T(hi, `“${had.name}” पहले से आपके प्रोडक्ट में है। दाम बदलना हो तो बोलें: “${had.name} का दाम … कर दो”।`, `"${had.name}" is already in your products. To change its price say: "make the price of ${had.name} …".`) };
+      const benefits = w.about ? [clip(w.about, 80)] : [];
+      return { plan: { do: "product_add", name: w.name, price: w.price !== null ? String(w.price) : "", mrp: w.mrp !== null ? String(w.mrp) : "", benefits },
+        card: { title: T(hi, "नया प्रोडक्ट जुड़ेगा", "A new product will be added"), undo: true,
+          lines: [`${w.name}${w.price !== null ? ` — ${rs(paiseOf(w.price))}` : ""}${w.mrp !== null ? ` (MRP ${rs(paiseOf(w.mrp))})` : ""}`, ...benefits, T(hi, "फ़ोटो बाद में ‘प्रोडक्ट’ की स्क्रीन पर लगा दें।", "Add its photo later on the Products screen.")] } };
+    }
+    case "product_off": {
+      const got = pick((await productsOf(ownerId)).filter((p) => p.active !== false).map((p) => ({ ...p, more: withRupee(p.price ?? "") })), w.name, w.alt);
+      if ("many" in got) return { ask: sayWhich(w.name, got.many, hi) };
+      if ("none" in got) return { ask: sayNone(w.name, T(hi, "आपके चालू प्रोडक्ट", "your products that are on"), hi) };
+      return { plan: { do: "product_off", id: got.one.id, name: got.one.name }, card: { title: T(hi, `प्रोडक्ट बंद होगा: ${got.one.name}`, `This product will be switched off: ${got.one.name}`), undo: true,
+        lines: [T(hi, "बंद प्रोडक्ट वेबसाइट पर नहीं दिखता।", "A product that is off does not show on the website."),
+          T(hi, "यह मिटेगा नहीं: प्रोडक्ट की सूची में ‘बंद’ रहेगा और जब चाहें फिर चालू हो जाएगा।", "It is not deleted: it stays in your products, switched off, and can be switched on again.")] } };
+    }
+    case "item_add": {
+      const shop = await hands.shop();
+      if (!shop.open) return noShop();
+      if (w.price === null) return { ask: T(hi, `${w.name} का बेचने का दाम कितना है?`, `What is the selling price of ${w.name}?`) };
+      const had = shop.items.find((i) => norm(itemTitle(i)) === norm(w.name) || norm(i.name) === norm(w.name));
+      if (had) return { no: T(hi, `“${itemTitle(had)}” पहले से बिल बुक में है। उसका दाम या स्टॉक बदलना हो तो वही बोलें।`, `"${itemTitle(had)}" is already in the bill book. Tell me if its price or stock should change.`) };
+      return { plan: { do: "item_add", name: w.name, price: paiseOf(w.price), qty: w.qty ?? 0 }, card: { title: T(hi, "नया सामान बिल बुक में जुड़ेगा", "A new item will go into the bill book"), undo: true,
+        lines: [`${w.name} — ${rs(paiseOf(w.price))}`, ...(w.qty ? [T(hi, `शुरुआती स्टॉक: ${w.qty}`, `Opening stock: ${w.qty}`)] : []), ...(shop.gstOn ? [T(hi, "GST 18% लगेगा (नए सामान की तय दर)। अलग हो तो ‘सामान’ की स्क्रीन पर बदल दें।", "GST will be 18% (the rate a new item starts with). Change it on the Items screen if it is different.")] : [])] } };
+    }
+    case "stock": {
+      const shop = await hands.shop();
+      if (!shop.open) return noShop();
+      if (w.qty === null) return { ask: T(hi, `${w.name} की गिनती कितनी लिखनी है?`, `What count should I write for ${w.name}?`) };
+      const got = pick(shop.items.filter((i) => i.kind !== "service").map((i) => ({ ...i, name: itemTitle(i), more: String(i.qty) })), w.name, w.alt);
+      if ("many" in got) return { ask: sayWhich(w.name, got.many, hi) };
+      if ("none" in got) return { ask: sayNone(w.name, T(hi, "बिल बुक के सामान", "the bill-book items"), hi) };
+      const i = got.one;
+      if (i.serial) return { no: T(hi, `${i.name} IMEI / सीरियल वाला सामान है: उसकी गिनती IMEI जोड़ने से बदलती है।`, `${i.name} is an IMEI / serial item: its count changes by adding its IMEIs.`), link: screenLink("items", hi) };
+      if (shop.multi) return { no: T(hi, "आपकी एक से ज़्यादा branch हैं: गिनती branch के हिसाब से ‘सामान’ की स्क्रीन पर बदलें।", "You have more than one branch: change the count branch by branch on the Items screen."), link: screenLink("items", hi) };
+      const next = w.mode === "set" ? w.qty : w.mode === "add" ? i.qty + w.qty : i.qty - w.qty;
+      if (next < 0) return { ask: T(hi, `${i.name} स्टॉक में सिर्फ़ ${i.qty} हैं। कितने कम करने हैं?`, `Only ${i.qty} of ${i.name} are in stock. How many fewer?`) };
+      if (next > 1e6) return { ask: T(hi, "यह गिनती बहुत बड़ी है। सही संख्या बताएँ।", "That count is too large. Tell me the right number.") };
+      if (next === i.qty) return { no: T(hi, `${i.name} की गिनती पहले से ${i.qty} है।`, `The count of ${i.name} is already ${i.qty}.`) };
+      return { plan: { do: "stock", id: i.id, name: i.name, mode: w.mode, qty: w.qty, was: i.qty, next }, card: { title: T(hi, `स्टॉक की गिनती बदलेगी: ${i.name}`, `The stock count will change: ${i.name}`), undo: true,
+        lines: [`${i.qty} → ${next}`, ...(w.mode === "add" ? [T(hi, "यह सिर्फ़ गिनती बदलता है। माल ख़रीदा है तो ‘ख़रीद’ में उसका बिल चढ़ाएँ, तभी लागत और सप्लायर का हिसाब बनेगा।", "This only changes the count. If goods were bought, enter the purchase in Purchase, so the cost and the supplier's account are kept.")] : [])] } };
+    }
+    case "poster_make": {
+      if ((await hands.plan()) === "free") return { no: T(hi, "अपने idea का पोस्टर paid plan में मिलता है।", "A poster from your own idea is part of the paid plan."), link: screenLink("plan", hi) };
+      const prof = await profileOf(ownerId);
+      if (!prof) return { no: T(hi, "पहले पोस्टर का सेटअप पूरा कर लें:", "Finish the poster setup first:"), link: screenLink("poster", hi) };
+      const info = await hands.api<{ price?: number; credits?: number }>("/api/poster/idea");
+      if (!info.ok) return { no: T(hi, "अभी क्रेडिट नहीं देख पाया। थोड़ी देर में फिर बोलें।", "I could not read your credits just now. Try again in a little while.") };
+      const price = Number(info.data?.price ?? 2), credits = Number(info.data?.credits ?? 0);
+      if (credits < price) return { no: T(hi, `इस पोस्टर में ${price} क्रेडिट लगते हैं, आपके पास ${credits} हैं।`, `This poster takes ${price} credits; you have ${credits}.`), link: screenLink("credits", hi) };
+      return { plan: { do: "poster_make", profile: prof.id, idea: w.idea }, card: { title: T(hi, "नया पोस्टर बनेगा", "A new poster will be made"), undo: false, cost: T(hi, `ख़र्च: ${price} क्रेडिट (अभी आपके पास ${credits})`, `Cost: ${price} credits (you have ${credits})`),
+        lines: [`${T(hi, "विषय", "About")}: “${w.idea}”`, `${T(hi, "किसके नाम से", "In the name of")}: ${prof.name}`, T(hi, "बनने में क़रीब एक मिनट लगता है।", "It takes about a minute.")] } };
+    }
+    case "poster_words": {
+      if ((await hands.plan()) === "free") return { no: T(hi, "पोस्टर बदलना paid plan में मिलता है।", "Changing a poster is part of the paid plan."), link: screenLink("plan", hi) };
+      const prof = await profileOf(ownerId), date = istDay();
+      const poster = prof ? list(await rest<{ id: string; style: string }[]>(`posters?profile_id=eq.${prof.id}&for_date=eq.${date}&select=id,style&limit=1`).catch(() => null))[0] : null;
+      if (!prof || !poster) return { no: T(hi, "आज का पोस्टर अभी बना नहीं है। पहले होम पर उसे बनने दें, फिर बोलें।", "Today's poster is not made yet. Let it be made on Home first, then tell me."), link: screenLink("poster", hi) };
+      const ai = poster.style === "signature-ai";
+      const overrides = { ...(w.title ? { title: clip(w.title, 40) } : {}), ...(w.sub ? { sub: clip(w.sub, 48) } : {}), ...(w.offer ? { custom: clip(w.offer, 60) } : {}) }, note = ai ? clip(w.note, 300) : "";
+      if (!Object.keys(overrides).length && !note) return { no: T(hi, "आज का पोस्टर AI तस्वीर वाला नहीं है, इसलिए नोट से उसकी तस्वीर नहीं बदलेगी। हेडिंग, छोटी लाइन या ऑफ़र बदलना हो तो बताएँ।", "Today's poster is not an AI picture, so a note will not change its picture. Tell me if the heading, the small line or the offer should change."), link: screenLink("poster", hi) };
+      const info = await hands.api<{ credits?: number; freeFix?: boolean; price?: number }>(`/api/poster/remake?profile=${prof.id}&date=${date}`);
+      if (!info.ok) return { no: T(hi, "अभी क्रेडिट नहीं देख पाया। थोड़ी देर में फिर बोलें।", "I could not read your credits just now. Try again in a little while.") };
+      const fix = ai && info.data?.freeFix === true, price = ai && !fix ? Number(info.data?.price ?? 1) : 0, credits = Number(info.data?.credits ?? 0);
+      if (credits < price) return { no: T(hi, `नई AI तस्वीर में ${price} क्रेडिट लगता है, आपके पास ${credits} हैं।`, `A new AI picture takes ${price} credit; you have ${credits}.`), link: screenLink("credits", hi) };
+      return { plan: { do: "poster_words", profile: prof.id, date, overrides, note, fix }, card: { title: T(hi, "आज का पोस्टर बदलेगा", "Today's poster will change"), undo: false,
+        cost: price ? T(hi, `ख़र्च: ${price} क्रेडिट (अभी आपके पास ${credits})`, `Cost: ${price} credit (you have ${credits})`) : fix ? T(hi, "आज का एक मुफ़्त सुधार लगेगा, कोई क्रेडिट नहीं।", "Today's one free remake is used: no credit.") : T(hi, "कोई ख़र्च नहीं।", "No cost."),
+        lines: [...(overrides.title ? [`${T(hi, "हेडिंग", "Heading")}: “${overrides.title}”`] : []), ...(overrides.sub ? [`${T(hi, "छोटी लाइन", "Small line")}: “${overrides.sub}”`] : []), ...(overrides.custom ? [`${T(hi, "ऑफ़र", "Offer")}: “${overrides.custom}”`] : []), ...(note ? [`${T(hi, "तस्वीर के लिए", "For the picture")}: “${note}”`] : []),
+          T(hi, "पहले नया पोस्टर आपको दिखाऊँगा। ‘यही रखो’ दबाने पर ही आज का पोस्टर बदलेगा।", "I will show you the new poster first. Today's poster changes only when you tap Keep this.")] } };
+    }
+    case "lead_add": {
+      const phone = cleanPhone(w.phone);
+      if (!phone) return { ask: T(hi, `${w.name || "लीड"} का मोबाइल नंबर बताएँ (10 अंक)।`, `Tell me the mobile number of ${w.name || "the lead"} (10 digits).`) };
+      const had = list(await rest<{ id: string; name: string }[]>(`leads?owner_id=eq.${ownerId}&phone=eq.${enc(phone)}&select=id,name&limit=1`).catch(() => null))[0];
+      if (had) return { no: T(hi, `यह नंबर पहले से आपके लीड में है${had.name ? `: ${had.name}` : ""}।`, `This number is already in your leads${had.name ? `: ${had.name}` : ""}.`), link: { href: `/poster/crm?lead=${had.id}`, label: T(hi, "लीड खोलें", "Open the lead") } };
+      return { plan: { do: "lead_add", name: w.name, phone, city: w.city, note: w.note }, card: { title: T(hi, "नया लीड जुड़ेगा", "A new lead will be added"), undo: false,
+        lines: [[w.name || T(hi, "(नाम नहीं बताया)", "(no name given)"), showPhone(phone), w.city].filter(Boolean).join(" — "), ...(w.note ? [`${T(hi, "नोट", "Note")}: ${w.note}`] : [])] } };
+    }
+    case "lead_note": case "lead_stage": case "lead_task": {
+      const got = await findLead(ownerId, w.who, w.alt);
+      if ("many" in got) return { ask: sayWhich(w.who, got.many, hi) };
+      if ("none" in got) return { ask: T(hi, `“${w.who}” नाम का लीड नहीं मिला। पूरा नाम या मोबाइल नंबर बताएँ।`, `I could not find a lead called "${w.who}". Tell me the full name or the mobile number.`) };
+      const l = got.one, name = l.name || showPhone(l.phone);
+      if (w.do === "lead_note") return { plan: { do: "lead_note", id: l.id, name, note: w.note }, card: { title: T(hi, `${name} पर नोट लिखा जाएगा`, `A note will be written on ${name}`), lines: [`“${w.note}”`], undo: false } };
+      if (w.do === "lead_task") {
+        if (!w.at) return { ask: T(hi, `${name} के लिए कब याद दिलाना है? दिन और समय बताएँ।`, `When should I remind you about ${name}? Tell me the day and time.`) };
+        const due = atIso(w.at);
+        if (Date.parse(due) < Date.now() - 5 * MIN) return { ask: T(hi, "यह समय निकल चुका है। आगे का दिन और समय बताएँ।", "That time has passed. Tell me a day and time ahead.") };
+        const title = w.title || taskName(w.type, hi);
+        return { plan: { do: "lead_task", id: l.id, name, type: w.type, title, due }, card: { title: T(hi, `याद लगेगी: ${name}`, `A follow-up will be set: ${name}`), lines: [`${taskName(w.type, hi)}${title !== taskName(w.type, hi) ? `: ${title}` : ""}`, `${T(hi, "कब", "When")}: ${whenSay(due, hi)}`], undo: false } };
+      }
+      const crm = await hands.crm(), names = crm.names;
+      if (!w.stage) return { ask: T(hi, `${name} को किस स्टेज में डालना है? ${STAGES.map((k) => stageName(k, names, hi)).join(", ")}`, `Which stage should ${name} go to? ${STAGES.map((k) => stageName(k, names, hi)).join(", ")}`) };
+      if (l.status === w.stage) return { no: T(hi, `${name} पहले से “${stageName(w.stage, names, hi)}” में है।`, `${name} is already in "${stageName(w.stage, names, hi)}".`) };
+      const ruleOf = (k: string) => ({ text: (crm.rules[k]?.text ?? "").trim(), task: (crm.rules[k]?.task ?? "").trim() });
+      const rule = l.phone ? ruleOf(w.stage).text : "", sets = ruleOf(w.stage).task;
+      const warn = [
+        ...(rule ? [T(hi, `इस स्टेज पर आपका अपना नियम चलेगा: ग्राहक को यह WhatsApp जाएगा — “${rule.slice(0, 160)}”`, `Your own rule for this stage will run: the customer gets this WhatsApp — "${rule.slice(0, 160)}"`)] : []),
+        ...(w.stage === "converted" && l.phone && crm.reviewAsk ? [T(hi, "ग्राहक से review माँगने का संदेश भी जाएगा (आपकी सेटिंग चालू है)।", "The customer will also be asked for a review (your setting is on).")] : []),
+      ];
+      // Going back is offered only where going back sends nothing to the customer.
+      // (and sets no follow-up a second time): the stage it came from has no rule of the owner's at all.
+      const quietBack = !ruleOf(l.status).text && !ruleOf(l.status).task && !(l.status === "converted" && crm.reviewAsk);
+      return { plan: { do: "lead_stage", id: l.id, name, from: l.status, to: w.stage, reason: w.stage === "lost" ? w.reason : "", back: quietBack }, card: { title: T(hi, `${name}: स्टेज बदलेगी`, `${name}: the stage will change`), undo: quietBack,
+        lines: [`${stageName(l.status, names, hi)} → ${stageName(w.stage, names, hi)}`, ...(w.stage === "lost" && w.reason ? [`${T(hi, "वजह", "Reason")}: ${w.reason}`] : []),
+          ...(sets ? [T(hi, `आपके नियम से इस स्टेज पर यह याद भी लगेगी: “${sets}”`, `Your rule for this stage also sets this follow-up: "${sets}"`)] : []),
+          ...(w.stage === "visit_fixed" && l.assigned_to ? [T(hi, "जिसे यह लीड दिया गया है, उसे ऐप में सूचना जाएगी।", "The person this lead is given to gets a notice in the app.")] : [])], ...(warn.length ? { warn } : {}) } };
+    }
+    case "bill": {
+      const shop = await hands.shop();
+      if (!shop.open) return noShop();
+      if (shop.multi) return { no: T(hi, "आपकी एक से ज़्यादा branch हैं: बिल किस branch से बनेगा यह ‘नया बिल’ की स्क्रीन पर चुना जाता है।", "You have more than one branch: which branch a bill comes from is chosen on the New bill screen."), link: screenLink("bill", hi) };
+      const named = shop.items.map((i) => ({ ...i, name: itemTitle(i), more: rs(i.price_paise) }));
+      const lines: { itemId: string; name: string; qty: number; price: number }[] = [], warn: string[] = [];
+      for (const l of w.lines) {
+        const got = pick(named, l.name, l.alt);
+        if ("many" in got) return { ask: sayWhich(l.name, got.many, hi) };
+        if ("none" in got) {
+          if (l.price === null) return { ask: T(hi, `“${l.name}” बिल बुक के सामान में नहीं है। सही नाम बताएँ, या इसका दाम बताएँ तो इसी नाम से बिल में लिख दूँगा।`, `"${l.name}" is not among the bill-book items. Tell me the exact name, or its price and I will write it on the bill by this name.`) };
+          lines.push({ itemId: "", name: l.name, qty: l.qty, price: paiseOf(l.price) });
+          continue;
+        }
+        const i = got.one;
+        if (i.serial) return { no: T(hi, `${i.name} IMEI / सीरियल वाला सामान है: इसका बिल ‘नया बिल’ की स्क्रीन पर IMEI स्कैन करके बनता है।`, `${i.name} is an IMEI / serial item: its bill is made on the New bill screen by scanning the IMEI.`), link: screenLink("bill", hi) };
+        const price = l.price !== null ? paiseOf(l.price) : i.price_paise;
+        if (!price) return { ask: T(hi, `${i.name} का दाम बिल बुक में नहीं लिखा है। किस दाम पर बिल बनाना है?`, `${i.name} has no price in the bill book. At what price should I bill it?`) };
+        if (w.type === "sale" && i.kind !== "service" && i.qty < l.qty) warn.push(T(hi, `${i.name}: स्टॉक में सिर्फ़ ${i.qty} लिखे हैं, बिल ${l.qty} का है।`, `${i.name}: only ${i.qty} are in stock; the bill is for ${l.qty}.`));
+        lines.push({ itemId: i.id, name: i.name, qty: l.qty, price });
+      }
+      let phone = w.phone ? billPhone(w.phone) : "", fromCrm = false;
+      if (w.phone && !phone) return { ask: T(hi, "ग्राहक का मोबाइल नंबर ठीक नहीं लगा। 10 अंक का नंबर बताएँ।", "The customer's mobile number does not look right. Tell me the 10-digit number.") };
+      // The number is taken from the CRM only when the name there is exactly the one said: a bill never gets another person's number.
+      if (!phone && w.customer) { const got = await findLead(ownerId, w.customer, ""); if ("one" in got && norm(got.one.name ?? "") === norm(w.customer) && billPhone(got.one.phone)) { phone = billPhone(got.one.phone); fromCrm = true; } }
+      const paid = w.type === "sale" ? w.paid : "";
+      if (w.type === "sale" && !paid && !phone) return { ask: T(hi, "पैसे मिल गए (नकद / UPI / कार्ड / बैंक) या उधार है? उधार हो तो ग्राहक का मोबाइल नंबर भी बताएँ।", "Did the money come (cash / UPI / card / bank) or is it on credit? For credit, tell me the customer's mobile number too.") };
+      const discount = paiseOf(w.discount), sum = billSum(lines, discount, shop);
+      if (sum.total <= 0) return { ask: T(hi, "बिल की रक़म शून्य आ रही है। सामान, गिनती और दाम दोबारा बताएँ।", "The bill comes to zero. Tell me the items, the count and the price again.") };
+      const est = w.type === "estimate";
+      return { plan: { do: "bill", type: w.type, customer: w.customer, phone, lines, discount, paid, total: sum.total },
+        card: { title: est ? T(hi, "एस्टिमेट बनेगा", "An estimate will be made") : T(hi, "बिल बनेगा", "A bill will be made"), undo: true, ...(warn.length ? { warn } : {}), lines: [
+          ...(w.customer || phone ? [`${T(hi, "ग्राहक", "Customer")}: ${[w.customer, phone ? `${showPhone(phone)}${fromCrm ? T(hi, " (नंबर CRM से)", " (number from the CRM)") : ""}` : ""].filter(Boolean).join(" — ")}`] : []),
+          ...lines.map(billLine),
+          ...(discount ? [`${T(hi, "छूट", "Discount")}: ${rs(Math.min(discount, sum.gross))}`] : []), ...(sum.combo ? [`${T(hi, "Combo की छूट", "Combo offer")}: ${rs(sum.combo)}`] : []),
+          `${T(hi, "कुल", "Total")}: ${rs(sum.total)}`,
+          ...(est ? [] : [paid ? T(hi, `भुगतान: ${modeName(paid, hi)}, पूरा`, `Paid in full: ${modeName(paid, hi)}`) : T(hi, `उधार: ${rs(sum.total)} बाकी रहेगा`, `On credit: ${rs(sum.total)} stays due`), T(hi, "बिल बनते ही स्टॉक घट जाएगा।", "The stock goes down as soon as the bill is made.")]),
+          T(hi, "ग्राहक को कोई मैसेज नहीं जाएगा।", "No message goes to the customer."),
+        ] } };
+    }
+    case "bill_pay": {
+      const shop = await hands.shop();
+      if (!shop.open) return noShop();
+      if (w.amount === null) return { ask: T(hi, `${w.who} से कितने रुपये मिले?`, `How much did ${w.who} pay?`) };
+      if (!w.mode) return { ask: T(hi, "पैसे कैसे मिले: नकद, UPI, कार्ड या बैंक में?", "How did the money come: cash, UPI, card or bank?") };
+      type Due = { id: string; code: string; customer_name: string; customer_phone: string; balance_paise: number };
+      let due: Due[] = [];
+      for (const q of [w.who, w.alt]) {
+        const clean = q.replace(/[^A-Za-z0-9 ऀ-ॿ/]/g, " ").replace(/\s+/g, " ").trim().slice(0, 30);
+        if (!clean) continue;
+        const digits = clean.replace(/\D/g, "");
+        due = list(await rest<Due[]>(`ms_bills?owner_id=eq.${ownerId}&kind=eq.sale&status=eq.open&balance_paise=gt.0&or=(customer_name.ilike.${enc(`*${clean}*`)},customer_phone.ilike.${enc(`*${digits.length >= 6 ? digits.slice(-10) : clean}*`)},code.ilike.${enc(`*${clean}*`)})&select=id,code,customer_name,customer_phone,balance_paise&order=created_at.asc&limit=20`).catch(() => null));
+        if (due.length) break;
+      }
+      if (!due.length) return { ask: T(hi, `“${w.who}” के नाम कोई उधार बिल नहीं मिला। बिल पर लिखा नाम, मोबाइल या बिल नंबर बताएँ।`, `I found no bill with money due for "${w.who}". Tell me the name on the bill, the mobile or the bill number.`) };
+      const key = (b: Due) => b.customer_phone.replace(/\D/g, "").slice(-10) || norm(b.customer_name);
+      const groups = [...new Set(due.map(key))];
+      if (groups.length > 1) return { ask: sayWhich(w.who, groups.slice(0, 5).map((k) => { const of = due.filter((b) => key(b) === k); return { name: of[0].customer_name || showPhone(of[0].customer_phone), more: `${showPhone(of[0].customer_phone)} · ${rs(of.reduce((a, b) => a + b.balance_paise, 0))}` }; }), hi) };
+      const owed = due.reduce((a, b) => a + b.balance_paise, 0), parts = splitPay(due.map((b) => ({ id: b.id, code: b.code, balance: b.balance_paise })), paiseOf(w.amount));
+      const who = due[0].customer_name || showPhone(due[0].customer_phone);
+      if (!parts) return { ask: T(hi, `${who} पर कुल ${rs(owed)} ही बाकी है। कितने रुपये जमा करने हैं?`, `${who} owes ${rs(owed)} in all. How much should I enter?`) };
+      return { plan: { do: "bill_pay", who, mode: w.mode, parts: parts.map(({ id, code, paise }) => ({ id, code, paise })) }, card: { title: T(hi, `${who} से ${rs(paiseOf(w.amount))} मिले (${modeName(w.mode, hi)})`, `${rs(paiseOf(w.amount))} received from ${who} (${modeName(w.mode, hi)})`), undo: false,
+        lines: [...parts.map((p) => `${T(hi, "बिल", "Bill")} ${p.code}: ${rs(p.paise)} ${T(hi, "जमा", "entered")} — ${p.left ? T(hi, `${rs(p.left)} बाकी रहेगा`, `${rs(p.left)} stays due`) : T(hi, "पूरा चुकता", "fully paid")}`),
+          T(hi, "यह यहाँ से वापस नहीं होता: ग़लती हो तो ‘बिल’ की स्क्रीन पर ठीक करें।", "This cannot be taken back from here: correct a mistake on the Bills screen.")] } };
+    }
+    case "work": {
+      const team = await hands.team();
+      if (!team.people.length) return { no: T(hi, "AI Manager में अभी आपकी टीम का कोई व्यक्ति नहीं जुड़ा है। पहले उन्हें जोड़ें:", "No one of your team is in the AI Manager yet. Add them first:"), link: screenLink("manager", hi) };
+      const got = pick(team.people, w.to, w.alt);
+      if ("many" in got) return { ask: sayWhich(w.to, got.many, hi) };
+      if ("none" in got) return { ask: sayNone(w.to, T(hi, "आपकी टीम", "your team"), hi) };
+      const due = w.at ? atIso(w.at) : null;
+      if (due && Date.parse(due) < Date.now() - 5 * MIN) return { ask: T(hi, "यह समय निकल चुका है। काम कब तक होना है?", "That time has passed. By when should the work be done?") };
+      return { plan: { do: "work", personId: got.one.id, name: got.one.name, title: w.title, due }, card: { title: T(hi, `${got.one.name} को काम जाएगा`, `Work will go to ${got.one.name}`), undo: false,
+        lines: [`“${w.title}”`, ...(due ? [`${T(hi, "कब तक", "By")}: ${whenSay(due, hi)}`] : []),
+          T(hi, "काम उनकी सूची में जुड़ेगा, और AI Manager का WhatsApp जुड़ा है तो उन्हें संदेश भी जाएगा।", "The work goes on their list, and they get a message too if the AI Manager's WhatsApp is linked.")] } };
+    }
+    case "remind": {
+      const due = w.at ? atIso(w.at) : null;
+      if (due && Date.parse(due) < Date.now() - 5 * MIN) return { ask: T(hi, "यह समय निकल चुका है। कब याद दिलाना है?", "That time has passed. When should I remind you?") };
+      return { plan: { do: "remind", title: w.title, due }, card: { title: T(hi, "आपका अपना काम लिखा जाएगा", "Your own to-do will be written"), undo: false,
+        lines: [`“${w.title}”`, due ? `${T(hi, "कब", "When")}: ${whenSay(due, hi)}` : T(hi, "समय नहीं बताया: AI Manager → ‘मेरा काम’ की सूची में रहेगा।", "No time given: it stays on the AI Manager → My work list.")] } };
+    }
+  }
+}
+/** The bill's total, worked out the way the bill book itself does (src/lib/mobile.ts): combo offers and the rounding included. */
+function billSum(lines: { itemId: string; qty: number; price: number }[], discount: number, shop: Shop): { total: number; gross: number; combo: number } {
+  const bl = lines.map((l) => cleanLine({ itemId: l.itemId, name: "x", qty: l.qty, price: l.price }));
+  const combo = comboOff(bl, shop.combos);
+  const t = billTotals({ lines: bl, payments: [], discountPaise: discount + combo.off, customerState: "" }, { gstOn: shop.gstOn, stateCode: shop.stateCode });
+  return { total: t.total, gross: t.gross, combo: combo.off };
+}
+
+/** One sentence of the owner's: an answer, a question back, where to do it, or the cards that wait for a yes. */
+export async function tellSay(ctx: Ctx, said: string, prev?: { said: string; asked: string } | null): Promise<Reply> {
+  const { ownerId, hi, hands } = ctx;
+  const [card, products, shop, team, crm] = await Promise.all([cardRow(ownerId), productsOf(ownerId), hands.shop(), hands.team(), hands.crm()]);
+  const items = shop.open ? shop.items.map(itemTitle) : [];
+  const input = routerInput({ now: nowLine(), business: String(card?.data?.company || card?.data?.name || "").slice(0, 80), products: products.filter((p) => p.active !== false).map((p) => p.name),
+    items, itemsLeft: Math.max(0, items.length - 150), team: team.people.map((p) => p.name), stages: crm.names }, said, prev);
+  const routed = cleanRouted(await hands.route(ROUTER_SYSTEM, input).catch(() => null));
+  switch (routed.kind) {
+    case "none": return { kind: "text", text: T(hi, "मैं ठीक से समझ नहीं पाया। एक बार दूसरे शब्दों में बताएँ कि क्या करना है।", "I did not follow. Tell me once more, in other words, what to do.") };
+    case "hello": return { kind: "text", text: T(hi, "जी, बताइए — क्या करना है, या क्या जानना है?", "Yes, tell me: what should I do, or what do you want to know?") };
+    case "answer": { const a = (await hands.answer(said).catch(() => "")).trim(); return { kind: "text", text: a || T(hi, "जवाब नहीं आया, फिर से पूछें।", "No answer came. Ask again.") }; }
+    case "ask": return { kind: "ask", text: routed.question };
+    case "cannot": return { kind: "text", text: T(hi, "यह काम मैं अभी ख़ुद नहीं कर सकता। यहाँ से हो जाएगा:", "I cannot do this myself yet. You can do it here:"), link: screenLink(routed.screen, hi) };
+    case "do": {
+      const made: { plan: Plan; card: TellCard }[] = [], notes: { text: string; link?: Link }[] = [];
+      for (const w of routed.wants) {
+        const p = await planFor(ctx, w);
+        if ("ask" in p) return { kind: "ask", text: p.ask };       // nothing is kept until the whole of it is clear
+        if ("no" in p) notes.push({ text: p.no, ...(p.link ? { link: p.link } : {}) });
+        else made.push(p);
+      }
+      const rows: Shown[] = [];
+      for (const m of made) {
+        const r = await rest<Row[]>(`gm_commands?select=${COLS}`, { method: "POST", headers: back, body: JSON.stringify({ owner_id: ownerId, said: (prev ? `${prev.said} | ${said}` : said).slice(0, 600), kind: m.plan.do, plan: m.plan, card: m.card }) }).catch(() => null);
+        const row = list(r)[0];
+        if (row) rows.push(shown(row));
+      }
+      if (!rows.length && !notes.length) return { kind: "text", text: T(hi, "अभी यह दर्ज नहीं हो पाया। थोड़ी देर में फिर बोलें।", "I could not keep this just now. Try again in a little while.") };
+      return { kind: "cards", rows, notes };
+    }
+  }
+}
+
+/* ---------------- the yes: doing it ---------------- */
+type Done = { ok: boolean; result: Result; undo?: Record<string, unknown> | null };
+const fail = (text: string, link?: Link): Done => ({ ok: false, result: { text, ...(link ? { link } : {}) } });
+/** What the app's API said when it refused, in front of our own words. */
+/** No answer at all is not a no: the work may have gone through, so the owner is told to look before saying it again. */
+const why = (hi: boolean, r: ApiAnswer<unknown>, h: string, e: string) => (r.status === 0 ? T(hi, `${h}, या जवाब नहीं आया। पहले स्क्रीन पर देख लें कि काम हुआ या नहीं, फिर दोबारा बोलें।`, `${e}, or no answer came. Look at the screen first to see whether it was done, then tell me again.`)
+  : r.error ? `${T(hi, h, e)}: ${r.error}` : `${T(hi, h, e)}${hi ? "।" : "."}`);
+
+async function run(ctx: Ctx, row: Row): Promise<Done> {
+  const { ownerId, hi, hands } = ctx, p = row.plan, api = hands.api;
+  switch (p.do) {
+    case "site_edit": {
+      const cur = await cardRow(ownerId, p.cardId);
+      if (!cur) return fail(T(hi, "वेबसाइट नहीं मिली।", "The website was not found."));
+      const done = applyEdits(liveOf(cur), p.ops, hi ? "hi" : "en");
+      if (!done.applied) return fail(T(hi, "वेबसाइट इस बीच बदल गई है, इसलिए यह बदलाव नहीं लगा। एक बार फिर बोलें।", "The website changed meanwhile, so this change was not made. Say it once more."));
+      const saved = await saveCard(ownerId, cur.id, done.card);
+      if (!saved) return fail(T(hi, "वेबसाइट save नहीं हुई। फिर से कोशिश करें।", "The website could not be saved. Try again."));
+      // One website is kept to go back to: the one before the latest change.
+      await rest(`gm_commands?owner_id=eq.${ownerId}&kind=eq.site_edit&can_undo=is.true&id=neq.${row.id}`, { method: "PATCH", headers: quiet, body: JSON.stringify({ undo: null, can_undo: false }) }).catch(() => null);
+      return { ok: true, undo: { before: cur.data, hash: sha(saved) }, result: { text: T(hi, "वेबसाइट बदल गई।", "The website is changed."), link: { href: `/c/${p.username}`, label: T(hi, "वेबसाइट देखें", "See the website") } } };
+    }
+    case "price": {
+      const said: string[] = [], undo: Record<string, unknown> = {};
+      if (p.site) {
+        const r = await api("/api/poster/products", { json: { id: p.site.id, price: p.site.next, ...(p.site.nextMrp !== null ? { mrp: p.site.nextMrp } : {}) } });
+        if (r.ok) { undo.site = p.site; said.push(T(hi, `प्रोडक्ट में दाम ${withRupee(p.site.next)} हो गया।`, `The price in Products is now ${withRupee(p.site.next)}.`)); }
+        else said.push(why(hi, r, "प्रोडक्ट में दाम नहीं बदला", "The price in Products did not change"));
+      }
+      if (p.bill) {
+        const i = await itemById(ownerId, p.bill.id);
+        const r = i ? await api("/api/mobile/items", { json: { ...itemBody(i), price_paise: paiseOf(p.price), ...(p.mrp !== null ? { mrp_paise: paiseOf(p.mrp) } : {}) } }) : null;
+        if (r?.ok) { undo.bill = p.bill; said.push(T(hi, `बिल बुक में दाम ${rs(paiseOf(p.price))} हो गया।`, `The price in the bill book is now ${rs(paiseOf(p.price))}.`)); }
+        else said.push(r ? why(hi, r, "बिल बुक में दाम नहीं बदला", "The price in the bill book did not change") : T(hi, "बिल बुक में वह सामान नहीं मिला।", "That item was not found in the bill book."));
+      }
+      const any = Object.keys(undo).length > 0;
+      return { ok: any, undo: any ? { ...undo, price: p.price, mrp: p.mrp } : null, result: { text: said.join(" "), ...(undo.site ? { sync: "products" as const } : {}) } };
+    }
+    case "product_add": {
+      const r = await api<{ product?: { id?: string } }>("/api/poster/products", { json: { name: p.name, ...(p.price ? { price: p.price } : {}), ...(p.mrp ? { mrp: p.mrp } : {}), benefits: p.benefits } });
+      const id = r.data?.product?.id;
+      if (!r.ok || !isId(id)) return fail(why(hi, r, "प्रोडक्ट नहीं जुड़ा", "The product was not added"));
+      return { ok: true, undo: { id }, result: { text: T(hi, `“${p.name}” प्रोडक्ट में जुड़ गया।`, `"${p.name}" is added to your products.`), sync: "products", link: { href: "/poster/products", label: T(hi, "फ़ोटो लगाएँ", "Add its photo") } } };
+    }
+    case "product_off": {
+      const r = await api("/api/poster/products", { json: { id: p.id, active: false } });
+      if (!r.ok) return fail(why(hi, r, "प्रोडक्ट बंद नहीं हुआ", "The product was not switched off"));
+      return { ok: true, undo: { id: p.id }, result: { text: T(hi, `“${p.name}” बंद कर दिया।`, `"${p.name}" is switched off.`), sync: "products" } };
+    }
+    case "item_add": {
+      const r = await api<{ item?: { id?: string } }>("/api/mobile/items", { json: { kind: "accessory", category: "other", name: p.name, price_paise: p.price, gst_bp: 1800, qty: p.qty } });
+      const id = r.data?.item?.id;
+      if (!r.ok || !isId(id)) return fail(why(hi, r, "सामान नहीं जुड़ा", "The item was not added"));
+      return { ok: true, undo: { id }, result: { text: T(hi, `“${p.name}” बिल बुक में जुड़ गया${p.qty ? ` (स्टॉक ${p.qty})` : ""}।`, `"${p.name}" is in the bill book${p.qty ? ` (stock ${p.qty})` : ""}.`), link: screenLink("items", hi) } };
+    }
+    case "stock": {
+      const i = await itemById(ownerId, p.id);
+      if (!i || i.serial) return fail(T(hi, "वह सामान नहीं मिला।", "That item was not found."));
+      // "10 more came" is added to what stands NOW, not to what stood when the card was made.
+      const next = p.mode === "set" ? p.qty : p.mode === "add" ? i.qty + p.qty : Math.max(0, i.qty - p.qty);
+      const r = await api("/api/mobile/items", { json: { action: "adjust", id: i.id, qty: next } });
+      if (!r.ok) return fail(why(hi, r, "गिनती नहीं बदली", "The count did not change"));
+      return { ok: true, undo: { id: i.id, was: i.qty, next }, result: { text: T(hi, `${p.name}: गिनती ${i.qty} से ${next} हो गई।`, `${p.name}: the count went from ${i.qty} to ${next}.`) } };
+    }
+    case "poster_make": {
+      const r = await api<{ url?: string; caption?: string; hashtags?: string[]; error?: string }>("/api/poster/idea", { json: { profile: p.profile, idea: p.idea }, ms: 240_000 });
+      if (!r.ok || !r.data?.url) return posterFail(hi, r, "पोस्टर नहीं बन पाया", "The poster could not be made");
+      const caption = [r.data.caption ?? "", (r.data.hashtags ?? []).join(" ")].filter(Boolean).join("\n\n");
+      return { ok: true, result: { text: T(hi, "पोस्टर बन गया। इसे शेयर या सेव कर लें।", "The poster is made. Share it or save it."), image: r.data.url, ...(caption ? { caption } : {}) } };
+    }
+    case "poster_words": {
+      const r = await api<{ candidate?: string; charged?: number; error?: string }>("/api/poster/remake", { json: { action: "make", profile: p.profile, date: p.date, overrides: p.overrides, design: "", note: p.note, fix: p.fix }, ms: 240_000 });
+      if (!r.ok || !r.data?.candidate) return posterFail(hi, r, "नया पोस्टर नहीं बन पाया", "The new poster could not be made");
+      return { ok: true, result: { text: T(hi, `नया पोस्टर तैयार है${r.data.charged ? ` (${r.data.charged} क्रेडिट लगा)` : ""}। यही रखना है?`, `The new poster is ready${r.data.charged ? ` (${r.data.charged} credit used)` : ""}. Keep this one?`), image: r.data.candidate, keep: "wait" } };
+    }
+    case "lead_add": {
+      const r = await api<{ lead?: { id?: string }; id?: string }>("/api/crm/lead", { json: { phone: p.phone, name: p.name, city: p.city, note: p.note } });
+      const id = r.data?.lead?.id ?? r.data?.id;
+      const link = isId(id) ? { href: `/poster/crm?lead=${id}`, label: T(hi, "लीड खोलें", "Open the lead") } : undefined;
+      if (!r.ok) return fail(r.status === 409 ? T(hi, "यह नंबर पहले से आपके लीड में है।", "This number is already in your leads.") : why(hi, r, "लीड नहीं जुड़ा", "The lead was not added"), link);
+      return { ok: true, result: { text: T(hi, `लीड जुड़ गया: ${p.name || showPhone(p.phone)}।`, `The lead is added: ${p.name || showPhone(p.phone)}.`), ...(link ? { link } : {}) } };
+    }
+    case "lead_note": {
+      const r = await api("/api/crm/lead", { method: "PATCH", json: { id: p.id, note: p.note } });
+      if (!r.ok) return fail(why(hi, r, "नोट नहीं लिखा गया", "The note was not written"));
+      return { ok: true, result: { text: T(hi, `${p.name} पर नोट लिख दिया।`, `The note is written on ${p.name}.`), link: { href: `/poster/crm?lead=${p.id}`, label: T(hi, "लीड खोलें", "Open the lead") } } };
+    }
+    case "lead_stage": {
+      const r = await api<{ lead?: { status?: string } }>("/api/crm/lead", { method: "PATCH", json: { id: p.id, status: p.to, ...(p.reason ? { lost_reason: p.reason } : {}) } });
+      if (!r.ok || r.data?.lead?.status !== p.to) return fail(why(hi, r, "स्टेज नहीं बदली", "The stage did not change"));
+      const names = (await hands.crm()).names;
+      return { ok: true, undo: p.back ? { id: p.id, from: p.from, to: p.to } : null, result: { text: T(hi, `${p.name} अब “${stageName(p.to, names, hi)}” में है।`, `${p.name} is now in "${stageName(p.to, names, hi)}".`), link: { href: `/poster/crm?lead=${p.id}`, label: T(hi, "लीड खोलें", "Open the lead") } } };
+    }
+    case "lead_task": {
+      const r = await api("/api/crm/tasks", { json: { lead_id: p.id, kind: p.type, title: p.title, text: "", due_at: p.due, source: "ai" } });
+      if (!r.ok) return fail(why(hi, r, "याद नहीं लगी", "The follow-up was not set"));
+      return { ok: true, result: { text: T(hi, `${p.name} के लिए याद लग गई: ${whenSay(p.due, hi)}।`, `The follow-up for ${p.name} is set: ${whenSay(p.due, hi)}.`), link: { href: `/poster/crm?lead=${p.id}`, label: T(hi, "लीड खोलें", "Open the lead") } } };
+    }
+    case "bill": {
+      const shop = await hands.shop(), sum = billSum(p.lines, p.discount, shop);
+      // Never a bill for a different total than the card showed.
+      if (!shop.open || sum.total !== p.total) return fail(T(hi, `इस बीच हिसाब बदल गया है (कुल अब ${rs(sum.total)} आ रहा है), इसलिए बिल नहीं बनाया। एक बार फिर बोलें।`, `The sums changed meanwhile (the total now comes to ${rs(sum.total)}), so no bill was made. Say it once more.`));
+      const r = await api<{ bill?: { id?: string; code?: string; total_paise?: number; balance_paise?: number } }>("/api/mobile/bills", { json: { kind: p.type, client_id: `gm-${row.id}`, lines: p.lines.map((l) => ({ itemId: l.itemId, name: l.name, qty: l.qty, price: l.price, discount: 0 })),
+        payments: p.type === "sale" && p.paid ? [{ mode: p.paid, paise: p.total, ref: "" }] : [], customer_name: p.customer, customer_phone: p.phone, discount_paise: p.discount, send: false } });
+      const b = r.data?.bill;
+      if (!r.ok || !isId(b?.id)) return fail(why(hi, r, p.type === "estimate" ? "एस्टिमेट नहीं बना" : "बिल नहीं बना", p.type === "estimate" ? "The estimate was not made" : "The bill was not made"));
+      const est = p.type === "estimate";
+      return { ok: true, undo: { billId: b.id }, result: { link: { href: `/poster/mobile/bills${est ? "?view=estimates" : ""}`, label: est ? T(hi, "एस्टिमेट देखें", "See the estimates") : T(hi, "बिल देखें", "See the bills") },
+        text: est ? T(hi, `एस्टिमेट बन गया: ${b.code ?? ""} — ${rs(b.total_paise ?? p.total)}।`, `The estimate is made: ${b.code ?? ""} — ${rs(b.total_paise ?? p.total)}.`)
+          : T(hi, `बिल बन गया: ${b.code ?? ""} — ${rs(b.total_paise ?? p.total)}${b.balance_paise ? `, ${rs(b.balance_paise)} उधार` : ", पूरा चुकता"}।`, `The bill is made: ${b.code ?? ""} — ${rs(b.total_paise ?? p.total)}${b.balance_paise ? `, ${rs(b.balance_paise)} due` : ", paid in full"}.`) } };
+    }
+    case "bill_pay": {
+      const ok: string[] = [];
+      for (const part of p.parts) {
+        const r = await api(`/api/mobile/bills/${part.id}`, { method: "PATCH", json: { action: "pay", payment: { mode: p.mode, paise: part.paise, ref: "" } } });
+        if (!r.ok) return { ok: ok.length > 0, result: { text: `${ok.length ? `${T(hi, "जमा हुआ", "Entered")}: ${ok.join(", ")}. ` : ""}${why(hi, r, `बिल ${part.code} पर पैसे जमा नहीं हुए`, `The money was not entered on bill ${part.code}`)}`, link: screenLink("bills", hi) } };
+        ok.push(`${part.code} ${rs(part.paise)}`);
+      }
+      return { ok: true, result: { text: T(hi, `${p.who} के पैसे जमा हो गए: ${ok.join(", ")} (${modeName(p.mode, hi)})।`, `The money from ${p.who} is entered: ${ok.join(", ")} (${modeName(p.mode, hi)}).`), link: { href: "/poster/mobile/bills?view=due", label: T(hi, "उधार के बिल", "Bills with money due") } } };
+    }
+    case "work": {
+      const r = await api<{ sent?: boolean; made?: number }>("/api/manager", { json: { action: "task_add", title: p.title, person_ids: [p.personId], ...(p.due ? { due_at: p.due } : {}) } });
+      if (!r.ok || !r.data?.made) return fail(why(hi, r, "काम नहीं दिया जा सका", "The work could not be given"));
+      return { ok: true, result: { text: r.data.sent ? T(hi, `${p.name} को काम WhatsApp पर भेज दिया।`, `The work is sent to ${p.name} on WhatsApp.`) : T(hi, `${p.name} का काम सूची में जुड़ गया (WhatsApp नहीं गया)।`, `The work for ${p.name} is on the list (no WhatsApp went).`), link: screenLink("manager", hi) } };
+    }
+    case "remind": {
+      const r = await api("/api/manager", { json: { action: "self_add", title: p.title, ...(p.due ? { due_at: p.due } : {}) } });
+      if (!r.ok) return fail(why(hi, r, "काम नहीं लिखा गया", "The to-do was not written"));
+      return { ok: true, result: { text: T(hi, "आपका काम लिख लिया।", "Your to-do is written."), link: screenLink("manager", hi) } };
+    }
+  }
+}
+
+/** A poster that was not made: when it is the credits or the plan, the screen where that is put right. */
+function posterFail(hi: boolean, r: ApiAnswer<{ error?: string }>, h: string, e: string): Done {
+  const code = r.data?.error;
+  if (code === "credits") return fail(T(hi, `${h}: क्रेडिट कम पड़ गए।`, `${e}: not enough credits.`), screenLink("credits", hi));
+  return fail(why(hi, r, h, e), code === "plan" ? screenLink("plan", hi) : undefined);
+}
+
+/** The owner's yes on a card: done once, however many times it is tapped. */
+export async function tellYes(ctx: Ctx, id: string): Promise<Shown | null> {
+  const { ownerId, hi } = ctx;
+  const row = await claim(ownerId, id, "waiting", "doing", `&created_at=gte.${enc(new Date(Date.now() - WAIT).toISOString())}`);
+  if (!row) { const now = await rowOf(ownerId, id); return now ? shown(now) : null; }      // already answered, or too old: shown as it stands
+  let done: Done;
+  try { done = await run(ctx, row); } catch (e) { console.error("[gm-tell] run", row.kind, e instanceof Error ? e.message : e); done = fail(T(hi, "यह काम पूरा नहीं हो पाया। स्क्रीन पर देख लें कि क्या हुआ, फिर दोबारा बोलें।", "This could not be finished. Look at the screen to see what happened, then tell me again.")); }
+  return finish(row, { status: done.ok ? "done" : "failed", result: done.result, undo: done.undo ?? null, can_undo: done.ok && !!done.undo });
+}
+export async function tellNo(ctx: Ctx, id: string): Promise<Shown | null> {
+  const row = await claim(ctx.ownerId, id, "waiting", "refused");
+  if (row) return shown(row);
+  const now = await rowOf(ctx.ownerId, id);
+  return now ? shown(now) : null;
+}
+
+/* ---------------- taking it back ---------------- */
+async function unrun(ctx: Ctx, row: Row): Promise<{ ok: boolean; text: string; sync?: "products"; link?: Link }> {
+  const { ownerId, hi, hands } = ctx, p = row.plan, u = row.undo ?? {}, api = hands.api;
+  const changed = (what: string, whatEn: string) => ({ ok: false, text: T(hi, `${what} इसके बाद फिर बदला गया है, इसलिए मैंने उसे नहीं छेड़ा।`, `${whatEn} was changed again after this, so I left it alone.`) });
+  switch (p.do) {
+    case "site_edit": {
+      const cur = await cardRow(ownerId, p.cardId);
+      if (!cur || !u.before) return { ok: false, text: T(hi, "वेबसाइट नहीं मिली।", "The website was not found.") };
+      if (sha(cur.data) !== u.hash) return { ...changed("वेबसाइट को", "The website"), link: screenLink("website", hi) };
+      const saved = await saveCard(ownerId, cur.id, liveOf({ ...cur, data: u.before as Card }));
+      return saved ? { ok: true, text: T(hi, "वेबसाइट पहले जैसी कर दी।", "The website is back as it was.") } : { ok: false, text: T(hi, "वेबसाइट वापस नहीं हो पाई। फिर से कोशिश करें।", "The website could not be put back. Try again.") };
+    }
+    case "price": {
+      const said: string[] = [];
+      let any = false, sync = false;
+      const site = u.site as NonNullable<Extract<Plan, { do: "price" }>["site"]> | undefined, bill = u.bill as NonNullable<Extract<Plan, { do: "price" }>["bill"]> | undefined;
+      if (site) {
+        const cur = (await productsOf(ownerId)).find((x) => x.id === site.id);
+        if (!cur || (cur.price ?? "") !== site.next) said.push(changed("प्रोडक्ट का दाम", "The price in Products").text);
+        else { const r = await api("/api/poster/products", { json: { id: site.id, price: site.was, ...(site.nextMrp !== null ? { mrp: site.wasMrp } : {}) } }); if (r.ok) { any = true; sync = true; said.push(T(hi, `प्रोडक्ट में दाम वापस ${withRupee(site.was) || "ख़ाली"} कर दिया।`, `The price in Products is back to ${withRupee(site.was) || "empty"}.`)); } else said.push(why(hi, r, "प्रोडक्ट का दाम वापस नहीं हुआ", "The price in Products was not put back")); }
+      }
+      if (bill) {
+        const i = await itemById(ownerId, bill.id);
+        if (!i || i.price_paise !== paiseOf(p.price)) said.push(changed("बिल बुक का दाम", "The bill-book price").text);
+        else { const r = await api("/api/mobile/items", { json: { ...itemBody(i), price_paise: bill.was, ...(p.mrp !== null ? { mrp_paise: bill.wasMrp } : {}) } }); if (r.ok) { any = true; said.push(T(hi, `बिल बुक में दाम वापस ${rs(bill.was)} कर दिया।`, `The bill-book price is back to ${rs(bill.was)}.`)); } else said.push(why(hi, r, "बिल बुक का दाम वापस नहीं हुआ", "The bill-book price was not put back")); }
+      }
+      return { ok: any, text: said.join(" "), ...(sync ? { sync: "products" as const } : {}) };
+    }
+    case "product_add": case "product_off": {
+      // A product the manager added is switched off, not deleted; one it switched off is switched on again.
+      const id = isId(u.id) ? u.id : "", on = p.do === "product_off";
+      const r = id ? await api("/api/poster/products", { json: { id, active: on } }) : null;
+      if (!r?.ok) return { ok: false, text: r ? why(hi, r, "वापस नहीं हो पाया", "It could not be taken back") : T(hi, "वह प्रोडक्ट नहीं मिला।", "That product was not found.") };
+      return { ok: true, sync: "products", text: on ? T(hi, `“${p.name}” फिर चालू कर दिया।`, `"${p.name}" is switched on again.`) : T(hi, `“${p.name}” बंद कर दिया (मिटाया नहीं: ‘प्रोडक्ट’ की स्क्रीन से मिटा सकते हैं)।`, `"${p.name}" is switched off (not deleted: you can delete it on the Products screen).`) };
+    }
+    case "item_add": {
+      const i = isId(u.id) ? await itemById(ownerId, u.id) : null;
+      const r = i ? await api("/api/mobile/items", { json: { ...itemBody(i), active: false } }) : null;
+      if (!r?.ok) return { ok: false, text: r ? why(hi, r, "वापस नहीं हो पाया", "It could not be taken back") : T(hi, "वह सामान नहीं मिला।", "That item was not found.") };
+      return { ok: true, text: T(hi, `“${p.name}” बंद कर दिया (मिटाया नहीं, ताकि हिसाब न बिगड़े)।`, `"${p.name}" is switched off (not deleted, so the books stay right).`) };
+    }
+    case "stock": {
+      const i = isId(u.id) ? await itemById(ownerId, u.id) : null, was = Number(u.was), next = Number(u.next);
+      if (!i || !Number.isFinite(was) || !Number.isFinite(next)) return { ok: false, text: T(hi, "वह सामान नहीं मिला।", "That item was not found.") };
+      // A count that was SET goes back only if nobody touched it since; pieces that were added or taken are taken or added back.
+      if (p.mode === "set" && i.qty !== next) return changed("गिनती को", "The count");
+      const to = p.mode === "set" ? was : Math.max(0, i.qty - (next - was));
+      const r = await api("/api/mobile/items", { json: { action: "adjust", id: i.id, qty: to } });
+      return r.ok ? { ok: true, text: T(hi, `${p.name}: गिनती वापस ${to} कर दी।`, `${p.name}: the count is back to ${to}.`) } : { ok: false, text: why(hi, r, "गिनती वापस नहीं हुई", "The count was not put back") };
+    }
+    case "lead_stage": {
+      const r = await api<{ lead?: { status?: string } }>("/api/crm/lead", { method: "PATCH", json: { id: p.id, status: p.from } });
+      return r.ok ? { ok: true, text: T(hi, `${p.name} को पहले वाली स्टेज में वापस कर दिया।`, `${p.name} is back in the stage it was in.`) } : { ok: false, text: why(hi, r, "स्टेज वापस नहीं हुई", "The stage was not put back") };
+    }
+    case "bill": {
+      const id = isId(u.billId) ? u.billId : "";
+      const r = id ? await api(`/api/mobile/bills/${id}`, { method: "PATCH", json: { action: "cancel", reason: T(hi, "AI Manager से बना था, मालिक ने वापस लिया", "Made through the AI Manager, taken back by the owner") } }) : null;
+      if (!r?.ok) return { ok: false, text: r ? why(hi, r, "बिल रद्द नहीं हुआ", "The bill was not cancelled") : T(hi, "वह बिल नहीं मिला।", "That bill was not found."), link: screenLink("bills", hi) };
+      return { ok: true, text: p.type === "estimate" ? T(hi, "एस्टिमेट रद्द कर दिया।", "The estimate is cancelled.") : T(hi, "बिल रद्द कर दिया।", "The bill is cancelled.") };
+    }
+    default: return { ok: false, text: T(hi, "यह काम वापस नहीं होता।", "This cannot be taken back.") };
+  }
+}
+/** "Take it back": within a day, once, and only where nothing has moved since. */
+export async function tellUndo(ctx: Ctx, id: string): Promise<Shown | null> {
+  const { ownerId, hi } = ctx;
+  const row = await claim(ownerId, id, "done", "doing", `&can_undo=is.true&decided_at=gte.${enc(new Date(Date.now() - UNDO).toISOString())}`);
+  if (!row) { const now = await rowOf(ownerId, id); return now ? shown(now) : null; }
+  let out: Awaited<ReturnType<typeof unrun>>;
+  try { out = await unrun(ctx, row); } catch (e) { console.error("[gm-tell] undo", row.kind, e instanceof Error ? e.message : e); out = { ok: false, text: T(hi, "वापस नहीं हो पाया। स्क्रीन पर देख लें।", "It could not be taken back. Look at the screen.") }; }
+  // Taken back: the row says so and keeps nothing to undo. Not taken back: it stays done, with why, and is not offered again.
+  return finish(row, out.ok ? { status: "undone", undo: null, can_undo: false, result: { text: out.text, ...(out.sync ? { sync: out.sync } : {}) } }
+    : { status: "done", can_undo: false, undo: null, result: { ...row.result, text: [row.result?.text, out.text].filter(Boolean).join(" "), ...(out.link ? { link: out.link } : {}) } });
+}
+
+/** A changed poster the owner looked at: "keep this" makes it the day's poster, "keep the old one" leaves everything as it was. */
+export async function tellKeep(ctx: Ctx, id: string, keep: boolean): Promise<Shown | null> {
+  const { ownerId, hi, hands } = ctx;
+  const row = await claim(ownerId, id, "done", "doing", "&kind=eq.poster_words");
+  if (!row) { const now = await rowOf(ownerId, id); return now ? shown(now) : null; }
+  const p = row.plan;
+  if (p.do !== "poster_words" || row.result?.keep !== "wait" || !row.result.image) return finish(row, { status: "done" });
+  if (!keep) return finish(row, { status: "done", result: { ...row.result, keep: "dropped", text: T(hi, "ठीक है, आज का पोस्टर पहले वाला ही रहेगा।", "All right, today's poster stays as it was.") } });
+  // The same two saves the poster editor makes on "Keep this": the day's words, then the picture.
+  const day = await hands.api("/api/poster/calendar", { json: { action: "day", profile: p.profile, for_date: p.date, overrides: p.overrides } });
+  const kept = day.ok ? await hands.api("/api/poster/remake", { json: { action: "keep", profile: p.profile, date: p.date, url: row.result.image, design: "" } }) : day;
+  if (!kept.ok) return finish(row, { status: "done", result: { ...row.result, text: why(hi, kept, "पोस्टर save नहीं हुआ", "The poster could not be saved") } });
+  return finish(row, { status: "done", result: { ...row.result, keep: "kept", text: T(hi, "आज का पोस्टर बदल गया।", "Today's poster is changed."), link: screenLink("poster", hi) } });
+}

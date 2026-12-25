@@ -16,6 +16,7 @@ import { ManagerJobs } from "@/components/poster/manager-jobs";
 import { ManagerSetup, ManagerWatch } from "@/components/poster/manager-setup";
 import { ManagerLine, SameNumber } from "@/components/poster/manager-line";
 import { ManagerAsk } from "@/components/poster/manager-ask";
+import { ManagerTell, useTellReady } from "@/components/poster/manager-tell";
 import { ManagerGm } from "@/components/poster/manager-gm";
 import type { MgrSelf, MgrCheckin, MgrDept, MgrDue, MgrDuty, MgrLeave, MgrMetric, MgrMoney, MgrStock, MgrStockMove, MgrPerson, MgrRole, MgrSettings, MgrTask, MgrUnit } from "@/lib/ai-manager";
 import { BIZ_KITS } from "@/lib/ai-manager-kits";
@@ -76,6 +77,8 @@ export default function ManagerPage() {
   const [st, setSt] = useState<MgrSettings | null>(null);
   const [now, setNow] = useState(0);   // the time of the last load: "late" is worked out from it (render stays pure)
 
+  /** "Tell the manager, it does it" (24 Dec 2026): there once its database step (migration 0129) has run; until then the old Ask box stays. */
+  const tellReady = useTellReady();
   const load = useCallback(async () => {
     const r = await api<Data>("/api/manager", { fresh: true });
     if (r.ok) { setD(r.data); setSt(r.data.settings); setNow(Date.now()); }
@@ -174,6 +177,8 @@ export default function ManagerPage() {
       </nav>
 
       {tab === "today" && <>
+      {/* First on the screen: tell it what to do, or ask (24 Dec 2026). It answers questions too, so the Ask box below goes when this is there. */}
+      {tellReady && <ManagerTell onChange={() => void load()} />}
       {/* What waits for the owner: alerts, leave to allow, cities without a technician, a number that clashes */}
       {(needs > 0 || d.alerts.length > 0) && (
         <Card title={T("Needs you", "आपका ध्यान चाहिए")}>
@@ -195,7 +200,7 @@ export default function ManagerPage() {
       {/* What it thinks: its advice (yes / no), the goals, what sells and why, where leads come from (24 Dec 2026) */}
       <ManagerGm onChange={load} />
 
-      {d.round9 && <ManagerAsk />}
+      {tellReady === false && d.round9 && <ManagerAsk />}
 
       {late.length > 0 && (
         <Card title={T("Late work", "देर वाले काम")}>
