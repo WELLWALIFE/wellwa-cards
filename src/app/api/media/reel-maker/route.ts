@@ -123,7 +123,7 @@ JSON: {"title":"<max 6 words>","scenes":[{"text":"","text_en":"","caption_text":
     const scenes = (Array.isArray(b.scenes) ? b.scenes : []).slice(0, REEL_MAX_SCENES).map((x: Record<string, unknown>) => {
       const talks = !!pPhoto && x.source === "presenter" && talking < 2; if (talks) talking++;
       const clip = talks || okUrl(x.image) || x.source === "ai" ? null : okClip(x.clip);
-      return { text: S(x.text, 200), caption_text: S(x.caption_text, 40), search: S(x.search, 60), search_alt: S(x.search_alt, 60), text_en: S(x.text_en, 200), ai_prompt: S(x.ai_prompt, 300), source: talks ? "presenter" : okUrl(x.image) ? "image" : x.source === "ai" ? "ai" : clip || x.source === "stock" ? "stock" : "auto", image: !talks && okUrl(x.image) ? String(x.image) : "", ...(clip ? { clip } : {}) };
+      return { text: S(x.text, 200), caption_text: S(x.caption_text, 40), search: S(x.search, 60), search_alt: S(x.search_alt, 60), text_en: S(x.text_en, 200), ai_prompt: S(x.ai_prompt, 300), source: talks ? "presenter" : okUrl(x.image) ? "image" : x.source === "ai" ? "ai" : clip || x.source === "stock" ? "stock" : "auto", image: !talks && okUrl(x.image) ? String(x.image) : "", ...(clip ? { clip } : {}), ...(!talks && okUrl(x.image) && typeof x.focus === "number" && x.focus >= 0 && x.focus <= 1 ? { focus: x.focus } : {}) };
     }).filter((x: { text: string }) => x.text);
     const pCredits = scenes.some((x: { source: string }) => x.source === "presenter") ? PRESENTER_CREDITS : 0;
     if (!scenes.length) return NextResponse.json({ error: "Write the script first." }, { status: 400 });

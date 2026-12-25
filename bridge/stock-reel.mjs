@@ -5,14 +5,16 @@ import { captionOverlay } from "./realistic-engine.mjs";
 import { wordCues, renderCuePngs, burnCaptions, FPS, INTERMEDIATE, DELIVERY_V, DELIVERY_A, MASTER_AF, DUCK, MUSIC_VOL, MUSIC_SOLO } from "./caption-engine.mjs";
 import { pexelsList, findClip } from "./clip-pick.mjs";
 import { avatarClip } from "./presenter-engine.mjs";
+import { isEleven, spareVoice } from "./eleven.mjs";
+import { detail, calmer, fitOf, panPath, zoomMove } from "./photo-move.mjs";
 export { pexelsList, findClip }; // explainer-engine and stock-art import them from here
 
 const W = 1080, Hh = 1920, XF = 0.4;
 // One shared grade on every scene so clips from different shoots, different
 // cameras and AI stills read as one film instead of a folder of downloads.
 const GRADE = "eq=contrast=1.04:saturation=1.06,vignette=PI/5";
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const PHOTO_GRADE = "eq=contrast=1.02:saturation=1.05"; // a photo or picture the owner saw and approved: no dark corners over it
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 
 /** Cheap eye-check of an AI picture: one single photo (no stacked / repeated panels), no lettering, no obvious defects. */
@@ -129,27 +131,49 @@ export async function processStockReel(job, H) {
       if (!allStock && canAi) { picked.clear(); used.clear(); for (const i of open) scenes[i].source = "ai"; log(`auto → AI scenes for all ${open.length} (no fitting stock clip for every scene)`); }
       else { for (const i of open) scenes[i].source = "stock"; log(`auto → stock clips${allStock ? "" : " (AI not available: credits)"}`); }
     }
+    // The owner's photos (and the AI pictures they chose) are laid out first: one corner is then picked for the logo in the WHOLE reel,
+    // and each scene's words take the calmest of three heights, so neither covers the product's own name (owner, 25 Dec 2026).
+    const shots = new Map(); const capUp = new Map(); const corner = [0, 0]; const UPS = [0, 0.04, 0.07, 0.1];
     for (let i = 0; i < n; i++) {
-      const out = path.join(dir, `s-${i}.mp4`); const d = slots[i] + XF; const sc = scenes[i];
-      const ov = path.join(dir, `ov-${i}.png`); await captionOverlay(ov, { W, H: Hh, text: "", brand: inp.brandName || "", logo: logoBuf, card: inp.headings === true ? String(sc.caption_text || "").trim().split(/\s+/).slice(0, 6).join(" ") : "" /* no heading on the clips unless asked (owner, 27 Oct 2026) */ });
-      let img = sc.image ? await H.fetchPhoto(String(sc.image).split("?")[0]) : null;
+      const sc = scenes[i]; if (!sc.image || talk.has(i)) continue;
+      const img = await H.fetchPhoto(String(sc.image).split("?")[0]); if (!img) continue;
+      try {
+        const up = await sharp(img).rotate().toBuffer(), m = await sharp(up).metadata();
+        const fit = sc.full ? "full" : fitOf(m.width, m.height, sc.focus), still = path.join(dir, `still-${i}.jpg`); let pan = null;
+        if (fit === "full") await sharp(up).resize(W, Hh, { fit: "cover" }).jpeg({ quality: 92 }).toFile(still);
+        else if (fit === "pan") { const pw = Math.max(W, Math.round((m.width / m.height) * Hh)); await sharp(up).resize(pw, Hh, { fit: "fill" }).jpeg({ quality: 92 }).toFile(still); pan = panPath(pw, W, sc.focus); } else { // any other shape stays whole, on a soft copy of itself
+          const bg = await sharp(up).flatten({ background: "#ffffff" }).resize(W, Hh, { fit: "cover" }).blur(36).modulate({ brightness: 0.86 }).toBuffer();
+          const fg = await sharp(up).resize(W - 100, Hh - 760, { fit: "inside" }).toBuffer();
+          await sharp(bg).composite([{ input: fg, gravity: "centre" }]).jpeg({ quality: 92 }).toFile(still);
+        }
+        const seen = pan ? await sharp(still).extract({ left: pan.to, top: 0, width: W, height: Hh }).toBuffer() : still;
+        const gw = 135, gh = 240, px = await sharp(seen).resize(gw, gh, { fit: "fill" }).greyscale().raw().toBuffer();
+        corner[0] += detail(px, gw, gh, { x: 0.07, y: 0.11, w: 0.28, h: 0.09 }); corner[1] += detail(px, gw, gh, { x: 0.65, y: 0.11, w: 0.28, h: 0.09 });
+        capUp.set(i, UPS[calmer(UPS.map((u) => detail(px, gw, gh, { x: 0.2, y: 0.71 - u, w: 0.6, h: 0.07 })))]);
+        shots.set(i, { still, pan, fit });
+      } catch (e) { log(`photo ${i} could not be laid out: ${e instanceof Error ? e.message : e}`); }
+    }
+    const logoRight = calmer(corner) === 1;
+    for (let i = 0; i < n; i++) {
+      const out = path.join(dir, `s-${i}.mp4`); const d = slots[i] + XF; const sc = scenes[i]; const shot = shots.get(i);
+      const ov = path.join(dir, `ov-${i}.png`); await captionOverlay(ov, { W, H: Hh, text: "", brand: inp.brandName || "", logo: logoBuf, logoRight, card: inp.headings === true ? String(sc.caption_text || "").trim().split(/\s+/).slice(0, 6).join(" ") : "" /* no heading on the clips unless asked (owner, 27 Oct 2026) */ });
+      let img = sc.image && !shot ? await H.fetchPhoto(String(sc.image).split("?")[0]) : null;
       let aiMade = false;
-      if (!img && sc.source === "ai") { // AI scene: one generated photo of Indian people / places for this line, then a slow camera move (no AI video)
+      if ((shot || img) && sc.full) { aiMade = true; if (sc.charged) aiUsed++; } // an AI picture the owner already saw and kept: full frame, paid 1 credit
+      if (!shot && !img && sc.source === "ai") { // AI scene: one generated photo of Indian people / places for this line, then a slow camera move (no AI video)
         await markSpent();              // paid image generation starts here
         img = await aiStill(H, sc, inp); aiMade = !!img; if (aiMade) aiUsed++;
         if (!img) log(`scene ${i} AI picture failed → stock clip instead`);
       }
       if (talk.has(i)) { // presenter: the lip-synced clip starts with its own voice line (both begin at the scene's offset); held on its last frame to fill the slot
         await H.ffArr(["-y", "-loglevel", "error", "-i", talk.get(i), "-i", ov, "-filter_complex", `[0:v]scale=${W}:${Hh}:force_original_aspect_ratio=increase,crop=${W}:${Hh},fps=${FPS},tpad=stop_mode=clone:stop_duration=${(d + 1).toFixed(2)},eq=contrast=1.03:saturation=1.04[v];[v][1:v]overlay=0:0,format=yuv420p[o]`, "-map", "[o]", "-an", "-t", d.toFixed(2), ...INTERMEDIATE, out]);
-      } else if (img && (aiMade || sc.upright)) { // full-frame photo with a gentle push-in
+      } else if (shot) { // a photo the owner chose
+        const move = shot.pan ? `[0:v]crop=${W}:${Hh}:x='${shot.pan.from}+(${shot.pan.to}-${shot.pan.from})*(1-pow(1-min(t/${d.toFixed(2)},1),2))':y=0,fps=${FPS}` : `[0:v]scale=${W * 2}:${Hh * 2},${zoomMove(i, d * FPS, { W, H: Hh, FPS })}`;
+        await H.ffArr(["-y", "-loglevel", "error", "-loop", "1", ...(shot.pan ? ["-framerate", String(FPS)] : []), "-t", d.toFixed(2), "-i", shot.still, "-i", ov, "-filter_complex", `${move},${PHOTO_GRADE}[v];[v][1:v]overlay=0:0,format=yuv420p[o]`, "-map", "[o]", "-an", "-t", d.toFixed(2), ...INTERMEDIATE, out]);
+      } else if (img && aiMade) { // full-frame photo with a gentle push-in
         const still = path.join(dir, `still-${i}.jpg`); await sharp(img).rotate().resize(W, Hh, { fit: "cover" }).jpeg({ quality: 92 }).toFile(still);
-        await H.ffArr(["-y", "-loglevel", "error", "-loop", "1", "-t", d.toFixed(2), "-i", still, "-i", ov, "-filter_complex", `[0:v]scale=${W * 2}:${Hh * 2},zoompan=z='min(zoom+0.0012,1.15)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${Math.ceil(d * FPS)}:s=${W}x${Hh}:fps=${FPS},${sc.upright || sc.full ? PHOTO_GRADE : GRADE}[v];[v][1:v]overlay=0:0,format=yuv420p[o]`, "-map", "[o]", "-an", "-t", d.toFixed(2), ...INTERMEDIATE, out]);
+        await H.ffArr(["-y", "-loglevel", "error", "-loop", "1", "-t", d.toFixed(2), "-i", still, "-i", ov, "-filter_complex", `[0:v]scale=${W * 2}:${Hh * 2},zoompan=z='min(zoom+0.0012,1.15)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${Math.ceil(d * FPS)}:s=${W}x${Hh}:fps=${FPS},${GRADE}[v];[v][1:v]overlay=0:0,format=yuv420p[o]`, "-map", "[o]", "-an", "-t", d.toFixed(2), ...INTERMEDIATE, out]);
       } else if (img) { // own image: sharp foreground on a blurred copy, slow push-in
-      if (img && !sc.full) { // the owner's own upright photo (9:16, from a phone) fills the frame; any other shape stays whole on a soft copy of itself
-        const m = await sharp(img).metadata().catch(() => ({})); const [w, h] = (m.orientation ?? 1) >= 5 ? [m.height, m.width] : [m.width, m.height];
-        if (w && h && w / h <= 0.62 && w >= 480) sc.upright = true;
-      }
-      if (img && sc.full) { aiMade = true; if (sc.charged) aiUsed++; } // an AI picture the owner already saw and kept: full frame, paid 1 credit
         const bg = await sharp(img).rotate().resize(W, Hh, { fit: "cover" }).blur(36).modulate({ brightness: 0.8 }).toBuffer();
         const fg = await sharp(img).rotate().resize(W - 220, Hh - 760, { fit: "inside" }).toBuffer();
         const still = path.join(dir, `still-${i}.jpg`); await sharp(bg).composite([{ input: fg, gravity: "centre" }]).jpeg({ quality: 92 }).toFile(still);
@@ -170,7 +194,7 @@ export async function processStockReel(job, H) {
         await H.ffArr(["-y", "-loglevel", "error", ...(needLoop ? ["-stream_loop", "2"] : []), "-i", raw, "-i", ov, "-filter_complex", `[0:v]scale=${W}:${Hh}:force_original_aspect_ratio=increase,crop=${W}:${Hh}${ease},fps=${FPS},${GRADE}[v];[v][1:v]overlay=0:0,format=yuv420p[o]`, "-map", "[o]", "-an", "-t", d.toFixed(2), ...INTERMEDIATE, out]);
         fs.rmSync(raw, { force: true });
       }
-      clips.push(out); log(`scene ${i} ${talk.has(i) ? "presenter" : aiMade ? "AI picture" : img ? "own image" : "stock clip"} ready`);
+      clips.push(out); log(`scene ${i} ${talk.has(i) ? "presenter" : aiMade ? "AI picture" : shot || img ? "own image" : "stock clip"} ready`);
       await patch({ progress: { text: `Building the scenes (${i + 1}/${n})…` } });
     }
     // 3. CTA card + voice track + assembly
@@ -180,17 +204,19 @@ export async function processStockReel(job, H) {
     // `lines` drops an empty CTA (.filter(Boolean)), so slots[n] only exists when
     // there IS a spoken closing line — and `total` must still include the card, or
     // the `-t total` below cuts the phone number, website and logo off the end.
-    const ctaSec = (lines.length > n ? slots[n] : null) ?? 3.5; let voWav = null;
+    const ctaSec = (lines.length > n ? slots[n] : null) ?? 3; let voWav = null;
     if (voice) {
       const a = ["-y", "-loglevel", "error"]; lines.forEach((_, i) => a.push("-i", path.join(dir, `vo-${i}.wav`)));
       voWav = path.join(dir, "vo.wav");
       await H.ffArr([...a, "-filter_complex", `${lines.map((_, i) => `[${i}:a]apad=whole_dur=${slots[i].toFixed(3)}[a${i}]`).join(";")};${lines.map((_, i) => `[a${i}]`).join("")}concat=n=${lines.length}:v=0:a=1[out]`, "-map", "[out]", voWav]);
     }
     const music = inp.music ? H.musicFile(inp.music) : null;
-    const args = ["-y", "-loglevel", "error"]; clips.forEach((c) => args.push("-i", c)); args.push("-loop", "1", "-t", ctaSec.toFixed(2), "-i", cta); if (voWav) args.push("-i", voWav); if (music) args.push("-stream_loop", "-1", "-i", music);
+    const args = ["-y", "-loglevel", "error"]; clips.forEach((c) => args.push("-i", c)); args.push("-loop", "1", "-t", (ctaSec + XF).toFixed(2), "-i", cta); if (voWav) args.push("-i", voWav); if (music) args.push("-stream_loop", "-1", "-i", music);
     let fc = clips.map((_, i) => `[${i}:v]fps=${FPS},format=yuv420p,settb=AVTB[v${i}];`).join("") + `[${n}:v]scale=${W}:${Hh},fps=${FPS},format=yuv420p,settb=AVTB[v${n}];`;
+    // The next picture is already there when its line begins. A presenter's lips start with the scene, so those reels keep the old timing.
+    const lead = talk.size ? 0 : Math.min(0.35, XF);
     let last = "v0", off = 0; const total = slots.slice(0, n).reduce((x, y) => x + y, 0) + ctaSec;
-    for (let i = 1; i <= n; i++) { off += slots[i - 1]; fc += `[${last}][v${i}]xfade=transition=fade:duration=${XF}:offset=${off.toFixed(2)}[x${i}];`; last = `x${i}`; }
+    for (let i = 1; i <= n; i++) { off += slots[i - 1]; fc += `[${last}][v${i}]xfade=transition=fade:duration=${XF}:offset=${(off - lead).toFixed(2)}[x${i}];`; last = `x${i}`; }
     fc += `[${last}]fade=t=out:st=${(total - 0.6).toFixed(2)}:d=0.6[vout];`;
     // Audio is finished on this pass — the caption burn copies it through.
     const vi = n + 1, mi = n + 1 + (voWav ? 1 : 0);
@@ -209,6 +235,7 @@ export async function processStockReel(job, H) {
       // put the same words twice, one over the other (owner's review, 11 Dec 2026).
       let t = 0; const timed = lines.slice(0, n).map((text, i) => { const o = { text, start: t, sec: secs[i] }; t += slots[i]; return o; });
       const cues = await renderCuePngs(path.join(dir, "caps"), wordCues(timed), { W, H: Hh, accent: "#FFD54A" });
+      for (const c of cues) { const k = timed.findLastIndex((x) => c.start >= x.start - 0.01); c.y = (c.y ?? 0) - Math.round((capUp.get(k) || 0) * Hh); }
       const capped = path.join(dir, "reel-cap.mp4"); await burnCaptions(H.ffArr, out, capped, cues, { W, H: Hh }); out = capped;
     }
     const key = `ai-media/${job.owner_id}/reel-${job.id}.mp4`;

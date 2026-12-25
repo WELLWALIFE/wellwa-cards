@@ -27,7 +27,7 @@ import { REEL_MAX_SCENES, REEL_MAX_WORDS, countWords, lengthFor, scriptProblem, 
 
 /** A stock clip the owner saw in the scene preview; the engine uses exactly this one. */
 type Clip = { id: number; url: string; thumb: string; credit: string; dur: number };
-type Scene = { text: string; caption_text: string; search: string; image: string; search_alt?: string; text_en?: string; ai_prompt?: string; source?: "auto" | "stock" | "ai" | "image" | "presenter"; clip?: Clip; missed?: boolean };
+type Scene = { text: string; caption_text: string; search: string; image: string; search_alt?: string; text_en?: string; ai_prompt?: string; source?: "auto" | "stock" | "ai" | "image" | "presenter"; clip?: Clip; missed?: boolean; focus?: number }; // focus = which part of a wide photo fills the screen (0 left … 1 right); none = the whole photo
 /** A person who talks to camera in the reel (owner, 12 Dec 2026): one of our Indian faces, or the owner's own photo. */
 type Presenter = { photo: string; thumb: string; name: string };
 type Actor = { key: string; name: string; gender: string; voice: string; url: string; thumb: string };
@@ -229,7 +229,7 @@ export default function Reel() {
       // Back to step 1 and forward again: a line that did not change keeps the picture it had (nothing is drawn twice).
       // The owner's own changed line keeps the picture of its place too, as long as the number of scenes is the same.
       const had = new Map((plan?.scenes ?? []).filter((x) => x.image || x.clip).map((x) => [x.text, x]));
-      p0.scenes = p0.scenes.map((s, i) => { const at = plan?.scenes.length === p0.scenes.length ? plan.scenes[i] : undefined, o = had.get(s.text) ?? (own && at && (at.image || at.clip) ? at : undefined); return o && !added[i] ? { ...s, image: o.image, clip: o.clip, source: o.source } : s; });
+      p0.scenes = p0.scenes.map((s, i) => { const at = plan?.scenes.length === p0.scenes.length ? plan.scenes[i] : undefined, o = had.get(s.text) ?? (own && at && (at.image || at.clip) ? at : undefined); return o && !added[i] ? { ...s, image: o.image, clip: o.clip, source: o.source, focus: o.focus } : s; });
       p0.placed = uploads.join("|");
       if (own) { setLength(Number(r.data.length) || 15); if (plan?.cta) p0.cta = plan.cta; }
       if (presenter && p0.scenes[0]) p0.scenes[0] = { ...p0.scenes[0], source: "presenter", image: "", clip: undefined };
@@ -280,7 +280,7 @@ export default function Reel() {
   }
   function again() { setStage("choose"); setPlan(null); setTrackId(""); setNote(""); setOwnText(""); setGallery([]); setUploads([]); setSceneErr({}); setErr(""); setEditing(false); setMore(false); try { localStorage.removeItem("reel.draft"); } catch { /* private window */ } toTop(); }
   function relength(n: number) { if (n === length || busy) return; setLength(n); writeWords(n); }
-  const setScene = (i: number, p: Partial<Scene>) => setPlan((cur) => (cur ? { ...cur, scenes: cur.scenes.map((s, k) => (k === i ? { ...s, ...p } : s)) } : cur));
+  const setScene = (i: number, p: Partial<Scene>) => setPlan((cur) => (cur ? { ...cur, scenes: cur.scenes.map((s, k) => (k === i ? { ...s, ...(p.image !== undefined && p.image !== s.image ? { focus: undefined } : {}), ...p } : s)) } : cur));
   /** The clip the engine would use for one line — free, nothing is paid yet. */
   async function findFor(sc: Scene, exclude: number[]): Promise<Clip | null> {
     const r = await post({ action: "preview", scene: { search: sc.search, search_alt: sc.search_alt, text: sc.text, text_en: sc.text_en, caption_text: sc.caption_text }, exclude });
@@ -575,7 +575,7 @@ export default function Reel() {
               <p className="-mt-2 text-[11px] text-muted">{hi ? "शब्द पर tap करके बदलें। Picture पसंद न आए तो “बदलें”। आवाज़ इन्हीं शब्दों से बनेगी; अभी कोई credit नहीं कटा।" : "Tap the words to change them. “Change” gives a scene another picture. The voice will say exactly this; nothing is charged yet."}</p>
               <div className={`space-y-2 ${busy === "plan" ? "opacity-40" : ""}`}>
                 {plan.scenes.map((s, i) => <ReelScene key={i} n={i + 1} s={s} hi={hi} gallery={gallery} productPhotos={productPhotos} busy={drawing[i] ?? (finding[i] ? "clip" : "")} err={sceneErr[i]} playing={playScene === i} canRemove={plan.scenes.length > 1 && !drawingAny}
-                  onText={(t) => setScene(i, { text: t })} onPlay={(on) => setPlayScene(on ? i : -1)} onUpload={(f) => uploadFor(i, f)} onPick={(u) => setScene(i, { image: u, source: "image", missed: false })} onDraw={(w, p) => { draw(i, w, p); }} onClip={() => { setScene(i, { image: "", source: "auto" }); another(i); }} onRemove={() => removeScene(i)} />)}
+                  onText={(t) => setScene(i, { text: t })} onPlay={(on) => setPlayScene(on ? i : -1)} onUpload={(f) => uploadFor(i, f)} onPick={(u) => setScene(i, { image: u, source: "image", missed: false })} onDraw={(w, p) => { draw(i, w, p); }} onClip={() => { setScene(i, { image: "", source: "auto" }); another(i); }} onRemove={() => removeScene(i)} onFocus={(x) => setScene(i, { focus: x })} />)}
                 {plan.scenes.length < REEL_MAX_SCENES && <button type="button" onClick={addScene} disabled={drawingAny} className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-border text-sm font-semibold text-brand-ink disabled:opacity-50"><Plus className="h-4 w-4" /> {hi ? "Scene जोड़ें" : "Add a scene"}</button>}
                 <div className="rounded-xl border border-dashed border-border p-2.5 focus-within:border-brand"><span className="text-[11px] font-bold text-muted">{hi ? "आख़िरी line — logo और phone के साथ (खाली छोड़ सकते हैं)" : "Closing line — with your logo and phone (can be empty)"}</span><input value={plan.cta} onChange={(e) => setPlan({ ...plan, cta: e.target.value })} className="w-full bg-transparent text-[15px] outline-none" /></div>
               </div>

@@ -1551,7 +1551,7 @@ The owner's own app does not show "paused" yet.
   wordmark no longer touches the tile's edges.
 - public/deck/*.png|jpg: mockup images for the Shubhora sales deck in Canva (sample business 'Gupta Sweets'; photos from public/art/tpl/sweets, Pexels). Canva imports them from shubhora.com/deck/… (3 Nov 2026).
 
-## 25 Dec 2026: Reel from the owner's own words and photos, ElevenLabs voices: BUILT, NOT DEPLOYED (owner: "sabse pehla photo se reel … 11 Labs ki voice … text editable … image ko ek ko replace kar paye")
+## 25 Dec 2026: Reel from the owner's own words and photos, ElevenLabs voices: DEPLOYED (deploy 50, b684b659) (owner: "sabse pehla photo se reel … 11 Labs ki voice … text editable … image ko ek ko replace kar paye")
 - /poster/reel step 1: "I will write" (words are never changed, cut into scenes) or "AI writes"; several photos at once; a scene without a photo gets an AI picture (1 credit) or a free clip.
   Step 2: a card for each scene — words editable, picture replaced one by one (own photo, clip, gallery, AI with a wish), scene added / removed. Going back to step 1 and forward keeps words and pictures.
 - Price: 1 credit a second as before (10 / 15 / 20 / 30, now from the number of words) + 1 for each AI picture that is in the reel. A picture tried and not used is free (24 tries per 30 minutes).
@@ -1561,3 +1561,15 @@ The owner's own app does not show "paused" yet.
 - `input.own_words` on the job: "Edit" opens such a reel as own words. The hidden presenter (PRESENTER_ON = false) has no "talk here" button on the new scene card; add it when the talking person comes back.
 - Tested on a local copy with a pretend database: the real worker, real ElevenLabs voice, real music; edit, AI picture, a failed AI picture, blank and long lines, refund, ElevenLabs down halfway.
   NOT tested: real Gemini words and pictures in this new flow (they were pretend answers), real stock clips, a real phone.
+- Live after deploy 50: pages 200, the server's worker says elevenlabs:yes, both WhatsApp numbers connected. No real reel was made on the live app yet.
+- **WRONG in b684b659 / deploy 50, corrected in the next commit (not deployed yet):** when my lines were separated from another session's uncommitted ones, `git apply --unidiff-zero` put the ElevenLabs branch of
+  ttsLine inside another `if`, and an import in stock-reel.mjs was left out. Live effect: a reel with an "el-" voice is read by the Gemini voice "warm"; the rest of the reel is right. The local trial ran the working
+  files, not the committed ones, so it did not show. To commit part of a file: put the other lines back in a copy, then check THAT copy (eslint no-undef + diff both ways), never patch without context.
+
+## 25 Dec 2026: Better photo reels: BUILT, NOT DEPLOYED (owner, on the first sample: "perfect hai ya kuchh kamiyan hain?" → "haan, theek karo")
+- bridge/photo-move.mjs (pure, 4 tests): every scene moves a different way (in / out, middle / upper part) until its last frame; the logo's corner is chosen once for the whole reel and each scene's words take the
+  calmest of four heights, so they keep off the product's screen and printed name. Only photos the owner put in; stock clips, "AI at the end" pictures and presenter scenes look as before.
+- A photo that is not upright is shown whole on the scene card and in the reel, larger than before. "Fill the screen with this photo" + a slider (scene.focus 0..1) shows the chosen part instead. An automatic
+  choice was tried and dropped: it showed the plants and not the machine.
+- The next picture is in place when its line begins (0.35 s earlier; not in presenter reels). End card 3 s when no closing line is spoken (was 3.5).
+- Tested on the local copy with the real worker and voice. The local .env.local has no Gemini key, so AI pictures were not made through the app; the sample's three pictures came from Canva's AI (owner's account).

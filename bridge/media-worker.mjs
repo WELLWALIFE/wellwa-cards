@@ -333,6 +333,12 @@ async function elevenOnce(text, voiceId, lang) {
 }
 
 async function ttsLine(text, outWav, voice = "warm", lang = "", glossary = null, model = undefined) {
+  // The reel's ElevenLabs voices (owner, 25 Dec 2026). A failure is thrown: the reel then reads EVERY line with the spare Gemini voice.
+  if (isEleven(voice)) {
+    const pcm = await elevenPcm(await nativeScript(text, lang, GEMINI, glossary), voice, lang);
+    writeFileSync(outWav, Buffer.concat([wavHeader(pcm.length), pcm]));
+    return pcm.length / (24000 * 2);
+  }
   if (ELEVEN_KEY && ELEVEN_VOICES[voice]) {
     try {
       const said = await nativeScript(text, lang, GEMINI, glossary); // the same Devanagari + glossary step, so names are said right
@@ -340,12 +346,6 @@ async function ttsLine(text, outWav, voice = "warm", lang = "", glossary = null,
       if (pcm.length > 24000) { writeFileSync(outWav, Buffer.concat([wavHeader(pcm.length), pcm])); return pcm.length / (24000 * 2); }
       throw new Error("ElevenLabs returned no audio");
     } catch (e) { console.log(`[tts] ElevenLabs failed (${e instanceof Error ? e.message : e}) → Gemini`); }
-  // The reel's ElevenLabs voices (owner, 25 Dec 2026). A failure is thrown: the reel then reads EVERY line with the spare Gemini voice.
-  if (isEleven(voice)) {
-    const pcm = await elevenPcm(await nativeScript(text, lang, GEMINI, glossary), voice, lang);
-    writeFileSync(outWav, Buffer.concat([wavHeader(pcm.length), pcm]));
-    return pcm.length / (24000 * 2);
-  }
   }
   const name = VOICES[voice] || VOICES.warm;
   // Indian-language lines go to TTS in their own script (see tts-script.mjs):

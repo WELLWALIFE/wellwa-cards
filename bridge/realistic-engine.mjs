@@ -165,7 +165,7 @@ export async function klingClip({ falKey, imageBuf, prompt, duration = "5", log 
  * Both sit inside the platform safe area: the chip clears the WhatsApp Status
  * progress bar and sender name, the caption clears the Reels username strip.
  */
-export async function captionOverlay(file, { W, H, text, brand, card = "", bottom, logo = null }) {
+export async function captionOverlay(file, { W, H, text, brand, card = "", bottom, logo = null, logoRight = false }) {
   // A logo, when the owner has one, replaces the name chip: a small mark on a white plate in the same top corner,
   // like a TV channel's (owner, 27 Oct 2026: "name aur brand ki jagah logo"). The name chip stays the fallback.
   let mark = null;
@@ -178,7 +178,7 @@ export async function captionOverlay(file, { W, H, text, brand, card = "", botto
       // white / pale letters (a logo made for dark backgrounds) vanished on the white plate (11 Dec 2026): a dark plate for them
       const plateFill = (await logoIsLight(lg)) ? `fill="#111" fill-opacity="0.82"` : `fill="#fff" fill-opacity="0.92"`;
       const plate = await sharp(Buffer.from(`<svg width="${pw}" height="${ph}" xmlns="http://www.w3.org/2000/svg"><rect width="${pw}" height="${ph}" rx="${Math.round(ph * 0.22)}" ${plateFill}/></svg>`)).composite([{ input: lg, left: pad, top: pad }]).png().toBuffer();
-      mark = { input: plate, left: SAFE.side(W), top: SAFE.top(H), h: ph };
+      mark = { input: plate, left: logoRight ? W - SAFE.side(W) - pw : SAFE.side(W), top: SAFE.top(H), h: ph };
       brand = "";
     } catch { mark = null; }
   }
