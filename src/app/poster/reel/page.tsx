@@ -23,6 +23,7 @@ import { BrandPick, type BrandChoice } from "@/components/poster/brand-pick";
 import { reelCredits, PRESENTER_CREDITS } from "@/lib/media/ad-pricing";
 import { ReelScene } from "@/components/poster/reel-scene";
 import { EL_VOICES } from "@/lib/reel-voices";
+import { ReelEndCard, useEndCard } from "@/components/poster/reel-end-card";
 import { REEL_MAX_SCENES, REEL_MAX_WORDS, countWords, lengthFor, scriptProblem, splitScript } from "@/lib/reel-script";
 
 /** A stock clip the owner saw in the scene preview; the engine uses exactly this one. */
@@ -31,7 +32,7 @@ type Scene = { text: string; caption_text: string; search: string; image: string
 /** A person who talks to camera in the reel (owner, 12 Dec 2026): one of our Indian faces, or the owner's own photo. */
 type Presenter = { photo: string; thumb: string; name: string };
 type Actor = { key: string; name: string; gender: string; voice: string; url: string; thumb: string };
-type Plan = { title: string; scenes: Scene[]; cta: string; caption: string; placed?: string }; // placed = the photos of step 1 already put in
+type Plan = { title: string; scenes: Scene[]; cta: string; caption: string; placed?: string; original?: string; polished?: boolean }; // placed = the photos of step 1 already put in; original = what the owner wrote, polished = the AI cleaned it up
 type Job = { id: string; status: string; stage?: string | null; output_url: string | null; error: string | null; created_at: string; cost?: number; progress?: { text?: string } | null; input?: { tier?: string; product?: string; caption?: string; duration_sec?: number; topic?: string; scenes?: Scene[]; cta?: string; lang?: string; length?: number; voiceStyle?: string; music?: string; captions?: string; own_words?: boolean; presenter?: { photo?: string; name?: string } } };
 type MyProduct = { id: string; name: string; brand?: string | null; category?: string; photo_url?: string | null; photos?: { url: string; role?: string }[] };
 type ReelDraft = { at: number; stage: "choose" | "review" | "track"; kind: ReelKind; productId: string; note: string; lang: string; length: number; voiceStyle: string; music: string; subs: boolean; gallery: string[]; plan: Plan | null; editing: boolean; trackId: string; presenter?: Presenter | null; mode?: "own" | "ai"; ownText?: string; fill?: "ai" | "clip"; uploads?: string[] };
@@ -75,9 +76,10 @@ export default function Reel() {
   const [stage, setStage] = useState<"choose" | "review" | "track">("choose");
   // step 1
   const [kind, setKind] = useState<ReelKind>("tip");
-  const [business, setBusiness] = useState(""); const [category, setCategory] = useState(""); const [phone, setPhone] = useState(""); const [brandName, setBrandName] = useState("");
+  const [business, setBusiness] = useState(""); const [category, setCategory] = useState(""); const [profilePhone, setProfilePhone] = useState(""); const [profileId, setProfileId] = useState(""); const [brandName, setBrandName] = useState("");
   // Who the reel says it is from (owner, 27 Oct 2026: "company Licure Technology, but I promote the brand AlkaFresh").
   const [firm, setFirm] = useState(""); const [logoUrl, setLogoUrl] = useState(""); const [useLogo, setUseLogo] = useState(true);
+  const end = useEndCard(profileId, profilePhone); const phone = end.shownPhone;
   const [productId, setProductId] = useState(""); const [products, setProducts] = useState<MyProduct[]>([]);
   const [note, setNote] = useState("");
   // Who writes the words (owner, 25 Dec 2026: "hame kya bulwana hai wo hum likh ke de"), and what fills a scene with no photo.
@@ -131,7 +133,7 @@ export default function Reel() {
     // The business chosen in the app (the same one the month plan shows), else the default one.
     const list = pp?.data.profiles ?? [];
     const p = list.find((x) => x.id === currentProfileId()) ?? list.find((x) => x.is_default) ?? list[0];
-    if (p) { setBusiness(p.name); setFirm(p.name); setPhone(p.phone || ""); setCategory(p.category || ""); setLogoUrl(p.logo_url || ""); }
+    if (p) { setBusiness(p.name); setFirm(p.name); setProfilePhone(p.phone || ""); setProfileId(p.id); setCategory(p.category || ""); setLogoUrl(p.logo_url || ""); }
     // The logo and the name are chosen in <BrandPick> (shared with the videos, remembered on this phone).
     // Change & make again: a made reel's words, straight at step 2.
     const editId = q.get("edit");
@@ -191,7 +193,7 @@ export default function Reel() {
   }
   const product = products.find((p) => p.id === productId);
   const making = jobs.some(busyJob);
-  const form = (len = length) => ({ type: kind, logoUrl: useLogo ? logoUrl : "", business: product?.name || brandName || business, category: product?.category || category, topic: kind === "offer" ? "" : note, offer: kind === "offer" ? note : "", phone, brandName, lang, length: len, voiceStyle, music, captions: subs ? "words" : "off", product_id: productId });
+  const form = (len = length) => ({ type: kind, logoUrl: useLogo ? logoUrl : "", business: product?.name || brandName || business, category: product?.category || category, topic: kind === "offer" ? "" : note, offer: kind === "offer" ? note : "", phone, website: end.shownWeb, site: end.site, brandName, lang, length: len, voiceStyle, music, captions: subs ? "words" : "off", product_id: productId });
 
   const own = mode === "own";
   /** The chosen product's own photos (not the "in use" ones): the AI draws the real product from these. */
@@ -204,19 +206,22 @@ export default function Reel() {
   /** Step 2 → 1: the box shows the words as they are now, so a word changed on a scene (or a made reel's words) is never lost. */
   function backToChoose() { if (plan && (own || editing)) { setOwnText(wordsOf(plan)); setMode("own"); } setStage("choose"); }
 
-  /** Step 1 → 2: the owner's words are cut into scenes, or the AI writes them; nothing is made yet. */
-  async function writeWords(len = length) {
+  /** Step 1 → 2: the AI makes the owner's words smooth to hear, or writes them itself; nothing is made yet.
+   *  `asWritten` = the owner's own text, to be used exactly as written ("Keep my words"). */
+  async function writeWords(len = length, asWritten?: string) {
     if ((product?.name || business).trim().length < 2) { setErr(hi ? "पहले अपने business का नाम लिखें।" : "Write your business name first."); return; }
     if (own) {
-      const bad = scriptProblem(splitScript(ownText));
+      // Too many words are no problem on the way in: the AI brings them down to 30 seconds. Kept as written, they must fit.
+      const p = scriptProblem(splitScript(asWritten ?? ownText)), bad = p === "empty" || asWritten !== undefined ? p : "";
       if (bad) { setErr(bad === "empty" ? (hi ? "पहले लिखें कि reel में क्या बोलना है।" : "First write what the reel should say.") : (hi ? `शब्द ज़्यादा हैं — ${REEL_MAX_WORDS} शब्द (30 सेकंड) तक रखें।` : `Too many words — keep it to ${REEL_MAX_WORDS} (30 seconds).`)); return; }
     }
     // Nothing changed on step 1: the same scenes, with the pictures and closing line chosen there.
-    if (own && plan && ownText.trim() === wordsOf(plan) && uploads.join("|") === (plan.placed ?? "")) { setErr(""); previewAll(plan, fill); setStage("review"); toTop(); return; }
+    if (own && asWritten === undefined && plan && stage === "choose" && ownText.trim() === wordsOf(plan) && uploads.join("|") === (plan.placed ?? "")) { setErr(""); previewAll(plan, fill); setStage("review"); toTop(); return; }
     setErr(""); setNeedCredits(null); setBusy("plan");
     try {
-      const r = await post({ action: "plan", ...form(len), ...(own ? { own_text: ownText } : {}) });
+      const r = await post({ action: "plan", ...form(len), ...(own ? { own_text: asWritten ?? ownText, exact: asWritten !== undefined } : {}) });
       if (r.status === 402) { const need = Math.max(1, Number(r.data.cost) || reelCredits(len)); setErr(hi ? `Credits कम हैं — इस reel के ${need} credits लगेंगे।` : `Not enough credits — this reel needs ${need}.`); setNeedCredits(need); return; }
+      if (r.data.code === "long" || r.data.code === "line") { setErr(hi ? `शब्द ज़्यादा हैं — ${REEL_MAX_WORDS} शब्द (30 सेकंड) तक रखें।` : `Too many words — keep it to ${REEL_MAX_WORDS} (30 seconds).`); return; }
       if (!r.ok) { setErr(r.status === 0 ? (hi ? "Internet नहीं है — फिर try करें।" : "No internet — please try again.") : (hi ? "शब्द नहीं लिखे जा सके। फिर try करें।" : "Could not write the words. Please try again.")); return; }
       // Photos added on the first step go in from the first scene on, in their order. Without any, the product's own photos
       // go in after the opening one by themselves (owner's review, 11 Dec 2026: a stock clip showed another company's scooter
@@ -231,7 +236,7 @@ export default function Reel() {
       const had = new Map((plan?.scenes ?? []).filter((x) => x.image || x.clip).map((x) => [x.text, x]));
       p0.scenes = p0.scenes.map((s, i) => { const at = plan?.scenes.length === p0.scenes.length ? plan.scenes[i] : undefined, o = had.get(s.text) ?? (own && at && (at.image || at.clip) ? at : undefined); return o && !added[i] ? { ...s, image: o.image, clip: o.clip, source: o.source, focus: o.focus } : s; });
       p0.placed = uploads.join("|");
-      if (own) { setLength(Number(r.data.length) || 15); if (plan?.cta) p0.cta = plan.cta; }
+      if (own) { setLength(Number(r.data.length) || 15); if (plan?.cta) p0.cta = plan.cta; p0.original = asWritten ?? ownText; p0.polished = r.data.polished === true; }
       if (presenter && p0.scenes[0]) p0.scenes[0] = { ...p0.scenes[0], source: "presenter", image: "", clip: undefined };
       setPlan(p0); setEditing(false); setSceneErr({}); previewAll(p0, fill);
       if (stage !== "review") {
@@ -488,11 +493,11 @@ export default function Reel() {
         {stage === "choose" && (
           <div className="space-y-5 rounded-2xl border border-border bg-surface p-4">
             <p className="text-sm text-muted">{hi ? "चुनिए, बाक़ी हम करेंगे — शब्द, video, आवाज़, music। बनाने से पहले शब्द आप देख लेंगे।" : "You choose, we do the rest — words, video, voice, music. You see the words before it is made."}</p>
-            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={hi ? "शब्द कौन लिखे" : "Who writes the words"}>{([["own", "✍️", hi ? "मैं लिखूँगा" : "I will write", hi ? "जो लिखेंगे वही बोला जाएगा" : "Said exactly as written"], ["ai", "✨", hi ? "AI लिख दे" : "AI writes", hi ? "आप बाद में बदल सकते हैं" : "You can change it after"]] as const).map(([m, e, t, d]) => <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => { setMode(m); setErr(""); }} className={`rounded-xl border-2 p-3 text-left ${mode === m ? "border-brand bg-brand-soft" : "border-border"}`}><span className="text-xl">{e}</span><span className="mt-1 block text-sm font-semibold">{t}</span><span className="block text-[11px] text-muted">{d}</span></button>)}</div>
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={hi ? "शब्द कौन लिखे" : "Who writes the words"}>{([["own", "✍️", hi ? "मैं लिखूँगा" : "I will write", hi ? "AI उसे सुधार देगा" : "AI makes it sound good"], ["ai", "✨", hi ? "AI लिख दे" : "AI writes", hi ? "आप बाद में बदल सकते हैं" : "You can change it after"]] as const).map(([m, e, t, d]) => <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => { setMode(m); setErr(""); }} className={`rounded-xl border-2 p-3 text-left ${mode === m ? "border-brand bg-brand-soft" : "border-border"}`}><span className="text-xl">{e}</span><span className="mt-1 block text-sm font-semibold">{t}</span><span className="block text-[11px] text-muted">{d}</span></button>)}</div>
             {own && <div>
               <p className={label}>{num(1)} {hi ? "Reel में क्या बोलना है?" : "What should the reel say?"}</p>
               <textarea rows={6} value={ownText} onChange={(e) => { setOwnText(e.target.value); setErr(""); }} maxLength={1500} placeholder={hi ? "यहाँ लिखें या copy करके डालें। जैसे: क्या आपके घर का पानी सच में साफ़ है? …" : "Write or paste it here."} className={`${inp} resize-y leading-relaxed`} />
-              <p className={`mt-1 text-xs ${ownBad ? "font-semibold text-danger" : "text-muted"}`}>{ownBad ? (hi ? `${countWords(ownText)} शब्द — ${REEL_MAX_WORDS} तक रखें (30 सेकंड)` : `${countWords(ownText)} words — keep it to ${REEL_MAX_WORDS} (30 seconds)`) : ownParts.length ? (hi ? `${countWords(ownText)} शब्द · लगभग ${lengthFor(ownParts)} सेकंड · ${ownParts.length} pictures` : `${countWords(ownText)} words · about ${lengthFor(ownParts)} seconds · ${ownParts.length} pictures`) : (hi ? "15–20 सेकंड के लिए 25–40 शब्द सही हैं।" : "25–40 words make 15–20 seconds.")}</p>
+              <p className={`mt-1 text-xs text-muted`}>{ownBad ? (hi ? `${countWords(ownText)} शब्द — AI इसे 30 सेकंड में समेट देगा` : `${countWords(ownText)} words — AI will bring it down to 30 seconds`) : ownParts.length ? (hi ? `${countWords(ownText)} शब्द · लगभग ${lengthFor(ownParts)} सेकंड · ${ownParts.length} pictures` : `${countWords(ownText)} words · about ${lengthFor(ownParts)} seconds · ${ownParts.length} pictures`) : (hi ? "15–20 सेकंड के लिए 25–40 शब्द सही हैं।" : "25–40 words make 15–20 seconds.")}</p>
             </div>}
             {!own && planDays.length > 0 && (
               <div className="space-y-1.5" id="reel-from-plan">
@@ -573,11 +578,13 @@ export default function Reel() {
             <div className="space-y-3 rounded-2xl border border-border bg-surface p-4">
               <div className="flex items-center justify-between gap-2"><p className="text-sm font-bold">{hi ? "Reel में यह बोला जाएगा" : "The reel will say"}</p>{!own && <button type="button" onClick={() => writeWords()} disabled={busy !== "" || drawingAny} className="inline-flex items-center gap-1 text-xs font-semibold text-brand-ink disabled:opacity-50"><RotateCw className={`h-3.5 w-3.5 ${busy === "plan" ? "animate-spin" : ""}`} /> {hi ? "नए शब्द" : "New words"}</button>}</div>
               <p className="-mt-2 text-[11px] text-muted">{hi ? "शब्द पर tap करके बदलें। Picture पसंद न आए तो “बदलें”। आवाज़ इन्हीं शब्दों से बनेगी; अभी कोई credit नहीं कटा।" : "Tap the words to change them. “Change” gives a scene another picture. The voice will say exactly this; nothing is charged yet."}</p>
-              <div className={`space-y-2 ${busy === "plan" ? "opacity-40" : ""}`}>
+              {own && plan.original !== undefined && <div className="flex items-center gap-2 rounded-xl bg-brand-soft px-3 py-2 text-xs text-brand-ink"><span className="min-w-0 flex-1 font-semibold">{plan.polished ? (hi ? "✨ AI ने आपके शब्द सुधार दिए" : "✨ AI polished your words") : (hi ? "ये आपके ही शब्द हैं" : "These are your own words")}</span>
+                <button type="button" disabled={busy !== "" || drawingAny} onClick={() => { const t = plan.original!; if (plan.polished) writeWords(length, t); else { setOwnText(t); writeWords(); } }} className="min-h-9 shrink-0 rounded-full border border-brand bg-surface px-3 font-bold disabled:opacity-50">{busy === "plan" ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : plan.polished ? (hi ? "मेरे ही शब्द रखो" : "Keep my words") : (hi ? "AI से सुधारो" : "Polish with AI")}</button></div>}
+              <div className={`space-y-2 ${busy === "plan" ? "pointer-events-none opacity-40" : ""}`}>
                 {plan.scenes.map((s, i) => <ReelScene key={i} n={i + 1} s={s} hi={hi} gallery={gallery} productPhotos={productPhotos} busy={drawing[i] ?? (finding[i] ? "clip" : "")} err={sceneErr[i]} playing={playScene === i} canRemove={plan.scenes.length > 1 && !drawingAny}
                   onText={(t) => setScene(i, { text: t })} onPlay={(on) => setPlayScene(on ? i : -1)} onUpload={(f) => uploadFor(i, f)} onPick={(u) => setScene(i, { image: u, source: "image", missed: false })} onDraw={(w, p) => { draw(i, w, p); }} onClip={() => { setScene(i, { image: "", source: "auto" }); another(i); }} onRemove={() => removeScene(i)} onFocus={(x) => setScene(i, { focus: x })} />)}
                 {plan.scenes.length < REEL_MAX_SCENES && <button type="button" onClick={addScene} disabled={drawingAny} className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-border text-sm font-semibold text-brand-ink disabled:opacity-50"><Plus className="h-4 w-4" /> {hi ? "Scene जोड़ें" : "Add a scene"}</button>}
-                <div className="rounded-xl border border-dashed border-border p-2.5 focus-within:border-brand"><span className="text-[11px] font-bold text-muted">{hi ? "आख़िरी line — logo और phone के साथ (खाली छोड़ सकते हैं)" : "Closing line — with your logo and phone (can be empty)"}</span><input value={plan.cta} onChange={(e) => setPlan({ ...plan, cta: e.target.value })} className="w-full bg-transparent text-[15px] outline-none" /></div>
+                <div className="rounded-xl border border-dashed border-border p-2.5 focus-within:border-brand"><span className="text-[11px] font-bold text-muted">{hi ? "आख़िरी page — logo के साथ बोली जाने वाली line (खाली छोड़ सकते हैं)" : "Last page — a line said with your logo (can be empty)"}</span><input value={plan.cta} onChange={(e) => setPlan({ ...plan, cta: e.target.value })} className="w-full border-b border-border bg-transparent pb-1.5 text-[15px] outline-none" /><ReelEndCard hi={hi} end={end} /></div>
               </div>
             </div>
 

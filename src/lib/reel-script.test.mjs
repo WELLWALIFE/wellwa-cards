@@ -37,3 +37,16 @@ test("only this owner's own AI pictures count as made", () => {
   const u = "https://x.supabase.co/storage/v1/object/public/media/poster/U1/reel-pic-1.jpg";
   assert.ok(S.isReelPicture(u, "U1")); assert.ok(!S.isReelPicture(u, "U2")); assert.ok(!S.isReelPicture(null, "U1"));
 });
+test("the AI's cleaned-up words: no number lost or invented, never a longer reel", () => {
+  const raw = "hamara machine 5 plate ka hai aur 5,000 ghar me laga hai to aap bhi lagwa lo", ok = ["हमारी 5 plate वाली machine", "5000 घरों में लग चुकी है।", "अब आपकी बारी है।"];
+  assert.equal(S.polishProblem(raw, ok), "");
+  assert.equal(S.polishProblem("५ साल की warranty मिलेगी आपको", ["पूरे 5 साल की warranty।"]), "");
+  assert.equal(S.polishProblem(raw, ["हमारी 5 plate वाली machine", "घरों में लग चुकी है, अब आपकी बारी है।"]), "number");
+  assert.equal(S.polishProblem(raw, [...ok, "10 साल चले।"]), "number");
+  assert.equal(S.polishProblem(raw, []), "words"); assert.equal(S.polishProblem(raw, ["", "a"]), "words");
+  assert.equal(S.polishProblem(raw, ["5 5000"]), "length");
+  assert.equal(S.polishProblem("एक दो तीन", Array(5).fill("एक दो तीन चार पाँच छह सात आठ")), "length");
+  // too long for a reel: it may be shortened, and a number may go
+  const long = Array.from({ length: 120 }, (_, i) => (i === 7 ? "25" : "शब्द")).join(" ");
+  assert.equal(S.polishProblem(long, Array(6).fill("यह एक छोटी और साफ़ लाइन है।")), "");
+});

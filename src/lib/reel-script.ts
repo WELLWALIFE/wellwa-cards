@@ -76,3 +76,14 @@ export function scriptProblem(lines: string[], cta = ""): "" | "empty" | "long" 
 /** A picture our AI made for this owner's reels (stored by the "picture" step). */
 export const isReelPicture = (url: unknown, uid: string): boolean =>
   typeof url === "string" && url.includes(`/storage/v1/object/public/media/poster/${uid}/reel-pic-`);
+
+const digits = (s: string): string[] => (s.replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x966)).replace(/(\d),(?=\d)/g, "$1").match(/\d+(?:\.\d+)?/g) ?? []);
+/** May the AI's cleaned-up words be used in place of the owner's? "" = yes. Every number the owner wrote is still there, none is new,
+ *  and there are not many more words than before (the screen shows the price of the new ones). Words too long for a reel may be shortened, so there a number may go. */
+export function polishProblem(original: string, lines: string[]): "" | "words" | "length" | "number" {
+  if (lines.length > REEL_MAX_SCENES || lines.some((l) => !clean(l)) || scriptProblem(lines)) return "words";
+  const long = !!scriptProblem(splitScript(original)), n0 = countWords(original), n1 = countWords(lines.join(" "));
+  const a = digits(original), b = digits(lines.join(" "));
+  if (b.some((x) => !a.includes(x)) || (!long && a.some((x) => !b.includes(x)))) return "number";
+  return !long && (n1 < n0 * 0.5 || n1 > n0 * 1.25 + 4) ? "length" : "";
+}

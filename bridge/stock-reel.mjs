@@ -7,6 +7,7 @@ import { pexelsList, findClip } from "./clip-pick.mjs";
 import { avatarClip } from "./presenter-engine.mjs";
 import { isEleven, spareVoice } from "./eleven.mjs";
 import { detail, calmer, fitOf, panPath, zoomMove } from "./photo-move.mjs";
+import { calm, clipStarts, joinClips, xfadeGraph } from "./reel-join.mjs";
 export { pexelsList, findClip }; // explainer-engine and stock-art import them from here
 
 const W = 1080, Hh = 1920, XF = 0.4;
@@ -199,7 +200,7 @@ export async function processStockReel(job, H) {
     }
     // 3. CTA card + voice track + assembly
     const cta = path.join(dir, "cta.png"); const logo = logoBuf;
-    await H.renderScene(cta, { kind: "cta", fmt: "reel", tpl: inp.template || "clean", inp: { ...inp, ctaText: lines[n] || "" }, photo: null, logo, caption: "" });
+    await H.renderScene(cta, { kind: "cta", fmt: "reel", tpl: inp.template || "clean", inp: { ...inp, ctaText: lines[n] || "", plainEnd: true }, photo: null, logo, caption: "" });
     // The end card has its own slot, whether or not the owner wrote a closing line.
     // `lines` drops an empty CTA (.filter(Boolean)), so slots[n] only exists when
     // there IS a spoken closing line — and `total` must still include the card, or
@@ -211,15 +212,17 @@ export async function processStockReel(job, H) {
       await H.ffArr([...a, "-filter_complex", `${lines.map((_, i) => `[${i}:a]apad=whole_dur=${slots[i].toFixed(3)}[a${i}]`).join(";")};${lines.map((_, i) => `[a${i}]`).join("")}concat=n=${lines.length}:v=0:a=1[out]`, "-map", "[out]", voWav]);
     }
     const music = inp.music ? H.musicFile(inp.music) : null;
-    const args = ["-y", "-loglevel", "error"]; clips.forEach((c) => args.push("-i", c)); args.push("-loop", "1", "-t", (ctaSec + XF).toFixed(2), "-i", cta); if (voWav) args.push("-i", voWav); if (music) args.push("-stream_loop", "-1", "-i", music);
-    let fc = clips.map((_, i) => `[${i}:v]fps=${FPS},format=yuv420p,settb=AVTB[v${i}];`).join("") + `[${n}:v]scale=${W}:${Hh},fps=${FPS},format=yuv420p,settb=AVTB[v${n}];`;
     // The next picture is already there when its line begins. A presenter's lips start with the scene, so those reels keep the old timing.
-    const lead = talk.size ? 0 : Math.min(0.35, XF);
-    let last = "v0", off = 0; const total = slots.slice(0, n).reduce((x, y) => x + y, 0) + ctaSec;
-    for (let i = 1; i <= n; i++) { off += slots[i - 1]; fc += `[${last}][v${i}]xfade=transition=fade:duration=${XF}:offset=${(off - lead).toFixed(2)}[x${i}];`; last = `x${i}`; }
-    fc += `[${last}]fade=t=out:st=${(total - 0.6).toFixed(2)}:d=0.6[vout];`;
+    const lead = talk.size ? 0 : Math.min(0.35, XF), total = slots.slice(0, n).reduce((x, y) => x + y, 0) + ctaSec;
+    await patch({ stage: "assemble", progress: { text: "Putting the reel together…" } });
+    // A few clips at a time: all of them in one ffmpeg went over the server's memory limit (25 Dec 2026).
+    const joined = await joinClips(H.ffArr, [...clips.map((c) => ["-i", c]), ["-loop", "1", "-t", (ctaSec + XF).toFixed(2), "-i", cta]], clipStarts([...slots.slice(0, n), ctaSec], lead),
+      { fps: FPS, xf: XF, size: `${W}:${Hh}`, codec: INTERMEDIATE, file: (k) => path.join(dir, `join-${k}.mp4`) });
+    const args = ["-y", "-loglevel", "error", ...joined.inputs.flatMap(calm)]; if (voWav) args.push("-i", voWav); if (music) args.push("-stream_loop", "-1", "-i", music);
+    let fc = xfadeGraph(joined.starts, { fps: FPS, xf: XF, size: `${W}:${Hh}`, label: "joined" });
+    fc += `[joined]fade=t=out:st=${(total - 0.6).toFixed(2)}:d=0.6[vout];`;
     // Audio is finished on this pass — the caption burn copies it through.
-    const vi = n + 1, mi = n + 1 + (voWav ? 1 : 0);
+    const vi = joined.inputs.length, mi = vi + (voWav ? 1 : 0);
     const S = "aresample=48000,aformat=channel_layouts=stereo";
     const fadeOut = `afade=t=out:st=${Math.max(0, total - 1.5).toFixed(2)}:d=1.5`;
     fc += voWav && music ? `[${vi}:a]${S},apad=whole_dur=${total.toFixed(2)},asplit=2[vo1][vo2];[${mi}:a]${S},volume=${MUSIC_VOL},${fadeOut}[bg];[bg][vo1]${DUCK}[bgd];[vo2][bgd]amix=inputs=2:duration=first:normalize=0,${MASTER_AF}[aout]`
@@ -227,9 +230,8 @@ export async function processStockReel(job, H) {
       : music ? `[${mi}:a]${S},volume=${MUSIC_SOLO},${fadeOut},${MASTER_AF}[aout]`
       : `anullsrc=r=48000:cl=stereo[aout]`; // digital silence: loudnorm would try to lift it by +70 dB
     const fcFile = path.join(dir, "f.txt"); fs.writeFileSync(fcFile, fc); let out = path.join(dir, "reel.mp4");
-    await patch({ stage: "assemble", progress: { text: "Putting the reel together…" } });
     const capsOn = voice && inp.captions !== "off" && secs.some((x) => x > 0);
-    await H.ffArr([...args, "-filter_complex_script", fcFile, "-map", "[vout]", "-map", "[aout]", "-t", total.toFixed(2), "-r", String(FPS), ...(capsOn ? INTERMEDIATE : DELIVERY_V), ...DELIVERY_A, out]);
+    await H.ffArr([...args, "-filter_complex_threads", "1", "-filter_complex_script", fcFile, "-map", "[vout]", "-map", "[aout]", "-t", total.toFixed(2), "-r", String(FPS), ...(capsOn ? INTERMEDIATE : DELIVERY_V), ...DELIVERY_A, out]);
     if (capsOn) {
       // Captions for the scenes only: the end card writes the closing line itself, and a caption on top of it
       // put the same words twice, one over the other (owner's review, 11 Dec 2026).

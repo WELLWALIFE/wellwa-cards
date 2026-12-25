@@ -161,6 +161,8 @@ export async function renderScene(file, { kind, fmt, tpl, inp, photo, logo, capt
     if (who) body += `<text x="${W / 2}" y="${afterY + base(0.1)}" text-anchor="middle" font-family="${fam(who)}" font-size="${base(0.045)}" font-weight="700" fill="${T.sub}">${esc(who)}</text>`;
   }
   if (kind === "cta") {
+    // A reel with no number, website or closing line: the logo and the name alone, in the middle (owner, 25 Dec 2026).
+    const plain = inp.plainEnd === true && !phone && !inp.website && !inp.ctaText;
     if (logo) {
       let l = await fitPhoto(await sharp(logo).trim({ threshold: 12 }).toBuffer().catch(() => logo), Math.round(W * 0.3), Math.round(H * 0.14));
       // white letters on the light Clean card vanished (11 Dec 2026, a reel's closing card): a dark plate behind a pale logo
@@ -168,18 +170,18 @@ export async function renderScene(file, { kind, fmt, tpl, inp, photo, logo, capt
         const lm = await sharp(l).metadata(); const pd = Math.round(Math.max(lm.width, lm.height) * 0.12); const pw = lm.width + pd * 2, ph = lm.height + pd * 2;
         l = await sharp(Buffer.from(`<svg width="${pw}" height="${ph}" xmlns="http://www.w3.org/2000/svg"><rect width="${pw}" height="${ph}" rx="${Math.round(ph * 0.18)}" fill="#111" fill-opacity="0.88"/></svg>`)).composite([{ input: l, left: pd, top: pd }]).png().toBuffer();
       }
-      const m = await sharp(l).metadata(); imgs.push({ input: l, left: Math.round((W - m.width) / 2), top: Math.round(H * 0.14) });
+      const m = await sharp(l).metadata(); imgs.push({ input: l, left: Math.round((W - m.width) / 2), top: Math.round(H * (plain ? 0.36 : 0.14)) });
       // Logo + the name people know, together on the closing card (the no-phone, no-line card below draws its own).
       // A long name is written smaller, never cut ("Wellwa Life India Private Li", 25 Dec 2026).
       const name = String(inp.brandName || "").trim().slice(0, 40); const ns = name.length > 28 ? Math.min(base(0.05), Math.floor((W * 0.9) / (name.length * 0.6))) : base(0.05);
-      if (brand && (phone || inp.website || inp.ctaText)) body += textBlock([name], W / 2, H * 0.14 + m.height + base(0.07), ns, { fill: T.text, anchor: "middle", weight: 900 });
+      if (brand && (plain || phone || inp.website || inp.ctaText)) body += textBlock([name], W / 2, H * (plain ? 0.36 : 0.14) + m.height + base(0.07), ns, { fill: T.text, anchor: "middle", weight: 900 });
     }
     else if (brand) {
       // auto-fit: long firm names ("Wellwa Life India Pvt Ltd") wrap to 2 lines and shrink so they never run off the card
-      const bl = fit(brand, wrapN(tall ? 16 : 26), base(0.07), 2).lines;
+      const bl = fit(String(inp.brandName || "").trim().slice(0, 40), wrapN(tall ? 16 : 26), base(0.07), 2).lines;
       const longest = Math.max(...bl.map((l) => l.length));
       const bs = Math.min(base(0.07), Math.floor((W * 0.86) / (longest * 0.6)));
-      body += textBlock(bl, W / 2, H * 0.2, bs, { fill: T.text, anchor: "middle", weight: 900 });
+      body += textBlock(bl, W / 2, H * (plain ? 0.46 : 0.2), bs, { fill: T.text, anchor: "middle", weight: 900 });
     }
     // The spoken closing line as the card's message (realistic / presenter tiers pass it in)
     if (inp.ctaText) {
@@ -193,11 +195,11 @@ export async function renderScene(file, { kind, fmt, tpl, inp, photo, logo, capt
       body += `<text x="${W / 2}" y="${H * 0.45}" text-anchor="middle" font-family="${DEV}" font-size="${base(0.06)}" font-weight="700" fill="${T.sub}">${esc(CTA_LABELS[inp.lang] ?? CTA_LABELS.en)}</text>`;
       body += `<rect x="${W / 2 - Math.round(W * 0.36)}" y="${H * 0.5}" width="${Math.round(W * 0.72)}" height="${base(0.13)}" rx="${base(0.065)}" fill="${T.accent}"/>`;
       body += `<text x="${W / 2}" y="${H * 0.5 + base(0.09)}" text-anchor="middle" font-family="${LAT}" font-size="${base(0.065)}" font-weight="900" fill="${T.bg[0]}">${esc(phone)}</text>`;
-      if (inp.website) body += `<text x="${W / 2}" y="${H * 0.5 + base(0.2)}" text-anchor="middle" font-family="${LAT}" font-size="${base(0.04)}" fill="${T.sub}">${esc(inp.website)}</text>`;
+      if (inp.website) body += `<text x="${W / 2}" y="${H * 0.5 + base(0.2)}" text-anchor="middle" font-family="${LAT}" font-size="${Math.min(base(0.04), Math.floor((W * 0.9) / (String(inp.website).length * 0.62)))}" fill="${T.sub}">${esc(inp.website)}</text>`;
     } else if (inp.website) {
       body += `<rect x="${W / 2 - Math.round(W * 0.36)}" y="${H * 0.5}" width="${Math.round(W * 0.72)}" height="${base(0.13)}" rx="${base(0.065)}" fill="${T.accent}"/>`;
-      body += `<text x="${W / 2}" y="${H * 0.5 + base(0.09)}" text-anchor="middle" font-family="${LAT}" font-size="${base(0.05)}" font-weight="900" fill="${T.bg[0]}">${esc(inp.website)}</text>`;
-    } else if (!inp.ctaText) {
+      body += `<text x="${W / 2}" y="${H * 0.5 + base(0.09)}" text-anchor="middle" font-family="${LAT}" font-size="${Math.min(base(0.05), Math.floor((W * 0.66) / (String(inp.website).length * 0.62)))}" font-weight="900" fill="${T.bg[0]}">${esc(inp.website)}</text>`;
+    } else if (!inp.ctaText && !plain) {
       // No number and no website (the owner has not added a phone yet): the closing card used to be a small logo on
       // a plain gradient. It still has to say who and what to do — the brand name under the logo and the
       // call-to-action in the accent pill where the number would sit.
