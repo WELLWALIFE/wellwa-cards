@@ -8,11 +8,11 @@ import { createHash } from "node:crypto";
 import { svc as rest } from "@/lib/service";
 import { applyEdits, type EditOp } from "@/lib/card-edits";
 import type { EditLang } from "@/lib/card-edit-ai";
-import { ITEM_COLS, billTotals, cleanLine, comboOff, itemTitle, type ItemRow, type MsCombo } from "@/lib/mobile";
+import { ITEM_COLS, billTotals, cleanLine, comboOff, itemTitle, lowToOrder, type ItemRow, type MsCombo } from "@/lib/mobile";
 import type { Card } from "@/lib/types";
 import {
   BIZ_NAMES, BIZ_STORE, PLACE_NAMES, ROUTER_SYSTEM, STAGES, atIso, billLine, billPhone, cleanPhone, cleanRouted, clip, istDay, modeName, norm, nowLine, paiseOf, pick, priceText, routerInput, rs, sayNone, sayWhich, screenLink,
-  bizValue, showPhone, siteWarnings, stars, splitPay, stageName, taskName, whenSay, withRupee,
+  bizValue, daySay, daysBetween, showPhone, siteWarnings, stars, splitPay, stageName, taskName, whenSay, withRupee,
   type BizField, type Link, type Picked, type Place, type ReplyPlan, type Plan, type Reply, type Result, type Shown, type Status, type TellCard, type Want,
 } from "@/lib/gm-tell-calc";
 
@@ -491,6 +491,103 @@ async function planFor(ctx: Ctx, w: Want): Promise<Out> {
       return { plan: { do: "blog_write", title, body }, card: { title: T(hi, "ब्लॉग का लेख ड्राफ़्ट में रखा जाएगा", "A blog article will be kept as a draft"), undo: false,
         lines: [`${T(hi, "शीर्षक", "Title")}: ${title}`, `“${clip(body.replace(/^## /gm, "").replace(/\s+/g, " "), 260)}…”`, T(hi, `क़रीब ${body.split(/\s+/).length} शब्द। यह अभी किसी को नहीं दिखेगा: आप पढ़कर ‘ब्लॉग’ की स्क्रीन से प्रकाशित करेंगे।`, `About ${body.split(/\s+/).length} words. Nobody sees it yet: you read it and publish it from the Blog screen.`)] } };
     }
+    case "ad_set": {
+      type Ad = { id: string; campaign_id?: string; name?: string; daily_paise?: number; status?: string; ended_at?: string | null; end_time?: string | null; spend_paise?: number };
+      const r = await hands.api<{ campaigns?: Ad[]; live?: Record<string, { status?: string; spend?: number; dailyPaise?: number }> }>("/api/ads/campaigns", { ms: 60_000 });
+      if (!r.ok) return { no: T(hi, "आपके विज्ञापन अभी पढ़े नहीं जा सके। थोड़ी देर में फिर बोलें।", "I could not read your ads just now. Tell me again in a little while."), link: screenLink("ads", hi) };
+      const live = r.data?.live ?? {};
+      const ads = (r.data?.campaigns ?? []).filter((a) => isId(a.id) && !a.ended_at && !(a.end_time && Date.parse(a.end_time) < Date.now())).map((a) => { const l = a.campaign_id ? live[a.campaign_id] : undefined; return { id: a.id, name: String(a.name || T(hi, "बिना नाम का विज्ञापन", "An ad without a name")).slice(0, 80), on: String(l?.status ?? a.status ?? "").toUpperCase() === "ACTIVE", daily: Math.round(Number(l?.dailyPaise ?? a.daily_paise ?? 0) / 100), spent: l?.spend != null ? Math.round(Number(l.spend)) : Math.round(Number(a.spend_paise ?? 0) / 100) }; });
+      const fit = ads.filter((a) => (w.act === "pause" ? a.on : w.act === "resume" ? !a.on : true));
+      if (!fit.length) return { no: w.act === "pause" ? T(hi, "अभी कोई विज्ञापन चल नहीं रहा।", "No ad is running right now.") : w.act === "resume" ? T(hi, "कोई रुका हुआ विज्ञापन नहीं है।", "There is no paused ad.") : T(hi, "कोई विज्ञापन नहीं है जिसका बजट बदला जा सके। नया विज्ञापन यहाँ से बनाएँ:", "There is no ad whose budget can be changed. Make a new one here:"), link: screenLink("ads", hi) };
+      let ad = fit[0];
+      if (w.which) { const got = pick(fit.map((a) => ({ ...a, more: `₹${a.daily} ${T(hi, "रोज़", "a day")}` })), w.which, w.alt); if ("many" in got) return { ask: sayWhich(w.which, got.many, hi) }; if ("none" in got) return { ask: sayNone(w.which, T(hi, "आपके विज्ञापनों", "your ads"), hi) }; ad = got.one; }
+      else if (fit.length > 1) return { ask: sayWhich(T(hi, "विज्ञापन", "ad"), fit.slice(0, 5).map((a) => ({ name: a.name, more: `₹${a.daily} ${T(hi, "रोज़", "a day")}` })), hi) };
+      if (w.act === "budget") {
+        if (w.rupees === null) return { ask: T(hi, `“${ad.name}” का नया बजट रोज़ के कितने रुपये रखूँ? (अभी ₹${ad.daily})`, `What should the new daily budget of "${ad.name}" be, in rupees? (now ₹${ad.daily})`) };
+        if (w.rupees < 100 || w.rupees > 10000) return { ask: T(hi, "रोज़ का बजट ₹100 से ₹10,000 के बीच हो सकता है। कितना रखूँ?", "The daily budget can be from ₹100 to ₹10,000. How much should it be?") };
+        if (w.rupees === ad.daily) return { no: T(hi, `“${ad.name}” का बजट पहले से ₹${ad.daily} रोज़ है।`, `The budget of "${ad.name}" is already ₹${ad.daily} a day.`) };
+      }
+      const rupees = w.act === "budget" ? Number(w.rupees) : ad.daily, up = w.act === "budget" && rupees > ad.daily;
+      return { plan: { do: "ad_set", id: ad.id, name: ad.name, act: w.act, rupees, was: ad.daily }, card: { undo: false,
+        title: w.act === "pause" ? T(hi, "विज्ञापन रोका जाएगा", "The ad will be paused") : w.act === "resume" ? T(hi, "विज्ञापन फिर चालू होगा", "The ad will start again") : T(hi, "विज्ञापन का बजट बदलेगा", "The ad's budget will change"),
+        lines: [`${T(hi, "विज्ञापन", "Ad")}: ${ad.name}`, w.act === "budget" ? `${T(hi, "रोज़ का बजट", "Daily budget")}: ₹${ad.daily} → ₹${rupees}` : `${T(hi, "रोज़ का बजट", "Daily budget")}: ₹${ad.daily}`, `${T(hi, "अब तक ख़र्च", "Spent so far")}: ₹${ad.spent.toLocaleString("en-IN")}`],
+        ...(w.act === "resume" || up ? { warn: [w.act === "resume" ? T(hi, `चालू होते ही Facebook आपके विज्ञापन खाते से क़रीब ₹${ad.daily} रोज़ लेगा।`, `Once it starts, Facebook takes about ₹${ad.daily} a day from your ad account.`) : T(hi, `Facebook आपके विज्ञापन खाते से रोज़ ₹${rupees - ad.daily} ज़्यादा लेगा।`, `Facebook will take ₹${rupees - ad.daily} more a day from your ad account.`)] } : {}) } };
+    }
+    case "offer": {
+      const today = istDay(), from = w.from && w.from >= today ? w.from : today;
+      if (!w.till) return { ask: T(hi, `“${w.text}” ऑफ़र किस तारीख़ तक चलेगा?`, `Till which date does the offer "${w.text}" run?`) };
+      if (w.till < from) return { ask: T(hi, "ऑफ़र की आख़िरी तारीख़ निकल चुकी है। किस तारीख़ तक चलेगा?", "The offer's last date has passed. Till which date does it run?") };
+      if (daysBetween(from, w.till) > 92) return { ask: T(hi, "ऑफ़र ज़्यादा से ज़्यादा तीन महीने का हो सकता है। किस तारीख़ तक रखूँ?", "An offer can run for three months at most. Till which date should it run?") };
+      return { plan: { do: "offer", text: w.text, from, till: w.till }, card: { title: T(hi, "पोस्टरों में यह ऑफ़र चलेगा", "This offer will run in the posters"), undo: false,
+        lines: [`“${w.text}”`, `${daySay(from, hi)} → ${daySay(w.till, hi)} (${daysBetween(from, w.till) + 1} ${T(hi, "दिन", "days")})`, T(hi, "इन दिनों के रोज़ के पोस्टर इसे अपने शब्दों में लेंगे। हटाना हो तो ‘कैलेंडर’ की स्क्रीन से।", "The daily posters of these days take it into their words. To remove it, use the Calendar screen.")],
+        warn: [T(hi, "यह सिर्फ़ पोस्टर के शब्दों में आता है: बिल पर छूट अपने आप नहीं लगती, और वेबसाइट की पट्टी अलग से बोलनी होगी।", "It only goes into the poster's words: no discount is put on a bill by itself, and the website strip has to be asked for separately.")] } };
+    }
+    case "dues_remind": {
+      const shop = await hands.shop();
+      if (!shop.open) return noShop();
+      type Due = { id: string; code: string; customer_name: string; customer_phone: string; balance_paise: number; created_at: string; reminded_at: string | null };
+      const read = await rest<Due[]>(`ms_bills?owner_id=eq.${ownerId}&kind=eq.sale&status=eq.open&balance_paise=gt.0&select=id,code,customer_name,customer_phone,balance_paise,created_at,reminded_at&order=created_at.asc&limit=1000`).catch(() => null);
+      const rows = read?.ok && Array.isArray(read.data) ? read.data : null;
+      if (!rows) return { no: T(hi, "उधार के बिल अभी पढ़े नहीं जा सके। थोड़ी देर में फिर बोलें।", "I could not read the bills with money due just now. Tell me again in a little while.") };
+      const tel = (b: Due) => (b.customer_phone || "").replace(/\D/g, "").slice(-10);
+      const groups = new Map<string, Due[]>();
+      for (const b of rows) { const k = tel(b); if (k.length === 10) groups.set(k, [...(groups.get(k) ?? []), b]); }
+      const people = [...groups.entries()].map(([phone, bills]) => ({ id: bills[0].id, name: bills.find((b) => b.customer_name)?.customer_name || showPhone(bills[0].customer_phone), phone, bills, paise: bills.reduce((a, b) => a + b.balance_paise, 0), last: bills.map((b) => b.reminded_at ?? "").sort().pop() || "" }));
+      const noPhone = rows.filter((b) => tel(b).length !== 10).length;
+      if (!people.length) return { no: rows.length ? T(hi, `${rows.length} उधार बिल हैं, पर किसी पर ग्राहक का मोबाइल नहीं लिखा।`, `There are ${rows.length} bills with money due, but none has the customer's mobile.`) : T(hi, "किसी ग्राहक पर कोई पैसा बाकी नहीं है।", "No customer owes any money."), link: { href: "/poster/mobile/bills?view=due", label: T(hi, "उधार के बिल", "Bills with money due") } };
+      const sender = T(hi, "यह message दुकान के WhatsApp से ग्राहक को जाएगा। WhatsApp जुड़ा न हो तो भेजने का बटन मिलेगा।", "The message goes to the customer from the shop's WhatsApp. If it is not linked, you get a button to send it yourself.");
+      if (!w.who) {
+        const total = people.reduce((a, x) => a + x.paise, 0), top = [...people].sort((a, b) => b.paise - a.paise);
+        return { plan: { do: "dues_remind", all: true, bill: "", who: "", count: people.length, paise: total }, card: { title: T(hi, `${people.length} ग्राहकों को उधार की याद जाएगी`, `A payment reminder will go to ${people.length} customer${people.length === 1 ? "" : "s"}`), undo: false,
+          lines: [`${T(hi, "कुल बाकी", "Owed in all")}: ${rs(total)}`, ...top.slice(0, 5).map((x) => `${x.name}: ${rs(x.paise)}`), ...(top.length > 5 ? [T(hi, `और ${top.length - 5} ग्राहक`, `and ${top.length - 5} more`)] : []), ...(noPhone ? [T(hi, `${noPhone} बिल पर मोबाइल नहीं है: उन्हें नहीं जाएगा।`, `${noPhone} bill${noPhone === 1 ? " has" : "s have"} no mobile: nothing goes to those.`)] : [])],
+          warn: [sender, T(hi, "जिसे पिछले 3 दिन में याद जा चुकी है, या जिसका बिल 3 दिन से नया है, उसे नहीं जाएगी।", "Anyone reminded in the last 3 days, or whose bill is under 3 days old, is left out.")] } };
+      }
+      const digits = w.who.replace(/\D/g, "");
+      const byPhone = digits.length >= 6 ? people.filter((x) => x.phone.includes(digits.slice(-10))) : [];
+      const got = byPhone.length === 1 ? { one: byPhone[0] } : pick(people.map((x) => ({ ...x, more: `${showPhone(x.phone)} · ${rs(x.paise)}` })), w.who, w.alt);
+      if ("many" in got) return { ask: sayWhich(w.who, got.many, hi) };
+      if ("none" in got) return { ask: T(hi, `“${w.who}” के नाम कोई उधार बिल नहीं मिला (या उस पर मोबाइल नहीं है)। बिल पर लिखा नाम या मोबाइल बताएँ।`, `I found no bill with money due for "${w.who}" (or it has no mobile). Tell me the name or mobile on the bill.`) };
+      const x = got.one, days = x.last ? Math.floor((Date.now() - Date.parse(x.last)) / 86_400_000) : -1;
+      return { plan: { do: "dues_remind", all: false, bill: x.id, who: x.name, count: 1, paise: x.paise }, card: { title: T(hi, `${x.name} को उधार की याद जाएगी`, `A payment reminder will go to ${x.name}`), undo: false,
+        lines: [`${T(hi, "बाकी", "Owes")}: ${rs(x.paise)} (${x.bills.length} ${T(hi, "बिल", x.bills.length === 1 ? "bill" : "bills")})`, `${T(hi, "मोबाइल", "Mobile")}: ${showPhone(x.phone)}`, `${T(hi, "सबसे पुराना बिल", "Oldest bill")}: ${daySay(istDay(Date.parse(x.bills[0].created_at)), hi)}`],
+        warn: [sender, ...(days >= 0 && days < 3 ? [days === 0 ? T(hi, "इन्हें आज ही याद भेजी जा चुकी है।", "A reminder already went to them today.") : T(hi, `इन्हें ${days} दिन पहले याद भेजी गई थी।`, `A reminder went to them ${days} day${days === 1 ? "" : "s"} ago.`)] : [])] } };
+    }
+    case "po": {
+      const shop = await hands.shop();
+      if (!shop.open) return noShop();
+      type It = { id: string; active: boolean; kind: string; low_qty: number; stock: number; cost_paise?: number; name: string; brand: string; model: string; variant: string };
+      const it = await hands.api<{ items?: It[] }>("/api/mobile/items");
+      if (!it.ok || !Array.isArray(it.data?.items)) return { no: T(hi, "आपका सामान अभी पढ़ा नहीं जा सका। थोड़ी देर में फिर बोलें।", "I could not read your items just now. Tell me again in a little while.") };
+      const items = it.data.items.filter((i) => i.active && i.kind !== "service").map((i) => ({ ...i, stock: Number(i.stock) || 0, low_qty: Number(i.low_qty) || 0, title: itemTitle(i as unknown as ItemRow) }));
+      let lines: { itemId: string; name: string; qty: number; cost: number }[] = [], more = 0;
+      if (w.low) {
+        const low = lowToOrder(items.filter((i) => i.low_qty > 0));
+        if (!low.length) return { no: T(hi, "कोई सामान अपने ‘कम होने के निशान’ से नीचे नहीं है। (निशान ‘सामान’ की स्क्रीन पर लगता है।)", "No item is at or under its low-stock mark. (The mark is set on the Items screen.)"), link: screenLink("items", hi) };
+        more = Math.max(0, low.length - 30);
+        lines = low.slice(0, 30).map(({ item, qty }) => ({ itemId: item.id, name: item.title, qty, cost: Math.max(0, Math.round(Number(item.cost_paise) || 0)) }));
+      } else {
+        for (const l of w.lines) {
+          const got = pick(items.map((i) => ({ ...i, name: i.title, more: String(i.stock) })), l.name, l.alt);
+          if ("many" in got) return { ask: sayWhich(l.name, got.many, hi) };
+          if ("none" in got) return { ask: sayNone(l.name, T(hi, "बिल बुक के सामान", "the bill-book items"), hi) };
+          if (l.qty === null || l.qty < 1) return { ask: T(hi, `${got.one.title} कितने मँगाने हैं?`, `How many of ${got.one.title} should be ordered?`) };
+          if (!lines.some((x) => x.itemId === got.one.id)) lines.push({ itemId: got.one.id, name: got.one.title, qty: l.qty, cost: Math.max(0, Math.round(Number(got.one.cost_paise) || 0)) });
+        }
+      }
+      if (!w.supplier) return { ask: T(hi, "यह order किस सप्लायर के नाम लिखूँ?", "Which supplier should this order be written to?") };
+      const old = await hands.api<{ purchases?: { supplier_name?: string; supplier_phone?: string }[] }>("/api/mobile/purchases");
+      const seen = new Map<string, { id: string; name: string; phone: string }>();
+      for (const x of old.data?.purchases ?? []) { const name = String(x.supplier_name ?? "").trim(); if (name && !seen.has(norm(name))) seen.set(norm(name), { id: norm(name), name, phone: String(x.supplier_phone ?? "") }); }
+      const got = pick([...seen.values()].map((x) => ({ ...x, more: showPhone(x.phone) })), w.supplier, w.alt);
+      if ("many" in got) return { ask: sayWhich(w.supplier, got.many, hi) };
+      const sup = "one" in got ? got.one : { name: w.supplier, phone: "" };
+      const total = lines.reduce((a, l) => a + l.qty * l.cost, 0), noCost = lines.filter((l) => !l.cost).length;
+      return { plan: { do: "po", supplier: sup.name, phone: sup.phone, lines }, card: { title: T(hi, `${sup.name} के नाम order लिखा जाएगा`, `An order to ${sup.name} will be written`), undo: true,
+        lines: [...lines.slice(0, 12).map((l) => `${l.name} × ${l.qty}${l.cost ? ` — ${rs(l.qty * l.cost)}` : ""}`), ...(lines.length > 12 ? [T(hi, `और ${lines.length - 12} सामान`, `and ${lines.length - 12} more items`)] : []), ...(total ? [`${T(hi, "पिछली ख़रीद के भाव से क़रीब", "At the last buying price, about")}: ${rs(total)}${noCost ? T(hi, ` (${noCost} का भाव नहीं पता)`, ` (${noCost} without a known price)`) : ""}`] : []), ...(more ? [T(hi, `${more} और सामान कम हैं: वे अगले order में।`, `${more} more items are low: those go in the next order.`)] : [])],
+        warn: ["one" in got ? T(hi, "यह सिर्फ़ ‘ख़रीद’ में order के रूप में लिखा जाएगा: सप्लायर को कुछ नहीं जाता और कोई पैसा नहीं जाता। भेजना ‘ख़रीद’ की स्क्रीन से।", "It is only written as an order in Purchases: nothing goes to the supplier and no money moves. Send it from the Purchases screen.")
+          : T(hi, `“${sup.name}” नाम का सप्लायर पहले की ख़रीद में नहीं है: नया नाम लिखा जाएगा। सप्लायर को कुछ नहीं जाता और कोई पैसा नहीं जाता।`, `There is no supplier named "${sup.name}" in your past purchases: it is written as a new name. Nothing goes to the supplier and no money moves.`),
+          ...(total > 1000000 ? [T(hi, "यह ₹10,000 से ऊपर की ख़रीद है।", "This is a purchase above ₹10,000.")] : [])] } };
+    }
     case "biz_set": {
       const value = bizValue(w.field, w.value), name = T(hi, BIZ_NAMES[w.field].hi, BIZ_NAMES[w.field].en);
       if (!value) return { ask: T(hi, BIZ_ASK[w.field][0], BIZ_ASK[w.field][1]) };
@@ -713,6 +810,36 @@ async function run(ctx: Ctx, row: Row): Promise<Done> {
       if (!r.ok) return fail(why(hi, r, "लेख नहीं रखा गया", "The article was not kept"), screenLink(r.status === 403 ? "plan" : "blog", hi));
       return { ok: true, result: { text: T(hi, "लेख ड्राफ़्ट में रख दिया। पढ़कर ‘ब्लॉग’ की स्क्रीन से प्रकाशित करें।", "The article is kept as a draft. Read it and publish it from the Blog screen."), link: screenLink("blog", hi) } };
     }
+    case "ad_set": {
+      const r = p.act === "budget" ? await api("/api/ads/update", { json: { id: p.id, daily_rupees: p.rupees }, ms: 60_000 }) : await api("/api/ads/status", { json: { id: p.id, status: p.act === "pause" ? "PAUSED" : "ACTIVE" }, ms: 60_000 });
+      if (!r.ok) return fail(why(hi, r, "विज्ञापन नहीं बदला", "The ad was not changed"), screenLink("ads", hi));
+      return { ok: true, result: { text: p.act === "pause" ? T(hi, `“${p.name}” रोक दिया।`, `"${p.name}" is paused.`) : p.act === "resume" ? T(hi, `“${p.name}” फिर चालू कर दिया।`, `"${p.name}" is running again.`) : T(hi, `“${p.name}” का बजट ₹${p.was} से ₹${p.rupees} रोज़ हो गया।`, `The budget of "${p.name}" went from ₹${p.was} to ₹${p.rupees} a day.`), link: screenLink("ads", hi) } };
+    }
+    case "offer": {
+      const r = await api("/api/poster/calendar", { json: { action: "offer", offer: { text: p.text, starts: p.from, ends: p.till, scope: "all", active: true } } });
+      if (!r.ok) return fail(why(hi, r, "ऑफ़र नहीं रखा गया", "The offer was not kept"), screenLink("calendar", hi));
+      return { ok: true, result: { text: T(hi, `ऑफ़र रख दिया: ${daySay(p.from, hi)} से ${daySay(p.till, hi)} तक के पोस्टरों में आएगा।`, `The offer is kept: it comes in the posters from ${daySay(p.from, hi)} to ${daySay(p.till, hi)}.`), link: screenLink("calendar", hi) } };
+    }
+    case "dues_remind": {
+      const dueLink = { href: "/poster/mobile/bills?view=due", label: T(hi, "उधार के बिल", "Bills with money due") };
+      if (p.all) {
+        const r = await api<{ sent?: number; skipped?: number; manual?: unknown[] }>("/api/mobile/bills/remind", { json: {}, ms: 240_000 });
+        if (!r.ok) return fail(why(hi, r, "याद नहीं भेजी जा सकी", "The reminders could not be sent"), dueLink);
+        const sent = Number(r.data?.sent ?? 0), skipped = Number(r.data?.skipped ?? 0), manual = Array.isArray(r.data?.manual) ? r.data.manual.length : 0;
+        const text = [sent ? T(hi, `${sent} ग्राहकों को याद चली गई।`, `The reminder went to ${sent} customer${sent === 1 ? "" : "s"}.`) : T(hi, "किसी को याद नहीं गई।", "No reminder went out."), skipped ? T(hi, `${skipped} को छोड़ा (हाल में याद जा चुकी या बिल नया)।`, `${skipped} left out (reminded lately, or the bill is new).`) : "", manual ? T(hi, `${manual} को आपको ख़ुद भेजनी होगी: दुकान का WhatsApp जुड़ा नहीं है।`, `${manual} you have to send yourself: the shop's WhatsApp is not linked.`) : ""].filter(Boolean).join(" ");
+        return { ok: sent > 0 || manual > 0 || skipped > 0, result: { text, link: dueLink } };
+      }
+      const r = await api<{ sent?: boolean; link?: string; error?: string }>(`/api/mobile/bills/${p.bill}`, { method: "PATCH", json: { action: "remind" }, ms: 60_000 });
+      if (!r.ok) return fail(why(hi, r, "याद नहीं भेजी जा सकी", "The reminder could not be sent"), dueLink);
+      if (r.data?.sent) return { ok: true, result: { text: T(hi, `${p.who} को ${rs(p.paise)} की याद WhatsApp पर चली गई।`, `The reminder for ${rs(p.paise)} went to ${p.who} on WhatsApp.`), link: dueLink } };
+      const wa = typeof r.data?.link === "string" && /^https:\/\/wa\.me\//.test(r.data.link) ? r.data.link : "";
+      return { ok: !!wa, result: { text: T(hi, "दुकान का WhatsApp जुड़ा नहीं है, इसलिए message अपने आप नहीं गया। इस बटन से अपने WhatsApp से भेजें।", "The shop's WhatsApp is not linked, so the message did not go by itself. Send it from your own WhatsApp with this button."), link: wa ? { href: wa, label: T(hi, `${p.who} को भेजें`, `Send to ${p.who}`) } : dueLink } };
+    }
+    case "po": {
+      const r = await api<{ id?: string; total_paise?: number }>("/api/mobile/purchases", { json: { order: true, supplier_name: p.supplier, supplier_phone: p.phone, notes: T(hi, "AI Manager से लिखा गया", "Written by the AI Manager"), lines: p.lines.map((l) => ({ itemId: l.itemId, qty: l.qty, cost: l.cost })) } });
+      if (!r.ok || !isId(r.data?.id)) return fail(why(hi, r, "order नहीं लिखा गया", "The order was not written"), screenLink("purchase", hi));
+      return { ok: true, undo: { id: r.data.id }, result: { text: T(hi, `${p.supplier} के नाम order लिख दिया (${p.lines.length} सामान${r.data.total_paise ? `, ${rs(r.data.total_paise)}` : ""})। सप्लायर को भेजना ‘ख़रीद’ की स्क्रीन से।`, `The order to ${p.supplier} is written (${p.lines.length} item${p.lines.length === 1 ? "" : "s"}${r.data.total_paise ? `, ${rs(r.data.total_paise)}` : ""}). Send it to the supplier from the Purchases screen.`), link: screenLink("purchase", hi) } };
+    }
     case "biz_set": {
       const now = await bizNow(api, p.field);
       if (!now) return fail(T(hi, "आपकी जानकारी अभी पढ़ी नहीं जा सकी, इसलिए कुछ नहीं बदला।", "I could not read your details just now, so nothing was changed."));
@@ -797,6 +924,11 @@ async function unrun(ctx: Ctx, row: Row): Promise<{ ok: boolean; text: string; s
       const to = p.mode === "set" ? was : Math.max(0, i.qty - (next - was));
       const r = await api("/api/mobile/items", { json: { action: "adjust", id: i.id, qty: to } });
       return r.ok ? { ok: true, text: T(hi, `${p.name}: गिनती वापस ${to} कर दी।`, `${p.name}: the count is back to ${to}.`) } : { ok: false, text: why(hi, r, "गिनती वापस नहीं हुई", "The count was not put back") };
+    }
+    case "po": {
+      if (!isId(u.id)) return { ok: false, text: T(hi, "वह order नहीं मिला।", "That order was not found.") };
+      const r = await api("/api/mobile/purchases", { method: "PATCH", json: { action: "cancel", id: u.id } });
+      return r.ok ? { ok: true, text: T(hi, `${p.supplier} का order रद्द कर दिया।`, `The order to ${p.supplier} is cancelled.`) } : { ok: false, text: why(hi, r, "order रद्द नहीं हुआ", "The order was not cancelled"), link: screenLink("purchase", hi) };
     }
     case "lead_stage": {
       const r = await api<{ lead?: { status?: string } }>("/api/crm/lead", { method: "PATCH", json: { id: p.id, status: p.from } });

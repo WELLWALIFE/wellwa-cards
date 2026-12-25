@@ -241,3 +241,20 @@ test("its own channels from the AI: only known places, a real text, a real topic
   for (const k of ["post_today", "review_reply", "google_post", "blog_write"]) assert.match(C.ROUTER_SYSTEM, new RegExp(`"do":"${k}"`));
   assert.equal(C.screenLink("reviews", false).href, "/poster/social?tab=reviews");
 });
+
+/* ---------------- phase 6: on the owner's yes ---------------- */
+test("ads, offers, reminders and orders from the AI: only what makes sense is kept", () => {
+  const got = (a) => C.cleanRouted({ kind: "do", actions: [a] });
+  assert.deepEqual(got({ do: "ad_set", which: "Diwali", act: "budget", rupees: 500 }).wants[0], { do: "ad_set", which: "Diwali", alt: "", act: "budget", rupees: 500 });
+  assert.equal(got({ do: "ad_set", act: "pause", rupees: 500 }).wants[0].rupees, null);
+  assert.equal(got({ do: "ad_set", act: "create" }).kind, "none");
+  assert.deepEqual(got({ do: "offer", text: "10% off", from: "tomorrow", till: "2027-01-05" }).wants[0], { do: "offer", text: "10% off", from: "", till: "2027-01-05" });
+  assert.equal(got({ do: "offer", text: "", till: "2027-01-05" }).kind, "none");
+  assert.deepEqual(got({ do: "dues_remind", who: "Ramesh" }).wants[0], { do: "dues_remind", who: "Ramesh", alt: "" });
+  assert.deepEqual(got({ do: "po", supplier: "Gupta", low: true, lines: [{ name: "Sugar", qty: 5 }, { qty: 2 }] }).wants[0], { do: "po", supplier: "Gupta", alt: "", low: false, lines: [{ name: "Sugar", alt: "", qty: 5 }] });
+  assert.equal(got({ do: "po", supplier: "Gupta", lines: [] }).kind, "none");
+  assert.equal(got({ do: "po", low: true }).wants[0].low, true);
+  assert.equal(C.daysBetween("2026-12-25", "2027-01-05"), 11);
+  assert.equal(C.daySay("2027-01-05", false), "5 Jan");
+  for (const k of ["ad_set", "offer", "dues_remind", "po"]) assert.match(C.ROUTER_SYSTEM, new RegExp(`"do":"${k}"`));
+});

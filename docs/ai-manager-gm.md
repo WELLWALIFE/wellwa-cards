@@ -44,7 +44,7 @@ The owner only: writes goals, sets limits, says yes or no. One voice: every owne
 3 Chat-style sign-up and "what is still missing" (the business file). **BUILT in part, see below.**
 4 Eyes and brain: every other source into the manager (Google profile, social, repairs, expenses), morning three, weekly review. **BUILT, see below.**
 5 Own channels (low risk): Google post, reviews, social, blog, SEO, catalogue. **BUILT in part, see below.**
-6 On the owner's yes: ads (budget, a new ad), offers, credit reminders, purchase order.
+6 On the owner's yes: ads (budget, a new ad), offers, credit reminders, purchase order. **BUILT in part, see below.**
 7 Team: one staff list, staff demand and hiring, chat check, complaints register.
 8 Learning: "what it earned", health score, rival trend.
 
@@ -280,3 +280,31 @@ Not in phase 5 (known, on purpose)
 - An idea poster cannot go to Facebook / Instagram from here (the post route takes only a daily poster).
 - A blog article is not in the sitemap (as before).
 - Tested with stand-in routes (5 new tests). Not tried on a real account: no real post, reply or article was made.
+
+## Phase 6 as built (25 Dec 2026): money and customers, only on the owner's yes
+Four more kinds of work in "tell the manager" (25 in all). This changes what phase 2 said ("no ad, no supplier order, no
+message to customers"): these now exist, each behind a card and the owner's yes, never by themselves.
+- `ad_set` ("ad rok do", "Diwali wale ad ka budget 500 kar do"): an ad that is ALREADY made is paused, started again, or
+  its daily budget changed (₹100 to ₹10,000). With two ads it asks which. The card shows the budget and what is spent;
+  starting again or raising the budget carries a warning that Facebook charges the owner's own ad account. A NEW ad is
+  not made here: the manager sends the owner to the Ads screen (the place, the audience and the link need the owner's eye).
+- `offer` ("10% off sab mithai par, 5 January tak"): an offer for the daily posters of those days (`poster_offers`). A last
+  day is asked for; three months at most. The card says it does not discount a bill and is not the website strip
+  (that is `site_edit`). Removed on the Calendar screen.
+- `dues_remind` ("Ramesh ko udhaar yaad dila do", "sab udhaar walon ko yaad bhejo"): the bill book's own payment
+  reminder, to one customer (name or mobile) or to everyone who owes. The card shows who, how much, the bills, and when
+  they were last reminded. It goes from the shop's WhatsApp; when that is not linked, the result gives the owner a button
+  to send it from their own. "Everyone" leaves out those reminded in the last 3 days (the route's own rule).
+- `po` ("Gupta Traders ko 10 cheeni ka order likho", "jo kam hai uska order bana do"): a purchase order, named items or
+  everything at or under its low-stock mark (to twice the mark). It is only WRITTEN in Purchases: nothing goes to the
+  supplier and no money moves; the owner sends it from that screen. Above ₹10,000 is said on the card. Can be taken back
+  (the order is cancelled).
+- Files: `gm-tell-calc.ts`, `gm-tell-server.ts`. Routes used: `/api/ads/campaigns`, `/api/ads/status`, `/api/ads/update`,
+  `/api/poster/calendar`, `/api/mobile/bills/<id>` (remind), `/api/mobile/bills/remind`, `/api/mobile/items`,
+  `/api/mobile/purchases`. No migration.
+
+Not in phase 6 (known, on purpose)
+- A new ad; a judgement of which ad is doing badly (the app has no such rule yet; phase 8).
+- A discount that is applied on bills, or a coupon code: the app has no such system.
+- Sending the purchase order to the supplier, paying a supplier: the owner's.
+- Tested with stand-in routes (5 new tests). Not tried on a real account: no ad was touched, no reminder sent.

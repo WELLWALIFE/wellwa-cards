@@ -79,6 +79,8 @@ function world({ hi = false } = {}) {
       if (j.id) { const row = db.poster_products.find((x) => x.id === j.id && x.user_id === owner); if (!row) return no(400, "not found"); const rest = { ...j }; delete rest.id; Object.assign(row, rest); return ok({ product: row }); }
       const row = { id: uuid(), user_id: owner, sort: 0, created_at: new Date().toISOString(), active: true, price: null, mrp: null, ...j }; db.poster_products.push(row); return ok({ product: row });
     }
+    if (p === "/api/mobile/items" && method === "GET") return ok({ items: w.own.items });
+    if (p === "/api/poster/calendar" && j.action === "offer") { w.own.offers.push(j); return ok({ ok: true }); }
     if (p === "/api/mobile/items") {
       const it = j.id ? db.ms_items.find((x) => x.id === j.id && x.owner_id === owner) : null;
       if (j.action === "adjust") { if (!it || it.serial) return no(400, "Pick a counted item."); it.qty = j.qty; return ok({ item: it }); }
@@ -120,6 +122,11 @@ function world({ hi = false } = {}) {
       if (j.action === "keep") { const row = db.posters.find((x) => x.profile_id === j.profile && x.for_date === j.date); row.url = j.url.split("?")[0]; return ok({ poster: row }); }
     }
     if (p === "/api/poster/calendar") { w.days.push(j); return ok({ ok: true, overrides: j.overrides }); }
+    if (p === "/api/ads/campaigns") return ok({ campaigns: w.own.ads, live: w.own.live });
+    if (p === "/api/ads/status" || p === "/api/ads/update") { w.own.adCalls.push({ p, ...j }); return w.own.adFails ? no(400, "Connect Facebook first.") : ok({ ok: true }); }
+    if (p === "/api/mobile/bills/remind") { w.own.remindAll += 1; return ok({ sent: 2, skipped: 1, manual: [] }); }
+    if (/^\/api\/mobile\/bills\/[0-9a-f-]{36}$/.test(p) && j.action === "remind") { w.own.reminded.push(p.split("/").pop()); return ok(w.own.linked ? { sent: true } : { sent: false, link: "https://wa.me/919876500001?text=hi", error: "not linked" }); }
+    if (p === "/api/mobile/purchases") { if (method === "GET") return ok({ purchases: w.own.purchases }); if (method === "PATCH") { w.own.cancelled.push(j.id); return ok({ ok: true }); } const id = uuid(); w.own.orders.push({ id, ...j }); return ok({ ok: true, id, total_paise: j.lines.reduce((a, l) => a + l.qty * l.cost, 0), order: true }); }
     if (p === "/api/social/accounts") return ok({ accounts: w.soc.accounts });
     if (p === "/api/google/status") return ok(w.soc.google);
     if (p === "/api/poster/today") return w.soc.today ? ok({ poster: w.soc.today }) : no(402, "plan", { error: "plan" });
@@ -151,6 +158,7 @@ function world({ hi = false } = {}) {
   w.biz = { profile: true, metaOk: true, meta: { address: "", about: "", map: "", gstin: "", aboutGuessed: false }, facts: { hours: "", upi: "", whatsapp: "", since: "", areas: "", social: {} } };
   w.metaWrites = [];
   w.soc = { accounts: [], google: { connected: false, status: "none" }, today: { id: uuid(), title: "Fresh today", caption: null }, posted: {}, badPost: [], googleFails: false, items: [], sent: [], blogs: [], blog: { title: "How to keep sweets fresh", body: `## Storing\n\n${"Keep them in a cool and dry place. ".repeat(20)}` } };
+  w.own = { ads: [], live: {}, adCalls: [], adFails: false, offers: [], remindAll: 0, reminded: [], linked: true, items: [], purchases: [], orders: [], cancelled: [] };
   w.hands.blog = async (topic) => { w.calls.push({ blog: topic }); return w.soc.blog; };
   /** A request's own context, as the route makes one for every request. */
   w.ctx = () => S.ctxOf(owner, hi, w.hands);
@@ -972,4 +980,125 @@ test("a blog article: written, shown, and kept only as a draft; not without the 
   w.shopOpen = false;
   r = await w.does({ do: "blog_write", topic: "anything" });
   assert.match(r.notes[0].text, /not in your plan/);
+});
+
+/* ---------------- phase 6: on the owner's yes ---------------- */
+test("an ad: paused, started again or its budget changed; which one is asked when there are two; a new one is not made", async () => {
+  const w = world();
+  let r = await w.does({ do: "ad_set", which: "", alt: "", act: "pause", rupees: null });
+  assert.match(r.notes[0].text, /No ad is running/);
+  const a = uuid(), b = uuid(), old = uuid();
+  w.own.ads = [{ id: a, campaign_id: "c1", name: "Diwali sweets", daily_paise: 20000, status: "ACTIVE", ended_at: null }, { id: b, campaign_id: "c2", name: "New shop", daily_paise: 30000, status: "PAUSED", ended_at: null }, { id: old, campaign_id: "c3", name: "Old", daily_paise: 10000, status: "ACTIVE", ended_at: "2026-11-01T00:00:00Z" }];
+  w.own.live = { c1: { status: "ACTIVE", spend: 1450, dailyPaise: 25000 } };
+  r = await w.does({ do: "ad_set", which: "", alt: "", act: "pause", rupees: null });
+  assert.equal(r.rows[0].card.title, "The ad will be paused");
+  assert.deepEqual(r.rows[0].card.lines, ["Ad: Diwali sweets", "Daily budget: ₹250", "Spent so far: ₹1,450"]);
+  assert.equal(r.rows[0].card.warn, undefined);
+  assert.equal(w.own.adCalls.length, 0);
+  assert.match((await w.yes(r.rows[0].id)).result.text, /"Diwali sweets" is paused/);
+  assert.deepEqual(w.own.adCalls[0], { p: "/api/ads/status", id: a, status: "PAUSED" });
+
+  r = await w.does({ do: "ad_set", which: "", alt: "", act: "resume", rupees: null });
+  assert.match(r.rows[0].card.warn[0], /Facebook takes about ₹300 a day/);
+  await w.yes(r.rows[0].id);
+  assert.deepEqual(w.own.adCalls[1], { p: "/api/ads/status", id: b, status: "ACTIVE" });
+
+  r = await w.does({ do: "ad_set", which: "", alt: "", act: "budget", rupees: 500 });
+  assert.equal(r.kind, "ask");                                   // two ads: which one?
+  r = await w.does({ do: "ad_set", which: "diwali", alt: "", act: "budget", rupees: null });
+  assert.equal(r.kind, "ask");
+  r = await w.does({ do: "ad_set", which: "diwali", alt: "", act: "budget", rupees: 50 });
+  assert.match(r.text, /₹100 to ₹10,000/);
+  r = await w.does({ do: "ad_set", which: "diwali", alt: "", act: "budget", rupees: 400 });
+  assert.equal(r.rows[0].card.lines[1], "Daily budget: ₹250 → ₹400");
+  assert.match(r.rows[0].card.warn[0], /₹150 more a day/);
+  await w.yes(r.rows[0].id);
+  assert.deepEqual(w.own.adCalls[2], { p: "/api/ads/update", id: a, daily_rupees: 400 });
+  w.own.adFails = true;
+  r = await w.does({ do: "ad_set", which: "diwali", alt: "", act: "budget", rupees: 200 });
+  assert.equal(r.rows[0].card.warn, undefined);                  // spending less needs no warning
+  assert.equal((await w.yes(r.rows[0].id)).status, "failed");
+});
+
+test("a poster offer: a last day is needed; it says what it does not do", async () => {
+  const w = world();
+  const today = new RealDate(NOW + 5.5 * HOUR).toISOString().slice(0, 10), plus = (d) => new RealDate(NOW + 5.5 * HOUR + d * 24 * HOUR).toISOString().slice(0, 10);
+  let r = await w.does({ do: "offer", text: "10% off on all sweets", from: "", till: "" });
+  assert.equal(r.kind, "ask");
+  r = await w.does({ do: "offer", text: "10% off on all sweets", from: "", till: plus(-2) });
+  assert.match(r.text, /last date has passed/);
+  r = await w.does({ do: "offer", text: "10% off on all sweets", from: "", till: plus(200) });
+  assert.match(r.text, /three months at most/);
+  r = await w.does({ do: "offer", text: "10% off on all sweets", from: plus(-5), till: plus(6) });
+  assert.match(r.rows[0].card.lines[1], /\(7 days\)/);
+  assert.match(r.rows[0].card.warn[0], /no discount is put on a bill by itself/);
+  await w.yes(r.rows[0].id);
+  assert.deepEqual(w.own.offers[0], { action: "offer", offer: { text: "10% off on all sweets", starts: today, ends: plus(6), scope: "all", active: true } });
+});
+
+test("a payment reminder: to one customer by name or mobile, or to everyone; never before the yes; no WhatsApp gives a button", async () => {
+  const w = world();
+  let r = await w.does({ do: "dues_remind", who: "", alt: "" });
+  assert.match(r.notes[0].text, /No customer owes any money/);
+  const bill = (name, phone, paise, extra = {}) => { const b = { id: uuid(), owner_id: w.owner, kind: "sale", status: "open", code: `B${db.ms_bills.length + 1}`, customer_name: name, customer_phone: phone, balance_paise: paise, created_at: new RealDate(NOW - 40 * 24 * HOUR).toISOString(), reminded_at: null, ...extra }; db.ms_bills.push(b); return b; };
+  const r1 = bill("Ramesh Kumar", "+919876500001", 150000); bill("Ramesh Kumar", "+919876500001", 50000);
+  bill("Sunita Devi", "+919876500002", 80000, { reminded_at: new RealDate(NOW - 24 * HOUR).toISOString() });
+  bill("Walk-in", "", 30000);
+  r = await w.does({ do: "dues_remind", who: "", alt: "" });
+  assert.equal(r.rows[0].card.title, "A payment reminder will go to 2 customers");
+  assert.deepEqual(r.rows[0].card.lines, ["Owed in all: ₹2,800", "Ramesh Kumar: ₹2,000", "Sunita Devi: ₹800", "1 bill has no mobile: nothing goes to those."]);
+  assert.equal(w.own.remindAll, 0);
+  let done = await w.yes(r.rows[0].id);
+  assert.equal(w.own.remindAll, 1);
+  assert.match(done.result.text, /went to 2 customers\. 1 left out/);
+
+  r = await w.does({ do: "dues_remind", who: "ramesh", alt: "" });
+  assert.deepEqual(r.rows[0].card.lines.slice(0, 2), ["Owes: ₹2,000 (2 bills)", "Mobile: 98765 00001"]);
+  assert.equal(r.rows[0].card.warn.length, 1);
+  done = await w.yes(r.rows[0].id);
+  assert.deepEqual(w.own.reminded, [r1.id]);
+  assert.match(done.result.text, /₹2,000 went to Ramesh Kumar on WhatsApp/);
+
+  r = await w.does({ do: "dues_remind", who: "9876500002", alt: "" });
+  assert.match(r.rows[0].card.warn[1], /went to them 1 day ago/);
+  w.own.linked = false;
+  done = await w.yes(r.rows[0].id);
+  assert.equal(done.result.link.href, "https://wa.me/919876500001?text=hi");
+  assert.match(done.result.text, /did not go by itself/);
+  r = await w.does({ do: "dues_remind", who: "Nobody", alt: "" });
+  assert.equal(r.kind, "ask");
+  w.shopOpen = false;
+  assert.match((await w.does({ do: "dues_remind", who: "", alt: "" })).notes[0].text, /not in your plan/);
+});
+
+test("a purchase order: named items or whatever is low, to a supplier; written only, and it can be cancelled", async () => {
+  const w = world();
+  const item = (name, stock, low, cost) => ({ id: uuid(), active: true, kind: "goods", name, brand: "", model: "", variant: "", low_qty: low, stock, cost_paise: cost });
+  const sugar = item("Sugar 50kg", 1, 4, 200000), ghee = item("Ghee tin", 9, 2, 800000), box = item("Sweet box", 0, 0, 0);
+  w.own.items = [sugar, ghee, box, { ...item("Delivery", 0, 0, 0), kind: "service" }];
+  w.own.purchases = [{ supplier_name: "Gupta Traders", supplier_phone: "+919811100001" }, { supplier_name: "Gupta Traders", supplier_phone: "+919811100001" }];
+  let r = await w.does({ do: "po", supplier: "", alt: "", low: true, lines: [] });
+  assert.match(r.text, /Which supplier/);
+  r = await w.does({ do: "po", supplier: "gupta", alt: "", low: true, lines: [] });
+  assert.equal(r.rows[0].card.title, "An order to Gupta Traders will be written");
+  assert.deepEqual(r.rows[0].card.lines, ["Sugar 50kg × 7 — ₹14,000", "At the last buying price, about: ₹14,000"]);   // the box has no mark: it is not guessed
+  assert.match(r.rows[0].card.warn.join("|"), /nothing goes to the supplier and no money moves.*above ₹10,000/);
+  assert.equal(w.own.orders.length, 0);
+  let done = await w.yes(r.rows[0].id);
+  assert.deepEqual([w.own.orders[0].order, w.own.orders[0].supplier_name, w.own.orders[0].supplier_phone, w.own.orders[0].lines], [true, "Gupta Traders", "+919811100001", [{ itemId: sugar.id, qty: 7, cost: 200000 }]]);
+  assert.equal(done.can_undo, true);
+  const back = await w.undo(r.rows[0].id);
+  assert.match(back.result.text, /cancelled/);
+  assert.deepEqual(w.own.cancelled, [w.own.orders[0].id]);
+
+  r = await w.does({ do: "po", supplier: "Sharma Dairy", alt: "", low: false, lines: [{ name: "ghee", alt: "", qty: 2 }, { name: "sweet box", alt: "", qty: 100 }] });
+  assert.deepEqual(r.rows[0].card.lines, ["Ghee tin × 2 — ₹16,000", "Sweet box × 100", "At the last buying price, about: ₹16,000 (1 without a known price)"]);
+  assert.match(r.rows[0].card.warn[0], /no supplier named "Sharma Dairy"/);
+  r = await w.does({ do: "po", supplier: "gupta", alt: "", low: false, lines: [{ name: "ghee", alt: "", qty: null }] });
+  assert.match(r.text, /How many of Ghee tin/);
+  r = await w.does({ do: "po", supplier: "gupta", alt: "", low: false, lines: [{ name: "rice", alt: "", qty: 2 }] });
+  assert.equal(r.kind, "ask");
+  w.own.items = [ghee];
+  r = await w.does({ do: "po", supplier: "gupta", alt: "", low: true, lines: [] });
+  assert.match(r.notes[0].text, /No item is at or under its low-stock mark/);
 });

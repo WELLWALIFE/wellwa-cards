@@ -82,7 +82,11 @@ export type Want =
   | { do: "post_today"; where: Place[] }
   | { do: "review_reply"; who: string; alt: string; text: string; only: "" | "review" | "comment" }
   | { do: "google_post"; text: string }
-  | { do: "blog_write"; topic: string };
+  | { do: "blog_write"; topic: string }
+  | { do: "ad_set"; which: string; alt: string; act: "pause" | "resume" | "budget"; rupees: number | null }
+  | { do: "offer"; text: string; from: string; till: string }
+  | { do: "dues_remind"; who: string; alt: string }
+  | { do: "po"; supplier: string; alt: string; low: boolean; lines: { name: string; alt: string; qty: number | null }[] };
 export type Routed =
   | { kind: "do"; wants: Want[] }
   | { kind: "answer" }                                   // a question about the business: answered from the records, not here
@@ -105,6 +109,7 @@ const AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 const at = (v: unknown) => { const s = S(v, 20); return AT.test(s) && !Number.isNaN(Date.parse(`${s}:00+05:30`)) ? s : ""; };
 /** That time as the database keeps it. */
 export const atIso = (v: string) => new Date(`${v}:00+05:30`).toISOString();
+const dayOnly = (v: unknown) => { const d = S(v, 10); return /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00+05:30`)) ? d : ""; };
 const oneOf = <T extends string>(v: unknown, list: readonly T[], d: T): T => (list.includes(v as T) ? (v as T) : d);
 const mode = (v: unknown): "" | PayMode => (PAY_MODES.includes(v as PayMode) ? (v as PayMode) : "");
 
@@ -136,6 +141,14 @@ function cleanWant(raw: unknown): Want | null {
     case "review_reply": return { do: "review_reply", who, alt, text: S(o.text, 600), only: o.only === "review" || o.only === "comment" ? o.only : "" };
     case "google_post": { const text = (typeof o.text === "string" ? o.text : "").replace(/[ \t]+/g, " ").trim().slice(0, 1500); return text.length >= 10 ? { do: "google_post", text } : null; }
     case "blog_write": { const topic = S(o.topic, 200); return topic.length >= 3 ? { do: "blog_write", topic } : null; }
+    case "ad_set": { const act = oneOf(o.act, ["pause", "resume", "budget"] as const, "pause"); return o.act === act ? { do: "ad_set", which: S(o.which, 80), alt, act, rupees: act === "budget" ? whole(o.rupees) : null } : null; }
+    case "offer": { const text = S(o.text, 60); return text.length >= 3 ? { do: "offer", text, from: dayOnly(o.from), till: dayOnly(o.till) } : null; }
+    case "dues_remind": return { do: "dues_remind", who, alt };
+    case "po": {
+      const lines = (Array.isArray(o.lines) ? o.lines : []).slice(0, 12).map((l) => (l && typeof l === "object" ? (l as Record<string, unknown>) : {})).map((l) => ({ name: S(l.name, 80), alt: S(l.alt, 80), qty: whole(l.qty) })).filter((l) => l.name);
+      const low = o.low === true && !lines.length;
+      return lines.length || low ? { do: "po", supplier: S(o.supplier, 80), alt, low, lines } : null;
+    }
     default: return null;
   }
 }
@@ -211,6 +224,10 @@ ACTIONS
 {"do":"review_reply","who":"","alt":"","text":"","only":""}   answer the Google reviews and Facebook / Instagram comments that have no reply yet. "who": the customer's name, only if the owner means one person's. "text": the reply in the owner's own words, only if they said what to answer. "only": "review" or "comment" if the owner said only those, else "".
 {"do":"google_post","text":"..."}   put a written update on the Google Business Profile (not a poster). "text": the update as a short public post, in the owner's language, saying only what the owner said (an offer, a notice, a new arrival).
 {"do":"blog_write","topic":"..."}   write a blog article for the business's website. "topic": what it should be about, in the owner's words.
+{"do":"ad_set","which":"","alt":"","act":"pause","rupees":null}   a Facebook / Instagram ad that is ALREADY made: stop it for now ("pause"), start it again ("resume"), or change its daily budget ("budget", with "rupees": the NEW rupees a day). "which": the ad's name if the owner said one. A NEW ad cannot be made here (cannot: ads).
+{"do":"offer","text":"","from":"YYYY-MM-DD","till":"YYYY-MM-DD"}   an offer for the coming posters (for example "10% off on all sweets"). "text": the offer in a few words, as the owner said it. "from": the first day (today if not said). "till": the last day, only if the owner said it. An offer strip on the WEBSITE is site_edit, not this.
+{"do":"dues_remind","who":"","alt":""}   send a payment reminder on WhatsApp to a customer who owes money on a bill. "who": the customer's name or mobile; "" = everyone who owes.
+{"do":"po","supplier":"","alt":"","low":false,"lines":[{"name":"","alt":"","qty":0}]}   write a purchase order to a supplier (goods to be bought; nothing is paid or sent). "lines": each item with how many. "low": true with no lines when the owner says to order whatever is running low. "supplier": the supplier's name, if said.
 {"do":"biz_set","field":"","value":""}   the owner TELLS you a detail of their business, to keep (it also goes on the website where the website shows it). "field" is one of: address (the full address), hours (opening timings, as the owner said them, e.g. "Mon-Sat 10 am - 8 pm, Sunday closed"), about (what the business is and does, in the owner's own words, at least two sentences: write down what they said, add nothing), map (a Google Maps link), gstin (the 15-character GST number), upi (the UPI ID, like name@bank), whatsapp (a separate WhatsApp number for customers, 10 digits), instagram, facebook, youtube (the link or the handle), since (the year the business started), areas (the areas or cities it serves). One action per detail. Only what the owner said: never make up or improve a value.
 
 RULES
@@ -358,7 +375,16 @@ export type Plan =
   | { do: "post_today"; poster: string; title: string; caption: string; save: boolean; accounts: { id: string; provider: Place; name: string }[]; google: boolean }
   | { do: "review_reply"; replies: ReplyPlan[] }
   | { do: "google_post"; text: string }
-  | { do: "blog_write"; title: string; body: string };
+  | { do: "blog_write"; title: string; body: string }
+  | { do: "ad_set"; id: string; name: string; act: "pause" | "resume" | "budget"; rupees: number; was: number }
+  | { do: "offer"; text: string; from: string; till: string }
+  | { do: "dues_remind"; all: boolean; bill: string; who: string; count: number; paise: number }
+  | { do: "po"; supplier: string; phone: string; lines: { itemId: string; name: string; qty: number; cost: number }[] };
+
+/** One day as people say it: 5 Jan. */
+export const daySay = (day: string, hi: boolean) => { const d = new Date(`${day}T00:00:00+05:30`); return Number.isNaN(d.getTime()) ? day : new Intl.DateTimeFormat(hi ? "hi-IN" : "en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" }).format(d); };
+/** Days between two days, the second after the first. */
+export const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
 
 /** The website traps a change of words can walk into: said on the card, so the owner knows before the yes. */
 export function siteWarnings(ops: EditOp[], site: { slides: number; premium: boolean }, hi: boolean): string[] {
