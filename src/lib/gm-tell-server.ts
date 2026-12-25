@@ -627,7 +627,10 @@ export async function tellSay(ctx: Ctx, said: string, prev?: { said: string; ask
   const items = shop.open ? shop.items.map(itemTitle) : [];
   const input = routerInput({ now: nowLine(), business: String(card?.data?.company || card?.data?.name || "").slice(0, 80), products: products.filter((p) => p.active !== false).map((p) => p.name),
     items, itemsLeft: Math.max(0, items.length - 150), team: team.people.map((p) => p.name), stages: crm.names }, said, prev);
-  const routed = cleanRouted(await hands.route(ROUTER_SYSTEM, input).catch(() => null));
+  // No answer from the AI at all (it is down, or its account has no balance) is not "I did not follow": the owner would say it again and again.
+  const heard = await hands.route(ROUTER_SYSTEM, input).catch(() => null);
+  if (heard === null || heard === undefined) return { kind: "text", text: T(hi, "मेरा AI अभी जवाब नहीं दे रहा, इसलिए मैं यह बात समझ नहीं पाया। थोड़ी देर में फिर बोलें। बार-बार ऐसा हो तो Shubhora की टीम को बताएँ।", "My AI is not answering right now, so I could not read this. Tell me again in a little while. If it keeps happening, tell the Shubhora team.") };
+  const routed = cleanRouted(heard);
   switch (routed.kind) {
     case "none": return { kind: "text", text: T(hi, "मैं ठीक से समझ नहीं पाया। एक बार दूसरे शब्दों में बताएँ कि क्या करना है।", "I did not follow. Tell me once more, in other words, what to do.") };
     case "hello": return { kind: "text", text: T(hi, "जी, बताइए — क्या करना है, या क्या जानना है?", "Yes, tell me: what should I do, or what do you want to know?") };

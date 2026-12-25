@@ -49,6 +49,10 @@ test("work and hands: too little to say; keeping up; one overloaded; short of ha
   t = C.teamOf({ ...NONE, people, tasks: [...many(3, () => task("a", "open", DAY)), ...many(3, () => task("a", "done")), ...many(4, () => task("b", "missed")), ...many(2, () => task("b", "done"))] });
   assert.deepEqual([t.demand.level, t.demand.hire], ["act", true]);
   assert.match(t.demand.en, /7 of 12 pieces of work ran late in 30 days \(58%\), and 2 of 2 people are overloaded/);
+  // Nothing was marked done at all: that is a team that does not answer, not a team that is too small.
+  t = C.teamOf({ ...NONE, people, tasks: [...many(6, () => task("a", "missed")), ...many(6, () => task("b", "open", DAY))] });
+  assert.deepEqual([t.demand.level, t.demand.hire], ["act", false]);
+  assert.match(t.demand.en, /not one was marked done.*not answering me/);
   // An old open task counts as open now, not as this month's work.
   t = C.teamOf({ ...NONE, people, tasks: [{ ...task("a", "open"), created_at: ago(90 * DAY) }] });
   assert.deepEqual([t.load[0].given, t.load[0].open], [0, 1]);

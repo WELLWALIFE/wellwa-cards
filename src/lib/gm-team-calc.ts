@@ -75,7 +75,11 @@ export function demandOf(load: Load[]): Team["demand"] {
   if (!load.length) return null;
   const given = load.reduce((a, l) => a + l.given, 0), late = load.reduce((a, l) => a + l.late, 0), heavy = load.filter((l) => l.heavy);
   if (given < 10) return { level: "ok", hire: false, en: `Only ${given} ${plural(given, "piece", "pieces")} of work went through me in 30 days: too little to say whether you need more hands.`, hi: `30 दिन में सिर्फ़ ${given} काम मेरे ज़रिए गए: इतने से नहीं कह सकता कि और लोग चाहिए या नहीं।` };
-  const pct = Math.round((late / given) * 100);
+  const pct = Math.round((late / given) * 100), done = load.reduce((a, l) => a + l.done, 0);
+  // Nothing marked done at all is not a shortage of hands: nobody is answering, and one more person would not answer either.
+  if (pct >= 30 && done === 0) return { level: "act", hire: false,
+    en: `${late} of ${given} pieces of work ran late in 30 days (${pct}%) and not one was marked done. That is not a shortage of hands: the team is not answering me. Speak to them first.`,
+    hi: `30 दिन में ${given} में से ${late} काम देर से हुए (${pct}%) और एक भी पूरा नहीं लिखा गया। यह हाथों की कमी नहीं है: टीम मुझे जवाब नहीं दे रही। पहले उनसे बात करें।` };
   if (pct >= 30 && heavy.length * 2 >= load.length) return { level: "act", hire: true,
     en: `${late} of ${given} pieces of work ran late in 30 days (${pct}%), and ${heavy.length} of ${load.length} ${plural(load.length, "person is", "people are")} overloaded. The team looks short of hands: think about one more person.`,
     hi: `30 दिन में ${given} में से ${late} काम देर से हुए (${pct}%), और ${load.length} में से ${heavy.length} लोगों पर ज़्यादा बोझ है। टीम में हाथ कम लग रहे हैं: एक और व्यक्ति रखने पर सोचें।` };

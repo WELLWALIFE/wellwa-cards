@@ -1126,3 +1126,11 @@ test("a complaint: needs the customer and a number (from the customers if known)
   w.shopOpen = false;
   assert.match((await w.does({ do: "ticket", who: "X", phone: "", problem: "Late delivery", urgent: false })).notes[0].text, /not in your plan/);
 });
+
+test("the AI does not answer at all: it says so, and does not say it did not follow", async () => {
+  const w = world();
+  w.hands.route = async () => null;
+  const r = await S.tellSay(w.ctx(), "kal 10 baje bank jana hai");
+  assert.equal(r.kind, "text");
+  assert.match(r.text, /My AI is not answering right now/);
+});

@@ -359,3 +359,9 @@ Not in phase 8 (known, on purpose)
 - The score's history and a forecast; rupees earned by the manager; benchmarks against similar businesses.
 - A business without Google connected, or with under two weekly reports, sees no rivals card.
 - Seen in a browser with made-up records and stand-in routes (phases 7 and 8); 4 tests. Not tried on real data.
+
+## After the first look on real data (25 Dec 2026)
+- No answer from the AI at all (down, or its account without balance) → the box says "My AI is not answering right now",
+  not "I did not follow".
+- Work and hands: 30% or more late AND nothing marked done in 30 days → "the team is not answering me, speak to them
+  first", never "think about one more person".
