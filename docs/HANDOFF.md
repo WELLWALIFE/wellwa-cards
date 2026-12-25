@@ -1590,4 +1590,12 @@ The owner's own app does not show "paused" yet.
   "Call / WhatsApp" button. Other videos keep their card (plainEnd is set by the reel only).
 - Tested on the local copy with the real worker and voice and a pretend Gemini: the real AI's polishing has NOT been seen yet, only that its answer is checked and used.
 - After deploy 52 the real AI was asked on the live app (owner's own text, nothing charged, 13 s): names and spelling corrected ("subhora" → "shubhora"), 6 lines → 5. No reel of 6 pictures has been made on the server since the fix.
-- BUILT, NOT DEPLOYED: the call to act goes to the last line and no sentence is cut over two scenes (prompt); a reel opened with "Edit" also has "Polish with AI".
+- DEPLOYED (deploy 53, 4578ccf2): the call to act goes to the last line and no sentence is cut over two scenes (prompt); a reel opened with "Edit" also has "Polish with AI".
+
+## 25 Dec 2026 (night): Product video repaired after the owner's own video: BUILT, NOT DEPLOYED
+- Black box: a see-through PNG saved as JPEG turns black. New bridge/photo-cut.mjs (tests beside it) cuts light AND black backdrops; a photo that cannot be cut is shown as a card with round corners; a black backdrop shown whole (also in reels) turns white. A night photo is left alone. All uploads now fill white before a JPEG is written. Photos already saved in black stay as they are in storage.
+- Product in every scene, the closing one too; whole and above the moving words. Company name up to 60 letters on two lines. Words and logo are a still layer over the moving picture (they were zoomed and cut).
+- The free 3-second opening had been left out on the server without a word (ffmpeg passed 900 MB): every still is now given once and scenes are joined by reel-join. Peak seen on 2 cores: 670 MB (was over 900).
+- Words: the product's own benefits and offer go to the AI, one line must say something true of THIS product; no "number on screen" when nothing is shown. speakable() cut a last "पर" from lines without a number: fixed.
+- Screen: number / website switches for the last page (shared with the reel, off by default) and "Keep my words" after the polish. Pro video's screen is unchanged.
+- Seen only on a local trial (pretend Gemini, real ElevenLabs voice, a borrowed kitchen picture); not yet on the server. AI-filmed first seconds: not started, needs the owner's yes for the cost.

@@ -88,8 +88,8 @@ export async function POST(request: Request) {
       : kind === "banner"
       ? await sharp(src).rotate().resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true }).png().toBuffer()
       : kind === "wide"
-      ? await polish(sharp(src).rotate().resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true })).jpeg({ quality: 84, mozjpeg: true }).toBuffer()
-      : await polish(sharp(src).rotate().resize(600, 600, { fit: "cover", position: "attention" })).jpeg({ quality: 88 }).toBuffer();
+      ? await polish(sharp(src).rotate().resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true }).flatten({ background: "#ffffff" })).jpeg({ quality: 84, mozjpeg: true }).toBuffer()
+      : await polish(sharp(src).rotate().resize(600, 600, { fit: "cover", position: "attention" }).flatten({ background: "#ffffff" })).jpeg({ quality: 88 }).toBuffer();
   } catch { return NextResponse.json({ error: "That file is not an image." }, { status: 400 }); }
   const jpeg = kind === "photo" || kind === "wide";
   const key = `poster/${me.id}/${kind}-${Date.now()}.${jpeg ? "jpg" : "png"}`;

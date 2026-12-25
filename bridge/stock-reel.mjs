@@ -8,6 +8,7 @@ import { avatarClip } from "./presenter-engine.mjs";
 import { isEleven, spareVoice } from "./eleven.mjs";
 import { detail, calmer, fitOf, panPath, zoomMove } from "./photo-move.mjs";
 import { calm, clipStarts, joinClips, xfadeGraph } from "./reel-join.mjs";
+import { noBlackBox } from "./photo-cut.mjs";
 export { pexelsList, findClip }; // explainer-engine and stock-art import them from here
 
 const W = 1080, Hh = 1920, XF = 0.4;
@@ -139,7 +140,7 @@ export async function processStockReel(job, H) {
       const sc = scenes[i]; if (!sc.image || talk.has(i)) continue;
       const img = await H.fetchPhoto(String(sc.image).split("?")[0]); if (!img) continue;
       try {
-        const up = await sharp(img).rotate().toBuffer(), m = await sharp(up).metadata();
+        const up = await sharp(sc.full ? img : await noBlackBox(img)).rotate().toBuffer(), m = await sharp(up).metadata();
         const fit = sc.full ? "full" : fitOf(m.width, m.height, sc.focus), still = path.join(dir, `still-${i}.jpg`); let pan = null;
         if (fit === "full") await sharp(up).resize(W, Hh, { fit: "cover" }).jpeg({ quality: 92 }).toFile(still);
         else if (fit === "pan") { const pw = Math.max(W, Math.round((m.width / m.height) * Hh)); await sharp(up).resize(pw, Hh, { fit: "fill" }).jpeg({ quality: 92 }).toFile(still); pan = panPath(pw, W, sc.focus); } else { // any other shape stays whole, on a soft copy of itself

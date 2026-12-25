@@ -23,6 +23,7 @@ import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { renderAd, renderScene, defaultScript, FORMATS as AD_FORMATS, CTA_LABELS } from "./ad-engine.mjs";
 import * as AD_ENGINE from "./ad-engine.mjs";
+import { noBlackBox } from "./photo-cut.mjs";
 import { renderRealisticAd, omniI2V } from "./realistic-engine.mjs";
 import { renderPresenterAd } from "./presenter-engine.mjs";
 import { wordCues, renderCuePngs, burnCaptions, reframe } from "./caption-engine.mjs";
@@ -1095,8 +1096,16 @@ function templateKinds(n, hasOffer) {
   return out;
 }
 
+/** "आज ही WhatsApp कीजिए — number स्क्रीन पर है।" → "आज ही WhatsApp कीजिए।" */
+function noScreenTalk(line) {
+  const parts = String(line).split(/\s*[,—–।|]\s*|\s+-\s+|\.\s+/).filter((x) => x.trim()), kept = parts.filter((x) => !/स्क्रीन|screen/i.test(x));
+  return kept.length && kept.length < parts.length ? `${kept.join(", ")}।`.replace(/[.।]+$/, hasDevanagari(line) ? "।" : ".") : line;
+}
+const hasDevanagari = (x) => /[\u0900-\u097F]/.test(String(x));
+
 /** A spoken line without phone numbers (7+ digits, spaces/dashes allowed) and the little word left dangling after one. */
 function speakable(line) {
+  if (!/\+?\d[\d\s-]{5,}\d/.test(String(line ?? ""))) return String(line ?? "").trim(); // no number, nothing to tidy: "अब एक button पर।" lost its last word
   const t = String(line ?? "").replace(/\+?\d[\d\s-]{5,}\d/g, " ").replace(/\s+(पर|par|on|at)\s*([।.!,])/giu, "$2").replace(/\s+(पर|par)\s+(और|aur)\s+/giu, " और ").replace(/\s{2,}/g, " ").replace(/\s+([।.!,])/g, "$1").trim();
   return t || String(line ?? "");
 }
@@ -1211,6 +1220,8 @@ async function processAd(job) {
         if (inp.tier !== "testimonial") lines[i] = speakable(lines[i]);
         // the closing card shows a NUMBER: a line that says "link on screen" is wrong (27 Oct 2026)
         if (inp.phone && !inp.website && i === lines.length - 1) lines[i] = lines[i].replace(/\blink\b/gi, "number").replace(/लिंक/g, "number");
+        // nothing is written on the closing card: "number / details स्क्रीन पर है" would send people looking for it (25 Dec 2026)
+        if (inp.tier === "template" && !inp.phone && !inp.website && i === lines.length - 1) lines[i] = noScreenTalk(lines[i]);
         if (inp.voice !== false) { try { sec = await ttsLine(lines[i], w, inp.voiceStyle || "warm", inp.lang); wavs.push(w); } catch (e) { console.error("[ad] tts", e.message, "line:", JSON.stringify(lines[i]).slice(0, 160)); } }
         voLines.push({ text: lines[i], sec, caption: wordCaps ? "" : (captions?.[i] ?? lines[i]), visual: planScenes?.[i]?.visual, motion: planScenes?.[i]?.motion, still: planScenes?.[i]?.still, wav: wavs.includes(w) ? w : null });
         await prog({ progress: { text: `Recording the voice (${i + 1} of ${lines.length})…` } });
@@ -1255,7 +1266,7 @@ async function processAd(job) {
       }
     }
     const photos = []; for (const u of (Array.isArray(inp.photos) ? inp.photos.slice(0, 5) : [])) { const b = await fetchPhoto(u); if (b) photos.push(b); }
-    const photo = photos[0] ?? null;
+    let photo = photos[0] ?? null;
     const logo = inp.logoUrl ? await fetchPhoto(inp.logoUrl) : null;
     // PRO look for the product video (owner, 27 Oct 2026): the product cut out of its photo and stood in a real-looking
     // room (AI draws only the empty room, never the product), big type, a logo mark. ~₹3 per room picture.
@@ -1266,6 +1277,8 @@ async function processAd(job) {
       pro = { cut, bgs };
       console.log(`[ad] ${job.id.slice(0, 8)} pro look: cut-out ${cut ? "yes" : "no"}, rooms ${bgs.length}`);
     }
+    for (let i = 0; i < photos.length; i++) photos[i] = await noBlackBox(photos[i]); // after the cut-out: shown whole, or given to the AI, a black backdrop becomes white
+    photo = photos[0] ?? null;
     const music = musicFile(inp.music);
     // Every tier can ship in all three ratios: template/testimonial re-render per ratio (cheap);
     // realistic/presenter generate ONCE (first ratio) and the others are reframed from it.

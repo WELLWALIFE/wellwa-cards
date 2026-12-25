@@ -24,7 +24,7 @@ export async function POST(request: Request) {
       if (r.ok && Number(r.headers.get("content-length") || 0) <= MAX_PHOTO) {
         const raw = Buffer.from(await r.arrayBuffer());
         if (raw.length <= MAX_PHOTO) {
-          const small = await sharp(raw, { failOn: "none", limitInputPixels: 80_000_000 }).rotate().resize({ width: 1024, height: 1024, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 85 }).toBuffer();
+          const small = await sharp(raw, { failOn: "none", limitInputPixels: 80_000_000 }).rotate().resize({ width: 1024, height: 1024, fit: "inside", withoutEnlargement: true }).flatten({ background: "#ffffff" }).jpeg({ quality: 85 }).toBuffer();
           parts.push({ inlineData: { mimeType: "image/jpeg", data: small.toString("base64") } });
         }
       }

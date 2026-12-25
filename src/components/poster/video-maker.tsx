@@ -23,6 +23,7 @@ import { useT } from "@/lib/poster-i18n";
 import { adCredits, proCredits } from "@/lib/media/ad-pricing";
 import { ReelMaking } from "@/components/poster/reel-making";
 import { BrandPick, type BrandChoice } from "@/components/poster/brand-pick";
+import { ReelEndCard, useEndCard } from "@/components/poster/reel-end-card";
 
 type Scene = { text: string; caption_text: string; visual: string; motion: string; still?: string };
 type Plan = { headline: string; scenes: Scene[]; cta: string; caption: string; features: string[]; voice?: string; music?: string; template?: string };
@@ -65,7 +66,9 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
   const [stage, setStage] = useState<"choose" | "review" | "track">("choose");
   // step 1
   const [products, setProducts] = useState<MyProduct[]>([]); const [productId, setProductId] = useState(""); const [product, setProduct] = useState("");
-  const [category, setCategory] = useState(""); const [phone, setPhone] = useState(""); const [firm, setFirm] = useState("");
+  const [category, setCategory] = useState(""); const [phone, setPhone] = useState(""); const [profileId, setProfileId] = useState("");
+  // The number and the website on the last page: the reel's own two switches, off until switched on and remembered (owner, 25 Dec 2026). Pro video keeps its number.
+  const end = useEndCard(profileId, phone); const [firm, setFirm] = useState("");
   const [brand, setBrand] = useState<BrandChoice>({ name: "", logo: "" });
   const [offer, setOffer] = useState("");
   // Pro video: how the product is really operated (owner, 27 Oct 2026: "display se nahi chalta, button se chalta hai").
@@ -74,6 +77,7 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
   const DRAFT = `video.draft.${tier}`; const [draftReady, setDraftReady] = useState(false);
   // The owner's own words (owner, 27 Oct 2026: "user kuch text likhe, AI usko perfect likhe, user check kare, phir bane").
   const [notes, setNotes] = useState(""); const [polishing, setPolishing] = useState(false);
+  const [mine, setMine] = useState<Plan | null>(null); // the words before "Polish with AI", to go back to them
   const [lang, setLang] = useState("hi"); const [moreLangs, setMoreLangs] = useState(false);
   // step 2
   const [plan, setPlan] = useState<Plan | null>(null);
@@ -108,11 +112,11 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
     const [, pr, pp] = await Promise.all([
       refresh(),
       api<{ products?: MyProduct[] }>("/api/poster/products").catch(() => null),
-      api<{ profiles?: { name: string; phone?: string; is_default?: boolean; category?: string }[] }>("/api/poster/profiles").catch(() => null),
+      api<{ profiles?: { id?: string; name: string; phone?: string; is_default?: boolean; category?: string }[] }>("/api/poster/profiles").catch(() => null),
     ]);
     const l = pr?.data.products ?? []; setProducts(l); if (l.length === 1) { setProductId(l[0].id); try { setUsage(localStorage.getItem(`pro.usage.${l[0].id}`) ?? ""); } catch { /* private window */ } }
     const p = (pp?.data.profiles ?? []).find((x) => x.is_default) ?? pp?.data.profiles?.[0];
-    if (p) { setFirm(p.name); setPhone(p.phone || ""); setCategory(p.category || ""); }
+    if (p) { setProfileId(p.id ?? ""); setFirm(p.name); setPhone(p.phone || ""); setCategory(p.category || ""); }
     // Where the owner left off comes back after a refresh (owner, 27 Oct 2026: "jitna ban jaaye utna save hona chahiye").
     try {
       const d = JSON.parse(localStorage.getItem(DRAFT) || "null") as Draft | null;
@@ -155,7 +159,7 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
     try {
       const p = await post("/api/media/ad-plan", { ...base(len), features: [], photo: chosen?.photo_url || undefined, ...(real && usage.trim() ? { usage: usage.trim() } : {}) });
       if (!p.ok) { setErr(p.status === 0 ? (hi ? "Internet नहीं है — फिर try करें।" : "No internet — please try again.") : (hi ? "शब्द नहीं लिखे जा सके। फिर try करें।" : "Could not write the words. Please try again.")); return; }
-      const pl = p.data.plan as Plan; setPlan(pl); setEditing(false);
+      const pl = p.data.plan as Plan; setPlan(pl); setMine(null); setEditing(false);
       const ph = chosen ? [...new Set([...(chosen.photo_url ? [chosen.photo_url] : []), ...(real ? (chosen.photos ?? []).filter((x) => x.role !== "context").map((x) => x.url) : [])])].slice(0, real ? 5 : 1) : [];
       // Pro video: the storyboard — one picture per shot, made now, seen and changed before anything is paid.
       void ph; // Pro video (cinematic): the model frames every cut from the product photos — no storyboard pictures to make
@@ -177,7 +181,7 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
     if (!idem.current) { try { idem.current = crypto.randomUUID(); } catch { idem.current = `${Date.now()}-${Math.random().toString(36).slice(2)}`; } }
     setErr(""); setNeedCredits(null); setBusy("create");
     try {
-      const r = await post("/api/media/ad", { ...base(), idem: idem.current, photos, logoUrl: brand.logo, headline: plan.headline, features: (plan.features ?? []).slice(0, 4), script: [...plan.scenes.map((s) => s.text), plan.cta], scenes: plan.scenes, cta: plan.cta, caption: plan.caption, voice: vo, voiceStyle, template: look, music, captions: subs && vo ? "words" : "off", variants: 1, ...(real ? { cinematic: true } : { hook }) });
+      const r = await post("/api/media/ad", { ...base(), ...(real ? {} : { phone: end.shownPhone, website: end.shownWeb }), idem: idem.current, photos, logoUrl: brand.logo, headline: plan.headline, features: (plan.features ?? []).slice(0, 4), script: [...plan.scenes.map((s) => s.text), plan.cta], scenes: plan.scenes, cta: plan.cta, caption: plan.caption, voice: vo, voiceStyle, template: look, music, captions: subs && vo ? "words" : "off", variants: 1, ...(real ? { cinematic: true } : { hook }) });
       if (!r.ok) {
         setErr(String(r.data.error ?? "") || (r.status === 0 ? (hi ? "Server तक नहीं पहुँचे। Internet देखकर दोबारा दबाएँ — दो बार पैसे नहीं कटेंगे।" : "We could not reach the server. Check your internet and tap again — you will not be charged twice.") : (hi ? "Video शुरू नहीं हो पाई। फिर try करें।" : "Could not start the video. Please try again.")));
         if (r.status === 402) setNeedCredits(Math.max(1, Number(r.data.cost) || cost));
@@ -191,7 +195,7 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
   function openEdit(j: Job) {
     const inp = j.input;
     if (!inp?.scenes?.length) { setRowMsg((m) => ({ ...m, [j.id]: { t: hi ? "इस video के शब्द save नहीं हैं — नई video बनाइए।" : "This video's words were not saved — please make a new one.", ok: false } })); return; }
-    setPlan({ headline: inp.headline ?? "", scenes: inp.scenes, cta: inp.cta ?? "", caption: inp.caption ?? "", features: inp.features ?? [] });
+    setMine(null); setPlan({ headline: inp.headline ?? "", scenes: inp.scenes, cta: inp.cta ?? "", caption: inp.caption ?? "", features: inp.features ?? [] });
     if (inp.product) { const m = products.find((p) => p.name === inp.product); if (m) setProductId(m.id); else { setProductId(""); setProduct(inp.product); } }
     if (inp.offer !== undefined) setOffer(inp.offer);
     if (inp.lang) setLang(inp.lang);
@@ -224,8 +228,7 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
       const r = await post("/api/media/ad-plan", { ...base(), polish_only: true, plan, photo: chosen?.photo_url || undefined, ...(real && usage.trim() ? { usage: usage.trim() } : {}) });
       if (!r.ok) { setErr(String(r.data.error ?? "") || (hi ? "AI अभी सुधार नहीं पाया — फिर दबाएँ।" : "The AI could not polish it — tap again.")); return; }
       const np = r.data.plan as Plan;
-      setPlan(np);
-      
+      setMine(plan); setPlan(np);
     } finally { setPolishing(false); }
   }
   function relength(n: number) { if (n === length || busy) return; setLength(n); writeWords(n); }
@@ -345,7 +348,7 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
             </div>
             <div>
               <p className={label}>{num(4)} {hi ? "Video पर आपकी पहचान" : "Your name on the video"}</p>
-              <BrandPick hi={hi} firm={firm} brands={[...(chosen?.brand ? [chosen.brand] : []), ...brands]} phone={phone} onChange={onBrand} corner={false} />
+              <BrandPick hi={hi} firm={firm} brands={[...(chosen?.brand ? [chosen.brand] : []), ...brands]} phone={real ? phone : ""} onChange={onBrand} corner={false} />
             </div>
             {errBox}
             {(() => { const b = jobs.find(busyJob); if (!b) return null; return <button type="button" onClick={() => { setTrackId(b.id); setStage("track"); toTop(); }} className="flex w-full items-center gap-2 rounded-xl bg-brand-soft px-3 py-2.5 text-left text-sm font-semibold text-brand-ink"><LoaderCircle className="h-4 w-4 shrink-0 animate-spin" /><span className="flex-1">{hi ? "एक video बन रही है" : "A video is being made"}</span><span>{hi ? "देखें →" : "See →"}</span></button>; })()}
@@ -387,6 +390,9 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
                 ))}
                 <div className="rounded-xl border border-dashed border-border p-2.5 focus-within:border-brand"><span className="text-[11px] font-bold text-muted">{hi ? "आख़िरी line" : "Closing line"}</span><input value={plan.cta} onChange={(e) => setPlan({ ...plan, cta: e.target.value })} className="w-full bg-transparent text-[15px] outline-none" /></div>
               </div>
+              {mine && <div className="flex items-center gap-2 rounded-xl bg-brand-soft px-3 py-2 text-xs text-brand-ink"><span className="min-w-0 flex-1 font-semibold">{hi ? "✨ AI ने आपके शब्द सुधार दिए" : "✨ AI polished your words"}</span>
+                <button type="button" disabled={busy !== "" || polishing} onClick={() => { setPlan(mine); setMine(null); }} className="min-h-9 shrink-0 rounded-full border border-brand bg-surface px-3 font-bold disabled:opacity-50">{hi ? "मेरे ही शब्द रखो" : "Keep my words"}</button></div>}
+              {!real && <div className="rounded-xl border border-dashed border-border px-2.5 pt-2"><p className="text-[11px] font-bold text-muted">{hi ? "आख़िरी page पर" : "On the last page"}</p><ReelEndCard hi={hi} end={end} /></div>}
             </div>
 
             <div className="rounded-2xl border border-border bg-surface">

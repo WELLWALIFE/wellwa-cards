@@ -25,8 +25,9 @@ export async function fileToDataUrl(
       canvas.height = h;
       const ctx = canvas.getContext("2d");
       if (!ctx) return resolve(dataUrl);
-      ctx.drawImage(img, 0, 0, w, h);
       const type = file.type === "image/png" ? "image/png" : "image/jpeg";
+      if (type === "image/jpeg") { ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, w, h); } // see-through parts would turn black
+      ctx.drawImage(img, 0, 0, w, h);
       resolve(canvas.toDataURL(type, quality));
     };
     img.onerror = () => resolve(dataUrl);

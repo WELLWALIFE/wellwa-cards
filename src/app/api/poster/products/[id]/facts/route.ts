@@ -57,7 +57,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   let n = 0;
   for (const ph of photos) {
     const buf = await fetchImage(ph.url); if (!buf) continue;
-    const small = await sharp(buf).rotate().resize({ width: 1024, height: 1024, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 88 }).toBuffer().catch(() => null);
+    const small = await sharp(buf).rotate().resize({ width: 1024, height: 1024, fit: "inside", withoutEnlargement: true }).flatten({ background: "#ffffff" }).jpeg({ quality: 88 }).toBuffer().catch(() => null);
     if (!small) continue;
     n += 1; parts.push({ text: `Image ${n}: ${ph.view || "untagged"}` }, { inlineData: { mimeType: "image/jpeg", data: small.toString("base64") } });
   }

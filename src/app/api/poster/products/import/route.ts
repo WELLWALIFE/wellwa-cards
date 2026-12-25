@@ -41,7 +41,7 @@ export async function POST(request: Request) {
         if (!r?.ok) return null;
         const raw = Buffer.from(await r.arrayBuffer());
         if (raw.length > MAX_PHOTO) return null;
-        return sharp(raw, { failOn: "none", limitInputPixels: 80_000_000 }).rotate().resize({ width: 640, height: 640, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 78 }).toBuffer().catch(() => null);
+        return sharp(raw, { failOn: "none", limitInputPixels: 80_000_000 }).rotate().resize({ width: 640, height: 640, fit: "inside", withoutEnlargement: true }).flatten({ background: "#ffffff" }).jpeg({ quality: 78 }).toBuffer().catch(() => null);
       }));
       const parts: Record<string, unknown>[] = [];
       const idx: number[] = [];
@@ -83,7 +83,7 @@ Return ONLY JSON: {"items":[{"n":1,"name":"","price":"","category":""}]} — one
       if (Number(r.headers.get("content-length") || 0) > MAX_PHOTO) return NextResponse.json({ error: "That photo is too big. Please take it again, a little smaller." }, { status: 413 });
       const raw = Buffer.from(await r.arrayBuffer());
       if (raw.length > MAX_PHOTO) return NextResponse.json({ error: "That photo is too big. Please take it again, a little smaller." }, { status: 413 });
-      const small = await sharp(raw, { failOn: "none", limitInputPixels: 80_000_000 }).rotate().resize({ width: 1600, withoutEnlargement: true }).jpeg({ quality: 82 }).toBuffer();
+      const small = await sharp(raw, { failOn: "none", limitInputPixels: 80_000_000 }).rotate().resize({ width: 1600, withoutEnlargement: true }).flatten({ background: "#ffffff" }).jpeg({ quality: 82 }).toBuffer();
       parts = [{ inlineData: { mimeType: "image/jpeg", data: small.toString("base64") } }];
       prompt = `This is a photo of a price list, menu, rate card or catalogue of an Indian shop. Read every item on it. ${RULES}`;
     } else {

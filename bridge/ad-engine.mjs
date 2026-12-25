@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import sharp from "sharp";
 import { FPS, SAFE, INTERMEDIATE, DELIVERY_V, DELIVERY_A, MASTER_AF, DUCK, MUSIC_VOL, MUSIC_SOLO } from "./caption-engine.mjs";
+import { calm, joinClips, xfadeGraph } from "./reel-join.mjs";
 
 export const DEV = "Noto Sans Devanagari, Noto Sans Gujarati, Noto Sans Gurmukhi, Noto Sans Bengali, Noto Sans Tamil, Noto Sans Telugu, Noto Sans Kannada, Noto Sans Malayalam, Noto Sans Oriya, Liberation Sans, DejaVu Sans, sans-serif"; // every Indic script we ship (fontconfig picks the face that has the glyphs)
 const LAT = "Liberation Sans, DejaVu Sans, Arial, sans-serif";
@@ -101,14 +102,14 @@ export async function renderScene(file, { kind, fmt, tpl, inp, photo, logo, capt
   const base = (s) => Math.round((tall ? W : H) * s * k);
   const wrapN = (n) => (sq ? Math.round(n * 0.85) : n);
   let body = "", imgs = [];
-  const brand = String(inp.brandName || "").slice(0, 30);
+  const brand = String(inp.brandName || "").slice(0, 60);
   const phone = String(inp.phone || "");
 
   if (kind === "hook") {
     const { lines, size: hs } = fit(inp.headline || inp.product, wrapN(tall ? 14 : 22), base(tall ? 0.115 : 0.12), 4);
     body += textBlock(lines, W / 2, tall ? H * 0.42 : H * 0.42, hs, { fill: T.text, anchor: "middle", weight: 900 });
     body += `<rect x="${W / 2 - 60}" y="${tall ? H * 0.42 + lines.length * base(0.135) + 10 : H * 0.42 + lines.length * base(0.14) + 10}" width="120" height="6" rx="3" fill="${T.accent}"/>`;
-    if (brand) body += `<text x="${W / 2}" y="${H * 0.14}" text-anchor="middle" font-family="${fam(brand)}" font-size="${base(0.045)}" font-weight="700" letter-spacing="4" fill="${T.accent}">${esc(brand.toUpperCase())}</text>`;
+    if (brand) body += `<text x="${W / 2}" y="${H * 0.14}" text-anchor="middle" font-family="${fam(brand)}" font-size="${Math.min(base(0.045), Math.floor((W * 0.9 - brand.length * 4) / (brand.length * 0.74)))}" font-weight="700" letter-spacing="4" fill="${T.accent}">${esc(brand.toUpperCase())}</text>`;
   }
   if (kind === "product") {
     if (photo) {
@@ -256,30 +257,46 @@ export async function renderAd(dir, fmt, inp, assets, helpers, voLines, kinds = 
   for (let i = 0; i < kinds.length; i++) {
     const f = path.join(dir, `${fmt}-${i}.png`);
     const ph = assets.photos?.length ? assets.photos[i % assets.photos.length] : assets.photo;
-    if (assets.pro) await renderProScene(f, { kind: kinds[i], fmt, tpl: inp.template, inp, cut: assets.cut, photo: ph, bg: assets.bgs?.length ? assets.bgs[i % assets.bgs.length] : null, logo: assets.logo, line: inp.scenes?.[i]?.caption_text || "" });
+    if (assets.pro) await renderProScene(f, { topFile: path.join(dir, `${fmt}-${i}-top.png`), kind: kinds[i], fmt, tpl: inp.template, inp, cut: assets.cut, photo: ph, bg: assets.bgs?.length ? assets.bgs[i % assets.bgs.length] : null, logo: assets.logo, line: inp.scenes?.[i]?.caption_text || "" });
     else await renderScene(f, { kind: kinds[i], fmt, tpl: inp.template, inp, photo: ph, logo: assets.logo, caption: voLines[i]?.caption ?? voLines[i]?.text });
     files.push(f);
   }
   const durs = kinds.map((_, i) => Math.max(2.2, (voLines[i]?.sec ?? 0) + 0.5));
   const total = durs.reduce((a, b) => a + b, 0) - 0.3 * (kinds.length - 1);
-  // inputs: stills with Ken-Burns, then voice, then music
-  const args = ["-y", "-loglevel", "error"];
-  files.forEach((f, i) => args.push("-loop", "1", "-t", durs[i].toFixed(2), "-i", f));
+  // Every still is given ONCE: zoompan makes all of its frames from it. Looped as well, one picture became thousands of full-HD
+  // frames waiting in memory and the server stopped the encode at 900 MB (25 Dec 2026).
+  const fps = FPS, XF = 0.3, starts = durs.map((_, i) => durs.slice(0, i).reduce((a, b) => a + b, 0) - XF * i);
+  const move = (i, zoom) => {
+    const frames = Math.ceil(durs[i] * fps) + 2;
+    const z = zoom === "out" ? `if(eq(on,1),1.12,max(zoom-0.0008,1.0))` : zoom === "pan" ? `1.08` : zoom === "near" ? `1+0.1*(1-pow(1-on/${frames},2))` : `min(zoom+0.0008,1.12)`;
+    const x = zoom === "pan" ? `(iw-iw/zoom)*on/${frames}` : `iw/2-(iw/zoom/2)`, y = zoom === "near" ? "(ih-ih/zoom)*0.68" : "ih/2-(ih/zoom/2)";
+    return `scale=${W * 2}:${H * 2},zoompan=z='${z}':x='${x}':y='${y}':d=${frames}:s=${W}x${H}:fps=${fps}`;
+  };
+  const args = ["-y", "-loglevel", "error"]; let fc = "", vi = files.length;
+  if (assets.pro) {
+    // Scene by scene: the picture moves, its words and logo stand still on top; then joined a few at a time (reel-join.mjs).
+    const clips = [];
+    for (let i = 0; i < files.length; i++) {
+      const out = path.join(dir, `${fmt}-${i}.mp4`), d = (durs[i] + 0.05).toFixed(2);
+      const fadeIn = i ? "fade=t=in:st=0.15:d=0.4:alpha=1," : ""; // the first scene is the video's cover: its words are there at once
+      await helpers.ffmpeg(["-y", "-loglevel", "error", "-i", files[i], "-loop", "1", "-framerate", String(fps), "-t", d, "-i", path.join(dir, `${fmt}-${i}-top.png`), "-filter_complex",
+        `[0:v]${move(i, kinds[i] === "product" ? "near" : T.zoom)}[p];[1:v]format=rgba,${fadeIn}setpts=PTS-STARTPTS[t];[p][t]overlay=0:0,format=yuv420p[o]`, "-map", "[o]", "-an", "-t", d, "-r", String(fps), ...INTERMEDIATE, out]);
+      clips.push(["-i", out]);
+    }
+    const joined = await joinClips(helpers.ffmpeg, clips, starts, { fps, xf: XF, size: `${W}:${H}`, codec: INTERMEDIATE, file: (k) => path.join(dir, `${fmt}-join-${k}.mp4`) });
+    vi = joined.inputs.length; args.push(...joined.inputs.flatMap(calm)); fc = xfadeGraph(joined.starts, { fps, xf: XF, size: `${W}:${H}`, label: "joined" });
+    fc += `[joined]fade=t=out:st=${(total - 0.6).toFixed(2)}:d=0.6[vout];`;
+  } else {
+    files.forEach((f, i) => { args.push("-i", f); fc += `[${i}:v]${move(i, T.zoom)},format=yuv420p[v${i}];`; });
+    let last = "v0";
+    for (let i = 1; i < files.length; i++) { fc += `[${last}][v${i}]xfade=transition=${i % 2 ? "fade" : "slideleft"}:duration=${XF}:offset=${starts[i].toFixed(2)}[x${i}];`; last = `x${i}`; }
+    fc += `[${last}]fade=t=out:st=${(total - 0.6).toFixed(2)}:d=0.6[vout];`;
+  }
   if (assets.voWav) args.push("-i", assets.voWav);
   if (assets.music) args.push("-stream_loop", "-1", "-i", assets.music);
-  const fps = FPS; let fc = "";
-  files.forEach((_, i) => {
-    const frames = Math.round(durs[i] * fps);
-    const z = T.zoom === "out" ? `if(eq(on,1),1.12,max(zoom-0.0008,1.0))` : T.zoom === "pan" ? `1.08` : `min(zoom+0.0008,1.12)`;
-    const x = T.zoom === "pan" ? `(iw-iw/zoom)*on/${frames}` : `iw/2-(iw/zoom/2)`;
-    fc += `[${i}:v]scale=${W * 2}:${H * 2},zoompan=z='${z}':x='${x}':y='ih/2-(ih/zoom/2)':d=${frames}:s=${W}x${H}:fps=${fps},format=yuv420p[v${i}];`;
-  });
-  let last = "v0", off = 0;
-  for (let i = 1; i < files.length; i++) { off += durs[i - 1] - 0.3; fc += `[${last}][v${i}]xfade=transition=${i % 2 ? "fade" : "slideleft"}:duration=0.3:offset=${off.toFixed(2)}[x${i}];`; last = `x${i}`; }
-  fc += `[${last}]fade=t=out:st=${(total - 0.6).toFixed(2)}:d=0.6[vout];`;
   // Audio is FINISHED here: the caption burn that may follow copies it through
   // untouched, so the duck and the -14 LUFS master have to happen on this pass.
-  const vi = files.length, mi = files.length + (assets.voWav ? 1 : 0);
+  const mi = vi + (assets.voWav ? 1 : 0);
   const S = "aresample=48000,aformat=channel_layouts=stereo";
   const fadeOut = `afade=t=out:st=${Math.max(0, total - 1.5).toFixed(2)}:d=1.5`;
   if (assets.voWav && assets.music) fc += `[${vi}:a]${S},apad=whole_dur=${total.toFixed(2)},asplit=2[vo1][vo2];[${mi}:a]${S},volume=${MUSIC_VOL},${fadeOut}[bg];[bg][vo1]${DUCK}[bgd];[vo2][bgd]amix=inputs=2:duration=first:normalize=0,${MASTER_AF}[aout]`;
@@ -304,32 +321,15 @@ export async function renderAd(dir, fmt, inp, assets, helpers, voLines, kinds = 
  * and a closing card with a big logo, the name and the number. Falls back to the template look.
  * ---------------------------------------------------------------------------------------------- */
 
-/** Background → transparent when the photo has a plain light background touching its edges (most product
- *  shots). Flood-fills from the border so white parts INSIDE the product stay. Null when the border is busy. */
-export async function cutout(buf) {
-  try {
-    const img = sharp(buf).rotate().resize(1000, 1000, { fit: "inside", withoutEnlargement: true }).ensureAlpha();
-    const { data, info } = await img.raw().toBuffer({ resolveWithObject: true });
-    const { width: w, height: h } = info; const at = (x, y) => (y * w + x) * 4;
-    // the border colour: the median-ish of the edge pixels; must be light and even
-    const edge = []; for (let x = 0; x < w; x += 4) edge.push(at(x, 0), at(x, h - 1)); for (let y = 0; y < h; y += 4) edge.push(at(0, y), at(w - 1, y));
-    const avg = [0, 1, 2].map((c) => edge.reduce((a, i) => a + data[i + c], 0) / edge.length);
-    const near = (i, tol) => Math.abs(data[i] - avg[0]) + Math.abs(data[i + 1] - avg[1]) + Math.abs(data[i + 2] - avg[2]) < tol;
-    if (avg[0] + avg[1] + avg[2] < 560 || edge.filter((i) => near(i, 60)).length / edge.length < 0.85) return null;
-    const seen = new Uint8Array(w * h); const q = [];
-    const push = (x, y) => { const k = y * w + x; if (!seen[k] && near(k * 4, 70)) { seen[k] = 1; q.push(k); } };
-    for (let x = 0; x < w; x++) { push(x, 0); push(x, h - 1); } for (let y = 0; y < h; y++) { push(0, y); push(w - 1, y); }
-    while (q.length) { const k = q.pop(); const x = k % w, y = (k / w) | 0; if (x > 0) push(x - 1, y); if (x < w - 1) push(x + 1, y); if (y > 0) push(x, y - 1); if (y < h - 1) push(x, y + 1); }
-    let kept = 0, x0 = w, y0 = h, x1 = -1, y1 = -1;
-    for (let k = 0; k < w * h; k++) {
-      if (seen[k]) { data[k * 4 + 3] = 0; continue; }
-      kept++; const x = k % w, y = (k / w) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
-      // a soft 1px edge: a kept pixel next to a removed one is half see-through, so it does not look cut with scissors
-      if ((x > 0 && seen[k - 1]) || (x < w - 1 && seen[k + 1]) || (y > 0 && seen[k - w]) || (y < h - 1 && seen[k + w])) data[k * 4 + 3] = 150;
-    }
-    if (kept < w * h * 0.05 || kept > w * h * 0.97) return null; // nothing left, or nothing removed
-    return await sharp(data, { raw: { width: w, height: h, channels: 4 } }).extract({ left: x0, top: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 }).png().toBuffer();
-  } catch { return null; }
+export { cutout } from "./photo-cut.mjs"; // a light or a black backdrop → see-through
+
+/** A photo whose backdrop cannot be removed: a card with a white border and round corners, never a bare rectangle. */
+export async function photoCard(photo, w, h) {
+  const b = Math.max(8, Math.round(w * 0.018)), rx = Math.round(w * 0.045);
+  const p = await sharp(photo).rotate().resize(w - b * 2, h - b * 2, { fit: "inside" }).flatten({ background: "#ffffff" }).png().toBuffer(), m = await sharp(p).metadata();
+  const box = (x, y, bw, bh, r, fill) => `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="${r}" fill="${fill}"/>`;
+  const round = await sharp(p).composite([{ input: Buffer.from(`<svg width="${m.width}" height="${m.height}" xmlns="http://www.w3.org/2000/svg">${box(0, 0, m.width, m.height, rx - b / 2, "#fff")}</svg>`), blend: "dest-in" }]).png().toBuffer();
+  return sharp(Buffer.from(`<svg width="${m.width + b * 2}" height="${m.height + b * 2}" xmlns="http://www.w3.org/2000/svg">${box(0, 0, m.width + b * 2, m.height + b * 2, rx, "#fff")}</svg>`)).composite([{ input: round, left: b, top: b }]).png().toBuffer();
 }
 
 /** A logo without its empty margins (a wordmark in a big white file became a tiny mark). */
@@ -344,11 +344,13 @@ async function standOn(bgJpg, product, W, H, { box, bottomY }) {
   return { layers: [{ input: shadow, left: Math.round((W - sw) / 2), top: Math.round(bottomY - sh * 0.55) }, { input: p, left, top }], top };
 }
 
-/** One PRO scene (PNG at W×H). kind: hook | product | features | offer | cta. */
-export async function renderProScene(file, { kind, fmt, tpl, inp, cut, photo, bg, logo, line }) {
+/** One PRO scene (PNG at W×H). kind: hook | product | features | offer | cta. With `topFile` the words and the logo go to their own
+ *  see-through picture, so they stand still while the picture under them moves (25 Dec 2026: the zoom cut the logo at the top). */
+export async function renderProScene(file, { kind, fmt, tpl, inp, cut, photo, bg, logo, line, topFile }) {
   const { w: W, h: H } = FORMATS[fmt]; const T = TEMPLATES[tpl] ?? TEMPLATES.bold;
   const tall = H >= W; const base = (s) => Math.round((tall ? W : H) * s);
-  const brand = String(inp.brandName || "").slice(0, 30); const phone = String(inp.phone || "");
+  const brand = String(inp.brandName || "").slice(0, 60); const phone = String(inp.phone || "");
+  const product = async (w, h) => cut || (photo ? await photoCard(photo, w, h).catch(() => null) : null);
   // background: the AI room (or the product photo blurred) — cover, never stretched
   let bgBuf = bg ? await sharp(bg).resize(W, H, { fit: "cover" }).toBuffer() : photo ? await sharp(photo).resize(W, H, { fit: "cover" }).blur(30).modulate({ brightness: 0.8 }).toBuffer() : null;
   if (!bgBuf) bgBuf = await sharp(Buffer.from(`<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${T.bg[0]}"/><stop offset="1" stop-color="${T.bg[1]}"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/></svg>`)).png().toBuffer();
@@ -357,35 +359,32 @@ export async function renderProScene(file, { kind, fmt, tpl, inp, cut, photo, bg
   if (kind === "cta" && inp.__titles) {
     const base0 = await sharp(bgBuf).resize(W, H, { fit: "cover" }).modulate({ brightness: 0.9 }).png().toBuffer();
     const layers0 = [];
-    if (cut) { const s0 = await standOn(base0, cut, W, H, { box: { w: Math.round(W * 0.62), h: Math.round(H * 0.32) }, bottomY: Math.round(H * 0.72) }); layers0.push(...s0.layers); }
-    const tPng = file.replace(/\.png$/, "-titles.png");
+    const box0 = { w: Math.round(W * 0.7), h: Math.round(H * 0.37) }, prod0 = await product(box0.w, box0.h); // the product is always there, cut out or as a card
+    if (prod0) { const s0 = await standOn(base0, prod0, W, H, { box: box0, bottomY: Math.round(H * (tall && W !== H ? 0.68 : 0.72)) }); layers0.push(...s0.layers); }
+    const tPng = topFile || file.replace(/\.png$/, "-titles.png");
     await renderEndTitle(tPng, { W, H, inp, logo });
+    if (topFile) { await sharp(base0).composite(layers0).png().toFile(file); return; }
     await sharp(base0).composite([...layers0, { input: tPng, left: 0, top: 0 }]).png().toFile(file);
     return;
   }
   if (kind === "cta") bgBuf = await sharp(bgBuf).blur(18).modulate({ brightness: 0.55 }).toBuffer();
-  const layers = []; let svg = "";
+  const layers = [], still = []; let shade = "", svg = ""; // still = what must not move with the picture
   // shade at the top for the words, and at the bottom for the moving captions
-  svg += `<defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0.62"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient><linearGradient id="b" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#000" stop-opacity="0.55"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient></defs>`;
-  if (kind !== "cta") svg += `<rect width="${W}" height="${Math.round(H * 0.36)}" fill="url(#t)"/><rect y="${Math.round(H * 0.66)}" width="${W}" height="${Math.round(H * 0.34)}" fill="url(#b)"/>`;
+  shade += `<defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0.62"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient><linearGradient id="b" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#000" stop-opacity="0.55"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient></defs>`;
+  if (kind !== "cta") shade += `<rect width="${W}" height="${Math.round(H * 0.36)}" fill="url(#t)"/><rect y="${Math.round(H * 0.66)}" width="${W}" height="${Math.round(H * 0.34)}" fill="url(#b)"/>`;
   const shadowText = (lines, y, size, weight = 900, fill = "#fff") => lines.map((l, i) => { const yy = (y + i * size * 1.15).toFixed(0); return `<text x="${W / 2}" y="${yy}" text-anchor="middle" font-family="${fam(l)}" font-size="${size}" font-weight="${weight}" fill="#000" fill-opacity="0.35" transform="translate(0,4)">${esc(l)}</text><text x="${W / 2}" y="${yy}" text-anchor="middle" font-family="${fam(l)}" font-size="${size}" font-weight="${weight}" fill="${fill}">${esc(l)}</text>`; }).join("");
   if (kind !== "cta") {
     // the product, standing in the room
-    const prod = cut || (photo ? await sharp(photo).resize(Math.round(W * 0.6), Math.round(H * 0.34), { fit: "inside" }).png().toBuffer().catch(() => null) : null);
-    // Every scene a different FRAMING of the one room (owner, 28 Oct 2026: "teeno image lagbhag ek jaisi"): the hook is
-    // the wide hero, the product scene a close-up on its front (the room melts into bokeh), the offer/features scene a
-    // smaller product low in the frame under a big message.
-    if (prod && kind === "product") {
-      bgBuf = await sharp(bgBuf).resize(W, H, { fit: "cover" }).blur(9).toBuffer();
-      const pw = Math.round(W * 1.18); const big = await sharp(prod).resize({ width: pw }).png().toBuffer(); const bm = await sharp(big).metadata();
-      const vis = await sharp(big).extract({ left: Math.max(0, Math.round((bm.width - W) / 2)), top: 0, width: Math.min(bm.width, W), height: Math.min(bm.height, Math.round(H * 0.6)) }).png().toBuffer(); const vm = await sharp(vis).metadata();
-      // the cut edge melts away instead of ending in a hard line
-      const mask = Buffer.from(`<svg width="${vm.width}" height="${vm.height}" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="m" x1="0" y1="0" x2="0" y2="1"><stop offset="0.72" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#m)"/></svg>`);
-      const soft = await sharp(vis).composite([{ input: mask, blend: "dest-in" }]).png().toBuffer();
-      layers.push({ input: soft, left: Math.round((W - vm.width) / 2), top: Math.round(H * 0.3) });
-    } else if (prod) {
-      const small = kind === "features" || kind === "offer";
-      const s = await standOn(bgBuf, prod, W, H, { box: { w: Math.round(W * (kind === "hook" ? 0.74 : small ? 0.5 : 0.66)), h: Math.round(H * (kind === "hook" ? 0.36 : small ? 0.26 : 0.32)) }, bottomY: Math.round(H * (small ? 0.74 : 0.69)) });
+    const boxes = { hook: [0.74, H > W ? 0.36 : 0.3, 0.69], // a square or wide frame has less room under a two-line headline
+      product: [0.9, 0.4, 0.7], features: [0.62, 0.3, 0.7], offer: [0.62, 0.3, 0.7] }[kind] ?? [0.66, 0.32, 0.69];
+    const box = { w: Math.round(W * boxes[0]), h: Math.round(H * boxes[1]) }, prod = await product(box.w, box.h);
+    // Every scene a different FRAMING of the one room (owner, 28 Oct 2026: "teeno image lagbhag ek jaisi"): the hook is the wide hero,
+    // the product scene stands big in front of the room's other side, melted, and the camera moves in, the offer/features scene a smaller product low
+    // in the frame under a big message. The product is whole in all of them and ends above the moving words (25 Dec 2026: a closer crop
+    // put the words on the machine's buttons).
+    if (prod) {
+      if (kind === "product") bgBuf = await sharp(bgBuf).resize(W, H, { fit: "cover" }).flop().blur(9).toBuffer();
+      const s = await standOn(bgBuf, prod, W, H, { box, bottomY: Math.round(H * boxes[2]) });
       layers.push(...s.layers);
     }
     // words on top
@@ -406,8 +405,8 @@ export async function renderProScene(file, { kind, fmt, tpl, inp, cut, photo, bg
       const lh = Math.round(H * 0.05), pad = Math.round(lh * 0.25);
       const lg = await sharp(await trimLogo(logo)).resize({ height: lh, width: Math.round(W * 0.34), fit: "inside" }).png().toBuffer(); const m = await sharp(lg).metadata();
       const plate = await sharp(Buffer.from(`<svg width="${m.width + pad * 2}" height="${m.height + pad * 2}" xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" rx="${Math.round((m.height + pad * 2) * 0.22)}" fill="#fff" fill-opacity="0.94"/></svg>`)).composite([{ input: lg, left: pad, top: pad }]).png().toBuffer();
-      layers.push({ input: plate, left: Math.round(W * 0.05), top: Math.round(H * 0.035) });
-    } else if (brand) svg += `<text x="${Math.round(W * 0.05)}" y="${Math.round(H * 0.06)}" font-family="${fam(brand)}" font-size="${base(0.035)}" font-weight="800" fill="#fff" letter-spacing="2">${esc(brand)}</text>`;
+      still.push({ input: plate, left: Math.round(W * 0.05), top: Math.round(H * 0.035) });
+    } else if (brand) svg += `<text x="${Math.round(W * 0.05)}" y="${Math.round(H * 0.06)}" font-family="${fam(brand)}" font-size="${Math.min(base(0.035), Math.floor((W * 0.9) / (brand.length * 0.68)))}" font-weight="800" fill="#fff" letter-spacing="2">${esc(brand)}</text>`;
   } else {
     // closing card: big logo on a white card, the name, the action and the number
     const cw = Math.round(W * 0.8), cx = Math.round((W - cw) / 2);
@@ -418,7 +417,7 @@ export async function renderProScene(file, { kind, fmt, tpl, inp, cut, photo, bg
     let y = cy + base(0.06);
     const inner = [];
     if (lg && lm) { inner.push({ input: lg, left: Math.round((W - lm.width) / 2), top: y }); y += lm.height + base(0.05); }
-    const nameSize = base(logo ? 0.05 : 0.08);
+    const nameSize = Math.min(base(logo ? 0.05 : 0.08), Math.floor((cw * 0.92) / Math.max(1, brand.length * 0.62)));
     const nameY = y + nameSize; y = nameY + base(0.05);
     const label = CTA_LABELS[inp.lang] ?? CTA_LABELS.en;
     const labelY = y + base(0.045); y = labelY + base(0.04);
@@ -430,19 +429,23 @@ export async function renderProScene(file, { kind, fmt, tpl, inp, cut, photo, bg
     if (phone) { const pw = Math.round(cw * 0.82); svg += `<rect x="${(W - pw) / 2}" y="${pillY}" width="${pw}" height="${pillH}" rx="${pillH / 2}" fill="#25D366"/><text x="${W / 2}" y="${pillY + pillH * 0.66}" text-anchor="middle" font-family="${LAT}" font-size="${base(0.062)}" font-weight="900" fill="#fff">${esc(phone)}</text>`; }
     layers.push(...inner);
   }
-  const overlay = Buffer.from(`<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">${svg}</svg>`);
-  // svg (shades, words) goes between the background and the product only for the shades; the words must be on top,
-  // so: background → shades+words svg → product layers → (words again are not needed: product sits below them)
-  await sharp(bgBuf).composite([{ input: overlay, left: 0, top: 0 }, ...layers]).png().toFile(file);
+  const sheet = (x) => ({ input: Buffer.from(`<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">${x}</svg>`), left: 0, top: 0 });
+  if (topFile) {
+    await sharp(bgBuf).composite([sheet(shade), ...layers]).png().toFile(file);
+    await sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite([sheet(svg), ...still]).png().toFile(topFile);
+    return;
+  }
+  // background → shades and words → the product and the logo (the product stands below the words)
+  await sharp(bgBuf).composite([sheet(shade + svg), ...layers, ...still]).png().toFile(file);
 }
 
 /** The closing titles of a CINEMATIC Pro video (owner, 27 Oct 2026: "Gemini jaisi ad"): no white card — the brand's
  *  name and one line in the top third of the hero shot, and a slim lower-third with the logo, the name and the number.
  *  A transparent W×H PNG laid over the last seconds of the film. */
 export async function renderEndTitle(file, { W, H, inp, logo }) {
-  const brand = String(inp.brandName || inp.product || "").slice(0, 32);
+  const brand = String(inp.brandName || inp.product || "").slice(0, 60);
   const line = String(inp.headline || "").slice(0, 60);
-  const phone = String(inp.phone || "");
+  const phone = String(inp.phone || ""), web = String(inp.website || "").replace(/^https?:\/\//i, "").replace(/\/+$/, "").slice(0, 60);
   const base = (s) => Math.round(W * s);
   const tfont = fam(brand), lfont = fam(line);
   const bandH = Math.round(H * 0.105), bandY = H - bandH - Math.round(H * 0.06);
@@ -450,12 +453,16 @@ export async function renderEndTitle(file, { W, H, inp, logo }) {
     <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f5d78e"/><stop offset="0.5" stop-color="#fff1c9"/><stop offset="1" stop-color="#d9a441"/></linearGradient></defs>
     <rect width="${W}" height="${Math.round(H * 0.34)}" fill="url(#top)"/>`;
   // Bold capitals are wide (~0.72 em each, plus the letter-spacing): "LICURE TECHNOLOGY" ran off both edges (27 Oct 2026).
-  const bs = Math.min(base(0.095), Math.floor((W * 0.84) / Math.max(4, brand.length * (hasDev(brand) ? 0.62 : 0.74))));
-  svg += `<text x="${W / 2}" y="${Math.round(H * 0.12) + bs}" text-anchor="middle" font-family="${tfont}" font-size="${bs}" font-weight="900" letter-spacing="${hasDev(brand) ? 0 : Math.round(bs * 0.04)}" textLength="${brand.length > 12 ? Math.round(W * 0.84) : ""}" lengthAdjust="spacingAndGlyphs" fill="url(#gold)">${esc(hasDev(brand) ? brand : brand.toUpperCase())}</text>`.replace(' textLength="" lengthAdjust="spacingAndGlyphs"', "");
-  if (line) { const { lines, size } = fit(line, 30, base(0.042), 2); svg += textBlock(lines, W / 2, Math.round(H * 0.12) + bs + base(0.07), size, { fill: "#ffffff", anchor: "middle", weight: 600, family: lfont }); }
-  // the lower-third
-  svg += `<rect x="${base(0.05)}" y="${bandY}" width="${W - base(0.1)}" height="${bandH}" rx="${Math.round(bandH * 0.22)}" fill="#0b1220" fill-opacity="0.78"/>`;
-  svg += `<rect x="${base(0.05)}" y="${bandY}" width="${base(0.012)}" height="${bandH}" rx="3" fill="url(#gold)"/>`;
+  // A long name stands on two lines at a readable size; it used to be cut at 32 letters ("… PRIVATE LIMITE", 25 Dec 2026).
+  const shown = hasDev(brand) ? brand : brand.toUpperCase(), wide = hasDev(brand) ? 0.62 : 0.74;
+  const names = shown.length > 20 && shown.includes(" ") ? wrap(shown, Math.ceil(shown.length / 2) + 3).slice(0, 3) : [shown], longest = Math.max(4, ...names.map((x) => x.length));
+  const bs = Math.min(base(names.length > 1 ? 0.075 : 0.095), Math.floor((W * 0.84) / (longest * wide))), nameTop = Math.round(H * 0.12) + bs;
+  names.forEach((x, i) => { svg += `<text x="${W / 2}" y="${nameTop + Math.round(i * bs * 1.15)}" text-anchor="middle" font-family="${tfont}" font-size="${bs}" font-weight="900" letter-spacing="${hasDev(brand) ? 0 : Math.round(bs * 0.04)}" fill="url(#gold)">${esc(x)}</text>`; });
+  if (line) { const { lines, size } = fit(line, 30, base(0.042), 2); svg += textBlock(lines, W / 2, nameTop + Math.round((names.length - 1) * bs * 1.15) + base(0.07), size, { fill: "#ffffff", anchor: "middle", weight: 600, family: lfont }); }
+  // the lower-third: the number and / or the website; with neither, the logo alone
+  const says = phone || web;
+  if (says) svg += `<rect x="${base(0.05)}" y="${bandY}" width="${W - base(0.1)}" height="${bandH}" rx="${Math.round(bandH * 0.22)}" fill="#0b1220" fill-opacity="0.78"/>`;
+  if (says) svg += `<rect x="${base(0.05)}" y="${bandY}" width="${base(0.012)}" height="${bandH}" rx="3" fill="url(#gold)"/>`;
   const imgs = [];
   let tx = base(0.1);
   if (logo) {
@@ -463,12 +470,13 @@ export async function renderEndTitle(file, { W, H, inp, logo }) {
       const lh = Math.round(bandH * 0.62), pad = Math.round(lh * 0.18);
       const lg = await sharp(await trimLogo(logo)).resize({ height: lh - pad * 2, width: base(0.26), fit: "inside" }).png().toBuffer(); const m = await sharp(lg).metadata();
       const plate = await sharp(Buffer.from(`<svg width="${m.width + pad * 2}" height="${m.height + pad * 2}" xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" rx="${Math.round(pad * 1.2)}" fill="#fff"/></svg>`)).composite([{ input: lg, left: pad, top: pad }]).png().toBuffer();
-      imgs.push({ input: plate, left: tx, top: Math.round(bandY + (bandH - (m.height + pad * 2)) / 2) }); tx += m.width + pad * 2 + base(0.04);
+      imgs.push({ input: plate, left: says ? tx : Math.round((W - m.width - pad * 2) / 2), top: Math.round(bandY + (bandH - (m.height + pad * 2)) / 2) }); tx += m.width + pad * 2 + base(0.04);
     } catch { /* no logo */ }
   }
-  const label = CTA_LABELS[inp.lang] ?? CTA_LABELS.en;
-  svg += `<text x="${tx}" y="${bandY + Math.round(bandH * 0.42)}" font-family="${fam(label)}" font-size="${base(0.032)}" font-weight="600" fill="#cbd5e1">${esc(label)}</text>`;
-  if (phone) svg += `<text x="${tx}" y="${bandY + Math.round(bandH * 0.8)}" font-family="${LAT}" font-size="${base(0.05)}" font-weight="900" fill="#ffffff" letter-spacing="1">${esc(phone)}</text>`;
+  const label = CTA_LABELS[inp.lang] ?? CTA_LABELS.en, room = W - base(0.08) - tx;
+  const row = (t, at, size, fill, weight, k) => `<text x="${tx}" y="${bandY + Math.round(bandH * at)}" font-family="${fam(t)}" font-size="${Math.min(size, Math.floor(room / Math.max(1, t.length * k)))}" font-weight="${weight}" fill="${fill}">${esc(t)}</text>`;
+  if (phone) svg += row(label, web ? 0.31 : 0.42, base(web ? 0.028 : 0.032), "#cbd5e1", 600, 0.5) + row(phone, web ? 0.63 : 0.8, base(web ? 0.045 : 0.05), "#ffffff", 900, 0.62);
+  if (web) svg += phone ? row(web, 0.88, base(0.03), "#cbd5e1", 600, 0.58) : row(web, 0.6, base(0.045), "#ffffff", 900, 0.62);
   const over = Buffer.from(`<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">${svg}</svg>`);
   await sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite([{ input: over, left: 0, top: 0 }, ...imgs]).png().toFile(file);
 }
@@ -479,13 +487,14 @@ export async function heroStill({ bg, cut, photo, fmt = "reel" }) {
   const { w: W, h: H } = FORMATS[fmt];
   const base0 = bg ? await sharp(bg).resize(W, H, { fit: "cover" }).png().toBuffer() : null;
   if (!base0) return null;
-  const prod = cut || (photo ? await sharp(photo).resize(Math.round(W * 0.6), Math.round(H * 0.34), { fit: "inside" }).png().toBuffer() : null);
+  const prod = cut || (photo ? await photoCard(photo, Math.round(W * 0.74), Math.round(H * 0.36)) : null);
   if (!prod) return null;
   const s0 = await standOn(base0, prod, W, H, { box: { w: Math.round(W * 0.74), h: Math.round(H * 0.36) }, bottomY: Math.round(H * 0.69) });
   return await sharp(base0).composite(s0.layers).jpeg({ quality: 92 }).toBuffer();
 }
 
-/** The "Live शुरुआत" hook made on our own server — no AI, ₹0 (owner, 28 Oct 2026: "jo hook Gemini se banwaya wo to hum
+/** Every picture is given once (looped, they filled the server's memory and the opening was left out without a word, 25 Dec 2026).
+ *  The "Live शुरुआत" hook made on our own server — no AI, ₹0 (owner, 28 Oct 2026: "jo hook Gemini se banwaya wo to hum
  *  apne aap se bhi bana sakte hai"; Gemini's 3 s also bent the machine). A fast eased push-in on the product standing in
  *  its room, a light sweep across it, rising golden particles, and a whoosh into a soft low hit. Writes an mp4 with sound. */
 export async function motionHook(ffmpeg, still, outFile, { fmt = "reel", sec = 3, seed = 7 } = {}) {
@@ -501,7 +510,7 @@ export async function motionHook(ffmpeg, still, outFile, { fmt = "reel", sec = 3
   await sharp(Buffer.from(`<svg width="${W}" height="${Math.round(H * 1.6)}" xmlns="http://www.w3.org/2000/svg"><defs><filter id="b"><feGaussianBlur stdDeviation="2.2"/></filter></defs><g filter="url(#b)">${dots}</g></svg>`)).png().toFile(dust);
   const F = Math.round(sec * FPS);
   const fc = [
-    `[0:v]scale=${W * 2}:${H * 2},zoompan=z='1+0.16*pow(on/${F},0.7)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${F}:s=${W}x${H}:fps=${FPS},format=rgba[bg]`,
+    `[0:v]scale=${W * 2}:${H * 2},zoompan=z='1+0.16*pow(on/${F},0.7)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${F + 2}:s=${W}x${H}:fps=${FPS},format=yuv420p[bg]`,
     `[1:v]format=rgba[sw]`, `[2:v]format=rgba[du]`,
     `[bg][sw]overlay=x='-w+(W+w)*min(max((t-0.5)/1.5,0),1)':y=0:shortest=0[b1]`,
     `[b1][du]overlay=x=0:y='-${Math.round(H * 0.25)}-t*90':shortest=0,eq=contrast=1.06:saturation=1.08,fade=t=in:st=0:d=0.25,format=yuv420p[v]`,
@@ -510,6 +519,6 @@ export async function motionHook(ffmpeg, still, outFile, { fmt = "reel", sec = 3
     `sine=f=58:d=${sec},afade=t=in:st=1.45:d=0.04,afade=t=out:st=1.5:d=${(sec - 1.6).toFixed(2)},volume=0.9[h]`,
     `[n][h]amix=inputs=2:normalize=0,aresample=48000,aformat=channel_layouts=stereo[a]`,
   ].join(";");
-  await ffmpeg(["-y", "-loglevel", "error", "-loop", "1", "-t", String(sec), "-i", base, "-loop", "1", "-t", String(sec), "-i", sweep, "-loop", "1", "-t", String(sec), "-i", dust, "-filter_complex", fc, "-map", "[v]", "-map", "[a]", "-t", String(sec), "-r", String(FPS), "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", outFile]);
+  await ffmpeg(["-y", "-loglevel", "error", "-i", base, "-i", sweep, "-i", dust, "-filter_complex_threads", "1", "-filter_complex", fc, "-map", "[v]", "-map", "[a]", "-t", String(sec), "-r", String(FPS), "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", outFile]);
   return outFile;
 }

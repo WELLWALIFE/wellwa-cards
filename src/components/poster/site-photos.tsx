@@ -37,7 +37,7 @@ async function fitTo(file: File, kind: Slot["kind"], site = false): Promise<File
     const sx = Math.round((img.naturalWidth - sw) / 2), sy = Math.round((img.naturalHeight - sh) / 2);
     const tw = Math.min(w, sw), th = Math.round(tw / r);
     const c = document.createElement("canvas"); c.width = tw; c.height = th;
-    c.getContext("2d")?.drawImage(img, sx, sy, sw, sh, 0, 0, tw, th);
+    const g = c.getContext("2d"); if (g) { g.fillStyle = "#ffffff"; g.fillRect(0, 0, tw, th); g.drawImage(img, sx, sy, sw, sh, 0, 0, tw, th); } // white: a see-through PNG would turn black in the JPEG
     const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, "image/jpeg", 0.85));
     return blob ? new File([blob], "photo.jpg", { type: "image/jpeg" }) : file;
   } finally { URL.revokeObjectURL(url); }

@@ -151,7 +151,7 @@ export default function Reel() {
         setNote(d.note ?? ""); if (d.lang) setLang(d.lang); if (d.length) setLength(d.length); if (d.voiceStyle) setVoiceStyle(d.voiceStyle); if (d.music !== undefined) setMusic(d.music); if (typeof d.subs === "boolean") setSubs(d.subs);
         if (d.mode) setMode(d.mode); else if (d.plan) setMode("ai"); if (d.ownText) setOwnText(d.ownText); if (d.fill) setFill(d.fill); if (d.uploads) setUploads(d.uploads);
         if (d.gallery) setGallery(d.gallery); if (d.editing) setEditing(true); if (d.presenter?.photo) setPresenter(d.presenter);
-        if (d.plan?.scenes?.length) { setPlan(d.plan); if (d.stage === "review" || d.stage === "track") setStage(d.stage); }
+        if (d.plan?.scenes?.length) { setPlan(d.mode === "own" && d.plan.original === undefined ? { ...d.plan, original: d.plan.scenes.map((x) => x.text).join(" "), polished: false } : d.plan); if (d.stage === "review" || d.stage === "track") setStage(d.stage); }
         if (d.stage === "track" && d.trackId) setTrackId(d.trackId);
       }
     } catch { /* private window */ }

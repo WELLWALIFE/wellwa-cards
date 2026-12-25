@@ -27,6 +27,8 @@ export async function compressImageFile(file: File, maxDim = 1600, quality = 0.8
     canvas.width = cw; canvas.height = ch;
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("no 2d context");
+    // JPEG has no see-through: a product cut out as PNG was saved in a black box (owner's product video, 25 Dec 2026).
+    if (format === "jpeg") { ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, cw, ch); }
     ctx.drawImage(bitmap as CanvasImageSource, 0, 0, cw, ch);
     if ("close" in bitmap) (bitmap as ImageBitmap).close();
     return format === "png" ? canvas.toDataURL("image/png") : canvas.toDataURL("image/jpeg", quality);

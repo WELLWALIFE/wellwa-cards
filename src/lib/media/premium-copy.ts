@@ -28,18 +28,18 @@ THE COPY (spoken lines)
 - Sound like a real person talking warmly to one family member — not an announcer, not a brochure. Everyday words people actually say at home.
 - Hindi: simple spoken Hindi (बोलचाल), never heavy shuddh/Sanskrit words and never word-for-word English translation. Common English words Indians say anyway (water, health, alkaline, filter, offer, WhatsApp) stay in Latin letters.
 - One idea per line, short sentences, a little rhythm. Each line at most ${words} words so it fits its ${secPerLine.toFixed(1)}-second shot.
-- Arc: line 1 = a hook that makes someone stop (a moment, a feeling or a sharp question from daily life); middle = what changes in their life with this product, one concrete true detail; last scene line = the reason to choose it now${b.offer ? " (the offer)" : ""}.
+- Arc: line 1 = a hook that makes someone stop (a moment, a feeling or a sharp question from daily life); middle = what changes in their life with this product, one concrete true detail that a cheaper or ordinary product does NOT have (read it off the photo's own panel and print, or the facts: a mode, a part, a number it carries) — a line that would fit any other brand is wrong; last scene line = the reason to choose it now${b.offer ? " (the offer)" : ""}.
 - BANNED, they sound cheap: "बेहतरीन", "भरोसेमंद", "खास तोहफा", "शुद्धता का", "सर्वश्रेष्ठ", "अद्भुत", "जबरदस्त", "बेमिसाल", "hydration", "solution", "best quality", exclamation-heavy lines, rhymes, listing features.
-- No medical or cure claims, no guarantees, no invented numbers or prices. No phone number or digits in any spoken line.
+- No medical or cure claims, no guarantees, no invented numbers or prices. No phone number in any spoken line.
 - ${b.brand ? `The brand is written exactly "${b.brand}" in Latin letters wherever it appears (say it once or twice in the whole ad, not in every line).` : "Brand and product names stay in Latin letters."}
-- CTA (the final line): calm and confident — the action and the channel, e.g. "आज ही WhatsApp कीजिए — number स्क्रीन पर है।" Never shout.
+- CTA (the final line): calm and confident — the action and the channel, e.g. ${real ? `"आज ही WhatsApp कीजिए — number स्क्रीन पर है।"` : `"घर पर demo के लिए आज ही WhatsApp कीजिए।" Never say that a number, a link or details are on the screen`}. Never shout.
 - headline: max 5 words, premium, no exclamation mark. caption_text per scene: 2-4 words that underline the line (or empty).
 - caption: the social-media post text, 1-2 natural lines + 4 relevant hashtags.
 
 Bad → good (Hindi):
 "परिवार की सेहत के लिए लाएं शुद्धता का यह खास तोहफा।" → "सुबह का पहला गिलास… सबसे ज़रूरी होता है।"
 "दुकान और घर दोनों के लिए बेहतरीन और भरोसेमंद hydration।" → "हर घूँट हल्का, ताज़ा — और पूरे परिवार के लिए।"
-"अभी व्हाट्सएप करें 9876543210 पर और आर्डर बुक करें।" → "आज ही WhatsApp कीजिए — number स्क्रीन पर है।"
+"अभी व्हाट्सएप करें 9876543210 पर और आर्डर बुक करें।" → "${real ? "आज ही WhatsApp कीजिए — number स्क्रीन पर है।" : "आज ही WhatsApp कीजिए।"}"
 
 ${real ? `THE FILM (a Pro video made like the best Gemini-app ads: Google's video model films each scene as ONE 10-second commercial with its OWN quick cuts — wide, macro, slow-motion — using the product photos as references, with its own music and sound. It must feel like a premium TV commercial, not a slideshow.)
 First write the bibles, repeated WORD FOR WORD in every scene so the ad is one film:

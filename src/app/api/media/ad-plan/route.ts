@@ -74,7 +74,13 @@ export async function POST(request: Request) {
       return NextResponse.json({ plan, scripts, brief, storyboard, facts_version: prod?.facts_version ?? 0 });
     }
   }
-  let facts = "";
+  let facts = "", own = "";
+  if (admin && typeof b.product_id === "string" && /^[0-9a-f-]{36}$/i.test(b.product_id)) {
+    // What the owner wrote about THIS product: without it the lines said only "fresh water" (owner's video, 25 Dec 2026).
+    const { data: pr } = await admin.from("poster_products").select("name, benefits, offer").eq("id", b.product_id).eq("user_id", session.user.id).maybeSingle();
+    const has = (Array.isArray(pr?.benefits) ? pr.benefits : []).map((x: unknown) => S(x, 90)).filter(Boolean).slice(0, 8);
+    if (pr) own = `\nTHIS PRODUCT (the owner's own words, use these facts first): ${S(pr.name, 80)}${has.length ? ` — ${has.join("; ")}` : ""}`;
+  }
   if (admin) {
     const { data } = await admin.from("cards").select("data").eq("owner_id", session.user.id).order("updated_at", { ascending: false }).limit(1).maybeSingle();
     const c = (data?.data as Card | null) ?? null;
@@ -91,12 +97,12 @@ Tone: ${brief.tone}
 Language of all spoken/written lines: ${LANG_RULE[brief.lang]}
 Offer: ${brief.offer || "(none — do not invent one)"}
 Call/WhatsApp: ${brief.phone || "(none)"}
-Known features: ${brief.features.join("; ") || "(use what the photo/facts show)"}
+Known features: ${brief.features.join("; ") || "(use what the photo/facts show)"}${own}
 Extra notes from owner: ${brief.notes || "-"}${facts}
 
 RULES
 - Exactly ${scenes} scenes + a final CTA line. Each spoken line about ${Math.round((brief.length * 2.3) / (scenes + 1))} words (±3); total spoken words ≈ ${Math.round(brief.length * 2.3)}. Scene 1 must hook in 2 seconds (a question, a number, a pain). Only the final "cta" line may mention calling/WhatsApp/the phone number (and only if a phone number was given) — the scene lines must stay focused on the product/benefit/story and must NOT repeat a call-to-action.
-- NEVER put the phone number (or any of its digits) in a spoken line: it is shown big on the end card. The CTA says the action only, e.g. "अभी WhatsApp करें" / "Call or WhatsApp us today".
+- NEVER put the phone number (or any of its digits) in a spoken line: it is shown big on the end card. The CTA says the action only, e.g. "अभी WhatsApp करें" / "Call or WhatsApp us today". Never say that a number or details are on the screen: the owner may switch them off.
 - ${brief.brand ? `Write the brand name exactly as "${brief.brand}" (Latin letters, same spelling) everywhere — in the headline and inside Hindi or other-script lines too. Never transliterate it.` : "Brand and product names stay in Latin letters, never transliterated."}
 - Scene 1 shows the product and hooks in the first 2 seconds; keep the headline max 5 words.
 ${brief.tier === "realistic" ? `- PRO VIDEO SHOTS (a premium TV commercial, the product is the hero in EVERY shot): scene 1 = a hero shot of the product alone in a premium modern Indian home (marble, warm light), camera slowly pushing in; scene 2 = a close-up of a hand using the product exactly as it is used in real life (${S(b.usage, 200) ? `operated exactly as the owner says: "${S(b.usage, 200)}"` : "never pressing or touching its controls — show the result: water pouring from its outlet into a glass"}); later scenes = a happy Indian family enjoying the result with the product clearly visible. The product is the machine in the owner's photos — never a bottle, box or package unless it IS one. "motion" = one cinematic camera move + one small natural action (slow dolly-in, gentle orbit, rack focus, water pouring, a finger tapping the panel).
@@ -114,7 +120,7 @@ JSON shape:
     const plan = JSON.parse(j.candidates?.[0]?.content?.parts?.[0]?.text ?? "{}");
     if (!Array.isArray(plan.scenes) || !plan.scenes.length) throw new Error("no scenes");
     plan.scenes = plan.scenes.slice(0, scenes);
-    const better = await polishPlan(key, plan, { own: brief.notes, usage: S(b.usage, 200), product: brief.product, category: brief.category, brand: brief.brand, offer: brief.offer, lang: brief.lang, langRule: LANG_RULE[brief.lang], length: brief.length, tier: brief.tier, goal: brief.goal, facts: facts.slice(0, 1500) }, await photoFor(b.photo));
+    const better = await polishPlan(key, plan, { own: brief.notes, usage: S(b.usage, 200), product: brief.product, category: brief.category, brand: brief.brand, offer: brief.offer, lang: brief.lang, langRule: LANG_RULE[brief.lang], length: brief.length, tier: brief.tier, goal: brief.goal, facts: `${own}${facts}`.slice(0, 1800) }, await photoFor(b.photo));
     if (better) Object.assign(plan, better);
     return NextResponse.json({ plan, brief, storyboard });
   } catch { return NextResponse.json({ error: "The AI plan could not be made — please try again." }, { status: 502 }); }
