@@ -42,3 +42,24 @@ IT rules in force since 20 Feb 2026: realistic AI video must carry a label the u
 
 ## Sources
 aistudio.google.com/docs/pricing, /docs/deprecations · help.heygen.com/en/articles/10060327 · dev.meta.ai/docs/pricing · docs.sarvam.ai/api-reference-docs/getting-started/pricing · kling.ai/document-api/pricing/base/video.md · artificialanalysis.ai/video/leaderboard · scalio.app/pricing · web.scalio.app
+
+## Checked again for India, 25 Dec 2026 (owner: "sabhi AI ka price fir se check karo India me")
+Read on the official price pages. ₹92.85 a dollar. "Paid" = with 18% GST; for foreign cards also 3.5% card markup + GST on it (Google $1 = ₹109.6, others $1 = ₹113.4). GST is generally claimable: ask the CA.
+
+| 15 s of video | $ a second | ₹ | ₹ paid |
+|---|---|---|---|
+| Grok Imagine 1.5 Lite 720p (sold by Runway, + $0.01 a start picture) | 0.03 | 43 | 52 |
+| HeyGen Video 768p / 1080p | 0.035 / 0.075 | 49 / 104 | 60 / 128 |
+| MiniMax H3-Lite / H3, 768p | 0.04 / 0.08 | 56 / 111 | 68 / 136 |
+| Gemini Omni 1.2 Flash 720p | 0.07 | 97 | 114 |
+| PixVerse V7 720p | 0.071 | 99 | 121 |
+| Meta Muse Video 2 | 0.08 | 111 | 136 |
+| Kling 4.0 Flash 720p / 4.5 preview 1080p | 0.094 / 0.246 | 131 / 343 | 160 / 418 |
+| Wan 3.0 720p (read through a summary) | 0.10 | 139 | 170 |
+| Seedance 2.6 Flash / 2.6, 720p (Flash 20% off to 14 Jan) | 0.102 / 0.253 | 142 / 352 | 174 / 430 |
+| Veo 3.1 with sound (sold by Runway) | 0.40 | 557 | 680 |
+| Talking: HeyGen Avatar IV photo / 6 Turbo / 6 | 0.0385 / 0.05 / 0.10 | 54 / 70 / 139 | 65 / 85 / 170 |
+| Talking: Creatify avatar (sold in 30 s steps) | 0.75 per 30 s | 70 | 85 |
+
+Smallest top-up and expiry: Google usually $5, 1 year. HeyGen $5, 12 months. fal $10, 365 days. ElevenLabs ₹500, 12 months, UPI. Sarvam in rupees, does not expire. Kling's balance does not expire, packs do.
+Not confirmed: India support for HeyGen, Kling, fal, MiniMax, Meta (India is not on Meta's restricted list); a Google India surcharge on the Gemini API (Google Cloud mentions one for its INR prices).
