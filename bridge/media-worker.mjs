@@ -30,6 +30,7 @@ import * as CAPTION from "./caption-engine.mjs";
 import { nativeScript } from "./tts-script.mjs";
 import { runStoryboard, runAnimate, sweepV2 } from "./ad-v2.mjs";
 import { processStockReel } from "./stock-reel.mjs";
+import { isEleven, elevenPcm, elevenReady } from "./eleven.mjs";
 import { processExplainer } from "./explainer-engine.mjs";
 import { guardedFetch, originOf } from "./url-guard.mjs";
 
@@ -339,6 +340,12 @@ async function ttsLine(text, outWav, voice = "warm", lang = "", glossary = null,
       if (pcm.length > 24000) { writeFileSync(outWav, Buffer.concat([wavHeader(pcm.length), pcm])); return pcm.length / (24000 * 2); }
       throw new Error("ElevenLabs returned no audio");
     } catch (e) { console.log(`[tts] ElevenLabs failed (${e instanceof Error ? e.message : e}) → Gemini`); }
+  // The reel's ElevenLabs voices (owner, 25 Dec 2026). A failure is thrown: the reel then reads EVERY line with the spare Gemini voice.
+  if (isEleven(voice)) {
+    const pcm = await elevenPcm(await nativeScript(text, lang, GEMINI, glossary), voice, lang);
+    writeFileSync(outWav, Buffer.concat([wavHeader(pcm.length), pcm]));
+    return pcm.length / (24000 * 2);
+  }
   }
   const name = VOICES[voice] || VOICES.warm;
   // Indian-language lines go to TTS in their own script (see tts-script.mjs):
@@ -1577,7 +1584,7 @@ async function resumePaused() {
 setInterval(resumePaused, 10 * 60_000);
 setTimeout(resumePaused, 60_000);
 
-console.log(`[media] worker up | veo:${GEMINI ? "yes" : "no"} kling:${REPLICATE ? "yes" : "no"} ffmpeg:${existsSync(FFMPEG) ? "yes" : "MISSING"} music:${existsSync(MUSIC_DIR) ? readdirSync(MUSIC_DIR).filter((f) => f.endsWith(".mp3")).length : 0} track(s)`);
+console.log(`[media] worker up | veo:${GEMINI ? "yes" : "no"} kling:${REPLICATE ? "yes" : "no"} ffmpeg:${existsSync(FFMPEG) ? "yes" : "MISSING"} music:${existsSync(MUSIC_DIR) ? readdirSync(MUSIC_DIR).filter((f) => f.endsWith(".mp3")).length : 0} track(s) elevenlabs:${elevenReady() ? "yes" : "no"}`);
 
 // A worker restart (deploy, or an out-of-memory kill) leaves the job it was on
 // stuck at "running". It gets ONE more go, and only if it has gone quiet for a

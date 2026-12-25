@@ -12,6 +12,7 @@ const W = 1080, Hh = 1920, XF = 0.4;
 // cameras and AI stills read as one film instead of a folder of downloads.
 const GRADE = "eq=contrast=1.04:saturation=1.06,vignette=PI/5";
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const PHOTO_GRADE = "eq=contrast=1.02:saturation=1.05"; // a photo or picture the owner saw and approved: no dark corners over it
 
 
 /** Cheap eye-check of an AI picture: one single photo (no stacked / repeated panels), no lettering, no obvious defects. */
@@ -80,8 +81,14 @@ export async function processStockReel(job, H) {
     // 1. voice
     await patch({ stage: "voice", progress: { text: "Recording the voice…" } });
     const secs = [];
-    for (let i = 0; i < lines.length; i++) { let sec = 0; if (voice) sec = await H.ttsLine(lines[i], path.join(dir, `vo-${i}.wav`), vs, lang, inp.glossary || null); secs.push(sec); }
-    const slots = lines.map((_, i) => (i < n ? clamp((secs[i] || 2.6) + 0.5, 2.6, 6.5) : Math.max(3.5, (secs[i] || 2.6) + 0.8)));
+    // Two lines at a time: an ElevenLabs line can take 10-20 s to come back (its limit is 3 at once).
+    const sayAll = async (v) => { for (let i = 0; i < lines.length; i += 2) await Promise.all([i, i + 1].filter((k) => k < lines.length).map(async (k) => { secs[k] = voice ? await H.ttsLine(lines[k], path.join(dir, `vo-${k}.wav`), v, lang, inp.glossary || null) : 0; })); };
+    try { await sayAll(vs); }
+    catch (e) { // one reel, one voice: when ElevenLabs gives up on any line, all of them are read by the spare voice
+      if (!isEleven(vs)) throw e;
+      log(`ElevenLabs failed (${e instanceof Error ? e.message : e}) → ${spareVoice(vs)}`); await sayAll(spareVoice(vs));
+    }
+    const slots = lines.map((_, i) => (i < n ? clamp((secs[i] || 2.6) + 0.5, 2.6, 14) /* a long line keeps its picture until it is said (was cut at 6.5 s, and the voice slid off the pictures) */ : Math.max(3.5, (secs[i] || 2.6) + 0.8)));
     // 2. pictures: the owner's image if the scene has one, else a stock clip
     await patch({ stage: "clips", progress: { text: "Finding clips…" } });
     const used = new Set(); const credits = []; const clips = [];
@@ -134,10 +141,15 @@ export async function processStockReel(job, H) {
       }
       if (talk.has(i)) { // presenter: the lip-synced clip starts with its own voice line (both begin at the scene's offset); held on its last frame to fill the slot
         await H.ffArr(["-y", "-loglevel", "error", "-i", talk.get(i), "-i", ov, "-filter_complex", `[0:v]scale=${W}:${Hh}:force_original_aspect_ratio=increase,crop=${W}:${Hh},fps=${FPS},tpad=stop_mode=clone:stop_duration=${(d + 1).toFixed(2)},eq=contrast=1.03:saturation=1.04[v];[v][1:v]overlay=0:0,format=yuv420p[o]`, "-map", "[o]", "-an", "-t", d.toFixed(2), ...INTERMEDIATE, out]);
-      } else if (img && aiMade) { // full-frame AI photo with a gentle push-in
-        const still = path.join(dir, `still-${i}.jpg`); await sharp(img).resize(W, Hh, { fit: "cover" }).jpeg({ quality: 92 }).toFile(still);
-        await H.ffArr(["-y", "-loglevel", "error", "-loop", "1", "-t", d.toFixed(2), "-i", still, "-i", ov, "-filter_complex", `[0:v]scale=${W * 2}:${Hh * 2},zoompan=z='min(zoom+0.0012,1.15)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${Math.ceil(d * FPS)}:s=${W}x${Hh}:fps=${FPS},${GRADE}[v];[v][1:v]overlay=0:0,format=yuv420p[o]`, "-map", "[o]", "-an", "-t", d.toFixed(2), ...INTERMEDIATE, out]);
+      } else if (img && (aiMade || sc.upright)) { // full-frame photo with a gentle push-in
+        const still = path.join(dir, `still-${i}.jpg`); await sharp(img).rotate().resize(W, Hh, { fit: "cover" }).jpeg({ quality: 92 }).toFile(still);
+        await H.ffArr(["-y", "-loglevel", "error", "-loop", "1", "-t", d.toFixed(2), "-i", still, "-i", ov, "-filter_complex", `[0:v]scale=${W * 2}:${Hh * 2},zoompan=z='min(zoom+0.0012,1.15)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${Math.ceil(d * FPS)}:s=${W}x${Hh}:fps=${FPS},${sc.upright || sc.full ? PHOTO_GRADE : GRADE}[v];[v][1:v]overlay=0:0,format=yuv420p[o]`, "-map", "[o]", "-an", "-t", d.toFixed(2), ...INTERMEDIATE, out]);
       } else if (img) { // own image: sharp foreground on a blurred copy, slow push-in
+      if (img && !sc.full) { // the owner's own upright photo (9:16, from a phone) fills the frame; any other shape stays whole on a soft copy of itself
+        const m = await sharp(img).metadata().catch(() => ({})); const [w, h] = (m.orientation ?? 1) >= 5 ? [m.height, m.width] : [m.width, m.height];
+        if (w && h && w / h <= 0.62 && w >= 480) sc.upright = true;
+      }
+      if (img && sc.full) { aiMade = true; if (sc.charged) aiUsed++; } // an AI picture the owner already saw and kept: full frame, paid 1 credit
         const bg = await sharp(img).rotate().resize(W, Hh, { fit: "cover" }).blur(36).modulate({ brightness: 0.8 }).toBuffer();
         const fg = await sharp(img).rotate().resize(W - 220, Hh - 760, { fit: "inside" }).toBuffer();
         const still = path.join(dir, `still-${i}.jpg`); await sharp(bg).composite([{ input: fg, gravity: "centre" }]).jpeg({ quality: 92 }).toFile(still);

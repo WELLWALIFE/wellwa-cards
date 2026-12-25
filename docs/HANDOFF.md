@@ -1550,3 +1550,14 @@ The owner's own app does not show "paused" yet.
   frame (a wide machine photo sat between two white bands in the 4:5 frame); a square avatar tile (logo) has padding, so a wide
   wordmark no longer touches the tile's edges.
 - public/deck/*.png|jpg: mockup images for the Shubhora sales deck in Canva (sample business 'Gupta Sweets'; photos from public/art/tpl/sweets, Pexels). Canva imports them from shubhora.com/deck/… (3 Nov 2026).
+
+## 25 Dec 2026: Reel from the owner's own words and photos, ElevenLabs voices: BUILT, NOT DEPLOYED (owner: "sabse pehla photo se reel … 11 Labs ki voice … text editable … image ko ek ko replace kar paye")
+- /poster/reel step 1: "I will write" (words are never changed, cut into scenes) or "AI writes"; several photos at once; a scene without a photo gets an AI picture (1 credit) or a free clip.
+  Step 2: a card for each scene — words editable, picture replaced one by one (own photo, clip, gallery, AI with a wish), scene added / removed. Going back to step 1 and forward keeps words and pictures.
+- Price: 1 credit a second as before (10 / 15 / 20 / 30, now from the number of words) + 1 for each AI picture that is in the reel. A picture tried and not used is free (24 tries per 30 minutes).
+- Voices: six ElevenLabs voices (src/lib/reel-voices.ts, bridge/eleven.mjs, samples public/voices/el-*.mp3). Key ELEVENLABS_API_KEY from .env, which deploy.sh uploads. Two lines at a time (limit 3).
+  When ElevenLabs fails on any line, ALL lines are read by the spare Gemini voice: one reel, one voice.
+- An upright photo (9:16) fills the frame without dark corners; any other shape stays whole on a soft copy of itself. A long line keeps its picture until it is said (was cut at 6.5 s).
+- `input.own_words` on the job: "Edit" opens such a reel as own words. The hidden presenter (PRESENTER_ON = false) has no "talk here" button on the new scene card; add it when the talking person comes back.
+- Tested on a local copy with a pretend database: the real worker, real ElevenLabs voice, real music; edit, AI picture, a failed AI picture, blank and long lines, refund, ElevenLabs down halfway.
+  NOT tested: real Gemini words and pictures in this new flow (they were pretend answers), real stock clips, a real phone.

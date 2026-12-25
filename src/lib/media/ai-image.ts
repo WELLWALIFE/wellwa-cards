@@ -47,7 +47,7 @@ export async function refImages(urls: string[], max = 2): Promise<RefImage[]> {
   }
   return out;
 }
-async function rawImage(prompt: string, ratio: "16:9" | "4:3" | "1:1" | "4:5", refs: RefImage[] = []): Promise<Buffer | null> {
+async function rawImage(prompt: string, ratio: "16:9" | "4:3" | "1:1" | "4:5" | "9:16", refs: RefImage[] = []): Promise<Buffer | null> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) return null;
   try {
@@ -65,7 +65,7 @@ async function rawImage(prompt: string, ratio: "16:9" | "4:3" | "1:1" | "4:5", r
 /** A picture that is right the first time (owner, 14 Oct 2026): the picture rules ride on every prompt; the result is checked, and
  *  a flawed one is drawn again with the checker's fix note — at most `tries` times, never past ~75 s — keeping the best. The
  *  owner is charged once, whatever the number of tries. */
-export async function aiImage(prompt: string, ratio: "16:9" | "4:3" | "1:1" | "4:5" = "16:9", opts: { tries?: number; check?: boolean; refs?: RefImage[] } = {}): Promise<Buffer | null> {
+export async function aiImage(prompt: string, ratio: "16:9" | "4:3" | "1:1" | "4:5" | "9:16" = "16:9", opts: { tries?: number; check?: boolean; refs?: RefImage[] } = {}): Promise<Buffer | null> {
   const t0 = Date.now();
   const tries = Math.max(1, opts.tries ?? 3);
   let best: { img: Buffer; score: number } | null = null;
