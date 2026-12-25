@@ -170,8 +170,9 @@ How it works
 Not in phase 2 (known, on purpose)
 - Not tried before the deploy: the real AI reading real sentences, and the app's real APIs answering (no key outside the
   server). Tried instead: 38 tests with stand-ins, the screen in a browser with a stand-in route, and the instruction on
-  another model with 24 sentences (all answers passed `cleanRouted`; two rules were added from it). First thing after the
-  deploy: a few sentences on a test account.
+  another model with 24 sentences (all answers passed `cleanRouted`; two rules were added from it). After the deploy of 25 Dec 2026 (0129 run) the
+  real AI was seen on three sentences that make no record (a question, a "cannot", a question back); no card has had its
+  yes on real data yet.
 - No telling it on WhatsApp, no spoken reply. Nothing is deleted, no money is sent, no ad, no supplier order, no message
   to customers: those stay the owner's, on the screens.
 - A product's photo, an IMEI bill, branch stock, returns, part payment at the bill: a button to the screen.
