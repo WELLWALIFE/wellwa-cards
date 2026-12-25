@@ -58,7 +58,7 @@ export async function POST(request: Request) {
   const old = id ? (isId(id) ? await docOf(o, id) : null) : null;
   if (id && !old) return bad("Not found.", 404);
   const buf = Buffer.from(await file.arrayBuffer()), path = `${o}/${crypto.randomUUID()}.${ext}`, fileName = file.name.replace(/[^\w.\- ()]+/g, "_").slice(0, 80) || `paper.${ext}`;
-  const up = await fetch(store(path), { method: "POST", headers: { ...serviceHeaders(), "content-type": file.type }, body: new Uint8Array(buf) }).catch(() => null);
+  const up = await fetch(store(path), { method: "POST", headers: { ...serviceHeaders(), "Content-Type": file.type }, body: new Uint8Array(buf) }).catch(() => null);
   if (!up?.ok) return bad((await up?.text().catch(() => "") ?? "").includes("Bucket not found") ? "This part is not set up yet (database step 0130 pending)." : "The file could not be kept. Try again.", 502);
   const stamp = new Date().toISOString();
   if (old) {
@@ -80,7 +80,7 @@ export async function GET(request: Request) {
   const id = new URL(request.url).searchParams.get("id");
   const rec = isId(id) ? await docOf(g.me.id, id) : null;
   if (!rec || !mine(rec.data?.file, g.me.id)) return bad("No file is kept with this document.", 404);
-  const r = await fetch(`${SUPA_URL}/storage/v1/object/sign/biz-docs/${rec.data.file}`, { method: "POST", headers: { ...serviceHeaders(), "content-type": "application/json" }, body: JSON.stringify({ expiresIn: 300 }) }).catch(() => null);
+  const r = await fetch(`${SUPA_URL}/storage/v1/object/sign/biz-docs/${rec.data.file}`, { method: "POST", headers: serviceHeaders(), body: JSON.stringify({ expiresIn: 300 }) }).catch(() => null);
   const j = (await r?.json().catch(() => ({}))) as { signedURL?: string } | undefined;
   if (!r?.ok || !j?.signedURL) return bad("Could not open the file.", 502);
   return NextResponse.json({ url: `${SUPA_URL}/storage/v1${j.signedURL}` }, { headers: { "Cache-Control": "no-store" } });
