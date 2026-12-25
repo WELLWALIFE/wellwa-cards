@@ -864,7 +864,7 @@ async function run(ctx: Ctx, row: Row): Promise<Done> {
       const r = now.was === p.value ? { ok: true, status: 200, data: null, error: "" } : await bizWrite(ctx, p.field, p.value);
       const name = T(hi, BIZ_NAMES[p.field].hi, BIZ_NAMES[p.field].en);
       if (!r.ok) return fail(r.status === 409 ? T(hi, "पहले सेटअप में ‘आपके बारे में’ पूरा करें, फिर बताएँ।", "Finish “About you” in Setup first, then tell me again.") : why(hi, r, `${name} नहीं बदला`, `${name} was not changed`), screenLink("setup", hi));
-      return { ok: true, result: { text: T(hi, `${name} बदल दिया।`, `${name} is changed.`), sync: "setup", set: { field: p.field, value: p.value, was: p.was } }, undo: { was: p.was } };
+      return { ok: true, result: { text: T(hi, `${name} बदल दिया।`, `${name}: changed.`), sync: "setup", set: { field: p.field, value: p.value, was: p.was } }, undo: { was: p.was } };
     }
   }
 }
@@ -968,7 +968,7 @@ async function unrun(ctx: Ctx, row: Row): Promise<{ ok: boolean; text: string; s
       if (!now) return { ok: false, text: T(hi, "आपकी जानकारी अभी पढ़ी नहीं जा सकी।", "I could not read your details just now.") };
       if (now.was !== p.value) return changed(name, nameEn);
       const r = await bizWrite(ctx, p.field, was);
-      return r.ok ? { ok: true, text: T(hi, `${name} पहले जैसा कर दिया।`, `${nameEn} is as it was before.`), sync: "setup", set: { field: p.field, value: was, was: p.value } } : { ok: false, text: why(hi, r, `${name} वापस नहीं हुआ`, `${nameEn} was not put back`), link: screenLink("setup", hi) };
+      return r.ok ? { ok: true, text: T(hi, `${name} पहले जैसा कर दिया।`, `${nameEn}: back as it was before.`), sync: "setup", set: { field: p.field, value: was, was: p.value } } : { ok: false, text: why(hi, r, `${name} वापस नहीं हुआ`, `${nameEn} was not put back`), link: screenLink("setup", hi) };
     }
     default: return { ok: false, text: T(hi, "यह काम वापस नहीं होता।", "This cannot be taken back.") };
   }

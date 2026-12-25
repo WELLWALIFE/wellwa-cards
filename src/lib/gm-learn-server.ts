@@ -22,4 +22,6 @@ export async function learnRaw(ownerId: string, file: LearnRaw["file"] = null): 
   return { now, seen: eyes ? lookAround(eyes).seen : [], read, file, proposals, commands, checks };
 }
 export const learnFor = async (ownerId: string, file: LearnRaw["file"] = null): Promise<Learn> => learnOf(await learnRaw(ownerId, file));
-export const learnFacts = async (ownerId: string): Promise<Record<string, unknown>> => learnFactsOf(await learnFor(ownerId));
+/** For the manager's answers. The score is left out here: without the business file (which only the screen's own request can read) it would
+ *  come out different from the one on the screen, and two scores for one business is worse than none. What pulls it down is still told. */
+export const learnFacts = async (ownerId: string): Promise<Record<string, unknown>> => { const f = learnFactsOf(await learnFor(ownerId)); delete f.business_health_score; return f; };
