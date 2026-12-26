@@ -53,6 +53,8 @@ Per delivered message, paid by each number's owner straight to Meta; no payment 
 
 ## Tested, and not
 A pretend Meta, a pretend database and the real routes: 56 checks (app set-up, by hand, one button, PIN, signatures, hidden number, phone echoes, account news, QR + API, a customer's own Meta app), the screens in a browser, 10 rules in `src/lib/wa-api-calc.test.mjs`.
-**Never yet against the real Meta**: no app exists there.
+**Against the real Meta since 26 Dec 2026** with Meta's free test number (+1 555 629 1689) in @Next_Level: app and webhook accepted, number connected, template list, `hello_world` sent, a customer's message in the CRM, a typed reply back to the phone, a new template (`service_visit_reminder`) made from Shubhora. Not yet tried: "Connect with Facebook", a real number, a permanent token (the test one is short-lived).
+
+The app: "Shubhora Connect", App ID 1185932254174764, configuration 1030974056247943, test phone number ID 1076371888899545, test WhatsApp account 999636375922789. The review request (submission 1185935737507749) is a draft, not sent.
 
 Pages: developers.facebook.com/documentation/business-messaging/whatsapp → get-started, access-tokens, embedded-signup (implementation, onboarding business app users), solution-providers (get-started-for-tech-providers, app-review), webhooks (overview, create-webhook-endpoint), pricing, error-codes; development/create-an-app/whatsapp-use-case.
