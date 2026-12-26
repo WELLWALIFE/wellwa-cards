@@ -24,8 +24,8 @@ const SETUP_SCREEN = /^\/poster\/(welcome|setup|onboard|start|card\/build)(\/|$)
 export function floatEntries(f: FloatFacts): FloatKey[] {
   if (!f.signedIn || f.staff) return [];
   const out: FloatKey[] = [];
-  // AI Manager's own screen has the box on it already.
-  if (f.managerReady && !f.path.startsWith("/poster/manager")) out.push("manager");
+  // AI Manager's own talk screen is it already; its work and set-up pages have the button.
+  if (f.managerReady && !/^\/poster\/manager\/?$/.test(f.path)) out.push("manager");
   out.push("help", "share");
   if (f.setupLeft && !f.setupHidden && !SETUP_SCREEN.test(f.path)) out.push("setup");
   return out;

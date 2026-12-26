@@ -95,7 +95,7 @@ export default function StaffPage() {
         </section>
       )}
       {added && !form && (
-        <Link href="/poster/manager?tab=work" className="flex min-h-12 items-center gap-3 rounded-2xl border border-brand/30 bg-brand-soft/60 p-3 text-sm">
+        <Link href="/poster/manager/desk?tab=work" className="flex min-h-12 items-center gap-3 rounded-2xl border border-brand/30 bg-brand-soft/60 p-3 text-sm">
           <span className="min-w-0 flex-1"><b className="block">{T(`Next: give ${added} their first work`, `अब: ${added} को पहला काम दें`)}</b><span className="text-muted">{T("In AI Manager, open Work. It reminds them and tells you when it is done.", "AI Manager में “काम” खोलें। वह उन्हें याद दिलाएगा और काम होने पर आपको बताएगा।")}</span></span>
           <ArrowRight className="h-5 w-5 shrink-0 text-brand" aria-hidden />
         </Link>

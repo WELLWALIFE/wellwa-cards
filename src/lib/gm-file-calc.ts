@@ -27,7 +27,7 @@ export type FileItem = {
   say?: { en: string; hi: string }; href?: string; /** must = the app works badly without it; good = it makes things better */ need: "must" | "good";
 };
 const cut = (v: string, n = 60) => { const s = (v ?? "").replace(/\s+/g, " ").trim(); return s.length > n ? `${s.slice(0, n - 1).trim()}…` : s; };
-const SETUP = (step: string) => `/poster/onboard?step=${step}&back=${encodeURIComponent("/poster/manager")}`;
+const SETUP = (step: string) => `/poster/onboard?step=${step}&back=${encodeURIComponent("/poster/manager/desk")}`;
 
 /** The whole list, in the order the owner reads it. An item whose records could not be read is not in it. */
 export function fileItems(f: FileFacts): FileItem[] {

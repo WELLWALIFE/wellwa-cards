@@ -108,7 +108,7 @@ test("a new reminder is scheduled at once, and rings at its exact minute: WhatsA
   assert.equal((await w.run(DAY, "09:00")).rung, 1);
   assert.equal(w.sent.wa.length, 1);
   assert.match(w.sent.wa[0], /^💊 \*दवा का समय\* · सुबह 9:00[\s\S]*1 हो गया · 2 दस मिनट बाद · 3 आज नहीं\n— Meera$/);
-  assert.deepEqual(w.sent.push, [{ type: "customer_alert", title: "💊 दवा का समय · सुबह 9:00", body: "हो जाए तो यहाँ दबा दें।", path: `/poster/manager?ring=${x.id}`, ref: `ring:${x.id}:${DAY} 09:00` }]);
+  assert.deepEqual(w.sent.push, [{ type: "customer_alert", title: "💊 दवा का समय · सुबह 9:00", body: "हो जाए तो यहाँ दबा दें।", path: `/poster/manager/desk?ring=${x.id}`, ref: `ring:${x.id}:${DAY} 09:00` }]);
   const r = w.row(x.id);
   assert.deepEqual([r.rung_slot, r.next_at, r.reminded_day], [`${DAY} 09:00`, iso(at(DAY, "21:00")), DAY]);
   assert.equal((await w.run(DAY, "09:01")).rung, 0);                       // the next minute: nothing again

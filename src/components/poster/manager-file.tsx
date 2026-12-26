@@ -1,17 +1,15 @@
 "use client";
 
 // The AI Manager's file on the business (phase 3, docs/ai-manager-gm.md): how much it knows, and what is still missing, one thing at a
-// time. "Tell me" puts the start of the sentence in the manager's box above (the owner finishes it by typing or speaking; the manager
+// time. "Tell me" opens the talk screen with the start of the sentence in its box (the owner finishes it by speaking or typing; the manager
 // shows a card and writes it on the owner's yes); the rest opens the screen that keeps it. It only reads.
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Check, ChevronDown, ChevronRight, MessageSquareText, TriangleAlert } from "lucide-react";
 import { api } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { openManager } from "@/components/poster/manager-dock";
 import { FILE_AREAS, type FileArea, type FileItem, type FileView } from "@/lib/gm-file-calc";
-
-/** Puts words into the manager's box (src/components/poster/manager-tell.tsx listens). */
-export const tellFill = (text: string) => window.dispatchEvent(new CustomEvent("gm-tell-fill", { detail: text }));
 
 export function ManagerFile({ tick = 0, canTell, onPeople }: { /** changes when something was done through the box: the file is read again */ tick?: number; /** the box is there to be filled */ canTell: boolean; onPeople?: () => void }) {
   const { lang } = useT(); const hi = lang !== "en";
@@ -28,7 +26,7 @@ export function ManagerFile({ tick = 0, canTell, onPeople }: { /** changes when 
   const pct = Math.round((file.known / file.total) * 100);
   const go = (i: FileItem) => {
     const cls = "inline-flex shrink-0 items-center gap-1 rounded-lg border border-brand/40 bg-surface px-2.5 py-1.5 text-xs font-semibold text-brand-ink";
-    if (i.say && canTell) return <button type="button" className={cls} onClick={() => tellFill(hi ? i.say!.hi : i.say!.en)}><MessageSquareText className="h-3.5 w-3.5" /> {T("Tell me", "बताइए")}</button>;
+    if (i.say && canTell) return <button type="button" className={cls} onClick={() => openManager(hi ? i.say!.hi : i.say!.en)}><MessageSquareText className="h-3.5 w-3.5" /> {T("Tell me", "बताइए")}</button>;
     if (i.href === "#people") return <button type="button" className={cls} onClick={onPeople}>{T("Open", "खोलें")} <ChevronRight className="h-3.5 w-3.5" /></button>;
     if (i.href?.startsWith("#")) return <button type="button" className={cls} onClick={() => document.getElementById(i.href!.slice(1))?.scrollIntoView({ behavior: "smooth", block: "center" })}>{T("Show", "दिखाएँ")} <ChevronRight className="h-3.5 w-3.5" /></button>;
     if (i.href) return <Link href={i.href} className={cls}>{T("Open", "खोलें")} <ChevronRight className="h-3.5 w-3.5" /></Link>;

@@ -52,7 +52,7 @@ export function firstSteps(f: FirstFacts, wa: boolean | null, m: FirstMarks): Fi
       whyEn: "See your reviews and rating, and post on Google from here.", whyHi: "Review और rating यहीं दिखेंगे, और Google पर post भी यहीं से होगी।" },
     { key: "staff", done: has(f.people), href: "/poster/staff", en: "Add one person of your staff", hi: "अपने एक staff को जोड़ें", goEn: "Add", goHi: "जोड़ें",
       whyEn: "Tick their work and give them a login. Working alone? Skip it.", whyHi: "उनके काम पर tick करें और login दें। अकेले काम करते हैं तो इसे छोड़ दें।" },
-    { key: "report", done: seen("report"), byTap: true, href: "/poster/manager", en: "See your business in one place", hi: "पूरे business का हिसाब देखें", goEn: "See", goHi: "देखें",
+    { key: "report", done: seen("report"), byTap: true, href: "/poster/manager/desk", en: "See your business in one place", hi: "पूरे business का हिसाब देखें", goEn: "See", goHi: "देखें",
       whyEn: "The AI Manager shows today's three things to do and the last 7 days.", whyHi: "AI Manager आज के तीन ज़रूरी काम और पिछले 7 दिन दिखाता है।" },
   ];
   return list.map((s) => ({ ...s, skipped: s.done !== true && m.skip.includes(s.key) }));

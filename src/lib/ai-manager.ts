@@ -468,7 +468,7 @@ async function tellOwner(all: All, title: string, text: string, urgent: boolean)
     const exp = await serviceExpiry(ownerId, "crm").catch(() => null);
     if (exp) wa = (await bridge(ownerId, exp, "self-note", { text: await inLang(ownerId, "", text) })).ok;
   }
-  await notify(ownerId, urgent ? "customer_alert" : "daily_summary", { title: title.slice(0, 80), body: text.replace(/[*_]/g, "").slice(0, 160), path: "/poster/manager", ref: `mgr:${title}:${istNow().day}`.slice(0, 120), channels: ["push"] }).catch(() => undefined);
+  await notify(ownerId, urgent ? "customer_alert" : "daily_summary", { title: title.slice(0, 80), body: text.replace(/[*_]/g, "").slice(0, 160), path: "/poster/manager/desk", ref: `mgr:${title}:${istNow().day}`.slice(0, 120), channels: ["push"] }).catch(() => undefined);
   return wa;
 }
 async function alert(all: All, person: MgrPerson | null, text: string) {
@@ -910,7 +910,7 @@ async function runNow(ownerId: string, opts: { checkinNow?: boolean; reportNow?:
   // Its own number fell off WhatsApp (unlinked on the phone, or a long time offline): the owner hears on the phone, once a day.
   if (all.settings.line_phone && hour >= all.settings.morning_hour) {
     const exp = await serviceExpiry(ownerId, "crm").catch(() => null), at = exp ? await bridge(ownerId, exp, "status", undefined, "manager") : null;
-    if (at?.ok && at.data.linked === false) await notify(ownerId, "customer_alert", { title: "AI Manager का WhatsApp हट गया है", body: "उसके message अभी नहीं जा रहे। AI Manager की screen खोलकर number दोबारा जोड़ें।", path: "/poster/manager", ref: `mgr-line:${day}`, channels: ["push"] }).catch(() => undefined);
+    if (at?.ok && at.data.linked === false) await notify(ownerId, "customer_alert", { title: "AI Manager का WhatsApp हट गया है", body: "उसके message अभी नहीं जा रहे। AI Manager का setup खोलकर number दोबारा जोड़ें।", path: "/poster/manager/setup", ref: `mgr-line:${day}`, channels: ["push"] }).catch(() => undefined);
   }
   // Morning: each person's open work for today, once a day (only those who have any).
   if (all.round2 && morningOpen(all, hour)) for (const p of all.people.filter((x) => x.active && x.morning_day !== day)) {

@@ -75,7 +75,7 @@ export function ManagerLine({ linePhone, people, busy, act, reload, onBusiness }
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3 rounded-xl bg-surface2 p-3">
         <Smartphone className="h-5 w-5 text-muted" />
-        <div className="min-w-0 flex-1"><p className="text-base font-bold">{niceNumber(linePhone)}</p>
+        <div className="min-w-[10rem] flex-1"><p className="whitespace-nowrap text-base font-bold">{niceNumber(linePhone)}</p>
           <p className={`text-xs ${at?.state === "connected" ? "text-good" : "text-muted"}`}>{!at ? T("Checking…", "देख रहे हैं…") : at.state === "connected" ? T("Linked and working", "जुड़ा है, चल रहा है") : at.error ? say(at.error) : T("Not linked right now. Messages are waiting.", "अभी जुड़ा नहीं है। Message रुके हैं।")}</p></div>
         {at && at.state !== "connected" && <button type="button" onClick={() => { setNum(linePhone.replace(/^\+91/, "")); setWay("qr"); }} className={btn}>{T("Link again", "दोबारा जोड़ें")}</button>}
         <button type="button" disabled={wait} onClick={() => { void confirmSheet({ title: T("Take this number off?", "ये number हटाएँ?"), body: T("The AI Manager's messages will then go from your business number. You can link a number again later.", "फिर AI Manager के message आपके business number से जाएँगे। आप बाद में फिर से number जोड़ सकते हैं।"), ok: T("Remove", "हटाएँ"), danger: true, hi }).then((yes) => { if (yes) void post({ action: "remove" }).then((ok) => { if (ok) { setAt(null); void reload(); } }); }); }} className="rounded-lg px-2 py-1 text-xs font-semibold text-muted hover:bg-surface">{T("Remove", "हटाएँ")}</button>

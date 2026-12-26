@@ -119,7 +119,7 @@ const DEFS: Def[] = [
     state: (f) => (!f.wa ? "unknown" : f.wa.linked && !f.wa.broken ? "on" : f.wa.linked ? "unfinished" : "off"),
     note: (f) => (f.wa?.linked && f.wa.broken ? { en: "Messages are not coming in. Link the number again.", hi: "Message नहीं आ रहे। नंबर फिर से जोड़ें।" } : null) },
   { key: "line", group: "numbers", emoji: "📞", en: "AI Manager's own number", hi: "AI Manager का अपना नंबर", subEn: "A second WhatsApp number your team hears from", subHi: "दूसरा WhatsApp नंबर, जिससे आपकी team को message जाते हैं", kind: "task", owner: true,
-    href: () => "/poster/manager",
+    href: () => "/poster/manager/setup",
     state: (f) => (!f.manager ? "unknown" : f.manager.line ? "on" : "off") },
 
   /* ---- customers and team ---- */
@@ -156,7 +156,7 @@ const DEFS: Def[] = [
     state: (f) => (f.staff === null ? "unknown" : f.staff > 0 ? "on" : "off"),
     note: (f) => (f.staff ? { en: f.staff === 1 ? "1 person added." : `${f.staff} people added.`, hi: `${f.staff} लोग जुड़े हैं।` } : null) },
   { key: "manager", group: "customers", emoji: "📋", en: "AI Manager: its name and how much it speaks", hi: "AI Manager: उसका नाम और वह कितना बोले", subEn: "How much it writes to you", subHi: "वह आपको कितना लिखे", kind: "switch", owner: true,
-    href: () => "/poster/manager",
+    href: () => "/poster/manager/setup",
     state: (f) => (!f.manager ? "unknown" : f.manager.speak === "off" ? "off" : "on"),
     note: (f) => (f.manager ? { en: `Name: ${f.manager.name}. Speaks: ${SPEAK_WORD[f.manager.speak].en}.`, hi: `नाम: ${f.manager.name}। बोलना: ${SPEAK_WORD[f.manager.speak].hi}।` } : null) },
 

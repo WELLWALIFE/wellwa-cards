@@ -2,8 +2,10 @@
 // AI Manager → setup, one small step at a time (owner, 24 Dec 2026: "ui easy to understand, setup easy banao"). Only the next step is open;
 // a finished one shows what was filled and can be opened again. Nothing is sent to anybody until the last step is switched on.
 import { useState } from "react";
+import Link from "next/link";
 import { Check, ChevronDown, Loader2, Plus } from "lucide-react";
 import { useT } from "@/lib/poster-i18n";
+import { deskHref } from "@/lib/manager-place";
 import { BIZ_KITS } from "@/lib/ai-manager-kits";
 import { stdDept } from "@/lib/ai-manager-depts";
 import { nextStep, niceNumber, setupState, type Step } from "@/lib/ai-manager-setup";
@@ -80,7 +82,7 @@ export function ManagerSetup({ settings, people, depts, roles, units, ownNumber,
     ),
     teams: depts.length > 0 && shown === "teams" && !kit.id ? (
       <><p className="mb-3 flex flex-wrap gap-1.5">{depts.map((x) => <span key={x.id} className="rounded-full bg-surface2 px-3 py-1.5 text-xs font-semibold">{teamName(x)}</span>)}</p>
-        <p className="mb-3 text-xs text-muted">{T("To add or change teams, open the People part below.", "टीम जोड़ने या बदलने के लिए नीचे \"लोग\" खोलें।")}</p><button type="button" onClick={go} className={btn}>{T("This is right", "यही ठीक है")}</button></>
+        <p className="mb-3 text-xs text-muted"><Link href={deskHref("people")} className="font-semibold text-brand-ink underline">{T("Add or change teams", "टीम जोड़ें या बदलें")}</Link></p><button type="button" onClick={go} className={btn}>{T("This is right", "यही ठीक है")}</button></>
     ) : (
       <>
         <div className="flex flex-wrap gap-1.5">{BIZ_KITS.map((k) => <button type="button" key={k.id} aria-pressed={kit.id === k.id} onClick={() => setKit({ ...kit, id: kit.id === k.id ? "" : k.id })} className={chip(kit.id === k.id)}>{k.emoji} {T(k.en, k.hi)}</button>)}</div>

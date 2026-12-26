@@ -1,14 +1,16 @@
 "use client";
 // AI Manager → Today, the first card: the caring partner (owner, 26 Dec 2026: "ऐसा दोस्त चाहिए था"). The owner's own reminders
 // (medicine, food, water, sleep, their own work) ring at their exact minute; a ring that waits stands here as one big card with
-// three answers; below it today in time order, the week's record, and "how much shall I speak". It works for one person with no
+// three answers; below it today in time order and the week's record (its name and how much it speaks: manager-self.tsx). It works for one person with no
 // staff, without the AI Manager being switched on, and without WhatsApp (the ring then comes as the phone's notification).
 // Data: /api/manager/partner (src/lib/partner-server.ts). Before its database step has run the card is the old "My own work" list:
 // add, tick, remove, with a reminder by the hour; what cannot work yet is not shown.
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { Bell, Check, Loader2, Pause, Pencil, Play, Plus, Trash2, X } from "lucide-react";
 import { api } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { MGR_SETUP } from "@/lib/manager-place";
 import { usePush } from "@/components/push-toggle";
 import { KINDS, kindOf, sayTime, type DayMark, type SlotState, type TodaySlot } from "@/lib/partner-calc";
 
@@ -39,7 +41,6 @@ export function ManagerPartner({ tick = 0 }: { tick?: number }) {
   const [busy, setBusy] = useState("");
   const [form, setForm] = useState<Form | null>(null);
   const [gone, setGone] = useState<Item | null>(null);      // asked: remove this one?
-  const [naming, setNaming] = useState<string | null>(null);
   const [nowHm, setNowHm] = useState("");           // India time "HH:MM" of the last load
   const [want, setWant] = useState("");             // ?ring=<id> from the notification
   const push = usePush();
@@ -106,11 +107,6 @@ export function ManagerPartner({ tick = 0 }: { tick?: number }) {
   const MARK: Record<DayMark, { ch: string; cls: string; say: string }> = {
     done: { ch: "✓", cls: "bg-green-600 text-white", say: T("done", "हो गया") }, part: { ch: "½", cls: "bg-amber-500 text-white", say: T("partly", "कुछ हुआ") }, skip: { ch: "–", cls: "bg-surface2 text-muted", say: T("not that day", "उस दिन नहीं") },
     missed: { ch: "✕", cls: "bg-red-500 text-white", say: T("missed", "रह गया") }, none: { ch: "", cls: "border border-border", say: T("nothing yet", "अभी कुछ नहीं") }, off: { ch: "·", cls: "text-muted", say: T("not its day", "उस दिन नहीं था") } };
-  const SPEAK: { key: State["speak"]; name: string; line: string }[] = [
-    { key: "off", name: T("Off", "बंद"), line: T("Nothing comes to you. Your reminders only show on this screen.", "आपको कुछ नहीं आएगा। याद सिर्फ़ इस screen पर दिखेगी।") },
-    { key: "less", name: T("Less", "कम"), line: T("Only the reminders you set yourself, at their time.", "सिर्फ़ वही याद जो आपने खुद लगाई है, उसके समय पर।") },
-    { key: "normal", name: T("Normal", "ठीक"), line: T(`Your reminders, one more ask after 15 minutes if you do not answer, and one message at ${clock(`${pad(s.morning_hour)}:00`)} and one at ${clock(`${pad(s.evening_hour)}:00`)}.`, `आपकी याद, जवाब न मिले तो 15 मिनट बाद एक बार और, और ${clock(`${pad(s.morning_hour)}:00`)} व ${clock(`${pad(s.evening_hour)}:00`)} पर एक-एक message।`) },
-    { key: "more", name: T("More", "ज़्यादा"), line: T(`Everything in "Normal", and one more message at ${clock("14:00")}.`, `"ठीक" वाला सब, और ${clock("14:00")} पर एक message और।`) }];
 
   const open = (x?: Item) => setForm(!x ? { ...EMPTY, when: s.ready ? "daily" : "once", times: s.ready ? ["09:00"] : [] } : {
     id: x.id, kind: x.kind, title: x.title, when: !x.repeat ? "once" : x.repeat === "monthly" ? "monthly" : x.repeat === "weekly" || x.days.length ? "days" : "daily", at: x.due_at ? local(Date.parse(x.due_at)) : "",
@@ -136,20 +132,10 @@ export function ManagerPartner({ tick = 0 }: { tick?: number }) {
 
   return (
     <section className="rounded-2xl border border-border bg-surface p-4">
-      {/* Its name, and the pencil to change it */}
-      {naming === null ? (
-        <div className="flex items-center gap-1">
-          <h2 className="min-w-0 flex-1 truncate text-base font-bold">{s.name} · <span className="font-semibold text-muted">{T("your partner", "आपका साथी")}</span></h2>
-          <button type="button" onClick={() => setNaming(s.named)} aria-label={T("Change its name", "इसका नाम बदलें")} className={icon}><Pencil className="h-4 w-4" /></button>
-        </div>
-      ) : (
-        <form onSubmit={(e) => { e.preventDefault(); void post("name", { name: naming }).then((ok) => { if (ok) { setNaming(null); window.dispatchEvent(new CustomEvent("gm-name", { detail: naming.trim() || "AI Manager" })); } }); }} className="grid grid-cols-[1fr_auto_auto] gap-2">
-          <input autoFocus value={naming} onChange={(e) => setNaming(e.target.value)} maxLength={24} aria-label={T("Its name", "इसका नाम")} placeholder={T("Give it a name, e.g. Meera", "इसे एक नाम दें, जैसे: मीरा")} className={box} />
-          <button disabled={!!busy} className={btn}>{busy.startsWith("name") ? <Loader2 className="h-4 w-4 animate-spin" /> : T("Save", "Save")}</button>
-          <button type="button" onClick={() => setNaming(null)} aria-label={T("Close", "बंद करें")} className={icon}><X className="h-4 w-4" /></button>
-        </form>
-      )}
+      <h2 className="truncate text-base font-bold">{T("Your reminders", "आपकी याद")}</h2>
       <p className="mt-0.5 text-xs text-muted">{s.ready ? T("Medicine, food, water, sleep, your own work: I remind you at the exact time, and ask if it got done.", "दवा, खाना, पानी, नींद, आपका अपना काम: ठीक समय पर याद दिलाता हूँ, और पूछता हूँ कि हुआ या नहीं।") : T("Your own work and reminders — also if you work alone.", "आपके अपने काम और याद — अकेले काम करते हों तब भी।")}</p>
+
+      {s.ready && s.speak === "off" && <p className="mt-2 rounded-xl bg-amber-500/10 px-3 py-2 text-xs">{T("Nothing comes to you: speaking is off.", "आपको कुछ नहीं आएगा: बोलना बंद है।")} <Link href={MGR_SETUP} className="font-semibold text-brand-ink underline">{T("Change", "बदलें")}</Link></p>}
 
       {/* A ring that waits for an answer: one big card */}
       {ring && (
@@ -272,16 +258,6 @@ export function ManagerPartner({ tick = 0 }: { tick?: number }) {
                   </span>); })}</span>
               </li>))}
           </ul>
-        </div>
-      )}
-
-      {/* How much shall I speak? */}
-      {s.ready && (
-        <div className="mt-4">
-          <p className="text-xs font-semibold text-muted">{T("How much shall I speak?", "मैं कितना बोलूँ?")}</p>
-          <div className="mt-1.5 grid grid-cols-4 gap-1.5">{SPEAK.map((o) => <button type="button" key={o.key} aria-pressed={s.speak === o.key} disabled={!!busy} onClick={() => s.speak !== o.key && void post("speak", { speak: o.key })} className={`min-h-12 rounded-xl border px-1 text-sm font-bold ${s.speak === o.key ? "border-brand bg-brand text-white" : "border-border bg-surface2"}`}>{o.name}</button>)}</div>
-          <p className="mt-1.5 text-xs text-muted">{SPEAK.find((o) => o.key === s.speak)?.line}</p>
-          {s.speak !== "off" && <p className="mt-1 text-xs text-muted">{s.wa ? T("It comes on your WhatsApp and as a notification on this phone.", "यह आपके WhatsApp पर और इस phone के notification में आता है।") : s.wa === false ? T("It comes as a notification on this phone.", "यह इस phone के notification में आता है।") : ""}</p>}
         </div>
       )}
 

@@ -21,7 +21,7 @@ test("nobody signed in, or a staff login: no button", () => {
 test("AI Manager: not before its database step, not on its own screen", () => {
   assert.deepEqual(floatEntries({ ...owner, managerReady: false }), ["help", "share"]);
   assert.deepEqual(floatEntries({ ...owner, path: "/poster/manager" }), ["help", "share"]);
-  assert.deepEqual(floatEntries({ ...owner, path: "/poster/manager/people" }), ["help", "share"]);
+  assert.deepEqual(floatEntries({ ...owner, path: "/poster/manager/desk" }), ["manager", "help", "share"]);
 });
 
 test("Finish set-up: only while a step is left, not when closed, not on the set-up's own screens", () => {

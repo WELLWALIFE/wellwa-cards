@@ -1760,3 +1760,20 @@ Built by eight agents plus the main session; checks: tsc clean, 858 lib tests + 
 - Me: the photo at the top right of every page on a phone (on Home at the left with the name) opens /poster/more; the bottom bar has one item fewer
   (`nav.tsx` phoneTabs). No photo yet = initials with a small camera. The menu that opened from the photo is gone (all its lines stand on Me, Home and
   the bottom bar). Me and Settings have a Back row on a phone only. The computer's sidebar is as before.
+
+## 27 Dec 2026, night (4): the AI Manager is a big popup you talk to; its set-up and its work are pages of their own
+- Owner: "AI Manager par tap karte hi neeche se popup, poori screen se thoda hi chhota; neeche mic, dabane se wo sune aur jawab de, likha bhi
+  aur awaaz mein bhi; setup alag page; website edit bolo aur wo khud na kare to peeche website khol de, popup chhota karke kaam kar paayen".
+- Three places (`lib/manager-place.ts`, tested; old `?tab=` and `?ring=` addresses still land right): `/poster/manager` = the talk (a popup, no
+  page of its own: opened straight it is Home with the popup over it), `/poster/manager/desk` = Today, Work, People, Money,
+  `/poster/manager/setup` = its name, how much it speaks, its number, times, what it looks after (six steps until it is switched on).
+- The popup (`components/poster/manager-dock.tsx`, inside: `manager-tell.tsx`): from below on a phone with the page seen in a strip at the top; at the
+  right edge on a computer, the page beside it stays usable. Arrow, the strip, a pull down or the phone's Back make it small; the pill at the bottom
+  right brings the same talk back, its cross ends it. Any link to /poster/manager opens it over the screen one is on.
+- What it does not do itself opens behind it: replies carry `open: true` (`gm-tell-server.ts`, kinds "cannot" and the new "open": "website editor
+  kholo"), `underHref()` decides. A screen on which something was typed is never changed like that: only a link is given.
+- Voice: `use-mic.ts` (listens until tapped again, a silence sends nothing: owner's rule of 25 Dec), `use-voice-out.ts` + `lib/voice-text.ts` (the
+  phone's own voices, free; on by default, "Voice on / off" is remembered; no Hindi voice on the device = written only, and it says so).
+  A spoken "haan" never does the work: only the button on the card does. Leaving or making it small stops the voice and the mic.
+- The pill on a phone has two halves now: "AI" opens the popup at once, "Help" the small sheet.
+- Not tested: a real phone's mic, voice and pull-down; iPhone.

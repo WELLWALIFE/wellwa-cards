@@ -96,6 +96,7 @@ export type Routed =
   | { kind: "answer" }                                   // a question about the business: answered from the records, not here
   | { kind: "ask"; question: string }                    // something needed was not said
   | { kind: "cannot"; screen: string }                   // not in its hands yet: the screen where the owner can do it
+  | { kind: "open"; screen: string }                     // the owner only wants to be on a screen, to do it themself there
   | { kind: "hello" }                                    // talk, not work: a greeting, thanks, how the owner feels
   | { kind: "none" };                                    // the answer could not be read
 
@@ -173,7 +174,7 @@ export function cleanRouted(raw: unknown): Routed {
     case "do": { const wants = (Array.isArray(o.actions) ? o.actions : []).slice(0, 3).map(cleanWant).filter((w): w is Want => !!w); return wants.length ? { kind: "do", wants } : { kind: "none" }; }
     case "answer": return { kind: "answer" };
     case "ask": { const question = S(o.question, 300); return question ? { kind: "ask", question } : { kind: "none" }; }
-    case "cannot": { const screen = S(o.screen, 30); return { kind: "cannot", screen: Object.hasOwn(SCREENS, screen) ? screen : "tools" }; }
+    case "open": case "cannot": { const screen = S(o.screen, 30); return { kind: o.kind, screen: Object.hasOwn(SCREENS, screen) ? screen : "tools" }; }
     case "hello": return { kind: "hello" };
     default: return { kind: "none" };
   }
@@ -198,11 +199,14 @@ export const SCREENS: Record<string, { href: string; en: string; hi: string; abo
   purchase: { href: "/poster/mobile/purchase", en: "Purchase", hi: "ख़रीद", about: "goods bought from a supplier, supplier bills" },
   expenses: { href: "/poster/mobile/expenses", en: "Expenses", hi: "ख़र्चे", about: "the shop's expenses" },
   ads: { href: "/poster/ads", en: "Ads", hi: "विज्ञापन", about: "making or running an ad, the ad budget" },
-  manager: { href: "/poster/manager", en: "AI Manager", hi: "AI Manager", about: "adding staff, attendance, salary, leave, departments, the manager's own settings" },
+  manager: { href: "/poster/manager/desk?tab=people", en: "AI Manager", hi: "AI Manager", about: "adding staff, attendance, salary, leave, departments" },
   staff: { href: "/poster/staff", en: "Staff logins", hi: "स्टाफ़ लॉगिन", about: "a login for a staff member and what it may open" },
   plan: { href: "/poster/plan", en: "My plan", hi: "मेरा प्लान", about: "the plan, payment, renewal" },
   credits: { href: "/poster/credits", en: "Credits", hi: "क्रेडिट", about: "buying credits" },
   settings: { href: "/poster/setup/all", en: "Set-up", hi: "Set-up", about: "every setting on one page: password, notifications, language, opening hours" },
+  manager_setup: { href: "/poster/manager/setup", en: "AI Manager set-up", hi: "AI Manager का setup", about: "the AI Manager itself: its name, its own number, its times, how much it speaks, switching it on or off" },
+  connect: { href: "/poster/connect", en: "Connections", hi: "Connections", about: "linking WhatsApp, Facebook, Instagram, Google: what is connected and what is not" },
+  video: { href: "/poster/videos", en: "Videos", hi: "Video", about: "making a reel or a product video" },
   tools: { href: "/poster/tools", en: "All tools", hi: "सभी टूल", about: "anything else" },
 };
 export type Link = { href: string; label: string };
@@ -216,6 +220,7 @@ Return exactly one of:
 {"kind":"answer"}                    a question about their business (sales, money, stock, staff, leads, "what should I do"): do not answer it
 {"kind":"ask","question":"..."}      something you need was not said (a price, a number, a name, a date, which stage): ONE short question, in the owner's language
 {"kind":"cannot","screen":"<key>"}   none of the actions can do it: the key of the screen in SCREENS where the owner can
+{"kind":"open","screen":"<key>"}     the owner only wants a screen opened, or wants to work on something themself without saying what to change ("open the website editor", "website edit karni hai", "bill kholo", "CRM dikhao"): the key of that screen in SCREENS. If they said what to change, it is "do" or "cannot"
 {"kind":"hello"}                     talk, not work: a greeting, thanks, how the owner feels (tired, worried, sad, happy, unwell), or a small question that is neither about their business nor a request to do something ("how are you", "what is your name")
 
 ACTIONS
@@ -363,7 +368,7 @@ export type Result = { text?: string; link?: Link; image?: string; caption?: str
 /** One thing it was told, as the screen shows it. */
 export type Shown = { id: string; said: string; kind: string; status: Status; card: TellCard; result: Result; can_undo: boolean; at: string };
 /** Its answer to one sentence: a line of text, a question back, or the cards that wait for a yes. */
-export type Reply = { kind: "text"; text: string; link?: Link } | { kind: "ask"; text: string } | { kind: "cards"; rows: Shown[]; notes: { text: string; link?: Link }[] };
+export type Reply = { kind: "text"; text: string; link?: Link; /** the link is the screen where the owner does it: it opens under the AI Manager by itself */ open?: true } | { kind: "ask"; text: string } | { kind: "cards"; rows: Shown[]; notes: { text: string; link?: Link }[] };
 /** "Which one?" with the names it could be. */
 export function sayWhich(what: string, list: { name: string; more?: string }[], hi: boolean): string {
   const rows = list.slice(0, 5).map((x, i) => `${i + 1}) ${x.name}${x.more ? ` (${x.more})` : ""}`).join("  ");

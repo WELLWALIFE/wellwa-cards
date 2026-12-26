@@ -202,7 +202,9 @@ test("a question is answered from the records, a greeting is greeted, and nothin
   w.routed = { kind: "ask", question: "Which product?" };
   assert.deepEqual(await w.say("change the price"), { kind: "ask", text: "Which product?" });
   w.routed = { kind: "cannot", screen: "setup" };
-  assert.deepEqual((await w.say("change my phone number")).link, { href: "/poster/setup", label: "Setup" });
+  assert.deepEqual(await w.say("change my phone number"), { kind: "text", text: "I cannot do this myself yet.", link: { href: "/poster/setup", label: "Setup" }, open: true });
+  w.routed = { kind: "open", screen: "website" };
+  assert.deepEqual(await w.say("open the website editor"), { kind: "text", text: "All right.", link: { href: "/poster/website/edit", label: "Website editor" }, open: true });
   w.routed = "I think you should…";
   assert.equal((await w.say("hmm")).kind, "text");
   assert.equal(w.mine().length, 0);
@@ -598,7 +600,7 @@ test("leads: a new one, a note, a follow-up, and a stage that warns when it writ
 
 test("work for the team and the owner's own to-do", async () => {
   const w = world();
-  assert.equal((await note1(w, { do: "work", to: "sunil", alt: "", title: "Put up the board", at: "" })).link.href, "/poster/manager");
+  assert.equal((await note1(w, { do: "work", to: "sunil", alt: "", title: "Put up the board", at: "" })).link.href, "/poster/manager/desk?tab=people");
   w.team = [{ id: uuid(), name: "Sunil Kumar" }, { id: uuid(), name: "Ravi" }];
   assert.match(await ask1(w, { do: "work", to: "mohan", alt: "", title: "Put up the board", at: "" }), /could not find "mohan" in your team/);
   assert.match(await ask1(w, { do: "work", to: "sunil", alt: "", title: "Put up the board", at: "2026-12-20T10:00" }), /has passed/);

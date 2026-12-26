@@ -1,17 +1,21 @@
 "use client";
-// "Tell the manager, it does it" (owner, 24 Dec 2026: "app ke andar jo kuch karna ho, karana ho — sirf manager ko bol ke kara paaye"),
-// the screen: one box to write or speak in. A question is answered from the records. A piece of work comes back as a card that says
-// exactly what will change, and is done only on "Yes, do it"; where the card says so, it can be taken back afterwards.
-// Used on AI Manager → Today and, through the round button, on every screen (components/poster/manager-dock.tsx).
-// The server part is src/lib/gm-tell-server.ts; the rules and the words are src/lib/gm-tell-calc.ts.
-import { useCallback, useEffect, useRef, useState } from "react";
+// Talk to the AI Manager (owner, 27 Dec 2026: "neeche bada sa mic, dabane se wo sune aur answer de; text likha ho aur saath mein voice
+// ki awaaz bhi aaye, jaise Gemini"). The inside of its popup (manager-dock.tsx): the conversation, the words being spoken, one round mic. Tap it and speak; tap it again and the answer comes, written and spoken (use-mic.ts, use-voice-out.ts).
+// What it does (owner, 24 Dec 2026: "app ke andar jo kuch karna ho … sirf manager ko bol ke kara paaye"): a question is answered from the
+// records; a piece of work comes back as a card that says exactly what will change, and is done only on "Yes, do it"; where the card
+// says so, it can be taken back afterwards. What it cannot do itself opens under the popup, which is then made small. The server part is src/lib/gm-tell-server.ts; the rules and the words are src/lib/gm-tell-calc.ts.
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Check, ChevronDown, Copy, Download, LoaderCircle, Mic, RefreshCw, Send, Share2, Sparkles, Square, TriangleAlert, Undo2, X } from "lucide-react";
+import { ArrowDown, AudioLines, Check, ChevronDown, ClipboardList, Copy, Download, LoaderCircle, Mic, Pencil, RefreshCw, Send, Settings, Share2, Sparkles, Square, TriangleAlert, Undo2, Volume2, VolumeX, X } from "lucide-react";
 import { api, downloadPoster, shareFile } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import type { ProductSync } from "@/lib/card-personalize";
 import type { Link as GoTo, Reply, Result, Shown } from "@/lib/gm-tell-calc";
-import { isOwnName, useManagerName } from "@/components/poster/manager-name";
+import { MGR_DESK, MGR_SETUP, underHref } from "@/lib/manager-place";
+import { cardsAloud, inHindi, yesNo } from "@/lib/voice-text";
+import { MANAGER, isOwnName, useManagerName } from "@/components/poster/manager-name";
+import { useMic, type MicTrouble, type Voice } from "@/components/poster/use-mic";
+import { useVoiceOut } from "@/components/poster/use-voice-out";
 
 /* ---------------- is it there yet ---------------- */
 let asking: Promise<boolean> | null = null;
@@ -35,24 +39,28 @@ export function useTellReady(on = true): boolean | null {
   return on ? ready : null;
 }
 
-/** The browser's speech recognition, where it exists (Chrome on Android, Safari): a mic beside the box. */
-type Recognizer = { lang: string; continuous: boolean; interimResults: boolean; maxAlternatives: number; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal?: boolean }> }) => void) | null;
-  onend: (() => void) | null; onerror: ((e: { error?: string }) => void) | null; start: () => void; stop: () => void };
-type Voice = "hi-IN" | "en-IN";
-const joinSaid = (...parts: string[]) => parts.map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean).join(" ").slice(0, 600);
-/** With nothing heard for this long the mic lets go by itself, so it is never left open for hours. */
-const QUIET = 3 * 60_000;
 /** The time now (asked only from a tap or an answer, never while the screen is drawn). */
 const clock = () => Date.now();
-function speechCtor(): (new () => Recognizer) | null {
-  if (typeof window === "undefined") return null;
-  const w = window as unknown as { SpeechRecognition?: new () => Recognizer; webkitSpeechRecognition?: new () => Recognizer };
-  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+/** How much of the screen's foot the phone keyboard covers: the box stands on top of it, so nothing is typed in blind. */
+function useKeyboard(on: boolean): number {
+  const [kb, setKb] = useState(0);
+  useEffect(() => {
+    const vv = typeof window !== "undefined" ? window.visualViewport : null;
+    if (!on || !vv) return;
+    const read = () => { const gap = Math.round(window.innerHeight - vv.height - vv.offsetTop); setKb(gap > 80 ? gap : 0); };
+    const t = setTimeout(read, 0);
+    vv.addEventListener("resize", read); vv.addEventListener("scroll", read);
+    return () => { clearTimeout(t); vv.removeEventListener("resize", read); vv.removeEventListener("scroll", read); };
+  }, [on]);
+  return on ? kb : 0;
 }
 
 type Act = "yes" | "no" | "undo" | "keep" | "drop";
-/** One thing the owner said in this visit, and what came back. `full`: with what was said before, while a question is being answered. */
-type Turn = { key: number; said: string; full: string; busy?: boolean; text?: string; link?: GoTo; ask?: string; ids?: string[]; notes?: { text: string; link?: GoTo }[] };
+/** One thing the owner said in this visit, and what came back. `full`: with what was said before, while a question is being answered.
+ *  `aloud`: what is spoken of the answer. `under`: the screen it opened, or did not open because something was typed there. */
+type Turn = { key: number; said: string; full: string; busy?: boolean; text?: string; link?: GoTo; ask?: string; ids?: string[]; notes?: { text: string; link?: GoTo }[]; aloud?: string; under?: { how: Under; label: string } };
+/** "opened": the screen now stands under the popup. "same": it stood there already. "kept": the owner has typed on the screen under it, so that one stays. */
+export type Under = "opened" | "same" | "kept";
 
 const linkCls = "inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-semibold text-brand-ink";
 /** A screen of the app, or (a poster) a file that opens beside it. */
@@ -60,24 +68,47 @@ function Go({ to }: { to: GoTo }) {
   return to.href.startsWith("/") ? <Link href={to.href} className={linkCls}>{to.label} →</Link> : <a href={to.href} target="_blank" rel="noopener noreferrer" className={linkCls}>{to.label} ↗</a>;
 }
 
-export function ManagerTell({ bare = false, focus = false, onChange }: { /** Inside the round button's sheet: no frame and no heading of its own. */ bare?: boolean; /** The cursor goes into the box (a computer only: on a phone the keyboard would cover the examples). */ focus?: boolean; /** Something was done: the screen around it reads its data again. */ onChange?: () => void }) {
+/** What is said of the screen under the popup, on the screen and aloud. */
+const underSay = (u: { how: Under; label: string }, hi: boolean) => u.how === "kept"
+  ? (hi ? `यह ‘${u.label}’ में हो जाएगा। पीछे वाली screen पर आपने कुछ लिखा है, इसलिए उसे अपने आप नहीं बदला।` : `You can do it in “${u.label}”. You have typed something on the screen behind me, so I did not change it.`)
+  : u.how === "same" ? (hi ? `‘${u.label}’ पीछे खुला ही है। मुझे छोटा करके वहाँ काम कीजिए।` : `“${u.label}” is already open behind me. Make me small and work there.`)
+  : hi ? `‘${u.label}’ पीछे खोल दिया है। मुझे छोटा करके वहाँ काम कीजिए।` : `I have opened “${u.label}” behind me. Make me small and work there.`;
+function UnderRow({ u, hi, onShrink }: { u: { how: Under; label: string }; hi: boolean; onShrink: () => void }) {
+  return <>
+    <p className="mt-1">{underSay(u, hi)}</p>
+    {u.how !== "kept" && <button type="button" onClick={onShrink} className="mt-2 inline-flex min-h-11 items-center gap-1.5 rounded-xl grad-brand px-4 text-sm font-semibold text-white"><ArrowDown className="h-4 w-4" /> {hi ? `छोटा करके ${u.label} पर जाएँ` : `Make small, go to ${u.label}`}</button>}
+  </>;
+}
+
+export function ManagerTalk({ active, onShrink, onOpen, onTalk, needs = 0, top }: {
+  /** Is the popup open? Small or closed, it neither listens nor speaks, and what was said stays. */ active: boolean; /** Make the popup small. */ onShrink: () => void;
+  /** Open this screen under the popup. */ onOpen: (href: string) => Under; /** There is a conversation to come back to. */ onTalk: () => void;
+  /** How many things wait for the owner in the work part. */ needs?: number; /** Above the conversation (a reminder that is ringing). */ top?: ReactNode }) {
   const { lang } = useT();
   const hi = lang !== "en";
   const T = (en: string, h: string) => (hi ? h : en);
-  // The owner's own name for the manager, where the box names it (components/poster/manager-name.ts).
+  // The owner's own name for the manager (components/poster/manager-name.ts).
   const mgrName = useManagerName();
   const [text, setText] = useState("");
-  const [turns, setTurns] = useState<Turn[]>([]);                       // newest first
+  const [turns, setTurns] = useState<Turn[]>([]);                       // oldest first, as people talk
   const [rows, setRows] = useState<Record<string, Shown>>({});
   const [old, setOld] = useState<string[]>([]);                         // what it was told before this visit
   const [busy, setBusy] = useState("");                                 // "say" or "<action>:<id>"
+  const [ending, setEnding] = useState(false);                          // the mic was tapped off, the last words are on their way
   const [err, setErr] = useState("");
+  const [tip, setTip] = useState("");
+  const [trouble, setTrouble] = useState<MicTrouble | "">("");
   const [cardErr, setCardErr] = useState<{ id: string; msg: string } | null>(null);
   const [site, setSite] = useState<Record<string, "going" | "bad" | "bad2">>({});   // a product change on its way to the website
   const [copied, setCopied] = useState("");
   const [showOld, setShowOld] = useState(false);
   const [help, setHelp] = useState(false);
   const box = useRef<HTMLTextAreaElement | null>(null);
+  const list = useRef<HTMLDivElement | null>(null);
+  const last = useRef<HTMLDivElement | null>(null);
+  const kb = useKeyboard(active);
+  const out = useVoiceOut();
+  const mic = useMic(setText, setTrouble);
 
   const reload = useCallback(async () => {
     const r = await api<{ ready?: boolean; rows?: Shown[] }>("/api/manager/tell", { fresh: true }).catch(() => null);
@@ -85,115 +116,63 @@ export function ManagerTell({ bare = false, focus = false, onChange }: { /** Ins
     const list = r.data.rows;
     setRows((m) => ({ ...m, ...Object.fromEntries(list.map((x) => [x.id, x])) }));
     setOld(list.map((x) => x.id));
-    // A card that still waits for a yes, or a changed poster that waits to be kept, is shown without a tap.
-    if (list.some((x) => x.status === "waiting" || x.result?.keep === "wait")) setShowOld(true);
   }, []);
   useEffect(() => { void reload(); }, [reload]);
-  useEffect(() => { if (focus && window.matchMedia?.("(pointer: fine)").matches) box.current?.focus(); }, [focus]);
-  // "Tell me" on the business file (manager-file.tsx): the start of the sentence comes into the box, the owner finishes it.
+  // Closed: it stops listening and speaking at once. An answer that comes after that stays written.
+  const live = useRef(active);
+  const { stop: hush } = out, { stop: micOff } = mic;
+  useEffect(() => { live.current = active; if (!active) { hush(); micOff(); } }, [active, hush, micOff]);
+  useEffect(() => { if (active && window.matchMedia?.("(pointer: fine)").matches) box.current?.focus(); }, [active]);
+  // The start of a sentence comes from another screen (the business file, the first seven steps); the owner finishes it.
   const filled = useRef<(t: string) => void>(() => undefined);
-  useEffect(() => { filled.current = (t) => typed(t); });
+  useEffect(() => { filled.current = (t) => { micOff(); setText(t); setErr(""); setTrouble(""); setTip(T("Finish it: tap the mic and speak, or type.", "माइक दबाकर बात पूरी करें, या लिखें।")); }; });
   useEffect(() => {
     const fill = (e: Event) => {
       const t = (e as CustomEvent<string>).detail;
       if (typeof t !== "string" || !t) return;
       filled.current(t);
+      // On a phone the keyboard would cover the mic: there the box is only filled.
       const el = box.current;
-      if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.focus({ preventScroll: true }); requestAnimationFrame(() => el.setSelectionRange(t.length, t.length)); }
+      if (el && window.matchMedia?.("(pointer: fine)").matches) { el.focus({ preventScroll: true }); requestAnimationFrame(() => el.setSelectionRange(t.length, t.length)); }
     };
     window.addEventListener("gm-tell-fill", fill);
     return () => window.removeEventListener("gm-tell-fill", fill);
   }, []);
-
-  // Speak instead of type (owner, 25 Dec 2026: "jab tak bole sun ke type karta rahe; chup ho jaye to chalta rahe, type kuch na kare"):
-  // the mic stays on until it is tapped again, the words show in the box while they are spoken, a silence types nothing, and nothing
-  // is sent by itself. The language spoken is the owner's choice, not the screen's (Hindi was heard as English on an English screen).
-  const [canSpeak, setCanSpeak] = useState(false);
-  const [listening, setListening] = useState(false);
-  const [voice, setVoice] = useState<Voice>("hi-IN");
-  const rec = useRef<Recognizer | null>(null);
-  /** want: the owner has the mic on. base: the box before this stretch of listening. kept: base + what is final. skip / seen: results
-   *  the owner has typed over. heard: when a word last came. dry: stretches in a row with no word (a phone beeps at each new one). */
-  const mic = useRef({ want: false, base: "", kept: "", skip: 0, seen: 0, heard: 0, dry: 0 });
+  // The box grows with the words, up to five lines.
+  useEffect(() => { const el = box.current; if (!el) return; el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight + 2, 128)}px`; }, [text, mic.listening]);
+  // The newest words are in view: the whole of the last answer, or its beginning when it is taller than the screen.
   useEffect(() => {
-    const can = !!speechCtor();
-    const t = setTimeout(() => { setCanSpeak(can); try { if (localStorage.getItem("gm-voice") === "en-IN") setVoice("en-IN"); } catch { /* private mode */ } }, 0);
-    const m = mic.current;
-    return () => { clearTimeout(t); m.want = false; try { rec.current?.stop(); } catch { /* not started */ } };
-  }, []);
-  function stopMic() { mic.current.want = false; try { rec.current?.stop(); } catch { /* not started */ } setListening(false); }
-  function listen(lang: Voice) {
-    const Ctor = speechCtor(), m = mic.current;
-    if (!Ctor) { m.want = false; setListening(false); setErr(T("Speaking does not work in this browser. Please type it.", "इस browser में बोलना नहीं चलता। टाइप करें।")); return; }
-    const r = new Ctor(), phone = /Android/i.test(navigator.userAgent);
-    // A phone's Chrome repeats itself when left listening in one go: there each sentence is heard by itself and the mic starts again.
-    r.lang = lang; r.continuous = !phone; r.interimResults = true; r.maxAlternatives = 1;
-    m.skip = 0; m.seen = 0; m.kept = m.base;
-    let got = false;
-    r.onresult = (e) => {
-      if (rec.current !== r) return;
-      let fin = "", mid = "";
-      for (let i = m.skip; i < e.results.length; i += 1) { const x = e.results[i], t = x?.[0]?.transcript ?? ""; if (x?.isFinal) fin += `${t} `; else mid += t; }
-      m.seen = e.results.length; m.heard = Date.now(); got = true;
-      m.kept = joinSaid(m.base, fin);
-      setText(joinSaid(m.kept, mid));
-    };
-    r.onerror = (e) => {
-      if (rec.current !== r) return;
-      const code = e?.error ?? "";
-      if (code === "not-allowed" || code === "service-not-allowed" || code === "audio-capture") { m.want = false; setErr(T("Could not use the microphone. Allow the microphone for this site and tap the mic again, or type it.", "microphone नहीं मिला। इस साइट को microphone की इजाज़त दें और माइक दोबारा दबाएँ, या टाइप करें।")); }
-      else if (code === "network") { m.want = false; setErr(T("Speaking needs the internet. Check it and tap the mic again, or type it.", "बोलने के लिए इंटरनेट चाहिए। इंटरनेट देखें और माइक दोबारा दबाएँ, या टाइप करें।")); }
-      // "no-speech" and the rest: a silence is not a mistake; onend starts it again.
-    };
-    r.onend = () => {
-      if (rec.current !== r) return;
-      m.base = m.kept; setText(m.kept);
-      m.dry = got ? 0 : m.dry + 1;
-      if (m.want && Date.now() - m.heard < QUIET && !(phone && m.dry >= 3)) { setTimeout(() => { if (m.want && rec.current === r) listen(lang); }, 250); return; }
-      m.want = false; setListening(false);
-    };
-    rec.current = r;
-    try { r.start(); } catch { m.want = false; setListening(false); setErr(T("Could not start the microphone. Please type it.", "microphone शुरू नहीं हुआ। टाइप करें।")); }
-  }
-  function speak() {
-    if (listening) { stopMic(); return; }
-    setErr("");
-    const m = mic.current;
-    m.want = true; m.base = text; m.heard = clock(); m.dry = 0;
-    setListening(true);
-    listen(voice);
-  }
-  /** The other language, from the next word on. */
-  function pickVoice(v: Voice) {
-    if (v === voice) return;
-    setVoice(v);
-    try { localStorage.setItem("gm-voice", v); } catch { /* private mode */ }
-    if (!listening) return;
-    const m = mic.current, old = rec.current;
-    m.base = m.kept; rec.current = null;
-    try { old?.stop(); } catch { /* not started */ }
-    listen(v);
-  }
-  /** Typed while the mic is on: what is typed stands, and the mic goes on after it. */
-  function typed(v: string) {
-    const m = mic.current;
-    m.base = v; m.kept = v; m.skip = m.seen;
-    setText(v);
-    if (err) setErr("");
-  }
+    const b = list.current, l = last.current;
+    if (!b || !l || !turns.length) return;
+    b.scrollTo({ top: l.offsetHeight > b.clientHeight - 24 ? l.offsetTop - 12 : b.scrollHeight, behavior: "smooth" });
+  }, [turns]);
 
+  const end = turns[turns.length - 1];
   /** The question it asked last, while it still waits for the answer. */
-  const asked = turns[0]?.ask ? turns[0] : null;
+  const asked = end?.ask ? end : null;
+  const clear = () => { setErr(""); setTip(""); setTrouble(""); };
 
-  async function say() {
-    const q = text.replace(/\s+/g, " ").trim();
+  async function say(words: string) {
+    const q = words.replace(/\s+/g, " ").trim();
     if (busy) return;
-    if (q.length < 2) { setErr(T("Write or say what you want done.", "लिखें या बोलें कि क्या करना है।")); box.current?.focus(); return; }
-    if (listening) stopMic();
+    clear();
+    if (q.length < 2) { setErr(T("Write or say what you want done.", "लिखें या बोलें कि क्या करना है।")); return; }
+    if (mic.listening) mic.stop();
+    // The answer comes in the language it was spoken to in, also on an English screen.
+    const inHi = hi || inHindi(q), word = asked ? "" : yesNo(q), wait = (end?.ids ?? []).filter((id) => rows[id]?.status === "waiting");
+    // A bare "yes" is not enough: the work is done by the card's own button, where what will change can be read.
+    if (word && wait.length) {
+      setText("");
+      if (word === "no" && wait.length === 1) { void act(wait[0], "no"); return; }
+      const t = word === "yes" ? (inHi ? "कार्ड पर ‘हाँ, कर दो’ दबाइए, तभी करूँगा।" : "Press “Yes, do it” on the card: I do it only on that.") : inHi ? "जो नहीं करना है उस कार्ड पर ‘नहीं’ दबाइए।" : "Press “No” on the card you do not want.";
+      setTip(t); out.say(t, "tip");
+      return;
+    }
     const prev = asked?.ask ? { said: asked.full, asked: asked.ask } : null;
     const key = clock(), full = (prev ? `${prev.said} | ${q}` : q).slice(0, 600);
-    setTurns((t) => [{ key, said: q, full, busy: true }, ...t]); setText(""); setErr(""); setCardErr(null); setBusy("say");
-    const r = await api<{ reply?: Reply; error?: string }>("/api/manager/tell", { method: "POST", json: { action: "say", text: q, lang: hi ? "hi" : "en", prev } }).catch(() => null);
+    onTalk();
+    setTurns((t) => [...t, { key, said: q, full, busy: true }]); setText(""); setCardErr(null); setBusy("say");
+    const r = await api<{ reply?: Reply; error?: string }>("/api/manager/tell", { method: "POST", json: { action: "say", text: q, lang: inHi ? "hi" : "en", prev } }).catch(() => null);
     setBusy("");
     const rep = r?.ok ? r.data.reply : undefined;
     if (!rep) {
@@ -202,10 +181,27 @@ export function ManagerTell({ bare = false, focus = false, onChange }: { /** Ins
       setErr(r?.data?.error || T("No answer came. Check the internet and send it again.", "जवाब नहीं आया। इंटरनेट देखें और दोबारा भेजें।"));
       return;
     }
-    const done = (patch: Partial<Turn>) => setTurns((t) => t.map((x) => (x.key === key ? { ...x, busy: false, ...patch } : x)));
+    // It did not do it itself: the screen where the owner does it opens under the popup.
+    const href = underHref(rep), to = rep.kind === "text" ? rep.link : rep.kind === "cards" ? rep.notes[0]?.link : undefined;
+    const under = href && to ? { how: onOpen(href), label: to.label } : undefined;
+    const aloud = [rep.kind === "cards" ? cardsAloud(rep.rows.map((x) => x.card), rep.notes.map((n) => n.text), inHi) : rep.text, under ? underSay(under, inHi) : ""].filter(Boolean).join("\n");
+    const done = (patch: Partial<Turn>) => setTurns((t) => t.map((x) => (x.key === key ? { ...x, busy: false, aloud, under, ...patch } : x)));
     if (rep.kind === "text") done({ text: rep.text, ...(rep.link ? { link: rep.link } : {}) });
-    else if (rep.kind === "ask") { done({ ask: rep.text }); box.current?.focus(); }
+    else if (rep.kind === "ask") done({ ask: rep.text });
     else { setRows((m) => ({ ...m, ...Object.fromEntries(rep.rows.map((x) => [x.id, x])) })); done({ ids: rep.rows.map((x) => x.id), notes: rep.notes }); }
+    if (live.current) out.say(aloud, String(key));
+  }
+
+  /** The big button: listen; tapped again, the answer comes. While it speaks, a tap stops it and listens. */
+  async function tapMic() {
+    if (busy || ending) return;
+    if (!mic.listening) { out.stop(); clear(); mic.start(text); return; }
+    out.ready();
+    setEnding(true);
+    const said = await mic.finish();
+    setEnding(false);
+    if (said.trim().length < 2) { setText(said); setTip(T("I heard nothing. Tap the mic and speak.", "कुछ सुनाई नहीं दिया। माइक दबाकर बोलिए।")); return; }
+    void say(said);
   }
 
   /** A product changed: the website's copy of the products follows, by the same step and on the same condition (a website that is built
@@ -244,11 +240,11 @@ export function ManagerTell({ bare = false, focus = false, onChange }: { /** Ins
     } catch { ok = false; }
     setSite((s) => { const next = { ...s }; if (ok) delete next[id]; else next[id] = "bad2"; return next; });
   }
-
   async function act(id: string, action: Act) {
     if (busy) return;
-    setBusy(`${action}:${id}`); setCardErr(null); setErr("");
-    const r = await api<{ row?: Shown; error?: string }>("/api/manager/tell", { method: "POST", json: { action, id, lang: hi ? "hi" : "en" } }).catch(() => null);
+    setBusy(`${action}:${id}`); setCardErr(null); clear(); out.stop();
+    const inHi = hi || inHindi(rows[id]?.said ?? "");
+    const r = await api<{ row?: Shown; error?: string }>("/api/manager/tell", { method: "POST", json: { action, id, lang: inHi ? "hi" : "en" } }).catch(() => null);
     setBusy("");
     const row = r?.ok ? r.data.row : undefined;
     if (!row) {
@@ -260,7 +256,7 @@ export function ManagerTell({ bare = false, focus = false, onChange }: { /** Ins
     setRows((m) => ({ ...m, [id]: row }));
     if (row.result?.sync === "products" && (row.status === "done" || row.status === "undone") && (action === "yes" || action === "undo")) void toSite(id);
     if (row.result?.sync === "setup" && row.result.set && (row.status === "done" || row.status === "undone") && (action === "yes" || action === "undo")) void toSetup(id, row.result.set);
-    if (action !== "no") onChange?.();
+    if (live.current && (action === "yes" || action === "undo")) out.say(row.result?.text || (row.status === "failed" ? (inHi ? "यह काम पूरा नहीं हो पाया।" : "This could not be finished.") : row.status === "undone" ? (inHi ? "वापस ले लिया।" : "Taken back.") : inHi ? "हो गया।" : "Done."), `row:${id}`);
   }
 
   function copy(id: string, what: string) {
@@ -269,7 +265,7 @@ export function ManagerTell({ bare = false, focus = false, onChange }: { /** Ins
 
   const EXAMPLES = [
     T("How much did we sell this month?", "इस महीने कितनी बिक्री हुई?"),
-    T("Put a notice on the website: closed this Sunday", "वेबसाइट पर सूचना लगाओ: इस रविवार को बंद रहेगा"),
+    T("Who owes us money?", "किससे पैसे लेने हैं?"),
     T("Make a poster: 10% off on every purchase this week", "पोस्टर बनाओ: इस हफ़्ते हर ख़रीद पर 10% छूट"),
     T("Remind me tomorrow at 10 am: go to the bank", "कल सुबह 10 बजे याद दिलाना: बैंक जाना है"),
   ];
@@ -288,7 +284,7 @@ export function ManagerTell({ bare = false, focus = false, onChange }: { /** Ins
   function card(r: Shown) {
     const c = r.card, res = r.result ?? {}, mine = (a: Act) => busy === `${a}:${r.id}`, anyBusy = !!busy;
     const poster = r.kind === "poster_make" || r.kind === "poster_words";
-    const shell = "rounded-xl border bg-surface p-3 space-y-2";
+    const shell = "rounded-2xl border bg-surface p-3.5 space-y-2";
     const problem = cardErr?.id === r.id ? <p className="text-sm text-danger">{cardErr.msg}</p> : null;
     if (r.status === "waiting") return (
       <div key={r.id} className={`${shell} border-brand/40`}>
@@ -298,7 +294,7 @@ export function ManagerTell({ bare = false, focus = false, onChange }: { /** Ins
         {(c.warn ?? []).map((w, i) => <p key={i} className="flex items-start gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 text-xs"><TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" /><span>{w}</span></p>)}
         <div className="flex gap-2">
           <button type="button" disabled={anyBusy} onClick={() => void act(r.id, "no")} className="inline-flex items-center gap-1 rounded-xl border border-border px-3 py-2 text-sm disabled:opacity-60">{mine("no") ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <X className="h-4 w-4" />} {T("No", "नहीं")}</button>
-          <button type="button" disabled={anyBusy} onClick={() => void act(r.id, "yes")} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl grad-brand px-3 py-2 text-sm font-semibold text-white disabled:opacity-60">
+          <button type="button" disabled={anyBusy} onClick={() => { out.ready(); void act(r.id, "yes"); }} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl grad-brand px-3 py-2 text-sm font-semibold text-white disabled:opacity-60">
             {mine("yes") ? <><LoaderCircle className="h-4 w-4 animate-spin" /> {poster ? T("Making it… about a minute", "बन रहा है… क़रीब एक मिनट") : T("Doing it…", "कर रहा हूँ…")}</> : <><Check className="h-4 w-4" /> {T("Yes, do it", "हाँ, कर दो")}</>}
           </button>
         </div>
@@ -358,81 +354,128 @@ export function ManagerTell({ bare = false, focus = false, onChange }: { /** Ins
       </div>
     );
   }
-
   const inTurns = new Set(turns.flatMap((t) => t.ids ?? []));
   const before = old.filter((id) => !inTurns.has(id) && rows[id]);
-  const bubble = "rounded-xl bg-surface2 p-3 text-sm";
+  // A card that still waits for a yes, or a changed poster that waits to be kept, is shown without a tap.
+  const waits = before.filter((id) => rows[id].status === "waiting" || (rows[id].status === "done" && rows[id].result?.keep === "wait")), rest = before.filter((id) => !waits.includes(id));
+  const phase = busy === "say" || ending ? "think" : mic.listening ? "hear" : out.saying ? "speak" : "idle";
+  const TROUBLE: Record<MicTrouble, string> = {
+    none: T("Speaking does not work in this browser. Please type it, or open Shubhora in Chrome.", "इस browser में बोलना नहीं चलता। लिखकर बताएँ, या Shubhora को Chrome में खोलें।"),
+    denied: T("Could not use the microphone. Allow the microphone for this site and tap the mic again, or type it.", "microphone नहीं मिला। इस साइट को microphone की इजाज़त दें और माइक दोबारा दबाएँ, या लिखें।"),
+    offline: T("Speaking needs the internet. Check it and tap the mic again, or type it.", "बोलने के लिए इंटरनेट चाहिए। इंटरनेट देखें और माइक दोबारा दबाएँ, या लिखें।"),
+    start: T("Could not start the microphone. Please type it.", "microphone शुरू नहीं हुआ। लिखकर बताएँ।"),
+  };
+  const bad = err || (trouble ? TROUBLE[trouble] : "");
+  const note = tip || (out.noHindi && out.on ? T("This browser has no Hindi voice, so the answer is only written. Chrome also speaks it.", "इस browser में हिंदी आवाज़ नहीं है, इसलिए जवाब सिर्फ़ लिखा आएगा। Chrome में बोलकर भी आता है।") : "");
+  const CAPTION = { idle: asked ? T("Tap and answer", "दबाकर जवाब दीजिए") : T("Tap and speak", "दबाकर बोलिए"), hear: T("Finished? Tap for the answer", "बोल लिया? दबाइए, जवाब आएगा"), think: T("Thinking…", "सोच रहा हूँ…"), speak: T("Tap to speak again", "फिर बोलने के लिए दबाइए") }[phase];
+  const bubble = "max-w-[92%] rounded-2xl rounded-tl-md bg-surface2 px-3.5 py-3 text-[15px] leading-relaxed";
+  const pill = "relative inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-xs font-semibold hover:bg-surface2";
+  const side = "inline-flex min-h-11 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold";
 
   return (
-    <section className={bare ? "space-y-3" : "rounded-2xl border-2 border-brand/30 bg-brand-soft/30 p-3 space-y-3"}>
-      {!bare && <p className="flex items-center gap-2 text-[15px] font-bold"><Sparkles className="h-4 w-4 text-brand" /> {isOwnName(mgrName) ? T(`Tell ${mgrName}`, `${mgrName} को बोलें`) : T("Tell your AI Manager", "अपने AI Manager को बोलें")}</p>}
-      <p className="text-xs text-muted">{T("Ask anything, or tell it what to do. Before it does anything it shows you what will change, and does it only on your yes.", "कुछ भी पूछें, या बताएँ कि क्या करना है। कुछ भी करने से पहले यह दिखाएगा कि क्या बदलेगा, और आपकी हाँ पर ही करेगा।")}</p>
-
-      {asked && (
-        <div className="rounded-xl border border-brand/40 bg-surface p-3 text-sm">
-          <p className="font-semibold">{asked.ask}</p>
-          <p className="mt-1 flex items-center gap-2 text-[11px] text-muted">{T("Write the answer below.", "जवाब नीचे लिखें।")}
-            <button type="button" onClick={() => setTurns((t) => t.map((x, i) => (i === 0 ? { ...x, ask: undefined, text: T("Left it.", "ठीक है, छोड़ दिया।") } : x)))} className="font-semibold underline">{T("Leave it", "रहने दो")}</button></p>
+    <section aria-label={mgrName || MANAGER} className="flex min-h-0 w-full flex-1 flex-col">
+      <header className="flex items-center gap-2 border-b border-border px-2 pb-2 lg:py-2">
+        <button type="button" onClick={onShrink} aria-label={T("Make it small", "छोटा करें")} title={T("Make it small", "छोटा करें")} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-surface2 text-ink active:scale-95"><ChevronDown className="h-6 w-6" /></button>
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate pt-0.5 text-base font-bold leading-normal">{mgrName || MANAGER}</h1>
+          {isOwnName(mgrName) && <p className="-mt-0.5 truncate text-xs text-muted">{MANAGER}</p>}
         </div>
-      )}
+        <Link href={MGR_DESK} className={pill}><ClipboardList className="h-4 w-4 text-brand" /> <span className="sm:hidden">{T("Work", "काम")}</span><span className="hidden sm:inline">{T("Work and team", "काम और टीम")}</span>
+          {needs > 0 && <span className="absolute -right-0.5 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white" aria-label={T(`${needs} waiting for you`, `${needs} आपके जवाब के लिए`)}>{needs}</span>}</Link>
+        <Link href={MGR_SETUP} className={pill}><Settings className="h-4 w-4 text-brand" /> Setup</Link>
+      </header>
 
-      <div className="flex gap-2">
-        <textarea ref={box} value={text} rows={2} maxLength={600} onChange={(e) => typed(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void say(); } }}
-          aria-label={isOwnName(mgrName) ? T(`Tell ${mgrName}`, `${mgrName} को बोलें`) : T("Tell the AI Manager", "AI Manager को बोलें")}
-          placeholder={listening ? T("Listening… speak", "सुन रहा हूँ… बोलिए") : asked ? T("Your answer…", "आपका जवाब…") : T("Write here, or tap the mic and speak", "यहाँ लिखें, या माइक दबाकर बोलें")}
-          className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-brand" />
-        <div className="flex shrink-0 flex-col justify-end gap-1.5">
-          {canSpeak && <button type="button" onClick={speak} disabled={!!busy} aria-label={listening ? T("Stop", "रोकें") : T("Speak", "बोलें")} aria-pressed={listening} className={`inline-flex items-center justify-center rounded-xl border px-3 py-2 ${listening ? "animate-pulse border-danger bg-danger text-white" : "border-brand/40 bg-surface text-brand-ink"} disabled:opacity-60`}>{listening ? <Square className="h-4 w-4 fill-current" /> : <Mic className="h-4 w-4" />}</button>}
-          <button type="button" onClick={() => void say()} disabled={!!busy} aria-label={T("Send", "भेजें")} className="inline-flex items-center justify-center rounded-xl grad-brand px-3 py-2.5 text-white disabled:opacity-60">{busy === "say" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}</button>
+      <div ref={list} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
+        <div className="mx-auto w-full max-w-2xl space-y-5">
+          {top}
+          {rest.length > 0 && (
+            <div className="space-y-2">
+              <button type="button" onClick={() => setShowOld((v) => !v)} aria-expanded={showOld} className="mx-auto flex min-h-9 items-center gap-1 text-xs font-semibold text-muted">{T(`What you told it earlier (${rest.length})`, `पहले बताए काम (${rest.length})`)} <ChevronDown className={`h-3.5 w-3.5 transition ${showOld ? "rotate-180" : ""}`} /></button>
+              {showOld && rest.map((id) => card(rows[id]))}
+            </div>
+          )}
+          {waits.length > 0 && <div className="space-y-2"><p className="text-xs font-semibold text-muted">{T("Waiting for your answer", "आपके जवाब के इंतज़ार में")}</p>{waits.map((id) => card(rows[id]))}</div>}
+
+          {turns.length === 0 && (
+            <div className="space-y-4 pt-2 text-center">
+              <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-[#7c3aed] to-[#a78bfa] text-white"><Sparkles className="h-7 w-7" /></span>
+              <div>
+                <p className="text-xl font-bold">{T("Tell me, what shall I do?", "बताइए, क्या करना है?")}</p>
+                <p className="mx-auto mt-1 max-w-sm text-sm text-muted">{T("You can ask questions too. Before I do anything I show you what will change, and do it only on your yes.", "सवाल भी पूछ सकते हैं। कुछ करने से पहले दिखाऊँगा कि क्या बदलेगा, और आपकी हाँ पर ही करूँगा।")}</p>
+              </div>
+              <div className="flex flex-wrap justify-center gap-2">
+                {EXAMPLES.map((e) => <button key={e} type="button" disabled={!!busy} onClick={() => { out.ready(); void say(e); }} className="min-h-10 rounded-full border border-border bg-surface px-3.5 py-2 text-left text-[13px] hover:border-brand/50">{e}</button>)}
+              </div>
+              <div>
+                <button type="button" onClick={() => setHelp((v) => !v)} aria-expanded={help} className="inline-flex min-h-10 items-center gap-1 text-xs font-semibold text-brand-ink">{T("What can I tell it?", "क्या-क्या बोल सकते हैं?")} <ChevronDown className={`h-3.5 w-3.5 transition ${help ? "rotate-180" : ""}`} /></button>
+                {help && (
+                  <div className="mt-1 space-y-2 rounded-2xl bg-surface2 p-3.5 text-left text-[13px]">
+                    {CAN.map(([k, v]) => <p key={k}><b>{k}:</b> <span className="text-muted">{v}</span></p>)}
+                    <p className="pt-1 text-muted">{T("For what it cannot do itself yet (a photo, the phone number, an ad, salary…), it tells you which screen to open.", "जो यह अभी ख़ुद नहीं कर सकता (फ़ोटो, फ़ोन नंबर, विज्ञापन, सैलरी…), उसके लिए बता देगा कि कौन सी स्क्रीन खोलनी है।")}</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {turns.map((t) => (
+            <div key={t.key} ref={t === end ? last : null} className="space-y-2.5">
+              <p className="ml-auto w-fit max-w-[88%] rounded-2xl rounded-tr-md bg-brand-soft px-3.5 py-2.5 text-[15px]">{t.said}</p>
+              {t.busy && <p className="flex items-center gap-2 text-sm text-muted"><LoaderCircle className="h-4 w-4 animate-spin" /> {T("Thinking…", "सोच रहा हूँ…")}</p>}
+              {t.text && <div className={bubble}><p className="whitespace-pre-wrap">{t.text.replace(/\*/g, "")}</p>{t.under && <UnderRow u={t.under} hi={hi} onShrink={onShrink} />}{t.link && (!t.under || t.under.how === "kept") && <p className="mt-2"><Go to={t.link} /></p>}</div>}
+              {t.ask && <div className={bubble}><p>{t.ask}</p>{t === asked && <button type="button" onClick={() => { out.stop(); setTurns((all) => all.map((x) => (x.key === t.key ? { ...x, ask: undefined, aloud: undefined, text: T("Left it.", "ठीक है, छोड़ दिया।") } : x))); }} className="mt-1 min-h-9 text-xs font-semibold text-muted underline">{T("Leave it", "रहने दो")}</button>}</div>}
+              {/* What could not be done comes first: under two tall cards it would be missed. */}
+              {(t.notes ?? []).map((n, i) => <div key={i} className={bubble}><p>{n.text}</p>{t.under && <UnderRow u={t.under} hi={hi} onShrink={onShrink} />}{n.link && (!t.under || t.under.how === "kept") && <p className="mt-2"><Go to={n.link} /></p>}</div>)}
+              {(t.ids ?? []).map((id) => (rows[id] ? card(rows[id]) : null))}
+              {out.can && t.aloud && (out.saying === String(t.key)
+                ? <button type="button" onClick={out.stop} className="inline-flex min-h-9 items-center gap-1.5 text-xs font-semibold text-brand-ink"><Square className="h-3.5 w-3.5 fill-current" /> {T("Stop", "रोकें")}</button>
+                : <button type="button" onClick={() => out.say(t.aloud ?? "", String(t.key), true)} className="inline-flex min-h-9 items-center gap-1.5 text-xs font-semibold text-muted"><Volume2 className="h-4 w-4" /> {T("Listen", "सुनें")}</button>)}
+            </div>
+          ))}
         </div>
       </div>
-      {canSpeak && listening && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted" aria-live="polite">
-          <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 animate-pulse rounded-full bg-danger" />{T("Listening. Keep speaking; tap the red button to stop.", "सुन रहा हूँ। बोलते रहिए; रोकने के लिए लाल बटन दबाएँ।")}</span>
-          <span className="inline-flex overflow-hidden rounded-full border border-border">
-            {([["hi-IN", "हिंदी"], ["en-IN", "English"]] as [Voice, string][]).map(([v, label]) => (
-              <button key={v} type="button" onClick={() => pickVoice(v)} aria-pressed={voice === v} className={`px-2.5 py-1 font-semibold ${voice === v ? "bg-brand text-white" : "bg-surface text-fg"}`}>{label}</button>
-            ))}
-          </span>
-        </div>
-      )}
-      {err && <p className="text-sm text-danger">{err}</p>}
 
-      {turns.length === 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {EXAMPLES.map((e) => <button key={e} type="button" onClick={() => { setText(e); setErr(""); box.current?.focus(); }} className="rounded-full border border-border bg-surface px-2.5 py-1 text-left text-[11px]">{e}</button>)}
-        </div>
-      )}
+      <footer className="border-t border-border px-4 pt-3" style={{ paddingBottom: kb ? kb + 12 : "calc(0.75rem + env(safe-area-inset-bottom))" }}>
+        <div className="mx-auto w-full max-w-2xl space-y-3">
+          {bad ? <p role="alert" className="text-sm text-danger">{bad}</p> : note ? <p className="text-sm text-muted" aria-live="polite">{note}</p> : null}
+          {mic.listening || ending ? (
+            <p aria-live="polite" className={`max-h-36 min-h-12 overflow-y-auto text-center text-lg font-semibold leading-snug ${text ? "" : "text-muted"}`}>{text || T("Listening… speak", "सुन रहा हूँ… बोलिए")}</p>
+          ) : (
+            <div className="flex items-end gap-2">
+              <textarea ref={box} value={text} rows={1} maxLength={600} onChange={(e) => { setText(e.target.value); if (bad || tip) clear(); }}
+                onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); out.ready(); void say(text); } }}
+                aria-label={isOwnName(mgrName) ? T(`Tell ${mgrName}`, `${mgrName} को बताएँ`) : T("Tell the AI Manager", "AI Manager को बताएँ")}
+                placeholder={asked ? T("Your answer…", "आपका जवाब…") : T("Or write here", "या यहाँ लिखें")}
+                className="min-h-12 w-full resize-none rounded-2xl border border-border bg-bg px-4 py-3 text-[15px] leading-snug outline-none focus:border-brand" />
+              <button type="button" onClick={() => { out.ready(); void say(text); }} disabled={!!busy || !text.trim()} aria-label={T("Send", "भेजें")} className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl grad-brand text-white disabled:opacity-40">{busy === "say" ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <Send className="h-5 w-5" />}</button>
+            </div>
+          )}
 
-      {turns.map((t) => (
-        <div key={t.key} className="space-y-2">
-          <p className="text-xs text-muted">“{t.said}”</p>
-          {t.busy && <p className="flex items-center gap-2 text-sm text-muted"><LoaderCircle className="h-4 w-4 animate-spin" /> {T("Reading it…", "समझ रहा हूँ…")}</p>}
-          {t.text && <div className={bubble}><p className="whitespace-pre-wrap leading-relaxed">{t.text.replace(/\*/g, "")}</p>{t.link && <p className="mt-2"><Go to={t.link} /></p>}</div>}
-          {t.ask && t !== asked && <div className={bubble}><p>{t.ask}</p></div>}
-          {/* What could not be done comes first: under two tall cards it would be missed. */}
-          {(t.notes ?? []).map((n, i) => <div key={i} className={bubble}><p>{n.text}</p>{n.link && <p className="mt-2"><Go to={n.link} /></p>}</div>)}
-          {(t.ids ?? []).map((id) => (rows[id] ? card(rows[id]) : null))}
+          {/* The keyboard is open, or this browser cannot listen: writing only. */}
+          {mic.can !== false && !kb && (
+            <div>
+              <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                {mic.listening ? <button type="button" onClick={() => { mic.stop(); setText(""); clear(); }} className={`${side} justify-self-start text-muted`}><X className="h-4 w-4" /> {T("Cancel", "रद्द")}</button> : (
+                  <span role="group" aria-label={T("The language you speak", "आप किस भाषा में बोलेंगे")} className="inline-flex justify-self-start overflow-hidden rounded-full border border-border">
+                    {([["hi-IN", "हिंदी"], ["en-IN", "English"]] as [Voice, string][]).map(([v, label]) => (
+                      <button key={v} type="button" onClick={() => mic.pick(v)} aria-pressed={mic.voice === v} className={`min-h-10 px-3 text-xs font-semibold ${mic.voice === v ? "bg-brand text-white" : "bg-surface text-muted"}`}>{label}</button>
+                    ))}
+                  </span>
+                )}
+                <button type="button" onClick={() => void tapMic()} disabled={phase === "think"} aria-label={CAPTION} className="relative grid h-16 w-16 place-items-center rounded-full disabled:opacity-80">
+                  {(phase === "hear" || phase === "speak") && <span aria-hidden className={`absolute inset-0 rounded-full opacity-40 motion-safe:animate-ping ${phase === "hear" ? "bg-danger" : "bg-brand"}`} />}
+                  <span className={`relative grid h-full w-full place-items-center rounded-full text-white shadow-lg ${phase === "hear" ? "bg-danger" : "grad-brand"}`}>
+                    {phase === "think" ? <LoaderCircle className="h-7 w-7 animate-spin" /> : phase === "hear" ? <Send className="h-6 w-6" /> : phase === "speak" ? <AudioLines className="h-7 w-7" /> : <Mic className="h-7 w-7" />}
+                  </span>
+                </button>
+                {mic.listening ? <button type="button" onClick={() => { mic.stop(); requestAnimationFrame(() => box.current?.focus()); }} className={`${side} justify-self-end text-muted`}><Pencil className="h-4 w-4" /> {T("Correct it", "ठीक करें")}</button>
+                  : out.can ? <button type="button" onClick={() => out.turn(!out.on)} aria-pressed={out.on} aria-label={out.on ? T("Voice is on. Switch it off", "आवाज़ चालू है। बंद करें") : T("Voice is off. Switch it on", "आवाज़ बंद है। चालू करें")} className={`${side} justify-self-end ${out.on ? "text-brand-ink" : "text-muted"}`}>{out.on ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />} {out.on ? T("Voice on", "आवाज़ चालू") : T("Voice off", "आवाज़ बंद")}</button> : <span />}
+              </div>
+              <p className="mt-2 text-center text-xs font-semibold text-muted">{CAPTION}</p>
+            </div>
+          )}
         </div>
-      ))}
-
-      {before.length > 0 && (
-        <div className="space-y-2">
-          <button type="button" onClick={() => setShowOld((v) => !v)} aria-expanded={showOld} className="inline-flex items-center gap-1 text-xs font-semibold text-muted">{T(`What you told it earlier (${before.length})`, `पहले बताए काम (${before.length})`)} <ChevronDown className={`h-3.5 w-3.5 transition ${showOld ? "rotate-180" : ""}`} /></button>
-          {showOld && before.map((id) => card(rows[id]))}
-        </div>
-      )}
-
-      <div>
-        <button type="button" onClick={() => setHelp((v) => !v)} aria-expanded={help} className="inline-flex items-center gap-1 text-xs font-semibold text-brand-ink">{T("What can I tell it?", "क्या-क्या बोल सकते हैं?")} <ChevronDown className={`h-3.5 w-3.5 transition ${help ? "rotate-180" : ""}`} /></button>
-        {help && (
-          <div className="mt-2 space-y-1.5 rounded-xl bg-surface p-3 text-xs">
-            {CAN.map(([k, v]) => <p key={k}><b>{k}:</b> <span className="text-muted">{v}</span></p>)}
-            <p className="pt-1 text-muted">{T("For what it cannot do itself yet (a photo, the phone number, an ad, salary…), it tells you which screen to open.", "जो यह अभी ख़ुद नहीं कर सकता (फ़ोटो, फ़ोन नंबर, विज्ञापन, सैलरी…), उसके लिए बता देगा कि कौन सी स्क्रीन खोलनी है।")}</p>
-          </div>
-        )}
-      </div>
+      </footer>
     </section>
   );
 }

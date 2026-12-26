@@ -120,7 +120,7 @@ export function lookAround(r: EyesRaw): { seen: Seen[]; calm: { en: string; hi: 
   if (r.work) {
     const late = r.work.filter((t) => t.status === "open" && !!t.due_at && Date.parse(t.due_at) < r.now).length, stuck = r.work.filter((t) => t.status === "stuck").length, done = r.work.filter((t) => t.status === "done" && !!t.done_at && r.now - Date.parse(t.done_at) < 7 * DAY).length;
     if (!late && !stuck && !done) quiet("the team's work", "टीम का काम");
-    else put("work", late >= 3 || stuck ? "act" : late ? "watch" : "ok", "The team's work", "टीम का काम", "/poster/manager", [[`${done} done in the last 7 days; ${late} late now${stuck ? `; ${stuck} stuck` : ""}.`, `पिछले 7 दिन में ${done} पूरे; अभी ${late} देर से${stuck ? `; ${stuck} अटके` : ""}।`]]);
+    else put("work", late >= 3 || stuck ? "act" : late ? "watch" : "ok", "The team's work", "टीम का काम", "/poster/manager/desk?tab=work", [[`${done} done in the last 7 days; ${late} late now${stuck ? `; ${stuck} stuck` : ""}.`, `पिछले 7 दिन में ${done} पूरे; अभी ${late} देर से${stuck ? `; ${stuck} अटके` : ""}।`]]);
   }
   const rank = { act: 0, watch: 1, ok: 2 } as const;
   return { seen: seen.sort((a, b) => rank[a.level] - rank[b.level]), calm };
@@ -144,7 +144,7 @@ export function morningThree(r: EyesRaw, seen: Seen[]): Top[] {
   if (s("followups")?.level === "act") add("followups", 80, `${n(r.followups!.length, "follow-up is", "follow-ups are")} past time`, `${r.followups!.length} फ़ॉलो-अप का समय निकल गया`, "These people said \"call me later\": they are the closest to buying.", "इन लोगों ने कहा था “बाद में बात करें”: ये ख़रीदने के सबसे क़रीब हैं।", "/poster/crm");
   if (s("posting")?.level === "act") add("posting", 78, "Connect the social account again", "सोशल अकाउंट दोबारा जोड़ें", ...first("posting"), "/poster/social");
   if (r.goalsBehind[0]) { const g = r.goalsBehind[0]; add("goal", 76, `Behind on the goal “${g.title}”`, `लक्ष्य “${g.title}” में पीछे हैं`, `It now needs ${g.perDay} a day, with ${n(g.daysLeft, "day", "days")} to go.`, `अब रोज़ ${g.perDay} चाहिए, ${g.daysLeft} दिन बाकी हैं।`, "#gm-goals"); }
-  if (s("work")?.level === "act") add("work", 72, "The team's work is running late", "टीम का काम देर से चल रहा है", ...first("work"), "/poster/manager");
+  if (s("work")?.level === "act") add("work", 72, "The team's work is running late", "टीम का काम देर से चल रहा है", ...first("work"), "/poster/manager/desk?tab=work");
   if (r.oldBills > 0) add("owed", 66, `${rs(r.oldOwed)} is owed to you for over 30 days`, `${rs(r.oldOwed)} 30 दिन से ज़्यादा से बकाया है`, `On ${n(r.oldBills, "bill", "bills")}. Money that waits longer comes back less often.`, `${r.oldBills} बिल पर। जितनी देर होती है, पैसा वापस आना उतना मुश्किल होता है।`, "/poster/mobile/bills");
   for (const k of ["repairs", "complaints", "followups", "expenses", "google", "posting", "bookings", "work"]) { const x = s(k); if (x?.level === "watch" && !out.some((o) => o.key === k)) add(k, 50, x.en, x.hi, ...first(k), x.href); }
   if ((r.fileMust ?? 0) > 0) add("file", 30, `${n(r.fileMust!, "needed thing is", "needed things are")} missing from my file on your business`, `आपके बिज़नेस की मेरी फ़ाइल में ${r.fileMust} ज़रूरी बातें नहीं हैं`, "The more I know, the less I ask and the better I work.", "जितना ज़्यादा पता होगा, उतना कम पूछूँगा और उतना अच्छा काम करूँगा।", "#gm-file");

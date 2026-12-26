@@ -685,7 +685,9 @@ export async function tellSay(ctx: Ctx, said: string, prev?: { said: string; ask
     case "hello": return talk(T(hi, "जी, बताइए — क्या करना है, या क्या जानना है?", "Yes, tell me: what should I do, or what do you want to know?"));
     case "answer": { const a = (await hands.answer(said).catch(() => "")).trim(); return { kind: "text", text: a || T(hi, "जवाब नहीं आया, फिर से पूछें।", "No answer came. Ask again.") }; }
     case "ask": return { kind: "ask", text: routed.question };
-    case "cannot": return { kind: "text", text: T(hi, "यह काम मैं अभी ख़ुद नहीं कर सकता। यहाँ से हो जाएगा:", "I cannot do this myself yet. You can do it here:"), link: screenLink(routed.screen, hi) };
+    // The screen where the owner does it: it opens under the AI Manager by itself (components/poster/manager-dock.tsx says that it did).
+    case "cannot": return { kind: "text", text: T(hi, "यह काम मैं अभी ख़ुद नहीं कर सकता।", "I cannot do this myself yet."), link: screenLink(routed.screen, hi), open: true };
+    case "open": return { kind: "text", text: T(hi, "ठीक है।", "All right."), link: screenLink(routed.screen, hi), open: true };
     case "do": {
       const made: { plan: Plan; card: TellCard }[] = [], notes: { text: string; link?: Link }[] = [];
       for (const w of routed.wants) {

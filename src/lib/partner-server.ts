@@ -81,7 +81,7 @@ const REAL: PartnerOut = {
 };
 async function tell(out: PartnerOut, o: PartnerOwner, type: "customer_alert" | "daily_summary", text: string, n: { title: string; body: string }, ref: string, ringId = "") {
   const wa = await out.whatsapp(o, text).catch(() => false);
-  await out.push(o, type, { title: n.title.slice(0, 80), body: n.body.slice(0, 160), path: ringId ? `/poster/manager?ring=${ringId}` : "/poster/manager", ref: ref.slice(0, 120) }).catch(() => undefined);
+  await out.push(o, type, { title: n.title.slice(0, 80), body: n.body.slice(0, 160), path: ringId ? `/poster/manager/desk?ring=${ringId}` : "/poster/manager/desk", ref: ref.slice(0, 120) }).catch(() => undefined);
   return wa;
 }
 /** Can a ring reach this owner on WhatsApp right now? (For the screen: with no WhatsApp and no notification the owner is told.) */

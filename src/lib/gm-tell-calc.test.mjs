@@ -65,6 +65,11 @@ test("the AI's answer: everything that is not understood is 'none'", () => {
   assert.deepEqual(C.cleanRouted({ kind: "hello" }), { kind: "hello" });
 });
 
+test("only a screen is wanted: that screen, or the list of all tools", () => {
+  assert.deepEqual(C.cleanRouted({ kind: "open", screen: "website" }), { kind: "open", screen: "website" });
+  assert.deepEqual(C.cleanRouted({ kind: "open", screen: "my shop" }), { kind: "open", screen: "tools" });
+  assert.equal(C.SCREENS.manager_setup.href, "/poster/manager/setup");
+});
 test("what it cannot do: a screen that exists, or the list of all tools", () => {
   assert.deepEqual(C.cleanRouted({ kind: "cannot", screen: "setup" }), { kind: "cannot", screen: "setup" });
   assert.deepEqual(C.cleanRouted({ kind: "cannot", screen: "nowhere" }), { kind: "cannot", screen: "tools" });
