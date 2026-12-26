@@ -1746,3 +1746,17 @@ Built by eight agents plus the main session; checks: tsc clean, 858 lib tests + 
 - "Customers" is called "CRM" in the menus, shortcuts and directions (owner); the sidebar and All tools also say "customers / ग्राहक".
 - Computer: the two corner buttons are 32px icons in the page's empty side margin; the name comes out under the mouse.
 - Sidebar: one lit item. A tool that is open is lit in its own group, not in the main menu too.
+
+## 27 Dec 2026, night (3): the CRM redesigned, its menu on top; "Me" is the photo at the top corner on a phone
+- CRM (`app/poster/crm/page.tsx`), owner: "ye jo menu hai ye top me karo, CRM ko bhi redesign karo". One bar across the top: Today · Customers ·
+  Calendar · Reports · Settings. "Dial a number" and "Add customer" stand beside the title.
+- Where one is, is in the address (`lib/crm-place.ts`, tested): `?s=customers&lead=<id>&tag=<tag>`, Today's list `&t=due|unread|fresh|…`. An opened
+  customer is a history entry, so the phone's own Back closes it and the list is where it was. Old links (`?lead=`, `?tag=order`, `?team=`, `?fbleads=`) work.
+- With 56rem of page (a 1280px screen) an open customer stands beside the list; below that it has the whole screen.
+- One line for a customer everywhere: `components/crm/lead-line.tsx`. Today shows ONE list at a time; the counts are the buttons; the call order and
+  the "who first" points are as before. Customers: daily chips in sight, the rest in groups under Filter; a change reads all open pages again.
+- Customer: one card on top, five buttons (six with Bills) and "More"; the last call first; Chat / Activity / Details / Sales as tabs. The chat scrolls only its own box.
+- Calendar: the month with arrows, the day beside it. Settings: four boxes of thin lines (`components/crm/settings-parts.tsx`); saving is unchanged.
+- Me: the photo at the top right of every page on a phone (on Home at the left with the name) opens /poster/more; the bottom bar has one item fewer
+  (`nav.tsx` phoneTabs). No photo yet = initials with a small camera. The menu that opened from the photo is gone (all its lines stand on Me, Home and
+  the bottom bar). Me and Settings have a Back row on a phone only. The computer's sidebar is as before.

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { LoaderCircle, Plus, Trash2, FileText, Send, Check, Users, Contact, Trophy, IndianRupee } from "lucide-react";
 import { api } from "@/lib/poster-client";
 import { useShell, inputCls, Chip, BottomSheet, Avatar, StagePill, fmtDay, ago, type LeadPro } from "@/components/crm/shared";
+import { LINE } from "@/components/crm/settings-parts";
 
 type Product = { id: string; name: string; price_paise: number; photo_url: string | null };
 type Item = { product_id?: string | null; name: string; qty: number; rate_paise: number; discount_pct?: number };
@@ -288,9 +289,9 @@ export function ContactsImport({ onDone }: { onDone: () => void }) {
   }
   return (
     <div>
-      <button type="button" disabled={!supported || busy} onClick={pick} className="flex w-full items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2.5 text-left text-sm text-ink disabled:opacity-60"><Contact className="h-4 w-4 text-brand" />{hi ? "फ़ोन के contacts से जोड़ें" : "Add from phone contacts"}{busy && <LoaderCircle className="ml-auto h-4 w-4 animate-spin" />}</button>
-      {!supported && <p className="mt-1 text-xs text-muted">{hi ? "यह Android phone के Chrome / Shubhora app में चलता है। Laptop पर Import (CSV) इस्तेमाल करें।" : "Works in Chrome / the Shubhora app on an Android phone. On a laptop use Import (CSV)."}</p>}
-      {res && <p className="mt-1 text-xs font-semibold text-brand-ink">{res}</p>}
+      <button type="button" disabled={!supported || busy} onClick={pick} className={LINE}><Contact className="h-[18px] w-[18px] shrink-0 text-brand" />{hi ? "फ़ोन के contacts से जोड़ें" : "Add from phone contacts"}{busy && <LoaderCircle className="ml-auto h-4 w-4 animate-spin" />}</button>
+      {!supported && <p className="-mt-1 px-3.5 pb-2.5 pl-11 text-xs text-muted">{hi ? "यह Android phone के Chrome / Shubhora app में चलता है। Laptop पर Import (CSV) इस्तेमाल करें।" : "Works in Chrome / the Shubhora app on an Android phone. On a laptop use Import (CSV)."}</p>}
+      {res && <p className="px-3.5 pb-2.5 pl-11 text-xs font-semibold text-brand-ink">{res}</p>}
     </div>
   );
 }

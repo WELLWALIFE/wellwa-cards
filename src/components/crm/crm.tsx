@@ -349,7 +349,8 @@ export function Thread({ id, seed, wa, ctx, onBack, onLead, onTemplates, tplOpen
   }, [id, ctx]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { const t = setInterval(() => load(true), 8000); return () => clearInterval(t); }, [load]);
-  useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [msgs?.length]);
+  // The newest message in sight: only the chat's own box moves, never the page (the customer's name and buttons stay where they are).
+  useEffect(() => { const box = endRef.current?.parentElement; if (box) box.scrollTop = box.scrollHeight; }, [msgs?.length]);
 
   const update = useCallback(async (patch: Record<string, unknown>, where: "hdr" | "profile" = "hdr") => {
     const setE = where === "profile" ? setProfErr : setHdrErr;

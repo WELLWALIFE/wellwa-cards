@@ -1,17 +1,19 @@
 "use client";
 // Settings (docs/crm-pro.md 6, 3.13): calling behaviour + the existing sheets (quick replies, team, menu bot,
 // integrations, import, export). Reports = the existing analytics sheet, inline, plus a calls line.
+// Four headings of thin lines since 27 Dec 2026 (components/crm/settings-parts.tsx); before, twelve cards and a wall of buttons.
 import { STAGE_KEYS } from "@/lib/crm-forecast";
 import { STAGE_BASE, STAGE_LABEL, applyStageNames } from "@/components/crm/i18n";
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Zap, Users, GitBranch, Plug, Link2, Upload, Download, UserCheck, LoaderCircle, Check, PhoneCall } from "lucide-react";
+import { Zap, Users, GitBranch, Plug, Link2, Upload, Download, UserCheck, LoaderCircle, Check, PhoneCall, BellRing, Copy, ListPlus, Tags, Workflow, Ban } from "lucide-react";
 import { api } from "@/lib/poster-client";
 import { Templates, TeamSheet, ImportSheet, FlowSheet, IntegrationsSheet, AnalyticsSheet } from "@/components/crm/crm";
 import { useShell, inputCls, Chip, type Prefs, type CrmField } from "@/components/crm/shared";
 import { DuplicatesSheet, ContactsImport, Leaderboard } from "@/components/crm/sales";
 import { LeadSourcesSheet } from "@/components/crm/lead-sources";
 import { FollowupCard } from "@/components/crm/followup";
+import { Fold, Group, Line } from "@/components/crm/settings-parts";
 
 export function SettingsSection({ onChanged }: { onChanged: () => void }) {
   const { L, ws, ctx, as } = useShell();
@@ -41,13 +43,23 @@ export function SettingsSection({ onChanged }: { onChanged: () => void }) {
     const csv = "﻿" + rows.map((r) => r.map((c) => `"${c.replace(/"/g, '""')}"`).join(",")).join("\n");
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" })); a.download = `customers-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
   }
-  const btn = (I: typeof Zap, t: string, f: () => void) => <button key={t} type="button" onClick={f} className="flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2.5 text-left text-sm text-ink"><I className="h-4 w-4 text-brand" />{t}</button>;
+  const T = (en: string, hi: string) => (L.hi ? hi : en);
+  const boss = ctx.role !== "agent";
   return (
-    <div className="space-y-4">
-      {ctx.role !== "agent" && <PersonalNumbers />}
-      {owner && (
-        <section className="space-y-2 rounded-2xl border border-border bg-surface p-3 text-sm">
-          <h3 className="flex items-center gap-1.5 font-bold text-ink"><PhoneCall className="h-4 w-4 text-brand" /> {L.stCalling}</h3>
+    <div className="space-y-3 @3xl:grid @3xl:grid-cols-2 @3xl:items-start @3xl:gap-4 @3xl:space-y-0">
+      <div className="space-y-3">
+        {boss && (
+          <Group title={T("New leads", "नए lead")}>
+            {owner && <Line I={Link2} title={T("Lead sources (website, IndiaMART…)", "Leads कहाँ से आएँ (website, IndiaMART…)")} onClick={() => setSheet("sources")} />}
+            <Line I={Upload} title={L.stImport} onClick={() => setSheet("import")} />
+            <ContactsImport onDone={onChanged} />
+            {owner && <Line I={Plug} title={L.stIntegrations} onClick={() => setSheet("integrations")} />}
+            <AssignRules />
+          </Group>
+        )}
+        {owner && (
+          <Group title={T("Calls and reminders", "Call और याद दिलाना")}>
+            <Fold I={PhoneCall} title={L.stCalling}>
           <label className="flex items-center justify-between gap-3 text-xs text-ink">{L.stAskOutcome}<input type="checkbox" checked={p.ask_outcome} onChange={(e) => setP({ ...p, ask_outcome: e.target.checked })} /></label>
           <label className="block text-xs text-ink">{L.stRetry}<input type="number" min={15} max={1440} value={p.retry_after_min} onChange={(e) => setP({ ...p, retry_after_min: Math.max(15, parseInt(e.target.value || "180", 10)) })} className={inputCls + " mt-1 w-28"} /></label>
           <label className="flex items-center justify-between gap-3 text-xs text-ink">{L.stMissedWa}<input type="checkbox" checked={p.missed_call_wa} onChange={(e) => setP({ ...p, missed_call_wa: e.target.checked })} /></label>
@@ -55,11 +67,8 @@ export function SettingsSection({ onChanged }: { onChanged: () => void }) {
           <label className="block text-xs text-ink">{L.stTarget}<input type="number" min={0} max={500} value={p.call_target} onChange={(e) => setP({ ...p, call_target: Math.max(0, parseInt(e.target.value || "0", 10)) })} className={inputCls + " mt-1 w-28"} /></label>
           {err && <p className="text-xs text-danger">{err}</p>}
           <button type="button" disabled={busy} onClick={save} className="grad-brand inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : ok ? <Check className="h-4 w-4" /> : null} {ok ? L.saved : L.save}</button>
-        </section>
-      )}
-      {owner && (
-        <section className="space-y-2 rounded-2xl border border-border bg-surface p-3 text-sm">
-          <h3 className="font-bold text-ink">⚙️ {L.stAutomations}</h3>
+            </Fold>
+            <Fold I={BellRing} title={T("Reminders and the daily summary", "याद दिलाना और रोज़ की summary")}>
           {([
             ["auto_task_new_lead", L.hi ? "नया lead आते ही \"10 मिनट में call\" task बने" : "New lead → a \"call within 10 min\" task"],
             ["round_robin", L.hi ? "नए lead agents में बारी-बारी बँटें (round-robin)" : "New leads go to agents in turn (round-robin)"],
@@ -69,15 +78,19 @@ export function SettingsSection({ onChanged }: { onChanged: () => void }) {
           <label className="block text-xs text-ink">{L.hi ? "इतने दिन चुप रहे तो \"ठंडा पड़ रहा\" याद दिलाएँ (0 = नहीं)" : "Nudge me when a lead is quiet for (days, 0 = off)"}<input type="number" min={0} max={60} value={p.stale_days} onChange={(e) => setP({ ...p, stale_days: Math.max(0, parseInt(e.target.value || "0", 10)) })} className={inputCls + " mt-1 w-28"} /></label>
           <button type="button" disabled={busy} onClick={save} className="grad-brand inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : ok ? <Check className="h-4 w-4" /> : null} {ok ? L.saved : L.save}</button>
           <a href="/poster/automations" className="block text-xs font-semibold text-brand-ink">{L.hi ? "बिक्री के बाद review माँगना, त्योहार की शुभकामनाएँ और सबको offer भेजना: Automations →" : "Review ask after a sale, festival wishes and sending an offer to everyone: Automations →"}</a>
-        </section>
-      )}
-      <StageNames />
-      <StageRules />
-      <AssignRules />
-      {owner && !as && <FollowupCard onChanged={onChanged} />}
-      {owner && !as && (
-        <section className="space-y-2 rounded-2xl border border-border bg-surface p-3 text-sm">
-          <h3 className="font-bold text-ink">🧩 {L.hi ? "आपके अपने field" : "Your own fields"}</h3>
+            </Fold>
+            {!as && <FollowupCard onChanged={onChanged} />}
+            <StageRules />
+          </Group>
+        )}
+      </div>
+      <div className="space-y-3">
+        <Group title={T("Your way", "अपने हिसाब से")}>
+          <Line I={Zap} title={L.stTemplates} onClick={() => setSheet("tpl")} />
+          {owner && <Line I={GitBranch} title={L.stBot} onClick={() => setSheet("flow")} />}
+          <StageNames />
+          {owner && !as && (
+            <Fold I={ListPlus} title={T("Your own fields", "आपके अपने field")} note={fieldList.length ? String(fieldList.length) : undefined}>
           <p className="text-xs text-muted">{L.hi ? "अपने काम के हिसाब से ग्राहक पर नए field जोड़ें — जैसे गाड़ी नंबर, policy की तारीख, size। ये हर ग्राहक की Details में दिखेंगे। (12 तक)" : "Add fields that fit your work — vehicle number, policy date, size. They show in every customer's Details. (up to 12)"}</p>
           {fieldList.map((fd, i) => (
             <div key={fd.key} className="space-y-1.5 rounded-xl border border-border p-2">
@@ -95,19 +108,16 @@ export function SettingsSection({ onChanged }: { onChanged: () => void }) {
           {fieldList.some((fd) => !fd.label.trim()) && <p className="text-xs text-danger">{L.hi ? "बिना नाम वाला field save नहीं होगा।" : "A field without a name is not saved."}</p>}
           <p className="text-xs text-faint">{L.hi ? "field हटाने से ग्राहकों में भरी उसकी जानकारी दिखना बंद हो जाती है।" : "Removing a field hides what was filled in it."}</p>
           <button type="button" disabled={busy} onClick={save} className="grad-brand inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : ok ? <Check className="h-4 w-4" /> : null} {ok ? L.saved : L.save}</button>
-        </section>
-      )}
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        {btn(Zap, L.stTemplates, () => setSheet("tpl"))}
-        {owner && btn(Users, L.hi ? "Staff जोड़ें और काम दें" : "Add staff and give work", () => router.push("/poster/staff"))}
-        {owner && btn(GitBranch, L.stBot, () => setSheet("flow"))}
-        {owner && btn(Link2, L.hi ? "Leads कहाँ से आएँ (website, IndiaMART…)" : "Lead sources (website, IndiaMART…)", () => setSheet("sources"))}
-        {owner && btn(Plug, L.stIntegrations, () => setSheet("integrations"))}
-        {ctx.role !== "agent" && btn(Upload, L.stImport, () => setSheet("import"))}
-        {ctx.role !== "agent" && btn(Users, L.hi ? "एक ही ग्राहक दो बार — मिलाएँ" : "Duplicate customers — merge", () => setSheet("dups"))}
-        {btn(Download, L.stExport, exportCsv)}
-        {!as && !owner && btn(UserCheck, L.stJoin, () => setSheet("team"))}
-        {!as && owner && btn(UserCheck, L.stJoin, () => setSheet("team"))}
+            </Fold>
+          )}
+        </Group>
+        <Group title={T("Team and data", "Team और data")}>
+          {owner && <Line I={Users} title={T("Add staff and give work", "Staff जोड़ें और काम दें")} onClick={() => router.push("/poster/staff")} />}
+          {!as && <Line I={UserCheck} title={L.stJoin} onClick={() => setSheet("team")} />}
+          {boss && <Line I={Copy} title={T("Duplicate customers — merge", "एक ही ग्राहक दो बार — मिलाएँ")} onClick={() => setSheet("dups")} />}
+          {boss && <PersonalNumbers />}
+          <Line I={Download} title={L.stExport} onClick={exportCsv} />
+        </Group>
       </div>
       {sheet === "tpl" && <Templates ctx={ctx} onClose={() => setSheet("")} />}
       {sheet === "team" && <TeamSheet ctx={ctx} onClose={() => setSheet("")} onChanged={onChanged} />}
@@ -116,7 +126,6 @@ export function SettingsSection({ onChanged }: { onChanged: () => void }) {
       {sheet === "integrations" && <IntegrationsSheet onClose={() => setSheet("")} />}
       {sheet === "sources" && <LeadSourcesSheet onClose={() => setSheet("")} onImport={() => setSheet("import")} fbReturn={fbReturn || undefined} />}
       {sheet === "dups" && <DuplicatesSheet onClose={() => setSheet("")} onChanged={onChanged} />}
-      <ContactsImport onDone={onChanged} />
     </div>
   );
 }
@@ -145,7 +154,7 @@ export function ReportsSection() {
       {err ? <div className="space-y-2 py-6 text-center"><p className="text-xs text-danger">{err}</p><button type="button" onClick={() => setRetry((n) => n + 1)} className="inline-flex min-h-10 items-center justify-center rounded-xl border border-border px-3 py-1.5 text-xs">↻</button></div>
         : !r ? <LoaderCircle className="mx-auto h-5 w-5 animate-spin text-muted" /> : (
         <>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-2 @3xl:grid-cols-6">
             {kpi(`${L.callsReport} · ${L.callsMade}`, r.calls.made, `${r.calls.connected} ${L.callsConnected}`)}
             {kpi(L.callsConnected, r.calls.made ? `${Math.round((r.calls.connected / r.calls.made) * 100)}%` : "—", r.calls.avgSeconds ? `${L.avgDuration} ${mmss(r.calls.avgSeconds)}` : "")}
             {kpi(L.hi ? "Follow-up समय पर" : "Follow-ups on time", r.tasks.done ? `${Math.round((r.tasks.onTime / r.tasks.done) * 100)}%` : "—", `${r.tasks.done} ${L.doneTasks.toLowerCase()} · ${r.tasks.overdueOpen} ${L.overdueTag}`)}
@@ -153,6 +162,7 @@ export function ReportsSection() {
             {kpi(L.won, r.leads.wonInRange, r.leads.wonValue ? `₹${(r.leads.wonValue / 100).toLocaleString("en-IN")}` : "")}
             {kpi(L.hi ? "7 दिन से चुप" : "Quiet 7+ days", r.leads.idle7, `${r.leads.customers} ${L.customer.toLowerCase()}`)}
           </div>
+          <div className="space-y-3 @3xl:grid @3xl:grid-cols-2 @3xl:items-start @3xl:gap-3 @3xl:space-y-0">
           {r.calls.byDay.length > 1 && (
             <div className="rounded-xl border border-border bg-surface p-2.5">
               <div className="mb-1 text-xs font-semibold text-muted">{L.callsReport}</div>
@@ -170,6 +180,7 @@ export function ReportsSection() {
           </div>
           <Leaderboard days={days} />
           {r.lost.length > 0 && <div className="rounded-xl border border-border bg-surface p-2.5"><div className="mb-1 text-xs font-semibold text-muted">{L.lostReason}</div><div className="flex flex-wrap gap-1.5 text-xs">{r.lost.map((x) => <span key={x.reason} className="rounded-full border border-border px-2 py-0.5"><b className="text-ink">{x.count}</b> <span className="text-muted">{x.reason}</span></span>)}</div></div>}
+          </div>
           {ctx.role !== "agent" && <button type="button" onClick={() => setOpen(true)} className="rounded-xl border border-border px-3 py-2 text-xs text-muted">{L.hi ? "WhatsApp / reply-time analytics (30 दिन)" : "WhatsApp / reply-time analytics (30 days)"}</button>}
           {open && ctx.role !== "agent" && <AnalyticsSheet ctx={ctx} onClose={() => setOpen(false)} />}
         </>
@@ -187,10 +198,8 @@ function PersonalNumbers() {
   const [add, setAdd] = useState("");
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
-  const [open, setOpen] = useState(false);
   const qs = as ? `?as=${as}` : "";
   async function load() { const r = await api<{ numbers: string[] }>(`/api/crm/block${qs}`).catch(() => null); setNums(r?.ok ? r.data.numbers : []); }
-  useEffect(() => { if (open && nums === null) void load(); });
   async function block() {
     const d = add.replace(/\D/g, "").slice(-10);
     if (d.length !== 10) { setErr(T("Enter a 10-digit mobile number.", "10 अंकों का mobile number डालें।")); return; }
@@ -206,10 +215,7 @@ function PersonalNumbers() {
     void load();
   }
   return (
-    <section className="space-y-2 rounded-2xl border border-border bg-surface p-3 text-sm">
-      <button type="button" onClick={() => setOpen((v) => !v)} className="flex w-full items-center justify-between text-left font-bold text-ink">🚫 {T("Personal numbers (not in CRM, no AI)", "Personal numbers (CRM में नहीं, AI बंद)")}<span className="text-xs text-muted">{open ? "▲" : "▼"}</span></button>
-      {open && (
-        <>
+    <Fold I={Ban} title={T("Personal numbers (not in CRM, no AI)", "Personal numbers (CRM में नहीं, AI बंद)")} onOpen={() => { if (nums === null) void load(); }}>
           <p className="text-xs text-muted">{T("Family and friends: never saved in the CRM and the AI never replies to them on WhatsApp.", "परिवार और दोस्त: CRM में कभी save नहीं होंगे और WhatsApp पर AI इन्हें कभी जवाब नहीं देगा।")}</p>
           <div className="flex gap-2">
             <input value={add} onChange={(e) => setAdd(e.target.value.slice(0, 20))} inputMode="tel" placeholder={T("Mobile number", "Mobile number")} className={inputCls} />
@@ -222,9 +228,7 @@ function PersonalNumbers() {
                 <li key={n} className="flex items-center justify-between px-3 py-2"><span className="font-mono text-xs text-ink">+91 {n.slice(0, 5)} {n.slice(5)}</span>
                   <button type="button" disabled={busy === n} onClick={() => void unblock(n)} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border px-2 py-1 text-xs font-semibold text-ink disabled:opacity-60">{busy === n ? "…" : T("Bring back", "वापस लाएँ")}</button></li>
               ))}</ul>}
-        </>
-      )}
-    </section>
+    </Fold>
   );
 }
 
@@ -233,7 +237,6 @@ function PersonalNumbers() {
 export function StageNames() {
   const { L, ctx, ws, reload } = useShell();
   const [v, setV] = useState<Record<string, string>>(ws.prefs.stage_names ?? {});
-  const [open, setOpen] = useState(false);
   const [note, setNote] = useState("");
   if (ctx.role !== "owner") return null;
   const T = (en: string, hi: string) => (L.hi ? hi : en);
@@ -244,14 +247,11 @@ export function StageNames() {
     applyStageNames(r.data.prefs?.stage_names); setV(r.data.prefs?.stage_names ?? {}); setNote(T("✅ Saved.", "✅ Save हो गया।")); reload();
   }
   return (
-    <div className="rounded-xl border border-border bg-surface p-3">
-      <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center justify-between text-sm font-semibold text-ink">{T("Stage names", "Stage के नाम")}<span className="text-xs text-muted">{open ? "▲" : "▼"}</span></button>
-      {open && <div className="mt-2 space-y-2">
+    <Fold I={Tags} title={T("Stage names", "Stage के नाम")}>
         <p className="text-xs text-muted">{T("Write your own word for a stage, or leave it empty. Only the name on the screen changes.", "किसी stage के लिए अपना शब्द लिखें, या खाली छोड़ दें। सिर्फ़ screen पर नाम बदलता है।")}</p>
         <div className="grid grid-cols-2 gap-2">{STAGE_KEYS.map((k) => <label key={k} className="text-xs text-muted">{STAGE_BASE[k][L.lang]}<input value={v[k] ?? ""} maxLength={18} onChange={(e) => setV({ ...v, [k]: e.target.value })} placeholder={STAGE_BASE[k][L.lang]} className="mt-0.5 w-full rounded-lg border border-border bg-bg px-2 py-1.5 text-sm text-ink" /></label>)}</div>
         <div className="flex items-center gap-2"><button type="button" onClick={() => void save()} className="inline-flex min-h-10 items-center justify-center grad-brand rounded-xl px-3 py-1.5 text-xs font-semibold text-white">{L.save}</button>{note && <span className="text-xs text-muted">{note}</span>}</div>
-      </div>}
-    </div>
+    </Fold>
   );
 }
 
@@ -259,7 +259,6 @@ export function StageNames() {
 export function StageRules() {
   const { L, ctx, ws, reload } = useShell();
   const [v, setV] = useState<Record<string, { text: string; task: string; days: number }>>(ws.prefs.stage_rules ?? {});
-  const [open, setOpen] = useState(false);
   const [note, setNote] = useState("");
   if (ctx.role !== "owner") return null;
   const T = (en: string, hi: string) => (L.hi ? hi : en);
@@ -274,9 +273,7 @@ export function StageRules() {
     setV(r.data.prefs?.stage_rules ?? {}); setNote(T("✅ Saved.", "✅ Save हो गया।")); reload();
   }
   return (
-    <div className="rounded-xl border border-border bg-surface p-3">
-      <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center justify-between text-sm font-semibold text-ink">{T("When the stage changes", "Stage बदलने पर")}<span className="text-xs text-muted">{on ? `${on} ${T("on", "चालू")} ` : ""}{open ? "▲" : "▼"}</span></button>
-      {open && <div className="mt-2 space-y-2">
+    <Fold I={Workflow} title={T("When the stage changes", "Stage बदलने पर")} note={on ? `${on} ${T("on", "चालू")}` : undefined}>
         <p className="text-xs text-muted">{T("For a stage, write a WhatsApp message for the customer, a task for your team, or both. Leave both empty for nothing. It runs when one customer is moved by hand, not in a bulk change, and never for a customer who asked for no messages. {name} = the customer's name, {business} = your shop.", "किसी stage के लिए ग्राहक को जाने वाला WhatsApp संदेश, टीम के लिए काम, या दोनों लिखें। दोनों खाली = कुछ नहीं। ये तब चलता है जब एक ग्राहक को हाथ से उस stage में ले जाएँ, एक साथ कई बदलने पर नहीं; और जिसने संदेश मना किए हैं उसे कभी नहीं। {name} = ग्राहक का नाम, {business} = आपकी दुकान।")}</p>
         {STAGE_KEYS.map((k) => (
           <div key={k} className="rounded-lg border border-border p-2">
@@ -289,8 +286,7 @@ export function StageRules() {
           </div>
         ))}
         <div className="flex items-center gap-2"><button type="button" onClick={() => void save()} className="inline-flex min-h-10 items-center justify-center grad-brand rounded-xl px-3 py-1.5 text-xs font-semibold text-white">{L.save}</button>{note && <span className="text-xs text-muted">{note}</span>}</div>
-      </div>}
-    </div>
+    </Fold>
   );
 }
 
@@ -298,7 +294,6 @@ export function StageRules() {
 export function AssignRules() {
   const { L, ctx, ws, reload } = useShell();
   const [v, setV] = useState<{ source: string; city: string; agent: string }[]>(ws.prefs.assign_rules ?? []);
-  const [open, setOpen] = useState(false);
   const [note, setNote] = useState("");
   const people = ctx.agents.filter((a) => a.joined);
   if (ctx.role !== "owner" || !people.length) return null;
@@ -312,9 +307,7 @@ export function AssignRules() {
   }
   const cls = "min-w-0 rounded-lg border border-border bg-bg px-2 py-1.5 text-sm text-ink";
   return (
-    <div className="rounded-xl border border-border bg-surface p-3">
-      <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center justify-between text-sm font-semibold text-ink">{T("Who gets a new lead", "नया lead किसे मिले")}<span className="text-xs text-muted">{v.length ? `${v.length} ` : ""}{open ? "▲" : "▼"}</span></button>
-      {open && <div className="mt-2 space-y-2">
+    <Fold I={UserCheck} title={T("Who gets a new lead", "नया lead किसे मिले")} note={v.length ? String(v.length) : undefined}>
         <p className="text-xs text-muted">{T("A new lead goes to the person of the first rule that fits. Source: a word from where the lead came, like indiamart, website or facebook. City: the exact city. A lead that fits no rule goes by turn, if round-robin is on.", "नया lead पहले मिलने वाले नियम के व्यक्ति को जाता है। Source: lead कहाँ से आया उसका एक शब्द, जैसे indiamart, website या facebook। शहर: पूरा नाम। जिस lead पर कोई नियम न बैठे वो बारी-बारी से जाता है, अगर round-robin चालू है।")}</p>
         {v.map((r, i) => (
           <div key={i} className="grid grid-cols-[1fr_1fr_1fr_auto] gap-1.5">
@@ -328,8 +321,7 @@ export function AssignRules() {
           {v.length < 20 && <button type="button" onClick={() => setV([...v, { source: "", city: "", agent: "" }])} className="inline-flex min-h-10 items-center justify-center rounded-xl border border-border px-3 py-1.5 text-xs font-semibold text-ink">+ {T("Add a rule", "नियम जोड़ें")}</button>}
           <button type="button" onClick={() => void save()} className="inline-flex min-h-10 items-center justify-center grad-brand rounded-xl px-3 py-1.5 text-xs font-semibold text-white">{L.save}</button>{note && <span className="text-xs text-muted">{note}</span>}
         </div>
-      </div>}
-    </div>
+    </Fold>
   );
 }
 

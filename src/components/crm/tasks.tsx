@@ -4,7 +4,7 @@
 import { countByDay, monthGrid } from "@/lib/crm-forecast";
 import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, LoaderCircle, Phone, MessageCircle, Footprints, Handshake, CircleDot, Clock, Trash2, AlarmClock } from "lucide-react";
+import { Check, LoaderCircle, Phone, MessageCircle, Footprints, Handshake, CircleDot, Clock, Trash2, AlarmClock, ChevronLeft, ChevronRight } from "lucide-react";
 import { api } from "@/lib/poster-client";
 import { useShell, quickMoments, inputCls, Chip, BottomSheet, fmtWhen, fmtTime, isPast, toLocalInput, type Task } from "@/components/crm/shared";
 import { Bookings } from "@/components/poster/bookings";
@@ -130,8 +130,6 @@ export function CalendarSection() {
     setTasks(r?.ok ? r.data.tasks : []);
   }, [as, L.failed]);
   useEffect(() => { setTasks(null); load(day); }, [day, load, version]);
-  // IST has no DST: whole days are 24 h. (setDate() works in the device's zone and slips a day across a DST change.)
-  const shift = (n: number) => { const d = new Date(new Date(`${day}T12:00:00+05:30`).getTime() + n * 86400000); setDay(d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })); };
   // The month at a glance: how many tasks fall on each day (asked again only when the month changes).
   const month = day.slice(0, 7);
   const [dots, setDots] = useState<Record<string, number>>({});
@@ -141,19 +139,31 @@ export function CalendarSection() {
     void api<{ tasks: { due_at: string }[] }>(`/api/crm/tasks?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}${as ? `&as=${as}` : ""}`).then((r) => { if (live && r.ok) setDots(countByDay(r.data.tasks.map((t) => t.due_at))); }).catch(() => {});
     return () => { live = false; };
   }, [month, as, version]);
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  const say = (d: string, o: Intl.DateTimeFormatOptions) => new Date(`${d}T12:00:00+05:30`).toLocaleDateString(L.hi ? "hi-IN" : "en-IN", { timeZone: "Asia/Kolkata", ...o });
+  const moveMonth = (n: number) => { const [y, m] = month.split("-").map(Number); const to = new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7); setDay(to === today.slice(0, 7) ? today : `${to}-01`); };
+  const arrow = "grid h-10 w-10 place-items-center rounded-full text-muted hover:bg-surface2";
   return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-2">
-        <button type="button" onClick={() => shift(-1)} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border px-2 py-1 text-sm">‹</button>
-        <input type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} className="rounded-lg border border-border bg-surface px-2 py-1 text-sm" />
-        <button type="button" onClick={() => shift(1)} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border px-2 py-1 text-sm">›</button>
-        <button type="button" onClick={() => setDay(new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }))} className="inline-flex min-h-10 items-center justify-center ml-auto rounded-lg border border-border px-2 py-1 text-xs text-muted">{L.today}</button>
-      </div>
-      <div className="grid grid-cols-7 gap-1 text-center text-[11px]">
-        {(L.hi ? ["सो", "मं", "बु", "गु", "शु", "श", "र"] : ["M", "T", "W", "T", "F", "S", "S"]).map((d, i) => <span key={i} className="font-semibold text-faint">{d}</span>)}
-        {monthGrid(month).map((d, i) => d
-          ? <button key={d} type="button" onClick={() => setDay(d)} className={`rounded-lg border py-1 ${d === day ? "border-brand bg-brand text-white" : "border-border bg-surface text-ink"}`}><span className="block font-semibold">{Number(d.slice(8))}</span><span className={`block text-[9px] leading-none ${d === day ? "text-white" : "text-brand-ink"}`}>{dots[d] ? `●${dots[d] > 1 ? dots[d] : ""}` : "\u00a0"}</span></button>
-          : <span key={`e${i}`} />)}
+    <div className="space-y-3 @3xl:grid @3xl:grid-cols-[20rem_minmax(0,1fr)] @3xl:items-start @3xl:gap-4 @3xl:space-y-0">
+      <section className="rounded-2xl border border-border bg-surface p-3 shadow-card">
+        <div className="mb-1 flex items-center">
+          <button type="button" onClick={() => moveMonth(-1)} aria-label={L.hi ? "पिछला महीना" : "Previous month"} className={arrow}><ChevronLeft className="h-5 w-5" /></button>
+          <h2 className="flex-1 text-center text-sm font-bold text-ink">{say(`${month}-15`, { month: "long", year: "numeric" })}</h2>
+          <button type="button" onClick={() => moveMonth(1)} aria-label={L.hi ? "अगला महीना" : "Next month"} className={arrow}><ChevronRight className="h-5 w-5" /></button>
+        </div>
+        <div className="grid grid-cols-7 gap-y-1 text-center">
+          {(L.hi ? ["सो", "मं", "बु", "गु", "शु", "श", "र"] : ["M", "T", "W", "T", "F", "S", "S"]).map((d, i) => <span key={i} className="pb-1 text-[11px] font-semibold text-faint">{d}</span>)}
+          {monthGrid(month).map((d, i) => d
+            ? <button key={d} type="button" onClick={() => setDay(d)} aria-pressed={d === day} aria-label={`${say(d, { day: "numeric", month: "long" })}${dots[d] ? ` · ${dots[d]}` : ""}`} className={`mx-auto flex h-10 w-10 flex-col items-center justify-center rounded-full text-sm font-semibold transition ${d === day ? "grad-brand text-white" : d === today ? "text-brand-ink ring-1 ring-brand" : "text-ink hover:bg-surface2"}`}>
+                <span className="leading-none">{Number(d.slice(8))}</span><span className={`mt-0.5 h-1 w-1 rounded-full ${dots[d] ? (d === day ? "bg-white" : "bg-lead") : "bg-transparent"}`} />
+              </button>
+            : <span key={`e${i}`} />)}
+        </div>
+      </section>
+      <div className="min-w-0 space-y-4">
+      <div className="flex min-h-10 items-center justify-between gap-2">
+        <h2 className="text-base font-bold text-ink">{say(day, { weekday: "long", day: "numeric", month: "long" })}</h2>
+        {day !== today && <button type="button" onClick={() => setDay(today)} className="inline-flex min-h-10 items-center rounded-full border border-border bg-surface px-3.5 text-xs font-semibold text-brand-ink">{L.today}</button>}
       </div>
       <section>
         <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">{L.tasks}</h3>
@@ -172,6 +182,7 @@ export function CalendarSection() {
         <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">{L.bookings}</h3>
         <Bookings />
       </section>
+      </div>
     </div>
   );
 }

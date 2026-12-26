@@ -1,15 +1,19 @@
 "use client";
 // Customers (docs/crm-pro.md 3.2): searched and paged on the server, filters as chips, list or pipeline view,
 // Call / WhatsApp on every row, "Call these" to walk a filtered set.
+// Redesigned 27 Dec 2026: the chips in sight are the few used daily; the other twenty stand in groups under Filter, and one that is
+// switched on there shows as a chip too. "Add" is beside the page's title.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Search, X, Plus, Phone, MessageCircle, Columns3, List, LoaderCircle, PhoneCall, SlidersHorizontal, CheckSquare, Square } from "lucide-react";
+import { Search, X, Columns3, List, LoaderCircle, PhoneCall, SlidersHorizontal, CheckSquare, Square, Pin } from "lucide-react";
 import { api } from "@/lib/poster-client";
-import { Pipeline, AddLead } from "@/components/crm/crm";
-import { useShell, waLink, inputCls, Chip, Avatar, StagePill, ago, isPast, isToday, CLOSED, type LeadPro, type CrmSegment, waClick, Stars, starsOf, shownTags, previewOf, TempPill, tempOf, TEMP_LOOK } from "@/components/crm/shared";
+import { Pipeline } from "@/components/crm/crm";
+import { useShell, inputCls, Chip, ago, CLOSED, type LeadPro, type CrmSegment, shownTags, previewOf, TEMP_LOOK } from "@/components/crm/shared";
+import { LeadLine, dueOf } from "@/components/crm/lead-line";
 import { STAGE_LABEL, OUTCOME_LABEL, SOURCE_LABEL } from "@/components/crm/i18n";
 
 type Q = { q: string; stage: string; kind: string; assigned: string; due: string; idle: number; sort: string; tag: string; stars: number };
 const EMPTY: Q = { q: "", stage: "", kind: "", assigned: "", due: "", idle: 0, sort: "", tag: "", stars: 0 };
+type Opt = { id: string; group: "look" | "work" | "stage" | "kind" | "who"; label: string; k: keyof Q; v: string | number; /** always in sight */ main?: boolean };
 
 export function CustomersList({ onCallThese }: { onCallThese: (leads: LeadPro[]) => void }) {
   const { L, ctx, ws, as, openCustomer, startCall, version } = useShell();
@@ -39,27 +43,45 @@ export function CustomersList({ onCallThese }: { onCallThese: (leads: LeadPro[])
   const [more, setMore] = useState(false);
   const [page, setPage] = useState(0);
   const [view, setView] = useState<"list" | "pipeline">("list");
-  const [adding, setAdding] = useState(false);
   const [filters, setFilters] = useState(false);
   const [sel, setSel] = useState<Set<string> | null>(null);   // null = not selecting
   const [err, setErr] = useState("");
+  /** The moment of the last load: how late a follow-up is. */
+  const [nowMs, setNowMs] = useState(0);
   /** The same person saved twice (owner's live check, 26 Oct 2026: one number showed twice): a line on top to merge them. */
   const [dups, setDups] = useState(0);
   useEffect(() => { if (ctx.role === "agent") return; api<{ groups?: unknown[] }>(`/api/crm/duplicates${as ? `?as=${as}` : ""}`).then((r) => setDups(r.ok ? r.data.groups?.length ?? 0 : 0)).catch(() => undefined); }, [as, ctx.role, version]);
-  const seq = useRef(0);
-  const load = useCallback(async (p: number, append: boolean) => {
-    const my = ++seq.current;
+  const seq = useRef(0), open = useRef(0);
+  const read = useCallback((p: number) => {
     const sp = new URLSearchParams({ page: String(p) });
     if (as) sp.set("as", as);
     for (const [k, v] of Object.entries(qy)) if (v) sp.set(k, String(v));
-    const r = await api<{ leads: LeadPro[]; more: boolean; error?: string }>(`/api/crm/leads?${sp}`);
+    return api<{ leads: LeadPro[]; more: boolean; error?: string }>(`/api/crm/leads?${sp}`);
+  }, [qy, as]);
+  const load = useCallback(async (p: number, append: boolean) => {
+    const my = ++seq.current;
+    const r = await read(p);
     if (my !== seq.current) return;
+    setNowMs(Date.now());
     if (!r.ok) { setErr(r.data.error || L.failed); setLeads((x) => x ?? []); return; }
-    setErr(""); setMore(r.data.more); setPage(p); setLeads((x) => (append ? [...(x ?? []), ...r.data.leads] : r.data.leads));
-  }, [qy, as, L.failed]);
-  useEffect(() => { const t = setTimeout(() => load(0, false), qy.q ? 250 : 0); return () => clearTimeout(t); }, [load, qy.q, version]);
+    setErr(""); setMore(r.data.more); setPage(p); open.current = p; setLeads((x) => (append ? [...(x ?? []), ...r.data.leads] : r.data.leads));
+  }, [read, L.failed]);
+  /** Read again every page that is open (a customer was changed or closed), so the place in the list is kept. */
+  const again = useCallback(async () => {
+    const my = ++seq.current, last = Math.min(open.current, 5);
+    const rs = await Promise.all(Array.from({ length: last + 1 }, (_, p) => read(p)));
+    if (my !== seq.current) return;
+    setNowMs(Date.now());
+    const bad = rs.find((r) => !r.ok);
+    if (bad) { setErr(bad.data.error || L.failed); return; }
+    setErr(""); setMore(rs[last].data.more); setPage(last); open.current = last; setLeads(rs.flatMap((r) => r.data.leads));
+  }, [read, L.failed]);
+  useEffect(() => { const t = setTimeout(() => load(0, false), qy.q ? 250 : 0); return () => clearTimeout(t); }, [load, qy.q]);
+  const seen = useRef(version);
+  useEffect(() => { if (seen.current === version) return; seen.current = version; void again(); }, [version, again]);
   const set = (p: Partial<Q>) => setQy((x) => ({ ...x, ...p }));
-  const toggle = (k: keyof Q, v: string | number) => set({ [k]: qy[k] === v ? (typeof v === "number" ? 0 : "") : v } as Partial<Q>);
+  const on = (o: Opt) => qy[o.k] === o.v;
+  const toggle = (o: Opt) => set({ [o.k]: on(o) ? (typeof o.v === "number" ? 0 : "") : o.v } as Partial<Q>);
   const active = Object.entries(qy).filter(([k, v]) => k !== "q" && k !== "sort" && v).length;
   const sameQ = (g: CrmSegment) => (Object.keys(EMPTY) as (keyof Q)[]).every((k) => String(g.q[k] ?? (typeof EMPTY[k] === "number" ? 0 : "")) === String(qy[k]));
   const onSeg = segs.find(sameQ);
@@ -68,53 +90,65 @@ export function CustomersList({ onCallThese }: { onCallThese: (leads: LeadPro[])
     const q: CrmSegment["q"] = {}; for (const [k, v] of Object.entries(qy)) if (v) q[k] = v;
     if (await putSegs([...segs.filter((g) => g.name !== name), { name, q }].slice(-12))) setNaming(null);
   }
+  const T = (en: string, hi: string) => (L.hi ? hi : en);
+  const temp = (t: "hot" | "warm" | "cold", main?: boolean): Opt => ({ id: t, group: "look", label: `${TEMP_LOOK[t].icon} ${L.hi ? TEMP_LOOK[t].hi : TEMP_LOOK[t].en}`, k: "tag", v: `temp:${t}`, main });
+  const opts: Opt[] = [
+    { id: "due", group: "work", label: `⏰ ${L.filterDue}`, k: "due", v: "any", main: true },
+    temp("hot", true),
+    { id: "stars", group: "look", label: `⭐ ${T("Starred", "स्टार वाले")}`, k: "stars", v: 1, main: true },
+    // People who ordered from the website's cart (the order route tags them "order").
+    { id: "order", group: "work", label: `🛒 ${T("Website orders", "Website के order")}`, k: "tag", v: "order", main: true },
+    temp("warm"), temp("cold"),
+    { id: "idle", group: "work", label: L.filterIdle, k: "idle", v: 7 },
+    // Chats the AI found personal (family, friends): kept out of the list until opened here (owner, 23 Oct 2026).
+    { id: "personal", group: "work", label: "🙂 Personal / Team", k: "tag", v: "personal" },
+    ...Object.keys(STAGE_LABEL).map((s): Opt => ({ id: `s-${s}`, group: "stage", label: STAGE_LABEL[s][L.lang], k: "stage", v: s })),
+    ...(["lead", "customer", "lost"] as const).map((k): Opt => ({ id: `k-${k}`, group: "kind", label: k === "lead" ? L.lead : k === "customer" ? L.customer : L.lost, k: "kind", v: k })),
+    ...(ctx.agents.length > 0 || as ? [{ id: "mine", group: "who", label: `👤 ${L.mine}`, k: "assigned", v: "me" } as Opt] : []),
+    ...(ctx.role !== "agent" && ctx.agents.length > 0 ? [{ id: "none", group: "who", label: L.unassigned, k: "assigned", v: "none" } as Opt, ...ctx.agents.map((a): Opt => ({ id: `a-${a.id}`, group: "who", label: `@${a.name}`, k: "assigned", v: a.id }))] : []),
+  ];
+  const groups: [Opt["group"], string][] = [["stage", L.stage], ["look", T("How keen", "कितनी रुचि")], ["work", T("Work", "काम")], ["kind", L.lifecycle], ["who", L.assigned]];
+  const chip = (o: Opt) => <Chip key={o.id} on={on(o)} onClick={() => toggle(o)}>{o.label}</Chip>;
+  const tool = (lit: boolean) => `relative inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-xl border px-2.5 text-sm font-semibold ${lit ? "border-brand bg-brand-soft text-brand-ink" : "border-border bg-surface text-muted hover:text-ink"}`;
+  const openLeads = (leads ?? []).filter((l) => !CLOSED.includes(l.status));
   return (
-    <div className="space-y-2">
+    <div className="space-y-2.5">
       <div className="flex items-center gap-2">
-        <label className="flex flex-1 items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-sm">
-          <Search className="h-4 w-4 text-muted" /><input value={qy.q} onChange={(e) => set({ q: e.target.value })} placeholder={L.search} className="w-full bg-transparent outline-none placeholder:text-faint" />
-          {qy.q && <button type="button" onClick={() => set({ q: "" })} aria-label="x"><X className="h-4 w-4 text-muted" /></button>}
+        <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl border border-border bg-surface px-3 text-sm focus-within:border-brand">
+          <Search className="h-4 w-4 shrink-0 text-muted" /><input value={qy.q} onChange={(e) => set({ q: e.target.value })} placeholder={L.search} className="w-full min-w-0 bg-transparent outline-none placeholder:text-faint" />
+          {qy.q && <button type="button" onClick={() => set({ q: "" })} aria-label={T("Clear", "मिटाएँ")}><X className="h-4 w-4 text-muted" /></button>}
         </label>
-        <button type="button" onClick={() => setFilters((v) => !v)} className={`relative rounded-xl border p-2 ${filters || active ? "border-brand bg-brand-soft text-brand-ink" : "border-border bg-surface text-muted"}`} aria-label="filters"><SlidersHorizontal className="h-4 w-4" />{active > 0 && <span className="absolute -right-1 -top-1 grid h-4 w-4 place-items-center rounded-full bg-brand text-[9px] text-white">{active}</span>}</button>
-        {ctx.role !== "agent" && <button type="button" onClick={() => setSel(sel ? null : new Set())} className={`rounded-xl border p-2 ${sel ? "border-brand bg-brand-soft text-brand-ink" : "border-border bg-surface text-muted"}`} aria-label="select">{sel ? <CheckSquare className="h-4 w-4" /> : <Square className="h-4 w-4" />}</button>}
-        <button type="button" onClick={() => setView(view === "list" ? "pipeline" : "list")} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-border bg-surface text-muted" aria-label="view">{view === "list" ? <Columns3 className="h-4 w-4" /> : <List className="h-4 w-4" />}</button>
-        {ctx.role !== "agent" && <button type="button" onClick={() => setAdding(true)} className="grid h-10 w-10 shrink-0 place-items-center grad-brand rounded-xl text-white" aria-label={L.addLead}><Plus className="h-4 w-4" /></button>}
+        <button type="button" onClick={() => setFilters((v) => !v)} aria-expanded={filters} aria-label="Filter" className={tool(filters || active > 0)}><SlidersHorizontal className="h-4 w-4" /><span className="hidden @2xl:inline">Filter</span>{active > 0 && <span className="absolute -right-1 -top-1 grid h-4 w-4 place-items-center rounded-full bg-brand text-[9px] text-white">{active}</span>}</button>
+        <button type="button" onClick={() => setView(view === "list" ? "pipeline" : "list")} aria-label={view === "list" ? L.pipeline : L.list} title={view === "list" ? L.pipeline : L.list} className={tool(view === "pipeline")}>{view === "list" ? <Columns3 className="h-4 w-4" /> : <List className="h-4 w-4" />}<span className="hidden @2xl:inline">{view === "list" ? L.pipeline : L.list}</span></button>
+        {ctx.role !== "agent" && <button type="button" onClick={() => setSel(sel ? null : new Set())} aria-label={T("Select many", "कई चुनें")} title={T("Select many", "कई चुनें")} className={tool(!!sel)}>{sel ? <CheckSquare className="h-4 w-4" /> : <Square className="h-4 w-4" />}</button>}
       </div>
-      <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none]">
-        <Chip on={!qy.stage && !qy.kind && !qy.due && !qy.idle && !qy.assigned && !qy.tag && !qy.stars} onClick={() => setQy({ ...EMPTY, q: qy.q, sort: qy.sort })}>{L.all}</Chip>
-        {segs.map((g) => <Chip key={g.name} on={onSeg?.name === g.name} onClick={() => setQy(onSeg?.name === g.name ? EMPTY : { ...EMPTY, ...g.q } as Q)}>📌 {g.name}</Chip>)}
-        <Chip on={qy.due === "any"} onClick={() => toggle("due", "any")}>⏰ {L.filterDue}</Chip>
-        <Chip on={qy.stars === 1} onClick={() => toggle("stars", 1)}>⭐ {L.hi ? "स्टार वाले" : "Starred"}</Chip>
-        {(["hot", "warm", "cold"] as const).map((t) => <Chip key={t} on={qy.tag === `temp:${t}`} onClick={() => toggle("tag", `temp:${t}`)}>{TEMP_LOOK[t].icon} {L.hi ? TEMP_LOOK[t].hi : TEMP_LOOK[t].en}</Chip>)}
-        <Chip on={qy.idle === 7} onClick={() => toggle("idle", 7)}>{L.filterIdle}</Chip>
-        {(ctx.agents.length > 0 || as) && <Chip on={qy.assigned === "me"} onClick={() => toggle("assigned", "me")}>👤 {L.mine}</Chip>}
-        {Object.keys(STAGE_LABEL).map((s) => <Chip key={s} on={qy.stage === s} onClick={() => toggle("stage", s)}>{STAGE_LABEL[s][L.lang]}</Chip>)}
-        {/* Chats the AI found personal (family, friends): kept out of the list until opened here (owner, 23 Oct 2026). */}
-        {/* People who ordered from the website's cart (the order route tags them "order"). */}
-        <Chip on={qy.tag === "order"} onClick={() => toggle("tag", "order")}>🛒 {L.hi ? "Website के order" : "Website orders"}</Chip>
-        <Chip on={qy.tag === "personal"} onClick={() => toggle("tag", "personal")}>🙂 {L.hi ? "Personal / Team" : "Personal / Team"}</Chip>
+      <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&>button]:min-h-8">
+        <Chip on={active === 0} onClick={() => setQy({ ...EMPTY, q: qy.q, sort: qy.sort })}>{L.all}</Chip>
+        {segs.map((g) => <Chip key={g.name} on={onSeg?.name === g.name} onClick={() => setQy(onSeg?.name === g.name ? EMPTY : { ...EMPTY, ...g.q } as Q)}><Pin className="mr-1 inline h-3 w-3" />{g.name}</Chip>)}
+        {opts.filter((o) => o.main || on(o)).map(chip)}
       </div>
-      {canSaveSegs && (active > 0 || qy.q) && !onSeg && naming === null && segs.length < 12 && <button type="button" onClick={() => setNaming("")} className="text-xs font-semibold text-brand-ink">📌 {L.hi ? "यह filter नाम देकर save करें" : "Save this filter with a name"}</button>}
+      {filters && (
+        <div className="space-y-2.5 rounded-2xl border border-border bg-surface p-3 text-xs shadow-card">
+          {groups.map(([g, title]) => { const xs = opts.filter((o) => o.group === g && !o.main); return xs.length === 0 ? null : (
+            <div key={g}><p className="mb-1.5 font-semibold text-muted">{title}</p><div className="flex flex-wrap gap-1.5 [&>button]:min-h-8">{xs.map(chip)}</div></div>
+          ); })}
+          <div><p className="mb-1.5 font-semibold text-muted">{L.sort}</p><div className="flex flex-wrap gap-1.5 [&>button]:min-h-8">{([["", L.sortActivity], ["newest", L.sortNewest], ["followup", L.sortFollowup], ["value", L.sortValue], ["score", L.sortScore]] as const).map(([k, t]) => <Chip key={k} on={qy.sort === k} onClick={() => set({ sort: k })}>{t}</Chip>)}</div></div>
+        </div>
+      )}
+      {canSaveSegs && (active > 0 || qy.q) && !onSeg && naming === null && segs.length < 12 && <button type="button" onClick={() => setNaming("")} className="text-xs font-semibold text-brand-ink">📌 {T("Save this filter with a name", "यह filter नाम देकर save करें")}</button>}
       {naming !== null && (
         <div className="flex items-center gap-2">
-          <input autoFocus value={naming} onChange={(e) => setNaming(e.target.value.slice(0, 30))} onKeyDown={(e) => { if (e.key === "Enter") void saveSeg(); }} placeholder={L.hi ? "नाम, जैसे: Jaipur के hot lead" : "Name, e.g. Hot leads of Jaipur"} className={inputCls} />
+          <input autoFocus value={naming} onChange={(e) => setNaming(e.target.value.slice(0, 30))} onKeyDown={(e) => { if (e.key === "Enter") void saveSeg(); }} placeholder={T("Name, e.g. Hot leads of Jaipur", "नाम, जैसे: Jaipur के hot lead")} className={inputCls} />
           <button type="button" disabled={!naming.trim()} onClick={() => void saveSeg()} className="grad-brand shrink-0 rounded-xl px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{L.save}</button>
           <button type="button" onClick={() => setNaming(null)} className="grid h-10 w-10 shrink-0 place-items-center text-muted" aria-label={L.close}><X className="h-4 w-4" /></button>
         </div>
       )}
-      {canSaveSegs && onSeg && <button type="button" onClick={() => void putSegs(segs.filter((g) => g.name !== onSeg.name)).then((okk) => { if (okk) setQy(EMPTY); })} className="text-xs text-muted underline">{L.hi ? `"${onSeg.name}" filter हटाएँ` : `Remove the "${onSeg.name}" filter`}</button>}
+      {canSaveSegs && onSeg && <button type="button" onClick={() => void putSegs(segs.filter((g) => g.name !== onSeg.name)).then((okk) => { if (okk) setQy(EMPTY); })} className="text-xs text-muted underline">{T(`Remove the "${onSeg.name}" filter`, `"${onSeg.name}" filter हटाएँ`)}</button>}
       {segErr && <p className="text-xs text-danger">{segErr}</p>}
-      {filters && (
-        <div className="space-y-2 rounded-xl border border-border bg-surface p-2.5 text-xs">
-          <div className="flex flex-wrap items-center gap-1.5"><span className="text-muted">{L.lifecycle}:</span>{(["lead", "customer", "lost"] as const).map((k) => <Chip key={k} on={qy.kind === k} onClick={() => toggle("kind", k)}>{k === "lead" ? L.lead : k === "customer" ? L.customer : L.lost}</Chip>)}</div>
-          {ctx.role !== "agent" && ctx.agents.length > 0 && <div className="flex flex-wrap items-center gap-1.5"><span className="text-muted">{L.assigned}:</span><Chip on={qy.assigned === "none"} onClick={() => toggle("assigned", "none")}>{L.unassigned}</Chip>{ctx.agents.map((a) => <Chip key={a.id} on={qy.assigned === a.id} onClick={() => toggle("assigned", a.id)}>@{a.name}</Chip>)}</div>}
-          <div className="flex flex-wrap items-center gap-1.5"><span className="text-muted">{L.sort}:</span>{([["", L.sortActivity], ["newest", L.sortNewest], ["followup", L.sortFollowup], ["value", L.sortValue], ["score", L.sortScore]] as const).map(([k, t]) => <Chip key={k} on={qy.sort === k} onClick={() => set({ sort: k })}>{t}</Chip>)}</div>
-        </div>
-      )}
       {dups > 0 && (
         <a href="/poster/crm?s=settings" className="flex items-center gap-2 rounded-xl border border-amber/40 bg-amber/10 px-3 py-2 text-xs font-semibold text-ink">
-          <span>⚠️ {L.hi ? `${dups} ग्राहक दो बार save हैं` : `${dups} customers are saved twice`}</span>
-          <span className="ml-auto text-brand-ink">{L.hi ? "जोड़ें →" : "Merge →"}</span>
+          <span>⚠️ {T(`${dups} customers are saved twice`, `${dups} ग्राहक दो बार save हैं`)}</span>
+          <span className="ml-auto text-brand-ink">{T("Merge →", "जोड़ें →")}</span>
         </a>
       )}
       {err && <p className="text-xs text-danger">{err}</p>}
@@ -122,51 +156,34 @@ export function CustomersList({ onCallThese }: { onCallThese: (leads: LeadPro[])
         : leads.length === 0 ? <div className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted">{active || qy.q ? L.nothing : L.noLeads}</div>
         : view === "pipeline" ? <Pipeline leads={leads} onOpen={openCustomer} onMove={(id, to) => void moveStage(id, to)} />
         : (
-          <>
-            <div className="flex items-center justify-between text-xs text-muted"><span>{leads.length}{more ? "+" : ""}</span>{leads.some((l) => !CLOSED.includes(l.status)) && <button type="button" onClick={() => onCallThese(leads.filter((l) => !CLOSED.includes(l.status)))} className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 font-semibold text-brand-ink"><PhoneCall className="h-3 w-3" /> {L.callList}</button>}</div>
-            <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface">
-              {leads.map((l) => <Row key={l.id} l={l} selected={sel ? sel.has(l.id) : undefined} onToggle={() => setSel((x) => { const n = new Set(x ?? []); if (n.has(l.id)) n.delete(l.id); else n.add(l.id); return n; })} onOpen={() => openCustomer(l.id)} onCall={() => startCall(l)} />)}
+          <section className="overflow-hidden rounded-2xl border border-border bg-surface shadow-card">
+            <div className="flex min-h-11 items-center justify-between gap-2 border-b border-border px-3 text-xs text-muted">
+              <span><b className="text-ink">{leads.length}{more ? "+" : ""}</b> {leads.length === 1 ? T("customer", "ग्राहक") : T("customers", "ग्राहक")}</span>
+              {openLeads.length > 0 && <button type="button" onClick={() => onCallThese(openLeads)} className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border px-3 font-semibold text-brand-ink"><PhoneCall className="h-3.5 w-3.5" /> {T(`Call these ${openLeads.length}`, `इन ${openLeads.length} को call करें`)}</button>}
+            </div>
+            <ul className="divide-y divide-border">
+              {leads.map((l) => <LeadLine key={l.id} l={l} sub={previewOf(l, L.hi, (o) => OUTCOME_LABEL[o]?.[L.lang] ?? o)} due={dueOf(l, L.hi, nowMs)} time={ago(l.last_activity_at || l.created_at, L.hi)} tags={<LineTags l={l} hi={L.hi} />}
+                pick={sel ? { on: sel.has(l.id), toggle: () => setSel((x) => { const n = new Set(x ?? []); if (n.has(l.id)) n.delete(l.id); else n.add(l.id); return n; }) } : undefined}
+                onOpen={() => openCustomer(l.id)} onCall={() => startCall(l)} />)}
             </ul>
-            {more && <button type="button" onClick={() => load(page + 1, true)} className="w-full rounded-xl border border-border py-2 text-xs font-semibold text-muted">{L.loadMore}</button>}
-          </>
+            {more && <button type="button" onClick={() => load(page + 1, true)} className="min-h-11 w-full border-t border-border text-xs font-semibold text-brand-ink">{L.loadMore}</button>}
+          </section>
         )}
-      {adding && <AddLead ctx={ctx} onClose={() => setAdding(false)} onAdded={(l) => { setAdding(false); openCustomer(l.id); }} />}
-      {sel && <BulkBar ids={[...sel]} all={() => setSel(new Set((leads ?? []).map((l) => l.id)))} clear={() => setSel(null)} onDone={() => { setSel(null); load(0, false); }} />}
+      {sel && <BulkBar ids={[...sel]} all={() => setSel(new Set((leads ?? []).map((l) => l.id)))} clear={() => setSel(null)} onDone={() => { setSel(null); void again(); }} />}
     </div>
   );
 }
 
-function Row({ l, onOpen, onCall, selected, onToggle }: { l: LeadPro; onOpen: () => void; onCall: () => void; selected?: boolean; onToggle: () => void }) {
-  const { L } = useShell();
-  const open = !CLOSED.includes(l.status);
-  const due = open && l.next_follow_up ? (isPast(l.next_follow_up) ? "overdue" : isToday(l.next_follow_up) ? "today" : "later") : null;
+/** Where they came from and the owner's own tags, beside the stage. */
+function LineTags({ l, hi }: { l: LeadPro; hi: boolean }) {
+  const tags = l.tags ?? [], fb = "rounded-full bg-[#1877F2]/10 px-1.5 py-0.5 text-xs font-semibold text-[#1877F2]";
   return (
-    <li className={`flex items-center gap-2 px-2.5 py-2.5 ${selected ? "bg-brand-soft/40" : ""}`}>
-      {selected !== undefined && <button type="button" onClick={onToggle} className="shrink-0 text-brand-ink" aria-label="select">{selected ? <CheckSquare className="h-5 w-5" /> : <Square className="h-5 w-5 text-faint" />}</button>}
-      <button type="button" onClick={selected !== undefined ? onToggle : onOpen} className="flex min-w-0 flex-1 items-start gap-3 text-left">
-        <Avatar name={l.name} phone={l.phone} size={11} />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-baseline gap-2"><span className={`truncate text-sm ${l.unread ? "font-bold" : "font-semibold"} text-ink`}>{l.name || l.phone || "—"}</span><span className="ml-auto shrink-0 text-xs text-faint">{ago(l.last_activity_at || l.created_at, L.hi)}</span></div>
-          <p className={`truncate text-xs ${l.unread ? "text-ink" : "text-muted"}`}>{previewOf(l, L.hi, (o) => OUTCOME_LABEL[o]?.[L.lang] ?? o)}</p>
-          <div className="mt-1 flex flex-wrap items-center gap-1">
-            <StagePill status={l.status} hi={L.hi} />
-            {l.kind === "customer" && <span className="rounded-full bg-good/15 px-1.5 py-0.5 text-xs font-semibold text-good">✓ {L.hi ? "ग्राहक" : "Customer"}</span>}
-            {open && <TempPill temp={tempOf(l)} hi={L.hi} />}
-            {starsOf(l.tags) > 0 && <Stars value={starsOf(l.tags)} size={11} />}
-            <span className="text-xs text-faint">📞 {l.last_call_at ? ago(l.last_call_at, L.hi) : (L.hi ? "call नहीं की" : "not called")}</span>
-            {(l.tags ?? []).includes("facebook-ad") && <span className="rounded-full bg-[#1877F2]/10 px-1.5 py-0.5 text-xs font-semibold text-[#1877F2]">📣 {L.hi ? "Facebook ad से" : "From Facebook ad"}</span>}
-            {(l.tags ?? []).includes("facebook-lead") && <span className="rounded-full bg-[#1877F2]/10 px-1.5 py-0.5 text-xs font-semibold text-[#1877F2]">📝 {L.hi ? SOURCE_LABEL["facebook lead form"].hi : SOURCE_LABEL["facebook lead form"].en}</span>}
-            {shownTags(l.tags).filter((t) => t !== "facebook-ad" && t !== "facebook-lead").slice(0, 2).map((t) => <span key={t} className="rounded-full bg-surface2 px-1.5 py-0.5 text-xs text-muted">#{t}</span>)}
-            {due && <span className={`ml-auto text-xs font-medium ${due === "overdue" ? "text-danger" : due === "today" ? "text-lead" : "text-muted"}`}>⏰ {due === "overdue" ? L.overdueTag : due === "today" ? L.todayTag : ago(l.next_follow_up, L.hi)}</span>}
-            {l.unread > 0 && <span className="grid h-4 min-w-4 place-items-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">{l.unread}</span>}
-          </div>
-        </div>
-      </button>
-      <div className="flex shrink-0 flex-col gap-1">
-        <button type="button" onClick={onCall} className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand-ink" aria-label={L.call}><Phone className="h-4 w-4" /></button>
-        <a href={waLink(l.phone)} onClick={waClick(l.phone)} target="_blank" rel="noreferrer" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-good/10 text-good" aria-label={L.whatsapp}><MessageCircle className="h-4 w-4" /></a>
-      </div>
-    </li>
+    <>
+      {l.kind === "customer" && !["converted", "won"].includes(l.status) && <span className="rounded-full bg-good/15 px-1.5 py-0.5 text-xs font-semibold text-good">✓ {hi ? "ग्राहक" : "Customer"}</span>}
+      {tags.includes("facebook-ad") && <span className={fb}>📣 {hi ? "Facebook ad से" : "From Facebook ad"}</span>}
+      {tags.includes("facebook-lead") && <span className={fb}>📝 {hi ? SOURCE_LABEL["facebook lead form"].hi : SOURCE_LABEL["facebook lead form"].en}</span>}
+      {shownTags(tags).filter((t) => t !== "facebook-ad" && t !== "facebook-lead").slice(0, 2).map((t) => <span key={t} className="max-w-[6rem] truncate rounded-full bg-surface2 px-1.5 py-0.5 text-xs text-muted">#{t}</span>)}
+    </>
   );
 }
 

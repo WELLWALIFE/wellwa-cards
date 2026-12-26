@@ -19,6 +19,7 @@ export type Workspace = { wa: Wa; channel: string; role: "owner" | "manager" | "
 export type CrmShell = {
   ws: Workspace; ctx: Ctx; L: CrmStrings & { lang: "hi" | "en"; hi: boolean };
   as: string | null;                                   // team workspace id (null = my own)
+  openId: string | null;                               // the customer open now (its line is lit in the list beside it)
   openCustomer: (id: string) => void;                  // navigate to the customer screen
   startCall: (lead: Pick<LeadPro, "id" | "name" | "phone" | "status">, onLogged?: () => void) => void;
   reload: () => void;                                  // the current section refetches

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { LoaderCircle, Check, Repeat } from "lucide-react";
 import { api } from "@/lib/poster-client";
 import { useShell, inputCls } from "@/components/crm/shared";
+import { Fold } from "@/components/crm/settings-parts";
 import { AppHelp } from "@/components/poster/field-help";
 import { HELP_CRM } from "@/lib/help-texts";
 import { defaultSteps, FU_MAX_STEPS, FU_LIMITS, PLACEHOLDERS, type FollowupStep, type FollowupKind } from "@/lib/crm-followup";
@@ -42,7 +43,7 @@ export function FollowupCard({ onChanged }: { onChanged: () => void }) {
     const f = r.data.prefs.followup;
     setOn(!!f?.on); if (f?.steps?.length) setSteps(f.steps); setOk(true); onChanged();
   }
-  if (!meta) return <section className="rounded-2xl border border-border bg-surface p-3"><LoaderCircle className="h-4 w-4 animate-spin text-muted" /></section>;
+  if (!meta) return null;
   const rules = hi ? [
     "सिर्फ़ उसी lead को जाएगा जिसने पहले आपको WhatsApp पर लिखा हो, या जिससे call पर बात हो चुकी हो (connected / बाद में call करें)। जिससे कभी बात नहीं हुई, उसे कभी नहीं।",
     "STOP / बंद करो / मत भेजो लिखने वाले, \"Not interested\", personal numbers, बिका (Won) और गया (Lost) वालों को कभी नहीं।",
@@ -63,8 +64,8 @@ export function FollowupCard({ onChanged }: { onChanged: () => void }) {
     `When you switch it on, only leads from the last ${FU_LIMITS.lookbackDays} days are picked up.`,
   ];
   return (
-    <section className="space-y-2 rounded-2xl border border-border bg-surface p-3 text-sm">
-      <h3 className="flex items-center gap-1.5 font-bold text-ink"><Repeat className="h-4 w-4 text-brand" /> {T("Auto follow-up", "अपने-आप follow-up")}<AppHelp e={HELP_CRM.followupCard} /></h3>
+    <Fold I={Repeat} title={T("Auto follow-up", "अपने-आप follow-up")} note={on ? T("on", "चालू") : T("off", "बंद")}>
+      <p className="text-xs text-muted">{T("Messages that go to a new lead by themselves, on the days you set.", "नए lead को आपके चुने दिनों पर अपने-आप जाने वाले messages।")}<AppHelp e={HELP_CRM.followupCard} /></p>
       {!meta.ready && <p className="rounded-xl bg-danger/10 px-3 py-2 text-xs font-semibold text-danger">{T("Run migration 0116 first — until then nothing is sent.", "पहले migration 0116 चलाएँ — तब तक कुछ नहीं जाएगा।")}</p>}
       <label className="flex items-center justify-between gap-3 text-xs font-semibold text-ink">{T("Send these messages by themselves", "ये messages अपने-आप भेजें")}<input type="checkbox" checked={on} disabled={busy} onChange={(e) => void save(e.target.checked)} /></label>
       <ul className="list-disc space-y-0.5 pl-4 text-xs text-muted">{rules.map((r) => <li key={r}>{r}</li>)}</ul>
@@ -85,7 +86,7 @@ export function FollowupCard({ onChanged }: { onChanged: () => void }) {
       <p className="text-xs text-faint">{T("Day = days after they first wrote / the call. Fill-ins:", "दिन = पहले message / call के इतने दिन बाद। अपने-आप भरेंगे:")} {PLACEHOLDERS.join(" ")}{meta.kind === "shop" ? T(" ({checklink} and {price} are for Shubhora sales teams)", " ({checklink} और {price} Shubhora sales team के लिए हैं)") : ""}</p>
       {err && <p className="text-xs text-danger">{err}</p>}
       <button type="button" disabled={busy} onClick={() => void save()} className="grad-brand inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : ok ? <Check className="h-4 w-4" /> : null} {ok ? L.saved : L.save}</button>
-    </section>
+    </Fold>
   );
 }
 

@@ -199,7 +199,7 @@ export function TodayWork({ hi, children }: { hi: boolean; children?: ReactNode 
       </div>
       <div className="grid grid-cols-4 gap-1.5 px-3 pb-3 pt-2">
         {tiles.map((x) => (
-          <Link key={x.k} href="/poster/crm?s=today" className="flex flex-col items-center gap-1 rounded-2xl bg-surface2/60 px-1 py-2.5 text-center transition active:scale-[.97]">
+          <Link key={x.k} href={`/poster/crm?s=today${x.k === "hot" ? "" : `&t=${x.k}`}`} className="flex flex-col items-center gap-1 rounded-2xl bg-surface2/60 px-1 py-2.5 text-center transition active:scale-[.97]">
             <span className={`grid h-9 w-9 place-items-center rounded-xl ${x.cls}`}><x.I className="h-4.5 w-4.5" /></span>
             <span className="text-lg font-extrabold leading-none">{x.n ?? "–"}</span>
             <span className="text-[10px] font-semibold leading-tight text-muted">{x.t}</span>

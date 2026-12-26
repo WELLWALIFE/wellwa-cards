@@ -8,8 +8,10 @@ import { ChevronLeft } from "lucide-react";
 import { useT } from "@/lib/poster-i18n";
 import { goBack } from "@/lib/nav-back";
 
-/** The five tabs of the bottom menu (and "Me") — their own home, no back row. */
-const TAB_ROOTS = /^\/poster(\/(work|create|leads|business|more|settings|dukaan))?\/?$/;
+/** The tabs of the bottom menu — their own home, no back row. */
+const TAB_ROOTS = /^\/poster(\/(work|create|leads|crm|business|dukaan))?\/?$/;
+/** "Me": opened from the photo at the top on a phone (so it has a way back there), a main item of the sidebar on a computer. */
+const ME = /^\/poster\/(more|settings)\/?$/;
 /** Pages that draw their own back arrow in their heading (a page listed here MUST have one in every state, or it has no Back at all;
  *  a page with an arrow that is missing here gets two), and full-screen steps with none: start, welcome (the first screens after
  *  sign-up — Back would land on the finished sign-up form). Pages left out get the row from here: ai, card, card/edit, card/looks,
@@ -39,5 +41,5 @@ export function BackPill({ fallback, className = "mb-3 -ml-1" }: { fallback: str
 export function BackBar() {
   const p = usePathname() || "";
   if (TAB_ROOTS.test(p) || OWN_BACK.test(p)) return null;
-  return <BackPill fallback={parentOf(p)} />;
+  return <BackPill fallback={parentOf(p)} className={`mb-3 -ml-1${ME.test(p) ? " lg:hidden" : ""}`} />;
 }

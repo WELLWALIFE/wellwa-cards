@@ -87,8 +87,9 @@ export function PosterNav() {
   const at = tabs.findIndex((x) => x.href === "/poster/crm") + 1;
   const sideTabs: Tab[] = [...tabs.slice(0, at), { href: "/poster/manager", label: "AI Manager", icon: BrainCircuit }, { href: "/poster/connect", label: "Connections", icon: Link2 }, ...tabs.slice(at)];
   // The phone's bar also has "Tools" (owner, 23 Dec 2026: a phone showed four icons where a computer lists every tool): it opens the
-  // All tools screen and carries the count. Before "Me", so the account stays last. A computer has the same thing in its sidebar.
-  const phoneTabs: Tab[] = [...tabs.slice(0, -1), { href: "/poster/tools", label: "Tools", icon: LayoutGrid }, ...tabs.slice(-1)];
+  // All tools screen and carries the count. A computer has the same thing in its sidebar. "Me" is not here (owner, 27 Dec 2026): on a phone
+  // it is the photo at the top corner of every page (components/poster/top-menu.tsx).
+  const phoneTabs: Tab[] = [...tabs.filter((x) => x.href !== "/poster/more"), { href: "/poster/tools", label: "Tools", icon: LayoutGrid }];
   // The screens opened most, one click away on a computer.
   // The sidebar's lower part: "All tools · N", then the same seven groups as the All tools screen, each with its count and
   // opening on a click (owner, 23 Dec 2026 — step 3 of the UI roadmap: one long list said nothing about how much is here).

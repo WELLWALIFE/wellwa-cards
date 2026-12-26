@@ -3,7 +3,7 @@
 // (Call · WhatsApp · Task · Note · Booking · Payment), the next action, then Chat (the existing thread, embedded),
 // Activity (one timeline: messages, notes, calls, tasks, bookings) and Details (the profile).
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Phone, MessageCircle, CalendarClock, StickyNote, CalendarPlus, IndianRupee, LoaderCircle, Plus, ExternalLink, Check, Mic, UserPlus, ReceiptText, BookOpen } from "lucide-react";
+import { ArrowLeft, Phone, MessageCircle, CalendarClock, StickyNote, CalendarPlus, LoaderCircle, Plus, ExternalLink, Check, Mic, UserPlus, ReceiptText, BookOpen, ChevronDown, MoreHorizontal } from "lucide-react";
 import Link from "next/link";
 import { usePlan } from "@/lib/plan";
 import { useShopModules } from "@/components/poster/advanced-features";
@@ -32,6 +32,7 @@ export function CustomerScreen({ id, onBack, initialTab = "chat" }: { id: string
   /** A call made outside this app (from WhatsApp, the phone's own dialer): its outcome written here so it is in the CRM too. */
   const [logAt, setLogAt] = useState(0);
   const [tplOpen, setTplOpen] = useState(false);
+  const [more, setMore] = useState(false);
   const [hdrErr, setHdrErr] = useState("");
   const load = useCallback(async (quiet = false) => {
     const r = await api<Full & { error?: string }>(`/api/crm/lead/${id}${as ? `?as=${as}` : ""}`);
@@ -77,63 +78,65 @@ export function CustomerScreen({ id, onBack, initialTab = "chat" }: { id: string
     a.download = `${name.replace(/[^\w\u0900-\u097F -]+/g, "").trim().slice(0, 40) || "contact"}.vcf`;
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   };
-  const tabBtn = (k: typeof tab, label: string) => <button key={k} type="button" onClick={() => setTab(k)} className={`flex-1 rounded-full px-3 py-1.5 text-xs font-semibold ${tab === k ? "grad-brand text-white" : "text-muted"}`}>{label}</button>;
+  const tabBtn = (k: typeof tab, label: string) => <button key={k} type="button" onClick={() => setTab(k)} aria-pressed={tab === k} className={`min-h-11 flex-1 border-b-2 px-1 text-sm font-semibold transition ${tab === k ? "border-brand text-brand-ink" : "border-transparent text-muted hover:text-ink"}`}>{label}</button>;
+  // The four used every day in sight, the rest under "More" (owner, 27 Dec 2026: the CRM redesigned; there were eight small tiles and five
+  // lines of links before the chat began). Bills & accounts open on this account: the bill stays in sight, with the name and mobile carried.
+  const bill = billsOn && ten.length === 10;
+  const act = "flex min-h-14 flex-col items-center justify-center gap-1 whitespace-nowrap rounded-xl text-[11px] font-semibold tracking-tight transition active:scale-95";
+  const extra = "flex min-h-11 items-center gap-2 rounded-xl border border-border px-3 text-left text-xs font-semibold text-ink hover:bg-surface2";
   return (
-    <div className="space-y-2">
-      {/* header */}
-      <div className="flex items-center gap-2">
-        <button type="button" onClick={onBack} className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-muted hover:bg-surface2" aria-label={L.back}><ArrowLeft className="h-5 w-5" /></button>
-        <Avatar name={l.name} phone={l.phone} size={10} />
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-base font-bold text-ink">{l.name || l.phone}</p>
-          <p className="truncate text-xs text-muted">{l.phone}{l.city ? ` · ${l.city}` : ""}{l.business ? ` · ${l.business}` : ""}</p>
+    <div className="space-y-2.5">
+      <section className="rounded-2xl border border-border bg-surface p-3 shadow-card">
+        <div className="flex items-center gap-2.5">
+          <button type="button" onClick={onBack} className="-ml-1.5 grid h-10 w-9 shrink-0 place-items-center rounded-lg text-muted hover:bg-surface2" aria-label={L.back}><ArrowLeft className="h-5 w-5" /></button>
+          <Avatar name={l.name} phone={l.phone} size={11} />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-base font-bold text-ink">{l.name || l.phone}</p>
+            <p className="truncate text-xs text-muted">{[l.name ? l.phone : "", l.city, l.business].filter(Boolean).join(" · ")}</p>
+          </div>
+          <button type="button" onClick={() => setSheet("stage")} aria-label={L.moveStage} className="inline-flex min-h-10 shrink-0 items-center gap-0.5 text-muted"><StagePill status={l.status} hi={L.hi} /><ChevronDown className="h-3.5 w-3.5" /></button>
         </div>
-        <button type="button" onClick={() => setSheet("stage")} className="shrink-0"><StagePill status={l.status} hi={L.hi} /></button>
-      </div>
-      <div className="flex items-center gap-2 pl-12">
-        <Stars value={starsOf(l.tags)} hi={L.hi} onChange={(n) => void patch({ rating: n })} />
-        <TempPill hi={L.hi} temp={tempOf(l)} onClick={() => void patch({ temp: nextTemp(tempOf(l)) })} />
-      </div>
-      {/* the customer's chat in the WhatsApp app itself, and the number into the phone book */}
-      {waDigits.length >= 11 && (
-        <div className="flex gap-2 text-xs font-semibold">
-          <a href={`https://wa.me/${waDigits}`} onClick={waClick(waDigits)} target="_blank" rel="noopener noreferrer" className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-border bg-surface py-2 text-good"><MessageCircle className="h-4 w-4" />{L.hi ? "WhatsApp app में खोलें" : "Open in WhatsApp app"}</a>
-          <button type="button" onClick={saveContact} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-border bg-surface py-2 text-brand-ink"><UserPlus className="h-4 w-4" />{L.hi ? "Number save करें" : "Save number"}</button>
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <Stars value={starsOf(l.tags)} hi={L.hi} onChange={(n) => void patch({ rating: n })} />
+          <TempPill hi={L.hi} temp={tempOf(l)} onClick={() => void patch({ temp: nextTemp(tempOf(l)) })} />
+          {ctx.role !== "agent" && ctx.agents.length > 0 && (
+            <span className="ml-auto inline-flex items-center gap-1.5 text-xs text-muted"><span className="inline-flex items-center">{L.assigned}<AppHelp e={HELP_CRM.assign} /></span>
+              <select value={l.assigned_to ?? ""} onChange={(e) => patch({ assigned_to: e.target.value || null })} className="max-w-[9rem] rounded-lg border border-border bg-surface px-2 py-1.5 text-xs text-ink"><option value="">{L.nobody}</option>{ctx.agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+            </span>
+          )}
         </div>
-      )}
-      {ctx.role !== "agent" && ctx.agents.length > 0 && (
-        <div className="flex items-center gap-2 text-xs text-muted"><span className="inline-flex items-center">{L.assigned}<AppHelp e={HELP_CRM.assign} /></span>
-          <select value={l.assigned_to ?? ""} onChange={(e) => patch({ assigned_to: e.target.value || null })} className="rounded-lg border border-border bg-surface px-2 py-1 text-xs text-ink"><option value="">{L.nobody}</option>{ctx.agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+        {hdrErr && <p role="alert" className="mt-2 text-xs text-danger">{hdrErr}</p>}
+        <div className={`mt-3 grid gap-1 @sm:gap-1.5 ${bill ? "grid-cols-6" : "grid-cols-5"}`}>
+          <button type="button" onClick={() => startCall(l, () => load(true))} className={`${act} grad-brand text-white`}><Phone className="h-[18px] w-[18px]" />{L.call}</button>
+          {/* WhatsApp: the Chat tab was already open, so the button looked dead (owner, 23 Oct 2026). It goes to the reply box when WhatsApp
+              is linked here; otherwise it opens the customer's chat in the WhatsApp app. */}
+          <button type="button" onClick={openWhatsApp} className={`${act} bg-good/12 text-good`}><MessageCircle className="h-[18px] w-[18px]" />{L.whatsapp}</button>
+          <button type="button" onClick={() => setSheet("task")} className={`${act} bg-surface2 text-ink`}><CalendarClock className="h-[18px] w-[18px] text-lead" />{L.followUp}</button>
+          <button type="button" onClick={() => setSheet("note")} className={`${act} bg-surface2 text-ink`}><StickyNote className="h-[18px] w-[18px] text-ai" />{L.note}</button>
+          {bill && <Link href={`/poster/mobile/bill?phone=${ten}&name=${encodeURIComponent((l.name || "").trim())}`} className={`${act} bg-surface2 text-ink`}><ReceiptText className="h-[18px] w-[18px] text-brand" />{hiUi ? "बिल" : "Bill"}</Link>}
+          <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={more} className={`${act} ${more ? "bg-brand-soft text-brand-ink" : "bg-surface2 text-ink"}`}><MoreHorizontal className="h-[18px] w-[18px] text-muted" />{L.more}</button>
         </div>
-      )}
-      {hdrErr && <p role="alert" className="text-xs text-danger">{hdrErr}</p>}
-
-      {/* action bar */}
-      {/* WhatsApp: the Chat tab was already open, so the button looked dead (owner, 23 Oct 2026). Now it goes to the reply box
-          when WhatsApp is linked here; otherwise it opens the customer's chat in the WhatsApp app. */}
-      <div className={`grid gap-1 text-[10px] font-semibold text-ink ${billsOn && ten.length === 10 ? "grid-cols-4 sm:grid-cols-8" : "grid-cols-6"}`}>
-        {[
-          { k: "call", I: Phone, t: L.call, f: () => startCall(l, () => load(true)), cls: "text-brand" },
-          { k: "wa", I: MessageCircle, t: L.whatsapp, f: openWhatsApp, cls: "text-good" },
-          { k: "task", I: CalendarClock, t: L.task, f: () => setSheet("task"), cls: "text-lead" },
-          { k: "note", I: StickyNote, t: L.note, f: () => setSheet("note"), cls: "text-ai" },
-          { k: "book", I: CalendarPlus, t: L.book, href: `/poster/leads?tab=bookings`, cls: "text-brand-ink" },
-          { k: "pay", I: IndianRupee, t: L.sales, f: () => setTab("sales"), cls: "text-good" },
-          // Bills & accounts is open on this account: a bill for this person, and their khaata, with the name and mobile carried.
-          ...(billsOn && ten.length === 10 ? [
-            { k: "bill", I: ReceiptText, t: hiUi ? "बिल" : "Bill", href: `/poster/mobile/bill?phone=${ten}&name=${encodeURIComponent((l.name || "").trim())}`, cls: "text-brand" },
-            { k: "khaata", I: BookOpen, t: hiUi ? "खाता" : "Khaata", href: `/poster/mobile/ledger?phone=${ten}`, cls: "text-lead" },
-          ] : []),
-        ].map((a) => a.href ? (
-          <Link key={a.k} href={a.href} className="flex flex-col items-center gap-0.5 rounded-xl border border-border bg-surface py-2"><a.I className={`h-4 w-4 ${a.cls}`} />{a.t}</Link>
-        ) : (
-          <button key={a.k} type="button" onClick={a.f} className="flex flex-col items-center gap-0.5 rounded-xl border border-border bg-surface py-2"><a.I className={`h-4 w-4 ${a.cls}`} />{a.t}</button>
-        ))}
-      </div>
+        {more && (
+          <div className="mt-1.5 grid grid-cols-2 gap-1.5 @2xl:grid-cols-3">
+            {/* the customer's chat in the WhatsApp app itself, and the number into the phone book */}
+            {waDigits.length >= 11 && <a href={`https://wa.me/${waDigits}`} onClick={waClick(waDigits)} target="_blank" rel="noopener noreferrer" className={extra}><MessageCircle className="h-4 w-4 shrink-0 text-good" />{L.hi ? "WhatsApp app में खोलें" : "Open in WhatsApp app"}</a>}
+            {waDigits.length >= 11 && <button type="button" onClick={saveContact} className={extra}><UserPlus className="h-4 w-4 shrink-0 text-brand" />{L.hi ? "Number save करें" : "Save number"}</button>}
+            <Link href="/poster/leads?tab=bookings" className={extra}><CalendarPlus className="h-4 w-4 shrink-0 text-brand" />{L.book}</Link>
+            {bill && <Link href={`/poster/mobile/ledger?phone=${ten}`} className={extra}><BookOpen className="h-4 w-4 shrink-0 text-lead" />{hiUi ? "खाता" : "Khaata"}</Link>}
+            <PersonalButton lead={l} onDone={onBack} className="min-h-11 rounded-xl border border-border px-3 text-left" />
+          </div>
+        )}
+      </section>
       {/* The last call and its note, before anything else (owner, 26 Oct 2026). */}
       {(() => {
         const c = [...(data?.calls ?? [])].sort((a, b) => (a.started_at < b.started_at ? 1 : -1))[0];
-        return <LastCallBox call={c ? { at: c.started_at, outcome: c.outcome, seconds: c.seconds, note: c.note ?? "" } : null} hi={L.hi} outcomeLabel={(o) => OUTCOME_LABEL[o]?.[L.lang] ?? o} />;
+        return (
+          <div className="relative">
+            <LastCallBox call={c ? { at: c.started_at, outcome: c.outcome, seconds: c.seconds, note: c.note ?? "" } : null} hi={L.hi} outcomeLabel={(o) => OUTCOME_LABEL[o]?.[L.lang] ?? o} />
+            {/* A call made from WhatsApp or the phone's own dialer: its outcome is written here. */}
+            {l.phone && <button type="button" onClick={() => setLogAt(Date.now())} className="absolute right-1.5 top-1 inline-flex min-h-9 items-center rounded-lg px-2 text-xs font-semibold text-brand-ink underline">{L.hi ? "बाहर से call की? हाल लिखें" : "Called from outside? Write it"}</button>}
+          </div>
+        );
       })()}
 
       {(l.tags ?? []).includes("personal") && !(l.tags ?? []).includes("not-personal") && (
@@ -153,8 +156,6 @@ export function CustomerScreen({ id, onBack, initialTab = "chat" }: { id: string
           <button type="button" onClick={() => void patch({ tags: (l.tags ?? []).filter((t) => t !== "not-interested"), opted_out: false })} className="inline-flex min-h-10 items-center justify-center shrink-0 rounded-lg border border-border bg-surface px-2.5 py-1 font-semibold text-ink">{L.hi ? "फिर चालू करें" : "Turn back on"}</button>
         </div>
       )}
-      {l.phone && <button type="button" onClick={() => setLogAt(Date.now())} className="w-full text-left text-xs font-semibold text-brand-ink underline">{L.hi ? "📝 Call पहले ही कर ली (WhatsApp / phone से)? उसका हाल यहाँ लिखें" : "📝 Already called (WhatsApp / phone)? Write what happened here"}</button>}
-      <PersonalButton lead={l} onDone={onBack} className="w-full justify-start" />
       {logAt > 0 && <CallOutcomeSheet pending={{ leadId: l.id, name: l.name, phone: l.phone, status: l.status, startedAt: logAt }} onClose={() => setLogAt(0)} onSaved={() => load(true)} />}
 
       {/* the automatic follow-up sequence (lib/crm-followup.ts): its step and next time, Stop / Restart */}
@@ -166,7 +167,7 @@ export function CustomerScreen({ id, onBack, initialTab = "chat" }: { id: string
         : <button type="button" onClick={() => setSheet("task")} className="flex w-full items-center gap-2 rounded-xl border border-dashed border-border px-3 py-2 text-xs text-muted"><Plus className="h-3.5 w-3.5" /> {L.noNext}</button>
       )}
 
-      <div className="flex rounded-full border border-border bg-surface p-0.5">{tabBtn("chat", L.chat)}{tabBtn("activity", `${L.activity}${data ? ` · ${data.timeline.length}` : ""}`)}{tabBtn("details", L.details)}{tabBtn("sales", L.sales)}</div>
+      <div className="flex border-b border-border">{tabBtn("chat", L.chat)}{tabBtn("activity", `${L.activity}${data ? ` · ${data.timeline.length}` : ""}`)}{tabBtn("details", L.details)}{tabBtn("sales", L.sales)}</div>
 
       {tab === "chat" && <Thread id={id} seed={l} wa={ws.wa} ctx={ctx} embedded onBack={onBack} onLead={(x) => setData((d) => (d ? { ...d, lead: { ...d.lead, ...x } } : d))} onTemplates={() => setTplOpen(true)} tplOpen={tplOpen} closeTpl={() => setTplOpen(false)} />}
       {tab === "activity" && <Activity items={data!.timeline} openTasks={openTasks} onChanged={() => load(true)} />}
