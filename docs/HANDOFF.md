@@ -1662,3 +1662,12 @@ Built by eight agents plus the main session; checks: tsc clean, 858 lib tests + 
 - Deploy 62 (e9cfd0f7: answers as buttons on the reminder notification) is live. After it the app was restarted with `next start -p 3001 -H 127.0.0.1` (to close port 3001 from outside). From then on every customer's own domain answered "Internal Server Error": the proxy's rewrite went out as `https://localhost:3001/...` ("Failed to proxy … wrong version number"). shubhora.com itself kept working, so a check of shubhora.com alone does not show it.
 - Undone on the server and in ecosystem.config.cjs (plain `-p 3001`). NEVER add `-H` to the start line. Port 3001 is therefore still open from outside: close it in the server's firewall instead, and check customer domains right after.
 - Meta approved AND published the app "Shubhora Connect" on 26 Dec 2026. "Every customer may connect their number" is still off; first a real new number from @JS_Yadav (/whatsapp → Business API → Connect with Facebook).
+
+## 26 Dec 2026, night: one set of plans everywhere (owner: "हाँ, बदल दो")
+- My plan, /poster/start-plan, the lock sheet, the Home card, Settings, the texts of the API, Terms and Refund now say what the Pricing page says:
+  Website Standard 2,999 a year, Website Premium 5,999 a year, Growth Plan 2,999 a month. The internal tier key stays `growth`; only its label changed.
+- The old monthly Premium (5,999 first month) is no longer sold: /api/billing/autopay refuses `premium: true`, the admin and franchise form no longer
+  offers it. Links and mandates made before still work (payments-server, autopay.ts keep the code).
+- Growth running: "Upgrade to Website Premium" 3,000 one time stays (/poster/site/advanced). Website Standard owner: the same upgrade by WhatsApp message.
+- Left as it was, the owner decides: a running Growth Plan still switches a website on (Pricing says it needs a website plan); the partner pages
+  /poster/business/plan and /subscription still name "Standard / Premium" (the earning plan); the Refund page has no rule for a yearly website.

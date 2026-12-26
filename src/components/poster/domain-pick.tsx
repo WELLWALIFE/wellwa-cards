@@ -146,7 +146,7 @@ export function DomainPick({ current, cardOnly, hi, beforeChange, onChanged }: {
                 cardId ? <DomainConnect cardId={cardId} username={current} initialDomain={domain || undefined} onChange={(d) => setDomain(d)} /> : <div className="grid place-items-center py-6"><LoaderCircle className="h-5 w-5 animate-spin text-muted" /></div>
               ) : (
                 <div className="space-y-2 rounded-2xl bg-brand-soft/40 p-3">
-                  <p className="flex items-start gap-2 text-sm"><Globe className="mt-0.5 h-4 w-4 shrink-0 text-brand" /> {T("Own domain comes with the Standard plan.", "अपना domain Standard plan के साथ आता है।")}</p>
+                  <p className="flex items-start gap-2 text-sm"><Globe className="mt-0.5 h-4 w-4 shrink-0 text-brand" /> {T("Own domain comes with the Growth Plan.", "अपना domain Growth Plan के साथ आता है।")}</p>
                   <Link href="/poster/plan" className="inline-flex w-full items-center justify-center rounded-xl border border-brand py-2.5 text-sm font-semibold text-brand-ink">{T("See plans", "Plans देखें")}</Link>
                 </div>
               )}

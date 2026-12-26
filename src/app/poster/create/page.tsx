@@ -26,7 +26,7 @@ function CreateHubInner() {
   const fromList = params.get("from") === "hub";
 
   const doors: Door[] = [
-    { key: "poster", I: Sparkles, t: hi ? "Poster & Status" : "Poster & Status", s: free ? (hi ? "रोज़ का poster और 15 सेकंड का video status — Standard plan में" : "A new poster every day and a 15-second video for Status — in the Standard plan") : hi ? "रोज़ का poster और 15 सेकंड का video status" : "A new poster every day and a 15-second video for Status", items: [
+    { key: "poster", I: Sparkles, t: hi ? "Poster & Status" : "Poster & Status", s: free ? (hi ? "रोज़ का poster और 15 सेकंड का video status — Growth Plan में" : "A new poster every day and a 15-second video for Status — in the Growth Plan") : hi ? "रोज़ का poster और 15 सेकंड का video status" : "A new poster every day and a 15-second video for Status", items: [
       { href: "/poster", I: Sparkles, t: hi ? "आज का poster" : "Today's poster", s: hi ? "रोज़ अपने-आप बनता है — देखें, WhatsApp या Status पर भेजें" : "Made for you every day. Look at it and send it on WhatsApp or Status", paid: true },
       { href: "/poster/idea", I: PenLine, t: hi ? "अपने idea से post" : "A post from my idea", s: hi ? "एक line लिखें — AI poster और caption बनाएगा · 2 credits" : "Write one line — the AI makes the poster and caption · 2 credits", tag: "AI" },
       { href: "/poster/calendar", I: CalendarDays, t: hi ? "महीने का plan" : "Plan for the month", s: hi ? "AI पूरे महीने के posts लिखता है — poster के शब्द, caption, hashtags; आप बदलें" : "The AI writes the month's posts — poster words, caption, hashtags; you change any" },
@@ -64,7 +64,7 @@ function CreateHubInner() {
         <Link key={x.href} href={x.href} className="flex items-center gap-3 rounded-xl border border-border p-3">
           <span className="h-10 w-10 rounded-full bg-brand-soft text-brand grid place-items-center shrink-0"><x.I className="h-5 w-5" /></span>
           <span className="flex-1 min-w-0">
-            <span className="block text-sm font-semibold">{x.t}{x.tag ? <span className={`ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] ${x.tag === "FREE" ? "bg-good/15 text-good" : "bg-surface2 text-muted"}`}>{x.tag}</span> : null}{x.paid && free ? <span className="ml-1.5 rounded-full bg-[#12144a] px-1.5 py-0.5 text-[10px] text-white">Standard</span> : null}</span>
+            <span className="block text-sm font-semibold">{x.t}{x.tag ? <span className={`ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] ${x.tag === "FREE" ? "bg-good/15 text-good" : "bg-surface2 text-muted"}`}>{x.tag}</span> : null}{x.paid && free ? <span className="ml-1.5 rounded-full bg-[#12144a] px-1.5 py-0.5 text-[10px] text-white">Growth Plan</span> : null}</span>
             <span className="block text-xs text-muted">{x.s}</span>
           </span>
           <ChevronRight className="h-5 w-5 text-muted" />
@@ -78,7 +78,7 @@ function CreateHubInner() {
       <h1 className="text-lg font-bold">{hi ? "बनाएँ" : "Create"}</h1>
       {/* A free account gets no daily poster (owner, 17 Dec 2026: /api/poster/today answers 402), so it is not told that one makes itself. */}
       {free
-        ? <Guide hi="छह चीज़ें बना सकते हैं — poster, video, ads, brand, AI training, card। रोज़ का poster Standard plan में अपने-आप बनता है। बाकी जब चाहें बनाएँ।" en="You can make six things: poster, video, ads, brand, AI training and card. The daily poster makes itself in the Standard plan. Make the rest whenever you like." />
+        ? <Guide hi="छह चीज़ें बना सकते हैं — poster, video, ads, brand, AI training, card। रोज़ का poster Growth Plan में अपने-आप बनता है। बाकी जब चाहें बनाएँ।" en="You can make six things: poster, video, ads, brand, AI training and card. The daily poster makes itself in the Growth Plan. Make the rest whenever you like." />
         : <Guide hi="छह चीज़ें बना सकते हैं — poster, video, ads, brand, AI training, card। रोज़ का poster अपने-आप बन जाता है। बाकी जब चाहें बनाएँ।" en="You can make six things: poster, video, ads, brand, AI training and card. Your daily poster makes itself. Make the rest whenever you like." />}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         {doors.map((d) => (

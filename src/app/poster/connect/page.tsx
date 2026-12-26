@@ -23,7 +23,7 @@ function Badge({ s, en }: { s: State; en: boolean }) {
     on: ["bg-good/15 text-good", en ? "Connected" : "जुड़ा है"],
     off: ["bg-surface2 text-muted", en ? "Not connected" : "नहीं जुड़ा"],
     fix: ["bg-danger/10 text-danger", en ? "Reconnect" : "दोबारा जोड़ें"],
-    paid: ["bg-amber-500/15 text-amber-700", en ? "Standard plan" : "Standard plan"],
+    paid: ["bg-amber-500/15 text-amber-700", en ? "Growth Plan" : "Growth Plan"],
     loading: ["bg-surface2 text-faint", "…"],
   };
   const [cls, label] = map[s];
@@ -157,7 +157,7 @@ export default function Connections() {
           })}
         </section>
       ))}
-      {wa === "paid" && <Link href="/poster/plan" className="block rounded-xl bg-amber-500/10 border border-amber-500/30 p-3 text-xs">{en ? "WhatsApp AI comes with the Standard plan — see plans →" : "WhatsApp AI Standard plan में है — plans देखें →"}</Link>}
+      {wa === "paid" && <Link href="/poster/plan" className="block rounded-xl bg-amber-500/10 border border-amber-500/30 p-3 text-xs">{en ? "WhatsApp AI comes with the Growth Plan — see plans →" : "WhatsApp AI Growth Plan में है — plans देखें →"}</Link>}
       <p className="text-center text-[11px] text-faint">{en ? "You can always come back here: Me → Connections, or the menu at the top right." : "यहाँ कभी भी आ सकते हैं: Me → Connections, या ऊपर दाएँ menu से।"}</p>
     </div>
   );

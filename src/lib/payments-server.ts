@@ -208,6 +208,6 @@ export async function spendAdvance(ownerId: string, months: number): Promise<{ o
   const r = await restAsService<{ ok?: boolean; reason?: string; balance?: number; expires?: string }>("rpc/use_advance_for_plan", { method: "POST", body: JSON.stringify({ p_user: ownerId, p_tier: "growth", p_months: m, p_amount: amount, p_credits: SAAS_PLANS.growth.credits }) });
   if (!r.ok || !r.data) return { ok: false, error: "Could not use the balance. Please try again." };
   if (r.data.ok === false) return { ok: false, error: `Your balance is short: ${rupeesOf(r.data.balance ?? 0)} of ${rupeesOf(amount)} needed.`, balance: r.data.balance };
-  await notify(ownerId, "payment", { title: "Plan active", body: `Standard for ${m} month${m === 1 ? "" : "s"}, paid from your advance.`, path: "/poster/plan", ref: `advance-use:${ownerId}:${Date.now()}` }).catch(() => undefined);
+  await notify(ownerId, "payment", { title: "Plan active", body: `Growth Plan for ${m} month${m === 1 ? "" : "s"}, paid from your advance.`, path: "/poster/plan", ref: `advance-use:${ownerId}:${Date.now()}` }).catch(() => undefined);
   return { ok: true, expires: String(r.data.expires ?? ""), balance: Number(r.data.balance ?? 0) };
 }

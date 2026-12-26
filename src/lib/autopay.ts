@@ -120,7 +120,7 @@ export async function applyAutopayCharge(ownerId: string, p: { paymentId: string
   // (the panel tells them apart). Said aloud when the panel did not take it, never shown as a failed payment.
   const told = await reportPaidToPartner(ownerId, { totalPaise: p.amount, tier: AUTOPAY_TIER, ref: p.paymentId }).catch((e) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }));
   if (!told.ok && told.error !== "not linked") await paymentAlert("PARTNER_NOT_TOLD", { paymentId: p.paymentId, ownerId, amountPaise: p.amount, what: `partner business (${AUTOPAY_TIER}, autopay)`, why: told.error || "the partner panel did not answer" });
-  await franchiseEarning(ownerId, { paise: p.amount, ref: p.paymentId, what: premiumFirst ? "Premium (autopay)" : "Standard (autopay)" });
+  await franchiseEarning(ownerId, { paise: p.amount, ref: p.paymentId, what: premiumFirst ? "Premium (autopay)" : "Growth Plan (autopay)" });
   const until = data.expires ? new Date(data.expires).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }) : "";
   await notify(ownerId, "payment", {
     title: "Payment received",

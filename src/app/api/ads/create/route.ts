@@ -23,7 +23,7 @@ export async function POST(request: Request) {
   // Ads come with the Standard plan; the first ad is free to try (the screen says so). Checked here, not only in the screen.
   if (!(await standardRunning(me.id)) && !(await ownerPlanExpiry(me.id))) {
     const made = await myCampaigns(me.id);
-    if (made.length >= 1) return NextResponse.json({ error: "Your first ad was free. To make more, take the Standard plan (My plan) — the ad money itself always goes to Facebook from your own ad account.", code: "plan" }, { status: 402 });
+    if (made.length >= 1) return NextResponse.json({ error: "Your first ad was free. To make more, take the Growth Plan (My plan) — the ad money itself always goes to Facebook from your own ad account.", code: "plan" }, { status: 402 });
   }
   const goal: AdGoal = ["whatsapp", "calls", "website", "leads"].includes(b.goal) ? b.goal : "whatsapp";
   const url = https(b.creative?.url), thumbUrl = https(b.creative?.thumbUrl);

@@ -92,11 +92,11 @@ export function FreePosterPreview({ hi }: { profileId?: string; date?: string; h
   return (
     <div className="overflow-hidden rounded-3xl border border-border bg-surface shadow-card" id="free-poster">
       <Link href="/poster/plan" className="grid aspect-[4/3] place-items-center bg-gradient-to-br from-[#12144a] to-[#3b2a8f] p-6 text-center text-white">
-        <span><Lock className="mx-auto mb-3 h-10 w-10 opacity-90" /><span className="block text-lg font-bold">{hi ? "रोज़ का poster Standard plan में है" : "Daily posters are in the Standard plan"}</span><span className="mt-1 block text-xs text-white/80">{hi ? "आपके नाम, नंबर और रंग के साथ — हर सुबह नया" : "With your name, number and colours — a new one every morning"}</span></span>
+        <span><Lock className="mx-auto mb-3 h-10 w-10 opacity-90" /><span className="block text-lg font-bold">{hi ? "रोज़ का poster Growth Plan में है" : "Daily posters are in the Growth Plan"}</span><span className="mt-1 block text-xs text-white/80">{hi ? "आपके नाम, नंबर और रंग के साथ — हर सुबह नया" : "With your name, number and colours — a new one every morning"}</span></span>
       </Link>
       <div className="space-y-2 p-4">
         <p className="text-xs text-muted">{hi ? "Plan लेते ही हर सुबह poster तैयार — Facebook, Instagram और WhatsApp Status पर अपने-आप।" : "With a plan, a poster is ready every morning — posted to Facebook, Instagram and WhatsApp Status by itself."}</p>
-        <Link href="/poster/plan" className="flex items-center justify-center gap-2 rounded-2xl grad-brand py-3 text-sm font-semibold text-white"><Sparkles className="h-4 w-4" /> {hi ? "रोज़ का poster पाएँ — Standard" : "Get a poster every day — Standard"}</Link>
+        <Link href="/poster/plan" className="flex items-center justify-center gap-2 rounded-2xl grad-brand py-3 text-sm font-semibold text-white"><Sparkles className="h-4 w-4" /> {hi ? "रोज़ का poster पाएँ — Growth Plan" : "Get a poster every day — Growth Plan"}</Link>
       </div>
     </div>
   );

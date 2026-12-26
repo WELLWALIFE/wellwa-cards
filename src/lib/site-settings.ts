@@ -3,6 +3,7 @@
 // Platform-level settings the owner edits from /admin.
 // Stored in localStorage until Supabase; marketing pages read overrides client-side.
 
+import { GROWTH_ITEMS } from "@/lib/billing";
 export interface PlanDef {
   name: string;
   price: string;
@@ -31,20 +32,15 @@ export const defaultSettings: SiteSettings = {
   plans: [
     // Free = the digital card only (free for 1 year, then ₹1,499 a year). Standard / Premium / Custom, as on the pricing page (owner, 16 Oct 2026). Prices include GST.
     {
-      name: "Standard", price: "₹2,999", period: "/month incl. GST", tagline: "Card, website, daily posters and WhatsApp AI", hot: false,
-      features: [
-        "Digital business card on one link", "Standard website (up to 5 pages)", "With a sub-domain address",
-        "Daily poster on Facebook, Instagram and WhatsApp Status", "Meta Ads (Facebook and Instagram)",
-        "WhatsApp AI assistant that answers customers and filters leads", "AI Ad Studio and Reel Maker",
-        "Google reviews and Google Business posts", "Works in 12 Indian languages", "WhatsApp AI replies, up to 1,000 a month (fair use)",
-      ],
+      name: "Website Standard", price: "₹2,999", period: "/year incl. GST", tagline: "Website and digital card on one link", hot: false,
+      features: ["Website + Digital vCard (one link + QR)", "All 12 designs, ready in 24 to 48 hours", "Product catalogue + WhatsApp order", "Basic SEO: home & main pages"],
     },
     {
-      name: "Premium", price: "₹5,999", period: "first month only, then ₹2,999 a month", tagline: "Standard plus a multi-page website and Google SEO", hot: true,
-      features: [
-        "Everything in Standard", "Premium website, multiple pages",
-        "Google SEO: every page and product on Google, with schema and a sitemap", "Try up to 3 layouts and keep the one you like",
-      ],
+      name: "Website Premium", price: "₹5,999", period: "/year incl. GST", tagline: "Everything in Website Standard, plus complete SEO and AI chat", hot: true,
+      features: ["Everything in Website Standard", "Complete SEO: every product & service page", "AI chat on your website", "Growth Plan: 1st month FREE"],
+    },
+    {
+      name: "Growth Plan", price: "₹2,999", period: "/month incl. GST", tagline: "Daily posters, WhatsApp AI and CRM", hot: false, features: GROWTH_ITEMS,
     },
     {
       name: "Custom Solutions", price: "On request", period: "quoted per requirement", tagline: "Every kind of software and automation", hot: false,

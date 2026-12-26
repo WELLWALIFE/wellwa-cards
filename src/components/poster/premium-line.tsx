@@ -28,7 +28,7 @@ export function PremiumLine({ plan, used, limit }: { plan?: string; used?: numbe
   if (r.trial && !r.trial.expired) return (
     <Link href="/poster/guide/whatsapp" className="flex items-center gap-2 rounded-xl border border-brand/40 bg-brand-soft/40 px-3 py-2 text-xs text-brand-ink">
       <MessageCircle className="h-4 w-4 shrink-0" />
-      <span>{en ? `WhatsApp AI trial — ${r.trial.days_left} day${r.trial.days_left === 1 ? "" : "s"} left. Customers get replies even while you sleep; keep it with Standard.` : `WhatsApp AI trial — ${r.trial.days_left} दिन बाकी। आपके सोते हुए भी customers को जवाब मिलता है; Standard में यह चलता रहेगा।`}</span>
+      <span>{en ? `WhatsApp AI trial — ${r.trial.days_left} day${r.trial.days_left === 1 ? "" : "s"} left. Customers get replies even while you sleep; keep it with the Growth Plan.` : `WhatsApp AI trial — ${r.trial.days_left} दिन बाकी। आपके सोते हुए भी customers को जवाब मिलता है; Growth Plan में यह चलता रहेगा।`}</span>
     </Link>
   );
 
@@ -39,7 +39,7 @@ export function PremiumLine({ plan, used, limit }: { plan?: string; used?: numbe
   return (
     <Link href="/poster/plan" className="flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-xs text-muted">
       <Sparkles className="h-4 w-4 shrink-0 text-brand" />
-      <span>{[day, rest].filter(Boolean).join(" · ")} — <span className="font-semibold text-brand-ink">{"Standard ₹2,999:"}</span> {en ? "daily poster on Facebook, Instagram and WhatsApp Status, Meta Ads, WhatsApp AI, website." : "Facebook, Instagram, WhatsApp Status पर रोज़ का poster, Meta Ads, WhatsApp AI, website।"}</span>
+      <span>{[day, rest].filter(Boolean).join(" · ")} — <span className="font-semibold text-brand-ink">{"Growth Plan ₹2,999 / month:"}</span> {en ? "daily poster on Facebook, Instagram and WhatsApp Status, WhatsApp AI and CRM." : "Facebook, Instagram, WhatsApp Status पर रोज़ का poster, WhatsApp AI और CRM।"}</span>
     </Link>
   );
 }

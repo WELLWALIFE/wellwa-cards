@@ -72,7 +72,7 @@ export function PaymentRequestModal({ user, onClose, onMade }: { user: { id: str
           <div className="flex flex-wrap gap-2">
             {(Object.keys(KIND_LABEL) as PayKind[]).map((k) => (
               <button key={k} type="button" onClick={() => setKind(k)} className={`rounded-full border px-3 py-1.5 text-sm font-medium ${kind === k ? "border-brand bg-brand-soft text-brand-ink" : "border-border"}`}>
-                {k === "plan" ? "Plan (Standard / Premium)" : k === "service" ? "Single service" : k === "advance" ? "Advance / booking" : "Custom (module, work)"}
+                {k === "plan" ? "Growth Plan" : k === "service" ? "Single service" : k === "advance" ? "Advance / booking" : "Custom (module, work)"}
               </button>
             ))}
           </div>
@@ -80,7 +80,7 @@ export function PaymentRequestModal({ user, onClose, onMade }: { user: { id: str
             <div className="grid grid-cols-2 gap-3">
               <Field label="Plan">
                 <select value={tier} onChange={(e) => setTier(e.target.value as PayTier)} className={inputCls}>
-                  {(Object.keys(TIER_LABEL) as PayTier[]).map((t) => <option key={t} value={t}>{TIER_LABEL[t]}</option>)}
+                  {(["growth"] as PayTier[]).map((t) => <option key={t} value={t}>{TIER_LABEL[t]}</option>)}
                 </select>
               </Field>
               <Field label="Months">
@@ -108,7 +108,7 @@ export function PaymentRequestModal({ user, onClose, onMade }: { user: { id: str
             <div className="relative"><IndianRupee className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" /><input value={rupees} onChange={(e) => setRupees(e.target.value)} inputMode="numeric" className={`${inputCls} pl-9`} placeholder="2999" /></div>
           </Field>
           <Field label={kind === "custom" ? "What is it for" : "Title (optional)"} hint="Shown to the user on the pay page and in the WhatsApp message">
-            <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} className={inputCls} placeholder={kind === "custom" ? "e.g. Orders · Silai set-up" : kind === "advance" ? "e.g. Advance for Premium" : "e.g. Standard — Diwali offer"} />
+            <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} className={inputCls} placeholder={kind === "custom" ? "e.g. Orders · Silai set-up" : kind === "advance" ? "e.g. Advance for Premium" : "e.g. Growth Plan — Diwali offer"} />
           </Field>
           <Field label="Note (optional)"><input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} className={inputCls} placeholder="Anything agreed on the phone" /></Field>
           {team.length > 0 && (

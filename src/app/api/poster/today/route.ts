@@ -23,7 +23,7 @@ export async function GET(request: Request) {
   // Owner, 17 Dec 2026: "free user ka koi poster nahi banana chahiye … free ke liye hum credit use na karein — poster par click par
   // subscription ke liye bole". A free account gets NO poster, not even the marked sample (each drawing costs us an AI picture);
   // the screens show a "take a plan" box instead. The sample code below stays for a later change of mind, but never runs.
-  if (quota.plan === "free") return NextResponse.json({ error: "plan", quota, message: "Daily posters are part of the Standard plan. Take a plan to get a fresh poster every day." }, { status: 402 });
+  if (quota.plan === "free") return NextResponse.json({ error: "plan", quota, message: "Daily posters are part of the Growth Plan. Take a plan to get a fresh poster every day." }, { status: 402 });
   // The month plan's "see it first" (1 Nov 2026): a free account may SEE the first three planned posters of its plan — drawn
   // with the Shubhora mark, never saved as a poster, never posted. Paid plans see every day.
   const sample = q.get("sample") === "1" && q.get("preview") === "1" && quota.plan === "free";
@@ -32,9 +32,9 @@ export async function GET(request: Request) {
     const first = (await restAsService<{ for_date: string }[]>(`poster_calendar?profile_id=eq.${profile.id}&for_date=gte.${istDate()}&kind=neq.skip&order=for_date&limit=3&select=for_date`)).data ?? [];
     // No plan yet (the first posters right after the set-up): today and the next two days.
     const allowed = first.length ? first.map((r) => r.for_date) : [istDate(), istDate(1), istDate(2)];
-    if (!allowed.includes(date)) return NextResponse.json({ error: "plan", quota, message: "The free plan shows the first three posts of your plan. The Standard plan shows every day." }, { status: 402 });
+    if (!allowed.includes(date)) return NextResponse.json({ error: "plan", quota, message: "The free plan shows the first three posts of your plan. The Growth Plan shows every day." }, { status: 402 });
   }
-  if (quota.plan === "free" && !sample) return NextResponse.json({ error: "plan", quota, message: "Daily posters are part of the Standard plan. Your digital V-Card stays as it is — upgrade to get a fresh poster and status video every day." }, { status: 402 });
+  if (quota.plan === "free" && !sample) return NextResponse.json({ error: "plan", quota, message: "Daily posters are part of the Growth Plan. Your digital V-Card stays as it is — upgrade to get a fresh poster and status video every day." }, { status: 402 });
   // The owner's V-Card: its link goes on the poster and with every share; on Sundays the poster IS the card.
   const link = await cardLinkFor(me.id, (profile as unknown as { card_facts?: { primaryCardId?: string } | null }).card_facts?.primaryCardId);
   const card_url = link?.url ?? "";
@@ -84,7 +84,7 @@ export async function GET(request: Request) {
     if (!retry) return asItIs();
   }
   if (!preview && !existing.data?.[0] && quota.limit !== null && quota.used >= quota.limit) {
-    return NextResponse.json({ error: "quota", quota, message: "Today's free poster is made. The Standard plan removes the branding and adds tomorrow's preview and the AI voice." }, { status: 402 });
+    return NextResponse.json({ error: "quota", quota, message: "Today's free poster is made. The Growth Plan removes the branding and adds tomorrow's preview and the AI voice." }, { status: 402 });
   }
 
   const eng = await posterEngine();
@@ -152,7 +152,7 @@ export async function GET(request: Request) {
       const marked = clean.replace(/\.jpg$/, "-sample.jpg");
       if (!force && fs.existsSync(marked)) { file = marked; await dropClean(clean); }   // a clean copy left by an older sample goes too
       else {
-        if (rateLimited(`poster-sample:${me.id}`, 12, 24 * 3600_000)) return NextResponse.json({ error: "plan", quota, message: "Free previews for today are done. The Standard plan shows every day of the plan." }, { status: 402 });
+        if (rateLimited(`poster-sample:${me.id}`, 12, 24 * 3600_000)) return NextResponse.json({ error: "plan", quota, message: "Free previews for today are done. The Growth Plan shows every day of the plan." }, { status: 402 });
         const drawn = await eng.renderPoster(date, effProfile as unknown as Record<string, unknown>, opts as Parameters<typeof eng.renderPoster>[2]);
         file = await markSample(drawn, marked);
       }

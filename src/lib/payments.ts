@@ -27,7 +27,7 @@ export const KIND_LABEL: Record<PayKind, [string, string]> = {
   custom: ["Custom", "Custom"],
   service: ["Single service", "अकेली सर्विस"],
 };
-export const TIER_LABEL: Record<PayTier, string> = { growth: "Standard", premium: "Premium" };
+export const TIER_LABEL: Record<PayTier, string> = { growth: "Growth Plan", premium: "Premium" };
 
 /** The one line that says what a request is for: "Standard · 3 months", "Advance towards your plan", or the custom title. */
 export function requestTitle(r: Pick<PaymentRequest, "kind" | "tier" | "months" | "title" | "service">, hi: boolean): string {
@@ -45,8 +45,8 @@ export function requestEffect(r: Pick<PaymentRequest, "kind" | "tier" | "months"
     const s = SINGLE_SERVICES[r.service];
     return hi ? `${s.hi} ${r.months} महीने के लिए चालू हो जाएगा।` : `${s.en} runs for ${r.months} month${r.months === 1 ? "" : "s"}.`;
   }
-  if (r.kind === "plan" && r.tier === "growth") return hi ? `Standard plan ${r.months} महीने के लिए चालू हो जाएगा।` : `Standard runs for ${r.months} month${r.months === 1 ? "" : "s"}.`;
-  if (r.kind === "plan" && r.tier === "premium") return hi ? `Premium (Standard + Premium website) ${r.months} महीने के लिए चालू हो जाएगा।` : `Premium (Standard + the Premium website) runs for ${r.months} month${r.months === 1 ? "" : "s"}.`;
+  if (r.kind === "plan" && r.tier === "growth") return hi ? `Growth Plan ${r.months} महीने के लिए चालू हो जाएगा।` : `The Growth Plan runs for ${r.months} month${r.months === 1 ? "" : "s"}.`;
+  if (r.kind === "plan" && r.tier === "premium") return hi ? `Premium (Growth Plan + Premium website) ${r.months} महीने के लिए चालू हो जाएगा।` : `Premium (the Growth Plan + the Premium website) runs for ${r.months} month${r.months === 1 ? "" : "s"}.`;
   if (r.kind === "advance") return hi ? "रकम आपके account में advance की तरह रहेगी — plan लेते समय इसी से कट जाएगी।" : "The amount stays on your account as an advance and pays for your plan when you take it.";
   return hi ? "Shubhora को भुगतान दर्ज हो जाएगा और team को खबर मिल जाएगी।" : "The payment is recorded and the Shubhora team is told.";
 }

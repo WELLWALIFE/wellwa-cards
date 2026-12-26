@@ -1,7 +1,7 @@
 "use client";
 // Flexible payments on the plan page (owner, 1 Nov 2026): (1) payment links Shubhora / the franchise made for this account, payable here;
 // (2) "Pay a different amount" — an advance or a booking of the person's own choosing, kept on the account; (3) the advance balance,
-// and Standard taken from it when it is enough. Nothing here needs anyone at Shubhora to do anything.
+// and Growth Plan taken from it when it is enough. Nothing here needs anyone at Shubhora to do anything.
 import { useCallback, useEffect, useState } from "react";
 import { IndianRupee, LoaderCircle, Wallet, Check } from "lucide-react";
 import { api } from "@/lib/poster-client";
@@ -67,12 +67,12 @@ export function FlexPayments({ onChanged }: { onChanged?: () => void }) {
             <div className="mt-3 flex flex-wrap gap-2">
               {[1, 3, 6, 12].filter((m) => m <= months).map((m) => (
                 <button key={m} type="button" disabled={!!busy} onClick={() => payFromBalance(m)} className="inline-flex items-center gap-1.5 rounded-xl grad-brand px-3.5 py-2 text-sm font-semibold text-white disabled:opacity-60">
-                  {busy === "use" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} {T(`Standard ${m} month${m === 1 ? "" : "s"} · ${rupeesOf(d.standardPaise * m)}`, `Standard ${m} महीने · ${rupeesOf(d.standardPaise * m)}`)}
+                  {busy === "use" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} {T(`Growth Plan ${m} month${m === 1 ? "" : "s"} · ${rupeesOf(d.standardPaise * m)}`, `Growth Plan ${m} महीने · ${rupeesOf(d.standardPaise * m)}`)}
                 </button>
               ))}
             </div>
           ) : d.balance > 0 ? (
-            <p className="mt-2 text-xs text-muted">{T(`Add ${rupeesOf(d.standardPaise - d.balance)} more and one month of Standard can be taken from the balance.`, `${rupeesOf(d.standardPaise - d.balance)} और जोड़ें, तो balance से Standard का एक महीना ले सकते हैं।`)}</p>
+            <p className="mt-2 text-xs text-muted">{T(`Add ${rupeesOf(d.standardPaise - d.balance)} more and one month of the Growth Plan can be taken from the balance.`, `${rupeesOf(d.standardPaise - d.balance)} और जोड़ें, तो balance से Growth Plan का एक महीना ले सकते हैं।`)}</p>
           ) : null}
           {d.lines.length > 0 && (
             <ul className="mt-3 divide-y divide-border text-xs">

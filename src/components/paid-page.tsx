@@ -6,19 +6,13 @@
 import Link from "next/link";
 import { Lock, Sparkles, Check, ArrowLeft } from "lucide-react";
 import { useFeature, FEATURE_LABEL, type Feature } from "@/lib/plan";
-import { planPrice } from "@/lib/billing";
+import { GROWTH_ITEMS, planPrice } from "@/lib/billing";
 
 export function PaidPage({ feature, children }: { feature: Feature; children: React.ReactNode }) {
   const { allowed, loading } = useFeature(feature);
   if (loading || allowed) return <>{children}</>;
 
-  const perks = [
-    "Standard website (up to 5 pages) with a sub-domain address",
-    "Daily poster on Facebook, Instagram and WhatsApp Status",
-    "Meta Ads, AI Ad Studio and Reel Maker",
-    "WhatsApp AI assistant that answers customers and filters leads",
-    "Google reviews and Google Business posts",
-  ];
+  const perks = GROWTH_ITEMS;
 
   return (
     <div className="max-w-lg mx-auto py-8">
@@ -27,10 +21,10 @@ export function PaidPage({ feature, children }: { feature: Feature; children: Re
           <Lock className="h-6 w-6" />
         </span>
         <h1 className="mt-5 text-xl font-semibold tracking-tight">
-          {FEATURE_LABEL[feature]} — included in Standard
+          {FEATURE_LABEL[feature]} — included in the Growth Plan
         </h1>
         <p className="mt-2 text-sm text-muted">
-          This feature is part of the Standard plan.
+          This feature is part of the Growth Plan.
         </p>
 
         <ul className="mt-6 space-y-2.5 text-left">

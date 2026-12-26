@@ -7,7 +7,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, LoaderCircle, Sparkles } from "lucide-react";
-import { SAAS_PLANS, PREMIUM, PREMIUM_FIRST_PAISE, rupees, type SaasTier } from "@/lib/billing";
+import { SAAS_PLANS, rupees, type SaasTier } from "@/lib/billing";
 import { BRAND } from "@/lib/site-brand";
 import { payPrefill } from "@/lib/pay-prefill";
 
@@ -23,13 +23,13 @@ const post = (url: string, body: unknown) => fetch(url, { method: "POST", header
 export type PaidInfo = { paymentId: string; label: string; amount: number; at: string };
 /** onAlready: the server says this account already has a running (or still pending) plan — the caller decides what to show, and the
  *  button does not claim "You are on …" by itself. */
-export function SubscribeButton({ tier, className, children, onDone, onPaid, onAlready, premium }: { tier: SaasTier; className?: string; children: React.ReactNode; onDone?: () => void; onPaid?: (p: PaidInfo) => void; onAlready?: () => void; premium?: boolean }) {
+export function SubscribeButton({ tier, className, children, onDone, onPaid, onAlready }: { tier: SaasTier; className?: string; children: React.ReactNode; onDone?: () => void; onPaid?: (p: PaidInfo) => void; onAlready?: () => void }) {
   const [state, setState] = useState<"idle" | "busy" | "done" | "error">("idle");
   const [msg, setMsg] = useState("");
   const router = useRouter();
   const plan = SAAS_PLANS[tier];
   const autopay = tier === "growth";
-  const label = premium ? PREMIUM.label : plan.label;
+  const label = plan.label;
 
   const finished = (text: string) => {
     setState("done"); setMsg(text);
@@ -39,11 +39,9 @@ export function SubscribeButton({ tier, className, children, onDone, onPaid, onA
   async function start() {
     setState("busy"); setMsg("");
     try {
-      const o = autopay ? await post("/api/billing/autopay", premium ? { premium: true } : {}) : await post("/api/billing/order", { plan: `saas:${tier}` });
-      if (o.error === "sign in required") { router.push(`/signup?plan=${premium ? "premium" : "standard"}`); return; }
+      const o = autopay ? await post("/api/billing/autopay", {}) : await post("/api/billing/order", { plan: `saas:${tier}` });
+      if (o.error === "sign in required") { router.push("/signup?plan=standard"); return; }
       if (o.error) throw new Error(o.error);
-      // Already on Standard (a running mandate) and asking for Premium: the Rs 3,000 difference is paid on the Premium website page, not by a second mandate.
-      if (o.already && premium) { router.push("/poster/site/advanced"); return; }
       if (o.already && onAlready) { setState("idle"); onAlready(); return; }
       if (o.already) { finished(`You are on ${plan.label}.`); return; }
       if (o.demo) { setState("error"); setMsg("Payment is not switched on yet."); return; }
@@ -51,12 +49,12 @@ export function SubscribeButton({ tier, className, children, onDone, onPaid, onA
       new window.Razorpay({
         prefill: payPrefill(), key: o.keyId, name: BRAND, theme: { color: "#0e9e90" },
         ...(autopay
-          ? { subscription_id: o.subscriptionId, description: premium ? `${label} — ${rupees(PREMIUM_FIRST_PAISE)} first month, then ${rupees(plan.amount)} / month` : `${plan.label} — ${rupees(plan.amount)} / month` }
+          ? { subscription_id: o.subscriptionId, description: `${plan.label} — ${rupees(plan.amount)} / month` }
           : { amount: o.amount, currency: "INR", order_id: o.orderId, description: `${plan.label} plan — 1 month` }),
         handler: async (resp: any) => {
           const v = await post(autopay ? "/api/billing/autopay/verify" : "/api/billing/verify", resp);
           if (v.ok) {
-            onPaid?.({ paymentId: String(resp?.razorpay_payment_id ?? ""), label, amount: premium ? PREMIUM_FIRST_PAISE : plan.amount, at: new Date().toISOString() });
+            onPaid?.({ paymentId: String(resp?.razorpay_payment_id ?? ""), label, amount: plan.amount, at: new Date().toISOString() });
             finished(`You are on ${label}.`);
           }
           else { setState("error"); setMsg("We could not confirm your payment. If money was taken from your account, please tell support and share the payment id."); }

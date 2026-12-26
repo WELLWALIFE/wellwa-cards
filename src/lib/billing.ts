@@ -14,19 +14,21 @@ export const SAAS_PLANS: Record<SaasTier, { base: number; amount: number; credit
   // Starter (owner's call, 8 Oct 2026): the AI salesman and everything that turns a website into sales — no posters,
   // social posting, AI pictures or own domain (those are Growth). One-time monthly payment, no mandate.
   starter: { base: 84661, amount: 99900, credits: 0, label: "Starter", tagline: "An AI salesman on your website and WhatsApp" },   // ₹999 incl. GST
-  growth: { base: 254153, amount: 299900, credits: 10, label: "Standard", tagline: "Standard website (up to 5 pages), social posting and WhatsApp AI" },   // ₹2,999 incl. GST (owner, 22 Sep 2026)
+  growth: { base: 254153, amount: 299900, credits: 10, label: "Growth Plan", tagline: "Daily posters, WhatsApp AI and CRM, by the month" },   // ₹2,999 incl. GST (owner, 22 Sep 2026)
   pro: { base: 423644, amount: 499900, credits: 500, label: "Pro", tagline: "For teams, more brands and more AI video" },          // ₹4,999 incl. GST (owner, 22 Sep 2026)
 };
+/** What the Growth Plan gives, as on the Pricing page. The website is a plan of its own, by the year (lib/site-order.ts). */
+export const GROWTH_ITEMS = ["Daily posters", "Facebook & Instagram auto-post", "WhatsApp AI chatbot 24×7", "CRM & lead follow-ups", "Google posts & review replies", "WhatsApp broadcasts", "Monthly report", "Ads & reels on credits (1 = ₹10)"];
+export const GROWTH_ITEMS_HI = ["रोज़ का poster", "Facebook और Instagram पर अपने-आप post", "WhatsApp AI chatbot, दिन-रात", "CRM और lead के follow-up", "Google post और review के जवाब", "WhatsApp broadcast", "हर महीने report", "Ads और reels credits पर (1 = ₹10)"];
 /** What each plan adds on top of the shared feature list (shown on Pricing and in Settings). */
-/** Premium (owner, 16 Oct 2026): the Standard plan (Rs 2,999 a month) plus the Premium website and Google SEO. First month Rs 5,999, then Rs 2,999 a month:
+/** NO LONGER SOLD (owner, 26 Dec 2026: My plan sells the same three plans as the Pricing page). Kept for the accounts and open payment links that have it.
+ *  Premium (owner, 16 Oct 2026): the Standard plan (Rs 2,999 a month) plus the Premium website and Google SEO. First month Rs 5,999, then Rs 2,999 a month:
  *  one autopay mandate on the Standard plan, with the Rs 3,000 difference added to the first debit. A running Standard customer pays only that difference. */
 export const PREMIUM_EXTRA_PAISE = 300000;
 export const PREMIUM_FIRST_PAISE = SAAS_PLANS.growth.amount + PREMIUM_EXTRA_PAISE;   // 5,999
-export const PREMIUM = { label: "Premium", tagline: "Premium multi-page website and Google SEO, on top of everything in Standard" };
-export const PREMIUM_ITEMS = ["Everything in Standard", "Premium website: a page for every product and service, About, Gallery, Contact, a layout made for your business", "Google SEO: every page and product on Google with schema and a sitemap", "Try up to 3 layouts and keep the one you like", "Advanced features for your trade (Orders · Silai for tailors and boutiques first): customised for you, charged separately"];
 export const SAAS_EXTRA: Record<SaasTier, string[]> = {
   starter: ["AI salesman on your website: it answers questions, suggests items, and takes orders and bookings", "WhatsApp order and UPI pay buttons for customers", "Bookings calendar with reminders for customers and for you", "Follow-up messages go out by themselves for every enquiry", "Festival wishes and offers to all your customers from your WhatsApp", "A message asking for a Google review after every sale", "A report every Monday of views, enquiries and orders", "Change your website just by saying what you want; no Shubhora tag"],
-  growth: ["Standard website (up to 5 pages), with a sub-domain address", "Daily poster on Facebook, Instagram and WhatsApp Status", "Meta Ads (Facebook and Instagram)", "WhatsApp AI assistant that answers customers and filters leads", "AI Ad Studio and Reel Maker", "Google reviews and Google Business posts", "Works in 12 Indian languages", "WhatsApp AI replies, up to 1,000 a month (fair use)"],
+  growth: GROWTH_ITEMS,
   pro: ["A manager from Shubhora just for you", "More business profiles or brands", "10,000+ AI replies a month", "Your team members can use your customer list", "Your videos and pictures are made first, and you get help first", "A monthly report on how you show on Google and how your business is doing"],
 };
 
@@ -37,7 +39,7 @@ export const SAAS_EXTRA: Record<SaasTier, string[]> = {
  *  wherever the free plan is priced (pricing, refund and plan pages). The AI salesman mentions the renewal only when asked. */
 export const FREE_PLAN_WORTH = 149900;
 export const FREE_PLAN_TRUST = "No card details needed · No hidden charge";
-export const FREE_PLAN_TERM = "Free for 1 year, then ₹1,499 a year · Standard includes it";
+export const FREE_PLAN_TERM = "Free for 1 year, then ₹1,499 a year · every website plan includes it";
 /** The V-Card after its free year (owner's call, 27 Sep 2026): ₹1,499 incl. GST for one more year. When the year ends the
  *  card keeps working `graceDays` more days, then its link shows "Card renew karein" until it is renewed (nothing is
  *  deleted). Not partner business: no BV — /api/billing/verify never reports it to the partner panel. */
@@ -56,7 +58,7 @@ export const CARD_RENEWAL = { amount: 149900, label: "V-Card renewal", years: 1,
 export const PRO_CUSTOM = {
   label: "Custom Solutions",
   price: "On request",
-  tagline: "Need more than Standard or Premium? We build the software you need, set Shubhora up your way, and make daily work run by itself.",
+  tagline: "Need more than these plans? We build the software you need, set Shubhora up your way, and make daily work run by itself.",
   cta: "Contact us",
   waText: "Hi Shubhora, I need custom software / customization / automation for my business. Please call me.",
   items: [

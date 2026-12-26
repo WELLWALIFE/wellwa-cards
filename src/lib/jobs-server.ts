@@ -160,7 +160,7 @@ export async function notifyReady(scope: Scope, job: JobRow, byName: string): Pr
   const text = readyMessage(job, shop);
   const link = job.customer_phone ? `https://wa.me/${job.customer_phone.replace(/\D/g, "")}?text=${encodeURIComponent(text)}` : "";
   if (!job.customer_phone) return { sent: false, link, error: "No customer number on this job." };
-  if (!(await shopSend(scope, job.customer_phone, text))) return { sent: false, link, error: "The shop's WhatsApp is not linked (or needs the Standard plan) — send it yourself with the button." };
+  if (!(await shopSend(scope, job.customer_phone, text))) return { sent: false, link, error: "The shop's WhatsApp is not linked (or needs the Growth Plan) — send it yourself with the button." };
   await restAsService(`job_orders?id=eq.${job.id}&owner_id=eq.${scope.ownerId}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ notified_at: new Date().toISOString() }) });
   await logEvent(scope, job.id, { kind: "notify", note: text }, byName);
   return { sent: true, link };

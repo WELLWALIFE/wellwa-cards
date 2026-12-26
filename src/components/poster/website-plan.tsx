@@ -15,7 +15,7 @@ type Pick = "standard" | "premium";
 
 /** What each website plan gives — the full list, said plainly (owner, 2 Nov 2026: "dono me kya kya hai wo batao, fir select kare to
  *  payment"). Source of truth for the words: the pricing page (src/app/(marketing)/pricing) and lib/billing. */
-function planList(hi: boolean) {
+export function planList(hi: boolean) {
   const T = (en: string, h: string) => (hi ? h : en);
   const year = T("for 1 year · GST included · one payment", "1 साल के लिए · GST शामिल · एक बार payment");
   return [

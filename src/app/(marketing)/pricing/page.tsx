@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Check } from "lucide-react";
-import { GST_PCT, rupees, PRO_CUSTOM, NO_LOCK_IN } from "@/lib/billing";
+import { GROWTH_ITEMS, GST_PCT, rupees, PRO_CUSTOM, NO_LOCK_IN } from "@/lib/billing";
 import { TalkToUs } from "@/components/talk-to-us";
 import { CREDIT_PACKS, PAYG_PACKS } from "@/lib/media/ad-pricing";
 import { WELCOME_CREDITS } from "@/lib/site-pricing";
@@ -23,16 +23,6 @@ const STANDARD_ITEMS = [
   "Basic SEO: home & main pages",
   "Google Profile: posts & review replies",
   "AI Ad Maker & Video Maker (credits)",
-];
-const GROWTH_ITEMS = [
-  "Daily posters",
-  "Facebook & Instagram auto-post",
-  "WhatsApp AI chatbot 24×7",
-  "CRM & lead follow-ups",
-  "Google posts & review replies",
-  "WhatsApp broadcasts",
-  "Monthly report",
-  "Ads & reels on credits (1 = ₹10)",
 ];
 const CUSTOM_ITEMS = [
   "Custom software, apps and websites built for your business",

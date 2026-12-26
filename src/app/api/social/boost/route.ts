@@ -20,7 +20,7 @@ export async function POST(request: Request) {
   // A boost is an ad: the same rule as /api/ads/create (ads come with the Standard plan; the first ad is free to try). This route had none.
   if (!(await standardRunning(me.id)) && !(await ownerPlanExpiry(me.id))) {
     const made = await myCampaigns(me.id);
-    if (made.length >= 1) return NextResponse.json({ error: "Your first ad was free. To make more, take the Standard plan (My plan) — the ad money itself always goes to Facebook from your own ad account.", code: "plan" }, { status: 402 });
+    if (made.length >= 1) return NextResponse.json({ error: "Your first ad was free. To make more, take the Growth Plan (My plan) — the ad money itself always goes to Facebook from your own ad account.", code: "plan" }, { status: 402 });
   }
   const p = (await restAsService<{ url: string; title: string; poster_profiles: { user_id: string; phone: string | null; name: string } }[]>(`posters?id=eq.${posterId}&select=url,title,poster_profiles!inner(user_id,phone,name)`)).data?.[0];
   if (!p || p.poster_profiles.user_id !== me.id) return NextResponse.json({ error: "poster not found" }, { status: 404 });

@@ -76,7 +76,7 @@ test("a line the plan does not have is not a wall: it says which plan, opens the
   const v = S.setupView({ ...NEW, aiPlan: false, postsPlan: false, billsOpen: false });
   for (const k of ["who", "training", "posts", "bills"]) {
     const l = line(v, k);
-    assert.equal(l.state, "plan", k); assert.equal(l.href, "/poster/plan", k); assert.equal(l.pill.en, "In the Standard plan"); assert.equal(l.button.en, "See plans");
+    assert.equal(l.state, "plan", k); assert.equal(l.href, "/poster/plan", k); assert.equal(l.pill.en, "In the Growth Plan"); assert.equal(l.button.en, "See plans");
     assert.equal(l.counted, false); assert.equal(l.note, null);
   }
   assert.equal(v.total, 6);

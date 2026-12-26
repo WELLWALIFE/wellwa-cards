@@ -8,7 +8,8 @@ import { useRouter } from "next/navigation";
 import { Bell, Check, LogOut, KeyRound, User, CreditCard, TriangleAlert, LoaderCircle } from "lucide-react";
 import { PushSetting } from "@/components/push-toggle";
 import { SubscribeButton } from "@/components/subscribe-button";
-import { GST_PCT, PREMIUM, PREMIUM_FIRST_PAISE, PREMIUM_ITEMS, SAAS_EXTRA, SAAS_PLANS, rupees, type SaasTier } from "@/lib/billing";
+import { GST_PCT, SAAS_EXTRA, SAAS_PLANS, rupees, type SaasTier } from "@/lib/billing";
+import { SITE_PKG } from "@/lib/site-order";
 import { useAssociate } from "@/lib/associate";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { getSessionUser, signOut, fetchMyCards } from "@/lib/cloud";
@@ -17,10 +18,10 @@ import { displayLogin } from "@/lib/phone";
 
 // No Free entry to pick: every account is on the free plan until it subscribes.
 // Same plans and prices as the public Pricing page (lib/billing.ts is the single source).
-// Sold here: Standard and Premium (owner, 16 Oct 2026). Starter and Pro are no longer offered; people already on them keep working.
-const plans: { tier: SaasTier; name: string; price: string; note: string; features: string[]; premium?: boolean }[] = [
+// Sold here: the Growth Plan by the month and the website plans by the year (owner, 26 Dec 2026). Starter and Pro are no longer offered; people already on them keep working.
+const plans: { tier: SaasTier; name: string; price: string; note: string; features: string[]; site?: boolean }[] = [
   { tier: "growth", name: SAAS_PLANS.growth.label, price: `${rupees(SAAS_PLANS.growth.amount)} / month`, note: `Includes ${GST_PCT}% GST`, features: [SAAS_PLANS.growth.tagline, ...SAAS_EXTRA.growth] },
-  { tier: "growth", name: PREMIUM.label, price: `${rupees(PREMIUM_FIRST_PAISE)} first month only`, note: `Then ${rupees(SAAS_PLANS.growth.amount)} a month. Includes ${GST_PCT}% GST`, features: [PREMIUM.tagline, ...PREMIUM_ITEMS], premium: true },
+  { tier: "growth", name: "Website plans", price: `${rupees(SITE_PKG.site_standard.amount)} / year`, note: `Website Premium ${rupees(SITE_PKG.site_premium.amount)} a year. Includes ${GST_PCT}% GST`, features: ["Website and digital card on one link", "All 12 designs, ready in 24 to 48 hours", "Premium adds complete SEO, AI chat on the website and the first month of the Growth Plan"], site: true },
 ];
 // What a customer sees for the plan they are on (the stored tier key is internal).
 const TIER_NAME: Record<string, string> = { starter: SAAS_PLANS.starter.label, growth: SAAS_PLANS.growth.label, pro: SAAS_PLANS.pro.label };
@@ -139,7 +140,7 @@ export default function SettingsPage() {
         </p>
         <div className="grid sm:grid-cols-2 gap-4 max-w-3xl">
           {plans.map((p) => {
-            const isCurrent = !!tier?.active && tier.tier === p.tier && !p.premium;
+            const isCurrent = !!tier?.active && tier.tier === p.tier && !p.site;
             return (
               <div key={p.name}
                 className={`rounded-xl border p-5 bg-surface flex flex-col ${isCurrent ? "border-brand ring-1 ring-brand" : "border-border"}`}>
@@ -158,9 +159,7 @@ export default function SettingsPage() {
                 </ul>
                 {!isCurrent && (
                   <div className="mt-4">
-                    <SubscribeButton tier={p.tier} premium={p.premium} className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg grad-brand px-4 py-2.5 text-sm font-semibold text-white">
-                      Choose {p.name}
-                    </SubscribeButton>
+                    {p.site ? <a href="/poster/site/plans" className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg grad-brand px-4 py-2.5 text-sm font-semibold text-white">See website plans</a> : <SubscribeButton tier={p.tier} className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg grad-brand px-4 py-2.5 text-sm font-semibold text-white">Choose {p.name}</SubscribeButton>}
                   </div>
                 )}
               </div>

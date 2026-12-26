@@ -16,8 +16,8 @@ export function PremiumUpgrade() {
   if (!r || r.premium || r.tier !== "growth" || (r.state !== "active" && r.state !== "grace")) return null;
   return (
     <Link href="/poster/site/advanced" className="block rounded-2xl border-2 border-brand bg-brand-soft/40 p-4">
-      <p className="flex items-center gap-2 text-base font-bold"><Sparkles className="h-4 w-4 text-brand" /> {en ? "Upgrade to Premium" : "Premium में upgrade करें"}</p>
-      <p className="mt-1 text-sm text-muted">{en ? "A bigger multi-page website and Google SEO, so customers find you. You pay only ₹3,000 more, one time. Your plan stays ₹2,999 a month." : "बड़ी multi-page website और Google SEO, ताकि ग्राहक आपको ढूँढ लें। सिर्फ़ ₹3,000 और, एक बार। आपका plan ₹2,999 / महीना ही रहेगा।"}</p>
+      <p className="flex items-center gap-2 text-base font-bold"><Sparkles className="h-4 w-4 text-brand" /> {en ? "Upgrade to Website Premium" : "Premium में upgrade करें"}</p>
+      <p className="mt-1 text-sm text-muted">{en ? "A bigger multi-page website and Google SEO, so customers find you. You pay only ₹3,000 more, one time. Your Growth Plan stays ₹2,999 a month." : "बड़ी multi-page website और Google SEO, ताकि ग्राहक आपको ढूँढ लें। सिर्फ़ ₹3,000 और, एक बार। आपका Growth Plan ₹2,999 / महीना ही रहेगा।"}</p>
       <span className="mt-2 inline-block rounded-full bg-brand px-3 py-1.5 text-sm font-semibold text-white">{en ? "Upgrade for ₹3,000" : "₹3,000 में upgrade करें"}</span>
     </Link>
   );

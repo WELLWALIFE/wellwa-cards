@@ -58,7 +58,7 @@ export async function POST(request: Request) {
   if (typeof b.claim === "string") return NextResponse.json({ ok: await claim(key, b.claim) });
 
   const paid = (await posterQuota(me.token, me.id).catch(() => ({ plan: "free" as const }))).plan !== "free";
-  if (!paid) return NextResponse.json({ error: "The AI banner comes with the Standard plan.", plan: true }, { status: 402 });
+  if (!paid) return NextResponse.json({ error: "The AI banner comes with the Growth Plan.", plan: true }, { status: 402 });
   const row = await myCard(me.id, typeof b.cardId === "string" ? b.cardId : undefined);
   if (!row) return NextResponse.json({ error: "Create your website first." }, { status: 400 });
   const running = await currentJob(key);

@@ -360,23 +360,8 @@ export default function AdvancedSitePage() {
     setPayBusy(true); setPayErr("");
     const fail = (m: string) => { setPayErr(m); setPayBusy(false); };
     try {
-      if (!growth) {
-        // Premium is a subscription (first month 5,999, then 2,999 a month): the mandate is opened here and the first debit opens the advanced website.
-        const sub = await api<{ subscriptionId?: string; keyId?: string; already?: boolean; error?: string }>("/api/billing/autopay", { method: "POST", json: { premium: true } });
-        if (sub.data.already) { fail(T("You already have a running plan. Refreshing…", "आपका plan पहले से चल रहा है। Refresh हो रहा है…")); await refreshAccess(); setPayBusy(false); return; }
-        if (!sub.ok || !sub.data.subscriptionId) { fail(srv(sub.data.error, T("Payment is not working right now. Please try again.", "अभी payment नहीं हो पा रहा। फिर से कोशिश करें।"))); return; }
-        if (!(await loadRazorpay())) { fail(T("Could not open the payment page. Check the internet and try again.", "Payment page नहीं खुला। Internet देखकर दोबारा try करें।")); return; }
-        const RZs = (window as unknown as { Razorpay: new (o: Record<string, unknown>) => { open: () => void } }).Razorpay;
-        new RZs({
-          key: sub.data.keyId, subscription_id: sub.data.subscriptionId, prefill: payPrefill(), name: "Shubhora", description: "Premium — ₹5,999 first month, then ₹2,999 a month", theme: { color: "#0e9e90" },
-          handler: async (r: Record<string, string>) => {
-            const v = await api<{ ok?: boolean }>("/api/billing/autopay/verify", { method: "POST", json: r }).catch(() => null);
-            if (v?.ok && v.data.ok) { await refreshAccess(); setPayBusy(false); } else fail(T("We could not confirm your payment. If money was taken, please tell support.", "Payment confirm नहीं हो पाया। पैसे कटे हों तो support को बताएँ।"));
-          },
-          modal: { ondismiss: () => setPayBusy(false) },
-        }).open();
-        return;
-      }
+      // Not on the Growth Plan: Website Premium is bought by the year, on the website plans screen (owner, 26 Dec 2026).
+      if (!growth) { setPayBusy(false); router.push("/poster/site/plans"); return; }
       const o = await api<{ orderId?: string; amount?: number; currency?: string; keyId?: string; message?: string; error?: string }>("/api/poster/pay/advanced", { method: "POST", json: card ? { cardId: card.id } : {} });
       if (o.status === 503 && o.data.error === "advanced_closed") { setSelling(false); fail(T("The Premium website is not open for payment yet. Nothing was charged.", "Premium website के लिए payment अभी खुला नहीं है। कुछ नहीं कटा।")); return; }
       if (o.status === 409) { fail(T("This account has already paid. Refreshing…", "इस account का payment हो चुका है। Refresh हो रहा है…")); await refreshAccess(); setPayBusy(false); return; }
@@ -838,7 +823,7 @@ export default function AdvancedSitePage() {
               <p className="text-sm font-bold">{growth ? T("Upgrade to Premium", "Premium में upgrade करें") : T("Get Premium", "Premium लें")}</p>
               <p className="text-2xl font-extrabold">{priceText}</p>
             </div>
-            <p className="text-xs text-muted">{growth ? T("You pay only the difference from Standard.", "Standard से सिर्फ़ फ़र्क़ देना है।") : T("₹5,999 first month, then ₹2,999 a month.", "पहला महीना ₹5,999, फिर ₹2,999 महीना।")}</p>
+            <p className="text-xs text-muted">{growth ? T("You pay only the difference, one time.", "सिर्फ़ फ़र्क़ देना है, एक बार।") : T("₹5,999 a year, GST included. Already on Website Standard? You pay only ₹3,000: message us.", "₹5,999 / साल, GST शामिल। Website Standard पहले से है? सिर्फ़ ₹3,000 देने हैं: हमें message करें।")}</p>
             {pending ? (
               <>
                 <p className="rounded-xl border border-amber/40 bg-amber/10 px-3 py-2 text-xs">{T("Payment done but not confirmed yet. Do not pay again.", "Payment हो गया, confirm बाकी है। दोबारा payment न करें।")}</p>
@@ -848,7 +833,7 @@ export default function AdvancedSitePage() {
               </>
             ) : (
               <button type="button" onClick={pay} disabled={payBusy} className="inline-flex w-full items-center justify-center gap-2 rounded-xl grad-brand py-3.5 text-base font-semibold text-white disabled:opacity-60">
-                {payBusy && <LoaderCircle className="h-5 w-5 animate-spin" />} {growth ? T(`Upgrade — ${priceText}`, `Upgrade करें — ${priceText}`) : T("Get Premium — ₹5,999", "Premium लें — ₹5,999")}
+                {payBusy && <LoaderCircle className="h-5 w-5 animate-spin" />} {growth ? T(`Upgrade — ${priceText}`, `Upgrade करें — ${priceText}`) : T("See website plans", "Website के plan देखें")}
               </button>
             )}
             {payErr && <p className={errBox}>{payErr}</p>}

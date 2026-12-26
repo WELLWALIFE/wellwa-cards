@@ -7,7 +7,7 @@ import { LoaderCircle, Check, ChevronLeft, Sparkles, AlertTriangle } from "lucid
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { goBack } from "@/lib/nav-back";
-import { NO_LOCK_IN, SAAS_PLANS, PREMIUM, PREMIUM_ITEMS, PREMIUM_FIRST_PAISE, PREMIUM_EXTRA_PAISE, GST_PCT, rupees, CARD_RENEWAL, PRO_CUSTOM, type SaasTier } from "@/lib/billing";
+import { GROWTH_ITEMS, GROWTH_ITEMS_HI, NO_LOCK_IN, SAAS_PLANS, PREMIUM_EXTRA_PAISE, GST_PCT, rupees, CARD_RENEWAL, PRO_CUSTOM, type SaasTier } from "@/lib/billing";
 import { TalkToUs } from "@/components/talk-to-us";
 import { waLink } from "@/lib/site-brand";
 import { packsFor } from "@/lib/media/ad-pricing";
@@ -15,6 +15,7 @@ import { SubscribeButton } from "@/components/subscribe-button";
 import { CardRenewButton } from "@/components/card-renew-button";
 import { FlexPayments } from "@/components/poster/flex-payments";
 import { SingleServicesBox } from "@/components/poster/single-services-box";
+import { planList } from "@/components/poster/website-plan";
 import { PlanParts } from "@/components/poster/plan-parts";
 import { planChanged, usePlanStatus } from "@/lib/plan-status-client";
 
@@ -38,18 +39,8 @@ const INCLUDED: Record<SaasTier, string[]> = {
   growth: [],
   pro: ["3 business profiles or brands", "10,000 AI replies a month", "5 team members who can use your customer list", "Your videos and pictures are made first, and you get help first"],
 };
-// The Standard plan in the owner's own words (16 Oct 2026); Pro (a running subscriber only) adds its own lines on top.
-const COMMON = [
-  "Digital business card on one link",
-  "Standard website (up to 5 pages), with a sub-domain address",
-  "Daily poster on Facebook, Instagram and WhatsApp Status",
-  "Meta Ads (Facebook and Instagram)",
-  "WhatsApp AI assistant that answers customers and filters leads",
-  "AI Ad Studio and Reel Maker",
-  "Google reviews and Google Business posts",
-  "Works in 12 Indian languages",
-  "WhatsApp AI replies, up to 1,000 a month (fair use)",
-];
+// The Growth Plan's list, one source with the Pricing page; Pro (a running subscriber only) adds its own lines on top.
+const COMMON = GROWTH_ITEMS;
 const HI: Record<string, string> = {
   "AI salesman on your website: it answers questions, suggests items, and takes orders and bookings": "आपकी website पर AI salesman: सवालों के जवाब देता है, सामान सुझाता है, order और booking लेता है",
   "WhatsApp order and UPI pay buttons for customers": "ग्राहकों के लिए WhatsApp order और UPI pay के button",
@@ -63,26 +54,13 @@ const HI: Record<string, string> = {
   "10,000 AI replies a month": "महीने में 10,000 AI जवाब",
   "5 team members who can use your customer list": "5 team के लोग, जो आपकी ग्राहक list इस्तेमाल कर सकते हैं",
   "Your videos and pictures are made first, and you get help first": "आपके video और photo सबसे पहले बनते हैं, और मदद भी पहले मिलती है",
-  "Digital business card on one link": "एक link पर digital business card",
-  "Standard website (up to 5 pages), with a sub-domain address": "Standard website (5 page तक), sub-domain address के साथ",
-  "Daily poster on Facebook, Instagram and WhatsApp Status": "Facebook, Instagram और WhatsApp Status पर रोज़ का poster",
-  "Meta Ads (Facebook and Instagram)": "Meta Ads (Facebook और Instagram)",
-  "WhatsApp AI assistant that answers customers and filters leads": "WhatsApp AI assistant, जो ग्राहकों को जवाब देता है और सही lead छाँटता है",
-  "AI Ad Studio and Reel Maker": "AI Ad Studio और Reel Maker",
-  "Google reviews and Google Business posts": "Google review और Google Business post",
-  "Works in 12 Indian languages": "12 भारतीय भाषाओं में चलता है",
-  "WhatsApp AI replies, up to 1,000 a month (fair use)": "WhatsApp AI जवाब, महीने में 1,000 तक (fair use)",
+  ...Object.fromEntries(GROWTH_ITEMS.map((x, i) => [x, GROWTH_ITEMS_HI[i]])),
   // lib/billing.ts: taglines, Premium and Custom Solutions
   "An AI salesman on your website and WhatsApp": "आपकी website और WhatsApp पर AI salesman",
-  "Standard website (up to 5 pages), social posting and WhatsApp AI": "Standard website (5 page तक), social posting और WhatsApp AI",
+  "Daily posters, WhatsApp AI and CRM, by the month": "रोज़ के poster, WhatsApp AI और CRM, महीने के हिसाब से",
   "For teams, more brands and more AI video": "Team, ज़्यादा brand और ज़्यादा AI video के लिए",
-  "Everything in Standard": "Standard का सब कुछ",
-  "Premium website: a page for every product and service, About, Gallery, Contact, a layout made for your business": "Premium website: हर product और service का अपना page, About, Gallery, Contact, और आपके business के लिए बना layout",
-  "Google SEO: every page and product on Google with schema and a sitemap": "Google SEO: हर page और product Google पर, schema और sitemap के साथ",
-  "Try up to 3 layouts and keep the one you like": "3 layout तक आज़माएँ और जो पसंद आए वह रखें",
-  "Advanced features for your trade (Orders · Silai for tailors and boutiques first): customised for you, charged separately": "आपके काम के लिए advanced features (सबसे पहले दर्ज़ी और boutique के लिए Orders · Silai): आपके हिसाब से बनाए जाते हैं, इनका पैसा अलग लगता है",
   "On request": "पूछने पर",
-  "Need more than Standard or Premium? We build the software you need, set Shubhora up your way, and make daily work run by itself.": "Standard या Premium से ज़्यादा चाहिए? हम आपकी ज़रूरत का software बनाते हैं, Shubhora को आपके तरीके से set करते हैं, और रोज़ का काम अपने-आप चलने लगता है।",
+  "Need more than these plans? We build the software you need, set Shubhora up your way, and make daily work run by itself.": "इन plans से ज़्यादा चाहिए? हम आपकी ज़रूरत का software बनाते हैं, Shubhora को आपके तरीके से set करते हैं, और रोज़ का काम अपने-आप चलने लगता है।",
   "A manager from Shubhora just for you": "Shubhora का एक manager, सिर्फ़ आपके लिए",
   "Software, apps and websites built for you": "आपके लिए बने software, app और website",
   "Shubhora set up the way your business works": "Shubhora वैसे set, जैसे आपका business चलता है",
@@ -117,7 +95,7 @@ function CardYearBox({ card, planLabel, highlight, onRenewed, hi }: { card: NonN
         <p className="text-xs font-semibold uppercase tracking-wide text-danger">Digital V-Card · {T("paused", "रुका हुआ")}</p>
         <p className="mt-1 text-sm text-ink">{hi ? `आपके V-Card का साल ${d(card.until)} को पूरा हो गया। अब आपका link खोलने वालों को “Card renew karein” दिखता है। Renew करते ही card तुरंत वापस आ जाएगा। आपकी जानकारी, photo और ग्राहक सुरक्षित हैं।` : `Your V-Card year ended on ${d(card.until)}. People who open your link now see “Card renew karein”. Renew and it comes back right away. Your details, photos and customers are safe.`}</p>
         {renewBtn}
-        <p className="mt-1.5 text-[11px] text-faint">{price}, {T("GST included · or choose Standard below, which includes the V-Card.", "GST शामिल · या नीचे Standard चुनें, उसमें V-Card शामिल है।")}</p>
+        <p className="mt-1.5 text-[11px] text-faint">{price}, {T("GST included · or take a website plan below, which includes the V-Card.", "GST शामिल · या नीचे website plan लें, उसमें V-Card शामिल है।")}</p>
       </div>
     );
   }
@@ -127,7 +105,7 @@ function CardYearBox({ card, planLabel, highlight, onRenewed, hi }: { card: NonN
         <p className="text-xs font-semibold uppercase tracking-wide text-amber">Digital V-Card · {T("renew now", "अभी renew करें")}</p>
         <p className="mt-1 text-sm text-ink">{hi ? `आपके V-Card का साल ${d(card.until)} को पूरा हो गया। यह ${d(card.pause_on)} तक चलता रहेगा। उसके बाद renew करने तक आपके link पर “Card renew karein” दिखेगा।` : `Your V-Card year ended on ${d(card.until)}. It keeps working till ${d(card.pause_on)}. After that your link shows “Card renew karein” until you renew.`}</p>
         {renewBtn}
-        <p className="mt-1.5 text-[11px] text-faint">{price}, {T("GST included · or choose Standard below, which includes the V-Card.", "GST शामिल · या नीचे Standard चुनें, उसमें V-Card शामिल है।")}</p>
+        <p className="mt-1.5 text-[11px] text-faint">{price}, {T("GST included · or take a website plan below, which includes the V-Card.", "GST शामिल · या नीचे website plan लें, उसमें V-Card शामिल है।")}</p>
       </div>
     );
   }
@@ -142,7 +120,7 @@ function CardYearBox({ card, planLabel, highlight, onRenewed, hi }: { card: NonN
         {card.days_left !== null && <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${due ? "bg-amber/10 text-amber" : "bg-good/10 text-good"}`}>{hi ? `${card.days_left} दिन बाकी` : `${card.days_left} day${card.days_left === 1 ? "" : "s"} left`}</span>}
       </div>
       {due || highlight ? renewBtn : null}
-      <p className="mt-1.5 text-[11px] text-faint">{hi ? `उसके बाद ${price}, GST शामिल। Standard में यह शामिल है।` : `After that it is ${price}, GST included. Standard includes it.`}</p>
+      <p className="mt-1.5 text-[11px] text-faint">{hi ? `उसके बाद ${price}, GST शामिल। हर website plan में यह शामिल है।` : `After that it is ${price}, GST included. Every website plan includes it.`}</p>
     </div>
   );
 }
@@ -217,6 +195,11 @@ function MyPlan() {
   const autopayOn = !!status?.growth?.autopay || (!!r.autopay && AUTOPAY_ON.includes(r.autopay.status));
   const paidTill = r.expires_at ? d(r.expires_at) : status?.growth?.until ? d(new Date(status.growth.until).toISOString()) : "";
 
+  // The website is a plan of its own, by the year. An account that already has one renews it in the box at the top.
+  const isPremium = !!(r as { premium?: boolean }).premium || status?.site?.pkg === "site_premium" || status?.site?.pkg === "custom";
+  const hasSite = !!status?.site && status.site.pkg !== "growth";
+  const sitePkg = status?.site?.pkg;
+  const growthRuns = r.tier === "growth" && r.state === "active";
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2">
@@ -295,17 +278,45 @@ function MyPlan() {
       <h2 className="pt-2 text-sm font-bold">{welcome ? T("Paid plans", "Paid plans") : on ? T("Change plan", "Plan बदलें") : "Plans"}</h2>
       <p className="rounded-xl border border-good/30 bg-good/10 px-3 py-2 text-xs text-ink"><b>{hi ? NO_LOCK_IN.shortHi : NO_LOCK_IN.short}{hi ? "।" : "."}</b> {hi ? NO_LOCK_IN.hi.replace(/^कोई lock-in नहीं। /, "") : NO_LOCK_IN.en.replace(/^No lock-in\. /, "")}</p>
       <div className="space-y-3">
-        {/* Sold here: Standard, Premium and Custom Solutions (owner, 16 Oct 2026). Starter and Pro are no longer offered;
-            someone already on one of them still sees their own running plan and can renew it. */}
-        {(r.tier === "pro" ? (["growth", "pro"] as const) : r.tier === "starter" ? (["starter", "growth"] as const) : (["growth"] as const)).map((tier, i) => {
-          const p = SAAS_PLANS[tier]; const current = r.tier === tier && r.state === "active";
+        {/* Sold here: the same plans as the Pricing page (owner, 26 Dec 2026): Website Standard and Premium by the year, the Growth Plan by the month,
+            Custom Solutions. The old monthly Premium is no longer sold. Starter and Pro: only someone already on one sees and renews it. */}
+        {!hasSite && !growthRuns && !isPremium && planList(hi).map((p) => (
+          <div key={p.key} className={`rounded-2xl p-4 ${p.key === "premium" ? "border-2 border-brand" : "border border-brand/60"}`}>
+            <div className="flex items-baseline justify-between gap-2">
+              <p className="font-bold">{p.title}{p.tag ? <span className="ml-2 rounded-full bg-good/10 px-2 py-0.5 text-[11px] font-semibold text-good">{p.tag}</span> : null}</p>
+              <p className="text-sm"><b className="text-lg">{p.price}</b> <span className="text-muted">{T("/ year, GST included", "/ साल, GST शामिल")}</span></p>
+            </div>
+            <p className="text-xs text-muted">{p.lead}</p>
+            <ul className="mt-2 space-y-1">
+              {p.items.map((f) => <li key={f} className="flex items-start gap-1.5 text-xs text-muted"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" />{f}</li>)}
+            </ul>
+            <Link href="/poster/site/plans" className="grad-brand mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold text-white">{hi ? `${p.title} लें` : `Get ${p.title}`}</Link>
+          </div>
+        ))}
+        {/* Standard to Premium for the difference, one time (Pricing page: "any time for ₹3,000"). With a running Growth Plan the Premium page takes it. */}
+        {!isPremium && (growthRuns || sitePkg === "site_standard") && (
+          <div className="rounded-2xl border-2 border-brand p-4">
+            <div className="flex items-baseline justify-between gap-2">
+              <p className="font-bold">Website Premium</p>
+              <p className="text-sm"><b className="text-lg">{rupees(PREMIUM_EXTRA_PAISE)}</b> <span className="text-muted">{T("more, one time", "और, एक बार")}</span></p>
+            </div>
+            <ul className="mt-2 space-y-1">
+              {(planList(hi).find((p) => p.key === "premium")?.items ?? []).slice(1, 6).map((f) => <li key={f} className="flex items-start gap-1.5 text-xs text-muted"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" />{f}</li>)}
+            </ul>
+            {growthRuns
+              ? <Link href="/poster/site/advanced" className="grad-brand mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold text-white">{T("Upgrade to Website Premium", "Website Premium में upgrade करें")}</Link>
+              : <div className="mt-3"><TalkToUs label={T("Upgrade to Website Premium", "Website Premium में upgrade करें")} text="Hi Shubhora, I have Website Standard and want to upgrade to Website Premium (₹3,000)." /></div>}
+          </div>
+        )}
+        {(r.tier === "pro" ? (["growth", "pro"] as const) : r.tier === "starter" ? (["starter", "growth"] as const) : (["growth"] as const)).map((tier) => {
+          const p = SAAS_PLANS[tier]; const current = (r.tier === tier && r.state === "active") || (tier === "growth" && givenOn);
           return (
             <div key={tier} className={`rounded-2xl border p-4 ${current ? "border-good/50 bg-good/5" : tier === "growth" ? "border-brand/60" : "border-border"}`}>
               <div className="flex items-baseline justify-between gap-2">
-                <p className="font-bold">{welcome ? `${i + 2}. ` : ""}{p.label}{tier === "starter" && !current ? <span className="ml-2 rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand-ink">AI salesman</span> : null}</p>
+                <p className="font-bold">{p.label}{tier === "starter" && !current ? <span className="ml-2 rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand-ink">AI salesman</span> : null}</p>
                 <p className="text-sm"><b className="text-lg">{rupees(p.amount)}</b> <span className="text-muted">{T("/ month, GST included", "/ महीना, GST शामिल")}</span></p>
               </div>
-              <p className="text-xs text-muted">{tr(hi, p.tagline)} · {rupees(p.base)} + {GST_PCT}% GST</p>
+              <p className="text-xs text-muted">{tr(hi, p.tagline)} · {rupees(p.base)} + {GST_PCT}% GST{tier === "growth" ? T(" · 1st month free with Website Premium", " · Website Premium के साथ पहला महीना free") : ""}</p>
               <ul className="mt-2 space-y-1">
                 {(tier === "starter" ? INCLUDED.starter : [...COMMON, ...INCLUDED[tier]]).map((f) => <li key={f} className="flex items-start gap-1.5 text-xs text-muted"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" />{tr(hi, f)}</li>)}
               </ul>
@@ -315,37 +326,12 @@ function MyPlan() {
             </div>
           );
         })}
-        {/* Premium: ₹5,999 for the FIRST month only, then ₹2,999 a month (one autopay). Someone already on Standard pays just the ₹3,000 difference. */}
-        {r.tier !== "pro" && r.tier !== "starter" && !(r as { premium?: boolean }).premium && (() => {
-          const onStandard = r.tier === "growth" && r.state === "active";
-          const n = welcome ? 3 : null;
-          return (
-            <div className="rounded-2xl border-2 border-brand p-4">
-              <div className="flex items-baseline justify-between gap-2">
-                <p className="font-bold">{n ? `${n}. ` : ""}{PREMIUM.label}<span className="ml-2 rounded-full bg-good/10 px-2 py-0.5 text-[11px] font-semibold text-good">{T("Most popular", "सबसे ज़्यादा पसंद")}</span></p>
-                {onStandard
-                  ? <p className="text-sm"><b className="text-lg">{rupees(PREMIUM_EXTRA_PAISE)}</b> <span className="text-muted">{T("more, one time", "और, एक बार")}</span></p>
-                  : <p className="text-sm"><b className="text-lg">{rupees(PREMIUM_FIRST_PAISE)}</b> <span className="text-muted">{T("first month only", "सिर्फ़ पहले महीने")}</span></p>}
-              </div>
-              <p className="text-xs text-muted">
-                {onStandard
-                  ? <>{hi ? `आप Standard पर हैं, इसलिए सिर्फ़ ${rupees(PREMIUM_EXTRA_PAISE)} का फ़र्क देना है। उसके बाद ${rupees(SAAS_PLANS.growth.amount)} महीना ही रहेगा। ` : `You are on Standard, so you pay only the ${rupees(PREMIUM_EXTRA_PAISE)} difference. After that it stays ${rupees(SAAS_PLANS.growth.amount)} a month. `}</>
-                  : <>{hi ? `फिर दूसरे महीने से ${rupees(SAAS_PLANS.growth.amount)} महीना। ` : `Then ${rupees(SAAS_PLANS.growth.amount)} a month from the 2nd month. `}</>}
-                {T("GST included.", "GST शामिल।")}
-              </p>
-              <ul className="mt-2 space-y-1">
-                {PREMIUM_ITEMS.map((f) => <li key={f} className="flex items-start gap-1.5 text-xs text-muted"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" />{tr(hi, f)}</li>)}
-              </ul>
-              <SubscribeButton tier="growth" premium className="grad-brand mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold text-white">{onStandard ? (hi ? `Premium में upgrade करें — ${rupees(PREMIUM_EXTRA_PAISE)} और` : `Upgrade to Premium — ${rupees(PREMIUM_EXTRA_PAISE)} more`) : T("Get Premium", "Premium लें")}</SubscribeButton>
-            </div>
-          );
-        })()}
         {/* Single services (owner, 28 Nov 2026): only for an account without a running plan — a plan already has all of them. */}
         {!welcome && !(on && r.state !== "expired") && <SingleServicesBox />}
         {r.tier !== "pro" && (
           <div className="rounded-2xl border border-border p-4">
             <div className="flex items-baseline justify-between gap-2">
-              <p className="font-bold">{welcome ? (r.tier === "starter" ? "3. " : "4. ") : ""}{PRO_CUSTOM.label}</p>
+              <p className="font-bold">{PRO_CUSTOM.label}</p>
               <p className="text-sm"><b className="text-lg">{tr(hi, PRO_CUSTOM.price)}</b> <span className="text-muted">{T("price", "दाम")}</span></p>
             </div>
             <p className="text-xs text-muted">{tr(hi, PRO_CUSTOM.tagline)}</p>

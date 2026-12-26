@@ -179,7 +179,7 @@ export default function SettingsPage() {
           <span className="block text-base font-bold">{tier ? tier.label : plan?.given ? (plan.given.plan === "team" ? "Team" : "Pro") : "Free"}</span>
           {cardLine && <span className={`block text-xs ${cardLine.cls}`}>{cardLine.text}</span>}
           <span className="block text-xs text-muted">
-            {tier && plan?.expires_at ? (en ? `Active till ${day(plan.expires_at)} — then renew` : `${day(plan.expires_at)} तक चालू — फिर renew करें`) : plan?.given ? (plan.given.expires_at ? (en ? `Active till ${day(plan.given.expires_at)}` : `${day(plan.given.expires_at)} तक चालू`) : en ? "Active" : "चालू") : en ? "Free · Standard ₹2,999 · Premium · Custom Solutions — see plans" : "Free · Standard ₹2,999 · Premium · Custom Solutions — plans देखें"}
+            {tier && plan?.expires_at ? (en ? `Active till ${day(plan.expires_at)} — then renew` : `${day(plan.expires_at)} तक चालू — फिर renew करें`) : plan?.given ? (plan.given.expires_at ? (en ? `Active till ${day(plan.given.expires_at)}` : `${day(plan.given.expires_at)} तक चालू`) : en ? "Active" : "चालू") : en ? "Free · Website ₹2,999 / year · Growth Plan ₹2,999 / month — see plans" : "Free · Website ₹2,999 / year · Growth Plan ₹2,999 / month — plans देखें"}
             {plan?.credits ? ` · ${plan.credits.total} credits` : ""}
           </span>
         </span>
@@ -244,7 +244,7 @@ export default function SettingsPage() {
         ) : (
           <p className="mt-2 text-xs text-white/75">{acct?.username ? (en ? "See your partner ID, team and earnings." : "अपनी partner ID, team और कमाई देखें।") : (en ? "Pick your username above and this turns on." : "ऊपर username चुनते ही यह चालू हो जाएगा।")}</p>
         )}
-        {partner && partner.status === "red" && <p className="mt-2 text-[11px] text-white/70">{en ? "Earnings are available only with Standard." : "कमाई Standard plan के साथ ही चालू होती है।"}</p>}
+        {partner && partner.status === "red" && <p className="mt-2 text-[11px] text-white/70">{en ? "Earnings are available only with the Growth Plan." : "कमाई Growth Plan के साथ ही चालू होती है।"}</p>}
       </Link>
       )}
 

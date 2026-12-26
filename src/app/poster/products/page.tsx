@@ -816,7 +816,7 @@ export default function ProductsPage() {
         {!draft && !hasShubhora && !setupMode && (
           <details className="rounded-xl border border-border p-3">
             <summary className="cursor-pointer text-sm font-semibold">{en ? "No products of your own? Sell the V-Card itself." : "Apna koi product nahi? V-Card hi sell karo."}</summary>
-            <p className="mt-0.5 text-xs text-muted">{en ? "Adds the Shubhora plans (Free, Standard ₹2,999, Premium, Custom Solutions) as your products for posters, and opens the ready-made Shubhora seller card — banner, logo, plans, demo videos and the business plan. Put your name and number on it and publish." : "Shubhora ke plan (Free, Standard ₹2,999, Premium, Custom Solutions) poster ke liye product ban jaayenge, aur Shubhora ka bana-banaya seller card khulega — banner, logo, plans, demo video, business plan. Apna naam-number daal ke publish kar do."}</p>
+            <p className="mt-0.5 text-xs text-muted">{en ? "Adds the Shubhora plans (Website Standard, Website Premium, Growth Plan) as your products for posters, and opens the ready-made Shubhora seller card — banner, logo, plans, demo videos and the business plan. Put your name and number on it and publish." : "Shubhora ke plan (Website Standard, Website Premium, Growth Plan) poster ke liye product ban jaayenge, aur Shubhora ka bana-banaya seller card khulega — banner, logo, plans, demo video, business plan. Apna naam-number daal ke publish kar do."}</p>
             <button type="button" onClick={() => setAskShubhora(true)} disabled={busy || locked} className="mt-2 inline-flex items-center gap-1.5 rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">
               {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} {en ? "Make my Shubhora seller card" : "Shubhora seller card banao"}
             </button>
@@ -828,7 +828,7 @@ export default function ProductsPage() {
             <div onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" className="w-full max-w-md space-y-3 rounded-2xl bg-surface p-4 shadow-float">
               <p className="text-lg font-bold">{en ? "Make a Shubhora seller card?" : "Shubhora seller card बनाएँ?"}</p>
               <ul className="space-y-1.5 text-sm">
-                <li className="flex gap-2"><span className="text-brand">•</span><span>{en ? "Shubhora's plans (Free, Standard ₹2,999, Premium, Custom Solutions) are added to your products." : "Shubhora के plan (Free, Standard ₹2,999, Premium, Custom Solutions) आपके products में जुड़ेंगे।"}</span></li>
+                <li className="flex gap-2"><span className="text-brand">•</span><span>{en ? "Shubhora's plans (Website Standard, Website Premium, Growth Plan) are added to your products." : "Shubhora के plan (Website Standard, Website Premium, Growth Plan) आपके products में जुड़ेंगे।"}</span></li>
                 <li className="flex gap-2"><span className="text-brand">•</span><span>{en ? "The ready-made Shubhora card opens in the editor — put your name and number on it and publish." : "बना-बनाया Shubhora card editor में खुलेगा — अपना नाम-number डालकर publish करें।"}</span></li>
                 <li className="flex gap-2"><span className="text-brand">•</span><span>{en ? "Your own business card and website stay exactly as they are; this is a second card on its own link." : "आपका अपना business card और website वैसे ही रहेंगे; ये अपने अलग link पर दूसरा card है।"}</span></li>
               </ul>

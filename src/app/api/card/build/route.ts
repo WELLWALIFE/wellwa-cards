@@ -397,7 +397,7 @@ async function runBuild(me: Me, b: Obj, step: (s: BuildStage) => void): Promise<
   const WRITE_AGAIN_CREDITS = fresh && (wordWants.length || fresh.note || fresh.wordsNote) ? writeAgainCredits(wordWants, `${fresh.note}${fresh.wordsNote}`) : 0;
   let refundWriteAgain: null | (() => Promise<unknown>) = null;
   if (fresh) {
-    if (!paidPlan) return answer({ error: "Write again is part of the Standard plan: a new look and new words each time. Your free website and card stay as they are.", plan: true }, 402);
+    if (!paidPlan) return answer({ error: "Write again is part of the Growth Plan: a new look and new words each time. Your free website and card stay as they are.", plan: true }, 402);
     const ref = `write-again-${me.id.slice(0, 8)}-${Date.now()}`;
     const spend = WRITE_AGAIN_CREDITS === 0 ? { ok: true } : await restAsService("rpc/spend_credits", { method: "POST", body: JSON.stringify({ p_user: me.id, p_amount: WRITE_AGAIN_CREDITS, p_reason: "write-again", p_ref: ref }) });
     if (!spend.ok) return answer({ error: `Write again uses ${WRITE_AGAIN_CREDITS} credits. Add credits and try again — your website stays as it is.`, needCredits: WRITE_AGAIN_CREDITS }, 402);

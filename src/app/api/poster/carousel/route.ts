@@ -23,12 +23,12 @@ export async function GET(request: Request) {
 
   const quota = await posterQuota(me.token, me.id, { posters: true });
   // Owner, 17 Dec 2026: no poster of any kind for a free account (see /api/poster/today).
-  if (quota.plan === "free") return NextResponse.json({ error: "plan", quota, message: "Posters are part of the Standard plan." }, { status: 402 });
+  if (quota.plan === "free") return NextResponse.json({ error: "plan", quota, message: "Posters are part of the Growth Plan." }, { status: 402 });
   const sample = false;
   if (sample) {
     const first = (await restAsService<{ for_date: string }[]>(`poster_calendar?profile_id=eq.${profile.id}&for_date=gte.${istDate()}&kind=neq.skip&order=for_date&limit=3&select=for_date`)).data;
     const allowed = Array.isArray(first) ? first.map((r) => r.for_date) : [];
-    if (!allowed.includes(date)) return NextResponse.json({ error: "plan", quota, message: "The free plan shows the first three posts of your plan. The Standard plan shows every day." }, { status: 402 });
+    if (!allowed.includes(date)) return NextResponse.json({ error: "plan", quota, message: "The free plan shows the first three posts of your plan. The Growth Plan shows every day." }, { status: 402 });
   }
   const link = await cardLinkFor(me.id, (profile as unknown as { card_facts?: { primaryCardId?: string } | null }).card_facts?.primaryCardId);
   const ov = cal.overrides ?? {};
@@ -41,7 +41,7 @@ export async function GET(request: Request) {
     const want = await eng.renderCarouselDay(date, p, { ...opts, nameOnly: true });
     // A drawing costs a little CPU: a free account draws a handful a day; files already made cost nothing.
     if (sample && !want.every((f) => fs.existsSync(f)) && rateLimited(`carousel-sample:${me.id}`, 8, 24 * 3600_000))
-      return NextResponse.json({ error: "plan", quota, message: "Free previews for today are done. The Standard plan shows every day of the plan." }, { status: 402 });
+      return NextResponse.json({ error: "plan", quota, message: "Free previews for today are done. The Growth Plan shows every day of the plan." }, { status: 402 });
     const files = await eng.renderCarouselDay(date, p, opts);
     const slides = await Promise.all(files.map(async (f) => { const u = OUT_URL(f); return `${u}?v=${await posterVersion(u)}`; }));
     return NextResponse.json({ slides, sample, date });

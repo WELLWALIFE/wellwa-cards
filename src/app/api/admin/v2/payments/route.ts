@@ -39,6 +39,8 @@ export async function POST(request: Request) {
   if (!/^[0-9a-f-]{36}$/i.test(userId)) return NextResponse.json({ error: "Pick the user." }, { status: 400 });
   if (!(await userInScope(g.me, userId))) return NextResponse.json({ error: "That user is not in your franchise." }, { status: 403 });
   if (!b.kind || !["plan", "advance", "custom", "service"].includes(b.kind)) return NextResponse.json({ error: "Choose what the payment is for." }, { status: 400 });
+  // The monthly Premium is no longer sold (owner, 26 Dec 2026); links made before still work.
+  if (b.kind === "plan" && b.tier === "premium") return NextResponse.json({ error: "The monthly Premium is no longer sold. Use the website plan (Rs 5,999 a year) or the Growth Plan." }, { status: 400 });
   // A franchise sells a plan or a service at the list price, never below (owner, 26 Dec 2026: it could make a plan link from Rs 100).
   // The company's own admins may still type another amount.
   if (g.me.franchise && (b.kind === "plan" || b.kind === "service")) {

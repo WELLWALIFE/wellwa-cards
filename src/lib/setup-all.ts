@@ -186,7 +186,7 @@ export function pillOf(state: SetupState, kind: Def["kind"] = "switch"): Pill | 
     case "on": return kind === "task" ? { tone: "good", en: "Done", hi: "हो गया" } : { tone: "good", en: "On", hi: "चालू" };
     case "off": return kind === "task" ? { tone: "grey", en: "Not done", hi: "बाक़ी" } : { tone: "grey", en: "Off", hi: "बंद" };
     case "unfinished": return { tone: "amber", en: "Not finished", hi: "अधूरा" };
-    case "plan": return { tone: "amber", en: "In the Standard plan", hi: "Standard plan में" };
+    case "plan": return { tone: "amber", en: "In the Growth Plan", hi: "Growth Plan में" };
     case "unknown": return { tone: "grey", en: "Could not check", hi: "पता नहीं चला" };
     default: return null;
   }

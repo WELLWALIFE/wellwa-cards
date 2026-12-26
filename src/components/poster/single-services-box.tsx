@@ -32,7 +32,7 @@ export function SingleServicesBox() {
   return (
     <div className="rounded-2xl border border-border p-4">
       <p className="font-bold">Take one service alone</p>
-      <p className="text-xs text-muted">By the month, GST included. All four together cost {rupees(SERVICES_TOTAL_PAISE)} — the Standard plan gives them all, plus broadcasts and a monthly report, for {rupees(SAAS_PLANS.growth.amount)}.</p>
+      <p className="text-xs text-muted">By the month, GST included. All four together cost {rupees(SERVICES_TOTAL_PAISE)} — the Growth Plan gives them all, plus broadcasts and a monthly report, for {rupees(SAAS_PLANS.growth.amount)}.</p>
       <div className="mt-3 space-y-2">
         {SERVICE_KEYS.map((s) => {
           const svc = SINGLE_SERVICES[s];

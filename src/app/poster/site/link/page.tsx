@@ -172,7 +172,7 @@ export default function WebAddressPage() {
               <DomainConnect cardId={card.id} username={card.username} initialDomain={domain || undefined} onChange={(d) => setDomain(d)} />
             ) : (
               <div className="space-y-2 rounded-xl bg-brand-soft/50 p-3">
-                <p className="flex items-start gap-2 text-sm"><Link2 className="mt-0.5 h-4 w-4 shrink-0 text-brand" /> {T("Your own domain comes with the Standard plan.", "अपना domain Standard plan के साथ आता है।")}</p>
+                <p className="flex items-start gap-2 text-sm"><Link2 className="mt-0.5 h-4 w-4 shrink-0 text-brand" /> {T("Your own domain comes with the Growth Plan.", "अपना domain Growth Plan के साथ आता है।")}</p>
                 <Link href="/poster/plan" className="inline-flex w-full items-center justify-center rounded-xl border border-brand py-2.5 text-sm font-semibold text-brand-ink">{T("See plans", "Plans देखें")}</Link>
               </div>
             )}

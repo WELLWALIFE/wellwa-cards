@@ -40,7 +40,7 @@ export function FirstPosters({ hi }: { hi: boolean }) {
     <Link href="/poster/plan" className="block overflow-hidden rounded-3xl border border-border bg-surface shadow-card">
       <div className="flex items-center gap-3 bg-[#12144a] px-4 py-3 text-white">
         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/20"><Lock className="h-4 w-4" /></span>
-        <div className="min-w-0"><p className="text-base font-bold leading-tight">{hi ? "रोज़ का poster — Standard plan में" : "A poster every day — in the Standard plan"}</p><p className="text-[11px] text-white/80">{hi ? "आपके नाम, नंबर और रंग के साथ, हर सुबह तैयार" : "With your name, number and colours, ready every morning"}</p></div>
+        <div className="min-w-0"><p className="text-base font-bold leading-tight">{hi ? "रोज़ का poster — Growth Plan में" : "A poster every day — in the Growth Plan"}</p><p className="text-[11px] text-white/80">{hi ? "आपके नाम, नंबर और रंग के साथ, हर सुबह तैयार" : "With your name, number and colours, ready every morning"}</p></div>
       </div>
       <div className="p-3"><span className="flex items-center justify-center gap-2 rounded-2xl grad-brand py-3 text-sm font-semibold text-white"><Sparkles className="h-4 w-4" /> {hi ? "Plan लें और posters शुरू करें" : "Take a plan and start your posters"}</span></div>
     </Link>
@@ -66,7 +66,7 @@ export function FirstPosters({ hi }: { hi: boolean }) {
         ))}
       </div>
       <div className="space-y-2 px-3 pb-3">
-        {free && <Link href="/poster/plan" className="flex items-center justify-center gap-2 rounded-2xl grad-brand py-3 text-sm font-semibold text-white">{hi ? "रोज़ ऐसे poster, बिना निशान — Standard लें" : "A poster like this every day, without the mark — take Standard"}</Link>}
+        {free && <Link href="/poster/plan" className="flex items-center justify-center gap-2 rounded-2xl grad-brand py-3 text-sm font-semibold text-white">{hi ? "रोज़ ऐसे poster, बिना निशान — Growth Plan लें" : "A poster like this every day, without the mark — take the Growth Plan"}</Link>}
         <Link href="/poster/calendar?plan=1" className="flex items-center justify-center gap-2 rounded-2xl border border-border py-2.5 text-sm font-semibold"><CalendarDays className="h-4 w-4 text-brand" /> {hi ? "पूरे महीने के posts देखें और बदलें" : "See and change the whole month's posts"}</Link>
       </div>
     </section>

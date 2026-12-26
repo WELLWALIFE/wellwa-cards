@@ -8,5 +8,5 @@ import { userFromRequest } from "@/lib/poster-server";
 export async function POST(request: Request) {
   const me = await userFromRequest(request);
   if (!me) return NextResponse.json({ error: "Please log in." }, { status: 401 });
-  return NextResponse.json({ error: "This plan is no longer sold. Please choose Standard or Premium.", code: "not_sold" }, { status: 400 });
+  return NextResponse.json({ error: "This plan is no longer sold. Please choose a plan in My plan.", code: "not_sold" }, { status: 400 });
 }

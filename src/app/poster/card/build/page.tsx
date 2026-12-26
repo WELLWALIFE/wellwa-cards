@@ -1419,7 +1419,7 @@ export default function BuildCard() {
   }
 
   /** The Premium sheet: asked for from the Make screen, the preview (Write again, the banner) and finish() alike. */
-  const premiumDialog = premiumUnlock && <UnlockDialog subscriptionOnly title={T("This needs the Standard plan", "इसके लिए Standard plan चाहिए")} reason={T("No Shubhora tag, your website on Google, an AI banner and AI edits, WhatsApp AI 24×7. Activate the plan, then try again.", "Shubhora tag नहीं, website Google पर, AI banner और AI edits, WhatsApp AI 24×7। Plan चालू करें, फिर दोबारा try करें।")} onClose={() => { setPremiumUnlock(false); access.refresh(); }} />;
+  const premiumDialog = premiumUnlock && <UnlockDialog subscriptionOnly title={T("This needs the Growth Plan", "इसके लिए Growth Plan चाहिए")} reason={T("No Shubhora tag, your website on Google, an AI banner and AI edits, WhatsApp AI 24×7. Activate the plan, then try again.", "Shubhora tag नहीं, website Google पर, AI banner और AI edits, WhatsApp AI 24×7। Plan चालू करें, फिर दोबारा try करें।")} onClose={() => { setPremiumUnlock(false); access.refresh(); }} />;
 
   /** The AI banner's state (painting / failed / made: Keep, Another, Back to stock) — on the design screen AND on the finished screen,
    *  because a publish moves the owner to the finished screen while the banner is still being painted. Its message sits in its own box. */
@@ -1870,7 +1870,7 @@ export default function BuildCard() {
               <button type="button" onClick={() => { if (busy) { setMoreMsg(T("Please wait — your website is being saved. Then try again.", "ज़रा रुकिए — आपकी website save हो रही है। फिर दोबारा दबाइए।")); return; } setMoreMsg(""); setMore(false); writeAgain(); }} className="flex w-full items-center gap-3 px-3.5 py-3 text-left">
                 <Sparkles className="h-5 w-5 shrink-0 text-muted" />
                 <span className="min-w-0 flex-1"><b className="block text-sm">{T("Write again", "दोबारा लिखवाएँ")}</b><span className="block text-xs text-muted">{T("The AI writes it afresh — say what should change", "AI दोबारा लिखता है — बताएँ क्या बदले")}</span></span>
-                {access.loading ? null : access.subscribed ? <span className="shrink-0 text-[11px] text-muted">{T("from 1 credit", "1 credit से")}</span> : <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#12144a] px-1.5 py-0.5 text-[10px] font-bold text-[#ffd54a]">🔒 Standard</span>}
+                {access.loading ? null : access.subscribed ? <span className="shrink-0 text-[11px] text-muted">{T("from 1 credit", "1 credit से")}</span> : <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#12144a] px-1.5 py-0.5 text-[10px] font-bold text-[#ffd54a]">🔒 Growth Plan</span>}
               </button>
             </div>
             {moreMsg && <p role="alert" className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-sm font-medium text-danger">{moreMsg}</p>}
@@ -2166,7 +2166,7 @@ export default function BuildCard() {
         )}
         {/* No free build (owner, 20 Nov 2026: the free V-Card is over): an account without a plan orders its website above. */}
         {!freeMake && !freshPaid && <section className="space-y-3 rounded-3xl border border-border bg-surface p-4 shadow-card">
-          <div className="flex items-center justify-between"><p className="text-base font-bold">{T("Standard plan", "Standard plan")}</p><span className="rounded-full bg-[#12144a] px-2 py-0.5 text-[11px] font-bold text-[#ffd54a]">{access.subscribed ? T("In your plan", "आपके plan में") : T("₹2,999 / month", "₹2,999 / महीना")}</span></div>
+          <div className="flex items-center justify-between"><p className="text-base font-bold">{T("Growth Plan", "Growth Plan")}</p><span className="rounded-full bg-[#12144a] px-2 py-0.5 text-[11px] font-bold text-[#ffd54a]">{access.subscribed ? T("In your plan", "आपके plan में") : T("₹2,999 / month", "₹2,999 / महीना")}</span></div>
           <ul className="space-y-1">
             {li(T("No Shubhora tag · on Google", "Shubhora tag नहीं · Google पर"))}
             {li(T("AI banner · WhatsApp AI 24×7", "AI banner · WhatsApp AI 24×7"))}
@@ -2178,7 +2178,7 @@ export default function BuildCard() {
             </button>
           ) : (
             <button type="button" onClick={() => { setErr(""); setMakeFrom(""); setPremiumUnlock(true); }} disabled={access.loading} className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-[#12144a] py-3.5 text-base font-semibold text-white disabled:opacity-60">
-              {access.loading ? <LoaderCircle className="h-5 w-5 animate-spin text-[#ffd54a]" /> : <Sparkles className="h-5 w-5 text-[#ffd54a]" />} {T("Get Standard", "Standard लें")}
+              {access.loading ? <LoaderCircle className="h-5 w-5 animate-spin text-[#ffd54a]" /> : <Sparkles className="h-5 w-5 text-[#ffd54a]" />} {T("Get the Growth Plan", "Growth Plan लें")}
             </button>
           )}
           {err && (access.subscribed || makeFrom !== "free") && <p ref={errRef} role="alert" className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-sm font-medium text-danger">{err}</p>}
