@@ -1,6 +1,6 @@
 # Shubhora — hand-off for a new Claude Code session (desktop)
 
-**FINAL TEST of the whole app: docs/FINAL-TEST.md (26 Dec 2026, not started).**
+**NOW: docs/LAUNCH-PLAN.md (26 Dec 2026: caring partner, one set-up page, who answers; waits for the owner's start). After it: docs/FINAL-TEST.md, then launch.**
 
 Read this first. It is the state of the project on 12 Oct 2026, written for a session running on the owner's Mac.
 
