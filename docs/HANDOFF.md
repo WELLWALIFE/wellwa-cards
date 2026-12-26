@@ -1678,3 +1678,11 @@ Built by eight agents plus the main session; checks: tsc clean, 858 lib tests + 
 - The rule is `src/lib/conn-state.ts` (test beside it): an answer that did not come shows "Open", never "Connect".
 - A number on the official API counts as connected here and on /poster/connect (`useChannels` reads /api/wa-cloud/account when no QR).
 - One name everywhere: "Connections" (was "Connect apps" on Home and in All tools).
+
+## 26 Dec 2026, late night: Home made shorter (owner's four notes on screenshots)
+- Blue box (`HomeHeader`): small; Website | Card choice, and Share / Copy / Open follow it (`withView`). Free or no website = card only.
+- "Today's work" sits right under it.
+- The thirteen tiles are now `home-shortcuts.tsx`: five main ones + "Add shortcut" (any tool, at most 12, order kept). Rule
+  `src/lib/home-tools.ts` with a test; kept on the account in user_metadata.home_tools. Nothing kept = the main five.
+- 7 steps finished: "See or change the steps" opens the list again; /poster/setup keeps the list after they are done.
+- Set-up bar at 1024-1300px went under the sidebar: `.app-bar` is never wider than the page column (globals.css).

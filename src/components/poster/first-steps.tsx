@@ -63,11 +63,12 @@ export function FirstSteps({ hi, always = false }: { hi: boolean; /** On the set
     router.push(s.href);
   };
 
-  if (v.show === "end") return (
+  if (v.show === "end" && !unfold) return (
     <section className="flex items-center gap-3 rounded-3xl border border-good/40 bg-good/10 p-4">
       <PartyPopper className="h-6 w-6 shrink-0 text-good" />
       <div className="min-w-0 flex-1"><p className="font-bold">{T("Well done, all 7 steps are over!", "बहुत बढ़िया, सातों steps पूरे!")}</p>
-        <p className="text-xs text-muted">{T("From now on, just tell the AI Manager what you need.", "अब जो भी काम हो, बस AI Manager को बोल दीजिए।")}</p></div>
+        <p className="text-xs text-muted">{T("From now on, just tell the AI Manager what you need.", "अब जो भी काम हो, बस AI Manager को बोल दीजिए।")}</p>
+        <button type="button" onClick={() => setUnfold(true)} className="mt-1 inline-flex min-h-[36px] items-center gap-1 text-sm font-bold text-brand-ink">{T("See or change the steps", "Steps देखें या बदलें")} <ChevronRight className="h-4 w-4" /></button></div>
       <button type="button" onClick={() => void save({ ...m, hide: true })} aria-label={T("Close", "बंद करें")} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-muted"><X className="h-4 w-4" /></button>
     </section>
   );

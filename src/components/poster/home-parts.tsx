@@ -4,13 +4,13 @@
 // shortcuts as one tidy grid. Short words, big tap targets, one look with the rest of the app (rounded cards, soft shadow, gradient head).
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { LayoutGrid, ReceiptText, CalendarDays, Clapperboard, Copy, CreditCard, ExternalLink, Eye, Flame, Globe, ImagePlus, Link2, MessageCircle, PhoneCall, Share2, Sparkles, UserPlus, Users, Check, ChevronRight, BellRing, Scissors, Zap, BrainCircuit } from "lucide-react";
-import { TOOL_COUNT } from "@/lib/tool-catalog";
+import { Copy, CreditCard, ExternalLink, Eye, Flame, Globe, IdCard, ImagePlus, MessageCircle, PhoneCall, Sparkles, UserPlus, Users, Check, ChevronRight, BellRing } from "lucide-react";
 import { api } from "@/lib/poster-client";
-import { useOrdersOn, useShopModules } from "@/components/poster/advanced-features";
+import { useShopModules } from "@/components/poster/advanced-features";
 import { usePlan } from "@/lib/plan";
 import { fetchCardDomain, fetchMyCards } from "@/lib/cloud";
-import { SITE_HOST } from "@/lib/site-url";
+import { SITE_HOST, withView } from "@/lib/site-url";
+import { sitePending } from "@/lib/site-ready";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
 
 type Counts = { due: number; unread: number; fresh: number; hot: number; calledToday: number; target: number };
@@ -43,9 +43,9 @@ async function readVisits(username: string): Promise<Visits | null> {
 }
 
 /** The owner's website link, how many times it was opened, the week's visits and its cover photo — read once, shared by the header and the tiles. */
-const myLinkStore: { v: { link: string; views: number | null; visits: Visits | null; cover: string } | null; p: Promise<void> | null } = { v: null, p: null };
+const myLinkStore: { v: { link: string; views: number | null; visits: Visits | null; cover: string; site: boolean } | null; p: Promise<void> | null } = { v: null, p: null };
 function useMyLink() {
-  const [s, setS] = useState(myLinkStore.v ?? { link: "", views: null, visits: null, cover: "" });
+  const [s, setS] = useState(myLinkStore.v ?? { link: "", views: null, visits: null, cover: "", site: false });
   useEffect(() => {
     let live = true;
     myLinkStore.p ??= (async () => {
@@ -55,7 +55,7 @@ function useMyLink() {
       // The card keeps a copy of its live domain (customDomain, set when the domain goes live): shown at once, then confirmed below.
       const own = (c.customDomain ?? "").trim();
       const cover = c.site?.hero?.imageUrl || c.coverUrl || "";
-      myLinkStore.v = { link: own ? own.replace(/^https?:\/\//, "").replace(/\/$/, "") : `${SITE_HOST}/c/${c.username}`, views: typeof c.views === "number" ? c.views : null, visits: null, cover };
+      myLinkStore.v = { link: own ? own.replace(/^https?:\/\//, "").replace(/\/$/, "") : `${SITE_HOST}/c/${c.username}`, views: typeof c.views === "number" ? c.views : null, visits: null, cover, site: !!c.site?.enabled && !sitePending(c.site) };
       const [d, visits] = await Promise.all([fetchCardDomain(c.id).catch(() => null), readVisits(c.username)]);
       myLinkStore.v = { ...myLinkStore.v, visits, ...(d?.verified && d.domain ? { link: d.domain.replace(/^https?:\/\//, "").replace(/\/$/, "") } : {}) };
     })().catch(() => undefined);
@@ -72,7 +72,12 @@ function useMyLink() {
  *  a named card: what the link is, that it is live, how many people opened it (the real count), and the three things done with a link. */
 export function HomeHeader({ name, hi }: { name: string; hi: boolean }) {
   const T = (en: string, h: string) => (hi ? h : en);
-  const { link, views, visits } = useMyLink();
+  const { link, views, visits, site } = useMyLink();
+  const { plan, loading: planLoading } = usePlan();
+  // The website and the card are two links (owner, 26 Dec 2026: "card share karna ho to?"). Free is the card only.
+  const both = site && !planLoading && plan !== "free";
+  const [pick, setPick] = useState<"site" | "card">("site");
+  const view = both ? pick : "card";
   const [copied, setCopied] = useState(false);
   // The person is greeted by their own name; the profile's name is the business's ("Test Dairy Agency" read "Good evening, Test" —
   // seen live, 11 Nov 2026) and is only the fallback.
@@ -85,7 +90,11 @@ export function HomeHeader({ name, hi }: { name: string; hi: boolean }) {
   }, []);
   const first = (person || name || "").trim().split(/\s+/)[0] || "";
   const date = new Date().toLocaleDateString(hi ? "hi-IN" : "en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" });
-  const share = `https://wa.me/?text=${encodeURIComponent(`${T("Have a look at us:", "हमें यहाँ देखें:")} https://${link}`)}`;
+  // The own domain is the website by itself; the Shubhora link needs ?view=site to open it on a phone too (as in share-links.tsx).
+  const url = view === "site" && !link.includes("/c/") ? `https://${link}` : withView(`https://${link}`, view);
+  const words = view === "site" ? T("Visit our website:", "हमारी website देखें:") : T("Here is my digital visiting card:", "ये मेरा digital visiting card है:");
+  const share = `https://wa.me/?text=${encodeURIComponent(`${words} ${url}`)}`;
+  const num = (n: number) => n.toLocaleString("en-IN");
   return (
     <section className="space-y-3">
       <div className="px-1">
@@ -93,43 +102,33 @@ export function HomeHeader({ name, hi }: { name: string; hi: boolean }) {
         <h1 className="mt-0.5 text-2xl font-extrabold tracking-tight">{greeting(hi)}{first ? `, ${first}` : ""} 👋</h1>
       </div>
       {link && (
-        <div className="relative overflow-hidden rounded-3xl grad-brand p-4 text-white shadow-float">
-          <span aria-hidden="true" className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full bg-white/10" />
-          <div className="relative">
-            <div className="flex items-center justify-between gap-2">
-              <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-white/85"><Globe className="h-3.5 w-3.5" /> {T("Your website & card", "आपकी website और card")}</p>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-bold"><span className="h-2 w-2 rounded-full bg-[#4ade80]" /> {T("Live", "चालू है")}</span>
-            </div>
-            <a href={`https://${link}`} target="_blank" rel="noreferrer" className="mt-1.5 block truncate text-lg font-extrabold underline decoration-white/40 underline-offset-4">{link}</a>
-            {views !== null && (
-              <p className="mt-1 flex items-center gap-1.5 text-sm text-white/90"><Eye className="h-4 w-4 shrink-0" />
-                {views > 0 ? T(`Opened ${views.toLocaleString("en-IN")} ${views === 1 ? "time" : "times"} so far`, `अब तक ${views.toLocaleString("en-IN")} बार खोली गई`) : T("Not opened yet — share the link to get your first visitors", "अभी किसी ने नहीं खोली — link भेजें, पहले ग्राहक आएँगे")}
-              </p>
-            )}
-            {/* The week in three numbers (Scalio shows none; review 1 Dec 2026): visitors today, this week, and the buttons they tapped. */}
-            {visits && (visits.week > 0 || visits.taps > 0) && (
-              <div className="mt-2.5 grid grid-cols-3 gap-2 text-center">
-                {[
-                  { n: visits.today, t: T("visits today", "आज visits") },
-                  { n: visits.week, t: T("this week", "इस हफ़्ते") },
-                  { n: visits.taps, t: T("button taps", "बटन tap") },
-                ].map((x) => (
-                  <div key={x.t} className="rounded-xl bg-white/12 px-1 py-1.5">
-                    <p className="text-lg font-extrabold leading-none">{x.n.toLocaleString("en-IN")}</p>
-                    <p className="mt-1 text-[11px] font-semibold leading-tight text-white/85">{x.t}</p>
-                  </div>
+        <div className="rounded-3xl grad-brand p-4 text-white shadow-float">
+          <div className="flex items-center justify-between gap-2">
+            {both ? (
+              <div role="group" aria-label={T("Which link", "कौन-सा link")} className="inline-flex rounded-full bg-white/15 p-1 text-sm font-bold">
+                {([["site", "Website", Globe], ["card", "Card", IdCard]] as const).map(([k, label, I]) => (
+                  <button key={k} type="button" aria-pressed={view === k} onClick={() => { setPick(k); setCopied(false); }}
+                    className={`inline-flex min-h-9 items-center gap-1.5 rounded-full px-3.5 ${view === k ? "bg-white text-[#12144a]" : "text-white"}`}><I className="h-4 w-4" /> {label}</button>
                 ))}
               </div>
-            )}
-            <Link href="/poster/numbers" className="mt-1 inline-flex min-h-11 items-center text-[15px] font-bold text-white underline decoration-white/40 underline-offset-4">{T("See all numbers →", "सारे नंबर देखें →")}</Link>
-            <div className="mt-3 grid grid-cols-3 gap-2">
-              <a href={share} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-white px-2 text-sm font-bold text-[#128c4a]"><MessageCircle className="h-4 w-4" /> {T("Share", "भेजें")}</a>
-              <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(`https://${link}`); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* the link is above to copy by hand */ } }}
-                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-white/15 px-2 text-sm font-bold ring-1 ring-white/40">
-                {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} {copied ? T("Copied", "हो गया") : T("Copy", "Copy")}
-              </button>
-              <a href={`https://${link}`} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-white/15 px-2 text-sm font-bold ring-1 ring-white/40"><ExternalLink className="h-4 w-4" /> {T("Open", "खोलें")}</a>
-            </div>
+            ) : <p className="flex items-center gap-1.5 text-sm font-bold"><IdCard className="h-4 w-4" /> {T("Your card", "आपका card")}</p>}
+            <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-bold"><span className="h-2 w-2 rounded-full bg-[#4ade80]" /> {T("Live", "चालू है")}</span>
+          </div>
+          <a href={url} target="_blank" rel="noreferrer" className="mt-3 block truncate text-base font-bold">{link}</a>
+          {views !== null && (
+            <Link href="/poster/numbers" className="flex min-h-9 items-center gap-1.5 text-[13px] text-white/90">
+              <Eye className="h-4 w-4 shrink-0" />
+              <span className="min-w-0 truncate">{views > 0 ? T(`Opened ${num(views)} ${views === 1 ? "time" : "times"}`, `${num(views)} बार खुली`) : T("Not opened yet", "अभी किसी ने नहीं खोली")}{visits && visits.week > 0 ? T(` · ${num(visits.week)} this week · ${num(visits.today)} today`, ` · इस हफ़्ते ${num(visits.week)} · आज ${num(visits.today)}`) : ""}</span>
+              <ChevronRight className="h-4 w-4 shrink-0" />
+            </Link>
+          )}
+          <div className="mt-2 grid grid-cols-3 gap-2">
+            <a href={share} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-white px-2 text-sm font-bold text-[#128c4a]"><MessageCircle className="h-4 w-4" /> {T("Share", "भेजें")}</a>
+            <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* the link is above to copy by hand */ } }}
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-white/15 px-2 text-sm font-bold">
+              {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} {copied ? T("Copied", "हो गया") : T("Copy", "Copy")}
+            </button>
+            <a href={url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-white/15 px-2 text-sm font-bold"><ExternalLink className="h-4 w-4" /> {T("Open", "खोलें")}</a>
           </div>
         </div>
       )}
@@ -217,50 +216,6 @@ export function TodayWork({ hi }: { hi: boolean }) {
           <PhoneCall className="h-4 w-4" /> {T(`Start the call list · ${c.due}`, `Call list शुरू करें · ${c.due}`)}
         </Link>
       )}
-    </section>
-  );
-}
-
-/** The main doors of the app, right under the day's four actions, each with a few words on what it does, and the count of all
- *  tools on top (owner, 23 Dec 2026: "jab customer ko saari facility dikhegi tabhi uska man karega" — step 2 of the UI roadmap). */
-export function QuickGrid({ hi }: { hi: boolean }) {
-  const T = (en: string, h: string) => (hi ? h : en);
-  const ordersOn = useOrdersOn();
-  const items = [
-    ...(ordersOn ? [{ href: "/poster/orders", n: T("Stitching orders and karigars", "सिलाई के order और कारीगर"), t: T("Orders · Silai", "Orders · सिलाई"), I: Scissors, cls: "from-[#be185d] to-[#f43f5e]" }] : []),
-    { href: "/poster/site", n: T("Your business on one link", "आपका कारोबार एक लिंक पर"), t: T("Card & Website", "Card & Website"), I: CreditCard, cls: "from-[#2f5bf5] to-[#5b7cff]" },
-    { href: "/poster/crm", n: T("Every enquiry, with follow-ups", "हर पूछताछ, follow-up के साथ"), t: T("Customers", "ग्राहक"), I: Users, cls: "from-[#16a34a] to-[#22c55e]" },
-    // Bills, estimates, udhaar, stock, purchase, expenses — for every trade (owner, 23 Dec 2026: "ek super app")
-    { href: "/poster/mobile", n: T("Bills, udhaar, stock, GST", "बिल, उधार, stock, GST"), t: T("Bills & accounts", "बिल और हिसाब"), I: ReceiptText, cls: "from-[#b45309] to-[#f59e0b]" },
-    // Complaints, events, courses, salary slips, tasks… (lib/biz.ts; owner, 23 Dec 2026)
-    { href: "/poster/biz", n: T("Complaints, events, staff, salary…", "शिकायत, event, staff, salary…"), t: T("More tools", "और tools"), I: LayoutGrid, cls: "from-[#0f766e] to-[#14b8a6]" },
-    { href: "/poster/calendar", n: T("The month's posts, written ahead", "महीने के posts पहले से तैयार"), t: T("Calendar", "Calendar"), I: CalendarDays, cls: "from-[#f59e0b] to-[#fbbf24]" },
-    { href: "/poster/create", n: T("Posters, videos, ads", "Poster, video, ad"), t: T("Create post", "Post बनाएँ"), I: ImagePlus, cls: "from-[#ec4899] to-[#f472b6]" },
-    { href: "/poster/video", n: T("A video from one product photo", "एक product photo से video"), t: T("AI video", "AI video"), I: Clapperboard, cls: "from-[#8b3dff] to-[#c04ee8]" },
-    { href: "/poster/share", n: T("Your links and QR, one tap", "आपके लिंक और QR, एक tap में"), t: T("Share links", "Share links"), I: Share2, cls: "from-[#0ea5e9] to-[#38bdf8]" },
-    { href: "/poster/connect", n: T("WhatsApp, Facebook, Google", "WhatsApp, Facebook, Google"), t: "Connections", I: Link2, cls: "from-[#64748b] to-[#94a3b8]" },
-    { href: "/poster/automations", n: T("Follow-ups and wishes by themselves", "Follow-up और बधाई अपने-आप"), t: T("Automations", "अपने-आप काम"), I: Zap, cls: "from-[#0f766e] to-[#14b8a6]" },
-    { href: "/poster/manager", n: T("Gives work to staff and checks it", "Staff को काम देता और जाँचता है"), t: T("AI Manager", "AI Manager"), I: BrainCircuit, cls: "from-[#7c3aed] to-[#a78bfa]" },
-    { href: "/poster/plan", n: T("Your plan and what it gives", "आपका plan और उसमें क्या है"), t: T("My plan", "मेरा plan"), I: Sparkles, cls: "from-[#12144a] to-[#3b3f8f]" },
-  ];
-  return (
-    <section className="rounded-3xl border border-border bg-surface p-3 shadow-card">
-      <div className="flex items-center justify-between gap-2 px-1 pb-2.5">
-        <h2 className="text-sm font-bold"><span className="text-brand-ink">{TOOL_COUNT} tools</span> <span className="text-muted">{T("in your app", "आपके app में")}</span></h2>
-        <Link href="/poster/tools" className="shrink-0 rounded-full grad-brand px-3 py-1.5 text-[11px] font-bold text-white">{T("See all →", "सब देखें →")}</Link>
-      </div>
-      <div className="grid grid-cols-2 gap-2 xl:grid-cols-3">
-        {items.map((x) => (
-          <Link key={x.href} href={x.href} className="flex items-center gap-2.5 rounded-2xl border border-border bg-bg p-2 transition active:scale-[.98]">
-            <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-white shadow-sm ${x.cls}`}><x.I className="h-5 w-5" /></span>
-            <span className="min-w-0">
-              <span className="block text-[13px] font-bold leading-tight">{x.t}</span>
-              <span className="mt-0.5 line-clamp-2 block text-[11px] leading-tight text-muted">{x.n}</span>
-            </span>
-          </Link>
-        ))}
-        <Link href="/poster/tools" className="flex items-center justify-center rounded-2xl border border-dashed border-brand/40 bg-brand-soft p-2 text-center text-[12px] font-bold text-brand-ink">{T(`+ ${Math.max(0, TOOL_COUNT - items.length)} more tools →`, `+ ${Math.max(0, TOOL_COUNT - items.length)} और tools →`)}</Link>
-      </div>
     </section>
   );
 }

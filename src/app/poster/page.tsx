@@ -18,10 +18,11 @@ import { PremiumCard } from "@/components/poster/premium-lock";
 import { PremiumUpgrade } from "@/components/poster/premium-upgrade";
 import { PremiumLine } from "@/components/poster/premium-line";
 import { CardRenewBanner } from "@/components/poster/card-renew-banner";
-import { HomeHeader, HomeActions, TodayWork, QuickGrid, DatesSoon, ShopToday } from "@/components/poster/home-parts";
+import { HomeHeader, HomeActions, TodayWork, DatesSoon, ShopToday } from "@/components/poster/home-parts";
 import { FinishBar } from "@/components/poster/site-finish";
 import { NeedsAttention } from "@/components/poster/automations";
 import { HomeConnections } from "@/components/poster/home-connections";
+import { HomeShortcuts } from "@/components/poster/home-shortcuts";
 import { HomeNudges } from "@/components/poster/home-nudges";
 import { FirstSteps } from "@/components/poster/first-steps";
 import { HomeEmpty } from "@/components/poster/home-empty";
@@ -257,6 +258,8 @@ export default function TodayPage() {
       {/* The V-Card's year: shows only in its last 30 days, the 7-day grace and while paused. */}
       <CardRenewBanner />
       <HomeHeader name={profile?.name ?? ""} hi={hi} />
+      {/* Today's work right under the website and card (owner, 26 Dec 2026). */}
+      <TodayWork hi={hi} />
       {/* A new owner learns the app by doing seven small things (owner, 25 Dec 2026); one line for an old account, nothing when done. */}
       <FirstSteps hi={hi} />
       {/* WhatsApp, Facebook, Instagram, Google: what is linked right now, one tap to link it (owner, 26 Dec 2026). */}
@@ -264,13 +267,11 @@ export default function TodayPage() {
       {/* Four big doors with the day's real numbers (home redesign, 1 Dec 2026). The poster door scrolls to the poster below / beside. */}
       <HomeActions hi={hi} posterUrl={day === "today" ? today?.poster?.url : undefined} onPoster={() => document.getElementById("home-poster")?.scrollIntoView({ behavior: "smooth", block: "start" })} />
       <PushHome hi={hi} />
-      {/* Every main door, with the count of all tools — high up, so a new user sees how much is here (owner, 23 Dec 2026). */}
       <ShopToday hi={hi} />
       <DatesSoon hi={hi} />
-      <QuickGrid hi={hi} />
+      <HomeShortcuts hi={hi} />
       <NeedsAttention hi={hi} />
       <HomeNudges hi={hi} logo={profile ? profile.logo_url : undefined} />
-      <TodayWork hi={hi} />
       <FinishBar hi={hi} />
       {/* A partner's team, one dark line (opens Business). */}
       <BusinessStrip />

@@ -59,3 +59,9 @@ test("marks from the account are cleaned", () => {
   assert.deepEqual(F.cleanMarks(null), M);
   assert.deepEqual(F.cleanMarks({ skip: ["staff", "x", 3], seen: "report", hide: "yes" }), { skip: ["staff"], seen: [], hide: false });
 });
+
+test("finished: Home says well done, the set-up page keeps the list to change a step", () => {
+  const seen = { ...M, seen: ["poster", "report"] };
+  assert.equal(F.firstView(FULL, true, seen, NOW).show, "end");
+  assert.equal(F.firstView(FULL, true, seen, NOW, true).show, "open");
+});

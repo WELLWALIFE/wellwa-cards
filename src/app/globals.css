@@ -456,6 +456,8 @@ html[data-embed] .min-h-screen{min-height:0!important}
   .app-shell:has(.app-side) .app-main { padding-left: 40px; padding-right: 40px; padding-bottom: 48px; }
   .app-shell:has(.app-side) .app-page { max-width: 1040px; margin: 0 auto; }
   .app-shell:has(.app-side) .app-bar { left: calc(260px + (100vw - 260px) / 2) !important; max-width: 1040px; }
+  /* A bar over the page column is never wider than the column (at 1024-1300px its left part went under the sidebar, 26 Dec 2026). */
+  .app-shell:has(.app-side) .app-bar:not(.inset-x-0) { width: calc(100vw - 292px); }
   .app-shell:has(.app-side) .app-bar.inset-x-0 { left: 260px !important; right: 0; }
   .app-shell:has(.app-side) .app-bar-up { bottom: 16px !important; margin-bottom: 0 !important; }
   /* The demo pill sits in the sidebar, beside the logo, not over the page. */

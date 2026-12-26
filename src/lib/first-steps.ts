@@ -68,7 +68,8 @@ export function firstView(f: FirstFacts, wa: boolean | null, m: FirstMarks, now:
   const base = { steps, done, total: steps.length, next, all };
   if (f.card !== true || (m.hide && !always)) return { ...base, show: "none" };
   // Finished: said once to somebody who walked the steps; an old account that has everything already is told nothing.
-  if (all) return { ...base, show: !always && m.seen.length ? "end" : "none" };
+  // On the set-up page the finished list stays, so each step can be opened again to change it (owner, 26 Dec 2026).
+  if (all) return { ...base, show: always ? "open" : m.seen.length ? "end" : "none" };
   if (!next && !always) return { ...base, show: "none" };        // only unknowns are left
   const age = Date.parse(f.since);
   const fresh = Number.isFinite(age) && now - age < NEW_DAYS * 86400_000;
