@@ -76,8 +76,11 @@ export async function veoI2V({ key, imageBuf, prompt, outFile, ratio = "9:16", s
 // TESTING (owner, 27 Oct 2026): 360p clips cost about a third of 720p. Put back to "720p" before launch,
 // or set REAL_VIDEO_RES on the server. The clip is scaled up to 1080×1920 when it is joined.
 const REAL_RES = process.env.REAL_VIDEO_RES || "360p";
-export async function omniI2V({ key, imageBuf, refs = null, prompt, outFile, ratio = "9:16", sec = 8, log = () => {} }) {
-  const model = process.env.REAL_VIDEO_MODEL || "gemini-omni-1.1-flash";
+// exact (26 Dec 2026): the length also goes as the field response_format.duration ("3s" to "15s"). Google's guide: without
+// the field the length is read from the words, and a clip is 10 seconds when none is found — and every second is paid for.
+// quality and model: this one clip's own size and model; left out, the clip is made as before.
+export async function omniI2V({ key, imageBuf, refs = null, prompt, outFile, ratio = "9:16", sec = 8, exact = false, quality = "", model: asked = "", log = () => {} }) {
+  const model = asked || process.env.REAL_VIDEO_MODEL || "gemini-omni-1.1-flash";
   const BASE = "https://generativelanguage.googleapis.com/v1beta";
   const H = { "x-goog-api-key": key, "Content-Type": "application/json" };
   // refs = the product's own photos as REFERENCES (cinematic: the model frames every cut itself); else a first frame.
@@ -85,7 +88,7 @@ export async function omniI2V({ key, imageBuf, refs = null, prompt, outFile, rat
   const parts = [];
   for (const b of imgs) parts.push({ type: "image", data: (await sharp(b).rotate().resize(1280, 1280, { fit: "inside", withoutEnlargement: true }).jpeg({ quality: 90 }).toBuffer()).toString("base64"), mime_type: "image/jpeg" });
   const text = refs?.length ? `${prompt}\nThe video is ${sec} seconds long.` : `${prompt}\nThe clip is exactly ${sec} seconds long and starts on the given image as its first frame.`;
-  const body = { model, input: [...parts, { type: "text", text }], response_format: { type: "video", aspect_ratio: ratio === "16:9" ? "16:9" : "9:16", resolution: REAL_RES, delivery: "uri" }, background: false, store: false, stream: false };
+  const body = { model, input: [...parts, { type: "text", text }], response_format: { type: "video", aspect_ratio: ratio === "16:9" ? "16:9" : "9:16", resolution: quality || REAL_RES, ...(exact ? { duration: `${Math.max(3, Math.min(15, Math.round(sec)))}s` } : {}), delivery: "uri" }, background: false, store: false, stream: false };
   let res, j;
   for (let a = 0; ; a++) {
     res = await fetch(`${BASE}/interactions`, { method: "POST", headers: H, body: JSON.stringify(body), signal: AbortSignal.timeout(11 * 60_000) });

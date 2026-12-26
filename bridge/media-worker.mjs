@@ -24,6 +24,7 @@ import sharp from "sharp";
 import { renderAd, renderScene, defaultScript, FORMATS as AD_FORMATS, CTA_LABELS } from "./ad-engine.mjs";
 import * as AD_ENGINE from "./ad-engine.mjs";
 import { noBlackBox } from "./photo-cut.mjs";
+import { hookShotOf, SHOT_MODEL, SHOT_SEC, SHOT_RES } from "./hook-shot.mjs";
 import { renderRealisticAd, omniI2V } from "./realistic-engine.mjs";
 import { renderPresenterAd } from "./presenter-engine.mjs";
 import { wordCues, renderCuePngs, burnCaptions, reframe } from "./caption-engine.mjs";
@@ -1134,12 +1135,23 @@ async function withHook(adFile, fmt, inp, photos, dir, jobId, pro = null) {
     const { w: W, h: H } = AD_FORMATS[fmt] ?? AD_FORMATS.reel;
     const raw = path.join(dir, `hook-${fmt}.mp4`);
     if (!existsSync(raw)) {
+      // A filmed opening asked for with the job (the owner's own accounts only, checked by /api/media/ad): its own first
+      // picture and what happens in it. Anything that goes wrong → our own opening below, as for everybody.
+      const shot = hookShotOf(inp, fmt);
+      if (shot && GEMINI) {
+        try {
+          const frame = await fetchPhoto(shot.frame);
+          if (!frame) throw new Error("the first picture could not be loaded");
+          await omniI2V({ key: GEMINI, model: SHOT_MODEL, imageBuf: frame, prompt: shot.prompt, outFile: raw, ratio: "9:16", sec: SHOT_SEC, exact: true, quality: SHOT_RES, log: (m) => console.log(`[ad] ${jobId.slice(0, 8)} filmed opening ${m}`) });
+          console.log(`[ad] ${jobId.slice(0, 8)} filmed opening made (${SHOT_SEC}s ${SHOT_RES})`);
+        } catch (e) { rmSync(raw, { force: true }); console.error(`[ad] ${jobId.slice(0, 8)} filmed opening failed, our own is used:`, e instanceof Error ? e.message : e); }
+      }
       const prompt = `A 3-second premium TV-commercial opening shot that stops the scroll: the product shown in the reference image(s) <IMAGE_REF_0>, alone and beautifully lit in a luxury modern Indian ${/water|ioniz|purif|kitchen|food|cook/i.test(`${inp.category} ${inp.product}`) ? "kitchen" : "home"}. A slow cinematic push-in, a soft light sweep gliding across the product's front, floating golden bokeh particles, shallow depth of field, rich contrast. The product stays exactly as in the reference images — same shape, colours, screen and logo. Nothing flows from anywhere except the product's own outlet; no other tap or appliance. No on-screen text. Audio: a deep cinematic whoosh rising into a soft music hit; no speech.`;
       // First frame = the ad's own first room with the product standing in it, so the hook flows into the pictures.
       const first = pro?.bgs?.[0] ? await AD_ENGINE.heroStill({ bg: pro.bgs[0], cut: pro.cut, photo: photos[0], fmt }).catch(() => null) : null;
       // Our own hook by default — eased push-in, light sweep, golden particles, whoosh — ₹0 and the product never bends.
       // HOOK_AI=1 on the server brings back the Gemini-filmed hook.
-      if (process.env.HOOK_AI !== "1") {
+      if (!existsSync(raw) && process.env.HOOK_AI !== "1") {
         const still = first || (photos[0] ? await sharp(photos[0]).resize(W, H, { fit: "contain", background: "#111" }).jpeg().toBuffer() : null);
         if (still) await AD_ENGINE.motionHook(ffArr, still, raw, { fmt, sec: 3 });
       }

@@ -8,6 +8,8 @@ import { scriptFromPlan, identityPhotos } from "@/lib/media/ad-v2";
 import { sanitizeShot } from "@/lib/media/ad-planner";
 import { runGates } from "@/lib/media/ad-rules";
 import { blockingFields, type ProductFacts, type ProductPhoto } from "@/lib/media/product-facts";
+import { hookShotIn, asksHookShot } from "@/lib/media/hook-shot";
+import { ownerOwnAccount } from "@/lib/owner-test";
 
 const AD_LANGS = ["hi", "hinglish", "en", "mr", "gu", "pa", "bn", "ta", "te", "kn", "ml", "or"];
 const S = (v: unknown, n: number) => String(v ?? "").trim().slice(0, n);
@@ -63,6 +65,10 @@ export async function POST(request: Request) {
     cinematic: tier === "realistic" && b.cinematic === true,
     // Product video "Live शुरुआत": a 3-second Gemini video in front of the picture ad.
     hook: tier === "template" && b.hook === true,
+    // That opening filmed from its own first picture: the owner's own accounts only — each one costs real money at Google.
+    hookShot: tier === "template" && b.hook === true && asksHookShot(b.hookShot)
+      ? hookShotIn(b.hookShot, { template: true, hook: true, own: await ownerOwnAccount({ id: session.user.id, email: session.user.email ?? undefined }) })
+      : undefined,
     variants: Number(b.variants) === 3 && (b.tier === "template" || b.tier === "realistic") ? 3 : 1,
   };
   // Never sell what we do not render: the realistic pipeline always makes exactly one video

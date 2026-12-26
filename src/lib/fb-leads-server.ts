@@ -10,8 +10,7 @@ import "server-only";
 // A franchise / sales team: the leads go to the CRM of the account that connected (they connect from their sales CRM login).
 import { graph, META_APP_ID, META_APP_SECRET, REDIRECT_URI, GRAPH, metaConfigured } from "@/lib/social-server";
 import { restAsService } from "@/lib/poster-server";
-import { adminRow } from "@/lib/admin-v2";
-import { isOwnerEmail } from "@/lib/owner-emails";
+import { ownerOwnAccount } from "@/lib/owner-test";
 import { alertNewLead } from "@/lib/lead-in";
 import { legalPagesOn } from "@/lib/site-legal";
 import {
@@ -34,15 +33,10 @@ export const FB_LEADS_COOKIE = "sh_fbl";
 export async function fbLeadsAllowed(user: { id: string; email?: string }): Promise<boolean> {
   if (!metaConfigured()) return false;
   if (leadsFlagOn()) return true;
-  if (isOwnerEmail(user.email)) return true;
-  const row = await adminRow(user.id).catch(() => null);
-  if (row && row.active && row.role === "super_admin") return true;
-  // The owner's own test account (owner, 20 Dec 2026), so the lead-forms login can be tried and recorded before App Review.
-  // The login handle (@JS_Yadav, @Next_Level) is profiles.username, not the card's address.
-  const prof = list(await restAsService<{ username: string }[]>(`profiles?id=eq.${enc(user.id)}&select=username&limit=1`).catch(() => null));
-  return prof.some((p) => TEST_USERNAMES.has(String(p.username ?? "").replace(/^@/, "").toLowerCase()));
+  // A platform owner, a Super Admin, or the owner's own test account (owner, 20 Dec 2026), so the lead-forms login can be
+  // tried and recorded before App Review. The list lives in src/lib/owner-test.ts.
+  return ownerOwnAccount(user);
 }
-const TEST_USERNAMES = new Set(["js_yadav", "next_level"]);
 
 /** Migration 0118 has run (the tables answer). */
 export async function fbLeadsMigrated(): Promise<boolean> {
