@@ -41,7 +41,7 @@ export function StartList({ hi, setup, staffCount, karigarCount, orderCount, onN
     { k: "works", auto: worksChanged, href: "/poster/orders/setup",
       t: T("Kinds of work and inch / cm, then Save setup", "काम की list और inch / cm, फिर Save setup"), s: T("Setup & flow → 3 · Kinds of work: add or remove work, pick inch or cm. Then tap Save setup at the bottom.", "Setup · Flow → 3: काम जोड़ें या हटाएँ, inch या cm चुनें। फिर नीचे Save setup दबाएँ।") },
     { k: "whatsapp", auto: false, optional: true, href: "/poster/connect",
-      t: T("Connect the shop's WhatsApp", "दुकान का WhatsApp जोड़ें"), s: T("Connect apps → WhatsApp. Without it staff and karigars still get the app notification, but not the WhatsApp message.", "Connect apps → WhatsApp। इसके बिना staff को app का notification तो जाता है, WhatsApp message नहीं।") },
+      t: T("Connect the shop's WhatsApp", "दुकान का WhatsApp जोड़ें"), s: T("Connections → WhatsApp. Without it staff and karigars still get the app notification, but not the WhatsApp message.", "Connections → WhatsApp। इसके बिना staff को app का notification तो जाता है, WhatsApp message नहीं।") },
     { k: "test", auto: orderCount > 0, action: onNewOrder,
       t: T("Book one test order", "एक test order बुक करें"), s: T("+ New order with your own mobile number: see the job number, the message to the first step and the slip on WhatsApp. Then cancel it.", "+ New order अपने ही mobile से: job number, पहले step वाले को message और WhatsApp slip देखें। फिर cancel कर दें।") },
   ];

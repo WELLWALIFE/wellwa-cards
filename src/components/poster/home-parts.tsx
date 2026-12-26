@@ -238,7 +238,7 @@ export function QuickGrid({ hi }: { hi: boolean }) {
     { href: "/poster/create", n: T("Posters, videos, ads", "Poster, video, ad"), t: T("Create post", "Post बनाएँ"), I: ImagePlus, cls: "from-[#ec4899] to-[#f472b6]" },
     { href: "/poster/video", n: T("A video from one product photo", "एक product photo से video"), t: T("AI video", "AI video"), I: Clapperboard, cls: "from-[#8b3dff] to-[#c04ee8]" },
     { href: "/poster/share", n: T("Your links and QR, one tap", "आपके लिंक और QR, एक tap में"), t: T("Share links", "Share links"), I: Share2, cls: "from-[#0ea5e9] to-[#38bdf8]" },
-    { href: "/poster/connect", n: T("WhatsApp, Facebook, Google", "WhatsApp, Facebook, Google"), t: T("Connect apps", "Apps जोड़ें"), I: Link2, cls: "from-[#64748b] to-[#94a3b8]" },
+    { href: "/poster/connect", n: T("WhatsApp, Facebook, Google", "WhatsApp, Facebook, Google"), t: "Connections", I: Link2, cls: "from-[#64748b] to-[#94a3b8]" },
     { href: "/poster/automations", n: T("Follow-ups and wishes by themselves", "Follow-up और बधाई अपने-आप"), t: T("Automations", "अपने-आप काम"), I: Zap, cls: "from-[#0f766e] to-[#14b8a6]" },
     { href: "/poster/manager", n: T("Gives work to staff and checks it", "Staff को काम देता और जाँचता है"), t: T("AI Manager", "AI Manager"), I: BrainCircuit, cls: "from-[#7c3aed] to-[#a78bfa]" },
     { href: "/poster/plan", n: T("Your plan and what it gives", "आपका plan और उसमें क्या है"), t: T("My plan", "मेरा plan"), I: Sparkles, cls: "from-[#12144a] to-[#3b3f8f]" },

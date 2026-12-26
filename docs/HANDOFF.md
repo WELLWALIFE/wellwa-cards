@@ -1671,3 +1671,10 @@ Built by eight agents plus the main session; checks: tsc clean, 858 lib tests + 
 - Growth running: "Upgrade to Website Premium" 3,000 one time stays (/poster/site/advanced). Website Standard owner: the same upgrade by WhatsApp message.
 - Left as it was, the owner decides: a running Growth Plan still switches a website on (Pricing says it needs a website plan); the partner pages
   /poster/business/plan and /subscription still name "Standard / Premium" (the earning plan); the Refund page has no rule for a yearly website.
+
+## 26 Dec 2026, late night: Connections on Home (owner: "होम पे कनेक्शन का ऑप्शन नहीं दिख रहा")
+- `src/components/poster/home-connections.tsx`, under the first steps on Home: WhatsApp, Facebook, Instagram, Google with Connected /
+  Connect again / Connect, each opening its own screen. All four connected = one thin line. Not on the empty Home of a brand-new account.
+- The rule is `src/lib/conn-state.ts` (test beside it): an answer that did not come shows "Open", never "Connect".
+- A number on the official API counts as connected here and on /poster/connect (`useChannels` reads /api/wa-cloud/account when no QR).
+- One name everywhere: "Connections" (was "Connect apps" on Home and in All tools).

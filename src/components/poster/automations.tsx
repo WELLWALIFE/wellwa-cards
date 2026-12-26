@@ -13,11 +13,13 @@ export type Acct = { id: string; provider: "facebook" | "instagram" | "whatsapp"
 export type PostRow = { id: string; provider: string; status: string; error: string | null; created_at: string };
 type Google = { connected: boolean; status: string; title: string; auto_post: boolean; auto_reply: boolean; last_error: string };
 /** broken: linked, but customers' messages could not be read for a day (bridge `linkBroken`) — the number must be linked again. */
-type Wa = { linked: boolean; aiPlan: boolean; ai: boolean; broken?: boolean } | null;   // null: the WhatsApp service did not answer
+type Wa = { linked: boolean; aiPlan: boolean; ai: boolean; broken?: boolean; /** a number on the official API is on */ api?: boolean; /** the service answered with an error */ down?: boolean } | null;   // null: the WhatsApp service did not answer
 type Prefs = { festival_wishes: boolean; review_ask: boolean };
 export type Channels = {
   accounts: Acct[]; plan: string; trial: { free: boolean; active: boolean; until: string | null } | null;
   google: Google; wa: Wa; prefs: Prefs | null; posts: PostRow[];
+  /** Which answers came back (an unread one is not "not connected"). */
+  read: { social: boolean; google: boolean };
 };
 
 /** A linked account that is not "ok" cannot post or reply: it needs to be connected again. One rule for every screen. */
@@ -41,10 +43,13 @@ export function useChannels(opts: { wa?: boolean; prefs?: boolean; skip?: boolea
         wantWa ? (async (): Promise<Wa> => {
           const s = await api<{ state?: string; aiActive?: boolean; linkBroken?: boolean; error?: string }>("/api/wa/status", { fresh }).catch(() => null);
           if (!s) return null;
-          if (s.status === 402) return { linked: false, aiPlan: false, ai: false };
           const linked = s.ok && s.data.state === "connected";
+          // Not linked by QR: the number may be on WhatsApp's official API.
+          const official = linked ? null : await api<{ account?: { enabled?: boolean } | null }>("/api/wa-cloud/account", { fresh }).catch(() => null);
+          const apiOn = !!official?.ok && official.data.account?.enabled === true;
+          if (s.status === 402) return { linked: false, aiPlan: false, ai: false, api: apiOn };
           const cfg = linked ? await api<{ enabled?: boolean }>("/api/wa/config", { fresh }).catch(() => null) : null;
-          return { linked, aiPlan: s.data.aiActive !== false, ai: linked && !!cfg?.ok && waAiOn(cfg.data), broken: linked && s.data.linkBroken === true };
+          return { linked, aiPlan: s.data.aiActive !== false, ai: linked && !!cfg?.ok && waAiOn(cfg.data), broken: linked && s.data.linkBroken === true, api: apiOn, down: !s.ok || !!s.data.error };
         })() : Promise.resolve(null),
         wantPrefs ? api<{ prefs?: Prefs }>("/api/crm/customers", { fresh }).catch(() => null) : Promise.resolve(null),
       ]);
@@ -52,6 +57,7 @@ export function useChannels(opts: { wa?: boolean; prefs?: boolean; skip?: boolea
         accounts: acc.data.accounts ?? [], plan: acc.data.plan ?? "free", trial: acc.data.status_trial ?? null,
         google: { connected: !!g.data.connected, status: g.data.status ?? "none", title: g.data.title ?? "", auto_post: !!g.data.auto_post, auto_reply: !!g.data.auto_reply, last_error: g.data.last_error ?? "" },
         wa, prefs: prefs?.ok ? prefs.data.prefs ?? null : null, posts: hist.data.posts ?? [],
+        read: { social: acc.ok, google: g.ok },
       });
       setErr(false);
     } catch { setErr(true); }

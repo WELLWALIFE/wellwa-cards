@@ -21,6 +21,7 @@ import { CardRenewBanner } from "@/components/poster/card-renew-banner";
 import { HomeHeader, HomeActions, TodayWork, QuickGrid, DatesSoon, ShopToday } from "@/components/poster/home-parts";
 import { FinishBar } from "@/components/poster/site-finish";
 import { NeedsAttention } from "@/components/poster/automations";
+import { HomeConnections } from "@/components/poster/home-connections";
 import { HomeNudges } from "@/components/poster/home-nudges";
 import { FirstSteps } from "@/components/poster/first-steps";
 import { HomeEmpty } from "@/components/poster/home-empty";
@@ -258,6 +259,8 @@ export default function TodayPage() {
       <HomeHeader name={profile?.name ?? ""} hi={hi} />
       {/* A new owner learns the app by doing seven small things (owner, 25 Dec 2026); one line for an old account, nothing when done. */}
       <FirstSteps hi={hi} />
+      {/* WhatsApp, Facebook, Instagram, Google: what is linked right now, one tap to link it (owner, 26 Dec 2026). */}
+      <HomeConnections hi={hi} />
       {/* Four big doors with the day's real numbers (home redesign, 1 Dec 2026). The poster door scrolls to the poster below / beside. */}
       <HomeActions hi={hi} posterUrl={day === "today" ? today?.poster?.url : undefined} onPoster={() => document.getElementById("home-poster")?.scrollIntoView({ behavior: "smooth", block: "start" })} />
       <PushHome hi={hi} />

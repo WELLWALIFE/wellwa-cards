@@ -51,6 +51,10 @@ export default function Connections() {
       if (!(await isLoggedIn())) { router.replace("/login?next=/poster/connect"); return; }
       // WhatsApp AI (the bot on the owner's own number)
       api<{ state?: string; me?: unknown; error?: string; aiActive?: boolean }>("/api/wa/status").then((r) => {
+        // Not linked by QR: the number may be on WhatsApp's official API (the same answer as the strip on Home).
+        if (!(r.ok && r.data.state === "connected")) {
+          void api<{ account?: { enabled?: boolean } | null }>("/api/wa-cloud/account").then((x) => { if (x.ok && x.data.account?.enabled) setWa("on"); }).catch(() => undefined);
+        }
         if (r.status === 402) return setWa("paid");
         if (!r.ok || r.data.error) return setWa("off");
         // Linked on the free plan: the number works (Status, leads) — the AI auto-reply needs Growth.
