@@ -6,18 +6,28 @@ self.addEventListener("push", (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch { data = { title: "Shubhora", body: event.data ? event.data.text() : "" }; }
   const title = data.title || "Shubhora";
+  const url = data.url || "/dashboard";
+  // A reminder that rings (…?ring=<id>) carries its answers as buttons on the notification itself (owner, 26 Dec 2026). A phone
+  // shows as many as it allows (Android: two), so "done" and "in 10 minutes" come first.
+  const max = (self.Notification && self.Notification.maxActions) || 0;
+  const actions = /[?&]ring=/.test(url) && max > 0
+    ? [{ action: "done", title: "✅ हो गया" }, { action: "later", title: "⏰ 10 मिनट बाद" }, { action: "skip", title: "आज नहीं" }].slice(0, max)
+    : undefined;
   event.waitUntil(self.registration.showNotification(title, {
     body: data.body || "",
     icon: data.icon || "/icon.png",
     badge: data.badge || "/icon.png",
     tag: data.tag,
-    data: { url: data.url || "/dashboard" },
+    data: { url },
+    ...(actions ? { actions, requireInteraction: true } : {}),
   }));
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const url = (event.notification.data && event.notification.data.url) || "/dashboard";
+  let url = (event.notification.data && event.notification.data.url) || "/dashboard";
+  // A button on a reminder: the app opens and does that answer by itself (the app holds the login, this file does not).
+  if ((event.action === "done" || event.action === "later" || event.action === "skip") && /[?&]ring=/.test(url)) url += "&do=" + event.action;
   event.waitUntil((async () => {
     const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const c of all) {

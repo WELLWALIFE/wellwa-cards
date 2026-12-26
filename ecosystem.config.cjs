@@ -4,7 +4,7 @@ const cwd = "/opt/neuraledge/app";
 const cron = (name, script, cron_restart, args) => ({ name, script: `${cwd}/bridge/${script}`, cwd, args, cron_restart, autorestart: false, interpreter: "/usr/bin/node" });
 module.exports = {
   apps: [
-    { name: "neuraledge-app", script: "/usr/bin/npm", args: "start -- -p 3001", cwd, autorestart: true },
+    { name: "neuraledge-app", script: "/usr/bin/npm", args: "start -- -p 3001 -H 127.0.0.1", cwd, autorestart: true },
     { name: "neuraledge-bridge", script: `${cwd}/bridge/manager.mjs`, cwd, autorestart: true, interpreter: "/usr/bin/node" },
     // AI phone receptionist: the telephony provider streams calls to ws://127.0.0.1:8790/stream (Apache proxies /phone/stream).
     { name: "neuraledge-phone", script: `${cwd}/bridge/phone-worker.mjs`, cwd, autorestart: true, interpreter: "/usr/bin/node" },

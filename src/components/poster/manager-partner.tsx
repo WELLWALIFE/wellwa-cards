@@ -5,7 +5,7 @@
 // staff, without the AI Manager being switched on, and without WhatsApp (the ring then comes as the phone's notification).
 // Data: /api/manager/partner (src/lib/partner-server.ts). Before its database step has run the card is the old "My own work" list:
 // add, tick, remove, with a reminder by the hour; what cannot work yet is not shown.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Bell, Check, Loader2, Pause, Pencil, Play, Plus, Trash2, X } from "lucide-react";
 import { api } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
@@ -56,7 +56,22 @@ export function ManagerPartner({ tick = 0 }: { tick?: number }) {
     document.addEventListener("visibilitychange", again);
     return () => { clearInterval(t); document.removeEventListener("visibilitychange", again); };
   }, [load]);
-  useEffect(() => { const t = setTimeout(() => setWant(new URLSearchParams(window.location.search).get("ring") ?? ""), 0); return () => clearTimeout(t); }, []);
+  const [act, setAct] = useState("");               // ?do=done|later|skip: a button pressed on the notification itself
+  useEffect(() => { const t = setTimeout(() => { const q = new URLSearchParams(window.location.search); setWant(q.get("ring") ?? ""); const d = q.get("do") ?? ""; if (d === "done" || d === "later" || d === "skip") setAct(d); }, 0); return () => clearTimeout(t); }, []);
+  // The answer from the notification's button is given once, only for that reminder and only while it is still ringing; the
+  // address is cleaned so a reload never answers again.
+  const acted = useRef(false);
+  useEffect(() => {
+    if (!act || acted.current || !s || !want) return;
+    acted.current = true;
+    window.history.replaceState(null, "", window.location.pathname);
+    if (!s.ringing.some((r) => r.id === want)) return;
+    const t = setTimeout(() => { void (async () => {
+      const r = await api<State>("/api/manager/partner", { method: "POST", json: { action: act, id: want, ...(act === "later" ? {} : { ring: true }) } }).catch(() => null);
+      if (r?.ok) setS((old) => ({ ...r.data, wa: old?.wa }));
+    })(); }, 0);
+    return () => clearTimeout(t);
+  }, [act, s, want]);
 
   async function post(action: string, json: Record<string, unknown>): Promise<boolean> {
     if (busy) return false;
