@@ -4,7 +4,7 @@ import type { Card } from "@/lib/types";
 
 const g3 = (mg: number) => (mg / 1000).toFixed(3);
 const money = (paise: number) => "₹" + Math.round(paise / 100).toLocaleString("en-IN");
-const ICON: Record<string, string> = { ring: "💍", chain: "📿", bangle: "⭕", necklace: "📿", mangalsutra: "📿", earring: "✨", pendant: "🔶", nose: "✨", payal: "〰️", coin: "🪙", silver: "🥈" };
+const ICON: Record<string, string> = { ring: "💍", chain: "📿", bangle: "⭕", necklace: "📿", mangalsutra: "📿", earring: "✨", pendant: "🔶", nose: "✨", payal: "〰️", coin: "🥇", silver: "🥈" };
 
 export type CataloguePiece = NonNullable<Card["jewelCatalog"]>["items"][number];
 

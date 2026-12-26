@@ -7,6 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, LayoutGrid, Home, PlusCircle, Users, Handshake, UserCircle, CreditCard, Settings, Share2, LogOut, Languages, Link2, ChevronsUpDown, HelpCircle, Store, Zap, BrainCircuit, ListChecks } from "lucide-react";
 import { TOOL_COUNT, TOOL_GROUPS, toolAt } from "@/lib/tool-catalog";
+import { FindButton } from "@/components/poster/find-anything";
 import { useAccountKind, showsPartnerUi } from "@/lib/use-account-kind";
 import { useT, LangToggle } from "@/lib/poster-i18n";
 import { usePlan } from "@/lib/plan";
@@ -24,8 +25,9 @@ const DUKAAN = "/poster/dukaan";
 
 function isActive(href: string, p: string): boolean {
   if (href === DUKAAN) return /^\/poster\/(dukaan|jewellery|orders|mobile)(\/|$)/.test(p);
-  if (href === "/poster") return p === "/poster" || p.startsWith("/poster/history");
-  if (href === "/poster/more") return /^\/poster\/(more|setup|social|report|guide|connect|automations|manager|profiles)/.test(p);
+  // Home holds the set-up, the connections, past work and help; Me is only the person (owner, 27 Dec 2026).
+  if (href === "/poster") return p === "/poster" || /^\/poster\/(history|library|setup|social|report|guide|connect|automations|manager|profiles)(\/|$)/.test(p);
+  if (href === "/poster/more") return /^\/poster\/(more|settings|account)(\/|$)/.test(p);
   if (href === "/poster/create") return /^\/poster\/(create|video|calendar|brand|testimonials|card|text-video|explainer|reel|photoshoot|website)/.test(p);
   if (href === "/poster/crm") return /^\/poster\/(crm|leads|learn)/.test(p);
   return p.startsWith(href);
@@ -93,11 +95,11 @@ export function PosterNav() {
   const groups = TOOL_GROUPS.map((g) => (g.key !== "trade" ? g : { ...g, tools: g.tools.filter((x) => (x.href === "/poster/orders" ? ordersOn : x.href === "/poster/jewellery" ? shop.jewellery : true)) })).filter((g) => g.tools.length && !(g.key === "trade" && dukaan));   // My Shop opens these: not said twice
   const cur = toolAt(p);
   // A screen that is one of the main items is lit there only: its group neither opens nor lights up too.
-  const main = sideTabs.some((x) => x.href === cur);
+  const main = sideTabs.some((x) => x.href === cur) || cur === "/poster/setup/all";   // Set-up has its own line at the foot
   const curGroup = main ? "" : groups.find((g) => g.tools.some((x) => x.href === cur) || (g.home && (p === g.home || p.startsWith(`${g.home}/`))))?.key ?? "";
   const rest: Tab[] = [
     { href: "/poster/plan", label: hi ? "मेरा plan" : "My plan", icon: CreditCard },
-    { href: "/poster/settings", label: hi ? "Settings" : "Settings", icon: Settings },
+    { href: "/poster/setup/all", label: "Set-up", icon: Settings },
     ...(franchiseCode ? [{ href: "/admin", label: hi ? `Franchise panel · ${franchiseCode}` : `Franchise panel · ${franchiseCode}`, icon: Store }] : []),
   ];
   // The profile steps (You, Company…) stay inside the app, tabs and all (owner's call, 2 Oct 2026); only the very
@@ -137,13 +139,14 @@ export function PosterNav() {
           <span className="text-[1.15rem] font-extrabold tracking-tight text-ink">Shubhora</span>
         </Link>
         <nav className="flex-1 overflow-y-auto px-3 pb-4">
+          <FindButton look="side" />
           {/* One pattern for every item (owner, 26 Nov 2026: "jis par click karein wo highlight ho — My Shop hamesha highlight lagta hai ki
               wahi khula hai"): only the screen that is open is filled; the rest are plain and light up on hover. A click leaves no outline
               (keyboard focus still shows one). */}
           <ul className="space-y-0.5">
             {sideTabs.map((x) => {
               // A Quick-open item that is the open screen (Orders · Silai under My Shop) is the one lit, not both.
-              const active = isActive(x.href, p) && !(cur && cur !== x.href && !(x.href === DUKAAN && /^\/poster\/(orders|jewellery)/.test(cur))) && !rest.some((q) => p.startsWith(q.href)) && !p.startsWith("/poster/tools");
+              const active = isActive(x.href, p) && !(cur && cur !== x.href && !(x.href === DUKAAN && /^\/poster\/(orders|jewellery)/.test(cur))) && !rest.some((q) => p.startsWith(q.href)) && !p.startsWith("/poster/tools") && !(x.href === "/poster" && sideTabs.some((q) => q.href !== "/poster" && isActive(q.href, p)));
               return (
                 <li key={x.href}>
                   <Link href={x.href} aria-current={active ? "page" : undefined} className={`${SIDE} py-2.5 text-sm font-semibold ${active ? SIDE_ON : "text-ink hover:bg-surface2"}`}>
@@ -180,7 +183,7 @@ export function PosterNav() {
           </ul>
           <ul className="mt-3 space-y-0.5 border-t border-border pt-3">
             {rest.map((x) => {
-              const active = p.startsWith(x.href);
+              const active = p.startsWith(x.href) || (x.href === "/poster/plan" && p.startsWith("/poster/credits"));
               return (
                 <li key={x.href}>
                   <Link href={x.href} aria-current={active ? "page" : undefined} className={`${SIDE} py-2 text-[13px] font-medium ${active ? SIDE_ON : "text-muted hover:bg-surface2 hover:text-ink"}`}>
@@ -255,7 +258,7 @@ function SideAccount({ hi }: { hi: boolean }) {
       {sharing && <ShareSheet onClose={() => setSharing(false)} />}
       {open && (
         <div className="absolute bottom-full left-3 right-3 mb-2 overflow-hidden rounded-2xl border border-border bg-surface shadow-xl">
-          <Link href="/poster/settings" className={item}><Settings className="h-4 w-4 text-muted" /> Settings</Link>
+          <Link href="/poster/more" className={item}><UserCircle className="h-4 w-4 text-muted" /> {hi ? "मेरी profile" : "My profile"}</Link>
           <Link href="/poster/plan" className={item}><CreditCard className="h-4 w-4 text-muted" /> {hi ? "Plan और credits" : "Plan & credits"}</Link>
           {showsPartnerUi(kind) && <Link href="/poster/business" className={item}><Handshake className="h-4 w-4 text-muted" /> {hi ? "कमाई" : "Earn"}</Link>}
           <Link href="/poster/setup/all" className={item}><ListChecks className="h-4 w-4 text-muted" /> {hi ? "Set-up — सब एक जगह" : "Set-up"}</Link>
@@ -263,7 +266,7 @@ function SideAccount({ hi }: { hi: boolean }) {
           <Link href="/poster/automations" className={item}><Zap className="h-4 w-4 text-muted" /> Automations</Link>
           <Link href="/poster/manager" className={item}><BrainCircuit className="h-4 w-4 text-muted" /> AI Manager</Link>
           <button type="button" onClick={() => { setOpen(false); setSharing(true); }} className={item}><Share2 className="h-4 w-4 text-muted" /> {hi ? "मेरे links share करें" : "Share my links"}</button>
-          <Link href="/poster/guide" className={item}><HelpCircle className="h-4 w-4 text-muted" /> {hi ? "कैसे चलाएँ" : "How to use"}</Link>
+          <Link href="/poster/guide" className={item}><HelpCircle className="h-4 w-4 text-muted" /> {hi ? "मदद" : "Help"}</Link>
           <div className="flex items-center justify-between px-3 py-2.5 text-sm"><span className="inline-flex items-center gap-2.5"><Languages className="h-4 w-4 text-muted" /> {hi ? "भाषा" : "Language"}</span><LangToggle /></div>
           <button type="button" onClick={logout} className={`${item} border-t border-border text-danger`}><LogOut className="h-4 w-4" /> {hi ? "लॉग आउट" : "Log out"}</button>
         </div>

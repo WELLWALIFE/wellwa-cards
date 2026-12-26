@@ -5,11 +5,11 @@
 // Pure; tested in setup-all.test.mjs. The facts come from /api/setup/state (the account's records) and from the phone itself.
 
 export type SetupKey =
-  | "business" | "hours" | "website" | "bills"
+  | "business" | "logo" | "profiles" | "hours" | "website" | "address" | "products" | "bills"
   | "mobile" | "whatsapp" | "line"
-  | "who" | "training" | "followups" | "staff" | "manager"
-  | "posts" | "google" | "facebook" | "instagram"
-  | "push" | "language" | "password" | "delete";
+  | "who" | "training" | "followups" | "crm" | "staff" | "manager"
+  | "posts" | "google" | "facebook" | "instagram" | "auto"
+  | "push" | "language" | "plan" | "password" | "delete";
 export type GroupKey = "business" | "numbers" | "customers" | "posts" | "you";
 /** on / off / unfinished are the three pills. unknown = could not be read. plan = not in this account's plan. none = a line with no state. */
 export type SetupState = "on" | "off" | "unfinished" | "unknown" | "plan" | "none";
@@ -39,6 +39,8 @@ export type SetupFacts = ServerFacts & {
   /** A running plan, or daily posters bought alone. */
   postsPlan: boolean | null;
   business: { name: boolean; kind: boolean } | null;
+  /** The logo is on the profile that posters, bills and the website read. */
+  logo: boolean | null;
   /** A mobile number is saved for the login. */
   mobile: boolean | null;
   wa: { linked: boolean; broken: boolean } | null;
@@ -48,7 +50,7 @@ export type SetupFacts = ServerFacts & {
   who: Who | null;
   push: "on" | "off" | "blocked" | "unsupported" | null;
 };
-export const NO_FACTS: SetupFacts = { ...NO_SERVER_FACTS, aiPlan: null, postsPlan: null, business: null, mobile: null, wa: null, aiOn: null, who: null, push: null };
+export const NO_FACTS: SetupFacts = { ...NO_SERVER_FACTS, aiPlan: null, postsPlan: null, business: null, logo: null, mobile: null, wa: null, aiOn: null, who: null, push: null };
 
 type Words = { en: string; hi: string };
 type Def = {
@@ -85,10 +87,20 @@ const DEFS: Def[] = [
   { key: "business", group: "business", emoji: "🏪", en: "Business details", hi: "कारोबार की जानकारी", subEn: "Name, kind of work and city", subHi: "नाम, काम और शहर", step: 1, kind: "task", owner: true,
     href: () => "/poster/onboard?step=site",
     state: (f) => (!f.business ? "unknown" : f.business.name && f.business.kind ? "on" : f.business.name || f.business.kind ? "unfinished" : "off") },
+  { key: "logo", group: "business", emoji: "🎯", en: "Logo and brand", hi: "Logo और brand", subEn: "On your posters, bills and website", subHi: "Poster, बिल और website पर", kind: "task", owner: true,
+    href: () => "/poster/brand/setup",
+    state: (f) => (f.logo === null ? "unknown" : f.logo ? "on" : "off") },
+  { key: "profiles", group: "business", emoji: "🖼️", en: "Name and photo on posters", hi: "Poster पर नाम और photo", subEn: "Name, photo, number and language of each profile", subHi: "हर profile का नाम, photo, नंबर और भाषा", kind: "plain", owner: true,
+    href: () => "/poster/profiles", state: () => "none" },
   { key: "website", group: "business", emoji: "🌐", en: "Website and card", hi: "Website और card", subEn: "Your business on one link", subHi: "आपका कारोबार एक link पर", step: 3, kind: "task", owner: true,
     href: () => "/poster/site",
     state: (f) => (!f.card ? "unknown" : f.card.real && f.card.site ? "on" : f.card.real ? "unfinished" : "off"),
     note: (f) => (f.card?.real && !f.card.site ? { en: "The card is made. The website is not on yet.", hi: "Card बन गया है। Website अभी चालू नहीं है।" } : null) },
+  { key: "address", group: "business", emoji: "🌍", en: "Web address", hi: "Web address", subEn: "Change your link, or use your own www name", subHi: "अपना link बदलें, या अपना www नाम लगाएँ", kind: "plain", owner: true,
+    href: () => "/poster/site/link", state: () => "none" },
+  { key: "products", group: "business", emoji: "🛍️", en: "Products and prices", hi: "Products और दाम", subEn: "What you sell: on your website, posters and in the AI's answers", subHi: "आप क्या बेचते हैं: website, poster और AI के जवाब में", kind: "task", owner: true,
+    href: () => "/poster/products",
+    state: (f) => (f.products === null ? "unknown" : f.products > 0 ? "on" : "off") },
   { key: "hours", group: "business", emoji: "🕘", en: "Opening hours", hi: "खुलने का समय", subEn: "When your shop is open, shown to customers", subHi: "दुकान कब खुली है, ग्राहकों को दिखता है", step: 7, kind: "task", owner: true,
     href: (f) => (f.card?.real && f.card.id ? `/poster/d/editor?id=${f.card.id}&focus=hours` : "/poster/site"),
     state: (f) => (!f.card ? "unknown" : f.card.hours ? "on" : "off"),
@@ -137,7 +149,9 @@ const DEFS: Def[] = [
   { key: "followups", group: "customers", emoji: "🔔", en: "Follow-ups", hi: "Follow-up", subEn: "Customers who went quiet are reminded by themselves", subHi: "जो ग्राहक चुप हो गए, उन्हें अपने-आप याद दिलाया जाता है", kind: "switch", owner: true,
     href: () => "/poster/crm?s=settings",
     state: (f) => (f.followups === null ? "unknown" : f.followups ? "on" : "off") },
-  { key: "staff", group: "customers", emoji: "🪪", en: "Staff", hi: "Staff", subEn: "Your people, their work and their login", subHi: "आपके लोग, उनका काम और उनका login", kind: "task", owner: true,
+  { key: "crm", group: "customers", emoji: "⚙️", en: "Customer list", hi: "ग्राहकों की list", subEn: "Where leads come from, stages and your own fields", subHi: "Lead कहाँ से आएँ, stage और अपने field", kind: "plain", owner: true,
+    href: () => "/poster/crm?s=settings", state: () => "none" },
+  { key: "staff", group: "customers", emoji: "👷", en: "Staff", hi: "Staff", subEn: "Your people, their work and their login", subHi: "आपके लोग, उनका काम और उनका login", kind: "task", owner: true,
     href: () => "/poster/staff",
     state: (f) => (f.staff === null ? "unknown" : f.staff > 0 ? "on" : "off"),
     note: (f) => (f.staff ? { en: f.staff === 1 ? "1 person added." : `${f.staff} people added.`, hi: `${f.staff} लोग जुड़े हैं।` } : null) },
@@ -167,6 +181,9 @@ const DEFS: Def[] = [
     note: (f) => (f.postsPlan !== false && f.social && f.google && !f.social.autoPost && !f.google.autoPost && f.social.facebook === "none" && f.social.instagram === "none" && f.google.conn === "none"
       ? { en: "Connect Google, Facebook or Instagram first.", hi: "पहले Google, Facebook या Instagram जोड़ें।" } : null) },
 
+  { key: "auto", group: "posts", emoji: "⚡", en: "Automations", hi: "Automations", subEn: "Everything the app does by itself: posts, replies, reviews, festival wishes", subHi: "App अपने-आप क्या-क्या करे: post, जवाब, review, त्योहार की शुभकामना", kind: "plain", owner: true,
+    href: () => "/poster/automations", state: () => "none" },
+
   /* ---- this phone and your account ---- */
   { key: "push", group: "you", emoji: "🔔", en: "Notifications on this phone", hi: "इस phone पर notification", subEn: "A new customer or payment rings here", subHi: "नया ग्राहक या payment आते ही यहाँ घंटी बजती है", kind: "switch", owner: false,
     href: () => "",   // turned on right on the page: it is this phone's own switch
@@ -174,6 +191,7 @@ const DEFS: Def[] = [
     note: (f) => (f.push === "blocked" ? { en: "They are blocked. Allow them in this phone's settings for the app.", hi: "ये रोके हुए हैं। Phone की settings में इस app के लिए चालू करें।" }
       : f.push === "unsupported" ? { en: "This phone or browser cannot show them.", hi: "यह phone या browser इन्हें नहीं दिखा सकता।" } : null) },
   { key: "language", group: "you", emoji: "🌐", en: "Language", hi: "भाषा", subEn: "Hindi or English on every screen", subHi: "हर screen पर हिंदी या English", kind: "plain", owner: false, href: () => "", state: () => "none" },
+  { key: "plan", group: "you", emoji: "💎", en: "Plan and credits", hi: "Plan और credits", subEn: "What is running, till when, and buying more", subHi: "क्या चालू है, कब तक, और ख़रीदना", kind: "plain", owner: true, href: () => "/poster/plan", state: () => "none" },
   { key: "password", group: "you", emoji: "🔑", en: "Password", hi: "Password", subEn: "Change the password you log in with", subHi: "Login का password बदलें", kind: "plain", owner: true, href: () => "/poster/account/password", state: () => "none" },
   { key: "delete", group: "you", emoji: "🗑️", en: "Delete account", hi: "Account delete करें", subEn: "Remove your account and everything in it", subHi: "अपना account और उसका सब कुछ हटाएँ", kind: "plain", owner: true, href: () => "/poster/account/delete", state: () => "none" },
 ];

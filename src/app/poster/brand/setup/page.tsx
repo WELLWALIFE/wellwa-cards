@@ -119,7 +119,7 @@ export default function BrandSetupPage() {
   const head = (
     <div className="flex items-center gap-2">
       <button type="button" onClick={() => goBack(router, "/poster/create?door=poster")} className="text-muted" aria-label={hi ? "पीछे" : "Back"}><ChevronLeft className="h-5 w-5" /></button>
-      <h1 className="text-lg font-bold flex-1">{hi ? "मेरा brand" : "My brand"}</h1>
+      <h1 className="text-lg font-bold flex-1">{hi ? "Logo और brand" : "Logo and brand"}</h1>
       <button type="button" onClick={() => router.push("/poster/calendar")} className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold"><CalendarDays className="h-3.5 w-3.5" /> {hi ? "महीने का plan" : "Month plan"}</button>
     </div>
   );

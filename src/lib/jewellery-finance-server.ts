@@ -38,7 +38,7 @@ async function insertNumbered<T>(table: string, cols: string, ownerId: string, p
 
 export async function createScheme(scope: Scope, row: Record<string, unknown>): Promise<SchemeRow | null> {
   const s = await insertNumbered<SchemeRow>("jw_schemes", SCHEME_COLS, scope.ownerId, "GS", row);
-  if (s?.customer_phone) await linkCustomerPhone(scope.ownerId, s.customer_phone, s.customer_name, `🪙 Gold scheme ${s.code}`, "interested").catch(() => undefined);
+  if (s?.customer_phone) await linkCustomerPhone(scope.ownerId, s.customer_phone, s.customer_name, `💰 Gold scheme ${s.code}`, "interested").catch(() => undefined);
   return s;
 }
 export async function schemeById(ownerId: string, id: string): Promise<SchemeRow | null> {

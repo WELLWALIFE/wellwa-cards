@@ -6,6 +6,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Copy, Download, ExternalLink, Eye, Flame, Globe, IdCard, MessageCircle, Pencil, PhoneCall, QrCode, UserPlus, Check, ChevronRight, BellRing } from "lucide-react";
 import { api } from "@/lib/poster-client";
+import { CreditsPill } from "@/components/poster/credits-pill";
+import { visitWindow, type VisitSpan } from "@/lib/visit-window";
 import { usePlan } from "@/lib/plan";
 import { fetchCardDomain, fetchMyCards } from "@/lib/cloud";
 import { editHref } from "@/lib/edit-nav";
@@ -25,24 +27,21 @@ function greeting(hi: boolean): string {
 /** Visits from the page's own event log (card_events: one "view" row per page a visitor opens; its `target` says "site" or "card" since
  *  27 Dec 2026 — the owner may read their own rows). Today counts from midnight India time. Null when it cannot be read: left out. */
 type Seen = { today: number; week: number };
-type Visits = { all: Seen; site: Seen; card: Seen; /** the split is younger than a week: "since 27 Dec", not "this week" */ young: boolean };
-const SPLIT_FROM = Date.parse("2026-12-26T18:30:00Z");
+type Visits = { all: Seen; site: Seen; card: Seen; /** how the second number is called (lib/visit-window.ts) */ span: VisitSpan };
 async function readVisits(username: string): Promise<Visits | null> {
   const sb = getBrowserSupabase();
   if (!sb || !username) return null;
-  const ist = new Date(Date.now() + 5.5 * 3600e3);
-  const midnight = new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate()) - 5.5 * 3600e3).toISOString();
-  const week = Date.now() - 7 * 86400e3;
+  const win = visitWindow(Date.now());
   const count = async (since: string, what?: "site" | "card") => {
     const q = sb.from("card_events").select("id", { count: "exact", head: true }).eq("username", username).eq("kind", "view").gte("created_at", since);
     const r = await (what ? q.eq("target", what) : q);
     if (r.error) throw r.error;
     return r.count ?? 0;
   };
-  const seen = async (what?: "site" | "card"): Promise<Seen> => { const [t, w] = await Promise.all([count(midnight, what), count(new Date(week).toISOString(), what)]); return { today: t, week: w }; };
+  const seen = async (what?: "site" | "card"): Promise<Seen> => { const [t, w] = await Promise.all([count(win.today, what), count(what ? win.split : win.week, what)]); return { today: t, week: w }; };
   try {
     const [all, site, card] = await Promise.all([seen(), seen("site"), seen("card")]);
-    return { all, site, card, young: week < SPLIT_FROM };
+    return { all, site, card, span: win.span };
   } catch { return null; }
 }
 
@@ -107,7 +106,7 @@ export function HomeHeader({ name, hi, noCard = false, children }: { /** the blu
   return (
     <section className="space-y-3">
       <div className="px-1">
-        <p className="text-xs font-semibold text-muted">{date}</p>
+        <div className="flex min-h-10 items-center justify-between gap-2"><p className="min-w-0 text-xs font-semibold text-muted">{date}</p><CreditsPill hi={hi} /></div>
         <h1 className="mt-0.5 text-2xl font-extrabold tracking-tight">{greeting(hi)}{first ? `, ${first}` : ""} 👋</h1>
       </div>
       {link && (
@@ -132,7 +131,7 @@ export function HomeHeader({ name, hi, noCard = false, children }: { /** the blu
               <Eye className="h-4 w-4 shrink-0" />
               {/* With both, each has its own numbers; the all-time count was never split, so it says what it is. */}
               <span className="min-w-0 flex-1 truncate">{both && visits
-                ? T(`${num(visits[view].today)} today · ${num(visits[view].week)} ${visits.young ? "since 27 Dec" : "this week"}`, `आज ${num(visits[view].today)} · ${visits.young ? "27 दिसंबर से" : "इस हफ़्ते"} ${num(visits[view].week)}`)
+                ? T(`${num(visits[view].today)} today${visits.span === "day" ? "" : ` · ${num(visits[view].week)} ${visits.span === "young" ? "since 27 Dec" : "this week"}`}`, `आज ${num(visits[view].today)}${visits.span === "day" ? "" : ` · ${visits.span === "young" ? "27 दिसंबर से" : "इस हफ़्ते"} ${num(visits[view].week)}`}`)
                 : <>{views > 0 ? T(`Opened ${num(views)} ${views === 1 ? "time" : "times"}`, `${num(views)} बार खुली`) : T("Not opened yet", "अभी किसी ने नहीं खोली")}{visits && visits.all.week > 0 ? T(` · ${num(visits.all.week)} this week · ${num(visits.all.today)} today`, ` · इस हफ़्ते ${num(visits.all.week)} · आज ${num(visits.all.today)}`) : ""}</>}</span>
               {both && visits && views > 0 && <span className="shrink-0">{T(`Both: ${num(views)}`, `दोनों: ${num(views)}`)}</span>}
               <ChevronRight className="h-4 w-4 shrink-0" />

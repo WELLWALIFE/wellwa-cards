@@ -49,7 +49,7 @@ export default function VideoHub() {
         {/* Back = the screen the owner was just on (the Create tab's Video door, or any video page that points here); opened fresh, the Create tab. */}
         <button type="button" onClick={() => goBack(router, "/poster/videos")} aria-label={hi ? "पीछे" : "Back"} className="text-muted"><ChevronLeft className="h-5 w-5" /></button>
         <h1 className="text-lg font-bold flex-1">Video</h1>
-        <Link href="/poster/video?credits=1" className="inline-flex items-center gap-1.5 rounded-full bg-surface2 px-3 py-1.5 text-xs font-semibold"><Coins className="h-3.5 w-3.5 text-brand" /> {credits === null ? "…" : `${credits} credits`}</Link>
+        <Link href="/poster/plan?go=credits" className="inline-flex items-center gap-1.5 rounded-full bg-surface2 px-3 py-1.5 text-xs font-semibold"><Coins className="h-3.5 w-3.5 text-brand" /> {credits === null ? "…" : `${credits} credits`}</Link>
       </div>
       <VideoSteps step={1} hi={hi} note={hi ? "kaunsi video chahiye" : "which video you want"} />
       <Guide hi="Har video 4 steps me banti hai: Type → Shabd → Look & awaaz → Banayein. Credits banane se pehle dikhte hain; jo video fail ho, uske credits wapas." en="Every video takes 4 steps: Type → Words → Look & voice → Make. Credits are shown before you make it; a failed video is refunded." />

@@ -99,7 +99,7 @@ const GROUP_DEFAULTS: Record<string, D[]> = {
     d("poster", "Poster", "📣", "A colour block, heavy type, the photo as a card — a rally poster.", "story", "saffron", "bold", "bold", "sharp", "lively"),
   ],
   Personal: [
-    d("poster", "Poster", "🪪", "A colour block, the name set big, the portrait as a card — a profile that reads like a poster.", "story", "midnight", "bold", "bold", "soft", "lively"),
+    d("poster", "Poster", "🎴", "A colour block, the name set big, the portrait as a card — a profile that reads like a poster.", "story", "midnight", "bold", "bold", "soft", "lively"),
     d("board", "Board", "📋", "A paper board: the portrait, what I do, how to reach me.", "bento", "steel", "tech", "minimal", "round"),
     d("collage", "Collage", "🧩", "Words and quick actions beside a photo collage.", "collage", "pearl", "editorial", "glass", "round"),
     d("wordmark", "Wordmark", "🅰️", "The name set huge, a strip of photos with one colour tile under it — the portfolio look.", "wordmark", "ivory", "elegant", "earthy", "soft"),

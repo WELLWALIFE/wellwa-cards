@@ -10,15 +10,15 @@ import { useIsStaff } from "@/lib/staff-client";
 import { usePush } from "@/components/push-toggle";
 import { NO_FACTS, NO_SERVER_FACTS, setupView, type ServerFacts, type SetupFacts, type Who } from "@/lib/setup-all";
 
-type Phone = Pick<SetupFacts, "business" | "mobile" | "wa" | "aiOn" | "who">;
-const NO_PHONE: Phone = { business: null, mobile: null, wa: null, aiOn: null, who: null };
+type Phone = Pick<SetupFacts, "business" | "logo" | "mobile" | "wa" | "aiOn" | "who">;
+const NO_PHONE: Phone = { business: null, logo: null, mobile: null, wa: null, aiOn: null, who: null };
 
 /** What this phone can tell by itself, each part on its own: a part that fails stays "could not check". */
 async function readPhone(owner: boolean, fresh: boolean): Promise<Phone> {
   const sb = getBrowserSupabase();
   const [user, profiles, wa, who] = await Promise.all([
     sb ? sb.auth.getUser().then((r) => r.data.user, () => null) : Promise.resolve(null),
-    owner ? api<{ profiles?: { phone?: string; is_default?: boolean }[] }>("/api/poster/profiles").catch(() => null) : Promise.resolve(null),
+    owner ? api<{ profiles?: { phone?: string; logo_url?: string | null; is_default?: boolean }[] }>("/api/poster/profiles").catch(() => null) : Promise.resolve(null),
     owner ? (async (): Promise<{ wa: Phone["wa"]; aiOn: boolean | null }> => {
       const s = await api<{ state?: string; linkBroken?: boolean }>("/api/wa/status", { fresh }).catch(() => null);
       if (!s) return { wa: null, aiOn: null };
@@ -37,6 +37,7 @@ async function readPhone(owner: boolean, fresh: boolean): Promise<Phone> {
   const loginMobile = !!user?.phone || !!user?.email?.includes("@phone.");
   return {
     business: user ? { name: !!meta.business?.name?.trim(), kind: !!(meta.business?.category || meta.business?.trade) } : null,
+    logo: list ? !!prof?.logo_url : null,
     mobile: user && (loginMobile || list) ? loginMobile || !!prof?.phone : null,
     wa: wa.wa, aiOn: wa.aiOn, who,
   };

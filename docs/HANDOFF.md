@@ -1719,3 +1719,19 @@ Built by eight agents plus the main session; checks: tsc clean, 858 lib tests + 
   (/poster/setup, linked at the foot of the Set-up page), the black Business card (a line "Earn").
 - Plan name there: website package + Growth Plan (`src/lib/site-package.ts`, also used by the sidebar). A paid website read "Free" before.
 - The floating "Finish setup" bar is not drawn on Settings: two counts of one thing.
+
+## 27 Dec 2026, night: search, My plan, Credits, and "Me" only about the person
+- Find anything (`src/lib/find-anything.ts`, `components/poster/find-anything.tsx`): one search over every tool, setting and page, in Hindi,
+  English and spoken words. On a phone: the round button at the top and the line in Shortcuts; on a computer: the top of the sidebar; the All
+  tools screen uses it too. A new page = one line in PAGES, or a tool in tool-catalog.ts (67 now).
+- Set-up page: missing lines added (logo, name on posters, web address, products, customer list, Automations, plan). They carry no `step`, so
+  "9 of 10" did not change. `?go=<key>` opens the page at that line.
+- My plan (`app/poster/plan`, rules `lib/my-plan.ts`): four boxes: what you have · credits · plans · payments. `?go=credits` opens at the
+  credits. Home has "209 credits · + Add" (`credits-pill.tsx`). Credits page: balance, packs, every entry by month (`lib/credit-ledger.ts`).
+- Me (/poster/more = /poster/settings), owner: "Me ka matlab my self": photo, name, username, partner ID, mobile, WhatsApp, email, address ·
+  KYC and bank (partner accounts only) · plan, password, language, log out. `lib/me-page.test.mjs` fails if an app screen is put back there.
+- Where the rest went: Set-up, Connections, Automations and Help = Home's set-up box; Past posters and All my work = under Home's poster;
+  install app and support = Help (/poster/guide); card link and Join link = Home's blue box; Earn = its tab; modules = My Shop; the old
+  dashboard = foot of All tools (computer). Sidebar: "Settings" is now "Set-up". The avatar menu says "My profile" and "Help".
+- Visits on Home (`lib/visit-window.ts`): on 27 Dec only "4 today"; until 2 Jan "since 27 Dec" from midnight; then "this week". A day skipped in the
+  calendar is a calm line with "Change", not a red error.

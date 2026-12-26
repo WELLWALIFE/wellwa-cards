@@ -263,7 +263,7 @@ function PreviewInner() {
       try { const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); const s = window.getSelection(); s?.removeAllRanges(); s?.addRange(r); } catch { /* ignore */ }
       // 🪄 beside the line while it is open (round 3): the editor asks the AI for three versions of this line only.
       const wand = document.createElement("button");
-      wand.type = "button"; wand.textContent = "🪄 AI"; wand.setAttribute("data-ui", ""); wand.title = "AI versions of this line / AI से बदलें";
+      wand.type = "button"; wand.textContent = "✨ AI"; wand.setAttribute("data-ui", ""); wand.title = "AI versions of this line / AI से बदलें";
       const r0 = el.getBoundingClientRect();
       wand.style.cssText = `position:absolute;z-index:90;left:${Math.max(8, r0.right + window.scrollX - 150)}px;top:${Math.max(8, r0.top + window.scrollY - 62)}px;font:600 26px/1 system-ui,sans-serif;padding:12px 20px;border-radius:999px;border:0;background:#6d28d9;color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.25);cursor:pointer`;
       // Pressed before the line loses focus: the line closes unchanged and the editor opens the AI for it.

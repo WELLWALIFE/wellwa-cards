@@ -1,11 +1,11 @@
 "use client";
 // "Set-up" on Home (owner, 26 Dec 2026): one box for what is set up once and then only looked at. Its first line opens the page with
 // every setting and says how far it is (owner, 27 Dec 2026); then Connections (asked for on Home by the owner), how complete the
-// website is, and the first seven steps. Everything done = four thin lines.
+// website is, and the first seven steps. Everything done = thin lines.
 // Connections: four doors with what is true right now: connected, connect again, or not connected yet; each opens the exact screen that
 // links it. The rule is lib/conn-state.ts; the data is the same as the reminders and Automations (useChannels), so they cannot disagree.
 import Link from "next/link";
-import { ChevronRight, Globe, Link2, MessageCircle } from "lucide-react";
+import { ChevronRight, Globe, LifeBuoy, Link2, MessageCircle, Zap, type LucideIcon } from "lucide-react";
 import type { useChannels } from "@/components/poster/automations";
 import { ProviderIcon } from "@/components/poster/social-connect";
 import { FinishBar } from "@/components/poster/site-finish";
@@ -61,14 +61,29 @@ function Connections({ hi, ch }: { hi: boolean; ch: ReturnType<typeof useChannel
   );
 }
 
+/** A plain line to a page. Automations (owner, 27 Dec 2026: "ye bhi Home par aana chahiye") has no count: two of its switches (review,
+ *  festival) are not read on Home, and a wrong number is worse than none. Help is the last line (it stood on the Me page before). */
+function Line({ href, icon: Icon, label, sub }: { href: string; icon: LucideIcon; label: string; sub: string }) {
+  return (
+    <Link href={href} className="flex min-h-[48px] items-center gap-3 px-4 py-1.5 text-sm">
+      <Icon className="h-5 w-5 shrink-0 text-brand" />
+      <span className="shrink-0 font-semibold">{label}</span>
+      <span className="min-w-0 flex-1 truncate text-right text-xs font-semibold text-muted">{sub}</span>
+      <ChevronRight className="h-4 w-4 shrink-0 text-faint" />
+    </Link>
+  );
+}
+
 export function HomeSetup({ hi, ch, steps, setup }: { hi: boolean; ch: ReturnType<typeof useChannels>; steps: StepsData; setup: SetupData }) {
   return (
     <section aria-label={hi ? "आपका set-up" : "Your set-up"} className="overflow-hidden rounded-3xl border border-border bg-surface shadow-card">
       <div className="divide-y divide-border">
         <SetupRow hi={hi} s={setup} />
         <Connections hi={hi} ch={ch} />
+        <Line href="/poster/automations" icon={Zap} label="Automations" sub={hi ? "अपने-आप के काम: चालू / बंद" : "What runs by itself: on / off"} />
         <FinishBar hi={hi} line />
         <StepsCard s={steps} hi={hi} place="setup" />
+        <Line href="/poster/guide" icon={LifeBuoy} label={hi ? "मदद" : "Help"} sub={hi ? "कैसे करें, support, app install" : "How to do it, support, install"} />
       </div>
     </section>
   );

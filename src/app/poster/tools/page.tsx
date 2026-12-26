@@ -8,7 +8,9 @@ import { Lock, Search, X } from "lucide-react";
 import { useT } from "@/lib/poster-i18n";
 import { usePlan } from "@/lib/plan";
 import { useShopModules } from "@/components/poster/advanced-features";
-import { TOOL_COUNT, TOOL_GROUPS, findTools, needsPlan, type Tool } from "@/lib/tool-catalog";
+import { ALL_TOOLS, TOOL_COUNT, TOOL_GROUPS, findTools, needsPlan, type Tool } from "@/lib/tool-catalog";
+import { findAnything } from "@/lib/find-anything";
+import { useAccountKind, showsPartnerUi } from "@/lib/use-account-kind";
 
 export default function AllTools() {
   const { lang } = useT(); const hi = lang !== "en";
@@ -18,7 +20,15 @@ export default function AllTools() {
   const noPlan = !loading && shop.loaded && plan === "free" && !shop.mobile;
   const [q, setQ] = useState("");
   const [ask, setAsk] = useState<Tool | null>(null);
-  const groups = useMemo(() => findTools(q), [q]);
+  const partner = showsPartnerUi(useAccountKind());
+  // Typing also finds the settings and pages that are not tools (password, plan, wallet), and the words people use for a tool.
+  const groups = useMemo(() => {
+    const found = findTools(q);
+    if (!q.trim()) return found;
+    const seen = new Set(found.flatMap((g) => g.tools.map((x) => x.href))), more = findAnything(q, { partner }).filter((x) => !seen.has(x.href));
+    const tools = more.filter((x) => ALL_TOOLS.some((t) => t.href === x.href)), pages = more.filter((x) => !tools.includes(x));
+    return [...(tools.length ? [{ key: "also", emoji: "🔍", en: "Also", hi: "ये भी", tools }] : []), ...found, ...(pages.length ? [{ key: "pages", emoji: "⚙️", en: "Settings and pages", hi: "Settings और pages", tools: pages }] : [])];
+  }, [q, partner]);
   const shown = groups.reduce((n, g) => n + g.tools.length, 0);
   const lockedCount = noPlan ? TOOL_GROUPS.reduce((n, g) => n + g.tools.filter((x) => needsPlan(x.href)).length, 0) : 0;
   const card = "flex w-full items-start gap-3 rounded-2xl border border-border bg-surface p-3 text-left shadow-card transition active:scale-[.99]";
@@ -67,6 +77,8 @@ export default function AllTools() {
           </div>
         </section>
       ))}
+      {/* The first dashboard, made for a wide screen. */}
+      <p className="hidden text-center text-xs text-muted lg:block"><Link href="/dashboard" className="inline-block px-2 py-2 underline">{hi ? "पुराना dashboard" : "Old dashboard"}</Link></p>
       {ask && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-3 sm:items-center" role="dialog" aria-modal="true" onClick={() => setAsk(null)}>
           <div className="w-full max-w-sm space-y-3 rounded-3xl bg-surface p-4 shadow-card" onClick={(e) => e.stopPropagation()}>

@@ -1,67 +1,65 @@
 "use client";
-// Me / Settings — the account in one screen: who you are (name, username, your card link), the set-up, plan and credits, your business,
-// sharing and earning, your work, help, login. Everything is a thin line in a box (owner, 27 Dec 2026), never a card of its own.
-import { useAccountKind, showsPartnerUi } from "@/lib/use-account-kind";
+// Me (owner, 27 Dec 2026: "Me ka matlab my self, mere baare me: mera profile, account detail, KYC, contact number"): only the person and
+// their account. 1 my profile and contact details · 2 KYC and bank (partner accounts) · 3 my account: plan, password, language · log out.
+// Everything about the business or the app lives elsewhere: the set-up, connections, automations, past work and help on Home, the card
+// link in Home's blue box, credits on My plan, the team on Earn. A new line here must be about the person, not about the app.
+import { useAccountKind } from "@/lib/use-account-kind";
 import { initials } from "@/lib/initials";
-import { SITE_URL, SITE_HOST } from "@/lib/site-url";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { InstallAppButton } from "@/components/install-app";
 import { useRouter } from "next/navigation";
-import { Check, ChevronRight, Coins, Copy, CreditCard, FolderOpen, Handshake, HelpCircle, Image as ImageIcon, KeyRound, Languages, LifeBuoy, Link2, LoaderCircle, LogOut, Megaphone, MessageCircle, Monitor, Package, Pencil, Share2, UserRound, Zap, type LucideIcon } from "lucide-react";
+import { BadgeCheck, Camera, ChevronRight, CreditCard, FileText, KeyRound, Landmark, Languages, LogOut, Mail, MapPin, MessageCircle, Pencil, Phone, type LucideIcon } from "lucide-react";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { api, authHeaders, isLoggedIn, type Profile } from "@/lib/poster-client";
-import { SetupRow } from "@/components/poster/setup-row";
-import { useSetup } from "@/lib/use-setup";
+import type { FactsResponse } from "@/lib/card-facts";
 import { readSitePackage } from "@/lib/site-package";
 import { useT, LangToggle } from "@/lib/poster-i18n";
 import { endPartnerSession } from "@/lib/logout";
 import { SAAS_PLANS, type SaasTier } from "@/lib/billing";
 import { usernameOk, INTRODUCER_KEY, INTRODUCER_LEG_KEY } from "@/lib/username";
 import { ClaimUsername } from "@/components/poster/claim-username";
-import { AdvancedFeatures } from "@/components/poster/advanced-features";
+import { LineBox } from "@/components/poster/line-box";
+import { kycView, mobileText, type KycFacts } from "@/lib/me-page";
 
-type Partner = { code: string; username: string | null; status: "red" | "green"; subValidUntil: string | null; team: number; teamGreen: number; directs: number; walletPaise: number | null; renewalsDue: number };
-type Account = { username: string | null; referralCode: string | null; cardSlug?: string | null; partner: Partner | null };
+type Account = { username: string | null };
 type PlanRes = {
-  given?: { plan: string; expires_at: string | null } | null; tier: SaasTier | null; state: "none" | "active" | "grace" | "expired"; expires_at: string | null; credits?: { total: number };
+  given?: { plan: string; expires_at: string | null } | null; tier: SaasTier | null; state: "none" | "active" | "grace" | "expired"; expires_at: string | null;
   card?: { state: "included" | "active" | "grace" | "paused"; until: string | null; pause_on: string | null; renewed: boolean } | null;
 };
+type Me = { name: string; photo: string | null; partnerId: string; mobile: string; email: string; login: "mobile" | "google" | "email"; since: string; bizAddress: string };
 
-const rupee = (paise: number) => `₹${Math.round(paise / 100).toLocaleString("en-IN")}`;
+const YOU = "/poster/onboard?step=you&back=/poster/more";
+const WHERE = "/poster/onboard?step=where&back=/poster/more";
 // The year too when it is not this year (final test, 21 Dec 2026: a Pro plan "Active till 6 Dec" read as expired; it runs till 6 Dec 2027).
 const day = (s: string | null) => { if (!s) return ""; const d = new Date(s); return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", ...(d.getFullYear() !== new Date().getFullYear() ? { year: "numeric" as const } : {}) }); };
 const dayY = (s: string | null) => (s ? new Date(s).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "");
 
-export default function SettingsPage() {
+export default function MePage() {
   const router = useRouter();
-  const [me, setMe] = useState<{ email?: string; name: string; photo: string | null } | null>(null);
-  const [acct, setAcct] = useState<Account | null>(null);
-  // The partner ID beside the username (owner, 16 Nov 2026: two accounts with one name — which one is logged in?).
-  const [partnerId, setPartnerId] = useState("");
   const kind = useAccountKind();
-  // Back from "Edit name / mobile" (About you → Save): say it worked, once.
-  const [saved, setSaved] = useState<"" | "all" | "np">("");
+  const { t, lang } = useT();
+  const en = lang === "en";
+  const T = (e: string, h: string) => (en ? e : h);
+  const [me, setMe] = useState<Me | null>(null);
+  const [acct, setAcct] = useState<Account | null>(null);
+  const [acctErr, setAcctErr] = useState(false);
+  /** WhatsApp and the second number, from the card's facts; null = not read (yet). */
+  const [nums, setNums] = useState<{ whatsapp: string; phone2: string } | null>(null);
+  const [kyc, setKyc] = useState<KycFacts | null | "err">(null);
+  const [plan, setPlan] = useState<PlanRes | null>(null);
+  const [pkg, setPkg] = useState<{ label: string; until: string } | null>(null);
+  // Back from an edit (?saved=…): say it worked, once.
+  const [saved, setSaved] = useState<"" | "ok" | "all" | "np">("");
   useEffect(() => {
     try {
       const q = new URLSearchParams(window.location.search);
       const v = q.get("saved");
-      if (v !== "details" && v !== "details-np") return;
-      setSaved(v === "details" ? "all" : "np");
+      if (!v) return;
+      setSaved(v === "details" ? "all" : v === "details-np" ? "np" : "ok");
       q.delete("saved");
       window.history.replaceState(null, "", window.location.pathname + (q.toString() ? `?${q}` : ""));
     } catch { /* ignore */ }
   }, []);
-  const [plan, setPlan] = useState<PlanRes | null>(null);
-  const [pkg, setPkg] = useState<{ label: string; until: string } | null>(null);
-  const [signedIn, setSignedIn] = useState(false);
-  const setup = useSetup({ skip: !signedIn });
-  const [copied, setCopied] = useState(false);
-  // A failed copy / account load says so right where the buttons are (never a silent no-op).
-  const [copyErr, setCopyErr] = useState("");
-  const [acctErr, setAcctErr] = useState(false);
-  const { t, lang } = useT();
-  const en = lang === "en";
 
   const loadAccount = useCallback(async () => {
     setAcctErr(false);
@@ -76,31 +74,47 @@ export default function SettingsPage() {
   useEffect(() => {
     (async () => {
       // replace, not push: Back from the login screen must not land here and bounce straight back to it.
-      if (!(await isLoggedIn())) { router.replace("/login?next=/poster/settings"); return; }
-      setSignedIn(true);
+      if (!(await isLoggedIn())) { router.replace("/login?next=/poster/more"); return; }
       const sb = getBrowserSupabase();
       const { data } = (await sb?.auth.getUser()) ?? { data: { user: null } };
-      const md = (data.user?.user_metadata ?? {}) as Record<string, unknown>;
-      setPartnerId(typeof md.associate_id === "string" ? md.associate_id : "");
+      const u = data.user, md = (u?.user_metadata ?? {}) as Record<string, unknown>;
       // Offline here used to reject the whole start-up, so the account line spun forever with no Try again.
       const profs = await api<{ profiles?: Profile[] }>("/api/poster/profiles").catch(() => null);
       const list = profs?.data?.profiles ?? [];
       const p = list.find((x) => x.is_default) ?? list[0];
-      setMe({ email: data.user?.email, name: String(md.display_name ?? md.full_name ?? p?.name ?? "").trim() || (p?.name ?? ""), photo: (md.photo_url as string) || p?.photo_url || null });
+      const biz = (md.business ?? {}) as { address?: string; city?: string };
+      const made = /@phone\./i.test(u?.email ?? "");   // a mobile sign-up's made-up address is nobody's email
+      const by = ((u?.app_metadata ?? {}) as { provider?: string; providers?: string[] });
+      setMe({
+        name: String(md.display_name ?? md.full_name ?? p?.name ?? "").trim() || (p?.name ?? ""), photo: (md.photo_url as string) || p?.photo_url || null,
+        partnerId: typeof md.associate_id === "string" ? md.associate_id : "", mobile: String(md.phone ?? "") || (p?.phone ?? ""),
+        email: made ? String(md.contact_email ?? "") : u?.email ?? "", login: made ? "mobile" : (by.providers ?? [by.provider]).includes("google") ? "google" : "email",
+        since: u?.created_at ?? "", bizAddress: [biz.address, biz.city].map((x) => (x ?? "").trim()).filter(Boolean).join(", "),
+      });
+      void api<FactsResponse>("/api/card/facts").then((r) => { const f = r.ok ? r.data.facts : null; setNums({ whatsapp: f?.whatsapp ?? "", phone2: f?.phone2 ?? "" }); }).catch(() => undefined);
       // Both together, so a paid website is never called "Free" while its half is still on the way.
-      void Promise.all([api<PlanRes>("/api/poster/plan").catch(() => null), readSitePackage().catch(() => null)]).then(([r, p]) => { setPkg(p); if (r?.ok) setPlan(r.data); });
+      void Promise.all([api<PlanRes>("/api/poster/plan").catch(() => null), readSitePackage().catch(() => null)]).then(([r, s]) => { setPkg(s); if (r?.ok) setPlan(r.data); });
       const a = await loadAccount();
       // Signed up with Google or confirmed by email: the username chosen at sign-up is claimed on the first visit.
       if (a && !a.username && typeof md.wanted_username === "string" && usernameOk(md.wanted_username)) {
-        let by = typeof md.introduced_by === "string" ? md.introduced_by : "";
+        let ref = typeof md.introduced_by === "string" ? md.introduced_by : "";
         let leg = typeof md.introduced_leg === "string" ? md.introduced_leg : "";
-        try { by = by || localStorage.getItem(INTRODUCER_KEY) || ""; leg = leg || localStorage.getItem(INTRODUCER_LEG_KEY) || ""; } catch { /* ignore */ }
+        try { ref = ref || localStorage.getItem(INTRODUCER_KEY) || ""; leg = leg || localStorage.getItem(INTRODUCER_LEG_KEY) || ""; } catch { /* ignore */ }
         const h = await authHeaders();
-        const r = await fetch("/api/account", { method: "POST", headers: h, body: JSON.stringify({ username: md.wanted_username, by: by || undefined, leg: leg === "L" || leg === "R" ? leg : undefined }) }).catch(() => null);
+        const r = await fetch("/api/account", { method: "POST", headers: h, body: JSON.stringify({ username: md.wanted_username, by: ref || undefined, leg: leg === "L" || leg === "R" ? leg : undefined }) }).catch(() => null);
         if (r?.ok) { try { localStorage.removeItem(INTRODUCER_KEY); localStorage.removeItem(INTRODUCER_LEG_KEY); } catch { /* ignore */ } await loadAccount(); }
       }
     })();
   }, [router, loadAccount]);
+
+  // KYC belongs to the partner side; a consumer or a waiting account is never asked for it.
+  const partner = kind === "partner" && !!me;
+  useEffect(() => {
+    if (!partner) return;
+    let live = true;
+    void api<KycFacts>("/api/business/kyc", { method: "POST", json: {} }).then((r) => { if (live) setKyc(r.ok ? r.data : "err"); }).catch(() => { if (live) setKyc("err"); });
+    return () => { live = false; };
+  }, [partner]);
 
   async function logout() {
     // One logout: the app session and the Business section's (partner panel) session on this browser.
@@ -110,33 +124,15 @@ export default function SettingsPage() {
     router.replace("/login");
   }
 
-  // One link to share. With a card: the card (its last button brings people in under this account).
-  // Before the card exists: the short invite link, which opens the sign-up with this username as the introducer.
-  // Me shows the card link (the person's own address). The referral links are under "Share my links" and on the Earn tab.
-  const hasCard = !!acct?.cardSlug;
-  const path = hasCard ? `/c/${acct?.cardSlug}` : "";
-  const link = path ? `${SITE_URL}${path}` : "";
-  async function copy() {
-    setCopyErr("");
-    try { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 2000); }
-    catch { setCopyErr(en ? "Could not copy the link. Please try again." : "Link copy नहीं हो पाया। फिर से कोशिश करें।"); }
-  }
-  async function share() {
-    const text = `${me?.name || "Shubhora"} — ${link}`;
-    try { if (navigator.share) { await navigator.share({ text, url: link }); return; } } catch { /* cancelled */ }
-    copy();
-  }
-
+  /* ---- the plan, in one line ---- */
   const tier = plan?.tier && plan.state !== "none" && plan.state !== "expired" ? SAAS_PLANS[plan.tier] : null;
-  // The V-Card's year on the free plan (Standard includes the card, so nothing to say then).
+  // The V-Card's year on the free plan (a plan includes the card, so nothing to say then).
   const cy = !tier && !plan?.given ? plan?.card ?? null : null;
   const cardLine = !cy || cy.state === "included" ? null
-    : cy.state === "paused" ? { cls: "text-danger font-semibold", text: en ? "V-Card is paused — tap to renew" : "V-Card रुका हुआ है — renew करने के लिए दबाएँ" }
-    : cy.state === "grace" ? { cls: "text-amber font-semibold", text: en ? `V-Card year is over — renew by ${day(cy.pause_on)}` : `V-Card का साल पूरा हो गया — ${day(cy.pause_on)} तक renew करें` }
-    : cy.until ? { cls: "", text: en ? `V-Card ${cy.renewed ? "active" : "free"} till ${dayY(cy.until)}` : `V-Card ${dayY(cy.until)} तक ${cy.renewed ? "चालू" : "free"}` }
+    : cy.state === "paused" ? { cls: "text-danger font-semibold", text: T("V-Card is paused. Tap to renew.", "V-Card रुका हुआ है। Renew करने के लिए दबाएँ।") }
+    : cy.state === "grace" ? { cls: "text-amber font-semibold", text: T(`V-Card year is over. Renew by ${day(cy.pause_on)}.`, `V-Card का साल पूरा हो गया। ${day(cy.pause_on)} तक renew करें।`) }
+    : cy.until ? { cls: "", text: T(`V-Card ${cy.renewed ? "active" : "free"} till ${dayY(cy.until)}`, `V-Card ${dayY(cy.until)} तक ${cy.renewed ? "चालू" : "free"}`) }
     : null;
-  const partner = acct?.partner ?? null;
-  const T = (e: string, h: string) => (en ? e : h);
   // One set of plan names (26 Dec 2026): the website package and the Growth Plan, whichever runs; a plan Shubhora gave is the Growth Plan.
   const growth = tier ? { name: tier.label, until: plan?.expires_at ?? null, renew: true } : plan?.given ? { name: plan.given.plan === "team" ? "Team plan" : "Growth Plan", until: plan.given.expires_at, renew: false } : null;
   const till = (s: string) => T(`till ${day(s)}`, `${day(s)} तक`);
@@ -146,132 +142,115 @@ export default function SettingsPage() {
     : growth?.until ? T(`Active till ${day(growth.until)}${growth.renew ? ", then renew" : ""}`, `${day(growth.until)} तक चालू${growth.renew ? ", फिर renew करें" : ""}`)
     : pkg ? T(`Active till ${day(pkg.until)}`, `${day(pkg.until)} तक चालू`) : T("Active", "चालू");
 
-  // The whole page in order (owner, 27 Dec 2026: "Me ke poore page par proper set-up"), the same boxes and thin lines as Home:
-  // 1 you and your card link · 2 set-up, connections, automations · 3 plan and credits · 4 your business · 5 share and earn ·
-  // 6 your work · 7 app and help · 8 login. Phone: one column in that order; computer: two columns (order-N as on Home).
+  /* ---- my details ---- */
+  const mobile = mobileText(me?.mobile ?? "");
+  const wa = nums ? mobileText(nums.whatsapp) || mobile : null;
+  const k = kyc && kyc !== "err" ? kyc : null;
+  const kv = k ? kycView(k) : null;
+  const kycAddress = k?.values?.address?.trim() ?? "";
+  const address = kycAddress || me?.bizAddress || "";
+  const wait = T("Loading…", "आ रहा है…");
+  const loginLine = !me ? "" : me.login === "google" ? T("You log in with Google", "आप Google से login करते हैं")
+    : T(`Login: ${me.login === "mobile" ? mobile : me.email}${acct?.username ? ` or @${acct.username}` : ""}`, `Login: ${me.login === "mobile" ? mobile : me.email}${acct?.username ? ` या @${acct.username}` : ""}`);
+
   return (
     <div className="space-y-4 pb-2">
-      <h1 className="text-lg font-bold">Settings</h1>
+      <h1 className="text-lg font-bold">{T("My profile", "मेरी profile")}</h1>
+      {saved && (saved === "np"
+        ? <p role="status" className="rounded-xl bg-amber/10 px-3 py-2 text-xs font-semibold text-amber">{T("Your partner ID could not be changed. Please message support on WhatsApp. Your V-Card, posters and login have the new details.", "आपकी partner ID नहीं बदल पाई। कृपया WhatsApp पर support को message करें। V-Card, poster और login में नई जानकारी आ गई है।")}</p>
+        : <p role="status" className="rounded-xl bg-good/10 px-3 py-2 text-xs font-semibold text-good">✅ {saved === "all" ? T("Saved. Your V-Card, posters, login and partner ID now show the new details.", "Save हो गया। V-Card, poster, login और partner ID में नई जानकारी आ गई।") : T("Saved.", "Save हो गया।")}</p>)}
       <div className="flex flex-col gap-5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-8">
-      <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-5">
 
-      {/* Who you are: name, username, one link. */}
-      <section className={`order-1 space-y-3 p-4 ${BOX}`}>
-        {saved === "all" && <p className="rounded-xl bg-good/10 px-3 py-2 text-xs font-semibold text-good">✅ {T("Saved. Your V-Card, posters, login and partner ID now show the new details.", "Save हो गया। V-Card, poster, login और partner ID में नई जानकारी आ गई।")}</p>}
-        {saved === "np" && <p className="rounded-xl bg-amber/10 px-3 py-2 text-xs font-semibold text-amber">{T("Your partner ID could not be changed. Please message support on WhatsApp. Your V-Card, posters and login have the new details.", "आपकी partner ID नहीं बदल पाई। कृपया WhatsApp पर support को message करें। V-Card, poster और login में नई जानकारी आ गई है।")}</p>}
-        <div className="flex items-center gap-3">
-          {me?.photo
-            // eslint-disable-next-line @next/next/no-img-element
-            ? <img src={me.photo} alt="" className="h-12 w-12 shrink-0 rounded-full object-cover" />
-            : <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-brand-soft text-lg font-bold text-brand-ink">{initials(me?.name || me?.email)}</span>}
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-base font-bold">{me?.name || T("Your account", "आपका account")}</p>
-            {acct?.username
-              ? <p className="truncate text-sm text-muted">@{acct.username}{partnerId ? ` · ID ${partnerId}` : ""}</p>
-              : acct === null
-                ? (acctErr ? null : <p className="mt-1 h-3.5 w-40 animate-pulse rounded bg-surface2" aria-label="Loading" />)
-                : <p className="text-sm text-muted">{T("No username yet", "अभी कोई username नहीं है")}</p>}
-          </div>
-          {/* One place to change the name / mobile / photo — Save there updates the card, posters, login and partner ID. */}
-          <Link href="/poster/onboard?step=you&back=/poster/more" aria-label={T("Change name, mobile or photo", "नाम, mobile या photo बदलें")} className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border border-border px-3 text-sm font-semibold"><Pencil className="h-4 w-4 text-muted" /> {T("Change", "बदलें")}</Link>
-        </div>
-        {acct?.username ? (
-          hasCard ? (
-            <div className="flex items-center gap-2 rounded-2xl bg-surface2/60 py-1.5 pl-3 pr-1.5">
-              <span className="min-w-0 flex-1"><span className="block text-xs text-muted">{T("Your card", "आपका card")}</span><span className="block truncate text-sm font-semibold">{SITE_HOST}{path}</span></span>
-              <button type="button" onClick={copy} aria-label={T("Copy link", "Link copy करें")} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-border bg-surface">{copied ? <Check className="h-4 w-4 text-good" /> : <Copy className="h-4 w-4" />}</button>
-              <button type="button" onClick={share} className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl grad-brand px-3 text-sm font-semibold text-white"><Share2 className="h-4 w-4" /> Share</button>
+        {/* 1. Who I am, and how to reach me. One place to change it: Save there updates the card, posters, login and partner ID. */}
+        <section aria-label={T("My details", "मेरी जानकारी")} className="min-w-0 overflow-hidden rounded-3xl border border-border bg-surface shadow-card">
+          <div className="flex items-center gap-4 bg-gradient-to-br from-brand-soft via-brand-soft/40 to-surface px-4 py-5">
+            <Link href={YOU} aria-label={T("Change my photo", "मेरी photo बदलें")} className="relative shrink-0">
+              {me?.photo
+                // eslint-disable-next-line @next/next/no-img-element
+                ? <img src={me.photo} alt="" className="h-[72px] w-[72px] rounded-full border-[3px] border-white object-cover shadow-card" />
+                : <span className="grid h-[72px] w-[72px] place-items-center rounded-full border-[3px] border-white bg-brand-soft text-2xl font-bold text-brand-ink shadow-card">{initials(me?.name || me?.email)}</span>}
+              <span className="absolute -bottom-0.5 -right-0.5 grid h-7 w-7 place-items-center rounded-full grad-brand text-white shadow-card"><Camera className="h-3.5 w-3.5" /></span>
+            </Link>
+            <div className="min-w-0 flex-1">
+              <p className="break-words text-lg font-bold leading-tight">{me ? me.name || T("Your name", "आपका नाम") : wait}</p>
+              {acct?.username ? <p className="mt-0.5 break-words text-sm text-muted">@{acct.username}</p>
+                : acct === null && !acctErr ? <p className="mt-1.5 h-3.5 w-32 animate-pulse rounded bg-surface2" aria-label="Loading" /> : null}
+              {me?.partnerId && <p className="text-sm text-muted">Partner ID {me.partnerId}</p>}
             </div>
-          ) : <Link href="/poster/card/build" className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-brand-ink">{T("Create your digital card", "अपना digital card बनाएँ")} <ChevronRight className="h-4 w-4" /></Link>
-        ) : acct ? <ClaimUsername onDone={loadAccount} /> : acctErr
-          ? <div className="flex items-center justify-between gap-2 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2"><p role="alert" className="text-xs font-semibold text-danger">{T("Could not load your account. Check your internet.", "आपका account load नहीं हुआ। Internet देखें।")}</p><button type="button" onClick={() => void loadAccount()} className="shrink-0 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-semibold">{T("Try again", "फिर से")}</button></div>
-          : <p className="text-xs text-muted inline-flex items-center gap-1.5"><LoaderCircle className="h-3.5 w-3.5 animate-spin" /> …</p>}
-        {copyErr && <p role="alert" className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs font-semibold text-danger">{copyErr}</p>}
-      </section>
+            <Link href={YOU} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-border bg-surface px-3 text-sm font-semibold"><Pencil className="h-4 w-4 text-muted" /> {T("Edit", "बदलें")}</Link>
+          </div>
+          {acct && !acct.username && <div className="border-t border-border p-4"><ClaimUsername onDone={loadAccount} /></div>}
+          {acctErr && (
+            <div className="flex items-center justify-between gap-2 border-t border-border bg-danger/10 px-4 py-2">
+              <p role="alert" className="text-xs font-semibold text-danger">{T("Could not load your account. Check your internet.", "आपका account load नहीं हुआ। Internet देखें।")}</p>
+              <button type="button" onClick={() => void loadAccount()} className="min-h-10 shrink-0 rounded-lg border border-border bg-surface px-3 text-xs font-semibold">{T("Try again", "फिर से")}</button>
+            </div>
+          )}
+          <div className="divide-y divide-border border-t border-border">
+            <Detail href={YOU} icon={Phone} label={T("Mobile number", "Mobile number")} value={me ? mobile : wait} add={T("Add your mobile", "अपना mobile जोड़ें")} />
+            <Detail href={YOU} icon={MessageCircle} label="WhatsApp" value={wa === null ? (me ? T("Open to see", "देखने के लिए खोलें") : wait) : wa} add={T("Add your WhatsApp", "अपना WhatsApp जोड़ें")} />
+            {nums?.phone2 && <Detail href={YOU} icon={Phone} label={T("Second number", "दूसरा number")} value={mobileText(nums.phone2)} />}
+            <Detail href={YOU} icon={Mail} label="Email" value={me ? me.email : wait} add={T("Add your email", "अपना email जोड़ें")} fixed={!!me && me.login !== "mobile"} />
+            {/* The address is part of the KYC (owner, 7 Oct 2026); without one, the business's own. */}
+            <Detail href={kycAddress ? "/poster/business/kyc" : WHERE} icon={MapPin} label={kycAddress || !address ? T("Address", "पता") : T("Address (business)", "पता (कारोबार का)")} value={me ? address : wait} add={T("Add your address", "अपना पता जोड़ें")} />
+          </div>
+        </section>
 
-      <Group order="order-3" title={T("Plan and credits", "Plan और credits")}>
-        <Row href="/poster/plan" icon={CreditCard} label={!plan ? T("My plan", "मेरा plan") : planName || "Free plan"} sub={planLine} note={cardLine} />
-        <Row href="/poster/credits" icon={Coins} label="Credits" sub={T("Where they went, and buy more", "कहाँ लगे, और ख़रीदें")} value={plan?.credits ? plan.credits.total.toLocaleString("en-IN") : ""} />
-        <Row href="https://wa.me/917665669888?text=Shubhora%20plan%20chahiye" icon={MessageCircle} label={T("Trouble paying?", "Payment में दिक्कत?")} sub={T("WhatsApp us: +91 76656 69888", "WhatsApp करें: +91 76656 69888")} />
-      </Group>
+        <div className="flex min-w-0 flex-col gap-5">
+          {/* 2. KYC and bank: only where there is a partner account to pay. */}
+          {partner && !k?.disabled && (
+            <LineBox title={T("KYC and bank", "KYC और बैंक")}>
+              <Row href="/poster/business/kyc" icon={BadgeCheck} label="KYC" sub={kv ? T(kv.subEn, kv.subHi) : kyc === "err" ? T("Open to see it", "देखने के लिए खोलें") : wait}
+                value={kv ? <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${kv.tone === "good" ? "bg-good/10 text-good" : kv.tone === "bad" ? "bg-danger/10 text-danger" : "bg-amber/10 text-amber"}`}>{T(kv.en, kv.hi)}</span> : null} />
+              <Row href="/poster/business/kyc" icon={Landmark} label={T("Bank account", "बैंक खाता")} sub={k?.accountLast4 ? `${k.values?.bank_name || "Bank"} ···· ${k.accountLast4}` : k ? T("Your earnings come here", "आपकी कमाई यहीं आएगी") : ""} />
+              <Row href="/poster/business/profile" icon={FileText} label={T("Partner papers", "Partner के कागज़")} sub={T("Welcome letter, invoices, TDS", "Welcome letter, invoice, TDS")} />
+            </LineBox>
+          )}
 
-      <Group order="order-4" title={T("Your business", "आपका कारोबार")}>
-        <Row href="/poster/profiles" icon={UserRound} label={T("Profiles and language", "Profile और भाषा")} sub={T("Name, photo and number on posters", "Poster पर नाम, photo और नंबर")} />
-        <Row href="/poster/products" icon={Package} label={T("My products", "मेरे products")} sub={T("What you sell, with price and photo", "आप क्या बेचते हैं, दाम और photo के साथ")} />
-        <Row href="/poster/social" icon={Megaphone} label={T("Auto-post", "अपने-आप post")} sub={T("What goes out by itself, and recent posts", "क्या अपने-आप जाता है, और हाल के post")} />
-      </Group>
-
-      {/* Modules made for one kind of business; draws nothing for every other account. */}
-      <div className="order-4 min-w-0 empty:hidden"><AdvancedFeatures hi={!en} /></div>
-
-      <Group order="order-5" title={showsPartnerUi(kind) ? T("Share and earn", "Share और कमाई") : "Share"}>
-        <Row href="/poster/share" icon={Share2} label={T("Share my links", "मेरे links share करें")} sub={showsPartnerUi(kind) ? T("Card and join links, WhatsApp or QR", "Card और join link, WhatsApp या QR") : T("Your card, on WhatsApp or as a QR", "आपका card, WhatsApp या QR से")} />
-        {/* The partner side of this same account; the Earn tab has the full picture. */}
-        {showsPartnerUi(kind) && <Row href="/poster/business" icon={Handshake} label={T("Earn", "कमाई")}
-          sub={!acct ? "" : !partner ? (acct.username ? T("Your partner ID, team and earnings", "आपकी partner ID, team और कमाई") : T("Pick your username above and this turns on", "ऊपर username चुनते ही यह चालू हो जाएगा"))
-            : partner.status === "red" ? T("Earnings need the Growth Plan", "कमाई Growth Plan के साथ")
-            : [`Team ${partner.team.toLocaleString("en-IN")}`, !partner.walletPaise ? "" : `Wallet ${rupee(partner.walletPaise)}`, partner.renewalsDue ? T(`${partner.renewalsDue} renewals due`, `${partner.renewalsDue} renewal बाक़ी`) : ""].filter(Boolean).join(" · ")}
-          value={partner ? <span className={`inline-flex items-center gap-1.5 text-xs font-bold ${partner.status === "green" ? "text-good" : "text-danger"}`}><span className={`h-2 w-2 rounded-full ${partner.status === "green" ? "bg-good" : "bg-danger"}`} />{partner.status === "green" ? "Green" : "Red"}</span> : ""} />}
-      </Group>
-      </div>
-
-      <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-5">
-      {/* Set-up: the page with every setting and how far it is, then the two that people look for by name. */}
-      <Group order="order-2">
-        <SetupRow hi={!en} s={setup} />
-        <Row href="/poster/connect" icon={Link2} label="Connections" sub="WhatsApp, Facebook, Instagram, Google" />
-        <Row href="/poster/automations" icon={Zap} label="Automations" sub={T("What the app does by itself: on or off", "App अपने-आप क्या करे: चालू या बंद")} />
-      </Group>
-
-      <Group order="order-6" title={T("Your work", "आपका काम")}>
-        <Row href="/poster/library" icon={FolderOpen} label={T("All my work", "मेरा सारा काम")} sub={T("Posters, photos and videos you made", "आपके बनाए poster, photo और video")} />
-        <Row href="/poster/history" icon={ImageIcon} label={t.oldPosters} sub={T("The daily posters, day by day", "रोज़ के poster, दिन के हिसाब से")} />
-      </Group>
-
-      <Group order="order-7" title={T("App and help", "App और मदद")}>
-        <div className="flex min-h-14 items-center gap-3 px-4 py-2"><Languages className="h-5 w-5 shrink-0 text-brand" /><span className="flex-1 text-sm font-semibold">{t.uiLang}</span><LangToggle /></div>
-        <InstallAppButton variant="row" hi={!en} />
-        <Row href="/poster/guide" icon={HelpCircle} label={T("How to do it", "कैसे करें")} sub="Facebook, Instagram, WhatsApp" />
-        <Row href="https://wa.me/917665669888?text=Shubhora%20help" icon={LifeBuoy} label={T("Talk to support", "Support से बात करें")} sub={T("On WhatsApp", "WhatsApp पर")} />
-        {/* The first dashboard, made for a wide screen. */}
-        <div className="hidden lg:block"><Row href="/dashboard" icon={Monitor} label={T("Old dashboard", "पुराना dashboard")} sub={T("For a computer", "Computer के लिए")} /></div>
-      </Group>
-
-      <Group order="order-8" title="Login">
-        <Row href="/poster/account/password" icon={KeyRound} label={T("Change password", "Password बदलें")} />
-        <button type="button" onClick={logout} className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left text-sm font-semibold text-danger"><LogOut className="h-5 w-5 shrink-0" /><span className="shrink-0">{t.logout}</span>{me?.email && !me.email.includes("@phone.") ? <span className="min-w-0 flex-1 truncate text-right text-xs font-normal text-muted">{me.email}</span> : null}</button>
-      </Group>
-      <p className="order-9 text-center text-xs text-muted"><Link href="/privacy" className="inline-block px-2 py-2 underline">{t.privacy}</Link> · <Link href="/poster/account/delete" className="inline-block px-2 py-2 underline">{T("Delete my account", "मेरा account delete करें")}</Link></p>
-      </div>
+          {/* 3. The account itself. */}
+          <LineBox title={T("My account", "मेरा account")}>
+            <Row href="/poster/plan" icon={CreditCard} label={!plan ? T("My plan", "मेरा plan") : planName || "Free plan"} sub={planLine} note={cardLine} />
+            <Row href="/poster/account/password" icon={KeyRound} label={T("Change password", "Password बदलें")} sub={loginLine} />
+            <div className="flex min-h-14 items-center gap-3 px-4 py-2"><Languages className="h-5 w-5 shrink-0 text-brand" /><span className="flex-1 text-sm font-semibold">{t.uiLang}</span><LangToggle /></div>
+            <button type="button" onClick={logout} className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left text-sm font-semibold text-danger"><LogOut className="h-5 w-5 shrink-0" />{t.logout}</button>
+          </LineBox>
+          <p className="text-center text-xs text-muted">
+            {me?.since && <span className="block">{T(`With Shubhora since ${dayY(me.since)}`, `Shubhora के साथ ${dayY(me.since)} से`)}</span>}
+            <Link href="/privacy" className="inline-block px-2 py-2.5 underline">{t.privacy}</Link> · <Link href="/poster/account/delete" className="inline-block px-2 py-2.5 underline">{T("Delete my account", "मेरा account delete करें")}</Link>
+          </p>
+        </div>
       </div>
     </div>
   );
 }
 
-const BOX = "min-w-0 overflow-hidden rounded-3xl border border-border bg-surface shadow-card";
-/** One box of thin lines, with a small title over it (the look of the Set-up page). */
-function Group({ title, order, children }: { title?: string; order: string; children: React.ReactNode }) {
-  return (
-    <section className={`${order} min-w-0 space-y-1.5`} aria-label={title ?? "Set-up"}>
-      {title && <h2 className="px-1.5 text-xs font-bold uppercase tracking-wide text-muted">{title}</h2>}
-      <div className={`divide-y divide-border ${BOX}`}>{children}</div>
-    </section>
-  );
-}
-/** One line: what it is, one short line under it, and on the right a number or state when there is one. */
-function Row({ href, icon: Icon, label, sub, note, value }: { href: string; icon: LucideIcon; label: string; sub?: string; note?: { cls: string; text: string } | null; value?: React.ReactNode }) {
+/** One detail of the person: its name small, the value large; empty = one tap to add it. `fixed`: shown, not changed here (a login email). */
+function Detail({ href, icon: Icon, label, value, add = "", fixed = false }: { href: string; icon: LucideIcon; label: string; value: string; add?: string; fixed?: boolean }) {
   const inner = (
     <>
       <Icon className="h-5 w-5 shrink-0 text-brand" />
       <span className="min-w-0 flex-1">
-        <span className="block text-sm font-semibold">{label}</span>
-        {sub && <span className="block text-xs text-muted">{sub}</span>}
-        {note && <span className={`block text-xs ${note.cls || "text-muted"}`}>{note.text}</span>}
+        <span className="block text-xs text-muted">{label}</span>
+        <span className={`block break-words text-sm font-semibold ${value ? "" : "text-brand-ink"}`}>{value || add}</span>
       </span>
-      {value ? <span className="shrink-0 text-sm font-bold">{value}</span> : null}
-      <ChevronRight className="h-4 w-4 shrink-0 text-faint" />
+      {!fixed && <ChevronRight className="h-4 w-4 shrink-0 text-faint" />}
     </>
   );
   const cls = "flex min-h-14 items-center gap-3 px-4 py-2";
-  return href.startsWith("http") ? <a href={href} target="_blank" rel="noreferrer" className={cls}>{inner}</a> : <Link href={href} className={cls}>{inner}</Link>;
+  return fixed ? <div className={cls}>{inner}</div> : <Link href={href} className={cls}>{inner}</Link>;
+}
+/** One line: what it is, one short line under it, and on the right a state when there is one. */
+function Row({ href, icon: Icon, label, sub, note, value }: { href: string; icon: LucideIcon; label: string; sub?: string; note?: { cls: string; text: string } | null; value?: React.ReactNode }) {
+  return (
+    <Link href={href} className="flex min-h-14 items-center gap-3 px-4 py-2">
+      <Icon className="h-5 w-5 shrink-0 text-brand" />
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-semibold">{label}</span>
+        {sub && <span className="block break-words text-xs text-muted">{sub}</span>}
+        {note && <span className={`block text-xs ${note.cls || "text-muted"}`}>{note.text}</span>}
+      </span>
+      {value ? <span className="shrink-0">{value}</span> : null}
+      <ChevronRight className="h-4 w-4 shrink-0 text-faint" />
+    </Link>
+  );
 }

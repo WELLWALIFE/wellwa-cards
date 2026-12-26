@@ -7,12 +7,14 @@ import { IndianRupee, LoaderCircle, Wallet, Check } from "lucide-react";
 import { api } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { PayRequestButton } from "@/components/poster/pay-request";
+import { Fold } from "@/components/poster/line-box";
 import { rupeesOf } from "@/lib/payments";
 
 type Open = { code: string; kind: string; tier: string | null; months: number; amount_paise: number; title: string; effect: string; note: string; created_role: string; created_at: string };
 type Mine = { open: Open[]; paid: { code: string; kind: string; amount_paise: number; title: string; paid_at: string | null }[]; balance: number; lines: { id: number; delta_paise: number; reason: string; created_at: string }[]; standardPaise: number };
 
-export function FlexPayments({ onChanged }: { onChanged?: () => void }) {
+/** requests: what waits to be paid (stands at the top of the page) · rest: the balance and "a different amount", lines of the Payments box. */
+export function FlexPayments({ part, onChanged }: { part: "requests" | "rest"; onChanged?: () => void }) {
   const { lang } = useT(); const hi = lang !== "en";
   const T = (en: string, h: string) => (hi ? h : en);
   const [d, setD] = useState<Mine | null>(null);
@@ -26,7 +28,7 @@ export function FlexPayments({ onChanged }: { onChanged?: () => void }) {
   if (!d) return null;
   const paise = Math.round(Number(amount.replace(/[^\d.]/g, "")) * 100) || 0;
   const months = d.standardPaise ? Math.floor(d.balance / d.standardPaise) : 0;
-  const box = "rounded-2xl border border-border bg-surface p-4";
+  const box = "p-4";
 
   async function makeAdvance() {
     setErr(""); setBusy("make");
@@ -43,10 +45,11 @@ export function FlexPayments({ onChanged }: { onChanged?: () => void }) {
     await load(); onChanged?.();
   }
 
-  return (
+  const waiting = d.open.filter((o) => o.created_role !== "self");
+  if (part === "requests") return waiting.length ? (
     <div className="space-y-3">
       {/* 1 · requests waiting */}
-      {d.open.filter((o) => o.created_role !== "self").map((o) => (
+      {waiting.map((o) => (
         <section key={o.code} className="rounded-2xl border-2 border-brand/40 bg-brand-soft/40 p-4">
           <p className="text-[11px] font-bold uppercase tracking-wider text-brand-ink">{o.created_role === "franchise" ? T("Payment request from your Shubhora partner", "आपके Shubhora partner की payment request") : T("Payment request from Shubhora", "Shubhora की payment request")}</p>
           <div className="mt-1 flex items-baseline justify-between gap-3"><p className="text-base font-bold">{o.title}</p><p className="text-xl font-extrabold">{rupeesOf(o.amount_paise)}</p></div>
@@ -55,7 +58,10 @@ export function FlexPayments({ onChanged }: { onChanged?: () => void }) {
           <PayRequestButton className="mt-3" code={o.code} amountPaise={o.amount_paise} hi={hi} onPaid={() => { void load(); onChanged?.(); }} />
         </section>
       ))}
-
+    </div>
+  ) : null;
+  return (
+    <>
       {/* 2 · balance */}
       {(d.balance > 0 || d.lines.length > 0) && (
         <section className={box}>
@@ -83,8 +89,8 @@ export function FlexPayments({ onChanged }: { onChanged?: () => void }) {
       )}
 
       {/* 3 · a different amount */}
-      <section className={box}>
-        <p className="text-sm font-bold">{T("Pay a different amount", "अलग रकम देनी है?")}</p>
+      <Fold className="px-4 py-1" label={T("Pay a different amount", "अलग रकम देनी है?")}>
+       <div className="pb-3">
         <p className="mt-0.5 text-xs text-muted">{T("An advance or a booking, any amount from ₹100. It stays on your account and pays for your plan when you take it.", "Advance या booking, ₹100 से कोई भी रकम। ये आपके account में रहती है और plan लेते समय इसी से कटती है।")}</p>
         {ownCode ? (
           <div className="mt-3 space-y-2">
@@ -101,8 +107,9 @@ export function FlexPayments({ onChanged }: { onChanged?: () => void }) {
             <div className="flex flex-wrap gap-1.5">{[500, 1000, 2999, 5999].map((v) => <button key={v} type="button" onClick={() => setAmount(String(v))} className="rounded-full border border-border px-2.5 py-1 text-xs font-medium">₹{v.toLocaleString("en-IN")}</button>)}</div>
           </div>
         )}
-        {err && <p className="mt-2 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs font-medium text-danger">{err}</p>}
-      </section>
-    </div>
+       </div>
+      </Fold>
+      {err && <p role="alert" className="p-4 text-xs font-medium text-danger">{err}</p>}
+    </>
   );
 }

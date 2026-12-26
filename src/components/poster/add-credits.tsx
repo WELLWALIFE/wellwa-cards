@@ -6,19 +6,20 @@ import { api } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { payPrefill } from "@/lib/pay-prefill";
 type Rz = { open: () => void };
-export function AddCredits({ need, have, onDone }: { need?: number; have?: number; onDone?: () => void }) {
+export function AddCredits({ need, have, onDone, bare = false }: { need?: number; have?: number; onDone?: () => void; /** inside a box that already says "Credits": the packs only, bigger */ bare?: boolean }) {
   const { lang } = useT(); const hi = lang !== "en";
   const [busy, setBusy] = useState<number | null>(null);
   const [msg, setMsg] = useState("");
   // The server decides the price list: subscribers get the cheaper packs.
   const [packs, setPacks] = useState<{ credits: number; price: string }[]>([]);
   const [subscribed, setSubscribed] = useState(true);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     api<{ subscribed?: boolean; packs?: { credits: number; paise: number }[] }>("/api/poster/pay/credits").then((r) => {
-      if (!r.ok) return;
+      if (!r.ok) { setFailed(true); return; }
       setSubscribed(!!r.data.subscribed);
       setPacks((r.data.packs ?? []).map((p) => ({ credits: p.credits, price: `₹${(p.paise / 100).toLocaleString("en-IN")}` })));
-    }).catch(() => undefined);
+    }).catch(() => setFailed(true));
   }, []);
   async function buy(credits: number) {
     if (busy !== null) return;
@@ -36,13 +37,32 @@ export function AddCredits({ need, have, onDone }: { need?: number; have?: numbe
         setBusy(null); setMsg(v.ok ? (hi ? `✅ ${credits} credits जुड़ गए` : `✅ ${credits} credits added`) : (v.data.error || (hi ? "Payment confirm नहीं हुआ। पैसे कटे हों तो support को बताएँ।" : "We could not confirm the payment. If money was taken from your account, please tell support."))); onDone?.();
       }, modal: { ondismiss: () => setBusy(null) } }).open();
   }
+  const priceNote = subscribed ? (hi ? "Subscriber वाला दाम। Credits कभी ख़त्म नहीं होते।" : "Subscriber price. Credits never expire.") : (hi ? "आम दाम। Subscribers को हर credit क़रीब एक तिहाई सस्ता पड़ता है।" : "Normal price. Subscribers pay about one third less for each credit.");
+  const whatsapp = <a href="https://wa.me/917665669888?text=Shubhora%20credits%20chahiye" className="block text-[11px] text-brand-ink">{hi ? "या WhatsApp पर credits लें →" : "or get credits on WhatsApp →"}</a>;
+  if (bare) return (
+    <div className="space-y-2">
+      <p className="text-sm font-bold">{hi ? "Credits जोड़ें" : "Add credits"}</p>
+      <div className="grid grid-cols-3 gap-2">
+        {packs.length ? packs.map((p) => (
+          <button key={p.credits} type="button" disabled={busy !== null} onClick={() => buy(p.credits)} className="min-h-[72px] rounded-2xl border border-brand/40 bg-brand-soft/50 px-1 py-2 text-center disabled:opacity-60">
+            <span className="block text-lg font-extrabold leading-tight">{busy === p.credits ? <LoaderCircle className="mx-auto h-5 w-5 animate-spin" /> : p.credits}</span>
+            <span className="mt-1 inline-block rounded-full grad-brand px-2.5 py-0.5 text-xs font-bold text-white">{p.price}</span>
+          </button>
+        )) : failed ? null : [0, 1, 2].map((i) => <span key={i} className="min-h-[72px] animate-pulse rounded-2xl bg-surface2" />)}
+      </div>
+      {failed && <p role="alert" className="text-xs text-danger">{hi ? "Pack अभी नहीं दिख पाए। Page फिर से खोलें, या WhatsApp पर लें।" : "The packs could not be shown now. Open this page again, or take them on WhatsApp."}</p>}
+      {msg && <p role="status" className="text-xs font-semibold">{msg}</p>}
+      {!failed && <p className="text-xs text-muted">{priceNote}</p>}
+      {whatsapp}
+    </div>
+  );
   return (
     <div className="rounded-xl border border-brand bg-brand-soft/50 p-3 space-y-2">
       <p className="text-sm font-semibold flex items-center gap-1.5"><Coins className="h-4 w-4 text-brand" /> {need !== undefined && have !== undefined ? (hi ? `Credits कम हैं — चाहिए ${need}, हैं ${have}` : `Not enough credits — need ${need}, have ${have}`) : (hi ? "Credits जोड़ें" : "Add credits")}</p>
-      <p className="text-[11px] text-muted">{subscribed ? (hi ? "Subscriber वाला दाम। Credits कभी ख़त्म नहीं होते।" : "Subscriber price. Credits never run out.") : (hi ? "आम दाम। Subscribers को हर credit क़रीब एक तिहाई सस्ता पड़ता है।" : "Normal price. Subscribers pay about one third less for each credit.")}</p>
+      <p className="text-[11px] text-muted">{priceNote}</p>
       <div className="grid grid-cols-3 gap-2">{packs.map((p) => <button key={p.credits} type="button" disabled={busy !== null} onClick={() => buy(p.credits)} className="rounded-lg bg-surface border border-border px-2 py-2 text-center disabled:opacity-60"><span className="block text-sm font-bold">{busy === p.credits ? <LoaderCircle className="h-4 w-4 animate-spin mx-auto" /> : p.credits}</span><span className="block text-[11px] text-muted">{p.price}</span></button>)}</div>
       {msg && <p className="text-xs">{msg}</p>}
-      <a href="https://wa.me/917665669888?text=Shubhora%20credits%20chahiye" className="block text-[11px] text-brand-ink">{hi ? "या WhatsApp पर credits लें →" : "or get credits on WhatsApp →"}</a>
+      {whatsapp}
     </div>
   );
 }

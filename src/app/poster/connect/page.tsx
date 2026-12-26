@@ -162,7 +162,7 @@ export default function Connections() {
         </section>
       ))}
       {wa === "paid" && <Link href="/poster/plan" className="block rounded-xl bg-amber-500/10 border border-amber-500/30 p-3 text-xs">{en ? "WhatsApp AI comes with the Growth Plan — see plans →" : "WhatsApp AI Growth Plan में है — plans देखें →"}</Link>}
-      <p className="text-center text-[11px] text-faint">{en ? "You can always come back here: Me → Connections, or the menu at the top right." : "यहाँ कभी भी आ सकते हैं: Me → Connections, या ऊपर दाएँ menu से।"}</p>
+      <p className="text-center text-[11px] text-faint">{en ? "You can always come back here: Home → Connections, or the menu at the top right." : "यहाँ कभी भी आ सकते हैं: Home → Connections, या ऊपर दाएँ menu से।"}</p>
     </div>
   );
 }

@@ -20,9 +20,8 @@ export function PremiumLine({ plan, used, limit }: { plan?: string; used?: numbe
   const paid = r.state === "active" || r.state === "grace" || cardPlan.plan !== "free";
   const credits = r.credits?.total ?? 0;
 
-  if (paid) return (
-    <p className="text-center text-xs text-muted">{en ? `${credits} credits left` : `${credits} credits बचे`}{r.state === "grace" || (cardPlan.isTrial && cardPlan.daysLeft <= 7) ? <> · <Link href="/poster/plan" className="text-brand-ink">{en ? "renew" : "renew करें"}</Link></> : null}</p>
-  );
+  // The credits stand at the top of Home now (CreditsPill): only "renew" is left to say here, when it is due.
+  if (paid) return r.state === "grace" || (cardPlan.isTrial && cardPlan.daysLeft <= 7) ? <p className="text-center text-xs"><Link href="/poster/plan" className="font-semibold text-brand-ink">{en ? "Renew your plan" : "Plan renew करें"}</Link></p> : null;
 
   // WhatsApp AI trial running: say so — it is the thing they will miss most when it ends.
   if (r.trial && !r.trial.expired) return (

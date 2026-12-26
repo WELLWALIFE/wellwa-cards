@@ -202,7 +202,7 @@ export const SCREENS: Record<string, { href: string; en: string; hi: string; abo
   staff: { href: "/poster/staff", en: "Staff logins", hi: "स्टाफ़ लॉगिन", about: "a login for a staff member and what it may open" },
   plan: { href: "/poster/plan", en: "My plan", hi: "मेरा प्लान", about: "the plan, payment, renewal" },
   credits: { href: "/poster/credits", en: "Credits", hi: "क्रेडिट", about: "buying credits" },
-  settings: { href: "/poster/settings", en: "Settings", hi: "सेटिंग", about: "account settings, password, notifications" },
+  settings: { href: "/poster/setup/all", en: "Set-up", hi: "Set-up", about: "every setting on one page: password, notifications, language, opening hours" },
   tools: { href: "/poster/tools", en: "All tools", hi: "सभी टूल", about: "anything else" },
 };
 export type Link = { href: string; label: string };

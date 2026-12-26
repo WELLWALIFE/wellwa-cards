@@ -23,6 +23,9 @@ export default function SetupAllPage() {
   const T = (en: string, h: string) => (hi ? h : en);
   const [signedIn, setSignedIn] = useState(false);
   const { staff, push, server, setServer, failed, ready, view, load } = useSetup({ skip: !signedIn, fresh: true });
+  // ?go=hours: came from "Find anything" for one line — it is scrolled to and coloured.
+  const [go, setGo] = useState("");
+  useEffect(() => { if (!ready) return; const k = new URLSearchParams(window.location.search).get("go") ?? ""; const t = setTimeout(() => { setGo(k); if (k) document.getElementById(`set-${k}`)?.scrollIntoView({ block: "center" }); }, 50); return () => clearTimeout(t); }, [ready]);
   const [busy, setBusy] = useState(false);
   const [speakErr, setSpeakErr] = useState(false);
   // replace, not push: Back from the login screen must not land here and bounce straight back to it.
@@ -51,7 +54,7 @@ export default function SetupAllPage() {
     return <Link href={l.href} className={BTN}>{T(l.button.en, l.button.hi)} <ChevronRight className="h-4 w-4 text-muted" /></Link>;
   }
   const row = (l: SetupLine) => (
-    <li key={l.key} className="p-3.5">
+    <li key={l.key} id={`set-${l.key}`} className={`scroll-mt-24 p-3.5 ${go === l.key ? "bg-brand-soft/60" : ""}`}>
       <div className="flex items-center gap-3">
         <span className="text-xl" aria-hidden>{l.emoji}</span>
         <div className="min-w-0 flex-1">

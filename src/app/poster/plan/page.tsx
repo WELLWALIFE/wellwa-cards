@@ -1,37 +1,33 @@
 "use client";
-// My plan — what the customer is on, what is left this month, and how to subscribe or renew.
+// My plan (redesigned 27 Dec 2026; owner: "My plan ko bhi aapko sahi se design karna padega"). Four boxes, each with one job:
+//   1 What you have now   the website, the monthly plan, the V-Card, each with its date; Renew only when it is due (plan-parts.tsx)
+//   2 Credits             what is left, the packs, where they went (credits-box.tsx); Home's "Add credits" opens the page on it (?go=credits)
+//   3 Plans               only what can still be taken, short, the rest of each list opens in place (plan-card.tsx)
+//   4 Payments            the advance balance, a different amount, what was paid, the GST invoice
+// Phone: one column; plans stand before credits for an account that has nothing paid yet. Computer: 1 and 3 left, 2 and 4 right.
+// What is shown when: lib/my-plan.ts (tested). ?renew=card / ?renew=growth (reminders) colour their line; ?welcome=1 is the sign-up's "choose your plan".
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { LoaderCircle, Check, ChevronLeft, Sparkles, AlertTriangle } from "lucide-react";
+import { LoaderCircle, Check, ChevronLeft, AlertTriangle, RefreshCw } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { goBack } from "@/lib/nav-back";
-import { GROWTH_ITEMS, GROWTH_ITEMS_HI, NO_LOCK_IN, SAAS_PLANS, PREMIUM_EXTRA_PAISE, GST_PCT, rupees, CARD_RENEWAL, PRO_CUSTOM, type SaasTier } from "@/lib/billing";
+import { GROWTH_ITEMS, GROWTH_ITEMS_HI, NO_LOCK_IN, SAAS_PLANS, PREMIUM_EXTRA_PAISE, GST_PCT, rupees, PRO_CUSTOM, type SaasTier } from "@/lib/billing";
+import { autopayOn, monthlyPlan, offers, paidNow, type PlanRes } from "@/lib/my-plan";
+import { day } from "@/lib/plan-status";
 import { TalkToUs } from "@/components/talk-to-us";
 import { waLink } from "@/lib/site-brand";
-import { packsFor } from "@/lib/media/ad-pricing";
 import { SubscribeButton } from "@/components/subscribe-button";
-import { CardRenewButton } from "@/components/card-renew-button";
 import { FlexPayments } from "@/components/poster/flex-payments";
 import { SingleServicesBox } from "@/components/poster/single-services-box";
 import { planList } from "@/components/poster/website-plan";
-import { PlanParts } from "@/components/poster/plan-parts";
+import { HaveBox } from "@/components/poster/plan-parts";
+import { PlanCard } from "@/components/poster/plan-card";
+import { CreditsBox } from "@/components/poster/credits-box";
+import { LineBox } from "@/components/poster/line-box";
 import { planChanged, usePlanStatus } from "@/lib/plan-status-client";
 
-type Res = {
-  tier: SaasTier | null; state: "none" | "active" | "grace" | "expired"; expires_at: string | null; days_left: number;
-  credits: { monthly: number; packs: number; total: number }; trial: { days_left: number; expired: boolean } | null;
-  // A plan given by Shubhora (Super Admin) lives on the profile, not in the paid subscription.
-  given?: { plan: string; expires_at: string | null } | null;
-  payments: { amount: number; created_at: string; provider_ref: string; plan?: string }[];
-  /** The V-Card's year (null before migration 0057). */
-  card: { state: "included" | "active" | "grace" | "paused"; until: string | null; days_left: number | null; pause_on: string | null; renewed: boolean } | null;
-  /** The newest monthly autopay (null = never set up). */
-  autopay?: { id: string; status: string; charge_at: string | null; paid_count: number } | null;
-};
-/** Razorpay states in which the monthly debit is on (the same three as lib/autopay.ts LIVE_STATES, which is server-only). */
-const AUTOPAY_ON = ["authenticated", "active", "pending"];
 const INCLUDED: Record<SaasTier, string[]> = {
   // Starter is no longer sold; it keeps its own list only for someone already on it. Standard is COMMON; Pro adds its own lines.
   starter: ["AI salesman on your website: it answers questions, suggests items, and takes orders and bookings", "WhatsApp order and UPI pay buttons for customers", "Bookings calendar with reminders", "Follow-up messages go out by themselves for every enquiry", "Festival wishes and offers to your customers", "A message asking for a Google review after every sale", "A report every Monday", "Change your website just by saying what you want; no Shubhora tag"],
@@ -72,299 +68,195 @@ const HI: Record<string, string> = {
 };
 /** A list line or a billing text in the app's language (an unknown line stays as it is written). */
 const tr = (hi: boolean, s: string) => (hi ? HI[s] ?? s : s);
-const d = (s: string | null) => (s ? new Date(s).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—");
 
-/** The digital V-Card's year: free for 1 year, then ₹1,499 a year, covered by a running Standard / Pro plan. The renew
- *  button shows only in the last 30 days, the 7-day grace and while paused — never pushed on a fresh account. */
-function CardYearBox({ card, planLabel, highlight, onRenewed, hi }: { card: NonNullable<Res["card"]>; planLabel: string | null; highlight: boolean; onRenewed: () => void; hi: boolean }) {
+/** "Stop automatic payment" as a line of "What you have now" (26 Dec 2026: the API was there, no screen called it). Asked first, then the
+ *  result is said. The month already paid keeps running; nothing is deleted (POST /api/billing/autopay/cancel). */
+function AutopayLine({ paidTill, onStopped, hi }: { paidTill: string; onStopped: () => void; hi: boolean }) {
   const T = (en: string, h: string) => (hi ? h : en);
-  const price = `${rupees(CARD_RENEWAL.amount)} / ${T("year", "साल")}`;
-  const renewBtn = <CardRenewButton onDone={() => setTimeout(onRenewed, 1200)} className="grad-brand mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold text-white">{T("Renew V-Card", "V-Card renew करें")} — {price}</CardRenewButton>;
-  if (card.state === "included") {
-    return (
-      <div id="vcard" className="rounded-2xl border border-good/40 bg-good/5 p-4">
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted">Digital V-Card</p>
-        <p className="mt-0.5 flex items-center gap-1.5 font-bold"><Check className="h-4 w-4 text-good" /> {hi ? `${planLabel ?? "आपके plan"} में शामिल` : `Included in ${planLabel ?? "your plan"}`}</p>
-        <p className="mt-0.5 text-xs text-muted">{T("No extra V-Card charge while your plan is running.", "जब तक आपका plan चल रहा है, V-Card का अलग पैसा नहीं लगता।")}</p>
-      </div>
-    );
+  const [stop, setStop] = useState<"" | "ask" | "busy" | "done" | "failed">("");
+  const [stopErr, setStopErr] = useState("");
+  async function stopAutopay() {
+    setStop("busy"); setStopErr("");
+    try {
+      const x = await api<{ ok?: boolean; error?: string }>("/api/billing/autopay/cancel", { method: "POST" });
+      if (x.ok && x.data.ok) { setStop("done"); onStopped(); return; }
+      setStopErr(x.data.error && !hi ? x.data.error : "");
+    } catch { /* said below */ }
+    setStop("failed");
   }
-  if (card.state === "paused") {
-    return (
-      <div id="vcard" className={`rounded-2xl border-2 border-danger/50 bg-danger/5 p-4 ${highlight ? "ring-2 ring-danger/40" : ""}`}>
-        <p className="text-xs font-semibold uppercase tracking-wide text-danger">Digital V-Card · {T("paused", "रुका हुआ")}</p>
-        <p className="mt-1 text-sm text-ink">{hi ? `आपके V-Card का साल ${d(card.until)} को पूरा हो गया। अब आपका link खोलने वालों को “Card renew karein” दिखता है। Renew करते ही card तुरंत वापस आ जाएगा। आपकी जानकारी, photo और ग्राहक सुरक्षित हैं।` : `Your V-Card year ended on ${d(card.until)}. People who open your link now see “Card renew karein”. Renew and it comes back right away. Your details, photos and customers are safe.`}</p>
-        {renewBtn}
-        <p className="mt-1.5 text-[11px] text-faint">{price}, {T("GST included · or take a website plan below, which includes the V-Card.", "GST शामिल · या नीचे website plan लें, उसमें V-Card शामिल है।")}</p>
+  if (stop === "done") return <p role="status" className="flex items-start gap-1.5 p-4 text-sm text-ink"><Check className="mt-0.5 h-4 w-4 shrink-0 text-good" /><span><b>{T("Automatic payment is stopped.", "Automatic payment बंद हो गया।")}</b> {paidTill ? T(`Your plan stays active until ${paidTill}. After that it will not renew by itself.`, `आपका plan ${paidTill} तक चलता रहेगा। उसके बाद यह अपने-आप renew नहीं होगा।`) : T("No more money will be taken by itself.", "अब अपने-आप कोई पैसा नहीं कटेगा।")}</span></p>;
+  if (stop === "ask" || stop === "busy") return (
+    <div className="space-y-3 p-4">
+      <p className="text-sm font-semibold text-ink">{T("Stop automatic payment?", "Automatic payment बंद करें?")}</p>
+      <p className="text-sm text-muted">{paidTill ? T(`Your plan stays active until ${paidTill}; it will not renew by itself.`, `आपका plan ${paidTill} तक चालू रहेगा; उसके बाद यह अपने-आप renew नहीं होगा।`) : T("Your plan stays active till the end of the month you have paid for; it will not renew by itself.", "जिस महीने का पैसा दे चुके हैं, उसके अंत तक plan चालू रहेगा; उसके बाद यह अपने-आप renew नहीं होगा।")} {T("Nothing is deleted.", "कुछ भी delete नहीं होता।")}</p>
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" disabled={stop === "busy"} onClick={() => setStop("")} className="min-h-11 rounded-xl border border-border text-sm font-semibold text-ink disabled:opacity-60">{T("No, keep it on", "नहीं, चालू रखें")}</button>
+        <button type="button" disabled={stop === "busy"} onClick={() => void stopAutopay()} className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-danger text-sm font-semibold text-white disabled:opacity-60">{stop === "busy" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : null}{T("Yes, stop it", "हाँ, बंद करें")}</button>
       </div>
-    );
-  }
-  if (card.state === "grace") {
-    return (
-      <div id="vcard" className={`rounded-2xl border-2 border-amber/50 bg-amber/10 p-4 ${highlight ? "ring-2 ring-amber/40" : ""}`}>
-        <p className="text-xs font-semibold uppercase tracking-wide text-amber">Digital V-Card · {T("renew now", "अभी renew करें")}</p>
-        <p className="mt-1 text-sm text-ink">{hi ? `आपके V-Card का साल ${d(card.until)} को पूरा हो गया। यह ${d(card.pause_on)} तक चलता रहेगा। उसके बाद renew करने तक आपके link पर “Card renew karein” दिखेगा।` : `Your V-Card year ended on ${d(card.until)}. It keeps working till ${d(card.pause_on)}. After that your link shows “Card renew karein” until you renew.`}</p>
-        {renewBtn}
-        <p className="mt-1.5 text-[11px] text-faint">{price}, {T("GST included · or take a website plan below, which includes the V-Card.", "GST शामिल · या नीचे website plan लें, उसमें V-Card शामिल है।")}</p>
-      </div>
-    );
-  }
-  const due = card.days_left !== null && card.days_left <= 30;
+    </div>
+  );
   return (
-    <div id="vcard" className={`rounded-2xl border p-4 ${due ? "border-amber/50 bg-amber/5" : "border-border"} ${highlight ? "ring-2 ring-brand/40" : ""}`}>
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted">Digital V-Card</p>
-          <p className="mt-0.5 font-bold">{card.until ? (hi ? `${d(card.until)} तक ${card.renewed ? "चालू" : "free"}` : `${card.renewed ? "Active" : "Free"} till ${d(card.until)}`) : T("Active", "चालू")}</p>
-        </div>
-        {card.days_left !== null && <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${due ? "bg-amber/10 text-amber" : "bg-good/10 text-good"}`}>{hi ? `${card.days_left} दिन बाकी` : `${card.days_left} day${card.days_left === 1 ? "" : "s"} left`}</span>}
+    <div className="p-4">
+      <div className="flex items-center gap-3">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><RefreshCw className="h-5 w-5" /></span>
+        <div className="min-w-0 flex-1"><p className="font-bold leading-snug">{T("Automatic payment", "Automatic payment")}</p><p className="text-[13px] text-muted">{T("On: your plan is paid by itself every month", "चालू: plan का पैसा हर महीने अपने-आप कटता है")}</p></div>
+        <button type="button" onClick={() => setStop("ask")} className="min-h-10 shrink-0 rounded-xl border border-border px-3 text-sm font-semibold text-ink">{T("Stop", "बंद करें")}</button>
       </div>
-      {due || highlight ? renewBtn : null}
-      <p className="mt-1.5 text-[11px] text-faint">{hi ? `उसके बाद ${price}, GST शामिल। हर website plan में यह शामिल है।` : `After that it is ${price}, GST included. Every website plan includes it.`}</p>
+      {stop === "failed" && <p className="mt-2 text-sm text-danger" role="alert">{stopErr || T("We could not stop it right now. Please try again, or stop it from your UPI app or bank.", "अभी बंद नहीं हो पाया। दोबारा try करें, या अपने UPI app या bank से बंद कर दें।")}</p>}
     </div>
   );
 }
 
+const BTN = "grad-brand inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold text-white";
 function MyPlan() {
   const router = useRouter();
   const { lang } = useT();
   const hi = lang !== "en";
   const T = (en: string, h: string) => (hi ? h : en);
   const params = useSearchParams();
-  const welcome = params.get("welcome") === "1";
-  // From the paused card's "Card renew karein" button or a reminder: open on the V-Card box.
-  const renew = params.get("renew") === "card", renewGrowth = params.get("renew") === "growth";
+  const welcome = params.get("welcome") === "1", go = params.get("go") === "credits";
+  // From the paused card's "Card renew karein" button or a reminder: open on that line.
+  const renew = params.get("renew") === "card" ? "card" as const : params.get("renew") === "growth" ? "growth" as const : "";
   // What this account has, each part with its own end date (24 Dec 2026).
   const status = usePlanStatus();
-  const [r, setR] = useState<Res | null>(null);
+  const [r, setR] = useState<PlanRes | null>(null);
   const [err, setErr] = useState("");
   /** When this page was opened: a date is called "ahead" or "passed" against it. */
   const [openedAt] = useState(() => Date.now());
-  const [packs, setPacks] = useState<{ credits: number; paise: number }[] | null>(null);
-  // "Stop automatic payment": asked first, then the result is said here.
-  const [stop, setStop] = useState<"" | "ask" | "busy" | "done" | "failed">("");
-  const [stopErr, setStopErr] = useState("");
+  /** A payment or a request changed something: the payment lines are read again. */
+  const [round, setRound] = useState(0);
+  const [allPaid, setAllPaid] = useState(false);
 
   const load = useCallback(async () => {
-    let res: Awaited<ReturnType<typeof api<Res & { error?: string }>>>;
-    try { res = await api<Res & { error?: string }>("/api/poster/plan"); } catch { setErr("offline"); return; }
+    let res: Awaited<ReturnType<typeof api<PlanRes & { error?: string }>>>;
+    try { res = await api<PlanRes & { error?: string }>("/api/poster/plan", { fresh: true }); } catch { setErr("offline"); return; }
     if (!res.ok) { setErr("failed"); return; }
     setR(res.data);
-    api<{ packs?: { credits: number; paise: number }[] }>("/api/poster/pay/credits").then((x) => { if (x.ok && x.data.packs?.length) setPacks(x.data.packs); }).catch(() => {});
   }, []);
-  useEffect(() => { (async () => { if (!(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(renew ? "/poster/plan?renew=card" : renewGrowth ? "/poster/plan?renew=growth" : "/poster/plan")}`); return; } load(); })(); }, [router, load, renew, renewGrowth]);
-  useEffect(() => { if (renewGrowth && status?.growth && r) document.getElementById("growth-plan")?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [renewGrowth, status, r]);
-  useEffect(() => { if (renew && r?.card) document.getElementById("vcard")?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [renew, r?.card]);
-
-  // Stops the monthly debit (POST /api/billing/autopay/cancel, as it is). The month already paid keeps running; nothing is deleted.
-  async function stopAutopay() {
-    setStop("busy"); setStopErr("");
-    try {
-      const x = await api<{ ok?: boolean; error?: string }>("/api/billing/autopay/cancel", { method: "POST" });
-      if (x.ok && x.data.ok) { setStop("done"); planChanged(); void load(); return; }
-      setStopErr(x.data.error && !hi ? x.data.error : "");
-    } catch { /* said below */ }
-    setStop("failed");
-  }
+  const again = () => { planChanged(); setRound((n) => n + 1); setTimeout(() => void load(), 1200); };
+  useEffect(() => { (async () => { if (!(await isLoggedIn())) { const q = params.toString(); router.replace(`/login?next=${encodeURIComponent(`/poster/plan${q ? `?${q}` : ""}`)}`); return; } load(); })(); }, [router, load, params]);
+  // The box a link came for: scrolled to once it is drawn (the lines above it have their height by then).
+  const target = go ? "credits" : renew === "card" ? "vcard" : renew === "growth" ? "growth-plan" : "";
+  const drawn = !!r && (!!status || !renew);
+  useEffect(() => { if (!target || !drawn) return; const t = setTimeout(() => document.getElementById(target)?.scrollIntoView({ behavior: "smooth", block: target === "credits" ? "start" : "center" }), 250); return () => clearTimeout(t); }, [target, drawn]);
 
   // This page is opened from many places (the paywalls, Me, Home, Connections, Social, Business, reminders): Back = the screen the owner was just on;
   // opened fresh (a reminder, a renew link), Me. The loading and error screens carry the way out too: a page that is slow or failed to load must not be a dead end.
   // In the sign-up "Choose your plan" run (welcome=1) there is no Back (it would land on the finished sign-up form): the way on is Skip.
-  const backBtn = <button type="button" onClick={() => goBack(router, "/poster/more")} className="text-muted" aria-label={lang === "en" ? "Back" : "पीछे"}><ChevronLeft className="h-5 w-5" /></button>;
+  const backBtn = <button type="button" onClick={() => goBack(router, "/poster/more")} className="text-muted" aria-label={T("Back", "पीछे")}><ChevronLeft className="h-5 w-5" /></button>;
   const skipBtn = <Link href="/poster/onboard?skip=1" className="rounded-full border border-border px-3 py-1.5 text-xs font-semibold text-muted hover:text-ink">{T("Skip for now →", "अभी छोड़ें →")}</Link>;
   const exitRow = <div className="flex items-center gap-2">{welcome ? <div className="ml-auto">{skipBtn}</div> : backBtn}</div>;
   if (err) return <div className="space-y-4">{exitRow}<div className="py-16 text-center space-y-3"><p className="text-sm text-danger">{err === "offline" ? T("No internet right now. Check your connection and try again.", "अभी internet नहीं है। Connection देखकर दोबारा try करें।") : T("We could not open your plan. Please try again.", "आपका plan नहीं खुल पाया। दोबारा try करें।")}</p><button type="button" onClick={() => { setErr(""); void load(); }} className="grad-brand rounded-xl px-5 py-2.5 text-sm font-semibold text-white">{T("Try again", "दोबारा try करें")}</button></div></div>;
   if (!r) return <div className="space-y-4">{exitRow}<div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div></div>;
-  const on = r.tier ? SAAS_PLANS[r.tier] : null;
-  // A plan given by Shubhora runs everything even when an old paid subscription has ended (Wellwa, 6 Dec 2026: "Your plan has
-  // ended" was shown over a Growth plan given till Nov 2027): no ended / grace warning then, the given plan is shown instead.
-  const givenOn = !!r.given && (!on || r.state === "expired" || r.state === "grace");
-  // "Bonus credits end on …" is said only while that day is still ahead (seen live, 26 Dec 2026: a plan that ended on 24 Oct still
-  // said "end on 24 Oct 2026"). After it the bonus credits are over: the line says only what is still true, bought credits stay.
-  const bonusRuns = !!r.expires_at && new Date(r.expires_at).getTime() > openedAt;
-  // The parts box below says it with the dates; this line stays for when the dates could not be read.
-  const banner = (givenOn || status?.growth) && (r.state === "expired" || r.state === "grace") ? null
-    : r.state === "grace"
-    ? { cls: "border-amber/50 bg-amber/10 text-amber", text: hi ? `आपका plan ${d(r.expires_at)} को खत्म हो गया। कुछ दिन और सब कुछ चलता रहेगा। Renew कर लें ताकि कुछ रुके नहीं।` : `Your plan ended on ${d(r.expires_at)}. Everything still works for a few more days. Renew so that nothing stops.` }
-    : r.state === "expired"
-    ? { cls: "border-danger/50 bg-danger/5 text-danger", text: T("Your plan has ended. Auto-posting, the WhatsApp assistant and new AI videos are paused. Your card, website and data are safe.", "आपका plan खत्म हो गया है। Auto-posting, WhatsApp assistant और नए AI video रुके हुए हैं। आपका card, website और data सुरक्षित हैं।") }
+
+  const d = (s: string | null) => day(s ? Date.parse(s) : null, hi) || "—";
+  const monthly = monthlyPlan(r, status), sell = offers(r, status), paid = paidNow(r, status);
+  // "Bonus credits end on …" is said only while that day is still ahead (26 Dec 2026: a plan that ended on 24 Oct still said "end on 24 Oct").
+  const bonusTill = r.expires_at && Date.parse(r.expires_at) > openedAt ? d(r.expires_at) : "";
+  // What ended is said on its own line with the dates; these stay for when the dates could not be read, and for the free trial.
+  const banner = !status && !monthly?.given && r.state === "grace"
+    ? { cls: "border-amber/50 bg-amber/10 text-amber", warn: true, text: T(`Your plan ended on ${d(r.expires_at)}. Everything still works for a few more days. Renew so that nothing stops.`, `आपका plan ${d(r.expires_at)} को खत्म हो गया। कुछ दिन और सब कुछ चलता रहेगा। Renew कर लें ताकि कुछ रुके नहीं।`) }
+    : !status && !monthly?.given && r.state === "expired"
+    ? { cls: "border-danger/50 bg-danger/5 text-danger", warn: true, text: T("Your plan has ended. Auto-posting, the WhatsApp assistant and new AI videos are paused. Your card, website and data are safe.", "आपका plan खत्म हो गया है। Auto-posting, WhatsApp assistant और नए AI video रुके हुए हैं। आपका card, website और data सुरक्षित हैं।") }
     : r.trial && !r.trial.expired
-    ? { cls: "border-brand/50 bg-brand-soft/40 text-brand-ink", text: hi ? `Free trial: ${r.trial.days_left} दिन बाकी। आप कभी भी plan ले सकते हैं। Trial का कोई पैसा नहीं लगता।` : `Free trial: ${r.trial.days_left} day${r.trial.days_left === 1 ? "" : "s"} left. You can subscribe any time. The trial costs nothing.` }
+    ? { cls: "border-brand/50 bg-brand-soft/40 text-brand-ink", warn: false, text: T(`Free trial: ${r.trial.days_left} day${r.trial.days_left === 1 ? "" : "s"} left. You can subscribe any time. The trial costs nothing.`, `Free trial: ${r.trial.days_left} दिन बाकी। आप कभी भी plan ले सकते हैं। Trial का कोई पैसा नहीं लगता।`) }
     : null;
-  // The monthly debit is on: the status says so, or (when the status could not be read) the newest mandate does.
-  const autopayOn = !!status?.growth?.autopay || (!!r.autopay && AUTOPAY_ON.includes(r.autopay.status));
-  const paidTill = r.expires_at ? d(r.expires_at) : status?.growth?.until ? d(new Date(status.growth.until).toISOString()) : "";
 
-  // The website is a plan of its own, by the year. An account that already has one renews it in the box at the top.
-  const isPremium = !!(r as { premium?: boolean }).premium || status?.site?.pkg === "site_premium" || status?.site?.pkg === "custom";
-  const hasSite = !!status?.site && status.site.pkg !== "growth";
-  const sitePkg = status?.site?.pkg;
-  const growthRuns = r.tier === "growth" && r.state === "active";
+  const web = planList(hi), pkg = status?.site?.pkg;
+  const planItems = !monthly || monthly.tier === "starter" ? (monthly ? INCLUDED.starter.map((x) => tr(hi, x)) : []) : [...COMMON, ...(monthly.tier === "pro" ? INCLUDED.pro : [])].map((x) => tr(hi, x));
+  const siteItems = pkg === "site_premium" || pkg === "site_standard" ? web.find((p) => p.pkg === pkg)?.items ?? [] : [];
+  const year = T("/ year, GST included", "/ साल, GST शामिल"), month = T("/ month, GST included", "/ महीना, GST शामिल");
+  const cards = [
+    // Sold here: the same plans as the Pricing page (owner, 26 Dec 2026): Website Standard and Premium by the year, the Growth Plan by the month,
+    // Custom Solutions. The old monthly Premium is no longer sold. Starter and Pro: only someone already on one sees and renews it.
+    ...(sell.websites ? web.map((p) => (
+      <PlanCard key={p.key} title={p.title} tag={p.tag} price={p.price} per={year} lead={p.lead} items={p.items} strong={p.key === "premium"}>
+        <Link href="/poster/site/plans" className={BTN}>{hi ? `${p.title} लें` : `Get ${p.title}`}</Link>
+      </PlanCard>
+    )) : []),
+    // Standard to Premium for the difference, one time (Pricing page: "any time for ₹3,000"). With a running Growth Plan the Premium page takes it.
+    ...(sell.upgrade ? [
+      <PlanCard key="upgrade" title="Website Premium" price={rupees(PREMIUM_EXTRA_PAISE)} per={T("more, one time", "और, एक बार")} lead="" items={(web.find((p) => p.key === "premium")?.items ?? []).slice(1, 6)} strong>
+        {sell.upgrade === "page"
+          ? <Link href="/poster/site/advanced" className={BTN}>{T("Upgrade to Website Premium", "Website Premium में upgrade करें")}</Link>
+          : <TalkToUs label={T("Upgrade to Website Premium", "Website Premium में upgrade करें")} text="Hi Shubhora, I have Website Standard and want to upgrade to Website Premium (₹3,000)." />}
+      </PlanCard>] : []),
+    ...sell.tiers.map((tier) => {
+      const p = SAAS_PLANS[tier];
+      return (
+        <PlanCard key={tier} title={p.label} price={rupees(p.amount)} per={month}
+          lead={`${tr(hi, p.tagline)}${tier === "growth" ? T(" · 1st month free with Website Premium", " · Website Premium के साथ पहला महीना free") : ""} · ${rupees(p.base)} + ${GST_PCT}% GST`}
+          items={(tier === "starter" ? INCLUDED.starter : [...COMMON, ...INCLUDED[tier]]).map((x) => tr(hi, x))}>
+          <SubscribeButton tier={tier} className={BTN} onPaid={again}>{r.tier === tier ? (hi ? `${p.label} renew करें` : `Renew ${p.label}`) : (hi ? `${p.label} लें` : `Subscribe to ${p.label}`)}</SubscribeButton>
+        </PlanCard>
+      );
+    }),
+    ...(sell.custom ? [
+      <PlanCard key="custom" title={PRO_CUSTOM.label} price={tr(hi, PRO_CUSTOM.price)} per="" lead={tr(hi, PRO_CUSTOM.tagline)} items={PRO_CUSTOM.items.map((x) => tr(hi, x))} show={paid ? 0 : 3}>
+        <TalkToUs label={T(PRO_CUSTOM.cta, "हमसे बात करें")} />
+      </PlanCard>] : []),
+  ];
+  const plans = (order: string) => (
+    <section className={`${order} min-w-0 space-y-3`} aria-label={T("Plans", "Plans")}>
+      <h2 className="px-1.5 text-xs font-bold uppercase tracking-wide text-muted">{paid ? T("You can also take", "ये भी ले सकते हैं") : T("Plans", "Plans")}</h2>
+      <div className={`grid gap-3 ${cards.length > 1 ? "md:grid-cols-2" : ""}`}>{cards}</div>
+      {/* Single services (owner, 28 Nov 2026): only for an account without a running plan — a plan already has all of them. */}
+      {!welcome && sell.services && <SingleServicesBox />}
+      <p className="flex items-start gap-1.5 px-1.5 text-xs text-muted"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-good" />{hi ? `${NO_LOCK_IN.shortHi}।` : `${NO_LOCK_IN.short}.`}</p>
+    </section>
+  );
+  const head = (
+    <div className="flex items-center gap-2">
+      {/* Not in the sign-up "Choose your plan" run: Back there would land on the finished sign-up form; Skip / Start free go on. */}
+      {!welcome && backBtn}
+      <h1 className="flex-1 text-lg font-bold">{welcome ? T("Choose your plan", "अपना plan चुनें") : T("My plan", "मेरा plan")}</h1>
+      {/* Skip (owner's call, 23 Sep 2026): straight into the app on the free plan; details can be filled any time from Setup. */}
+      {welcome && skipBtn}
+    </div>
+  );
+  const note = banner && <p className={`rounded-2xl border p-3 text-sm ${banner.cls}`}>{banner.warn ? <AlertTriangle className="mr-1.5 inline h-4 w-4" /> : null}{banner.text}</p>;
+  if (welcome) return (
+    <div className="space-y-4">{head}
+      <p className="text-sm text-muted">{T("Your account is ready. Choose a plan for your website and digital card.", "आपका account तैयार है। अपनी website और digital card के लिए plan चुनें।")}</p>
+      {note}{plans("")}
+    </div>
+  );
+  const till = r.expires_at ? d(r.expires_at) : status?.growth?.until ? day(status.growth.until, hi) : "";
+  const history = allPaid ? r.payments : r.payments.slice(0, 3);
   return (
-    <div className="space-y-4">
-      <div className="flex items-center gap-2">
-        {/* Not in the sign-up "Choose your plan" run: Back there would land on the finished sign-up form; Skip / Start free go on. */}
-        {!welcome && backBtn}
-        <h1 className="flex-1 text-lg font-bold">{welcome ? T("Choose your plan", "अपना plan चुनें") : T("My plan", "मेरा plan")}</h1>
-        {/* Skip (owner's call, 23 Sep 2026): straight into the app on the free plan; details can be filled any time from Setup. */}
-        {welcome && skipBtn}
-      </div>
-      {welcome && (
-        <div className="space-y-2">
-          <p className="text-sm text-muted">{T("Your account is ready. Choose a plan for your website and digital card.", "आपका account तैयार है। अपनी website और digital card के लिए plan चुनें।")}</p>
+    <div className="space-y-4 pb-2">
+      {head}{note}
+      {/* Flexible payments (owner, 1 Nov 2026): what Shubhora or the partner asked this account to pay stands first. */}
+      <FlexPayments key={`ask-${round}`} part="requests" onChanged={again} />
+      <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-6">
+        <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-5">
+          <HaveBox status={status} monthly={monthly} card={r.card} siteItems={siteItems} planItems={planItems} ring={renew} onRenewed={again} onCardRenewed={() => void load()}>
+            {autopayOn(r, status) && <AutopayLine paidTill={till} onStopped={again} hi={hi} />}
+          </HaveBox>
+          {plans(paid ? "order-3" : "order-2")}
         </div>
-      )}
-      {banner && <p className={`rounded-xl border p-3 text-sm ${banner.cls}`}>{r.state === "expired" || r.state === "grace" ? <AlertTriangle className="mr-1.5 inline h-4 w-4" /> : null}{banner.text}</p>}
-
-      {!welcome && status && <PlanParts status={status} highlight={renewGrowth} onRenewed={() => { planChanged(); setTimeout(() => void load(), 1200); }} />}
-
-      {on && r.state !== "expired" && (
-        <div className="rounded-2xl border border-brand/40 bg-brand-soft/30 p-4">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted">{T("Current plan", "अभी का plan")}</p>
-              <p className="text-lg font-bold">{on.label}</p>
-              <p className="text-sm text-muted">{hi ? `${rupees(on.amount)} महीना · ${d(r.expires_at)} तक चालू` : `${rupees(on.amount)} a month · active till ${d(r.expires_at)}`}</p>
-            </div>
-            <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${r.state === "active" ? "bg-good/10 text-good" : "bg-amber/10 text-amber"}`}>{r.state === "active" ? (hi ? `${r.days_left} दिन बाकी` : `${r.days_left} days left`) : T("Renew now", "अभी renew करें")}</span>
-          </div>
-        </div>
-      )}
-
-      {/* A plan Shubhora turned on (owner, 6 Dec 2026: Wellwa's Growth plan showed "No plan yet" here although everything worked). */}
-      {givenOn && r.given && (
-        <div className="rounded-2xl border border-brand/40 bg-brand-soft/30 p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted">{T("Current plan", "अभी का plan")}</p>
-          <p className="text-lg font-bold">{r.given.plan === "team" ? "Team plan" : "Growth plan"}</p>
-          <p className="text-sm text-muted">{T("Turned on by Shubhora", "Shubhora ने चालू किया है")}{r.given.expires_at ? (hi ? ` · ${d(r.given.expires_at)} तक चालू` : ` · active till ${d(r.given.expires_at)}`) : ""}</p>
-        </div>
-      )}
-
-      {/* Stop automatic payment (26 Dec 2026: the API was there, no screen called it). Asked first, then the result is said. */}
-      {!welcome && (autopayOn || stop === "done") && (
-        <div className="rounded-2xl border border-border p-4">
-          {stop === "done" ? (
-            <p className="flex items-start gap-1.5 text-sm text-ink"><Check className="mt-0.5 h-4 w-4 shrink-0 text-good" /><span><b>{T("Automatic payment is stopped.", "Automatic payment बंद हो गया।")}</b> {paidTill ? (hi ? `आपका plan ${paidTill} तक चलता रहेगा। उसके बाद यह अपने-आप renew नहीं होगा।` : `Your plan stays active until ${paidTill}. After that it will not renew by itself.`) : T("No more money will be taken by itself.", "अब अपने-आप कोई पैसा नहीं कटेगा।")}</span></p>
-          ) : stop === "ask" || stop === "busy" ? (
-            <div className="space-y-3">
-              <p className="text-sm font-semibold text-ink">{T("Stop automatic payment?", "Automatic payment बंद करें?")}</p>
-              <p className="text-sm text-muted">{paidTill ? (hi ? `आपका plan ${paidTill} तक चालू रहेगा; उसके बाद यह अपने-आप renew नहीं होगा।` : `Your plan stays active until ${paidTill}; it will not renew by itself.`) : T("Your plan stays active till the end of the month you have paid for; it will not renew by itself.", "जिस महीने का पैसा दे चुके हैं, उसके अंत तक plan चालू रहेगा; उसके बाद यह अपने-आप renew नहीं होगा।")} {T("Nothing is deleted.", "कुछ भी delete नहीं होता।")}</p>
-              <div className="grid grid-cols-2 gap-2">
-                <button type="button" disabled={stop === "busy"} onClick={() => setStop("")} className="rounded-xl border border-border py-2.5 text-sm font-semibold text-ink disabled:opacity-60">{T("No, keep it on", "नहीं, चालू रखें")}</button>
-                <button type="button" disabled={stop === "busy"} onClick={() => void stopAutopay()} className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-danger py-2.5 text-sm font-semibold text-white disabled:opacity-60">{stop === "busy" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : null}{T("Yes, stop it", "हाँ, बंद करें")}</button>
+        <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-5">
+          <CreditsBox order={paid ? "order-2" : "order-3"} ring={go} total={r.credits.total} bonus={r.credits.monthly} bonusTill={bonusTill} onDone={() => void load()} />
+          <LineBox title={T("Payments", "Payments")} order="order-4">
+            <FlexPayments key={`rest-${round}`} part="rest" onChanged={again} />
+            {r.payments.length > 0 && (
+              <div className="px-4 py-3">
+                <p className="text-sm font-bold">{T("What you paid", "आपने जो payment किए")}</p>
+                {history.map((p) => (
+                  <div key={p.provider_ref} className="flex items-center justify-between gap-2 py-2 text-[13px]">
+                    <span className="min-w-0"><span className="block font-semibold">{p.plan === "card" ? T("V-Card · 1 year", "V-Card · 1 साल") : SAAS_PLANS[p.plan as SaasTier]?.label ?? "Plan"}</span><span className="block text-xs text-muted">{d(p.created_at)} · {p.provider_ref.slice(-8)}</span></span>
+                    <b className="shrink-0 tabular-nums">{rupees(p.amount)}</b>
+                  </div>
+                ))}
+                {r.payments.length > 3 && !allPaid && <button type="button" onClick={() => setAllPaid(true)} className="min-h-10 text-[13px] font-bold text-brand-ink">{T(`See all ${r.payments.length}`, `सारे ${r.payments.length} देखें`)}</button>}
+                {/* No invoice is made by the app: the line opens WhatsApp to support with the sentence ready (the newest payment's date). */}
+                <p className="mt-1 text-xs text-muted">{T("Need a GST invoice?", "GST invoice चाहिए?")} <a href={waLink(hi ? `मुझे ${d(r.payments[0].created_at)} के payment का GST invoice चाहिए।` : `I need the GST invoice for my payment of ${d(r.payments[0].created_at)}.`)} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand-ink underline">{T("Ask us on WhatsApp", "WhatsApp पर माँगें")}</a></p>
               </div>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              <p className="text-sm text-muted"><b className="text-ink">{T("Automatic payment is on.", "Automatic payment चालू है।")}</b> {T("Your plan is paid by itself every month.", "आपके plan का पैसा हर महीने अपने-आप कटता है।")}</p>
-              {stop === "failed" && <p className="text-sm text-danger" role="alert">{stopErr || T("We could not stop it right now. Please try again, or stop it from your UPI app or bank.", "अभी बंद नहीं हो पाया। दोबारा try करें, या अपने UPI app या bank से बंद कर दें।")}</p>}
-              <button type="button" onClick={() => setStop("ask")} className="rounded-xl border border-border px-3 py-2.5 text-sm font-semibold text-ink">{T("Stop automatic payment", "Automatic payment बंद करें")}</button>
-            </div>
-          )}
+            )}
+            <p className="px-4 py-3 text-xs text-muted">{T("Billed by Wellwa Life India Pvt Ltd.", "Bill Wellwa Life India Pvt Ltd की ओर से।")} {T("Trouble paying?", "Payment में दिक्कत?")} <a href={waLink(T("Shubhora plan: I need help with a payment.", "Shubhora plan: payment में मदद चाहिए।"))} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand-ink underline">{T("WhatsApp us", "WhatsApp करें")}</a></p>
+          </LineBox>
         </div>
-      )}
-
-      {!welcome && r.card && <CardYearBox card={r.card} planLabel={on && r.state !== "expired" ? on.label : null} highlight={renew} onRenewed={load} hi={hi} />}
-
-      {!welcome && <div className="grid grid-cols-2 gap-2">
-        <div className="rounded-xl border border-border p-3"><p className="text-2xl font-bold tabular-nums">{r.credits.monthly}</p><p className="text-xs text-muted">{T("Bonus credits this month", "इस महीने के bonus credits")}</p></div>
-        <div className="rounded-xl border border-border p-3"><p className="text-2xl font-bold tabular-nums">{r.credits.packs}</p><p className="text-xs text-muted">{T("Credits you bought (never expire)", "आपके ख़रीदे credits (कभी खत्म नहीं होते)")}</p></div>
-      </div>}
-      {!welcome && <p className="text-xs text-muted">{on && r.expires_at && bonusRuns ? <>{hi ? `Bonus credits ${d(r.expires_at)} को खत्म होंगे। बचे हुए आगे नहीं जुड़ते। Bonus credits हमेशा पहले इस्तेमाल होते हैं। ` : `Bonus credits end on ${d(r.expires_at)}. Unused ones do not carry over. Bonus credits are always used first. `}</> : r.given || on ? <>{T("Bought credits never expire. ", "ख़रीदे हुए credits कभी खत्म नहीं होते। ")}</> : <>{T("No plan yet — bought credits never expire. ", "अभी कोई plan नहीं — ख़रीदे हुए credits कभी खत्म नहीं होते। ")}</>}<Link href="/poster/video" className="underline">{T("Use them in Product video →", "इन्हें Product video में इस्तेमाल करें →")}</Link></p>}
-
-      {/* Flexible payments (owner, 1 Nov 2026): requests made for this account, the advance balance, "pay a different amount". */}
-      {!welcome && <FlexPayments onChanged={() => void load()} />}
-
-      <h2 className="pt-2 text-sm font-bold">{welcome ? T("Paid plans", "Paid plans") : on ? T("Change plan", "Plan बदलें") : "Plans"}</h2>
-      <p className="rounded-xl border border-good/30 bg-good/10 px-3 py-2 text-xs text-ink"><b>{hi ? NO_LOCK_IN.shortHi : NO_LOCK_IN.short}{hi ? "।" : "."}</b> {hi ? NO_LOCK_IN.hi.replace(/^कोई lock-in नहीं। /, "") : NO_LOCK_IN.en.replace(/^No lock-in\. /, "")}</p>
-      <div className="space-y-3">
-        {/* Sold here: the same plans as the Pricing page (owner, 26 Dec 2026): Website Standard and Premium by the year, the Growth Plan by the month,
-            Custom Solutions. The old monthly Premium is no longer sold. Starter and Pro: only someone already on one sees and renews it. */}
-        {!hasSite && !growthRuns && !isPremium && planList(hi).map((p) => (
-          <div key={p.key} className={`rounded-2xl p-4 ${p.key === "premium" ? "border-2 border-brand" : "border border-brand/60"}`}>
-            <div className="flex items-baseline justify-between gap-2">
-              <p className="font-bold">{p.title}{p.tag ? <span className="ml-2 rounded-full bg-good/10 px-2 py-0.5 text-[11px] font-semibold text-good">{p.tag}</span> : null}</p>
-              <p className="text-sm"><b className="text-lg">{p.price}</b> <span className="text-muted">{T("/ year, GST included", "/ साल, GST शामिल")}</span></p>
-            </div>
-            <p className="text-xs text-muted">{p.lead}</p>
-            <ul className="mt-2 space-y-1">
-              {p.items.map((f) => <li key={f} className="flex items-start gap-1.5 text-xs text-muted"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" />{f}</li>)}
-            </ul>
-            <Link href="/poster/site/plans" className="grad-brand mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold text-white">{hi ? `${p.title} लें` : `Get ${p.title}`}</Link>
-          </div>
-        ))}
-        {/* Standard to Premium for the difference, one time (Pricing page: "any time for ₹3,000"). With a running Growth Plan the Premium page takes it. */}
-        {!isPremium && (growthRuns || sitePkg === "site_standard") && (
-          <div className="rounded-2xl border-2 border-brand p-4">
-            <div className="flex items-baseline justify-between gap-2">
-              <p className="font-bold">Website Premium</p>
-              <p className="text-sm"><b className="text-lg">{rupees(PREMIUM_EXTRA_PAISE)}</b> <span className="text-muted">{T("more, one time", "और, एक बार")}</span></p>
-            </div>
-            <ul className="mt-2 space-y-1">
-              {(planList(hi).find((p) => p.key === "premium")?.items ?? []).slice(1, 6).map((f) => <li key={f} className="flex items-start gap-1.5 text-xs text-muted"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" />{f}</li>)}
-            </ul>
-            {growthRuns
-              ? <Link href="/poster/site/advanced" className="grad-brand mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold text-white">{T("Upgrade to Website Premium", "Website Premium में upgrade करें")}</Link>
-              : <div className="mt-3"><TalkToUs label={T("Upgrade to Website Premium", "Website Premium में upgrade करें")} text="Hi Shubhora, I have Website Standard and want to upgrade to Website Premium (₹3,000)." /></div>}
-          </div>
-        )}
-        {(r.tier === "pro" ? (["growth", "pro"] as const) : r.tier === "starter" ? (["starter", "growth"] as const) : (["growth"] as const)).map((tier) => {
-          const p = SAAS_PLANS[tier]; const current = (r.tier === tier && r.state === "active") || (tier === "growth" && givenOn);
-          return (
-            <div key={tier} className={`rounded-2xl border p-4 ${current ? "border-good/50 bg-good/5" : tier === "growth" ? "border-brand/60" : "border-border"}`}>
-              <div className="flex items-baseline justify-between gap-2">
-                <p className="font-bold">{p.label}{tier === "starter" && !current ? <span className="ml-2 rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand-ink">AI salesman</span> : null}</p>
-                <p className="text-sm"><b className="text-lg">{rupees(p.amount)}</b> <span className="text-muted">{T("/ month, GST included", "/ महीना, GST शामिल")}</span></p>
-              </div>
-              <p className="text-xs text-muted">{tr(hi, p.tagline)} · {rupees(p.base)} + {GST_PCT}% GST{tier === "growth" ? T(" · 1st month free with Website Premium", " · Website Premium के साथ पहला महीना free") : ""}</p>
-              <ul className="mt-2 space-y-1">
-                {(tier === "starter" ? INCLUDED.starter : [...COMMON, ...INCLUDED[tier]]).map((f) => <li key={f} className="flex items-start gap-1.5 text-xs text-muted"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" />{tr(hi, f)}</li>)}
-              </ul>
-              {current
-                ? <p className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-good"><Check className="h-4 w-4" /> {T("Your current plan", "आपका अभी का plan")}</p>
-                : <SubscribeButton tier={tier} className="grad-brand mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold text-white">{r.tier === tier ? (hi ? `${p.label} renew करें` : `Renew ${p.label}`) : (hi ? `${p.label} लें` : `Subscribe to ${p.label}`)}</SubscribeButton>}
-            </div>
-          );
-        })}
-        {/* Single services (owner, 28 Nov 2026): only for an account without a running plan — a plan already has all of them. */}
-        {!welcome && !(on && r.state !== "expired") && <SingleServicesBox />}
-        {r.tier !== "pro" && (
-          <div className="rounded-2xl border border-border p-4">
-            <div className="flex items-baseline justify-between gap-2">
-              <p className="font-bold">{PRO_CUSTOM.label}</p>
-              <p className="text-sm"><b className="text-lg">{tr(hi, PRO_CUSTOM.price)}</b> <span className="text-muted">{T("price", "दाम")}</span></p>
-            </div>
-            <p className="text-xs text-muted">{tr(hi, PRO_CUSTOM.tagline)}</p>
-            <ul className="mt-2 space-y-1">
-              {PRO_CUSTOM.items.map((f) => <li key={f} className="flex items-start gap-1.5 text-xs text-muted"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" />{tr(hi, f)}</li>)}
-            </ul>
-            <div className="mt-3"><TalkToUs label={T(PRO_CUSTOM.cta, "हमसे बात करें")} /></div>
-          </div>
-        )}
       </div>
-
-      <div className="rounded-xl border border-border p-3">
-        <p className="text-sm font-semibold">{T("Need more credits?", "और credits चाहिए?")}</p>
-        {/* The price list MUST be the one this owner will be charged, so it comes from the same
-            GET /api/poster/pay/credits the Buy box uses (the server decides who counts as a
-            subscriber — a trial of the suite does too). Until it answers, the local guess. */}
-        <p className="mt-1 text-xs text-muted">{T("Packs never expire. They are used after your bonus credits run out:", "Pack कभी खत्म नहीं होते। ये bonus credits खत्म होने के बाद इस्तेमाल होते हैं:")} {(packs ?? packsFor(!!on && r.state !== "expired")).map((c) => (hi ? `${rupees(c.paise)} में ${c.credits}` : `${c.credits} for ${rupees(c.paise)}`)).join(" · ")}{hi ? "।" : "."}</p>
-        {/* ?credits=1 opens the packs straight away — the old link landed on step 5 where they only appear if the balance is already too low. */}
-        <Link href="/poster/video?credits=1" className="mt-2 inline-flex items-center gap-1.5 rounded-xl border border-brand px-3 py-2.5 text-sm font-semibold text-brand-ink"><Sparkles className="h-4 w-4" /> {T("Buy credits", "Credits ख़रीदें")}</Link>
-      </div>
-
-      {r.payments.length > 0 && (
-        <div className="rounded-xl border border-border p-3">
-          <p className="mb-1.5 text-sm font-semibold">{T("Payments", "Payments")}</p>
-          {r.payments.map((p) => (
-            <div key={p.provider_ref} className="flex items-center justify-between gap-2 border-t border-border py-1.5 text-xs first:border-0">
-              <span>{d(p.created_at)}</span><span className="text-muted">{p.plan === "card" ? T("V-Card · 1 year", "V-Card · 1 साल") : "Plan"}</span><span className="tabular-nums">{rupees(p.amount)}</span><span className="mono text-faint">{p.provider_ref.slice(-8)}</span>
-            </div>
-          ))}
-          {/* No invoice is made by the app: the line opens WhatsApp to support with the sentence ready (the newest payment's date). */}
-          <p className="mt-2 text-[11px] text-faint">{T("Billed by Wellwa Life India Pvt Ltd.", "Bill Wellwa Life India Pvt Ltd की ओर से।")} {T("Need a GST invoice?", "GST invoice चाहिए?")} <a href={waLink(hi ? `मुझे ${d(r.payments[0].created_at)} के payment का GST invoice चाहिए।` : `I need the GST invoice for my payment of ${d(r.payments[0].created_at)}.`)} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand-ink underline">{T("Ask us on WhatsApp", "WhatsApp पर माँगें")}</a></p>
-        </div>
-      )}
     </div>
   );
 }

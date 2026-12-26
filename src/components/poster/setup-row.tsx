@@ -1,6 +1,6 @@
 "use client";
 // "Set-up" as one line: how far it is, what comes next, one tap to the page with every setting (/poster/setup/all). It is the first line of
-// Home's set-up box and of the same box on Settings (owner, 27 Dec 2026). The number is the Set-up page's own (lib/use-setup.ts).
+// Home's set-up box (owner, 27 Dec 2026). The number is the Set-up page's own (lib/use-setup.ts).
 import Link from "next/link";
 import { ChevronRight, ListChecks } from "lucide-react";
 import type { SetupData } from "@/lib/use-setup";

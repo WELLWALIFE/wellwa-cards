@@ -6,8 +6,10 @@ import { initials } from "@/lib/initials";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LogOut, UserRound, Handshake, Languages, Link2, Share2, Zap, ListChecks } from "lucide-react";
+import { LogOut, UserRound, Handshake, HelpCircle, Languages, Link2, Share2, Zap, ListChecks } from "lucide-react";
 import { ShareSheet } from "@/components/poster/share-links";
+import { FindButton } from "@/components/poster/find-anything";
+import { useIsStaff } from "@/lib/staff-client";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { useT, LangToggle } from "@/lib/poster-i18n";
 import { endPartnerSession } from "@/lib/logout";
@@ -17,6 +19,7 @@ export function TopMenu() {
   const router = useRouter();
   const { lang } = useT();
   const kind = useAccountKind();
+  const staff = useIsStaff();
   const en = lang === "en";
   const [me, setMe] = useState<{ name: string; photo: string | null; partnerId: string } | null>(null);
   const [username, setUsername] = useState("");
@@ -80,17 +83,20 @@ export function TopMenu() {
             {/* Who is logged in, on every page (owner, 16 Nov 2026): the username and the partner ID under the name. */}
             {(username || me.partnerId) && <p className="truncate text-xs text-muted">{[username ? `@${username}` : "", me.partnerId].filter(Boolean).join(" · ")}</p>}
           </div>
-          <Link href="/poster/settings" className="flex items-center gap-2.5 px-3 py-2.5 text-sm"><UserRound className="h-4 w-4 text-muted" /> Settings</Link>
+          <Link href="/poster/more" className="flex items-center gap-2.5 px-3 py-2.5 text-sm"><UserRound className="h-4 w-4 text-muted" /> {en ? "My profile" : "मेरी profile"}</Link>
           {showsPartnerUi(kind) && <Link href="/poster/business" className="flex items-center gap-2.5 px-3 py-2.5 text-sm"><Handshake className="h-4 w-4 text-muted" /> {en ? "Earn" : "कमाई"}</Link>}
           <Link href="/poster/setup/all" className="flex items-center gap-2.5 px-3 py-2.5 text-sm"><ListChecks className="h-4 w-4 text-muted" /> {en ? "Set-up" : "Set-up — सब एक जगह"}</Link>
           <Link href="/poster/connect" className="flex items-center gap-2.5 px-3 py-2.5 text-sm"><Link2 className="h-4 w-4 text-muted" /> Connections</Link>
           <Link href="/poster/automations" className="flex items-center gap-2.5 px-3 py-2.5 text-sm"><Zap className="h-4 w-4 text-muted" /> Automations</Link>
           <Link href="/poster/share" className="flex items-center gap-2.5 px-3 py-2.5 text-sm"><Share2 className="h-4 w-4 text-muted" /> {en ? "Share my links" : "मेरे links share करें"}</Link>
+          <Link href="/poster/guide" className="flex items-center gap-2.5 px-3 py-2.5 text-sm"><HelpCircle className="h-4 w-4 text-muted" /> {en ? "Help" : "मदद"}</Link>
           <div className="flex items-center justify-between px-3 py-2.5 text-sm"><span className="inline-flex items-center gap-2.5"><Languages className="h-4 w-4 text-muted" /> {en ? "Language" : "भाषा"}</span><LangToggle /></div>
           <button type="button" onClick={logout} className="flex w-full items-center gap-2.5 border-t border-border px-3 py-2.5 text-left text-sm text-danger"><LogOut className="h-4 w-4" /> {en ? "Log out" : "लॉग आउट"}</button>
         </div>
       )}
       </div>
+      {/* Any tool or setting by its name, one tap from every page. */}
+      {!staff && <FindButton look="round" />}
       {/* Share: card link + LEFT / RIGHT join links, one tap from every page. */}
       <button type="button" onClick={() => setSharing(true)} aria-label="Share my links"
         className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#25D366] text-white shadow-sm">

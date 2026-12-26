@@ -37,7 +37,7 @@ export default function LibraryPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2">
-        <button type="button" onClick={() => goBack(router, "/poster/more")} className="text-muted" aria-label={hi ? "पीछे" : "Back"}><ChevronLeft className="h-5 w-5" /></button>
+        <button type="button" onClick={() => goBack(router, "/poster")} className="text-muted" aria-label={hi ? "पीछे" : "Back"}><ChevronLeft className="h-5 w-5" /></button>
         <div><h1 className="text-lg font-bold">{hi ? "मेरा सारा काम" : "All my work"}</h1><p className="text-xs text-muted">{hi ? "जो भी posters, photos और videos बनाए — सब एक जगह" : "Every poster, photo and video you made — in one place"}</p></div>
       </div>
       <div className="flex gap-1.5 overflow-x-auto">

@@ -1776,7 +1776,7 @@ export default function WebsiteEditPage() {
       {slotAi && (
         <div className="fixed inset-x-0 bottom-0 z-[80] mx-auto max-w-lg rounded-t-2xl border border-border bg-surface p-4 shadow-2xl" role="dialog" aria-label={hi ? "AI से बदलें" : "Change with AI"}>
           <div className="mb-2 flex items-center gap-2">
-            <p className="flex-1 text-sm font-semibold text-ink">🪄 {hi ? "AI से बदलें" : "Change with AI"} · <span className="text-muted">{(() => { const d0 = slotDef(slotAi.slot); return d0 ? (hi ? d0.hi : d0.en) : slotAi.slot; })()}</span></p>
+            <p className="flex-1 text-sm font-semibold text-ink">✨ {hi ? "AI से बदलें" : "Change with AI"} · <span className="text-muted">{(() => { const d0 = slotDef(slotAi.slot); return d0 ? (hi ? d0.hi : d0.en) : slotAi.slot; })()}</span></p>
             <button type="button" onClick={() => setSlotAi(null)} aria-label={hi ? "बंद करें" : "Close"} className={IB}><X className="h-4 w-4" /></button>
           </div>
           <p className="mb-3 line-clamp-3 rounded-lg bg-surface2 px-3 py-2 text-[13px] text-muted">{slotAi.words || (hi ? "(अभी खाली)" : "(empty now)")}</p>

@@ -30,7 +30,7 @@ export default function JewelleryHome() {
   }, [ws.q]);
   useEffect(() => { (async () => { if (!(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } void load(); })(); }, [router, load]);
 
-  if (err) return <div className="space-y-3 py-16 text-center"><p className="font-semibold">{err}</p>{/addon_off|advanced feature/i.test(err) && <Link href="/poster/more" className="text-sm font-semibold text-brand-ink">{T("See Advanced features →", "Advanced features देखें →")}</Link>}</div>;
+  if (err) return <div className="space-y-3 py-16 text-center"><p className="font-semibold">{err}</p>{/addon_off|advanced feature/i.test(err) && <Link href="/poster/dukaan" className="text-sm font-semibold text-brand-ink">{T("Open My Shop →", "दुकान खोलें →")}</Link>}</div>;
   if (!d) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   const { setup, rate, stats, access } = d;
   const can = (r: string) => access.owner || access.rights.includes(r as never);

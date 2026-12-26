@@ -28,11 +28,11 @@ export default function HistoryPage() {
     })();
   }, []);
 
-  // One Back per screen: an opened poster has its own Back to this list; this arrow leaves the list. The only way in is Me → Old posters.
+  // One Back per screen: an opened poster has its own Back to this list; this arrow leaves the list. The way in is Home → Past posters.
   // Drawn while loading too (a slow or offline phone must not be left with no Back: this page is in BackBar's OWN_BACK list).
   const head = (
     <div className="flex items-center gap-2">
-      <button type="button" onClick={() => goBack(router, "/poster/more")} className="text-muted" aria-label={lang === "en" ? "Back" : "पीछे"}><ChevronLeft className="h-5 w-5" /></button>
+      <button type="button" onClick={() => goBack(router, "/poster")} className="text-muted" aria-label={lang === "en" ? "Back" : "पीछे"}><ChevronLeft className="h-5 w-5" /></button>
       <h1 className="text-lg font-bold">{t.oldPosters}</h1>
     </div>
   );

@@ -7,6 +7,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useT } from "@/lib/poster-i18n";
 import { goBack } from "@/lib/nav-back";
 import { SupportLine } from "@/components/support-line";
+import { InstallAppButton } from "@/components/install-app";
 
 const TOPICS = [
   { key: "facebook", emoji: "📘", en: "How to create a Facebook Page", hi: "Facebook Page कैसे बनाएँ", enLine: "For a shop that has no Facebook Page yet. Five small steps.", hiLine: "जिस दुकान का अभी Facebook Page नहीं है, उसके लिए। पाँच छोटे step।" },
@@ -21,8 +22,8 @@ export default function GuideListPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2">
-        <button type="button" onClick={() => goBack(router, "/poster/more")} className="text-muted" aria-label={T("Back", "पीछे")}><ChevronLeft className="h-5 w-5" /></button>
-        <h1 className="text-lg font-bold">{T("How to do it", "कैसे करें")}</h1>
+        <button type="button" onClick={() => goBack(router, "/poster")} className="text-muted" aria-label={T("Back", "पीछे")}><ChevronLeft className="h-5 w-5" /></button>
+        <h1 className="text-lg font-bold">{T("Help", "मदद")}</h1>
       </div>
       <p className="text-sm text-muted">{T("Step by step, in simple words. Tap the one you need.", "एक-एक step, आसान शब्दों में। जो चाहिए उस पर tap करें।")}</p>
       <div className="space-y-2">
@@ -36,6 +37,8 @@ export default function GuideListPage() {
       </div>
       {/* Where to ask, and when the answer comes (launch plan E8). */}
       <SupportLine hi={hi} />
+      {/* Draws nothing once the app is installed. */}
+      <div className="overflow-hidden rounded-2xl border border-border bg-surface empty:hidden"><InstallAppButton variant="row" hi={hi} /></div>
     </div>
   );
 }

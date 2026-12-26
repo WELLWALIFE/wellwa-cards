@@ -7,6 +7,7 @@ import { BrainCircuit, Check, CreditCard, ImagePlus, Plus, ReceiptText, Scissors
 import { ALL_TOOLS, TOOL_COUNT } from "@/lib/tool-catalog";
 import { MAX_SHORTCUTS, shortcutsOf, toggleShortcut } from "@/lib/home-tools";
 import { useOrdersOn } from "@/components/poster/advanced-features";
+import { FindButton } from "@/components/poster/find-anything";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
 
 type Item = { href: string; en: string; hi: string; emoji?: string; I?: typeof Users; cls?: string };
@@ -19,7 +20,7 @@ const MAIN: Item[] = [
   { href: "/poster/orders", en: "Orders · Silai", hi: "Orders · सिलाई", I: Scissors, cls: "from-[#be185d] to-[#f43f5e]" },
 ];
 // "/poster" is this very screen.
-const ITEMS: Item[] = [...MAIN, ...ALL_TOOLS.filter((x) => x.href !== "/poster" && !MAIN.some((m) => m.href === x.href)), { href: "/poster/plan", en: "My plan", hi: "मेरा plan", emoji: "💎" }];
+const ITEMS: Item[] = [...MAIN, ...ALL_TOOLS.filter((x) => x.href !== "/poster" && !MAIN.some((m) => m.href === x.href)), { href: "/poster/plan", en: "My plan", hi: "मेरा plan", emoji: "💎" }, { href: "/poster/plan?go=credits", en: "Add credits", hi: "Credits जोड़ें", emoji: "💳" }];
 const BY = new Map(ITEMS.map((x) => [x.href, x]));
 
 function Pic({ x }: { x: Item }) {
@@ -47,6 +48,8 @@ export function HomeShortcuts({ hi }: { hi: boolean }) {
         <h2 className="text-sm font-bold">Shortcuts</h2>
         <Link href="/poster/tools" className="inline-flex min-h-9 items-center text-xs font-bold text-brand-ink">{T(`All ${TOOL_COUNT} tools →`, `सारे ${TOOL_COUNT} tools →`)}</Link>
       </div>
+      {/* On a computer the same field stands over the sidebar's list. */}
+      <div className="pb-2 lg:hidden"><FindButton look="line" /></div>
       <div className={`grid grid-cols-2 gap-2 xl:grid-cols-3 ${ready ? "" : "opacity-0"}`}>
         {list.map((h) => { const x = BY.get(h)!; return (
           <Link key={h} href={h} className="flex min-h-[56px] items-center gap-2.5 rounded-2xl border border-border bg-bg p-2 transition active:scale-[.98]">

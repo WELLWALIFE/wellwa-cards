@@ -114,7 +114,7 @@ export const BIZ_APPS: BizApp[] = [
     fields: [F("title", "Table no / name", "Table नंबर / नाम", "text", { col: "title", req: true, pub: true, ph: "Table 4" }), F("items", "Order (one item on each line)", "Order (हर line में एक चीज़)", "long", { req: true, pub: true, ph: "2 Paneer butter masala\n4 Butter naan" }),
       F("people", "People", "कितने लोग", "number"), F("waiter", "Waiter", "Waiter", "text"), F("amount", "Amount ₹", "रक़म ₹", "money", { col: "amount" }),
       NAME({ en: "Customer name", hi: "ग्राहक का नाम", req: false }), PHONE(), F("note", "Note for the kitchen", "Kitchen के लिए नोट", "text", { pub: true, ph: "Less spicy" }), F("type", "Order type", "Order कैसा", "select", { opts: [["dine", "Dine-in", "यहीं खाना"], ["parcel", "Parcel", "Parcel"], ["delivery", "Delivery", "Delivery"]] })] },
-  { kind: "staff", emoji: "🪪", group: "team", en: "Staff records", hi: "Staff का record", oneEn: "staff member", oneHi: "staff",
+  { kind: "staff", emoji: "👤", group: "team", en: "Staff records", hi: "Staff का record", oneEn: "staff member", oneHi: "staff",
     noteEn: "One record for each person who works for you: work, salary, joining date, address, ID and bank details, and who to call in an emergency.",
     noteHi: "आपके यहाँ काम करने वाले हर व्यक्ति का एक record: काम, तनख़्वाह, कब से, पता, ID और bank की जानकारी, और मुसीबत में किसे फ़ोन करें।",
     statuses: [["working", "Working", "काम पर"], ["left", "Left", "छोड़ गए"]],

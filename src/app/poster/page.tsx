@@ -136,7 +136,8 @@ export default function TodayPage() {
     }
     setBusy(false); setRestyling(false);
     if (r.ok && r.data.style) setStyle(r.data.style);
-    if (r.status === 402) { setToday(r.data); return; }
+    // A day the owner skipped in the calendar is their own choice, not a fault: a calm line with the way to change it (27 Dec 2026).
+    if (r.status === 402 || r.data?.error === "skipped") { setToday(r.data); return; }
     if (!r.ok) { setErr(r.data.message || r.data.error || t.error); return; }
     setToday(r.data);
   }, [t, day, tomorrow, lang]);
@@ -323,6 +324,12 @@ export default function TodayPage() {
             <Link href="/poster/plan" className="mt-3 inline-block rounded-xl grad-brand px-4 py-2 text-sm font-semibold text-white">{t.seePlans}</Link>
           </div>
         )}
+        {today?.error === "skipped" && (
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-4 py-3 shadow-card">
+            <p className="text-sm text-muted">{day === "tomorrow" ? (hi ? "कल poster नहीं बनेगा। आपने calendar में यह दिन छोड़ा है।" : "No poster tomorrow. You skipped this day in the calendar.") : (hi ? "आज poster नहीं बना। आपने calendar में यह दिन छोड़ा है।" : "No poster today. You skipped this day in the calendar.")}</p>
+            <Link href="/poster/calendar" className="inline-flex min-h-10 shrink-0 items-center rounded-xl border border-border px-3 text-[13px] font-semibold">{hi ? "बदलें" : "Change"}</Link>
+          </div>
+        )}
         {err && (
           <div className="flex items-center justify-between gap-2 rounded-xl border border-danger/30 bg-danger/5 px-3 py-2.5">
             <p className="text-sm text-danger">{err}</p>
@@ -330,6 +337,11 @@ export default function TodayPage() {
           </div>
         )}
         {today?.poster && <PremiumLine plan={quota?.plan} used={quota?.used} limit={quota?.limit ?? null} />}
+        {/* What was made before (owner, 27 Dec 2026: these two stood on the Me page, which is only about the person). */}
+        <div className="grid grid-cols-2 gap-2">
+          <Link href="/poster/history" className="flex min-h-11 items-center justify-center rounded-xl border border-border bg-surface px-2 text-center text-[13px] font-semibold">{hi ? "पुराने poster" : "Past posters"}</Link>
+          <Link href="/poster/library" className="flex min-h-11 items-center justify-center rounded-xl border border-border bg-surface px-2 text-center text-[13px] font-semibold">{hi ? "मेरा सारा काम" : "All my work"}</Link>
+        </div>
       </section>
         {/* The month plan's next posts — free to see and change (better than ideas behind credits). */}
         <div className={`order-7 ${at}`}><NextPosts profileId={profile?.id} name={profile?.name} hi={hi} /></div>

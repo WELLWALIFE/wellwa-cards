@@ -71,7 +71,7 @@ export default function ProfilesPage() {
 
   // One Back per screen: the edit form has its own Back to this list; this arrow leaves the list for the screen the owner was just on (Me, or the logo page's "View profiles").
   // Drawn while loading too (a slow or offline phone must not be left with no Back: this page is in BackBar's OWN_BACK list).
-  const backBtn = <button type="button" onClick={() => goBack(router, "/poster/more")} className="text-muted" aria-label={lang === "en" ? "Back" : "पीछे"}><ChevronLeft className="h-5 w-5" /></button>;
+  const backBtn = <button type="button" onClick={() => goBack(router, "/poster/setup/all")} className="text-muted" aria-label={lang === "en" ? "Back" : "पीछे"}><ChevronLeft className="h-5 w-5" /></button>;
   if (list === null) return <div className="space-y-4"><div className="flex items-center gap-2">{backBtn}<h1 className="text-lg font-bold">{t.profiles}</h1></div><div className="py-24 grid place-items-center"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div></div>;
 
   if (editing) return (

@@ -22,7 +22,6 @@ function parentOf(p: string): string {
   if (p === "/poster/video") return "/poster/videos";
   if (p === "/poster/video/pro") return "/poster/video";
   if (/^\/poster\/(card|social|ai)(\/|$)/.test(p)) return "/poster/create";
-  if (/^\/poster\/(setup|connect)(\/|$)/.test(p)) return "/poster/more";
   return "/poster";
 }
 
