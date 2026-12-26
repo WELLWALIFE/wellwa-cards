@@ -175,6 +175,11 @@ export async function createBill(scope: Scope, setup: MsSetup, kind: BillKind, f
       if (bill?.customer_phone && kind !== "return") await linkCustomerPhone(scope.ownerId, bill.customer_phone, bill.customer_name, `📱 ${kind === "sale" ? "Bill" : "Estimate"} ${bill.code} · ₹${Math.round(bill.total_paise / 100).toLocaleString("en-IN")}`, kind === "sale" ? "converted" : "interested", kind === "sale" ? bill.total_paise : 0).catch(() => undefined);
       return bill;
     }
+    // The same bill arrived twice at the same moment (two taps): the other one is saved, so that bill is the answer.
+    if (f.client_id && (r.status === 409 || /duplicate key/i.test(r.text))) {
+      const twin = list(await restAsService<BillRow[]>(`ms_bills?owner_id=eq.${scope.ownerId}&client_id=eq.${encodeURIComponent(f.client_id)}&select=${BILL_COLS}&limit=1`))[0];
+      if (twin) return twin;
+    }
     if (r.status !== 409 && !/duplicate key/i.test(r.text)) { console.error("[mobile] bill save", r.status, r.text.slice(0, 200)); return null; }
   }
   return null;

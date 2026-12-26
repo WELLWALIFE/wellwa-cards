@@ -113,3 +113,20 @@ Owner's decisions, do not offer again: AI poster as the default, slide words ove
 ## Results
 | Part | Check | Result | What was seen | Repaired in |
 |---|---|---|---|---|
+| 1 | Signed-out visitor on all 363 API routes; admin APIs with a normal login | PASS | no private data; admin answered 401/405 only | |
+| 1 | Sign-up from zero, passwords, two devices, staff login, many wrong logins | NOT TESTED | needs the owner's hands / a test account | |
+| 2 | Prices agree everywhere | FAIL | /pricing: Website Standard 2,999 a year, Premium 5,999 a year, Growth 2,999 a month. My plan, /poster/start-plan, Terms and Refund still say "Standard" 2,999 a month with website and "Premium" 5,999 first month then monthly. Owner to decide. Home page FAQ (1st month free) corrected 26 Dec | next deploy (FAQ only) |
+| 2 | Server sets the amount, one payment given once, false signature | PASS by reading + false signature refused live | no real payment made | |
+| 2 | Real payment, renewal, webhook ticks at Razorpay | NOT TESTED | owner | |
+| 3 | A normal login reading 140 tables with the public key | PASS (read only) | only public cards, prices, own rows; writes and deletes NOT TESTED. cards.data.botKnowledge is readable by everybody (known) | |
+| 3 | Webhooks and cron without the key | PASS | 400 / 401 | |
+| 4 | All 341 addresses of the sitemap | PASS | all 200 | |
+| 4 | Editor opens signed in | PASS (look only) | Save, undo, orders NOT TESTED | |
+| 5 | Customers opens with real numbers | PASS (look only) | add / import / assign / counts NOT TESTED | |
+| 6 | QR lines connected, customer care AI off | PASS | AI replies, buttons on the official line NOT TESTED | |
+| 7, 8 | Posters, posting, videos | NOT TESTED | screens open; credits and real posts need the owner's yes | |
+| 9 | Ten bills worked out separately (GST in / out of state, discount, rounding, part paid) | PASS | all equal. CGST and SGST differ by 1 paisa on odd amounts: ask the CA. Real bill saving NOT TESTED | |
+| 9 | Same bill sent twice at one moment | repaired | was an error for the second tap, now the saved bill | next deploy |
+| 11 | 68 screens on a computer, 83 at phone width | PASS | no error, blank or sideways scroll. Small: some links under 32 px high, Help button over a dropdown in /poster/orders/setup | |
+| 11 | Jobs, disk, memory | PASS | watchman: no problems; disk 43% | |
+| 11 | Play Store app, iPhone, weak network, backup restored | NOT TESTED | needs a phone / a throw-away database | |
