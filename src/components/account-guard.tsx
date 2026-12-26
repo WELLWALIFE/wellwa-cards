@@ -43,12 +43,20 @@ export function AccountGuard() {
       if (uid && known && uid !== known) { known = uid; window.location.reload(); return; }
       if (uid) known = uid;
     });
+    // One browser has one app login for all its tabs. When it was changed in another tab ("Login as", or a login in between) without
+    // this page hearing of it, the page went on showing one account's name beside another's ID (owner, 26 Dec 2026: "Joginder Yadav"
+    // over @Akhilesh488). On coming back to the tab the saved login is compared with the one this page began with.
+    const again = () => {
+      if (document.visibilityState !== "visible") return;
+      sb.auth.getSession().then(({ data: d }) => { const uid = d.session?.user.id ?? null; if (uid && known && uid !== known) { known = uid; window.location.reload(); } }).catch(() => undefined);
+    };
+    document.addEventListener("visibilitychange", again); window.addEventListener("focus", again);
     // "Reset demo" was pressed in ANOTHER tab of this phone: whatever this tab shows (and any draft it is about to write) belongs to the
     // account as it was before. It opens again on the fresh one; there its own copies are dropped by dropStaleLocal above. The tab that
     // pressed the button opens the welcome page itself. (The set-up screen also hears this, to stop writing its draft first.)
     let reloading = false;
     const unReset = onLocalReset((ownTab) => { if (ownTab || reloading) return; reloading = true; window.location.reload(); });
-    return () => { data.subscription.unsubscribe(); unReset(); };
+    return () => { data.subscription.unsubscribe(); unReset(); document.removeEventListener("visibilitychange", again); window.removeEventListener("focus", again); };
   }, []);
   return null;
 }
