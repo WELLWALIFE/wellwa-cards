@@ -1,0 +1,115 @@
+# Final test of the whole app: the list
+
+Written 26 Dec 2026 for the session that runs the test (owner: "ab final testing baaki hai", "haan, list banao").
+Live code when written: 7f16b2aa (deploy 58), migrations to 0131. Read docs/HANDOFF.md and CLAUDE.md first.
+
+Main run: Claude Opus 5.6. A second, fresh look at parts 1 to 3 only: Claude Fable 5.2 (it costs double; give it the code and this list, not
+the first run's conclusions).
+
+## How to work
+- One part at a time, in this order. Parts 1 to 3 come first because a mistake there costs money or shows somebody's data.
+- Write each result in the table at the end: PASS / FAIL / NOT TESTED, with what was seen. "The code looks right" is NOT TESTED.
+- Do not stop to repair small faults. Collect them, show the owner ONE list (worst first), repair all, then ask for ONE deploy.
+  Exception: money, login or data leaks. Tell the owner at once.
+- Every screen at phone width (390) and computer width, in Hindi and in English. Customers use phones, so the phone counts first.
+- Before the browser: `npx tsc --noEmit -p .`, eslint, all `*.test.mjs` files, `npm run bench:cards`, `npm run check:trades` (in WSL).
+
+## Never during the test
+- No real message, call or mail to anybody but the owner's test phone 8708275430. No post on a real page, no ad, no review.
+- No spending: no payment, credits, ads or paid AI video without the owner's yes for that one thing. AI text and posters cost a little too:
+  use what is already made, and tell the owner the count first.
+- Never open or save the accounts of Pratik, Rajwal, Akhilesh or @SunitaSharma. `metareview` belongs to Meta's reviewer: leave it empty, keep its password.
+- Customer care's AI (7410995599) and every sending switch stay as they are. No API for 7410995599.
+- The Meta app "Shubhora" (1721735265593905) is in review: only look. No new account on the live site without the owner.
+- The owner types every password, code, card number and token. `.env.local` is never read.
+
+## Needed from the owner before the start
+1. Two test accounts, signed in by the owner: A = @JS_Yadav, B = @TusharYadav395 (ask whether both are still right for this).
+2. One phone with the Play Store app, for part 11.
+3. Later, for part 2: yes or no to one real small payment, and who gets it.
+
+## 1. Login and accounts
+- [ ] Sign up from zero on a phone to the first Home screen: how many minutes, where does a new person get stuck? (owner's own hands)
+- [ ] Wrong password, forgot password, reset link used twice, logout, login on two devices.
+- [ ] A staff login sees only what was ticked: open a forbidden screen by its address, and call its API.
+- [ ] A removed staff member is out at once. Admin screens and `/api/admin/*` refuse a normal account and a signed-out visitor.
+- [ ] Many wrong logins in a row are slowed down.
+
+## 2. Money
+- [ ] Prices agree everywhere: /pricing, the plan screens, the payment window, terms, reminders (src/lib/billing.ts is the source).
+- [ ] The server sets the amount: a changed price, plan or product in the request is refused (`api/billing/*`, `api/poster/pay/*`).
+- [ ] One payment confirmed twice (verify + webhook, or the webhook twice) gives the plan or credits only once. A false signature gives nothing.
+- [ ] A failed or closed payment gives nothing and leaves a way to try again.
+- [ ] End of plan: website 12 months, Growth monthly; what stops, what stays, what the reminder says. Renewal adds to the days left.
+- [ ] A free or ended account cannot use paid tools by address or API. Credits: taken once, given back when a job fails, never below zero.
+- [ ] A business's own Razorpay on a bill: the money goes to that business, the bill turns paid once.
+- [ ] Partner and franchise income: one test sale by hand on paper against the screen.
+- [ ] One real small payment and one real renewal (never seen until now): only with the owner's yes.
+
+## 3. One customer's data never reaches another
+- [ ] Signed in as B, ask for A's things by id: customers, chats, bills, khaata, products, papers, staff records, videos, WhatsApp account.
+- [ ] The same directly on Supabase with the public key and B's login: read, write, delete, on every table.
+- [ ] Public links (`q/ mb/ mr/ jb/ jo/ js/ pay/ watch/ preview/ f/`): can the next id be guessed? Does it show more than it must?
+- [ ] Uploads: wrong type, very large, a file with a script; signed links of private papers end after their time.
+- [ ] Text with HTML or script in names, reviews, blog and card data is shown as text. Every fault in docs/REVIEW-2026-09-28.md is really closed (script in a card colour, login limits passed with a made-up address, paid AI called by scripts).
+- [ ] Webhooks (Meta, Razorpay, CRM hook) refuse an unsigned request; `/api/cron/*` and the bridge refuse a call without the key.
+
+## 4. Website and card
+- [ ] Make a website from zero for three trades (shop, clinic, coaching), from sign-up answers to the live page.
+- [ ] Editor, signed in, WITH Save: header, menu, banner, products, reviews, section headings, footer; reload and look at the live page. Phone width too.
+- [ ] Undo and older versions bring the old page back. An option never touched changes nothing on the live page.
+- [ ] Every page: call, WhatsApp, map, enquiry form, booking, cart, order. An enquiry and an order arrive in Customers with the owner's push.
+- [ ] Languages, page speed, Google title and picture, sitemap, own domain, custom address, print kit, QR.
+- [ ] Every site in the sitemap opens, with no error in the console (view only).
+
+## 5. Customers (CRM)
+- [ ] Add, import, find, tag, stage, note, task, call result, assign to staff, merge doubles, block, delete.
+- [ ] Chat: send, receive, photo, quick reply, the AI's suggestion. The corner buttons step aside while writing.
+- [ ] Follow-up messages: stop when the customer answers, never at night, never after "stop". Test phone only.
+- [ ] Today, calendar, reports: count ten records by hand against the numbers.
+
+## 6. WhatsApp
+- [ ] QR link: scan, unlink, link again; after a server restart it returns by itself.
+- [ ] AI reply: prices only from the business's own data, "I want a person", another language, a voice note, a photo, rude words, silence at night.
+- [ ] Official API (test number +1 555 629 1689, test phone 8708275430): send, receive, template, broadcast to one number, message refused after 24 hours.
+- [ ] After Meta's approval only: "Connect with Facebook" from start to end with the owner's new number.
+
+## 7. Posters and social
+- [ ] The day's poster is there in the morning, right name, number, logo and language, no spelling fault, no cut words. The noon run made tomorrow's.
+- [ ] Post from my idea, month plan, festival posters, change the design, carousel, download, share.
+- [ ] Post by itself: one real post on Facebook, Instagram and Google on Wellwa's own pages with the owner's yes. Once only, right time.
+- [ ] When the AI is down or the balance is empty: a clear message, nothing wrong posted, credits given back.
+
+## 8. Videos
+- [ ] Reel, product video, video from words, long video: one of each with the owner's yes to the credits. Number of scenes, voice, logo, last page, sound.
+- [ ] A failed job gives the credits back and says why. Two jobs at once. The page closed and opened again in the middle.
+- [ ] Download on Android and iPhone.
+
+## 9. Bills & accounts, and the small tools
+- [ ] Bill, estimate, udhaar, part payment, return, purchase, expense, repeat bill, stock: signed in, on a phone.
+- [ ] Ten bills by hand: GST (inside and outside the state), discount, rounding, total, profit, GSTR-1 file. Then the owner's CA looks at the bill.
+- [ ] Bill number never double, even when two people save at once. PDF, print, WhatsApp link, all four designs.
+- [ ] Jewellery, Mobile, Orders & job cards: one full sale each, from item to paid bill.
+- [ ] Every small tool of `BIZ_APPS` (src/lib/biz.ts): add, change, find, delete, public form where it has one.
+
+## 10. AI Manager, staff, partner, admin
+- [ ] AI Manager: the evening report's numbers against the screens; it asks before spending over 10,000, a discount, leave, a supplier order.
+      It never sends money, removes staff or deletes data, also when the text of a customer or a paper tells it to.
+- [ ] Partner panel: add a customer, income, wallet, KYC, team; a partner sees only their own.
+- [ ] Super Admin: users, plans, payments, support, each button once on a test account only (never "Fresh start" or "Clear website").
+- [ ] The seven steps on Home and "All tools": every tile opens the right screen, none is a dead end.
+
+## 11. Phone app and running
+- [ ] Play Store app: login, camera, file, download, share, WhatsApp link, back button, push. Weak network and no network.
+- [ ] iPhone Safari: the same main path.
+- [ ] Jobs of the last 7 days: every cron ran, once, without errors. Disk, memory, backups; one backup restored on a throw-away database.
+- [ ] A few people at once: Home, a website and the CRM stay quick (short and light: this is the live server, ask the owner first).
+- [ ] Ends soon: the voice model on 30 Jan 2027, the lead-form test about 19 Jan 2027, the Gemini balance (nobody is warned when it is empty).
+
+## Not a fault today
+Waiting for others: Meta App Review of both apps, lead forms, "Every customer may connect their number", talking person (HeyGen), the filmed opening.
+Owner's decisions, do not offer again: AI poster as the default, slide words over posters, CRM notes in English, "Who is it for?" at sign-up.
+
+## Results
+| Part | Check | Result | What was seen | Repaired in |
+|---|---|---|---|---|

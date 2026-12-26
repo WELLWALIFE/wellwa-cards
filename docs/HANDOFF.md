@@ -1,5 +1,7 @@
 # Shubhora — hand-off for a new Claude Code session (desktop)
 
+**FINAL TEST of the whole app: docs/FINAL-TEST.md (26 Dec 2026, not started).**
+
 Read this first. It is the state of the project on 12 Oct 2026, written for a session running on the owner's Mac.
 
 ## MASTER PLAN (30 Nov 2026): **docs/website-engine-roadmap.md** — kit + AI designer, phases 0–7
