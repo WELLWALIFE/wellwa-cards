@@ -129,6 +129,10 @@ export default function AiTrainingPage() {
         {wa && !wa.linked && <button type="button" onClick={() => go(1)} className="ml-auto rounded-lg grad-brand px-3 py-1.5 text-xs font-semibold text-white">{T("Start with step 1", "Step 1 से शुरू करें")}</button>}
       </div>
 
+      {/* Who answers the customer: one choice, always in sight (inside step 1 it was hidden once WhatsApp was linked). The same truth
+          as the switch in step 1 (launch plan C). */}
+      <WhoAnswers hi={hi} />
+
       {step(1, T("Link WhatsApp", "WhatsApp जोड़ें"), T("Link your number once; the AI answers your customers there.", "अपना number एक बार जोड़िए; AI वहीं ग्राहकों को जवाब देगा।"), <>
         <Link href="/poster/connect" className={row}>
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-soft text-brand"><MessageCircle className="h-5 w-5" /></span>
@@ -136,8 +140,6 @@ export default function AiTrainingPage() {
           <ChevronRight className="h-5 w-5 text-muted" />
         </Link>
         <AiSwitch hi={hi} onState={(s) => { setWa(s); if (!picked.current) setOpen(s.linked ? ([2, 3, 4, 5, 6].find((n) => !done[n]) ?? null) : 1); }} />
-        {/* Who answers the customer: one choice, the same truth as the switch above (launch plan C). */}
-        <WhoAnswers hi={hi} />
       </>)}
 
       {step(2, T("The first message", "पहला message"), partner
