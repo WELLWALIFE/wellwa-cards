@@ -36,9 +36,10 @@ export function NextPosts({ profileId, name, hi }: { profileId?: string; name?: 
         for (const p of (r?.ok ? r.data.posters ?? [] : [])) if (p.url) seen[p.for_date] = p.url;
         return r?.ok ? r.data.entries ?? [] : [];
       };
-      let list = (await get(m)).filter((e) => e.for_date >= today && e.kind !== "skip");
-      if (list.length < 4 && monthOf(istDay(10)) !== m) list = list.concat((await get(nextMonth(m))).filter((e) => e.kind !== "skip"));
-      if (live) { setRows(list.slice(0, 4)); setPics(seen); }
+      // From tomorrow: today's poster has its own box on Home (26 Dec 2026: the same post stood there twice).
+      let list = (await get(m)).filter((e) => e.for_date > today && e.kind !== "skip");
+      if (list.length < 3 && monthOf(istDay(10)) !== m) list = list.concat((await get(nextMonth(m))).filter((e) => e.kind !== "skip"));
+      if (live) { setRows(list.slice(0, 3)); setPics(seen); }
     })();
     return () => { live = false; };
   }, [profileId]);

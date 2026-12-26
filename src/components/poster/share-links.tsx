@@ -1,7 +1,7 @@
 "use client";
 // The three links people share most (owner's call, 24 Sep 2026): the card, the LEFT join link and the RIGHT join link.
-// One tap each — WhatsApp, copy, share, QR. Shown on the Share page, in the share sheet (the round share button at the
-// top of every app page) and on Home.
+// One tap each — WhatsApp, copy, share, QR. Shown on the Share page and in the share sheet (the round share button at the top of
+// every app page, and "Share join link" on Home for a partner).
 import { withView } from "@/lib/site-url";
 import { usePlan } from "@/lib/plan";
 import { useEffect, useState } from "react";
@@ -87,13 +87,13 @@ function Row({ it, en }: { it: Item; en: boolean }) {
 }
 
 /** Share Links (owner's call, 28 Sep 2026): three tabs — LEFT join · Card · RIGHT join — and the chosen link's card
- *  (WhatsApp, copy, QR) below. Home, the Share page and the share sheet all show the same thing. */
-export function ShareLinks({ compact = false, allHref }: { compact?: boolean; allHref?: string }) {
+ *  (WhatsApp, copy, QR) below. The Share page and the share sheet show the same thing. */
+export function ShareLinks({ start = "card" }: { /** which link is open first */ start?: Item["key"] }) {
   const { lang } = useT(); const en = lang === "en";
   const kind = useAccountKind();
   const { plan, loading: planLoading } = usePlan();
   const [res, setRes] = useState<Res | null | undefined>(undefined);
-  const [tab, setTab] = useState<Item["key"]>("card");
+  const [tab, setTab] = useState<Item["key"]>(start);
   useEffect(() => { if (res === undefined) loadLinks().then(setRes); }, [res]);
 
   if (res === undefined) return <div className="py-6 grid place-items-center"><LoaderCircle className="h-5 w-5 animate-spin text-muted" /></div>;
@@ -142,11 +142,8 @@ export function ShareLinks({ compact = false, allHref }: { compact?: boolean; al
   const current = items.find((i) => i.key === tab) ?? items.find((i) => i.key === "card") ?? items[0];
   const label = (k: Item["key"]) => (k === "card" ? "Card" : k === "site" ? "Website" : k === "L" ? "Left" : "Right");
   return (
-    <div className={compact ? "rounded-2xl border border-border bg-surface p-3 space-y-2.5" : "space-y-3"}>
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-bold">{en ? "Share Links" : "Share Links"}</p>
-        {compact && allHref && <Link href={allHref} className="text-[11px] font-semibold text-brand-ink">{en ? "All links →" : "सारे links →"}</Link>}
-      </div>
+    <div className="space-y-3">
+      <p className="text-sm font-bold">Share Links</p>
       {items.length > 1 && (
         <div className="grid gap-1 rounded-xl border border-border bg-surface2/60 p-1" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
           {items.map((it) => {
@@ -166,16 +163,16 @@ export function ShareLinks({ compact = false, allHref }: { compact?: boolean; al
 }
 
 /** Bottom sheet with all three links — opened by the round share button at the top of every app page. */
-export function ShareSheet({ onClose }: { onClose: () => void }) {
+export function ShareSheet({ onClose, start }: { onClose: () => void; start?: Item["key"] }) {
   const { lang } = useT(); const en = lang === "en";
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50" onClick={onClose}>
-      <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md max-h-[88vh] overflow-y-auto rounded-t-3xl bg-surface p-4 space-y-3" style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}>
+      <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md max-h-[88vh] overflow-y-auto rounded-t-3xl bg-surface p-4 space-y-3 text-ink" style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}>
         <div className="flex items-center justify-between">
           <p className="text-base font-bold">{en ? "Share my links" : "मेरे links share करें"}</p>
           <button type="button" onClick={onClose} className="grid h-8 w-8 place-items-center rounded-full bg-surface2" aria-label="Close"><X className="h-4 w-4" /></button>
         </div>
-        <ShareLinks />
+        <ShareLinks start={start} />
       </div>
     </div>
   );

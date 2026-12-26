@@ -4,27 +4,24 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { usePlan } from "@/lib/plan";
-import { PushHome } from "@/components/push-toggle";
 import { LoaderCircle, ChevronDown, Sparkles, WifiOff, RotateCw } from "lucide-react";
 import { BusinessStrip } from "@/components/poster/business-strip";
-import { ShareLinks } from "@/components/poster/share-links";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { isScreenKey, screenHref } from "@/lib/setup-steps";
 import { freshPending } from "@/lib/fresh-start";
 import type { OrderState } from "@/lib/site-order";
-import { api, isLoggedIn, currentProfileId, setCurrentProfileId, captureRef, PERSONAS, type Profile, type Poster, type Quota } from "@/lib/poster-client";
+import { api, isLoggedIn, currentProfileId, setCurrentProfileId, captureRef, type Profile, type Poster, type Quota } from "@/lib/poster-client";
 import { PosterCard } from "@/components/poster/poster-card";
 import { PremiumCard } from "@/components/poster/premium-lock";
 import { PremiumUpgrade } from "@/components/poster/premium-upgrade";
 import { PremiumLine } from "@/components/poster/premium-line";
 import { CardRenewBanner } from "@/components/poster/card-renew-banner";
-import { HomeHeader, HomeActions, TodayWork, DatesSoon, ShopToday } from "@/components/poster/home-parts";
-import { FinishBar } from "@/components/poster/site-finish";
-import { NeedsAttention } from "@/components/poster/automations";
-import { HomeConnections } from "@/components/poster/home-connections";
+import { HomeHeader, TodayWork } from "@/components/poster/home-parts";
+import { HomeReminders } from "@/components/poster/home-reminders";
+import { useChannels } from "@/components/poster/automations";
+import { HomeSetup } from "@/components/poster/home-connections";
 import { HomeShortcuts } from "@/components/poster/home-shortcuts";
-import { HomeNudges } from "@/components/poster/home-nudges";
-import { FirstSteps } from "@/components/poster/first-steps";
+import { StepsCard, useFirstSteps } from "@/components/poster/first-steps";
 import { HomeEmpty } from "@/components/poster/home-empty";
 import { homeMode } from "@/lib/home-mode";
 
@@ -208,6 +205,13 @@ export default function TodayPage() {
     boot();
   }, [boot]);
 
+  // Nothing made, nothing ordered, no plan, no poster (launch list of 26 Dec 2026, F1): one card and the steps, not the whole Home.
+  // Every other account, and one whose order could not be read, gets the whole Home at the end of this file.
+  const mode = homeMode({ plan: kind, order, poster: today?.poster ? true : busy || (!today && !err) ? null : false });
+  // Read once here, drawn in two boxes each: the reminders and the set-up box say the same thing about a connection.
+  const full = phase === "ready" && mode === "full";
+  const ch = useChannels({ prefs: false, skip: !full }), steps = useFirstSteps({ skip: !full });
+
   if (phase === "loading" || ((phase === "noprofile" || phase === "welcome") && kind === "loading")) return <div className="py-24 grid place-items-center"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   if (phase === "offline") return (
     <div className="py-20 text-center space-y-3">
@@ -242,47 +246,34 @@ export default function TodayPage() {
     );
   }
 
-  const persona = PERSONAS.find((p) => p.key === profile?.persona);
   const quota = today?.quota;
   const hi = lang !== "en";
-  // Nothing made, nothing ordered, no plan, no poster (launch list of 26 Dec 2026, F1): one card and the steps, not the whole Home.
-  // Every other account, and one whose order could not be read, gets the Home below exactly as before.
-  const mode = homeMode({ plan: kind, order, poster: today?.poster ? true : busy || (!today && !err) ? null : false });
   if (mode === "wait") return <div className="py-24 grid place-items-center"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   if (mode === "empty") return <HomeEmpty name={profile?.name ?? ""} hi={hi} />;
-  // Home, redesigned (owner, 24 Oct 2026: "jo zaroori cheez honi chahiye wo add karo, professional interface"): who and when with the
-  // card link on top, today's work from the CRM, the website still to finish, today's poster, every door in one grid, the share links.
+  // The final Home (owner, 26 Dec 2026: "sab kuch home par ho bhi aur bheed bhi na lage — top me kya, uske baad kya"). Six boxes, one
+  // job each, nothing said twice: 1 the website / card link · 2 today's work with the reminders · 3 today's poster · 4 shortcuts ·
+  // 5 the next posts · 6 the set-up (connections, website %, 7 steps); without a plan, the plan. A partner's team is box 1's last line.
+  //   Phone: one column in that order (order-N; both columns are display:contents). Computer: poster and next posts on the right.
+  // A box that has nothing to say draws nothing; its empty wrapper is hidden, so no gap is left.
+  const at = "min-w-0 empty:hidden";
   return (
-    // Computer (lg): two columns — today's poster stays on the right, the rest flows down the left (app shell, 1 Nov 2026).
-    <div className="space-y-4 pb-2 lg:grid lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start lg:gap-x-8 lg:gap-y-4 lg:space-y-0">
-      {/* The V-Card's year: shows only in its last 30 days, the 7-day grace and while paused. */}
-      <CardRenewBanner />
-      <HomeHeader name={profile?.name ?? ""} hi={hi} />
-      {/* Today's work right under the website and card (owner, 26 Dec 2026). */}
-      <TodayWork hi={hi} />
-      {/* A new owner learns the app by doing seven small things (owner, 25 Dec 2026); one line for an old account, nothing when done. */}
-      <FirstSteps hi={hi} />
-      {/* WhatsApp, Facebook, Instagram, Google: what is linked right now, one tap to link it (owner, 26 Dec 2026). */}
-      <HomeConnections hi={hi} />
-      {/* Four big doors with the day's real numbers (home redesign, 1 Dec 2026). The poster door scrolls to the poster below / beside. */}
-      <HomeActions hi={hi} posterUrl={day === "today" ? today?.poster?.url : undefined} onPoster={() => document.getElementById("home-poster")?.scrollIntoView({ behavior: "smooth", block: "start" })} />
-      <PushHome hi={hi} />
-      <ShopToday hi={hi} />
-      <DatesSoon hi={hi} />
-      <HomeShortcuts hi={hi} />
-      <NeedsAttention hi={hi} />
-      <HomeNudges hi={hi} logo={profile ? profile.logo_url : undefined} />
-      <FinishBar hi={hi} />
-      {/* A partner's team, one dark line (opens Business). */}
-      <BusinessStrip />
-      {/* The month plan's next posts — free to see and change (better than ideas behind credits). */}
-      <NextPosts profileId={profile?.id} name={profile?.name} hi={hi} />
-      {/* Premium, visible from the first day (owner's call, 3 Oct 2026: "subscription ka button kahin nahi tha"). */}
-      {quota?.plan === "free" && <PremiumCard compact />}
-      <PremiumUpgrade />
-
-      {/* Today's poster */}
-      <section id="home-poster" className="scroll-mt-4 space-y-3 lg:sticky lg:top-6 lg:col-start-2 lg:row-start-1 lg:row-span-[30]">
+    <div className="flex flex-col gap-4 pb-2 lg:grid lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start lg:gap-x-8 lg:pb-16">
+      <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
+        {/* The V-Card's year: shows only in its last 30 days, the 7-day grace and while paused. */}
+        <div className={`order-1 ${at}`}><CardRenewBanner /></div>
+        <div className={`order-2 ${at}`}><HomeHeader name={profile?.name ?? ""} hi={hi} noCard={!!order && !order.hasCard && order.stage === "none"}><BusinessStrip /></HomeHeader></div>
+        {/* Today's work right under the website and card (owner, 26 Dec 2026), with what is broken or due under it. */}
+        <div className={`order-3 ${at}`}><TodayWork hi={hi}><HomeReminders hi={hi} ch={ch} logo={profile ? profile.logo_url : undefined} /></TodayWork></div>
+        {/* A new owner learns the app by doing seven small things (owner, 25 Dec 2026): here while the list is open, else a line in the set-up box. */}
+        <div className={`order-4 ${at}`}><StepsCard s={steps} hi={hi} place="top" /></div>
+        <div className={`order-6 ${at}`}><HomeShortcuts hi={hi} /></div>
+        <div className={`order-8 ${at}`}><HomeSetup hi={hi} ch={ch} steps={steps} /></div>
+        {/* Premium, visible from the first day (owner's call, 3 Oct 2026: "subscription ka button kahin nahi tha"). */}
+        <div className={`order-9 ${at}`}>{quota?.plan === "free" && <PremiumCard compact />}</div>
+        <div className={`order-10 ${at}`}><PremiumUpgrade /></div>
+      </div>
+      <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
+      <section id="home-poster" className="order-5 min-w-0 scroll-mt-4 space-y-3">
         <div className="flex items-end justify-between gap-2">
           <div className="min-w-0">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">{day === "tomorrow" ? (hi ? "कल का poster" : "Tomorrow's poster") : (hi ? "आज का poster" : "Today's poster")}</p>
@@ -315,7 +306,7 @@ export default function TodayPage() {
         )}
 
         {today?.poster && (
-          <PosterCard poster={today.poster} date={today.date ?? ""} caption={shareCaption(today, profile)}
+          <PosterCard compact poster={today.poster} date={today.date ?? ""} caption={shareCaption(today, profile)}
             profile={profile} style={style || profile?.style || "classic"} restyling={restyling} plan={quota?.plan} dayOverrides={today.overrides ?? null} words={today.words ?? null} why={today.why ?? ""}
            onEdited={async (design, kept) => { if (!profile) return; if (kept) { await loadPoster(profile, false, undefined, day); return; } const r = await api<{ profiles: Profile[] }>("/api/poster/profiles").catch(() => null); const np = (r?.data?.profiles ?? []).find((x) => x.id === profile.id) ?? profile; setProfile(np); await loadPoster(np, false, design, day, true); }} />
         )}
@@ -337,10 +328,9 @@ export default function TodayPage() {
         )}
         {today?.poster && <PremiumLine plan={quota?.plan} used={quota?.used} limit={quota?.limit ?? null} />}
       </section>
-
-      {/* The three links people share most — card, LEFT join, RIGHT join — one WhatsApp tap each. */}
-      <ShareLinks compact allHref="/poster/share" />
-      <p className="text-center text-xs text-faint"><span className="mr-1">{persona?.emoji}</span>{persona ? t.personas[persona.key][0] : ""} · {profile?.name}</p>
+        {/* The month plan's next posts — free to see and change (better than ideas behind credits). */}
+        <div className={`order-7 ${at}`}><NextPosts profileId={profile?.id} name={profile?.name} hi={hi} /></div>
+      </div>
     </div>
   );
 }

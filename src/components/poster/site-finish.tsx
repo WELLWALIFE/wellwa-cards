@@ -45,7 +45,7 @@ export function useFinish() {
 
 /** The box: how complete, the next empty part, one tap into the editor (its list shows the empty ones on top). The same count as the
  *  editor's (lib/edit-status.ts, owner 26 Oct 2026: "ek hi ginti"). Nothing when the card is not there yet. */
-export function FinishBar({ hi, className = "" }: { hi: boolean; className?: string }) {
+export function FinishBar({ hi, className = "", line = false }: { hi: boolean; className?: string; /** one thin line (Home's set-up box) */ line?: boolean }) {
   const T = (en: string, h: string) => (hi ? h : en);
   const { card } = useFinish();
   if (!card) return null;
@@ -54,6 +54,15 @@ export function FinishBar({ hi, className = "" }: { hi: boolean; className?: str
   const all = done === total;
   const what = site ? T("website", "website") : T("card", "card");
   const nextName = empty[0] ? PART_NAME[empty[0]] : null;
+  if (line) return (
+    <Link href={editHref(lastEdit() ?? (site ? "site" : "card"))} className="flex min-h-[48px] items-center gap-3 px-4 py-1.5 text-sm">
+      {all ? <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-good text-white"><Check className="h-3.5 w-3.5" strokeWidth={3} /></span>
+        : <span aria-hidden className="grid h-5 w-5 shrink-0 place-items-center rounded-full" style={{ background: `conic-gradient(#2f5bf5 ${pct}%, var(--color-surface2, #e5e9f5) 0)` }}><span className="h-3 w-3 rounded-full bg-surface" /></span>}
+      <span className="shrink-0 font-semibold">{site ? "Website" : "Card"}</span>
+      <span className={`min-w-0 flex-1 truncate text-right text-xs font-semibold ${all ? "text-good" : "text-muted"}`}>{all ? T("Complete", "पूरी है") : `${pct}%${nextName ? ` · ${T("Next", "अगला")}: ${nextName[hi ? 1 : 0]}` : ""}`}</span>
+      <ChevronRight className="h-4 w-4 shrink-0 text-faint" />
+    </Link>
+  );
   return (
     <Link href={editHref(lastEdit() ?? (site ? "site" : "card"))} className={`block overflow-hidden rounded-3xl border border-border bg-surface shadow-card transition active:scale-[.99] ${className}`}>
       <div className={`flex items-center gap-3 px-4 py-3 text-white ${all ? "bg-gradient-to-r from-[#1fb956] to-[#25D366]" : "bg-gradient-to-r from-[#2f5bf5] to-[#5b7cff]"}`}>

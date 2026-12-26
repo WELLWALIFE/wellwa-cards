@@ -1694,3 +1694,17 @@ Built by eight agents plus the main session; checks: tsc clean, 858 lib tests + 
   team), Office & set-up. Tools: Auto-post, AI Training, Automations, Add staff, Manage card & website. "Business" = "Earn"; /poster/settings = "Settings".
 - `trackView(username, "card" | "site")` writes which one was opened into card_events.target; older rows are empty. The blue box on Home
   shows each one's own numbers ("since 27 Dec" for the first week) and "Both: N" for the all-time count, which was never split.
+
+## 26 Dec 2026, midnight: the final Home (owner: "sab kuch home par ho bhi aur bheed bhi na lage, top me kya aur uske baad kya")
+- Order (`src/app/poster/page.tsx`): 1 blue box, website / card link · 2 Today's work with the reminders · (new owner: the 7 steps) ·
+  3 today's poster · 4 shortcuts · 5 next posts · 6 Your set-up · no plan: the plan. Phone = one column in this order; computer = poster and
+  next posts on the right. Two columns are `display: contents` on a phone, `order-N` gives the order.
+- Blue box: Share, Copy, QR (new, opens in place), Edit; Open is beside the link. A partner's team is its last line with "Join link"
+  (the black bar is gone; owner, same night). Nothing for an account that is not a partner.
+- Reminders (`home-reminders.tsx`, rule `src/lib/home-remind.ts` with a test): one list for what was six cards — expired logins, dates,
+  notifications, logo, old photos, udhaar, low stock. Red first, three lines, then "See all"; red is never hidden.
+- Your set-up (`home-connections.tsx` HomeSetup): Connections, website %, 7 steps as lines. The open 7 steps of a new owner stand higher.
+- Poster box: Share, then Edit · Post to · More (`PosterCard compact`). The history page keeps the long layout.
+- Next posts start from tomorrow (three). Gone from Home: the four big doors (each had a double), the Share Links box (its links are in the
+  blue box, "Join link", the round share button and /poster/share), the persona line. Removed files / parts: home-nudges.tsx, PushHome,
+  HomeActions, DatesSoon, ShopToday.

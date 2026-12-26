@@ -1,10 +1,10 @@
 "use client";
-// The seven steps on Home (rules: src/lib/first-steps.ts): one card, the next step big with one button, the rest under it with ticks.
+// The seven steps (rules: src/lib/first-steps.ts): one card, the next step big with one button, the rest under it with ticks.
 // Every step can be skipped, the card can be folded or put away; what was skipped is kept on the account, so another phone agrees.
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, ChevronDown, ChevronRight, ChevronUp, Mic, PartyPopper, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, ChevronUp, Mic, X } from "lucide-react";
 import { api } from "@/lib/poster-client";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { cleanMarks, firstView, NO_MARKS, type FirstFacts, type FirstKey, type FirstMarks, type FirstStep } from "@/lib/first-steps";
@@ -21,13 +21,11 @@ async function read(): Promise<Loaded | null> {
   return f?.ok && f.data.facts && u ? { facts: f.data.facts, wa, marks: cleanMarks((u.user_metadata as { first_steps?: unknown } | undefined)?.first_steps), at: Date.now() } : null;
 }
 
-export function FirstSteps({ hi, always = false }: { hi: boolean; /** On the set-up list's own page: shown even when it was put away on Home. */ always?: boolean }) {
-  const T = (en: string, h: string) => (hi ? h : en);
-  const router = useRouter();
+/** What the steps are right now, and how to keep a change. Read once; Home draws it in one of two places (StepsCard). */
+export function useFirstSteps({ always = false, skip = false }: { /** On the set-up list's own page: shown even when it was put away on Home. */ always?: boolean; /** do not read yet */ skip?: boolean } = {}) {
   const [d, setD] = useState<Loaded | null>(null);
   const [unfold, setUnfold] = useState<boolean | null>(null);     // null = as the rules say
   const [err, setErr] = useState(false);
-  const tell = useTellReady();
   const last = useRef(0);
   const load = useCallback(async () => {
     if (Date.now() - last.current < 3000) return;                 // focus and pageshow come together
@@ -35,6 +33,7 @@ export function FirstSteps({ hi, always = false }: { hi: boolean; /** On the set
     const x = await read(); if (x) setD(x);
   }, []);
   useEffect(() => {
+    if (skip) return;
     const t = setTimeout(() => void load(), 0);
     // Back from a step's screen: read again, so the step just done shows its tick.
     const again = () => { if (document.visibilityState === "visible") void load(); };
@@ -43,7 +42,7 @@ export function FirstSteps({ hi, always = false }: { hi: boolean; /** On the set
     const closed = () => { last.current = 0; void load(); };
     window.addEventListener("gm-tell-closed", closed);
     return () => { clearTimeout(t); window.removeEventListener("focus", again); window.removeEventListener("pageshow", again); document.removeEventListener("visibilitychange", again); window.removeEventListener("gm-tell-closed", closed); };
-  }, [load]);
+  }, [load, skip]);
 
   const save = useCallback(async (next: FirstMarks) => {
     setErr(false);
@@ -52,9 +51,25 @@ export function FirstSteps({ hi, always = false }: { hi: boolean; /** On the set
     if (!r || r.error) setErr(true);
   }, []);
 
-  if (!d) return null;
-  const m = d.marks ?? NO_MARKS, v = firstView(d.facts, d.wa, m, d.at, always);
-  if (v.show === "none") return null;
+  const m = d?.marks ?? NO_MARKS, v = d ? firstView(d.facts, d.wa, m, d.at, always) : null;
+  return { m, v, unfold, setUnfold, err, save };
+}
+export type StepsData = ReturnType<typeof useFirstSteps>;
+
+/** The seven steps on the set-up list's own page. */
+export function FirstSteps({ hi, always = false }: { hi: boolean; always?: boolean }) {
+  return <StepsCard s={useFirstSteps({ always })} hi={hi} always={always} />;
+}
+
+/** place "top" = Home, right under Today's work: only while the list is open for a new owner. place "setup" = a line in Home's set-up
+ *  box: an old account that has something left, or the finished list (it opens again there, to see or change a step). */
+export function StepsCard({ s: data, hi, always = false, place }: { s: StepsData; hi: boolean; always?: boolean; place?: "top" | "setup" }) {
+  const T = (en: string, h: string) => (hi ? h : en);
+  const router = useRouter();
+  const tell = useTellReady();
+  const { m, v, unfold, setUnfold, err, save } = data;
+  if (!v || v.show === "none") return null;
+  if (place && (v.show === "open") !== (place === "top")) return null;
   const mark = (k: FirstKey): FirstMarks => ({ ...m, seen: m.seen.includes(k) ? m.seen : [...m.seen, k], skip: m.skip.filter((x) => x !== k) });
   const go = async (s: FirstStep) => {
     // Kept first: leaving the screen in the middle of it could lose the mark.
@@ -64,19 +79,21 @@ export function FirstSteps({ hi, always = false }: { hi: boolean; /** On the set
   };
 
   if (v.show === "end" && !unfold) return (
-    <section className="flex items-center gap-3 rounded-3xl border border-good/40 bg-good/10 p-4">
-      <PartyPopper className="h-6 w-6 shrink-0 text-good" />
-      <div className="min-w-0 flex-1"><p className="font-bold">{T("Well done, all 7 steps are over!", "बहुत बढ़िया, सातों steps पूरे!")}</p>
-        <p className="text-xs text-muted">{T("From now on, just tell the AI Manager what you need.", "अब जो भी काम हो, बस AI Manager को बोल दीजिए।")}</p>
-        <button type="button" onClick={() => setUnfold(true)} className="mt-1 inline-flex min-h-[36px] items-center gap-1 text-sm font-bold text-brand-ink">{T("See or change the steps", "Steps देखें या बदलें")} <ChevronRight className="h-4 w-4" /></button></div>
-      <button type="button" onClick={() => void save({ ...m, hide: true })} aria-label={T("Close", "बंद करें")} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-muted"><X className="h-4 w-4" /></button>
-    </section>
+    <div className="flex min-h-[48px] items-center gap-3 py-1.5 pl-4 pr-2">
+      <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-good text-white"><Check className="h-3.5 w-3.5" strokeWidth={3} /></span>
+      <button type="button" onClick={() => setUnfold(true)} className="flex min-h-9 min-w-0 flex-1 items-center gap-2 text-left text-sm">
+        <span className="font-semibold">{T("First 7 steps", "पहले 7 steps")}</span>
+        <span className="min-w-0 flex-1 truncate text-right text-xs font-semibold text-good">{T("Done · see or change", "पूरे · देखें या बदलें")}</span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-faint" />
+      </button>
+      <button type="button" onClick={() => void save({ ...m, hide: true })} aria-label={T("Put away", "हटाएँ")} className="grid h-9 w-7 shrink-0 place-items-center text-muted"><X className="h-4 w-4" /></button>
+    </div>
   );
 
   const open = unfold ?? v.show === "open", next = v.next;
   return (
-    <section aria-label={T("Learn the app in 7 steps", "7 steps में app सीखें")} className="overflow-hidden rounded-3xl border border-brand/40 bg-surface shadow-card">
-      <div className="flex items-center gap-1 bg-brand-soft/60 py-1.5 pl-4 pr-1.5">
+    <section aria-label={T("Learn the app in 7 steps", "7 steps में app सीखें")} className={place === "setup" ? "" : "overflow-hidden rounded-3xl border border-brand/40 bg-surface shadow-card"}>
+      <div className={`flex items-center gap-1 py-1.5 pl-4 pr-1.5 ${place === "setup" ? "" : "bg-brand-soft/60"}`}>
         <button type="button" onClick={() => setUnfold(!open)} aria-expanded={open} className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 text-left">
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-bold">{T("Learn the app in 7 steps", "7 steps में app सीखें")} · {v.done}/{v.total}</span>

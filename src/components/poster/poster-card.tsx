@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Share2, Download, LoaderCircle, Check, Clapperboard, Pencil, Music2, Mic, RefreshCw } from "lucide-react";
+import { Share2, Download, LoaderCircle, Check, Clapperboard, Ellipsis, Pencil, Music2, Mic, RefreshCw, Send } from "lucide-react";
 import { api, sharePoster, downloadPoster, shareFile, type Poster, type Profile } from "@/lib/poster-client";
 import { SocialPostButton } from "@/components/poster/social-post";
 import { CaptionBox } from "@/components/poster/caption-box";
@@ -19,11 +19,13 @@ function photoWords(p: string, en: boolean) {
 const VOICE = true;
 const MUSIC = [{ key: "soft", hi: "हल्का", en: "Soft" }, { key: "festive", hi: "त्योहार वाला", en: "Festive" }, { key: "calm", hi: "शांत", en: "Calm" }, { key: "upbeat", hi: "जोशीला", en: "Lively" }, { key: "inspiring", hi: "हौसला बढ़ाने वाला", en: "Inspiring" }, { key: "none", hi: "बिना म्यूज़िक", en: "No music" }];
 
-export function PosterCard({ poster, date, caption, profile, style, restyling, onEdited, plan, dayOverrides, words, why }: {
+export function PosterCard({ poster, date, caption, profile, style, restyling, onEdited, plan, dayOverrides, words, why, compact = false }: {
   poster: Poster; date: string; caption: string; profile?: Profile | null; style?: string; restyling?: boolean; onEdited?: (design?: string, kept?: boolean) => void | Promise<void>; plan?: string; dayOverrides?: DayOverrides | null; words?: PosterWords | null; why?: string;
+  /** Home: the picture, Share, and Edit · Post · More in one row; everything else is behind the last two. */ compact?: boolean;
 }) {
   const [state, setState] = useState<"" | "sharing" | "shared" | "downloaded" | "saving" | "saved" | "failed">("");
   const [editing, setEditing] = useState(false);
+  const [panel, setPanel] = useState<"" | "post" | "more">("");
   // Which of the two buttons ("share" / "save") the last failure belongs to: its message is shown under that button only.
   const [failAt, setFailAt] = useState<"" | "share" | "save">("");
   const [video, setVideo] = useState<{ open: boolean; url: string; music: string; busy: boolean; err: string; sharing: boolean; voiceOn: boolean; gender: string; script: string; scriptBusy: boolean; withName: boolean; withPhone: boolean; loaded: boolean; lang: string }>({ open: false, url: poster.video_url ?? "", music: poster.music || "soft", busy: false, err: "", sharing: false, voiceOn: false, gender: "female", script: "", scriptBusy: false, withName: false, withPhone: false, loaded: false, lang: "hi" });
@@ -96,6 +98,42 @@ export function PosterCard({ poster, date, caption, profile, style, restyling, o
     return r;
   }
 
+  // The pieces, each drawn the same way in both layouts.
+  const whyBox = <>
+      {(why || words?.photo) && (
+        <div className="rounded-xl bg-surface2 px-3 py-2 text-xs text-muted">
+          {why && <p><b className="text-ink">💡 {en ? "Why this post: " : "यह पोस्ट क्यों: "}</b>{why}</p>}
+          {words?.photo && <p className={why ? "mt-0.5" : ""}><b className="text-ink">🖼️ {en ? "Photo: " : "फ़ोटो: "}</b>{photoWords(words.photo, en)}</p>}
+        </div>
+      )}
+  </>;
+  const shareButton = <>
+      <button type="button" onClick={share} disabled={state === "sharing"} className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#25D366] px-4 py-3.5 text-base font-semibold text-white disabled:opacity-70">
+        {state === "sharing" ? <LoaderCircle className="h-5 w-5 animate-spin" /> : state === "shared" ? <Check className="h-5 w-5" /> : <Share2 className="h-5 w-5" />}
+        {state === "shared" ? t.sent : state === "downloaded" ? t.downloaded : state === "failed" && failAt === "share" ? "❌" : video.url ? (en ? "Share on WhatsApp — video with voice" : "WhatsApp पर भेजें — आवाज़ वाला वीडियो") : t.shareWa}
+      </button>
+      {state === "failed" && failAt === "share" && <p role="alert" className="-mt-1 text-center text-xs font-semibold text-danger">{en ? "Could not share. Please try again." : "भेज नहीं पाए। फिर से कोशिश करें।"}</p>}
+  </>;
+  const pictureOnly = <>
+      {video.url && <button type="button" onClick={shareImage} disabled={state === "sharing"} className="-mt-1 w-full text-center text-xs font-semibold text-muted underline">{en ? "Share the picture only" : "सिर्फ़ तस्वीर भेजें"}</button>}
+  </>;
+  const videoButton = (
+        <button type="button" onClick={openVideo} className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-surface px-3 py-2.5 text-sm font-semibold text-ink">
+          <Clapperboard className="h-4 w-4 text-brand" /> {en ? "Status video" : "स्टेटस वीडियो"}{plan === "free" && <span className="rounded-full bg-good/15 px-1.5 text-[10px] text-good">FREE</span>}
+        </button>
+  );
+  const saveButton = <>
+      <button type="button" onClick={save} disabled={state === "saving"} className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-border px-3 py-2.5 text-sm font-medium disabled:opacity-60">
+        {state === "saving" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : state === "saved" ? <Check className="h-4 w-4 text-good" /> : <Download className="h-4 w-4" />} {state === "saved" ? t.downloaded : t.download}
+      </button>
+      {state === "failed" && failAt === "save" && <p role="alert" className="-mt-1 text-center text-xs font-semibold text-danger">{en ? "Could not save the picture. Please try again." : "तस्वीर सेव नहीं हुई। फिर से कोशिश करें।"}</p>}
+  </>;
+  const captionAndOld = <>
+      <CaptionBox posterId={poster.id} hi={!en} />
+      {profile && onEdited && plan !== "free" && <VersionsBox profileId={profile.id} date={date} hi={!en} onKept={() => onEdited(undefined, true)} />}
+  </>;
+  const small = (on: boolean) => `inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-2 text-sm font-semibold disabled:opacity-60 ${on ? "border-brand bg-brand-soft text-brand-ink" : "border-border bg-surface text-ink"}`;
+
   return (
     <div className="space-y-3">
       <div className="relative rounded-2xl overflow-hidden border border-border bg-surface2 shadow-card">
@@ -105,36 +143,36 @@ export function PosterCard({ poster, date, caption, profile, style, restyling, o
         {profile && onEdited && <button type="button" onClick={() => setEditing(true)} className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-2.5 py-1.5 text-xs font-semibold text-white backdrop-blur"><Pencil className="h-3.5 w-3.5" /> {en ? "Edit" : "बदलें"}</button>}
       </div>
 
-      {(why || words?.photo) && (
-        <div className="rounded-xl bg-surface2 px-3 py-2 text-xs text-muted">
-          {why && <p><b className="text-ink">💡 {en ? "Why this post: " : "यह पोस्ट क्यों: "}</b>{why}</p>}
-          {words?.photo && <p className={why ? "mt-0.5" : ""}><b className="text-ink">🖼️ {en ? "Photo: " : "फ़ोटो: "}</b>{photoWords(words.photo, en)}</p>}
+      {compact ? (<>
+        {shareButton}
+        <div className={`grid gap-2 ${profile && onEdited ? "grid-cols-3" : "grid-cols-2"}`}>
+          {profile && onEdited && <button type="button" disabled={restyling} onClick={() => setEditing(true)} className={small(false)}><Pencil className="h-4 w-4 text-brand" /> {en ? "Edit" : "बदलें"}</button>}
+          <button type="button" aria-expanded={panel === "post"} onClick={() => setPanel(panel === "post" ? "" : "post")} className={small(panel === "post")}><Send className="h-4 w-4 text-brand" /> {en ? "Post to" : "Post करें"}</button>
+          <button type="button" aria-expanded={panel === "more"} onClick={() => setPanel(panel === "more" ? "" : "more")} className={small(panel === "more")}><Ellipsis className="h-4 w-4 text-brand" /> {en ? "More" : "और"}</button>
         </div>
-      )}
+        {panel === "post" && <SocialPostButton posterId={poster.id} />}
+        {panel === "more" && <>
+          {pictureOnly}
+          <div className="grid grid-cols-2 gap-2">{videoButton}{saveButton}</div>
+          {captionAndOld}
+          {whyBox}
+        </>}
+      </>) : (<>
+        {whyBox}
       {profile && onEdited && (
         <button type="button" disabled={restyling} onClick={() => setEditing(true)} className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-brand/40 bg-brand-soft px-3 py-2.5 text-sm font-semibold text-brand-ink disabled:opacity-60">
           <Pencil className="h-4 w-4" /> {en ? "Edit — words, photo, colour, design" : "बदलें — शब्द, फ़ोटो, रंग, डिज़ाइन"}
         </button>
       )}
-
-      <button type="button" onClick={share} disabled={state === "sharing"} className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#25D366] px-4 py-3.5 text-base font-semibold text-white disabled:opacity-70">
-        {state === "sharing" ? <LoaderCircle className="h-5 w-5 animate-spin" /> : state === "shared" ? <Check className="h-5 w-5" /> : <Share2 className="h-5 w-5" />}
-        {state === "shared" ? t.sent : state === "downloaded" ? t.downloaded : state === "failed" && failAt === "share" ? "❌" : video.url ? (en ? "Share on WhatsApp — video with voice" : "WhatsApp पर भेजें — आवाज़ वाला वीडियो") : t.shareWa}
-      </button>
-      {state === "failed" && failAt === "share" && <p role="alert" className="-mt-1 text-center text-xs font-semibold text-danger">{en ? "Could not share. Please try again." : "भेज नहीं पाए। फिर से कोशिश करें।"}</p>}
-      {video.url && <button type="button" onClick={shareImage} disabled={state === "sharing"} className="-mt-1 w-full text-center text-xs font-semibold text-muted underline">{en ? "Share the picture only" : "सिर्फ़ तस्वीर भेजें"}</button>}
-      <div className="grid grid-cols-2 gap-2">
-        <button type="button" onClick={openVideo} className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-surface px-3 py-2.5 text-sm font-semibold text-ink">
-          <Clapperboard className="h-4 w-4 text-brand" /> {en ? "Status video" : "स्टेटस वीडियो"}{plan === "free" && <span className="rounded-full bg-good/15 px-1.5 text-[10px] text-good">FREE</span>}
-        </button>
-        <SocialPostButton posterId={poster.id} />
-      </div>
-      <button type="button" onClick={save} disabled={state === "saving"} className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-border px-3 py-2.5 text-sm font-medium disabled:opacity-60">
-        {state === "saving" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : state === "saved" ? <Check className="h-4 w-4 text-good" /> : <Download className="h-4 w-4" />} {state === "saved" ? t.downloaded : t.download}
-      </button>
-      {state === "failed" && failAt === "save" && <p role="alert" className="-mt-1 text-center text-xs font-semibold text-danger">{en ? "Could not save the picture. Please try again." : "तस्वीर सेव नहीं हुई। फिर से कोशिश करें।"}</p>}
-      <CaptionBox posterId={poster.id} hi={!en} />
-      {profile && onEdited && plan !== "free" && <VersionsBox profileId={profile.id} date={date} hi={!en} onKept={() => onEdited(undefined, true)} />}
+        {shareButton}
+        {pictureOnly}
+        <div className="grid grid-cols-2 gap-2">
+          {videoButton}
+          <SocialPostButton posterId={poster.id} />
+        </div>
+        {saveButton}
+        {captionAndOld}
+      </>)}
 
       {video.open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 md:items-center" onClick={() => setVideo((v) => ({ ...v, open: false }))}>
