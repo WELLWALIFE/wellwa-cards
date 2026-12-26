@@ -4,6 +4,7 @@
 // Redesigned 27 Dec 2026: the chips in sight are the few used daily; the other twenty stand in groups under Filter, and one that is
 // switched on there shows as a chip too. "Add" is beside the page's title.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Search, X, Columns3, List, LoaderCircle, PhoneCall, SlidersHorizontal, CheckSquare, Square, Pin } from "lucide-react";
 import { api } from "@/lib/poster-client";
 import { Pipeline } from "@/components/crm/crm";
@@ -169,7 +170,7 @@ export function CustomersList({ onCallThese }: { onCallThese: (leads: LeadPro[])
             {more && <button type="button" onClick={() => load(page + 1, true)} className="min-h-11 w-full border-t border-border text-xs font-semibold text-brand-ink">{L.loadMore}</button>}
           </section>
         )}
-      {sel && <BulkBar ids={[...sel]} all={() => setSel(new Set((leads ?? []).map((l) => l.id)))} clear={() => setSel(null)} onDone={() => { setSel(null); void again(); }} />}
+      {sel && createPortal(<BulkBar ids={[...sel]} all={() => setSel(new Set((leads ?? []).map((l) => l.id)))} clear={() => setSel(null)} onDone={() => { setSel(null); void again(); }} />, document.body)}
     </div>
   );
 }

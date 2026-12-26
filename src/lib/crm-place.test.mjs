@@ -20,6 +20,8 @@ test("an address made here is read back the same", () => {
   for (const s of SECTIONS) { const p = at(crmHref(s, { lead: "ab-1" }).split("?")[1]); assert.equal(p.section, s); assert.equal(p.lead, "ab-1"); }
   const p = at(crmHref("customers", { tag: "temp:hot" }).split("?")[1]); assert.equal(p.tag, "temp:hot");
   assert.equal(crmHref("today", { tag: "order" }), "/poster/crm?s=today");
+  const t = at(crmHref("today", { tab: "due", lead: "ab-1" }).split("?")[1]); assert.equal(t.tab, "due"); assert.equal(t.lead, "ab-1");
+  assert.equal(crmHref("customers", { tab: "due" }), "/poster/crm?s=customers");
 });
 test("Today opens on people to call first, chats after", () => {
   assert.equal(openTab(none, null), "first");

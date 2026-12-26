@@ -6,6 +6,7 @@ import { api } from "@/lib/poster-client";
 import type { Ctx, Wa, Team, Agent, Lead } from "@/components/crm/crm";
 import type { CrmStrings } from "@/components/crm/i18n";
 import { applyStageNames } from "@/components/crm/i18n";
+import { createPortal } from "react-dom";
 import { stageName } from "@/lib/crm-forecast";
 
 export type LeadPro = Lead & { kind: "lead" | "customer" | "lost"; alt_phone: string; business: string; address: string; pincode: string; birthday: string | null; anniversary: string | null; lang: string; product_ids: string[]; budget_paise: number; /** the day the deal should close by, "YYYY-MM-DD" */ close_on?: string | null; last_activity_at: string; last_call_at: string | null; calls_count: number; opted_out?: boolean; last_in?: { text: string; at: string } | null; last_call?: { at: string; outcome: string; note: string } | null };
@@ -83,14 +84,16 @@ export function StagePill({ status, hi }: { status: string; hi: boolean }) {
   const label: Record<string, [string, string]> = { new: ["नया", "New"], contacted: ["बात हुई", "Contacted"], interested: ["रुचि है", "Interested"], follow_up: ["Follow-up", "Follow-up"], visit_fixed: ["Visit तय", "Visit fixed"], visit_done: ["Visit हुई", "Visit done"], converted: ["बिका", "Won"], lost: ["गया", "Lost"] };
   return <span className={`rounded-full px-1.5 py-0.5 text-xs font-semibold ${cls[k]}`}>{stageName(k, label[k][hi ? 0 : 1])}</span>;
 }
+/** Drawn on the page's own body: inside the CRM's columns (a list with its own scroll, a measured box) an older phone would place it wrongly. */
 export function BottomSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 md:items-center" onClick={onClose}>
       <div className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-surface p-4 shadow-xl md:rounded-3xl" onClick={(e) => e.stopPropagation()}>
         <div className="mb-3 flex items-center justify-between"><h3 className="text-base font-bold text-ink">{title}</h3><button type="button" onClick={onClose} className="inline-flex min-h-10 items-center justify-center rounded-lg px-2 py-1 text-sm text-muted hover:bg-surface2" aria-label="Close">✕</button></div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 export async function loadWorkspace(as: string | null): Promise<Workspace | null> {

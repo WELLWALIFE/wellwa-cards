@@ -1,5 +1,6 @@
 "use client";
 import { stageName } from "@/lib/crm-forecast";
+import { createPortal } from "react-dom";
 import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { SITE_URL } from "@/lib/site-url";
 // WhatsApp CRM for Shubhora: inbox of every lead (WhatsApp, card form, QR,
@@ -603,13 +604,14 @@ export function Thread({ id, seed, wa, ctx, onBack, onLead, onTemplates, tplOpen
 
 /* ---------------- profile sheet ---------------- */
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  return (
+  return createPortal(   // on the body, as BottomSheet in shared.tsx
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 md:items-center" onClick={onClose}>
       <div className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-surface p-4 shadow-xl md:rounded-3xl" onClick={(e) => e.stopPropagation()}>
         <div className="mb-3 flex items-center justify-between"><h3 className="text-base font-bold text-ink">{title}</h3><button type="button" onClick={onClose} className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-muted hover:bg-surface2" aria-label="Close"><X className="h-5 w-5" /></button></div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 export const inputCls = "w-full rounded-xl border border-border bg-surface2/50 px-3 py-2 text-sm outline-none focus:border-brand";

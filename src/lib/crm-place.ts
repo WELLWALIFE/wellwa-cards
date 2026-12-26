@@ -22,9 +22,10 @@ export function crmPlace(sp: { get: (k: string) => string | null }): Place {
   };
 }
 
-export function crmHref(section: Section, o: { lead?: string | null; tag?: string } = {}): string {
+export function crmHref(section: Section, o: { lead?: string | null; tag?: string; tab?: TodayTab | null } = {}): string {
   const q = new URLSearchParams({ s: section });
   if (o.tag && section === "customers") q.set("tag", o.tag);
+  if (o.tab && section === "today") q.set("t", o.tab);   // kept while a customer is open, or Today would start over behind them
   if (o.lead) q.set("lead", o.lead);
   return `/poster/crm?${q}`;
 }

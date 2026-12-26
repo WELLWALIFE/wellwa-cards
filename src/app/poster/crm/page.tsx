@@ -60,14 +60,14 @@ function CrmPage() {
   /** Open a customer: a new entry in the history, so Back (the arrow here or the phone's own) closes it. From one customer to the next
    *  (the list beside it) the entry is replaced: Back still means the list. */
   const openCustomer = useCallback((id: string) => {
-    const now = here(), url = crmHref(now.section, { lead: id, tag: now.tag });
+    const now = here(), url = crmHref(now.section, { lead: id, tag: now.tag, tab: now.tab });
     if (now.lead) { window.history.replaceState({ crmLead: !!window.history.state?.crmLead }, "", url); return; }
     spot.keep(window.scrollY);
     window.history.pushState({ crmLead: true }, "", url);
   }, []);
   const closeCustomer = useCallback(() => {
     if (window.history.state?.crmLead) { window.history.back(); return; }
-    const now = here(); window.history.replaceState({}, "", crmHref(now.section, { tag: now.tag }));   // came from a link: nothing to go back to
+    const now = here(); window.history.replaceState({}, "", crmHref(now.section, { tag: now.tag, tab: now.tab }));   // came from a link: nothing to go back to
   }, []);
   const goSection = (k: Section) => { spot.keep(0); setCallList(null); window.history.replaceState({}, "", crmHref(k)); window.scrollTo({ top: 0 }); };
   // A customer opened: from its top (and its line in view in the list beside it). Closed: the lists read again, back at the old place.
