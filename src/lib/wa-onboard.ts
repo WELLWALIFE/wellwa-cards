@@ -16,6 +16,7 @@
 // build runs as the user (a session minted from a magic link), so quotas, saves and ownership are exactly the app's.
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
+import { sharedNumber, whoWrote } from "@/lib/wa-api-calc";
 import { alreadyLogged, graph, logCloud, markRead, sendCloud, friendlyGraphError, type CloudAccount } from "@/lib/wa-cloud";
 import { restAsService } from "@/lib/poster-server";
 import { SUPA_URL, serviceHeaders, serviceConfigured } from "@/lib/admin-guard";
@@ -533,7 +534,11 @@ export async function handleOnboardValue(acc: CloudAccount, v: WaValue): Promise
     if (!m.id || seen.has(m.id)) continue;
     seen.set(m.id, Date.now()); if (seen.size > 5000) for (const [k, t] of seen) if (Date.now() - t > 3600_000) seen.delete(k);
     if (await alreadyLogged(acc.owner_id, m.id)) continue; // Meta re-delivered a message handled before a restart
-    const phone = e164(m.from);
+    // A person who hides the number behind a username: this bot keeps its rows by number, so it asks for the number first.
+    const hidden = !m.from ? whoWrote(m as { from_user_id?: string }, v.contacts).who : "", given = sharedNumber(m as { type?: string; contacts?: unknown[] });
+    if (hidden && !given) { await sendCloud(acc, hidden, { askNumber: "🙏 आपकी website बनाने के लिए आपका नंबर चाहिए। नीचे का बटन दबाकर भेज दें।" }).catch(() => null); continue; }
+    if (!m.from && !given) continue;
+    const phone = given || e164(m.from);
     const waName = S(v.contacts?.find((c) => c.wa_id === m.from)?.profile?.name, 60);
     const sentAt = m.timestamp ? new Date(Number(m.timestamp) * 1000).toISOString() : undefined;
     const text = m.type === "text" ? S(m.text?.body, 1500) : m.type === "interactive" ? S(m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title, 200) : m.type === "button" ? S(m.button?.text, 200) : "";

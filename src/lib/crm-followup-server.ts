@@ -12,6 +12,7 @@ import { restAsService } from "@/lib/poster-server";
 import { cardLink } from "@/lib/crm-server";
 import { cardOf, hindiCard, siteOf, type OwnerCard } from "@/lib/customer-send";
 import { cloudAccount, sendCloud, logCloud, friendlyGraphError, type CloudAccount } from "@/lib/wa-cloud";
+import { lastLine, qrLine } from "@/lib/wa-way";
 import { serviceExpiry } from "@/lib/single-services-server";
 import { blockedOf } from "@/lib/crm-block";
 import { notify } from "@/lib/notify";
@@ -76,6 +77,9 @@ type Ctx = {
   /** For the count and the days (the default steps have the same days in every language). */
   steps: FollowupStep[];
   cloud: CloudAccount | null; expiry: string | null; bridgeFollows: boolean; blocked: string[];
+  /** The API number of an account that has a number linked by QR too: `cloud` is null then (everything goes by QR as before) and
+   *  only a lead whose last message came over the API is answered there. */
+  cloudToo: CloudAccount | null;
   /** business "" = a shop without a name: nothing is sent (only a Shubhora sales CRM may say "Shubhora"). */
   vars: { business: string; phone: string; site: string; card: string; price: string };
 };
@@ -85,14 +89,15 @@ async function contextOf(ownerId: string, prefs: FollowupPrefs): Promise<Ctx> {
     followupKindOf(ownerId, card), cloudAccount(ownerId).catch(() => null), blockedOf(ownerId).catch(() => [] as string[]),
     businessContext(ownerId).catch(() => null), cardLink(ownerId).catch(() => ""),
   ]);
-  const cloud = cloudRaw?.enabled ? cloudRaw : null;
+  const api = cloudRaw?.enabled ? cloudRaw : null;
+  const cloud = api && !(await qrLine(ownerId).catch(() => null))?.connected ? api : null;
   const expiry = cloud ? null : await serviceExpiry(ownerId, "crm").catch(() => null);
   const botSite = String((card?.data as { botSite?: string } | null)?.botSite ?? "").trim();
   // businessContext says "our business" when it knows no name; businessOf() would say "Shubhora" — neither may reach a shop's customer.
   const named = [biz?.name && biz.name !== "our business" ? biz.name : "", card?.company ?? "", card?.name ?? ""].map((s) => String(s).trim()).find(Boolean) ?? "";
   const cardHindi = hindiCard(card);
   return {
-    ownerId, prefs, kind, cardHindi, steps: stepsOf(prefs, kind, cardHindi), cloud, expiry, blocked,
+    ownerId, prefs, kind, cardHindi, steps: stepsOf(prefs, kind, cardHindi), cloud, cloudToo: cloud ? null : api, expiry, blocked,
     bridgeFollows: await bridgeFollows(ownerId, !!cloud, expiry),
     vars: { business: named || (kind === "sales" ? "Shubhora" : ""), phone: biz?.phone || "", site: /^https?:\/\//.test(botSite) ? botSite : card ? siteOf(card) : "", card: cardUrl, price: kind === "sales" ? SG_PLANS.standard.price : "" },
   };
@@ -290,10 +295,11 @@ async function sentToday(ownerId: string, now: number): Promise<number> {
 type SendResult = { ok: true; task?: boolean } | { ok: false; timeout?: boolean; error: string };
 /** One send. "task" = handed to a person (Cloud API, outside the 24-hour window); "timeout" = it may or may not have gone. */
 async function sendOne(ctx: Ctx, lead: Lead, text: string, lastIn: string | null, now: number): Promise<SendResult> {
-  if (ctx.cloud) {
+  const cloud = ctx.cloud ?? (ctx.cloudToo && (await lastLine(ctx.ownerId, lead.phone)) === "cloud" ? ctx.cloudToo : null);
+  if (cloud) {
     if (!cloudWindowOpen(lastIn, now)) return { ok: true, task: true };
     try {
-      const id = await sendCloud(ctx.cloud, lead.phone, { text });
+      const id = await sendCloud(cloud, lead.phone, { text });
       if (id) await logCloud({ ownerId: ctx.ownerId, cardId: null, phone: lead.phone, waId: id, direction: "out", sender: "bot", text });
       return { ok: true };
     } catch (e) {

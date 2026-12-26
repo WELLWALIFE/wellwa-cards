@@ -8,6 +8,7 @@ import { addonGate } from "@/lib/addons-server";
 import { bridge, ownerPlanExpiry, resolveScope, type Scope } from "@/lib/crm-server";
 import { businessContext } from "@/lib/reviews-server";
 import { cloudAccount, sendCloud } from "@/lib/wa-cloud";
+import { wayFor } from "@/lib/wa-way";
 import { ALL_RIGHTS, DEFAULT_SETUP, JOB_COLS, cleanSetup, readyMessage, stepLabel, type JobAccess, type JobRow, type JobSetup, type Right } from "@/lib/jobs";
 import { notify } from "@/lib/notify";
 import { SITE_URL } from "@/lib/site-url";
@@ -88,7 +89,7 @@ export async function shopSend(scope: Scope, phone: string, text: string): Promi
   if (!phone) return false;
   try {
     const cloud = await cloudAccount(scope.ownerId);
-    if (cloud?.enabled) { await sendCloud(cloud, phone, { text }); return true; }
+    if (cloud?.enabled && (await wayFor(scope.ownerId, phone.startsWith("+") ? phone : `+${phone.replace(/\D/g, "")}`, true)) === "cloud") { await sendCloud(cloud, phone, { text }); return true; }
   } catch { /* fall through to the linked WhatsApp */ }
   const exp = await ownerPlanExpiry(scope.ownerId);
   if (!exp) return false;

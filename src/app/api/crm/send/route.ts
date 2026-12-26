@@ -5,6 +5,8 @@ import { userFromRequest, restAsService } from "@/lib/poster-server";
 import { leadById, waPlanExpiry, ownerPlanExpiry, bridge, addEvent, fillTemplate, cardLink, resolveScope } from "@/lib/crm-server";
 import { businessContext } from "@/lib/reviews-server";
 import { cloudAccount, sendCloud, logCloud, friendlyGraphError } from "@/lib/wa-cloud";
+import { isBsuid } from "@/lib/wa-api-calc";
+import { wayFor } from "@/lib/wa-way";
 import { serviceExpiry } from "@/lib/single-services-server";
 import { checkLinkFor, CHECK_TASK } from "@/lib/check-link";
 
@@ -16,7 +18,9 @@ export async function POST(request: Request) {
   if (!scope) return NextResponse.json({ error: "Not allowed." }, { status: 403 });
   const lead = await leadById(me.token, String(b.lead_id ?? ""), scope.ownerId);
   if (!lead) return NextResponse.json({ error: "Lead not found." }, { status: 404 });
-  if (!/^\+\d{10,15}$/.test(lead.phone)) return NextResponse.json({ error: "This contact's number is hidden by WhatsApp — reply from your phone." }, { status: 400 });
+  const cloud = await cloudAccount(scope.ownerId);
+  // A person who hides the number behind a username can still be answered over the official API (by Meta's own id for them).
+  if (!/^\+\d{10,15}$/.test(lead.phone) && !(cloud?.enabled && isBsuid(lead.phone))) return NextResponse.json({ error: "This contact's number is hidden by WhatsApp — reply from your phone." }, { status: 400 });
   let text = typeof b.text === "string" ? b.text.trim().slice(0, 3000) : "";
   const https = (v: unknown) => (typeof v === "string" && /^https:\/\//.test(v) ? v.slice(0, 500) : undefined);
   const imageUrl = https(b.imageUrl), documentUrl = https(b.fileUrl), videoUrl = https(b.videoUrl);
@@ -30,9 +34,9 @@ export async function POST(request: Request) {
     const ctx = await businessContext(scope.ownerId);
     text = fillTemplate(text, lead, { name: ctx.name, phone: ctx.phone, card: await cardLink(scope.ownerId) });
   }
-  // Official Cloud API connected → send through it (no bridge needed).
-  const cloud = await cloudAccount(scope.ownerId);
-  if (cloud?.enabled) {
+  // Official Cloud API connected → send through it (no bridge needed). When a number is linked by QR as well, the customer is
+  // answered on the line they wrote to (lib/wa-way.ts).
+  if (cloud?.enabled && (isBsuid(lead.phone) || (await wayFor(scope.ownerId, lead.phone, true)) === "cloud")) {
     try {
       const id = imageUrl ? await sendCloud(cloud, lead.phone, { imageUrl, caption: text }) : videoUrl ? await sendCloud(cloud, lead.phone, { videoUrl, caption: text }) : documentUrl ? await sendCloud(cloud, lead.phone, { documentUrl, fileName, caption: text }) : await sendCloud(cloud, lead.phone, { text });
       const label = imageUrl ? `📷 ${text || "Photo"}` : videoUrl ? `🎬 ${text || "Video"}` : documentUrl ? `📄 ${fileName || "Document"}${text ? ` — ${text}` : ""}` : text;

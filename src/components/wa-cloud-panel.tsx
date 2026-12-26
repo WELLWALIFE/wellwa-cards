@@ -2,11 +2,12 @@
 // WhatsApp Business (Cloud API) mode: the user connects their own Meta
 // credentials, then gets templates, broadcasts and the green-tick checklist.
 // Bearer routes under /api/wa-cloud/* (works inside the Shubhora shell and the dashboard).
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LoaderCircle, Copy, Check, RefreshCw, Send, Plus, Trash2, BadgeCheck, Megaphone, FileText, Plug, X } from "lucide-react";
 import { api } from "@/lib/poster-client";
+import { readSignup, SIGNUP_EXTRAS, signupErrorText, type SignupEvent } from "@/lib/wa-api-calc";
 
-type Account = { phone_number_id: string; waba_id: string; access_token: string; app_secret: string; verify_token: string; display_phone: string; verified_name: string; quality_rating: string; messaging_limit: string; official: boolean; enabled: boolean; ai_enabled: boolean; last_error: string; connected_at: string };
+type Account = { phone_number_id: string; waba_id: string; access_token: string; app_secret: string; verify_token: string; display_phone: string; verified_name: string; quality_rating: string; messaging_limit: string; official: boolean; enabled: boolean; ai_enabled: boolean; last_error: string; connected_at: string; ours?: boolean };
 type Tpl = { id: string; name: string; status: string; category: string; language: string; components: { type: string; format?: string; text?: string; buttons?: { type: string; text: string; url?: string }[] }[]; rejected_reason?: string };
 type Bc = { id: string; name: string; template_name: string; status: string; total: number; sent: number; delivered: number; read: number; failed: number; created_at: string; scheduled_at: string | null };
 
@@ -49,49 +50,82 @@ const NeedConnect = () => <p className="rounded-xl border border-dashed border-b
 type FBLoginResp = { authResponse?: { code?: string } | null };
 type FBSdk = { init: (o: Record<string, unknown>) => void; login: (cb: (r: FBLoginResp) => void, o: Record<string, unknown>) => void };
 declare global { interface Window { FB?: FBSdk; fbAsyncInit?: () => void } }
-function loadFb(appId: string): Promise<FBSdk | null> {
+type ConnectCfg = { ready: boolean; appId: string; configId: string; version?: string };
+type Outcome = { ok?: boolean; error?: string; onPhone?: boolean; warn?: string; needPin?: boolean; hooked?: boolean };
+function loadFb(appId: string, version: string): Promise<FBSdk | null> {
   return new Promise((res) => {
     if (window.FB) return res(window.FB);
-    window.fbAsyncInit = () => { window.FB?.init({ appId, autoLogAppEvents: true, xfbml: false, version: "v21.0" }); res(window.FB ?? null); };
-    const sc = document.createElement("script"); sc.src = "https://connect.facebook.net/en_US/sdk.js"; sc.async = true; sc.defer = true; sc.onerror = () => res(null);
+    window.fbAsyncInit = () => { window.FB?.init({ appId, autoLogAppEvents: true, xfbml: false, version }); res(window.FB ?? null); };
+    const sc = document.createElement("script"); sc.src = "https://connect.facebook.net/en_US/sdk.js"; sc.async = true; sc.defer = true; sc.crossOrigin = "anonymous"; sc.onerror = () => res(null);
     document.body.appendChild(sc);
     setTimeout(() => res(window.FB ?? null), 12_000);
   });
 }
+/** Shown when the number is saved but Meta still wants its two-step PIN (or was only slow): one field, one button. */
+function SwitchOn({ pin: ask, onDone }: { pin: boolean; onDone: () => void }) {
+  const [pin, setPin] = useState(""); const [needPin, setNeedPin] = useState(ask); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  async function go() {
+    setBusy(true); setErr("");
+    const r = await api<Outcome>("/api/wa-cloud/account", { method: "PATCH", json: { register: true, ...(pin ? { pin } : {}) } });
+    setBusy(false);
+    if (r.ok) onDone(); else { setErr(r.data?.error || "Could not switch the number on. Please try again."); if (r.data?.needPin) setNeedPin(true); }
+  }
+  return (
+    <div className="mt-2 space-y-1.5">
+      <div className="flex flex-wrap gap-2">
+        {needPin && <input value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="6-digit PIN of this number" inputMode="numeric" className={inputCls + " !w-52"} aria-label="Two-step PIN" />}
+        <button type="button" disabled={busy || (needPin && pin.length !== 6)} onClick={go} className="rounded-xl border border-brand px-3 py-2 text-xs font-semibold text-brand-ink disabled:opacity-50">{busy ? "Asking Meta…" : "Switch the number on"}</button>
+      </div>
+      {err && <p role="alert" className="text-xs text-danger">{err}</p>}
+    </div>
+  );
+}
 /** The seller's own number on Meta's official API in one go: Meta's window takes the Facebook login, the WhatsApp
  *  Business account and the number; we get a code and the ids back and finish on the server. */
-function EmbeddedConnect({ onDone }: { onDone: () => void }) {
-  const [cfg, setCfg] = useState<{ ready: boolean; appId: string; configId: string } | null>(null);
+function EmbeddedConnect({ cfg, again, onDone }: { cfg: ConnectCfg; again: boolean; onDone: () => void }) {
   const [state, setState] = useState<"idle" | "busy" | "error">("idle");
   const [msg, setMsg] = useState("");
-  useEffect(() => { api<{ ready: boolean; appId: string; configId: string }>("/api/wa-cloud/embedded").then((r) => setCfg(r.ok ? r.data : { ready: false, appId: "", configId: "" })); }, []);
-  if (!cfg?.ready) return null;
+  const sdk = useRef<FBSdk | null>(null);
+  // Loaded before the tap: a browser opens Meta's window only straight from a tap, not after waiting for a script.
+  useEffect(() => { loadFb(cfg.appId, cfg.version || "v26.0").then((x) => { sdk.current = x; }); }, [cfg.appId, cfg.version]);
   async function start() {
     setState("busy"); setMsg("");
-    const FB = await loadFb(cfg!.appId);
-    if (!FB) { setState("error"); setMsg("Facebook did not load — check the internet and try again."); return; }
-    const ids: { phone_number_id?: string; waba_id?: string } = {};
+    const FB = sdk.current ?? (await loadFb(cfg.appId, cfg.version || "v26.0"));
+    if (!FB) { setState("error"); setMsg("Facebook did not load — check the internet (or an ad blocker) and try again."); return; }
+    let said: SignupEvent | null = null;
     const onMsg = (ev: MessageEvent) => {
-      if (!/facebook\.com$/.test(new URL(ev.origin).hostname)) return;
-      try { const d = typeof ev.data === "string" ? JSON.parse(ev.data) : ev.data; if (d?.type === "WA_EMBEDDED_SIGNUP" && d.event === "FINISH") { ids.phone_number_id = d.data?.phone_number_id; ids.waba_id = d.data?.waba_id; } } catch { /* not ours */ }
+      let host = ""; try { host = new URL(ev.origin).hostname; } catch { return; }
+      if (host !== "facebook.com" && !host.endsWith(".facebook.com")) return;
+      const e = readSignup(ev.data); if (e) said = e;
     };
     window.addEventListener("message", onMsg);
-    FB.login(async (resp) => {
+    const finish = async (code: string) => {
+      // The window's own message usually comes before this; give it a moment. Without it the server asks Meta for the number.
+      for (let i = 0; i < 10 && !said; i++) await new Promise((r) => setTimeout(r, 200));
       window.removeEventListener("message", onMsg);
-      const code = resp.authResponse?.code;
-      if (!code) { setState("idle"); setMsg("Cancelled."); return; }
-      const r = await api<{ ok?: boolean; error?: string }>("/api/wa-cloud/embedded", { method: "POST", json: { code, ...ids } });
-      if (r.ok) { setState("idle"); setMsg("Connected ✓ — your number now answers on Meta's official API."); onDone(); }
-      else { setState("error"); setMsg(r.data.error || "Could not finish the connection."); }
-    }, { config_id: cfg!.configId, response_type: "code", override_default_response_type: true, extras: { setup: {}, featureType: "", sessionInfoVersion: "3" } });
+      const e = said as SignupEvent | null;
+      if (!code) {
+        setState(e?.event === "error" ? "error" : "idle");
+        setMsg(e?.event === "error" ? signupErrorText(e.code, e.text) : e?.event === "finish" ? "Almost done — press the button once more and go to the last screen." : "Not connected: the window was closed.");
+        return;
+      }
+      const r = await api<Outcome>("/api/wa-cloud/embedded", { method: "POST", json: { code, ...(e?.event === "finish" ? { phone_number_id: e.phoneId, waba_id: e.wabaId } : {}) } });
+      if (r.ok) { setState("idle"); setMsg(r.data.warn ? "" : `Connected ✓${r.data.onPhone ? " — the WhatsApp Business app on your phone keeps working too." : ""}`); onDone(); }
+      else { setState("error"); setMsg(r.data?.error || "Could not finish the connection."); }
+    };
+    FB.login((resp) => { void finish(resp.authResponse?.code ?? ""); }, { config_id: cfg.configId, response_type: "code", override_default_response_type: true, extras: SIGNUP_EXTRAS });
   }
   return (
     <div className="rounded-2xl border border-brand/50 bg-brand-soft/30 p-4">
-      <p className="text-sm font-semibold">Connect your WhatsApp number — official, 2 minutes</p>
-      <p className="mt-1 text-xs text-muted">Log in to Facebook, pick your WhatsApp Business account and number in Meta&apos;s window, done. No tokens to copy, no QR, no ban risk — it is Meta&apos;s own API. Use a number that is not on the WhatsApp app right now (or a new one).</p>
+      <p className="text-sm font-semibold">{again ? "Connect your number again" : "Connect your WhatsApp number — official"}</p>
+      <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-muted">
+        <li>Log in to Facebook, choose your business and your number in Meta&apos;s window. Nothing to copy.</li>
+        <li>Number on the <b>WhatsApp Business</b> app: it stays on your phone, chats stay. Keep the phone at hand to scan a code.</li>
+        <li>Number on the normal WhatsApp: move it to the WhatsApp Business app first. A new number works too.</li>
+        <li>Meta bills you directly for messages; add a payment method in Meta when it asks.</li>
+      </ul>
       <button type="button" disabled={state === "busy"} onClick={start} className="grad-brand mt-3 inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{state === "busy" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Plug className="h-4 w-4" />} Connect with Facebook</button>
-      {msg && <p className={`mt-2 text-xs ${/✓/.test(msg) ? "text-good" : state === "error" ? "text-danger" : "text-muted"}`}>{msg}</p>}
-      <p className="mt-2 text-[11px] text-muted">Or fill the details by hand below.</p>
+      {msg && <p role="status" className={`mt-2 text-xs ${/✓/.test(msg) ? "text-good" : state === "error" ? "text-danger" : "text-muted"}`}>{msg}</p>}
     </div>
   );
 }
@@ -104,12 +138,19 @@ function Connect({ acc, hook, onChange }: { acc: Account | null; hook: { url: st
   const [test, setTest] = useState({ to: "", text: "", out: "" });
   const [edit, setEdit] = useState(!acc);
   const [ctlErr, setCtlErr] = useState(""); // ON/OFF switches and Disconnect — under those controls
+  const [cfg, setCfg] = useState<ConnectCfg | null>(null); // the one-button connect, when it is open for this login
+  const [byHand, setByHand] = useState(false);
+  const [needPin, setNeedPin] = useState(false);
+  useEffect(() => { api<ConnectCfg>("/api/wa-cloud/embedded").then((r) => setCfg(r.ok ? r.data : { ready: false, appId: "", configId: "" })); }, []);
+  const gone = !!acc && !acc.enabled && /^Disconnected at Meta/.test(acc.last_error);
+  const button = !!cfg?.ready && (!acc || gone);
+  const showForm = !button || byHand || !!acc;
   async function save() {
     setBusy(true); setMsg("");
     const body: Record<string, unknown> = { phone_number_id: f.phone_number_id, waba_id: f.waba_id };
     if (f.access_token) body.access_token = f.access_token; if (f.app_secret) body.app_secret = f.app_secret;
-    const r = await api<{ ok: boolean; error?: string }>("/api/wa-cloud/account", { method: "PUT", json: body });
-    setBusy(false); setMsg(r.ok ? "Connected ✓ — now register the webhook below (one time)." : r.data.error || "Could not connect.");
+    const r = await api<Outcome>("/api/wa-cloud/account", { method: "PUT", json: body });
+    setBusy(false); setNeedPin(!!r.data?.needPin); setMsg(r.ok ? (r.data.warn ? "" : r.data.hooked ? "Connected ✓ — send a test below." : "Connected ✓ — now register the webhook below (one time).") : r.data.error || "Could not connect.");
     if (r.ok) { setEdit(false); setF({ ...f, access_token: "", app_secret: "" }); onChange(); }
   }
   async function toggle(k: "enabled" | "ai_enabled", v: boolean) {
@@ -132,8 +173,9 @@ function Connect({ acc, hook, onChange }: { acc: Account | null; hook: { url: st
   }
   return (
     <div className="space-y-4">
-    {!acc && <EmbeddedConnect onDone={onChange} />}
-    <div className="grid gap-4 lg:grid-cols-2">
+    {button && <EmbeddedConnect cfg={cfg!} again={gone} onDone={onChange} />}
+    {button && !acc && <button type="button" onClick={() => setByHand(!byHand)} aria-expanded={byHand} className="text-xs text-muted underline">{byHand ? "Hide" : "I have my own Meta app — fill the details by hand"}</button>}
+    {showForm && <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <section className="space-y-3 rounded-2xl border border-border bg-surface p-4 shadow-card">
         <h3 className="font-semibold">1 · Your Meta credentials</h3>
         {acc && !edit ? (
@@ -142,9 +184,11 @@ function Connect({ acc, hook, onChange }: { acc: Account | null; hook: { url: st
             <div className="grid grid-cols-2 gap-2 text-xs text-muted">
               <div>Quality: <b className="text-ink">{acc.quality_rating || "—"}</b></div><div>Limit: <b className="text-ink">{tierLabel(acc.messaging_limit)}</b></div>
               <div>Phone number ID: <span className="mono">{acc.phone_number_id}</span></div><div>WABA ID: <span className="mono">{acc.waba_id || "—"}</span></div>
-              <div>Token: <span className="mono">{acc.access_token}</span></div><div>App secret: {acc.app_secret ? "set ✓" : <span className="text-lead">not set</span>}</div>
+              <div>Token: <span className="mono">{acc.access_token}</span></div><div>{acc.ours ? "Through Shubhora ✓" : <>App secret: {acc.app_secret ? "set ✓" : <span className="text-lead">not set</span>}</>}</div>
             </div>
             {acc.last_error && <p className="rounded-lg bg-danger/10 px-2 py-1 text-xs text-danger">Last error: {acc.last_error}</p>}
+            {/switched on for the API|two-step PIN|not verified yet|PIN is not right/i.test(acc.last_error) && <SwitchOn pin={needPin || /PIN/.test(acc.last_error)} onDone={onChange} />}
+            {acc.enabled && !acc.ai_enabled && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface2/50 px-2 py-1.5 text-xs text-muted"><span className="flex-1">AI replies are off: messages only come into your CRM.</span><button type="button" onClick={() => toggle("ai_enabled", true)} className="rounded-lg border border-border bg-surface px-2.5 py-1 font-semibold text-ink">Turn AI on</button></div>}
             <div className="flex flex-wrap gap-2 pt-1">
               <label className="inline-flex items-center gap-1.5 text-xs"><input type="checkbox" checked={acc.enabled} onChange={(e) => toggle("enabled", e.target.checked)} /> API mode ON</label>
               <label className="inline-flex items-center gap-1.5 text-xs"><input type="checkbox" checked={acc.ai_enabled} onChange={(e) => toggle("ai_enabled", e.target.checked)} /> AI auto-reply</label>
@@ -167,6 +211,7 @@ function Connect({ acc, hook, onChange }: { acc: Account | null; hook: { url: st
       </section>
 
       <section className="space-y-3 rounded-2xl border border-border bg-surface p-4 shadow-card">
+        {acc?.ours ? <><h3 className="font-semibold">2 · Test</h3><p className="text-xs text-muted">Messages to this number reach Shubhora by themselves — nothing to set up in Meta.</p></> : <>
         <h3 className="font-semibold">2 · Webhook (one time, in Meta)</h3>
         <p className="text-xs text-muted">Meta app → WhatsApp → <b>Configuration</b> → Webhook → Edit. Paste these, click <b>Verify and save</b>, then <b>Subscribe</b> to <b>messages</b>.</p>
         <div className="space-y-1.5 text-xs">
@@ -174,9 +219,10 @@ function Connect({ acc, hook, onChange }: { acc: Account | null; hook: { url: st
           <div className="flex items-center gap-2 rounded-lg bg-surface2/60 p-2"><span className="w-20 shrink-0 text-muted">Verify token</span><code className="flex-1 truncate text-ink">{hook.verify || "(connect first)"}</code>{hook.verify && <Copyable v={hook.verify} />}</div>
         </div>
         <p className="text-[11px] text-faint">Same URL for every user — we route by your phone number ID. Add the app secret above so we can verify Meta&apos;s signature.</p>
+        </>}
         {acc && (
           <div className="space-y-2 border-t border-border pt-3">
-            <h4 className="text-sm font-semibold">3 · Test</h4>
+            {!acc.ours && <h4 className="text-sm font-semibold">3 · Test</h4>}
             <input value={test.to} onChange={(e) => setTest({ ...test, to: e.target.value })} placeholder="Your own number with country code, e.g. 919876543210" className={inputCls} inputMode="tel" />
             <input value={test.text} onChange={(e) => setTest({ ...test, text: e.target.value })} placeholder="Text (only works within 24 h of the customer's last message)" className={inputCls} />
             <div className="flex gap-2"><button type="button" disabled={busy || test.to.length < 10} onClick={() => sendTest(true)} className="flex-1 rounded-xl border border-border py-2 text-xs font-semibold text-ink disabled:opacity-50">Send “hello_world” template</button><button type="button" disabled={busy || test.to.length < 10 || !test.text} onClick={() => sendTest(false)} className="grad-brand inline-flex flex-1 items-center justify-center gap-1 rounded-xl py-2 text-xs font-semibold text-white disabled:opacity-50"><Send className="h-3.5 w-3.5" /> Send text</button></div>
@@ -185,7 +231,7 @@ function Connect({ acc, hook, onChange }: { acc: Account | null; hook: { url: st
           </div>
         )}
       </section>
-    </div>
+    </div>}
     </div>
   );
 }

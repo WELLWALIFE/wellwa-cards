@@ -23,7 +23,7 @@ function loadEnv() {
 }
 const env = loadEnv();
 const SUPA = env.NEXT_PUBLIC_SUPABASE_URL, KEY = env.SUPABASE_SERVICE_ROLE_KEY;
-const GRAPH = "https://graph.facebook.com/v21.0";
+const GRAPH = "https://graph.facebook.com/v26.0";   // = WA_GRAPH_VERSION in src/lib/wa-api-calc.ts
 const H = { apikey: KEY, Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" };
 const PER_RUN = 80;
 // pm2 restarts this script every minute (cron_restart), killing a run still going. A run stops taking new items before

@@ -12,10 +12,13 @@ import { createBooking } from "@/lib/bookings-server";
 import { ownerAlert } from "@/lib/owner-alert";
 import { customerAlert } from "@/lib/care-alert";
 import { serviceExpiry } from "@/lib/single-services-server";
+import { notify } from "@/lib/notify";
+import { qrHasIt } from "@/lib/wa-way";
+import { accountNews, isBsuid, OFF_MARK, PHONE_FIELDS, PHONE_FIELDS_BASIC, PLATFORM_SECRET, receiver, sharedNumber, WA_GRAPH_VERSION, whoGot, whoWrote, type AccountNews, type PhoneInfo, type WaContact } from "@/lib/wa-api-calc";
 import type { Card } from "@/lib/types";
 import { asksStock, bookDays, bookedText, bookTurn, cardAnswer, dayMenu, deskBill, deskDue, deskIntent, deskNothing, deskStatus, formQuestions, formTurn, matchItems, orderDoneText, orderList, orderMenu, orderOwnerLine, orderTurn, shopItems, stockAnswer } from "../../bridge/shop-desk.mjs";
 
-export const GRAPH = "https://graph.facebook.com/v21.0";
+export const GRAPH = `https://graph.facebook.com/${WA_GRAPH_VERSION}`;
 
 export type CloudAccount = {
   owner_id: string; phone_number_id: string; waba_id: string; access_token: string; app_secret: string; verify_token: string;
@@ -27,9 +30,15 @@ const one = <T,>(r: { data: T[] | null }): T | null => (Array.isArray(r.data) ? 
 
 export const cloudAccount = async (ownerId: string) => one(await restAsService<CloudAccount[]>(`wa_cloud_accounts?owner_id=eq.${ownerId}&select=${COLS}`));
 export const cloudAccountByPhoneId = async (id: string) => one(await restAsService<CloudAccount[]>(`wa_cloud_accounts?phone_number_id=eq.${encodeURIComponent(id)}&select=${COLS}`));
+/** Every account on one WhatsApp Business account (two numbers of a shop may sit in two logins). */
+export const cloudAccountsByWaba = async (id: string): Promise<CloudAccount[]> => {
+  if (!/^\d{6,25}$/.test(id)) return [];
+  const r = await restAsService<CloudAccount[]>(`wa_cloud_accounts?waba_id=eq.${id}&select=${COLS}`);
+  return Array.isArray(r.data) ? r.data : [];
+};
 export const cloudAccountByVerify = async (tok: string) => one(await restAsService<CloudAccount[]>(`wa_cloud_accounts?verify_token=eq.${encodeURIComponent(tok)}&select=owner_id,verify_token`));
 /** Strip secrets before sending an account to the client. */
-export const publicAccount = (a: CloudAccount) => ({ ...a, access_token: a.access_token ? `…${a.access_token.slice(-6)}` : "", app_secret: a.app_secret ? "set" : "" });
+export const publicAccount = (a: CloudAccount) => ({ ...a, access_token: a.access_token ? `…${a.access_token.slice(-6)}` : "", app_secret: a.app_secret ? "set" : "", ours: a.app_secret === PLATFORM_SECRET });
 
 /* ---------------- Graph API ---------------- */
 export class GraphError extends Error { code: number; sub: number; constructor(msg: string, code: number, sub: number) { super(msg); this.code = code; this.sub = sub; } }
@@ -45,9 +54,11 @@ export async function graph<T = Record<string, unknown>>(token: string, path: st
   return j;
 }
 
-export type PhoneInfo = { display_phone_number?: string; verified_name?: string; quality_rating?: string; messaging_limit_tier?: string; is_official_business_account?: boolean; name_status?: string; code_verification_status?: string };
-export const phoneInfo = (token: string, phoneNumberId: string) =>
-  graph<PhoneInfo>(token, phoneNumberId, { query: { fields: "display_phone_number,verified_name,quality_rating,messaging_limit_tier,is_official_business_account,name_status,code_verification_status" } });
+/** The number as Meta has it. A field Meta has taken away (code 100) must never stop a connection: then only the basics are read. */
+export const phoneInfo = async (token: string, phoneNumberId: string): Promise<PhoneInfo> => {
+  try { return await graph<PhoneInfo>(token, phoneNumberId, { query: { fields: PHONE_FIELDS } }); }
+  catch (e) { if ((e as GraphError)?.code !== 100) throw e; return graph<PhoneInfo>(token, phoneNumberId, { query: { fields: PHONE_FIELDS_BASIC } }); }
+};
 
 export type SendPayload =
   | { text: string; previewUrl?: boolean }
@@ -56,16 +67,18 @@ export type SendPayload =
   | { documentUrl: string; fileName?: string; caption?: string }
   | { template: string; lang: string; components?: unknown[] }
   /** A menu the customer taps: up to 3 reply buttons (20 letters each), or a list of up to 10 rows (24 letters each). */
-  | { interactive: { body: string; buttons?: string[]; rows?: string[]; button?: string } };
+  | { interactive: { body: string; buttons?: string[]; rows?: string[]; button?: string } }
+  /** Asks a person whose number WhatsApp hides to share it with one tap. */
+  | { askNumber: string };
 
 /** Send one message; returns the WhatsApp message id. Throws GraphError (131047 = outside 24h window → use a template). */
 export async function sendCloud(acc: Pick<CloudAccount, "access_token" | "phone_number_id">, to: string, p: SendPayload): Promise<string> {
-  const digits = to.replace(/[^0-9]/g, "");
-  const body: Record<string, unknown> = { messaging_product: "whatsapp", recipient_type: "individual", to: digits };
+  const body: Record<string, unknown> = { messaging_product: "whatsapp", recipient_type: "individual", ...receiver(to) };
   if ("text" in p) Object.assign(body, { type: "text", text: { body: p.text.slice(0, 4096), preview_url: p.previewUrl ?? /https?:\/\//.test(p.text) } });
   else if ("imageUrl" in p) Object.assign(body, { type: "image", image: { link: p.imageUrl, caption: p.caption?.slice(0, 1024) || undefined } });
   else if ("videoUrl" in p) Object.assign(body, { type: "video", video: { link: p.videoUrl, caption: p.caption?.slice(0, 1024) || undefined } });
   else if ("documentUrl" in p) Object.assign(body, { type: "document", document: { link: p.documentUrl, filename: p.fileName?.slice(0, 80) || "document.pdf", caption: p.caption?.slice(0, 1024) || undefined } });
+  else if ("askNumber" in p) Object.assign(body, { type: "interactive", interactive: { type: "request_contact_info", body: { text: p.askNumber.slice(0, 1024) }, action: { name: "request_contact_info" } } });
   else if ("interactive" in p) {
     const text = p.interactive.body.slice(0, 1024);
     Object.assign(body, { type: "interactive", interactive: p.interactive.buttons?.length
@@ -81,7 +94,15 @@ export const markRead = (acc: Pick<CloudAccount, "access_token" | "phone_number_
 
 export const friendlyGraphError = (e: unknown): string => {
   const g = e as GraphError;
-  if (g?.code === 131047 || g?.code === 131026) return "Outside the 24-hour window — the customer hasn't messaged in the last 24 h. Send an approved template instead.";
+  if (g?.code === 131026) return "WhatsApp could not deliver to this number — it may not be on WhatsApp.";
+  if (g?.code === 131042) return "Meta needs a payment method for this number. Add one in WhatsApp Manager → Payment settings.";
+  if (g?.code === 133010 || g?.code === 131045) return "This number is not switched on for the API yet — press “Switch the number on”.";
+  if (g?.code === 133005) return "This number already has a two-step PIN. Type that 6-digit PIN.";
+  if (g?.code === 133006) return "This number is not verified yet. Verify it with the code in WhatsApp Manager first.";
+  if (g?.code === 133016) return "Too many tries for this number. Meta allows it again after 72 hours.";
+  if (g?.code === 368 || g?.code === 131031) return "Meta has restricted this WhatsApp account. Open WhatsApp Manager and read the reason.";
+  if (g?.code === 131037) return "Meta has not approved this number's display name yet.";
+  if (g?.code === 131047) return "Outside the 24-hour window — the customer hasn't messaged in the last 24 h. Send an approved template instead.";
   if (g?.code === 190) return "Access token expired or invalid — reconnect with a permanent token.";
   if (g?.code === 131030) return "This number is not in the allowed test list (Meta test mode). Add it in Meta → WhatsApp → API setup.";
   if (g?.code === 132000 || g?.code === 132001) return "Template not found or not approved yet.";
@@ -105,7 +126,7 @@ export async function createTemplate(acc: CloudAccount, t: NewTemplate): Promise
   components.push({ type: "BODY", text: t.body, ...(vars ? { example: { body_text: [Array.from({ length: vars }, (_, i) => t.bodyExamples?.[i] || `Example ${i + 1}`)] } } : {}) });
   if (t.footer) components.push({ type: "FOOTER", text: t.footer });
   if (t.buttons?.length) components.push({ type: "BUTTONS", buttons: t.buttons });
-  const j = await graph<{ id: string; status: string }>(acc.access_token, `${acc.waba_id}/message_templates`, { body: { name: t.name, category: t.category, language: t.language, allow_category_change: true, components } });
+  const j = await graph<{ id: string; status: string }>(acc.access_token, `${acc.waba_id}/message_templates`, { body: { name: t.name, category: t.category, language: t.language, components } });
   return { id: j.id, status: j.status };
 }
 export const deleteTemplate = (acc: CloudAccount, name: string) => graph(acc.access_token, `${acc.waba_id}/message_templates`, { method: "DELETE", query: { name } });
@@ -128,7 +149,6 @@ export async function logCloud(o: { ownerId: string; cardId: string | null; phon
   await restAsService(`wa_messages?owner_id=eq.${o.ownerId}&wa_id=eq.${encodeURIComponent(o.waId)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ channel: "cloud", status: o.status ?? (o.direction === "out" ? "sent" : "") }) });
   return r.ok ? r.data : null;
 }
-const e164 = (digits: string) => "+" + digits.replace(/[^0-9]/g, "");
 /** This WhatsApp message id is already in the CRM log: Meta re-delivered it (a retry after a slow answer, or after an
  *  app restart emptied the in-memory list) and it was handled the first time — no second reply, no second lead. */
 export async function alreadyLogged(ownerId: string, waId: string): Promise<boolean> {
@@ -287,8 +307,8 @@ async function deskCloud(c: DeskCtx, text: string, flow: Flow | null): Promise<D
 }
 
 /* ---------------- inbound webhook handling ---------------- */
-type WaMsg = { id: string; from: string; timestamp?: string; type: string; text?: { body: string }; image?: { caption?: string }; video?: { caption?: string }; document?: { caption?: string; filename?: string }; interactive?: { button_reply?: { title: string }; list_reply?: { title: string } }; button?: { text: string }; location?: { name?: string; address?: string }; contacts?: unknown[]; audio?: unknown; sticker?: unknown; reaction?: unknown };
-type WaValue = { metadata?: { phone_number_id?: string }; contacts?: { wa_id: string; profile?: { name?: string } }[]; messages?: WaMsg[]; statuses?: { id: string; status: string; recipient_id?: string; errors?: { code: number; title?: string }[] }[] };
+type WaMsg = { id: string; from?: string; from_user_id?: string; timestamp?: string; type: string; text?: { body: string }; image?: { caption?: string }; video?: { caption?: string }; document?: { caption?: string; filename?: string }; interactive?: { button_reply?: { title: string }; list_reply?: { title: string } }; button?: { text: string }; location?: { name?: string; address?: string }; contacts?: unknown[]; audio?: unknown; sticker?: unknown; reaction?: unknown };
+type WaValue = { metadata?: { phone_number_id?: string }; contacts?: WaContact[]; messages?: WaMsg[]; message_echoes?: (WaMsg & { to?: string; to_user_id?: string })[]; statuses?: { id: string; status: string; recipient_id?: string; errors?: { code: number; title?: string }[] }[] };
 const seen = new Map<string, number>(); // message id → ts (webhook retries)
 
 function textOf(m: WaMsg): { kind: string; text: string } {
@@ -315,6 +335,18 @@ export async function handleCloudValue(acc: CloudAccount, v: WaValue): Promise<v
     if (st === "failed" && s.errors?.[0]) await restAsService(`wa_broadcast_items?owner_id=eq.${acc.owner_id}&wa_msg_id=eq.${encodeURIComponent(s.id)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ error: `${s.errors[0].code} ${s.errors[0].title ?? ""}`.slice(0, 200) }) });
   }
   const msgs = v.messages ?? [];
+  if (!msgs.length && !v.message_echoes?.length) return;
+  // The same number is linked by QR too: that link saves the chat and answers it. Doing it here as well would save and answer twice.
+  if (await qrHasIt(acc.owner_id, acc.display_phone).catch(() => false)) return;
+  // What the owner writes on the phone itself (a number that is on the WhatsApp Business app and the API): into the CRM as the
+  // owner's own message, so the AI stays quiet in that chat for 15 minutes, as with a reply from the app.
+  for (const m of v.message_echoes ?? []) {
+    const { kind, text } = textOf(m), { who } = whoGot(m, v.contacts);
+    if (!m.id || !kind || !who || seen.has(m.id)) continue;
+    seen.set(m.id, Date.now());
+    if ((await alreadyLogged(acc.owner_id, m.id)) || (await isBlocked(acc.owner_id, who).catch(() => false))) continue;
+    await logCloud({ ownerId: acc.owner_id, cardId: null, phone: who, waId: m.id, direction: "out", sender: "owner", kind, text: text || (kind === "text" ? "" : `[${kind}]`), sentAt: m.timestamp ? new Date(Number(m.timestamp) * 1000).toISOString() : undefined });
+  }
   if (!msgs.length) return;
   const card = await cardForOwner(acc.owner_id);
   const site = card ? sellerSiteUrl(card, await getBrandTraining(card.username)) : "";
@@ -323,7 +355,9 @@ export async function handleCloudValue(acc: CloudAccount, v: WaValue): Promise<v
     seen.set(m.id, Date.now()); if (seen.size > 5000) for (const [k, t] of seen) if (Date.now() - t > 3600_000) seen.delete(k);
     const { kind, text } = textOf(m); if (!kind) continue;
     if (await alreadyLogged(acc.owner_id, m.id)) continue;
-    const phone = e164(m.from), name = v.contacts?.find((c) => c.wa_id === m.from)?.profile?.name ?? "";
+    // "+91…", or Meta's id of a person who hides the number behind a username (their messages come without one since 2026).
+    const { who: phone, name } = whoWrote(m, v.contacts);
+    if (!phone) { console.warn("[wa-cloud] a message without a sender", m.id.slice(0, 20)); continue; }
     const sentAt = m.timestamp ? new Date(Number(m.timestamp) * 1000).toISOString() : undefined;
     // A personal number the owner removed from the CRM for good: not saved, never answered (lib/crm-block.ts).
     if (await isBlocked(acc.owner_id, phone).catch(() => false)) continue;
@@ -334,8 +368,11 @@ export async function handleCloudValue(acc: CloudAccount, v: WaValue): Promise<v
     // Auto follow-up (lib/crm-followup-server.ts): STOP ends it, a reply stops it (call-back task), a first message may start it.
     // Loaded lazily: that module imports this one.
     if (leadId) void import("@/lib/crm-followup-server").then((f) => f.onFollowupInbound(acc.owner_id, leadId, text)).catch(() => null);
+    const given = sharedNumber(m);
+    if (given && isBsuid(phone)) await adoptNumber(acc.owner_id, phone, given, leadId);
     if (!acc.enabled) continue;
     markRead(acc, m.id);
+    if (given) { if (acc.ai_enabled) await reply(acc, card, phone, "धन्यवाद 🙏 आपका नंबर मिल गया।"); continue; }
     if (stop) {
       await reply(acc, card, phone, "ठीक है 🙏 अब आपको हमारी तरफ़ से promotional message नहीं आएँगे। कभी भी ज़रूरत हो तो यहीं लिख दें।");
       continue;
@@ -359,7 +396,7 @@ export async function handleCloudValue(acc: CloudAccount, v: WaValue): Promise<v
     const lastIn = recent.filter((r) => r.direction === "in").slice(-5);
     if (botRecent >= 6 && lastIn.length === 5 && lastIn.every((r) => (r.text ?? "").trim().length > 80)) { console.warn("[wa-cloud] loop guard: no reply to", phone.slice(0, 6) + "…"); continue; }
     const firstContact = rows.filter((r) => r.direction === "in").length <= 1;
-    const ctx: DeskCtx = { ownerId: acc.owner_id, card, site, from: m.from, phone, name, leadId };
+    const ctx: DeskCtx = { ownerId: acc.owner_id, card, site, from: phone, phone, name, leadId };
     // The shop's own counter first (a talk in progress, "mera phone ban gaya?", "X hai kya?"), then the menu.
     const desk = text ? await deskCloud(ctx, text, await flowFor(acc.owner_id)).catch((e) => { console.error("[wa-cloud] desk", e); return null; }) : null;
     if (desk) {
@@ -396,6 +433,7 @@ export async function handleCloudValue(acc: CloudAccount, v: WaValue): Promise<v
     const out = ensureDemoLink(out1, ask, card.botFiles, demoShared);
     if (out || order) {
       if (out) await reply(acc, card, phone, out);
+      if (firstContact && isBsuid(phone)) await sendCloud(acc, phone, { askNumber: "ज़रूरत पड़ने पर हम आपको call कर सकें, इसके लिए नीचे के बटन से अपना नंबर भेज दें 🙏" }).catch(() => null);
       if (alert && leadId) await note(acc.owner_id, leadId, `🔔 AI alert: ${alert}`, true);
       // With a sound on the owner's phone (owner, 27 Nov 2026) — a CRM note alone tells nobody (lib/owner-alert.ts).
       // An order or a booking is the owner's to hear; a complaint or "I want a person" is customer care's when the owner turned that on (care-alert.ts).
@@ -415,6 +453,31 @@ export async function handleCloudValue(acc: CloudAccount, v: WaValue): Promise<v
       await reply(acc, card, phone, `नमस्ते 🙏 ${card.name.split(" ")[0]} जी आपको जल्दी ही खुद जवाब देंगे।${site ? `\nतब तक डिटेल्स यहाँ देखें: ${site}` : ""}${wa ? `` : ""}`);
     }
   }
+}
+/** A person who hid the number has shared it: their lead and chat move to the number. When the CRM already has that number, both
+ *  leads stay and a note tells the owner (nothing is deleted or merged by itself). */
+async function adoptNumber(ownerId: string, bsuid: string, phone: string, leadId: string | null): Promise<void> {
+  if (!leadId) return;
+  const other = one(await restAsService<{ id: string }[]>(`leads?owner_id=eq.${ownerId}&phone=eq.${encodeURIComponent(phone)}&select=id&limit=1`));
+  if (other) { await note(ownerId, leadId, `📱 This customer shared the number ${phone} — the CRM already has a lead with it.`, false); return; }
+  const up = (q: string) => restAsService(q, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ phone }) });
+  await up(`leads?id=eq.${leadId}`);
+  await up(`wa_messages?owner_id=eq.${ownerId}&phone=eq.${encodeURIComponent(bsuid)}`);
+  await note(ownerId, leadId, `📱 They shared their number: ${phone}`, false);
+}
+
+/** What Meta tells about a whole WhatsApp account: taken off the API, switched off, back again, a warning. The owner hears of it
+ *  on the phone, and a number that is gone is switched off here so nothing is sent into the void. */
+export async function handleAccountUpdate(accs: CloudAccount[], v: Parameters<typeof accountNews>[0]): Promise<AccountNews["do"]> {
+  const n = accountNews(v);
+  if (n.do === "none") return n.do;
+  for (const a of accs) {
+    const patch = (b: Record<string, unknown>) => restAsService(`wa_cloud_accounts?owner_id=eq.${a.owner_id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ ...b, updated_at: new Date().toISOString() }) });
+    if (n.do === "on") { if (a.last_error.startsWith(OFF_MARK)) await patch({ enabled: true, last_error: "" }); continue; }
+    await patch({ ...(n.do === "off" ? { enabled: false } : {}), last_error: n.text.slice(0, 200) });
+    await notify(a.owner_id, "customer_alert", { title: n.do === "off" ? "WhatsApp API disconnected" : "WhatsApp API: a warning from Meta", body: `${a.display_phone || "Your number"} · ${n.text}`.slice(0, 200), path: "/whatsapp", ref: `wa-api:${n.do}:${new Date().toISOString().slice(0, 13)}`, channels: ["push"] }).catch(() => null);
+  }
+  return n.do;
 }
 /** The menu as things to tap: up to three short options → reply buttons, up to ten → a list. False: it does not fit
  *  (long or repeated labels) or WhatsApp refused it — the caller sends the numbered text menu instead. */

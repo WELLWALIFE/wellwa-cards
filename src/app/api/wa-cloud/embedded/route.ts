@@ -1,69 +1,49 @@
-// WhatsApp Cloud API by Embedded Signup (phase 3, owner's call 8 Oct 2026): the seller presses one button, logs in to
-// Facebook, picks or creates their WhatsApp Business account and number inside Meta's own window, and comes back
-// connected — no tokens to copy, no Baileys, their own number, Meta's official API.
-//   GET  (bearer) → { ready, appId, configId }  — what the button needs (Shubhora's Meta app + its Embedded Signup config)
-//   POST (bearer) { code, phone_number_id, waba_id } → exchanges the code for the business token, subscribes our app to
-//        the account's webhooks, registers the number for Cloud API and saves the account like the manual form does.
+// WhatsApp Cloud API by Embedded Signup (phase 3, owner's call 8 Oct 2026; brought to Meta's version 5 on 26 Dec 2026): the
+// seller presses one button, logs in to Facebook, picks or creates their WhatsApp Business account and number inside Meta's own
+// window, and comes back connected — no tokens to copy, their own number, Meta's official API. A number that is on the WhatsApp
+// Business app stays on the app too.
+//   GET  (bearer) → { ready, appId, configId, version }  — what the button needs (Shubhora's WhatsApp app, src/lib/wa-app.ts)
+//   POST (bearer) { code, phone_number_id?, waba_id? } → the code becomes the business token; ids the window did not hand over are
+//        read from Meta; then the same steps as the hand-filled form (src/lib/wa-connect.ts).
 import { NextResponse } from "next/server";
-import { userFromRequest, restAsService } from "@/lib/poster-server";
-import { META_APP_ID, META_APP_SECRET } from "@/lib/social-server";
-import { GRAPH, cloudAccount, publicAccount, phoneInfo, friendlyGraphError, type CloudAccount } from "@/lib/wa-cloud";
+import { userFromRequest } from "@/lib/poster-server";
+import { cloudAccount, friendlyGraphError, graph, GRAPH, publicAccount } from "@/lib/wa-cloud";
+import { debugToken, waConnectReady } from "@/lib/wa-app";
+import { connectNumber } from "@/lib/wa-connect";
+import { newestPhone, wabaOfToken, WA_GRAPH_VERSION, type PhoneInfo } from "@/lib/wa-api-calc";
 
-const CONFIG_ID = () => process.env.NEXT_PUBLIC_META_WA_CONFIG_ID ?? "";
-const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://shubhora.com";
 const S = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : "");
-const verifyToken = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
-
-async function meta<T = Record<string, unknown>>(path: string, init: { token?: string; method?: string; body?: unknown; query?: Record<string, string> }): Promise<T> {
-  const q = new URLSearchParams(init.query ?? {}).toString();
-  const r = await fetch(`${GRAPH}/${path}${q ? `?${q}` : ""}`, {
-    method: init.method ?? (init.body ? "POST" : "GET"), cache: "no-store", signal: AbortSignal.timeout(20_000),
-    headers: { "Content-Type": "application/json", ...(init.token ? { Authorization: `Bearer ${init.token}` } : {}) }, body: init.body ? JSON.stringify(init.body) : undefined,
-  });
-  const j = (await r.json().catch(() => ({}))) as { error?: { message?: string; code?: number; error_subcode?: number; error_data?: { details?: string } } } & T;
-  if (!r.ok || j.error) { const e = new Error(j.error?.error_data?.details || j.error?.message || `Graph ${r.status}`) as Error & { code?: number }; e.code = j.error?.code ?? r.status; throw e; }
-  return j;
-}
+const ID = /^\d{6,25}$/;
 
 export async function GET(request: Request) {
   const me = await userFromRequest(request);
   if (!me) return NextResponse.json({ error: "Please log in." }, { status: 401 });
-  const ready = !!(META_APP_ID && META_APP_SECRET && CONFIG_ID());
-  return NextResponse.json({ ready, appId: ready ? META_APP_ID : "", configId: ready ? CONFIG_ID() : "" });
+  const a = await waConnectReady(me);
+  return NextResponse.json({ ready: !!a, appId: a?.appId ?? "", configId: a?.configId ?? "", version: WA_GRAPH_VERSION });
 }
 
 export async function POST(request: Request) {
   const me = await userFromRequest(request);
   if (!me) return NextResponse.json({ error: "Please log in." }, { status: 401 });
-  if (!(META_APP_ID && META_APP_SECRET && CONFIG_ID())) return NextResponse.json({ error: "Embedded signup is not set up on this server yet." }, { status: 503 });
+  const app = await waConnectReady(me);
+  if (!app) return NextResponse.json({ error: "Connecting with Facebook is not open yet." }, { status: 503 });
   const b = (await request.json().catch(() => ({}))) as Record<string, unknown>;
-  const code = S(b.code, 600), phone_number_id = S(b.phone_number_id, 40), waba_id = S(b.waba_id, 40);
-  if (!code || !/^\d{6,25}$/.test(phone_number_id) || !/^\d{6,25}$/.test(waba_id)) return NextResponse.json({ error: "Meta did not hand back the number — please try the connect button again." }, { status: 400 });
-  const clash = (await restAsService<{ owner_id: string }[]>(`wa_cloud_accounts?phone_number_id=eq.${phone_number_id}&select=owner_id`)).data?.[0];
-  if (clash && clash.owner_id !== me.id) return NextResponse.json({ error: "This phone number is already connected to another account." }, { status: 409 });
+  const code = S(b.code, 2000);
+  let phoneId = ID.test(S(b.phone_number_id, 40)) ? S(b.phone_number_id, 40) : "", wabaId = ID.test(S(b.waba_id, 40)) ? S(b.waba_id, 40) : "";
+  if (!code) return NextResponse.json({ error: "Meta did not hand back the connection — please press the button again." }, { status: 400 });
   try {
-    // 1. The code from Meta's window → a business integration token (long-lived, scoped to this WABA).
-    const tok = await meta<{ access_token: string }>("oauth/access_token", { query: { client_id: META_APP_ID, client_secret: META_APP_SECRET, code } });
-    const access_token = tok.access_token;
-    // 2. Our app receives this account's messages (the webhook is set once on the app; this points the account at it).
-    await meta(`${waba_id}/subscribed_apps`, { token: access_token, body: {} });
-    // 3. The number is registered for Cloud API (a two-step PIN of our own; fine to repeat — "already registered" is not an error).
-    const pin = String(parseInt(me.id.replace(/-/g, "").slice(0, 8), 16) % 1_000_000).padStart(6, "0");
-    await meta(`${phone_number_id}/register`, { token: access_token, body: { messaging_product: "whatsapp", pin } }).catch((e: Error & { code?: number }) => { if (e.code !== 131_000 && !/already/i.test(e.message)) throw e; });
-    const info = await phoneInfo(access_token, phone_number_id);
-    const cur = await cloudAccount(me.id);
-    const row: Partial<CloudAccount> & { owner_id: string; updated_at: string } = {
-      owner_id: me.id, phone_number_id, waba_id, access_token,
-      // Signature checks use Shubhora's own app secret — the account came through our app.
-      app_secret: META_APP_SECRET, verify_token: cur?.verify_token || verifyToken(),
-      display_phone: info.display_phone_number ?? "", verified_name: info.verified_name ?? "", quality_rating: info.quality_rating ?? "",
-      messaging_limit: info.messaging_limit_tier ?? "", official: !!info.is_official_business_account,
-      enabled: true, ai_enabled: cur?.ai_enabled ?? true, last_error: "", updated_at: new Date().toISOString(),
-    };
-    const r = await restAsService("wa_cloud_accounts?on_conflict=owner_id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(row) });
-    if (!r.ok) return NextResponse.json({ error: r.text.slice(0, 200) || "Could not save (run migration 0039?)." }, { status: 502 });
+    // The code lives five minutes and works once.
+    const q = new URLSearchParams({ client_id: app.appId, client_secret: app.secret, code });
+    const r = await fetch(`${GRAPH}/oauth/access_token?${q}`, { cache: "no-store", signal: AbortSignal.timeout(20_000) });
+    const tok = (await r.json().catch(() => ({}))) as { access_token?: string; error?: { message?: string } };
+    if (!tok.access_token) { console.error("[wa-embedded] code", tok.error?.message ?? r.status); return NextResponse.json({ error: "Meta's five minutes for this step passed. Please press the button again." }, { status: 502 }); }
+    if (!wabaId) wabaId = wabaOfToken(await debugToken(app, tok.access_token));
+    if (!phoneId && wabaId) phoneId = newestPhone((await graph<{ data?: PhoneInfo[] }>(tok.access_token, `${wabaId}/phone_numbers`, { query: { fields: "id,display_phone_number,last_onboarded_time" } })).data ?? [])?.id ?? "";
+    if (!phoneId || !wabaId) return NextResponse.json({ error: "Meta did not say which number was chosen — please press the button again and go to the last screen." }, { status: 400 });
+    const c = await connectNumber({ ownerId: me.id, phoneId, wabaId, accessToken: tok.access_token, platform: true, appSecret: "", enabled: true });
+    if (!c.ok) return NextResponse.json({ error: c.error }, { status: c.status });
     const a = await cloudAccount(me.id);
-    return NextResponse.json({ ok: true, account: a ? publicAccount(a) : null, webhook_url: `${SITE}/api/whatsapp/webhook` });
+    return NextResponse.json({ ok: true, account: a ? publicAccount(a) : null, onPhone: c.onPhone, warn: c.warn ?? "", needPin: !!c.needPin });
   } catch (e) {
     console.error("[wa-embedded]", e instanceof Error ? e.message : e);
     return NextResponse.json({ error: `Meta did not complete the connection: ${friendlyGraphError(e)}` }, { status: 502 });

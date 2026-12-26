@@ -452,7 +452,7 @@ function ApiMode() {
   return (
     <div className="space-y-4">
       <div className="rounded-xl border border-border bg-surface2/50 px-3 py-2 text-xs text-muted">
-        Official Meta Cloud API with <b>your own</b> credentials: no ban risk, broadcasts, templates and the green tick. Meta bills per conversation (service replies within 24 h are free; marketing templates ≈ ₹0.8 each). The AI assistant, Menu bot and CRM work exactly like the QR mode.
+        Meta&apos;s own WhatsApp API: allowed by WhatsApp itself, offers to many customers, templates and the green tick. Meta bills you directly for each delivered message: the first 1,000 replies a month are free, then about ₹0.12 each; an offer is about ₹0.86 (+ GST, <a className="underline" href="https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing" target="_blank" rel="noreferrer">Meta&apos;s prices</a>). The AI assistant, Menu bot and CRM work exactly like the QR mode.
       </div>
       <WaCloudPanel />
     </div>

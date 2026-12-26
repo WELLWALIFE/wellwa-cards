@@ -1,12 +1,16 @@
 // WhatsApp Cloud API account (bearer, owner only).
-// GET → account (secrets masked) + webhook URL. PUT { phone_number_id, waba_id, access_token?, app_secret?, enabled?, ai_enabled? } → validate with Meta and save.
+// GET → account (secrets masked) + webhook URL. PUT { phone_number_id, waba_id, access_token?, app_secret?, pin?, enabled?, ai_enabled? } →
+// checked with Meta, saved, our webhook set, the number switched on (src/lib/wa-connect.ts). PATCH { enabled?, ai_enabled?, refresh?, register?, pin? }.
 // POST { to, text } → test send. DELETE → disconnect.
 import { NextResponse } from "next/server";
 import { userFromRequest, restAsService } from "@/lib/poster-server";
-import { cloudAccount, publicAccount, phoneInfo, sendCloud, friendlyGraphError, logCloud, cardForOwner, type CloudAccount } from "@/lib/wa-cloud";
+import { cloudAccount, cloudAccountsByWaba, publicAccount, phoneInfo, sendCloud, friendlyGraphError, graph, logCloud, cardForOwner } from "@/lib/wa-cloud";
+import { isOurToken } from "@/lib/wa-app";
+import { connectNumber, phoneColumns, switchOn } from "@/lib/wa-connect";
+import { PLATFORM_SECRET } from "@/lib/wa-api-calc";
+import { qrHasIt } from "@/lib/wa-way";
 
 const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://shubhora.com";
-const token = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
 const S = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : "");
 
 export async function GET(request: Request) {
@@ -27,22 +31,16 @@ export async function PUT(request: Request) {
   const app_secret = "app_secret" in b ? S(b.app_secret, 120) : (cur?.app_secret ?? "");
   if (!/^\d{6,25}$/.test(phone_number_id)) return NextResponse.json({ error: "Phone number ID looks wrong (digits only, from Meta → WhatsApp → API setup)." }, { status: 400 });
   if (!access_token) return NextResponse.json({ error: "Access token is required." }, { status: 400 });
-  let info;
-  try { info = await phoneInfo(access_token, phone_number_id); }
-  catch (e) { return NextResponse.json({ error: `Meta rejected these details: ${friendlyGraphError(e)}` }, { status: 400 }); }
-  const row: Partial<CloudAccount> & { owner_id: string; updated_at: string } = {
-    owner_id: me.id, phone_number_id, waba_id, access_token, app_secret, verify_token: cur?.verify_token || token(),
-    display_phone: info.display_phone_number ?? "", verified_name: info.verified_name ?? "", quality_rating: info.quality_rating ?? "",
-    messaging_limit: info.messaging_limit_tier ?? "", official: !!info.is_official_business_account,
-    enabled: typeof b.enabled === "boolean" ? b.enabled : (cur?.enabled ?? true), ai_enabled: typeof b.ai_enabled === "boolean" ? b.ai_enabled : (cur?.ai_enabled ?? true),
-    last_error: "", updated_at: new Date().toISOString(),
-  };
-  const clash = (await restAsService<{ owner_id: string }[]>(`wa_cloud_accounts?phone_number_id=eq.${phone_number_id}&select=owner_id`)).data?.[0];
-  if (clash && clash.owner_id !== me.id) return NextResponse.json({ error: "This phone number is already connected to another account." }, { status: 409 });
-  const r = await restAsService("wa_cloud_accounts?on_conflict=owner_id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(row) });
-  if (!r.ok) return NextResponse.json({ error: r.text.slice(0, 200) || "Could not save (run migration 0039?)." }, { status: 502 });
+  if (waba_id && !/^\d{6,25}$/.test(waba_id)) return NextResponse.json({ error: "WhatsApp Business Account ID looks wrong (digits only, from Meta → WhatsApp → API setup)." }, { status: 400 });
+  const pin = S(b.pin, 6);
+  if (pin && !/^\d{6}$/.test(pin)) return NextResponse.json({ error: "The two-step PIN has 6 digits." }, { status: 400 });
+  // A token of Shubhora's own app (the owner's number, before the one button is open): our webhook and our secret are used.
+  const platform = await isOurToken(access_token);
+  const c = await connectNumber({ ownerId: me.id, phoneId: phone_number_id, wabaId: waba_id, accessToken: access_token, platform, appSecret: app_secret, pin: pin || undefined,
+    enabled: typeof b.enabled === "boolean" ? b.enabled : undefined, ai: typeof b.ai_enabled === "boolean" ? b.ai_enabled : undefined });
+  if (!c.ok) return NextResponse.json({ error: c.error }, { status: c.status });
   const a = await cloudAccount(me.id);
-  return NextResponse.json({ ok: true, account: a ? publicAccount(a) : null, webhook_url: `${SITE}/api/whatsapp/webhook`, verify_token: a?.verify_token ?? "" });
+  return NextResponse.json({ ok: true, account: a ? publicAccount(a) : null, webhook_url: `${SITE}/api/whatsapp/webhook`, verify_token: a?.verify_token ?? "", onPhone: c.onPhone, hooked: c.hooked, warn: c.warn ?? "", needPin: !!c.needPin });
 }
 
 export async function PATCH(request: Request) {
@@ -52,9 +50,22 @@ export async function PATCH(request: Request) {
   const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
   if (typeof b.enabled === "boolean") patch.enabled = b.enabled;
   if (typeof b.ai_enabled === "boolean") patch.ai_enabled = b.ai_enabled;
+  if (b.ai_enabled === true) {
+    const a = await cloudAccount(me.id);
+    if (a && (await qrHasIt(me.id, a.display_phone, true).catch(() => false))) return NextResponse.json({ error: "This number is linked by QR too, and that link answers it. Unlink the QR first (WhatsApp → Linked device), then turn this on." }, { status: 409 });
+  }
+  if (b.register === true) {
+    const a = await cloudAccount(me.id), pin = S(b.pin, 6);
+    if (!a) return NextResponse.json({ error: "Connect your number first." }, { status: 400 });
+    if (pin && !/^\d{6}$/.test(pin)) return NextResponse.json({ error: "The two-step PIN has 6 digits.", needPin: true }, { status: 400 });
+    let r: Awaited<ReturnType<typeof switchOn>>;
+    try { r = await switchOn(a, await phoneInfo(a.access_token, a.phone_number_id), pin || undefined); } catch (e) { r = { ok: false, error: friendlyGraphError(e) }; }
+    if (!r.ok) return NextResponse.json({ error: r.error, needPin: !!r.needPin }, { status: 502 });
+    b.refresh = true;
+  }
   if (b.refresh === true) {
     const a = await cloudAccount(me.id);
-    if (a) { try { const i = await phoneInfo(a.access_token, a.phone_number_id); Object.assign(patch, { display_phone: i.display_phone_number ?? "", verified_name: i.verified_name ?? "", quality_rating: i.quality_rating ?? "", messaging_limit: i.messaging_limit_tier ?? "", official: !!i.is_official_business_account, last_error: "" }); } catch (e) { patch.last_error = friendlyGraphError(e); } }
+    if (a) { try { const i = await phoneInfo(a.access_token, a.phone_number_id); Object.assign(patch, { ...phoneColumns(i), last_error: "" }); } catch (e) { patch.last_error = friendlyGraphError(e); } }
   }
   await restAsService(`wa_cloud_accounts?owner_id=eq.${me.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify(patch) });
   const a = await cloudAccount(me.id);
@@ -80,6 +91,9 @@ export async function POST(request: Request) {
 export async function DELETE(request: Request) {
   const me = await userFromRequest(request);
   if (!me) return NextResponse.json({ error: "Please log in." }, { status: 401 });
+  const a = await cloudAccount(me.id);
   await restAsService(`wa_cloud_accounts?owner_id=eq.${me.id}`, { method: "DELETE", headers: { Prefer: "return=minimal" } });
+  // Our app stops hearing this account at Meta too — unless another login here still has a number of the same account.
+  if (a?.waba_id && a.app_secret === PLATFORM_SECRET && !(await cloudAccountsByWaba(a.waba_id)).length) await graph(a.access_token, `${a.waba_id}/subscribed_apps`, { method: "DELETE" }).catch(() => null);
   return NextResponse.json({ ok: true });
 }
