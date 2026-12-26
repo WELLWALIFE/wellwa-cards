@@ -190,9 +190,19 @@ test("what the owner types for a goal and for the limits is made safe", () => {
   assert.deepEqual(G.cleanGoal({ kind: "other", title: " Two more delivery boys ", target: 9, from_day: "2026-12-01", to_day: "2027-01-31" }, DAY).goal, { kind: "other", title: "Two more delivery boys", target: 0, from_day: "2026-12-01", to_day: "2027-01-31" });
   assert.equal(G.cleanGoal({ kind: "nonsense", target: 5, from_day: "2026-12-01", to_day: "2026-12-31" }, DAY).goal.kind, "sale");
   // Anything that sends starts off: only a plain true turns it on.
-  assert.deepEqual(G.cleanLimits(null), { quiet_from: 21, quiet_to: 8, brief: false, auto_team: false, care: false });
-  assert.deepEqual(G.cleanLimits({ quiet_from: 0, quiet_to: "6", brief: true, auto_team: true, x: 1 }), { quiet_from: 0, quiet_to: 6, brief: true, auto_team: true, care: false });
-  assert.deepEqual(G.cleanLimits({ quiet_from: 99, quiet_to: "", brief: "yes", auto_team: 1 }), { quiet_from: 21, quiet_to: 8, brief: false, auto_team: false, care: false });
+  assert.deepEqual(G.cleanLimits(null), { quiet_from: 21, quiet_to: 8, brief: false, auto_team: false, care: false, mgr_name: "", speak: "less" });
+  assert.deepEqual(G.cleanLimits({ quiet_from: 0, quiet_to: "6", brief: true, auto_team: true, x: 1 }), { quiet_from: 0, quiet_to: 6, brief: true, auto_team: true, care: false, mgr_name: "", speak: "less" });
+  assert.deepEqual(G.cleanLimits({ quiet_from: 99, quiet_to: "", brief: "yes", auto_team: 1 }), { quiet_from: 21, quiet_to: 8, brief: false, auto_team: false, care: false, mgr_name: "", speak: "less" });
+  // its name and how much it speaks (26 Dec 2026)
+  assert.equal(G.cleanLimits({ mgr_name: "  मीरा  " }).mgr_name, "मीरा");
+  assert.equal(G.cleanLimits({ mgr_name: "*Riya*<b>" }).mgr_name, "Riya b");
+  assert.equal(G.cleanLimits({ mgr_name: "x".repeat(60) }).mgr_name.length, 24);
+  assert.equal(G.cleanLimits({ mgr_name: 7 }).mgr_name, "");
+  assert.equal(G.managerName(G.cleanLimits({})), "AI Manager");
+  assert.equal(G.managerName(G.cleanLimits({ mgr_name: "Meera" })), "Meera");
+  assert.equal(G.managerName(null), "AI Manager");
+  for (const s of ["off", "less", "normal", "more"]) assert.equal(G.cleanLimits({ speak: s }).speak, s);
+  assert.equal(G.cleanLimits({ speak: "loud" }).speak, "less");
   const l = G.cleanLimits({});
   assert.deepEqual([20, 21, 23, 0, 7, 8, 12].map((h) => G.isQuiet(l, h)), [false, true, true, true, true, false, false]);
   assert.equal(G.isQuiet({ ...l, quiet_from: 13, quiet_to: 15 }, 14), true);
@@ -301,4 +311,93 @@ test("what a step changed is measured only when enough days have passed", () => 
   assert.equal(G.measure({ metric: "leads_week", value: 9, day: back(6) }, x), null);
   assert.equal(G.measure({}, x), null);
   assert.equal(G.measure(null, x), null);
+});
+
+/* ---------------- the whole sale, week against week (launch list B7) ---------------- */
+const Y = back(1);                                        // the last full day
+const weekOf = (r) => G.weekCheck(r, G.booksByDay(r, back(60), DAY), Y);
+const NO_L = { a: 0, b: 0, untouched: 0 }, NO_M = { oldOwed: 0, oldBills: 0 };
+
+test("the week's sale against the week before: full days only, returns taken off, the one item that carries the fall", () => {
+  const r = raw({ bills: [
+    bill(0, [["a", "Filter", 50, 500]]),                                                        // today: not counted, the day has only begun
+    bill(1, [["a", "Filter", 2, 500]]), bill(3, [["b", "Pump", 1, 2000]]), bill(7, [["a", "Filter", 1, 500]]),          // the last 7 full days: 3,500 on 3 bills
+    bill(8, [["b", "Pump", 3, 2000]]), bill(10, [["a", "Filter", 4, 500]]), bill(12, [["b", "Pump", 1, 2000]]), bill(14, [["a", "Filter", 2, 500]]),      // the 7 before: 11,000 on 4 bills
+    bill(14, [["a", "Filter", 1, 500]], "", "", "return"),                                      // less one returned: 10,500
+    bill(15, [["b", "Pump", 9, 2000]]),                                                         // older: not counted
+  ] });
+  const w = weekOf(r);
+  assert.deepEqual(w, { a: 3500, b: 10500, pct: -67, ordersA: 3, ordersB: 4, item: { name: "Pump", from: 8000, to: 2000 } });
+  assert.equal(G.saleFell(w), true);
+  assert.equal(weekOf(raw({})).pct, null);
+  assert.equal(G.saleFell(weekOf(raw({}))), false);
+  assert.equal(G.saleFell(undefined), false);
+});
+
+test("a fall is never said on tiny numbers, nor under a quarter", () => {
+  const few = weekOf(raw({ bills: [bill(9, [["a", "Filter", 1, 900]]), bill(10, [["a", "Filter", 1, 900]])] }));      // ₹1,800 on 2 bills, then nothing
+  assert.equal(few.pct, -100); assert.equal(G.saleFell(few), false);
+  const twoBig = weekOf(raw({ bills: [bill(9, [["a", "Machine", 1, 50000]]), bill(10, [["a", "Machine", 1, 50000]]), bill(2, [["a", "Machine", 1, 50000]])] }));
+  assert.equal(G.saleFell(twoBig), false);                                                      // two bills a week is not a pattern
+  const small = weekOf(raw({ bills: [bill(8, [["a", "Tea", 1, 300]]), bill(9, [["a", "Tea", 1, 300]]), bill(10, [["a", "Tea", 1, 300]]), bill(2, [["a", "Tea", 1, 300]])] }));
+  assert.equal(small.b, 900); assert.equal(G.saleFell(small), false);                           // under ₹2,000 in the earlier week
+  const mild = weekOf(raw({ bills: [bill(8, [["a", "Filter", 4, 500]]), bill(9, [["a", "Filter", 4, 500]]), bill(10, [["a", "Filter", 2, 500]]), bill(2, [["a", "Filter", 4, 500]]), bill(3, [["a", "Filter", 4, 500]])] }));
+  assert.equal(mild.pct, -20); assert.equal(G.saleFell(mild), false);
+  const quarter = { a: 7500, b: 10000, pct: -25, ordersA: 6, ordersB: 8, item: null };
+  assert.equal(G.saleFell(quarter), true);
+  assert.equal(G.saleFell({ ...quarter, a: 7600, pct: -24 }), false);
+});
+
+test("why the sale fell: only what the records hold; always three small steps", () => {
+  // fewer bills, fewer enquiries, one item, enquiries waiting, old money waiting
+  const w = { a: 3500, b: 10500, pct: -67, ordersA: 3, ordersB: 6, item: { name: "Pump", from: 8000, to: 2000 } };
+  const f = G.saleFall(w, { a: 2, b: 8, untouched: 4 }, { oldOwed: 12000, oldBills: 3 });
+  assert.deepEqual(f.why, [{ k: "bills_fewer", from: 6, to: 3 }, { k: "leads_fewer", from: 8, to: 2 }, { k: "item_down", name: "Pump", from: 8000, to: 2000 }]);
+  assert.deepEqual(f.todo, [{ k: "answer_leads", n: 4 }, { k: "push_item", name: "Pump" }, { k: "call_old" }]);
+  // as many bills, each one smaller; nothing else in the records
+  const g = G.saleFall({ a: 6000, b: 10000, pct: -40, ordersA: 5, ordersB: 5, item: null }, NO_L, NO_M);
+  assert.deepEqual(g.why, [{ k: "bill_smaller", from: 2000, to: 1200 }]);
+  assert.deepEqual(g.todo, [{ k: "call_old" }, { k: "post_offer" }, { k: "see_sells" }]);
+  // no bill at all this week: no "smaller bill" is made up; a few enquiries fewer is not called a reason
+  const h = G.saleFall({ a: 0, b: 9000, pct: -100, ordersA: 0, ordersB: 4, item: null }, { a: 2, b: 3, untouched: 0 }, { oldOwed: 5000, oldBills: 2 });
+  assert.deepEqual(h.why, [{ k: "bills_fewer", from: 4, to: 0 }]);
+  assert.deepEqual(h.todo, [{ k: "call_old" }, { k: "post_offer" }, { k: "collect", n: 2, to: 5000 }]);
+  for (const x of [f, g, h]) { assert.equal(x.todo.length, 3); for (const t of x.todo) assert.ok(G.STEP_LINK[t.k]?.href.startsWith("/poster"), t.k); }
+});
+
+test("the sale fell: one proposal a week, for the owner, in exact and caring words, measured again after a week", () => {
+  const week = { a: 3500, b: 10500, pct: -67, ordersA: 3, ordersB: 6, item: { name: "Pump", from: 8000, to: 2000 } };
+  const base = { day: DAY, products: G.productCheck(raw({}), DAY), leads: { ...G.leadCheck(raw({}), Y, NOW), a: 2, b: 8, untouched: 4 }, money: G.moneyCheck(raw({}), {}, DAY) };
+  assert.equal(G.propose(base, {}).some((p) => p.kind === "sale_down"), false);                 // a check kept before this was built: no week, no proposal
+  assert.equal(G.propose({ ...base, week: { ...week, a: 9000, pct: -14 } }, {}).some((p) => p.kind === "sale_down"), false);
+  const ps = G.propose({ ...base, week }, {}), p = ps.find((x) => x.kind === "sale_down");
+  assert.ok(p);
+  assert.match(p.ref, /^sale-down:\d{4}-\d{2}-\d{2}$/);
+  assert.equal(p.area, "money"); assert.equal(p.lane, "owner"); assert.deepEqual(p.action, { type: "self" });
+  assert.deepEqual(p.base, { metric: "sale_week", value: 3500, day: DAY });
+  assert.equal(p.weight, 7000);
+  assert.equal(G.propose({ ...base, week }, {}).find((x) => x.kind === "sale_down").ref, p.ref);                      // the same week: the same ref, so it is not brought twice
+
+  const en = G.sayProposal(p, false), hi = G.sayProposal(p, true);
+  assert.equal(en.title, "Sales are down 67% this week");
+  assert.equal(en.why, "₹3,500 in the last 7 days (3 bills), ₹10,500 in the 7 days before (6). What the records show: fewer bills were made: 3 instead of 6; fewer new enquiries came too: 2 instead of 8; most of the fall is Pump: ₹8,000 before, ₹2,000 now.");
+  assert.match(en.plan, /Three small steps:\n1\. speak today to the 4 new enquiries nobody has answered yet\n2\. put out one poster for Pump and send it to your customers\n3\. call or WhatsApp 5 customers/);
+  assert.match(en.plan, /I will look again in a week/);
+  assert.deepEqual(en.links, [{ href: "/poster/crm", label: "Open enquiries" }, { href: "/poster/create", label: "Make a poster" }]);
+  assert.equal(hi.title, "इस हफ़्ते बिक्री 67% कम रही");
+  assert.match(hi.why, /पिछले 7 दिन में ₹3,500 \(3 bill\), उससे पहले के 7 दिन में ₹10,500 \(6 bill\)। हिसाब में ये दिखा: bill कम बने: 6 की जगह 3/);
+  assert.match(hi.plan, /एक हफ़्ते बाद मैं फिर देखकर बताऊँगा/);
+  // every figure in the words stands in the records' own numbers
+  for (const n of (en.title + en.why + en.plan).replace(/,/g, "").match(/\d+/g)) assert.ok(["67", "3500", "3", "10500", "6", "2", "8", "8000", "2000", "4", "5", "7", "1"].includes(n), n);
+  // no reason in the records: it says so, and names none
+  const bare = G.sayProposal({ kind: "sale_down", data: { a: 0, b: 9000, pct: -100, ordersA: 0, ordersB: 4, why: [], todo: [{ k: "call_old" }, { k: "post_offer" }, { k: "see_sells" }] } }, false);
+  assert.match(bare.why, /Why: the records show no clear reason\.$/);
+  const t = G.taskOf(p);
+  assert.match(t.title, /^बिक्री सँभालें \(हफ़्ते में ₹10,500 से ₹3,500\)/); assert.match(t.details, /1\. .*\n2\. .*\n3\. /);
+
+  const later = { ...base, day: DAY, week: { ...week, a: 8200 } };
+  assert.deepEqual(G.measure({ metric: "sale_week", value: 3500, day: back(7) }, later), { value: 8200, day: DAY });
+  assert.equal(G.measure({ metric: "sale_week", value: 3500, day: back(6) }, later), null);
+  assert.equal(G.measure({ metric: "sale_week", value: 3500, day: back(9) }, base), null);      // no week in the check: not measured
+  assert.ok(G.byUrgency({ kind: "sale_down" }, { kind: "leads_down" }) < 0);
 });

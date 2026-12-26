@@ -92,8 +92,35 @@ On top "ready for customers: 7 of 10" and the next step only.
 8. LATER (big, each its own piece of work): one product list for website and bills; one search over everything; a bell with past
    alerts; a 30-day bin for deleted things; short videos.
 
-## G. Money and H. Data safety
-From the two audits of 26 Dec (evening): written below when they end, the harmful ones repaired first.
+## G. Money (audit of 26 Dec, nothing was tested live)
+1. Two old cheap plans (₹1,199 / ₹1,180 a month, and the ₹199 / ₹499 poster plans) could still be bought by calling the server
+   directly, though no screen sells them: such a payment opened everything a full plan opens. → refused.
+2. Paid but not given: a payment marked "paid" before the plan or credits were given was never given if that step failed, and the
+   customer was still told "Payment received". Renewals, credit packs and the Premium upgrade depended on the phone staying open
+   after paying. → giving is retried, the payment company's own message finishes every kind of order, and a failure after money
+   was taken alerts the admin.
+3. Refunds and disputes changed nothing in the app and nobody was told. → recorded, admin alerted; a person decides.
+4. Posting to Facebook / Instagram / Google, AI review replies and Boost had no plan check on the server. → the screens' own rule.
+5. Small: a paused video deleted could refund twice; a franchise credit gift was given before it was taken from the giver.
+6. DECIDED by the owner on 26 Dec 2026 and built: a franchise login can no longer make a plan or service link below the list price; a referral gives no free days (only who invited whom is noted); an account without a plan may post by hand to Facebook, Instagram and Google (only the automatic daily post is paid).
+   with no payment (can be farmed); no GST invoice is made by the app; refunds are by hand.
+7. OWNER'S HANDS: in the Razorpay dashboard tick the events listed in scripts/set-razorpay-webhook.sh.
+
+## H. Data safety (audit of 26 Dec, nothing was tested live)
+1. Any signed-in account could make its WhatsApp worker open an inner address or a file on the server and receive it as a
+   document. → every picture, video and file address is now downloaded under a guard (public hosts only) and sent as bytes.
+2. The call-recording copier could send the platform's phone-company login to any address. → that login goes to that company only.
+3. A customer's own "webhook" address was called without a check, so it could reach inner ports (log another business's WhatsApp
+   out). → checked at send time.
+4. The phone AI line accepted anybody. → a signed token (or a switch, if the address is typed by hand in the dashboard).
+5. The cron key travelled inside an address given to the phone company. → a derived key for those callbacks only.
+6. Database rules: plan rates writable by any login; a user could move their own account under any franchise or brand; the
+   6-letter team join code could be guessed; staff rules wider than the ticks. → migration 0134 (staff rules as a second file,
+   run only after a test).
+7. Private files (recordings, quotations, CRM attachments) sit in the public store with guessable names. → long random names now;
+   a private store with short-lived links LATER.
+8. A card's whole data, with the AI's training notes, can be read with the public key. → design first; built only if provably safe.
+9. Looked solid: cron routes, admin rights, payment signatures, public bill / pay / preview links, uploads, owner filters.
 
 ## Order of work
 1. A, G, H and E1–E5 (what can hurt a user or us).   2. C and D.   3. B.   4. F.

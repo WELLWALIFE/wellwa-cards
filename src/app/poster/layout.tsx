@@ -6,6 +6,7 @@ import { BackBar } from "@/components/poster/back-bar";
 import { PlanStrip } from "@/components/poster/plan-strip";
 import { NavTracker } from "@/components/poster/nav-tracker";
 import { UpdateWatcher } from "@/components/update-watcher";
+import { OfflineNotice } from "@/components/poster/offline-bar";
 import { SetupResume } from "@/components/setup-resume";
 import { HelpDock } from "@/components/poster/help-dock";
 import { ManagerDock } from "@/components/poster/manager-dock";
@@ -58,7 +59,7 @@ export default function PosterLayout({ children }: { children: React.ReactNode }
           <div data-chrome className="contents"><DemoReset /></div>
           <NativeBridge />
           <NavTracker />
-          <UpdateWatcher />
+          <UpdateWatcher /><OfflineNotice />
         </div>
       </UiLangProvider>
       </PlanProvider>

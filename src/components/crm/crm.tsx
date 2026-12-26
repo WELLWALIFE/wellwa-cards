@@ -13,6 +13,8 @@ import {
   Paperclip, Link2, BarChart3, Users, MoreVertical, Download, Upload, Copy, UserCheck, GitBranch, Plug, ArrowRight,
 } from "lucide-react";
 import { api, authHeaders } from "@/lib/poster-client";
+import { useT } from "@/lib/poster-i18n";
+import { AI_OFF_TAG } from "@/lib/crm-pro";
 import { waNum, waClick, openWhatsAppChat } from "@/lib/wa-open";
 import { LeadSourcesSheet } from "@/components/crm/lead-sources";
 import { AppHelp } from "@/components/poster/field-help";
@@ -319,6 +321,9 @@ export function Thread({ id, seed, wa, ctx, onBack, onLead, onTemplates, tplOpen
   const [profErr, setProfErr] = useState(""); // Lead details Save — shown above its button
   const [sheet, setSheet] = useState<"" | "profile">("");
   const [aiOpen, setAiOpen] = useState(true);
+  // "AI off here / give it back to the AI" for this one chat (launch list C2): a tag on the lead that both WhatsApp paths obey.
+  const { lang: uiLang } = useT(); const hiUi = uiLang !== "en";
+  const [aiSwitching, setAiSwitching] = useState(false);
   // Several photos / videos / PDFs at once, like WhatsApp (owner, 23 Oct 2026): each one is uploaded as soon as it is picked
   // and sent as its own message; the typed text goes as the caption of the first.
   type Att = { key: string; url: string; kind: "image" | "pdf" | "video"; name: string; preview?: string };
@@ -352,6 +357,17 @@ export function Thread({ id, seed, wa, ctx, onBack, onLead, onTemplates, tplOpen
     if (!r.ok) { setE(r.data.error || "Could not save. Please try again."); return null; }
     setLead(r.data.lead); onLeadRef.current(r.data.lead); load(true); return r.data.lead;
   }, [id, load, ctx.as]);
+
+  const aiOffHere = (lead?.tags ?? []).includes(AI_OFF_TAG);
+  async function flipAi() {
+    if (!lead || aiSwitching) return;
+    setAiSwitching(true); setErr("");
+    const rest = (lead.tags ?? []).filter((t) => t !== AI_OFF_TAG);
+    // first in the list: the server keeps the first 12 tags, and this one must never be the one that falls off
+    const saved = await update({ tags: aiOffHere ? rest : [AI_OFF_TAG, ...rest] });
+    if (!saved) setErr(hiUi ? "बदल नहीं पाया। दोबारा कोशिश करें।" : "Could not change it. Please try again.");
+    setAiSwitching(false);
+  }
 
   async function pickFiles(list: FileList | null) {
     const files = Array.from(list ?? []).slice(0, Math.max(0, 10 - attach.length));
@@ -517,6 +533,16 @@ export function Thread({ id, seed, wa, ctx, onBack, onLead, onTemplates, tplOpen
 
       {/* composer */}
       <div className="border-t border-border bg-surface p-2">
+        {lead && (
+          <div className={`mb-1.5 flex items-center gap-2 rounded-xl px-2.5 py-1.5 ${aiOffHere ? "bg-amber-50 text-amber-900" : "bg-surface2 text-muted"}`}>
+            <p className="min-w-0 flex-1 text-xs leading-snug">{aiOffHere
+              ? (hiUi ? "🙋 इस chat में AI बंद है। जवाब आप खुद दे रहे हैं।" : "🙋 The AI is off in this chat. You are answering it yourself.")
+              : (hiUi ? "🤖 इस chat में AI जवाब दे सकता है।" : "🤖 The AI may answer in this chat.")}</p>
+            <button type="button" disabled={aiSwitching} onClick={flipAi} className="min-h-10 shrink-0 rounded-lg border border-border bg-surface px-3 text-xs font-semibold text-ink disabled:opacity-50">
+              {aiSwitching ? "…" : aiOffHere ? (hiUi ? "AI को वापस दें" : "Give it back to the AI") : (hiUi ? "मैं खुद जवाब दूँगा" : "I will answer myself")}
+            </button>
+          </div>
+        )}
         {err && <p className="mb-1 px-1 text-[11px] text-danger">{err}</p>}
         {slashMatches.length > 0 && (
           <div className="mb-1 overflow-hidden rounded-xl border border-border">

@@ -1,7 +1,16 @@
 // node --test bridge/followup-rules.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isRefusal, isAck, followLimit, endReason, leadClosed, onInbound, STALE_MS } from "./followup-rules.mjs";
+import { isRefusal, isStop, isAck, followLimit, endReason, leadClosed, onInbound, STALE_MS } from "./followup-rules.mjs";
+
+test("a clear stop is told apart from a no to the offer", () => {
+  for (const t of ["stop", "STOP", "Stop please", "band karo", "बंद करो", "message mat bhejo", "मैसेज मत भेजो", "unsubscribe", "please dont message me", "mat bhejo", "मुझे परेशान मत करो",
+    "sir please ye roz roz ke message band karo bahut ho gaya", "stop sending me messages"]) assert.equal(isStop(t), true, t);
+  for (const t of ["nahi chahiye", "नहीं चाहिए", "not interested", "no need", "interest nahi hai", "machine band ho gayi", "मशीन बंद हो गई", "price batao", "ok", "", null,
+    "kal mat bhejo, parso bhejna", "band karo kya?", "delivery nahi chahiye, khud aa jaunga", "red nahi chahiye, blue dikhao"]) assert.equal(isStop(t), false, String(t));
+  // every stop is also a refusal: the worker's own follow-up ends too
+  for (const t of ["stop", "band karo", "message mat bhejo", "unsubscribe"]) assert.equal(isRefusal(t), true, t);
+});
 
 const DAY = 86400_000, NOW = Date.parse("2026-12-24T10:00:00+05:30");
 const o = (text) => ({ name: "Ravi", text, now: NOW, gap: DAY, at: (t) => t });

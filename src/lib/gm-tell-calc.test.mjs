@@ -265,3 +265,22 @@ test("the website for Google and the catalogue: two kinds that carry nothing", (
   assert.deepEqual(got({ do: "catalogue", text: "anything" }).wants[0], { do: "catalogue" });
   for (const k of ["seo_fix", "catalogue"]) assert.match(C.ROUTER_SYSTEM, new RegExp(`"do":"${k}"`));
 });
+
+test("the AI is told that talk (a greeting, feelings, thanks) is 'hello', not work and not a question about the business", () => {
+  assert.match(C.ROUTER_SYSTEM, /\{"kind":"hello"\}\s+talk, not work: a greeting, thanks, how the owner feels/);
+  assert.deepEqual(C.cleanRouted({ kind: "hello", actions: [{ do: "price" }] }), { kind: "hello" });
+});
+
+/* ---------------- the caring partner: a reminder that repeats keeps its times (launch list A1) ---------------- */
+test("a reminder from the AI: once as before; one that repeats keeps every time, the weekdays, the last day and the kind", () => {
+  const got = (a) => C.cleanRouted({ kind: "do", actions: [{ do: "remind", ...a }] }).wants[0];
+  assert.deepEqual(got({ title: "Go to the bank", at: "2026-12-25T10:00" }), { do: "remind", title: "Go to the bank", at: "2026-12-25T10:00" });
+  assert.deepEqual(got({ title: "दवा", repeat: "daily", times: ["9:00"], kind: "medicine" }), { do: "remind", title: "दवा", at: "", repeat: "daily", times: ["09:00"], days: [], until: "", kind: "medicine" });
+  assert.deepEqual(got({ title: "दवा", repeat: "daily", times: ["21:00", "08:00", "14:00", "x"], kind: "pills" }).times, ["08:00", "14:00", "21:00"]);
+  assert.equal(got({ title: "दवा", repeat: "daily", times: ["08:00"], kind: "pills" }).kind, "");
+  // Weekdays alone make it daily on those days.
+  assert.deepEqual(got({ title: "Gym", days: [4, 1, 9], times: ["07:00"], until: "2027-01-31" }), { do: "remind", title: "Gym", at: "", repeat: "daily", times: ["07:00"], days: [1, 4], until: "2027-01-31", kind: "" });
+  assert.equal(got({ title: "Gym", repeat: "weekly", until: "soon" }).until, "");
+  assert.equal(got({ title: "Rent", repeat: "yearly", at: "2026-12-25T10:00" }).repeat, undefined);
+  assert.match(C.ROUTER_SYSTEM, /"do":"remind","title":"","at":"","repeat":"","times":\[\],"days":\[\],"until":"","kind":""/);
+});

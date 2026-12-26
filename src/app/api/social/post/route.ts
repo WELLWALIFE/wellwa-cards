@@ -44,6 +44,7 @@ export async function POST(request: Request) {
   const waCaption = (await posterCaptionWriter()).statusCaption(finalCaption, { phone: pr.phone ?? "", link: link?.url ?? "", join, lang: pr.lang ?? "hi" });
 
   const accounts = (await listAccounts(me.id)).filter((a) => ids.includes(a.id) && a.is_active);
+  // Posting by hand is open to an account without a plan too (owner, 26 Dec 2026). Only the automatic daily post is a paid part.
   const results: { id: string; provider: string; name: string; ok: boolean; error?: string }[] = [];
   for (const a of accounts) {
     try {

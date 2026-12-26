@@ -1,15 +1,22 @@
 "use client";
 
 // Where "Log in with Google" comes back to. Joining with Google is off (/api/auth/google-gate turns a brand-new
-// Google account away); an existing account goes to its usual home.
+// Google account away); an existing account goes to its usual home. A person turned away is not left at a line of red text
+// (26 Dec 2026): the page says plainly, in their language, that the account has to be made first, with "Create my account" as the
+// one clear button. The protection itself is unchanged.
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { INTRODUCER_KEY, INTRODUCER_LEG_KEY } from "@/lib/username";
 
 export default function StartPage() {
   const router = useRouter();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<"" | "unfinished" | "no-account">("");
+  // This page is outside the app's language provider: the same stored key is read here (lib/poster-i18n.tsx "akp-ui-lang"; English until chosen).
+  const [hi, setHi] = useState(false);
+  useEffect(() => { const t = setTimeout(() => { try { setHi(localStorage.getItem("akp-ui-lang") === "hi"); } catch { /* storage off */ } }, 0); return () => clearTimeout(t); }, []);
+  const T = (en: string, h: string) => (hi ? h : en);
 
   useEffect(() => {
     (async () => {
@@ -18,13 +25,13 @@ export default function StartPage() {
       let { data: { session } } = await sb.auth.getSession();
       const code = new URLSearchParams(window.location.search).get("code");
       if (!session && code) session = (await sb.auth.exchangeCodeForSession(code)).data.session;
-      if (!session) { setError("Google sign-in did not finish. Please try again."); return; }
+      if (!session) { setError("unfinished"); return; }
       const auth = { Authorization: `Bearer ${session.access_token}` };
       // Joining with Google is off: Google only logs in accounts that already exist.
       const gate = await fetch("/api/auth/google-gate", { method: "POST", headers: auth }).then((r) => r.json()).catch(() => ({}));
       if (gate?.blocked) {
         await sb.auth.signOut().catch(() => {});
-        setError("No Shubhora account with this Google email. Please create your account with email first.");
+        setError("no-account");
         return;
       }
       await fetch("/api/join", { method: "POST", headers: auth }).catch(() => {});
@@ -46,9 +53,20 @@ export default function StartPage() {
 
   return (
     <div className="min-h-screen grid place-items-center p-6 text-center">
-      {error
-        ? <p className="text-sm font-medium text-danger">{error} <a href="/signup" className="underline">Create account</a> · <a href="/login" className="underline">Back to log in</a></p>
-        : <p className="text-sm text-muted">Signing you in…</p>}
+      {error === "no-account" ? (
+        <div className="w-full max-w-sm space-y-4 rounded-2xl border border-border bg-surface p-6">
+          <h1 className="text-lg font-bold">{T("First create your account", "पहले अपना account बनाएँ")}</h1>
+          <p className="text-sm text-muted">{T("There is no Shubhora account with this Google email yet. Create your account once with your mobile number — it takes a minute. After that you can log in with Google too.", "इस Google email से अभी कोई Shubhora account नहीं है। एक बार अपने mobile number से account बनाइए — एक मिनट लगता है। उसके बाद Google से भी log in कर सकते हैं।")}</p>
+          <Link href="/signup" className="inline-flex w-full items-center justify-center rounded-xl grad-brand px-4 py-3 text-sm font-semibold text-white">{T("Create my account", "मेरा account बनाएँ")}</Link>
+          <Link href="/login" className="block text-sm font-semibold text-muted underline underline-offset-2">{T("I already have an account — log in", "मेरा account पहले से है — log in करें")}</Link>
+        </div>
+      ) : error ? (
+        <div className="w-full max-w-sm space-y-4 rounded-2xl border border-border bg-surface p-6">
+          <p role="alert" className="text-sm font-medium">{T("Google sign-in did not finish. Please try again.", "Google से log in पूरा नहीं हुआ। फिर कोशिश करें।")}</p>
+          <Link href="/login" className="inline-flex w-full items-center justify-center rounded-xl grad-brand px-4 py-3 text-sm font-semibold text-white">{T("Back to log in", "Log in पर वापस जाएँ")}</Link>
+          <Link href="/signup" className="block text-sm font-semibold text-muted underline underline-offset-2">{T("Create a new account", "नया account बनाएँ")}</Link>
+        </div>
+      ) : <p className="text-sm text-muted">{T("Signing you in…", "Log in हो रहा है…")}</p>}
     </div>
   );
 }

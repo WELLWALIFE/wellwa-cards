@@ -22,6 +22,8 @@ import { HELP_CRM } from "@/lib/help-texts";
 const WS_KEY = "akp-crm-ws";
 let loggedCb: (() => void) | null = null;   // what to do once the call outcome is saved (the call list moves on)
 type Section = "today" | "customers" | "calendar" | "reports" | "settings";
+/** A tag in the address, as the Customers list accepts it (components/crm/list.tsx), else "". */
+const urlTag = (t: string | null) => (t && /^[a-z0-9:_-]{1,30}$/i.test(t) ? t : "");
 
 function CrmPage() {
   const router = useRouter();
@@ -32,7 +34,7 @@ function CrmPage() {
   const [as, setAs] = useState<string | null>(() => { try { const t = sp.get("team"); if (t && /^[0-9a-f-]{36}$/i.test(t)) { localStorage.setItem(WS_KEY, t); return t; } return localStorage.getItem(WS_KEY); } catch { return null; } });
   const [ws, setWs] = useState<Workspace | null>(null);
   const [wsErr, setWsErr] = useState("");
-  const [section, setSection] = useState<Section>(() => { const s = sp.get("s"); return s === "customers" || s === "calendar" || s === "reports" || s === "settings" ? s : "today"; });
+  const [section, setSection] = useState<Section>(() => { const s = sp.get("s"); return s === "customers" || s === "calendar" || s === "reports" || s === "settings" ? s : urlTag(sp.get("tag")) ? "customers" : "today"; });
   const [customer, setCustomer] = useState<string | null>(sp.get("lead"));
   const [callList, setCallList] = useState<CallListItem[] | null>(null);
   const [desktopCall, setDesktopCall] = useState<PendingCall | null>(null);
@@ -49,6 +51,9 @@ function CrmPage() {
   useEffect(() => { if (ready) loadWs(); }, [ready, loadWs]);
   // Deep links: ?lead=<id> opens the customer, ?s= the section (push notifications and the old Leads page use them).
   useEffect(() => { const lead = sp.get("lead"); if (lead) setCustomer(lead); }, [sp]);
+  // ?tag=order ("Website orders" in All tools): the Customers list, already filtered to that tag (the list reads the tag itself).
+  const tag = urlTag(sp.get("tag"));
+  useEffect(() => { if (tag && !sp.get("lead") && !sp.get("s")) { setSection("customers"); setCustomer(null); setCallList(null); } }, [tag, sp]);
 
   const ctx = useMemo<Ctx>(() => (ws ? { as: ws.ownerId === ws.me ? null : ws.ownerId, role: ws.role, me: ws.me, agents: ws.agents, upi: ws.upi, payee: ws.payee } : { as: null, role: "owner", me: "", agents: [] }), [ws]);
   const hasLine = !!ws?.line, askOutcome = ws?.prefs.ask_outcome ?? true;
@@ -112,7 +117,7 @@ function CrmPage() {
           ) : customer ? <CustomerScreen key={customer} id={customer} onBack={() => { setCustomer(null); shell.reload(); }} />
             : callList ? <CallList items={callList} onExit={() => setCallList(null)} />
             : section === "today" ? <TodayScreen firstName={firstName} onCallList={setCallList} />
-            : section === "customers" ? <CustomersList onCallThese={(leads) => setCallList(leads.map((lead) => ({ lead, why: lead.ai_next || lead.ai_intent || "" })))} />
+            : section === "customers" ? <CustomersList key={tag} onCallThese={(leads) => setCallList(leads.map((lead) => ({ lead, why: lead.ai_next || lead.ai_intent || "" })))} />
             : section === "calendar" ? <CalendarSection />
             : section === "reports" ? <ReportsSection />
             : <SettingsSection onChanged={loadWs} />}

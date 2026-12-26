@@ -60,7 +60,8 @@ export async function POST(request: Request) {
   // The branded address needs its own certificate — issue it now so the
   // member's very first share never shows a browser security warning.
   const [card, brand] = await Promise.all([
-    fetch(`${SUPA_URL}/rest/v1/cards?id=eq.${cardId}&select=username`, { headers: serviceHeaders(), cache: "no-store" })
+    // only the caller's OWN card: a certificate is never asked for somebody else's card id
+    fetch(`${SUPA_URL}/rest/v1/cards?id=eq.${cardId}&owner_id=eq.${who.id}&select=username`, { headers: serviceHeaders(), cache: "no-store" })
       .then((r) => (r.ok ? r.json() : [])).catch(() => []),
     fetch(`${SUPA_URL}/rest/v1/brands?id=eq.${brandId}&select=base_domain`, { headers: serviceHeaders(), cache: "no-store" })
       .then((r) => (r.ok ? r.json() : [])).catch(() => []),

@@ -2,7 +2,7 @@
 // an offer to everyone. They go from the owner's own WhatsApp (the linked bridge number), never from Shubhora's, so a
 // customer sees the shop they know. Without a linked number the owner gets the message ready to forward in one tap.
 import { restAsService } from "@/lib/poster-server";
-import { bridge, ownerPlanExpiry } from "@/lib/crm-server";
+import { ownerPlanExpiry } from "@/lib/crm-server";
 import { serviceExpiry } from "@/lib/single-services-server";
 import type { ServiceKey } from "@/lib/single-services";
 import { notify } from "@/lib/notify";
@@ -41,14 +41,38 @@ async function sendUntil(ownerId: string, services: ServiceKey[]): Promise<strin
   return null;
 }
 
+const BRIDGE = process.env.WA_BRIDGE_URL ?? "http://127.0.0.1:8787";
+/** How one send through the bridge manager ended.
+ *  "sent"    WhatsApp took it.
+ *  "unsure"  it was handed over and may have gone: the manager said "still sending" (202 pending), or no answer came in time.
+ *            NEVER sent again: better one message missed than the same one twice.
+ *  "refused" the worker said no before sending (not linked, logged out, plan): may be tried again, or handed to the owner.
+ *  "offline" the manager was not reached, or had no worker to give it to (503): nothing was sent. */
+export type SendEnd = "sent" | "unsure" | "refused" | "offline";
+export async function sendVia(ownerId: string, expiry: string, body: Record<string, unknown>): Promise<SendEnd> {
+  try {
+    const r = await fetch(`${BRIDGE}/send`, {
+      method: "POST", cache: "no-store", signal: AbortSignal.timeout(25_000),
+      headers: { "X-Shubhora-User": ownerId, "X-Shubhora-Plan-Expires": expiry, "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    const data = (await r.json().catch(() => ({}))) as { pending?: boolean };
+    if (r.status === 202 || (r.ok && data.pending)) return "unsure";
+    return r.ok ? "sent" : r.status === 503 ? "offline" : "refused";
+  } catch (e) {
+    // Not reached at all = not sent. Anything else (our own time limit, a connection cut half way) = it may have gone.
+    return (e as { cause?: { code?: string } })?.cause?.code === "ECONNREFUSED" ? "offline" : "unsure";
+  }
+}
+/** Sent, or maybe sent: either way it must not go a second time, by this code or by the owner's hand. */
+const went = (end: SendEnd) => end === "sent" || end === "unsure";
+
 /** One message from the owner's linked WhatsApp. False when the number is not linked (or the plan does not allow it). */
 export async function sendCustomer(ownerId: string, phone: string, text: string, services: ServiceKey[] = ["crm"]): Promise<boolean> {
   const to = digitsOf(phone);
   if (!to) return false;
   const expiry = await sendUntil(ownerId, services);
   if (!expiry) return false;
-  const r = await bridge(ownerId, expiry, "send", { to, text });
-  return r.ok;
+  return went(await sendVia(ownerId, expiry, { to, text }));
 }
 
 /** Thank-you + review link after a sale. */
@@ -94,7 +118,7 @@ export async function askForReview(ownerId: string, who: { name: string; phone: 
         ? `नमस्ते${first ? ` ${first} जी` : ""} 🙏 *${businessOf(c)}* को चुनने के लिए धन्यवाद!\nहमारी सेवा आपको कैसी लगी? 1 से 5 में एक नंबर भेज दीजिए ⭐\n(5 = बहुत अच्छी, 1 = ख़राब)`
         : `Hi${first ? ` ${first}` : ""} 🙏 Thank you for choosing *${businessOf(c)}*!\nHow was our service? Please reply with a number from 1 to 5 ⭐\n(5 = very good, 1 = poor)`;
       const to = digitsOf(who.phone), expiry = await sendUntil(ownerId, ["crm", "google"]);
-      if (to && expiry && (await bridge(ownerId, expiry, "send", { to, text: ask, expect: "rating", reviewLink: link })).ok) return;
+      if (to && expiry && went(await sendVia(ownerId, expiry, { to, text: ask, expect: "rating", reviewLink: link }))) return;
     }
     const text = reviewText(c, who.name, hindi, link);
     if (await sendCustomer(ownerId, who.phone, text, ["crm", "google"])) return;
@@ -124,13 +148,15 @@ const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms));
  *  becomes the customer's first name. Returns how many went. Optional: `until` (a Date.now() deadline: no new send is
  *  started after it) and `claim` / `release` (claim a number before sending, false = already sent, skip it; release it
  *  again when the send failed) — the festival cron uses them to resume a big list over several runs without sending
- *  anyone the same wish twice. `complete` is false when the deadline or a gone bridge stopped the list early. */
-export async function blast(ownerId: string, text: string, opts: { max?: number; from?: number; gapMs?: number; until?: number; claim?: (to: string) => Promise<boolean>; release?: (to: string) => Promise<void> } = {}): Promise<{ sent: number; total: number; linked: boolean; complete: boolean }> {
+ *  anyone the same wish twice. `complete` is false when the deadline or a gone bridge stopped the list early.
+ *  A send that is "unsure" (handed to WhatsApp, no answer in time: see sendVia) keeps its claim and is counted in `unsure`, never
+ *  in `sent`: until 26 Dec 2026 its claim was released and the next run sent the same wish again. */
+export async function blast(ownerId: string, text: string, opts: { max?: number; from?: number; gapMs?: number; until?: number; claim?: (to: string) => Promise<boolean>; release?: (to: string) => Promise<void> } = {}): Promise<{ sent: number; unsure: number; total: number; linked: boolean; complete: boolean }> {
   const expiry = await ownerPlanExpiry(ownerId);
   const list = await customersOf(ownerId);
-  if (!expiry) return { sent: 0, total: list.length, linked: false, complete: true };
+  if (!expiry) return { sent: 0, unsure: 0, total: list.length, linked: false, complete: true };
   const max = Math.max(0, opts.max ?? 100);
-  let sent = 0, complete = true;
+  let sent = 0, unsure = 0, complete = true;
   // `from`: where in the list this send starts (the "offer to everyone" goes down the list 150 at a time — lib/offer-round.ts).
   // It never wraps round: past the end there is nobody left to send to.
   const off = Math.max(0, Math.round(opts.from ?? 0));
@@ -139,11 +165,12 @@ export async function blast(ownerId: string, text: string, opts: { max?: number;
     const to = digitsOf(c.phone);
     if (opts.claim && !(await opts.claim(to))) continue;
     const body = text.replace(/\{name\}/g, (c.name || "").split(" ")[0] || (/[ऀ-ॿ]/.test(text) ? "जी" : "there"));
-    const r = await bridge(ownerId, expiry, "send", { to, text: body });
-    if (r.ok) sent++;
-    else await opts.release?.(to).catch(() => undefined);
-    if (!r.ok && r.status === 503) { complete = false; break; } // bridge gone: stop, do not hammer
+    const end = await sendVia(ownerId, expiry, { to, text: body });
+    if (end === "sent") sent++;
+    else if (end === "unsure") unsure++;                          // the claim stays: this number is not written to again
+    else await opts.release?.(to).catch(() => undefined);        // certainly not sent: a later run may try this number again
+    if (end === "offline") { complete = false; break; } // bridge gone: stop, do not hammer
     await sleep(opts.gapMs ?? 2500 + Math.floor(Math.random() * 1500));
   }
-  return { sent, total: list.length, linked: true, complete };
+  return { sent, unsure, total: list.length, linked: true, complete };
 }

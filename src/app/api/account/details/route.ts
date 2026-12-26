@@ -5,16 +5,21 @@
 //   • the V-Card: the old name / number on the card and its Call / WhatsApp buttons (see member-sync)
 //   • the partner ID in the partner panel (team, wallet)
 // The browser then runs the setup's own card sync as well (it owns the photo / logo rules for the card picture).
-//   POST { name, phone, photo? } → { ok, done: string[], note? }   Bearer token, like every /api/poster/* route.
+//   POST { name, phone, photo?, password? } → { ok, done: string[], note? }   Bearer token, like every /api/poster/* route.
+// The mobile is a way to log in, so CHANGING it asks for the current password first (26 Dec 2026: a phone left open, or a stolen session,
+// could otherwise add its own number as a login). { code: "password_needed" } = ask for it; { code: "password" } = it was wrong.
+// A Google-only login has no password and is not asked. A first mobile (none saved before) and a same-number save are not asked either.
 import { NextResponse } from "next/server";
 import { userFromRequest } from "@/lib/poster-server";
 import { SUPA_URL, serviceHeaders } from "@/lib/admin-guard";
 import { currentMobile, last10, mobileUsedByOther, syncCardsIdentity, syncPartnerIdentity } from "@/lib/member-sync";
+import { needsPassword } from "@/lib/account-delete";
+import { passwordCheck } from "@/lib/account-delete-auth";
 
 export async function POST(request: Request) {
   const me = await userFromRequest(request);
   if (!me) return NextResponse.json({ error: "Please log in." }, { status: 401 });
-  const b = (await request.json().catch(() => ({}))) as { name?: unknown; phone?: unknown; photo?: unknown };
+  const b = (await request.json().catch(() => ({}))) as { name?: unknown; phone?: unknown; photo?: unknown; password?: unknown };
   const name = String(b.name ?? "").trim().replace(/\s+/g, " ").slice(0, 80);
   const phone = last10(b.phone);
   if (name.length < 2) return NextResponse.json({ error: "Write your name." }, { status: 400 });
@@ -25,12 +30,20 @@ export async function POST(request: Request) {
   const h = serviceHeaders();
   const ur = await fetch(`${SUPA_URL}/auth/v1/admin/users/${me.id}`, { headers: h, cache: "no-store" });
   if (!ur.ok) return NextResponse.json({ error: "Could not read your account. Please try again." }, { status: 502 });
-  const u = (await ur.json()) as { email?: string; phone?: string; user_metadata?: Record<string, unknown> };
+  const u = (await ur.json()) as { email?: string; phone?: string; user_metadata?: Record<string, unknown>; identities?: { provider?: string }[] };
   const md = { ...(u.user_metadata ?? {}) } as Record<string, unknown>;
   const oldName = String(md.display_name ?? md.full_name ?? md.name ?? "").trim();
   const oldPhone = currentMobile(u);
   if (phone !== oldPhone && (await mobileUsedByOther(u.email, phone))) {
     return NextResponse.json({ error: "This mobile number is already on another Shubhora account. Use another number, or message support on WhatsApp." }, { status: 409 });
+  }
+  if (phone !== oldPhone && oldPhone.length === 10 && needsPassword({ id: me.id, email: u.email, identities: u.identities })) {
+    const typed = typeof b.password === "string" ? b.password : "";
+    if (!typed) return NextResponse.json({ error: "Enter your password to change your login mobile number.", code: "password_needed" }, { status: 401 });
+    const p = await passwordCheck({ id: me.id, email: u.email }, typed);
+    if (p === "locked") return NextResponse.json({ error: "Too many wrong passwords. Please wait 15 minutes and try again.", code: "locked" }, { status: 429 });
+    if (p === "down") return NextResponse.json({ error: "We could not check your password right now. Please try again.", code: "busy" }, { status: 503 });
+    if (p === "wrong") return NextResponse.json({ error: "The password is not correct. Your mobile number was not changed.", code: "password" }, { status: 401 });
   }
   const done: string[] = [];
 

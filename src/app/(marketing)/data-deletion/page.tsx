@@ -21,7 +21,7 @@ export default async function DataDeletionPage({ searchParams }: { searchParams:
   const req = code ? await lookup(code.trim().toUpperCase()) : null;
   const link = "text-brand-ink underline";
   return (
-    <LegalPage title="Delete your data" updated="1 October 2026"
+    <LegalPage title="Delete your data" updated="26 December 2026"
       intro={<>Your data belongs to you. Here is how to remove a connected account, and how to delete everything you have with {BRAND} ({LEGAL_NAME}).</>}>
       {code && (
         <Section h="Your deletion request">
@@ -48,7 +48,10 @@ export default async function DataDeletionPage({ searchParams }: { searchParams:
         <p>Connections → WhatsApp → <b>Disconnect</b>, or unlink the device from WhatsApp → Linked devices. Leads already saved stay in your account until you delete them or your account.</p>
       </Section>
       <Section h="Your whole account">
-        <p>Email <a className={link} href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> from your registered email, or message {SUPPORT_PHONE} from your registered mobile, with the subject <b>Delete my account</b>. We delete the account, profiles, posters, videos, leads, connected accounts and uploaded files within 7 days and confirm by reply. Invoices are kept for the period Indian tax law requires.</p>
+        <p><b>In the app (fastest):</b> open <b>Me</b> → <b>Delete my account</b> (<a className={link} href="/poster/account/delete">open it here</a>). You type DELETE, and your password if your login has one. Your login, card, website, customers, chats, bills, posters and staff logins are removed at once and cannot be brought back. A running automatic payment is stopped first. Files you uploaded (photos, videos, documents) are removed within 7 days.</p>
+        <p><b>By email or WhatsApp:</b> email <a className={link} href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> from your registered email, or message {SUPPORT_PHONE} from your registered mobile, with the subject <b>Delete my account</b>. We delete the account, profiles, posters, videos, leads, connected accounts and uploaded files within 7 days and confirm by reply.</p>
+        <p>A few accounts cannot be deleted from the app and use the second way: a franchise, an admin, and a partner ID that has team members or wallet money.</p>
+        <p>Invoices and payment records are kept for the period Indian tax law requires. Deleting an account does not refund a paid plan; see the <a className={link} href="/refund">refund page</a>.</p>
       </Section>
       <Section h="Questions">
         <p>See the <a className={link} href="/privacy#connections">privacy policy</a> for what each connection is used for, or write to <a className={link} href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.</p>

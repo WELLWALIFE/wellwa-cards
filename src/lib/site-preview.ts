@@ -12,8 +12,10 @@ import type { SitePkg } from "@/lib/site-order";
 export const PREVIEW_DAYS = 7;
 /** Days the made website is kept after the preview ends: a payment inside them still makes it live at once. */
 export const KEEP_DAYS = 30;
-/** Abuse limits (constants, not env): previews made per IST day in all, per franchise, and from one IP; build tries per preview. */
-export const PREVIEW_LIMITS = { dayCap: 200, franchiseDayCap: 40, ipDayCap: 2, buildTries: 3, minAccountAgeMs: 2 * 60_000, staleDays: 3 } as const;
+/** Abuse limits (constants, not env): previews made per IST day in all, per franchise, and from one IP; build tries per preview.
+ *  One IP: 25 a day (26 Dec 2026; it was 2). Indian mobile networks put thousands of phones behind one address, so 2 refused real
+ *  people; the per-account, per-mobile and per-device rules are what stop a second preview. */
+export const PREVIEW_LIMITS = { dayCap: 200, franchiseDayCap: 40, ipDayCap: 25, buildTries: 3, minAccountAgeMs: 2 * 60_000, staleDays: 3 } as const;
 /** The reminders, in hours from the moment the preview was made: ~1 day, ~4 days, 6 days ("ends tomorrow" — its last day). Nothing at the end. */
 export const REMINDER_HOURS = [24, 96, 144] as const;
 export const REMINDER_WINDOW = { startHour: 10, endHour: 19 } as const;
@@ -85,6 +87,21 @@ export function previewEligible(c: PreviewCounts): { ok: true } | { ok: false; r
   if (c.franchiseDayCount >= PREVIEW_LIMITS.franchiseDayCap) return { ok: false, reason: "franchise-cap" };
   if (c.ipDayCount >= PREVIEW_LIMITS.ipDayCap) return { ok: false, reason: "ip-cap" };
   return { ok: true };
+}
+
+/** "too-new" (an account younger than PREVIEW_LIMITS.minAccountAgeMs) is not shown to the person: the screen waits by itself and asks
+ *  again (26 Dec 2026). The server says how long is left (`retryInMs`); the screen asks again then, not every few seconds, because
+ *  /api/site/preview allows only 5 asks an hour per account. Without that number it asks every 15 seconds. At most 3 minutes and
+ *  4 asks in all. */
+export const TOO_NEW_WAIT = { stepMs: 15_000, marginMs: 2_000, maxMs: 3 * 60_000, maxAsks: 4 } as const;
+/** How long to wait before asking for the preview again after a "too-new" answer, or null = stop waiting and show the refusal.
+ *  `waitedMs`: since the first ask; `asks`: asks made so far. */
+export function tooNewWait(retryInMs: unknown, waitedMs: number, asks: number): number | null {
+  const left = TOO_NEW_WAIT.maxMs - waitedMs;
+  if (asks >= TOO_NEW_WAIT.maxAsks || !(left > 0)) return null;
+  const told = typeof retryInMs === "number" && Number.isFinite(retryInMs) && retryInMs >= 0;
+  const want = told ? Math.min(retryInMs as number, PREVIEW_LIMITS.minAccountAgeMs) + TOO_NEW_WAIT.marginMs : TOO_NEW_WAIT.stepMs;
+  return Math.min(want, left);
 }
 
 /** What the owner is told when the preview cannot be made (the Pay buttons stay right below it). */

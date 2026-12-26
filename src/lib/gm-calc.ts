@@ -225,6 +225,46 @@ export function moneyCheck(raw: Pick<GmRaw, "unpaid">, books: Record<string, Boo
   return { owed: raw.unpaid.reduce((s, u) => s + rs(u.balance_paise), 0), oldOwed: old.reduce((s, u) => s + rs(u.balance_paise), 0), oldBills: old.length, mtd: sum(`${month}-01`, day), lastMtd: sum(`${last}-01`, `${last}-${day.slice(8)}`) };
 }
 
+/* ---------------- the whole sale, week against week (launch list B7) ---------------- */
+/** The last 7 full days against the 7 before: sale (bills less returns) and bills made; and the ONE item that carries at least half of
+ *  the fall, when there is one. `day` = the last full day (yesterday): today has only begun. */
+export type WeekCheck = { a: number; b: number; pct: number | null; ordersA: number; ordersB: number; item: { name: string; from: number; to: number } | null };
+export function weekCheck(raw: Pick<GmRaw, "bills" | "sales">, books: Record<string, Books>, day: string): WeekCheck {
+  const a0 = addDays(day, -6), b0 = addDays(day, -13);
+  let a = 0, b = 0, ordersA = 0, ordersB = 0;
+  for (const [d, x] of Object.entries(books)) { if (d > day || d < b0) continue; if (d >= a0) { a += num(x?.sale); ordersA += num(x?.orders); } else { b += num(x?.sale); ordersB += num(x?.orders); } }
+  const by = new Map<string, { name: string; a: number; b: number }>();
+  for (const s of soldLines(raw)) { if (s.day > day || s.day < b0) continue; const x = by.get(s.key) ?? { name: s.name, a: 0, b: 0 }, v = s.back ? -s.rupees : s.rupees; if (s.day >= a0) x.a += v; else x.b += v; by.set(s.key, x); }
+  const fall = b - a, worst = [...by.values()].map((x) => ({ ...x, drop: x.b - x.a })).sort((x, y) => y.drop - x.drop)[0];
+  const item = fall > 0 && by.size >= 2 && worst && worst.drop >= fall / 2 ? { name: worst.name, from: Math.round(worst.b), to: Math.round(pos(worst.a)) } : null;
+  return { a: Math.round(a), b: Math.round(b), pct: b > 0 ? Math.round(((a - b) / b) * 100) : null, ordersA, ordersB, item };
+}
+/** A fall is said only on real numbers: the earlier week had at least this much sale and this many bills, and the sale is down by a quarter or more. */
+export const SALE_FALL = { pct: -25, sale: 2000, bills: 3 };
+export const saleFell = (w: WeekCheck | null | undefined): w is WeekCheck => !!w && w.pct !== null && w.pct <= SALE_FALL.pct && w.b >= SALE_FALL.sale && w.ordersB >= SALE_FALL.bills;
+/** Why, only as far as the records hold it, and three small steps (each one a screen of the app, see STEP_LINK). */
+export function saleFall(w: WeekCheck, L: Pick<LeadCheck, "a" | "b" | "untouched">, M: Pick<MoneyCheck, "oldOwed" | "oldBills">): { why: Why[]; todo: Why[] } {
+  const why: Why[] = [], todo: Why[] = [];
+  if (w.ordersA <= w.ordersB * 0.8) why.push({ k: "bills_fewer", from: w.ordersB, to: w.ordersA });
+  else if (w.ordersA > 0 && w.ordersB > 0) why.push({ k: "bill_smaller", from: Math.round(w.b / w.ordersB), to: Math.round(w.a / w.ordersA) });
+  const leadsDown = L.b >= 4 && L.a <= L.b * 0.75;
+  if (leadsDown) why.push({ k: "leads_fewer", from: L.b, to: L.a });
+  if (w.item) why.push({ k: "item_down", name: w.item.name, from: w.item.from, to: w.item.to });
+  if (L.untouched > 0) todo.push({ k: "answer_leads", n: L.untouched });
+  if (w.item) todo.push({ k: "push_item", name: w.item.name });
+  todo.push({ k: "call_old" });
+  if (leadsDown || !w.item) todo.push({ k: "post_offer" });
+  if (M.oldOwed > 0 && M.oldBills > 0) todo.push({ k: "collect", n: M.oldBills, to: M.oldOwed });
+  for (const k of ["post_offer", "see_sells"]) if (todo.length < 3 && !todo.some((t) => t.k === k)) todo.push({ k });
+  return { why, todo: todo.slice(0, 3) };
+}
+/** The screen of the app where each step is done. */
+export const STEP_LINK: Record<string, { href: string; en: string; hi: string }> = {
+  answer_leads: { href: "/poster/crm", en: "Open enquiries", hi: "Enquiry खोलें" }, call_old: { href: "/poster/crm", en: "Open customers", hi: "ग्राहक खोलें" },
+  push_item: { href: "/poster/create", en: "Make a poster", hi: "पोस्टर बनाएँ" }, post_offer: { href: "/poster/create", en: "Make a poster", hi: "पोस्टर बनाएँ" },
+  collect: { href: "/poster/mobile/bills", en: "Open bills", hi: "बिल खोलें" }, see_sells: { href: "/poster/manager", en: "What sells", hi: "क्या बिक रहा है" },
+};
+
 /* ---------------- goals ---------------- */
 export const GOAL_KINDS = ["sale", "profit", "orders", "leads", "other"] as const;
 export type GoalKind = (typeof GOAL_KINDS)[number];
@@ -265,28 +305,40 @@ export function goalLine(g: Goal, p: Pace): string {
 }
 
 /* ---------------- its limits ---------------- */
-export type Limits = { /** hours (India) between which it writes nothing to the owner */ quiet_from: number; quiet_to: number; /** it writes its advice on WhatsApp (else on the screen only) */ brief: boolean; /** work for the team is given without asking first */ auto_team: boolean; /** a customer's complaint or "talk to a person" on WhatsApp goes to customer care, not to the owner (care-alert.ts) */ care: boolean };
+export type Limits = { /** hours (India) between which it writes nothing to the owner */ quiet_from: number; quiet_to: number; /** it writes its advice on WhatsApp (else on the screen only) */ brief: boolean; /** work for the team is given without asking first */ auto_team: boolean; /** a customer's complaint or "talk to a person" on WhatsApp goes to customer care, not to the owner (care-alert.ts) */ care: boolean;
+  /** the name the owner gave it ("" = "AI Manager"): its messages, its screen and its round button use it (owner, 26 Dec 2026) */ mgr_name: string;
+  /** how much it speaks to the owner about their own day: "off" nothing at all · "less" only the reminders they set themselves · "normal" also one nudge when a reminder is
+   *  not answered, one morning and one evening word · "more" also a mid-day word. New sending starts at the least: "less" until the owner chooses. */ speak: Speak };
+export type Speak = "off" | "less" | "normal" | "more";
+export const SPEAKS: Speak[] = ["off", "less", "normal", "more"];
+/** A name for the manager: plain letters of any script, at most 24, nothing that WhatsApp or a screen would read as markup. */
+export const cleanMgrName = (v: unknown): string => (typeof v === "string" ? Array.from(v.replace(/[\u0000-\u001f\u007f<>*_`~[\]{}|\\]/g, " ").replace(/\s+/g, " ").trim()).slice(0, 24).join("").trim() : "");
+/** What it is called: the owner's name for it, else "AI Manager". */
+export const managerName = (l: { mgr_name?: string } | null | undefined): string => l?.mgr_name || "AI Manager";
 /** Anything that sends starts off, and the owner turns it on (owner, 24 Dec 2026: new sending goes on one switch at a time, on a yes). */
-export const LIMITS: Limits = { quiet_from: 21, quiet_to: 8, brief: false, auto_team: false, care: false };
+export const LIMITS: Limits = { quiet_from: 21, quiet_to: 8, brief: false, auto_team: false, care: false, mgr_name: "", speak: "less" };
 export function cleanLimits(v: unknown): Limits {
   const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
   const hour = (x: unknown, d: number) => { const n = Math.round(Number(x)); return x !== undefined && x !== null && x !== "" && n >= 0 && n <= 23 ? n : d; };
-  return { quiet_from: hour(o.quiet_from, LIMITS.quiet_from), quiet_to: hour(o.quiet_to, LIMITS.quiet_to), brief: o.brief === true, auto_team: o.auto_team === true, care: o.care === true };
+  return { quiet_from: hour(o.quiet_from, LIMITS.quiet_from), quiet_to: hour(o.quiet_to, LIMITS.quiet_to), brief: o.brief === true, auto_team: o.auto_team === true, care: o.care === true,
+    mgr_name: cleanMgrName(o.mgr_name), speak: SPEAKS.includes(o.speak as Speak) ? (o.speak as Speak) : LIMITS.speak };
 }
 /** In the quiet hours? (from 21 to 8 runs over midnight; the same hour twice = never quiet). */
 export const isQuiet = (l: Limits, hour: number) => (l.quiet_from === l.quiet_to ? false : l.quiet_from > l.quiet_to ? hour >= l.quiet_from || hour < l.quiet_to : hour >= l.quiet_from && hour < l.quiet_to);
 
 /* ---------------- what it proposes ---------------- */
 export type Action = { type: "task"; to: string[]; hours: number } | { type: "self" } | { type: "watch"; key: "leads" | "payments" };
-export type Base = { metric: "item_units" | "leads_week"; key?: string; value: number; day: string };
+export type Base = { metric: "item_units" | "leads_week" | "sale_week"; key?: string; value: number; day: string };
 export type Proposal = { ref: string; area: "products" | "stock" | "leads" | "money"; kind: string; lane: "team" | "owner"; data: Record<string, unknown>; action: Action; weight: number; base?: Base };
-export type Insight = { day: string; products: ProductCheck; leads: LeadCheck; money: MoneyCheck };
+export type Insight = { day: string; products: ProductCheck; leads: LeadCheck; money: MoneyCheck; /** the whole sale, week against week (absent in a check kept before 26 Dec 2026) */ week?: WeekCheck };
 /** What follows from the checks, the most pressing first. ref names the thing and its week or month, so nothing is proposed twice.
  *  lowKnown = items the "stock" switch looks after (given to somebody this month, or under their own low mark). team = there is somebody to give work to: without a
  *  team the same work is offered for the owner's own list, and the switches that hand work out by themselves are not offered. */
 export function propose(x: Insight, watch: Watch, lowKnown: string[] = [], team = true): Proposal[] {
   const out: Proposal[] = [], day = x.day, month = day.slice(0, 7), week = addDays(day, -weekdayOf(day));
   const L = x.leads, P = x.products, M = x.money, solo = team ? {} : { solo: true };
+  // The whole sale fell by a quarter or more against the week before (never on tiny numbers): what fell, why as far as the records hold it, three small steps.
+  if (saleFell(x.week)) { const W = x.week, f = saleFall(W, L, M); out.push({ ref: `sale-down:${week}`, area: "money", kind: "sale_down", lane: "owner", data: { a: W.a, b: W.b, pct: W.pct, ordersA: W.ordersA, ordersB: W.ordersB, why: f.why, todo: f.todo }, action: { type: "self" }, weight: pos(W.b - W.a), base: { metric: "sale_week", value: W.a, day } }); }
   if (L.pct !== null && L.pct <= -30) out.push({ ref: `leads-down:${week}`, area: "leads", kind: "leads_down", lane: "owner", data: { a: L.a, b: L.b, pct: L.pct, why: L.why, todo: L.todo ?? [] }, action: { type: "task", to: ["marketing"], hours: 48 }, weight: 0, base: { metric: "leads_week", value: L.a, day } });
   // A portal already named there is not brought a second time below.
   const named = new Set(L.pct !== null && L.pct <= -30 ? (L.todo ?? []).filter((t) => t.k === "check_src").map((t) => t.name) : []);
@@ -308,7 +360,7 @@ export function propose(x: Insight, watch: Watch, lowKnown: string[] = [], team 
   return out;
 }
 /** The order the owner sees them in: the newest day first, then the most pressing kind, then the bigger amount. */
-const ORDER = ["leads_down", "item_out", "item_fall", "src_stopped", "watch_payments", "watch_leads", "dead_stock"];
+const ORDER = ["sale_down", "leads_down", "item_out", "item_fall", "src_stopped", "watch_payments", "watch_leads", "dead_stock"];
 export function byUrgency(a: { kind: string; weight?: number; created_at?: string }, b: { kind: string; weight?: number; created_at?: string }): number {
   const da = (a.created_at ?? "").slice(0, 10), db = (b.created_at ?? "").slice(0, 10), rank = (k: string) => (ORDER.indexOf(k) + ORDER.length + 1) % (ORDER.length + 1);
   if (da !== db) return da < db ? 1 : -1;
@@ -319,6 +371,7 @@ export function measure(base: Partial<Base> | null | undefined, x: Insight): { v
   if (!base || !isDay(base.day) || typeof base.value !== "number") return null;
   if (base.metric === "item_units" && base.key && daysBetween(base.day, x.day) >= 14) return { value: x.products.units[base.key] ?? 0, day: x.day };
   if (base.metric === "leads_week" && daysBetween(base.day, x.day) >= 7) return { value: x.leads.a, day: x.day };
+  if (base.metric === "sale_week" && x.week && daysBetween(base.day, x.day) >= 7) return { value: x.week.a, day: x.day };
   return null;
 }
 
@@ -346,6 +399,10 @@ export function sayWhy(w: Why, hi: boolean): string {
     case "ad_ended": return hi ? `विज्ञापन "${name}" बंद हो गया` : `the ad "${name}" ended`;
     case "no_ads": return hi ? "अभी कोई विज्ञापन नहीं चल रहा" : "no ad is running now";
     case "visits_down": return hi ? `वेबसाइट पर आने वाले ${w.from ?? 0} से ${w.to ?? 0} रह गए` : `website visits fell from ${w.from ?? 0} to ${w.to ?? 0}`;
+    case "bills_fewer": return hi ? `bill कम बने: ${w.from ?? 0} की जगह ${w.to ?? 0}` : `fewer bills were made: ${w.to ?? 0} instead of ${w.from ?? 0}`;
+    case "bill_smaller": return hi ? `bill लगभग उतने ही बने, पर हर bill छोटा रहा: औसत ${money(w.from ?? 0)} से ${money(w.to ?? 0)}` : `about as many bills, but each one smaller: ${money(w.from ?? 0)} on average before, ${money(w.to ?? 0)} now`;
+    case "leads_fewer": return hi ? `नई enquiry भी कम आईं: ${w.from ?? 0} की जगह ${w.to ?? 0}` : `fewer new enquiries came too: ${w.to ?? 0} instead of ${w.from ?? 0}`;
+    case "item_down": return hi ? `गिरावट का बड़ा हिस्सा ${name} से है: ${money(w.from ?? 0)} से ${money(w.to ?? 0)}` : `most of the fall is ${name}: ${money(w.from ?? 0)} before, ${money(w.to ?? 0)} now`;
     default: return hi ? "हिसाब में कोई साफ़ वजह नहीं दिखी" : "the records show no clear reason";
   }
 }
@@ -361,6 +418,12 @@ export function sayTodo(w: Why, hi: boolean): string {
     case "ad_check": return hi ? "विज्ञापन की तस्वीर या बजट बदलकर देखें" : "try a new picture or budget for the ad";
     case "check_src": return hi ? `${sourceName(w.name ?? "", true)} का जोड़ (connection) जाँचें` : `check the ${sourceName(w.name ?? "", false)} connection`;
     case "share_site": return hi ? "वेबसाइट का link और नया पोस्टर दोबारा share करें" : "share the website link and a new poster again";
+    case "answer_leads": return hi ? `जिन ${w.n ?? 0} नई enquiry से अभी बात नहीं हुई, उनसे आज बात करें` : `speak today to the ${w.n ?? 0} new ${(w.n ?? 0) === 1 ? "enquiry" : "enquiries"} nobody has answered yet`;
+    case "call_old": return hi ? "जो ग्राहक पहले लेते थे और इस हफ़्ते नहीं आए, उनमें से 5 को call या WhatsApp करें" : "call or WhatsApp 5 customers who used to buy and did not come this week";
+    case "push_item": return hi ? `${w.name ?? ""} का एक पोस्टर निकालकर ग्राहकों को भेजें` : `put out one poster for ${w.name ?? ""} and send it to your customers`;
+    case "post_offer": return hi ? "आज एक पोस्टर या ऑफ़र निकालकर ग्राहकों को भेजें" : "put out one poster or offer today and send it to your customers";
+    case "collect": return hi ? `${w.n ?? 0} पुराने bill का बाकी ${money(w.to ?? 0)} माँग लें` : `ask for the ${money(w.to ?? 0)} still unpaid on ${w.n ?? 0} old ${(w.n ?? 0) === 1 ? "bill" : "bills"}`;
+    case "see_sells": return hi ? "देखें कि इस महीने क्या बिक रहा है और क्या रुक गया" : "look at what is selling this month and what has stopped";
     case "add_src": { const names = (w.name ?? "").split(",").filter(Boolean).map((k) => sourceName(k, hi)).join(", "); return hi ? `lead का नया रास्ता जोड़ें, जैसे ${names} (CRM → Lead sources)` : `add another way to get leads, such as ${names} (CRM → Lead sources)`; }
     default: return hi ? "इसका पोस्टर और ऑफ़र निकालें" : "put out a poster and an offer for it";
   }
@@ -369,9 +432,18 @@ const whys = (v: unknown): Why[] => (Array.isArray(v) ? (v as Why[]).filter((w) 
 const join = (xs: string[]) => xs.join("; ");
 type Said = { kind: string; data: Record<string, unknown> | null; lane?: string };
 /** A proposal in words: what it saw, on what figures, and what a yes will do. */
-export function sayProposal(p: Said, hi: boolean): { title: string; why: string; plan: string } {
+export function sayProposal(p: Said, hi: boolean): { title: string; why: string; plan: string; /** screens of the app where the steps are done (only some kinds) */ links?: { href: string; label: string }[] } {
   const d = p.data ?? {}, name = str(d.name), why = whys(d.why), todo = whys(d.todo), pct = Math.abs(num(d.pct));
   switch (p.kind) {
+    case "sale_down": {
+      const steps = todo.slice(0, 3), facts = why.length ? join(why.map((w) => sayWhy(w, hi))) : sayWhy({ k: "" }, hi);
+      return { title: hi ? `इस हफ़्ते बिक्री ${pct}% कम रही` : `Sales are down ${pct}% this week`,
+        why: hi ? `पिछले 7 दिन में ${money(num(d.a))} (${num(d.ordersA)} bill), उससे पहले के 7 दिन में ${money(num(d.b))} (${num(d.ordersB)} bill)। ${why.length ? "हिसाब में ये दिखा" : "वजह"}: ${facts}।`
+          : `${money(num(d.a))} in the last 7 days (${num(d.ordersA)} ${num(d.ordersA) === 1 ? "bill" : "bills"}), ${money(num(d.b))} in the 7 days before (${num(d.ordersB)}). ${why.length ? "What the records show" : "Why"}: ${facts}.`,
+        plan: hi ? `एक हफ़्ता ऊपर-नीचे होता है, पर इसे अभी देख लेना अच्छा है। तीन छोटे कदम:\n${steps.map((w, i) => `${i + 1}. ${sayTodo(w, true)}`).join("\n")}\nये आपके अपने काम में जोड़ दूँ? एक हफ़्ते बाद मैं फिर देखकर बताऊँगा कि बिक्री कहाँ पहुँची।`
+          : `One week can go up or down, but it is good to look at it now. Three small steps:\n${steps.map((w, i) => `${i + 1}. ${sayTodo(w, false)}`).join("\n")}\nShall I add these to your own work? I will look again in a week and tell you where sales stand.`,
+        links: steps.map((w) => STEP_LINK[w.k]).filter(Boolean).filter((l, i, xs) => xs.findIndex((y) => y.href === l.href) === i).map((l) => ({ href: l.href, label: hi ? l.hi : l.en })) };
+    }
     case "item_out": {
       const out = num(d.left) <= 0;
       return { title: hi ? (out ? `${name} खत्म हो गया` : `${name} ${num(d.daysLeft)} दिन में खत्म हो जाएगा`) : (out ? `${name} has run out` : `${name} will run out in ${num(d.daysLeft)} days`),
@@ -413,6 +485,7 @@ export function sayProposal(p: Said, hi: boolean): { title: string; why: string;
 export function taskOf(p: Said): { title: string; details: string } {
   const d = p.data ?? {}, name = str(d.name), why = whys(d.why), todo = whys(d.todo), s = sayProposal(p, true);
   const cut = (t: string, x: string) => ({ title: t.slice(0, 200), details: x.slice(0, 1000) });
+  if (p.kind === "sale_down") return cut(`बिक्री सँभालें (हफ़्ते में ${money(num(d.b))} से ${money(num(d.a))}): ${todo[0] ? sayTodo(todo[0], true) : ""}`, `${s.why}\nकरना है:\n${todo.map((w, i) => `${i + 1}. ${sayTodo(w, true)}`).join("\n")}`);
   if (p.kind === "item_out") return cut(`${name} ${num(d.left) <= 0 ? "खत्म है" : `${num(d.daysLeft)} दिन में खत्म होगा`}: supplier से rate पूछें`, `30 दिन में ${num(d.units)} बिके, अभी ${num(d.left)} बचे।\nRate और कितने दिन में आएगा, यहीं लिख दें। Order मालिक की हाँ के बाद ही करें।`);
   if (p.kind === "item_fall") {
     const first = todo[0], facts = why.map((w) => sayWhy(w, true)).join("; ");

@@ -8,7 +8,7 @@ import { addDays } from "@/lib/ai-manager-calc";
 import { cleanWatch, itemName, type Watch } from "@/lib/ai-manager-biz-calc";
 // Types only: src/lib/ai-manager.ts calls this file, so nothing of it is loaded from here (its functions come in as "hands").
 import type { loadAll, MgrDept, MgrPerson, MgrTask } from "@/lib/ai-manager";
-import { booksByDay, briefText, byUrgency, cleanLimits, goalLine, goalName, goalPace, isQuiet, leadCheck, measure, moneyCheck, productCheck, propose, sayProposal, sayTodo, sayWhy, soldLines, sourceName, taskOf,
+import { booksByDay, briefText, byUrgency, cleanLimits, goalLine, goalName, goalPace, isQuiet, leadCheck, measure, moneyCheck, productCheck, propose, sayProposal, sayTodo, sayWhy, soldLines, sourceName, taskOf, weekCheck,
   type Action, type Base, type Books, type GmRaw, type Goal, type Insight, type ItemLine, type Limits, type Pace } from "@/lib/gm-calc";
 
 type All = Awaited<ReturnType<typeof loadAll>>;
@@ -105,7 +105,7 @@ export async function gmCheck(ownerId: string, watch: Watch, lowKnown: string[],
   const outDays: Record<string, number> = {};
   for (const d of seen) for (const k of Array.isArray(d.state?.out) ? d.state.out : []) outDays[k] = (outDays[k] ?? 0) + 1;
   const books = booksByDay(raw, addDays(day, -60), day);
-  const insight: Insight = { day, products: productCheck(raw, day, outDays), leads: leadCheck(raw, addDays(day, -1), Date.now()), money: moneyCheck(raw, books, day) };
+  const insight: Insight = { day, products: productCheck(raw, day, outDays), leads: leadCheck(raw, addDays(day, -1), Date.now()), money: moneyCheck(raw, books, day), week: weekCheck(raw, books, addDays(day, -1)) };
 
   const sold = new Set(soldLines(raw).map((s) => s.key)), google = list(await rest<{ rating: number | null; review_count: number | null }[]>(`google_accounts?user_id=eq.${ownerId}&select=rating,review_count&limit=1`).catch(() => null))[0];
   // The day's health score is written by gm-learn-server; this check writes the whole state again, so it carries the score over.

@@ -51,17 +51,34 @@ export async function POST(request: Request) {
     if (bal.balance - bal.pending < costPaise) return NextResponse.json({ error: `Not enough balance: ${amount} credits cost ₹${(costPaise / 100).toLocaleString("en-IN")}, your balance is ₹${Math.max(0, Math.floor((bal.balance - bal.pending) / 100)).toLocaleString("en-IN")}.` }, { status: 402 });
   }
   await audit(me, "user.credits", { type: "user", id: userId, after: { amount, franchise: franchise?.code ?? null } }, request);
+  // A franchise PAYS first, then the credits are given (it was: look at the balance, give, then write the debit — unchecked. Two gifts
+  // at once both passed the look, and a debit that failed left free credits). The debit line is written and checked; the balance is
+  // looked at again WITH the line in it; only then are the credits given. If giving fails, the line is taken back.
+  const debitRef = `credits:${userId}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+  const undoDebit = async (why: string) => {
+    const u = await svc(`franchise_ledger?franchise_id=eq.${franchise!.id}&kind=eq.adjustment&payment_ref=eq.${encodeURIComponent(debitRef)}`, { method: "DELETE", headers: { Prefer: "return=minimal" } });
+    if (!u.ok) { console.error("[credits] franchise debit NOT taken back", franchise!.id, debitRef, costPaise, why, u.status); await audit(me, "error.credits.debit_not_undone", { type: "franchise", id: franchise!.id, label: debitRef, note: `${why}: ₹${costPaise / 100} was charged and no credits were given — give it back by an adjustment` }, request); }
+  };
+  if (franchise && costPaise > 0) {
+    const who = (await svc<{ full_name: string | null; username: string | null }[]>(`profiles?id=eq.${userId}&select=full_name,username&limit=1`)).data?.[0];
+    const debit = await svc("franchise_ledger", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
+      franchise_id: franchise.id, kind: "adjustment", amount_paise: -costPaise, user_id: userId,
+      payment_ref: debitRef, note: `${amount} credits to ${who?.full_name || who?.username || "user"} (₹10 a credit)`, created_by: me.id || null,
+    }) });
+    if (!debit.ok) return NextResponse.json({ error: "Your balance could not be charged, so no credits were given. Please try again." }, { status: 502 });
+    const after = await franchiseBalance(franchise.id);
+    if (after.balance - after.pending < 0) {
+      await undoDebit("balance short after the debit");
+      return NextResponse.json({ error: `Not enough balance: ${amount} credits cost ₹${(costPaise / 100).toLocaleString("en-IN")}.` }, { status: 402 });
+    }
+  }
   const r = await fetch(`${SUPA_URL}/rest/v1/rpc/grant_credits`, {
     method: "POST", headers: serviceHeaders(),
     body: JSON.stringify({ p_user: userId, p_amount: amount, p_reason: franchise ? "franchise-grant" : "admin-grant", p_ref: `by:${me.id || me.email}${franchise ? `;fr:${franchise.id}` : ""}` }),
-  });
-  if (!r.ok) return NextResponse.json({ error: await r.text() }, { status: 400 });
-  if (franchise && costPaise > 0) {
-    const who = (await svc<{ full_name: string | null; username: string | null }[]>(`profiles?id=eq.${userId}&select=full_name,username&limit=1`)).data?.[0];
-    await svc("franchise_ledger", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
-      franchise_id: franchise.id, kind: "adjustment", amount_paise: -costPaise, user_id: userId,
-      payment_ref: `credits:${userId}:${Date.now()}`, note: `${amount} credits to ${who?.full_name || who?.username || "user"} (₹10 a credit)`, created_by: me.id || null,
-    }) });
+  }).catch(() => null);
+  if (!r?.ok) {
+    if (franchise && costPaise > 0) await undoDebit("grant_credits failed");
+    return NextResponse.json({ error: r ? await r.text() : "Could not reach the database. No credits were given." }, { status: 400 });
   }
   return NextResponse.json({ ok: true, balance: await r.json(), charged_paise: costPaise });
 }

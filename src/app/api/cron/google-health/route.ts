@@ -4,14 +4,15 @@
 import { NextResponse } from "next/server";
 import { SUPA_URL, serviceConfigured, serviceHeaders } from "@/lib/admin-guard";
 import { runHealthAll } from "@/lib/google-health";
+import { watched } from "@/lib/job-runs";
 
 export const maxDuration = 3600;
 
-export async function GET(request: Request) {
+export const GET = watched("google-health", async function GET(request: Request) {
   if (!process.env.CRON_KEY || request.headers.get("x-cron-key") !== process.env.CRON_KEY) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   if (!serviceConfigured()) return NextResponse.json({ error: "service key missing" }, { status: 503 });
   const rows = await fetch(`${SUPA_URL}/rest/v1/google_accounts?status=eq.ok&refresh_token=neq.&select=user_id&limit=500`, { headers: serviceHeaders(), cache: "no-store" })
     .then((r) => (r.ok ? r.json() : [])).catch(() => []) as { user_id: string }[];
   const r = await runHealthAll(rows.map((x) => x.user_id));
   return NextResponse.json({ ok: true, owners: rows.length, ...r });
-}
+});

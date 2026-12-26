@@ -32,13 +32,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as baileys from "@whiskeysockets/baileys";
 import { cardDigest } from "./card-digest.mjs";
+import { guardedFetch, originOf } from "./url-guard.mjs";
 import { rulesBlock, alertBlock, ownLanguage } from "./ai-rules.mjs";
 import {
   autoTags, bookDays, bookedText, cardAnswer, dayMenu, deskBill, deskDue, deskIntent, deskNothing, deskStatus, formQuestions, formResult, freeSlots,
   parseRating, ratingReply, slotMenu,
   shopItems, matchItems, asksStock, stockAnswer, orderList, orderMenu, orderTurn, orderDoneText, orderOwnerLine,
 } from "./shop-desk.mjs";
-import { isRefusal, followLimit, endReason, leadClosed, onInbound } from "./followup-rules.mjs";
+import { isRefusal, isStop, followLimit, endReason, leadClosed, onInbound } from "./followup-rules.mjs";
 import QRCode from "qrcode";
 import pino from "pino";
 
@@ -123,6 +124,18 @@ async function geminiComplete({ system, messages, maxTokens, temperature }) {
 // Public URL of the app — used in reply links. Set NEXT_PUBLIC_SITE_URL to your
 // deployed/tunnel URL so links are clickable in WhatsApp (localhost never is).
 const PUBLIC_URL = (env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
+/* A picture, video or file is sent by its ADDRESS (from the app, from a setting the owner typed, or from a line the AI wrote). Until
+ * 26 Dec 2026 that address went to WhatsApp's library as it came: a file path on this server or an inner port (another business's
+ * worker, the manager) was opened like any web address and its content went out as a document. Now every address is downloaded HERE
+ * first, under the guard: http(s) only, our own storage and site, or a host that is truly public; each redirect is checked again;
+ * nothing bigger than 64 MB. null = refused or failed, and the caller sends words only. */
+const MEDIA_ALLOWED = [originOf(SUPA_URL), originOf(PUBLIC_URL)].filter(Boolean);
+const mediaBytes = async (u, maxMb = 64) => {
+  if (typeof u !== "string" || !/^https?:\/\//i.test(u.trim())) return null;
+  const buf = await guardedFetch(u.trim(), { allowed: MEDIA_ALLOWED, allowPublic: true, timeoutMs: 90_000, maxBytes: maxMb * 1024 * 1024 });
+  if (!buf || !buf.length) console.log(`[wa] media address refused or empty: ${String(u).slice(0, 120)}`);
+  return buf && buf.length ? buf : null;
+};
 
 /* ---------------- config ---------------- */
 const CONFIG_PATH = path.join(DATA_DIR, "config.json");
@@ -198,6 +211,9 @@ async function sendReply(jid, reply) {
   if (text) {
     const words = text.split(/\s+/).length;
     await typing(jid, Math.min(8000, Math.max(2500, words * 220)));
+    // The holder (or their staff, from the CRM) began to answer this chat while the bot was thinking or "typing": theirs counts and
+    // the bot's is dropped, so the customer never gets two answers to one message (launch list A9).
+    if (humanMuted(jid)) { console.log(`[wa] the holder answered ${jid} meanwhile — the bot's reply is dropped`); return; }
     try {
       await sock.sendMessage(jid, await payload());
     } catch (e) {
@@ -221,14 +237,17 @@ async function sendMediaList(jid, media) {
   for (const url of media) {
     try {
       await typing(jid, 1500); // brief pause — "finding the file"
+      const isFile = /\.(mp4|mov|jpe?g|png|webp|pdf)(\?|#|$)/i.test(url);
+      const bytes = isFile ? await mediaBytes(url) : null;
+      if (isFile && !bytes) throw new Error("address not allowed, or the file could not be read");
       if (/\.(mp4|mov)(\?|#|$)/i.test(url)) {
-        await sock.sendMessage(jid, { video: { url }, caption: BOT_MARKER });
+        await sock.sendMessage(jid, { video: bytes, caption: BOT_MARKER });
       } else if (/\.(jpe?g|png|webp)(\?|#|$)/i.test(url)) {
-        await sock.sendMessage(jid, { image: { url }, caption: BOT_MARKER });
+        await sock.sendMessage(jid, { image: bytes, caption: BOT_MARKER });
       } else if (/\.pdf(\?|#|$)/i.test(url)) {
         const raw = decodeURIComponent(url.split("/").pop().split("?")[0]);
         const fileName = /^shubhora-presentation/i.test(raw) ? "Shubhora Presentation.pdf" : raw;
-        await sock.sendMessage(jid, { document: { url }, mimetype: "application/pdf", fileName });
+        await sock.sendMessage(jid, { document: bytes, mimetype: "application/pdf", fileName });
       } else {
         const fixed = normalizeCardLinks(url);
         const linkPreview = fixed === cardLink() ? await getCardLinkPreview().catch(() => undefined) : undefined;
@@ -361,6 +380,26 @@ function noteHumanEcho(jid, msg, upsertType = "notify", ts = 0, waId = "") {
   captureLearning(jid, echo);
 }
 const humanMuted = (jid) => Date.now() - (humanActive.get(jid) ?? 0) < HUMAN_MUTE_MS;
+/* A customer who writes while the holder is in the chat gets no answer from the bot (it stands aside for 15 minutes). If the holder
+ * then wrote nothing more, that message stayed unanswered for good: the bot woke only for the customer's NEXT message, and many do
+ * not write twice. Now the latest such message is kept, and when the 15 minutes end with no word from the holder after it, it goes
+ * through the usual path once, as if it had just come: every rule is asked again (AI on, plan, never-reply, "not interested",
+ * closed, night, only new numbers). Older than 2 hours it is left alone. (Owner's launch list of 26 Dec 2026, A3.) */
+const waitingAfterHuman = new Map(); // jid -> { m, at }
+let replayUpsert = null;             // the live socket's own "messages.upsert" handler
+const WAITING_MAX_MS = 2 * 60 * 60 * 1000;
+setInterval(() => {
+  const now = Date.now();
+  for (const [jid, w] of waitingAfterHuman) {
+    const human = humanActive.get(jid) ?? 0;
+    if (human > w.at) { waitingAfterHuman.delete(jid); continue; }            // the holder answered after it
+    if (now - human < HUMAN_MUTE_MS) continue;                                 // still the holder's time
+    waitingAfterHuman.delete(jid);
+    if (now - w.at > WAITING_MAX_MS || !replayUpsert) continue;
+    console.log(`[wa] ${jid}: no word from the holder after the customer's message — the usual path takes it now`);
+    Promise.resolve().then(() => replayUpsert({ messages: [w.m], type: "notify", replay: true })).catch((e) => console.error("[wa] waiting message:", e?.message ?? e));
+  }
+}, 60_000).unref();
 
 /* ---------------- voice notes → text (local Whisper) ----------------
  * WhatsApp voice notes are OGG/Opus. ffmpeg converts to 16 kHz WAV, then
@@ -1506,14 +1545,20 @@ Still end with exactly one short question, also in ${lang}.`,
 let aiOutageNotifiedAt = 0;
 async function notifyAiOutage(msg) {
   if (!/prepayment credits|RESOURCE_EXHAUSTED|quota|429|API key not valid|PERMISSION_DENIED/i.test(msg)) return;
-  if (Date.now() - aiOutageNotifiedAt < 6 * 3600 * 1000) return;
+  if (Date.now() - aiOutageNotifiedAt < 24 * 3600 * 1000) return;
   if (!me?.id || state !== "connected") return;
   aiOutageNotifiedAt = Date.now();
+  // The AI key and its balance are the platform's, not this business's: the alarm with the cause goes to the platform's owners
+  // (one an hour for all workers together: /api/notify/owner). Until 26 Dec 2026 every business was told "Gemini API error … top up
+  // at ai.studio" in its own chat, which it can do nothing about (launch list A16). The business gets one plain line a day.
+  if (env.CRON_KEY) fetch(`${PUBLIC_URL}/api/notify/owner`, { method: "POST", headers: { "content-type": "application/json", "x-cron-key": env.CRON_KEY },
+    body: JSON.stringify({ subject: "WhatsApp AI replies are failing", key: "wa-ai-outage", text: `The AI service refused a WhatsApp reply.\nError: ${msg.slice(0, 300)}\n\nCustomers get only the basic automatic reply until this is fixed (balance, quota or key of the AI service).` }),
+    signal: AbortSignal.timeout(15_000) }).catch(() => {});
   const own = me.id.split(":")[0] + "@s.whatsapp.net";
   await sock.sendMessage(own, {
-    text: `⚠️ *AI assistant paused*\nGemini API error: ${msg.slice(0, 160)}\n\nCustomers are getting the basic auto-reply only — no AI answers, no lead alerts, no daily posters until this is fixed. Top up at https://ai.studio/projects (Billing).` + BOT_MARKER,
+    text: "⚠️ *AI replies are paused for a short while*\nYour customers are getting the simple automatic reply. Our team has been told and is on it. Until then you can answer chats yourself.\n\nAI के जवाब थोड़ी देर के लिए रुके हैं। ग्राहकों को साधारण जवाब जा रहा है। हमारी team को ख़बर है। तब तक आप खुद जवाब दे सकते हैं।" + BOT_MARKER,
   });
-  console.log("[ai] owner notified about AI outage");
+  console.log("[ai] AI outage: the platform was told, the holder got the plain line");
 }
 
 // Generate ONE personalised follow-up message for a contact (AI, card-grounded).
@@ -1631,7 +1676,8 @@ async function runFollowups() {
         const art = ownPic || (mine ? null : await followupImage(e.step));
         const caption = (art?.greet ? art.greet + "\n\n" : "") + splitMedia(msg).text;
         await typing(jid, 2500);
-        if (art) await sock.sendMessage(jid, { image: { url: art.url }, caption: caption + BOT_MARKER });
+        const artPic = art ? await mediaBytes(art.url, 16) : null;
+        if (artPic) await sock.sendMessage(jid, { image: artPic, caption: caption + BOT_MARKER });
         else await sock.sendMessage(jid, { text: caption + BOT_MARKER });
         botSentAt.set(jid, Date.now());
         noteReply(jid);
@@ -1846,6 +1892,9 @@ async function isNeverReply(jid) {
 /** "Not interested" in the CRM (owner, 23 Oct 2026): the lead carries the tag below and no automatic message goes to it — no AI
  *  reply, no follow-up. Read from the lead itself (cached a minute), so the owner's choice in the app takes effect at once. */
 const AI_STOP_TAG = "not-interested";
+// "I answer this chat myself" (the chat screen's switch, 26 Dec 2026; AI_OFF_TAG in src/lib/crm-pro.ts): no AI reply and no
+// follow-up in this one chat until it is given back. The lead stays as it is.
+const AI_OFF_TAG = "ai-off";
 // Personal chats (owner, 23 Oct 2026): the AI tags them "personal" (markPersonal) and from then on stays silent; the app keeps
 // them out of Today and the call list. "not-personal" = the owner said it is a customer: never marked personal again.
 const aiStopCache = new Map();   // jid -> { at, stop, notPersonal }
@@ -1862,12 +1911,30 @@ async function leadFlags(jid) {
   if (!Array.isArray(rows)) return hit ?? none;   // database not reachable: keep the last answer
   const tags = rows.flatMap((x) => (Array.isArray(x.tags) ? x.tags : []));
   const notPersonal = tags.includes("not-personal");
-  const flags = { at: Date.now(), stop: tags.includes(AI_STOP_TAG) || (tags.includes("personal") && !notPersonal), notPersonal, closed: leadClosed(rows) };   // closed (sold, lost…) ends the follow-ups only; the AI still answers
+  const flags = { at: Date.now(), stop: tags.includes(AI_STOP_TAG) || tags.includes(AI_OFF_TAG) || (tags.includes("personal") && !notPersonal), notPersonal, closed: leadClosed(rows) };   // closed (sold, lost…) ends the follow-ups only; the AI still answers
   aiStopCache.set(jid, flags);
   if (aiStopCache.size > 5000) aiStopCache.delete(aiStopCache.keys().next().value);
   return flags;
 }
 async function aiStopped(jid) { return (await leadFlags(jid)).stop; }
+
+/** A clear "stop" (followup-rules isStop): the lead is marked in the CRM (leads.opted_out), which festival wishes, offers, broadcasts
+ *  and the CRM's own follow-up all obey. Until 26 Dec 2026 only this worker's follow-up ended and the rest kept going (launch list A4).
+ *  The lead row may be a moment away (it is saved by the same message), so an empty answer is tried once more. */
+const optedOutMarked = new Set();
+async function markOptedOut(jid) {
+  if (!cardContext || !SUPA_URL || !SUPA_KEY || optedOutMarked.has(jid)) return;
+  const pn = await phoneOf(jid);
+  if (!pn) return;
+  const headers = { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}`, "Content-Type": "application/json", Prefer: "return=representation" };
+  const once = async () => {
+    const r = await fetch(`${SUPA_URL}/rest/v1/leads?owner_id=eq.${cardContext.owner_id}&phone=eq.${encodeURIComponent("+" + pn)}&select=id`, { method: "PATCH", headers, body: JSON.stringify({ opted_out: true }) }).catch(() => null);
+    const rows = r?.ok ? await r.json().catch(() => []) : [];
+    if (Array.isArray(rows) && rows.length) { optedOutMarked.add(jid); console.log(`[wa] ${jid} said stop — marked "no more messages" in the CRM`); return true; }
+    return false;
+  };
+  if (!(await once())) setTimeout(() => { once().catch(() => {}); }, 10_000);
+}
 
 function stopFollowups(jid) {
   if (followups[jid]?.active) { followups[jid].active = false; followups[jid].updatedAt = Date.now(); saveFollowups(); }
@@ -2217,9 +2284,10 @@ async function startWhatsApp() {
   sock.ev.on("contacts.upsert", (cs) => { for (const c of cs ?? []) { noteContact(c.id, c.name || c.notify || ""); notePerson(c, false); } });
   sock.ev.on("contacts.update", (cs) => { for (const c of cs ?? []) if (c?.name) notePerson(c, false); });
 
-  sock.ev.on("messages.upsert", async ({ messages, type }) => {
-    console.log(`[wa] upsert type=${type} count=${messages.length} enabled=${config.enabled}`);
+  const onUpsert = async ({ messages, type, replay = false }) => {
+    console.log(`[wa] upsert type=${type} count=${messages.length} enabled=${config.enabled}${replay ? " (a waiting message)" : ""}`);
     if (!config.enabled) {
+      if (replay) return;   // switched off meanwhile: the holder answers by hand
       // Owner switched the bot off — stays fully silent, but the CRM still gets every chat.
       const now = Math.floor(Date.now() / 1000);
       for (const m of messages) {
@@ -2227,6 +2295,8 @@ async function startWhatsApp() {
         if (jid.endsWith("@g.us") || jid === "status@broadcast") continue;
         learnPn(jid, m.key);
         const mts = Number(m.messageTimestamp ?? 0);
+        // "Stop" is kept even while the bot is off: wishes and offers go from other places.
+        if (!m.key?.fromMe && (type === "notify" || (mts && now - mts <= 180)) && isStop(stripMarker(extractText(m.message) || ""))) markOptedOut(jid).catch(() => {});
         if (type === "notify" || (mts && now - mts <= 180)) logWaMessage({ jid, waId: m.key?.id, fromMe: !!m.key?.fromMe, msg: m.message, name: m.key?.fromMe ? "" : (m.pushName ?? ""), ts: mts }).catch(() => {});
       }
       return;
@@ -2248,14 +2318,14 @@ async function startWhatsApp() {
         {
           // CRM log — live messages and anything from the last 3 min only (no history dumps on reconnect).
           const mts = Number(m.messageTimestamp ?? 0);
-          if (!never && (type === "notify" || (mts && nowSec - mts <= 180))) {
+          if (!replay && !never && (type === "notify" || (mts && nowSec - mts <= 180))) {
             logWaMessage({ jid, waId: m.key?.id, fromMe: !!m.key?.fromMe, msg: m.message, name: m.key?.fromMe ? "" : (m.pushName ?? ""), ts: mts }).catch(() => {});
           }
         }
         if (m.key?.fromMe) { noteHumanEcho(jid, m.message, type, Number(m.messageTimestamp ?? 0), m.key?.id ?? ""); continue; }
         // The same message can arrive twice (a "notify" and an "append" replay after a reconnect, or a retry):
         // answer it once.
-        if (alreadyHandled(m.key?.id)) { console.log(`[wa] duplicate ${m.key?.id} — skipped`); continue; }
+        if (!replay && alreadyHandled(m.key?.id)) { console.log(`[wa] duplicate ${m.key?.id} — skipped`); continue; }
         // Process live ("notify") messages, plus queued/offline ones from the
         // last 3 min (they may arrive as "append" after a reconnect). Skip old history.
         const ts = Number(m.messageTimestamp ?? 0);
@@ -2263,7 +2333,7 @@ async function startWhatsApp() {
         if (never) { console.log(`[wa] ${jid} is on the never-reply list — no reply`); continue; }
         if (await isTeamNumber(jid).catch(() => false)) { console.log(`[wa] ${jid} is on the AI Manager team — no bot reply`); teamVoiceToLog(m).catch(() => {}); markTeam(jid).catch(() => {}); continue; }
         // Marked "Not interested" in the CRM: the message is in the CRM already (logged above); no AI reply, no follow-up.
-        if (await aiStopped(jid).catch(() => false)) { stopFollowups(jid); console.log(`[wa] ${jid} is "not interested" in the CRM — no reply`); continue; }
+        if (await aiStopped(jid).catch(() => false)) { stopFollowups(jid); console.log(`[wa] ${jid}: the AI is off for this chat in the CRM (not interested, personal, or "I answer myself") — no reply`); continue; }
         // New AI (switch in Super Admin): null = everything as before.
         const mode = agentMode();
         // A message from a Facebook / Instagram ad is a customer even if this number was once marked personal.
@@ -2291,6 +2361,7 @@ async function startWhatsApp() {
             m.message?.ephemeralMessage?.message ??
             m.message?.viewOnceMessage?.message ??
             m.message ?? {};
+          if (!replay && humanMuted(jid) && !personalContact && (inner.audioMessage || inner.imageMessage || inner.videoMessage || inner.documentMessage)) waitingAfterHuman.set(jid, { m, at: Date.now() });
           if (inner.audioMessage && canAutoReply(jid) && !humanMuted(jid) && !personalContact) {
             const name = m.pushName ?? "";
             console.log(`[wa] voice note from ${name} (${jid})`);
@@ -2350,8 +2421,9 @@ async function startWhatsApp() {
         const name = m.pushName ?? "";
         // "No more messages": kept at once, whoever answers this chat (the AI, the menu, the owner, nobody).
         if (isRefusal(text)) noteFollowupInbound(jid, name, text);
+        if (isStop(text)) markOptedOut(jid).catch(() => {});
         console.log(`[wa] ${name} (${jid}): ${text.slice(0, 80)}`);
-        bump("in");
+        if (!replay) bump("in");
 
         // loop / spam guard — stop bot-vs-bot ping-pong. A muted chat still
         // records the lead; a cooldown just waits a few seconds.
@@ -2363,7 +2435,9 @@ async function startWhatsApp() {
         // message as a lead, but say nothing for 15 minutes.
         if (humanMuted(jid)) {
           console.log(`[wa] skip (human active) ${jid}`);
-          if (!personalContact) saveLead(jid, name, text);
+          // Kept, so that somebody comes back to it if the holder does not (waitingAfterHuman). A waiting message that meets the
+          // holder again is theirs: it is not kept a second time.
+          if (!personalContact && !replay) { saveLead(jid, name, text); waitingAfterHuman.set(jid, { m, at: Date.now() }); }
           continue;
         }
 
@@ -2438,7 +2512,9 @@ async function startWhatsApp() {
         console.error("[wa] handle error", e?.message ?? e);
       }
     }
-  });
+  };
+  sock.ev.on("messages.upsert", onUpsert);
+  replayUpsert = onUpsert;
 }
 
 /* ---------------- documents the bot may send ----------------
@@ -2636,8 +2712,9 @@ async function deliver(jid, reply) {
     const { text: cap, media } = splitMedia(reply);
     try {
       await typing(jid, 2500);
+      if (humanMuted(jid)) { console.log(`[wa] the holder answered ${jid} meanwhile — the bot's reply is dropped`); return; }
       try { await sendCardPreview(jid, cap); }
-      catch (e) { console.error("[wa] rich preview failed, sending image:", e?.message ?? e); await sock.sendMessage(jid, { image: { url: cardImageUrl() }, caption: normalizeCardLinks(cap) + BOT_MARKER }); }
+      catch (e) { console.error("[wa] rich preview failed, sending image:", e?.message ?? e); const cardPic = await mediaBytes(cardImageUrl(), 16); await sock.sendMessage(jid, cardPic ? { image: cardPic, caption: normalizeCardLinks(cap) + BOT_MARKER } : { text: normalizeCardLinks(cap) + BOT_MARKER }); }
       botSentAt.set(jid, Date.now());
       await sendMediaList(jid, media);
       noteReply(jid);
@@ -2875,6 +2952,8 @@ const server = createServer(async (req, res) => {
       }));
       return json(res, 200, {
         enabled: config.followup?.enabled !== false,
+        // Does it really send follow-ups now? (the switch above, AND the bot switched on, AND a plan with AI replies: runFollowups)
+        sending: config.followup?.enabled !== false && config.enabled !== false && aiActive(),
         total: list.length,
         active: list.filter((x) => x.active && !x.optedOut).length,
         optedOut: list.filter((x) => x.optedOut).length,
@@ -2893,8 +2972,8 @@ const server = createServer(async (req, res) => {
       let sent = false;
       if (msg && dest && state === "connected") {
         const jid = dest + "@s.whatsapp.net";
-        const pic = /^https:\/\//.test(String(imageUrl || "")) ? imageUrl : "";
-        if (pic) await sock.sendMessage(jid, { image: { url: pic }, caption: msg + BOT_MARKER });
+        const pic = /^https:\/\//.test(String(imageUrl || "")) ? await mediaBytes(imageUrl, 16) : null;
+        if (pic) await sock.sendMessage(jid, { image: pic, caption: msg + BOT_MARKER });
         else await sock.sendMessage(jid, { text: msg + BOT_MARKER });
         sent = true;
       }
@@ -2949,17 +3028,15 @@ const server = createServer(async (req, res) => {
         throw lastErr || new Error("status send failed");
       };
       if (videoUrl) {
-        const rv = await fetch(String(videoUrl));
-        if (!rv.ok) return json(res, 400, { error: "video fetch failed" });
-        const video = Buffer.from(await rv.arrayBuffer());
+        const video = await mediaBytes(String(videoUrl));
+        if (!video) return json(res, 400, { error: "video fetch failed" });
         const meta = await statusVideoMeta(video);   // seconds, width, height, jpegThumbnail → the status shows and plays
         const audience = await sendStatus({ video, caption: String(caption || "").slice(0, 600), mimetype: "video/mp4", gifPlayback: false, ...meta });
         return json(res, 200, { ok: true, audience, video: true, seconds: meta.seconds ?? null });
       }
       if (!(await waitConnected(90_000))) return json(res, 409, { error: "not connected" });
-      const r = await fetch(String(imageUrl || ""));
-      if (!r.ok) return json(res, 400, { error: "image fetch failed" });
-      const image = Buffer.from(await r.arrayBuffer());
+      const image = await mediaBytes(String(imageUrl || ""), 16);
+      if (!image) return json(res, 400, { error: "image fetch failed" });
       const audience = await sendStatus({ image, caption: String(caption || "").slice(0, 600) });
       return json(res, 200, { ok: true, audience });
     }
@@ -2967,25 +3044,26 @@ const server = createServer(async (req, res) => {
       if (!planActive()) return json(res, 402, { error: "plan_expired" });
       const { to, text, imageUrl, videoUrl, documentUrl, fileName, asOwner, sentBy, expect, reviewLink } = await readBody(req);
       if (state !== "connected") return json(res, 409, { error: "not connected" });
-      const jid = to.replace(/[^0-9]/g, "") + "@s.whatsapp.net";
+      const jid = String(to ?? "").replace(/[^0-9]/g, "") + "@s.whatsapp.net";
+      // The picture, video or file is read here first, under the guard (see mediaBytes): an address that is refused sends nothing.
+      const mediaUrl = imageUrl || videoUrl || documentUrl || "";
+      const media = mediaUrl ? await mediaBytes(String(mediaUrl)) : null;
+      if (mediaUrl && !media) return json(res, 400, { error: "media fetch failed", message: "This file could not be read. Send it again from the app." });
       // "How was it? 1–5" (askForReview, rating first): the customer's number answer is read by runDesk for three days.
       if (expect === "rating") { agentState[jid] = { ...(agentState[jid] || {}), rate: { link: String(reviewLink || "").slice(0, 300), at: Date.now() }, updatedAt: Date.now() }; saveAgentState(); }
       let sent;
       if (!asOwner) automationInFlight.set(jid, (automationInFlight.get(jid) ?? 0) + 1);
       try {
-        if (imageUrl) sent = await sock.sendMessage(jid, { image: { url: imageUrl }, caption: text || "" });
+        if (imageUrl) sent = await sock.sendMessage(jid, { image: media, caption: text || "" });
         else if (videoUrl) {
           // a video into a chat (the status video sent to a customer, or to oneself to check it): same file, same
           // length / size / preview fields as a status
-          const rv = await fetch(String(videoUrl));
-          if (!rv.ok) return json(res, 400, { error: "video fetch failed" });
-          const video = Buffer.from(await rv.arrayBuffer());
-          const meta = await statusVideoMeta(video);
-          sent = await sock.sendMessage(jid, { video, caption: text || "", mimetype: "video/mp4", gifPlayback: false, ...meta });
+          const meta = await statusVideoMeta(media);
+          sent = await sock.sendMessage(jid, { video: media, caption: text || "", mimetype: "video/mp4", gifPlayback: false, ...meta });
         }
         else if (documentUrl) {
           const name = String(fileName || "file.pdf").replace(/[^\w .()-]/g, "").slice(0, 80) || "file.pdf";
-          sent = await sock.sendMessage(jid, { document: { url: documentUrl }, mimetype: /\.pdf(\?|$)/i.test(documentUrl) ? "application/pdf" : "application/octet-stream", fileName: name, caption: text || "" });
+          sent = await sock.sendMessage(jid, { document: media, mimetype: /\.pdf(\?|$)/i.test(String(documentUrl)) ? "application/pdf" : "application/octet-stream", fileName: name, caption: text || "" });
         }
         else sent = await sock.sendMessage(jid, { text });
       } finally {

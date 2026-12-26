@@ -1,0 +1,28 @@
+// The caring partner's reminders — every MINUTE from cron:
+//   curl -H "x-cron-key: $CRON_KEY" http://127.0.0.1:3001/api/cron/reminders
+// For every account: ring the owner's own reminders that are due this minute (WhatsApp when the account can, and always the phone
+// notification), read a short answer ("done / in 10 minutes / not today"), nudge once, write down what was missed, and send the
+// morning and the evening word to those who chose them (src/lib/partner-server.ts). It does not need AI Manager to be switched on.
+// Before migration 0132 has run it answers { ready: false } and does nothing: reminders then still go by the hour from /api/cron/ai-manager.
+import { NextResponse } from "next/server";
+import { serviceConfigured } from "@/lib/admin-guard";
+import { ringDue } from "@/lib/partner-server";
+import { watched } from "@/lib/job-runs";
+
+export const maxDuration = 55;
+
+// One run at a time in this process: a slow minute is not overtaken by the next one (each row is claimed in the database as well).
+let running = false;
+async function run(request: Request) {
+  if (!process.env.CRON_KEY || request.headers.get("x-cron-key") !== process.env.CRON_KEY) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  if (!serviceConfigured()) return NextResponse.json({ error: "service key missing" }, { status: 503 });
+  if (running) return NextResponse.json({ ok: true, busy: true, due: 0, rung: 0, nudged: 0, missed: 0, words: 0 });
+  running = true;
+  try {
+    const { ready, due, rung, nudged, missed, words } = await ringDue();
+    return NextResponse.json({ ok: true, ready, due, rung, nudged, missed, words });
+  } finally { running = false; }
+}
+
+export const POST = (request: Request) => run(request);
+export const GET = watched("reminders", run);

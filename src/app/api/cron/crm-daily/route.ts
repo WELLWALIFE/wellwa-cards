@@ -12,12 +12,13 @@ import { notify } from "@/lib/notify";
 import { businessOf, cardOf, hindiCard, sendCustomer } from "@/lib/customer-send";
 import { istToday } from "@/lib/bookings";
 import { DEFAULT_PREFS, type CrmPrefs } from "@/lib/crm-pro";
+import { watched } from "@/lib/job-runs";
 
 export const maxDuration = 285;
 const list = <T,>(r: { data: T[] | null }): T[] => (Array.isArray(r.data) ? r.data : []);
 const enc = encodeURIComponent;
 
-export async function GET(request: Request) {
+export const GET = watched((r) => `crm-daily-${new URL(r.url).searchParams.get("job") === "morning" ? "morning" : "evening"}`, async function GET(request: Request) {
   if (!process.env.CRON_KEY || request.headers.get("x-cron-key") !== process.env.CRON_KEY) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   if (!serviceConfigured()) return NextResponse.json({ error: "service key missing" }, { status: 503 });
   const u = new URL(request.url);
@@ -78,4 +79,4 @@ export async function GET(request: Request) {
     } catch (e) { console.error("[crm-daily]", owner.slice(0, 8), (e as Error).message); }
   }
   return NextResponse.json({ ok: true, job, date, ...out });
-}
+});

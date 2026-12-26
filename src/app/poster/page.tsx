@@ -161,8 +161,8 @@ export default function TodayPage() {
           // Delivered, and no design picked yet: "select any one from 6" opens until one is — once per visit after "go to the app".
           let chose = false; try { chose = sessionStorage.getItem("shubhora.choose-seen") === "1"; } catch { /* */ }
           if (o.data.chooseDesign && !chose) { router.replace("/poster/site/choose"); return; }
-          // Ordered and not paid: the order page (thank you + Pay) every time, until it is paid.
-          if (st === "pay" && !o.data.hasCard) { router.replace("/poster/site/order"); return; }
+          // Ordered and not paid: the order page (thank you + Pay), once per visit, so its "Go to the app" stays (26 Dec 2026: it opened every time).
+          if (st === "pay" && !o.data.hasCard && !seen) { router.replace("/poster/site/order"); return; }
           // A free preview (Part 5): its link and the Pay buttons are on the order page — opened once per visit, so "Go to the app" stays.
           if (st === "preview" && !o.data.hasCard && !seen) { router.replace("/poster/site/order"); return; }
           // Super Admin's Fresh start, not walked yet (lib/fresh-start.ts): the set-up walk opens, every answer filled in — once per visit,

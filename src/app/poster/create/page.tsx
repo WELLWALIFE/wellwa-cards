@@ -26,8 +26,8 @@ function CreateHubInner() {
   const fromList = params.get("from") === "hub";
 
   const doors: Door[] = [
-    { key: "poster", I: Sparkles, t: hi ? "Poster & Status" : "Poster & Status", s: hi ? "रोज़ का poster और 15 सेकंड का video status — free" : "A new poster every day and a 15-second video for Status — free", items: [
-      { href: "/poster", I: Sparkles, t: hi ? "आज का poster" : "Today's poster", s: hi ? "रोज़ अपने-आप बनता है — देखें, WhatsApp या Status पर भेजें" : "Made for you every day. Look at it and send it on WhatsApp or Status", tag: "FREE" },
+    { key: "poster", I: Sparkles, t: hi ? "Poster & Status" : "Poster & Status", s: free ? (hi ? "रोज़ का poster और 15 सेकंड का video status — Standard plan में" : "A new poster every day and a 15-second video for Status — in the Standard plan") : hi ? "रोज़ का poster और 15 सेकंड का video status" : "A new poster every day and a 15-second video for Status", items: [
+      { href: "/poster", I: Sparkles, t: hi ? "आज का poster" : "Today's poster", s: hi ? "रोज़ अपने-आप बनता है — देखें, WhatsApp या Status पर भेजें" : "Made for you every day. Look at it and send it on WhatsApp or Status", paid: true },
       { href: "/poster/idea", I: PenLine, t: hi ? "अपने idea से post" : "A post from my idea", s: hi ? "एक line लिखें — AI poster और caption बनाएगा · 2 credits" : "Write one line — the AI makes the poster and caption · 2 credits", tag: "AI" },
       { href: "/poster/calendar", I: CalendarDays, t: hi ? "महीने का plan" : "Plan for the month", s: hi ? "AI पूरे महीने के posts लिखता है — poster के शब्द, caption, hashtags; आप बदलें" : "The AI writes the month's posts — poster words, caption, hashtags; you change any" },
       { href: "/poster/brand/setup", I: Palette, t: hi ? "मेरा brand" : "My brand", s: hi ? "रंग, अंदाज़, भाषा, ग्राहक — हर poster और caption इसी से" : "Colours, tone, language, customers — every poster and caption follows it" },
@@ -76,7 +76,10 @@ function CreateHubInner() {
   return (
     <div className="space-y-3">
       <h1 className="text-lg font-bold">{hi ? "बनाएँ" : "Create"}</h1>
-      <Guide hi="छह चीज़ें बना सकते हैं — poster, video, ads, brand, AI training, card। रोज़ का poster अपने-आप बन जाता है। बाकी जब चाहें बनाएँ।" en="You can make six things: poster, video, ads, brand, AI training and card. Your daily poster makes itself. Make the rest whenever you like." />
+      {/* A free account gets no daily poster (owner, 17 Dec 2026: /api/poster/today answers 402), so it is not told that one makes itself. */}
+      {free
+        ? <Guide hi="छह चीज़ें बना सकते हैं — poster, video, ads, brand, AI training, card। रोज़ का poster Standard plan में अपने-आप बनता है। बाकी जब चाहें बनाएँ।" en="You can make six things: poster, video, ads, brand, AI training and card. The daily poster makes itself in the Standard plan. Make the rest whenever you like." />
+        : <Guide hi="छह चीज़ें बना सकते हैं — poster, video, ads, brand, AI training, card। रोज़ का poster अपने-आप बन जाता है। बाकी जब चाहें बनाएँ।" en="You can make six things: poster, video, ads, brand, AI training and card. Your daily poster makes itself. Make the rest whenever you like." />}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         {doors.map((d) => (
           <button key={d.key} type="button" onClick={() => router.push(d.href ?? `/poster/create?door=${d.key}&from=hub`)} className="flex flex-col items-start gap-2 rounded-2xl border border-border bg-surface p-4 text-left">

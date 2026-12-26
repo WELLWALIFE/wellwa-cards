@@ -90,15 +90,17 @@ export async function DELETE(request: Request) {
       const { error: rmErr } = await admin.storage.from("media").remove(keys);
       if (rmErr) console.error("[jobs] delete: storage remove failed", id, rmErr.message);
     }
-    // A PAUSED video still holds its credits (it was going to continue). Deleting it hands them back.
-    const { data: state } = await admin.from("media_jobs").select("error, cost").eq("id", id).single();
+    // A PAUSED video still holds its credits (it was going to continue). Deleting it hands them back — to the ONE request that
+    // really removes the row: the delete returns what it removed, and only then is the refund made. (The refund used to come
+    // first, from a separate read, so two deletes arriving together both read "PAUSED" and both refunded.)
+    await admin.from("media_job_scenes").delete().eq("job_id", id).then(() => {}, () => {});
+    const { data: gone, error: delErr } = await admin.from("media_jobs").delete().eq("id", id).eq("owner_id", session.user.id).select("id, error, cost");
+    if (delErr) return NextResponse.json({ error: "Could not delete this video." }, { status: 500 });
+    const state = gone?.[0];
     if (state && /^PAUSED/.test(String(state.error ?? "")) && Number(state.cost) > 0) {
       const { error: refundErr } = await admin.rpc("grant_credits", { p_user: session.user.id, p_amount: Number(state.cost), p_reason: "paused-delete-refund", p_ref: id });
-      if (refundErr) console.error("[jobs] paused delete refund failed", id, refundErr);
+      if (refundErr) console.error("[jobs] paused delete refund failed — the video is deleted, give back", Number(state.cost), "credits to", session.user.id, id, refundErr);
     }
-    await admin.from("media_job_scenes").delete().eq("job_id", id).then(() => {}, () => {});
-    const { error: delErr } = await admin.from("media_jobs").delete().eq("id", id).eq("owner_id", session.user.id);
-    if (delErr) return NextResponse.json({ error: "Could not delete this video." }, { status: 500 });
     return NextResponse.json({ ok: true, deleted: true, files: keys.length });
   }
 

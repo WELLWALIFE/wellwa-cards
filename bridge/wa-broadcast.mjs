@@ -8,6 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { jobRuns } from "./job-runs.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const APP = path.resolve(__dirname, "..");
@@ -98,4 +99,7 @@ async function main() {
     console.log(`[broadcast] ${b.id.slice(0, 8)}: +${ok} sent, ${bad} failed`);
   }
 }
-main().catch((e) => { console.error("[broadcast] fatal", e); process.exit(1); });
+// The watchman's book (bridge/job-runs.mjs): "started" is not waited for, so the 45 s of sending time stay whole.
+const { jobTried, jobOk, jobFailed } = jobRuns(env);
+void jobTried("wa-broadcast");
+main().then(() => jobOk("wa-broadcast")).catch(async (e) => { console.error("[broadcast] fatal", e); await jobFailed("wa-broadcast", e); process.exit(1); });

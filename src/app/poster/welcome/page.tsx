@@ -24,14 +24,26 @@ export default function WelcomePage() {
     }).catch(() => undefined);
   }, []);
   return (
-    <div className="mx-auto max-w-md space-y-8 py-10 text-center">
+    <div className="mx-auto max-w-md space-y-6 py-10 text-center">
       <span className="mx-auto grid h-20 w-20 place-items-center rounded-full grad-brand text-white shadow-float"><PartyPopper className="h-9 w-9" /></span>
       <div className="space-y-2">
         <h1 className="text-2xl font-bold">{hi ? `बधाई हो${name ? `, ${name}` : ""}!` : `Congratulations${name ? `, ${name}` : ""}!`}</h1>
         <p className="text-base font-semibold">{hi ? "आपका registration हो गया है।" : "Your registration is done."}</p>
-        <p className="text-sm text-muted">{/* Owner, 13 Nov 2026: no "5 minutes", no free card — the website is made by the team and delivered within 24–48 hours of the payment. */}
-          {hi ? "कुछ details बताइए। Plan चुनने के बाद हमारी team आपकी website और digital business card 24 से 48 घंटे में बनाकर देगी।" : "Fill in a few details. After you choose a plan, our team makes your website and digital business card and delivers them within 24 to 48 hours."}</p>
       </div>
+      {/* What happens next, as the app really does it since 18 Dec 2026 (lib/site-preview.ts): the website is made free as a private
+          preview in about a minute (the Make screen's "See my website free"), and the payment makes that same website live at once.
+          Before, this said "after you choose a plan … 24 to 48 hours" and never named the free preview (26 Dec 2026). */}
+      <ol className="space-y-2.5 rounded-2xl border border-border bg-surface p-4 text-left">
+        {(hi
+          ? ["कुछ details बताइए", "अपनी website free में देखिए — लगभग एक मिनट में तैयार", "पसंद आए तो payment करें — website और digital card तुरंत live। पसंद न आए तो कुछ नहीं देना।"]
+          : ["Tell us a few details", "See your website free — ready in about a minute", "Like it? Pay, and your website and digital card go live at once. Don't like it? You pay nothing."]
+        ).map((line, i) => (
+          <li key={i} className="flex items-start gap-3 text-sm">
+            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full grad-brand text-xs font-bold text-white">{i + 1}</span>
+            <span className="min-w-0 flex-1 font-medium">{line}</span>
+          </li>
+        ))}
+      </ol>
       <div className="space-y-2">
         {/* Owner, 25 Dec 2026: the set-up as a talk with the AI Manager, one question at a time. A fresh account gets it first; the form
             stays right under it. Someone in the middle of the form goes on with the form. */}

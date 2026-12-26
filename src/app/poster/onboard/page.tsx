@@ -303,6 +303,9 @@ function Onboard() {
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
+  // Changing the login mobile asks for the password (/api/account/details answers "password_needed"); the box shows only then.
+  const [pwAsk, setPwAsk] = useState(false);
+  const [mobilePw, setMobilePw] = useState("");
   // Messages that belong to ONE control are shown right under it, not in `err` (the line above the Next button, far from the field):
   // a missing / wrong answer under its field (+ focus), a failed photo under that photo, the AI's failure under "Write with AI", Skip's under Skip.
   const [fieldErr, setFieldErr] = useState<{ k: string; msg: string } | null>(null);
@@ -727,7 +730,11 @@ function Onboard() {
       const phone = digits.slice(-10);
       let partnerMissed = false;
       try {
-        const r = await api<{ ok?: boolean; error?: string; note?: string }>("/api/account/details", { method: "POST", json: { name: you.name.trim(), phone, photo: you.photo || "" } });
+        const r = await api<{ ok?: boolean; error?: string; note?: string; code?: string }>("/api/account/details", { method: "POST", json: { name: you.name.trim(), phone, photo: you.photo || "", ...(pwAsk && mobilePw ? { password: mobilePw } : {}) } });
+        if (!r.ok && r.data.code === "password_needed") { setPwAsk(true); setErr(T("This mobile number is also your login. To change it, type your password below and press Save again.", "यह mobile number आपका login भी है। इसे बदलने के लिए नीचे अपना password लिखें और दोबारा Save दबाएँ।")); return; }
+        if (!r.ok && r.data.code === "password") { setPwAsk(true); setErr(T("The password is not correct. Your mobile number was not changed.", "Password सही नहीं है। आपका mobile number नहीं बदला।")); return; }
+        if (!r.ok && r.data.code === "locked") { setErr(T("Too many wrong passwords. Please wait 15 minutes and try again.", "कई बार गलत password डाला गया। 15 मिनट रुककर दोबारा try करें।")); return; }
+        setPwAsk(false); setMobilePw("");
         if (!r.ok) { setErr(hi ? "Save नहीं हुआ। दोबारा try करें।" : (r.data.error ?? "Could not save. Please try again.")); return; }
         // The WhatsApp number lives in the card facts (the profile exists, so the route takes it); the city and
         // address go on the account's business right away.
@@ -2136,6 +2143,12 @@ function Onboard() {
           </div>
           {username === null && <ClaimUsername onDone={async () => { await bumpServerBase(true); return loadUsername(); }} />}
           {err && <p className="text-sm text-danger">{err}</p>}
+          {pwAsk && (
+            <label className="block text-xs font-semibold text-muted">{T("Your password", "आपका password")}
+              <input type="password" autoComplete="current-password" value={mobilePw} onChange={(e) => setMobilePw(e.target.value)} className="mt-1 w-full rounded-2xl border-2 border-border bg-surface px-3 py-3 text-sm outline-none focus:border-brand" />
+              <a href="/forgot" className="mt-1 inline-block font-normal text-brand-ink underline">{T("Forgot password?", "Password भूल गए?")}</a>
+            </label>
+          )}
           <button type="button" data-embed-hide onClick={nextFromYou} disabled={busy === "you"}
             className="w-full rounded-2xl grad-brand py-3.5 text-base font-semibold text-white shadow-card disabled:opacity-70">
             {busy === "you" ? T("Saving…", "Save हो रहा है…") : editing ? T("Save", "Save करें") : T("Next →", "आगे →")}

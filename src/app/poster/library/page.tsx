@@ -45,7 +45,13 @@ export default function LibraryPage() {
       </div>
       {items === null ? <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>
         : err ? <p className="py-10 text-center text-sm text-muted">{hi ? "अभी नहीं खुल पाया। Internet देखकर फिर खोलें।" : "Could not load right now. Check your internet and open again."}</p>
-        : !list.length ? <div className="py-10 text-center space-y-3"><p className="text-sm text-muted">{hi ? "यहाँ अभी कुछ नहीं है।" : "Nothing here yet."}</p><Link href="/poster/create" className="inline-block rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white">{hi ? "कुछ बनाएँ" : "Make something"}</Link></div>
+        : !list.length ? (
+          <div className="rounded-2xl border border-dashed border-border p-6 text-center">
+            <p className="text-sm font-semibold text-ink">{tab === "poster" ? (hi ? "अभी कोई poster नहीं" : "No posters yet") : tab === "photo" ? (hi ? "अभी कोई photo नहीं" : "No photos yet") : tab === "video" ? (hi ? "अभी कोई video नहीं" : "No videos yet") : (hi ? "यहाँ अभी कुछ नहीं है" : "Nothing here yet")}</p>
+            <p className="mt-1 text-sm text-muted">{hi ? "आप जो भी poster, photo या video बनाते हैं वह यहाँ अपने आप रहता है, ताकि बाद में फिर से भेज या download कर सकें।" : "Every poster, photo and video you make is kept here by itself, so you can send or download it again later."}</p>
+            <Link href="/poster/create" className="mt-4 inline-block rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white">{tab === "photo" ? (hi ? "पहली photo बनाएँ" : "Make your first photo") : tab === "video" ? (hi ? "पहला video बनाएँ" : "Make your first video") : (hi ? "पहला poster बनाएँ" : "Make your first poster")}</Link>
+          </div>
+        )
         : <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
             {list.map((i) => (
               <button key={i.type + i.id} type="button" onClick={() => { setOpen(i); setMsg(""); }} className="overflow-hidden rounded-xl border border-border text-left">

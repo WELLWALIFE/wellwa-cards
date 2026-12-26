@@ -15,6 +15,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const me = await userFromRequest(request);
   if (!me) return NextResponse.json({ error: "Please log in." }, { status: 401 });
+  // Posting by hand is open to an account without a plan too (owner, 26 Dec 2026). Only the automatic daily post is a paid part.
   const b = await request.json().catch(() => ({}));
   const g = await googleRow(me.id); if (!g?.refresh_token) return NextResponse.json({ error: "Google not connected." }, { status: 400 });
   // Every post that went up is kept in social_posts (provider google), like the 4 AM one, so the channel page and the report show it.

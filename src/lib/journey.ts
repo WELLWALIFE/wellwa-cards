@@ -2,9 +2,15 @@
 
 // The setup journey every new user follows, in the order the app really walks it (owner, 15 Oct 2026: Back / Previous / Continue
 // must agree with the screens): About you → Your business → V-Card (the "Make" screen) → website (same card, shown on computers) →
-// products or services (added later, from Card & Website → Edit) → daily posters. The first six steps are free and each one reuses
-// what was filled before; the last two run the business on autopilot and need the subscription.
-import { useEffect, useState } from "react";
+// products or services (added later, from Card & Website → Edit) → daily posters. The free steps reuse what was filled before; the
+// plan steps need a plan. The words say what an account really gets (26 Dec 2026): daily posters are a plan step for an account that
+// has none (/api/poster/today answers 402 to a free account since 17 Dec 2026); the V-Card is not made free (/api/card/build answers
+// 402 without a package, a plan or the one free preview), it comes with the website, which is seen free first; and the two things
+// called "Standard" are named apart: the website (for a year) and the plan (a month).
+import { useEffect, useMemo, useState } from "react";
+import { usePlan } from "@/lib/plan";
+import { planPrice, rupees } from "@/lib/billing";
+import { SITE_PKG } from "@/lib/site-order";
 import { api } from "@/lib/poster-client";
 import { fetchMyCards } from "@/lib/cloud";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
@@ -30,7 +36,14 @@ const onStep = (s: Step, cur: string) => { const p = pathOf(s.href); return cur 
  *  the owner is on (for `continueTo` / `prevFree`). `backTo`: where the "About you" screen returns to once it is done and only being
  *  edited (a simple in-app path; the default is the set-up list, the desktop dashboard passes its own). */
 export function useJourney(refreshKey?: string, backTo = "/poster/setup") {
-  const [steps, setSteps] = useState<Step[] | null>(null);
+  const [raw, setSteps] = useState<Step[] | null>(null);
+  // Daily posters: a done, free step only for an account whose plan has them (the same rule as the Create screen). For every other
+  // account it is a plan step, not done, and says so. While the plan is still being read it counts as "no plan".
+  const { plan, services } = usePlan();
+  const posters = plan !== "free" || !!services.posters;
+  const steps = useMemo(() => raw?.map((s) => (s.key === "poster" && !posters
+    ? { ...s, premium: true, done: false, sub: `A new poster with your name every morning. Part of the Standard plan: ${planPrice("growth")} a month`, subHi: `हर सुबह आपके नाम के साथ नया poster। Standard plan में मिलता है: ${planPrice("growth")} / महीना` }
+    : s)) ?? null, [raw, posters]);
   /** The set-up screen the owner left off on (setup_pos on the account), until the card is live, and the step it belongs to. */
   const [resume, setResume] = useState<{ href: string; key: StepKey } | null>(null);
   useEffect(() => {
@@ -53,19 +66,20 @@ export function useJourney(refreshKey?: string, backTo = "/poster/setup") {
       // The screen the owner left the set-up on counts only while there is no real card; the step it belongs to is still in progress.
       const resumeScreen = isScreenKey(meta.setup_pos) && !realCard ? meta.setup_pos : null;
       const resumeKey = resumeScreen ? stepOfScreen(resumeScreen) : null;
+      const siteYear = rupees(SITE_PKG.site_standard.amount), planMonth = planPrice("growth");
       const youDone = !!((meta.display_name || meta.full_name) && profile?.phone);
       const s: Step[] = [
         // Once done, "About you" is where name / mobile / photo are changed: Save there updates every place and comes back to `backTo`.
         { key: "you", title: "About you", titleHi: "आपके बारे में", sub: "Your name, mobile and photo", subHi: "आपका नाम, mobile और photo", href: youDone && resumeKey !== "you" ? `/poster/onboard?step=you&back=${backTo}` : "/poster/onboard?step=you", premium: false, done: youDone && resumeKey !== "you" },
         { key: "business", title: "Your business", titleHi: "आपका business", sub: "Have a website? Its link fills in your name, logo and products. If not, just tell us your kind of work, name and city", subHi: "Website है? उसका link आपका नाम, logo और products भर देगा। नहीं है तो बस अपना काम, नाम और शहर बताएँ", href: "/poster/onboard?step=site", premium: false, done: !!(meta.business?.category || meta.business?.name) && resumeKey !== "business" },
         // Done only when a real card exists — not an untouched "Your Name" draft or an empty one-tap card. Until then it opens the Make screen.
-        { key: "card", title: "Your V-Card", titleHi: "आपका V-Card", sub: "Your digital visiting card — the AI makes it from your details", subHi: "आपका digital visiting card — AI आपकी जानकारी से बनाता है", href: realCard ? "/poster/site" : screenHref("make"), premium: false, done: realCard },
+        { key: "card", title: "Your V-Card", titleHi: "आपका V-Card", ...(realCard ? { sub: "Your digital visiting card — share it, change it", subHi: "आपका digital visiting card — share करें, बदलें" } : { sub: "Comes with your website. See your website free first; pay only if you like it", subHi: "आपकी website के साथ मिलता है। पहले website free में देखें; पसंद आए तभी payment" }), href: realCard ? "/poster/site" : screenHref("make"), premium: false, done: realCard },
         // The free plan is the digital card only (owner, 16 Oct 2026): the website is a Standard step for an account that has none; one that
         // already has its website on keeps it as a done, free step.
-        { key: "website", title: "Your website", titleHi: "आपकी website", ...(siteOn ? { sub: "Shown on computers, from your V-Card — have a look", subHi: "आपके V-Card से बनी, computer पर दिखती है — एक बार देखें" } : { sub: "Comes with Standard — ₹2,999 a month", subHi: "Standard plan में मिलती है — ₹2,999 / महीना" }), href: "/poster/site", premium: !siteOn, done: siteOn },
+        { key: "website", title: "Your website", titleHi: "आपकी website", ...(siteOn ? { sub: "Shown on computers, from your V-Card — have a look", subHi: "आपके V-Card से बनी, computer पर दिखती है — एक बार देखें" } : { sub: `See it free first at “Your V-Card”. Website Standard: ${siteYear} for a year. It is also part of the Standard plan: ${planMonth} a month`, subHi: `पहले “आपका V-Card” में free देखें। Website Standard: ${siteYear}, एक साल के लिए। Standard plan (${planMonth} / महीना) में भी मिलती है` }), href: "/poster/site", premium: !siteOn, done: siteOn },
         // Products come after the website now: nobody has the photos and prices ready while signing up (owner, 14 Oct 2026). Until a real card exists the Make screen takes its place.
         { key: "products", title: "Products or services", titleHi: "Products या services", sub: "Photos and prices — shown on your V-Card, website and posters", subHi: "Photos और दाम — आपके V-Card, website और posters पर दिखते हैं", href: realCard ? "/poster/products" : screenHref("products"), premium: false, done: (products?.data.products?.length ?? 0) > 0 },
-        { key: "poster", title: "Daily posters", titleHi: "रोज़ के posters", sub: "A new poster with your name every morning", subHi: "हर सुबह आपके नाम के साथ नया poster", href: "/poster", premium: false, done: !!profile },
+        { key: "poster", title: "Daily posters", titleHi: "रोज़ के posters", sub: "A new poster with your name every morning", subHi: "हर सुबह आपके नाम के साथ नया poster", href: "/poster", premium: false, done: !!profile },   // for an account with no poster plan: see `steps` below
         { key: "social", title: "Auto-post to Facebook & Instagram", titleHi: "Facebook और Instagram पर auto-post", sub: "Your posters post themselves", subHi: "आपके posters अपने-आप post होते हैं", href: "/poster/social", premium: true, done: !!(soc?.data.accounts ?? []).find((a) => a.provider === "facebook" && a.is_active) },
         { key: "whatsapp", title: "WhatsApp AI assistant", titleHi: "WhatsApp AI assistant", sub: "Answers your customers day and night and saves their details", subHi: "ग्राहकों को दिन-रात जवाब देता है और उनकी जानकारी सहेजता है", href: "/poster/leads", premium: true, done: wa?.state === "connected" },
       ];

@@ -10,6 +10,7 @@ import { SUPA_URL, serviceHeaders } from "@/lib/admin-guard";
 import { SAAS_PLANS, PREMIUM_EXTRA_PAISE, type SaasTier } from "@/lib/billing";
 import { grantAdvanced, readAdvancedMeta } from "@/lib/advanced-access";
 import { notify } from "@/lib/notify";
+import { paymentAlert } from "@/lib/payment-alert";
 import { reportPaidToPartner } from "@/lib/partner-link";
 
 export const AUTOPAY_TIER: SaasTier = "growth";
@@ -88,24 +89,37 @@ export async function createAutopay(ownerId: string, premium = false) {
   return sub;
 }
 
-/** One debit of the mandate → one more month of Growth. Returns whether this call applied it (false = already done). */
+/** One debit of the mandate → one more month of Growth. Returns whether this call applied it (false = already done).
+ *  A debit that cannot be given — an amount that is not today's price, a database that refuses, a Premium website that does not
+ *  open — is never a silent "200": the admin is told (paymentAlert), because the customer's money was taken. What is given for
+ *  which amount is unchanged. */
 export async function applyAutopayCharge(ownerId: string, p: { paymentId: string; subscriptionId: string; amount: number; premium?: boolean }) {
   const plan = SAAS_PLANS[AUTOPAY_TIER];
   const premiumFirst = !!p.premium && p.amount === plan.amount + PREMIUM_EXTRA_PAISE;
-  if (p.amount !== plan.amount && !premiumFirst) return { applied: false, reason: "not a monthly debit" as const };
+  if (p.amount !== plan.amount && !premiumFirst) {
+    await paymentAlert("PAID_NOT_GIVEN", { paymentId: p.paymentId, ownerId, amountPaise: p.amount, what: `${plan.label} by autopay (mandate ${p.subscriptionId})`, why: `the debit is not today's monthly price (${plan.amount / 100}${p.premium ? ` or ${(plan.amount + PREMIUM_EXTRA_PAISE) / 100} for Premium's first month` : ""}): no month was added — add it by hand, or refund and stop the mandate` });
+    return { applied: false, reason: "not a monthly debit" as const };
+  }
   const r = await rest("rpc/apply_saas_payment", {
     method: "POST",
     body: JSON.stringify({ p_user: ownerId, p_tier: AUTOPAY_TIER, p_ref: p.paymentId, p_order_ref: p.subscriptionId, p_amount: p.amount, p_credits: plan.credits }),
   });
-  if (!r.ok) throw new Error(`apply_saas_payment: ${r.status} ${await r.text().catch(() => "")}`);
+  if (!r.ok) {
+    const text = await r.text().catch(() => "");
+    await paymentAlert("PAID_NOT_GIVEN", { paymentId: p.paymentId, ownerId, amountPaise: p.amount, what: `${plan.label} by autopay (mandate ${p.subscriptionId})`, why: `apply_saas_payment answered ${r.status} ${text.slice(0, 200)}` });
+    throw new Error(`apply_saas_payment: ${r.status} ${text}`);
+  }
   const data = (await r.json()) as { replayed?: boolean; expires?: string };
   // The first Premium debit also opens the Premium website. The verify route and the webhook both bring the same payment:
   // only the first grants, so a later copy never resets the tries already spent (a failed lookup still grants).
-  if (premiumFirst && (await readAdvancedMeta(ownerId))?.paymentId !== p.paymentId) await grantAdvanced(ownerId, p.paymentId).catch(() => false);
+  if (premiumFirst && (await readAdvancedMeta(ownerId))?.paymentId !== p.paymentId && !(await grantAdvanced(ownerId, p.paymentId).catch(() => false))) {
+    await paymentAlert("PAID_NOT_GIVEN", { paymentId: p.paymentId, ownerId, amountPaise: p.amount, what: "Premium website (first Premium debit)", why: "the month is added, but the Premium website could not be opened (grantAdvanced): open it by hand" });
+  }
   if (data.replayed) return { applied: false, reason: "already applied" as const, expires: data.expires ?? null };
   // Every month's debit is Growth business for the partner panel — the first as a new sale, later ones as renewals
-  // (the panel tells them apart). Logged, never shown as a failed payment.
-  await reportPaidToPartner(ownerId, { totalPaise: p.amount, tier: AUTOPAY_TIER, ref: p.paymentId }).catch(() => undefined);
+  // (the panel tells them apart). Said aloud when the panel did not take it, never shown as a failed payment.
+  const told = await reportPaidToPartner(ownerId, { totalPaise: p.amount, tier: AUTOPAY_TIER, ref: p.paymentId }).catch((e) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }));
+  if (!told.ok && told.error !== "not linked") await paymentAlert("PARTNER_NOT_TOLD", { paymentId: p.paymentId, ownerId, amountPaise: p.amount, what: `partner business (${AUTOPAY_TIER}, autopay)`, why: told.error || "the partner panel did not answer" });
   await franchiseEarning(ownerId, { paise: p.amount, ref: p.paymentId, what: premiumFirst ? "Premium (autopay)" : "Standard (autopay)" });
   const until = data.expires ? new Date(data.expires).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }) : "";
   await notify(ownerId, "payment", {

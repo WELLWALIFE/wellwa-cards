@@ -5,6 +5,7 @@
 import { NextResponse } from "next/server";
 import { SUPA_URL, serviceConfigured, serviceHeaders } from "@/lib/admin-guard";
 import { getNotificationSettings, notify } from "@/lib/notify";
+import { watched } from "@/lib/job-runs";
 
 const rest = (path: string) => fetch(`${SUPA_URL}/rest/v1/${path}`, { headers: { ...serviceHeaders(), Prefer: "count=exact" }, cache: "no-store" });
 const count = async (path: string) => Number(((await rest(`${path}&select=id&limit=1`)).headers.get("content-range") ?? "*/0").split("/")[1]) || 0;
@@ -16,7 +17,7 @@ function istDays() {
   return { today: today.toISOString(), yesterday: new Date(today.getTime() - 86400_000).toISOString(), tomorrow: new Date(today.getTime() + 86400_000).toISOString(), date: ist.toISOString().slice(0, 10) };
 }
 
-export async function GET(request: Request) {
+export const GET = watched("daily-summary", async function GET(request: Request) {
   if (!process.env.CRON_KEY || request.headers.get("x-cron-key") !== process.env.CRON_KEY) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   if (!serviceConfigured()) return NextResponse.json({ error: "service key missing" }, { status: 503 });
   const s = await getNotificationSettings(true);
@@ -42,4 +43,4 @@ export async function GET(request: Request) {
     if (res.push?.ok || res.whatsapp?.ok) sent++;
   }
   return NextResponse.json({ ok: true, users: users.size, sent });
-}
+});

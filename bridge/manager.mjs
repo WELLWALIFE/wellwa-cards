@@ -13,8 +13,19 @@
 // - Each worker's heap is capped; a worker above WA_WORKER_MAX_MB (default 700) RSS twice in a row is restarted.
 // - A worker that keeps crashing backs off (2.5 s → 5 min) and is parked for 10 minutes after 5 crashes in 10 minutes.
 // - Ports come from a pool and are reused (they used to grow by one on every start).
+// - Room for one more (26 Dec 2026): a NEW worker starts only while the box has room: at most WA_MAX_WORKERS (default 22) in all, and
+//   free memory that stays above WA_MIN_FREE_MB (default 600) after the worker's own WA_WORKER_NEED_MB (default 150). Otherwise the
+//   caller hears 503 "busy". A running worker is never stopped for this, and a linked number that was refused waits in a list: the
+//   minute sweep starts it as soon as there is room (paid numbers first).
+//
+// Never sent twice (26 Dec 2026): the manager used to give up on a worker after 20 s and answer 503, while the worker went on
+// sending; the caller then sent again (the same Status video two or three times, a festival wish twice). Now a SEND (/send, /status,
+// /self-note) that the worker has not finished in time is answered 202 { pending: true }: "handed to WhatsApp, still going, do not
+// send it again". The manager keeps listening and writes down how it ended. 202 is only ever said for a message the worker has got;
+// a message that was not handed over (the worker could not start, or the caller had already left) is answered 503 or dropped.
 
-import { createServer } from "node:http";
+import { createServer, request as httpRequest } from "node:http";
+import os from "node:os";
 import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -38,6 +49,16 @@ const WORKER_MAX_MB = Number(process.env.WA_WORKER_MAX_MB || 700);
 const IDLE_UNLINKED_MS = Number(process.env.WA_IDLE_UNLINKED_MS || 10 * 60_000);
 const SWEEP_MS = Number(process.env.WA_SWEEP_MS || 60_000);
 const CRASH_WINDOW_MS = 10 * 60_000;
+const MAX_WORKERS = Number(process.env.WA_MAX_WORKERS || 22);
+const MIN_FREE_MB = Number(process.env.WA_MIN_FREE_MB || 600);
+const WORKER_NEED_MB = Number(process.env.WA_WORKER_NEED_MB || 150);
+// How long a caller is given the worker's real answer before it hears "still sending" (202). The app's own callers give up at 15 s
+// (lib/notify.ts) and 25 s (lib/crm-server.ts bridge()); a Status caller at 300 s (Node's own limit for an answer). The worker may
+// need far longer: a file download up to 90 s, then up to 3 × 90 s waiting for its connection, then the upload.
+const WAIT_SEND_MS = Number(process.env.WA_WAIT_SEND_MS || 12_000);
+const WAIT_STATUS_MS = Number(process.env.WA_WAIT_STATUS_MS || 240_000);
+const WAIT_OTHER_MS = Number(process.env.WA_WAIT_OTHER_MS || 20_000);
+const LATE_MS = Number(process.env.WA_LATE_MS || 15 * 60_000);   // how long the manager itself listens for a slow send's end
 mkdirSync(TENANTS_DIR, { recursive: true });
 
 const workers = new Map();      // userId -> { proc, port, expiresAt, aiUntil, intentional, startedAt, over }
@@ -47,6 +68,10 @@ const portCooldown = new Map(); // port -> ms until it may be used again (a cras
 const linkSeen = new Map();     // userId -> last time the WhatsApp page asked (link actions)
 const crashes = new Map();      // userId -> [crash times]
 const parkedUntil = new Map();  // userId -> ms
+const waiting = new Map();      // userId -> { expiresAt, aiUntil, at }: linked numbers refused for room, started by the sweep
+const saidNoRoom = new Map();   // userId -> last time the refusal was logged (one line per number per 10 minutes)
+let pendingSends = 0;           // sends answered 202 whose end is not known yet
+const lateFails = [];           // { at, id, route, why }: sends answered 202 that then failed (kept for an hour, for the watchman)
 
 function activeExpiry(value) {
   const time = Date.parse(value || "");
@@ -126,13 +151,31 @@ function waitExit(proc, ms) {
 
 const freeRunning = () => [...workers.values()].filter((w) => w.aiUntil === "none").length;
 
+/** Memory the box can still give out, in MB: Linux's own "MemAvailable" (free + what it can take back from its file cache), else
+ *  Node's figure. 0 = could not be read (then memory is not a reason to refuse). */
+function freeMb() {
+  try {
+    const m = readFileSync("/proc/meminfo", "utf8").match(/MemAvailable:\s+(\d+)\s+kB/);
+    if (m) return Math.round(Number(m[1]) / 1024);
+  } catch { /* not Linux */ }
+  return Math.round(os.freemem() / 1024 / 1024);
+}
+/** Why one more worker may not start now ("" = there is room). */
+function noRoom() {
+  if (workers.size >= MAX_WORKERS) return `${workers.size} WhatsApp numbers are running (limit ${MAX_WORKERS})`;
+  const free = freeMb();
+  if (free > 0 && free - WORKER_NEED_MB < MIN_FREE_MB) return `free memory is ${free} MB (a worker needs ${WORKER_NEED_MB} MB and ${MIN_FREE_MB} MB must stay free)`;
+  return "";
+}
+
 /** aiUntil: until when the AI auto-reply may run ("none" = free plan: the number is linked, no AI). Undefined = the
  *  caller did not say (background jobs) — the running worker keeps what it has. */
 async function startWorker(userId, expiresAt, aiUntil) {
+  // One start at a time per number (a second caller used to kill the first caller's new process). Asked FIRST (26 Dec 2026): the new
+  // process is in `workers` before it listens, and a caller that came during its start was handed it at once and got "offline".
+  if (starting.has(userId)) return starting.get(userId);
   const current = workers.get(userId);
   if (current && !current.proc.killed && sameTime(current.expiresAt, expiresAt) && (aiUntil === undefined || sameAi(current.aiUntil, aiUntil))) return current;
-  // One start at a time per number (a second caller used to kill the first caller's new process).
-  if (starting.has(userId)) return starting.get(userId);
   if (aiUntil === undefined) aiUntil = current?.aiUntil;
   // Not running yet and the caller did not say: what this number was last started with (a free number stays free).
   if (aiUntil === undefined) aiUntil = readMeta(userId)?.aiUntil;
@@ -141,6 +184,18 @@ async function startWorker(userId, expiresAt, aiUntil) {
     console.error(`[manager] free WhatsApp limit reached (${MAX_FREE}) — not starting ${userId.slice(0, 8)}`);
     throw Object.assign(new Error("free worker limit"), { code: "busy" });
   }
+  // A NEW worker only while the box has room for it (a plan change of a running one takes the place it already has).
+  const full = current ? "" : noRoom();
+  if (full) {
+    const linked = isLinked(userId);
+    if (linked) waiting.set(userId, { expiresAt, aiUntil, at: waiting.get(userId)?.at ?? Date.now() });
+    if (Date.now() - (saidNoRoom.get(userId) ?? 0) > 10 * 60_000) {
+      saidNoRoom.set(userId, Date.now());
+      console.error(`[manager] not starting ${userId.slice(0, 8)}: ${full}${linked ? " — it waits and starts when there is room" : ""}`);
+    }
+    throw Object.assign(new Error("no room for a worker"), { code: "busy" });
+  }
+  waiting.delete(userId);
 
   const task = (async () => {
     if (current) {
@@ -252,25 +307,83 @@ setInterval(() => {
       entry.proc.kill("SIGTERM"); // not intentional: onExit brings a linked number back
     }
   }
+  // Linked numbers that were refused for room: one of them per sweep, paid first, as soon as there is room.
+  for (const [userId, w] of [...waiting].sort((a, b) => Number(a[1].aiUntil === "none") - Number(b[1].aiUntil === "none"))) {
+    if (workers.has(userId) || !activeExpiry(w.expiresAt) || !isLinked(userId)) { waiting.delete(userId); continue; }
+    if (starting.has(userId) || (parkedUntil.get(userId) ?? 0) > now) continue;
+    if (noRoom()) break;
+    console.log(`[manager] room again — starting ${userId.slice(0, 8)} (waited ${Math.round((now - w.at) / 60_000)} min)`);
+    startWorker(userId, w.expiresAt, w.aiUntil).catch((error) => console.error("[manager] waiting start", userId.slice(0, 8), error?.message ?? error));
+    break;
+  }
+  while (lateFails.length && now - lateFails[0].at > 3600_000) lateFails.shift();
 }, SWEEP_MS).unref();
 
-async function proxy(req, res, worker) {
-  const target = `http://127.0.0.1:${worker.port}${req.url}`;
+/** The caller's body, read once (before the worker is started: a send is handed over whole, or not at all). */
+async function readBody(req) {
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
-  const body = chunks.length ? Buffer.concat(chunks) : undefined;
-  const response = await fetch(target, {
-    method: req.method,
-    headers: body ? { "content-type": req.headers["content-type"] || "application/json" } : undefined,
-    body,
-    signal: AbortSignal.timeout(20_000),
+  return chunks.length ? Buffer.concat(chunks) : undefined;
+}
+
+/** Ask the worker and wait up to `ms` for its whole answer. Rejects when the worker cannot be reached (`refused`: nothing was
+ *  handed over), hangs up, or is too slow (code "timeout"). */
+function askWorker(worker, req, body, ms) {
+  return new Promise((resolve, reject) => {
+    const out = httpRequest({ host: "127.0.0.1", port: worker.port, path: req.url, method: req.method, agent: false,
+      headers: body ? { "content-type": req.headers["content-type"] || "application/json", "content-length": body.length } : {} }, (r) => {
+      const chunks = [];
+      r.on("data", (c) => chunks.push(c));
+      r.on("end", () => { clearTimeout(timer); resolve({ status: r.statusCode ?? 502, type: r.headers["content-type"] || "application/json", payload: Buffer.concat(chunks) }); });
+      r.on("error", (e) => { clearTimeout(timer); reject(e); });
+    });
+    const timer = setTimeout(() => out.destroy(Object.assign(new Error("the worker did not answer in time"), { code: "timeout" })), ms);
+    out.on("error", (e) => { clearTimeout(timer); reject(Object.assign(e, { refused: e?.code === "ECONNREFUSED" })); });
+    out.end(body);
   });
-  const payload = Buffer.from(await response.arrayBuffer());
-  res.writeHead(response.status, { "content-type": response.headers.get("content-type") || "application/json" });
-  res.end(payload);
+}
+function pass(res, answer) {
+  if (res.writableEnded || res.destroyed) return;
+  res.writeHead(answer.status, { "content-type": answer.type });
+  res.end(answer.payload);
+}
+const errorOf = (answer) => { try { return String(JSON.parse(answer.payload.toString("utf8")).error ?? "").slice(0, 120); } catch { return ""; } };
+function lateFail(userId, route, why) {
+  lateFails.push({ at: Date.now(), id: userId.slice(0, 8), route, why });
+  if (lateFails.length > 200) lateFails.shift();
+  console.error(`[manager] tenant ${userId.slice(0, 8)} ${route}: the caller was told "still sending", then it FAILED (${why}) — nobody sends it again`);
+}
+
+/** A send, handed to the worker. Its own answer when that comes within the route's patience, counted from the caller's arrival;
+ *  else 202 "still sending", and the end is written down here when it comes. */
+async function handOver(req, res, worker, body, userId, route, arrived) {
+  const patience = route === "/status" ? WAIT_STATUS_MS : WAIT_SEND_MS;
+  // (When the worker itself took long to start, it still gets 2 s after the hand-over: a refusal such as "not connected" comes at once.)
+  const asked = askWorker(worker, req, body, LATE_MS).then((answer) => ({ answer }), (error) => ({ error }));
+  let timer;
+  const first = await Promise.race([asked, new Promise((resolve) => { timer = setTimeout(() => resolve(null), Math.max(2000 > patience ? patience : 2000, arrived + patience - Date.now())); })]);
+  clearTimeout(timer);
+  if (first?.answer) return pass(res, first.answer);
+  // Never reached: nothing was handed over, the caller may try again as before.
+  if (first?.error?.refused) throw first.error;
+  // The worker got it and then went away (it crashed in the middle): nobody knows whether it was sent.
+  if (first?.error) {
+    lateFail(userId, route, first.error?.message ?? "the worker went away");
+    return send(res, 202, { ok: true, pending: true, unsure: true, message: "WhatsApp did not confirm this message. It may have gone: do not send it again." });
+  }
+  pendingSends += 1;
+  console.log(`[manager] tenant ${userId.slice(0, 8)} ${route}: not finished after ${Math.round((Date.now() - arrived) / 1000)} s — the caller is told "still sending"`);
+  send(res, 202, { ok: true, pending: true, message: "WhatsApp is still sending this. Do not send it again." });
+  asked.then((late) => {
+    pendingSends -= 1;
+    const took = Math.round((Date.now() - arrived) / 1000);
+    if (late.answer && late.answer.status < 400) console.log(`[manager] tenant ${userId.slice(0, 8)} ${route}: sent after ${took} s`);
+    else lateFail(userId, route, late.answer ? `${late.answer.status} ${errorOf(late.answer)}`.trim() : late.error?.message ?? "no answer");
+  });
 }
 
 function send(res, code, obj) {
+  if (res.writableEnded || res.destroyed) return;
   res.writeHead(code, { "content-type": "application/json" });
   res.end(JSON.stringify(obj));
 }
@@ -279,7 +392,9 @@ const server = createServer(async (req, res) => {
   if (req.url === "/manager-status") {
     const parked = [...parkedUntil.values()].filter((t) => t > Date.now()).length;
     const list = [...workers].map(([id, w]) => ({ id: id.slice(0, 8), pid: w.proc.pid, port: w.port, free: w.aiUntil === "none", mb: rssMb(w.proc.pid), upMin: Math.round((Date.now() - w.startedAt) / 60_000) }));
-    return send(res, 200, { ok: true, activeWorkers: workers.size, freeWorkers: freeRunning(), freeLimit: MAX_FREE, parked, workers: list });
+    return send(res, 200, { ok: true, activeWorkers: workers.size, freeWorkers: freeRunning(), freeLimit: MAX_FREE, parked, workers: list,
+      maxWorkers: MAX_WORKERS, freeMb: freeMb(), minFreeMb: MIN_FREE_MB, room: !noRoom(), waiting: waiting.size, pendingSends,
+      lateFailed1h: lateFails.filter((f) => Date.now() - f.at < 3600_000).length, lastLate: lateFails.slice(-5) });
   }
 
   // The app was renamed: the Next.js proxy and the CRM send X-Shubhora-*; the old X-NeuralEdge-* names
@@ -311,9 +426,17 @@ const server = createServer(async (req, res) => {
     return send(res, 409, { error: "not connected" });
   }
 
+  const sending = req.method === "POST" && (route === "/send" || route === "/status" || route === "/self-note");
+  const arrived = Date.now();
+  let gone = false;   // the caller hung up before it had an answer
+  res.on("close", () => { if (!res.writableEnded) gone = true; });
   try {
+    const body = await readBody(req);
     const worker = await startWorker(userId, expiresAt, aiUntil);
-    await proxy(req, res, worker);
+    if (!sending) return pass(res, await askWorker(worker, req, body, WAIT_OTHER_MS));
+    // The caller gave up while the worker was starting: it counts this message as not sent, so it is not sent behind its back.
+    if (gone) { console.error(`[manager] tenant ${userId.slice(0, 8)} ${route}: the caller left before the worker was ready — not sent`); return; }
+    await handOver(req, res, worker, body, userId, route, arrived);
   } catch (error) {
     if (error?.code === "busy") return send(res, 503, { error: "busy", message: "WhatsApp is busy right now. Please try again in a few minutes." });
     if (error?.code === "parked") return send(res, 503, { error: "restarting", message: "WhatsApp is restarting. Please try again in a few minutes." });

@@ -2,6 +2,7 @@
 // Client helpers for the Shubhora app: auth headers, API calls, sharing,
 // and the persona/copy tables (Hindi first, Hinglish where it reads better).
 import { getBrowserSupabase } from "@/lib/supabase/browser";
+import { OFFLINE_EVENT, isCallerAbort } from "@/lib/net-status";
 
 export type Persona = "business" | "personal" | "home" | "community" | "student" | "professional";
 export type Layout = { title?: string; sub?: string; custom?: string; accent?: string; nameSize?: "S" | "M" | "L"; photoSide?: "right"; hideLine?: boolean; hidePhone?: boolean; hideLogo?: boolean; hidePhoto?: boolean; showName?: boolean; showLine?: boolean; showPhone?: boolean; showPhoto?: boolean; voice?: { on?: boolean; gender?: string; by?: string }; artGroup?: string; varyStyle?: boolean; autoStatusVideo?: boolean; look?: "vibrant" | "classic" | "editorial" | "old"; lookSet?: boolean; usps?: string[]; tone?: string[]; audience?: string; palette?: string[] };
@@ -70,6 +71,11 @@ export async function api<T>(path: string, init?: RequestInit & { json?: unknown
       headers: { ...headers, ...(init?.headers ?? {}) },
       body: init?.json !== undefined ? JSON.stringify(init.json) : init?.body,
       cache: "no-store",
+    }).catch((e: unknown) => {
+      // The request never reached the server (no network): the shell's "No internet" bar is told (components/poster/offline-bar.tsx),
+      // and the failure goes on to the caller exactly as before. A request the caller itself stopped is not a network failure.
+      if (typeof window !== "undefined" && !isCallerAbort(e, init?.signal)) { try { window.dispatchEvent(new CustomEvent(OFFLINE_EVENT)); } catch { /* an old browser: no bar */ } }
+      throw e;
     });
     const data = (await r.json().catch(() => ({}))) as T;
     const v = { ok: r.ok, status: r.status, data };

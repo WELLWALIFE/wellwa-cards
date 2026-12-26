@@ -1,4 +1,5 @@
 import "server-only";
+import { appPath } from "@/lib/app-path";
 // Notifications to Shubhora users: browser (web push) and WhatsApp.
 // Every send passes through notify(), which respects the Super Admin switches:
 //   master switch (all) → channel switch (push / WhatsApp) → per-type switch.
@@ -224,7 +225,8 @@ export async function notify(userId: string, type: NotificationType, n: NotifyIn
   if (!serviceConfigured()) return out;
   const s = await getNotificationSettings();
   const want = n.channels ?? ["push", "whatsapp"];
-  const url = `${SITE_URL}${n.path ?? "/dashboard"}`;
+  // An old screen's path ("/leads", "/dashboard", "/settings", "/whatsapp") opens today's screen; none opens Home (app-path.ts).
+  const url = `${SITE_URL}${appPath(n.path)}`;
   for (const ch of want) {
     if (!s.enabled) { out[ch] = { ok: false, skipped: "all notifications off" }; continue; }
     if (!s[ch]) { out[ch] = { ok: false, skipped: `${ch} off` }; continue; }

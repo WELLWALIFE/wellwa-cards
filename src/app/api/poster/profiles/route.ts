@@ -102,7 +102,7 @@ export async function POST(request: Request) {
   // instead of failing the save.
   if (id && r.ok && !r.data?.[0]) r = await restAsUser<PosterProfile[]>(me.token, "poster_profiles", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(row) });
   if (!r.ok || !r.data?.[0]) return NextResponse.json({ error: "Could not save the profile.", detail: r.text.slice(0, 200) }, { status: 400 });
-  // Referral (first profile only): both sides get 30 days of Personal.
+  // Referral (first profile only): who invited this account is noted. No free days (owner, 26 Dec 2026).
   if (typeof b.ref === "string" && /^[A-Z0-9]{4,10}$/i.test(b.ref)) await applyReferral(me.id, b.ref.toUpperCase()).catch(() => {});
   // First profile becomes the default automatically.
   const all = await restAsUser<PosterProfile[]>(me.token, `poster_profiles?user_id=eq.${me.id}&select=id,is_default`);
@@ -122,16 +122,13 @@ export async function DELETE(request: Request) {
   return NextResponse.json({ ok: true });
 }
 
-/** "Ek dost ko jodo, dono ko ek mahina free" — idempotent, self-referral ignored. */
+/** Who invited this account: only noted (idempotent, self-referral ignored). The 30 free days both sides used to get were removed
+ *  by the owner on 26 Dec 2026: nobody gets a plan without a payment. */
 async function applyReferral(userId: string, code: string) {
-  const mine = await restAsService<{ referred_by: string | null; poster_plan: string; poster_plan_expires_at: string | null }[]>(`profiles?id=eq.${userId}&select=referred_by,poster_plan,poster_plan_expires_at`);
+  const mine = await restAsService<{ referred_by: string | null }[]>(`profiles?id=eq.${userId}&select=referred_by`);
   if (!mine.data?.[0] || mine.data[0].referred_by) return;
-  const ref = await restAsService<{ id: string; poster_plan: string; poster_plan_expires_at: string | null }[]>(`profiles?referral_code=eq.${encodeURIComponent(code)}&select=id,poster_plan,poster_plan_expires_at`);
+  const ref = await restAsService<{ id: string }[]>(`profiles?referral_code=eq.${encodeURIComponent(code)}&select=id`);
   const referrer = ref.data?.[0];
   if (!referrer || referrer.id === userId) return;
-  const plus30 = (exp: string | null) => new Date(Math.max(Date.now(), exp ? new Date(exp).getTime() : 0) + 30 * 86400000).toISOString();
-  const upgrade = (p: { poster_plan: string; poster_plan_expires_at: string | null }) =>
-    p.poster_plan === "business" ? { poster_plan_expires_at: plus30(p.poster_plan_expires_at) } : { poster_plan: "personal", poster_plan_expires_at: plus30(p.poster_plan_expires_at) };
-  await restAsService(`profiles?id=eq.${userId}`, { method: "PATCH", body: JSON.stringify({ referred_by: referrer.id, ...upgrade(mine.data[0]) }) });
-  await restAsService(`profiles?id=eq.${referrer.id}`, { method: "PATCH", body: JSON.stringify(upgrade(referrer)) });
+  await restAsService(`profiles?id=eq.${userId}`, { method: "PATCH", body: JSON.stringify({ referred_by: referrer.id }) });
 }

@@ -3,6 +3,7 @@
 //   ordered, not paid → "Thank you. Our team is working on your … website, delivered within 24 to 48 hours. Please make the payment." + Pay
 //   paid              → "Thank you for your payment. We will deliver your website within 24 to 48 hours" (24 hours from the ORDER; an order
 //                       paid after them is made and live at once)
+// An order that is not paid does not hold the person here: "Go to the app" is under the Pay button, and the order waits (26 Dec 2026).
 // It never offers "Make my website" again. The website is made once, by the server, in the plan that was paid: this page only asks the
 // server to start (a build already running or finished is left alone).
 import { useEffect, useRef, useState } from "react";
@@ -103,6 +104,10 @@ export default function SiteOrderPage() {
             buttonClass="inline-flex w-full items-center justify-center gap-2 rounded-2xl grad-brand px-4 py-3.5 text-base font-bold text-white disabled:opacity-60" />
           <p className="flex items-center justify-center gap-1.5 text-center text-[11px] text-muted"><ShieldCheck className="h-3.5 w-3.5 shrink-0 text-good" /> {T("Secure payment by Razorpay · UPI, cards or net banking · one payment, no autopay", "Razorpay से सुरक्षित payment · UPI, card या net banking · एक बार payment, autopay नहीं")}</p>
         </section>
+        <p className="text-center text-xs text-muted">{T("Nothing is charged until you pay here. You can pay later too.", "यहाँ payment करने तक कोई पैसा नहीं कटता। बाद में भी payment कर सकते हैं।")}</p>
+        {/* The way out (26 Dec 2026): an order not paid yet used to hold the person on this page — Home sent them back here every time.
+            Home now opens it once per visit ("shubhora.order-seen", set when this page loads), so this link really reaches the app. */}
+        <Link href="/poster" className="inline-flex w-full items-center justify-center rounded-2xl border border-border bg-surface py-3.5 text-sm font-semibold">{T("Go to the app", "App खोलें")}</Link>
         <Link href="/poster/card/build?make=1&change=1" className="block text-center text-sm font-semibold text-muted underline underline-offset-2">{T("Change my choice", "अपनी पसंद बदलें")}</Link>
       </div>
     );

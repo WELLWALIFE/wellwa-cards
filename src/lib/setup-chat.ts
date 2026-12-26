@@ -1,10 +1,13 @@
 // Setting up a new business by talking to the AI Manager, one question at a time (owner, 25 Dec 2026), instead of filling the form.
 // It asks only for what the website needs first: the business's name, what it does, and the city. Anything else the owner says along
-// the way (address, timings, since when, what makes them special) is kept too. Nothing is saved until the owner says yes to what it
-// understood. The form (src/app/poster/onboard) stays, for whoever prefers it and for every later change.
+// the way (address, timings, since when, what makes them special) is kept too. Each answer is kept as it is given (26 Dec 2026: a
+// person who left before the last "Yes" lost everything): the name, the work, the city, the address and the about go on the account,
+// where the form's own autosave keeps them (user_metadata.business), so coming back goes on from the next question. The owner's yes
+// still sets the kind of business, makes the poster profile and moves the set-up on to "Make".
+// The form (src/app/poster/onboard) stays, for whoever prefers it and for every later change.
 // Rules and words only: the AI call and the saving are in src/app/api/setup/chat/route.ts. Isomorphic.
 import { CATEGORIES, categoryOf } from "@/lib/poster-categories";
-import { exactCategory, suggestCategories } from "@/lib/category-match";
+import { ALIASES, exactCategory, matchCategory, suggestCategories } from "@/lib/category-match";
 
 export type SetupFacts = { business?: string; trade?: string; city?: string; address?: string; about?: string; hours?: string; since?: string };
 export const REQUIRED = ["business", "trade", "city"] as const;
@@ -35,6 +38,9 @@ export function nextQuestion(f: SetupFacts, hi: boolean): string {
 }
 export function hello(name: string, f: SetupFacts, hi: boolean): string {
   const who = name ? (hi ? `नमस्ते ${name} जी! ` : `Hello ${name}! `) : hi ? "नमस्ते! " : "Hello! ";
+  // Came back in the middle: it says what it has kept and goes on from the next question.
+  const kept = REQUIRED.map((k) => t(f[k], 80)).filter(Boolean);
+  if (kept.length && missingOf(f).length) return who + (hi ? `मैं आपका AI Manager हूँ। आपने जो बताया था वह मेरे पास है: ${kept.join(", ")}। ` : `I am your AI Manager. I have kept what you told me: ${kept.join(", ")}. `) + nextQuestion(f, hi);
   return who + (hi ? "मैं आपका AI Manager हूँ। दो-तीन बातें पूछूँगा, फिर आपकी वेबसाइट की तैयारी हो जाएगी। लिखकर या बोलकर बताइए। " : "I am your AI Manager. I will ask two or three things, and then your website can be made. Type or speak. ") + nextQuestion(f, hi);
 }
 
@@ -61,13 +67,51 @@ export function readCollected(text: string): { facts: SetupFacts; reply: string 
 
 export type Choice = { key: string; en: string; hi: string };
 const choice = (key: string): Choice | null => { const c = categoryOf(key); return c ? { key: c.key, en: c.en, hi: c.hi } : null; };
-/** The kinds of business the owner picks from, for what they said they do: an exact name first, then the nearest ones, "Other" always
- *  last. Nothing is chosen for them: a trade in the owner's own words is not guessed into a kind (category-match.ts). */
-export function tradeChoices(trade: string, business = ""): { picked: string; choices: Choice[] } {
-  const exact = exactCategory(trade);
-  const keys = [...new Set([...(exact ? [exact] : []), ...suggestCategories(trade, 3), ...(exact ? [] : suggestCategories(business, 2))])].filter((k) => k !== "other").slice(0, 4);
-  return { picked: exact ?? "", choices: [...keys, "other"].map(choice).filter((c): c is Choice => !!c) };
+/** Words as they are compared: small letters, Latin and Devanagari only, a nukta or not is the same letter ("फ़र्नीचर" = "फर्नीचर"). */
+const words = (s: string) => String(s ?? "").normalize("NFC").replace(/\u093c/g, "").toLowerCase().replace(/[^a-z0-9\u0900-\u097f]+/g, " ").trim().split(" ").filter(Boolean);
+/** Words that say nothing about the trade: "sweets shop", "mithai ki dukaan", "sweets and namkeen". Kept short on purpose: "wala",
+ *  "work", "centre" and "my" are not here, so "Mithai wala" and "medical centre" are still asked (owner, 5 Oct 2026). */
+const FILLER = new Set(["shop", "shops", "store", "stores", "and", "ki", "ka", "ke", "aur", "dukaan", "dukan", ...words("की का के और दुकान शॉप स्टोर")]);
+const sameWord = (a: string, b: string) => a === b || a === `${b}s` || `${a}s` === b;
+let NAMES: { key: string; names: string[][] }[] | null = null;
+const kindNames = () => (NAMES ??= CATEGORIES.filter((c) => c.key !== "other" && c.key !== "personal").map((c) => ({ key: c.key,
+  names: [c.key, ...c.en.split("/"), ...c.hi.split("/"), ...(ALIASES[c.key] ?? [])].map(words).filter((n) => n.length).sort((a, b) => b.length - a.length) })));
+/** The ONE kind of business the typed trade clearly means, or "". Every word of it must be a name of that kind (its English or Hindi
+ *  name, or an everyday word for it) or a filler, and no other kind may explain it as well: "sweets and namkeen" and "मिठाई की दुकान"
+ *  are Sweets; "Drone repair" (one stray word), "halwai" (sweets or catering) and "dance classes" (two kinds) are nothing. */
+export function clearCategory(trade: string): string {
+  const w = words(trade);
+  if (!w.length || w.length > 8) return "";
+  const fits: string[] = [];
+  for (const c of kindNames()) {
+    let i = 0, hits = 0;
+    while (i < w.length) {
+      const n = c.names.find((name) => name.every((x, j) => i + j < w.length && sameWord(w[i + j], x)));
+      if (n) { i += n.length; hits++; } else if (FILLER.has(w[i])) i++; else break;
+    }
+    if (i === w.length && hits) fits.push(c.key);
+  }
+  return fits.length === 1 ? fits[0] : "";
 }
+/** The kinds of business the owner picks from, for what they said they do: the clear or exact one first, then the nearest ones,
+ *  "Other" always last. `sure`: the typed trade names ONE kind clearly (clearCategory), so the screen does not ask a second time: it
+ *  shows the kind with what it understood, with "Change" beside it. Otherwise nothing is guessed into a kind for them
+ *  (category-match.ts): the nearest ones are only offered. `had`: the kind already on the account, picked when the trade names none. */
+export function tradeChoices(trade: string, business = "", had = ""): { picked: string; choices: Choice[]; sure: boolean } {
+  const exact = exactCategory(trade), clear = clearCategory(trade);
+  const old = had && had !== "other" && categoryOf(had) ? had : "";
+  const first = clear || exact || "";
+  const keys = [...new Set([first, first ? "" : old, ...suggestCategories(trade, 3), ...(first ? [] : [matchCategory(trade) ?? "", ...suggestCategories(business, 2)])])].filter((k) => k && k !== "other").slice(0, 4);
+  return { picked: first || old, choices: [...keys, "other"].map(choice).filter((c): c is Choice => !!c), sure: !!clear };
+}
+/** One answer kept on the account before the last "Yes": only what the chat knows, over what is there. The kind of business, the
+ *  role and the reach are not touched: the owner's yes sets them (businessOf). */
+export function keepBusinessOf(old: Record<string, unknown>, f: SetupFacts): Record<string, unknown> {
+  const c = cleanFacts(f);
+  return { ...old, ...(c.business ? { name: c.business } : {}), ...(c.trade ? { trade: c.trade } : {}), ...(c.city ? { city: c.city } : {}), ...(c.address ? { address: c.address } : {}), ...(c.about ? { about: c.about } : {}) };
+}
+/** Did this answer change anything that is kept on the account? */
+export const keptChanged = (a: SetupFacts, b: SetupFacts) => (["business", "trade", "city", "address", "about"] as const).some((k) => t(a[k], 1200) !== t(b[k], 1200));
 /** What goes on the account as the business (user_metadata.business): the chat's facts over what is there, nothing else touched. */
 export function businessOf(old: Record<string, unknown>, f: SetupFacts, category: string): Record<string, unknown> {
   const cat = CATEGORIES.some((c) => c.key === category) ? category : "other";

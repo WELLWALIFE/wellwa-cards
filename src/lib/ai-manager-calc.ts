@@ -192,11 +192,16 @@ export function distM(a: { lat: number; lng: number }, b: { lat: number; lng: nu
 export const FAR_M = 300;
 export const distText = (m: number) => (m < 1000 ? `${m} m` : `${Math.round(m / 100) / 10} km`);
 
-export type SelfItem = { id: string; title: string; due_at: string | null; repeat: "" | "daily" | "weekly" | "monthly"; on_day: number | null; at_hour: number | null; done_at: string | null; done_day: string | null; reminded_at: string | null; reminded_day: string | null };
+export type SelfItem = { id: string; title: string; due_at: string | null; repeat: "" | "daily" | "weekly" | "monthly"; on_day: number | null; at_hour: number | null; done_at: string | null; done_day: string | null; reminded_at: string | null; reminded_day: string | null;
+  /** The caring partner (migration 0132, src/lib/partner-calc.ts); every one is absent before it has run. kind: '' own work | medicine | food | water | sleep | …;
+   *  times: "HH:MM" India time; days: 0 Sunday … 6, empty = every day; next_at: the next ring; rung_slot: "YYYY-MM-DD HH:MM" of a ring that still waits for an answer;
+   *  sched: 0 not taken by the every-minute pass yet · 1 scheduled · 2 "in 10 minutes" was said; replied_at: the time of the last WhatsApp answer taken. */
+  kind?: string; times?: string[]; days?: number[]; until_day?: string | null; paused?: boolean; next_at?: string | null; rung_at?: string | null; rung_slot?: string | null; nudged_at?: string | null; sched?: number; replied_at?: string | null };
 /** The owner's own work that is on today's list: one-time work not done and due by today (or with no date); repeating work whose day it is and that is not done today. */
 export function selfToday(x: SelfItem, day: string): boolean {
   if (!x.repeat) return !x.done_at && (!x.due_at || istDay(x.due_at) <= day);
-  const on = x.repeat === "daily" || (x.repeat === "weekly" && weekdayOf(day) === (x.on_day ?? 1)) || (x.repeat === "monthly" && Number(day.slice(8)) === (x.on_day ?? 1));
+  if (x.paused || (x.until_day && day > x.until_day)) return false;
+  const on = (x.repeat === "daily" && (!x.days?.length || x.days.includes(weekdayOf(day)))) || (x.repeat === "weekly" && weekdayOf(day) === (x.on_day ?? 1)) || (x.repeat === "monthly" && Number(day.slice(8)) === (x.on_day ?? 1));
   return on && x.done_day !== day;
 }
 /** Time to remind the owner now: one-time work at its time (once); repeating work at its hour on its day (once that day). */

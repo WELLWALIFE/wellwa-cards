@@ -8,10 +8,11 @@ import { restAsService } from "@/lib/poster-server";
 import { serviceConfigured } from "@/lib/admin-guard";
 import { advancedWithinYear, readAdvancedMeta, standardRunning } from "@/lib/advanced-access";
 import { packageRunning } from "@/lib/site-tier";
+import { watched } from "@/lib/job-runs";
 
 type Row = { id: string; owner_id: string; data: { site?: { advanced?: unknown; advancedOn?: boolean } & Record<string, unknown> } & Record<string, unknown> };
 
-export async function GET(request: Request) {
+export const GET = watched("advanced-expiry", async function GET(request: Request) {
   if (!process.env.CRON_KEY || request.headers.get("x-cron-key") !== process.env.CRON_KEY) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   if (!serviceConfigured()) return NextResponse.json({ error: "service key missing" }, { status: 503 });
   if (process.env.ADVANCED_SITE_OPEN === "1") return NextResponse.json({ ok: true, skipped: "open for review" });
@@ -32,4 +33,4 @@ export async function GET(request: Request) {
     if (w.ok) off++; else unknown++;
   }
   return NextResponse.json({ ok: true, checked: rows.length, kept, switchedOff: off, failed: unknown });
-}
+});

@@ -21,6 +21,10 @@ export async function POST(request: Request) {
   // Own keys only: "saas:toString" or "constructor" must be "invalid plan", not a price without an amount.
   const price = card ? CARD_RENEWAL : tier ? (Object.hasOwn(SAAS_PLANS, tier) ? SAAS_PLANS[tier] : null) : typeof plan === "string" && Object.hasOwn(PLAN_PRICE, plan) ? PLAN_PRICE[plan as PaidPlan] : null;
   if (!price) return Response.json({ error: "invalid plan" }, { status: 400 });
+  // The older card plans (plain "pro" / "team", ₹1,199 / ₹1,180 a month) are no longer sold: no screen offers them, and by this
+  // route they bought a full running plan below its price (review, 26 Dec 2026). Their price list stays only so that an order made
+  // before this still verifies. "card" and "saas:*" are exactly as they were.
+  if (!card && !tier) return Response.json({ error: "This plan is no longer sold. Please choose Standard or Premium." }, { status: 400 });
   // Growth is taken only by autopay now (owner's call, 27 Sep 2026) — /api/billing/autopay.
   // Starter and Pro are no longer sold (owner, 16 Oct 2026). Someone already on that plan may still renew it; nobody else can start it, not even by calling this route.
   if (tier === "starter" || tier === "pro") {

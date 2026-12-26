@@ -13,10 +13,11 @@ import { planMail, realEmail, sendMail } from "@/lib/mailer";
 import { restAsService } from "@/lib/poster-server";
 import { dueReminders, reminderText } from "@/lib/plan-status";
 import { everyStatus } from "@/lib/plan-status-server";
+import { watched } from "@/lib/job-runs";
 
 export const maxDuration = 300;
 
-export async function GET(request: Request) {
+export const GET = watched((r) => (new URL(r.url).searchParams.get("dry") === "1" ? "" : "trial-reminders"), async function GET(request: Request) {
   if (!process.env.CRON_KEY || request.headers.get("x-cron-key") !== process.env.CRON_KEY) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   if (!serviceConfigured()) return NextResponse.json({ error: "service key missing" }, { status: 400 });
   const dry = new URL(request.url).searchParams.get("dry") === "1";
@@ -37,7 +38,7 @@ export async function GET(request: Request) {
     sent.push(line);
   }
   return NextResponse.json({ ok: true, considered: list.length, due: due.length, sent });
-}
+});
 
 type Words = ReturnType<typeof reminderText>;
 async function email(uid: string, ref: string, hi: Words, en: Words): Promise<boolean | string> {

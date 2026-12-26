@@ -59,6 +59,7 @@ import { FirstPosters } from "@/components/poster/first-posters";
 import { WebsitePlanSheet, PaidReceipt, SiteProgress } from "@/components/poster/website-plan";
 import { rupees } from "@/lib/billing";
 import { SITE_PKG, type OrderState, type SitePkg } from "@/lib/site-order";
+import { tooNewWait } from "@/lib/site-preview";
 import type { PaidInfo } from "@/components/subscribe-button";
 import { readyIn, readyText, sitePending } from "@/lib/site-ready";
 
@@ -1329,18 +1330,34 @@ export default function BuildCard() {
     }).catch(() => undefined);
     return () => { off = true; };
   }, [router]);
+  /** An account made a moment ago (the chat set-up is quick) is "too new" for the server (lib/site-preview.ts, 2 minutes). The person is
+   *  not told to wait and tap again: this screen shows the waiting state and asks again by itself when the server says the account is
+   *  old enough (tooNewWait: at most 3 minutes and 4 asks), then goes on as usual (26 Dec 2026). */
+  const [previewWait, setPreviewWait] = useState(false);
+  const previewAlive = useRef(true);
+  useEffect(() => { previewAlive.current = true; return () => { previewAlive.current = false; }; }, []);
   async function startPreview() {
     setPreviewing(true); setPreviewErr("");
-    const r = await api<{ ok?: boolean; error?: string }>("/api/site/preview", { method: "POST", json: { op: "start", lang: hi ? "hi" : "en" } }).catch(() => null);
-    if (r?.ok && r.data.ok) { router.push("/poster/site/order"); return; }
-    setPreviewing(false); setPreviewErr(r?.data?.error || T("Could not start the preview now. Please try again.", "Preview अभी शुरू नहीं हुआ। दोबारा try करें।"));
+    const began = Date.now();
+    for (let asks = 1; ; asks++) {
+      const r = await api<{ ok?: boolean; error?: string; reason?: string; retryInMs?: number }>("/api/site/preview", { method: "POST", json: { op: "start", lang: hi ? "hi" : "en" } }).catch(() => null);
+      if (!previewAlive.current) return;
+      if (r?.ok && r.data.ok) { router.push("/poster/site/order"); return; }
+      const wait = r?.data?.reason === "too-new" ? tooNewWait(r.data.retryInMs, Date.now() - began, asks) : null;
+      if (wait === null) { setPreviewWait(false); setPreviewing(false); setPreviewErr(r?.data?.error || T("Could not start the preview now. Please try again.", "Preview अभी शुरू नहीं हुआ। दोबारा try करें।")); return; }
+      setPreviewWait(true);
+      await new Promise((res) => setTimeout(res, wait));
+      if (!previewAlive.current) return;
+    }
   }
   /** One of the three "Make my … website" buttons on an account with no plan: the order is placed (nothing is made before the payment)
    *  and its page opens — thank you, and Pay. */
   const [ordering, setOrdering] = useState(false);
   const [orderErr, setOrderErr] = useState("");
+  /** Asked before the order is placed (26 Dec 2026: one tap ordered with no question). Names the package and its price as the button shows them. */
+  const [askOrder, setAskOrder] = useState<{ pkg: SitePkg; custom: boolean } | null>(null);
   async function placeOrder(pkg: SitePkg, custom: boolean) {
-    setOrdering(true); setOrderErr("");
+    setAskOrder(null); setOrdering(true); setOrderErr("");
     const r = await api<{ ok?: boolean; already?: boolean; error?: string }>("/api/pay/mine", { method: "POST", json: { op: "package", pkg, custom } }).catch(() => null);
     if (r?.ok && (r.data.ok || r.data.already)) { router.push("/poster/site/order"); return; }
     setOrdering(false); setOrderErr(r?.data?.error || T("Could not place the order now. Please try again.", "Order अभी नहीं हो पाया। दोबारा try करें।"));
@@ -1988,6 +2005,17 @@ export default function BuildCard() {
 
 
   if (state === "make") {
+    // The free preview waits for a brand-new account to be old enough: the same waiting state as the next page, and it goes on by itself.
+    if (previewWait) return (
+      <div className="mx-auto max-w-sm space-y-5 py-14">
+        <div className="grid place-items-center gap-2 text-center" role="status" aria-live="polite">
+          <LoaderCircle className="h-7 w-7 animate-spin text-brand" />
+          <p className="text-lg font-bold">{T("Your free preview is being made", "आपका free preview बन रहा है")}</p>
+          <p className="text-sm text-muted">{T("Getting things ready…", "तैयारी हो रही है…")}</p>
+        </div>
+        <p className="text-center text-xs text-muted">{T("Keep this screen open. It goes on by itself.", "यह screen खुली रखें। आगे अपने-आप बढ़ेगा।")}</p>
+      </div>
+    );
     // A website built in this session (or restored from this phone's draft) or already live.
     const madeAlready = !!card && (!!built || !!liveUser || isLiveSite(existing));
     // Blank details (16 Nov 2026): no order and no build until the name, the work and the city are there — or a website of their own to read them from.
@@ -2102,19 +2130,37 @@ export default function BuildCard() {
               ["site_premium", false, T("Make my Premium website", "मेरी Premium website बनाएँ"), `${rupees(SITE_PKG.site_premium.amount)} ${T("/ year", "/ साल")}`, T("Dynamic and progressive, a page for every product", "Dynamic और progressive, हर product का अपना page"), "bg-[#12144a] text-white"],
               ["site_premium", true, T("Premium + Customise", "Premium + Customise"), `${rupees(SITE_PKG.site_premium.amount)} + ${T("customising", "customise")}`, T("Premium now; customising charged as per the work", "अभी Premium; customise का charge काम के हिसाब से"), "border-2 border-[#12144a] bg-surface text-ink"],
             ] as const).map(([pkg, custom, title, price, sub, cls]) => (
-              <button key={title} type="button" onClick={() => void placeOrder(pkg, custom)} disabled={!!busy || ordering || needDetails} className={`flex w-full items-center gap-3 rounded-2xl px-4 py-3.5 text-left disabled:opacity-60 ${cls}`}>
+              <button key={title} type="button" onClick={() => { setOrderErr(""); setAskOrder({ pkg, custom }); }} disabled={!!busy || ordering || previewing || needDetails} className={`flex w-full items-center gap-3 rounded-2xl px-4 py-3.5 text-left disabled:opacity-60 ${cls}`}>
                 <Sparkles className="h-5 w-5 shrink-0" />
                 <span className="min-w-0 flex-1"><span className="block text-base font-bold leading-tight">{title}</span><span className="block text-xs opacity-80">{sub}</span></span>
                 <span className="shrink-0 text-right text-sm font-extrabold">{price}</span>
               </button>
             ))}
             {orderErr && <p role="alert" className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-sm font-medium text-danger">{orderErr}</p>}
+            {/* One plain question before the order, in the app's own box (not the browser's confirm). Nothing is charged by the order. */}
+            {askOrder && (() => {
+              const price = rupees(SITE_PKG[askOrder.pkg].amount);
+              const name = askOrder.custom ? "Premium + Customise" : askOrder.pkg === "site_premium" ? T("Premium website", "Premium website") : T("Standard website", "Standard website");
+              return (
+                <div className="fixed inset-0 z-[70] grid place-items-center bg-black/55 px-4" role="dialog" aria-modal="true" aria-labelledby="ask-order-title" onClick={() => setAskOrder(null)}>
+                  <div className="w-full max-w-sm space-y-3 rounded-2xl bg-surface p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+                    <p id="ask-order-title" className="text-base font-bold">{T(`Order the ${name} for ${price} a year?`, `${name} order करें — ${price} / साल?`)}</p>
+                    <p className="text-sm text-muted">{T("You pay on the next screen. Nothing is charged now.", "Payment अगली screen पर होगा। अभी कोई पैसा नहीं कटेगा।")}</p>
+                    {askOrder.custom && <p className="text-sm text-muted">{T("Customising is charged separately, as per the work.", "Customise का charge अलग से, काम के हिसाब से।")}</p>}
+                    <div className="grid grid-cols-2 gap-2">
+                      <button type="button" onClick={() => setAskOrder(null)} className="rounded-xl border border-border px-3 py-2.5 text-sm font-semibold">{T("Not now", "अभी नहीं")}</button>
+                      <button type="button" onClick={() => void placeOrder(askOrder.pkg, askOrder.custom)} className="rounded-xl grad-brand px-3 py-2.5 text-sm font-semibold text-white">{T("Yes, order it", "हाँ, order करें")}</button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
             {/* No free card (owner, 13 Nov 2026): the card comes with the website plan. */}
           </section>
         )}
         {/* No free build (owner, 20 Nov 2026: the free V-Card is over): an account without a plan orders its website above. */}
         {!freeMake && !freshPaid && <section className="space-y-3 rounded-3xl border border-border bg-surface p-4 shadow-card">
-          <div className="flex items-center justify-between"><p className="text-base font-bold">Standard</p><span className="rounded-full bg-[#12144a] px-2 py-0.5 text-[11px] font-bold text-[#ffd54a]">{access.subscribed ? T("In your plan", "आपके plan में") : T("₹2,999 / month", "₹2,999 / महीना")}</span></div>
+          <div className="flex items-center justify-between"><p className="text-base font-bold">{T("Standard plan", "Standard plan")}</p><span className="rounded-full bg-[#12144a] px-2 py-0.5 text-[11px] font-bold text-[#ffd54a]">{access.subscribed ? T("In your plan", "आपके plan में") : T("₹2,999 / month", "₹2,999 / महीना")}</span></div>
           <ul className="space-y-1">
             {li(T("No Shubhora tag · on Google", "Shubhora tag नहीं · Google पर"))}
             {li(T("AI banner · WhatsApp AI 24×7", "AI banner · WhatsApp AI 24×7"))}

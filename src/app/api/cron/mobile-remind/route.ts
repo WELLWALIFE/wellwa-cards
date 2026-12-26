@@ -8,10 +8,11 @@ import { SUPA_URL, serviceConfigured, serviceHeaders } from "@/lib/admin-guard";
 import { cleanMsSetup } from "@/lib/mobile";
 import { msSetup, sendReminders, shopOpen } from "@/lib/mobile-server";
 import { runPlans } from "@/lib/recurring-server";
+import { watched } from "@/lib/job-runs";
 
 export const maxDuration = 3600;
 
-export async function GET(request: Request) {
+export const GET = watched("mobile-remind", async function GET(request: Request) {
   if (!process.env.CRON_KEY || request.headers.get("x-cron-key") !== process.env.CRON_KEY) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   if (!serviceConfigured()) return NextResponse.json({ error: "service key missing" }, { status: 503 });
   const rows = await fetch(`${SUPA_URL}/rest/v1/owner_prefs?crm->mobileSetup->>remindDays=gt.0&select=owner_id,crm&limit=2000`, { headers: serviceHeaders(), cache: "no-store" })
@@ -37,4 +38,4 @@ export async function GET(request: Request) {
     } catch (e) { console.error("[recurring]", row.owner_id, e); }
   }
   return NextResponse.json({ ok: true, shops, sent, notLinked: manual, recurring: { made: recMade, sent: recSent } });
-}
+});

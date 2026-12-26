@@ -1,5 +1,6 @@
 // CRM Pro phase 3 (docs/crm-pro.md 3.9–3.11, 3.14): duplicates + merge, sales, quotations (PDF), the products a
 // customer can buy, and the team leaderboard. Scoped like phases 1–2: owner id + role from resolveScope.
+import { randomBytes } from "node:crypto";
 import { restAsService } from "@/lib/poster-server";
 import { serviceHeaders, SUPA_URL } from "@/lib/admin-guard";
 import { addEvent, type Scope } from "@/lib/crm-server";
@@ -176,7 +177,8 @@ export async function createQuote(scope: Scope, b: { lead_id: string; items: unk
   const html = quoteHtml(q, lead, { name: businessOf(card), phone: d.phone ?? "", email: d.email ?? "", address: d.address ?? "", gstin: d.gstin ?? "", logo: d.site?.logoUrl ?? "" }, hindiCard(card));
   const pdf = await htmlToPdf(html);
   if (pdf) {
-    const key = `quotes/${scope.ownerId}/${q.id}.pdf`;
+    // The bucket is public, so the name is the lock: 128 random bits after the id (26 Dec 2026). Older PDFs keep their address.
+    const key = `quotes/${scope.ownerId}/${q.id}-${randomBytes(16).toString("hex")}.pdf`;
     const up = await fetch(`${SUPA_URL}/storage/v1/object/media/${key}`, { method: "POST", headers: { ...serviceHeaders(), "Content-Type": "application/pdf", "x-upsert": "true" }, body: new Uint8Array(pdf) });
     if (up.ok) { q.pdf_url = `${SUPA_URL}/storage/v1/object/public/media/${key}`; await restAsService(`crm_quotes?id=eq.${q.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ pdf_url: q.pdf_url }) }); }
   }

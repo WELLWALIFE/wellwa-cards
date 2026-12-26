@@ -22,6 +22,10 @@ export const TASK_COLS = "id,owner_id,lead_id,assigned_to,created_by,kind,title,
 export const OUTCOMES = ["connected", "no_answer", "busy", "switched_off", "wrong_number", "call_back", "not_interested", "unknown"] as const;
 /** The tag that stops every automatic message to a customer (AI replies, follow-ups, wishes, broadcasts) — set by "Not interested". */
 export const AI_STOP_TAG = "not-interested";
+/** "I answer this chat myself": the owner or a staff member switched the AI off for ONE chat (the chat screen's switch, 26 Dec 2026).
+ *  The lead stays what it is (not lost, not "not interested"); the AI writes nothing there and follows nothing up until it is given
+ *  back. Both WhatsApp paths obey it: bridge/index.mjs (leadFlags) and wa-cloud.ts. */
+export const AI_OFF_TAG = "ai-off";
 /** Set by the WhatsApp AI when a chat is personal (family, friends): no AI reply, and the customer is kept out of Today, the
  *  call list and the main list — only the "Personal" filter shows them (owner, 23 Oct 2026). "not-personal" = the owner said
  *  it is a customer after all: the AI never marks it personal again. */

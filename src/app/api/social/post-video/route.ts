@@ -17,6 +17,7 @@ const ours = (u: unknown): string => {
 export async function POST(request: Request) {
   const me = await userFromRequest(request);
   if (!me) return NextResponse.json({ error: "Please log in." }, { status: 401 });
+  // Posting by hand is open to an account without a plan too (owner, 26 Dec 2026). Only the automatic daily post is a paid part.
   const b = await request.json().catch(() => ({}));
   const videoUrl = ours(b.video_url), thumbUrl = ours(b.thumb_url);
   const caption = String(b.caption ?? "").trim().slice(0, 2000);

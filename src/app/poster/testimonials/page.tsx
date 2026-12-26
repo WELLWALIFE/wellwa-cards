@@ -260,7 +260,7 @@ export default function TestimonialsPage() {
       ) : !draft && (
         <button type="button" onClick={newDraft} className="flex w-full items-center gap-3 rounded-2xl border-2 border-dashed border-border p-4 text-left">
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-amber/15 text-[#d97706]"><Star className="h-5 w-5" /></span>
-          <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{s.none}</span><span className="block text-xs text-muted">{T("A customer praised you? Write it here.", "किसी ग्राहक ने तारीफ़ की? यहाँ लिखें।")}</span></span>
+          <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{s.none}</span><span className="block text-xs text-muted">{T("What your customers say about you shows on your card and website, so new customers trust you. A customer praised you? Tap here and write it.", "ग्राहक आपके बारे में जो कहते हैं वह आपके card और website पर दिखता है, जिससे नए ग्राहक भरोसा करते हैं। किसी ने तारीफ़ की? यहाँ दबाकर लिखें।")}</span><span className="mt-2 inline-block rounded-lg grad-brand px-3 py-1.5 text-xs font-semibold text-white">{T("Add your first review", "अपना पहला review जोड़ें")}</span></span>
           <Plus className="h-5 w-5 shrink-0 text-brand" />
         </button>
       )}

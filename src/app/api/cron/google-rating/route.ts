@@ -8,10 +8,11 @@
 import { NextResponse } from "next/server";
 import { SUPA_URL, serviceConfigured, serviceHeaders } from "@/lib/admin-guard";
 import { friendlyGoogleError, googleRow, googleToken, listReviews, patchRow } from "@/lib/google-server";
+import { watched } from "@/lib/job-runs";
 
 export const maxDuration = 1800;
 
-export async function GET(request: Request) {
+export const GET = watched("google-rating", async function GET(request: Request) {
   if (!process.env.CRON_KEY || request.headers.get("x-cron-key") !== process.env.CRON_KEY) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   if (process.env.GOOGLE_SYNC !== "1") return NextResponse.json({ ok: true, off: true, note: "GOOGLE_SYNC is not 1" });
   if (!serviceConfigured()) return NextResponse.json({ error: "service key missing" }, { status: 503 });
@@ -30,4 +31,4 @@ export async function GET(request: Request) {
     } catch (e) { failed.push({ user: user_id.slice(0, 8), why: friendlyGoogleError(e) }); }
   }
   return NextResponse.json({ ok: true, owners: rows.length, updated, failed: failed.length, reasons: [...new Set(failed.map((f) => f.why))].slice(0, 5) });
-}
+});

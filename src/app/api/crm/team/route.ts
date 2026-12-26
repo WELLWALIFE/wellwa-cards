@@ -18,7 +18,10 @@ export async function POST(request: Request) {
   if (typeof b.join === "string") {
     const r = await fetch(`${SUPA_URL}/rest/v1/rpc/crm_join`, { method: "POST", headers: userHeaders(me.token), body: JSON.stringify({ p_code: b.join.trim().toUpperCase() }), cache: "no-store" });
     if (!r.ok) return NextResponse.json({ error: "That code is not valid (or was removed)." }, { status: 400 });
-    return NextResponse.json({ ok: true, owner_id: await r.json() });
+    // A wrong code may also come back as "nothing" with a good status (migration 0134 counts wrong tries without an exception).
+    const joined = await r.json().catch(() => null);
+    if (!joined || typeof joined !== "string") return NextResponse.json({ error: "That code is not valid (or was removed)." }, { status: 400 });
+    return NextResponse.json({ ok: true, owner_id: joined });
   }
   const name = String(b.name ?? "").trim().slice(0, 60), phone = String(b.phone ?? "").replace(/[^0-9+]/g, "").slice(0, 16);
   const role = b.role === "manager" ? "manager" : "agent";

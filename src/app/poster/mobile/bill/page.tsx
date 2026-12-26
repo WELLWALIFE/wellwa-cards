@@ -179,7 +179,7 @@ function NewBill() {
       // The phone's own list shows the stock that just went out.
       const next = { ...d, items: d.items.map((i) => { const n = cart.filter((c) => c.itemId === i.id).reduce((a, c) => a + c.qty, 0); return n && kind === "sale" ? { ...i, stock: i.stock - n, qty: i.serial ? i.qty : i.qty - n } : i; }) };
       keepItems(ws.as, next); setD(next);
-      setOfflineBill({ id: clientId.current, owner_id: "", kind, number: 0, fin_year: "", code: T("OFFLINE (number comes after sync)", "OFFLINE (नंबर sync के बाद)"), status: "open", customer_name: body.customer_name, customer_phone: phone, customer_gstin: "", customer_state: "",
+      setOfflineBill({ id: clientId.current, owner_id: "", kind, number: 0, fin_year: "", code: T("No internet (bill number comes when the internet is back)", "Internet नहीं है (बिल नंबर internet आने पर मिलेगा)"), status: "open", customer_name: body.customer_name, customer_phone: phone, customer_gstin: "", customer_state: "",
         lines, payments: [...(exPaise ? [{ mode: "other" as const, paise: exPaise, ref: `Exchange ${ex.model.trim()}`.slice(0, 40), at: now }] : []), ...(pts ? [{ mode: "other" as const, paise: ptsPaise, ref: `Points ${pts}`, at: now }] : []), ...payments.map((p) => ({ ...p, at: now }))], discount_paise: body.discount_paise + combo.off, total_paise: totals.total, gst_paise: totals.gst, balance_paise: toPay - paid, profit_paise: 0, gst_on: setup.gstOn, notes: body.notes, due_date: null, token: "", client_id: clientId.current, ref_bill_id: null, created_by: null, created_by_name: "", cancel_reason: "", created_at: now, updated_at: now, store: body.store ?? "", reminded_at: null });
       setTick((t) => t + 1);
     }

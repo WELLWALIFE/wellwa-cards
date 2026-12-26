@@ -22,10 +22,12 @@ import { ManagerFile } from "@/components/poster/manager-file";
 import { ManagerEyes } from "@/components/poster/manager-eyes";
 import { ManagerTeam } from "@/components/poster/manager-team";
 import { ManagerLearn } from "@/components/poster/manager-learn";
+import { ManagerPartner } from "@/components/poster/manager-partner";
+import { aloneCanStart } from "@/lib/ai-manager-setup";
 import type { MgrSelf, MgrCheckin, MgrDept, MgrDue, MgrDuty, MgrLeave, MgrMetric, MgrMoney, MgrStock, MgrStockMove, MgrPerson, MgrRole, MgrSettings, MgrTask, MgrUnit } from "@/lib/ai-manager";
 import { BIZ_KITS } from "@/lib/ai-manager-kits";
 import { FREQ_EN, FREQ_HI, STD_DEPTS, STD_METRICS, stdDept } from "@/lib/ai-manager-depts";
-import { selfToday, distText, FAR_M, MGR_LANGS, daysOpen, addDays, byCategory, metricLine, partyBalances, prevMonth, salaryLine, scoreLine, toCsv, weekdayOf, CAT_HI, IN_CATS, OUT_CATS, type AttRow, type CrmRow, type NumRow, type PayRow } from "@/lib/ai-manager-calc";
+import { distText, FAR_M, MGR_LANGS, daysOpen, addDays, byCategory, metricLine, partyBalances, prevMonth, salaryLine, scoreLine, toCsv, weekdayOf, CAT_HI, IN_CATS, OUT_CATS, type AttRow, type CrmRow, type NumRow, type PayRow } from "@/lib/ai-manager-calc";
 
 type Tab = "today" | "work" | "people" | "money" | "settings";
 type Data = { round9: boolean; missing: boolean; settings: MgrSettings; units: MgrUnit[]; people: MgrPerson[]; tasks: MgrTask[]; checkins: MgrCheckin[]; reports: { day: string; text: string; sent: boolean }[]; alerts: { id: string; text: string; created_at: string }[]; money: MgrMoney[]; dues: MgrDue[]; round2: boolean; depts: MgrDept[]; roles: MgrRole[]; duties: MgrDuty[]; round3: boolean; att: AttRow[]; pay: PayRow[]; weekCheckins: { person_id: string; day: string; answered_at: string | null }[]; round4: boolean; metrics: MgrMetric[]; numbers: NumRow[]; round5: boolean; stock: MgrStock[]; moves: MgrStockMove[]; leaves: MgrLeave[]; round6: boolean; self: MgrSelf[]; round7: boolean; round8?: boolean; crm: CrmRow[]; crmFree: number };
@@ -70,7 +72,6 @@ export default function ManagerPage() {
   const [pay, setPay] = useState({ person_id: "", kind: "advance", amount: "", note: "" });
   const [unit, setUnit] = useState({ name: "", about: "" });
   const [kit, setKit] = useState({ id: "", unit_id: "", name: "" });
-  const [mine, setMine] = useState({ title: "", when: "", repeat: "", on_day: 1, at_hour: "" });
   const [money, setMoney] = useState({ kind: "out", amount: "", unit_id: "", note: "", category: "" });
   const [metric, setMetric] = useState({ dept_id: "", name: "", unit: "", target: "" });
   const [num, setNum] = useState({ person_id: "", metric_id: "", value: "" });
@@ -172,7 +173,18 @@ export default function ManagerPage() {
           <button disabled={!!busy} onClick={() => void act("report_now", {})} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-semibold disabled:opacity-50">{busy === "report_now" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}{T("Send me the report now", "Report अभी भेजें")}</button>
         </div>
       </section>
-      ) : <ManagerSetup settings={d.settings} people={d.people} depts={d.depts} roles={d.roles} units={d.units} ownNumber={d.round9} busy={busy} act={act} reload={load} />}
+      ) : <>
+        <ManagerSetup settings={d.settings} people={d.people} depts={d.depts} roles={d.roles} units={d.units} ownNumber={d.round9} busy={busy} act={act} reload={load} />
+        {/* Nobody to add (launch list A2): an owner who works alone switches on from here; the teams and people steps are not for them. */}
+        {aloneCanStart({ enabled: st.enabled, people: d.people }) && (
+          <section className="rounded-2xl border border-border bg-surface p-4">
+            <h2 className="text-sm font-bold">{T("Do you work alone?", "क्या आप अकेले काम करते हैं?")}</h2>
+            <p className="mt-1 text-sm text-muted">{T("Then you need no team and no people here. Your own reminders already work, with nothing to switch on. Switch the AI Manager on and it also looks at your business every day and answers what you ask.", "तो आपको यहाँ टीम या लोग जोड़ने की ज़रूरत नहीं। आपकी अपनी याद बिना कुछ चालू किए चलती है। AI Manager चालू करेंगे तो वो रोज़ आपका business भी देखेगा और आपके सवालों का जवाब देगा।")}</p>
+            {!st.owner_phone && <p className="mt-1 text-xs text-muted">{T("Give your own number in the step above to get it on WhatsApp too.", "WhatsApp पर भी पाने के लिए ऊपर के step में अपना number दें।")}</p>}
+            <button type="button" disabled={busy === "settings"} onClick={() => void act("settings", { ...st, enabled: true }, T("The AI Manager is on.", "AI Manager चालू हो गया।"))} className={`${btn} mt-3 min-h-11 w-full`}>{busy === "settings" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}{T("I work alone: switch it on", "मैं अकेला हूँ: चालू करें")}</button>
+          </section>
+        )}
+      </>}
 
       {/* One thing at a time: five parts instead of one long page (24 Dec 2026) */}
       <nav className="grid grid-cols-5 gap-1 rounded-2xl border border-border bg-surface p-1">
@@ -182,6 +194,9 @@ export default function ManagerPage() {
       </nav>
 
       {tab === "today" && <>
+      {/* First of all: the caring partner — the owner's own reminders and work, also with no staff and with the switch off (26 Dec 2026).
+          It stands where the old "My own work" card stood on the Work tab, with the same rows. */}
+      {!d.missing && d.round7 && <ManagerPartner tick={told} />}
       {/* First on the screen: tell it what to do, or ask (24 Dec 2026). It answers questions too, so the Ask box below goes when this is there. */}
       {tellReady && <ManagerTell onChange={() => { setTold((n) => n + 1); void load(); }} />}
       {/* The three things that matter most today, what stands where around the business, the week's review (phase 4, 25 Dec 2026) */}
@@ -360,33 +375,6 @@ export default function ManagerPage() {
         </Card>
       )}
 
-      {/* The owner's own work and reminders (a one-person business needs nothing else) */}
-      {!d.missing && d.round7 && (() => {
-        const todays = d.self.filter((x) => selfToday(x, today)), later = d.self.filter((x) => !selfToday(x, today) && !x.done_at);
-        const when = (x: MgrSelf) => x.repeat ? `${x.repeat === "daily" ? T("Daily", "रोज़") : x.repeat === "weekly" ? `${T("Every", "हर")} ${[T("Sunday", "रविवार"), T("Monday", "सोमवार"), T("Tuesday", "मंगलवार"), T("Wednesday", "बुधवार"), T("Thursday", "गुरुवार"), T("Friday", "शुक्रवार"), T("Saturday", "शनिवार")][x.on_day ?? 1]}` : T(`Every month on the ${x.on_day ?? 1}`, `हर महीने ${x.on_day ?? 1} तारीख़`)}${x.at_hour != null ? ` · ${hourLabel(x.at_hour)}` : ""}` : x.due_at ? new Date(x.due_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "";
-        const row = (x: MgrSelf, canDo: boolean) => (
-          <li key={x.id} className="flex items-center gap-2 py-2">
-            <div className="min-w-0 flex-1"><p className="text-sm font-semibold">{x.repeat ? "🔁 " : ""}{x.title}</p>{when(x) && <p className="text-[11px] text-muted">{when(x)}</p>}</div>
-            {canDo && <button disabled={busy === "self_done"} onClick={() => void act("self_done", { id: x.id })} aria-label={T("Done", "पूरा")} className="rounded-lg p-1.5 text-good hover:bg-surface2"><Check className="h-4 w-4" /></button>}
-            <button onClick={() => { if (confirm(T(`Remove "${x.title}"?`, `"${x.title}" हटाएँ?`))) void act("self_del", { id: x.id }); }} aria-label={T("Remove", "हटाएँ")} className="rounded-lg p-1.5 text-muted hover:bg-surface2"><Trash2 className="h-3.5 w-3.5" /></button>
-          </li>);
-        return (
-          <Card title={T("My own work", "मेरा अपना काम")} sub={T("Your own work and reminders — also if you work alone. You get the list on WhatsApp in the morning and a reminder at each work's time.", "आपके अपने काम और याद — अकेले काम करते हों तब भी। सुबह list और हर काम के समय पर याद आपके WhatsApp पर आती है।")}>
-            {todays.length > 0 && <><p className="text-xs font-semibold text-muted">{T("Today", "आज")}</p><ul className="mb-2 divide-y divide-border">{todays.map((x) => row(x, true))}</ul></>}
-            {later.length > 0 && <details className="mb-3"><summary className="cursor-pointer text-xs font-semibold text-muted">{T(`Other days (${later.length})`, `बाकी दिनों के (${later.length})`)}</summary><ul className="divide-y divide-border">{later.map((x) => row(x, false))}</ul></details>}
-            <form onSubmit={(e) => { e.preventDefault(); void act("self_add", { title: mine.title, repeat: mine.repeat, due_at: !mine.repeat && mine.when ? new Date(mine.when).toISOString() : null, on_day: mine.on_day, at_hour: mine.at_hour }, T("Added.", "जोड़ दिया।")).then((ok) => ok && setMine({ ...mine, title: "", when: "" })); }} className="grid grid-cols-2 gap-2 sm:grid-cols-[2fr_auto_auto_auto_auto]">
-              <input value={mine.title} onChange={(e) => setMine({ ...mine, title: e.target.value })} required minLength={2} placeholder={T("My work, e.g. Deposit cash in the bank", "मेरा काम, जैसे: बैंक में cash जमा करना")} className={`${box} col-span-2 sm:col-span-1`} />
-              <select value={mine.repeat} onChange={(e) => setMine({ ...mine, repeat: e.target.value, on_day: 1 })} aria-label={T("Repeats", "दोहराना")} className={box}><option value="">{T("Once", "एक बार")}</option><option value="daily">{T("Daily", "रोज़")}</option><option value="weekly">{T("Weekly", "हर हफ़्ते")}</option><option value="monthly">{T("Monthly", "हर महीने")}</option></select>
-              {!mine.repeat && <input type="datetime-local" value={mine.when} onChange={(e) => setMine({ ...mine, when: e.target.value })} aria-label={T("Remind me at", "कब याद दिलाएँ")} className={box} />}
-              {mine.repeat === "weekly" && <select value={mine.on_day} onChange={(e) => setMine({ ...mine, on_day: Number(e.target.value) })} aria-label={T("Day", "दिन")} className={box}>{[T("Sunday", "रविवार"), T("Monday", "सोमवार"), T("Tuesday", "मंगलवार"), T("Wednesday", "बुधवार"), T("Thursday", "गुरुवार"), T("Friday", "शुक्रवार"), T("Saturday", "शनिवार")].map((n, i) => <option key={i} value={i}>{n}</option>)}</select>}
-              {mine.repeat === "monthly" && <select value={mine.on_day} onChange={(e) => setMine({ ...mine, on_day: Number(e.target.value) })} aria-label={T("Date", "तारीख़")} className={box}>{Array.from({ length: 28 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}</select>}
-              {mine.repeat && <select value={mine.at_hour} onChange={(e) => setMine({ ...mine, at_hour: e.target.value })} aria-label={T("Remind me at", "कब याद दिलाएँ")} className={box}><option value="">{T("Morning list only", "सिर्फ़ सुबह की list में")}</option>{hours.map((h) => <option key={h} value={h}>{hourLabel(h)}</option>)}</select>}
-              <button disabled={busy === "self_add"} className={`${btn} col-span-2 sm:col-span-1`}><Plus className="h-4 w-4" />{T("Add", "जोड़ें")}</button>
-            </form>
-            {!st.enabled && <p className="mt-2 text-[11px] text-amber-600">{T("The list and reminders go only while AI Manager is switched on (top).", "List और याद तभी जाती है जब ऊपर AI Manager चालू हो।")}</p>}
-          </Card>
-        );
-      })()}
       </>}
 
       {tab === "people" && <>

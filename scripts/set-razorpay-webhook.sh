@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Growth autopay needs Razorpay to tell the app about every monthly debit (a webhook). Run this once:
+# Razorpay must tell the app about every payment, monthly debit, refund and dispute (a webhook). Run this once:
 #
 #   cd "/Users/jsrao/Desktop/Wellwa Life/wellwa-cards" && bash scripts/set-razorpay-webhook.sh
 #
@@ -23,10 +23,26 @@ cat <<EOF
    Webhook URL:     https://shubhora.com/api/billing/webhook
    Secret:          $SECRET
    Alert email:     your email
-   Active events:   tick all "subscription." events —
-                    subscription.authenticated, subscription.activated, subscription.charged,
-                    subscription.pending, subscription.halted, subscription.cancelled,
-                    subscription.completed, subscription.paused, subscription.resumed, subscription.updated
+   Active events:   tick ALL of these (the list the app understands: WEBHOOK_EVENTS in src/lib/payment-rules.ts).
+
+                    1. A paid order is finished even when the customer's phone never comes back to the app
+                       (V-Card renewal, Starter / Pro month, credit packs, Premium upgrade, website packages, /pay links):
+                         payment.captured
+                         order.paid
+
+                    2. Autopay (the monthly plan) — every "subscription." event:
+                         subscription.authenticated, subscription.activated, subscription.charged,
+                         subscription.pending, subscription.halted, subscription.cancelled,
+                         subscription.completed, subscription.paused, subscription.resumed, subscription.updated
+
+                    3. Refunds and disputes — the app takes nothing back by itself; it writes them down
+                       (Admin → Audit, "error.payment.refund" / "error.payment.dispute") and tells the Super Admin:
+                         refund.created, refund.processed, refund.failed
+                         payment.dispute.created, payment.dispute.won, payment.dispute.lost, payment.dispute.closed,
+                         payment.dispute.under_review, payment.dispute.action_required
+
+   A webhook that is ALREADY there (made before 26 Dec 2026) has only group 2 ticked:
+   open it in Razorpay → Edit → tick groups 1 and 3 too → Save. The secret does not change for that (do not run this script again for it).
 
    Then press Create Webhook. After that you can clear this Terminal (Cmd+K).
 EOF

@@ -6,11 +6,12 @@
 import { NextResponse } from "next/server";
 import { serviceConfigured } from "@/lib/admin-guard";
 import { runFollowupCron } from "@/lib/crm-followup-server";
+import { watched } from "@/lib/job-runs";
 
 export const maxDuration = 285;
 
-export async function GET(request: Request) {
+export const GET = watched("crm-followup", async function GET(request: Request) {
   if (!process.env.CRON_KEY || request.headers.get("x-cron-key") !== process.env.CRON_KEY) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   if (!serviceConfigured()) return NextResponse.json({ error: "service key missing" }, { status: 503 });
   return NextResponse.json(await runFollowupCron());
-}
+});

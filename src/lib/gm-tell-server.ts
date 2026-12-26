@@ -5,7 +5,9 @@
 // Nothing is done without the owner's tap; the AI never sees an id and its words are never written to a record unchecked.
 // Before migration 0129 runs, tellReady() is false and nothing here is reached. Server only.
 import { createHash } from "node:crypto";
+import { kindOf, sayTime } from "@/lib/partner-calc";
 import { svc as rest } from "@/lib/service";
+import { friendReply } from "@/lib/partner-talk";
 import { applyEdits, type EditOp } from "@/lib/card-edits";
 import type { EditLang } from "@/lib/card-edit-ai";
 import { ITEM_COLS, billTotals, cleanLine, comboOff, itemTitle, lowToOrder, type ItemRow, type MsCombo } from "@/lib/mobile";
@@ -32,6 +34,9 @@ export type Hands = {
   siteOps: (card: Card, words: string, lang: EditLang) => Promise<{ ops: EditOp[]; summary: string } | null>;
   /** A question about the business, answered from the records (answerOwner, src/lib/ai-manager.ts). */
   answer: (question: string) => Promise<string>;
+  /** Talk, not work (a greeting, tiredness, worry, thanks) and what could not be placed: the manager answers as a friend. `fallback` is
+   *  what to say when its AI gives no answer. Left out: friendReply (src/lib/partner-talk.ts) is used. */
+  talk?: (said: string, fallback: string) => Promise<string>;
   /** The AI Manager's people (the ones who are active). */
   team: () => Promise<{ people: { id: string; name: string }[] }>;
   /** The bill book: open on this plan or not, its items, and what a bill's total needs. */
@@ -423,9 +428,18 @@ async function planFor(ctx: Ctx, w: Want): Promise<Out> {
           T(hi, "काम उनकी सूची में जुड़ेगा, और AI Manager का WhatsApp जुड़ा है तो उन्हें संदेश भी जाएगा।", "The work goes on their list, and they get a message too if the AI Manager's WhatsApp is linked.")] } };
     }
     case "remind": {
+      // A reminder that repeats (the caring partner): every clock time, the weekdays and the last day go on the card as they will be saved.
+      if (w.repeat) {
+        const times = w.times ?? [], days = w.repeat === "daily" ? w.days ?? [] : [], until = w.until && w.until >= istDay() ? w.until : "";
+        if (!times.length) return { ask: T(hi, `“${w.title}” के लिए कितने बजे याद दिलाऊँ?`, `At what time shall I remind you about “${w.title}”?`) };
+        const dn = hi ? ["रवि", "सोम", "मंगल", "बुध", "गुरु", "शुक्र", "शनि"] : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+        const often = w.repeat === "daily" ? (days.length ? days.map((d) => dn[d]).join(", ") : T(hi, "रोज़", "Every day")) : w.repeat === "weekly" ? T(hi, "हर हफ़्ते", "Every week") : T(hi, "हर महीने", "Every month");
+        return { plan: { do: "remind", title: w.title, due: null, repeat: w.repeat, times, days, until, kind: w.kind ?? "" }, card: { title: T(hi, "आपकी याद लिखी जाएगी", "Your reminder will be written"), undo: false,
+          lines: [`${kindOf(w.kind).emoji} “${w.title}”`, `${T(hi, "कब", "When")}: ${often} · ${times.map((t) => sayTime(t, !hi)).join(", ")}`, ...(until ? [`${T(hi, "कब तक", "Until")}: ${daySay(until, hi)}`] : [])] } };
+      }
       const due = w.at ? atIso(w.at) : null;
       if (due && Date.parse(due) < Date.now() - 5 * MIN) return { ask: T(hi, "यह समय निकल चुका है। कब याद दिलाना है?", "That time has passed. When should I remind you?") };
-      return { plan: { do: "remind", title: w.title, due }, card: { title: T(hi, "आपका अपना काम लिखा जाएगा", "Your own to-do will be written"), undo: false,
+      return { plan: { do: "remind", title: w.title, due, ...(w.kind ? { kind: w.kind } : {}) }, card: { title: T(hi, "आपका अपना काम लिखा जाएगा", "Your own to-do will be written"), undo: false,
         lines: [`“${w.title}”`, due ? `${T(hi, "कब", "When")}: ${whenSay(due, hi)}` : T(hi, "समय नहीं बताया: AI Manager → ‘मेरा काम’ की सूची में रहेगा।", "No time given: it stays on the AI Manager → My work list.")] } };
     }
     case "post_today": {
@@ -664,9 +678,11 @@ export async function tellSay(ctx: Ctx, said: string, prev?: { said: string; ask
   const heard = await hands.route(ROUTER_SYSTEM, input).catch(() => null);
   if (heard === null || heard === undefined) return { kind: "text", text: T(hi, "मेरा AI अभी जवाब नहीं दे रहा, इसलिए मैं यह बात समझ नहीं पाया। थोड़ी देर में फिर बोलें। बार-बार ऐसा हो तो Shubhora की टीम को बताएँ।", "My AI is not answering right now, so I could not read this. Tell me again in a little while. If it keeps happening, tell the Shubhora team.") };
   const routed = cleanRouted(heard);
+  // Talk and what it could not place go to the friend; its own old line is what is said if that AI gives no answer.
+  const talk = async (fallback: string): Promise<Reply> => ({ kind: "text", text: (await (hands.talk ? hands.talk(said, fallback) : friendReply(ownerId, said, { lang: hi ? "hi" : "en", fallback }).then((r) => r.reply)).catch(() => "")).trim() || fallback });
   switch (routed.kind) {
-    case "none": return { kind: "text", text: T(hi, "मैं ठीक से समझ नहीं पाया। एक बार दूसरे शब्दों में बताएँ कि क्या करना है।", "I did not follow. Tell me once more, in other words, what to do.") };
-    case "hello": return { kind: "text", text: T(hi, "जी, बताइए — क्या करना है, या क्या जानना है?", "Yes, tell me: what should I do, or what do you want to know?") };
+    case "none": return talk(T(hi, "मैं ठीक से समझ नहीं पाया। एक बार दूसरे शब्दों में बताएँ कि क्या करना है।", "I did not follow. Tell me once more, in other words, what to do."));
+    case "hello": return talk(T(hi, "जी, बताइए — क्या करना है, या क्या जानना है?", "Yes, tell me: what should I do, or what do you want to know?"));
     case "answer": { const a = (await hands.answer(said).catch(() => "")).trim(); return { kind: "text", text: a || T(hi, "जवाब नहीं आया, फिर से पूछें।", "No answer came. Ask again.") }; }
     case "ask": return { kind: "ask", text: routed.question };
     case "cannot": return { kind: "text", text: T(hi, "यह काम मैं अभी ख़ुद नहीं कर सकता। यहाँ से हो जाएगा:", "I cannot do this myself yet. You can do it here:"), link: screenLink(routed.screen, hi) };
@@ -816,7 +832,8 @@ async function run(ctx: Ctx, row: Row): Promise<Done> {
       return { ok: true, result: { text: r.data.sent ? T(hi, `${p.name} को काम WhatsApp पर भेज दिया।`, `The work is sent to ${p.name} on WhatsApp.`) : T(hi, `${p.name} का काम सूची में जुड़ गया (WhatsApp नहीं गया)।`, `The work for ${p.name} is on the list (no WhatsApp went).`), link: screenLink("manager", hi) } };
     }
     case "remind": {
-      const r = await api("/api/manager", { json: { action: "self_add", title: p.title, ...(p.due ? { due_at: p.due } : {}) } });
+      const r = await api("/api/manager", { json: { action: "self_add", title: p.title, ...(p.due ? { due_at: p.due } : {}), ...(p.kind ? { kind: p.kind } : {}), ...(p.repeat ? { repeat: p.repeat, times: p.times ?? [], days: p.days ?? [], until: p.until ?? "" } : {}) } });
+      if (r.ok && p.repeat) return { ok: true, result: { text: T(hi, "आपकी याद लिख ली। समय पर याद दिलाऊँगा।", "Your reminder is written. I will remind you on time."), link: screenLink("manager", hi) } };
       if (!r.ok) return fail(why(hi, r, "काम नहीं लिखा गया", "The to-do was not written"));
       return { ok: true, result: { text: T(hi, "आपका काम लिख लिया।", "Your to-do is written."), link: screenLink("manager", hi) } };
     }

@@ -12,11 +12,12 @@ import { cardUrls, searchListed, type Row } from "@/lib/seo-urls";
 import { submitIndexNow } from "@/lib/indexnow";
 import { SITE_URL } from "@/lib/site-url";
 import { packagesOf, premiumTier } from "@/lib/site-tier";
+import { watched } from "@/lib/job-runs";
 
 const STATE = path.join(process.cwd(), ".indexnow-state.json");
 type CardRow = Row & { data?: unknown };
 
-export async function GET(request: Request) {
+export const GET = watched("indexnow", async function GET(request: Request) {
   if (!process.env.CRON_KEY || request.headers.get("x-cron-key") !== process.env.CRON_KEY) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   if (!serviceConfigured()) return NextResponse.json({ error: "service key missing" }, { status: 503 });
   // Every card whose website is on (Standard) or that has a Premium design; searchListed below decides (owner, 12 Nov 2026: Standard too).
@@ -61,4 +62,4 @@ export async function GET(request: Request) {
   }
   await fs.writeFile(STATE, JSON.stringify(next)).catch(() => undefined);
   return NextResponse.json({ ok: true, premium, changed, sent });
-}
+});

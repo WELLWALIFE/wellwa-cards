@@ -32,6 +32,6 @@ export async function POST(request: Request) {
     tags: ["order"], value_paise: total * 100, address: clean(b.address, 300),
   });
   if (error) return Response.json({ ok: false }, { status: 500 });
-  await notify(card.owner_id, "new_lead", { title: `New order: ${name}${total ? ` · ₹${total.toLocaleString("en-IN")}` : ""}`, body: text.slice(0, 120), path: "/leads", channels: ["push"] }).catch(() => undefined);
+  await notify(card.owner_id, "new_lead", { title: `New order: ${name}${total ? ` · ₹${total.toLocaleString("en-IN")}` : ""}`, body: text.slice(0, 120), path: "/poster/crm?tag=order", channels: ["push"] }).catch(() => undefined);
   return Response.json({ ok: true });
 }

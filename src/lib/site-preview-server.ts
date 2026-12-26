@@ -44,7 +44,9 @@ async function accountOf(uid: string, email?: string): Promise<{ mobile: string;
 /** Previews of OTHER accounts that carry this number as their mobile or business phone. */
 const usedBy = (n: string, uid: string) => n ? countOf(`or=(mobile.eq.${n},biz_phone.eq.${n})&user_id=neq.${uid}`).then((c) => c > 0) : Promise.resolve(false);
 
-export type StartAnswer = { ok: true; started: boolean } | { ok: false; error: string; reason?: PreviewRefusal | "not-ready" | "failed" };
+/** `retryInMs` (only with reason "too-new"): how long until the account is old enough, by the server's own clock. The screen waits
+ *  that long by itself and asks again (lib/site-preview.ts tooNewWait), so nobody is told "wait a minute and tap again". */
+export type StartAnswer = { ok: true; started: boolean } | { ok: false; error: string; reason?: PreviewRefusal | "not-ready" | "failed"; retryInMs?: number };
 
 /** "See my website free (preview)". `ip`: lib/api-security clientIp (the last X-Forwarded-For hop, the one not forged); `device`: the
  *  httpOnly device cookie the route sets (one preview per browser). Real protection needs an OTP at sign-up (not built): these limits
@@ -62,7 +64,7 @@ export async function startPreview(me: { id: string; token: string; email?: stri
     if (previewStatus(row) === "failed") return { ok: false, reason: "failed", error: T("Your preview could not be made. Please pay and our team makes your website.", "आपका preview नहीं बन पाया। Payment करें, हमारी team आपकी website बनाएगी।") };
   } else {
     // The limits (lib/site-preview.ts previewEligible): a filled form and an account a few minutes old; once per account, per mobile
-    // login (the metadata and business phones only block, never identify), per browser; 2 a day per IP, 40 per franchise, 200 in all.
+    // login (the metadata and business phones only block, never identify), per browser; 25 a day per IP, 40 per franchise, 200 in all.
     const [acct, prof, inputs] = await Promise.all([
       accountOf(me.id, me.email),
       restAsService<{ franchise_id: string | null }[]>(`profiles?id=eq.${me.id}&select=franchise_id&limit=1`).catch(() => null),
@@ -80,11 +82,17 @@ export async function startPreview(me: { id: string; token: string; email?: stri
       franchise ? countOf(`created_at=gte.${since}&franchise_id=eq.${franchise}`) : Promise.resolve(0),
       ip && ip !== "unknown" ? countOf(`created_at=gte.${since}&ip=eq.${encodeURIComponent(ip)}`) : Promise.resolve(0),
     ]);
+    const accountAgeMs = Date.now() - acct.createdAt;
     const ok = previewEligible({
       paid: false, hasRow: false, mobile: acct.mobile, mobileUsed, bizUsed, deviceUsed, dayCount, franchiseDayCount, ipDayCount,
-      accountAgeMs: Date.now() - acct.createdAt, formFilled: !!inputs?.setup.business && !!inputs?.setup.person,
+      accountAgeMs, formFilled: !!inputs?.setup.business && !!inputs?.setup.person,
     });
-    if (!ok.ok) { console.log("[site-preview] refused", me.id, ok.reason); return { ok: false, reason: ok.reason, error: refusalText(ok.reason, hi) }; }
+    if (!ok.ok) {
+      console.log("[site-preview] refused", me.id, ok.reason);
+      // Too new: the rule stays, and the answer says how long is left, so the screen waits and asks again by itself.
+      const retryInMs = ok.reason === "too-new" && Number.isFinite(accountAgeMs) ? Math.max(0, PREVIEW_LIMITS.minAccountAgeMs - accountAgeMs) : undefined;
+      return { ok: false, reason: ok.reason, error: refusalText(ok.reason, hi), ...(retryInMs !== undefined ? { retryInMs } : {}) };
+    }
     const ins = await restAsService<PreviewRow[]>("site_previews", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({
       user_id: me.id, token: randomBytes(18).toString("base64url"), mobile: acct.mobile, biz_phone: bizPhone, franchise_id: franchise, ip: ip.slice(0, 64), device: device.slice(0, 64), plan: "site_standard", tries: 0,
     }) });

@@ -4,6 +4,7 @@
 // the list of actions below and names things; it never sees an id and never writes a record. Nothing here reads or writes: the server
 // part is src/lib/gm-tell-server.ts. No 'use client', no 'server-only'.
 import type { EditOp } from "@/lib/card-edits";
+import { cleanDays, cleanKind, cleanTimes } from "@/lib/partner-calc";
 
 export const STAGES = ["new", "contacted", "interested", "follow_up", "visit_fixed", "visit_done", "converted", "lost"] as const;
 export type Stage = (typeof STAGES)[number];
@@ -77,7 +78,7 @@ export type Want =
   | { do: "bill"; type: "sale" | "estimate"; customer: string; phone: string; lines: WantLine[]; paid: "" | PayMode; discount: number }
   | { do: "bill_pay"; who: string; alt: string; amount: number | null; mode: "" | PayMode }
   | { do: "work"; to: string; alt: string; title: string; at: string }
-  | { do: "remind"; title: string; at: string }
+  | { do: "remind"; title: string; at: string; /** a reminder that repeats (the caring partner, src/lib/partner-calc.ts); absent for a one-time to-do */ repeat?: "daily" | "weekly" | "monthly"; times?: string[]; days?: number[]; until?: string; kind?: string }
   | { do: "biz_set"; field: BizField; value: string }
   | { do: "post_today"; where: Place[] }
   | { do: "review_reply"; who: string; alt: string; text: string; only: "" | "review" | "comment" }
@@ -95,7 +96,7 @@ export type Routed =
   | { kind: "answer" }                                   // a question about the business: answered from the records, not here
   | { kind: "ask"; question: string }                    // something needed was not said
   | { kind: "cannot"; screen: string }                   // not in its hands yet: the screen where the owner can do it
-  | { kind: "hello" }                                    // a greeting or thanks
+  | { kind: "hello" }                                    // talk, not work: a greeting, thanks, how the owner feels
   | { kind: "none" };                                    // the answer could not be read
 
 const S = (v: unknown, n: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, n) : typeof v === "number" && Number.isFinite(v) ? String(v) : "");
@@ -137,7 +138,14 @@ function cleanWant(raw: unknown): Want | null {
     }
     case "bill_pay": return who ? { do: "bill_pay", who, alt, amount: above0(o.amount), mode: mode(o.mode) } : null;
     case "work": { const title = S(o.title, 200), to = S(o.to, 80); return to && title.length >= 2 ? { do: "work", to, alt, title, at: at(o.at) } : null; }
-    case "remind": { const title = S(o.title, 200); return title.length >= 2 ? { do: "remind", title, at: at(o.at) } : null; }
+    case "remind": {
+      const title = S(o.title, 200); if (title.length < 2) return null;
+      // A reminder that repeats keeps every clock time, its weekdays, its last day and its kind (launch list A1).
+      const times = cleanTimes(o.times), days = cleanDays(o.days), kind = cleanKind(o.kind), until = S(o.until, 10);
+      const repeat = o.repeat === "daily" || o.repeat === "weekly" || o.repeat === "monthly" ? o.repeat : days.length ? "daily" : "";
+      if (!repeat) return { do: "remind", title, at: at(o.at), ...(kind ? { kind } : {}) };
+      return { do: "remind", title, at: "", repeat, times, days, until: /^\d{4}-\d{2}-\d{2}$/.test(until) && !Number.isNaN(Date.parse(until)) ? until : "", kind };
+    }
     // The value is checked when the card is made (bizValue): a wrong one is asked for again, in words, not dropped here.
     case "biz_set": { const value = (typeof o.value === "string" ? o.value : typeof o.value === "number" ? String(o.value) : "").replace(/[ \t]+/g, " ").trim().slice(0, 1200); return BIZ_FIELDS.includes(o.field as BizField) && value ? { do: "biz_set", field: o.field as BizField, value } : null; }
     case "post_today": return { do: "post_today", where: [...new Set((Array.isArray(o.where) ? o.where : []).filter((x): x is Place => PLACES.includes(x as Place)))] };
@@ -208,7 +216,7 @@ Return exactly one of:
 {"kind":"answer"}                    a question about their business (sales, money, stock, staff, leads, "what should I do"): do not answer it
 {"kind":"ask","question":"..."}      something you need was not said (a price, a number, a name, a date, which stage): ONE short question, in the owner's language
 {"kind":"cannot","screen":"<key>"}   none of the actions can do it: the key of the screen in SCREENS where the owner can
-{"kind":"hello"}                     only a greeting or thanks
+{"kind":"hello"}                     talk, not work: a greeting, thanks, how the owner feels (tired, worried, sad, happy, unwell), or a small question that is neither about their business nor a request to do something ("how are you", "what is your name")
 
 ACTIONS
 {"do":"site_edit","words":"..."}   any change of words, sections, pages, colours, the look, or a notice / offer bar / pop-up on the WEBSITE or digital card. Put the whole request in "words", in the owner's own words. NOT for: a product's price (price), adding a product (product_add), taking a product off (product_off), a photo or logo (cannot: website), the business name, city or phone number (cannot: setup), the address, timings or another business detail (biz_set).
@@ -226,7 +234,7 @@ ACTIONS
 {"do":"bill","type":"sale","customer":"","phone":"","lines":[{"name":"","alt":"","qty":1,"price":null}],"paid":"","discount":0}   make a bill (type "sale") or an estimate / quotation (type "estimate") in the bill book. A line's "price" only if the owner said a price for it. "paid": cash, upi, card or bank only if the owner said the money came and how, else "".
 {"do":"bill_pay","who":"","alt":"","amount":0,"mode":""}   money received from a customer against a bill that was due. "mode": cash, upi, card or bank, only if said.
 {"do":"work","to":"","alt":"","title":"","at":""}   give a piece of work to someone in TEAM. "at": by when, if said.
-{"do":"remind","title":"","at":""}   the owner's own reminder or to-do.
+{"do":"remind","title":"","at":"","repeat":"","times":[],"days":[],"until":"","kind":""}   the owner's own reminder or to-do. Once: "at". One that repeats: "repeat" daily, weekly or monthly, and "times" = EVERY clock time said, 24-hour "HH:MM" India time ("remind me daily at 9 for my medicine" → "kind":"medicine","repeat":"daily","times":["09:00"]; "दिन में तीन बार 8, 2 और 9 बजे" → "times":["08:00","14:00","21:00"]). "days": only when weekdays were named, 0 Sunday to 6 Saturday (then "repeat":"daily"). "until": the last day YYYY-MM-DD, only if said. "kind": medicine, food, water, sleep, exercise, study, meeting, call or payment, only when it clearly is that, else "".
 {"do":"post_today","where":[]}   put TODAY's daily poster on the connected social accounts now. "where": any of "facebook", "instagram", "google" that the owner named; [] = everywhere that is connected.
 {"do":"review_reply","who":"","alt":"","text":"","only":""}   answer the Google reviews and Facebook / Instagram comments that have no reply yet. "who": the customer's name, only if the owner means one person's. "text": the reply in the owner's own words, only if they said what to answer. "only": "review" or "comment" if the owner said only those, else "".
 {"do":"google_post","text":"..."}   put a written update on the Google Business Profile (not a poster). "text": the update as a short public post, in the owner's language, saying only what the owner said (an offer, a notice, a new arrival).
@@ -380,7 +388,7 @@ export type Plan =
   | { do: "bill"; type: "sale" | "estimate"; customer: string; phone: string; lines: { itemId: string; name: string; qty: number; price: number }[]; discount: number; paid: "" | PayMode; total: number }
   | { do: "bill_pay"; who: string; mode: PayMode; parts: { id: string; code: string; paise: number }[] }
   | { do: "work"; personId: string; name: string; title: string; due: string | null }
-  | { do: "remind"; title: string; due: string | null }
+  | { do: "remind"; title: string; due: string | null; repeat?: "daily" | "weekly" | "monthly"; times?: string[]; days?: number[]; until?: string; kind?: string }
   | { do: "biz_set"; field: BizField; value: string; was: string }
   | { do: "post_today"; poster: string; title: string; caption: string; save: boolean; accounts: { id: string; provider: Place; name: string }[]; google: boolean }
   | { do: "review_reply"; replies: ReplyPlan[] }

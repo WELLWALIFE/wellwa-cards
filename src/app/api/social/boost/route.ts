@@ -3,6 +3,9 @@ import { NextResponse } from "next/server";
 import { userFromRequest, restAsService } from "@/lib/poster-server";
 import { listAccounts, createPausedBoost, SITE_URL } from "@/lib/social-server";
 import { waMismatchText } from "@/lib/ads-shared";
+import { myCampaigns } from "@/lib/ads-server";
+import { standardRunning } from "@/lib/advanced-access";
+import { ownerPlanExpiry } from "@/lib/crm-server";
 
 export async function POST(request: Request) {
   const me = await userFromRequest(request);
@@ -14,6 +17,11 @@ export async function POST(request: Request) {
   if (!/^[0-9a-f-]{36}$/i.test(posterId)) return NextResponse.json({ error: "poster_id required" }, { status: 400 });
   const fb = (await listAccounts(me.id)).find((a) => a.provider === "facebook" && a.is_active);
   if (!fb) return NextResponse.json({ error: "Connect a Facebook Page first." }, { status: 400 });
+  // A boost is an ad: the same rule as /api/ads/create (ads come with the Standard plan; the first ad is free to try). This route had none.
+  if (!(await standardRunning(me.id)) && !(await ownerPlanExpiry(me.id))) {
+    const made = await myCampaigns(me.id);
+    if (made.length >= 1) return NextResponse.json({ error: "Your first ad was free. To make more, take the Standard plan (My plan) — the ad money itself always goes to Facebook from your own ad account.", code: "plan" }, { status: 402 });
+  }
   const p = (await restAsService<{ url: string; title: string; poster_profiles: { user_id: string; phone: string | null; name: string } }[]>(`posters?id=eq.${posterId}&select=url,title,poster_profiles!inner(user_id,phone,name)`)).data?.[0];
   if (!p || p.poster_profiles.user_id !== me.id) return NextResponse.json({ error: "poster not found" }, { status: 404 });
   if (!p.poster_profiles.phone) return NextResponse.json({ error: "Add your WhatsApp number to the profile first." }, { status: 400 });

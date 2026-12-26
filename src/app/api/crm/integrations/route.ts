@@ -5,6 +5,17 @@ import { userFromRequest, restAsUser, restAsService } from "@/lib/poster-server"
 
 type Row = { owner_id: string; inbound_token: string; outbound_url: string; outbound_secret: string; outbound_events: string[]; active: boolean };
 const EVENTS = ["lead.created", "lead.stage_changed", "message.received", "message.sent"];
+/** The webhook address as it may be saved: https, no login inside it, and not this server or a private network by its name. The
+ *  sender (bridge/crm-webhooks.mjs) checks again at send time, with the host looked up: that check is the one that protects. */
+function webhookProblem(raw: string): string {
+  let u: URL;
+  try { u = new URL(raw); } catch { return "That is not a web address."; }
+  if (u.protocol !== "https:") return "Webhook URL must start with https://";
+  if (u.username || u.password) return "Remove the login from the address.";
+  const h = u.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (h === "localhost" || /\.(localhost|local|internal)$/.test(h) || h.includes(":") || /^\d+(\.\d+){3}$/.test(h) || !h.includes(".")) return "Use the public address of your server (a name, not a number).";
+  return "";
+}
 const token = () => Array.from(crypto.getRandomValues(new Uint8Array(18)), (b) => b.toString(16).padStart(2, "0")).join("");
 
 async function ensureRow(userToken: string, userId: string): Promise<Row> {
@@ -39,7 +50,7 @@ export async function PUT(request: Request) {
   const b = await request.json().catch(() => ({}));
   await ensureRow(me.token, me.id);
   const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
-  if (typeof b.outbound_url === "string") { const u = b.outbound_url.trim().slice(0, 500); if (u && !/^https:\/\//.test(u)) return NextResponse.json({ error: "Webhook URL must start with https://" }, { status: 400 }); patch.outbound_url = u; }
+  if (typeof b.outbound_url === "string") { const u = b.outbound_url.trim().slice(0, 500); const bad = u ? webhookProblem(u) : ""; if (bad) return NextResponse.json({ error: bad }, { status: 400 }); patch.outbound_url = u; }
   if (typeof b.outbound_secret === "string") patch.outbound_secret = b.outbound_secret.trim().slice(0, 100);
   if (Array.isArray(b.outbound_events)) patch.outbound_events = b.outbound_events.filter((e: unknown) => typeof e === "string" && EVENTS.includes(e));
   if (typeof b.active === "boolean") patch.active = b.active;

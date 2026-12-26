@@ -130,7 +130,14 @@ export function ShareLinks({ compact = false, allHref }: { compact?: boolean; al
       <button type="button" onClick={() => { setRes(undefined); }} className="rounded-xl border border-border px-4 py-2 text-sm font-semibold">{en ? "Try again" : "दोबारा try करें"}</button>
     </div>
   );
-  if (!items.length) return <p className="text-sm text-muted">{en ? "Make your card and choose a username first — your links appear here." : "पहले card बनाएँ और username चुनें — आपके links यहाँ आएँगे।"}</p>;
+  // Nothing to share yet: the way to it is one tap from here (26 Dec 2026: it said "make your card" and gave no link). The Make screen
+  // is right for every state: no website yet = make it (free preview first); ordered or in preview = it opens that page by itself.
+  if (!items.length) return (
+    <div className="space-y-2.5">
+      <p className="text-sm text-muted">{en ? "Your links appear here once your website and card are made." : "आपकी website और card बनते ही आपके links यहाँ आ जाएँगे।"}</p>
+      <Link href="/poster/card/build?make=1" className="inline-flex items-center justify-center rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white">{en ? "Make my website and card" : "मेरी website और card बनाएँ"}</Link>
+    </div>
+  );
 
   const current = items.find((i) => i.key === tab) ?? items.find((i) => i.key === "card") ?? items[0];
   const label = (k: Item["key"]) => (k === "card" ? "Card" : k === "site" ? "Website" : k === "L" ? "Left" : "Right");

@@ -9,12 +9,13 @@ import { NextResponse } from "next/server";
 import { SUPA_URL, serviceConfigured, serviceHeaders } from "@/lib/admin-guard";
 import { getNotificationSettings, notify } from "@/lib/notify";
 import { SITE_URL } from "@/lib/site-url";
+import { watched } from "@/lib/job-runs";
 
 const rest = (path: string) => fetch(`${SUPA_URL}/rest/v1/${path}`, { headers: { ...serviceHeaders(), Prefer: "count=exact" }, cache: "no-store" });
 const count = async (path: string) => Number(((await rest(`${path}&select=id&limit=1`)).headers.get("content-range") ?? "*/0").split("/")[1]) || 0;
 type CardRow = { id: string; owner_id: string; username: string; company: string | null; name: string | null; data: { language?: string; tagline?: string; about?: string } | null; created_at: string };
 
-export async function GET(request: Request) {
+export const GET = watched("weekly-report", async function GET(request: Request) {
   if (!process.env.CRON_KEY || request.headers.get("x-cron-key") !== process.env.CRON_KEY) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   if (!serviceConfigured()) return NextResponse.json({ error: "service key missing" }, { status: 503 });
   const s = await getNotificationSettings(true);
@@ -62,4 +63,4 @@ export async function GET(request: Request) {
     if (res.push?.ok || res.whatsapp?.ok) sent++;
   }
   return NextResponse.json({ ok: true, owners: byOwner.size, sent, quiet });
-}
+});

@@ -3,9 +3,9 @@
 import { NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { userFromRequest, restAsService } from "@/lib/poster-server";
+import { applyCreditPack, packOfOrder } from "@/lib/payment-apply";
+import { paymentProblem } from "@/lib/payment-rules";
 import { packsFor } from "@/lib/media/ad-pricing";
-/** Payments being granted right now (this process): a double tap or a retry must not grant the same payment twice. */
-const granting = new Set<string>();
 const KEY = process.env.RAZORPAY_KEY_ID ?? "", SECRET = process.env.RAZORPAY_KEY_SECRET ?? "";
 /** Subscribed = trial or paid plan still running (profiles), which earns the cheaper credit price. */
 async function isSubscribed(userId: string): Promise<boolean> {
@@ -41,21 +41,17 @@ export async function POST(request: Request) {
   if (typeof orderId !== "string" || typeof paymentId !== "string" || !orderId || !paymentId) return NextResponse.json({ error: "bad request" }, { status: 400 });
   const want = crypto.createHmac("sha256", SECRET).update(`${orderId}|${paymentId}`).digest("hex");
   if (typeof signature !== "string" || Buffer.byteLength(signature) !== want.length || !crypto.timingSafeEqual(Buffer.from(want), Buffer.from(signature))) return NextResponse.json({ error: "bad signature" }, { status: 400 });
-  const o = await fetch(`https://api.razorpay.com/v1/orders/${encodeURIComponent(orderId)}`, { headers: { Authorization: auth } }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  // The order AND the payment as Razorpay holds them: the payment must be for this order, for its amount, and in a paid state
+  // (as /api/billing/verify asks) — a signature alone says only that the two ids belong together.
+  const get = (path: string) => fetch(`https://api.razorpay.com/v1/${path}`, { headers: { Authorization: auth } }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const [o, pay] = await Promise.all([get(`orders/${encodeURIComponent(orderId)}`), get(`payments/${encodeURIComponent(paymentId)}`)]);
+  if (!o || !pay) return NextResponse.json({ error: "Could not reach the payment service. Please try again." }, { status: 502 });
   // The pack is the one the ORDER was made for (its notes and amount), not today's price list: a plan that ran out
   // (or began) between paying and verifying must not turn a paid order into "order mismatch".
-  const pack = [...packsFor(true), ...packsFor(false)].find((p) => String(p.credits) === String(o?.notes?.credits ?? "") && p.paise === Number(o?.amount));
-  if (!o || o.notes?.user_id !== me.id || o.currency !== "INR" || !pack) return NextResponse.json({ error: "order mismatch" }, { status: 400 });
-  if (granting.has(paymentId)) return NextResponse.json({ error: "Already being added — please wait a moment." }, { status: 409 });
-  granting.add(paymentId);
-  try {
-    // idempotent via the ledger reference
-    const dup = await restAsService<{ id: string }[]>(`credit_ledger?ref=eq.${encodeURIComponent(paymentId)}&select=id`);
-    if (!dup.ok) return NextResponse.json({ error: "Please try again in a moment." }, { status: 503 });
-    if (!dup.data?.length) {
-      const g = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/rpc/grant_credits`, { method: "POST", headers: { apikey: process.env.SUPABASE_SERVICE_ROLE_KEY ?? "", Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY ?? ""}`, "Content-Type": "application/json" }, body: JSON.stringify({ p_user: me.id, p_amount: pack.credits, p_reason: "purchase", p_ref: paymentId }) }).catch(() => null);
-      if (!g?.ok) return NextResponse.json({ error: "grant failed" }, { status: 500 });
-    }
-  } finally { granting.delete(paymentId); }
+  const pack = packOfOrder(o.notes?.credits, o.amount);
+  if (o.notes?.user_id !== me.id || !pack || paymentProblem(o, pay, orderId)) return NextResponse.json({ error: "order mismatch" }, { status: 400 });
+  // Given once per payment (the ledger keeps the payment id) — by this call or by the webhook, whichever comes first.
+  const r = await applyCreditPack(me.id, { credits: pack.credits, amount: pack.paise, paymentId });
+  if (!r.ok) return NextResponse.json({ error: r.error }, { status: 500 });
   return NextResponse.json({ ok: true, credits: pack.credits });
 }

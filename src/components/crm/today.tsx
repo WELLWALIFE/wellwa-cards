@@ -2,7 +2,8 @@
 // Today (docs/crm-pro.md 3.1): what to do now — overdue, due today, unread, fresh untouched leads, today's bookings,
 // call-backs, leads going cold. Every row: Call · WhatsApp · Done. "Start calling" walks the due ones (CallList).
 import { useCallback, useEffect, useState } from "react";
-import { Phone, MessageCircle, Check, LoaderCircle, PhoneCall, ChevronDown } from "lucide-react";
+import { Phone, MessageCircle, Check, LoaderCircle, PhoneCall, ChevronDown, Plus } from "lucide-react";
+import { AddLead } from "@/components/crm/crm";
 import { api } from "@/lib/poster-client";
 import { useShell, waLink, telLink, Avatar, StagePill, fmtTime, fmtWhen, ago, type LeadPro, type Task, waClick, Stars, starsOf, previewOf, tempOf, TempPill } from "@/components/crm/shared";
 import type { CallListItem } from "@/components/crm/call";
@@ -12,7 +13,8 @@ type Item = { lead: LeadPro; task?: Task; booking?: { id: string; service: strin
 type Today = { overdue: Item[]; due: Item[]; unread: Item[]; fresh: Item[]; bookings: Item[]; callbacks: Item[]; cold: Item[]; counts: { due: number; unread: number; fresh: number; hot: number; calledToday: number; target: number } };
 
 export function TodayScreen({ onCallList, firstName }: { onCallList: (items: CallListItem[]) => void; firstName: string }) {
-  const { L, as, openCustomer, startCall, version, reload } = useShell();
+  const { L, ctx, as, openCustomer, startCall, version, reload } = useShell();
+  const [adding, setAdding] = useState(false);
   const [d, setD] = useState<Today | null>(null);
   const [readBusy, setReadBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -21,9 +23,9 @@ export function TodayScreen({ onCallList, firstName }: { onCallList: (items: Cal
   const [nowMs, setNowMs] = useState(0);
   const load = useCallback(async () => {
     const r = await api<Today & { error?: string }>(`/api/crm/today?x=1${as ? `&as=${as}` : ""}`).catch(() => null);
-    if (!r?.ok) { setNowMs(Date.now()); setErr(r?.data.error || L.failed); setD((x) => x ?? { overdue: [], due: [], unread: [], fresh: [], bookings: [], callbacks: [], cold: [], counts: { due: 0, unread: 0, fresh: 0, hot: 0, calledToday: 0, target: 0 } }); return; }
+    if (!r?.ok) { setNowMs(Date.now()); setErr(!r || r.status >= 500 ? (L.hi ? "नहीं खुल पाया। फिर से कोशिश करें।" : "Could not load. Try again.") : r.data.error || L.failed); setD((x) => x ?? { overdue: [], due: [], unread: [], fresh: [], bookings: [], callbacks: [], cold: [], counts: { due: 0, unread: 0, fresh: 0, hot: 0, calledToday: 0, target: 0 } }); return; }
     setErr(""); setD(r.data); setNowMs(Date.now());
-  }, [as, L.failed]);
+  }, [as, L.failed, L.hi]);
   useEffect(() => { load(); const t = setInterval(load, 30000); return () => clearInterval(t); }, [load, version]);
   if (!d) return <div className="grid place-items-center py-16"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   // The call list, in a fixed order (owner, 23 Oct 2026: "har baar 1st number hi aata hai, jabki uska time abhi nahi aaya"):
@@ -106,7 +108,18 @@ export function TodayScreen({ onCallList, firstName }: { onCallList: (items: Cal
       )}
       {laterToday.length > 0 && nextLater && <p className="text-center text-[11px] text-muted">{L.hi ? `⏳ आज बाद में ${laterToday.length} call — अपने समय पर list में आएँगे (अगली ${fmtTime(nextLater, true)} बजे)` : `⏳ ${laterToday.length} more call${laterToday.length === 1 ? "" : "s"} later today — they join the list at their time (next at ${fmtTime(nextLater, false)})`}</p>}
       {err && <p className="text-xs text-danger">{err}</p>}
-      {total === 0 && <p className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted">{L.allClear}</p>}
+      {/* Nothing on the list. A day with work done says so; a day (or an account) with nothing at all is told what this screen is
+          for and given the first step. The words are true for a new account and for a quiet day alike. Not shown over a failed load. */}
+      {total === 0 && !err && (d.counts.due + d.counts.unread + d.counts.fresh + d.counts.calledToday > 0
+        ? <p className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted">{L.allClear}</p>
+        : (
+          <div className="rounded-2xl border border-dashed border-border p-6 text-center">
+            <p className="text-sm font-semibold text-ink">{L.hi ? "आज के लिए यहाँ कुछ नहीं है" : "Nothing here for today"}</p>
+            <p className="mt-1 text-sm text-muted">{L.hi ? "यह screen रोज़ बताती है कि आज किसे call करना है, कौन-सी नई enquiry आई है और किस message का जवाब बाकी है।" : "Every day this screen tells you who to call today, which new enquiries came in and which messages still need a reply."}</p>
+            {ctx.role !== "agent" && <button type="button" onClick={() => setAdding(true)} className="mt-4 inline-flex items-center gap-1.5 rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white"><Plus className="h-4 w-4" /> {L.hi ? "ग्राहक जोड़ें" : "Add a customer"}</button>}
+          </div>
+        ))}
+      {adding && <AddLead ctx={ctx} onClose={() => setAdding(false)} onAdded={(l) => { setAdding(false); reload(); openCustomer(l.id); }} />}
       {sec("overdue", L.overdue, d.overdue, "text-danger", (x) => `${x.task?.title || x.why} · ${fmtWhen(x.task!.due_at, L.hi)}`)}
       {sec("due", L.dueToday, d.due, "text-lead", (x) => `${x.task?.title || x.why} · ${fmtTime(x.task!.due_at, L.hi)}`)}
       {d.unread.length > 0 && (

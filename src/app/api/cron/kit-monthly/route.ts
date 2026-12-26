@@ -8,11 +8,12 @@
 import { NextResponse } from "next/server";
 import { serviceConfigured } from "@/lib/service";
 import { kitMonthlyMax, kitMonthlyOn, runMonthlyDrafts } from "@/lib/kit-monthly-server";
+import { watched } from "@/lib/job-runs";
 
 export const maxDuration = 285;
 export const dynamic = "force-dynamic";
 
-export async function GET(request: Request) {
+export const GET = watched("kit-monthly", async function GET(request: Request) {
   if (!process.env.CRON_KEY || request.headers.get("x-cron-key") !== process.env.CRON_KEY) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   if (!kitMonthlyOn()) return NextResponse.json({ ok: true, on: false, made: 0 });
   if (!serviceConfigured()) return NextResponse.json({ error: "service key missing" }, { status: 503 });
@@ -20,4 +21,4 @@ export async function GET(request: Request) {
   // "Not set up" (no AI key, no table) is an answer for the log, not a failure of the cron.
   if (!r.ok) return NextResponse.json({ ok: false, on: true, why: r.why, detail: r.detail });
   return NextResponse.json({ ok: true, on: true, max: kitMonthlyMax(), asked: r.asked, made: r.made, refused: r.refused, drafts: r.drafts.map((d) => `${d.group}:${d.recipeId}`), ...(r.note ? { note: r.note } : {}) });
-}
+});

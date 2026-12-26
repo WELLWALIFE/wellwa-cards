@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Sparkles, X } from "lucide-react";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
-import { isLoggedIn } from "@/lib/poster-client";
+import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { ManagerTell, useTellReady } from "@/components/poster/manager-tell";
 
@@ -51,6 +51,17 @@ export function ManagerDock() {
     return () => { on = false; sub.subscription?.unsubscribe(); };
   }, [path]);
   const ready = useTellReady(signedIn);
+  // The name the owner gave it ("" until known, then "AI Manager" or their own): on the panel and its title. The partner's card says when it changes.
+  const [name, setName] = useState("");
+  useEffect(() => {
+    if (!signedIn || !ready) return;
+    let live = true;
+    void api<{ name?: string }>("/api/manager/partner?name=1").then((r) => { if (live && r.ok && r.data.name) setName(r.data.name); }).catch(() => undefined);
+    const renamed = (e: Event) => { const n = (e as CustomEvent<string>).detail; if (typeof n === "string" && n) setName(n); };
+    window.addEventListener("gm-name", renamed);
+    return () => { live = false; window.removeEventListener("gm-name", renamed); };
+  }, [signedIn, ready]);
+  const mgr = name || "AI Manager";
   const kb = useKeyboard(open);
   useEffect(() => {
     const show = (e: Event) => {
@@ -72,7 +83,7 @@ export function ManagerDock() {
     <>
       {!gone && !open && (
         <div className="gm-dock fixed left-3 z-40" style={{ bottom: "calc(68px + env(safe-area-inset-bottom))" }}>
-          <button type="button" onClick={() => { setUsed(true); setOpenOn(path); }} aria-label={hi ? "AI Manager को बोलें" : "Tell the AI Manager"}
+          <button type="button" onClick={() => { setUsed(true); setOpenOn(path); }} aria-label={hi ? `${mgr} को बोलें` : `Tell ${mgr}`} title={mgr}
             className="flex h-[68px] w-[68px] flex-col items-center justify-center rounded-full border-2 border-brand/70 bg-surface/60 text-brand-ink shadow-lg backdrop-blur-[2px] transition hover:bg-surface/90 active:bg-surface/90">
             <Sparkles className="h-4 w-4 text-brand" />
             <span className="mt-0.5 text-[10px] font-bold leading-[1.05]">AI</span>
@@ -88,9 +99,9 @@ export function ManagerDock() {
 
       {used && (
         <div className={`fixed inset-0 z-[55] items-end justify-center bg-black/40 ${open ? "flex" : "hidden"}`} style={{ paddingBottom: kb }} onClick={close}>
-          <div role="dialog" aria-label="AI Manager" className="flex max-h-[90%] min-h-[55%] w-full max-w-md flex-col rounded-t-2xl bg-surface" onClick={(e) => e.stopPropagation()}>
+          <div role="dialog" aria-label={mgr} className="flex max-h-[90%] min-h-[55%] w-full max-w-md flex-col rounded-t-2xl bg-surface" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between gap-3 px-4 pb-1 pt-4">
-              <p className="flex items-center gap-2 text-lg font-bold"><Sparkles className="h-5 w-5 text-brand" /> {hi ? "AI Manager को बोलें" : "Tell your AI Manager"}</p>
+              <p className="flex items-center gap-2 text-lg font-bold"><Sparkles className="h-5 w-5 text-brand" /> {hi ? `${mgr} को बोलें` : name && name !== "AI Manager" ? `Tell ${mgr}` : "Tell your AI Manager"}</p>
               <button type="button" onClick={close} aria-label={hi ? "बंद करें" : "Close"} className="text-muted"><X className="h-5 w-5" /></button>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 pt-1">

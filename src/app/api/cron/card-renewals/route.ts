@@ -15,13 +15,14 @@ import { SUPA_URL, serviceConfigured, serviceHeaders } from "@/lib/admin-guard";
 import { cardRenewalMail, realEmail, sendMail } from "@/lib/mailer";
 import { CARD_RENEWAL, rupees } from "@/lib/billing";
 import { DAY_MS, cardReminderText, markFor } from "@/lib/card-year";
+import { watched } from "@/lib/job-runs";
 
 const CRON_KEY = process.env.CRON_KEY ?? "";
 const rest = (path: string, init: RequestInit = {}) =>
   fetch(`${SUPA_URL}/rest/v1/${path}`, { ...init, headers: { ...serviceHeaders(), ...(init.headers ?? {}) }, cache: "no-store" });
 const fmt = (ms: number) => new Date(ms).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
 
-export async function GET(request: Request) {
+export const GET = watched("card-renewals", async function GET(request: Request) {
   // A cron key, not the admin password: this runs unattended from the server.
   if (!CRON_KEY || request.headers.get("x-cron-key") !== CRON_KEY) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
@@ -69,4 +70,4 @@ export async function GET(request: Request) {
   }
 
   return NextResponse.json({ ok: true, dry, considered: rows.length, due: out.length, sent: out });
-}
+});

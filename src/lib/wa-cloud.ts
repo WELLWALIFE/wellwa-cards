@@ -3,7 +3,7 @@
 // handling (CRM log + menu bot + AI reply) and delivery statuses live here;
 // the webhook route and the CRM send route are thin wrappers.
 import { restAsService } from "@/lib/poster-server";
-import { AI_STOP_TAG } from "@/lib/crm-pro";
+import { AI_OFF_TAG, AI_STOP_TAG } from "@/lib/crm-pro";
 import { isStopText } from "@/lib/crm-followup";
 import { isBlocked } from "@/lib/crm-block";
 import { aiReply, splitAlert, splitOrder, orderSummary, orderPaise, sellerSiteUrl, completeFileSets, ensureDemoLink, demoLink, getBrandTraining, type ChatMsg } from "@/lib/wa-ai";
@@ -380,7 +380,8 @@ export async function handleCloudValue(acc: CloudAccount, v: WaValue): Promise<v
     // Marked "Not interested" in the CRM (owner, 23 Oct 2026): the message is saved, nothing automatic goes back.
     if (leadId) {
       const lr = (await restAsService<{ tags: string[] | null }[]>(`leads?id=eq.${leadId}&select=tags`)).data;
-      if (Array.isArray(lr) && (lr[0]?.tags ?? []).includes(AI_STOP_TAG)) continue;
+      // …or the AI switched off for this one chat ("I answer myself", the chat screen's switch).
+      if (Array.isArray(lr) && ((lr[0]?.tags ?? []).includes(AI_STOP_TAG) || (lr[0]?.tags ?? []).includes(AI_OFF_TAG))) continue;
     }
     // Owner/agent replied in the last 15 min → human is handling this chat.
     const hist = (await restAsService<{ direction: string; sender: string; text: string; sent_at: string }[]>(`wa_messages?owner_id=eq.${acc.owner_id}&phone=eq.${encodeURIComponent(phone)}&select=direction,sender,text,sent_at&order=sent_at.desc&limit=14`)).data ?? [];

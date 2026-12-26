@@ -5,8 +5,8 @@
 import { NextResponse } from "next/server";
 import { requireAdmin, audit, userInScope } from "@/lib/admin-v2";
 import { svc } from "@/lib/service";
-import { createRequest, cancelRequest, requestById } from "@/lib/payments-server";
-import { payLink, requestTitle, type PaymentRequest, type PayKind, type PayTier } from "@/lib/payments";
+import { createRequest, cancelRequest, requestById, planListPrice, serviceListPrice } from "@/lib/payments-server";
+import { payLink, requestTitle, rupeesOf, type PaymentRequest, type PayKind, type PayTier } from "@/lib/payments";
 import { isServiceKey } from "@/lib/single-services";
 import { memberById, sellerOfUser } from "@/lib/sales-team-server";
 
@@ -39,6 +39,15 @@ export async function POST(request: Request) {
   if (!/^[0-9a-f-]{36}$/i.test(userId)) return NextResponse.json({ error: "Pick the user." }, { status: 400 });
   if (!(await userInScope(g.me, userId))) return NextResponse.json({ error: "That user is not in your franchise." }, { status: 403 });
   if (!b.kind || !["plan", "advance", "custom", "service"].includes(b.kind)) return NextResponse.json({ error: "Choose what the payment is for." }, { status: 400 });
+  // A franchise sells a plan or a service at the list price, never below (owner, 26 Dec 2026: it could make a plan link from Rs 100).
+  // The company's own admins may still type another amount.
+  if (g.me.franchise && (b.kind === "plan" || b.kind === "service")) {
+    const months = Math.max(1, Math.min(36, Math.round(Number(b.months) || 1)));
+    if (b.kind === "plan" && b.tier !== "growth" && b.tier !== "premium") return NextResponse.json({ error: "Choose the plan." }, { status: 400 });
+    if (b.kind === "service" && !isServiceKey(b.service)) return NextResponse.json({ error: "Choose the service." }, { status: 400 });
+    const list = b.kind === "plan" ? planListPrice(b.tier as PayTier, months) : serviceListPrice(b.service as Parameters<typeof serviceListPrice>[0], months);
+    if (Math.round(Number(b.amount_paise) || 0) < list) return NextResponse.json({ error: `The price of this is ${rupeesOf(list)}. A link cannot be made for less.` }, { status: 400 });
+  }
   const made = await createRequest({ ownerId: userId, createdBy: g.me.id || null, createdRole: g.me.franchise ? "franchise" : "admin", kind: b.kind, tier: b.tier ?? null, service: isServiceKey(b.service) ? b.service : null, months: b.months, amountPaise: Number(b.amount_paise), title: b.title, note: b.note, expiresInDays: Math.max(1, Math.min(60, Math.round(Number(b.expires_days) || 14))) });
   if (!made.ok) return NextResponse.json({ error: made.error }, { status: 400 });
   // Sales team (owner, 18 Dec 2026): whose sale this is — the member picked in the form (one of the caller's own team), else the

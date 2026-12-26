@@ -259,9 +259,9 @@ export function LeadSourcesSheet({ onClose, onImport, fbReturn }: { onClose: () 
             <CopyBox text={tagLine(url)} label={T("Copy the line", "Line copy करें")} code />
             <a href={`https://wa.me/?text=${encodeURIComponent(T("Please add this one line to our website, just before </body>, on every page. It only copies enquiry forms to our CRM; nothing on the site changes:\n\n", "कृपया ये एक line हमारी website के हर page पर </body> से ठीक पहले लगा दें। ये सिर्फ enquiry forms को हमारे CRM में copy करती है; website में कुछ नहीं बदलता:\n\n") + tagLine(url))}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-ink">{T("Send it to my developer on WhatsApp →", "Developer को WhatsApp पर भेजें →")}</a>
             <p className="pt-1 font-semibold text-ink">{T("C — Your own form", "C — आपका अपना form")}</p>
-            <p>{T("If your website already has a form, set its “send to / action / webhook URL” to this link. Field names: name, phone (needed), message, city.", "अगर आपकी website पर पहले से form है, तो उसके “send to / action / webhook URL” में यह link डालें। Field के नाम: name, phone (ज़रूरी), message, city।")}</p>
+            <p>{T("If your website already has a form, it can send every enquiry straight here. Copy the link below and give it to the person who made your website; they put it in the form as the place the form sends to. The form's boxes must be named: name, phone (needed), message, city.", "अगर आपकी website पर पहले से form है, तो वह हर enquiry सीधे यहाँ भेज सकता है। नीचे का link copy करके website बनाने वाले को दें; वे इसे form में “form कहाँ भेजे” की जगह लगा देंगे। Form के खानों के नाम ये हों: name, phone (ज़रूरी), message, city।")}</p>
             <CopyBox text={url} label={T("Copy my lead link", "मेरा lead link copy करें")} />
-            <p className="text-[11px] text-faint">{T("WordPress: Contact Form 7 → “CF7 to Webhook” plugin, or WPForms / Elementor Forms → Webhook action → paste the link.", "WordPress: Contact Form 7 → “CF7 to Webhook” plugin, या WPForms / Elementor Forms → Webhook action → link paste करें।")}</p>
+            <p className="text-[11px] text-faint">{T("For the person who made the website (WordPress): Contact Form 7 with the “CF7 to Webhook” plugin, or WPForms / Elementor Forms → “Webhook” → paste the link.", "Website बनाने वाले के लिए (WordPress): Contact Form 7 के साथ “CF7 to Webhook” plugin, या WPForms / Elementor Forms → “Webhook” → link paste करें।")}</p>
           </Source>
 
           <Source icon={<FileSpreadsheet className="h-4 w-4" />} title="Google Forms" sub={T("Every new answer becomes a lead", "हर नया जवाब एक lead बनेगा")} count={n("google form")} open={open === "gform"} onToggle={() => toggle("gform")}>
@@ -276,7 +276,7 @@ export function LeadSourcesSheet({ onClose, onImport, fbReturn }: { onClose: () 
 
           <Source icon={<ShoppingBag className="h-4 w-4" />} title="IndiaMART" sub={im?.on ? (im.note || T("Connected", "जुड़ा हुआ है")) : T("Direct connect with your IndiaMART key", "आपकी IndiaMART key से सीधे जुड़ें")} count={n("indiamart")}
             status={im?.on ? <span className="shrink-0 rounded-full bg-good/15 px-2 py-0.5 text-[10px] font-bold text-good">{T("ON", "चालू")}</span> : undefined} open={open === "im"} onToggle={() => toggle("im")}>
-            {im === null ? <p className="text-danger">{T("This needs a small server update first (migration 0091). Ask Shubhora support.", "इसके लिए पहले server update चाहिए (migration 0091)। Shubhora support से कहें।")}</p> : im?.on ? (
+            {im === null ? <p className="text-danger">{T("This is not ready on your account yet. It needs one more step from Shubhora support; please tell them.", "यह आपके account पर अभी तैयार नहीं है। इसके लिए Shubhora support की तरफ़ से एक काम बाकी है; कृपया उन्हें बता दें।")}</p> : im?.on ? (
               <>
                 <p>{T(`Connected with the key ending …${im.last4}.`, `…${im.last4} वाली key से जुड़ा है।`)}{im.at ? ` ${T("Last check", "पिछली जाँच")}: ${new Date(im.at).toLocaleString(hi ? "hi-IN" : "en-IN", { hour: "numeric", minute: "2-digit", day: "numeric", month: "short" })}.` : ""}</p>
                 {im.note && <p className={/wrong|expired|error|could not/i.test(im.note) ? "font-semibold text-danger" : ""}>{im.note}</p>}
@@ -290,7 +290,7 @@ export function LeadSourcesSheet({ onClose, onImport, fbReturn }: { onClose: () 
             ) : (
               <>
                 <Steps items={[
-                  <>{T("Log in at", "यहाँ login करें:")} <a href="https://seller.indiamart.com/leadmanager/crmapi" target="_blank" rel="noopener noreferrer" className="font-semibold text-brand-ink underline">seller.indiamart.com → Lead Manager → Pull API</a></>,
+                  <>{T("Log in at", "यहाँ login करें:")} <a href="https://seller.indiamart.com/leadmanager/crmapi" target="_blank" rel="noopener noreferrer" className="font-semibold text-brand-ink underline">seller.indiamart.com → Lead Manager</a> {T("and open the page named “Pull API”.", "और “Pull API” नाम का page खोलें।")}</>,
                   T("Press “Generate Key” and copy the key (it also comes to your email).", "“Generate Key” दबाएँ और key copy करें (key आपके email पर भी आती है)।"),
                   T("Paste it here and press Connect.", "यहाँ paste करें और Connect दबाएँ।"),
                 ]} />
@@ -298,7 +298,7 @@ export function LeadSourcesSheet({ onClose, onImport, fbReturn }: { onClose: () 
                   <input value={key} onChange={(e) => setKey(e.target.value)} placeholder={T("Paste your IndiaMART key", "अपनी IndiaMART key paste करें")} className="min-w-0 flex-1 rounded-xl border border-border bg-bg px-3 py-2 font-mono text-xs outline-none focus:border-brand" />
                   <button type="button" onClick={() => void saveKey()} disabled={!!busy || key.trim().length < 12} className="rounded-xl grad-brand px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{busy === "im" ? "…" : T("Connect", "Connect")}</button>
                 </div>
-                <p className="text-[11px] text-faint">{T("The Pull API is for paid IndiaMART sellers. Keep the key private — anyone with it can read your IndiaMART leads.", "Pull API paid IndiaMART sellers के लिए है। Key किसी को न दें — इससे आपकी IndiaMART leads पढ़ी जा सकती हैं।")}</p>
+                <p className="text-[11px] text-faint">{T("IndiaMART gives this key only to its paid sellers. Keep the key private: anyone with it can read your IndiaMART leads.", "IndiaMART यह key सिर्फ़ अपने paid sellers को देता है। Key किसी को न दें: इससे आपकी IndiaMART leads पढ़ी जा सकती हैं।")}</p>
               </>
             )}
             {noteOf("im")}

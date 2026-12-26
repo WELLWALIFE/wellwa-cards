@@ -14,6 +14,7 @@
 // PCM16 24 kHz. Everything below is plain Node: no native modules.
 import fs from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import { decodeMulaw, encodeMulaw, up8to16, down24to8 } from "./phone-audio.mjs";
@@ -32,6 +33,23 @@ const INTERNAL_KEY = env.INTERNAL_KEY || env.SUPABASE_SERVICE_ROLE_KEY || "";
 const GEMINI_KEY = env.GEMINI_API_KEY || "";
 const LIVE_MODEL = env.GEMINI_LIVE_MODEL || "gemini-live-2.5-flash-preview";
 const MAX_CALL_MS = Number(env.PHONE_MAX_CALL_MIN || 10) * 60_000;
+/* The stream address is public (Apache passes /phone/stream to this port) and is typed ONCE, by hand, in the phone company's
+ * dashboard (docs/phone-receptionist.md). Without a key anybody who knows it can open a stream, name any of our lines as "to" and
+ * any number as "from": the AI answers on our key, and the made-up call lands in that business's CRM as a lead.
+ * PHONE_STREAM_KEY is the switch (OFF while it is not set, so a working line is never cut by a deploy):
+ *   1. in the dashboard change the address to  wss://shubhora.com/phone/stream?k=<the key>   (Exotel Voicebot applet; while the
+ *      switch is off the extra "?k=" is simply ignored, so the line keeps working). Twilio drops the "?…" part of a stream address:
+ *      there, add  <Parameter name="k" value="<the key>"/>  inside <Stream>;
+ *   2. then put PHONE_STREAM_KEY=<the key> in .env.local and restart this worker (pm2 restart neuraledge-phone).
+ * From then on a stream without the key is closed before anything is looked up or any AI session is opened. */
+const STREAM_KEY = String(env.PHONE_STREAM_KEY || "").trim();
+const sameKey = (a) => { const x = Buffer.from(String(a ?? "")), y = Buffer.from(STREAM_KEY); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+/** Is this stream ours? The key in the address (?k=) or in the start message's custom parameters. Always true while the switch is off. */
+function streamAllowed(urlKey, startMsg) {
+  if (!STREAM_KEY) return true;
+  const s = startMsg?.start ?? {};
+  return [urlKey, s.custom_parameters?.k, s.customParameters?.k].some((k) => typeof k === "string" && k && sameKey(k));
+}
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), "[phone]", ...a);
 // One failed promise must not end the process — and with it every call in progress.
 process.on("unhandledRejection", (e) => log("unhandled rejection", e?.message ?? e));
@@ -52,8 +70,9 @@ function liveUrl() { return `wss://generativelanguage.googleapis.com/ws/google.a
 
 /** One call. */
 class Call {
-  constructor(tel) {
+  constructor(tel, urlKey = "") {
     this.tel = tel;            // the provider's socket
+    this.urlKey = urlKey;      // ?k= of the stream address (see PHONE_STREAM_KEY)
     this.ai = null;            // Gemini socket
     this.meta = null;          // adapter result
     this.ctx = null;           // from /api/phone/context
@@ -68,6 +87,8 @@ class Call {
     this.timer = setTimeout(() => this.end("max length"), MAX_CALL_MS);
   }
   async start(startMsg) {
+    if (this.meta) return;     // one call per stream: a second "start" cannot re-point it
+    if (!streamAllowed(this.urlKey, startMsg)) { log("stream refused: no key (PHONE_STREAM_KEY is set)"); this.end("no key"); return; }
     this.meta = adapt(startMsg);
     const { to, from } = this.meta;
     log(`call from ${from || "?"} to ${to || "?"} (${this.meta.provider})`);
@@ -169,8 +190,10 @@ class Call {
 
 /* ---------------- server ---------------- */
 const wss = new WebSocketServer({ port: PORT, path: "/stream" });
-wss.on("connection", (tel) => {
-  const call = new Call(tel);
+wss.on("connection", (tel, req) => {
+  let urlKey = "";
+  try { urlKey = new URL(req?.url ?? "", "http://x").searchParams.get("k") ?? ""; } catch { /* no key */ }
+  const call = new Call(tel, urlKey);
   tel.on("message", (data) => {
     let msg; try { msg = JSON.parse(data.toString()); } catch { return; }
     switch (msg.event) {
@@ -184,4 +207,4 @@ wss.on("connection", (tel) => {
   tel.on("close", () => void call.end("socket closed"));
   tel.on("error", (e) => log("tel error", e?.message));
 });
-wss.on("listening", () => log(`listening on :${PORT}/stream, model ${LIVE_MODEL}, app ${APP_URL}`));
+wss.on("listening", () => log(`listening on :${PORT}/stream, model ${LIVE_MODEL}, app ${APP_URL}, stream key ${STREAM_KEY ? "ON" : "off (PHONE_STREAM_KEY not set)"}`));

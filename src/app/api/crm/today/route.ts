@@ -11,5 +11,9 @@ export async function GET(request: Request) {
   const scope = await resolveScope(me, new URL(request.url).searchParams.get("as"));
   if (!scope) return NextResponse.json({ error: "You are not a member of that team." }, { status: 403 });
   try { return NextResponse.json(await today(scope)); }
-  catch (e) { return NextResponse.json({ error: String((e as Error).message || e).slice(0, 200) }, { status: 502 }); }
+  catch (e) {
+    // The real reason is for the server log only: the screen prints this text as it is (components/crm/today.tsx).
+    console.error("[crm/today]", e);
+    return NextResponse.json({ error: "Could not load. Try again." }, { status: 502 });
+  }
 }

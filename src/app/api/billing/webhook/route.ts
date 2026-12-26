@@ -1,19 +1,28 @@
-// Razorpay → Shubhora: what happens to autopay mandates after checkout.
+// Razorpay → Shubhora: everything Razorpay tells us after (or instead of) the checkout.
 //
 //   Razorpay Dashboard → Account & Settings → Webhooks → https://shubhora.com/api/billing/webhook
-//   events: subscription.* (charged, activated, authenticated, pending, halted, cancelled, completed, paused, resumed)
+//   events to tick (the full list is WEBHOOK_EVENTS in src/lib/payment-rules.ts; scripts/set-razorpay-webhook.sh prints it):
+//     payment.captured, order.paid                 a paid ORDER is finished here when the browser never came back
+//     subscription.*                               autopay mandates (charged, activated, authenticated, pending, halted, …)
+//     refund.*, payment.dispute.*                  written down and told to the admin — nothing is taken back by the app
 //   secret: RAZORPAY_WEBHOOK_SECRET in the server's .env.local (scripts/set-razorpay-webhook.sh sets both sides up)
+//
+// payment.captured / order.paid: the ORDER is fetched from Razorpay by the payment's order_id, and the order's own notes and
+// amount (written by our server) decide what is given — V-Card renewal, Starter / Pro month, credit pack, Premium upgrade,
+// /pay/<code> (plans, single services, website packages, advance). Never payment.notes: a browser can set those at checkout.
+// The same idempotent functions as the checkout's verify are called (src/lib/payment-apply.ts), so one payment gives once.
 //
 // subscription.charged = a monthly debit went through → one more month of Growth + partner BV (applyAutopayCharge,
 // counted once even if Razorpay sends the event again). Every event also stores the mandate's state, so we always know
 // the truth (active, stopped from the UPI app, failing …). A debit that fails simply adds no month — the plan ends as usual.
-// Always answers 200 for what it has understood or safely ignored — Razorpay retries anything else.
+// Answers 200 for what it has understood or safely ignored (unknown events too) — Razorpay retries anything else.
 import crypto from "node:crypto";
-import { requestByCode, settleRequest } from "@/lib/payments-server";
 import { AUTOPAY_TIER, applyAutopayCharge, saveAutopay } from "@/lib/autopay";
+import { finishPaidOrder, recordReversal } from "@/lib/payment-apply";
+import { webhookClass } from "@/lib/payment-rules";
 
 type Entity = Record<string, unknown> & { id?: string; notes?: Record<string, string> | null };
-type Event = { event?: string; payload?: { subscription?: { entity?: Entity }; payment?: { entity?: Entity } } };
+type Event = { event?: string; payload?: { subscription?: { entity?: Entity }; payment?: { entity?: Entity }; refund?: { entity?: Entity }; dispute?: { entity?: Entity } } };
 
 export async function POST(request: Request) {
   const secret = process.env.RAZORPAY_WEBHOOK_SECRET ?? "";
@@ -29,16 +38,22 @@ export async function POST(request: Request) {
   let ev: Event;
   try { ev = JSON.parse(raw) as Event; } catch { return Response.json({ ok: true, ignored: "bad json" }); }
   const name = String(ev.event ?? "");
-  // A flexible payment request (/pay/<code>, src/lib/payments-server.ts) paid while the pay page's own verify never arrived
-  // (phone closed): the captured payment settles it here; a settled one answers "replayed".
-  if (name === "payment.captured") {
-    const pay = ev.payload?.payment?.entity;
-    const code = String(pay?.notes?.flex ?? "");
-    if (!pay?.id || !code) return Response.json({ ok: true, ignored: "not a flex payment" });
-    const req = await requestByCode(code);
-    if (!req || String(pay.notes?.owner_id ?? "") !== req.owner_id || Number(pay.amount) !== req.amount_paise) return Response.json({ ok: true, ignored: "flex payment does not match" });
-    const s = await settleRequest(req, { paymentId: String(pay.id), orderId: String(pay.order_id ?? ""), amount: Number(pay.amount) });
-    return Response.json({ ok: true, event: name, flex: code, applied: s.ok ? s.applied : null, replayed: s.ok ? s.replayed : null, error: s.ok ? undefined : s.error });
+  const cls = webhookClass(name);
+  if (cls === "ignore") return Response.json({ ok: true, ignored: name || "no event" });
+  // A paid order (any kind) whose own verify never arrived (phone closed) — or arrives at the same moment: given once either way.
+  if (cls === "paid") {
+    try {
+      const a = await finishPaidOrder(ev.payload?.payment?.entity);
+      return Response.json({ event: name, ...a.body }, { status: a.status });
+    } catch (e) {
+      console.error("[payment] webhook could not finish an order", name, ev.payload?.payment?.entity?.id, e instanceof Error ? e.message : e);
+      return Response.json({ error: "temporary failure" }, { status: 500 }); // Razorpay tries again
+    }
+  }
+  // A refund or a dispute: recorded and told to the admin; a person decides what to take back.
+  if (cls === "refund" || cls === "dispute") {
+    const a = await recordReversal(cls, name, cls === "refund" ? ev.payload?.refund?.entity : ev.payload?.dispute?.entity).catch((e) => { console.error("[payment] webhook could not record", name, e instanceof Error ? e.message : e); return { status: 200, body: { ok: true, event: name, recorded: false } }; });
+    return Response.json(a.body, { status: a.status });
   }
   const sub = ev.payload?.subscription?.entity;
   if (!name.startsWith("subscription.") || !sub?.id) return Response.json({ ok: true, ignored: name || "no event" });

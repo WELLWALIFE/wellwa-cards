@@ -11,11 +11,12 @@ import { siteQa } from "@/lib/site-qa";
 import { notify } from "@/lib/notify";
 import { SITE_URL } from "@/lib/site-url";
 import type { Card } from "@/lib/types";
+import { watched } from "@/lib/job-runs";
 
 type Site = { readyAt?: string; advancedReadyAt?: string; enabled?: boolean } & Record<string, unknown>;
 type Row = { id: string; owner_id: string; username: string; site_paused?: boolean; data: { site?: Site; customDomain?: string } & Record<string, unknown> };
 
-export async function GET(request: Request) {
+export const GET = watched("site-live", async function GET(request: Request) {
   if (!process.env.CRON_KEY || request.headers.get("x-cron-key") !== process.env.CRON_KEY) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   if (!serviceConfigured()) return NextResponse.json({ error: "service key missing" }, { status: 503 });
   const now = new Date().toISOString();
@@ -43,7 +44,7 @@ export async function GET(request: Request) {
   }
   const qa = await checkWaiting(now).catch(() => ({ checked: 0, flagged: 0 }));
   return NextResponse.json({ ok: true, due: (r.data ?? []).length, cleared, told, failed, qa });
-}
+});
 
 /** Websites still in their waiting time: the quality check (src/lib/site-qa.ts), and Super Admin told once per website and waiting
  *  time what would embarrass it, while there is still time to fix it. Nothing is written to the card (the owner may be editing it). */

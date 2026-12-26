@@ -12,6 +12,28 @@ const ALLOWED = new Set([
   "followups", "followups/start", "followups/stop", "followups/test", "stats", "asks", "asks/done",
 ]);
 
+/* "send" and "status" carry a file ADDRESS that the worker downloads. Only the known fields go on, each with its own type, and an
+ * address must be a plain https one (26 Dec 2026): nothing else a caller puts in the body reaches the worker. null = refuse. */
+const httpsUrl = (v: unknown): string | null | undefined => {
+  if (v === undefined || v === null || v === "") return undefined;
+  if (typeof v !== "string" || v.length > 2000) return null;
+  try { const u = new URL(v.trim()); return u.protocol === "https:" && !u.username && !u.password ? u.toString() : null; } catch { return null; }
+};
+function cleanBody(route: string, raw: string): string | null {
+  let b: Record<string, unknown>;
+  try { const j = JSON.parse(raw || "{}"); if (!j || typeof j !== "object" || Array.isArray(j)) return null; b = j as Record<string, unknown>; } catch { return null; }
+  const out: Record<string, unknown> = {};
+  const urls = route === "send" ? ["imageUrl", "videoUrl", "documentUrl"] : ["imageUrl", "videoUrl"];
+  for (const k of urls) { const u = httpsUrl(b[k]); if (u === null) return null; if (u) out[k] = u; }
+  const text = (k: string, max: number) => { if (typeof b[k] === "string") out[k] = (b[k] as string).slice(0, max); else if (typeof b[k] === "number") out[k] = String(b[k]); };
+  if (route === "status") { text("caption", 1000); return JSON.stringify(out); }
+  text("to", 40); text("text", 8000); text("fileName", 200); text("sentBy", 80); text("reviewLink", 300);
+  if (typeof out.to !== "string" || (out.to as string).replace(/\D/g, "").length < 8) return null;
+  if (b.asOwner === true) out.asOwner = true;
+  if (b.expect === "rating") out.expect = "rating";
+  return JSON.stringify(out);
+}
+
 async function proxy(request: Request, path: string[]) {
   const route = path.join("/");
   if (!ALLOWED.has(route)) return Response.json({ error: "not found" }, { status: 404 });
@@ -47,7 +69,12 @@ async function proxy(request: Request, path: string[]) {
     };
     const init: RequestInit = { method: request.method, headers };
     if (request.method === "POST") {
-      init.body = await request.text();
+      const raw = await request.text();
+      if (route === "send" || route === "status") {
+        const clean = cleanBody(route, raw);
+        if (clean === null) return Response.json({ error: "bad_request", message: "This message could not be sent: a file address must start with https://." }, { status: 400 });
+        init.body = clean;
+      } else init.body = raw;
       headers["Content-Type"] = "application/json";
     }
     const r = await fetch(target, init);

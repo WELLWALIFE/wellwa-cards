@@ -40,7 +40,7 @@ export default function StaffPage() {
       tasks: t("Tick at least one work.", "कम से कम एक काम पर tick करें।"), line: t("This is the AI Manager's own number. Enter the person's own number.", "ये AI Manager का number है। इनका अपना number लिखें।"),
       have: t("This mobile is already in your staff.", "ये number आपके staff में पहले से है।"), full: t("The staff list is full.", "Staff की list भर गई है।"),
       short: t("The password needs at least 8 letters or numbers.", "Password में कम से कम 8 अक्षर या अंक रखें।"), easy: t("This password is too easy. Choose another.", "ये password आसान है। दूसरा रखें।"),
-      wait: t("Too many changes. Try again in an hour.", "बहुत बदलाव हो गए। एक घंटे बाद करें।"), database: t("One database step is pending.", "Database का एक step बाकी है।"), gone: t("This person is no longer in the list.", "ये अब list में नहीं हैं।"),
+      wait: t("Too many changes. Try again in an hour.", "बहुत बदलाव हो गए। एक घंटे बाद करें।"), database: t("This is not ready on your account yet. Please tell Shubhora support.", "यह आपके account पर अभी तैयार नहीं है। कृपया Shubhora support को बताएँ।"), gone: t("This person is no longer in the list.", "ये अब list में नहीं हैं।"),
     };
     return m[k ?? ""] ?? t("Not saved. Check the internet and try again.", "Save नहीं हुआ। Internet देखकर फिर करें।");
   }, [hi]);

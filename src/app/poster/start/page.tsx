@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { api, isLoggedIn, saveDraft, loadDraft, clearDraft, setCurrentProfileId, captureRef, takeRef, clearRef, type Profile, type Persona } from "@/lib/poster-client";
 import { ProfileForm, emptyDraft, type ProfileDraft } from "@/components/poster/profile-form";
 import { useT } from "@/lib/poster-i18n";
@@ -12,7 +13,10 @@ export default function StartPage() {
   const [draft, setDraft] = useState<ProfileDraft>(() => emptyDraft("personal"));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const { t } = useT();
+  const { t, lang } = useT(); const hi = lang !== "en";
+  // No account open on this phone: both ways are shown, creating an account first (26 Dec 2026: it went straight to the login
+  // page, where a new person has no password to type).
+  const [needAccount, setNeedAccount] = useState(false);
 
   useEffect(() => {
     captureRef();
@@ -23,9 +27,9 @@ export default function StartPage() {
 
   async function submit() {
     setErr("");
-    // replace: this form is only a hand-off to the login and the login returns here; a pushed form stays in the history under the finished
-    // set-up, and Back from the set-up list would land on this (by then empty) form and make a second profile. The draft is kept, so nothing is lost.
-    if (!(await isLoggedIn())) { router.replace("/login?next=/poster/start"); return; }
+    // Not logged in: the two choices below. What was typed is kept on this phone (saveDraft), so nothing is lost: the login returns
+    // here with it; a new account goes through its own first steps.
+    if (!(await isLoggedIn())) { setNeedAccount(true); return; }
     setBusy(true);
     const r = await api<{ profile?: Profile; error?: string }>("/api/poster/profiles", { method: "POST", json: { ...draft, is_default: true, ref: takeRef() ?? undefined } });
     setBusy(false);
@@ -44,6 +48,17 @@ export default function StartPage() {
       </div>
       <ProfileForm draft={draft} onChange={setDraft} onSubmit={submit} busy={busy} submitLabel={t.makeMine} />
       {err && <p className="text-sm text-danger">{err}</p>}
+      {needAccount && (
+        <div className="fixed inset-0 z-[70] grid place-items-center bg-black/55 px-4" role="dialog" aria-modal="true" aria-labelledby="need-account-title" onClick={() => setNeedAccount(false)}>
+          <div className="w-full max-w-sm space-y-3 rounded-2xl bg-surface p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <p id="need-account-title" className="text-base font-bold">{hi ? "आगे बढ़ने के लिए account चाहिए" : "You need an account to go on"}</p>
+            <p className="text-sm text-muted">{hi ? "आपने जो भरा है वह इस phone में रखा है।" : "What you filled in is kept on this phone."}</p>
+            <Link href="/signup" className="inline-flex w-full items-center justify-center rounded-xl grad-brand px-4 py-3 text-sm font-semibold text-white">{hi ? "नया account बनाएँ" : "Create a new account"}</Link>
+            {/* replace, as before: the login returns here, and a pushed form under the finished set-up would make a second profile on Back. */}
+            <button type="button" onClick={() => router.replace("/login?next=/poster/start")} className="inline-flex w-full items-center justify-center rounded-xl border border-border px-4 py-3 text-sm font-semibold">{hi ? "मेरा account पहले से है — log in करें" : "I already have an account — log in"}</button>
+          </div>
+        </div>
+      )}
       <p className="text-[11px] text-faint text-center">{t.setupNote}</p>
     </div>
   );

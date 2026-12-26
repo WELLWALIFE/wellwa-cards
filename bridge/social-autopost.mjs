@@ -4,6 +4,14 @@
 // --slot=morning|afternoon|evening (9 AM / 1 PM / 7 PM IST crons, owner 19 Dec 2026): only the Facebook / Instagram /
 // Google accounts whose owner picked that time (post_slot, migration 0120). No --slot = "early", the 4 AM run: WhatsApp
 // Status always, and every account left at the default (or before the migration, when post_slot is missing).
+// A run can be taken up again (26 Dec 2026). A run that was killed used to leave every account after that point without a post for
+// the day. Now each account's turn for the day is CLAIMED before any work (last_auto_post is set to today in one database step, so
+// two runs can never work on the same account), a skipped account gives its turn back, and every run, after its own accounts, also
+// takes the accounts of the EARLIER runs of the day that nobody has reached (late is allowed, early never: post-slot.mjs).
+// last_auto_post = today therefore means "today's turn is taken": posted, failed (the owner was told), or unsure. A failed or
+// unsure account is not tried again the same day.
+// Never twice: a WhatsApp Status that was handed to WhatsApp without an answer in time ("still sending", 202 from the manager, or no
+// answer at all) is NOT sent again; it is written down as "unsure" and the owner is told once to look at their Status.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +23,7 @@ import { planFor, publishStory, publishReel, prepareBusinessDay, productOfDay, u
 import { serviceRunning } from "./single-services.mjs";
 import { tooEarly } from "./post-slot.mjs";
 import { META_GRAPH } from "./meta-version.mjs";
+import { jobRuns } from "./job-runs.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const APP = path.resolve(__dirname, "..");
@@ -31,6 +40,9 @@ function loadEnv() {
 const env = loadEnv();
 const SUPA = env.NEXT_PUBLIC_SUPABASE_URL, KEY = env.SUPABASE_SERVICE_ROLE_KEY;
 const SITE = (env.NEXT_PUBLIC_SITE_URL || "https://shubhora.com").replace(/\/$/, "");
+const MANAGER = (env.WA_BRIDGE_URL || "http://127.0.0.1:8787").replace(/\/$/, "");   // the WhatsApp manager (bridge/manager.mjs)
+const RETRY_MS = Number(env.AUTOPOST_RETRY_MS || 120_000);
+const { jobTried, jobOk, jobFailed } = jobRuns(env);
 const GRAPH = META_GRAPH;
 const GEMINI_KEY = env.GEMINI_API_KEY;
 const H = { apikey: KEY, Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" };
@@ -105,7 +117,7 @@ async function statusTrial(userId, pl) {
 async function notifyOwner(userId, title, body) {
   try {
     const pl = (await rest(`profiles?id=eq.${userId}&select=plan,plan_expires_at`))?.[0];
-    if (pl && ["pro", "team"].includes(pl.plan)) await fetch("http://127.0.0.1:8787/self-note", { method: "POST", headers: { "content-type": "application/json", "x-neuraledge-user": userId, "x-neuraledge-plan-expires": pl.plan_expires_at || "2999-12-31T23:59:59.000Z" }, body: JSON.stringify({ text: `⚠️ *${title}*\n${body}\n\nOpen Shubhora → Social → History for details.` }), signal: AbortSignal.timeout(15000) }).catch(() => {});
+    if (pl && ["pro", "team"].includes(pl.plan)) await fetch(`${MANAGER}/self-note`, { method: "POST", headers: { "content-type": "application/json", "x-neuraledge-user": userId, "x-neuraledge-plan-expires": pl.plan_expires_at || "2999-12-31T23:59:59.000Z" }, body: JSON.stringify({ text: `⚠️ *${title}*\n${body}\n\nOpen Shubhora → Social → History for details.` }), signal: AbortSignal.timeout(15000) }).catch(() => {});
     if (fcmTok === null) fcmTok = (await fcmInit().catch(() => null)) || false;
     if (fcmTok) for (const d of (await rest(`poster_devices?user_id=eq.${userId}&select=token`)) ?? []) fetch(`https://fcm.googleapis.com/v1/projects/${fcmTok.projectId}/messages:send`, { method: "POST", headers: { Authorization: `Bearer ${fcmTok.bearer}`, "content-type": "application/json" }, body: JSON.stringify({ message: { token: d.token, notification: { title, body: body.slice(0, 120) }, data: { url: "/poster/social" }, android: { priority: "high" } } }) }).catch(() => {});
   } catch { /* best effort */ }
@@ -330,6 +342,17 @@ async function runPlan(a, prof, paid, date) {
   }
 }
 
+/** May this run post for an account of that slot? Its own, and the earlier ones of the day (a late post is allowed, an early one never). */
+function mayTake(slot) { return SLOTS.indexOf(slot) <= SLOTS.indexOf(SLOT); }
+/** Take today's turn of one account (table + its row filter) in ONE database step: last_auto_post becomes today only where it is not
+ *  today yet. Returns the row as it is now (the turn is ours), "taken" (done already, or another run has it), or "unknown" (the
+ *  database did not answer the question). */
+async function claimTurn(table, filter, date) {
+  const r = await rest(`${table}?${filter}&or=(last_auto_post.is.null,last_auto_post.neq.${date})`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ last_auto_post: date }) }).catch(() => null);
+  if (!Array.isArray(r)) return "unknown";
+  return r[0] ?? "taken";
+}
+
 async function main() {
   const date = istDate();
   const theme = themeFor(date);
@@ -340,18 +363,29 @@ async function main() {
   if (!HAS_PLAN) console.log("[autopost] migration 0045 not applied yet → weekly content plan is off");
   const res = await rest(`social_accounts?auto_post=eq.true&is_active=eq.true&status=eq.ok&select=*`);
   if (!Array.isArray(res)) { console.log("[autopost] query failed (migration 0025 applied?)", JSON.stringify(res)); return; }
-  const accts = res.filter((a) => slotOf(a) === SLOT);
-  console.log(`[autopost] ${date} slot ${SLOT}: ${accts.length} of ${res.length} account(s)`);
+  // This run's own accounts first, then those of the earlier runs of the day that nobody reached (a killed or unfinished run).
+  const accts = res.filter((a) => mayTake(slotOf(a))).sort((x, y) => Number(slotOf(x) !== SLOT) - Number(slotOf(y) !== SLOT) || SLOTS.indexOf(slotOf(x)) - SLOTS.indexOf(slotOf(y)));
+  console.log(`[autopost] ${date} slot ${SLOT}: ${accts.filter((a) => slotOf(a) === SLOT).length} of ${res.length} account(s), and ${accts.filter((a) => slotOf(a) !== SLOT && a.last_auto_post !== date).length} left by earlier run(s)`);
   for (const a of accts) {
     if (a.last_auto_post === date) continue;
     // Auto-post ON but the number was never linked (or unlinked since): the bridge would refuse the post, so no
     // poster, no caption, no video is made for it (owner's call, 29 Sep 2026).
     if (a.provider === "whatsapp" && !waLinked(a.user_id)) { console.log(`  skip ${a.name}: WhatsApp not linked`); continue; }
+    // Today's turn for this account, taken in one step: only one run gets it.
+    const before = a.last_auto_post ?? null;
+    const turn = await claimTurn("social_accounts", `id=eq.${a.id}`, date);
+    if (turn === "taken") { console.log(`  ${a.name}: today's turn is already taken (done, or another run is on it)`); continue; }
+    // The claim itself could not be asked (database trouble): this run's own accounts go on as they always did; an earlier run's are left.
+    if (turn === "unknown" && slotOf(a) !== SLOT) { console.log(`  skip ${a.name}: could not take its turn`); continue; }
+    if (turn && typeof turn === "object") Object.assign(a, turn);
+    if (slotOf(a) !== SLOT) console.log(`  ${a.name}: not reached by the ${slotOf(a)} run — taken now`);
+    /** Nothing was posted and nothing was tried: the turn goes back, a later run of the day may look again. */
+    const giveBack = () => (turn === "unknown" ? null : rest(`social_accounts?id=eq.${a.id}&last_auto_post=eq.${date}`, { method: "PATCH", body: JSON.stringify({ last_auto_post: before }) }).catch(() => null));
     let posterId = null;   // known to the catch below: a failed post is filed under its day (the month plan's Activity)
     try {
       let prof = a.auto_post_profile ? (await rest(`poster_profiles?id=eq.${a.auto_post_profile}&select=*`))?.[0] : null;
       if (!prof) prof = (await rest(`poster_profiles?user_id=eq.${a.user_id}&order=is_default.desc,created_at&limit=1&select=*`))?.[0];
-      if (!prof) { console.log(`  skip ${a.name}: no profile`); continue; }
+      if (!prof) { console.log(`  skip ${a.name}: no profile`); await giveBack(); continue; }
       const plan = (await rest(`profiles?id=eq.${a.user_id}&select=poster_plan,poster_plan_expires_at,plan,plan_expires_at,saas_expires_at,status_trial_until`))?.[0]
         ?? (await rest(`profiles?id=eq.${a.user_id}&select=poster_plan,poster_plan_expires_at,plan,plan_expires_at,saas_expires_at`))?.[0];
       const future = (d) => !!d && new Date(d) > new Date();
@@ -371,14 +405,14 @@ async function main() {
           await notifyOwner(a.user_id, "14 दिन का फ़्री WhatsApp Status पूरा हुआ", "रोज़ का AI Status जारी रखने के लिए Standard plan लें — app में Plans देखें।");
         }
       }
-      if (!paid) { console.log(`  skip ${a.name}: free plan${trial?.until ? " (status trial over)" : ""}`); continue; }
+      if (!paid) { console.log(`  skip ${a.name}: free plan${trial?.until ? " (status trial over)" : ""}`); await giveBack(); continue; }
       if (HAS_PLAN && a.provider !== "whatsapp" && a.plan_on !== false) { // business plan instead of the greeting poster
         await runPlan(a, prof, paid, date);
         await rest(`social_accounts?id=eq.${a.id}`, { method: "PATCH", body: JSON.stringify({ last_auto_post: date }) });
         continue;
       }
       const day = await prepareDay(a.user_id, prof, date, paid);
-      if (!day) continue;
+      if (!day) { await giveBack(); continue; }
       const { url, poster, caption, cal } = day;
       posterId = poster?.id ?? null;
       // WhatsApp gets the caption without hashtags and always with "my card" + "make your free card" (owner, 29 Sep 2026)
@@ -397,16 +431,31 @@ async function main() {
         }
         // Three tries, two minutes apart: the socket may have been dropped overnight and be reconnecting at 4 AM
         // (29 Sep 2026: one try → "Connection Closed" → no status that day). The worker itself also waits and retries.
-        let j = null, why = "";
-        for (let attempt = 1; attempt <= 3 && !j; attempt += 1) {
-          if (attempt > 1) { console.log(`  whatsapp ${a.name}: ${why} — trying again in 2 min (${attempt}/3)`); await new Promise((r) => setTimeout(r, 120_000)); }
+        // Tried again ONLY when it certainly did not go: the worker refused before sending (not connected, the file could not be read),
+        // or the manager had no worker to give it to. "Still sending" (202) or no answer in time = unsure: it may be on the Status
+        // already, so it is never sent again (until 26 Dec 2026 the manager gave up after 20 s and the same video went 2–3 times).
+        let j = null, why = "", unsure = "";
+        for (let attempt = 1; attempt <= 3 && !j && !unsure; attempt += 1) {
+          if (attempt > 1) { console.log(`  whatsapp ${a.name}: ${why} — trying again in ${Math.round(RETRY_MS / 60_000)} min (${attempt}/3)`); await new Promise((r) => setTimeout(r, RETRY_MS)); }
           try {
-            const r = await fetch("http://127.0.0.1:8787/status", { method: "POST", headers: { "content-type": "application/json", "x-neuraledge-user": a.user_id, "x-neuraledge-plan-expires": (pl?.plan_expires_at && new Date(pl.plan_expires_at) > new Date()) ? pl.plan_expires_at : FAR }, body: JSON.stringify(videoUrl ? { videoUrl, caption: waCaption } : { imageUrl: url, caption: waCaption }), signal: AbortSignal.timeout(400_000) });
+            const r = await fetch(`${MANAGER}/status`, { method: "POST", headers: { "content-type": "application/json", "x-neuraledge-user": a.user_id, "x-neuraledge-plan-expires": (pl?.plan_expires_at && new Date(pl.plan_expires_at) > new Date()) ? pl.plan_expires_at : FAR }, body: JSON.stringify(videoUrl ? { videoUrl, caption: waCaption } : { imageUrl: url, caption: waCaption }), signal: AbortSignal.timeout(280_000) });
             const body = await r.json().catch(() => ({}));
-            if (r.ok) j = body;
+            if (r.status === 202 || (r.ok && body.pending)) unsure = "WhatsApp was still sending it when the wait ended";
+            else if (r.ok) j = body;
             else if (r.status === 402) throw new Error(body.error || "plan_expired");
-            else why = body.error || `status ${r.status}`;
-          } catch (e) { if (/plan_expired/.test(e.message)) throw e; why = e.message; }
+            else { why = body.error || `status ${r.status}`; if (![400, 409, 503].includes(r.status)) break; }   // any other answer came from the middle of a send: no second try
+          } catch (e) {
+            if (/plan_expired/.test(e.message)) throw e;
+            if (e?.cause?.code === "ECONNREFUSED") why = "the WhatsApp service is not running";   // not reached: certainly not sent
+            else unsure = `no answer from WhatsApp (${e.message})`;
+          }
+        }
+        if (unsure) {
+          console.log(`  UNSURE whatsapp ${a.name}: ${unsure} — not sent again`);
+          await rest(`social_posts`, { method: "POST", body: JSON.stringify({ user_id: a.user_id, account_id: a.id, provider: a.provider, kind: "status", poster_id: poster?.id ?? null, caption, status: "unsure", error: `${unsure}. It may be on your Status already — it was not sent a second time.`.slice(0, 500) }) });
+          await rest(`social_accounts?id=eq.${a.id}`, { method: "PATCH", body: JSON.stringify({ last_auto_post: date }) });
+          await notifyOwner(a.user_id, "Please check today's WhatsApp Status", "WhatsApp did not confirm today's Status in time. It may already be on your Status. We did not send it again, so it cannot appear twice. If it is not there, post it from the app.");
+          continue;
         }
         if (!j) throw new Error(why || "status failed");
         remote = `status:${j.audience ?? 0}`;
@@ -441,17 +490,22 @@ async function googleMain() {
   const rows = await rest("google_accounts?auto_post=eq.true&status=eq.ok&select=*");
   if (!Array.isArray(rows) || !rows.length) return;
   for (const g of rows) {
-    if (g.last_auto_post === date || !g.refresh_token || slotOf(g) !== SLOT) continue;
+    if (g.last_auto_post === date || !g.refresh_token || !mayTake(slotOf(g))) continue;
+    // Today's turn, taken in one step (see main): a run that was killed leaves the rest to the next run of the day.
+    const gBefore = g.last_auto_post ?? null;
+    const gTurn = await claimTurn("google_accounts", `user_id=eq.${g.user_id}`, date);
+    if (gTurn === "taken" || (gTurn === "unknown" && slotOf(g) !== SLOT)) continue;
+    const gGiveBack = () => (gTurn === "unknown" ? null : rest(`google_accounts?user_id=eq.${g.user_id}&last_auto_post=eq.${date}`, { method: "PATCH", body: JSON.stringify({ last_auto_post: gBefore }) }).catch(() => null));
     // A paid part (owner, 28 Nov 2026): the Growth Plan (or a card plan), or Google reviews bought alone. No account was posting
     // without a plan when this was added.
     const gp = (await rest(`profiles?id=eq.${g.user_id}&select=plan,plan_expires_at,saas_expires_at`))?.[0];
     const gPlan = !!gp && ((["pro", "team"].includes(gp.plan) && (!gp.plan_expires_at || new Date(gp.plan_expires_at) > new Date())) || (!!gp.saas_expires_at && new Date(gp.saas_expires_at) > new Date()));
-    if (!gPlan && !(await serviceRunning(rest, g.user_id, "google"))) { console.log(`  google skip ${g.location_title}: no plan`); continue; }
+    if (!gPlan && !(await serviceRunning(rest, g.user_id, "google"))) { console.log(`  google skip ${g.location_title}: no plan`); await gGiveBack(); continue; }
     try {
       const prof = (await rest(`poster_profiles?user_id=eq.${g.user_id}&order=is_default.desc,created_at&limit=1&select=*`))?.[0];
-      if (!prof) continue;
+      if (!prof) { await gGiveBack(); continue; }
       const poster = (await rest(`posters?profile_id=eq.${prof.id}&for_date=eq.${date}&select=id,url,title,caption`))?.[0];
-      if (!poster) { console.log(`  google skip ${g.location_title}: no poster today yet`); continue; }
+      if (!poster) { console.log(`  google skip ${g.location_title}: no poster today yet`); await gGiveBack(); continue; }
       const caption = poster.caption || await genCaption({ name: prof.name, tagline: prof.tagline, phone: prof.phone, lang: prof.lang, theme: poster.title, link: (await cardLinkFor(g.user_id, prof))?.url ?? "" });
       // Google shows local-post photos square: a Signature poster has its own 1:1 cut next to the 4:5 master
       const square = poster.url.replace(/\.jpg(\?.*)?$/, "-11.jpg");
@@ -521,4 +575,14 @@ function slotOf(a) { return a.provider === "whatsapp" ? "early" : SLOTS.includes
 // Started before its own time (PM2 restarted itself): nothing is posted, the cron comes back at the right time. --now posts anyway (by hand).
 const WAIT = !PRERENDER && !process.argv.includes("--now") && tooEarly(SLOT);
 if (WAIT) console.log(`[autopost] ${istDate()} slot ${SLOT}: started before its time, nothing posted`);
-(PRERENDER ? prerender() : WAIT ? Promise.resolve() : main().then(() => googleMain())).then(() => process.exit(0)).catch((e) => { console.error(e); process.exit(1); });
+// The watchman's book (bridge/job-runs.mjs): one line when the run starts, one when it ends. A run that started before its time is not a run.
+const JOB = PRERENDER ? "autopost-prerender" : `autopost-${SLOT}`;
+async function run() {
+  if (WAIT) return;
+  await jobTried(JOB);
+  try {
+    if (PRERENDER) await prerender(); else { await main(); await googleMain(); }
+    await jobOk(JOB);
+  } catch (e) { await jobFailed(JOB, e); throw e; }
+}
+run().then(() => process.exit(0)).catch((e) => { console.error(e); process.exit(1); });

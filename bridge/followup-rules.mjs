@@ -55,6 +55,24 @@ const BARE = /^(?:(?:please|pls|plz|ab|अब) )?(?:stop|stop (?:it|all|now|this
 const BUT = new RegExp(b("lekin|magar|par|but|instead|only|sirf|dikhao|dikhaiye|dikha|batao|bataiye|bata|kab|kal|parso|abhi|today|tomorrow|later|baad|price|rate|kitna|kitne|delivery|order|colou?r|size|लेकिन|मगर|पर|सिर्फ़|सिर्फ|दिखाओ|दिखाइए|बताओ|बताइए|कब|कल|परसों|अभी|बाद|रेट|कितना|कितने|दूसरा|dusra|doosra"), "u");
 const SHORT_WORDS = 7;
 
+// "Do not message me" in clear words: stronger than "I do not want this". Nothing automatic may go to them from anywhere.
+const STOP_ONLY = new RegExp([
+  b("unsubscribe|opt ?out"),
+  b("stop (?:sending|messaging|texting|contacting|all|the|these|your)?(?: ?me)? ?(?:message|messages|msg|msgs)|stop (?:messaging|texting|contacting)"),
+  b("(?:dont|do not|please dont|never) (?:message|msg|text|contact|disturb|send)(?: me)?"),
+  b(`${MSG} (?:karna |bhejna )?${OFF} ${DO}`), b(`${MSG} ${DONT} (?:${SEND}|${DO}|karna|करना)`), b(`${DONT} ${SEND} ${MSG}`),
+].join("|"), "u");
+const STOP_SHORT = new RegExp([b(`${OFF} ${DO}`), b(`${DONT} ${SEND}`), b("leave me alone"), b("pareshan (?:mat|na)|परेशान (?:मत|ना|न)")].join("|"), "u");
+/** The customer asked for no more messages at all ("stop", "band karo", "message mat bhejo", "unsubscribe"). "Nahi chahiye" and
+ *  "not interested" are a no to the offer (isRefusal), not this: the CRM marks the lead opted out only for a clear stop. */
+export function isStop(text) {
+  const p = plain(text);
+  if (!p) return false;
+  if (BARE.test(p) || STOP_ONLY.test(p)) return true;
+  if (/[?？]/.test(String(text)) || p.split(" ").length > SHORT_WORDS || BUT.test(p)) return false;
+  return STOP_SHORT.test(p);
+}
+
 /** The customer said no: no more automatic follow-ups for them, for good. (The assistant still answers when they write.) */
 export function isRefusal(text) {
   const p = plain(text);

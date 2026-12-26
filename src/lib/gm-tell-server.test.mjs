@@ -1197,3 +1197,47 @@ test("the catalogue: the link when there are products, else what to do first", a
   r = await w.does({ do: "catalogue" });
   assert.match(r.notes[0].text, /its own page named/);
 });
+
+test("talk, not work, and what it could not place go to the friend; its old line is what is said when the friend's AI gives no answer", async () => {
+  const w = world(), heard = [];
+  w.hands.talk = async (said, fallback) => { heard.push({ said, fallback }); return "Aaj ka din lamba raha. Paani pi kar 10 minute baith jaiye."; };
+  w.routed = { kind: "hello" };
+  assert.deepEqual(await w.say("aaj bahut thak gaya"), { kind: "text", text: "Aaj ka din lamba raha. Paani pi kar 10 minute baith jaiye." });
+  w.routed = { kind: "something else" };                                   // not placed
+  assert.equal((await w.say("pata nahi kya karun")).text, "Aaj ka din lamba raha. Paani pi kar 10 minute baith jaiye.");
+  assert.deepEqual(heard.map((h) => h.said), ["aaj bahut thak gaya", "pata nahi kya karun"]);
+  assert.match(heard[0].fallback, /tell me|बताइए/i);
+  assert.match(heard[1].fallback, /did not follow|समझ नहीं पाया/);
+  // the friend gives nothing, or fails: the old line
+  w.hands.talk = async () => "";
+  w.routed = { kind: "hello" };
+  assert.match((await w.say("namaste")).text, /tell me|बताइए/i);
+  w.hands.talk = async () => { throw new Error("down"); };
+  w.routed = { kind: "none" };
+  assert.match((await w.say("hmm")).text, /did not follow|समझ नहीं पाया/);
+  // without the hand (the real route): friendReply itself; with no AI key it says the old line and reads nothing
+  delete w.hands.talk; delete process.env.GEMINI_API_KEY;
+  w.routed = { kind: "hello" };
+  assert.match((await w.say("namaste")).text, /tell me|बताइए/i);
+  // a question and work are not talk
+  w.hands.talk = async () => { throw new Error("must not be asked"); };
+  w.routed = { kind: "answer" };
+  assert.equal((await w.say("How much did we sell?")).text, "This month: ₹12,000");
+  assert.equal(w.mine().length, 0);
+});
+
+/* ---------------- the caring partner: a reminder that repeats (launch list A1) ---------------- */
+test("a reminder that repeats: the card says every time, the yes saves them; with no time it asks", async () => {
+  const w = world();
+  const card = await card1(w, { do: "remind", title: "दवा", repeat: "daily", times: ["09:00", "21:00"], kind: "medicine" });
+  assert.equal(card.card.title, "Your reminder will be written");
+  assert.deepEqual(card.card.lines, ["💊 “दवा”", "When: Every day · 9:00 AM, 9:00 PM"]);
+  assert.match((await w.yes(card.id)).result.text, /remind you on time/);
+  assert.deepEqual(w.selfs.at(-1), { action: "self_add", title: "दवा", kind: "medicine", repeat: "daily", times: ["09:00", "21:00"], days: [], until: "" });
+  const some = await card1(w, { do: "remind", title: "Gym", days: [1, 4], times: ["07:00"], until: "2027-01-31" });
+  assert.match(some.card.lines[1], /^When: Mon, Thu · 7:00 AM$/);
+  assert.match(some.card.lines[2], /^Until: /);
+  await w.yes(some.id);
+  assert.deepEqual(w.selfs.at(-1), { action: "self_add", title: "Gym", repeat: "daily", times: ["07:00"], days: [1, 4], until: "2027-01-31" });
+  assert.match(await ask1(w, { do: "remind", title: "दवा", repeat: "daily" }), /At what time/);
+});

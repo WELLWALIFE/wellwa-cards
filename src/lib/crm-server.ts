@@ -4,6 +4,7 @@
 // Sending goes to the tenant's WhatsApp worker via the bridge manager, exactly
 // like /api/wa/send, but flagged asOwner so the bot mutes for 15 minutes.
 import { publicCardUrl } from "@/lib/own-domain";
+import { randomInt } from "node:crypto";
 import { restAsUser, restAsService, userHeaders } from "@/lib/poster-server";
 import { businessContext } from "@/lib/reviews-server";
 import { SUPA_URL } from "@/lib/admin-guard";
@@ -118,7 +119,9 @@ export async function agentsFor(token: string, ownerId: string, role: Role = "ow
   if (role !== "manager") return [];
   return list(await restAsService<AgentRow[]>(`crm_agents?owner_id=eq.${ownerId}&active=is.true&select=id,owner_id,agent_user_id,name,phone,role,active,joined_at,tasks&order=created_at`)).map((a) => ({ ...a, join_code: "" }));
 }
-export const newJoinCode = () => { const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let c = ""; for (let i = 0; i < 6; i += 1) c += A[Math.floor(Math.random() * A.length)]; return c; };
+/** A team join code: 8 letters from the system's secure random source (26 Dec 2026; before, 6 letters from Math.random). 8 is what
+ *  the join boxes accept (maxLength 8). Codes given out earlier keep working: the database matches whatever is stored. */
+export const newJoinCode = () => { const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let c = ""; for (let i = 0; i < 8; i += 1) c += A[randomInt(A.length)]; return c; };
 
 /* ---------------- analytics (service role, owner-scoped) ---------------- */
 export type Analytics = {

@@ -1,14 +1,14 @@
-// Verify a Razorpay payment signature server-side. Returns { ok: true } when
-// the signature matches; the client then records the plan via record_payment.
+// Verify a Razorpay payment server-side (signature, then the order and the payment as Razorpay holds them) and give what
+// was paid for. The giving itself is applyBillingOrder (src/lib/payment-apply.ts) — the same function the webhook calls when the
+// browser never comes back here, so one payment is given once whichever arrives first.
 
-import { notify } from "@/lib/notify";
-import { franchiseEarning } from "@/lib/franchise-server";
 import crypto from "node:crypto";
 import Razorpay from "razorpay";
-import { createClient as createAdminClient } from "@supabase/supabase-js";
-import { CARD_RENEWAL, PLAN_PRICE, SAAS_PLANS, razorpayConfigured, type PaidPlan, type SaasTier } from "@/lib/billing";
+import { razorpayConfigured } from "@/lib/billing";
 import { requireUser, sameOrigin } from "@/lib/api-security";
-import { reportPaidToPartner } from "@/lib/partner-link";
+import { applyBillingOrder, billingPrice } from "@/lib/payment-apply";
+import { paymentAlert } from "@/lib/payment-alert";
+import { orderKind, paymentProblem } from "@/lib/payment-rules";
 
 export async function POST(request: Request) {
   if (!sameOrigin(request)) return Response.json({ ok: false }, { status: 403 });
@@ -48,41 +48,20 @@ export async function POST(request: Request) {
       razorpay.orders.fetch(razorpay_order_id),
       razorpay.payments.fetch(razorpay_payment_id),
     ]);
-    const card = String(order.notes?.plan ?? "") === "card";
-    const tier = (card ? "" : String(order.notes?.saas ?? "")) as SaasTier;
-    const plan = String(order.notes?.plan ?? "") as PaidPlan;
-    const expectedPrice = card ? CARD_RENEWAL : tier ? SAAS_PLANS[tier] : PLAN_PRICE[plan];
+    const k = orderKind(order.notes);
     const amount = Number(order.amount);
-    if (!expectedPrice || amount !== expectedPrice.amount || order.currency !== "INR" ||
-        String(order.notes?.owner_id ?? "") !== session.user.id ||
-        payment.order_id !== razorpay_order_id || Number(payment.amount) !== amount ||
-        !["authorized", "captured"].includes(payment.status)) {
+    if (!k || k.kind !== "billing" || k.ownerId !== session.user.id || paymentProblem(order, payment, razorpay_order_id)) {
       return Response.json({ ok: false, error: "payment details do not match" }, { status: 400 });
     }
-
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    if (!url || !serviceKey) throw new Error("billing service is not configured");
-    const admin = createAdminClient(url, serviceKey, { auth: { persistSession: false } });
-    const { data, error } = card
-      ? await admin.rpc("apply_card_renewal", { p_user: session.user.id, p_ref: razorpay_payment_id, p_order_ref: razorpay_order_id, p_amount: amount })
-      : tier
-      ? await admin.rpc("apply_saas_payment", { p_user: session.user.id, p_tier: tier, p_ref: razorpay_payment_id, p_order_ref: razorpay_order_id, p_amount: amount, p_credits: SAAS_PLANS[tier].credits })
-      : await admin.rpc("apply_verified_payment", { p_user: session.user.id, p_plan: plan, p_ref: razorpay_payment_id, p_order_ref: razorpay_order_id, p_amount: amount });
-    if (error) throw error;
-    // Every account is a partner account: the payment turns their ID green (or renews it) and pays the team.
-    // Reported after the plan is applied; a partner-side failure is logged, never shown as a failed payment.
-    // A ₹1,499 V-Card renewal is NOT reported: BV comes only from Growth (owner's call, 27 Sep 2026).
-    // A payment already applied (the same verify sent twice, or a page reload) is not reported or announced again.
-    const replayed = (data as { replayed?: boolean } | null)?.replayed === true;
-    if (tier && !card && !replayed) await reportPaidToPartner(session.user.id, { totalPaise: amount, tier, ref: razorpay_payment_id }).catch(() => undefined);
-    // The user's franchise (if any) earns its commission on every payment, once (src/lib/franchise-server.ts).
-    if (!replayed) await franchiseEarning(session.user.id, { paise: amount, ref: razorpay_payment_id, what: card ? "V-Card renewal" : tier || plan });
-    const until = card && data?.expires ? new Date(String(data.expires)).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }) : "";
-    if (!replayed) await notify(session.user.id, "payment", card
-      ? { title: "V-Card renewed", body: `Thank you. Your V-Card is active${until ? ` till ${until}` : " for one more year"}.`, path: "/poster/plan", ref: razorpay_payment_id }
-      : { title: "Payment received", body: "Thank you. Your Shubhora plan is active.", path: "/settings", ref: razorpay_payment_id }).catch(() => undefined);
-    return Response.json({ ok: true, paymentId: razorpay_payment_id, plan: card ? "card" : tier ? `saas:${tier}` : plan, result: data });
+    const price = billingPrice(k);
+    if (!price || amount !== price.amount) {
+      // The signature is Razorpay's and the order is this account's own: the money is taken, only the price is not today's. Said aloud.
+      await paymentAlert("PAID_NOT_GIVEN", { paymentId: razorpay_payment_id, ownerId: session.user.id, amountPaise: amount, what: `${k.plan} (billing order)`, why: `the order's amount is not today's price${price ? ` (${price.amount / 100})` : " (unknown plan)"}` });
+      return Response.json({ ok: false, error: "payment details do not match" }, { status: 400 });
+    }
+    const r = await applyBillingOrder(session.user.id, { card: k.card, tier: k.tier, plan: k.plan, amount, orderId: razorpay_order_id, paymentId: razorpay_payment_id });
+    if (!r.ok) return Response.json({ ok: false, error: r.error }, { status: 500 });
+    return Response.json({ ok: true, paymentId: razorpay_payment_id, plan: k.card ? "card" : k.tier ? `saas:${k.tier}` : k.plan, result: r.data ?? null });
   } catch (error) {
     return Response.json({ ok: false, error: error instanceof Error ? error.message : "verification failed" }, { status: 500 });
   }

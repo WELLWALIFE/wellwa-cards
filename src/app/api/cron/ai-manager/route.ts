@@ -5,6 +5,7 @@
 import { NextResponse } from "next/server";
 import { serviceConfigured } from "@/lib/admin-guard";
 import { runAll, runInbox } from "@/lib/ai-manager";
+import { watched } from "@/lib/job-runs";
 
 export const maxDuration = 240;
 
@@ -16,8 +17,8 @@ export async function POST(request: Request) {
   return NextResponse.json({ ok: true, stats: await runInbox(owner) });
 }
 
-export async function GET(request: Request) {
+export const GET = watched("ai-manager", async function GET(request: Request) {
   if (!process.env.CRON_KEY || request.headers.get("x-cron-key") !== process.env.CRON_KEY) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   if (!serviceConfigured()) return NextResponse.json({ error: "service key missing" }, { status: 503 });
   return NextResponse.json({ ok: true, owners: await runAll() });
-}
+});

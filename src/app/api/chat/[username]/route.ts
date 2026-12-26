@@ -290,7 +290,7 @@ async function closeOrder(card: Card, order: ChatOrder, messages: Msg[], wa?: st
   const who = `${order.name || "A visitor"}${order.phone ? ` · ${order.phone}` : ""}`;
   await notify(row.owner_id, "new_lead", {
     title: `${order.kind === "booking" ? "📅" : order.kind === "callback" ? "📞" : "🛒"} New ${kindLabel.toLowerCase()}: ${order.name || "visitor"}`,
-    body: `${summary}${order.phone ? ` · ${order.phone}` : ""}`.slice(0, 160), path: "/leads", ref: leadId ? `order:${leadId}` : undefined,
+    body: `${summary}${order.phone ? ` · ${order.phone}` : ""}`.slice(0, 160), path: "/poster/crm?tag=order", ref: leadId ? `order:${leadId}` : undefined,
     whatsappText: `*${kindLabel} from your website* 🛒\n${who}\n${summary}\n\n${order.phone ? `Call / WhatsApp: ${order.phone}\n` : ""}${SITE}/leads`,
   }).catch(() => undefined);
   return actions;

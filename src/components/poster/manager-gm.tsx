@@ -5,6 +5,7 @@
 // are in src/lib/gm-calc.ts. Shows nothing until the database step (migration 0128) has run.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Loader2, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import Link from "next/link";
 import { api } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { Toggle } from "@/components/poster/automations";
@@ -43,6 +44,65 @@ function Fold({ title, note, children }: { title: string; note?: string; childre
       </summary>
       <div className="border-t border-border p-4">{children}</div>
     </details>
+  );
+}
+
+/** What it remembers about the owner (src/lib/partner-talk.ts): every note is shown and can be forgotten, one by one or all at once. */
+type MemNote = { id: string; text: string; created_at: string | null };
+function MemoryFold() {
+  const { lang } = useT(); const hi = lang !== "en";
+  const T = (en: string, h: string) => (hi ? h : en);
+  const [notes, setNotes] = useState<MemNote[] | null>(null);      // null = not read yet, or this part is not ready
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const [sure, setSure] = useState(false);                         // the "forget everything" sheet is open
+  useEffect(() => {
+    let on = true;
+    void api<{ missing?: boolean; notes?: MemNote[] }>("/api/manager/memory", { fresh: true }).catch(() => null).then((r) => { if (on && r?.ok && !r.data.missing && Array.isArray(r.data.notes)) setNotes(r.data.notes); });
+    return () => { on = false; };
+  }, []);
+  const forget = async (id?: string) => {
+    setBusy(id ?? "all"); setErr("");
+    const r = await api<{ notes?: MemNote[] }>(`/api/manager/memory?${id ? `id=${id}` : "all=1"}`, { method: "DELETE" }).catch(() => null);
+    setBusy(""); setSure(false);
+    if (!r?.ok || !Array.isArray(r.data.notes)) { setErr(T("Could not forget it just now. Try again.", "अभी नहीं भूल पाया, फिर से करें।")); return; }
+    setNotes(r.data.notes);
+  };
+  if (!notes) return null;
+  return (
+    <>
+      <Fold title={T("What I remember about you", "मुझे आपके बारे में क्या याद है")} note={notes.length ? T(`${notes.length} ${notes.length === 1 ? "thing" : "things"}. You can remove any of them.`, `${notes.length} बातें। कोई भी हटा सकते हैं।`) : T("Nothing yet.", "अभी कुछ नहीं।")}>
+        <p className="text-xs text-muted">{T("I use this only when I talk to you, never with your customers.", "ये बातें मैं सिर्फ़ आपसे बात करते समय काम में लेता हूँ, आपके ग्राहकों के साथ कभी नहीं।")}</p>
+        {err && <p role="alert" className="mt-2 text-xs font-semibold text-red-600">{err}</p>}
+        {notes.length === 0 ? (
+          <p className="mt-3 text-sm">{T("When you talk to me and tell me something about yourself, such as what to call you or your daily routine, I keep it here.", "जब आप मुझसे बात करते हुए अपने बारे में कुछ बताएँगे, जैसे आपको क्या कहकर बुलाऊँ या आपका रोज़ का routine, तो वह यहाँ दिखेगा।")}</p>
+        ) : (
+          <>
+            <ul className="mt-2 divide-y divide-border">
+              {notes.map((n) => (
+                <li key={n.id} className="flex items-center gap-2 py-1.5">
+                  <span className="min-w-0 flex-1 break-words text-sm">{n.text}</span>
+                  <button type="button" disabled={!!busy} onClick={() => void forget(n.id)} aria-label={T(`Forget: ${n.text}`, `भूल जाओ: ${n.text}`)} className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border text-muted disabled:opacity-50">{busy === n.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}</button>
+                </li>
+              ))}
+            </ul>
+            <button type="button" disabled={!!busy} onClick={() => setSure(true)} className="mt-3 inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-red-600 disabled:opacity-50"><Trash2 className="h-3.5 w-3.5" />{T("Forget everything", "सब कुछ भूल जाओ")}</button>
+          </>
+        )}
+      </Fold>
+      {sure && (
+        <div role="dialog" aria-modal="true" aria-label={T("Forget everything?", "सब कुछ भूल जाऊँ?")} className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" onClick={() => !busy && setSure(false)}>
+          <div className="w-full max-w-md rounded-t-2xl bg-surface p-4 pb-6 sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-base font-bold">{T("Forget everything?", "सब कुछ भूल जाऊँ?")}</h3>
+            <p className="mt-1 text-sm text-muted">{T(`I will forget all ${notes.length} things I know about you. This cannot be brought back. Your business records are not touched.`, `आपके बारे में याद सभी ${notes.length} बातें मैं भूल जाऊँगा। ये वापस नहीं आएँगी। आपके बिज़नेस का हिसाब जस का तस रहेगा।`)}</p>
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <button type="button" disabled={!!busy} onClick={() => setSure(false)} className="min-h-11 rounded-xl border border-border px-3 text-sm font-semibold disabled:opacity-50">{T("Keep them", "रहने दो")}</button>
+              <button type="button" disabled={!!busy} onClick={() => void forget()} className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-red-600 px-3 text-sm font-semibold text-white disabled:opacity-50">{busy === "all" && <Loader2 className="h-4 w-4 animate-spin" />}{T("Yes, forget", "हाँ, भूल जाओ")}</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -108,6 +168,7 @@ export function ManagerGm({ onChange }: { onChange?: () => void }) {
   };
   const outcomeText = (p: ProposalRow) => {
     if (typeof p.outcome?.value !== "number" || typeof p.base?.value !== "number") return "";
+    if (p.base.metric === "sale_week") return T(`A week later: sale in 7 days ${rs(p.base.value)} → ${rs(p.outcome.value)}`, `एक हफ़्ते बाद: 7 दिन की बिक्री ${rs(p.base.value)} से ${rs(p.outcome.value)}`);
     return p.base.metric === "leads_week" ? T(`A week later: ${p.base.value} → ${p.outcome.value} leads in a week`, `एक हफ़्ते बाद: हफ़्ते की lead ${p.base.value} से ${p.outcome.value}`)
       : T(`Two weeks later: ${p.base.value} → ${p.outcome.value} sold in 30 days`, `दो हफ़्ते बाद: 30 दिन की बिक्री ${p.base.value} से ${p.outcome.value}`);
   };
@@ -136,7 +197,8 @@ export function ManagerGm({ onChange }: { onChange?: () => void }) {
               <li key={p.id} className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3">
                 <p className="text-sm font-bold">{s.title}</p>
                 <p className="mt-0.5 text-xs text-muted">{s.why}</p>
-                <p className="mt-1.5 text-sm">{s.plan}</p>
+                <p className="mt-1.5 whitespace-pre-line text-sm">{s.plan}</p>
+                {s.links && s.links.length > 0 && <div className="mt-2 flex flex-wrap gap-2">{s.links.map((l) => <Link key={l.href} href={l.href} className="inline-flex min-h-10 items-center rounded-lg border border-border bg-surface px-3 text-xs font-semibold text-brand">{l.label} →</Link>)}</div>}
                 <div className="mt-2 flex gap-2">
                   <button type="button" disabled={!!busy} onClick={() => void decide(p, true)} className="inline-flex items-center gap-1.5 rounded-lg bg-green-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-60">{on ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}{T("Yes, do it", "हाँ, कर दो")}</button>
                   <button type="button" disabled={!!busy} onClick={() => void decide(p, false)} className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-4 py-2 text-xs font-semibold disabled:opacity-60"><X className="h-3.5 w-3.5" />{T("No", "नहीं")}</button>
@@ -251,6 +313,9 @@ export function ManagerGm({ onChange }: { onChange?: () => void }) {
           </div>
         </div>
       </Fold>
+
+      {/* What it remembers about the owner */}
+      <MemoryFold />
 
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
         <button type="button" disabled={!!busy} onClick={() => void act("check")} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 font-semibold text-ink disabled:opacity-50">{busy === "check" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}{T("Check my records now", "मेरा हिसाब अभी जाँचो")}</button>

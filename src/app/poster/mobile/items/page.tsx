@@ -154,7 +154,15 @@ export default function ItemsPage() {
         <button type="button" onClick={() => setOnly("low")} className={`rounded-xl border px-3 py-1.5 font-semibold ${only === "low" ? "border-brand bg-brand text-white" : "border-border bg-surface"}`}>{T("Low stock", "कम स्टॉक")}</button>
       </div>
       {only === "low" && shown.length > 0 && <Link href={`/poster/mobile/purchase${asQ}`} className="inline-flex rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">📦 {T("Order these from a supplier → tap “Order”, then “Add all low-stock items”", "ये सप्लायर से मँगाएँ → “Order” दबाएँ, फिर “कम स्टॉक वाले सारे item जोड़ें”")}</Link>}
-      {shown.length === 0 && <p className="rounded-2xl border border-dashed border-border p-4 text-center text-sm text-muted">{d.items.length ? T("Nothing matches.", "कुछ नहीं मिला।") : T("No items yet. Tap “Add item”.", "अभी कोई item नहीं। “item जोड़ें” दबाएँ।")}</p>}
+      {shown.length === 0 && (d.items.length
+        ? <p className="rounded-2xl border border-dashed border-border p-4 text-center text-sm text-muted">{T("Nothing matches.", "कुछ नहीं मिला।")}</p>
+        : (
+          <div className="rounded-2xl border border-dashed border-border p-6 text-center">
+            <p className="text-sm font-semibold text-ink">{T("No items yet", "अभी कोई item नहीं")}</p>
+            <p className="mt-1 text-sm text-muted">{T("Keep everything you sell here with its price. Then a bill takes a few taps, and you always know what is left.", "जो भी बेचते हैं उसे दाम के साथ यहाँ रखें। फिर बिल कुछ ही tap में बनता है, और कितना माल बचा है यह हमेशा पता रहता है।")}</p>
+            {can("stock") && <button type="button" onClick={() => { setNote(""); setF({ ...BLANK }); }} className="mt-4 inline-flex items-center gap-1.5 rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white"><Plus className="h-4 w-4" /> {T("Add your first item", "अपना पहला item जोड़ें")}</button>}
+          </div>
+        ))}
       <div className="space-y-2">
         {shown.map((i) => (
           <button key={i.id} type="button" disabled={!can("stock")} onClick={() => edit(i)} className={`flex w-full items-center justify-between gap-2 rounded-2xl border border-border bg-surface px-3 py-2.5 text-left ${i.active ? "" : "opacity-50"}`}>

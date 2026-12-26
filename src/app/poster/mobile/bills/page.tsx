@@ -102,7 +102,15 @@ function Bills() {
       )}
       {err && <p className="py-8 text-center font-semibold">{err}</p>}
       {!err && !bills && <div className="grid place-items-center py-16"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>}
-      {!err && bills && bills.length === 0 && <p className="rounded-2xl border border-dashed border-border p-4 text-center text-sm text-muted">{T("Nothing here.", "यहाँ कुछ नहीं है।")}</p>}
+      {!err && bills && bills.length === 0 && (q.trim() || span.from || span.to
+        ? <p className="rounded-2xl border border-dashed border-border p-4 text-center text-sm text-muted">{T("Nothing matches. Change the search or the dates.", "कुछ नहीं मिला। Search या तारीख़ बदलकर देखें।")}</p>
+        : (
+          <div className="rounded-2xl border border-dashed border-border p-6 text-center">
+            <p className="text-sm font-semibold text-ink">{view === "due" ? T("No udhaar is pending", "कोई उधार बाकी नहीं है") : view === "estimates" ? T("No estimates yet", "अभी कोई estimate नहीं") : view === "returns" ? T("No returns yet", "अभी कोई वापसी नहीं") : T("No bills yet", "अभी कोई बिल नहीं")}</p>
+            <p className="mt-1 text-sm text-muted">{view === "due" ? T("Bills that are not fully paid show here, so you can remind the customer.", "जिन बिलों का पूरा पैसा नहीं आया वे यहाँ दिखते हैं, ताकि आप ग्राहक को याद दिला सकें।") : view === "estimates" ? T("Estimates you give a customer before the sale show here.", "बिक्री से पहले ग्राहक को दिए estimate यहाँ दिखते हैं।") : view === "returns" ? T("Goods a customer gave back show here.", "ग्राहक का वापस किया सामान यहाँ दिखता है।") : T("Every bill you make is kept here: open it, print it or send it on WhatsApp any time.", "आपका बनाया हर बिल यहाँ रहता है: कभी भी खोलें, print करें या WhatsApp पर भेजें।")}</p>
+            {view === "sale" && <Link href={`/poster/mobile/bill${asQ}`} className="mt-4 inline-flex items-center gap-1.5 rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white">{T("Make your first bill", "अपना पहला बिल बनाएँ")}</Link>}
+          </div>
+        ))}
       <div className="space-y-2">{(bills ?? []).map((b) => <BillLink key={b.id} b={b} hi={hi} q={asQ} />)}</div>
     </div>
   );

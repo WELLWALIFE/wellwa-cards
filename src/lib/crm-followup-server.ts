@@ -116,7 +116,9 @@ async function bridgeFollows(ownerId: string, cloudOn: boolean, expiry: string |
   if (!expiry) return !cloudOn;
   const r = await bridgeCall(ownerId, expiry, "followups");
   if (!r.ok) return !cloudOn;
-  return r.data.enabled !== false;
+  // "sending" = the worker really follows people up now (its own switch, the bot switched on, a plan with AI replies). An older worker
+  // answers only "enabled" (the switch alone), which said yes while nothing went out, so the CRM's own follow-up never started (A5).
+  return typeof r.data.sending === "boolean" ? r.data.sending : r.data.enabled !== false;
 }
 /** The bridge manager, like crm-server's bridge(), but a timeout is told apart from "not reached" (a timed-out send may have gone). */
 async function bridgeCall(ownerId: string, expiry: string, path: string, body?: unknown): Promise<{ ok: boolean; timeout: boolean; data: Record<string, unknown> }> {

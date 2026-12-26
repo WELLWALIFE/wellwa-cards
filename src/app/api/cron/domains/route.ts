@@ -7,11 +7,12 @@ import { NextResponse } from "next/server";
 import { SUPA_URL, serviceConfigured, serviceHeaders } from "@/lib/admin-guard";
 import { addressesOf, issueCertificate, SERVER_IP } from "@/lib/domains-server";
 import { notify } from "@/lib/notify";
+import { watched } from "@/lib/job-runs";
 
 export const maxDuration = 300;
 const rest = (path: string, init: RequestInit = {}) => fetch(`${SUPA_URL}/rest/v1/${path}`, { ...init, headers: { ...serviceHeaders(), ...(init.headers ?? {}) }, cache: "no-store" });
 
-export async function GET(request: Request) {
+export const GET = watched("domains", async function GET(request: Request) {
   if (!process.env.CRON_KEY || request.headers.get("x-cron-key") !== process.env.CRON_KEY) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   if (!serviceConfigured()) return NextResponse.json({ error: "service key missing" }, { status: 503 });
   const since = new Date(Date.now() - 14 * 86400_000).toISOString();
@@ -37,4 +38,4 @@ export async function GET(request: Request) {
     }
   }
   return NextResponse.json({ ok: true, checked: pending.length, live: madeLive });
-}
+});

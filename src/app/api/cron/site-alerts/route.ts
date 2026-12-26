@@ -14,6 +14,7 @@ import { serviceConfigured } from "@/lib/admin-guard";
 import { notify } from "@/lib/notify";
 import { SITE_URL } from "@/lib/site-url";
 import { siteAlerts } from "@/lib/owner-numbers";
+import { watched } from "@/lib/job-runs";
 
 type Row = { id: string; owner_id: string; username: string; site_paused?: boolean; quality: { score?: number; at?: string } | null; site_on: boolean | null; domain: string | null; language: string | null };
 
@@ -24,7 +25,7 @@ async function opens(url: string): Promise<{ url: string; ok: boolean | null; st
   } catch { return { url, ok: false }; }
 }
 
-export async function GET(request: Request) {
+export const GET = watched("site-alerts", async function GET(request: Request) {
   if (!process.env.CRON_KEY || request.headers.get("x-cron-key") !== process.env.CRON_KEY) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   if (process.env.SITE_ALERTS !== "1") return NextResponse.json({ ok: true, skipped: "SITE_ALERTS off" });
   if (!serviceConfigured()) return NextResponse.json({ error: "service key missing" }, { status: 503 });
@@ -64,4 +65,4 @@ export async function GET(request: Request) {
     }
   }
   return NextResponse.json({ ok: true, sites: sites.length, fine, told, notSent: failed, platformDown, failing });
-}
+});

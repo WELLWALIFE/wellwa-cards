@@ -262,6 +262,7 @@ export default function SettingsPage() {
         <Link href="/dashboard" className="block rounded-xl border border-border p-3 text-muted">🖥️ {en ? "More tools (for a computer)" : "और tools (computer के लिए)"}</Link>
         <div className="flex items-center justify-between rounded-xl border border-border p-3"><span className="font-semibold">{t.uiLang}</span><LangToggle /></div>
         <button type="button" onClick={logout} className="w-full text-left rounded-xl border border-border p-3 inline-flex items-center gap-2 text-danger"><LogOut className="h-4 w-4" /> {t.logout} {me?.email ? <span className="text-faint text-xs">({me.email.includes("@phone.") ? "mobile" : me.email})</span> : null}</button>
+        <p className="flex flex-wrap gap-x-4 gap-y-1 px-1 pt-1 text-xs text-muted"><Link href="/poster/account/password" className="underline">{en ? "Change password" : "Password बदलें"}</Link><Link href="/poster/account/delete" className="underline">{en ? "Delete my account" : "मेरा account delete करें"}</Link></p>
       </section>
       <p className="text-[11px] text-faint text-center">Shubhora · <Link href="/privacy">{t.privacy}</Link></p>
     </div>

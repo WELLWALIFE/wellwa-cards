@@ -2,6 +2,7 @@
 // limit) or a PDF in the media bucket, for sending from the CRM.
 import { NextResponse } from "next/server";
 import sharp from "sharp";
+import { randomBytes } from "node:crypto";
 import { userFromRequest } from "@/lib/poster-server";
 import { serviceHeaders, SUPA_URL } from "@/lib/admin-guard";
 
@@ -28,7 +29,8 @@ export async function POST(request: Request) {
     catch { return NextResponse.json({ error: "Only photos, videos and PDF files can be sent." }, { status: 400 }); }
     ext = "jpg"; type = "image/jpeg"; kind = "image";
   }
-  const key = `crm/${me.id}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
+  // The bucket is public, so the name is the lock: 128 random bits (26 Dec 2026; before, a time stamp and five letters).
+  const key = `crm/${me.id}/${Date.now()}-${randomBytes(16).toString("hex")}.${ext}`;
   const r = await fetch(`${SUPA_URL}/storage/v1/object/media/${key}`, { method: "POST", headers: { ...serviceHeaders(), "Content-Type": type, "x-upsert": "true" }, body: new Uint8Array(out) });
   if (!r.ok) return NextResponse.json({ error: "Upload failed.", detail: (await r.text()).slice(0, 200) }, { status: 500 });
   return NextResponse.json({ url: `${SUPA_URL}/storage/v1/object/public/media/${key}`, kind, name: file.name.replace(/[^\w .()-]/g, "").slice(0, 80) || (isPdf ? "document.pdf" : kind === "video" ? `video.${ext}` : "photo.jpg") });

@@ -20,6 +20,7 @@ import { bizKit } from "@/lib/ai-manager-kits";
 import { IN_CATS, OUT_CATS, citiesOf, jobKind, pickTech, JOB_EN, mgrLang, leaveOk, prevMonth, type AttStatus } from "@/lib/ai-manager-calc";
 import { STD_METRICS } from "@/lib/ai-manager-depts";
 import { stdDept } from "@/lib/ai-manager-depts";
+import { addSelf, answerRing, partnerReady, partnerRow } from "@/lib/partner-server";
 
 const S = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
 const isId = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v);
@@ -373,18 +374,20 @@ export async function POST(request: Request) {
       }
       case "self_add": {
         // The owner's own work: once (with or without a time), or repeating daily / weekly / monthly with an hour to remind.
+        // With the partner's columns (migration 0132) also: several clock times, weekdays, a last day and the kind (the Tell box sends
+        // them); the row is then scheduled for the every-minute pass (src/lib/partner-server.ts). Before it: the old columns only.
         const title = S(b.title, 200); if (title.length < 2) return bad("Write the work.");
-        const repeat = b.repeat === "daily" || b.repeat === "weekly" || b.repeat === "monthly" ? b.repeat : "";
-        const due = !repeat && typeof b.due_at === "string" && !Number.isNaN(Date.parse(b.due_at)) ? new Date(b.due_at).toISOString() : null;
-        const n = Math.round(Number(b.on_day)), h = Math.round(Number(b.at_hour));
-        await write("mgr_self", "POST", { owner_id: me.id, title, due_at: due, repeat,
-          on_day: repeat === "weekly" ? (n >= 0 && n <= 6 ? n : 1) : repeat === "monthly" ? (n >= 1 && n <= 28 ? n : 1) : null,
-          at_hour: repeat && b.at_hour !== "" && b.at_hour != null && h >= 5 && h <= 23 ? h : null });
+        const h = Math.round(Number(b.at_hour)), hour = b.at_hour !== "" && b.at_hour != null && h >= 5 && h <= 23 ? [`${h}:00`] : [];
+        const made = await addSelf(me.id, { title, repeat: b.repeat, due: typeof b.due_at === "string" && !Number.isNaN(Date.parse(b.due_at)) ? new Date(b.due_at).toISOString() : "", on_day: b.on_day === "" || b.on_day == null ? undefined : Math.round(Number(b.on_day)),
+          times: Array.isArray(b.times) && b.times.length ? b.times : hour, days: b.days, until: b.until, kind: b.kind });
+        if (!made) return bad("Could not save. Try again.", 502);
         break;
       }
       case "self_done": {
         if (!isId(b.id)) return bad("Not found.");
-        const x = (await loadAll(me.id)).self.find((i) => i.id === b.id); if (!x) return bad("Not found.");
+        const x = await partnerRow(me.id, b.id); if (!x) return bad("Not found.");
+        // With the partner's columns the done is also written in the week's record, and a ring that waits is closed.
+        if (await partnerReady()) { await answerRing(me.id, x, "done", Date.now(), x.rung_slot ? {} : { slot: "" }); break; }
         await write(`mgr_self?id=eq.${b.id}&${own}`, "PATCH", x.repeat ? { done_day: istNow().day } : { done_at: new Date().toISOString() });
         break;
       }

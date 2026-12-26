@@ -111,10 +111,31 @@ test("reminder words: English and Hindi, the preview link and the pay link in ev
   assert.doesNotMatch(f.reminderText(2, { ...o, hi: false, business: "" }).whatsapp, /undefined|: your/);
 });
 
-test("review fixes: filled form, account age, device, 2 per IP; one language rule", () => {
-  assert.equal(f.PREVIEW_LIMITS.ipDayCap, 2);
-  assert.equal(f.previewEligible(counts({ ipDayCount: 1 })).ok, true);
-  assert.equal(f.previewEligible(counts({ ipDayCount: 2 })).reason, "ip-cap");
+test("too-new: the screen waits by itself for as long as the server says, at most 3 minutes and 4 asks", () => {
+  // The server said 40 s are left: asked again then (plus a small margin), not every few seconds.
+  assert.equal(f.tooNewWait(40_000, 0, 1), 42_000);
+  assert.equal(f.tooNewWait(0, 0, 1), 2_000);
+  // Never longer than the rule itself, whatever the answer says.
+  assert.equal(f.tooNewWait(10 * 60_000, 0, 1), 122_000);
+  // No number (an older server, the account's age not known): every 15 seconds.
+  for (const v of [undefined, null, NaN, -5, "30000"]) assert.equal(f.tooNewWait(v, 0, 1), 15_000);
+  // Never past 3 minutes in all, and it stops there.
+  assert.equal(f.tooNewWait(40_000, 170_000, 2), 10_000);
+  assert.equal(f.tooNewWait(40_000, 180_000, 2), null);
+  assert.equal(f.tooNewWait(40_000, NaN, 2), null);
+  // 4 asks in all: the route allows 5 an hour, one is left for "Try again".
+  assert.equal(f.tooNewWait(1_000, 60_000, 3), 3_000);
+  assert.equal(f.tooNewWait(1_000, 60_000, 4), null);
+});
+
+test("review fixes: filled form, account age, device, 25 per IP; one language rule", () => {
+  // 25 a day from one IP (26 Dec 2026, it was 2): a mobile network puts thousands of phones behind one address.
+  assert.equal(f.PREVIEW_LIMITS.ipDayCap, 25);
+  assert.equal(f.previewEligible(counts({ ipDayCount: 2 })).ok, true);
+  assert.equal(f.previewEligible(counts({ ipDayCount: 24 })).ok, true);
+  assert.equal(f.previewEligible(counts({ ipDayCount: 25 })).reason, "ip-cap");
+  // The other caps stay as they were.
+  assert.deepEqual([f.PREVIEW_LIMITS.dayCap, f.PREVIEW_LIMITS.franchiseDayCap, f.PREVIEW_LIMITS.minAccountAgeMs], [200, 40, 120_000]);
   assert.equal(f.previewEligible(counts({ formFilled: false })).reason, "no-details");
   assert.equal(f.previewEligible(counts({ accountAgeMs: 60_000 })).reason, "too-new");
   assert.equal(f.previewEligible(counts({ accountAgeMs: NaN })).reason, "too-new");

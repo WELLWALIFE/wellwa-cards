@@ -15,12 +15,13 @@ import { notify } from "@/lib/notify";
 import { festivalOn } from "@/lib/festivals";
 import { blast, businessOf, cardOf, hindiCard, siteOf } from "@/lib/customer-send";
 import { istToday } from "@/lib/bookings";
+import { watched } from "@/lib/job-runs";
 
 export const maxDuration = 285;
 const BUDGET_MS = 240_000;
 const PARALLEL = 4;   // every owner has their own bridge, so a few owners can go at once
 
-export async function GET(request: Request) {
+export const GET = watched("festival-wishes", async function GET(request: Request) {
   if (!process.env.CRON_KEY || request.headers.get("x-cron-key") !== process.env.CRON_KEY) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   if (!serviceConfigured()) return NextResponse.json({ error: "service key missing" }, { status: 503 });
   const date = new URL(request.url).searchParams.get("date") ?? istToday();
@@ -69,4 +70,4 @@ export async function GET(request: Request) {
     }
   }));
   return NextResponse.json({ ok: true, date, festival: f.key, owners: owners.length, sentOwners, messages, more, seconds: Math.round((Date.now() - started) / 1000) });
-}
+});
