@@ -182,7 +182,7 @@ function PhotoshootPageInner() {
     <div className="space-y-4">
       <div className="flex items-center gap-2">
         {/* Back = the screen the owner was just on (the Brand door on Create); opened fresh, that same door. */}
-        <button type="button" onClick={() => goBack(router, "/poster/create?door=brand")} aria-label={hi ? "पीछे" : "Back"} className="text-muted"><ChevronLeft className="h-5 w-5" /></button>
+        <button type="button" onClick={() => goBack(router, "/poster/create")} aria-label={hi ? "पीछे" : "Back"} className="text-muted"><ChevronLeft className="h-5 w-5" /></button>
         <h1 className="text-lg font-bold flex-1">📸 {hi ? "Product Photoshoot" : "Product Photoshoot"}</h1>
       </div>
       <Guide hi="अपने product की photo डालें — AI उससे 4 अच्छी photos बनाएगा, जो आप अपने catalog या social media पर लगा सकते हैं। नीचे चुनें कि कैसी photos चाहिए।" en="Add a photo of your product. AI makes 4 good photos from it that you can use in your catalog or on social media. Pick the kind of photos you want below." />

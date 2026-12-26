@@ -186,7 +186,7 @@ export function TodayWork({ hi, children }: { hi: boolean; children?: ReactNode 
     <Link href="/poster/crm?s=today" className="flex items-center justify-between gap-3 px-4 py-3.5">
       <span className="flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-xl bg-[#22c55e]/12 text-[#16a34a]"><Check className="h-4.5 w-4.5" /></span>
         <span><span className="block text-sm font-bold">{T("Nothing waiting today", "आज कुछ बाकी नहीं")}</span><span className="block text-xs text-muted">{T("No follow-ups, new messages or new leads", "कोई follow-up, नया message या नया lead नहीं")}</span></span></span>
-      <span className="inline-flex shrink-0 items-center gap-0.5 text-xs font-semibold text-brand-ink">{T("Customers", "ग्राहक")} <ChevronRight className="h-3.5 w-3.5" /></span>
+      <span className="inline-flex shrink-0 items-center gap-0.5 text-xs font-semibold text-brand-ink">CRM <ChevronRight className="h-3.5 w-3.5" /></span>
     </Link>
     {children}
     </section>
@@ -195,7 +195,7 @@ export function TodayWork({ hi, children }: { hi: boolean; children?: ReactNode 
     <section className="overflow-hidden rounded-3xl border border-border bg-surface shadow-card">
       <div className="flex items-center justify-between px-4 pb-1 pt-3.5">
         <h2 className="text-base font-bold">{T("Today's work", "आज का काम")}</h2>
-        <Link href="/poster/crm?s=today" className="inline-flex items-center gap-0.5 text-xs font-semibold text-brand-ink">{T("Open Customers", "ग्राहक खोलें")} <ChevronRight className="h-3.5 w-3.5" /></Link>
+        <Link href="/poster/crm?s=today" className="inline-flex items-center gap-0.5 text-xs font-semibold text-brand-ink">{T("Open CRM", "CRM खोलें")} <ChevronRight className="h-3.5 w-3.5" /></Link>
       </div>
       <div className="grid grid-cols-4 gap-1.5 px-3 pb-3 pt-2">
         {tiles.map((x) => (

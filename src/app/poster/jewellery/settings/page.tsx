@@ -171,7 +171,7 @@ export default function JewellerySettings() {
       {d.access.owner && (
         <section className={box}>
           <h2 className="text-sm font-bold">{T("Staff rights", "Staff के अधिकार")}</h2>
-          {d.staff.length === 0 && <p className="text-xs text-muted">{T("No staff logins yet — add them in Customers → Settings → Team (the same team as Orders).", "अभी कोई staff login नहीं — Customers → Settings → Team में जोड़ें।")}</p>}
+          {d.staff.length === 0 && <p className="text-xs text-muted">{T("No staff logins yet — add them in CRM → Settings → Team (the same team as Orders).", "अभी कोई staff login नहीं — CRM → Settings → Team में जोड़ें।")}</p>}
           {d.staff.map((m) => {
             const st = s.staff[m.id] ?? { title: m.role === "manager" ? "Manager" : "Counter", rights: (m.role === "manager" ? JW_RIGHTS.map((r) => r.key) : ["bill"]) as JwRight[] };
             const toggle = (r: JwRight) => set({ staff: { ...s.staff, [m.id]: { ...st, rights: st.rights.includes(r) ? st.rights.filter((x) => x !== r) : [...st.rights, r] } } });

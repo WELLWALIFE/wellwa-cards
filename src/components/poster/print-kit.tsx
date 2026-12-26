@@ -23,6 +23,8 @@ export function PrintKit() {
     })();
     return () => { off = true; };
   }, []);
+  // Create opens this box itself (/poster/share#print): it comes after the page, so the browser could not go to it.
+  useEffect(() => { if (info && window.location.hash === "#print") document.getElementById("print")?.scrollIntoView({ block: "center" }); }, [info]);
   if (!info) return null;
 
   const make = async (kind: "brochure" | "standee", size: "a5" | "a4" = "a5") => {
@@ -45,7 +47,7 @@ export function PrintKit() {
   const scanWhat = { menu: en ? "menu" : "मेनू", products: en ? "products" : "उत्पाद", services: en ? "services" : "सेवाएँ", website: en ? "website" : "वेबसाइट" }[info.what];
 
   return (
-    <div className="rounded-2xl border border-border bg-surface p-3 space-y-2.5">
+    <div id="print" className="rounded-2xl border border-border bg-surface p-3 space-y-2.5">
       <div>
         <p className="text-[15px] font-bold">{en ? "Print from your website" : "अपनी वेबसाइट से प्रिंट करें"}</p>
         <p className="text-[15px] text-muted">{en ? "Made from your website's own details — name, photo, prices, contact and a QR to your site." : "आपकी वेबसाइट की अपनी जानकारी से — नाम, फ़ोटो, दाम, संपर्क और वेबसाइट का QR।"}</p>

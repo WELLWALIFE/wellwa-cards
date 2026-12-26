@@ -68,7 +68,7 @@ export function routeFor(path: string, method: string, tasks: readonly string[])
 /* ---------------- what a tick opens on the screen ---------------- */
 export type StaffTile = { href: string; emoji: string; en: string; hi: string; any: StaffTask[] };
 export const STAFF_TILES: StaffTile[] = [
-  { href: "/poster/crm", emoji: "👥", en: "Customers", hi: "ग्राहक", any: ["crm"] },
+  { href: "/poster/crm", emoji: "👥", en: "CRM", hi: "CRM", any: ["crm"] },
   { href: "/poster/mobile/bill", emoji: "🧾", en: "New bill", hi: "नया बिल", any: ["bill", "accounts"] },
   { href: "/poster/mobile/bills", emoji: "💰", en: "Bills", hi: "बिल", any: ["bill", "accounts"] },
   { href: "/poster/mobile/items", emoji: "📦", en: "Items and stock", hi: "Item और stock", any: ["stock"] },

@@ -95,13 +95,13 @@ export default function Dukaan() {
     { en: "Today's rate", hi: "आज का रेट", dEn: "24K and silver per 10 g — every bill uses it.", dHi: "24K और चाँदी का 10 ग्राम रेट — हर बिल इसी से।", href: "/poster/jewellery/rate", done: !!(jw?.rate && jw.rate.day === jw.today) },
     { en: "Make the first bill", hi: "पहला बिल बनाएँ", dEn: "Try it on a test name; cancel it after if you like.", dHi: "किसी टेस्ट नाम से बनाकर देखें; बाद में रद्द कर सकते हैं।", href: "/poster/jewellery/bill", done: !!(jw && jw.recent.length > 0) },
     { en: "Add stock and print tags", hi: "स्टॉक चढ़ाएँ, टैग छापें", dEn: "Each piece gets a barcode tag; billing scans it.", dHi: "हर पीस को बारकोड टैग; बिल में scan करें।", href: "/poster/jewellery/stock/new", optional: true },
-    { en: "Staff logins", hi: "Staff के login", dEn: "Add your counter staff in Customers → Settings → Team, then give rights in Jewellery settings.", dHi: "Customers → Settings → Team में staff जोड़ें, फिर Jewellery settings में अधिकार दें।", href: "/poster/crm?s=settings", optional: true },
+    { en: "Staff logins", hi: "Staff के login", dEn: "Add your counter staff in CRM → Settings → Team, then give rights in Jewellery settings.", dHi: "CRM → Settings → Team में staff जोड़ें, फिर Jewellery settings में अधिकार दें।", href: "/poster/crm?s=settings", optional: true },
   ];
   const msSteps: Step[] = [
     { en: "Your shop on the bill", hi: "बिल पर आपकी दुकान", dEn: "Shop name, address, phone, printer paper size. GST only if you have a GSTIN.", dHi: "दुकान का नाम, पता, फ़ोन, printer का paper साइज़। GST तभी जब GSTIN हो।", href: "/poster/mobile/settings", done: !!(ms && (ms.setup.address || ms.setup.phone)) },
     { en: "Add your items", hi: "अपने items जोड़ें", dEn: "What you sell, with price and how many you have. Start with the 20 that sell most.", dHi: "जो बेचते हैं, दाम और गिनती के साथ। पहले सबसे ज़्यादा बिकने वाले 20 से शुरू करें।", href: "/poster/mobile/items", done: !!(ms && ms.items > 0) },
     { en: "Make the first bill", hi: "पहला बिल बनाएँ", dEn: "Try it on a test name; cancel it after if you like.", dHi: "किसी टेस्ट नाम से बनाकर देखें; बाद में रद्द कर सकते हैं।", href: "/poster/mobile/bill", done: !!(ms && ms.recent.length > 0) },
-    { en: "Staff logins", hi: "Staff के login", dEn: "Add staff in Customers → Settings → Team, then give rights in Mobile shop settings.", dHi: "Customers → Settings → Team में staff जोड़ें, फिर Mobile shop settings में हक़ दें।", href: "/poster/crm?s=settings", optional: true },
+    { en: "Staff logins", hi: "Staff के login", dEn: "Add staff in CRM → Settings → Team, then give rights in Mobile shop settings.", dHi: "CRM → Settings → Team में staff जोड़ें, फिर Mobile shop settings में हक़ दें।", href: "/poster/crm?s=settings", optional: true },
   ];
   const silaiSteps: Step[] = [
     { en: "Set up items and steps", hi: "Item और steps सेट करें", dEn: "Items you make, the measurements of each, and the steps (cutting, stitching…).", dHi: "जो item बनाते हैं, हर item का नाप, और steps (कटिंग, सिलाई…)।", href: "/poster/orders/setup" },

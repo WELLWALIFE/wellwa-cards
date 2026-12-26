@@ -38,7 +38,7 @@ export default function AutomationsPage() {
       </section>
       <section className="space-y-2">
         <p className="text-xs font-bold uppercase tracking-wide text-faint">{T("Also automatic", "ये भी अपने-आप")}</p>
-        {link("/poster/crm?s=settings", Users, T("Customer follow-ups", "ग्राहक follow-up"), T("Birthday wishes, the 8 pm summary, call tasks for new leads — in Customers → Settings", "जन्मदिन की शुभकामना, रात 8 बजे की summary, नए lead पर call task — ग्राहक → Settings में"))}
+        {link("/poster/crm?s=settings", Users, T("Customer follow-ups", "ग्राहक follow-up"), T("Birthday wishes, the 8 pm summary, call tasks for new leads — in CRM → Settings", "जन्मदिन की शुभकामना, रात 8 बजे की summary, नए lead पर call task — CRM → Settings में"))}
         {link("/poster/social?tab=google", Search, T("Weekly Google check", "हर हफ़्ते Google जाँच"), T("Every Monday your Google profile and website are checked and you are told what to fix", "हर सोमवार आपकी Google profile और website जाँची जाती है और बताया जाता है क्या ठीक करना है"))}
         {link("/poster/connect", Link2, T("Connections", "Connections"), T("WhatsApp, Facebook, Instagram, Google — what is linked", "WhatsApp, Facebook, Instagram, Google — क्या जुड़ा है"))}
       </section>

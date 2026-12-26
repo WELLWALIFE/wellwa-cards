@@ -3,8 +3,10 @@
 // button and the "Finish setup" bar together covered a third of a phone). Which choices it holds: lib/float-dock.ts.
 //   Phone:    one small pill at the bottom right, just above the tab bar. A tap opens a small sheet: the AI Manager (under the owner's
 //             own name for it), Help, Share my screen, Finish set-up, and "Hide this button".
-//   Computer: the same corner, a short stack of two small pills (AI Manager, Help) and a cross. "Finish setup" keeps its own bar at the
-//             foot there (DesktopOnly below; components/setup-resume.tsx).
+//   Computer: two small round icons (AI Manager, Help), 32px, in the page's empty 40px side margin (globals.css .app-main), so they never lie
+//             on the page (owner, 27 Dec 2026: the two pills covered the amounts on the Credits page). The name comes out to the left
+//             under the mouse or on Tab, and a small cross above them. "Finish setup" keeps its own bar at the foot there (DesktopOnly
+//             below; components/setup-resume.tsx).
 // The sheets themselves are where they always were: manager-dock.tsx, help-dock.tsx, share-screen.tsx. This file only opens them.
 // The classes: .help-dock = while a reply is being written in the CRM the button steps aside (globals.css); .one-dock / .one-dock-wide =
 // it stands above a screen's own bar (.app-bar-up: a Save bar over the tabs), never on it.
@@ -73,7 +75,6 @@ export function FloatDock() {
   const tell = () => { close(); openManager(""); };
   const help = () => { close(); window.dispatchEvent(new Event(HELP_OPEN_EVENT)); };
   const share = () => { close(); window.dispatchEvent(new CustomEvent(SHARE_SCREEN_EVENT, { detail: { kind: "link" } })); };
-  const pill = "inline-flex h-10 max-w-[13rem] items-center gap-1.5 rounded-full border border-brand/50 bg-surface/95 px-3.5 text-xs font-bold text-brand-ink shadow-lg backdrop-blur-sm transition hover:bg-surface";
 
   return (
     <>
@@ -86,16 +87,12 @@ export function FloatDock() {
         </button>
       </div>
 
-      {/* Computer: the same corner, two small pills and a cross. */}
-      <div className="help-dock one-dock-wide fixed bottom-5 right-4 z-40 hidden flex-col items-end gap-2 lg:flex">
+      {/* Computer: two small icons in the side margin; the name is shown under the mouse. */}
+      <div className="help-dock one-dock-wide group/dock fixed bottom-5 right-1 z-40 hidden flex-col items-center gap-2 lg:flex">
         <button type="button" onClick={() => setGone(true)} aria-label={T("Hide these buttons", "ये बटन हटाएँ")} title={T("Hide these buttons", "ये बटन हटाएँ")}
-          className="grid h-7 w-7 place-items-center rounded-full border border-border bg-surface text-muted shadow-md hover:text-ink"><X className="h-3.5 w-3.5" /></button>
-        {has.includes("manager") && (
-          <button type="button" onClick={tell} aria-label={hi ? `${mgr} को बोलें` : `Tell ${mgr}`} className={pill}>
-            <Sparkles className="h-4 w-4 shrink-0 text-brand" /> <span className="truncate">{mgr}</span>
-          </button>
-        )}
-        <button type="button" onClick={help} className={pill}><Headset className="h-4 w-4 shrink-0 text-brand" /> {T("Help", "मदद")}</button>
+          className="grid h-6 w-6 place-items-center rounded-full border border-border bg-surface text-muted opacity-0 shadow-sm transition-opacity hover:text-ink focus-visible:opacity-100 group-hover/dock:opacity-100 [@media(hover:none)]:opacity-100"><X className="h-3 w-3" /></button>
+        {has.includes("manager") && <WideIcon label={mgr} say={hi ? `${mgr} को बोलें` : `Tell ${mgr}`} onClick={tell}><Sparkles className="h-4 w-4" /></WideIcon>}
+        <WideIcon label={T("Help", "मदद")} onClick={help}><Headset className="h-4 w-4" /></WideIcon>
       </div>
 
       {menu && (
@@ -134,6 +131,17 @@ export function FloatDock() {
         </div>
       )}
     </>
+  );
+}
+
+/** One small icon of the computer's corner; its name comes out to the left under the mouse or on Tab, and takes no clicks itself. */
+function WideIcon({ label, say, onClick, children }: { label: string; say?: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} aria-label={say ?? label}
+      className="group/icon relative grid h-8 w-8 place-items-center rounded-full border border-brand/50 bg-surface text-brand shadow-md transition hover:bg-brand-soft">
+      {children}
+      <span aria-hidden className="pointer-events-none absolute right-full top-1/2 mr-2 max-w-[13rem] -translate-y-1/2 truncate rounded-full border border-border bg-surface px-3 py-1.5 text-xs font-bold text-brand-ink opacity-0 shadow-lg transition-opacity group-hover/icon:opacity-100 group-focus-visible/icon:opacity-100">{label}</span>
+    </button>
   );
 }
 

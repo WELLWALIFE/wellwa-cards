@@ -1735,3 +1735,14 @@ Built by eight agents plus the main session; checks: tsc clean, 858 lib tests + 
   dashboard = foot of All tools (computer). Sidebar: "Settings" is now "Set-up". The avatar menu says "My profile" and "Help".
 - Visits on Home (`lib/visit-window.ts`): on 27 Dec only "4 today"; until 2 Jan "since 27 Dec" from midnight; then "this week". A day skipped in the
   calendar is a calm line with "Change", not a red error.
+
+## 27 Dec 2026, night (2): Create = only making things; AI writer; "CRM"; small corner icons
+- Create (`app/poster/create/page.tsx`, list in `lib/create-list.ts` with a test): a box "What do you want to make?" (one line, six beginnings)
+  that opens the poster (`/poster/idea?idea=`), the reel (`/poster/reel?about=`) or only a text; then 15 tools in four groups with their
+  prices. Gone from there: Card & Website, website edit, AI Training, My products, Connections, Logo and brand, Auto-post (all in Set-up / All tools).
+  The logo maker is left out on purpose (owner, 22 Sep 2026). `?door=` addresses open the same screen.
+- AI writer (`/poster/write`, `api/poster/write`, `lib/write-text.ts`): caption, WhatsApp message, product, reply to a review, notice, job. Free,
+  15 an hour and 40 a day for an account; nothing is saved or sent. 68 tools now.
+- "Customers" is called "CRM" in the menus, shortcuts and directions (owner); the sidebar and All tools also say "customers / ग्राहक".
+- Computer: the two corner buttons are 32px icons in the page's empty side margin; the name comes out under the mouse.
+- Sidebar: one lit item. A tool that is open is lit in its own group, not in the main menu too.

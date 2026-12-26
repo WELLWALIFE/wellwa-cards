@@ -76,7 +76,7 @@ export default function BrandKitPage() {
 
   // Opened by address only (the logo studio is parked): Back = the screen the owner was just on; opened fresh, the Brand door of Create.
   // Drawn while loading too (this page is in BackBar's OWN_BACK list, so a slow or offline phone would have no Back at all).
-  const backBtn = <button type="button" onClick={() => goBack(router, "/poster/create?door=brand")} className="text-muted" aria-label={hi ? "पीछे" : "Back"}><ChevronLeft className="h-5 w-5" /></button>;
+  const backBtn = <button type="button" onClick={() => goBack(router, "/poster/create")} className="text-muted" aria-label={hi ? "पीछे" : "Back"}><ChevronLeft className="h-5 w-5" /></button>;
   if (profiles === null) return <div className="space-y-4"><div className="flex items-center gap-2">{backBtn}<h1 className="text-lg font-bold flex-1">Brand Kit</h1></div><div className="py-24 grid place-items-center"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div></div>;
   const selectedProfile = profiles.find((p) => p.id === profileId) ?? profiles.find((p) => p.is_default) ?? profiles[0];
   const hasExistingLogo = !!selectedProfile?.logo_url;

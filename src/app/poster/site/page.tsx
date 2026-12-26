@@ -180,10 +180,10 @@ export default function WebsitePage() {
   // No card yet: is the website being made right now (a paid order's build)? Then that is said, not "Make your website first".
   const siteMaking = useSiteMaking(!!s && !s.hasCard, () => window.location.reload());
 
-  /** Back = the screen the owner was just on (lib/nav-back); only when there is none, the Create tab this page hangs off. The Edit address is
+  /** Back = the screen the owner was just on (lib/nav-back); only when there is none, Home. The Edit address is
    *  the first screen's child: its Back is leaveEdit. A focused edit's Save replaces its own form, so Back never lands on a finished one. */
   // Just made by the set-up: Back is Home, not the set-up question behind this page (owner, 19 Oct 2026: it landed on "About you").
-  function back() { if (editOnly) leaveEdit(); else if (justMade) router.replace("/poster"); else goBack(router, "/poster/create"); }
+  function back() { if (editOnly) leaveEdit(); else if (justMade) router.replace("/poster"); else goBack(router, "/poster"); }
 
   if (!s) return err ? (
     <div className="py-20 grid place-items-center gap-3 text-center">
@@ -214,7 +214,7 @@ export default function WebsitePage() {
           <p className="flex items-center gap-2 text-base font-bold"><Check className="h-5 w-5 text-good" /> {T("Your Shubhora card and website are ready", "आपका Shubhora card और website तैयार है")}</p>
           <p className="mt-1 text-sm text-muted">{T("Share them below on WhatsApp. Tap Edit to add your photo and your words.", "नीचे से WhatsApp पर share करें। Edit दबाकर अपनी photo और बातें डालें।")}</p>
           {/* After the website, the next thing (launch plan F3). */}
-          <Link href="/poster/crm" className="mt-2 inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-brand-ink underline underline-offset-2">{T("Enquiries will come to Customers →", "पूछताछ “ग्राहक” में आएगी →")}</Link>
+          <Link href="/poster/crm" className="mt-2 inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-brand-ink underline underline-offset-2">{T("Enquiries will come to the CRM →", "पूछताछ CRM में आएगी →")}</Link>
         </section>
       )}
       {!s.hasCard && siteMaking !== false ? (

@@ -150,7 +150,7 @@ export default function StaffPage() {
       {!form && d.joined.length > 0 && (
         <section className="space-y-1 rounded-2xl border border-border bg-surface p-4"><h2 className="text-sm font-bold">{T("Joined with a code (the old way)", "Code से जुड़े (पुराना तरीका)")}</h2>
           {d.joined.map((j) => <p key={j.phone + j.name} className="text-sm">{j.name} <span className="text-muted">· {nice(j.phone)}{!j.active && ` · ${T("off", "बंद")}`}</span></p>)}
-          <p className="text-xs text-muted">{T("They keep working as before. Change them in ", "ये पहले की तरह चलते रहेंगे। इन्हें यहाँ बदलें: ")}<Link href="/poster/crm?s=settings" className="font-semibold text-brand-ink">{T("Customers → Settings", "ग्राहक → सेटिंग")}</Link></p>
+          <p className="text-xs text-muted">{T("They keep working as before. Change them in ", "ये पहले की तरह चलते रहेंगे। इन्हें यहाँ बदलें: ")}<Link href="/poster/crm?s=settings" className="font-semibold text-brand-ink">{T("CRM → Settings", "CRM → सेटिंग")}</Link></p>
         </section>
       )}
     </div>

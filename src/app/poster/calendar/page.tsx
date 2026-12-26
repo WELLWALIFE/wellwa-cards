@@ -255,7 +255,7 @@ export default function CalendarPage() {
 
   const head = (
     <div className="flex items-center gap-2">
-      <button type="button" onClick={() => goBack(router, "/poster/create?door=poster")} className="text-muted" aria-label={hi ? "पीछे" : "Back"}><ChevronLeft className="h-5 w-5" /></button>
+      <button type="button" onClick={() => goBack(router, "/poster/create")} className="text-muted" aria-label={hi ? "पीछे" : "Back"}><ChevronLeft className="h-5 w-5" /></button>
       <h1 className="text-lg font-bold flex-1">{hi ? "महीने का plan" : "Month plan"}</h1>
       <div className="flex items-center rounded-xl border border-border">
         <button type="button" onClick={() => shift(-1)} className="p-2" aria-label={hi ? "पिछला महीना" : "Previous month"}><ChevronLeft className="h-4 w-4" /></button>

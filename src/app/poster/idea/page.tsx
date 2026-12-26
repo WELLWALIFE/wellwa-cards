@@ -37,6 +37,8 @@ export default function IdeaPostPage() {
     if (!(await isLoggedIn())) { router.replace("/poster/login"); return; }
     const r = await api<{ profiles: Profile[] }>("/api/poster/profiles"); const list = r.data.profiles ?? [];
     setProfile(list.find((x) => x.id === currentProfileId()) ?? list.find((x) => x.is_default) ?? list[0] ?? null);
+    // From Create (27 Dec 2026): the line typed there. Nothing is made until "Make" is pressed.
+    const typed = new URLSearchParams(window.location.search).get("idea"); if (typed) setIdea((x) => x || typed.slice(0, 300));
     setReady(true);
     void loadCredits();
     api<{ products?: MyProduct[] }>("/api/poster/products").then((x) => setProducts((x.data.products ?? []).filter((p) => p.photo_url))).catch(() => {});
@@ -75,7 +77,7 @@ export default function IdeaPostPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2">
-        <button type="button" onClick={() => goBack(router, "/poster/create?door=poster")} aria-label={hi ? "पीछे" : "Back"} className="text-muted"><ChevronLeft className="h-5 w-5" /></button>
+        <button type="button" onClick={() => goBack(router, "/poster/create")} aria-label={hi ? "पीछे" : "Back"} className="text-muted"><ChevronLeft className="h-5 w-5" /></button>
         <h1 className="text-lg font-bold flex-1">✍️ {hi ? "अपने idea से post" : "A post from my idea"}</h1>
       </div>
       <p className="text-sm text-muted">{hi ? "एक line में लिखें क्या बताना है — AI poster के शब्द, design और caption बनाएगा। आपका logo, नाम और नंबर अपने-आप लगेगा।" : "Write in one line what to say — the AI makes the poster's words, design and caption. Your logo, name and number go on by themselves."}</p>

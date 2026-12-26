@@ -172,6 +172,8 @@ export default function Reel() {
     }
     // From the video door's "AI asks" helper (Dec 2026): ?kind=offer for an ad, ?presenter=1 when a speaking person was asked for.
     const qk = q.get("kind"); if (qk && KINDS.some((x) => x.k === qk)) { setKind(qk as ReelKind); setMode("ai"); }
+    // From Create (27 Dec 2026): ?about= is what the reel is about; the AI writes the words. An unfinished reel stays one tap away.
+    const say = q.get("about"); if (say) { setNote(say.slice(0, 300)); setMode("ai"); setStage("choose"); }
     if (PRESENTER_ON && q.get("presenter") === "1") setPickFace(true);
     setDraftReady(true);
     setReady(true);

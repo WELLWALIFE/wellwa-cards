@@ -260,7 +260,7 @@ export function saleFall(w: WeekCheck, L: Pick<LeadCheck, "a" | "b" | "untouched
 }
 /** The screen of the app where each step is done. */
 export const STEP_LINK: Record<string, { href: string; en: string; hi: string }> = {
-  answer_leads: { href: "/poster/crm", en: "Open enquiries", hi: "Enquiry खोलें" }, call_old: { href: "/poster/crm", en: "Open customers", hi: "ग्राहक खोलें" },
+  answer_leads: { href: "/poster/crm", en: "Open enquiries", hi: "Enquiry खोलें" }, call_old: { href: "/poster/crm", en: "Open CRM", hi: "CRM खोलें" },
   push_item: { href: "/poster/create", en: "Make a poster", hi: "पोस्टर बनाएँ" }, post_offer: { href: "/poster/create", en: "Make a poster", hi: "पोस्टर बनाएँ" },
   collect: { href: "/poster/mobile/bills", en: "Open bills", hi: "बिल खोलें" }, see_sells: { href: "/poster/manager", en: "What sells", hi: "क्या बिक रहा है" },
 };

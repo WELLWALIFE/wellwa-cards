@@ -19,7 +19,7 @@ import { endPartnerSession } from "@/lib/logout";
 import { ShareSheet } from "@/components/poster/share-links";
 import { useShopModules } from "@/components/poster/advanced-features";
 
-type Tab = { href: string; label: string; icon: typeof Home };
+type Tab = { href: string; label: string; icon: typeof Home; /** a small plain word beside it, sidebar only */ note?: string };
 
 const DUKAAN = "/poster/dukaan";
 
@@ -28,7 +28,7 @@ function isActive(href: string, p: string): boolean {
   // Home holds the set-up, the connections, past work and help; Me is only the person (owner, 27 Dec 2026).
   if (href === "/poster") return p === "/poster" || /^\/poster\/(history|library|setup|social|report|guide|connect|automations|manager|profiles)(\/|$)/.test(p);
   if (href === "/poster/more") return /^\/poster\/(more|settings|account)(\/|$)/.test(p);
-  if (href === "/poster/create") return /^\/poster\/(create|video|calendar|brand|testimonials|card|text-video|explainer|reel|photoshoot|website)/.test(p);
+  if (href === "/poster/create") return /^\/poster\/(create|idea|write|video|calendar|brand(?!\/setup)|testimonials|text-video|explainer|reel|photoshoot|ads)/.test(p);
   if (href === "/poster/crm") return /^\/poster\/(crm|leads|learn)/.test(p);
   return p.startsWith(href);
 }
@@ -77,7 +77,8 @@ export function PosterNav() {
   const base: Tab[] = [
     { href: "/poster", label: t.tabHome, icon: Home },
     { href: "/poster/create", label: t.tabCard, icon: PlusCircle },
-    { href: "/poster/crm", label: t.tabLeads, icon: Users },
+    // "CRM" (owner, 27 Dec 2026), the word the screen itself uses; where there is room the plain word stands beside it.
+    { href: "/poster/crm", label: t.tabLeads, icon: Users, note: hi ? "ग्राहक" : "Customers" },
     { href: "/poster/business", label: t.tabBusiness, icon: Handshake },
     { href: "/poster/more", label: t.tabMore, icon: UserCircle },
   ].filter((x) => x.href !== "/poster/business" || showsPartnerUi(kind));   // a consumer has no Business tab
@@ -145,12 +146,13 @@ export function PosterNav() {
               (keyboard focus still shows one). */}
           <ul className="space-y-0.5">
             {sideTabs.map((x) => {
-              // A Quick-open item that is the open screen (Orders · Silai under My Shop) is the one lit, not both.
-              const active = isActive(x.href, p) && !(cur && cur !== x.href && !(x.href === DUKAAN && /^\/poster\/(orders|jewellery)/.test(cur))) && !rest.some((q) => p.startsWith(q.href)) && !p.startsWith("/poster/tools") && !(x.href === "/poster" && sideTabs.some((q) => q.href !== "/poster" && isActive(q.href, p)));
+              // One lit item: a tool that is open is lit in its own group below, not here too.
+              const active = isActive(x.href, p) && !curGroup && !rest.some((q) => p.startsWith(q.href)) && !p.startsWith("/poster/tools") && !(x.href === "/poster" && sideTabs.some((q) => q.href !== "/poster" && isActive(q.href, p)));
               return (
                 <li key={x.href}>
                   <Link href={x.href} aria-current={active ? "page" : undefined} className={`${SIDE} py-2.5 text-sm font-semibold ${active ? SIDE_ON : "text-ink hover:bg-surface2"}`}>
                     <x.icon className={`h-5 w-5 ${active ? "text-white" : "text-muted"}`} /> {x.label}
+                    {x.note && <span className={`ml-auto text-xs font-medium ${active ? "text-white/80" : "text-muted"}`}>{x.note}</span>}
                   </Link>
                 </li>
               );

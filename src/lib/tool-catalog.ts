@@ -26,6 +26,7 @@ export const TOOL_GROUPS: ToolGroup[] = [
   { key: "make", emoji: "🎨", en: "Posters & videos", hi: "Poster और video", tools: [
     t("/poster", "✨", "Today's poster", "आज का poster", "A new poster for your business every day, made by itself", "हर दिन आपके कारोबार का नया poster, अपने-आप"),
     t("/poster/idea", "💡", "Post from my idea", "अपने idea से post", "Write one line — the AI makes the poster and caption", "एक line लिखें — AI poster और caption बना देता है"),
+    t("/poster/write", "✍️", "AI writer", "AI से लिखवाएँ", "A caption, WhatsApp message, notice or reply, written for you", "Caption, WhatsApp message, सूचना या जवाब, AI लिख दे"),
     t("/poster/calendar", "📅", "Month plan", "महीने का plan", "The whole month's posts written ahead; you only change", "पूरे महीने के posts पहले से लिखे; आप बस बदलें"),
     t("/poster/brand/setup", "🎯", "Logo and brand", "Logo और brand", "Your logo, colours, tone and language on every poster", "आपका logo, रंग, अंदाज़ और भाषा हर poster पर"),
     t("/poster/brand", "🅰️", "Logo and tagline maker", "Logo और tagline बनाएँ", "The AI draws logo choices and writes your tagline", "AI कुछ logo और tagline बनाकर देता है"),
@@ -41,7 +42,7 @@ export const TOOL_GROUPS: ToolGroup[] = [
     t("/poster/library", "🗂️", "All my work", "मेरा सारा काम", "Every poster, photo and video you made, in one place", "आपका बनाया हर poster, photo और video एक जगह"),
   ] },
   { key: "customers", emoji: "🤝", en: "WhatsApp & customers", hi: "WhatsApp और ग्राहक", tools: [
-    t("/poster/crm", "👥", "Customers", "ग्राहक", "Every enquiry in one list, with follow-up dates and a call list", "हर पूछताछ एक list में — follow-up की तारीख़ और call list के साथ"),
+    t("/poster/crm", "👥", "CRM (customers)", "CRM (ग्राहक)", "Every enquiry in one list, with follow-up dates and a call list", "हर पूछताछ एक list में — follow-up की तारीख़ और call list के साथ"),
     t("/poster/leads?tab=wa", "💬", "WhatsApp AI assistant", "WhatsApp AI assistant", "Answers your customers on WhatsApp day and night", "WhatsApp पर आपके ग्राहकों को दिन-रात जवाब देता है"),
     t("/poster/ai", "🤖", "AI Training", "AI Training (AI को सिखाएँ)", "Teach the AI about your business so it answers like you", "AI को अपना कारोबार सिखाएँ ताकि वो आपकी तरह जवाब दे"),
     t("/poster/leads?tab=bookings", "🛎️", "Bookings", "Booking", "Appointments from your website and WhatsApp, day by day", "Website और WhatsApp से आई booking, दिन के हिसाब से"),
