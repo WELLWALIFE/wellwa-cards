@@ -40,12 +40,13 @@ export function ManagerPartner({ tick = 0 }: { tick?: number }) {
   const [form, setForm] = useState<Form | null>(null);
   const [gone, setGone] = useState<Item | null>(null);      // asked: remove this one?
   const [naming, setNaming] = useState<string | null>(null);
+  const [nowHm, setNowHm] = useState("");           // India time "HH:MM" of the last load
   const [want, setWant] = useState("");             // ?ring=<id> from the notification
   const push = usePush();
 
   const load = useCallback(async () => {
     const r = await api<State>("/api/manager/partner", { fresh: true }).catch(() => null);
-    if (r?.ok) { setS(r.data); setFail(false); } else setFail(true);
+    if (r?.ok) { setS(r.data); setFail(false); setNowHm(new Date(Date.now() + 5.5 * 3600000).toISOString().slice(11, 16)); } else setFail(true);
   }, []);
   useEffect(() => { const t = setTimeout(() => void load(), 0); return () => clearTimeout(t); }, [load, tick]);
   // A ring may start while the screen is open: looked at again every minute, and when the owner comes back to the app.
@@ -167,7 +168,9 @@ export function ManagerPartner({ tick = 0 }: { tick?: number }) {
       <p className="mt-4 text-xs font-semibold text-muted">{T("Today", "आज")}</p>
       {s.today.length === 0 ? <p className="mt-1 text-sm text-muted">{T("Nothing for today yet. Add your first reminder below.", "आज के लिए अभी कुछ नहीं है। नीचे से पहली याद जोड़ें।")}</p> : (
         <ul className="mt-1 divide-y divide-border">
-          {s.today.map((x) => { const st = STATE[x.state], k = `${x.id}:${x.hm}`; return (
+          {s.today.map((x) => { const k = `${x.id}:${x.hm}`;
+            // Its time has passed and it is still open (it rang by the old way, or the answer never came): "Coming" would be untrue.
+            const st = x.state === "waiting" && x.hm && nowHm && x.hm < nowHm ? { text: T("Not done yet", "अभी बाकी"), cls: "bg-amber-100 text-amber-800" } : STATE[x.state]; return (
             <li key={k} className="flex items-center gap-2 py-1.5">
               <span className="w-[4.5rem] shrink-0 text-xs font-semibold text-muted">{x.hm ? clock(x.hm) : T("Any time", "कभी भी")}</span>
               <span className="min-w-0 flex-1 text-sm font-semibold"><span aria-hidden>{kindOf(x.kind).emoji} </span>{x.title}</span>
