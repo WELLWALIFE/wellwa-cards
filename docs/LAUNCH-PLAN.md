@@ -59,6 +59,14 @@ Old places stay; both read the same switch. On top: "ready for customers: 7 of 1
 6. Support: where a new user asks, who answers, in what time.
 7. First day of a new user: from download to the first real use with little typing.
 
+## F. So simple that anybody can run it (owner, 26 Dec 2026)
+1. Every feature in one order, by what the person wants to do: customers, sell and bill, posts and videos, website, team, set-up. The same names everywhere.
+2. One screen, one job, one big button; the rest under "More options". Plain words, Hindi and English, no technical word.
+3. Home shows only today's work and the next step. Tools of other trades step back, but stay in "All tools".
+4. Nothing to search for: say it or type it ("make a bill") and the right screen opens.
+5. Every empty screen says what it is for and how to begin; every mistake says what to do now.
+6. The test: a person who has never seen the app does ten daily jobs alone on a phone; where they stop, we repair.
+
 ## Order of work
-Step 1: A. Step 2: C and D together. Step 3: B1 to B9. Step 4: E. Then one deploy, docs/FINAL-TEST.md, repairs, launch.
+Step 1: A. Step 2: C and D together. Step 3: B1 to B9. Step 4: F over every screen. Step 5: E. Then one deploy, docs/FINAL-TEST.md, repairs, launch.
 Each step: unit tests, a run against pretend services, both languages, phone and computer width, and a line in docs/HANDOFF.md.
