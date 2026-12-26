@@ -5,7 +5,7 @@ import "server-only";
 import crypto from "node:crypto";
 import { svc } from "@/lib/service";
 import { META_APP_ID, META_APP_SECRET } from "@/lib/social-server";
-import { ownerOwnAccount } from "@/lib/owner-test";
+import { metaReviewer, ownerOwnAccount } from "@/lib/owner-test";
 import { WA_FIELDS, WA_GRAPH_VERSION } from "@/lib/wa-api-calc";
 import { SITE_URL } from "@/lib/site-url";
 
@@ -37,11 +37,11 @@ async function save(v: WaApp, by: string | null): Promise<string> {
   return r.ok ? "" : "Could not save. Please try again.";
 }
 
-/** May this login see the one-button connect? Everyone once the owner opens it (after Meta's review); before that the owner's own accounts. */
+/** May this login see the one-button connect? Everyone once the owner opens it (after Meta's review); before that the owner's own accounts and the login Meta's reviewers get. */
 export async function waConnectReady(user: { id: string; email?: string }): Promise<WaApp | null> {
   const a = await waApp();
   if (!a.appId || !a.secret || !a.configId) return null;
-  return a.forAll || (await ownerOwnAccount(user)) ? a : null;
+  return a.forAll || (await ownerOwnAccount(user)) || (await metaReviewer(user)) ? a : null;
 }
 
 async function meta<T>(path: string, query: Record<string, string>, method = "GET"): Promise<{ ok: boolean; data: T | null; error: string }> {

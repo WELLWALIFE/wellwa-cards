@@ -50,7 +50,7 @@ export function HelpDock() {
           it still shows, and a small cross to put it away (owner, 23 Dec 2026). Put away, it stays away only until the app is opened
           or refreshed again — nothing is remembered. */}
       {!gone && (
-        <div className="fixed right-3 z-40" style={{ bottom: "calc(68px + env(safe-area-inset-bottom))" }}>
+        <div className="help-dock fixed right-3 z-40" style={{ bottom: "calc(68px + env(safe-area-inset-bottom))" }}>
           <button type="button" onClick={() => setOpen(true)} aria-label={hi ? "Screen share और मदद" : "Share screen and help"}
             className="flex h-[68px] w-[68px] flex-col items-center justify-center rounded-full border-2 border-brand/70 bg-surface/60 text-brand-ink shadow-lg backdrop-blur-[2px] transition hover:bg-surface/90 active:bg-surface/90">
             <ScreenShare className="h-4 w-4 text-brand" />
