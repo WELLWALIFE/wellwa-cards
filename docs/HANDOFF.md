@@ -1708,3 +1708,14 @@ Built by eight agents plus the main session; checks: tsc clean, 858 lib tests + 
 - Next posts start from tomorrow (three). Gone from Home: the four big doors (each had a double), the Share Links box (its links are in the
   blue box, "Join link", the round share button and /poster/share), the persona line. Removed files / parts: home-nudges.tsx, PushHome,
   HomeActions, DatesSoon, ShopToday.
+
+## 27 Dec 2026: Set-up on Home; the Me / Settings page put in order (owner: "Set-up Home par bhi ho, chhota sa", "Me ke poore page par proper set-up")
+- `src/lib/use-setup.ts` reads where the set-up stands, once for all: the Set-up page (/poster/setup/all), Home and Settings show the same
+  "9 of 10". `setup-row.tsx` is the line; it is the first line of Home's set-up box and of the same box on Settings. On Home it reads 1.2 s
+  after the rest. What could not be read = no number.
+- /poster/more = /poster/settings: every card is now a thin line in one of eight boxes, in this order on a phone: you and your card link ·
+  Set-up, Connections, Automations · Plan and credits · Your business · Share and earn · Your work · App and help · Login. Computer: two columns.
+- Gone from that page, still elsewhere: the credit packs (on /poster/credits), the three guide links (/poster/guide), "Setup checklist"
+  (/poster/setup, linked at the foot of the Set-up page), the black Business card (a line "Earn").
+- Plan name there: website package + Growth Plan (`src/lib/site-package.ts`, also used by the sidebar). A paid website read "Free" before.
+- The floating "Finish setup" bar is not drawn on Settings: two counts of one thing.

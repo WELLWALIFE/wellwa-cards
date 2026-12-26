@@ -1,6 +1,7 @@
 "use client";
-// "Your set-up" on Home (owner, 26 Dec 2026): one box for what is set up once and then only looked at — Connections (the owner asked
-// for them on Home the same day), how complete the website is, and the first seven steps. Everything done = three thin lines.
+// "Set-up" on Home (owner, 26 Dec 2026): one box for what is set up once and then only looked at. Its first line opens the page with
+// every setting and says how far it is (owner, 27 Dec 2026); then Connections (asked for on Home by the owner), how complete the
+// website is, and the first seven steps. Everything done = four thin lines.
 // Connections: four doors with what is true right now: connected, connect again, or not connected yet; each opens the exact screen that
 // links it. The rule is lib/conn-state.ts; the data is the same as the reminders and Automations (useChannels), so they cannot disagree.
 import Link from "next/link";
@@ -9,6 +10,8 @@ import type { useChannels } from "@/components/poster/automations";
 import { ProviderIcon } from "@/components/poster/social-connect";
 import { FinishBar } from "@/components/poster/site-finish";
 import { StepsCard, type StepsData } from "@/components/poster/first-steps";
+import { SetupRow } from "@/components/poster/setup-row";
+import type { SetupData } from "@/lib/use-setup";
 import { connStates, type ConnKey, type ConnState } from "@/lib/conn-state";
 
 const NAME: Record<ConnKey, string> = { whatsapp: "WhatsApp", facebook: "Facebook", instagram: "Instagram", google: "Google" };
@@ -58,11 +61,11 @@ function Connections({ hi, ch }: { hi: boolean; ch: ReturnType<typeof useChannel
   );
 }
 
-export function HomeSetup({ hi, ch, steps }: { hi: boolean; ch: ReturnType<typeof useChannels>; steps: StepsData }) {
+export function HomeSetup({ hi, ch, steps, setup }: { hi: boolean; ch: ReturnType<typeof useChannels>; steps: StepsData; setup: SetupData }) {
   return (
     <section aria-label={hi ? "आपका set-up" : "Your set-up"} className="overflow-hidden rounded-3xl border border-border bg-surface shadow-card">
-      <h2 className="px-4 pb-1 pt-3.5 text-base font-bold">{hi ? "आपका set-up" : "Your set-up"}</h2>
       <div className="divide-y divide-border">
+        <SetupRow hi={hi} s={setup} />
         <Connections hi={hi} ch={ch} />
         <FinishBar hi={hi} line />
         <StepsCard s={steps} hi={hi} place="setup" />

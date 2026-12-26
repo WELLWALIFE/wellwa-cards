@@ -13,6 +13,7 @@ import { usePlan } from "@/lib/plan";
 import { LogoMark } from "@/components/logo";
 import { initials } from "@/lib/initials";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
+import { readSitePackage } from "@/lib/site-package";
 import { endPartnerSession } from "@/lib/logout";
 import { ShareSheet } from "@/components/poster/share-links";
 import { useShopModules } from "@/components/poster/advanced-features";
@@ -224,16 +225,7 @@ function SideAccount({ hi }: { hi: boolean }) {
     import("@/lib/poster-client").then(({ api }) => api<{ username: string | null }>("/api/account").then((r) => { if (r.ok && r.data.username) setUsername(r.data.username); })).catch(() => {});
     // The website package (profiles.package / package_until — the same row the order page's "Plan: Website Premium" reads): a paid
     // Website Premium account read "Free plan" here, because the plan below is the Growth plan only (owner's new-user test, 16 Dec 2026).
-    void (async () => {
-      try {
-        const uid = (await sb.auth.getUser()).data.user?.id;
-        if (!uid) return;
-        const { data: p } = await sb.from("profiles").select("package,package_until").eq("id", uid).maybeSingle<{ package: string | null; package_until: string | null }>();
-        if (!p?.package_until || Date.parse(p.package_until) <= Date.now()) return;
-        setPkgLabel(p.package === "site_premium" ? "Website Premium" : p.package === "site_standard" ? "Website Standard" : p.package === "custom" ? "Custom Solutions" : "");
-      } catch { /* the plan below shows */ }
-      finally { setPkgRead(true); }
-    })();
+    readSitePackage().then((p) => setPkgLabel(p?.label ?? "")).catch(() => { /* the plan below shows */ }).finally(() => setPkgRead(true));
     const { data: sub } = sb.auth.onAuthStateChange((_e, s) => { if (!s) setMe(null); });
     return () => sub.subscription.unsubscribe();
   }, []);

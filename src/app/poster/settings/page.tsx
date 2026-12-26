@@ -1,6 +1,6 @@
 "use client";
-// Me — the account in one screen: who you are (name, username, your one link), your plan, your partner account,
-// your business, help. Every Shubhora account is a partner account, so the partner strip is always here.
+// Me / Settings — the account in one screen: who you are (name, username, your card link), the set-up, plan and credits, your business,
+// sharing and earning, your work, help, login. Everything is a thin line in a box (owner, 27 Dec 2026), never a card of its own.
 import { useAccountKind, showsPartnerUi } from "@/lib/use-account-kind";
 import { initials } from "@/lib/initials";
 import { SITE_URL, SITE_HOST } from "@/lib/site-url";
@@ -8,10 +8,12 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { InstallAppButton } from "@/components/install-app";
 import { useRouter } from "next/navigation";
-import { LogOut, Copy, Check, ChevronRight, Share2, LoaderCircle, Handshake, Link2, Zap, ListChecks } from "lucide-react";
+import { Check, ChevronRight, Coins, Copy, CreditCard, FolderOpen, Handshake, HelpCircle, Image as ImageIcon, KeyRound, Languages, LifeBuoy, Link2, LoaderCircle, LogOut, Megaphone, MessageCircle, Monitor, Package, Pencil, Share2, UserRound, Zap, type LucideIcon } from "lucide-react";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { api, authHeaders, isLoggedIn, type Profile } from "@/lib/poster-client";
-import { AddCredits } from "@/components/poster/add-credits";
+import { SetupRow } from "@/components/poster/setup-row";
+import { useSetup } from "@/lib/use-setup";
+import { readSitePackage } from "@/lib/site-package";
 import { useT, LangToggle } from "@/lib/poster-i18n";
 import { endPartnerSession } from "@/lib/logout";
 import { SAAS_PLANS, type SaasTier } from "@/lib/billing";
@@ -51,6 +53,9 @@ export default function SettingsPage() {
     } catch { /* ignore */ }
   }, []);
   const [plan, setPlan] = useState<PlanRes | null>(null);
+  const [pkg, setPkg] = useState<{ label: string; until: string } | null>(null);
+  const [signedIn, setSignedIn] = useState(false);
+  const setup = useSetup({ skip: !signedIn });
   const [copied, setCopied] = useState(false);
   // A failed copy / account load says so right where the buttons are (never a silent no-op).
   const [copyErr, setCopyErr] = useState("");
@@ -72,6 +77,7 @@ export default function SettingsPage() {
     (async () => {
       // replace, not push: Back from the login screen must not land here and bounce straight back to it.
       if (!(await isLoggedIn())) { router.replace("/login?next=/poster/settings"); return; }
+      setSignedIn(true);
       const sb = getBrowserSupabase();
       const { data } = (await sb?.auth.getUser()) ?? { data: { user: null } };
       const md = (data.user?.user_metadata ?? {}) as Record<string, unknown>;
@@ -81,7 +87,8 @@ export default function SettingsPage() {
       const list = profs?.data?.profiles ?? [];
       const p = list.find((x) => x.is_default) ?? list[0];
       setMe({ email: data.user?.email, name: String(md.display_name ?? md.full_name ?? p?.name ?? "").trim() || (p?.name ?? ""), photo: (md.photo_url as string) || p?.photo_url || null });
-      api<PlanRes>("/api/poster/plan").then((r) => { if (r.ok) setPlan(r.data); }).catch(() => {});
+      // Both together, so a paid website is never called "Free" while its half is still on the way.
+      void Promise.all([api<PlanRes>("/api/poster/plan").catch(() => null), readSitePackage().catch(() => null)]).then(([r, p]) => { setPkg(p); if (r?.ok) setPlan(r.data); });
       const a = await loadAccount();
       // Signed up with Google or confirmed by email: the username chosen at sign-up is claimed on the first visit.
       if (a && !a.username && typeof md.wanted_username === "string" && usernameOk(md.wanted_username)) {
@@ -105,7 +112,7 @@ export default function SettingsPage() {
 
   // One link to share. With a card: the card (its last button brings people in under this account).
   // Before the card exists: the short invite link, which opens the sign-up with this username as the introducer.
-  // Me shows the card link (the person's own address). The referral link lives on the Business tab.
+  // Me shows the card link (the person's own address). The referral links are under "Share my links" and on the Earn tab.
   const hasCard = !!acct?.cardSlug;
   const path = hasCard ? `/c/${acct?.cardSlug}` : "";
   const link = path ? `${SITE_URL}${path}` : "";
@@ -129,151 +136,142 @@ export default function SettingsPage() {
     : cy.until ? { cls: "", text: en ? `V-Card ${cy.renewed ? "active" : "free"} till ${dayY(cy.until)}` : `V-Card ${dayY(cy.until)} तक ${cy.renewed ? "चालू" : "free"}` }
     : null;
   const partner = acct?.partner ?? null;
+  const T = (e: string, h: string) => (en ? e : h);
+  // One set of plan names (26 Dec 2026): the website package and the Growth Plan, whichever runs; a plan Shubhora gave is the Growth Plan.
+  const growth = tier ? { name: tier.label, until: plan?.expires_at ?? null, renew: true } : plan?.given ? { name: plan.given.plan === "team" ? "Team plan" : "Growth Plan", until: plan.given.expires_at, renew: false } : null;
+  const till = (s: string) => T(`till ${day(s)}`, `${day(s)} तक`);
+  const planName = [pkg?.label, growth?.name].filter(Boolean).join(" + ");
+  const planLine = !plan ? "" : !pkg && !growth ? T("See the plans and prices", "Plans और दाम देखें")
+    : pkg && growth?.until && day(pkg.until) !== day(growth.until) ? `Website ${till(pkg.until)} · Growth ${till(growth.until)}`
+    : growth?.until ? T(`Active till ${day(growth.until)}${growth.renew ? ", then renew" : ""}`, `${day(growth.until)} तक चालू${growth.renew ? ", फिर renew करें" : ""}`)
+    : pkg ? T(`Active till ${day(pkg.until)}`, `${day(pkg.until)} तक चालू`) : T("Active", "चालू");
 
+  // The whole page in order (owner, 27 Dec 2026: "Me ke poore page par proper set-up"), the same boxes and thin lines as Home:
+  // 1 you and your card link · 2 set-up, connections, automations · 3 plan and credits · 4 your business · 5 share and earn ·
+  // 6 your work · 7 app and help · 8 login. Phone: one column in that order; computer: two columns (order-N as on Home).
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 pb-2">
       <h1 className="text-lg font-bold">Settings</h1>
+      <div className="flex flex-col gap-5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-8">
+      <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-5">
 
       {/* Who you are: name, username, one link. */}
-      <section className="rounded-2xl border border-border bg-surface p-4 space-y-3">
-        {saved === "all" && <p className="rounded-xl bg-good/10 px-3 py-2 text-xs font-semibold text-good">✅ {en ? "Saved — your V-Card, posters, login and partner ID now show the new details." : "Save हो गया — V-Card, poster, login और partner ID में नई जानकारी आ गई।"}</p>}
-        {saved === "np" && <p className="rounded-xl bg-amber/10 px-3 py-2 text-xs font-semibold text-amber">{en ? "Your partner ID could not be changed. Please message support on WhatsApp. Your V-Card, posters and login have the new details." : "आपकी partner ID नहीं बदल पाई। कृपया WhatsApp पर support को message करें। V-Card, poster और login में नई जानकारी आ गई है।"}</p>}
+      <section className={`order-1 space-y-3 p-4 ${BOX}`}>
+        {saved === "all" && <p className="rounded-xl bg-good/10 px-3 py-2 text-xs font-semibold text-good">✅ {T("Saved. Your V-Card, posters, login and partner ID now show the new details.", "Save हो गया। V-Card, poster, login और partner ID में नई जानकारी आ गई।")}</p>}
+        {saved === "np" && <p className="rounded-xl bg-amber/10 px-3 py-2 text-xs font-semibold text-amber">{T("Your partner ID could not be changed. Please message support on WhatsApp. Your V-Card, posters and login have the new details.", "आपकी partner ID नहीं बदल पाई। कृपया WhatsApp पर support को message करें। V-Card, poster और login में नई जानकारी आ गई है।")}</p>}
         <div className="flex items-center gap-3">
           {me?.photo
             // eslint-disable-next-line @next/next/no-img-element
-            ? <img src={me.photo} alt="" className="h-12 w-12 rounded-full object-cover" />
-            : <span className="grid h-12 w-12 place-items-center rounded-full bg-[#12144a] text-lg font-bold text-white">{initials(me?.name || me?.email)}</span>}
+            ? <img src={me.photo} alt="" className="h-12 w-12 shrink-0 rounded-full object-cover" />
+            : <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-brand-soft text-lg font-bold text-brand-ink">{initials(me?.name || me?.email)}</span>}
           <div className="min-w-0 flex-1">
-            <p className="truncate text-base font-bold">{me?.name || (en ? "Your account" : "आपका account")}</p>
+            <p className="truncate text-base font-bold">{me?.name || T("Your account", "आपका account")}</p>
             {acct?.username
-              ? <p className="truncate text-sm text-muted"><span className="font-semibold tracking-wide text-ink">@{acct.username}</span>{partnerId ? <span className="font-semibold text-ink"> · ID {partnerId}</span> : null}{hasCard ? ` · ${SITE_HOST}${path}` : ""}</p>
+              ? <p className="truncate text-sm text-muted">@{acct.username}{partnerId ? ` · ID ${partnerId}` : ""}</p>
               : acct === null
                 ? (acctErr ? null : <p className="mt-1 h-3.5 w-40 animate-pulse rounded bg-surface2" aria-label="Loading" />)
-                : <p className="text-sm text-muted">{en ? "No username yet" : "अभी कोई username नहीं है"}</p>}
+                : <p className="text-sm text-muted">{T("No username yet", "अभी कोई username नहीं है")}</p>}
           </div>
+          {/* One place to change the name / mobile / photo — Save there updates the card, posters, login and partner ID. */}
+          <Link href="/poster/onboard?step=you&back=/poster/more" aria-label={T("Change name, mobile or photo", "नाम, mobile या photo बदलें")} className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border border-border px-3 text-sm font-semibold"><Pencil className="h-4 w-4 text-muted" /> {T("Change", "बदलें")}</Link>
         </div>
-        {/* One place to change the name / mobile / photo — Save there updates the card, posters, login and partner ID. */}
-        <Link href="/poster/onboard?step=you&back=/poster/more" className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-semibold text-brand-ink">
-          ✏️ {en ? "Change name / mobile" : "नाम / मोबाइल बदलें"}
-        </Link>
         {acct?.username ? (
-          <>
-            {hasCard && <div className="flex gap-2">
-              <button type="button" onClick={copy} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-border py-2.5 text-sm font-semibold">{copied ? <Check className="h-4 w-4 text-good" /> : <Copy className="h-4 w-4" />} {copied ? (en ? "Copied" : "Copy हो गया") : (en ? "Copy link" : "Link copy करें")}</button>
-              <button type="button" onClick={share} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl grad-brand py-2.5 text-sm font-semibold text-white"><Share2 className="h-4 w-4" /> {en ? "Share my card" : "Card share करें"}</button>
-            </div>}
-            {copyErr && <p role="alert" className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs font-semibold text-danger">{copyErr}</p>}
-            {hasCard
-              ? <p className="text-[11px] text-muted">{en ? "This is your card link. The link to invite others is in the Business tab." : "यह आपके card का link है। दूसरों को जोड़ने का link Business tab में है।"}</p>
-              : <Link href="/poster/card/build" className="inline-flex items-center gap-1 text-xs font-semibold text-brand-ink">{en ? "Create your digital card" : "अपना digital card बनाएँ"} <ChevronRight className="h-3.5 w-3.5" /></Link>}
-          </>
+          hasCard ? (
+            <div className="flex items-center gap-2 rounded-2xl bg-surface2/60 py-1.5 pl-3 pr-1.5">
+              <span className="min-w-0 flex-1"><span className="block text-xs text-muted">{T("Your card", "आपका card")}</span><span className="block truncate text-sm font-semibold">{SITE_HOST}{path}</span></span>
+              <button type="button" onClick={copy} aria-label={T("Copy link", "Link copy करें")} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-border bg-surface">{copied ? <Check className="h-4 w-4 text-good" /> : <Copy className="h-4 w-4" />}</button>
+              <button type="button" onClick={share} className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl grad-brand px-3 text-sm font-semibold text-white"><Share2 className="h-4 w-4" /> Share</button>
+            </div>
+          ) : <Link href="/poster/card/build" className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-brand-ink">{T("Create your digital card", "अपना digital card बनाएँ")} <ChevronRight className="h-4 w-4" /></Link>
         ) : acct ? <ClaimUsername onDone={loadAccount} /> : acctErr
-          ? <div className="flex items-center justify-between gap-2 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2"><p role="alert" className="text-xs font-semibold text-danger">{en ? "Could not load your account. Check your internet." : "आपका account load नहीं हुआ। Internet देखें।"}</p><button type="button" onClick={() => void loadAccount()} className="shrink-0 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-semibold">{en ? "Try again" : "फिर से"}</button></div>
+          ? <div className="flex items-center justify-between gap-2 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2"><p role="alert" className="text-xs font-semibold text-danger">{T("Could not load your account. Check your internet.", "आपका account load नहीं हुआ। Internet देखें।")}</p><button type="button" onClick={() => void loadAccount()} className="shrink-0 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-semibold">{T("Try again", "फिर से")}</button></div>
           : <p className="text-xs text-muted inline-flex items-center gap-1.5"><LoaderCircle className="h-3.5 w-3.5 animate-spin" /> …</p>}
+        {copyErr && <p role="alert" className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs font-semibold text-danger">{copyErr}</p>}
       </section>
 
-      {/* Plan */}
-      <Link href="/poster/plan" className="flex items-center justify-between rounded-2xl border border-brand/40 bg-brand-soft/30 p-4">
-        <span className="min-w-0">
-          <span className="block text-[11px] font-semibold uppercase tracking-wide text-muted">{en ? "Your plan" : "आपका plan"}</span>
-          <span className="block text-base font-bold">{tier ? tier.label : plan?.given ? (plan.given.plan === "team" ? "Team" : "Pro") : "Free"}</span>
-          {cardLine && <span className={`block text-xs ${cardLine.cls}`}>{cardLine.text}</span>}
-          <span className="block text-xs text-muted">
-            {tier && plan?.expires_at ? (en ? `Active till ${day(plan.expires_at)} — then renew` : `${day(plan.expires_at)} तक चालू — फिर renew करें`) : plan?.given ? (plan.given.expires_at ? (en ? `Active till ${day(plan.given.expires_at)}` : `${day(plan.given.expires_at)} तक चालू`) : en ? "Active" : "चालू") : en ? "Free · Website ₹2,999 / year · Growth Plan ₹2,999 / month — see plans" : "Free · Website ₹2,999 / year · Growth Plan ₹2,999 / month — plans देखें"}
-            {plan?.credits ? ` · ${plan.credits.total} credits` : ""}
-          </span>
-        </span>
-        <ChevronRight className="h-5 w-5 shrink-0 text-muted" />
-      </Link>
-      <p className="-mt-3 text-[11px] text-faint">{t.payFallback} <a className="text-brand-ink" href="https://wa.me/917665669888?text=Shubhora%20plan%20chahiye">+91 76656 69888</a></p>
+      <Group order="order-3" title={T("Plan and credits", "Plan और credits")}>
+        <Row href="/poster/plan" icon={CreditCard} label={!plan ? T("My plan", "मेरा plan") : planName || "Free plan"} sub={planLine} note={cardLine} />
+        <Row href="/poster/credits" icon={Coins} label="Credits" sub={T("Where they went, and buy more", "कहाँ लगे, और ख़रीदें")} value={plan?.credits ? plan.credits.total.toLocaleString("en-IN") : ""} />
+        <Row href="https://wa.me/917665669888?text=Shubhora%20plan%20chahiye" icon={MessageCircle} label={T("Trouble paying?", "Payment में दिक्कत?")} sub={T("WhatsApp us: +91 76656 69888", "WhatsApp करें: +91 76656 69888")} />
+      </Group>
 
-      {/* Install the app (PWA) — shown only in the browser, hidden once installed. */}
-      <InstallAppButton variant="card" hi={!en} />
+      <Group order="order-4" title={T("Your business", "आपका कारोबार")}>
+        <Row href="/poster/profiles" icon={UserRound} label={T("Profiles and language", "Profile और भाषा")} sub={T("Name, photo and number on posters", "Poster पर नाम, photo और नंबर")} />
+        <Row href="/poster/products" icon={Package} label={T("My products", "मेरे products")} sub={T("What you sell, with price and photo", "आप क्या बेचते हैं, दाम और photo के साथ")} />
+        <Row href="/poster/social" icon={Megaphone} label={T("Auto-post", "अपने-आप post")} sub={T("What goes out by itself, and recent posts", "क्या अपने-आप जाता है, और हाल के post")} />
+      </Group>
 
-      {/* Share — card + LEFT / RIGHT join links. */}
-      <Link href="/poster/share" className="flex items-center justify-between rounded-2xl bg-[#25D366]/10 border border-[#25D366]/40 p-4">
-        <span className="min-w-0">
-          <span className="flex items-center gap-2 text-base font-bold"><Share2 className="h-4 w-4 text-good" /> {en ? "Share my links" : "मेरे links share करें"}</span>
-          <span className="block text-xs text-muted">{en ? "Your card link, Left join link and Right join link — send on WhatsApp, copy, or show a QR" : "आपका card link, Left join link और Right join link — WhatsApp पर भेजें, copy करें या QR दिखाएँ"}</span>
-        </span>
-        <ChevronRight className="h-5 w-5 shrink-0 text-muted" />
-      </Link>
+      {/* Modules made for one kind of business; draws nothing for every other account. */}
+      <div className="order-4 min-w-0 empty:hidden"><AdvancedFeatures hi={!en} /></div>
 
-      {/* Set-up — every setting of the app on one page, each line with its state and one button (docs/LAUNCH-PLAN.md, D). */}
-      <Link href="/poster/setup/all" className="flex items-center justify-between rounded-2xl border border-brand/40 bg-surface p-4">
-        <span className="min-w-0">
-          <span className="flex items-center gap-2 text-base font-bold"><ListChecks className="h-4 w-4 text-brand" /> {en ? "Set-up" : "Set-up — सब एक जगह"}</span>
-          <span className="block text-xs text-muted">{en ? "Every setting on one page: what is on, what is off, what is not finished" : "हर setting एक page पर: क्या चालू है, क्या बंद है, क्या अधूरा है"}</span>
-        </span>
-        <ChevronRight className="h-5 w-5 shrink-0 text-muted" />
-      </Link>
+      <Group order="order-5" title={showsPartnerUi(kind) ? T("Share and earn", "Share और कमाई") : "Share"}>
+        <Row href="/poster/share" icon={Share2} label={T("Share my links", "मेरे links share करें")} sub={showsPartnerUi(kind) ? T("Card and join links, WhatsApp or QR", "Card और join link, WhatsApp या QR") : T("Your card, on WhatsApp or as a QR", "आपका card, WhatsApp या QR से")} />
+        {/* The partner side of this same account; the Earn tab has the full picture. */}
+        {showsPartnerUi(kind) && <Row href="/poster/business" icon={Handshake} label={T("Earn", "कमाई")}
+          sub={!acct ? "" : !partner ? (acct.username ? T("Your partner ID, team and earnings", "आपकी partner ID, team और कमाई") : T("Pick your username above and this turns on", "ऊपर username चुनते ही यह चालू हो जाएगा"))
+            : partner.status === "red" ? T("Earnings need the Growth Plan", "कमाई Growth Plan के साथ")
+            : [`Team ${partner.team.toLocaleString("en-IN")}`, !partner.walletPaise ? "" : `Wallet ${rupee(partner.walletPaise)}`, partner.renewalsDue ? T(`${partner.renewalsDue} renewals due`, `${partner.renewalsDue} renewal बाक़ी`) : ""].filter(Boolean).join(" · ")}
+          value={partner ? <span className={`inline-flex items-center gap-1.5 text-xs font-bold ${partner.status === "green" ? "text-good" : "text-danger"}`}><span className={`h-2 w-2 rounded-full ${partner.status === "green" ? "bg-good" : "bg-danger"}`} />{partner.status === "green" ? "Green" : "Red"}</span> : ""} />}
+      </Group>
+      </div>
 
-      {/* Connections — every outside account (WhatsApp, Facebook, Instagram, Google, domain) in one place. */}
-      <Link href="/poster/connect" className="flex items-center justify-between rounded-2xl border border-border bg-surface p-4">
-        <span className="min-w-0">
-          <span className="flex items-center gap-2 text-base font-bold"><Link2 className="h-4 w-4 text-brand" /> {en ? "Connections" : "Connections — सब जोड़ें"}</span>
-          <span className="block text-xs text-muted">WhatsApp · Facebook · Instagram · Google · {en ? "your own web address" : "अपना web address"}</span>
-        </span>
-        <ChevronRight className="h-5 w-5 shrink-0 text-muted" />
-      </Link>
+      <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-5">
+      {/* Set-up: the page with every setting and how far it is, then the two that people look for by name. */}
+      <Group order="order-2">
+        <SetupRow hi={!en} s={setup} />
+        <Row href="/poster/connect" icon={Link2} label="Connections" sub="WhatsApp, Facebook, Instagram, Google" />
+        <Row href="/poster/automations" icon={Zap} label="Automations" sub={T("What the app does by itself: on or off", "App अपने-आप क्या करे: चालू या बंद")} />
+      </Group>
 
-      {/* Automations — every switch for what the app does by itself (daily posts, AI replies, review asks). */}
-      <Link href="/poster/automations" className="flex items-center justify-between rounded-2xl border border-border bg-surface p-4">
-        <span className="min-w-0">
-          <span className="flex items-center gap-2 text-base font-bold"><Zap className="h-4 w-4 text-brand" /> {en ? "Automations" : "Automations — अपने-आप होने वाले काम"}</span>
-          <span className="block text-xs text-muted">{en ? "Daily posts, AI replies, review asks, festival wishes — on / off in one place" : "रोज़ के post, AI जवाब, review माँगना, त्योहार की शुभकामना — चालू / बंद एक जगह"}</span>
-        </span>
-        <ChevronRight className="h-5 w-5 shrink-0 text-muted" />
-      </Link>
+      <Group order="order-6" title={T("Your work", "आपका काम")}>
+        <Row href="/poster/library" icon={FolderOpen} label={T("All my work", "मेरा सारा काम")} sub={T("Posters, photos and videos you made", "आपके बनाए poster, photo और video")} />
+        <Row href="/poster/history" icon={ImageIcon} label={t.oldPosters} sub={T("The daily posters, day by day", "रोज़ के poster, दिन के हिसाब से")} />
+      </Group>
 
-      {/* Business — the partner side of this same account. The Business tab has the full picture. */}
-      {showsPartnerUi(kind) && (
-      <Link href="/poster/business" className="block rounded-2xl bg-[#12144a] p-4 text-white">
-        <div className="flex items-center gap-2">
-          <Handshake className="h-4 w-4 opacity-80" />
-          <span className="flex-1 text-base font-bold">Business{acct?.username ? <span className="ml-2 text-xs font-normal opacity-80">{acct.username}</span> : null}</span>
-          {partner && <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${partner.status === "green" ? "bg-[#7fe3b0] text-[#12144a]" : "bg-[#ffb4a2] text-[#12144a]"}`}>{partner.status === "green" ? "Green" : "Red"}</span>}
-          <ChevronRight className="h-5 w-5 opacity-70" />
-        </div>
-        {partner ? (
-          <div className="mt-3 grid grid-cols-3 gap-2">
-            {[[String(partner.team), "Team"], [partner.walletPaise == null ? "••••" : rupee(partner.walletPaise), "Wallet"], [String(partner.renewalsDue), "Renewals due"]].map(([v, l]) => (
-              <div key={l} className="rounded-xl bg-white/10 p-2.5"><p className="text-lg font-bold leading-tight">{v}</p><p className="text-[11px] text-white/70">{l}</p></div>
-            ))}
-          </div>
-        ) : (
-          <p className="mt-2 text-xs text-white/75">{acct?.username ? (en ? "See your partner ID, team and earnings." : "अपनी partner ID, team और कमाई देखें।") : (en ? "Pick your username above and this turns on." : "ऊपर username चुनते ही यह चालू हो जाएगा।")}</p>
-        )}
-        {partner && partner.status === "red" && <p className="mt-2 text-[11px] text-white/70">{en ? "Earnings are available only with the Growth Plan." : "कमाई Growth Plan के साथ ही चालू होती है।"}</p>}
-      </Link>
-      )}
+      <Group order="order-7" title={T("App and help", "App और मदद")}>
+        <div className="flex min-h-14 items-center gap-3 px-4 py-2"><Languages className="h-5 w-5 shrink-0 text-brand" /><span className="flex-1 text-sm font-semibold">{t.uiLang}</span><LangToggle /></div>
+        <InstallAppButton variant="row" hi={!en} />
+        <Row href="/poster/guide" icon={HelpCircle} label={T("How to do it", "कैसे करें")} sub="Facebook, Instagram, WhatsApp" />
+        <Row href="https://wa.me/917665669888?text=Shubhora%20help" icon={LifeBuoy} label={T("Talk to support", "Support से बात करें")} sub={T("On WhatsApp", "WhatsApp पर")} />
+        {/* The first dashboard, made for a wide screen. */}
+        <div className="hidden lg:block"><Row href="/dashboard" icon={Monitor} label={T("Old dashboard", "पुराना dashboard")} sub={T("For a computer", "Computer के लिए")} /></div>
+      </Group>
 
-      <AddCredits />
-
-      <AdvancedFeatures hi={!en} />
-      <section className="space-y-2 text-sm">
-        <p className="text-sm font-semibold">{en ? "My business" : "मेरा business"}</p>
-        <Link href="/poster/profiles" className="block rounded-xl border border-border p-3">👤 {t.profilesLang} <span className="block text-[11px] text-muted">{en ? "Name, photo, number, kind of poster and language" : "नाम, फ़ोटो, नंबर, poster की किस्म और भाषा"}</span></Link>
-        <Link href="/poster/products" className="block rounded-xl border border-border p-3">📦 {t.productsTitle} <span className="block text-[11px] text-muted">{en ? "Products shown on your daily posters" : "जो product रोज़ के poster पर आएँगे"}</span></Link>
-        <Link href="/poster/social" className="block rounded-xl border border-border p-3">📣 {en ? "Social media & Google" : "Social media और Google"} <span className="block text-[11px] text-muted">{en ? "Facebook, Instagram, WhatsApp Status, Google, Reviews — each with what runs, recent posts and tools" : "Facebook, Instagram, WhatsApp Status, Google, Reviews — हर एक में क्या चल रहा है, हाल के posts और tools"}</span></Link>
-        <Link href="/poster/setup" className="block rounded-xl border border-border p-3">✅ {en ? "Setup checklist" : "Setup की list"} <span className="block text-[11px] text-muted">{en ? "See what is still left to do" : "देखें अभी क्या-क्या करना बाकी है"}</span></Link>
-        <Link href="/poster/library" className="block rounded-xl border border-border p-3">🗂️ {lang === "en" ? "All my work — posters, photos, videos" : "मेरा सारा काम — posters, photos, videos"}</Link>
-        <Link href="/poster/credits" className="block rounded-xl border border-border p-3">🪙 {lang === "en" ? "My credits — where they went, buy more" : "मेरे credits — कहाँ लगे, और ख़रीदें"}</Link>
-        <Link href="/poster/history" className="block rounded-xl border border-border p-3">🖼️ {t.oldPosters}</Link>
-      </section>
-
-      <section className="space-y-2 text-sm">
-        <p className="text-sm font-semibold">{en ? "Help" : "मदद"}</p>
-        <Link href="/poster/guide/facebook" className="block rounded-xl border border-border p-3">📘 {en ? "How to create a Facebook Page" : "Facebook Page कैसे बनाएँ"}</Link>
-        <Link href="/poster/guide/instagram" className="block rounded-xl border border-border p-3">📸 {en ? "Switch Instagram to a professional account and link it to your Page" : "Instagram को professional account बनाएँ और Page से जोड़ें"}</Link>
-        <Link href="/poster/guide/whatsapp" className="block rounded-xl border border-border p-3">💬 {en ? "How to link WhatsApp and turn on the AI" : "WhatsApp कैसे जोड़ें और AI कैसे चालू करें"}</Link>
-        <a href="https://wa.me/917665669888?text=Shubhora%20help" className="block rounded-xl border border-border p-3">🆘 {en ? "Talk to support on WhatsApp" : "Support से WhatsApp पर बात करें"}</a>
-        <Link href="/dashboard" className="block rounded-xl border border-border p-3 text-muted">🖥️ {en ? "More tools (for a computer)" : "और tools (computer के लिए)"}</Link>
-        <div className="flex items-center justify-between rounded-xl border border-border p-3"><span className="font-semibold">{t.uiLang}</span><LangToggle /></div>
-        <button type="button" onClick={logout} className="w-full text-left rounded-xl border border-border p-3 inline-flex items-center gap-2 text-danger"><LogOut className="h-4 w-4" /> {t.logout} {me?.email ? <span className="text-faint text-xs">({me.email.includes("@phone.") ? "mobile" : me.email})</span> : null}</button>
-        <p className="flex flex-wrap gap-x-4 gap-y-1 px-1 pt-1 text-xs text-muted"><Link href="/poster/account/password" className="underline">{en ? "Change password" : "Password बदलें"}</Link><Link href="/poster/account/delete" className="underline">{en ? "Delete my account" : "मेरा account delete करें"}</Link></p>
-      </section>
-      <p className="text-[11px] text-faint text-center">Shubhora · <Link href="/privacy">{t.privacy}</Link></p>
+      <Group order="order-8" title="Login">
+        <Row href="/poster/account/password" icon={KeyRound} label={T("Change password", "Password बदलें")} />
+        <button type="button" onClick={logout} className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left text-sm font-semibold text-danger"><LogOut className="h-5 w-5 shrink-0" /><span className="shrink-0">{t.logout}</span>{me?.email && !me.email.includes("@phone.") ? <span className="min-w-0 flex-1 truncate text-right text-xs font-normal text-muted">{me.email}</span> : null}</button>
+      </Group>
+      <p className="order-9 text-center text-xs text-muted"><Link href="/privacy" className="inline-block px-2 py-2 underline">{t.privacy}</Link> · <Link href="/poster/account/delete" className="inline-block px-2 py-2 underline">{T("Delete my account", "मेरा account delete करें")}</Link></p>
+      </div>
+      </div>
     </div>
   );
+}
+
+const BOX = "min-w-0 overflow-hidden rounded-3xl border border-border bg-surface shadow-card";
+/** One box of thin lines, with a small title over it (the look of the Set-up page). */
+function Group({ title, order, children }: { title?: string; order: string; children: React.ReactNode }) {
+  return (
+    <section className={`${order} min-w-0 space-y-1.5`} aria-label={title ?? "Set-up"}>
+      {title && <h2 className="px-1.5 text-xs font-bold uppercase tracking-wide text-muted">{title}</h2>}
+      <div className={`divide-y divide-border ${BOX}`}>{children}</div>
+    </section>
+  );
+}
+/** One line: what it is, one short line under it, and on the right a number or state when there is one. */
+function Row({ href, icon: Icon, label, sub, note, value }: { href: string; icon: LucideIcon; label: string; sub?: string; note?: { cls: string; text: string } | null; value?: React.ReactNode }) {
+  const inner = (
+    <>
+      <Icon className="h-5 w-5 shrink-0 text-brand" />
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-semibold">{label}</span>
+        {sub && <span className="block text-xs text-muted">{sub}</span>}
+        {note && <span className={`block text-xs ${note.cls || "text-muted"}`}>{note.text}</span>}
+      </span>
+      {value ? <span className="shrink-0 text-sm font-bold">{value}</span> : null}
+      <ChevronRight className="h-4 w-4 shrink-0 text-faint" />
+    </>
+  );
+  const cls = "flex min-h-14 items-center gap-3 px-4 py-2";
+  return href.startsWith("http") ? <a href={href} target="_blank" rel="noreferrer" className={cls}>{inner}</a> : <Link href={href} className={cls}>{inner}</Link>;
 }

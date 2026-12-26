@@ -24,6 +24,7 @@ import { HomeShortcuts } from "@/components/poster/home-shortcuts";
 import { StepsCard, useFirstSteps } from "@/components/poster/first-steps";
 import { HomeEmpty } from "@/components/poster/home-empty";
 import { homeMode } from "@/lib/home-mode";
+import { useSetup } from "@/lib/use-setup";
 
 import { useT } from "@/lib/poster-i18n";
 import type { DayOverrides, PosterWords } from "@/components/poster/poster-editor";
@@ -211,6 +212,8 @@ export default function TodayPage() {
   // Read once here, drawn in two boxes each: the reminders and the set-up box say the same thing about a connection.
   const full = phase === "ready" && mode === "full";
   const ch = useChannels({ prefs: false, skip: !full }), steps = useFirstSteps({ skip: !full });
+  // The set-up count is the last thing Home needs: read after the poster and the lists have asked for theirs.
+  const setup = useSetup({ skip: !full, later: 1200 });
 
   if (phase === "loading" || ((phase === "noprofile" || phase === "welcome") && kind === "loading")) return <div className="py-24 grid place-items-center"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   if (phase === "offline") return (
@@ -252,7 +255,7 @@ export default function TodayPage() {
   if (mode === "empty") return <HomeEmpty name={profile?.name ?? ""} hi={hi} />;
   // The final Home (owner, 26 Dec 2026: "sab kuch home par ho bhi aur bheed bhi na lage — top me kya, uske baad kya"). Six boxes, one
   // job each, nothing said twice: 1 the website / card link · 2 today's work with the reminders · 3 today's poster · 4 shortcuts ·
-  // 5 the next posts · 6 the set-up (connections, website %, 7 steps); without a plan, the plan. A partner's team is box 1's last line.
+  // 5 the next posts · 6 the set-up (every setting, connections, website %, 7 steps); without a plan, the plan. A partner's team is box 1's last line.
   //   Phone: one column in that order (order-N; both columns are display:contents). Computer: poster and next posts on the right.
   // A box that has nothing to say draws nothing; its empty wrapper is hidden, so no gap is left.
   const at = "min-w-0 empty:hidden";
@@ -267,7 +270,7 @@ export default function TodayPage() {
         {/* A new owner learns the app by doing seven small things (owner, 25 Dec 2026): here while the list is open, else a line in the set-up box. */}
         <div className={`order-4 ${at}`}><StepsCard s={steps} hi={hi} place="top" /></div>
         <div className={`order-6 ${at}`}><HomeShortcuts hi={hi} /></div>
-        <div className={`order-8 ${at}`}><HomeSetup hi={hi} ch={ch} steps={steps} /></div>
+        <div className={`order-8 ${at}`}><HomeSetup hi={hi} ch={ch} steps={steps} setup={setup} /></div>
         {/* Premium, visible from the first day (owner's call, 3 Oct 2026: "subscription ka button kahin nahi tha"). */}
         <div className={`order-9 ${at}`}>{quota?.plan === "free" && <PremiumCard compact />}</div>
         <div className={`order-10 ${at}`}><PremiumUpgrade /></div>

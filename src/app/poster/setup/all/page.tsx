@@ -1,90 +1,32 @@
 "use client";
 // The one set-up page (docs/LAUNCH-PLAN.md, D): every set-up of the app on one page, so nobody has to think where a setting lives.
 // Each line shows where it stands and has ONE button that opens the place where it is really set — the old places stay, and this
-// page reads the same records they save. On top: "Ready for customers: N of M" and only the next step. The thinking is in
+// page reads the same records they save (lib/use-setup.ts; Home and Settings show the same count). On top: "Ready for customers: N of M" and only the next step. The thinking is in
 // lib/setup-all.ts; the account's records come from /api/setup/state (it only reads). Nothing here can switch on anything that
 // writes to a customer or posts: the only switches on the page itself are the language, this phone's notifications and how much
 // the AI Manager speaks to the owner.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, ChevronRight, LoaderCircle } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
-import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { useT } from "@/lib/poster-i18n";
-import { usePlan } from "@/lib/plan";
-import { useIsStaff } from "@/lib/staff-client";
-import { usePush } from "@/components/push-toggle";
-import { NO_FACTS, NO_SERVER_FACTS, SPEAK_KEYS, setupView, speakWord, type ServerFacts, type SetupFacts, type SetupLine, type Speak, type Who } from "@/lib/setup-all";
+import { useSetup } from "@/lib/use-setup";
+import { SPEAK_KEYS, speakWord, type SetupLine, type Speak } from "@/lib/setup-all";
 
-type Phone = Pick<SetupFacts, "business" | "mobile" | "wa" | "aiOn" | "who">;
-const NO_PHONE: Phone = { business: null, mobile: null, wa: null, aiOn: null, who: null };
 const TONE = { good: "bg-good/10 text-good", grey: "bg-surface2 text-muted", amber: "bg-amber-soft text-amber" } as const;
 const BTN = "inline-flex min-h-10 shrink-0 items-center justify-center gap-1 rounded-xl border border-border bg-surface px-3 text-sm font-semibold";
-
-/** What this phone can tell by itself, each part on its own: a part that fails stays "could not check". */
-async function readPhone(owner: boolean): Promise<Phone> {
-  const sb = getBrowserSupabase();
-  const [user, profiles, wa, who] = await Promise.all([
-    sb ? sb.auth.getUser().then((r) => r.data.user, () => null) : Promise.resolve(null),
-    owner ? api<{ profiles?: { phone?: string; is_default?: boolean }[] }>("/api/poster/profiles").catch(() => null) : Promise.resolve(null),
-    owner ? (async (): Promise<{ wa: Phone["wa"]; aiOn: boolean | null }> => {
-      const s = await api<{ state?: string; linkBroken?: boolean }>("/api/wa/status", { fresh: true }).catch(() => null);
-      if (!s) return { wa: null, aiOn: null };
-      if (s.status === 402) return { wa: { linked: false, broken: false }, aiOn: null };
-      if (!s.ok) return { wa: null, aiOn: null };
-      const linked = s.data?.state === "connected";
-      const cfg = linked ? await api<{ enabled?: boolean }>("/api/wa/config", { fresh: true }).catch(() => null) : null;
-      return { wa: { linked, broken: linked && s.data?.linkBroken === true }, aiOn: cfg?.ok ? cfg.data?.enabled === true : null };
-    })() : Promise.resolve({ wa: null, aiOn: null }),
-    // "Who answers customers" has its own record; where it does not answer yet, the AI's own switch above tells.
-    owner ? api<{ mode?: string }>("/api/wa/who-answers", { fresh: true }).then((r) => (r.ok && (r.data?.mode === "ai" || r.data?.mode === "me" || r.data?.mode === "ai_then_me") ? (r.data.mode as Who) : null), () => null) : Promise.resolve(null),
-  ]);
-  const meta = (user?.user_metadata ?? {}) as { business?: { name?: string; category?: string; trade?: string } };
-  const list = profiles?.ok ? profiles.data?.profiles ?? [] : null;
-  const prof = list?.find((p) => p.is_default) ?? list?.[0];
-  const loginMobile = !!user?.phone || !!user?.email?.includes("@phone.");
-  return {
-    business: user ? { name: !!meta.business?.name?.trim(), kind: !!(meta.business?.category || meta.business?.trade) } : null,
-    mobile: user && (loginMobile || list) ? loginMobile || !!prof?.phone : null,
-    wa: wa.wa, aiOn: wa.aiOn, who,
-  };
-}
 
 export default function SetupAllPage() {
   const router = useRouter();
   const { lang, setLang } = useT(); const hi = lang !== "en";
   const T = (en: string, h: string) => (hi ? h : en);
-  const staff = useIsStaff();
-  const plan = usePlan();
-  const push = usePush();
-  const [server, setServer] = useState<ServerFacts | null>(null);
-  const [phone, setPhone] = useState<Phone | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [signedIn, setSignedIn] = useState(false);
+  const { staff, push, server, setServer, failed, ready, view, load } = useSetup({ skip: !signedIn, fresh: true });
   const [busy, setBusy] = useState(false);
   const [speakErr, setSpeakErr] = useState(false);
-
-  const load = useCallback(async () => {
-    setFailed(false);
-    const [s, p] = await Promise.all([
-      staff ? Promise.resolve(null) : api<{ facts?: ServerFacts }>("/api/setup/state", { fresh: true }).catch(() => null),
-      readPhone(!staff).catch(() => NO_PHONE),
-    ]);
-    if (!staff && !s?.ok) setFailed(true);
-    setServer(s?.ok && s.data?.facts ? s.data.facts : NO_SERVER_FACTS);
-    setPhone(p);
-  }, [staff]);
   // replace, not push: Back from the login screen must not land here and bounce straight back to it.
-  useEffect(() => { (async () => { if (!(await isLoggedIn())) { router.replace("/login?next=/poster/setup/all"); return; } void load(); })(); }, [router, load]);
-
-  const facts: SetupFacts = useMemo(() => ({
-    ...NO_FACTS, ...(server ?? {}), ...(phone ?? {}),
-    aiPlan: plan.loading ? null : plan.plan !== "free" || !!plan.services.wa_ai,
-    postsPlan: plan.loading ? null : plan.plan !== "free" || !!plan.services.posters,
-    push: push.state === "on" ? "on" : push.state === "off" ? "off" : push.state === "blocked" ? "blocked" : push.state === "loading" ? null : "unsupported",
-  }), [server, phone, plan.loading, plan.plan, plan.services, push.state]);
-  const view = useMemo(() => setupView(facts, { staff }), [facts, staff]);
-  const ready = !!server && !!phone;
+  useEffect(() => { (async () => { if (await isLoggedIn()) setSignedIn(true); else router.replace("/login?next=/poster/setup/all"); })(); }, [router]);
 
   async function saveSpeak(speak: Speak) {
     if (busy || !server?.manager || server.manager.speak === speak) return;

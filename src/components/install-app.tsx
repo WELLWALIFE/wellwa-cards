@@ -99,28 +99,28 @@ export function InstallHelp({ env, onClose }: { env: Env; onClose: () => void })
 
 /** The install button. `variant`: "nav" (header), "hero" (big, the /app page), "card" (inside the app, Me tab). */
 // `hi`: the card's words in Hindi (the Me page in Hindi mode; final test, 21 Dec 2026 — it stayed English). Other variants are unchanged.
-export function InstallAppButton({ variant = "nav", className = "", hi = false }: { variant?: "nav" | "navMobile" | "hero" | "card"; className?: string; hi?: boolean }) {
+export function InstallAppButton({ variant = "nav", className = "", hi = false }: { variant?: "nav" | "navMobile" | "hero" | "row"; className?: string; hi?: boolean }) {
   const { env, install } = useInstall();
   const [help, setHelp] = useState(false);
   async function click() { if ((await install()) === "help") setHelp(true); }
 
-  if (variant === "card" && env === "installed") return null;
+  if (variant === "row" && env === "installed") return null;
   const label = env === "installed" ? "App installed" : "Install app";
   const cls =
     variant === "hero" ? "inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-6 py-4 text-lg font-semibold text-white hover:opacity-90"
     : variant === "navMobile" ? "inline-flex items-center gap-1 rounded-lg bg-brand px-2.5 py-1.5 text-xs font-semibold text-white"
-    : variant === "card" ? "flex w-full items-center justify-between rounded-2xl border border-brand/40 bg-brand-soft/40 p-4 text-left"
+    : variant === "row" ? "flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left"
     : "inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-brand/40 bg-brand-soft px-3 py-2 text-sm font-semibold text-brand-ink hover:bg-brand-soft/70";
   return (
     <>
       <button type="button" onClick={env === "installed" ? () => setHelp(true) : click} className={`${cls} ${className}`}>
-        {variant === "card" ? (
+        {variant === "row" ? (
           <>
-            <span className="min-w-0">
-              <span className="block text-base font-bold">{hi ? "Shubhora app install करें" : "Install the Shubhora app"}</span>
-              <span className="block text-xs text-muted">{hi ? "एक tap — home screen पर, पूरी screen, हमेशा नया version" : "One tap — on your home screen, full screen, always the latest"}</span>
-            </span>
             <Download className="h-5 w-5 shrink-0 text-brand" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold">{hi ? "App install करें" : "Install the app"}</span>
+              <span className="block truncate text-xs text-muted">{hi ? "एक tap में home screen पर" : "One tap, on your home screen"}</span>
+            </span>
           </>
         ) : (
           <>{env === "installed" ? <Check className={variant === "hero" ? "h-5 w-5" : "h-4 w-4"} /> : <Download className={variant === "hero" ? "h-5 w-5" : variant === "navMobile" ? "h-3.5 w-3.5" : "h-4 w-4"} />} {variant === "navMobile" ? (env === "installed" ? "App" : "Install") : label}</>

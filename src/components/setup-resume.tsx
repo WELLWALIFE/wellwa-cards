@@ -51,10 +51,11 @@ export function SetupResume({ variant }: { variant: "float" | "banner" }) {
   // Not on the setup screens themselves, and not while editing a card (the editor needs the whole screen).
   // Also not on the plan page and the products page: both have their own "next" button, and two different
   // "Continue" buttons on one screen confused new owners (owner's review, 25 Sep 2026).
+  // Settings has the "Set-up" line with its own count (27 Dec 2026): two counts of one thing on one screen confuse.
   // The website editor has its own Save bar in the same place (30 Sep 2026).
   // The Business screens (/poster/business and every page under it): the bar sat over their buttons and lists (14 Oct 2026).
   // The advanced-website page (20 Oct 2026): it sat over "Open it full size" and the design buttons.
-  const onSetupScreens = /^\/poster\/(welcome|setup|onboard|start|d\/editor|card\/build|card\/edit|plan|products|website\/edit|explainer\/edit|ads|site\/advanced)(\/|$)/.test(path) || /^\/poster\/business(\/|$)/.test(path) || path === "/dashboard" || /^\/cards\/[^/]+$/.test(path);
+  const onSetupScreens = /^\/poster\/(welcome|setup|more|settings|onboard|start|d\/editor|card\/build|card\/edit|plan|products|website\/edit|explainer\/edit|ads|site\/advanced)(\/|$)/.test(path) || /^\/poster\/business(\/|$)/.test(path) || path === "/dashboard" || /^\/cards\/[^/]+$/.test(path);
   // The Home screen of a brand-new account has its own one big button ("Make my website"): a second "Continue" bar made two buttons for one job.
   if (path === "/poster" && freeDone === 0) return null;
   // Once the card is made, Home has the seven steps (components/poster/first-steps.tsx): one "next" on one screen.
