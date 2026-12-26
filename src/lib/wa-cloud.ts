@@ -3,7 +3,8 @@
 // handling (CRM log + menu bot + AI reply) and delivery statuses live here;
 // the webhook route and the CRM send route are thin wrappers.
 import { restAsService } from "@/lib/poster-server";
-import { AI_OFF_TAG, AI_STOP_TAG } from "@/lib/crm-pro";
+import { AI_STOP_TAG } from "@/lib/crm-pro";
+import { AI_OFF_TAG } from "@/lib/ai-off-tag";
 import { isStopText } from "@/lib/crm-followup";
 import { isBlocked } from "@/lib/crm-block";
 import { aiReply, splitAlert, splitOrder, orderSummary, orderPaise, sellerSiteUrl, completeFileSets, ensureDemoLink, demoLink, getBrandTraining, type ChatMsg } from "@/lib/wa-ai";

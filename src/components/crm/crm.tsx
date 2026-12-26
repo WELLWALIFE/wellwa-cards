@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { api, authHeaders } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
-import { AI_OFF_TAG } from "@/lib/crm-pro";
+import { AI_OFF_TAG } from "@/lib/ai-off-tag";
 import { waNum, waClick, openWhatsAppChat } from "@/lib/wa-open";
 import { LeadSourcesSheet } from "@/components/crm/lead-sources";
 import { AppHelp } from "@/components/poster/field-help";
