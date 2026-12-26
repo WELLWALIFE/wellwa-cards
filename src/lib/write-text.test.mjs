@@ -19,3 +19,9 @@ test("languages and the answer", () => {
   assert.equal(writeLang("en"), "en"); assert.equal(writeLang("mr"), "hi"); assert.equal(writeLang(undefined), "hi");
   assert.equal(cleanText("```text\nHello\n```"), "Hello"); assert.equal(cleanText('"Hello there"'), "Hello there"); assert.equal(cleanText('"A" and "B"'), '"A" and "B"');
 });
+test("bold: one star for WhatsApp, none where stars would be seen; bullets stay", () => {
+  const t = "इस रविवार **free water demo** है।\n* पहला\n* दूसरा\n*नाम*";
+  for (const k of ["message", "notice", "job"]) assert.equal(cleanText(t, k), "इस रविवार *free water demo* है।\n* पहला\n* दूसरा\n*नाम*", k);
+  for (const k of ["caption", "product", "reply"]) assert.equal(cleanText(t, k), "इस रविवार free water demo है।\n* पहला\n* दूसरा\nनाम", k);
+  assert.match(writePrompt({ kind: "message", about: "demo", langName: "Hindi" }), /a place \(no "visit our shop/);
+});

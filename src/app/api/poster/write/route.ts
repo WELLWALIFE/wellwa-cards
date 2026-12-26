@@ -17,13 +17,13 @@ export async function POST(request: Request) {
   const p = (b.profile ? await ownProfile(me.token, String(b.profile)).catch(() => null) : null) as { name?: string; category?: string | null; city?: string | null; phone?: string | null } | null;
   try {
     const r = await geminiComplete({
-      apiKey: process.env.GEMINI_API_KEY ?? "", temperature: 0.8, tag: "write",
+      apiKey: process.env.GEMINI_API_KEY ?? "", temperature: 0.6, tag: "write",
       contents: [{ role: "user", parts: [{ text: writePrompt({
         kind: b.kind, about, langName: langName(writeLang(b.lang)), name: p?.name, trade: p?.category, city: p?.city, phone: p?.phone,
         before: typeof b.before === "string" ? b.before : "",
       }) }] }],
     });
-    const text = cleanText(r.text);
+    const text = cleanText(r.text, b.kind);
     if (r.blocked || !text) throw new Error(r.blocked ? "blocked" : "empty");
     return NextResponse.json({ text });
   } catch (e) {

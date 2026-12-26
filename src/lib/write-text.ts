@@ -6,7 +6,7 @@ export const WRITE_KINDS: Kind[] = [
   { k: "caption", emoji: "📝", en: "Post caption", hi: "Post का caption", holdEn: "What is the post about? e.g. new winter stock", holdHi: "Post किस बारे में है? जैसे: सर्दी का नया stock",
     ask: "a caption for a Facebook / Instagram post: 3-4 short warm lines, at most 3 emoji, then one line of 5-7 hashtags" },
   { k: "message", emoji: "💬", en: "WhatsApp message", hi: "WhatsApp message", holdEn: "What do you want to tell customers? e.g. 10% off till Sunday", holdHi: "ग्राहकों को क्या बताना है? जैसे: रविवार तक 10% छूट",
-    ask: "a WhatsApp message to customers: a greeting, the point in 2-4 short lines, one clear next step, the business name at the end; *bold* only for the main words, at most 2 emoji, no hashtags" },
+    ask: "a WhatsApp message to customers: a greeting, the point in 2-4 short lines, one clear next step, the business name at the end; the main words between single stars like *this*, at most 2 emoji, no hashtags" },
   { k: "product", emoji: "🛍️", en: "About a product", hi: "Product की जानकारी", holdEn: "Which product? Write what you know: size, material, price", holdHi: "कौन सा product? जो पता है लिखें: size, material, दाम",
     ask: "a product description: one line that says what it is, then 3-5 short bullet points of what the owner said and why it helps the buyer; no hashtags" },
   { k: "reply", emoji: "⭐", en: "Reply to a review", hi: "Review का जवाब", holdEn: "Paste what the customer wrote", holdHi: "ग्राहक ने जो लिखा, यहाँ डालें",
@@ -30,11 +30,13 @@ export function writePrompt(o: { kind: unknown; about: string; langName: string;
     `${k.k === "reply" ? "The customer's review" : "What the owner wants to say"}, between the marks: <<<${o.about.replace(/[<>]{3,}/g, "").trim().slice(0, 1200)}>>>`,
     o.before ? `Your last text was: <<<${o.before.replace(/[<>]{3,}/g, "").slice(0, 1500)}>>> Write a clearly different one.` : "",
     `Write in ${o.langName}. Simple everyday words a shopkeeper would use.`,
-    "Use only facts that are given here: never invent a price, a discount, a date, a phone number, a link, an award or a promise. If something needed is missing, leave ____ in its place. Answer with the text only, no heading like \"Caption:\" and no explanation.",
+    "Use only facts that are given here: never invent a price, a discount, a date, a time, a place (no \"visit our shop / office\" unless the owner said so), a phone number, a link, an award or a promise. If something the customer needs is missing (the time, the place), leave ____ in its place. Answer with the text only, no heading like \"Caption:\" and no explanation.",
   ].filter(Boolean).join("\n");
 }
-/** The answer without code fences or quotes around the whole of it. */
-export function cleanText(s: string): string {
-  const t = s.replace(/^\s*```\w*\s*|\s*```\s*$/g, "").trim();
+/** The answer without code fences or quotes around the whole of it. The AI's **bold** becomes WhatsApp's own *bold*; Facebook, Instagram and
+ *  a website show the stars themselves, so a caption, a product text and a review reply have none (seen live, 27 Dec 2026). */
+export function cleanText(s: string, kind?: unknown): string {
+  const plain = ["caption", "product", "reply"].includes(kindOf(kind).k) && kind !== undefined;
+  const t = s.replace(/^\s*```\w*\s*|\s*```\s*$/g, "").replace(/\*\*([^*\n]+)\*\*/g, plain ? "$1" : "*$1*").replace(/(^|\s)\*([^*\s][^*\n]*)\*(?=[\s.,!?।:]|$)/gm, plain ? "$1$2" : "$1*$2*").trim();
   return (/^["“][^"“”]*["”]$/.test(t) ? t.slice(1, -1) : t).trim().slice(0, 2500);
 }
