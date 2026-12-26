@@ -69,7 +69,7 @@ export default function AdsPage() {
   const [phone, setPhone] = useState("");
   const [phoneLocked, setPhoneLocked] = useState(false);   // a number that came from the profile is shown, not edited
   const [offer, setOffer] = useState("");
-  const [est, setEst] = useState<{ daily: number; monthlyLow: number; monthlyHigh: number } | null>(null);
+  const [est, setEst] = useState<{ monthlyLow: number; monthlyHigh: number } | null>(null);
   const [busy, setBusy] = useState("");
   // Each message sits beside the control that caused it: upErr under the photo picker, copyErr under the "write the words" buttons,
   // createErr right above the Save / Start buttons, stErr under that ad's Start / Pause, chkMsg under "Check again", acctErr under the ad-account bar.
@@ -644,7 +644,7 @@ export default function AdsPage() {
           <div className="rounded-2xl border border-border p-4">
             <p className="text-xs text-muted">{hi ? "कुल खर्च (ज़्यादा से ज़्यादा)" : "Total you can spend (at most)"}</p>
             <p className="text-2xl font-bold">{inr(daily * days)}</p>
-            <p className="mt-1 text-sm text-muted">{hi ? "अंदाज़ा:" : "Rough guess:"} <b>{rough.low}–{rough.high}</b> {hi ? (goal === "leads" ? "lead" : goal === "whatsapp" ? "WhatsApp message" : goal === "calls" ? "call" : "visit") : rough.unit}{est?.daily ? ` · ${hi ? "रोज़ लगभग" : "about"} ${est.daily.toLocaleString("en-IN")} ${hi ? "लोगों तक पहुँच" : "people reached a day"}` : ""}</p>
+            <p className="mt-1 text-sm text-muted">{hi ? "अंदाज़ा:" : "Rough guess:"} <b>{rough.low}–{rough.high}</b> {hi ? (goal === "leads" ? "lead" : goal === "whatsapp" ? "WhatsApp message" : goal === "calls" ? "call" : "visit") : rough.unit}</p>
             <p className="mt-1 text-[11px] text-muted">{hi ? "यह सिर्फ़ अंदाज़ा है — असली नतीजे आपकी ad, offer और इलाके के हिसाब से अलग होंगे। Facebook आपके ad account (card या UPI) से पैसा लेता है, Shubhora के credits से नहीं।" : "This is only a guess. Real results depend on your ad, your offer and your area. Facebook takes the money from your ad account (card or UPI), not from Shubhora credits."}</p>
           </div>
         </section>
@@ -711,7 +711,6 @@ export default function AdsPage() {
             <div className="flex justify-between gap-2"><dt className="text-muted">{hi ? "खर्च" : "Spending"}</dt><dd className="text-right font-semibold">{inr(daily)}/{hi ? "दिन" : "day"} × {days} = {inr(daily * days)}</dd></div>
             <div className="flex justify-between gap-2"><dt className="text-muted">{hi ? "कब" : "When"}</dt><dd className="text-right font-semibold">{startDate ? `${dayText(`${startDate}T10:00:00+05:30`)} 10 am` : (hi ? "शुरू करते ही" : "when started")}</dd></div>
             <div className="flex justify-between gap-2"><dt className="text-muted">{hi ? "कहाँ" : "Where"}</dt><dd className="text-right font-semibold">{placements === "stories" ? "Stories / Reels · 9:16" : placements === "feeds" ? "Feed · 1:1" : "FB + IG · 1:1"}</dd></div>
-            {est?.daily ? <div className="flex justify-between gap-2"><dt className="text-muted">{hi ? "पहुँच / दिन" : "Reach / day"}</dt><dd className="text-right font-semibold">~{est.daily.toLocaleString("en-IN")}</dd></div> : null}
           </dl>
           {copy.headline && <p className="rounded-lg bg-surface2 px-2 py-1.5 text-xs"><b>{copy.headline}</b>{copy.description ? ` · ${copy.description}` : ""}</p>}
         </div>

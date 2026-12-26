@@ -6,9 +6,9 @@
 import path from "node:path";
 import { renderPoster, themeFor, effectiveStyle, offerFor } from "./poster-engine.mjs";
 import { renderStatusVideo, suggestVoiceScript, musicFor, voiceWanted, voiceLangOf } from "./poster-video.mjs";
+import { META_GRAPH, META_VIDEO_UPLOAD } from "./meta-version.mjs";
 
-const GRAPH = "https://graph.facebook.com/v21.0";
-const RUPLOAD = "https://rupload.facebook.com";
+const GRAPH = META_GRAPH;
 const dayIdx = (date) => Math.floor(new Date(date + "T00:00:00Z").getTime() / 86400000);
 /** 0=Sun … 6=Sat → what Facebook / Instagram get today. */
 export function planFor(date) {
@@ -43,7 +43,7 @@ async function igPublish(a, fields) {
 async function fbVideo(a, edge, videoUrl, extra = {}) {
   const start = await graph(`${a.account_id}/${edge}`, { upload_phase: "start", access_token: a.access_token });
   const id = start.video_id ?? start.id;
-  const up = await fetch(start.upload_url ?? `${RUPLOAD}/video-upload/v21.0/${id}`, { method: "POST", headers: { Authorization: `OAuth ${a.access_token}`, file_url: videoUrl } });
+  const up = await fetch(start.upload_url ?? `${META_VIDEO_UPLOAD}/${id}`, { method: "POST", headers: { Authorization: `OAuth ${a.access_token}`, file_url: videoUrl } });
   const uj = await up.json().catch(() => ({}));
   if (!up.ok || uj.error) throw new Error(uj.error?.message || `upload failed (${up.status})`);
   await graph(`${a.account_id}/${edge}`, { upload_phase: "finish", video_id: id, video_state: "PUBLISHED", access_token: a.access_token, ...extra });

@@ -28,6 +28,8 @@ export type Needs = { provider: "facebook" | "instagram"; permission: string; wh
 
 const PERM_CODES = new Set([10, 200, 210, 100, 190]);
 const isPermErr = (e: unknown) => PERM_CODES.has(Number((e as { code?: number })?.code));
+/** Meta says the thing itself is no longer given (code 12, or a field it does not know): reconnecting would not bring it back. */
+const isGone = (e: unknown) => Number((e as { code?: number })?.code) === 12 || /deprecated|non-?existing field/i.test(String((e as Error)?.message ?? ""));
 
 export async function fetchMetaItems(a: AccountRow): Promise<{ items: ReviewItem[]; needs: Needs[] }> {
   const items: ReviewItem[] = []; const needs: Needs[] = [];
@@ -41,6 +43,8 @@ export async function fetchMetaItems(a: AccountRow): Promise<{ items: ReviewItem
         items.push({ provider: "facebook", kind: "comment", id: c.id, account_row: a.id, author: c.from?.name ?? "Facebook user", text: c.message ?? "", rating: null, created_at: c.created_time, post_text: (p.message ?? "").slice(0, 80), replied: null, link: c.permalink_url ?? p.permalink_url ?? null });
       }
     } catch (e) { if (isPermErr(e)) needs.push({ provider: "facebook", permission: "pages_read_engagement", why: "read comments" }); else throw e; }
+    // Meta's reference says Page recommendations are no longer given from v22.0 on (error 12), with nothing in their place. Its page about
+    // this address does not say so, so it is still asked; when Meta refuses, the inbox shows the comments alone (26 Dec 2026).
     try {
       const r = await graph<{ data: { reviewer?: { name?: string; id?: string }; rating?: number; recommendation_type?: string; review_text?: string; created_time: string; open_graph_story?: { id: string } }[] }>(
         `${a.account_id}/ratings`, { fields: "reviewer,rating,recommendation_type,review_text,created_time,open_graph_story", limit: "25", access_token: tok });
@@ -49,7 +53,7 @@ export async function fetchMetaItems(a: AccountRow): Promise<{ items: ReviewItem
         const rating = typeof x.rating === "number" ? x.rating : x.recommendation_type === "positive" ? 5 : x.recommendation_type === "negative" ? 1 : null;
         items.push({ provider: "facebook", kind: "review", id, account_row: a.id, author: x.reviewer?.name ?? "Facebook user", text: x.review_text ?? "", rating, created_at: x.created_time, post_text: "", replied: null, link: `https://www.facebook.com/${a.account_id}/reviews` });
       }
-    } catch (e) { if (isPermErr(e)) needs.push({ provider: "facebook", permission: "pages_read_user_content", why: "read Page reviews" }); }
+    } catch (e) { if (isPermErr(e) && !isGone(e)) needs.push({ provider: "facebook", permission: "pages_read_user_content", why: "read Page reviews" }); }
   } else if (a.provider === "instagram") {
     try {
       const r = await graph<{ data: { id: string; caption?: string; permalink?: string; comments?: { data: { id: string; text?: string; username?: string; timestamp: string }[] } }[] }>(

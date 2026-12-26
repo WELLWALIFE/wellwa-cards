@@ -14,6 +14,7 @@ import { ensureStockClip, rosterKind } from "./stock-art.mjs";
 import { planFor, publishStory, publishReel, prepareBusinessDay, productOfDay, unpostedVideo, queuePhotoReel, waitForReel } from "./social-plan.mjs";
 import { serviceRunning } from "./single-services.mjs";
 import { tooEarly } from "./post-slot.mjs";
+import { META_GRAPH } from "./meta-version.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const APP = path.resolve(__dirname, "..");
@@ -30,7 +31,7 @@ function loadEnv() {
 const env = loadEnv();
 const SUPA = env.NEXT_PUBLIC_SUPABASE_URL, KEY = env.SUPABASE_SERVICE_ROLE_KEY;
 const SITE = (env.NEXT_PUBLIC_SITE_URL || "https://shubhora.com").replace(/\/$/, "");
-const GRAPH = "https://graph.facebook.com/v21.0";
+const GRAPH = META_GRAPH;
 const GEMINI_KEY = env.GEMINI_API_KEY;
 const H = { apikey: KEY, Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" };
 

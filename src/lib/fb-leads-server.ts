@@ -9,6 +9,7 @@ import "server-only";
 // Page token → crm_inbound_lead (source "Facebook lead form", tag facebook-lead) → leads.src / ad_title / email → owner alert.
 // A franchise / sales team: the leads go to the CRM of the account that connected (they connect from their sales CRM login).
 import { graph, META_APP_ID, META_APP_SECRET, REDIRECT_URI, GRAPH, metaConfigured } from "@/lib/social-server";
+import { META_LOGIN_DIALOG } from "@/lib/meta-version";
 import { restAsService } from "@/lib/poster-server";
 import { ownerOwnAccount } from "@/lib/owner-test";
 import { alertNewLead } from "@/lib/lead-in";
@@ -52,7 +53,7 @@ export function leadsDialogUrl(state: string): string {
     client_id: META_APP_ID, redirect_uri: REDIRECT_URI, state, response_type: "code",
     ...(cfg ? { config_id: cfg, override_default_response_type: "true" } : { scope: LEADS_SCOPES.join(","), auth_type: "rerequest" }),
   });
-  return `https://www.facebook.com/v21.0/dialog/oauth?${q}`;
+  return `${META_LOGIN_DIALOG}?${q}`;
 }
 
 /* ---------------- the login comes back ---------------- */

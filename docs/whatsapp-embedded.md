@@ -48,7 +48,7 @@ Per delivered message, paid by each number's owner straight to Meta; no payment 
 
 ## Limits to remember
 - 10 new customers in 7 days, 200 after business verification and review. A new number may start 250 chats a day, 2,000 after verification.
-- WhatsApp calls use Graph **v26.0** (`WA_GRAPH_VERSION`). Facebook / Instagram posting, ads and lead forms still use v21.0, which ends on **21 Jan 2027**: a separate job.
+- WhatsApp calls use Graph **v26.0** (`WA_GRAPH_VERSION`). Facebook / Instagram posting, ads and lead forms have their own number in `src/lib/meta-version.ts` and `bridge/meta-version.mjs`.
 - The connect code lives 5 minutes and works once. A phone that is offline about 14 days drops out of the shared (app + API) mode.
 
 ## Tested, and not

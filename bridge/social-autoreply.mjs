@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { serviceRunning } from "./single-services.mjs";
+import { META_GRAPH } from "./meta-version.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const APP = path.resolve(__dirname, "..");
@@ -21,7 +22,7 @@ function loadEnv() {
 }
 const env = loadEnv();
 const SUPA = env.NEXT_PUBLIC_SUPABASE_URL, KEY = env.SUPABASE_SERVICE_ROLE_KEY, GEMINI_KEY = env.GEMINI_API_KEY;
-const GRAPH = "https://graph.facebook.com/v21.0", V4 = "https://mybusiness.googleapis.com/v4";
+const GRAPH = META_GRAPH, V4 = "https://mybusiness.googleapis.com/v4";
 const H = { apikey: KEY, Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" };
 const MAX_PER_ACCOUNT = 10;
 

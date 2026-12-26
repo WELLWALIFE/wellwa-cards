@@ -7,8 +7,9 @@
 //          IG  POST /{ig}/media {image_url, caption} → /{ig}/media_publish
 import crypto from "node:crypto";
 import { restAsService } from "@/lib/poster-server";
+import { META_GRAPH, META_LOGIN_DIALOG } from "@/lib/meta-version";
 
-export const GRAPH = "https://graph.facebook.com/v21.0";
+export const GRAPH = META_GRAPH;
 export const META_APP_ID = process.env.META_APP_ID ?? "";
 export const META_APP_SECRET = process.env.META_APP_SECRET ?? "";
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://shubhora.com").replace(/\/$/, "");
@@ -56,7 +57,7 @@ export function authDialogUrl(state: string): string {
     client_id: META_APP_ID, redirect_uri: REDIRECT_URI, state, response_type: "code",
     ...(META_LOGIN_CONFIG_ID ? { config_id: META_LOGIN_CONFIG_ID, override_default_response_type: "true" } : { scope: SCOPES.join(","), auth_type: "rerequest" }),
   });
-  return `https://www.facebook.com/v21.0/dialog/oauth?${q}`;
+  return `${META_LOGIN_DIALOG}?${q}`;
 }
 
 type G = Record<string, unknown>;

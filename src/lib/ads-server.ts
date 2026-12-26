@@ -101,13 +101,14 @@ export function targetingSpec(t: AdTargeting, placements: AdSpec["placements"]) 
   return spec;
 }
 
-/** Meta's own estimate of how many people the ad can reach a day at this budget (null when it will not say). */
+/** Meta's own estimate of how many people are in this audience (null when it will not say). Its "people a day" (estimate_dau) is gone
+ *  from every version since 27 Oct 2026, with nothing in its place. */
 export async function estimate(fb: AccountRow, acct: string, t: AdTargeting, placements: AdSpec["placements"]) {
   const ut = fb.user_token; if (!ut) return null;
   try {
-    const r = await graph<{ data: { estimate_dau?: number; estimate_mau_lower_bound?: number; estimate_mau_upper_bound?: number; estimate_ready?: boolean }[] }>(`${acct}/delivery_estimate`, { access_token: ut, optimization_goal: "LINK_CLICKS", targeting_spec: JSON.stringify(targetingSpec(t, placements)) });
+    const r = await graph<{ data: { estimate_mau_lower_bound?: number; estimate_mau_upper_bound?: number; estimate_ready?: boolean }[] }>(`${acct}/delivery_estimate`, { access_token: ut, optimization_goal: "LINK_CLICKS", targeting_spec: JSON.stringify(targetingSpec(t, placements)) });
     const d = r.data?.[0]; if (!d) return null;
-    return { daily: d.estimate_dau ?? 0, monthlyLow: d.estimate_mau_lower_bound ?? 0, monthlyHigh: d.estimate_mau_upper_bound ?? 0 };
+    return { monthlyLow: d.estimate_mau_lower_bound ?? 0, monthlyHigh: d.estimate_mau_upper_bound ?? 0 };
   } catch { return null; }
 }
 

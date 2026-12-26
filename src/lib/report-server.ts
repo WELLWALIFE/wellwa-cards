@@ -21,7 +21,8 @@ export async function buildReport(userId: string, days = 30): Promise<Report> {
   ]);
   const p = { facebook: 0, instagram: 0, whatsapp: 0, google: 0 };
   for (const x of posts.data ?? []) if (x.provider in p) p[x.provider as keyof typeof p]++;
-  // Facebook reach: sum of unique impressions per post we published (best effort, capped)
+  // Facebook reach: how many different people saw each post we published, added up (best effort, capped). Meta ended
+  // post_impressions_unique on every version in mid 2026; post_total_media_view_unique is its replacement.
   let reach: number | null = null;
   const fb = accts.data?.[0];
   if (fb) {
@@ -29,7 +30,7 @@ export async function buildReport(userId: string, days = 30): Promise<Report> {
     if (ids.length) {
       reach = 0;
       for (const id of ids) {
-        try { const r = await graph<{ data: { values: { value: number }[] }[] }>(`${id}/insights`, { metric: "post_impressions_unique", access_token: fb.access_token }); reach += Number(r.data?.[0]?.values?.[0]?.value ?? 0); } catch { /* skip */ }
+        try { const r = await graph<{ data: { values: { value: number }[] }[] }>(`${id}/insights`, { metric: "post_total_media_view_unique", access_token: fb.access_token }); reach += Number(r.data?.[0]?.values?.[0]?.value ?? 0); } catch { /* skip */ }
       }
     }
   }
