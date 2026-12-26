@@ -77,8 +77,8 @@ export function CustomersList({ onCallThese }: { onCallThese: (leads: LeadPro[])
         </label>
         <button type="button" onClick={() => setFilters((v) => !v)} className={`relative rounded-xl border p-2 ${filters || active ? "border-brand bg-brand-soft text-brand-ink" : "border-border bg-surface text-muted"}`} aria-label="filters"><SlidersHorizontal className="h-4 w-4" />{active > 0 && <span className="absolute -right-1 -top-1 grid h-4 w-4 place-items-center rounded-full bg-brand text-[9px] text-white">{active}</span>}</button>
         {ctx.role !== "agent" && <button type="button" onClick={() => setSel(sel ? null : new Set())} className={`rounded-xl border p-2 ${sel ? "border-brand bg-brand-soft text-brand-ink" : "border-border bg-surface text-muted"}`} aria-label="select">{sel ? <CheckSquare className="h-4 w-4" /> : <Square className="h-4 w-4" />}</button>}
-        <button type="button" onClick={() => setView(view === "list" ? "pipeline" : "list")} className="rounded-xl border border-border bg-surface p-2 text-muted" aria-label="view">{view === "list" ? <Columns3 className="h-4 w-4" /> : <List className="h-4 w-4" />}</button>
-        {ctx.role !== "agent" && <button type="button" onClick={() => setAdding(true)} className="grad-brand rounded-xl p-2 text-white" aria-label={L.addLead}><Plus className="h-4 w-4" /></button>}
+        <button type="button" onClick={() => setView(view === "list" ? "pipeline" : "list")} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-border bg-surface text-muted" aria-label="view">{view === "list" ? <Columns3 className="h-4 w-4" /> : <List className="h-4 w-4" />}</button>
+        {ctx.role !== "agent" && <button type="button" onClick={() => setAdding(true)} className="grid h-10 w-10 shrink-0 place-items-center grad-brand rounded-xl text-white" aria-label={L.addLead}><Plus className="h-4 w-4" /></button>}
       </div>
       <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none]">
         <Chip on={!qy.stage && !qy.kind && !qy.due && !qy.idle && !qy.assigned && !qy.tag && !qy.stars} onClick={() => setQy({ ...EMPTY, q: qy.q, sort: qy.sort })}>{L.all}</Chip>
@@ -99,7 +99,7 @@ export function CustomersList({ onCallThese }: { onCallThese: (leads: LeadPro[])
         <div className="flex items-center gap-2">
           <input autoFocus value={naming} onChange={(e) => setNaming(e.target.value.slice(0, 30))} onKeyDown={(e) => { if (e.key === "Enter") void saveSeg(); }} placeholder={L.hi ? "नाम, जैसे: Jaipur के hot lead" : "Name, e.g. Hot leads of Jaipur"} className={inputCls} />
           <button type="button" disabled={!naming.trim()} onClick={() => void saveSeg()} className="grad-brand shrink-0 rounded-xl px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{L.save}</button>
-          <button type="button" onClick={() => setNaming(null)} className="shrink-0 p-1 text-muted" aria-label={L.close}><X className="h-4 w-4" /></button>
+          <button type="button" onClick={() => setNaming(null)} className="grid h-10 w-10 shrink-0 place-items-center text-muted" aria-label={L.close}><X className="h-4 w-4" /></button>
         </div>
       )}
       {canSaveSegs && onSeg && <button type="button" onClick={() => void putSegs(segs.filter((g) => g.name !== onSeg.name)).then((okk) => { if (okk) setQy(EMPTY); })} className="text-xs text-muted underline">{L.hi ? `"${onSeg.name}" filter हटाएँ` : `Remove the "${onSeg.name}" filter`}</button>}
@@ -123,7 +123,7 @@ export function CustomersList({ onCallThese }: { onCallThese: (leads: LeadPro[])
         : view === "pipeline" ? <Pipeline leads={leads} onOpen={openCustomer} onMove={(id, to) => void moveStage(id, to)} />
         : (
           <>
-            <div className="flex items-center justify-between text-[11px] text-muted"><span>{leads.length}{more ? "+" : ""}</span>{leads.some((l) => !CLOSED.includes(l.status)) && <button type="button" onClick={() => onCallThese(leads.filter((l) => !CLOSED.includes(l.status)))} className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 font-semibold text-brand-ink"><PhoneCall className="h-3 w-3" /> {L.callList}</button>}</div>
+            <div className="flex items-center justify-between text-xs text-muted"><span>{leads.length}{more ? "+" : ""}</span>{leads.some((l) => !CLOSED.includes(l.status)) && <button type="button" onClick={() => onCallThese(leads.filter((l) => !CLOSED.includes(l.status)))} className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 font-semibold text-brand-ink"><PhoneCall className="h-3 w-3" /> {L.callList}</button>}</div>
             <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface">
               {leads.map((l) => <Row key={l.id} l={l} selected={sel ? sel.has(l.id) : undefined} onToggle={() => setSel((x) => { const n = new Set(x ?? []); if (n.has(l.id)) n.delete(l.id); else n.add(l.id); return n; })} onOpen={() => openCustomer(l.id)} onCall={() => startCall(l)} />)}
             </ul>
@@ -146,25 +146,25 @@ function Row({ l, onOpen, onCall, selected, onToggle }: { l: LeadPro; onOpen: ()
       <button type="button" onClick={selected !== undefined ? onToggle : onOpen} className="flex min-w-0 flex-1 items-start gap-3 text-left">
         <Avatar name={l.name} phone={l.phone} size={11} />
         <div className="min-w-0 flex-1">
-          <div className="flex items-baseline gap-2"><span className={`truncate text-sm ${l.unread ? "font-bold" : "font-semibold"} text-ink`}>{l.name || l.phone || "—"}</span><span className="ml-auto shrink-0 text-[11px] text-faint">{ago(l.last_activity_at || l.created_at, L.hi)}</span></div>
+          <div className="flex items-baseline gap-2"><span className={`truncate text-sm ${l.unread ? "font-bold" : "font-semibold"} text-ink`}>{l.name || l.phone || "—"}</span><span className="ml-auto shrink-0 text-xs text-faint">{ago(l.last_activity_at || l.created_at, L.hi)}</span></div>
           <p className={`truncate text-xs ${l.unread ? "text-ink" : "text-muted"}`}>{previewOf(l, L.hi, (o) => OUTCOME_LABEL[o]?.[L.lang] ?? o)}</p>
           <div className="mt-1 flex flex-wrap items-center gap-1">
             <StagePill status={l.status} hi={L.hi} />
-            {l.kind === "customer" && <span className="rounded-full bg-good/15 px-1.5 py-0.5 text-[10px] font-semibold text-good">✓ {L.hi ? "ग्राहक" : "Customer"}</span>}
+            {l.kind === "customer" && <span className="rounded-full bg-good/15 px-1.5 py-0.5 text-xs font-semibold text-good">✓ {L.hi ? "ग्राहक" : "Customer"}</span>}
             {open && <TempPill temp={tempOf(l)} hi={L.hi} />}
             {starsOf(l.tags) > 0 && <Stars value={starsOf(l.tags)} size={11} />}
-            <span className="text-[10px] text-faint">📞 {l.last_call_at ? ago(l.last_call_at, L.hi) : (L.hi ? "call नहीं की" : "not called")}</span>
-            {(l.tags ?? []).includes("facebook-ad") && <span className="rounded-full bg-[#1877F2]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#1877F2]">📣 {L.hi ? "Facebook ad से" : "From Facebook ad"}</span>}
-            {(l.tags ?? []).includes("facebook-lead") && <span className="rounded-full bg-[#1877F2]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#1877F2]">📝 {L.hi ? SOURCE_LABEL["facebook lead form"].hi : SOURCE_LABEL["facebook lead form"].en}</span>}
-            {shownTags(l.tags).filter((t) => t !== "facebook-ad" && t !== "facebook-lead").slice(0, 2).map((t) => <span key={t} className="rounded-full bg-surface2 px-1.5 py-0.5 text-[10px] text-muted">#{t}</span>)}
-            {due && <span className={`ml-auto text-[10px] font-medium ${due === "overdue" ? "text-danger" : due === "today" ? "text-lead" : "text-muted"}`}>⏰ {due === "overdue" ? L.overdueTag : due === "today" ? L.todayTag : ago(l.next_follow_up, L.hi)}</span>}
+            <span className="text-xs text-faint">📞 {l.last_call_at ? ago(l.last_call_at, L.hi) : (L.hi ? "call नहीं की" : "not called")}</span>
+            {(l.tags ?? []).includes("facebook-ad") && <span className="rounded-full bg-[#1877F2]/10 px-1.5 py-0.5 text-xs font-semibold text-[#1877F2]">📣 {L.hi ? "Facebook ad से" : "From Facebook ad"}</span>}
+            {(l.tags ?? []).includes("facebook-lead") && <span className="rounded-full bg-[#1877F2]/10 px-1.5 py-0.5 text-xs font-semibold text-[#1877F2]">📝 {L.hi ? SOURCE_LABEL["facebook lead form"].hi : SOURCE_LABEL["facebook lead form"].en}</span>}
+            {shownTags(l.tags).filter((t) => t !== "facebook-ad" && t !== "facebook-lead").slice(0, 2).map((t) => <span key={t} className="rounded-full bg-surface2 px-1.5 py-0.5 text-xs text-muted">#{t}</span>)}
+            {due && <span className={`ml-auto text-xs font-medium ${due === "overdue" ? "text-danger" : due === "today" ? "text-lead" : "text-muted"}`}>⏰ {due === "overdue" ? L.overdueTag : due === "today" ? L.todayTag : ago(l.next_follow_up, L.hi)}</span>}
             {l.unread > 0 && <span className="grid h-4 min-w-4 place-items-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">{l.unread}</span>}
           </div>
         </div>
       </button>
       <div className="flex shrink-0 flex-col gap-1">
-        <button type="button" onClick={onCall} className="rounded-lg bg-brand-soft p-2 text-brand-ink" aria-label={L.call}><Phone className="h-4 w-4" /></button>
-        <a href={waLink(l.phone)} onClick={waClick(l.phone)} target="_blank" rel="noreferrer" className="rounded-lg bg-good/10 p-2 text-good" aria-label={L.whatsapp}><MessageCircle className="h-4 w-4" /></a>
+        <button type="button" onClick={onCall} className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand-ink" aria-label={L.call}><Phone className="h-4 w-4" /></button>
+        <a href={waLink(l.phone)} onClick={waClick(l.phone)} target="_blank" rel="noreferrer" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-good/10 text-good" aria-label={L.whatsapp}><MessageCircle className="h-4 w-4" /></a>
       </div>
     </li>
   );
@@ -196,7 +196,7 @@ function BulkBar({ ids, all, clear, onDone }: { ids: string[]; all: () => void; 
             <Chip on={mode === "stage"} onClick={() => setMode(mode === "stage" ? "" : "stage")}>{L.stage}</Chip>
             <Chip on={mode === "tag"} onClick={() => setMode(mode === "tag" ? "" : "tag")}>#tag</Chip>
             <Chip on={mode === "send"} onClick={() => setMode(mode === "send" ? "" : "send")} tone="good">{L.whatsapp}</Chip>
-            <button type="button" onClick={clear} className="p-1 text-muted" aria-label={L.close}><X className="h-4 w-4" /></button>
+            <button type="button" onClick={clear} className="grid h-10 w-10 shrink-0 place-items-center text-muted" aria-label={L.close}><X className="h-4 w-4" /></button>
           </div>
         </div>
         {mode === "assign" && <div className="mt-2 flex flex-wrap gap-1.5"><Chip onClick={() => run("assign", null)}>{L.nobody}</Chip>{ctx.agents.map((a) => <Chip key={a.id} onClick={() => run("assign", a.id)}>@{a.name}</Chip>)}</div>}
@@ -205,7 +205,7 @@ function BulkBar({ ids, all, clear, onDone }: { ids: string[]; all: () => void; 
         {mode === "send" && (
           <div className="mt-2 space-y-1.5">
             <textarea value={value} onChange={(e) => setValue(e.target.value.slice(0, 900))} rows={3} placeholder={hi ? "नमस्ते {name} जी 🙏 …" : "Hi {name} 🙏 …"} className={inputCls} />
-            <div className="flex items-center justify-between gap-2 text-[11px] text-muted"><span>{ws.wa !== "connected" ? L.waNotLinked : hi ? "{name} की जगह ग्राहक का नाम · opt-out छोड़ दिए जाते हैं" : "{name} = first name · opted-out customers are skipped"}</span><button type="button" disabled={ws.wa !== "connected" || value.trim().length < 10 || busy} onClick={() => run("send", value)} className="grad-brand rounded-xl px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">{busy ? "…" : `${L.whatsapp} → ${ids.length}`}</button></div>
+            <div className="flex items-center justify-between gap-2 text-xs text-muted"><span>{ws.wa !== "connected" ? L.waNotLinked : hi ? "{name} की जगह ग्राहक का नाम · opt-out छोड़ दिए जाते हैं" : "{name} = first name · opted-out customers are skipped"}</span><button type="button" disabled={ws.wa !== "connected" || value.trim().length < 10 || busy} onClick={() => run("send", value)} className="grad-brand rounded-xl px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">{busy ? "…" : `${L.whatsapp} → ${ids.length}`}</button></div>
           </div>
         )}
         {res && <p className="mt-1.5 text-xs font-semibold text-brand-ink">{res}</p>}

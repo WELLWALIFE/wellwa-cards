@@ -17,5 +17,5 @@ export async function confirmToCustomer(ownerId: string, typedPhone: string, tex
   if (sent.has(k)) return false;
   if (sent.size >= MAX_SENT) sent.clear();
   sent.add(k);
-  try { return await sendCustomer(ownerId, to, text, ["crm"]); } catch { return false; }
+  try { return await sendCustomer(ownerId, to, text, ["crm"], { byHand: true }); } catch { return false; }
 }

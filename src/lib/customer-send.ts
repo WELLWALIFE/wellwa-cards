@@ -11,6 +11,7 @@ import { tapLink } from "@/lib/bookings";
 import type { Card } from "@/lib/types";
 import { reviewUrlFor } from "@/lib/google-server";
 import { reviewAskText } from "@/lib/review-ask";
+import { autoStop, stopAllIn, STOP_TAG } from "../../bridge/answer-mode.mjs";
 
 export type OwnerCard = { id: string; username: string; company: string | null; name: string | null; data: Card | null };
 export type Prefs = { festival_wishes: boolean; review_ask: boolean };
@@ -41,6 +42,46 @@ async function sendUntil(ownerId: string, services: ServiceKey[]): Promise<strin
   return null;
 }
 
+/* ---------------- one stop list, one big switch (launch plan C4, 26 Dec 2026; the rules: bridge/answer-mode.mjs) ----------------
+ * Every automatic message to a customer asks here first:
+ *   the owner's switch "Stop all automatic sending" (owner_prefs.crm.stopAll; the WhatsApp worker reads the same key), and
+ *   the customer's own stop: any lead row of that number with opted_out, or the tag "not-interested".
+ * Not asked for what a person sends by hand from a chat (/api/crm/send goes to the bridge itself), nor for the AI's answer to a
+ * customer who writes (that follows the who-answers choice). */
+const stopAllMemo = new Map<string, { at: number; on: boolean }>();
+/** Is the owner's big switch on? Read again after 30 seconds; when the database does not answer, the last known answer stays. */
+export async function stopAllOn(ownerId: string): Promise<boolean> {
+  const hit = stopAllMemo.get(ownerId);
+  if (hit && Date.now() - hit.at < 30_000) return hit.on;
+  const r = await restAsService<{ crm: Record<string, unknown> | null }[]>(`owner_prefs?owner_id=eq.${ownerId}&select=crm`).catch(() => null);
+  if (!r?.ok) return hit?.on ?? false;
+  const on = stopAllIn(Array.isArray(r.data) ? r.data[0]?.crm : null);
+  if (stopAllMemo.size > 5000) stopAllMemo.clear();
+  stopAllMemo.set(ownerId, { at: Date.now(), on });
+  return on;
+}
+/** The owner's own tap on the switch. The other keys of owner_prefs.crm are kept. False = could not be saved. */
+export async function setStopAll(ownerId: string, on: boolean): Promise<boolean> {
+  const cur = await restAsService<{ crm: Record<string, unknown> | null }[]>(`owner_prefs?owner_id=eq.${ownerId}&select=crm`).catch(() => null);
+  if (!cur?.ok) return false;
+  const crm = { ...((Array.isArray(cur.data) ? cur.data[0]?.crm : null) ?? {}) } as Record<string, unknown>;
+  if (on) { crm.stopAll = true; crm.stopAllAt = new Date().toISOString(); } else { delete crm.stopAll; delete crm.stopAllAt; }
+  const r = await restAsService("owner_prefs", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ owner_id: ownerId, crm, updated_at: new Date().toISOString() }) }).catch(() => null);
+  if (!r?.ok) return false;
+  stopAllMemo.set(ownerId, { at: Date.now(), on });
+  return true;
+}
+/** Why an automatic message must NOT go to this customer now: "all" (the owner's switch), "customer" (they said stop / not interested),
+ *  "unsure" (the stop list could not be read: better one message missed than one to somebody who said stop). null = it may go. */
+export async function autoStopFor(ownerId: string, phone: string): Promise<"all" | "customer" | "unsure" | null> {
+  if (await stopAllOn(ownerId)) return "all";
+  const tail = String(phone ?? "").replace(/\D/g, "").slice(-10);
+  if (tail.length < 10) return null;
+  const r = await restAsService<{ opted_out: boolean | null; tags: string[] | null }[]>(`leads?owner_id=eq.${ownerId}&phone=like.${encodeURIComponent(`*${tail}`)}&select=opted_out,tags&limit=20`).catch(() => null);
+  if (!r?.ok) return "unsure";
+  return autoStop({ stopAll: false, rows: Array.isArray(r.data) ? r.data : [] });
+}
+
 const BRIDGE = process.env.WA_BRIDGE_URL ?? "http://127.0.0.1:8787";
 /** How one send through the bridge manager ended.
  *  "sent"    WhatsApp took it.
@@ -66,10 +107,14 @@ export async function sendVia(ownerId: string, expiry: string, body: Record<stri
 /** Sent, or maybe sent: either way it must not go a second time, by this code or by the owner's hand. */
 const went = (end: SendEnd) => end === "sent" || end === "unsure";
 
-/** One message from the owner's linked WhatsApp. False when the number is not linked (or the plan does not allow it). */
-export async function sendCustomer(ownerId: string, phone: string, text: string, services: ServiceKey[] = ["crm"]): Promise<boolean> {
+/** One message from the owner's linked WhatsApp. False when the number is not linked (or the plan does not allow it), and when the
+ *  stop list says no (autoStopFor: the owner stopped all automatic sending, or this customer said stop).
+ *  byHand: a person typed this one message to this one customer, or it confirms what the customer just did (a booking, an order):
+ *  that is not automatic sending, so the stop list is not asked. */
+export async function sendCustomer(ownerId: string, phone: string, text: string, services: ServiceKey[] = ["crm"], opts: { byHand?: boolean } = {}): Promise<boolean> {
   const to = digitsOf(phone);
   if (!to) return false;
+  if (!opts.byHand && (await autoStopFor(ownerId, phone))) return false;
   const expiry = await sendUntil(ownerId, services);
   if (!expiry) return false;
   return went(await sendVia(ownerId, expiry, { to, text }));
@@ -106,6 +151,8 @@ export function reviewText(c: OwnerCard | null, name: string, hindi: boolean, li
 export async function askForReview(ownerId: string, who: { name: string; phone: string }, ref: string): Promise<void> {
   try {
     if (!who.phone || !digitsOf(who.phone)) return;
+    // Stopped (the owner's switch, or this customer said stop): no ask, and nothing handed to the owner to forward either.
+    if (await autoStopFor(ownerId, who.phone)) return;
     const [c, prefs] = await Promise.all([cardOf(ownerId), prefsOf(ownerId)]);
     if (!prefs.review_ask) return;
     const hindi = hindiCard(c);
@@ -138,7 +185,8 @@ export async function customersOf(ownerId: string): Promise<{ name: string; phon
   const seen = new Set<string>(); const out: { name: string; phone: string }[] = [];
   // The owner's own team and personal chats sit in the same table (tags "team" / "personal"): an offer or a festival wish to
   // "every customer" never goes to them (23 Dec 2026).
-  const notCustomer = (t: string[] | null) => (t ?? []).some((x) => x === "team" || x === "personal");
+  // "not-interested" (the stop tag) is left out like opted_out (26 Dec 2026): the AI is silent for them, so are offers and wishes.
+  const notCustomer = (t: string[] | null) => (t ?? []).some((x) => x === "team" || x === "personal" || x === STOP_TAG);
   for (const r of rows) { const d = digitsOf(r.phone); if (!d || seen.has(d) || r.opted_out || notCustomer(r.tags)) continue; seen.add(d); out.push({ name: r.name ?? "", phone: r.phone }); }
   return out;
 }
@@ -155,6 +203,8 @@ export async function blast(ownerId: string, text: string, opts: { max?: number;
   const expiry = await ownerPlanExpiry(ownerId);
   const list = await customersOf(ownerId);
   if (!expiry) return { sent: 0, unsure: 0, total: list.length, linked: false, complete: true };
+  // "Stop all automatic sending": nothing goes, and the list is not called finished (a caller that resumes asks again later).
+  if (await stopAllOn(ownerId)) return { sent: 0, unsure: 0, total: list.length, linked: true, complete: false };
   const max = Math.max(0, opts.max ?? 100);
   let sent = 0, unsure = 0, complete = true;
   // `from`: where in the list this send starts (the "offer to everyone" goes down the list 150 at a time — lib/offer-round.ts).
@@ -162,6 +212,7 @@ export async function blast(ownerId: string, text: string, opts: { max?: number;
   const off = Math.max(0, Math.round(opts.from ?? 0));
   for (const c of list.slice(off, off + max)) {
     if (opts.until && Date.now() > opts.until) { complete = false; break; }
+    if (await stopAllOn(ownerId)) { complete = false; break; }   // switched on while this list was going: it stops here
     const to = digitsOf(c.phone);
     if (opts.claim && !(await opts.claim(to))) continue;
     const body = text.replace(/\{name\}/g, (c.name || "").split(" ")[0] || (/[ऀ-ॿ]/.test(text) ? "जी" : "there"));

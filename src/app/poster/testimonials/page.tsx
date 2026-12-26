@@ -2,6 +2,7 @@
 // Customer testimonials: list + add/edit (→ "💬 Review" posters), and
 // "ask for a review" WhatsApp links (plain review request + Google review link).
 import { FinishNext } from "@/components/poster/site-finish";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { showPlace, useEmbedForm } from "@/components/poster/embed-mode";
@@ -112,7 +113,7 @@ export default function TestimonialsPage() {
     load();
   }
   async function remove(t: Testimonial) {
-    if (!confirm(s.remove(t.customer_name))) return;
+    if (!(await confirmSheet({ title: s.remove(t.customer_name), body: lang === "en" ? "It cannot be brought back." : "यह वापस नहीं आएगी।", ok: lang === "en" ? "Delete" : "हटाएँ", danger: true, hi: lang !== "en" }))) return;
     setRowErr(null);
     try {
       const r = await api(`/api/poster/testimonials?id=${t.id}`, { method: "DELETE" });

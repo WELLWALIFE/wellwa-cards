@@ -1,0 +1,162 @@
+"use client";
+// ONE floating button for the whole app (launch list of 26 Dec 2026, F2: the AI Manager's round button, the Help / share-screen round
+// button and the "Finish setup" bar together covered a third of a phone). Which choices it holds: lib/float-dock.ts.
+//   Phone:    one small pill at the bottom right, just above the tab bar. A tap opens a small sheet: the AI Manager (under the owner's
+//             own name for it), Help, Share my screen, Finish set-up, and "Hide this button".
+//   Computer: the same corner, a short stack of two small pills (AI Manager, Help) and a cross. "Finish setup" keeps its own bar at the
+//             foot there (DesktopOnly below; components/setup-resume.tsx).
+// The sheets themselves are where they always were: manager-dock.tsx, help-dock.tsx, share-screen.tsx. This file only opens them.
+// The classes: .help-dock = while a reply is being written in the CRM the button steps aside (globals.css); .one-dock / .one-dock-wide =
+// it stands above a screen's own bar (.app-bar-up: a Save bar over the tabs), never on it.
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { ChevronRight, EyeOff, Headset, ListChecks, ScreenShare, Sparkles, X } from "lucide-react";
+import { getBrowserSupabase } from "@/lib/supabase/browser";
+import { isLoggedIn } from "@/lib/poster-client";
+import { useT } from "@/lib/poster-i18n";
+import { useJourney } from "@/lib/journey";
+import { useIsStaff } from "@/lib/staff-client";
+import { floatEntries, floatShows, type FloatFacts } from "@/lib/float-dock";
+import { useTellReady } from "@/components/poster/manager-tell";
+import { openManager } from "@/components/poster/manager-dock";
+import { MANAGER, useManagerName } from "@/components/poster/manager-name";
+import { HELP_OPEN_EVENT } from "@/components/poster/help-dock";
+import { SHARE_SCREEN_EVENT } from "@/components/poster/share-screen";
+
+const CSS = `
+@media (max-width:1023.98px){.app-col:has(.app-bar-up) .one-dock{bottom:calc(140px + env(safe-area-inset-bottom))!important}}
+@media (min-width:1024px){.app-col:has(.app-bar-up) .one-dock-wide{bottom:132px!important}}
+`;
+/** The key the "Finish setup" bar keeps its cross under (components/setup-resume.tsx): closed there = not offered here either. */
+const SETUP_HIDDEN = "setup-resume-hidden";
+const row = "flex min-h-[56px] w-full items-center gap-3 rounded-2xl px-3 py-2 text-left active:bg-surface2";
+const badge = "grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-soft text-brand-ink";
+
+export function FloatDock() {
+  const path = usePathname() ?? "/poster";
+  const { lang } = useT();
+  const hi = lang !== "en";
+  const T = (en: string, h: string) => (hi ? h : en);
+  const staff = useIsStaff();
+  /** Put away with "Hide this button": for this visit only (a refresh, or opening the app again, brings it back), as the two round buttons were. */
+  const [gone, setGone] = useState(false);
+  /** The sheet is open on which screen: going to another screen closes it by itself. */
+  const [menuOn, setMenuOn] = useState("");
+  const menu = menuOn === path;
+  const [setupHidden, setSetupHidden] = useState(false);
+  const [signedIn, setSignedIn] = useState(false);
+
+  // Checked on every screen and whenever the session changes (owner, 4 Oct 2026: the Help button had vanished): one check at mount
+  // could run before the session was there — right after a login, or the demo reset — and then the button never came.
+  useEffect(() => {
+    let on = true;
+    const check = () => { isLoggedIn().then((v) => { if (on) setSignedIn(v); }).catch(() => { if (on) setSignedIn(false); }); };
+    check();
+    const sb = getBrowserSupabase();
+    const { data: sub } = sb?.auth.onAuthStateChange(() => check()) ?? { data: { subscription: null } };
+    const t = setTimeout(check, 1500);
+    return () => { on = false; clearTimeout(t); sub.subscription?.unsubscribe(); };
+  }, [path]);
+  const ready = useTellReady(signedIn);
+  const mgr = useManagerName(signedIn && !!ready) || MANAGER;
+
+  const facts: FloatFacts = { signedIn, staff, path, managerReady: !!ready, setupLeft: false, setupHidden };
+  if (!floatShows(facts, gone)) return null;
+  const has = floatEntries(facts);
+
+  const close = () => setMenuOn("");
+  const openMenu = () => {
+    let h = false; try { h = sessionStorage.getItem(SETUP_HIDDEN) === "1"; } catch { /* private mode */ }
+    setSetupHidden(h); setMenuOn(path);
+  };
+  const tell = () => { close(); openManager(""); };
+  const help = () => { close(); window.dispatchEvent(new Event(HELP_OPEN_EVENT)); };
+  const share = () => { close(); window.dispatchEvent(new CustomEvent(SHARE_SCREEN_EVENT, { detail: { kind: "link" } })); };
+  const pill = "inline-flex h-10 max-w-[13rem] items-center gap-1.5 rounded-full border border-brand/50 bg-surface/95 px-3.5 text-xs font-bold text-brand-ink shadow-lg backdrop-blur-sm transition hover:bg-surface";
+
+  return (
+    <>
+      <style>{CSS}</style>
+      {/* Phone: one small pill above the tab bar. */}
+      <div className="help-dock one-dock fixed right-3 z-40 lg:hidden" style={{ bottom: "calc(68px + env(safe-area-inset-bottom))" }}>
+        <button type="button" onClick={openMenu} aria-haspopup="dialog" aria-expanded={menu} aria-label={T("Help and AI Manager", "मदद और AI Manager")}
+          className="inline-flex h-11 items-center gap-1.5 rounded-full border border-brand/50 bg-surface/95 px-3.5 text-xs font-bold text-brand-ink shadow-lg backdrop-blur-sm active:bg-surface">
+          <Sparkles className="h-4 w-4 text-brand" /> {T("Help", "मदद")}
+        </button>
+      </div>
+
+      {/* Computer: the same corner, two small pills and a cross. */}
+      <div className="help-dock one-dock-wide fixed bottom-5 right-4 z-40 hidden flex-col items-end gap-2 lg:flex">
+        <button type="button" onClick={() => setGone(true)} aria-label={T("Hide these buttons", "ये बटन हटाएँ")} title={T("Hide these buttons", "ये बटन हटाएँ")}
+          className="grid h-7 w-7 place-items-center rounded-full border border-border bg-surface text-muted shadow-md hover:text-ink"><X className="h-3.5 w-3.5" /></button>
+        {has.includes("manager") && (
+          <button type="button" onClick={tell} aria-label={hi ? `${mgr} को बोलें` : `Tell ${mgr}`} className={pill}>
+            <Sparkles className="h-4 w-4 shrink-0 text-brand" /> <span className="truncate">{mgr}</span>
+          </button>
+        )}
+        <button type="button" onClick={help} className={pill}><Headset className="h-4 w-4 shrink-0 text-brand" /> {T("Help", "मदद")}</button>
+      </div>
+
+      {menu && (
+        <div className="fixed inset-0 z-[55] flex items-end justify-center bg-black/40" onClick={close}>
+          <div role="dialog" aria-label={T("Help and AI Manager", "मदद और AI Manager")} className="w-full max-w-md rounded-t-2xl bg-surface px-2 pt-2"
+            style={{ paddingBottom: "calc(0.75rem + env(safe-area-inset-bottom))" }} onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between gap-3 pl-3">
+              <p className="text-base font-bold">{T("What do you need?", "क्या चाहिए?")}</p>
+              <button type="button" onClick={close} aria-label={T("Close", "बंद करें")} className="grid h-11 w-11 place-items-center text-muted"><X className="h-5 w-5" /></button>
+            </div>
+            {has.includes("manager") && (
+              <button type="button" onClick={tell} className={row}>
+                <span className={badge}><Sparkles className="h-5 w-5" /></span>
+                <span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-bold">{mgr}</span>
+                  <span className="block text-xs text-muted">{T("Tell it the work. It does it on your yes.", "काम बताएँ। आपकी हाँ पर यह कर देगा।")}</span></span>
+                <ChevronRight className="h-4 w-4 shrink-0 text-faint" />
+              </button>
+            )}
+            <button type="button" onClick={help} className={row}>
+              <span className={badge}><Headset className="h-5 w-5" /></span>
+              <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">{T("Help", "मदद")}</span>
+                <span className="block text-xs text-muted">{T("The Shubhora team sees your screen and guides you.", "Shubhora की team आपकी screen देखकर बताएगी।")}</span></span>
+              <ChevronRight className="h-4 w-4 shrink-0 text-faint" />
+            </button>
+            <button type="button" onClick={share} className={row}>
+              <span className={badge}><ScreenShare className="h-5 w-5" /></span>
+              <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">{T("Share my screen", "मेरी screen दिखाएँ")}</span>
+                <span className="block text-xs text-muted">{T("Send a link on WhatsApp to someone you trust.", "किसी भरोसे के व्यक्ति को WhatsApp पर link भेजें।")}</span></span>
+              <ChevronRight className="h-4 w-4 shrink-0 text-faint" />
+            </button>
+            <SetupRow facts={facts} hi={hi} onGo={close} />
+            <button type="button" onClick={() => { close(); setGone(true); }} className="mt-1 flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-muted">
+              <EyeOff className="h-4 w-4" /> {T("Hide this button for now", "यह बटन अभी के लिए हटाएँ")}
+            </button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** "Finish set-up" in the sheet. The set-up is read only when the sheet is opened (on a phone the bar that read it on every screen is gone). */
+function SetupRow({ facts, hi, onGo }: { facts: FloatFacts; hi: boolean; onGo: () => void }) {
+  const T = (en: string, h: string) => (hi ? h : en);
+  const { freeDone, freeTotal, nextFree, continueTo, continueHref } = useJourney(facts.path);
+  const step = continueTo ?? nextFree;
+  if (!step || !floatEntries({ ...facts, setupLeft: !!nextFree }).includes("setup")) return null;
+  return (
+    <Link href={continueHref ?? "/poster/setup"} onClick={onGo} className={row}>
+      <span className={badge}><ListChecks className="h-5 w-5" /></span>
+      <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">{T("Finish set-up", "Set-up पूरा करें")} · {freeDone}/{freeTotal}</span>
+        <span className="block truncate text-xs text-muted">{T("Next", "अगला")}: {hi ? step.titleHi : step.title}</span></span>
+      <ChevronRight className="h-4 w-4 shrink-0 text-faint" />
+    </Link>
+  );
+}
+
+const WIDE = "(min-width: 1024px)";
+const onWide = (f: () => void) => { const m = window.matchMedia(WIDE); m.addEventListener("change", f); return () => m.removeEventListener("change", f); };
+/** Drawn on a computer only (the app's sidebar width, 1024px): on a phone the same thing is a choice in the one floating button. */
+export function DesktopOnly({ children }: { children: ReactNode }) {
+  const wide = useSyncExternalStore(onWide, () => window.matchMedia(WIDE).matches, () => false);
+  return wide ? <>{children}</> : null;
+}

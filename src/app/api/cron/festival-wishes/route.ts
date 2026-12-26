@@ -13,7 +13,7 @@ import { restAsService } from "@/lib/poster-server";
 import { serviceConfigured } from "@/lib/admin-guard";
 import { notify } from "@/lib/notify";
 import { festivalOn } from "@/lib/festivals";
-import { blast, businessOf, cardOf, hindiCard, siteOf } from "@/lib/customer-send";
+import { blast, businessOf, cardOf, hindiCard, siteOf, stopAllOn } from "@/lib/customer-send";
 import { istToday } from "@/lib/bookings";
 import { watched } from "@/lib/job-runs";
 
@@ -40,6 +40,8 @@ export const GET = watched("festival-wishes", async function GET(request: Reques
   const one = async (owner_id: string) => {
     const done = await restAsService<{ id: string }[]>(`notification_log?user_id=eq.${owner_id}&type=eq.festival_wishes&ref=eq.${encodeURIComponent(festival)}&ok=is.true&select=id&limit=1`);
     if (done.data?.length) return;
+    // "Stop all automatic sending": no wish, and no "done" mark (a later run today asks again, in case the owner switched it back).
+    if (await stopAllOn(owner_id)) return;
     const c = await cardOf(owner_id);
     const hindi = hindiCard(c);
     const biz = businessOf(c);

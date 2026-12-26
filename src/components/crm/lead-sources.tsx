@@ -64,8 +64,8 @@ function CopyBox({ text, label, code = false }: { text: string; label: string; c
   return (
     <div className="space-y-1">
       {code ? <pre className="max-h-40 overflow-auto rounded-xl bg-surface2 p-2.5 text-[10.5px] leading-snug text-ink">{text}</pre>
-        : <code className="block truncate rounded-xl bg-surface2 px-2.5 py-2 text-[11px] text-ink">{text}</code>}
-      <button type="button" onClick={() => void copy()} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-brand-ink">
+        : <code className="block truncate rounded-xl bg-surface2 px-2.5 py-2 text-xs text-ink">{text}</code>}
+      <button type="button" onClick={() => void copy()} className="min-h-10 inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-brand-ink">
         {done ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}{done ? "Copied ✓" : label}
       </button>
     </div>
@@ -77,9 +77,9 @@ function Source({ icon, title, sub, count, status, open, onToggle, children }: {
     <div className="overflow-hidden rounded-2xl border border-border">
       <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-3 px-3 py-3 text-left">
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand-ink">{icon}</span>
-        <span className="min-w-0 flex-1"><b className="block text-sm text-ink">{title}</b><span className="block truncate text-[11px] text-muted">{sub}</span></span>
+        <span className="min-w-0 flex-1"><b className="block text-sm text-ink">{title}</b><span className="block truncate text-xs text-muted">{sub}</span></span>
         {status}
-        {!!count && <span className="shrink-0 rounded-full bg-good/15 px-2 py-0.5 text-[11px] font-bold text-good">{count}</span>}
+        {!!count && <span className="shrink-0 rounded-full bg-good/15 px-2 py-0.5 text-xs font-bold text-good">{count}</span>}
         <ChevronDown className={`h-4 w-4 shrink-0 text-muted transition ${open ? "rotate-180" : ""}`} />
       </button>
       {open && <div className="space-y-2.5 border-t border-border px-3 py-3 text-xs text-muted">{children}</div>}
@@ -144,7 +144,7 @@ function FbLeadForms({ data, hi, ret, onData }: { data: FbLeads; hi: boolean; re
         <div key={p.page_id} className="space-y-0.5 rounded-xl border border-border p-2.5">
           <div className="flex items-center gap-2">
             <b className="min-w-0 flex-1 truncate text-ink">{p.page_name || p.page_id}</b>
-            <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${p.subscribed ? "bg-good/15 text-good" : "bg-danger/15 text-danger"}`}>{p.subscribed ? T("Connected", "जुड़ा है") : T("Not connected", "नहीं जुड़ा")}</span>
+            <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold ${p.subscribed ? "bg-good/15 text-good" : "bg-danger/15 text-danger"}`}>{p.subscribed ? T("Connected", "जुड़ा है") : T("Not connected", "नहीं जुड़ा")}</span>
           </div>
           <p>{T("Last lead", "पिछली lead")}: {p.last_lead_at ? when(p.last_lead_at) : T("none yet", "अभी कोई नहीं")}</p>
           {p.last_error && <p className="font-semibold text-danger">{/^reconnect/.test(p.last_error) ? T("Facebook stopped giving leads to this login — press “Reconnect” below.", "Facebook ने इस login को leads देना बंद कर दिया — नीचे “Reconnect” दबाएँ।") : p.last_error}</p>}
@@ -158,7 +158,7 @@ function FbLeadForms({ data, hi, ret, onData }: { data: FbLeads; hi: boolean; re
             <label key={c.page_id} className={`flex items-center gap-2 ${c.taken ? "opacity-60" : ""}`}>
               <input type="checkbox" disabled={c.taken} checked={ticked.includes(c.page_id)} onChange={(e) => setTicked((t) => (e.target.checked ? [...t, c.page_id] : t.filter((x) => x !== c.page_id)))} />
               <span className="text-ink">{c.page_name || c.page_id}</span>
-              {c.taken && <span className="text-[10px] text-danger">{T("connected to another Shubhora account", "दूसरे Shubhora account से जुड़ा")}</span>}
+              {c.taken && <span className="text-xs text-danger">{T("connected to another Shubhora account", "दूसरे Shubhora account से जुड़ा")}</span>}
             </label>
           ))}
           <button type="button" onClick={() => void act("pick", { page_ids: ticked })} disabled={!!busy || !ticked.length} className="rounded-xl grad-brand px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{busy === "pick" ? "…" : T("Connect these Pages", "ये Pages जोड़ें")}</button>
@@ -168,20 +168,20 @@ function FbLeadForms({ data, hi, ret, onData }: { data: FbLeads; hi: boolean; re
         <div className="space-y-1 rounded-xl border border-danger/40 p-2.5">
           {data.failed > 0 && <p className="font-semibold text-danger">{T(`${data.failed} lead${data.failed > 1 ? "s" : ""} could not be fetched — reconnect, then press Retry.`, `${data.failed} lead Facebook से नहीं आ पाईं — Reconnect करें, फिर Retry दबाएँ।`)}</p>}
           {data.waiting > 0 && <p className="font-semibold text-ink">{T(`${data.waiting} lead${data.waiting > 1 ? "s" : ""} waiting — press Retry to bring ${data.waiting > 1 ? "them" : "it"} in.`, `${data.waiting} lead रुकी हुई हैं — लाने के लिए Retry दबाएँ।`)}</p>}
-          <button type="button" onClick={() => void act("retry")} disabled={!!busy} className="rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-brand-ink disabled:opacity-50">{busy === "retry" ? "…" : T("Retry", "Retry")}</button>
+          <button type="button" onClick={() => void act("retry")} disabled={!!busy} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-brand-ink disabled:opacity-50">{busy === "retry" ? "…" : T("Retry", "Retry")}</button>
         </div>
       )}
       {data.noPhone > 0 && (
         <div className="space-y-0.5 rounded-xl border border-border p-2.5">
           <p className="font-semibold text-ink">{T(`${data.noPhone} lead${data.noPhone > 1 ? "s" : ""} had no phone number, so they are not in the list:`, `${data.noPhone} lead में phone नंबर नहीं था, इसलिए list में नहीं हैं:`)}</p>
           {data.problems.filter((p) => p.status === "no_phone").slice(0, 5).map((p) => <p key={p.leadgen_id} className="truncate">{when(p.created_at)} · {p.error.replace(/^no phone\s*·?\s*/, "") || "—"}</p>)}
-          <p className="text-[11px] text-faint">{T("Make “Phone number” a question in your Facebook form.", "अपने Facebook form में “Phone number” का सवाल रखें।")}</p>
+          <p className="text-xs text-faint">{T("Make “Phone number” a question in your Facebook form.", "अपने Facebook form में “Phone number” का सवाल रखें।")}</p>
         </div>
       )}
       <button type="button" onClick={() => void act("connect")} disabled={!!busy} className="rounded-xl grad-brand px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
         {busy === "connect" ? "…" : data.pages.length ? T("Reconnect / add a Page", "Reconnect / नया Page जोड़ें") : T("Connect Facebook lead forms", "Facebook lead forms जोड़ें")}
       </button>
-      <p className="text-[11px] text-faint">{T("A separate Facebook login that only lets Shubhora read your Pages' form leads — your posting and ads connection stays as it is. Leads go to the CRM of the account you are logged in with now (a franchise or sales team: connect from your sales CRM login).", "एक अलग Facebook login, जो Shubhora को सिर्फ आपके Pages के form leads पढ़ने देता है — posting और ads वाला connection जैसा है वैसा रहेगा। Leads उसी account के CRM में आएँगी जिससे आप अभी login हैं (franchise या sales team: अपने sales CRM login से जोड़ें)।")}</p>
+      <p className="text-xs text-faint">{T("A separate Facebook login that only lets Shubhora read your Pages' form leads — your posting and ads connection stays as it is. Leads go to the CRM of the account you are logged in with now (a franchise or sales team: connect from your sales CRM login).", "एक अलग Facebook login, जो Shubhora को सिर्फ आपके Pages के form leads पढ़ने देता है — posting और ads वाला connection जैसा है वैसा रहेगा। Leads उसी account के CRM में आएँगी जिससे आप अभी login हैं (franchise या sales team: अपने sales CRM login से जोड़ें)।")}</p>
       {msg && <p className={`text-xs font-semibold ${msg.bad ? "text-danger" : "text-good"}`}>{msg.text}</p>}
     </div>
   );
@@ -261,7 +261,7 @@ export function LeadSourcesSheet({ onClose, onImport, fbReturn }: { onClose: () 
             <p className="pt-1 font-semibold text-ink">{T("C — Your own form", "C — आपका अपना form")}</p>
             <p>{T("If your website already has a form, it can send every enquiry straight here. Copy the link below and give it to the person who made your website; they put it in the form as the place the form sends to. The form's boxes must be named: name, phone (needed), message, city.", "अगर आपकी website पर पहले से form है, तो वह हर enquiry सीधे यहाँ भेज सकता है। नीचे का link copy करके website बनाने वाले को दें; वे इसे form में “form कहाँ भेजे” की जगह लगा देंगे। Form के खानों के नाम ये हों: name, phone (ज़रूरी), message, city।")}</p>
             <CopyBox text={url} label={T("Copy my lead link", "मेरा lead link copy करें")} />
-            <p className="text-[11px] text-faint">{T("For the person who made the website (WordPress): Contact Form 7 with the “CF7 to Webhook” plugin, or WPForms / Elementor Forms → “Webhook” → paste the link.", "Website बनाने वाले के लिए (WordPress): Contact Form 7 के साथ “CF7 to Webhook” plugin, या WPForms / Elementor Forms → “Webhook” → link paste करें।")}</p>
+            <p className="text-xs text-faint">{T("For the person who made the website (WordPress): Contact Form 7 with the “CF7 to Webhook” plugin, or WPForms / Elementor Forms → “Webhook” → paste the link.", "Website बनाने वाले के लिए (WordPress): Contact Form 7 के साथ “CF7 to Webhook” plugin, या WPForms / Elementor Forms → “Webhook” → link paste करें।")}</p>
           </Source>
 
           <Source icon={<FileSpreadsheet className="h-4 w-4" />} title="Google Forms" sub={T("Every new answer becomes a lead", "हर नया जवाब एक lead बनेगा")} count={n("google form")} open={open === "gform"} onToggle={() => toggle("gform")}>
@@ -275,12 +275,12 @@ export function LeadSourcesSheet({ onClose, onImport, fbReturn }: { onClose: () 
           </Source>
 
           <Source icon={<ShoppingBag className="h-4 w-4" />} title="IndiaMART" sub={im?.on ? (im.note || T("Connected", "जुड़ा हुआ है")) : T("Direct connect with your IndiaMART key", "आपकी IndiaMART key से सीधे जुड़ें")} count={n("indiamart")}
-            status={im?.on ? <span className="shrink-0 rounded-full bg-good/15 px-2 py-0.5 text-[10px] font-bold text-good">{T("ON", "चालू")}</span> : undefined} open={open === "im"} onToggle={() => toggle("im")}>
+            status={im?.on ? <span className="shrink-0 rounded-full bg-good/15 px-2 py-0.5 text-xs font-bold text-good">{T("ON", "चालू")}</span> : undefined} open={open === "im"} onToggle={() => toggle("im")}>
             {im === null ? <p className="text-danger">{T("This is not ready on your account yet. It needs one more step from Shubhora support; please tell them.", "यह आपके account पर अभी तैयार नहीं है। इसके लिए Shubhora support की तरफ़ से एक काम बाकी है; कृपया उन्हें बता दें।")}</p> : im?.on ? (
               <>
                 <p>{T(`Connected with the key ending …${im.last4}.`, `…${im.last4} वाली key से जुड़ा है।`)}{im.at ? ` ${T("Last check", "पिछली जाँच")}: ${new Date(im.at).toLocaleString(hi ? "hi-IN" : "en-IN", { hour: "numeric", minute: "2-digit", day: "numeric", month: "short" })}.` : ""}</p>
                 {im.note && <p className={/wrong|expired|error|could not/i.test(im.note) ? "font-semibold text-danger" : ""}>{im.note}</p>}
-                <p className="text-[11px] text-faint">{T("IndiaMART stops a key that is not used for 7 days, and a new key replaces the old one — if you make a new key, paste it here again.", "IndiaMART 7 दिन इस्तेमाल न हुई key बंद कर देता है, और नई key बनाने पर पुरानी बंद हो जाती है — नई key बनाएँ तो यहाँ फिर paste करें।")}</p>
+                <p className="text-xs text-faint">{T("IndiaMART stops a key that is not used for 7 days, and a new key replaces the old one — if you make a new key, paste it here again.", "IndiaMART 7 दिन इस्तेमाल न हुई key बंद कर देता है, और नई key बनाने पर पुरानी बंद हो जाती है — नई key बनाएँ तो यहाँ फिर paste करें।")}</p>
                 <div className="flex gap-2">
                   <input value={key} onChange={(e) => setKey(e.target.value)} placeholder={T("New key (optional)", "नई key (ज़रूरी नहीं)")} className="min-w-0 flex-1 rounded-xl border border-border bg-bg px-3 py-2 font-mono text-xs outline-none focus:border-brand" />
                   <button type="button" onClick={() => void saveKey()} disabled={!!busy || key.trim().length < 12} className="rounded-xl grad-brand px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{T("Save", "Save")}</button>
@@ -298,7 +298,7 @@ export function LeadSourcesSheet({ onClose, onImport, fbReturn }: { onClose: () 
                   <input value={key} onChange={(e) => setKey(e.target.value)} placeholder={T("Paste your IndiaMART key", "अपनी IndiaMART key paste करें")} className="min-w-0 flex-1 rounded-xl border border-border bg-bg px-3 py-2 font-mono text-xs outline-none focus:border-brand" />
                   <button type="button" onClick={() => void saveKey()} disabled={!!busy || key.trim().length < 12} className="rounded-xl grad-brand px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{busy === "im" ? "…" : T("Connect", "Connect")}</button>
                 </div>
-                <p className="text-[11px] text-faint">{T("IndiaMART gives this key only to its paid sellers. Keep the key private: anyone with it can read your IndiaMART leads.", "IndiaMART यह key सिर्फ़ अपने paid sellers को देता है। Key किसी को न दें: इससे आपकी IndiaMART leads पढ़ी जा सकती हैं।")}</p>
+                <p className="text-xs text-faint">{T("IndiaMART gives this key only to its paid sellers. Keep the key private: anyone with it can read your IndiaMART leads.", "IndiaMART यह key सिर्फ़ अपने paid sellers को देता है। Key किसी को न दें: इससे आपकी IndiaMART leads पढ़ी जा सकती हैं।")}</p>
               </>
             )}
             {noteOf("im")}
@@ -306,7 +306,7 @@ export function LeadSourcesSheet({ onClose, onImport, fbReturn }: { onClose: () 
 
           <Source icon={<Zap className="h-4 w-4" />} title={T("Facebook / Instagram Lead Ads", "Facebook / Instagram Lead Ads")}
             sub={fbl?.show ? (fbl.pages.length ? T(`Connected · ${fbl.pages.length} Page${fbl.pages.length > 1 ? "s" : ""}`, `जुड़ा है · ${fbl.pages.length} Page`) : T("Connect your lead forms directly", "अपने lead forms सीधे जोड़ें")) : T("Through Zapier, Make or Pabbly", "Zapier, Make या Pabbly से")}
-            status={fbl?.show && (fbl.failed > 0 || fbl.noPhone > 0 || fbl.waiting > 0) ? <span className="shrink-0 rounded-full bg-danger/15 px-2 py-0.5 text-[10px] font-bold text-danger">!</span> : fbl?.show && fbl.pages.length ? <span className="shrink-0 rounded-full bg-good/15 px-2 py-0.5 text-[10px] font-bold text-good">{T("ON", "चालू")}</span> : undefined}
+            status={fbl?.show && (fbl.failed > 0 || fbl.noPhone > 0 || fbl.waiting > 0) ? <span className="shrink-0 rounded-full bg-danger/15 px-2 py-0.5 text-xs font-bold text-danger">!</span> : fbl?.show && fbl.pages.length ? <span className="shrink-0 rounded-full bg-good/15 px-2 py-0.5 text-xs font-bold text-good">{T("ON", "चालू")}</span> : undefined}
             count={n("facebook", "instagram", "meta", "facebook lead form")} open={open === "fb"} onToggle={() => toggle("fb")}>
             {fbl?.show && <FbLeadForms data={fbl} hi={hi} ret={fbReturn} onData={setFbl} />}
             {fbl?.show && <p className="pt-1 font-semibold text-ink">{T("B — Or through Zapier / Make / Pabbly", "B — या Zapier / Make / Pabbly से")}</p>}
@@ -337,7 +337,7 @@ export function LeadSourcesSheet({ onClose, onImport, fbReturn }: { onClose: () 
             <button type="button" onClick={() => void sendTest()} disabled={!!busy} className="rounded-xl border border-brand px-3 py-2 text-xs font-semibold text-brand-ink disabled:opacity-50">{busy === "test" ? "…" : T("Send a test lead", "Test lead भेजें")}</button>
             {noteOf("test")}
           </div>
-          <p className="text-[11px] text-faint">{T("Keep your lead link private. If it ever leaks, make a new one in CRM → Integrations (the old one stops).", "अपना lead link किसी को न दें। अगर कहीं leak हो जाए, CRM → Integrations में नया बना लें (पुराना बंद हो जाएगा)।")}</p>
+          <p className="text-xs text-faint">{T("Keep your lead link private. If it ever leaks, make a new one in CRM → Integrations (the old one stops).", "अपना lead link किसी को न दें। अगर कहीं leak हो जाए, CRM → Integrations में नया बना लें (पुराना बंद हो जाएगा)।")}</p>
         </div>
       )}
     </Sheet>

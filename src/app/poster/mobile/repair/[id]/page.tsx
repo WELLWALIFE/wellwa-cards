@@ -95,7 +95,7 @@ function JobView() {
   return (
     <div className="space-y-3">
       <style>{`@media print { body * { visibility: hidden !important; } .ms-doc, .ms-doc * { visibility: visible !important; } .ms-doc { position: absolute; left: 0; top: 0; } @page { margin: ${slip ? "2mm" : "8mm"}; } }`}</style>
-      <Link href={`/poster/mobile/repairs${asQ}`} className="inline-flex items-center gap-1 text-sm font-semibold text-muted print:hidden"><ArrowLeft className="h-4 w-4" /> {T("Repair jobs", "रिपेयर jobs")}</Link>
+      <Link href={`/poster/mobile/repairs${asQ}`} className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-muted print:hidden"><ArrowLeft className="h-4 w-4" /> {T("Repair jobs", "रिपेयर jobs")}</Link>
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
         <h1 className="text-lg font-bold">🔧 {job.code}</h1>
         <span className={`rounded-full px-3 py-1 text-xs font-bold ${st.tone}`}>{hi ? st.hi : st.en}</span>
@@ -127,7 +127,7 @@ function JobView() {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={job.signature} alt="" className="h-16 w-auto rounded-lg border border-border bg-white" /></div>
             : <div className="space-y-1"><SignPad padRef={pad} onChange={setSigned} hi={hi} />
-              {signed && <button type="button" disabled={!!busy} onClick={async () => { setBusy("photos"); const u = await uploadSignature(pad.current); setBusy(""); if (!u) { setNote({ ok: false, t: T("The signature did not upload.", "Signature upload नहीं हुआ।") }); return; } void act("photos", { signature: u }); }} className="rounded-lg grad-brand px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50">{T("Save signature", "Signature save करें")}</button>}</div>}
+              {signed && <button type="button" disabled={!!busy} onClick={async () => { setBusy("photos"); const u = await uploadSignature(pad.current); setBusy(""); if (!u) { setNote({ ok: false, t: T("The signature did not upload.", "Signature upload नहीं हुआ।") }); return; } void act("photos", { signature: u }); }} className="inline-flex min-h-10 items-center justify-center rounded-lg grad-brand px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50">{T("Save signature", "Signature save करें")}</button>}</div>}
         </section>
       )}
 
@@ -150,18 +150,18 @@ function JobView() {
       <section className={card}>
         <p className="text-sm font-bold">{T("Parts used and charge", "लगे parts और charge")}<FieldTip lang={lang} en="Search a part from your Items and tap it — it is put on this job and leaves your stock at once. Wrong part? Tap the bin; it goes back to stock." hi="अपने Items से part खोजकर दबाएँ — वो इस job पर चढ़ता है और स्टॉक से तुरंत घटता है। गलत part? डिब्बा दबाएँ; वो स्टॉक में लौट आता है।" /></p>
         {(job.parts ?? []).map((p, i) => (
-          <div key={`${p.itemId}${i}`} className="flex items-center justify-between gap-2 text-sm"><span className="min-w-0 truncate">{p.name} ×{p.qty}</span><span className="flex shrink-0 items-center gap-2"><b className="tabular-nums">{inr(p.qty * p.price)}</b>{open && <button type="button" aria-label="Remove" disabled={!!busy} onClick={() => void act("part_remove", { index: i })} className="p-1 text-muted"><Trash2 className="h-4 w-4" /></button>}</span></div>
+          <div key={`${p.itemId}${i}`} className="flex items-center justify-between gap-2 text-sm"><span className="min-w-0 truncate">{p.name} ×{p.qty}</span><span className="flex shrink-0 items-center gap-2"><b className="tabular-nums">{inr(p.qty * p.price)}</b>{open && <button type="button" aria-label="Remove" disabled={!!busy} onClick={() => void act("part_remove", { index: i })} className="grid h-10 w-10 shrink-0 place-items-center text-muted"><Trash2 className="h-4 w-4" /></button>}</span></div>
         ))}
         {open && <>
           <div className="relative"><Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted" /><input className={`${inp} w-full pl-9`} value={q} onChange={(e) => setQ(e.target.value)} placeholder={T("Add a part from your items (e.g. display redmi 13)", "अपने items से part जोड़ें (जैसे display redmi 13)")} /></div>
           {q.trim() && <div className="max-h-56 space-y-1 overflow-y-auto rounded-xl border border-border p-1">
             {!items && <LoaderCircle className="m-2 h-4 w-4 animate-spin text-muted" />}
-            {found.map((i) => <button key={i.id} type="button" disabled={!!busy} onClick={async () => { if (await act("part_add", { itemId: i.id, qty: 1 })) { setQ(""); setItems(null); } }} className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-bg"><span className="truncate font-semibold">{itemTitle(i)}</span><span className="shrink-0 text-[11px] text-muted">{inr(i.price_paise)} · {T("Stock", "स्टॉक")} {i.stock}</span></button>)}
+            {found.map((i) => <button key={i.id} type="button" disabled={!!busy} onClick={async () => { if (await act("part_add", { itemId: i.id, qty: 1 })) { setQ(""); setItems(null); } }} className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-bg"><span className="truncate font-semibold">{itemTitle(i)}</span><span className="shrink-0 text-[12px] text-muted">{inr(i.price_paise)} · {T("Stock", "स्टॉक")} {i.stock}</span></button>)}
             {items && !found.length && <p className="px-2 py-1.5 text-[13px] text-muted">{T("Not in your items. Add it in Items first, or put its price in the repair charge.", "आपके items में नहीं है। पहले Items में जोड़ें, या उसका दाम repair charge में जोड़ दें।")}</p>}
           </div>}
           <label className="flex flex-wrap items-center gap-2 text-sm">{T("Repair charge ₹", "Repair charge ₹")}<FieldTip lang={lang} en="Your labour / service charge, apart from the parts. Parts come from stock (it reduces at once)." hi="आपकी मज़दूरी / service charge, parts के अलावा। Parts स्टॉक से आते हैं (स्टॉक तुरंत घटता है)।" />
             <input className={`${inp} w-28`} inputMode="decimal" value={labour} onChange={(e) => setLabour(e.target.value)} />
-            {paiseOf(labour) !== job.labour_paise && <button type="button" disabled={!!busy} onClick={() => void act("update", { labour_paise: paiseOf(labour) })} className="rounded-lg border border-border px-2 py-1.5 text-xs font-semibold">{T("Save charge", "charge save")}</button>}</label>
+            {paiseOf(labour) !== job.labour_paise && <button type="button" disabled={!!busy} onClick={() => void act("update", { labour_paise: paiseOf(labour) })} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border px-2 py-1.5 text-xs font-semibold">{T("Save charge", "charge save")}</button>}</label>
         </>}
         {!open && job.labour_paise > 0 && <p className="flex justify-between text-sm"><span>{T("Repair charge", "Repair charge")}</span><b>{inr(job.labour_paise)}</b></p>}
         <div className="space-y-0.5 border-t border-border pt-2 text-sm">

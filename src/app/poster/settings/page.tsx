@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { InstallAppButton } from "@/components/install-app";
 import { useRouter } from "next/navigation";
-import { LogOut, Copy, Check, ChevronRight, Share2, LoaderCircle, Handshake, Link2, Zap } from "lucide-react";
+import { LogOut, Copy, Check, ChevronRight, Share2, LoaderCircle, Handshake, Link2, Zap, ListChecks } from "lucide-react";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { api, authHeaders, isLoggedIn, type Profile } from "@/lib/poster-client";
 import { AddCredits } from "@/components/poster/add-credits";
@@ -195,6 +195,15 @@ export default function SettingsPage() {
         <span className="min-w-0">
           <span className="flex items-center gap-2 text-base font-bold"><Share2 className="h-4 w-4 text-good" /> {en ? "Share my links" : "मेरे links share करें"}</span>
           <span className="block text-xs text-muted">{en ? "Your card link, Left join link and Right join link — send on WhatsApp, copy, or show a QR" : "आपका card link, Left join link और Right join link — WhatsApp पर भेजें, copy करें या QR दिखाएँ"}</span>
+        </span>
+        <ChevronRight className="h-5 w-5 shrink-0 text-muted" />
+      </Link>
+
+      {/* Set-up — every setting of the app on one page, each line with its state and one button (docs/LAUNCH-PLAN.md, D). */}
+      <Link href="/poster/setup/all" className="flex items-center justify-between rounded-2xl border border-brand/40 bg-surface p-4">
+        <span className="min-w-0">
+          <span className="flex items-center gap-2 text-base font-bold"><ListChecks className="h-4 w-4 text-brand" /> {en ? "Set-up" : "Set-up — सब एक जगह"}</span>
+          <span className="block text-xs text-muted">{en ? "Every setting on one page: what is on, what is off, what is not finished" : "हर setting एक page पर: क्या चालू है, क्या बंद है, क्या अधूरा है"}</span>
         </span>
         <ChevronRight className="h-5 w-5 shrink-0 text-muted" />
       </Link>

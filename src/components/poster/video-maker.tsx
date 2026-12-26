@@ -12,6 +12,8 @@
 //   3. Making: the moving screen. 4. Ready: the video big — WhatsApp / Download / Boost / caption / Edit / another.
 // "मेरी videos" is its own tab. ONE price on the Make button, charged once (idem) and refunded on failure.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
+import { MadeVideoPost } from "@/components/poster/made-video-post";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { LoaderCircle, ChevronLeft, Download, Share2, Clapperboard, Trash2, Check, Copy, ChevronDown, Pencil, RotateCw, Plus, ArrowRight, Play, Pause, Coins, SlidersHorizontal } from "lucide-react";
@@ -245,7 +247,7 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
   }
   async function stopOrDelete(j: Job) {
     const stop = busyJob(j);
-    if (!window.confirm(stop ? (hi ? "ये video रोक दें? जो credits इस्तेमाल नहीं हुए, वापस आ जाएँगे।" : "Stop this video? Unused credits come back.") : (hi ? "ये video delete कर दें? वापस नहीं आएगी।" : "Delete this video? This cannot be undone."))) return;
+    if (!(await confirmSheet(stop ? { title: hi ? "ये video रोक दें?" : "Stop this video?", body: hi ? "जो credits इस्तेमाल नहीं हुए, वापस आ जाएँगे।" : "Unused credits come back.", ok: hi ? "रोक दें" : "Stop", hi } : { title: hi ? "ये video delete कर दें?" : "Delete this video?", body: hi ? "यह वापस नहीं आएगी।" : "It cannot be brought back.", ok: hi ? "Delete करें" : "Delete", danger: true, hi }))) return;
     setActing(j.id + "x");
     try { const r = await fetch(`/api/media/jobs?id=${j.id}`, { method: "DELETE" }); if (!r.ok) { setRowMsg((m) => ({ ...m, [j.id]: { t: hi ? "नहीं हो पाया। फिर try करें।" : "Could not do that. Please try again.", ok: false } })); return; } if (stop) { refresh(); if (j.id === trackId) setStage("review"); } else setJobs((l) => l.filter((x) => x.id !== j.id)); }
     finally { setActing(""); }
@@ -285,6 +287,8 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
           <button type="button" onClick={() => share(j)} disabled={acting === j.id} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#25D366] px-3 py-3 text-sm font-bold text-white"><Share2 className="h-4 w-4" /> WhatsApp / Share</button>
           <button type="button" onClick={() => download(j)} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-3 text-sm font-semibold"><Download className="h-4 w-4" /> Download</button>
         </div>
+        {/* Made → post it (launch plan F3). Opens only on a tap; posts only on the second tap inside. */}
+        <MadeVideoPost key={urlOf(j)} url={urlOf(j)} caption={j.input?.caption} hi={hi} />
         <Link href={`/poster/ads?job=${j.id}`} className="flex items-center justify-center gap-2 rounded-xl border border-ai/30 bg-ai-soft/40 px-3 py-2.5 text-sm font-semibold text-ai">🚀 {hi ? "Boost करें — Facebook / Instagram पर ज़्यादा लोगों तक" : "Boost — show it to more people on Facebook / Instagram"}</Link>
         {j.input?.caption && <div className="rounded-lg bg-surface2 p-2">
           <div className="mb-1 flex items-center justify-between"><span className="text-[11px] font-semibold text-muted">{hi ? "Post के साथ लिखने के लिए" : "Caption for your post"}</span><button type="button" onClick={() => copyCaption(j)} className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-ink">{copied === j.id ? <><Check className="h-3 w-3" /> {hi ? "Copy हो गया" : "Copied"}</> : <><Copy className="h-3 w-3" /> Copy</>}</button></div>

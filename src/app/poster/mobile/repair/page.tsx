@@ -66,7 +66,7 @@ export default function NewJob() {
   const tip = (en: string, h: string) => <FieldTip lang={lang} en={en} hi={h} />;
   return (
     <div className="space-y-3">
-      <Link href={`/poster/mobile/repairs${asQ}`} className="inline-flex items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {T("Repair jobs", "रिपेयर jobs")}</Link>
+      <Link href={`/poster/mobile/repairs${asQ}`} className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {T("Repair jobs", "रिपेयर jobs")}</Link>
       <h1 className="text-lg font-bold">🔧 {T("New repair job", "नया रिपेयर job")}</h1>
       <MsHelp k="repairNew" />
 

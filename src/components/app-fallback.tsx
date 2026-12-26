@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { Home, RotateCw } from "lucide-react";
 import { UiLangProvider, useT } from "@/lib/poster-i18n";
 import { homeFor, reportFault, tryAgain } from "@/lib/client-error";
+import { SupportLine } from "@/components/support-line";
 
 const MAIN = "inline-flex w-full items-center justify-center gap-2 rounded-xl grad-brand px-4 py-3 text-sm font-semibold text-white";
 const SECOND = "inline-flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-surface px-4 py-3 text-sm font-semibold text-ink";
@@ -44,6 +45,8 @@ export function CrashScreen({ error, again }: { error: unknown; again?: () => vo
         <button type="button" onClick={() => tryAgain(error, again)} className={MAIN}><RotateCw className="h-4 w-4" /> {T("Try again", "फिर से कोशिश करें")}</button>
         <HomeLink className={SECOND} label={T("Go to Home", "Home पर जाएँ")} />
       </Card>
+      {/* Still stuck: where to ask (launch plan E8). */}
+      <SupportLine hi={hi} className="mx-auto mt-3 w-full max-w-sm" />
     </div>
   );
 }

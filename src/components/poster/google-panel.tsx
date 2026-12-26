@@ -3,6 +3,7 @@
 // client under "Advanced"), pick a location, business summary + 28-day
 // insights, auto-post today's poster, custom updates, AI review auto-reply.
 import { ConnectConsent } from "@/components/poster/connect-consent";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { useCallback, useEffect, useState } from "react";
 import { LoaderCircle, Plus, Send, Check, Trash2, MapPin, Star, RefreshCw, ExternalLink, ChevronDown, Phone, Globe, Navigation, Eye } from "lucide-react";
 import { api, currentProfileId, type Profile, type Poster } from "@/lib/poster-client";
@@ -67,7 +68,7 @@ export function GooglePanel({ onReviews }: { onReviews?: () => void }) {
     await load(); setBusy("");
   }
   async function disconnect() {
-    if (!confirm(T("Disconnect Google Business? Posting to Google and seeing reviews here will stop. Your shop on Google stays as it is.", "Google Business हटाएँ? यहाँ से Google पर post और reviews देखना बंद होगा। Google पर आपकी दुकान वैसी ही रहेगी।"))) return;
+    if (!(await confirmSheet({ title: T("Disconnect Google Business?", "Google Business हटाएँ?"), body: T("Posting to Google and seeing reviews here will stop. Your shop on Google stays as it is. You can connect it again any time.", "यहाँ से Google पर post और reviews देखना बंद होगा। Google पर आपकी दुकान वैसी ही रहेगी। आप इसे कभी भी फिर से जोड़ सकते हैं।"), ok: T("Disconnect", "हटाएँ"), danger: true, hi }))) return;
     setMsg("");
     const r = await api<{ error?: string }>("/api/google/status", { method: "DELETE" });
     if (!r.ok) { setMsg(r.data?.error ?? T("Could not disconnect. Please try again.", "Disconnect नहीं हुआ। दोबारा try करें।"), "head"); return; }

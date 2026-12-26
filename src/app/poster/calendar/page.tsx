@@ -4,6 +4,7 @@
 // language, hashtags and why this post. The owner sees the real poster of any day before it goes out, edits any word, asks
 // for another idea (with a hint in their words) or skips a day. The 4 AM auto-post and the app's own posting follow it.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { useRouter } from "next/navigation";
 import { LoaderCircle, ChevronLeft, ChevronRight, Sparkles, Check, Tag, Trash2, X, List, LayoutGrid, Palette, RefreshCw, Eye, Wand2, Copy, Clapperboard, Download, Share2, ImagePlus, TriangleAlert, Link2, GalleryHorizontal, Plus } from "lucide-react";
 import Link from "next/link";
@@ -243,6 +244,7 @@ export default function CalendarPage() {
   }
   async function removeOffer(id: string) {
     if (!profile) return;
+    if (!(await confirmSheet({ title: hi ? "यह offer हटा दें?" : "Remove this offer?", body: hi ? "यह आगे के poster पर नहीं आएगा। वापस नहीं आएगा, चाहें तो नया जोड़ सकते हैं।" : "It will not come on the coming posters. It cannot be brought back; you can add a new one.", ok: hi ? "हटाएँ" : "Remove", danger: true, hi }))) return;
     try { await api("/api/poster/calendar", { method: "POST", json: { action: "offer", delete: id } }); load(profile, month); } catch { setOfferMsg(NET); }
   }
   function shift(n: number) { const [y, m] = month.split("-").map(Number); const d = new Date(y, m - 1 + n, 1); setMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`); setData(null); setShots({}); }

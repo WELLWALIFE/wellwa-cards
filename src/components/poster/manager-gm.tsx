@@ -4,6 +4,7 @@
 // beside it, where leads come from, what it did, and its limits. Data: /api/manager/gm (src/lib/gm-server.ts); the rules and the words
 // are in src/lib/gm-calc.ts. Shows nothing until the database step (migration 0128) has run.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { Check, ChevronDown, Loader2, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { api } from "@/lib/poster-client";
@@ -82,7 +83,7 @@ function MemoryFold() {
               {notes.map((n) => (
                 <li key={n.id} className="flex items-center gap-2 py-1.5">
                   <span className="min-w-0 flex-1 break-words text-sm">{n.text}</span>
-                  <button type="button" disabled={!!busy} onClick={() => void forget(n.id)} aria-label={T(`Forget: ${n.text}`, `भूल जाओ: ${n.text}`)} className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border text-muted disabled:opacity-50">{busy === n.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}</button>
+                  <button type="button" disabled={!!busy} onClick={() => { void confirmSheet({ title: T("Forget this?", "यह बात भूल जाऊँ?"), body: T(`“${n.text}” — it cannot be brought back. You can tell me again.`, `“${n.text}” — यह वापस नहीं आएगी। आप मुझे फिर से बता सकते हैं।`), ok: T("Forget", "भूल जाओ"), danger: true, hi }).then((yes) => { if (yes) void forget(n.id); }); }} aria-label={T(`Forget: ${n.text}`, `भूल जाओ: ${n.text}`)} className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border text-muted disabled:opacity-50">{busy === n.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}</button>
                 </li>
               ))}
             </ul>
@@ -220,7 +221,7 @@ export function ManagerGm({ onChange }: { onChange?: () => void }) {
                 <div className="flex items-start gap-2">
                   {g.kind === "other" && <input type="checkbox" checked={!!g.done_at} disabled={!!busy} onChange={(e) => void act("goal_done", { id: g.id, done: e.target.checked })} aria-label={T("Done", "हो गया")} className="mt-1 h-4 w-4" />}
                   <p className={`min-w-0 flex-1 text-sm font-semibold ${g.done_at ? "text-muted line-through" : ""}`}>{name}<span className="block text-[11px] font-normal text-muted">{dayLabel(g.from_day)} → {dayLabel(g.to_day)}</span></p>
-                  <button type="button" disabled={!!busy} onClick={() => void act("goal_del", { id: g.id })} aria-label={T(`Remove the goal ${name}`, `लक्ष्य ${name} हटाएँ`)} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted hover:bg-surface"><Trash2 className="h-4 w-4" /></button>
+                  <button type="button" disabled={!!busy} onClick={() => { void confirmSheet({ title: T(`Remove the goal “${name}”?`, `लक्ष्य “${name}” हटाएँ?`), body: T("It cannot be brought back. You can set a new goal.", "यह वापस नहीं आएगा। आप नया लक्ष्य रख सकते हैं।"), ok: T("Remove", "हटाएँ"), danger: true, hi }).then((yes) => { if (yes) void act("goal_del", { id: g.id }); }); }} aria-label={T(`Remove the goal ${name}`, `लक्ष्य ${name} हटाएँ`)} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted hover:bg-surface"><Trash2 className="h-4 w-4" /></button>
                 </div>
                 {g.kind !== "other" && <>
                   <div className="mt-2 h-2 overflow-hidden rounded-full bg-border" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, p.pct)} aria-label={name}><div className={`h-full rounded-full ${p.reached ? "bg-green-600" : p.behind ? "bg-amber-500" : "bg-brand"}`} style={{ width: `${Math.min(100, Math.max(0, p.pct))}%` }} /></div>

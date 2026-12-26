@@ -79,7 +79,7 @@ export function TodayScreen({ onCallList, firstName }: { onCallList: (items: Cal
   return (
     <div className="space-y-3">
       <div>
-        <p className="text-[11px] text-muted">{date}</p>
+        <p className="text-xs text-muted">{date}</p>
         <h2 className="text-lg font-bold text-ink">{L.greeting(firstName)}</h2>
       </div>
       <div className="grid grid-cols-4 gap-2">
@@ -97,16 +97,16 @@ export function TodayScreen({ onCallList, firstName }: { onCallList: (items: Cal
                 <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-ai/15 text-[11px] font-bold text-ai">{i + 1}</span>
                 <button type="button" onClick={() => openCustomer(e.x.lead.id)} className="min-w-0 flex-1 text-left">
                   <p className="truncate text-sm font-semibold text-ink">{e.x.lead.name || e.x.lead.phone}</p>
-                  <p className="truncate text-[11px] text-muted">{e.why.slice(0, 4).join(" · ")}</p>
-                  {e.x.lead.ai_next && <p className="truncate text-[11px] text-ai">→ {e.x.lead.ai_next}</p>}
+                  <p className="truncate text-xs text-muted">{e.why.slice(0, 4).join(" · ")}</p>
+                  {e.x.lead.ai_next && <p className="truncate text-xs text-ai">→ {e.x.lead.ai_next}</p>}
                 </button>
-                <button type="button" onClick={() => startCall(e.x.lead, load)} className="rounded-lg bg-brand-soft p-2 text-brand-ink" aria-label={L.call}><Phone className="h-4 w-4" /></button>
+                <button type="button" onClick={() => startCall(e.x.lead, load)} className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand-ink" aria-label={L.call}><Phone className="h-4 w-4" /></button>
               </li>
             ))}
           </ol>
         </section>
       )}
-      {laterToday.length > 0 && nextLater && <p className="text-center text-[11px] text-muted">{L.hi ? `⏳ आज बाद में ${laterToday.length} call — अपने समय पर list में आएँगे (अगली ${fmtTime(nextLater, true)} बजे)` : `⏳ ${laterToday.length} more call${laterToday.length === 1 ? "" : "s"} later today — they join the list at their time (next at ${fmtTime(nextLater, false)})`}</p>}
+      {laterToday.length > 0 && nextLater && <p className="text-center text-xs text-muted">{L.hi ? `⏳ आज बाद में ${laterToday.length} call — अपने समय पर list में आएँगे (अगली ${fmtTime(nextLater, true)} बजे)` : `⏳ ${laterToday.length} more call${laterToday.length === 1 ? "" : "s"} later today — they join the list at their time (next at ${fmtTime(nextLater, false)})`}</p>}
       {err && <p className="text-xs text-danger">{err}</p>}
       {/* Nothing on the list. A day with work done says so; a day (or an account) with nothing at all is told what this screen is
           for and given the first step. The words are true for a new account and for a quiet day alike. Not shown over a failed load. */}
@@ -123,7 +123,7 @@ export function TodayScreen({ onCallList, firstName }: { onCallList: (items: Cal
       {sec("overdue", L.overdue, d.overdue, "text-danger", (x) => `${x.task?.title || x.why} · ${fmtWhen(x.task!.due_at, L.hi)}`)}
       {sec("due", L.dueToday, d.due, "text-lead", (x) => `${x.task?.title || x.why} · ${fmtTime(x.task!.due_at, L.hi)}`)}
       {d.unread.length > 0 && (
-        <div className="flex items-center justify-between gap-2 px-1 text-[11px] text-muted">
+        <div className="flex items-center justify-between gap-2 px-1 text-xs text-muted">
           <span>{L.hi ? "⭐ स्टार और 🔥 Hot वाले ऊपर" : "⭐ Starred and 🔥 Hot first"}</span>
           <button type="button" disabled={readBusy} onClick={async () => { setReadBusy(true); try { const r = await api("/api/crm/read-all", { method: "POST", json: { as: as ?? undefined } }); if (r.ok) reload(); } finally { setReadBusy(false); } }}
             className="rounded-full border border-border bg-surface px-2.5 py-1 font-semibold text-ink disabled:opacity-50">✓ {L.hi ? "सब पढ़ा हुआ करें" : "Mark all read"}</button>
@@ -148,13 +148,13 @@ function Row({ x, sub, onOpen, onCall, onDone }: { x: Item; sub: string; onOpen:
         <Avatar name={l.name} phone={l.phone} size={9} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold text-ink">{l.name || l.phone}{l.unread > 0 && <span className="ml-1.5 rounded-full bg-brand px-1.5 text-[10px] font-bold text-white">{l.unread}</span>}</p>
-          <p className="truncate text-[11px] text-muted">{sub}</p>
-          <div className="mt-0.5 flex flex-wrap items-center gap-1.5"><StagePill status={l.status} hi={L.hi} /><TempPill temp={tempOf(l)} hi={L.hi} />{starsOf(l.tags) > 0 && <Stars value={starsOf(l.tags)} size={11} />}<span className="text-[10px] text-faint">📞 {l.last_call_at ? ago(l.last_call_at, L.hi) : (L.hi ? "call नहीं की" : "not called")}</span></div>
+          <p className="truncate text-xs text-muted">{sub}</p>
+          <div className="mt-0.5 flex flex-wrap items-center gap-1.5"><StagePill status={l.status} hi={L.hi} /><TempPill temp={tempOf(l)} hi={L.hi} />{starsOf(l.tags) > 0 && <Stars value={starsOf(l.tags)} size={11} />}<span className="text-xs text-faint">📞 {l.last_call_at ? ago(l.last_call_at, L.hi) : (L.hi ? "call नहीं की" : "not called")}</span></div>
         </div>
       </button>
-      {l.phone && <button type="button" onClick={onCall} className="rounded-lg bg-brand-soft p-2 text-brand-ink" aria-label={L.call}><Phone className="h-4 w-4" /></button>}
-      {l.phone && <a href={waLink(l.phone)} onClick={waClick(l.phone)} target="_blank" rel="noreferrer" className="rounded-lg bg-good/10 p-2 text-good" aria-label={L.whatsapp}><MessageCircle className="h-4 w-4" /></a>}
-      {onDone && <button type="button" disabled={busy} onClick={async () => { setBusy(true); try { await onDone(); } finally { setBusy(false); } }} className="rounded-lg border border-border p-2 text-muted" aria-label={L.done}>{busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}</button>}
+      {l.phone && <button type="button" onClick={onCall} className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand-ink" aria-label={L.call}><Phone className="h-4 w-4" /></button>}
+      {l.phone && <a href={waLink(l.phone)} onClick={waClick(l.phone)} target="_blank" rel="noreferrer" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-good/10 text-good" aria-label={L.whatsapp}><MessageCircle className="h-4 w-4" /></a>}
+      {onDone && <button type="button" disabled={busy} onClick={async () => { setBusy(true); try { await onDone(); } finally { setBusy(false); } }} className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-border text-muted" aria-label={L.done}>{busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}</button>}
     </li>
   );
 }

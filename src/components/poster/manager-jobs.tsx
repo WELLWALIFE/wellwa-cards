@@ -3,6 +3,7 @@
 // and installation ja sake"). Technicians with the cities they cover, a new job (it goes to that city's technician by itself, or waits
 // until one is added), and the open jobs. The work is done by giveJob / giveWaiting in src/lib/ai-manager.ts.
 import { useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { Loader2, Plus, Send, Check, X } from "lucide-react";
 import { useT } from "@/lib/poster-i18n";
 import type { MgrPerson, MgrTask } from "@/lib/ai-manager";
@@ -68,7 +69,7 @@ export function ManagerJobs({ people, tasks, now, busy, act, startOpen }: { peop
                 {others.map((p) => <option key={p.id} value={p.id}>{p.name} ({citiesOf(p.cities).join(", ")})</option>)}
               </select>
               <button onClick={() => void act("task_edit", { id: t.id, status: "done" })} aria-label={T("Done", "पूरा")} className="rounded-lg p-1.5 text-good hover:bg-surface2"><Check className="h-4 w-4" /></button>
-              <button onClick={() => { if (confirm(T("Remove this job?", "ये काम हटाएँ?"))) void act("task_del", { id: t.id }); }} aria-label={T("Remove", "हटाएँ")} className="rounded-lg p-1.5 text-muted hover:bg-surface2"><X className="h-4 w-4" /></button>
+              <button onClick={() => { void confirmSheet({ title: T("Remove this job?", "ये काम हटाएँ?"), body: T("It cannot be brought back.", "यह वापस नहीं आएगा।"), ok: T("Remove", "हटाएँ"), danger: true, hi }).then((yes) => { if (yes) void act("task_del", { id: t.id }); }); }} aria-label={T("Remove", "हटाएँ")} className="rounded-lg p-1.5 text-muted hover:bg-surface2"><X className="h-4 w-4" /></button>
             </li>); })}
         </ul>
       )}

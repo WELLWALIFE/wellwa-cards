@@ -7,6 +7,8 @@
 //   4. Ready: the reel big, with WhatsApp / Download / Boost / caption copy / make another.
 // "मेरी reels" is its own tab. ?edit=<jobId> opens a made reel's words at step 2 (Change & make again).
 import { useCallback, useEffect, useRef, useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
+import { MadeVideoPost } from "@/components/poster/made-video-post";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { LoaderCircle, ChevronLeft, Download, Share2, Clapperboard, Trash2, Check, Copy, ChevronDown, Pencil, RotateCw, ImagePlus, Plus, ArrowRight, Play, Pause } from "lucide-react";
@@ -391,7 +393,7 @@ export default function Reel() {
   }
   async function stopOrDelete(j: Job) {
     const stop = busyJob(j);
-    if (!window.confirm(stop ? (hi ? "ये reel रोक दें?" : "Stop this reel?") : (hi ? "ये reel delete कर दें? वापस नहीं आएगी।" : "Delete this reel? This cannot be undone."))) return;
+    if (!(await confirmSheet(stop ? { title: hi ? "ये reel रोक दें?" : "Stop this reel?", ok: hi ? "रोक दें" : "Stop", hi } : { title: hi ? "ये reel delete कर दें?" : "Delete this reel?", body: hi ? "यह वापस नहीं आएगी।" : "It cannot be brought back.", ok: hi ? "Delete करें" : "Delete", danger: true, hi }))) return;
     setActing(j.id + "x");
     try { const r = await fetch(`/api/media/jobs?id=${j.id}`, { method: "DELETE" }); if (!r.ok) { setRowMsg((m) => ({ ...m, [j.id]: { t: hi ? "नहीं हो पाया। फिर try करें।" : "Could not do that. Please try again.", ok: false } })); return; } if (stop) { refresh(); if (j.id === trackId) setStage("review"); } else setJobs((l) => l.filter((x) => x.id !== j.id)); }
     finally { setActing(""); }
@@ -455,6 +457,8 @@ export default function Reel() {
           <button type="button" onClick={() => download(j)} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-3 text-sm font-semibold"><Download className="h-4 w-4" /> Download</button>
         </div>
         <VideoFeedback jobId={j.id} hi={hi} />
+        {/* Made → post it (launch plan F3). Opens only on a tap; posts only on the second tap inside. */}
+        <MadeVideoPost key={j.output_url} url={j.output_url} caption={j.input?.caption} hi={hi} />
         {/* Make → run (owner, 27 Oct 2026): this video straight into Ads Boost, already chosen. */}
         <Link href={`/poster/ads?job=${j.id}`} className="flex items-center justify-center gap-2 rounded-xl border border-ai/30 bg-ai-soft/40 px-3 py-2.5 text-sm font-semibold text-ai">🚀 {hi ? "Boost करें — Facebook / Instagram पर ज़्यादा लोगों तक" : "Boost — show it to more people on Facebook / Instagram"}</Link>
         {j.input?.caption && <div className="rounded-lg bg-surface2 p-2">

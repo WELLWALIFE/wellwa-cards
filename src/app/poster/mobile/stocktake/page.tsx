@@ -93,14 +93,14 @@ export default function StockTake() {
   const card = "space-y-2 rounded-2xl border border-border bg-surface p-3";
   return (
     <div className="space-y-3">
-      <Link href={`/poster/mobile/items${asQ}`} className="inline-flex items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {T("Items & stock", "Items और स्टॉक")}</Link>
+      <Link href={`/poster/mobile/items${asQ}`} className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {T("Items & stock", "Items और स्टॉक")}</Link>
       <h1 className="text-lg font-bold">{T("Count the stock", "स्टॉक मिलान")}</h1>
       <MsHelp k="stocktake" />
       <div className="relative">
         <ScanLine className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted" />
         <input ref={box} autoFocus className="w-full rounded-xl border border-border bg-surface py-2.5 pl-9 pr-3 text-sm" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onEnter(); } }} placeholder={g ? T("Scan the barcode, or type the item's name", "barcode scan करें, या item का नाम लिखें") : T("Scan barcode / IMEI, or type the item's name", "barcode / IMEI scan करें, या item का नाम लिखें")} />
       </div>
-      {q.trim() && found.length > 0 && <div className="max-h-56 space-y-1 overflow-y-auto rounded-2xl border border-border bg-surface p-1.5">{found.map((i) => <button key={i.id} type="button" onClick={() => bump(i)} className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-sm hover:bg-bg"><span className="truncate font-semibold">{itemTitle(i)}</span><span className="shrink-0 text-[11px] text-muted">+1</span></button>)}</div>}
+      {q.trim() && found.length > 0 && <div className="max-h-56 space-y-1 overflow-y-auto rounded-2xl border border-border bg-surface p-1.5">{found.map((i) => <button key={i.id} type="button" onClick={() => bump(i)} className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-sm hover:bg-bg"><span className="truncate font-semibold">{itemTitle(i)}</span><span className="shrink-0 text-[12px] text-muted">+1</span></button>)}</div>}
       {last && <p className={`text-sm font-semibold ${last.ok ? "text-good" : "text-danger"}`}>{last.t}</p>}
       {!started && <p className="rounded-2xl border border-dashed border-border p-4 text-center text-sm text-muted">{T("Start scanning. Nothing changes in your stock until you press the button at the end.", "scan करना शुरू करें। आख़िर में बटन दबाने तक आपके स्टॉक में कुछ नहीं बदलता।")}</p>}
 
@@ -108,9 +108,9 @@ export default function StockTake() {
         <h2 className="text-sm font-bold">{T("Counted", "गिने गए")} ({counted.length}) · <span className={diff.length ? "text-danger" : "text-good"}>{diff.length} {T("different", "में फ़र्क़")}</span></h2>
         {counted.map((i) => { const c = k.counts[i.id], dlt = c - i.stock; return (
           <div key={i.id} className="flex items-center justify-between gap-2 text-sm">
-            <span className="min-w-0"><span className="block truncate font-semibold">{itemTitle(i)}</span><span className="block text-[11px] text-muted">{T("In records", "रिकॉर्ड में")} {i.stock}{dlt !== 0 && <b className={dlt < 0 ? " text-danger" : " text-amber-700"}> · {dlt > 0 ? "+" : ""}{dlt}</b>}</span></span>
+            <span className="min-w-0"><span className="block truncate font-semibold">{itemTitle(i)}</span><span className="block text-[12px] text-muted">{T("In records", "रिकॉर्ड में")} {i.stock}{dlt !== 0 && <b className={dlt < 0 ? " text-danger" : " text-amber-700"}> · {dlt > 0 ? "+" : ""}{dlt}</b>}</span></span>
             <span className="flex shrink-0 items-center gap-1.5"><input className={`${small} w-16 text-center`} inputMode="numeric" value={c} onChange={(e) => keep({ ...k, counts: { ...k.counts, [i.id]: Math.max(0, Math.min(1e6, Math.round(Number(e.target.value)) || 0)) } })} />
-              <button type="button" aria-label="Remove" onClick={() => { const next = { ...k.counts }; delete next[i.id]; keep({ ...k, counts: next }); }} className="p-1 text-muted"><Trash2 className="h-4 w-4" /></button></span>
+              <button type="button" aria-label="Remove" onClick={() => { const next = { ...k.counts }; delete next[i.id]; keep({ ...k, counts: next }); }} className="grid h-10 w-10 shrink-0 place-items-center text-muted"><Trash2 className="h-4 w-4" /></button></span>
           </div>); })}
       </section>}
 
@@ -118,9 +118,9 @@ export default function StockTake() {
         <h2 className="text-sm font-bold">{T("Phones (IMEI)", "फ़ोन (IMEI)")}: {k.imeis.length}/{units.length} {T("found", "मिले")}</h2>
         {missing.length > 0 && <><p className="text-[12px] font-semibold text-danger">{T("Not scanned yet", "अभी scan नहीं हुए")} ({missing.length}):</p>
           <ul className="max-h-40 overflow-y-auto font-mono text-[12px]">{missing.slice(0, 200).map((u) => <li key={u.imei1}>{u.imei1} <span className="font-sans text-muted">{nameOf(u.item_id)}</span></li>)}</ul>
-          <p className="text-[11px] text-muted">{T("Phones are not changed here. If one is really lost, look into it and then correct it in Items.", "फ़ोन यहाँ से नहीं बदलते। कोई सच में गुम है तो जाँचकर Items में ठीक करें।")}</p></>}
+          <p className="text-[12px] text-muted">{T("Phones are not changed here. If one is really lost, look into it and then correct it in Items.", "फ़ोन यहाँ से नहीं बदलते। कोई सच में गुम है तो जाँचकर Items में ठीक करें।")}</p></>}
       </section>}
-      {k.unknown.length > 0 && <section className={card}><h2 className="text-sm font-bold text-amber-700">{T("Scanned but not in your records", "scan हुए पर रिकॉर्ड में नहीं")} ({k.unknown.length})</h2><p className="break-all font-mono text-[12px]">{k.unknown.join(", ")}</p><p className="text-[11px] text-muted">{T("Add these in Items / Purchase if they are yours.", "अगर ये आपके हैं तो Items / ख़रीद में चढ़ाएँ।")}</p></section>}
+      {k.unknown.length > 0 && <section className={card}><h2 className="text-sm font-bold text-amber-700">{T("Scanned but not in your records", "scan हुए पर रिकॉर्ड में नहीं")} ({k.unknown.length})</h2><p className="break-all font-mono text-[12px]">{k.unknown.join(", ")}</p><p className="text-[12px] text-muted">{T("Add these in Items / Purchase if they are yours.", "अगर ये आपके हैं तो Items / ख़रीद में चढ़ाएँ।")}</p></section>}
 
       {started && <section className="space-y-2 rounded-2xl border-2 border-brand/40 bg-surface p-3">
         <div className="flex flex-wrap gap-2">

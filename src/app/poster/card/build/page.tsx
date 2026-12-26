@@ -1571,6 +1571,12 @@ export default function BuildCard() {
             {copied === "fail" && <p className="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-danger">{T("Could not copy — hold the link above to copy it.", "Copy नहीं हुआ — ऊपर का link दबाकर रखें।")}</p>}
           </div>
         </section>
+        {/* After the website, the next thing (launch plan F3): where the enquiries it brings will be. Sharing is in the box above. */}
+        <Link href="/poster/crm" className="flex min-h-12 items-center gap-3 rounded-2xl border border-border bg-surface p-3 text-sm shadow-card">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><MessageCircle className="h-5 w-5" /></span>
+          <span className="min-w-0 flex-1"><b className="block">{T("Enquiries will come to Customers", "पूछताछ “ग्राहक” में आएगी")}</b><span className="block text-xs text-muted">{T("Anyone who fills the form or messages you from this link shows there. Tap to open it.", "इस link से जो भी form भरेगा या message करेगा, वह वहाँ दिखेगा। खोलने के लिए दबाएँ।")}</span></span>
+          <ChevronRight className="h-4 w-4 shrink-0 text-muted" aria-hidden />
+        </Link>
         {/* The three steps while the website is made (owner, 2 Nov 2026: "payment ke baad 24–48 hr ka page"). */}
         {wait && !cardOnly && <section className="rounded-3xl border border-border bg-surface p-4 shadow-card"><SiteProgress hi={hi} stage={1} when={readyText(wait, hi)} /></section>}
         {bannerBlock}

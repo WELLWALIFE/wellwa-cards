@@ -2,6 +2,7 @@
 // One job card: its steps (tap the next one), who has it, cloth given / taken back, payments, the customer's
 // measurements, the WhatsApp "ready" message, and the full history.
 import { useCallback, useEffect, useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowDownLeft, ArrowUpRight, Check, ChevronLeft, History, IndianRupee, LoaderCircle, MessageCircle, Pencil, Phone, Plus, Printer, Ruler, StickyNote, Trash2, Undo2 } from "lucide-react";
@@ -54,7 +55,7 @@ export default function JobPage() {
 
   /** A cancelled job, gone for good (a booking made by mistake). */
   async function deleteJob() {
-    if (!d || !confirm(T(`Delete job #${d.job.number} and its history for good?`, `Job #${d.job.number} और उसकी history हमेशा के लिए मिटा दें?`))) return;
+    if (!d || !(await confirmSheet({ title: T(`Delete job #${d.job.number} and its history for good?`, `Job #${d.job.number} और उसकी history हमेशा के लिए मिटा दें?`), body: T("It cannot be brought back.", "यह वापस नहीं आएगा।"), ok: T("Delete", "मिटाएँ"), danger: true, hi }))) return;
     setBusy("delete");
     const r = await api<{ error?: string }>(`/api/jobs/${id}${ws.q ? `?${ws.q}` : ""}`, { method: "DELETE" });
     setBusy("");
@@ -62,7 +63,7 @@ export default function JobPage() {
     router.replace("/poster/orders");
   }
   async function removeMeasurement(mid: string) {
-    if (!confirm(T("Remove this measurement?", "यह नाप हटा दें?"))) return;
+    if (!(await confirmSheet({ title: T("Remove this measurement?", "यह नाप हटा दें?"), body: T("It cannot be brought back.", "यह वापस नहीं आएगा।"), ok: T("Remove", "हटाएँ"), danger: true, hi }))) return;
     const p = new URLSearchParams(ws.q); p.set("id", mid);
     const r = await api<{ error?: string }>(`/api/jobs/measurements?${p}`, { method: "DELETE" });
     if (!r.ok) { setErr(r.data.error || T("Could not remove.", "हटा नहीं पाए।")); return; }

@@ -41,7 +41,7 @@ function LedgerScreen() {
   const l = d?.ledger;
   return (
     <div className="space-y-3">
-      <Link href={`/poster/mobile${q}`} className="inline-flex items-center gap-1 text-sm font-semibold text-muted print:hidden"><ArrowLeft className="h-4 w-4" /> {T("Bills & accounts", "बिल और हिसाब")}</Link>
+      <Link href={`/poster/mobile${q}`} className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-muted print:hidden"><ArrowLeft className="h-4 w-4" /> {T("Bills & accounts", "बिल और हिसाब")}</Link>
       <h1 className="text-lg font-bold print:hidden">{T("Customer account (khaata)", "ग्राहक का खाता")}</h1>
       <p className="text-[13px] text-muted print:hidden">{T("Every bill and payment of one customer, with what is left to pay.", "एक ग्राहक का हर बिल और हर जमा, और कितना बाक़ी है।")}</p>
       <form onSubmit={(e) => { e.preventDefault(); void find(phone); }} className="flex gap-2 print:hidden">
@@ -55,9 +55,9 @@ function LedgerScreen() {
             <p className="text-sm font-bold">{d.name || T("Customer", "ग्राहक")} <span className="font-normal text-muted">· {d.phone.replace(/^\+91/, "")}</span></p>
             <p className="hidden text-[12px] print:block">{d.shop}</p>
             <div className="mt-2 grid grid-cols-3 gap-2 text-center">
-              <div><p className="text-[11px] text-muted">{T("Billed", "कुल बिल")}</p><p className="text-sm font-bold">{inr(l.billed)}</p></div>
-              <div><p className="text-[11px] text-muted">{T("Received", "जमा")}</p><p className="text-sm font-bold text-good">{inr(l.paid)}</p></div>
-              <div><p className="text-[11px] text-muted">{T("Balance", "बाक़ी")}</p><p className={`text-sm font-bold ${l.balance > 0 ? "text-danger" : ""}`}>{inr(l.balance)}</p></div>
+              <div><p className="text-[12px] text-muted">{T("Billed", "कुल बिल")}</p><p className="text-sm font-bold">{inr(l.billed)}</p></div>
+              <div><p className="text-[12px] text-muted">{T("Received", "जमा")}</p><p className="text-sm font-bold text-good">{inr(l.paid)}</p></div>
+              <div><p className="text-[12px] text-muted">{T("Balance", "बाक़ी")}</p><p className={`text-sm font-bold ${l.balance > 0 ? "text-danger" : ""}`}>{inr(l.balance)}</p></div>
             </div>
           </section>
           <div className="flex flex-wrap gap-2 print:hidden">
@@ -71,7 +71,7 @@ function LedgerScreen() {
               <tbody>{l.rows.map((r, i) => (
                 <tr key={i} className="border-b border-border/60 last:border-0">
                   <td className="whitespace-nowrap px-3 py-2">{nice(r.day)}</td>
-                  <td className="px-2 py-2">{r.code}{r.note && <span className="block text-[11px] text-muted">{r.note}</span>}</td>
+                  <td className="px-2 py-2">{r.code}{r.note && <span className="block text-[12px] text-muted">{r.note}</span>}</td>
                   <td className="px-2 py-2 text-right tabular-nums">{r.debit ? inr(r.debit) : ""}</td>
                   <td className="px-2 py-2 text-right tabular-nums text-good">{r.credit ? inr(r.credit) : ""}</td>
                   <td className="px-3 py-2 text-right font-semibold tabular-nums">{inr(r.balance)}</td>

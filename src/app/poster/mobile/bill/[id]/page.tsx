@@ -5,7 +5,7 @@ import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Ban, Check, Undo2, FileCheck2, Link2, LoaderCircle, MessageCircle, Plus, Printer, Wallet } from "lucide-react";
+import { ArrowLeft, ArrowRight, Ban, Check, Undo2, FileCheck2, Link2, LoaderCircle, MessageCircle, Plus, Printer, Star, Users, Wallet } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { useWorkspace } from "@/components/orders/orders-common";
@@ -17,7 +17,7 @@ import { validUpi, type BillRow, type MsSetup } from "@/lib/mobile";
 import { UpiQr } from "@/components/mobile/upi-qr";
 import type { MsAccess } from "@/lib/mobile-types";
 
-type Ans = { bill: BillRow; setup: MsSetup; access: MsAccess; shop: string; link: string; returned?: number[]; returns?: { id: string; code: string; total_paise: number }[]; from?: { id: string; code: string } | null; error?: string };
+type Ans = { review?: boolean; lead?: string | null; bill: BillRow; setup: MsSetup; access: MsAccess; shop: string; link: string; returned?: number[]; returns?: { id: string; code: string; total_paise: number }[]; from?: { id: string; code: string } | null; error?: string };
 
 function BillView() {
   const router = useRouter();
@@ -37,6 +37,8 @@ function BillView() {
   const [busy, setBusy] = useState("");
   const [pay, setPay] = useState({ mode: "cash" as Payment["mode"], amount: "" });
   const [cancelling, setCancelling] = useState(false);
+  const [paid, setPaid] = useState(false);       // the udhaar was cleared on this screen just now
+  const [asked, setAsked] = useState(false);     // the review was asked from this screen: the button does not ask twice
   const [reason, setReason] = useState("");
   const [ret, setRet] = useState<{ open: boolean; qty: Record<number, string>; mode: Payment["mode"]; why: string }>({ open: false, qty: {}, mode: "cash", why: "" });
   const asQ = ws.q ? `?${ws.q}` : "";
@@ -61,6 +63,8 @@ function BillView() {
       return;
     }
     if (!r.ok) { setNote({ ok: false, t: r.data.error || T("Could not save.", "Save नहीं हुआ।") }); return; }
+    if (action === "review") { setAsked(true); setNote({ ok: true, t: T("✅ Review asked. If your WhatsApp is not linked here, the ready message comes to you to send.", "✅ Review माँग लिया। अगर आपका WhatsApp यहाँ जुड़ा नहीं है, तो तैयार message आपके पास आएगा, आप भेज दें।") }); return; }
+    if (action === "pay" && r.data.bill && r.data.bill.balance_paise <= 0) setPaid(true);
     if (action === "return" && r.data.bill) { setRet({ open: false, qty: {}, mode: "cash", why: "" }); router.push(`/poster/mobile/bill/${r.data.bill.id}${asQ ? `${asQ}&` : "?"}new=1`); return; }
     if (action === "convert" && r.data.bill) { router.push(`/poster/mobile/bill/${r.data.bill.id}${asQ ? `${asQ}&` : "?"}new=1`); return; }
     if (r.data.bill) setD((x) => (x ? { ...x, bill: r.data.bill! } : x));
@@ -82,7 +86,7 @@ function BillView() {
       {/* Only the slip goes to paper. */}
       <style>{`@media print { body * { visibility: hidden !important; } .ms-doc, .ms-doc * { visibility: visible !important; } .ms-doc { position: absolute; left: 0; top: 0; } @page { margin: ${slip ? "2mm" : "8mm"}; } }`}</style>
       <div className="flex items-center justify-between print:hidden">
-        <Link href={`/poster/mobile${asQ}`} className="inline-flex items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {shopLabel(g, hi)}</Link>
+        <Link href={`/poster/mobile${asQ}`} className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {shopLabel(g, hi)}</Link>
         {can("bill") && <Link href={`/poster/mobile/bill${asQ}`} className="inline-flex items-center gap-1 rounded-xl grad-brand px-3 py-2 text-sm font-semibold text-white"><Plus className="h-4 w-4" /> {T("Next bill", "अगला बिल")}</Link>}
       </div>
       <MsHelp k="billView" />
@@ -97,6 +101,24 @@ function BillView() {
       </div>
       {!bill.customer_phone && <p className="text-[12px] text-muted print:hidden">{T("No mobile on this bill, so WhatsApp is off. Copy link still works.", "इस बिल पर मोबाइल नहीं है, इसलिए WhatsApp बंद है। लिंक कॉपी चलेगा।")}</p>}
       {note && <p className={`text-sm font-semibold print:hidden ${note.ok ? "text-good" : "text-danger"}`}>{note.t} {note.link && <a href={note.link} target="_blank" rel="noreferrer" className="underline">{T("Send it yourself →", "खुद भेजें →")}</a>}{note.open && <a href={note.open} target="_blank" rel="noreferrer" className="underline">{T("Open →", "खोलें →")}</a>}</p>}
+
+      {/* After the bill, the next thing (launch plan F3): shown when the bill was just saved, or its udhaar was just cleared. */}
+      {(made || paid) && bill.kind === "sale" && bill.status !== "cancelled" && ((d.review && !!bill.customer_phone) || !!d.lead) && (
+        <div className="space-y-2 rounded-2xl border border-brand/30 bg-brand-soft/60 p-3 print:hidden">
+          <p className="text-[12px] font-bold text-muted">{T("What next?", "अब आगे?")}</p>
+          {d.review && bill.customer_phone && (
+            <button type="button" disabled={!!busy || asked} onClick={() => void act("review")} className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-left text-sm font-semibold disabled:opacity-60">
+              {busy === "review" ? <LoaderCircle className="h-4 w-4 shrink-0 animate-spin" /> : asked ? <Check className="h-4 w-4 shrink-0 text-good" /> : <Star className="h-4 w-4 shrink-0 text-amber-500" />}
+              <span className="min-w-0 flex-1">{asked ? T("Review asked", "Review माँग लिया") : T("Ask this customer for a review", "इस ग्राहक से review माँगें")}<span className="block text-[12px] font-normal text-muted">{T("One thank-you message with your review link goes on WhatsApp.", "धन्यवाद और आपके review link का एक message WhatsApp पर जाएगा।")}</span></span>
+            </button>
+          )}
+          {d.lead && (
+            <Link href={`/poster/crm?lead=${d.lead}${ws.as ? `&team=${ws.as}` : ""}`} className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-sm font-semibold">
+              <Users className="h-4 w-4 shrink-0 text-brand" /><span className="min-w-0 flex-1">{T("Open the customer", "ग्राहक खोलें")}</span><ArrowRight className="h-4 w-4 shrink-0 text-muted" aria-hidden />
+            </Link>
+          )}
+        </div>
+      )}
 
       {cancelling && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-danger/40 bg-danger/5 p-3 print:hidden">
@@ -134,7 +156,7 @@ function BillView() {
             <button type="button" onClick={() => setPay({ ...pay, amount: String(bill.balance_paise / 100) })} className="text-xs font-semibold text-brand-ink">{T("Full", "पूरा")}</button>
             <button type="button" disabled={!paiseOf(pay.amount) || !!busy} onClick={() => void act("pay", { payment: { mode: pay.mode, paise: paiseOf(pay.amount), ref: "" } })} className="inline-flex items-center gap-1 rounded-lg grad-brand px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"><Check className="h-4 w-4" /> {T("Take payment", "पेमेंट लें")}</button>
           </div>
-          {bill.customer_phone && <p className="flex flex-wrap items-center gap-2 text-[12px]"><button type="button" disabled={!!busy} onClick={() => void act("remind")} className="inline-flex items-center gap-1 rounded-lg border border-[#25D366] bg-surface px-3 py-1.5 text-sm font-semibold text-[#128C7E] disabled:opacity-50">{busy === "remind" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <MessageCircle className="h-4 w-4" />} {T("Remind on WhatsApp", "WhatsApp पर याद दिलाएँ")}</button>
+          {bill.customer_phone && <p className="flex flex-wrap items-center gap-2 text-[12px]"><button type="button" disabled={!!busy} onClick={() => void act("remind")} className="min-h-10 inline-flex items-center gap-1 rounded-lg border border-[#25D366] bg-surface px-3 py-1.5 text-sm font-semibold text-[#128C7E] disabled:opacity-50">{busy === "remind" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <MessageCircle className="h-4 w-4" />} {T("Remind on WhatsApp", "WhatsApp पर याद दिलाएँ")}</button>
             <FieldTip lang={lang} en="Sends the customer one polite message with everything they owe you (all their bills) and the bill link, which has a UPI QR to pay." hi="ग्राहक को एक विनम्र message जाता है जिसमें उनका सारा बाकी (सारे बिल) और बिल का लिंक होता है, जिस पर पेमेंट के लिए UPI QR है।" />
             {bill.reminded_at && <span className="text-muted">{T("Last reminded", "पिछली याद-दिलाई")}: {new Date(bill.reminded_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span>}</p>}
           {validUpi(setup.upi) && pay.mode === "upi" && <div className="w-fit rounded-xl bg-white p-2 text-black"><UpiQr upi={setup.upi} name={setup.shopName || d.shop} paise={paiseOf(pay.amount) || bill.balance_paise} note={bill.code} size={130} /></div>}

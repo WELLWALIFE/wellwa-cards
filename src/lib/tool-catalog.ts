@@ -81,6 +81,7 @@ export const TOOL_GROUPS: ToolGroup[] = [
   ] },
   { key: "office", emoji: "🗄️", en: "Your office", hi: "आपका दफ़्तर", tools: [
     ...biz("office"),
+    t("/poster/setup/all", "🧰", "Set-up", "Set-up — सब एक जगह", "Every setting on one page: on, off or not finished", "हर setting एक page पर: चालू, बंद या अधूरा"),
     t("/poster/connect", "🔌", "Connect apps", "Apps जोड़ें", "WhatsApp, Facebook, Instagram and Google linked in one place", "WhatsApp, Facebook, Instagram और Google एक जगह जोड़ें"),
   ] },
 ];

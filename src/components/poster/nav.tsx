@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, LayoutGrid, Home, PlusCircle, Users, Handshake, UserCircle, CreditCard, Settings, Share2, LogOut, Languages, Link2, ChevronsUpDown, HelpCircle, Store, Zap, BrainCircuit } from "lucide-react";
+import { ChevronDown, LayoutGrid, Home, PlusCircle, Users, Handshake, UserCircle, CreditCard, Settings, Share2, LogOut, Languages, Link2, ChevronsUpDown, HelpCircle, Store, Zap, BrainCircuit, ListChecks } from "lucide-react";
 import { TOOL_COUNT, TOOL_GROUPS, toolAt } from "@/lib/tool-catalog";
 import { useAccountKind, showsPartnerUi } from "@/lib/use-account-kind";
 import { useT, LangToggle } from "@/lib/poster-i18n";
@@ -261,6 +261,7 @@ function SideAccount({ hi }: { hi: boolean }) {
           <Link href="/poster/settings" className={item}><Settings className="h-4 w-4 text-muted" /> {hi ? "मेरा account" : "My account"}</Link>
           <Link href="/poster/plan" className={item}><CreditCard className="h-4 w-4 text-muted" /> {hi ? "Plan और credits" : "Plan & credits"}</Link>
           {showsPartnerUi(kind) && <Link href="/poster/business" className={item}><Handshake className="h-4 w-4 text-muted" /> Business</Link>}
+          <Link href="/poster/setup/all" className={item}><ListChecks className="h-4 w-4 text-muted" /> {hi ? "Set-up — सब एक जगह" : "Set-up"}</Link>
           <Link href="/poster/connect" className={item}><Link2 className="h-4 w-4 text-muted" /> {hi ? "Connections" : "Connections"}</Link>
           <Link href="/poster/automations" className={item}><Zap className="h-4 w-4 text-muted" /> Automations</Link>
           <Link href="/poster/manager" className={item}><BrainCircuit className="h-4 w-4 text-muted" /> AI Manager</Link>

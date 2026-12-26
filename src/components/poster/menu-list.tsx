@@ -4,6 +4,7 @@
 // button makes any kind of line: a new page, a link to another website, a part of the home page. The rules are in lib/site-header.ts
 // (menuDraft / menuOps); a new page, a page's own name and a removed page are kept at once by the editor, the rest goes with Save.
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { CornerDownRight, ExternalLink, FileText, GripVertical, LayoutList, MoreVertical, Plus } from "lucide-react";
 import { HEADER_LIMITS, isTarget, menuOps, menuUrl, type Leaf, type MenuTarget, type NewPageKind, type Sub } from "@/lib/site-header";
 import type { PanelPage } from "@/components/poster/header-panel";
@@ -96,7 +97,7 @@ export function MenuList(p: Props) {
   };
   const remove = async (l: Sub) => {
     if (isTarget(l)) { p.onMenu(menuOps.drop(draft, l.page)); return close(); }
-    if (!window.confirm(T(`Remove the page “${pageOf(l.page)?.label ?? ""}” from your website? Its words and photos go with it.`, `“${pageOf(l.page)?.label ?? ""}” page website से हटा दें? उसके शब्द और photos भी हट जाएँगे।`))) return;
+    if (!(await confirmSheet({ title: T(`Remove the page “${pageOf(l.page)?.label ?? ""}” from your website?`, `“${pageOf(l.page)?.label ?? ""}” page website से हटा दें?`), body: T("Its words and photos go with it.", "उसके शब्द और photos भी हट जाएँगे।"), ok: T("Remove", "हटाएँ"), danger: true, hi }))) return;
     setBusy(true); setErr("");
     const bad = await p.onDeletePage(l.page).catch(() => T("Could not remove. Try again.", "नहीं हटा। दोबारा कोशिश करें।"));
     setBusy(false);

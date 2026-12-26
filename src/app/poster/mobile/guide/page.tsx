@@ -131,7 +131,7 @@ export default function MobileGuide() {
   const withAs = (href: string) => (ws.q ? `${href}${href.includes("?") ? "&" : "?"}${ws.q}` : href);
   return (
     <div className="space-y-3">
-      <Link href={withAs("/poster/mobile")} className="inline-flex items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {T("Mobile shop", "मोबाइल दुकान")}</Link>
+      <Link href={withAs("/poster/mobile")} className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {T("Mobile shop", "मोबाइल दुकान")}</Link>
       <header className="rounded-3xl grad-brand p-4 text-white shadow-card">
         <h1 className="text-lg font-extrabold">📖 {T("How to use Mobile shop", "मोबाइल दुकान कैसे चलाएँ")}</h1>
         <p className="mt-1 text-sm opacity-95">{T("Tap any heading. Each has a few steps and a button that opens that screen. On every screen, the small “?” beside a field tells what to type there.", "कोई भी heading दबाएँ। हर एक में कुछ steps हैं और वो screen खोलने का बटन। हर screen पर field के पास का छोटा “?” बताता है वहाँ क्या लिखना है।")}</p>
@@ -145,7 +145,7 @@ export default function MobileGuide() {
               {i < START.length - 1 && <span className="absolute left-[15px] top-9 bottom-0 w-px bg-border" aria-hidden />}
               <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full grad-brand text-sm font-extrabold text-white">{i + 1}</span>
               <div className="min-w-0 flex-1">
-                <p className="text-[11px] font-bold uppercase tracking-wide text-brand-ink">{T(`Step ${i + 1}`, `Step ${i + 1}`)}</p>
+                <p className="text-[12px] font-bold uppercase tracking-wide text-brand-ink">{T(`Step ${i + 1}`, `Step ${i + 1}`)}</p>
                 <p className="text-sm font-bold text-ink">{hi ? s.hi : s.en}</p>
                 <p className="mt-0.5 text-[13px] text-muted">{hi ? s.whyHi : s.whyEn}</p>
                 <Link href={withAs(s.href)} className="mt-1.5 inline-flex items-center gap-1 rounded-xl border border-brand/30 bg-brand-soft px-3 py-1.5 text-xs font-semibold text-brand-ink">{hi ? s.btnHi : s.btnEn} <ChevronRight className="h-3.5 w-3.5" /></Link>

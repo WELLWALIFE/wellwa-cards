@@ -3,6 +3,7 @@
 // usko kya-kya rights dene hain"). Each person logs in with their own mobile through an invite link; what they may do
 // is set here. "staff" right.
 import { useCallback, useEffect, useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import Link from "next/link";
 import { Check, ChevronLeft, Copy, LoaderCircle, MessageCircle, Plus, ShieldCheck, Trash2, UserPlus } from "lucide-react";
 import { api } from "@/lib/poster-client";
@@ -72,7 +73,7 @@ export default function StaffPage() {
     await load(); return true;
   }
   async function remove(m: Member) {
-    if (!confirm(T(`Remove ${m.name}? They can no longer open your Orders. Their past work stays.`, `${m.name} को हटाएँ? वे आपके Orders नहीं खोल पाएँगे। पुराना काम रहेगा।`))) return;
+    if (!(await confirmSheet({ title: T(`Remove ${m.name}?`, `${m.name} को हटाएँ?`), body: T("They can no longer open your Orders. Their past work stays.", "वे आपके Orders नहीं खोल पाएँगे। पुराना काम रहेगा।"), ok: T("Remove", "हटाएँ"), danger: true, hi }))) return;
     setBusy(m.id);
     const p = new URLSearchParams(ws.q); p.set("id", m.id);
     const r = await api<{ error?: string }>(`/api/jobs/staff?${p}`, { method: "DELETE" });

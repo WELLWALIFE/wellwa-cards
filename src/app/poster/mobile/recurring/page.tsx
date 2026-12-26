@@ -2,6 +2,7 @@
 // Recurring bills: the same bill for a customer every month (or 3 / 6 / 12 months) by itself — fees, rent, tiffin, AMC. The daily
 // run makes the bill on its day and sends it on the shop's linked WhatsApp; the customer's link has the UPI QR / Pay online.
 import { useCallback, useEffect, useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, LoaderCircle, Pause, Play, Plus, Repeat, Trash2 } from "lucide-react";
@@ -48,7 +49,7 @@ export default function RecurringPage() {
     setBusy("");
   }
   async function remove(p: RecurPlan) {
-    if (!window.confirm(T(`Stop ${p.name}'s recurring bill for good? Bills already made stay.`, `${p.name} का हर बार वाला बिल हमेशा के लिए बंद करें? बने हुए बिल रहेंगे।`))) return;
+    if (!(await confirmSheet({ title: T(`Stop ${p.name}'s recurring bill for good?`, `${p.name} का हर बार वाला बिल हमेशा के लिए बंद करें?`), body: T("Bills already made stay. To start it again you will have to set it up again.", "बने हुए बिल रहेंगे। फिर से शुरू करने के लिए इसे दोबारा बनाना होगा।"), ok: T("Stop", "बंद करें"), danger: true, hi }))) return;
     setBusy(p.id);
     try {
       const r = await api<{ plans?: RecurPlan[] }>(`/api/mobile/recurring${asQ ? `${asQ}&` : "?"}id=${p.id}`, { method: "DELETE" });
@@ -65,7 +66,7 @@ export default function RecurringPage() {
 
   return (
     <div className="space-y-3">
-      <Link href={`/poster/mobile${asQ}`} className="inline-flex items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {shopLabel(g, hi)}</Link>
+      <Link href={`/poster/mobile${asQ}`} className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {shopLabel(g, hi)}</Link>
       <h1 className="flex items-center gap-2 text-lg font-bold"><Repeat className="h-5 w-5 text-brand" /> {T("Recurring bills", "हर बार वाले बिल")}</h1>
       <p className="text-[13px] text-muted">{T(
         "For money that comes again and again from the same customer — fees, rent, tiffin, a yearly service. Add the customer once: on its day the bill is made by itself (around 11 am) and sent to the customer on your WhatsApp. It shows in All bills and in Udhaar until they pay.",

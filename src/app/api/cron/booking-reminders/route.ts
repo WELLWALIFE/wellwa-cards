@@ -15,7 +15,7 @@ import { restAsService } from "@/lib/poster-server";
 import { serviceConfigured } from "@/lib/admin-guard";
 import { notify } from "@/lib/notify";
 import { ownerPlanExpiry } from "@/lib/crm-server";
-import { sendVia } from "@/lib/customer-send";
+import { autoStopFor, sendVia } from "@/lib/customer-send";
 import { BOOKING_COLS, customerReminder, fmtWhen, relDay, tapLink, type Booking } from "@/lib/bookings";
 import { watched } from "@/lib/job-runs";
 
@@ -40,7 +40,7 @@ export const GET = watched("booking-reminders", async function GET(request: Requ
     if (part.length < PAGE) break;
   }
   const cards = new Map<string, CardRow>();
-  const stats = { customer: 0, handed: 0, owner: 0, notSent: 0 };
+  const stats = { customer: 0, handed: 0, owner: 0, notSent: 0, stopped: 0 };
   for (const b of list) {
     const ahead = new Date(b.starts_at).getTime() - now;
     const want24 = !b.reminded_customer_24h && ahead <= 25 * H && ahead > 22 * H;
@@ -57,7 +57,14 @@ export const GET = watched("booking-reminders", async function GET(request: Requ
     const stamp: Record<string, string> = {};
     const nowIso = new Date(now).toISOString();
 
-    if ((want24 || want2) && b.phone.replace(/\D/g, "").length >= 10) {
+    // The stop list (lib/customer-send.ts): the owner stopped all automatic sending, or this customer said stop. Then the customer's
+    // reminder does not go and is not handed to the owner to forward. "all": no stamp, so it still goes if the switch is put back
+    // while its time window lasts. The customer's own stop: stamped, it is never due again. The owner's own reminder below goes on.
+    const stop = (want24 || want2) && b.phone.replace(/\D/g, "").length >= 10 ? await autoStopFor(b.owner_id, b.phone) : null;
+    if (stop) {
+      stats.stopped++;
+      if (stop === "customer") { if (want24) stamp.reminded_customer_24h = nowIso; if (want2) stamp.reminded_customer_2h = nowIso; }
+    } else if ((want24 || want2) && b.phone.replace(/\D/g, "").length >= 10) {
       const text = customerReminder(b, business, hindi);
       const expiry = await ownerPlanExpiry(b.owner_id);
       let sent = false;

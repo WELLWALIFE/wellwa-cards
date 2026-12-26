@@ -1,6 +1,7 @@
 "use client";
 // "Connect Facebook / Instagram" block (settings) + the connected-accounts list.
 import { ConnectConsent } from "@/components/poster/connect-consent";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { useCallback, useEffect, useState } from "react";
 import { LoaderCircle, Plus, Trash2, RefreshCw } from "lucide-react";
 import { api } from "@/lib/poster-client";
@@ -67,7 +68,7 @@ export function SocialConnect({ returnTo = "/poster/settings" }: { returnTo?: st
     if (err) { setMsg(err); setBusy(false); }
   }
   async function remove(id: string) {
-    if (!confirm(t.removeAcct)) return;
+    if (!(await confirmSheet({ title: t.removeAcct, body: hi ? "इस पर post जाना बंद हो जाएगा। आप इसे कभी भी फिर से जोड़ सकते हैं।" : "Posts will stop going to it. You can connect it again any time.", ok: hi ? "हटाएँ" : "Remove", danger: true, hi }))) return;
     setRowErr(null);
     const r = await api("/api/social/accounts", { method: "DELETE", json: { id } });
     if (!r.ok) { setRowErr({ id, text: hi ? "Account हट नहीं पाया। दोबारा try करें।" : "Could not remove this account. Please try again." }); return; }

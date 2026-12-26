@@ -7,17 +7,18 @@
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
-import { Eye, Headset, ScreenShare, ShieldCheck, X } from "lucide-react";
+import { Eye, Headset, ShieldCheck, X } from "lucide-react";
 import { isLoggedIn } from "@/lib/poster-client";
 import { SHARE_SCREEN_EVENT } from "@/components/poster/share-screen";
 import { useT } from "@/lib/poster-i18n";
+
+/** Opens the Help sheet from the one floating button (components/poster/float-dock.tsx, 26 Dec 2026: the round button of its own is gone). */
+export const HELP_OPEN_EVENT = "shubhora:help-open";
 
 export function HelpDock() {
   const path = usePathname() ?? "/poster";
   const { lang } = useT();
   const hi = lang !== "en";
-  /** Put away with its cross: for this visit only (a refresh, or opening the app again, brings it back). */
-  const [gone, setGone] = useState(false);
   const [open, setOpen] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
 
@@ -34,6 +35,11 @@ export function HelpDock() {
     return () => { on = false; clearTimeout(t); sub.subscription?.unsubscribe(); };
   }, [path]);
   useEffect(() => { setOpen(false); }, [path]);
+  useEffect(() => {
+    const show = () => setOpen(true);
+    window.addEventListener(HELP_OPEN_EVENT, show);
+    return () => window.removeEventListener(HELP_OPEN_EVENT, show);
+  }, []);
 
   /** Admin or Franchise: both are the same Share Screen (a request / a link), asked for here and confirmed in its own dialog. */
   function openShare(kind: "admin" | "link") {
@@ -45,26 +51,6 @@ export function HelpDock() {
 
   return (
     <>
-      {/* The Help button: same corner on every screen. */}
-      {/* One round button that says what it is: "Share screen" and a small "Help" INSIDE the circle, see-through so the screen under
-          it still shows, and a small cross to put it away (owner, 23 Dec 2026). Put away, it stays away only until the app is opened
-          or refreshed again — nothing is remembered. */}
-      {!gone && (
-        <div className="help-dock fixed right-3 z-40" style={{ bottom: "calc(68px + env(safe-area-inset-bottom))" }}>
-          <button type="button" onClick={() => setOpen(true)} aria-label={hi ? "Screen share और मदद" : "Share screen and help"}
-            className="flex h-[68px] w-[68px] flex-col items-center justify-center rounded-full border-2 border-brand/70 bg-surface/60 text-brand-ink shadow-lg backdrop-blur-[2px] transition hover:bg-surface/90 active:bg-surface/90">
-            <ScreenShare className="h-4 w-4 text-brand" />
-            <span className="mt-0.5 text-[10px] font-bold leading-[1.05]">{hi ? "Screen" : "Share"}</span>
-            <span className="text-[10px] font-bold leading-[1.05]">{hi ? "share" : "screen"}</span>
-            <span className="mt-0.5 text-[8.5px] font-semibold leading-none text-muted">{hi ? "मदद" : "Help"}</span>
-          </button>
-          <button type="button" onClick={() => setGone(true)} aria-label={hi ? "यह बटन हटाएँ" : "Hide this button"}
-            className="absolute -right-1 -top-1 grid h-[22px] w-[22px] place-items-center rounded-full border border-border bg-surface text-muted shadow-md hover:text-ink">
-            <X className="h-3 w-3" />
-          </button>
-        </div>
-      )}
-
       {open && (
         <div className="fixed inset-0 z-[55] flex items-end justify-center bg-black/40" onClick={() => setOpen(false)}>
           <div className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-surface p-5 pb-8" onClick={(e) => e.stopPropagation()}>

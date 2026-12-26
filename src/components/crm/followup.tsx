@@ -65,15 +65,15 @@ export function FollowupCard({ onChanged }: { onChanged: () => void }) {
   return (
     <section className="space-y-2 rounded-2xl border border-border bg-surface p-3 text-sm">
       <h3 className="flex items-center gap-1.5 font-bold text-ink"><Repeat className="h-4 w-4 text-brand" /> {T("Auto follow-up", "अपने-आप follow-up")}<AppHelp e={HELP_CRM.followupCard} /></h3>
-      {!meta.ready && <p className="rounded-xl bg-danger/10 px-3 py-2 text-[11px] font-semibold text-danger">{T("Run migration 0116 first — until then nothing is sent.", "पहले migration 0116 चलाएँ — तब तक कुछ नहीं जाएगा।")}</p>}
+      {!meta.ready && <p className="rounded-xl bg-danger/10 px-3 py-2 text-xs font-semibold text-danger">{T("Run migration 0116 first — until then nothing is sent.", "पहले migration 0116 चलाएँ — तब तक कुछ नहीं जाएगा।")}</p>}
       <label className="flex items-center justify-between gap-3 text-xs font-semibold text-ink">{T("Send these messages by themselves", "ये messages अपने-आप भेजें")}<input type="checkbox" checked={on} disabled={busy} onChange={(e) => void save(e.target.checked)} /></label>
-      <ul className="list-disc space-y-0.5 pl-4 text-[11px] text-muted">{rules.map((r) => <li key={r}>{r}</li>)}</ul>
+      <ul className="list-disc space-y-0.5 pl-4 text-xs text-muted">{rules.map((r) => <li key={r}>{r}</li>)}</ul>
       {steps.map((s, i) => (
         <div key={i} className="space-y-1.5 rounded-xl border border-border p-2">
           <div className="flex items-center gap-2 text-xs text-ink">
             <span className="font-semibold">{T(`Message ${i + 1} · day`, `Message ${i + 1} · दिन`)}</span>
             <input type="number" min={1} max={60} value={s.day} onChange={(e) => edit(i, { day: parseInt(e.target.value || "0", 10) })} className={inputCls + " w-20"} />
-            <button type="button" onClick={() => { setOk(false); setSteps(steps.filter((_, j) => j !== i)); }} className="ml-auto rounded-lg px-2 py-1 text-xs text-danger" aria-label="remove">✕</button>
+            <button type="button" onClick={() => { setOk(false); setSteps(steps.filter((_, j) => j !== i)); }} className="inline-flex min-h-10 items-center justify-center ml-auto rounded-lg px-2 py-1 text-xs text-danger" aria-label="remove">✕</button>
           </div>
           <textarea value={s.text} onChange={(e) => edit(i, { text: e.target.value.slice(0, 1000) })} rows={4} className={inputCls} />
         </div>
@@ -82,7 +82,7 @@ export function FollowupCard({ onChanged }: { onChanged: () => void }) {
         {steps.length < FU_MAX_STEPS && <button type="button" onClick={() => { setOk(false); setSteps([...steps, { day: (steps[steps.length - 1]?.day ?? 0) + 3, text: "" }]); }} className="rounded-xl border border-dashed border-border px-3 py-2 text-xs font-semibold text-brand-ink">＋ {T("Add a message", "message जोड़ें")}</button>}
         <button type="button" onClick={() => { setOk(false); setSteps(defaultSteps(meta.kind, hi)); }} className="rounded-xl border border-border px-3 py-2 text-xs text-muted">{T("Default messages", "पहले से लिखे messages")}</button>
       </div>
-      <p className="text-[11px] text-faint">{T("Day = days after they first wrote / the call. Fill-ins:", "दिन = पहले message / call के इतने दिन बाद। अपने-आप भरेंगे:")} {PLACEHOLDERS.join(" ")}{meta.kind === "shop" ? T(" ({checklink} and {price} are for Shubhora sales teams)", " ({checklink} और {price} Shubhora sales team के लिए हैं)") : ""}</p>
+      <p className="text-xs text-faint">{T("Day = days after they first wrote / the call. Fill-ins:", "दिन = पहले message / call के इतने दिन बाद। अपने-आप भरेंगे:")} {PLACEHOLDERS.join(" ")}{meta.kind === "shop" ? T(" ({checklink} and {price} are for Shubhora sales teams)", " ({checklink} और {price} Shubhora sales team के लिए हैं)") : ""}</p>
       {err && <p className="text-xs text-danger">{err}</p>}
       <button type="button" disabled={busy} onClick={() => void save()} className="grad-brand inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : ok ? <Check className="h-4 w-4" /> : null} {ok ? L.saved : L.save}</button>
     </section>
@@ -117,7 +117,7 @@ export function FollowupLine({ leadId }: { leadId: string }) {
   const when = (iso: string) => new Date(iso).toLocaleString(L.hi ? "hi-IN" : "en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
   const row = v.row;
   const running = !!row && !row.stopped_at;
-  const btn = (t: string, f: () => void) => <button type="button" disabled={busy} onClick={f} className="shrink-0 rounded-lg border border-border bg-surface px-2.5 py-1 font-semibold text-ink disabled:opacity-60">{busy ? "…" : t}</button>;
+  const btn = (t: string, f: () => void) => <button type="button" disabled={busy} onClick={f} className="inline-flex min-h-10 items-center justify-center shrink-0 rounded-lg border border-border bg-surface px-2.5 py-1 font-semibold text-ink disabled:opacity-60">{busy ? "…" : t}</button>;
   return (
     <div className="space-y-1 rounded-xl border border-border bg-surface px-3 py-2 text-xs">
       <div className="flex items-center gap-2">
@@ -130,8 +130,8 @@ export function FollowupLine({ leadId }: { leadId: string }) {
         <AppHelp e={HELP_CRM.followupLine} className="ml-0" />
         {running ? btn(T("Stop", "रोकें"), () => void act("stop")) : v.on ? btn(row ? T("Restart", "फिर शुरू") : T("Start", "शुरू करें"), () => void act("restart")) : null}
       </div>
-      {running && row.last_error && <p className="text-[11px] text-danger">{row.last_error}</p>}
-      {err && <p className="text-[11px] text-danger">{err}</p>}
+      {running && row.last_error && <p className="text-xs text-danger">{row.last_error}</p>}
+      {err && <p className="text-xs text-danger">{err}</p>}
     </div>
   );
 }

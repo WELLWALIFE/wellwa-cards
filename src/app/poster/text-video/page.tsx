@@ -5,6 +5,8 @@
 // The four kinds are the four engines we actually run, and each one says its own length limit and price up front,
 // so the 10-minute one is visible from the very first screen instead of hiding on another page.
 import { useEffect, useMemo, useRef, useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
+import { useT } from "@/lib/poster-i18n";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ChevronLeft, Clapperboard, Download, Film, ImagePlus, LoaderCircle, Mic, Pencil, Share2, Sparkles, UserRound, Wand2, X, Trash2 } from "lucide-react";
@@ -73,6 +75,7 @@ function audioSeconds(file: File): Promise<number> {
 
 export default function TextToVideo() {
   const router = useRouter();
+  const { lang: uiLang } = useT(); const hiUi = uiLang !== "en";   // only for the "are you sure" sheet
   const [ready, setReady] = useState(false);
   const [kind, setKind] = useState<Kind | null>(null);
   const [text, setText] = useState("");
@@ -251,7 +254,7 @@ export default function TextToVideo() {
   }
 
   async function stopJob(j: Job) {
-    if (!window.confirm("Stop this video? The credits we have not used yet come back to you.")) return;
+    if (!(await confirmSheet({ title: hiUi ? "ये video रोक दें?" : "Stop this video?", body: hiUi ? "जो credits अभी इस्तेमाल नहीं हुए, वे आपको वापस मिल जाएँगे।" : "The credits we have not used yet come back to you.", ok: hiUi ? "रोक दें" : "Stop", hi: hiUi }))) return;
     setStopping(j.id); clearRow(j.id);
     try {
       const r = await fetch(`/api/media/jobs?id=${j.id}`, { method: "DELETE" });
@@ -265,7 +268,7 @@ export default function TextToVideo() {
   }
   // Gone for good: the video file and the row. Asked for, and confirmed, because there is no undo.
   async function deleteJob(j: Job) {
-    if (!window.confirm("Delete this video? This cannot be undone.")) return;
+    if (!(await confirmSheet({ title: hiUi ? "ये video delete कर दें?" : "Delete this video?", body: hiUi ? "यह वापस नहीं आएगी।" : "It cannot be brought back.", ok: hiUi ? "Delete करें" : "Delete", danger: true, hi: hiUi }))) return;
     setDeleting(j.id); clearRow(j.id);
     try {
       const r = await fetch(`/api/media/jobs?id=${j.id}`, { method: "DELETE" });

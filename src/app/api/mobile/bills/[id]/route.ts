@@ -1,9 +1,10 @@
 // One bill: GET it; PATCH to take a payment, cancel (with a reason — its stock comes back), send on WhatsApp, or turn an estimate
-// into a bill. A bill is never deleted.
+// into a bill, or ask the customer for a review (only when the counter taps it). A bill is never deleted.
 import { NextResponse } from "next/server";
 import { restAsService } from "@/lib/poster-server";
 import { cleanPayment } from "@/lib/jewellery";
 import { BILL_COLS, billTotals, returnLines, returnedQty, type BillRow } from "@/lib/mobile";
+import { askForReview, prefsOf } from "@/lib/customer-send";
 import { billById, billLink, createBill, hideBillCost, moveStock, msCtx, msDenied, msHas, sendBill, sendReminders, shopOf, trueLines, withTotals } from "@/lib/mobile-server";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -17,7 +18,14 @@ export async function GET(request: Request, { params }: Ctx) {
   if (!bill || (!msHas(c.access, "reports") && bill.created_by !== c.scope.userId)) return NextResponse.json({ error: "Bill not found." }, { status: 404 });
   const returns = bill.kind === "sale" ? await returnsOf(c.scope.ownerId, bill.id) : [];
   const from = bill.ref_bill_id ? await billById(c.scope.ownerId, bill.ref_bill_id) : null;
-  return NextResponse.json({ returned: returnedQty(bill, returns), returns: returns.map((r) => ({ id: r.id, code: r.code, total_paise: r.total_paise })), from: from ? { id: from.id, code: from.code } : null,
+  // "After the bill, the next thing" (launch plan F3): may this bill ask for a review, and which customer in Customers is it.
+  const ten = String(bill.customer_phone ?? "").replace(/\D/g, "").slice(-10);
+  const sold = bill.kind === "sale" && bill.status !== "cancelled" && ten.length === 10;
+  const [prefs, lead] = sold ? await Promise.all([
+    prefsOf(c.scope.ownerId).catch(() => null),
+    restAsService<{ id: string }[]>(`leads?owner_id=eq.${c.scope.ownerId}&phone=ilike.*${ten}&select=id&order=created_at.desc&limit=1`).then((r) => (Array.isArray(r.data) ? r.data[0]?.id ?? null : null)).catch(() => null),
+  ]) : [null, null];
+  return NextResponse.json({ review: !!prefs?.review_ask, lead, returned: returnedQty(bill, returns), returns: returns.map((r) => ({ id: r.id, code: r.code, total_paise: r.total_paise })), from: from ? { id: from.id, code: from.code } : null,
     bill: hideBillCost(bill, c.access), setup: c.setup, access: c.access, shop: await shopOf(c.scope.ownerId, c.setup), link: billLink(bill) });
 }
 
@@ -84,6 +92,15 @@ export async function PATCH(request: Request, { params }: Ctx) {
     }
     case "send":
       return NextResponse.json(await sendBill(scope, setup, bill));
+    case "review": {
+      // Asked by a tap on the saved bill, never by itself. askForReview keeps its own checks: the owner's "ask for reviews"
+      // switch, the plan, the linked WhatsApp; without a linked number the owner gets the message ready to send.
+      if (bill.kind !== "sale" || bill.status === "cancelled") return NextResponse.json({ error: "A review is asked on a live bill." }, { status: 400 });
+      if (!bill.customer_phone) return NextResponse.json({ error: "No customer number on this bill." }, { status: 400 });
+      if (!(await prefsOf(scope.ownerId)).review_ask) return NextResponse.json({ error: "Asking for reviews is switched off in your settings." }, { status: 400 });
+      await askForReview(scope.ownerId, { name: bill.customer_name ?? "", phone: bill.customer_phone }, `mbill:${bill.id}`);
+      return NextResponse.json({ asked: true });
+    }
     case "remind": {
       // The customer's udhaar on WhatsApp now: one message with every bill they owe on.
       if (bill.kind !== "sale" || bill.status !== "open" || bill.balance_paise <= 0) return NextResponse.json({ error: "Nothing is due on this bill." }, { status: 400 });

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useT } from "@/lib/poster-i18n";
 import { goBack } from "@/lib/nav-back";
+import { SupportLine } from "@/components/support-line";
 
 const TOPICS = [
   { key: "facebook", emoji: "📘", en: "How to create a Facebook Page", hi: "Facebook Page कैसे बनाएँ", enLine: "For a shop that has no Facebook Page yet. Five small steps.", hiLine: "जिस दुकान का अभी Facebook Page नहीं है, उसके लिए। पाँच छोटे step।" },
@@ -33,6 +34,8 @@ export default function GuideListPage() {
           </Link>
         ))}
       </div>
+      {/* Where to ask, and when the answer comes (launch plan E8). */}
+      <SupportLine hi={hi} />
     </div>
   );
 }

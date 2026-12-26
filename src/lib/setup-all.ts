@@ -1,0 +1,235 @@
+// "One set-up page" (docs/LAUNCH-PLAN.md, D): every set-up of the app on one page, each line with its state and ONE button that
+// opens the place where it is really set. This file is only the thinking: which lines there are, what each one's state is from the
+// facts that were read, "Ready for customers: N of M", and which single step comes next. It changes nothing and knows no screen.
+// A fact that could not be read is null: its line says "could not check", is never counted as done and is never pushed as the next step.
+// Pure; tested in setup-all.test.mjs. The facts come from /api/setup/state (the account's records) and from the phone itself.
+
+export type SetupKey =
+  | "business" | "hours" | "website" | "bills"
+  | "mobile" | "whatsapp" | "line"
+  | "who" | "training" | "followups" | "staff" | "manager"
+  | "posts" | "google" | "facebook" | "instagram"
+  | "push" | "language" | "password" | "delete";
+export type GroupKey = "business" | "numbers" | "customers" | "posts" | "you";
+/** on / off / unfinished are the three pills. unknown = could not be read. plan = not in this account's plan. none = a line with no state. */
+export type SetupState = "on" | "off" | "unfinished" | "unknown" | "plan" | "none";
+export type Speak = "off" | "less" | "normal" | "more";
+export type Conn = "ok" | "reconnect" | "none";
+export type Who = "ai" | "me" | "ai_then_me";
+
+/** What /api/setup/state answers: the account's own records. Every part is null when it could not be read. */
+export type ServerFacts = {
+  /** Bills & accounts is open for this account (a running plan, or the bills add-on). */
+  billsOpen: boolean | null;
+  card: { id: string; real: boolean; site: boolean; hours: boolean; taught: boolean } | null;
+  products: number | null;
+  staff: number | null;
+  followups: boolean | null;
+  social: { facebook: Conn; instagram: Conn; autoPost: boolean } | null;
+  google: { conn: Conn; autoPost: boolean } | null;
+  bills: { shop: boolean; pay: boolean } | null;
+  manager: { name: string; named: boolean; speak: Speak; line: boolean } | null;
+};
+export const NO_SERVER_FACTS: ServerFacts = { billsOpen: null, card: null, products: null, staff: null, followups: null, social: null, google: null, bills: null, manager: null };
+
+/** Everything the page knows: the records above and what the phone itself can tell. */
+export type SetupFacts = ServerFacts & {
+  /** A running plan, or the WhatsApp AI bought alone: the AI may answer customers. */
+  aiPlan: boolean | null;
+  /** A running plan, or daily posters bought alone. */
+  postsPlan: boolean | null;
+  business: { name: boolean; kind: boolean } | null;
+  /** A mobile number is saved for the login. */
+  mobile: boolean | null;
+  wa: { linked: boolean; broken: boolean } | null;
+  /** The AI's own switch on the WhatsApp number (asked only when the number is linked). */
+  aiOn: boolean | null;
+  /** The owner's choice "who answers customers"; null = never chosen, or could not be asked. */
+  who: Who | null;
+  push: "on" | "off" | "blocked" | "unsupported" | null;
+};
+export const NO_FACTS: SetupFacts = { ...NO_SERVER_FACTS, aiPlan: null, postsPlan: null, business: null, mobile: null, wa: null, aiOn: null, who: null, push: null };
+
+type Words = { en: string; hi: string };
+type Def = {
+  key: SetupKey; group: GroupKey; emoji: string; en: string; hi: string; subEn: string; subHi: string;
+  /** Counted in "Ready for customers", and its place in the order of the next step (1 = first). */
+  step?: number;
+  /** A switch says On / Off; a thing to fill in says Done / Not done. */
+  kind: "switch" | "task" | "plain";
+  /** The business's own: a staff login never sees it. */
+  owner: boolean;
+  href: (f: SetupFacts) => string;
+  state: (f: SetupFacts) => SetupState;
+  /** One more line under the name, from the facts (which name, who answers). */
+  note?: (f: SetupFacts) => Words | null;
+};
+
+export const SETUP_GROUPS: { key: GroupKey; en: string; hi: string }[] = [
+  { key: "business", en: "Your business", hi: "आपका कारोबार" },
+  { key: "numbers", en: "Your numbers", hi: "आपके नंबर" },
+  { key: "customers", en: "Customers and team", hi: "ग्राहक और team" },
+  { key: "posts", en: "Posts and connections", hi: "Post और जुड़े हुए account" },
+  { key: "you", en: "This phone and your account", hi: "यह phone और आपका account" },
+];
+
+const PLAN_HREF = "/poster/plan";
+const HERE = "/poster/setup/all";
+const conn = (c: Conn | undefined | null): SetupState => (c == null ? "unknown" : c === "ok" ? "on" : c === "reconnect" ? "unfinished" : "off");
+const SPEAK_WORD: Record<Speak, Words> = { off: { en: "Off", hi: "बंद" }, less: { en: "Less", hi: "कम" }, normal: { en: "Normal", hi: "ठीक" }, more: { en: "More", hi: "ज़्यादा" } };
+export const SPEAK_KEYS: Speak[] = ["off", "less", "normal", "more"];
+export const speakWord = (s: Speak, hi: boolean) => SPEAK_WORD[s][hi ? "hi" : "en"];
+
+const DEFS: Def[] = [
+  /* ---- your business ---- */
+  { key: "business", group: "business", emoji: "🏪", en: "Business details", hi: "कारोबार की जानकारी", subEn: "Name, kind of work and city", subHi: "नाम, काम और शहर", step: 1, kind: "task", owner: true,
+    href: () => "/poster/onboard?step=site",
+    state: (f) => (!f.business ? "unknown" : f.business.name && f.business.kind ? "on" : f.business.name || f.business.kind ? "unfinished" : "off") },
+  { key: "website", group: "business", emoji: "🌐", en: "Website and card", hi: "Website और card", subEn: "Your business on one link", subHi: "आपका कारोबार एक link पर", step: 3, kind: "task", owner: true,
+    href: () => "/poster/site",
+    state: (f) => (!f.card ? "unknown" : f.card.real && f.card.site ? "on" : f.card.real ? "unfinished" : "off"),
+    note: (f) => (f.card?.real && !f.card.site ? { en: "The card is made. The website is not on yet.", hi: "Card बन गया है। Website अभी चालू नहीं है।" } : null) },
+  { key: "hours", group: "business", emoji: "🕘", en: "Opening hours", hi: "खुलने का समय", subEn: "When your shop is open, shown to customers", subHi: "दुकान कब खुली है, ग्राहकों को दिखता है", step: 7, kind: "task", owner: true,
+    href: (f) => (f.card?.real && f.card.id ? `/poster/d/editor?id=${f.card.id}&focus=hours` : "/poster/site"),
+    state: (f) => (!f.card ? "unknown" : f.card.hours ? "on" : "off"),
+    note: (f) => (f.card && !f.card.real ? { en: "Make your card first. The hours go on it.", hi: "पहले card बनाएँ। समय उसी पर लिखा जाता है।" } : null) },
+  { key: "bills", group: "business", emoji: "🧾", en: "Bills and payments", hi: "बिल और payment", subEn: "Shop name on the bill and how customers pay you", subHi: "बिल पर दुकान का नाम और ग्राहक पैसा कैसे दें", step: 10, kind: "task", owner: true,
+    href: () => "/poster/mobile/settings",
+    state: (f) => (f.billsOpen === false ? "plan" : f.billsOpen === null || !f.bills ? "unknown" : f.bills.shop && f.bills.pay ? "on" : f.bills.shop || f.bills.pay ? "unfinished" : "off"),
+    note: (f) => (f.billsOpen && f.bills && f.bills.shop !== f.bills.pay ? (f.bills.shop ? { en: "Add your UPI or online payment so customers can pay.", hi: "UPI या online payment जोड़ें ताकि ग्राहक पैसा दे सकें।" } : { en: "Write your shop's name for the bill.", hi: "बिल के लिए दुकान का नाम लिखें।" }) : null) },
+
+  /* ---- your numbers ---- */
+  { key: "mobile", group: "numbers", emoji: "📱", en: "Login mobile number", hi: "Login का mobile नंबर", subEn: "The number you log in with", subHi: "जिस नंबर से आप login करते हैं", step: 2, kind: "task", owner: true,
+    href: () => `/poster/onboard?step=you&back=${HERE}`,
+    state: (f) => (f.mobile === null ? "unknown" : f.mobile ? "on" : "off") },
+  { key: "whatsapp", group: "numbers", emoji: "💬", en: "WhatsApp number for customers", hi: "ग्राहकों वाला WhatsApp नंबर", subEn: "Linked by scanning a code. Customers write to it.", subHi: "Code scan करके जुड़ता है। ग्राहक इसी पर लिखते हैं।", step: 4, kind: "task", owner: true,
+    href: () => "/poster/leads?tab=wa",
+    state: (f) => (!f.wa ? "unknown" : f.wa.linked && !f.wa.broken ? "on" : f.wa.linked ? "unfinished" : "off"),
+    note: (f) => (f.wa?.linked && f.wa.broken ? { en: "Messages are not coming in. Link the number again.", hi: "Message नहीं आ रहे। नंबर फिर से जोड़ें।" } : null) },
+  { key: "line", group: "numbers", emoji: "📞", en: "AI Manager's own number", hi: "AI Manager का अपना नंबर", subEn: "A second WhatsApp number your team hears from", subHi: "दूसरा WhatsApp नंबर, जिससे आपकी team को message जाते हैं", kind: "task", owner: true,
+    href: () => "/poster/manager",
+    state: (f) => (!f.manager ? "unknown" : f.manager.line ? "on" : "off") },
+
+  /* ---- customers and team ---- */
+  { key: "who", group: "customers", emoji: "🙋", en: "Who answers customers", hi: "ग्राहकों को जवाब कौन देता है", subEn: "The AI, or you yourself", subHi: "AI, या आप खुद", step: 5, kind: "switch", owner: true,
+    href: () => "/poster/ai",
+    // A choice made is a finished line, whichever it is. With no choice on record the AI's own switch tells: on = the AI answers.
+    state: (f) => (f.aiPlan === false ? "plan" : f.who === "ai" || f.who === "ai_then_me" ? "on" : f.who === "me" ? "off" : f.wa && !f.wa.linked ? "off" : f.aiOn === null ? "unknown" : f.aiOn ? "on" : "off"),
+    note: (f) => (f.aiPlan === false ? null
+      : f.who === "ai" ? { en: "The AI answers.", hi: "AI जवाब देता है।" }
+      : f.who === "ai_then_me" ? { en: "The AI answers first, then you.", hi: "पहले AI जवाब देता है, फिर आप।" }
+      : f.who === "me" ? { en: "You answer yourself.", hi: "आप खुद जवाब देते हैं।" }
+      : f.wa && !f.wa.linked ? { en: "Link your WhatsApp number first.", hi: "पहले अपना WhatsApp नंबर जोड़ें।" }
+      : f.aiOn ? { en: "The AI answers.", hi: "AI जवाब देता है।" } : f.aiOn === false ? { en: "The AI is off. You answer yourself.", hi: "AI बंद है। आप खुद जवाब देते हैं।" } : null) },
+  { key: "training", group: "customers", emoji: "🤖", en: "AI training and prices", hi: "AI की training और दाम", subEn: "What the AI knows about your business and your prices", subHi: "AI आपके कारोबार और दाम के बारे में क्या जानता है", step: 6, kind: "task", owner: true,
+    href: (f) => (f.card?.real && f.card.taught && f.products === 0 ? "/poster/products" : "/poster/ai"),
+    state: (f) => {
+      if (f.aiPlan === false) return "plan";
+      if (!f.card) return "unknown";
+      if (!f.card.real) return "off";
+      if (f.card.taught && (f.products ?? 0) > 0) return "on";
+      if (f.products === null && !f.card.taught) return "unknown";
+      return f.card.taught || (f.products ?? 0) > 0 ? "unfinished" : "off";
+    },
+    note: (f) => (f.aiPlan === false || !f.card?.real ? null
+      : f.card.taught && f.products === 0 ? { en: "Add your products with prices.", hi: "अपने products दाम के साथ जोड़ें।" }
+      : !f.card.taught && (f.products ?? 0) > 0 ? { en: "Prices are there. Tell the AI more about your business.", hi: "दाम हैं। AI को अपने कारोबार के बारे में और बताएँ।" } : null) },
+  { key: "followups", group: "customers", emoji: "🔔", en: "Follow-ups", hi: "Follow-up", subEn: "Customers who went quiet are reminded by themselves", subHi: "जो ग्राहक चुप हो गए, उन्हें अपने-आप याद दिलाया जाता है", kind: "switch", owner: true,
+    href: () => "/poster/crm?s=settings",
+    state: (f) => (f.followups === null ? "unknown" : f.followups ? "on" : "off") },
+  { key: "staff", group: "customers", emoji: "🪪", en: "Staff", hi: "Staff", subEn: "Your people, their work and their login", subHi: "आपके लोग, उनका काम और उनका login", kind: "task", owner: true,
+    href: () => "/poster/staff",
+    state: (f) => (f.staff === null ? "unknown" : f.staff > 0 ? "on" : "off"),
+    note: (f) => (f.staff ? { en: f.staff === 1 ? "1 person added." : `${f.staff} people added.`, hi: `${f.staff} लोग जुड़े हैं।` } : null) },
+  { key: "manager", group: "customers", emoji: "📋", en: "AI Manager: its name and how much it speaks", hi: "AI Manager: उसका नाम और वह कितना बोले", subEn: "How much it writes to you", subHi: "वह आपको कितना लिखे", kind: "switch", owner: true,
+    href: () => "/poster/manager",
+    state: (f) => (!f.manager ? "unknown" : f.manager.speak === "off" ? "off" : "on"),
+    note: (f) => (f.manager ? { en: `Name: ${f.manager.name}. Speaks: ${SPEAK_WORD[f.manager.speak].en}.`, hi: `नाम: ${f.manager.name}। बोलना: ${SPEAK_WORD[f.manager.speak].hi}।` } : null) },
+
+  /* ---- posts and connections ---- */
+  { key: "google", group: "posts", emoji: "🔎", en: "Google", hi: "Google", subEn: "Your shop on Google Search and Maps", subHi: "Google Search और Maps पर आपकी दुकान", step: 8, kind: "task", owner: true,
+    href: () => "/poster/connect", state: (f) => conn(f.google?.conn),
+    note: (f) => (f.google?.conn === "reconnect" ? { en: "It stopped working. Connect it again.", hi: "यह रुक गया है। फिर से जोड़ें।" } : null) },
+  { key: "facebook", group: "posts", emoji: "📘", en: "Facebook", hi: "Facebook", subEn: "Your Facebook Page", subHi: "आपका Facebook Page", kind: "task", owner: true,
+    href: () => "/poster/connect", state: (f) => conn(f.social?.facebook),
+    note: (f) => (f.social?.facebook === "reconnect" ? { en: "It stopped working. Connect it again.", hi: "यह रुक गया है। फिर से जोड़ें।" } : null) },
+  { key: "instagram", group: "posts", emoji: "📸", en: "Instagram", hi: "Instagram", subEn: "Your Instagram account", subHi: "आपका Instagram account", kind: "task", owner: true,
+    href: () => "/poster/connect", state: (f) => conn(f.social?.instagram),
+    note: (f) => (f.social?.instagram === "reconnect" ? { en: "It stopped working. Connect it again.", hi: "यह रुक गया है। फिर से जोड़ें।" } : null) },
+  { key: "posts", group: "posts", emoji: "📣", en: "Daily posts by themselves", hi: "रोज़ के post अपने-आप", subEn: "A new post goes out every morning", subHi: "हर सुबह नया post अपने-आप जाता है", step: 9, kind: "switch", owner: true,
+    href: () => "/poster/automations",
+    state: (f) => {
+      if (f.postsPlan === false) return "plan";
+      if (!f.social && !f.google) return "unknown";
+      if (f.social?.autoPost || f.google?.autoPost) return "on";
+      return !f.social || !f.google ? "unknown" : "off";
+    },
+    note: (f) => (f.postsPlan !== false && f.social && f.google && !f.social.autoPost && !f.google.autoPost && f.social.facebook === "none" && f.social.instagram === "none" && f.google.conn === "none"
+      ? { en: "Connect Google, Facebook or Instagram first.", hi: "पहले Google, Facebook या Instagram जोड़ें।" } : null) },
+
+  /* ---- this phone and your account ---- */
+  { key: "push", group: "you", emoji: "🔔", en: "Notifications on this phone", hi: "इस phone पर notification", subEn: "A new customer or payment rings here", subHi: "नया ग्राहक या payment आते ही यहाँ घंटी बजती है", kind: "switch", owner: false,
+    href: () => "",   // turned on right on the page: it is this phone's own switch
+    state: (f) => (f.push === null || f.push === "unsupported" ? "unknown" : f.push === "on" ? "on" : f.push === "blocked" ? "unfinished" : "off"),
+    note: (f) => (f.push === "blocked" ? { en: "They are blocked. Allow them in this phone's settings for the app.", hi: "ये रोके हुए हैं। Phone की settings में इस app के लिए चालू करें।" }
+      : f.push === "unsupported" ? { en: "This phone or browser cannot show them.", hi: "यह phone या browser इन्हें नहीं दिखा सकता।" } : null) },
+  { key: "language", group: "you", emoji: "🌐", en: "Language", hi: "भाषा", subEn: "Hindi or English on every screen", subHi: "हर screen पर हिंदी या English", kind: "plain", owner: false, href: () => "", state: () => "none" },
+  { key: "password", group: "you", emoji: "🔑", en: "Password", hi: "Password", subEn: "Change the password you log in with", subHi: "Login का password बदलें", kind: "plain", owner: true, href: () => "/poster/account/password", state: () => "none" },
+  { key: "delete", group: "you", emoji: "🗑️", en: "Delete account", hi: "Account delete करें", subEn: "Remove your account and everything in it", subHi: "अपना account और उसका सब कुछ हटाएँ", kind: "plain", owner: true, href: () => "/poster/account/delete", state: () => "none" },
+];
+export const SETUP_KEYS: SetupKey[] = DEFS.map((d) => d.key);
+
+export type Pill = { tone: "good" | "grey" | "amber"; en: string; hi: string };
+/** The small pill of a line. A switch says On / Off, a thing to fill in says Done / Not done; no pill for a line with no state. */
+export function pillOf(state: SetupState, kind: Def["kind"] = "switch"): Pill | null {
+  switch (state) {
+    case "on": return kind === "task" ? { tone: "good", en: "Done", hi: "हो गया" } : { tone: "good", en: "On", hi: "चालू" };
+    case "off": return kind === "task" ? { tone: "grey", en: "Not done", hi: "बाक़ी" } : { tone: "grey", en: "Off", hi: "बंद" };
+    case "unfinished": return { tone: "amber", en: "Not finished", hi: "अधूरा" };
+    case "plan": return { tone: "amber", en: "In the Standard plan", hi: "Standard plan में" };
+    case "unknown": return { tone: "grey", en: "Could not check", hi: "पता नहीं चला" };
+    default: return null;
+  }
+}
+/** The words on the line's one button. */
+export function buttonOf(state: SetupState): Words {
+  switch (state) {
+    case "on": return { en: "Change", hi: "बदलें" };
+    case "off": return { en: "Set up", hi: "Set करें" };
+    case "unfinished": return { en: "Finish", hi: "पूरा करें" };
+    case "plan": return { en: "See plans", hi: "Plans देखें" };
+    default: return { en: "Open", hi: "खोलें" };
+  }
+}
+
+export type SetupLine = {
+  key: SetupKey; group: GroupKey; emoji: string; en: string; hi: string; subEn: string; subHi: string;
+  state: SetupState; pill: Pill | null; button: Words; href: string; note: Words | null;
+  /** counted in "Ready for customers" for this account (a line its plan does not have is not counted) */
+  counted: boolean; done: boolean;
+};
+export type SetupView = { groups: { key: GroupKey; en: string; hi: string; lines: SetupLine[] }[]; lines: SetupLine[]; done: number; total: number; next: SetupLine | null; allDone: boolean };
+
+/** "Who answers customers" is finished once a choice is on record, whichever it is; every other line when it is on. */
+const isDone = (d: Def, state: SetupState, f: SetupFacts) => state === "on" || (d.key === "who" && state === "off" && f.who === "me");
+
+/** The whole page from the facts. `staff`: a staff login sees only what is its own (this phone), never the business's lines. */
+export function setupView(f: SetupFacts, opts: { staff?: boolean } = {}): SetupView {
+  const lines: SetupLine[] = DEFS.filter((d) => !opts.staff || !d.owner).map((d) => {
+    const state = d.state(f);
+    return {
+      key: d.key, group: d.group, emoji: d.emoji, en: d.en, hi: d.hi, subEn: d.subEn, subHi: d.subHi,
+      state, pill: pillOf(state, d.kind), button: buttonOf(state), href: state === "plan" ? PLAN_HREF : d.href(f), note: d.note?.(f) ?? null,
+      counted: d.step !== undefined && state !== "plan", done: isDone(d, state, f),
+    };
+  });
+  const counted = lines.filter((l) => l.counted);
+  const step = (l: SetupLine) => DEFS.find((d) => d.key === l.key)?.step ?? 99;
+  // The next step: the first counted line, in the order a shop really sets up, that is known to be open. What could not be read waits.
+  const next = [...counted].sort((a, b) => step(a) - step(b)).find((l) => !l.done && (l.state === "off" || l.state === "unfinished")) ?? null;
+  const done = counted.filter((l) => l.done).length;
+  return {
+    groups: SETUP_GROUPS.map((g) => ({ ...g, lines: lines.filter((l) => l.group === g.key) })).filter((g) => g.lines.length),
+    lines, done, total: counted.length, next, allDone: counted.length > 0 && done === counted.length,
+  };
+}

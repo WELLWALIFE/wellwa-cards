@@ -2,13 +2,14 @@
 // AI Training → "Jaldi setup" and "Aur settings" (owner, 20 Nov 2026: any business, any purpose — the owner guides the AI in a few
 // taps; nothing set = the AI already answers from the card). Saved as card.botRules (bridge/ai-rules.mjs), read by the WhatsApp
 // assistant and by the website chat / official WhatsApp API / phone assistant alike.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Help } from "@/components/poster/field-help";
 import { ChevronDown } from "lucide-react";
 import type { BotRules, Card } from "@/lib/types";
 import { publishCard } from "@/lib/cloud";
 import { api } from "@/lib/poster-client";
 import { waAiOn } from "@/components/poster/automations";
+import { WHO_ANSWERS_EVENT, tellWhoAnswers } from "@/components/poster/who-answers";
 
 type P = { card: Card; onSaved: (c: Card) => void; hi: boolean };
 const chip = (on: boolean) => `rounded-full border px-3 py-1.5 text-xs font-semibold ${on ? "border-brand bg-brand-soft text-brand-ink" : "border-border bg-surface text-muted"}`;
@@ -80,17 +81,21 @@ export function AiSwitch({ hi, onState }: { hi: boolean; onState?: (s: { linked:
   const T = (en: string, h: string) => (hi ? h : en);
   const [on, setOn] = useState<boolean | null>(null);
   const [swBusy, setSwBusy] = useState(false);
+  const linkedNow = useRef(false);
   useEffect(() => {
     let live = true;
+    // The choice "who answers" (who-answers.tsx, on the same screen) writes the same switch: shown here at once.
+    const sync = (e: Event) => { const d = (e as CustomEvent<{ on?: boolean }>).detail; if (live && linkedNow.current && typeof d?.on === "boolean") { setOn(d.on); onState?.({ linked: true, on: d.on }); } };
+    window.addEventListener(WHO_ANSWERS_EVENT, sync);
     // Only a linked number has an AI to switch: an unlinked one says "link first" (20 Nov 2026 live check: it read "On" with nothing linked).
     void (async () => {
       const st = await api<{ state?: string }>("/api/wa/status").catch(() => null);
       const linked = !!st?.ok && st.data.state === "connected";
       const x = linked ? await api<{ enabled?: boolean }>("/api/wa/config").catch(() => null) : null;
       const v = linked && x?.ok ? waAiOn(x.data) : null;
-      if (live) { setOn(v); onState?.({ linked, on: v === true }); }
+      if (live) { linkedNow.current = v !== null; setOn(v); onState?.({ linked, on: v === true }); }
     })();
-    return () => { live = false; };
+    return () => { live = false; window.removeEventListener(WHO_ANSWERS_EVENT, sync); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   async function master() {
@@ -98,7 +103,7 @@ export function AiSwitch({ hi, onState }: { hi: boolean; onState?: (s: { linked:
     setSwBusy(true);
     const x = await api<{ enabled?: boolean }>("/api/wa/config", { method: "POST", json: { enabled: !on } }).catch(() => null);
     setSwBusy(false);
-    if (x?.ok) { const v = waAiOn(x.data); setOn(v); onState?.({ linked: true, on: v }); }
+    if (x?.ok) { const v = waAiOn(x.data); setOn(v); onState?.({ linked: true, on: v }); tellWhoAnswers(v); }
   }
   return (
     <div className="flex items-start gap-3 rounded-2xl border border-border bg-surface p-3.5">

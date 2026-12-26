@@ -160,6 +160,8 @@ function MyPlan() {
   const status = usePlanStatus();
   const [r, setR] = useState<Res | null>(null);
   const [err, setErr] = useState("");
+  /** When this page was opened: a date is called "ahead" or "passed" against it. */
+  const [openedAt] = useState(() => Date.now());
   const [packs, setPacks] = useState<{ credits: number; paise: number }[] | null>(null);
   // "Stop automatic payment": asked first, then the result is said here.
   const [stop, setStop] = useState<"" | "ask" | "busy" | "done" | "failed">("");
@@ -199,6 +201,9 @@ function MyPlan() {
   // A plan given by Shubhora runs everything even when an old paid subscription has ended (Wellwa, 6 Dec 2026: "Your plan has
   // ended" was shown over a Growth plan given till Nov 2027): no ended / grace warning then, the given plan is shown instead.
   const givenOn = !!r.given && (!on || r.state === "expired" || r.state === "grace");
+  // "Bonus credits end on …" is said only while that day is still ahead (seen live, 26 Dec 2026: a plan that ended on 24 Oct still
+  // said "end on 24 Oct 2026"). After it the bonus credits are over: the line says only what is still true, bought credits stay.
+  const bonusRuns = !!r.expires_at && new Date(r.expires_at).getTime() > openedAt;
   // The parts box below says it with the dates; this line stays for when the dates could not be read.
   const banner = (givenOn || status?.growth) && (r.state === "expired" || r.state === "grace") ? null
     : r.state === "grace"
@@ -282,7 +287,7 @@ function MyPlan() {
         <div className="rounded-xl border border-border p-3"><p className="text-2xl font-bold tabular-nums">{r.credits.monthly}</p><p className="text-xs text-muted">{T("Bonus credits this month", "इस महीने के bonus credits")}</p></div>
         <div className="rounded-xl border border-border p-3"><p className="text-2xl font-bold tabular-nums">{r.credits.packs}</p><p className="text-xs text-muted">{T("Credits you bought (never expire)", "आपके ख़रीदे credits (कभी खत्म नहीं होते)")}</p></div>
       </div>}
-      {!welcome && <p className="text-xs text-muted">{on && r.expires_at ? <>{hi ? `Bonus credits ${d(r.expires_at)} को खत्म होंगे। बचे हुए आगे नहीं जुड़ते। Bonus credits हमेशा पहले इस्तेमाल होते हैं। ` : `Bonus credits end on ${d(r.expires_at)}. Unused ones do not carry over. Bonus credits are always used first. `}</> : r.given ? <>{T("Bought credits never expire. ", "ख़रीदे हुए credits कभी खत्म नहीं होते। ")}</> : <>{T("No plan yet — bought credits never expire. ", "अभी कोई plan नहीं — ख़रीदे हुए credits कभी खत्म नहीं होते। ")}</>}<Link href="/poster/video" className="underline">{T("Use them in Product video →", "इन्हें Product video में इस्तेमाल करें →")}</Link></p>}
+      {!welcome && <p className="text-xs text-muted">{on && r.expires_at && bonusRuns ? <>{hi ? `Bonus credits ${d(r.expires_at)} को खत्म होंगे। बचे हुए आगे नहीं जुड़ते। Bonus credits हमेशा पहले इस्तेमाल होते हैं। ` : `Bonus credits end on ${d(r.expires_at)}. Unused ones do not carry over. Bonus credits are always used first. `}</> : r.given || on ? <>{T("Bought credits never expire. ", "ख़रीदे हुए credits कभी खत्म नहीं होते। ")}</> : <>{T("No plan yet — bought credits never expire. ", "अभी कोई plan नहीं — ख़रीदे हुए credits कभी खत्म नहीं होते। ")}</>}<Link href="/poster/video" className="underline">{T("Use them in Product video →", "इन्हें Product video में इस्तेमाल करें →")}</Link></p>}
 
       {/* Flexible payments (owner, 1 Nov 2026): requests made for this account, the advance balance, "pay a different amount". */}
       {!welcome && <FlexPayments onChanged={() => void load()} />}

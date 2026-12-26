@@ -11,6 +11,7 @@ import { api, downloadPoster, shareFile } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import type { ProductSync } from "@/lib/card-personalize";
 import type { Link as GoTo, Reply, Result, Shown } from "@/lib/gm-tell-calc";
+import { isOwnName, useManagerName } from "@/components/poster/manager-name";
 
 /* ---------------- is it there yet ---------------- */
 let asking: Promise<boolean> | null = null;
@@ -63,6 +64,8 @@ export function ManagerTell({ bare = false, focus = false, onChange }: { /** Ins
   const { lang } = useT();
   const hi = lang !== "en";
   const T = (en: string, h: string) => (hi ? h : en);
+  // The owner's own name for the manager, where the box names it (components/poster/manager-name.ts).
+  const mgrName = useManagerName();
   const [text, setText] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);                       // newest first
   const [rows, setRows] = useState<Record<string, Shown>>({});
@@ -362,7 +365,7 @@ export function ManagerTell({ bare = false, focus = false, onChange }: { /** Ins
 
   return (
     <section className={bare ? "space-y-3" : "rounded-2xl border-2 border-brand/30 bg-brand-soft/30 p-3 space-y-3"}>
-      {!bare && <p className="flex items-center gap-2 text-[15px] font-bold"><Sparkles className="h-4 w-4 text-brand" /> {T("Tell your AI Manager", "अपने AI Manager को बोलें")}</p>}
+      {!bare && <p className="flex items-center gap-2 text-[15px] font-bold"><Sparkles className="h-4 w-4 text-brand" /> {isOwnName(mgrName) ? T(`Tell ${mgrName}`, `${mgrName} को बोलें`) : T("Tell your AI Manager", "अपने AI Manager को बोलें")}</p>}
       <p className="text-xs text-muted">{T("Ask anything, or tell it what to do. Before it does anything it shows you what will change, and does it only on your yes.", "कुछ भी पूछें, या बताएँ कि क्या करना है। कुछ भी करने से पहले यह दिखाएगा कि क्या बदलेगा, और आपकी हाँ पर ही करेगा।")}</p>
 
       {asked && (
@@ -376,7 +379,7 @@ export function ManagerTell({ bare = false, focus = false, onChange }: { /** Ins
       <div className="flex gap-2">
         <textarea ref={box} value={text} rows={2} maxLength={600} onChange={(e) => typed(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void say(); } }}
-          aria-label={T("Tell the AI Manager", "AI Manager को बोलें")}
+          aria-label={isOwnName(mgrName) ? T(`Tell ${mgrName}`, `${mgrName} को बोलें`) : T("Tell the AI Manager", "AI Manager को बोलें")}
           placeholder={listening ? T("Listening… speak", "सुन रहा हूँ… बोलिए") : asked ? T("Your answer…", "आपका जवाब…") : T("Write here, or tap the mic and speak", "यहाँ लिखें, या माइक दबाकर बोलें")}
           className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-brand" />
         <div className="flex shrink-0 flex-col justify-end gap-1.5">

@@ -2,6 +2,7 @@
 // One tool of "More tools" (lib/biz.ts): its list, a form made from the tool's fields, a status on every record, and — for tools
 // customers answer (events, forms, courses, jobs, complaints) — the link to share and the answers that came in.
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, Camera, ChevronDown, FileText, Link2, LoaderCircle, MessageCircle, Pencil, Plus, Printer, ReceiptText, Search, Trash2 } from "lucide-react";
@@ -138,7 +139,7 @@ export default function BizKind() {
     setBusy("");
   }
   async function remove(r: BizRecord, parent?: string) {
-    if (!window.confirm(T("Remove this for good?", "इसे हमेशा के लिए हटाएँ?"))) return;
+    if (!(await confirmSheet({ title: T("Remove this for good?", "इसे हमेशा के लिए हटाएँ?"), body: T("It cannot be brought back.", "यह वापस नहीं आएगा।"), ok: T("Remove", "हटाएँ"), danger: true, hi }))) return;
     setBusy(r.id);
     try {
       const x = await api<{ ok?: boolean }>(`/api/biz?id=${r.id}`, { method: "DELETE" });

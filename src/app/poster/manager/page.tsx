@@ -17,6 +17,7 @@ import { ManagerSetup, ManagerWatch } from "@/components/poster/manager-setup";
 import { ManagerLine, SameNumber } from "@/components/poster/manager-line";
 import { ManagerAsk } from "@/components/poster/manager-ask";
 import { ManagerTell, useTellReady } from "@/components/poster/manager-tell";
+import { MANAGER, isOwnName, useManagerName } from "@/components/poster/manager-name";
 import { ManagerGm } from "@/components/poster/manager-gm";
 import { ManagerFile } from "@/components/poster/manager-file";
 import { ManagerEyes } from "@/components/poster/manager-eyes";
@@ -59,6 +60,8 @@ export default function ManagerPage() {
   const T = (en: string, h: string) => (hi ? h : en);
   const [d, setD] = useState<Data | null>(null);
   const [tab, setTab] = useState<Tab>("today");
+  // A link may open one tab straight away (/poster/manager?tab=work — "give them their first work" after a staff member is added).
+  useEffect(() => { const t = setTimeout(() => { const q = new URLSearchParams(window.location.search).get("tab"); if (q === "work" || q === "people" || q === "money" || q === "settings") setTab(q); }, 0); return () => clearTimeout(t); }, []);
   const [told, setTold] = useState(0);            // counts what was done through the box: the business file reads itself again
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState("");
@@ -85,6 +88,9 @@ export default function ManagerPage() {
 
   /** "Tell the manager, it does it" (24 Dec 2026): there once its database step (migration 0129) has run; until then the old Ask box stays. */
   const tellReady = useTellReady();
+  // The owner's own name for it ("AI Manager" until one is given): the heading, the on / off line and the box below say it.
+  const mgrName = useManagerName();
+  const mgr = mgrName || MANAGER, ownName = isOwnName(mgrName);
   const load = useCallback(async () => {
     const r = await api<Data>("/api/manager", { fresh: true });
     if (r.ok) { setD(r.data); setSt(r.data.settings); setNow(Date.now()); }
@@ -144,7 +150,7 @@ export default function ManagerPage() {
       <div className="flex items-start gap-3">
         <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-[#7c3aed] to-[#a78bfa] text-white"><BrainCircuit className="h-6 w-6" /></span>
         <div className="min-w-0 flex-1">
-          <h1 className="text-lg font-bold">AI Manager</h1>
+          <h1 className="text-lg font-bold">{mgr}{ownName && <span className="ml-2 align-middle text-xs font-medium text-muted">AI Manager</span>}</h1>
           <p className="text-sm text-muted">{T("You give the work; the AI follows up with everyone on WhatsApp, reports to you at night, and calls you in only when it matters.", "आप काम बताइए — AI हर किसी से WhatsApp पर follow-up करेगा, रात को आपको report देगा, और ज़रूरत हो तभी आपको बुलाएगा।")}</p>
         </div>
       </div>
@@ -158,10 +164,10 @@ export default function ManagerPage() {
       <section className="rounded-2xl border border-border bg-surface p-4">
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-bold">{st.enabled ? T("The AI Manager is on", "AI Manager चालू है") : T("The AI Manager is off", "AI Manager बंद है")}</p>
+            <p className="text-sm font-bold">{st.enabled ? T(ownName ? `${mgr} is on` : "The AI Manager is on", `${mgr} चालू है`) : T(ownName ? `${mgr} is off` : "The AI Manager is off", `${mgr} बंद है`)}</p>
             <p className="text-xs text-muted">{T(`Asks everyone at ${hourLabel(st.checkin_hour)}, reports to you at ${hourLabel(st.report_hour)}.`, `सबसे ${hourLabel(st.checkin_hour)} पर पूछेगा, आपको ${hourLabel(st.report_hour)} पर report।`)}</p>
           </div>
-          <Toggle on={st.enabled} busy={busy === "settings"} label="AI Manager" onClick={() => void act("settings", { ...st, enabled: !st.enabled })} />
+          <Toggle on={st.enabled} busy={busy === "settings"} label={mgr} onClick={() => void act("settings", { ...st, enabled: !st.enabled })} />
         </div>
         <div className="mt-3 grid grid-cols-4 gap-2 text-center">
           {[[T("People", "लोग"), d.people.filter((p) => p.active).length], [T("Open work", "खुले काम"), open.length], [T("Late", "देर"), late.length], [T("Replied today", "आज जवाब"), `${answered.length}/${d.checkins.length}`]].map(([l, n]) => (
@@ -181,7 +187,7 @@ export default function ManagerPage() {
             <h2 className="text-sm font-bold">{T("Do you work alone?", "क्या आप अकेले काम करते हैं?")}</h2>
             <p className="mt-1 text-sm text-muted">{T("Then you need no team and no people here. Your own reminders already work, with nothing to switch on. Switch the AI Manager on and it also looks at your business every day and answers what you ask.", "तो आपको यहाँ टीम या लोग जोड़ने की ज़रूरत नहीं। आपकी अपनी याद बिना कुछ चालू किए चलती है। AI Manager चालू करेंगे तो वो रोज़ आपका business भी देखेगा और आपके सवालों का जवाब देगा।")}</p>
             {!st.owner_phone && <p className="mt-1 text-xs text-muted">{T("Give your own number in the step above to get it on WhatsApp too.", "WhatsApp पर भी पाने के लिए ऊपर के step में अपना number दें।")}</p>}
-            <button type="button" disabled={busy === "settings"} onClick={() => void act("settings", { ...st, enabled: true }, T("The AI Manager is on.", "AI Manager चालू हो गया।"))} className={`${btn} mt-3 min-h-11 w-full`}>{busy === "settings" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}{T("I work alone: switch it on", "मैं अकेला हूँ: चालू करें")}</button>
+            <button type="button" disabled={busy === "settings"} onClick={() => void act("settings", { ...st, enabled: true }, T(ownName ? `${mgr} is on.` : "The AI Manager is on.", `${mgr} चालू हो गया।`))} className={`${btn} mt-3 min-h-11 w-full`}>{busy === "settings" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}{T("I work alone: switch it on", "मैं अकेला हूँ: चालू करें")}</button>
           </section>
         )}
       </>}

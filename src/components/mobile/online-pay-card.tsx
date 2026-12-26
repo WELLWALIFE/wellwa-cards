@@ -2,6 +2,7 @@
 // Settings → "Online payment": the owner connects their OWN Razorpay account (Key ID + Key Secret). Then every bill link with money
 // due has a "Pay online" button; the money goes straight to their Razorpay. Only the owner sees this card.
 import { useEffect, useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { LoaderCircle } from "lucide-react";
 import { api } from "@/lib/poster-client";
 
@@ -29,7 +30,7 @@ export function OnlinePayCard({ hi, asParam }: { hi: boolean; asParam: string })
     setBusy(false);
   }
   async function remove() {
-    if (!window.confirm(T("Remove your Razorpay keys? Bill links will stop showing \"Pay online\".", "Razorpay keys हटाएँ? बिल के लिंक पर \"Pay online\" बंद हो जाएगा।"))) return;
+    if (!(await confirmSheet({ title: T("Remove your Razorpay keys?", "Razorpay keys हटाएँ?"), body: T("Bill links will stop showing \"Pay online\". You can add the keys again later.", "बिल के लिंक पर \"Pay online\" बंद हो जाएगा। आप keys बाद में फिर से डाल सकते हैं।"), ok: T("Remove", "हटाएँ"), danger: true, hi }))) return;
     setBusy(true); setNote(null);
     try {
       const r = await api<St>(`/api/mobile/online-pay${q}`, { method: "DELETE" });

@@ -11,6 +11,7 @@ import { SetupResume } from "@/components/setup-resume";
 import { HelpDock } from "@/components/poster/help-dock";
 import { ManagerDock } from "@/components/poster/manager-dock";
 import { ShareScreen } from "@/components/poster/share-screen";
+import { DesktopOnly, FloatDock } from "@/components/poster/float-dock";
 import { InAppViewer } from "@/components/poster/card-sheet";
 import { DemoReset } from "@/components/poster/demo-reset";
 import { UiLangProvider } from "@/lib/poster-i18n";
@@ -28,7 +29,7 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "Shubhora", statusBarStyle: "black-translucent" },
   icons: { icon: "/icons/app-192.png", apple: "/icons/app-192.png" },
 };
-export const viewport: Viewport = { themeColor: "#2f5bf5", width: "device-width", initialScale: 1, maximumScale: 1, viewportFit: "cover" };
+export const viewport: Viewport = { themeColor: "#2f5bf5", width: "device-width", initialScale: 1, maximumScale: 5, viewportFit: "cover" };
 
 // A phone-shaped, standalone shell: no marketing nav, bottom tab bar, safe-area padding.
 export default function PosterLayout({ children }: { children: React.ReactNode }) {
@@ -46,11 +47,15 @@ export default function PosterLayout({ children }: { children: React.ReactNode }
           <OwnerOnly><div data-chrome data-topmenu className="contents"><TopMenu /></div></OwnerOnly>
           {/* A staff login (24 Dec 2026) has its own bar and menu instead of the owner's. */}
           <div data-chrome className="contents"><StaffChrome /></div>
-          <main className="app-main flex-1 pb-24 px-4 pt-4" style={{ paddingTop: "calc(max(0.6rem, env(safe-area-inset-top)) + 2.9rem + var(--help-banner, 0px))" }}><div className="app-page"><div data-chrome className="contents"><BackBar /></div><OwnerOnly><div data-chrome className="contents"><PlanStrip /></div></OwnerOnly>{children}</div><OwnerOnly><div data-chrome className="contents"><SetupResume variant="float" /></div></OwnerOnly></main>
+          <main className="app-main flex-1 pb-24 px-4 pt-4" style={{ paddingTop: "calc(max(0.6rem, env(safe-area-inset-top)) + 2.9rem + var(--help-banner, 0px))" }}><div className="app-page"><div data-chrome className="contents"><BackBar /></div><OwnerOnly><div data-chrome className="contents"><PlanStrip /></div></OwnerOnly>{children}</div><OwnerOnly><div data-chrome className="contents"><DesktopOnly><SetupResume variant="float" /></DesktopOnly></div></OwnerOnly></main>
           <OwnerOnly><div data-chrome className="contents"><PosterNav /></div></OwnerOnly>
-          {/* One Help button on every screen, and the live-help session behind it. */}
+          {/* ONE floating button on every screen (26 Dec 2026): AI Manager, Help, Share my screen and, on a phone, Finish set-up, in one
+              small place at the bottom right (components/poster/float-dock.tsx). On a phone the "Finish setup" bar above is not drawn
+              (DesktopOnly): it is a choice in that button. The owner's login only; hidden inside another screen (data-chrome). */}
+          <OwnerOnly><div data-chrome className="contents"><FloatDock /></div></OwnerOnly>
+          {/* The Help sheet and the live-help session behind it (opened from the floating button). */}
           <OwnerOnly><div data-chrome className="contents"><HelpDock /></div></OwnerOnly>
-          {/* "Tell the manager, it does it" on every screen: the round button at the bottom left (24 Dec 2026). The owner's login only. */}
+          {/* "Tell the manager, it does it" on every screen: its sheet (24 Dec 2026), opened from the floating button. The owner's login only. */}
           <OwnerOnly><div data-chrome className="contents"><ManagerDock /></div></OwnerOnly>
           {/* "Apni screen kisi ko dikhayein": a link that lets anyone watch this screen live, and only watch (opened from the Help panel). */}
           <ShareScreen />

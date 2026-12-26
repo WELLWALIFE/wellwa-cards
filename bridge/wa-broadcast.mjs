@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { jobRuns } from "./job-runs.mjs";
+import { stopAllIn, leadSaysStop } from "./answer-mode.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const APP = path.resolve(__dirname, "..");
@@ -63,6 +64,15 @@ async function main() {
     if (!timeLeft()) break;
     const acc = (await restList(`wa_cloud_accounts?owner_id=eq.${b.owner_id}&select=phone_number_id,access_token,enabled`))[0];
     if (!acc?.enabled) { await patch(`wa_broadcasts?id=eq.${b.id}`, { status: "failed", finished_at: now }); await patch(`wa_broadcast_items?broadcast_id=eq.${b.id}&status=eq.queued`, { status: "failed", error: "API not connected" }); continue; }
+    // "Stop all automatic sending" (the owner's switch, owner_prefs.crm.stopAll; 26 Dec 2026): what is still queued does not go, and the
+    // campaign says why. It is not held back for later: a broadcast that comes out days after the switch would surprise the owner.
+    if (stopAllIn((await restList(`owner_prefs?owner_id=eq.${b.owner_id}&select=crm`))[0]?.crm)) {
+      await patch(`wa_broadcast_items?broadcast_id=eq.${b.id}&status=eq.queued`, { status: "failed", error: "stopped: all automatic sending is off", updated_at: now });
+      const all = await restList(`wa_broadcast_items?broadcast_id=eq.${b.id}&select=status`);
+      if (!all.some((x) => x.status === "sending")) await patch(`wa_broadcasts?id=eq.${b.id}`, { status: "failed", finished_at: now, sent: all.filter((x) => x.status !== "failed").length, failed: all.filter((x) => x.status === "failed").length });
+      console.log(`[broadcast] ${b.id.slice(0, 8)} stopped: the owner switched all automatic sending off`);
+      continue;
+    }
     const items = await restList(`wa_broadcast_items?broadcast_id=eq.${b.id}&status=eq.queued&select=id,lead_id,phone,name&order=id&limit=${PER_RUN}`);
     if (!items.length) {
       const counts = await restList(`wa_broadcast_items?broadcast_id=eq.${b.id}&select=status`);
@@ -75,9 +85,15 @@ async function main() {
     // per-item city from the lead (name is on the item)
     const leadIds = items.map((i) => i.lead_id).filter(Boolean);
     const cities = new Map((leadIds.length ? await restList(`leads?id=in.(${leadIds.join(",")})&select=id,city`) : []).map((l) => [l.id, l.city]));
+    // The stop list, asked again at sending time (a campaign may be scheduled days ahead): a customer who said stop since then, or
+    // was marked "not interested", is left out. Every lead row of the number counts.
+    const phones = [...new Set(items.map((i) => String(i.phone || "")).filter((x) => /^\+?\d{8,15}$/.test(x)))];
+    const stopRows = phones.length ? await restList(`leads?owner_id=eq.${b.owner_id}&phone=in.(${encodeURIComponent(phones.map((x) => `"${x}"`).join(","))})&select=phone,opted_out,tags&limit=1000`) : [];
+    const stopped = new Set(phones.filter((ph) => leadSaysStop(stopRows.filter((r) => r.phone === ph))));
     let ok = 0, bad = 0;
     for (const it of items) {
       if (!timeLeft()) break;
+      if (stopped.has(String(it.phone || ""))) { await patch(`wa_broadcast_items?id=eq.${it.id}&status=eq.queued`, { status: "failed", error: "customer asked for no messages", updated_at: now }); bad += 1; continue; }
       // Claim it: only the run that moves it from queued to sending may send it.
       const claimed = await rest(`wa_broadcast_items?id=eq.${it.id}&status=eq.queued&select=id`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ status: "sending", updated_at: new Date().toISOString() }) });
       if (!Array.isArray(claimed) || !claimed.length) continue;

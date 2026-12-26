@@ -1,20 +1,24 @@
 "use client";
 // "Apni video post karein" (owner, 21 Oct 2026): a video from the phone — made outside Shubhora — goes to the connected
 // Facebook Page and/or Instagram (as a Reel) with a caption. Upload once (progress shown), then post to the ticked accounts.
+// With `made` (a reel or product video made here, launch plan F3 "video made → post it") there is nothing to upload: the
+// same box posts that video, once.
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { Check, Film, LoaderCircle, Send, Upload, X } from "lucide-react";
 import { api } from "@/lib/poster-client";
 import { captureVideoThumb, uploadVideo, uploadVideoThumb, videoFileProblem } from "@/lib/video-upload";
 
 export type VideoAccount = { id: string; provider: "facebook" | "instagram"; name: string; status: "ok" | "reconnect" };
 
-export function VideoPost({ accounts, current, en, onPosted }: { accounts: VideoAccount[]; current: string; en: boolean; onPosted?: () => void }) {
+export function VideoPost({ accounts, current, en, onPosted, made }: { accounts: VideoAccount[]; current: string; en: boolean; onPosted?: () => void; made?: { url: string; caption?: string } }) {
   const [file, setFile] = useState<File | null>(null);
   const [pct, setPct] = useState(0);
-  const [videoUrl, setVideoUrl] = useState("");
+  const [videoUrl, setVideoUrl] = useState(made?.url ?? "");
+  const [sent, setSent] = useState(false);   // a made video went out: this box does not post it a second time
   const [thumbUrl, setThumbUrl] = useState("");
   const [thumbPreview, setThumbPreview] = useState("");
-  const [caption, setCaption] = useState("");
+  const [caption, setCaption] = useState(made?.caption ?? "");
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState<"" | "up" | "post">("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -47,7 +51,8 @@ export function VideoPost({ accounts, current, en, onPosted }: { accounts: Video
       const r = await api<{ ok?: boolean; error?: string; results?: { provider: string; ok: boolean; error?: string }[] }>("/api/social/post-video", { method: "POST", json: { video_url: videoUrl, thumb_url: thumbUrl, caption, account_ids: picked } });
       if (!r.ok) { setMsg({ ok: false, text: r.data.error || (hi ? "Post नहीं हो पाई।" : "Could not post.") }); return; }
       const bad = (r.data.results ?? []).filter((x) => !x.ok);
-      if (!bad.length) { setMsg({ ok: true, text: hi ? "✅ Video post हो गई। Facebook / Instagram पर कुछ मिनट में दिखेगी।" : "✅ Video posted. It shows on Facebook / Instagram in a few minutes." }); setFile(null); setVideoUrl(""); setThumbUrl(""); setThumbPreview(""); setCaption(""); onPosted?.(); }
+      if (!bad.length && made) { setMsg({ ok: true, text: hi ? "✅ Video post हो गई। Facebook / Instagram पर कुछ मिनट में दिखेगी।" : "✅ Video posted. It shows on Facebook / Instagram in a few minutes." }); setSent(true); onPosted?.(); }
+      else if (!bad.length) { setMsg({ ok: true, text: hi ? "✅ Video post हो गई। Facebook / Instagram पर कुछ मिनट में दिखेगी।" : "✅ Video posted. It shows on Facebook / Instagram in a few minutes." }); setFile(null); setVideoUrl(""); setThumbUrl(""); setThumbPreview(""); setCaption(""); onPosted?.(); }
       else setMsg({ ok: false, text: bad.map((x) => `${x.provider === "facebook" ? "Facebook" : "Instagram"}: ${x.error ?? (hi ? "नहीं हो पाई" : "failed")}`).join(" · ") });
     } catch { setMsg({ ok: false, text: hi ? "Internet नहीं चल रहा। फिर से कोशिश करें।" : "No internet. Please try again." }); }
     finally { setBusy(""); }
@@ -56,10 +61,10 @@ export function VideoPost({ accounts, current, en, onPosted }: { accounts: Video
   const ready = accounts.filter((a) => a.status === "ok");
   return (
     <div className="space-y-2 rounded-lg border border-border p-3">
-      <p className="text-sm font-semibold flex items-center gap-1.5"><Film className="h-4 w-4 text-brand" /> {hi ? "अपनी video post करें" : "Post your own video"}</p>
-      <p className="text-[11px] text-muted">{hi ? "Phone की कोई भी video (MP4/MOV, 60 MB तक, 90 सेकंड से कम सबसे अच्छी)। Instagram पर Reel बनकर जाती है।" : "Any video from your phone (MP4/MOV, up to 60 MB, under 90 seconds is best). On Instagram it goes as a Reel."}</p>
+      <p className="text-sm font-semibold flex items-center gap-1.5"><Film className="h-4 w-4 text-brand" /> {made ? (hi ? "यह video post करें" : "Post this video") : hi ? "अपनी video post करें" : "Post your own video"}</p>
+      {!made && <p className="text-[11px] text-muted">{hi ? "Phone की कोई भी video (MP4/MOV, 60 MB तक, 90 सेकंड से कम सबसे अच्छी)। Instagram पर Reel बनकर जाती है।" : "Any video from your phone (MP4/MOV, up to 60 MB, under 90 seconds is best). On Instagram it goes as a Reel."}</p>}
 
-      {!file ? (
+      {made ? null : !file ? (
         <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-border p-3 text-sm">
           <Upload className="h-5 w-5 text-brand" /> {hi ? "Video चुनें" : "Choose a video"}
           <input ref={input} type="file" accept="video/mp4,video/quicktime,.mp4,.mov" className="hidden" onChange={(e) => { const f = e.target.files?.[0] ?? null; e.target.value = ""; void choose(f); }} />
@@ -90,10 +95,11 @@ export function VideoPost({ accounts, current, en, onPosted }: { accounts: Video
         </div>
       )}
 
-      <button type="button" onClick={post} disabled={!videoUrl || !picked.length || busy !== ""} className="w-full inline-flex items-center justify-center gap-2 rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">
-        {busy === "post" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} {busy === "post" ? (hi ? "Post हो रही है… (Instagram पर 1–2 मिनट)" : "Posting… (Instagram takes 1–2 minutes)") : (hi ? "Video post करें" : "Post the video")}
+      <button type="button" onClick={post} disabled={!videoUrl || !picked.length || busy !== "" || sent} className="w-full inline-flex items-center justify-center gap-2 rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">
+        {busy === "post" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : sent ? <Check className="h-4 w-4" /> : <Send className="h-4 w-4" />} {sent ? (hi ? "Post हो गई ✓" : "Posted ✓") : busy === "post" ? (hi ? "Post हो रही है… (Instagram पर 1–2 मिनट)" : "Posting… (Instagram takes 1–2 minutes)") : (hi ? "Video post करें" : "Post the video")}
       </button>
       {msg && <p className={`text-xs font-semibold ${msg.ok ? "text-good" : "text-danger"}`}>{msg.text}</p>}
+      {sent && <Link href="/poster/numbers" className="flex min-h-10 items-center justify-center gap-1 rounded-xl border border-border px-3 text-sm font-semibold text-brand-ink">{hi ? "देखें इससे क्या आया →" : "See what it brought →"}</Link>}
     </div>
   );
 }

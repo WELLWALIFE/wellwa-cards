@@ -1,5 +1,6 @@
 "use client";
 import { stageName } from "@/lib/crm-forecast";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { SITE_URL } from "@/lib/site-url";
 // WhatsApp CRM for Shubhora: inbox of every lead (WhatsApp, card form, QR,
 // manual), the full chat thread with the bot's and the owner's messages, AI
@@ -171,10 +172,10 @@ export function CrmInbox() {
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, number, tag…" className="w-full bg-transparent outline-none placeholder:text-faint" />
           {q && <button type="button" onClick={() => setQ("")} aria-label="Clear"><X className="h-4 w-4 text-muted" /></button>}
         </label>
-        <button type="button" onClick={() => setView(view === "list" ? "pipeline" : "list")} className="rounded-xl border border-border bg-surface p-2 text-muted" aria-label="Toggle view">{view === "list" ? <Columns3 className="h-4 w-4" /> : <List className="h-4 w-4" />}</button>
-        {ctx.role !== "agent" && <button type="button" onClick={() => setSheet("analytics")} className="rounded-xl border border-border bg-surface p-2 text-muted" aria-label="Analytics"><BarChart3 className="h-4 w-4" /></button>}
+        <button type="button" onClick={() => setView(view === "list" ? "pipeline" : "list")} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-border bg-surface text-muted" aria-label="Toggle view">{view === "list" ? <Columns3 className="h-4 w-4" /> : <List className="h-4 w-4" />}</button>
+        {ctx.role !== "agent" && <button type="button" onClick={() => setSheet("analytics")} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-border bg-surface text-muted" aria-label="Analytics"><BarChart3 className="h-4 w-4" /></button>}
         <div className="relative">
-          <button type="button" onClick={() => setMenu((v) => !v)} className="rounded-xl border border-border bg-surface p-2 text-muted" aria-label="More"><MoreVertical className="h-4 w-4" /></button>
+          <button type="button" onClick={() => setMenu((v) => !v)} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-border bg-surface text-muted" aria-label="More"><MoreVertical className="h-4 w-4" /></button>
           {menu && (
             <div className="absolute right-0 z-20 mt-1 w-48 overflow-hidden rounded-xl border border-border bg-surface text-sm shadow-card" onMouseLeave={() => setMenu(false)}>
               {[
@@ -192,7 +193,7 @@ export function CrmInbox() {
             </div>
           )}
         </div>
-        {ctx.role !== "agent" && <button type="button" onClick={() => setAdding(true)} className="grad-brand rounded-xl p-2 text-white" aria-label="Add lead"><Plus className="h-4 w-4" /></button>}
+        {ctx.role !== "agent" && <button type="button" onClick={() => setAdding(true)} className="grid h-10 w-10 shrink-0 place-items-center grad-brand rounded-xl text-white" aria-label="Add lead"><Plus className="h-4 w-4" /></button>}
       </div>
 
       {/* filter chips */}
@@ -253,15 +254,15 @@ function Row({ l, onClick }: { l: Lead; onClick: () => void }) {
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-2">
             <span className={`truncate text-sm ${l.unread ? "font-bold text-ink" : "font-semibold text-ink"}`}>{l.name || l.phone || "Unknown"}</span>
-            <span className="ml-auto shrink-0 text-[11px] text-faint">{ago(l.last_message_at || l.created_at)}</span>
+            <span className="ml-auto shrink-0 text-xs text-faint">{ago(l.last_message_at || l.created_at)}</span>
           </div>
           <p className={`truncate text-xs ${l.unread ? "text-ink" : "text-muted"}`}>{l.message || l.ai_intent || "—"}</p>
           <div className="mt-1 flex flex-wrap items-center gap-1">
-            <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${st.cls}`}>{st.label}</span>
-            {l.ai_intent && <span className="rounded-full bg-ai/10 px-1.5 py-0.5 text-[10px] font-medium text-ai">✦ {l.ai_intent}</span>}
-            {(l.tags ?? []).filter((t) => !/^star:[1-5]$/.test(t)).slice(0, 2).map((t) => <span key={t} className="rounded-full bg-surface2 px-1.5 py-0.5 text-[10px] text-muted">#{t}</span>)}
-            {l.assigned_to && <span className="rounded-full bg-surface2 px-1.5 py-0.5 text-[10px] text-muted">@{agentName(l.assigned_to)}</span>}
-            {due && <span className={`ml-auto inline-flex items-center gap-0.5 text-[10px] font-medium ${due === "overdue" ? "text-danger" : due === "today" ? "text-lead" : "text-muted"}`}><CalendarClock className="h-3 w-3" />{due === "later" ? ago(l.next_follow_up) : due}</span>}
+            <span className={`rounded-full px-1.5 py-0.5 text-xs font-semibold ${st.cls}`}>{st.label}</span>
+            {l.ai_intent && <span className="rounded-full bg-ai/10 px-1.5 py-0.5 text-xs font-medium text-ai">✦ {l.ai_intent}</span>}
+            {(l.tags ?? []).filter((t) => !/^star:[1-5]$/.test(t)).slice(0, 2).map((t) => <span key={t} className="rounded-full bg-surface2 px-1.5 py-0.5 text-xs text-muted">#{t}</span>)}
+            {l.assigned_to && <span className="rounded-full bg-surface2 px-1.5 py-0.5 text-xs text-muted">@{agentName(l.assigned_to)}</span>}
+            {due && <span className={`ml-auto inline-flex items-center gap-0.5 text-xs font-medium ${due === "overdue" ? "text-danger" : due === "today" ? "text-lead" : "text-muted"}`}><CalendarClock className="h-3 w-3" />{due === "later" ? ago(l.next_follow_up) : due}</span>}
           </div>
         </div>
         {l.unread > 0 && <span className="mt-1 grid h-5 min-w-5 place-items-center rounded-full bg-brand px-1.5 text-[11px] font-bold text-white">{l.unread}</span>}
@@ -290,13 +291,13 @@ export function Pipeline({ leads, onOpen, onMove }: { leads: Lead[]; onOpen: (id
                 <div key={l.id} draggable={!!onMove} onDragStart={onMove ? (e) => { e.dataTransfer.setData("text/lead", l.id); e.dataTransfer.effectAllowed = "move"; } : undefined} className="rounded-xl border border-border bg-surface">
                 <button type="button" onClick={() => onOpen(l.id)} className="w-full p-2 text-left">
                   <div className="flex items-center gap-1.5 text-sm font-semibold text-ink"><span className="truncate">{l.name || l.phone}</span>{l.score >= 70 && <span className="text-[10px]">🔥</span>}{l.unread > 0 && <span className="ml-auto h-2 w-2 rounded-full bg-brand" />}</div>
-                  <p className="truncate text-[11px] text-muted">{l.ai_next || l.ai_intent || l.message}</p>
-                  {l.next_follow_up && <p className={`mt-0.5 text-[10px] ${isOverdue(l.next_follow_up) ? "text-danger" : "text-faint"}`}>⏰ {when(l.next_follow_up)}</p>}
+                  <p className="truncate text-xs text-muted">{l.ai_next || l.ai_intent || l.message}</p>
+                  {l.next_follow_up && <p className={`mt-0.5 text-xs ${isOverdue(l.next_follow_up) ? "text-danger" : "text-faint"}`}>⏰ {when(l.next_follow_up)}</p>}
                 </button>
                 {onMove && <select aria-label="Move to" value="" onChange={(e) => { if (e.target.value) onMove(l.id, e.target.value); }} className="w-full rounded-b-xl border-t border-border bg-surface2/40 px-2 py-1 text-[11px] font-semibold text-muted"><option value="">Move to… / यहाँ ले जाएँ…</option>{STAGES.filter((x) => x.key !== s.key).map((x) => <option key={x.key} value={x.key}>{stageName(x.key, x.label)}</option>)}</select>}
                 </div>
               ))}
-              {xs.length === 0 && <p className="px-1 py-3 text-center text-[11px] text-faint">Empty</p>}
+              {xs.length === 0 && <p className="px-1 py-3 text-center text-xs text-faint">Empty</p>}
             </div>
           </div>
         );
@@ -448,32 +449,32 @@ export function Thread({ id, seed, wa, ctx, onBack, onLead, onTemplates, tplOpen
     <div className={embedded ? "flex h-[calc(100dvh-19rem)] min-h-[360px] flex-col overflow-hidden rounded-2xl border border-border bg-surface" : "-mx-3 flex h-[calc(100dvh-12.5rem)] min-h-[420px] flex-col overflow-hidden rounded-t-2xl border border-border bg-surface md:mx-0"}>
       {/* header */}
       {!embedded && <div className="flex items-center gap-2 border-b border-border px-2 py-2">
-        <button type="button" onClick={onBack} className="rounded-lg p-1.5 text-muted hover:bg-surface2" aria-label="Back"><ArrowLeft className="h-5 w-5" /></button>
+        <button type="button" onClick={onBack} className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-muted hover:bg-surface2" aria-label="Back"><ArrowLeft className="h-5 w-5" /></button>
         <button type="button" onClick={() => setSheet("profile")} className="flex min-w-0 flex-1 items-center gap-2 text-left">
           <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-sm font-bold text-white" style={{ background: `hsl(${hue(l?.phone || id)} 55% 50%)` }}>{l ? initial(l) : "#"}</div>
           <div className="min-w-0">
             <div className="truncate text-sm font-bold text-ink">{l?.name || l?.phone || "…"}</div>
-            <div className="flex items-center gap-1.5 text-[11px] text-muted"><span className="truncate">{l?.phone?.startsWith("+") ? l.phone : "number hidden"}</span>{l?.city && <span>· {l.city}</span>}<ChevronDown className="h-3 w-3" /></div>
+            <div className="flex items-center gap-1.5 text-xs text-muted"><span className="truncate">{l?.phone?.startsWith("+") ? l.phone : "number hidden"}</span>{l?.city && <span>· {l.city}</span>}<ChevronDown className="h-3 w-3" /></div>
           </div>
         </button>
         {l?.phone?.startsWith("+") && (
           <>
-            <a href={`tel:${l.phone}`} onClick={() => update({ note: "📞 Called" })} className="rounded-lg p-2 text-brand hover:bg-surface2" aria-label="Call"><Phone className="h-4 w-4" /></a>
-            <a href={`https://wa.me/${waNum(l.phone)}`} onClick={waClick(l.phone)} target="_blank" rel="noreferrer" className="rounded-lg p-2 text-good hover:bg-surface2" aria-label="Open in WhatsApp"><ExternalLink className="h-4 w-4" /></a>
+            <a href={`tel:${l.phone}`} onClick={() => update({ note: "📞 Called" })} className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-brand hover:bg-surface2" aria-label="Call"><Phone className="h-4 w-4" /></a>
+            <a href={`https://wa.me/${waNum(l.phone)}`} onClick={waClick(l.phone)} target="_blank" rel="noreferrer" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-good hover:bg-surface2" aria-label="Open in WhatsApp"><ExternalLink className="h-4 w-4" /></a>
           </>
         )}
       </div>}
 
       {/* stage strip */}
-      {!embedded && <div className="flex items-center gap-1.5 overflow-x-auto border-b border-border px-2 py-1.5 text-[11px] [scrollbar-width:none]">
+      {!embedded && <div className="flex items-center gap-1.5 overflow-x-auto border-b border-border px-2 py-1.5 text-xs [scrollbar-width:none]">
         {STAGES.map((s) => (
           <button key={s.key} type="button" onClick={() => update({ status: s.key })} className={`shrink-0 rounded-full px-2 py-0.5 font-semibold ${st.key === s.key ? s.cls + " ring-1 ring-current" : "text-faint"}`}>{s.label}</button>
         ))}
         {l?.next_follow_up && !["converted", "lost"].includes(l.status) && <span className={`ml-auto inline-flex shrink-0 items-center gap-1 ${isOverdue(l.next_follow_up) ? "text-danger" : "text-lead"}`}><CalendarClock className="h-3 w-3" />{when(l.next_follow_up)}</span>}
       </div>}
-      {hdrErr && <p role="alert" className="border-b border-border px-3 py-1 text-[11px] text-danger">{hdrErr}</p>}
+      {hdrErr && <p role="alert" className="border-b border-border px-3 py-1 text-xs text-danger">{hdrErr}</p>}
       {!embedded && ctx.role !== "agent" && ctx.agents.length > 0 && l && (
-        <div className="flex items-center gap-2 border-b border-border px-3 py-1.5 text-[11px] text-muted">
+        <div className="flex items-center gap-2 border-b border-border px-3 py-1.5 text-xs text-muted">
           <Users className="h-3.5 w-3.5" /> Assigned to
           <select value={l.assigned_to ?? ""} onChange={(e) => update({ assigned_to: e.target.value || null })} className="rounded-lg border border-border bg-surface px-2 py-1 text-xs text-ink">
             <option value="">Nobody (me)</option>
@@ -486,19 +487,19 @@ export function Thread({ id, seed, wa, ctx, onBack, onLead, onTemplates, tplOpen
       {l && (l.ai_summary || l.ai_intent) && (
         <div className="border-b border-border bg-ai/5 px-3 py-2 text-xs">
           <button type="button" onClick={() => setAiOpen((v) => !v)} className="flex w-full items-center gap-1.5 text-left font-semibold text-ai">
-            <Sparkles className="h-3.5 w-3.5" /> {l.ai_intent || "AI insight"} {sentimentDot[l.ai_sentiment] ?? ""} <span className="ml-1 rounded-full bg-ai/10 px-1.5 text-[10px]">{l.score}/100</span>
+            <Sparkles className="h-3.5 w-3.5" /> {l.ai_intent || "AI insight"} {sentimentDot[l.ai_sentiment] ?? ""} <span className="ml-1 rounded-full bg-ai/10 px-1.5 text-xs">{l.score}/100</span>
             <ChevronDown className={`ml-auto h-3.5 w-3.5 transition ${aiOpen ? "" : "-rotate-90"}`} />
           </button>
           {aiOpen && (
             <div className="mt-1 space-y-1.5 text-ink">
               {l.ai_summary && <p className="text-muted">{l.ai_summary}</p>}
               {l.ai_next && <p><b>Next:</b> {l.ai_next}</p>}
-              {suggestedTags.length > 0 && <div className="flex flex-wrap gap-1">{suggestedTags.map((t) => <button key={t} type="button" onClick={() => update({ tags: [...(l.tags ?? []), t] })} className="rounded-full border border-dashed border-ai/40 px-1.5 py-0.5 text-[10px] text-ai">+ #{t}</button>)}</div>}
+              {suggestedTags.length > 0 && <div className="flex flex-wrap gap-1">{suggestedTags.map((t) => <button key={t} type="button" onClick={() => update({ tags: [...(l.tags ?? []), t] })} className="rounded-full border border-dashed border-ai/40 px-1.5 py-0.5 text-xs text-ai">+ #{t}</button>)}</div>}
               <div className="flex gap-1.5 pt-0.5">
-                <button type="button" disabled={!!busy} onClick={() => suggest(undefined, "ai")} className="inline-flex items-center gap-1 rounded-lg bg-ai px-2 py-1 text-[11px] font-semibold text-white disabled:opacity-60">{busy === "ai" ? <LoaderCircle className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />} Write reply for me</button>
-                <button type="button" disabled={!!busy} onClick={refreshAi} className="inline-flex items-center gap-1 rounded-lg border border-border px-2 py-1 text-[11px] text-muted" aria-label="Refresh insight"><RefreshCw className={`h-3 w-3 ${busy === "refresh" ? "animate-spin" : ""}`} /></button>
+                <button type="button" disabled={!!busy} onClick={() => suggest(undefined, "ai")} className="min-h-10 inline-flex items-center gap-1 rounded-lg bg-ai px-2 py-1 text-xs font-semibold text-white disabled:opacity-60">{busy === "ai" ? <LoaderCircle className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />} Write reply for me</button>
+                <button type="button" disabled={!!busy} onClick={refreshAi} className="min-h-10 inline-flex items-center gap-1 rounded-lg border border-border px-2 py-1 text-xs text-muted" aria-label="Refresh insight"><RefreshCw className={`h-3 w-3 ${busy === "refresh" ? "animate-spin" : ""}`} /></button>
               </div>
-              {aiErr && <p role="alert" className="text-[11px] text-danger">{aiErr}</p>}
+              {aiErr && <p role="alert" className="text-xs text-danger">{aiErr}</p>}
             </div>
           )}
         </div>
@@ -517,12 +518,12 @@ export function Thread({ id, seed, wa, ctx, onBack, onLead, onTemplates, tplOpen
           const showDay = i === 0 || new Date(m.sent_at).toDateString() !== new Date(msgs[i - 1].sent_at).toDateString();
           return (
             <div key={m.id}>
-              {showDay && <div className="my-2 text-center text-[10px] font-medium text-faint">{new Date(m.sent_at).toLocaleDateString("en-IN", { timeZone: IST, day: "numeric", month: "short", year: "numeric" })}</div>}
+              {showDay && <div className="my-2 text-center text-xs font-medium text-faint">{new Date(m.sent_at).toLocaleDateString("en-IN", { timeZone: IST, day: "numeric", month: "short", year: "numeric" })}</div>}
               <div className={`flex ${mine ? "justify-end" : "justify-start"}`}>
                 <div className={`max-w-[82%] rounded-2xl px-3 py-2 text-[13px] leading-snug shadow-sm ${mine ? (m.sender === "bot" ? "rounded-br-sm bg-ai/10 text-ink" : "grad-brand rounded-br-sm text-white") : "rounded-bl-sm bg-surface text-ink"}`}>
-                  {mine && <div className={`mb-0.5 flex items-center gap-1 text-[10px] font-semibold ${m.sender === "bot" ? "text-ai" : "text-white/80"}`}>{m.sender === "bot" ? <><Bot className="h-3 w-3" /> AI bot</> : <><User className="h-3 w-3" /> You</>}</div>}
+                  {mine && <div className={`mb-0.5 flex items-center gap-1 text-xs font-semibold ${m.sender === "bot" ? "text-ai" : "text-white/80"}`}>{m.sender === "bot" ? <><Bot className="h-3 w-3" /> AI bot</> : <><User className="h-3 w-3" /> You</>}</div>}
                   <p className="whitespace-pre-wrap break-words">{m.text}</p>
-                  <div className={`mt-0.5 text-right text-[10px] ${mine && m.sender !== "bot" ? "text-white/70" : "text-faint"}`}>{new Date(m.sent_at).toLocaleTimeString("en-IN", { timeZone: IST, hour: "numeric", minute: "2-digit" })}</div>
+                  <div className={`mt-0.5 text-right text-xs ${mine && m.sender !== "bot" ? "text-white/70" : "text-faint"}`}>{new Date(m.sent_at).toLocaleTimeString("en-IN", { timeZone: IST, hour: "numeric", minute: "2-digit" })}</div>
                 </div>
               </div>
             </div>
@@ -543,7 +544,7 @@ export function Thread({ id, seed, wa, ctx, onBack, onLead, onTemplates, tplOpen
             </button>
           </div>
         )}
-        {err && <p className="mb-1 px-1 text-[11px] text-danger">{err}</p>}
+        {err && <p className="mb-1 px-1 text-xs text-danger">{err}</p>}
         {slashMatches.length > 0 && (
           <div className="mb-1 overflow-hidden rounded-xl border border-border">
             {slashMatches.map((t) => (
@@ -568,27 +569,27 @@ export function Thread({ id, seed, wa, ctx, onBack, onLead, onTemplates, tplOpen
         )}
         {linksOpen && (
           <div className="mb-1 max-h-56 overflow-y-auto rounded-xl border border-border bg-surface shadow-float">
-            <p className="px-3 pt-2 text-[11px] font-semibold text-muted">Tap a link to add it to your message</p>
+            <p className="px-3 pt-2 text-xs font-semibold text-muted">Tap a link to add it to your message</p>
             {links.length ? links.map((k) => (
               <button key={k.url} type="button" onClick={() => { const line = k.text ?? `${k.label}: ${k.url}`; setText((t) => (t.trim() ? `${t.trimEnd()}\n${line}` : line)); setLinksOpen(false); taRef.current?.focus(); }} className="flex w-full items-start gap-2 px-3 py-2 text-left text-xs hover:bg-surface2">
                 <span className="shrink-0 font-semibold text-brand">{k.kind === "check" ? "🔎" : k.kind === "video" ? "🎬" : k.kind === "pdf" ? "📄" : k.kind === "image" ? "🖼" : "🔗"} {k.label}</span><span className="truncate text-muted">{k.kind === "check" ? "Their own link — no name to type; you are told when they check" : k.url}</span>
               </button>
             )) : <p className="px-3 py-2 text-xs text-muted">No links saved yet.</p>}
-            <p className="border-t border-border px-3 py-2 text-[11px] text-muted">Add a demo video or other links in Create → Card &amp; Website → bot files, or save any message with a link as a quick reply (⚡).</p>
+            <p className="border-t border-border px-3 py-2 text-xs text-muted">Add a demo video or other links in Create → Card &amp; Website → bot files, or save any message with a link as a quick reply (⚡).</p>
           </div>
         )}
         <div className="flex items-end gap-1.5">
           <input ref={fileRef} type="file" multiple accept="image/*,video/*,application/pdf" className="hidden" onChange={(e) => { void pickFiles(e.target.files); e.target.value = ""; }} />
-          <button type="button" disabled={uploading || !canSend} onClick={() => fileRef.current?.click()} className="rounded-xl p-2 text-muted hover:bg-surface2 disabled:opacity-40" aria-label="Attach photo or PDF">{uploading ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <Paperclip className="h-5 w-5" />}</button>
+          <button type="button" disabled={uploading || !canSend} onClick={() => fileRef.current?.click()} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-muted hover:bg-surface2 disabled:opacity-40" aria-label="Attach photo or PDF">{uploading ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <Paperclip className="h-5 w-5" />}</button>
           <button type="button" onClick={() => setLinksOpen((o) => !o)} className={`rounded-xl p-2 hover:bg-surface2 ${linksOpen ? "text-brand" : "text-muted"}`} aria-label="Send a link"><Link2 className="h-5 w-5" /></button>
-          <button type="button" onClick={onTemplates} className="rounded-xl p-2 text-muted hover:bg-surface2" aria-label="Quick replies"><Zap className="h-5 w-5" /></button>
-          <button type="button" onClick={() => setPay(true)} className="rounded-xl p-2 text-muted hover:bg-surface2" aria-label="Payment request"><IndianRupee className="h-5 w-5" /></button>
-          <button type="button" disabled={!!busy} onClick={() => suggest()} className="rounded-xl p-2 text-ai hover:bg-surface2 disabled:opacity-50" aria-label="AI reply">{busy === "ai" ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <Sparkles className="h-5 w-5" />}</button>
+          <button type="button" onClick={onTemplates} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-muted hover:bg-surface2" aria-label="Quick replies"><Zap className="h-5 w-5" /></button>
+          <button type="button" onClick={() => setPay(true)} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-muted hover:bg-surface2" aria-label="Payment request"><IndianRupee className="h-5 w-5" /></button>
+          <button type="button" disabled={!!busy} onClick={() => suggest()} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-ai hover:bg-surface2 disabled:opacity-50" aria-label="AI reply">{busy === "ai" ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <Sparkles className="h-5 w-5" />}</button>
           <textarea ref={taRef} data-crm-reply={canSend ? "on" : "off"} value={text} onChange={(e) => setText(e.target.value)} rows={Math.min(5, Math.max(1, text.split("\n").length))}
             onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); } }}
             placeholder={canSend ? "Type a reply… (/ for quick replies)" : "Connect WhatsApp to reply from here"}
             className="max-h-32 flex-1 resize-none rounded-xl border border-border bg-surface2/50 px-3 py-2 text-sm outline-none focus:border-brand" />
-          <button type="button" disabled={(!text.trim() && !attach.length) || busy === "send" || uploading || !canSend} onClick={() => send()} className="grad-brand rounded-xl p-2.5 text-white disabled:opacity-40" aria-label="Send">{busy === "send" ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <Send className="h-5 w-5" />}</button>
+          <button type="button" disabled={(!text.trim() && !attach.length) || busy === "send" || uploading || !canSend} onClick={() => send()} className="grid h-10 w-10 shrink-0 place-items-center grad-brand rounded-xl text-white disabled:opacity-40" aria-label="Send">{busy === "send" ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <Send className="h-5 w-5" />}</button>
         </div>
       </div>
 
@@ -604,7 +605,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 md:items-center" onClick={onClose}>
       <div className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-surface p-4 shadow-xl md:rounded-3xl" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-3 flex items-center justify-between"><h3 className="text-base font-bold text-ink">{title}</h3><button type="button" onClick={onClose} className="rounded-lg p-1 text-muted hover:bg-surface2" aria-label="Close"><X className="h-5 w-5" /></button></div>
+        <div className="mb-3 flex items-center justify-between"><h3 className="text-base font-bold text-ink">{title}</h3><button type="button" onClick={onClose} className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-muted hover:bg-surface2" aria-label="Close"><X className="h-5 w-5" /></button></div>
         {children}
       </div>
     </div>
@@ -650,7 +651,7 @@ export function Profile({ lead, events, error, onClose, onSave }: { lead: Lead; 
           <label className="text-xs text-muted"><span className="inline-flex items-center gap-1"><IndianRupee className="h-3 w-3" /> Deal value</span><input value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} inputMode="decimal" placeholder="e.g. 45000" className={inputCls} /></label>
           <label className="text-xs text-muted"><span className="inline-flex items-center gap-1"><CalendarClock className="h-3 w-3" /> Follow-up</span><input type="datetime-local" value={f.next} onChange={(e) => setF({ ...f, next: e.target.value })} className={inputCls} /></label>
         </div>
-        <div className="flex flex-wrap gap-1.5">{quickDates().map((d) => <button key={d.l} type="button" onClick={() => setF({ ...f, next: d.v })} className="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted">{d.l}</button>)}{f.next && <button type="button" onClick={() => setF({ ...f, next: "" })} className="rounded-full px-2 py-0.5 text-[11px] text-danger">Clear</button>}</div>
+        <div className="flex flex-wrap gap-1.5">{quickDates().map((d) => <button key={d.l} type="button" onClick={() => setF({ ...f, next: d.v })} className="rounded-full border border-border px-2 py-0.5 text-xs text-muted">{d.l}</button>)}{f.next && <button type="button" onClick={() => setF({ ...f, next: "" })} className="rounded-full px-2 py-0.5 text-xs text-danger">Clear</button>}</div>
         <label className="block text-xs text-muted">Notes<textarea value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} rows={3} placeholder="Anything to remember about this customer" className={inputCls} /></label>
         <label className="block text-xs text-muted">Add to timeline<input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="e.g. Called, demo fixed for Sunday" className={inputCls} /></label>
         {error && <p role="alert" className="text-xs text-danger">{error}</p>}
@@ -725,6 +726,7 @@ const STARTER: Omit<Tpl, "id" | "uses">[] = [
   { name: "Thank you", shortcut: "thanks", body: "Dhanyavaad {name} ji! 🙏 Aap par bharosa karne ke liye shukriya. Koi bhi help chahiye to seedha message karein." },
 ];
 export function Templates({ ctx, onClose, onPick }: { ctx: Ctx; onClose: () => void; onPick?: (t: Tpl) => void }) {
+  const { lang } = useT(); const hi = lang !== "en";   // only for the "are you sure" sheet
   const [tpls, setTpls] = useState<Tpl[] | null>(null);
   const [edit, setEdit] = useState<Partial<Tpl> | null>(null);
   const [busy, setBusy] = useState(false);
@@ -742,6 +744,7 @@ export function Templates({ ctx, onClose, onPick }: { ctx: Ctx; onClose: () => v
     setEdit(null); load();
   }
   async function remove(id: string) {
+    if (!(await confirmSheet({ title: hi ? "यह quick reply हटा दें?" : "Delete this quick reply?", body: hi ? "यह वापस नहीं आएगा। चाहें तो नया बना सकते हैं।" : "It cannot be brought back. You can write a new one.", ok: hi ? "हटाएँ" : "Delete", danger: true, hi }))) return;
     setRowErr(null);
     const r = await api<{ error?: string }>(`/api/crm/templates?id=${id}`, { method: "DELETE" });
     if (!r.ok) { setRowErr({ id, text: r.data.error || "Could not delete. Please try again." }); return; }
@@ -761,7 +764,7 @@ export function Templates({ ctx, onClose, onPick }: { ctx: Ctx; onClose: () => v
           <input value={edit.name ?? ""} onChange={(e) => setEdit({ ...edit, name: e.target.value })} placeholder="Name (e.g. Price list)" className={inputCls} />
           <input value={edit.shortcut ?? ""} onChange={(e) => setEdit({ ...edit, shortcut: e.target.value })} placeholder="Shortcut (type /price in chat)" className={inputCls} />
           <textarea value={edit.body ?? ""} onChange={(e) => setEdit({ ...edit, body: e.target.value })} rows={5} placeholder="Message… use {name} {business} {card} {phone}" className={inputCls} />
-          <p className="text-[11px] text-faint">{"{name}"} = customer&apos;s first name, {"{business}"} = your business, {"{card}"} = your card link.</p>
+          <p className="text-xs text-faint">{"{name}"} = customer&apos;s first name, {"{business}"} = your business, {"{card}"} = your card link.</p>
           {saveErr && <p role="alert" className="text-xs text-danger">{saveErr}</p>}
           <div className="flex gap-2"><button type="button" onClick={() => { setEdit(null); setSaveErr(""); }} className="flex-1 rounded-xl border border-border py-2">Cancel</button><button type="button" disabled={busy} onClick={save} className="grad-brand flex-1 rounded-xl py-2 font-semibold text-white">Save</button></div>
         </div>
@@ -771,12 +774,12 @@ export function Templates({ ctx, onClose, onPick }: { ctx: Ctx; onClose: () => v
           {listErr && <p role="alert" className="text-xs text-danger">{listErr}</p>}
           {tpls.map((t) => (
             <div key={t.id} className="rounded-xl border border-border p-2.5 text-sm">
-              <div className="flex items-center gap-2"><b className="text-ink">{t.name}</b>{t.shortcut && <span className="text-xs text-brand">/{t.shortcut}</span>}<span className="ml-auto text-[10px] text-faint">{t.uses} used</span>
-                {canEdit && <><button type="button" onClick={() => { setEdit(t); setSaveErr(""); }} className="p-1 text-muted" aria-label="Edit"><Pencil className="h-3.5 w-3.5" /></button>
-                <button type="button" onClick={() => remove(t.id)} className="p-1 text-muted" aria-label="Delete"><Trash2 className="h-3.5 w-3.5" /></button></>}</div>
+              <div className="flex items-center gap-2"><b className="text-ink">{t.name}</b>{t.shortcut && <span className="text-xs text-brand">/{t.shortcut}</span>}<span className="ml-auto text-xs text-faint">{t.uses} used</span>
+                {canEdit && <><button type="button" onClick={() => { setEdit(t); setSaveErr(""); }} className="grid h-10 w-10 shrink-0 place-items-center text-muted" aria-label="Edit"><Pencil className="h-3.5 w-3.5" /></button>
+                <button type="button" onClick={() => remove(t.id)} className="grid h-10 w-10 shrink-0 place-items-center text-muted" aria-label="Delete"><Trash2 className="h-3.5 w-3.5" /></button></>}</div>
               <p className="mt-1 whitespace-pre-wrap text-xs text-muted">{t.body}</p>
               {rowErr?.id === t.id && <p role="alert" className="mt-1 text-xs text-danger">{rowErr.text}</p>}
-              {onPick && <button type="button" onClick={() => onPick(t)} className="mt-1.5 rounded-lg bg-brand-soft px-2.5 py-1 text-xs font-semibold text-brand-ink">Use this</button>}
+              {onPick && <button type="button" onClick={() => onPick(t)} className="inline-flex min-h-10 items-center justify-center mt-1.5 rounded-lg bg-brand-soft px-2.5 py-1 text-xs font-semibold text-brand-ink">Use this</button>}
             </div>
           ))}
           {canEdit && <button type="button" onClick={() => { setEdit({ name: "", shortcut: "", body: "" }); setSaveErr(""); }} className="inline-flex items-center gap-1 rounded-xl border border-border px-3 py-2 text-sm text-muted"><Plus className="h-4 w-4" /> New quick reply</button>}
@@ -827,8 +830,8 @@ export function AnalyticsSheet({ ctx, onClose }: { ctx: Ctx; onClose: () => void
                 </div>
               ))}
             </div>
-            <div className="mt-1 flex justify-between text-[10px] text-faint"><span>{a.days[0]?.day.slice(5)}</span><span>today</span></div>
-            <p className="mt-1 text-[11px] text-muted">{a.totals.msgsIn30} messages received · {a.totals.msgsOut30} sent ({a.totals.botShare}% by the AI bot)</p>
+            <div className="mt-1 flex justify-between text-xs text-faint"><span>{a.days[0]?.day.slice(5)}</span><span>today</span></div>
+            <p className="mt-1 text-xs text-muted">{a.totals.msgsIn30} messages received · {a.totals.msgsOut30} sent ({a.totals.botShare}% by the AI bot)</p>
           </div>
           <div>
             <div className="mb-1 text-xs font-semibold text-muted">Pipeline</div>
@@ -856,6 +859,7 @@ export function AnalyticsSheet({ ctx, onClose }: { ctx: Ctx; onClose: () => void
 /* ---------------- team ---------------- */
 type AgentFull = { id: string; agent_user_id: string | null; name: string; phone: string; role: "agent" | "manager"; join_code: string; active: boolean; joined_at: string | null };
 export function TeamSheet({ ctx, onClose, onChanged }: { ctx: Ctx; onClose: () => void; onChanged: () => void }) {
+  const { lang } = useT(); const hi = lang !== "en";   // only for the "are you sure" sheet
   const [agents, setAgents] = useState<AgentFull[] | null>(null);
   const [f, setF] = useState({ name: "", phone: "", role: "agent" as "agent" | "manager" });
   const [code, setCode] = useState("");
@@ -877,7 +881,7 @@ export function TeamSheet({ ctx, onClose, onChanged }: { ctx: Ctx; onClose: () =
     load(); onChanged();
   }
   async function remove(id: string) {
-    if (!confirm("Remove this agent from your team?")) return;
+    if (!(await confirmSheet({ title: hi ? "इस agent को team से हटाएँ?" : "Remove this agent from your team?", body: hi ? "वे आपके ग्राहक नहीं खोल पाएँगे। आप उन्हें बाद में फिर से जोड़ सकते हैं।" : "They can no longer open your customers. You can add them again later.", ok: hi ? "हटाएँ" : "Remove", danger: true, hi }))) return;
     setRowErr(null);
     const r = await api<{ error?: string }>(`/api/crm/team?id=${id}`, { method: "DELETE" });
     if (!r.ok) { setRowErr({ id, text: r.data.error || "Could not remove this agent. Please try again." }); return; }
@@ -908,17 +912,17 @@ export function TeamSheet({ ctx, onClose, onChanged }: { ctx: Ctx; onClose: () =
             {agents === null ? <LoaderCircle className="mx-auto h-5 w-5 animate-spin text-muted" /> : agents.map((a) => (
               <div key={a.id} className={`rounded-xl border border-border p-2.5 ${a.active ? "" : "opacity-60"}`}>
                 <div className="flex items-center gap-2">
-                  <div className="min-w-0 flex-1"><div className="font-semibold text-ink">{a.name} <span className="text-[10px] font-medium text-muted">· {a.role}</span></div><div className="text-[11px] text-muted">{a.phone || "no number"} · {a.agent_user_id ? <span className="text-good">joined</span> : <span className="text-lead">not joined yet</span>}</div></div>
-                  <button type="button" onClick={() => patch(a.id, { role: a.role === "agent" ? "manager" : "agent" })} className="rounded-lg border border-border px-2 py-1 text-[11px] text-muted">{a.role === "agent" ? "Make manager" : "Make agent"}</button>
-                  <button type="button" onClick={() => patch(a.id, { active: !a.active })} className="rounded-lg border border-border px-2 py-1 text-[11px] text-muted">{a.active ? "Pause" : "Resume"}</button>
-                  <button type="button" onClick={() => remove(a.id)} className="p-1 text-muted" aria-label="Remove"><Trash2 className="h-4 w-4" /></button>
+                  <div className="min-w-0 flex-1"><div className="font-semibold text-ink">{a.name} <span className="text-xs font-medium text-muted">· {a.role}</span></div><div className="text-xs text-muted">{a.phone || "no number"} · {a.agent_user_id ? <span className="text-good">joined</span> : <span className="text-lead">not joined yet</span>}</div></div>
+                  <button type="button" onClick={() => patch(a.id, { role: a.role === "agent" ? "manager" : "agent" })} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border px-2 py-1 text-xs text-muted">{a.role === "agent" ? "Make manager" : "Make agent"}</button>
+                  <button type="button" onClick={() => patch(a.id, { active: !a.active })} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border px-2 py-1 text-xs text-muted">{a.active ? "Pause" : "Resume"}</button>
+                  <button type="button" onClick={() => remove(a.id)} className="grid h-10 w-10 shrink-0 place-items-center text-muted" aria-label="Remove"><Trash2 className="h-4 w-4" /></button>
                 </div>
                 {rowErr?.id === a.id && <p role="alert" className="mt-1.5 text-xs text-danger">{rowErr.text}</p>}
                 {!a.agent_user_id && (
                   <div className="mt-2 flex items-center gap-2 rounded-lg bg-surface2/60 px-2 py-1.5 text-xs">
                     <span className="text-muted">Join code</span><b className="tracking-widest text-ink">{a.join_code}</b>
-                    <button type="button" onClick={() => copyCode(a.id, a.join_code)} className="p-1 text-muted" aria-label="Copy"><Copy className="h-3.5 w-3.5" /></button>
-                    <button type="button" onClick={() => shareInvite(a)} className="ml-auto rounded-lg bg-good/15 px-2 py-1 font-semibold text-good">Send on WhatsApp</button>
+                    <button type="button" onClick={() => copyCode(a.id, a.join_code)} className="grid h-10 w-10 shrink-0 place-items-center text-muted" aria-label="Copy"><Copy className="h-3.5 w-3.5" /></button>
+                    <button type="button" onClick={() => shareInvite(a)} className="inline-flex min-h-10 items-center justify-center ml-auto rounded-lg bg-good/15 px-2 py-1 font-semibold text-good">Send on WhatsApp</button>
                   </div>
                 )}
               </div>
@@ -1092,7 +1096,7 @@ export function FlowSheet({ onClose }: { onClose: () => void }) {
                     <div className="flex items-center gap-1.5">
                       <span className="w-5 text-center text-xs font-bold text-brand">{i + 1}</span>
                       <input value={o.label} onChange={(e) => setOpt(i, { label: e.target.value })} placeholder="Option text" className={inputCls + " py-1.5"} />
-                      <button type="button" onClick={() => setNode({ ...node, options: node.options.filter((_, j) => j !== i) })} className="p-1 text-muted" aria-label="Remove"><X className="h-4 w-4" /></button>
+                      <button type="button" onClick={() => setNode({ ...node, options: node.options.filter((_, j) => j !== i) })} className="grid h-10 w-10 shrink-0 place-items-center text-muted" aria-label="Remove"><X className="h-4 w-4" /></button>
                     </div>
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5 pl-6 text-xs">
                       <ArrowRight className="h-3 w-3 text-faint" />
@@ -1104,7 +1108,7 @@ export function FlowSheet({ onClose }: { onClose: () => void }) {
                     {(o.action === "text" || o.action === "human" || o.action === "ai") && <textarea value={o.reply ?? ""} onChange={(e) => setOpt(i, { reply: e.target.value })} rows={2} placeholder={o.action === "text" ? "Reply text ({card} = your card link)" : "Optional message before handing over"} className={inputCls + " mt-1.5 text-xs"} />}
                   </div>
                 ))}
-                {node.options.length < 9 && <button type="button" onClick={() => setNode({ ...node, options: [...node.options, { label: "", action: "ai" }] })} className="rounded-lg border border-dashed border-border px-2.5 py-1 text-xs text-muted">+ Option</button>}
+                {node.options.length < 9 && <button type="button" onClick={() => setNode({ ...node, options: [...node.options, { label: "", action: "ai" }] })} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-dashed border-border px-2.5 py-1 text-xs text-muted">+ Option</button>}
               </div>
             )}
             <div>
@@ -1160,9 +1164,9 @@ export function IntegrationsSheet({ onClose }: { onClose: () => void }) {
           {tab === "in" && (
             <div className="space-y-2">
               <p className="text-xs text-muted">Send leads into this CRM from anywhere: your website form, <b>Zapier / Make</b> (Facebook Lead Ads, IndiaMART, JustDial, Google Forms), or any server. POST JSON or a form with <b>phone</b> (required), name, message, source, city, tags.</p>
-              <div className="flex items-center gap-2 rounded-xl bg-surface2/60 p-2 text-xs"><code className="flex-1 truncate text-ink">{it.inbound_url}</code><button type="button" onClick={() => copy(it.inbound_url)} className="p-1 text-muted" aria-label="Copy"><Copy className="h-4 w-4" /></button></div>
+              <div className="flex items-center gap-2 rounded-xl bg-surface2/60 p-2 text-xs"><code className="flex-1 truncate text-ink">{it.inbound_url}</code><button type="button" onClick={() => copy(it.inbound_url)} className="grid h-10 w-10 shrink-0 place-items-center text-muted" aria-label="Copy"><Copy className="h-4 w-4" /></button></div>
               <pre className="overflow-x-auto rounded-xl bg-ink p-2.5 text-[11px] text-bg">{ex}</pre>
-              <p className="text-[11px] text-faint">Zapier: Action “Webhooks by Zapier → POST”, Payload type JSON, map name / phone / message. Make: HTTP → Make a request.</p>
+              <p className="text-xs text-faint">Zapier: Action “Webhooks by Zapier → POST”, Payload type JSON, map name / phone / message. Make: HTTP → Make a request.</p>
               <button type="button" onClick={regen} className="text-xs text-danger">Regenerate URL (revoke old)</button>
               {regenErr && <p role="alert" className="text-xs text-danger">{regenErr}</p>}
             </div>
@@ -1171,7 +1175,7 @@ export function IntegrationsSheet({ onClose }: { onClose: () => void }) {
             <div className="space-y-2">
               <p className="text-xs text-muted">We POST every event to your URL (Zapier Catch Hook, Make, n8n, your CRM/ERP). Body: <code>{"{event, id, created_at, data}"}</code>; header <code>X-Shubhora-Signature</code> = HMAC-SHA256 of the body with your secret.</p>
               <input value={f.outbound_url} onChange={(e) => setF({ ...f, outbound_url: e.target.value })} placeholder="https://hooks.zapier.com/hooks/catch/…" className={inputCls} />
-              <div className="flex items-center gap-2"><input value={f.outbound_secret} onChange={(e) => setF({ ...f, outbound_secret: e.target.value })} placeholder="Secret" className={inputCls + " font-mono text-xs"} /><button type="button" onClick={() => copy(f.outbound_secret)} className="p-1 text-muted" aria-label="Copy"><Copy className="h-4 w-4" /></button></div>
+              <div className="flex items-center gap-2"><input value={f.outbound_secret} onChange={(e) => setF({ ...f, outbound_secret: e.target.value })} placeholder="Secret" className={inputCls + " font-mono text-xs"} /><button type="button" onClick={() => copy(f.outbound_secret)} className="grid h-10 w-10 shrink-0 place-items-center text-muted" aria-label="Copy"><Copy className="h-4 w-4" /></button></div>
               <div className="flex flex-wrap gap-1.5 text-xs">{it.events.map((e) => <label key={e} className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 ${f.outbound_events.includes(e) ? "border-brand bg-brand-soft text-brand-ink" : "border-border text-muted"}`}><input type="checkbox" className="hidden" checked={f.outbound_events.includes(e)} onChange={(ev) => setF({ ...f, outbound_events: ev.target.checked ? [...f.outbound_events, e] : f.outbound_events.filter((x) => x !== e) })} />{e}</label>)}</div>
               <label className="flex items-center gap-2 text-xs text-ink"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> Webhook ON</label>
               <div className="flex gap-2"><button type="button" disabled={busy} onClick={save} className="grad-brand flex-1 rounded-xl py-2 font-semibold text-white disabled:opacity-60">Save</button><button type="button" disabled={busy || !it.active} onClick={test} className="rounded-xl border border-border px-3 py-2 text-xs text-muted disabled:opacity-50">Send test</button></div>
@@ -1192,7 +1196,7 @@ export function IntegrationsSheet({ onClose }: { onClose: () => void }) {
                 <li>Paste that URL in the <b>Webhook out</b> tab, tick the events you want, switch ON, Save.</li>
                 <li>Press <b>Send test</b> — a row appears in the sheet within a minute.</li>
               </ol>
-              <div className="relative"><pre className="max-h-48 overflow-auto rounded-xl bg-ink p-2.5 text-[11px] text-bg">{SHEETS_SCRIPT}</pre><button type="button" onClick={() => copy(SHEETS_SCRIPT)} className="absolute right-2 top-2 rounded-lg bg-surface px-2 py-1 text-[11px] text-ink">Copy</button></div>
+              <div className="relative"><pre className="max-h-48 overflow-auto rounded-xl bg-ink p-2.5 text-[11px] text-bg">{SHEETS_SCRIPT}</pre><button type="button" onClick={() => copy(SHEETS_SCRIPT)} className="absolute right-2 top-2 rounded-lg bg-surface px-2 py-1 text-xs text-ink">Copy</button></div>
             </div>
           )}
           {msg && <p className={`text-xs ${/Saved|Copied|queued|Queued/.test(msg) ? "text-good" : "text-danger"}`}>{msg}</p>}

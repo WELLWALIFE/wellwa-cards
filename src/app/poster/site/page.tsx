@@ -213,6 +213,8 @@ export default function WebsitePage() {
         <section className="rounded-2xl border border-good/40 bg-good/10 p-4">
           <p className="flex items-center gap-2 text-base font-bold"><Check className="h-5 w-5 text-good" /> {T("Your Shubhora card and website are ready", "आपका Shubhora card और website तैयार है")}</p>
           <p className="mt-1 text-sm text-muted">{T("Share them below on WhatsApp. Tap Edit to add your photo and your words.", "नीचे से WhatsApp पर share करें। Edit दबाकर अपनी photo और बातें डालें।")}</p>
+          {/* After the website, the next thing (launch plan F3). */}
+          <Link href="/poster/crm" className="mt-2 inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-brand-ink underline underline-offset-2">{T("Enquiries will come to Customers →", "पूछताछ “ग्राहक” में आएगी →")}</Link>
         </section>
       )}
       {!s.hasCard && siteMaking !== false ? (

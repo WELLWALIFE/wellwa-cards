@@ -2,6 +2,7 @@
 // Tasks (docs/crm-pro.md 3.8): the New-task sheet (kind, what, when — quick chips first), one task row with
 // Done / Snooze, and the Calendar section (tasks + bookings by day).
 import { countByDay, monthGrid } from "@/lib/crm-forecast";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, LoaderCircle, Phone, MessageCircle, Footprints, Handshake, CircleDot, Clock, Trash2, AlarmClock } from "lucide-react";
 import { api } from "@/lib/poster-client";
@@ -60,12 +61,12 @@ export function TaskSheet({ leadId, task, onClose, onSaved }: { leadId: string |
         <div><div className="mb-1 text-xs text-muted">{L.when}</div>
           <div className="flex flex-wrap gap-1.5">{moments.map((m) => <Chip key={m.key} on={key === m.key} onClick={() => setKey(m.key)}>{m.key === "today6" ? L.quickToday6 : m.key === "tomorrow11" ? L.quickTomorrow11 : m.key === "d3" ? L.quick3d : L.quickWeek}</Chip>)}<Chip on={key === "custom"} onClick={() => setKey("custom")}>{L.pick}</Chip></div>
           {key === "custom" && <input type="datetime-local" value={custom} onChange={(e) => setCustom(e.target.value)} className={inputCls + " mt-1.5"} />}
-          {due && <p className="mt-1 text-[11px] text-muted">→ {fmtWhen(due, L.hi)}</p>}
+          {due && <p className="mt-1 text-xs text-muted">→ {fmtWhen(due, L.hi)}</p>}
         </div>
         {!task && leadId && kind !== "whatsapp" && (
           <div><div className="mb-1 text-xs text-muted">{L.hi ? "दोहराएँ (renewal, AMC, किस्त)" : "Repeat (renewal, AMC, premium)"}</div>
             <div className="flex flex-wrap gap-1.5">{[0, 1, 3, 6, 12].map((n) => <Chip key={n} on={repeat === n} onClick={() => setRepeat(n)}>{n === 0 ? (L.hi ? "एक बार" : "Once") : n === 12 ? (L.hi ? "हर साल" : "Every year") : L.hi ? `हर ${n} महीने` : n === 1 ? "Every month" : `Every ${n} months`}</Chip>)}</div>
-            {repeat > 0 && <p className="mt-1 text-[11px] text-muted">{L.hi ? "पूरा करते ही अगला अपने-आप बन जाएगा, उसी तारीख के हिसाब से।" : "When you mark it done, the next one is made by itself, on the same day of the month."}</p>}
+            {repeat > 0 && <p className="mt-1 text-xs text-muted">{L.hi ? "पूरा करते ही अगला अपने-आप बन जाएगा, उसी तारीख के हिसाब से।" : "When you mark it done, the next one is made by itself, on the same day of the month."}</p>}
           </div>
         )}
         {err && <p role="alert" className="text-xs text-danger">{err}</p>}
@@ -87,24 +88,25 @@ export function TaskRow({ task, onChanged, showLead }: { task: Task; onChanged: 
     setBusy(""); if (!r?.ok) { setErr(r?.data.error || L.failed); return; } onChanged(r.data.task);
   }
   async function remove() {
+    if (!(await confirmSheet({ title: L.hi ? "यह reminder हटा दें?" : "Delete this reminder?", body: L.hi ? "यह वापस नहीं आएगा। ग्राहक और उसकी बातचीत वैसी ही रहेगी।" : "It cannot be brought back. The customer and the chat stay as they are.", ok: L.delete, danger: true, hi: L.hi }))) return;
     setBusy("del"); const r = await api<{ ok: boolean }>(`/api/crm/tasks?id=${task.id}${as ? `&as=${as}` : ""}`, { method: "DELETE" }); setBusy(""); if (r.ok) onChanged(null); else setErr(L.failed);
   }
   const done = !!task.done_at, late = !done && isPast(task.due_at);
   const tomorrow11 = quickMoments().find((m) => m.key === "tomorrow11")?.iso ?? "";
   return (
-    <div className={`flex items-start gap-2 rounded-xl border border-border px-2.5 py-2 text-xs ${done ? "opacity-60" : ""}`}>
+    <div className={`flex flex-wrap items-start gap-2 rounded-xl border border-border px-2.5 py-2 text-xs ${done ? "opacity-60" : ""}`}>
       <button type="button" disabled={!!busy} onClick={() => patch({ done: !done }, "done")} className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border ${done ? "border-good bg-good text-white" : "border-border"}`} aria-label={L.done}>{busy === "done" ? <LoaderCircle className="h-3 w-3 animate-spin" /> : done ? <Check className="h-3 w-3" /> : null}</button>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-[9rem] flex-1">
         <p className={`flex items-center gap-1 font-semibold text-ink ${done ? "line-through" : ""}`}><I className="h-3.5 w-3.5 text-brand" /> {task.title || kindLabel(L, task.kind)}{/^\[repeat:\d{1,2}\]/.test(task.text ?? "") && <span title={L.hi ? "दोहराता है" : "Repeats"}>🔁</span>}{showLead && <span className="font-normal text-muted">· {showLead}</span>}</p>
         <p className={`${late ? "text-danger" : "text-muted"}`}>{fmtWhen(task.due_at, L.hi)}{late ? ` · ${L.overdueTag}` : ""}{task.outcome ? ` · ${task.outcome}` : ""}</p>
         {err && <p className="text-danger">{err}</p>}
       </div>
       {!done && (
-        <div className="flex shrink-0 items-center gap-1">
-          <button type="button" disabled={!!busy} onClick={() => patch({ snooze_to: new Date(Date.now() + 3600_000).toISOString() }, "s1")} className="rounded-lg border border-border px-1.5 py-1 text-[10px] text-muted" title={L.snooze1h}><Clock className="mr-0.5 inline h-3 w-3" />1h</button>
-          <button type="button" disabled={!!busy} onClick={() => patch({ snooze_to: tomorrow11 }, "s2")} className="rounded-lg border border-border px-1.5 py-1 text-[10px] text-muted" title={L.snoozeTomorrow}>{L.hi ? "कल" : "Tmrw"}</button>
-          <button type="button" onClick={() => addToPhoneCalendar(`${task.title || kindLabel(L, task.kind)}${showLead ? ` — ${showLead}` : ""}`, task.due_at, "Shubhora CRM follow-up")} className="rounded-lg border border-border px-1.5 py-1 text-[10px] text-muted" title={L.hi ? "फ़ोन में alarm लगाएँ" : "Phone alarm"}><AlarmClock className="inline h-3 w-3" /></button>
-          <button type="button" disabled={!!busy} onClick={remove} className="p-1 text-faint" aria-label={L.delete}><Trash2 className="h-3.5 w-3.5" /></button>
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          <button type="button" disabled={!!busy} onClick={() => patch({ snooze_to: new Date(Date.now() + 3600_000).toISOString() }, "s1")} className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-border px-1.5 text-xs text-muted" title={L.snooze1h}><Clock className="mr-0.5 inline h-3 w-3" />1h</button>
+          <button type="button" disabled={!!busy} onClick={() => patch({ snooze_to: tomorrow11 }, "s2")} className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-border px-1.5 text-xs text-muted" title={L.snoozeTomorrow}>{L.hi ? "कल" : "Tmrw"}</button>
+          <button type="button" onClick={() => addToPhoneCalendar(`${task.title || kindLabel(L, task.kind)}${showLead ? ` — ${showLead}` : ""}`, task.due_at, "Shubhora CRM follow-up")} className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-border px-1.5 text-xs text-muted" title={L.hi ? "फ़ोन में alarm लगाएँ" : "Phone alarm"}><AlarmClock className="inline h-3 w-3" /></button>
+          <button type="button" disabled={!!busy} onClick={remove} className="grid h-10 w-10 shrink-0 place-items-center text-faint" aria-label={L.delete}><Trash2 className="h-3.5 w-3.5" /></button>
         </div>
       )}
     </div>
@@ -142,10 +144,10 @@ export function CalendarSection() {
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2">
-        <button type="button" onClick={() => shift(-1)} className="rounded-lg border border-border px-2 py-1 text-sm">‹</button>
+        <button type="button" onClick={() => shift(-1)} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border px-2 py-1 text-sm">‹</button>
         <input type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} className="rounded-lg border border-border bg-surface px-2 py-1 text-sm" />
-        <button type="button" onClick={() => shift(1)} className="rounded-lg border border-border px-2 py-1 text-sm">›</button>
-        <button type="button" onClick={() => setDay(new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }))} className="ml-auto rounded-lg border border-border px-2 py-1 text-xs text-muted">{L.today}</button>
+        <button type="button" onClick={() => shift(1)} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border px-2 py-1 text-sm">›</button>
+        <button type="button" onClick={() => setDay(new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }))} className="inline-flex min-h-10 items-center justify-center ml-auto rounded-lg border border-border px-2 py-1 text-xs text-muted">{L.today}</button>
       </div>
       <div className="grid grid-cols-7 gap-1 text-center text-[11px]">
         {(L.hi ? ["सो", "मं", "बु", "गु", "शु", "श", "र"] : ["M", "T", "W", "T", "F", "S", "S"]).map((d, i) => <span key={i} className="font-semibold text-faint">{d}</span>)}
@@ -159,9 +161,9 @@ export function CalendarSection() {
         {tasks === null ? <LoaderCircle className="mx-auto h-5 w-5 animate-spin text-muted" /> : tasks.length === 0 ? <p className="rounded-xl border border-dashed border-border p-4 text-center text-xs text-muted">{L.calendarEmpty}</p> : (
           <div className="space-y-1.5">{tasks.map((t) => (
             <div key={t.id} className="flex items-center gap-2">
-              <span className="w-14 shrink-0 text-right text-[11px] text-muted">{fmtTime(t.due_at, L.hi)}</span>
+              <span className="w-14 shrink-0 text-right text-xs text-muted">{fmtTime(t.due_at, L.hi)}</span>
               <div className="min-w-0 flex-1"><TaskRow task={t} showLead={t.leads ? t.leads.name || t.leads.phone : undefined} onChanged={(n) => setTasks((xs) => (xs ?? []).flatMap((x) => (x.id === t.id ? (n ? [{ ...x, ...n }] : []) : [x])))} /></div>
-              {t.lead_id && <button type="button" onClick={() => openCustomer(t.lead_id as string)} className="shrink-0 rounded-lg border border-border px-2 py-1 text-[11px] text-brand-ink">›</button>}
+              {t.lead_id && <button type="button" onClick={() => openCustomer(t.lead_id as string)} className="inline-flex min-h-10 items-center justify-center shrink-0 rounded-lg border border-border px-2 py-1 text-xs text-brand-ink">›</button>}
             </div>
           ))}</div>
         )}

@@ -80,13 +80,13 @@ export function StagePill({ status, hi }: { status: string; hi: boolean }) {
   const k = ["new", "contacted", "interested", "follow_up", "visit_fixed", "visit_done", "converted", "lost"].includes(status) ? status : status === "won" ? "converted" : status === "hot" ? "interested" : status === "warm" ? "contacted" : "new";
   const cls: Record<string, string> = { new: "bg-surface2 text-muted", contacted: "bg-ai/10 text-ai", interested: "bg-brand-soft text-brand-ink", follow_up: "bg-lead/15 text-lead", visit_fixed: "bg-ai/10 text-ai", visit_done: "bg-brand-soft text-brand-ink", converted: "bg-good/15 text-good", lost: "bg-surface2 text-faint" };
   const label: Record<string, [string, string]> = { new: ["नया", "New"], contacted: ["बात हुई", "Contacted"], interested: ["रुचि है", "Interested"], follow_up: ["Follow-up", "Follow-up"], visit_fixed: ["Visit तय", "Visit fixed"], visit_done: ["Visit हुई", "Visit done"], converted: ["बिका", "Won"], lost: ["गया", "Lost"] };
-  return <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${cls[k]}`}>{stageName(k, label[k][hi ? 0 : 1])}</span>;
+  return <span className={`rounded-full px-1.5 py-0.5 text-xs font-semibold ${cls[k]}`}>{stageName(k, label[k][hi ? 0 : 1])}</span>;
 }
 export function BottomSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 md:items-center" onClick={onClose}>
       <div className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-surface p-4 shadow-xl md:rounded-3xl" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-3 flex items-center justify-between"><h3 className="text-base font-bold text-ink">{title}</h3><button type="button" onClick={onClose} className="rounded-lg px-2 py-1 text-sm text-muted hover:bg-surface2" aria-label="Close">✕</button></div>
+        <div className="mb-3 flex items-center justify-between"><h3 className="text-base font-bold text-ink">{title}</h3><button type="button" onClick={onClose} className="inline-flex min-h-10 items-center justify-center rounded-lg px-2 py-1 text-sm text-muted hover:bg-surface2" aria-label="Close">✕</button></div>
         {children}
       </div>
     </div>
@@ -132,7 +132,7 @@ export function LastCallBox({ call, note, hi, outcomeLabel }: { call: LastCall; 
   return (
     <div className="space-y-2">
       <div className="rounded-xl border border-brand/20 bg-brand-soft/40 px-3 py-2.5">
-        <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-brand-ink">📞 {hi ? "पिछली call" : "Last call"}</p>
+        <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-brand-ink">📞 {hi ? "पिछली call" : "Last call"}</p>
         {call ? (
           <>
             <p className="mt-0.5 text-sm font-semibold text-ink">{when(call.at)}</p>
@@ -145,7 +145,7 @@ export function LastCallBox({ call, note, hi, outcomeLabel }: { call: LastCall; 
       </div>
       {laterNote && (
         <div className="rounded-xl border border-amber/30 bg-amber/10 px-3 py-2">
-          <p className="text-[11px] font-bold uppercase tracking-wide text-ink">📝 {hi ? "बाद का note" : "Later note"} <span className="font-normal normal-case text-muted">· {ago(laterNote.at, hi)}</span></p>
+          <p className="text-xs font-bold uppercase tracking-wide text-ink">📝 {hi ? "बाद का note" : "Later note"} <span className="font-normal normal-case text-muted">· {ago(laterNote.at, hi)}</span></p>
           <p className="whitespace-pre-line text-sm text-ink">{laterNote.text.slice(0, 300)}</p>
         </div>
       )}
@@ -177,7 +177,7 @@ export function TempPill({ temp, hi, onClick }: { temp: Temp; hi: boolean; onCli
   if (!temp && !onClick) return null;
   const t = temp ? TEMP_LOOK[temp] : null;
   const body = <>{t ? `${t.icon} ${hi ? t.hi : t.en}` : (hi ? "+ Hot/Warm/Cold" : "+ Hot/Warm/Cold")}</>;
-  const cls = `inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${t ? t.cls : "border-dashed border-border text-muted"}`;
+  const cls = `inline-flex items-center rounded-full border px-1.5 py-0.5 text-xs font-semibold ${t ? t.cls : "border-dashed border-border text-muted"}`;
   return onClick ? <button type="button" onClick={(e) => { e.stopPropagation(); onClick(); }} className={cls}>{body}</button> : <span className={cls}>{body}</span>;
 }
 /** Hot → Warm → Cold → none. */

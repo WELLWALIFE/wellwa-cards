@@ -93,7 +93,7 @@ export async function POST(request: Request) {
   if (call.outcome === "connected" || call.outcome === "call_back") void maybeStartFollowup(scope.ownerId, lead.id);
   let sent: boolean | null = null;
   if (typeof b.wa_text === "string" && b.wa_text.trim()) {
-    sent = await sendCustomer(scope.ownerId, lead.phone, b.wa_text.trim().slice(0, 1500)).catch(() => false);
+    sent = await sendCustomer(scope.ownerId, lead.phone, b.wa_text.trim().slice(0, 1500), ["crm"], { byHand: true }).catch(() => false);
     if (sent) await addEvent(scope.token, scope.ownerId, lead.id, "sent", `📤 ${b.wa_text.trim().slice(0, 120)}`).catch(() => null);
   }
   return NextResponse.json({ call, task, sent });

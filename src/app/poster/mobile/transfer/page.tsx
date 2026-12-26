@@ -71,7 +71,7 @@ export default function TransferPage() {
   const name = (id: string) => storeName(setup, id, hi);
   return (
     <div className="space-y-3">
-      <Link href={`/poster/mobile${asQ}`} className="inline-flex items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {shopLabel(g, hi)}</Link>
+      <Link href={`/poster/mobile${asQ}`} className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {shopLabel(g, hi)}</Link>
       <h1 className="text-lg font-bold">{T("Stock transfer", "स्टॉक ट्रांसफ़र")}</h1>
       <MsHelp k="transfer" />
       <div className="flex flex-wrap items-center gap-2">
@@ -82,13 +82,13 @@ export default function TransferPage() {
       <div className="relative"><Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted" /><input className="w-full rounded-xl border border-border bg-surface py-2.5 pl-9 pr-3 text-sm" value={q} onChange={(e) => setQ(e.target.value)} placeholder={T("Search the item to move", "जो item भेजना है वो खोजें")} /></div>
       {q.trim() && (
         <div className="max-h-64 space-y-1 overflow-y-auto rounded-2xl border border-border bg-surface p-1.5">
-          {found.map((i) => <button key={i.id} type="button" onClick={() => { setQ(""); setLines((c) => (c.some((x) => x.itemId === i.id) ? c : [...c, { key: `t${++seq}`, itemId: i.id, name: itemTitle(i), serial: i.serial, qty: "", imeis: "" }])); }} className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-sm hover:bg-bg"><span className="truncate font-semibold">{itemTitle(i)}</span><span className="shrink-0 text-[11px] text-muted">{name(from)}: {i.places?.[from] ?? 0}</span></button>)}
+          {found.map((i) => <button key={i.id} type="button" onClick={() => { setQ(""); setLines((c) => (c.some((x) => x.itemId === i.id) ? c : [...c, { key: `t${++seq}`, itemId: i.id, name: itemTitle(i), serial: i.serial, qty: "", imeis: "" }])); }} className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-sm hover:bg-bg"><span className="truncate font-semibold">{itemTitle(i)}</span><span className="shrink-0 text-[12px] text-muted">{name(from)}: {i.places?.[from] ?? 0}</span></button>)}
           {!found.length && <p className="px-2 py-2 text-sm text-muted">{T("Not found.", "नहीं मिला।")}</p>}
         </div>
       )}
       {lines.map((l) => { const it = items.find((i) => i.id === l.itemId); return (
         <div key={l.key} className="space-y-1.5 rounded-2xl border border-border bg-surface p-2.5">
-          <div className="flex items-start justify-between gap-2"><p className="text-sm font-semibold">{l.name} <span className="font-normal text-muted">({name(from)}: {it?.places?.[from] ?? 0})</span></p><button type="button" aria-label="Remove" onClick={() => setLines((x) => x.filter((y) => y.key !== l.key))} className="p-1 text-muted"><Trash2 className="h-4 w-4" /></button></div>
+          <div className="flex items-start justify-between gap-2"><p className="text-sm font-semibold">{l.name} <span className="font-normal text-muted">({name(from)}: {it?.places?.[from] ?? 0})</span></p><button type="button" aria-label="Remove" onClick={() => setLines((x) => x.filter((y) => y.key !== l.key))} className="grid h-10 w-10 shrink-0 place-items-center text-muted"><Trash2 className="h-4 w-4" /></button></div>
           {l.serial ? <label className="block text-[12px] text-muted">IMEI ({imeiList(l.imeis).length}) — {T("scan each, one per line", "हर एक scan करें, एक line में एक")}<textarea className="mt-1 w-full rounded-xl border border-border bg-surface px-3 py-2 font-mono text-sm" rows={3} value={l.imeis} onChange={(e) => change(l.key, { imeis: e.target.value })} /></label>
             : <label className="flex items-center gap-2 text-[12px] text-muted">{T("How many", "कितने")}<input className={`${small} w-20`} inputMode="numeric" value={l.qty} onChange={(e) => change(l.key, { qty: e.target.value })} /></label>}
         </div>); })}
@@ -97,7 +97,7 @@ export default function TransferPage() {
       {past.length > 0 && (
         <section className="space-y-1.5">
           <h2 className="text-sm font-bold">{T("Past transfers", "पिछले ट्रांसफ़र")}</h2>
-          {past.map((p) => <div key={p.id} className="rounded-xl border border-border bg-surface px-3 py-2 text-sm"><p className="font-semibold">{name(p.from_store)} → {name(p.to_store)}</p><p className="truncate text-[11px] text-muted">{new Date(p.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })} · {p.created_by_name} · {(p.lines ?? []).map((l) => `${l.name} ×${l.qty}`).join(", ")}</p></div>)}
+          {past.map((p) => <div key={p.id} className="rounded-xl border border-border bg-surface px-3 py-2 text-sm"><p className="font-semibold">{name(p.from_store)} → {name(p.to_store)}</p><p className="truncate text-[12px] text-muted">{new Date(p.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })} · {p.created_by_name} · {(p.lines ?? []).map((l) => `${l.name} ×${l.qty}`).join(", ")}</p></div>)}
         </section>
       )}
     </div>

@@ -2,6 +2,7 @@
 // AI Manager → its own WhatsApp number (24 Dec 2026): link it with the 8-letter code (from the phone itself) or the QR (from a computer),
 // see that it is linked, take it off. The work is in /api/manager/line and bridge/manager-line.mjs.
 import { useCallback, useEffect, useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { Check, Loader2, Smartphone, TriangleAlert } from "lucide-react";
 import { api } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
@@ -77,7 +78,7 @@ export function ManagerLine({ linePhone, people, busy, act, reload, onBusiness }
         <div className="min-w-0 flex-1"><p className="text-base font-bold">{niceNumber(linePhone)}</p>
           <p className={`text-xs ${at?.state === "connected" ? "text-good" : "text-muted"}`}>{!at ? T("Checking…", "देख रहे हैं…") : at.state === "connected" ? T("Linked and working", "जुड़ा है, चल रहा है") : at.error ? say(at.error) : T("Not linked right now. Messages are waiting.", "अभी जुड़ा नहीं है। Message रुके हैं।")}</p></div>
         {at && at.state !== "connected" && <button type="button" onClick={() => { setNum(linePhone.replace(/^\+91/, "")); setWay("qr"); }} className={btn}>{T("Link again", "दोबारा जोड़ें")}</button>}
-        <button type="button" disabled={wait} onClick={() => { if (confirm(T("Take this number off? The AI Manager's messages will then go from your business number.", "ये number हटाएँ? फिर AI Manager के message आपके business number से जाएँगे।"))) void post({ action: "remove" }).then((ok) => { if (ok) { setAt(null); void reload(); } }); }} className="rounded-lg px-2 py-1 text-xs font-semibold text-muted hover:bg-surface">{T("Remove", "हटाएँ")}</button>
+        <button type="button" disabled={wait} onClick={() => { void confirmSheet({ title: T("Take this number off?", "ये number हटाएँ?"), body: T("The AI Manager's messages will then go from your business number. You can link a number again later.", "फिर AI Manager के message आपके business number से जाएँगे। आप बाद में फिर से number जोड़ सकते हैं।"), ok: T("Remove", "हटाएँ"), danger: true, hi }).then((yes) => { if (yes) void post({ action: "remove" }).then((ok) => { if (ok) { setAt(null); void reload(); } }); }); }} className="rounded-lg px-2 py-1 text-xs font-semibold text-muted hover:bg-surface">{T("Remove", "हटाएँ")}</button>
       </div>
       {clashName && <SameNumber person={clashName} busy={busy} act={act} after={() => void look(false)} />}
       {err && <p className="text-sm text-red-600">{err}</p>}

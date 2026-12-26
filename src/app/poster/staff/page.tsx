@@ -2,11 +2,12 @@
 // Staff (owner, 24 Dec 2026): add a person, tick their work, give them a login — one screen, no codes.
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { Check, Copy, KeyRound, LoaderCircle, Pencil, Plus, RefreshCw, Send, Trash2, X } from "lucide-react";
+import { ArrowRight, Check, Copy, KeyRound, LoaderCircle, Pencil, Plus, RefreshCw, Send, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { openWhatsAppChat } from "@/lib/wa-open";
 import { useT } from "@/lib/poster-i18n";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { SITE_URL } from "@/lib/site-url";
 import { DESIGNATIONS, STAFF_TASKS, loginMessage, needsLogin, type StaffTask } from "@/lib/staff";
 
@@ -31,7 +32,7 @@ export default function StaffPage() {
   const [busy, setBusy] = useState("");
   const [ready, setReady] = useState<{ s: Staff; password: string } | null>(null);
   const [copied, setCopied] = useState(false);
-  const [sure, setSure] = useState("");      // the person whose removal waits for a second tap
+  const [added, setAdded] = useState("");    // the name of the person just added: the next step (their first work) shows until closed
 
   const say = useCallback((k?: string) => {
     const t = (en: string, h: string) => (hi ? h : en);
@@ -64,9 +65,9 @@ export default function StaffPage() {
     e.preventDefault(); if (!form) return;
     const { id, name, phone, designation, email, tasks, password } = form;
     const ok = await send("save", id ? "PATCH" : "POST", { ...(id ? { id } : {}), name, phone, designation, email, tasks, ...(password.trim() ? { password } : {}) });
-    if (ok) { setForm(null); window.scrollTo({ top: 0 }); }
+    if (ok) { setAdded(id ? "" : name.trim()); setForm(null); window.scrollTo({ top: 0 }); }
   }
-  const open = (f: Partial<Form>) => { setErr(""); setReady(null); setForm({ ...EMPTY, ...f }); window.scrollTo({ top: 0 }); };
+  const open = (f: Partial<Form>) => { setErr(""); setReady(null); setAdded(""); setForm({ ...EMPTY, ...f }); window.scrollTo({ top: 0 }); };
   const shown = STAFF_TASKS.filter((t) => !t.module || d?.modules[t.module]);
   const pickDesignation = (en: string) => { const p = DESIGNATIONS.find((x) => x.en === en); if (p && form) setForm({ ...form, designation: hi ? p.hi : p.en, tasks: p.tasks }); };
   const toggle = (k: StaffTask) => { if (!form) return; const on = form.tasks.includes(k); setForm({ ...form, tasks: on ? form.tasks.filter((x) => x !== k && !(k === "crm" && x === "crm_all")) : [...form.tasks, k] }); };
@@ -92,6 +93,12 @@ export default function StaffPage() {
             <button type="button" onClick={() => setReady(null)} className={ghost}>{T("Close", "बंद करें")}</button>
           </div>
         </section>
+      )}
+      {added && !form && (
+        <Link href="/poster/manager?tab=work" className="flex min-h-12 items-center gap-3 rounded-2xl border border-brand/30 bg-brand-soft/60 p-3 text-sm">
+          <span className="min-w-0 flex-1"><b className="block">{T(`Next: give ${added} their first work`, `अब: ${added} को पहला काम दें`)}</b><span className="text-muted">{T("In AI Manager, open Work. It reminds them and tells you when it is done.", "AI Manager में “काम” खोलें। वह उन्हें याद दिलाएगा और काम होने पर आपको बताएगा।")}</span></span>
+          <ArrowRight className="h-5 w-5 shrink-0 text-brand" aria-hidden />
+        </Link>
       )}
       {err && <p role="alert" className="rounded-xl bg-danger/10 p-3 text-sm text-danger">{err}</p>}
 
@@ -130,9 +137,8 @@ export default function StaffPage() {
             <button type="button" className={ghost} onClick={() => open({ id: s.id, name: s.name, phone: ten(s.phone), designation: s.designation, email: s.email, tasks: s.tasks, login: s.login })}><Pencil className="h-4 w-4" /> {T("Change", "बदलें")}</button>
             {s.login && s.active && <button type="button" disabled={!!busy} className={ghost} onClick={() => void send(`pw${s.id}`, "PATCH", { id: s.id, password: true })}>{busy === `pw${s.id}` ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />} {T("New password", "नया password")}</button>}
             <button type="button" disabled={!!busy} className={ghost} onClick={() => void send(`on${s.id}`, "PATCH", { id: s.id, active: !s.active })}>{s.active ? T("Switch off", "बंद करें") : T("Switch on", "चालू करें")}</button>
-            <button type="button" disabled={!!busy} className={`${ghost} text-danger`} onClick={() => { if (sure !== s.id) { setSure(s.id); return; } setSure(""); void send(`del${s.id}`, "DELETE", undefined, `/api/staff?id=${s.id}`); }}><Trash2 className="h-4 w-4" /> {sure === s.id ? T("Yes, remove", "हाँ, हटा दें") : T("Remove", "हटाएँ")}</button>
+            <button type="button" disabled={!!busy} className={`${ghost} text-danger`} onClick={() => { void confirmSheet({ title: T(`Remove ${s.name}?`, `${s.name} को हटाएँ?`), body: T("Their login ends now. Their customers come back to you and their work stays. To bring them back you add them again.", "इनका login अभी बंद हो जाएगा। इनके ग्राहक आपके पास लौट आएँगे और किया हुआ काम रहेगा। वापस लाने के लिए इन्हें फिर से जोड़ना होगा।"), ok: T("Yes, remove", "हाँ, हटा दें"), danger: true, hi }).then((yes) => { if (yes) void send(`del${s.id}`, "DELETE", undefined, `/api/staff?id=${s.id}`); }); }}><Trash2 className="h-4 w-4" /> {T("Remove", "हटाएँ")}</button>
           </div>
-          {sure === s.id && <p className="text-xs text-muted">{T("Their login ends now. Their customers come back to you and their work stays.", "इनका login अभी बंद हो जाएगा। इनके ग्राहक आपके पास लौट आएँगे और किया हुआ काम रहेगा।")}</p>}
         </section>
       ))}
 

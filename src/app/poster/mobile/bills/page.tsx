@@ -62,7 +62,7 @@ function Bills() {
   }
   return (
     <div className="space-y-3">
-      <Link href={`/poster/mobile${asQ}`} className="inline-flex items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {shopLabel(g, hi)}</Link>
+      <Link href={`/poster/mobile${asQ}`} className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {shopLabel(g, hi)}</Link>
       <h1 className="text-lg font-bold">{T("Bills", "बिल")}</h1>
       <MsHelp k="bills" />
       <div className="flex flex-wrap items-center gap-2 text-[13px]">
@@ -71,7 +71,7 @@ function Bills() {
         {(span.from || span.to) && <button type="button" onClick={() => { setBills(null); setSpan({ from: "", to: "" }); }} className="font-semibold text-brand-ink">{T("All dates", "सारी तारीख़ें")}</button>}
         {bills && bills.length > 0 && <button type="button" onClick={() => saveCsv(`bills-${view}${span.from ? `-${span.from}` : ""}.csv`, toCsv(billsCsvRows(bills)))} className="ml-auto rounded-full border border-border px-3 py-1 font-semibold">{T("Download (CSV)", "Download (CSV)")}</button>}
       </div>
-      {bills && bills.length >= 200 && <p className="text-[11px] text-muted">{T("Showing the newest 200 bills of these dates. Pick fewer days to see the rest.", "इन तारीख़ों के सबसे नए 200 बिल दिख रहे हैं। बाक़ी के लिए कम दिन चुनें।")}</p>}
+      {bills && bills.length >= 200 && <p className="text-[12px] text-muted">{T("Showing the newest 200 bills of these dates. Pick fewer days to see the rest.", "इन तारीख़ों के सबसे नए 200 बिल दिख रहे हैं। बाक़ी के लिए कम दिन चुनें।")}</p>}
       <div className="flex flex-wrap gap-2">{tab("sale", T("Bills", "बिल"))}{tab("due", T("Udhaar", "उधार"))}{tab("estimates", "Estimates")}{tab("returns", T("Returns", "वापसी"))}</div>
       <div className="relative"><Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted" /><input className="w-full rounded-xl border border-border bg-surface py-2.5 pl-9 pr-3 text-sm" value={q} onChange={(e) => setQ(e.target.value)} placeholder={T("Name, mobile, bill number or IMEI", "नाम, मोबाइल, बिल नंबर या IMEI")} /></div>
       {imei && (
@@ -92,7 +92,7 @@ function Bills() {
           <p className="rounded-xl border border-red-300 bg-red-50 px-2 py-2"><span className="block text-red-700">{T("Older than 60", "60 दिन से पुराना")}</span><b className="text-sm text-red-800">{inr(g.older)}</b></p>
         </div>
       ); })()}
-      {view === "due" && <p className="text-[11px] text-muted">{T("Each customer gets one message with all their bills and a UPI QR link. Anyone reminded (or billed) in the last 3 days is skipped. To send by itself every few days: Settings → Udhaar reminders.", "हर ग्राहक को एक message जाता है जिसमें उनके सारे बिल और UPI QR का लिंक होता है। पिछले 3 दिन में जिन्हें याद दिलाया (या बिल बना), वो छूट जाते हैं। हर कुछ दिन में अपने-आप भेजने के लिए: Settings → उधार की याद-दिलाई।")}</p>}
+      {view === "due" && <p className="text-[12px] text-muted">{T("Each customer gets one message with all their bills and a UPI QR link. Anyone reminded (or billed) in the last 3 days is skipped. To send by itself every few days: Settings → Udhaar reminders.", "हर ग्राहक को एक message जाता है जिसमें उनके सारे बिल और UPI QR का लिंक होता है। पिछले 3 दिन में जिन्हें याद दिलाया (या बिल बना), वो छूट जाते हैं। हर कुछ दिन में अपने-आप भेजने के लिए: Settings → उधार की याद-दिलाई।")}</p>}
       {rem && (
         <div className="space-y-1 rounded-2xl border border-border bg-surface p-3 text-sm">
           {rem.error ? <p className="font-semibold text-danger">{rem.error}</p> : <p className="font-semibold text-good">✅ {T(`Sent to ${rem.sent} customer(s).`, `${rem.sent} ग्राहकों को भेजा।`)}{rem.skipped ? ` ${T(`${rem.skipped} skipped (reminded recently).`, `${rem.skipped} छोड़े (हाल में याद दिलाया था)।`)}` : ""}</p>}

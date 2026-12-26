@@ -9,7 +9,7 @@ import { NextResponse } from "next/server";
 import { restAsService } from "@/lib/poster-server";
 import { serviceConfigured } from "@/lib/admin-guard";
 import { notify } from "@/lib/notify";
-import { businessOf, cardOf, hindiCard, sendCustomer } from "@/lib/customer-send";
+import { businessOf, cardOf, hindiCard, sendCustomer, stopAllOn } from "@/lib/customer-send";
 import { istToday } from "@/lib/bookings";
 import { DEFAULT_PREFS, type CrmPrefs } from "@/lib/crm-pro";
 import { watched } from "@/lib/job-runs";
@@ -33,7 +33,8 @@ export const GET = watched((r) => `crm-daily-${new URL(r.url).searchParams.get("
   for (const { id: owner, p } of owners) {
     try {
       if (job === "morning") {
-        if (p.birthday_wish) {
+        // "Stop all automatic sending" (the owner's switch): no wishes. A customer's own stop is asked again inside sendCustomer.
+        if (p.birthday_wish && !(await stopAllOn(owner))) {
           const card = await cardOf(owner); const biz = businessOf(card); const hi = hindiCard(card);
           const rows = list(await restAsService<{ id: string; name: string; phone: string; birthday: string | null; anniversary: string | null; opted_out: boolean }[]>(`leads?owner_id=eq.${owner}&opted_out=is.false&or=(and(birthday.not.is.null,birthday.gte.1900-01-01),and(anniversary.not.is.null,anniversary.gte.1900-01-01))&select=id,name,phone,birthday,anniversary,opted_out&limit=2000`))
             .filter((l) => [l.birthday, l.anniversary].some((d) => d && Number(d.slice(5, 7)) === mm && Number(d.slice(8, 10)) === dd));

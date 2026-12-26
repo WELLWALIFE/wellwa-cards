@@ -23,6 +23,8 @@ import { FinishBar } from "@/components/poster/site-finish";
 import { NeedsAttention } from "@/components/poster/automations";
 import { HomeNudges } from "@/components/poster/home-nudges";
 import { FirstSteps } from "@/components/poster/first-steps";
+import { HomeEmpty } from "@/components/poster/home-empty";
+import { homeMode } from "@/lib/home-mode";
 
 import { useT } from "@/lib/poster-i18n";
 import type { DayOverrides, PosterWords } from "@/components/poster/poster-editor";
@@ -101,6 +103,9 @@ export default function TodayPage() {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [today, setToday] = useState<TodayResp | null>(null);
+  // What the website order said (null = not read, or it could not be): with the plan and the poster it tells an account that has made
+  // nothing yet from every other (lib/home-mode.ts).
+  const [order, setOrder] = useState<{ hasCard: boolean; stage: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const { t, lang } = useT();
@@ -156,6 +161,7 @@ export default function TodayPage() {
         const o = await orderP;
         if (o?.ok) {
           const st = o.data.stage;
+          setOrder({ hasCard: !!o.data.hasCard, stage: st });
           let seen = false;
           try { seen = sessionStorage.getItem("shubhora.order-seen") === "1"; } catch { /* */ }
           // Delivered, and no design picked yet: "select any one from 6" opens until one is — once per visit after "go to the app".
@@ -237,6 +243,11 @@ export default function TodayPage() {
   const persona = PERSONAS.find((p) => p.key === profile?.persona);
   const quota = today?.quota;
   const hi = lang !== "en";
+  // Nothing made, nothing ordered, no plan, no poster (launch list of 26 Dec 2026, F1): one card and the steps, not the whole Home.
+  // Every other account, and one whose order could not be read, gets the Home below exactly as before.
+  const mode = homeMode({ plan: kind, order, poster: today?.poster ? true : busy || (!today && !err) ? null : false });
+  if (mode === "wait") return <div className="py-24 grid place-items-center"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
+  if (mode === "empty") return <HomeEmpty name={profile?.name ?? ""} hi={hi} />;
   // Home, redesigned (owner, 24 Oct 2026: "jo zaroori cheez honi chahiye wo add karo, professional interface"): who and when with the
   // card link on top, today's work from the CRM, the website still to finish, today's poster, every door in one grid, the share links.
   return (

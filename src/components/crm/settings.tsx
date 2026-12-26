@@ -68,7 +68,7 @@ export function SettingsSection({ onChanged }: { onChanged: () => void }) {
           ] as const).map(([k, t]) => <label key={k} className="flex items-center justify-between gap-3 text-xs text-ink">{t}<input type="checkbox" checked={!!p[k]} onChange={(e) => setP({ ...p, [k]: e.target.checked })} /></label>)}
           <label className="block text-xs text-ink">{L.hi ? "इतने दिन चुप रहे तो \"ठंडा पड़ रहा\" याद दिलाएँ (0 = नहीं)" : "Nudge me when a lead is quiet for (days, 0 = off)"}<input type="number" min={0} max={60} value={p.stale_days} onChange={(e) => setP({ ...p, stale_days: Math.max(0, parseInt(e.target.value || "0", 10)) })} className={inputCls + " mt-1 w-28"} /></label>
           <button type="button" disabled={busy} onClick={save} className="grad-brand inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : ok ? <Check className="h-4 w-4" /> : null} {ok ? L.saved : L.save}</button>
-          <a href="/poster/automations" className="block text-[11px] font-semibold text-brand-ink">{L.hi ? "बिक्री के बाद review माँगना, त्योहार की शुभकामनाएँ और सबको offer भेजना: Automations →" : "Review ask after a sale, festival wishes and sending an offer to everyone: Automations →"}</a>
+          <a href="/poster/automations" className="block text-xs font-semibold text-brand-ink">{L.hi ? "बिक्री के बाद review माँगना, त्योहार की शुभकामनाएँ और सबको offer भेजना: Automations →" : "Review ask after a sale, festival wishes and sending an offer to everyone: Automations →"}</a>
         </section>
       )}
       <StageNames />
@@ -78,7 +78,7 @@ export function SettingsSection({ onChanged }: { onChanged: () => void }) {
       {owner && !as && (
         <section className="space-y-2 rounded-2xl border border-border bg-surface p-3 text-sm">
           <h3 className="font-bold text-ink">🧩 {L.hi ? "आपके अपने field" : "Your own fields"}</h3>
-          <p className="text-[11px] text-muted">{L.hi ? "अपने काम के हिसाब से ग्राहक पर नए field जोड़ें — जैसे गाड़ी नंबर, policy की तारीख, size। ये हर ग्राहक की Details में दिखेंगे। (12 तक)" : "Add fields that fit your work — vehicle number, policy date, size. They show in every customer's Details. (up to 12)"}</p>
+          <p className="text-xs text-muted">{L.hi ? "अपने काम के हिसाब से ग्राहक पर नए field जोड़ें — जैसे गाड़ी नंबर, policy की तारीख, size। ये हर ग्राहक की Details में दिखेंगे। (12 तक)" : "Add fields that fit your work — vehicle number, policy date, size. They show in every customer's Details. (up to 12)"}</p>
           {fieldList.map((fd, i) => (
             <div key={fd.key} className="space-y-1.5 rounded-xl border border-border p-2">
               <div className="flex items-center gap-2">
@@ -86,14 +86,14 @@ export function SettingsSection({ onChanged }: { onChanged: () => void }) {
                 <select value={fd.type} onChange={(e) => setField(i, { type: e.target.value as CrmField["type"] })} className={inputCls + " w-32 shrink-0"}>
                   <option value="text">{L.hi ? "लिखावट" : "Text"}</option><option value="number">{L.hi ? "संख्या" : "Number"}</option><option value="date">{L.hi ? "तारीख" : "Date"}</option><option value="choice">{L.hi ? "चुनाव" : "Choice"}</option>
                 </select>
-                <button type="button" onClick={() => setP({ ...p, fields: fieldList.filter((_, j) => j !== i) })} className="shrink-0 rounded-lg px-2 py-1 text-xs text-danger" aria-label="remove">✕</button>
+                <button type="button" onClick={() => setP({ ...p, fields: fieldList.filter((_, j) => j !== i) })} className="inline-flex min-h-10 items-center justify-center shrink-0 rounded-lg px-2 py-1 text-xs text-danger" aria-label="remove">✕</button>
               </div>
               {fd.type === "choice" && <input value={(fd.options ?? []).join(", ")} onChange={(e) => setField(i, { options: e.target.value.split(",").map((o) => o.replace(/^\s+/, "").slice(0, 40)).slice(0, 20) })} placeholder={L.hi ? "विकल्प, comma से अलग: Small, Medium, Large" : "Choices, comma separated: Small, Medium, Large"} className={inputCls} />}
             </div>
           ))}
           {fieldList.length < 12 && <button type="button" onClick={() => setP({ ...p, fields: [...fieldList, { key: `f${Date.now().toString(36)}`, label: "", type: "text" }] })} className="rounded-xl border border-dashed border-border px-3 py-2 text-xs font-semibold text-brand-ink">＋ {L.hi ? "field जोड़ें" : "Add a field"}</button>}
-          {fieldList.some((fd) => !fd.label.trim()) && <p className="text-[11px] text-danger">{L.hi ? "बिना नाम वाला field save नहीं होगा।" : "A field without a name is not saved."}</p>}
-          <p className="text-[11px] text-faint">{L.hi ? "field हटाने से ग्राहकों में भरी उसकी जानकारी दिखना बंद हो जाती है।" : "Removing a field hides what was filled in it."}</p>
+          {fieldList.some((fd) => !fd.label.trim()) && <p className="text-xs text-danger">{L.hi ? "बिना नाम वाला field save नहीं होगा।" : "A field without a name is not saved."}</p>}
+          <p className="text-xs text-faint">{L.hi ? "field हटाने से ग्राहकों में भरी उसकी जानकारी दिखना बंद हो जाती है।" : "Removing a field hides what was filled in it."}</p>
           <button type="button" disabled={busy} onClick={save} className="grad-brand inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : ok ? <Check className="h-4 w-4" /> : null} {ok ? L.saved : L.save}</button>
         </section>
       )}
@@ -142,7 +142,7 @@ export function ReportsSection() {
     <div className="space-y-3">
       <TargetCard agentName={agentName} />
       <div className="flex gap-1.5">{([7, 30, 90] as const).map((d) => <Chip key={d} on={days === d} onClick={() => setDays(d)}>{d} {L.hi ? "दिन" : "days"}</Chip>)}</div>
-      {err ? <div className="space-y-2 py-6 text-center"><p className="text-xs text-danger">{err}</p><button type="button" onClick={() => setRetry((n) => n + 1)} className="rounded-xl border border-border px-3 py-1.5 text-xs">↻</button></div>
+      {err ? <div className="space-y-2 py-6 text-center"><p className="text-xs text-danger">{err}</p><button type="button" onClick={() => setRetry((n) => n + 1)} className="inline-flex min-h-10 items-center justify-center rounded-xl border border-border px-3 py-1.5 text-xs">↻</button></div>
         : !r ? <LoaderCircle className="mx-auto h-5 w-5 animate-spin text-muted" /> : (
         <>
           <div className="grid grid-cols-3 gap-2">
@@ -157,7 +157,7 @@ export function ReportsSection() {
             <div className="rounded-xl border border-border bg-surface p-2.5">
               <div className="mb-1 text-xs font-semibold text-muted">{L.callsReport}</div>
               <div className="flex h-20 items-end gap-px">{r.calls.byDay.map((d) => <div key={d.day} className="flex flex-1 flex-col justify-end" title={`${d.day}: ${d.made} / ${d.connected}`}><div className="w-full rounded-t-sm bg-brand/30" style={{ height: `${(d.made / maxDay) * 72}px` }}><div className="w-full rounded-t-sm bg-brand" style={{ height: `${d.made ? (d.connected / d.made) * 100 : 0}%` }} /></div></div>)}</div>
-              <div className="mt-1 flex justify-between text-[10px] text-faint"><span>{r.calls.byDay[0].day.slice(5)}</span><span>{L.today}</span></div>
+              <div className="mt-1 flex justify-between text-xs text-faint"><span>{r.calls.byDay[0].day.slice(5)}</span><span>{L.today}</span></div>
             </div>
           )}
           {r.calls.byAgent.length > 1 && (
@@ -210,7 +210,7 @@ function PersonalNumbers() {
       <button type="button" onClick={() => setOpen((v) => !v)} className="flex w-full items-center justify-between text-left font-bold text-ink">🚫 {T("Personal numbers (not in CRM, no AI)", "Personal numbers (CRM में नहीं, AI बंद)")}<span className="text-xs text-muted">{open ? "▲" : "▼"}</span></button>
       {open && (
         <>
-          <p className="text-[11px] text-muted">{T("Family and friends: never saved in the CRM and the AI never replies to them on WhatsApp.", "परिवार और दोस्त: CRM में कभी save नहीं होंगे और WhatsApp पर AI इन्हें कभी जवाब नहीं देगा।")}</p>
+          <p className="text-xs text-muted">{T("Family and friends: never saved in the CRM and the AI never replies to them on WhatsApp.", "परिवार और दोस्त: CRM में कभी save नहीं होंगे और WhatsApp पर AI इन्हें कभी जवाब नहीं देगा।")}</p>
           <div className="flex gap-2">
             <input value={add} onChange={(e) => setAdd(e.target.value.slice(0, 20))} inputMode="tel" placeholder={T("Mobile number", "Mobile number")} className={inputCls} />
             <button type="button" disabled={busy === "add"} onClick={() => void block()} className="shrink-0 rounded-xl bg-danger px-3 text-xs font-semibold text-white disabled:opacity-60">{busy === "add" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : T("Add", "जोड़ें")}</button>
@@ -220,7 +220,7 @@ function PersonalNumbers() {
             : nums.length === 0 ? <p className="text-xs text-muted">{T("None yet.", "अभी कोई नहीं।")}</p>
             : <ul className="divide-y divide-border rounded-xl border border-border">{nums.map((n) => (
                 <li key={n} className="flex items-center justify-between px-3 py-2"><span className="font-mono text-xs text-ink">+91 {n.slice(0, 5)} {n.slice(5)}</span>
-                  <button type="button" disabled={busy === n} onClick={() => void unblock(n)} className="rounded-lg border border-border px-2 py-1 text-[11px] font-semibold text-ink disabled:opacity-60">{busy === n ? "…" : T("Bring back", "वापस लाएँ")}</button></li>
+                  <button type="button" disabled={busy === n} onClick={() => void unblock(n)} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border px-2 py-1 text-xs font-semibold text-ink disabled:opacity-60">{busy === n ? "…" : T("Bring back", "वापस लाएँ")}</button></li>
               ))}</ul>}
         </>
       )}
@@ -247,9 +247,9 @@ export function StageNames() {
     <div className="rounded-xl border border-border bg-surface p-3">
       <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center justify-between text-sm font-semibold text-ink">{T("Stage names", "Stage के नाम")}<span className="text-xs text-muted">{open ? "▲" : "▼"}</span></button>
       {open && <div className="mt-2 space-y-2">
-        <p className="text-[11px] text-muted">{T("Write your own word for a stage, or leave it empty. Only the name on the screen changes.", "किसी stage के लिए अपना शब्द लिखें, या खाली छोड़ दें। सिर्फ़ screen पर नाम बदलता है।")}</p>
-        <div className="grid grid-cols-2 gap-2">{STAGE_KEYS.map((k) => <label key={k} className="text-[11px] text-muted">{STAGE_BASE[k][L.lang]}<input value={v[k] ?? ""} maxLength={18} onChange={(e) => setV({ ...v, [k]: e.target.value })} placeholder={STAGE_BASE[k][L.lang]} className="mt-0.5 w-full rounded-lg border border-border bg-bg px-2 py-1.5 text-sm text-ink" /></label>)}</div>
-        <div className="flex items-center gap-2"><button type="button" onClick={() => void save()} className="grad-brand rounded-xl px-3 py-1.5 text-xs font-semibold text-white">{L.save}</button>{note && <span className="text-xs text-muted">{note}</span>}</div>
+        <p className="text-xs text-muted">{T("Write your own word for a stage, or leave it empty. Only the name on the screen changes.", "किसी stage के लिए अपना शब्द लिखें, या खाली छोड़ दें। सिर्फ़ screen पर नाम बदलता है।")}</p>
+        <div className="grid grid-cols-2 gap-2">{STAGE_KEYS.map((k) => <label key={k} className="text-xs text-muted">{STAGE_BASE[k][L.lang]}<input value={v[k] ?? ""} maxLength={18} onChange={(e) => setV({ ...v, [k]: e.target.value })} placeholder={STAGE_BASE[k][L.lang]} className="mt-0.5 w-full rounded-lg border border-border bg-bg px-2 py-1.5 text-sm text-ink" /></label>)}</div>
+        <div className="flex items-center gap-2"><button type="button" onClick={() => void save()} className="inline-flex min-h-10 items-center justify-center grad-brand rounded-xl px-3 py-1.5 text-xs font-semibold text-white">{L.save}</button>{note && <span className="text-xs text-muted">{note}</span>}</div>
       </div>}
     </div>
   );
@@ -277,18 +277,18 @@ export function StageRules() {
     <div className="rounded-xl border border-border bg-surface p-3">
       <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center justify-between text-sm font-semibold text-ink">{T("When the stage changes", "Stage बदलने पर")}<span className="text-xs text-muted">{on ? `${on} ${T("on", "चालू")} ` : ""}{open ? "▲" : "▼"}</span></button>
       {open && <div className="mt-2 space-y-2">
-        <p className="text-[11px] text-muted">{T("For a stage, write a WhatsApp message for the customer, a task for your team, or both. Leave both empty for nothing. It runs when one customer is moved by hand, not in a bulk change, and never for a customer who asked for no messages. {name} = the customer's name, {business} = your shop.", "किसी stage के लिए ग्राहक को जाने वाला WhatsApp संदेश, टीम के लिए काम, या दोनों लिखें। दोनों खाली = कुछ नहीं। ये तब चलता है जब एक ग्राहक को हाथ से उस stage में ले जाएँ, एक साथ कई बदलने पर नहीं; और जिसने संदेश मना किए हैं उसे कभी नहीं। {name} = ग्राहक का नाम, {business} = आपकी दुकान।")}</p>
+        <p className="text-xs text-muted">{T("For a stage, write a WhatsApp message for the customer, a task for your team, or both. Leave both empty for nothing. It runs when one customer is moved by hand, not in a bulk change, and never for a customer who asked for no messages. {name} = the customer's name, {business} = your shop.", "किसी stage के लिए ग्राहक को जाने वाला WhatsApp संदेश, टीम के लिए काम, या दोनों लिखें। दोनों खाली = कुछ नहीं। ये तब चलता है जब एक ग्राहक को हाथ से उस stage में ले जाएँ, एक साथ कई बदलने पर नहीं; और जिसने संदेश मना किए हैं उसे कभी नहीं। {name} = ग्राहक का नाम, {business} = आपकी दुकान।")}</p>
         {STAGE_KEYS.map((k) => (
           <div key={k} className="rounded-lg border border-border p-2">
             <p className="text-xs font-semibold text-ink">{STAGE_LABEL[k][L.lang]}</p>
             <textarea value={at(k).text} maxLength={600} rows={2} onChange={(e) => setV({ ...v, [k]: { ...at(k), text: e.target.value } })} placeholder={T("WhatsApp message to the customer (empty = none)", "ग्राहक को WhatsApp संदेश (खाली = नहीं)")} className="mt-1 w-full rounded-lg border border-border bg-bg px-2 py-1.5 text-sm text-ink" />
             <div className="mt-1 flex gap-2">
               <input value={at(k).task} maxLength={80} onChange={(e) => setV({ ...v, [k]: { ...at(k), task: e.target.value } })} placeholder={T("Task for the team (empty = none)", "टीम के लिए काम (खाली = नहीं)")} className="min-w-0 flex-1 rounded-lg border border-border bg-bg px-2 py-1.5 text-sm text-ink" />
-              <label className="flex shrink-0 items-center gap-1 text-[11px] text-muted">{T("after days", "कितने दिन बाद")}<input type="number" min={0} max={60} value={at(k).days} onChange={(e) => setV({ ...v, [k]: { ...at(k), days: Math.max(0, Math.min(60, parseInt(e.target.value || "0", 10))) } })} className="w-14 rounded-lg border border-border bg-bg px-2 py-1.5 text-sm text-ink" /></label>
+              <label className="flex shrink-0 items-center gap-1 text-xs text-muted">{T("after days", "कितने दिन बाद")}<input type="number" min={0} max={60} value={at(k).days} onChange={(e) => setV({ ...v, [k]: { ...at(k), days: Math.max(0, Math.min(60, parseInt(e.target.value || "0", 10))) } })} className="w-14 rounded-lg border border-border bg-bg px-2 py-1.5 text-sm text-ink" /></label>
             </div>
           </div>
         ))}
-        <div className="flex items-center gap-2"><button type="button" onClick={() => void save()} className="grad-brand rounded-xl px-3 py-1.5 text-xs font-semibold text-white">{L.save}</button>{note && <span className="text-xs text-muted">{note}</span>}</div>
+        <div className="flex items-center gap-2"><button type="button" onClick={() => void save()} className="inline-flex min-h-10 items-center justify-center grad-brand rounded-xl px-3 py-1.5 text-xs font-semibold text-white">{L.save}</button>{note && <span className="text-xs text-muted">{note}</span>}</div>
       </div>}
     </div>
   );
@@ -315,7 +315,7 @@ export function AssignRules() {
     <div className="rounded-xl border border-border bg-surface p-3">
       <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center justify-between text-sm font-semibold text-ink">{T("Who gets a new lead", "नया lead किसे मिले")}<span className="text-xs text-muted">{v.length ? `${v.length} ` : ""}{open ? "▲" : "▼"}</span></button>
       {open && <div className="mt-2 space-y-2">
-        <p className="text-[11px] text-muted">{T("A new lead goes to the person of the first rule that fits. Source: a word from where the lead came, like indiamart, website or facebook. City: the exact city. A lead that fits no rule goes by turn, if round-robin is on.", "नया lead पहले मिलने वाले नियम के व्यक्ति को जाता है। Source: lead कहाँ से आया उसका एक शब्द, जैसे indiamart, website या facebook। शहर: पूरा नाम। जिस lead पर कोई नियम न बैठे वो बारी-बारी से जाता है, अगर round-robin चालू है।")}</p>
+        <p className="text-xs text-muted">{T("A new lead goes to the person of the first rule that fits. Source: a word from where the lead came, like indiamart, website or facebook. City: the exact city. A lead that fits no rule goes by turn, if round-robin is on.", "नया lead पहले मिलने वाले नियम के व्यक्ति को जाता है। Source: lead कहाँ से आया उसका एक शब्द, जैसे indiamart, website या facebook। शहर: पूरा नाम। जिस lead पर कोई नियम न बैठे वो बारी-बारी से जाता है, अगर round-robin चालू है।")}</p>
         {v.map((r, i) => (
           <div key={i} className="grid grid-cols-[1fr_1fr_1fr_auto] gap-1.5">
             <input value={r.source} maxLength={40} onChange={(e) => set(i, { source: e.target.value })} placeholder={T("Source", "Source")} className={cls} />
@@ -325,8 +325,8 @@ export function AssignRules() {
           </div>
         ))}
         <div className="flex items-center gap-2">
-          {v.length < 20 && <button type="button" onClick={() => setV([...v, { source: "", city: "", agent: "" }])} className="rounded-xl border border-border px-3 py-1.5 text-xs font-semibold text-ink">+ {T("Add a rule", "नियम जोड़ें")}</button>}
-          <button type="button" onClick={() => void save()} className="grad-brand rounded-xl px-3 py-1.5 text-xs font-semibold text-white">{L.save}</button>{note && <span className="text-xs text-muted">{note}</span>}
+          {v.length < 20 && <button type="button" onClick={() => setV([...v, { source: "", city: "", agent: "" }])} className="inline-flex min-h-10 items-center justify-center rounded-xl border border-border px-3 py-1.5 text-xs font-semibold text-ink">+ {T("Add a rule", "नियम जोड़ें")}</button>}
+          <button type="button" onClick={() => void save()} className="inline-flex min-h-10 items-center justify-center grad-brand rounded-xl px-3 py-1.5 text-xs font-semibold text-white">{L.save}</button>{note && <span className="text-xs text-muted">{note}</span>}
         </div>
       </div>}
     </div>
@@ -365,7 +365,7 @@ function TargetCard({ agentName }: { agentName: (id: string) => string }) {
       {t.target_paise > 0 && (
         <div>
           <div className="h-2.5 overflow-hidden rounded-full bg-surface2"><div className="h-full rounded-full bg-good" style={{ width: `${pct}%` }} /></div>
-          <p className="mt-1 text-[11px] text-muted">{pct}% {T("of the target", "target का")}{t.sold_paise < t.target_paise ? ` · ${T("left", "बाकी")} ${rs(t.target_paise - t.sold_paise)}` : " 🎉"}</p>
+          <p className="mt-1 text-xs text-muted">{pct}% {T("of the target", "target का")}{t.sold_paise < t.target_paise ? ` · ${T("left", "बाकी")} ${rs(t.target_paise - t.sold_paise)}` : " 🎉"}</p>
         </div>
       )}
       {edit && (

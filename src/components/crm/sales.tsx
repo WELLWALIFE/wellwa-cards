@@ -40,8 +40,8 @@ function Items({ items, setItems, withDiscount }: { items: Item[]; setItems: (x:
       {products.length > 0 && <div className="flex flex-wrap gap-1.5">{products.slice(0, 30).map((p) => <Chip key={p.id} onClick={() => add(p)}>+ {p.name}{p.price_paise ? ` · ${rs(p.price_paise)}` : ""}</Chip>)}</div>}
       {items.map((it, i) => (
         <div key={i} className="rounded-xl border border-border p-2">
-          <div className="flex gap-1.5"><input value={it.name} onChange={(e) => set(i, { name: e.target.value })} placeholder={hi ? "सामान / सेवा" : "Item"} className={inputCls + " py-1.5"} /><button type="button" onClick={() => setItems(items.filter((_, j) => j !== i))} className="p-1 text-muted" aria-label="x"><Trash2 className="h-4 w-4" /></button></div>
-          <div className="mt-1.5 grid grid-cols-3 gap-1.5 text-[11px] text-muted">
+          <div className="flex gap-1.5"><input value={it.name} onChange={(e) => set(i, { name: e.target.value })} placeholder={hi ? "सामान / सेवा" : "Item"} className={inputCls + " py-1.5"} /><button type="button" onClick={() => setItems(items.filter((_, j) => j !== i))} className="grid h-10 w-10 shrink-0 place-items-center text-muted" aria-label="x"><Trash2 className="h-4 w-4" /></button></div>
+          <div className="mt-1.5 grid grid-cols-3 gap-1.5 text-xs text-muted">
             <label>{hi ? "मात्रा" : "Qty"}<input value={it.qty} onChange={(e) => set(i, { qty: Math.max(0, parseFloat(e.target.value) || 0) })} inputMode="decimal" className={inputCls + " py-1"} /></label>
             <label>{hi ? "दर ₹" : "Rate ₹"}<input value={it.rate_paise ? it.rate_paise / 100 : ""} onChange={(e) => set(i, { rate_paise: toPaise(e.target.value) })} inputMode="decimal" className={inputCls + " py-1"} /></label>
             {withDiscount ? <label>{hi ? "छूट %" : "Disc %"}<input value={it.discount_pct ?? ""} onChange={(e) => set(i, { discount_pct: Math.min(100, Math.max(0, parseFloat(e.target.value) || 0)) })} inputMode="decimal" className={inputCls + " py-1"} /></label>
@@ -49,7 +49,7 @@ function Items({ items, setItems, withDiscount }: { items: Item[]; setItems: (x:
           </div>
         </div>
       ))}
-      <button type="button" onClick={() => add()} className="inline-flex items-center gap-1 rounded-xl border border-dashed border-border px-3 py-1.5 text-xs text-muted"><Plus className="h-3.5 w-3.5" /> {hi ? "सामान जोड़ें" : "Add item"}</button>
+      <button type="button" onClick={() => add()} className="min-h-10 inline-flex items-center gap-1 rounded-xl border border-dashed border-border px-3 py-1.5 text-xs text-muted"><Plus className="h-3.5 w-3.5" /> {hi ? "सामान जोड़ें" : "Add item"}</button>
     </div>
   );
 }
@@ -90,7 +90,7 @@ export function SaleSheet({ leadId, onClose, onSaved }: { leadId: string; onClos
         <div className="rounded-xl border border-border p-2.5">
           <p className="mb-1.5 text-xs font-semibold text-ink">🔧 {hi ? "Service / filter बदलने की याद" : "Service / filter-change reminder"}</p>
           <div className="flex flex-wrap gap-1.5">{[0, 3, 6, 12].map((n) => <Chip key={n} on={service === n} onClick={() => pickService(n)}>{n === 0 ? (hi ? "नहीं" : "None") : hi ? `हर ${n} महीने` : `Every ${n} months`}</Chip>)}</div>
-          {service > 0 && <p className="mt-1.5 text-[11px] text-muted">{hi ? `${service} महीने बाद Today में call का काम आएगा; पूरा करते ही अगला अपने-आप बन जाएगा।` : `A call task shows in Today in ${service} months; when it is done the next one is made by itself.`}</p>}
+          {service > 0 && <p className="mt-1.5 text-xs text-muted">{hi ? `${service} महीने बाद Today में call का काम आएगा; पूरा करते ही अगला अपने-आप बन जाएगा।` : `A call task shows in Today in ${service} months; when it is done the next one is made by itself.`}</p>}
         </div>
         {err && <p className="text-xs text-danger">{err}</p>}
         <button type="button" disabled={sum <= 0 || busy} onClick={save} className="grad-brand inline-flex w-full items-center justify-center gap-2 rounded-xl py-2.5 font-semibold text-white disabled:opacity-50">{busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} {hi ? "बिक्री सेव करें (Won)" : "Save sale (Won)"}</button>
@@ -133,12 +133,12 @@ export function QuoteSheet({ lead, onClose, onSaved }: { lead: Pick<LeadPro, "id
           {made.pdf_url ? <a href={made.pdf_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-ink"><FileText className="h-4 w-4 text-brand" /> PDF</a> : <p className="text-xs text-muted">{hi ? "PDF नहीं बन पाई — quotation सेव है।" : "The PDF could not be made — the quotation is saved."}</p>}
           {err && <p className="text-xs text-danger">{err}</p>}
           <button type="button" disabled={!made.pdf_url || ws.wa !== "connected" || !!busy} onClick={send} className="grad-brand inline-flex w-full items-center justify-center gap-2 rounded-xl py-2.5 font-semibold text-white disabled:opacity-50">{busy === "send" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} {hi ? "WhatsApp पर भेजें" : "Send on WhatsApp"}</button>
-          {ws.wa !== "connected" && <p className="text-[11px] text-muted">{L.waNotLinked}</p>}
+          {ws.wa !== "connected" && <p className="text-xs text-muted">{L.waNotLinked}</p>}
         </div>
       ) : (
         <div className="space-y-3 text-sm">
           <Items items={items} setItems={setItems} withDiscount />
-          <div className="grid grid-cols-3 gap-2 text-[11px] text-muted">
+          <div className="grid grid-cols-3 gap-2 text-xs text-muted">
             <label>{hi ? "कुल छूट ₹" : "Discount ₹"}<input value={disc} onChange={(e) => setDisc(e.target.value)} inputMode="decimal" className={inputCls + " py-1.5"} /></label>
             <label>GST %<select value={gst} onChange={(e) => setGst(Number(e.target.value))} className={inputCls + " py-1.5"}>{[0, 5, 12, 18, 28].map((g) => <option key={g} value={g}>{g}</option>)}</select></label>
             <label>{hi ? "मान्य (दिन)" : "Valid (days)"}<input value={days} onChange={(e) => setDays(Math.max(1, parseInt(e.target.value || "15", 10)))} inputMode="numeric" className={inputCls + " py-1.5"} /></label>
@@ -190,24 +190,24 @@ export function SalesTab({ lead, onChanged }: { lead: LeadPro; onChanged: () => 
       {err && <p role="alert" className="text-xs text-danger">{err}</p>}
       {sales === null ? <LoaderCircle className="mx-auto h-5 w-5 animate-spin text-muted" /> : (
         <>
-          {(revenue > 0 || due > 0) && <div className="grid grid-cols-2 gap-2"><div className="rounded-xl border border-border p-2"><div className="text-[10px] uppercase text-muted">{hi ? "कुल बिक्री" : "Total sales"}</div><div className="text-lg font-bold text-ink">{rs(revenue)}</div></div><div className="rounded-xl border border-border p-2"><div className="text-[10px] uppercase text-muted">{hi ? "बाकी पैसा" : "Due"}</div><div className={`text-lg font-bold ${due ? "text-danger" : "text-ink"}`}>{rs(due)}</div></div></div>}
+          {(revenue > 0 || due > 0) && <div className="grid grid-cols-2 gap-2"><div className="rounded-xl border border-border p-2"><div className="text-xs uppercase text-muted">{hi ? "कुल बिक्री" : "Total sales"}</div><div className="text-lg font-bold text-ink">{rs(revenue)}</div></div><div className="rounded-xl border border-border p-2"><div className="text-xs uppercase text-muted">{hi ? "बाकी पैसा" : "Due"}</div><div className={`text-lg font-bold ${due ? "text-danger" : "text-ink"}`}>{rs(due)}</div></div></div>}
           {sales.map((s) => (
             <div key={s.id} className="rounded-xl border border-border p-2.5 text-xs">
-              <div className="flex items-center gap-2"><b className="text-ink">🧾 {rs(s.amount_paise)}</b><span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${s.status === "paid" ? "bg-good/15 text-good" : s.status === "refunded" ? "bg-surface2 text-faint" : "bg-lead/15 text-lead"}`}>{s.status === "paid" ? (hi ? "पूरा मिला" : "paid") : s.status === "partial" ? `${rs(s.paid_paise)} ${hi ? "मिला" : "paid"}` : s.status === "refunded" ? (hi ? "वापस" : "refunded") : hi ? "बाकी" : "due"}</span><span className="ml-auto text-faint">{fmtDay(s.sold_at, hi)}{s.method ? ` · ${s.method}` : ""}</span></div>
+              <div className="flex items-center gap-2"><b className="text-ink">🧾 {rs(s.amount_paise)}</b><span className={`rounded-full px-1.5 py-0.5 text-xs font-semibold ${s.status === "paid" ? "bg-good/15 text-good" : s.status === "refunded" ? "bg-surface2 text-faint" : "bg-lead/15 text-lead"}`}>{s.status === "paid" ? (hi ? "पूरा मिला" : "paid") : s.status === "partial" ? `${rs(s.paid_paise)} ${hi ? "मिला" : "paid"}` : s.status === "refunded" ? (hi ? "वापस" : "refunded") : hi ? "बाकी" : "due"}</span><span className="ml-auto text-faint">{fmtDay(s.sold_at, hi)}{s.method ? ` · ${s.method}` : ""}</span></div>
               {s.items.length > 0 && <p className="mt-1 text-muted">{s.items.map((i) => `${i.name}${i.qty !== 1 ? ` ×${i.qty}` : ""}`).join(", ")}</p>}
               {s.note && <p className="text-muted">{s.note}</p>}
-              {(s.status === "open" || s.status === "partial") && ctx.role !== "agent" && <button type="button" disabled={busy === s.id} onClick={() => markPaid(s)} className="mt-1.5 rounded-lg border border-border px-2 py-1 text-[11px] font-semibold text-good">{hi ? "पूरा पैसा मिल गया" : "Mark paid"}</button>}
+              {(s.status === "open" || s.status === "partial") && ctx.role !== "agent" && <button type="button" disabled={busy === s.id} onClick={() => markPaid(s)} className="inline-flex min-h-10 items-center justify-center mt-1.5 rounded-lg border border-border px-2 py-1 text-xs font-semibold text-good">{hi ? "पूरा पैसा मिल गया" : "Mark paid"}</button>}
             </div>
           ))}
-          {quotes.length > 0 && <p className="pt-1 text-[11px] font-semibold uppercase text-muted">{hi ? "कोटेशन" : "Quotations"}</p>}
+          {quotes.length > 0 && <p className="pt-1 text-xs font-semibold uppercase text-muted">{hi ? "कोटेशन" : "Quotations"}</p>}
           {quotes.map((q) => (
             <div key={q.id} className="rounded-xl border border-border p-2.5 text-xs">
-              <div className="flex items-center gap-2"><b className="text-ink">📄 {q.number}</b><span>{rs(q.total_paise)}</span><span className="rounded-full bg-surface2 px-1.5 py-0.5 text-[10px] font-semibold text-muted">{q.status}</span><span className="ml-auto text-faint">{ago(q.created_at, hi)}</span></div>
+              <div className="flex items-center gap-2"><b className="text-ink">📄 {q.number}</b><span>{rs(q.total_paise)}</span><span className="rounded-full bg-surface2 px-1.5 py-0.5 text-xs font-semibold text-muted">{q.status}</span><span className="ml-auto text-faint">{ago(q.created_at, hi)}</span></div>
               <div className="mt-1.5 flex flex-wrap gap-1.5">
-                {q.pdf_url && <a href={q.pdf_url} target="_blank" rel="noreferrer" className="rounded-lg border border-border px-2 py-1 text-[11px] text-ink">PDF</a>}
-                {q.link && <button type="button" onClick={() => { void navigator.clipboard?.writeText(q.link ?? "").catch(() => {}); }} className="rounded-lg border border-border px-2 py-1 text-[11px] text-ink" title={q.link}>{hi ? "ग्राहक का लिंक कॉपी" : "Copy customer's link"}</button>}
-                {!["accepted", "rejected"].includes(q.status) && <button type="button" disabled={busy === q.id} onClick={() => quoteStatus(q.id, "accepted")} className="rounded-lg border border-good/40 px-2 py-1 text-[11px] font-semibold text-good">{hi ? "मान लिया → बिक्री" : "Accepted → sale"}</button>}
-                {!["accepted", "rejected"].includes(q.status) && <button type="button" disabled={busy === q.id} onClick={() => quoteStatus(q.id, "rejected")} className="rounded-lg border border-border px-2 py-1 text-[11px] text-muted">{hi ? "नहीं माना" : "Rejected"}</button>}
+                {q.pdf_url && <a href={q.pdf_url} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border px-2 py-1 text-xs text-ink">PDF</a>}
+                {q.link && <button type="button" onClick={() => { void navigator.clipboard?.writeText(q.link ?? "").catch(() => {}); }} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border px-2 py-1 text-xs text-ink" title={q.link}>{hi ? "ग्राहक का लिंक कॉपी" : "Copy customer's link"}</button>}
+                {!["accepted", "rejected"].includes(q.status) && <button type="button" disabled={busy === q.id} onClick={() => quoteStatus(q.id, "accepted")} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-good/40 px-2 py-1 text-xs font-semibold text-good">{hi ? "मान लिया → बिक्री" : "Accepted → sale"}</button>}
+                {!["accepted", "rejected"].includes(q.status) && <button type="button" disabled={busy === q.id} onClick={() => quoteStatus(q.id, "rejected")} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border px-2 py-1 text-xs text-muted">{hi ? "नहीं माना" : "Rejected"}</button>}
               </div>
             </div>
           ))}
@@ -251,7 +251,7 @@ export function DuplicatesSheet({ onClose, onChanged }: { onClose: () => void; o
             <button type="button" disabled={!!busy} onClick={mergeAll} className="grad-brand w-full rounded-xl py-2 text-xs font-semibold text-white disabled:opacity-50">{hi ? `सब ${groups.length} मिला दें` : `Merge all ${groups.length}`}</button>
             {groups.map((g, i) => { const k = keeper(g.leads); return (
               <div key={i} className="rounded-xl border border-border p-2.5">
-                <div className="mb-1.5 flex items-center justify-between text-[11px] text-muted"><span>{g.why === "phone" ? (hi ? "एक ही नंबर" : "Same number") : (hi ? "एक ही नाम, नंबर छुपा" : "Same name, hidden number")}</span><button type="button" disabled={!!busy} onClick={() => mergeGroup(g.leads, `g${i}`)} className="rounded-lg border border-brand px-2 py-1 font-semibold text-brand-ink">{busy === `g${i}` ? <LoaderCircle className="h-3 w-3 animate-spin" /> : hi ? "मिलाएँ" : "Merge"}</button></div>
+                <div className="mb-1.5 flex items-center justify-between text-xs text-muted"><span>{g.why === "phone" ? (hi ? "एक ही नंबर" : "Same number") : (hi ? "एक ही नाम, नंबर छुपा" : "Same name, hidden number")}</span><button type="button" disabled={!!busy} onClick={() => mergeGroup(g.leads, `g${i}`)} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-brand px-2 py-1 font-semibold text-brand-ink">{busy === `g${i}` ? <LoaderCircle className="h-3 w-3 animate-spin" /> : hi ? "मिलाएँ" : "Merge"}</button></div>
                 {g.leads.map((l) => <div key={l.id} className="flex items-center gap-2 py-1 text-xs"><Avatar name={l.name} phone={l.phone} size={7} /><div className="min-w-0 flex-1"><p className="truncate font-semibold text-ink">{l.name || "—"} {l.id === k.id && <span className="text-good">✓ {hi ? "रखेंगे" : "keep"}</span>}</p><p className="truncate text-muted">{/^\+\d/.test(l.phone) ? l.phone : hi ? "नंबर छुपा" : "hidden number"} · {ago(l.last_activity_at, hi)}</p></div><StagePill status={l.status} hi={hi} /></div>)}
               </div>
             ); })}
@@ -289,7 +289,7 @@ export function ContactsImport({ onDone }: { onDone: () => void }) {
   return (
     <div>
       <button type="button" disabled={!supported || busy} onClick={pick} className="flex w-full items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2.5 text-left text-sm text-ink disabled:opacity-60"><Contact className="h-4 w-4 text-brand" />{hi ? "फ़ोन के contacts से जोड़ें" : "Add from phone contacts"}{busy && <LoaderCircle className="ml-auto h-4 w-4 animate-spin" />}</button>
-      {!supported && <p className="mt-1 text-[11px] text-muted">{hi ? "यह Android phone के Chrome / Shubhora app में चलता है। Laptop पर Import (CSV) इस्तेमाल करें।" : "Works in Chrome / the Shubhora app on an Android phone. On a laptop use Import (CSV)."}</p>}
+      {!supported && <p className="mt-1 text-xs text-muted">{hi ? "यह Android phone के Chrome / Shubhora app में चलता है। Laptop पर Import (CSV) इस्तेमाल करें।" : "Works in Chrome / the Shubhora app on an Android phone. On a laptop use Import (CSV)."}</p>}
       {res && <p className="mt-1 text-xs font-semibold text-brand-ink">{res}</p>}
     </div>
   );

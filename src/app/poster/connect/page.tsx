@@ -3,6 +3,7 @@
 // WhatsApp, Facebook, Instagram, Google"). Each row shows whether it is connected right now and opens the exact
 // screen that connects it. Reached from Home, Me, the top-right menu, Create and Leads.
 import { useEffect, useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronRight, LoaderCircle, MessageCircle, Globe, Link2, Unplug, Zap } from "lucide-react";
@@ -73,7 +74,7 @@ export default function Connections() {
   }, [router, tick]);
 
   async function disconnect(r: Row) {
-    if (!r.off || !confirm(r.off.ask)) return;
+    if (!r.off || !(await confirmSheet({ title: en ? "Are you sure?" : "पक्का करें?", body: r.off.ask, ok: en ? "Disconnect" : "हटाएँ", danger: true, hi: !en }))) return;
     setBusy(r.key); setMsg(null);
     try { await r.off.run(); setMsg({ at: r.key, bad: false, text: r.key === "domain" ? (en ? "Your web address was removed." : "आपका web address हटा दिया गया।") : (en ? `${r.title} disconnected.` : `${r.title} हटा दिया गया।`) }); reload(); }
     catch { setMsg({ at: r.key, bad: true, text: en ? "Could not disconnect — no internet? Try again." : "हटा नहीं पाए — internet देखकर फिर कोशिश करें।" }); }

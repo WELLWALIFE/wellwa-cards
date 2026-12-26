@@ -4,6 +4,7 @@
 // Owner's call (26 Sep 2026): two prices — the offer price and an optional MRP. When the MRP is higher, the card
 // shows it struck out next to the offer price, with "% OFF" and "You save ₹…" (card-compose / card-view).
 import { FinishNext } from "@/components/poster/site-finish";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { showPlace, useEmbedForm } from "@/components/poster/embed-mode";
@@ -512,7 +513,7 @@ export default function ProductsPage() {
     } catch { setShubErr(t.saveFail); setBusy(false); }
   }
   async function remove(p: Product) {
-    if (!confirm(`Delete "${p.name}"?`)) return;
+    if (!(await confirmSheet({ title: C(`Delete "${p.name}"?`, `"${p.name}" हटा दें?`), body: C("It goes from your product list. It cannot be brought back.", "यह आपकी product list से हट जाएगा। वापस नहीं आएगा।"), ok: C("Delete", "हटाएँ"), danger: true, hi: !en }))) return;
     setRowErr(null);
     try {
       const r = await api<{ error?: string }>(`/api/poster/products?id=${p.id}`, { method: "DELETE" });

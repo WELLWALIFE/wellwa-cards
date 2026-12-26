@@ -2,6 +2,7 @@
 // Social tab: Facebook | Instagram. One account per provider, picker after
 // OAuth, auto-post toggle, post-now, history.
 import { ConnectConsent } from "@/components/poster/connect-consent";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -81,7 +82,7 @@ function SocialTabInner() {
     } catch { say("pick", t.error); } finally { setBusy(""); }
   }
   async function remove(id: string) {
-    if (!confirm(t.removeAcct)) return;
+    if (!(await confirmSheet({ title: t.removeAcct, body: en ? "Posts will stop going to it. You can connect it again any time." : "इस पर post जाना बंद हो जाएगा। आप इसे कभी भी फिर से जोड़ सकते हैं।", ok: en ? "Remove" : "हटाएँ", danger: true, hi: !en }))) return;
     say("", "");
     try {
       const r = await api<{ error?: string }>("/api/social/accounts", { method: "DELETE", json: { id } });

@@ -10,7 +10,7 @@ import "server-only";
 // Everything is scoped by owner_id and degrades silently before migration 0116 (crm_followups missing → nothing happens).
 import { restAsService } from "@/lib/poster-server";
 import { cardLink } from "@/lib/crm-server";
-import { cardOf, hindiCard, siteOf, type OwnerCard } from "@/lib/customer-send";
+import { cardOf, hindiCard, siteOf, stopAllOn, type OwnerCard } from "@/lib/customer-send";
 import { cloudAccount, sendCloud, logCloud, friendlyGraphError, type CloudAccount } from "@/lib/wa-cloud";
 import { lastLine, qrLine } from "@/lib/wa-way";
 import { serviceExpiry } from "@/lib/single-services-server";
@@ -349,6 +349,8 @@ async function prepare(ownerId: string, prefs: FollowupPrefs, now: number, out: 
 /** Phase 2 for one owner: the due rows, a few per run, at a human's pace. */
 async function sendFor(p: Prep, deadline: number, out: Record<string, number>) {
   const { ctx } = p, ownerId = ctx.ownerId;
+  // "Stop all automatic sending" (the owner's switch): no follow-up goes. The rows stay as they are; phase 1 still stops what must stop.
+  if (await stopAllOn(ownerId)) return;
   let budget = sendBudget(await sentToday(ownerId, Date.now()));
   let first = true;
   for (const row of p.live.slice(0, 20)) {
@@ -363,6 +365,7 @@ async function sendFor(p: Prep, deadline: number, out: Record<string, number>) {
     const claim = await restAsService<FollowupRow[]>(`crm_followups?lead_id=eq.${row.lead_id}&step=eq.${row.step}&stopped_at=is.null&next_at=lte.${enc(iso(Date.now()))}&select=lead_id`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ next_at: iso(Date.now() + 20 * 60_000), updated_at: iso(Date.now()) }) }).catch(() => null);
     if (!list(claim).length) continue;
     if (!first) await sleep(20_000 + Math.floor(Math.random() * 20_000));   // a human's pace between two sends from one number
+    if (!first && (await stopAllOn(ownerId))) break;                          // switched on during the pause: this step waits (its claim holds it for 20 minutes)
     // Re-read right before sending: anything may have changed since phase 1 (or during the pause).
     const lead = list(await restAsService<Lead[]>(`leads?id=eq.${row.lead_id}&owner_id=eq.${ownerId}&select=${LEAD_SEL}&limit=1`).catch(() => null))[0];
     if (!lead) { await stopRow(row.lead_id, "lead_gone"); continue; }

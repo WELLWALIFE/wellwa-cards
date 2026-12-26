@@ -3,6 +3,7 @@
 // The owner names their own website; the bot then sends customers THAT link instead of the card page and answers from
 // what the site says (read into the card's knowledge base here, saved to the live card at once).
 import { useEffect, useRef, useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { Help } from "@/components/poster/field-help";
 import { Bot, Check, FileText, ImagePlus, Link2, LoaderCircle, PlaySquare, Trash2 } from "lucide-react";
 import { fetchMyCardsStrict, publishCard } from "@/lib/cloud";
@@ -146,7 +147,7 @@ export function BotSiteBox({ card, onChanged, siteOnly = false, trainOnly = fals
     await saveFiles(files.map((f) => (f.url === url ? { ...f, label } : f)), url);
   }
   async function removeFile(url: string) {
-    if (!confirm(T("यह फ़ाइल हटा दें?", "Remove this file?"))) return;
+    if (!(await confirmSheet({ title: T("यह फ़ाइल हटा दें?", "Remove this file?"), body: T("यह वापस नहीं आएगी। चाहें तो बाद में फिर से upload कर सकते हैं।", "It cannot be brought back. You can upload it again later."), ok: T("हटाएँ", "Remove"), danger: true, hi }))) return;
     setFErr(""); setFMsg(""); setRowErr(null);
     await saveFiles(files.filter((f) => f.url !== url), url);
   }

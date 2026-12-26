@@ -126,7 +126,7 @@ export function CallOutcomeSheet({ pending, onClose, onSaved, dialHint }: { pend
     <BottomSheet title={L.callOutcome} onClose={onClose}>
       <div className="space-y-3 text-sm">
         <div className="flex items-center gap-3"><Avatar name={pending.name} phone={pending.phone} size={10} /><div className="min-w-0"><p className="truncate font-semibold text-ink">{pending.name || pending.phone}</p><p className="text-xs text-muted">{pending.phone}</p></div>
-          {dialHint && <button type="button" onClick={() => { navigator.clipboard?.writeText(pending.phone); setCopied(true); }} className="ml-auto inline-flex items-center gap-1 rounded-lg border border-border px-2 py-1 text-xs text-muted"><Copy className="h-3.5 w-3.5" />{copied ? L.copied : L.dialHint}</button>}
+          {dialHint && <button type="button" onClick={() => { navigator.clipboard?.writeText(pending.phone); setCopied(true); }} className="min-h-10 ml-auto inline-flex items-center gap-1 rounded-lg border border-border px-2 py-1 text-xs text-muted"><Copy className="h-3.5 w-3.5" />{copied ? L.copied : L.dialHint}</button>}
         </div>
         <div className="grid grid-cols-3 gap-1.5">
           {(["connected", "no_answer", "busy", "switched_off", "wrong_number", "call_back"] as const).map((o) => (
@@ -135,7 +135,7 @@ export function CallOutcomeSheet({ pending, onClose, onSaved, dialHint }: { pend
           {/* Not interested (owner, 23 Oct 2026): the customer is marked lost and gets no more automatic messages. */}
           <button type="button" onClick={() => pick("not_interested")} className={`col-span-3 rounded-xl border px-2 py-2 text-xs font-semibold ${outcome === "not_interested" ? "border-danger bg-danger/10 text-danger" : "border-border bg-surface text-ink"}`}>🚫 {OUTCOME_LABEL.not_interested[L.lang]}</button>
         </div>
-        {outcome === "not_interested" && <p className="rounded-xl bg-danger/10 px-3 py-2 text-[11px] font-semibold text-danger">{L.hi ? "ये ग्राहक 'गया' (Lost) में चला जाएगा, उसके follow-up बंद होंगे, और AI / अपने-आप जाने वाले सारे messages (reply, follow-up, wishes, broadcast) इसे नहीं जाएँगे। बाद में ग्राहक की screen से फिर चालू कर सकते हैं।" : "The customer moves to Lost, their follow-ups close, and no automatic message (AI replies, follow-ups, wishes, broadcasts) goes to them. You can turn it back on from their screen."}</p>}
+        {outcome === "not_interested" && <p className="rounded-xl bg-danger/10 px-3 py-2 text-xs font-semibold text-danger">{L.hi ? "ये ग्राहक 'गया' (Lost) में चला जाएगा, उसके follow-up बंद होंगे, और AI / अपने-आप जाने वाले सारे messages (reply, follow-up, wishes, broadcast) इसे नहीं जाएँगे। बाद में ग्राहक की screen से फिर चालू कर सकते हैं।" : "The customer moves to Lost, their follow-ups close, and no automatic message (AI replies, follow-ups, wishes, broadcasts) goes to them. You can turn it back on from their screen."}</p>}
         {outcome === "connected" && (
           <label className="flex items-center gap-2 text-xs text-muted">{L.duration}
             <input value={Math.floor(secs / 60)} onChange={(e) => setSecs(Math.max(0, parseInt(e.target.value, 10) || 0) * 60 + (secs % 60))} inputMode="numeric" className="w-14 rounded-lg border border-border bg-surface px-2 py-1 text-center text-ink" /> min
@@ -143,7 +143,7 @@ export function CallOutcomeSheet({ pending, onClose, onSaved, dialHint }: { pend
           </label>
         )}
         <div>
-          <div className="mb-1 flex items-center justify-between text-xs text-muted"><span>{L.callNote}</span>{hasSpeech && <button type="button" onClick={speak} className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] ${listening ? "border-danger text-danger" : "border-border text-muted"}`}><Mic className="h-3 w-3" />{listening ? L.listening : L.speak}</button>}</div>
+          <div className="mb-1 flex items-center justify-between text-xs text-muted"><span>{L.callNote}</span>{hasSpeech && <button type="button" onClick={speak} className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs ${listening ? "border-danger text-danger" : "border-border text-muted"}`}><Mic className="h-3 w-3" />{listening ? L.listening : L.speak}</button>}</div>
           <textarea value={note} onChange={(e) => setNote(e.target.value.slice(0, 1000))} rows={2} placeholder={L.callNotePh} className={inputCls} />
         </div>
         {outcome && outcome !== "wrong_number" && outcome !== "not_interested" && (
@@ -178,7 +178,7 @@ export function CallOutcomeSheet({ pending, onClose, onSaved, dialHint }: { pend
         {outcome && outcome !== "connected" && outcome !== "wrong_number" && outcome !== "not_interested" && (more || sendWa) && (
           <div className="rounded-xl border border-border p-2.5">
             <label className="flex items-center gap-2 text-xs font-semibold text-ink"><input type="checkbox" checked={sendWa} disabled={ws.wa !== "connected"} onChange={(e) => { setSendWa(e.target.checked); if (!waText) setWaText(missedText); }} /> {L.sendWa} · {L.waMissedYou}</label>
-            {ws.wa !== "connected" && <p className="mt-1 text-[11px] text-muted">{L.waNotLinked}</p>}
+            {ws.wa !== "connected" && <p className="mt-1 text-xs text-muted">{L.waNotLinked}</p>}
             {sendWa && <textarea value={waText} onChange={(e) => setWaText(e.target.value.slice(0, 1500))} rows={3} className={inputCls + " mt-1.5"} />}
           </div>
         )}
@@ -227,7 +227,7 @@ export function CallList({ items, onExit }: { items: CallListItem[]; onExit: () 
   const advance = () => { setDone((s) => new Set(s).add(l.id)); setI((x) => x + 1); };
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between text-xs text-muted"><button type="button" onClick={onExit} className="rounded-lg border border-border px-2 py-1 font-semibold text-ink">← {L.back}</button><span className="font-semibold">{L.callList} · {i + 1} / {items.length}</span></div>
+      <div className="flex items-center justify-between text-xs text-muted"><button type="button" onClick={onExit} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border px-2 py-1 font-semibold text-ink">← {L.back}</button><span className="font-semibold">{L.callList} · {i + 1} / {items.length}</span></div>
       <div className="rounded-2xl border border-border bg-surface p-4">
         <button type="button" onClick={() => openCustomer(l.id)} className="flex w-full items-center gap-3 text-left">
           <Avatar name={l.name} phone={l.phone} size={12} />
@@ -344,7 +344,7 @@ export function UnloggedCalls() {
         <section className="overflow-hidden rounded-2xl border border-lead/40 bg-lead/10">
           <button type="button" onClick={() => setOpen((v) => !v)} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm font-semibold text-ink">
             <AlertTriangle className="h-4 w-4 shrink-0 text-lead" />
-            <span className="min-w-0 flex-1">{T(`${list.length} call${list.length === 1 ? "" : "s"}: what happened is not filled`, `${list.length} call का हाल भरना बाकी है`)}<span className="block text-[11px] font-normal text-muted">{T("Fill it so it is saved in the CRM", "भर दें ताकि CRM में record रहे")}</span></span>
+            <span className="min-w-0 flex-1">{T(`${list.length} call${list.length === 1 ? "" : "s"}: what happened is not filled`, `${list.length} call का हाल भरना बाकी है`)}<span className="block text-xs font-normal text-muted">{T("Fill it so it is saved in the CRM", "भर दें ताकि CRM में record रहे")}</span></span>
             <ChevronDown className={`h-4 w-4 shrink-0 text-muted transition ${open ? "" : "-rotate-90"}`} />
           </button>
           {open && (
@@ -352,9 +352,9 @@ export function UnloggedCalls() {
               {list.map((c) => (
                 <li key={`${c.leadId}-${c.startedAt}`} className="flex items-center gap-2 px-2.5 py-2">
                   <Avatar name={c.name} phone={c.phone} size={9} />
-                  <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-ink">{c.name || c.phone}</p><p className="text-[11px] text-muted">{c.phone} · {fmtWhen(new Date(c.startedAt).toISOString(), L.hi)}</p></div>
-                  <button type="button" onClick={() => setFill(c)} className="grad-brand rounded-lg px-3 py-1.5 text-xs font-semibold text-white">{T("Fill now", "अभी भरें")}</button>
-                  <button type="button" onClick={() => dropUnlogged(c)} className="rounded-lg border border-border p-1.5 text-muted" aria-label={T("Remove", "हटाएँ")}><X className="h-4 w-4" /></button>
+                  <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-ink">{c.name || c.phone}</p><p className="text-xs text-muted">{c.phone} · {fmtWhen(new Date(c.startedAt).toISOString(), L.hi)}</p></div>
+                  <button type="button" onClick={() => setFill(c)} className="inline-flex min-h-10 items-center justify-center grad-brand rounded-lg px-3 py-1.5 text-xs font-semibold text-white">{T("Fill now", "अभी भरें")}</button>
+                  <button type="button" onClick={() => dropUnlogged(c)} className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-border text-muted" aria-label={T("Remove", "हटाएँ")}><X className="h-4 w-4" /></button>
                 </li>
               ))}
             </ul>
@@ -414,19 +414,19 @@ export function DialSheet({ onClose }: { onClose: () => void }) {
           <input value={num} onChange={(e) => setNum(e.target.value.slice(0, 20))} inputMode="tel" autoFocus placeholder={T("Mobile number", "Mobile number")} className={`${inputCls} text-lg font-semibold tracking-wide`} />
           <button type="button" onClick={() => void paste()} className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-border px-3 text-xs font-semibold text-brand-ink"><ClipboardPaste className="h-4 w-4" /> {T("Paste", "Paste")}</button>
         </div>
-        {pasteFail && <p className="text-[11px] text-muted">{T("Could not read the copied number. Press and hold the box, then Paste.", "Copy किया number नहीं पढ़ पाए। box को दबाकर रखें, फिर Paste करें।")}</p>}
+        {pasteFail && <p className="text-xs text-muted">{T("Could not read the copied number. Press and hold the box, then Paste.", "Copy किया number नहीं पढ़ पाए। box को दबाकर रखें, फिर Paste करें।")}</p>}
         {ten.length >= 4 && found === null && <p className="flex items-center gap-2 text-xs text-muted"><Search className="h-3.5 w-3.5" /> {T("Searching your customers…", "आपके ग्राहकों में खोज रहे हैं…")}</p>}
         {found && found.length > 0 && (
           <div className="space-y-1.5">
-            <p className="text-[11px] font-semibold text-muted">{T("Already in your CRM", "पहले से CRM में है")}</p>
+            <p className="text-xs font-semibold text-muted">{T("Already in your CRM", "पहले से CRM में है")}</p>
             <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
               {found.map((l) => (
                 <li key={l.id} className="flex items-center gap-2 px-2.5 py-2">
                   <button type="button" onClick={() => { onClose(); openCustomer(l.id); }} className="flex min-w-0 flex-1 items-center gap-2 text-left">
                     <Avatar name={l.name} phone={l.phone} size={9} />
-                    <span className="min-w-0"><span className="block truncate font-semibold text-ink">{l.name || l.phone}</span><span className="block text-[11px] text-muted">{l.phone}</span></span>
+                    <span className="min-w-0"><span className="block truncate font-semibold text-ink">{l.name || l.phone}</span><span className="block text-xs text-muted">{l.phone}</span></span>
                   </button>
-                  <button type="button" onClick={() => call(l)} className="grad-brand inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold text-white"><Phone className="h-3.5 w-3.5" /> {L.call}</button>
+                  <button type="button" onClick={() => call(l)} className="min-h-10 grad-brand inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold text-white"><Phone className="h-3.5 w-3.5" /> {L.call}</button>
                 </li>
               ))}
             </ul>
@@ -441,7 +441,7 @@ export function DialSheet({ onClose }: { onClose: () => void }) {
               : <button type="button" disabled={busy} onClick={() => void addAndCall()} className="grad-brand inline-flex w-full items-center justify-center gap-2 rounded-xl py-2.5 font-semibold text-white disabled:opacity-60">{busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />} {T("Add & call", "जोड़ें और call करें")}</button>}
           </div>
         )}
-        {num && !valid && ten.length > 0 && <p className="text-[11px] text-muted">{T("Enter the full 10-digit mobile number.", "पूरा 10 अंकों का mobile number डालें।")}</p>}
+        {num && !valid && ten.length > 0 && <p className="text-xs text-muted">{T("Enter the full 10-digit mobile number.", "पूरा 10 अंकों का mobile number डालें।")}</p>}
         {err && <p role="alert" className="text-xs text-danger">{err}</p>}
       </div>
     </BottomSheet>

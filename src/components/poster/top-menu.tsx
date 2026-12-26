@@ -6,7 +6,7 @@ import { initials } from "@/lib/initials";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LogOut, UserRound, Handshake, Languages, Link2, Share2, Zap } from "lucide-react";
+import { LogOut, UserRound, Handshake, Languages, Link2, Share2, Zap, ListChecks } from "lucide-react";
 import { ShareSheet } from "@/components/poster/share-links";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { useT, LangToggle } from "@/lib/poster-i18n";
@@ -82,6 +82,7 @@ export function TopMenu() {
           </div>
           <Link href="/poster/settings" className="flex items-center gap-2.5 px-3 py-2.5 text-sm"><UserRound className="h-4 w-4 text-muted" /> {en ? "Me · account" : "मेरा account"}</Link>
           {showsPartnerUi(kind) && <Link href="/poster/business" className="flex items-center gap-2.5 px-3 py-2.5 text-sm"><Handshake className="h-4 w-4 text-muted" /> Business</Link>}
+          <Link href="/poster/setup/all" className="flex items-center gap-2.5 px-3 py-2.5 text-sm"><ListChecks className="h-4 w-4 text-muted" /> {en ? "Set-up" : "Set-up — सब एक जगह"}</Link>
           <Link href="/poster/connect" className="flex items-center gap-2.5 px-3 py-2.5 text-sm"><Link2 className="h-4 w-4 text-muted" /> Connections</Link>
           <Link href="/poster/automations" className="flex items-center gap-2.5 px-3 py-2.5 text-sm"><Zap className="h-4 w-4 text-muted" /> Automations</Link>
           <Link href="/poster/share" className="flex items-center gap-2.5 px-3 py-2.5 text-sm"><Share2 className="h-4 w-4 text-muted" /> {en ? "Share my links" : "मेरे links share करें"}</Link>

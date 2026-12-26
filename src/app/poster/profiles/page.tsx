@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { LoaderCircle, Plus, Star, Trash2, Pencil, ChevronLeft } from "lucide-react";
@@ -59,7 +60,7 @@ export default function ProfilesPage() {
     } catch { setRowErr({ id: p.id, text: noNet }); }
   }
   async function remove(p: Profile) {
-    if (!confirm(t.removeProfile(p.name))) return;
+    if (!(await confirmSheet({ title: t.removeProfile(p.name), body: en ? "It cannot be brought back." : "यह वापस नहीं आएगा।", ok: en ? "Delete" : "हटाएँ", danger: true, hi: !en }))) return;
     setRowErr(null);
     try {
       const r = await api<{ error?: string }>(`/api/poster/profiles?id=${p.id}`, { method: "DELETE" });

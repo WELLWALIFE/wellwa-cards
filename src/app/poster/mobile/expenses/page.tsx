@@ -2,6 +2,7 @@
 // Shop expenses and the day's cash book (owner, 26 Nov 2026 — Vyapar / myBillBook have it): rent, electricity, salary, tea… are
 // written in two taps, the month's total by head, and "cash that should be in the drawer" = cash in today − cash spent today.
 import { shopLabel, useGeneral } from "@/components/mobile/general";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -60,6 +61,7 @@ export default function ExpensesPage() {
     } catch { setBusy(false); setNote({ ok: false, t: T("No internet.", "इंटरनेट नहीं है।") }); }
   }
   async function remove(id: string) {
+    if (!(await confirmSheet({ title: T("Remove this expense?", "यह खर्च हटा दें?"), body: T("It goes out of your accounts and reports. It cannot be brought back.", "यह आपके हिसाब और report से हट जाएगा। वापस नहीं आएगा।"), ok: T("Remove", "हटाएँ"), danger: true, hi }))) return;
     setBusy(true);
     try { const r = await api<{ error?: string }>(`/api/mobile/expenses${amp}id=${id}`, { method: "DELETE" }); if (!r.ok) setNote({ ok: false, t: r.data?.error || T("Could not remove.", "हटा नहीं पाए।") }); else void load(month); } catch { /* offline */ }
     setBusy(false);
@@ -76,7 +78,7 @@ export default function ExpensesPage() {
   const shift = (m: string, by: number) => { const [y, mo] = m.split("-").map(Number); const t = new Date(Date.UTC(y, mo - 1 + by, 1)); return t.toISOString().slice(0, 7); };
   return (
     <div className="space-y-3">
-      <Link href={`/poster/mobile${asQ}`} className="inline-flex items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {shopLabel(g, hi)}</Link>
+      <Link href={`/poster/mobile${asQ}`} className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {shopLabel(g, hi)}</Link>
       <h1 className="text-lg font-bold">{T("Expenses & cash book", "ख़र्चे और रोकड़")}</h1>
       {d.expenses.length > 0 && <button type="button" onClick={() => { const u = URL.createObjectURL(new Blob(["\ufeff", toCsv(expensesCsvRows(d.expenses))], { type: "text/csv;charset=utf-8" })); const el = document.createElement("a"); el.href = u; el.download = `expenses-${d.month}.csv`; el.click(); setTimeout(() => URL.revokeObjectURL(u), 2000); }} className="rounded-full border border-border px-3 py-1 text-[13px] font-semibold">{T("Download this month (CSV)", "ये महीना download करें (CSV)")}</button>}
       {!prev && <button type="button" onClick={() => void api<Ans>(`/api/mobile/expenses${amp}month=${shift(d.today.slice(0, 7), -1)}`, { fresh: true }).then((r) => setPrev(r.ok ? r.data.expenses : [])).catch(() => setPrev([]))} className="ml-2 rounded-full border border-border px-3 py-1 text-[13px] font-semibold">🔁 {T("Repeat from last month", "पिछले महीने से दोहराएँ")}</button>}
@@ -92,9 +94,9 @@ export default function ExpensesPage() {
 
       {close && can("reports") && (
         <section className="grid grid-cols-3 gap-2 rounded-2xl border-2 border-brand/40 bg-surface p-3 text-center">
-          <div><p className="text-[11px] text-muted">{T("Cash in today", "आज आया cash")}</p><p className="text-base font-bold tabular-nums text-good">{inr(close.money.cash)}</p></div>
-          <div><p className="text-[11px] text-muted">{T("Cash spent today", "आज cash ख़र्च")}</p><p className="text-base font-bold tabular-nums text-danger">{inr(cashOut)}</p></div>
-          <div><p className="text-[11px] text-muted">{T("Should be in drawer", "दराज़ में होना चाहिए")}<FieldTip lang={lang} en="Today's cash from bills, udhaar and repair advances (returns given back taken off), minus cash expenses written today. Add the cash you started the day with." hi="आज बिल, उधार और रिपेयर advance का cash (वापसी में लौटाया घटाकर), घटा आज लिखे cash ख़र्चे। सुबह जितना cash रखा था वो इसमें जोड़ लें।" /></p><p className="text-base font-bold tabular-nums">{inr(close.money.cash - cashOut)}</p></div>
+          <div><p className="text-[12px] text-muted">{T("Cash in today", "आज आया cash")}</p><p className="text-base font-bold tabular-nums text-good">{inr(close.money.cash)}</p></div>
+          <div><p className="text-[12px] text-muted">{T("Cash spent today", "आज cash ख़र्च")}</p><p className="text-base font-bold tabular-nums text-danger">{inr(cashOut)}</p></div>
+          <div><p className="text-[12px] text-muted">{T("Should be in drawer", "दराज़ में होना चाहिए")}<FieldTip lang={lang} en="Today's cash from bills, udhaar and repair advances (returns given back taken off), minus cash expenses written today. Add the cash you started the day with." hi="आज बिल, उधार और रिपेयर advance का cash (वापसी में लौटाया घटाकर), घटा आज लिखे cash ख़र्चे। सुबह जितना cash रखा था वो इसमें जोड़ लें।" /></p><p className="text-base font-bold tabular-nums">{inr(close.money.cash - cashOut)}</p></div>
         </section>
       )}
 
@@ -113,9 +115,9 @@ export default function ExpensesPage() {
       )}
 
       <div className="flex items-center justify-between">
-        <button type="button" onClick={() => void load(shift(month, -1))} className="rounded-lg border border-border px-3 py-1.5 text-sm font-semibold">←</button>
+        <button type="button" onClick={() => void load(shift(month, -1))} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border px-3 py-1.5 text-sm font-semibold">←</button>
         <p className="text-sm font-bold">{new Date(`${month}-01T12:00:00`).toLocaleDateString("en-IN", { month: "long", year: "numeric" })}: <span className="text-danger">{inr(d.total)}</span></p>
-        <button type="button" disabled={month >= d.today.slice(0, 7)} onClick={() => void load(shift(month, 1))} className="rounded-lg border border-border px-3 py-1.5 text-sm font-semibold disabled:opacity-40">→</button>
+        <button type="button" disabled={month >= d.today.slice(0, 7)} onClick={() => void load(shift(month, 1))} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border px-3 py-1.5 text-sm font-semibold disabled:opacity-40">→</button>
       </div>
       {Object.keys(d.byCat).length > 0 && <ul className="grid gap-x-4 rounded-2xl border border-border bg-surface p-3 text-[13px] sm:grid-cols-2">{Object.entries(d.byCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => <li key={k} className="flex justify-between"><span>{expenseCat(k, hi)}</span><b className="tabular-nums">{inr(v)}</b></li>)}</ul>}
       {d.expenses.length === 0 && <p className="rounded-2xl border border-dashed border-border p-4 text-center text-sm text-muted">{T("No expenses this month.", "इस महीने कोई ख़र्चा नहीं।")}</p>}
@@ -123,8 +125,8 @@ export default function ExpensesPage() {
         {d.expenses.map((e) => (
           <div key={e.id} className="flex items-center justify-between gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-sm">
             <span className="min-w-0"><span className="font-semibold">{expenseCat(e.category, hi)}</span>{e.note ? <span className="text-muted"> · {e.note}</span> : null}
-              <span className="block text-[11px] text-muted">{new Date(`${e.day}T12:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" })} · {e.mode.toUpperCase()} · {e.created_by_name}{d.setup.stores.length ? ` · ${storeName(d.setup, e.store, hi)}` : ""}</span></span>
-            <span className="flex shrink-0 items-center gap-2"><b className="tabular-nums">{inr(e.amount_paise)}</b>{(d.access.owner || can("setup")) && <button type="button" aria-label="Remove" disabled={busy} onClick={() => void remove(e.id)} className="p-1 text-muted"><Trash2 className="h-4 w-4" /></button>}</span>
+              <span className="block text-[12px] text-muted">{new Date(`${e.day}T12:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" })} · {e.mode.toUpperCase()} · {e.created_by_name}{d.setup.stores.length ? ` · ${storeName(d.setup, e.store, hi)}` : ""}</span></span>
+            <span className="flex shrink-0 items-center gap-2"><b className="tabular-nums">{inr(e.amount_paise)}</b>{(d.access.owner || can("setup")) && <button type="button" aria-label="Remove" disabled={busy} onClick={() => void remove(e.id)} className="grid h-10 w-10 shrink-0 place-items-center text-muted"><Trash2 className="h-4 w-4" /></button>}</span>
           </div>
         ))}
       </div>

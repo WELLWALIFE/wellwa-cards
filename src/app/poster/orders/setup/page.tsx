@@ -2,6 +2,7 @@
 // The shop decides (owner, 30 Oct 2026): the flow (Received → its own steps → Ready → Delivered, and whose each step is),
 // which items it takes with their usual work, steps and measurements, the kinds of work, and the unit. "setup" right.
 import { useEffect, useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import Link from "next/link";
 import { ArrowDown, ArrowUp, ChevronLeft, GitBranch, LoaderCircle, Plus, RotateCcw, Ruler, Shirt, Trash2, X } from "lucide-react";
 import { useT } from "@/lib/poster-i18n";
@@ -63,7 +64,7 @@ export default function OrdersSetupPage() {
                 <input className={`${field} py-2`} value={st.name} onChange={(e) => change({ ...s, steps: s.steps.map((x) => (x.key === st.key ? { ...x, name: e.target.value } : x)) })} />
                 <button type="button" className={small} disabled={i === 0} onClick={() => change({ ...s, steps: move(s.steps, i, -1) })} aria-label="Up"><ArrowUp className="h-3.5 w-3.5" /></button>
                 <button type="button" className={small} disabled={i === s.steps.length - 1} onClick={() => change({ ...s, steps: move(s.steps, i, 1) })} aria-label="Down"><ArrowDown className="h-3.5 w-3.5" /></button>
-                <button type="button" className={small} onClick={() => { if (confirm(T(`Remove the step “${st.name}”? Jobs on it stay there.`, `“${st.name}” step हटाएँ? जो job उस पर हैं वहीं रहेंगे।`))) change({ ...s, steps: s.steps.filter((x) => x.key !== st.key), items: s.items.map((it) => (it.steps ? { ...it, steps: it.steps.filter((k) => k !== st.key) } : it)) }); }} aria-label="Remove"><Trash2 className="h-3.5 w-3.5" /></button>
+                <button type="button" className={small} onClick={() => { void confirmSheet({ title: T(`Remove the step “${st.name}”?`, `“${st.name}” step हटाएँ?`), body: T("Jobs on it stay there.", "जो job उस पर हैं वहीं रहेंगे।"), ok: T("Remove", "हटाएँ"), danger: true, hi }).then((yes) => { if (yes) change({ ...s, steps: s.steps.filter((x) => x.key !== st.key), items: s.items.map((it) => (it.steps ? { ...it, steps: it.steps.filter((k) => k !== st.key) } : it)) }); }); }} aria-label="Remove"><Trash2 className="h-3.5 w-3.5" /></button>
               </div>
               <label className="flex items-center gap-2 pl-6 text-[11px] font-semibold text-muted">{T("Whose work", "किसका काम")}<SilaiTip k="Whose work" />
                 <select className={`${field} py-1.5 text-xs`} value={st.who} onChange={(e) => change({ ...s, steps: s.steps.map((x) => (x.key === st.key ? { ...x, who: e.target.value } : x)) })}>
@@ -142,7 +143,7 @@ export default function OrdersSetupPage() {
                   <button type="button" onClick={() => addField(it.name, it.fields)} className="shrink-0 rounded-xl bg-brand px-4 text-sm font-semibold text-white"><Plus className="h-4 w-4" /></button>
                 </div>
               </div>
-              <button type="button" onClick={() => { if (confirm(T(`Remove “${it.name}” from the list? Old orders keep it.`, `“${it.name}” list से हटाएँ? पुराने order में रहेगा।`))) change({ ...s, items: s.items.filter((x) => x.name !== it.name) }); }} className="inline-flex items-center gap-1 text-xs text-danger"><Trash2 className="h-3.5 w-3.5" /> {T("Remove this item", "यह item हटाएँ")}</button>
+              <button type="button" onClick={() => { void confirmSheet({ title: T(`Remove “${it.name}” from the list?`, `“${it.name}” list से हटाएँ?`), body: T("Old orders keep it.", "पुराने order में रहेगा।"), ok: T("Remove", "हटाएँ"), danger: true, hi }).then((yes) => { if (yes) change({ ...s, items: s.items.filter((x) => x.name !== it.name) }); }); }} className="inline-flex items-center gap-1 text-xs text-danger"><Trash2 className="h-3.5 w-3.5" /> {T("Remove this item", "यह item हटाएँ")}</button>
             </Fold>
           );
         })}

@@ -1,6 +1,7 @@
 "use client";
 // Karigars of the shop and their cloth account: pieces / metres given and taken back, and the jobs they hold now.
 import { useCallback, useEffect, useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, ChevronLeft, LoaderCircle, Pencil, Phone, Plus, Trash2 } from "lucide-react";
@@ -52,7 +53,7 @@ export default function KarigarsPage() {
     setEdit(null); void load();
   }
   async function remove(k: Karigar) {
-    if (!confirm(T(`Remove ${k.name} from the list? Old entries keep the name.`, `${k.name} को list से हटाएँ? पुरानी entries में नाम रहेगा।`))) return;
+    if (!(await confirmSheet({ title: T(`Remove ${k.name} from the list?`, `${k.name} को list से हटाएँ?`), body: T("Old entries keep the name.", "पुरानी entries में नाम रहेगा।"), ok: T("Remove", "हटाएँ"), danger: true, hi }))) return;
     setErr("");
     const p = new URLSearchParams(ws.q); p.set("id", k.id);
     const r = await api<{ error?: string }>(`/api/jobs/karigars?${p}`, { method: "DELETE" });

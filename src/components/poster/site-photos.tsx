@@ -7,6 +7,7 @@
 // state wise… search"), which visitors search and filter by on every website (components/gallery-browser.tsx). `part` shows only the
 // gallery ("gallery", its own entry in the editors) or only the banners and the About picture ("banners").
 import { useCallback, useEffect, useRef, useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { Camera, FolderPlus, Images, LoaderCircle, MapPin, Pencil, Play, Plus, Sparkles, Star, Tag, Trash2, Video } from "lucide-react";
 import { api, uploadImage } from "@/lib/poster-client";
 import { UnlockDialog } from "@/lib/ai-access";
@@ -254,7 +255,7 @@ export function SitePhotos({ hi, cardId, scope, part = "all", onChanged }: { hi:
             {!s.video && <button type="button" className={btn} disabled={!!busy} onClick={() => void run(`${s.id}:ai`, { action: "ai", slot: s.id })}><Sparkles className="h-3.5 w-3.5 text-brand" /> {T("Make by AI", "AI से बनाएँ")}</button>}
             {s.kind === "banner" && !(s.id.startsWith("slide:") && banners.length > 1)
               ? <span />
-              : <button type="button" className={`${btn} text-danger`} disabled={!!busy} onClick={() => { if (window.confirm(s.video ? T("Take this video off the website?", "इस video को website से हटाएँ?") : T("Take this photo off the website?", "इस photo को website से हटाएँ?"))) void run(`${s.id}:remove`, { action: "remove", slot: s.id }); }}><Trash2 className="h-3.5 w-3.5" /> {T("Remove", "हटाएँ")}</button>}
+              : <button type="button" className={`${btn} text-danger`} disabled={!!busy} onClick={() => { void confirmSheet({ title: s.video ? T("Take this video off the website?", "इस video को website से हटाएँ?") : T("Take this photo off the website?", "इस photo को website से हटाएँ?"), body: T("You can put one here again any time.", "आप यहाँ कभी भी फिर से लगा सकते हैं।"), ok: T("Remove", "हटाएँ"), danger: true, hi }).then((yes) => { if (yes) void run(`${s.id}:remove`, { action: "remove", slot: s.id }); }); }}><Trash2 className="h-3.5 w-3.5" /> {T("Remove", "हटाएँ")}</button>}
           </div>
           {errHere(s.id)}
         </div>
@@ -329,7 +330,7 @@ export function SitePhotos({ hi, cardId, scope, part = "all", onChanged }: { hi:
                   {g && !where && !when && formFor !== g && <button type="button" disabled={!!busy} onClick={() => openForm(g)} className="mt-0.5 text-[11.5px] font-semibold text-brand-ink underline disabled:opacity-50">{T("Add its place, state and date", "जगह, State और तारीख जोड़ें")}</button>}
                 </div>
                 {g && formFor !== g && <button type="button" disabled={!!busy} onClick={() => openForm(g)} aria-label={T("Edit album details", "Album की details बदलें")} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-border bg-surface disabled:opacity-50"><Pencil className="h-3.5 w-3.5" /></button>}
-                {g && formFor !== g && <button type="button" disabled={!!busy} onClick={() => { if (window.confirm(items.length ? T("Remove this album? Its photos and videos stay on the website, under “Other photos”.", "ये album हटाएँ? इसकी photos और videos website पर रहेंगी, “बाकी photos” में।") : T("Remove this empty album?", "ये खाली album हटाएँ?"))) void run("album-form:remove", { action: "album-remove", from: g }); }} aria-label={T("Remove album", "Album हटाएँ")} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-border bg-surface text-danger disabled:opacity-50"><Trash2 className="h-3.5 w-3.5" /></button>}
+                {g && formFor !== g && <button type="button" disabled={!!busy} onClick={() => { void confirmSheet({ title: items.length ? T("Remove this album?", "ये album हटाएँ?") : T("Remove this empty album?", "ये खाली album हटाएँ?"), body: items.length ? T("Its photos and videos stay on the website, under “Other photos”.", "इसकी photos और videos website पर रहेंगी, “बाकी photos” में।") : undefined, ok: T("Remove", "हटाएँ"), danger: true, hi }).then((yes) => { if (yes) void run("album-form:remove", { action: "album-remove", from: g }); }); }} aria-label={T("Remove album", "Album हटाएँ")} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-border bg-surface text-danger disabled:opacity-50"><Trash2 className="h-3.5 w-3.5" /></button>}
               </div>
               {g && formFor === g && detailsForm}
               {items.length > 0 && <div className="grid grid-cols-2 gap-2.5">{items.map((s2) => tile(s2))}</div>}

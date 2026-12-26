@@ -24,8 +24,9 @@ export async function POST(request: Request) {
   const ids: string[] = Array.isArray(b.account_ids) ? b.account_ids.map(String).filter((x: string) => /^[0-9a-f-]{36}$/i.test(x)) : [];
   if (!videoUrl) return NextResponse.json({ error: "Upload the video first." }, { status: 400 });
   if (!ids.length) return NextResponse.json({ error: "Pick a Facebook Page or Instagram account." }, { status: 400 });
-  // The video must be the caller's own upload (the storage key carries the user id).
-  if (videoUrl.startsWith(SUPA_URL) && !videoUrl.includes(`/media/poster/${me.id}/`)) return NextResponse.json({ error: "That video is not yours." }, { status: 403 });
+  // The video must be the caller's own: their upload, or a reel / product video made for them here (the storage key carries
+  // the user id either way).
+  if (videoUrl.startsWith(SUPA_URL) && !videoUrl.includes(`/media/poster/${me.id}/`) && !videoUrl.includes(`/media/ai-media/${me.id}/`)) return NextResponse.json({ error: "That video is not yours." }, { status: 403 });
 
   const accounts = (await listAccounts(me.id)).filter((a) => ids.includes(a.id) && a.is_active && (a.provider === "facebook" || a.provider === "instagram"));
   if (!accounts.length) return NextResponse.json({ error: "Connect Facebook or Instagram first." }, { status: 400 });

@@ -3,6 +3,7 @@
 // anything the owner adds by hand — grouped by day, with Done / Cancel, a one-tap WhatsApp reminder and a small form.
 // Reminders go out by themselves (/api/cron/booking-reminders); this is where the owner sees and changes them.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { CalendarPlus, Check, LoaderCircle, MessageCircle, Phone, Trash2, X } from "lucide-react";
 import { api } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
@@ -51,7 +52,7 @@ export function Bookings({ business }: { business?: string }) {
     void load();
   }
   async function remove(b: Booking) {
-    if (!confirm(T("यह बुकिंग हटा दें?", "Delete this booking?"))) return;
+    if (!(await confirmSheet({ title: T("यह बुकिंग हटा दें?", "Delete this booking?"), body: T("यह वापस नहीं आएगी।", "It cannot be brought back."), ok: T("हटाएँ", "Delete"), danger: true, hi }))) return;
     setBusy(b.id); setRowErr(null);
     const r = await api<{ error?: string }>(`/api/bookings?id=${b.id}`, { method: "DELETE" });
     setBusy("");

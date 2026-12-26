@@ -2,6 +2,8 @@
 // Long video from your own words: paste or type the text, the AI reads it out over your photos, and the video is
 // exactly as long as the text (about 150 words a minute, up to 10 minutes). No AI writing — every word is yours.
 import { useEffect, useMemo, useRef, useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
+import { useT } from "@/lib/poster-i18n";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ChevronLeft, Clapperboard, Download, ImagePlus, LoaderCircle, Mic, Pencil, Share2, Sparkles, X, Trash2 } from "lucide-react";
@@ -48,6 +50,7 @@ function audioSeconds(file: File): Promise<number> {
 
 export default function LongVideo() {
   const router = useRouter();
+  const { lang: uiLang } = useT(); const hiUi = uiLang !== "en";   // only for the "are you sure" sheet
   const [ready, setReady] = useState(false);
   const [script, setScript] = useState("");
   const [title, setTitle] = useState("");
@@ -173,7 +176,7 @@ export default function LongVideo() {
   }
 
   async function stopJob(j: Job) {
-    if (!window.confirm("Stop this video? The credits we have not used yet come back to you.")) return;
+    if (!(await confirmSheet({ title: hiUi ? "ये video रोक दें?" : "Stop this video?", body: hiUi ? "जो credits अभी इस्तेमाल नहीं हुए, वे आपको वापस मिल जाएँगे।" : "The credits we have not used yet come back to you.", ok: hiUi ? "रोक दें" : "Stop", hi: hiUi }))) return;
     setStopping(j.id); clearRow(j.id);
     try {
       const r = await fetch(`/api/media/jobs?id=${j.id}`, { method: "DELETE" });
@@ -187,7 +190,7 @@ export default function LongVideo() {
   }
   // Gone for good: the video file and the row. Asked for, and confirmed, because there is no undo.
   async function deleteJob(j: Job) {
-    if (!window.confirm("Delete this video? This cannot be undone.")) return;
+    if (!(await confirmSheet({ title: hiUi ? "ये video delete कर दें?" : "Delete this video?", body: hiUi ? "यह वापस नहीं आएगी।" : "It cannot be brought back.", ok: hiUi ? "Delete करें" : "Delete", danger: true, hi: hiUi }))) return;
     setDeleting(j.id); clearRow(j.id);
     try {
       const r = await fetch(`/api/media/jobs?id=${j.id}`, { method: "DELETE" });

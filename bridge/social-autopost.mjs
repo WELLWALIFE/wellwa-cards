@@ -434,15 +434,16 @@ async function main() {
         // Tried again ONLY when it certainly did not go: the worker refused before sending (not connected, the file could not be read),
         // or the manager had no worker to give it to. "Still sending" (202) or no answer in time = unsure: it may be on the Status
         // already, so it is never sent again (until 26 Dec 2026 the manager gave up after 20 s and the same video went 2–3 times).
-        let j = null, why = "", unsure = "";
-        for (let attempt = 1; attempt <= 3 && !j && !unsure; attempt += 1) {
+        let j = null, why = "", unsure = "", stopped = false;
+        for (let attempt = 1; attempt <= 3 && !j && !unsure && !stopped; attempt += 1) {
           if (attempt > 1) { console.log(`  whatsapp ${a.name}: ${why} — trying again in ${Math.round(RETRY_MS / 60_000)} min (${attempt}/3)`); await new Promise((r) => setTimeout(r, RETRY_MS)); }
           try {
-            const r = await fetch(`${MANAGER}/status`, { method: "POST", headers: { "content-type": "application/json", "x-neuraledge-user": a.user_id, "x-neuraledge-plan-expires": (pl?.plan_expires_at && new Date(pl.plan_expires_at) > new Date()) ? pl.plan_expires_at : FAR }, body: JSON.stringify(videoUrl ? { videoUrl, caption: waCaption } : { imageUrl: url, caption: waCaption }), signal: AbortSignal.timeout(280_000) });
+            const r = await fetch(`${MANAGER}/status`, { method: "POST", headers: { "content-type": "application/json", "x-neuraledge-user": a.user_id, "x-neuraledge-plan-expires": (pl?.plan_expires_at && new Date(pl.plan_expires_at) > new Date()) ? pl.plan_expires_at : FAR }, body: JSON.stringify({ ...(videoUrl ? { videoUrl, caption: waCaption } : { imageUrl: url, caption: waCaption }), auto: true }), signal: AbortSignal.timeout(280_000) });
             const body = await r.json().catch(() => ({}));
             if (r.status === 202 || (r.ok && body.pending)) unsure = "WhatsApp was still sending it when the wait ended";
             else if (r.ok) j = body;
             else if (r.status === 402) throw new Error(body.error || "plan_expired");
+            else if (r.status === 423) stopped = true;   // the owner's "Stop all automatic sending" (bridge/index.mjs, "auto" in the body): not a failure
             else { why = body.error || `status ${r.status}`; if (![400, 409, 503].includes(r.status)) break; }   // any other answer came from the middle of a send: no second try
           } catch (e) {
             if (/plan_expired/.test(e.message)) throw e;
@@ -450,6 +451,7 @@ async function main() {
             else unsure = `no answer from WhatsApp (${e.message})`;
           }
         }
+        if (stopped) { console.log(`  skip whatsapp ${a.name}: the owner stopped all automatic sending`); continue; }
         if (unsure) {
           console.log(`  UNSURE whatsapp ${a.name}: ${unsure} — not sent again`);
           await rest(`social_posts`, { method: "POST", body: JSON.stringify({ user_id: a.user_id, account_id: a.id, provider: a.provider, kind: "status", poster_id: poster?.id ?? null, caption, status: "unsure", error: `${unsure}. It may be on your Status already — it was not sent a second time.`.slice(0, 500) }) });

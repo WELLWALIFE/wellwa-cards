@@ -2,6 +2,7 @@
 // Purchase: stock that came in from a supplier. Counted items go up by their number and take the new cost; a phone gets one
 // unit for every IMEI scanned.
 import { shopLabel, useGeneral } from "@/components/mobile/general";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -92,6 +93,7 @@ export default function PurchasePage() {
     } catch { setBusy(false); setNote({ ok: false, t: T("No internet.", "इंटरनेट नहीं है।") }); }
   }
   async function cancelPo(id: string) {
+    if (!(await confirmSheet({ title: T("Cancel this order?", "यह order रद्द करें?"), body: T("A cancelled order cannot be opened again. You can make a new one.", "रद्द किया हुआ order दोबारा नहीं खुलेगा। आप नया बना सकते हैं।"), ok: T("Cancel order", "Order रद्द करें"), cancel: T("Keep it", "रहने दें"), danger: true, hi }))) return;
     setBusy(true);
     try { const r = await api<{ error?: string }>("/api/mobile/purchases", { method: "PATCH", json: { as: ws.as || undefined, action: "cancel", id } }); if (!r.ok) setNote({ ok: false, t: r.data?.error || "" }); else void load(); } catch { /* offline */ }
     setBusy(false);
@@ -118,7 +120,7 @@ export default function PurchasePage() {
   const lab = "block text-[12px] font-semibold text-muted";
   return (
     <div className="space-y-3">
-      <Link href={`/poster/mobile${asQ}`} className="inline-flex items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {shopLabel(g, hi)}</Link>
+      <Link href={`/poster/mobile${asQ}`} className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {shopLabel(g, hi)}</Link>
       <h1 className="text-lg font-bold">{T("Purchase (stock in)", "ख़रीद (माल आया)")}</h1>
       {can("cost") && done.length > 0 && <button type="button" onClick={() => { const u = URL.createObjectURL(new Blob(["\ufeff", toCsv([["Date", "Supplier", "Supplier GSTIN", "Bill no", "Bill date", "Items", "Total", "Paid", "Still to pay"], ...done.map((x) => [new Date(Date.parse(x.created_at) + 5.5 * 3600_000).toISOString().slice(0, 10), x.supplier_name, x.supplier_gstin ?? "", x.bill_no, x.bill_date ?? "", (x.lines ?? []).map((l) => `${l.name} x ${l.qty}`).join("; "), x.total_paise / 100, x.paid_paise / 100, Math.max(0, x.total_paise - x.paid_paise) / 100])])], { type: "text/csv;charset=utf-8" })); const el = document.createElement("a"); el.href = u; el.download = "purchases.csv"; el.click(); setTimeout(() => URL.revokeObjectURL(u), 2000); }} className="rounded-full border border-border px-3 py-1 text-[13px] font-semibold">{T("Download purchases (CSV)", "ख़रीद की list download (CSV)")}</button>}
       <MsHelp k="purchase" />
@@ -135,11 +137,11 @@ export default function PurchasePage() {
           <h2 className="text-sm font-bold">{T("Open orders", "खुले order")} ({orders.length})</h2>
           {orders.map((p) => (
             <div key={p.id} className="rounded-xl border border-border px-3 py-2 text-sm">
-              <p className="flex justify-between gap-2"><span className="truncate font-semibold">{p.supplier_name || T("Supplier", "सप्लायर")}</span><span className="shrink-0 text-[11px] text-muted">{new Date(p.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span></p>
-              <p className="truncate text-[11px] text-muted">{(p.lines ?? []).map((l) => `${l.name} ×${l.qty}`).join(", ")}</p>
+              <p className="flex justify-between gap-2"><span className="truncate font-semibold">{p.supplier_name || T("Supplier", "सप्लायर")}</span><span className="shrink-0 text-[12px] text-muted">{new Date(p.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span></p>
+              <p className="truncate text-[12px] text-muted">{(p.lines ?? []).map((l) => `${l.name} ×${l.qty}`).join(", ")}</p>
               <div className="mt-1.5 flex flex-wrap gap-2">
-                <button type="button" onClick={() => receive(p)} className="inline-flex items-center gap-1 rounded-lg grad-brand px-3 py-1.5 text-xs font-semibold text-white"><PackageCheck className="h-3.5 w-3.5" /> {T("Goods came", "माल आ गया")}</button>
-                {p.supplier_phone && <a href={waTo(p.supplier_phone, poText(d.setup.shopName || "", p, hi))} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-[#25D366] px-3 py-1.5 text-xs font-semibold text-[#128C7E]"><MessageCircle className="h-3.5 w-3.5" /> WhatsApp</a>}
+                <button type="button" onClick={() => receive(p)} className="min-h-10 inline-flex items-center gap-1 rounded-lg grad-brand px-3 py-1.5 text-xs font-semibold text-white"><PackageCheck className="h-3.5 w-3.5" /> {T("Goods came", "माल आ गया")}</button>
+                {p.supplier_phone && <a href={waTo(p.supplier_phone, poText(d.setup.shopName || "", p, hi))} target="_blank" rel="noreferrer" className="min-h-10 inline-flex items-center gap-1 rounded-lg border border-[#25D366] px-3 py-1.5 text-xs font-semibold text-[#128C7E]"><MessageCircle className="h-3.5 w-3.5" /> WhatsApp</a>}
                 <button type="button" disabled={busy} onClick={() => void cancelPo(p.id)} className="text-xs font-semibold text-muted">{T("Cancel order", "Order रद्द")}</button>
               </div>
             </div>
@@ -158,7 +160,7 @@ export default function PurchasePage() {
       <div className="relative"><Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted" /><input className="w-full rounded-xl border border-border bg-surface py-2.5 pl-9 pr-3 text-sm" value={q} onChange={(e) => setQ(e.target.value)} placeholder={T("Search the item that came", "जो item आया वो खोजें")} /></div>
       {q.trim() && (
         <div className="max-h-64 space-y-1 overflow-y-auto rounded-2xl border border-border bg-surface p-1.5">
-          {found.map((i) => <button key={i.id} type="button" onClick={() => add(i)} className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-sm hover:bg-bg"><span className="truncate font-semibold">{itemTitle(i)}</span><span className="shrink-0 text-[11px] text-muted">{T("Stock", "स्टॉक")} {i.stock}</span></button>)}
+          {found.map((i) => <button key={i.id} type="button" onClick={() => add(i)} className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-sm hover:bg-bg"><span className="truncate font-semibold">{itemTitle(i)}</span><span className="shrink-0 text-[12px] text-muted">{T("Stock", "स्टॉक")} {i.stock}</span></button>)}
           {!found.length && <p className="px-2 py-2 text-sm text-muted">{T("Not found. Add it in Items first.", "नहीं मिला। पहले Items में जोड़ें।")} <Link href={`/poster/mobile/items${asQ}`} className="font-semibold text-brand-ink">Items →</Link></p>}
         </div>
       )}
@@ -166,7 +168,7 @@ export default function PurchasePage() {
       <section className="space-y-2">
         {lines.map((l) => (
           <div key={l.key} className="space-y-1.5 rounded-2xl border border-border bg-surface p-2.5">
-            <div className="flex items-start justify-between gap-2"><p className="text-sm font-semibold">{l.name}</p><button type="button" aria-label="Remove" onClick={() => setLines((x) => x.filter((y) => y.key !== l.key))} className="p-1 text-muted"><Trash2 className="h-4 w-4" /></button></div>
+            <div className="flex items-start justify-between gap-2"><p className="text-sm font-semibold">{l.name}</p><button type="button" aria-label="Remove" onClick={() => setLines((x) => x.filter((y) => y.key !== l.key))} className="grid h-10 w-10 shrink-0 place-items-center text-muted"><Trash2 className="h-4 w-4" /></button></div>
             <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted">
               {(!l.serial || order) && <label className="flex items-center gap-1">{T("Qty", "गिनती")}<FieldTip lang={lang} en="How many pieces came now. This number is added to the stock." hi="अभी कितने पीस आए। ये संख्या स्टॉक में जुड़ जाती है।" /> <input className={`${small} w-20`} inputMode="numeric" value={l.qty} onChange={(e) => change(l.key, { qty: e.target.value })} /></label>}
               {can("cost") && <label className="flex items-center gap-1">{T("Cost of one ₹", "एक की लागत ₹")}<FieldTip lang={lang} en="What you paid for one piece this time. It becomes the item's cost, and profit is worked out from it." hi="इस बार एक पीस कितने में पड़ा। यही item की लागत बन जाती है, और मुनाफ़ा इसी से निकलता है।" /> <input className={`${small} w-24`} inputMode="decimal" value={l.cost} onChange={(e) => change(l.key, { cost: e.target.value })} /></label>}
@@ -195,9 +197,9 @@ export default function PurchasePage() {
           {done.slice(0, 30).map((p) => (
             <div key={p.id} className="rounded-2xl border border-border bg-surface px-3 py-2 text-sm">
               <p className="flex justify-between gap-2"><span className="truncate font-semibold">{p.supplier_name || T("Supplier", "सप्लायर")}{p.bill_no ? ` · ${p.bill_no}` : ""}</span>{can("cost") && <b className="shrink-0 tabular-nums">{inr(p.total_paise)}</b>}</p>
-              <p className="truncate text-[11px] text-muted">{new Date(p.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })} · {(p.lines ?? []).map((l) => `${l.name} ×${l.qty}`).join(", ")}{can("cost") && p.total_paise > p.paid_paise ? ` · ${T("to pay", "देना बाकी")} ${inr(p.total_paise - p.paid_paise)}` : ""}</p>
+              <p className="truncate text-[12px] text-muted">{new Date(p.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })} · {(p.lines ?? []).map((l) => `${l.name} ×${l.qty}`).join(", ")}{can("cost") && p.total_paise > p.paid_paise ? ` · ${T("to pay", "देना बाकी")} ${inr(p.total_paise - p.paid_paise)}` : ""}</p>
               {can("cost") && p.total_paise > p.paid_paise && (pay.id === p.id
-                ? <span className="mt-1 flex flex-wrap items-center gap-1.5"><input autoFocus className={`${small} w-28`} inputMode="decimal" placeholder="₹" value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} /><button type="button" disabled={busy || !paiseOf(pay.amount)} onClick={() => void paySupplier()} className="rounded-lg grad-brand px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">{T("Paid", "दे दिया")}</button><button type="button" onClick={() => setPay({ id: "", amount: "" })} className="text-xs text-muted">{T("Close", "बंद")}</button></span>
+                ? <span className="mt-1 flex flex-wrap items-center gap-1.5"><input autoFocus className={`${small} w-28`} inputMode="decimal" placeholder="₹" value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} /><button type="button" disabled={busy || !paiseOf(pay.amount)} onClick={() => void paySupplier()} className="inline-flex min-h-10 items-center justify-center rounded-lg grad-brand px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">{T("Paid", "दे दिया")}</button><button type="button" onClick={() => setPay({ id: "", amount: "" })} className="text-xs text-muted">{T("Close", "बंद")}</button></span>
                 : <button type="button" onClick={() => setPay({ id: p.id, amount: String((p.total_paise - p.paid_paise) / 100) })} className="mt-1 text-xs font-semibold text-brand-ink">{T("Note a payment to the supplier →", "सप्लायर को दिया पैसा दर्ज करें →")}</button>)}
             </div>
           ))}

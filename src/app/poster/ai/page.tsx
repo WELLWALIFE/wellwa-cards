@@ -17,6 +17,7 @@ import { BotSiteBox } from "@/components/poster/bot-site-box";
 import { AiMessages } from "@/components/poster/ai-messages";
 import { AiAway, AiReport, AiWho } from "@/components/poster/ai-guard";
 import { AiMoreSettings, AiNight, AiQuickSetup, AiSwitch } from "@/components/poster/ai-setup";
+import { WhoAnswers } from "@/components/poster/who-answers";
 import { Help, type HelpKey } from "@/components/poster/field-help";
 import { CardChat } from "@/components/card-chat";
 import { AiShubhoraMenu } from "@/components/poster/ai-shubhora-menu";
@@ -135,6 +136,8 @@ export default function AiTrainingPage() {
           <ChevronRight className="h-5 w-5 text-muted" />
         </Link>
         <AiSwitch hi={hi} onState={(s) => { setWa(s); if (!picked.current) setOpen(s.linked ? ([2, 3, 4, 5, 6].find((n) => !done[n]) ?? null) : 1); }} />
+        {/* Who answers the customer: one choice, the same truth as the switch above (launch plan C). */}
+        <WhoAnswers hi={hi} />
       </>)}
 
       {step(2, T("The first message", "पहला message"), partner

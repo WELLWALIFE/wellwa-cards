@@ -8,6 +8,7 @@ import { LoaderCircle, Check, Link2Off } from "lucide-react";
 import { api } from "@/lib/poster-client";
 import { fetchSocialAccounts, ProviderIcon, type SocialAccount } from "@/components/poster/social-connect";
 import { useT } from "@/lib/poster-i18n";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 
 type Provider = "facebook" | "instagram" | "whatsapp";
 const ORDER: Provider[] = ["facebook", "instagram", "whatsapp"];
@@ -15,6 +16,7 @@ const ORDER: Provider[] = ["facebook", "instagram", "whatsapp"];
 export function SocialPostButton({ posterId }: { posterId: string; caption?: string }) {
   const [accounts, setAccounts] = useState<SocialAccount[] | null>(null);
   const [posted, setPosted] = useState<Record<string, string>>({});
+  const [justPosted, setJustPosted] = useState(false);   // a post went out from this screen now: the next step shows
   const [state, setState] = useState<Record<Provider, "busy" | "" | string>>({ facebook: "", instagram: "", whatsapp: "" });
   const { lang } = useT(); const hi = lang !== "en";
 
@@ -30,14 +32,13 @@ export function SocialPostButton({ posterId }: { posterId: string; caption?: str
     const already = posted[a.provider];
     if (already) {
       const when = new Date(already).toLocaleString(hi ? "hi-IN" : "en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-      const ask = hi ? `यह poster ${when} को पहले ही post हो चुका है। फिर से post करें?` : `This poster was already posted on ${when}. Post it again?`;
-      if (!window.confirm(ask)) return;
+      if (!(await confirmSheet({ title: hi ? "फिर से post करें?" : "Post it again?", body: hi ? `यह poster ${when} को पहले ही post हो चुका है। फिर से करने पर यह दो बार दिखेगा।` : `This poster was already posted on ${when}. Posting again shows it twice.`, ok: hi ? "फिर से post करें" : "Post again", hi }))) return;
     }
     setState((s) => ({ ...s, [a.provider]: "busy" }));
     const r = await api<{ ok: boolean; results: { ok: boolean; error?: string }[]; error?: string }>("/api/social/post", { method: "POST", json: { poster_id: posterId, caption: "", account_ids: [a.id] } });
     const ok = r.ok && r.data.ok;
     setState((s) => ({ ...s, [a.provider]: ok ? "done" : (r.data.results?.[0]?.error ?? r.data.error ?? (hi ? "Post नहीं हुआ।" : "Post failed.")) }));
-    if (ok) setPosted((p) => ({ ...p, [a.provider]: new Date().toISOString() }));
+    if (ok) { setPosted((p) => ({ ...p, [a.provider]: new Date().toISOString() })); setJustPosted(true); }
     if (ok) setTimeout(() => setState((s) => ({ ...s, [a.provider]: "" })), 4000);
   }
 
@@ -69,6 +70,8 @@ export function SocialPostButton({ posterId }: { posterId: string; caption?: str
           </div>
         );
       })}
+      {/* After the post, the next thing (launch plan F3). */}
+      {justPosted && <Link href="/poster/numbers" className="flex min-h-10 items-center justify-center gap-1 rounded-xl border border-border px-3 text-sm font-semibold text-brand-ink">{hi ? "देखें इससे क्या आया →" : "See what it brought →"}</Link>}
       <p className="text-[11px] text-muted text-center">{hi ? "Post के शब्द AI अपने-आप लिख देता है (product, नंबर, hashtags)।" : "The AI writes the words for the post by itself (product, number, hashtags)."}</p>
     </div>
   );
