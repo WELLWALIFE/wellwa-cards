@@ -79,6 +79,9 @@ export function PosterNav() {
     { href: "/poster/more", label: t.tabMore, icon: UserCircle },
   ].filter((x) => x.href !== "/poster/business" || showsPartnerUi(kind));   // a consumer has no Business tab
   const tabs: Tab[] = dukaan ? [...base.slice(0, 2), { href: DUKAAN, label: hi ? "दुकान" : "My Shop", icon: Store }, ...base.slice(2)] : base;
+  // The computer's sidebar also has the two screens people could not find (owner, 26 Dec 2026): AI Manager and Connections.
+  const at = tabs.findIndex((x) => x.href === "/poster/crm") + 1;
+  const sideTabs: Tab[] = [...tabs.slice(0, at), { href: "/poster/manager", label: "AI Manager", icon: BrainCircuit }, { href: "/poster/connect", label: "Connections", icon: Link2 }, ...tabs.slice(at)];
   // The phone's bar also has "Tools" (owner, 23 Dec 2026: a phone showed four icons where a computer lists every tool): it opens the
   // All tools screen and carries the count. Before "Me", so the account stays last. A computer has the same thing in its sidebar.
   const phoneTabs: Tab[] = [...tabs.slice(0, -1), { href: "/poster/tools", label: "Tools", icon: LayoutGrid }, ...tabs.slice(-1)];
@@ -86,9 +89,11 @@ export function PosterNav() {
   // The sidebar's lower part: "All tools · N", then the same seven groups as the All tools screen, each with its count and
   // opening on a click (owner, 23 Dec 2026 — step 3 of the UI roadmap: one long list said nothing about how much is here).
   // The trade group shows only the shop modules this account has.
-  const groups = TOOL_GROUPS.map((g) => (g.key !== "trade" ? g : { ...g, tools: g.tools.filter((x) => (x.href === "/poster/orders" ? ordersOn : x.href === "/poster/jewellery" ? shop.jewellery : true)) })).filter((g) => g.tools.length);
+  const groups = TOOL_GROUPS.map((g) => (g.key !== "trade" ? g : { ...g, tools: g.tools.filter((x) => (x.href === "/poster/orders" ? ordersOn : x.href === "/poster/jewellery" ? shop.jewellery : true)) })).filter((g) => g.tools.length && !(g.key === "trade" && dukaan));   // My Shop opens these: not said twice
   const cur = toolAt(p);
-  const curGroup = groups.find((g) => g.tools.some((x) => x.href === cur) || (g.home && (p === g.home || p.startsWith(`${g.home}/`))))?.key ?? "";
+  // A screen that is one of the main items is lit there only: its group neither opens nor lights up too.
+  const main = sideTabs.some((x) => x.href === cur);
+  const curGroup = main ? "" : groups.find((g) => g.tools.some((x) => x.href === cur) || (g.home && (p === g.home || p.startsWith(`${g.home}/`))))?.key ?? "";
   const rest: Tab[] = [
     { href: "/poster/plan", label: hi ? "मेरा plan" : "My plan", icon: CreditCard },
     { href: "/poster/settings", label: hi ? "Settings" : "Settings", icon: Settings },
@@ -135,9 +140,9 @@ export function PosterNav() {
               wahi khula hai"): only the screen that is open is filled; the rest are plain and light up on hover. A click leaves no outline
               (keyboard focus still shows one). */}
           <ul className="space-y-0.5">
-            {tabs.map((x) => {
+            {sideTabs.map((x) => {
               // A Quick-open item that is the open screen (Orders · Silai under My Shop) is the one lit, not both.
-              const active = isActive(x.href, p) && !(cur && cur !== x.href) && !rest.some((q) => p.startsWith(q.href)) && !p.startsWith("/poster/tools");
+              const active = isActive(x.href, p) && !(cur && cur !== x.href && !(x.href === DUKAAN && /^\/poster\/(orders|jewellery)/.test(cur))) && !rest.some((q) => p.startsWith(q.href)) && !p.startsWith("/poster/tools");
               return (
                 <li key={x.href}>
                   <Link href={x.href} aria-current={active ? "page" : undefined} className={`${SIDE} py-2.5 text-sm font-semibold ${active ? SIDE_ON : "text-ink hover:bg-surface2"}`}>
@@ -161,9 +166,9 @@ export function PosterNav() {
                   </button>
                   {open && (
                     <ul className="mb-1 ml-5 space-y-0.5 border-l border-border pl-2">
-                      {g.home && <li><Link href={g.home} aria-current={p === g.home ? "page" : undefined} className={`${SIDE} py-1.5 text-[12.5px] font-semibold ${p === g.home ? SIDE_ON : "text-ink hover:bg-surface2"}`}>{hi ? "सब एक जगह" : "Open it"}</Link></li>}
+                      {g.home && <li><Link href={g.home} aria-current={p === g.home ? "page" : undefined} className={`${SIDE} py-1.5 text-[12.5px] font-semibold ${p === g.home ? SIDE_ON : "text-ink hover:bg-surface2"}`}>{hi ? "Dashboard — सब एक जगह" : "Dashboard"}</Link></li>}
                       {g.tools.map((x) => {
-                        const on = cur === x.href;
+                        const on = !main && cur === x.href;
                         return <li key={x.href}><Link href={x.href} aria-current={on ? "page" : undefined} className={`${SIDE} py-1.5 text-[12.5px] font-medium ${on ? SIDE_ON : "text-muted hover:bg-surface2 hover:text-ink"}`}><span className="truncate">{hi ? x.hi : x.en}</span></Link></li>;
                       })}
                     </ul>
@@ -258,9 +263,9 @@ function SideAccount({ hi }: { hi: boolean }) {
       {sharing && <ShareSheet onClose={() => setSharing(false)} />}
       {open && (
         <div className="absolute bottom-full left-3 right-3 mb-2 overflow-hidden rounded-2xl border border-border bg-surface shadow-xl">
-          <Link href="/poster/settings" className={item}><Settings className="h-4 w-4 text-muted" /> {hi ? "मेरा account" : "My account"}</Link>
+          <Link href="/poster/settings" className={item}><Settings className="h-4 w-4 text-muted" /> Settings</Link>
           <Link href="/poster/plan" className={item}><CreditCard className="h-4 w-4 text-muted" /> {hi ? "Plan और credits" : "Plan & credits"}</Link>
-          {showsPartnerUi(kind) && <Link href="/poster/business" className={item}><Handshake className="h-4 w-4 text-muted" /> Business</Link>}
+          {showsPartnerUi(kind) && <Link href="/poster/business" className={item}><Handshake className="h-4 w-4 text-muted" /> {hi ? "कमाई" : "Earn"}</Link>}
           <Link href="/poster/setup/all" className={item}><ListChecks className="h-4 w-4 text-muted" /> {hi ? "Set-up — सब एक जगह" : "Set-up"}</Link>
           <Link href="/poster/connect" className={item}><Link2 className="h-4 w-4 text-muted" /> {hi ? "Connections" : "Connections"}</Link>
           <Link href="/poster/automations" className={item}><Zap className="h-4 w-4 text-muted" /> Automations</Link>

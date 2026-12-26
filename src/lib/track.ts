@@ -76,8 +76,9 @@ export function currentSrc(): string {
   return attribution().src;
 }
 
-export function trackView(username: string) {
-  send(username, "view", "");
+/** `what`: the card or the website was opened (owner, 26 Dec 2026: one number stood under both). Older rows have no word there. */
+export function trackView(username: string, what: "card" | "site") {
+  send(username, "view", what);
   fireConversion("view");
 }
 

@@ -440,7 +440,7 @@ function SiteViewInner({ card: cardIn, qr, brand, shareUrl, free = false, initia
   const mapLink = links.find((l) => l.type === "location");
 
   // The owner's own preview ("__preview") is never counted as a visit.
-  useEffect(() => { if (!(card.username ?? "").startsWith("__")) trackView(card.username); }, [card.username]);
+  useEffect(() => { if (!(card.username ?? "").startsWith("__")) trackView(card.username, "site"); }, [card.username]);
   // (A card used to remember its owner as the sponsor of whoever signed up later on this browser. Not any more: a sponsor comes only from a join link
   // that carries it — owner, 17 Oct 2026.)
   useEffect(() => {

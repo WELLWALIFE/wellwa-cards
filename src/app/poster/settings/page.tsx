@@ -132,7 +132,7 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-5">
-      <h1 className="text-lg font-bold">{en ? "Me" : "मैं"}</h1>
+      <h1 className="text-lg font-bold">Settings</h1>
 
       {/* Who you are: name, username, one link. */}
       <section className="rounded-2xl border border-border bg-surface p-4 space-y-3">

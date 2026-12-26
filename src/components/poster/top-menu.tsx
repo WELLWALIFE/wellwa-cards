@@ -80,8 +80,8 @@ export function TopMenu() {
             {/* Who is logged in, on every page (owner, 16 Nov 2026): the username and the partner ID under the name. */}
             {(username || me.partnerId) && <p className="truncate text-xs text-muted">{[username ? `@${username}` : "", me.partnerId].filter(Boolean).join(" · ")}</p>}
           </div>
-          <Link href="/poster/settings" className="flex items-center gap-2.5 px-3 py-2.5 text-sm"><UserRound className="h-4 w-4 text-muted" /> {en ? "Me · account" : "मेरा account"}</Link>
-          {showsPartnerUi(kind) && <Link href="/poster/business" className="flex items-center gap-2.5 px-3 py-2.5 text-sm"><Handshake className="h-4 w-4 text-muted" /> Business</Link>}
+          <Link href="/poster/settings" className="flex items-center gap-2.5 px-3 py-2.5 text-sm"><UserRound className="h-4 w-4 text-muted" /> Settings</Link>
+          {showsPartnerUi(kind) && <Link href="/poster/business" className="flex items-center gap-2.5 px-3 py-2.5 text-sm"><Handshake className="h-4 w-4 text-muted" /> {en ? "Earn" : "कमाई"}</Link>}
           <Link href="/poster/setup/all" className="flex items-center gap-2.5 px-3 py-2.5 text-sm"><ListChecks className="h-4 w-4 text-muted" /> {en ? "Set-up" : "Set-up — सब एक जगह"}</Link>
           <Link href="/poster/connect" className="flex items-center gap-2.5 px-3 py-2.5 text-sm"><Link2 className="h-4 w-4 text-muted" /> Connections</Link>
           <Link href="/poster/automations" className="flex items-center gap-2.5 px-3 py-2.5 text-sm"><Zap className="h-4 w-4 text-muted" /> Automations</Link>

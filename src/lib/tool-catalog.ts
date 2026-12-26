@@ -28,7 +28,7 @@ export const TOOL_GROUPS: ToolGroup[] = [
     t("/poster/idea", "💡", "Post from my idea", "अपने idea से post", "Write one line — the AI makes the poster and caption", "एक line लिखें — AI poster और caption बना देता है"),
     t("/poster/calendar", "📅", "Month plan", "महीने का plan", "The whole month's posts written ahead; you only change", "पूरे महीने के posts पहले से लिखे; आप बस बदलें"),
     t("/poster/brand/setup", "🎯", "My brand", "मेरा brand", "Your colours, tone and language on every poster", "आपके रंग, अंदाज़ और भाषा हर poster पर"),
-    t("/poster/social", "📣", "Post by itself", "अपने-आप post", "Facebook, Instagram and Google get your post every morning", "Facebook, Instagram और Google पर रोज़ सुबह अपने-आप post"),
+    t("/poster/social", "📣", "Auto-post", "अपने-आप post", "Facebook, Instagram and Google get your post every morning", "Facebook, Instagram और Google पर रोज़ सुबह अपने-आप post"),
     t("/poster/reel", "🎬", "Reel / Status video", "Reel / Status video", "One tap: words, clips, voice and music all done", "एक tap में: शब्द, clips, आवाज़ और music सब तैयार"),
     t("/poster/video", "📹", "Product video", "Product video", "Your product photo becomes a video in an AI-made room", "आपके product की photo से AI वाले कमरे में video"),
     t("/poster/video/real", "🎥", "Pro video", "Pro video", "A real video: the AI films every scene with your product", "असली video: AI हर scene आपके product के साथ film करता है"),
@@ -38,12 +38,12 @@ export const TOOL_GROUPS: ToolGroup[] = [
     t("/poster/ads", "🚀", "Run an ad", "Ad चलाएँ", "Run a Facebook / Instagram ad in five easy steps", "Facebook / Instagram पर ad, पाँच आसान कदम में"),
     t("/poster/library", "🗂️", "All my work", "मेरा सारा काम", "Every poster, photo and video you made, in one place", "आपका बनाया हर poster, photo और video एक जगह"),
   ] },
-  { key: "customers", emoji: "🤝", en: "Customers & sales", hi: "ग्राहक और बिक्री", tools: [
+  { key: "customers", emoji: "🤝", en: "WhatsApp & customers", hi: "WhatsApp और ग्राहक", tools: [
     t("/poster/crm", "👥", "Customers", "ग्राहक", "Every enquiry in one list, with follow-up dates and a call list", "हर पूछताछ एक list में — follow-up की तारीख़ और call list के साथ"),
     t("/poster/leads?tab=wa", "💬", "WhatsApp AI assistant", "WhatsApp AI assistant", "Answers your customers on WhatsApp day and night", "WhatsApp पर आपके ग्राहकों को दिन-रात जवाब देता है"),
-    t("/poster/ai", "🤖", "Teach my AI", "AI को सिखाएँ", "Teach the AI about your business so it answers like you", "AI को अपना कारोबार सिखाएँ ताकि वो आपकी तरह जवाब दे"),
+    t("/poster/ai", "🤖", "AI Training", "AI Training (AI को सिखाएँ)", "Teach the AI about your business so it answers like you", "AI को अपना कारोबार सिखाएँ ताकि वो आपकी तरह जवाब दे"),
     t("/poster/learn", "🧠", "Answers to approve", "मंज़ूर करने वाले जवाब", "Approve the answers you typed, the bot uses them next time", "आपके लिखे जवाब मंज़ूर करें, bot अगली बार वही देगा"),
-    t("/poster/automations", "⚡", "Automatic messages", "अपने-आप संदेश", "Follow-ups, birthday and festival wishes sent by themselves", "Follow-up, जन्मदिन और त्योहार की बधाई अपने-आप जाती है"),
+    t("/poster/automations", "⚡", "Automations", "Automations (अपने-आप काम)", "Follow-ups, birthday and festival wishes sent by themselves", "Follow-up, जन्मदिन और त्योहार की बधाई अपने-आप जाती है"),
     ...biz("customers").filter((x) => x.href !== BLOG),
   ] },
   { key: "bills", emoji: "🧮", en: "Bills & accounts", hi: "बिल और हिसाब", home: "/poster/mobile", tools: [
@@ -58,8 +58,8 @@ export const TOOL_GROUPS: ToolGroup[] = [
     t("/poster/mobile/reports", "📈", "Reports, GST & profit", "Reports, GST और मुनाफ़ा", "Sale, profit, GST and files for your CA and Tally", "बिक्री, मुनाफ़ा, GST और CA / Tally के लिए files"),
     t("/poster/mobile/settings", "⚙️", "Bill design & online payment", "बिल का design और online payment", "Four bill designs; customers pay online into your own account", "बिल के चार design; ग्राहक online सीधे आपके खाते में पैसा दें"),
   ] },
-  { key: "site", emoji: "🌐", en: "Website & card", hi: "Website और card", tools: [
-    t("/poster/site", "📇", "Card & website", "Card और website", "Your business on one link — share it anywhere", "आपका पूरा कारोबार एक लिंक पर — कहीं भी भेजें"),
+  { key: "site", emoji: "🌐", en: "Card & Website", hi: "Card और Website", tools: [
+    t("/poster/site", "📇", "Manage card & website", "Card और website संभालें", "Your business on one link — share it anywhere", "आपका पूरा कारोबार एक लिंक पर — कहीं भी भेजें"),
     t("/poster/website/edit", "🖌️", "Website editor", "Website editor", "Change your website yourself: banner, products, colours", "अपनी website खुद बदलें: banner, products, रंग"),
     t("/poster/crm?tag=order", "🛒", "Website orders", "Website के order", "Everyone who ordered from your website's cart, in one list", "आपकी website के cart से जिसने भी order किया — एक list में"),
     t("/poster/products", "🛍️", "My products", "मेरे products", "What you sell, with price and photo, on your website and posters", "आप क्या बेचते हैं — दाम और photo के साथ, website और poster पर"),
@@ -70,16 +70,16 @@ export const TOOL_GROUPS: ToolGroup[] = [
     t("/poster/testimonials", "⭐", "Customer reviews", "ग्राहकों के reviews", "Ask for reviews and turn them into posters", "Reviews माँगें और उनसे poster बनाएँ"),
     ...biz("customers").filter((x) => x.href === BLOG),   // the blog is a part of the website
   ] },
-  { key: "trade", emoji: "🏪", en: "Made for your trade", hi: "आपके धंधे के लिए", tools: [
+  { key: "trade", emoji: "🏪", en: "Jewellery & tailoring", hi: "Jewellery और सिलाई", tools: [
     t("/poster/jewellery", "💍", "Jewellery shop", "Jewellery की दुकान", "Today's rate, making charge, girvi, schemes and karigars", "आज का भाव, making, गिरवी, scheme और कारीगर"),
     t("/poster/orders", "🧵", "Orders & job cards", "Orders और job card", "Stitching and repair orders, karigars and delivery dates", "सिलाई और repair के order, कारीगर और delivery की तारीख़"),
   ] },
-  { key: "team", emoji: "🧑‍🤝‍🧑", en: "Your team", hi: "आपकी team", tools: [
-    t("/poster/staff", "🪪", "Staff logins", "Staff जोड़ें", "Add your staff, tick their work, give each one a login", "Staff जोड़ें, काम पर tick करें, हर एक को login दें"),
+  { key: "team", emoji: "🧑‍🤝‍🧑", en: "Staff & salary", hi: "Staff और salary", tools: [
+    t("/poster/staff", "🪪", "Add staff", "Staff जोड़ें", "Add your staff, tick their work, give each one a login", "Staff जोड़ें, काम पर tick करें, हर एक को login दें"),
     t("/poster/manager", "📋", "AI Manager", "AI Manager", "Gives work to your staff on WhatsApp and checks it got done", "Staff को WhatsApp पर काम देता है और देखता है कि हुआ या नहीं"),
     ...biz("team"),
   ] },
-  { key: "office", emoji: "🗄️", en: "Your office", hi: "आपका दफ़्तर", tools: [
+  { key: "office", emoji: "🗄️", en: "Office & set-up", hi: "दफ़्तर और set-up", tools: [
     ...biz("office"),
     t("/poster/setup/all", "🧰", "Set-up", "Set-up — सब एक जगह", "Every setting on one page: on, off or not finished", "हर setting एक page पर: चालू, बंद या अधूरा"),
     t("/poster/connect", "🔌", "Connections", "Connections", "WhatsApp, Facebook, Instagram and Google linked in one place", "WhatsApp, Facebook, Instagram और Google एक जगह जोड़ें"),

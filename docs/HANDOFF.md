@@ -1686,3 +1686,11 @@ Built by eight agents plus the main session; checks: tsc clean, 858 lib tests + 
   `src/lib/home-tools.ts` with a test; kept on the account in user_metadata.home_tools. Nothing kept = the main five.
 - 7 steps finished: "See or change the steps" opens the list again; /poster/setup keeps the list after they are done.
 - Set-up bar at 1024-1300px went under the sidebar: `.app-bar` is never wider than the page column (globals.css).
+
+## 26 Dec 2026, 11:30 pm: left menu names; website and card counted apart
+- Sidebar: AI Manager and Connections are main items after Customers. A screen that is a main item is lit there only. "Jewellery & tailoring"
+  is left out of the sidebar when My Shop is there (still in All tools).
+- Groups renamed: WhatsApp & customers, Card & Website, Jewellery & tailoring, Staff & salary (was "Your team", mixed up with the partner
+  team), Office & set-up. Tools: Auto-post, AI Training, Automations, Add staff, Manage card & website. "Business" = "Earn"; /poster/settings = "Settings".
+- `trackView(username, "card" | "site")` writes which one was opened into card_events.target; older rows are empty. The blue box on Home
+  shows each one's own numbers ("since 27 Dec" for the first week) and "Both: N" for the all-time count, which was never split.

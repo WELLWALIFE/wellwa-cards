@@ -300,7 +300,7 @@ export function CardView({ card: rawCard, qr, brand, expired = false, shareUrl, 
   const navPages = page?.hidden ? [] : card.pages.filter((p) => !p.hidden);
   const theme = card.themeColor;
   // view + ?src= source. The owner's own preview ("__preview") is never counted as a visit.
-  useEffect(() => { if (!(card.username ?? "").startsWith("__")) trackView(card.username); }, [card.username]);
+  useEffect(() => { if (!(card.username ?? "").startsWith("__")) trackView(card.username, "card"); }, [card.username]);
   // Whose card was this? Remembered on this browser (first card wins), so a person who later opens the sign-up on
   // their own — not through the button — is still introduced by the owner of the card they saw.
   // (A card used to remember its owner as the sponsor of whoever signed up later on this browser. Not any more: a sponsor comes only from a join link

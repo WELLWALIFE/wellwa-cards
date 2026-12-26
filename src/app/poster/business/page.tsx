@@ -63,7 +63,7 @@ function BusinessInner() {
   if (state === "out") return (
     <div className="py-10 text-center space-y-3">
       <Handshake className="mx-auto h-10 w-10 text-brand" />
-      <h1 className="text-lg font-bold">Business</h1>
+      <h1 className="text-lg font-bold">{en ? "Earn" : "कमाई"}</h1>
       <p className="text-sm text-muted">{en ? "Your partner ID, team and earnings live here. Log in to see them." : "आपकी partner ID, team और कमाई यहाँ है। देखने के लिए login करें।"}</p>
       <Link href="/login?next=/poster/business" className="inline-block rounded-xl grad-brand px-5 py-2.5 text-sm font-semibold text-white">{en ? "Log in" : "Login करें"}</Link>
     </div>
@@ -76,7 +76,7 @@ function BusinessInner() {
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between">
-        <h1 className="text-lg font-bold">Business</h1>
+        <h1 className="text-lg font-bold">{en ? "Earn" : "कमाई"}</h1>
         {p && <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${green ? "bg-good/15 text-good" : "bg-danger/10 text-danger"}`}>{green ? "Green ID" : "Red ID"}</span>}
       </div>
 

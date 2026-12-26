@@ -22,23 +22,27 @@ function greeting(hi: boolean): string {
   return hi ? "शुभ संध्या" : "Good evening";
 }
 
-/** Visits from the page's own event log (card_events: one "view" row per page a visitor opens, one "click" per button they tap — the
- *  owner may read their own rows). Today counts from midnight India time. Null when it cannot be read: the line is then left out. */
-type Visits = { today: number; week: number; taps: number };
+/** Visits from the page's own event log (card_events: one "view" row per page a visitor opens; its `target` says "site" or "card" since
+ *  27 Dec 2026 — the owner may read their own rows). Today counts from midnight India time. Null when it cannot be read: left out. */
+type Seen = { today: number; week: number };
+type Visits = { all: Seen; site: Seen; card: Seen; /** the split is younger than a week: "since 27 Dec", not "this week" */ young: boolean };
+const SPLIT_FROM = Date.parse("2026-12-26T18:30:00Z");
 async function readVisits(username: string): Promise<Visits | null> {
   const sb = getBrowserSupabase();
   if (!sb || !username) return null;
   const ist = new Date(Date.now() + 5.5 * 3600e3);
   const midnight = new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate()) - 5.5 * 3600e3).toISOString();
-  const weekAgo = new Date(Date.now() - 7 * 86400e3).toISOString();
-  const count = async (kind: string, since: string) => {
-    const r = await sb.from("card_events").select("id", { count: "exact", head: true }).eq("username", username).eq("kind", kind).gte("created_at", since);
+  const week = Date.now() - 7 * 86400e3;
+  const count = async (since: string, what?: "site" | "card") => {
+    const q = sb.from("card_events").select("id", { count: "exact", head: true }).eq("username", username).eq("kind", "view").gte("created_at", since);
+    const r = await (what ? q.eq("target", what) : q);
     if (r.error) throw r.error;
     return r.count ?? 0;
   };
+  const seen = async (what?: "site" | "card"): Promise<Seen> => { const [t, w] = await Promise.all([count(midnight, what), count(new Date(week).toISOString(), what)]); return { today: t, week: w }; };
   try {
-    const [today, week, taps] = await Promise.all([count("view", midnight), count("view", weekAgo), count("click", weekAgo)]);
-    return { today, week, taps };
+    const [all, site, card] = await Promise.all([seen(), seen("site"), seen("card")]);
+    return { all, site, card, young: week < SPLIT_FROM };
   } catch { return null; }
 }
 
@@ -118,7 +122,11 @@ export function HomeHeader({ name, hi }: { name: string; hi: boolean }) {
           {views !== null && (
             <Link href="/poster/numbers" className="flex min-h-9 items-center gap-1.5 text-[13px] text-white/90">
               <Eye className="h-4 w-4 shrink-0" />
-              <span className="min-w-0 truncate">{views > 0 ? T(`Opened ${num(views)} ${views === 1 ? "time" : "times"}`, `${num(views)} बार खुली`) : T("Not opened yet", "अभी किसी ने नहीं खोली")}{visits && visits.week > 0 ? T(` · ${num(visits.week)} this week · ${num(visits.today)} today`, ` · इस हफ़्ते ${num(visits.week)} · आज ${num(visits.today)}`) : ""}</span>
+              {/* With both, each has its own numbers; the all-time count was never split, so it says what it is. */}
+              <span className="min-w-0 flex-1 truncate">{both && visits
+                ? T(`${num(visits[view].today)} today · ${num(visits[view].week)} ${visits.young ? "since 27 Dec" : "this week"}`, `आज ${num(visits[view].today)} · ${visits.young ? "27 दिसंबर से" : "इस हफ़्ते"} ${num(visits[view].week)}`)
+                : <>{views > 0 ? T(`Opened ${num(views)} ${views === 1 ? "time" : "times"}`, `${num(views)} बार खुली`) : T("Not opened yet", "अभी किसी ने नहीं खोली")}{visits && visits.all.week > 0 ? T(` · ${num(visits.all.week)} this week · ${num(visits.all.today)} today`, ` · इस हफ़्ते ${num(visits.all.week)} · आज ${num(visits.all.today)}`) : ""}</>}</span>
+              {both && visits && views > 0 && <span className="shrink-0">{T(`Both: ${num(views)}`, `दोनों: ${num(views)}`)}</span>}
               <ChevronRight className="h-4 w-4 shrink-0" />
             </Link>
           )}
