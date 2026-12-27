@@ -2,23 +2,26 @@
 // shop's copy and the customer's link (/mb). Cost and profit are never drawn.
 import { inr, inWords } from "@/lib/jewellery";
 import { billInputOf, billTotals, lineAmounts, pointsEarned, validUpi, type BillRow, type MsSetup } from "@/lib/mobile";
+import { GovNumbers } from "@/components/mobile/gov-print";
 import { UpiQr } from "@/components/mobile/upi-qr";
+import type { GovNum } from "@/lib/gst-files";
 
 const day = (d: string) => new Date(d).toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 const MODE: Record<string, string> = { cash: "Cash", upi: "UPI", card: "Card", bank: "Bank", cheque: "Cheque", other: "Other" };
 
 const payWord = (p: { mode: string; ref: string }, ret: boolean) => /^Razorpay /.test(p.ref) ? "Paid online (Razorpay)" : ret ? `Given back · ${MODE[p.mode] ?? p.mode}` : /^Return /.test(p.ref) ? `Goods returned (${p.ref.slice(7)})` : /^Exchange /.test(p.ref) ? `Old phone taken (${p.ref.slice(9)})` : /^Points /.test(p.ref) ? `Points used (${p.ref.slice(7)})` : /^EMI/.test(p.ref) ? p.ref : `${MODE[p.mode] ?? p.mode}${p.ref ? ` (${p.ref})` : ""}`;
 
-export function Receipt({ bill, setup: base, shop, qr = true }: { bill: BillRow; setup: MsSetup; shop: string; qr?: boolean }) {
+/** gov: the e-way bill / e-invoice numbers received for this bill, when there are any (lib/gst-files.ts). */
+export function Receipt({ bill, setup: base, shop, qr = true, gov = null }: { bill: BillRow; setup: MsSetup; shop: string; qr?: boolean; gov?: GovNum | null }) {
   // A bill made in a branch prints that branch's name, address and phone.
   const branch = bill.store ? base.stores.find((s) => s.id === bill.store) : undefined;
   const setup: MsSetup = branch ? { ...base, shopName: `${base.shopName || shop} — ${branch.name}`, address: branch.address || base.address, phone: branch.phone || base.phone } : base;
   // The owner's chosen design, on a sheet only: a 58 / 80 mm roll has no room for it.
-  if (setup.billStyle !== "classic" && (setup.paper === "a5" || setup.paper === "a4")) return <Sheet bill={bill} setup={setup} shop={shop} qr={qr} look={setup.billStyle} />;
-  return <Slip bill={bill} setup={setup} shop={shop} qr={qr} />;
+  if (setup.billStyle !== "classic" && (setup.paper === "a5" || setup.paper === "a4")) return <Sheet bill={bill} setup={setup} shop={shop} qr={qr} look={setup.billStyle} gov={gov} />;
+  return <Slip bill={bill} setup={setup} shop={shop} qr={qr} gov={gov} />;
 }
 
-function Slip({ bill, setup, shop, qr }: { bill: BillRow; setup: MsSetup; shop: string; qr: boolean }) {
+function Slip({ bill, setup, shop, qr, gov }: { bill: BillRow; setup: MsSetup; shop: string; qr: boolean; gov: GovNum | null }) {
   const t = billTotals(billInputOf(bill), { gstOn: bill.gst_on, stateCode: setup.stateCode });
   const slip = setup.paper === "58" || setup.paper === "80";
   const width = setup.paper === "58" ? "58mm" : setup.paper === "80" ? "80mm" : setup.paper === "a5" ? "148mm" : "100%";
@@ -36,6 +39,7 @@ function Slip({ bill, setup, shop, qr }: { bill: BillRow; setup: MsSetup; shop: 
       <div className="mt-1 flex justify-between gap-2"><span><b>{bill.code}</b></span><span>{day(bill.created_at)}</span></div>
       {(bill.customer_name || bill.customer_phone) && <p>{[bill.customer_name, bill.customer_phone, bill.customer_gstin && `GSTIN ${bill.customer_gstin}`].filter(Boolean).join(" · ")}</p>}
       {bill.status === "cancelled" && <p className="border border-black text-center font-bold">CANCELLED</p>}
+      <GovNumbers num={gov} small={slip} />
       <table className="mt-1 w-full border-collapse">
         <thead><tr className="border-y border-black text-left"><th className="py-0.5">Item</th><th className="pl-2 text-right">Qty</th><th className="pl-2 text-right">Rate</th><th className="pl-2 text-right">Amt</th></tr></thead>
         <tbody>
@@ -87,7 +91,7 @@ export const stateName = (c: string) => (STATES[c] ? `${STATES[c]} (${c})` : c);
  *  "tax" = a full ruled grid, black and white; "modern" = a dark band on top, light rows; "letter" = a letterhead, name in the middle.
  *  With GST on, every one carries what a tax invoice needs: both GSTINs, place of supply, HSN, the taxable value and tax of each
  *  line, a rate-wise tax table, the total in words and the signature line. */
-function Sheet({ bill, setup, shop, qr, look }: { bill: BillRow; setup: MsSetup; shop: string; qr: boolean; look: "tax" | "modern" | "letter" }) {
+function Sheet({ bill, setup, shop, qr, look, gov }: { bill: BillRow; setup: MsSetup; shop: string; qr: boolean; look: "tax" | "modern" | "letter"; gov: GovNum | null }) {
   const t = billTotals(billInputOf(bill), { gstOn: bill.gst_on, stateCode: setup.stateCode });
   const gst = bill.gst_on, est = bill.kind === "estimate", ret = bill.kind === "return";
   const title = est ? "Estimate" : ret ? (gst ? "Credit Note" : "Return") : gst ? "Tax Invoice" : "Bill";
@@ -159,6 +163,7 @@ function Sheet({ bill, setup, shop, qr, look }: { bill: BillRow; setup: MsSetup;
         </header>
       )}
       {bill.status === "cancelled" && <p className="mt-2 border-2 border-black py-0.5 text-center font-bold">CANCELLED</p>}
+      <GovNumbers num={gov} />
 
       <table className="mt-2 w-full border-collapse">
         <thead><tr style={headStyle} className={grid ? "" : look === "letter" ? "border-y border-black" : ""}>

@@ -13,6 +13,7 @@ import { UpiQr } from "@/components/mobile/upi-qr";
 import { validUpi } from "@/lib/mobile";
 import { inr } from "@/lib/jewellery";
 import { merchantPayState } from "@/lib/merchant-pay";
+import { billNumbers } from "@/lib/gst-server";
 import { PayOnline } from "@/components/mobile/pay-online";
 import { AcceptEstimate } from "@/components/mobile/accept-estimate";
 
@@ -39,7 +40,7 @@ export default async function CustomerBill({ params, searchParams }: { params: P
   }
   const bill = publicBill(row);
   const setup = await msSetup(row.owner_id);
-  const shop = await shopOf(row.owner_id, setup);
+  const [shop, gov] = await Promise.all([shopOf(row.owner_id, setup), billNumbers(row.owner_id, row.id)]);
   const due = bill.kind === "sale" && bill.status === "open" && bill.balance_paise >= 100;
   // The shop's own Razorpay (Settings → Online payment): only then is there a "Pay online" button.
   const online = due && (await merchantPayState(row.owner_id).catch(() => null))?.connected === true;
@@ -58,7 +59,7 @@ export default async function CustomerBill({ params, searchParams }: { params: P
       {bill.kind === "sale" && bill.status === "open" && bill.balance_paise > 0 && validUpi(setup.upi) && (
         <div className="mx-auto mb-3 max-w-[600px] rounded-xl bg-white px-4 py-4 text-center shadow print:hidden"><p className="mb-2 text-sm font-semibold">Pay the balance by UPI</p><UpiQr upi={setup.upi} name={setup.shopName || shop} paise={bill.balance_paise} note={bill.code} size={170} button /></div>
       )}
-      <div className="mx-auto max-w-[600px] px-2 print:px-0"><div className="overflow-hidden rounded-xl bg-white shadow print:rounded-none print:shadow-none"><Receipt bill={bill} setup={{ ...setup, paper: "a5" }} shop={shop} qr={!(bill.kind === "sale" && bill.status === "open" && bill.balance_paise > 0 && validUpi(setup.upi))} /></div></div>
+      <div className="mx-auto max-w-[600px] px-2 print:px-0"><div className="overflow-hidden rounded-xl bg-white shadow print:rounded-none print:shadow-none"><Receipt bill={bill} setup={{ ...setup, paper: "a5" }} shop={shop} gov={gov} qr={!(bill.kind === "sale" && bill.status === "open" && bill.balance_paise > 0 && validUpi(setup.upi))} /></div></div>
     </main>
   );
 }

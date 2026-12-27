@@ -15,15 +15,16 @@ const API = "https://api.razorpay.com/v1";
 type Kept = { keyId: string; sealed: string };
 export type MerchantKeys = { keyId: string; keySecret: string };
 
-const sealKey = () => { const k = process.env.SUPABASE_SERVICE_ROLE_KEY ?? ""; return k ? crypto.createHash("sha256").update(`merchant-pay|${k}`).digest() : null; };
-function seal(text: string): string | null {
-  const key = sealKey(); if (!key) return null;
+const sealKey = (use: string) => { const k = process.env.SUPABASE_SERVICE_ROLE_KEY ?? ""; return k ? crypto.createHash("sha256").update(`${use}|${k}`).digest() : null; };
+/** `use` keeps the secrets of one part of the app apart from another's (the GST connection, lib/gst-filing-server.ts, has its own). */
+export function seal(text: string, use = "merchant-pay"): string | null {
+  const key = sealKey(use); if (!key) return null;
   const iv = crypto.randomBytes(12), c = crypto.createCipheriv("aes-256-gcm", key, iv);
   const body = Buffer.concat([c.update(text, "utf8"), c.final()]);
   return Buffer.concat([iv, c.getAuthTag(), body]).toString("base64");
 }
-function unseal(sealed: string): string | null {
-  const key = sealKey(); if (!key) return null;
+export function unseal(sealed: string, use = "merchant-pay"): string | null {
+  const key = sealKey(use); if (!key) return null;
   try {
     const b = Buffer.from(sealed, "base64");
     const d = crypto.createDecipheriv("aes-256-gcm", key, b.subarray(0, 12)); d.setAuthTag(b.subarray(12, 28));

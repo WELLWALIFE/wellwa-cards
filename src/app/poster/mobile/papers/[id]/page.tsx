@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Ban, FileCheck2, Link2, LoaderCircle, MessageCircle, Pencil, Printer, Undo2 } from "lucide-react";
+import { ArrowLeft, Ban, FileCheck2, Link2, LoaderCircle, MessageCircle, Pencil, Printer, Truck, Undo2 } from "lucide-react";
 import { PaperSheet } from "@/components/mobile/paper-sheet";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { inr } from "@/lib/jewellery";
@@ -42,10 +42,10 @@ function PaperView() {
     setBusy(action); setNote(null);
     try {
       const bill = action === "bill";
-      const r = await api<{ paper?: PaperRow; bill?: { id: string }; sent?: boolean; link?: string; error?: string }>(bill ? "/api/mobile/papers" : `/api/mobile/papers/${id}`, { method: bill ? "POST" : "PATCH", json: { as: ws.as || undefined, action, ...(bill ? { ids: [id] } : {}), ...extra } });
+      const r = await api<{ paper?: PaperRow; bill?: { id: string }; sent?: boolean; link?: string; error?: string; hi?: string }>(bill ? "/api/mobile/papers" : `/api/mobile/papers/${id}`, { method: bill ? "POST" : "PATCH", json: { as: ws.as || undefined, action, ...(bill ? { ids: [id] } : {}), ...extra } });
       if (bill && r.ok && r.data.bill) { router.push(`/poster/mobile/bill/${r.data.bill.id}${amp}new=1`); return; }
       if (action === "send" && r.ok) setNote(r.data.sent ? { ok: true, t: T("✅ Sent on WhatsApp.", "✅ WhatsApp पर भेज दिया।") } : { ok: false, t: r.data.error || T("Not sent.", "नहीं गया।"), link: r.data.link });
-      else if (!r.ok) setNote({ ok: false, t: r.data?.error || T("Could not save.", "Save नहीं हुआ।") });
+      else if (!r.ok) setNote({ ok: false, t: (hi && r.data?.hi) || r.data?.error || T("Could not save.", "Save नहीं हुआ।") });
       else { setOpen(""); setQty({}); setNote({ ok: true, t: T("✅ Saved.", "✅ Save हो गया।") }); await load(); }
     } catch { setNote({ ok: false, t: T("No internet.", "इंटरनेट नहीं है।") }); }
     setBusy("");
@@ -93,6 +93,7 @@ function PaperView() {
         <button type="button" onClick={() => window.print()} className={btn}><Printer className="h-4 w-4" /> Print / PDF</button>
         {live && <button type="button" disabled={!!busy || !p.party_phone} onClick={() => void act("send")} className={`${btn} !border-[#25D366] !text-[#128C7E]`}>{busy === "send" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <MessageCircle className="h-4 w-4" />} {T("Send on WhatsApp", "WhatsApp पर भेजें")}</button>}
         <button type="button" onClick={() => { void navigator.clipboard?.writeText(d.link).catch(() => {}); setNote({ ok: true, t: T("✅ Link copied.", "✅ लिंक कॉपी हो गया।"), link: d.link }); }} className={btn}><Link2 className="h-4 w-4" /> {T("Copy link", "लिंक कॉपी")}</button>
+        {p.kind === "challan" && live && mine && d.setup.gstOn && <Link href={`/poster/mobile/gst/file${amp}paper=${p.id}`} className={btn}><Truck className="h-4 w-4" /> E-way bill</Link>}
         {p.kind === "challan" && p.status === "open" && mine && <button type="button" onClick={() => setOpen(open === "back" ? "" : "back")} className={btn}><Undo2 className="h-4 w-4" /> {T("Goods came back", "माल वापस आया")}</button>}
         {live && mine && <button type="button" onClick={() => { setE({ phone: p.party_phone.replace(/\D/g, "").slice(-10), address: p.party_address, ship: p.ship_to, notes: p.notes, m: p.meta, broken: p.lines.map((l) => (l.broken ? String(l.broken) : "")) }); setOpen(open === "edit" ? "" : "edit"); }} className={btn}><Pencil className="h-4 w-4" /> {p.kind === "grn" ? T("Broken pieces, details", "टूटा माल, जानकारी") : T("Change details", "जानकारी बदलें")}</button>}
         {live && p.kind !== "po" && !(p.kind === "receipt" && !p.meta.advance) && !p.bill_id && can("cancel") && <button type="button" onClick={() => setOpen(open === "cancel" ? "" : "cancel")} className={`${btn} text-danger`}><Ban className="h-4 w-4" /> {T("Cancel", "रद्द करें")}</button>}

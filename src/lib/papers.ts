@@ -6,6 +6,8 @@
 // only the bill is; an advance is money in the drawer from the day it came. Money in paise. Tested in papers.test.mjs.
 import type { Payment } from "@/lib/jewellery";
 import { billTotals, cleanLine, type BillLine, type BillTotals, type DayClose, type MsRight } from "@/lib/mobile";
+import type { PurchaseGst } from "@/lib/gst";
+import type { Gov } from "@/lib/gst-files";
 
 export type PaperKind = "proforma" | "order" | "challan" | "po" | "grn" | "receipt" | "voucher" | "debit";
 export type PaperStatus = "open" | "part" | "done" | "cancelled";
@@ -35,6 +37,8 @@ export type PaperMeta = {
   /** debit note: how much came off the supplier's bill */ adjusted?: number;
   /** the quotation it was made from (CRM) */ quote?: string;
   /** being sent or billed right now (set for a moment, so a second tap finds it) */ hold?: string;
+  /** challan: address and transport for the e-way bill, and the number received (lib/gst-files.ts) */ gov?: Gov;
+  /** debit note: the GST on the goods sent back (lib/gst.ts), filled on the GST page */ gst?: PurchaseGst;
 };
 export const PURPOSES = [
   { key: "sale", en: "Sale (bill later)", hi: "बिक्री (बिल बाद में)", print: "Supply, invoice to follow" },
@@ -66,7 +70,7 @@ export function cleanPaperLine(v: unknown): PaperLine {
   if (Number.isInteger(x.ref) && (x.ref as number) >= 0 && (x.ref as number) < 200) l.ref = x.ref as number;
   return l;
 }
-/** What a person may type on a paper. The app's own marks (advance, uses, adjusted, pay_at, quote) are never taken from outside. */
+/** What a person may type on a paper. The app's own marks (advance, uses, adjusted, pay_at, quote, gov, gst) are never taken from outside. */
 export function cleanMeta(v: unknown): PaperMeta {
   const x = (v && typeof v === "object" ? v : {}) as Record<string, unknown>, out: PaperMeta = {};
   const purpose = PURPOSES.find((p) => p.key === x.purpose)?.key; if (purpose) out.purpose = purpose;

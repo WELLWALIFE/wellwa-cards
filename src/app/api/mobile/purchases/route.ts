@@ -2,9 +2,11 @@
 // one unit per IMEI scanned. An IMEI already in stock is refused before anything is saved.
 // Purchase orders (order: true): what you ask a supplier for — saved as 'ordered', no stock moves, sent on WhatsApp by the app.
 // When the goods come, the purchase is saved with po_id and the order is marked received. PATCH { action: "cancel", id } drops one.
+// gst (optional, lib/gst.ts): the GST on the supplier's bill. Older purchases get it on the GST page (/api/mobile/gst).
 import { NextResponse } from "next/server";
 import { restAsService } from "@/lib/poster-server";
 import { cleanPhone } from "@/lib/jobs";
+import { billTotalOf, cleanPurchaseGst } from "@/lib/gst";
 import { cleanPurchaseLine, validImei, type PurchaseLine } from "@/lib/mobile";
 import { poMoved, purchasePaper } from "@/lib/papers-server";
 import { itemsByIds, msCtx, msDenied, msHas, qtyAdd } from "@/lib/mobile-server";
@@ -17,8 +19,14 @@ export async function GET(request: Request) {
   const c = await msCtx(request, new URL(request.url).searchParams.get("as"));
   if (!c.ok) return c.res;
   if (!msHas(c.access, "stock")) return msDenied("see purchases");
-  const r = await restAsService<Record<string, unknown>[]>(`ms_purchases?owner_id=eq.${c.scope.ownerId}&select=${COLS}&order=created_at.desc&limit=100`);
-  return NextResponse.json({ purchases: list(r) });
+  const own = `ms_purchases?owner_id=eq.${c.scope.ownerId}`;
+  const [r, g] = await Promise.all([
+    restAsService<Record<string, unknown>[]>(`${own}&select=${COLS}&order=created_at.desc&limit=100`),
+    // Its own read: before migration 0143 the column is missing, and the list must not suffer from it.
+    restAsService<{ id: string }[]>(`${own}&gst=not.is.null&select=id&order=created_at.desc&limit=100`),
+  ]);
+  const filled = new Set(list(g).map((x) => x.id));
+  return NextResponse.json({ purchases: list(r).map((p) => ({ ...p, has_gst: filled.has(String(p.id)) })), gst_ready: g.ok });
 }
 
 /** Money paid to a supplier against one purchase: { id, paise }. */
@@ -79,7 +87,9 @@ export async function POST(request: Request) {
     const had = list(await restAsService<{ imei1: string }[]>(`ms_units?owner_id=eq.${o}&imei1=in.(${all.join(",")})&select=imei1&limit=5`));
     if (had.length) return NextResponse.json({ error: `IMEI ${had[0].imei1} is already in your stock.` }, { status: 400 });
   }
-  const total = lines.reduce((a, l) => a + l.qty * l.cost, 0);
+  // Costs typed without GST: the supplier is owed the tax on top, so the bill's total (and what is still to pay) has it.
+  const gst = !order && msHas(access, "cost") ? cleanPurchaseGst(b.gst) : null;
+  const total = billTotalOf(lines.reduce((a, l) => a + l.qty * l.cost, 0), gst);
   // Goods of an order: the order row itself becomes the purchase (so it is not counted twice).
   const po = poId ? list(await restAsService<{ id: string }[]>(`ms_purchases?id=eq.${poId}&owner_id=eq.${o}&status=eq.ordered&select=id&limit=1`))[0] : undefined;
   // The order row is about to become the purchase: its paper keeps what was ordered, for the goods received note.
@@ -101,5 +111,7 @@ export async function POST(request: Request) {
       if (l.cost) await restAsService(`ms_items?id=eq.${l.itemId}&owner_id=eq.${o}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ cost_paise: l.cost, updated_at: new Date().toISOString() }) });
     } else await qtyAdd(o, l.itemId, l.qty, l.cost || undefined, store);
   }
-  return NextResponse.json({ ok: true, id: pid, total_paise: total });
+  // The purchase is safe already; its tax details are written after it.
+  const saved = gst ? (await restAsService(`ms_purchases?id=eq.${pid}&owner_id=eq.${o}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ gst }) })).ok : true;
+  return NextResponse.json({ ok: true, id: pid, total_paise: total, gst_saved: saved });
 }

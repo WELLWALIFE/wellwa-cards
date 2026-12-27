@@ -7,6 +7,9 @@ import { BILL_COLS, billTotals, returnLines, returnedQty, type BillRow } from "@
 import { askForReview, prefsOf } from "@/lib/customer-send";
 import { advanceOnBill, billCancelled, openAdvances, receiptOf } from "@/lib/papers-server";
 import { advanceLeft } from "@/lib/papers";
+import { closedMonths } from "@/lib/gst-filing-server";
+import { billNumbers } from "@/lib/gst-server";
+import { istDate } from "@/lib/jewellery-reports";
 import { billById, billLink, createBill, hideBillCost, moveStock, msCtx, msDenied, msHas, sendBill, sendReminders, shopOf, trueLines, withTotals } from "@/lib/mobile-server";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -29,7 +32,9 @@ export async function GET(request: Request, { params }: Ctx) {
   ]) : [null, null];
   // Money this customer gave in advance that is on no bill yet.
   const advance = bill.kind === "sale" && bill.status === "open" && bill.customer_phone ? (await openAdvances(c.scope.ownerId, bill.customer_phone)).reduce((a, p) => a + advanceLeft(p), 0) : 0;
-  return NextResponse.json({ advance, review: !!prefs?.review_ask, lead, returned: returnedQty(bill, returns), returns: returns.map((r) => ({ id: r.id, code: r.code, total_paise: r.total_paise })), from: from ? { id: from.id, code: from.code } : null,
+  // The e-way bill / e-invoice numbers written back for this bill (/poster/mobile/gst/file).
+  const gov = bill.kind === "estimate" ? null : await billNumbers(c.scope.ownerId, bill.id);
+  return NextResponse.json({ gov, advance, review: !!prefs?.review_ask, lead, returned: returnedQty(bill, returns), returns: returns.map((r) => ({ id: r.id, code: r.code, total_paise: r.total_paise })), from: from ? { id: from.id, code: from.code } : null,
     bill: hideBillCost(bill, c.access), setup: c.setup, access: c.access, shop: await shopOf(c.scope.ownerId, c.setup), link: billLink(bill) });
 }
 
@@ -64,6 +69,16 @@ export async function PATCH(request: Request, { params }: Ctx) {
       if (bill.kind === "sale" && (await returnsOf(scope.ownerId, bill.id)).length) return NextResponse.json({ error: "Items of this bill were already returned, so it cannot be cancelled. Return the rest instead." }, { status: 400 });
       const reason = String(b.reason ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
       if (!reason) return NextResponse.json({ error: "Write why it is cancelled." }, { status: 400 });
+      if (bill.kind === "sale") {
+        // Its month's GSTR-1 is filed: this bill is in it. Goods that come back go into the return of the month they come back in.
+        const closed = await closedMonths(scope.ownerId);
+        if (!closed) return NextResponse.json({ error: "Could not save. Try again.", hi: "Save नहीं हुआ। दोबारा कोशिश करें।" }, { status: 502 });
+        if (closed.gstr1.includes(istDate(bill.created_at).slice(0, 7))) {
+          const job = (await restAsService<{ id: string }[]>(`ms_jobs?owner_id=eq.${scope.ownerId}&bill_id=eq.${bill.id}&select=id&limit=1`)).data?.[0];
+          return NextResponse.json(job ? { error: "GSTR-1 of that month is filed, so this bill can no longer be cancelled. Ask your CA how to put it right.", hi: "उस महीने की GSTR-1 भरी जा चुकी है, इसलिए यह बिल अब रद्द नहीं हो सकता। इसे कैसे ठीक करें, अपने CA से पूछें।" }
+            : { error: "GSTR-1 of that month is filed, so this bill can no longer be cancelled. Use “Return items” instead: it goes into this month's GSTR-1.", hi: "उस महीने की GSTR-1 भरी जा चुकी है, इसलिए यह बिल अब रद्द नहीं हो सकता। इसकी जगह “सामान वापसी” करें: वह इस महीने की GSTR-1 में जाएगी।" }, { status: 409 });
+        }
+      }
       const next = await save({ status: "cancelled", cancel_reason: `${reason} — ${access.name}` });
       // Made from challans: they open again and their goods stay out, so the stock is not touched here.
       if (next && bill.kind === "sale" && !(await billCancelled(scope.ownerId, bill))) {

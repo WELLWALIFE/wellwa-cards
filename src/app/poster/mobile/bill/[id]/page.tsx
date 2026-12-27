@@ -5,7 +5,7 @@ import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, ArrowRight, Ban, Check, Undo2, FileCheck2, Link2, LoaderCircle, MessageCircle, Plus, Printer, Star, Users, Wallet } from "lucide-react";
+import { ArrowLeft, ArrowRight, Ban, Check, Undo2, FileCheck2, Link2, LoaderCircle, MessageCircle, Plus, Printer, Star, Truck, Users, Wallet } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { useWorkspace } from "@/components/orders/orders-common";
@@ -16,11 +16,12 @@ import { inr, paiseOf, type Payment } from "@/lib/jewellery";
 import { validUpi, type BillRow, type MsSetup } from "@/lib/mobile";
 import { UpiQr } from "@/components/mobile/upi-qr";
 import type { MsAccess } from "@/lib/mobile-types";
+import type { GovNum } from "@/lib/gst-files";
 
 /** A payment that can have a receipt of its own: money that came, not a return, exchange or points set against the bill. */
 const hasReceipt = (p: Payment) => p.paise > 0 && !!p.at && !/^(Return|Exchange|Points|Advance) /.test(p.ref || "");
 
-type Ans = { advance?: number; review?: boolean; lead?: string | null; bill: BillRow; setup: MsSetup; access: MsAccess; shop: string; link: string; returned?: number[]; returns?: { id: string; code: string; total_paise: number }[]; from?: { id: string; code: string } | null; error?: string };
+type Ans = { gov?: GovNum | null; advance?: number; review?: boolean; lead?: string | null; bill: BillRow; setup: MsSetup; access: MsAccess; shop: string; link: string; returned?: number[]; returns?: { id: string; code: string; total_paise: number }[]; from?: { id: string; code: string } | null; error?: string };
 
 function BillView() {
   const router = useRouter();
@@ -57,7 +58,7 @@ function BillView() {
 
   async function act(action: string, extra: Record<string, unknown> = {}) {
     setBusy(action); setNote(null);
-    let r: { ok: boolean; data: { bill?: BillRow; paper?: string; sent?: boolean; link?: string; error?: string } };
+    let r: { ok: boolean; data: { bill?: BillRow; paper?: string; sent?: boolean; link?: string; error?: string; hi?: string } };
     try { r = await api(`/api/mobile/bills/${id}`, { method: "PATCH", json: { as: ws.as || undefined, action, ...extra } }); }
     catch { setBusy(""); setNote({ ok: false, t: T("No internet. Try again when the network is back.", "इंटरनेट नहीं है। नेटवर्क आने पर फिर करें।") }); return; }
     setBusy("");
@@ -65,7 +66,7 @@ function BillView() {
       setNote(r.data.sent ? { ok: true, t: action === "remind" ? T("✅ Reminder sent on WhatsApp.", "✅ याद-दिलाई WhatsApp पर भेज दी।") : T("✅ Sent on WhatsApp.", "✅ WhatsApp पर भेज दिया।") } : { ok: false, t: r.data.error || T("Not sent.", "नहीं गया।"), link: r.data.link });
       return;
     }
-    if (!r.ok) { setNote({ ok: false, t: r.data.error || T("Could not save.", "Save नहीं हुआ।") }); return; }
+    if (!r.ok) { setNote({ ok: false, t: (hi && r.data.hi) || r.data.error || T("Could not save.", "Save नहीं हुआ।") }); return; }
     if (action === "review") { setAsked(true); setNote({ ok: true, t: T("✅ Review asked. If your WhatsApp is not linked here, the ready message comes to you to send.", "✅ Review माँग लिया। अगर आपका WhatsApp यहाँ जुड़ा नहीं है, तो तैयार message आपके पास आएगा, आप भेज दें।") }); return; }
     if (action === "pay" && r.data.bill && r.data.bill.balance_paise <= 0) setPaid(true);
     if (action === "return" && r.data.bill) { setRet({ open: false, qty: {}, mode: "cash", why: "" }); router.push(`/poster/mobile/bill/${r.data.bill.id}${asQ ? `${asQ}&` : "?"}new=1`); return; }
@@ -102,6 +103,7 @@ function BillView() {
         <button type="button" onClick={() => { void navigator.clipboard?.writeText(d.link).catch(() => {}); setNote({ ok: true, t: T("✅ Customer link copied.", "✅ ग्राहक का लिंक कॉपी हो गया।"), open: d.link }); }} className={btn}><Link2 className="h-4 w-4" /> {T("Copy link", "लिंक कॉपी")}</button>
         {bill.kind === "estimate" && open && can("bill") && <button type="button" disabled={!!busy} onClick={() => void act("convert")} className={`${btn} grad-brand !border-transparent text-white`}><FileCheck2 className="h-4 w-4" /> {T("Make the bill", "बिल बनाएँ")}</button>}
         {bill.kind === "estimate" && open && can("bill") && ([["order", T("Order", "Order")], ["challan", T("Challan", "चालान")], ["proforma", "Proforma"]] as const).map(([k, w]) => <Link key={k} href={`/poster/mobile/papers/new${asQ ? `${asQ}&` : "?"}kind=${k}&from=bill:${bill.id}`} className={btn}>→ {w}</Link>)}
+        {bill.gst_on && (bill.kind === "sale" || (bill.kind === "return" && bill.customer_gstin)) && bill.status !== "cancelled" && can("bill") && <Link href={`/poster/mobile/gst/file${asQ ? `${asQ}&` : "?"}bill=${bill.id}`} className={btn}><Truck className="h-4 w-4" /> {bill.kind === "return" ? "E-invoice" : "E-way bill / e-invoice"}</Link>}
         {bill.kind === "sale" && bill.status !== "cancelled" && can("cancel") && <button type="button" onClick={() => setRet({ ...ret, open: !ret.open })} className={btn}><Undo2 className="h-4 w-4" /> {T("Return items", "सामान वापसी")}</button>}
         {bill.kind !== "return" && bill.status !== "cancelled" && bill.status !== "converted" && can("cancel") && <button type="button" onClick={() => setCancelling(!cancelling)} className={`${btn} text-danger`}><Ban className="h-4 w-4" /> {T("Cancel", "रद्द करें")}</button>}
       </div>
@@ -178,7 +180,7 @@ function BillView() {
       {bill.status === "cancelled" && bill.cancel_reason && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700 print:hidden">{T("Cancelled", "रद्द")}: {bill.cancel_reason}</p>}
       {can("cost") && bill.kind === "sale" && bill.status !== "cancelled" && <p className="text-[12px] text-muted print:hidden">{T("Profit on this bill", "इस बिल का मुनाफ़ा")}: <b>{inr(bill.profit_paise)}</b> <span>({T("only you see this", "ये सिर्फ़ आपको दिखता है")})</span></p>}
 
-      <div className="overflow-x-auto rounded-2xl border border-border bg-neutral-100 py-3 shadow-card print:border-0 print:bg-white print:py-0 print:shadow-none"><Receipt bill={bill} setup={setup} shop={d.shop} /></div>
+      <div className="overflow-x-auto rounded-2xl border border-border bg-neutral-100 py-3 shadow-card print:border-0 print:bg-white print:py-0 print:shadow-none"><Receipt bill={bill} setup={setup} shop={d.shop} gov={d.gov} /></div>
     </div>
   );
 }

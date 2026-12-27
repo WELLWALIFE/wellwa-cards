@@ -15,12 +15,14 @@ import { inr, paiseOf } from "@/lib/jewellery";
 import { toCsv } from "@/lib/jewellery-reports";
 import { itemMatches, itemTitle, lowToOrder, type ItemRow, type MsSetup, type PurchaseLine } from "@/lib/mobile";
 import type { MsAccess } from "@/lib/mobile-types";
+import { billTotalOf, cleanGstin, draftGst, gstinLooksWrong, newTax, type TaxDraft } from "@/lib/gst";
+import { PurchaseTax, farOf } from "@/components/mobile/purchase-tax";
 import { MsHelp } from "@/components/mobile/page-help";
 
 type Item = ItemRow & { stock: number };
 type Loaded = { items: Item[]; setup: MsSetup; access: MsAccess; error?: string };
 type PL = { key: string; itemId: string; name: string; serial: boolean; qty: string; cost: string; imeis: string };
-type Past = { id: string; supplier_name: string; supplier_phone: string; supplier_gstin?: string; bill_no: string; bill_date: string | null; lines: PurchaseLine[]; total_paise: number; paid_paise: number; created_at: string; status?: string; notes?: string };
+type Past = { id: string; supplier_name: string; supplier_phone: string; supplier_gstin?: string; bill_no: string; bill_date: string | null; lines: PurchaseLine[]; total_paise: number; paid_paise: number; created_at: string; status?: string; notes?: string; has_gst?: boolean };
 /** The order as the supplier reads it on WhatsApp. */
 const poText = (shop: string, p: Pick<Past, "lines">, hi: boolean) => [hi ? `नमस्ते 🙏 ${shop} का order:` : `Hello 🙏 Order from ${shop}:`, ...(p.lines ?? []).map((l) => `• ${l.name} × ${l.qty}`), hi ? "कृपया उपलब्धता और रेट बताएँ। धन्यवाद।" : "Please confirm availability and rates. Thank you."].join("\n");
 const waTo = (phone: string, text: string) => `https://wa.me/${phone.replace(/\D/g, "")}?text=${encodeURIComponent(text)}`;
@@ -41,6 +43,9 @@ export default function PurchasePage() {
   const [lines, setLines] = useState<PL[]>([]);
   const [sup, setSup] = useState({ name: "", phone: "", bill_no: "", bill_date: "", paid: "" });
   const [supGstin, setSupGstin] = useState("");
+  // GST of this bill (lib/gst.ts): offered only when GST is on in Settings and the place for it exists (migration 0143).
+  const [tax, setTax] = useState<TaxDraft>(newTax);
+  const [gstReady, setGstReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; t: string } | null>(null);
   const [pay, setPay] = useState<{ id: string; amount: string }>({ id: "", amount: "" });
@@ -50,9 +55,9 @@ export default function PurchasePage() {
 
   const load = useCallback(async () => {
     try {
-      const [a, b] = await Promise.all([api<Loaded>(`/api/mobile/items${asQ}`, { fresh: true }), api<{ purchases?: Past[] }>(`/api/mobile/purchases${asQ}`, { fresh: true })]);
+      const [a, b] = await Promise.all([api<Loaded>(`/api/mobile/items${asQ}`, { fresh: true }), api<{ purchases?: Past[]; gst_ready?: boolean }>(`/api/mobile/purchases${asQ}`, { fresh: true })]);
       if (!a.ok) { setErr(a.data?.error || "Could not load."); return; }
-      setErr(""); setD(a.data); setPast(b.ok ? b.data.purchases ?? [] : []);
+      setErr(""); setD(a.data); setPast(b.ok ? b.data.purchases ?? [] : []); setGstReady(b.ok && b.data.gst_ready === true);
     } catch { setErr("No internet. Purchases need the network."); }
   }, [asQ]);
   useEffect(() => { (async () => { if (navigator.onLine && !(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } void load(); })(); }, [router, load]);
@@ -64,21 +69,25 @@ export default function PurchasePage() {
     setNote(null); setQ("");
     setLines((c) => (c.some((x) => x.itemId === i.id) ? c : [...c, { key: `p${++seq}`, itemId: i.id, name: itemTitle(i), serial: i.serial, qty: "", cost: i.cost_paise ? String(i.cost_paise / 100) : "", imeis: "" }]));
   }
+  /** A supplier typed before is known: the GSTIN need not be typed again. */
+  const gstinFor = (name: string) => { const n = name.trim().toLowerCase(); return n ? cleanGstin(past.find((p) => p.supplier_gstin && p.supplier_name.trim().toLowerCase() === n)?.supplier_gstin) : ""; };
   async function save() {
     setNote(null);
     const body = lines.map((l) => ({ itemId: l.itemId, name: l.name, qty: Math.max(0, Math.round(Number(l.qty)) || 0), cost: paiseOf(l.cost), imeis: l.serial ? imeiList(l.imeis) : [] }));
     const empty = lines.find((l, n) => !(l.serial && !order ? body[n].imeis.length : body[n].qty));
+    if (withGst && tax.kind === "tax" && !gst) { setNote({ ok: false, t: T("Fill the value before GST on this bill, or choose “Fill later”.", "GST से पहले की रकम भरें, या “बाद में भरेंगे” चुनें।") }); return; }
     if (empty) { setNote({ ok: false, t: empty.serial && !order ? T(`Scan the IMEIs of ${empty.name}.`, `${empty.name} के IMEI scan करें।`) : order ? T(`Type how many to order: ${empty.name}.`, `कितने मँगाने हैं लिखें: ${empty.name}।`) : T(`Type how many came: ${empty.name}.`, `कितने आए लिखें: ${empty.name}।`) }); return; }
     setBusy(true);
     let store = "";
     try { store = localStorage.getItem("shubhora.ms-store") ?? ""; } catch { /* ignore */ }
     try {
-      const r = await api<{ ok?: boolean; error?: string }>("/api/mobile/purchases", { method: "POST", json: { as: ws.as || undefined, supplier_name: sup.name, supplier_phone: sup.phone, supplier_gstin: supGstin || undefined, bill_no: sup.bill_no, bill_date: sup.bill_date || undefined, paid_paise: order ? 0 : paiseOf(sup.paid), lines: body.map((l) => (order ? { ...l, imeis: [] } : l)), order, po_id: poId || undefined, store } });
+      const r = await api<{ ok?: boolean; error?: string; gst_saved?: boolean }>("/api/mobile/purchases", { method: "POST", json: { as: ws.as || undefined, supplier_name: sup.name, supplier_phone: sup.phone, supplier_gstin: supGstin || undefined, bill_no: sup.bill_no, bill_date: sup.bill_date || undefined, paid_paise: order ? 0 : paiseOf(sup.paid), lines: body.map((l) => (order ? { ...l, imeis: [] } : l)), order, po_id: poId || undefined, store, gst: gst ?? undefined } });
       setBusy(false);
       if (!r.ok) { setNote({ ok: false, t: r.data?.error || T("Could not save.", "Save नहीं हुआ।") }); return; }
       const phone = sup.phone.replace(/\D/g, "").slice(-10);
       setSendPo(order && phone.length === 10 ? { phone: `91${phone}`, text: poText(d?.setup.shopName || "", { lines: body }, hi) } : null);
-      setLines([]); setSup({ name: "", phone: "", bill_no: "", bill_date: "", paid: "" }); setPoId("");
+      setLines([]); setSup({ name: "", phone: "", bill_no: "", bill_date: "", paid: "" }); setSupGstin(""); setTax(newTax()); setPoId("");
+      if (r.data.gst_saved === false) { setNote({ ok: false, t: T("The purchase is saved, but its GST details are not. Fill them once more on the GST page.", "ख़रीद save हो गई, पर उसका GST नहीं। GST वाले page पर एक बार और भरें।") }); void load(); return; }
       setNote({ ok: true, t: order ? T("✅ Order saved. Send it to the supplier; when the goods come, tap 'Goods came' on it.", "✅ Order save हो गया। सप्लायर को भेजें; माल आने पर उस पर 'माल आ गया' दबाएँ।") : T("✅ Saved. The stock has gone up.", "✅ Save हो गया। स्टॉक बढ़ गया।") }); void load();
     } catch { setBusy(false); setNote({ ok: false, t: T("No internet.", "इंटरनेट नहीं है।") }); }
   }
@@ -111,11 +120,15 @@ export default function PurchasePage() {
   function receive(p: Past) {
     if (!d) return;
     setOrder(false); setPoId(p.id); setSendPo(null); setNote(null);
-    setSup({ name: p.supplier_name, phone: p.supplier_phone.replace(/^\+91/, ""), bill_no: "", bill_date: "", paid: "" });
+    setSup({ name: p.supplier_name, phone: p.supplier_phone.replace(/^\+91/, ""), bill_no: "", bill_date: "", paid: "" }); setSupGstin(cleanGstin(p.supplier_gstin) || gstinFor(p.supplier_name)); setTax(newTax());
     setLines((p.lines ?? []).map((l) => { const it = d.items.find((i) => i.id === l.itemId); return { key: `p${++seq}`, itemId: l.itemId, name: it ? itemTitle(it) : l.name, serial: !!it?.serial, qty: String(l.qty), cost: l.cost ? String(l.cost / 100) : it?.cost_paise ? String(it.cost_paise / 100) : "", imeis: "" }; }));
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
-  const total = lines.reduce((a, l) => a + (l.serial && !order ? imeiList(l.imeis).length : Math.max(0, Math.round(Number(l.qty)) || 0)) * paiseOf(l.cost), 0);
+  const amount = (l: PL) => (l.serial && !order ? imeiList(l.imeis).length : Math.max(0, Math.round(Number(l.qty)) || 0)) * paiseOf(l.cost);
+  const withGst = !order && gstReady && !!d?.setup.gstOn && (d.access.owner || d.access.rights.includes("cost"));
+  const costs = lines.map((l) => { const it = d?.items.find((i) => i.id === l.itemId); return { name: l.name, hsn: it?.hsn, bp: it?.gst_bp, amount: amount(l) }; });
+  const own = d?.setup.stateCode ?? "", gst = withGst ? draftGst(tax, costs, farOf(tax, supGstin, own)) : null;
+  const total = billTotalOf(lines.reduce((a, l) => a + amount(l), 0), gst);
   const orders = past.filter((p) => p.status === "ordered");
   const done = past.filter((p) => !p.status || p.status === "received");
   // What the shop owes, supplier by supplier.
@@ -160,8 +173,8 @@ export default function PurchasePage() {
         </section>
       )}
       <section className="grid gap-3 rounded-2xl border border-border bg-surface p-3 sm:grid-cols-2">
-        <label className={lab}>{T("Supplier", "सप्लायर")} <span className="font-normal">(optional)</span><input className={inp} value={sup.name} onChange={(e) => setSup({ ...sup, name: e.target.value })} /></label>
-        {!order && <label className={lab}>{T("Supplier's GSTIN", "सप्लायर का GSTIN")} <span className="font-normal">(optional)</span><input className={`${inp} font-mono uppercase`} maxLength={15} value={supGstin} onChange={(e) => setSupGstin(e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, ""))} /></label>}
+        <label className={lab}>{T("Supplier", "सप्लायर")} <span className="font-normal">(optional)</span><input className={inp} value={sup.name} onChange={(e) => setSup({ ...sup, name: e.target.value })} onBlur={() => { if (!order && !supGstin) setSupGstin(gstinFor(sup.name)); }} /></label>
+        {!order && <label className={lab}>{T("Supplier's GSTIN", "सप्लायर का GSTIN")} <span className="font-normal">(optional)</span><input className={`${inp} font-mono uppercase`} maxLength={15} value={supGstin} onChange={(e) => setSupGstin(e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, ""))} />{supGstin.length === 15 && gstinLooksWrong(supGstin) && <span className="mt-1 block font-normal text-amber-700">{T("Look at this number once more: it has 15 letters and digits, and one looks wrong.", "यह नंबर एक बार फिर देखें: इसमें 15 अक्षर और अंक होते हैं, कोई एक ग़लत लगता है।")}</span>}</label>}
         <label className={lab}>{T("Supplier's mobile", "सप्लायर का मोबाइल")} <span className="font-normal">({order ? T("to send the order", "order भेजने के लिए") : "optional"})</span><input className={inp} inputMode="numeric" value={sup.phone} onChange={(e) => setSup({ ...sup, phone: e.target.value })} /></label>
         {!order && <label className={lab}>{T("Supplier's bill no.", "सप्लायर का बिल नंबर")} <span className="font-normal">(optional)</span><FieldTip lang={lang} en="The number on the supplier's own bill, so you can match it later." hi="सप्लायर के अपने बिल का नंबर, ताकि बाद में मिला सकें।" /><input className={inp} value={sup.bill_no} onChange={(e) => setSup({ ...sup, bill_no: e.target.value })} /></label>}
         {!order && <label className={lab}>{T("Bill date", "बिल की तारीख")} <span className="font-normal">(optional)</span><input type="date" className={inp} value={sup.bill_date} onChange={(e) => setSup({ ...sup, bill_date: e.target.value })} /></label>}
@@ -188,6 +201,8 @@ export default function PurchasePage() {
           </div>
         ))}
       </section>
+      {withGst && lines.length > 0 && <PurchaseTax value={tax} onChange={setTax} lines={costs} gstin={supGstin} own={own} />}
+      {withGst && lines.length > 0 && tax.kind === "tax" && !tax.rcm && supGstin.length !== 15 && <p className="text-[13px] font-semibold text-amber-700">{T("Write the supplier's GSTIN above too. Without it the credit of this GST cannot be counted.", "ऊपर सप्लायर का GSTIN भी लिखें। उसके बिना इस GST का credit नहीं गिना जा सकता।")}</p>}
       {note && <p className={`text-sm font-semibold ${note.ok ? "text-good" : "text-danger"}`}>{note.t}</p>}
       {lines.length > 0 && (
         <div className="flex items-center justify-between gap-3 rounded-2xl border-2 border-brand/40 bg-surface p-3">
@@ -210,6 +225,7 @@ export default function PurchasePage() {
               <p className="flex justify-between gap-2"><span className="truncate font-semibold">{p.supplier_name || T("Supplier", "सप्लायर")}{p.bill_no ? ` · ${p.bill_no}` : ""}</span>{can("cost") && <b className="shrink-0 tabular-nums">{inr(p.total_paise)}</b>}</p>
               <p className="truncate text-[12px] text-muted">{new Date(p.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })} · {(p.lines ?? []).map((l) => `${l.name} ×${l.qty}`).join(", ")}{can("cost") && p.total_paise > p.paid_paise ? ` · ${T("to pay", "देना बाकी")} ${inr(p.total_paise - p.paid_paise)}` : ""}</p>
               <button type="button" disabled={busy} onClick={() => void paper(p.id, "grn")} className="mr-3 mt-1 inline-flex min-h-10 items-center gap-1 text-xs font-semibold text-brand-ink"><FileText className="h-3.5 w-3.5" /> {T("Goods received note", "माल मिलने की पर्ची")}</button>
+              {gstReady && d.setup.gstOn && can("cost") && can("reports") && !p.has_gst && <Link href={`/poster/mobile/gst?${ws.q ? `${ws.q}&` : ""}m=${(p.bill_date || new Date(Date.parse(p.created_at) + 5.5 * 3600_000).toISOString()).slice(0, 7)}&tab=buy`} className="mr-3 mt-1 inline-flex min-h-10 items-center text-xs font-semibold text-amber-700">{T("GST details missing: fill →", "GST की जानकारी बाकी: भरें →")}</Link>}
               {can("cost") && p.total_paise > p.paid_paise && (pay.id === p.id
                 ? <span className="mt-1 flex flex-wrap items-center gap-1.5"><input autoFocus className={`${small} w-28`} inputMode="decimal" placeholder="₹" value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} /><button type="button" disabled={busy || !paiseOf(pay.amount)} onClick={() => void paySupplier()} className="inline-flex min-h-10 items-center justify-center rounded-lg grad-brand px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">{T("Paid", "दे दिया")}</button><button type="button" onClick={() => setPay({ id: "", amount: "" })} className="text-xs text-muted">{T("Close", "बंद")}</button></span>
                 : <button type="button" onClick={() => setPay({ id: p.id, amount: String((p.total_paise - p.paid_paise) / 100) })} className="mt-1 text-xs font-semibold text-brand-ink">{T("Note a payment to the supplier →", "सप्लायर को दिया पैसा दर्ज करें →")}</button>)}

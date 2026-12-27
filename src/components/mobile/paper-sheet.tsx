@@ -3,7 +3,9 @@
 import { inr, inWords } from "@/lib/jewellery";
 import type { MsSetup } from "@/lib/mobile";
 import { PURPOSES, paperDef, paperTotals, type PaperRow } from "@/lib/papers";
+import { GovNumbers } from "@/components/mobile/gov-print";
 import { stateName } from "@/components/mobile/receipt";
+import { govPrint } from "@/lib/gst-files";
 
 const day = (d: string) => new Date(d).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
 const MODE: Record<string, string> = { cash: "Cash", upi: "UPI", card: "Card", bank: "Bank transfer", cheque: "Cheque", other: "Other" };
@@ -60,6 +62,7 @@ function One({ p, base, shop, rates, packing, label, last }: { p: PaperRow; base
         </div>
       </header>
       {p.status === "cancelled" && <p className="mt-2 border-2 border-black py-0.5 text-center font-bold">CANCELLED</p>}
+      {p.kind === "challan" && !packing && <GovNumbers num={govPrint(m.gov)} />}
 
       {def.money ? (
         <section className="mt-3 space-y-2 border border-black p-3" style={{ fontSize: 13 }}>

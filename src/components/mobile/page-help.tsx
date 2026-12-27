@@ -53,6 +53,19 @@ const HELP: Record<string, Help> = {
     ["Phones: scan every IMEI, one per line.", "फ़ोन: हर IMEI scan करें, एक line में एक।"],
     ["Save — the stock goes up.", "Save — स्टॉक बढ़ जाएगा।"],
   ] },
+  gst: { en: "GST of the month", hi: "महीने का GST", steps: [
+    ["Choose the month on top.", "ऊपर महीना चुनें।"],
+    ["Purchases: write the GST that is on the supplier's bill. It comes off the GST you pay.", "ख़रीद: सप्लायर के बिल पर लिखा GST भरें। वह आपके भरने वाले GST में से घटता है।"],
+    ["GSTR-2B match: bring the file from the GST portal. The app shows what does not match.", "GSTR-2B मिलान: GST portal से file लाएँ। जो नहीं मिलता, app दिखा देता है।"],
+    ["To pay: what is left after the credit, with the table numbers of GSTR-3B.", "कितना भरना है: credit के बाद क्या बचा, GSTR-3B के table नंबर के साथ।"],
+    ["Give the file to your CA and let the figures be checked.", "File अपने CA को दें और आँकड़े जँचवा लें।"],
+    ["File return: first GSTR-1, then GSTR-3B. The page says what stops it and what comes next. Only the owner can file, with an OTP.", "Return भरें: पहले GSTR-1, फिर GSTR-3B। क्या रोक रहा है और आगे क्या करना है, page बताता है। Return सिर्फ़ मालिक, OTP से भर सकते हैं।"],
+  ] },
+  gstFile: { en: "E-way bill and e-invoice", hi: "E-way bill और e-invoice", steps: [
+    ["Fill in what is marked as missing. The app remembers your own address.", "जो बाकी दिखे वह भरें। आपका अपना पता app याद रखता है।"],
+    ["Download the file and upload it yourself on the government site.", "File download करें और सरकारी site पर ख़ुद upload करें।"],
+    ["The site gives a number. Write it here: the bill or challan prints it.", "Site एक नंबर देती है। उसे यहाँ लिखें: बिल या चालान पर छप जाएगा।"],
+  ] },
   repairNew: { en: "New repair job", hi: "नया रिपेयर job", steps: [
     ["Type the customer's mobile and the phone's model.", "ग्राहक का मोबाइल और फ़ोन का model लिखें।"],
     ["Tap what is wrong, and how the phone looks now (scratches, SIM inside…).", "क्या ख़राबी है और फ़ोन अभी कैसा है (खरोंच, SIM अंदर…) दबाएँ।"],

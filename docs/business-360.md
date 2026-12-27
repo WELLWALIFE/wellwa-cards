@@ -1,7 +1,9 @@
 # The whole work of a company, day / month / year, against what the app has (27 Dec 2026)
 
 Owner, 27 Dec 2026: one software that automates everything inside any business. Example given: goods are also sold on a challan; a PO must be made too.
-"List everything." This is the list. Part 1 (papers) is LIVE since 27 Dec 2026 (f67b1b60, migration 0142; see docs/HANDOFF.md); parts 2 to 6 are not built, next is part 2. Checked in the code, not on screens.
+"List everything." This is the list. Part 1 (papers) is LIVE since 27 Dec 2026 (f67b1b60, migration 0142; see docs/HANDOFF.md). Of part 2 the GST half is built
+(28 Dec 2026, migration 0143: purchase GST, 3B figures, 2B matching, e-way bill and e-invoice as files, filing from the app through a paid provider — off until its keys are there);
+its money half and parts 3 to 6 are not built. The list was made from the code, not from screens.
 
 ## There already
 Quotation (CRM, PDF) · estimate, accepted by the customer · GST bill, return / credit note, recurring bill, UPI and own Razorpay · udhaar and customer ledger ·
@@ -13,8 +15,12 @@ GSTR-1 CSV, Tally XML · CRM, calls, bookings, complaints, repairs · team work,
 Proforma invoice under its own name · sales order (customer's PO number and date, what is still to go) · delivery challan (sale to be billed later, job work, on approval, returnable, branch) ·
 many challans → one bill · PO as a numbered PDF with GST, terms, delivery date · goods received note (ordered / came / short / broken) · receipt and payment voucher ·
 debit note · packing slip · ship-to address, transporter, vehicle, LR number on bill and challan.
-**2 Money and GST.** Cash book and bank book · bank statement import and matching · supplier ledger · GST paid on purchases, GSTR-3B summary, 2B matching ·
-TDS · cheques with dates · loans and EMI · balance sheet for the CA · e-way bill and e-invoice (step 1: a file for the government site; direct needs a paid provider / registration).
+**2 Money and GST.** GST: BUILT (page Bills & accounts → GST, `/poster/mobile/gst`; src/lib/gst*.ts). To pay (GSTR-3B figures), sales (GSTR-1 file), purchases with their GST,
+matching with the portal's GSTR-2B file, file the return. E-way bill and e-invoice as a file for the government's site. **Filing from the app needs an account with a GST company**
+(written for Sandbox/Quicko; keys `GST_FILING_PROVIDER`, `GST_FILING_URL`, `GST_FILING_KEY`, `GST_FILING_SECRET`), the owner's own OTP each time, and never pays the tax; a company
+(Pvt Ltd) can only send its figures from here and signs on the portal with its DSC. Not in it, for the CA: imports, exports and SEZ, advances, ISD, marketplaces, cess, corrections of
+earlier months, rules 42/43, interest and late fee. "GSTR-3A" is no return: it is the notice for a late one.
+Not built: cash book and bank book · bank statement import and matching · supplier ledger · TDS · cheques with dates · loans and EMI · balance sheet for the CA.
 **3 Goods and making.** Recipe (raw material → finished goods) and wastage · job work in and out · batch and expiry · rate list per kind of customer (dealer, distributor, retail) ·
 comparing suppliers' rates · quality check · warranty card, AMC, serial number of any item.
 **4 Team.** Offer, appointment, experience letters · PF / ESI worked out (today typed by hand) · expense claims · field visits with place · sales incentive · things handed to staff.
