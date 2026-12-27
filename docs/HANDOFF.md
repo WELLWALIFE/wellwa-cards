@@ -34,6 +34,9 @@ fixes it; the 500 serves nothing and nothing links to it).
 - Also changed on customers' sites with these three designs: headings have their space again (a stronger rule had set it to 0), and inner pages have no white strips between tinted sections.
   The leader design's floating button waits on a phone until the banner is scrolled away; with many categories the first filter ("All") can be reached again on a computer.
   The campus design has the same lost heading space, not touched.
+- DEPLOYED 27 Dec 2026 (80fdaaab, with round 2 below; owner: "पहले आप टेम्पलेट लाइव करो"): 40 pages and 113 photos answer 200, the Hindi of all eight is made and stored.
+- **Hindi for a visitor** (`api/translate`): seen live, after eight pages in ten minutes the words fell back to English while the buttons stayed Hindi, on every customer's site too.
+  Words translated before are now served under a wide limit (240); the limit of eight stands only before the AI is asked.
 
 ## 27 Dec 2026: work outside the app, round 2: Google Forms, and Shubhora inside ChatGPT and Claude
 - **Google Form made by AI**: `/poster/google/forms` (`lib/gform-calc.ts` rules, `gform-server.ts`, `/api/google/forms`). The AI writes the questions, the owner looks at
@@ -47,9 +50,11 @@ fixes it; the 500 serves nothing and nothing links to it).
   delete. Only claude.ai, claude.com and chatgpt.com may be the address it goes back to. The two `.well-known` pages are rewrites in next.config.ts. A staff login cannot allow it.
 - **Google profile**, seen on the live account: a business that goes to its customers must name its city (Google refuses `service_area` without places). The form now asks city
   and state then, and `cityId` (google-check/places.ts) asks Google for the city's number (that call is free). The kinds of business that hold more of the words come first.
+  A list found by one word ("water") is ordered by all the words typed (`&whole=`). Seen live: Google's check without saving says the details are right, and names the shop that stands already.
 - **Web questions**: seen live, the answer gave prices and named no page. The search alone goes first (both tools together when the owner gave a link), the other way is tried when no
   page is named, and an answer from memory is not told at all. The log line is `[gm-web] pages N searched N`.
 - Not tested: a real form, sheet and answer (needs the owner's Google login and the two APIs), a real connection from ChatGPT or Claude, a real new Google profile.
+- DEPLOYED 27 Dec 2026 (80fdaaab; 0140 run the same day). A web question was asked live: right answer, pages named.
 
 ## 27 Dec 2026: the AI Manager works outside the app, round 1 (owner: "जो भी काम हमारे अपने नहीं है, दूसरे में है, वो सब करके दीजिए")
 - Standing rules: "हर सोमवार उधार की list दो". Told once → a card → runs by itself (table mgr_rules, **0138**; gm-rules-calc.ts, gm-rules-server.ts; started from /api/cron/reminders without

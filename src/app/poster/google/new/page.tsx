@@ -62,8 +62,8 @@ export default function NewGoogleProfile() {
   const madeName = d?.made?.name ?? "";
   useEffect(() => { if (!madeName) return; const t = setTimeout(() => void askState(), 0); return () => clearTimeout(t); }, [madeName, askState]);
 
-  const search = useCallback(async (words: string) => {
-    const r = await api<{ categories?: { name: string; displayName: string }[] }>(`/api/google/new?cat=${encodeURIComponent(words)}&${q}`).catch(() => null);
+  const search = useCallback(async (words: string, whole = words) => {
+    const r = await api<{ categories?: { name: string; displayName: string }[] }>(`/api/google/new?cat=${encodeURIComponent(words)}&whole=${encodeURIComponent(whole)}&${q}`).catch(() => null);
     return r?.ok ? r.data.categories ?? [] : [];
   }, [q]);
   // The kind of business the account knows is looked up once, so that the owner only taps the right one.
@@ -71,7 +71,7 @@ export default function NewGoogleProfile() {
   useEffect(() => {
     if (!can || first.current || !f || f.category) return;
     first.current = true;
-    void (async () => { const w = f.categoryName.trim(); for (const t of [w, ...w.split(/[^A-Za-z]+/).filter((x) => x.length > 3)].filter((x) => x.length > 1).slice(0, 4)) { const c = await search(t); if (c.length) { setCats(c); return; } } })();
+    void (async () => { const w = f.categoryName.trim(); for (const t of [w, ...w.split(/[^A-Za-z]+/).filter((x) => x.length > 3)].filter((x) => x.length > 1).slice(0, 4)) { const c = await search(t, w); if (c.length) { setCats(c); return; } } })();
   }, [can, f, search]);
   const typed = useRef<ReturnType<typeof setTimeout> | null>(null);
   function typeCat(t: string) {

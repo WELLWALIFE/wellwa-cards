@@ -39,6 +39,7 @@ test("what Google would refuse is said first, at its own box", () => {
 test("the kinds of business that hold more of the words come first", () => {
   const l = ["Animal watering hole", "Water park", "Water Purification Company", "Water Filter Supplier"].map((displayName) => ({ displayName }));
   assert.deepEqual(G.rankCategories(l, "Water ionizer / purifier").map((c) => c.displayName), ["Water Purification Company", "Animal watering hole", "Water park", "Water Filter Supplier"]);
+  assert.equal(G.rankCategories(l, "water")[0].displayName, "Animal watering hole"); // one word alone cannot tell: the page sends all the words as "whole"
   assert.deepEqual(G.rankCategories(l, "पानी"), l); assert.match(G.makeError("service_area.places Field is required", false), /city/);
 });
 test("a long address keeps to five lines", () => {

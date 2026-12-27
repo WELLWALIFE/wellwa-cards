@@ -39,7 +39,8 @@ export async function makePrefill(ownerId: string): Promise<MakeForm> {
   return { title: biz.name, category: "", categoryName: biz.trade, phone: (known?.pub.phone || known?.all.phone || "").replace(/\D/g, "").slice(-10), place: "shop", address: streetOf(address, biz.city, state, pin), city: biz.city, state, pin,
     website: row?.username ? `${SITE_URL}/c/${row.username}` : "", about: (card?.about || card?.tagline || "").replace(/https?:\S+|www\.\S+|\+?\d[\d\s-]{8,}\d/gi, " ").replace(/\s+/g, " ").trim().slice(0, 750), days: h.days, open: h.open, close: h.close };
 }
-export const categoriesFor = (token: string, q: string) => searchCategories(token, q).then((l) => rankCategories(l, q));
+/** `whole` = all the words the owner has there: a list found by one of them ("water") is still ordered by all ("water purifier"). */
+export const categoriesFor = (token: string, q: string, whole = q) => searchCategories(token, q).then((l) => rankCategories(l, whole));
 
 async function accountName(token: string): Promise<string> {
   const a = await gcall<{ accounts?: { name: string; type?: string }[] }>(`${ACCT}/accounts`, token), list = a.accounts ?? [];

@@ -185,7 +185,9 @@ export async function POST(
   { params }: { params: Promise<{ username: string }> },
 ) {
   if (!sameOriginStrict(request)) return Response.json({ error: "forbidden" }, { status: 403 });
-  if (rateLimited(clientKey(request, "translate"), 8, 10 * 60_000)) {
+  // Words translated before cost nothing: a visitor may walk through many pages in Hindi. The tight limit is below, before the AI is asked
+  // (27 Dec 2026: after eight pages in ten minutes the website fell back to English).
+  if (rateLimited(clientKey(request, "translate-read"), 240, 10 * 60_000)) {
     return Response.json({ error: "translation limit reached" }, { status: 429 });
   }
   const { username } = await params;
@@ -219,6 +221,7 @@ export async function POST(
 
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return Response.json({ strings: {}, demo: true });
+  if (rateLimited(clientKey(request, "translate"), 8, 10 * 60_000)) return Response.json({ strings: stored ?? {}, error: "translation limit reached" }, { status: 429 });
   // Platform-wide daily AI cap (owner's review, 28 Sep 2026); the card simply stays in its own language.
   if (!publicAiAllowed("translate")) return Response.json({ strings: {}, error: "daily translation limit" }, { status: 429 });
 

@@ -1,6 +1,6 @@
 // A new Google Business Profile, made from the app on the owner's own Google login (src/lib/gbp-make-server.ts). Owner only.
 //   GET                    → { ready, from, linked, made, existing, form }  where it stands, and the form filled in from the account
-//   GET ?cat=<words>       → { categories }                                Google's own list
+//   GET ?cat=<words>[&whole=<all the words>] → { categories }                                Google's own list
 //   GET ?verify=1          → { state }                                     has Google approved it, and which ways to prove it
 //   POST { do: "check", form }              → { ok, same }   Google checks it without saving; look-alikes on the map
 //   POST { do: "make", form, request_id }   → { ok, made }   creates it and links it here
@@ -24,7 +24,7 @@ export async function GET(request: Request) {
   const g = await makeLogin(me.id);
   try {
     const q = sp.get("cat");
-    if (q !== null) return NextResponse.json({ categories: q.trim().length < 2 ? [] : (await categoriesFor(await g.token(), q.trim())).slice(0, 30) });
+    if (q !== null) return NextResponse.json({ categories: q.trim().length < 2 ? [] : (await categoriesFor(await g.token(), q.trim(), (sp.get("whole") || q).slice(0, 80))).slice(0, 30) });
     if (sp.get("verify")) return NextResponse.json({ state: g.made ? await verifyState(await g.token(), g.made) : null });
   } catch (e) { return bad(e); }
   const [form, configured] = await Promise.all([makePrefill(me.id), googleConfigured(me.id)]);
