@@ -1883,4 +1883,7 @@ karna ho to kar sake, taaki poori screen par CRM achhe se open ho".
 - Results are in `docs/FINAL-TEST.md`. Three faults repaired: an accepted quotation makes its sale at the quotation's own total (discount and GST; it took only
   the items' sum) — `createSale(…, agreed)`; after a part's own Save the editor's ↶ no longer lights up for nothing (`refresh()` starts the history afresh and
   keeps what the server has as "saved"); an earlier version brought back also puts "About your business" back in the set-up form (`api/card/versions`).
+- **DEPLOYED** (43fafb87), all three seen working on live; the TEST customer, product and bookings are removed, the website and the form are as before.
+  In the commit after it, waiting for the next deploy: ↶ is dark after an earlier version is brought back (`load()` starts the history afresh).
+- Known, the owner decides: "This month's sales" in the CRM counts only the CRM's own sales, not the bills of Bills & accounts (AI Manager reads both).
 - Left behind on purpose, bills are never deleted: estimate ME/2026-27/3 and the cancelled bill MB/2026-27/2, both for "TEST Claude A".

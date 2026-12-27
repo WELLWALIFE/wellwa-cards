@@ -502,7 +502,7 @@ export default function WebsiteEditPage() {
         }
       }
       setS(r.data);
-      if (r.data.hasCard && r.data.card) { setCard(r.data.card); lastSaved.current = r.data.card; setDirty(false); touched.current.clear(); typed.current = []; }
+      if (r.data.hasCard && r.data.card) { setCard(r.data.card); lastSaved.current = r.data.card; setDirty(false); touched.current.clear(); typed.current = []; setHistReset((n) => n + 1); }
       // The banner photos are looked at once each (round 3: a printed poster / flyer is kept out of the banner and named in the health
       // line). Only the answers come back into this copy — nothing the owner is editing changes, and no Save is needed.
       const c0 = r.data.hasCard ? r.data.card : null;
@@ -1844,7 +1844,7 @@ export default function WebsiteEditPage() {
           <button type="button" onClick={() => { lookUse.mark("redo"); history.redo(); }} disabled={!history.canRedo} aria-label="Redo" title="Redo" className={TB}><Redo2 className="h-4 w-4" /></button>
           <span className={`hidden whitespace-nowrap text-[12px] font-medium xl:inline ${unsaved ? "text-[#b45309]" : "text-muted"}`}>{busy === "save" ? "Saving…" : unsaved ? (hi ? "Draft · अभी website पर नहीं" : "Draft · not on the website yet") : (hi ? "Website पर live ✓" : "Live on the website ✓")}</span>
           {/* Every earlier version of the card and website, kept by the database (0102) — the undo that outlives this page. */}
-          {s.hasCard && <VersionHistory cardId={s.cardId} hi={hi} disabled={unsaved || busy === "save"} onRestored={() => { setUndo(null); setEmbedView(null); setEmbedDirty(false); setHistReset((n) => n + 1); setEmbedN((n) => n + 1); void load(s.cardId).then(() => say("save", hi ? "✅ पुराना version वापस आ गया — आज वाला भी “पुराने versions” में रखा है।" : "✅ The earlier version is back — today's is kept under Earlier versions.", false)); }} className={TB} />}
+          {s.hasCard && <VersionHistory cardId={s.cardId} hi={hi} disabled={unsaved || busy === "save"} onRestored={() => { setUndo(null); setEmbedView(null); setEmbedDirty(false); setEmbedN((n) => n + 1); void load(s.cardId).then(() => say("save", hi ? "✅ पुराना version वापस आ गया — आज वाला भी “पुराने versions” में रखा है।" : "✅ The earlier version is back — today's is kept under Earlier versions.", false)); }} className={TB} />}
           {undo && !unsaved && <button type="button" onClick={() => void save(undo)} className={TBW.replace("inline-flex", "hidden sm:inline-flex")} title="Put back the website as it was before the last Save"><RotateCcw className="h-3.5 w-3.5" /> <span className="hidden 2xl:inline">Undo save</span></button>}
           <a href={unsaved ? `/preview/site?k=${PREVIEW_KEY}` : liveUrl} target="_blank" rel="noreferrer" className={TBW.replace("inline-flex", "hidden sm:inline-flex")} title="View site"><ExternalLink className="h-3.5 w-3.5" /> <span className="hidden 2xl:inline">View site</span></a>
           <button type="button" onClick={doSave} disabled={!unsaved || busy === "save"} className="h-9 shrink-0 rounded-lg bg-brand px-4 text-sm font-bold text-white shadow-sm transition hover:brightness-110 shadow-[0_2px_6px_rgba(16,24,40,0.25)] disabled:opacity-40 disabled:shadow-none">{busy === "save" ? "Saving…" : "Save"}</button>
