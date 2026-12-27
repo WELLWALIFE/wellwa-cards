@@ -30,6 +30,7 @@ fixes it; the 500 serves nothing and nothing links to it).
 - Never a sale and never in GST: only the bill is. Nothing is sent without a tap. Staff rights: customer papers = bill, supplier papers = stock, voucher = expense, cancel = cancel.
 - AI Manager: "Asha को 2 fan का चालान बनाओ" (challan, order, proforma) as the bill's own card; undo cancels it.
 - Not here yet: e-way bill and e-invoice (paid service), challan rules to be confirmed by the CA.
+- DEPLOYED 27 Dec 2026 (f67b1b60, 0142 run) and tried live in @Next_Level with TEST papers, about 60 checks, all right (docs/FINAL-TEST.md). Their cancelled papers and bills stay in that account, because numbers are never deleted.
 
 ## 27 Dec 2026: eight complete template websites (owner: "app sath me ye sabhi web site banao, as a templete … सारे फ़ोटो एआई से बनाना"; "पहले आप टेम्पलेट लाइव करो")
 - **The eight** (`lib/template-sites.ts`, 5 pages each, invented people and names): dentist-smile-studio, doctor-family-clinic, political-jan-sevak, astro-tara-jyotish,

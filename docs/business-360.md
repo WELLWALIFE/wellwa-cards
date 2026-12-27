@@ -1,7 +1,7 @@
 # The whole work of a company, day / month / year, against what the app has (27 Dec 2026)
 
 Owner, 27 Dec 2026: one software that automates everything inside any business. Example given: goods are also sold on a challan; a PO must be made too.
-"List everything." This is the list. NOTHING here is built yet; the owner picks the start. Checked in the code, not on screens.
+"List everything." This is the list. Part 1 (papers) is LIVE since 27 Dec 2026 (f67b1b60, migration 0142; see docs/HANDOFF.md); parts 2 to 6 are not built, next is part 2. Checked in the code, not on screens.
 
 ## There already
 Quotation (CRM, PDF) · estimate, accepted by the customer · GST bill, return / credit note, recurring bill, UPI and own Razorpay · udhaar and customer ledger ·
@@ -9,7 +9,7 @@ stock, barcode labels, stock count, transfer between branches · purchase and PO
 GSTR-1 CSV, Tally XML · CRM, calls, bookings, complaints, repairs · team work, attendance, leave, duty roster, salary slip, hiring · approvals, documents with expiry, machines.
 
 ## Missing
-**1 Papers (first).** One engine, not ten screens: same party and lines, each paper made from the one before (quotation → order → challan → bill); in Bills & accounts.
+**1 Papers: BUILT.** (Not in it: a separate packing slip; e-way bill is in part 2.) One engine, not ten screens: same party and lines, each paper made from the one before (quotation → order → challan → bill); in Bills & accounts.
 Proforma invoice under its own name · sales order (customer's PO number and date, what is still to go) · delivery challan (sale to be billed later, job work, on approval, returnable, branch) ·
 many challans → one bill · PO as a numbered PDF with GST, terms, delivery date · goods received note (ordered / came / short / broken) · receipt and payment voucher ·
 debit note · packing slip · ship-to address, transporter, vehicle, LR number on bill and challan.

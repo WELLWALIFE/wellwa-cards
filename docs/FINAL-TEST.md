@@ -145,3 +145,13 @@ Owner's decisions, do not offer again: AI poster as the default, slide words ove
 | 4 | Earlier version brought back | repaired | the website came back exactly; the form kept the later words, and its next Save would have put them on again | 27 Dec, final test |
 | 4 | Products: add, change one field, no name, remove | PASS | the other fields stay | |
 | 4 | Booking from the website: book, same hour again, night hour, remove; enquiry form | PASS | second one refused; the customer stays one row; no message to the customer | |
+| 9 | Business papers live (27 Dec, f67b1b60): order, advance, challan, part gone, goods back, many challans → one bill, receipt, proforma, supplier order, goods received, debit note, voucher, cancelling each | PASS | about 60 checks; stock, money due and day close came back to the start | |
+| 9 | Repair job: made with an advance, steps, handed over → bill, too much money, second hand-over, bill cancelled → job open again, job cancelled, advance returned | PASS | the bill carried the advance, nothing due | |
+| 9 | Repeat monthly bill: add (off), change, remove | PASS | the making of the bill on its day NOT TESTED | |
+| 9 | Goods returned on a bill (credit note) | NOT TESTED live | a credit note cannot be taken back from real books; the sums have their own tests | |
+| 5, 9 | Quotation in the CRM → order | PASS | same total, 2,242.00 with discount and GST | |
+| 6 | AI Manager: "2 TEST Filter का चालान बनाओ" → card → yes → undo | PASS | the challan was made, then cancelled | |
+| 10 | 22 small tools: a must-have field left empty, add, list, change, every status, wrong status, remove | PASS | salary "Paid" wrote its expense once and took it back; nothing left over | |
+| 4 | All 341 addresses of the sitemap again | PASS | all 200; 0.6 s on the server itself | |
+| 9 | Jewellery shop | NOT TESTED | locked in @Next_Level: it says so on each screen | |
+| 11 | 121 signed-in screens on a computer, after the papers went live | PASS | no error, blank or sideways scroll; some were slow because of the internet here (0.6 s on the server). Phone width: only the new paper screens looked at this time | |
