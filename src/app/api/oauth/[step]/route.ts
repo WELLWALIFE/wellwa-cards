@@ -39,13 +39,13 @@ export async function GET(request: Request, { params }: Ctx) {
 export async function POST(request: Request, { params }: Ctx) {
   const { step } = await params;
   if (step === "register") {
-    if (rateLimited(`oauth-reg:${from(request)}`, 60, 3600_000) || rateLimited("oauth-reg", 2000, 24 * 3600_000)) return no("temporarily_unavailable", 429);
+    if (rateLimited(`oauth-reg:${from(request)}`, 600, 3600_000) || rateLimited("oauth-reg", 2000, 24 * 3600_000)) return no("temporarily_unavailable", 429);
     const b = (await request.json().catch(() => ({}))) as Record<string, unknown>, c = await register(b.client_name, b.redirect_uris);
     if (!c) return no("invalid_redirect_uri", 400, "Only Claude and ChatGPT can be connected.");
     return plain({ client_id: c.id, client_id_issued_at: Math.floor(Date.now() / 1000), client_name: c.name, redirect_uris: c.redirect_uris, token_endpoint_auth_method: "none", grant_types: ["authorization_code", "refresh_token"], response_types: ["code"] }, 201);
   }
   if (step === "token" || step === "revoke") {
-    if (rateLimited(`oauth-token:${from(request)}`, 600, 3600_000)) return no("temporarily_unavailable", 429);
+    if (rateLimited(`oauth-token:${from(request)}`, 12000, 3600_000)) return no("temporarily_unavailable", 429);
     const f = new URLSearchParams((await request.text().catch(() => "")).slice(0, 10_000)), v = (k: string) => f.get(k) ?? "";
     if (step === "revoke") { await revoke(v("token")); return plain({}); }
     const t = v("grant_type") === "authorization_code" ? await codeToTokens(v("code"), v("client_id"), v("redirect_uri"), f.get("code_verifier")) : v("grant_type") === "refresh_token" ? await refreshTokens(v("refresh_token"), v("client_id")) : undefined;

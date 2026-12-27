@@ -67,6 +67,8 @@ async function store(username: string, lang: string, strings: Record<string, str
 }
 
 const CHUNK = 45;
+// One visit asks the AI for this much at most, and one card this often in a day: a card stuffed with words cannot run up the bill.
+const MAX_STRINGS = 900, MAX_CHARS = 120_000, MAX_RUNS = 12;
 
 /**
  * Translate one batch. The model answers with an object keyed by the input
@@ -120,7 +122,7 @@ ${JSON.stringify(numbered)}` }],
 function collect(card: Card): string[] {
   const out: string[] = [card.jobTitle, card.company, card.tagline, card.about];
   // The banner's own words and the word for the work (27 Dec 2026: the website's first line stayed English in Hindi).
-  out.push(card.site?.hero?.headline ?? "", card.site?.hero?.sub ?? "", card.site?.hero?.kicker ?? "", card.site?.tradeWord ?? "");
+  out.push(card.site?.hero?.headline ?? "", card.site?.hero?.sub ?? "", card.site?.hero?.kicker ?? "", card.site?.tradeWord ?? "", card.seo?.city ?? "");
   // The owner's own words for the sections' headings and the products section (site.heads, site.catalog): translated like the rest.
   for (const h of Object.values(headsOf(card) ?? {})) out.push(h?.kicker ?? "", h?.title ?? "", h?.line ?? "");
   const cat = catalogOf(card); if (cat) out.push(cat.kicker ?? "", cat.line ?? "", cat.btnLabel ?? "");
@@ -147,11 +149,11 @@ function blockStrings(block: CardBlock): string[] {
   switch (b.kind) {
     case "about": s.push(b.body); break;
     case "highlights": s.push(...arr(b.items)); break;
-    case "services": arr(b.items).forEach((i) => s.push(i?.name, i?.desc)); break;
+    case "services": arr(b.items).forEach((i) => s.push(i?.name, i?.desc, (i as { category?: string })?.category ?? "")); break;
     case "product":
       arr(b.items).forEach((p) => {
         if (!p) return;
-        s.push(p.name, p.desc ?? "", p.badge ?? "", p.ctaLabel ?? "");
+        s.push(p.name, p.desc ?? "", p.badge ?? "", p.ctaLabel ?? "", p.category ?? ""); // the group too: the tabs and filters over the products
         s.push(...arr(p.features));
         arr(p.specs).forEach((sp) => s.push(sp?.label, sp?.value));
       });
@@ -214,16 +216,21 @@ export async function POST(
   // Persisted from an earlier visit — only reuse if it still covers the card
   // (a stale row would miss strings the owner has since added).
   const stored = await loadStored(username, lang);
-  if (stored && strings.every((s) => stored[s])) {
-    cache.set(key, stored);
-    return Response.json({ strings: stored, cached: "db" });
+  // Only the words that stand on the card now: what the owner has taken off is not handed out any more.
+  const kept: Record<string, string> = {};
+  if (stored) for (const s of strings) if (stored[s]) kept[s] = stored[s];
+  if (stored && strings.every((s) => kept[s])) {
+    if (cache.size > MAX_CACHE) cache.clear();
+    cache.set(key, kept);
+    return Response.json({ strings: kept, cached: "db" });
   }
 
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return Response.json({ strings: {}, demo: true });
-  if (rateLimited(clientKey(request, "translate"), 8, 10 * 60_000)) return Response.json({ strings: stored ?? {}, error: "translation limit reached" }, { status: 429 });
+  if (rateLimited(clientKey(request, "translate"), 8, 10 * 60_000)) return Response.json({ strings: kept, error: "translation limit reached" }, { status: 429 });
+  if (rateLimited(`translate-card:${username}`, MAX_RUNS, 24 * 60 * 60_000)) return Response.json({ strings: kept, error: "translation limit reached" }, { status: 429 });
   // Platform-wide daily AI cap (owner's review, 28 Sep 2026); the card simply stays in its own language.
-  if (!publicAiAllowed("translate")) return Response.json({ strings: {}, error: "daily translation limit" }, { status: 429 });
+  if (!publicAiAllowed("translate")) return Response.json({ strings: kept, error: "daily translation limit" }, { status: 429 });
 
   try {
     // A full card is now hundreds of strings — far more than one model reply
@@ -233,9 +240,8 @@ export async function POST(
     // not the language.
     // Words translated before are kept as they are; only the ones that are new are sent (27 Dec 2026: one added line used to have
     // the whole website translated again, in other words).
-    const kept: Record<string, string> = {};
-    if (stored) for (const s of strings) if (stored[s]) kept[s] = stored[s];
-    const todo = strings.filter((s) => !kept[s]);
+    let room = MAX_CHARS;
+    const left = strings.filter((s) => !kept[s]), todo = left.filter((s) => (room -= s.length) >= 0).slice(0, MAX_STRINGS), part = todo.length < left.length;
     const chunks: string[][] = [];
     for (let i = 0; i < todo.length; i += CHUNK) chunks.push(todo.slice(i, i + CHUNK));
     const results = await Promise.all(chunks.map((part) => translateChunk(apiKey, target, part)));
@@ -246,7 +252,7 @@ export async function POST(
 
     // A model reply occasionally skips a key or two; one small follow-up call
     // for just those strings makes the card complete instead of "almost".
-    const missing = strings.filter((s) => !map[s]);
+    const missing = todo.filter((s) => !map[s]);
     if (missing.length && missing.length <= 2 * CHUNK) {
       const again = await Promise.all(
         Array.from({ length: Math.ceil(missing.length / CHUNK) }, (_, k) => missing.slice(k * CHUNK, (k + 1) * CHUNK))
@@ -256,7 +262,7 @@ export async function POST(
     }
 
     if (cache.size > MAX_CACHE) cache.clear();
-    cache.set(key, map);
+    if (!part) cache.set(key, map); // the rest is done at the next visit
     store(username, lang, map).catch(() => {}); // persist for every future visitor
     return Response.json({ strings: map });
   } catch (e) {

@@ -7,6 +7,7 @@ import { userFromRequest, restAsService } from "@/lib/poster-server";
 import { signState } from "@/lib/social-server";
 import { googleCreds, googleAuthUrl, googleRow, platformCreds } from "@/lib/google-server";
 import { FILES_SCOPE } from "@/lib/gform-server";
+import { rememberAsked } from "@/lib/oauth-back";
 
 export async function POST(request: Request) {
   const me = await userFromRequest(request);
@@ -23,5 +24,6 @@ export async function POST(request: Request) {
   const files = b.for === "files", creds = files ? await platformCreds() : await googleCreds(me.id);
   if (creds.source === "none") return NextResponse.json({ error: "Google Business setup pending — the platform's Google OAuth client is not configured yet.", configured: false }, { status: 503 });
   const returnTo = typeof b.return_to === "string" && /^\/[a-zA-Z0-9/_?=&-]*$/.test(b.return_to) ? b.return_to : "/poster/social?tab=google";
-  return NextResponse.json({ url: files ? googleAuthUrl(creds, signState(me.id, returnTo, "google-files"), FILES_SCOPE) : googleAuthUrl(creds, signState(me.id, returnTo, b.for === "new" ? "google-new" : "google")) });
+  const url = files ? googleAuthUrl(creds, signState(me.id, returnTo, "google-files"), FILES_SCOPE) : googleAuthUrl(creds, signState(me.id, returnTo, b.for === "new" ? "google-new" : "google"));
+  return rememberAsked(NextResponse.json({ url }), url);
 }

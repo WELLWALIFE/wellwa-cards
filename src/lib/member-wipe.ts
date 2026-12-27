@@ -23,6 +23,7 @@ const TABLES: [string, string][] = [
   // Orders · Silai (migration 0076; the demo kept "Naveen" and "jai" after a reset, 31 Oct 2026) and the shop's own settings (owner_prefs:
   // the job set-up, CRM preferences) — made by the member, so they go too.
   ["job_events", "owner_id"], ["job_orders", "owner_id"], ["job_measurements", "owner_id"], ["job_karigars", "owner_id"], ["owner_prefs", "owner_id"],
+  ["app_codes", "owner_id"], ["app_logins", "owner_id"], ["google_work", "owner_id"],   // logins given to ChatGPT / Claude, and the owner's Google (0139, 0140)
 ];
 // Saved with the login by the setup; the rest of user_metadata (name, mobile, DOB, introducer, partner code, the
 // demo flag) stays. home_city / home_address and whatsapp are profile step 1's answers, so they go too.

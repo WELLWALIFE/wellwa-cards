@@ -50,7 +50,7 @@ export default function LoginPage() {
       // Always the app (owner's call, 2 Oct 2026: the whole system runs in the app, on a computer too); the desktop
       // dashboard stays one tap away under Settings → Advanced.
       const home = "/poster";
-      return /^\/[a-zA-Z0-9/_-]*(\?[a-zA-Z0-9/_=&%.-]*)?$/.test(n) && !n.startsWith("//") ? n : home;
+      return /^\/[a-zA-Z0-9/_-]*(\?[a-zA-Z0-9/_=&%.+-]*)?$/.test(n) && !n.startsWith("//") ? n : home;
     } catch { return "/poster"; }
   }
 

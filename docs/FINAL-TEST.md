@@ -130,3 +130,10 @@ Owner's decisions, do not offer again: AI poster as the default, slide words ove
 | 11 | 68 screens on a computer, 83 at phone width | PASS | no error, blank or sideways scroll. Small: some links under 32 px high, Help button over a dropdown in /poster/orders/setup | |
 | 11 | Jobs, disk, memory | PASS | watchman: no problems; disk 43% | |
 | 11 | Play Store app, iPhone, weak network, backup restored | NOT TESTED | needs a phone / a throw-away database | |
+| 1 | Signed-out visitor on all 370 API addresses again (27 Dec, after round 2) | PASS | nothing private: 217 × 401, 116 × 405, 13 harmless answers | |
+| 1 | Many wrong logins | PASS | 10 answered 401, then 429; now also 100 for one address | 27 Dec night |
+| 1 | Google / Facebook login link sent to somebody else | repaired | it landed in the sender's account | 27 Dec night |
+| 3 | A signed-in account writing past the app (domains, brand, trial end, others' customers) | repaired | 15 checks run on the live database and undone again, all right | migration 0141 |
+| 4 | All 341 addresses of the sitemap, 40 template pages, 113 photos | PASS | all 200, 2.1 s on average, the school site slowest (7.5 s) | |
+| 4 | Website in Hindi over many pages | repaired | went back to English after eight pages | dc5bc3ca |
+| 11 | 95 of 100 signed-in screens on a computer | PASS | no error, no blank, no sideways scroll; the last five were not reached by the loop | |

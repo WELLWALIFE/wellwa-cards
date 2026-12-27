@@ -1,6 +1,7 @@
 // POST (bearer) { return_to? } → { url } — the Facebook OAuth dialog URL for
 // this user. The client navigates there; Meta comes back to /api/social/callback.
 import { NextResponse } from "next/server";
+import { rememberAsked } from "@/lib/oauth-back";
 import { userFromRequest } from "@/lib/poster-server";
 import { authDialogUrl, metaConfigured, signState } from "@/lib/social-server";
 
@@ -11,5 +12,6 @@ export async function POST(request: Request) {
   const b = await request.json().catch(() => ({}));
   const returnTo = /^\/[a-z0-9/_-]*$/i.test(String(b.return_to ?? "")) ? String(b.return_to) : "/poster/social";
   const provider = b.provider === "instagram" ? "instagram" : "facebook";
-  return NextResponse.json({ url: authDialogUrl(signState(me.id, returnTo, provider)) });
+  const url = authDialogUrl(signState(me.id, returnTo, provider));
+  return rememberAsked(NextResponse.json({ url }), url);
 }

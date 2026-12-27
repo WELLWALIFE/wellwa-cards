@@ -41,6 +41,7 @@ export default function AllowApp() {
         <label className="flex min-h-11 items-start gap-2 rounded-xl border border-border p-3 text-sm"><input type="checkbox" checked={write} onChange={(e) => setWrite(e.target.checked)} className="mt-0.5 h-4 w-4" /><span>{T("It may also add customers and reminders", "नए customer और reminder जोड़ भी सके")}</span></label>
         <div><p className="text-sm font-semibold">{T("It can never", "यह कभी नहीं कर पाएगा")}</p><ul className="mt-1 space-y-1">{never.map((x) => <li key={x} className="flex gap-2 text-sm text-muted"><X className="mt-0.5 h-4 w-4 shrink-0" />{x}</li>)}</ul></div>
         <p className="text-xs text-muted">{T(`What it reads goes to ${a.app}, under its own rules. You can close this any time in Connections.`, `जो यह पढ़ेगा वह ${a.app} के पास जाएगा, उसके अपने नियमों से। Connections में जाकर इसे कभी भी बंद कर सकते हैं।`)}</p>
+        <p className="text-sm font-semibold">{T(`Press Yes only if you started this in ${a.app} just now. If somebody sent you a link, press No.`, `“हाँ” तभी दबाएँ जब आपने अभी ${a.app} में यह खुद शुरू किया हो। किसी ने link भेजा है, तो “नहीं” दबाएँ।`)}</p>
         {err && <p role="alert" className="text-sm text-rose-600">{err}</p>}
         <div className="grid grid-cols-2 gap-2">
           <button type="button" disabled={!!busy} onClick={() => void answer(false)} className="min-h-12 rounded-xl border border-border bg-surface2 px-4 text-sm font-semibold disabled:opacity-60">{T("No", "नहीं")}</button>

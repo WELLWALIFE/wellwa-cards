@@ -1865,3 +1865,16 @@ karna ho to kar sake, taaki poori screen par CRM achhe se open ho".
 - Booking hours offer "Same as my shop's opening hours" when those are plain.
 - **Price list for the AI Manager** (`lib/shop-facts.ts`, `shop-facts-calc.ts`): seen on the live account, it said a product's price was "not entered" though it
   stood on the website, because its records held sales and stock only. The website's products and the bill book's items now stand first in the data of `answerOwner`.
+
+## 27 Dec 2026 (night): second security review closed before the launch
+- **Migration 0141** (`0141_owner_guards.sql`; run it AFTER the app of the same commit is live, because `/api/domains` now writes `verified` with the server's
+  key). Every signed-in account can write to its tables past the app; now the database itself refuses: the end of the free trial, package note, ID and
+  referral code (`profiles`), a domain on somebody else's website or marked as checked by its owner (`card_domains`), a card or product under a foreign
+  brand, a customer moved to another account or work hung on another account's customer. A changed password ends the logins of ChatGPT and Claude.
+  A later guard of `profiles` must start from the list in THIS file. Looked for on the live data before it: no sign of misuse in customers, domains, products.
+- **Google / Facebook login** (`lib/oauth-back.ts`): the browser that pressed Connect goes on as before (cookie `sh_oa`); another browser (the phone app can come
+  back in the phone's own browser) sees the Shubhora account's name and answers "Yes, mine" first. So nobody can send an owner a login link and get their profile.
+- Wrong logins: 100 in 15 minutes for one address, besides 10 for one name. ChatGPT / Claude: codes go only to their own two login pages; a signed-out
+  owner coming from there no longer lands on Home. A rule that looks on the internet counts in the same thirty a day.
+- Website languages: product groups, service groups and the city are translated too; one card may ask the AI 12 times a day, 900 lines at a time.
+- Known and left: visits can be counted by a script (`card_events` takes them from everybody); 0134b (narrow staff rules) waits for its own test list.

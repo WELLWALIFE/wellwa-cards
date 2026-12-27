@@ -10,8 +10,8 @@ const rpc = (method, params, o = {}) => ({ jsonrpc: "2.0", id: 1, method, params
 const newer = (method, params = {}) => rpc(method, { ...params, _meta: { "io.modelcontextprotocol/protocolVersion": M.NEW } });
 
 test("only Claude and ChatGPT can be let in", () => {
-  assert.equal(M.appOf(CB), "Claude"); assert.equal(M.appOf("https://chatgpt.com/connector_platform_oauth_redirect"), "ChatGPT");
-  for (const bad of ["https://claude.ai.evil.com/x", "http://claude.ai/x", "https://u:p@claude.ai/x", "https://claude.ai:8443/x", "https://evil.com/?claude.ai", "javascript:alert(1)", "", null, "https://constructor/x"]) assert.equal(M.appOf(bad), "", String(bad));
+  assert.equal(M.appOf(CB), "Claude"); assert.equal(M.appOf("https://chatgpt.com/connector_platform_oauth_redirect"), "ChatGPT"); assert.equal(M.appOf("https://chatgpt.com/connector/oauth/abc_12-x"), "ChatGPT");
+  for (const bad of ["https://claude.ai.evil.com/x", "http://claude.ai/x", "https://u:p@claude.ai/x", "https://claude.ai:8443/x", "https://claude.ai/artifact/x", "https://chatgpt.com/g/x", "https://chatgpt.com/connector/../g/x", "https://evil.com/?claude.ai", "javascript:alert(1)", "", null, "https://constructor/x"]) assert.equal(M.appOf(bad), "", String(bad));
   assert.equal(M.idDocument("https://chatgpt.com/oauth/client.json"), "https://chatgpt.com/oauth/client.json"); assert.equal(M.idDocument("https://evil.com/c.json"), ""); assert.equal(M.idDocument("https://claude.ai/"), "");
 });
 test("the login request: checked before anything is shown, the answer carries the issuer", () => {

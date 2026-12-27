@@ -5,6 +5,7 @@ import { verifyState, SITE_URL } from "@/lib/social-server";
 import { saveWork } from "@/lib/google-work";
 import { exchangeCode, listLocations, googleCreds, googleRow, friendlyGoogleError, platformCreds } from "@/lib/google-server";
 import { FILES_SCOPE } from "@/lib/gform-server";
+import { askWhose } from "@/lib/oauth-back";
 
 export async function GET(request: Request) {
   const u = new URL(request.url);
@@ -13,6 +14,8 @@ export async function GET(request: Request) {
   if (!st || !["google", "google-new", "google-files"].includes(st.provider)) return NextResponse.redirect(`${SITE_URL}/poster/social?tab=google&google=error&reason=state`);
   const code = u.searchParams.get("code");
   if (!code) return back(`google=error&reason=${encodeURIComponent(u.searchParams.get("error") ?? "denied")}`);
+  const ask = await askWhose(request, st.userId, "Google");
+  if (ask) return ask;
   try {
     const files = st.provider === "google-files", creds = files ? await platformCreds() : await googleCreds(st.userId);
     const t = await exchangeCode(creds, code);

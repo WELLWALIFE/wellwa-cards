@@ -4,6 +4,7 @@
 // A rule only TELLS THE OWNER (WhatsApp to their own number and the phone notification, exactly as their reminders come), and with
 // "how much it speaks" on "off" it only stands on the screen. No customer is written to, nothing is changed, no credit is spent.
 // Before migration 0138 has run rulesReady() is false: nothing runs and a new rule is refused in plain words. Server only.
+import { rateLimited } from "@/lib/api-security";
 import { svc as rest } from "@/lib/service";
 import { managerName } from "@/lib/gm-calc";
 import { keepTalk } from "@/lib/mgr-talk";
@@ -79,6 +80,8 @@ export type Answerer = (ownerId: string, rule: Rule) => Promise<RuleAnswer>;
 const REAL_ANSWER: Answerer = async (ownerId, rule) => {
   const { memoryOf } = await import("@/lib/partner-talk");
   if (rule.source === "web") {
+    // The same thirty a day as questions asked by hand (ai-manager.ts, manager/tell), also when "run now" is pressed.
+    if (rateLimited(`gm-web:${ownerId}`, 30, 24 * 60 * 60_000)) return { ok: false, text: rule.lang === "hi" ? "आज internet पर देखने की सीमा पूरी हो गई।" : "Today's limit for looking on the internet is used up." };
     const [{ askWeb, webWhatsApp }, { webBiz }] = await Promise.all([import("@/lib/web-ask"), import("@/lib/web-biz")]);
     const a = await askWeb(ownerId, rule.ask, { biz: await webBiz(ownerId, rule.ask), lang: rule.lang });
     return { text: webWhatsApp(a, rule.lang === "hi"), ok: a.ok, sources: a.sources };

@@ -12,9 +12,11 @@ import { phoneEmail, toE164 } from "@/lib/phone";
 const ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
 const WINDOW = 15 * 60_000;
 const MAX = 10;
+const MAX_IP = 100; // all names together from one address: a mobile network shares one among many people, so it is wide
 const attempts = new Map<string, { n: number; at: number }>();
-function limited(key: string) { const a = attempts.get(key); return !!a && Date.now() - a.at < WINDOW && a.n >= MAX; }
-function failed(key: string) {
+function limited(key: string, max = MAX) { const a = attempts.get(key); return !!a && Date.now() - a.at < WINDOW && a.n >= max; }
+function failed(key: string, ip = "") {
+  if (ip) failed(`ip:${ip}`);
   if (attempts.size > 5000) attempts.clear();
   const a = attempts.get(key);
   attempts.set(key, a && Date.now() - a.at < WINDOW ? { n: a.n + 1, at: a.at } : { n: 1, at: Date.now() });
@@ -29,7 +31,7 @@ export async function POST(request: Request) {
   if (!id || !password) return NextResponse.json({ error: "Enter your username, mobile number or email, and your password." }, { status: 400 });
   const ip = clientIp(request); // the last X-Forwarded-For entry — the first one is whatever the visitor typed
   const key = `${ip}|${id.toLowerCase()}`;
-  if (limited(key)) return NextResponse.json({ error: "Too many attempts. Please wait 15 minutes and try again." }, { status: 429 });
+  if (limited(key) || limited(`ip:${ip}`, MAX_IP)) return NextResponse.json({ error: "Too many attempts. Please wait 15 minutes and try again." }, { status: 429 });
 
   // What did they type? The database knows usernames, contact emails and phones on email accounts; the plain
   // reading (an email as typed, a mobile number's internal address) is the fallback, so login never depends on it.
@@ -39,7 +41,7 @@ export async function POST(request: Request) {
   if (id.includes("@")) candidates.push(id.toLowerCase());
   else { const p = toE164(id); if (p) candidates.push(phoneEmail(p)); }
   const emails = [...new Set(candidates)];
-  if (!emails.length) { failed(key); return NextResponse.json({ error: MISMATCH }, { status: 401 }); }
+  if (!emails.length) { failed(key, ip); return NextResponse.json({ error: MISMATCH }, { status: 401 }); }
 
   let unconfirmed = false;
   for (const email of emails) {
@@ -53,7 +55,7 @@ export async function POST(request: Request) {
     }
     if (j.error_code === "email_not_confirmed" || /not confirmed/i.test(j.msg ?? j.error_description ?? "")) unconfirmed = true;
   }
-  failed(key);
+  failed(key, ip);
   if (unconfirmed) return NextResponse.json({ error: "Please confirm your email first — open the link we sent you, then log in." }, { status: 403 });
   return NextResponse.json({ error: MISMATCH }, { status: 401 });
 }

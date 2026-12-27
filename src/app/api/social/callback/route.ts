@@ -5,6 +5,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { accountsFromCode, saveAccounts, verifyState, SITE_URL } from "@/lib/social-server";
 import { FB_LEADS_COOKIE, fbLeadsMigrated, leadsFromCode } from "@/lib/fb-leads-server";
+import { askWhose } from "@/lib/oauth-back";
 import { createClient } from "@/lib/supabase/server";
 
 const sameNonce = (a: string, b: string) => !!a && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
@@ -45,6 +46,8 @@ export async function GET(request: Request) {
   if (u.searchParams.get("error")) return back(`error&reason=${encodeURIComponent(u.searchParams.get("error_reason") ?? u.searchParams.get("error") ?? "denied")}`);
   const code = u.searchParams.get("code") ?? "";
   if (!code) return back("error&reason=nocode");
+  const ask = await askWhose(request, st.userId, "Facebook");
+  if (ask) return ask;
   try {
     const all = await accountsFromCode(code);
     const accounts = st.provider === "instagram" ? all.filter((a) => a.provider === "instagram") : all.filter((a) => a.provider === "facebook");

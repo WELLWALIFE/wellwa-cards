@@ -15,10 +15,13 @@ function secure(raw: unknown): URL | null {
   if (typeof raw !== "string" || raw.length > 500) return null;
   try { const u = new URL(raw); return u.protocol === "https:" && !u.username && !u.password && !u.port && !u.hash ? u : null; } catch { return null; }
 }
+/** Where these apps take a login back; no other page of theirs is ever sent a code. */
+const BACK: Record<string, RegExp> = { Claude: /^\/api\/mcp\/auth_callback$/, ChatGPT: /^\/connector(_platform_oauth_redirect$|\/oauth\/[\w-]+$)/ };
 /** The app behind a return address: "Claude", "ChatGPT", or "" = not let in. */
 export function appOf(redirect: unknown): string {
   const u = secure(redirect);
-  return u && Object.hasOwn(HOSTS, u.hostname) ? HOSTS[u.hostname] : "";
+  const app = u && Object.hasOwn(HOSTS, u.hostname) ? HOSTS[u.hostname] : "";
+  return u && app && BACK[app].test(u.pathname) ? app : "";
 }
 /** A client id that is itself the address of the app's own description (CIMD): only on the same known hosts. */
 export function idDocument(clientId: unknown): string {

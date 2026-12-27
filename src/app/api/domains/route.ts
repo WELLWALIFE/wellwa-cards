@@ -103,12 +103,12 @@ export async function PUT(request: Request) {
     if (!rec.ok) {
       const msg = rec.current.length ? `${rec.host} points to ${rec.current.join(", ")} instead of ${rec.value}.` : `${rec.host} does not point anywhere yet.`;
       if (rec === status.records[0]) error = msg;
-      await mark(h, rec.host, false, msg);
+      await mark(rec.host, false, msg);
       continue;
     }
     const cert = await issueCertificate(rec.host);
-    if (!cert.ok) { if (rec === status.records[0]) error = "DNS is correct; the security certificate will be retried in a few minutes."; await mark(h, rec.host, false, cert.error ?? "certificate failed"); continue; }
-    await mark(h, rec.host, true, null);
+    if (!cert.ok) { if (rec === status.records[0]) error = "DNS is correct; the security certificate will be retried in a few minutes."; await mark(rec.host, false, cert.error ?? "certificate failed"); continue; }
+    await mark(rec.host, true, null);
     live.push(rec.host);
   }
   // The card now shows the own domain everywhere in the app (lib/own-domain.ts).
@@ -117,10 +117,11 @@ export async function PUT(request: Request) {
   return NextResponse.json({ ok: true, domain: hosts[0], url: `https://${hosts[0]}`, live, ...status });
 }
 
-async function mark(h: Record<string, string>, host: string, verified: boolean, lastError: string | null) {
-  await fetch(`${SUPA}/rest/v1/card_domains?domain=eq.${encodeURIComponent(host)}`, {
-    method: "PATCH", headers: h, body: JSON.stringify({ verified, last_error: lastError, ...(verified ? { verified_at: new Date().toISOString() } : {}) }),
-  }).catch(() => {});
+// With the server's key: the database lets nobody else say that a domain is checked (migration 0141). PUT asks only for the caller's own.
+async function mark(host: string, verified: boolean, lastError: string | null) {
+  await restAsService(`card_domains?domain=eq.${encodeURIComponent(host)}`, {
+    method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ verified, last_error: lastError, ...(verified ? { verified_at: new Date().toISOString() } : {}) }),
+  }).catch(() => null);
 }
 
 export async function DELETE(request: Request) {

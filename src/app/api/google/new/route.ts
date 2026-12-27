@@ -23,8 +23,9 @@ export async function GET(request: Request) {
   const sp = new URL(request.url).searchParams, hi = sp.get("lang") !== "en", bad = (e: unknown) => { console.error("[google/new]", (e as Error)?.message); return NextResponse.json({ error: makeError((e as Error)?.message ?? "", hi) }, { status: 502 }); };
   const g = await makeLogin(me.id);
   try {
-    const q = sp.get("cat");
-    if (q !== null) return NextResponse.json({ categories: q.trim().length < 2 ? [] : (await categoriesFor(await g.token(), q.trim(), (sp.get("whole") || q).slice(0, 80))).slice(0, 30) });
+    // Only letters and numbers: Google refuses a search with "/" in it ("Water ionizer / purifier").
+    const words = (v: string | null) => (v ?? "").replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim().slice(0, 80), cat = sp.get("cat"), q = words(cat);
+    if (cat !== null) return NextResponse.json({ categories: q.length < 2 ? [] : (await categoriesFor(await g.token(), q, words(sp.get("whole")) || q)).slice(0, 30) });
     if (sp.get("verify")) return NextResponse.json({ state: g.made ? await verifyState(await g.token(), g.made) : null });
   } catch (e) { return bad(e); }
   const [form, configured] = await Promise.all([makePrefill(me.id), googleConfigured(me.id)]);
