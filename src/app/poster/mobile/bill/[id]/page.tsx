@@ -17,7 +17,10 @@ import { validUpi, type BillRow, type MsSetup } from "@/lib/mobile";
 import { UpiQr } from "@/components/mobile/upi-qr";
 import type { MsAccess } from "@/lib/mobile-types";
 
-type Ans = { review?: boolean; lead?: string | null; bill: BillRow; setup: MsSetup; access: MsAccess; shop: string; link: string; returned?: number[]; returns?: { id: string; code: string; total_paise: number }[]; from?: { id: string; code: string } | null; error?: string };
+/** A payment that can have a receipt of its own: money that came, not a return, exchange or points set against the bill. */
+const hasReceipt = (p: Payment) => p.paise > 0 && !!p.at && !/^(Return|Exchange|Points|Advance) /.test(p.ref || "");
+
+type Ans = { advance?: number; review?: boolean; lead?: string | null; bill: BillRow; setup: MsSetup; access: MsAccess; shop: string; link: string; returned?: number[]; returns?: { id: string; code: string; total_paise: number }[]; from?: { id: string; code: string } | null; error?: string };
 
 function BillView() {
   const router = useRouter();
@@ -54,7 +57,7 @@ function BillView() {
 
   async function act(action: string, extra: Record<string, unknown> = {}) {
     setBusy(action); setNote(null);
-    let r: { ok: boolean; data: { bill?: BillRow; sent?: boolean; link?: string; error?: string } };
+    let r: { ok: boolean; data: { bill?: BillRow; paper?: string; sent?: boolean; link?: string; error?: string } };
     try { r = await api(`/api/mobile/bills/${id}`, { method: "PATCH", json: { as: ws.as || undefined, action, ...extra } }); }
     catch { setBusy(""); setNote({ ok: false, t: T("No internet. Try again when the network is back.", "इंटरनेट नहीं है। नेटवर्क आने पर फिर करें।") }); return; }
     setBusy("");
@@ -66,6 +69,8 @@ function BillView() {
     if (action === "review") { setAsked(true); setNote({ ok: true, t: T("✅ Review asked. If your WhatsApp is not linked here, the ready message comes to you to send.", "✅ Review माँग लिया। अगर आपका WhatsApp यहाँ जुड़ा नहीं है, तो तैयार message आपके पास आएगा, आप भेज दें।") }); return; }
     if (action === "pay" && r.data.bill && r.data.bill.balance_paise <= 0) setPaid(true);
     if (action === "return" && r.data.bill) { setRet({ open: false, qty: {}, mode: "cash", why: "" }); router.push(`/poster/mobile/bill/${r.data.bill.id}${asQ ? `${asQ}&` : "?"}new=1`); return; }
+    if (action === "receipt" && r.data.paper) { router.push(`/poster/mobile/papers/${r.data.paper}${asQ}`); return; }
+    if (action === "advance") void load();
     if (action === "convert" && r.data.bill) { router.push(`/poster/mobile/bill/${r.data.bill.id}${asQ ? `${asQ}&` : "?"}new=1`); return; }
     if (r.data.bill) setD((x) => (x ? { ...x, bill: r.data.bill! } : x));
     setNote({ ok: true, t: T("✅ Saved.", "✅ Save हो गया।") });
@@ -96,6 +101,7 @@ function BillView() {
         <button type="button" disabled={!!busy || !bill.customer_phone} onClick={() => void act("send")} className={`${btn} !border-[#25D366] !text-[#128C7E]`}>{busy === "send" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <MessageCircle className="h-4 w-4" />} {T("Send on WhatsApp", "WhatsApp पर भेजें")}</button>
         <button type="button" onClick={() => { void navigator.clipboard?.writeText(d.link).catch(() => {}); setNote({ ok: true, t: T("✅ Customer link copied.", "✅ ग्राहक का लिंक कॉपी हो गया।"), open: d.link }); }} className={btn}><Link2 className="h-4 w-4" /> {T("Copy link", "लिंक कॉपी")}</button>
         {bill.kind === "estimate" && open && can("bill") && <button type="button" disabled={!!busy} onClick={() => void act("convert")} className={`${btn} grad-brand !border-transparent text-white`}><FileCheck2 className="h-4 w-4" /> {T("Make the bill", "बिल बनाएँ")}</button>}
+        {bill.kind === "estimate" && open && can("bill") && ([["order", T("Order", "Order")], ["challan", T("Challan", "चालान")], ["proforma", "Proforma"]] as const).map(([k, w]) => <Link key={k} href={`/poster/mobile/papers/new${asQ ? `${asQ}&` : "?"}kind=${k}&from=bill:${bill.id}`} className={btn}>→ {w}</Link>)}
         {bill.kind === "sale" && bill.status !== "cancelled" && can("cancel") && <button type="button" onClick={() => setRet({ ...ret, open: !ret.open })} className={btn}><Undo2 className="h-4 w-4" /> {T("Return items", "सामान वापसी")}</button>}
         {bill.kind !== "return" && bill.status !== "cancelled" && bill.status !== "converted" && can("cancel") && <button type="button" onClick={() => setCancelling(!cancelling)} className={`${btn} text-danger`}><Ban className="h-4 w-4" /> {T("Cancel", "रद्द करें")}</button>}
       </div>
@@ -161,6 +167,13 @@ function BillView() {
             {bill.reminded_at && <span className="text-muted">{T("Last reminded", "पिछली याद-दिलाई")}: {new Date(bill.reminded_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span>}</p>}
           {validUpi(setup.upi) && pay.mode === "upi" && <div className="w-fit rounded-xl bg-white p-2 text-black"><UpiQr upi={setup.upi} name={setup.shopName || d.shop} paise={paiseOf(pay.amount) || bill.balance_paise} note={bill.code} size={130} /></div>}
         </section>
+      )}
+      {(d.advance ?? 0) > 0 && open && bill.kind === "sale" && can("bill") && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-brand/30 bg-brand-soft/60 p-3 text-sm print:hidden"><span><b>{inr(d.advance!)}</b> {T("advance of this customer is waiting.", "इस ग्राहक का advance रखा है।")}</span>
+          <button type="button" disabled={!!busy} onClick={() => void act("advance")} className="min-h-10 rounded-lg grad-brand px-3 text-sm font-semibold text-white disabled:opacity-50">{T("Put it on this bill", "इस बिल में लगाएँ")}</button></div>
+      )}
+      {bill.kind === "sale" && bill.status !== "cancelled" && can("bill") && (bill.payments ?? []).some(hasReceipt) && (
+        <p className="flex flex-wrap items-center gap-2 text-[13px] print:hidden"><span className="text-muted">{T("Receipt of money:", "पैसे की रसीद:")}</span>{(bill.payments ?? []).filter(hasReceipt).map((p) => <button key={p.at} type="button" disabled={!!busy} onClick={() => void act("receipt", { at: p.at })} className="min-h-10 rounded-lg border border-border bg-surface px-3 font-semibold">🧾 {inr(p.paise)}</button>)}</p>
       )}
       {bill.status === "cancelled" && bill.cancel_reason && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700 print:hidden">{T("Cancelled", "रद्द")}: {bill.cancel_reason}</p>}
       {can("cost") && bill.kind === "sale" && bill.status !== "cancelled" && <p className="text-[12px] text-muted print:hidden">{T("Profit on this bill", "इस बिल का मुनाफ़ा")}: <b>{inr(bill.profit_paise)}</b> <span>({T("only you see this", "ये सिर्फ़ आपको दिखता है")})</span></p>}

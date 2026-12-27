@@ -71,6 +71,7 @@ export const STAFF_TILES: StaffTile[] = [
   { href: "/poster/crm", emoji: "👥", en: "CRM", hi: "CRM", any: ["crm"] },
   { href: "/poster/mobile/bill", emoji: "🧾", en: "New bill", hi: "नया बिल", any: ["bill", "accounts"] },
   { href: "/poster/mobile/bills", emoji: "💰", en: "Bills", hi: "बिल", any: ["bill", "accounts"] },
+  { href: "/poster/mobile/papers", emoji: "🚚", en: "Challan and other papers", hi: "चालान और बाक़ी काग़ज़", any: ["bill", "stock", "accounts"] },
   { href: "/poster/mobile/items", emoji: "📦", en: "Items and stock", hi: "Item और stock", any: ["stock"] },
   { href: "/poster/mobile/purchase", emoji: "🛒", en: "Purchase", hi: "ख़रीद", any: ["stock"] },
   { href: "/poster/mobile/expenses", emoji: "💸", en: "Expenses", hi: "ख़र्चे", any: ["expense", "accounts"] },

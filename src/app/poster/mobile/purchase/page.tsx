@@ -6,7 +6,7 @@ import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, LoaderCircle, MessageCircle, PackageCheck, Search, Trash2 } from "lucide-react";
+import { ArrowLeft, FileText, LoaderCircle, MessageCircle, PackageCheck, Search, Trash2 } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { useWorkspace } from "@/components/orders/orders-common";
@@ -44,7 +44,7 @@ export default function PurchasePage() {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; t: string } | null>(null);
   const [pay, setPay] = useState<{ id: string; amount: string }>({ id: "", amount: "" });
-  const [order, setOrder] = useState(false);
+  const [order, setOrder] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("order") === "1");
   const [poId, setPoId] = useState("");
   const [sendPo, setSendPo] = useState<{ phone: string; text: string } | null>(null);
 
@@ -98,6 +98,16 @@ export default function PurchasePage() {
     try { const r = await api<{ error?: string }>("/api/mobile/purchases", { method: "PATCH", json: { as: ws.as || undefined, action: "cancel", id } }); if (!r.ok) setNote({ ok: false, t: r.data?.error || "" }); else void load(); } catch { /* offline */ }
     setBusy(false);
   }
+  // The order, or the goods received note, as a paper to print or send (lib/papers.ts): made once, then opened.
+  async function paper(id: string, kind: "po" | "grn") {
+    setBusy(true); setNote(null);
+    try {
+      const r = await api<{ paper?: { id: string }; error?: string }>("/api/mobile/papers", { method: "POST", json: { as: ws.as || undefined, kind, purchase_id: id } });
+      if (r.ok && r.data.paper) { router.push(`/poster/mobile/papers/${r.data.paper.id}${asQ}`); return; }
+      setNote({ ok: false, t: r.data?.error || T("Could not make the paper.", "काग़ज़ नहीं बना।") });
+    } catch { setNote({ ok: false, t: T("No internet.", "इंटरनेट नहीं है।") }); }
+    setBusy(false);
+  }
   function receive(p: Past) {
     if (!d) return;
     setOrder(false); setPoId(p.id); setSendPo(null); setNote(null);
@@ -142,6 +152,7 @@ export default function PurchasePage() {
               <div className="mt-1.5 flex flex-wrap gap-2">
                 <button type="button" onClick={() => receive(p)} className="min-h-10 inline-flex items-center gap-1 rounded-lg grad-brand px-3 py-1.5 text-xs font-semibold text-white"><PackageCheck className="h-3.5 w-3.5" /> {T("Goods came", "माल आ गया")}</button>
                 {p.supplier_phone && <a href={waTo(p.supplier_phone, poText(d.setup.shopName || "", p, hi))} target="_blank" rel="noreferrer" className="min-h-10 inline-flex items-center gap-1 rounded-lg border border-[#25D366] px-3 py-1.5 text-xs font-semibold text-[#128C7E]"><MessageCircle className="h-3.5 w-3.5" /> WhatsApp</a>}
+                <button type="button" disabled={busy} onClick={() => void paper(p.id, "po")} className="min-h-10 inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 text-xs font-semibold"><FileText className="h-3.5 w-3.5" /> PO / PDF</button>
                 <button type="button" disabled={busy} onClick={() => void cancelPo(p.id)} className="text-xs font-semibold text-muted">{T("Cancel order", "Order रद्द")}</button>
               </div>
             </div>
@@ -198,6 +209,7 @@ export default function PurchasePage() {
             <div key={p.id} className="rounded-2xl border border-border bg-surface px-3 py-2 text-sm">
               <p className="flex justify-between gap-2"><span className="truncate font-semibold">{p.supplier_name || T("Supplier", "सप्लायर")}{p.bill_no ? ` · ${p.bill_no}` : ""}</span>{can("cost") && <b className="shrink-0 tabular-nums">{inr(p.total_paise)}</b>}</p>
               <p className="truncate text-[12px] text-muted">{new Date(p.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })} · {(p.lines ?? []).map((l) => `${l.name} ×${l.qty}`).join(", ")}{can("cost") && p.total_paise > p.paid_paise ? ` · ${T("to pay", "देना बाकी")} ${inr(p.total_paise - p.paid_paise)}` : ""}</p>
+              <button type="button" disabled={busy} onClick={() => void paper(p.id, "grn")} className="mr-3 mt-1 inline-flex min-h-10 items-center gap-1 text-xs font-semibold text-brand-ink"><FileText className="h-3.5 w-3.5" /> {T("Goods received note", "माल मिलने की पर्ची")}</button>
               {can("cost") && p.total_paise > p.paid_paise && (pay.id === p.id
                 ? <span className="mt-1 flex flex-wrap items-center gap-1.5"><input autoFocus className={`${small} w-28`} inputMode="decimal" placeholder="₹" value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} /><button type="button" disabled={busy || !paiseOf(pay.amount)} onClick={() => void paySupplier()} className="inline-flex min-h-10 items-center justify-center rounded-lg grad-brand px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">{T("Paid", "दे दिया")}</button><button type="button" onClick={() => setPay({ id: "", amount: "" })} className="text-xs text-muted">{T("Close", "बंद")}</button></span>
                 : <button type="button" onClick={() => setPay({ id: p.id, amount: String((p.total_paise - p.paid_paise) / 100) })} className="mt-1 text-xs font-semibold text-brand-ink">{T("Note a payment to the supplier →", "सप्लायर को दिया पैसा दर्ज करें →")}</button>)}

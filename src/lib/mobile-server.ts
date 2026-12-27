@@ -133,7 +133,8 @@ export const qtyAt = (i: Pick<ItemRow, "id" | "qty">, store: string, branches: R
 
 /* ---------------- bills ---------------- */
 
-export type NewBill = Partial<Pick<BillRow, "ref_bill_id" | "store">> & Pick<BillRow, "customer_name" | "customer_phone" | "customer_gstin" | "customer_state" | "lines" | "payments" | "discount_paise" | "notes" | "due_date" | "client_id" | "created_by" | "created_by_name">;
+/** from_paper: the order or proforma it was made from (lib/papers-server.ts). */
+export type NewBill = { from_paper?: string } & Partial<Pick<BillRow, "ref_bill_id" | "store">> & Pick<BillRow, "customer_name" | "customer_phone" | "customer_gstin" | "customer_state" | "lines" | "payments" | "discount_paise" | "notes" | "due_date" | "client_id" | "created_by" | "created_by_name">;
 
 /**
  * The bill's lines made true against the stock: cost, HSN, GST rate and warranty always come from the item (never from the app);

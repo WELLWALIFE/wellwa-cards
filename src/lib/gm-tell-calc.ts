@@ -61,6 +61,9 @@ export type ReplyPlan = { provider: Place; item_id: string; kind: "review" | "co
 export const stars = (n: number | null) => (n && n >= 1 && n <= 5 ? `${"★".repeat(Math.round(n))}${"☆".repeat(5 - Math.round(n))}` : "");
 
 /* ---------------- what the AI may ask for ---------------- */
+/** What the bill book can make on being told: a bill, an estimate, or a paper (lib/papers.ts). */
+export const BILL_TYPES = ["sale", "estimate", "proforma", "order", "challan"] as const;
+export type BillType = (typeof BILL_TYPES)[number];
 export type WantLine = { name: string; alt: string; qty: number; price: number | null };
 /** One thing the owner wants done, as the AI read it. Amounts are rupees. A value the owner did not say is null / "" — the app then
  *  asks for it, it is never guessed. */
@@ -77,7 +80,7 @@ export type Want =
   | { do: "lead_note"; who: string; alt: string; note: string }
   | { do: "lead_stage"; who: string; alt: string; stage: Stage | ""; reason: string }
   | { do: "lead_task"; who: string; alt: string; type: TaskType; title: string; at: string }
-  | { do: "bill"; type: "sale" | "estimate"; customer: string; phone: string; lines: WantLine[]; paid: "" | PayMode; discount: number }
+  | { do: "bill"; type: BillType; customer: string; phone: string; lines: WantLine[]; paid: "" | PayMode; discount: number }
   | { do: "bill_pay"; who: string; alt: string; amount: number | null; mode: "" | PayMode }
   | { do: "work"; to: string; alt: string; title: string; at: string }
   | { do: "remind"; title: string; at: string; /** a reminder that repeats (the caring partner, src/lib/partner-calc.ts); absent for a one-time to-do */ repeat?: "daily" | "weekly" | "monthly"; times?: string[]; days?: number[]; until?: string; kind?: string }
@@ -147,7 +150,7 @@ function cleanWant(raw: unknown): Want | null {
     case "lead_task": return who ? { do: "lead_task", who, alt, type: oneOf(o.type, TASK_TYPES, "call"), title: S(o.title, 120), at: at(o.at) } : null;
     case "bill": {
       const lines = (Array.isArray(o.lines) ? o.lines : []).slice(0, 12).map((x): WantLine => { const l = obj(x); return { name: S(l.name, 100), alt: S(l.alt, 100), qty: Math.max(1, whole(l.qty, 9999) ?? 1), price: above0(l.price) }; }).filter((l) => l.name);
-      return lines.length ? { do: "bill", type: o.type === "estimate" ? "estimate" : "sale", customer: S(o.customer, 80), phone: S(o.phone, 24), lines, paid: mode(o.paid), discount: amount(o.discount) ?? 0 } : null;
+      return lines.length ? { do: "bill", type: oneOf(o.type, BILL_TYPES, "sale"), customer: S(o.customer, 80), phone: S(o.phone, 24), lines, paid: mode(o.paid), discount: amount(o.discount) ?? 0 } : null;
     }
     case "bill_pay": return who ? { do: "bill_pay", who, alt, amount: above0(o.amount), mode: mode(o.mode) } : null;
     case "work": { const title = S(o.title, 200), to = S(o.to, 80); return to && title.length >= 2 ? { do: "work", to, alt, title, at: at(o.at) } : null; }
@@ -222,6 +225,7 @@ export const SCREENS: Record<string, { href: string; en: string; hi: string; abo
   training: { href: "/poster/ai", en: "AI Training", hi: "AI Training", about: "what the AI that answers customers knows and says, and to whom it answers" },
   bill: { href: "/poster/mobile/bill", en: "New bill", hi: "नया बिल", about: "a bill with an IMEI / serial number, an exchange, a branch, part payment" },
   bills: { href: "/poster/mobile/bills", en: "Bills", hi: "बिल", about: "returns, cancelling a bill, sending a bill to the customer, payment reminders, printing" },
+  papers: { href: "/poster/mobile/papers", en: "Challan and papers", hi: "चालान और काग़ज़", about: "a challan, order or proforma made from an earlier paper, many challans on one bill, a receipt, an advance, a payment voucher, a debit note, a purchase order as PDF, goods coming back" },
   items: { href: "/poster/mobile/items", en: "Items and stock", hi: "सामान और स्टॉक", about: "IMEI items, barcodes, the GST rate, the low-stock level, branch stock" },
   purchase: { href: "/poster/mobile/purchase", en: "Purchase", hi: "ख़रीद", about: "goods bought from a supplier, supplier bills" },
   expenses: { href: "/poster/mobile/expenses", en: "Expenses", hi: "ख़र्चे", about: "the shop's expenses" },
@@ -273,7 +277,7 @@ ACTIONS
 {"do":"lead_note","who":"","alt":"","note":""}   write a note on a lead.
 {"do":"lead_stage","who":"","alt":"","stage":"","reason":""}   move a lead to a stage: a key from STAGES. "reason" only for lost.
 {"do":"lead_task","who":"","alt":"","type":"call","title":"","at":"YYYY-MM-DDTHH:mm"}   a follow-up on a lead. type: call, whatsapp, visit, meeting or other.
-{"do":"bill","type":"sale","customer":"","phone":"","lines":[{"name":"","alt":"","qty":1,"price":null}],"paid":"","discount":0}   make a bill (type "sale") or an estimate / quotation (type "estimate") in the bill book. A line's "price" only if the owner said a price for it. "paid": cash, upi, card or bank only if the owner said the money came and how, else "".
+{"do":"bill","type":"sale","customer":"","phone":"","lines":[{"name":"","alt":"","qty":1,"price":null}],"paid":"","discount":0}   make a bill (type "sale"), an estimate / quotation (type "estimate"), a proforma invoice ("proforma"), a customer's order for goods to be sent later ("order") or a delivery challan ("challan") in the bill book. An order TO a supplier is not this. A line's "price" only if the owner said a price for it. "paid": cash, upi, card or bank only if the owner said the money came and how, else "".
 {"do":"bill_pay","who":"","alt":"","amount":0,"mode":""}   money received from a customer against a bill that was due. "mode": cash, upi, card or bank, only if said.
 {"do":"work","to":"","alt":"","title":"","at":""}   give a piece of work to someone in TEAM. "at": by when, if said.
 {"do":"remind","title":"","at":"","repeat":"","times":[],"days":[],"until":"","kind":""}   the owner's own reminder or to-do. Once: "at". One that repeats: "repeat" daily, weekly or monthly, and "times" = EVERY clock time said, 24-hour "HH:MM" India time ("remind me daily at 9 for my medicine" → "kind":"medicine","repeat":"daily","times":["09:00"]; "दिन में तीन बार 8, 2 और 9 बजे" → "times":["08:00","14:00","21:00"]). "days": only when weekdays were named, 0 Sunday to 6 Saturday (then "repeat":"daily"). "until": the last day YYYY-MM-DD, only if said. "kind": medicine, food, water, sleep, exercise, study, meeting, call or payment, only when it clearly is that, else "".
@@ -441,7 +445,7 @@ export type Plan =
   | { do: "lead_note"; id: string; name: string; note: string }
   | { do: "lead_stage"; id: string; name: string; from: string; to: Stage; reason: string; back: boolean }
   | { do: "lead_task"; id: string; name: string; type: TaskType; title: string; due: string }
-  | { do: "bill"; type: "sale" | "estimate"; customer: string; phone: string; lines: { itemId: string; name: string; qty: number; price: number }[]; discount: number; paid: "" | PayMode; total: number }
+  | { do: "bill"; type: BillType; customer: string; phone: string; lines: { itemId: string; name: string; qty: number; price: number }[]; discount: number; paid: "" | PayMode; total: number }
   | { do: "bill_pay"; who: string; mode: PayMode; parts: { id: string; code: string; paise: number }[] }
   | { do: "work"; personId: string; name: string; title: string; due: string | null }
   | { do: "remind"; title: string; due: string | null; repeat?: "daily" | "weekly" | "monthly"; times?: string[]; days?: number[]; until?: string; kind?: string }

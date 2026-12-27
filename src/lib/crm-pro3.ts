@@ -80,7 +80,7 @@ export function cleanItems(v: unknown): SaleItem[] {
   })).filter((x) => x.name && x.qty > 0);
 }
 const itemsTotal = (items: (SaleItem & { discount_pct?: number })[]) => items.reduce((n, i) => n + Math.round(i.qty * i.rate_paise * (1 - (i.discount_pct ?? 0) / 100)), 0);
-async function leadIn(scope: Scope, id: string) {
+export async function leadIn(scope: Scope, id: string) {
   return list(await restAsService<{ id: string; name: string; phone: string; city: string; address: string; business: string; status: string }[]>(`leads?id=eq.${id}&${scopeFilter(scope)}&select=id,name,phone,city,address,business,status&limit=1`))[0] ?? null;
 }
 export async function salesOf(scope: Scope, leadId?: string): Promise<SaleRow[]> {

@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { restAsService } from "@/lib/poster-server";
 import { BILL_COLS, dayClose, type BillRow } from "@/lib/mobile";
 import { hideBillCost, itemsOf, msCtx, msHas, shopOf, unitCounts } from "@/lib/mobile-server";
+import { addAdvances } from "@/lib/papers";
+import { openAdvances } from "@/lib/papers-server";
 import { istDay } from "@/lib/jewellery-server";
 import type { Payment } from "@/lib/jewellery";
 
@@ -32,7 +34,8 @@ export async function GET(request: Request) {
     // A staff login's own sale this month, against the target the owner set.
     !access.owner ? restAsService<{ total_paise: number; kind: string }[]>(`ms_bills?owner_id=eq.${scope.ownerId}&created_by=eq.${scope.userId}&kind=in.(sale,return)&status=neq.cancelled&created_at=gte.${monthStart}&select=total_paise,kind&limit=5000`).catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
   ]);
-  const close = dayClose(list(touched), day);
+  // An advance is money of the day it came, even before its bill is made.
+  const close = addAdvances(dayClose(list(touched), day), (await openAdvances(scope.ownerId, "", from)).filter((p) => all || p.created_by === scope.userId), day);
   if (!msHas(access, "cost")) close.profit = 0;
   // Advances on jobs that have no bill yet: money in the drawer today. (Once the bill is made, the bill carries them.)
   const jobs = { open: 0, ready: 0, late: 0 };

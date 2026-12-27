@@ -9,8 +9,10 @@ export type Ledger = { rows: LedgerRow[]; billed: number; paid: number; balance:
 type B = Pick<BillRow, "kind" | "status" | "code" | "total_paise" | "payments" | "created_at">;
 const istDay = (iso: string) => { const t = Date.parse(iso); return Number.isNaN(t) ? "" : new Date(t + 330 * 60_000).toISOString().slice(0, 10); };
 
-export function ledgerOf(bills: B[]): Ledger {
+/** `advances`: money taken before any bill, not yet put on one. */
+export function ledgerOf(bills: B[], advances: { code: string; at: string; paise: number; mode: string }[] = []): Ledger {
   const rows: LedgerRow[] = [];
+  for (const a of advances) if (a.paise > 0) rows.push({ at: a.at, day: istDay(a.at), code: a.code, what: "paid", note: `${a.mode.toUpperCase()} · Advance`, debit: 0, credit: a.paise, balance: 0 });
   for (const b of bills) {
     if (b.kind !== "sale" || b.status === "cancelled") continue;
     rows.push({ at: b.created_at, day: istDay(b.created_at), code: b.code, what: "bill", note: "", debit: Math.max(0, b.total_paise || 0), credit: 0, balance: 0 });

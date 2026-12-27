@@ -98,6 +98,9 @@ function world({ hi = false } = {}) {
       if (j.kind === "sale") for (const l of j.lines) { const it = db.ms_items.find((x) => x.id === l.itemId); if (it) it.qty -= l.qty; }
       return ok({ bill, sent: null });
     }
+    if (p === "/api/mobile/papers") { const x = { id: uuid(), code: "DC/1", total_paise: j.lines.reduce((a, l) => a + l.qty * l.price, 0) - j.discount_paise, status: "open" }; (w.own.papers ??= []).push({ ...x, sent: j }); return ok({ paper: x }); }
+    const pap = p.match(/^\/api\/mobile\/papers\/([0-9a-f-]{36})$/);
+    if (pap) { const x = (w.own.papers ?? []).find((y) => y.id === pap[1]); if (!x) return no(404, "Paper not found."); x.status = "cancelled"; return ok({ paper: x }); }
     const one = p.match(/^\/api\/mobile\/bills\/([0-9a-f-]{36})$/);
     if (one) {
       const bill = db.ms_bills.find((b) => b.id === one[1] && b.owner_id === owner); if (!bill) return no(404, "Bill not found.");
@@ -498,6 +501,25 @@ test("a bill: on credit needs the customer's number, an estimate takes no money,
   assert.equal((await note1(w, bill({ paid: "cash", lines: [line({ name: "phone x" })] }))).link.href, "/poster/mobile/bill");
   w.multi = true;
   assert.match((await note1(w, bill({ paid: "cash" }))).text, /more than one branch/);
+});
+
+test("a challan, an order and a proforma are papers: made on yes in their own place, never a bill, and cancelled there", async () => {
+  const w = world();
+  const fan = w.item({ name: "Ceiling Fan", price_paise: 240000, qty: 1 });
+  const row = await card1(w, { do: "bill", type: "challan", customer: "Asha", phone: "", lines: [{ name: "fan", alt: "", qty: 2, price: null }], paid: "cash", discount: 0 });
+  assert.match(row.card.title, /challan/); assert.match(row.card.warn[0], /the challan is for 2/);
+  assert.ok(row.card.lines.some((l) => /stock goes down as soon as the challan/.test(l))); assert.ok(!row.card.lines.some((l) => /Paid|credit/.test(l)));
+  assert.equal(w.own.papers, undefined);
+  const done = await w.yes(row.id);
+  assert.equal(w.bills().length, 0); assert.equal(w.own.papers.length, 1);
+  assert.deepEqual(w.own.papers[0].sent, { kind: "challan", client_id: `gm-${row.id}`, lines: [{ itemId: fan.id, name: "Ceiling Fan", qty: 2, price: 240000, discount: 0 }], party_name: "Asha", party_phone: "", discount_paise: 0, meta: { purpose: "sale" } });
+  assert.match(done.result.text, /challan is made: DC\/1/); assert.match(done.result.link.href, /\/poster\/mobile\/papers\//);
+  assert.equal((await w.undo(row.id)).status, "undone"); assert.equal(w.own.papers[0].status, "cancelled");
+  // Whose it is must be said; an IMEI item may be on an order but not on a challan from here.
+  assert.equal((await w.does({ do: "bill", type: "order", customer: "", phone: "", lines: [{ name: "fan", alt: "", qty: 1, price: null }], paid: "", discount: 0 })).kind, "ask");
+  w.item({ name: "Phone Z", price_paise: 100000, qty: 0, serial: true });
+  const z = (type) => ({ do: "bill", type, customer: "Asha", phone: "", lines: [{ name: "Phone Z", alt: "", qty: 1, price: null }], paid: "", discount: 0 });
+  assert.match((await card1(w, z("order"))).card.title, /order/); assert.equal((await note1(w, z("challan"))).link.href, "/poster/mobile/papers");
 });
 
 test("a bill is never made for another total than the card showed", async () => {

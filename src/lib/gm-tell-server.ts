@@ -28,7 +28,7 @@ import type { WebAnswer } from "@/lib/web-ask";
 import {
   BIZ_NAMES, BIZ_STORE, PLACE_NAMES, ROUTER_SYSTEM, STAGES, atIso, billLine, billPhone, cleanPhone, cleanRouted, clip, istDay, modeName, norm, nowLine, paiseOf, pick, priceText, routerInput, rs, sayNone, sayWhich, screenLink,
   bizValue, daySay, daysBetween, showPhone, siteWarnings, stars, splitPay, stageName, taskName, whenSay, withRupee,
-  type BizField, type Link, type Picked, type Place, type ReplyPlan, type Plan, type Reply, type Result, type Shown, type Status, type TellCard, type Want,
+  type BillType, type BizField, type Link, type Picked, type Place, type ReplyPlan, type Plan, type Reply, type Result, type Shown, type Status, type TellCard, type Want,
 } from "@/lib/gm-tell-calc";
 
 /* ---------------- what it works with ---------------- */
@@ -378,6 +378,7 @@ async function planFor(ctx: Ctx, w: Want): Promise<Out> {
       if (shop.multi) return { no: T(hi, "आपकी एक से ज़्यादा branch हैं: बिल किस branch से बनेगा यह ‘नया बिल’ की स्क्रीन पर चुना जाता है।", "You have more than one branch: which branch a bill comes from is chosen on the New bill screen."), link: screenLink("bill", hi) };
       const named = shop.items.map((i) => ({ ...i, name: itemTitle(i), more: rs(i.price_paise) }));
       const lines: { itemId: string; name: string; qty: number; price: number }[] = [], warn: string[] = [];
+      const paper = PAPER_NAMES[w.type];
       for (const l of w.lines) {
         const got = pick(named, l.name, l.alt);
         if ("many" in got) return { ask: sayWhich(l.name, got.many, hi) };
@@ -387,10 +388,11 @@ async function planFor(ctx: Ctx, w: Want): Promise<Out> {
           continue;
         }
         const i = got.one;
-        if (i.serial) return { no: T(hi, `${i.name} IMEI / सीरियल वाला सामान है: इसका बिल ‘नया बिल’ की स्क्रीन पर IMEI स्कैन करके बनता है।`, `${i.name} is an IMEI / serial item: its bill is made on the New bill screen by scanning the IMEI.`), link: screenLink("bill", hi) };
+        if (i.serial && w.type === "challan") return { no: T(hi, `${i.name} IMEI / सीरियल वाला सामान है: इसका चालान ‘काग़ज़’ की स्क्रीन पर नंबर लिखकर बनता है।`, `${i.name} is an IMEI / serial item: its challan is made on the papers screen with the number written.`), link: screenLink("papers", hi) };
+        if (i.serial && !paper) return { no: T(hi, `${i.name} IMEI / सीरियल वाला सामान है: इसका बिल ‘नया बिल’ की स्क्रीन पर IMEI स्कैन करके बनता है।`, `${i.name} is an IMEI / serial item: its bill is made on the New bill screen by scanning the IMEI.`), link: screenLink("bill", hi) };
         const price = l.price !== null ? paiseOf(l.price) : i.price_paise;
         if (!price) return { ask: T(hi, `${i.name} का दाम बिल बुक में नहीं लिखा है। किस दाम पर बिल बनाना है?`, `${i.name} has no price in the bill book. At what price should I bill it?`) };
-        if (w.type === "sale" && i.kind !== "service" && i.qty < l.qty) warn.push(T(hi, `${i.name}: स्टॉक में सिर्फ़ ${i.qty} लिखे हैं, बिल ${l.qty} का है।`, `${i.name}: only ${i.qty} are in stock; the bill is for ${l.qty}.`));
+        if ((w.type === "sale" || w.type === "challan") && i.kind !== "service" && i.qty < l.qty) warn.push(T(hi, `${i.name}: स्टॉक में सिर्फ़ ${i.qty} लिखे हैं, ${w.type === "challan" ? "चालान" : "बिल"} ${l.qty} का है।`, `${i.name}: only ${i.qty} are in stock; the ${w.type === "challan" ? "challan" : "bill"} is for ${l.qty}.`));
         lines.push({ itemId: i.id, name: i.name, qty: l.qty, price });
       }
       let phone = w.phone ? billPhone(w.phone) : "", fromCrm = false;
@@ -399,16 +401,18 @@ async function planFor(ctx: Ctx, w: Want): Promise<Out> {
       if (!phone && w.customer) { const got = await findLead(ownerId, w.customer, ""); if ("one" in got && norm(got.one.name ?? "") === norm(w.customer) && billPhone(got.one.phone)) { phone = billPhone(got.one.phone); fromCrm = true; } }
       const paid = w.type === "sale" ? w.paid : "";
       if (w.type === "sale" && !paid && !phone) return { ask: T(hi, "पैसे मिल गए (नकद / UPI / कार्ड / बैंक) या उधार है? उधार हो तो ग्राहक का मोबाइल नंबर भी बताएँ।", "Did the money come (cash / UPI / card / bank) or is it on credit? For credit, tell me the customer's mobile number too.") };
-      const discount = paiseOf(w.discount), sum = billSum(lines, discount, shop);
+      if (paper && !w.customer && !phone) return { ask: T(hi, `${paper.hi} किसके नाम का बनाना है?`, `Whose name goes on the ${paper.en}?`) };
+      const discount = paiseOf(w.discount), sum = billSum(lines, discount, paper ? { ...shop, combos: [] } : shop);
       if (sum.total <= 0) return { ask: T(hi, "बिल की रक़म शून्य आ रही है। सामान, गिनती और दाम दोबारा बताएँ।", "The bill comes to zero. Tell me the items, the count and the price again.") };
       const est = w.type === "estimate";
       return { plan: { do: "bill", type: w.type, customer: w.customer, phone, lines, discount, paid, total: sum.total },
-        card: { title: est ? T(hi, "एस्टिमेट बनेगा", "An estimate will be made") : T(hi, "बिल बनेगा", "A bill will be made"), undo: true, ...(warn.length ? { warn } : {}), lines: [
+        card: { title: paper ? T(hi, `${paper.hi} बनेगा`, `The ${paper.en} will be made`) : est ? T(hi, "एस्टिमेट बनेगा", "An estimate will be made") : T(hi, "बिल बनेगा", "A bill will be made"), undo: true, ...(warn.length ? { warn } : {}), lines: [
           ...(w.customer || phone ? [`${T(hi, "ग्राहक", "Customer")}: ${[w.customer, phone ? `${showPhone(phone)}${fromCrm ? T(hi, " (नंबर CRM से)", " (number from the CRM)") : ""}` : ""].filter(Boolean).join(" — ")}`] : []),
           ...lines.map(billLine),
           ...(discount ? [`${T(hi, "छूट", "Discount")}: ${rs(Math.min(discount, sum.gross))}`] : []), ...(sum.combo ? [`${T(hi, "Combo की छूट", "Combo offer")}: ${rs(sum.combo)}`] : []),
           `${T(hi, "कुल", "Total")}: ${rs(sum.total)}`,
-          ...(est ? [] : [paid ? T(hi, `भुगतान: ${modeName(paid, hi)}, पूरा`, `Paid in full: ${modeName(paid, hi)}`) : T(hi, `उधार: ${rs(sum.total)} बाकी रहेगा`, `On credit: ${rs(sum.total)} stays due`), T(hi, "बिल बनते ही स्टॉक घट जाएगा।", "The stock goes down as soon as the bill is made.")]),
+          ...(w.type === "challan" ? [T(hi, "चालान बनते ही स्टॉक घट जाएगा।", "The stock goes down as soon as the challan is made.")] : []),
+          ...(est || paper ? [] : [paid ? T(hi, `भुगतान: ${modeName(paid, hi)}, पूरा`, `Paid in full: ${modeName(paid, hi)}`) : T(hi, `उधार: ${rs(sum.total)} बाकी रहेगा`, `On credit: ${rs(sum.total)} stays due`), T(hi, "बिल बनते ही स्टॉक घट जाएगा।", "The stock goes down as soon as the bill is made.")]),
           T(hi, "ग्राहक को कोई मैसेज नहीं जाएगा।", "No message goes to the customer."),
         ] } };
     }
@@ -702,6 +706,8 @@ async function planFor(ctx: Ctx, w: Want): Promise<Out> {
   }
 }
 /** The bill's total, worked out the way the bill book itself does (src/lib/mobile.ts): combo offers and the rounding included. */
+/** The kinds of "bill" that are papers (lib/papers.ts), with their names. */
+const PAPER_NAMES: Partial<Record<BillType, { en: string; hi: string }>> = { proforma: { en: "proforma", hi: "Proforma" }, order: { en: "order", hi: "Order" }, challan: { en: "challan", hi: "चालान" } };
 function billSum(lines: { itemId: string; qty: number; price: number }[], discount: number, shop: Shop): { total: number; gross: number; combo: number } {
   const bl = lines.map((l) => cleanLine({ itemId: l.itemId, name: "x", qty: l.qty, price: l.price }));
   const combo = comboOff(bl, shop.combos);
@@ -894,9 +900,15 @@ async function run(ctx: Ctx, row: Row): Promise<Done> {
       return { ok: true, result: { text: T(hi, `${p.name} के लिए याद लग गई: ${whenSay(p.due, hi)}।`, `The follow-up for ${p.name} is set: ${whenSay(p.due, hi)}.`), link: { href: `/poster/crm?lead=${p.id}`, label: T(hi, "लीड खोलें", "Open the lead") } } };
     }
     case "bill": {
-      const shop = await hands.shop(), sum = billSum(p.lines, p.discount, shop);
+      const paper = PAPER_NAMES[p.type], shop = await hands.shop(), sum = billSum(p.lines, p.discount, paper ? { ...shop, combos: [] } : shop);
       // Never a bill for a different total than the card showed.
       if (!shop.open || sum.total !== p.total) return fail(T(hi, `इस बीच हिसाब बदल गया है (कुल अब ${rs(sum.total)} आ रहा है), इसलिए बिल नहीं बनाया। एक बार फिर बोलें।`, `The sums changed meanwhile (the total now comes to ${rs(sum.total)}), so no bill was made. Say it once more.`));
+      if (paper) {
+        const r = await api<{ paper?: { id?: string; code?: string; total_paise?: number } }>("/api/mobile/papers", { json: { kind: p.type, client_id: `gm-${row.id}`, lines: p.lines.map((l) => ({ itemId: l.itemId, name: l.name, qty: l.qty, price: l.price, discount: 0 })), party_name: p.customer, party_phone: p.phone, discount_paise: p.discount, meta: p.type === "challan" ? { purpose: "sale" } : {} } });
+        const x = r.data?.paper;
+        if (!r.ok || !isId(x?.id)) return fail(why(hi, r, `${paper.hi} नहीं बना`, `The ${paper.en} was not made`));
+        return { ok: true, undo: { paperId: x.id }, result: { link: { href: `/poster/mobile/papers/${x.id}`, label: T(hi, `${paper.hi} देखें / PDF`, `See the ${paper.en} / PDF`) }, text: T(hi, `${paper.hi} बन गया: ${x.code ?? ""} — ${rs(x.total_paise ?? p.total)}।`, `The ${paper.en} is made: ${x.code ?? ""} — ${rs(x.total_paise ?? p.total)}.`) } };
+      }
       const r = await api<{ bill?: { id?: string; code?: string; total_paise?: number; balance_paise?: number } }>("/api/mobile/bills", { json: { kind: p.type, client_id: `gm-${row.id}`, lines: p.lines.map((l) => ({ itemId: l.itemId, name: l.name, qty: l.qty, price: l.price, discount: 0 })),
         payments: p.type === "sale" && p.paid ? [{ mode: p.paid, paise: p.total, ref: "" }] : [], customer_name: p.customer, customer_phone: p.phone, discount_paise: p.discount, send: false } });
       const b = r.data?.bill;
@@ -1125,6 +1137,11 @@ async function unrun(ctx: Ctx, row: Row): Promise<{ ok: boolean; text: string; s
       return r.ok ? { ok: true, text: T(hi, `${p.name} को पहले वाली स्टेज में वापस कर दिया।`, `${p.name} is back in the stage it was in.`) } : { ok: false, text: why(hi, r, "स्टेज वापस नहीं हुई", "The stage was not put back") };
     }
     case "bill": {
+      const paper = PAPER_NAMES[p.type];
+      if (paper) {
+        const r = isId(u.paperId) ? await api(`/api/mobile/papers/${u.paperId}`, { method: "PATCH", json: { action: "cancel", reason: T(hi, "AI Manager से बना था, मालिक ने वापस लिया", "Made through the AI Manager, taken back by the owner") } }) : null;
+        return r?.ok ? { ok: true, text: T(hi, `${paper.hi} रद्द कर दिया।`, `The ${paper.en} is cancelled.`) } : { ok: false, text: r ? why(hi, r, `${paper.hi} रद्द नहीं हुआ`, `The ${paper.en} was not cancelled`) : T(hi, "वह काग़ज़ नहीं मिला।", "That paper was not found."), link: screenLink("papers", hi) };
+      }
       const id = isId(u.billId) ? u.billId : "";
       const r = id ? await api(`/api/mobile/bills/${id}`, { method: "PATCH", json: { action: "cancel", reason: T(hi, "AI Manager से बना था, मालिक ने वापस लिया", "Made through the AI Manager, taken back by the owner") } }) : null;
       if (!r?.ok) return { ok: false, text: r ? why(hi, r, "बिल रद्द नहीं हुआ", "The bill was not cancelled") : T(hi, "वह बिल नहीं मिला।", "That bill was not found."), link: screenLink("bills", hi) };

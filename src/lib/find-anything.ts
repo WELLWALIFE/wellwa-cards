@@ -49,7 +49,7 @@ export const PAGES: Found[] = [
 
 /** The words people type for a tool that its own name and line do not have. */
 export const WORDS: Record<string, string> = {
-  "/poster/mobile/bill": "bill invoice gst banana bikri", "/poster/mobile/bills": "udhaar udhar baki baaki payment due paisa lena bill", "/poster/mobile/ledger": "khata khaata hisab hisaab udhaar customer",
+  "/poster/mobile/bill": "bill invoice gst banana bikri", "/poster/mobile/papers": "challan chalan delivery proforma order po purchase order grn receipt raseed rasid voucher debit note packing slip advance kagaz maal bhejna transporter gaadi", "/poster/mobile/bills": "udhaar udhar baki baaki payment due paisa lena bill", "/poster/mobile/ledger": "khata khaata hisab hisaab udhaar customer",
   "/poster/mobile/items": "stock maal saman item barcode", "/poster/mobile/purchase": "kharid supplier purchase maal", "/poster/mobile/expenses": "kharcha kharche expense",
   "/poster/mobile/reports": "gst profit munafa report tax", "/poster/mobile/settings": "upi qr payment gateway gst number bill logo signature razorpay online paisa bank printer print size", "/poster/mobile/bill?kind=estimate": "quotation estimate rate daam",
   "/poster/brand/setup": "logo brand colour color rang style", "/poster/brand": "logo banana design tagline", "/poster/site/link": "domain web address www link badalna username url",

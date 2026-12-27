@@ -53,6 +53,7 @@ export const TOOL_GROUPS: ToolGroup[] = [
   { key: "bills", emoji: "🧮", en: "Bills & accounts", hi: "बिल और हिसाब", home: "/poster/mobile", tools: [
     t("/poster/mobile/bill", "🧾", "New bill", "नया बिल", "A GST or plain bill in a minute, sent on WhatsApp", "एक मिनट में GST या सादा बिल, WhatsApp पर भेजें"),
     t("/poster/mobile/bill?kind=estimate", "📄", "Estimate / quotation", "Estimate / quotation (भाव)", "Send a quotation; the customer accepts it on the link", "Quotation भेजें; ग्राहक लिंक पर ही मंज़ूर कर देता है"),
+    t("/poster/mobile/papers", "🚚", "Challan, order & other papers", "चालान, order और बाक़ी काग़ज़", "Proforma, order, challan, PO, receipt, voucher, debit note", "Proforma, order, चालान, PO, रसीद, voucher, debit note"),
     t("/poster/mobile/bills", "💰", "All bills & udhaar", "सारे बिल और उधार", "Who has to pay how much, with one-tap reminders", "किसे कितना देना है, एक tap में याद दिलाएँ"),
     t("/poster/mobile/ledger", "📔", "Customer account (khaata)", "ग्राहक का खाता", "Every bill and payment of one customer, with the balance", "एक ग्राहक का हर बिल और जमा, बाक़ी के साथ"),
     t("/poster/mobile/items", "📦", "Items & stock", "Items और stock", "What you have, what is running low", "क्या माल है, क्या ख़त्म होने वाला है"),

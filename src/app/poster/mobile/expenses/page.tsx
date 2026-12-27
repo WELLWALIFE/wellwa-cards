@@ -119,6 +119,7 @@ export default function ExpensesPage() {
         <p className="text-sm font-bold">{new Date(`${month}-01T12:00:00`).toLocaleDateString("en-IN", { month: "long", year: "numeric" })}: <span className="text-danger">{inr(d.total)}</span></p>
         <button type="button" disabled={month >= d.today.slice(0, 7)} onClick={() => void load(shift(month, 1))} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border px-3 py-1.5 text-sm font-semibold disabled:opacity-40">→</button>
       </div>
+      <Link href={`/poster/mobile/papers/new${ws.q ? `?${ws.q}&` : "?"}kind=voucher`} className="inline-flex min-h-10 items-center text-sm font-semibold text-brand-ink">{T("Paid somebody and need their signature? Make a voucher →", "किसी को पैसा दिया और दस्तख़त चाहिए? Voucher बनाएँ →")}</Link>
       {Object.keys(d.byCat).length > 0 && <ul className="grid gap-x-4 rounded-2xl border border-border bg-surface p-3 text-[13px] sm:grid-cols-2">{Object.entries(d.byCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => <li key={k} className="flex justify-between"><span>{expenseCat(k, hi)}</span><b className="tabular-nums">{inr(v)}</b></li>)}</ul>}
       {d.expenses.length === 0 && <p className="rounded-2xl border border-dashed border-border p-4 text-center text-sm text-muted">{T("No expenses this month.", "इस महीने कोई ख़र्चा नहीं।")}</p>}
       <div className="space-y-1.5">

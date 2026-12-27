@@ -6,6 +6,7 @@ import { NextResponse } from "next/server";
 import { restAsService } from "@/lib/poster-server";
 import { cleanPhone } from "@/lib/jobs";
 import { cleanPurchaseLine, validImei, type PurchaseLine } from "@/lib/mobile";
+import { poMoved, purchasePaper } from "@/lib/papers-server";
 import { itemsByIds, msCtx, msDenied, msHas, qtyAdd } from "@/lib/mobile-server";
 
 const list = <T,>(r: { data: T[] | null }) => (Array.isArray(r.data) ? r.data : []);
@@ -31,6 +32,7 @@ export async function PATCH(request: Request) {
   const id = typeof b.id === "string" && /^[0-9a-f-]{36}$/i.test(b.id) ? b.id : "";
   if (b.action === "cancel") {
     const r = await restAsService<{ id: string }[]>(`ms_purchases?id=eq.${id || "00000000-0000-0000-0000-000000000000"}&owner_id=eq.${o}&status=eq.ordered&select=id`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ status: "cancelled" }) });
+    if (list(r).length) await poMoved(o, id, "cancelled");
     return list(r).length ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "Order not found." }, { status: 404 });
   }
   const row = id ? list(await restAsService<{ id: string; total_paise: number; paid_paise: number; notes: string }[]>(`ms_purchases?id=eq.${id}&owner_id=eq.${o}&select=id,total_paise,paid_paise,notes&limit=1`))[0] : null;
@@ -80,6 +82,8 @@ export async function POST(request: Request) {
   const total = lines.reduce((a, l) => a + l.qty * l.cost, 0);
   // Goods of an order: the order row itself becomes the purchase (so it is not counted twice).
   const po = poId ? list(await restAsService<{ id: string }[]>(`ms_purchases?id=eq.${poId}&owner_id=eq.${o}&status=eq.ordered&select=id&limit=1`))[0] : undefined;
+  // The order row is about to become the purchase: its paper keeps what was ordered, for the goods received note.
+  if (po) await purchasePaper(scope, setup, access, po.id, "po").catch(() => undefined);
   const r = await restAsService<{ id: string }[]>(po ? `ms_purchases?id=eq.${po.id}&owner_id=eq.${o}&select=id` : "ms_purchases?select=id", { method: po ? "PATCH" : "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({
     owner_id: o, supplier_name: txt(b.supplier_name, 80), supplier_phone: cleanPhone(b.supplier_phone), supplier_gstin: txt(b.supplier_gstin, 15).toUpperCase(),
     bill_no: txt(b.bill_no, 40), bill_date: typeof b.bill_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.bill_date) ? b.bill_date : null,
@@ -89,6 +93,7 @@ export async function POST(request: Request) {
   }) });
   const pid = list(r)[0]?.id;
   if (!pid) return NextResponse.json({ error: "Could not save. Please try again." }, { status: 500 });
+  if (po) await poMoved(o, po.id, "done");
   if (order) return NextResponse.json({ ok: true, id: pid, total_paise: total, order: true });
   for (const l of lines) {
     if (l.imeis.length) {

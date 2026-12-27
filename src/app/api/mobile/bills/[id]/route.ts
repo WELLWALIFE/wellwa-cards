@@ -5,6 +5,8 @@ import { restAsService } from "@/lib/poster-server";
 import { cleanPayment } from "@/lib/jewellery";
 import { BILL_COLS, billTotals, returnLines, returnedQty, type BillRow } from "@/lib/mobile";
 import { askForReview, prefsOf } from "@/lib/customer-send";
+import { advanceOnBill, billCancelled, openAdvances, receiptOf } from "@/lib/papers-server";
+import { advanceLeft } from "@/lib/papers";
 import { billById, billLink, createBill, hideBillCost, moveStock, msCtx, msDenied, msHas, sendBill, sendReminders, shopOf, trueLines, withTotals } from "@/lib/mobile-server";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -25,7 +27,9 @@ export async function GET(request: Request, { params }: Ctx) {
     prefsOf(c.scope.ownerId).catch(() => null),
     restAsService<{ id: string }[]>(`leads?owner_id=eq.${c.scope.ownerId}&phone=ilike.*${ten}&select=id&order=created_at.desc&limit=1`).then((r) => (Array.isArray(r.data) ? r.data[0]?.id ?? null : null)).catch(() => null),
   ]) : [null, null];
-  return NextResponse.json({ review: !!prefs?.review_ask, lead, returned: returnedQty(bill, returns), returns: returns.map((r) => ({ id: r.id, code: r.code, total_paise: r.total_paise })), from: from ? { id: from.id, code: from.code } : null,
+  // Money this customer gave in advance that is on no bill yet.
+  const advance = bill.kind === "sale" && bill.status === "open" && bill.customer_phone ? (await openAdvances(c.scope.ownerId, bill.customer_phone)).reduce((a, p) => a + advanceLeft(p), 0) : 0;
+  return NextResponse.json({ advance, review: !!prefs?.review_ask, lead, returned: returnedQty(bill, returns), returns: returns.map((r) => ({ id: r.id, code: r.code, total_paise: r.total_paise })), from: from ? { id: from.id, code: from.code } : null,
     bill: hideBillCost(bill, c.access), setup: c.setup, access: c.access, shop: await shopOf(c.scope.ownerId, c.setup), link: billLink(bill) });
 }
 
@@ -61,7 +65,8 @@ export async function PATCH(request: Request, { params }: Ctx) {
       const reason = String(b.reason ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
       if (!reason) return NextResponse.json({ error: "Write why it is cancelled." }, { status: 400 });
       const next = await save({ status: "cancelled", cancel_reason: `${reason} — ${access.name}` });
-      if (next && bill.kind === "sale") {
+      // Made from challans: they open again and their goods stay out, so the stock is not touched here.
+      if (next && bill.kind === "sale" && !(await billCancelled(scope.ownerId, bill))) {
         // A repair bill: its parts stay on the job (they left the stock there), and the job opens again as "ready".
         const job = (await restAsService<{ id: string; events: unknown[] | null }[]>(`ms_jobs?owner_id=eq.${scope.ownerId}&bill_id=eq.${bill.id}&select=id,events&limit=1`)).data?.[0];
         if (job) await restAsService(`ms_jobs?id=eq.${job.id}&owner_id=eq.${scope.ownerId}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "ready", bill_id: null, delivered_at: null, updated_at: new Date().toISOString(), events: [...(job.events ?? []), { at: new Date().toISOString(), by: access.name, text: `Bill ${bill.code} cancelled — job open again` }] }) });
@@ -89,6 +94,14 @@ export async function PATCH(request: Request, { params }: Ctx) {
       if (!cn) return NextResponse.json({ error: "Could not save the return." }, { status: 500 });
       if (adjust > 0) await save({ payments: [...(bill.payments ?? []), { mode: "other", paise: adjust, ref: `Return ${cn.code}`, at: now }] });
       return NextResponse.json({ bill: hideBillCost(cn, access), refund, adjust });
+    }
+    case "advance": {
+      const r = await advanceOnBill(scope.ownerId, setup, bill);
+      return r.paise ? out(r.bill) : NextResponse.json({ error: "No advance of this customer is waiting." }, { status: 400 });
+    }
+    case "receipt": {
+      const p = await receiptOf(scope, access, setup, bill, String(b.at ?? "").slice(0, 40));
+      return p ? NextResponse.json({ paper: p.id }) : NextResponse.json({ error: "No receipt for this payment." }, { status: 400 });
     }
     case "send":
       return NextResponse.json(await sendBill(scope, setup, bill));

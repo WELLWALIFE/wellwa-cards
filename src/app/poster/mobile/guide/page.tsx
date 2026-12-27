@@ -116,6 +116,13 @@ const GUIDE: Sec[] = [
     ["Give each staff login its branch; its bills, stock and expenses stay in that branch.", "हर staff login को उसकी ब्रांच दें; उसके बिल, स्टॉक और ख़र्चे उसी ब्रांच में रहते हैं।"],
     ["Move stock with Stock transfer (home screen). Reports can show one branch or all.", "स्टॉक ट्रांसफ़र (home) से माल भेजें। रिपोर्ट एक ब्रांच या सबकी दिखती है।"],
   ] },
+  { icon: "📄", en: "Challan, order and other papers", hi: "चालान, order और बाक़ी काग़ज़", href: "/poster/mobile/papers", openEn: "Open papers", openHi: "काग़ज़ खोलें", steps: [
+    ["An estimate or quotation has the buttons Order, Challan and Proforma: the paper opens filled in, you only check and save.", "Estimate या quotation पर Order, चालान और Proforma के बटन हैं: काग़ज़ भरा हुआ खुलता है, बस देखकर Save करें।"],
+    ["Order → “Send goods (challan)” → “Make the bill”. If only some goods go, the rest stay on the order.", "Order → “माल भेजें (चालान)” → “बिल बनाएँ”। थोड़ा माल भेजें तो बाकी order पर बचा रहता है।"],
+    ["Stock goes down on the challan, not again on its bill. Many challans of one customer make one bill: tick them in the list.", "स्टॉक चालान पर घटता है, उसके बिल पर दोबारा नहीं। एक ग्राहक के कई चालान चुनकर एक बिल बन जाता है।"],
+    ["An advance gets a receipt at once and goes on the bill later by itself, or with one tap.", "Advance की रसीद तुरंत बनती है और बाद में बिल में अपने-आप या एक tap में लग जाती है।"],
+    ["Every paper prints as an A4 PDF. A challan prints with or without rates, and in 3 copies.", "हर काग़ज़ A4 PDF में छपता है। चालान दाम के साथ या बिना, और 3 copy में छपता है।"],
+  ] },
   { icon: "📝", en: "Order to a supplier (PO)", hi: "सप्लायर को order (PO)", href: "/poster/mobile/purchase", openEn: "Open Purchase", openHi: "ख़रीद खोलें", steps: [
     ["Purchase → “Order to supplier”: add items and numbers, the supplier's mobile, Save order.", "ख़रीद → “सप्लायर को order”: items और गिनती, सप्लायर का मोबाइल, Order save।"],
     ["Send it on WhatsApp with one tap.", "एक tap में WhatsApp पर भेजें।"],

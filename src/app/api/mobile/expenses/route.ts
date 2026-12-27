@@ -58,6 +58,8 @@ export async function DELETE(request: Request) {
   if (!e) return NextResponse.json({ error: "Not found." }, { status: 404 });
   const own = e.created_by === c.scope.userId && e.created_at.slice(0, 10) === new Date().toISOString().slice(0, 10);
   if (!c.access.owner && !msHas(c.access, "setup") && !own) return msDenied("remove this expense");
+  // Its payment voucher, if one was made, is cancelled with it.
+  await restAsService(`ms_papers?owner_id=eq.${c.scope.ownerId}&expense_id=eq.${e.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "cancelled", cancel_reason: `The expense was removed — ${c.access.name}`, updated_at: new Date().toISOString() }) }).catch(() => undefined);
   const r = await restAsService(`ms_expenses?id=eq.${e.id}&owner_id=eq.${c.scope.ownerId}`, { method: "DELETE", headers: { Prefer: "return=minimal" } });
   return r.ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "Could not remove." }, { status: 500 });
 }

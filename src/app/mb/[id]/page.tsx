@@ -6,6 +6,8 @@ import { restAsService } from "@/lib/poster-server";
 import { BILL_COLS, publicBill, type BillRow } from "@/lib/mobile";
 import { msSetup, shopOf } from "@/lib/mobile-server";
 import { Receipt } from "@/components/mobile/receipt";
+import { PaperSheet } from "@/components/mobile/paper-sheet";
+import { PAPER_COLS, type PaperRow } from "@/lib/papers";
 import { PrintButton } from "@/components/jewellery/print-button";
 import { UpiQr } from "@/components/mobile/upi-qr";
 import { validUpi } from "@/lib/mobile";
@@ -23,7 +25,18 @@ export default async function CustomerBill({ params, searchParams }: { params: P
   if (!/^[0-9a-f-]{36}$/i.test(id) || !t || !/^[0-9a-f]{16,40}$/i.test(t)) notFound();
   const r = await restAsService<BillRow[]>(`ms_bills?id=eq.${id}&token=eq.${t}&select=${BILL_COLS}&limit=1`);
   const row = Array.isArray(r.data) ? r.data[0] : null;
-  if (!row) notFound();
+  // Not a bill: a challan, proforma, order, receipt … (lib/papers.ts) is sent with the same kind of link.
+  if (!row) {
+    const p = await restAsService<PaperRow[]>(`ms_papers?id=eq.${id}&token=eq.${t}&select=${PAPER_COLS}&limit=1`), paper = Array.isArray(p.data) ? p.data[0] : null;
+    if (!paper) notFound();
+    const s = await msSetup(paper.owner_id);
+    return (
+      <main className="min-h-screen bg-neutral-100 py-6 print:bg-white print:py-0">
+        <div className="mx-auto mb-3 flex max-w-[210mm] justify-end px-4 print:hidden"><PrintButton /></div>
+        <div className="mx-auto max-w-[210mm] overflow-x-auto bg-white shadow print:shadow-none"><PaperSheet paper={paper} setup={s} shop={await shopOf(paper.owner_id, s)} /></div>
+      </main>
+    );
+  }
   const bill = publicBill(row);
   const setup = await msSetup(row.owner_id);
   const shop = await shopOf(row.owner_id, setup);

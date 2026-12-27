@@ -24,8 +24,9 @@ export type MsReport = {
 };
 type JobLike = Pick<JobRow, "status" | "payments" | "bill_id" | "created_at" | "delivered_at" | "labour_paise">;
 
-/** bills: every sale and return that was made or took money in the period. jobs: those touched in it. */
-export function buildMsReport(bills: BillRow[], jobs: JobLike[], stateCode: string, range: Range): MsReport {
+/** bills: every sale and return that was made or took money in the period. jobs: those touched in it. advances: money taken before a
+ *  bill and not on one yet (once it is, the bill carries it). */
+export function buildMsReport(bills: BillRow[], jobs: JobLike[], stateCode: string, range: Range, advances: Payment[] = []): MsReport {
   const r: MsReport = { gstr1: { b2b: [], notes: [], b2c: [] }, range, bills: 0, qty: 0, sale: 0, returns: 0, net: 0, taxable: 0, cgst: 0, sgst: 0, igst: 0, gst: 0, profit: 0, udhaarGiven: 0,
     money: { cash: 0, upi: 0, card: 0, bank: 0, cheque: 0, other: 0 }, moneyTotal: 0, hsn: [], items: [], rows: [], cash: [], days: [], repair: { received: 0, delivered: 0, income: 0 } };
   const hsn = new Map<string, MsHsnRow>(), items = new Map<string, MsItemRow>(), days = new Map<string, { day: string; sale: number; money: number }>();
@@ -83,6 +84,7 @@ export function buildMsReport(bills: BillRow[], jobs: JobLike[], stateCode: stri
     // An advance on a job that has no bill yet is money in the drawer; once billed, the bill carries it.
     if (!j.bill_id) for (const p of j.payments ?? []) { const d = p.at ? istDate(p.at) : ""; if (p.paise > 0 && d && inRange(d, range)) cash(p, 1, d); }
   }
+  for (const a of advances) { const d = istDate(a.at); if (a.paise > 0 && inRange(d, range)) { cash(a, 1, d); move(d, "in", a.mode, a.paise); } }
   r.net = r.sale - r.returns;
   r.hsn = [...hsn.values()].sort((a, b) => a.hsn.localeCompare(b.hsn) || a.gstBp - b.gstBp);
   r.items = [...items.values()].filter((i) => i.qty !== 0 || i.amount !== 0).sort((a, b) => b.amount - a.amount);

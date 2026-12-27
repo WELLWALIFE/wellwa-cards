@@ -5,7 +5,7 @@ import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ArrowLeftRight, Boxes, Wallet, Wrench, ChevronRight, FileText, IndianRupee, LoaderCircle, PackagePlus, ReceiptText, Settings2, Target } from "lucide-react";
+import { AlertTriangle, ArrowLeftRight, Boxes, Files, Wallet, Wrench, ChevronRight, FileText, IndianRupee, LoaderCircle, PackagePlus, ReceiptText, Settings2, Target } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { WorkspaceSwitch, useWorkspace } from "@/components/orders/orders-common";
@@ -97,6 +97,7 @@ export default function MobileHome() {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {can("stock") && <Link href={`/poster/mobile/items${q}`} className={`${tile} flex items-center justify-between`}><span><p className="flex items-center gap-1 text-[12px] text-muted"><Boxes className="h-3 w-3" /> {T("Items & stock", "Items और स्टॉक")}</p><p className="text-sm font-bold">{d.items} {T("items", "items")}</p></span><ChevronRight className="h-4 w-4 text-muted" /></Link>}
         {can("stock") && <Link href={`/poster/mobile/purchase${q}`} className={`${tile} flex items-center justify-between`}><span><p className="flex items-center gap-1 text-[12px] text-muted"><PackagePlus className="h-3 w-3" /> {T("Purchase", "ख़रीद")}</p><p className="text-sm font-bold">{T("Stock came in", "माल आया")}</p></span><ChevronRight className="h-4 w-4 text-muted" /></Link>}
+        {(can("bill") || can("stock")) && <Link href={`/poster/mobile/papers${q}`} className={`${tile} flex items-center justify-between`}><span><p className="flex items-center gap-1 text-[12px] text-muted"><Files className="h-3 w-3" /> {T("Challan, order, PO", "चालान, order, PO")}</p><p className="text-sm font-bold">{T("Receipts and other papers", "रसीद और बाक़ी काग़ज़")}</p></span><ChevronRight className="h-4 w-4 text-muted" /></Link>}
         {can("bill") && <Link href={`/poster/mobile/recurring${q}`} className={`${tile} flex items-center justify-between`}><span><p className="text-[12px] text-muted">{T("Recurring bills", "हर बार वाले बिल")}</p><p className="text-sm font-bold">{T("Fees, rent — by itself", "Fees, किराया — अपने आप")}</p></span></Link>}
         {can("reports") && <Link href={`/poster/mobile/ledger${q}`} className={`${tile} flex items-center justify-between`}><span><p className="text-[12px] text-muted">{T("Customer account", "ग्राहक का खाता")}</p><p className="text-sm font-bold">{T("Khaata of one customer", "एक ग्राहक का पूरा हिसाब")}</p></span><ChevronRight className="h-4 w-4 text-muted" /></Link>}
         {can("reports") && <Link href={`/poster/mobile/reports${q}`} className={`${tile} flex items-center justify-between`}><span><p className="text-[12px] text-muted">{T("Reports", "रिपोर्ट")}</p><p className="text-sm font-bold">{T("Month, GST, Excel", "महीना, GST, Excel")}</p></span><ChevronRight className="h-4 w-4 text-muted" /></Link>}

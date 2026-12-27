@@ -6,6 +6,8 @@ import { istDay } from "@/lib/jewellery-server";
 import { BILL_COLS, EXPENSE_COLS, staffTotals, type BillRow, type ExpenseRow } from "@/lib/mobile";
 import type { JobRow } from "@/lib/mobile-repair";
 import { buildMsReport } from "@/lib/mobile-reports";
+import { advanceLeft } from "@/lib/papers";
+import { openAdvances } from "@/lib/papers-server";
 import { msCtx, msDenied, msHas, shopOf } from "@/lib/mobile-server";
 
 const list = <T,>(r: { data: T[] | null }) => (Array.isArray(r.data) ? r.data : []);
@@ -38,7 +40,8 @@ export async function GET(request: Request) {
     restAsService<{ id: string; agent_user_id: string | null; name: string }[]>(`crm_agents?owner_id=eq.${o}&select=id,agent_user_id,name&limit=500`),
   ]);
   const jobRows = list(jobs as { data: J[] | null });
-  const report = buildMsReport(list(bills), jobRows, setup.stateCode, { from, to });
+  const advances = (await openAdvances(o, "", start)).filter((p) => store === null || p.store === store).map((p) => ({ mode: p.meta.mode ?? ("cash" as const), paise: advanceLeft(p), ref: p.code, at: p.created_at }));
+  const report = buildMsReport(list(bills), jobRows, setup.stateCode, { from, to }, advances);
   // Expenses of the period by head, and what is left of the profit after them.
   const expenses = list(exp as { data: ExpenseRow[] | null });
   const expByCat: Record<string, number> = {};

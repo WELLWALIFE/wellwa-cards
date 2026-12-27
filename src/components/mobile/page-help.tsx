@@ -41,6 +41,12 @@ const HELP: Record<string, Help> = {
     ["Low stock at: the count at which it shows in the low list.", "कम स्टॉक: कितने बचने पर सूची में दिखे।"],
     ["A phone is sold by IMEI — add its IMEIs with Purchase.", "फ़ोन IMEI से बिकता है — IMEI ख़रीद से चढ़ाएँ।"],
   ] },
+  papers: { en: "Papers", hi: "काग़ज़", steps: [
+    ["Tap New and choose the paper. Or start from an estimate, a quotation or an order: it opens filled in.", "‘नया’ दबाकर काग़ज़ चुनें। या estimate, quotation, order से शुरू करें: सब भरा हुआ खुलता है।"],
+    ["Order → challan → bill: each is one tap on the paper before it.", "Order → चालान → बिल: हर अगला पिछले काग़ज़ पर एक tap।"],
+    ["Stock goes down when the challan is saved, not again on its bill.", "स्टॉक चालान save होते ही घटता है, बिल पर दोबारा नहीं।"],
+    ["Nothing goes to anybody until you tap Send.", "जब तक आप ‘भेजें’ न दबाएँ, किसी को कुछ नहीं जाता।"],
+  ] },
   purchase: { en: "Purchase (stock in)", hi: "ख़रीद (माल आया)", steps: [
     ["Supplier and their bill number (optional).", "सप्लायर और उनका बिल नंबर (optional)।"],
     ["Pick each item, type how many came and the cost of one.", "हर item चुनें, कितने आए और एक की लागत लिखें।"],

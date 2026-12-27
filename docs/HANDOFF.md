@@ -18,6 +18,19 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
+## 27 Dec 2026: business papers — challan, order, proforma, PO, GRN, receipt, voucher, debit note (docs/business-360.md, part 1)
+- **One table, one engine**: `ms_papers` (migration 0142, run it before the code goes live), rules and sums in `lib/papers.ts` (tests beside it), server in `lib/papers-server.ts`,
+  API `/api/mobile/papers` and `/papers/[id]`, screens `/poster/mobile/papers`, `/new?kind=&from=paper|bill|quote|copy:<id>`, `/[id]`, print sheet `components/mobile/paper-sheet.tsx`.
+  The link sent to the other side is the bill's own: `/mb/<id>?t=` (looks for a bill first, then a paper).
+- **Stock**: a challan and a debit note move it; a bill made from challans does not (`createBill(…, noStock)`). Cancel that bill → its challans are open again, the goods stay out. Cancel the challan, or
+  "Goods came back" by the line → the goods come back. An order knows what has gone from its live challans and bills (`goneOf`, the line's `ref`).
+- **Money**: an advance (a receipt with `meta.advance`) counts in the day close, reports and khaata from its own day; put on a bill it becomes that bill's payment with the same day, so never twice. It goes by itself on a
+  bill made from its order, else by the button on the customer's bill. A voucher writes the expense or the payment on the purchase; cancelling takes it back. A supplier payment is still only a note on the purchase.
+- PO and GRN papers are made from the purchase, once, when somebody opens them (or when the goods are taken in: the PO row is overwritten then, its paper keeps what was ordered).
+- Never a sale and never in GST: only the bill is. Nothing is sent without a tap. Staff rights: customer papers = bill, supplier papers = stock, voucher = expense, cancel = cancel.
+- AI Manager: "Asha को 2 fan का चालान बनाओ" (challan, order, proforma) as the bill's own card; undo cancels it.
+- Not here yet: e-way bill and e-invoice (paid service), challan rules to be confirmed by the CA.
+
 ## 27 Dec 2026: eight complete template websites (owner: "app sath me ye sabhi web site banao, as a templete … सारे फ़ोटो एआई से बनाना"; "पहले आप टेम्पलेट लाइव करो")
 - **The eight** (`lib/template-sites.ts`, 5 pages each, invented people and names): dentist-smile-studio, doctor-family-clinic, political-jan-sevak, astro-tara-jyotish,
   guru-prem-dham, union-vyapar-mandal, ngo-saathi-seva, mobile-electronics-showroom. Look: `/templates/<key>/site` (`?page=2..5`). Photos are AI made, `public/art/tpl/<folder>/`
