@@ -10,6 +10,7 @@ import { useJourney } from "@/lib/journey";
 import { useT } from "@/lib/poster-i18n";
 import { goBack } from "@/lib/nav-back";
 import { catalogCopyFor, orgWordFor } from "@/lib/catalog-copy";
+import { ownName } from "@/lib/who-kind";
 import { flowOf, LAST_ONBOARD_SCREEN, SETUP_HOME, SETUP_SCREENS, screenHref, screenNo, type ScreenKey } from "@/lib/setup-steps";
 
 export type ProfileStepKey = "you" | "business" | "products" | "make";
@@ -41,7 +42,7 @@ export function ProfileSteps({ current, category, screen, onBack, skipped = ["pr
   const org = orgWordFor(category);
   /** A tab's short name: the business screen is called what the trade calls it (Shop, School…). */
   const tabName = (k: ScreenKey) =>
-    k === "trade" ? (category ? (hi ? org.hi.replace(/^./, (c) => c.toUpperCase()) : org.En) : "Business")
+    k === "trade" ? (ownName(category) ? (hi ? "क्षेत्र" : "Area") : category ? (hi ? org.hi.replace(/^./, (c) => c.toUpperCase()) : org.En) : "Business")
       : k === "you" ? (hi ? "आप" : "You") : k === "promote" ? (hi ? "Card किसलिए" : "Card for") : k === "kind" ? (hi ? "काम" : "Work") : k === "site" ? "Website"
       : k === "details" ? (hi ? "जानकारी" : "Details") : k === "make" ? (hi ? "बनाएँ" : "Make") : k === "products" ? (hi ? copy.shortHi : copy.short) : k;
   const { steps } = useJourney();

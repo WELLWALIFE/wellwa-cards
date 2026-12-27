@@ -9,6 +9,7 @@ import { useT } from "@/lib/poster-i18n";
 import { PayRequestButton } from "@/components/poster/pay-request";
 import { Fold } from "@/components/poster/line-box";
 import { rupeesOf } from "@/lib/payments";
+import { noteText } from "@/lib/site-order";
 
 type Open = { code: string; kind: string; tier: string | null; months: number; amount_paise: number; title: string; effect: string; note: string; created_role: string; created_at: string };
 type Mine = { open: Open[]; paid: { code: string; kind: string; amount_paise: number; title: string; paid_at: string | null }[]; balance: number; lines: { id: number; delta_paise: number; reason: string; created_at: string }[]; standardPaise: number };
@@ -53,7 +54,7 @@ export function FlexPayments({ part, onChanged }: { part: "requests" | "rest"; o
         <section key={o.code} className="rounded-2xl border-2 border-brand/40 bg-brand-soft/40 p-4">
           <p className="text-[11px] font-bold uppercase tracking-wider text-brand-ink">{o.created_role === "franchise" ? T("Payment request from your Shubhora partner", "आपके Shubhora partner की payment request") : T("Payment request from Shubhora", "Shubhora की payment request")}</p>
           <div className="mt-1 flex items-baseline justify-between gap-3"><p className="text-base font-bold">{o.title}</p><p className="text-xl font-extrabold">{rupeesOf(o.amount_paise)}</p></div>
-          {o.note && <p className="mt-1 text-sm text-muted">{o.note}</p>}
+          {noteText(o.note) && <p className="mt-1 text-sm text-muted">{noteText(o.note)}</p>}
           <p className="mt-1 text-xs text-muted">{o.effect}</p>
           <PayRequestButton className="mt-3" code={o.code} amountPaise={o.amount_paise} hi={hi} onPaid={() => { void load(); onChanged?.(); }} />
         </section>

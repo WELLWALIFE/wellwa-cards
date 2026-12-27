@@ -12,6 +12,7 @@ import { PayRequestButton } from "@/components/poster/pay-request";
 import { LogoMark } from "@/components/logo";
 import { NO_LOCK_IN } from "@/lib/billing";
 import { rupeesOf } from "@/lib/payments";
+import { noteText } from "@/lib/site-order";
 
 type Answer = {
   request: { code: string; kind: "plan" | "advance" | "custom" | "service"; tier: string | null; months: number; amount_paise: number; title: string; effect: string; note: string; status: "open" | "paid" | "cancelled" | "expired"; paid_at: string | null; created_role: string };
@@ -42,7 +43,7 @@ export default function PayPage() {
               <h1 className="text-xl font-extrabold leading-tight">{a.request.title}</h1>
               <p className="text-3xl font-extrabold tracking-tight">{rupeesOf(a.request.amount_paise)}</p>
               {a.for.name && <p className="text-sm text-muted">{T("For", "किसके लिए")}: <b className="text-ink">{a.for.name}</b>{a.for.username && <span> · @{a.for.username}</span>}</p>}
-              {a.request.note && <p className="rounded-xl bg-surface2 px-3 py-2 text-sm">{a.request.note}</p>}
+              {noteText(a.request.note) && <p className="rounded-xl bg-surface2 px-3 py-2 text-sm">{noteText(a.request.note)}</p>}
               <p className="flex items-start gap-2 text-sm text-muted"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-good" /> {a.request.effect}</p>
               {(a.request.kind === "plan" || a.request.kind === "service") && <p className="text-xs text-muted">{hi ? NO_LOCK_IN.hi : NO_LOCK_IN.en}</p>}
             </section>

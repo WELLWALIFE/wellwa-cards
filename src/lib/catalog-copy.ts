@@ -349,7 +349,7 @@ const ORG_BY_KEY: Record<string, [string, string]> = {
   doctor: ["clinic", "clinic"], dentist: ["clinic", "clinic"], hospital: ["hospital", "अस्पताल"], physio: ["clinic", "clinic"], ayurveda: ["clinic", "clinic"], vet: ["clinic", "clinic"], lab: ["lab", "lab"],
   restaurant: ["restaurant", "रेस्टोरेंट"], hotel: ["hotel", "होटल"], sweets: ["shop", "दुकान"], kirana: ["shop", "दुकान"], medical: ["store", "store"], garments: ["showroom", "शोरूम"], furniture: ["showroom", "शोरूम"], jewellery: ["showroom", "शोरूम"], mobile: ["shop", "दुकान"], hardware: ["shop", "दुकान"], footwear: ["shop", "दुकान"], optical: ["shop", "दुकान"], gift: ["shop", "दुकान"], textile: ["shop", "दुकान"],
   salon: ["salon", "सैलून"], gym: ["gym", "जिम"], tiffin: ["kitchen", "किचन"], catering: ["kitchen", "किचन"], bakery: ["bakery", "बेकरी"],
-  ngo: ["organisation", "संस्था"], temple: ["temple", "मंदिर"], society: ["society", "सोसायटी"], community: ["organisation", "संस्था"],
+  ngo: ["organisation", "संस्था"], temple: ["temple", "मंदिर"], society: ["society", "सोसायटी"], community: ["organisation", "संस्था"], samaj: ["organisation", "संस्था"], club: ["club", "club"], union: ["union", "union"], housing: ["society", "सोसायटी"],
   builder: ["company", "company"], realestate: ["office", "office"], ca: ["office", "office"], lawyer: ["office", "office"], insurance: ["office", "office"], finance: ["office", "office"],
   manufacturer: ["factory", "फ़ैक्टरी"], wholesale: ["firm", "firm"], cleanprod: ["company", "company"], transport: ["company", "company"], courier: ["company", "company"],
 };

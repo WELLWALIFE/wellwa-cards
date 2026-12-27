@@ -1,8 +1,9 @@
 // Setting up a new business by talking to the AI Manager (src/lib/setup-chat.ts; the screen is /poster/hello). Bearer: the signed-in
 // account's own.
 //   GET                                   → { name, facts, hasProfile }           what the account already knows
-//   POST { action:"say", text, facts, history, lang } → { facts, reply, done, picked, choices }   one answer read; NOTHING is saved
-//   POST { action:"save", facts, category, lang }     → { ok, next }               on the owner's yes: the business is written on the
+//   POST { action:"say", text, facts, history, lang } → { facts, reply, choices }   one answer read; NOTHING is saved. reply = an answer
+//        to something they asked, else ""; choices = the nearest kinds when what they do does not name one clearly
+//   POST { action:"save", facts, lang }               → { ok, next }               on the owner's yes: the business is written on the
 //        account, the poster profile is made when there is none, and the set-up moves to "Make" (the website and card).
 // The same places the form writes (user_metadata.business, the poster profile, card_facts): the form and every later screen read them.
 import { NextResponse } from "next/server";
@@ -10,9 +11,10 @@ import { userFromRequest } from "@/lib/poster-server";
 import { SUPA_URL, serviceHeaders } from "@/lib/admin-guard";
 import { rateLimited } from "@/lib/api-security";
 import { geminiComplete, type GeminiMessage } from "@/lib/gemini";
-import { categoryOf } from "@/lib/poster-categories";
 import { loadSavedFacts, saveFacts } from "@/lib/card-inputs";
-import { businessOf, cleanFacts, collectSystem, mergeFacts, missingOf, nextQuestion, readCollected, tradeChoices, type SetupFacts } from "@/lib/setup-chat";
+import { afterAnswer, asSaid, businessOf, cleanFacts, clearCategory, collectSystem, missingOf, profileOf, readCollected, tradeChoices, type SetupFacts } from "@/lib/setup-chat";
+import { ownName } from "@/lib/who-kind";
+import { saveProfile } from "@/lib/poster-profile-save";
 
 export const maxDuration = 60;
 type Meta = Record<string, unknown> & { business?: Record<string, unknown> };
@@ -22,8 +24,8 @@ const metaOf = async (id: string): Promise<Meta | null> => {
   const r = await fetch(`${SUPA_URL}/auth/v1/admin/users/${id}`, { headers: serviceHeaders(), cache: "no-store" }).catch(() => null);
   return r?.ok ? ((await r.json().catch(() => null)) as { user_metadata?: Meta } | null)?.user_metadata ?? {} : null;
 };
-const known = (md: Meta): SetupFacts => { const b = md.business ?? {}; return cleanFacts({ business: b.name, trade: b.trade || categoryOf(S(b.category, 40))?.en, city: b.city, address: b.address }); };
-const firstName = (md: Meta) => S(md.display_name || md.full_name, 60).split(" ")[0];
+const known = (md: Meta): SetupFacts => { const b = md.business ?? {}; return cleanFacts({ category: b.category, business: b.name, trade: b.trade, city: b.city, address: b.address }); };
+const fullName = (md: Meta) => S(md.display_name || md.full_name, 60);
 
 export async function GET(request: Request) {
   const me = await userFromRequest(request);
@@ -31,7 +33,7 @@ export async function GET(request: Request) {
   const md = await metaOf(me.id);
   if (!md) return bad("Could not read your account just now.", 502);
   const saved = await loadSavedFacts(me.id).catch(() => null);
-  return NextResponse.json({ name: firstName(md), facts: known(md), hasProfile: !!saved?.profileId }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ name: fullName(md), facts: known(md), hasProfile: !!saved?.profileId }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(request: Request) {
@@ -48,32 +50,34 @@ export async function POST(request: Request) {
       .map((m) => ({ role: m.role === "assistant" ? ("model" as const) : ("user" as const), parts: [{ text: S(m.text, 800) }] })).filter((m) => m.parts[0].text);
     while (history.length && history[0].role !== "user") history.shift();          // the talk must open with the owner's words
     history.push({ role: "user", parts: [{ text }] });
+    // "Politician", "sweets shop": the words name one kind clearly, so no AI is needed to read them.
+    const ask = missingOf(had)[0];
+    if ((ask === "trade" || ask === "kind") && text.length <= 40 && clearCategory(text)) return NextResponse.json({ facts: afterAnswer(had, { trade: text }), reply: "", choices: [] });
     const md = await metaOf(me.id);
-    const r = await geminiComplete({ apiKey: process.env.GEMINI_API_KEY ?? "", tag: "setup-chat", system: collectSystem(had, md ? firstName(md) : "", hi), contents: history, maxOutputTokens: 500, temperature: 0.3, json: true }).catch(() => null);
-    const got = r && !r.blocked && r.text ? readCollected(r.text) : { facts: {}, reply: "" };
-    const facts = mergeFacts(had, got.facts), done = missingOf(facts).length === 0;
-    const pick = done ? tradeChoices(facts.trade ?? "", facts.business ?? "") : { picked: "", choices: [] };
-    // No answer from the AI: the plain next question, and a word that it did not catch this one (nothing is guessed from the text).
-    const reply = got.reply || (r ? "" : hi ? "मैं यह अभी समझ नहीं पाया। " : "I could not read that just now. ") + nextQuestion(facts, hi);
-    return NextResponse.json({ facts, reply, done, ...pick });
+    const r = await geminiComplete({ apiKey: process.env.GEMINI_API_KEY ?? "", tag: "setup-chat", system: collectSystem(had, md ? fullName(md) : "", hi), contents: history, maxOutputTokens: 500, temperature: 0.3, json: true }).catch(() => null);
+    const got = r && !r.blocked && r.text ? readCollected(r.text) : { facts: asSaid(had, text), reply: "", kind: "" };
+    const facts = afterAnswer(had, Object.keys(got.facts).length || got.reply ? got.facts : asSaid(had, text));
+    const choices = missingOf(facts)[0] === "kind" ? tradeChoices(facts.trade ?? "", facts.business ?? "", "", got.kind).choices : [];
+    return NextResponse.json({ facts, reply: got.reply, choices });
   }
 
   if (b.action === "save") {
-    if (missingOf(had).length) return bad(hi ? "नाम, काम और शहर तीनों चाहिए।" : "The name, what you do and the city are all needed.");
+    if (missingOf(had).length) return bad(hi ? "कुछ बातें बाकी हैं। ऊपर वाले सवाल का जवाब दें।" : "Something is still missing. Answer the question above.");
     const md = await metaOf(me.id);
     if (!md) return bad("Could not read your account just now.", 502);
-    const cat = categoryOf(S(b.category, 40)) ?? categoryOf("other");
-    const business = businessOf(md.business ?? {}, had, cat?.key ?? "other");
+    if (ownName(had.category)) delete had.business;                                 // their own name is the name
+    const business = businessOf(md.business ?? {}, had, had.category ?? "other");
     const phone = S(md.phone, 20), stamp = new Date().toISOString();
     const put = await fetch(`${SUPA_URL}/auth/v1/admin/users/${me.id}`, { method: "PUT", headers: { ...serviceHeaders(), "Content-Type": "application/json" },
-      body: JSON.stringify({ user_metadata: { ...md, business, setup_pos: "make", ...(!md.you_done_at && firstName(md) && phone ? { you_done_at: stamp } : {}), setup_by: "chat" } }) }).catch(() => null);
+      body: JSON.stringify({ user_metadata: { ...md, business, setup_pos: "make", ...(!md.you_done_at && fullName(md) && phone ? { you_done_at: stamp } : {}), setup_by: "chat" } }) }).catch(() => null);
     if (!put?.ok) return bad(hi ? "Save नहीं हुआ। फिर कोशिश करें।" : "Could not save. Please try again.", 502);
-    // The poster profile (the app needs one; card_facts live on it): made here when there is none, through the app's own route.
+    // The poster profile (the app needs one; card_facts live on it): made here when there is none, by the same code as the form's save.
     let saved = await loadSavedFacts(me.id).catch(() => null);
     if (!saved?.profileId) {
-      const origin = new URL(request.url).origin;
-      await fetch(`${origin}/api/poster/profiles`, { method: "POST", headers: { Authorization: `Bearer ${me.token}`, "Content-Type": "application/json" }, cache: "no-store", signal: AbortSignal.timeout(30_000),
-        body: JSON.stringify({ persona: cat?.persona ?? "business", name: had.business, phone: phone.replace(/\D/g, "").slice(-10), city: had.city, category: cat?.key ?? "other", lang: hi ? "hi" : "en", is_default: true, mode: "greeting", layout: { showName: true } }) }).catch(() => null);
+      const who = profileOf(had, fullName(md));
+      const made = await saveProfile(me, { persona: who.persona, name: who.name, phone: phone.replace(/\D/g, "").slice(-10), city: had.city, category: had.category ?? "other", tagline: had.trade ?? "", lang: hi ? "hi" : "en", is_default: true, mode: "greeting", layout: who.showName ? { showName: true } : {} })
+        .catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : "failed" }));
+      if (!made.ok) console.log("[setup-chat] profile not made", me.id, made.error);
       saved = await loadSavedFacts(me.id).catch(() => null);
     }
     if (!saved?.profileId) return bad(hi ? "आपकी जानकारी रख ली, पर profile नहीं बन पाई। ‘कुछ details भरें’ से आगे बढ़ें।" : "Your details are kept, but the profile could not be made. Go on with “Fill in a few details”.", 502);

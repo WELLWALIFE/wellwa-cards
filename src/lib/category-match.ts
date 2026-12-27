@@ -58,7 +58,7 @@ export const ALIASES: Record<string, string[]> = {
   cleaning: ["pest control", "housekeeping"],
   mlm: ["networker", "network marketing", "network marketer", "direct seller", "direct selling", "mlm"],
   political: ["politician", "neta", "leader", "party", "karyakarta"],
-  mla: ["mp", "sarpanch", "parshad", "councillor", "pradhan", "minister"],
+  mla: ["mp", "sarpanch", "parshad", "councillor", "pradhan", "minister", "vidhayak", "sansad", "विधायक", "सांसद", "मंत्री", "प्रधान"],
   honoured: ["padma", "padma shri", "padam shree", "padmashri", "padma bhushan", "award winner", "awardee", "puraskar", "sammanit"],
   sports: ["sportsman", "sportswoman", "player", "khiladi", "cricketer", "wrestler", "pahalwan", "boxer", "athlete", "kabaddi", "medalist"],
   coach: ["sports coach", "akhada", "sports academy", "cricket academy", "trainer coach"],

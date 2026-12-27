@@ -1,7 +1,7 @@
 "use client";
 // The free website preview on the owner's screens (Part 5, 18 Dec 2026 — lib/site-preview.ts): the order page and Card & Website.
 //   made → "Your preview is ready": open it, copy / WhatsApp the private link, "I like it, confirm" or "See another design" (the next template
-//   of the same work: no AI). Only after the confirm the plans and Pay show (owner, 27 Dec 2026); the website goes live 24-48 hours later.
+//   of the same work: no AI). Only after the confirm the payment shows (owner, 27 Dec 2026), Premium and nothing else; the website goes live 24-48 hours later.
 //   Ended → pay; failed → Try again.
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -9,7 +9,7 @@ import { CheckCircle2, Copy, Eye, LoaderCircle, MessageCircle, Palette, ShieldCh
 import { PayRequestButton } from "@/components/poster/pay-request";
 import { api } from "@/lib/poster-client";
 import { rupees } from "@/lib/billing";
-import { SITE_PKG, type OrderState, type SitePkg } from "@/lib/site-order";
+import { PREVIEW_PKG, SITE_PKG, type OrderState, type SitePkg } from "@/lib/site-order";
 import { HelpTip } from "@/components/poster/field-help";
 import { HELP_SITE } from "@/lib/help-texts";
 
@@ -47,8 +47,10 @@ export function SitePreviewBox({ o, hi, onChange }: { o: OrderState; hi: boolean
   };
   const copy = async () => { try { await navigator.clipboard.writeText(p.url); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* the link is shown */ } };
   const share = `https://wa.me/?text=${encodeURIComponent(T(`See the website preview: ${p.url}`, `Website का preview देखें: ${p.url}`))}`;
-  // The preview's plan first; the other one under it.
-  const plans: SitePkg[] = p.plan === "site_premium" ? ["site_premium", "site_standard"] : ["site_standard", "site_premium"];
+  const price = rupees(SITE_PKG[PREVIEW_PKG].amount);
+  const gives = hi
+    ? ["हर product या काम का अपना page", "Google और AI search पर", "App की तरह install होती है", "AI chat, जो visitors को जवाब देता है", "Digital card और QR साथ में"]
+    : ["A page of its own for every product or service", "On Google and AI search", "Installs like an app", "An AI chat that answers visitors", "Digital card and QR with it"];
   return (
     <div className="space-y-4">
       <section className="relative overflow-hidden rounded-3xl grad-brand p-6 text-center text-white shadow-float">
@@ -95,13 +97,14 @@ export function SitePreviewBox({ o, hi, onChange }: { o: OrderState; hi: boolean
         </section>
       )}
       {confirmed && <section className="space-y-3 rounded-3xl border border-border bg-surface p-4 shadow-card">
-        <p className="text-sm font-bold">{T("Now choose your plan and pay", "अब plan चुनें और payment करें")}<HelpTip e={HELP_SITE.payLive} hi={hi} /></p>
-        {plans.map((pkg) => (
-          <PayRequestButton key={pkg} code="" getCode={codeFor(pkg)} amountPaise={SITE_PKG[pkg].amount} hi={hi} onPaid={onChange}
-            label={pkg === "site_premium" ? T(`Premium — ${rupees(SITE_PKG.site_premium.amount)} / year`, `Premium — ${rupees(SITE_PKG.site_premium.amount)} / साल`) : T(`Standard — ${rupees(SITE_PKG.site_standard.amount)} / year`, `Standard — ${rupees(SITE_PKG.site_standard.amount)} / साल`)}
-            buttonClass={`inline-flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-3.5 text-base font-bold disabled:opacity-60 ${pkg === p.plan ? "grad-brand text-white" : "border-2 border-[#12144a] bg-surface text-ink"}`} />
-        ))}
-        <p className="text-xs text-muted">{T("Standard: up to 5 pages. Premium: a page for every product, its own design, installable as an app.", "Standard: 5 pages तक। Premium: हर product का अपना page, अलग design, app की तरह install।")}</p>
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="text-base font-bold">Website Premium<HelpTip e={HELP_SITE.payLive} hi={hi} /></p>
+          <p className="shrink-0 text-xl font-extrabold">{price}<span className="text-xs font-semibold text-muted"> {T("/ year", "/ साल")}</span></p>
+        </div>
+        <ul className="space-y-1.5">{gives.map((g) => <li key={g} className="flex items-start gap-2 text-sm"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-good" /> {g}</li>)}</ul>
+        <PayRequestButton code="" getCode={codeFor(PREVIEW_PKG)} amountPaise={SITE_PKG[PREVIEW_PKG].amount} hi={hi} onPaid={onChange}
+          label={T(`Pay ${price} and go live`, `${price} देकर live करें`)}
+          buttonClass="inline-flex w-full items-center justify-center gap-2 rounded-2xl grad-brand px-4 py-3.5 text-base font-bold text-white disabled:opacity-60" />
         {err && <p role="alert" className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-sm font-medium text-danger">{err}</p>}
         <p className="flex items-center justify-center gap-1.5 text-center text-[11px] text-muted"><ShieldCheck className="h-3.5 w-3.5 shrink-0 text-good" /> {T("Secure payment by Razorpay · one payment for the year, no autopay", "Razorpay से सुरक्षित payment · साल का एक payment, autopay नहीं")}</p>
         <p className="text-center text-xs text-muted">{T("Your website goes live in 24 to 48 hours after the payment.", "Payment के बाद website 24 से 48 घंटे में live।")}</p>

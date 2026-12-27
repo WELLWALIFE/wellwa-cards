@@ -12,7 +12,7 @@ export const SETUP_SCREENS: Screen[] = [
   // Who they are and what they do, before anything else is asked (owner, 27 Dec 2026: "category pe aane se pehle hi apni category select kar le").
   { key: "kind", chapter: "business", en: "Your work", hi: "आपका काम", blurb: "Who you are, what you do", blurbHi: "आप कौन हैं, क्या करते हैं" },
   { key: "site", chapter: "business", en: "Website", hi: "Website", blurb: "Yours, a brand's, or one like yours", blurbHi: "आपकी, brand की, या आपके जैसी" },
-  { key: "trade", chapter: "business", en: "Your business", hi: "आपका business", blurb: "Name, work, city", blurbHi: "नाम, काम, शहर" },
+  { key: "trade", chapter: "business", en: "Name and city", hi: "नाम और शहर", blurb: "Name, work, city", blurbHi: "नाम, काम, शहर" },
   { key: "details", chapter: "business", en: "About your trade", hi: "आपके काम के बारे में", blurb: "A few taps", blurbHi: "कुछ tap" },
   // Highlights were on the Products page before (owner, 6 Oct 2026: "is page ko product page se alag karo") — the Products page is products only.
   { key: "highlights", chapter: "business", en: "Highlights", hi: "खासियत", blurb: "Why customers pick you", blurbHi: "Customers आपको क्यों चुनें", later: true },   // now on the same screen as "About your trade"

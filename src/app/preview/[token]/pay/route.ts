@@ -6,7 +6,7 @@ import { restAsService } from "@/lib/poster-server";
 import { clientIp, rateLimited } from "@/lib/api-security";
 import { createRequest, isOpen } from "@/lib/payments-server";
 import { payLink, type PaymentRequest } from "@/lib/payments";
-import { SITE_PKG, isSitePkg, pkgNote, pkgOfNote, type SitePkg } from "@/lib/site-order";
+import { PREVIEW_PKG, SITE_PKG, pkgNote, pkgOfNote } from "@/lib/site-order";
 import { previewRowByToken } from "@/lib/site-preview-db";
 import { myCard } from "@/lib/site-server";
 import { SITE_URL } from "@/lib/site-url";
@@ -24,7 +24,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ toke
     const card = await myCard(row.user_id).catch(() => null);
     return noindex(NextResponse.redirect(card ? `${SITE_URL}/c/${card.username}` : SITE_URL, 302));
   }
-  const plan: SitePkg = isSitePkg(row.plan) ? row.plan : "site_standard";
+  const plan = PREVIEW_PKG;
   const rows = (await restAsService<PaymentRequest[]>(`payment_requests?owner_id=eq.${row.user_id}&kind=eq.custom&status=eq.open&order=created_at.desc&limit=20&select=*`)).data;
   const open = (Array.isArray(rows) ? rows : []).filter((r) => {
     const k = pkgOfNote(r.note);

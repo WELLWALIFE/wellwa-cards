@@ -22,7 +22,7 @@ import { notify } from "@/lib/notify";
 import { hasPaidPlan } from "@/lib/site-access";
 import { SITE_URL } from "@/lib/site-url";
 import { rupees } from "@/lib/billing";
-import { SITE_PKG, isSitePkg, type SitePkg } from "@/lib/site-order";
+import { PREVIEW_PKG, SITE_PKG, isSitePkg, type SitePkg } from "@/lib/site-order";
 import { PREVIEW_COLS, previewBuiltOf, previewRowOf, type PreviewRow } from "@/lib/site-preview-db";
 import { loadCardInputs } from "@/lib/card-inputs";
 import { PREVIEW_LIMITS, endDayIst, isHindiLang, istDayStart, previewStatus, mobileOfLogin, normMobile, previewEligible, previewUntil, refusalText, reminderDue, reminderText, type PreviewRefusal } from "@/lib/site-preview";
@@ -97,7 +97,7 @@ export async function startPreview(me: { id: string; token: string; email?: stri
       return { ok: false, reason: ok.reason, error: refusalText(ok.reason, hi), ...(retryInMs !== undefined ? { retryInMs } : {}) };
     }
     const ins = await restAsService<PreviewRow[]>("site_previews", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({
-      user_id: me.id, token: randomBytes(18).toString("base64url"), mobile: acct.mobile, biz_phone: bizPhone, franchise_id: franchise, ip: ip.slice(0, 64), device: device.slice(0, 64), plan: "site_standard", tries: 0,
+      user_id: me.id, token: randomBytes(18).toString("base64url"), mobile: acct.mobile, biz_phone: bizPhone, franchise_id: franchise, ip: ip.slice(0, 64), device: device.slice(0, 64), plan: PREVIEW_PKG, tries: 0,
     }) });
     // Two taps at once: the second finds the first one's row (the primary key) and joins its build. A 409 on the mobile (the unique
     // index, two accounts of one number at the same moment) is "this mobile already had one".
@@ -230,7 +230,7 @@ export async function previewReminders(now = Date.now(), maxSends = 50): Promise
     const claimed = list(await restAsService<PreviewRow[]>(`site_previews?user_id=eq.${r.user_id}&reminders=eq.${r.reminders}&paid_at=is.null`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ reminders: step, last_reminded_at: at }) }))[0];
     if (!claimed) { skipped++; continue; }
     const lang = list(await restAsService<{ lang: string | null }[]>(`poster_profiles?user_id=eq.${r.user_id}&order=is_default.desc,created_at&select=lang&limit=1`))[0]?.lang ?? "";
-    const plan: SitePkg = isSitePkg(r.plan) ? r.plan : "site_standard";
+    const plan = PREVIEW_PKG;   // also for a preview made before 27 Dec 2026, when it was Standard
     const days = Math.max(1, Math.ceil((Date.parse(r.until ?? at) - now) / 86400_000));
     const t = reminderText(step, { hi: isHindiLang(lang), business: (r.company || r.pname || "").slice(0, 60), previewUrl: previewUrl(r.token), payUrl: previewPayUrl(r.token), days, plan, price: rupees(SITE_PKG[plan].amount), endDay: endDayIst(r.until, now) });
     await notify(r.user_id, "site_preview", { title: t.title, body: t.body, path: "/poster/site/order", ref: `preview:${r.user_id}:${step}`, whatsappText: t.whatsapp }).catch(() => undefined);

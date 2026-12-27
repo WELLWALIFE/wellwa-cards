@@ -7,6 +7,7 @@
 import { useEffect } from "react";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { endPartnerSession } from "@/lib/logout";
+import { isSigningUp } from "@/lib/signing-up";
 import { dropStaleLocal, onLocalReset, PER_ACCOUNT_KEYS as PER_ACCOUNT } from "@/lib/local-reset";
 
 const LAST_USER = "shubhora.uid";
@@ -40,14 +41,15 @@ export function AccountGuard() {
     const { data } = sb.auth.onAuthStateChange((_e, s) => {
       const uid = s?.user.id ?? null;
       switched(uid); dropStaleLocal(s?.user);
-      if (uid && known && uid !== known) { known = uid; window.location.reload(); return; }
+      // Not in the middle of a sign-up: that page goes on by itself, with a full page load at its end (lib/signing-up.ts).
+      if (uid && known && uid !== known) { known = uid; if (!isSigningUp()) window.location.reload(); return; }
       if (uid) known = uid;
     });
     // One browser has one app login for all its tabs. When it was changed in another tab ("Login as", or a login in between) without
     // this page hearing of it, the page went on showing one account's name beside another's ID (owner, 26 Dec 2026: "Joginder Yadav"
     // over @Akhilesh488). On coming back to the tab the saved login is compared with the one this page began with.
     const again = () => {
-      if (document.visibilityState !== "visible") return;
+      if (document.visibilityState !== "visible" || isSigningUp()) return;
       sb.auth.getSession().then(({ data: d }) => { const uid = d.session?.user.id ?? null; if (uid && known && uid !== known) { known = uid; window.location.reload(); } }).catch(() => undefined);
     };
     document.addEventListener("visibilitychange", again); window.addEventListener("focus", again);

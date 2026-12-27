@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { usePlan } from "@/lib/plan";
 import { planPrice, rupees } from "@/lib/billing";
-import { SITE_PKG } from "@/lib/site-order";
+import { PREVIEW_PKG, SITE_PKG } from "@/lib/site-order";
 import { api } from "@/lib/poster-client";
 import { fetchMyCards } from "@/lib/cloud";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
@@ -66,12 +66,12 @@ export function useJourney(refreshKey?: string, backTo = "/poster/setup") {
       // The screen the owner left the set-up on counts only while there is no real card; the step it belongs to is still in progress.
       const resumeScreen = isScreenKey(meta.setup_pos) && !realCard ? meta.setup_pos : null;
       const resumeKey = resumeScreen ? stepOfScreen(resumeScreen) : null;
-      const siteYear = rupees(SITE_PKG.site_standard.amount), planMonth = planPrice("growth");
+      const siteYear = rupees(SITE_PKG[PREVIEW_PKG].amount), planMonth = planPrice("growth");
       const youDone = !!((meta.display_name || meta.full_name) && profile?.phone);
       const s: Step[] = [
         // Once done, "About you" is where name / mobile / photo are changed: Save there updates every place and comes back to `backTo`.
         { key: "you", title: "About you", titleHi: "आपके बारे में", sub: "Your name, mobile and photo", subHi: "आपका नाम, mobile और photo", href: youDone && resumeKey !== "you" ? `/poster/onboard?step=you&back=${backTo}` : "/poster/onboard?step=you", premium: false, done: youDone && resumeKey !== "you" },
-        { key: "business", title: "Your business", titleHi: "आपका business", sub: "Have a website? Its link fills in your name, logo and products. If not, just tell us your kind of work, name and city", subHi: "Website है? उसका link आपका नाम, logo और products भर देगा। नहीं है तो बस अपना काम, नाम और शहर बताएँ", href: "/poster/onboard?step=kind", premium: false, done: !!(meta.business?.category || meta.business?.name) && resumeKey !== "business" },
+        { key: "business", title: "Your work", titleHi: "आपका काम", sub: "Have a website? Its link fills in your name, logo and products. If not, just tell us your kind of work, name and city", subHi: "Website है? उसका link आपका नाम, logo और products भर देगा। नहीं है तो बस अपना काम, नाम और शहर बताएँ", href: "/poster/onboard?step=kind", premium: false, done: !!(meta.business?.category || meta.business?.name) && resumeKey !== "business" },
         // Done only when a real card exists — not an untouched "Your Name" draft or an empty one-tap card. Until then it opens the Make screen.
         { key: "card", title: "Your V-Card", titleHi: "आपका V-Card", ...(realCard ? { sub: "Your digital visiting card — share it, change it", subHi: "आपका digital visiting card — share करें, बदलें" } : { sub: "Comes with your website. See a free preview of your website first; pay only if you like it", subHi: "आपकी website के साथ मिलता है। पहले website का free preview देखें; पसंद आए तभी payment" }), href: realCard ? "/poster/site" : screenHref("make"), premium: false, done: realCard },
         // The free plan is the digital card only (owner, 16 Oct 2026): the website is a Standard step for an account that has none; one that

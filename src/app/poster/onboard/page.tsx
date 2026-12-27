@@ -48,6 +48,7 @@ import { partsLabel, partsOf } from "@/lib/trade-parts";
 import { BrandQuick } from "@/components/poster/brand-quick";
 import { SITE_CARDS, cleanSiteUrl, hostOf, isShubhoraHost, looksLikeEmail, looksLikeSite, socialDetour, toFactsRole, type SiteKind } from "@/lib/site-role";
 import { KindStep } from "@/components/poster/kind-step";
+import { notTrade, ownName, reachOf, roleOf, whoOf, type Reach, type Role } from "@/lib/who-kind";
 import { ONBOARD_SCREENS, SETUP_HOME, SETUP_SCREENS, type ScreenKey } from "@/lib/setup-steps";
 import { canGoBackInApp, goBack } from "@/lib/nav-back";
 import { tradeQuestionsFor } from "@/lib/trade-questions";
@@ -234,33 +235,19 @@ function Onboard() {
   // Four ways a card can lead (owner's call, 23 Sep 2026): a shop/company by its name, a professional or an agent by
   // their own name, or a personal card with no products. Stored as `role`; the older `kind` (business | person) is
   // derived from it for everything downstream.
-  type Role = "business" | "professional" | "agent" | "personal";
   const ROLES: { k: Role; t: string; s: string; th: string; sh: string; e: string }[] = [
     { k: "business", e: "🏪", t: "Shop / Business", s: "Shop, restaurant, salon, company — the business name leads", th: "दुकान / Business", sh: "Shop, restaurant, salon, company — card पर business का नाम" },
     { k: "professional", e: "👨‍⚕️", t: "Professional", s: "Doctor, CA, lawyer, teacher, photographer — your name leads", th: "Professional", sh: "Doctor, CA, lawyer, teacher, photographer — आपके नाम से" },
     { k: "agent", e: "🤝", t: "Agent / Network partner", s: "LIC, property, loan, direct selling — your name + company", th: "Agent / Network partner", sh: "LIC, property, loan, direct selling — आपका नाम + company" },
     { k: "personal", e: "👤", t: "Personal / Job / Student", s: "No business — just contact and about", th: "Personal / Job / Student", sh: "कोई business नहीं — सिर्फ़ contact और about" },
   ];
-  const ORGS = /^(ngo|samaj|temple|housing|union|club)$/;
-  const roleOf = (catKey: string): Role => {
-    const c = categoryOf(catKey);
-    if (/^(mlm|distributor|sales|agent|insurance|finance|realestate)$/.test(catKey)) return "agent";
-    if (!c) return "business";
-    if (ORGS.test(catKey)) return "business";   // a temple, an NGO, a samaj: the organisation's own name leads, like a shop's
-    if (c.persona === "professional") return "professional";
-    if (c.persona === "personal" || c.persona === "student" || c.persona === "community" || /^(employee|govt|army|influencer|honoured|sports|coach|singer|artist|writer|speaker|guru|craftartist|anchor|journalist|freelancer)$/.test(catKey)) return "personal";
-    return "business";
-  };
   // How far the service goes (owner's call, 23 Sep 2026): city stays (local SEO, posters, "top ID of your city");
   // this decides the wording — "Serving Jaipur & nearby" vs "all over India" vs "online, worldwide".
-  type Reach = "local" | "india" | "online";
   const REACH: { k: Reach; t: string; s: string; th: string; sh: string; e: string }[] = [
     { k: "local", e: "📍", t: "Local", s: "Your city and nearby", th: "Local", sh: "अपना शहर और आस-पास" },
     { k: "india", e: "🇮🇳", t: "All India", s: "Courier, agent, online seller", th: "पूरा भारत", sh: "Courier, agent, online seller" },
     { k: "online", e: "🌐", t: "Online / Worldwide", s: "IT, coaching, freelancer", th: "Online / दुनिया भर", sh: "IT, coaching, freelancer" },
   ];
-  const reachOf = (role: Role, catKey: string): Reach =>
-    role === "agent" || /^(courier|transport|manufacturer|wholesale|cleanprod|distributor|textile|pharma|agri)$/.test(catKey) ? "india" : /^(it|influencer|astro|freelancer|writer)$/.test(catKey) ? "online" : /^(honoured|singer|artist|speaker|guru|anchor|journalist|sports)$/.test(catKey) ? "india" : "local";
   const [biz, setBiz] = useState<Business & { logo?: string | null; kind: "business" | "person"; role: Role; roleTouched?: boolean; reachTouched?: boolean; linkBy?: "name" | "business"; /** Set while the About is one the AI wrote from nothing (see aboutIsStale). */ aboutMade?: AboutMade; /** The trade guessed from the name (not picked): kept in the state, not a ref, because a setState updater runs twice in dev and must stay pure. */ guessed?: string }>({ kind: "business", role: "business", reach: "local" });
   /** The card link the owner picked — or, untouched, the business name for a shop and the person's name otherwise. */
   const linkBy = (): "name" | "business" => biz.linkBy ?? (biz.role === "business" && (biz.name ?? "").trim() ? "business" : "name");
@@ -349,6 +336,8 @@ function Onboard() {
   // "school ki baat kar rahe hain to Company details kyon?").
   const org = orgWordFor(biz.category);
   const place = hi ? org.hi : org.en;
+  /** Nothing is sold (a leader, a singer, a temple): the screens do not say shop or business (owner, 27 Dec 2026). */
+  const plain = notTrade(biz.category), self = ownName(biz.category);
   // Examples in the trade's own kind, never a real brand (owner's call, 4 Oct 2026): the name box says "Sunrise
   // Public School" to a school, the About box "nursery to class 12, CBSE…", the city is always Delhi.
   const egName = exampleNameFor(biz.category);
@@ -1939,7 +1928,7 @@ function Onboard() {
         <section className="space-y-3">
           {/* One screen for "Who is this website for?" (partners only) and "Do you have a website?" (owner, 24 Oct 2026: "dono page ko mila
               kar ek"): short lines, compact tick rows, only the ticked row opens. */}
-          <div><h1 className="text-xl font-bold tracking-tight">{associate ? T("Your website", "आपकी Website") : T("Where is your business online?", "आपका business online कहाँ है?")}<Help k="site" className="translate-y-0" /></h1>
+          <div><h1 className="text-xl font-bold tracking-tight">{associate ? T("Your website", "आपकी Website") : plain ? T("Are you online already?", "क्या आप पहले से online हैं?") : T("Where is your business online?", "आपका business online कहाँ है?")}<Help k="site" className="translate-y-0" /></h1>
             <p className="text-xs text-muted">{T("Paste your website, Google Maps, Instagram or store link — we fill your details from it. Nothing online? Pick the last one.", "अपनी website, Google Maps, Instagram या store का link डालें — उसी से आपकी जानकारी भर देंगे। Online कुछ नहीं? आख़िरी वाला चुनें।")}</p></div>
 
           {canPromote && (
@@ -1947,7 +1936,7 @@ function Onboard() {
               <p className="mb-2 text-xs font-semibold text-muted">{T("Who is it for?", "Website किसके लिए?")}<Help k="promote" /></p>
               <div className={`grid ${associate ? "grid-cols-3" : "grid-cols-2"} gap-1.5 rounded-2xl bg-surface2 p-1`}>
                 {([
-                  { k: "own" as const, icon: <Store className="h-4 w-4" />, t: T("My business", "मेरा business"), sub: T("my shop / work", "मेरी दुकान / काम") },
+                  { k: "own" as const, icon: <Store className="h-4 w-4" />, t: plain ? T("Myself", "मेरे लिए") : T("My business", "मेरा business"), sub: plain ? T("my own website", "मेरी अपनी website") : T("my shop / work", "मेरी दुकान / काम") },
                   // eslint-disable-next-line @next/next/no-img-element
                   { k: "shubhora" as const, icon: <img src="/art/brand/shubhora-logo.png" alt="" className="h-4 w-4 object-contain" />, t: shRole.role === "official" ? T("Shubhora (Official)", "Shubhora (Official)") : shRole.role === "franchise" ? T("Shubhora Franchise", "Shubhora Franchise") : "Shubhora", sub: T("to sell Shubhora", "Shubhora बेचने के लिए") },
                   { k: "both" as const, icon: <Layers className="h-4 w-4" />, t: T("Both", "दोनों"), sub: T("2 separate links", "2 अलग links") },
@@ -1965,14 +1954,14 @@ function Onboard() {
               <div className="mt-2 space-y-1 rounded-xl border border-border bg-surface px-3 py-2 text-[12px] leading-snug text-ink">
                 {promote === "shubhora" ? (<>
                   <p className="font-semibold">{T("You get: one Shubhora website with your name and number", "आपको मिलेगा: Shubhora की एक website, आपके नाम और नंबर के साथ")}</p>
-                  <p className="text-muted">{T("For people who join or buy Shubhora through you. It does not show your own shop.", "उन लोगों के लिए जो आपके ज़रिए Shubhora लें या जुड़ें। इसमें आपकी अपनी दुकान नहीं दिखती।")}</p>
+                  <p className="text-muted">{plain ? T("For people who join or buy Shubhora through you. It does not show your own work.", "उन लोगों के लिए जो आपके ज़रिए Shubhora लें या जुड़ें। इसमें आपका अपना काम नहीं दिखता।") : T("For people who join or buy Shubhora through you. It does not show your own shop.", "उन लोगों के लिए जो आपके ज़रिए Shubhora लें या जुड़ें। इसमें आपकी अपनी दुकान नहीं दिखती।")}</p>
                 </>) : promote === "both" ? (<>
                   <p className="font-semibold">{T("You get: 2 separate links, both with your name", "आपको मिलेंगे: 2 अलग links, दोनों आपके नाम से")}</p>
-                  <p className="text-muted">{T("1. Your shop / business website — your products, for your customers.", "1. आपकी दुकान / business की website — आपके products, आपके ग्राहकों के लिए।")}</p>
+                  <p className="text-muted">{plain ? T("1. Your own website: your work, photos and contact.", "1. आपकी अपनी website: आपका काम, photos और contact।") : T("1. Your shop / business website — your products, for your customers.", "1. आपकी दुकान / business की website — आपके products, आपके ग्राहकों के लिए।")}</p>
                   <p className="text-muted">{T("2. A Shubhora page — to tell others about Shubhora and earn from it.", "2. Shubhora का page — दूसरों को Shubhora बताने और उससे कमाने के लिए।")}</p>
                 </>) : (<>
-                  <p className="font-semibold">{T("You get: one website of your own shop / business", "आपको मिलेगी: आपकी अपनी दुकान / business की एक website")}</p>
-                  <p className="text-muted">{T("Your products, your name, for your customers. Nothing about Shubhora on it.", "आपके products, आपका नाम, आपके ग्राहकों के लिए। इसमें Shubhora का प्रचार नहीं।")}</p>
+                  <p className="font-semibold">{plain ? T("You get: one website of your own", "आपको मिलेगी: आपकी अपनी एक website") : T("You get: one website of your own shop / business", "आपको मिलेगी: आपकी अपनी दुकान / business की एक website")}</p>
+                  <p className="text-muted">{plain ? T("Your name, your work, your photos. Nothing about Shubhora on it.", "आपका नाम, आपका काम, आपकी photos। इसमें Shubhora का प्रचार नहीं।") : T("Your products, your name, for your customers. Nothing about Shubhora on it.", "आपके products, आपका नाम, आपके ग्राहकों के लिए। इसमें Shubhora का प्रचार नहीं।")}</p>
                 </>)}
               </div>
             </div>
@@ -1983,11 +1972,11 @@ function Onboard() {
               Shubhora only: that website is ready-made. */}
           {!(associate && promote === "shubhora") && (
           <div className="space-y-2 rounded-3xl border border-border bg-surface p-3.5 shadow-card">
-          {associate && <p className="text-xs font-semibold text-muted">{T("Where is your business online?", "आपका business online कहाँ है?")}</p>}
-          {SITE_CARDS.filter((c) => c.k !== "none").map((c) => {
+          {associate && <p className="text-xs font-semibold text-muted">{plain ? T("Are you online already?", "क्या आप पहले से online हैं?") : T("Where is your business online?", "आपका business online कहाँ है?")}</p>}
+          {SITE_CARDS.filter((c) => c.k !== "none" && !(c.k === "dealer" && plain && site.kind !== "dealer")).map((c) => {
             const on = site.kind === c.k;
             const bad = siteErr && !site.kind;
-            const short = c.k === "own" ? T("Yes — website, Google Maps, Instagram or online store", "हाँ — website, Google Maps, Instagram या online store") : c.k === "dealer" ? T("I am a brand's dealer", "मैं किसी brand का dealer हूँ") : T("No, not online yet", "नहीं, अभी online कुछ नहीं है");
+            const short = c.k === "own" ? plain ? T("Yes: website, Facebook, Instagram or YouTube", "हाँ: website, Facebook, Instagram या YouTube") : T("Yes — website, Google Maps, Instagram or online store", "हाँ — website, Google Maps, Instagram या online store") : c.k === "dealer" ? T("I am a brand's dealer", "मैं किसी brand का dealer हूँ") : T("No, not online yet", "नहीं, अभी online कुछ नहीं है");
             return (
               <div key={c.k} className={`overflow-hidden rounded-2xl border transition-colors ${on ? "border-brand/50 bg-brand-soft/30" : bad ? "border-danger/60" : "border-border"}`}>
                 <button type="button" onClick={() => pickSite(c.k)} disabled={!!busy} aria-pressed={on}
@@ -2188,9 +2177,9 @@ function Onboard() {
             const filled = ownPeek?.state === "found";
             return (
               <div>
-                {head(T(biz.category ? `Your ${org.en}` : "Your business", biz.category ? `${org.hi} की जानकारी` : "आपका business"), filled
+                {head(self ? T("Your details", "आपकी जानकारी") : T(biz.category ? `Your ${org.en}` : "Your business", biz.category ? `${org.hi} की जानकारी` : "आपका business"), filled
                   ? T("This came from your website — correct? Fix anything that is off.", "Website से ये मिला — सही है? गलत हो तो ठीक करें।")
-                  : T("Name, work and city.", "नाम, काम और शहर।"))}
+                  : self ? T("Your work and your area.", "आपका काम और आपका क्षेत्र।") : T("Name, work and city.", "नाम, काम और शहर।"))}
                 {ownPeek && ownPeek.state !== "idle" && (
                   <p className={`mt-2 flex items-start gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold ${filled ? "bg-good/10 text-good" : ownPeek.state === "reading" ? "bg-surface2 text-muted" : "bg-amber/10 text-amber"}`}>
                     {ownPeek.state === "reading" ? <LoaderCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin" /> : filled ? <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" /> : <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />}
@@ -2236,7 +2225,7 @@ function Onboard() {
             {biz.role !== "business" && biz.role !== "agent" && <span className="font-normal text-muted"> ({T("optional", "optional")})</span>}<Help k="bizName" />
             <input id="ob-in-bname" value={biz.name ?? ""} onChange={(e) => { touch("name"); clearFE("bname"); setBiz((b) => guessTrade({ ...b, name: e.target.value })); }}
               onBlur={() => { if (!autoAbout.current && (biz.name ?? "").trim() && biz.category && guessHolds() && !(biz.about ?? "").trim()) { autoAbout.current = aboutKey(biz); void writeAbout(true); } }}
-              placeholder={biz.role === "business" ? `e.g. ${egName}` : biz.role === "agent" ? T("e.g. the company or brand you represent", "जैसे जिस company / brand के लिए काम करते हैं") : T(`e.g. ${egName} — or leave empty`, `जैसे ${egName} — या खाली छोड़ें`)} className={`${cField} ${fe("bname") ? "border-danger" : ""}`} />
+              placeholder={biz.role === "business" ? `e.g. ${egName}` : biz.role === "agent" ? T("e.g. the company or brand you represent", "जैसे जिस company / brand के लिए काम करते हैं") : self ? T("e.g. your party, office or team, or leave empty", "जैसे पार्टी, office या team, या खाली छोड़ें") : T(`e.g. ${egName} — or leave empty`, `जैसे ${egName} — या खाली छोड़ें`)} className={`${cField} ${fe("bname") ? "border-danger" : ""}`} />
             <FieldErr id="bname" msg={fe("bname")} />
             {site.kind === "own" && peek.state === "found" && !!peek.data?.name && (biz.name ?? "").trim().toLowerCase() !== peek.data.name.trim().toLowerCase() && (
               <span className="mt-1 flex flex-wrap items-center gap-2 text-[11px] font-normal text-muted">
@@ -2315,11 +2304,11 @@ function Onboard() {
           {/* 3 — where it is: the city (needed), the address and the map pin (owner, 24 Oct 2026: "business name ke baad city aur address"). */}
           <div className="space-y-2.5 rounded-3xl border border-border bg-surface p-4 shadow-card">
             <p className="flex items-center gap-1.5 text-sm font-bold"><MapPin className="h-4 w-4 text-brand" /> {T("Where is it?", "कहाँ है?")}</p>
-            <label className="block text-xs font-semibold text-muted">{T("City", "शहर")}{biz.role !== "personal" && <span className="text-danger"> *</span>}<Help k="city" />
+            <label className="block text-xs font-semibold text-muted">{whoOf(biz.category) === "leader" ? T("Your area (city or village)", "आपका क्षेत्र (शहर या गाँव)") : T("City", "शहर")}{biz.role !== "personal" && <span className="text-danger"> *</span>}<Help k="city" />
               <input id="ob-in-city" value={biz.city ?? ""} onChange={(e) => { touch("city"); clearFE("city"); setBiz({ ...biz, city: e.target.value }); }} placeholder={T("e.g. Delhi", "जैसे Delhi")} className={`${cField} ${fe("city") ? "border-danger" : ""}`} />
               <FieldErr id="city" msg={fe("city")} /></label>
             <label className="block text-xs font-semibold text-muted">{T("Full address", "पूरा पता")} <span className="font-normal">({T("optional", "ज़रूरी नहीं")})</span><Help k="address" />
-              <input value={biz.address ?? ""} onChange={(e) => { touch("address"); setBiz({ ...biz, address: e.target.value }); }} placeholder={T("Shop no., street, area", "Shop no., गली, इलाका")} className={cField} /></label>
+              <input value={biz.address ?? ""} onChange={(e) => { touch("address"); setBiz({ ...biz, address: e.target.value }); }} placeholder={plain ? T("House / office, street, area", "घर / office, गली, इलाका") : T("Shop no., street, area", "Shop no., गली, इलाका")} className={cField} /></label>
             {biz.map ? (
               <div className="flex flex-wrap items-center gap-2 rounded-xl border border-good/40 bg-good/10 px-3 py-2 text-xs font-semibold text-good">
                 <CheckCircle2 className="h-4 w-4" /> <span className="flex-1">{T("Pinned on the map", "Map पर pin हो गया")}</span>
@@ -2328,7 +2317,7 @@ function Onboard() {
               </div>
             ) : (
               <button type="button" onClick={pinShop} disabled={busy === "pin"} className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-brand/50 bg-brand-soft/30 px-3 py-2.5 text-sm font-semibold text-brand-ink disabled:opacity-60">
-                {busy === "pin" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <MapPin className="h-4 w-4" />} {T("At my shop — pin it on the map", "दुकान पर हूँ — map पर pin करें")}
+                {busy === "pin" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <MapPin className="h-4 w-4" />} {plain ? T("I am there now: pin it on the map", "मैं वहीं हूँ: map पर pin करें") : T("At my shop — pin it on the map", "दुकान पर हूँ — map पर pin करें")}
               </button>
             )}
             {pinErr && <p className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-xs font-semibold text-danger">{pinErr}</p>}
@@ -2383,7 +2372,7 @@ function Onboard() {
           {/* 3 — city */}
           <label className="block text-sm font-semibold">{T(`${org.En} city`, `${place} का शहर`)} <span className="text-danger">*</span><Help k="city" /><input id="ob-in-city" value={biz.city ?? ""} onChange={(e) => { touch("city"); clearFE("city"); setBiz({ ...biz, city: e.target.value }); }} placeholder={T("e.g. Delhi", "जैसे Delhi")} className={`${cField} ${fe("city") ? "border-danger" : ""}`} /><FieldErr id="city" msg={fe("city")} /></label>
           <div className="space-y-3">
-              <label className="block text-sm font-semibold">{T("Full address", "पूरा पता")}<Help k="address" /><input value={biz.address ?? ""} onChange={(e) => { touch("address"); setBiz({ ...biz, address: e.target.value }); }} placeholder={T("Shop no., street, area", "Shop no., गली, इलाका")} className={cField} /></label>
+              <label className="block text-sm font-semibold">{T("Full address", "पूरा पता")}<Help k="address" /><input value={biz.address ?? ""} onChange={(e) => { touch("address"); setBiz({ ...biz, address: e.target.value }); }} placeholder={plain ? T("House / office, street, area", "घर / office, गली, इलाका") : T("Shop no., street, area", "Shop no., गली, इलाका")} className={cField} /></label>
               {biz.map ? (
                 <>
                 <div className="flex flex-wrap items-center gap-2 rounded-xl border border-good/40 bg-good/10 px-3 py-2.5 text-sm font-semibold text-good">
@@ -2392,12 +2381,12 @@ function Onboard() {
                   <button type="button" onClick={pinShop} disabled={busy === "pin"} className="inline-flex items-center gap-1 underline disabled:opacity-60">{busy === "pin" ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <MapPin className="h-3.5 w-3.5" />}{T("Pin again", "फिर से pin करें")}</button>
                   <button type="button" onClick={() => { setPinErr(""); setBiz({ ...biz, map: "" }); }} className="underline text-muted">{T("Remove", "हटाएँ")}</button>
                 </div>
-                <p className="-mt-1 text-xs text-muted">{T("To move the pin: stand at your shop and tap “Pin again”.", "pin बदलनी हो तो अपनी दुकान पर खड़े होकर “फिर से pin करें” दबाएँ।")}</p>
+                <p className="-mt-1 text-xs text-muted">{plain ? T("To move the pin: stand at the place and tap “Pin again”.", "pin बदलनी हो तो उस जगह खड़े होकर “फिर से pin करें” दबाएँ।") : T("To move the pin: stand at your shop and tap “Pin again”.", "pin बदलनी हो तो अपनी दुकान पर खड़े होकर “फिर से pin करें” दबाएँ।")}</p>
                 </>
               ) : (
                 <div className="flex items-center gap-1">
                   <button type="button" onClick={pinShop} disabled={busy === "pin"} className="min-w-0 flex-1 inline-flex items-center justify-center gap-2 rounded-xl border border-border px-3 py-3 text-sm font-semibold disabled:opacity-60">
-                    {busy === "pin" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <MapPin className="h-4 w-4 text-brand" />} {T("I am at my shop — pin it on the map", "मैं अपनी दुकान पर हूँ — map पर pin करें")}
+                    {busy === "pin" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <MapPin className="h-4 w-4 text-brand" />} {plain ? T("I am there now: pin it on the map", "मैं वहीं हूँ: map पर pin करें") : T("I am at my shop — pin it on the map", "मैं अपनी दुकान पर हूँ — map पर pin करें")}
                   </button>
                   <Help k="map" />
                 </div>

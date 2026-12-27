@@ -211,8 +211,8 @@ export const HELP_CRM = {
 export const HELP_SITE = {
   choose: {
     t: "Which website?", th: "कौन-सी website?",
-    en: "See a free preview of my website: a private preview first, pay only if you like it. Standard: up to 5 pages. Premium: a page for every product, its own design. Premium + Customise: extra work, charged separately. Tap one: the order is placed and its page opens to pay.",
-    hi: "Website का free preview देखें: पहले private preview, पसंद आए तभी payment। Standard: 5 pages तक। Premium: हर product का अपना page, अलग design। Premium + Customise: अलग से काम, charge अलग। किसी एक पर tap करें: order हो जाता है और payment का page खुलता है।",
+    en: "See a free preview of my website: a private preview first, pay only if you like it. Premium: a page for every product or service, on Google, installs like an app. Premium + Customise: extra work, charged separately. Tap one: the order is placed and its page opens to pay.",
+    hi: "Website का free preview देखें: पहले private preview, पसंद आए तभी payment। Premium: हर product या काम का अपना page, Google पर, app की तरह install। Premium + Customise: अलग से काम, charge अलग। किसी एक पर tap करें: order हो जाता है और payment का page खुलता है।",
   },
   preview: {
     t: "Free preview", th: "Free preview",
@@ -221,8 +221,8 @@ export const HELP_SITE = {
   },
   payLive: {
     t: "Pay and go live", th: "Payment करके live करें",
-    en: "Pick Standard or Premium and pay by Razorpay (UPI, card or net banking). One payment for the year, no autopay. After it is paid, the website you saw goes live in 24 to 48 hours. After the 7 days it is kept 30 more days, so paying later also makes it live.",
-    hi: "Standard या Premium चुनें और Razorpay से payment करें (UPI, card या net banking)। साल का एक payment, autopay नहीं। Payment के बाद वही website 24 से 48 घंटे में live होती है। 7 दिन के बाद भी 30 दिन और रखा जाता है, तो बाद में payment करने पर भी live होगा।",
+    en: "Pay by Razorpay (UPI, card or net banking). One payment for the year, no autopay. After it is paid, the website you saw goes live in 24 to 48 hours. After the 7 days it is kept 30 more days, so paying later also makes it live.",
+    hi: "Razorpay से payment करें (UPI, card या net banking)। साल का एक payment, autopay नहीं। Payment के बाद वही website 24 से 48 घंटे में live होती है। 7 दिन के बाद भी 30 दिन और रखा जाता है, तो बाद में payment करने पर भी live होगा।",
   },
   wait: {
     t: "When it goes live", th: "कब live होगी",

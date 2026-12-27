@@ -18,11 +18,12 @@ export type FloatFacts = {
 };
 
 /** The set-up's own screens: "Finish set-up" there would point at the screen the person is on. */
-const SETUP_SCREEN = /^\/poster\/(welcome|setup|onboard|start|card\/build)(\/|$)/;
+const SETUP_SCREEN = /^\/poster\/(welcome|hello|setup|onboard|start|card\/build)(\/|$)/;
 
 /** The choices, in the order they are shown. Empty = no button. */
 export function floatEntries(f: FloatFacts): FloatKey[] {
-  if (!f.signedIn || f.staff) return [];
+  // The set-up by talking has its own mic and Send at the foot, where the button lay on top of them (27 Dec 2026).
+  if (!f.signedIn || f.staff || /^\/poster\/hello\/?$/.test(f.path)) return [];
   const out: FloatKey[] = [];
   // AI Manager's own talk screen is it already; its work and set-up pages have the button.
   if (f.managerReady && !/^\/poster\/manager\/?$/.test(f.path)) out.push("manager");

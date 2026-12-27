@@ -12,6 +12,11 @@ export const SITE_PKG: Record<SitePkg, { amount: number; label: string; title: s
   site_standard: { amount: 299900, label: "Website Standard", title: "Website Standard — 1 year" },
   site_premium: { amount: 599900, label: "Website Premium", title: "Website Premium — 1 year" },
 };
+/** The website made after sign-up, its free preview and its payment are Premium (owner, 27 Dec 2026: "site bhi premium banayein aur price
+ *  bhi premium ka hi dikhaye"). Standard is still sold on the pricing page and renewed for who has it. */
+export const PREVIEW_PKG: SitePkg = "site_premium";
+/** A note as a person may read it: without the mark in front ("[pkg:site_premium]" was shown on the payment page, 27 Dec 2026). */
+export const noteText = (note: string | null | undefined) => (note ?? "").replace(/^\s*\[pkg:[a-z_]+\]\s*/, "").replace(/^customise\b[\s:·-]*/i, "").trim();
 export const isSitePkg = (v: unknown): v is SitePkg => v === "site_standard" || v === "site_premium";
 
 /** A package payment is a "custom" payment request (lib/payments.ts) that carries this mark in its note. */

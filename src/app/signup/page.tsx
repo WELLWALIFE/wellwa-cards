@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { BrandLogo } from "@/components/brand-context";
 import { ArrowRight, Check, Eye, EyeOff, LoaderCircle, Lock, MailCheck, UserRound, X } from "lucide-react";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
@@ -11,6 +11,7 @@ import { HelpTip } from "@/components/poster/field-help";
 import { HELP_AUTH } from "@/lib/help-texts";
 import { useT } from "@/lib/poster-i18n";
 import { LangSwitch, signupErrorText } from "./lang-switch";
+import { setSigningUp } from "@/lib/signing-up";
 import { cleanAccountUsername, looksLikePartnerId, usernameOk, USERNAME_HINT, INTRODUCER_KEY, INTRODUCER_LEG_KEY } from "@/lib/username";
 
 type Check = { state: "idle" | "checking" | "ok" | "bad"; reason?: string };
@@ -63,7 +64,6 @@ export default function SignupPage() {
 }
 
 function SignupInner() {
-  const router = useRouter();
   const params = useSearchParams();
   const sb = getBrowserSupabase();
   // Every word on this page in the app's language (the switch at the top; lib/poster-i18n.tsx).
@@ -86,6 +86,8 @@ function SignupInner() {
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  /** The account made by an earlier press of Create whose username was taken a second before: the next press only takes the new name. */
+  const made = useRef<string>("");
   const [checkEmail, setCheckEmail] = useState(false);
   // Who introduced this person: from the link, else from an earlier visit. Shown by username only — never a name.
   // `by` is the resolved handle (an account username, or an older partner's SH code); `handleRef` keeps whatever
@@ -206,7 +208,7 @@ function SignupInner() {
     }
     if (!agree) { setError(sponsored ? T("Please accept the Terms, Privacy Policy and Partner Agreement to continue.", "आगे बढ़ने के लिए Terms, Privacy Policy और Partner Agreement मानें।") : T("Please accept the Terms and Privacy Policy to continue.", "आगे बढ़ने के लिए Terms और Privacy Policy मानें।")); return; }
     if (!usernameOk(username)) { setError(T(`Choose a username: ${USERNAME_HINT}.`, `Username चुनें: ${hintOf()}।`)); return; }
-    const t = await checkTaken(mobile, email);
+    const t = made.current ? {} : await checkTaken(mobile, email);
     setTaken(t);
     if (t.mobile) { setError(T("This mobile number is already registered — log in instead.", "इस mobile number से account पहले से बना है — log in करें।")); return; }
     if (t.email) { setError(T("This email is already registered — log in instead.", "इस email से account पहले से बना है — log in करें।")); return; }
@@ -216,20 +218,21 @@ function SignupInner() {
     if ((await usernameFree(username)) === false) { setBusy(false); setCheck({ state: "bad", reason: takenWord() }); setError(T("That username is not available — choose another.", "यह username नहीं मिल सकता — दूसरा चुनें।")); return; }
     // Mobile is the primary login when given (no OTP — password only); the email, if any, is stored on the profile.
     // A dropped connection can throw instead of answering: it is told in plain words like any other failure.
-    const { data, error } = await sb.auth.signUp({
+    setSigningUp(true);
+    const { data, error } = made.current ? { data: { session: { access_token: made.current } }, error: null } : await sb.auth.signUp({
       email: phone ? phoneEmail(phone) : email.trim().toLowerCase(),
       password,
       options: { data: { full_name: name, display_name: name, phone: phone ?? undefined, contact_email: email.trim() || undefined, wanted_username: username, introduced_by: consumerLink ? undefined : by || handleRef.current || undefined, introduced_leg: legRef.current || undefined, dob: sponsored ? dob : undefined, gender: sponsored ? gender : undefined, agreed_at: new Date().toISOString() } },
     }).catch((e: unknown) => ({ data: { session: null, user: null }, error: { message: e instanceof Error ? e.message : "network", status: 0 } }));
     // Plain words, not the auth server's own sentence (26 Dec 2026). Its text goes to the console for whoever looks into a report.
-    if (error) { console.warn("[signup]", error.message); setBusy(false); setError(signupErrorText(error.message, (error as { status?: number }).status, hi)); return; }
+    if (error) { console.warn("[signup]", error.message); setSigningUp(false); setBusy(false); setError(signupErrorText(error.message, (error as { status?: number }).status, hi)); return; }
     if (data.session) {
       const auth = { Authorization: `Bearer ${data.session.access_token}` };
       // The username + introducer + partner account, in one call. A clash here (someone took the name a second ago)
       // is shown; the account itself already exists, so the person just picks another name.
       const r = await fetch("/api/account", { method: "POST", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify({ username, by: consumerLink ? undefined : by || handleRef.current || undefined, leg: legRef.current || undefined, kind: consumerLink ? "consumer" : undefined, franchise: franchiseCode || readFranchise(), seller: sellerCode || readSeller() }) });
       const j = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string };
-      if (!r.ok && r.status === 409) { setBusy(false); setCheck({ state: "bad", reason: takenWord() }); setError(hi ? "यह username अभी-अभी किसी ने ले लिया — दूसरा चुनकर फिर Create दबाएँ।" : j.error || "That username was just taken — choose another and press Create again."); return; }
+      if (!r.ok && r.status === 409) { made.current = data.session.access_token; setBusy(false); setCheck({ state: "bad", reason: takenWord() }); setError(hi ? "यह username अभी-अभी किसी ने ले लिया — दूसरा चुनकर फिर Create दबाएँ।" : j.error || "That username was just taken — choose another and press Create again."); return; }
       // Signed up on a white-label partner's domain? Attach them to that partner.
       await fetch("/api/join", { method: "POST", headers: auth }).catch(() => {});
       // Free credits to try the AI tools, then the plan, then the one-minute setup.
@@ -240,9 +243,10 @@ function SignupInner() {
       const wanted = params.get("plan");
       // A shop's staff invite (?next=/poster/orders/join?code=…): straight to joining the shop, not the business set-up.
       const nx = safeNext(params.get("next"));
-      router.replace(nx ? nx : wanted === "premium" || wanted === "standard" ? `/poster/start-plan?plan=${wanted}` : "/poster/welcome");
+      // A full page load, so nothing of an account that was open here before stays in memory; the new one is signed in already.
+      window.location.replace(nx ? nx : wanted === "premium" || wanted === "standard" ? `/poster/start-plan?plan=${wanted}` : "/poster/welcome");
     } else {
-      setBusy(false);
+      setSigningUp(false); setBusy(false);
       setCheckEmail(true); // email confirmation is enabled on the project
     }
   }

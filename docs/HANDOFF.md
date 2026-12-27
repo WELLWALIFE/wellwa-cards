@@ -18,6 +18,12 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
+- **27 Dec 2026 (night): sign-up and set-up repaired, from the owner's own try as a new account.**
+  - Sign-up while another account was open: the account guard reloaded /signup in the middle, so no "Congratulations" and no next page came. `lib/signing-up.ts` holds the guard back; the sign-up ends with a full page load on /poster/welcome. `lib/signup-finish.ts` (welcome page) finishes one that was cut off: username, join, welcome mail.
+  - Set-up by talking (/poster/hello, `lib/setup-chat.ts`): language first (two buttons), then "What do you do?" for everybody (the form's own boxes, or typed / spoken), then only what fits that work. `lib/who-kind.ts` says who the person is (business, practice, agent, leader, person, student, organisation); the form reads the same rules, so a leader is never asked about a shop or business. The next question is always the app's own words; the AI only reads the answer.
+  - "The profile could not be made": the server called its own public address and waited 30 s. The save is now `lib/poster-profile-save.ts`, used by the route and the talk. The same self-call is still in `api/admin/brands/route.ts` (credential book) — not touched.
+  - Mic on the talk: the AI Manager's own `use-mic.ts` (stays on until tapped, says why it cannot listen).
+  - Website after sign-up = Premium only (`PREVIEW_PKG` in `lib/site-order.ts`): preview, its payment, reminders, the Make screen, Home's step. Standard is still on the pricing page and for renewals. The mark "[pkg:…]" is no longer shown on the payment page (`noteText`).
 ## 27 Dec 2026: Shubhora's own public website made new (owner: a visitor must see at once what Shubhora is, and whether a sample is a website or a visiting card)
 - Home `(marketing)/page.tsx`: "The AI Manager for your business", a moving sample talk (`components/site/ai-talk.tsx`), the app's screens (`components/site/app-shot.tsx`, `public/art/app/`: the real screens with an invented shop), six parts, a self-moving line of "Websites we make" (`components/site/site-strip.tsx`; they are samples and the page says so). Prices, plan names and plan rules were not touched.
 - New `/ai-manager`; `/features` rewritten. Only what the app does today is said; the phone receptionist and "official API for all" are off the page.

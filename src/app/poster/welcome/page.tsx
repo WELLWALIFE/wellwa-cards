@@ -9,6 +9,7 @@ import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { useT } from "@/lib/poster-i18n";
 import { PROFILE_STEPS } from "@/components/poster/profile-steps";
 import { isScreenKey, screenHref } from "@/lib/setup-steps";
+import { finishSignup } from "@/lib/signup-finish";
 
 export default function WelcomePage() {
   const { lang } = useT();
@@ -16,6 +17,7 @@ export default function WelcomePage() {
   const [name, setName] = useState("");
   const [resume, setResume] = useState("");
   useEffect(() => {
+    void finishSignup();   // a sign-up that was cut off in the middle gets its username and welcome here
     getBrowserSupabase()?.auth.getUser().then(({ data }) => {
       const m = (data.user?.user_metadata ?? {}) as { display_name?: string; full_name?: string; setup_pos?: unknown };
       setName((m.display_name || m.full_name || "").trim().split(" ")[0]);
@@ -48,8 +50,9 @@ export default function WelcomePage() {
         {/* Owner, 25 Dec 2026: the set-up as a talk with the AI Manager, one question at a time. A fresh account gets it first; the form
             stays right under it. Someone in the middle of the form goes on with the form. */}
         {!resume && <Link href="/poster/hello" className="inline-flex w-full items-center justify-center gap-2 rounded-2xl grad-brand py-4 text-base font-semibold text-white">
-          <Sparkles className="h-5 w-5" /> {hi ? "AI Manager को बताकर सेटअप करें" : "Set up by telling the AI Manager"}
+          <Sparkles className="h-5 w-5" /> {hi ? "शुरू करें / Start" : "Start / शुरू करें"}
         </Link>}
+        {!resume && <p className="text-xs text-muted">{hi ? "AI Manager 2-3 छोटे सवाल पूछेगा। बोलकर भी बता सकते हैं, हिंदी या English में।" : "The AI Manager asks 2 or 3 short questions. You can also speak, in Hindi or English."}</p>}
         <Link href={resume || PROFILE_STEPS[0].href} className={resume ? "inline-flex w-full items-center justify-center gap-2 rounded-2xl grad-brand py-4 text-base font-semibold text-white" : "inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-border bg-surface py-3.5 text-sm font-semibold"}>
           {/* Owner, 13 Nov 2026: the button says what happens next — a few details are asked — not "Make my card now". */}
           {resume ? (hi ? "जहाँ छोड़ा था वहीं से आगे बढ़ें" : "Continue where you left off") : hi ? "फ़ॉर्म से details भरें" : "Fill in a form instead"} <ArrowRight className="h-5 w-5" />

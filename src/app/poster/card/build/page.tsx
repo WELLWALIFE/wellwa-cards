@@ -2116,7 +2116,7 @@ export default function BuildCard() {
           <section className="space-y-3 rounded-3xl border-2 border-brand/40 bg-brand-soft/30 p-4 shadow-card" id="make-site">
             <p className="text-base font-bold">{T("Your website + digital card", "आपकी website + digital card")}<HelpTip e={HELP_SITE.choose} hi={hi} /></p>
             <ul className="space-y-1">
-              {li(T("Choose which website you want", "चुनें कौन सी website चाहिए"))}
+              {li(T("See it free first, pay only if you like it", "पहले free में देखें, पसंद आए तभी payment"))}
               {li(T("Our team makes your website and digital card", "हमारी team आपकी website और digital card बनाती है"))}
               {li(T("Delivered within 24 to 48 hours", "24 से 48 घंटे में तैयार"))}
             </ul>
@@ -2133,10 +2133,9 @@ export default function BuildCard() {
               {!noPreview && <button type="button" onClick={() => setNoPreview(true)} className="block w-full text-center text-xs font-semibold text-muted underline underline-offset-2">{T("Order without a preview", "बिना preview के order करें")}</button>}
             </>)}
             {previewFailed && <p className="rounded-xl border border-amber/50 bg-amber/10 px-3 py-2 text-sm">{T("Your free preview could not be made. Choose your plan and pay — our team makes your website.", "आपका free preview नहीं बन पाया। अपना plan चुनकर payment करें — हमारी team आपकी website बनाएगी।")}</p>}
-            {/* Which website? (owner, 14 Nov 2026) — the price on each button; a tap places the order and opens its page (thank you + Pay). */}
+            {/* Premium only since 27 Dec 2026 (owner); the price on each button; a tap places the order and opens its page (thank you + Pay). */}
             {(!previewOk || noPreview) && ([
-              ["site_standard", false, T("Make my Standard website", "मेरी Standard website बनाएँ"), `${rupees(SITE_PKG.site_standard.amount)} ${T("/ year", "/ साल")}`, T("Dynamic website, up to 5 pages", "Dynamic website, 5 pages तक"), "grad-brand text-white"],
-              ["site_premium", false, T("Make my Premium website", "मेरी Premium website बनाएँ"), `${rupees(SITE_PKG.site_premium.amount)} ${T("/ year", "/ साल")}`, T("Dynamic and progressive, a page for every product", "Dynamic और progressive, हर product का अपना page"), "bg-[#12144a] text-white"],
+              ["site_premium", false, T("Make my Premium website", "मेरी Premium website बनाएँ"), `${rupees(SITE_PKG.site_premium.amount)} ${T("/ year", "/ साल")}`, T("A page for every product or service, on Google, installs like an app", "हर product या काम का अपना page, Google पर, app की तरह install"), "grad-brand text-white"],
               ["site_premium", true, T("Premium + Customise", "Premium + Customise"), `${rupees(SITE_PKG.site_premium.amount)} + ${T("customising", "customise")}`, T("Premium now; customising charged as per the work", "अभी Premium; customise का charge काम के हिसाब से"), "border-2 border-[#12144a] bg-surface text-ink"],
             ] as const).map(([pkg, custom, title, price, sub, cls]) => (
               <button key={title} type="button" onClick={() => { setOrderErr(""); setAskOrder({ pkg, custom }); }} disabled={!!busy || ordering || previewing || needDetails} className={`flex w-full items-center gap-3 rounded-2xl px-4 py-3.5 text-left disabled:opacity-60 ${cls}`}>

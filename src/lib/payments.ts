@@ -3,6 +3,7 @@
 // the app, the admin panel and the server. Pure module. The server side is src/lib/payments-server.ts; migration 0079.
 import { SITE_URL } from "@/lib/site-url";
 import { SINGLE_SERVICES, type ServiceKey } from "@/lib/single-services";
+import { pkgOfNote } from "@/lib/site-order";
 
 /** "service" (28 Nov 2026, migration 0101): N months of one single service (src/lib/single-services.ts). */
 export type PayKind = "plan" | "advance" | "custom" | "service";
@@ -40,7 +41,8 @@ export function requestTitle(r: Pick<PaymentRequest, "kind" | "tier" | "months" 
 }
 
 /** What happens the moment it is paid, in the customer's words. */
-export function requestEffect(r: Pick<PaymentRequest, "kind" | "tier" | "months" | "service">, hi: boolean): string {
+export function requestEffect(r: Pick<PaymentRequest, "kind" | "tier" | "months" | "service"> & { note?: string }, hi: boolean): string {
+  if (r.kind === "custom" && pkgOfNote(r.note)) return hi ? "आपकी website और digital card 24 से 48 घंटे में live, एक साल के लिए। GST शामिल है।" : "Your website and digital card go live in 24 to 48 hours, for one year. GST is included.";
   if (r.kind === "service" && r.service && SINGLE_SERVICES[r.service]) {
     const s = SINGLE_SERVICES[r.service];
     return hi ? `${s.hi} ${r.months} महीने के लिए चालू हो जाएगा।` : `${s.en} runs for ${r.months} month${r.months === 1 ? "" : "s"}.`;

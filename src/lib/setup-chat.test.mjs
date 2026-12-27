@@ -15,18 +15,62 @@ test("facts: only known keys, within length; a year for since; merging keeps wha
   assert.deepEqual(C.mergeFacts({ business: "A" }, { business: "" }), { business: "A" });       // an empty answer does not wipe
 });
 
-test("what is asked next, in order; the chat never stops when the AI is silent", () => {
-  assert.deepEqual(C.missingOf({}), ["business", "trade", "city"]);
-  assert.match(C.nextQuestion({}, false), /called\?/);
-  assert.match(C.nextQuestion({ business: "A" }, false), /do or sell/);
-  assert.match(C.nextQuestion({ business: "A", trade: "sweets" }, true), /किस शहर/);
-  assert.match(C.nextQuestion({ business: "A", trade: "sweets", city: "J" }, false), /understand it right/);
-  assert.match(C.hello("Ravi", {}, false), /^Hello Ravi! I am your AI Manager/);
-  assert.match(C.hello("", { business: "A" }, true), /^नमस्ते! .*क्या काम करते हैं/);
-  assert.deepEqual(C.readCollected("not json"), { facts: {}, reply: "" });
-  assert.deepEqual(C.readCollected('```json\n{"facts":{"city":"Pune","x":1},"reply":" ok  then "}\n```'), { facts: { city: "Pune" }, reply: "ok then" });
-  const sys = C.collectSystem({ business: "A" }, "Ravi", true);
-  assert.match(sys, /STILL MISSING: trade, city/); assert.match(sys, /Never ask for a phone number/); assert.match(sys, /Devanagari/);
+test("what is asked next: the work first, the same for everybody, and then only what fits that work", () => {
+  assert.deepEqual(C.missingOf({}), ["trade", "business", "city"]);
+  assert.equal(C.nextQuestion({}, false), "What do you do?");
+  assert.equal(C.nextQuestion({}, true), "आप क्या करते हैं?");
+  assert.equal(C.missingOf({ trade: "drone repair" })[0], "kind");
+  // A leader, a singer, a student, a family: no name of a business is ever asked; what is asked never says shop or business.
+  for (const category of ["political", "mla", "singer", "student", "personal", "employee", "guru"]) {
+    assert.deepEqual(C.missingOf({ category }), ["city"], category);
+    for (const hi of [true, false]) assert.doesNotMatch(C.nextQuestion({ category }, hi), /shop|business|दुकान|बिज़नेस/i, category);
+    assert.deepEqual(C.missingOf({ category, city: "Hisar" }), [], category);
+  }
+  assert.match(C.nextQuestion({ category: "mla" }, true), /क्षेत्र/);
+  for (const [category, word] of [["temple", /मंदिर/], ["doctor", /clinic/], ["sweets", /दुकान/], ["samaj", /संस्था/], ["restaurant", /रेस्टोरेंट/]]) assert.match(C.nextQuestion({ category }, true), word, category);
+  for (const category of ["temple", "samaj", "ngo", "club", "union", "housing"]) for (const f of [{ category }, { category, business: "X" }]) assert.doesNotMatch(C.nextQuestion(f, false), /shop|business/i, category);
+  // "Other": their own words are needed.
+  assert.equal(C.missingOf({ category: "other" })[0], "trade");
+  assert.deepEqual(C.missingOf({ category: "other", trade: "drone repair", business: "A", city: "J" }), []);
+  assert.match(C.nextQuestion({ category: "sweets", business: "A", city: "J" }, false), /is it right/);
+  assert.match(C.hello("Ravi Kumar", {}, false), /^Hello Ravi! I am your AI Manager\. What do you do\?$/);
+  assert.match(C.hello("", { business: "A" }, true), /^नमस्ते! .*आप क्या करते हैं/);
+});
+
+test("an answer put with what is known: a clear word sets the kind, a tapped kind is not lost by a word about something else", () => {
+  assert.deepEqual(C.afterAnswer({}, { trade: "politician" }), { trade: "politician", category: "political" });
+  assert.deepEqual(C.afterAnswer({}, { trade: "मैं सरपंच हूँ" }).category, "mla");
+  assert.equal(C.afterAnswer({}, { trade: "drone repair" }).category, undefined);
+  assert.deepEqual(C.afterAnswer({ category: "sweets" }, { business: "Sharma Sweets", trade: "namkeen counter" }), { category: "sweets", business: "Sharma Sweets" });
+  assert.equal(C.afterAnswer({ category: "other" }, { trade: "drone repair" }).category, "other");
+  // Everything known and corrected: the new words count, and an unclear one is asked again.
+  const all = { category: "sweets", business: "A", city: "J" };
+  assert.equal(C.afterAnswer(all, { trade: "tailor" }).category, "tailor");
+  assert.equal(C.missingOf(C.afterAnswer(all, { trade: "drone repair" }))[0], "kind");
+  assert.equal(C.afterAnswer({}, { category: "mla" }).category, undefined);            // the AI never sets the kind
+  // The AI was silent: a short answer is taken as said.
+  assert.deepEqual(C.asSaid({ category: "mla" }, "हिसार"), { city: "हिसार" });
+  assert.deepEqual(C.asSaid({ category: "sweets" }, "Sharma Sweets"), { business: "Sharma Sweets" });
+  assert.deepEqual(C.asSaid({ category: "sweets" }, "x".repeat(90)), {});
+});
+
+test("the AI's answer is checked, and it is told who it is talking to", () => {
+  assert.deepEqual(C.readCollected("not json"), { facts: {}, reply: "", kind: "" });
+  assert.deepEqual(C.readCollected('```json\n{"facts":{"city":"Pune","x":1,"category":"mla"},"kind":"mla","answer":" ok  then "}\n```'), { facts: { city: "Pune" }, reply: "ok then", kind: "mla" });
+  assert.equal(C.readCollected('{"facts":{},"kind":"nope"}').kind, "");
+  const sys = C.collectSystem({ category: "mla" }, "Ravi Kumar", true);
+  assert.match(sys, /public leader\. Never say shop/); assert.match(sys, /Never ask for a phone number/); assert.match(sys, /Devanagari/);
+  assert.match(C.collectSystem({}, "", false), /political/);
+});
+
+test("the profile and the account of each kind", () => {
+  assert.deepEqual(C.profileOf({ category: "mla", city: "Hisar" }, "Ravi Kumar"), { name: "Ravi Kumar", persona: "community", showName: false });
+  assert.deepEqual(C.profileOf({ category: "sweets", business: "Asha Sweets" }, "Ravi"), { name: "Asha Sweets", persona: "business", showName: true });
+  assert.deepEqual(C.profileOf({ category: "temple", business: "Shiv Mandir" }, "Ravi"), { name: "Shiv Mandir", persona: "community", showName: true });
+  assert.equal(C.profileOf({ category: "doctor", business: "City Clinic" }, "Dr Ravi").name, "Dr Ravi");
+  const b = C.businessOf({}, { category: "mla", city: "Hisar" }, "mla");
+  assert.deepEqual([b.role, b.category, b.name, b.city], ["personal", "mla", "", "Hisar"]);
+  assert.equal(C.keepBusinessOf({ category: "sweets", role: "business" }, { category: "singer" }).role, "professional");
 });
 
 test("the kind of business: an exact name is offered first and picked; otherwise nothing is picked; Other is always there", async () => {
@@ -77,8 +121,8 @@ test("each answer is kept: only what the chat knows goes over the account's busi
   assert.equal(C.keptChanged({ business: "A" }, { business: "A", hours: "9 to 9" }), false);
   assert.equal(C.keptChanged({ business: "A" }, { business: "A", city: "Pune" }), true);
   // Back in the middle: what was kept is said, then the next question; a fresh start and a finished one read as before.
-  assert.match(C.hello("Ravi", { business: "Asha Store", trade: "sweets" }, false), /^Hello Ravi! I am your AI Manager\. I have kept what you told me: Asha Store, sweets\. Which city/);
-  assert.match(C.hello("", { business: "Asha Store" }, true), /^नमस्ते! .*Asha Store। .*क्या काम करते हैं/);
-  assert.match(C.hello("Ravi", {}, false), /I will ask two or three things/);
-  assert.match(C.hello("Ravi", { business: "A", trade: "t", city: "c" }, false), /I will ask two or three things.*understand it right/);
+  assert.match(C.hello("Ravi", { business: "Asha Store", trade: "sweets", category: "sweets" }, false), /^Hello Ravi! I have kept what you told me: Asha Store, sweets\. Which city/);
+  assert.match(C.hello("", { business: "Asha Store" }, true), /^नमस्ते! .*Asha Store। .*आप क्या करते हैं/);
+  assert.match(C.hello("Ravi", {}, false), /What do you do\?$/);
+  assert.match(C.hello("Ravi", { business: "A", trade: "t", category: "other", city: "c" }, false), /That is all\. Look below/);
 });
