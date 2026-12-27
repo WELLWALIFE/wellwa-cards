@@ -8,6 +8,7 @@ import { NextResponse } from "next/server";
 import { serviceConfigured } from "@/lib/admin-guard";
 import { ringDue } from "@/lib/partner-server";
 import { watched } from "@/lib/job-runs";
+import { rulesDue } from "@/lib/gm-rules-server";
 
 export const maxDuration = 55;
 
@@ -18,6 +19,9 @@ async function run(request: Request) {
   if (!serviceConfigured()) return NextResponse.json({ error: "service key missing" }, { status: 503 });
   if (running) return NextResponse.json({ ok: true, busy: true, due: 0, rung: 0, nudged: 0, missed: 0, words: 0 });
   running = true;
+  // The owner's standing rules (src/lib/gm-rules-server.ts) start in the same minute but are not waited for: each asks the AI, which takes
+  // seconds, and a reminder must never be late for it. It keeps itself from running twice.
+  void rulesDue().catch((e) => console.error("[rules]", (e as Error)?.message));
   try {
     const { ready, due, rung, nudged, missed, words } = await ringDue();
     return NextResponse.json({ ok: true, ready, due, rung, nudged, missed, words });

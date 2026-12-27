@@ -18,6 +18,19 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
+## 27 Dec 2026: the AI Manager works outside the app, round 1 (owner: "जो भी काम हमारे अपने नहीं है, दूसरे में है, वो सब करके दीजिए")
+- Standing rules: "हर सोमवार उधार की list दो". Told once → a card → runs by itself (table mgr_rules, **0138**; gm-rules-calc.ts, gm-rules-server.ts; started from /api/cron/reminders without
+  being waited for, so rings stay on their minute). It tells ONLY the owner; speaking "off" = on the screen only. List: Work and team → My rules (?rules=1). At most 10, of them 3 from websites.
+- Looks on the public web (web-ask.ts, Gemini google_search + url_context): the answer with the pages it stands on. Only name, trade, city and price list go out, never the talk or the books. 30 a day per account.
+- Writes a mail, a WhatsApp message or a letter (gm-write.ts, gm-help-calc.ts, tell-draft.tsx): shown, changed by the owner, opened ready in Gmail / mail app / WhatsApp. Nothing is sent from here.
+  A calendar entry is Google Calendar's own filled-in page. Gmail/Calendar API permissions are "sensitive" (Google's review, demo video): not asked for.
+- Makes a Google Business Profile: /poster/google/new (gbp-make.ts rules, gbp-make-server.ts, google-work.ts, table google_work **0139**, /api/google/new, state "google-new" in the callback).
+  Order: Google login → form filled in from the account → Google checks it without saving (validateOnly) + look-alikes → Make → code by SMS / call / e-mail here, video on Google's page. No plan gate, no price:
+  that is the owner's decision. The ₹499 made-by-team order stays. NOT seen live: a real creation and a real code (it would make a real profile).
+- Registrations and listings: /poster/outside (outside-help.ts): 16 sites with the official address, papers, steps, and the business's details to copy. Amounts that were not on an official page are not written.
+- On WhatsApp the owner's own number can do the first two as well (ai-manager.ts: "rule", ask with "web").
+- Round 2 (not built): the AI working on a website in a live window, Google Form and Sheet made by the AI (google_work kind 'files'), Shubhora inside ChatGPT / Claude.
+
 ## 25 Dec 2026: the day's poster is made once, and an AI failure no longer leaves the old design: DEPLOYED (deploy 49, 0951324e) (owner: "why old petrn use app of poster" → "हाँ, बनाकर deploy करो")
 - What happened: the noon run saved tomorrow's AI poster under the profile's old style key ("classic"), the app looked for "signature-ai", took it for another design and drew it a
   second time (a second AI picture paid). At 12:39 IST the Gemini prepaid balance was empty (402), so the drawn Colourful design came and replaced the good poster in the app.

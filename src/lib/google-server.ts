@@ -34,8 +34,9 @@ export async function googleCreds(userId?: string): Promise<Creds> {
 }
 export const googleConfigured = async (userId?: string) => (await googleCreds(userId)).source !== "none";
 
-export function googleAuthUrl(c: Creds, state: string): string {
-  const q = new URLSearchParams({ client_id: c.client_id, redirect_uri: GOOGLE_REDIRECT, response_type: "code", scope: SCOPE, access_type: "offline", prompt: "consent", include_granted_scopes: "true", state });
+/** `scope`: the profile permission, unless something else is asked for (google-work.ts: only the files the app makes itself). */
+export function googleAuthUrl(c: Creds, state: string, scope = SCOPE): string {
+  const q = new URLSearchParams({ client_id: c.client_id, redirect_uri: GOOGLE_REDIRECT, response_type: "code", scope, access_type: "offline", prompt: "consent", include_granted_scopes: "true", state });
   return `https://accounts.google.com/o/oauth2/v2/auth?${q}`;
 }
 
@@ -46,6 +47,7 @@ async function tokenPost(c: Creds, params: Record<string, string>): Promise<Toke
   if (!r.ok || !j.access_token) throw new Error(j.error_description || j.error || `Google token ${r.status}`);
   return j as Tokens;
 }
+export const refreshTokens = (c: Creds, refresh_token: string) => tokenPost(c, { refresh_token, grant_type: "refresh_token" });
 export const exchangeCode = (c: Creds, code: string) => tokenPost(c, { code, grant_type: "authorization_code", redirect_uri: GOOGLE_REDIRECT });
 
 export type GLocation = { name: string; title: string; address: string; phone: string; maps: string };

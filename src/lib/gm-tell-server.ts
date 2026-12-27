@@ -19,6 +19,12 @@ import type { Card } from "@/lib/types";
 import { applySeo, cleanSeoWords, seoGaps, seoLeftLines, seoLines, type SeoFacts } from "@/lib/seo-fix";
 import { catalogueOf } from "@/lib/catalogue";
 import { cardProducts } from "@/lib/product-page";
+import { cleanRule, ruleRoom, ruleWhen } from "@/lib/gm-rules-calc";
+import { addRule, pauseRule, removeRule, rulesOf, rulesReady } from "@/lib/gm-rules-server";
+import { partnerSpeak } from "@/lib/partner-server";
+import { calendarLink, type Draft, type WriteWant } from "@/lib/gm-help-calc";
+import { outsideOf } from "@/lib/outside-help";
+import type { WebAnswer } from "@/lib/web-ask";
 import {
   BIZ_NAMES, BIZ_STORE, PLACE_NAMES, ROUTER_SYSTEM, STAGES, atIso, billLine, billPhone, cleanPhone, cleanRouted, clip, istDay, modeName, norm, nowLine, paiseOf, pick, priceText, routerInput, rs, sayNone, sayWhich, screenLink,
   bizValue, daySay, daysBetween, showPhone, siteWarnings, stars, splitPay, stageName, taskName, whenSay, withRupee,
@@ -39,6 +45,12 @@ export type Hands = {
   siteOps: (card: Card, words: string, lang: EditLang) => Promise<{ ops: EditOp[]; summary: string } | null>;
   /** A question about the business, answered from the records (answerOwner, src/lib/ai-manager.ts). */
   answer: (question: string, mem?: Mem | null) => Promise<string>;
+  /** Looked up on public web pages (src/lib/web-ask.ts): the answer and the pages it stands on. */
+  web: (question: string, links: string[]) => Promise<WebAnswer>;
+  /** A mail, a message or a letter written for the owner to send themself (src/lib/gm-write.ts). null = it could not be written. */
+  write: (want: WriteWant, said: string, mem?: Mem | null) => Promise<Draft | null>;
+  /** The Google Business Profile that is linked: its name, "" when none is. */
+  googleName: () => Promise<string>;
   /** Talk, not work (a greeting, tiredness, worry, thanks) and what could not be placed: the manager answers as a friend. `fallback` is
    *  what to say when its AI gives no answer. Left out: friendReply (src/lib/partner-talk.ts) is used. */
   talk?: (said: string, fallback: string) => Promise<string>;
@@ -626,6 +638,26 @@ async function planFor(ctx: Ctx, w: Want): Promise<Out> {
           : T(hi, `“${sup.name}” नाम का सप्लायर पहले की ख़रीद में नहीं है: नया नाम लिखा जाएगा। सप्लायर को कुछ नहीं जाता और कोई पैसा नहीं जाता।`, `There is no supplier named "${sup.name}" in your past purchases: it is written as a new name. Nothing goes to the supplier and no money moves.`),
           ...(total > 1000000 ? [T(hi, "यह ₹10,000 से ऊपर की ख़रीद है।", "This is a purchase above ₹10,000.")] : [])] } };
     }
+    case "rule": {
+      if (!(await rulesReady())) return { no: T(hi, "अपने नियम कुछ देर में चालू होंगे। थोड़ी देर बाद फिर बोलें।", "Your own rules will be ready in a little while. Tell me again later.") };
+      if (!w.repeat && !w.days.length) return { ask: T(hi, "यह कब-कब बताऊँ: रोज़, हर हफ़्ते या हर महीने?", "How often shall I tell you: every day, every week or every month?") };
+      const r = cleanRule({ ...w, repeat: w.repeat || "daily" });
+      if (!r) return { ask: T(hi, "हर बार क्या बताना है?", "What should I tell you each time?") };
+      const full = ruleRoom(await rulesOf(ownerId), r.source, hi);
+      if (full) return { no: full, link: { href: "/poster/manager/desk?rules=1", label: T(hi, "मेरे नियम", "My rules") } };
+      return { plan: { do: "rule", ...r }, card: { title: T(hi, "यह नियम बनेगा", "This rule will be made"), undo: true,
+        lines: [`🔁 ${ruleWhen(r, hi)}`, `“${clip(r.ask, 200)}”`, r.source === "web" ? T(hi, "जवाब internet की खुली websites देखकर दूँगा।", "I will answer from public websites.") : T(hi, "जवाब आपके अपने हिसाब से दूँगा।", "I will answer from your own records."),
+          T(hi, "सिर्फ़ आपको बताऊँगा, ग्राहक को कुछ नहीं जाता।", "Only you are told, nothing goes to a customer.")],
+        ...((await partnerSpeak(ownerId).catch(() => "")) === "off" ? { warn: [T(hi, "मेरा बोलना अभी बंद है: जवाब सिर्फ़ ‘मेरे नियम’ में लिखा रहेगा।", "My speaking is off: the answer will only stand under “My rules”.")] } : {}) } };
+    }
+    case "rule_off": {
+      const mine = (await rulesOf(ownerId)).filter((x) => !x.paused);
+      if (!mine.length) return { no: T(hi, "कोई नियम चालू नहीं है।", "No rule is running.") };
+      const got = !w.which && mine.length === 1 ? { one: { ...mine[0], name: mine[0].title } } : pick(mine.map((x) => ({ ...x, name: x.title, more: ruleWhen(x, hi) })), w.which, w.alt);
+      if ("many" in got) return { ask: sayWhich(w.which, got.many, hi) };
+      if ("none" in got) return mine.length === 1 ? { plan: { do: "rule_off", id: mine[0].id, name: mine[0].title }, card: { title: T(hi, "यह नियम बंद होगा", "This rule will stop"), undo: true, lines: [`“${mine[0].title}”`, `🔁 ${ruleWhen(mine[0], hi)}`] } } : { ask: T(hi, `कौन सा नियम बंद करूँ? ${mine.slice(0, 5).map((x, i) => `${i + 1}) ${x.title}`).join("  ")}`, `Which rule shall I stop? ${mine.slice(0, 5).map((x, i) => `${i + 1}) ${x.title}`).join("  ")}`) };
+      return { plan: { do: "rule_off", id: got.one.id, name: got.one.title }, card: { title: T(hi, "यह नियम बंद होगा", "This rule will stop"), undo: true, lines: [`“${got.one.title}”`, `🔁 ${ruleWhen(got.one, hi)}`] } };
+    }
     case "seo_fix": {
       const row = await cardRow(ownerId);
       if (!row) return { no: T(hi, "आपकी वेबसाइट अभी बनी नहीं है। पहले उसे बना लें:", "Your website is not made yet. Make it first:"), link: { href: "/poster/card/build", label: T(hi, "वेबसाइट बनाएँ", "Make the website") } };
@@ -703,6 +735,33 @@ export async function tellSay(ctx: Ctx, said: string, prev?: { said: string; ask
     // The screen where the owner does it: it opens under the AI Manager by itself (components/poster/manager-dock.tsx says that it did).
     case "cannot": return { kind: "text", text: T(hi, "यह काम मैं अभी ख़ुद नहीं कर सकता।", "I cannot do this myself yet."), link: screenLink(routed.screen, hi), open: true };
     case "open": return { kind: "text", text: T(hi, "ठीक है।", "All right."), link: screenLink(routed.screen, hi), open: true };
+    case "web": {
+      const a = await hands.web(routed.question, routed.links).catch(() => null);
+      if (!a) return { kind: "text", text: T(hi, "अभी internet पर देख नहीं पाया। थोड़ी देर में फिर पूछें।", "I could not look on the internet just now. Ask again in a little while.") };
+      const more = a.searched[0] ? [{ href: `https://www.google.com/search?q=${encodeURIComponent(a.searched[0])}`, label: T(hi, "Google पर और देखें", "See more on Google") }] : [];
+      return { kind: "text", text: a.text, ...(a.sources.length || more.length ? { sources: [...a.sources.slice(0, 5).map((x) => ({ href: x.url, label: x.title })), ...more] } : {}) };
+    }
+    case "write": {
+      const d = await hands.write(routed.want, said, mem).catch(() => null);
+      if (!d) return { kind: "text", text: T(hi, "अभी लिख नहीं पाया। एक बार फिर बोलें।", "I could not write it just now. Say it once more.") };
+      const gap = /\[[^\]\n]{2,60}\]/.test(d.body) ? T(hi, " [ ] वाली जगह भर दें।", " Fill in the places in [ ].") : "";
+      return { kind: "text", draft: d, text: (d.what === "message" ? T(hi, "Message लिख दिया है। देखकर भेज दीजिए।", "The message is written. Read it and send it.") : d.what === "letter" ? T(hi, "चिट्ठी लिख दी है। देख लीजिए।", "The letter is written. Have a look.") : T(hi, "Mail लिख दी है। देखकर भेज दीजिए।", "The mail is written. Read it and send it.")) + gap };
+    }
+    case "event": {
+      const e = routed.event;
+      if (!e.at) return { kind: "ask", text: T(hi, `“${e.title}” किस दिन और कितने बजे है?`, `On which day and at what time is “${e.title}”?`) };
+      return { kind: "text", text: T(hi, `Calendar में सब भर दिया है: “${e.title}”, ${whenSay(atIso(e.at), hi)}। खोलकर Save दबाइए।`, `It is filled in for your calendar: “${e.title}”, ${whenSay(atIso(e.at), hi)}. Open it and press Save.`), link: { href: calendarLink(e), label: "Google Calendar" } };
+    }
+    case "profile": {
+      const name = await hands.googleName().catch(() => "");
+      return name ? { kind: "text", text: T(hi, `आपकी Google profile “${name}” पहले से जुड़ी है। उसमें कुछ बदलना हो तो यहाँ:`, `Your Google profile “${name}” is already linked. To change something in it:`), link: { href: "/poster/social?tab=google", label: "Google" } }
+        : { kind: "text", text: T(hi, "Google profile मैं बना देता हूँ। आपकी जानकारी भरकर form खोल दिया है: एक बार देख लीजिए और ‘बनाओ’ दबाइए। आख़िर में Google की जाँच (code या video) आपको ख़ुद करनी होगी।", "I will make your Google profile. The form is open with your details in it: look at it once and press Make. Google's own check at the end (a code or a video) is yours to do."), link: { href: "/poster/google/new", label: T(hi, "Google profile बनाएँ", "Make the Google profile") }, open: true };
+    }
+    case "outside": {
+      const x = outsideOf(routed.key);
+      return x ? { kind: "text", text: T(hi, `${x.hi}: ${x.fee[1]}। आपकी जानकारी copy करने के लिए तैयार है, कागज़ और steps भी लिखे हैं। Site पर आख़िरी Submit आपको दबाना होगा।`, `${x.en}: ${x.fee[0]}. Your details are ready to copy, with the papers and the steps. The last Submit on their site is yours.`), link: { href: `/poster/outside?key=${x.key}`, label: hi ? x.hi : x.en }, open: true }
+        : { kind: "text", text: T(hi, "Registration और listing की सारी sites यहाँ हैं, आपकी जानकारी copy करने के लिए तैयार:", "All the sites for registrations and listings are here, with your details ready to copy:"), link: screenLink("outside", hi), open: true };
+    }
     case "do": {
       const made: { plan: Plan; card: TellCard }[] = [], notes: { text: string; link?: Link }[] = [];
       for (const w of routed.wants) {
@@ -852,6 +911,15 @@ async function run(ctx: Ctx, row: Row): Promise<Done> {
       const r = await api<{ sent?: boolean; made?: number }>("/api/manager", { json: { action: "task_add", title: p.title, person_ids: [p.personId], ...(p.due ? { due_at: p.due } : {}) } });
       if (!r.ok || !r.data?.made) return fail(why(hi, r, "काम नहीं दिया जा सका", "The work could not be given"));
       return { ok: true, result: { text: r.data.sent ? T(hi, `${p.name} को काम WhatsApp पर भेज दिया।`, `The work is sent to ${p.name} on WhatsApp.`) : T(hi, `${p.name} का काम सूची में जुड़ गया (WhatsApp नहीं गया)।`, `The work for ${p.name} is on the list (no WhatsApp went).`), link: screenLink("manager", hi) } };
+    }
+    case "rule": {
+      const r = await addRule(ownerId, p, hi);
+      if ("no" in r) return fail(r.no);
+      return { ok: true, undo: { id: r.rule.id }, result: { text: T(hi, `नियम बन गया। पहली बार ${r.rule.next_at ? whenSay(r.rule.next_at, hi) : ""} को बताऊँगा।`, `The rule is made. The first time: ${r.rule.next_at ? whenSay(r.rule.next_at, hi) : ""}.`), link: { href: "/poster/manager/desk?rules=1", label: T(hi, "मेरे नियम", "My rules") } } };
+    }
+    case "rule_off": {
+      const r = await pauseRule(ownerId, p.id, true);
+      return r ? { ok: true, undo: { id: p.id }, result: { text: T(hi, `“${p.name}” अब बंद है।`, `"${p.name}" is stopped.`) } } : fail(T(hi, "वह नियम नहीं मिला।", "That rule was not found."));
     }
     case "remind": {
       const r = await api("/api/manager", { json: { action: "self_add", title: p.title, ...(p.due ? { due_at: p.due } : {}), ...(p.kind ? { kind: p.kind } : {}), ...(p.repeat ? { repeat: p.repeat, times: p.times ?? [], days: p.days ?? [], until: p.until ?? "" } : {}) } });
@@ -1032,6 +1100,8 @@ async function unrun(ctx: Ctx, row: Row): Promise<{ ok: boolean; text: string; s
       const r = await api("/api/mobile/items", { json: { action: "adjust", id: i.id, qty: to } });
       return r.ok ? { ok: true, text: T(hi, `${p.name}: गिनती वापस ${to} कर दी।`, `${p.name}: the count is back to ${to}.`) } : { ok: false, text: why(hi, r, "गिनती वापस नहीं हुई", "The count was not put back") };
     }
+    case "rule": return isId(u.id) && (await removeRule(ownerId, u.id)) ? { ok: true, text: T(hi, "नियम हटा दिया।", "The rule is removed.") } : { ok: false, text: T(hi, "वह नियम नहीं मिला।", "That rule was not found.") };
+    case "rule_off": return isId(u.id) && (await pauseRule(ownerId, u.id, false)) ? { ok: true, text: T(hi, `“${p.name}” फिर चालू है।`, `"${p.name}" runs again.`) } : { ok: false, text: T(hi, "वह नियम नहीं मिला।", "That rule was not found.") };
     case "ticket": {
       if (!isId(u.id)) return { ok: false, text: T(hi, "वह शिकायत नहीं मिली।", "That complaint was not found.") };
       const r = await api(`/api/biz?id=${u.id}`, { method: "DELETE" });

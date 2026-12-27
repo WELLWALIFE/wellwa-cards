@@ -114,6 +114,7 @@ export function GooglePanel({ onReviews }: { onReviews?: () => void }) {
             {/* Until Google finishes verifying the app (applied, Nov 2026) its sign-in shows a warning first: say what to tap. */}
             <p className="rounded-lg bg-surface2 px-3 py-2 text-left text-[11px] text-muted">{T("If Google shows “Google hasn't verified this app”, tap Advanced → Go to Shubhora. It is Shubhora's own app; Google's check of it is in progress.", "अगर Google “Google hasn't verified this app” दिखाए, तो Advanced → Go to Shubhora दबाएँ। ये Shubhora का अपना app है; Google की जाँच चल रही है।")}</p>
             {!s.configured && <p className="rounded-lg bg-lead/10 px-3 py-2 text-[11px] text-lead">{"The platform's Google setup is pending (admin adds the Google Cloud client). Until then you can use your own client under Advanced."}</p>}
+            <a href="/poster/google/new" className="block rounded-xl border border-brand/40 bg-brand-soft/20 p-3 text-left text-sm"><b className="block">{T("No Google profile yet? Make it here", "Google profile नहीं है? यहीं बना लें")}</b><span className="text-xs text-muted">{T("Free. The form comes filled in from your account.", "Free। Form आपके account से भरा हुआ आता है।")}</span></a>
             <GbpOrderBox hi={hi} />
             <a href="/google-check" target="_blank" rel="noreferrer" className="block text-xs text-brand-ink">{T("See how your shop looks on Google now (free check)", "देखें Google पर आपकी दुकान अभी कैसी दिखती है (free जाँच)")} ↗</a>
           </div>

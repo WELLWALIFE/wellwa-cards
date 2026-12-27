@@ -64,7 +64,8 @@ export type PartnerOut = {
   /** The phone notification: always. */
   push(o: PartnerOwner, type: "customer_alert" | "daily_summary", n: { title: string; body: string; path: string; ref: string }): Promise<unknown>;
 };
-const REAL: PartnerOut = {
+/** The real sending (also used by the standing rules, src/lib/gm-rules-server.ts). */
+export const REAL: PartnerOut = {
   async whatsapp(o, text) {
     const M = await import("@/lib/ai-manager");
     M.primeSend(o.id, o.line_phone, o.lang);

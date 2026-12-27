@@ -3,6 +3,8 @@
 // name the owner said is matched to a real record, and what the owner is shown before anything is done. The AI only ever picks from
 // the list of actions below and names things; it never sees an id and never writes a record. Nothing here reads or writes: the server
 // part is src/lib/gm-tell-server.ts. No 'use client', no 'server-only'.
+import { cleanEvent, cleanWrite, type Draft, type EventWant, type WriteWant } from "@/lib/gm-help-calc";
+import { OUTSIDE, OUTSIDE_KEYS } from "@/lib/outside-help";
 import type { EditOp } from "@/lib/card-edits";
 import { cleanDays, cleanKind, cleanTimes } from "@/lib/partner-calc";
 
@@ -90,7 +92,9 @@ export type Want =
   | { do: "ticket"; who: string; phone: string; problem: string; urgent: boolean }
   | { do: "po"; supplier: string; alt: string; low: boolean; lines: { name: string; alt: string; qty: number | null }[] }
   | { do: "seo_fix" }
-  | { do: "catalogue" };
+  | { do: "catalogue" }
+  | { do: "rule"; title: string; ask: string; source: "records" | "web"; repeat: "" | "daily" | "weekly" | "monthly"; times: string[]; days: number[]; on_day: number | null; until: string }
+  | { do: "rule_off"; which: string; alt: string };
 export type Routed =
   | { kind: "do"; wants: Want[] }
   | { kind: "answer" }                                   // a question about the business: answered from the records, not here
@@ -98,6 +102,13 @@ export type Routed =
   | { kind: "cannot"; screen: string }                   // not in its hands yet: the screen where the owner can do it
   | { kind: "open"; screen: string }                     // the owner only wants to be on a screen, to do it themself there
   | { kind: "hello" }                                    // talk, not work: a greeting, thanks, how the owner feels
+  // What it prepares on other people's apps and sites (27 Dec 2026): looked up on the web, written ready to send, put into the calendar,
+  // the Google profile, and the papers for a registration or a listing. None of these changes anything, so none needs a card.
+  | { kind: "web"; question: string; links: string[] }
+  | { kind: "write"; want: WriteWant }
+  | { kind: "event"; event: EventWant }
+  | { kind: "profile" }
+  | { kind: "outside"; key: string }
   | { kind: "none" };                                    // the answer could not be read
 
 const S = (v: unknown, n: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, n) : typeof v === "number" && Number.isFinite(v) ? String(v) : "");
@@ -164,6 +175,12 @@ function cleanWant(raw: unknown): Want | null {
     }
     case "seo_fix": return { do: "seo_fix" };
     case "catalogue": return { do: "catalogue" };
+    case "rule": {
+      const ask = S(o.ask, 600), title = S(o.title, 160) || ask.slice(0, 120); if (ask.length < 3) return null;
+      const n = o.on_day === null || o.on_day === undefined || o.on_day === "" ? NaN : Number(o.on_day), until = dayOnly(o.until);
+      return { do: "rule", title, ask, source: o.source === "web" ? "web" : "records", repeat: o.repeat === "daily" || o.repeat === "weekly" || o.repeat === "monthly" ? o.repeat : "", times: cleanTimes(o.times).slice(0, 3), days: cleanDays(o.days), on_day: Number.isInteger(n) && n >= 0 && n <= 31 ? n : null, until };
+    }
+    case "rule_off": return { do: "rule_off", which: S(o.which, 160), alt };
     default: return null;
   }
 }
@@ -176,6 +193,11 @@ export function cleanRouted(raw: unknown): Routed {
     case "ask": { const question = S(o.question, 300); return question ? { kind: "ask", question } : { kind: "none" }; }
     case "open": case "cannot": { const screen = S(o.screen, 30); return { kind: o.kind, screen: Object.hasOwn(SCREENS, screen) ? screen : "tools" }; }
     case "hello": return { kind: "hello" };
+    case "web": { const question = S(o.question, 600); return question.length >= 3 ? { kind: "web", question, links: (Array.isArray(o.links) ? o.links : []).filter((x): x is string => typeof x === "string").slice(0, 3).map((x) => x.trim().slice(0, 500)).filter(Boolean) } : { kind: "none" }; }
+    case "write": { const want = cleanWrite(o); return want ? { kind: "write", want } : { kind: "none" }; }
+    case "event": { const event = cleanEvent(o); return event ? { kind: "event", event } : { kind: "none" }; }
+    case "profile": return { kind: "profile" };
+    case "outside": { const key = S(o.key, 30); return { kind: "outside", key: OUTSIDE_KEYS.includes(key) ? key : "" }; }
     default: return { kind: "none" };
   }
 }
@@ -210,6 +232,7 @@ export const SCREENS: Record<string, { href: string; en: string; hi: string; abo
   manager_setup: { href: "/poster/manager/setup", en: "AI Manager set-up", hi: "AI Manager का setup", about: "the AI Manager itself: its name, its own number, its times, how much it speaks, switching it on or off" },
   connect: { href: "/poster/connect", en: "Connections", hi: "Connections", about: "linking WhatsApp, Facebook, Instagram, Google: what is connected and what is not" },
   video: { href: "/poster/videos", en: "Videos", hi: "Video", about: "making a reel or a product video" },
+  outside: { href: "/poster/outside", en: "Registrations and listings", hi: "Registration और listing", about: "government registrations and listings on other sites, with the business's details ready to copy" },
   tools: { href: "/poster/tools", en: "All tools", hi: "सभी टूल", about: "anything else" },
 };
 export type Link = { href: string; label: string };
@@ -224,6 +247,11 @@ Return exactly one of:
 {"kind":"ask","question":"..."}      something you need was not said (a price, a number, a name, a date, which stage): ONE short question, in the owner's language
 {"kind":"cannot","screen":"<key>"}   none of the actions can do it: the key of the screen in SCREENS where the owner can
 {"kind":"open","screen":"<key>"}     the owner only wants a screen opened, or wants to work on something themself without saying what to change ("open the website editor", "website edit karni hai", "bill kholo", "CRM dikhao"): the key of that screen in SCREENS. If they said what to change, it is "do" or "cannot"
+{"kind":"web","question":"...","links":[]}   the answer is NOT in their own records but on the internet: other businesses' prices or offers, a market rate, a supplier, a product's details, a rule, a fee or a last date (GST, FSSAI …), news of their trade, "look at this website and tell me". "question": the whole question, complete by itself, in the owner's language, with the city or product if it matters. "links": web addresses the owner gave, exactly as given. A comparison of their own prices with others' is this one too
+{"kind":"write","what":"mail","to":"","name":"","points":"..."}   write a text for the owner to SEND THEMSELF: an e-mail ("what":"mail"), a WhatsApp message to one person ("message"), or a letter, application or notice ("letter"). "to": the e-mail address or mobile number, only if said; "name": who it is for; "points": everything it must say, as the owner said it. Also when they want your last draft changed ("छोटा करो", "English में"): the same "what", "to" and "name", "points" = what to change. A reminder to customers who owe money is dues_remind, a review's reply is review_reply, work for the team is "work"
+{"kind":"event","title":"","at":"YYYY-MM-DDTHH:mm","minutes":60,"place":"","guests":[],"note":""}   put something into their Google Calendar: only when they say calendar, or want to invite people by e-mail ("guests": e-mail addresses). Else a meeting to remember is remind
+{"kind":"profile"}                   they want their business ON Google: make a new Google Business Profile / Google Maps listing ("Google profile bana do", "Google Maps par dukaan daalo"). A post on a profile that exists is google_post
+{"kind":"outside","key":"<key>"}     they want to register or list the business somewhere else and need help with that site: a key from OUTSIDE, or "" when it is not there
 {"kind":"hello"}                     talk, not work: a greeting, thanks, how the owner feels (tired, worried, sad, happy, unwell), or a small question that is neither about their business nor a request to do something ("how are you", "what is your name"), or they tell you something to keep in mind that needs no time and no work ("याद रखना, राजू डिलीवरी करता है")
 
 With "do" or "answer" you may add "remember":["..."]: a LASTING fact the owner said in THIS message that will help you later (who does which work, the weekly closed day, a regular supplier, how they like something done). One short plain English sentence each, at most 2, usually none. Never a password, a PIN, a card, bank or ID number, a phone number, a price, a sale or a stock figure, a customer's private matter, or anything already in NOTES.
@@ -257,6 +285,8 @@ ACTIONS
 {"do":"seo_fix"}   make the WEBSITE easier to find on Google ("SEO theek karo", "Google par upar lao", "website Google mein nahi aati"): fills in what is empty for Google (city, type of business, areas, the title and description Google shows). NOT for the Google Business Profile (google_post, or cannot: google) and not for an ad.
 {"do":"catalogue"}   the owner wants their product catalogue: the link to send to customers, or a PDF / print of all products with photos and prices ("catalogue bhejo", "product list ka PDF", "rate list").
 {"do":"biz_set","field":"","value":""}   the owner TELLS you a detail of their business, to keep (it also goes on the website where the website shows it). "field" is one of: address (the full address), hours (opening timings, as the owner said them, e.g. "Mon-Sat 10 am - 8 pm, Sunday closed"), about (what the business is and does, in the owner's own words, at least two sentences: write down what they said, add nothing), map (a Google Maps link), gstin (the 15-character GST number), upi (the UPI ID, like name@bank), whatsapp (a separate WhatsApp number for customers, 10 digits), instagram, facebook, youtube (the link or the handle), since (the year the business started), areas (the areas or cities it serves). One action per detail. Only what the owner said: never make up or improve a value.
+{"do":"rule","title":"","ask":"...","source":"records","repeat":"weekly","times":["09:00"],"days":[1],"on_day":null,"until":""}   a STANDING RULE: from now on, at a fixed time, YOU prepare something and tell the owner, without being asked again ("हर सोमवार उधार की list दो", "रोज़ रात 9 बजे आज की बिक्री बताना", "हर शुक्रवार दूसरों के दाम देखकर बताओ"). "ask": the question you answer each time, complete by itself. "title": the same in at most six words, in the owner's language. "source": "records" when their own records answer it (sales, dues, stock, leads, staff), "web" when it stands on the internet. "repeat": daily, weekly or monthly; weekdays in "days" (0 Sunday to 6 Saturday); for monthly the date in "on_day". "times": 24-hour, only if said, else []. NOT for something the owner has to do or remember themself (medicine, rent, a call): that is remind.
+{"do":"rule_off","which":"","alt":""}   stop a standing rule. "which": its name or what it is about, in the owner's words.
 
 THE TALK BEFORE
 - EARLIER lines (if given) are the talk before this sentence, oldest first, with their times. Read OWNER together with them, the way a person does: "it", "that one", "उसका", "वही", "same", "and last month?", "नहीं, 900 करो", "कल नहीं परसों", a bare name or number take what is missing from the EARLIER lines. Then return the WHOLE action, with everything it needs.
@@ -286,6 +316,7 @@ export function routerInput(f: RouterFacts, said: string, prev?: { said: string;
     `ITEMS (bill book): ${names(f.items, 150) || "none"}${f.itemsLeft > 0 ? ` … and ${f.itemsLeft} more (for those, write the name as the owner said it)` : ""}`,
     `TEAM: ${names(f.team, 60) || "none"}`,
     `STAGES: ${STAGES.map((k) => `${k} = ${f.stages[k] || STAGE_NAMES[k].en}`).join("; ")}`,
+    `OUTSIDE: ${OUTSIDE.map((x) => `${x.key} = ${x.en}`).join("; ")}`,
     `SCREENS: ${Object.entries(SCREENS).map(([k, s]) => `${k} = ${s.about}`).join("; ")}`,
     ...(mem?.notes.length ? [`NOTES: ${mem.notes.map((n) => n.slice(0, 160)).join(" | ").slice(0, 8000)}`] : []),
     ...(mem?.talk.length ? [`EARLIER in this talk:\n${mem.talk.join("\n")}`] : []),
@@ -383,7 +414,8 @@ export type Result = { text?: string; /** done by itself, inside the owner's lim
 /** One thing it was told, as the screen shows it. */
 export type Shown = { id: string; said: string; kind: string; status: Status; card: TellCard; result: Result; can_undo: boolean; at: string };
 /** Its answer to one sentence: a line of text, a question back, or the cards that wait for a yes. */
-export type Reply = { kind: "text"; text: string; link?: Link; /** the link is the screen where the owner does it: it opens under the AI Manager by itself */ open?: true } | { kind: "ask"; text: string } | { kind: "cards"; rows: Shown[]; notes: { text: string; link?: Link }[] };
+export type Reply = { kind: "text"; text: string; link?: Link; /** the link is the screen where the owner does it: it opens under the AI Manager by itself */ open?: true;
+  /** a text written for the owner to send themself: shown under the answer, with the buttons that open it ready (gm-help-calc.ts) */ draft?: Draft; /** the web pages the answer stands on, and one more search */ sources?: Link[] } | { kind: "ask"; text: string } | { kind: "cards"; rows: Shown[]; notes: { text: string; link?: Link }[] };
 /** "Which one?" with the names it could be. */
 export function sayWhich(what: string, list: { name: string; more?: string }[], hi: boolean): string {
   const rows = list.slice(0, 5).map((x, i) => `${i + 1}) ${x.name}${x.more ? ` (${x.more})` : ""}`).join("  ");
@@ -419,6 +451,8 @@ export type Plan =
   | { do: "dues_remind"; all: boolean; bill: string; who: string; count: number; paise: number }
   | { do: "ticket"; who: string; phone: string; problem: string; urgent: boolean }
   | { do: "po"; supplier: string; phone: string; lines: { itemId: string; name: string; qty: number; cost: number }[] }
+  | { do: "rule"; title: string; ask: string; source: "records" | "web"; repeat: "daily" | "weekly" | "monthly"; times: string[]; days: number[]; on_day: number | null; until_day: string | null }
+  | { do: "rule_off"; id: string; name: string }
   | { do: "seo_fix"; cardId: string; username: string; set: { city?: string; category?: string; areas?: string[]; seoTitle?: string; seoDescription?: string } };
 
 /** One day as people say it: 5 Jan. */

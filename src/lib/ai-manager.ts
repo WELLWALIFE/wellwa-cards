@@ -23,6 +23,8 @@ import { shopFacts } from "@/lib/shop-facts";
 import { teamFacts } from "@/lib/gm-team-server";
 import { healthDaily, learnFacts } from "@/lib/gm-learn-server";
 import { selfFields } from "@/lib/partner-calc";
+import { ruleWhen } from "@/lib/gm-rules-calc";
+import { rateLimited } from "@/lib/api-security";
 import { partnerReady, partnerSpeak, ringReplies, scheduleSelf } from "@/lib/partner-server";
 import { autoStopFor } from "@/lib/customer-send";
 
@@ -653,7 +655,8 @@ type Cmd = { type: "task"; person_id?: string; dept_id?: string; title: string; 
   | { type: "complaint"; customer?: string; phone?: string; text: string; person_id?: string; dept_id?: string } | { type: "stock"; item_id: string; delta: number } | { type: "leave"; person_id: string; approve: boolean }
   | { type: "overtime"; person_id: string; hours: number } | { type: "self"; title: string; due?: string; repeat?: string; times?: unknown; days?: unknown; until?: string; kind?: string } | { type: "self_done"; id: string }
   | { type: "attendance"; person_id: string; status: AttStatus } | { type: "pay"; person_id: string; kind: "advance" | "salary"; amount: number; note?: string }
-  | { type: "due"; kind: "pay" | "receive"; party: string; amount: number; due_on: string; note?: string } | { type: "report" } | { type: "ask"; question: string }
+  | { type: "due"; kind: "pay" | "receive"; party: string; amount: number; due_on: string; note?: string } | { type: "report" } | { type: "ask"; question: string; web?: boolean }
+  | { type: "rule"; title?: string; ask: string; source?: string; repeat?: string; times?: unknown; days?: unknown; on_day?: number | null }
   | ({ type: "job" } & SaidJob) | { type: "technician"; name?: string; phone?: string; city?: string } | { type: "advice"; n: number; approve: boolean } | { type: "talk" };
 /** The owner writes (or speaks) to the business WhatsApp number from their own number: "Nitin ko bolo kal 5 demo", "plant me 3000 kharch",
  *  "Sharma ko 20 tarikh ko 50000 dena hai", "report bhejo". Understood by the AI, done, and confirmed back in one message. */
@@ -691,7 +694,8 @@ ${all.round8 ? ` {"type":"job",${JOB_SHAPE.slice(1)} an installation, a service 
 ` : ""}${advice.length ? ` {"type":"advice","n":the number,"approve":true|false} the owner says yes or no to one of the AI Manager's numbered pieces of advice listed below ("1 haan", "2 nahi", "pehla kar do"); only for a number in that list
 ` : ""} {"type":"report"} when the owner asks for the whole day's report.
  {"type":"talk"} this is talk, not work: a greeting, thanks, how the owner feels (tired, sad, worried, happy, unwell), or a small question that is not about the business records ("how are you", "what is your name", "what should I do, I am so tired"). Use it alone, never together with another action.
- {"type":"ask","question":the question in the owner's words, complete on its own} when the owner asks anything about the business, its sales, money, stock, leads, people or work.
+ {"type":"rule","title":at most six words,"ask":the question YOU answer each time, complete on its own,"source":"records"|"web","repeat":"daily"|"weekly"|"monthly","times":["HH:MM"],"days":[0-6, 0 = Sunday],"on_day":date of the month or null} from now on YOU prepare something and tell the owner at a fixed time ("har somvar udhaar ki list do", "roz raat 9 baje aaj ki bikri batana"). Not for something the owner has to do or remember themself: that is "self".
+ {"type":"ask","question":the question in the owner's words, complete on its own,"web":true only when the answer is not in their own records but on the internet (other businesses' prices, a market rate, a government rule, fee or last date, news, a website they name), else false} when the owner asks anything about the business, its sales, money, stock, leads, people or work, or wants something looked up.
 Use only these people: ${JSON.stringify(all.people.filter((p) => p.active).map((p) => ({ id: p.id, name: p.name, role: p.role, company: all.units.find((u) => u.id === p.unit_id)?.name ?? "" })))}
 and companies: ${JSON.stringify(all.units.map((u) => ({ id: u.id, name: u.name })))} and departments: ${JSON.stringify(all.depts.map((d) => ({ id: d.id, name: d.name, company: all.units.find((u) => u.id === d.unit_id)?.name ?? "" })))}. Stock items: ${JSON.stringify(all.stock.map((x) => ({ id: x.id, name: x.name })))}. Waiting leave requests of: ${JSON.stringify(all.leaves.filter((l) => l.status === "pending").map((l) => l.person_id))}. The owner's own open work: ${JSON.stringify(all.self.filter((x) => selfToday(x, day)).map((x) => ({ id: x.id, title: x.title })))}.${advice.length ? ` The AI Manager's advice waiting for the owner's yes or no: ${JSON.stringify(advice)}.` : ""} A greeting or talk → {"actions":[{"type":"talk"}]}. Anything else that is unclear → {"actions":[]}. Never guess an amount, a person or a date that was not said.`;
   // What was said before on this number (a day back), so that "उसे कल का दे दो" or "और पिछले महीने?" is understood. It is over: never done again.
@@ -706,7 +710,7 @@ and companies: ${JSON.stringify(all.units.map((u) => ({ id: u.id, name: u.name }
   const done: string[] = []; let wantReport = false;
   // Switched off: it answers the owner's questions (so it can be tried), but gives nobody work.
   if (!all.settings.enabled && cmds.some((c) => c.type !== "ask" && c.type !== "talk")) { cmds = cmds.filter((c) => c.type === "ask"); done.push("⏸ अभी मैं बंद हूँ, इसलिए ये काम आगे नहीं दिया। Shubhora में AI Manager की screen पर मुझे चालू करें, फिर दोबारा लिखें।"); }
-  const asked = cmds.filter((c) => c.type === "ask" && c.question).slice(0, 3) as { type: "ask"; question: string }[];
+  const asked = cmds.filter((c) => c.type === "ask" && c.question).slice(0, 3) as { type: "ask"; question: string; web?: boolean }[];
   for (const c of cmds) {
     if (c.type === "task") {
       const one = all.people.find((x) => x.id === c.person_id && x.active), dept = all.depts.find((x) => x.id === c.dept_id);
@@ -762,9 +766,14 @@ and companies: ${JSON.stringify(all.units.map((u) => ({ id: u.id, name: u.name }
     else if (c.type === "technician") done.push(...(await saidJobs(all, [], [c])));
     else if (c.type === "advice" && typeof c.approve === "boolean") { const line = await gmAnswer(all, Number(c.n), c.approve, gmHands(all)).catch(() => ""); if (line) done.push(line); }
     else if (c.type === "report") wantReport = true;
+    // A standing rule (gm-rules-server.ts): it only ever tells the owner, so it is made at once, like their own reminders here.
+    else if (c.type === "rule") {
+      const hi = all.settings.lang !== "en", { addRule } = await import("@/lib/gm-rules-server"), r = await addRule(own, c as unknown as Record<string, unknown>, hi).catch(() => null);
+      done.push(!r ? "✕ यह नियम अभी नहीं बन पाया।" : "no" in r ? `✕ ${r.no}` : `🔁 ${hi ? "नियम बन गया" : "Rule made"}: ${r.rule.title} (${ruleWhen(r.rule, hi)}). ${hi ? "बंद करना हो तो app में ‘काम और टीम’ → ‘मेरे नियम’।" : "To stop it: in the app, Work and team → My rules."}`);
+    }
   }
   if (done.length) await sendTo(own, ph, `🤖 *AI Manager*\n${done.join("\n")}`);
-  for (const q of asked) await sendTo(own, ph, await answerOwner(all, q.question.slice(0, 500)));
+  for (const q of asked) await sendTo(own, ph, q.web === true ? await webAnswer(own, q.question.slice(0, 500), all.settings.lang !== "en") : await answerOwner(all, q.question.slice(0, 500)));
   // Talk, not work (a greeting, tiredness, worry, thanks), and whatever it could not place: the manager answers as a friend
   // (src/lib/partner-talk.ts). If its AI gives no answer, what was not understood still gets the old line with the examples.
   if (!done.length && !asked.length && !wantReport) {
@@ -777,6 +786,12 @@ and companies: ${JSON.stringify(all.units.map((u) => ({ id: u.id, name: u.name }
 }
 
 /* ---------------- any question from the owner ---------------- */
+/** Looked up on public web pages (web-ask.ts), with a day's limit; only what customers can see of the business goes along. */
+async function webAnswer(own: string, question: string, hi: boolean): Promise<string> {
+  if (rateLimited(`gm-web:${own}`, 30, 24 * HOUR)) return hi ? "🤖 आज internet पर देखने की सीमा पूरी हो गई। कल फिर पूछें।" : "🤖 Today's limit for looking on the internet is used up. Ask again tomorrow.";
+  const [{ askWeb, webWhatsApp }, { webBiz }] = await Promise.all([import("@/lib/web-ask"), import("@/lib/web-biz")]);
+  return `🤖 *AI Manager*\n${webWhatsApp(await askWeb(own, question, { links: question.match(/(?:https?:\/\/|www\.)[^\s]+/gi) ?? [], biz: await webBiz(own, question), lang: hi ? "hi" : "en" }), hi)}`;
+}
 const books = async (all: All) => (all.biz ??= await loadBiz(all.settings.owner_id, istNow().day));
 /** Everything it may answer from, as plain figures: the books and the CRM, then its own people, work, money and complaints. */
 function facts(all: All, raw: BizRaw) {

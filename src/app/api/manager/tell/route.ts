@@ -20,6 +20,10 @@ import { cleanStageNames, cleanStageRules } from "@/lib/crm-forecast";
 import { pickModel } from "@/lib/ai-usage";
 import { memoryOf } from "@/lib/partner-talk";
 import { cardLine, keepTalk, replyLine, talkOf, talkText } from "@/lib/mgr-talk";
+import { askWeb } from "@/lib/web-ask";
+import { webBiz, writeBiz } from "@/lib/web-biz";
+import { writeDraft } from "@/lib/gm-write";
+import { googleRow } from "@/lib/google-server";
 import { ctxOf, ownApi, tellKeep, tellList, tellNo, tellReady, tellSay, tellUndo, tellYes, type Hands } from "@/lib/gm-tell-server";
 
 // A poster takes a minute or two to be drawn.
@@ -29,7 +33,7 @@ const bad = (error: string, status = 400) => NextResponse.json({ error }, { stat
 const isId = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v);
 const S = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
 
-function handsFor(me: { id: string; token: string }): Hands {
+function handsFor(me: { id: string; token: string }, hi: boolean): Hands {
   return {
     api: ownApi(me.token),
     // It thinks a little before it reads the sentence; what it could not place goes once to the strong model (inside the account's day limit).
@@ -42,6 +46,13 @@ function handsFor(me: { id: string; token: string }): Hands {
     },
     siteOps: (card, words, lang) => editOpsFor(card, words, lang, `gm-tell-site:${me.id.slice(0, 8)}`),
     answer: async (question, mem) => (await answerOwner(await loadAll(me.id), question, mem ? { talk: talkText(mem.talk), notes: (mem.notes ?? []).map((n) => n.text) } : null)).replace(/^🤖 \*AI Manager\*\n/, ""),
+    // Public pages only, and only what customers can see of the business goes along (src/lib/web-ask.ts); a day has a limit.
+    web: async (question, links) => {
+      if (rateLimited(`gm-web:${me.id}`, 30, 24 * 60 * 60_000)) return { text: hi ? "आज internet पर देखने की सीमा पूरी हो गई। कल फिर पूछें।" : "Today's limit for looking on the internet is used up. Ask again tomorrow.", sources: [], searched: [], ok: false };
+      return askWeb(me.id, question, { links, biz: await webBiz(me.id, question), lang: hi ? "hi" : "en" });
+    },
+    write: async (want, said, mem) => writeDraft(me.id, want, said, await writeBiz(me.id, want.points), mem ? mem.talk.slice(-6).map((l) => `${l.from === "owner" ? "Owner" : "You"}: ${l.text}`) : []),
+    googleName: async () => { const g = await googleRow(me.id).catch(() => null); return g?.refresh_token && g.location_name ? g.location_title || "Google" : ""; },
     team: async () => {
       const r = await restAsService<{ id: string; name: string }[]>(`mgr_people?owner_id=eq.${me.id}&active=is.true&select=id,name&order=created_at.asc&limit=200`).catch(() => null);
       return { people: Array.isArray(r?.data) ? r.data.filter((p) => p.name) : [] };
@@ -100,7 +111,7 @@ export async function POST(request: Request) {
   if (!(await tellReady())) return bad("This part is not set up yet (database step pending).", 503);
   const b = (await request.json().catch(() => ({}))) as Record<string, unknown>;
   const hi = b.lang !== "en";
-  const ctx = ctxOf(me.id, hi, handsFor(me));
+  const ctx = ctxOf(me.id, hi, handsFor(me, hi));
   if (b.action === "say") {
     const text = S(b.text, 600);
     if (text.length < 2) return bad(hi ? "लिखें या बोलें कि क्या करना है।" : "Write or say what you want done.");

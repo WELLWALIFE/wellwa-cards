@@ -383,3 +383,8 @@ What phases 3 to 8 left out on purpose, built on the owner's word. A new ad by t
 The owner's word: "सीमा में खुद काम". `lib/gm-own-calc.ts` is the only place that says what may be done at once; a kind of work it does not name always
 asks. The limits are `gm_settings.limits.own` plus the older `auto_team`. Kinds that could lead to a message to a customer (a new lead, a stage) are left out on purpose.
 The talk is `lib/mgr-talk.ts`; it is the owner's own, never used in an answer to a customer. What the light AI cannot place is asked once of the strong one.
+
+## Work outside the app (27 Dec 2026)
+What it prepares on other people's sites changes nothing, so it needs no card: `web`, `write`, `event`, `profile`, `outside` are kinds of their own in `cleanRouted`. The last press (Send, Save, Submit) is always the owner's.
+`rule` and `rule_off` are actions: always a card in the app, never in `mayDo`. A rule may only tell the owner; anything that would write to a customer does not belong in a rule.
+A question for the web leaves the house: only what customers can see goes along (`web-biz.ts`), never the talk before, the books or the CRM.

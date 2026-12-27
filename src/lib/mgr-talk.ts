@@ -28,7 +28,7 @@ export function cardLine(r: Pick<Shown, "card" | "status" | "result">): string {
   return `[${STATE[r.status] ?? r.status}] ${what}${r.status !== "waiting" && r.result?.text ? ` → ${r.result.text}` : ""}`;
 }
 /** What it answered, as one line of the talk. */
-export const replyLine = (r: Reply): string => (r.kind === "cards" ? [...r.notes.map((n) => n.text), ...r.rows.map(cardLine)].join(" | ") : [r.text, r.kind === "text" && r.link ? `(${r.link.label})` : ""].filter(Boolean).join(" "));
+export const replyLine = (r: Reply): string => (r.kind === "cards" ? [...r.notes.map((n) => n.text), ...r.rows.map(cardLine)].join(" | ") : [r.text, r.kind === "text" && r.link ? `(${r.link.label})` : "", r.kind === "text" && r.draft ? `[your draft, ${r.draft.what}${r.draft.to ? ` to ${r.draft.to}` : ""}] ${r.draft.subject ? `${r.draft.subject}: ` : ""}${r.draft.body}` : ""].filter(Boolean).join(" "));
 const DAY = 86_400_000, ist = (ms: number) => new Date(ms + 5.5 * 3600_000).toISOString();
 /** The talk as the AI reads it, oldest first, with the day and the India time of each line. [] = there was none. */
 export function talkText(lines: Said[], now = Date.now()): string[] {

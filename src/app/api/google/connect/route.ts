@@ -1,3 +1,4 @@
+// { for: "new" } = to MAKE a profile on this login (/poster/google/new): it may have none yet, so the callback does not look for one.
 // POST (bearer) { return_to?, client_id?, client_secret? } → { url } to start Google Business Profile OAuth.
 // Optional client_id/secret = the user's own Google Cloud OAuth client ("advanced"); otherwise the platform client.
 import { NextResponse } from "next/server";
@@ -20,5 +21,5 @@ export async function POST(request: Request) {
   const creds = await googleCreds(me.id);
   if (creds.source === "none") return NextResponse.json({ error: "Google Business setup pending — the platform's Google OAuth client is not configured yet.", configured: false }, { status: 503 });
   const returnTo = typeof b.return_to === "string" && /^\/[a-zA-Z0-9/_?=&-]*$/.test(b.return_to) ? b.return_to : "/poster/social?tab=google";
-  return NextResponse.json({ url: googleAuthUrl(creds, signState(me.id, returnTo, "google")) });
+  return NextResponse.json({ url: googleAuthUrl(creds, signState(me.id, returnTo, b.for === "new" ? "google-new" : "google")) });
 }

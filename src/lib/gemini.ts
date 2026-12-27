@@ -26,12 +26,33 @@ const aboutThinking = (status: number, msg: string) => status === 400 && /think/
 /** For tests only. */
 export function _resetThinking() { NO_THINK.clear(); }
 
+/** One page an answer stands on. */
+export type WebSource = { title: string; url: string };
+type Grounded = { groundingMetadata?: { groundingChunks?: { web?: { uri?: string; title?: string } }[]; webSearchQueries?: unknown }; urlContextMetadata?: { urlMetadata?: { retrievedUrl?: string; urlRetrievalStatus?: string }[] } } | undefined;
+/** The pages Google's search and page reader say they used: each site once, a page that could not be opened left out. */
+export function webSources(c: Grounded): { sources: WebSource[]; searched: string[] } {
+  const out: WebSource[] = [], seen = new Set<string>();
+  const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
+  const put = (url: unknown, title: unknown) => {
+    if (typeof url !== "string" || !/^https?:\/\//i.test(url)) return;
+    const name = (typeof title === "string" && title.trim() ? title.trim() : host(url)).slice(0, 80), key = name.toLowerCase();
+    if (!name || seen.has(key)) return;
+    seen.add(key); out.push({ title: name, url });
+  };
+  for (const m of c?.urlContextMetadata?.urlMetadata ?? []) if (!m.urlRetrievalStatus || /SUCCESS/.test(m.urlRetrievalStatus)) put(m.retrievedUrl, "");
+  for (const g of c?.groundingMetadata?.groundingChunks ?? []) put(g.web?.uri, g.web?.title);
+  const q = c?.groundingMetadata?.webSearchQueries;
+  return { sources: out.slice(0, 8), searched: (Array.isArray(q) ? q : []).filter((x): x is string => typeof x === "string" && !!x.trim()).slice(0, 5) };
+}
+
 export async function geminiComplete(opts: {
   apiKey: string;
   system?: string;
   contents: GeminiMessage[];
   maxOutputTokens?: number;
   webSearch?: boolean;
+  /** The tools by name (url_context, google_search …) instead of webSearch; the answer then also says which pages it stands on. */
+  tools?: Record<string, unknown>[];
   temperature?: number;
   /** Shown in the cost log line ("product-lookup", "site-find"). */
   tag?: string;
@@ -43,7 +64,7 @@ export async function geminiComplete(opts: {
   think?: Think;
   /** The account this call is for: its cost is added to that account's day (addSpend), for the daily limit. */
   owner?: string;
-}): Promise<{ text: string; blocked: boolean }> {
+}): Promise<{ text: string; blocked: boolean; /** only with `tools` */ sources?: WebSource[]; /** what was typed into the search, only with `tools` */ searched?: string[] }> {
   const model = opts.model || MODEL;
   const think = opts.think && !NO_THINK.has(model) ? opts.think : undefined;
   const makeBody = (withThink: Think | undefined) => {
@@ -55,7 +76,8 @@ export async function geminiComplete(opts: {
       generationConfig: { maxOutputTokens: Math.max(opts.maxOutputTokens ?? 800, withThink ? FLOOR[withThink] : 4096), ...(opts.temperature != null ? { temperature: opts.temperature } : {}), ...(opts.json ? { responseMimeType: "application/json" } : {}), ...(withThink ? { thinkingConfig: { thinkingLevel: withThink } } : {}) },
     };
     if (opts.system) body.systemInstruction = { parts: [{ text: opts.system }] };
-    if (opts.webSearch) body.tools = [{ google_search: {} }];
+    if (opts.tools?.length) body.tools = opts.tools;
+    else if (opts.webSearch) body.tools = [{ google_search: {} }];
     return body;
   };
   const call = (withThink: Think | undefined) => fetch(opts.model ? endpointOf(model) : ENDPOINT, {
@@ -85,5 +107,5 @@ export async function geminiComplete(opts: {
     .map((p: { text?: string }) => p.text)
     .join("")
     .trim();
-  return { text, blocked };
+  return opts.tools?.length ? { text, blocked, ...webSources(cand) } : { text, blocked };
 }

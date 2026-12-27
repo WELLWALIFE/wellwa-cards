@@ -21,6 +21,7 @@ import { ManagerEyes } from "@/components/poster/manager-eyes";
 import { ManagerTeam } from "@/components/poster/manager-team";
 import { ManagerLearn } from "@/components/poster/manager-learn";
 import { ManagerPartner } from "@/components/poster/manager-partner";
+import { ManagerRules } from "@/components/poster/manager-rules";
 import { nextStep, setupState } from "@/lib/ai-manager-setup";
 import { MGR_DESK, MGR_SETUP, MGR_TALK, deskTab, needsCount, type DeskTab } from "@/lib/manager-place";
 import type { MgrDept, MgrMoney } from "@/lib/ai-manager";
@@ -160,6 +161,7 @@ export default function ManagerDeskPage() {
       {/* First of all: the caring partner — the owner's own reminders and work, also with no staff and with the switch off (26 Dec 2026).
           It stands where the old "My own work" card stood on the Work tab, with the same rows. */}
       {!d.missing && d.round7 && <ManagerPartner tick={told} />}
+      <ManagerRules tick={told} />
       {/* The three things that matter most today, what stands where around the business, the week's review (phase 4, 25 Dec 2026) */}
       <ManagerEyes tick={told} onTab={setTab} />
       {/* What waits for the owner: alerts, leave to allow, cities without a technician, a number that clashes */}

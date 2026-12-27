@@ -18,9 +18,9 @@ const MIN = 60_000, HOUR = 60 * MIN;
 const later = (ms) => { NOW += ms; };
 
 /* ---------------- the stand-in database ---------------- */
-const TABLES = ["gm_commands", "cards", "poster_products", "ms_items", "ms_bills", "leads", "poster_profiles", "posters"];
+const TABLES = ["gm_commands", "cards", "poster_products", "ms_items", "ms_bills", "leads", "poster_profiles", "posters", "mgr_rules"];
 const db = Object.fromEntries(TABLES.map((t) => [t, []]));
-const DEFAULTS = { gm_commands: () => ({ source: "app", undo: null, can_undo: false, status: "waiting", result: {}, decided_at: null, claimed_at: null }) };
+const DEFAULTS = { gm_commands: () => ({ source: "app", undo: null, can_undo: false, status: "waiting", result: {}, decided_at: null, claimed_at: null }), mgr_rules: () => ({ paused: false, last_at: null, last_text: "", last_ok: null }) };
 let seq = 0, migrated = false;
 const uuid = () => `00000000-0000-4000-8000-${String(++seq).padStart(12, "0")}`;
 const cmp = (a, b) => (typeof a === "number" || typeof a === "boolean" ? Number(a) - Number(b) : String(a).includes("T") && String(b).includes("T") ? RealDate.parse(a) - RealDate.parse(b) : String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0);
@@ -49,6 +49,7 @@ globalThis.fetch = async (url, init = {}) => {
     return answer(200, out.slice(0, Number(u.searchParams.get("limit") ?? 1e9)));
   }
   const body = init.body ? JSON.parse(init.body) : null;
+  if (method === "DELETE") { const hit = rows(); db[table] = db[table].filter((r) => !hit.includes(r)); return answer(200, prefer.includes("return=representation") ? hit : null); }
   if (method === "POST") { const fresh = { id: uuid(), created_at: new Date().toISOString(), ...(DEFAULTS[table]?.() ?? {}), ...body }; db[table].push(fresh); return answer(201, prefer.includes("return=representation") ? [fresh] : null); }
   if (method === "PATCH") { const hit = rows(); for (const r of hit) Object.assign(r, body); return answer(200, prefer.includes("return=representation") ? hit : null); }
   return answer(405, { message: "no" });
@@ -1288,4 +1289,59 @@ test("a bill, a new lead and a stage wait for the yes with every switch on", asy
   assert.equal((await card1(w, { do: "lead_stage", who: "Raju", stage: "interested" })).status, "waiting");
   assert.equal((await card1(w, { do: "remind", title: "Bank", at: "2026-12-30T10:00" })).status, "done");
   delete db.gm_settings;
+});
+
+/* ---------------- standing rules, the web, and work on other people's apps (27 Dec 2026) ---------------- */
+test("a standing rule: a card says when, what and that only the owner is told; the yes makes it, taking it back removes it", async () => {
+  const w = world(), R = await jiti.import("./gm-rules-server.ts"); db.mgr_rules = []; R.forgetRules();
+  const want = { do: "rule", title: "Dues list", ask: "Who owes us money?", source: "records", repeat: "weekly", days: [1], times: ["09:00"] };
+  const c = await card1(w, want);
+  assert.equal(c.status, "waiting"); assert.equal(db.mgr_rules.length, 0);
+  assert.equal(c.card.title, "This rule will be made"); assert.match(c.card.lines[0], /Mon.*9:00 AM/); assert.match(c.card.lines[1], /Who owes us money/); assert.match(c.card.lines[3], /nothing goes to a customer/);
+  const done = await w.yes(c.id);
+  assert.equal(done.status, "done"); assert.equal(db.mgr_rules.length, 1); assert.equal(db.mgr_rules[0].owner_id, w.owner); assert.equal(done.can_undo, true);
+  await w.yes(c.id); assert.equal(db.mgr_rules.length, 1);                                    // two taps, one rule
+  const off = await card1(w, { do: "rule_off", which: "dues list" });
+  await w.yes(off.id); assert.equal(db.mgr_rules[0].paused, true);
+  await w.undo(off.id); assert.equal(db.mgr_rules[0].paused, false); assert.ok(db.mgr_rules[0].next_at);
+  assert.equal((await w.undo(c.id)).status, "undone"); assert.equal(db.mgr_rules.length, 0);
+  assert.match(await ask1(w, { ...want, repeat: "", days: [] }), /How often/);
+});
+test("a rule never makes itself, with every switch on; the fourth web rule is refused; before the migration it says later", async () => {
+  const w = world(), R = await jiti.import("./gm-rules-server.ts"); db.mgr_rules = []; R.forgetRules();
+  db.gm_settings = [{ id: uuid(), owner_id: w.owner, limits: { auto_team: true, own: { notes: true, stock: true, price: true, pct: 20, pieces: 500, day: 50 } } }];
+  const web = (n) => ({ do: "rule", title: `Prices ${n}`, ask: `What do others take for fan ${n}?`, source: "web", repeat: "daily", times: ["09:00"] });
+  for (const n of [1, 2, 3]) { const c = await card1(w, web(n)); assert.equal(c.status, "waiting"); await w.yes(c.id); }
+  w.routed = { kind: "do", actions: [web(4)] }; const no = await w.say("one more");
+  assert.equal(no.rows.length, 0); assert.match(no.notes[0].text, /already have 3 rules/); assert.equal(db.mgr_rules.length, 3);
+  delete db.gm_settings; delete db.mgr_rules; R.forgetRules();
+  w.routed = { kind: "do", actions: [web(5)] }; assert.match((await w.say("again")).notes[0].text, /ready in a little while/);
+  db.mgr_rules = []; R.forgetRules();
+});
+test("the web: the answer with its pages; down: said plainly", async () => {
+  const w = world(), asked = [];
+  w.hands.web = async (q, links) => { asked.push([q, links]); return { text: "₹900 to ₹1,100", sources: [{ title: "shop.in", url: "https://shop.in/fan" }], searched: ["ceiling fan price Hisar"], ok: true }; };
+  w.routed = { kind: "web", question: "Fan price in Hisar?", links: ["https://shop.in"] };
+  const r = await w.say("dusre kitne ka bechte hain?");
+  assert.deepEqual(asked[0], ["Fan price in Hisar?", ["https://shop.in"]]); assert.equal(r.text, "₹900 to ₹1,100");
+  assert.deepEqual(r.sources, [{ href: "https://shop.in/fan", label: "shop.in" }, { href: "https://www.google.com/search?q=ceiling%20fan%20price%20Hisar", label: "See more on Google" }]);
+  w.hands.web = async () => { throw new Error("down"); };
+  assert.match((await w.say("phir se")).text, /could not look/);
+});
+test("a mail is written and shown, never sent; a calendar entry is a filled-in link; an unknown time is asked", async () => {
+  const w = world();
+  w.hands.write = async (want) => ({ what: want.what, to: want.to, subject: "Late parcel", body: "Dear Sir, please send order [order number]." });
+  w.routed = { kind: "write", what: "mail", to: "a@b.co", points: "parcel is late" };
+  const r = await w.say("supplier ko mail likho"); assert.equal(r.draft.to, "a@b.co"); assert.match(r.text, /Fill in the places/); assert.equal(w.mine().length, 0); assert.equal(w.sent().length, 0);
+  w.hands.write = async () => null; assert.match((await w.say("x")).text, /could not write/);
+  w.routed = { kind: "event", title: "CA meeting", at: "2026-12-28T10:00", minutes: 30 };
+  assert.match((await w.say("calendar me dalo")).link.href, /^https:\/\/calendar\.google\.com\/.*dates=20261228T043000Z\/20261228T050000Z/);
+  w.routed = { kind: "event", title: "CA meeting" }; assert.equal((await w.say("calendar")).kind, "ask");
+});
+test("Google profile: made when there is none, the linked one is named; a registration opens its own page", async () => {
+  const w = world(); w.hands.googleName = async () => ""; w.routed = { kind: "profile" };
+  const r = await w.say("google profile bana do"); assert.equal(r.link.href, "/poster/google/new"); assert.equal(r.open, true);
+  w.hands.googleName = async () => "Asha Store"; assert.match((await w.say("google profile")).text, /Asha Store.*already linked/);
+  w.routed = { kind: "outside", key: "udyam" }; assert.equal((await w.say("udyam karna hai")).link.href, "/poster/outside?key=udyam");
+  w.routed = { kind: "outside", key: "passport" }; assert.equal((await w.say("passport")).link.href, "/poster/outside");
 });
