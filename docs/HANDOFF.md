@@ -1812,3 +1812,5 @@ karna ho to kar sake, taaki poori screen par CRM achhe se open ho".
   book is kept with the account. A new name, logo or city on "Logo and brand" / "Name and photo" goes to the website and business details where the OLD value
   stood. Never by itself: GST on/off, bill numbers, branches, other profiles, the login number. A whole GSTIN now decides its state code.
 - Booking hours offer "Same as my shop's opening hours" when those are plain.
+- **Price list for the AI Manager** (`lib/shop-facts.ts`, `shop-facts-calc.ts`): seen on the live account, it said a product's price was "not entered" though it
+  stood on the website, because its records held sales and stock only. The website's products and the bill book's items now stand first in the data of `answerOwner`.

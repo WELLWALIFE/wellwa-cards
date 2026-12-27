@@ -459,7 +459,7 @@ export default function WebsiteEditPage() {
   const [rtab, setRtab] = useState<RTab>(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("open") === "booking" ? "settings" : "sections"));
   /** The first screen: six big names (false), or everything — the four tabs and their lists (true). Kept while this browser tab lives,
    *  so somebody who works in the lists is not sent back to the short screen each time. */
-  const [more, setMoreRaw] = useState(() => { try { return typeof window !== "undefined" && sessionStorage.getItem("ed-more") === "1"; } catch { return false; } });
+  const [more, setMoreRaw] = useState(() => { try { return typeof window !== "undefined" && (sessionStorage.getItem("ed-more") === "1" || new URLSearchParams(window.location.search).get("open") === "booking"); } catch { return false; } });
   const setMore = (on: boolean) => { setMoreRaw(on); try { sessionStorage.setItem("ed-more", on ? "1" : "0"); } catch { /* private window */ } };
   /** Colours & fonts, or Section designs: two rows of the Design tab, one screen each. */
   const [lookMode, setLookMode] = useState<"style" | "sections">("style");
