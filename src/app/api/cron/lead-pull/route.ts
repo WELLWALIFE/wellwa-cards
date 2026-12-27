@@ -11,6 +11,7 @@ import { restAsService } from "@/lib/poster-server";
 import { serviceConfigured } from "@/lib/admin-guard";
 import { alertNewLead, leadPhone } from "@/lib/lead-in";
 import { watched } from "@/lib/job-runs";
+import { pullAllForms } from "@/lib/gform-server";
 
 export const maxDuration = 270;
 type Row = { owner_id: string; inbound_token: string; indiamart_key: string; indiamart_seen: string[] | null };
@@ -93,5 +94,8 @@ export const GET = watched("lead-pull", async function GET(request: Request) {
     }) }).catch(() => null);
     if (!saved?.ok) { out.errors++; console.error("[lead-pull]", row.owner_id, "the seen list could not be written"); }
   }
-  return NextResponse.json(out);
+  // The answers to the Google Forms made from the app (gform-server.ts), in the same run.
+  const forms = await pullAllForms().catch((e) => { console.error("[lead-pull] forms", (e as Error)?.message); return null; });
+  if (forms?.failed) out.errors += forms.failed;
+  return NextResponse.json({ ...out, forms });
 });

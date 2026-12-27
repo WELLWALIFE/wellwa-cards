@@ -160,11 +160,11 @@ export default function NewGoogleProfile() {
               {!f.category && cats && <div className="mt-2 flex max-h-44 flex-wrap gap-1.5 overflow-y-auto">{cats.length ? cats.map((c) => <button key={c.name} type="button" onClick={() => set({ category: c.name, categoryName: c.displayName })} className={chip(false)}>{c.displayName}</button>) : <p className="text-xs text-muted">{T("Not in Google's list. Try another English word.", "Google की सूची में नहीं है। दूसरा English शब्द लिखें।")}</p>}</div>}
               {f.category && <p className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-good"><Check className="h-3 w-3" />{T("Picked from Google's list", "Google की सूची से चुना")}</p>}</>)}
             {field("place", T("Where do customers come?", "ग्राहक कहाँ आते हैं?"), <div className="flex flex-wrap gap-2">{([["shop", T("To my shop", "मेरी दुकान पर")], ["visit", T("I go to them", "मैं उनके पास जाता हूँ")], ["both", T("Both", "दोनों")]] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={f.place === k} onClick={() => set({ place: k })} className={chip(f.place === k)}>{l}</button>)}</div>, f.place === "visit" ? T("Your address will not be shown on Google.", "आपका पता Google पर नहीं दिखेगा।") : "")}
-            {f.place !== "visit" && <>
-              {field("address", T("Address", "पता"), <input value={f.address} onChange={(e) => set({ address: e.target.value })} maxLength={240} placeholder={T("Shop number, street, near …", "दुकान नंबर, गली, किसके पास")} className={line("address")} />)}
+            {<>
+              {f.place !== "visit" && field("address", T("Address", "पता"), <input value={f.address} onChange={(e) => set({ address: e.target.value })} maxLength={240} placeholder={T("Shop number, street, near …", "दुकान नंबर, गली, किसके पास")} className={line("address")} />)}
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {field("city", T("City", "शहर"), <input value={f.city} onChange={(e) => set({ city: e.target.value })} maxLength={80} className={line("city")} />)}
-                {field("pin", "PIN code", <input value={f.pin} onChange={(e) => set({ pin: e.target.value.replace(/\D/g, "").slice(0, 6) })} inputMode="numeric" className={line("pin")} />)}
+                {field("city", f.place === "visit" ? T("City you go to", "किस शहर में जाते हैं") : T("City", "शहर"), <input value={f.city} onChange={(e) => set({ city: e.target.value })} maxLength={80} className={line("city")} />)}
+                {f.place !== "visit" && field("pin", "PIN code", <input value={f.pin} onChange={(e) => set({ pin: e.target.value.replace(/\D/g, "").slice(0, 6) })} inputMode="numeric" className={line("pin")} />)}
                 <div className="col-span-2 sm:col-span-1">{field("state", T("State", "राज्य"), <select value={f.state} onChange={(e) => set({ state: e.target.value })} className={line("state")}><option value="">{T("Pick", "चुनें")}</option>{STATES.map((x) => <option key={x}>{x}</option>)}</select>)}</div>
               </div>
             </>}

@@ -14,6 +14,13 @@ const nextConfig: NextConfig = {
     // optimiser treats as a private address and refuses — every photo would vanish on the laptop. Never in production.
     ...(process.env.NODE_ENV !== "production" ? { dangerouslyAllowLocalIP: true } : {}),
   },
+  // How ChatGPT and Claude find the login of Shubhora's connector (src/lib/mcp-calc.ts): the path of the connector may stand behind it.
+  async rewrites() {
+    return [
+      { source: "/.well-known/oauth-protected-resource/:path*", destination: "/api/oauth/resource" },
+      { source: "/.well-known/oauth-authorization-server/:path*", destination: "/api/oauth/server" },
+    ];
+  },
   async redirects() {
     return [
       // The old MLM page was taken down with a permanent redirect, which browsers keep: the new page (Shubhora Network, 22 Nov 2026)

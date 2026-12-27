@@ -108,6 +108,7 @@ export type Routed =
   | { kind: "write"; want: WriteWant }
   | { kind: "event"; event: EventWant }
   | { kind: "profile" }
+  | { kind: "gform"; about: string }
   | { kind: "outside"; key: string }
   | { kind: "none" };                                    // the answer could not be read
 
@@ -197,6 +198,7 @@ export function cleanRouted(raw: unknown): Routed {
     case "write": { const want = cleanWrite(o); return want ? { kind: "write", want } : { kind: "none" }; }
     case "event": { const event = cleanEvent(o); return event ? { kind: "event", event } : { kind: "none" }; }
     case "profile": return { kind: "profile" };
+    case "gform": return { kind: "gform", about: S(o.about, 600) };
     case "outside": { const key = S(o.key, 30); return { kind: "outside", key: OUTSIDE_KEYS.includes(key) ? key : "" }; }
     default: return { kind: "none" };
   }
@@ -232,6 +234,7 @@ export const SCREENS: Record<string, { href: string; en: string; hi: string; abo
   manager_setup: { href: "/poster/manager/setup", en: "AI Manager set-up", hi: "AI Manager का setup", about: "the AI Manager itself: its name, its own number, its times, how much it speaks, switching it on or off" },
   connect: { href: "/poster/connect", en: "Connections", hi: "Connections", about: "linking WhatsApp, Facebook, Instagram, Google: what is connected and what is not" },
   video: { href: "/poster/videos", en: "Videos", hi: "Video", about: "making a reel or a product video" },
+  gforms: { href: "/poster/google/forms", en: "Google Forms", hi: "Google Form", about: "Google Forms made here: their links, their answers, a Google Sheet of the answers" },
   outside: { href: "/poster/outside", en: "Registrations and listings", hi: "Registration और listing", about: "government registrations and listings on other sites, with the business's details ready to copy" },
   tools: { href: "/poster/tools", en: "All tools", hi: "सभी टूल", about: "anything else" },
 };
@@ -251,6 +254,7 @@ Return exactly one of:
 {"kind":"write","what":"mail","to":"","name":"","points":"..."}   write a text for the owner to SEND THEMSELF: an e-mail ("what":"mail"), a WhatsApp message to one person ("message"), or a letter, application or notice ("letter"). "to": the e-mail address or mobile number, only if said; "name": who it is for; "points": everything it must say, as the owner said it. Also when they want your last draft changed ("छोटा करो", "English में"): the same "what", "to" and "name", "points" = what to change. A reminder to customers who owe money is dues_remind, a review's reply is review_reply, work for the team is "work"
 {"kind":"event","title":"","at":"YYYY-MM-DDTHH:mm","minutes":60,"place":"","guests":[],"note":""}   put something into their Google Calendar: only when they say calendar, or want to invite people by e-mail ("guests": e-mail addresses). Else a meeting to remember is remind
 {"kind":"profile"}                   they want their business ON Google: make a new Google Business Profile / Google Maps listing ("Google profile bana do", "Google Maps par dukaan daalo"). A post on a profile that exists is google_post
+{"kind":"gform","about":"..."}        they want a Google Form made (for enquiries, a booking, feedback, a survey, job applications), or answers collected in a Google Sheet. "about": what the form is for and every question they named, in their own words; "" when they did not say
 {"kind":"outside","key":"<key>"}     they want to register or list the business somewhere else and need help with that site: a key from OUTSIDE, or "" when it is not there
 {"kind":"hello"}                     talk, not work: a greeting, thanks, how the owner feels (tired, worried, sad, happy, unwell), or a small question that is neither about their business nor a request to do something ("how are you", "what is your name"), or they tell you something to keep in mind that needs no time and no work ("याद रखना, राजू डिलीवरी करता है")
 

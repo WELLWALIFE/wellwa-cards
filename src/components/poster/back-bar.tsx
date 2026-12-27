@@ -16,7 +16,7 @@ const ME = /^\/poster\/(more|settings)\/?$/;
  *  a page with an arrow that is missing here gets two), and full-screen steps with none: start, welcome (the first screens after
  *  sign-up — Back would land on the finished sign-up form). Pages left out get the row from here: ai, card, card/edit, card/looks,
  *  connect, setup, share, social, video (its own Back / Next at the bottom step the wizard; this row leaves the page). */
-const OWN_BACK = /^\/poster\/(google|outside|start|welcome|onboard|brand|ads|calendar|learn|report|video$|testimonials|photos|photoshoot|profiles|history|videos|explainer|plan|products|reel|website|guide|idea|write|library|credits|seo|numbers|biz$|d|text-video|card\/build|card\/edit|business|site|jewellery\/[^/]+|mobile\/[^/]+|manager$)(\/|$)/;
+const OWN_BACK = /^\/poster\/(google|outside|allow|connect\/apps|start|welcome|onboard|brand|ads|calendar|learn|report|video$|testimonials|photos|photoshoot|profiles|history|videos|explainer|plan|products|reel|website|guide|idea|write|library|credits|seo|numbers|biz$|d|text-video|card\/build|card\/edit|business|site|jewellery\/[^/]+|mobile\/[^/]+|manager$)(\/|$)/;
 
 /** Where "Back" goes when there is no earlier screen in this tab (only for the pages that get this row). */
 function parentOf(p: string): string {

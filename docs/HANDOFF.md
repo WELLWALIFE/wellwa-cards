@@ -18,6 +18,22 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
+## 27 Dec 2026: work outside the app, round 2: Google Forms, and Shubhora inside ChatGPT and Claude
+- **Google Form made by AI**: `/poster/google/forms` (`lib/gform-calc.ts` rules, `gform-server.ts`, `/api/google/forms`). The AI writes the questions, the owner looks at
+  them, one press makes the form on the owner's own Google account and opens it for answers. Every 15 minutes (cron lead-pull) and on "New answers" each answer with
+  a mobile number becomes a customer (source "google form"), once; an answer that could not be saved is tried again. One tap makes a Google Sheet that gets every answer.
+  Login: scope `drive.file` only (Shubhora sees nothing else in the Drive), kept in `google_work` kind `files` (0139). Also by telling the AI Manager (kind `gform`), from
+  Connections → Other apps, and from CRM → Lead sources. **Owner's Google Cloud project needs the Google Forms API and the Google Sheets API switched on.**
+- **ChatGPT and Claude**: address `https://shubhora.com/api/mcp`, page `/poster/connect/apps`, consent page `/poster/allow`. Protocol `lib/mcp-calc.ts` (five protocol versions), login
+  `mcp-auth.ts` + `/api/oauth/[step]` (OAuth 2.1, PKCE, tables app_clients, app_codes, app_logins, **0140**, only hashes kept), what it can do `mcp-tools.ts`: look (figures, dues, a
+  customer, follow-ups, price list, a question to the AI Manager) and, only when ticked, add a customer or a reminder. It can never message anybody, move money, change or
+  delete. Only claude.ai, claude.com and chatgpt.com may be the address it goes back to. The two `.well-known` pages are rewrites in next.config.ts. A staff login cannot allow it.
+- **Google profile**, seen on the live account: a business that goes to its customers must name its city (Google refuses `service_area` without places). The form now asks city
+  and state then, and `cityId` (google-check/places.ts) asks Google for the city's number (that call is free). The kinds of business that hold more of the words come first.
+- **Web questions**: seen live, the answer gave prices and named no page. The search alone goes first (both tools together when the owner gave a link), the other way is tried when no
+  page is named, and an answer from memory is not told at all. The log line is `[gm-web] pages N searched N`.
+- Not tested: a real form, sheet and answer (needs the owner's Google login and the two APIs), a real connection from ChatGPT or Claude, a real new Google profile.
+
 ## 27 Dec 2026: the AI Manager works outside the app, round 1 (owner: "जो भी काम हमारे अपने नहीं है, दूसरे में है, वो सब करके दीजिए")
 - Standing rules: "हर सोमवार उधार की list दो". Told once → a card → runs by itself (table mgr_rules, **0138**; gm-rules-calc.ts, gm-rules-server.ts; started from /api/cron/reminders without
   being waited for, so rings stay on their minute). It tells ONLY the owner; speaking "off" = on the screen only. List: Work and team → My rules (?rules=1). At most 10, of them 3 from websites.

@@ -151,6 +151,7 @@ function world({ hi = false } = {}) {
     route: async (system, input) => { w.heard.push(input); return w.routed; },
     siteOps: async (card, words, lang) => { w.calls.push({ siteOps: words, lang }); return w.siteOps; },
     answer: async () => w.answer,
+    gform: async (about) => { w.calls.push({ gform: about }); if (w.gform === null) throw new Error("down"); return w.gform ?? ""; },
     team: async () => ({ people: w.team }),
     shop: async () => ({ open: w.shopOpen, items: db.ms_items.filter((i) => i.owner_id === owner && i.active !== false), multi: w.multi, gstOn: false, stateCode: "06", combos: w.combos }),
     crm: async () => w.crm,
@@ -1344,4 +1345,7 @@ test("Google profile: made when there is none, the linked one is named; a regist
   w.hands.googleName = async () => "Asha Store"; assert.match((await w.say("google profile")).text, /Asha Store.*already linked/);
   w.routed = { kind: "outside", key: "udyam" }; assert.equal((await w.say("udyam karna hai")).link.href, "/poster/outside?key=udyam");
   w.routed = { kind: "outside", key: "passport" }; assert.equal((await w.say("passport")).link.href, "/poster/outside");
+  // a Google Form: its questions are written and opened; nothing is made on Google before the owner presses it there
+  w.routed = { kind: "gform", about: "free water test, ask name and mobile" }; w.gform = "Free water test"; const g = await w.say("google form banao"); assert.deepEqual([g.link.href, g.open, g.card], ["/poster/google/forms", true, undefined]); assert.match(g.text, /Free water test/);
+  w.gform = null; assert.equal((await w.say("google form banao")).link.href, "/poster/google/forms"); w.routed = { kind: "gform", about: "" }; assert.equal((await w.say("google form")).kind, "ask");
 });

@@ -11,7 +11,8 @@ import { SITE_URL } from "@/lib/social-server";
 import { myCard } from "@/lib/site-server";
 import { googleRow, googleToken, listLocations, searchCategories, type GLocation } from "@/lib/google-server";
 import { gcall, patchWork, saveWork, workRow, workToken } from "@/lib/google-work";
-import { locationBody, pinOf, simpleHours, stateOf, streetOf, verifyWays, type MakeForm, type VerifyWay } from "@/lib/gbp-make";
+import { cityId } from "@/lib/google-check/places";
+import { locationBody, pinOf, rankCategories, simpleHours, stateOf, streetOf, verifyWays, type Area, type MakeForm, type VerifyWay } from "@/lib/gbp-make";
 
 const ACCT = "https://mybusinessaccountmanagement.googleapis.com/v1", INFO = "https://mybusinessbusinessinformation.googleapis.com/v1", VERIFY = "https://mybusinessverifications.googleapis.com/v1";
 const bare = (name: string) => name.replace(/^accounts\/[^/]+\//, "");
@@ -38,7 +39,7 @@ export async function makePrefill(ownerId: string): Promise<MakeForm> {
   return { title: biz.name, category: "", categoryName: biz.trade, phone: (known?.pub.phone || known?.all.phone || "").replace(/\D/g, "").slice(-10), place: "shop", address: streetOf(address, biz.city, state, pin), city: biz.city, state, pin,
     website: row?.username ? `${SITE_URL}/c/${row.username}` : "", about: (card?.about || card?.tagline || "").replace(/https?:\S+|www\.\S+|\+?\d[\d\s-]{8,}\d/gi, " ").replace(/\s+/g, " ").trim().slice(0, 750), days: h.days, open: h.open, close: h.close };
 }
-export const categoriesFor = (token: string, q: string) => searchCategories(token, q);
+export const categoriesFor = (token: string, q: string) => searchCategories(token, q).then((l) => rankCategories(l, q));
 
 async function accountName(token: string): Promise<string> {
   const a = await gcall<{ accounts?: { name: string; type?: string }[] }>(`${ACCT}/accounts`, token), list = a.accounts ?? [];
@@ -46,18 +47,25 @@ async function accountName(token: string): Promise<string> {
   if (!one) throw new Error("No Google Business account on this login.");
   return one.name;
 }
+async function areaOf(f: MakeForm): Promise<Area | null> {
+  if (f.place === "shop") return null;
+  const placeId = await cityId(f.city, f.state);
+  if (!placeId) throw new Error("City not found.");
+  return { placeId, placeName: `${f.city}, ${f.state}, India` };
+}
 export type Same = { title: string; address: string; claim: string };
 /** Google asked without saving, and the shops already on Google Maps that look like this one. */
 export async function tryMake(token: string, f: MakeForm): Promise<Same[]> {
-  await gcall(`${INFO}/${await accountName(token)}/locations?validateOnly=true`, token, "POST", locationBody(f));
+  const [account, area] = await Promise.all([accountName(token), areaOf(f)]);
+  await gcall(`${INFO}/${account}/locations?validateOnly=true`, token, "POST", locationBody(f, area));
   type L = { title?: string; storefrontAddress?: { addressLines?: string[]; locality?: string } };
   const r = await gcall<{ googleLocations?: { location?: L; requestAdminRightsUri?: string }[] }>(`${INFO}/googleLocations:search`, token, "POST", { pageSize: 5, query: [f.title, f.address.split(",")[0], f.city].filter(Boolean).join(", ") }).catch(() => ({ googleLocations: [] }));
   return (r.googleLocations ?? []).map((x) => ({ title: x.location?.title ?? "", address: [...(x.location?.storefrontAddress?.addressLines ?? []), x.location?.storefrontAddress?.locality].filter(Boolean).join(", "), claim: /^https:\/\/([a-z0-9-]+\.)*google\.[a-z.]+\//.test(x.requestAdminRightsUri ?? "") ? x.requestAdminRightsUri! : "" })).filter((x) => x.title);
 }
 /** Makes it. The same request number twice makes one profile (Google keeps it so). */
 export async function makeProfile(ownerId: string, token: string, f: MakeForm, requestId: string): Promise<Made> {
-  const account = await accountName(token);
-  const made = await gcall<{ name: string; title?: string }>(`${INFO}/${account}/locations?requestId=${encodeURIComponent(requestId)}`, token, "POST", locationBody(f));
+  const [account, area] = await Promise.all([accountName(token), areaOf(f)]);
+  const made = await gcall<{ name: string; title?: string }>(`${INFO}/${account}/locations?requestId=${encodeURIComponent(requestId)}`, token, "POST", locationBody(f, area));
   const loc: GLocation = { name: `${account}/${bare(made.name)}`, title: made.title || f.title, address: [f.address, f.city, f.state].filter(Boolean).join(", "), phone: `+91${f.phone}`, maps: "" };
   const kept: Made = { name: loc.name, title: loc.title, visit: f.place === "visit" };
   // One more shop on a login that is linked already: this page keeps its own copy of the sign-in, so the check can be finished here.

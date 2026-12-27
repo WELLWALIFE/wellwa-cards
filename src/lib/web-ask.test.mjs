@@ -36,10 +36,15 @@ test("an answer that stands on pages: each site once, a page that did not open l
   assert.equal(W.webWhatsApp(r, true), "• *Asha*: ₹72,000\n\nकहाँ से: example.com, asha.in");
 });
 test("the pair of tools refused: the search alone; no page behind it: it says so; nothing at all: a plain sorry", async () => {
-  go([{ status: 400, body: { error: { message: "tool not supported" } } }, ok("₹500")]);
-  const r = await W.askWeb(ME, "x", { biz, lang: "en" });
-  assert.deepEqual(sent[1].tools, [{ google_search: {} }]);
+  const seen = { groundingMetadata: { webSearchQueries: ["x price"] } }, page = { groundingMetadata: { groundingChunks: [{ web: { uri: "https://g.test/r/1", title: "asha.in" } }] } }, two = [{ url_context: {} }, { google_search: {} }];
+  go([{ status: 400, body: { error: { message: "tool not supported" } } }, ok("₹500", seen)]);
+  const r = await W.askWeb(ME, "x", { links: ["https://example.com"], biz, lang: "en" });
+  assert.deepEqual(sent.map((s) => s.tools), [two, [{ google_search: {} }]]);
   assert.equal(r.ok, false); assert.match(r.text, /^₹500\n⚠️ No web page/);
+  go([ok("₹500", seen), ok("₹600", page)]);   // no link: the search alone first; the answer that names its page is the one told
+  const s = await W.askWeb(ME, "x", { biz, lang: "en" }); assert.deepEqual(sent.map((x) => x.tools), [[{ google_search: {} }], two]); assert.deepEqual([s.ok, s.text, s.sources.length], [true, "₹600", 1]);
+  go([ok("₹500", seen), ok("₹700")]); assert.match((await W.askWeb(ME, "x", { biz, lang: "en" })).text, /^₹500\n⚠️/);
+  go([ok("₹500"), ok("₹700")]); const m = await W.askWeb(ME, "x", { biz, lang: "en" }); assert.equal(m.ok, false); assert.doesNotMatch(m.text, /₹/);   // from memory: not told
   go([]);
   const n = await W.askWeb(ME, "x", { biz, lang: "hi" });
   assert.equal(n.ok, false); assert.match(n.text, /देख नहीं पाया/);

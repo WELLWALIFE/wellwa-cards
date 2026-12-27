@@ -49,12 +49,11 @@ export function checkForm(raw: unknown, hi: boolean): Checked {
   if (/https?:|www\.|\.(com|in)\b/i.test(f.title) || f.title.replace(/\D/g, "").length >= 7) return no("title", "नाम में नंबर या website न लिखें, Google profile बंद कर देता है। वही नाम लिखें जो बोर्ड पर है।", "No number or website in the name: Google closes such profiles. Write what stands on the board.");
   if (!/^(categories\/)?gcid:[a-z0-9_]+$/.test(f.category)) return no("category", "सूची में से अपना काम चुनें।", "Pick your kind of business from the list.");
   if (!/^[6-9]\d{9}$/.test(f.phone) && !/^\d{10}$/.test(f.phone)) return no("phone", "10 अंकों का फ़ोन नंबर लिखें।", "Write a 10-digit phone number.");
-  if (f.place !== "visit") {
-    if (f.address.length < 5) return no("address", "दुकान का पता लिखें।", "Write the shop's address.");
-    if (f.city.length < 2) return no("city", "शहर लिखें।", "Write the city.");
-    if (!/^[1-9]\d{5}$/.test(f.pin)) return no("pin", "6 अंकों का PIN code लिखें।", "Write the 6-digit PIN code.");
-    if (!(STATES as readonly string[]).includes(f.state)) return no("state", "राज्य चुनें।", "Pick the state.");
-  }
+  // A business that goes to its customers shows no address, but Google wants the city it goes to.
+  if (f.place !== "visit" && f.address.length < 5) return no("address", "दुकान का पता लिखें।", "Write the shop's address.");
+  if (f.city.length < 2) return no("city", "शहर लिखें।", "Write the city.");
+  if (f.place !== "visit" && !/^[1-9]\d{5}$/.test(f.pin)) return no("pin", "6 अंकों का PIN code लिखें।", "Write the 6-digit PIN code.");
+  if (!(STATES as readonly string[]).includes(f.state)) return no("state", "राज्य चुनें।", "Pick the state.");
   if (f.website) { try { const u = new URL(f.website); if (!u.hostname.includes(".")) throw 0; } catch { return no("website", "Website का पता सही नहीं लगता।", "The website address does not look right."); } }
   if (f.about && (/https?:|www\./i.test(f.about) || /\d{8,}/.test(f.about.replace(/[\s-]/g, "")))) return no("about", "परिचय में link या फ़ोन नंबर न लिखें, Google नहीं लेता।", "No link or phone number in the description: Google refuses it.");
   if (f.days.length && (!HM.test(f.open) || !HM.test(f.close) || f.open === f.close)) return no("open", "खुलने और बंद होने का समय चुनें।", "Pick the opening and closing time.");
@@ -62,18 +61,27 @@ export function checkForm(raw: unknown, hi: boolean): Checked {
 }
 
 const time = (hm: string) => { const [h, m] = hm.split(":").map(Number); return { hours: h, ...(m ? { minutes: m } : {}) }; };
+/** The city a business goes to, as Google knows it. */
+export type Area = { placeId: string; placeName: string };
 /** The body of Google's locations.create. A closing time before the opening time is after midnight: it closes the next day. */
-export function locationBody(f: MakeForm, lang: "hi" | "en" = "en"): Record<string, unknown> {
+export function locationBody(f: MakeForm, area: Area | null = null, lang: "hi" | "en" = "en"): Record<string, unknown> {
   const lines: string[] = [];
   for (const part of f.address.split(",").map((x) => x.trim()).filter(Boolean)) { const last = lines.at(-1); if (last !== undefined && (lines.length === 5 || last.length + part.length < 70)) lines[lines.length - 1] = `${last}, ${part}`; else lines.push(part); }
   return {
     title: f.title, languageCode: lang, phoneNumbers: { primaryPhone: `+91${f.phone}` }, categories: { primaryCategory: { name: f.category.startsWith("categories/") ? f.category : `categories/${f.category}` } },
     ...(f.place !== "visit" ? { storefrontAddress: { regionCode: "IN", postalCode: f.pin, administrativeArea: f.state, locality: f.city, addressLines: lines } } : {}),
-    ...(f.place !== "shop" ? { serviceArea: { businessType: f.place === "visit" ? "CUSTOMER_LOCATION_ONLY" : "CUSTOMER_AND_BUSINESS_LOCATION", ...(f.place === "visit" ? { regionCode: "IN" } : {}) } } : {}),
+    ...(f.place !== "shop" ? { serviceArea: { businessType: f.place === "visit" ? "CUSTOMER_LOCATION_ONLY" : "CUSTOMER_AND_BUSINESS_LOCATION", ...(area ? { places: { placeInfos: [area] } } : {}), ...(f.place === "visit" ? { regionCode: "IN" } : {}) } } : {}),
     ...(f.website ? { websiteUri: f.website } : {}), ...(f.about ? { profile: { description: f.about } } : {}),
     ...(f.days.length ? { regularHours: { periods: f.days.map((d) => ({ openDay: WEEK[d], openTime: time(f.open), closeDay: f.close < f.open ? WEEK[(d + 1) % 7] : WEEK[d], closeTime: time(f.close) })) } } : {}),
     openInfo: { status: "OPEN" },
   };
+}
+
+/** Google's list for "water purifier" starts with "Animal watering hole": the ones that hold more of the words come first. */
+export function rankCategories<C extends { displayName: string }>(list: C[], q: string): C[] {
+  const stems = [...new Set((q.toLowerCase().match(/[a-z]{3,}/g) ?? []).map((w) => w.slice(0, 5)))];
+  const score = (c: C) => { const words = c.displayName.toLowerCase().split(/[^a-z]+/); return stems.filter((s) => words.some((w) => w.startsWith(s))).length; };
+  return list.map((c, i) => ({ c, i, s: score(c) })).sort((a, b) => b.s - a.s || a.i - b.i).map((x) => x.c);
 }
 
 /** Google's refusal in plain words; the raw words stay in the log. */
@@ -83,6 +91,7 @@ export function makeError(raw: string, hi: boolean): string {
   if (/invalid_grant|reconnect|unauthenticated|invalid authentication/i.test(m)) return T("Google से फिर login करें।", "Log in to Google again.");
   if (/No Google Business account/i.test(m)) return T("इस Google login पर business account नहीं खुला है। एक बार business.google.com खोलकर हाँ करें, फिर यहाँ आएँ।", "This Google login has no business account. Open business.google.com once and accept, then come back.");
   if (/quota|rate|RESOURCE_EXHAUSTED/i.test(m)) return T("Google अभी और नहीं ले रहा। कुछ देर बाद फिर करें।", "Google is not taking more right now. Try again in a while.");
+  if (/service_?area|city not found/i.test(m)) return T("यह शहर Google पर नहीं मिला। शहर का नाम English में लिखें और राज्य देखें।", "Google does not know this city. Write its name in English and look at the state.");
   if (/address|postal|locality|administrative/i.test(m)) return T("Google को पता सही नहीं लगा। पता, शहर, PIN और राज्य फिर देखें।", "Google did not accept the address. Look at the address, city, PIN and state again.");
   if (/phone/i.test(m)) return T("Google को फ़ोन नंबर सही नहीं लगा।", "Google did not accept the phone number.");
   if (/categor/i.test(m)) return T("यह category Google ने नहीं ली। दूसरी चुनें।", "Google did not take this category. Pick another one.");

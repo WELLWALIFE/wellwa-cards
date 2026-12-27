@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { confirmSheet } from "@/components/poster/confirm-sheet";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronRight, LoaderCircle, MessageCircle, Globe, Link2, Unplug, Zap } from "lucide-react";
+import { Bot, ChevronRight, FileText, LoaderCircle, MessageCircle, Globe, Link2, Unplug, Zap } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { fetchSocialAccounts, invalidateSocialAccounts, ProviderIcon, type SocialAccount } from "@/components/poster/social-connect";
 import { useT } from "@/lib/poster-i18n";
@@ -161,6 +161,16 @@ export default function Connections() {
           })}
         </section>
       ))}
+      <section className="space-y-2">
+        <p className="text-xs font-bold uppercase tracking-wide text-faint">{en ? "Other apps" : "दूसरे apps"}</p>
+        {([["/poster/google/forms", <FileText key="f" className="h-6 w-6 text-[#7248B9]" />, "Google Form", en ? "AI makes the form; every answer becomes a customer in the CRM." : "Form AI बनाएगा; हर जवाब CRM में customer बनेगा।"],
+          ["/poster/connect/apps", <Bot key="b" className="h-6 w-6 text-brand" />, en ? "ChatGPT and Claude" : "ChatGPT और Claude", en ? "Ask about your business from there." : "अपने business की बात वहीं से पूछें।"]] as [string, React.ReactNode, string, string][]).map(([href, icon, title, what]) => (
+          <Link key={href} href={href} className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-3 active:scale-[.99]">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-surface2">{icon}</span>
+            <span className="min-w-0 flex-1"><span className="block text-sm font-bold">{title}</span><span className="block text-xs text-muted">{what}</span></span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-faint" />
+          </Link>))}
+      </section>
       {wa === "paid" && <Link href="/poster/plan" className="block rounded-xl bg-amber-500/10 border border-amber-500/30 p-3 text-xs">{en ? "WhatsApp AI comes with the Growth Plan — see plans →" : "WhatsApp AI Growth Plan में है — plans देखें →"}</Link>}
       <p className="text-center text-[11px] text-faint">{en ? "You can always come back here: Home → Connections, or the menu at the top right." : "यहाँ कभी भी आ सकते हैं: Home → Connections, या ऊपर दाएँ menu से।"}</p>
     </div>

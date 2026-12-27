@@ -51,6 +51,8 @@ export type Hands = {
   write: (want: WriteWant, said: string, mem?: Mem | null) => Promise<Draft | null>;
   /** The Google Business Profile that is linked: its name, "" when none is. */
   googleName: () => Promise<string>;
+  /** A Google Form's questions written and kept for the owner to look at (src/lib/gform-server.ts): its name, "" = it could not be done. */
+  gform: (about: string) => Promise<string>;
   /** Talk, not work (a greeting, tiredness, worry, thanks) and what could not be placed: the manager answers as a friend. `fallback` is
    *  what to say when its AI gives no answer. Left out: friendReply (src/lib/partner-talk.ts) is used. */
   talk?: (said: string, fallback: string) => Promise<string>;
@@ -756,6 +758,12 @@ export async function tellSay(ctx: Ctx, said: string, prev?: { said: string; ask
       const name = await hands.googleName().catch(() => "");
       return name ? { kind: "text", text: T(hi, `आपकी Google profile “${name}” पहले से जुड़ी है। उसमें कुछ बदलना हो तो यहाँ:`, `Your Google profile “${name}” is already linked. To change something in it:`), link: { href: "/poster/social?tab=google", label: "Google" } }
         : { kind: "text", text: T(hi, "Google profile मैं बना देता हूँ। आपकी जानकारी भरकर form खोल दिया है: एक बार देख लीजिए और ‘बनाओ’ दबाइए। आख़िर में Google की जाँच (code या video) आपको ख़ुद करनी होगी।", "I will make your Google profile. The form is open with your details in it: look at it once and press Make. Google's own check at the end (a code or a video) is yours to do."), link: { href: "/poster/google/new", label: T(hi, "Google profile बनाएँ", "Make the Google profile") }, open: true };
+    }
+    case "gform": {
+      if (routed.about.length < 3) return { kind: "ask", text: T(hi, "Google Form किसलिए चाहिए? जैसे: पूछताछ, booking, feedback।", "What is the Google Form for? For example: enquiries, bookings, feedback.") };
+      const name = await hands.gform(routed.about).catch(() => ""), link = { href: "/poster/google/forms", label: "Google Form" };
+      return name ? { kind: "text", text: T(hi, `“${name}” के सवाल लिख दिए हैं और खोल दिए हैं। देखकर ‘Google Form बनाएँ’ दबाइए। जवाब अपने आप CRM में आएँगे।`, `The questions for “${name}” are written and open. Look at them and press Make. The answers come into your CRM by themselves.`), link, open: true }
+        : { kind: "text", text: T(hi, "सवाल अभी नहीं लिख पाया। यहाँ बता दीजिए, फिर से लिखता हूँ:", "I could not write the questions just now. Tell me here and I will try again:"), link, open: true };
     }
     case "outside": {
       const x = outsideOf(routed.key);

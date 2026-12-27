@@ -25,15 +25,21 @@ test("a good form becomes Google's location", () => {
   });
 });
 test("a business that goes to its customers shows no address; closing after midnight is the next day", () => {
-  const r = G.checkForm(F({ place: "visit", address: "", city: "", state: "", pin: "", days: [6], open: "18:00", close: "02:00", website: "", about: "" }), true); assert.ok("form" in r);
-  const b = G.locationBody(r.form); assert.equal("storefrontAddress" in b, false); assert.deepEqual(b.serviceArea, { businessType: "CUSTOMER_LOCATION_ONLY", regionCode: "IN" });
+  const r = G.checkForm(F({ place: "visit", address: "", pin: "", days: [6], open: "18:00", close: "02:00", website: "", about: "" }), true); assert.ok("form" in r);
+  const area = { placeId: "p1", placeName: "Hisar, Haryana, India" }, b = G.locationBody(r.form, area); assert.equal("storefrontAddress" in b, false); assert.deepEqual(b.serviceArea, { businessType: "CUSTOMER_LOCATION_ONLY", places: { placeInfos: [area] }, regionCode: "IN" });
   assert.deepEqual(b.regularHours.periods, [{ openDay: "SUNDAY", openTime: { hours: 18 }, closeDay: "MONDAY", closeTime: { hours: 2 } }]);
-  const both = G.locationBody(G.checkForm(F({ place: "both" }), true).form); assert.deepEqual(both.serviceArea, { businessType: "CUSTOMER_AND_BUSINESS_LOCATION" }); assert.ok(both.storefrontAddress);
+  const both = G.locationBody(G.checkForm(F({ place: "both" }), true).form, area); assert.deepEqual(both.serviceArea, { businessType: "CUSTOMER_AND_BUSINESS_LOCATION", places: { placeInfos: [area] } });
+  assert.deepEqual([{ place: "visit", city: "" }, { place: "visit", state: "" }].map((o) => G.checkForm(F({ address: "", pin: "", ...o }), true).field), ["city", "state"]); assert.ok(both.storefrontAddress);
 });
 test("what Google would refuse is said first, at its own box", () => {
   const field = (o) => { const r = G.checkForm(F(o), false); return "no" in r ? r.field : ""; };
   assert.deepEqual([{ title: "" }, { title: "Asha 9812234567" }, { title: "asha.com" }, { category: "Grocery" }, { phone: "123" }, { address: "" }, { pin: "12" }, { state: "Hariana" }, { website: "nope" }, { about: "Call 98122 34567" }, { open: "" }].map(field), ["title", "title", "title", "category", "phone", "address", "pin", "state", "website", "about", "open"]);
   assert.equal(field({ days: [], open: "", close: "" }), ""); assert.equal(G.checkForm(null, true).field, "title");
+});
+test("the kinds of business that hold more of the words come first", () => {
+  const l = ["Animal watering hole", "Water park", "Water Purification Company", "Water Filter Supplier"].map((displayName) => ({ displayName }));
+  assert.deepEqual(G.rankCategories(l, "Water ionizer / purifier").map((c) => c.displayName), ["Water Purification Company", "Animal watering hole", "Water park", "Water Filter Supplier"]);
+  assert.deepEqual(G.rankCategories(l, "पानी"), l); assert.match(G.makeError("service_area.places Field is required", false), /city/);
 });
 test("a long address keeps to five lines", () => {
   const r = G.checkForm(F({ address: Array.from({ length: 12 }, (_, i) => `Building number ${i}`).join(", ") }), false);

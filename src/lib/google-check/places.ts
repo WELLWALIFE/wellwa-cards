@@ -49,6 +49,16 @@ export async function findPlaces(query: string): Promise<Candidate[]> {
   return (j.places ?? []).map(toCandidate).filter((c) => c.id && c.name);
 }
 
+/** Google's number for a city, for the profile of a business that goes to its customers. Only the number is asked for, which Google
+ *  gives free of charge. A small town is sometimes known as a district only. */
+export async function cityId(city: string, state: string): Promise<string> {
+  for (const includedType of ["locality", "administrative_area_level_2"]) {
+    const j = await call<{ places?: { id?: string }[] }>("/places:searchText", { textQuery: `${city}, ${state}, India`, regionCode: "IN", languageCode: "en", pageSize: 1, includedType, strictTypeFiltering: true }, "places.id");
+    if (j.places?.[0]?.id) return j.places[0].id;
+  }
+  return "";
+}
+
 /** The full public profile of one place. */
 /** Many shops put a WhatsApp or Facebook link in Google's "website" box. That is not a website of their own: nothing to speed-test,
  *  and the report must say a website is missing (Jagdish Misthan Bhandar, Udaipur, 25 Nov 2026 — its wa link got a site score). */

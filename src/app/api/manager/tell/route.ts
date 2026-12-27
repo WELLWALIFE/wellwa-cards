@@ -24,6 +24,7 @@ import { askWeb } from "@/lib/web-ask";
 import { webBiz, writeBiz } from "@/lib/web-biz";
 import { writeDraft } from "@/lib/gm-write";
 import { googleRow } from "@/lib/google-server";
+import { draftForm, keepDraft } from "@/lib/gform-server";
 import { ctxOf, ownApi, tellKeep, tellList, tellNo, tellReady, tellSay, tellUndo, tellYes, type Hands } from "@/lib/gm-tell-server";
 
 // A poster takes a minute or two to be drawn.
@@ -53,6 +54,11 @@ function handsFor(me: { id: string; token: string }, hi: boolean): Hands {
     },
     write: async (want, said, mem) => writeDraft(me.id, want, said, await writeBiz(me.id, want.points), mem ? mem.talk.slice(-6).map((l) => `${l.from === "owner" ? "Owner" : "You"}: ${l.text}`) : []),
     googleName: async () => { const g = await googleRow(me.id).catch(() => null); return g?.refresh_token && g.location_name ? g.location_title || "Google" : ""; },
+    gform: async (about) => {
+      if (rateLimited(`gform-ai:${me.id}`, 20, 24 * 60 * 60_000)) return "";
+      const d = await draftForm(me.id, about, await webBiz(me.id, about));
+      return d && (await keepDraft(me.id, d)) ? d.title : "";
+    },
     team: async () => {
       const r = await restAsService<{ id: string; name: string }[]>(`mgr_people?owner_id=eq.${me.id}&active=is.true&select=id,name&order=created_at.asc&limit=200`).catch(() => null);
       return { people: Array.isArray(r?.data) ? r.data.filter((p) => p.name) : [] };

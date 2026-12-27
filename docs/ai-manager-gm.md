@@ -388,3 +388,5 @@ The talk is `lib/mgr-talk.ts`; it is the owner's own, never used in an answer to
 What it prepares on other people's sites changes nothing, so it needs no card: `web`, `write`, `event`, `profile`, `outside` are kinds of their own in `cleanRouted`. The last press (Send, Save, Submit) is always the owner's.
 `rule` and `rule_off` are actions: always a card in the app, never in `mayDo`. A rule may only tell the owner; anything that would write to a customer does not belong in a rule.
 A question for the web leaves the house: only what customers can see goes along (`web-biz.ts`), never the talk before, the books or the CRM.
+`gform` writes the questions of a Google Form and opens them; the form itself is made by the owner's press on `/poster/google/forms`.
+ChatGPT and Claude reach the AI Manager through `ask_manager` (`mcp-tools.ts`): it answers, it does no work; the talk before and the notes are not given to them.

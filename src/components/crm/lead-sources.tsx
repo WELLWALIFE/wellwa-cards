@@ -265,6 +265,8 @@ export function LeadSourcesSheet({ onClose, onImport, fbReturn }: { onClose: () 
           </Source>
 
           <Source icon={<FileSpreadsheet className="h-4 w-4" />} title="Google Forms" sub={T("Every new answer becomes a lead", "हर नया जवाब एक lead बनेगा")} count={n("google form")} open={open === "gform"} onToggle={() => toggle("gform")}>
+            <a href="/poster/google/forms" className="inline-flex min-h-11 items-center rounded-xl grad-brand px-3 py-2 text-xs font-semibold text-white">{T("Let AI make a new Google Form", "नया Google Form AI से बनवाएँ")}</a>
+            <p className="text-xs text-faint">{T("A form you have already: join it this way.", "पहले से बना form ऐसे जोड़ें:")}</p>
             <Steps items={[
               T("Open your Google Form → ⋮ (top right) → “Apps Script”.", "अपना Google Form खोलें → ⋮ (ऊपर दाएँ) → “Apps Script”।"),
               T("Delete what is there, paste the code below, press Save (💾).", "वहाँ जो लिखा है हटाएँ, नीचे का code paste करें, Save (💾) दबाएँ।"),

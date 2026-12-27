@@ -3,18 +3,20 @@ import { NextResponse } from "next/server";
 import { restAsService } from "@/lib/poster-server";
 import { verifyState, SITE_URL } from "@/lib/social-server";
 import { saveWork } from "@/lib/google-work";
-import { exchangeCode, listLocations, googleCreds, googleRow, friendlyGoogleError } from "@/lib/google-server";
+import { exchangeCode, listLocations, googleCreds, googleRow, friendlyGoogleError, platformCreds } from "@/lib/google-server";
+import { FILES_SCOPE } from "@/lib/gform-server";
 
 export async function GET(request: Request) {
   const u = new URL(request.url);
   const st = verifyState(u.searchParams.get("state") ?? "");
   const back = (q: string) => NextResponse.redirect(`${SITE_URL}${st?.returnTo || "/poster/social?tab=google"}${(st?.returnTo || "").includes("?") ? "&" : "?"}${q}`);
-  if (!st || (st.provider !== "google" && st.provider !== "google-new")) return NextResponse.redirect(`${SITE_URL}/poster/social?tab=google&google=error&reason=state`);
+  if (!st || !["google", "google-new", "google-files"].includes(st.provider)) return NextResponse.redirect(`${SITE_URL}/poster/social?tab=google&google=error&reason=state`);
   const code = u.searchParams.get("code");
   if (!code) return back(`google=error&reason=${encodeURIComponent(u.searchParams.get("error") ?? "denied")}`);
   try {
-    const creds = await googleCreds(st.userId);
+    const files = st.provider === "google-files", creds = files ? await platformCreds() : await googleCreds(st.userId);
     const t = await exchangeCode(creds, code);
+    if (files) return back(!String(t.scope ?? FILES_SCOPE).includes(FILES_SCOPE) ? "google=error&reason=scope" : (await saveWork(st.userId, "files", t)) ? "google=ok" : "google=error&reason=not-ready");
     if (st.provider === "google-new") return back((await saveWork(st.userId, "profile", t)) ? "google=ok" : "google=error&reason=not-ready");
     const { account, locations } = await listLocations(t.access_token);
     const prev = await googleRow(st.userId);

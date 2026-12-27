@@ -40,7 +40,7 @@ export function googleAuthUrl(c: Creds, state: string, scope = SCOPE): string {
   return `https://accounts.google.com/o/oauth2/v2/auth?${q}`;
 }
 
-type Tokens = { access_token: string; refresh_token?: string; expires_in: number };
+type Tokens = { access_token: string; refresh_token?: string; expires_in: number; /** what the owner really allowed */ scope?: string };
 async function tokenPost(c: Creds, params: Record<string, string>): Promise<Tokens> {
   const r = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: c.client_id, client_secret: c.client_secret, ...params }) });
   const j = await r.json().catch(() => ({}));
