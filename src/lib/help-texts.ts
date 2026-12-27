@@ -156,8 +156,8 @@ export const HELP_ADMIN = {
   },
   previews: {
     t: "Previews", th: "Previews",
-    en: "Free website previews of people who have not paid. Each shows for 7 days on a private link, and the app sends up to 3 WhatsApp reminders. Call them: Copy preview link to show it again, Payment link to collect. Paid at full price, the same website goes live at once.",
-    hi: "जिन्होंने payment नहीं किया, उनके free website preview। हर एक 7 दिन private link पर दिखता है, और app 3 बार तक WhatsApp reminder भेजता है। उन्हें call करें: दोबारा दिखाने के लिए Copy preview link, payment के लिए Payment link। पूरे दाम पर payment होते ही वही website तुरंत live।",
+    en: "Free website previews of people who have not paid. Each shows for 7 days on a private link, and the app sends up to 3 WhatsApp reminders. Call them: Copy preview link to show it again, Payment link to collect. Paid at full price, the same website goes live in 24 to 48 hours.",
+    hi: "जिन्होंने payment नहीं किया, उनके free website preview। हर एक 7 दिन private link पर दिखता है, और app 3 बार तक WhatsApp reminder भेजता है। उन्हें call करें: दोबारा दिखाने के लिए Copy preview link, payment के लिए Payment link। पूरे दाम पर payment होते ही वही website 24 से 48 घंटे में live।",
   },
 } satisfies Record<string, Entry>;
 
@@ -211,18 +211,18 @@ export const HELP_CRM = {
 export const HELP_SITE = {
   choose: {
     t: "Which website?", th: "कौन-सी website?",
-    en: "See my website free: a private preview first, pay only if you like it. Standard: up to 5 pages. Premium: a page for every product, its own design. Premium + Customise: extra work, charged separately. Tap one: the order is placed and its page opens to pay.",
-    hi: "Website free में देखें: पहले private preview, पसंद आए तभी payment। Standard: 5 pages तक। Premium: हर product का अपना page, अलग design। Premium + Customise: अलग से काम, charge अलग। किसी एक पर tap करें: order हो जाता है और payment का page खुलता है।",
+    en: "See a free preview of my website: a private preview first, pay only if you like it. Standard: up to 5 pages. Premium: a page for every product, its own design. Premium + Customise: extra work, charged separately. Tap one: the order is placed and its page opens to pay.",
+    hi: "Website का free preview देखें: पहले private preview, पसंद आए तभी payment। Standard: 5 pages तक। Premium: हर product का अपना page, अलग design। Premium + Customise: अलग से काम, charge अलग। किसी एक पर tap करें: order हो जाता है और payment का page खुलता है।",
   },
   preview: {
     t: "Free preview", th: "Free preview",
-    en: "Your website is made free in about a minute and shown on a private link for 7 days — only people with the link can see it. One free preview per account and per mobile number. Like it? Pay, and this same website goes live at once.",
-    hi: "आपकी website लगभग एक मिनट में free बनती है और 7 दिन private link पर दिखती है — सिर्फ़ link वाले देख सकते हैं। हर account और हर mobile number पर एक ही free preview। पसंद आई? Payment करें, यही website तुरंत live हो जाएगी।",
+    en: "A preview of your website is made free in about a minute and shown on a private link for 7 days — only people with the link can see it. One free preview per account and per mobile number. See another design if you want. Like it? Confirm and pay, and this same website goes live in 24 to 48 hours.",
+    hi: "आपकी website का preview लगभग एक मिनट में free बनता है और 7 दिन private link पर दिखता है — सिर्फ़ link वाले देख सकते हैं। हर account और हर mobile number पर एक ही free preview। चाहें तो दूसरा design देखें। पसंद आए तो confirm करके payment करें, यही website 24 से 48 घंटे में live हो जाएगी।",
   },
   payLive: {
     t: "Pay and go live", th: "Payment करके live करें",
-    en: "Pick Standard or Premium and pay by Razorpay (UPI, card or net banking). One payment for the year, no autopay. The moment it is paid, your preview becomes your live website. After the 7 days it is kept 30 more days, so paying later also makes it live.",
-    hi: "Standard या Premium चुनें और Razorpay से payment करें (UPI, card या net banking)। साल का एक payment, autopay नहीं। Payment होते ही आपका preview ही live website बन जाता है। 7 दिन के बाद भी 30 दिन और रखा जाता है, तो बाद में payment करने पर भी live होगा।",
+    en: "Pick Standard or Premium and pay by Razorpay (UPI, card or net banking). One payment for the year, no autopay. After it is paid, the website you saw goes live in 24 to 48 hours. After the 7 days it is kept 30 more days, so paying later also makes it live.",
+    hi: "Standard या Premium चुनें और Razorpay से payment करें (UPI, card या net banking)। साल का एक payment, autopay नहीं। Payment के बाद वही website 24 से 48 घंटे में live होती है। 7 दिन के बाद भी 30 दिन और रखा जाता है, तो बाद में payment करने पर भी live होगा।",
   },
   wait: {
     t: "When it goes live", th: "कब live होगी",

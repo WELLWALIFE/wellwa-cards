@@ -18,6 +18,14 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
+## 27 Dec 2026: the work first, a free PREVIEW made from a template without AI, a complete website for every category (owner: "category pe aane se pehle hi apni category select kar le"; "free website preview likho"; "free dikha rahe hain to AI ka use na ho ya minimum ho"; "complete bana ke hi lagana hai")
+- Set-up: You → **Your work** (`src/components/poster/kind-step.tsx`, step "kind": six boxes, then the work) → Website → Business → Details → Make. The business screen only shows the chosen work ("Change").
+- Free preview: `src/lib/template-preview-server.ts` + `src/lib/template-fill.ts` fill the trade's template with the person's own details. No AI, no prices, no reviews, no names or promises of the sample. Three designs per trade ("See another design"). `/api/site/preview` ops: start, next, again (after "Change my details").
+- Payment shows only after "I like it, confirm" (`site-preview-box.tsx`). Paid → the 24 to 48 hours board; meanwhile the AI writes better words once (`site.tplWords`), the design stays. Live → "Change it or add to it".
+- Templates: `src/lib/template-full/` (looks.ts = design + banner words of 84 trades, samples.ts = new sample texts). Photos `public/art/tpl/f-<trade>/` (Canva, invented people): hero, card, p1–p8, s1–s4. 92 complete websites with the first eight. Test: `src/lib/template-full.test.mjs`.
+- Showroom design: a garage has no "test ride" (WORKSHOP), "event" is not an electric-vehicle shop, shops say "A look inside". Campus design: button words were dark on dark (fixed), a sports coach has training words.
+- Not tried: a real sign-up from zero and a real payment (needs the owner).
+
 ## 27 Dec 2026: business papers — challan, order, proforma, PO, GRN, receipt, voucher, debit note (docs/business-360.md, part 1)
 - **One table, one engine**: `ms_papers` (migration 0142, run it before the code goes live), rules and sums in `lib/papers.ts` (tests beside it), server in `lib/papers-server.ts`,
   API `/api/mobile/papers` and `/papers/[id]`, screens `/poster/mobile/papers`, `/new?kind=&from=paper|bill|quote|copy:<id>`, `/[id]`, print sheet `components/mobile/paper-sheet.tsx`.

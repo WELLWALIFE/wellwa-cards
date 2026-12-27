@@ -72,6 +72,12 @@ export async function POST(request: Request) {
     if (!a || !a.ok) console.log("[site-order] premium design not started", me.id, a?.status);
     return NextResponse.json({ ok: true, ...st });
   }
+  // The website is the template they confirmed: the AI writes better words for it now (no banners, no new design). Two tries a day.
+  if (st.wordsPending && !rateLimited(`site-words:${me.id}`, 2, 24 * 60 * 60_000)) {
+    const r = await fetch(`${origin}/api/card/build`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${me.token}` }, body: JSON.stringify({ async: true, order: true, words: true, facts: {} }) }).catch(() => null);
+    if (!r || !r.ok) console.log("[site-order] words not started", me.id, r?.status);
+    return NextResponse.json({ ok: true, ...st, wordsPending: false });
+  }
   if (st.stage !== "queued") return NextResponse.json({ ok: true, ...st });
   // A Fresh start the owner has not walked yet: never built from the old answers (lib/fresh-start.ts).
   if (st.review) return NextResponse.json({ ok: true, ...st });

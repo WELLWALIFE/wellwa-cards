@@ -37,7 +37,8 @@ type Props = { card: Card; c: SiteContent; x: AdvCtxPlus; items: AdvItem[]; rout
   /** The owner's pick per part (editor → Section designs); a part left out wears its first, original look. */
   parts?: ShowroomParts };
 
-const MOTORS = /^(auto|bike|car|ev|showroom|garage|tyre|transport|motors?)/;
+const WORKSHOP = /\b(service|servicing|repairs?|denting|painting|washing?|alignment|balancing|batter(y|ies)|gas top-?up|puncture|replacement|overhaul|detailing|foam wash|oil change)\b/i;
+const MOTORS = /^(auto|bike|car|ev(?!ent)|showroom|garage|tyre|transport|motors?)/;
 /** "+919024088376" → "+91 90240 88376"; anything else as written. */
 const phoneText = (v?: string) => {
   const d = (v ?? "").replace(/[^\d+]/g, "");
@@ -62,7 +63,12 @@ function useShowroom(p: Props) {
   const models = (products.length ? products : items).filter((i) => !i.twin).filter((i) => {
     const k = (i.item.name ?? "").trim().toLowerCase(); if (!k || seen.has(k)) return false; seen.add(k); return true;
   });
-  const motors = MOTORS.test(card.seo?.categoryKey ?? "");
+  // A garage repairs vehicles, it does not sell them: no "test ride" when most of its list is work (28 Dec 2026).
+  const works = models.filter((i) => WORKSHOP.test(i.item.name ?? "")).length;
+  const garage = models.length > 0 && works * 2 > models.length;
+  const motors = MOTORS.test(card.seo?.categoryKey ?? "") && !garage;
+  /** A shop, not a showroom: its photographs are "A look inside" (28 Dec 2026). */
+  const shop = /^(kirana|medical|dairy|grocery|gift|optical|water|wellness|mlm|sales|cleanprod|pharma|travel|photography|event|tailor|printing|distributor|agri|manufacturer|wholesale|hardware)/.test(card.seo?.categoryKey ?? "") || garage;
   const call = x.phone ? linkHref(x.phone.type, x.phone.value) : "";
   const map = x.mapLink?.value?.trim() || c.visit?.mapUrl || "";
   const ask = (what?: string) => x.waHref(what
@@ -71,7 +77,7 @@ function useShowroom(p: Props) {
   const primary = motors ? x.ui("Book a test ride", "टेस्ट राइड बुक करें") : x.ui("Enquire now", "अभी पूछें");
   // An item's number for its slots (item.<n>.*): its place in all the items, from 1 — the same on every page and in every look.
   const no = (it: AdvItem) => items.indexOf(it) + 1;
-  return { card, c, x, go, cat, models, motors, call, map, ask, primary, no };
+  return { card, c, x, go, cat, models, motors, shop, call, map, ask, primary, no };
 }
 type S = ReturnType<typeof useShowroom>;
 
@@ -335,7 +341,7 @@ function Gallery({ s }: { s: S }) {
   const urls = shots.map((g) => g.url);
   return (
     <section data-sec="gallery" className="sr-sec">
-      <div className="sr-wrap"><SrHead part="gallery" slot="gallery.title" title={x.ui("At the showroom", "शोरूम से")} /></div>
+      <div className="sr-wrap"><SrHead part="gallery" slot="gallery.title" title={s.shop ? x.ui("A look inside", "अंदर की एक झलक") : x.ui("At the showroom", "शोरूम से")} /></div>
       <div className="sr-strip" role="list">
         {shots.slice(0, Math.min(9, x.galleryMax ?? 9)).map((g, i) => <button key={g.url} type="button" role="listitem" className="sr-strip-pic" onClick={() => x.zoom(urls, i, g.label)} aria-label={g.label || `${x.ui("Photo", "फ़ोटो")} ${i + 1}`}><Photo src={g.url} alt={g.label} slot={`gallery.${i + 1}.photo`} sizes="(min-width:900px) 380px, 80vw" /></button>)}
       </div>

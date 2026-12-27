@@ -47,6 +47,7 @@ import { TradeQuestions } from "@/components/poster/trade-questions";
 import { partsLabel, partsOf } from "@/lib/trade-parts";
 import { BrandQuick } from "@/components/poster/brand-quick";
 import { SITE_CARDS, cleanSiteUrl, hostOf, isShubhoraHost, looksLikeEmail, looksLikeSite, socialDetour, toFactsRole, type SiteKind } from "@/lib/site-role";
+import { KindStep } from "@/components/poster/kind-step";
 import { ONBOARD_SCREENS, SETUP_HOME, SETUP_SCREENS, type ScreenKey } from "@/lib/setup-steps";
 import { canGoBackInApp, goBack } from "@/lib/nav-back";
 import { tradeQuestionsFor } from "@/lib/trade-questions";
@@ -240,10 +241,12 @@ function Onboard() {
     { k: "agent", e: "🤝", t: "Agent / Network partner", s: "LIC, property, loan, direct selling — your name + company", th: "Agent / Network partner", sh: "LIC, property, loan, direct selling — आपका नाम + company" },
     { k: "personal", e: "👤", t: "Personal / Job / Student", s: "No business — just contact and about", th: "Personal / Job / Student", sh: "कोई business नहीं — सिर्फ़ contact और about" },
   ];
+  const ORGS = /^(ngo|samaj|temple|housing|union|club)$/;
   const roleOf = (catKey: string): Role => {
     const c = categoryOf(catKey);
     if (/^(mlm|distributor|sales|agent|insurance|finance|realestate)$/.test(catKey)) return "agent";
     if (!c) return "business";
+    if (ORGS.test(catKey)) return "business";   // a temple, an NGO, a samaj: the organisation's own name leads, like a shop's
     if (c.persona === "professional") return "professional";
     if (c.persona === "personal" || c.persona === "student" || c.persona === "community" || /^(employee|govt|army|influencer|honoured|sports|coach|singer|artist|writer|speaker|guru|craftartist|anchor|journalist|freelancer)$/.test(catKey)) return "personal";
     return "business";
@@ -721,7 +724,8 @@ function Onboard() {
     if (await accountMoved()) { setBusy(""); return; }
     // Only a partner is asked "Who is this website for?"; everyone else is simply an owner of their own business and goes on to the website question.
     // "Who is this website for?" now sits on top of the website screen itself (owner, 24 Oct 2026: "dono page ko mila kar ek"), so everyone goes there.
-    const after: StepKey = "site";
+    // First who they are and what they do (step "kind", owner, 27 Dec 2026), then the website question.
+    const after: StepKey = "kind";
     // The sign that step 1 was done: after a reset the name and mobile stay but this goes, so the step shows again.
     // "Own business only" is written for them here only when the server says it has no partner panel at all (an account that is simply not known as a
     // partner yet is left as it is: nobody is saved as own-only without choosing).
@@ -1488,7 +1492,7 @@ function Onboard() {
     if (skippedYou.current || loading || wanted || autoSkip || username === undefined || !accountReady) return;
     skippedYou.current = true;
     // "About you" is not shown: its address is replaced by the next screen's (Back from there leaves the walk, it cannot stop on a screen never seen).
-    if (step === "you" && username && you.name.trim().length >= 2 && you.phone.replace(/\D/g, "").length >= 10 && youDone) { setYouSkipped(true); go("site", "replace"); }
+    if (step === "you" && username && you.name.trim().length >= 2 && you.phone.replace(/\D/g, "").length >= 10 && youDone) { setYouSkipped(true); go("kind", "replace"); }
     // Opened at /poster/onboard with no ?step=: the screen shown gets its address now, so the browser's Back can come back to it.
     else writeStepUrl(step, "replace");
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1817,9 +1821,11 @@ function Onboard() {
   async function goNext() {
     setErr(""); setFieldErr(null);
     const isBiz = biz.role === "business";
-    if (step === "trade") {
+    if (step === "trade" || step === "kind") {
       if (!(biz.category ?? "").trim()) { failField("category", T("Choose what you do — or type it if it is not in the list.", "अपना काम चुनें — list में न हो तो लिख दें।")); return; }
       if (biz.category === "other" && !(biz.trade ?? "").trim()) { failField("trade", T("Write your trade in a few words, e.g. drone repair.", "अपना काम दो-तीन शब्दों में लिखें, जैसे drone repair।")); return; }
+    }
+    if (step === "trade") {
       if (isBiz && !(biz.name ?? "").trim()) { failField("bname", T(`Write your ${org.en}'s name.`, `अपने ${place} का नाम लिखें।`)); return; }
       // The city is on this screen now (owner, 24 Oct 2026: "business se related sab ishi page per").
       if (biz.role !== "personal" && !(biz.city ?? "").trim()) { failField("city", T("Write your city.", "अपना शहर लिखें।")); return; }
@@ -1848,7 +1854,15 @@ function Onboard() {
     if (!stillOn(step)) return;   // Back was pressed while it saved: what they typed is kept, they are not pushed on to the next screen again
     go(nxt);
   }
-  /** The screen's header: the number, the title, what it is for. */
+  /** The work was chosen on the "kind" screen: the business screen only shows it. */
+  const pickedKind = !editing && !!biz.category && biz.category !== "other" && touched.current.has("category");
+  const categoryLabel = (() => { const c = categoryOf(biz.category ?? ""); const n = c ? (hi ? c.hi : c.en) : ""; return biz.trade ? `${biz.trade} · ${n}` : n; })();
+  /** The card types in the words of the person's own kind (owner, 27 Dec 2026: a leader read "Personal / Job / Student — no business", a temple "Shop"). */
+  const roleShown = (x: (typeof ROLES)[number]) => {
+    if (categoryOf(biz.category ?? "")?.persona !== "community") return x;
+    return x.k === "personal" ? { ...x, e: "🚩", t: "Leader / Public figure", s: "Your own name leads: your work, contact and photos", th: "नेता / समाजसेवी", sh: "आपका नाम आगे: आपका काम, contact और photos" }
+      : x.k === "business" ? { ...x, e: "🏛️", t: "Organisation", s: "Temple, NGO, samaj, club: its name leads", th: "संस्था / संगठन", sh: "मंदिर, NGO, समाज, club: संस्था का नाम आगे" } : x;
+  };
   /** The screen's header: the title and what it is for (the bar above already counts "Step N of 11"). */
   const head = (title: string, blurb?: string, help?: HelpKey) => (
     // Inside Card / Website edit the part's own head already says this (data-embed-hide).
@@ -1973,7 +1987,7 @@ function Onboard() {
           {SITE_CARDS.filter((c) => c.k !== "none").map((c) => {
             const on = site.kind === c.k;
             const bad = siteErr && !site.kind;
-            const short = c.k === "own" ? T("Yes — website, Google Maps, Instagram or online store", "हाँ — website, Google Maps, Instagram या online store") : c.k === "dealer" ? T("I am a brand's dealer", "मैं किसी brand का dealer हूँ") : T("No — I'll give an example", "नहीं है — example दूँगा");
+            const short = c.k === "own" ? T("Yes — website, Google Maps, Instagram or online store", "हाँ — website, Google Maps, Instagram या online store") : c.k === "dealer" ? T("I am a brand's dealer", "मैं किसी brand का dealer हूँ") : T("No, not online yet", "नहीं, अभी online कुछ नहीं है");
             return (
               <div key={c.k} className={`overflow-hidden rounded-2xl border transition-colors ${on ? "border-brand/50 bg-brand-soft/30" : bad ? "border-danger/60" : "border-border"}`}>
                 <button type="button" onClick={() => pickSite(c.k)} disabled={!!busy} aria-pressed={on}
@@ -2085,6 +2099,17 @@ function Onboard() {
             </button>
           )}
         </section>
+      ) : step === "kind" ? (
+        <section className="ob-step space-y-4">
+          {head(T("Who are you?", "आप कौन हैं?"), T("Your website is made for exactly this work.", "आपकी website ठीक इसी काम के लिए बनेगी।"))}
+          <KindStep hi={hi} value={biz.category ?? ""} custom={biz.trade ?? ""}
+            onPick={(k) => { touch("category"); clearFE("category"); clearFE("trade"); changeTrade(k); setBiz((b) => ({ ...withCategory(b, k), trade: "" })); }}
+            onWords={(text) => { touch("category"); clearFE("category"); clearFE("trade"); const k = exactCategory(text) || "other"; changeTrade(k); setBiz((b) => ({ ...withCategory(b, k), trade: text.trim().slice(0, 40) })); }}
+            otherWords={(text) => { clearFE("trade"); setBiz((b) => ({ ...b, trade: text.slice(0, 40) })); }} />
+          <FieldErr id="category" msg={fe("category")} />
+          <FieldErr id="trade" msg={fe("trade")} />
+          {nextBar()}
+        </section>
       ) : step === "you" ? (
         <section className="ob-step space-y-3">
           {/* "About you" on one screen, no scroll, a premium look (owner, 24 Oct 2026): photo + name side by side, the WhatsApp and
@@ -2163,7 +2188,7 @@ function Onboard() {
             const filled = ownPeek?.state === "found";
             return (
               <div>
-                {head(T(biz.category ? `Your ${org.en}` : "Your business", biz.category ? `आपका ${org.hi}` : "आपका business"), filled
+                {head(T(biz.category ? `Your ${org.en}` : "Your business", biz.category ? `${org.hi} की जानकारी` : "आपका business"), filled
                   ? T("This came from your website — correct? Fix anything that is off.", "Website से ये मिला — सही है? गलत हो तो ठीक करें।")
                   : T("Name, work and city.", "नाम, काम और शहर।"))}
                 {ownPeek && ownPeek.state !== "idle" && (
@@ -2226,8 +2251,14 @@ function Onboard() {
           <div className="space-y-3 px-4 pb-4 pt-3">
           {/* 2 — what you do (decides the card, the website and the posters) */}
           <div className="block text-sm font-semibold">{T("What do you do?", "आप क्या काम करते हैं?")}<Help k="trade" />
-            <CategoryPicker value={biz.category ?? ""} onChange={(k) => { touch("category"); clearFE("category"); changeTrade(k); setBiz((b) => ({ ...withCategory(b, k), trade: "" })); }} placeholder={T("Choose your type of business", "अपना काम चुनें")}
-              custom={biz.trade ?? ""} onCustom={(text) => { touch("category"); clearFE("category"); const k = exactCategory(text) || "other"; changeTrade(k); setBiz((b) => ({ ...withCategory(b, k), trade: text.trim().slice(0, 40) })); }} />
+            {/* Chosen on the first screen (step "kind"): shown here, not asked a second time. */}
+            {pickedKind ? (
+              <span className="mt-1 flex items-center justify-between gap-2 rounded-xl border border-border bg-surface2/50 px-3 py-2.5">
+                <span className="min-w-0 truncate">{categoryLabel}</span>
+                <button type="button" onClick={() => go("kind")} className="shrink-0 text-xs font-semibold text-brand-ink underline">{T("Change", "बदलें")}</button>
+              </span>
+            ) : <CategoryPicker value={biz.category ?? ""} onChange={(k) => { touch("category"); clearFE("category"); changeTrade(k); setBiz((b) => ({ ...withCategory(b, k), trade: "" })); }} placeholder={T("Choose your type of business", "अपना काम चुनें")}
+              custom={biz.trade ?? ""} onCustom={(text) => { touch("category"); clearFE("category"); const k = exactCategory(text) || "other"; changeTrade(k); setBiz((b) => ({ ...withCategory(b, k), trade: text.trim().slice(0, 40) })); }} />}
             {/* Never the picker's fuzzy "nearest", nor matchCategory's single word hit ("Drone repair" → mobile, by the
                 alias "repair"; the details screen then asked mobile-shop questions — owner, 5 Oct 2026): only the
                 whole text naming a listed trade leaves "other". */}
@@ -2258,7 +2289,7 @@ function Onboard() {
             )}
           </div>
 
-          {(() => { const r = ROLES.find((x) => x.k === biz.role) ?? ROLES[0]; return (
+          {(() => { const r = roleShown(ROLES.find((x) => x.k === biz.role) ?? ROLES[0]); return (
             <div className="-mt-2 rounded-xl bg-surface2 px-3 py-2 text-xs">
               <div className="flex items-center justify-between gap-2">
                 <span className="min-w-0 text-muted">{T("Card type", "Card का प्रकार")}: <b className="text-ink">{hi ? r.th : r.t}</b><Help k="role" /></span>
@@ -2266,7 +2297,7 @@ function Onboard() {
               </div>
               {showRole && (
                 <div className="mt-2 grid grid-cols-2 gap-2">
-                  {ROLES.map((x) => (
+                  {ROLES.map(roleShown).map((x) => (
                     <button key={x.k} type="button" onClick={() => { setBiz({ ...biz, role: x.k, kind: x.k === "business" ? "business" : "person", roleTouched: true, reach: biz.reachTouched ? biz.reach : reachOf(x.k, biz.category ?? "") }); setShowRole(false); }}
                       className={`rounded-xl border-2 bg-surface p-2.5 text-left ${biz.role === x.k ? "border-brand bg-brand-soft" : "border-border"}`}>
                       <span className="block text-sm font-semibold"><span className="mr-1.5">{x.e}</span>{hi ? x.th : x.t}</span>

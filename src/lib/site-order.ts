@@ -38,7 +38,7 @@ export const pkgOfNote = (note: string | null | undefined): SitePkg | null => {
  *   live     the website shows to visitors */
 export type OrderStage = "none" | "pay" | "preview" | "queued" | "building" | "waiting" | "live";
 /** The account's free preview (Part 5, lib/site-preview.ts), as the screens show it. `url` is the private /preview/<token> link. */
-export type PreviewInfo = { url: string; until: string | null; daysLeft: number; plan: SitePkg; made: boolean; ended: boolean; /** Not made yet and its build is running now (not made and not building = the build failed: "Try again"). */ building: boolean };
+export type PreviewInfo = { url: string; until: string | null; daysLeft: number; plan: SitePkg; made: boolean; ended: boolean; /** Not made yet and its build is running now (not made and not building = the build failed: "Try again"). */ building: boolean; /** Made from a template (lib/template-preview-server.ts): this design's number (0 = the first) of how many. */ design?: { n: number; of: number } | null };
 export type OrderState = {
   stage: OrderStage;
   pkg: SitePkg | "custom" | "";
@@ -57,6 +57,9 @@ export type OrderState = {
   /** Website Premium is paid and the website is made, but its Premium design is not there (the design step failed or was cut off): it
    *  is started again from the order / choose screens, so a Premium order never stays a Standard website. */
   premiumPending: boolean;
+  /** Paid, and the website is the template the owner confirmed: the AI's better words for it are still to be written (started by the
+   *  order page, once; the design does not change). */
+  wordsPending?: boolean;
   /** The website is delivered and its owner has not picked (or confirmed) one of the six designs yet: the app opens on the choose screen
    *  until they do (owner, 14 Nov 2026: "app band karke khola to wahi page kyon nahi khula?"). Only for websites made by an order. */
   chooseDesign: boolean;

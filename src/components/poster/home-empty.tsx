@@ -17,10 +17,10 @@ export function HomeEmpty({ name, hi }: { name: string; hi: boolean }) {
     <div className="mx-auto max-w-xl space-y-4 pb-2">
       {name && <p className="text-sm text-muted">{T(`Welcome, ${name}`, `स्वागत है, ${name}`)}</p>}
       <section className="rounded-3xl grad-brand p-5 text-white">
-        <h1 className="text-2xl font-bold leading-tight">{T("See your website free", "अपनी website free में देखें")}</h1>
+        <h1 className="text-2xl font-bold leading-tight">{T("See a free preview of your website", "अपनी website का free preview देखें")}</h1>
         <p className="mt-2 text-sm opacity-90">{T("Answer a few easy questions. We make your website and show it to you first. Pay only if you like it.", "कुछ आसान सवालों के जवाब दें। हम आपकी website बनाकर पहले आपको दिखाएँगे। पसंद आए तभी payment करें।")}</p>
         <Link href="/poster/card/build?make=1" className="mt-4 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-white px-4 text-base font-bold text-brand-ink">
-          <Eye className="h-5 w-5" /> {T("See my website free", "मेरी website free में देखें")}
+          <Eye className="h-5 w-5" /> {T("See my free preview", "मेरा free preview देखें")}
         </Link>
       </section>
 

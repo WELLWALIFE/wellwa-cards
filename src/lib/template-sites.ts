@@ -14,7 +14,7 @@ import type { AdvancedSpec, ShowroomParts } from "./site-advanced";
 
 type P = { name: string; pic?: string; price?: string; mrp?: string; badge?: string; category?: string; desc: string; features?: string[]; specs?: [string, string][]; cta?: string };
 type Shot = [slug: string, label: string];
-type Site = {
+export type Site = {
   /** `trade` = the category's own English name (poster-categories.ts), so the design stands with that trade's others; `plain` = what people call it. */
   key: string; folder: string; trade: string; plain: string; design: string; emoji: string; group: string; description: string;
   categoryKey: string; category: string; city: string; phone?: string;
@@ -36,6 +36,8 @@ function kit(key: string, folder: string) {
     about: (title: string, body: string, photo?: string): CardBlock => ({ id: id(), kind: "about", title, body, ...(photo ? { imageUrl: pic(photo) } : {}) }),
     points: (title: string, items: string[]): CardBlock => ({ id: id(), kind: "highlights", title, items }),
     steps: (title: string, items: [string, string][]): CardBlock => ({ id: id(), kind: "services", title, items: items.map(([name, desc], i) => ({ name: `${i + 1}. ${name}`, desc })) }),
+    /** The same list without numbers: more things the business does. */
+    plain: (title: string, items: [string, string][]): CardBlock => ({ id: id(), kind: "services", title, items: items.map(([name, desc]) => ({ name, desc })) }),
     items: (title: string, items: P[]): CardBlock => ({
       id: id(), kind: "product", title,
       items: items.map((p): ProductItem => ({
@@ -64,8 +66,9 @@ function kit(key: string, folder: string) {
     form: (title: string, fields: FormField[], button: string, note?: string): CardBlock => ({ id: id(), kind: "form", title, fields, button, ...(note ? { note } : {}) }),
   };
 }
-type Kit = ReturnType<typeof kit>;
+export type Kit = ReturnType<typeof kit>;
 const f = (key: string, label: string, type: FormField["type"] = "text", required = false, options?: string[]): FormField => ({ key, label, type, ...(required ? { required } : {}), ...(options ? { options } : {}) });
+export { f as formField };
 
 /* ================= 1. dental clinic ================= */
 const DENTAL: Site = {
@@ -661,7 +664,7 @@ const ELECTRONICS: Site = {
 /* ================= the eight, as templates ================= */
 /** The usual "example" number of Indian forms; the preview's buttons never dial it (components/template-demo.tsx). */
 const DEMO_PHONE = "+919876543210";
-function build(s: Site): CardTemplateDef {
+export function buildSite(s: Site): CardTemplateDef {
   const k = kit(s.key, s.folder);
   const pages: CardPage[] = s.pages(k).map(([slug, label, blocks], i) => ({ id: `${s.key}-p${i + 1}`, slug, label, blocks }));
   const cover = k.pic(s.cover);
@@ -698,6 +701,6 @@ function build(s: Site): CardTemplateDef {
   };
 }
 
-export const SITE_TEMPLATES: CardTemplateDef[] = [DENTAL, LEADER, PHYSICIAN, ASTRO, GURU, TRADERS, ACTIVIST, ELECTRONICS].map(build);
+export const SITE_TEMPLATES: CardTemplateDef[] = [DENTAL, LEADER, PHYSICIAN, ASTRO, GURU, TRADERS, ACTIVIST, ELECTRONICS].map(buildSite);
 /** The full website of a trade (seo.categoryKey), when there is one. */
 export const siteTemplateFor = (categoryKey: string | undefined): CardTemplateDef | undefined => SITE_TEMPLATES.find((t) => !!categoryKey && t.data.seo?.categoryKey === categoryKey);

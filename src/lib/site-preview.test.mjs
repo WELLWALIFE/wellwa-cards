@@ -14,9 +14,10 @@ test("eligibility: once per account, once per mobile, never when paid, and the d
   assert.deepEqual(f.previewEligible(counts()), { ok: true });
   assert.equal(f.previewEligible(counts({ paid: true })).reason, "paid");
   assert.equal(f.previewEligible(counts({ hasRow: true })).reason, "had-preview");
-  assert.equal(f.previewEligible(counts({ mobile: "" })).reason, "no-mobile");
+  // A Google / email login has no mobile: it gets its preview too (28 Dec 2026).
+  assert.equal(f.previewEligible(counts({ mobile: "" })).ok, true);
   assert.equal(f.previewEligible(counts({ mobileUsed: true })).reason, "mobile-used");
-  assert.equal(f.previewEligible(counts({ bizUsed: true })).reason, "mobile-used");
+  assert.equal(f.previewEligible(counts({ bizUsed: true })).ok, true);
   assert.equal(f.previewEligible(counts({ dayCount: f.PREVIEW_LIMITS.dayCap })).reason, "day-cap");
   assert.equal(f.previewEligible(counts({ dayCount: f.PREVIEW_LIMITS.dayCap - 1 })).ok, true);
   assert.equal(f.previewEligible(counts({ franchiseDayCount: f.PREVIEW_LIMITS.franchiseDayCap })).reason, "franchise-cap");
@@ -112,35 +113,27 @@ test("reminder words: English and Hindi, the preview link and the pay link in ev
 });
 
 test("too-new: the screen waits by itself for as long as the server says, at most 3 minutes and 4 asks", () => {
-  // The server said 40 s are left: asked again then (plus a small margin), not every few seconds.
-  assert.equal(f.tooNewWait(40_000, 0, 1), 42_000);
+  // No account waits since 28 Dec 2026 (nothing is spent on a preview): only the small margin is left.
   assert.equal(f.tooNewWait(0, 0, 1), 2_000);
   // Never longer than the rule itself, whatever the answer says.
-  assert.equal(f.tooNewWait(10 * 60_000, 0, 1), 122_000);
+  assert.equal(f.tooNewWait(10 * 60_000, 0, 1), 2_000);
   // No number (an older server, the account's age not known): every 15 seconds.
   for (const v of [undefined, null, NaN, -5, "30000"]) assert.equal(f.tooNewWait(v, 0, 1), 15_000);
   // Never past 3 minutes in all, and it stops there.
-  assert.equal(f.tooNewWait(40_000, 170_000, 2), 10_000);
+  assert.equal(f.tooNewWait(undefined, 170_000, 2), 10_000);
   assert.equal(f.tooNewWait(40_000, 180_000, 2), null);
   assert.equal(f.tooNewWait(40_000, NaN, 2), null);
   // 4 asks in all: the route allows 5 an hour, one is left for "Try again".
-  assert.equal(f.tooNewWait(1_000, 60_000, 3), 3_000);
+  assert.equal(f.tooNewWait(1_000, 60_000, 3), 2_000);
   assert.equal(f.tooNewWait(1_000, 60_000, 4), null);
 });
 
-test("review fixes: filled form, account age, device, 25 per IP; one language rule", () => {
-  // 25 a day from one IP (26 Dec 2026, it was 2): a mobile network puts thousands of phones behind one address.
-  assert.equal(f.PREVIEW_LIMITS.ipDayCap, 25);
-  assert.equal(f.previewEligible(counts({ ipDayCount: 2 })).ok, true);
-  assert.equal(f.previewEligible(counts({ ipDayCount: 24 })).ok, true);
-  assert.equal(f.previewEligible(counts({ ipDayCount: 25 })).reason, "ip-cap");
-  // The other caps stay as they were.
-  assert.deepEqual([f.PREVIEW_LIMITS.dayCap, f.PREVIEW_LIMITS.franchiseDayCap, f.PREVIEW_LIMITS.minAccountAgeMs], [200, 40, 120_000]);
+test("a preview costs nothing now: only caps against a script; a filled form is still needed; one language rule", () => {
+  // Made by code from a template since 28 Dec 2026 (no AI): a new account, a shared phone or a busy network is never told to wait.
+  assert.deepEqual([f.PREVIEW_LIMITS.dayCap, f.PREVIEW_LIMITS.franchiseDayCap, f.PREVIEW_LIMITS.ipDayCap, f.PREVIEW_LIMITS.minAccountAgeMs], [3000, 300, 300, 0]);
+  assert.equal(f.previewEligible(counts({ accountAgeMs: 0 })).ok, true);
+  assert.equal(f.previewEligible(counts({ deviceUsed: true })).ok, true);
   assert.equal(f.previewEligible(counts({ formFilled: false })).reason, "no-details");
-  assert.equal(f.previewEligible(counts({ accountAgeMs: 60_000 })).reason, "too-new");
-  assert.equal(f.previewEligible(counts({ accountAgeMs: NaN })).reason, "too-new");
-  assert.equal(f.previewEligible(counts({ deviceUsed: true })).reason, "device-used");
-  assert.match(f.refusalText("device-used", false), /phone/);
   // Hindi only for a Hindi / Hinglish account; empty, English or unknown → English.
   assert.equal(f.isHindiLang("hi"), true);
   assert.equal(f.isHindiLang("hinglish"), true);

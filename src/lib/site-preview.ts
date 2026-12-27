@@ -12,10 +12,12 @@ import type { SitePkg } from "@/lib/site-order";
 export const PREVIEW_DAYS = 7;
 /** Days the made website is kept after the preview ends: a payment inside them still makes it live at once. */
 export const KEEP_DAYS = 30;
-/** Abuse limits (constants, not env): previews made per IST day in all, per franchise, and from one IP; build tries per preview.
+/** Since 28 Dec 2026 a preview is made by code from a template (no AI, nothing is spent), so the caps only stop a script: no waiting for a
+ *  minutes-old account, email and Google logins too, and one phone may make several people's (a sales executive's phone does).
+ *  Abuse limits (constants, not env): previews made per IST day in all, per franchise, and from one IP; build tries per preview.
  *  One IP: 25 a day (26 Dec 2026; it was 2). Indian mobile networks put thousands of phones behind one address, so 2 refused real
  *  people; the per-account, per-mobile and per-device rules are what stop a second preview. */
-export const PREVIEW_LIMITS = { dayCap: 200, franchiseDayCap: 40, ipDayCap: 25, buildTries: 3, minAccountAgeMs: 2 * 60_000, staleDays: 3 } as const;
+export const PREVIEW_LIMITS = { dayCap: 3000, franchiseDayCap: 300, ipDayCap: 300, buildTries: 3, minAccountAgeMs: 0, staleDays: 3 } as const;
 /** The reminders, in hours from the moment the preview was made: ~1 day, ~4 days, 6 days ("ends tomorrow" — its last day). Nothing at the end. */
 export const REMINDER_HOURS = [24, 96, 144] as const;
 export const REMINDER_WINDOW = { startHour: 10, endHour: 19 } as const;
@@ -79,10 +81,8 @@ export function previewEligible(c: PreviewCounts): { ok: true } | { ok: false; r
   if (c.paid) return { ok: false, reason: "paid" };
   if (c.hasRow) return { ok: false, reason: "had-preview" };
   if (!c.formFilled) return { ok: false, reason: "no-details" };
-  if (!(c.accountAgeMs >= PREVIEW_LIMITS.minAccountAgeMs)) return { ok: false, reason: "too-new" };
-  if (!c.mobile) return { ok: false, reason: "no-mobile" };
-  if (c.mobileUsed || c.bizUsed) return { ok: false, reason: "mobile-used" };
-  if (c.deviceUsed) return { ok: false, reason: "device-used" };
+  if (PREVIEW_LIMITS.minAccountAgeMs > 0 && !(c.accountAgeMs >= PREVIEW_LIMITS.minAccountAgeMs)) return { ok: false, reason: "too-new" };
+  if (c.mobileUsed) return { ok: false, reason: "mobile-used" };
   if (c.dayCount >= PREVIEW_LIMITS.dayCap) return { ok: false, reason: "day-cap" };
   if (c.franchiseDayCount >= PREVIEW_LIMITS.franchiseDayCap) return { ok: false, reason: "franchise-cap" };
   if (c.ipDayCount >= PREVIEW_LIMITS.ipDayCap) return { ok: false, reason: "ip-cap" };
@@ -175,20 +175,20 @@ export function reminderText(step: 1 | 2 | 3, o: { hi: boolean; business: string
   const plan = o.plan === "site_premium" ? "Premium" : "Standard";
   if (o.hi) {
     const title = step === 3 ? (today ? "आपकी website का preview आज खत्म होगा" : "आपकी website का preview कल खत्म होगा") : step === 2 ? "आपकी website अभी live नहीं है" : "आपकी website का preview तैयार है";
-    const body = step === 3 ? "Payment करें — website तुरंत live हो जाएगी।" : `${name ? `${name} की ` : ""}website देखें — payment करते ही live।`;
+    const body = step === 3 ? "Payment करें — website 24 से 48 घंटे में live।" : `${name ? `${name} की ` : ""}website देखें — पसंद आए तो confirm करें।`;
     const lead = step === 3
-      ? `*${name ? `${name} की ` : ""}website का preview ${today ? "आज" : "कल"} खत्म हो जाएगा* ⏳\nPayment करते ही यही website तुरंत live हो जाएगी — ग्राहक Google और WhatsApp पर देख सकेंगे।`
+      ? `*${name ? `${name} की ` : ""}website का preview ${today ? "आज" : "कल"} खत्म हो जाएगा* ⏳\nPayment के बाद यही website 24 से 48 घंटे में live हो जाएगी — ग्राहक Google और WhatsApp पर देख सकेंगे।`
       : step === 2
         ? `*${name ? `${name} की ` : ""}website बनकर तैयार है, पर अभी live नहीं है* 🌐\nPreview ${o.days} दिन और खुलेगा। Payment करते ही live।`
-        : `*${name ? `${name} की ` : ""}website का preview तैयार है* ✅\nएक बार खोलकर देखें — पसंद आए तो payment करें, website तुरंत live हो जाएगी।`;
+        : `*${name ? `${name} की ` : ""}website का preview तैयार है* ✅\nएक बार खोलकर देखें — पसंद आए तो confirm करके payment करें, website 24 से 48 घंटे में live हो जाएगी।`;
     return { title, body, whatsapp: `${lead}\n\nPreview: ${o.previewUrl}\n\nPayment (${plan} — ${o.price} / साल): ${o.payUrl}` };
   }
   const title = step === 3 ? (today ? "Your website preview ends today" : "Your website preview ends tomorrow") : step === 2 ? "Your website is not live yet" : "Your website preview is ready";
-  const body = step === 3 ? "Pay and it goes live at once." : `See ${name ? `${name}'s ` : "your "}website — it goes live the moment you pay.`;
+  const body = step === 3 ? "Pay and it goes live in 24 to 48 hours." : `See ${name ? `${name}'s ` : "your "}website — confirm it if you like it.`;
   const lead = step === 3
-    ? `*${name ? `${name}: your` : "Your"} website preview ends ${today ? "today" : "tomorrow"}* ⏳\nPay and this same website goes live at once — customers find it on Google and WhatsApp.`
+    ? `*${name ? `${name}: your` : "Your"} website preview ends ${today ? "today" : "tomorrow"}* ⏳\nPay and this same website goes live in 24 to 48 hours — customers find it on Google and WhatsApp.`
     : step === 2
       ? `*${name ? `${name}: your` : "Your"} website is made but not live yet* 🌐\nThe preview stays open ${o.days} more day${o.days === 1 ? "" : "s"}. Pay and it goes live.`
-      : `*${name ? `${name}: your` : "Your"} website preview is ready* ✅\nOpen it once — if you like it, pay and it goes live at once.`;
+      : `*${name ? `${name}: your` : "Your"} website preview is ready* ✅\nOpen it once — if you like it, confirm and pay, and it goes live in 24 to 48 hours.`;
   return { title, body, whatsapp: `${lead}\n\nPreview: ${o.previewUrl}\n\nPay (${plan} — ${o.price} / year): ${o.payUrl}` };
 }

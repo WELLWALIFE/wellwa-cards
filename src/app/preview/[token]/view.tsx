@@ -97,7 +97,7 @@ export async function PreviewSite({ token, slug }: { token: string; slug?: strin
   if (p.kind === "paid") redirect(p.href);
   if (p.kind === "failed") return <Notice token={token} hi={p.hi} title={T(p.hi, "This preview could not be made", "ये preview नहीं बन पाया")} sub={T(p.hi, "Pay and our team makes your website.", "Payment करें, हमारी team आपकी website बनाएगी।")} />;
   if (p.kind === "building") return <Notice token={token} hi={p.hi} refresh title={T(p.hi, "Your website preview is being made", "आपकी website का preview बन रहा है")} sub={T(p.hi, "About a minute. This page opens it by itself.", "लगभग एक मिनट। ये page अपने आप खुल जाएगा।")} />;
-  if (p.kind !== "ready") return <Notice token={token} hi={p.hi} title={T(p.hi, "Preview ended — pay to make it live", "Preview खत्म — live करने के लिए payment करें")} sub={T(p.hi, `${p.business ? `${p.business}'s` : "The"} website is kept for you. Pay and this same website goes live at once.`, `${p.business ? `${p.business} की ` : ""}website आपके लिए रखी है। Payment करते ही यही website तुरंत live हो जाएगी।`)} />;
+  if (p.kind !== "ready") return <Notice token={token} hi={p.hi} title={T(p.hi, "Preview ended — pay to make it live", "Preview खत्म — live करने के लिए payment करें")} sub={T(p.hi, `${p.business ? `${p.business}'s` : "The"} website is kept for you. Pay and this same website goes live in 24 to 48 hours.`, `${p.business ? `${p.business} की ` : ""}website आपके लिए रखी है। Payment करते ही यही website 24 से 48 घंटे में live हो जाएगी।`)} />;
   const { card, hi, days } = p;
   const product = findProduct(card, slug);
   const page = product ? productPageOf(card, product) : slug ? card.pages.find((x) => x.slug === slug) ?? null : null;
@@ -106,7 +106,7 @@ export async function PreviewSite({ token, slug }: { token: string; slug?: strin
   const base = `/preview/${token}`;
   const qr = await qrDataUrl(`${SITE_URL}${base}`, card.themeColor);
   const bar = "fixed inset-x-0 z-[70] flex items-center justify-center gap-3 bg-[#12144a] px-3 text-center text-white shadow-lg";
-  const pay = <a href={`${base}/pay`} className="shrink-0 rounded-full bg-[#ffd54a] px-3 py-1 text-[12px] font-extrabold text-[#12144a]">{T(hi, "Pay and go live", "Payment करके live करें")}</a>;
+  const pay = <a href={`${base}/pay`} className="shrink-0 rounded-full bg-[#ffd54a] px-3 py-1 text-[12px] font-extrabold text-[#12144a]">{T(hi, "I like it, confirm", "पसंद है, confirm करें")}</a>;
   const line = T(hi, "Preview — this website goes live after payment", "Preview — ये website payment के बाद live होगी");
   const left = days > 0 ? T(hi, ` · ${days} day${days === 1 ? "" : "s"} left`, ` · ${days} दिन बाकी`) : "";
   return (

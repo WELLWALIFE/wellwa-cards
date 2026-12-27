@@ -77,7 +77,7 @@ function groupOf(card: Card): Group {
   if (/^(school|dance)$/.test(k)) return "school";
   if (k === "playschool") return "playschool";
   if (k === "college") return "college";
-  if (/^(gym|yoga|fitness)/.test(k)) return "fitness";
+  if (/^(gym|yoga|fitness|coach$)/.test(k)) return "fitness";   // "coach" = a sports coach, not a coaching class
   return "coaching";
 }
 
@@ -533,6 +533,7 @@ export const CAMPUS_CSS = `
 .cp{--bg:#f3f4fb;--paper:#fff;--ind:#23268f;--ind-2:#2f34b8;--deep:#12145a;--ink:#0e1033;--mu:#555a7c;--ln:#dcdff0;--sun:#ffc83d;--sun-ink:#1a1400;--r:16px;background:var(--bg);color:var(--ink);font-family:var(--font-text);font-size:16px;line-height:1.55;overflow-x:clip}
 :where(.cp) a{color:inherit;text-decoration:none}
 .cp button{font:inherit;cursor:pointer;color:inherit}
+.cp button.cp-btn-ink{color:#fff}.cp button.cp-btn-sun{color:var(--sun-ink)}
 .cp-wrap{max-width:1180px;margin:0 auto;padding:0 20px}
 .cp-narrow{max-width:840px}
 .cp-hd{position:sticky;top:0;z-index:40;background:var(--deep);color:#fff;border-bottom:1px solid rgba(255,255,255,.08)}

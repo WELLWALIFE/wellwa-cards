@@ -3,12 +3,14 @@
 // One question group per screen; every screen saves what it has before the next opens; nothing is typed twice.
 //
 // Isomorphic: no 'use client', no 'server-only'.
-export type ScreenKey = "you" | "promote" | "site" | "trade" | "details" | "highlights" | "where" | "about" | "extras" | "products" | "make";
+export type ScreenKey = "you" | "promote" | "kind" | "site" | "trade" | "details" | "highlights" | "where" | "about" | "extras" | "products" | "make";
 export type Screen = { key: ScreenKey; chapter: "you" | "business" | "products" | "make"; en: string; hi: string; blurb: string; blurbHi: string; /** Not part of the set-up walk: reached later from Card & Website → Edit (owner, 14 Oct 2026: nobody has the photos and products ready while signing up). */ later?: true };
 
 export const SETUP_SCREENS: Screen[] = [
   { key: "you", chapter: "you", en: "About you", hi: "आपके बारे में", blurb: "Name, mobile, photo", blurbHi: "नाम, mobile, photo" },
   { key: "promote", chapter: "you", en: "Card for", hi: "Card किसलिए", blurb: "Your business, Shubhora, or both", blurbHi: "आपका business, Shubhora, या दोनों" },
+  // Who they are and what they do, before anything else is asked (owner, 27 Dec 2026: "category pe aane se pehle hi apni category select kar le").
+  { key: "kind", chapter: "business", en: "Your work", hi: "आपका काम", blurb: "Who you are, what you do", blurbHi: "आप कौन हैं, क्या करते हैं" },
   { key: "site", chapter: "business", en: "Website", hi: "Website", blurb: "Yours, a brand's, or one like yours", blurbHi: "आपकी, brand की, या आपके जैसी" },
   { key: "trade", chapter: "business", en: "Your business", hi: "आपका business", blurb: "Name, work, city", blurbHi: "नाम, काम, शहर" },
   { key: "details", chapter: "business", en: "About your trade", hi: "आपके काम के बारे में", blurb: "A few taps", blurbHi: "कुछ tap" },

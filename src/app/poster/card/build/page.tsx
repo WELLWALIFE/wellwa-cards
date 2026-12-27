@@ -1307,9 +1307,11 @@ export default function BuildCard() {
   }, [state, cardOnly]);
   // Paid from the sheet (an account that already has a free card): the order's own page — the website is made there by the server.
   const onSitePaid = (p: PaidInfo | null) => { setSitePlan(false); setPaidInfo(p); access.refresh(); setErr(""); router.replace("/poster/site/order"); };
-  /** "See my website free (preview)" (Part 5, lib/site-preview.ts): the same AI build, kept private until the payment makes it live. */
+  /** "See my website free (preview)" (Part 5, lib/site-preview.ts): made at once from the template of their work, without AI, kept private until the payment makes it live. */
   const [previewOk, setPreviewOk] = useState(false);
   const [previewing, setPreviewing] = useState(false);
+  /** The preview comes first and its payment after the confirm (owner, 27 Dec 2026); the plans without a preview open on this tap. */
+  const [noPreview, setNoPreview] = useState(false);
   const [previewErr, setPreviewErr] = useState("");
   const [previewFailed, setPreviewFailed] = useState(false);
   // The website order (lib/site-order.ts, owner 13 Nov 2026). A paid order that is not made yet is made by the server from its own page,
@@ -2025,7 +2027,7 @@ export default function BuildCard() {
     // A website built in this session (or restored from this phone's draft) or already live.
     const madeAlready = !!card && (!!built || !!liveUser || isLiveSite(existing));
     // Blank details (16 Nov 2026): no order and no build until the name, the work and the city are there — or a website of their own to read them from.
-    const needDetails = !!setup && !facts.website && (!(setup.business || setup.person) || !setup.category || !setup.city);
+    const needDetails = !!setup && !facts.website && (!(setup.business || setup.person) || !setup.category || (!setup.city && setup.role !== "personal"));
     const li = (text: string) => <li className="flex items-start gap-2 text-sm"><span className="text-good">✓</span><span>{text}</span></li>;
     return (
       <div className="space-y-4 py-2">
@@ -2123,15 +2125,16 @@ export default function BuildCard() {
             {previewOk && (<>
               <button type="button" onClick={() => void startPreview()} disabled={!!busy || ordering || previewing || needDetails} className="flex w-full items-center gap-3 rounded-2xl border-2 border-good bg-good/10 px-4 py-3.5 text-left text-ink disabled:opacity-60">
                 {previewing ? <LoaderCircle className="h-5 w-5 shrink-0 animate-spin text-good" /> : <Eye className="h-5 w-5 shrink-0 text-good" />}
-                <span className="min-w-0 flex-1"><span className="block text-base font-bold leading-tight">{T("See my website free (preview)", "मेरी website free में देखें (preview)")}</span><span className="block text-xs text-muted">{T("Ready in about a minute · a private link · pay only if you like it", "लगभग एक मिनट में · private link · पसंद आए तभी payment")}</span></span>
+                <span className="min-w-0 flex-1"><span className="block text-base font-bold leading-tight">{T("See a free preview of my website", "मेरी website का free preview देखें")}</span><span className="block text-xs text-muted">{T("Ready in about a minute · a private link · pay only if you like it", "लगभग एक मिनट में · private link · पसंद आए तभी payment")}</span></span>
                 <span className="shrink-0 text-right text-sm font-extrabold text-good">{T("Free", "Free")}</span>
               </button>
               {previewErr && <p role="alert" className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-sm font-medium text-danger">{previewErr}</p>}
-              <p className="pt-1 text-center text-xs font-bold uppercase tracking-wide text-muted">{T("Pay and go live now", "अभी payment करके live करें")}</p>
+              <p className="text-center text-xs text-muted">{T("Like it? Confirm, then pay. It goes live in 24 to 48 hours.", "पसंद आए तो confirm करें, फिर payment। 24 से 48 घंटे में live।")}</p>
+              {!noPreview && <button type="button" onClick={() => setNoPreview(true)} className="block w-full text-center text-xs font-semibold text-muted underline underline-offset-2">{T("Order without a preview", "बिना preview के order करें")}</button>}
             </>)}
             {previewFailed && <p className="rounded-xl border border-amber/50 bg-amber/10 px-3 py-2 text-sm">{T("Your free preview could not be made. Choose your plan and pay — our team makes your website.", "आपका free preview नहीं बन पाया। अपना plan चुनकर payment करें — हमारी team आपकी website बनाएगी।")}</p>}
             {/* Which website? (owner, 14 Nov 2026) — the price on each button; a tap places the order and opens its page (thank you + Pay). */}
-            {([
+            {(!previewOk || noPreview) && ([
               ["site_standard", false, T("Make my Standard website", "मेरी Standard website बनाएँ"), `${rupees(SITE_PKG.site_standard.amount)} ${T("/ year", "/ साल")}`, T("Dynamic website, up to 5 pages", "Dynamic website, 5 pages तक"), "grad-brand text-white"],
               ["site_premium", false, T("Make my Premium website", "मेरी Premium website बनाएँ"), `${rupees(SITE_PKG.site_premium.amount)} ${T("/ year", "/ साल")}`, T("Dynamic and progressive, a page for every product", "Dynamic और progressive, हर product का अपना page"), "bg-[#12144a] text-white"],
               ["site_premium", true, T("Premium + Customise", "Premium + Customise"), `${rupees(SITE_PKG.site_premium.amount)} + ${T("customising", "customise")}`, T("Premium now; customising charged as per the work", "अभी Premium; customise का charge काम के हिसाब से"), "border-2 border-[#12144a] bg-surface text-ink"],

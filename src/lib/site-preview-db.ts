@@ -5,14 +5,15 @@ import "server-only";
 import { restAsService } from "@/lib/poster-server";
 import type { SitePkg } from "@/lib/site-order";
 
-export type PreviewBuilt = { card?: Record<string, unknown> & { site?: Record<string, unknown> }; looks?: unknown[] };
+export type PreviewBuilt = { card?: Record<string, unknown> & { site?: Record<string, unknown> }; looks?: unknown[]; /** Made from a template (lib/template-preview-server.ts): which design of how many. */ template?: { key: string; n: number; of: number } };
 export type PreviewRow = {
   user_id: string; token: string; mobile: string; biz_phone: string; franchise_id: string | null; ip: string; plan: SitePkg;
   tries: number; created_at: string; built_at: string | null; until: string | null; paid_at: string | null;
   reminders: number; last_reminded_at: string | null; last_error: string;
+  design?: { key: string; n: number; of: number } | null;
 };
 /** Every column but the made website (kept out of the lists and the order state: it is large). */
-export const PREVIEW_COLS = "user_id,token,mobile,biz_phone,franchise_id,ip,plan,tries,created_at,built_at,until,paid_at,reminders,last_reminded_at,last_error";
+export const PREVIEW_COLS = "user_id,token,mobile,biz_phone,franchise_id,ip,plan,tries,created_at,built_at,until,paid_at,reminders,last_reminded_at,last_error,design:data->template";
 
 /** The account's preview row; `ready: false` when the table is not there yet (migration 0117 not run). */
 export async function previewRowOf(uid: string): Promise<{ ready: boolean; row: PreviewRow | null }> {

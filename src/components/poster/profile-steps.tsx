@@ -15,7 +15,7 @@ import { flowOf, LAST_ONBOARD_SCREEN, SETUP_HOME, SETUP_SCREENS, screenHref, scr
 export type ProfileStepKey = "you" | "business" | "products" | "make";
 export const PROFILE_STEPS: { key: ProfileStepKey; en: string; hi: string; href: string }[] = [
   { key: "you", en: "You", hi: "आप", href: "/poster/onboard?step=you" },
-  { key: "business", en: "Business", hi: "Business", href: "/poster/onboard?step=site" },
+  { key: "business", en: "Business", hi: "Business", href: "/poster/onboard?step=kind" },
   { key: "make", en: "Make", hi: "बनाएँ", href: "/poster/card/build?make=1" },
 ];
 /** Where "Back" goes from a chapter ONLY when the app has no earlier screen to go back to (a link opened fresh, a reload): the LAST screen
@@ -42,7 +42,7 @@ export function ProfileSteps({ current, category, screen, onBack, skipped = ["pr
   /** A tab's short name: the business screen is called what the trade calls it (Shop, School…). */
   const tabName = (k: ScreenKey) =>
     k === "trade" ? (category ? (hi ? org.hi.replace(/^./, (c) => c.toUpperCase()) : org.En) : "Business")
-      : k === "you" ? (hi ? "आप" : "You") : k === "promote" ? (hi ? "Card किसलिए" : "Card for") : k === "site" ? "Website"
+      : k === "you" ? (hi ? "आप" : "You") : k === "promote" ? (hi ? "Card किसलिए" : "Card for") : k === "kind" ? (hi ? "काम" : "Work") : k === "site" ? "Website"
       : k === "details" ? (hi ? "जानकारी" : "Details") : k === "make" ? (hi ? "बनाएँ" : "Make") : k === "products" ? (hi ? copy.shortHi : copy.short) : k;
   const { steps } = useJourney();
   const done = (k: ProfileStepKey) => {

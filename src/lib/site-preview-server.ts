@@ -1,10 +1,13 @@
 import "server-only";
 // The free website preview, server side (Part 5, 18 Dec 2026 — the rules are lib/site-preview.ts, the table site_previews is migration 0117).
-//   startPreview()       "See my website free (preview)": checks the limits, keeps the one row, starts the SAME AI build as a paid order
-//                        (POST /api/card/build { preview: true }) — allowed without payment only by takePreviewBuild() (3 tries).
+//   startPreview()       "See my free website preview": checks the limits, keeps the one row and makes the preview at once from the
+//                        complete template of the owner's work, by code, no AI (lib/template-preview-server.ts; owner, 27 Dec 2026).
+//   anotherDesign()      the same answers in the trade's next design.
+//   (Previews made before 28 Dec 2026 came from an AI build: takePreviewBuild / finishPreview still end one that was running.)
 //   finishPreview()      the build ended: the made website is kept in site_previews.data (never in cards), the 7 days start.
-//   makePreviewLive()    the package is paid (settleRequest, or the order page for a package set by hand): the preview becomes the live
-//                        website at once — no 24-hour hold — and the owner is told. Premium's design then runs from the order page.
+//   makePreviewLive()    the package is paid (settleRequest, or the order page for a package set by hand): the preview becomes the
+//                        account's website and is held 24 hours (owner, 27 Dec 2026: "payment ke baad 24 se 48 ghante wala board"). In
+//                        that time the AI writes better words into the same design (site.tplWords, started from the order page).
 //   previewReminders()   the hourly clock (/api/cron/site-preview): at most 3 reminders, 10:00–19:00 IST, never after the payment.
 import { randomBytes, randomUUID } from "node:crypto";
 import { restAsService } from "@/lib/poster-server";
@@ -12,9 +15,9 @@ import { SUPA_URL, serviceHeaders } from "@/lib/admin-guard";
 import { myCard } from "@/lib/site-server";
 import { claim, type CardJob } from "@/lib/card-jobs";
 import { composeSite, hasRunningPackage, pickLink, saveSiteCard, type Built } from "@/lib/site-order-server";
-import { isDemoAccount } from "@/lib/site-ready-server";
+import { isDemoAccount, readyIn } from "@/lib/site-ready-server";
+import { templatePreview } from "@/lib/template-preview-server";
 import { isShubhoraSellerCard } from "@/lib/shubhora-page";
-import { tellSiteLive } from "@/lib/site-live-server";
 import { notify } from "@/lib/notify";
 import { hasPaidPlan } from "@/lib/site-access";
 import { SITE_URL } from "@/lib/site-url";
@@ -85,7 +88,7 @@ export async function startPreview(me: { id: string; token: string; email?: stri
     const accountAgeMs = Date.now() - acct.createdAt;
     const ok = previewEligible({
       paid: false, hasRow: false, mobile: acct.mobile, mobileUsed, bizUsed, deviceUsed, dayCount, franchiseDayCount, ipDayCount,
-      accountAgeMs, formFilled: !!inputs?.setup.business && !!inputs?.setup.person,
+      accountAgeMs, formFilled: !!inputs?.setup.person && !!(inputs.setup.business || inputs.setup.role === "personal" || inputs.setup.role === "professional"),
     });
     if (!ok.ok) {
       console.log("[site-preview] refused", me.id, ok.reason);
@@ -103,15 +106,27 @@ export async function startPreview(me: { id: string; token: string; email?: stri
     if (!row) return { ok: false, reason: "failed", error: T("Could not start now. Please try again.", "अभी शुरू नहीं हुआ। दोबारा try करें।") };
     console.log("[site-preview] started", me.id, "franchise", franchise ?? "-");
   }
-  // The same build as a paid order, on this server, with the owner's own session; a running one is joined.
-  const origin = `http://127.0.0.1:${process.env.PORT || 3001}`;
-  const r = await fetch(`${origin}/api/card/build`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${me.token}` }, body: JSON.stringify({ async: true, preview: true, facts: {} }) }).catch(() => null);
-  if (!r || !r.ok) {
-    const why = r ? ((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? `status ${r.status}` : "no answer";
-    await restAsService(`site_previews?user_id=eq.${me.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ last_error: `start: ${why}`.slice(0, 200) }) });
-    return { ok: false, reason: "failed", error: r?.status === 429 ? why : T("Could not start now. Please try again.", "अभी शुरू नहीं हुआ। दोबारा try करें।") };
-  }
+  const made = await savePreview(me, 0);
+  if (!made) return { ok: false, reason: "failed", error: T("Could not start now. Please try again.", "अभी शुरू नहीं हुआ। दोबारा try करें।") };
   return { ok: true, started: true };
+}
+
+/** The preview in the trade's n-th design, kept on the account's row. The first one starts the 7 days; another design does not. */
+async function savePreview(me: { id: string; token: string; email?: string }, n: number, had?: PreviewRow): Promise<boolean> {
+  const p = await templatePreview(me, n).catch((e) => { console.log("[site-preview] template failed", me.id, e instanceof Error ? e.stack ?? e.message : e); return null; });
+  const at = Date.now();
+  const w = await restAsService<PreviewRow[]>(`site_previews?user_id=eq.${me.id}&paid_at=is.null`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(p
+    ? { data: { card: p.card, looks: [], template: p.template }, last_error: "", ...(had?.built_at ? {} : { built_at: new Date(at).toISOString(), until: previewUntil(at) }) }
+    : { last_error: "template: not made" }) }).catch(() => null);
+  if (p) console.log("[site-preview] made from a template", me.id, p.template.key, p.template.n + 1, "of", p.template.of);
+  return !!p && list(w).length > 0;
+}
+/** "See another design", and "my details changed": the same answers in the next design (`step` 1) or the same one again (`step` 0). */
+export async function anotherDesign(me: { id: string; token: string; email?: string }, step: 0 | 1): Promise<boolean> {
+  const { row } = await previewRowOf(me.id);
+  if (!row || !row.built_at || row.paid_at) return false;
+  const b = await previewBuiltOf(me.id);
+  return savePreview(me, (b?.template?.n ?? -1) + step, row);
 }
 
 /** card/build may run an unpaid build ONLY for the account's own preview row — not made, not paid, started in the last 3 days — and
@@ -151,7 +166,7 @@ export async function finishPreview(job: CardJob): Promise<string> {
   return "made";
 }
 
-/** The package is paid: the preview becomes the live website NOW (no 24-hour hold), the owner is told, the preview is marked paid.
+/** The package is paid: the preview becomes the account's website, held 24 hours, and the preview is marked paid.
  *  Answers in one word what happened. A Premium package's design follows from the order page (orderState.premiumPending → start). */
 export async function makePreviewLive(uid: string): Promise<string> {
   const { row } = await previewRowOf(uid);
@@ -170,8 +185,11 @@ export async function makePreviewLive(uid: string): Promise<string> {
   const username = existing?.username || await pickLink([b.card.name || b.card.company || "", b.card.company || ""], prof?.username ?? "", uid);
   let out = composeSite((existing?.data as Card | undefined) ?? null, b, existing?.id ?? randomUUID(), username);
   if (out.site) {
-    const site = { ...out.site, enabled: true, ...({ ordered: true, liveToldAt: new Date().toISOString() } as object), ...(demo ? { noindex: true } : {}) } as Record<string, unknown>;
+    // Held for the 24 hours the owner is told (a demo is not); a template's words are still to be written (lib/template-fill.ts applyWords).
+    const site = { ...out.site, enabled: true, ...({ ordered: true } as object), ...(demo ? { noindex: true, liveToldAt: new Date().toISOString() } : {}) } as Record<string, unknown>;
     delete site.readyAt; delete site.advancedReadyAt;
+    if (!demo) site.readyAt = readyIn();
+    if (built.template) site.tplWords = "wait";
     out = { ...out, site: site as Card["site"] };
   }
   const w = await saveSiteCard(uid, existing?.id ?? null, out, username);
@@ -180,8 +198,8 @@ export async function makePreviewLive(uid: string): Promise<string> {
     console.log("[site-preview] website not saved", uid, w.status, w.text.slice(0, 200));
     return "not-saved";
   }
-  console.log("[site-preview] paid — live now", uid, username);
-  if (!demo) await tellSiteLive({ id: existing?.id ?? out.id, owner_id: uid, username, data: out as { customDomain?: string } }, false).catch(() => false);
+  // Told when it goes live, by the hourly job (lib/site-live-server.ts), like every held website.
+  console.log("[site-preview] paid — saved, live in 24 hours", uid, username);
   return "live";
 }
 

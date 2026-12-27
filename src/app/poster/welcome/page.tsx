@@ -31,12 +31,12 @@ export default function WelcomePage() {
         <p className="text-base font-semibold">{hi ? "आपका registration हो गया है।" : "Your registration is done."}</p>
       </div>
       {/* What happens next, as the app really does it since 18 Dec 2026 (lib/site-preview.ts): the website is made free as a private
-          preview in about a minute (the Make screen's "See my website free"), and the payment makes that same website live at once.
+          preview in about a minute (the Make screen), and the payment makes that same website live in 24 to 48 hours.
           Before, this said "after you choose a plan … 24 to 48 hours" and never named the free preview (26 Dec 2026). */}
       <ol className="space-y-2.5 rounded-2xl border border-border bg-surface p-4 text-left">
         {(hi
-          ? ["कुछ details बताइए", "अपनी website free में देखिए — लगभग एक मिनट में तैयार", "पसंद आए तो payment करें — website और digital card तुरंत live। पसंद न आए तो कुछ नहीं देना।"]
-          : ["Tell us a few details", "See your website free — ready in about a minute", "Like it? Pay, and your website and digital card go live at once. Don't like it? You pay nothing."]
+          ? ["कुछ details बताइए", "अपनी website का free preview देखें, लगभग एक मिनट में", "पसंद आए तो confirm करके payment करें। Website और digital card 24 से 48 घंटे में live। पसंद न आए तो कुछ नहीं देना।"]
+          : ["Tell us a few details", "See a free preview of your website, in about a minute", "Like it? Confirm and pay. Your website and digital card go live in 24 to 48 hours. Don't like it? You pay nothing."]
         ).map((line, i) => (
           <li key={i} className="flex items-start gap-3 text-sm">
             <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full grad-brand text-xs font-bold text-white">{i + 1}</span>

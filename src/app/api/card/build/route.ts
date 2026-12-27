@@ -469,7 +469,8 @@ async function runBuild(me: Me, b: Obj, step: (s: BuildStage) => void): Promise<
   let aiBannerUrl = "";
   // A paid order (lib/site-order.ts; owner, 14 Nov 2026): the top of the website is THREE banners that slide, so the page moves — the
   // owner's own banner first when there is one, the rest painted by AI (the place, the goods, a customer being helped).
-  const orderBuild = b.order === true && !fresh;
+  const wordsOnly = b.words === true;   // a template's website that is paid: words only (lib/template-fill.ts), no banner is painted
+  const orderBuild = b.order === true && !fresh && !wordsOnly;
   let slideBanners: string[] = [];
   if (orderBuild) {
     step("pictures");
@@ -494,7 +495,7 @@ async function runBuild(me: Me, b: Obj, step: (s: BuildStage) => void): Promise<
     // A dealer's card that is not an order: the brand's product banners still slide at the top (nothing painted, nothing spent).
     slideBanners = [...new Set([...(facts.bannerUrl ? [facts.bannerUrl] : []), ...got!.stored.banners!])].slice(0, 3);
   }
-  const makeBanner = paidPlan && !fresh && !facts.bannerUrl && wantsBanner && !orderBuild;
+  const makeBanner = paidPlan && !fresh && !facts.bannerUrl && wantsBanner && !orderBuild && !wordsOnly;
   if (makeBanner) {
     step("pictures");
     const ref = role === "reference" && facts.website ? await referenceP : null;

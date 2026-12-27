@@ -9,7 +9,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, LoaderCircle, MessageCircle, ShieldCheck } from "lucide-react";
+import { CheckCircle2, ChevronRight, LoaderCircle, MessageCircle, ShieldCheck } from "lucide-react";
 import { PayRequestButton } from "@/components/poster/pay-request";
 import { SiteProgress } from "@/components/poster/website-plan";
 import { LiveNowButton } from "@/components/poster/site-making";
@@ -38,10 +38,16 @@ export default function SiteOrderPage() {
     let stop = false; let timer: ReturnType<typeof setTimeout> | undefined;
     const load = async () => {
       if (!(await isLoggedIn())) { router.replace("/login?next=/poster/site/order"); return; }
+      // Back from "Change my details" (site-preview-box): the same design is filled again with the new answers, once.
+      if (new URLSearchParams(window.location.search).get("again") === "1") {
+        window.history.replaceState(null, "", window.location.pathname);
+        await api("/api/site/preview", { method: "POST", json: { op: "again" } }).catch(() => null);
+        if (stop) return;
+      }
       let r = await api<OrderState>("/api/site/order", { fresh: true }).catch(() => null);
       if (stop) return;
       // Paid and not made yet: the server is asked to make it — once from this page; a failed build is tried again on a later visit.
-      if (r?.ok && (r.data.stage === "queued" || r.data.premiumPending) && !r.data.fresh && !started.current) {
+      if (r?.ok && (r.data.stage === "queued" || r.data.premiumPending || r.data.wordsPending) && !r.data.fresh && !started.current) {
         started.current = true;
         r = await api<OrderState>("/api/site/order", { method: "POST", json: { op: "start" } }).catch(() => r);
         if (stop) return;
@@ -70,7 +76,7 @@ export default function SiteOrderPage() {
   if (!o) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   // The plan that is PAID names the website (an order for Standard that was given Premium said "Standard website" beside "Website Premium", 19 Nov 2026).
   const siteName = `${(o.pkg === "site_standard" || o.pkg === "site_premium" ? o.pkg : o.wanted) === "site_standard" ? "Standard" : "Premium"}${o.custom ? " + Customise" : ""}`;
-  // The free preview (Part 5, lib/site-preview.ts): its private link and the Pay buttons — the payment makes it live at once.
+  // The free preview (Part 5, lib/site-preview.ts): its private link, the confirm, then the Pay buttons — live 24 to 48 hours after the payment.
   if (o.stage === "preview" && o.preview) return (
     <div className="mx-auto w-full max-w-md space-y-4 px-4 pb-10 pt-5">
       <SitePreviewBox o={o} hi={hi} onChange={() => { started.current = false; setO(null); setTick((n) => n + 1); }} />
@@ -137,7 +143,7 @@ export default function SiteOrderPage() {
           : making
             ? T(`Your ${siteName} website is being made — about a minute. This page shows it the moment it is ready.`, `आपकी ${siteName} website बन रही है — लगभग एक मिनट। तैयार होते ही यहीं दिख जाएगी।`)
             : made && !o.paused && when
-              ? T(`Your ${siteName} website is made — ${when}.`, `आपकी ${siteName} website बन गई है — ${when}।`)
+              ? T(`Your ${siteName} website goes live in 24 to 48 hours (${when}). We are giving it the finishing touches.`, `आपकी ${siteName} website 24 से 48 घंटे में live होगी (${when})। हम इसे final touch दे रहे हैं।`)
               : T(`Our team is working on your ${siteName} website. We will deliver it within 24 to 48 hours.`, `हमारी team आपकी ${siteName} website पर काम कर रही है। 24 से 48 घंटे में आपको मिल जाएगी।`)}</p>
         {!live && (o.custom || o.pkg === "custom") && <p className="mt-1 text-sm text-white/90">{T("The custom work is done within a week.", "Custom काम एक हफ़्ते के अंदर हो जाएगा।")}</p>}
       </section>
@@ -158,6 +164,14 @@ export default function SiteOrderPage() {
       )}
       {/* Made and waiting out its 24–48 hours: the owner who needs it today puts it live now and finishes the rest himself (owner, 16 Dec 2026). */}
       {made && !o.paused && <LiveNowButton hi={hi} onLive={() => router.push("/poster/site")} />}
+      {live && (
+        <section className="rounded-3xl border border-border bg-surface p-2.5 shadow-card">
+          <p className="px-3 pb-1 pt-1.5 text-sm font-bold">{T("Change it or add to it", "बदलें या और जोड़ें")}</p>
+          {([["/poster/card/edit", "✏️", T("Change words, photos, colours", "शब्द, photo, रंग बदलें")], ["/poster/products", "🛍️", T("Add products and prices", "Products और दाम जोड़ें")], ["/poster/site/link", "🌐", T("Your own domain", "अपना domain")], ["/poster/connect", "🔗", T("Connect WhatsApp and Google", "WhatsApp और Google जोड़ें")]] as const).map(([href, e, t]) => (
+            <Link key={href} href={href} className="flex min-h-[44px] items-center gap-3 rounded-xl px-3 py-1.5 text-sm font-medium active:bg-surface2"><span aria-hidden>{e}</span><span className="min-w-0 flex-1">{t}</span><ChevronRight className="h-4 w-4 shrink-0 text-faint" /></Link>
+          ))}
+        </section>
+      )}
       {live
         ? <Link href="/poster/site" className="inline-flex w-full items-center justify-center rounded-2xl grad-brand py-3.5 text-base font-semibold text-white">{T("Open Card & Website", "Card & Website खोलें")}</Link>
         : <Link href="/poster" className="inline-flex w-full items-center justify-center rounded-2xl border border-border bg-surface py-3.5 text-sm font-semibold">{T("Go to the app", "App खोलें")}</Link>}

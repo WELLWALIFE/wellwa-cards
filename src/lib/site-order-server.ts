@@ -20,7 +20,9 @@ import { tellSiteLive } from "@/lib/site-live-server";
 import { SUPA_URL, serviceHeaders } from "@/lib/admin-guard";
 import { freshPending } from "@/lib/fresh-start";
 import { specFromRef } from "@/lib/site-reference";
-import { previewRowOf } from "@/lib/site-preview-db";
+import { previewBuiltOf, previewRowOf } from "@/lib/site-preview-db";
+import { applyWords } from "@/lib/template-fill";
+import type { TemplateCard } from "@/lib/templates";
 import { daysLeft, previewStatus } from "@/lib/site-preview";
 import { SITE_URL } from "@/lib/site-url";
 import type { Card } from "@/lib/types";
@@ -79,6 +81,8 @@ async function freshOf(uid: string): Promise<{ review: boolean; fresh: boolean }
   return { review: freshPending(md), fresh: typeof md?.site_fresh_at === "string" && !!md.site_fresh_at };
 }
 
+const tplWordsWait = (c: Card | undefined | null) => (c?.site as { tplWords?: string } | undefined)?.tplWords === "wait";
+
 export async function orderState(uid: string): Promise<OrderState> {
   const [prof, row, job, reqs, pv] = await Promise.all([profileOf(uid), myCard(uid).catch(() => null), currentJob(uid).catch(() => null), packageRequests(uid).catch(() => ({ open: null, paid: null })), previewRowOf(uid).catch(() => ({ ready: false, row: null }))]);
   const pkg = prof?.package === "site_standard" || prof?.package === "site_premium" || prof?.package === "custom" ? prof.package : "";
@@ -98,7 +102,7 @@ export async function orderState(uid: string): Promise<OrderState> {
   // A preview never made (tries used up, or stale) is "failed": no preview stage, the normal Pay buttons with a short note.
   const pvSt = pvRow ? previewStatus({ ...pvRow, has_data: !!pvRow.built_at }, Date.now(), job?.state === "running") : null;
   const preview: OrderState["preview"] = !paid && !siteOn && pvRow && (pvSt === "building" || pvSt === "ready" || pvSt === "ended")
-    ? { url: `${SITE_URL}/preview/${pvRow.token}`, until: pvRow.until, daysLeft: daysLeft(pvRow.until), plan: pvRow.plan, made: pvSt !== "building", ended: pvSt === "ended", building: pvSt === "building" && job?.state === "running" }
+    ? { url: `${SITE_URL}/preview/${pvRow.token}`, until: pvRow.until, daysLeft: daysLeft(pvRow.until), plan: pvRow.plan, made: pvSt !== "building", ended: pvSt === "ended", building: pvSt === "building" && job?.state === "running", design: pvRow.design ? { n: pvRow.design.n, of: pvRow.design.of } : null }
     : null;
   const stage: OrderState["stage"] = !paid ? (siteOn ? "live" : preview ? "preview" : wanted ? "pay" : "none")
     : !siteOn ? (job?.state === "running" ? "building" : "queued")
@@ -109,6 +113,7 @@ export async function orderState(uid: string): Promise<OrderState> {
   return {
     review: fr.review, fresh: fr.fresh,
     premiumPending: paid && (pkg === "site_premium" || pkg === "custom") && !!site?.enabled && !(site as { advanced?: unknown }).advanced && !(!!row && isShubhoraSellerCard(row.data)),
+    wordsPending: paid && !!site?.enabled && tplWordsWait(row?.data as Card | undefined) && job?.state !== "running",
     // Never "pick one of 12" first any more (owner, 27 Nov 2026: "12 me se ek select na karna pade — app khud best select karke de de"):
     // the website is delivered in the design made for it; the other designs stay one tap away (Edit → Design → Change the whole layout).
     chooseDesign: false,
@@ -148,14 +153,16 @@ export async function pickLink(names: string[], account: string, uid: string): P
   return `card-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export type Built = { card?: Parameters<typeof mergeBuiltCard>[1]; looks?: Parameters<typeof threeLooks>[2] };
+export type Built = { card?: Parameters<typeof mergeBuiltCard>[1]; looks?: Parameters<typeof threeLooks>[2]; /** Made from a template: its design is the owner's choice and stays. */ template?: { key: string; n: number; of: number } };
 
 /** The website a finished build makes: merged into the account's card (if any), in the look a first build opens on, colours made safe.
  *  The same for a paid order and for the free preview (lib/site-preview-server.ts), so the preview is exactly what goes live. */
 export function composeSite(existing: Card | null, built: Built & { card: NonNullable<Built["card"]> }, id: string, username: string): Card {
   let out = mergeBuiltCard(existing, built.card, { id, username });
+  // A template's website (lib/template-fill.ts) is exactly what the owner saw and confirmed: its own pages, design and photos.
+  if (built.template) out = { ...out, tagline: built.card.tagline, about: built.card.about, coverUrl: built.card.coverUrl, pages: built.card.pages, site: { ...(out.site ?? {}), ...(built.card.site ?? {}), enabled: true } as Card["site"] };
   // The look a first build opens on (the same choice the app makes on its preview).
-  if (out.site && built.card.site) {
+  else if (out.site && built.card.site) {
     const look = openingLook(threeLooks(built.card as unknown as Card, built.card.site.style, built.looks?.length ? built.looks : undefined), built.card.seo?.categoryKey);
     if (look) out = applyLook(out, look);
   }
@@ -186,6 +193,17 @@ export async function finishOrder(job: CardJob, advanced: (body?: object) => Pro
     // Only a paid package is finished here: `order: true` sent by an account without one changes nothing (its build waits for the app as usual).
     if (!prof || !(prof.package === "site_standard" || prof.package === "site_premium" || prof.package === "custom") || !runs(prof.package_until)) return "no-package";
     if (existing && isShubhoraSellerCard(existing.data)) return "seller-card";
+    // The preview they paid for is already their website: this build only brings better words for it (lib/template-fill.ts applyWords).
+    if (existing && (existing.data as Card).site?.enabled && tplWordsWait(existing.data as Card)) {
+      const base = await previewBuiltOf(uid);
+      const next = base?.card ? applyWords(existing.data as Card, base.card as unknown as TemplateCard, built.card) : (existing.data as Card);
+      const site = { ...next.site } as Record<string, unknown>; delete site.tplWords;
+      const w = await saveSiteCard(uid, existing.id, { ...next, site: site as Card["site"] }, existing.username);
+      if (!w.ok) { console.log("[site-order] words not saved", uid, w.status, w.text.slice(0, 200)); return "words-not-saved"; }
+      await claim(uid, job.id);
+      console.log("[site-order] words written into the template", uid, existing.username);
+      return "words";
+    }
     const username = existing?.username || await pickLink([built.card.name || built.card.company || "", built.card.company || ""], prof?.username ?? "", uid);
     let out = composeSite((existing?.data as Card | undefined) ?? null, { ...built, card: built.card }, existing?.id ?? randomUUID(), username);
     // The package is paid: the website is on, and held 24 hours before visitors see it (the card shows meanwhile).
