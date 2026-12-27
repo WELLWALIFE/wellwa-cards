@@ -3,12 +3,14 @@
 import { NextResponse } from "next/server";
 import { userFromRequest, restAsService, restAsUser } from "@/lib/poster-server";
 import { cloudAccount } from "@/lib/wa-cloud";
+import { AI_STOP_TAG } from "@/lib/crm-pro";
 
 type Lead = { id: string; name: string; phone: string; city: string; status: string; tags: string[]; opted_out: boolean };
 const S = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : "");
 
 function audienceOf(leads: Lead[], aud: { all?: boolean; stages?: string[]; tags?: string[]; days?: number }) {
-  return leads.filter((l) => /^\+\d{10,15}$/.test(l.phone) && !l.opted_out)
+  // Never to somebody who said STOP, nor to one marked "Not interested" (the same rule as every automatic message, customer-send.ts).
+  return leads.filter((l) => /^\+\d{10,15}$/.test(l.phone) && !l.opted_out && !(l.tags ?? []).includes(AI_STOP_TAG))
     .filter((l) => aud.all || (!aud.stages?.length || aud.stages.includes(l.status)) && (!aud.tags?.length || (l.tags ?? []).some((t) => aud.tags!.includes(t))));
 }
 

@@ -3,6 +3,7 @@
 // codebase for Gemini image/TTS calls (bridge/media-worker.mjs).
 
 import { costRupees, logUsage, addSpend, type Think } from "@/lib/ai-usage";
+import { aiFailed, aiWorked } from "@/lib/ai-health";
 
 const MODEL = "gemini-3.5-flash-lite";
 const endpointOf = (model: string) => `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
@@ -73,7 +74,8 @@ export async function geminiComplete(opts: {
     r = await call(undefined);
     d = await r.json();
   }
-  if (!r.ok) throw new Error(d?.error?.message || `gemini ${r.status}`);
+  if (!r.ok) { aiFailed(r.status, String(d?.error?.message ?? "")); throw new Error(d?.error?.message || `gemini ${r.status}`); }
+  aiWorked();
   logUsage(opts.tag ?? "gemini", model, d?.usageMetadata);
   if (opts.owner) void addSpend(opts.owner, costRupees(model, d?.usageMetadata) * 1_000_000).catch(() => 0);
   const cand = d?.candidates?.[0];

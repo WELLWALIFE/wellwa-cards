@@ -22,7 +22,7 @@ export const GET = watched("mobile-remind", async function GET(request: Request)
     const setup = cleanMsSetup(row.crm?.mobileSetup);
     if (!setup.remindDays) continue;
     try {
-      const r = await sendReminders({ ownerId: row.owner_id, role: "owner", userId: row.owner_id, token: "" }, setup, { minDays: setup.remindDays, max: 200 });
+      const r = await sendReminders({ ownerId: row.owner_id, role: "owner", userId: row.owner_id, token: "" }, setup, { minDays: setup.remindDays, max: 200, auto: true });
       shops += 1; sent += r.sent; manual += r.manual.length;
     } catch (e) { console.error("[mobile-remind]", row.owner_id, e); }
   }

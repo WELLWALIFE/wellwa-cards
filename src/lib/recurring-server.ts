@@ -4,6 +4,7 @@ import { restAsService } from "@/lib/poster-server";
 import { istDay } from "@/lib/jewellery-server";
 import { cleanLine, type MsSetup } from "@/lib/mobile";
 import { createBill, sendBill } from "@/lib/mobile-server";
+import { autoStopFor, stopAllOn } from "@/lib/customer-send";
 import { notify } from "@/lib/notify";
 import { cleanPlans, duePlans, nextDue, type RecurPlan } from "@/lib/recurring";
 
@@ -34,7 +35,8 @@ export async function runPlans(ownerId: string, setup: MsSetup): Promise<{ made:
         notes: "", due_date: null, client_id: `rec-${p.id}-${p.next}`, created_by: null, created_by_name: "Recurring bill" }, true);
       if (!bill) continue;
       made += 1; done.set(p.id, bill.code);
-      const s = await sendBill(scope, setup, bill).catch(() => null);
+      // The bill is always made; it goes out by itself only when nothing says stop (the owner's switch, or this customer).
+      const s = (await autoStopFor(ownerId, p.phone)) ? null : await sendBill(scope, setup, bill).catch(() => null);
       if (s?.sent) sent += 1;
     } catch (e) { console.error("[recurring]", ownerId, p.id, e); }
   }
@@ -42,7 +44,7 @@ export async function runPlans(ownerId: string, setup: MsSetup): Promise<{ made:
     // Read again before writing: the owner may have changed a plan while the bills were being made.
     const fresh = await plansOf(ownerId);
     await savePlans(ownerId, fresh.map((p) => (done.has(p.id) ? { ...p, next: nextDue(today, p.day, p.every), lastCode: done.get(p.id)!, lastAt: today } : p)));
-    await notify(ownerId, "announcement", { title: `🔁 ${made} recurring bill${made > 1 ? "s" : ""} made today`, body: sent === made ? "All sent to the customers on WhatsApp." : `${sent} sent on WhatsApp; open the others and send them yourself.`, path: "/poster/mobile/recurring", ref: `recur:${today}`, channels: ["push"] }).catch(() => undefined);
+    await notify(ownerId, "announcement", { title: `🔁 ${made} recurring bill${made > 1 ? "s" : ""} made today`, body: sent === made ? "All sent to the customers on WhatsApp." : (await stopAllOn(ownerId)) ? "Not sent: you have stopped all automatic sending. Open them and send them yourself." : `${sent} sent on WhatsApp; open the others and send them yourself.`, path: "/poster/mobile/recurring", ref: `recur:${today}`, channels: ["push"] }).catch(() => undefined);
   }
   return { made, sent };
 }

@@ -15,6 +15,8 @@ import { customerAlert } from "@/lib/care-alert";
 import { serviceExpiry } from "@/lib/single-services-server";
 import { notify } from "@/lib/notify";
 import { qrHasIt } from "@/lib/wa-way";
+import { apiMode } from "@/lib/api-answer";
+import { asksForPerson, handOver, splitMarks } from "../../bridge/answer-mode.mjs";
 import { accountNews, isBsuid, OFF_MARK, PHONE_FIELDS, PHONE_FIELDS_BASIC, PLATFORM_SECRET, receiver, sharedNumber, WA_GRAPH_VERSION, whoGot, whoWrote, type AccountNews, type PhoneInfo, type WaContact } from "@/lib/wa-api-calc";
 import type { Card } from "@/lib/types";
 import { asksStock, bookDays, bookedText, bookTurn, cardAnswer, dayMenu, deskBill, deskDue, deskIntent, deskNothing, deskStatus, formQuestions, formTurn, matchItems, orderDoneText, orderList, orderMenu, orderOwnerLine, orderTurn, shopItems, stockAnswer } from "../../bridge/shop-desk.mjs";
@@ -379,10 +381,12 @@ export async function handleCloudValue(acc: CloudAccount, v: WaValue): Promise<v
       continue;
     }
     // Marked "Not interested" in the CRM (owner, 23 Oct 2026): the message is saved, nothing automatic goes back.
+    let tags: string[] = [];
     if (leadId) {
       const lr = (await restAsService<{ tags: string[] | null }[]>(`leads?id=eq.${leadId}&select=tags`)).data;
       // …or the AI switched off for this one chat ("I answer myself", the chat screen's switch).
-      if (Array.isArray(lr) && ((lr[0]?.tags ?? []).includes(AI_STOP_TAG) || (lr[0]?.tags ?? []).includes(AI_OFF_TAG))) continue;
+      tags = (Array.isArray(lr) ? lr[0]?.tags : null) ?? [];
+      if (tags.includes(AI_STOP_TAG) || tags.includes(AI_OFF_TAG)) continue;
     }
     // Owner/agent replied in the last 15 min → human is handling this chat.
     const hist = (await restAsService<{ direction: string; sender: string; text: string; sent_at: string }[]>(`wa_messages?owner_id=eq.${acc.owner_id}&phone=eq.${encodeURIComponent(phone)}&select=direction,sender,text,sent_at&order=sent_at.desc&limit=14`)).data ?? [];
@@ -413,6 +417,8 @@ export async function handleCloudValue(acc: CloudAccount, v: WaValue): Promise<v
       if (!flow.menu || !(await replyMenu(acc, card, phone, flow.menu, flow.text))) await reply(acc, card, phone, flow.text);
       if (flow.alert && leadId) await note(acc.owner_id, leadId, `🔔 ${flow.alert}`, true);
       if (flow.alert) await customerAlert(acc.owner_id, { name, phone, alert: flow.alert, inbound: text, ...(flow.human ? { hint: "human" as const } : {}) });
+      // "AI first, then us": they chose "talk to a person" in the menu, so this chat is the people's until it is given back.
+      if (flow.human && leadId && (await apiMode(acc.owner_id, acc.ai_enabled)) === "ai_then_me") await stepAside(acc.owner_id, leadId, "human");
       continue;
     }
     if (flow?.askAi) ask = flow.askAi;
@@ -427,8 +433,14 @@ export async function handleCloudValue(acc: CloudAccount, v: WaValue): Promise<v
     const history: ChatMsg[] = rows.filter((r) => r.text && !r.text.startsWith("[")).map((r) => ({ role: r.direction === "in" ? "user" : "assistant", content: r.text }));
     if (ask !== text && history.length && history[history.length - 1].role === "user") history.pop();   // the menu number → the option's own words
     if (!history.length || history[history.length - 1].content !== ask) history.push({ role: "user", content: ask });
-    const ai = await aiReply(card, history, "whatsapp");
-    const { text: out0, alert } = splitAlert(ai);
+    const mode = await apiMode(acc.owner_id, acc.ai_enabled), people = mode === "ai_then_me";
+    const ai = await aiReply(card, history, "whatsapp", people);
+    // "AI first, then us": the customer asks for a person, or the AI does not know → the answer goes, then the chat is the people's.
+    const marks = people ? splitMarks(ai) : null;
+    const why = marks ? handOver({ mode, human: marks.human, unknown: marks.unknown, asked: asksForPerson(text) }) : null;
+    const { text: out0, alert } = splitAlert(marks ? marks.text : ai);
+    const say = why === "human" ? `Wants to talk to a person. The AI is quiet in this chat now: please answer.${alert ? ` (${alert})` : ""}`
+      : why === "unknown" ? `The AI did not know: "${String(marks?.unknown ?? "").slice(0, 70)}". It is quiet in this chat now: please answer, or teach it on the AI page.` : alert;
     const { text: out1, order } = splitOrder(out0);
     // Demo talk → the demo video link goes along (once per chat: an earlier bot message already carrying it counts).
     const demoShared = !!demoLink(card.botFiles) && rows.some((r) => r.direction === "out" && r.text?.includes(demoLink(card.botFiles)!.url));
@@ -439,13 +451,13 @@ export async function handleCloudValue(acc: CloudAccount, v: WaValue): Promise<v
       if (alert && leadId) await note(acc.owner_id, leadId, `🔔 AI alert: ${alert}`, true);
       // With a sound on the owner's phone (owner, 27 Nov 2026) — a CRM note alone tells nobody (lib/owner-alert.ts).
       // An order or a booking is the owner's to hear; a complaint or "I want a person" is customer care's when the owner turned that on (care-alert.ts).
-      if (alert || order) await (order ? ownerAlert : customerAlert)(acc.owner_id, { name: order?.name || name, phone, alert: order ? `${order.kind === "booking" ? "Booking" : order.kind === "callback" ? "Call back" : "Order"}: ${orderSummary(order)}` : alert!, inbound: text });
+      if (say || order) await (order ? ownerAlert : customerAlert)(acc.owner_id, { name: order?.name || name, phone, ...(why === "human" && !order ? { hint: "human" as const } : {}), alert: order ? `${order.kind === "booking" ? "Booking" : order.kind === "callback" ? "Call back" : "Order"}: ${orderSummary(order)}` : say, inbound: text });
       // The salesman closed on WhatsApp: the lead carries the order (name, what, value) and goes hot.
       if (order && leadId) {
         const kind = order.kind === "booking" ? "Booking" : order.kind === "callback" ? "Call back" : "Order";
         const ist = new Date(Date.now() + 5.5 * 3600_000);
         const followUp = new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() + (ist.getUTCHours() >= 18 ? 2 : 1), 11, 0) - 5.5 * 3600_000).toISOString();
-        await restAsService(`leads?id=eq.${leadId}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ ...(order.name ? { name: order.name } : {}), ai_intent: kind, value_paise: orderPaise(order), tags: [order.kind], next_follow_up: followUp, reminded_at: null, updated_at: new Date().toISOString() }) });
+        await restAsService(`leads?id=eq.${leadId}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ ...(order.name ? { name: order.name } : {}), ai_intent: kind, value_paise: orderPaise(order), tags: [...new Set([...tags, order.kind])], next_follow_up: followUp, reminded_at: null, updated_at: new Date().toISOString() }) });
         await note(acc.owner_id, leadId, `🛒 ${kind}: ${orderSummary(order)}`, true);
         const at = order.kind === "booking" ? istInstant(order.at) : null;
         if (at) await createBooking({ ownerId: acc.owner_id, cardId: card.id, leadId, name: order.name || name, phone, service: order.items.map((i) => i.name).join(", ") || order.note, startsAt: at, note: order.when, source: "whatsapp" });
@@ -453,7 +465,9 @@ export async function handleCloudValue(acc: CloudAccount, v: WaValue): Promise<v
     } else {
       const wa = card.links.find((l) => l.type === "whatsapp")?.value?.replace(/[^0-9]/g, "");
       await reply(acc, card, phone, `नमस्ते 🙏 ${card.name.split(" ")[0]} जी आपको जल्दी ही खुद जवाब देंगे।${site ? `\nतब तक डिटेल्स यहाँ देखें: ${site}` : ""}${wa ? `` : ""}`);
+      if (why) await customerAlert(acc.owner_id, { name, phone, alert: say, inbound: text, ...(why === "human" ? { hint: "human" as const } : {}) });
     }
+    if (why && leadId) await stepAside(acc.owner_id, leadId, why);
   }
 }
 /** A person who hid the number has shared it: their lead and chat move to the number. When the CRM already has that number, both
@@ -520,6 +534,14 @@ async function reply(acc: CloudAccount, card: Card | null, phone: string, raw: s
   } catch (e) {
     await restAsService(`wa_cloud_accounts?owner_id=eq.${acc.owner_id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ last_error: friendlyGraphError(e).slice(0, 200), updated_at: new Date().toISOString() }) });
   }
+}
+/** "AI first, then us" on the API number: this chat is the people's now. The lead gets the tag "ai-off" (the chat screen's own switch shows
+ *  it and gives it back). Nothing is sent to the customer. The same words as on the QR number (bridge/index.mjs, handOverChat). */
+async function stepAside(ownerId: string, leadId: string, why: "human" | "unknown"): Promise<void> {
+  const cur = one(await restAsService<{ tags: string[] | null }>(`leads?id=eq.${leadId}&owner_id=eq.${ownerId}&select=tags`) as { data: { tags: string[] | null }[] | null });
+  if (!cur || (cur.tags ?? []).includes(AI_OFF_TAG)) return;
+  await restAsService(`leads?id=eq.${leadId}&owner_id=eq.${ownerId}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ tags: [...(cur.tags ?? []), AI_OFF_TAG], updated_at: new Date().toISOString() }) });
+  await note(ownerId, leadId, why === "human" ? "🙋 Asked for a person — the AI stepped aside in this chat. Give it back with the chat's AI switch." : "🙋 The AI did not know the answer and stepped aside in this chat. Give it back with the chat's AI switch.", false);
 }
 async function note(ownerId: string, leadId: string, text: string, hot: boolean) {
   await restAsService("lead_events", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ owner_id: ownerId, lead_id: leadId, kind: "ai", text: text.slice(0, 500) }) });

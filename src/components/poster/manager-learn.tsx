@@ -6,25 +6,11 @@ import { useCallback, useEffect, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { api } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { BAND, HealthFull } from "@/components/poster/health";
 import type { Learn } from "@/lib/gm-learn-calc";
 
-const BAND = { good: "text-emerald-700", fair: "text-amber-700", weak: "text-red-600" } as const;
-const BAR = { good: "bg-emerald-500", fair: "bg-amber-500", weak: "bg-red-500" } as const;
 const fold = "group rounded-2xl border border-border bg-surface";
 const head = "flex cursor-pointer list-none items-center gap-2 p-4 text-sm font-bold [&::-webkit-details-marker]:hidden";
-
-/** The score over the days, as one line: the days run left to right at their true distance, the scale is 0 to 100. */
-function Spark({ points }: { points: { day: string; score: number }[] }) {
-  const n = (d: string) => Date.parse(`${d}T00:00:00Z`) / 86_400_000, a = n(points[0].day), span = Math.max(1, n(points[points.length - 1].day) - a);
-  const xy = points.map((p) => [4 + ((n(p.day) - a) / span) * 292, 4 + (1 - p.score / 100) * 40] as const), last = xy[xy.length - 1];
-  return (
-    <svg viewBox="0 0 300 48" role="img" aria-label={points.map((p) => `${p.day}: ${p.score}`).join(", ")} className="h-12 w-full text-primary">
-      <line x1="4" x2="296" y1="44" y2="44" className="stroke-border" strokeWidth="1" />
-      <polyline points={xy.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ")} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-      <circle cx={last[0]} cy={last[1]} r="3" fill="currentColor" />
-    </svg>
-  );
-}
 
 export function ManagerLearn({ tick = 0 }: { /** changes when something was done on the screen: it reads again */ tick?: number }) {
   const { lang } = useT(); const hi = lang !== "en";
@@ -37,8 +23,6 @@ export function ManagerLearn({ tick = 0 }: { /** changes when something was done
   useEffect(() => { const t = setTimeout(() => void load(), tick ? 2500 : 0); return () => clearTimeout(t); }, [load, tick]);
   if (!learn) return null;
   const { health: h, trend: tr, earned: e, rivals: v } = learn;
-  const delta = (n: number) => <span className={`font-semibold tabular-nums ${n > 0 ? "text-emerald-700" : n < 0 ? "text-red-600" : "text-muted"}`}>{n > 0 ? `+${n}` : n}</span>;
-  const part = (got: number, of: number) => (got / of >= 0.8 ? "good" : got / of >= 0.6 ? "fair" : "weak");
 
   return (<>
     {h && (
@@ -49,24 +33,7 @@ export function ManagerLearn({ tick = 0 }: { /** changes when something was done
           <ChevronDown aria-hidden className="h-4 w-4 shrink-0 text-muted transition group-open:rotate-180" />
         </summary>
         <div className="space-y-3 border-t border-border p-4">
-          <ul className="space-y-2">
-            {h.parts.map((p) => (
-              <li key={p.key} className="text-sm">
-                <span className="flex justify-between"><span>{hi ? p.hi : p.en}</span><span className="tabular-nums text-muted">{p.got}/{p.of}</span></span>
-                <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-border"><span className={`block h-full rounded-full ${BAR[part(p.got, p.of)]}`} style={{ width: `${Math.round((p.got / p.of) * 100)}%` }} /></span>
-              </li>
-            ))}
-          </ul>
-          {h.pulls.length > 0 ? <div><p className="text-xs font-semibold">{T("What pulls it down", "इसे क्या नीचे खींच रहा है")}</p><ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs text-muted">{h.pulls.map((p, i) => <li key={i}>{hi ? p.hi : p.en}</li>)}</ul></div>
-            : <p className="text-xs text-muted">{T("Nothing I looked at is pulling it down.", "जो मैंने देखा, उसमें कुछ भी इसे नीचे नहीं खींच रहा।")}</p>}
-          {tr ? (
-            <div className="space-y-1.5 rounded-xl bg-surface-2 p-3">
-              <p className="text-xs font-semibold">{T(`The score over ${tr.days} days`, `${tr.days} दिन में स्कोर`)}</p>
-              <Spark points={tr.points} />
-              {(tr.week !== null || tr.month !== null) && <p className="text-xs">{tr.week !== null && <>{delta(tr.week)} {T("against a week ago", "एक हफ़्ते पहले से")}</>}{tr.week !== null && tr.month !== null && " · "}{tr.month !== null && <>{delta(tr.month)} {T("against a month ago", "एक महीने पहले से")}</>}</p>}
-              <p className="text-xs text-muted">{hi ? tr.say.hi : tr.say.en}</p>
-            </div>
-          ) : <p className="text-xs text-muted">{T("From today I keep this score each day; after a few days you will see here how it moves.", "आज से मैं यह स्कोर रोज़ रखूँगा; कुछ दिन बाद यहाँ दिखेगा कि यह कैसे बदल रहा है।")}</p>}
+          <HealthFull h={h} tr={tr} hi={hi} />
         </div>
       </details>
     )}

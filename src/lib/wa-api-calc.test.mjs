@@ -70,3 +70,11 @@ test("which line answers", () => {
   assert.equal(c.wayOf({ cloud: true, qr: true, last: "cloud" }), "cloud"); assert.equal(c.wayOf({ cloud: true, qr: true, last: "qr" }), "qr"); assert.equal(c.wayOf({ cloud: true, qr: true, last: "" }), "qr");
   assert.equal(c.sameNumber("917410995599", "+91 74109 95599"), true); assert.equal(c.sameNumber("917410995599", "+91 97284 11011"), false); assert.equal(c.sameNumber("", ""), false);
 });
+
+test("who answers on the API number: off = the people; on = the AI, or AI first when that was chosen", () => {
+  assert.equal(c.apiModeOf(false, undefined), "me");
+  assert.equal(c.apiModeOf(false, "ai_then_me"), "me");          // the old checkbox switched off wins
+  assert.equal(c.apiModeOf(true, undefined), "ai");              // never chosen: exactly as before
+  assert.equal(c.apiModeOf(true, "ai_then_me"), "ai_then_me");
+  for (const odd of ["me", "ai", "", null, 1, {}]) assert.equal(c.apiModeOf(true, odd), "ai");
+});

@@ -198,8 +198,13 @@ export function orderPaise(o: ChatOrder): number {
   return paiseOf(o.total) || o.items.reduce((s, it) => s + paiseOf(it.price) * it.qty, 0);
 }
 
-/** One AI turn. Returns "" when no key / blocked / error so callers can fall back. */
-export async function aiReply(card: Card, history: ChatMsg[], channel: "card" | "whatsapp" = "card"): Promise<string> {
+/** "AI first, then us" (bridge/answer-mode.mjs): when the AI must step aside. The marks are taken out by splitMarks before the customer sees the answer. */
+export const peopleRules = (who: string) => `\n\nTHE PEOPLE BEHIND YOU:
+- A PERSON: when the customer asks to talk to a person — a human, ${who}, the staff, customer care, "not a bot" — say in one warm line that ${who} will answer them here soon, ask nothing more, and put on its own line exactly: [[HUMAN]]
+- NOT IN YOUR FACTS: when the customer asks a real question about THIS business (a price, stock, a model, a timing, delivery, a policy, a figure) and the facts above do not hold the answer, do not guess and do not answer around it: say politely in one line that you will check with ${who} and tell them, and put on the VERY LAST line exactly: [[UNKNOWN: <their question in one short English line>]]. Never for a greeting, general talk, or something you did answer.`;
+
+/** One AI turn. Returns "" when no key / blocked / error so callers can fall back. people = the owner chose "AI first, then us". */
+export async function aiReply(card: Card, history: ChatMsg[], channel: "card" | "whatsapp" = "card", people = false): Promise<string> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) return "";
   const safe = history.slice(-12).map((m) => ({ role: m.role, content: String(m.content ?? "").slice(0, 1200) }));
@@ -212,6 +217,7 @@ export async function aiReply(card: Card, history: ChatMsg[], channel: "card" | 
       // Shubhora partner's card: its assistant follows the Shubhora playbook.
       system: buildSystem(card, wa, platform, brand, channel)
         + (isShubhoraCard(card) ? "" : rulesBlock(card, card.name.split(" ")[0] || card.company || "") + (channel === "whatsapp" ? alertBlock(card) : ""))
+        + (people ? peopleRules(card.name.split(" ")[0] || card.company || "the owner") : "")
         + languageLock(safe[safe.length - 1]?.content ?? "", safe.slice(0, -1).filter((m) => m.role === "user").map((m) => m.content), isShubhoraCard(card) ? undefined : (d, a) => ownLanguage(card, d, a)),
       contents: safe.map((m) => ({ role: m.role === "assistant" ? "model" as const : "user" as const, parts: [{ text: m.content }] })),
     });

@@ -11,7 +11,9 @@ import { api } from "@/lib/poster-client";
 import { confirmSheet } from "@/components/poster/confirm-sheet";
 
 export type AnswerMode = "ai" | "me" | "ai_then_me";
-type View = { mode: AnswerMode | null; linked: boolean; connected: boolean; waitMinutes: number; stopAll: boolean; aiActive?: boolean; offline?: boolean; error?: string; message?: string };
+type View = { mode: AnswerMode | null; linked: boolean; connected: boolean; waitMinutes: number; stopAll: boolean; aiActive?: boolean; offline?: boolean; error?: string; message?: string
+  /** An official API number that follows the same choice; line "api" = it is the only number. */
+  api?: { phone: string; mode: AnswerMode }; line?: "api" };
 /** Sent on window after the choice (or the old switch) changed, so both show the same. detail: { on: boolean } when known. */
 export const WHO_ANSWERS_EVENT = "wa-who-answers";
 export const tellWhoAnswers = (on?: boolean) => { try { window.dispatchEvent(new CustomEvent(WHO_ANSWERS_EVENT, { detail: { on } })); } catch { /* old browser */ } };
@@ -59,9 +61,9 @@ export function WhoAnswers({ hi, onChange }: { hi: boolean; onChange?: (v: { mod
   }
 
   async function choose(mode: AnswerMode) {
-    if (!v?.linked || busy || v.mode === mode) return;
+    if (!v?.linked || busy || (v.mode === mode && (!v.api || v.api.mode === mode))) return;
     // The AI starts speaking to customers: asked once, in plain words. (Never switched on by anything but this tap.)
-    if (v.mode === "me" && mode !== "me" && !(await confirmSheet({
+    if ((v.mode === "me" || v.api?.mode === "me") && mode !== "me" && !(await confirmSheet({
       hi,
       title: T("Switch the AI on?", "AI चालू करें?"),
       body: T("The AI will start answering your customers on WhatsApp from now.", "अब से AI WhatsApp पर आपके ग्राहकों को जवाब देना शुरू करेगा।"),
@@ -80,8 +82,8 @@ export function WhoAnswers({ hi, onChange }: { hi: boolean; onChange?: (v: { mod
     if (!(await confirmSheet(on ? {
       hi, danger: true,
       title: T("Stop all automatic sending?", "सारे अपने-आप जाने वाले message रोकें?"),
-      body: T("No follow-up, festival or birthday wish, reminder to customers, review request, broadcast or automatic Status will go out until you switch this off.\nA customer who writes to you still gets an answer, as chosen above.",
-        "जब तक आप इसे बंद नहीं करते: कोई follow-up, त्योहार या जन्मदिन की बधाई, ग्राहक को reminder, review का message, broadcast या अपने-आप Status नहीं जाएगा।\nजो ग्राहक आपको लिखेगा, उसे ऊपर चुने तरीक़े से जवाब मिलता रहेगा।"),
+      body: T("No follow-up, festival or birthday wish, reminder to customers (payment too), recurring bill, review request, broadcast or automatic Status will go out until you switch this off.\nA customer who writes to you still gets an answer, as chosen above.",
+        "जब तक आप इसे बंद नहीं करते: कोई follow-up, त्योहार या जन्मदिन की बधाई, ग्राहक को reminder (payment का भी), हर महीने का bill, review का message, broadcast या अपने-आप Status नहीं जाएगा।\nजो ग्राहक आपको लिखेगा, उसे ऊपर चुने तरीक़े से जवाब मिलता रहेगा।"),
       ok: T("Yes, stop all", "हाँ, सब रोकें"),
     } : {
       hi,
@@ -110,6 +112,9 @@ export function WhoAnswers({ hi, onChange }: { hi: boolean; onChange?: (v: { mod
             : !linked ? <>{T("Link your WhatsApp number first, then choose.", "पहले अपना WhatsApp number जोड़ें, फिर चुनें।")} <Link href="/poster/connect" className="font-semibold text-brand-ink underline">{T("Link WhatsApp", "WhatsApp जोड़ें")}</Link></>
             : T("Tap one. It is saved at once.", "एक पर tap करें। तुरंत save हो जाता है।")}
         </p>
+        {v?.api && <p className="mt-0.5 text-xs text-muted">{v.line === "api" ? T(`For your official API number ${v.api.phone}.`, `आपके official API number ${v.api.phone} के लिए।`)
+          : v.api.mode === v.mode ? T(`The same on your official API number ${v.api.phone}.`, `आपके official API number ${v.api.phone} पर भी यही।`)
+          : T(`Your official API number ${v.api.phone} is set differently now: ${CARDS.find((c) => c.key === v.api!.mode)!.en}. Tap a choice to set both the same.`, `आपके official API number ${v.api.phone} पर अभी अलग है: ${CARDS.find((c) => c.key === v.api!.mode)!.h}। एक पर tap करें, दोनों एक जैसे हो जाएँगे।`)}</p>}
         <div role="radiogroup" aria-label={T("Who answers", "जवाब कौन देगा")} className="mt-2.5 space-y-2">
           {CARDS.map((c) => {
             const on = linked && v?.mode === c.key;
@@ -132,7 +137,7 @@ export function WhoAnswers({ hi, onChange }: { hi: boolean; onChange?: (v: { mod
         {linked && v?.mode !== "me" && v?.aiActive === false && (
           <p className="mt-2 text-xs font-semibold text-danger">{T("Your plan has no AI replies now, so the AI stays silent until it does.", "अभी आपके plan में AI जवाब नहीं है, इसलिए AI तब तक चुप रहेगा।")} <Link href="/poster/plan" className="underline">{T("See plans", "Plan देखें")}</Link></p>
         )}
-        {linked && people && (
+        {linked && people && v?.line !== "api" && (
           <div className="mt-3 border-t border-border pt-3">
             <p className="text-sm font-bold">{T("Tell me when nobody has answered a customer", "जब किसी ग्राहक को जवाब न मिला हो, मुझे बताएँ")}</p>
             <p className="mt-0.5 text-xs text-muted">{v?.mode === "ai_then_me"
@@ -153,7 +158,7 @@ export function WhoAnswers({ hi, onChange }: { hi: boolean; onChange?: (v: { mod
           <p className="text-sm font-bold">{T("Stop all automatic sending", "सारे अपने-आप जाने वाले message रोकें")}</p>
           <p className="mt-0.5 text-xs leading-relaxed text-muted">{v?.stopAll
             ? T("ON — no follow-up, wish, reminder, review request, broadcast or automatic Status is going out. Customers who write to you are still answered.", "चालू — कोई follow-up, बधाई, reminder, review message, broadcast या अपने-आप Status नहीं जा रहा। जो ग्राहक आपको लिखते हैं, उन्हें जवाब मिल रहा है।")
-            : T("One switch for follow-ups, wishes, reminders to customers, review requests, broadcasts and the automatic Status. Customers who write to you are still answered.", "Follow-up, बधाई, ग्राहक को reminder, review message, broadcast और अपने-आप Status — सबके लिए एक switch। जो ग्राहक आपको लिखते हैं, उन्हें जवाब मिलता रहेगा।")}</p>
+            : T("One switch for follow-ups, wishes, reminders to customers (payment too), recurring bills, review requests, broadcasts and the automatic Status. Customers who write to you are still answered.", "Follow-up, बधाई, ग्राहक को reminder (payment का भी), हर महीने के bill, review message, broadcast और अपने-आप Status — सबके लिए एक switch। जो ग्राहक आपको लिखते हैं, उन्हें जवाब मिलता रहेगा।")}</p>
           {busy === "stop" && <p className="mt-1 text-xs font-semibold text-muted">{T("Saving…", "Save हो रहा है…")}</p>}
           {saved === "stop" && <p className="mt-1 text-xs font-bold text-good" role="status">✓ {T("Saved", "Save हो गया")}</p>}
         </div>

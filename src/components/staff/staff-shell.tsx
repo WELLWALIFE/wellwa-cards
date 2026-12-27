@@ -9,6 +9,7 @@ import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { tilesFor } from "@/lib/staff";
 import { isStaffHere, markStaff, staffInfo, staffLogout, staffOwnerId, useIsStaff, type StaffInfo } from "@/lib/staff-client";
 import { PasswordForm } from "@/components/staff/password-form";
+import { SideHide, SideShow } from "@/components/poster/side-toggle";
 
 /** The owner's menus and buttons: not drawn for a staff login (globals.css hides them before the page is awake). */
 export function OwnerOnly({ children }: { children: ReactNode }) { return useIsStaff() ? null : <div data-owner-only className="contents">{children}</div>; }
@@ -78,8 +79,9 @@ function Bars() {
           {tabs.map((x) => <Link key={x.href} href={x.href} aria-current={on(x.href) ? "page" : undefined} className={`flex min-w-0 flex-col items-center gap-0.5 px-1 py-2.5 text-[11px] font-medium ${on(x.href) ? "text-brand-ink" : "text-muted"}`}>{x.emoji ? <span aria-hidden className="text-lg leading-5">{x.emoji}</span> : <House className="h-5 w-5" />}<span className="max-w-full truncate">{hi ? x.hi : x.en}</span></Link>)}
         </div>
       </nav>
+      <SideShow hi={hi} />
       <aside className="app-side fixed inset-y-0 left-0 z-40 hidden w-[260px] flex-col border-r border-border bg-surface lg:flex">
-        <div className="px-5 pb-4 pt-6"><p className="truncate text-base font-extrabold">{me?.business || "…"}</p><p className="truncate text-xs text-muted">{who || "Staff"}</p></div>
+        <div className="relative pb-4 pl-5 pr-14 pt-6"><span className="absolute right-3 top-5"><SideHide hi={hi} /></span><p className="truncate text-base font-extrabold">{me?.business || "…"}</p><p className="truncate text-xs text-muted">{who || "Staff"}</p></div>
         <nav className="flex-1 space-y-0.5 overflow-y-auto px-3">
           {[{ href: "/poster/work", emoji: "🏠", en: "Home", hi: "होम" }, ...tiles].map((x) => <Link key={x.href} href={x.href} aria-current={on(x.href) ? "page" : undefined} className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold ${on(x.href) ? "grad-brand text-white" : "text-ink hover:bg-surface2"}`}><span aria-hidden>{x.emoji}</span>{hi ? x.hi : x.en}</Link>)}
         </nav>

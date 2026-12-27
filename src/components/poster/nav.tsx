@@ -18,6 +18,7 @@ import { readSitePackage } from "@/lib/site-package";
 import { endPartnerSession } from "@/lib/logout";
 import { ShareSheet } from "@/components/poster/share-links";
 import { useShopModules } from "@/components/poster/advanced-features";
+import { SideHide, SideShow } from "@/components/poster/side-toggle";
 
 type Tab = { href: string; label: string; icon: typeof Home; /** a small plain word beside it, sidebar only */ note?: string };
 
@@ -134,12 +135,16 @@ export function PosterNav() {
         </div>
       </nav>
 
-      {/* Computer: the sidebar. */}
+      {/* Computer: the sidebar; its own button puts it away, the one at the corner brings it back (side-toggle.tsx). */}
+      <SideShow hi={hi} />
       <aside className="app-side fixed inset-y-0 left-0 z-40 hidden w-[260px] flex-col border-r border-border bg-surface lg:flex">
-        <Link href="/poster" className="flex items-center gap-2.5 px-5 pb-4 pt-5">
-          <LogoMark className="h-9 w-7" />
-          <span className="text-[1.15rem] font-extrabold tracking-tight text-ink">Shubhora</span>
-        </Link>
+        <div className="flex items-center justify-between gap-2 pb-4 pl-5 pr-3 pt-5">
+          <Link href="/poster" className="flex min-w-0 items-center gap-2.5">
+            <LogoMark className="h-9 w-7" />
+            <span className="text-[1.15rem] font-extrabold tracking-tight text-ink">Shubhora</span>
+          </Link>
+          <SideHide hi={hi} />
+        </div>
         <nav className="flex-1 overflow-y-auto px-3 pb-4">
           <FindButton look="side" />
           {/* One pattern for every item (owner, 26 Nov 2026: "jis par click karein wo highlight ho — My Shop hamesha highlight lagta hai ki

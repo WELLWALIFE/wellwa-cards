@@ -4,13 +4,16 @@
 //   (a) a scheduled job that has stopped: the book every job writes (job_runs, migration 0133; lib/job-runs.ts jobProblems);
 //   (b) the server filling up: the disk above 85%, or free memory under 300 MB;
 //   (c) the WhatsApp manager (bridge/manager.mjs, GET /manager-status) not answering, or saying that numbers wait for memory or
-//       that slow sends failed in the last hour.
+//       that slow sends failed in the last hour;
+//   (d) the AI (Gemini) refusing us because the balance is empty or the key is not good any more (lib/ai-health.ts).
 // The platform owners are told through /api/notify/owner (email + WhatsApp + phone, type "system_alert"), each problem once in
 // 6 hours. Nothing is sent when all is well. Before migration 0133 has run, (a) is skipped and the rest still works.
 import fs from "node:fs";
 import os from "node:os";
 import { NextResponse } from "next/server";
 import { jobOk, jobProblems, jobRows, watched, type JobPlan, type JobProblem } from "@/lib/job-runs";
+import { aiMark, aiProblem } from "@/lib/ai-health";
+import { geminiComplete } from "@/lib/gemini";
 
 export const maxDuration = 60;
 export const dynamic = "force-dynamic";
@@ -61,11 +64,24 @@ async function managerProblems(): Promise<JobProblem[]> {
   return out;
 }
 
+/** The AI: nothing is asked while some call of the last 14 minutes was answered; else one tiny question (a few tokens) shows how it is. */
+async function aiProblems(): Promise<JobProblem[]> {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key || Date.now() - aiMark().okAt < 14 * 60_000) return [];
+  const from = Date.now();
+  await Promise.race([
+    geminiComplete({ apiKey: key, tag: "watchman", contents: [{ role: "user", parts: [{ text: "Answer with the one word OK." }] }] }).catch(() => null),
+    new Promise((r) => setTimeout(r, 10_000)),
+  ]);
+  const m = aiMark(), p = m.badAt >= from && m.badAt > m.okAt ? aiProblem(m.status, m.why) : null;
+  return p ? [p] : [];
+}
+
 export const GET = watched("watchman", async function GET(request: Request) {
   if (!process.env.CRON_KEY || request.headers.get("x-cron-key") !== process.env.CRON_KEY) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const now = Date.now();
   const rows = await jobRows();
-  const problems = [...(rows ? jobProblems(rows, JOBS, now) : []), ...(await serverProblems()), ...(await managerProblems())];
+  const problems = [...(rows ? jobProblems(rows, JOBS, now) : []), ...(await Promise.all([serverProblems(), managerProblems(), aiProblems()])).flat()];
   // Each problem once in 6 hours: the mark is a line "alert:<problem>" in the same book.
   const toldAt = (key: string) => Math.max(toldHere.get(key) ?? 0, Date.parse(rows?.find((r) => r.job === `alert:${key}`)?.last_ok ?? "") || 0);
   const fresh = problems.filter((p) => now - toldAt(p.key) > TOLD_MS);

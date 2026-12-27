@@ -8,11 +8,17 @@
 //        { waitMinutes }       "nobody answered in N minutes": 15 | 30 | 60, 0 = off (the default).
 //        { stopAll: boolean }  "Stop all automatic sending" (owner_prefs.crm.stopAll, lib/customer-send.ts).
 //        → the same answer as GET.
+// An official API number (Meta) follows the same choice (27 Dec 2026, lib/api-answer.ts): with both numbers one tap sets both and the
+// answer carries api: { phone, mode }; with only the API number the answer is about that one (line: "api", no waitMinutes).
 // The owner only: a staff login gets 403. The old switch (POST /api/wa/config { enabled }) stays and shows the same truth.
 import { NextResponse } from "next/server";
 import { requireUser, sameOrigin } from "@/lib/api-security";
 import { runningUntil, serviceDates } from "@/lib/single-services-server";
+import { serviceExpiry } from "@/lib/single-services-server";
 import { setStopAll, stopAllOn } from "@/lib/customer-send";
+import { apiMode, setApiMode } from "@/lib/api-answer";
+import { cloudAccount } from "@/lib/wa-cloud";
+import { sameNumber } from "@/lib/wa-api-calc";
 import { configFor, isMode, modeOf, waitMinutes, WAIT_CHOICES } from "../../../../../bridge/answer-mode.mjs";
 
 const BRIDGE = "http://127.0.0.1:8787";
@@ -46,6 +52,22 @@ function view(d: Record<string, unknown>, stopAll: boolean, connected?: boolean)
   // aiActive (GET only): false = this account has no plan with AI replies, so "AI answers" would stay silent until it has one.
   return { mode, linked, connected: connected ?? d.state === "connected", waitMinutes: linked ? waitMinutes(d.nobodyAnswered) : 0, stopAll, ...(typeof d.aiActive === "boolean" ? { aiActive: d.aiActive } : {}) };
 }
+type Api = { phone: string; mode: Mode };
+/** The account's official API number, when it is on and is not the QR number itself (then the QR link answers, lib/wa-way.ts). */
+async function apiLine(ownerId: string, d: Record<string, unknown>): Promise<Api | null> {
+  const a = await cloudAccount(ownerId).catch(() => null);
+  if (!a?.enabled) return null;
+  const qr = typeof d.enabled === "boolean" ? String((d.me as { id?: string } | null | undefined)?.id ?? "").split(":")[0].split("@")[0] : "";
+  if (qr && sameNumber(qr, a.display_phone)) return null;
+  return { phone: a.display_phone, mode: await apiMode(ownerId, a.ai_enabled) };
+}
+/** view() and the API number: beside the QR number, or alone. */
+async function both(ownerId: string, d: Record<string, unknown>, stopAll: boolean, api: Api | null, connected?: boolean) {
+  const v = view(d, stopAll, connected);
+  if (!api) return v;
+  if (v.linked) return { ...v, api };
+  return { ...v, mode: api.mode, linked: true, connected: true, waitMinutes: 0, line: "api" as const, api, aiActive: !!(await serviceExpiry(ownerId, "wa_ai").catch(() => "unsure")) };
+}
 
 async function guard(request: Request, write: boolean) {
   if (write && !sameOrigin(request)) return { err: NextResponse.json({ error: "forbidden" }, { status: 403 }) } as const;
@@ -61,7 +83,8 @@ export async function GET(request: Request) {
   if ("err" in g) return g.err;
   const [st, stopAll] = await Promise.all([bridgeHeaders(g.session).then((h) => worker(h, "status")), stopAllOn(g.session.user.id)]);
   if (!st.ok) return NextResponse.json({ mode: null, linked: false, connected: false, waitMinutes: 0, stopAll, offline: true });
-  return NextResponse.json(view(st.data, stopAll));
+  const me = g.session.user.id;
+  return NextResponse.json(await both(me, st.data, stopAll, await apiLine(me, st.data)));
 }
 
 export async function POST(request: Request) {
@@ -73,7 +96,7 @@ export async function POST(request: Request) {
   if (typeof b.stopAll === "boolean") {
     if (!(await setStopAll(me, b.stopAll))) return NextResponse.json({ error: "not_saved", message: "Could not save. Please try again." }, { status: 502 });
     const st = await worker(await bridgeHeaders(g.session), "status");
-    return NextResponse.json(st.ok ? view(st.data, b.stopAll) : { mode: null, linked: false, connected: false, waitMinutes: 0, stopAll: b.stopAll, offline: true });
+    return NextResponse.json(st.ok ? await both(me, st.data, b.stopAll, await apiLine(me, st.data)) : { mode: null, linked: false, connected: false, waitMinutes: 0, stopAll: b.stopAll, offline: true });
   }
 
   let patch: Record<string, unknown> | null = null;
@@ -86,8 +109,18 @@ export async function POST(request: Request) {
   // for a number that was never linked.
   const st = await worker(headers, "status");
   if (!st.ok) return NextResponse.json({ error: "bridge_offline", message: "WhatsApp is not reachable right now. Please try again in a minute." }, { status: 503 });
-  if (typeof st.data.enabled !== "boolean") return NextResponse.json({ error: "not_linked", message: "Link your WhatsApp number first." }, { status: 409 });
-  const saved = await worker(headers, "config", patch);
-  if (!saved.ok) return NextResponse.json({ error: "not_saved", message: "Could not save. Please try again." }, { status: saved.status === 503 ? 503 : 502 });
-  return NextResponse.json(view(saved.data, await stopAllOn(me), st.data.state === "connected"));
+  const linked = typeof st.data.enabled === "boolean", mode = isMode(b.mode) ? (b.mode as Mode) : null;
+  let api = await apiLine(me, st.data);
+  if (!linked && (!api || !mode)) return NextResponse.json({ error: "not_linked", message: "Link your WhatsApp number first." }, { status: 409 });
+  let now = st.data;
+  if (linked) {
+    const saved = await worker(headers, "config", patch);
+    if (!saved.ok) return NextResponse.json({ error: "not_saved", message: "Could not save. Please try again." }, { status: saved.status === 503 ? 503 : 502 });
+    now = saved.data;
+  }
+  if (api && mode) {
+    if (!(await setApiMode(me, mode))) return NextResponse.json({ error: "not_saved", message: "Could not save. Please try again." }, { status: 502 });
+    api = { ...api, mode };
+  }
+  return NextResponse.json(await both(me, now, await stopAllOn(me), api, st.data.state === "connected"));
 }

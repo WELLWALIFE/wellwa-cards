@@ -7,6 +7,7 @@ import { restAsService, userFromRequest } from "@/lib/poster-server";
 import { addonOn } from "@/lib/addons-server";
 import { ownerPlanExpiry, resolveScope, type Scope } from "@/lib/crm-server";
 import { shopName, shopSend } from "@/lib/jobs-server";
+import { autoStopFor } from "@/lib/customer-send";
 import { SITE_URL } from "@/lib/site-url";
 import { finYear } from "@/lib/jewellery";
 import { istDay, isUuid, linkCustomerPhone } from "@/lib/jewellery-server";
@@ -245,7 +246,7 @@ export type RemindResult = { sent: number; skipped: number; manual: { phone: str
  * Remind customers of their udhaar on WhatsApp: one message per customer with all their due bills. `minDays`: skip a customer
  * reminded (or whose newest bill was made) less than this many days ago. A shop without its WhatsApp linked gets wa.me links back.
  */
-export async function sendReminders(scope: Scope, setup: MsSetup, opts: { ids?: string[]; minDays: number; max: number }): Promise<RemindResult> {
+export async function sendReminders(scope: Scope, setup: MsSetup, opts: { ids?: string[]; minDays: number; max: number; auto?: boolean }): Promise<RemindResult> {
   const groups = await dueByCustomer(scope.ownerId, opts.ids);
   const shop = await shopOf(scope.ownerId, setup);
   const cut = Date.now() - opts.minDays * 86400_000;
@@ -255,6 +256,8 @@ export async function sendReminders(scope: Scope, setup: MsSetup, opts: { ids?: 
     const last = Math.max(...bills.map((b) => Date.parse(b.reminded_at || "") || 0));
     const newest = Math.max(...bills.map((b) => Date.parse(b.created_at)));
     if (opts.minDays > 0 && (last > cut || newest > cut)) { out.skipped += 1; continue; }
+    // The daily run obeys the owner's "stop all automatic sending" and the customer's own stop; a reminder sent by hand goes.
+    if (opts.auto && (await autoStopFor(scope.ownerId, phone))) { out.skipped += 1; continue; }
     const name = bills.find((b) => b.customer_name)?.customer_name ?? "";
     const text = remindMessage(name, shop, bills.map((b) => ({ code: b.code, balance_paise: b.balance_paise, created_at: b.created_at, link: billLink(b) })), setup.upi);
     const ok = await shopSend(scope, phone, text);

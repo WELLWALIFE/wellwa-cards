@@ -19,7 +19,7 @@ export type LearnRaw = {
   checks: { created_at: string; report: { place?: { rating?: number; reviews?: number }; rivals?: { id?: string; name?: string; rating?: number; reviews?: number }[]; local?: { rank?: number | null; total?: number } | null } | null }[] | null;
 };
 export type Part = { key: string; en: string; hi: string; got: number; of: number };
-export type Health = { score: number; band: "good" | "fair" | "weak"; parts: Part[]; pulls: Say[] };
+export type Health = { score: number; band: "good" | "fair" | "weak"; parts: Part[]; /** href: where it is put right */ pulls: (Say & { href?: string })[] };
 export type Earned = { days: number; advice: number; yes: number; no: number; lapsed: number; told: number; measured: { en: string; hi: string; dir: "up" | "down" | "same" }[]; up: number; down: number };
 export type Rivals = { from: string; to: string; days: number; you: Say[]; others: { name: string; en: string; hi: string }[]; lead: Say | null };
 /** The score over the days it was kept. week / month: the change against the score about 7 / 30 days ago (null when there is no such day).
@@ -37,13 +37,13 @@ const PARTS: { key: string; en: string; hi: string; of: string[] }[] = [
 
 /** 0 to 100, from the parts it could read; under three parts it gives no score. */
 export function healthOf(r: LearnRaw): Health | null {
-  const parts: Part[] = [], acts: Say[] = [], watches: Say[] = [], pulls: Say[] = [];
+  const parts: Part[] = [], acts: Health["pulls"] = [], watches: Health["pulls"] = [], pulls: Health["pulls"] = [];
   for (const p of PARTS) {
     const keys = p.of.filter((k) => r.read.includes(k));
     if (!keys.length) continue;
     const mine = r.seen.filter((s) => keys.includes(s.key) && s.level !== "ok");
     parts.push({ key: p.key, en: p.en, hi: p.hi, of: 20, got: Math.max(0, 20 - mine.reduce((a, s) => a + (s.level === "act" ? 8 : 4), 0)) });
-    for (const s of mine) (s.level === "act" ? acts : watches).push({ en: `${s.en}: ${s.lines[0]?.en ?? ""}`, hi: `${s.hi}: ${s.lines[0]?.hi ?? ""}` });
+    for (const s of mine) (s.level === "act" ? acts : watches).push({ en: `${s.en}: ${s.lines[0]?.en ?? ""}`, hi: `${s.hi}: ${s.lines[0]?.hi ?? ""}`, ...(s.href ? { href: s.href } : {}) });
   }
   pulls.push(...acts, ...watches);                                // what needs action first
   if (r.file && r.file.total > 0) {

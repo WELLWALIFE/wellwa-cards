@@ -113,6 +113,11 @@ export const wayOf = (o: { cloud: boolean; qr: boolean; last: string }): "cloud"
 /** The same phone number on both lines (last ten digits). */
 export const sameNumber = (a: string, b: string): boolean => { const x = digits(a).slice(-10), y = digits(b).slice(-10); return x.length === 10 && x === y; };
 
+/* ---------------- who answers on the API number ---------------- */
+export type ApiMode = "ai" | "me" | "ai_then_me";
+/** AI off = the people answer, whatever was chosen; on = the AI, or "AI first, then us" when that was chosen (bridge/answer-mode.mjs, modeOf). */
+export const apiModeOf = (aiOn: boolean, chosen: unknown): ApiMode => (!aiOn ? "me" : chosen === "ai_then_me" ? "ai_then_me" : "ai");
+
 /* ---------------- our own Meta app ---------------- */
 /** What our webhook must hear. message_template_status_update is not used yet. */
 export const WA_FIELDS = ["messages", "account_update", "smb_message_echoes"];

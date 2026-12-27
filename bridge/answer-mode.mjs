@@ -63,7 +63,9 @@ export function asksForPerson(text) {
   return !!p && p.split(" ").length <= 25 && PERSON.test(p);
 }
 
-/** Does this answer hand the chat over to the people? Only in "ai_then_me". "human" wins over "unknown". */
+/** Does this answer hand the chat over to the people? Only in "ai_then_me". "human" wins over "unknown".
+ *  @param {{ mode: string, human?: boolean, unknown?: string | null, asked?: boolean }} o
+ *  @returns {"human" | "unknown" | null} */
 export function handOver({ mode, human = false, unknown = null, asked = false }) {
   if (mode !== "ai_then_me") return null;
   if (human || asked) return "human";

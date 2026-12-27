@@ -1777,3 +1777,22 @@ Built by eight agents plus the main session; checks: tsc clean, 858 lib tests + 
   A spoken "haan" never does the work: only the button on the card does. Leaving or making it small stops the voice and the mic.
 - The pill on a phone has two halves now: "AI" opens the popup at once, "Help" the small sheet.
 - Not tested: a real phone's mic, voice and pull-down; iPhone.
+
+## 27 Dec 2026, morning: business health on Home; the left menu can be put away; stop switch, API number and safer deploy
+Owner: "business health score bhi home par hona chahiye, short me, click karne par complete open" and "left menu hide karna ho to kar sake, reopen
+karna ho to kar sake, taaki poori screen par CRM achhe se open ho".
+- **Health on Home** (`components/poster/health.tsx`): one row in the "Today's work" box (the score in a ring, how many things to improve, See), read
+  1.2 s after Home itself and kept 15 minutes; no score = no row. A tap opens all of it: five parts, what pulls it down with a **Fix** link each
+  (`pulls[].href` in gm-learn-calc.ts), the score over the days. The desk page draws the same `HealthFull`.
+- **Left menu** (`components/poster/side-toggle.tsx`): the button beside the logo hides it, the ☰ at the top left corner brings it back; kept on this
+  computer (localStorage `shubhora.side`), set as `html[data-side="0"]` before the page is drawn (app/layout.tsx). Widths are four variables in globals.css
+  (--side, --page, --edge, --bar): a page may be 1360px then, the CRM, calendar and website editor 1760px (`data-wide`, desktop-width.tsx).
+  Phones have no left menu: unchanged. The staff login has the same button.
+- **"Stop all automatic sending"** now also holds the daily payment reminders, the AI Manager's own reminder to a party, and the sending of recurring bills (the bill
+  is still made); broadcasts on the API number leave out people who said they are not interested. What a person sends by hand goes.
+- **"Who answers" and the official API number** (`lib/api-answer.ts`): one tap sets both numbers; an account with only the API number has the choice too; "AI
+  first, then us" works on the API line (the AI steps aside when a person is asked for or it does not know; tag "ai-off"). An order no longer wipes a customer's tags.
+- **AI balance** (`lib/ai-health.ts`, watchman): the platform owners are told when Gemini refuses every call (balance empty, key refused).
+- **deploy.sh**: the new release is put together in `.next.new` and changes places with the live one at the restart; `npm ci` only when the packages changed;
+  when the new release does not answer in two minutes the one before comes back by itself (the bad one stays as `.next.bad`).
+- Not tested: a real hand-over on the API number (no customer has one yet), an empty Gemini balance for real, a staff login's menu button.

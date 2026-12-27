@@ -18,6 +18,7 @@ import { PremiumLine } from "@/components/poster/premium-line";
 import { CardRenewBanner } from "@/components/poster/card-renew-banner";
 import { HomeHeader, TodayWork } from "@/components/poster/home-parts";
 import { HomeReminders } from "@/components/poster/home-reminders";
+import { HealthRow } from "@/components/poster/health";
 import { useChannels } from "@/components/poster/automations";
 import { HomeSetup } from "@/components/poster/home-connections";
 import { HomeShortcuts } from "@/components/poster/home-shortcuts";
@@ -267,7 +268,7 @@ export default function TodayPage() {
         <div className={`order-1 ${at}`}><CardRenewBanner /></div>
         <div className={`order-2 ${at}`}><HomeHeader name={profile?.name ?? ""} hi={hi} noCard={!!order && !order.hasCard && order.stage === "none"}><BusinessStrip /></HomeHeader></div>
         {/* Today's work right under the website and card (owner, 26 Dec 2026), with what is broken or due under it. */}
-        <div className={`order-3 ${at}`}><TodayWork hi={hi}><HomeReminders hi={hi} ch={ch} logo={profile ? profile.logo_url : undefined} /></TodayWork></div>
+        <div className={`order-3 ${at}`}><TodayWork hi={hi}><HealthRow hi={hi} /><HomeReminders hi={hi} ch={ch} logo={profile ? profile.logo_url : undefined} /></TodayWork></div>
         {/* A new owner learns the app by doing seven small things (owner, 25 Dec 2026): here while the list is open, else a line in the set-up box. */}
         <div className={`order-4 ${at}`}><StepsCard s={steps} hi={hi} place="top" /></div>
         <div className={`order-6 ${at}`}><HomeShortcuts hi={hi} /></div>
@@ -285,7 +286,7 @@ export default function TodayPage() {
           </div>
           <div className="inline-flex shrink-0 rounded-full border border-border bg-surface p-0.5 text-xs font-semibold">
             {(["today", "tomorrow"] as const).map((k) => (
-              <button key={k} type="button" onClick={() => { if (day === k || !profile) return; setDay(k); setToday(null); setStyle(""); loadPoster(profile, false, undefined, k); }} className={`rounded-full px-3 py-1.5 ${day === k ? "grad-brand text-white" : "text-muted"}`}>{k === "today" ? (hi ? "आज" : "Today") : (hi ? "कल" : "Tomorrow")}</button>
+              <button key={k} type="button" onClick={() => { if (day === k || !profile) return; setDay(k); setToday(null); setStyle(""); loadPoster(profile, false, undefined, k); }} className={`min-h-10 rounded-full px-4 py-1.5 ${day === k ? "grad-brand text-white" : "text-muted"}`}>{k === "today" ? (hi ? "आज" : "Today") : (hi ? "कल" : "Tomorrow")}</button>
             ))}
           </div>
         </div>
@@ -333,7 +334,7 @@ export default function TodayPage() {
         {err && (
           <div className="flex items-center justify-between gap-2 rounded-xl border border-danger/30 bg-danger/5 px-3 py-2.5">
             <p className="text-sm text-danger">{err}</p>
-            {profile && <button type="button" onClick={() => loadPoster(profile, false, undefined, day)} className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-semibold"><RotateCw className="h-3.5 w-3.5" /> {hi ? "फिर से" : "Try again"}</button>}
+            {profile && <button type="button" onClick={() => loadPoster(profile, false, undefined, day)} className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-semibold"><RotateCw className="h-3.5 w-3.5" /> {hi ? "फिर से" : "Try again"}</button>}
           </div>
         )}
         {today?.poster && <PremiumLine plan={quota?.plan} used={quota?.used} limit={quota?.limit ?? null} />}

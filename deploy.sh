@@ -61,20 +61,26 @@ rsync -az --chmod=D755,F644 --partial --timeout=120 -e "$SSH" \
 # delete server-only state, so remove this one known retired source file.
 $SSH "$SERVER" "rm -f $APP/src/middleware.ts"
 
-echo "→ uploading compiled release…"
+echo "→ uploading compiled release (beside the running one)…"
+# 27 Dec 2026: this used to go straight into the live .next, so for some minutes the running app had old and new files mixed, and a page
+# could ask for a file that was already gone. Now the new release is put together in .next.new, a copy of the live one made of hard
+# links (almost no space; only changed files travel), and takes its place at the restart below. A broken upload leaves .next.new and the
+# next try goes on from there; the live app is not touched.
+$SSH "$SERVER" "cd $APP && rm -rf .next.bad && { [ -d .next.new ] || cp -al .next .next.new; }"
 # NOTE: the two excludes below match a folder named "cache" or "dev" ANYWHERE in .next, not only .next/cache and .next/dev:
 # never name a route folder dev or cache (src/app/api/dev/bench went live without its file and answered 500, 30 Nov 2026).
 rsync -az --chmod=D755,F644 --delete --partial --timeout=120 \
   --exclude cache \
   --exclude dev \
-  -e "$SSH" .next/ "$SERVER:$APP/.next/"
+  -e "$SSH" .next/ "$SERVER:$APP/.next.new/"
 
 echo "→ verifying production env…"
 $SSH "$SERVER" "grep -q 'NEXT_PUBLIC_SITE_URL=$SITE_URL' $APP/.env.local \
   || { echo '!! production SITE_URL is wrong'; exit 1; }"
 
 echo "→ installing locked dependencies…"
-$SSH "$SERVER" "cd $APP && npm ci --no-audit --no-fund"
+# Only when the list of packages changed (27 Dec 2026): npm ci empties node_modules first, under the running app, for a minute or more.
+$SSH "$SERVER" "cd $APP && new=\$(cat package.json package-lock.json | md5sum | cut -d' ' -f1); if [ -d node_modules/next ] && [ \"\$new\" = \"\$(cat .npm-lock.hash 2>/dev/null)\" ]; then echo '   the packages did not change: nothing to install'; else rm -f .npm-lock.hash; npm ci --no-audit --no-fund && echo \"\$new\" > .npm-lock.hash; fi"
 
 # Poster fonts (bridge/fonts, Google Fonts OFL) registered system-wide for root's processes, so the app, the media
 # worker and every cron render the Signature posters with the same faces. fontconfig reads its font list once per
@@ -82,8 +88,24 @@ $SSH "$SERVER" "cd $APP && npm ci --no-audit --no-fund"
 # /usr/local/share/fonts is on every fontconfig's default list and needs no HOME (pm2's processes have none set).
 $SSH "$SERVER" "mkdir -p /usr/local/share/fonts && ln -sfn $APP/bridge/fonts /usr/local/share/fonts/shubhora && rm -f ~/.local/share/fonts/shubhora 2>/dev/null; (fc-cache -f >/dev/null 2>&1 || true) && echo \"   fonts: \$(fc-list 2>/dev/null | grep -c '/usr/local/share/fonts/shubhora/') faces registered\""
 
-echo "→ restarting…"
-$SSH "$SERVER" "pm2 restart neuraledge-app >/dev/null 2>&1 && sleep 6"
+echo "→ switching to the new release…"
+# The folders change places and the app starts again: a second or two instead of minutes. The release before stays as .next.old. When the
+# new one does not answer within about two minutes, the old one comes back by itself and the deploy says so.
+$SSH "$SERVER" "APP='$APP' bash -s" <<'SWAP'
+cd "$APP" || exit 1
+code() { curl -s -o /dev/null -w '%{http_code}' --max-time 10 "http://127.0.0.1:3001$1" </dev/null; }
+answers() { for i in $(seq 1 40); do [ "$(code /api/health)" = 200 ] && [ "$(code /)" = 200 ] && return 0; sleep 3; done; return 1; }
+[ -s .next.new/BUILD_ID ] || { echo "   !! the uploaded release is not complete (no BUILD_ID): nothing was changed"; exit 1; }
+rm -rf .next.old
+mv .next .next.old && mv .next.new .next || { [ -d .next ] || mv .next.old .next; echo "   !! the folders could not be changed: the old release goes on"; exit 1; }
+pm2 restart neuraledge-app >/dev/null 2>&1 </dev/null
+if answers; then echo "   the new release answers"; exit 0; fi
+echo "   !! the new release does not answer: the one before comes back (the new one is kept as .next.bad)"
+rm -rf .next.bad; mv .next .next.bad && mv .next.old .next
+pm2 restart neuraledge-app >/dev/null 2>&1 </dev/null
+if answers; then echo "   the release before is live again"; else echo "   !! it does not answer either: look at  pm2 logs neuraledge-app  now"; fi
+exit 1
+SWAP
 
 # The media worker and WhatsApp manager are long-running bridge processes: restart them only when
 # their code changed. On boot the worker gives an interrupted job ONE more try and then fails and
@@ -97,7 +119,7 @@ $SSH "$SERVER" "cd $APP && new=\$( { find bridge -name '*.mjs' -not -path '*/nod
 
 # The WhatsApp manager (bridge/manager.mjs, started as `npm run wa` under pm2) is restarted only when its own
 # code changed (the manager, the per-number worker index.mjs and the two files it imports). Its pm2 name is looked up from the script path, so a rename never leaves it running old code.
-$SSH "$SERVER" "cd $APP && new=\$(cat bridge/manager.mjs bridge/index.mjs bridge/shubhora-kb.mjs bridge/shubhora-agent.mjs bridge/shop-desk.mjs bridge/card-digest.mjs bridge/ai-rules.mjs bridge/followup-rules.mjs bridge/manager-line.mjs bridge/manager-line-rules.mjs | md5sum | cut -d' ' -f1); old=\$(cat .wa-manager.hash 2>/dev/null); if [ \"\$new\" != \"\$old\" ]; then id=\$(pm2 jlist 2>/dev/null | node -e 'let d=\"\";process.stdin.on(\"data\",c=>d+=c).on(\"end\",()=>{try{const p=JSON.parse(d.slice(d.indexOf(\"[\"))).find(x=>/manager\\.mjs$|bridge$/.test(String(x.pm2_env.pm_exec_path||\"\"))||/wa|whatsapp/i.test(x.name));if(p)console.log(p.pm_id)}catch{}})'); if [ -n \"\$id\" ]; then echo \"   WhatsApp manager code changed → restarting pm2 id \$id\"; pm2 restart \$id >/dev/null 2>&1 || true; else echo '   WhatsApp manager code changed but no pm2 process found — restart it by hand'; fi; echo \$new > .wa-manager.hash; else echo '   WhatsApp manager unchanged'; fi"
+$SSH "$SERVER" "cd $APP && new=\$(cat bridge/manager.mjs bridge/index.mjs bridge/shubhora-kb.mjs bridge/shubhora-agent.mjs bridge/shop-desk.mjs bridge/card-digest.mjs bridge/ai-rules.mjs bridge/answer-mode.mjs bridge/url-guard.mjs bridge/shubhora-menu.mjs bridge/followup-rules.mjs bridge/manager-line.mjs bridge/manager-line-rules.mjs | md5sum | cut -d' ' -f1); old=\$(cat .wa-manager.hash 2>/dev/null); if [ \"\$new\" != \"\$old\" ]; then id=\$(pm2 jlist 2>/dev/null | node -e 'let d=\"\";process.stdin.on(\"data\",c=>d+=c).on(\"end\",()=>{try{const p=JSON.parse(d.slice(d.indexOf(\"[\"))).find(x=>/manager\\.mjs$|bridge$/.test(String(x.pm2_env.pm_exec_path||\"\"))||/wa|whatsapp/i.test(x.name));if(p)console.log(p.pm_id)}catch{}})'); if [ -n \"\$id\" ]; then echo \"   WhatsApp manager code changed → restarting pm2 id \$id\"; pm2 restart \$id >/dev/null 2>&1 || true; else echo '   WhatsApp manager code changed but no pm2 process found — restart it by hand'; fi; echo \$new > .wa-manager.hash; else echo '   WhatsApp manager unchanged'; fi"
 
 # The phone receptionist worker is restarted when its code changed (started once by hand: pm2 start ecosystem.config.cjs --only neuraledge-phone).
 $SSH "$SERVER" "cd $APP && new=\$(cat bridge/phone-worker.mjs bridge/phone-audio.mjs | md5sum | cut -d' ' -f1); old=\$(cat .phone-worker.hash 2>/dev/null); if [ \"\$new\" != \"\$old\" ]; then pm2 restart neuraledge-phone >/dev/null 2>&1 && echo '   phone worker restarted' || echo '   phone worker not running (start it once: pm2 start ecosystem.config.cjs --only neuraledge-phone)'; echo \$new > .phone-worker.hash; fi"
