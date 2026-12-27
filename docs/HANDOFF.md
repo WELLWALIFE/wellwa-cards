@@ -18,7 +18,7 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
-## 27 Dec 2026: the work first, a free PREVIEW made from a template without AI, a complete website for every category (owner: "category pe aane se pehle hi apni category select kar le"; "free website preview likho"; "free dikha rahe hain to AI ka use na ho ya minimum ho"; "complete bana ke hi lagana hai")
+## 27 Dec 2026: the work first, a free PREVIEW made from a template without AI, a complete website for every category (owner: "category pe aane se pehle hi apni category select kar le"; "free website preview likho"; "free dikha rahe hain to AI ka use na ho ya minimum ho"; "complete bana ke hi lagana hai") — DEPLOYED 27 Dec 2026 (3f82a304); live check: 168 template pages and 1092 pictures answer 200, customer domains fine
 - Set-up: You → **Your work** (`src/components/poster/kind-step.tsx`, step "kind": six boxes, then the work) → Website → Business → Details → Make. The business screen only shows the chosen work ("Change").
 - Free preview: `src/lib/template-preview-server.ts` + `src/lib/template-fill.ts` fill the trade's template with the person's own details. No AI, no prices, no reviews, no names or promises of the sample. Three designs per trade ("See another design"). `/api/site/preview` ops: start, next, again (after "Change my details").
 - Payment shows only after "I like it, confirm" (`site-preview-box.tsx`). Paid → the 24 to 48 hours board; meanwhile the AI writes better words once (`site.tplWords`), the design stays. Live → "Change it or add to it".
