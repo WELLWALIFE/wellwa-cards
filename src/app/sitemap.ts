@@ -49,7 +49,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
 
   const staticPages = [
-    "", "/solutions", "/work", "/features", "/all-tools", "/pricing", "/about", "/contact", "/templates", "/privacy", "/terms", "/refund", "/shipping", "/grievance", "/disclaimer", "/company",
+    "", "/ai-manager", "/solutions", "/work", "/features", "/all-tools", "/pricing", "/about", "/contact", "/templates", "/privacy", "/terms", "/refund", "/shipping", "/grievance", "/disclaimer", "/company",
     ...SERVICES.map((s) => `/solutions/${s.slug}`),
   ].map((p) => ({
     url: `${SITE}${p}`,

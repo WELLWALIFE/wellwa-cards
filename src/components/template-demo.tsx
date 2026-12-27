@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowLeft, Info } from "lucide-react";
+import { SampleSwitch } from "@/components/sample-switch";
 
 const OUT = /^(?:tel:|mailto:|sms:|whatsapp:|geo:|upi:|https?:\/\/(?:wa\.me|api\.whatsapp\.com|(?:www\.)?google\.[a-z.]+\/maps|maps\.google|maps\.app\.goo\.gl|goo\.gl))/i;
 
@@ -23,9 +24,10 @@ export function TemplateDemo({ templateKey, name, hi, children }: { templateKey:
     >
       <div className="relative z-50 bg-[#0b1230] text-white">
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2 text-[13px]">
-          <Link href="/templates" aria-label={hi ? "सभी templates" : "All templates"} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white/10 hover:bg-white/20"><ArrowLeft className="h-4 w-4" /></Link>
-          <p className="min-w-0 flex-1 truncate"><b className="font-semibold">{name}</b><span className="opacity-75"> · {hi ? "sample website" : "sample website"}</span></p>
-          <Link href={`/poster/template?key=${templateKey}`} className="shrink-0 rounded-lg bg-white px-3.5 py-2 font-semibold text-[#0b1230] hover:bg-white/90">{hi ? "यह website लें" : "Use this website"}</Link>
+          <Link href="/templates" aria-label={hi ? "सभी websites" : "All websites"} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white/10 hover:bg-white/20"><ArrowLeft className="h-4 w-4" /></Link>
+          <SampleSwitch on="site" siteHref={`/templates/${templateKey}/site`} cardHref={`/templates/${templateKey}`} hi={hi} dark />
+          <p className="hidden min-w-0 flex-1 truncate md:block"><b className="font-semibold">{name}</b><span className="opacity-75"> · {hi ? "sample website" : "sample website"}</span></p>
+          <Link href={`/poster/template?key=${templateKey}`} className="ml-auto shrink-0 rounded-lg bg-white px-3 py-2 font-semibold text-[#0b1230] hover:bg-white/90 sm:px-3.5">{hi ? "यह लें" : "Use this"}<span className="hidden sm:inline">{hi ? "" : " website"}</span></Link>
         </div>
       </div>
       {children}

@@ -18,6 +18,13 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
+## 27 Dec 2026: Shubhora's own public website made new (owner: a visitor must see at once what Shubhora is, and whether a sample is a website or a visiting card)
+- Home `(marketing)/page.tsx`: "The AI Manager for your business", a moving sample talk (`components/site/ai-talk.tsx`), the app's screens (`components/site/app-shot.tsx`, `public/art/app/`: the real screens with an invented shop), six parts, a self-moving line of "Websites we make" (`components/site/site-strip.tsx`; they are samples and the page says so). Prices, plan names and plan rules were not touched.
+- New `/ai-manager`; `/features` rewritten. Only what the app does today is said; the phone receptionist and "official API for all" are off the page.
+- `/templates`: two big buttons, websites (`/templates/<key>/site`) or visiting cards (`?v=card`, `/templates/<key>`); every sample page has the switch (`components/sample-switch.tsx`), and a card leads to the complete website of its trade (`siteForCard`).
+- `public/art/tpl/shots/<key>.webp` = first screen of each complete website. **A new complete template needs its own picture there** (720 × 450) and its sign in SIGN (`lib/template-lite.ts`).
+- Computer menu: Home, About and Work are only in the phone menu and the footer (the logo is Home); ten names did not fit at 1280.
+
 ## 27 Dec 2026: the work first, a free PREVIEW made from a template without AI, a complete website for every category (owner: "category pe aane se pehle hi apni category select kar le"; "free website preview likho"; "free dikha rahe hain to AI ka use na ho ya minimum ho"; "complete bana ke hi lagana hai") — DEPLOYED 27 Dec 2026 (3f82a304); live check: 168 template pages and 1092 pictures answer 200, customer domains fine
 - Set-up: You → **Your work** (`src/components/poster/kind-step.tsx`, step "kind": six boxes, then the work) → Website → Business → Details → Make. The business screen only shows the chosen work ("Change").
 - Free preview: `src/lib/template-preview-server.ts` + `src/lib/template-fill.ts` fill the trade's template with the person's own details. No AI, no prices, no reviews, no names or promises of the sample. Three designs per trade ("See another design"). `/api/site/preview` ops: start, next, again (after "Change my details").

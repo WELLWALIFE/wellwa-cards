@@ -10,15 +10,16 @@ import { ThemeToggle } from "./theme-toggle";
 
 // `from`: xl = in the header from 1280px; menu = never in the header (the 1152px row has no room), only in the phone menu and the footer.
 const links: { href: string; label: string; from?: "xl" | "menu" }[] = [
-  { href: "/", label: "Home" },
-  { href: "/features", label: "Business Suite" },
+  { href: "/", label: "Home", from: "menu" },
+  { href: "/ai-manager", label: "AI Manager" },
+  { href: "/features", label: "Features" },
+  { href: "/templates", label: "Websites" },
   { href: "/pricing", label: "Pricing" },
-  { href: "/templates", label: "Templates", from: "menu" },
   { href: "/solutions/direct-selling-software", label: "MLM Software", from: "xl" },
   { href: "/solutions", label: "Solutions", from: "xl" },
   { href: "/work", label: "Work", from: "menu" },
-  { href: "/about", label: "About", from: "xl" },
-  { href: "/franchise", label: "Franchise" },
+  { href: "/about", label: "About", from: "menu" },
+  { href: "/franchise", label: "Franchise", from: "xl" },
   { href: "/contact", label: "Contact" },
 ];
 
@@ -40,7 +41,7 @@ export function SiteNav() {
     <header className="sticky top-0 z-20 border-b border-border bg-surface/85 backdrop-blur">
       <div className="max-w-6xl xl:max-w-7xl 2xl:max-w-[90rem] mx-auto h-16 px-5 flex items-center justify-between">
         {/* The wordmark never shrinks (1 Nov 2026: at 1440px it was cut to "Shubh" behind Home); the menu grows with the screen instead:
-            lg = the five that matter, xl + Solutions/About; Templates/Work stay in the footer and the phone menu. */}
+            lg = the five that matter, xl + MLM/Solutions/Franchise; Home (the logo), Work and About stay in the footer and the phone menu. */}
         <div className="shrink-0"><Logo /></div>
 
         <nav className="hidden lg:flex items-center gap-0.5">
