@@ -6,13 +6,14 @@
 // Tokens come from the root (`advancedVars`, src/lib/site-advanced.ts): --r-ctl/--r-card/--r-tile/--r-img (shape),
 // --section-pad/--gap (density), --font-display/--font-text, and the OKLCH colour tokens (--paper, --paper-2, --ink,
 // --muted, --line, --accent, --accent-soft, --hero-ink, ...). A variant never hard-codes a colour, radius or font.
-import { createContext, useContext, useState, type ReactNode, type CSSProperties } from "react";
+import { createContext, useContext, useState, type ComponentProps, type HTMLAttributes, type ReactNode, type CSSProperties } from "react";
 import type { SiteHeads } from "@/lib/site-heads";
+import type { BannerCta, OwnBtn } from "@/lib/site-banner";
 import type { Card, CardLink } from "@/lib/types";
 import type { CardBrand } from "@/components/card-view";
 import type { AdvancedSpec } from "@/lib/site-advanced";
 import { Pic } from "@/components/pic";
-import { Icon } from "@/components/site-icons";
+import { Icon, type IconName } from "@/components/site-icons";
 import type { SiteContent, Offering } from "@/components/site-adv/content";
 import { INDIC, THEME_CSS } from "@/components/site-adv/theme";
 
@@ -28,6 +29,13 @@ export type AdvCtx = {
   t: (s: string) => string;
   /** The owner's "how many photos at most" for the gallery section, on the Home page of a website (site.heads.gallery.count); unset = the design's own limit. */
   galleryMax?: number;
+  /** The small label over the list ("What I do", "What we treat"), by the kind of work: a complete website from its trade's template keeps
+   *  a leader's work and a doctor's treatments as items, and "PRODUCTS" stood over them (28 Dec 2026). Unset = Products / Services. */
+  listWord?: string;
+  /** One section the owner added to Home (lib/home-parts.ts): the photos and reviews are that section's own, by its block's id. */
+  only?: string;
+  /** …and the design's own lists leave those sections out. */
+  skip?: ReadonlySet<string>;
   /** A fixed interface string in both languages: `ui("Call", "कॉल")`. Never for the owner's words. */
   ui: (en: string, hi: string) => string;
   /** A wa.me link opening with the business name and "I saw your website"; `text` replaces the opening line. */
@@ -85,8 +93,14 @@ export function StoryMore({ paras, x, className = "", limit = 560, slot }: { par
 
 /** The small line above a section title. */
 export function Eyebrow({ children, className = "", slot }: { children: ReactNode; className?: string; slot?: string }) {
-  if (!children) return null;
-  return <p className={`kicker ${className}`} data-slot={slot}>{children}</p>;
+  const own = useAboutKick(), words = (slot === "about.kicker" ? own : "") || children;
+  if (!words) return null;
+  return <p className={`kicker ${className}`} data-slot={slot}>{words}</p>;
+}
+/** The owner's own small label over the About, on Home (site.heads.about.kicker); "" = the design's own "Our story". */
+export function useAboutKick(): string {
+  const heads = useContext(HeadsCtx), home = useContext(HeadsHomeCtx), inOwn = useContext(OwnHeadCtx);
+  return (home && !inOwn && heads?.about?.kicker) || "";
 }
 /** A section title (display face). */
 export function H2({ children, className = "", as: Tag = "h2", slot }: { children: ReactNode; className?: string; as?: "h2" | "h3" | "p"; slot?: string }) {
@@ -112,21 +126,89 @@ export function Own({ part, f, children }: { part: "cta" | "footer"; f: "kicker"
 }
 /** The footer's line under the name: the owner's own (site.heads.footer.line), else the tagline / start of the About the footer
  *  always drew; nothing when there is neither. */
-export function FootLine({ className, blurb }: { className: string; blurb: string }) {
+export function FootLine({ className, blurb, slot = "footer.lede" }: { className: string; blurb: string;
+  /** "footer.line" where the design shows the banner's line there, not the tagline: typing on it gives the footer a line of its own. */
+  slot?: "footer.lede" | "footer.line" }) {
   const own = useContext(HeadsCtx)?.footer?.line;
-  return own || blurb ? <p className={className} data-slot="footer.lede">{own || blurb}</p> : null;
+  return own || blurb ? <p className={className} data-slot={slot}>{own || blurb}</p> : null;
 }
 /** A section's own switch (the rating line off, the "ask us" button off): the same on every page of the website. */
 export function useSectionSet(part: "proof" | "faq") { return useContext(HeadsCtx)?.[part]; }
+/** Inside a section the owner added to Home: its heading is the one the owner gave it, with nothing of the design's around it ("Photo
+ *  gallery" over the owner's "Festival photos", 28 Dec 2026). null = the design's own sections. */
+export const OwnHeadCtx = createContext<{ title: string } | null>(null);
 export function Head({ eyebrow: eyebrow0, title: title0, lede: lede0, className = "", align, split = false, part }: { eyebrow?: ReactNode; title: ReactNode; lede?: ReactNode; className?: string; align?: "center"; split?: boolean;
   /** The section's part (site-slots.ts PARTS): its three lines become the slots <part>.kicker / .title / .lede. */
   part?: string }) {
   const heads = useContext(HeadsCtx) as Record<string, { kicker?: string; title?: string; line?: string }> | null, home = useContext(HeadsHomeCtx);
-  const own = home ? heads?.[part ?? ""] : undefined;
-  const eyebrow = own?.kicker || eyebrow0, title = own?.title || title0, lede = own?.line || lede0;
+  // (a plain block — a button band, a video, a table — writes the owner's own words anyway: all of them stay)
+  const ownHead = useContext(OwnHeadCtx), mine = part?.startsWith("block.") ? null : ownHead;
+  const own = home && !mine ? heads?.[part ?? ""] : undefined;
+  const eyebrow = mine ? undefined : own?.kicker || eyebrow0, title = mine?.title || own?.title || title0, lede = mine ? undefined : own?.line || lede0;
   // A long heading (a program's full name, 77 letters on jaidevrajwal.com) reads across the page a size down (ADV_BASE_CSS .is-long).
   const long = typeof title === "string" && Array.from(title.trim()).length > 44;
   return <div className={`adv-head ${align === "center" ? "is-center" : ""} ${split && lede ? "is-split" : ""} ${long ? "is-long" : ""} ${className}`}><Eyebrow slot={part && `${part}.kicker`}>{eyebrow}</Eyebrow><H2 className={eyebrow ? "mt-3" : ""} slot={part && `${part}.title`}>{title}</H2><Lede slot={part && `${part}.lede`}>{lede}</Lede></div>;
+}
+
+/** The three lines over a section, for a design that draws its own headings (the whole-page designs, the bridal store): on Home the owner's
+ *  own words for that section, else the design's. The same store and the same rules as Head above. */
+export function useHeadWords(part: string, d: { kicker?: string; title?: string; line?: string } = {}): { kicker: string; title: string; line: string } {
+  const heads = useContext(HeadsCtx) as Record<string, { kicker?: string; title?: string; line?: string }> | null, home = useContext(HeadsHomeCtx);
+  const h = home ? heads?.[part] : undefined;
+  return { kicker: h?.kicker || d.kicker || "", title: h?.title || d.title || "", line: h?.line || d.line || "" };
+}
+/** The owner's "good to know" points a design draws, each with its place in the owner's list (about.<n>.point), so a tap on the third point
+ *  shown edits that point and not the third of the list. A mark in front ("✔ ") is the design's to draw. */
+export function pointsOf(c: SiteContent, max: number, ok: (t: string) => boolean = () => true): { t: string; n: number }[] {
+  return c.highlights.map((h, i) => ({ t: h.replace(/^[^\p{L}\p{N}]+/u, "").trim(), n: i + 1 })).filter((v) => v.t && ok(v.t)).slice(0, max);
+}
+/** The slot of a gallery photo (or its caption) by its place in the website's own list; undefined when the photo is not one of them. A
+ *  design that leaves out the photos it has drawn elsewhere numbered them by what was left, and a tap changed another photo (28 Dec 2026). */
+export function gallerySlot(c: SiteContent, url: string, f: "photo" | "caption" = "photo"): string | undefined {
+  const n = c.gallery.findIndex((g) => g.url === url);
+  return n >= 0 ? `gallery.${n + 1}.${f}` : undefined;
+}
+
+/* ---------- the banner of a design that draws its whole page ---------- */
+/** Set by the sliding banners (hero-slides.tsx): `inSlides` = this hero is one of several banners; `rest` = it is not the first.
+ *  A banner after the first has no page id, no h1 and no high-priority photo (the first banner is the page's title and LCP). */
+export const HeroSlideCtx = createContext<{ inSlides: boolean; rest: boolean }>({ inSlides: false, rest: false });
+/** The banner's big line: the page's h1, a plain line in a sliding banner after the first. */
+export function HeroH(p: HTMLAttributes<HTMLElement> & { "data-slot"?: string }) {
+  return useContext(HeroSlideCtx).rest ? <p {...p} /> : <h1 {...p} />;
+}
+/** The owner's offer tag over the banner's words (site.banner.badge); nothing when there is none. */
+export function HeroBadge({ c, x }: { c: SiteContent; x: AdvCtx }) {
+  return c.hm.badge ? <span className="bn-badge" lang={x.lang} data-slot="hero.badge">{x.t(c.hm.badge)}</span> : null;
+}
+/** The banner's photo, and under 700 px the owner's separate one for phones when there is one (site.banner.phone). */
+export function BannerPic({ c, slot = "hero.photo", plain = false, keep, ...p }: ComponentProps<typeof Photo> & { c: SiteContent; /** Not the banner's own photo (another slide's): no phone photo with it. */ plain?: boolean; /** The part of that other photo its owner chose to keep in view. */ keep?: string }) {
+  const { rest } = useContext(HeroSlideCtx), phone = plain ? undefined : c.hm.photo?.phone, more = rest ? { priority: false } : {};
+  // "Keep in view" (28 Dec 2026): the owner's point crops the banner photo in every whole-page design, in every look (five of the seven ignored it).
+  const at = keep ?? (!plain && p.src === c.hm.photo?.src ? c.hm.photo?.own : undefined), style = at ? ({ "--focus": at } as CSSProperties) : undefined;
+  if (!phone) return <Photo {...p} style={style} slot={slot} {...more} />;
+  return <><Photo {...p} style={style} slot={slot} {...more} className={`bn-wide ${p.className ?? ""}`} /><Photo {...p} src={phone} slot="hero.phone" {...more} className={`bn-phone ${p.className ?? ""}`} sizes="100vw" /></>;
+}
+/** One of the design's own banner buttons; `label` = the owner's words in place of the design's. */
+type OwnDraw = (label?: string) => ReactNode;
+const CTA_ICON: Partial<Record<BannerCta["kind"], IconName>> = { whatsapp: "whatsapp", call: "phone", map: "directions", link: "arrow-up-right" };
+/** The banner's two buttons in the design's own style (`cls`: the filled one, the plain one). The one the owner changed (the Banner panel,
+ *  site.banner) is theirs, the other stays the design's own; both taken off = nothing. */
+export function HeroBtns({ c, x, cls, one, two, className }: { c: SiteContent; x: AdvCtx; cls: readonly [string, string]; one: OwnDraw | null; two: OwnDraw | null; className?: string }) {
+  const draw = (own: OwnBtn | undefined, auto: OwnDraw | null, k: 0 | 1): ReactNode => {
+    if (own?.none) return null;
+    const b = own?.cta;
+    if (!b) return auto ? auto(own?.label) : null;
+    const slug = b.href.startsWith("#") ? b.href.slice(1) : "", out = b.kind === "whatsapp" || b.kind === "map" || b.kind === "link";
+    return (
+      <a key={k} className={cls[k]} data-slot={k ? "hero.cta2" : "hero.cta"} href={slug ? x.hrefFor(slug) : b.href} {...(out ? { target: "_blank", rel: "noreferrer" } : {})}
+        onClick={(e) => { x.track(`hero-${b.kind}`); if (slug) { e.preventDefault(); (x.goto ?? x.jump)(slug); } }}>
+        {CTA_ICON[b.kind] && <Icon name={CTA_ICON[b.kind]!} size={18} />}{b.label}
+      </a>
+    );
+  };
+  const a = draw(c.hm.btns?.one, one, 0), b = draw(c.hm.btns?.two, two, 1);
+  return a || b ? <div className={className} data-slot="hero.cta">{a}{b}</div> : null;
 }
 
 /** The three control shapes of the shared design system (filled, ghost, plain link); the corners follow the spec's shape. */
@@ -148,18 +230,11 @@ export function Stars({ n, size = 14 }: { n: number; size?: number }) {
 }
 
 /** A photo that fills its box (the box sets the aspect ratio); no photo -> a quiet tile with the first letter of `fallback`. */
-export function Photo({ src, alt = "", className = "", eager = false, priority = false, sizes, fallback, onClick, slot }: {
-  src?: string; alt?: string; className?: string; eager?: boolean; priority?: boolean; sizes?: string; fallback?: string; onClick?: () => void; slot?: string;
+export function Photo({ src, alt = "", className = "", eager = false, priority = false, sizes, fallback, onClick, slot, style }: {
+  src?: string; alt?: string; className?: string; eager?: boolean; priority?: boolean; sizes?: string; fallback?: string; onClick?: () => void; slot?: string; style?: CSSProperties;
 }) {
   if (!src) return <div className={`adv-tile ${className}`} aria-hidden="true" data-slot={slot}><span>{Array.from(fallback ?? "")[0] ?? ""}</span></div>;
-  return <Pic src={src} alt={alt} className={`adv-photo ${className}`} eager={eager} priority={priority} sizes={sizes ?? "(min-width: 1024px) 50vw, 100vw"} onClick={onClick} slot={slot} />;
-}
-
-/** The part of the banner photo the owner chose to keep in view (site.hero.focus with focusOwn), as the variable .adv-photo crops by.
- *  A point nobody chose is not used here: the whole-page designs crop as they always did. */
-export function ownFocus(card: { coverUrl?: string; site?: { hero?: { imageUrl?: string; focus?: string; focusOwn?: boolean } } }): CSSProperties | undefined {
-  const h = card.site?.hero;
-  return h?.focusOwn && (!h.imageUrl || h.imageUrl === card.coverUrl) && /^\d{1,3}% \d{1,3}%$/.test(h.focus ?? "") ? ({ "--focus": h.focus } as CSSProperties) : undefined;
+  return <Pic src={src} alt={alt} className={`adv-photo ${className}`} style={style} eager={eager} priority={priority} sizes={sizes ?? "(min-width: 1024px) 50vw, 100vw"} onClick={onClick} slot={slot} />;
 }
 
 /** The page's photos other than the banner's own, in page order (products, gallery, about). */
@@ -173,15 +248,18 @@ export function sparePhotos(c: SiteContent): string[] {
  *  then a mosaic banner's second inset and the About shared one). Few photos: the list wraps. */
 const SPARE_AT = { about: 4, process: 6, cta: 7 } as const;
 export function sparePhoto(c: SiteContent, role: keyof typeof SPARE_AT): string | undefined {
+  const own = c.pics?.[`${role}.photo`];
+  if (own) return own;
   const list = sparePhotos(c);
   return list.length ? list[SPARE_AT[role] % list.length] : c.photos[0];
 }
-/** The About pictures: the owner's own About photo first, then the spare photos from the About's place on, the banner's own last. */
+/** The About pictures: the owner's own About photo first, then the spare photos from the About's place on, the banner's own last. The
+ *  second and later ones are borrowed: the owner's pick for that place (about.2.photo, lib/site-pics.ts) stands in it when there is one. */
 export function aboutPhotos(c: SiteContent, cover: string | undefined, max: number): string[] {
   const spare = sparePhotos(c);
   const from = spare.length > 1 ? SPARE_AT.about % spare.length : 0;
   const list = [c.about?.image, ...spare.slice(from), ...spare.slice(0, from), cover].filter((u): u is string => !!u);
-  return list.filter((u, i) => list.indexOf(u) === i).slice(0, max);
+  return list.filter((u, i) => list.indexOf(u) === i).slice(0, max).map((u, i) => (i && c.pics?.[`about.${i + 1}.photo`]) || u);
 }
 
 /* ---------- the base CSS: rides in the page's one inline <style>, after the shared design-system CSS ---------- */

@@ -16,15 +16,18 @@
 // band), courses → services, timings → the courses' own spec rows and the hours, join → process (`step.<n>.*`), place → gallery,
 // about, results → trust, reviews → proof, visit, faq, talk → cta. Courses are `item.<n>.*` with n the item's place among all the items.
 import { HomeDrafts } from "@/components/site-adv/draft-host";
-import { Fragment, type ReactNode, useContext, useState } from "react";
+import { HomeParts } from "@/components/site-adv/home-parts";
+import { type ReactNode, useContext, useState } from "react";
+import { WholeHero } from "@/components/site-adv/hero-slides";
 import type { Card } from "@/lib/types";
 import { partAttr } from "@/lib/design-parts";
-import { CAMPUS_SECTIONS, showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
+import { TIME_LABEL } from "@/lib/home-parts";
+import { CAMPUS_SECTIONS, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
 import type { SiteContent } from "@/components/site-adv/content";
 import type { AdvCtxPlus, AdvPageEntry } from "@/components/site-adv/nav";
-import { MenuLinks } from "@/components/site-adv/nav";
+import { HeadCta, MenuLinks } from "@/components/site-adv/nav";
 import type { AdvRoute } from "@/components/site-adv/pages";
-import { FootLine, HeadsCtx, Photo } from "@/components/site-adv/shared";
+import { BannerPic, FootLine, HeadsCtx, HeroBadge, HeroBtns, HeroH, Photo, gallerySlot, useHeadWords } from "@/components/site-adv/shared";
 import { itemButtonLabel } from "@/lib/site-catalog";
 import { Icon } from "@/components/site-icons";
 import { linkHref } from "@/components/link-icon";
@@ -63,7 +66,6 @@ const splitFee = (p: string): [string, string] => {
   return m ? [m[1].trim(), m[2].trim()] : [p.trim(), ""];
 };
 /** A spec row that says WHEN a batch meets. */
-const TIME_LABEL = /tim|batch|schedule|slot|shift|समय|बैच|टाइम|शिफ्ट/i;
 /** An owner's line that states a result (a rank, a selection, marks, a pass): shown only in Results, and only because the owner wrote it. */
 const RESULT = /\b(results?|ranks?|AIR|selected|selections?|toppers?|qualified|cleared|passed|pass rate|scored?|marks|merit|placed|placements?|medals?|kg lost|lost \d+\s?kg)\b|\d+(?:\.\d+)?\s?%|रिज़ल्ट|रिजल्ट|रैंक|चयन|सिलेक्शन|टॉपर|उत्तीर्ण|अंक|प्रतिशत|मेडल|प्लेसमेंट/i;
 const FREE = /free\s+(demo|trial|class|session|visit)|फ्री\s*(डेमो|ट्रायल|क्लास)|मुफ़्त|मुफ्त|निःशुल्क/i;
@@ -156,12 +158,12 @@ const Book = ({ s, label, what, cls = "cp-btn cp-btn-sun", track }: { s: S; labe
   <BookTime username={s.card.username} x={s.x} service={what ? `${s.x.ui(...s.w.service)} — ${what}` : s.x.ui(...s.w.service)} label={label} className={cls} onOpen={() => s.x.track(track)} />;
 
 /** A section's heading: the owner's own small label / heading / line for that section (site.heads) first, else the design's. */
-function CpHead({ part, title, slot }: { part: "gallery" | "proof" | "faq" | "visit" | "process"; title: string; slot: string }) {
-  const own = useContext(HeadsCtx)?.[part];
+function CpHead({ part, cls = "cp-h2", ...d }: { part: string; kicker?: string; title: string; line?: string; cls?: string }) {
+  const h = useHeadWords(part, d);
   return (<>
-    {own?.kicker && <p className="cp-eyebrow">{own.kicker}</p>}
-    <h2 className="cp-h2" data-slot={slot}>{own?.title || title}</h2>
-    {own?.line && <p className="cp-head-line">{own.line}</p>}
+    {h.kicker && <p className="cp-eyebrow" data-slot={`${part}.kicker`}>{h.kicker}</p>}
+    <h2 className={cls} data-slot={`${part}.title`}>{h.title}</h2>
+    {h.line && <p className="cp-head-line" data-slot={`${part}.lede`}>{h.line}</p>}
   </>);
 }
 /** A course's Book button words: the owner's own (the item's, else the website's, site.catalog), else the design's; words that
@@ -184,7 +186,8 @@ function Header({ s, logo, lang }: { s: S; logo: ReactNode; lang: ReactNode }) {
         <a className="cp-logo" href={x.hrefFor(x.pages.home)} onClick={go(x.pages.home)} data-slot="header.logo">{logo}</a>
         <nav className="cp-nav"><MenuLinks x={x} max={5} link={link} go={go} /></nav>
         <div className="cp-hd-r">
-          {x.wa && <a className="cp-btn cp-btn-sun cp-btn-sm cp-hd-cta" data-slot="header.cta" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("cp-hd-ask")}><Icon name="whatsapp" size={17} />{x.ui("Enquire", "पूछताछ")}</a>}
+          <HeadCta x={x} go={go} base="whatsapp" cls="cp-btn cp-btn-sun cp-btn-sm" cls2="cp-btn cp-btn-line cp-btn-sm">
+            {x.wa && <a className="cp-btn cp-btn-sun cp-btn-sm cp-hd-cta" data-slot="header.cta" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("cp-hd-ask")}><Icon name="whatsapp" size={17} />{x.ui("Enquire", "पूछताछ")}</a>}</HeadCta>
           <button type="button" className="cp-round" onClick={() => setOpen(!openMenu)} aria-expanded={openMenu} aria-label={x.ui("Menu", "मेनू")}><Icon name="menu" size={18} /></button>
         </div>
       </div>
@@ -230,17 +233,17 @@ function Hero({ s, look }: { s: S; look?: string }) {
     <section data-sec="hero" className="cp-hero" data-pic={hero ? "" : undefined} data-look={hero ? look : undefined} data-flat={hero ? undefined : look}>
       <div className="cp-wrap cp-hero-in">
         <div className="cp-hero-txt">
+          <HeroBadge c={c} x={x} />
           {c.hm.kicker && <p className="cp-kicker" data-slot="hero.kicker"><i aria-hidden="true" />{x.t(c.hm.kicker)}</p>}
-          <h1 className="cp-h1" data-slot="hero.title">{x.t(c.hm.headline || c.name)}</h1>
+          <HeroH className="cp-h1" data-slot="hero.title">{x.t(c.hm.headline || c.name)}</HeroH>
           <span className="cp-bar" aria-hidden="true" />
           {c.hm.sub && <p className="cp-lede" data-slot="hero.sub">{x.t(c.hm.sub)}</p>}
-          <div className="cp-hero-btns" data-slot="hero.cta">
-            <Book s={s} label={x.ui(...w.book)} track="cp-hero-book" />
-            {cat && s.courses.length > 0 && <a className="cp-btn cp-btn-glass" data-slot="hero.cta2" href={cat.href} onClick={go(cat.slug)}>{x.ui(...w.courses)}</a>}
-          </div>
+          <HeroBtns c={c} x={x} className="cp-hero-btns" cls={["cp-btn cp-btn-sun", "cp-btn cp-btn-glass"]}
+            one={(l) => <Book key="1" s={s} label={l ?? x.ui(...w.book)} track="cp-hero-book" />}
+            two={cat && s.courses.length > 0 ? (l) => <a key="2" className="cp-btn cp-btn-glass" data-slot="hero.cta2" href={cat.href} onClick={go(cat.slug)}>{l ?? x.ui(...w.courses)}</a> : null} />
           {facts.length > 0 && <dl className="cp-facts">{facts.map((f, i) => <div key={i} data-slot={`trust.${i + 1}.item`}><dt>{x.t(f.value)}</dt><dd>{x.t(f.label)}</dd></div>)}</dl>}
         </div>
-        {hero && <div className="cp-hero-pic"><Photo src={hero} alt="" slot="hero.photo" eager priority sizes={look === "cover" ? "100vw" : look === "type" ? "190px" : "(min-width:900px) 520px, 100vw"} /></div>}
+        {hero && <div className="cp-hero-pic"><BannerPic c={c} src={hero} alt="" eager priority sizes={look === "cover" ? "100vw" : look === "type" ? "190px" : "(min-width:900px) 520px, 100vw"} /></div>}
       </div>
     </section>
   );
@@ -259,7 +262,7 @@ function Start({ s }: { s: S }) {
     <section data-sec="cta" className="cp-start">
       <div className="cp-wrap">
         <div className="cp-start-card">
-          <h2 className="cp-start-h" data-slot="quick.title">{x.ui("Start here", "यहाँ से शुरू करें")}</h2>
+          <CpHead part="quick" cls="cp-start-h" title={x.ui("Start here", "यहाँ से शुरू करें")} />
           <div className="cp-start-row" data-n={acts.length + 1}>
             <span className="cp-start-main" data-slot="quick.1.action"><Book s={s} label={x.ui(...w.book)} cls="cp-tile cp-tile-sun" track="cp-start-book" /></span>
             {acts.map((a, i) => (
@@ -268,7 +271,7 @@ function Start({ s }: { s: S }) {
               </a>
             ))}
           </div>
-          {notes.length > 0 && <ul className="cp-chips">{notes.map((v) => <li key={v.n} data-slot={`about.${v.n}.point`}><Icon name="check" size={15} strokeWidth={2.4} />{x.t(v.h)}</li>)}</ul>}
+          {notes.length > 0 && <ul className="cp-chips">{notes.map((v) => <li key={v.n}><Icon name="check" size={15} strokeWidth={2.4} /><span data-slot={`about.${v.n}.point`}>{x.t(v.h)}</span></li>)}</ul>}
         </div>
       </div>
     </section>
@@ -285,7 +288,7 @@ function Courses({ s, look }: { s: S; look?: string }) {
     <section data-sec="services" className="cp-sec cp-courses-sec" id="cp-courses" data-look={look}>
       <div className="cp-wrap">
         <div className="cp-head">
-          <h2 className="cp-h2" data-slot="services.title">{title}</h2>
+          <div><CpHead part="services" title={title} /></div>
           {cat && courses.length > shown.length && <a className="cp-link" data-ui="" href={cat.href} onClick={go(cat.slug)}>{x.ui(`${w.all[0]} (${courses.length})`, `${w.all[1]} (${courses.length})`)}<Icon name="arrow-right" size={16} /></a>}
         </div>
         <div className="cp-courses" data-n={Math.min(shown.length, 3)}>
@@ -329,7 +332,7 @@ function Timings({ s, hours }: { s: S; hours: boolean }) {
   if (times.length >= 2) return (
     <section data-sec="services" className="cp-sec cp-times-sec">
       <div className="cp-wrap cp-narrow">
-        <h2 className="cp-h2" data-ui="">{x.ui(...w.times)}</h2>
+        <CpHead part="desk" title={x.ui(...w.times)} />
         <ol className="cp-times">
           {times.map(({ it, k }) => {
             const n = s.no(it); const r = it.item.specs[k];
@@ -344,7 +347,7 @@ function Timings({ s, hours }: { s: S; hours: boolean }) {
   return (
     <section data-sec="visit" className="cp-sec cp-times-sec">
       <div className="cp-wrap cp-narrow">
-        <h2 className="cp-h2" data-ui="">{x.ui("Timings", "समय")}</h2>
+        <CpHead part="desk" title={x.ui("Timings", "समय")} />
         <ol className="cp-times">{rows.slice(0, 7).map((h, i) => <li key={i} data-slot={`visit.${i + 1}.hours`}><span className="cp-times-name">{x.t(h.day)}</span><span className="cp-times-at"><Icon name="clock" size={16} />{x.t(h.time)}</span></li>)}</ol>
       </div>
     </section>
@@ -358,7 +361,7 @@ function Join({ s }: { s: S }) {
   return (
     <section data-sec="process" className="cp-sec cp-join">
       <div className="cp-wrap">
-        <CpHead part="process" slot="process.title" title={x.ui(...w.join)} />
+        <CpHead part="process" title={x.ui(...w.join)} />
         <ol className="cp-steps" data-n={Math.min(c.steps.length, 4)}>
           {c.steps.map((st, i) => <li key={i}><b className="cp-step-no" aria-hidden="true">{i + 1}</b><h3 data-slot={`step.${i + 1}.name`}>{x.t(st.name)}</h3>{st.desc && <p data-slot={`step.${i + 1}.text`}>{x.t(st.desc)}</p>}</li>)}
         </ol>
@@ -370,7 +373,7 @@ function Join({ s }: { s: S }) {
 
 /** The place itself: classrooms, the gym floor, the ground — square photos with the owner's captions. */
 function Place({ s }: { s: S }) {
-  const { x, shots, w } = s;
+  const { c, x, shots, w } = s;
   if (shots.length < 3) return null;
   const urls = shots.map((g) => g.url);
   // One wide photo and then pairs on a phone (four: a square of four); on a computer the first stands tall beside two rows of two
@@ -380,12 +383,12 @@ function Place({ s }: { s: S }) {
   return (
     <section data-sec="gallery" className="cp-sec">
       <div className="cp-wrap">
-        <CpHead part="gallery" slot="gallery.title" title={x.ui(...w.place)} />
+        <CpHead part="gallery" title={x.ui(...w.place)} />
         <div className="cp-place" data-n={list.length}>
           {list.map((g, i) => (
             <figure key={g.url} className="cp-place-pic">
-              <button type="button" onClick={() => x.zoom(urls, i, g.label)} aria-label={g.label || `${x.ui("Photo", "फ़ोटो")} ${i + 1}`}><Photo src={g.url} alt={g.label} slot={`gallery.${i + 1}.photo`} sizes={i === 0 ? "(min-width:900px) 600px, 100vw" : "(min-width:900px) 300px, 50vw"} /></button>
-              {g.label && <figcaption data-slot={`gallery.${i + 1}.caption`}>{rupeeCommas(x.t(g.label))}</figcaption>}
+              <button type="button" onClick={() => x.zoom(urls, i, g.label)} aria-label={g.label || `${x.ui("Photo", "फ़ोटो")} ${i + 1}`}><Photo src={g.url} alt={g.label} slot={gallerySlot(c, g.url)} sizes={i === 0 ? "(min-width:900px) 600px, 100vw" : "(min-width:900px) 300px, 50vw"} /></button>
+              {g.label && <figcaption data-slot={gallerySlot(c, g.url, "caption")}>{rupeeCommas(x.t(g.label))}</figcaption>}
             </figure>
           ))}
         </div>
@@ -404,9 +407,8 @@ function Word({ s }: { s: S }) {
       <div className="cp-wrap cp-word-in" data-pic={aboutPic ? "" : undefined}>
         {aboutPic && <div className="cp-word-pic"><Photo src={aboutPic} alt="" slot="about.photo" sizes="(min-width:900px) 420px, 100vw" /></div>}
         <div>
-          <p className="cp-eyebrow" data-ui="">{x.ui(...w.word)}</p>
-          <h2 className="cp-h2" data-slot="about.title">{x.t(c.about?.title || x.ui(`About ${c.name}`, `${c.name} के बारे में`))}</h2>
-          {paras.slice(0, 2).map((p, i) => <p key={i} className="cp-word-p" data-slot={i === 0 ? "about.text" : `about.${i + 1}.text`}>{x.t(p)}</p>)}
+          <CpHead part="about" kicker={x.ui(...w.word)} title={x.t(c.about?.title || x.ui(`About ${c.name}`, `${c.name} के बारे में`))} />
+          {paras.slice(0, 2).map((p, i) => <p key={i} className="cp-word-p" data-slot={`about.${i + 1}.text`}>{x.t(p)}</p>)}
         </div>
       </div>
     </section>
@@ -420,8 +422,8 @@ function Results({ s }: { s: S }) {
   return (
     <section data-sec="trust" className="cp-sec">
       <div className="cp-wrap">
-        <h2 className="cp-h2" data-slot="trust.title">{x.ui("Our results", "हमारे रिज़ल्ट")}</h2>
-        <ul className="cp-results" data-n={results.length}>{results.map((v) => <li key={v.n} data-slot={`about.${v.n}.point`}><Icon name="star" size={20} fill />{x.t(v.h)}</li>)}</ul>
+        <CpHead part="trust" title={x.ui("Our results", "हमारे रिज़ल्ट")} />
+        <ul className="cp-results" data-n={results.length}>{results.map((v) => <li key={v.n}><Icon name="star" size={20} fill /><span data-slot={`about.${v.n}.point`}>{x.t(v.h)}</span></li>)}</ul>
       </div>
     </section>
   );
@@ -435,7 +437,7 @@ function Reviews({ s }: { s: S }) {
   return (
     <section data-sec="proof" className="cp-sec cp-revs-sec">
       <div className="cp-wrap">
-        <CpHead part="proof" slot="proof.title" title={c.reviews.total >= 3 && !avgOff ? x.ui(`${w.reviews[0]} · ${c.reviews.avg.toFixed(1)}★`, `${w.reviews[1]} · ${c.reviews.avg.toFixed(1)}★`) : x.ui(...w.reviews)} />
+        <CpHead part="proof" title={c.reviews.total >= 3 && !avgOff ? x.ui(`${w.reviews[0]} · ${c.reviews.avg.toFixed(1)}★`, `${w.reviews[1]} · ${c.reviews.avg.toFixed(1)}★`) : x.ui(...w.reviews)} />
         <div className="cp-revs">{revs.slice(0, 3).map((r, i) => <figure key={i} className="cp-rev"><blockquote data-slot={`review.${i + 1}.text`}>{x.t(r.text)}</blockquote><figcaption data-slot={`review.${i + 1}.name`}>{r.name}</figcaption></figure>)}</div>
       </div>
     </section>
@@ -452,7 +454,7 @@ function Visit({ s, hours }: { s: S; hours: boolean }) {
       <div className="cp-wrap">
         <div className="cp-visit" data-hours={rows.length ? "" : undefined}>
           <div>
-            <CpHead part="visit" slot="visit.title" title={x.ui(...w.visit)} />
+            <CpHead part="visit" title={x.ui(...w.visit)} />
             {v?.address && <p className="cp-visit-line" data-slot="visit.address"><Icon name="pin" size={20} />{x.t(v.address)}</p>}
             <div className="cp-visit-btns">
               {s.map && <a className="cp-btn cp-btn-ink" data-slot="visit.map" href={s.map} target="_blank" rel="noreferrer" onClick={() => x.track("cp-visit-map")}><Icon name="directions" size={18} />{x.ui("Get directions", "रास्ता देखें")}</a>}
@@ -472,7 +474,7 @@ function Faq({ s }: { s: S }) {
   return (
     <section data-sec="faq" className="cp-sec">
       <div className="cp-wrap cp-narrow">
-        <CpHead part="faq" slot="faq.title" title={x.ui(...w.faq)} />
+        <CpHead part="faq" title={x.ui(...w.faq)} />
         <div className="cp-faq">{c.faq.slice(0, 6).map((f, i) => <details key={i}><summary data-slot={`faq.${i + 1}.q`}>{x.t(f.q)}</summary><p data-slot={`faq.${i + 1}.a`}>{x.t(f.a)}</p></details>)}</div>
       </div>
     </section>
@@ -481,14 +483,14 @@ function Faq({ s }: { s: S }) {
 
 function Talk({ s }: { s: S }) {
   const { c, x, w } = s;
-  const own = useContext(HeadsCtx)?.cta;
+  const h = useHeadWords("cta", { title: x.ui(...w.talk), line: x.wa || s.call ? x.ui(`Pick a time that suits you — ${c.name} will confirm it with you.`, `अपनी सुविधा का समय चुनिए — ${c.name} आपसे पक्का कर लेंगे।`) : x.ui("Pick a time that suits you.", "अपनी सुविधा का समय चुनिए।") });
   return (
     <section data-sec="cta" className="cp-sec">
       <div className="cp-wrap">
         <div className="cp-talk">
-          {own?.kicker && <p className="cp-talk-k">{own.kicker}</p>}
-          <h2 data-slot="cta.title">{own?.title || x.ui(...w.talk)}</h2>
-          <p data-slot="cta.lede">{own?.line || (x.wa || s.call ? x.ui(`Pick a time that suits you — ${c.name} will confirm it with you.`, `अपनी सुविधा का समय चुनिए — ${c.name} आपसे पक्का कर लेंगे।`) : x.ui("Pick a time that suits you.", "अपनी सुविधा का समय चुनिए।"))}</p>
+          {h.kicker && <p className="cp-talk-k" data-slot="cta.kicker">{h.kicker}</p>}
+          <h2 data-slot="cta.title">{h.title}</h2>
+          <p data-slot="cta.lede">{h.line}</p>
           <div className="cp-talk-btns" data-slot="cta.action">
             <Book s={s} label={x.ui(...w.book)} cls="cp-btn cp-btn-ink" track="cp-talk-book" />
             {x.wa ? <a className="cp-btn cp-btn-line" data-slot="contact.whatsapp" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("cp-talk-wa")}><Icon name="whatsapp" size={18} />{x.ui("WhatsApp us", "WhatsApp करें")}</a>
@@ -511,7 +513,7 @@ function Home({ s, parts }: { s: S; parts: ShowroomParts }) {
     "campus-place": <Place s={s} />, about: <Word s={s} />, "campus-results": <Results s={s} />, reviews: <Reviews s={s} />, visit: <Visit s={s} hours={!hoursInTimings} />,
     faq: <Faq s={s} />, talk: <Talk s={s} />,
   };
-  return (<><Hero s={s} look={partAttr("campus", parts, "hero")} />{showroomOrder(parts, CAMPUS_SECTIONS).filter((k) => !hide.has(k)).map((k) => <Fragment key={k}><div data-wsec={k} style={{ display: "contents" }}>{draw[k]}</div></Fragment>)}</>);
+  return (<><WholeHero c={s.c} x={s.x} photo={s.hero} draw={(c, hero) => <Hero s={{ ...s, c, hero }} look={partAttr("campus", parts, "hero")} />} /><HomeParts list={CAMPUS_SECTIONS} parts={parts} draw={draw} inner="cp-inner" /></>);
 }
 
 export function CampusSite(props: Props) {
@@ -539,17 +541,17 @@ export const CAMPUS_CSS = `
 .cp-hd{position:sticky;top:0;z-index:40;background:var(--deep);color:#fff;border-bottom:1px solid rgba(255,255,255,.08)}
 .cp-hd-bar{display:flex;align-items:center;gap:16px;height:64px}
 .cp-logo{display:flex;align-items:center;min-width:0;max-width:52%;font-family:var(--font-display);font-size:20px;font-weight:800;color:#fff}
-.cp-logo img{max-height:44px;width:auto;background:#fff;border-radius:8px;padding:2px}
+.cp-logo img{max-height:44px;width:auto;background:#fff;border-radius:calc(8px*var(--rk,1));padding:2px}
 .cp-nav{display:none;gap:24px;margin-left:auto;font-weight:600;font-size:15px}
 .cp-nav a{padding:10px 0;border-bottom:3px solid transparent;opacity:.88}
 .cp-nav a[data-on]{border-color:var(--sun);opacity:1}
 .cp-hd-r{display:flex;align-items:center;gap:8px;margin-left:auto}
-.cp-round{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.06);flex:none}
+.cp-round{width:44px;height:44px;border-radius:calc(12px*var(--rk,1));display:grid;place-items:center;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.06);flex:none}
 .cp-menu{border-top:1px solid rgba(255,255,255,.12);padding:8px 20px 16px;display:grid;gap:2px;background:var(--deep)}
 .cp-menu a{padding:12px 4px;font-weight:600;border-bottom:1px solid rgba(255,255,255,.1)}
-.cp-menu-lang{padding-top:12px}
+.cp-menu-lang{padding-top:12px;color:#171a21}
 @media(min-width:900px){.cp-nav{display:flex}.cp-hd-r{margin-left:16px}}
-.cp-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 22px;border-radius:12px;border:0;font-weight:800;font-size:16px;white-space:nowrap;transition:transform .15s,box-shadow .15s;font-family:inherit}
+.cp-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 22px;border-radius:calc(12px*var(--rk,1));border:0;font-weight:800;font-size:16px;white-space:nowrap;transition:transform .15s,box-shadow .15s;font-family:inherit}
 .cp-btn:active{transform:translateY(1px)}
 .cp-btn-sm{min-height:44px;padding:0 16px;font-size:15px}
 .cp-btn-sun{background:var(--sun);color:var(--sun-ink);box-shadow:0 4px 0 #d9a21a}
@@ -566,20 +568,20 @@ export const CAMPUS_CSS = `
 .cp-kicker i{width:10px;height:10px;border-radius:3px;background:var(--sun);transform:rotate(45deg)}
 .cp-h1{font-family:var(--font-display);font-weight:800;font-size:clamp(38px,8.4vw,72px);line-height:1.02;letter-spacing:-.02em;margin:0;max-width:15ch}
 .cp-h1:lang(hi){line-height:1.2;letter-spacing:0}
-.cp-bar{display:block;width:84px;height:8px;border-radius:8px;background:var(--sun);margin:20px 0 0}
+.cp-bar{display:block;width:84px;height:8px;border-radius:calc(8px*var(--rk,1));background:var(--sun);margin:20px 0 0}
 .cp-lede{font-size:clamp(17px,2.2vw,20px);margin:18px 0 0;max-width:42ch;opacity:.92}
 .cp-hero-btns{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
 .cp-facts{display:flex;flex-wrap:wrap;gap:12px;margin:28px 0 0}
-.cp-facts div{padding:10px 16px;border-radius:12px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);min-width:0}
+.cp-facts div{padding:10px 16px;border-radius:calc(12px*var(--rk,1));background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);min-width:0}
 .cp-facts dt{font-family:var(--font-display);font-weight:800;font-size:22px;line-height:1.15;color:var(--sun)}
 .cp-facts dd{margin:0;font-size:15px;opacity:.85}
-.cp-hero-pic{position:relative;aspect-ratio:4/3;border-radius:24px;overflow:visible}
-.cp-hero-pic::before{content:"";position:absolute;inset:14px -10px -14px 10px;border-radius:24px;background:var(--sun)}
-.cp-hero-pic>*{position:relative;border-radius:24px;overflow:hidden;width:100%;height:100%;display:block}
-.cp-hero-pic img{width:100%;height:100%;object-fit:cover;border-radius:24px}
+.cp-hero-pic{position:relative;aspect-ratio:4/3;border-radius:calc(24px*var(--rk,1));overflow:visible}
+.cp-hero-pic::before{content:"";position:absolute;inset:14px -10px -14px 10px;border-radius:calc(24px*var(--rk,1));background:var(--sun)}
+.cp-hero-pic>*{position:relative;border-radius:calc(24px*var(--rk,1));overflow:hidden;width:100%;height:100%;display:block}
+.cp-hero-pic img{width:100%;height:100%;object-fit:cover;border-radius:calc(24px*var(--rk,1))}
 @media(min-width:900px){.cp-hero-pic{aspect-ratio:4/5;max-height:600px}}
 .cp-start{padding:28px 0 8px}
-.cp-start-card{background:var(--paper);border:1px solid var(--ln);border-radius:20px;padding:22px 18px;box-shadow:0 16px 40px -28px rgba(18,20,90,.45)}
+.cp-start-card{background:var(--paper);border:1px solid var(--ln);border-radius:calc(20px*var(--rk,1));padding:22px 18px;box-shadow:0 16px 40px -28px var(--deep-45,rgba(18,20,90,.45))}
 @media(min-width:900px){.cp-start-card{padding:26px 28px}}
 .cp-start-h{font-family:var(--font-display);font-weight:800;font-size:22px;margin:0 0 14px}
 .cp-start-row{display:grid;gap:10px;grid-template-columns:1fr 1fr}
@@ -589,12 +591,12 @@ export const CAMPUS_CSS = `
 .cp-start-row[data-n="4"] .cp-tile{flex-direction:column;gap:4px;padding:10px 6px;font-size:15px;line-height:1.2}
 .cp-start-row[data-n="4"] .cp-tile-sun{flex-direction:row;font-size:16px}
 @media(min-width:760px){.cp-start-row{grid-template-columns:repeat(4,1fr)}.cp-start-row[data-n="3"]{grid-template-columns:2fr 1fr 1fr}.cp-start-row[data-n="2"]{grid-template-columns:2fr 1fr}.cp-start-row .cp-tile-sun{grid-column:auto}.cp-start-row[data-n="4"] .cp-tile-sun{grid-column:auto}}
-.cp-tile{display:flex;align-items:center;justify-content:center;gap:10px;min-height:56px;padding:0 14px;border-radius:14px;background:var(--bg);border:1.5px solid var(--ln);font-weight:800;font-size:16px;text-align:center;font-family:inherit;color:var(--ink)}
+.cp-tile{display:flex;align-items:center;justify-content:center;gap:10px;min-height:56px;padding:0 14px;border-radius:calc(14px*var(--rk,1));background:var(--bg);border:1.5px solid var(--ln);font-weight:800;font-size:16px;text-align:center;font-family:inherit;color:var(--ink)}
 .cp-tile svg{color:var(--ind);flex:none}
 .cp-tile-sun{background:var(--sun);border-color:var(--sun);color:var(--sun-ink)}
 .cp-tile-sun svg{color:var(--sun-ink)}
 .cp-chips{list-style:none;display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 0;padding:0}
-.cp-chips li{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:#eceefe;color:var(--ind);font-weight:600;font-size:15px}
+.cp-chips li{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:var(--ind-t,#eceefe);color:var(--ind);font-weight:600;font-size:15px}
 .cp-sec{padding:60px 0}
 .cp-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:26px}
 .cp-head .cp-h2{margin:0}
@@ -607,15 +609,15 @@ export const CAMPUS_CSS = `
 .cp-courses{display:grid;gap:18px}
 @media(min-width:700px){.cp-courses{grid-template-columns:1fr 1fr}}
 @media(min-width:1040px){.cp-courses[data-n="3"]{grid-template-columns:repeat(3,1fr)}}
-.cp-course{display:flex;flex-direction:column;background:var(--paper);border:1px solid var(--ln);border-radius:20px;overflow:hidden;border-top:6px solid var(--ind)}
-.cp-course-pic{display:block;aspect-ratio:16/10;overflow:hidden;background:#e4e6f6}
+.cp-course{display:flex;flex-direction:column;background:var(--paper);border:1px solid var(--ln);border-radius:calc(20px*var(--rk,1));overflow:hidden;border-top:6px solid var(--ind)}
+.cp-course-pic{display:block;aspect-ratio:16/10;overflow:hidden;background:var(--ind-t2,#e4e6f6)}
 .cp-course-pic img{width:100%;height:100%;object-fit:cover;transition:transform .4s}
 .cp-course-pic:hover img{transform:scale(1.03)}
 .cp-course-body{display:flex;flex-direction:column;gap:10px;padding:20px;flex:1}
-.cp-badge{align-self:flex-start;padding:4px 12px;border-radius:8px;background:var(--sun);color:var(--sun-ink);font-weight:800;font-size:14px}
+.cp-badge{align-self:flex-start;padding:4px 12px;border-radius:calc(8px*var(--rk,1));background:var(--sun);color:var(--sun-ink);font-weight:800;font-size:14px}
 .cp-course h3{font-family:var(--font-display);font-weight:800;font-size:22px;line-height:1.2;margin:0}
 .cp-course-line{margin:0;color:var(--mu)}
-.cp-fee{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;margin:4px 0 0;padding:12px 14px;border-radius:12px;background:#eef0fc}
+.cp-fee{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;margin:4px 0 0;padding:12px 14px;border-radius:calc(12px*var(--rk,1));background:var(--ind-t,#eef0fc)}
 .cp-fee span{font-size:15px;font-weight:700;color:var(--mu)}
 .cp-fee b{font-family:var(--font-display);font-weight:800;font-size:26px;color:var(--ind);line-height:1.1}
 .cp-fee b small{font-family:var(--font-text);font-size:15px;font-weight:700;color:var(--mu)}
@@ -634,20 +636,20 @@ export const CAMPUS_CSS = `
 .cp-round-wa{border-color:var(--ln);background:#e8f8ee;color:#128c4a;width:48px;height:48px}
 .cp-times-sec{background:var(--deep);color:#fff}
 .cp-times{list-style:none;margin:0;padding:0;display:grid;gap:10px}
-.cp-times li{display:flex;justify-content:space-between;align-items:center;gap:8px 16px;flex-wrap:wrap;padding:16px 18px;border-radius:14px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)}
+.cp-times li{display:flex;justify-content:space-between;align-items:center;gap:8px 16px;flex-wrap:wrap;padding:16px 18px;border-radius:calc(14px*var(--rk,1));background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)}
 .cp-times-name{font-weight:800;font-size:17px;min-width:0;overflow-wrap:anywhere}
-.cp-times-at{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:10px;background:var(--sun);color:var(--sun-ink);font-weight:800;font-size:15px}
+.cp-times-at{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:calc(10px*var(--rk,1));background:var(--sun);color:var(--sun-ink);font-weight:800;font-size:15px}
 .cp-join{background:var(--paper);border-block:1px solid var(--ln)}
 .cp-steps{list-style:none;margin:0;padding:0;display:grid;gap:14px;counter-reset:s}
 @media(min-width:800px){.cp-steps[data-n="2"]{grid-template-columns:repeat(2,1fr)}.cp-steps[data-n="3"]{grid-template-columns:repeat(3,1fr)}.cp-steps[data-n="4"]{grid-template-columns:repeat(4,1fr)}}
-.cp-steps li{position:relative;padding:22px 20px 20px;border-radius:18px;background:var(--bg);border:1px solid var(--ln)}
-.cp-step-no{display:grid;place-items:center;width:46px;height:46px;border-radius:14px;background:var(--ind);color:var(--sun);font-family:var(--font-display);font-weight:800;font-size:22px;margin-bottom:12px}
+.cp-steps li{position:relative;padding:22px 20px 20px;border-radius:calc(18px*var(--rk,1));background:var(--bg);border:1px solid var(--ln)}
+.cp-step-no{display:grid;place-items:center;width:46px;height:46px;border-radius:calc(14px*var(--rk,1));background:var(--ind);color:var(--sun);font-family:var(--font-display);font-weight:800;font-size:22px;margin-bottom:12px}
 .cp-steps h3{margin:0;font-family:var(--font-display);font-weight:800;font-size:20px;line-height:1.25}
 .cp-steps p{margin:6px 0 0;color:var(--mu)}
 .cp-join-btn{margin-top:24px;display:flex}
 .cp-place{display:grid;gap:12px;grid-template-columns:1fr 1fr}
 .cp-place-pic{margin:0;min-width:0}
-.cp-place-pic button{display:block;width:100%;padding:0;border:0;border-radius:16px;overflow:hidden;aspect-ratio:1;background:#e4e6f6}
+.cp-place-pic button{display:block;width:100%;padding:0;border:0;border-radius:calc(16px*var(--rk,1));overflow:hidden;aspect-ratio:1;background:var(--ind-t2,#e4e6f6)}
 .cp-place-pic:first-child{grid-column:1/-1}
 .cp-place-pic:first-child button{aspect-ratio:16/9}
 .cp-place-pic img{width:100%;height:100%;object-fit:cover}
@@ -657,22 +659,24 @@ export const CAMPUS_CSS = `
 .cp-word{background:var(--ind);color:#fff}
 .cp-word-in{display:grid;gap:28px;align-items:center}
 @media(min-width:900px){.cp-word-in[data-pic]{grid-template-columns:4fr 7fr;gap:56px}}
-.cp-word-pic{position:relative;border-radius:24px;overflow:hidden;aspect-ratio:4/5;max-height:520px;border:6px solid var(--sun)}
+.cp-word-pic{position:relative;border-radius:calc(24px*var(--rk,1));overflow:hidden;aspect-ratio:4/5;max-height:520px;border:6px solid var(--sun)}
 .cp-word-pic img{width:100%;height:100%;object-fit:cover}
 .cp-word .cp-h2{color:#fff}
 .cp-word-p{margin:0 0 14px;font-size:18px;max-width:60ch;opacity:.94}
 .cp-results{list-style:none;margin:0;padding:0;display:grid;gap:12px}
 @media(min-width:760px){.cp-results[data-n="2"],.cp-results[data-n="4"]{grid-template-columns:1fr 1fr}.cp-results[data-n="3"]{grid-template-columns:repeat(3,1fr)}}
-.cp-results li{display:flex;gap:12px;align-items:flex-start;padding:20px;border-radius:16px;background:var(--sun);color:var(--sun-ink);font-weight:800;font-size:18px;line-height:1.35}
+.cp-results li{display:flex;gap:12px;align-items:flex-start;padding:20px;border-radius:calc(16px*var(--rk,1));background:var(--sun);color:var(--sun-ink);font-weight:800;font-size:18px;line-height:1.35}
 .cp-results svg{flex:none;margin-top:2px}
 .cp-revs{display:grid;gap:16px}
 @media(min-width:900px){.cp-revs{grid-template-columns:repeat(3,1fr)}}
-.cp-rev{margin:0;padding:24px;border-radius:18px;background:var(--paper);border:1px solid var(--ln);border-left:6px solid var(--sun)}
+.cp-rev{margin:0;padding:24px;border-radius:calc(18px*var(--rk,1));background:var(--paper);border:1px solid var(--ln);border-left:6px solid var(--sun)}
 .cp-rev blockquote{margin:0;font-size:17px}
 .cp-rev figcaption{margin-top:14px;font-weight:800;color:var(--ind);font-size:15px}
-.cp-visit{display:grid;gap:24px;padding:28px 22px;border-radius:22px;background:var(--paper);border:2px solid var(--ind)}
+.cp-visit{display:grid;gap:24px;padding:28px 22px;border-radius:calc(22px*var(--rk,1));background:var(--paper);border:2px solid var(--ind)}
 @media(min-width:900px){.cp-visit[data-hours]{grid-template-columns:1.2fr 1fr;padding:40px 44px}.cp-visit{padding:40px 44px}}
 .cp-visit .cp-h2{margin-bottom:14px}
+/* the space under a heading (the shared reset is stronger than one class) */
+.site .cp .cp-h2{margin-bottom:26px}.site .cp .cp-head .cp-h2{margin-bottom:0}.site .cp .cp-visit .cp-h2{margin-bottom:14px}
 .cp-visit-line{display:flex;gap:10px;align-items:flex-start;margin:0;font-size:17px;font-weight:600}
 .cp-visit-line svg{flex:none;margin-top:3px;color:var(--ind)}
 .cp-visit-btns{display:flex;flex-wrap:wrap;gap:12px;margin-top:20px}
@@ -682,13 +686,13 @@ export const CAMPUS_CSS = `
 .cp-hours dt{font-weight:700}
 .cp-hours dd{margin:0;color:var(--mu);text-align:right}
 .cp-faq{display:grid;gap:10px}
-.cp-faq details{border-radius:14px;background:var(--paper);border:1px solid var(--ln);padding:0 18px}
+.cp-faq details{border-radius:calc(14px*var(--rk,1));background:var(--paper);border:1px solid var(--ln);padding:0 18px}
 .cp-faq summary{cursor:pointer;list-style:none;padding:16px 36px 16px 0;font-weight:800;font-size:17px;position:relative;min-height:44px}
 .cp-faq summary::-webkit-details-marker{display:none}
-.cp-faq summary::after{content:"+";position:absolute;right:0;top:12px;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:var(--ind);color:#fff;font-size:20px;line-height:1}
+.cp-faq summary::after{content:"+";position:absolute;right:0;top:12px;width:28px;height:28px;border-radius:calc(8px*var(--rk,1));display:grid;place-items:center;background:var(--ind);color:#fff;font-size:20px;line-height:1}
 .cp-faq details[open] summary::after{content:"–";background:var(--sun);color:var(--sun-ink)}
 .cp-faq p{margin:0 0 18px;color:var(--mu)}
-.cp-talk{background:var(--sun);color:var(--sun-ink);border-radius:26px;padding:44px 24px;text-align:center;position:relative;overflow:hidden}
+.cp-talk{background:var(--sun);color:var(--sun-ink);border-radius:calc(26px*var(--rk,1));padding:44px 24px;text-align:center;position:relative;overflow:hidden}
 .cp-talk::before{content:"";position:absolute;left:-60px;bottom:-60px;width:200px;height:200px;border-radius:50%;border:28px solid rgba(255,255,255,.35)}
 .cp-talk h2{position:relative;font-family:var(--font-display);font-weight:800;font-size:clamp(30px,5vw,50px);line-height:1.06;letter-spacing:-.015em;margin:0}
 .cp-talk h2:lang(hi){line-height:1.25;letter-spacing:0}
@@ -696,7 +700,7 @@ export const CAMPUS_CSS = `
 .cp-talk .cp-talk-k{margin:0 0 10px;font-size:15px;font-weight:800}
 .cp-talk-btns{position:relative;display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-top:24px}
 .cp-talk .cp-btn-line{color:var(--sun-ink)}
-.cp-ft{background:var(--ink);color:#e3e5f7;padding:36px 0 24px;margin-top:24px;border-top:8px solid var(--sun)}
+.cp-ft{background:var(--ink);color:var(--ft-w,#e3e5f7);padding:36px 0 24px;margin-top:24px;border-top:8px solid var(--sun)}
 @media(max-width:899px){.cp-ft{padding-bottom:84px}}
 .cp-ft-in{display:grid;gap:24px}
 @media(min-width:900px){.cp-ft-in{grid-template-columns:1fr 1fr}}
@@ -708,7 +712,7 @@ export const CAMPUS_CSS = `
 @media(max-width:599px){.cp-ft-nav{display:grid;grid-template-columns:1fr 1fr}}
 .cp-ft-bottom{margin-top:28px;padding-top:18px;border-top:1px solid rgba(255,255,255,.14);font-size:14px;opacity:.75}
 .cp-float-at{position:fixed;right:16px;bottom:16px;z-index:45}
-.cp-float{display:inline-flex;align-items:center;gap:8px;min-height:52px;padding:0 20px 0 16px;border-radius:14px;border:0;background:var(--sun);color:var(--sun-ink);font-weight:800;font-size:16px;font-family:inherit;box-shadow:0 4px 0 #d9a21a,0 12px 28px rgba(18,20,90,.35)}
+.cp-float{display:inline-flex;align-items:center;gap:8px;min-height:52px;padding:0 20px 0 16px;border-radius:calc(14px*var(--rk,1));border:0;background:var(--sun);color:var(--sun-ink);font-weight:800;font-size:16px;font-family:inherit;box-shadow:0 4px 0 #d9a21a,0 12px 28px var(--deep-35,rgba(18,20,90,.35))}
 /* Above the chat button (card-chat.tsx), which sits bottom right on a wide screen. */
 @media(min-width:1100px){.site:has(> .shadow-float) .cp-float-at{bottom:84px}}
 .cp-inner{padding:28px 0 40px}
@@ -718,7 +722,7 @@ export const CAMPUS_CSS = `
 .cp-hero[data-look=cover] .cp-hero-in{position:static;width:100%;grid-template-columns:minmax(0,1fr);padding-top:120px;padding-bottom:44px}
 .cp-hero[data-look=cover] .cp-hero-txt{position:relative;z-index:2}
 .cp-hero[data-look=cover] .cp-hero-pic{position:absolute;inset:0;aspect-ratio:auto;max-height:none;border-radius:0}
-.cp-hero[data-look=cover] .cp-hero-pic::before{inset:0;z-index:1;border-radius:0;background:linear-gradient(180deg,rgba(18,20,90,.28) 0%,rgba(18,20,90,.9) 100%)}
+.cp-hero[data-look=cover] .cp-hero-pic::before{inset:0;z-index:1;border-radius:0;background:linear-gradient(180deg,var(--deep-28,rgba(18,20,90,.28)) 0%,var(--deep-90,rgba(18,20,90,.9)) 100%)}
 .cp-hero[data-look=cover] .cp-hero-pic>*,.cp-hero[data-look=cover] .cp-hero-pic img{border-radius:0}
 .cp-hero[data-look=type] .cp-hero-in{grid-template-columns:minmax(0,1fr);justify-items:center;gap:24px;padding-top:40px;padding-bottom:52px}
 .cp-hero[data-look=type] .cp-hero-in,.cp-hero[data-flat=type] .cp-hero-in{text-align:center}

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createJiti } from "jiti";
 const jiti = createJiti(import.meta.url, { alias: { "@": new URL("..", import.meta.url).pathname } });
-const { cleanBanner, bannerOf, bannerButtons, bannerCan, bannerAttrs, slideMs, bannerWarnings } = await jiti.import("./site-banner.ts");
+const { cleanBanner, bannerOf, bannerButtons, ownButtons, bannerCan, bannerAttrs, slideMs, bannerWarnings } = await jiti.import("./site-banner.ts");
 
 const facts = {
   hi: false,
@@ -93,7 +93,11 @@ test("what each design can draw", () => {
   assert.deepEqual(bannerCan("adv", "glass-card").side, []);
   assert.equal(bannerCan("adv", "glass-card").size, true);
   assert.equal(bannerCan("adv", "storefront").buttons, true);
-  assert.equal(bannerCan("whole").size, false);
+  // a whole-page design places its words itself; the rest of its banner is the owner's, as in every other design (28 Dec 2026)
+  const whole = bannerCan("whole");
+  for (const k of ["size", "buttons", "kicker", "badge", "speed", "phone"]) assert.equal(whole[k], true, k);
+  for (const k of ["place", "height", "ink", "shade"]) assert.equal(whole[k], false, k);
+  assert.deepEqual(whole.side, []);
   assert.equal(bannerCan("basic").buttons, true);
   assert.equal(bannerCan("basic").badge, false);
 });
@@ -103,9 +107,20 @@ test("only what the design can draw reaches the page", () => {
   assert.deepEqual(bannerAttrs(b, bannerCan("adv", "full-bleed")), { "data-side": "center", "data-place": "top", "data-size": "l", "data-h": "s", "data-ink": "dark", "data-shade": "deep" });
   assert.deepEqual(bannerAttrs(b, bannerCan("adv", "split-frame")), { "data-size": "l" });
   assert.deepEqual(bannerAttrs({ side: "right" }, bannerCan("adv", "split-frame")), { "data-side": "right" });
-  assert.equal(bannerAttrs(b, bannerCan("whole")), null);
+  assert.deepEqual(bannerAttrs(b, bannerCan("whole")), { "data-size": "l" });
+  assert.equal(bannerAttrs({ side: "center", height: "s" }, bannerCan("whole")), null);
   assert.equal(bannerAttrs(null, bannerCan("adv", "full-bleed")), null);
   assert.equal(bannerAttrs({ badge: "Sale" }, bannerCan("adv", "full-bleed")), null);
+});
+
+test("a design that draws its own two buttons changes only the one the owner set", () => {
+  assert.equal(ownButtons(null, facts), null);
+  assert.equal(ownButtons({ badge: "Sale" }, facts), null);
+  assert.deepEqual(ownButtons({ btn1: { label: "Book now" } }, facts), { one: { label: "Book now" } });
+  assert.deepEqual(ownButtons({ btn2: { kind: "page", page: "p1" } }, facts), { two: { cta: { label: "Collection", href: "#collection", kind: "book" } } });
+  assert.deepEqual(ownButtons({ btn1: { kind: "none" }, btn2: { kind: "call", label: "Ring us" } }, facts), { one: { none: true }, two: { cta: { label: "Ring us", href: "tel:9876543210", kind: "call" } } });
+  // the card cannot back it (the page is gone, no number): the design keeps its own button
+  assert.equal(ownButtons({ btn1: { kind: "page", page: "gone" } }, facts), null);
 });
 
 test("long lines are named", () => {

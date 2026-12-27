@@ -11,7 +11,8 @@ import { hash32, livePages, pageRole, type AdvPageRole, type AdvancedSpec, homeS
 import type { AdvCtx } from "@/components/site-adv/shared";
 import { Icon } from "@/components/site-icons";
 import { linkHref } from "@/components/link-icon";
-import { drawnLayout, fitMenu, headerOf, homePartLive, menuTargets, menuUrl, resolveMenu, secondCta, type HeaderCta, type MenuNode, type MenuTarget, type SiteHeader } from "@/lib/site-header";
+import { drawnLayout, fitMenu, headerOf, menuTargets, menuUrl, resolveMenu, secondCta, type HeaderCta, type MenuNode, type MenuTarget, type SiteHeader } from "@/lib/site-header";
+import { partOnShow } from "@/lib/home-parts";
 import { INDIC } from "@/components/site-adv/theme";
 
 /* ================= the list of pages ================= */
@@ -79,22 +80,30 @@ export function buildPages(card: Card, opts: { hrefFor: (slug: string) => string
   const home = list.find((e) => e.role === "home")?.slug ?? first;
   const byRole: AdvPages["byRole"] = (role) => list.find((e) => e.role === role);
   const header = headerOf(card);
-  const extras = menuTargets(header, (sec) => homePartLive(card, sec)).map((l): AdvPageEntry => ({ id: l.id, slug: l.id, role: "page", label: l.label, owner: true, href: l.url ?? opts.hrefFor(home), primary: false, to: l.url ? { url: l.url } : { sec: l.sec } }));
+  // (a part of Home said on one design leads to the section that stands for it in the design on show: lib/home-parts.ts partOnShow)
+  const extras = menuTargets(header, (sec) => !!partOnShow(card, sec)).map((l): AdvPageEntry => ({ id: l.id, slug: l.id, role: "page", label: l.label, owner: true, href: l.url ?? opts.hrefFor(home), primary: false, to: l.url ? { url: l.url } : { sec: partOnShow(card, l.sec ?? "") } }));
   return { list, extras, menu: resolveMenu([...list, ...extras], header), header, home, active: opts.active, byRole, forSection: (key) => (SECTION_ROLE[key] ? byRole(SECTION_ROLE[key]) : undefined) };
 }
 
 /* ================= small choices from the seed ================= */
 
 export type Chrome = { header: "bar" | "split"; mast: "ink" | "type" | "split" | "poster" };
+/** The inner pages' masthead under each banner made for a kind of work (heroes-trade.tsx). */
+const TRADE_MAST: [Chrome["mast"], string[]][] = [
+  ["ink", ["call-curve", "nameplate", "blueprint", "noticeboard", "speed", "stage"]],
+  ["type", ["front-page", "device", "shade-fan", "ticket", "letterhead", "open-book"]],
+  ["poster", ["shelf", "photo-columns", "jharokha"]],
+  ["split", ["menu-board", "front-desk", "seal", "postcards", "thali", "path"]],
+];
 export function chromeOf(spec: AdvancedSpec): Chrome {
   const h = hash32(`${spec.seed}|chrome`);
   const hero = spec.hero;
-  const mast: Chrome["mast"] =
-    hero === "editorial-marquee" || hero === "masthead" ? "type"
+  const mast: Chrome["mast"] = TRADE_MAST.find(([, ids]) => ids.includes(hero))?.[0] ??
+    (hero === "editorial-marquee" || hero === "masthead" ? "type"
     : hero === "centered-minimal" || hero === "stacked-poster" ? "poster"
     : hero === "split-frame" || hero === "mosaic" ? (h % 2 ? "split" : "type")
     : hero === "full-bleed" || hero === "glass-card" || hero === "video-first" || hero === "diagonal" ? (h % 3 === 0 ? "split" : "ink")
-    : (["ink", "type", "split", "poster"] as const)[h % 4];
+    : (["ink", "type", "split", "poster"] as const)[h % 4]);
   // Always the bar (16 Dec 2026): the split one only holds a logo picture and a short menu, so it is the owner's choice, never ours.
   return { header: "bar", mast };
 }
@@ -421,6 +430,47 @@ const addressOf = (x: AdvCtxPlus): string => {
   return x.card.seo?.city ?? "";
 };
 
+/* ================= the owner's header buttons for a design that draws its own header ================= */
+
+type CtaDraw = { kind: string; href: string; words: string; icon?: "whatsapp" | "phone" | "pin"; page?: string; out?: boolean };
+/** One of the owner's header buttons, ready to draw; null = none is set, or it cannot work here (no number, the page is gone). */
+function ctaOf(x: AdvCtxPlus, c: HeaderCta | null | undefined): CtaDraw | null {
+  if (!c || c.kind === "none") return null;
+  const say = (auto: string) => (c.label ? x.t(c.label) : auto);
+  if (c.kind === "whatsapp") return x.wa ? { kind: c.kind, href: x.waHref(), words: say(x.ui("Enquire", "पूछें")), icon: "whatsapp", out: true } : null;
+  if (c.kind === "call") return x.phone ? { kind: c.kind, href: linkHref(x.phone.type, x.phone.value), words: say(x.ui("Call", "कॉल")), icon: "phone" } : null;
+  if (c.kind === "map") { const m = mapOf(x); return m ? { kind: c.kind, href: m, words: say(x.ui("Directions", "रास्ता देखें")), icon: "pin", out: true } : null; }
+  if (c.kind === "page") { const e = x.pages.list.find((q) => q.id === c.page); return e ? { kind: c.kind, href: e.href, words: say(e.owner ? x.t(e.label) : e.label), page: e.slug } : null; }
+  const url = menuUrl(c.url);
+  return url ? { kind: c.kind, href: url, words: say(x.ui("Open link", "Link खोलें")), out: true } : null;
+}
+/** The same two settings as in AdvHeader above (site.header.cta / cta2). `base`: what the design's own button does; the owner's same choice
+ *  without words of his own keeps that button ("auto"). */
+function headCtas(x: AdvCtxPlus, base = ""): { first: CtaDraw | "auto" | null; second: CtaDraw | null } {
+  const hd = x.pages.header, set = hd?.cta;
+  const mine = ctaOf(x, set);
+  const first = set?.kind === "none" ? null : mine && !(mine.kind === base && !set?.label) ? mine : "auto";
+  const auto = base === "call" && x.phone ? "call" : base === "book" ? "none" : x.wa ? "whatsapp" : "call";
+  const second = ctaOf(x, secondCta(hd, mine && set ? set : { kind: auto }, (c) => !!ctaOf(x, c)));
+  return { first, second };
+}
+const CtaLink = ({ x, b, cls, go, from }: { x: AdvCtxPlus; b: CtaDraw; cls: string; go: (slug: string) => (ev: React.MouseEvent) => void; from: string }) => (
+  <a className={cls} data-slot="header.cta" href={b.href} {...(b.out ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+    onClick={(ev) => { x.track(`${from}-${b.kind}`); if (b.page) go(b.page)(ev); }}>{b.icon && <Icon name={b.icon} />}{b.words}</a>
+);
+/**
+ * The button in the header of a whole-page design or of a bridal store: `children` is the design's own; the owner's button (editor →
+ * Header → Buttons, the same setting as in the designs made of sections) stands in its place in the design's button style, the second one
+ * plain at its left. With nothing set the header is what it always was. On a phone they are lines of the ☰ menu (MenuLinks).
+ */
+export function HeadCta({ x, go, base, cls, cls2, children }: {
+  x: AdvCtxPlus; go: (slug: string) => (ev: React.MouseEvent) => void; base: "whatsapp" | "call" | "book"; cls: string; cls2: string; children?: ReactNode;
+}): ReactNode {
+  const { first, second } = headCtas(x, base);
+  if (first === "auto" && !second) return children;
+  return <span className="hm-cta">{second && <CtaLink x={x} b={second} cls={cls2} go={go} from="head2" />}{first === "auto" ? children : first && <CtaLink x={x} b={first} cls={cls} go={go} from="head" />}</span>;
+}
+
 /* ================= the owner's menu for a design that draws its own header ================= */
 
 /**
@@ -431,31 +481,44 @@ const addressOf = (x: AdvCtxPlus): string => {
  * With no menu stored it returns exactly what these headers drew before: the pages other than home, the first `max` on the bar.
  * `all`: the open (phone) menu — every line, a dropdown as its name over its pages.
  */
-export function MenuLinks({ x, max, all, flatNarrow, link, go }: {
+export function MenuLinks(p: MenuLinksProps) {
+  const { first, second } = headCtas(p.x);
+  // The owner's header buttons as lines of the menu on a phone, where the header has no room for them.
+  const own = p.all || p.flatNarrow ? [first !== "auto" && first, second].filter((b): b is CtaDraw => !!b) : [];
+  return <><MenuLines {...p} max={p.max && second ? p.max - 1 : p.max} />{own.length > 0 && <span className="hm-phone">{own.map((b, i) => <CtaLink key={i} x={p.x} b={b} cls="hm-line" go={p.go} from="menu" />)}</span>}</>;
+}
+type MenuLinksProps = {
   x: AdvCtxPlus; max?: number; all?: boolean;
   /** The strip scrolls sideways at 1024px and under (the stores): a list hung under it would be cut off, so there the dropdown's pages stand flat. */
   flatNarrow?: boolean;
   link: (e: AdvPageEntry, own?: string) => ReactNode;
   go: (slug: string) => (ev: React.MouseEvent) => void;
-}) {
+};
+function MenuLines({ x, max, all, flatNarrow, link, go }: MenuLinksProps) {
   const [open, setOpen] = useState("");
   const hov = useRef(false);
   useEffect(() => {
     if (!open) return;
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(""); };
-    const out = (e: MouseEvent) => { if (!(e.target as HTMLElement | null)?.closest?.(".hm-dd")) setOpen(""); };
+    const out = (e: MouseEvent) => { if (!(e.target as HTMLElement | null)?.closest?.(".hm-dd,.hm-fold")) setOpen(""); };
     window.addEventListener("keydown", key); document.addEventListener("click", out);
     return () => { window.removeEventListener("keydown", key); document.removeEventListener("click", out); };
   }, [open]);
   const rest = x.pages.list.filter((e) => e.role !== "home");
   if (!x.pages.header?.menu?.length) return <>{(all || !max ? rest : rest.slice(0, max)).map((e) => link(e))}</>;
   if (all) {
-    return <>{x.pages.menu.map((n) => (n.kind === "page" ? link(n.entry, n.label) : (
-      <span key={`g-${n.id}`} className="hm-group" style={{ display: "contents" }}>
-        {n.parent ? link(n.parent.entry, n.parent.label) : <span className="hm-head">{x.t(n.label)}</span>}
-        {n.items.map((c) => link(c.entry, c.label))}
-      </span>
-    )))}</>;
+    // (the owner may fold them: editor → Header → Menu, "open the pages under a page with a ▾")
+    const fold = x.pages.header?.fold === true;
+    return <>{x.pages.menu.map((n) => {
+      if (n.kind === "page") return link(n.entry, n.label);
+      const isOpen = open === n.id, name = n.parent ? link(n.parent.entry, n.parent.label) : <span className="hm-head">{x.t(n.label)}</span>;
+      return (
+        <span key={`g-${n.id}`} className="hm-group" style={{ display: "contents" }}>
+          {fold ? <span className="hm-fold" data-open={isOpen ? "" : undefined}>{name}<button type="button" aria-expanded={isOpen} aria-label={x.ui("Pages under it", "इसके pages")} onClick={() => setOpen(isOpen ? "" : n.id)}><i aria-hidden="true" /></button></span> : name}
+          {(!fold || isOpen) && n.items.map((c) => link(c.entry, c.label))}
+        </span>
+      );
+    })}</>;
   }
   const nodes = max ? fitMenu(x.pages.menu, max, x.ui("More", "और")) : x.pages.menu;
   return <>{nodes.map((n) => {
@@ -508,6 +571,20 @@ export const MENU_CSS = `
 .hm-narrow{display:none}
 @media (max-width:1024px){.hm-narrow{display:contents}.hm-dd.hm-wide{display:none}}
 .hm-head{display:block;margin-top:.9em;font-size:.72em;font-weight:600;letter-spacing:.1em;text-transform:uppercase;opacity:.6}
+.hm-fold{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.hm-fold>:first-child{flex:1;min-width:0}
+.hm-fold>button{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:0;background:none;color:inherit;cursor:pointer}
+.hm-fold i{width:.55em;height:.55em;margin-top:-.25em;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);transition:transform .2s}
+.hm-fold[data-open] i{margin-top:.2em;transform:rotate(-135deg)}
+/* the owner's header buttons: beside the design's own from a small tablet up, lines of the menu on a phone */
+.hm-cta{display:contents}
+.hm-phone{display:none}
+.hm-line svg{display:inline-block;width:1.1em;height:1.1em;margin-right:.45em;vertical-align:-.18em}
+@media (max-width:639px){.hm-cta>a[data-slot="header.cta"][data-slot]{display:none}.hm-phone{display:contents}}
+/* the header scrolls away with the page, and the logo's size: the owner's settings, in every design that draws its own header */
+.site[data-hd-static] header:is(.kt-hd,.cp-hd,.cr-hd,.dk-hd,.ets-hd,.pf-hd,.sr-hd,.s1-hd,.s2-hd){position:relative}
+.site[data-hd-logo=s] header [data-slot="header.logo"] img{zoom:.78}
+.site[data-hd-logo=l] header [data-slot="header.logo"] img{zoom:1.26}
 `;
 
 /* ================= breadcrumb ================= */
@@ -615,6 +692,7 @@ export const NAV_CSS = `
 @media (min-width:1100px){
   .nv-links,.nv-right{display:flex}.nv-burger,.nv-menu{display:none}
   .nv-head[data-style=bar] .nv-links{margin-left:auto}.nv-head[data-style=bar] .nv-right{margin-left:var(--s3)}
+  .nv-head:not([data-style=center],[data-style=name]) .nv-brand+.nv-right{margin-left:auto}
 }
 @media (max-width:1099px){.nv-row{height:60px}.nv-head[data-scrolled] .nv-row{height:54px}.nv-brand img{height:34px}
   .nv-head[data-logo=s] .nv-brand img{height:28px}.nv-head[data-logo=l] .nv-brand img{height:44px;max-width:180px}}

@@ -5,20 +5,22 @@ import "server-only";
 import { composeCard } from "@/lib/card-compose";
 import { loadCardInputs } from "@/lib/card-inputs";
 import { logoColor } from "@/lib/media/logo-color";
-import { ALL_TEMPLATES } from "@/lib/template-catalog";
-import { NO_COPY, designsFor, dressTemplate } from "@/lib/template-fill";
+import { fullTemplate, previewDesigns } from "@/lib/card-designs";
+import { wearDesign } from "@/lib/home-parts";
+import { NO_COPY, dressTemplate } from "@/lib/template-fill";
 import type { TemplateCard } from "@/lib/templates";
+import type { Card } from "@/lib/types";
 
 export type TemplatePreview = { card: TemplateCard; /** Which design of the trade this is, and how many there are ("See another design"). */ template: { key: string; n: number; of: number } };
 
-/** The preview of this account in its trade's n-th design (0 = the first; it goes round). Null = the set-up is not filled. */
+/** The preview of this account in the n-th of the designs shown before the payment (0 = the first; it goes round): the first three of the
+ *  twelve of its work (lib/card-designs.ts), so the number is the same one they find after the payment. Null = the set-up is not filled. */
 export async function templatePreview(me: { id: string; token: string; email?: string }, n = 0): Promise<TemplatePreview | null> {
   const inputs = await loadCardInputs(me);
   const { setup, facts } = inputs;
   if (!setup.business && !setup.person) return null;
-  const list = designsFor(ALL_TEMPLATES, setup.category);
-  if (!list.length) return null;
-  const i = ((n % list.length) + list.length) % list.length;
+  const tpl = fullTemplate(setup.category);
+  if (!tpl) return null;
   const colour = setup.logo ? await Promise.race([logoColor(setup.logo), new Promise<null>((r) => setTimeout(() => r(null), 4_000))]).catch(() => null) : null;
   // The products the owner took off the card stay off it.
   const hidden = new Set(facts.hidden);
@@ -26,6 +28,9 @@ export async function templatePreview(me: { id: string; token: string; email?: s
     setup, facts, products: inputs.products.filter((p) => !hidden.has(p.name.trim().toLowerCase())).slice(0, 12), brandProducts: inputs.brandProducts,
     reviews: inputs.reviews, reviewStats: inputs.reviewStats, copy: structuredClone(NO_COPY), info: new Map(), siteUrl: null, logoColor: colour,
   });
-  const d = list[i];
-  return { card: dressTemplate(d.tpl, { setup, facts, own, logoColor: colour }), template: { key: d.key, n: i, of: list.length } };
+  const card = dressTemplate(tpl, { setup, facts, own, logoColor: colour }), list = previewDesigns(card as unknown as Card);
+  if (!list.length) return { card, template: { key: tpl.key, n: 0, of: 1 } };
+  const i = ((n % list.length) + list.length) % list.length;
+  const site = { ...card.site, advanced: wearDesign(card as unknown as Card, list[i].spec), advancedOn: true } as TemplateCard["site"];
+  return { card: { ...card, site }, template: { key: tpl.key, n: i, of: list.length } };
 }

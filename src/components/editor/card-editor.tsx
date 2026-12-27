@@ -37,6 +37,8 @@ import { useBrand, useCardHost } from "@/components/brand-context";
 import type { CardTemplateDef } from "@/lib/templates";
 import { isEmbedded, toParent } from "@/components/poster/embed-mode";
 import { mergeCard } from "@/lib/card-merge";
+import { homeKeys, placeOwn, standsAlone } from "@/lib/home-parts";
+import { homeSlugOf } from "@/lib/site-advanced";
 import {
   publishCard, isCloudConfigured, fetchMyCardStrict, getSessionUser,
   checkUsername, cleanUsername, isDefaultUsername, nameSlug, suggestUsername, type UsernameCheck,
@@ -638,13 +640,14 @@ export function CardEditor({ id }: { id: string }) {
       try { done = !!addN && sessionStorage.getItem("ed-add-n") === addN; if (addN) sessionStorage.setItem("ed-add-n", addN); } catch { /* private mode */ }
       if (done) { setOpenPage(addIn.id); return; }
       const nb = newBlock(addKind as CardBlock["kind"]);
+      // (`after`: a block's id, or — Home kept in one list, lib/home-parts.ts — the name of the section in that list)
       const after = q.get("after") ?? "";
-      setCard((c) => ({ ...c, pages: c.pages.map((p) => {
+      setCard((c) => placeOwn({ ...c, pages: c.pages.map((p) => {
         if (p.id !== addIn.id) return p;
-        const i = p.blocks.findIndex((b) => b.id === after);
+        const i = p.blocks.findIndex((b) => b.id === after || `own-${b.id}` === after);
         const at = i >= 0 ? i + 1 : after === "hero" ? 0 : p.blocks.length;
         return { ...p, blocks: [...p.blocks.slice(0, at), nb, ...p.blocks.slice(at)] };
-      }) }));
+      }) }, nb.id, after));
       setActivePage(addIn.id); setOpenPage(addIn.id); setTab("content");
       flash(`ed-block-${nb.id}`);
       // Website edit counts "not saved" only once this screen's real card has reached it: said again, or its Save stayed grey with
@@ -938,6 +941,8 @@ export function CardEditor({ id }: { id: string }) {
                   onRename={(label) => updatePage(p.id, { label, slug: label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "page" })}
                   onMove={(dir) => movePage(p.id, dir)} onRemove={() => removePage(p.id)}
                   onBlocks={(blocks) => updatePage(p.id, { blocks })} onFocus={() => setActivePage(p.id)}
+                  listed={p.slug === homeSlugOf(card) && homeKeys(card).length > 0}
+                  onAdd={(nb) => setCard((c) => { const next = { ...c, pages: c.pages.map((q) => (q.id === p.id ? { ...q, blocks: [...q.blocks, nb] } : q)) }; return standsAlone(next, nb) ? placeOwn(next, nb.id) : next; })}
                   open={openPage === p.id} onToggle={() => { setActivePage(p.id); if (openPage !== p.id) showInWindow(p.id); setOpenPage((o) => (o === p.id ? "" : p.id)); }}
                   openBlock={openBlock} onOpenBlock={(bid) => { setOpenBlock(bid); if (bid) showInWindow(p.id, bid); }} />
               ))}
@@ -1170,7 +1175,9 @@ function indianMobile(v: string): string {
 
 /** One page of the card in the editor: its name (tap to rename), arrows, bin — and every section on it, open for editing. */
 const PAGE_BTN = "inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[12px] font-semibold text-ink hover:bg-surface2 disabled:opacity-40";
-function PageSections({ page, index, total, L, onRename, onMove, onRemove, onBlocks, onFocus, open, onToggle, openBlock, onOpenBlock, solo, onlyBlock }: {
+function PageSections({ page, index, total, L, onRename, onMove, onRemove, onBlocks, onAdd, listed, onFocus, open, onToggle, openBlock, onOpenBlock, solo, onlyBlock }: {
+  /** A section picked from the "Add section" list. */ onAdd: (b: CardBlock) => void;
+  /** Home kept in one list (lib/home-parts.ts): its order is the list's in Website edit, so moving a section here would do nothing. */ listed?: boolean;
   /** One section shown by itself (?block=): the others of its page, and the line with "Add section", are not drawn. */ onlyBlock?: string;
   openBlock: string; onOpenBlock: (id: string) => void;
   /** The one page shown by itself (?page=): always open, and without the row that names, moves and removes the page. */ solo?: boolean;
@@ -1232,13 +1239,13 @@ function PageSections({ page, index, total, L, onRename, onMove, onRemove, onBlo
         </div>}
       </div>
       <div className={`flex items-center justify-between gap-2 ${onlyBlock ? "!hidden" : ""}`}>
-        <p className="text-xs text-muted"><span className="block text-[13px] font-bold text-ink">{L("Sections of this page, top to bottom", "इस page के हिस्से, ऊपर से नीचे")}</span>{L("Tap a section to open it. The arrows move it; the bin removes it.", "हिस्से को दबाकर खोलें। तीर से ऊपर-नीचे करें; bin से हटाएँ।")}</p>
+        <p className="text-xs text-muted"><span className="block text-[13px] font-bold text-ink">{L("Sections of this page, top to bottom", "इस page के हिस्से, ऊपर से नीचे")}</span>{listed ? L("Tap a section to open it; the bin removes it. To move one, use the ↑ ↓ arrows in the list of Home's sections.", "हिस्से को दबाकर खोलें; bin से हटाएँ। ऊपर-नीचे करने के तीर Home के हिस्सों वाली सूची में हैं।") : L("Tap a section to open it. The arrows move it; the bin removes it.", "हिस्से को दबाकर खोलें। तीर से ऊपर-नीचे करें; bin से हटाएँ।")}</p>
         <div ref={addBtn} className="relative shrink-0 scroll-mt-52">
           <button className="ed-add !w-auto" onClick={() => setAdding((v) => !v)}><Plus className="h-3.5 w-3.5" /> {L("Add section", "हिस्सा जोड़ें")}</button>
           {adding && (
             <div className="absolute right-0 mt-1 z-20 w-48 max-h-72 overflow-y-auto rounded-xl border border-border bg-surface shadow-float p-1">
               {blockKinds.map(({ kind, label, icon: Icon }) => (
-                <button key={kind} onClick={() => { const nb = newBlock(kind); onBlocks([...page.blocks, nb]); onOpenBlock(nb.id); setAdding(false); }} className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm text-left hover:bg-surface2">
+                <button key={kind} onClick={() => { const nb = newBlock(kind); onAdd(nb); onOpenBlock(nb.id); setAdding(false); }} className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm text-left hover:bg-surface2">
                   <Icon className="h-4 w-4 text-muted" /> {label}
                 </button>
               ))}
@@ -1258,7 +1265,7 @@ function PageSections({ page, index, total, L, onRename, onMove, onRemove, onBlo
               {rows.map(({ b, i }) => (
                 <div key={b.id} id={`ed-block-${b.id}`} data-sync-text={"title" in b ? b.title ?? "" : ""} data-sync-page={page.slug} {...dnd.drop(i)} className={`scroll-mt-28 transition-shadow ${dnd.over === i ? "rounded-xl ring-1 ring-brand ring-dashed" : ""} ${empty && openBlock !== b.id ? "opacity-70" : ""}`}>
                   <BlockEditor block={b} onChange={(nb) => update(b.id, nb)} onRemove={() => remove(b.id)} onMoveUp={() => move(i, -1)} onMoveDown={() => move(i, 1)}
-                    canUp={i > 0} canDown={i < page.blocks.length - 1} dragHandleProps={dnd.handle(i)}
+                    canUp={!listed && i > 0} canDown={!listed && i < page.blocks.length - 1} dragHandleProps={listed ? undefined : dnd.handle(i)}
                     open={openBlock === b.id} onToggle={() => onOpenBlock(openBlock === b.id ? "" : b.id)} />
                 </div>
               ))}

@@ -432,9 +432,18 @@ export interface Card {
     catalog?: import("./site-catalog").SiteCatalog;
     /** The owner's own heading words for the gallery, reviews, how-it-works, questions and visit sections (lib/site-heads.ts). */
     heads?: import("./site-heads").SiteHeads;
+    /** The owner's own photo in a place a design fills with a borrowed one (a banner's small picture, the second About picture …), by the
+     *  place's slot name (lib/site-pics.ts); unset = borrowed from the website's photos, as before. */
+    pics?: import("./site-pics").SitePics;
     /** The ADVANCED website (the Rs 5,999 segment, src/lib/site-advanced.ts): a per-business layout spec. When present and
      *  valid the public site draws it (src/components/site-adv) instead of a blueprint; the basic design stays stored. */
     advanced?: AdvancedSpec;
+    /** The designs this website wore before, as the owner left each of them (lib/card-designs.ts): putting one on again finds its colours,
+     *  letters and order as they were. */
+    worn?: AdvancedSpec[];
+    /** A clothes shop that said wedding wear in its own words when the website was made from the template (lib/template-fill.ts): it is
+     *  offered the wedding designs. The template's sample products do not count (lib/site-advanced-archetypes.ts groupOfCard). */
+    wedding?: boolean;
     /** The waiting time (src/lib/site-ready.ts): the website shows to visitors from this moment (set on the first build); the first
      *  Premium design shows from `advancedReadyAt`. Cleared by the hourly cron once it has told the owner. */
     readyAt?: string;

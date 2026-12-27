@@ -64,7 +64,7 @@ export function ServicesGrid({ c, x, index }: VariantProps) {
   const canAsk = (!!x.wa || !!x.phone) && !isShowcase(x);
   return (
     <Sec k="services" tone={index % 2 ? "alt" : "paper"} wide>
-      <Head eyebrow={o.kicker ? x.t(o.kicker) : products ? x.ui("Products", "प्रोडक्ट") : x.ui("Services", "सेवाएँ")} title={x.t(o.title)} lede={o.lede ? x.t(o.lede) : undefined} part="services" />
+      <Head eyebrow={o.kicker ? x.t(o.kicker) : x.listWord ? x.listWord : products ? x.ui("Products", "प्रोडक्ट") : x.ui("Services", "सेवाएँ")} title={x.t(o.title)} lede={o.lede ? x.t(o.lede) : undefined} part="services" />
       <div className={cards ? "asv-grid" : "asv-rows"}>
         {o.items.map((it, i) => {
           return cards ? (

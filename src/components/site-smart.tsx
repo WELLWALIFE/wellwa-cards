@@ -245,7 +245,7 @@ export function HeroPhoto({ photo, clip, clipOn = "always", crop = "cover", prio
       {photo && <Pic src={photo.src} alt={alt} className={`hero-ph ${kb ? "hero-kb" : ""}${whole ? " hero-ph-whole" : ""}`} style={whole ? undefined : { objectPosition: photo.focus }}
         priority={priority} eager={!lazy && !priority} sizes={sizes ?? heroSizes(crop)} aria-hidden={alt ? undefined : true} />}
       {/* The owner's own photo for phones (site.banner.phone): shown under 700 px in place of the wide one. */}
-      {photo?.phone && <Pic src={photo.phone} alt={alt} className="hero-ph hero-ph-m" style={{ objectPosition: "50% 50%" }} eager={!lazy} sizes="100vw" aria-hidden={alt ? undefined : true} />}
+      {photo?.phone && <Pic src={photo.phone} alt={alt} className="hero-ph hero-ph-m" style={{ objectPosition: "50% 50%" }} eager={!lazy} sizes="100vw" aria-hidden={alt ? undefined : true} slot="hero.phone" />}
       {clip && <HeroClip url={clip.url} poster={clip.poster} />}
       {scrim && <div aria-hidden="true" className="hero-scrim" />}
       {grain && <i aria-hidden="true" className="hero-grain" />}

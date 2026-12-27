@@ -238,12 +238,17 @@ export function ItemCard({ it, x, c, layout, i, cat, n }: { it: AdvItem; x: AdvC
 
 /* ================= the home page's lead into a page ================= */
 
-export function SeeMore({ x, href, slug, label, count }: { x: AdvCtxPlus; href: string; slug: string; label: string; count?: string }) {
+export function SeeMore({ x, href, slug, label, count, quiet }: { x: AdvCtxPlus; href: string; slug: string; label: string; count?: string; quiet?: boolean }) {
+  // In the section's own foot, as a button of the design: eleven of a trade's twelve designs with the same coloured band under the list
+  // looked like one page in eleven colours (28 Dec 2026).
+  if (quiet) return (
+    <p className="sm-q" data-reveal><a className="btn-ghost" href={href} onClick={(e) => { e.preventDefault(); x.goto?.(slug); }}>{label} <Icon name="arrow-right" size={18} /></a></p>
+  );
   return (
     <div className="sm" data-reveal>
       <a className="adv-wrap adv-wide sm-in" href={href} onClick={(e) => { e.preventDefault(); x.goto?.(slug); }}>
         <span className="sm-t">{label}</span>
-        {count && <span className="sm-n">{count}</span>}
+        {count && <span className="sm-n" data-ui="">{count}</span>}
         <span className="sm-a" aria-hidden="true"><Icon name="arrow-right" size={22} /></span>
       </a>
     </div>
@@ -508,6 +513,10 @@ export const PARTS_CSS = `${CRUMBS_CSS}${MENU_CSS}
 .sm-a{display:grid;place-items:center;flex:none;width:clamp(44px,5vw,64px);height:clamp(44px,5vw,64px);border-radius:50%;border:1.5px solid currentColor;transition:transform .45s cubic-bezier(.2,.7,.2,1),background .3s,color .3s}
 .sm-in:hover .sm-a{transform:translateX(8px) rotate(-45deg);background:var(--on-accent);color:var(--accent)}
 @media (max-width:520px){.sm-n{display:none}}
+.site[data-adv] .sm-q{position:relative;margin:calc(var(--section-pad) * -.5) 0 0;padding:0 var(--gutter) max(calc(var(--section-pad) * .7),calc(var(--edge,0px) + var(--s5)));text-align:center;background:var(--paper)}
+.site[data-adv] .adv-sec[data-tone=alt]+.sm-q{background:var(--alt)}
+.site[data-adv] .sm-q .btn-ghost{border-color:color-mix(in oklab,var(--ink) 34%,transparent)}
+[data-wsec]:has(>.sm-q)>.adv-sec .asv-more,[data-wsec]:has(>.sm)>.adv-sec .asv-more{display:none}
 /* ---- share ---- */
 .pp-share{display:inline-flex;align-items:center;gap:.5em;min-height:48px;padding:0 var(--s4);border:0;background:none;color:var(--muted);font:inherit;font-size:14.5px;font-weight:600;cursor:pointer;border-radius:var(--r-ctl);transition:color .2s}
 .pp-share:hover{color:var(--ink)}

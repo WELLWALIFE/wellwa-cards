@@ -10,7 +10,7 @@ import type { TradeSample } from "../template-gen";
 import { categoryOf } from "../poster-categories";
 import { DESIGN_PARTS, type DesignKey } from "../design-parts";
 import { buildSite, formField as f, type Kit, type Site } from "../template-sites";
-import { FULL_LOOKS, type FullLook } from "./looks";
+import { FULL_FOCUS, FULL_LOOKS, type FullLook } from "./looks";
 import { NEW_SAMPLES, WHO } from "./samples";
 
 type Fonts = AdvancedSpec["fonts"];
@@ -113,7 +113,7 @@ function siteOf(l: FullLook, w: Whole): Site {
     description: `A complete website for ${cat.en.toLowerCase()}: ${w.page.toLowerCase()} with photos, about, gallery, timings and enquiry.`,
     categoryKey: l.trade, category: cat.en, city,
     name: person ?? business, jobTitle: w.jobTitle, company: business, lead: w.lead, tagline: l.headline, about: w.about,
-    color: cat.accent, look: d.look, cover: "hero", focus: "50% 35%", kicker: l.kicker, headline: l.headline, sub: l.sub,
+    color: cat.accent, look: d.look, cover: "hero", focus: FULL_FOCUS[l.trade] ?? "50% 35%", kicker: l.kicker, headline: l.headline, sub: l.sub,
     fix: d.fix, palette: { key: l.palette, tone: "light" }, fonts: d.fonts, shape: d.shape, hero: "split-frame", parts, homeItems: d.count,
     persona: w.persona, knowledge: w.knowledge, pages,
   };

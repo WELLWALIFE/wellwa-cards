@@ -92,7 +92,7 @@ export function SitePreviewBox({ o, hi, onChange }: { o: OrderState; hi: boolean
             </button>
           )}
           <Link href={`/poster/onboard?step=trade&back=${encodeURIComponent("/poster/site/order?again=1")}`} className="block text-center text-sm font-semibold text-brand-ink underline underline-offset-2">{T("Change my details", "मेरी details बदलें")}</Link>
-          <p className="text-center text-xs text-muted">{T("Every word, photo and price can be changed later.", "हर शब्द, photo और दाम बाद में बदल सकते हैं।")}</p>
+          <p className="text-center text-xs text-muted">{p.design && p.design.of > 1 ? T("After the payment you get all 12 designs of your work. The design, every word, photo and price can be changed any time.", "Payment के बाद आपके काम के पूरे 12 design मिलते हैं। Design, हर शब्द, photo और दाम कभी भी बदल सकते हैं।") : T("Every word, photo and price can be changed later.", "हर शब्द, photo और दाम बाद में बदल सकते हैं।")}</p>
           {err && <p role="alert" className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-sm font-medium text-danger">{err}</p>}
         </section>
       )}

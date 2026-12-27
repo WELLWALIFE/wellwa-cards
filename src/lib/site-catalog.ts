@@ -7,6 +7,7 @@ export type SiteCatalog = {
   /** One line under the heading; unset = none, as before. */ line?: string;
   /** "off" = no prices anywhere on the website (home, the list page, an item's own page); unset = prices shown, as before. */ price?: "off";
   /** How many items the section on Home draws; unset = up to 9, as before. */ count?: 3 | 4 | 6 | 8;
+  /** The number came with the template, the owner chose none: a design of large cards may show fewer (site-adv/index.tsx BIG_CARDS). */ auto?: true;
   /** The owner's words on every item's enquiry button; unset = the website's own ("Ask", "Order on WhatsApp"...). An item's own words still win. */ btnLabel?: string;
   /** The full list page: "off" takes away its search box / price sorting / category chips; unset = shown when the list is long enough, as before. */
   search?: "off"; sort?: "off"; cats?: "off";
@@ -29,7 +30,7 @@ export function cleanCatalog(raw: unknown): SiteCatalog | null {
   const count = (CATALOG_COUNTS as readonly unknown[]).includes(o.count) ? (o.count as SiteCatalog["count"]) : undefined;
   const look = (CATALOG_LOOKS as readonly unknown[]).includes(o.look) ? (o.look as CatalogLook) : undefined;
   const off = (k: "price" | "search" | "sort" | "cats") => (o[k] === "off" ? { [k]: "off" as const } : {});
-  const out: SiteCatalog = { ...(kicker ? { kicker } : {}), ...(line ? { line } : {}), ...off("price"), ...(count ? { count } : {}), ...(btnLabel ? { btnLabel } : {}),
+  const out: SiteCatalog = { ...(kicker ? { kicker } : {}), ...(line ? { line } : {}), ...off("price"), ...(count ? { count } : {}), ...(count && o.auto === true ? { auto: true as const } : {}), ...(btnLabel ? { btnLabel } : {}),
     ...off("search"), ...off("sort"), ...off("cats"), ...(look ? { look } : {}) };
   return Object.keys(out).length ? out : null;
 }

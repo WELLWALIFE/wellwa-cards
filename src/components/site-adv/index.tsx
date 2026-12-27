@@ -30,15 +30,18 @@ import { activeNotice } from "@/lib/notice";
 import { Pic } from "@/components/pic";
 import { HERO_CSS, SMART_CSS, Wordmark } from "@/components/site-smart";
 import { trackClick } from "@/lib/track";
-import { catalogLabel, recipeFor } from "@/lib/site-recipes";
+import { catalogLabel, listWord, recipeFor } from "@/lib/site-recipes";
 import { SECTION_KEYS, advancedPalette, advancedVars, drawnAs, homeSlugOf, pageItems, validateSpec, variantOf, type AdvancedSpec, type SectionKey } from "@/lib/site-advanced";
 import { FlowSections, drawnBlockIds } from "@/components/site-adv/flow";
+import { HOME_LIST_CSS, HOME_PARTS_CSS, HomeOrderProvider, HomeParts } from "@/components/site-adv/home-parts";
+import { filledKey, homeKeys, homeList, keyNow, ownDrawn } from "@/lib/home-parts";
 import type { SiteUpdate } from "@/components/site-view";
 import { buildContent, sectionHasContent } from "@/components/site-adv/content";
-import { ADV_BASE_CSS, HeadsCtx, HeadsHomeCtx, type SiteContent, type VariantProps, isShowcase } from "@/components/site-adv/shared";
+import { ADV_BASE_CSS, HeadsCtx, HeadsHomeCtx, OwnHeadCtx, type SiteContent, type VariantProps, isShowcase } from "@/components/site-adv/shared";
 import { headsOf, type SiteHeads } from "@/lib/site-heads";
-import { homeItems, shownCard } from "@/lib/site-catalog";
+import { catalogOf, homeItems, shownCard } from "@/lib/site-catalog";
 import { VARIANT_CSS, variantComponent } from "@/components/site-adv/registry";
+import { tradeHeroCss } from "@/components/site-adv/heroes-trade";
 import { openLink, scrollToPart } from "@/lib/menu-target";
 import { AdvHeader, MobileBar, NAV_CSS, buildPages, chromeOf, useScrolled, type AdvCtxPlus } from "@/components/site-adv/nav";
 import { AdvPageBody, PAGES_CSS, catalogueOf, itemsOf, routeOf } from "@/components/site-adv/pages";
@@ -50,6 +53,16 @@ import { KITCHEN_CSS, KitchenSite, isKitchen } from "@/components/site-adv/food"
 import { PROFILE_CSS, ProfileSite, isProfile, profileAccent } from "@/components/site-adv/profile";
 import { CARE_CSS, CareSite, isCare } from "@/components/site-adv/care";
 import { ESTATE_CSS, EstateSite, isEstate } from "@/components/site-adv/estate";
+
+import { CAMPUS_CSS, CampusSite, isCampus } from "@/components/site-adv/campus";
+import { DESK_CSS, DeskSite, isDesk } from "@/components/site-adv/desk";
+import { BOOK_CSS } from "@/components/site-adv/book-time";
+import { DRAFTS_PER_PAGE, DRAFT_CSS, DraftSection } from "@/components/site-adv/draft";
+import { draftSpots, draftsOnPage } from "@/lib/kit-recipe";
+import { paintAccent, paintCss } from "@/lib/design-paint";
+import { DRAFT_WHOLE_CSS, DraftsProvider, WholeDrafts } from "@/components/site-adv/draft-host";
+import { CartBar } from "@/components/site-adv/cart";
+import { ModuleSections, modulesCss } from "@/components/site-adv/modules";
 
 /** The whole-page designs, first match wins: test on the spec's seed mark, the renderer, its CSS, the install-app accent. */
 /** What every whole-page design is handed (the Profile also draws the owner's latest updates). */
@@ -63,15 +76,10 @@ const WHOLE_DESIGNS: { is: (spec: AdvancedSpec) => boolean; Site: (p: WholeProps
   { is: isKitchen, Site: KitchenSite, css: KITCHEN_CSS, accent: "#b23a17" },
   { is: isShowroom, Site: Showroom, css: SHOWROOM_CSS, accent: "#161616" },
 ];
-import { CAMPUS_CSS, CampusSite, isCampus } from "@/components/site-adv/campus";
-import { DESK_CSS, DeskSite, isDesk } from "@/components/site-adv/desk";
-import { BOOK_CSS } from "@/components/site-adv/book-time";
-import { DRAFTS_PER_PAGE, DRAFT_CSS, DraftSection } from "@/components/site-adv/draft";
-import { draftSpots, draftsOnPage } from "@/lib/kit-recipe";
-import { DRAFT_WHOLE_CSS, DraftsProvider, WholeDrafts } from "@/components/site-adv/draft-host";
-import { CartBar } from "@/components/site-adv/cart";
-import { ModuleSections, modulesCss } from "@/components/site-adv/modules";
 
+/** Products on Home in the layouts of large cards, on a website that came filled from its template and whose owner chose no number:
+ *  nine of them made Home 3,000px longer. The rest are one tap away on the full list page. */
+const BIG_CARDS: Record<string, number> = { "feature-cards": 5, grid: 6 };
 /** The layout of words a photo-led products layout gives way to when the list it draws has no photo (slotWith below). */
 const NO_PHOTO_LAYOUT: Record<string, string> = { "edit-tiles": "index-rows", lookbook: "price-list", magazine: "index-rows", scroller: "price-list", "feature-cards": "price-list", "shop-grid": "price-list" };
 
@@ -152,13 +160,22 @@ export function AdvancedSite({ card: card0, spec: rawSpec, qr, brand, shareUrl, 
   useEffect(() => { if (initialLang) setLang(initialLang); }, [initialLang, setLang]);
   const hi = L.lang === "hi";
   const t = L.t;
-  const c = useMemo(() => buildContent(card, L.lang), [card, L.lang]);
+  const c0 = useMemo(() => buildContent(card, L.lang), [card, L.lang]);
   // A retired design (lib/site-advanced.ts DRAWN_AS) is drawn as its stand-in: resolved here, once, so the banner rules, the chips,
   // the no-photo layouts and the registry all see the id that is really drawn.
-  const hasClip = !!c.hm.clip;
+  const hasClip = !!c0.hm.clip;
   const spec = useMemo(() => drawnSpec(validateSpec(rawSpec, card.username), hasClip), [rawSpec, card.username, hasClip]);
+  const c = useMemo(() => {
+    const few = BIG_CARDS[spec.sections.services ?? ""];
+    return few && c0.offerings && (!c0.offerings.home || catalogOf(card)?.auto) && filledKey(card) ? { ...c0, offerings: { ...c0.offerings, home: Math.min(few, c0.offerings.home ?? few) } } : c0;
+  }, [c0, spec, card]);
   // The owner's own heading words for the sections (site.heads), in the page's language; none stored = null = the designs' own words.
-  const heads = useMemo(() => { const h = headsOf(card); return h ? Object.fromEntries(Object.entries(h).map(([k, v]) => [k, Object.fromEntries(Object.entries(v ?? {}).map(([f, w]) => [f, f === "kicker" || f === "title" || f === "line" ? t(w as string) : w]))])) as SiteHeads : null; }, [card, t]);
+  const heads = useMemo(() => {
+    // (the products section's label and line are kept with its other settings, lib/site-catalog.ts)
+    const cat = catalogOf(card), services = cat?.kicker || cat?.line ? { services: { ...(cat.kicker ? { kicker: cat.kicker } : {}), ...(cat.line ? { line: cat.line } : {}) } } : null;
+    const h = headsOf(card) || services ? { ...(headsOf(card) ?? {}), ...(services ?? {}) } : null;
+    return h ? Object.fromEntries(Object.entries(h).map(([k, v]) => [k, Object.fromEntries(Object.entries(v ?? {}).map(([f, w]) => [f, f === "kicker" || f === "title" || f === "line" ? t(w as string) : w]))])) as SiteHeads : null;
+  }, [card, t]);
   const theme = advancedPalette(card, spec).mid;
   const chrome = useMemo(() => chromeOf(spec), [spec]);
   const addr = hrefFor ?? ((slug: string) => `#${slug}`);
@@ -232,8 +249,11 @@ export function AdvancedSite({ card: card0, spec: rawSpec, qr, brand, shareUrl, 
     here?.scrollIntoView({ behavior: reduce() ? "auto" : "smooth", block: "start" });
   };
 
+  const alone = ownDrawn(card);   // the owner's own sections of Home, each drawn by itself
   const x: AdvCtxPlus = {
     ...(isHome && heads?.gallery?.count ? { galleryMax: heads.gallery.count } : {}),
+    ...(alone.size ? { skip: alone } : {}),
+    ...(filledKey(card) ? { listWord: listWord(card.seo?.categoryKey ?? "", hi) } : {}),
     card, lang: L.lang, hi, t, ui: (en, h) => (hi ? h : en), waHref, wa, phone, mapLink, track,
     zoom: (images, i, alt) => setZoom({ images, i, alt: alt || c.name }),
     jump, goto: open, hrefFor: addr, qr, shareUrl, brand,
@@ -258,13 +278,13 @@ export function AdvancedSite({ card: card0, spec: rawSpec, qr, brand, shareUrl, 
   const bnCan = bannerCan("adv", variantOf(spec, "hero"));
   const bnAttrs = bannerAttrs(bn, bnCan);
   const inBanner = (el: ReturnType<typeof createElement>) => (bnAttrs ? createElement("div", { className: "adv-bn", ...bnAttrs }, el) : el);
-  const slotWith = (k: SectionKey, index: number, cc: SiteContent) => k === "hero" && slides.length >= 2
+  const slotWith = (k: SectionKey, index: number, cc: SiteContent, own: AdvCtxPlus = x) => k === "hero" && slides.length >= 2
     // (sliding banners: each banner carries the settings itself, with its own place for the words — no wrapper around them all)
     ? createElement(HeroSlides, { c: cc, spec, x, index, slides, attrsFor: (s: (typeof slides)[number]) => slideAttrs(bn, s, bnCan), Hero: variantComponent(k, variantOf(spec, k)) as ComponentType<VariantProps>, ...(bn?.speed !== undefined ? { every: slideMs(bn, 5500) } : {}) })
     : k === "hero" ? inBanner(createElement(variantComponent(k, variantOf(spec, k)), { c: cc, spec, x, index }))
-    : k === "gallery" && framesOf(cc, x).length < 3
-      ? createElement(GallerySmall, { c: cc, spec, x, index })
-      : createElement(variantComponent(k, k === "services" ? wordsFor(cc, variantOf(spec, k)) : variantOf(spec, k)), { c: cc, spec, x, index });
+    : k === "gallery" && framesOf(cc, own).length < 3
+      ? createElement(GallerySmall, { c: cc, spec, x: own, index })
+      : createElement(variantComponent(k, k === "services" ? wordsFor(cc, variantOf(spec, k)) : variantOf(spec, k)), { c: cc, spec, x: own, index });
   const slot = (k: SectionKey, index: number) => slotWith(k, index, c);
 
   // Section links of other files (`#adv-about` in a footer) become the real address of the page, so they open in a new tab and
@@ -303,6 +323,12 @@ export function AdvancedSite({ card: card0, spec: rawSpec, qr, brand, shareUrl, 
     return null;
   };
 
+  // On a complete website's Home (lib/home-parts.ts): only when the list has more than Home shows, and only the hard-edged designs make
+  // it a coloured band. The photos open full screen from their own last tile, and Gallery stands in the menu.
+  const homeMore = c.offerings && c.offerings.total > homeItems(c.offerings).items.length && catPage && catCount > 0
+    ? <SeeMore x={x} quiet={spec.shape !== "sharp"} href={catPage.href} slug={catPage.slug} label={hi ? `सभी ${catCount} देखें` : `See all ${catCount}`} count={t(catPage.label)} />
+    : null;
+
   const lang = <LanguagePicker lang={L.lang} setLang={L.setLang} busy={L.translating} theme={theme} />;
   const logo = c.hm.logo ? <Pic src={c.hm.logo} alt="" eager w={170} /> : <Wordmark name={t(c.name)} lang={L.lang} />;
   const bodyProps = { c, spec, x, chrome, slot, has, items, updates, slotWith, lang: L.lang, hasContact };
@@ -320,13 +346,32 @@ export function AdvancedSite({ card: card0, spec: rawSpec, qr, brand, shareUrl, 
   const hereSlug = route.kind === "home" ? pages0.list.find((e) => e.role === "home")?.slug ?? first : route.kind === "page" ? route.entry.slug : "";
   const onPage = drafts.length ? draftsOnPage(drafts, draftPage, stores ? null : new Set<string>(pages0.list.map((e) => e.role)), { slug: hereSlug, slugs: stores ? null : new Set<string>(pages0.list.map((e) => e.slug)) }) : [];
   // The owner's page drawn section by section here: the home page of a design made of sections, any inner page with its own sections.
-  const flowPage = route.kind === "home" ? (inWhole ? undefined : homePage) : route.kind === "page" && route.entry.role !== "updates" ? route.page : undefined;
-  const spots = draftSpots(onPage, onPage.length && flowPage ? drawnBlockIds(card, flowPage, route.kind === "home") : new Set<string>());
+  const homeOwnList = isHome ? homeList(card) : null;
+  const flowPage = route.kind === "home" ? (homeOwnList ? undefined : homePage) : route.kind === "page" && route.entry.role !== "updates" ? route.page : undefined;
+  // (Home kept in one list, lib/home-parts.ts: the section it follows is one of that list, by its name in the design on show)
+  const spots = homeOwnList ? draftSpots(onPage, new Set<string>(["hero", ...homeKeys(card)]), (k) => (k === "hero" ? k : keyNow(card, k)))
+    : draftSpots(onPage, onPage.length && flowPage ? drawnBlockIds(card, flowPage, route.kind === "home") : new Set<string>());
   const drawDrafts = (list: typeof onPage) => (inWhole ? <WholeDrafts drafts={list.map((o) => o.d)} at={list.map((o) => o.n)} c={c} x={x} /> : <>{list.map(({ d, n }) => <DraftSection key={n} draft={d} n={n} c={c} x={x} />)}</>);
   const afterBlock = spots.after.size ? (id: string) => { const l = spots.after.get(id); return l ? drawDrafts(l) : null; } : undefined;
   const wholeDrafts = spots.rest.length && inWhole ? drawDrafts(spots.rest) : null;
   const innerDrafts = isHome || !spots.rest.length ? null : drawDrafts(spots.rest);
   const wholeDraftCss = drafts.length ? `${DRAFT_CSS}${DRAFT_WHOLE_CSS}` : "";
+  // Home as ONE list in every design (lib/home-parts.ts): the design's sections and the ones the owner added, in the owner's order. A
+  // section the owner added is drawn from its own block, the way a page made of sections draws it.
+  const homeOrder = homeOwnList ? {
+    keys: homeKeys(card), after: afterBlock,
+    own: (id: string, i: number, name?: string) => {
+      const b = homePage?.blocks.find((q) => q.id === id);
+      if (!b || !homePage) return null;
+      const only: AdvCtxPlus = { ...x, only: id, galleryMax: undefined };
+      // (inside a whole-page design: on that design's own paper, never the library's second colour)
+      return (
+        <OwnHeadCtx.Provider value={{ title: "title" in b && typeof b.title === "string" ? t(b.title.trim()) : "" }}>
+          <FlowSections card={card} page={{ ...homePage, blocks: [b] }} c={c} spec={spec} x={only} chrome={chrome} lang={L.lang} hasContact={hasContact} slotWith={(k, n, cc) => slotWith(k, n, cc, only)} items={items} home start={inWhole ? 2 : i + 1} wsec={name} />
+        </OwnHeadCtx.Provider>
+      );
+    },
+  } : null;
 
   // The whole-page designs (Phase 6 of docs/website-engine-roadmap.md): each draws its own header, home and footer; the other pages
   // keep the advanced page bodies inside its shell. One row each — the Showroom (showroom.tsx, motors), the Kitchen (food.tsx: sweets,
@@ -335,16 +380,17 @@ export function AdvancedSite({ card: card0, spec: rawSpec, qr, brand, shareUrl, 
   const wholeDesign = WHOLE_DESIGNS.find((w) => w.is(spec));
   if (wholeDesign) {
     const Whole = wholeDesign.Site;
+    const wholeAccent = paintAccent(spec, advancedPalette(card, spec)) || (typeof wholeDesign.accent === "function" ? wholeDesign.accent(card) : wholeDesign.accent);
     // The owner's own words (site.heads) reach the whole-page designs too, the same way as a website made of sections.
     return (
       <HeadsCtx.Provider value={heads}><HeadsHomeCtx.Provider value={isHome}><TranslateCtx.Provider value={t}>
-        <style dangerouslySetInnerHTML={{ __html: `${SMART_CSS}${HERO_CSS}.site[data-adv]{${advancedVars(card, spec)}}${ADV_BASE_CSS}${PAGES_CSS}${VARIANT_CSS}${INSTALL_APP_CSS}${wholeDesign.css}${BOOK_CSS}${wholeDraftCss}${modulesCss(card)}` }} />
-        <div ref={rootRef} lang={L.lang} className="site min-h-screen flex flex-col" data-adv="" data-motion={spec.motion} data-shape={spec.shape} data-density={spec.density} data-page={route.kind === "page" ? route.entry.role : route.kind}>
+        <style dangerouslySetInnerHTML={{ __html: `${SMART_CSS}${HERO_CSS}.site[data-adv]{${advancedVars(card, spec)}}${ADV_BASE_CSS}${PAGES_CSS}${VARIANT_CSS}${INSTALL_APP_CSS}${wholeDesign.css}${paintCss(spec, advancedPalette(card, spec))}${HOME_PARTS_CSS}${HOME_LIST_CSS}${BOOK_CSS}${wholeDraftCss}${modulesCss(card)}` }} />
+        <div ref={rootRef} lang={L.lang} className="site min-h-screen flex flex-col" data-hd-static={pages.header?.sticky === false ? "" : undefined} data-hd-logo={pages.header?.logo} data-adv="" data-motion={spec.motion} data-shape={spec.shape} data-density={spec.density} data-page={route.kind === "page" ? route.entry.role : route.kind}>
           <NoticeBar card={card} hi={hi} />
-          <DraftsProvider value={isHome ? <ModuleSections c={c} x={x} whole>{wholeDrafts}</ModuleSections> : null}><Whole card={card} c={c} x={x} items={items} route={route} open={open} logo={logo} lang={lang} parts={spec.parts} updates={updates}
-            fallback={route.kind === "home" ? null : <AdvPageBody route={route} {...bodyProps} drafts={innerDrafts} afterBlock={afterBlock} />} /></DraftsProvider>
-          {linkBase !== undefined && !free && premiumOn(card) && <InstallSiteApp name={t(c.name)} hi={hi} accent={typeof wholeDesign.accent === "function" ? wholeDesign.accent(card) : wholeDesign.accent} onTrack={(k) => track(k)} />}
-          <CartBar x={x} biz={t(c.name)} accent={typeof wholeDesign.accent === "function" ? wholeDesign.accent(card) : wholeDesign.accent} />
+          <HomeOrderProvider value={homeOrder}><DraftsProvider value={isHome ? <ModuleSections c={c} x={x} whole>{wholeDrafts}</ModuleSections> : null}><Whole card={card} c={c} x={x} items={items} route={route} open={open} logo={logo} lang={lang} parts={spec.parts} updates={updates}
+            fallback={route.kind === "home" ? null : <AdvPageBody route={route} {...bodyProps} drafts={innerDrafts} afterBlock={afterBlock} />} /></DraftsProvider></HomeOrderProvider>
+          {linkBase !== undefined && !free && premiumOn(card) && <InstallSiteApp name={t(c.name)} hi={hi} accent={wholeAccent} onTrack={(k) => track(k)} />}
+          <CartBar x={x} biz={t(c.name)} accent={wholeAccent} />
           {zoom && <ImageLightbox videos={galleryVideos(card)} images={zoom.images} index={zoom.i} onIndex={(i) => setZoom({ ...zoom, i })} onClose={() => setZoom(null)} alt={zoom.alt} />}
           {card.popup?.enabled && linkBase !== undefined && <WelcomePopup card={card} theme={theme} active={isHome ? "home" : slug} />}
           {linkBase !== undefined && <NoticePopup card={card} theme={theme} active={isHome ? "home" : slug} hi={hi} />}
@@ -361,12 +407,12 @@ export function AdvancedSite({ card: card0, spec: rawSpec, qr, brand, shareUrl, 
   if (isStore1(spec) || isStore2(spec)) {
     return (
       <HeadsCtx.Provider value={heads}><HeadsHomeCtx.Provider value={isHome}><TranslateCtx.Provider value={t}>
-        <style dangerouslySetInnerHTML={{ __html: `${SMART_CSS}${HERO_CSS}.site[data-adv]{${advancedVars(card, spec)}}${ADV_BASE_CSS}${PAGES_CSS}${VARIANT_CSS}${INSTALL_APP_CSS}${STORE1_CSS}${BOOK_CSS}${wholeDraftCss}${modulesCss(card)}` }} />
-        <div ref={rootRef} lang={L.lang} className="site min-h-screen flex flex-col" data-adv="" data-motion={spec.motion} data-shape={spec.shape} data-density={spec.density} data-page={route.kind === "page" ? route.entry.role : route.kind}>
+        <style dangerouslySetInnerHTML={{ __html: `${SMART_CSS}${HERO_CSS}.site[data-adv]{${advancedVars(card, spec)}}${ADV_BASE_CSS}${PAGES_CSS}${VARIANT_CSS}${INSTALL_APP_CSS}${STORE1_CSS}${HOME_PARTS_CSS}${HOME_LIST_CSS}${BOOK_CSS}${wholeDraftCss}${modulesCss(card)}` }} />
+        <div ref={rootRef} lang={L.lang} className="site min-h-screen flex flex-col" data-hd-static={pages.header?.sticky === false ? "" : undefined} data-hd-logo={pages.header?.logo} data-adv="" data-motion={spec.motion} data-shape={spec.shape} data-density={spec.density} data-page={route.kind === "page" ? route.entry.role : route.kind}>
           <NoticeBar card={card} hi={hi} />
-          <DraftsProvider value={isHome ? <ModuleSections c={c} x={x} whole>{wholeDrafts}</ModuleSections> : null}><Store1 card={card} c={c} x={x} items={items} route={route} open={open} logo={logo} lang={lang} look={isStore2(spec) ? "studio" : "store"} parts={spec.parts}
+          <HomeOrderProvider value={homeOrder}><DraftsProvider value={isHome ? <ModuleSections c={c} x={x} whole>{wholeDrafts}</ModuleSections> : null}><Store1 card={card} c={c} x={x} items={items} route={route} open={open} logo={logo} lang={lang} look={isStore2(spec) ? "studio" : "store"} parts={spec.parts}
             tint={spec.palette.own ? { h: advancedPalette(card, spec).h, c: advancedPalette(card, spec).c } : null} corners={spec.palette.corners ? spec.shape : undefined}
-            fallback={route.kind === "home" ? null : <AdvPageBody route={route} {...bodyProps} drafts={innerDrafts} afterBlock={afterBlock} />} /></DraftsProvider>
+            fallback={route.kind === "home" ? null : <AdvPageBody route={route} {...bodyProps} drafts={innerDrafts} afterBlock={afterBlock} />} /></DraftsProvider></HomeOrderProvider>
           {linkBase !== undefined && !free && premiumOn(card) && <InstallSiteApp name={t(c.name)} hi={hi} accent="#7a1f2e" onTrack={(k) => track(k)} />}
           <CartBar x={x} biz={t(c.name)} accent="#7a1f2e" />
           {zoom && <ImageLightbox videos={galleryVideos(card)} images={zoom.images} index={zoom.i} onIndex={(i) => setZoom({ ...zoom, i })} onClose={() => setZoom(null)} alt={zoom.alt} />}
@@ -382,7 +428,7 @@ export function AdvancedSite({ card: card0, spec: rawSpec, qr, brand, shareUrl, 
 
   return (
     <HeadsCtx.Provider value={heads}><HeadsHomeCtx.Provider value={isHome}><TranslateCtx.Provider value={t}>
-      <style dangerouslySetInnerHTML={{ __html: `${SMART_CSS}${HERO_CSS}.site[data-adv]{${advancedVars(card, spec)}}${ADV_BASE_CSS}${CHROME_CSS}${NAV_CSS}${PAGES_CSS}${VARIANT_CSS}${INSTALL_APP_CSS}${BOOK_CSS}${drafts.length ? DRAFT_CSS : ""}${modulesCss(card)}` }} />
+      <style dangerouslySetInnerHTML={{ __html: `${SMART_CSS}${HERO_CSS}.site[data-adv]{${advancedVars(card, spec)}}${ADV_BASE_CSS}${CHROME_CSS}${NAV_CSS}${PAGES_CSS}${VARIANT_CSS}${tradeHeroCss(variantOf(spec, "hero"))}${INSTALL_APP_CSS}${homeOrder ? HOME_LIST_CSS : ""}${BOOK_CSS}${drafts.length ? DRAFT_CSS : ""}${modulesCss(card)}` }} />
       <div ref={rootRef} lang={L.lang} className="site min-h-screen flex flex-col" data-adv="" data-motion={spec.motion} data-shape={spec.shape} data-density={spec.density} data-page={route.kind === "page" ? route.entry.role : route.kind}>
         <a href="#adv-main" className="nv-skip" onClick={(e) => { e.preventDefault(); const m = document.getElementById("adv-main"); m?.focus({ preventScroll: true }); m?.scrollIntoView({ block: "start" }); }}>{hi ? "सीधे कंटेंट पर जाएँ" : "Skip to content"}</a>
         {barLive && !barClosed && (
@@ -418,6 +464,17 @@ export function AdvancedSite({ card: card0, spec: rawSpec, qr, brand, shareUrl, 
                 <div ref={heroEnd} aria-hidden="true" style={{ height: 1, marginTop: -1 }} />
                 {card.jewelRate && <div className="mx-auto max-w-6xl px-5 pt-6 md:px-6"><TodayRate rate={card.jewelRate} accent={card.themeColor} hi={hi} /></div>}
                 {card.jewelCatalog && <div className="mx-auto max-w-6xl px-5 pt-6 md:px-6"><CatalogueStrip card={card} hi={hi} /></div>}
+                {/* A website that came complete from its template (lib/home-parts.ts): the products, the photos and the address of its other
+                    pages stand on Home too, in this design's own order — the same as in the whole-page designs, and edited the same way. */}
+                {homeOrder && homeOwnList && <HomeOrderProvider value={homeOrder}><HomeParts list={homeOwnList} parts={spec.parts}
+                  draw={{
+                    "home-facts": has("trust") && ((i) => slot("trust", i + 1)), about: has("about") && ((i) => slot("about", i + 1)),
+                    "home-list": has("services") && ((i) => <>{slot("services", i + 1)}{homeMore}</>), "home-photos": has("gallery") && ((i) => slot("gallery", i + 1)),
+                    "home-steps": has("process") && ((i) => slot("process", i + 1)), reviews: has("proof") && ((i) => slot("proof", i + 1)), faq: has("faq") && ((i) => slot("faq", i + 1)),
+                    visit: has("visit") && ((i) => slot("visit", i + 1)), talk: has("cta") && slot("cta", 40),
+                  }}
+                  last={<>{spots.rest.map(({ d, n }) => <DraftSection key={n} draft={d} n={n} c={c} x={x} />)}<ModuleSections c={c} x={x} /></>} /></HomeOrderProvider>}
+                {!homeOrder && <>
                 {has("trust") && slot("trust", 1)}
                 {homePage && <FlowSections card={card} page={homePage} c={c} spec={spec} x={x} chrome={chrome} lang={L.lang} hasContact={hasContact} slotWith={slotWith} items={items} home afterBlock={afterBlock} after={(k, cc) => (k === "services" && cc.offerings && cc.offerings.total > homeItems(cc.offerings).items.length ? seeMore(k) : null)} start={2} />}
                 {/* Drafted sections (Phase 7, docs/kit-grows.md): only on a card that carries them (site.drafts) — data drawn by the one generic
@@ -425,6 +482,7 @@ export function AdvancedSite({ card: card0, spec: rawSpec, qr, brand, shareUrl, 
                 {spots.rest.map(({ d, n }) => <DraftSection key={n} draft={d} n={n} c={c} x={x} />)}
                 <ModuleSections c={c} x={x} />
                 {has("cta") && slot("cta", 40)}
+                </>}
               </>
             )
             : <AdvPageBody route={route} {...bodyProps} drafts={innerDrafts} afterBlock={afterBlock} />}

@@ -331,7 +331,7 @@ export function AboutPhotoCollage({ c, x, index }: VariantProps) {
       <div className={`abc ${pics.length ? "" : "abc-bare"}`}>
         {pics.length > 0 && (
           <div className="abc-art" data-n={pics.length}>
-            {pics.map((u, i) => <div key={u} className={`abc-tile abc-${"abc"[i]}`}><Zoomable src={u} list={pics} at={i} x={x} name={c.name} sizes="(min-width: 900px) 34vw, 70vw" slot={`about.${i + 1}.photo`} /></div>)}
+            {pics.map((u, i) => <div key={i} className={`abc-tile abc-${"abc"[i]}`}><Zoomable src={u} list={pics} at={i} x={x} name={c.name} sizes="(min-width: 900px) 34vw, 70vw" slot={i ? `about.${i + 1}.photo` : "about.photo"} /></div>)}
           </div>
         )}
         <div className="abc-copy">

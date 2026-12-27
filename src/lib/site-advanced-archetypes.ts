@@ -19,7 +19,8 @@ import { PALETTE_KEYS, SITE_PALETTES, hexToOklch } from "./site-style";
 import { tradeMood } from "./trade-moods";
 import { CURATED_PALETTES, FONT_PAIRINGS, curatedPalette } from "@/components/site-adv/theme";
 import { isEmptyBlock } from "./site-home";
-import type { Card, CardBlock } from "./types";
+import { filledKey } from "./home-parts";
+import type { Card, CardBlock, ProductItem } from "./types";
 import { hexFits, paletteFits, tradeColours } from "./trade-colours";
 
 /** One complete composition. Strings, not the id unions, on purpose: a variant added to the renderer later can be used here
@@ -1045,7 +1046,7 @@ const FIXED: Record<string, Archetype[]> = {
   ],
   // The Showroom (owner, 28 Nov 2026: "dekhte hi kahe wah", reference a big Indian EV maker's site): drawn whole by showroom.tsx
   // (isShowroom: the seed's "|fix:motors-showroom"); the sections below only set the choose screen's picture and the pages it has no
-  // template for. One fixed design here: the trade's library designs are offered beside it (site-designs-server.ts fillDesigns).
+  // template for. One fixed design here: the twelve designs of a line of work are put together in lib/design-set.ts.
   // The Kitchen (roadmap Phase 6, owner 30 Nov 2026: "Food पहले"): drawn whole by food.tsx (isKitchen: "|fix:<group>-kitchen") for
   // sweets / bakery / caterers and restaurants / dhabas / cafes; the sections below only set the choose screen's picture and the pages
   // it has no template for. The trade's library designs are offered beside it.
@@ -1362,17 +1363,27 @@ const LIGHT_ONLY = new Set(["ivory", "pearl"]);
 /** A clothing business whose own words say wedding wear (owner, 16 Nov 2026: "ladies lehenga, male wedding clothes, boutique"). */
 const BRIDAL_WORDS = /\b(bridal|bride|brides|lehenga|lehnga|lehanga|sherwani|wedding|groom|dulhan|dulha|shaadi|shadi)\b|लहंगा|लहँगा|शेरवानी|दुल्हन|दूल्हा|शादी|ब्राइडल/i;
 const CLOTHING = new Set(["garments", "textile", "tailor"]);
+/** The list's own name of the work says nothing about this shop: every saree shop is filed under "Sarees / lehenga / textile"
+ *  (poster-categories.ts; the test reads the names from there). */
+const WORK_NAME = /sarees?\s*\/\s*lehenga\s*\/\s*textile|साड़ी\s*\/\s*लहंगा\s*\/\s*टेक्सटाइल/gi;
+const saysWedding = (text: string) => BRIDAL_WORDS.test(text.normalize("NFC").replace(WORK_NAME, " "));
 /** The same test before there is a card (the build route picks the stock-photo pool with it). */
 export function isBridalTrade(category: string, text: string): boolean {
-  return CLOTHING.has((category || "").trim().toLowerCase()) && BRIDAL_WORDS.test(text || "");
+  return CLOTHING.has((category || "").trim().toLowerCase()) && saysWedding(text || "");
 }
-/** The trade group of THIS card: its category's group, but a clothing business that says wedding wear is "bridal". */
+/** The trade group of THIS card: its category's group, but a clothing business that says wedding wear is "bridal". On a website that came
+ *  complete from the clothes template only the OWNER's words say so (owner, 27 Dec 2026: no wedding designs for an ordinary clothes shop):
+ *  the name, the work as they wrote it, products with their own price or photo, or what they said in the set-up (`site.wedding`) — the
+ *  template's sample "Bridal Lehenga" is nobody's. */
 export function groupOfCard(card: Card): string {
   const cat = (card.seo?.categoryKey ?? "").trim().toLowerCase();
   if (CLOTHING.has(cat)) {
-    const products = card.pages.flatMap((p) => p.blocks).flatMap((b) => (b.kind === "product" ? b.items.map((i) => i.name ?? "") : []));
-    const text = [card.company, card.name, card.jobTitle, card.tagline, card.about, card.site?.hero?.headline, ...products].filter(Boolean).join(" ");
-    if (BRIDAL_WORDS.test(text)) return "bridal";
+    const filled = !!filledKey(card);
+    if (filled && card.site?.wedding) return "bridal";
+    const theirs = (i: ProductItem) => !filled || !!(i.price ?? "").trim() || [i.imageUrl, ...(i.images ?? [])].some((u) => !!u && !u.startsWith("/art/"));
+    const products = card.pages.flatMap((p) => p.blocks).flatMap((b) => (b.kind === "product" ? b.items.filter(theirs).map((i) => i.name ?? "") : []));
+    const text = [card.company, card.name, card.jobTitle, ...(filled ? [] : [card.tagline, card.about, card.site?.hero?.headline]), ...products].filter(Boolean).join(" ");
+    if (saysWedding(text)) return "bridal";
   }
   return groupOf(cat);
 }
@@ -1414,6 +1425,28 @@ export const TRADE_ONLY: Record<string, string[]> = {
   // "Book your appointment" on a photograph: for the trades people visit by appointment (a mobile shop wore it, 24 Nov 2026).
   "process:atelier-band": ["bridal", "fashion", "jewellery", "beauty", "decor", "clinic", "wellness", "stay", "creative", "astro", "property", "advisory"],
   "services:tiers": ["fitness", "tech", "coaching", "school", "playschool", "college", "advisory", "travel", "wellness", "beauty"],
+  // The banners made for a kind of work (heroes-trade.tsx, 27 Dec 2026): a thali is food, a ticket is a journey or a show.
+  "hero:menu-board": ["sweets", "dining", "beauty", "fitness", "homeservice", "grocery", "farm", "wholesale", "buildmat", "pharmacy", "motors", "coaching", "gifts", "wellness", "general"],
+  "hero:shelf": ["sweets", "jewellery", "fashion", "bridal", "shop", "grocery", "gifts", "wholesale", "pharmacy", "farm", "decor", "wellness", "buildmat", "industry", "general"],
+  "hero:call-curve": ["homeservice", "advisory", "wellness", "motors", "travel", "property", "buildmat", "pharmacy", "clinic", "shop", "leader", "tech", "industry", "grocery", "farm", "wholesale", "decor", "fitness", "general"],
+  "hero:front-desk": ["clinic", "beauty", "advisory", "astro", "pharmacy", "stay", "community", "shop", "tech", "personal", "wellness", "school", "coaching", "college", "leader", "jewellery", "property", "homeservice", "general"],
+  "hero:photo-columns": ["creative", "stay", "property", "decor", "fashion", "bridal", "beauty", "travel", "school", "college", "playschool", "leader", "jewellery", "sweets", "clinic", "fitness", "dining", "community", "personal", "buildmat", "industry", "gifts", "wholesale", "farm"],
+  "hero:nameplate": ["leader", "personal", "clinic", "advisory", "coaching", "astro", "community", "school", "fitness", "beauty", "property"],
+  "hero:front-page": ["leader", "community", "personal", "school", "college", "coaching", "advisory"],
+  "hero:blueprint": ["industry", "buildmat", "property", "decor", "homeservice", "tech", "wholesale", "motors"],
+  "hero:jharokha": ["astro", "jewellery", "fashion", "bridal", "beauty", "community", "stay", "sweets", "gifts", "personal", "decor", "travel"],
+  "hero:noticeboard": ["school", "playschool", "college", "coaching", "community", "personal"],
+  "hero:device": ["tech", "personal", "shop", "advisory", "coaching", "creative", "college", "property", "general"],
+  "hero:seal": ["farm", "clinic", "sweets", "grocery", "gifts", "wholesale", "wellness", "pharmacy", "dining", "shop", "industry", "personal", "beauty", "fashion"],
+  "hero:speed": ["fitness", "motors", "personal", "school", "coaching"],
+  "hero:postcards": ["travel", "stay", "creative", "personal", "leader", "school", "playschool", "gifts", "community", "college", "dining", "property"],
+  "hero:shade-fan": ["fashion", "homeservice", "bridal", "decor", "buildmat", "beauty", "jewellery", "shop", "industry", "gifts", "personal", "wholesale"],
+  "hero:ticket": ["travel", "motors", "homeservice", "creative", "personal", "dining", "fitness", "gifts", "stay", "coaching", "school", "community"],
+  "hero:thali": ["sweets", "dining", "grocery", "farm", "wellness", "gifts", "pharmacy", "wholesale"],
+  "hero:letterhead": ["advisory", "clinic", "astro", "personal", "leader", "community", "coaching", "property", "college", "school", "wholesale", "industry", "pharmacy", "tech", "general"],
+  "hero:stage": ["personal", "creative", "school", "fitness", "community", "leader", "college"],
+  "hero:path": ["coaching", "advisory", "homeservice", "clinic", "school", "college", "leader", "tech", "wellness", "travel", "property", "personal", "industry", "wholesale", "decor", "playschool", "fitness", "farm", "motors", "beauty", "community", "creative", "general"],
+  "hero:open-book": ["personal", "school", "college", "coaching", "community", "playschool", "advisory", "astro", "creative"],
 };
 export const tradeAllows = (group: string, key: string, id: string): boolean => { const g = TRADE_ONLY[`${key}:${id}`]; return !g || g.includes(group); };
 
@@ -1481,7 +1514,8 @@ export function distinctTradeHeroes<T extends { spec?: unknown }>(items: T[], ca
     ...[...archetypesFor(card.seo?.categoryKey)].sort((a, b) => fitScore(b, fit) - fitScore(a, fit)).map((item) => item.hero),
     ...HERO_IDS,
   ];
-  const fallback = HERO_IDS.filter((hero) => candidates.includes(hero) && !isRetired("hero", hero) && allowed("hero", hero))
+  const trade = groupOfCard(card);
+  const fallback = HERO_IDS.filter((hero) => candidates.includes(hero) && !isRetired("hero", hero) && allowed("hero", hero) && tradeAllows(trade, "hero", hero))
     .sort((a, b) => candidates.indexOf(a) - candidates.indexOf(b));
   const used = new Set<AdvancedSpec["hero"]>(refHeroes);
   return items.map((item, index) => {

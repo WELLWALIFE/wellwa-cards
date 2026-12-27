@@ -5,6 +5,9 @@ import { cleanHeader, cleanNewPage, cleanPageOps } from "@/lib/site-header";
 import { cleanBanner, cleanPageHead, cleanSlideSpot } from "@/lib/site-banner";
 import { cleanCatalog } from "@/lib/site-catalog";
 import { cleanHeads } from "@/lib/site-heads";
+import { cleanPics } from "@/lib/site-pics";
+import { picUrl } from "@/lib/pic-url";
+import { slotDef } from "@/lib/site-slots";
 import { HEADING_FONTS, HERO_IDS, SECTION_KEYS, SHAPES, VARIANT_IDS, cleanParts, repairOrder } from "@/lib/site-advanced";
 import { PALETTE_KEYS } from "@/lib/site-style";
 import { NextResponse } from "next/server";
@@ -37,7 +40,7 @@ export async function PATCH(request: Request) {
   if (typeof b.enabled === "boolean") patch.enabled = b.enabled;
   if (typeof b.hideProfile === "boolean") patch.hideProfile = b.hideProfile;
   if (typeof b.showcase === "boolean") patch.showcase = b.showcase;
-  if (typeof b.logoUrl === "string") patch.logoUrl = /^https:\/\/.{0,400}$/.test(b.logoUrl) ? b.logoUrl : "";
+  if (typeof b.logoUrl === "string") patch.logoUrl = picUrl(b.logoUrl);
   if (Array.isArray(b.hidden)) patch.hidden = b.hidden.filter((x: unknown): x is string => typeof x === "string").slice(0, 20);
   if (b.hero && typeof b.hero === "object") {
     const S = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : undefined);
@@ -46,7 +49,7 @@ export async function PATCH(request: Request) {
     if (S(h.headline, 90) !== undefined) patch.hero.headline = S(h.headline, 90);
     if (S(h.sub, 240) !== undefined) patch.hero.sub = S(h.sub, 240);
     if (S(h.ctaLabel, 30) !== undefined) patch.hero.ctaLabel = S(h.ctaLabel, 30);
-    if (typeof h.imageUrl === "string") patch.hero.imageUrl = /^https:\/\/.{0,400}$/.test(h.imageUrl) ? h.imageUrl : "";
+    if (typeof h.imageUrl === "string") patch.hero.imageUrl = picUrl(h.imageUrl);
     const tiles = cleanTiles(h.tiles); if (tiles) patch.hero.tiles = tiles;
     if (typeof h.video === "boolean") patch.hero.video = h.video;
     // The one banner's "Keep in view": the owner's pick, or false = automatic again (read from the photo on this save, site-server.ts).
@@ -55,7 +58,7 @@ export async function PATCH(request: Request) {
     // The Premium website's sliding banners: up to 3, each a big line (required), a small line and an https picture.
     if (Array.isArray(h.slides)) patch.hero.slides = h.slides.slice(0, 3).map((x: unknown) => {
       const o = x && typeof x === "object" ? x as Record<string, unknown> : {};
-      const img = typeof o.imageUrl === "string" && /^https:\/\/.{0,400}$/.test(o.imageUrl) ? o.imageUrl : undefined;
+      const img = picUrl(o.imageUrl);
       // The owner's own "Keep in view" pick travels with the banner; an automatic one is kept or read on the server (site-server.ts).
       const own = o.focusOwn === true && typeof o.focus === "string" && /^\d{1,3}% \d{1,3}%$/.test(o.focus);
       return { headline: S(o.headline, 90) ?? "", ...(S(o.sub, 240) ? { sub: S(o.sub, 240) } : {}), ...(img ? { imageUrl: img } : {}), ...(own ? { focus: o.focus as string, focusOwn: true } : {}), ...cleanSlideSpot(o) };
@@ -85,7 +88,7 @@ export async function PATCH(request: Request) {
   if (b.advancedPalette && typeof b.advancedPalette === "object") {
     const k = String((b.advancedPalette as { key?: unknown }).key ?? "");
     const col = String((b.advancedPalette as { color?: unknown }).color ?? "");
-    if (k === "brand" || PALETTE_KEYS.includes(k)) patch.advancedPalette = { key: k, ...(/^#[0-9a-f]{6}$/i.test(col) ? { color: col.toLowerCase() } : {}), ...((b.advancedPalette as { own?: unknown }).own === true ? { own: true } : {}) };
+    if (k === "brand" || PALETTE_KEYS.includes(k)) patch.advancedPalette = { key: k, ...(/^#[0-9a-f]{6}$/i.test(col) ? { color: col.toLowerCase() } : {}), ...Object.fromEntries((["own", "paint"] as const).flatMap((m) => { const v = (b.advancedPalette as Record<string, unknown>)[m]; return typeof v === "boolean" ? [[m, v]] : []; })) };
   }
   if (b.bar === null) patch.bar = null;
   else if (b.bar && typeof b.bar === "object") {
@@ -109,6 +112,9 @@ export async function PATCH(request: Request) {
   // The sections' own heading words (a tap on a section → its heading): the same rule.
   if (b.heads === null) patch.heads = null;
   else if (b.heads && typeof b.heads === "object") patch.heads = cleanHeads(b.heads);
+  // The photos a section borrows, changed by a tap on the page (lib/site-pics.ts): the same rule.
+  if (b.pics === null) patch.pics = null;
+  else if (b.pics && typeof b.pics === "object") patch.pics = cleanPics(b.pics) ?? null;
   const home = cleanHome(b.home); if (home) patch.home = home;
   // The Home page's own sections in a new order (website editor → a part's sheet → Move up / down): ids only, the server re-orders
   // the sections it already has — nothing is added, removed or rewritten.
@@ -149,6 +155,13 @@ export async function PATCH(request: Request) {
       .filter((w) => typeof w.slot === "string" && w.slot.length <= 60 && typeof w.text === "string")
       .map((w) => ({ slot: w.slot as string, text: (w.text as string).slice(0, 4000), ...(typeof w.page === "string" ? { page: w.page.slice(0, 80) } : {}), ...(typeof w.blockId === "string" ? { blockId: w.blockId.slice(0, 80) } : {}), ...(w.hi === true ? { hi: true } : {}) }));
     if (ws.length) patch.words = ws;
+  }
+  // Photos changed by a tap on the page: each names its slot; patchSite puts it in the card field behind that slot.
+  if (Array.isArray(b.photos)) {
+    const ps = (b.photos as unknown[]).filter((w): w is Record<string, unknown> => !!w && typeof w === "object").slice(0, 60)
+      .filter((w) => typeof w.slot === "string" && w.slot.length <= 60 && slotDef(w.slot)?.kind === "photo" && !!picUrl(w.url))
+      .map((w) => ({ slot: w.slot as string, url: picUrl(w.url), ...(picUrl(w.was) ? { was: picUrl(w.was) } : {}), ...(typeof w.page === "string" ? { page: w.page.slice(0, 80) } : {}), ...(typeof w.blockId === "string" ? { blockId: w.blockId.slice(0, 80) } : {}) }));
+    if (ps.length) patch.photos = ps;
   }
   if (Array.isArray(b.homeBlocks)) { const ids = (b.homeBlocks as unknown[]).filter((x): x is string => typeof x === "string" && x.length > 0 && x.length <= 80).slice(0, 200); if (ids.length > 1) patch.homeBlocks = ids; }
   // "Make it look like this website": one public URL, read on the server (same safety rules as the AI builder).

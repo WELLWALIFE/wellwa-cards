@@ -25,6 +25,8 @@ export type HeaderPanelProps = {
   pages: PanelPage[];
   /** The parts of the home page a menu line can lead to. */
   homeParts: HomePart[];
+  /** A line's part → the one that stands for it in the design on show (lib/home-parts.ts partOnShow); "" = not on the home page now. */
+  partNow?: (sec: string) => string;
   /** The design draws pages under a page as a dropdown (every Premium design does; the basic website's header lists them flat). */
   dropdowns: boolean;
   /** The design's header shows a logo picture (one store design writes the name only). */
@@ -32,6 +34,11 @@ export type HeaderPanelProps = {
   /** The standard Premium header: it has the layouts and the button. A design that draws its own header (a whole-page design, a store)
    *  and the basic website take the logo, the menu and the announcement line. */
   full: boolean;
+  /** Every Premium design takes the owner's logo size, header buttons, "stays on top" and folded menu; only the look of a header that a
+   *  whole-page design draws itself is not chosen here. */
+  premium?: boolean;
+  /** What the design's own button does while the owner has chosen none (lib/design-parts.ts headerButtonOf). */
+  autoCta?: "book" | "call" | "";
   /** The layout the design picked for itself (shown as "now" while the owner has chosen none). */
   autoLayout?: HeaderLayout;
   name: string;
@@ -165,7 +172,7 @@ export function HeaderPanel(p: HeaderPanelProps) {
     { k: "logo", name: T("Logo & name", "Logo और नाम"), sub: T("What stands first in the header", "Header में सबसे पहले क्या दिखे") },
     { k: "menu", name: T("Menu & pages", "Menu और pages"), sub: T("Add, move and rename pages", "Page जोड़ें, क्रम और नाम बदलें") },
     { k: "line", name: T("Announcement line", "सूचना की लाइन"), sub: T("One line of news or an offer at the top", "ऊपर offer या ख़बर की एक लाइन") },
-    ...(full ? [{ k: "button", name: T("Buttons", "बटन"), sub: T("One or two, at the right", "दाईं तरफ़ एक या दो बटन") }] : []),
+    ...(full || p.premium ? [{ k: "button", name: T("Buttons", "बटन"), sub: T("One or two, at the right", "दाईं तरफ़ एक या दो बटन") }] : []),
   ];
   const [guided, setGuided] = useState(false);
   const [at, setAtRaw] = useState(0);
@@ -218,15 +225,18 @@ export function HeaderPanel(p: HeaderPanelProps) {
   const draft = menuDraft(pages, header);
   const menu = (m: HeaderMenuItem[]) => put({ menu: m });
   const livePages = pages.filter((x) => !x.state);
+  const stays = (
+    <div className="flex flex-wrap items-center justify-between gap-x-3 rounded-lg border border-border px-3 py-2">
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1 text-[13px]">{T("Header stays on top while scrolling", "Scroll करते समय header ऊपर टिका रहे")}
+        <Help label={T("What is this?", "यह क्या है?")}>{T("On: the header stays in view while people move down the page. Off: it goes up with the page.", "चालू: नीचे जाने पर भी header दिखता रहता है। बंद: header page के साथ ऊपर चला जाता है।")}</Help></span>
+      <input type="checkbox" className="h-5 w-5 shrink-0" aria-label={T("Header stays on top while scrolling", "Scroll करते समय header ऊपर टिका रहे")} checked={header?.sticky !== false} onChange={(e) => put({ sticky: e.target.checked ? undefined : false })} />
+    </div>
+  );
 
   const body: Record<string, ReactNode> = {
     design: (
       <div className="space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 rounded-lg border border-border px-3 py-2">
-          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1 text-[13px]">{T("Header stays on top while scrolling", "Scroll करते समय header ऊपर टिका रहे")}
-            <Help label={T("What is this?", "यह क्या है?")}>{T("On: the header stays in view while people move down the page. Off: it goes up with the page.", "चालू: नीचे जाने पर भी header दिखता रहता है। बंद: header page के साथ ऊपर चला जाता है।")}</Help></span>
-          <input type="checkbox" className="h-5 w-5 shrink-0" aria-label={T("Header stays on top while scrolling", "Scroll करते समय header ऊपर टिका रहे")} checked={header?.sticky !== false} onChange={(e) => put({ sticky: e.target.checked ? undefined : false })} />
-        </div>
+        {stays}
         <p className="flex flex-wrap items-center gap-1 text-[12.5px] text-muted">{T("Tap a design to see it.", "कोई design दबाकर देखें।")}
           <Help label={T("And on a phone?", "Phone पर कैसा दिखेगा?")}>{T("Each design has its own look on a phone too: the dark band and the pill stay, the big name sits in the middle, Call and WhatsApp show as round buttons.", "हर design phone पर भी अलग दिखता है: गहरी पट्टी और गोल पट्टी वैसी ही रहती हैं, बड़ा नाम बीच में, Call और WhatsApp गोल बटन बनकर दिखते हैं।")}</Help></p>
         <div className="grid grid-cols-2 gap-2">
@@ -271,7 +281,7 @@ export function HeaderPanel(p: HeaderPanelProps) {
         )}
         {p.logoShown && padded && !p.logoBusy && <p className={NOTE}>{T("Your logo has empty space around it, so it looks small. Press “Cut empty edges”.", "Logo के चारों तरफ़ खाली जगह है, इसलिए छोटा दिखता है। “खाली किनारे हटाएँ” दबाएँ।")}</p>}
         {trimErr && <p className={NOTE}>{trimErr}</p>}
-        {full && p.logoUrl && (
+        {(full || (p.premium && p.logoShown)) && p.logoUrl && (
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[12px] font-semibold text-muted">{T("Logo size", "Logo का size")}</span>
             {([["s", T("Small", "छोटा")], ["", T("Medium", "मध्यम")], ["l", T("Large", "बड़ा")]] as ["s" | "l" | "", string][]).map(([k, name]) => (
@@ -280,6 +290,7 @@ export function HeaderPanel(p: HeaderPanelProps) {
           </div>
         )}
         {p.logoNote}
+        {!full && p.premium && stays}
         <label className="block text-[12px] font-semibold text-muted">{T("Business name (changes everywhere)", "बिज़नेस का नाम (हर जगह बदलेगा)")}
           <NameField value={p.name} onCommit={p.onName} />
         </label>
@@ -287,9 +298,9 @@ export function HeaderPanel(p: HeaderPanelProps) {
     ),
     menu: (
       <div className="space-y-2.5">
-        <MenuList hi={hi} draft={draft} onMenu={menu} pages={pages} homeParts={p.homeParts} dropdowns={p.dropdowns} onAddPage={p.onAddPage} onRenamePage={p.onRenamePage} onDeletePage={p.onDeletePage} onEditPage={p.onEditPage} onShowPage={p.onShowPage} />
+        <MenuList hi={hi} draft={draft} onMenu={menu} pages={pages} homeParts={p.homeParts} partNow={p.partNow} dropdowns={p.dropdowns} onAddPage={p.onAddPage} onRenamePage={p.onRenamePage} onDeletePage={p.onDeletePage} onEditPage={p.onEditPage} onShowPage={p.onShowPage} />
         {!p.dropdowns && draft.some((it) => it.items?.length) && <p className={WARN}>{T("This website shows the pages under a page one after another, without a dropdown.", "यह website किसी page के नीचे वाले pages को एक के बाद एक दिखाती है, dropdown नहीं बनता।")}</p>}
-        {full && draft.some((it) => it.items?.length) && (
+        {(full || p.premium) && draft.some((it) => it.items?.length) && (
           <label className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 text-[12.5px]">
             <span>{T("On a phone, open the pages under a page with a ▾", "Phone पर नीचे वाले pages ▾ दबाकर खुलें")}</span>
             <input type="checkbox" className="h-5 w-5 shrink-0" checked={header?.fold === true} onChange={(e) => put({ fold: e.target.checked ? true : undefined })} />
@@ -312,7 +323,7 @@ export function HeaderPanel(p: HeaderPanelProps) {
         const now = c?.kind ?? (p.hasWa ? "whatsapp" : "call");
         put({ [k]: c, ...(k === "cta" && (now === "none" || (other && other.kind === now && now !== "page" && now !== "link")) ? { cta2: undefined } : {}) });
       };
-      const first = header?.cta?.kind ?? (p.hasWa ? "whatsapp" : "call");
+      const first = header?.cta?.kind ?? (p.autoCta || (p.hasWa ? "whatsapp" : "call"));
       const can: Record<string, boolean> = { whatsapp: p.hasWa, call: p.hasPhone, map: p.hasMap, page: livePages.length > 0, link: true };
       const free = (["call", "whatsapp", "map", "page", "link"] as const).find((k) => can[k] && k !== first);
       const missing = [!p.hasWa && "WhatsApp", !p.hasPhone && "Call", !p.hasMap && T("Directions", "रास्ता (Map)")].filter(Boolean).join(", ");
@@ -374,7 +385,7 @@ export function HeaderPanel(p: HeaderPanelProps) {
         <span className="min-w-0 flex-1"><span className="block text-[14px] font-bold text-brand-ink">{T("Guide me step by step", "मुझे एक-एक चरण में बताइए")}</span><span className="block text-[12px] text-ink">{T(`${steps.length} easy steps, one at a time — nothing is missed`, `${steps.length} आसान चरण, एक-एक करके — कुछ छूटता नहीं`)}</span></span>
         <span className="shrink-0 rounded-lg grad-brand px-3 py-1.5 text-[12.5px] font-semibold text-white">{T("Start →", "शुरू करें →")}</span>
       </button>
-      {!full && <p className={NOTE}>{T("The look and the button of this header come with your design.", "इस header का रूप और बटन आपके design के साथ आते हैं।")}</p>}
+      {!full && <p className={NOTE}>{p.premium ? T("The look of this header comes with your design. The logo, the menu and the buttons are yours to change.", "इस header का रूप आपके design के साथ आता है। Logo, menu और बटन आप बदल सकते हैं।") : T("The look and the button of this header come with your design.", "इस header का रूप और बटन आपके design के साथ आते हैं।")}</p>}
       {steps.map((s, i) => {
         const on = openK === s.k;
         return (
@@ -416,7 +427,7 @@ function CtaPick({ T, cta, main, can, pages, onChange }: { T: (en: string, hin: 
           <button key={k || "auto"} type="button" disabled={k in can && !can[k]} aria-pressed={kind === k} onClick={() => pick(k)}
             className={`rounded-full border px-3 py-1.5 text-[12.5px] font-semibold disabled:opacity-40 ${kind === k ? "border-brand bg-brand text-white" : "border-border text-ink hover:bg-brand-soft/40"}`}>{name}</button>
         ))}
-        {main && <Help label={T("What do these do?", "ये क्या करते हैं?")}>{T("Automatic: WhatsApp, or Call when there is no WhatsApp number. Directions opens your shop on Google Maps. A link opens another website. On a phone the buttons are inside the menu.", "अपने-आप: WhatsApp, और WhatsApp number न हो तो Call। रास्ता (Map) से Google Maps पर दुकान का रास्ता खुलता है। Link से दूसरी website खुलती है। Phone पर बटन menu के अंदर रहते हैं।")}</Help>}
+        {main && <Help label={T("What do these do?", "ये क्या करते हैं?")}>{T("Automatic: the button your design comes with (WhatsApp, else Call). Directions opens your shop on Google Maps. A link opens another website. On a phone the buttons are inside the menu.", "अपने-आप: design का अपना बटन (WhatsApp, नहीं तो Call)। रास्ता (Map) से Google Maps पर दुकान का रास्ता खुलता है। Link से दूसरी website खुलती है। Phone पर बटन menu के अंदर रहते हैं।")}</Help>}
       </div>
       {kind === "page" && (
         <label className="block text-[12px] font-semibold text-muted">{T("Which page", "कौन सा page")}

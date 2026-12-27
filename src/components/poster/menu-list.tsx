@@ -17,6 +17,8 @@ type Props = {
   pages: PanelPage[];
   /** The parts of the home page a line can lead to. */
   homeParts: HomePart[];
+  /** A line made on another design: the part that stands for it now ("" = none). */
+  partNow?: (sec: string) => string;
   dropdowns: boolean;
   onAddPage: (label: string, under: string, kind: NewPageKind) => Promise<string>;
   onRenamePage: (id: string, label: string) => Promise<string>;
@@ -36,7 +38,7 @@ export function MenuList(p: Props) {
   const { hi, draft, pages } = p;
   const T = (en: string, hin: string) => (hi ? hin : en);
   const pageOf = (id: string) => pages.find((x) => x.id === id);
-  const partOf = (sec: string) => p.homeParts.find((x) => x.id === sec);
+  const partOf = (sec: string) => { const now = (sec && p.partNow?.(sec)) || sec; return p.homeParts.find((x) => x.id === now); };
   /** A part's words as a menu name: "What customers say · Reviews" (its heading · its kind) gives the heading, short enough for the menu. */
   const partName = (sec: string) => Array.from((partOf(sec)?.label ?? "").split(" · ")[0]).slice(0, HEADER_LIMITS.label).join("").trim();
   const nameOf = (l: Sub) => l.label || pageOf(l.page)?.label || l.page;
@@ -105,7 +107,7 @@ export function MenuList(p: Props) {
   };
   const partSelect = (value: string, on: (v: string) => void) => (
     <label className="block text-[12px] font-semibold text-muted">{T("Which part of the home page", "Home page का कौन सा हिस्सा")}
-      <select className={`${FIELD} mt-1`} value={value} onChange={(e) => on(e.target.value)}>
+      <select className={`${FIELD} mt-1`} value={partOf(value)?.id ?? value} onChange={(e) => on(e.target.value)}>
         {!partOf(value) && <option value={value}>{T("— choose —", "— चुनें —")}</option>}
         {p.homeParts.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
       </select>

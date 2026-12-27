@@ -216,8 +216,8 @@ export const HELP_SITE = {
   },
   preview: {
     t: "Free preview", th: "Free preview",
-    en: "A preview of your website is made free in about a minute and shown on a private link for 7 days — only people with the link can see it. One free preview per account and per mobile number. See another design if you want. Like it? Confirm and pay, and this same website goes live in 24 to 48 hours.",
-    hi: "आपकी website का preview लगभग एक मिनट में free बनता है और 7 दिन private link पर दिखता है — सिर्फ़ link वाले देख सकते हैं। हर account और हर mobile number पर एक ही free preview। चाहें तो दूसरा design देखें। पसंद आए तो confirm करके payment करें, यही website 24 से 48 घंटे में live हो जाएगी।",
+    en: "A preview of your website is made free in about a minute and shown on a private link for 7 days — only people with the link can see it. One free preview per account and per mobile number. Three designs are shown; after the payment you get all 12 designs of your work and can change them any time. Like it? Confirm and pay, and this same website goes live in 24 to 48 hours.",
+    hi: "आपकी website का preview लगभग एक मिनट में free बनता है और 7 दिन private link पर दिखता है — सिर्फ़ link वाले देख सकते हैं। हर account और हर mobile number पर एक ही free preview। अभी 3 design दिखते हैं; payment के बाद आपके काम के पूरे 12 design मिलते हैं और कभी भी बदल सकते हैं। पसंद आए तो confirm करके payment करें, यही website 24 से 48 घंटे में live हो जाएगी।",
   },
   payLive: {
     t: "Pay and go live", th: "Payment करके live करें",

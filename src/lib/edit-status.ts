@@ -43,13 +43,13 @@ export function youGap(c: Card): [string, string] | undefined {
 
 /** Blocks with a screen of their own that edits exactly that block; every other block opens the full editor right at it. */
 const BY_KIND: Partial<Record<Kind, string>> = {
-  about: "about", product: "products", testimonials: "reviews", gallery: "photos", hours: "where", location: "where",
+  about: "about", product: "products", testimonials: "reviews", gallery: "gallery", hours: "where", location: "where",
 };
 /** A website section the site draws by itself (not one of the card's blocks): known by the words of its heading. */
 const WORDS: [RegExp, string][] = [
   [/visit|find us|locat|address|direction|map|timing|hours|open|पता|समय|मिलें/i, "where"],
   [/review|tell others|testimonial|customers say|rating|feedback|राय|समीक्षा/i, "reviews"],
-  [/photo|gallery|तस्वीर|फ़ोटो/i, "photos"],
+  [/photo|gallery|तस्वीर|फ़ोटो/i, "gallery"],
   [/product|price|menu|shop|catalog|दाम|सामान/i, "products"],
   [/about|story|who we are|परिचय|हमारे बारे/i, "about"],
   [/talk|contact|call|reach|get in touch|whatsapp|enquir|बात|संपर्क/i, "you"],
@@ -59,7 +59,7 @@ const byWords = (text: string) => WORDS.find(([re]) => re.test(text))?.[1];
 export type PartTarget = { key: string; blockId?: string };
 /** A part of a whole-page design (the Showroom, round 4 of docs/website-framework.md) tapped in the preview: its section key
  *  (data-sec) names the screen, whatever its heading says ("The Chitraka EV range" is the products). */
-const SEC_PART: Record<string, string> = { services: "products", trust: "details", gallery: "photos", proof: "reviews", visit: "where", about: "about", cta: "you", faq: "text" };
+const SEC_PART: Record<string, string> = { services: "products", trust: "details", gallery: "gallery", proof: "reviews", visit: "where", about: "about", cta: "buttons", faq: "text" };
 /** The part to open for a ✏️ tapped in the preview: a card part (profile, buttons, a block) or a website section by its heading.
  *  A block without its own screen ("Our promise", "How to order" …) opens Text & pages scrolled to that very block. */
 export function partFor(c: Card, t: { kind: string; blockId?: string; text?: string; sec?: string }, site: boolean): PartTarget {
@@ -77,6 +77,27 @@ export function partFor(c: Card, t: { kind: string; blockId?: string; text?: str
   const own = BY_KIND[b.kind];
   const first = all.find((x) => x.kind === b.kind);
   return own && first?.id === b.id ? { key: own } : { key: "text", blockId: b.id };
+}
+
+/** The form behind a word that is not typed on the page itself (lib/site-slots.ts names): a price, a phone number, a review, the hours.
+ *  A tap on it opens this form, so that no word of the page is dead in any design. "" = words nobody edits (a post's own title). */
+export function slotPart(name: string): string {
+  const [part, field = ""] = name.replace(/\.\d+(?=\.)/g, "").split(".");
+  if (part === "hero") return field === "trust" ? "home" : "hero";
+  if (part === "header") return "header";
+  if (part === "footer") return field === "link" ? "" : "where";   // (a page's name in the footer opens that page, as in the menu)
+  if (part === "trust") return "home";
+  if (part === "page") return "hero";
+  if (field === "action") return part === "block" ? "text" : "buttons";
+  if (part === "visit" || part === "find" || part === "areas") return "where";
+  if (part === "contact") return field === "phone" || field === "whatsapp" ? "you" : "buttons";
+  if (part === "owner") return "you";
+  if (part === "review" || part === "proof") return "reviews";
+  if (["item", "cat", "cats", "budget", "budgets", "occasion", "occasions", "services", "best", "signature"].includes(part)) return "products";
+  if (part === "gallery" || part === "about") return part;
+  if (["cta", "quick", "order", "desk", "book", "quote"].includes(part)) return "buttons";
+  if (part === "update" || part === "news") return "pages";
+  return "text";
 }
 
 /** The parts that count towards "how complete" — the same list on the Card & Website page and in both editors. */

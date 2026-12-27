@@ -147,12 +147,12 @@ function Hotline({ x }: { x: AdvCtx }) {
   if (!num && !email && !social.length) return null;
   return (
     <div className="cd-hot">
-      {num && <p className="kicker">{same ? x.ui("Call or WhatsApp", "कॉल या WhatsApp") : x.phone ? x.ui("Call us", "कॉल करें") : x.ui("WhatsApp us", "WhatsApp करें")}</p>}
+      {num && <p className="kicker" data-ui="">{same ? x.ui("Call or WhatsApp", "कॉल या WhatsApp") : x.phone ? x.ui("Call us", "कॉल करें") : x.ui("WhatsApp us", "WhatsApp करें")}</p>}
       {num && <a className="cd-num" href={x.phone ? linkHref(x.phone.type, x.phone.value) : x.waHref()} {...(x.phone ? {} : { target: "_blank", rel: "noreferrer" })} onClick={() => x.track("contact-number")} data-slot={x.phone ? "contact.phone" : "contact.whatsapp"}>{prettyPhone(num)}</a>}
       <div className="adv-btn-row cd-btns">
-        {x.wa && <Btn href={x.waHref()} external data-kind="whatsapp" onClick={() => x.track("contact-whatsapp")}><Icon name="whatsapp" /> {x.ui("WhatsApp us", "WhatsApp करें")}</Btn>}
-        {x.phone && <Btn kind="ghost" href={linkHref(x.phone.type, x.phone.value)} onClick={() => x.track("contact-call")}><Icon name="phone" /> {x.ui("Call now", "अभी कॉल करें")}</Btn>}
-        {email && <Btn kind="ghost" href={linkHref("email", email.value)} onClick={() => x.track("contact-email")}><Mail size={16} aria-hidden="true" /> {x.ui("Email", "ईमेल")}</Btn>}
+        {x.wa && <Btn href={x.waHref()} external data-kind="whatsapp" slot="contact.whatsapp" onClick={() => x.track("contact-whatsapp")}><Icon name="whatsapp" /> {x.ui("WhatsApp us", "WhatsApp करें")}</Btn>}
+        {x.phone && <Btn kind="ghost" href={linkHref(x.phone.type, x.phone.value)} slot="contact.phone" onClick={() => x.track("contact-call")}><Icon name="phone" /> {x.ui("Call now", "अभी कॉल करें")}</Btn>}
+        {email && <Btn kind="ghost" href={linkHref("email", email.value)} slot="contact.email" onClick={() => x.track("contact-email")}><Mail size={16} aria-hidden="true" /> {x.ui("Email", "ईमेल")}</Btn>}
       </div>
       {(social.length > 0 || web) && (
         <ul className="cd-soc" aria-label={x.ui("Find us online", "ऑनलाइन हमें खोजें")}>
@@ -173,8 +173,8 @@ function MapCard({ c, x }: { c: SiteContent; x: AdvCtx }) {
     <div className="cd-map">
       <span className="cd-map-art" aria-hidden="true"><MapArt /><span className="cd-pin"><Icon name="pin" size={26} strokeWidth={1.8} /></span></span>
       <div className="cd-map-body">
-        <p className="kicker">{x.ui("Find us", "यहाँ आइए")}</p>
-        {v.address ? <address data-slot="visit.address">{x.t(v.address)}</address> : <p className="cd-map-city">{c.city || x.ui("Open the map for the exact spot.", "सही जगह के लिए नक्शा खोलें।")}</p>}
+        <p className="kicker" data-ui="">{x.ui("Find us", "यहाँ आइए")}</p>
+        {v.address ? <address data-slot="visit.address">{x.t(v.address)}</address> : <p className="cd-map-city" data-slot="visit.address">{c.city || x.ui("Open the map for the exact spot.", "सही जगह के लिए नक्शा खोलें।")}</p>}
         <div className="adv-btn-row">
           {dir && <Btn href={dir} external onClick={() => x.track("contact-directions")} slot="visit.map"><Icon name="directions" /> {x.ui("Get directions", "रास्ता देखें")}</Btn>}
           {v.address && <CopyAddress text={v.address} x={x} />}
@@ -227,7 +227,7 @@ function Desk({ c, x, formBlock, appt, onHome = false }: { c: SiteContent; x: Ad
       </div>
       {!contactPage && <div className="cd-form">
         <div className="cd-formcard">
-          <p className="kicker">{x.ui("Write to us", "हमें लिखिए")}</p>
+          <p className="kicker" data-ui="">{x.ui("Write to us", "हमें लिखिए")}</p>
           <H className="cd-h">{own ? x.t(formBlock!.title) : x.ui("Tell us what you need", "बताइए, आपको क्या चाहिए")}</H>
           <p className="cd-sub">{x.ui("We reply on WhatsApp or phone, whichever you leave.", "हम WhatsApp या फ़ोन पर जवाब देंगे।")}</p>
           {/* The owner's own form (their fields, their button) wins over ours: it is what they set up in the editor. */}

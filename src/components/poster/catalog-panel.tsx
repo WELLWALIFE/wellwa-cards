@@ -32,6 +32,7 @@ export type CatalogPanelProps = {
   /** The page has changes not saved yet. */ unsaved: boolean;
   /** The Products screen inside has typing not saved yet. */ itemsDirty: boolean;
   /** A step was opened in the guide: the window goes to the products / services section. */ onStep?: () => void;
+  /** The step to open first (a tap on a product's button in the window opens "buttons"); "" = the short list of steps. */ openAt?: string;
 };
 
 export function CatalogPanel(p: CatalogPanelProps) {
@@ -86,10 +87,10 @@ export function CatalogPanel(p: CatalogPanelProps) {
       </div>
       {p.made && p.hasListPage && <div className={GROUP}><p className={CAP}>{T("How many on the Home page", "Home page पर कितने")}</p>
         <div className="mt-2 grid grid-cols-5 gap-2">
-          {CATALOG_COUNTS.map((n) => <button key={n} type="button" aria-pressed={c.count === n} onClick={() => putCat({ count: n })} className={chip(c.count === n)}>{n}</button>)}
-          <button type="button" aria-pressed={!c.count} onClick={() => putCat({ count: undefined })} className={chip(!c.count)}>{T("Up to 9", "9 तक")}</button>
+          {CATALOG_COUNTS.map((n) => <button key={n} type="button" aria-pressed={c.count === n && !c.auto} onClick={() => putCat({ count: n, auto: undefined })} className={chip(c.count === n && !c.auto)}>{n}</button>)}
+          <button type="button" aria-pressed={!c.count || !!c.auto} onClick={() => { if (!c.auto) putCat({ count: undefined }); }} className={chip(!c.count || !!c.auto)}>{T("Auto", "अपने आप")}</button>
         </div>
-        <span className={HINT}>{T("The rest stay on the full list page.", "बाकी पूरी list वाले page पर रहते हैं।")}</span>
+        <span className={HINT}>{T("Auto = as many as suit the design, up to 9. The rest stay on the full list page.", "अपने आप = design के हिसाब से, 9 तक। बाकी पूरी list वाले page पर रहते हैं।")}</span>
       </div>}
     </div>
   );
@@ -122,7 +123,7 @@ export function CatalogPanel(p: CatalogPanelProps) {
     </div>
   );
   return (
-    <StepShell hi={p.hi} steps={steps} guideKey="cat-guide-done" startGuided={p.products === 0 && p.services === 0} firstOpen="" keep={KEEP}
+    <StepShell hi={p.hi} steps={steps} guideKey="cat-guide-done" startGuided={p.products === 0 && p.services === 0} firstOpen={p.openAt ?? ""} keep={KEEP}
       modeLock={p.itemsDirty ? T("Save the product you are typing first (the Save button on top), then switch.", "पहले जो product लिख रहे हैं उसे save करें (ऊपर Save बटन), फिर बदलें।") : undefined}
       onStep={p.onStep} phoneView={p.phoneView} onPhoneView={p.onPhoneView} unsaved={p.unsaved}
       title={T(`${W} & services — what you sell or do`, `${W} और services — आप क्या बेचते या करते हैं`)}

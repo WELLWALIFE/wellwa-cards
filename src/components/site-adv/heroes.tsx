@@ -18,21 +18,21 @@
 // own; a part the card has nothing for is left out and the composition closes up. With no banner photo each falls to an art-directed
 // type-led composition (motion.tsx ArtField: rings / blobs / stripes / grid from the palette, the first letter, the card's own
 // figures) instead of stretching a logo or a product shot. The motion lives in motion.tsx; this file only composes it.
-import { Fragment, createContext, useContext, useEffect, useRef, useState, type ComponentProps, type CSSProperties } from "react";
+import { Fragment, useContext, useEffect, useRef, useState, type ComponentProps, type CSSProperties } from "react";
 import { CountUp, CtaPair, HeroPhoto as HeroPhoto0, TrustRow } from "@/components/site-smart";
 import { Icon } from "@/components/site-icons";
-import { Photo as Photo0, type AdvCtx, type SiteContent, type VariantProps, isShowcase } from "@/components/site-adv/shared";
+import { HeroSlideCtx, Photo as Photo0, type AdvCtx, type SiteContent, type VariantProps, isShowcase } from "@/components/site-adv/shared";
 import { INDIC } from "@/components/site-adv/theme";
 import { bannerOf } from "@/lib/site-banner";
 import {
   ArtField, LiveOpen, MOTION_CSS, MaskPhoto, Parallax, PointerStage, ScrollCue, SplitHeadline, Stamp, Ticker, usePinProgress,
 } from "@/components/site-adv/motion";
 
-/** Set by the sliding banners (hero-slides.tsx): `inSlides` = this hero is one of several banners; `rest` = it is not the first.
- *  A banner after the first has no page id, no h1 and no high-priority photo (the first banner is the page's title and LCP). */
-export const HeroSlideCtx = createContext<{ inSlides: boolean; rest: boolean }>({ inSlides: false, rest: false });
-const useHeroId = () => (useContext(HeroSlideCtx).rest ? undefined : "adv-hero");
-function HeroPhoto(p: ComponentProps<typeof HeroPhoto0>) {
+// The pieces below are also what the banners made for a kind of work are built from (heroes-trade.tsx).
+export const useHeroId = () => (useContext(HeroSlideCtx).rest ? undefined : "adv-hero");
+/** True in a sliding banner after the first: its title is not the page's h1. */
+export const useRestSlide = () => useContext(HeroSlideCtx).rest;
+export function HeroPhoto(p: ComponentProps<typeof HeroPhoto0>) {
   const { rest } = useContext(HeroSlideCtx);
   return <HeroPhoto0 {...p} {...(rest ? { priority: false, lazy: true } : {})} />;
 }
@@ -40,23 +40,25 @@ function Photo(p: ComponentProps<typeof Photo0>) {
   const { rest } = useContext(HeroSlideCtx);
   return <Photo0 {...p} {...(rest ? { priority: false } : {})} />;
 }
+export { Photo as HeroPic };
 
-const initialOf = (s: string) => Array.from(s.replace(/^(dr\.?|mr\.?|mrs\.?|ms\.?|डॉ\.?)\s+/i, "").trim())[0] ?? "";
+export const initialOf = (s: string) => Array.from(s.replace(/^(dr\.?|mr\.?|mrs\.?|ms\.?|डॉ\.?)\s+/i, "").trim())[0] ?? "";
 const bookOf = (x: AdvCtx) => (slug: string) => (x.goto ? x.goto(slug) : x.jump(slug));
 /** A picture a hero may draw: not the monogram, not a tinted SVG fallback. */
-const isPhoto = (u: string) => !!u && !u.startsWith("/api/monogram/") && !/\.svg(?:[?#]|$)/i.test(u) && !u.startsWith("data:image/svg");
+export const isPhoto = (u: string) => !!u && !u.startsWith("/api/monogram/") && !/\.svg(?:[?#]|$)/i.test(u) && !u.startsWith("data:image/svg");
 /** The page's other photos (products, gallery, about) - the cover is the hero model's own picture and is left out. */
-const extraPhotos = (c: SiteContent, max: number) => {
+export const extraPhotos = (c: SiteContent, max: number) => {
   const cover = (c.hm.photo?.src ?? "").trim();
   const list = c.photos.map((u) => u.trim()).filter((u) => isPhoto(u) && u !== cover);
   // The About section draws its own photo: the banner takes another when there is one (engine test bench, 30 Nov 2026: the same
   // picture in the banner's inset, the About and the gallery).
   const about = (c.about?.image ?? "").trim();
   const rest = about ? list.filter((u) => u !== about) : list;
-  return (rest.length ? rest : list).slice(0, max);
+  // (the owner's own pick for that small picture, lib/site-pics.ts, in place of the borrowed one)
+  return (rest.length ? rest : list).slice(0, max).map((u, i) => c.pics?.[i ? `hero.${i + 1}.inset` : "hero.inset"] ?? u);
 };
 /** How long a title is, so a long business name steps down one size instead of wrapping to four lines. */
-const lenTier = (s: string) => { const n = Array.from(s).length; return n > 26 ? "l" : n > 16 ? "m" : "s"; };
+export const lenTier = (s: string) => { const n = Array.from(s).length; return n > 26 ? "l" : n > 16 ? "m" : "s"; };
 
 /** The round badge's words: the year the business began. One fact once (design review, 16 Dec 2026): the trust row owns the
  *  rating, so the badge falls back to the rating only where the hero draws no trust row (`ratingOk`). Nothing when it has neither.
@@ -73,48 +75,48 @@ function badgeOf(c: SiteContent, x: AdvCtx, ratingOk = false) {
   return bySince ?? (ratingOk ? byRating : null);
 }
 
-function Kick({ c, x, className = "" }: { c: SiteContent; x: AdvCtx; className?: string }) {
+export function Kick({ c, x, className = "" }: { c: SiteContent; x: AdvCtx; className?: string }) {
   // The owner's offer tag (site.banner.badge) rides with the small line, so it follows the words wherever they sit.
   const badge = c.hm.badge ? <span className="bn-badge" lang={x.lang} data-slot="hero.badge">{x.t(c.hm.badge)}</span> : null;
   if (!c.hm.kicker) return badge;
   const k = <p className={`kicker ${className}`} lang={x.lang} data-slot="hero.kicker">{x.t(c.hm.kicker)}</p>;
   return badge ? <>{badge}{k}</> : k;
 }
-function Sub({ c, x }: { c: SiteContent; x: AdvCtx }) {
+export function Sub({ c, x }: { c: SiteContent; x: AdvCtx }) {
   if (!c.hm.sub) return null;
   return <p className="hero-sub" lang={x.lang} data-slot="hero.sub">{x.t(c.hm.sub)}</p>;
 }
 /** A hero picture's slot name (lib/site-slots.ts): the cover is hero.photo; the page's other photos the hero borrows are
  *  hero.inset, then hero.2.inset, hero.3.inset… in extraPhotos order. */
-const picSlot = (c: SiteContent, src?: string) => {
+export const picSlot = (c: SiteContent, src?: string) => {
   if (src && src === c.hm.photo?.src) return "hero.photo";
   const n = src ? extraPhotos(c, 4).indexOf(src.trim()) : -1;
   return n > 0 ? `hero.${n + 1}.inset` : "hero.inset";
 };
-function Cta({ c, x, link = false }: { c: SiteContent; x: AdvCtx; link?: boolean }) {
+export function Cta({ c, x, link = false }: { c: SiteContent; x: AdvCtx; link?: boolean }) {
   if (c.hm.noCta) return null;   // the owner took both buttons off (site.banner)
   return <CtaPair primary={c.hm.primary} secondary={c.hm.secondary} username={x.card.username} secondaryStyle={link ? "link" : "ghost"} onBook={bookOf(x)} />;
 }
 /** The headline: words rising out of a mask. `cls` carries the hero's own size. */
-function Head({ c, x, cls, accent = "last", as = "h1", from }: { c: SiteContent; x: AdvCtx; cls: string; accent?: "last" | "none"; as?: "h1" | "p"; from?: number }) {
+export function Head({ c, x, cls, accent = "last", as = "h1", from }: { c: SiteContent; x: AdvCtx; cls: string; accent?: "last" | "none"; as?: "h1" | "p"; from?: number }) {
   const text = x.t(c.hm.headline);
   const { rest } = useContext(HeroSlideCtx);
   // One step smaller from 28 letters (design review, 16 Dec 2026: at 40 a phone already wrapped a 30-letter line to four lines).
   return <SplitHeadline as={rest ? "p" : as} text={text} len={Array.from(text).length >= 28 ? "long" : undefined} className={`ah-title ${cls}`} lang={x.lang} accent={accent} from={from} slot="hero.title" />;
 }
 /** The live open chip (moving dot, state, until when); nothing when the card has no readable hours. */
-function Live({ c, x }: { c: SiteContent; x: AdvCtx }) {
+export function Live({ c, x }: { c: SiteContent; x: AdvCtx }) {
   return c.hm.hours?.length ? <LiveOpen rows={c.hm.hours} hi={x.hi} slot="visit.hours" /> : null;
 }
 /** The rating / since facts as a quiet line, without the open state (the live chip says that better). */
-function Trust({ c, x, open = false, noSince = false }: { c: SiteContent; x: AdvCtx; open?: boolean; /** The badge already says the year. */ noSince?: boolean }) {
+export function Trust({ c, x, open = false, noSince = false }: { c: SiteContent; x: AdvCtx; open?: boolean; /** The badge already says the year. */ noSince?: boolean }) {
   const t0 = c.hm.trust;
   const t = noSince ? { ...t0, since: undefined } : t0;
   if (!(t.rating || t.since || (open && t.open))) return null;
   return <TrustRow trust={open ? t : { ...t, open: undefined }} hours={open ? c.hm.hours : undefined} hi={x.hi} />;
 }
 /** The card's own numbers as big figures (value over label); nothing when the card has none. */
-function Figures({ c, x, max = 4, className = "" }: { c: SiteContent; x: AdvCtx; max?: number; className?: string }) {
+export function Figures({ c, x, max = 4, className = "" }: { c: SiteContent; x: AdvCtx; max?: number; className?: string }) {
   const facts = c.facts.slice(0, max);
   if (!facts.length) return null;
   return (
@@ -755,7 +757,7 @@ export function HeroSpotlight({ c, x, spec }: VariantProps) {
                     {items.map((o, k) => <button key={k} type="button" aria-label={x.t(o.name)} aria-pressed={k === i} onClick={() => setI(k)} />)}
                   </div>
                 )}
-                <p className="aho-kick">{x.ui("Featured", "खास")} <span aria-hidden="true">{String(i + 1).padStart(2, "0")} / {String(items.length).padStart(2, "0")}</span></p>
+                <p className="aho-kick" data-ui="">{x.ui("Featured", "खास")} <span aria-hidden="true">{String(i + 1).padStart(2, "0")} / {String(items.length).padStart(2, "0")}</span></p>
                 <p className="aho-name" lang={x.lang} data-slot={`item.${itemNo(cur)}.name`}>{x.t(cur.name)}</p>
                 <p className="aho-price">
                   {price && <b data-slot={`item.${itemNo(cur)}.price`}>{price}</b>}{cur.mrp && cur.mrp !== price && <s>{cur.mrp}</s>}
@@ -763,7 +765,7 @@ export function HeroSpotlight({ c, x, spec }: VariantProps) {
                 </p>
                 <div className="aho-act">
                   {cur.slug && <a href={x.hrefFor(cur.slug)} className="btn-primary aho-btn" onClick={(e) => { x.track("spot-view"); open(cur.slug)(e); }}>{x.ui("View", "देखें")} <Icon name="arrow-right" size={16} /></a>}
-                  {x.wa && !isShowcase(x) && <a href={ask} target="_blank" rel="noreferrer" className={`${cur.slug ? "btn-link" : "btn-primary"} aho-btn`} onClick={() => x.track("spot-enquire")}><Icon name="whatsapp" size={16} /> {x.ui("Enquire", "पूछें")}</a>}
+                  {x.wa && !isShowcase(x) && <a href={ask} target="_blank" rel="noreferrer" className={`${cur.slug ? "btn-link" : "btn-primary"} aho-btn`} data-slot={`item.${itemNo(cur)}.button`} onClick={() => x.track("spot-enquire")}><Icon name="whatsapp" size={16} /> {x.ui("Enquire", "पूछें")}</a>}
                 </div>
               </div>
             </>
@@ -1210,6 +1212,15 @@ const BANNER_CSS = `
 .bn-badge{display:inline-flex;align-items:center;align-self:flex-start;max-width:100%;padding:.34em .9em;border-radius:999px;background:var(--accent);color:var(--on-accent,#fff);font-size:.8rem;font-weight:700;letter-spacing:.02em;line-height:1.3;box-shadow:0 6px 18px -8px rgba(0,0,0,.5)}
 :is(.ahg-card,.ahp-inner,.ahc-inner,.ahl-words)>.bn-badge,:is(.ahe-top,.ahh-rule,.ahk-top)>.bn-badge{align-self:center}
 :is(.ahe-top,.ahh-rule,.ahk-top)>.bn-badge+.kicker{margin-right:auto}
+/* the same settings in a design that draws its own banner: the tag in that design's colours, the big line smaller or bigger */
+:is(.kt,.cr,.cp,.dk,.ets,.pf) .bn-badge{margin:0 10px 12px 0}.sr .bn-badge{margin:0 0 10px}
+.kt .bn-badge,.dk .bn-badge,.pf .bn-badge{background:var(--acc);color:var(--acc-ink)}
+.cp .bn-badge{background:var(--sun);color:var(--sun-ink)}
+.cr .bn-badge{background:var(--acc);color:#fff}.cr[data-tone=night] .bn-badge{color:#1b1406}
+.ets .bn-badge{background:var(--paper);color:var(--acc)}
+.sr .bn-badge{background:var(--acc,var(--ink));color:#fff}
+.adv-bn[data-size=s] :is(.kt-h1,.cr-h1,.cp-h1,.dk-h1,.ets-h1,.pf-h1,.sr-h1,.s1-h1,.s2-h1){zoom:.8}
+.adv-bn[data-size=l] :is(.kt-h1,.cr-h1,.cp-h1,.dk-h1,.ets-h1,.pf-h1,.sr-h1,.s1-h1,.s2-h1){zoom:1.16}
 .adv-bn[data-size=s]{--bn-fs:.8}
 .adv-bn[data-size=l]{--bn-fs:1.16}
 .adv-bn[data-size=s] .hero-sub{font-size:calc(var(--t-sub) * .92)}

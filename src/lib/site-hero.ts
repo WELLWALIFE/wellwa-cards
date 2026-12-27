@@ -13,7 +13,7 @@ import { sinceYear } from "@/lib/site-home";
 import { isStockCta, nameSeed, tradeCta, tradeMood } from "@/lib/trade-moods";
 import { ctaLabel as recipeCtaLabel, recipeFor } from "@/lib/site-recipes";
 import type { BlueprintKey } from "@/lib/site-blueprints";
-import { bannerButtons, bannerOf, mapLinkOf } from "@/lib/site-banner";
+import { bannerButtons, bannerOf, mapLinkOf, ownButtons, type BannerBtnFacts, type OwnBtn } from "@/lib/site-banner";
 
 export type { HeroVariant };
 
@@ -59,12 +59,15 @@ export type HeroModel = {
   secondary?: { label: string; href: string; kind: "whatsapp" | "call" | "book" | "map" | "link" };
   /** The owner took both banner buttons off (site.banner, lib/site-banner.ts): `primary` is still there for the rest of the page. */
   noCta?: true;
+  /** The buttons the owner changed, one by one: a whole-page design keeps its own button for the other (site-adv/shared.tsx HeroBtns). */
+  btns?: { one?: OwnBtn; two?: OwnBtn };
   /** The owner's offer tag over the words (site.banner.badge). */
   badge?: string;
   /** `card.coverUrl` only — never hero.imageUrl, a product shot or the logo. `focus` is the card's one subject point;
    *  `bpFocus()` derives the crop per blueprint at render. `dark` = the bottom of the picture is dark (= !bright), so
    *  the standard scrim is enough and grain may sit on it. */
   photo?: { src: string; focus: string; lqip?: string; bright: boolean; dark: boolean; /** The owner's separate photo for phones (site.banner.phone). */ phone?: string;
+    /** The part the owner chose to keep in view ("Keep in view", hero.focusOwn). Unset = nobody chose: the whole-page designs crop as they always did. */ own?: string;
     /** A printed poster / flyer (site.photoKinds, the photo check): drawn whole, never cropped, the rest of the banner filled with a
      *  soft copy of it (owner, 21 Dec 2026, astroauragurukul.com: "banner bhi top menu ke niche daba hua hai" — the poster's top line was cut off). */
     whole?: boolean };
@@ -155,13 +158,15 @@ export function heroModel(card: Card, lang: Lang): HeroModel {
     ? { label: (hi && hero.cta2.labelHi) || hero.cta2.label, href: `#${hero.cta2.slug}`, kind: "book" as const } : null;
   const secondary0 = cta2 && primary0.kind === "whatsapp" ? cta2 : primary0.kind !== "call" && call ? call : primary0.kind !== "book" && book ? book : undefined;
   // The owner's two buttons (site.banner, lib/site-banner.ts). Nothing stored there = the two above, untouched.
-  const btns = own?.btn1 || own?.btn2
-    ? bannerButtons(own, {
+  const btnFacts: BannerBtnFacts | null = own?.btn1 || own?.btn2
+    ? {
         hi, ...(wa ? { whatsapp: { label: waLabel, href: waHref(card, wa.value) } } : {}), ...(call ? { call: { label: call.label, href: call.href } } : {}),
         map: mapLinkOf(card),
         pages: card.pages.filter((p) => !p.hidden).map((p) => ({ id: p.id, slug: p.slug, label: p.label })),
-      }, { primary: primary0, ...(secondary0 ? { secondary: secondary0 } : {}) })
+      }
     : null;
+  const btns = btnFacts ? bannerButtons(own, btnFacts, { primary: primary0, ...(secondary0 ? { secondary: secondary0 } : {}) }) : null;
+  const ownBtns = btnFacts ? ownButtons(own, btnFacts) : null;
   const primary: HeroModel["primary"] = btns ? btns.primary : primary0;
   const secondary: HeroModel["secondary"] = btns ? btns.secondary : secondary0;
 
@@ -172,7 +177,8 @@ export function heroModel(card: Card, lang: Lang): HeroModel {
   // heavier scrim and the calmer colour apply to them without the owner's flag (16 Oct 2026: the cinematic cover opened on a washed-out grey band).
   const bright = !!hero?.bright || !!src?.startsWith("/api/stock/banners/");
   const photo: HeroModel["photo"] | undefined = src
-    ? { src, focus: bpFocus(hero?.focus || defaultFocus(src), bp), ...(hero?.lqip ? { lqip: hero.lqip } : {}), bright: bright, dark: !bright, ...(own?.phone ? { phone: own.phone } : {}), ...(site?.photoKinds?.[src] === "poster" ? { whole: true } : {}) }
+    ? { src, focus: bpFocus(hero?.focus || defaultFocus(src), bp), ...(hero?.lqip ? { lqip: hero.lqip } : {}), bright: bright, dark: !bright, ...(own?.phone ? { phone: own.phone } : {}), ...(site?.photoKinds?.[src] === "poster" ? { whole: true } : {}),
+      ...(hero?.focusOwn && (!hero.imageUrl || hero.imageUrl === src) && /^\d{1,3}% \d{1,3}%$/.test(hero.focus ?? "") ? { own: hero.focus } : {}) }
     : undefined;
   const logo = (site?.logoUrl ?? "").trim();
   const ownLogo = logo && !logo.startsWith("/api/monogram/") ? logo : undefined;
@@ -188,7 +194,7 @@ export function heroModel(card: Card, lang: Lang): HeroModel {
   if (variant === "board-still" && stills < 4) variant = "board-statement";
 
   return {
-    kicker, name, headline, sub, trust, primary, ...(secondary ? { secondary } : {}), ...(btns?.none ? { noCta: true as const } : {}), ...(own?.badge ? { badge: own.badge } : {}),
+    kicker, name, headline, sub, trust, primary, ...(secondary ? { secondary } : {}), ...(btns?.none ? { noCta: true as const } : {}), ...(ownBtns ? { btns: ownBtns } : {}), ...(own?.badge ? { badge: own.badge } : {}),
     ...(photo ? { photo } : {}), ...(clip ? { clip } : {}), ...(ownLogo ? { logo: ownLogo } : {}), wordmark: !ownLogo,
     variant, ...(hours ? { hours } : {}),
   };

@@ -5,8 +5,10 @@
 function partOf(sec: string): HTMLElement | null {
   const kind = sec.slice(0, sec.indexOf(":")), key = CSS.escape(sec.slice(sec.indexOf(":") + 1));
   const box = document.querySelector<HTMLElement>(kind === "blk" ? `[data-blk="${key}"]` : kind === "hk" ? `[data-hk="${key}"]` : `[data-wsec="${key}"],[data-sec="${key}"]`);
-  // the markers take no room themselves (display: contents): the section is what stands inside
-  return box && getComputedStyle(box).display === "contents" ? (box.firstElementChild as HTMLElement | null) : box;
+  // the markers take no room themselves (display: contents, one inside the other): the section is what stands inside
+  let at: HTMLElement | null = box;
+  while (at && getComputedStyle(at).display === "contents") at = [...at.children].find((e): e is HTMLElement => e instanceof HTMLElement && getComputedStyle(e).display !== "none") ?? null;
+  return at;
 }
 /** How much of the window's top the header covers. */
 function covered(): number {

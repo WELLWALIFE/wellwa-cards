@@ -603,6 +603,7 @@ export type MeasuredLook = {
 };
 
 /** Contrast ratio between two colours, the WCAG way. Below 4.5 is hard to read at normal sizes. */
+export const contrastOf = (a: string, b: string): number => contrast(a, b);
 function contrast(a: string, b: string): number {
   const L = (h: string) => {
     const n = parseInt(h.slice(1), 16);

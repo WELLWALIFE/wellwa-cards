@@ -3,7 +3,8 @@
 // address stay exactly as the owner saved them; only empty text is filled, an About page is added and the hero
 // wording is refreshed. One Gemini call for the copy; the page/block structure is the owner's.
 import { aiImage, storeImage } from "@/lib/media/ai-image";
-import { textSlotTarget } from "./slot-target";
+import { textSlotTarget, withPhotos } from "./slot-target";
+import { picUrl } from "./pic-url";
 import { withNewPage, NEW_PAGE_LINE, withPageOps } from "./site-header";
 import { numberCheck } from "@/lib/card-ai";
 import { findTemplate } from "@/lib/template-catalog";
@@ -19,6 +20,7 @@ import type { SavedProduct } from "@/lib/card-facts";
 import type { Card, CardBlock, CardPage, ProductItem } from "@/lib/types";
 import { specFromRef } from "@/lib/site-reference";
 import { cleanSeed, homeSlugOf } from "@/lib/site-advanced";
+import { putOn } from "@/lib/card-designs";
 import { bannerFocus } from "@/lib/media/photo-focus";
 import { draftsForSave } from "@/lib/site-drafts";
 import { cleanTaste } from "@/lib/site-taste";
@@ -338,6 +340,12 @@ export async function applySiteTemplate(userId: string, key: string, cardId?: st
         ...(t.full && tpl.site?.advanced ? { advanced: { ...tpl.site.advanced, seed: cleanSeed(`${cur.company || cur.name}|${cur.username ?? ""}|${tpl.site.advanced.seed.replace(/^.*\|(?=fix:)/, "")}`) }, advancedOn: true } : {}),
       } as Card["site"],
     };
+  // Put on as any other design is: what the owner took off Home stays off, their own sections keep their place, the words stay, and the
+  // design the website wore is remembered (lib/card-designs.ts).
+  if (!t.brand && t.full && next.site?.advanced) {
+    const now = (putOn(cur, next.site.advanced).site ?? {}) as Record<string, unknown>;
+    next.site = { ...next.site, ...Object.fromEntries(["advanced", "worn", "advancedMeta", "advancedCopy", "advancedBackup"].map((k) => [k, now[k]])) } as Card["site"];
+  }
   const r = await restAsService(`cards?id=eq.${row.id}&owner_id=eq.${userId}`, { method: "PATCH", body: JSON.stringify({ data: next, about: next.about, tagline: next.tagline }) });
   if (!r.ok) throw new Error(r.text.slice(0, 200) || "save failed");
   return next;
@@ -398,7 +406,7 @@ export type SitePatch = {
   float?: "whatsapp" | "call" | "none";
   /** The Premium website's colour (owner, 23 Oct 2026: the colour row did nothing on a Premium site): a SITE_PALETTES key or "brand"
    *  with a #rrggbb colour. Applied to site.advanced.palette when the card has a Premium design. */
-  advancedPalette?: { key: string; color?: string; /** Picked by the owner (see AdvancedSpec.palette.own). */ own?: boolean };
+  advancedPalette?: { key: string; color?: string; /** Picked by the owner (see AdvancedSpec.palette.own); false = back to the design's own colours. */ own?: boolean; /** The same for a whole-page design (palette.paint). */ paint?: boolean };
   /** "Copy the look of a website" was saved: the Premium design becomes the one that follows the stored reference (lib/site-reference.ts
    *  specFromRef). Built HERE from the card's own reference — the phone only says "do it", it never sends a design. */
   advancedRef?: boolean;
@@ -414,6 +422,8 @@ export type SitePatch = {
   catalog?: import("./site-catalog").SiteCatalog | null;
   /** The sections' own heading words, already cleaned (lib/site-heads.ts); null takes them off. */
   heads?: import("./site-heads").SiteHeads | null;
+  /** The photos a section borrows from the page, changed by the owner, already cleaned (lib/site-pics.ts); null takes them off. */
+  pics?: import("./site-pics").SitePics | null;
   /** A page made from the Header panel (lib/site-header.ts cleanNewPage): added at the end with its first line. */
   addPages?: import("./site-header").NewPage[];
   /** Pages renamed or removed from the Header panel (kept at once, like a new page). */
@@ -421,6 +431,9 @@ export type SitePatch = {
   /** Words typed on the page itself: each is written into the card field its slot stands for (lib/slot-target.ts — the same checked
    *  mapper the editor's window uses; a slot that is not the owner's words is skipped). */
   words?: { slot: string; text: string; page?: string; blockId?: string; hi?: boolean }[];
+  /** Photos changed by a tap on the page (the About's, one of the gallery, a section's): each put in the place its slot stands for. `was` =
+   *  the photo that stood there, to find it again when the sections changed places in the same Save. */
+  photos?: { slot: string; url: string; was?: string; page?: string; blockId?: string }[];
   /** The other pages' sections in the order the owner wants, page by page (slug → ids). */
   pageOrders?: Record<string, string[]>;
   /** The top of a page, page by page (slug → its name, photo, line and shape): CardPage.label and CardPage.head. */
@@ -468,9 +481,16 @@ export async function patchSite(userId: string, patch: SitePatch, cardId?: strin
   if (!row) throw new Error("NO_CARD");
   const prev = row.data.site ?? { enabled: false };
   const hero0 = patch.hero ? { headline: "", sub: "", ...(prev.hero ?? {}), ...patch.hero } : prev.hero;
+  // A NEW photo in the one banner (28 Dec 2026): the part to keep in view belonged to the photo that is gone, also the one a template
+  // brought, so the owner's own photo was cut at the old photo's place. Read from the new one, unless the owner picked it with this save.
+  const newPic = typeof patch.hero?.imageUrl === "string" && patch.hero.imageUrl !== (prev.hero?.imageUrl ?? "") && patch.hero.focusOwn !== true;
   // "Automatic" again on the one banner: its focal point read from the banner as it is now (the owner's pick is dropped).
-  const autoFocus = patch.hero?.focusOwn === false && prev.hero?.focusOwn ? await bannerFocus(prev.bannerUrl || row.data.coverUrl).catch(() => null) : null;
-  const hero1 = hero0 && patch.hero?.focusOwn === false ? (() => { const { focusOwn: _o, ...rest } = hero0; void _o; return { ...rest, ...(autoFocus?.focus ? { focus: autoFocus.focus } : {}) }; })() : hero0;
+  const autoFocus = newPic || (patch.hero?.focusOwn === false && prev.hero?.focusOwn) ? await bannerFocus((newPic ? patch.hero?.imageUrl : prev.bannerUrl) || row.data.coverUrl).catch(() => null) : null;
+  const hero1 = hero0 && (newPic || patch.hero?.focusOwn === false) ? (() => {
+    const { focusOwn: _o, focus: was, textSide: side, ...rest } = hero0; void _o;
+    const focus = autoFocus?.focus ?? (newPic ? undefined : was), textSide = (newPic ? autoFocus?.textSide : undefined) ?? side;
+    return { ...rest, ...(focus ? { focus } : {}), ...(textSide ? { textSide } : {}) };
+  })() : hero0;
   const hero = hero1 ? { ...hero1, ...(hero1.slides ? { slides: await slidesWithFocus(hero1.slides, prev.hero?.slides ?? [], hero1) } : {}) } : hero1;
   let style = patch.style ?? prev.style;
   let reference = prev.reference;
@@ -494,7 +514,7 @@ export async function patchSite(userId: string, patch: SitePatch, cardId?: strin
     ...(hero ? { hero } : {}),
     // "Top of page" picture chosen for the website: it is the website's own banner ("" = back to the card's cover).
     // Only when the picture was really CHANGED (the editor's Save sends the old one back every time, and that must not flip the banner).
-    ...(patch.hero && typeof patch.hero.imageUrl === "string" && patch.hero.imageUrl !== (prev.hero?.imageUrl ?? "") && (patch.hero.imageUrl || /^https:\/\//.test(prev.hero?.imageUrl ?? ""))
+    ...(patch.hero && typeof patch.hero.imageUrl === "string" && patch.hero.imageUrl !== (prev.hero?.imageUrl ?? "") && (patch.hero.imageUrl || picUrl(prev.hero?.imageUrl))
       ? { bannerUrl: patch.hero.imageUrl || undefined } : {}),
     ...(style ? { style } : {}),
     ...(patch.home ? { home: patch.home } : {}),
@@ -505,6 +525,7 @@ export async function patchSite(userId: string, patch: SitePatch, cardId?: strin
     ...(patch.banner !== undefined ? { banner: patch.banner ?? undefined } : {}),
     ...(patch.catalog !== undefined ? { catalog: patch.catalog ?? undefined } : {}),
     ...(patch.heads !== undefined ? { heads: patch.heads ?? undefined } : {}),
+    ...(patch.pics !== undefined ? { pics: patch.pics ?? undefined } : {}),
   };
   // Drafted sections: only when the editor sent them, and only what passes the recipe rules; none left = no `drafts` key at all.
   if (patch.drafts) {
@@ -527,7 +548,7 @@ export async function patchSite(userId: string, patch: SitePatch, cardId?: strin
   if (patch.advancedPalette && adv && typeof adv === "object") {
     const pal = { ...(adv.palette ?? {}), key: patch.advancedPalette.key } as Record<string, unknown>;
     if (patch.advancedPalette.key === "brand" && patch.advancedPalette.color) pal.color = patch.advancedPalette.color; else delete pal.color;
-    if (patch.advancedPalette.own) pal.own = true;
+    for (const k of ["own", "paint"] as const) { if (patch.advancedPalette[k]) pal[k] = true; else if (patch.advancedPalette[k] === false) delete pal[k]; }
     (site as Record<string, unknown>).advanced = { ...adv, palette: pal };
   }
   const adv2 = (site as { advanced?: Record<string, unknown> }).advanced;
@@ -603,7 +624,12 @@ export async function patchSite(userId: string, patch: SitePatch, cardId?: strin
     const target = textSlotTarget(data, w.slot, w.page || undefined, w.blockId, { hi: w.hi === true });
     if (target) data = target.write(data, w.text);
   }
-  const r = await restAsService(`cards?id=eq.${row.id}&owner_id=eq.${userId}`, { method: "PATCH", body: JSON.stringify({ data }) });
+  // Until 28 Dec 2026 a photo changed by a tap on the page was never sent: the window showed the new one, Save said "saved", and the
+  // website kept the old photo (only the banner's and the logo were saved).
+  data = withPhotos(data, patch.photos ?? []);
+  // What other screens read from the card's own columns (the lists, the message texts) follows the words and the photo changed here.
+  const col = { ...(data.company !== row.data.company ? { company: data.company } : {}), ...(data.tagline !== row.data.tagline ? { tagline: data.tagline } : {}), ...(data.about !== row.data.about ? { about: data.about } : {}), ...(data.avatarUrl !== row.data.avatarUrl ? { avatar_url: data.avatarUrl ?? null } : {}) };
+  const r = await restAsService(`cards?id=eq.${row.id}&owner_id=eq.${userId}`, { method: "PATCH", body: JSON.stringify({ data, ...col }) });
   if (!r.ok) throw new Error(r.text.slice(0, 200) || "save failed");
   return site;
 }

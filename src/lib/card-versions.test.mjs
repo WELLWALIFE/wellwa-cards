@@ -80,7 +80,7 @@ test("a Showroom part tapped in the preview opens its own screen, whatever its h
   const open = (sec, text = "The Chitraka EV motors range") => s.partFor(card, { kind: "text", text, sec }, true).key;
   assert.equal(open("services"), "products");
   assert.equal(open("trust"), "details");
-  assert.equal(open("gallery"), "photos");
+  assert.equal(open("gallery"), "gallery");
   assert.equal(open("proof"), "reviews");
   assert.equal(open("visit"), "where");
   assert.equal(s.partFor(card, { kind: "hero", sec: "hero" }, true).key, "hero");

@@ -111,6 +111,16 @@ export function catalogLabel(word: CatalogWord, lang: "en" | "hi" | "hinglish", 
   }
 }
 
+/** The small label over the list of a complete website (its title is the template's own: "Consultations and care", "Work on the ground"). */
+export function listWord(categoryKey: string, hi: boolean): string {
+  const say: Record<CatalogWord, [string, string]> = {
+    products: ["Products", "प्रोडक्ट"], menu: ["What we make", "हम क्या बनाते हैं"], services: ["What we do", "हम क्या करते हैं"], treatments: ["What we treat", "हम किसका इलाज करते हैं"],
+    courses: ["What you can learn", "यहाँ क्या सीखें"], projects: ["Our work", "हमारा काम"], plans: ["Choose what suits you", "अपने हिसाब से चुनें"],
+    work: isOrgTrade(categoryKey) ? ["What we do", "हम क्या करते हैं"] : ["What I do", "मेरा काम"],
+  };
+  return say[recipeFor(categoryKey).catalog][hi ? 1 : 0];
+}
+
 export function ctaLabel(cta: Cta, lang: "en" | "hi" | "hinglish"): string {
   const hi = lang === "hi";
   switch (cta) {

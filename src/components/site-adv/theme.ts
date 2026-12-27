@@ -93,11 +93,13 @@ const NOISE = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'
 /** The Indian languages whose scripts need Hindi's heading and button settings (room for the vowel marks, no tracking, no caps). */
 export const INDIC = ":is(:lang(hi),:lang(mr),:lang(gu),:lang(pa),:lang(bn),:lang(ta),:lang(te),:lang(kn),:lang(ml))";
 
-/* ---- neighbours: on Home each section sits alone in a display:contents <div data-blk> (flow.tsx), so `a+b` alone never matches ---- */
+/* ---- neighbours: on Home each section sits alone in a display:contents <div data-blk> (flow.tsx) or <div data-wsec> (home-parts.tsx), so
+   `a+b` alone never matches ---- */
+const W = ":is([data-blk],[data-wsec])";
 // A section as the one BEFORE: drawn plain, or the last thing in its part's wrapper.
-const before = (s: string) => [s, `[data-blk]:has(>${s}:last-child)`];
+const before = (s: string) => [s, `${W}:has(>${s}:last-child)`];
 // A section as the one AFTER: drawn plain, or the first thing in its part's wrapper.
-const after = (s: string) => [s, `[data-blk]>${s}:first-child`];
+const after = (s: string) => [s, `${W}>${s}:first-child`];
 const pairs = (a: string[], b: string[]) => a.flatMap((p) => b.map((n) => `${p}+${n}`));
 const PAPER = ".adv-sec[data-tone=paper]", ALT = ".adv-sec[data-tone=alt]", INK = ".adv-sec[data-tone=ink]";
 // Two neighbours of one tone (accent = a section that paints its own field, never counted).
@@ -109,22 +111,22 @@ const DARK_HERO = ":is(.adv-hero.hero-dark,.mh.hero-dark,.adv-bn:has(>.hero-dark
 const afterHero = (hero: string, s: string) => after(s).flatMap((n) => [`${hero}+${n}`, `${hero}+[aria-hidden]+${n}`]);
 // No edge: the first section of a container (not a flow wrapper), after a "see all" band, after a hero or page header.
 const NO_EDGE = [
-  ":not([data-blk])>.adv-sec:first-child", ":not([data-blk])>[data-blk]:first-child>.adv-sec:first-child",
+  `:not(${W})>.adv-sec:first-child`, `:not(${W})>${W}:first-child>.adv-sec:first-child`,
   ...pairs(before(".sm"), after(".adv-sec")), ...afterHero(HEROISH, ".adv-sec"),
 ].join(",");
 // Never dark after dark: a second ink section in a row, an ink section right after a dark hero, and an ink section that is the last
 // thing before the footer (always dark) is drawn in the alt tone instead. Plain siblings (trust, the closing strip) and flow parts alike.
 // Three ink sections in a row alternate (ink, alt, ink): an ink section that follows two inks is not flipped (it touches the flipped
 // one, not a dark one). The page's id sits in :where() so the rule keeps a class-level weight and a design's own background still wins.
-const INK_MID = [INK, `[data-blk]:has(>${INK}:first-child):has(>${INK}:last-child)`];
+const INK_MID = [INK, `${W}:has(>${INK}:first-child):has(>${INK}:last-child)`];
 const NOT_THIRD = `:not(${pairs(before(INK), INK_MID).map((s) => `${s}+*`).join(",")})`;
-const afterNot = (s: string, not: string) => [`${s}${not}`, `[data-blk]${not}>${s}:first-child`];
+const afterNot = (s: string, not: string) => [`${s}${not}`, `${W}${not}>${s}:first-child`];
 const INK_FLIP = [
   ...pairs(before(INK), afterNot(INK, NOT_THIRD)), ...afterHero(DARK_HERO, INK),
-  `:where(#adv-main)>${INK}:last-child`, `:where(#adv-main)>[data-blk]:last-child>${INK}:first-child:last-child`,
+  `:where(#adv-main)>${INK}:last-child`, `:where(#adv-main)>${W}:last-child>${INK}:first-child:last-child`,
 ].join(",");
 // A flipped section right above a real alt section: two alt fields would touch, so the flipped one takes the paper tone.
-const NEXT_ALT = `:is(:has(+${ALT}),:has(+[data-blk]>${ALT}:first-child),[data-blk]:has(+${ALT},+[data-blk]>${ALT}:first-child)>:last-child)`;
+const NEXT_ALT = `:is(:has(+${ALT}),:has(+${W}>${ALT}:first-child),${W}:has(+${ALT},+${W}>${ALT}:first-child)>:last-child)`;
 
 export const THEME_CSS = `
 /* ---- tokens: type scale (fluid 360 -> 1440), reading size, rhythm ---- */

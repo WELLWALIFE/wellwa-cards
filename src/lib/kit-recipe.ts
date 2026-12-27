@@ -282,13 +282,14 @@ export function atOf(draft: unknown): DraftAt | null {
 /**
  * Where each of a page's drafted sections is drawn: right after the section it was added after, when that section is drawn on the
  * page (`drawn`: the ids of the page's sections on show) — else in the old place (`rest`: above the closing strip / the page's end).
- * Every section is in exactly one of the two, in its order in the whole list.
+ * Every section is in exactly one of the two, in its order in the whole list. `now`: a Home kept in one list (lib/home-parts.ts) says
+ * which of its sections stands for the one named when another design was on.
  */
-export function draftSpots<T>(onPage: readonly { d: T; n: number }[], drawn: ReadonlySet<string>): { after: Map<string, { d: T; n: number }[]>; rest: { d: T; n: number }[] } {
+export function draftSpots<T>(onPage: readonly { d: T; n: number }[], drawn: ReadonlySet<string>, now?: (id: string) => string): { after: Map<string, { d: T; n: number }[]>; rest: { d: T; n: number }[] } {
   const after = new Map<string, { d: T; n: number }[]>();
   const rest: { d: T; n: number }[] = [];
   for (const o of onPage) {
-    const id = atOf(o.d)?.after;
+    const said = atOf(o.d)?.after, id = said && now ? now(said) : said;
     if (id && drawn.has(id)) after.set(id, [...(after.get(id) ?? []), o]);
     else rest.push(o);
   }

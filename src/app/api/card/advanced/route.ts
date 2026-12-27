@@ -29,12 +29,13 @@ import { DESIGN_CREDITS } from "@/lib/adv-price";
 import type { Card, HeroSlide } from "@/lib/types";
 import { isRefSeed, type AdvancedSpec } from "@/lib/site-advanced";
 import { orderHomeLike, refPlanOf, specFromRef } from "@/lib/site-reference";
-import { fixedSpecs, tradeTint } from "@/lib/site-advanced-archetypes";
+import { groupOfCard, tradeTint } from "@/lib/site-advanced-archetypes";
+import { byStyle, putOn } from "@/lib/card-designs";
 import { isDemoAccount, readyIn, sitePending } from "@/lib/site-ready-server";
 import { packageRunning } from "@/lib/site-tier";
-import { fillDesigns, seenItems, seenSpecs, tradeItems } from "@/lib/site-designs-server";
+import { offeredDesigns, seenItems, seenSpecs, type OfferedDesign } from "@/lib/site-designs-server";
 import { firstFree, lookSig } from "@/lib/design-pick";
-import { cleanTaste } from "@/lib/site-taste";
+import { cleanTaste, tasteOf } from "@/lib/site-taste";
 import { queueQualityGate } from "@/lib/site-quality-gate-server";
 import { queueKitAutoSection } from "@/lib/kit-approved-server";
 import { queueKitBuildDraft } from "@/lib/kit-build-drafts-server";
@@ -47,6 +48,13 @@ async function nearbyLooks(cardId: string, data: Card): Promise<Set<string>> {
   if (!city || !cat) return new Set();
   const r = await restAsService<{ id: string; adv: unknown }[]>(`cards?select=id,adv:data->site->advanced&id=neq.${cardId}&data->seo->>city=eq.${encodeURIComponent(city)}&data->seo->>categoryKey=eq.${encodeURIComponent(cat)}&limit=60`).catch(() => null);
   return new Set((r?.data ?? []).map((x) => lookSig(x.adv as AdvancedSpec | null)).filter(Boolean));
+}
+
+/** The design a website starts on without the owner choosing: one of its work's own twelve that no neighbour of the same trade wears, the
+ *  ones that suit their answer to "how should it look?" first. A wedding store starts on the first of the wedding designs. No AI. */
+async function firstDesign(uid: string, row: { id: string; username: string; data: Card }): Promise<OfferedDesign | undefined> {
+  const set = (await offeredDesigns(uid, row)).filter((d) => d.group === "set");
+  return groupOfCard(row.data) === "bridal" ? set[0] : firstFree(byStyle(set, tasteOf(row.data.site).style), await nearbyLooks(row.id, row.data));
 }
 
 // Review + design + words are three AI calls, two of them side by side; the job outlives the request.
@@ -133,19 +141,15 @@ export async function POST(request: Request) {
   if (b.first === true || orderNoTries) {
     if (data.site?.advanced) return NextResponse.json({ ok: true, current: advancedState(data), username: row.username });
     if (data.site?.enabled !== true) return NextResponse.json({ error: "Turn your website on first." }, { status: 400 });
-    await fillDesigns(me.id, row).catch((e) => console.log("[advanced] first design: fill failed:", e instanceof Error ? e.message : e));
     // The first-time two questions (lib/site-taste.ts), sent by the build screen with this call: cleaned here (listed answers only),
-    // the style orders the designs this pick is made from, and both are kept on the card. Not sent, or skipped: the order as it was.
+    // the style says which of the twelve this pick is made from first, and both are kept on the card. Not sent, or skipped: design 1 first.
     const taste = b.taste !== undefined ? cleanTaste(b.taste, data.site?.taste) : null;
-    const items = await tradeItems(me.id, taste && data.site ? { ...row, data: { ...data, site: { ...data.site, taste } } } : row);
-    const fixed = items.filter((x) => String((x.spec as AdvancedSpec | undefined)?.seed ?? "").includes("|fix:"));
     // A website the owner asked theirs to be made like (owner, 14 Dec 2026): THAT design is the one it goes live on — before a
     // trade's finished template and before the library. Kept with the others, so it stays one of the designs to choose from.
     const refSpec = specFromRef(data);
     const refItem: Obj | null = refSpec ? { ok: true, mode: "preview", cardId: row.id, username: row.username, copy: {}, round: 0, spec: refSpec, source: { review: "signals", spec: "library", copy: "none" } } : null;
-    if (refItem && !items.some((x) => isRefSeed((x.spec as AdvancedSpec | undefined)?.seed))) await rememberAdvDesign(me.id, row.id, refItem).catch(() => undefined);
-    // A library design nobody of this trade in this city already wears (Phase 5); a trade's finished design stays the first.
-    const pick = (refItem ?? (fixed.length ? fixed[0] : firstFree(items, await nearbyLooks(row.id, data)))) as Obj | undefined;
+    if (refItem && !(await seenSpecs(me.id, row.id)).some((x) => isRefSeed(x.seed))) await rememberAdvDesign(me.id, row.id, refItem).catch(() => undefined);
+    const pick = (refItem ?? await firstDesign(me.id, taste && data.site ? { ...row, data: { ...data, site: { ...data.site, taste } } } : row)) as Obj | undefined;
     const fresh0 = (await myCard(me.id, row.id))?.data ?? data;
     // …and the Home page's own sections in the order the reference shows them.
     const fresh = refItem ? orderHomeLike(fresh0, refPlanOf(data)?.order ?? []) : fresh0;
@@ -173,18 +177,16 @@ export async function POST(request: Request) {
   const designsOnly = !access.allowed && (b.more === true || typeof b.accept === "string" || typeof b.acceptSeed === "string") && (data.site?.enabled === true || (await packageRunning(me.id)));
   if (!access.allowed && !designsOnly) return closed(access.reason);
 
-  // { more: true }: the six to choose from, filled up from the library (no AI, no try spent). Answers the designs.
-  if (b.more === true) {
-    await fillDesigns(me.id, row).catch((e) => console.log("[advanced] more designs failed:", e instanceof Error ? e.message : e));
-    return NextResponse.json({ ok: true, current: advancedState(data), designs: await tradeItems(me.id, row) });
-  }
+  // { more: true }: the twelve of its work and the ones that are its own (lib/site-designs-server.ts; no AI, no try spent).
+  if (b.more === true) return NextResponse.json({ ok: true, current: advancedState(data), designs: await offeredDesigns(me.id, row) });
 
   if (typeof b.accept === "string" || typeof b.acceptSeed === "string") {
     const job = await currentJob(key);
     let res = job?.result as Obj | undefined;
     const isCurrent = !!job && job.id === b.accept && job.state === "done" && !!res && res.mode === "preview" && res.cardId === row.id;
     // An earlier design of this round (design 1 after 2 and 3 were seen): found by its seed among the previews kept here.
-    if (!isCurrent) res = (await tradeItems(me.id, row)).find((r) => (r.spec as AdvancedSpec | undefined)?.seed === b.acceptSeed);
+    // …else one of the designs offered on the choose screen, else one kept from an earlier round (the Premium page lists those).
+    if (!isCurrent) res = [...await offeredDesigns(me.id, row) as unknown as Obj[], ...(await seenItems(me.id, row.id)).filter((r) => r.cardId === row.id)].find((r) => (r.spec as AdvancedSpec | undefined)?.seed === b.acceptSeed);
     if (!res) return NextResponse.json({ error: "That preview is no longer there. Please make it again." }, { status: 400 });
     // Saved onto the card as it is NOW (the owner may have edited it while looking at the preview).
     const fresh = (await myCard(me.id, row.id))?.data ?? data;
@@ -214,25 +216,20 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, current: advancedState(next), username: row.username });
   }
 
-  // A trade with finished templates (bridal wear, 16 Nov 2026): a Premium order's design is the first template, put on at once — no AI
-  // run, no try spent, nothing to wait for (a demo sat on "Your Premium designs are being prepared" for ten minutes). The choose screen
-  // then offers all twelve; the owner's pick replaces it.
+  // A paid order's own design step on a website that has none yet: one of its work's twelve, at once — no AI run, no try spent, nothing to
+  // wait for (a demo sat on "Your Premium designs are being prepared" for ten minutes, 16 Nov 2026; one set of designs for everyone, owner,
+  // 27 Dec 2026). The choose screen offers all twelve; a website that follows a reference still gets the design made after it (below).
   if (b.mode === "apply" && b.quiet === true && data.site && !data.site.advanced && !specFromRef(data)) {
-    const fx = fixedSpecs(data);
-    if (fx.length) {
-      await fillDesigns(me.id, row).catch(() => undefined);
-      const first = (await seenItems(me.id, row.id)).find((r) => r.cardId === row.id && (r.spec as AdvancedSpec | undefined)?.seed === fx[0].seed);
-      const fresh = (await myCard(me.id, row.id))?.data ?? data;
-      const clean = first ? cleanResult(first, fresh) : null;
-      if (clean) {
-        let next = applyAdvanced(fresh, clean);
-        if (next.site && !(await isDemoAccount(me.id))) {
-          const at = sitePending(fresh.site)?.toISOString() ?? (fresh.site?.enabled === true ? null : readyIn());
-          if (at) next = { ...next, site: { ...next.site, advancedReadyAt: at } };
-        }
-        const r = await save(row.id, me.id, next);
-        if (r.ok) { queueKitAutoSection(row.id, 30_000); queueKitBuildDraft(row.id, 34_000); queueQualityGate(row.id, 60_000); return NextResponse.json({ ok: true, current: advancedState(next), username: row.username }); }
+    const first = await firstDesign(me.id, row);
+    const fresh = (await myCard(me.id, row.id))?.data ?? data;
+    if (first && !fresh.site?.advanced) {
+      let next = putOn(fresh, first.spec);
+      if (next.site && !(await isDemoAccount(me.id))) {
+        const at = sitePending(fresh.site)?.toISOString() ?? (fresh.site?.enabled === true ? null : readyIn());
+        if (at) next = { ...next, site: { ...next.site, advancedReadyAt: at } };
       }
+      const r = await save(row.id, me.id, next);
+      if (r.ok) { queueKitAutoSection(row.id, 30_000); queueKitBuildDraft(row.id, 34_000); queueQualityGate(row.id, 60_000); return NextResponse.json({ ok: true, current: advancedState(next), username: row.username }); }
     }
   }
 
@@ -288,8 +285,6 @@ export async function POST(request: Request) {
       const r = await save(row.id, me.id, next);
       if (!r.ok) return { status: 500, body: { error: "The advanced design was made but could not be saved. Please try again." } };
       saved = true;
-      // A paid order's design (lib/site-order.ts): the other five to choose from are made now, so they are there when the website is delivered.
-      if (b.quiet === true) await fillDesigns(me.id, { id: row.id, username: row.username, data: next }, result as unknown as Obj).catch(() => undefined);
     }
     return { status: 200, body: { ok: true, mode, saved, cardId: row.id, username: row.username, ...result } };
   }, async (j: CardJob) => {

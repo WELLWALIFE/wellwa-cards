@@ -47,7 +47,7 @@ export function sectionOf(b: CardBlock): SectionKey | null {
 
 /** The page's content with ONLY these parts in it (the rest of `c` — name, trade, hero, facts, photos — stays the card's). */
 function sliceOf(card: Card, page: CardPage, blocks: CardBlock[], c: SiteContent, lang: string): SiteContent {
-  const one = buildContent({ ...card, about: "", pages: [{ ...page, hidden: false, blocks }], site: { ...(card.site ?? { enabled: true }), hidden: [] } } as Card, lang);
+  const one = buildContent({ ...card, about: "", pages: [{ ...page, hidden: false, blocks }], site: { ...(card.site ?? { enabled: true }), hidden: [] } } as Card, lang, card);
   return { ...c, about: one.about, offerings: one.offerings, steps: one.steps, gallery: one.gallery, reviews: one.reviews, faq: one.faq, visit: one.visit };
 }
 
@@ -118,10 +118,12 @@ type FlowProps = {
   start?: number;
   /** What stands right after a section (by its id): the drafted sections the owner added after it (index.tsx). Outside its data-blk. */
   afterBlock?: (id: string) => ReactNode;
+  /** The section's own name in Home's list (home-parts.tsx "own-<id>"): on the same wrapper, so that neighbours still know each other. */
+  wsec?: string;
 };
 
 /** The owner's sections of one page, top to bottom. */
-export function FlowSections({ card, page, c, spec, x, chrome, lang, hasContact, slotWith, items, home, after, start = 0, afterBlock }: FlowProps): ReactNode {
+export function FlowSections({ card, page, c, spec, x, chrome, lang, hasContact, slotWith, items, home, after, start = 0, afterBlock, wsec }: FlowProps): ReactNode {
   const parts = flowParts(card, page, c, lang, hasContact);
   const entry: AdvPageEntry = x.pages.list.find((e) => e.slug === page.slug)
     ?? { id: page.id, slug: page.slug, role: "catalogue", label: page.label, owner: true, href: x.hrefFor(page.slug), primary: false };
@@ -139,7 +141,7 @@ export function FlowSections({ card, page, c, spec, x, chrome, lang, hasContact,
         } else {
           body = <Block b={b} x={x} c={c} i={i} v={variantOf(spec, "trust")} />;
         }
-        return <Fragment key={b.id}><div data-blk={b.id} style={{ display: "contents" }}>{body}</div>{afterBlock?.(b.id)}</Fragment>;
+        return <Fragment key={b.id}><div data-blk={b.id} data-wsec={wsec} style={{ display: "contents" }}>{body}</div>{afterBlock?.(b.id)}</Fragment>;
       })}
     </>
   );

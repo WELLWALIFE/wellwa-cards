@@ -13,6 +13,8 @@ import { splitGlyph } from "@/lib/glyph";
 import { priceText } from "@/lib/cart";
 import { cleanPoints, pagePointsOnce } from "@/lib/site-points";
 import { portfolioPhotos } from "@/lib/module-portfolio";
+import { ownDrawn } from "@/lib/home-parts";
+import { picsOf, type SitePics } from "@/lib/site-pics";
 
 export type Offering = {
   name: string; desc?: string; price?: string; mrp?: string; badge?: string;
@@ -48,6 +50,9 @@ export type SiteContent = {
   offer?: { title: string; text: string };
   /** Distinct photos the page owns (cover, products, gallery, about) for variants that want a picture. */
   photos: string[];
+  /** The owner's own pick for a photo a section borrows from the page (a banner's small picture, the one behind the closing band), by the
+   *  place's slot name (lib/site-pics.ts); unset = borrowed, as ever. */
+  pics?: SitePics;
 };
 
 const paras = (s?: string | null) => (s ?? "").split(/\n+/).map((x) => x.trim()).filter(Boolean);
@@ -55,11 +60,16 @@ const paras = (s?: string | null) => (s ?? "").split(/\n+/).map((x) => x.trim())
 const unstep = (s: string) => s.replace(/^\s*\d+[.)]\s*/, "").trim();
 const mapOk = (u?: string) => !!u && /^https?:\/\//i.test(u.trim());
 
-export function buildContent(card: Card, lang: string): SiteContent {
+const NONE: ReadonlySet<string> = new Set();
+
+/** `of`: the whole card, when `card` is one section cut out of it (flow.tsx): its products keep the numbers they have on the website. */
+export function buildContent(card: Card, lang: string, of?: Card): SiteContent {
   const hi = lang === "hi";
   const hiddenSlugs = new Set(card.site?.hidden ?? []);
   const pages = card.pages.filter((p) => !p.hidden && !hiddenSlugs.has(p.slug));
-  const blocks: CardBlock[] = pages.flatMap((p) => p.blocks).filter((b) => !isEmptyBlock(b));
+  // A section of Home that stands by itself (lib/home-parts.ts) is not in the design's lists as well; the offer keeps its strip on top.
+  const alone = of ? NONE : ownDrawn(card);
+  const blocks: CardBlock[] = pages.flatMap((p) => p.blocks).filter((b) => !isEmptyBlock(b) && (b.kind === "offer" || !alone.has(b.id)));
   const hm = heroModel(card, lang);
   const all = <K extends CardBlock["kind"]>(kind: K) => blocks.filter((b): b is Extract<CardBlock, { kind: K }> => b.kind === kind);
 
@@ -71,7 +81,7 @@ export function buildContent(card: Card, lang: string): SiteContent {
   const products = once(prodBlocks.flatMap((b) => b.items).filter((p) => (p.name ?? "").trim()));
   // Each offering's slot number: its place among ALL the items (advancedItems), not in this list — the dedupe above drops the home
   // page's featured copies that advancedItems keeps, so the two lists differ once a product is on two pages.
-  const allItems = advancedItems(card);
+  const allItems = advancedItems(of ?? card);
   const itemNo = (p: object, name: string, kind: AdvItem["kind"], i: number) => {
     const at = allItems.findIndex((a) => a.item === p);
     const k = at >= 0 ? at : allItems.findIndex((a) => a.kind === kind && a.item.name.trim().toLowerCase() === name.trim().toLowerCase());
@@ -139,7 +149,7 @@ export function buildContent(card: Card, lang: string): SiteContent {
     : undefined;
 
   // The owner's "good to know" line: the first highlights block with 2-6 short items (the basic site's rule).
-  const hl = pages.flatMap((p) => p.blocks).find((b): b is Extract<CardBlock, { kind: "highlights" }> => b.kind === "highlights" && !b.items.some((x) => (x ?? "").startsWith("✅")));
+  const hl = pages.flatMap((p) => p.blocks).find((b): b is Extract<CardBlock, { kind: "highlights" }> => b.kind === "highlights" && !alone.has(b.id) && !b.items.some((x) => (x ?? "").startsWith("✅")));
   // A point the old builder cut at 40 letters mid-word ("…courier delivery acr") is left out, not shown broken.
   const hlItems = (hl?.items ?? []).map((s) => splitGlyph((s ?? "").trim()).text.trim()).filter((t) => t && !(t.length === 40 && /[a-z]$/i.test(t) && !/\s/.test(t.slice(-1))));
   // Filler ("Trusted by many customers") and near-repeats out (lib/site-points.ts); the promise list below repeats none of these.
@@ -169,6 +179,7 @@ export function buildContent(card: Card, lang: string): SiteContent {
   const content: SiteContent = {
     hm, name: hm.name, trade: card.site?.tradeWord?.trim() || tradeLabel(card, hi), city: (card.seo?.city ?? "").trim(),
     facts: trustFacts(card), highlights: highlights0, about, offerings, steps, gallery, reviews, faq, visit, offer, photos,
+    ...(picsOf(card) ? { pics: picsOf(card)! } : {}),
   };
   // The about's ticks are the page's first list: the point lists drawn after it (page-more Block) do not say them again.
   pagePointsOnce(content, "about", highlights0);

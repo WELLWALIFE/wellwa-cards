@@ -18,19 +18,20 @@
 // steps → process, why → trust, work → gallery, about, reviews → proof, visit, faq, talk → cta. Services are `item.<n>.*` with n the
 // item's place among all the items (the same on every page).
 import { HomeDrafts } from "@/components/site-adv/draft-host";
+import { HomeParts } from "@/components/site-adv/home-parts";
 import { Fragment, useState, type ReactNode, useContext } from "react";
+import { WholeHero } from "@/components/site-adv/hero-slides";
 import type { Card } from "@/lib/types";
 import { partAttr } from "@/lib/design-parts";
-import { DESK_SECTIONS, showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
+import { DESK_SECTIONS, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
 import type { SiteContent } from "@/components/site-adv/content";
 import type { AdvCtxPlus, AdvPageEntry } from "@/components/site-adv/nav";
-import { MenuLinks } from "@/components/site-adv/nav";
+import { HeadCta, MenuLinks } from "@/components/site-adv/nav";
 import type { AdvRoute } from "@/components/site-adv/pages";
-import { FootLine, HeadsCtx, Photo } from "@/components/site-adv/shared";
+import { BannerPic, FootLine, HeadsCtx, HeroBadge, HeroBtns, HeroH, Photo, gallerySlot, pointsOf, useHeadWords } from "@/components/site-adv/shared";
 import { itemButtonLabel } from "@/lib/site-catalog";
 import { Icon } from "@/components/site-icons";
 import { linkHref } from "@/components/link-icon";
-import { cleanPoints } from "@/lib/site-points";
 import { cleanBannerPhoto } from "@/lib/site-quality";
 import { BookTime } from "@/components/site-adv/book-time";
 import { SiteLegalLinks } from "@/components/site-legal-links";
@@ -117,19 +118,19 @@ const AskBtn = ({ s, label, what, cls = "dk-btn dk-btn-acc", track }: { s: S; la
     : s.call ? <a className={cls} href={s.call} onClick={() => s.x.track(track)}><Icon name="phone" size={18} />{label}</a> : null;
 const CallBtn = ({ s, label, cls, track }: { s: S; label: string; cls: string; track: string }) =>
   s.call ? <a className={cls} href={s.call} onClick={() => s.x.track(track)}><Icon name="phone" size={18} />{label}</a> : null;
-const Book = ({ s, cls, track }: { s: S; cls: string; track: string }) =>
-  <BookTime username={s.card.username} x={s.x} service={s.x.ui("Consultation", "परामर्श")} label={s.x.ui("Book a time", "समय बुक करें")} className={cls} onOpen={() => s.x.track(track)} />;
+const Book = ({ s, cls, track, label }: { s: S; cls: string; track: string; label?: string }) =>
+  <BookTime username={s.card.username} x={s.x} service={s.x.ui("Consultation", "परामर्श")} label={label ?? s.x.ui("Book a time", "समय बुक करें")} className={cls} onOpen={() => s.x.track(track)} />;
 
 /** A section's head: the running number of the sheet (CSS counter, design), the heading, a line. `part`: the owner's own small
  *  label / heading / line for that section (site.heads) first. */
-function Head({ title, slot, lede, ledeSlot, dark, part }: { title: ReactNode; slot: string; lede?: ReactNode; ledeSlot?: string; dark?: boolean; part?: "gallery" | "proof" | "faq" | "visit" | "process" }) {
-  const heads = useContext(HeadsCtx), own = part ? heads?.[part] : undefined;
+function Head({ part, dark, ...d }: { part: string; kicker?: string; title: string; line?: string; dark?: boolean }) {
+  const h = useHeadWords(part, d);
   return (
     <div className="dk-head" data-dark={dark ? "" : undefined}>
       <span className="dk-no" aria-hidden="true" />
-      {own?.kicker && <p className="dk-head-k">{own.kicker}</p>}
-      <h2 className="dk-h2" data-slot={slot}>{own?.title || title}</h2>
-      {(own?.line || lede) && <p className="dk-lede" data-slot={ledeSlot}>{own?.line || lede}</p>}
+      {h.kicker && <p className="dk-head-k" data-slot={`${part}.kicker`}>{h.kicker}</p>}
+      <h2 className="dk-h2" data-slot={`${part}.title`}>{h.title}</h2>
+      {h.line && <p className="dk-lede" data-slot={`${part}.lede`}>{h.line}</p>}
     </div>
   );
 }
@@ -146,7 +147,8 @@ function Header({ s, logo, lang }: { s: S; logo: ReactNode; lang: ReactNode }) {
         <a className="dk-logo" href={x.hrefFor(x.pages.home)} onClick={go(x.pages.home)} data-slot="header.logo">{logo}</a>
         <nav className="dk-nav"><MenuLinks x={x} max={5} link={link} go={go} /></nav>
         <div className="dk-hd-r">
-          {s.call && <a className="dk-hd-call" data-slot="header.cta" href={s.call} onClick={() => x.track("dk-hd-call")}><Icon name="phone" size={16} /><span>{phoneText(x.phone?.value)}</span></a>}
+          <HeadCta x={x} go={go} base="call" cls="dk-hd-call" cls2="dk-btn dk-btn-line dk-btn-sm">
+            {s.call && <a className="dk-hd-call" data-slot="header.cta" href={s.call} onClick={() => x.track("dk-hd-call")}><Icon name="phone" size={16} /><span>{phoneText(x.phone?.value)}</span></a>}</HeadCta>
           <button type="button" className="dk-sq" onClick={() => setOpen(!openMenu)} aria-expanded={openMenu} aria-label={x.ui("Menu", "मेनू")}><Icon name="menu" size={18} /></button>
         </div>
       </div>
@@ -196,14 +198,14 @@ function Hero({ s, look: chosen }: { s: S; look?: string }) {
   // photo (needs one: without a photo the first look stays); "light" = light paper, larger words, the photo as a wide band under them.
   const look = chosen === "cover" && !hero ? undefined : chosen;
   const hours = (c.visit?.hours ?? []).slice(0, 2);
-  const primary = s.booked ? <Book s={s} cls="dk-btn dk-btn-acc" track="dk-hero-book" />
-    : s.urgent && s.call ? <CallBtn s={s} label={x.ui("Call now", "अभी कॉल करें")} cls="dk-btn dk-btn-acc" track="dk-hero-call" />
-      : <AskBtn s={s} label={x.wa ? x.ui("Get a quote on WhatsApp", "WhatsApp पर दाम पूछें") : x.ui("Call for a quote", "कॉल करके दाम पूछें")} track="dk-hero-ask" />;
+  const primary = (l?: string) => s.booked ? <Book key="1" s={s} label={l} cls="dk-btn dk-btn-acc" track="dk-hero-book" />
+    : s.urgent && s.call ? <CallBtn key="1" s={s} label={l ?? x.ui("Call now", "अभी कॉल करें")} cls="dk-btn dk-btn-acc" track="dk-hero-call" />
+      : <AskBtn key="1" s={s} label={l ?? (x.wa ? x.ui("Get a quote on WhatsApp", "WhatsApp पर दाम पूछें") : x.ui("Call for a quote", "कॉल करके दाम पूछें"))} track="dk-hero-ask" />;
   const second = (s.booked || (s.urgent && s.call)) && x.wa
-    ? <a className="dk-btn dk-btn-line" data-slot="hero.cta2" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("dk-hero-wa")}><Icon name="whatsapp" size={18} />{x.ui("WhatsApp", "WhatsApp")}</a>
-    : !s.urgent && !s.booked && x.wa && s.call ? <a className="dk-btn dk-btn-line" data-slot="hero.cta2" href={s.call} onClick={() => x.track("dk-hero-call")}><Icon name="phone" size={18} />{x.ui("Call", "कॉल करें")}</a> : null;
+    ? (l?: string) => <a key="2" className="dk-btn dk-btn-line" data-slot="hero.cta2" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("dk-hero-wa")}><Icon name="whatsapp" size={18} />{l ?? "WhatsApp"}</a>
+    : !s.urgent && !s.booked && x.wa && s.call ? (l?: string) => <a key="2" className="dk-btn dk-btn-line" data-slot="hero.cta2" href={s.call} onClick={() => x.track("dk-hero-call")}><Icon name="phone" size={18} />{l ?? x.ui("Call", "कॉल करें")}</a> : null;
   const side = hero
-    ? <div className="dk-hero-pic"><Photo src={hero} alt="" slot="hero.photo" eager priority sizes={look ? "(min-width:1180px) 1100px, 100vw" : "(min-width:900px) 520px, 100vw"} /></div>
+    ? <div className="dk-hero-pic"><BannerPic c={c} src={hero} alt="" eager priority sizes={look ? "(min-width:1180px) 1100px, 100vw" : "(min-width:900px) 520px, 100vw"} /></div>
     : s.call || hours.length ? (
       <div className="dk-line">
         <p className="dk-line-k" data-ui="">{x.ui("Direct line", "सीधा नंबर")}</p>
@@ -217,10 +219,11 @@ function Hero({ s, look: chosen }: { s: S; look?: string }) {
     <section data-sec="hero" className="dk-hero" data-side={side ? "" : undefined} data-look={look}>
       <div className="dk-wrap dk-hero-in">
         <div className="dk-hero-txt">
+          <HeroBadge c={c} x={x} />
           {c.hm.kicker && <p className="dk-kicker" data-slot="hero.kicker">{x.t(c.hm.kicker)}</p>}
-          <h1 className="dk-h1" data-slot="hero.title">{x.t(c.hm.headline || c.name)}</h1>
+          <HeroH className="dk-h1" data-slot="hero.title">{x.t(c.hm.headline || c.name)}</HeroH>
           {c.hm.sub && <p className="dk-sub" data-slot="hero.sub">{x.t(c.hm.sub)}</p>}
-          <div className="dk-hero-btns" data-slot="hero.cta">{primary}{second}</div>
+          <HeroBtns c={c} x={x} className="dk-hero-btns" cls={["dk-btn dk-btn-acc", "dk-btn dk-btn-line"]} one={primary} two={second} />
           {hero && <OpenNow s={s} />}
         </div>
         {side}
@@ -238,8 +241,8 @@ function Services({ s, look }: { s: S; look?: string }) {
   return (
     <section data-sec="services" className="dk-sec dk-svc" id="dk-services" data-look={look}>
       <div className="dk-wrap">
-        <Head title={x.t(c.offerings?.title || "") || (priced ? x.ui("Services and rates", "सेवाएँ और रेट") : x.ui("What we do", "हम क्या करते हैं"))} slot="services.title"
-          lede={x.wa || s.call ? x.ui("Tell us the job and ask the price for yours.", "अपना काम बताइए और उसका दाम पूछिए।") : undefined} ledeSlot="services.lede" />
+        <Head part="services" title={x.t(c.offerings?.title || "") || (priced ? x.ui("Services and rates", "सेवाएँ और रेट") : x.ui("What we do", "हम क्या करते हैं"))}
+          line={x.wa || s.call ? x.ui("Tell us the job and ask the price for yours.", "अपना काम बताइए और उसका दाम पूछिए।") : undefined} />
         <ol className="dk-rates">
           {shown.map((it, i) => {
             const n = s.no(it); const [name] = splitName(it.item.name); const line = s.lineOf(it);
@@ -289,7 +292,7 @@ function Quote({ s }: { s: S }) {
     <section data-sec="cta" className="dk-sec dk-quote-sec">
       <div className="dk-wrap">
         <div className="dk-quote">
-          <Head dark title={x.ui("Ask for a price", "दाम पूछिए")} slot="quote.title" lede={x.ui("Pick the work and your area — we reply on WhatsApp.", "काम और अपना इलाका चुनिए — हम WhatsApp पर जवाब देंगे।")} ledeSlot="quote.lede" />
+          <Head dark part="quote" title={x.ui("Ask for a price", "दाम पूछिए")} line={x.ui("Pick the work and your area — we reply on WhatsApp.", "काम और अपना इलाका चुनिए — हम WhatsApp पर जवाब देंगे।")} />
           {works.length >= 2 && (<>
             <p className="dk-quote-k" data-ui="">{x.ui("The work", "काम")}</p>
             <div className="dk-chips" role="radiogroup" aria-label={x.ui("The work", "काम")}>
@@ -317,7 +320,7 @@ function Areas({ s }: { s: S }) {
   return (
     <section data-sec="visit" className="dk-sec">
       <div className="dk-wrap">
-        <Head title={x.ui("Where we work", "हम कहाँ काम करते हैं")} slot="areas.title" />
+        <Head part="areas" title={x.ui("Where we work", "हम कहाँ काम करते हैं")} />
         <ul className="dk-areas">
           <li className="dk-area-main" data-slot="visit.1.area"><Icon name="pin" size={18} />{x.t(s.city)}</li>
           {s.areas.map((a, i) => <li key={a} data-slot={`visit.${i + 2}.area`}>{x.t(a)}</li>)}
@@ -330,7 +333,7 @@ function Areas({ s }: { s: S }) {
 
 const bigAreas = (s: S) => !!s.city && s.areas.length >= 4;
 /** The owner's facts and points (the same list Why draws). */
-const whyItems = (s: S) => ({ facts: s.c.facts.slice(0, 3), points: cleanPoints(s.c.highlights).filter((p) => !(s.areas.length && AREA_POINT.test(p))).slice(0, 4) });
+const whyItems = (s: S) => ({ facts: s.c.facts.slice(0, 3), points: pointsOf(s.c, 4, (t) => !(s.areas.length && AREA_POINT.test(t))) });
 
 /** How a job goes: the owner's own steps, numbered along a line. */
 function Steps({ s }: { s: S }) {
@@ -340,7 +343,7 @@ function Steps({ s }: { s: S }) {
   return (
     <section data-sec="process" className="dk-sec dk-steps-sec">
       <div className="dk-wrap">
-        <Head title={x.ui("How it works", "काम कैसे होता है")} slot="process.title" part="process" />
+        <Head part="process" title={x.ui("How it works", "काम कैसे होता है")} />
         <ol className="dk-steps" data-n={steps.length}>
           {steps.map((st, i) => (
             <li key={i}>
@@ -364,10 +367,10 @@ function Why({ s }: { s: S }) {
   return (
     <section data-sec="trust" className="dk-sec dk-why-sec">
       <div className="dk-wrap">
-        <Head title={x.ui(`Why ${c.name}`, `${c.name} ही क्यों`)} slot="trust.title" />
+        <Head part="trust" title={x.ui(`Why ${c.name}`, `${c.name} ही क्यों`)} />
         <div className="dk-why">
           {facts.map((f, i) => <div key={`f${i}`} className="dk-fact" data-slot={`trust.${i + 1}.item`}><b>{x.t(f.value)}</b><span>{x.t(f.label)}</span></div>)}
-          {points.map((p, i) => <div key={`p${i}`} className="dk-point" data-slot={`trust.${facts.length + i + 1}.item`}><Icon name="check" size={18} strokeWidth={2.2} /><span>{x.t(p.replace(/^[^\p{L}\p{N}]+/u, ""))}</span></div>)}
+          {points.map((p) => <div key={`p${p.n}`} className="dk-point"><Icon name="check" size={18} strokeWidth={2.2} /><span data-slot={`about.${p.n}.point`}>{x.t(p.t)}</span></div>)}
         </div>
       </div>
     </section>
@@ -376,7 +379,7 @@ function Why({ s }: { s: S }) {
 
 /** The work, when the owner has photos of it: a tight grid with hairlines, tap to enlarge. */
 function Work({ s }: { s: S }) {
-  const { x, shots } = s;
+  const { c, x, shots } = s;
   if (shots.length < 3) return null;
   const urls = shots.map((g) => g.url);
   const max = Math.min(shots.length, x.galleryMax ?? 6);
@@ -384,9 +387,9 @@ function Work({ s }: { s: S }) {
   return (
     <section data-sec="gallery" className="dk-sec">
       <div className="dk-wrap">
-        <Head title={x.ui("Work we have done", "हमारा किया काम")} slot="gallery.title" part="gallery" />
+        <Head part="gallery" title={x.ui("Work we have done", "हमारा किया काम")} />
         <div className="dk-work" data-n={list.length}>
-          {list.map((g, i) => <button key={g.url} type="button" className="dk-work-pic" onClick={() => x.zoom(urls, i, g.label)} aria-label={g.label || `${x.ui("Photo", "फ़ोटो")} ${i + 1}`}><Photo src={g.url} alt={g.label} slot={`gallery.${i + 1}.photo`} sizes="(min-width:900px) 380px, 50vw" /></button>)}
+          {list.map((g, i) => <button key={g.url} type="button" className="dk-work-pic" onClick={() => x.zoom(urls, i, g.label)} aria-label={g.label || `${x.ui("Photo", "फ़ोटो")} ${i + 1}`}><Photo src={g.url} alt={g.label} slot={gallerySlot(c, g.url)} sizes="(min-width:900px) 380px, 50vw" /></button>)}
         </div>
       </div>
     </section>
@@ -402,12 +405,12 @@ function About({ s }: { s: S }) {
       <div className="dk-wrap dk-about" data-pic={aboutPic ? "" : undefined}>
         {aboutPic && <div className="dk-about-pic"><Photo src={aboutPic} alt="" slot="about.photo" sizes="(min-width:900px) 420px, 100vw" /></div>}
         <div>
-          <Head title={x.t(c.about?.title || x.ui(`About ${c.name}`, `${c.name} के बारे में`))} slot="about.title" />
-          {paras.slice(0, 2).map((p, i) => <p key={i} className="dk-about-p" data-slot={i === 0 ? "about.body" : `about.${i + 1}.body`}>{x.t(p)}</p>)}
+          <Head part="about" title={x.t(c.about?.title || x.ui(`About ${c.name}`, `${c.name} के बारे में`))} />
+          {paras.slice(0, 2).map((p, i) => <p key={i} className="dk-about-p" data-slot={`about.${i + 1}.text`}>{x.t(p)}</p>)}
           {(() => {
             const { facts, points } = whyItems(s);
             if (facts.length + points.length >= 3 || (!facts.length && !points.length)) return null;
-            return <ul className="dk-about-facts">{facts.map((f, i) => <li key={`f${i}`} data-slot={`trust.${i + 1}.item`}><b>{x.t(f.value)}</b> {x.t(f.label)}</li>)}{points.map((p, i) => <li key={`p${i}`} data-slot={`trust.${facts.length + i + 1}.item`}><Icon name="check" size={16} strokeWidth={2.2} />{x.t(p.replace(/^[^\p{L}\p{N}]+/u, ""))}</li>)}</ul>;
+            return <ul className="dk-about-facts">{facts.map((f, i) => <li key={`f${i}`} data-slot={`trust.${i + 1}.item`}><b>{x.t(f.value)}</b> {x.t(f.label)}</li>)}{points.map((p) => <li key={`p${p.n}`}><Icon name="check" size={16} strokeWidth={2.2} /><span data-slot={`about.${p.n}.point`}>{x.t(p.t)}</span></li>)}</ul>;
           })()}
         </div>
       </div>
@@ -423,7 +426,7 @@ function Reviews({ s }: { s: S }) {
   return (
     <section data-sec="proof" className="dk-sec dk-revs-sec">
       <div className="dk-wrap">
-        <Head part="proof" title={c.reviews.total >= 3 && !avgOff ? x.ui(`${c.reviews.avg.toFixed(1)}★ from ${c.reviews.total} customers`, `${c.reviews.total} ग्राहकों से ${c.reviews.avg.toFixed(1)}★`) : x.ui("What customers say", "ग्राहक क्या कहते हैं")} slot="proof.title" />
+        <Head part="proof" title={c.reviews.total >= 3 && !avgOff ? x.ui(`${c.reviews.avg.toFixed(1)}★ from ${c.reviews.total} customers`, `${c.reviews.total} ग्राहकों से ${c.reviews.avg.toFixed(1)}★`) : x.ui("What customers say", "ग्राहक क्या कहते हैं")} />
         <div className="dk-revs">{revs.slice(0, 3).map((r, i) => <figure key={i} className="dk-rev"><blockquote data-slot={`review.${i + 1}.text`}>{x.t(r.text)}</blockquote><figcaption data-slot={`review.${i + 1}.name`}>{r.name}</figcaption></figure>)}</div>
       </div>
     </section>
@@ -436,7 +439,7 @@ function Faq({ s }: { s: S }) {
   return (
     <section data-sec="faq" className="dk-sec">
       <div className="dk-wrap dk-faq-in">
-        <Head title={x.ui("Questions, answered", "सवाल और जवाब")} slot="faq.title" part="faq" />
+        <Head part="faq" title={x.ui("Questions, answered", "सवाल और जवाब")} />
         <div className="dk-faq">{c.faq.slice(0, 6).map((f, i) => <details key={i}><summary data-slot={`faq.${i + 1}.q`}>{x.t(f.q)}</summary><p data-slot={`faq.${i + 1}.a`}>{x.t(f.a)}</p></details>)}</div>
       </div>
     </section>
@@ -453,7 +456,7 @@ function Visit({ s }: { s: S }) {
       <div className="dk-wrap">
         <div className="dk-visit">
           <div>
-            <Head title={x.ui("Address and hours", "पता और समय")} slot="visit.title" part="visit" />
+            <Head part="visit" title={x.ui("Address and hours", "पता और समय")} />
             {v?.address && <p className="dk-visit-line" data-slot="visit.address"><Icon name="pin" size={18} />{x.t(v.address)}</p>}
             {places.length > 0 && <p className="dk-visit-line dk-visit-areas"><Icon name="check" size={18} /><span><span data-ui="">{x.ui("We serve: ", "हम यहाँ काम करते हैं: ")}</span>{places.map((a, i) => <Fragment key={a}>{i ? " · " : ""}<span data-slot={`visit.${i + 1}.area`}>{x.t(a)}</span></Fragment>)}</span></p>}
             <div className="dk-visit-btns">
@@ -470,15 +473,15 @@ function Visit({ s }: { s: S }) {
 
 function Talk({ s }: { s: S }) {
   const { c, x } = s;
-  const own = useContext(HeadsCtx)?.cta;
+  const h = useHeadWords("cta", { title: s.booked ? x.ui("Talk it through first", "पहले बात कर लीजिए") : x.ui("Have a job for us?", "कोई काम है?"), line: x.ui(`${c.name} answers on WhatsApp and phone.`, `${c.name} WhatsApp और फ़ोन पर जवाब देते हैं।`) });
   if (!x.wa && !s.call) return null;
   return (
     <section data-sec="cta" className="dk-sec">
       <div className="dk-wrap">
         <div className="dk-talk">
-          {own?.kicker && <p className="dk-talk-k">{own.kicker}</p>}
-          <h2 data-slot="cta.title">{own?.title || (s.booked ? x.ui("Talk it through first", "पहले बात कर लीजिए") : x.ui("Have a job for us?", "कोई काम है?"))}</h2>
-          <p data-slot="cta.lede">{own?.line || x.ui(`${c.name} answers on WhatsApp and phone.`, `${c.name} WhatsApp और फ़ोन पर जवाब देते हैं।`)}</p>
+          {h.kicker && <p className="dk-talk-k" data-slot="cta.kicker">{h.kicker}</p>}
+          <h2 data-slot="cta.title">{h.title}</h2>
+          <p data-slot="cta.lede">{h.line}</p>
           <div className="dk-talk-btns" data-slot="cta.action">
             {s.booked ? <Book s={s} cls="dk-btn dk-btn-acc" track="dk-talk-book" />
               : <AskBtn s={s} label={x.wa ? x.ui("Get a quote on WhatsApp", "WhatsApp पर दाम पूछें") : x.ui("Call for a quote", "कॉल करके दाम पूछें")} track="dk-talk-ask" />}
@@ -494,13 +497,12 @@ function Talk({ s }: { s: S }) {
 /** The home page: the banner, then the sections in the owner's order without the hidden ones (editor → Sections). Each is wrapped
  *  in data-wsec (its key) so the on-page bar moves and hides it. */
 function Home({ s, parts }: { s: S; parts: ShowroomParts }) {
-  const hide = new Set(parts.hide ?? []);
   const draw: Partial<Record<ShowroomSection, ReactNode>> = {
     "desk-services": <Services s={s} look={partAttr("desk", parts, "desk-services")} />, "desk-quote": <Quote s={s} />, "desk-areas": <Areas s={s} />, "desk-steps": <Steps s={s} />,
     "desk-why": <Why s={s} />, "desk-work": <Work s={s} />, about: <About s={s} />, reviews: <Reviews s={s} />, faq: <Faq s={s} />,
     visit: <Visit s={s} />, talk: <Talk s={s} />,
   };
-  return (<><Hero s={s} look={partAttr("desk", parts, "hero")} /><div className="dk-home">{showroomOrder(parts, DESK_SECTIONS).filter((k) => !hide.has(k)).map((k) => <Fragment key={k}><div data-wsec={k} style={{ display: "contents" }}>{draw[k]}</div></Fragment>)}</div></>);
+  return (<><WholeHero c={s.c} x={s.x} photo={s.hero} draw={(c, hero) => <Hero s={{ ...s, c, hero }} look={partAttr("desk", parts, "hero")} />} /><div className="dk-home"><HomeParts list={DESK_SECTIONS} parts={parts} draw={draw} inner="dk-inner" /></div></>);
 }
 
 export function DeskSite(props: Props) {
@@ -548,14 +550,16 @@ export const DESK_CSS = `
 @media(min-width:900px){.dk-nav{display:flex}.dk-hd-r{margin-left:16px}}
 .dk-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 22px;border-radius:var(--r);font-weight:700;font-size:16px;white-space:nowrap;transition:transform .15s,background .15s,box-shadow .15s}
 .dk-btn:active{transform:translateY(1px)}
-.dk-btn-acc{background:var(--acc);color:var(--acc-ink);box-shadow:0 2px 0 #b97a10}
+.dk-btn-acc{background:var(--acc);color:var(--acc-ink);box-shadow:0 2px 0 var(--acc-sh,#b97a10)}
 .dk-btn-ink{background:var(--ink);color:#fff}
 .dk-btn-line{border:1.5px solid currentColor}
+.dk-btn-sm{min-height:44px;padding:0 14px;font-size:15px}
 .dk-btn-ghost{border:1.5px solid rgba(255,255,255,.45);color:#fff}
 .dk-hero{position:relative;background:var(--ink);color:#fff;background-image:linear-gradient(rgba(255,255,255,.055) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.055) 1px,transparent 1px);background-size:32px 32px;background-position:-1px -1px;border-bottom:4px solid var(--acc)}
 .dk-hero-in{display:grid;gap:28px;padding-top:52px;padding-bottom:48px;align-items:center}
 @media(min-width:900px){.dk-hero[data-side] .dk-hero-in{grid-template-columns:1.25fr 1fr;gap:56px;padding-top:80px;padding-bottom:80px}}
 .dk-kicker{display:inline-flex;align-items:center;gap:10px;margin:0 0 16px;font-size:15px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--acc)}
+.site[data-adv] .dk-kicker{text-wrap:balance}
 .dk-kicker::before{content:"";width:10px;height:10px;background:var(--acc)}
 .dk-kicker:lang(hi){letter-spacing:0;text-transform:none;font-size:15px}
 .dk-h1{font-family:var(--font-display);font-size:clamp(38px,7.6vw,72px);line-height:1.02;letter-spacing:-.025em;margin:0;max-width:15ch;font-weight:700}
@@ -695,7 +699,7 @@ export const DESK_CSS = `
 .dk-ft-nav a{display:flex;align-items:center;min-height:44px;opacity:.9}
 @media(max-width:599px){.dk-ft-nav{display:grid;grid-template-columns:1fr 1fr}}
 .dk-ft-bottom{margin-top:28px;padding-top:18px;border-top:1px solid rgba(255,255,255,.14);font-size:15px;opacity:.7}
-.dk-float{position:fixed;right:16px;bottom:16px;z-index:45;display:inline-flex;align-items:center;gap:8px;min-height:52px;padding:0 20px 0 16px;border-radius:var(--r);background:var(--acc);color:var(--acc-ink);font-weight:700;box-shadow:0 2px 0 #b97a10,0 12px 28px rgba(17,22,29,.35)}
+.dk-float{position:fixed;right:16px;bottom:16px;z-index:45;display:inline-flex;align-items:center;gap:8px;min-height:52px;padding:0 20px 0 16px;border-radius:var(--r);background:var(--acc);color:var(--acc-ink);font-weight:700;box-shadow:0 2px 0 var(--acc-sh,#b97a10),0 12px 28px rgba(17,22,29,.35)}
 /* Above the chat button (card-chat.tsx), which sits bottom right on a wide screen. */
 @media(min-width:1100px){.site:has(> .shadow-float) .dk-float{bottom:84px}}
 .dk-inner{padding:28px 0 40px}

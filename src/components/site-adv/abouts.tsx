@@ -161,7 +161,7 @@ export function AboutStoryColumns({ c, x, index }: VariantProps) {
   const solo = !s.rest.length && !c.highlights.length;
   return (
     <Sec k="about" tone={index % 2 ? "alt" : "paper"} wide>
-      <Seen className={`aba ${solo ? "aba-solo" : ""}`}>
+      <Seen className={`aba ${solo ? "aba-solo" : s.rest.join(" ").length < 240 ? "aba-short" : ""}`}>
         <div className="aba-lead">
           <Eyebrow className="abx-rv" slot={ss.eyebrow}>{s.eyebrow}</Eyebrow>
           <h2 className="adv-h2 aba-statement abx-rv" data-t={tier(s.statement)} style={css({ "--i": 1 })} data-slot={ss.statement}><Emph text={s.statement} hi={x.hi} /></h2>
@@ -200,7 +200,7 @@ export function AboutOverlapCard({ c, x, index }: VariantProps) {
         {photo && (
           <div className="abo-media abx-rv">
             <div className="abo-photo"><Zoom src={photo} list={[photo]} x={x} name={c.name} sizes="(min-width: 900px) 58vw, 100vw" slot="about.photo" /></div>
-            {second && <div className="abo-mini"><Zoom src={second} list={[second]} x={x} name={c.name} sizes="(min-width: 900px) 20vw, 36vw" slot="about.1.photo" /></div>}
+            {second && <div className="abo-mini"><Zoom src={second} list={[second]} x={x} name={c.name} sizes="(min-width: 900px) 20vw, 36vw" slot="about.2.photo" /></div>}
             <SinceStamp c={c} x={x} className="abo-stamp" />
           </div>
         )}
@@ -236,12 +236,12 @@ export function AboutManifesto(props: VariantProps) {
         </div>
         <p className="abf-statement abx-rv" data-t={tier(s.statement)} style={css({ "--i": 1 })} data-slot={ss.statement}><span className="abf-qm" aria-hidden="true">&ldquo;</span><Emph text={s.statement} n={4} hi={x.hi} /></p>
         <div className={`abf-grid ${p1 ? "" : "abf-solo"}`}>
-          {p1 && <figure className="abf-p1 abx-rv" style={css({ "--i": 1 })}><Parallax className="abm-par" depth={5} range="cover"><Photo src={p1} alt="" sizes="(min-width: 900px) 34vw, 80vw" slot="about.0.photo" /></Parallax><button type="button" className="abf-hit" onClick={() => x.zoom(pics, 0, c.name)} aria-label={x.ui("View photo larger", "फ़ोटो बड़ी करके देखें")} /></figure>}
+          {p1 && <figure className="abf-p1 abx-rv" style={css({ "--i": 1 })}><Parallax className="abm-par" depth={5} range="cover"><Photo src={p1} alt="" sizes="(min-width: 900px) 34vw, 80vw" slot="about.photo" /></Parallax><button type="button" className="abf-hit" onClick={() => x.zoom(pics, 0, c.name)} aria-label={x.ui("View photo larger", "फ़ोटो बड़ी करके देखें")} /></figure>}
           <div className="abf-text abx-rv" style={css({ "--i": 2 })}>
             <div className={`adv-body abf-cols ${s.rest.join(" ").length > 480 ? "abf-two" : ""}`} data-slot="about.text">{s.rest.map((p, i) => <p key={i}>{p}</p>)}</div>
             <Chips items={c.highlights} x={x} />
           </div>
-          {p2 && <figure className="abf-p2 abx-rv" style={css({ "--i": 3 })}><Parallax className="abm-par" depth={4} range="cover"><Photo src={p2} alt="" sizes="(min-width: 900px) 24vw, 60vw" slot="about.1.photo" /></Parallax><button type="button" className="abf-hit" onClick={() => x.zoom(pics, 1, c.name)} aria-label={x.ui("View photo larger", "फ़ोटो बड़ी करके देखें")} /></figure>}
+          {p2 && <figure className="abf-p2 abx-rv" style={css({ "--i": 3 })}><Parallax className="abm-par" depth={4} range="cover"><Photo src={p2} alt="" sizes="(min-width: 900px) 24vw, 60vw" slot="about.2.photo" /></Parallax><button type="button" className="abf-hit" onClick={() => x.zoom(pics, 1, c.name)} aria-label={x.ui("View photo larger", "फ़ोटो बड़ी करके देखें")} /></figure>}
         </div>
       </Seen>
     </Sec>
@@ -295,7 +295,7 @@ export function AboutChapters(props: VariantProps) {
       <Seen className="abch">
         <div className="abch-stage" aria-hidden="true">
           <div className="abch-frame">
-            {pics.map((u, i) => <div key={u} className="abch-img" data-on={i === Math.min(cur, pics.length - 1) ? "" : undefined}><Photo src={u} alt="" sizes="(min-width: 900px) 38vw, 0px" slot={`about.${i + 1}.photo`} /></div>)}
+            {pics.map((u, i) => <div key={i} className="abch-img" data-on={i === Math.min(cur, pics.length - 1) ? "" : undefined}><Photo src={u} alt="" sizes="(min-width: 900px) 38vw, 0px" slot={i ? `about.${i + 1}.photo` : "about.photo"} /></div>)}
             <span className="abch-count">{pad2(cur + 1)} <i>/ {pad2(n)}</i></span>
           </div>
           <SinceStamp c={c} x={x} className="abch-stamp" />
@@ -310,7 +310,7 @@ export function AboutChapters(props: VariantProps) {
             {chapters.map((ch, i) => (
               <li key={i} data-ch={i} data-on={i === cur ? "" : undefined} className="abch-item">
                 {/* on a phone each chapter shows its own photo; one photo is never repeated down the page */}
-                {i < pics.length && <div className="abch-pic"><Photo src={pics[i]} alt="" sizes="(max-width: 899px) 92vw, 0px" slot={`about.${i + 1}.photo`} /></div>}
+                {i < pics.length && <div className="abch-pic"><Photo src={pics[i]} alt="" sizes="(max-width: 899px) 92vw, 0px" slot={i ? `about.${i + 1}.photo` : "about.photo"} /></div>}
                 <span className="abch-no" aria-hidden="true">{pad2(ch.n)}</span>
                 {ch.lead && <p className="abch-lead" data-t={tier(ch.lead)} data-slot="about.text">{ch.lead}</p>}
                 {ch.body && <p className="adv-body abch-body" data-slot="about.text">{ch.body}</p>}
@@ -356,7 +356,7 @@ export function AboutFounderLetter({ c, x, index }: VariantProps) {
           <StoryMore paras={s.rest} x={x} className="abl-text" limit={700} slot="about.text" />
           <p className="abl-sign" aria-label={x.ui(`Signed, ${o.name}`, `${o.name}`)}><span aria-hidden="true" data-slot={o.isPerson ? "owner.name" : "header.name"}>&mdash; {o.isPerson ? o.first : x.t(c.name)}</span></p>
           {/* no plate to carry it: the city stands under the signature */}
-          {!o.avatar && city && <p className="abl-where"><Icon name="pin" size={13} />{city}</p>}
+          {!o.avatar && city && <p className="abl-where" data-slot="visit.address"><Icon name="pin" size={13} />{city}</p>}
           <div className="abl-foot">
             {(contact || x.phone) && (
               <div className="adv-btn-row abl-btns">

@@ -9,10 +9,11 @@
 import { NextResponse } from "next/server";
 import { adminAllowed } from "@/lib/admin-guard";
 import { restAsService } from "@/lib/poster-server";
-import { applyAdvanced, cleanResult, setAdvancedOn } from "@/lib/site-advanced-ai";
-import { parseAdvanced, type AdvancedSpec } from "@/lib/site-advanced";
+import { setAdvancedOn } from "@/lib/site-advanced-ai";
+import { parseAdvanced } from "@/lib/site-advanced";
 import { isShubhoraSellerCard, sellerBaked, sellerDrawsPremium, withoutFreeCard } from "@/lib/shubhora-page";
-import { fillDesigns, tradeItems } from "@/lib/site-designs-server";
+import { offeredDesigns } from "@/lib/site-designs-server";
+import { putOn } from "@/lib/card-designs";
 import type { Card } from "@/lib/types";
 
 export const maxDuration = 300;
@@ -52,15 +53,11 @@ export async function POST(request: Request) {
       } else if (dry) {
         line.steps.push("would get design 1 of its 12");
       } else {
-        await fillDesigns(row.owner_id, { id: row.id, username: row.username, data: card });
-        const items = await tradeItems(row.owner_id, { id: row.id, data: card });
-        const fixed = items.filter((x) => String((x.spec as AdvancedSpec | undefined)?.seed ?? "").includes("|fix:"));
-        const pick = (fixed.length ? fixed : items)[0];
-        const clean = pick ? cleanResult(pick, card) : null;
-        if (!clean) throw new Error("no design could be made");
-        card = applyAdvanced(card, clean);
+        const first = (await offeredDesigns(row.owner_id, { id: row.id, username: row.username, data: card }))[0];
+        if (!first) throw new Error("no design could be made");
+        card = putOn(card, first.spec);
         card = { ...card, site: { ...card.site, designChosenAt: new Date().toISOString() } as Card["site"] };
-        line.steps.push(`design 1 put on (${clean.spec.archetype})`);
+        line.steps.push(`design 1 put on (${first.en})`);
       }
       if (!dry && card !== row.data) {
         const w = await restAsService(`cards?id=eq.${row.id}&owner_id=eq.${row.owner_id}`, { method: "PATCH", body: JSON.stringify({ data: card }) });

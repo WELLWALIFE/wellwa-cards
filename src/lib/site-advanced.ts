@@ -42,6 +42,28 @@ export const HERO_IDS = [
   "parallax-collage", // the headline in the middle of a layered, floating collage that follows the pointer
   "product-spotlight", // one product at a time on a round stage, cycling the catalogue with price and enquiry
   "storefront",    // a store's front: the photo edge to edge, a small line, a modest title, "view the collection"
+  // banners made for a kind of work (heroes-trade.tsx, 27 Dec 2026); who is offered which: TRADE_ONLY in site-advanced-archetypes.ts
+  "menu-board",     // a board with the names and prices hanging beside the words (food, salon, any rate list)
+  "shelf",          // the products standing on a shelf under a centred line (shops)
+  "call-curve",     // a big round plate of the site's colour with the phone number on it (home services, transport)
+  "front-desk",     // the place on the left, today's timings / phone / address as a desk card (clinic, salon, office)
+  "photo-columns",  // five tall photographs edge to edge, the words on a plate across them (photographer, hotel, builder)
+  "nameplate",      // a person standing on a band that carries the name (leader, doctor, lawyer, speaker)
+  "front-page",     // a newspaper: the name as the title, the lead story, the smaller stories (leader, journalist, NGO, school)
+  "blueprint",      // a drawing sheet: measured photo, numbered parts, a data table (factory, builder, electrician)
+  "jharokha",       // a carved arch window with two small ones beside it (temple, jewellery, mehndi, heritage)
+  "noticeboard",    // a school board: chalk words, a pinned print, paper notes (school, coaching, library)
+  "device",         // a browser window and a phone (IT, computer, influencer)
+  "seal",           // a product label: scalloped disc, words round the rim, a ribbon (dairy, farm, handmade, packed goods)
+  "speed",          // slanted slices and a scoreboard (gym, sports, dance, motors)
+  "postcards",      // a fan of prints with a postmark (travel, hotel, events)
+  "shade-fan",      // a fan of strips like a shade card (cloth, paint, furniture, footwear)
+  "ticket",         // a ticket with a torn stub (travel, courier, show, transport)
+  "thali",          // a round plate with small bowls about it (food, dry fruit, grocery)
+  "letterhead",     // a letter on a desk: name on top, a clipped photo (CA, lawyer, doctor's pad, astrologer)
+  "stage",          // a lit stage (singer, anchor, dance, event)
+  "path",           // the steps as a road with stops (coaching, finance, courier, home service)
+  "open-book",      // an open book (writer, school, guru, library)
   // SLOT hero ids (append here)
 ] as const;
 export const TRUST_IDS = [
@@ -271,6 +293,27 @@ export const ADV_HERO_NAMES: Record<string, [string, string]> = {
   "centered-minimal": ["Calm, centred", "शांत, बीच में"], "diagonal": ["Slanted photo", "तिरछी photo"], "masthead": ["Magazine title", "Magazine जैसा"],
   "kinetic-type": ["Giant headline", "बहुत बड़ी headline"], "pinned-story": ["Scroll story", "Scroll कहानी"], "parallax-collage": ["Floating collage", "तैरती photos"],
   "product-spotlight": ["Product spotlight", "Product spotlight"], "storefront": ["Store front", "दुकान का सामना"],
+  "menu-board": ["Price board", "दाम का बोर्ड"],
+  "shelf": ["Products on a shelf", "शेल्फ़ पर सामान"],
+  "call-curve": ["Big phone number", "बड़ा phone नंबर"],
+  "front-desk": ["Photo + timings card", "Photo + समय का card"],
+  "photo-columns": ["Five tall photos", "पाँच लंबी photos"],
+  "nameplate": ["Big name + photo", "बड़ा नाम + photo"],
+  "front-page": ["Newspaper", "अख़बार जैसा"],
+  "blueprint": ["Drawing sheet", "नक़्शे जैसा"],
+  "jharokha": ["Arch window", "झरोखा"],
+  "noticeboard": ["Notice board", "नोटिस बोर्ड"],
+  "device": ["Computer + phone", "Computer + phone"],
+  "seal": ["Round label", "गोल लेबल"],
+  "speed": ["Fast slices", "तेज़, तिरछी पट्टियाँ"],
+  "postcards": ["Postcards", "पोस्टकार्ड"],
+  "shade-fan": ["Shade card", "शेड कार्ड"],
+  "ticket": ["Ticket", "टिकट जैसा"],
+  "thali": ["Thali", "थाली"],
+  "letterhead": ["Letterhead", "लेटरहेड"],
+  "stage": ["Stage lights", "स्टेज की रोशनी"],
+  "path": ["Step by step", "कदम दर कदम"],
+  "open-book": ["Open book", "खुली किताब"],
 };
 export const SHAPE_NAMES: Record<string, [string, string]> = { sharp: ["Sharp", "शार्प"], soft: ["Soft", "सॉफ्ट"], pill: ["Round", "राउंड"] };
 
@@ -297,6 +340,9 @@ export type AdvancedPalette = {
    *  colours and corners and wear the spec's only when these say so, so a store made before keeps its look (19 Nov 2026: a tap changed nothing). */
   own?: boolean;
   corners?: boolean;
+  /** The same for a design that draws its whole page in colours of its own (lib/design-paint.ts): it wears this palette only with this mark.
+   *  Without it the page keeps the colours it came in, whatever `key` says (a colour tapped there before 28 Dec 2026 changed nothing). */
+  paint?: boolean;
 };
 
 export type AdvancedSpec = {
@@ -331,6 +377,8 @@ export type ShowroomPartKey = keyof typeof SHOWROOM_PARTS;
 export const SHOWROOM_SECTIONS = ["quick", "models", "why", "gallery", "reviews", "visit", "faq", "talk"] as const;
 /** The bridal store's home sections (store1.tsx), the same way. */
 export const STORE_SECTIONS = ["cats", "occasions", "arrived", "budgets", "trial", "reviews", "bestsellers", "about"] as const;
+/** The bridal Lookbook's (the same file's studio look): its own seven, moved and hidden like the others since 28 Dec 2026. */
+export const STUDIO_SECTIONS = ["cats", "about", "why", "gallery", "reviews", "talk", "studio-book"] as const;
 /** The Kitchen's home sections (food.tsx: sweets, bakery, restaurant, dhaba, cafe), the same way. */
 export const FOOD_SECTIONS = ["order", "signature", "menu", "kitchen", "about", "reviews", "visit", "faq", "talk"] as const;
 /** The Practice's home sections (care.tsx: doctor, dentist, ayurveda, lab, salon, spa, makeup), the same way. */
@@ -343,9 +391,16 @@ export const CAMPUS_SECTIONS = ["campus-start", "campus-courses", "campus-timing
 export const DESK_SECTIONS = ["desk-services", "desk-quote", "desk-areas", "desk-steps", "desk-why", "desk-work", "about", "reviews", "faq", "visit", "talk"] as const;
 /** The Profile's home sections (profile.tsx: a leader, sarpanch or councillor; a temple, NGO, samaj or club), the same way. */
 export const PROFILE_SECTIONS = ["profile-reach", "profile-work", "profile-news", "profile-moments", "about", "profile-points", "reviews", "visit", "faq", "talk"] as const;
+/** The home sections of a template's website (lib/template-fill.ts) on a design made of sections: the list, the photos and the address
+ *  come from all its pages, as on a whole-page design (lib/home-parts.ts says which website that is). First order; a design has its own. */
+export const HOME_SECTIONS = ["home-facts", "about", "home-list", "home-photos", "home-steps", "reviews", "faq", "visit", "talk"] as const;
 /** Every whole-page design's sections (add a new design's list here and in wholeSections below). */
-const WHOLE_LISTS = [SHOWROOM_SECTIONS, STORE_SECTIONS, FOOD_SECTIONS, CARE_SECTIONS, ESTATE_SECTIONS, CAMPUS_SECTIONS, DESK_SECTIONS, PROFILE_SECTIONS] as const;
+const WHOLE_LISTS = [SHOWROOM_SECTIONS, STORE_SECTIONS, STUDIO_SECTIONS, FOOD_SECTIONS, CARE_SECTIONS, ESTATE_SECTIONS, CAMPUS_SECTIONS, DESK_SECTIONS, PROFILE_SECTIONS, HOME_SECTIONS] as const;
 export type ShowroomSection = (typeof WHOLE_LISTS)[number][number];
+/** A section the owner added to the home page themselves, by its id: it stands among the design's own ones (lib/home-parts.ts). */
+export type OwnSection = `own-${string}`;
+export type HomeKey = ShowroomSection | OwnSection;
+export const isOwnKey = (k: string): k is OwnSection => /^own-[\w-]{1,48}$/.test(k);
 const ALL_WHOLE = [...new Set<string>(WHOLE_LISTS.flat())];
 /** Which whole-page design a seed draws ("|fix:<id>"): its home sections, or null for a library design. */
 export function wholeSections(seed: unknown): readonly ShowroomSection[] | null {
@@ -357,70 +412,76 @@ export function wholeSections(seed: unknown): readonly ShowroomSection[] | null 
   if (/\|fix:[a-z]+-campus\b/.test(seed)) return CAMPUS_SECTIONS;
   if (/\|fix:[a-z]+-desk\b/.test(seed)) return DESK_SECTIONS;
   if (/\|fix:[a-z]+-profile\b/.test(seed)) return PROFILE_SECTIONS;
-  if (/\|fix:bridal-(couture-house|lookbook)\b/.test(seed)) return STORE_SECTIONS;
+  if (/\|fix:bridal-couture-house\b/.test(seed)) return STORE_SECTIONS;
+  if (/\|fix:bridal-lookbook\b/.test(seed)) return STUDIO_SECTIONS;
   return null;
 }
 export type ShowroomParts = { [K in ShowroomPartKey]?: (typeof SHOWROOM_PARTS)[K][number] } & {
   /** The colours of a design that draws in fixed ones (lib/design-parts.ts DESIGN_TONES). */
   tone?: string;
-  /** Sections taken off the home page. */
+  /** Sections taken off the home page. (One the owner added is hidden by its block's id, `site.home.hidden`, in every design.) */
   hide?: ShowroomSection[];
   /** The owner's order of the sections (each once); a section it leaves out keeps its first place. */
-  order?: ShowroomSection[];
+  order?: HomeKey[];
 };
 /** The sections in the order the page draws them: the owner's order, then any section it does not name, in its first order. */
 export function showroomOrder(parts?: ShowroomParts, list: readonly ShowroomSection[] = SHOWROOM_SECTIONS): ShowroomSection[] {
-  const own = (parts?.order ?? []).filter((k, i, a) => list.includes(k) && a.indexOf(k) === i);
+  const own = (parts?.order ?? []).filter((k, i, a): k is ShowroomSection => list.includes(k as ShowroomSection) && a.indexOf(k) === i);
   // The editor always saves the whole list; a section it does not name (one added to the design later) follows, in its first order.
   return [...own, ...list.filter((k) => !own.includes(k))];
 }
-/** Each section's name in the editor and the screen that holds its words: [English, Hindi, part]. */
+/** Each section's name in the editor and the screen that holds its words: [English, Hindi, part] (lib/home-parts.ts formOf reads it). */
 export const SHOWROOM_SECTION_LABELS: Record<ShowroomSection, [string, string, string]> = {
   cats: ["Categories", "कैटेगरी", "products"],
   occasions: ["Wedding occasions", "शादी के मौके", "products"],
   arrived: ["Just arrived (photo band)", "अभी-अभी आया (फ़ोटो पट्टी)", "photos"],
   budgets: ["Shop by budget", "बजट के हिसाब से", "products"],
-  trial: ["Book a trial (photo band)", "ट्रायल बुक करें (फ़ोटो पट्टी)", "you"],
+  trial: ["Book a trial (photo band)", "ट्रायल बुक करें (फ़ोटो पट्टी)", "buttons"],
   bestsellers: ["Bestsellers", "सबसे ज़्यादा पसंद", "products"],
   about: ["About us", "हमारे बारे में", "about"],
-  quick: ["Quick actions", "जल्दी करें (बटन)", "you"],
-  models: ["Models / products", "मॉडल / प्रोडक्ट", "products"],
+  quick: ["Quick actions", "जल्दी करें (बटन)", "buttons"],
+  models: ["Products / models", "प्रोडक्ट / मॉडल", "products"],
   why: ["Why us", "हम ही क्यों", "details"],
-  gallery: ["Photos from the showroom", "शोरूम की फ़ोटो", "photos"],
+  gallery: ["Photos of the place", "जगह की फ़ोटो", "gallery"],
   reviews: ["Customer reviews", "ग्राहकों की राय", "reviews"],
-  visit: ["Visit / address", "शोरूम आइए / पता", "where"],
+  visit: ["Address and timings", "पता और समय", "where"],
   faq: ["Questions and answers", "सवाल-जवाब", "text"],
-  talk: ["Talk to us (last band)", "बात करें (आख़िरी पट्टी)", "you"],
-  order: ["Ways to order", "ऑर्डर के तरीके", "you"],
+  talk: ["Talk to us (last band)", "बात करें (आख़िरी पट्टी)", "buttons"],
+  order: ["Ways to order", "ऑर्डर के तरीके", "buttons"],
   signature: ["Most loved dishes (photos)", "सबसे पसंदीदा (फ़ोटो)", "products"],
   menu: ["Menu and prices", "मेन्यू और दाम", "products"],
-  kitchen: ["Photos of the food and place", "खाने और जगह की फ़ोटो", "photos"],
+  kitchen: ["Photos of the food and place", "खाने और जगह की फ़ोटो", "gallery"],
   "care-desk": ["Timings and booking", "समय और बुकिंग", "where"],
   "care-treat": ["Treatments / services", "इलाज / सेवाएँ", "products"],
-  "care-photos": ["Photos of the place", "जगह की फ़ोटो", "photos"],
-  "estate-find": ["What we offer (strip under the banner)", "क्या उपलब्ध है (बैनर के नीचे की पट्टी)", "you"],
+  "care-photos": ["Photos of the place", "जगह की फ़ोटो", "gallery"],
+  "estate-find": ["What we offer (strip under the banner)", "क्या उपलब्ध है (बैनर के नीचे की पट्टी)", "products"],
   "estate-listings": ["Listings / rooms", "प्रॉपर्टी / कमरे", "products"],
   "estate-amenities": ["Amenities / good to know", "सुविधाएँ / जानने लायक", "details"],
-  "estate-gallery": ["Photos of the place", "जगह की फ़ोटो", "photos"],
-  "estate-steps": ["How a visit / booking works", "विज़िट / बुकिंग कैसे होती है", "details"],
+  "estate-gallery": ["Photos of the place", "जगह की फ़ोटो", "gallery"],
+  "estate-steps": ["How a visit / booking works", "विज़िट / बुकिंग कैसे होती है", "text"],
   "estate-location": ["Location and directions", "लोकेशन और रास्ता", "where"],
-  "campus-start": ["Ways to start (book, WhatsApp, call)", "शुरू करने के तरीके (बुकिंग, WhatsApp, कॉल)", "you"],
+  "campus-start": ["Ways to start (book, WhatsApp, call)", "शुरू करने के तरीके (बुकिंग, WhatsApp, कॉल)", "buttons"],
   "campus-courses": ["Courses / classes / plans with fees", "कोर्स / कक्षाएँ / प्लान और फ़ीस", "products"],
   "campus-timings": ["Batch timings", "बैच का समय", "products"],
   "campus-join": ["How joining works (your steps)", "कैसे जुड़ें (आपके कदम)", "text"],
-  "campus-place": ["Photos of the place", "जगह की फ़ोटो", "photos"],
+  "campus-place": ["Photos of the place", "जगह की फ़ोटो", "gallery"],
   "campus-results": ["Results (only as you wrote them)", "रिज़ल्ट (जैसे आपने लिखे)", "details"],
   "desk-services": ["Services and rates", "सेवाएँ और रेट", "products"],
-  "desk-quote": ["Ask for a price (work + area)", "दाम पूछिए (काम + इलाका)", "you"],
+  "desk-quote": ["Ask for a price (work + area)", "दाम पूछिए (काम + इलाका)", "products"],
   "desk-areas": ["Where we work", "हम कहाँ काम करते हैं", "where"],
   "desk-steps": ["How it works (steps)", "काम कैसे होता है (कदम)", "text"],
   "desk-why": ["Why us (your facts)", "हम ही क्यों (आपकी बातें)", "details"],
-  "desk-work": ["Photos of the work", "काम की फ़ोटो", "photos"],
-  "profile-reach": ["Ways to reach (buttons)", "संपर्क के तरीके (बटन)", "you"],
+  "desk-work": ["Photos of the work", "काम की फ़ोटो", "gallery"],
+  "profile-reach": ["Ways to reach (buttons)", "संपर्क के तरीके (बटन)", "buttons"],
   "profile-work": ["The work / causes", "काम / सेवा के विषय", "products"],
-  "profile-news": ["Latest updates", "ताज़ा अपडेट", "photos"],
-  "profile-moments": ["Photo story of events", "कार्यक्रमों की फ़ोटो", "photos"],
+  "profile-news": ["Latest updates", "ताज़ा अपडेट", "pages"],
+  "profile-moments": ["Photo story of events", "कार्यक्रमों की फ़ोटो", "gallery"],
   "profile-points": ["What we stand for (points)", "हमारी बातें (पॉइंट)", "details"],
+  "studio-book": ["Book an appointment (form, phone, address)", "अपॉइंटमेंट बुक करें (फ़ॉर्म, फ़ोन, पता)", "where"],
+  "home-facts": ["Facts at a glance", "एक नज़र में", "home"],
+  "home-list": ["Products / services", "प्रोडक्ट / सेवाएँ", "products"],
+  "home-photos": ["Photos", "फ़ोटो", "gallery"],
+  "home-steps": ["How it works (steps)", "काम कैसे होता है (कदम)", "text"],
 };
 /** The editor's words for each part and each choice: [English, Hindi]. */
 export const SHOWROOM_PART_LABELS = DESIGN_PART_LABELS.showroom as Record<ShowroomPartKey, { name: [string, string]; opts: Record<string, [string, string]> }>;
@@ -430,10 +491,11 @@ export const SHOWROOM_PART_LABELS = DESIGN_PART_LABELS.showroom as Record<Showro
 export function cleanParts(v: unknown, seed?: unknown): ShowroomParts | undefined {
   if (!v || typeof v !== "object") return undefined;
   const o = v as Record<string, unknown>; const out: Record<string, string> = cleanPartLooks(o, seed);
-  const secs = (v: unknown) => (Array.isArray(v) ? v.filter((k, i, a): k is ShowroomSection => ALL_WHOLE.includes(k) && a.indexOf(k) === i) : []);
+  const secs = (v: unknown) => (Array.isArray(v) ? v.filter((k, i, a): k is HomeKey => typeof k === "string" && (ALL_WHOLE.includes(k) || isOwnKey(k)) && a.indexOf(k) === i) : []);
+  const theirs = (k: HomeKey): k is ShowroomSection => !isOwnKey(k);
   const res = out as ShowroomParts;
   // An empty list is kept: it says "nothing hidden any more", over an older list on the server (site-server.ts merges parts).
-  if (Array.isArray(o.hide)) res.hide = secs(o.hide);
+  if (Array.isArray(o.hide)) res.hide = secs(o.hide).filter(theirs);
   if (Array.isArray(o.order) && secs(o.order).length) res.order = secs(o.order);
   return Object.keys(res).length ? res : undefined;
 }
@@ -507,7 +569,7 @@ export function validateSpec(input: unknown, fallbackSeed = "adv"): AdvancedSpec
     v: 1,
     seed: cleanSeed(o.seed) || fallbackSeed,
     archetype: clean(o.archetype, 40) || SAFE_SPEC.archetype,
-    palette: { key, ...(key === "brand" && hex6(pal.color) ? { color: hex6(pal.color) } : {}), tone: pal.tone === "dark" ? "dark" : "light", ...(pal.luxe === true ? { luxe: true } : {}), ...(pal.deep === true ? { deep: true } : {}), ...(pal.own === true ? { own: true } : {}), ...(pal.corners === true ? { corners: true } : {}) },
+    palette: { key, ...(key === "brand" && hex6(pal.color) ? { color: hex6(pal.color) } : {}), tone: pal.tone === "dark" ? "dark" : "light", ...(pal.luxe === true ? { luxe: true } : {}), ...(pal.deep === true ? { deep: true } : {}), ...(pal.own === true ? { own: true } : {}), ...(pal.corners === true ? { corners: true } : {}), ...(pal.paint === true ? { paint: true } : {}) },
     fonts: {
       heading: has(HEADING_FONTS, fonts.heading) ? fonts.heading as string : SAFE_SPEC.fonts.heading,
       body: has(BODY_FONTS, fonts.body) ? fonts.body as string : SAFE_SPEC.fonts.body,

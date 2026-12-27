@@ -199,7 +199,7 @@ function Acts({ x, c, it, cat, link, label, share }: { x: AdvCtxPlus; c: SiteCon
 
 /** Three reassurances: the owner's own lines first, then plain facts about reaching the shop (nothing promised that the card did not say). */
 function Trust({ c, x }: { c: SiteContent; x: AdvCtxPlus }) {
-  const own: { text: string; icon: IconName; slot?: string }[] = c.highlights.slice(0, 3).map((h, k) => ({ text: x.t(h), icon: (iconFor(h) ?? "check") as IconName, slot: `trust.${k + 1}.item` }));
+  const own: { text: string; icon: IconName; slot?: string }[] = c.highlights.slice(0, 3).map((h, k) => ({ text: x.t(h), icon: (iconFor(h) ?? "check") as IconName, slot: `about.${k + 1}.point` }));
   const plain: { text: string; icon: IconName; slot?: string }[] = [
     ...(x.wa ? [{ text: x.ui("Ask anything on WhatsApp", "कुछ भी WhatsApp पर पूछें"), icon: "whatsapp" as IconName }] : []),
     ...(x.phone ? [{ text: x.ui("Or call the shop directly", "या सीधे दुकान को कॉल करें"), icon: "phone" as IconName }] : []),
@@ -209,7 +209,7 @@ function Trust({ c, x }: { c: SiteContent; x: AdvCtxPlus }) {
   if (!rows.length) return null;
   return (
     <ul className="pd-trust" aria-label={x.ui("Good to know", "जानने लायक")}>
-      {rows.map((r, k) => <li key={k} data-slot={r.slot}><span aria-hidden="true"><Icon name={r.icon} size={18} /></span>{r.text}</li>)}
+      {rows.map((r, k) => <li key={k}><span aria-hidden="true"><Icon name={r.icon} size={18} /></span><div data-slot={r.slot}>{r.text}</div></li>)}
     </ul>
   );
 }

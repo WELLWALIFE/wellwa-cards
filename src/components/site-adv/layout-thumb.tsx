@@ -2,8 +2,9 @@
 // picker in the website editor (owner, 24 Nov 2026: a picture instead of a name — "Photo with a card over it" says little,
 // the sketch says it at a glance). Pure SVG, no photos, no requests: the same sketch is right for every trade.
 // A new id without a sketch here still shows — as a plain "title and lines" sketch — and missingThumbs() lists it.
-import type { ReactElement } from "react";
+import type { CSSProperties, ReactElement } from "react";
 import { VARIANT_IDS, drawnAs, type SectionKey } from "@/lib/site-advanced";
+import { designKey } from "@/lib/design-parts";
 
 type S = readonly [string, ...(number | string)[]];
 const W = 64;
@@ -36,6 +37,7 @@ const Q = (cx: number, cy: number): S => ["q", cx, cy];                         
 const N = (x: number, y: number, w: number, h: number): S => ["n", x, y, w, h];      // an arched photo
 const T = (x: number, y: number, w: number, h: number, deg: number): S => ["t", x, y, w, h, deg]; // a tilted print
 const Z = (pts: string): S => ["z", pts];                                            // a photo cut on a slant
+const Z2 = (pts: string): S => ["za", pts];                                          // a slanted field in the site's colour
 const Y = (cx: number, cy: number): S => ["y", cx, cy];                              // a play button
 /** `n` lines of text under each other, the last one short. */
 const lines = (x: number, y: number, w: number, n: number, gap = 3, white = false): S[] =>
@@ -60,6 +62,27 @@ const SKETCH: Record<SectionKey, Record<string, S[]>> = {
     "parallax-collage": [P(4, 4, 14, 12), P(46, 3, 14, 14), P(6, 24, 16, 12), P(44, 24, 16, 13), H(20, 15, 24), L(24, 20, 16), B(27, 25, 10)],
     "product-spotlight": [H(4, 9, 22), L(4, 14, 18), K(4, 20, 9, 3), B(4, 28, 10), O(46, 19, 13), Q(42, 36), Q(46, 36), Q(50, 36)],
     storefront: [P(0, 0, W, 40), D(0, 18, W, 22), LW(22, 22, 20), HW(18, 26, 28), BW(26, 31, 12)],
+    "menu-board": [P(36, 0, 28, 40), H(4, 12, 22), ...lines(4, 18, 20, 2), B(4, 26, 10), D(30, 6, 22, 28), HW(35, 9, 12), ...each(4, (i) => [LW(33, 15 + i * 4.5, 9), KW(45, 14.4 + i * 4.5, 4, 2)])],
+    shelf: [H(18, 4, 28), L(22, 9, 20), B(26, 12.5, 12), ...each(5, (i) => [P(5 + i * 11, 19, 9, 13)]), A(0, 32, W, 8), ...each(5, (i) => [WH(6 + i * 11, 33.5, 7, 4)])],
+    "call-curve": [P(22, 0, 42, 30), Z2("0,0 26,0 34,15 26,30 0,30"), HW(4, 8, 20), LW(4, 13, 16), KW(4, 18, 20, 4), ...each(4, (i) => [C(4 + i * 14.3, 28, 13, 8), U(7 + i * 14.3, 32, 1.4), L(9.5 + i * 14.3, 31.4, 6)])],
+    "front-desk": [P(0, 0, 28, 40), H(33, 7, 24), ...lines(33, 12.5, 22, 2), B(33, 18, 10), C(33, 24, 27, 13), ...each(3, (i) => [U(36, 27 + i * 4, 0.9), L(39, 26.4 + i * 4, 18)])],
+    "photo-columns": [...each(5, (i) => [P(i * 13, i % 2 ? 3 : 0, 12, 25)]), C(12, 21, 40, 19), H(19, 25, 26), L(22, 30, 20), B(27, 33.5, 10)],
+    nameplate: [A(0, 19, W, 10), P(6, 3, 20, 26), KW(30, 22, 28, 4.5), H(30, 8, 22), L(30, 13, 18), ...lines(6, 32.5, 26, 2), B(46, 32.5, 12)],
+    "front-page": [K(8, 3, 48, 5), R(4, 10.5, 56), P(18, 13, 28, 13), H(18, 28.5, 24), ...lines(18, 33, 27, 2), P(4, 13, 11, 7), ...lines(4, 22, 11, 4), ...lines(49, 13, 11, 7)],
+    blueprint: [FULL, HW(4, 8, 22), HW(4, 13, 16), LW(4, 19, 18), BW(4, 23, 10), P(32, 7, 28, 18), RW(32, 4.5, 28), U(38, 13, 1.7), U(49, 11, 1.7), U(54, 19, 1.7), ...each(4, (i) => [G(4 + i * 14, 30, 14, 7), LW(6 + i * 14, 33, 8)])],
+    jharokha: [N(22, 3, 20, 22), N(7, 9, 11, 16), N(46, 9, 11, 16), H(16, 28, 32), B(27, 33, 10)],
+    noticeboard: [D(2, 2, 60, 36), HW(6, 8, 22), LW(6, 13, 18), BW(6, 17, 9), T(36, 5, 13, 13, -4), T(48, 9, 11, 11, 5), WH(6, 26, 15, 9), WH(24, 25, 15, 9), WH(42, 26, 15, 9)],
+    device: [H(18, 3.5, 28), L(22, 8.5, 20), B(26, 11.5, 12), C(10, 17, 44, 23), R(10, 20.5, 44), P(11, 21.5, 42, 18.5), D(48, 23, 10, 17), P(49, 24, 8, 16)],
+    seal: [H(4, 11, 22), ...lines(4, 17, 20, 2), B(4, 25, 10), U(46, 19, 15), O(46, 19, 10), D(37, 31, 18, 5), LW(41, 33, 10)],
+    speed: [FULL, Z("36,0 47,0 40,31 29,31"), Z("49,0 56,0 49,31 42,31"), Z("58,0 64,0 64,8 58,31 51,31"), KW(4, 10, 24, 5), KW(4, 17, 18, 5), BW(4, 25, 10), A(0, 32, W, 8), ...each(4, (i) => [KW(5 + i * 15, 34, 7, 4)])],
+    postcards: [A(0, 0, W, 2), H(4, 12, 20), ...lines(4, 18, 18, 2), B(4, 26, 10), T(30, 7, 20, 15, -12), T(42, 6, 19, 15, 9), T(34, 15, 24, 18, -3)],
+    "shade-fan": [H(4, 12, 20), ...lines(4, 18, 18, 2), B(4, 26, 10), T(30, 7, 9, 27, -26), T(35, 5, 9, 29, -13), T(47, 5, 9, 29, 13), T(52, 7, 9, 27, 26), T(41, 4, 9, 30, 0)],
+    ticket: [A(0, 0, W, 40), WH(4, 7, 56, 26), P(4, 7, 16, 26), H(23, 12, 18), ...lines(23, 18, 16, 2), B(23, 25, 9), D(46, 7, 14, 26), LW(49, 12, 8), LW(49, 17, 6), KW(49, 26, 8, 4)],
+    thali: [A(32, 0, 32, 40), H(4, 11, 22), ...lines(4, 17, 20, 2), B(4, 25, 10), WH(31, 4, 32, 32), O(47, 20, 7), O(47, 8, 3.2), O(57.4, 14, 3.2), O(57.4, 26, 3.2), O(47, 32, 3.2), O(36.6, 26, 3.2), O(36.6, 14, 3.2)],
+    letterhead: [C(4, 3, 56, 34), A(4, 3, 56, 1.5), H(8, 8, 18), L(46, 8, 10), R(8, 13, 48), H(8, 18, 24), ...lines(8, 23, 22, 2), B(8, 30, 10), T(40, 15, 14, 17, 4)],
+    stage: [FULL, N(23, 3, 18, 20), G(9, 9, 11, 13), G(44, 9, 11, 13), HW(15, 26, 34), LW(20, 31, 24), BW(27, 34.5, 10)],
+    path: [H(4, 7, 24), ...lines(4, 12.5, 22, 2), B(4, 19, 10), O(48, 13.5, 10), A(0, 27, W, 13), ...each(4, (i) => [U(10 + i * 14.6, 32, 2.6), L(6 + i * 14.6, 36.5, 8)]), X(13.5, 32, 38)],
+    "open-book": [A(0, 0, W, 40), WH(5, 5, 27, 30), WH(32, 5, 27, 30), V(32, 5, 30), H(9, 11, 17), ...lines(9, 17, 18, 3), B(9, 28, 9), P(35, 8, 21, 22)],
   },
   trust: {
     strip: [R(4, 11, 56), ...each(4, (i) => [K(6 + i * 14, 15, 8, 4), L(6 + i * 14, 22, 10)]), R(4, 28, 56)],
@@ -178,14 +201,15 @@ export function missingThumbs(): string[] {
 
 // Fixed paper colours (not the app's theme tokens): a sketch is a small light page in both light and dark mode, or its dark
 // fields would turn light and the white type on them would vanish. Only the accent follows the app.
-const INK = "#14162b", MUTED = "#5b6075", BRAND = "var(--brand)", LINE = "#cfd4e8", SURF = "#ffffff", PAPER = "#eff1f9";
+// (DesignThumb below paints them in the colours of one design.)
+const INK = "var(--th-ink,#14162b)", FIELD = "var(--th-field,#14162b)", MUTED = "var(--th-mu,#5b6075)", BRAND = "var(--brand)", LINE = "var(--th-line,#cfd4e8)", SURF = "var(--th-surf,#ffffff)", PAPER = "var(--th-paper,#eff1f9)";
 const n = (v: number | string) => Number(v);
 function draw(s: S, i: number): ReactElement | null {
   const [t, a, b, c, d, e] = s;
   const edge = (w: number) => (n(w) >= W ? 0 : 1.2); // a field that runs edge to edge has square corners
   switch (t) {
     case "p": return <rect key={i} x={a} y={b} width={c} height={d} rx={edge(n(c))} fill={BRAND} fillOpacity={0.24} />;
-    case "d": return <rect key={i} x={a} y={b} width={c} height={d} rx={edge(n(c))} fill={INK} fillOpacity={0.86} />;
+    case "d": return <rect key={i} x={a} y={b} width={c} height={d} rx={edge(n(c))} fill={FIELD} fillOpacity={0.86} />;
     case "a": return <rect key={i} x={a} y={b} width={c} height={d} rx={edge(n(c))} fill={BRAND} />;
     case "c": return <rect key={i} x={a} y={b} width={c} height={d} rx={1.2} fill={SURF} stroke={LINE} strokeWidth={0.5} />;
     case "g": return <rect key={i} x={a} y={b} width={c} height={d} rx={1.2} fill="#fff" fillOpacity={0.26} />;
@@ -211,15 +235,39 @@ function draw(s: S, i: number): ReactElement | null {
     case "n": { const x = n(a), y = n(b), w = n(c), h = n(d), r = w / 2; return <path key={i} d={`M${x} ${y + h}V${y + r}a${r} ${r} 0 0 1 ${w} 0V${y + h}Z`} fill={BRAND} fillOpacity={0.34} />; }
     case "t": return <rect key={i} x={a} y={b} width={c} height={d} rx={0.8} fill="color-mix(in srgb, var(--brand) 26%, #ffffff)" stroke={SURF} strokeWidth={1} transform={`rotate(${n(e)} ${n(a) + n(c) / 2} ${n(b) + n(d) / 2})`} />;
     case "z": return <polygon key={i} points={String(a)} fill={BRAND} fillOpacity={0.24} />;
+    case "za": return <polygon key={i} points={String(a)} fill={BRAND} fillOpacity={0.8} />;
     case "y": return <g key={i}><circle cx={a} cy={b} r={4.2} fill="#fff" fillOpacity={0.9} /><path d={`M${n(a) - 1.3} ${n(b) - 2}l3.6 2-3.6 2Z`} fill={BRAND} /></g>;
     default: return null;
   }
 }
 
+/** The designs that draw their whole page: the top of the page and what follows it. */
+const WHOLE: Record<string, S[]> = {
+  kitchen: [H(4, 1.6, 13), B(49, 0.8, 11), P(0, 5.5, W, 19), D(0, 5.5, 34, 19), HW(4, 9, 24), HW(4, 13, 17), LW(4, 17, 20), B(4, 20, 14), X(4, 29, 24), X(36, 29, 24), X(4, 33, 24), X(36, 33, 24), X(4, 37, 24), X(36, 37, 24)],
+  care: [H(4, 2, 12), E(50, 1.2, 10), K(4, 10, 24, 3.6), H(4, 15.5, 16), ...lines(4, 20, 22, 2), B(4, 26, 14), P(36, 8, 24, 21), C(30, 22, 16, 10), L(32, 24.5, 12), L(32, 27.5, 9), C(4, 34.5, 26, 5), C(34, 34.5, 26, 5)],
+  campus: [A(0, 0, W, 23), HW(4, 6, 26), HW(4, 10, 20), LW(4, 14, 22), BW(4, 17, 12), P(38, 4, 22, 23), C(4, 27, 17, 11), C(23.5, 27, 17, 11), C(43, 27, 17, 11), U(8, 30.5, 1.6), U(27.5, 30.5, 1.6), U(47, 30.5, 1.6), L(6, 34, 12), L(25.5, 34, 12), L(45, 34, 12)],
+  desk: [D(0, 0, W, 25), KW(4, 5, 30, 4), KW(4, 11, 22, 4), A(4, 18, 17, 4.2), G(40, 4, 20, 17), R(4, 28.5, 56), L(4, 31, 20), K(52, 30.5, 8, 2), R(4, 34, 56), L(4, 36.5, 24), K(52, 36, 8, 2)],
+  estate: [P(0, 0, W, 26), HW(4, 9, 28), LW(4, 13.5, 20), C(6, 20, 52, 9), L(9, 24, 12), L(25, 24, 12), A(46, 22.4, 9, 4), P(4, 32, 17, 8), P(23.5, 32, 17, 8), P(43, 32, 17, 8)],
+  profile: [A(0, 0, W, 28), KW(4, 6, 26, 4), KW(4, 12, 18, 4), LW(4, 18.5, 22), BW(4, 22, 12), WH(40, 5, 18, 23), C(4, 31, 12, 6), C(20, 31, 12, 6), C(36, 31, 12, 6), C(52, 31, 8, 6)],
+  showroom: [H(4, 2, 12), K(4, 9, 28, 4.6), K(4, 15.5, 20, 4.6), L(4, 23, 22), B(4, 26.5, 13), P(36, 7, 25, 22), C(4, 33, 13, 6), C(19, 33, 13, 6), C(34, 33, 13, 6), C(49, 33, 12, 6)],
+  "couture-house": [H(24, 1.6, 16), R(0, 5.4, W), P(0, 6, W, 19), D(0, 6, 30, 19), HW(4, 11, 20), LW(4, 15, 16), BW(4, 19, 11), P(4, 28, 12, 10), P(19, 28, 12, 10), P(34, 28, 12, 10), P(49, 28, 11, 10)],
+  lookbook: [D(0, 0, W, 24), HW(18, 7, 28), HW(22, 11, 20), LW(20, 15.5, 24), BW(25, 18.5, 14), P(6, 27, 15, 13), P(24.5, 27, 15, 13), P(43, 27, 15, 13)],
+};
+/** One design of a website at a glance, in its own colours: the sketch of its top (or of the whole page, where the design draws all of it).
+ *  For the "choose a design" screen, where twelve names said little (28 Dec 2026). */
+export function DesignThumb({ seed, hero, colours, className }: { seed?: string; hero?: string; colours: { paper: string; ink: string; accent: string; dark: boolean }; className?: string }) {
+  const whole = WHOLE[designKey(seed) ?? /\|fix:bridal-(couture-house|lookbook)\b/.exec(seed ?? "")?.[1] ?? ""];
+  const { paper, ink, accent, dark } = colours;
+  const skin = { "--brand": accent, "--th-paper": paper, "--th-ink": ink, "--th-field": dark ? "#05060c" : ink, "--th-mu": ink, "--th-line": `color-mix(in srgb, ${ink} 26%, ${paper})`, "--th-surf": dark ? `color-mix(in srgb, #ffffff 12%, ${paper})` : "#ffffff" } as CSSProperties;
+  return <span className={className} style={{ display: "block", ...skin }}>{whole ? <Sketch shapes={whole} /> : <LayoutThumb k="hero" id={hero ?? ""} />}</span>;
+}
+
 /** The sketch of one layout. `k` is the section, `id` the layout id. Decorative: the tile's own text names the layout. */
 export function LayoutThumb({ k, id, className }: { k: SectionKey; id: string; className?: string }) {
   // A retired layout still stored on a site shows the sketch of the layout it is drawn as.
-  const shapes = SKETCH[k]?.[drawnAs(k, id)] ?? SKETCH[k]?.[id] ?? PLAIN;
+  return <Sketch shapes={SKETCH[k]?.[drawnAs(k, id)] ?? SKETCH[k]?.[id] ?? PLAIN} className={className} />;
+}
+function Sketch({ shapes, className }: { shapes: S[]; className?: string }) {
   return (
     <svg viewBox="0 0 64 40" aria-hidden="true" focusable="false" className={className} style={{ display: "block", width: "100%", height: "auto", background: PAPER }}>
       {shapes.map(draw)}

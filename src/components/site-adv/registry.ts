@@ -41,6 +41,11 @@ import {
 import { FaqFold, GalleryPortraitRow, ProcessAtelierBand, TrustUspBar, STORE_CSS } from "@/components/site-adv/store";
 import { FaqSpotlight, FooterAtelier, FooterHotline } from "@/components/site-adv/close";
 import { CONTACT_CSS, CtaCallback, VisitContactDesk } from "@/components/site-adv/contactpage";
+import {
+  HeroMenuBoard, HeroShelf, HeroCallCurve, HeroFrontDesk, HeroPhotoColumns, HeroNameplate, HeroFrontPage,
+  HeroBlueprint, HeroJharokha, HeroNoticeboard, HeroDevice, HeroSeal, HeroSpeed, HeroPostcards,
+  HeroShadeFan, HeroTicket, HeroThali, HeroLetterhead, HeroStage, HeroPath, HeroOpenBook,
+} from "@/components/site-adv/heroes-trade";
 
 export const HERO_REGISTRY: Record<HeroVariantId, Variant> = {
   "split-frame": HeroSplitFrame,
@@ -58,6 +63,28 @@ export const HERO_REGISTRY: Record<HeroVariantId, Variant> = {
   "parallax-collage": HeroCollage,
   "product-spotlight": HeroSpotlight,
   "storefront": HeroStorefront,
+  // for a kind of work; their CSS is written only on the page that wears one (heroes-trade.tsx tradeHeroCss)
+  "menu-board": HeroMenuBoard,
+  "shelf": HeroShelf,
+  "call-curve": HeroCallCurve,
+  "front-desk": HeroFrontDesk,
+  "photo-columns": HeroPhotoColumns,
+  "nameplate": HeroNameplate,
+  "front-page": HeroFrontPage,
+  "blueprint": HeroBlueprint,
+  "jharokha": HeroJharokha,
+  "noticeboard": HeroNoticeboard,
+  "device": HeroDevice,
+  "seal": HeroSeal,
+  "speed": HeroSpeed,
+  "postcards": HeroPostcards,
+  "shade-fan": HeroShadeFan,
+  "ticket": HeroTicket,
+  "thali": HeroThali,
+  "letterhead": HeroLetterhead,
+  "stage": HeroStage,
+  "path": HeroPath,
+  "open-book": HeroOpenBook,
   // SLOT hero (append here)
 };
 export const TRUST_REGISTRY: Record<TrustVariantId, Variant> = {

@@ -43,6 +43,12 @@ export function designKey(seed: unknown): DesignKey | null {
   const m = typeof seed === "string" ? /\|fix:[a-z]+-([a-z]+)\b/.exec(seed) : null;
   return m && own(DESIGN_PARTS, m[1]) ? (m[1] as DesignKey) : null;
 }
+/** What the button in a whole-page design's own header does before the owner chooses another (editor → Header → Buttons): it books a time
+ *  (the Practice, the bridal lookbook), it calls (the Desk); "" = WhatsApp, else Call, as in every other design. */
+export const headerButtonOf = (seed: unknown): "book" | "call" | "" => {
+  const k = designKey(seed);
+  return k === "care" || /\|fix:bridal-lookbook\b/.test(String(seed ?? "")) ? "book" : k === "desk" ? "call" : "";
+};
 /** That design's parts and their look ids, or null. */
 export const designParts = (seed: unknown): PartMap | null => { const k = designKey(seed); return k ? DESIGN_PARTS[k] : null; };
 /** The look ids of one part of one design ([] when the design has no such part). */

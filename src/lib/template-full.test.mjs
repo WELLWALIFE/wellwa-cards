@@ -9,7 +9,9 @@ const jiti = createJiti(import.meta.url, { alias: { "@": src } });
 const { FULL_TEMPLATES, ALL_TEMPLATES } = await jiti.import("./template-catalog.ts");
 const { SITE_TEMPLATES } = await jiti.import("./template-sites.ts");
 const { CATEGORIES } = await jiti.import("./poster-categories.ts");
-const { designsFor, dressTemplate, applyWords, NO_COPY } = await jiti.import("./template-fill.ts");
+const { dressTemplate, applyWords, NO_COPY } = await jiti.import("./template-fill.ts");
+const { fullTemplate, previewDesigns } = await jiti.import("./card-designs.ts");
+const { wearDesign } = await jiti.import("./home-parts.ts");
 const { composeCard } = await jiti.import("./card-compose.ts");
 const { normalizeFacts } = await jiti.import("./card-facts.ts");
 const adv = await jiti.import("./site-advanced.ts");
@@ -23,6 +25,13 @@ test("every line of work has a complete website, one each", () => {
   assert.deepEqual(CATEGORIES.map((c) => c.key).filter((k) => !have.includes(k)), []);
   assert.equal(new Set(have).size, have.length);
   const keys = ALL_TEMPLATES.map((t) => t.key); assert.equal(new Set(keys).size, keys.length);
+});
+
+test("the banner's photo keeps its people in view: a point of its own for every trade, never the middle of the picture", () => {
+  for (const t of [...SITE_TEMPLATES, ...FULL_TEMPLATES]) {
+    const h = t.data.site.hero; assert.equal(h.focusOwn, true, t.key); assert.match(h.focus, /^\d{1,3}% \d{1,3}%$/, t.key); assert.notEqual(h.focus, "50% 35%", t.key);
+    const [x, y] = h.focus.split(" ").map((v) => parseInt(v, 10)); assert.ok(x <= 100 && y <= 60, `${t.key} ${h.focus}`);
+  }
 });
 
 test("its photos are there, its words fit the banner, its design survives the check", () => {
@@ -41,17 +50,17 @@ test("its photos are there, its words fit the banner, its design survives the ch
 
 test("the preview of every line of work: the owner's name and number, nothing of the sample, three designs", () => {
   for (const c of CATEGORIES) {
-    const list = designsFor(ALL_TEMPLATES, c.key); assert.equal(list.length, 3, c.key);
     const setup = { ...OWNER, category: c.key, trade: c.key === "other" ? "Drone repair" : "" }, facts = normalizeFacts({});
     const { card: own } = composeCard({ setup, facts, products: [], brandProducts: [], reviews: [], info: new Map(), siteUrl: null, copy: structuredClone(NO_COPY), businessType: c.en, handle: "rao" });
-    const looks = new Set();
+    const looks = new Set(), tpl = fullTemplate(c.key), base = dressTemplate(tpl, { setup, facts, own }), list = previewDesigns(base); assert.equal(list.length, 3, c.key);
     for (const d of list) {
-      const card = dressTemplate(d.tpl, { setup, facts, own }), s = JSON.stringify(card), b = blocksOf(card);
+      // (as lib/template-preview-server.ts puts it on)
+      const card = { ...base, site: { ...base.site, advanced: wearDesign(base, d.spec), advancedOn: true } }, s = JSON.stringify(card), b = blocksOf(card);
       looks.add(JSON.stringify(card.site.advanced));
-      assert.ok(adv.validateSpec(card.site.advanced), `${c.key}/${d.look}`);
-      assert.deepEqual(adv.validateSpec(card.site.advanced).parts, card.site.advanced.parts, `${c.key}/${d.look}`);
+      assert.ok(adv.validateSpec(card.site.advanced), `${c.key}/${d.n}`);
+      assert.deepEqual(adv.validateSpec(card.site.advanced).parts, card.site.advanced.parts, `${c.key}/${d.n}`);
       assert.ok(s.includes("Rao House") && s.includes("8888800000"), `${c.key}: the owner`);
-      for (const w of [d.tpl.data.name, d.tpl.data.company, d.tpl.demo?.city, d.tpl.demo?.phone].filter((x) => x && x.length > 3)) assert.ok(!s.includes(w), `${c.key}: "${w}" of the sample`);
+      for (const w of [tpl.data.name, tpl.data.company, tpl.demo?.city, tpl.demo?.phone].filter((x) => x && x.length > 3)) assert.ok(!s.includes(w), `${c.key}: "${w}" of the sample`);
       assert.ok(b.filter((x) => x.kind === "testimonials").every((x) => !x.items.length) && !b.some((x) => x.kind === "offer"), `${c.key}: reviews, offer`);
       for (const p of b.filter((x) => x.kind === "product").flatMap((x) => x.items)) { assert.ok(!p.price && !p.mrp, `${c.key}: price`); assert.ok(!/₹|Rs\b/.test(`${p.name} ${p.desc ?? ""}`) && !/\d/.test(p.desc ?? ""), `${c.key}: ${p.name} ${p.desc}`); }
       assert.ok(b.filter((x) => x.kind === "product").some((x) => x.items.length >= 6), `${c.key}: a full list`);
@@ -64,7 +73,9 @@ test("the preview of every line of work: the owner's name and number, nothing of
 test("the AI's better words go into the same design, and only where the owner changed nothing", () => {
   const setup = { ...OWNER, category: "sweets" }, facts = normalizeFacts({});
   const { card: own } = composeCard({ setup, facts, products: [], brandProducts: [], reviews: [], info: new Map(), siteUrl: null, copy: structuredClone(NO_COPY), businessType: "Sweets", handle: "rao" });
-  const base = dressTemplate(designsFor(ALL_TEMPLATES, "sweets")[1].tpl, { setup, facts, own });
+  const base = dressTemplate(fullTemplate("sweets"), { setup, facts, own });
+  // The number of products on Home came with the template: marked, so that a design of large cards may show fewer; the sample itself has no mark.
+  assert.deepEqual(base.site.catalog, { count: 8, auto: true }); assert.deepEqual(fullTemplate("sweets").data.site.catalog, { count: 8 });
   const ai = { ...structuredClone(base), about: "New about.", site: { ...base.site, hero: { ...base.site.hero, headline: "Sweets made fresh", sub: "New line" } } };
   const kept = applyWords(base, base, ai);
   assert.deepEqual(kept.site.advanced, base.site.advanced); assert.equal(kept.site.hero.headline, "Sweets made fresh"); assert.equal(kept.coverUrl, base.coverUrl);

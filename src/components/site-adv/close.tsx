@@ -403,7 +403,7 @@ export function VisitMapHours({ c, x, index }: VariantProps) {
   const cap = (
     <span className="vz-cap">
       <span className="vz-addr">{v.address ? <><Icon name="pin" size={20} /><span data-slot="visit.address">{x.t(v.address)}</span></> : <span>{x.ui("Find us on the map", "नक्शे पर हमें ढूँढें")}</span>}</span>
-      {dir && <span className="btn-link">{x.ui("Open in Maps", "Maps में खोलें")} <Icon name="arrow-up-right" /></span>}
+      {dir && <span className="btn-link" data-slot="visit.map">{x.ui("Open in Maps", "Maps में खोलें")} <Icon name="arrow-up-right" /></span>}
     </span>
   );
   const art = <span className="vz-art" data-slot="visit.map"><MapArt /><span className="vz-pin"><Icon name="pin" size={24} strokeWidth={1.8} /></span></span>;
@@ -822,7 +822,7 @@ function footerModel(c: SiteContent, x: AdvCtx, spec: VariantProps["spec"]): Foo
 
 function FtLogo({ c, x }: { c: SiteContent; x: AdvCtx }) {
   // No logo: the name set in the display face, with the trade as a light line (the shared Wordmark's second line was lost on the ink field).
-  if (!c.hm.logo) return <p className="ft-name" data-slot="header.name"><b>{x.t(c.name)}</b>{c.trade && <small>{x.t(c.trade)}</small>}</p>;
+  if (!c.hm.logo) return <p className="ft-name"><b data-slot="header.name">{x.t(c.name)}</b>{c.trade && <small>{x.t(c.trade)}</small>}</p>;
   // A logo that is a mark (a square, no words in it) stood alone in a small white circle with no name (owner, 21 Dec 2026: "footer
   // sahi nahi lag raha"): it carries the business's name beside it. A wide logo (a wordmark: the name is in it) stays alone. The
   // shape is read from the picture itself once it is in (a DOM flag, not React state: nothing re-draws, the server's paint stays).
@@ -1458,7 +1458,8 @@ a.vz-mapcard:hover .btn-link{text-decoration:underline}
 
 /* ---- cta: floating-card ---- */
 .cx-float{z-index:2;margin-top:calc(var(--section-pad) * -.35);padding-block:0;background:transparent}
-.cx-float[data-last]{background:linear-gradient(to bottom,transparent 50%,var(--hero-ink) 50%)}
+/* (the footer's own colour, theme.ts #adv-footer: with the hero's ink the strip behind the card was black over a brown footer) */
+.cx-float[data-last]{background:linear-gradient(to bottom,transparent 50%,oklch(.27 .085 var(--h)) 50%)}
 /* not the last section: room under the card, so it does not sit on the next one */
 .cx-float:not([data-last]){padding-bottom:var(--section-pad)}
 .cx-fc{position:relative;overflow:hidden;isolation:isolate;display:grid;gap:var(--s6);padding:clamp(1.75rem,5vw,4rem);border-radius:var(--r-tile);box-shadow:var(--e-1),0 40px 80px -40px color-mix(in srgb,var(--accent) 60%,transparent)}

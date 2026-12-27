@@ -47,7 +47,7 @@ function inr(n: number): string {
   const s = String(Math.round(n));
   return s.length <= 3 ? s : `${s.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ",")},${s.slice(-3)}`;
 }
-const kindLabel = (o: Off, x: AdvCtx) => (o.kicker ? x.t(o.kicker) : o.kind === "products" ? x.ui("Products", "प्रोडक्ट") : x.ui("Services", "सेवाएँ"));
+const kindLabel = (o: Off, x: AdvCtx) => (o.kicker ? x.t(o.kicker) : x.listWord ? x.listWord : o.kind === "products" ? x.ui("Products", "प्रोडक्ट") : x.ui("Services", "सेवाएँ"));
 const pad2 = (i: number) => String(i + 1).padStart(2, "0");
 /** The slot name of an item's field (site-slots.ts): "item.3.price", numbered by its place among ALL the items (Offering.no). */
 const sl = (it: Offering, f: "name" | "price" | "photo" | "line" | "badge") => `item.${it.no}.${f}`;

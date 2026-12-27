@@ -3,13 +3,15 @@
 // hone chahiye — easy and professional"):
 //   1. Your design             the design made for this business, already on the website, with its preview. Nothing to pick (owner,
 //                              27 Nov 2026: "app automatically ek best select karke de de, baad me wo change karna chahe to kar de").
-//                              "Change the whole layout" opens all the ready designs (also opened straight from Edit → Design: ?all=1).
+//                              "Change the whole layout" opens the twelve designs of its line of work (also opened straight from Edit →
+//                              Design: ?all=1), the three of the free preview among them with the same numbers (owner, 27 Dec 2026).
 //   2. Check your details      what the website says about the business, and the way to change it
 //   3. Share your website      the link, Copy, WhatsApp
 //   Not happy? Tell us         a line or two to the team (the first change is free)
-// Every design for everyone (owner, 15 Nov 2026: "koi Standard nahi, koi Premium nahi — sab ek kar do"): the six Premium designs (the one
-// made for a Premium order, filled up from the design library: api/card/advanced { more }, put live by { acceptSeed }, no AI run) and the six
-// looks of the basic website (lib/site-looks.ts, put live by a normal publish). The package only decides the Premium features (lib/site-tier.ts).
+// Every design for everyone (owner, 15 Nov 2026: "koi Standard nahi, koi Premium nahi — sab ek kar do"): the twelve of the work and the ones
+// that are this website's own — an older one, one made by AI, one worn before (api/card/advanced { more }, put on by { acceptSeed }, no AI
+// run: the words, photos and prices stay). Without them (the server did not answer) the six looks of the basic website (lib/site-looks.ts, put
+// live by a normal publish). The package only decides the Premium features (lib/site-tier.ts).
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -24,14 +26,17 @@ import type { Card } from "@/lib/types";
 import { SiteCheck } from "@/components/site-check";
 import { isShubhoraSellerCard, withoutFreeCard } from "@/lib/shubhora-page";
 import type { OrderState } from "@/lib/site-order";
-import { SITE_PALETTES, fontSetFor } from "@/lib/site-style";
+import { SITE_PALETTES, brandPalette, fontSetFor } from "@/lib/site-style";
+import { designKey } from "@/lib/design-parts";
+import { ownColours } from "@/lib/design-paint";
+import { DesignThumb } from "@/components/site-adv/layout-thumb";
 import { TasteCard } from "@/components/poster/taste-questions";
 import { tasteAsked, tasteOf, type SiteTaste } from "@/lib/site-taste";
 
-/** A small colour chip per tile (owner, 16 Nov 2026: "ek nazar me farak dikhe"): the design's page and accent colours and its heading face. */
+/** What tells the designs apart at a glance (owner, 16 Nov 2026: "ek nazar me farak dikhe"): a sketch of the page in its own colours. */
 type Swatch = { bg: string; fg: string; accent: string; font: string };
 function swatchOf(palKey: string | undefined, color: string | undefined, tone: "light" | "dark", font: string | undefined): Swatch {
-  const p = SITE_PALETTES.find((x) => x.key === palKey && x.key !== "brand");
+  const p = SITE_PALETTES.find((x) => x.key === palKey && x.key !== "brand") ?? (color && /^#[0-9a-f]{6}$/i.test(color) ? brandPalette(color) : undefined);
   const mid = p?.mid ?? color ?? "#2f5bf5";
   const deep = p?.deep ?? "#141a33";
   const light = tone === "light" || p?.tone === "light";
@@ -39,9 +44,23 @@ function swatchOf(palKey: string | undefined, color: string | undefined, tone: "
     : { bg: deep, fg: "#ffffff", accent: p?.accent ?? mid, font: font || "Georgia" };
 }
 
+/** The colours a design is drawn in: a whole-page design wears its own until the owner gives it another (lib/design-paint.ts). */
+function coloursOf(spec: Design["spec"]): Swatch {
+  const pal = spec?.palette, own = pal?.paint || designKey(spec?.seed) === "care" ? null : ownColours(spec?.seed);
+  if (own) return { bg: designKey(spec?.seed) === "campus" ? "#f7f8ff" : designKey(spec?.seed) === "desk" ? "#f4f5f7" : own[2].startsWith("#c") || own[2].startsWith("#9") || own[2].startsWith("#f0a") ? "#fbf8f3" : own[2], fg: own[0], accent: own[1], font: "" };
+  return swatchOf(pal?.key, pal?.color, pal?.tone === "dark" ? "dark" : "light", spec?.fonts?.heading);
+}
+const isDark = (hex: string) => { const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex); return !!m && parseInt(m[1], 16) * 0.3 + parseInt(m[2], 16) * 0.59 + parseInt(m[3], 16) * 0.11 < 110; };
+
 const PREVIEW_KEY = "site-choose";
-type Design = AdvPreview & { spec?: { seed?: string; archetype?: string } };
-type Option = { id: string; name: string; sub: string; card: Card; on: boolean; recommended?: boolean; look?: Look; seed?: string; swatch?: Swatch };
+type Design = AdvPreview & { spec?: { seed?: string; archetype?: string; hero?: string; palette?: { key?: string; color?: string; tone?: string; paint?: boolean }; fonts?: { heading?: string } }; group?: "set" | "own"; n?: number; en?: string; hi?: string; live?: boolean; fits?: boolean };
+/** Where a design stands on the screen: the one on the website when it is not one of the twelve, the twelve, the website's other own ones. */
+type Row = "now" | "set" | "own";
+type Option = { id: string; row: Row; name: string; sub: string; card: Card; on: boolean; recommended?: boolean; fits?: boolean; look?: Look; seed?: string; hero?: string; swatch?: Swatch };
+const designsOf = async (cardId: string): Promise<Design[]> => {
+  const r = await api<{ designs?: Design[] }>("/api/card/advanced", { method: "POST", json: { cardId, more: true } }).catch(() => null);
+  return r?.ok && Array.isArray(r.data.designs) ? r.data.designs : [];
+};
 
 export default function ChooseDesignPage() {
   const router = useRouter();
@@ -65,7 +84,7 @@ export default function ChooseDesignPage() {
   useEffect(() => { try { if (new URLSearchParams(window.location.search).get("all") === "1") setShowAll(true); } catch { /* */ } }, []);
   const [tick, setTick] = useState(0);
   // The first-time two questions (lib/site-taste.ts): shown by themselves once, to an owner never asked; reopened with ?taste=1
-  // (Edit → Design → "Style & tone"). Answering re-orders the designs offered — it never changes the design on the website.
+  // (Edit → Design → "Style & tone"). Answering marks the three that suit best — the numbers stay, the website's design does not change.
   const [tasteOpen, setTasteOpen] = useState<null | boolean>(null);   // null = follow "never asked"
   useEffect(() => { try { if (new URLSearchParams(window.location.search).get("taste") === "1") setTasteOpen(true); } catch { /* */ } }, []);
   // Opened from the editor's Design tab ("Style & tone" = ?taste=1, "Change the whole layout" = ?all=1): the screen says so and has a
@@ -75,10 +94,9 @@ export default function ChooseDesignPage() {
   async function tasteSaved(taste: SiteTaste) {
     if (!savedCard?.site) return;
     setCard({ ...savedCard, site: { ...savedCard.site, taste } });
-    const r = await api<{ designs?: Design[] }>("/api/card/advanced", { method: "POST", json: { cardId: savedCard.id, more: true } }).catch(() => null);
-    const all = r?.ok && r.data.designs?.length ? r.data.designs : null;
-    if (all) { const fixed = all.filter((d) => String(d.spec?.seed ?? "").includes("|fix:")); setDesigns(fixed.length >= 12 ? fixed.slice(0, 12) : [...fixed, ...all.filter((d) => !fixed.includes(d))].slice(0, 12)); }
-    if (taste.style) { setPick(""); setShowAll(true); setMsg(T("The designs are now in the order that suits your style. Your website's design has not changed.", "Designs अब आपकी पसंद के क्रम में हैं। आपकी website का design नहीं बदला है।")); }
+    const all = await designsOf(savedCard.id);
+    if (all.length) setDesigns(all);
+    if (taste.style) { setPick(""); setShowAll(true); setMsg(T("The three designs that suit your style best are marked with ★. Your website's design has not changed.", "आपकी पसंद से सबसे ज़्यादा मेल खाते तीन designs पर ★ लगा है। आपकी website का design नहीं बदला है।")); }
   }
 
   useEffect(() => { (async () => {
@@ -95,23 +113,18 @@ export default function ChooseDesignPage() {
     setPending(false);
     // A Shubhora website is shown as it is drawn live (its story sections, three banners, no free-card lines), so the preview matches.
     setCard(c);
-    // The Premium designs kept for this card, filled up to six from the library (any paid website; none when the server says no).
-    const r = await api<{ designs?: Design[] }>("/api/card/advanced", { method: "POST", json: { cardId: c.id, more: true } }).catch(() => null);
-    // A trade with finished templates (bridal wear, 16 Nov 2026): its twelve are the whole choice — marked by their seed ("|fix:").
-    const all = r?.ok && r.data.designs?.length ? r.data.designs : [];
-    const fixed = all.filter((d) => String(d.spec?.seed ?? "").includes("|fix:"));
-    // Fewer than twelve finished templates (motors: the Showroom, 28 Nov 2026) lead the list and the library fills the rest.
-    setDesigns(fixed.length >= 12 ? fixed.slice(0, 12) : [...fixed, ...all.filter((d) => !fixed.includes(d))].slice(0, 12));
+    // The twelve of its work and its own ones (any paid website; none when the server says no).
+    setDesigns(await designsOf(c.id));
   })(); }, [router, tick]);
 
   const advOn = !!card?.site?.advanced && (card.site as { advancedOn?: boolean }).advancedOn !== false;
   const options = useMemo<Option[]>(() => {
     if (!card?.site) return [];
-    const live = (card.site.advanced as { seed?: string } | undefined)?.seed;
     const prem: Option[] = (designs ?? []).map((d, i) => ({
-      id: `p${i}`, seed: d.spec?.seed, name: `Design ${i + 1}`, sub: String(d.spec?.archetype ?? "").replace(/-/g, " "),
-      card: wearAdvanced(card, d), on: advOn && !!live && d.spec?.seed === live,
-      swatch: (() => { const pal = (d.spec as { palette?: { key?: string; color?: string; tone?: string } } | undefined)?.palette; const f = (d.spec as { fonts?: { heading?: string } } | undefined)?.fonts; return swatchOf(pal?.key, pal?.color, pal?.tone === "dark" ? "dark" : "light", f?.heading); })(),
+      id: `p${i}`, seed: d.spec?.seed, hero: d.spec?.hero, row: d.group === "own" ? (d.live && advOn ? "now" : "own") : "set",
+      name: d.group === "own" ? (hi ? d.hi : d.en) ?? "" : `Design ${d.n ?? i + 1}`, sub: d.group === "own" ? String(d.spec?.archetype ?? "").replace(/-/g, " ") : (hi ? d.hi : d.en) ?? "",
+      card: wearAdvanced(card, d), on: advOn && !!d.live, fits: d.fits,
+      swatch: coloursOf(d.spec),
     }));
     // A look is the basic website: a Premium design on the card is put aside for its preview.
     const plain: Card = advOn ? { ...card, site: { ...card.site, advancedOn: false } as Card["site"] } : card;
@@ -121,7 +134,7 @@ export default function ChooseDesignPage() {
     const best = openingLook(standard, plain.seo?.categoryKey);
     const ranked = best ? [best, ...standard.filter((look) => look.key !== best.key)] : standard;
     const looks: Option[] = ranked.slice(0, 6).map((l, i) => ({
-      id: `s${l.key}`, look: l, recommended: l.key === best?.key, name: `Design ${prem.length + i + 1}`, sub: hi ? l.hi : l.name,
+      id: `s${l.key}`, row: "set", look: l, recommended: l.key === best?.key, name: `Design ${i + 1}`, sub: hi ? l.hi : l.name,
       // The look the website wears now keeps its own colours and choices; the others are drawn from it.
       // …unless those colours are another trade's (a cleaning company made in cream and brown before 17 Nov 2026): then it is shown in its trade's.
       card: l.key === cur && keepOwn ? plain : applyLook(plain, l), on: !advOn && l.key === cur,
@@ -131,10 +144,11 @@ export default function ChooseDesignPage() {
     // Every trade has twelve Premium designs now (24 Nov 2026): the old basic looks are not offered any more. A website that still
     // wears one keeps seeing it here as its current design, so nothing changes until the owner picks another.
     const worn = looks.find((o) => o.on);
-    if (prem.length >= 6) return worn ? [...prem, { ...worn, name: `Design ${prem.length + 1}` }] : prem;
-    return [...prem, ...looks];
+    if (prem.length) return worn ? [{ ...worn, row: "now", name: hi ? "अभी वाला design" : "Your design now", recommended: false }, ...prem] : prem;
+    return looks;
   }, [card, designs, hi, advOn]);
   const chosen = options.find((o) => o.id === pick) ?? options.find((o) => o.on) ?? options[0];
+  const setSize = options.filter((o) => o.row === "set").length;
   /** A design has been picked or confirmed by the owner (until then the app keeps opening on this screen). */
   const confirmed = !!(card?.site as { designChosenAt?: string } | undefined)?.designChosenAt;
 
@@ -146,8 +160,8 @@ export default function ChooseDesignPage() {
   }, [chosen]);
 
   /** One design, full size, in its own tab: the real website renderer reads that design from this phone's storage. */
-  function openFull(o: Option, i: number) {
-    const key = `${PREVIEW_KEY}-${i + 1}`;
+  function openFull(o: Option) {
+    const key = `${PREVIEW_KEY}-${o.id}`;
     try { localStorage.setItem(key, JSON.stringify({ ...o.card, username: "__preview" })); } catch { /* full or private */ }
     window.open(`/preview/site?k=${key}`, "_blank", "noopener");
   }
@@ -174,7 +188,10 @@ export default function ChooseDesignPage() {
         const r = await api<{ ok?: boolean; error?: string }>("/api/card/advanced", { method: "POST", json: { cardId: savedCard.id, accept: "choose", acceptSeed: chosen.seed } });
         if (!r.ok || !r.data.ok) { setErr(r.data?.error || T("Could not change the design now. Please try again.", "Design अभी नहीं बदल पाया। दोबारा try करें।")); return; }
         const fresh = (await fetchMyCardsStrict().catch(() => [])).find((x) => x.id === savedCard.id);
+        // The list again: which one is on the website now, and the design it wore until now among its own.
+        const all = await designsOf(savedCard.id);
         if (fresh) setCard(fresh);
+        if (all.length) setDesigns(all);
       }
       setPick(""); setMsg(T("Done. This design is final on your website. You can still change it here any time.", "हो गया। यही design आपकी website पर final है। यहाँ से कभी भी बदल सकते हैं।"));
     } finally { setBusy(false); }
@@ -189,11 +206,12 @@ export default function ChooseDesignPage() {
     // WhatsApp opens in a window made NOW (a tap), filled in when the links are ready: a window opened after the wait is taken for a pop-up.
     const win = window.open("", "_blank");
     try {
-      // Every design on the screen, in its order: the Premium designs, then the looks (app/t/[token]/[look] numbers them the same way).
+      // The twelve in their order, so the number a customer answers with is the number on this screen (app/t/[token]/[look]).
+      const twelve = (designs ?? []).filter((d) => d.group !== "own");
       const json = {
         card,
-        designs: (designs ?? []).map((d, i) => ({ name: `Design ${i + 1}`, adv: { spec: d.spec, copy: d.copy, slides: d.slides } })),
-        looks: options.filter((o) => o.look).map((o) => o.look),
+        designs: twelve.map((d, i) => ({ name: `Design ${d.n ?? i + 1}`, adv: { spec: d.spec, copy: d.copy, slides: d.slides } })),
+        looks: twelve.length ? [] : options.filter((o) => o.look).map((o) => o.look),
       };
       const r = await api<{ token?: string; keys?: string[]; error?: string }>("/api/card/test-links", { method: "POST", json });
       if (!r.ok || !r.data.token) throw new Error(r.data?.error || "x");
@@ -272,41 +290,44 @@ export default function ChooseDesignPage() {
               </div>
               {options.length > 1 && (
                 <button type="button" onClick={() => { setShowAll(true); setPick(""); }} className="w-full text-center text-[13px] font-semibold text-brand-ink underline underline-offset-2">
-                  {T(`Change the whole layout — see ${options.length - 1} other ready designs`, `पूरा layout बदलना है? ${options.length - 1} और तैयार designs देखें`)}
+                  {T(`Change the whole layout — see all ${setSize} designs`, `पूरा layout बदलना है? सभी ${setSize} design देखें`)}
                 </button>
               )}
             </>
           );
         })()}
-        {showAll && head(1, T(`Change the whole layout — ${options.length} ready designs`, `पूरा layout बदलें — ${options.length} तैयार designs`), confirmed ? T("Tap a design to see it below. Your website has the ticked one.", "Design दबाएँ, नीचे दिखेगा। आपकी website पर ✓ वाला design है।") : T("Tap a design to see it below, then make one final. Until then this page opens every time.", "Design दबाएँ, नीचे दिखेगा, फिर एक को final करें। तब तक हर बार यही page खुलेगा।"))}
+        {showAll && head(1, T("Choose a design", "Design चुनें"), confirmed ? T("Tap a design to see it below. Your website has the ticked one.", "Design दबाएँ, नीचे दिखेगा। आपकी website पर ✓ वाला design है।") : T("Tap a design to see it below, then make one final. Until then this page opens every time.", "Design दबाएँ, नीचे दिखेगा, फिर एक को final करें। तब तक हर बार यही page खुलेगा।"))}
         {!showAll ? null : options.length ? (
           <>
-            {/* Keep design numbers stable within their two labeled sets. */}
-            {([["p", T("Premium designs", "Premium designs")], ["s", T("Your current design (older style)", "आपका अभी का design (पुराना रूप)")]] as const).map(([row, label]) => {
-              const rowOpts = options.map((o, i) => ({ o, i })).filter(({ o }) => (row === "p") === o.id.startsWith("p"));
+            {/* The numbers belong to the twelve; what the website wears or wore besides them stands in rows of its own. */}
+            {([["now", T("On your website now", "अभी website पर")], ["set", T(`${setSize} designs for your work`, `आपके काम के ${setSize} design`)], ["own", T("Your other designs", "आपके बाकी design")]] as const).map(([row, label]) => {
+              const rowOpts = options.filter((o) => o.row === row);
               if (!rowOpts.length) return null;
               return (
             <div key={row} className="space-y-1.5">
             <p className="text-xs font-bold uppercase tracking-wide text-muted">{label}</p>
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-              {rowOpts.map(({ o, i }) => {
+              {rowOpts.map((o) => {
                 const sel = chosen?.id === o.id;
                 return (
                   <div key={o.id} className={`relative overflow-visible rounded-2xl border-2 text-center ${sel ? "border-brand bg-brand-soft" : "border-border bg-surface"}`}>
+                    {o.fits && <span role="img" aria-label={T("Suits your style", "आपकी पसंद जैसा")} title={T("Suits your style", "आपकी पसंद जैसा")} className="absolute -left-1.5 -top-1.5 z-10 grid h-5 w-5 place-items-center rounded-full bg-amber text-[11px] leading-none text-white ring-2 ring-surface">★</span>}
                     {o.on && <span className="absolute -right-1.5 -top-1.5 z-10 grid h-5 w-5 place-items-center rounded-full bg-good text-white ring-2 ring-surface"><Check className="h-3 w-3" strokeWidth={3} /></span>}
-                    <button type="button" aria-pressed={sel} onClick={() => { setPick(o.id); setMsg(""); setErr(""); }} className="block w-full px-2 pb-1.5 pt-3">
-                      {o.swatch && (
+                    <button type="button" aria-pressed={sel} onClick={() => { setPick(o.id); setMsg(""); setErr(""); }} className="block w-full px-1.5 pb-1.5 pt-2">
+                      {o.swatch && (o.seed ? (
+                        <DesignThumb seed={o.seed} hero={o.hero} colours={{ paper: o.swatch.bg, ink: o.swatch.fg, accent: o.swatch.accent, dark: isDark(o.swatch.bg) }} className="mx-auto mb-1.5 w-full max-w-[120px] overflow-hidden rounded-lg border border-border/70" />
+                      ) : (
                         <span className="mx-auto mb-1.5 flex h-9 w-full max-w-[96px] items-center justify-center gap-1.5 rounded-lg" style={{ background: o.swatch.bg }}>
                           <span className="text-base leading-none" style={{ color: o.swatch.fg, fontFamily: `"${o.swatch.font}", Georgia, serif` }}>Aa</span>
                           <span className="h-3 w-3 rounded-full" style={{ background: o.swatch.accent }} />
                         </span>
-                      )}
+                      ))}
                       <span className="block text-sm font-bold">{o.name}</span>
-                      <span className="block truncate text-[10px] capitalize text-muted">{o.sub}</span>
+                      <span className="block min-h-[26px] text-[10px] leading-[13px] text-muted">{o.sub}</span>
                       {o.recommended && <span className="block text-[10px] font-semibold text-brand-ink">{T("Trade match", "आपके काम के लिए")}</span>}
                     </button>
                     {/* The whole website in this design, full size, in a new tab (owner, 14 Nov 2026). */}
-                    <button type="button" onClick={() => openFull(o, i)} aria-label={T(`Open ${o.name} in a new tab`, `${o.name} नए tab में खोलें`)} title={T("Open in a new tab", "नए tab में खोलें")}
+                    <button type="button" onClick={() => openFull(o)} aria-label={T(`Open ${o.name} in a new tab`, `${o.name} नए tab में खोलें`)} title={T("Open in a new tab", "नए tab में खोलें")}
                       className="inline-flex w-full items-center justify-center gap-1 border-t border-border/70 py-1.5 text-[11px] font-semibold text-brand-ink">
                       <ExternalLink className="h-3.5 w-3.5" /> {T("Open", "खोलें")}
                     </button>
@@ -327,7 +348,7 @@ export default function ChooseDesignPage() {
               <iframe ref={frame} title={T("Website preview", "Website का preview")} src={`/preview/site?k=${PREVIEW_KEY}&shot=1`} className="h-[30rem] w-full" />
             </div>
             <button type="button" onClick={() => void sendLinks()} disabled={linking} className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-[#25d366] bg-surface py-3 text-sm font-semibold text-[#128c4a] disabled:opacity-60">
-              {linking ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Share2 className="h-4 w-4" />} {T(`Send all ${options.length} designs on WhatsApp`, `सभी ${options.length} design WhatsApp पर भेजें`)}
+              {linking ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Share2 className="h-4 w-4" />} {T(`Send all ${setSize} designs on WhatsApp`, `सभी ${setSize} design WhatsApp पर भेजें`)}
             </button>
             <p className="text-center text-[11px] text-muted">{T("One link for each design. Anyone can open them, for 14 days.", "हर design का एक link। कोई भी खोल सकता है, 14 दिन तक।")}</p>
             {linkErr && <p role="alert" className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-sm font-medium text-danger">{linkErr}</p>}

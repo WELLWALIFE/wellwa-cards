@@ -33,6 +33,12 @@ test("only listed values: count, look, the off switches, the button words", () =
   assert.equal(cleanCatalog({ count: "6" }), null);
   assert.equal(cleanCatalog({ btnLabel: "b".repeat(80) }).btnLabel.length, CATALOG_LIMITS.btnLabel);
 });
+test("the number that came with the template is marked, and only beside a number; the owner's own choice has no mark", () => {
+  assert.deepEqual(cleanCatalog({ count: 8, auto: true }), { count: 8, auto: true });
+  assert.equal(cleanCatalog({ auto: true }), null);
+  assert.deepEqual(cleanCatalog({ count: 8, auto: "yes" }), { count: 8 });
+  assert.deepEqual(cleanCatalog({ count: 9, auto: true, price: "off" }), { price: "off" });
+});
 test("how many on Home: 9 when nothing is set, as before", () => {
   assert.equal(catalogCount(null), 9); assert.equal(catalogCount({}), 9); assert.equal(catalogCount({ count: 4 }), 4);
 });

@@ -21,7 +21,7 @@ export function TrustUspBar({ c, x }: VariantProps) {
   if (items.length < 2) return null;
   return (
     <section id="adv-trust" data-sec="trust" data-reveal className="sub-bar" aria-label={x.ui("At a glance", "एक नज़र में")}>
-      <ul className="adv-wrap adv-wide sub-list">{items.map((s, i) => <li key={i} data-slot={`trust.${i + 1}.item`}>{x.t(s)}</li>)}</ul>
+      <ul className="adv-wrap adv-wide sub-list">{items.map((s, i) => <li key={i} data-slot={c.highlights.length >= 2 ? `about.${i + 1}.point` : `trust.${i + 1}.item`}>{x.t(s)}</li>)}</ul>
     </section>
   );
 }

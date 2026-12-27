@@ -237,7 +237,7 @@ export function GalleryStage({ c, x, index }: VariantProps) {
               key={q.url} type="button" role="tab" id={`${uid}-${i}`} aria-selected={i === cur} tabIndex={i === cur ? 0 : -1}
               className="gst-thumb" onClick={() => go(i)} aria-label={q.label ? x.t(q.label) : x.ui(`Photo ${i + 1}`, `फ़ोटो ${i + 1}`)}
             >
-              <Photo src={q.url} alt="" sizes="120px" />
+              <Photo src={q.url} alt="" sizes="120px" slot={`gallery.${i + 1}.photo`} />
             </button>
           ))}
         </div>

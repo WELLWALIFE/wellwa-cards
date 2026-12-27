@@ -3,55 +3,20 @@
 // name, logo, photo, numbers, address, timings, products with prices, photos, offer, approved reviews. The template keeps its design, its
 // photographs and its general words; what was only true of the sample (prices, reviews, names, cities, years, counts, promises) is taken off.
 //
-//   designsFor()    the designs a line of work can be shown in: its complete website in three looks, then the older ones of that trade
 //   dressTemplate() template + the owner's facts (a card composed by code, lib/card-compose.ts) → the preview's card
+//   (the designs it is shown in: lib/card-designs.ts, the first three of its work's twelve)
 //   applyWords()    after the payment the AI writes better words: they go into the same places of the same design, and only where the
 //                   owner has not changed anything meanwhile
 // Pure: no network, no AI. Server side in practice (the template list is large).
 import type { CardTemplateDef, TemplateCard } from "./templates";
 import type { Card, CardBlock, CardPage, GalleryImage, ProductItem } from "./types";
 import type { CardFacts, SetupInfo } from "./card-facts";
-import { DESIGN_PARTS, DESIGN_TONES, designKey } from "./design-parts";
+import { designKey } from "./design-parts";
+import { isBridalTrade } from "./site-advanced-archetypes";
 
 type Site = NonNullable<TemplateCard["site"]>;
 type Adv = { seed: string; palette: { key: string; color?: string; tone: string }; fonts: { heading: string; body: string }; parts?: Record<string, string> };
 const advOf = (site: unknown): Adv | undefined => (site as { advanced?: Adv } | undefined)?.advanced;
-
-/* ================= which design ================= */
-
-const LOOKS = 3;
-/** Other letters and colours for the second and third look: calm ones that sit well with photographs. */
-const ALT_FONT = [null, "Fraunces", "Bricolage Grotesque"] as const;
-const ALT_PALETTE = [null, "sage", "clay"] as const;
-/** The same complete website in another look: other banner, other list, other colour and letters — the photos and words stay. */
-export function lookOf(tpl: CardTemplateDef, n: number): CardTemplateDef {
-  const adv = advOf(tpl.data.site), design = designKey(adv?.seed), i = ((n % LOOKS) + LOOKS) % LOOKS;
-  if (!i || !adv || !design) return tpl;
-  const lists = DESIGN_PARTS[design] as Record<string, readonly string[]>;
-  const parts: Record<string, string> = { ...(adv.parts ?? {}) };
-  for (const [k, ids] of Object.entries(lists)) parts[k] = ids[(Math.max(0, ids.indexOf(parts[k] ?? ids[0])) + i) % ids.length];
-  const tones = DESIGN_TONES[design];
-  if (design === "profile" && tones) { const t = tones.slice(1); parts.tone = t[(Math.max(0, t.indexOf(parts.tone ?? "")) + i) % t.length]; }
-  const data = structuredClone(tpl.data);
-  const a = advOf(data.site)!;
-  a.parts = parts;
-  const font = ALT_FONT[i]!, pal = ALT_PALETTE[i]!;
-  a.fonts = { ...a.fonts, heading: a.fonts.heading === font ? "Newsreader" : font };
-  a.palette = { key: a.palette.key === pal ? "ocean" : pal, tone: a.palette.tone };
-  return { ...tpl, data };
-}
-
-export type Design = { key: string; look: number; tpl: CardTemplateDef };
-/** Every design this line of work can be shown in, best first. `all`: the catalogue (lib/template-catalog.ts). An unknown trade → "other". */
-export function designsFor(all: CardTemplateDef[], category: string): Design[] {
-  const of = (k: string) => all.filter((t) => !t.brand && !t.draft && t.data.seo?.categoryKey === k);
-  const mine = of(category).length ? of(category) : of("other");
-  const full = mine.filter((t) => t.full), rest = mine.filter((t) => !t.full);
-  return [
-    ...Array.from({ length: LOOKS }, (_, look) => full.map((t): Design => ({ key: t.key, look, tpl: lookOf(t, look) }))).flat(),
-    ...(full.length ? [] : rest.map((t): Design => ({ key: t.key, look: 0, tpl: t }))),
-  ];
-}
 
 /* ================= words that are true of anybody ================= */
 
@@ -124,6 +89,7 @@ function ownFaq(o: Owner, who: string, address: string): { q: string; a: string 
 export function dressTemplate(tpl: CardTemplateDef, o: Owner): TemplateCard {
   const { setup, facts, own } = o;
   const t = structuredClone(tpl.data) as TemplateCard;
+  if (t.site?.catalog?.count) t.site.catalog = { ...t.site.catalog, auto: true };
   const bad = sampleNames(tpl);
   const who = (setup.business || own.company || own.name || setup.person).trim();
   const person = own.lead === "person" || setup.role === "personal" || setup.role === "professional";
@@ -197,6 +163,9 @@ export function dressTemplate(tpl: CardTemplateDef, o: Owner): TemplateCard {
     ...(cover ? { imageUrl: cover } : {}), ...(facts.bannerUrl ? { focus: "50% 50%" } : {}),
     ...(tpl.full && trade && setup.category === "other" ? { kicker: trade } : {}),
   } as Site["hero"];
+  // Wedding wear in the owner's own words → the wedding designs (site-advanced-archetypes.ts groupOfCard); the sample's products say nothing.
+  if (isBridalTrade(setup.category, [who, trade, setup.categoryLabel, setup.about, facts.work, facts.specialText, ...mine.map((p) => p.name)].filter(Boolean).join(" "))) site.wedding = true;
+  else delete site.wedding;
   const a = advOf(site);
   if (a) {
     // A seed of its own: the design's mark stays, the rest names the owner's card (the seed also varies small things of the page).

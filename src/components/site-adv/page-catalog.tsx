@@ -209,7 +209,7 @@ export function ItemPage({ c, x: x0, item, items, entry }: Pick<PageProps, "c" |
                 <ShareBtn x={x} title={`${label} — ${c.name}`} />
               </div>
               {c.highlights.length > 0 && (
-                <ul className="ip-chips" aria-label={x.ui("Good to know", "जानने लायक")}>{c.highlights.slice(0, 4).map((h, k) => <li key={k} data-slot={`trust.${k + 1}.item`}>{x.t(h)}</li>)}</ul>
+                <ul className="ip-chips" aria-label={x.ui("Good to know", "जानने लायक")}>{c.highlights.slice(0, 4).map((h, k) => <li key={k} data-slot={`about.${k + 1}.point`}>{x.t(h)}</li>)}</ul>
               )}
               {specs.length > 0 && (
                 <div className="ip-specs">

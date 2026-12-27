@@ -17,15 +17,18 @@
 // strip shares the part "cta" with the closing band and so keeps its own key (`find.*`). Listings are `item.<n>.*` with n the item's
 // place among all the items (the same on every page); an item's detail rows `item.<n>.<k>.spec`, its points `item.<n>.<k>.feature`.
 import { HomeDrafts } from "@/components/site-adv/draft-host";
+import { HomeParts } from "@/components/site-adv/home-parts";
 import { Fragment, type ReactNode, useContext, useState } from "react";
+import { WholeHero } from "@/components/site-adv/hero-slides";
 import type { Card } from "@/lib/types";
 import { partAttr } from "@/lib/design-parts";
-import { ESTATE_SECTIONS, showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
+import { ESTATE_SECTIONS, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
 import type { SiteContent } from "@/components/site-adv/content";
 import type { AdvCtxPlus, AdvPageEntry } from "@/components/site-adv/nav";
-import { MenuLinks } from "@/components/site-adv/nav";
+import { HeadCta, MenuLinks } from "@/components/site-adv/nav";
 import type { AdvRoute } from "@/components/site-adv/pages";
-import { FootLine, HeadsCtx, Photo } from "@/components/site-adv/shared";
+import { BannerPic, FootLine, HeadsCtx, HeroBadge, HeroBtns, HeroH, Photo, gallerySlot, pointsOf, useHeadWords } from "@/components/site-adv/shared";
+import { filledKey } from "@/lib/home-parts";
 import { INDIC } from "@/components/site-adv/theme";
 import { itemButtonLabel } from "@/lib/site-catalog";
 import { Icon } from "@/components/site-icons";
@@ -46,6 +49,9 @@ type Props = { card: Card; c: SiteContent; x: AdvCtxPlus; items: AdvItem[]; rout
 
 /** A stay (rooms by the night) rather than property (a site visit). */
 const STAY = /^(hotel|resort|lodge|homestay|guest|hostel|dharamshala|stay)/;
+/** Work made to order (a builder, an interior designer), not property on a list: such a website, complete from its trade's template,
+ *  speaks of the work and of coming to see the customer's place, never of listings and keys. */
+const MAKES = /^(builder|interior)$/;
 /** "+919024088376" → "+91 90240 88376"; anything else as written. */
 const phoneText = (v?: string) => {
   const d = (v ?? "").replace(/[^\d+]/g, "");
@@ -67,6 +73,7 @@ function useEstate(p: Props) {
   const go = (slug?: string) => (e: React.MouseEvent) => { if (!slug) return; e.preventDefault(); open(slug); };
   const cat = x.pages.byRole("catalogue");
   const stay = STAY.test(card.seo?.categoryKey ?? "");
+  const makes = MAKES.test(card.seo?.categoryKey ?? "") && !!filledKey(card);
   const products = items.filter((i) => i.kind === "product");
   const seen = new Set<string>();
   const listings = (products.length ? products : items).filter((i) => !i.twin && !i.item.sample).filter((i) => {
@@ -77,6 +84,8 @@ function useEstate(p: Props) {
   const ask = (what?: string) => x.waHref(stay
     ? (what ? (x.hi ? `नमस्ते ${c.name}, "${what}" के लिए कमरा खाली है क्या? तारीख़ें बताता/बताती हूँ` : `Hi ${c.name}, is "${what}" available? I'll share my dates`)
       : (x.hi ? `नमस्ते ${c.name}, मुझे कमरे की उपलब्धता जाननी है` : `Hi ${c.name}, I'd like to check room availability`))
+    : makes ? (what ? (x.hi ? `नमस्ते ${c.name}, मुझे "${what}" के बारे में जानना है` : `Hi ${c.name}, I'd like to know about "${what}"`)
+      : (x.hi ? `नमस्ते ${c.name}, मुझे अपने काम के बारे में बात करनी है` : `Hi ${c.name}, I'd like to talk about my project`))
     : (what ? (x.hi ? `नमस्ते ${c.name}, मुझे "${what}" देखनी है — साइट विज़िट कब हो सकती है?` : `Hi ${c.name}, I'm interested in "${what}" — when can I visit the site?`)
       : (x.hi ? `नमस्ते ${c.name}, मुझे प्रॉपर्टी के बारे में जानना है` : `Hi ${c.name}, I'd like to know about your properties`)));
   const primary = stay ? x.ui("Check availability", "कमरा उपलब्ध है?") : x.ui("Schedule a site visit", "साइट विज़िट तय करें");
@@ -96,7 +105,7 @@ function useEstate(p: Props) {
   const bares = listings.map(bare).filter(Boolean);
   const pattern = new Set(bares.filter((b, i) => bares.indexOf(b) !== i));
   const lineOf = (it: AdvItem) => (pattern.has(bare(it)) ? "" : oneLine(it.item.desc));
-  return { card, c, x, go, cat, stay, listings, shown, call, map, ask, primary, no, hero, picOf, aboutPic, shots, lineOf };
+  return { card, c, x, go, cat, stay, makes, listings, shown, call, map, ask, primary, no, hero, picOf, aboutPic, shots, lineOf };
 }
 type S = ReturnType<typeof useEstate>;
 
@@ -110,13 +119,12 @@ function Next({ s, label, what, cls, track, wa = false }: { s: S; label?: string
 }
 
 /** A section's small label and heading: the owner's own words for that section (site.heads) first, and their line under it. */
-function EtHead({ part, eyebrow, title, slot }: { part: "gallery" | "proof" | "faq" | "visit" | "process"; eyebrow?: string; title: string; slot: string }) {
-  const own = useContext(HeadsCtx)?.[part];
-  const k = own?.kicker || eyebrow;
+function EtHead({ part, ...d }: { part: string; kicker?: string; title: string; line?: string }) {
+  const h = useHeadWords(part, d);
   return (<>
-    {k && <p className="ets-eyebrow" data-ui="">{k}</p>}
-    <h2 className="ets-h2" data-slot={slot}>{own?.title || title}</h2>
-    {own?.line && <p className="ets-head-line">{own.line}</p>}
+    {h.kicker && <p className="ets-eyebrow" data-slot={`${part}.kicker`}>{h.kicker}</p>}
+    <h2 className="ets-h2" data-slot={`${part}.title`}>{h.title}</h2>
+    {h.line && <p className="ets-head-line" data-slot={`${part}.lede`}>{h.line}</p>}
   </>);
 }
 
@@ -132,7 +140,8 @@ function Header({ s, logo, lang }: { s: S; logo: ReactNode; lang: ReactNode }) {
         <a className="ets-logo" href={x.hrefFor(x.pages.home)} onClick={go(x.pages.home)} data-slot="header.logo">{logo}</a>
         <nav className="ets-nav"><MenuLinks x={x} max={5} link={link} go={go} /></nav>
         <div className="ets-hd-r">
-          {(x.wa || s.call) && <span className="ets-hd-cta" data-slot="header.cta"><Next s={s} wa label={s.stay ? x.ui("Availability", "उपलब्धता") : x.ui("Enquire", "पूछें")} cls="ets-btn ets-btn-line ets-btn-sm" track="ets-hd-cta" /></span>}
+          <HeadCta x={x} go={go} base={x.wa ? "whatsapp" : "call"} cls="ets-btn ets-btn-acc ets-btn-sm" cls2="ets-btn ets-btn-line ets-btn-sm">
+            {(x.wa || s.call) && <span className="ets-hd-cta" data-slot="header.cta"><Next s={s} wa label={s.stay ? x.ui("Availability", "उपलब्धता") : x.ui("Enquire", "पूछें")} cls="ets-btn ets-btn-line ets-btn-sm" track="ets-hd-cta" /></span>}</HeadCta>
           <button type="button" className="ets-round" onClick={() => setOpen(!openMenu)} aria-expanded={openMenu} aria-label={x.ui("Menu", "मेनू")}><Icon name="menu" size={18} /></button>
         </div>
       </div>
@@ -172,22 +181,25 @@ function Hero({ s, look }: { s: S; look?: string }) {
   const { c, x, cat, go, hero } = s;
   const head = (c.hm.headline ?? "").trim();
   const showHead = !!head && head.toLowerCase() !== (c.name ?? "").trim().toLowerCase();
+  // The small line under a headline: on a website that came complete from its trade's template (an older one shows one of the two, as ever).
+  const small = showHead && !!c.hm.sub && !!filledKey(s.card);
   const words = (<>
+    <HeroBadge c={c} x={x} />
     {c.hm.kicker && <p className="ets-kicker" data-slot="hero.kicker">{x.t(c.hm.kicker)}</p>}
-    <h1 className="ets-h1" data-slot="header.name">{x.t(c.name)}</h1>
+    <HeroH className="ets-h1" data-slot="header.name">{x.t(c.name)}</HeroH>
     {showHead ? <p className="ets-tag" data-slot="hero.title">{x.t(head)}</p> : c.hm.sub ? <p className="ets-tag" data-slot="hero.sub">{x.t(c.hm.sub)}</p> : null}
-    <div className="ets-hero-btns" data-slot="hero.cta">
-      <Next s={s} cls="ets-btn ets-btn-acc" track="ets-hero-next" />
-      {cat && s.listings.length > 0 && <a className="ets-btn ets-btn-ghost" data-slot="hero.cta2" href={cat.href} onClick={go(cat.slug)}>{s.stay ? x.ui("See the rooms", "कमरे देखें") : x.ui("See the listings", "प्रॉपर्टी देखें")}</a>}
-    </div>
+    {small && <p className="ets-small" data-slot="hero.sub">{x.t(c.hm.sub)}</p>}
+    <HeroBtns c={c} x={x} className="ets-hero-btns" cls={["ets-btn ets-btn-acc", "ets-btn ets-btn-ghost"]}
+      one={(l) => <Next key="1" s={s} label={l} cls="ets-btn ets-btn-acc" track="ets-hero-next" />}
+      two={cat && s.listings.length > 0 ? (l) => <a key="2" className="ets-btn ets-btn-ghost" data-slot="hero.cta2" href={cat.href} onClick={go(cat.slug)}>{l ?? (s.stay ? x.ui("See the rooms", "कमरे देखें") : s.makes ? x.ui("See what we do", "हमारा काम देखें") : x.ui("See the listings", "प्रॉपर्टी देखें"))}</a> : null} />
   </>);
   // The owner's look (lib/design-parts.ts, estate.hero): none = the name on the full framed photo; "split" = the photo beside the
   // words on paper; "type" = the name large and centred, the photo a wide band under it. With no photo the words stand alone.
   if (!hero) return <section data-sec="hero" className="ets-hero ets-hero-plain" data-flat={look}><div className="ets-wrap ets-hero-txt">{words}</div></section>;
   return (
-    <section data-sec="hero" className="ets-hero" data-pic="" data-look={look}>
+    <section data-sec="hero" className="ets-hero" data-pic="" data-look={look} data-full={filledKey(s.card) ? "" : undefined}>
       <div className="ets-hero-frame">
-        <div className="ets-hero-pic"><Photo src={hero} alt="" slot="hero.photo" eager priority sizes={look === "split" ? "(min-width:900px) 55vw, 100vw" : "100vw"} /></div>
+        <div className="ets-hero-pic"><BannerPic c={c} src={hero} alt="" eager priority sizes={look === "split" ? "(min-width:900px) 55vw, 100vw" : "100vw"} /></div>
         <div className="ets-wrap ets-hero-txt">{words}</div>
       </div>
     </section>
@@ -203,7 +215,7 @@ function Find({ s }: { s: S }) {
   const city = (card.seo?.city ?? c.city ?? "").trim();
   const cells: ReactNode[] = [];
   if (kinds.length >= 2) cells.push(<div key="what" className="ets-find-cell"><small data-ui="">{s.stay ? x.ui("Stay", "ठहरें") : x.ui("Looking for", "आपको चाहिए")}</small><b>{kinds.slice(0, 4).map((k, i) => <Fragment key={k.name}>{i ? <span aria-hidden="true"> · </span> : null}<span data-slot={`item.${k.n}.category`}>{x.t(k.name)}</span></Fragment>)}</b></div>);
-  else if (listings.length >= 2) cells.push(<div key="what" className="ets-find-cell"><small data-ui="">{s.stay ? x.ui("Stay", "ठहरें") : x.ui("On offer", "उपलब्ध")}</small><b data-ui="">{s.stay ? x.ui(`${listings.length} room types`, `${listings.length} तरह के कमरे`) : x.ui(`${listings.length} listings`, `${listings.length} प्रॉपर्टी`)}</b></div>);
+  else if (listings.length >= 2) cells.push(<div key="what" className="ets-find-cell"><small data-ui="">{s.stay ? x.ui("Stay", "ठहरें") : s.makes ? x.ui("What we do", "हमारा काम") : x.ui("On offer", "उपलब्ध")}</small><b data-ui="">{s.stay ? x.ui(`${listings.length} room types`, `${listings.length} तरह के कमरे`) : s.makes ? x.ui(`${listings.length} kinds of work`, `${listings.length} तरह के काम`) : x.ui(`${listings.length} listings`, `${listings.length} प्रॉपर्टी`)}</b></div>);
   if (city) cells.push(<div key="where" className="ets-find-cell"><small data-ui="">{x.ui("Location", "जगह")}</small><b data-slot="find.city">{x.t(city)}</b></div>);
   const o = c.hm.trust.open;
   if (o && cells.length < 3) cells.push(<div key="open" className="ets-find-cell"><small data-ui="">{x.ui("Office", "ऑफ़िस")}</small><b data-ui="">{o.state === "open" ? x.ui("Open now", "अभी खुला है") : x.ui("Closed now", "अभी बंद है")}{o.until ? ` · ${o.until}` : ""}</b></div>);
@@ -234,13 +246,12 @@ function Listings({ s, look }: { s: S; look?: string }) {
   const { x, c, cat, go, shown, listings } = s;
   if (!shown.length) return null;
   const priced = shown.some((d) => (d.item.price ?? d.item.mrp ?? "").trim());
-  const title = x.t(c.offerings?.title || "") || (s.stay ? (priced ? x.ui("Rooms & tariff", "कमरे और किराया") : x.ui("Our rooms", "हमारे कमरे")) : x.ui("Properties on offer", "हमारी प्रॉपर्टी"));
+  const title = x.t(c.offerings?.title || "") || (s.stay ? (priced ? x.ui("Rooms & tariff", "कमरे और किराया") : x.ui("Our rooms", "हमारे कमरे")) : s.makes ? x.ui("Our work", "हमारा काम") : x.ui("Properties on offer", "हमारी प्रॉपर्टी"));
   return (
     <section data-sec="services" className="ets-sec ets-listings" id="ets-listings" data-look={look}>
       <div className="ets-wrap">
         <div className="ets-head">
-          <p className="ets-eyebrow" data-ui="">{s.stay ? x.ui("Stay with us", "हमारे यहाँ ठहरें") : x.ui("Listings", "लिस्टिंग")}</p>
-          <h2 className="ets-h2" data-slot="services.title">{title}</h2>
+          <EtHead part="services" kicker={s.stay ? x.ui("Stay with us", "हमारे यहाँ ठहरें") : s.makes ? x.ui("What we do", "हमारा काम") : x.ui("Listings", "लिस्टिंग")} title={title} />
         </div>
         <div className="ets-list" data-n={shown.length}>
           {shown.map((it, i) => {
@@ -265,7 +276,7 @@ function Listings({ s, look }: { s: S; look?: string }) {
                   {feats.length > 0 && <ul className="ets-feats">{feats.map((f, k) => <li key={k} data-slot={`item.${n}.${k + 1}.feature`}>{x.t(f)}</li>)}</ul>}
                   {!specs.length && !feats.length && line && <p className="ets-card-line" data-slot={`item.${n}.line`}>{x.t(line)}</p>}
                   <div className="ets-card-acts">
-                    <Next s={s} what={it.item.name} label={cardWords(s, it)} cls="ets-btn ets-btn-acc ets-btn-sm" track="ets-card-next" />
+                    <span data-slot={`item.${n}.button`} style={{ display: "contents" }}><Next s={s} what={it.item.name} label={cardWords(s, it)} cls="ets-btn ets-btn-acc ets-btn-sm" track="ets-card-next" /></span>
                     <a className="ets-more" href={x.hrefFor(it.slug)} onClick={go(it.slug)} data-ui="">{x.ui("Details", "पूरी जानकारी")}<Icon name="arrow-right" size={16} /></a>
                   </div>
                 </div>
@@ -273,7 +284,7 @@ function Listings({ s, look }: { s: S; look?: string }) {
             );
           })}
         </div>
-        {cat && listings.length > shown.length && <div className="ets-all"><a className="ets-btn ets-btn-line" data-ui="" href={cat.href} onClick={go(cat.slug)}>{s.stay ? x.ui(`All ${listings.length} rooms`, `सभी ${listings.length} कमरे`) : x.ui(`All ${listings.length} listings`, `सभी ${listings.length} प्रॉपर्टी`)}</a></div>}
+        {cat && listings.length > shown.length && <div className="ets-all"><a className="ets-btn ets-btn-line" data-ui="" href={cat.href} onClick={go(cat.slug)}>{s.stay ? x.ui(`All ${listings.length} rooms`, `सभी ${listings.length} कमरे`) : s.makes ? x.ui(`See all ${listings.length}`, `सभी ${listings.length} देखें`) : x.ui(`All ${listings.length} listings`, `सभी ${listings.length} प्रॉपर्टी`)}</a></div>}
       </div>
     </section>
   );
@@ -282,17 +293,16 @@ function Listings({ s, look }: { s: S; look?: string }) {
 /** Amenities / good to know: the owner's own short points, numbered on thin lines — nothing added. */
 function Amenities({ s }: { s: S }) {
   const { x, c } = s;
-  const pts = cleanPoints(c.highlights).map((n) => n.replace(/^[^\p{L}\p{N}]+/u, "")).filter(Boolean).slice(0, 8);
+  const pts = pointsOf(c, 8);
   if (pts.length < 2) return null;
   return (
     <section data-sec="trust" className="ets-sec ets-amen-sec">
       <div className="ets-wrap">
         <div className="ets-amen">
           <div className="ets-head">
-            <p className="ets-eyebrow" data-ui="">{s.stay ? x.ui("At the property", "यहाँ मिलेगा") : x.ui("Good to know", "जानने लायक")}</p>
-            <h2 className="ets-h2" data-slot="trust.title">{s.stay ? x.ui("Amenities & services", "सुविधाएँ और सेवाएँ") : x.ui("How we work", "हमारा काम करने का तरीका")}</h2>
+            <EtHead part="trust" kicker={s.stay ? x.ui("At the property", "यहाँ मिलेगा") : x.ui("Good to know", "जानने लायक")} title={s.stay ? x.ui("Amenities & services", "सुविधाएँ और सेवाएँ") : x.ui("How we work", "हमारा काम करने का तरीका")} />
           </div>
-          <ol className="ets-amen-list">{pts.map((n, i) => <li key={i}><span className="ets-num" data-ui="">{two(i + 1)}</span><span data-slot={`trust.${i + 1}.item`}>{x.t(n)}</span></li>)}</ol>
+          <ol className="ets-amen-list">{pts.map((v, i) => <li key={v.n}><span className="ets-num" data-ui="">{two(i + 1)}</span><span data-slot={`about.${v.n}.point`}>{x.t(v.t)}</span></li>)}</ol>
         </div>
       </div>
     </section>
@@ -301,7 +311,7 @@ function Amenities({ s }: { s: S }) {
 
 /** The place in photographs: a strip that slides on a phone and lays out wide on a computer; numbered like plates in a brochure. */
 function Gallery({ s }: { s: S }) {
-  const { x, shots } = s;
+  const { c, x, shots } = s;
   if (shots.length < 3) return null;
   const list = shots.slice(0, Math.min(7, x.galleryMax ?? 7));
   const urls = list.map((g) => g.url);
@@ -309,7 +319,7 @@ function Gallery({ s }: { s: S }) {
     <section data-sec="gallery" className="ets-sec ets-gal-sec">
       <div className="ets-wrap">
         <div className="ets-head ets-head-row">
-          <div><EtHead part="gallery" slot="gallery.title" title={s.stay ? x.ui("Around the property", "होटल की झलक") : x.ui("From our sites", "हमारी साइट से")} /></div>
+          <div><EtHead part="gallery" title={s.stay ? x.ui("Around the property", "होटल की झलक") : x.ui("From our sites", "हमारी साइट से")} /></div>
           <p className="ets-count" data-ui="">{x.ui(`${list.length} photos`, `${list.length} फ़ोटो`)}</p>
         </div>
       </div>
@@ -317,9 +327,9 @@ function Gallery({ s }: { s: S }) {
         {list.map((g, i) => (
           <figure key={g.url} className="ets-plate">
             <button type="button" onClick={() => x.zoom(urls, i, g.label)} aria-label={g.label || `${x.ui("Photo", "फ़ोटो")} ${i + 1}`}>
-              <Photo src={g.url} alt={g.label} slot={`gallery.${i + 1}.photo`} sizes="(min-width:900px) 420px, 80vw" />
+              <Photo src={g.url} alt={g.label} slot={gallerySlot(c, g.url)} sizes="(min-width:900px) 420px, 80vw" />
             </button>
-            <figcaption><span data-ui="">{two(i + 1)}</span>{g.label && <span data-slot={`gallery.${i + 1}.caption`}>{rupeeCommas(x.t(g.label))}</span>}</figcaption>
+            <figcaption><span data-ui="">{two(i + 1)}</span>{g.label && <span data-slot={gallerySlot(c, g.url, "caption")}>{rupeeCommas(x.t(g.label))}</span>}</figcaption>
           </figure>
         ))}
       </div>
@@ -340,11 +350,10 @@ function About({ s }: { s: S }) {
       <div className="ets-wrap ets-about" data-pic={aboutPic ? "" : undefined}>
         {aboutPic && <div className="ets-about-pic"><Photo src={aboutPic} alt="" slot="about.photo" sizes="(min-width:900px) 440px, 100vw" /></div>}
         <div className="ets-about-txt">
-          <p className="ets-eyebrow" data-ui="">{x.ui("A word from us", "हमारी बात")}</p>
-          <h2 className="ets-h2" data-slot="about.title">{x.t(c.about?.title || x.ui(`About ${c.name}`, `${c.name} के बारे में`))}</h2>
-          {paras.slice(0, 2).map((p, i) => <p key={i} className={i === 0 ? "ets-about-lead" : "ets-about-p"} data-slot={i === 0 ? "about.body" : `about.${i + 1}.body`}>{x.t(p)}</p>)}
+          <EtHead part="about" kicker={x.ui("A word from us", "हमारी बात")} title={x.t(c.about?.title || x.ui(`About ${c.name}`, `${c.name} के बारे में`))} />
+          {paras.slice(0, 2).map((p, i) => <p key={i} className={i === 0 ? "ets-about-lead" : "ets-about-p"} data-slot={`about.${i + 1}.text`}>{x.t(p)}</p>)}
           {sign && <p className="ets-sign"><span data-slot="owner.name">{x.t(person)}</span>{card.jobTitle?.trim() ? <span data-slot="owner.role">{x.t(card.jobTitle)}</span> : null}</p>}
-          {facts.length > 0 && <div className="ets-facts">{facts.map((f, i) => <div key={i} data-slot={`about.${i + 1}.fact`}><b>{x.t(f.value)}</b><span>{x.t(f.label)}</span></div>)}</div>}
+          {facts.length > 0 && <div className="ets-facts">{facts.map((f, i) => <div key={i} data-slot={`trust.${i + 1}.item`}><b>{x.t(f.value)}</b><span>{x.t(f.label)}</span></div>)}</div>}
         </div>
       </div>
     </section>
@@ -360,7 +369,7 @@ function Steps({ s }: { s: S }) {
     <section data-sec="process" className="ets-sec">
       <div className="ets-wrap">
         <div className="ets-head">
-          <EtHead part="process" slot="process.title" title={s.stay ? x.ui("How booking works", "बुकिंग कैसे होती है") : x.ui("From visit to keys", "विज़िट से चाबी तक")} />
+          <EtHead part="process" title={s.stay ? x.ui("How booking works", "बुकिंग कैसे होती है") : s.makes ? x.ui("From the first visit to handover", "पहली विज़िट से काम पूरा होने तक") : x.ui("From visit to keys", "विज़िट से चाबी तक")} />
         </div>
         <ol className="ets-steps" data-n={steps.length}>
           {steps.map((st, i) => <li key={i}><span className="ets-num" data-ui="">{two(i + 1)}</span><b data-slot={`step.${i + 1}.name`}>{x.t(st.name)}</b>{st.desc && <p data-slot={`step.${i + 1}.text`}>{x.t(oneLine(st.desc, 140))}</p>}</li>)}
@@ -377,16 +386,17 @@ function Location({ s }: { s: S }) {
   const city = (card.seo?.city ?? c.city ?? "").trim().toLowerCase();
   const areas = s.stay ? [] : (card.seo?.areas ?? []).map((a) => a.trim()).filter((a) => a && a.toLowerCase() !== city && !/all india|online|worldwide/i.test(a)).slice(0, 8);
   const hours = (v?.hours ?? []).slice(0, 7);
+  const where = useHeadWords("areas", { title: x.ui("Areas we work in", "हम इन इलाकों में काम करते हैं") });
   if (!v?.address && !s.map) return null;
   return (
     <section data-sec="visit" className="ets-sec ets-loc-sec">
       <div className="ets-wrap ets-loc">
         <div className="ets-loc-txt">
-          <EtHead part="visit" eyebrow={x.ui("Location", "लोकेशन")} slot="visit.title" title={s.stay ? x.ui("How to reach us", "हम तक कैसे पहुँचें") : x.ui("Visit our office", "हमारे ऑफ़िस आइए")} />
+          <EtHead part="visit" kicker={x.ui("Location", "लोकेशन")} title={s.stay ? x.ui("How to reach us", "हम तक कैसे पहुँचें") : x.ui("Visit our office", "हमारे ऑफ़िस आइए")} />
           {v?.address && <p className="ets-addr" data-slot="visit.address"><Icon name="pin" size={18} />{x.t(v.address)}</p>}
           {areas.length > 0 && (
             <div className="ets-areas">
-              <p data-ui="">{x.ui("Areas we work in", "हम इन इलाकों में काम करते हैं")}</p>
+              <p data-slot="areas.title">{where.title}</p>
               <ul>{areas.map((a, i) => <li key={i} data-slot={`visit.${i + 1}.area`}>{x.t(a)}</li>)}</ul>
             </div>
           )}
@@ -418,7 +428,7 @@ function Reviews({ s }: { s: S }) {
     <section data-sec="proof" className="ets-sec ets-rev-sec">
       <div className="ets-wrap">
         <div className="ets-head">
-          <EtHead part="proof" eyebrow={s.stay ? x.ui("Guests", "मेहमान") : x.ui("Clients", "ग्राहक")} slot="proof.title" title={c.reviews.total >= 3 && !avgOff ? x.ui(`${c.reviews.avg.toFixed(1)}★ from ${c.reviews.total} reviews`, `${c.reviews.total} रिव्यू, ${c.reviews.avg.toFixed(1)}★`) : s.stay ? x.ui("What guests say", "मेहमान क्या कहते हैं") : x.ui("What clients say", "ग्राहक क्या कहते हैं")} />
+          <EtHead part="proof" kicker={s.stay ? x.ui("Guests", "मेहमान") : x.ui("Clients", "ग्राहक")} title={c.reviews.total >= 3 && !avgOff ? x.ui(`${c.reviews.avg.toFixed(1)}★ from ${c.reviews.total} reviews`, `${c.reviews.total} रिव्यू, ${c.reviews.avg.toFixed(1)}★`) : s.stay ? x.ui("What guests say", "मेहमान क्या कहते हैं") : x.ui("What clients say", "ग्राहक क्या कहते हैं")} />
         </div>
         <div className="ets-revs">
           <figure className="ets-rev ets-rev-big"><blockquote data-slot="review.1.text">{x.t(first.text)}</blockquote><figcaption data-slot="review.1.name">{first.name}</figcaption></figure>
@@ -435,7 +445,7 @@ function Faq({ s }: { s: S }) {
   return (
     <section data-sec="faq" className="ets-sec">
       <div className="ets-wrap ets-faq-in">
-        <div><EtHead part="faq" slot="faq.title" title={x.ui("Questions, answered", "आपके सवाल, हमारे जवाब")} /></div>
+        <div><EtHead part="faq" title={x.ui("Questions, answered", "आपके सवाल, हमारे जवाब")} /></div>
         <div className="ets-faq">{c.faq.slice(0, 6).map((f, i) => <details key={i}><summary data-slot={`faq.${i + 1}.q`}>{x.t(f.q)}</summary><p data-slot={`faq.${i + 1}.a`}>{x.t(f.a)}</p></details>)}</div>
       </div>
     </section>
@@ -444,15 +454,16 @@ function Faq({ s }: { s: S }) {
 
 function Talk({ s }: { s: S }) {
   const { c, x } = s;
-  const own = useContext(HeadsCtx)?.cta;
+  const h = useHeadWords("cta", { title: s.stay ? x.ui("Plan your stay", "अपना ठहरना तय करें") : s.makes ? x.ui("Show us your place", "अपनी जगह दिखाइए") : x.ui("See it in person", "ख़ुद आकर देखें"),
+    line: s.stay ? x.ui(`Tell ${c.name} your dates — we reply on WhatsApp or phone.`, `${c.name} को अपनी तारीख़ें बताइए — हम WhatsApp या फ़ोन पर जवाब देंगे।`) : s.makes ? x.ui(`Pick a day and time — ${c.name} will come, look and advise.`, `दिन और समय चुनिए — ${c.name} आकर देखेंगे और सलाह देंगे।`) : x.ui(`Pick a day and time — ${c.name} will take you to the site.`, `दिन और समय चुनिए — ${c.name} आपको साइट दिखाएँगे।`) });
   if (!x.wa && !s.call && s.stay) return null;
   return (
     <section data-sec="cta" className="ets-sec">
       <div className="ets-wrap">
         <div className="ets-talk">
-          {own?.kicker && <p className="ets-talk-k">{own.kicker}</p>}
-          <h2 data-slot="cta.title">{own?.title || (s.stay ? x.ui("Plan your stay", "अपना ठहरना तय करें") : x.ui("See it in person", "ख़ुद आकर देखें"))}</h2>
-          <p data-slot="cta.lede">{own?.line || (s.stay ? x.ui(`Tell ${c.name} your dates — we reply on WhatsApp or phone.`, `${c.name} को अपनी तारीख़ें बताइए — हम WhatsApp या फ़ोन पर जवाब देंगे।`) : x.ui(`Pick a day and time — ${c.name} will take you to the site.`, `दिन और समय चुनिए — ${c.name} आपको साइट दिखाएँगे।`))}</p>
+          {h.kicker && <p className="ets-talk-k" data-slot="cta.kicker">{h.kicker}</p>}
+          <h2 data-slot="cta.title">{h.title}</h2>
+          <p data-slot="cta.lede">{h.line}</p>
           <div className="ets-talk-btns" data-slot="cta.action">
             <Next s={s} cls="ets-btn ets-btn-light" track="ets-talk-next" />
             {!s.stay && x.wa && <a className="ets-btn ets-btn-ghost" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("ets-talk-wa")}><Icon name="whatsapp" size={18} />{x.ui("WhatsApp", "WhatsApp")}</a>}
@@ -467,12 +478,11 @@ function Talk({ s }: { s: S }) {
 /** The home page: the banner, then the sections in the owner's order without the hidden ones (editor → Sections). Each is wrapped
  *  in data-wsec (its key) so the on-page bar moves and hides it. */
 function Home({ s, parts }: { s: S; parts: ShowroomParts }) {
-  const hide = new Set(parts.hide ?? []);
   const draw: Partial<Record<ShowroomSection, ReactNode>> = {
     "estate-find": <Find s={s} />, "estate-listings": propertyTakesOver(s.card) ? <PropertySection x={s.x} inDesign avoid={[s.hero, s.aboutPic, ...s.shots.map((g) => g.url)]} /> : <Listings s={s} look={partAttr("estate", parts, "estate-listings")} />, "estate-amenities": <Amenities s={s} />, "estate-gallery": <Gallery s={s} />,
     about: <About s={s} />, "estate-steps": <Steps s={s} />, "estate-location": <Location s={s} />, reviews: <Reviews s={s} />, faq: <Faq s={s} />, talk: <Talk s={s} />,
   };
-  return (<><Hero s={s} look={partAttr("estate", parts, "hero")} />{showroomOrder(parts, ESTATE_SECTIONS).filter((k) => !hide.has(k)).map((k) => <Fragment key={k}><div data-wsec={k} style={{ display: "contents" }}>{draw[k]}</div></Fragment>)}</>);
+  return (<><WholeHero c={s.c} x={s.x} photo={s.hero} draw={(c, hero) => <Hero s={{ ...s, c, hero }} look={partAttr("estate", parts, "hero")} />} /><HomeParts list={ESTATE_SECTIONS} parts={parts} draw={draw} inner="ets-inner" /></>);
 }
 
 export function EstateSite(props: Props) {
@@ -506,12 +516,12 @@ export const ESTATE_CSS = `
 .ets-nav a{padding:10px 0;border-bottom:1px solid transparent}
 .ets-nav a[data-on]{border-color:var(--ink)}
 .ets-hd-r{display:flex;align-items:center;gap:8px;margin-left:auto}
-.ets-round{width:44px;height:44px;border-radius:2px;display:grid;place-items:center;border:1px solid var(--ln);background:var(--paper)}
+.ets-round{width:44px;height:44px;border-radius:calc(2px + var(--rx,0px));display:grid;place-items:center;border:1px solid var(--ln);background:var(--paper)}
 .ets-menu{border-top:1px solid var(--ln);padding:8px 20px 16px;display:grid;background:var(--bg)}
 .ets-menu a{padding:13px 2px;border-bottom:1px solid var(--ln);font-size:17px}
 .ets-menu-lang{padding-top:12px}
 @media(min-width:900px){.ets-nav{display:flex}.ets-hd-r{margin-left:20px}}
-.ets-btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:50px;padding:0 24px;border-radius:2px;font-weight:600;font-size:16px;letter-spacing:.02em;white-space:nowrap;transition:background .2s,color .2s,border-color .2s;border:1px solid transparent}
+.ets-btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:50px;padding:0 24px;border-radius:calc(2px + var(--rx,0px));font-weight:600;font-size:16px;letter-spacing:.02em;white-space:nowrap;transition:background .2s,color .2s,border-color .2s;border:1px solid transparent}
 .ets-btn-sm{min-height:44px;padding:0 16px;font-size:15px}
 .ets-btn-acc{background:var(--acc);color:#fff}
 .ets-btn-acc:hover{background:var(--acc-2)}
@@ -520,25 +530,30 @@ export const ESTATE_CSS = `
 .ets-btn-light{background:var(--paper);color:var(--ink)}
 .ets-btn-ghost{border-color:rgba(255,255,255,.55);color:#fff}
 .ets-hero{background:var(--bg)}
-.ets-hero-frame{position:relative;margin:0 10px;min-height:min(78vh,680px);display:flex;align-items:flex-end;color:#fff;background:#24302b;overflow:hidden}
+.ets-hero-frame{position:relative;margin:0 10px;min-height:min(78vh,680px);display:flex;align-items:flex-end;color:#fff;background:var(--pic-bg,#24302b);overflow:hidden}
 @media(min-width:900px){.ets-hero-frame{margin:0 24px;min-height:min(86vh,760px)}}
 .ets-hero-pic{position:absolute;inset:0}
 .ets-hero-pic img{width:100%;height:100%;object-fit:cover}
 .ets-hero-pic::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(12,16,14,.18) 0%,rgba(12,16,14,.05) 35%,rgba(12,16,14,.72) 100%)}
 .ets-hero-frame::before{content:"";position:absolute;inset:14px;border:1px solid rgba(255,255,255,.35);z-index:1;pointer-events:none}
+/* On a phone the words stand on the people of the photo: a shade of their own, as tall as the words are (a website from a template). */
+@media(max-width:899px){.ets-hero[data-pic][data-full]:not([data-look]) .ets-hero-txt{background:linear-gradient(180deg,rgba(12,16,14,0) 0,rgba(12,16,14,.5) 112px,rgba(12,16,14,.56) 100%)}.ets-hero[data-pic][data-full]:not([data-look]) .ets-hero-frame::before{z-index:3}}
+@media(min-width:900px){.ets-hero[data-pic][data-full]:not([data-look]) .ets-hero-pic::after{background:linear-gradient(90deg,rgba(12,16,14,.58) 0,rgba(12,16,14,.34) 34%,rgba(12,16,14,0) 62%),linear-gradient(180deg,rgba(12,16,14,.18) 0%,rgba(12,16,14,.05) 35%,rgba(12,16,14,.6) 100%)}.ets-hero[data-pic][data-full]:not([data-look]) .ets-small{max-width:40ch}}
 .ets-hero-txt{position:relative;z-index:2;width:100%;padding-top:110px;padding-bottom:84px}
 .ets-hero[data-pic] .ets-hero-txt{padding-left:30px;padding-right:30px}
 @media(min-width:900px){.ets-hero[data-pic] .ets-hero-txt{padding-left:64px;padding-bottom:110px}}
 .ets-hero-plain{border-bottom:1px solid var(--ln)}
 .ets-hero-plain .ets-hero-txt{padding-top:72px;padding-bottom:64px}
 .ets-kicker{font-size:15px;letter-spacing:.18em;text-transform:uppercase;margin:0 0 16px;opacity:.92}
+.site[data-adv] .ets-kicker{text-wrap:balance}
 .ets-kicker:lang(hi),.ets-eyebrow:lang(hi){letter-spacing:.02em;text-transform:none}
 .ets-h1{font-family:var(--font-display);font-weight:400;font-size:clamp(42px,9vw,92px);line-height:1.02;letter-spacing:-.015em;margin:0;max-width:14ch}
 .ets-tag{font-family:var(--font-display);font-style:italic;font-size:clamp(19px,2.4vw,24px);margin:16px 0 0;max-width:36ch;opacity:.95}
 .ets-hero-btns{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}
 .ets-hero-plain .ets-btn-ghost{border-color:var(--ink);color:var(--ink)}
 .ets-find-sec{position:relative;z-index:3;padding:28px 0 0}
-.ets-hero[data-pic] + [data-wsec="estate-find"] .ets-find-sec{margin-top:-52px;padding-top:0}
+.ets-hero[data-pic] + [data-wsec="estate-find"] .ets-find-sec,.adv-bn:has(>.ets-hero[data-pic]) + [data-wsec="estate-find"] .ets-find-sec{margin-top:-52px;padding-top:0}
+.ets-small{margin:8px 0 0;max-width:52ch;font-size:17px;line-height:1.5;opacity:.92}
 .ets-find{display:grid;grid-template-columns:1fr 1fr;background:var(--paper);border:1px solid var(--ln);box-shadow:0 22px 44px -30px rgba(28,35,32,.45);margin:0 6px}
 .ets-find-cell{padding:16px 18px;border-right:1px solid var(--ln);border-bottom:1px solid var(--ln);display:grid;gap:2px;min-width:0}
 .ets-find-cell:nth-child(2){border-right:0}
@@ -589,7 +604,7 @@ export const ESTATE_CSS = `
 .ets-amen-list{list-style:none;margin:0;padding:0;display:grid;border-top:1px solid var(--ln)}
 @media(min-width:640px){.ets-amen-list{grid-template-columns:1fr 1fr;column-gap:32px}}
 .ets-amen-list li{display:flex;gap:16px;align-items:baseline;padding:18px 0;border-bottom:1px solid var(--ln);font-size:17px}
-.ets-num{font-family:var(--font-display);color:var(--brass);font-size:16px;flex:none;min-width:24px}
+.ets-num{font-family:var(--font-display);color:color-mix(in srgb,var(--brass) 82%,var(--ink));font-size:16px;flex:none;min-width:24px}
 .ets-gal-sec{padding-bottom:64px}
 .ets-strip{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding:0 20px 8px;scrollbar-width:thin;scroll-padding:0 20px}
 @media(min-width:900px){.ets-strip{padding:0 40px 8px;scroll-padding:0 40px;gap:20px}}
@@ -627,6 +642,8 @@ export const ESTATE_CSS = `
 .ets-loc{display:grid;gap:36px}
 @media(min-width:900px){.ets-loc{grid-template-columns:1.1fr 1fr;gap:64px;align-items:stretch}}
 .ets-loc-txt .ets-h2{margin-bottom:22px}
+/* the space under a heading (the shared reset is stronger than one class) */
+.site .ets :is(.ets-about-txt,.ets-loc-txt) .ets-h2{margin-bottom:22px}
 .ets-addr{display:flex;gap:10px;align-items:flex-start;margin:0;font-size:18px;max-width:44ch}
 .ets-addr svg{flex:none;margin-top:4px;color:var(--acc)}
 .ets-areas{margin-top:24px}
@@ -667,9 +684,11 @@ export const ESTATE_CSS = `
 .ets-talk .ets-talk-k{margin:0 0 10px;font-size:15px;font-weight:600;opacity:1}
 .ets-talk-btns{position:relative;display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-top:30px}
 @media(min-width:900px){.ets-talk{padding:84px 40px}}
-.ets-ft{background:#17201c;color:#e6e0d4;padding:36px 0 24px}
+.ets-ft{background:var(--ft,#17201c);color:#e6e0d4;padding:36px 0 24px}
 @media(max-width:899px){.ets-ft{padding-bottom:84px}}
-.ets[data-kind=stay] .ets-ft{background:#141c2b}
+.ets[data-kind=stay] .ets-ft{background:var(--ft,#141c2b)}
+/* the owner's corners (lib/design-paint.ts): the photographs too, which this design leaves square */
+.ets :is(.ets-card-pic,.ets-plate button,.ets-about-pic){border-radius:var(--rp,0)}
 .ets-ft-in{display:grid;gap:28px}
 @media(min-width:900px){.ets-ft-in{grid-template-columns:1.2fr 1fr}}
 .ets-ft-name{font-family:var(--font-display);font-size:30px;margin:0 0 10px;color:#fff}
@@ -679,7 +698,7 @@ export const ESTATE_CSS = `
 .ets-ft-nav a{display:flex;align-items:center;min-height:44px;opacity:.9}
 @media(max-width:599px){.ets-ft-nav{display:grid;grid-template-columns:1fr 1fr}}
 .ets-ft-bottom{margin-top:32px;padding-top:20px;border-top:1px solid rgba(255,255,255,.14);font-size:15px;opacity:.7}
-.ets-float{position:fixed;right:16px;bottom:16px;z-index:45;display:inline-flex;align-items:center;gap:8px;min-height:52px;padding:0 20px 0 16px;border-radius:2px;background:var(--acc);color:#fff;font-weight:600;letter-spacing:.02em;box-shadow:0 12px 28px -8px rgba(16,24,20,.5)}
+.ets-float{position:fixed;right:16px;bottom:16px;z-index:45;display:inline-flex;align-items:center;gap:8px;min-height:52px;padding:0 20px 0 16px;border-radius:calc(2px + var(--rx,0px));background:var(--acc);color:#fff;font-weight:600;letter-spacing:.02em;box-shadow:0 12px 28px -8px rgba(16,24,20,.5)}
 /* Above the chat button (card-chat.tsx), which sits bottom right on a wide screen. */
 @media(min-width:1100px){.site:has(> .shadow-float) .ets-float{bottom:84px}}
 .ets-inner{padding:28px 0 40px}
@@ -688,7 +707,7 @@ export const ESTATE_CSS = `
 .ets-hero[data-look] .ets-hero-frame::before,.ets-hero[data-look] .ets-hero-pic::after{display:none}
 .ets-hero[data-look] .ets-hero-pic{position:relative;inset:auto;overflow:hidden}
 .ets-hero[data-look] .ets-btn-ghost{border-color:var(--ink);color:var(--ink)}
-.ets-hero[data-pic][data-look] + [data-wsec="estate-find"] .ets-find-sec{margin-top:0;padding-top:28px}
+.ets-hero[data-pic][data-look] + [data-wsec="estate-find"] .ets-find-sec,.adv-bn:has(>.ets-hero[data-pic][data-look]) + [data-wsec="estate-find"] .ets-find-sec{margin-top:0;padding-top:28px}
 .ets-hero[data-look=split] .ets-hero-frame{display:grid;border:1px solid var(--ln)}
 .ets-hero[data-look=split] .ets-hero-pic{aspect-ratio:4/3}
 .ets-hero[data-look=split] .ets-hero-txt{padding:32px 24px 40px}

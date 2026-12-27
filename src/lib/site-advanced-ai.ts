@@ -32,6 +32,8 @@ import {
   type AdvancedSpec, type SectionKey,
 } from "@/lib/site-advanced";
 import { PALETTE_KEYS } from "@/lib/site-style";
+import { wearDesign } from "@/lib/home-parts";
+import { putOn, wornNext } from "@/lib/card-designs";
 import { tasteOf, toneLine } from "@/lib/site-taste";
 import {
   TRADE_GROUP, allowedByFit, archetypeSpec, candidatesFor, describeArchetype, distinctLook, diversify, groupInfo, groupOf, guardByFit, pickArchetype, specFromSeed, type Fit,
@@ -637,40 +639,6 @@ export async function designAdvanced(card: Card, ctx: { userId: string; cardId: 
   };
 }
 
-/** More Premium designs for a card that already has one, WITHOUT the AI (owner, 14 Nov 2026: "standard me 6 view hai to premium me bhi
- *  6" — the same six-to-choose-from as a Standard website, and no AI run per design). Each is a composition of the trade from the design
- *  library, redrawn from its own seed and pushed away from the designs already there; the words stay the ones the AI wrote once. */
-export function libraryDesigns(card: Card, have: AdvancedSpec[], n: number): AdvancedSpec[] {
-  const basic = basicOf(card);
-  const s = signalsOf(basic);
-  const base = `${s.business.toLowerCase()}|${card.seo?.categoryKey ?? ""}|${card.username ?? ""}`;
-  const out: AdvancedSpec[] = [];
-  // Six must look like six: a composition + top already among them is passed over, and a composition is used twice at most. Only when
-  // the trade's library runs out (the second pass) is a repeat taken, still in its own colour and type.
-  const draw = (r: number): AdvancedSpec | null => {
-    const seed = `${base}|lib${r}`;
-    if (have.some((h) => h.seed === seed) || out.some((h) => h.seed === seed)) return null;
-    try {
-      const against = [...have, ...out];
-      const salted = { ...basic, username: `${card.username ?? ""}#lib${r}` } as Card;
-      const guarded = guardSpec({ ...specFromSeed(salted), seed }, s, seed);
-      const unique = diversify(guarded, seed, against, 6, allowedByFit(fitOfSignals(s)));
-      const spec = validateSpec({ ...distinctLook(unique, seed, against), seed }, seed);
-      // Light and dark both (owner, 16 Nov 2026: "sab same se lag rahe hai"): distinctLook already turns every other design to the other
-      // tone; forcing all six light made them one cream page in six fonts.
-      return spec;
-    } catch (e) { console.log("[advanced] library design skipped:", e instanceof Error ? e.message : e); return null; }
-  };
-  const fresh = (x: AdvancedSpec) => { const all = [...have, ...out]; return !all.some((h) => h.archetype === x.archetype && h.hero === x.hero) && all.filter((h) => h.archetype === x.archetype).length < 2; };
-  // Six designs, six compositions (owner, 16 Nov 2026: two tiles were both "The Editorial"): first only compositions not there yet,
-  // then — when the trade's library has fewer than six — a second of one, with another top.
-  const brandNew = (x: AdvancedSpec) => ![...have, ...out].some((h) => h.archetype === x.archetype);
-  for (let r = 1; out.length < n && r <= 40; r++) { const x = draw(r); if (x && brandNew(x)) out.push(x); }
-  for (let r = 1; out.length < n && r <= 40; r++) { const x = draw(r); if (x && fresh(x)) out.push(x); }
-  for (let r = 41; out.length < n && r <= 60; r++) { const x = draw(r); if (x) out.push(x); }
-  return out;
-}
-
 /* ================= saving, switching, reverting (pure: the route writes the card) ================= */
 
 /** A result that came back from storage (a preview the owner now accepts): the spec repaired, the copy cut down to ids that still exist. */
@@ -702,12 +670,15 @@ export function cleanResult(raw: unknown, card: Card): Pick<AdvancedResult, "spe
 /** The card with the advanced design saved and ON. The basic site stays: the spec goes in `site.advanced`, the new words in
  *  `site.advancedCopy`, the owner's words in `site.advancedBackup` (always the basic ones, even when an earlier advanced design was on). */
 export function applyAdvanced(card: Card, r: Pick<AdvancedResult, "spec" | "copy" | "critique" | "source" | "round">): Card {
-  const basic = basicOf(card);
+  // No words of its own (one of the twelve, or a design the website wore before): the layout alone, every word stays as it stands.
+  if (!Object.keys(r.copy ?? {}).length) return putOn(card, r.spec);
+  const basic = basicOf(card), worn = wornNext(card, r.spec);
   const backup = backupOf(basic, r.copy);
   const words = applyCopy(basic, r.copy);
   const site: AdvancedSite = {
     ...(words.site ?? { enabled: true }),
-    advanced: r.spec, advancedOn: true, advancedCopy: r.copy, advancedBackup: backup,
+    // The sections the owner took off Home, and the ones they added, stay as they are in the new design (lib/home-parts.ts).
+    advanced: wearDesign(card, r.spec), advancedOn: true, advancedCopy: r.copy, advancedBackup: backup, ...(worn ? { worn } : {}),
     advancedMeta: { at: new Date().toISOString(), seed: r.spec.seed, source: r.source, round: r.round, critique: r.critique },
   };
   return { ...words, site };

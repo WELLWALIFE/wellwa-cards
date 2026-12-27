@@ -72,13 +72,14 @@ export const SLOTS: Record<string, SlotDef> = {
   "header.name": T("data", "Business name", "बिज़नेस का नाम"),
   "header.logo": T("photo", "Logo", "लोगो", undefined, "1/1"),
   "trust.item": T("data", "Trust fact", "भरोसे की बात"),
-  "about.text": T("text", "About text", "परिचय", 1200),
+  "about.text": T("text", "About text", "परिचय", 1200),   // about.text = the whole story, about.<n>.text = its n-th paragraph
   "about.photo": T("photo", "About photo", "परिचय की फ़ोटो"),
   // The owner's "good to know" list (the highlights block) as drawn by the About variants: `about.<n>.point`.
   "about.point": T("text", "Good-to-know point", "जानने लायक बात", 60),
   "item.name": T("data", "Product / service name", "प्रोडक्ट / सेवा का नाम"),
   "item.price": T("data", "Price", "दाम"),
   "item.photo": T("data", "Product photo", "प्रोडक्ट की फ़ोटो"),
+  "item.button": T("data", "Button on each product", "हर प्रोडक्ट का बटन"),
   "item.line": T("text", "Product line", "प्रोडक्ट की लाइन", 120),
   // A product's own details (catalog.tsx, page-parts.tsx, product.tsx): `item.<n>.badge`, `item.<n>.<k>.feature`, `item.<n>.<k>.spec`.
   "item.badge": T("data", "Product label", "प्रोडक्ट का लेबल"),
@@ -99,12 +100,23 @@ export const SLOTS: Record<string, SlotDef> = {
   "contact.phone": T("data", "Phone", "फ़ोन"),
   "contact.whatsapp": T("data", "WhatsApp", "WhatsApp"),
   "cta.action": T("action", "Button", "बटन", 24),
+  // Headings only some designs have (lib/site-heads.ts MORE_PARTS): the same three lines as every other section's.
+  ...Object.fromEntries(["quick", "order", "signature", "desk", "book", "quote", "areas", "news", "cats", "occasions", "budgets", "best"].flatMap((p) => [
+    [`${p}.kicker`, T("text", "Small line above the heading", "हेडिंग के ऊपर की छोटी लाइन", 40)],
+    [`${p}.title`, T("text", "Heading", "हेडिंग", 60)],
+    [`${p}.lede`, T("text", "Line under the heading", "हेडिंग के नीचे की लाइन", 160)],
+  ])),
+  "order.action": T("action", "Order button", "ऑर्डर का बटन", 24),
+  "desk.action": T("action", "Quick button", "जल्दी वाला बटन", 24),
+  "quote.action": T("action", "Send button", "भेजने का बटन", 24),
+  "find.city": T("data", "Area", "इलाका"),
+  "find.action": T("action", "Search button", "खोजने का बटन", 24),
+  "visit.area": T("data", "Area you serve", "जहाँ आप काम करते हैं"),
   "cta.photo": T("photo", "Photo", "फ़ोटो"),
   "process.photo": T("photo", "Photo", "फ़ोटो"),
   // The hand-made whole-page designs (showroom.tsx, store1.tsx, store.tsx): the header's own button, the Showroom's quick actions, the
   // booking band's button, the bridal store's category / occasion / budget tiles and the headings of its own sections.
   "header.cta": T("action", "Header button", "हेडर का बटन", 24),
-  "quick.title": T("text", "Heading", "हेडिंग", 60),
   "quick.action": T("action", "Quick action", "जल्दी वाला बटन", 24),
   "process.action": T("action", "Button", "बटन", 24),
   "item.text": T("data", "Product description", "प्रोडक्ट का विवरण"),
@@ -113,11 +125,11 @@ export const SLOTS: Record<string, SlotDef> = {
   "occasion.name": T("text", "Occasion name", "मौके का नाम", 30),
   "occasion.photo": T("photo", "Occasion photo", "मौके की फ़ोटो", undefined, "4/5"),
   "budget.name": T("data", "Budget", "बजट"),
-  "occasions.title": T("text", "Heading", "हेडिंग", 60),
-  "budgets.title": T("text", "Heading", "हेडिंग", 60),
   "footer.link": T("data", "Footer link", "फ़ुटर का लिंक"),
+  "footer.line": T("text", "The footer's line", "फ़ुटर की लाइन", 160),   // a design that shows the banner's line there (store1.tsx)
   "hero.trust": T("data", "Rating, since, open now", "रेटिंग, कब से, अभी खुला"),
-  "hero.badge": T("data", "Offer tag (Home banner → Offer tag)", "Offer tag (Home banner → Offer tag)"),
+  "hero.badge": T("text", "Offer tag", "Offer tag", 40),
+  "hero.phone": T("photo", "Banner photo for phones", "Phone वाली बैनर फ़ोटो"),
   // The card's own blocks drawn in the plain block style (page-more.tsx Block): `block.<i>.title`, `block.<i>.<k>.item`, …
   "block.title": T("text", "Heading", "हेडिंग", 60),
   "block.kicker": T("text", "Small line above the heading", "हेडिंग के ऊपर की छोटी लाइन", 40),
@@ -156,6 +168,9 @@ export const SLOTS: Record<string, SlotDef> = {
 export function slotKey(name: string): string {
   return name.replace(/\.\d+(?=\.)/g, "");
 }
+
+/** A sliding banner's words and photo are its own: inside the n-th banner of the owner's list "hero.title" is "hero.2.title". */
+export const slideSlot = (name: string, n: number): string => (n > 0 && /^hero\.(?:title|sub|photo)$/.test(name) ? `hero.${n}.${name.slice(5)}` : name);
 
 /** The definition of a slot name, or null when the name is not in the vocabulary. */
 export function slotDef(name: string): SlotDef | null {

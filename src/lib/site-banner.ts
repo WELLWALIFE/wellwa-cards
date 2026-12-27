@@ -143,6 +143,21 @@ export function bannerButtons(b: SiteBanner | null, f: BannerBtnFacts, auto: { p
   return { primary: auto.primary, none: true };
 }
 
+/** The owner's own banner buttons one by one, for a design that draws its two buttons itself (the whole-page designs): only the one the
+ *  owner changed is replaced, the other stays the design's own ("See the menu"). `label` alone = the design's button with the owner's words. */
+export type OwnBtn = { cta?: BannerCta; label?: string; none?: true };
+export function ownButtons(b: SiteBanner | null, f: BannerBtnFacts): { one?: OwnBtn; two?: OwnBtn } | null {
+  const read = (btn: BannerBtn | undefined): OwnBtn | undefined => {
+    if (!btn) return undefined;
+    if (btn.kind === "none") return { none: true };
+    if (!btn.kind) return btn.label ? { label: btn.label } : undefined;
+    const cta = resolveBtn(btn, f, undefined);
+    return cta ? { cta } : undefined;   // (nothing on the card to back it: the design keeps its own button)
+  };
+  const one = read(b?.btn1), two = read(b?.btn2);
+  return one || two ? { ...(one ? { one } : {}), ...(two ? { two } : {}) } : null;
+}
+
 /* ================= what each design can draw ================= */
 
 export type BannerCan = {
@@ -169,7 +184,8 @@ export const heroDrawnAs = (hero: string): string => HERO_DRAWN[hero] ?? hero;
 /** `kind`: "adv" = a Premium design made of sections (`hero` = its banner design id); "whole" = a whole-page design (campus,
  *  showroom…), which draws its own banner; "basic" = the simple website. */
 export function bannerCan(kind: "adv" | "whole" | "basic", hero?: string): BannerCan {
-  if (kind === "whole") return NONE;
+  // A whole-page design places its words itself; everything else about its banner is the owner's (28 Dec 2026: the same editing in every design).
+  if (kind === "whole") return { ...NONE, size: true, buttons: true, kicker: true, badge: true, speed: true, phone: true };
   if (kind === "basic") return { ...NONE, buttons: true, kicker: true };
   const h = heroDrawnAs(hero ?? "");
   const over = OVER.has(h);

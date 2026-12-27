@@ -13,7 +13,9 @@ import { isShubhoraSellerCard, sellerDrawsPremium, withoutFreeCard, withoutShubh
 import { withQuality } from "@/lib/site-quality";
 import { activeAdvanced, advancedItemStubs, livePages, withAdvancedPages } from "@/lib/site-advanced";
 import { photoSlotTarget, textSlotTarget } from "@/lib/slot-target";
-import { slotDef } from "@/lib/site-slots";
+import { slideSlot, slotDef } from "@/lib/site-slots";
+import { slotPart } from "@/lib/edit-status";
+import { isMainList } from "@/lib/home-parts";
 import { placeBannerMove } from "./banner-move";
 
 const KEY = "vcard-preview";
@@ -148,7 +150,7 @@ function PreviewInner() {
       setTimeout(() => {
         let el: HTMLElement | null = null;
         const want = (d.text ?? "").trim().toLowerCase();
-        if (!d.top && d.wsec && /^[\w-]{1,40}$/.test(d.wsec)) { const w = document.querySelector<HTMLElement>(`[data-wsec="${d.wsec}"]`); el = w?.querySelector<HTMLElement>("section") ?? (w?.firstElementChild as HTMLElement | null) ?? null; }
+        if (!d.top && d.wsec && /^[\w-]{1,64}$/.test(d.wsec)) { const w = document.querySelector<HTMLElement>(`[data-wsec="${d.wsec}"]`); el = w?.querySelector<HTMLElement>("section") ?? (w?.firstElementChild as HTMLElement | null) ?? null; }
         if (!el && !d.top && d.blk && /^[\w-]{1,64}$/.test(d.blk)) { const w = document.querySelector<HTMLElement>(`[data-blk="${d.blk}"]`); el = (w?.firstElementChild as HTMLElement | null) ?? null; }
         if (!el && !d.top && d.sec && /^[a-z]{2,12}$/.test(d.sec)) el = document.querySelector<HTMLElement>(`[data-sec="${d.sec}"]`);
         if (!el && !d.top && want) {
@@ -226,7 +228,8 @@ function PreviewInner() {
     const onClick = (e: MouseEvent) => {
       const el = (e.target as HTMLElement | null)?.closest?.<HTMLElement>("[data-slot]");
       if (!el || el.isContentEditable || el.closest("[data-pv-chip], #pv-hidden, [data-ui]")) return;
-      const name = el.dataset.slot ?? "";
+      // Inside one of the owner's sliding banners the words are that banner's own (data-slide = its place in the owner's list).
+      const name = slideSlot(el.dataset.slot ?? "", Number(el.closest<HTMLElement>("[data-slide]")?.dataset.slide) || 0);
       const blockId = el.closest<HTMLElement>("[data-blk]")?.dataset.blk ?? el.closest<HTMLElement>("[data-hk]")?.dataset.hk;
       const page = pageParam() ?? "";
       // The language on show: a drafted section's own words (draft.<n>.title) are kept per language, the editor writes the one typed.
@@ -239,14 +242,15 @@ function PreviewInner() {
       }
       const target = textSlotTarget(card, name, page || undefined, blockId, { hi: lang === "hi" });
       if (!target) {
-        // Words the page does not keep as the owner's own (a design's line, a product's name, a review): the tap opens that section's
-        // editor, the same as its ✏️ — a tap on words is never dead (owner, 15 Dec 2026: "edit me kaafi galtiyan hain").
-        const kind = slotDef(name)?.kind;
-        if (kind !== "text" && kind !== "data") return;
-        let sec: HTMLElement | null = el;
-        while (sec && !sec.querySelector(":scope > [data-pv-chip]")) sec = sec.parentElement;
-        const pen = [...(sec?.querySelectorAll<HTMLButtonElement>(":scope > [data-pv-chip] button") ?? [])].find((b) => (b.textContent ?? "").includes("Edit"));
-        if (pen) { e.preventDefault(); e.stopPropagation(); pen.click(); }
+        // Words the page does not keep as the owner's own (a price, a phone number, a review, a button): the tap opens the form that
+        // holds them, the same one in every design (lib/edit-status.ts slotPart) — a tap on words is never dead (owner, 15 Dec 2026:
+        // "edit me kaafi galtiyan hain"; 27 Dec 2026: "एडिट का ऑप्शन सभी का सिमिलर रहना चाहिए"). A menu line still opens its page.
+        if (!slotDef(name) || !slotPart(name)) return;
+        e.preventDefault(); e.stopPropagation();
+        const sec = el.closest<HTMLElement>("[data-sec]")?.dataset.sec, wsec = el.closest<HTMLElement>("[data-wsec]")?.dataset.wsec;
+        // A button in the list of products (Order, Ask, Book): its words and what it does are set with the products, in every design.
+        const onItem = !!wsec && isMainList(wsec) && /^(?:contact\.(?:whatsapp|phone)|cta\.action|book\.action)$/.test(name);
+        tellEdit(key, { kind: "slot", slot: onItem ? "item.1.button" : name, text: el.innerText.trim().slice(0, 80), ...(blockId ? { blockId } : {}), ...(sec ? { sec } : {}), ...(wsec ? { wsec } : {}) });
         return;
       }
       e.preventDefault(); e.stopPropagation();
@@ -274,7 +278,10 @@ function PreviewInner() {
         el.removeEventListener("blur", onBlur); el.removeEventListener("keydown", onKey);
         el.contentEditable = "false"; el.style.outline = o; el.style.outlineOffset = off;
         const text = el.innerText.trim();
-        if (keep && text !== start.trim()) { try { window.parent.postMessage({ type: "preview-text", key, slot: name, page, blockId, lang, text }, window.location.origin); } catch { /* ignore */ } }
+        // Words too long, or emptied where something must stand, are kept as the card keeps them; when that is what was there already,
+        // nothing has changed and the page shows the old words again.
+        const next = textSlotTarget(target.write(card, text), name, page || undefined, blockId, { hi: lang === "hi" })?.value ?? "";
+        if (keep && text !== start.trim() && next !== target.value) { try { window.parent.postMessage({ type: "preview-text", key, slot: name, page, blockId, lang, text }, window.location.origin); } catch { /* ignore */ } }
         else el.innerText = shown;
       };
       const onBlur = () => finish(true);
@@ -315,6 +322,7 @@ function PreviewInner() {
       document.head.appendChild(st);
     }
     const act = (id: string, a: "up" | "down" | "hide" | "show" | "look+" | "look-") => { try { window.parent.postMessage({ type: "preview-act", key, id, act: a }, window.location.origin); } catch { /* ignore */ } };
+    let drawnSig = "";
     // The website's own header (the strip with the logo and the pages), not a page top that happens to be a <header>.
     const siteHead = (el: HTMLElement) => el.tagName === "HEADER" && !!el.querySelector('nav, [data-slot^="header."]');
     const add = () => {
@@ -386,7 +394,8 @@ function PreviewInner() {
             const mine = old?.dataset.for === String(i);
             old?.remove();
             if (mine) return;
-            const after = blk || hk || el.dataset.sec || "";
+            // (a section of the Home list by its own name in that list, else the page's own section, else the design's)
+            const after = el.closest<HTMLElement>("[data-wsec]")?.dataset.wsec || blk || hk || el.dataset.sec || "";
             const send = (kind?: string) => { try { window.parent.postMessage({ type: "preview-add", key, after, ...(kind ? { kind } : {}) }, window.location.origin); } catch { /* ignore */ } };
             // The holder is placed in the page's own pixels; the list inside is enlarged like the other chips (zoom would also move a placed box).
             const hold = document.createElement("div");
@@ -463,6 +472,10 @@ function PreviewInner() {
           document.body.appendChild(strip);
         }
       }
+      // Which sections of the Home list have something to show in this design (the questions with no question written draw nothing): the
+      // editor's list marks the others "nothing to show yet" instead of leaving the owner looking for them on the page.
+      const seen = Array.from(document.querySelectorAll<HTMLElement>("[data-wsec]")).filter((w) => { const r = document.createRange(); r.selectNodeContents(w); return r.getBoundingClientRect().height > 4; }).map((w) => w.dataset.wsec ?? "");
+      if (!pageParam() && seen.length && seen.join("|") !== drawnSig) { drawnSig = seen.join("|"); try { window.parent.postMessage({ type: "preview-drawn", key, list: seen }, window.location.origin); } catch { /* ignore */ } }
       // Hidden sections are not on the page: one strip at the top names them, each with "Show" (they stay stored).
       const strip = document.getElementById("pv-hidden");
       const hidden = bar?.hidden ?? [];

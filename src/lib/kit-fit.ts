@@ -14,7 +14,8 @@
 import { RECIPE_LIMITS, atOf, drawRecipe, safeRecipe, standsOn, type Action, type DraftRecipe, type Kin, type Place, type RecipeContent, type SiteDraft } from "./kit-recipe";
 import type { Card, CardBlock } from "./types";
 import { isEmptyBlock } from "./site-home";
-import { homeSlugOf, livePages, pageRole, wholeSections } from "./site-advanced";
+import { homeSlugOf, livePages, pageRole } from "./site-advanced";
+import { homeList } from "./home-parts";
 
 /** An approved recipe as the kit holds it: the kit_drafts row it is, its trade group, the recipe (validated). */
 export type KitEntry = { draft: string; group: string; recipe: DraftRecipe };
@@ -76,7 +77,8 @@ export type SitePages = {
 export function sitePages(card: Pick<Card, "pages" | "site">, present: ReadonlySet<string>): SitePages {
   const seed = card.site?.advanced?.seed;
   if (!card.site?.advanced || /\|fix:bridal-/.test(String(seed ?? ""))) return { roles: null, at: {}, homeOwn: false };
-  const whole = !!wholeSections(seed);
+  // (a website that came complete from its template composes its Home the same way in every design: lib/home-parts.ts)
+  const whole = !!homeList(card);
   const home = homeSlugOf(card);
   const at: Partial<Record<Place, ReadonlySet<string>>> = {};
   const roles = new Set<string>();

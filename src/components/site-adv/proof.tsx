@@ -25,7 +25,7 @@
 import { useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { CountUp } from "@/components/site-smart";
 import { Icon, iconFor, type IconName } from "@/components/site-icons";
-import { Btn, Eyebrow, H2, Head, Photo, Sec, Stars, useSectionSet, type AdvCtx, type SiteContent, type VariantProps } from "@/components/site-adv/shared";
+import { Btn, Eyebrow, H2, Head, Lede, Photo, Sec, Stars, useHeadWords, useSectionSet, type AdvCtx, type SiteContent, type VariantProps } from "@/components/site-adv/shared";
 import { PlayMark } from "@/components/card-view";
 import { portfolioPhotos } from "@/lib/module-portfolio";
 // A review design with too little to show draws as the plain cards (basics.tsx imports Mono from here; both are used only at render).
@@ -42,7 +42,9 @@ export const css = (v: Record<string, string | number>) => v as CSSProperties;
 /** The pages the visitor can see (the same rule as buildContent). */
 function visibleBlocks(x: AdvCtx) {
   const hidden = new Set(x.card.site?.hidden ?? []);
-  return x.card.pages.filter((p) => !p.hidden && !hidden.has(p.slug)).flatMap((p) => p.blocks);
+  const all = x.card.pages.filter((p) => !p.hidden && !hidden.has(p.slug)).flatMap((p) => p.blocks);
+  // A section the owner added to Home shows its own photos and reviews; the design's sections leave those out.
+  return x.only ? all.filter((b) => b.id === x.only) : x.skip?.size ? all.filter((b) => !x.skip!.has(b.id)) : all;
 }
 
 /* ---------- photos ---------- */
@@ -669,14 +671,16 @@ export function TrustTicker({ c, x }: VariantProps) {
 
 /* ---------- split stat cards ---------- */
 export function TrustSplitCards({ c, x, index }: VariantProps) {
+  const h = useHeadWords("trust", { kicker: x.ui("Why choose us", "हमें क्यों चुनें"), title: x.hi ? `लोग ${x.t(c.name)} पर भरोसा क्यों करते हैं` : `Why people trust ${x.t(c.name)}` });
   if (c.facts.length < 2) return null;
   const n = c.facts.length;
   return (
     <Sec k="trust" tone={index % 2 ? "alt" : "paper"} wide className="trv-sec" label={x.ui("In numbers", "एक नज़र में")}>
       <div className="trv-sp">
         <div className="trv-sp-words">
-          <Eyebrow slot="trust.kicker">{x.ui("Why choose us", "हमें क्यों चुनें")}</Eyebrow>
-          <H2 className="mt-3" slot="trust.title">{x.hi ? `लोग ${x.t(c.name)} पर भरोसा क्यों करते हैं` : `Why people trust ${x.t(c.name)}`}</H2>
+          <Eyebrow slot="trust.kicker">{h.kicker}</Eyebrow>
+          <H2 className="mt-3" slot="trust.title">{h.title}</H2>
+          <Lede slot="trust.lede">{h.line}</Lede>
           {x.wa && <p className="trv-sp-cta"><Btn href={x.waHref()} kind="link" external slot="contact.whatsapp" onClick={() => x.track("trust-whatsapp")}>{x.ui("Ask us anything", "हमसे कुछ भी पूछें")} <Icon name="arrow-right" /></Btn></p>}
         </div>
         <ul className="trv-cards">

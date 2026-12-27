@@ -18,13 +18,14 @@ import { goBack } from "@/lib/nav-back";
 import { SITE_PHOTO_CREDITS } from "@/lib/site-pricing";
 import { CreditPrice, UnlockDialog, useAiAccess } from "@/lib/ai-access";
 import { SITE_PALETTES, FONT_PAIRS, HERO_LAYOUTS, RADII, brandPalette, type SitePalette } from "@/lib/site-style";
-import { DESIGN_PARTS, DESIGN_PART_LABELS, DESIGN_TONES, DESIGN_TONE_LABELS, designKey, partLook, partTone } from "@/lib/design-parts";
+import { DESIGN_PARTS, DESIGN_PART_LABELS, designKey, headerButtonOf, partLook, partTone } from "@/lib/design-parts";
+import { ownColours } from "@/lib/design-paint";
 import { LookSketch } from "@/components/site-adv/look-sketch";
 import { orderHomeLike, refPlanOf, specFromRef } from "@/lib/site-reference";
 import { drawnAs, isRetired, pageRole } from "@/lib/site-advanced";
 import { GALLERY_COUNTS, isOwnPart, withHead, type HeadSet } from "@/lib/site-heads";
 import { HEAD_CAP, HEAD_GROUP, HeadFields, headChip } from "@/components/poster/head-fields";
-import { ADV_HERO_NAMES, isRefSeed, HEADING_FONTS, HERO_IDS, SHAPES, SHOWROOM_SECTION_LABELS, STORE_SECTIONS, showroomOrder, wholeSections, type ShowroomParts, VARIANT_IDS, homeSlugOf, repairOrder, type SectionKey, type ShowroomPartKey, withAdvancedPages, livePages } from "@/lib/site-advanced";
+import { ADV_HERO_NAMES, isRefSeed, HEADING_FONTS, HERO_IDS, SHAPES, wholeSections, type ShowroomParts, VARIANT_IDS, homeSlugOf, repairOrder, type SectionKey, type ShowroomPartKey, withAdvancedPages, livePages } from "@/lib/site-advanced";
 import { variantName } from "@/lib/site-advanced-names";
 import { LayoutThumb } from "@/components/site-adv/layout-thumb";
 import { allowedByFit, fitOf, groupOfCard, tradeAllows } from "@/lib/site-advanced-archetypes";
@@ -39,7 +40,11 @@ import { usePlan } from "@/lib/plan";
 import { usePlanStatus } from "@/lib/plan-status-client";
 import { EmbedPane } from "@/components/poster/embed-pane";
 import { EditFocus } from "@/components/poster/edit-focus";
-import { PART_NAME, completeness, partFor, partState, youGap } from "@/lib/edit-status";
+import { PART_NAME, completeness, partFor, partState, slotPart, youGap } from "@/lib/edit-status";
+import { SECTION_OF_HOME, formOf, headPartOf, isHomeSection, isMainList, keyNow, keyOfBlock, leftOut, partOnShow, placeOwn } from "@/lib/home-parts";
+import { hiddenAfter, homeKeyRows, movedKeys, ownName, rowOfForm, type HomeKeyRow } from "@/lib/home-rows";
+import { isPicPlace } from "@/lib/site-pics";
+import { picUrl } from "@/lib/pic-url";
 import { editHref, partParam, rememberEdit } from "@/lib/edit-nav";
 import { useEditHistory } from "@/lib/use-edit-history";
 import { useLookEvents } from "@/lib/use-look-events";
@@ -47,7 +52,7 @@ import { VersionHistory } from "@/components/poster/version-history";
 import { type Scope } from "@/components/poster/edit-parts";
 import { AdvancedEntry } from "@/components/poster/advanced-entry";
 import { homeSections, sectionLabel, trustFacts, isEmptyBlock } from "@/lib/site-home";
-import { photoSlotTarget, textSlotTarget } from "@/lib/slot-target";
+import { photoSlotTarget, textSlotTarget, withTyped, type TappedPhoto, type TypedWords } from "@/lib/slot-target";
 import { HeaderPanel } from "@/components/poster/header-panel";
 import { EditorStart, START_PARTS } from "@/components/poster/editor-start";
 import { BannerPageBar, BannerPanel, PageBannerPanel } from "@/components/poster/banner-panel";
@@ -271,7 +276,7 @@ const IB = "grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted hover
 const BOX = "space-y-2";
 const ROW = "flex items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2.5 shadow-[0_1px_2px_rgba(16,24,40,0.06),0_6px_16px_-8px_rgba(16,24,40,0.16)] transition hover:-translate-y-px hover:border-brand/40 hover:shadow-[0_2px_4px_rgba(16,24,40,0.08),0_12px_24px_-10px_rgba(16,24,40,0.22)]";
 const TAB_GROUP: Record<string, Group> = {
-  look: "design", header: "design", hero: "content", home: "content", text: "content", products: "content", about: "content", details: "content", reviews: "content",
+  look: "design", header: "design", hero: "content", home: "content", text: "content", products: "content", gallery: "content", about: "content", details: "content", reviews: "content",
   photos: "content", you: "contact", where: "contact", links: "contact", buttons: "contact", trade: "contact",
   offer: "settings", website: "settings", pages: "settings", seo: "settings", domain: "settings",
 };
@@ -292,17 +297,12 @@ const EMBED: Partial<Record<Tab, (cardId: string) => string>> = {
 };
 
 const field = "mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-sm outline-none focus:border-brand";
-/** One part of a Premium home page as the website draws it: a design section (`sec`), one of the Home page's own sections (`blk`), or both. */
-/** The block a whole-page design's words-only section is drawn from (owner, 14 Dec 2026: its Edit opened every page's text, and the
- *  section had to be found again): the questions, or the owner's steps — a services list whose first item starts "1." (the same rule
- *  the website reads them with, site-adv/content.ts). "" = none on the card: the whole text screen, as before. */
-function storeBlockId(card: { pages: { blocks: { id: string; kind: string; items?: unknown }[] }[] }, wsec: string): string {
-  const all = card.pages.flatMap((p) => p.blocks);
-  if (wsec === "faq") return all.find((b) => b.kind === "faq" && Array.isArray(b.items) && b.items.length > 0)?.id ?? "";
-  if (/-(join|steps)$/.test(wsec)) return all.find((b) => b.kind === "services" && Array.isArray(b.items) && /^\s*1[.)]\s/.test(String((b.items[0] as { name?: string } | undefined)?.name ?? "")))?.id ?? "";
-  return "";
-}
-type HomeRow = { id: string; sec: SectionKey | null; blk?: string; name: string; /** What the row is, for its icon. */ ic?: string; /** What kind of section it is, and how many items ("Photos · 9"). */ kind?: string };
+/** One part of a Premium home page as the website draws it: a section of the Home list (`ws`, lib/home-rows.ts — the same in every design
+ *  that keeps Home in one list), or on any other website a design section (`sec`), one of the Home page's own sections (`blk`), or both. */
+type HomeRow = { id: string; sec: SectionKey | null; blk?: string; ws?: HomeKeyRow["key"]; name: string; /** What the row is, for its icon. */ ic?: string; /** What kind of section it is, and how many items ("Photos · 9"). */ kind?: string };
+/** Where the window stands: the top, or a section by its name in the Home list (`wsec`), its block, or its part. */
+type Spot = { top?: boolean; sec?: string; blk?: string; wsec?: string };
+type Sync = { text: string; page?: string; alt?: string[]; sec?: string; blk?: string; /** a section of the Home list by its own name (data-wsec) */ wsec?: string };
 /** A section's kind in plain words, for the line under its name. */
 const KIND_NAME: Record<string, string> = {
   about: "About", highlights: "Key points", services: "Services", product: "Products", gallery: "Photos", image: "Photo", carousel: "Photos",
@@ -318,7 +318,7 @@ function kindLine(b: CardBlock): string {
   const n = "items" in b && Array.isArray(b.items) ? b.items.length : "images" in b && Array.isArray(b.images) ? b.images.length : 0;
   return `${KIND_NAME[b.kind] ?? b.kind}${n > 1 ? ` · ${n}` : ""}`;
 }
-const rowFocus = (r: HomeRow): { top?: boolean; sec?: string; blk?: string } => (r.sec === "hero" ? { top: true } : r.blk ? { blk: r.blk, ...(r.sec ? { sec: r.sec } : {}) } : { sec: r.sec ?? "" });
+const rowFocus = (r: HomeRow): Spot => (r.sec === "hero" ? { top: true } : r.ws ? { wsec: r.ws } : r.blk ? { blk: r.blk, ...(r.sec ? { sec: r.sec } : {}) } : { sec: r.sec ?? "" });
 /** The home page's sections put in the order of `ids`; a section the list does not name keeps its place. */
 function orderHome(pages: Card["pages"], slug: string, ids: string[]): Card["pages"] {
   const pos = new Map(ids.map((id, n) => [id, n]));
@@ -335,6 +335,11 @@ const chip = (on: boolean) => `rounded-full border px-3 py-1.5 text-sm font-medi
 const Thumb = ({ src, alt }: { src: string; alt: string }) => <img src={src} alt={alt} className="h-full w-full object-contain" />;
 
 /** A palette as a small gradient disc. */
+/** The colours a design came in, as a swatch: a whole-page design's three, else its palette in the twelve of this work. */
+const ownSwatch = (whole: [string, string, string] | null, pal: { key?: string; color?: string } | null, brand?: string): SitePalette => {
+  const p = SITE_PALETTES.find((x) => x.key === pal?.key && x.key !== "brand") ?? brandPalette(pal?.color ?? brand ?? "#0e9e90");
+  return whole ? { ...p, deep: whole[0], mid: whole[1], glow: whole[2], ink: "#ffffff" } : p;
+};
 function Swatch({ p, on, onClick, label }: { p: SitePalette; on: boolean; onClick: () => void; label: string }) {
   return (
     <button type="button" onClick={onClick} title={label} className="flex shrink-0 flex-col items-center gap-1 pt-1">
@@ -365,7 +370,9 @@ export default function WebsiteEditPage() {
   /** The section the "+" in the window was under, also when "More…" was picked (no kind): a drafted section added now stands after it. "" = the page's end. */
   const [addAfter, setAddAfter] = useState("");
   /** The section the owner has scrolled to inside Text & pages: the window follows it (and opens its page). */
-  const [sync, setSync] = useState<{ text: string; page?: string; alt?: string[]; sec?: string; blk?: string; /** a whole-page design's section by its own name (data-wsec) */ wsec?: string } | null>(null);
+  const [sync, setSync] = useState<Sync | null>(null);
+  /** The sections of the Home list the window really draws now (preview/site/view.tsx "preview-drawn"); null = not told yet. */
+  const [drawnKeys, setDrawnKeys] = useState<ReadonlySet<string> | null>(null);
   // Opened from the Card editor's switch with a part open (?part=): that part opens here too.
   const partDone = useRef(false);
   useEffect(() => {
@@ -391,7 +398,10 @@ export default function WebsiteEditPage() {
   const touched = useRef(new Set<string>());
   /** Words typed on the page itself that live in the card's own sections (About, a question, a list, a service's name…): sent with
    *  Save, where the server writes each into its field. The banner's and a drafted section's words go with their own part of the save. */
-  const typed = useRef<{ slot: string; text: string; page?: string; blockId?: string; hi?: boolean }[]>([]);
+  const typed = useRef<TypedWords[]>([]);
+  /** Photos changed by a tap on the page: the same, for the ones that live in the card's own sections (the About's, one of the gallery).
+   *  Until 28 Dec 2026 they were shown in the window and never sent: after Save the website had the old photo again. */
+  const tapped = useRef<TappedPhoto[]>([]);
   const { plan, loading: planLoading } = usePlan();
   const siteYear = usePlanStatus()?.site;
   const paid = planLoading || plan !== "free" || (!!siteYear && siteYear.state !== "ended");
@@ -409,7 +419,7 @@ export default function WebsiteEditPage() {
   // again instead of staying lit for nothing (editor test, 20 Dec 2026). Compared a moment after the last change.
   useEffect(() => {
     if (!dirty || !card || !lastSaved.current) return;
-    const t = setTimeout(() => { if (lastSaved.current && JSON.stringify(card) === JSON.stringify(lastSaved.current)) { setDirty(false); touched.current.clear(); typed.current = []; } }, 400);
+    const t = setTimeout(() => { if (lastSaved.current && JSON.stringify(card) === JSON.stringify(lastSaved.current)) { setDirty(false); touched.current.clear(); typed.current = []; tapped.current = []; } }, 400);
     return () => clearTimeout(t);
   }, [card, dirty]);
   /** ↶ ↷ on the bar: each change on this screen is a step; loading or a Save starts afresh. */
@@ -435,7 +445,7 @@ export default function WebsiteEditPage() {
     });
     // Back to exactly what is saved → nothing to save (owner, 25 Nov 2026: Undo to the start still said "Unsaved changes").
     const saved = lastSaved.current;
-    setDirty(!saved || v !== snapOf(saved) || typed.current.length > 0);   // (words typed on a heading are not in the snapshot: still not saved)
+    setDirty(!saved || v !== snapOf(saved) || typed.current.length > 0 || tapped.current.length > 0);   // (words typed on a heading are not in the snapshot: still not saved)
   }, `${card?.id ?? ""}-${histReset}`);
   // Phase 7: what the owner does with a look (kept / undone / replaced) teaches the kit — fire-and-forget (lib/use-look-events.ts).
   const lookUse = useLookEvents(s?.hasCard ? s.cardId : undefined, card?.site, dirty);
@@ -454,7 +464,7 @@ export default function WebsiteEditPage() {
   // Phone / computer view of the preview (master list #13): the same page in a 390 px wide window.
   const [phoneView, setPhoneView] = useState(false);
   const [boxW, setBoxW] = useState(0);
-  const focusAsk = useRef<{ top?: boolean; text?: string; sec?: string; blk?: string } | null>(null);
+  const focusAsk = useRef<(Spot & { text?: string }) | null>(null);
   // One part of the home page, tapped in the window (or reached by "check my website"): its own sheet with everything that can be
   // changed about it — layout, words, photo — in one place (owner, 24 Nov 2026: "kuch chhupa na rahe"; master list #6, #11).
   const [sheet, setSheet] = useState<{ id: string } | null>(null);
@@ -470,17 +480,27 @@ export default function WebsiteEditPage() {
   const topBar = useRef<HTMLDivElement>(null);
   const [barH, setBarH] = useState(56);
   /** Where the window stays while a sheet is open (that part of the home page). */
-  const sheetFocus = useRef<{ top?: boolean; sec?: string; blk?: string } | null>(null);
+  const sheetFocus = useRef<Spot | null>(null);
   /** A part opened from a section's sheet keeps the window on that section (sheetOpen): the screen inside reports where IT is scrolled
    *  while it opens (the page's first parts, then the block), and the window used to follow — up to the top, then to two other sections
    *  (final test, 25 Nov 2026). While pinned, only a different section the owner scrolls to himself, after the screen has settled, moves it. */
-  const pin = useRef<{ sync: { text: string; page?: string; sec?: string; blk?: string; wsec?: string }; at: number } | null>(null);
+  const pin = useRef<{ sync: Sync; at: number } | null>(null);
+  /** The Home page as ONE list — the same rows and the same buttons in every design that keeps it so (lib/home-rows.ts): the whole-page
+   *  designs, and any design on a website that came complete from its trade's template. Empty = Home draws its own blocks one by one. */
+  const keyRows = useMemo(() => (card ? homeKeyRows(card, hi) : []), [card, hi]);
+  /** The step the products panel opens at ("buttons" after a tap on a product's button; "" = its list of steps). */
+  const [catAt, setCatAt] = useState("");
+  /** What a message from the window (a tap, a scroll) is answered with: the newest state, not the one of the day the listener was made. */
+  const tapState = useRef<{ card: Card | null; embedDirty: boolean; hi: boolean; keyRows: HomeKeyRow[] }>({ card, embedDirty, hi, keyRows });
+  useEffect(() => { tapState.current = { card, embedDirty, hi, keyRows }; });
   /** The screen inside has sent this website's own card (onLive below): until then its "not saved" is its blank start, not a change. */
   const embedReal = useRef(false);
   const onEmbedSync = useCallback((at: { text: string; page?: string; alt?: string[]; blk?: string }) => {
     const p = pin.current;
     if (p && (Date.now() - p.at < 4000 || !at.blk || at.blk === p.sync.blk)) { setSync(p.sync); return; }
-    pin.current = null; setSync(at);
+    // On Home a block is shown inside a section of the design's own (the About's text in "About", a list in the products…): that section.
+    const c = tapState.current.card, ws = c && at.blk && (!at.page || at.page === homeSlugOf(c)) ? keyOfBlock(c, at.blk) : "";
+    pin.current = null; setSync(ws ? { ...at, wsec: ws } : at);
   }, []);
   const homeRowsRef = useRef<HomeRow[]>([]);
   /** Show this part in the window: the top of the website, or the section / line with this text. */
@@ -502,7 +522,7 @@ export default function WebsiteEditPage() {
         }
       }
       setS(r.data);
-      if (r.data.hasCard && r.data.card) { setCard(r.data.card); lastSaved.current = r.data.card; setDirty(false); touched.current.clear(); typed.current = []; setHistReset((n) => n + 1); }
+      if (r.data.hasCard && r.data.card) { setCard(r.data.card); lastSaved.current = r.data.card; setDirty(false); touched.current.clear(); typed.current = []; tapped.current = []; setHistReset((n) => n + 1); }
       // The banner photos are looked at once each (round 3: a printed poster / flyer is kept out of the banner and named in the health
       // line). Only the answers come back into this copy — nothing the owner is editing changes, and no Save is needed.
       const c0 = r.data.hasCard ? r.data.card : null;
@@ -567,8 +587,8 @@ export default function WebsiteEditPage() {
       // What the server answers is what is saved. With nothing of this page's own waiting, ↶ starts afresh too: it used to light up after
       // a tab's Save and take back nothing (final test, 27 Dec 2026).
       lastSaved.current = fresh;
-      if (!touched.current.size) setHistReset((n) => n + 1);
-      setCard((cur) => (cur ? keepTouched(fresh, cur, touched.current) : fresh));
+      if (!touched.current.size && !typed.current.length && !tapped.current.length) setHistReset((n) => n + 1);
+      setCard((cur) => (cur ? withTyped(keepTouched(fresh, cur, touched.current), typed.current, tapped.current) : fresh));
     } catch { /* offline: the window keeps what it shows */ }
   }, [s]);
   useEffect(() => {
@@ -591,50 +611,62 @@ export default function WebsiteEditPage() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty, embedDirty]);
   // A ✏️ tapped in the preview opens that part (owner, 25 Oct 2026: "preview par tap karke edit").
-  const tapState = useRef({ card, embedDirty, hi });
-  useEffect(() => { tapState.current = { card, embedDirty, hi }; });
+
   useEffect(() => {
     const on = (e: MessageEvent) => {
-      const d = e.data as { type?: string; key?: string; target?: { kind: string; blockId?: string; text?: string; sec?: string; wsec?: string } } | null;
+      const d = e.data as { type?: string; key?: string; target?: { kind: string; blockId?: string; text?: string; sec?: string; wsec?: string; slot?: string } } | null;
       const now = tapState.current;
       if (e.origin !== window.location.origin || d?.type !== "preview-edit" || d.key !== PREVIEW_KEY || !d.target || !now.card) return;
-      // A whole-page design's section, by its own name: the SAME part its row in the list opens, and the window stays on THAT section
-      // (owner, 14 Dec 2026: "edit dabane par site bottom me chali jaati hai" — the part's own rule went to the Contact page or the footer).
-      const ws = !viewPageRef.current ? d.target.wsec ?? "" : "";
-      const wsPart = ws ? (SHOWROOM_SECTION_LABELS as Record<string, [string, string, string] | undefined>)[ws]?.[2] : undefined;
-      const p = wsPart ? { key: wsPart, blockId: wsPart === "text" ? storeBlockId(now.card, ws) || undefined : undefined } : partFor(now.card, d.target, true);
-      const key = (d.target.kind === "header" ? "header" : p.key) as Tab;
+      const t = d.target, c = now.card;
+      // The page the window shows now ("" = Home). With a part open that is the page of that part's words, whatever page the list is on.
+      const inner = shownRef.current && shownRef.current !== homeSlugOf(c) && c.pages.some((q) => q.slug === shownRef.current) ? shownRef.current : "";
+      // A section of the Home list, by its own name (lib/home-rows.ts): the same in every design that keeps Home in one list.
+      const key = !inner && t.wsec ? now.keyRows.find((r) => r.key === t.wsec)?.key : undefined;
+      // Words not typed on the page itself (a price, a phone number, a review, a button) name the form that holds them.
+      const slot = t.kind === "slot" ? slotPart(t.slot ?? "") : "";
+      const p: { key: string; blockId?: string } = t.kind === "header" ? { key: "header" }
+        : slot ? { key: slot, ...(slot === "text" ? { blockId: t.blockId ?? (key ? formOf(c, key).blockId : undefined) } : {}) }
+        : key ? formOf(c, key).tab === "text" ? { key: "text", blockId: formOf(c, key).blockId } : { key: formOf(c, key).tab }
+        : partFor(c, t, true);
+      const part = p.key as Tab;
       if (now.embedDirty && !window.confirm(now.hi ? "बदलाव save नहीं हुआ। छोड़ दें?" : "Your change is not saved. Leave it?")) return;
-      // A part of a Premium home page: its sheet (layout, words, photo) instead of going straight into one screen.
-      const sec = d.target.sec ?? "", rows = homeRowsRef.current;
-      // (only on the Home page: another page's "About" is not the Home page's part)
-      const row = viewPageRef.current || key === "header" ? undefined : (d.target.blockId ? rows.find((r) => r.blk === d.target!.blockId) : undefined) ?? (sec ? rows.find((r) => r.sec === sec && !r.blk) ?? rows.find((r) => r.sec === sec) : undefined);
+      const openForm = (tab: Tab, sy: Sync | null) => {
+        setCatAt(tab === "products" && /^item\.\d+\.button$/.test(t.slot ?? "") ? "buttons" : "");
+        setEmbedDirty(false); setEmbedView(null); setSheet(null); setAtBlock(tab === "text" ? p.blockId ?? "" : ""); setTextPage(tab === "text" && !p.blockId && inner ? inner : "");
+        setGroup(TAB_GROUP[tab] ?? "content"); setTab(tab); setOpen(true); window.scrollTo({ top: 0 });
+        // The window stays on the section that was tapped (owner, 14 Dec 2026: "edit dabane par site bottom me chali jaati hai").
+        if (sy) { pin.current = { sync: sy, at: Date.now() }; setSync(sy); }
+      };
+      const where: Sync = { text: "", page: inner || "home", ...(key ? { wsec: key } : {}), ...(p.blockId || t.blockId ? { blk: p.blockId ?? t.blockId } : {}), ...(t.sec ? { sec: t.sec } : {}) };
       // The top of a page: the Banner panel on the page the WINDOW shows (Home's banner, or that page's own), both kept in step.
-      const ns = now.card.site as ({ advancedOn?: boolean; advanced?: { seed?: unknown } } | undefined);
-      const pagesOk = ns?.advancedOn !== false && !!ns?.advanced && !wholeSections(ns.advanced.seed as Parameters<typeof wholeSections>[0]);
-      if (key === "hero" && (pagesOk || row?.id === "hero")) {
-        const inner = pagesOk && shownRef.current && now.card.pages.some((q) => q.slug === shownRef.current) ? shownRef.current : "";
+      const ns = c.site as ({ advancedOn?: boolean; advanced?: { seed?: unknown } } | undefined);
+      const wears = ns?.advancedOn !== false && !!ns?.advanced;
+      const pagesOk = wears && !(wholeSections(ns!.advanced!.seed as Parameters<typeof wholeSections>[0]) && !designKey(ns!.advanced!.seed));
+      if (part === "hero" && (pagesOk || (wears && !inner))) {
         pin.current = null; setSync({ text: "", page: inner || "home" }); focusAsk.current = { top: true }; setEmbedDirty(false); setEmbedView(null); setSheet(null); setAtBlock(""); setGroup("content"); setTab("hero"); setOpen(true); setViewPage(inner); window.scrollTo({ top: 0 });
         return;
       }
-      // The products / services section: its own panel (design, items, services, buttons in one place), the window staying on it.
-      // (Only a row of a Premium home page: a whole-page design, the simple website and the inner pages keep their own way below,
-      // which opens the same panel and places the window by the section's own name.)
-      if (row && row.id !== "hero" && (key === "products" || (row.sec === "services" && !row.blk))) {
-        const sy = { text: "", page: "home", ...(row.blk ? { blk: row.blk } : {}), ...(row.sec ? { sec: row.sec } : {}) };
-        pin.current = { sync: sy, at: Date.now() }; setSync(sy);
-        setEmbedDirty(false); setEmbedView(null); setSheet(null); setAtBlock(""); setGroup("content"); setTab("products"); setOpen(true); window.scrollTo({ top: 0 });
+      if (slot) { openForm(part, part === "header" ? { text: "", page: inner || "home" } : where); return; }
+      // The products / services section: its own panel (design, items, services, buttons in one place), the window staying on it. Every
+      // other section: its sheet (words, photo, design, place) instead of going straight into one screen.
+      const rows = homeRowsRef.current;
+      if (key) {
+        if (isMainList(key) || part === "products" && now.keyRows.find((r) => r.key === key)?.blockId) { openForm("products", where); return; }
+        setEmbedDirty(false); setEmbedView(null); setOpen(false); pin.current = null;
+        sheetFocus.current = { wsec: key }; setViewPage(""); setSheet({ id: `sec:${key}` }); window.scrollTo({ top: 0 });
         return;
       }
+      // (only on the Home page: another page's "About" is not the Home page's part)
+      const sec = t.sec ?? "";
+      const row = inner || part === "header" ? undefined : (t.blockId ? rows.find((r) => r.blk === t.blockId) : undefined) ?? (sec ? rows.find((r) => r.sec === sec && !r.blk) ?? rows.find((r) => r.sec === sec) : undefined);
       if (row && row.id !== "hero") {
+        if (part === "products" || (row.sec === "services" && !row.blk)) { openForm("products", where); return; }
         setEmbedDirty(false); setEmbedView(null); setOpen(false); pin.current = null;
         sheetFocus.current = rowFocus(row); setSheet({ id: row.id });
         window.scrollTo({ top: 0 });
         return;
       }
-      setEmbedDirty(false); setEmbedView(null); setAtBlock(p.blockId ?? ""); setGroup(TAB_GROUP[key] ?? "content"); setTab(key); setOpen(true); window.scrollTo({ top: 0 });
-      // (with the block opened, so that the screen inside reporting that block does not move the window to the block's own page)
-      if (wsPart) { const sy = { text: "", page: "home", wsec: ws, ...(p.blockId ? { blk: p.blockId } : {}) }; pin.current = { sync: sy, at: Date.now() }; setSync(sy); }
+      openForm(part, null);
     };
     window.addEventListener("message", on);
     return () => window.removeEventListener("message", on);
@@ -681,8 +713,11 @@ export default function WebsiteEditPage() {
   const lookParts: Record<string, readonly string[]> = lookDesign ? DESIGN_PARTS[lookDesign] : {};
   const partsDesign = !!lookDesign;
   /** What draws the home banner: a Premium design made of sections, a whole-page design, or the simple website (lib/site-banner.ts bannerCan). */
-  /** The other pages have a banner of their own to edit (CardPage.head): a Premium design made of sections draws it (page-parts.tsx Masthead). */
-  const canPages = !!adv && !storeDesign;
+  /** The two bridal stores: their inner pages are their own (site-adv/store2.tsx, store3.tsx), with no page top to set. */
+  const bridal = storeDesign && !partsDesign;
+  /** The other pages have a banner of their own to edit (CardPage.head): every other Premium design draws it (page-parts.tsx Masthead). */
+  const canPages = !!adv && !bridal;
+
   const bKind = !adv ? "basic" as const : storeDesign || partsDesign ? "whole" as const : "adv" as const;
   /** The banner as the website writes it with no banner setting stored: the small line and the two buttons the panel calls "automatic". */
   const bCan0 = bannerCan(bKind, String(adv?.hero ?? ""));
@@ -702,7 +737,7 @@ export default function WebsiteEditPage() {
   // of "Section designs" shows exactly these (owner, 25 Nov 2026: "aisa na ho ki section page par na ho tab bhi dikh raha ho, aur aisa
   // na ho ki section ho aur dikh hi na raha ho"): before this it listed every kind the card had words for, drawn or not.
   const drawnAt = useMemo(() => {
-    const m = new Map<SectionKey, { slug: string; blk: string; name: string; on: string[]; list: boolean }>();
+    const m = new Map<SectionKey, { slug: string; blk: string; wsec?: string; name: string; on: string[]; list: boolean }>();
     if (!adv || storeDesign || !card) return m;
     const lang = card.language === "hi" ? "hi" : "en";
     const dc = isShubhoraSellerCard(card) ? withoutFreeCard(card, true) : card;
@@ -710,7 +745,9 @@ export default function WebsiteEditPage() {
     const hasContact = card.links.some((l) => l.type === "phone" || l.type === "whatsapp");
     const homeSl = homeSlugOf(dc), off = new Set(dc.site?.hidden ?? []);
     const live = dc.pages.filter((p) => !p.hidden && !off.has(p.slug));
-    for (const p of [...live.filter((x) => x.slug === homeSl), ...live.filter((x) => x.slug !== homeSl)]) {
+    // Home kept in one list: its sections are the design's own, whatever blocks they are made from.
+    for (const r of keyRows) if (!r.hidden && isHomeSection(r.key)) m.set(SECTION_OF_HOME[r.key], { slug: homeSl, blk: "", wsec: r.key, name: r.name, on: ["Home"], list: false });
+    for (const p of [...(keyRows.length ? [] : live.filter((x) => x.slug === homeSl)), ...live.filter((x) => x.slug !== homeSl)]) {
       for (const part of flowParts(dc, p, c, lang, hasContact)) {
         if (!part.key) continue;
         // Every page that draws it is named under it ("On: Home · Photos"): one design, all its places. A product or service list on
@@ -723,7 +760,7 @@ export default function WebsiteEditPage() {
       }
     }
     return m;
-  }, [adv, storeDesign, card]);
+  }, [adv, storeDesign, card, keyRows]);
   const advRows = useMemo(() => {
     if (!adv || storeDesign || !card) return [] as { key: SectionKey; name: string; fixed: boolean }[];
     const c = buildContent(card, card.language === "hi" ? "hi" : "en");
@@ -738,16 +775,17 @@ export default function WebsiteEditPage() {
       visit: ["Visit us (address, map, timings)", "पता, map और समय"], cta: ["Contact strip", "Contact पट्टी (WhatsApp / Call)"], footer: ["Footer", "सबसे नीचे"],
     };
     const always = new Set<SectionKey>(["hero", "trust", "cta", "footer"]);
+    if (keyRows.length) return [{ key: "hero" as SectionKey, name: names.hero[hi ? 1 : 0], fixed: true }, ...keyRows.flatMap((r) => (!r.hidden && isHomeSection(r.key) ? [{ key: SECTION_OF_HOME[r.key], name: r.name, fixed: false }] : [])), { key: "footer" as SectionKey, name: names.footer[hi ? 1 : 0], fixed: true }];
     return repairOrder(adv.order).filter((k) => (always.has(k) ? sectionHasContent(k, c, hasContact) : drawnAt.has(k)))
       .map((k) => ({ key: k, name: (!always.has(k) && k !== "visit" && k !== "process" && drawnAt.get(k)?.name) || (names[k] ?? [k, k])[hi ? 1 : 0], fixed: k === "hero" || k === "footer" }));
-  }, [adv, storeDesign, card, hi, drawnAt]);
+  }, [adv, storeDesign, card, hi, drawnAt, keyRows]);
   // "Build your own design" (owner, 24 Nov 2026): each part of the home page can wear any of its layouts, so the owner can take the
   // top of one design, the About of another, the footer of a third. The designs of the "choose" screen are read once, only to
   // say which design uses which layout ("Design 2").
   // The home page exactly as the website draws it (site-adv/index.tsx): the top, the key points, the Home page's own sections in the
   // owner's order, the contact strip, the bottom. The sheet and "check my website" walk these.
   const homeRows = useMemo(() => {
-    if (!adv || storeDesign || !card) return [] as HomeRow[];
+    if (!adv || !card) return [] as HomeRow[];
     const lang = card.language === "hi" ? "hi" : "en";
     // A Shubhora partner's home is drawn with the company's sections, headings and order (lib/shubhora-page.ts): the list shows that.
     const dc = isShubhoraSellerCard(card) ? withoutFreeCard(card, true) : card;
@@ -759,8 +797,15 @@ export default function WebsiteEditPage() {
     const slug = viewPage && dc.pages.some((p) => p.slug === viewPage) ? viewPage : homeSl;
     const onHome = slug === homeSl;
     const hp = dc.pages.find((p) => p.slug === slug);
+    const top: HomeRow = { id: "hero", sec: "hero", ic: "hero", name: "Home banner", kind: hi ? "Heading और photos · हमेशा सबसे ऊपर" : "Heading and photos · always on top" };
+    const foot: HomeRow = { id: "footer", sec: "footer", ic: "footer", name: hi ? "सबसे नीचे (footer)" : "Footer", kind: hi ? "पता और links · हमेशा सबसे नीचे" : "Address and links · always at the bottom" };
+    if (onHome && keyRows.length) {
+      const own = new Map(hp?.blocks.map((b) => [b.id, b]) ?? []);
+      return [top, ...keyRows.filter((r) => !r.hidden).map((r): HomeRow => { const b = r.blockId ? own.get(r.blockId) : undefined; return { id: r.id, ws: r.key, sec: isHomeSection(r.key) && !storeDesign ? SECTION_OF_HOME[r.key] : null, ...(r.blockId ? { blk: r.blockId } : {}), name: r.name, ic: r.icon, ...(b ? { kind: kindLine(b) } : {}) }; }), foot];
+    }
+    if (bridal) return [];   // the bridal pair's own Collection / About / Contact pages: the plain list of what is written on them
     const rows: HomeRow[] = onHome
-      ? [{ id: "hero", sec: "hero", ic: "hero", name: nm("hero"), kind: hi ? "Heading और photos · हमेशा सबसे ऊपर" : "Heading and photos · always on top" }]
+      ? [top]
       : [{ id: "masthead", sec: null, ic: "masthead", name: hi ? "Page की heading" : "Page heading", kind: hi ? "Page का नाम और photo · हमेशा सबसे ऊपर" : "Page name and photo · always on top" }];
     if (onHome && sectionHasContent("trust", c, hasContact)) rows.push({ id: "trust", sec: "trust", ic: "trust", name: nm("trust"), kind: hi ? "खास आँकड़े · जगह तय है" : "Key figures · fixed position" });
     // A section the website adds by itself (the plans copy, the Google check) is not one of the owner's: fixed, no Move or Hide.
@@ -771,9 +816,11 @@ export default function WebsiteEditPage() {
     const galleryName = (card.site?.heads?.gallery?.title ?? "").trim() || (hi ? "फ़ोटो gallery" : "Photo gallery");
     if (hp) for (const p of flowParts(dc, hp, c, lang, hasContact)) rows.push({ id: p.b.id, sec: p.key, ic: p.b.kind, kind: kindLine(p.b), ...(stored.has(p.b.id) ? { blk: p.b.id } : {}), name: onHome && p.key === "gallery" ? galleryName : ("title" in p.b ? (p.b.title ?? "").trim() : "") || (p.b.kind === "story" && p.b.style === "stats" ? "Key figures" : "") || (p.b.kind === "cta" && (p.b.joinLabel ?? "").trim() ? `${hi ? "बटन" : "Button"}: ${p.b.joinLabel.trim()}` : "") || (p.key ? nm(p.key) : sectionLabel({ key: p.b.id, kind: "block", block: p.b } as Parameters<typeof sectionLabel>[0], card.language)) });
     if (sectionHasContent("cta", c, hasContact)) rows.push({ id: "cta", sec: "cta", ic: "cta", name: nm("cta"), kind: hi ? "WhatsApp और Call · जगह तय है" : "WhatsApp and Call · fixed position" });
-    rows.push({ id: "footer", sec: "footer", ic: "footer", name: nm("footer"), kind: hi ? "पता और links · हमेशा सबसे नीचे" : "Address and links · always at the bottom" });
+    rows.push({ ...foot, name: onHome && !storeDesign ? nm("footer") : foot.name });
     return rows;
-  }, [adv, storeDesign, card, advRows, hi, viewPage]);
+  }, [adv, storeDesign, bridal, card, advRows, hi, viewPage, keyRows]);
+  /** The section whose sheet is open, while it is still on the page (hidden or taken away meanwhile: the list shows again). */
+  const sheetOn = !!sheet && homeRows.some((r) => r.id === sheet.id);
   /** The page whose sections the list shows, and its name. */
   const curSlug = card ? (viewPage && card.pages.some((p) => p.slug === viewPage) ? viewPage : homeSlugOf(card)) : "home";
   const curName = card?.pages.find((p) => p.slug === curSlug)?.label || "Home";
@@ -782,11 +829,13 @@ export default function WebsiteEditPage() {
   // Where a section added now stands, read in one memo (calls that take the card stay inside memos, so the React Compiler keeps them).
   const { kitAfter, kitAfterName, kitLive, kitRole, liveSlugs } = useMemo(() => {
     const page = card?.pages.find((p) => p.slug === curSlug);
-    const after = addAfter && page?.blocks.some((b) => b.id === addAfter) ? addAfter : "";
+    // (Home kept in one list: the "+" says which of its sections it hangs under, not a block)
+    const listed = !!card && keyRows.length > 0 && curSlug === homeSlugOf(card);
+    const after = !addAfter || !card ? "" : listed ? (addAfter === "hero" ? "hero" : keyNow(card, addAfter)) : page?.blocks.some((b) => b.id === addAfter) ? addAfter : "";
     // A page with nothing on it yet (or hidden) is not on the website: a section added there is drawn on home until it is.
     const slugs = new Set(card ? livePages(card).map((p) => p.slug) : []);
-    return { kitAfter: after, kitAfterName: after ? homeRows.find((r) => r.blk === after)?.name ?? "" : "", kitLive: slugs.has(curSlug), kitRole: card && page ? pageRole(card, page) : "home", liveSlugs: slugs };
-  }, [card, curSlug, addAfter, homeRows]);
+    return { kitAfter: after, kitAfterName: !after ? "" : (listed ? homeRows.find((r) => (after === "hero" ? r.id === "hero" : r.ws === after)) : homeRows.find((r) => r.blk === after))?.name ?? "", kitLive: slugs.has(curSlug), kitRole: card && page ? pageRole(card, page) : "home", liveSlugs: slugs };
+  }, [card, curSlug, addAfter, homeRows, keyRows]);
   useEffect(() => { homeRowsRef.current = homeRows; }, [homeRows]);
   const haveCard = !!card;
   useEffect(() => {
@@ -798,23 +847,28 @@ export default function WebsiteEditPage() {
   }, [haveCard]);
   /** The Home page's sections the owner hid: listed so each can be shown again. */
   const hiddenHome = useMemo(() => {
-    if (!adv || storeDesign || !card) return [] as { id: string; name: string }[];
+    if (!adv || !card) return [] as { id: string; name: string }[];
     const hid = new Set(card.site?.home?.hidden ?? []);
     const sl = viewPage && card.pages.some((p) => p.slug === viewPage) ? viewPage : homeSlugOf(card);
+    if (sl === homeSlugOf(card) && keyRows.length) return keyRows.filter((r) => r.hidden).map((r) => ({ id: r.id, name: r.name }));
+    if (bridal) return [];
     const hp = card.pages.find((p) => p.slug === sl);
     return (hp?.blocks ?? []).filter((b) => hid.has(b.id) && !isEmptyBlock(b)).map((b) => ({ id: b.id, name: ("title" in b ? (b.title ?? "").trim() : "") || sectionLabel({ key: b.id, kind: "block", block: b } as Parameters<typeof sectionLabel>[0], card.language) }));
-  }, [adv, storeDesign, card, viewPage]);
-  const [mixDesigns, setMixDesigns] = useState<{ hero?: string; sections?: Record<string, string> }[] | null>(null);
+  }, [adv, bridal, card, viewPage, keyRows]);
+  /** What is written on Home and the design on show has no place for (a video, a form, a button of an older website): offered to be shown. */
+  const homeLeft = useMemo(() => (adv && card && (!viewPage || viewPage === homeSlugOf(card)) ? leftOut(card).map((b) => ({ id: b.id, name: ownName(b, hi) })) : []), [adv, card, viewPage, hi]);
+  /** The twelve designs of the owner's work: which layouts suit this business (the layout picker), and the colours each came in (the first
+   *  swatch of the colour row). `whole`: it draws its sections itself and says nothing about layouts. */
+  const [mixDesigns, setMixDesigns] = useState<{ seed: string; whole: boolean; palette?: { key?: string; color?: string }; hero?: string; sections?: Record<string, string> }[] | null>(null);
   const mixCardId = s?.hasCard ? s.cardId : undefined;
   useEffect(() => {
-    if ((tab !== "look" && !sheet) || !adv || storeDesign || mixDesigns || !mixCardId) return;
+    if ((tab !== "look" && (!sheet || storeDesign)) || !adv || mixDesigns || !mixCardId) return;
     let live = true;
-    void api<{ designs?: { spec?: { seed?: string; hero?: string; sections?: Record<string, string> } }[] }>("/api/card/advanced", { method: "POST", json: { cardId: mixCardId, more: true } }).then((r) => {
+    void api<{ designs?: { group?: string; palette?: { key?: string; color?: string }; spec?: { seed?: string; hero?: string; sections?: Record<string, string> } }[] }>("/api/card/advanced", { method: "POST", json: { cardId: mixCardId, more: true } }).then((r) => {
       if (!live) return;
-      const all = r.ok && r.data.designs?.length ? r.data.designs : [];
-      // The same twelve (a trade's finished templates) or six, in the same order, as the "choose a design" screen numbers them.
-      const fixed = all.filter((d) => String(d.spec?.seed ?? "").includes("|fix:"));
-      setMixDesigns((fixed.length >= 12 ? fixed.slice(0, 12) : [...fixed, ...all.filter((d) => !fixed.includes(d))].slice(0, 12)).map((d) => ({ hero: d.spec?.hero, sections: d.spec?.sections ?? {} })));
+      // The twelve of the work, as the "choose a design" screen numbers them; `palette` = the colours a design came in.
+      setMixDesigns((r.ok && Array.isArray(r.data.designs) ? r.data.designs : []).filter((d) => d.group !== "own")
+        .map((d) => ({ seed: String(d.spec?.seed ?? ""), whole: !!wholeSections(d.spec?.seed), palette: d.palette, hero: d.spec?.hero, sections: d.spec?.sections ?? {} })));
     }).catch(() => { if (live) setMixDesigns([]); });
     return () => { live = false; };
   }, [tab, sheet, adv, storeDesign, mixDesigns, mixCardId]);
@@ -822,6 +876,9 @@ export default function WebsiteEditPage() {
   // "save ka button laga do"), so trying ten layouts does not change the live website ten times. Everything else on this screen
   // still saves by itself.
   const [mixHeld, setMixHeld] = useState(false);
+
+  /** The moon tapped in a design that has no dark page: why, in one line. */
+  const [darkWhy, setDarkWhy] = useState(false);
   // A layout a part wore once (the saved one, or one tried) stays a choice when another is tried (owner, 24 Nov 2026: the first one
   // went grey after picking a second, and there was no way back to it).
   const [mixSeen, setMixSeen] = useState<Set<string>>(() => new Set());
@@ -858,7 +915,7 @@ export default function WebsiteEditPage() {
    *  (owner, 25 Nov 2026: "Real screens par click karne se screen top me chali jaati hai… ye kaam nahi kar raha"). */
   const showAdv = (k: SectionKey) => {
     const at = drawnAt.get(k);
-    const f = k === "hero" ? { top: true } : at ? { blk: at.blk, sec: k } : { sec: k };
+    const f: Spot = k === "hero" ? { top: true } : at?.wsec ? { wsec: at.wsec, sec: k } : at ? { blk: at.blk, sec: k } : { sec: k };
     const page = card && at && at.slug !== homeSlugOf(card) ? at.slug : "home";
     focusAsk.current = f; lastFocus.current = f; setSync({ text: "", page });
   };
@@ -896,7 +953,13 @@ export default function WebsiteEditPage() {
     </section>
   );
   void advOrderPanel;
-  const paletteKey = adv ? (adv.palette?.key && (adv.palette.key === "brand" || SITE_PALETTES.some((p) => p.key === adv.palette?.key)) ? adv.palette.key : "brand")
+  /** The colours a design came in ("" = none kept for it): a whole-page design's or a bridal store's own, else the ones it has in the
+   *  twelve of this work. The first swatch of the row goes back to them, in every design. */
+  const wholeOwn = adv ? ownColours(adv.seed) : null;
+  const setPal = (adv && mixDesigns?.find((d) => d.seed && d.seed === adv.seed)?.palette) || null;
+  const palNow = (adv?.palette ?? {}) as { key?: string; color?: string; own?: boolean; paint?: boolean; corners?: boolean; tone?: string };
+  const onOwnColour = !adv ? false : wholeOwn ? !(palNow.paint || (palNow.own && !lookDesign)) : !!setPal && !palNow.own;
+  const paletteKey = onOwnColour ? "" : adv ? (adv.palette?.key && (adv.palette.key === "brand" || SITE_PALETTES.some((p) => p.key === adv.palette?.key)) ? adv.palette.key : "brand")
     : style.palette && SITE_PALETTES.some((p) => p.key === style.palette) ? style.palette : "brand";
   /** A change to the Premium design itself (fonts, the top, corners): shown in the window at once, saved with Save like the rest. */
   const setAdv = (patch: Record<string, unknown>) => { if (!adv) return; focus({ top: true }); set({ advanced: { ...adv, ...patch } as NonNullable<Card["site"]>["advanced"] }); };
@@ -974,50 +1037,66 @@ export default function WebsiteEditPage() {
   /** The Showroom's home sections: its own order and hidden ones (site-advanced.ts SHOWROOM_SECTIONS), shown in the preview at once and
    *  saved with Save like every other change (owner, 30 Nov 2026: "edit options proper kaam karein jaise doosri sites par"). */
   const srParts = ((adv?.parts as ShowroomParts | undefined) ?? {});
-  // The Showroom's sections, or the bridal store's (the other whole-page design).
-  const srList = showroomOrder(srParts, wholeSections(adv?.seed) ?? STORE_SECTIONS);
-  const srHide = new Set(srParts.hide ?? []);
   const setSr = (patch: Partial<ShowroomParts>) => { if (!adv) return; set({ advanced: { ...adv, parts: { ...srParts, ...patch } } as unknown as NonNullable<Card["site"]>["advanced"] }); };
-  const srMove = (k: (typeof srList)[number], dir: -1 | 1) => { const l = [...srList]; const a = l.indexOf(k), b = a + dir; if (a < 0 || b < 0 || b >= l.length) return; [l[a], l[b]] = [l[b], l[a]]; setSr({ order: l }); };
-  const srToggle = (k: (typeof srList)[number]) => setSr({ hide: srHide.has(k) ? [...srHide].filter((x) => x !== k) : [...srHide, k] });
+  /** A section of the Home list moved past its neighbour, taken off the website or shown again — one way for every design (lib/home-rows.ts);
+   *  it goes to the website with Save. The window follows the section. */
+  function moveKey(key: string, dir: -1 | 1) {
+    const l = movedKeys(keyRows, key, dir); if (!l) return;
+    const f: Spot = { wsec: key }; focusAsk.current = f; lastFocus.current = f; if (sheet) sheetFocus.current = f;
+    setSr({ order: l });
+  }
+  function hideKey(key: string, hide: boolean) {
+    if (!card) return;
+    if (hide && sheet) {
+      // Hidden from its sheet: the sheet goes on to the section that takes its place. From the list, the list stays as it is.
+      const i = homeRows.findIndex((r) => r.id === `sec:${key}`), next = homeRows[i + 1] ?? homeRows[i - 1], f: Spot = next ? rowFocus(next) : { top: true };
+      sheetFocus.current = next ? f : null; focusAsk.current = f; lastFocus.current = f; setSheet(next ? { id: next.id } : null);
+    } else if (!hide) { const f: Spot = { wsec: key }; focusAsk.current = f; lastFocus.current = f; }
+    const n = hiddenAfter(card, key, hide);
+    if ("home" in n) setHome({ hidden: n.home }); else setSr({ hide: n.parts });
+  }
+  /** One row of the Home list: where it can go (null = it has a fixed place). */
+  function rowMoves(r: HomeRow): { up: boolean; down: boolean } | null {
+    const list = r.ws ? keyRows.filter((x) => !x.hidden) : r.blk ? homeRows.filter((x) => x.blk) : null;
+    if (!list) return null;
+    const at = r.ws ? list.findIndex((x) => "key" in x && x.key === r.ws) : list.findIndex((x) => x.id === r.id);
+    return { up: at > 0, down: at >= 0 && at < list.length - 1 };
+  }
+  /** … and the way there: a section of the list by its name, one of Home's own blocks on any other website. */
+  const rowGo = (r: HomeRow, dir: -1 | 1) => { if (r.ws) moveKey(r.ws, dir); else if (r.blk) moveHomeBlock(r.blk, dir); };
+  const rowHide = (r: HomeRow) => { if (r.ws) hideKey(r.ws, true); else if (r.blk) hideHomeBlock(r.blk, true); };
+  /** Something written on Home that this design has no place for is given one, above the last band. */
+  const showLeft = (id: string) => { if (!card) return; const site2 = placeOwn(card, id).site; if (!site2?.advanced) return; const f: Spot = { wsec: `own-${id}` }; focusAsk.current = f; lastFocus.current = f; set({ advanced: site2.advanced }); };
+  /** The main list of a whole-page design that has looks of its own (the menu, the models …): its key. */
+  const listLook = storeDesign ? keyRows.find((r) => isMainList(r.key) && lookParts[r.key])?.key ?? "" : "";
+  /** The looks one part of a whole-page design can take, drawn as small sketches. */
+  const partPicker = (k: string) => {
+    if (!lookDesign || !lookParts[k]) return null;
+    const cur = partLook(lookDesign, adv?.parts, k), L = DESIGN_PART_LABELS[lookDesign][k];
+    return (
+      <div className="grid grid-cols-3 gap-2">
+        {lookParts[k].map((id) => (
+          <button key={id} type="button" onClick={() => setShowroomPart(k, id)} aria-pressed={cur === id}
+            className={`rounded-xl border p-1.5 text-left transition ${cur === id ? "border-brand bg-brand-soft/50 ring-2 ring-brand/30" : "border-border bg-surface hover:border-brand/50"}`}>
+            {showroomDesign ? <ShowroomSketch part={k as ShowroomPartKey} id={id} /> : <LookSketch part={k} id={id} />}
+            <span className="mt-1 block text-[11px] font-semibold leading-tight">{hi ? L.opts[id][1] : L.opts[id][0]}</span>
+          </button>
+        ))}
+      </div>
+    );
+  };
   const showroomPicker = () => (
     <div className="space-y-4">
       <p className="text-[11px] text-muted">{hi ? "हर हिस्से का रूप चुनें — preview तुरंत बदलेगा। रंग, अक्षर, शब्द और फ़ोटो वही रहेंगे। Save दबाकर website पर लगाएँ।" : "Pick a look for each part — the preview changes at once. Colours, letters, words and photos stay. Press Save to put it on the website."}</p>
       {lookDesign && Object.keys(lookParts).map((k) => {
-        const cur = partLook(lookDesign, adv?.parts, k);
         const L = DESIGN_PART_LABELS[lookDesign][k];
         return (
           <div key={k}>
-            <p className="text-sm font-semibold">{hi ? L.name[1] : L.name[0]}</p>
-            <div className="mt-2 grid grid-cols-3 gap-2">
-              {lookParts[k].map((id) => (
-                <button key={id} type="button" onClick={() => setShowroomPart(k, id)} aria-pressed={cur === id}
-                  className={`rounded-xl border p-1.5 text-left transition ${cur === id ? "border-brand bg-brand-soft/50 ring-2 ring-brand/30" : "border-border bg-surface hover:border-brand/50"}`}>
-                  {showroomDesign ? <ShowroomSketch part={k as ShowroomPartKey} id={id} /> : <LookSketch part={k} id={id} />}
-                  <span className="mt-1 block text-[11px] font-semibold leading-tight">{hi ? L.opts[id][1] : L.opts[id][0]}</span>
-                </button>
-              ))}
-            </div>
+            <p className="mb-2 text-sm font-semibold">{hi ? L.name[1] : L.name[0]}</p>
+            {partPicker(k)}
           </div>
         );
       })}
-      {/* The colours of a design that draws in fixed ones (design-parts.ts DESIGN_TONES); the first = as it was before there was a choice. */}
-      {lookDesign && DESIGN_TONES[lookDesign] && (
-        <div>
-          <p className="text-sm font-semibold">{hi ? "रंग" : "Colours"}</p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {DESIGN_TONES[lookDesign]!.map((id) => {
-              const on = (partTone(lookDesign, adv?.parts) ?? DESIGN_TONES[lookDesign]![0]) === id, L = DESIGN_TONE_LABELS[id];
-              return (
-                <button key={id} type="button" onClick={() => setSr({ tone: id })} aria-pressed={on}
-                  className={`flex min-h-11 items-center gap-2 rounded-xl border px-3 text-[13px] font-semibold transition ${on ? "border-brand bg-brand-soft/50 ring-2 ring-brand/30" : "border-border bg-surface hover:border-brand/50"}`}>
-                  <span className="flex -space-x-1.5" aria-hidden="true">{L.dots.map((c) => <i key={c} className="h-5 w-5 rounded-full border-2 border-surface" style={{ background: c }} />)}</span>{hi ? L.name[1] : L.name[0]}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
     </div>
   );
   /** One part of the home page takes another layout; the window moves to that part so the change is seen. */
@@ -1097,7 +1176,7 @@ export default function WebsiteEditPage() {
   const layoutPicker = (k: SectionKey, cur: string, onPick: (id: string) => void) => {
     // retired designs (drawn as another, lib/site-advanced.ts drawnAs) are offered only to the site still storing one
     const all: readonly string[] = (k === "hero" ? HERO_IDS : (VARIANT_IDS as Record<string, readonly string[]>)[k] ?? []).filter((id) => id === cur || offered(k, id));
-    const rec = new Set((mixDesigns ?? []).map((d) => (k === "hero" ? d.hero : d.sections?.[k] ?? defOf(k))).filter((x): x is string => !!x));
+    const rec = new Set((mixDesigns ?? []).filter((d) => !d.whole).map((d) => (k === "hero" ? d.hero : d.sections?.[k] ?? defOf(k))).filter((x): x is string => !!x));
     const okOf = (id: string) => mixAllow(k, id) || cur === id || mixSeen.has(`${k}:${id}`);
     // A menu, a rate list or plans side by side belong to their own trades — even when one of this trade's 12 designs happens to use
     // one (a mobile shop was offered "Plans side by side" and "Trader's rate list", 24 Nov 2026).
@@ -1135,8 +1214,8 @@ export default function WebsiteEditPage() {
     // Opened from a section's sheet: the window stays on THAT section, on its page (owner, 25 Nov 2026: Contact strip → Edit, and the
     // window jumped to the Home banner because the part's own rule looked for a heading of its kind on Home).
     const f = sheetFocus.current;
-    if (sheet && f && !f.top && (f.sec || f.blk)) {
-      const sy = { text: "", page: curSlug, ...(f.sec ? { sec: f.sec } : {}), ...(f.blk ? { blk: f.blk } : {}) };
+    if (sheet && f && !f.top && (f.sec || f.blk || f.wsec)) {
+      const sy: Sync = { text: "", page: curSlug, ...(f.wsec ? { wsec: f.wsec } : {}), ...(f.sec ? { sec: f.sec } : {}), ...(f.blk || (f.wsec && blockId) ? { blk: f.blk ?? blockId } : {}) };
       // eslint-disable-next-line react-hooks/purity -- runs on the tap (sheetOpen is a handler), never while drawing
       pin.current = { sync: sy, at: Date.now() }; setSync(sy);
     } else pin.current = null;
@@ -1144,13 +1223,23 @@ export default function WebsiteEditPage() {
   /** The Premium page's background: light paper or dark (a dark page drops the ivory-paper "luxe" flag). */
   function setTone(t: "light" | "dark") {
     if (!adv) return;
+    // The Practice has a night of its own (design-parts.ts DESIGN_TONES).
+    if (lookDesign === "care") { setSr({ tone: t === "dark" ? "night" : "auto" }); return; }
     const { luxe: _l, ...rest } = (adv.palette ?? {}) as { luxe?: boolean } & Record<string, unknown>; void _l;
     setAdv({ palette: t === "dark" ? { ...rest, tone: "dark" } : { ...(adv.palette ?? {}), tone: "light" } });
   }
+  /** Back to the colours the design came in. */
+  const ownColour = () => {
+    if (!adv) return;
+    focus({ top: true });
+    const { own: _o, paint: _p, color: _c, ...rest } = palNow; void _o; void _p; void _c;
+    set({ advanced: { ...adv, palette: { ...rest, ...(setPal ?? {}), ...(palNow.corners ? { corners: true } : {}) } } as NonNullable<Card["site"]>["advanced"] });
+  };
   const pickColour = (key: string, color?: string) => {
     focus({ top: true });
     const nextStyle = { ...style, palette: key, ...(color !== undefined ? { color } : {}) };
-    if (adv) set({ style: nextStyle, advanced: { ...adv, palette: { ...(adv.palette ?? {}), own: true, key, ...(key === "brand" ? { color: color ?? style.color ?? card?.themeColor } : {}) } } as NonNullable<Card["site"]>["advanced"] });
+    // (a design that draws its whole page in colours of its own wears the owner's with a mark: lib/design-paint.ts)
+    if (adv) set({ style: nextStyle, advanced: { ...adv, palette: { ...(adv.palette ?? {}), own: true, ...(lookDesign ? { paint: true } : {}), key, ...(key === "brand" ? { color: color ?? style.color ?? card?.themeColor } : {}) } } as NonNullable<Card["site"]>["advanced"] });
     else set({ style: nextStyle });
   };
 
@@ -1196,7 +1285,7 @@ export default function WebsiteEditPage() {
     return list.map((x) => { const v = vis.indexOf(x); return { id: idOf(x), label: labelOf(x), up: v > 0, down: v >= 0 && v < vis.length - 1, hide: true, ...(off(x) ? { hidden: true } : {}) }; });
   };
   const barRows: BarRow[] = !card || !barOnHome ? []
-    : storeDesign ? visibleMoves(srList, (k) => srHide.has(k), (k) => `sec:${k}`, (k) => SHOWROOM_SECTION_LABELS[k][hi ? 1 : 0])
+    : keyRows.length > 0 ? visibleMoves(keyRows, (r) => r.hidden, (r) => r.id, (r) => r.name)
     : homeRows.length > 0 ? (() => {
       const own = homeRows.filter((r) => r.blk);
       return [...own.map((r, i) => ({ id: `blk:${r.blk}`, label: r.name, up: i > 0, down: i < own.length - 1, hide: true })), ...hiddenHome.map((x) => ({ id: `blk:${x.id}`, label: x.name, up: false, down: false, hide: false, hidden: true }))];
@@ -1242,10 +1331,9 @@ export default function WebsiteEditPage() {
     if (act === "look+" || act === "look-") return;
     const dir = act === "up" ? -1 : 1;
     if (kind === "sec") {
-      const key = k as (typeof srList)[number];
-      if (!srList.includes(key)) return;
-      if (act === "hide" || act === "show") { if (srHide.has(key) === (act === "show")) srToggle(key); return; }
-      const l = moveVisible(srList, key, dir, (x) => srHide.has(x)); if (l) setSr({ order: l });
+      const r = keyRows.find((x) => x.key === k); if (!r) return;
+      if (act === "hide" || act === "show") { if (r.hidden === (act === "show")) hideKey(k, act === "hide"); return; }
+      moveKey(k, dir);
     } else if (kind === "blk") {
       if (act === "hide" || act === "show") hideHomeBlock(k, act === "hide"); else moveHomeBlock(k, dir);
     } else if (kind === "hk") {
@@ -1268,11 +1356,12 @@ export default function WebsiteEditPage() {
     if (!t) return;
     const next = t.write(card, words);
     if (next === card) return;
-    if (slotName.startsWith("hero.")) touched.current.add("hero");
+    // (the banner's small line and its offer tag are the Banner panel's own settings, site.banner; the rest of the banner is site.hero)
+    if (slotName.startsWith("hero.")) touched.current.add(slotName === "hero.kicker" || slotName === "hero.badge" ? "banner" : "hero");
     if (slotName.startsWith("draft.")) touched.current.add("drafts");
     if (!slotName.startsWith("hero.") && !slotName.startsWith("draft.")) {
-      const same = (w: (typeof typed.current)[number]) => w.slot === slotName && (w.page ?? "") === (page ?? "") && (w.blockId ?? "") === (blockId ?? "");
-      typed.current = [...typed.current.filter((w) => !same(w)), { slot: slotName, text: words, ...(page ? { page } : {}), ...(blockId ? { blockId } : {}), ...(pvHi.current ? { hi: true } : {}) }];
+      const same = (w: TypedWords) => w.slot === slotName && (w.page ?? "") === (page ?? "") && (w.blockId ?? "") === (blockId ?? "");
+      typed.current = [...typed.current.filter((w) => !same(w)), { slot: slotName, text: words, was: typed.current.find(same)?.was ?? t.value, ...(page ? { page } : {}), ...(blockId ? { blockId } : {}), ...(pvHi.current ? { hi: true } : {}) }];
     }
     setNote((n) => (n?.k === "save" ? null : n));
     setCard(next); setDirty(true);
@@ -1289,13 +1378,16 @@ export default function WebsiteEditPage() {
     try {
       const u = await uploadImage(await compressToFile(file, "photo.png", 1400, 0.9, "png"), "logo");
       if (!u) { say("hero", hi ? "Photo upload नहीं हुई। दोबारा try करें।" : "Could not upload the photo. Please try again."); return; }
+      const stood = photoSlotTarget(tapState.current.card ?? card, at.slot, at.page || undefined, at.blockId)?.value ?? "";
       setCard((now) => {
         const t = now ? photoSlotTarget(now, at.slot, at.page || undefined, at.blockId) : null;
         return now && t ? t.write(now, u) : now;
       });
-      if (at.slot.startsWith("hero.")) touched.current.add("hero");
-      if (at.slot === "header.logo") touched.current.add("logoUrl");
-      setDirty(true);
+      // Which part of the Save carries it: the banner, the logo, the top of a page, the borrowed photos — or its own place in the card.
+      touched.current.add(isPicPlace(at.slot) ? "pics" : at.slot === "hero.phone" ? "banner" : at.slot === "header.logo" ? "logoUrl" : at.slot === "page.photo" ? `head:${at.page || homeSlugOf(card)}` : at.slot.startsWith("hero.") ? "hero" : "tap:photo");
+      const same = (w: TappedPhoto) => w.slot === at.slot && (w.page ?? "") === (at.page ?? "") && (w.blockId ?? "") === (at.blockId ?? "");
+      tapped.current = [...tapped.current.filter((w) => !same(w)), { slot: at.slot, url: u, was: tapped.current.find(same)?.was ?? stood, ...(at.page ? { page: at.page } : {}), ...(at.blockId ? { blockId: at.blockId } : {}) }];
+      setNote((n) => (n?.k === "save" ? null : n)); setDirty(true);
     } catch { say("hero", hi ? "Photo upload नहीं हुई। दोबारा try करें।" : "Could not upload the photo. Please try again."); }
     finally { setBusy(""); }
   }
@@ -1359,6 +1451,7 @@ export default function WebsiteEditPage() {
       const d = e.data as { type?: string; key?: string; id?: string; act?: string; slot?: string; text?: string; page?: string; blockId?: string } | null;
       if (e.origin !== window.location.origin || !d || d.key !== PREVIEW_KEY) return;
       if (d.type === "preview-bar-ask") { sendBar(frame.current, barSent.current); return; }
+      if (d.type === "preview-drawn") { const l = (d as { list?: unknown }).list; if (Array.isArray(l)) setDrawnKeys(new Set(l.filter((x): x is string => typeof x === "string"))); return; }
       if (d.type === "preview-text" || d.type === "preview-ai") pvHi.current = (d as { lang?: unknown }).lang === "hi";
       if (d.type === "preview-text" && typeof d.slot === "string" && typeof d.text === "string") { slotTextRef.current(d.slot, d.text.slice(0, 4000), d.page, d.blockId); return; }
       if (d.type === "preview-photo" && typeof d.slot === "string") { slotPhotoRef.current(d.slot, d.page, d.blockId); return; }
@@ -1407,6 +1500,8 @@ export default function WebsiteEditPage() {
         ...(JSON.stringify(site.catalog ?? null) !== JSON.stringify(before?.site?.catalog ?? null) ? { catalog: site.catalog ?? null } : {}),
         // The sections' own heading words (a section's sheet): the same rule.
         ...(JSON.stringify(site.heads ?? null) !== JSON.stringify(before?.site?.heads ?? null) ? { heads: site.heads ?? null } : {}),
+        // The photos a section borrows from the page, changed by a tap (lib/site-pics.ts): the same rule.
+        ...(JSON.stringify(site.pics ?? null) !== JSON.stringify(before?.site?.pics ?? null) ? { pics: site.pics ?? null } : {}),
         // Drafted sections (Phase 7): sent only when they differ from what is saved — a card with none sends nothing, as before.
         ...draftsPatch(site.drafts, before?.site?.drafts),
         // Booking hours (Settings → Booking hours): sent only when they differ from what is saved; null = back to the default hours.
@@ -1433,12 +1528,20 @@ export default function WebsiteEditPage() {
           const kept = typed.current.filter((w) => { const a = textSlotTarget(card, w.slot, w.page, w.blockId, { hi: w.hi }); if (!a) return false; const b = textSlotTarget(a.write(card, w.text), w.slot, w.page, w.blockId, { hi: w.hi }); return !!b && b.value === a.value; });
           return kept.length ? { words: kept.slice(-60) } : {};
         })(),
+        // Photos changed by a tap (see `tapped`), where they are still on the card; the banner's, the logo, a page's top and the borrowed
+        // ones go with their own part above.
+        ...(() => {
+          if (from) return {};
+          const all = JSON.stringify(card);
+          const kept = tapped.current.filter((w) => !/^(?:hero\.|header\.logo$|page\.photo$)/.test(w.slot) && !isPicPlace(w.slot) && all.includes(JSON.stringify(w.url)));
+          return kept.length ? { photos: kept.slice(-60) } : {};
+        })(),
         ...(from || touched.current.has("homeBlocks") ? { homeBlocks: ((from ?? card).pages.find((p) => p.slug === homeSlugOf(from ?? card))?.blocks ?? []).map((b) => b.id) } : {}),
-        ...(adv?.palette?.key ? { advancedPalette: { key: adv.palette.key, ...(adv.palette.color ? { color: adv.palette.color } : {}), ...((adv.palette as { own?: boolean }).own ? { own: true } : {}) } } : {}),
+        ...(adv?.palette?.key ? { advancedPalette: { key: adv.palette.key, ...(adv.palette.color ? { color: adv.palette.color } : {}), own: palNow.own === true, paint: palNow.paint === true } } : {}),
         ...(adv ? { advancedLook: { heading: (adv.fonts as { heading?: string } | undefined)?.heading, hero: adv.hero, shape: adv.shape, tone: (adv.palette as { tone?: string } | undefined)?.tone, ...((adv.palette as { corners?: boolean } | undefined)?.corners ? { corners: true } : {}), ...(Array.isArray(adv.order) ? { order: adv.order as string[] } : {}), ...(adv.sections && typeof adv.sections === "object" ? { sections: adv.sections as Record<string, string> } : {}), ...(adv.parts && typeof adv.parts === "object" ? { parts: adv.parts as Record<string, string> } : {}) } } : {}),
       } });
       if (!r.ok) { say("save", r.data.error ?? (hi ? "Save नहीं हुआ। दोबारा try करें।" : "Could not save.")); return; }
-      setDirty(false); touched.current.clear(); typed.current = []; lastSaved.current = c; setHistReset((n) => n + 1); mixHold.current = false; setMixHeld(false);
+      setDirty(false); touched.current.clear(); typed.current = []; tapped.current = []; lastSaved.current = c; setHistReset((n) => n + 1); mixHold.current = false; setMixHeld(false);
       lookUse.saved(c.site, !!from);
       if (from) { setCard((cur) => (cur ? { ...cur, site: from.site, pages: orderHome(cur.pages, homeSlugOf(cur), (from.pages.find((p) => p.slug === homeSlugOf(from))?.blocks ?? []).map((b) => b.id)) } : from)); say("save", hi ? "↩️ पहले जैसा कर दिया।" : "↩️ Put back as it was.", false); }
       else { say("save", hi ? "✅ वेबसाइट सेव हो गई — लाइव लिंक पर दिखेगी।" : "✅ Website saved — it is live on your link.", false); if (before) setUndo(before); setLiveBox(true); setLiveQr(""); setLiveCopied(false); }
@@ -1532,7 +1635,8 @@ export default function WebsiteEditPage() {
       const w = kind === "logo" ? 0 : await widthOf(file);
       const u = kind === "logo" ? await uploadImage(await compressToFile(file, "logo.png", 800, 1, "png"), "logo") : await bannerUpload(file);
       if (!u) { say(at, failed); return; }
-      if (kind === "hero") setHero({ imageUrl: u }); else if (kind === "head") setHead(curSlug, { photo: u, noPhoto: false }); else if (kind === "phone") { touched.current.add("banner"); setCard((now) => (now ? { ...now, site: { ...(now.site ?? { enabled: true }), banner: { ...(now.site?.banner ?? {}), phone: u } } } : now)); setDirty(true); focus({ top: true }); } else set({ logoUrl: u });
+      // (the part to keep in view was chosen on the photo that is gone; the server reads the new one on Save)
+      if (kind === "hero") setHero({ imageUrl: u, focus: undefined, focusOwn: undefined }); else if (kind === "head") setHead(curSlug, { photo: u, noPhoto: false }); else if (kind === "phone") { touched.current.add("banner"); setCard((now) => (now ? { ...now, site: { ...(now.site ?? { enabled: true }), banner: { ...(now.site?.banner ?? {}), phone: u } } } : now)); setDirty(true); focus({ top: true }); } else set({ logoUrl: u });
       if (w > 0 && w < (kind === "phone" ? 700 : 1000)) say(at, SMALL(w), false);
     } catch { say(at, failed); }
     finally { setBusy(""); }
@@ -1548,7 +1652,7 @@ export default function WebsiteEditPage() {
       if (!u) { say("hero", failed); return; }
       const h = site.hero ?? { headline: "", sub: "" };
       if (i >= 0) setHero({ slides: (h.slides ?? []).map((x, j) => (j !== i ? x : { ...x, imageUrl: u, focus: undefined, focusOwn: undefined })) });
-      else setHero({ imageUrl: u });
+      else setHero({ imageUrl: u, focus: undefined, focusOwn: undefined });
       if (w > 0 && w < 1000) say("hero", SMALL(w), false);
     } catch { say("hero", failed); }
     finally { setBusy(""); }
@@ -1694,7 +1798,7 @@ export default function WebsiteEditPage() {
     const g = GROUPS.find((x) => x.tabs.some((t) => t.key === key));
     if (!g) return false;
     if (embedDirty && key !== tab && !window.confirm(hi ? "बदलाव save नहीं हुआ। छोड़ दें?" : "Your change is not saved. Leave it?")) return false;
-    setEmbedDirty(false); setAtBlock(""); setGroup(g.key); pick(key as Tab); setOpen(true); window.scrollTo({ top: 0 });
+    setEmbedDirty(false); setAtBlock(""); setCatAt(""); setGroup(g.key); pick(key as Tab); setOpen(true); window.scrollTo({ top: 0 });
     // "Home banner" opened from anywhere is the Home page's; another page's banner is opened with openBanner (which sets the page after this).
     if (key === "hero") setViewPage("");
     // The window goes to what this part changes, on whichever page it lives (owner, 19 Nov 2026: Products opened and the window showed
@@ -1724,18 +1828,13 @@ export default function WebsiteEditPage() {
     next.forEach((p, i) => { if (p !== card.pages[i]) touched.current.add(`head:${p.slug}`); });
     setNote((n) => (n?.k === "save" ? null : n)); setCard({ ...card, pages: next }); setDirty(true);
   };
-  /** A whole-page design's section opened from its row: its part, with the window kept on that section of the Home page. */
-  const openStore = (k: string, part: string) => {
-    openPart(part);
-    const id = part === "text" && card ? storeBlockId(card, k) : "";
-    if (id) setAtBlock(id);
-    const sy = { text: "", page: "home", wsec: k, ...(id ? { blk: id } : {}) };
-    // eslint-disable-next-line react-hooks/purity -- runs on the tap (a handler), never while drawing
-    pin.current = { sync: sy, at: Date.now() }; setSync(sy);
-  };
+
   /** Where a part's content sits on the website: { page, text (the section's heading), alt (its first lines) }; null = leave it to the part's own rule. */
-  function partPlace(key: string): { text: string; page?: string; alt?: string[]; sec?: string; blk?: string } | null {
+  function partPlace(key: string): Sync | null {
     if (!card) return null;
+    // Home kept in one list (every design of a new website): the section of that list this part fills.
+    const own = keyRows.length ? rowOfForm(card, keyRows, key === "photos" ? "gallery" : key) : undefined;
+    if (own && !["hero", "home", "text", "pages", "buttons"].includes(key)) return { text: "", page: "home", wsec: own.key };
     const KINDS: Record<string, string[][]> = {
       products: [["product"], ["table"], ["services"]], reviews: [["testimonials"]], about: [["about"]], details: [["services"], ["highlights"]],
       where: [["hours", "location"]], photos: [["gallery", "image", "carousel"]], gallery: [["gallery"], ["image", "carousel"]],
@@ -1765,7 +1864,7 @@ export default function WebsiteEditPage() {
   const contactGo = (k?: Tab) => { if (k) openPart(k); else toList(); };
   const unsaved = dirty || embedDirty;
   /** The tab that holds what is open (a part's own screen, a section's sheet), else the one picked. */
-  const curTab: RTab = open ? ({ content: "sections", design: "design", contact: "info", settings: "settings" } as Record<string, RTab>)[group] ?? rtab : sheet ? "sections" : rtab;
+  const curTab: RTab = open ? ({ content: "sections", design: "design", contact: "info", settings: "settings" } as Record<string, RTab>)[group] ?? rtab : sheetOn ? "sections" : rtab;
   const goTab = (k: RTab) => {
     if (open) {
       if (embedDirty && !window.confirm("Your change is not saved. Go back without saving?")) return;
@@ -1775,12 +1874,12 @@ export default function WebsiteEditPage() {
     setMore(true); setRtab(k); window.scrollTo({ top: 0 });
   };
   /** The short first screen is showing: no part or section open, "More options" not picked. */
-  const simple = !open && !sheet && !more;
+  const simple = !open && !sheetOn && !more;
   const liveUrl = `${s.url}?view=site`;
   const doSave = () => { if (embedDirty) { setNote(null); ownAfter.current = dirty; setSaveTick((n) => n + 1); } else if (dirty) void save(); };
   const doBack = () => {
     if (open) { toList(); return; }
-    if (sheet) { sheetClose(); return; }
+    if (sheetOn) { sheetClose(); return; }
     if (unsaved && !window.confirm("Your changes are not saved. Leave without saving?")) return;
     goBack(router, "/poster/site");
   };
@@ -1914,24 +2013,34 @@ export default function WebsiteEditPage() {
         const i = homeRows.findIndex((r) => r.id === sheet.id); const row = homeRows[i]; if (!row) return null;
         if (row.id === "masthead") return null;   // the Banner panel edits a page's top (openBanner)
         const sec = row.sec;
-        const w = row.blk ? partFor(card, { kind: "block", blockId: row.blk }, true) : sheetWords(sec ?? "hero");
+        // The form that holds this section's words, photos or list: by what the section is, the same in every design (lib/home-parts.ts).
+        const form = row.ws ? formOf(card, row.ws) : null;
+        const w: { key: string; blockId?: string } = form ? { key: form.tab, blockId: form.blockId } : row.blk ? partFor(card, { kind: "block", blockId: row.blk }, true) : sheetWords(sec ?? "hero");
         // The photo button only where that screen edits THIS section: the About screen edits the first About only, Products edits the
         // products (not a list of services), Photo library the first gallery. A second About ("Our craft & service" on Contact) or a
         // services list opened the Home page's About / the products instead (final test, 25 Nov 2026): their photos are in their own text.
-        const ph = sec && !(row.blk && w.key === "text") ? SHEET_PHOTO[sec] : undefined;
+        const ph = sec && !row.ws && !(row.blk && w.key === "text") ? SHEET_PHOTO[sec] : undefined;
         const bk = row.blk ? card.pages.flatMap((p) => p.blocks).find((b) => b.id === row.blk) : undefined;
         const withPics = !!bk && ["about", "services", "product", "gallery", "image", "carousel", "story", "showcase"].includes(bk.kind);
         const isHero = sec === "hero";
         const stored = isHero ? String(adv.hero ?? "") : sec ? (adv.sections as Record<string, string> | undefined)?.[sec] : undefined;
-        const ids: readonly string[] = (!sec ? [] : isHero ? HERO_IDS : (VARIANT_IDS as Record<string, readonly string[]>)[sec] ?? []).filter((id) => id === stored || offered(sec ?? "", id));
+        // The looks this section can take: one of the section designs, or the looks a whole-page design has for it.
+        const ids: readonly string[] = (!sec || storeDesign ? [] : isHero ? HERO_IDS : (VARIANT_IDS as Record<string, readonly string[]>)[sec] ?? []).filter((id) => id === stored || offered(sec ?? "", id));
         const cur = sec ? curOf(sec) : "";
-        const own = homeRows.filter((r) => r.blk), at = own.findIndex((r) => r.id === row.id);
+        const lookKey = isHero ? "hero" : row.ws ?? "";
+        const moves = rowMoves(row);
+        const onHomePage = curSlug === homeSlugOf(card);
+        // Whose words stand over it (lib/site-heads.ts): the design's section by its own part; one the owner added by its own title.
+        const headPart = row.ws ? headPartOf(card, row.ws) : sec === "footer" ? "footer"
+          : !onHomePage || !canPages || !sec ? "" : sec === "services" ? "services" : sec === "trust" ? (!row.blk && cur === "split-cards" ? "trust" : "") : isOwnPart(sec) ? sec : "";
+        const ownTitle = row.blk && (row.ws || !onHomePage) ? textSlotTarget(card, "block.1.title", curSlug, row.blk) : null;
+        const aboutPhoto = (row.ws === "about" || (sec === "about" && bk?.kind === "about")) && !!photoSlotTarget(card, "about.photo", undefined, row.blk);
         const BIG = "flex items-center justify-center gap-2 rounded-xl border border-border bg-surface px-3 py-3 text-sm font-semibold text-ink hover:bg-surface2";
         const MAIN = "flex items-center justify-center gap-2 rounded-xl grad-brand px-3 py-3 text-sm font-semibold text-white shadow-[0_6px_14px_-6px_rgba(47,91,245,0.7)] hover:brightness-[0.97]";
         return (
         <section className="overflow-hidden rounded-2xl border border-border bg-surface shadow-[0_1px_2px_rgba(16,24,40,0.06),0_12px_28px_-10px_rgba(16,24,40,0.18)]">
           <div className="flex items-center gap-2 border-b border-border px-2.5 py-2">
-            <div className="min-w-0 flex-1 pl-1"><p className="text-[11px] text-muted">{hi ? `Home page का हिस्सा ${i + 1} / ${homeRows.length}` : `Home page · section ${i + 1} of ${homeRows.length}`}</p><p className="truncate text-sm font-bold text-ink">{row.name}</p></div>
+            <div className="min-w-0 flex-1 pl-1"><p className="text-[11px] text-muted">{hi ? `${curName} page का हिस्सा ${i + 1} / ${homeRows.length}` : `${curName} page · section ${i + 1} of ${homeRows.length}`}</p><p className="truncate text-sm font-bold text-ink">{row.name}</p></div>
             <button type="button" disabled={i === 0 || homeRows[i - 1]?.id === "masthead"} onClick={() => sheetGo(i - 1)} className={TBW}>{hi ? "पिछला" : "Previous"}</button>
             {i < homeRows.length - 1
               ? <button type="button" onClick={() => sheetGo(i + 1)} className={TBW}>{hi ? "अगला" : "Next"}</button>
@@ -1939,28 +2048,35 @@ export default function WebsiteEditPage() {
           </div>
           <div className="space-y-4 p-3">
             {/* What this small screen is, in one line (owner, 22 Dec 2026: "pencil dikha rakhi hai par samajh nahi aa raha what it is"). */}
-            <p className="text-[12.5px] leading-snug text-muted">{hi ? "यह आपके Home page का एक हिस्सा है — ऊपर की खिड़की में यही दिख रहा है। नीचे से इसे बदलें, ऊपर-नीचे करें या छिपाएँ।" : "This is one part of your Home page — the window shows it now. Below you can change it, move it or hide it."}</p>
-            <div className={`grid gap-2 ${ph && ph !== w.key ? "grid-cols-2" : ""}`}>
-              <button type="button" onClick={() => sheetOpen(w.key, w.blockId)} className={MAIN}><Pencil className="h-4 w-4" /> {ph === w.key ? (w.key === "products" ? "Edit products" : w.key === "gallery" ? (hi ? "Albums, photos और videos" : "Albums, photos & videos") : w.key === "photos" ? (sec === "hero" ? "Change banner photos" : "Change photos") : sec === "about" ? (hi ? "आपकी कहानी (About की लिखाई) और logo" : "Your story (the About words) & logo") : (hi ? "इस हिस्से के शब्द और photo बदलें" : "Change this section's words & photo")) : w.key === "text" ? (withPics ? (hi ? "इस हिस्से के शब्द और photos बदलें" : "Change this section's words & photos") : bk?.kind === "cta" ? (hi ? "बाकी लिखाई (heading, line)" : "More words (heading, line)") : (hi ? "इस हिस्से के शब्द बदलें" : "Change this section's words")) : (hi ? `बदलें: ${lab(w.key)?.[0] ?? "text"}` : `Change: ${lab(w.key)?.[0] ?? "text"}`)}</button>
+            <p className="text-[12.5px] leading-snug text-muted">{hi ? `यह आपके ${curName} page का एक हिस्सा है — ऊपर की खिड़की में यही दिख रहा है। नीचे से इसे बदलें, ऊपर-नीचे करें या छिपाएँ।` : `This is one part of your ${curName} page — the window shows it now. Below you can change it, move it or hide it.`}</p>
+            {row.ws && drawnKeys && !drawnKeys.has(row.ws) && <p className="flex items-start gap-2 rounded-xl bg-[#fff7ed] px-3 py-2 text-[12.5px] text-[#9a3412]"><Info className="mt-0.5 h-4 w-4 shrink-0" /> {hi ? "इस हिस्से में अभी दिखाने लायक कुछ नहीं है, इसलिए website पर नहीं दिख रहा। नीचे वाले बटन से भरें — भरते ही दिखने लगेगा।" : "There is nothing to show in this section yet, so the website leaves it out. Fill it with the button below — it appears at once."}</p>}
+            <div className={`grid gap-2 ${(ph && ph !== w.key) || aboutPhoto ? "grid-cols-2" : ""}`}>
+              <button type="button" onClick={() => sheetOpen(w.key, w.blockId)} className={MAIN}><Pencil className="h-4 w-4" /> {w.key === "products" || w.key === "gallery" || w.key === "about" || ph === w.key ? (w.key === "products" ? (hi ? "Products / services बदलें" : "Edit products / services") : w.key === "gallery" ? (hi ? "Albums, photos और videos" : "Albums, photos & videos") : w.key === "photos" ? (sec === "hero" ? "Change banner photos" : "Change photos") : w.key === "about" ? (hi ? "आपकी कहानी (About की लिखाई) और logo" : "Your story (the About words) & logo") : (hi ? "इस हिस्से के शब्द और photo बदलें" : "Change this section's words & photo")) : w.key === "text" ? (withPics ? (hi ? "इस हिस्से के शब्द और photos बदलें" : "Change this section's words & photos") : bk?.kind === "cta" ? (hi ? "बाकी लिखाई (heading, line)" : "More words (heading, line)") : (hi ? "इस हिस्से के शब्द बदलें" : "Change this section's words")) : (hi ? `बदलें: ${lab(w.key)?.[0] ?? "text"}` : `Change: ${lab(w.key)?.[0] ?? "text"}`)}</button>
               {ph && ph !== w.key && <button type="button" onClick={() => sheetOpen(ph)} className={BIG}><Camera className="h-4 w-4" /> {hi ? "Photo बदलें" : "Change photo"}</button>}
+              {aboutPhoto && <button type="button" onClick={() => slotPhotoAsk("about.photo", "", row.blk)} className={BIG}><Camera className="h-4 w-4" /> {hi ? "Photo बदलें" : "Change photo"}</button>}
             </div>
             <p className="-mt-2 text-[11.5px] text-muted">{hi ? "दबाने पर इस हिस्से का अपना form खुलता है। वहाँ बदलकर ऊपर Save दबाएँ।" : "A tap opens this section's own form. Change it there, then press Save on top."}</p>
-            {/* The section's own heading words (site.heads): where the shared heading draws them — a website made of sections. */}
-            {canPages && isOwnPart(sec) && (() => {
-              const hs = site.heads?.[sec]; const put = (patch: HeadSet) => set({ heads: withHead(site.heads, sec, patch) ?? undefined });
+            {/* The words over the section, the same three fields in every design: the small label, the heading, the line under it. */}
+            {ownTitle && <HeadFields hi={hi} value={{ title: ownTitle.value }} noKicker noLine onChange={(p) => { if (p.title !== undefined) slotText("block.1.title", p.title, "", row.blk); }} note={hi ? "Preview में तुरंत दिखता है; रखने के लिए ऊपर Save दबाएँ।" : "Shows in the preview at once; press Save on top to keep it."} />}
+            {headPart === "services" && <HeadFields hi={hi} value={{ kicker: site.catalog?.kicker, title: textSlotTarget(card, "services.title", undefined, row.blk)?.value, line: site.catalog?.line }} noTitle={!textSlotTarget(card, "services.title", undefined, row.blk)}
+              onChange={(p) => { if (p.kicker !== undefined) slotText("services.kicker", p.kicker); if (p.title !== undefined) slotText("services.title", p.title, "", row.blk); if (p.line !== undefined) slotText("services.lede", p.line); }} />}
+            {headPart === "about" && <HeadFields hi={hi} value={{ kicker: site.heads?.about?.kicker, title: textSlotTarget(card, "about.title", undefined, row.blk)?.value }} noTitle={!textSlotTarget(card, "about.title", undefined, row.blk)} noLine
+              onChange={(p) => { if (p.kicker !== undefined) set({ heads: withHead(site.heads, "about", { kicker: p.kicker }) ?? undefined }); if (p.title !== undefined) slotText("about.title", p.title, "", row.blk); }} />}
+            {isOwnPart(headPart) && headPart !== "about" && (() => {
+              const part = headPart, hs = site.heads?.[part]; const put = (patch: HeadSet) => set({ heads: withHead(site.heads, part, patch) ?? undefined });
               const two = (name: string, on: boolean, flip: (on: boolean) => void) => (
                 <div className={HEAD_GROUP}><p className={HEAD_CAP}>{name}</p><div className="mt-2 grid grid-cols-2 gap-2">
                   <button type="button" aria-pressed={on} onClick={() => flip(true)} className={headChip(on)}>{hi ? "दिखाएँ" : "Show"}</button>
                   <button type="button" aria-pressed={!on} onClick={() => flip(false)} className={headChip(!on)}>{hi ? "छिपाएँ" : "Hide"}</button>
                 </div></div>);
-              const extra = sec === "gallery" ? (
+              const extra = part === "gallery" ? (
                 <div className={HEAD_GROUP}><p className={HEAD_CAP}>{hi ? "ज़्यादा से ज़्यादा कितनी photos" : "How many photos at most"}</p><div className="mt-2 grid grid-cols-5 gap-2">
                   {GALLERY_COUNTS.map((n) => <button key={n} type="button" aria-pressed={hs?.count === n} onClick={() => put({ count: n })} className={headChip(hs?.count === n)}>{n}</button>)}
                   <button type="button" aria-pressed={!hs?.count} onClick={() => put({ count: undefined })} className={headChip(!hs?.count)}>{hi ? "अपने आप" : "Auto"}</button>
                 </div><p className="mt-1 text-[11.5px] text-muted">{hi ? "Design अपनी बनावट के हिसाब से इससे कम भी दिखा सकता है।" : "A design may draw fewer than this to keep its shape."}</p></div>)
-                : sec === "proof" ? two(hi ? "Rating की line (4.8 ★ · 120 reviews)" : "The rating line (4.8 ★ · 120 reviews)", hs?.avg !== "off", (on) => put({ avg: on ? undefined : "off" }))
-                : sec === "faq" ? two(hi ? "“कोई और सवाल है?” का बटन" : "The “Still have a question?” button", hs?.ask !== "off", (on) => put({ ask: on ? undefined : "off" })) : null;
-              return sec === "footer"
+                : part === "proof" && !bridal && lookDesign !== "profile" ? two(hi ? "Rating की line (4.8 ★ · 120 reviews)" : "The rating line (4.8 ★ · 120 reviews)", hs?.avg !== "off", (on) => put({ avg: on ? undefined : "off" }))
+                : part === "faq" && !storeDesign ? two(hi ? "“कोई और सवाल है?” का बटन" : "The “Still have a question?” button", hs?.ask !== "off", (on) => put({ ask: on ? undefined : "off" })) : null;
+              return part === "footer"
                 ? <HeadFields hi={hi} value={hs} onChange={put} lineOnly lineName={hi ? "Footer की line (नाम के नीचे)" : "The footer's line (under your name)"} note={hi ? "खाली = आपकी tagline, जैसा अभी है। हर page के footer में यही दिखती है।" : "Empty = your tagline (or the start of your About), as now. It shows in the footer of every page. The smallest footer design has no line."} />
                 : <HeadFields hi={hi} value={hs} onChange={put} extra={extra} />;
             })()}
@@ -1968,7 +2084,7 @@ export default function WebsiteEditPage() {
                 sheet it was only reachable from the Library (editor test, 20 Dec 2026). */}
             {row.blk && (bk?.kind === "services" || bk?.kind === "product") && (
               <button type="button" onClick={() => {
-                const sy = { text: "", page: "home", blk: row.blk, ...(row.sec ? { sec: row.sec } : {}) };
+                const sy: Sync = { text: "", page: onHomePage ? "home" : curSlug, blk: row.blk, ...(row.ws ? { wsec: row.ws } : {}), ...(row.sec ? { sec: row.sec } : {}) };
                 pin.current = { sync: sy, at: Date.now() }; setSync(sy);
                 setEmbedDirty(false); setEmbedView(null); setSheet(null); setAtBlock(""); setGroup("content"); setTab("products"); setOpen(true); window.scrollTo({ top: 0 });
               }} className="flex w-full items-center gap-3 rounded-xl border border-brand/40 bg-brand-soft px-3 py-3 text-left">
@@ -2004,8 +2120,7 @@ export default function WebsiteEditPage() {
                 </div>
               );
             })()}
-            {/* The About's heading and photo are in its own text (the About screen has the story only). */}
-            {sec === "about" && bk?.kind === "about" && w.key !== "text" && <button type="button" onClick={() => sheetOpen("text", bk.id)} className={BIG + " w-full"}><Camera className="h-4 w-4" /> {hi ? "इस हिस्से की heading और बगल वाली photo" : "This section's heading & its side photo"}</button>}
+
             {isHero && <BannerKeep hi={hi} card={card} onKeep={keepBanner} onReplace={replaceBanner} replacing={busy === "hero"} onPhotos={() => sheetOpen("photos")} />}
             {sec && ids.length > 1 && <div>
               <p className="text-[13px] font-bold text-ink">{hi ? "इस हिस्से का design" : "Design of this section"}</p><p className="text-[12px] text-muted">{hi ? "कोई design दबाएँ — खिड़की में तुरंत बदलता है; रखने के लिए Save दबाएँ।" : "Tap a design — the window changes at once; press Save to keep it."}</p>
@@ -2013,13 +2128,17 @@ export default function WebsiteEditPage() {
                 {layoutPicker(sec, cur, (id) => sheetLayout(sec, id))}
               </div>
             </div>}
-            {row.blk
+            {storeDesign && !row.blk && (lookParts[lookKey] ? <div>
+              <p className="text-[13px] font-bold text-ink">{hi ? "इस हिस्से का design" : "Design of this section"}</p><p className="mb-2 text-[12px] text-muted">{hi ? "कोई design दबाएँ — खिड़की में तुरंत बदलता है; रखने के लिए Save दबाएँ।" : "Tap a design — the window changes at once; press Save to keep it."}</p>
+              {partPicker(lookKey)}
+            </div> : <p className="flex items-start gap-1.5 text-[12px] text-muted"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" /> <span>{hi ? "इस हिस्से की बनावट इस design की अपनी है। दूसरी बनावट चाहिए तो " : "How this section is laid out belongs to this design. For another layout, pick "}<Link href="/poster/site/choose?all=1" className="font-semibold text-brand-ink hover:underline">{hi ? "अपने 12 designs में से दूसरा चुनें" : "another of your 12 designs"}</Link>{hi ? " — शब्द और photos वही रहेंगे।" : " — your words and photos stay."}</span></p>)}
+            {moves
               ? <div>
                   <p className="text-[13px] font-bold text-ink">{hi ? "ऊपर-नीचे करें या छिपाएँ" : "Move or hide this section"}</p>
                   <div className="mt-1.5 flex flex-wrap gap-2">
-                    <button type="button" disabled={at <= 0} onClick={() => moveHomeBlock(row.blk!, -1)} className={TBW}><ChevronUp className="h-4 w-4" /> {hi ? "ऊपर करें" : "Move up"}</button>
-                    <button type="button" disabled={at < 0 || at >= own.length - 1} onClick={() => moveHomeBlock(row.blk!, 1)} className={TBW}><ChevronDown className="h-4 w-4" /> {hi ? "नीचे करें" : "Move down"}</button>
-                    <button type="button" onClick={() => hideHomeBlock(row.blk!, true)} className={TBW}><EyeOff className="h-4 w-4" /> {hi ? "छिपाएँ" : "Hide"}</button>
+                    <button type="button" disabled={!moves.up} onClick={() => rowGo(row, -1)} className={TBW}><ChevronUp className="h-4 w-4" /> {hi ? "ऊपर करें" : "Move up"}</button>
+                    <button type="button" disabled={!moves.down} onClick={() => rowGo(row, 1)} className={TBW}><ChevronDown className="h-4 w-4" /> {hi ? "नीचे करें" : "Move down"}</button>
+                    <button type="button" onClick={() => rowHide(row)} className={TBW}><EyeOff className="h-4 w-4" /> {hi ? "छिपाएँ" : "Hide"}</button>
                   </div>
                 </div>
               : <p className="flex items-center gap-1.5 text-[12px] text-muted"><Info className="h-3.5 w-3.5" /> {hi ? "इस हिस्से की जगह हर website पर तय है; इसे ऊपर-नीचे नहीं किया जाता।" : "This section has a fixed place on every website; it cannot be moved."}</p>}
@@ -2030,7 +2149,7 @@ export default function WebsiteEditPage() {
       {/* ---- The first screen: the ten names of the owner's list (22 Dec 2026); the full list below is behind "Add a section" and "Settings" ---- */}
       {simple && <EditorStart hi={hi} names={{ products: allTabs.find((t) => t.key === "products")?.label }} state={(k) => (k === "you" ? (CONTACT_STEPS.slice(0, 2).some((x) => partState(card, x.key) === "empty") ? "empty" : "ok") : k === "about" ? (ABOUT_STEPS.some((x) => partState(card, x.key) === "empty") ? "empty" : "ok") : partState(card, k as Tab))} onPick={(k) => { if (openPart(k) && k === "look") setLookMode("style"); }} onSections={() => goTab("sections")} onSettings={() => goTab("settings")} />}
       {/* ---- The list: the health line, then four tabs — every job in exactly one of them ---- */}
-      {!open && !sheet && (<>
+      {!open && !sheetOn && (<>
         {more && <button type="button" onClick={() => { setMore(false); window.scrollTo({ top: 0 }); }} className="flex items-center gap-1 px-1 text-[13px] font-semibold text-brand-ink hover:underline"><ChevronLeft className="h-4 w-4" /> {hi ? "छोटी screen पर वापस" : "Back to the short screen"}</button>}
         {(() => {
           const comp = completeness(card, true);
@@ -2082,18 +2201,6 @@ export default function WebsiteEditPage() {
         {more && <>
         {/* A website still on one of the older looks (no Premium design): the same editor, but the section designs come with the new
             designs — said plainly, with the way there (owner, 24 Nov 2026: "Haryana wali id me kuch aur dikhta hai, Sunita wali me kuch aur"). */}
-        {/* The two whole-store designs (bridal couture house / lookbook) draw the page their own fixed way: no design per section.
-            (A whole-page design with looks of its own — lib/design-parts.ts — is not fixed: its looks are in "Section designs".) */}
-        {adv && storeDesign && !partsDesign && (rtab === "sections" || rtab === "design") && (
-          <div className="flex items-start gap-3 rounded-2xl border border-brand/30 bg-brand-soft/40 px-3.5 py-3">
-            <Info className="mt-0.5 h-4 w-4 shrink-0 text-brand-ink" />
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-ink">This design has a fixed layout</p>
-              <p className="mt-0.5 text-[12px] text-muted">Text and photos can be edited here. To change the design of each section, pick another of your 12 designs.</p>
-            </div>
-            <Link href="/poster/site/choose?all=1" className="shrink-0 rounded-lg bg-brand px-3 py-2 text-[12px] font-bold text-white">Choose a design</Link>
-          </div>
-        )}
         {!adv && (rtab === "sections" || rtab === "design") && (
           <div className="flex items-start gap-3 rounded-2xl border border-brand/30 bg-brand-soft/40 px-3.5 py-3">
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-brand-ink" />
@@ -2104,48 +2211,44 @@ export default function WebsiteEditPage() {
             <Link href="/poster/site/choose?all=1" className="shrink-0 rounded-lg bg-brand px-3 py-2 text-[12px] font-bold text-white">Choose a design</Link>
           </div>
         )}
-        {/* The Showroom draws its own home page: the list is ITS sections, and hiding / moving them changes the page. */}
-        {rtab === "sections" && storeDesign && curSlug === homeSlugOf(card) ? <>
-          <p className="px-1 text-[13px] font-semibold text-ink">{hi ? `${curName} page — ऊपर से नीचे` : `${curName} page — top to bottom`}</p>
-          <div className={BOX}>
-            <EdRow Icon={ImageIcon} title="Home banner" sub={hi ? "Heading और photos · हमेशा सबसे ऊपर" : "Heading and photos · always on top"} onClick={() => openPart("hero")}><button type="button" aria-label="Edit" onClick={() => openPart("hero")} className={IB}><Pencil className="h-4 w-4" /></button></EdRow>
-            {srList.map((k, i) => {
-              const off = srHide.has(k);
-              const [en, hiName, part] = SHOWROOM_SECTION_LABELS[k];
-              return (
-                <EdRow key={k} title={hi ? hiName : en} dim={off} sub={off ? (hi ? "छिपा है — website पर नहीं" : "Hidden — not on the website") : undefined} onClick={() => openStore(k, part)}>
-                  <button type="button" aria-label="Move up" disabled={i === 0} onClick={() => srMove(k, -1)} className={IB}><ChevronUp className="h-4 w-4" /></button>
-                  <button type="button" aria-label="Move down" disabled={i === srList.length - 1} onClick={() => srMove(k, 1)} className={IB}><ChevronDown className="h-4 w-4" /></button>
-                  <button type="button" aria-label={off ? "Show this section" : "Hide this section"} title={off ? "Hidden — tap to show" : "Shown on the website — tap to hide"} onClick={() => srToggle(k)} className={IB}>{off ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
-                  <button type="button" aria-label="Edit" onClick={() => openStore(k, part)} className={IB}><Pencil className="h-4 w-4" /></button>
-                </EdRow>
-              );
-            })}
-          </div>
-          <p className="px-1 text-[11px] text-muted">{partsDesign && !showroomDesign ? (hi ? "शब्द और फ़ोटो ✏️ से बदलें; banner और मुख्य सूची का रूप “Section designs” में, या पेज पर ◀ 🎨 ▶ से।" : "Words and photos with ✏️; the look of the banner and of the main list in “Section designs”, or with ◀ 🎨 ▶ on the page.") : showroomDesign ? (hi ? "शब्द और फ़ोटो ✏️ से बदलें; हेडर, banner और models का रूप “Section designs” में।" : "Words and photos with ✏️; the look of the header, banner and models in “Section designs”.") : (hi ? "शब्द और फ़ोटो ✏️ से बदलें। कोई हिस्सा तभी दिखता है जब उसमें कुछ भरा हो (जैसे बजट के लिए 3 दाम)।" : "Words and photos with ✏️. A section shows once it has something in it (e.g. three prices for “Shop by budget”).")}</p>
-        </> : rtab === "sections" && (homeRows.length > 0 ? <>
+        {/* The page's sections, top to bottom: the same rows and the same buttons whichever design is on show (owner, 27 Dec 2026:
+            "एडिट का ऑप्शन सभी का सिमिलर रहना चाहिए"). */}
+        {rtab === "sections" && (homeRows.length > 0 ? <>
           <div className="flex items-center justify-between px-1">
             <p className="text-[13px] font-semibold text-ink">{hi ? `${curName} page — ऊपर से नीचे` : `${curName} page — top to bottom`}</p>
             <button type="button" onClick={() => sheetGo(homeRows[0]?.id === "masthead" ? 1 : 0)} className="text-[12px] font-semibold text-brand-ink hover:underline">{hi ? "एक-एक करके देखें" : "Review one by one"}</button>
           </div>
           <div className={BOX}>
             <EdRow Icon={Menu} title={lab("header")[0]} sub={lab("header")[1]} onClick={() => openPart("header")} />
-            {homeRows.map((r, i) => (
-              <EdRow key={r.id} Icon={ROW_ICON[r.ic ?? ""] ?? FileText} title={r.name} sub={r.kind && !r.name.toLowerCase().startsWith((r.kind.split(" · ")[0] ?? "").toLowerCase()) ? r.kind : r.kind?.includes(" · ") ? r.kind : undefined} onClick={() => (r.id === "hero" ? openPart("hero") : sheetGo(i))}>
-                {r.blk
-                  ? <button type="button" aria-label="Hide this section" title="Shown on the website — tap to hide" onClick={() => hideHomeBlock(r.blk!, true)} className={IB}><Eye className="h-4 w-4" /></button>
-                  : <span className="w-8 shrink-0" aria-hidden />}
-                <button type="button" aria-label="Edit" title="Edit text, photo, design and position" onClick={() => (r.id === "hero" ? openPart("hero") : sheetGo(i))} className={IB}><Pencil className="h-4 w-4" /></button>
-              </EdRow>
-            ))}
+            {homeRows.map((r, i) => {
+              const mv = rowMoves(r), none = !!r.ws && !!drawnKeys && !drawnKeys.has(r.ws);
+              return (
+              <EdRow key={r.id} Icon={ROW_ICON[r.ic ?? ""] ?? FileText} title={r.name} dim={none} sub={none ? (hi ? "अभी खाली — ✏️ से भरें" : "Empty for now — fill it with ✏️") : r.kind && !r.name.toLowerCase().startsWith((r.kind.split(" · ")[0] ?? "").toLowerCase()) ? r.kind : r.kind?.includes(" · ") ? r.kind : undefined} onClick={() => (r.id === "hero" ? openPart("hero") : sheetGo(i))}>
+                <span className="flex shrink-0 items-center">
+                  {mv && <>
+                    <button type="button" aria-label="Move up" title={hi ? "ऊपर करें" : "Move up"} disabled={!mv.up} onClick={() => rowGo(r, -1)} className={IB}><ChevronUp className="h-4 w-4" /></button>
+                    <button type="button" aria-label="Move down" title={hi ? "नीचे करें" : "Move down"} disabled={!mv.down} onClick={() => rowGo(r, 1)} className={IB}><ChevronDown className="h-4 w-4" /></button>
+                    <button type="button" aria-label="Hide this section" title={hi ? "Website पर दिख रहा है — छिपाने के लिए दबाएँ" : "Shown on the website — tap to hide"} onClick={() => rowHide(r)} className={IB}><Eye className="h-4 w-4" /></button>
+                  </>}
+                  <button type="button" aria-label="Edit" title={hi ? "शब्द, photo, design और जगह बदलें" : "Edit text, photo, design and position"} onClick={() => (r.id === "hero" ? openPart("hero") : sheetGo(i))} className={IB}><Pencil className="h-4 w-4" /></button>
+                </span>
+              </EdRow>); })}
           </div>
           {hiddenHome.length > 0 && <>
-            <p className="px-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Hidden sections</p>
+            <p className="px-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-muted">{hi ? "छिपे हुए हिस्से" : "Hidden sections"}</p>
             <div className={BOX}>
-              {hiddenHome.map((x) => <EdRow key={x.id} title={x.name} sub="Hidden — not on the website" dim><button type="button" onClick={() => hideHomeBlock(x.id, false)} className={TBW}><EyeOff className="h-3.5 w-3.5" /> Show again</button></EdRow>)}
+
+              {hiddenHome.map((x) => <EdRow key={x.id} title={x.name} sub={hi ? "छिपा है — website पर नहीं" : "Hidden — not on the website"} dim><button type="button" onClick={() => (x.id.startsWith("sec:") ? hideKey(x.id.slice(4), false) : hideHomeBlock(x.id, false))} className={TBW}><Eye className="h-3.5 w-3.5" /> {hi ? "फिर दिखाएँ" : "Show again"}</button></EdRow>)}
             </div>
           </>}
-          <button type="button" onClick={() => { setAddAfter(""); sheetOpen("text", "__add"); }} className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-dashed border-border py-3 text-sm font-semibold text-brand-ink hover:bg-surface2"><Plus className="h-4 w-4" /> Add section</button>
+          {homeLeft.length > 0 && <>
+            <p className="px-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-muted">{hi ? "लिखा है, पर इस design में नहीं दिख रहा" : "Written, but not shown in this design"}</p>
+            <div className={BOX}>
+
+              {homeLeft.map((x) => <EdRow key={x.id} title={x.name} sub={hi ? "दबाकर Home page पर लगाएँ" : "Tap to put it on the Home page"} dim><button type="button" onClick={() => showLeft(x.id)} className={TBW}><Plus className="h-3.5 w-3.5" /> {hi ? "दिखाएँ" : "Show"}</button></EdRow>)}
+            </div>
+          </>}
+          <button type="button" onClick={() => { setAddAfter(""); sheetOpen("text", "__add"); }} className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-dashed border-border py-3 text-sm font-semibold text-brand-ink hover:bg-surface2"><Plus className="h-4 w-4" /> {hi ? "नया हिस्सा जोड़ें" : "Add section"}</button>
         </> : <>
           <p className="px-1 text-[13px] font-semibold text-ink">{hi ? `${curName} page — ऊपर से नीचे` : `${curName} page — top to bottom`}</p>
           {curSlug !== homeSlugOf(card) ? <div className={BOX}>
@@ -2244,21 +2347,24 @@ export default function WebsiteEditPage() {
           <div className="flex items-center justify-between gap-2 px-1">
             <p className="flex items-center gap-1 text-[11px] font-semibold text-muted"><Palette className="h-3.5 w-3.5 text-brand" /> {hi ? "रंग चुनें" : "Colour"}</p>
             {/* Background light / dark, right next to the colours (owner, 25 Oct 2026): a small two-part switch. Premium designs only. */}
-            {adv && !storeDesign && (() => {
+            {adv && (() => {
               const pal = (adv.palette ?? {}) as { key?: string; tone?: string; luxe?: boolean };
-              const cur = pal.tone === "dark" ? "dark" : "light";
-              const noDark = pal.key === "ivory" || pal.key === "pearl";
+              const cur = lookDesign === "care" ? (partTone("care", adv.parts) ? "dark" : "light") : !storeDesign && pal.tone === "dark" ? "dark" : "light";
+              // (a whole-page design is drawn on its own light paper; the Practice has a night of its own)
+              const lightOnly = storeDesign && lookDesign !== "care", noDark = lightOnly || (!storeDesign && (pal.key === "ivory" || pal.key === "pearl"));
               return (
                 <div className="inline-flex rounded-full border border-border bg-surface2 p-0.5" role="group" aria-label={hi ? "Background" : "Background"}>
                   <button type="button" onClick={() => setTone("light")} aria-pressed={cur === "light"} title={hi ? "हल्का background" : "Light background"}
                     className={`grid h-7 w-7 place-items-center rounded-full transition ${cur === "light" ? "bg-white text-[#d97706] shadow-sm" : "text-muted"}`}><Sun className="h-4 w-4" /></button>
-                  <button type="button" onClick={() => setTone("dark")} disabled={noDark} aria-pressed={cur === "dark"} title={hi ? "गहरा background" : "Dark background"}
+                  <button type="button" onClick={() => (lightOnly ? setDarkWhy((v) => !v) : setTone("dark"))} disabled={noDark && !lightOnly} aria-pressed={cur === "dark"} title={hi ? "गहरा background" : "Dark background"}
                     className={`grid h-7 w-7 place-items-center rounded-full transition disabled:opacity-30 ${cur === "dark" ? "bg-[#15171c] text-white shadow-sm" : "text-muted"}`}><Moon className="h-4 w-4" /></button>
                 </div>
               );
             })()}
           </div>
+          {darkWhy && storeDesign && <p role="note" className="mt-1.5 rounded-lg bg-brand-soft/40 px-3 py-2 text-[12px] leading-snug text-ink">{hi ? "इस design का background हल्का ही रहता है। गहरी website चाहिए तो अपने 12 designs में से गहरा वाला चुनें; शब्द और photos वही रहेंगे।" : "This design keeps a light background. For a dark website, pick a dark one of your 12 designs; your words and photos stay."}</p>}
           <div className="mt-1.5 flex gap-2.5 overflow-x-auto pb-1">
+            {adv && (wholeOwn || setPal) && <Swatch p={ownSwatch(wholeOwn, setPal, palNow.color ?? card.themeColor)} on={onOwnColour} onClick={ownColour} label={hi ? "Design का" : "Design's"} />}
             <Swatch p={brand} on={paletteKey === "brand"} onClick={() => pickColour("brand")} label={hi ? "आपका" : "Yours"} />
             {SITE_PALETTES.filter((p) => p.key !== "brand").map((p) => <Swatch key={p.key} p={p} on={paletteKey === p.key} onClick={() => pickColour(p.key)} label={hi ? p.hi : p.name} />)}
           </div>
@@ -2284,22 +2390,24 @@ export default function WebsiteEditPage() {
           <span className="min-w-0"><span className="block text-[14px] font-bold text-brand-ink">{addReq ? (hi ? "नया हिस्सा जुड़ गया" : "New section added") : (hi ? "यहाँ नया हिस्सा जोड़ें" : "Add a new section")}</span><span className="block text-[12px] text-ink">{addReq ? (hi ? "नीचे इसे भरें, फिर ऊपर Save दबाएँ।" : "Fill it in below, then press Save on top.") : (hi ? "यहाँ tap करें और सूची से चुनें — जो चुनेंगे वह इस page पर जुड़ जाएगा।" : "Tap here and pick one from the list — it is added to this page.")}</span></span>
         </button>
       )}
-      {/* Any page of a Premium design made of sections (16 Dec 2026; it was the home page only): the section stands on this page. */}
-      {tab === "text" && atBlock === "__add" && card && adv && !storeDesign && <KitSections card={card} cardId={s.cardId} hi={hi} onDrafts={(d) => set({ drafts: d })}
+      {/* Any page of a Premium design (16 Dec 2026; it was the home page only): the section stands on this page; a whole-page design draws
+          them in its own style (site-adv/draft-host.tsx). */}
+      {tab === "text" && atBlock === "__add" && card && adv && <KitSections card={card} cardId={s.cardId} hi={hi} onDrafts={(d) => set({ drafts: d })}
         at={{ page: curSlug, ...(kitAfter ? { after: kitAfter } : {}) }} pageName={barOnHome || !kitLive ? "" : curName} afterName={kitLive ? kitAfterName : ""} role={kitRole} />}
       {tab !== "products" && embedPane}
       {tab === "products" && card && (
-        <CatalogPanel hi={hi} word={tradeWord ? tradeWord.charAt(0).toUpperCase() + tradeWord.slice(1) : ""} products={catCount.products} services={catCount.services}
+        <CatalogPanel key={catAt} openAt={catAt} hi={hi} word={tradeWord ? tradeWord.charAt(0).toUpperCase() + tradeWord.slice(1) : ""} products={catCount.products} services={catCount.services}
           phoneView={phoneView} onPhoneView={setPhoneView} unsaved={dirty} itemsDirty={embedDirty} onStep={showCatalog}
-          // (the heading, label and line only where the home page draws them: a Premium design made of sections)
-          premium={!!adv} sections={canPages} made={canPages && !partsDesign} hasListPage={!!catListPage}
+          // (the heading, label and line, how many and the button's words: every Premium design draws them, the bridal pair its own way)
+          premium={!!adv} sections={canPages} made={canPages} hasListPage={!!catListPage}
           onListPage={() => { if (catListPage) { pin.current = null; setSync({ text: "", page: catListPage.slug }); } }}
-          {...(canPages ? { heading: catTitle?.value, onHeading: (v: string) => slotText("services.title", v) } : {})}
+          {...(adv ? { heading: catTitle?.value, onHeading: (v: string) => slotText("services.title", v) } : {})}
           {...(adv ? { catalog: site.catalog ?? null, onCatalog: (c: NonNullable<Card["site"]>["catalog"] | null) => { showCatalog(); set({ catalog: c ?? undefined }); }, autoKicker: catCount.products ? (hi ? "प्रोडक्ट" : "Products") : (hi ? "सेवाएँ" : "Services") } : {})}
-          designSlot={canPages && adv && VARIANT_IDS.services.length > 1
+          designSlot={listLook ? <div><p className="mb-2 text-[12px] text-muted">{hi ? "कोई design दबाएँ — preview तुरंत बदलता है; रखने के लिए ऊपर Save दबाएँ।" : "Tap a design — the preview changes at once; press Save on top to keep it."}</p>{partPicker(listLook)}</div>
+            : adv && !storeDesign && VARIANT_IDS.services.length > 1
             // eslint-disable-next-line react-hooks/refs -- the design chooser reads its refs on a tap, as in the section sheet
             ? <div><p className="mb-2 text-[12px] text-muted">{hi ? "कोई design दबाएँ — preview तुरंत बदलता है; रखने के लिए ऊपर Save दबाएँ।" : "Tap a design — the preview changes at once; press Save on top to keep it."}</p>{layoutPicker("services", curOf("services"),(id) => setAdvSection("services", id))}</div>
-            : <p className="rounded-lg bg-brand-soft/40 px-3 py-2 text-[12px] leading-snug text-ink">{adv ? (hi ? "इस design में यह हिस्सा design खुद बनाता है, इसलिए यहाँ इसका रूप नहीं बदलता।" : "This design draws this section itself, so its look is not changed here.") : (hi ? "साधारण website यह हिस्सा खुद सजाती है। Premium design में इसका रूप चुना जा सकता है।" : "The simple website lays this section out itself. A Premium design lets you pick its look.")}</p>}
+            : <p className="rounded-lg bg-brand-soft/40 px-3 py-2 text-[12px] leading-snug text-ink">{adv ? (hi ? "इस हिस्से की बनावट इस design की अपनी है। दूसरी बनावट के लिए अपने 12 designs में से दूसरा चुनें।" : "How this section is laid out belongs to this design. For another layout, pick another of your 12 designs.") : (hi ? "साधारण website यह हिस्सा खुद सजाती है। Premium design में इसका रूप चुना जा सकता है।" : "The simple website lays this section out itself. A Premium design lets you pick its look.")}</p>}
           itemsSlot={embedPane}
           servicesSlot={<div className="space-y-2">
             {catServices.length === 0 && <p className="text-[12.5px] text-muted">{hi ? "अभी ऐसी कोई सूची नहीं है।" : "There is no such list yet."}</p>}
@@ -2382,8 +2490,7 @@ export default function WebsiteEditPage() {
             </div>
             {/* The two whole-store designs have one top of their own: the list changed nothing there (owner, 19 Nov 2026), so it is not offered. */}
             {/* A section's layout is picked on that section (Sections tab), the top section included: one job, one place (final review, 24 Nov 2026). */}
-            {/* eslint-disable-next-line react-hooks/refs -- the picker only draws; a look is set on the tap (setShowroomPart), never while drawing */}
-            {lookMode !== "sections" ? null : partsDesign ? showroomPicker() : storeDesign ? <p className="rounded-xl bg-surface2 px-3 py-2 text-xs text-muted">{hi ? "इस design का ऊपर का हिस्सा तय है। उसे बदलना हो तो Premium design में दूसरा design चुनें।" : "This design has its own top of the page. To change it, pick another design in Premium design."}</p> : <div>
+            {lookMode !== "sections" ? null : partsDesign ? showroomPicker() : storeDesign ? <p className="rounded-xl bg-surface2 px-3 py-2 text-xs text-muted">{hi ? "इस design के हिस्सों की बनावट इसकी अपनी है। दूसरी बनावट के लिए अपने 12 designs में से दूसरा चुनें; शब्द और photos वही रहेंगे।" : "How the sections are laid out belongs to this design. For another layout, pick another of your 12 designs; your words and photos stay."}</p> : <div>
               <p className="text-sm font-semibold flex items-center gap-1.5"><LayoutTemplate className="h-4 w-4 text-brand" /> {hi ? "ऊपर का हिस्सा कैसा सजे" : "Home banner design"}</p>
               <div className="mt-2">
                 {/* eslint-disable-next-line react-hooks/refs -- the pick runs on the tap, never while drawing */}
@@ -2406,7 +2513,7 @@ export default function WebsiteEditPage() {
               </div>
               {mixHeld && dirty && <div className="sticky bottom-2 z-10 mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-brand bg-surface p-2.5 shadow-[0_1px_2px_rgba(16,24,40,0.06),0_12px_28px_-10px_rgba(16,24,40,0.18)]">
                 <p className="min-w-0 flex-1 text-[12px] font-semibold">{hi ? "नया design अभी save नहीं हुआ है।" : "Your new design is not saved yet."}</p>
-                <button type="button" disabled={busy === "save"} onClick={() => { const back = lastSaved.current; if (!back) return; mixHold.current = false; setMixHeld(false); touched.current.clear(); typed.current = []; setCard(back); setDirty(false); focus({ top: true }); }} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold disabled:opacity-50">{hi ? "छोड़ दें (पुराना रखें)" : "Discard (keep the old one)"}</button>
+                <button type="button" disabled={busy === "save"} onClick={() => { const back = lastSaved.current; if (!back) return; mixHold.current = false; setMixHeld(false); touched.current.clear(); typed.current = []; tapped.current = []; setCard(back); setDirty(false); focus({ top: true }); }} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold disabled:opacity-50">{hi ? "छोड़ दें (पुराना रखें)" : "Discard (keep the old one)"}</button>
                 <button type="button" disabled={busy === "save"} onClick={() => void save()} className="inline-flex items-center gap-1.5 rounded-lg grad-brand px-4 py-2 text-sm font-bold text-white disabled:opacity-60">{busy === "save" && <LoaderCircle className="h-4 w-4 animate-spin" />} {hi ? "Save करें — website पर लगाएँ" : "Save — put it on the website"}</button>
               </div>}
               <p className="mt-2 text-[11px] text-muted">{hi ? "धुँधले रूप आपकी website पर अभी नहीं बन सकते (जैसे फ़ोटो कम हैं)। जो हिस्सा यहाँ नहीं दिख रहा, उसमें अभी कुछ भरा नहीं है — पहले “Text & pages” में भरें।" : "Faded layouts cannot be drawn on your website yet (for example, too few photos). A part that is missing here has nothing in it yet — fill it in “Text & pages” first."}</p>
@@ -2414,7 +2521,7 @@ export default function WebsiteEditPage() {
             <div className={lookMode === "style" ? "" : "hidden"}>
               <p className="text-sm font-semibold">{hi ? "कोने (गोल या सीधे)" : "Corners"}</p>
               <div className="mt-2 flex flex-wrap gap-2">
-                {SHAPES.map((sh) => <button key={sh} type="button" onClick={() => setAdv({ shape: sh, palette: { ...(adv.palette ?? {}), corners: true } })} className={chip(adv.shape === sh)}>{sh === "sharp" ? (hi ? "शार्प" : "Sharp") : sh === "soft" ? (hi ? "सॉफ्ट" : "Soft") : (hi ? "राउंड" : "Round")}</button>)}
+                {SHAPES.map((sh) => <button key={sh} type="button" onClick={() => setAdv({ shape: sh, palette: { ...(adv.palette ?? {}), corners: true } })} className={chip(adv.shape === sh && (!storeDesign || !!palNow.corners))}>{sh === "sharp" ? (hi ? "शार्प" : "Sharp") : sh === "soft" ? (hi ? "सॉफ्ट" : "Soft") : (hi ? "राउंड" : "Round")}</button>)}
               </div>
             </div>
           </>) : (<>
@@ -2522,7 +2629,10 @@ export default function WebsiteEditPage() {
             designSlot={bKind === "adv"
               // eslint-disable-next-line react-hooks/refs -- the pick runs on the tap, never while drawing
               ? <div><p className="text-xs font-semibold text-muted">{hi ? "Banner का design" : "Banner design"}</p><p className="mb-2 text-[12px] text-muted">{hi ? "कोई design दबाएँ — preview तुरंत बदलता है।" : "Tap a design — the preview changes at once."}</p>{layoutPicker("hero", String(adv?.hero ?? ""), (id) => sheetLayout("hero", id))}</div>
-              : <button type="button" onClick={() => { openPart("look"); if (bKind === "whole") setLookMode("sections"); }} className="flex w-full items-center justify-between gap-2 rounded-xl border border-border px-3 py-2.5 text-left text-sm font-semibold">{hi ? "Banner का design बदलना है? “Design” खोलें" : "Want another banner design? Open “Design”"}<span className="text-brand-ink">→</span></button>}
+              : bKind === "whole" ? (lookParts.hero
+                ? <div><p className="text-xs font-semibold text-muted">{hi ? "Banner का design" : "Banner design"}</p><p className="mb-2 text-[12px] text-muted">{hi ? "कोई design दबाएँ — preview तुरंत बदलता है।" : "Tap a design — the preview changes at once."}</p>{partPicker("hero")}</div>
+                : <p className="rounded-lg bg-brand-soft/40 px-3 py-2 text-[12px] leading-snug text-ink">{hi ? "इस banner की बनावट इस design की अपनी है। दूसरी बनावट के लिए अपने 12 designs में से दूसरा चुनें; शब्द और photos वही रहेंगे।" : "How this banner is laid out belongs to this design. For another layout, pick another of your 12 designs; your words and photos stay."}</p>)
+              : <button type="button" onClick={() => openPart("look")} className="flex w-full items-center justify-between gap-2 rounded-xl border border-border px-3 py-2.5 text-left text-sm font-semibold">{hi ? "Banner का design बदलना है? “Design” खोलें" : "Want another banner design? Open “Design”"}<span className="text-brand-ink">→</span></button>}
             wordsSlot={<label className="flex items-center justify-between rounded-lg bg-surface2 px-3 py-2.5"><span className="text-sm font-medium">{hi ? "बड़ी लाइन के नीचे मेरी फ़ोटो + नाम" : "My photo + name under the big line"}</span><input type="checkbox" className="h-5 w-5" checked={!site.hideProfile} onChange={(e) => set({ hideProfile: !e.target.checked })} /></label>}
             photoSlot={<>
               <BannerKeep hi={hi} card={card} onKeep={keepBanner} onReplace={replaceBanner} replacing={busy === "hero"} onPhotos={() => openPart("photos")} />
@@ -2559,7 +2669,8 @@ export default function WebsiteEditPage() {
 
       {tab === "home" && (
         <section className="space-y-4 rounded-2xl border border-border bg-surface p-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.06),0_12px_28px_-10px_rgba(16,24,40,0.18)]">
-          <div>
+          {/* (a Premium website's sections are moved and hidden in "Sections"; this older list never reached one) */}
+          {!adv && <div>
             <p className="text-sm font-semibold">{hi ? "पहले पेज के हिस्से" : "Sections of the first page"}</p>
             <p className="text-[11px] text-muted mt-0.5">{hi ? "ऊपर-नीचे करें या छुपाएँ। शब्द बदलने के लिए पूरा editor खोलें।" : "Move up or down, or hide. To change the words, open the full editor."}</p>
             <ul className="mt-2 space-y-1.5">
@@ -2576,7 +2687,7 @@ export default function WebsiteEditPage() {
               })}
             </ul>
             {(site.home?.order?.length || site.home?.hidden?.length) ? <button type="button" onClick={() => setHome({ order: undefined, hidden: undefined })} className="mt-2 text-xs font-semibold text-brand-ink">{hi ? "पहले वाले क्रम पर वापस" : "Back to the original order"}</button> : null}
-          </div>
+          </div>}
           <div>
             <p className="text-sm font-semibold">{hi ? "भरोसे के नंबर (बड़ी लाइन के नीचे)" : "Numbers that make people trust you (under the big line)"}</p>
             <p className="text-[11px] text-muted mt-0.5">{hi ? "कार्ड की जानकारी से अपने-आप बनते हैं। 3 से कम हों तो पट्टी नहीं दिखती। आप अपने भी लिख सकते हैं, पर सच ही लिखें।" : "Made from the details on your card. The strip shows only if there are 3 or more. You can write your own, but only true ones."}</p>
@@ -2598,17 +2709,17 @@ export default function WebsiteEditPage() {
         const full = !!adv && !storeDesign && !partsDesign;
         // The parts of the home page a menu line can lead to, named as the page's own bar names them (barRows).
         const homeOff = new Set(site.home?.hidden ?? []);
-        const homeParts = storeDesign ? srList.filter((k) => !srHide.has(k)).map((k) => ({ id: `sec:${k}`, label: SHOWROOM_SECTION_LABELS[k][hi ? 1 : 0] }))
+        const homeParts = keyRows.length ? keyRows.filter((r) => !r.hidden).map((r) => ({ id: r.id, label: r.name }))
           : adv ? (card.pages.find((p) => p.slug === homeSlugOf(card))?.blocks ?? []).filter((b) => !homeOff.has(b.id) && !isEmptyBlock(b)).map((b) => ({ id: `blk:${b.id}`, label: homeRows.find((r) => r.blk === b.id)?.name || ("title" in b ? (b.title ?? "").trim() : "") || sectionLabel({ key: b.id, kind: "block", block: b }, hi ? "hi" : "en") }))
           : sections.filter((x) => !homeOff.has(x.key)).map((x) => ({ id: `hk:${x.key}`, label: sectionLabel(x, hi ? "hi" : "en") }));
         // What the "phone and address" design writes in its line (site-adv/nav.tsx: the first address, else the city; the first phone).
         const addr = card.pages.flatMap((p) => p.blocks).map((b) => (b.kind === "location" ? (b.address ?? "").trim() : "")).find(Boolean) ?? card.seo?.city ?? "";
         const phone = card.links.find((l) => l.type === "phone" && !!l.value)?.value ?? "";
         return (
-          <HeaderPanel onStep={previewTop} hi={hi} header={site.header} onChange={setHeader} pages={menuPages} homeParts={homeParts} full={full} unsaved={dirty}
+          <HeaderPanel onStep={previewTop} hi={hi} header={site.header} onChange={setHeader} pages={menuPages} homeParts={homeParts} partNow={adv ? (sec) => partOnShow(card, sec) : undefined} full={full} unsaved={dirty}
             onAddPage={addMenuPage} onEditPage={editMenuPage}
             onShowPage={showMenuPage}
-            dropdowns={!!adv} logoShown={!(adv && typeof adv.seed === "string" && adv.seed.includes("|fix:bridal-lookbook"))}
+            premium={!!adv} autoCta={adv ? headerButtonOf(adv.seed) : ""} dropdowns={!!adv} logoShown={!(adv && typeof adv.seed === "string" && adv.seed.includes("|fix:bridal-lookbook"))}
             autoLayout={full ? chromeOf(adv as unknown as Parameters<typeof chromeOf>[0]).header : undefined}
             name={card.company ?? ""} onName={(v) => slotText("header.name", v)}
             logoUrl={site.logoUrl || undefined} onLogo={(file) => upload(file, "logo")} onLogoClear={() => set({ logoUrl: "" })} logoBusy={busy === "logo"} logoNote={line("logo")}
@@ -2715,7 +2826,8 @@ function SlidesEditor({ hi, card, images, slides, onChange, cardId, can, all, on
   const photos = useMemo(() => {
     const gallery = card.pages.flatMap((p) => p.blocks).flatMap((b) => (b.kind === "gallery" ? b.images.map((g) => g.url) : []));
     const all = [card.site?.hero?.imageUrl, card.coverUrl, ...gallery, ...images.filter((im) => im.label !== "Logo").map((im) => im.url)];
-    return [...new Set(all.filter((u): u is string => !!u && /^https:\/\//.test(u)))].slice(0, 14);
+    // (the photos a ready website came with stand on our own address: "/art/…")
+    return [...new Set(all.filter((u): u is string => !!u && !!picUrl(u)))].slice(0, 14);
   }, [card, images]);
   const setOne = (i: number, patch: Partial<HeroSlide>) => { onChange(slides.map((x, j) => (j === i ? { ...x, ...patch } : x))); if ("side" in patch || "place" in patch || "imageUrl" in patch) onShow?.(i); };
   async function write() {

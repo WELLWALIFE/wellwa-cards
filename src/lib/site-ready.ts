@@ -51,8 +51,10 @@ export function withoutSampleReviews<T extends Card>(card: T): T {
 
 /** The card as VISITORS see it: during the website's wait the card shows everywhere; during the Premium wait the basic website shows. */
 export function publicCard<T extends Card>(card0: T, now = Date.now()): T {
-  const card = withoutSampleBadge(withoutBlockedStock(withoutSampleReviews(card0)));
-  if (!card.site) return card;
+  const whole = withoutSampleBadge(withoutBlockedStock(withoutSampleReviews(card0)));
+  if (!whole.site) return whole;
+  // The designs it wore before (up to twelve) are for the owner's design page only: a visitor's page does not carry them.
+  const card = whole.site.worn ? { ...whole, site: { ...whole.site, worn: undefined } } : whole;
   const s = card.site as SiteLike;
   const paused = s.paused === true;
   const waitSite = paused || !!sitePending(s, now), waitAdv = paused || !!advancedPending(s, now);

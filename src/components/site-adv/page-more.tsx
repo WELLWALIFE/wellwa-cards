@@ -87,7 +87,7 @@ export function AboutPage({ c, spec, x, chrome, slot, has, entry }: Props & { en
           <Head eyebrow={x.ui("Why people choose us", "लोग हमें क्यों चुनते हैं")} title={x.ui("What you can count on", "जिन बातों पर भरोसा करें")} />
           <ul className="ab-why">
             {why.slice(0, 6).map((h, k) => (
-              <li key={k}><span className="ab-n" aria-hidden="true">{String(k + 1).padStart(2, "0")}</span><p data-slot={`trust.${k + 1}.item`}>{x.t(h)}</p></li>
+              <li key={k}><span className="ab-n" aria-hidden="true">{String(k + 1).padStart(2, "0")}</span><p data-slot={`about.${k + 1}.point`}>{x.t(h)}</p></li>
             ))}
           </ul>
         </Sec>

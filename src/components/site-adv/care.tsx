@@ -17,20 +17,22 @@
 // there and so keeps its own heading key (`desk.title`, `desk.<n>.action`) as the Kitchen's order band does. Treatments are
 // `item.<n>.*` with n the item's place among all the items (the same on every page).
 import { HomeDrafts } from "@/components/site-adv/draft-host";
-import { Fragment, useContext, useState, type ReactNode } from "react";
+import { HomeParts } from "@/components/site-adv/home-parts";
+import { useContext, useState, type ReactNode } from "react";
+import { WholeHero } from "@/components/site-adv/hero-slides";
 import type { Card } from "@/lib/types";
 import { partAttr, partTone } from "@/lib/design-parts";
-import { CARE_SECTIONS, showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
+import { filledKey } from "@/lib/home-parts";
+import { CARE_SECTIONS, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
 import type { SiteContent } from "@/components/site-adv/content";
 import type { AdvCtxPlus, AdvPageEntry } from "@/components/site-adv/nav";
-import { MenuLinks } from "@/components/site-adv/nav";
+import { HeadCta, MenuLinks } from "@/components/site-adv/nav";
 import type { AdvRoute } from "@/components/site-adv/pages";
-import { FootLine, HeadsCtx, ownFocus, Photo } from "@/components/site-adv/shared";
+import { BannerPic, FootLine, HeadsCtx, HeroBadge, HeroBtns, HeroH, Photo, gallerySlot, pointsOf, useHeadWords } from "@/components/site-adv/shared";
 import { itemButtonLabel } from "@/lib/site-catalog";
 import { BookTime } from "@/components/site-adv/book-time";
 import { Icon } from "@/components/site-icons";
 import { linkHref } from "@/components/link-icon";
-import { cleanPoints } from "@/lib/site-points";
 import { cleanBannerPhoto } from "@/lib/site-quality";
 import { rowDays } from "@/lib/open-now";
 import { SiteLegalLinks } from "@/components/site-legal-links";
@@ -72,9 +74,10 @@ function useCare(p: Props) {
   const trade = (card.seo?.categoryKey ?? "").toLowerCase();
   const beauty = BEAUTY.test(trade) || ADVICE.test(trade);
   // Services first (a clinic's consultations, a salon's haircuts), else the products; each name once, the owner's own only.
-  const services = items.filter((i) => i.kind === "service");
+  // A website that came filled from its template keeps the priced list as products, and only the names of what else is done as services.
+  const services = items.filter((i) => i.kind === "service"), goods = filledKey(card) ? items.filter((i) => i.kind === "product") : [];
   const seen = new Set<string>();
-  const treats = (services.length ? services : items).filter((i) => !i.twin && !i.item.sample).filter((i) => {
+  const treats = (goods.length ? goods : services.length ? services : items).filter((i) => !i.twin && !i.item.sample).filter((i) => {
     const k = (i.item.name ?? "").trim().toLowerCase(); if (!k || seen.has(k)) return false; seen.add(k); return true;
   });
   const call = x.phone ? linkHref(x.phone.type, x.phone.value) : "";
@@ -113,12 +116,13 @@ function OpenNow({ s, slot }: { s: S; slot?: string }) {
 }
 
 /** A section's heading: the owner's own small label / heading / line for that section (site.heads) first, else the design's. */
-function CrHead({ part, title, slot }: { part: "gallery" | "proof" | "faq" | "visit"; title: string; slot: string }) {
-  const own = useContext(HeadsCtx)?.[part];
+function CrHead({ part, as: H = "h2", titleSlot, ...d }: { part: string; kicker?: string; title: string; line?: string; as?: "h2" | "h3";
+  /** The heading shows something kept elsewhere (the doctor's name). */ titleSlot?: string }) {
+  const h = useHeadWords(part, d);
   return (<>
-    {own?.kicker && <p className="cr-eyebrow">{own.kicker}</p>}
-    <h2 className="cr-h2" data-slot={slot}>{own?.title || title}</h2>
-    {own?.line && <p className="cr-head-line">{own.line}</p>}
+    {h.kicker && <p className="cr-eyebrow" data-slot={`${part}.kicker`}>{h.kicker}</p>}
+    <H className={`cr-${H}`} data-slot={titleSlot ?? `${part}.title`}>{h.title}</H>
+    {h.line && <p className="cr-head-line" data-slot={`${part}.lede`}>{h.line}</p>}
   </>);
 }
 
@@ -143,7 +147,8 @@ function Header({ s, logo, lang }: { s: S; logo: ReactNode; lang: ReactNode }) {
         <a className="cr-logo" href={x.hrefFor(x.pages.home)} onClick={go(x.pages.home)} data-slot="header.logo">{logo}</a>
         <nav className="cr-nav"><MenuLinks x={x} max={5} link={link} go={go} /></nav>
         <div className="cr-hd-r">
-          <span className="cr-hd-cta" data-slot="header.cta"><Book s={s} cls="cr-btn cr-btn-acc cr-btn-sm" label={x.ui("Book", "बुक करें")} track="cr-hd-book" /></span>
+          <HeadCta x={x} go={go} base="book" cls="cr-btn cr-btn-acc cr-btn-sm" cls2="cr-btn cr-btn-line cr-btn-sm">
+            <span className="cr-hd-cta" data-slot="header.cta"><Book s={s} cls="cr-btn cr-btn-acc cr-btn-sm" label={x.ui("Book", "बुक करें")} track="cr-hd-book" /></span></HeadCta>
           <button type="button" className="cr-round" onClick={() => setOpen(!openMenu)} aria-expanded={openMenu} aria-label={x.ui("Menu", "मेनू")}><Icon name="menu" size={18} /></button>
         </div>
       </div>
@@ -184,31 +189,32 @@ function Footer({ s }: { s: S }) {
  *  on the full photo; "type" = centred words under a small round photo. With no photo the words stand alone. */
 function Hero({ s, look }: { s: S; look?: string }) {
   const { c, x, hero } = s;
+
   const avgOff = useContext(HeadsCtx)?.proof?.avg === "off";
   const rating = c.reviews.total >= 3 && !avgOff ? c.reviews : null;
   const words = (
     <div className="cr-hero-txt">
+      <HeroBadge c={c} x={x} />
       {c.hm.kicker && <p className="cr-kicker" data-slot="hero.kicker">{x.t(c.hm.kicker)}</p>}
-      <h1 className="cr-h1" data-slot="hero.title">{x.t(c.hm.headline || c.name)}</h1>
+      <HeroH className="cr-h1" data-slot="hero.title">{x.t(c.hm.headline || c.name)}</HeroH>
       {c.hm.sub && <p className="cr-lede" data-slot="hero.sub">{x.t(c.hm.sub)}</p>}
       {s.isPerson && (
         <p className="cr-who"><span className="cr-who-bar" aria-hidden="true" /><span><b data-slot="owner.name">{x.t(s.person)}</b>{s.role && <small data-slot="owner.role">{x.t(s.role)}</small>}</span></p>
       )}
-      <div className="cr-hero-btns">
-        <span data-slot="hero.cta"><Book s={s} cls="cr-btn cr-btn-acc" track="cr-hero-book" /></span>
-        {x.wa ? <a className="cr-btn cr-btn-line" data-slot="hero.cta2" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("cr-hero-wa")}><Icon name="whatsapp" size={18} />WhatsApp</a>
-          : s.call ? <a className="cr-btn cr-btn-line" data-slot="hero.cta2" href={s.call} onClick={() => x.track("cr-hero-call")}><Icon name="phone" size={18} />{x.ui("Call", "कॉल करें")}</a> : null}
-      </div>
+      <HeroBtns c={c} x={x} className="cr-hero-btns" cls={["cr-btn cr-btn-acc", "cr-btn cr-btn-line"]}
+        one={(l) => <span key="1" data-slot="hero.cta"><Book s={s} cls="cr-btn cr-btn-acc" label={l} track="cr-hero-book" /></span>}
+        two={x.wa ? (l) => <a key="2" className="cr-btn cr-btn-line" data-slot="hero.cta2" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("cr-hero-wa")}><Icon name="whatsapp" size={18} />{l ?? "WhatsApp"}</a>
+          : s.call ? (l) => <a key="2" className="cr-btn cr-btn-line" data-slot="hero.cta2" href={s.call} onClick={() => x.track("cr-hero-call")}><Icon name="phone" size={18} />{l ?? x.ui("Call", "कॉल करें")}</a> : null} />
       <OpenNow s={s} slot="hero.trust" />
     </div>
   );
   if (!hero) return <section data-sec="hero" className="cr-hero cr-hero-plain" data-flat={look}><div className="cr-wrap">{words}</div></section>;
   return (
-    <section data-sec="hero" className="cr-hero" data-look={look} style={look === "cover" ? ownFocus(s.card) : undefined}>
+    <section data-sec="hero" className="cr-hero" data-look={look}>
       <div className="cr-wrap cr-hero-in">
         {words}
         <div className="cr-hero-pic">
-          <div className="cr-arch"><Photo src={hero} alt={x.t(c.name)} slot="hero.photo" eager priority sizes={look === "cover" ? "100vw" : look === "type" ? "190px" : "(min-width:900px) 520px, 100vw"} /></div>
+          <div className="cr-arch"><BannerPic c={c} src={hero} alt={x.t(c.name)} eager priority sizes={look === "cover" ? "100vw" : look === "type" ? "190px" : "(min-width:900px) 520px, 100vw"} /></div>
           {rating && <p className="cr-rate" data-slot="hero.trust"><Icon name="star" size={16} fill /><b>{rating.avg.toFixed(1)}</b><span>{x.ui(`${rating.total} reviews`, `${rating.total} रिव्यू`)}</span></p>}
         </div>
       </div>
@@ -225,14 +231,14 @@ function Desk({ s }: { s: S }) {
   const acts: ReactNode[] = [<Book key="book" s={s} cls="cr-btn cr-btn-acc cr-btn-full" label={x.ui("Pick a day and time", "दिन और समय चुनें")} track="cr-desk-book" />];
   if (x.wa) acts.push(<a key="wa" className="cr-btn cr-btn-line cr-btn-full" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("cr-desk-wa")}><Icon name="whatsapp" size={18} />{x.ui("Ask on WhatsApp", "WhatsApp पर पूछें")}</a>);
   if (s.call) acts.push(<a key="call" className="cr-btn cr-btn-line cr-btn-full" href={s.call} onClick={() => x.track("cr-desk-call")}><Icon name="phone" size={18} />{x.ui("Call", "कॉल")} {phoneText(x.phone?.value)}</a>);
-  const notes = cleanPoints(c.highlights).slice(0, 4);
+  const notes = pointsOf(c, 4);
   return (
     <section data-sec="visit" className="cr-sec cr-desk-sec">
       <div className="cr-wrap">
         <div className="cr-desk" data-hours={hours.length ? "" : undefined}>
           {hours.length > 0 && (
             <div className="cr-desk-hours">
-              <h2 className="cr-h2" data-slot="desk.title">{x.ui("Timings", "समय")}</h2>
+              <CrHead part="desk" title={x.ui("Timings", "समय")} />
               <OpenNow s={s} />
               <dl className="cr-hours">
                 {hours.map((h, i) => <div key={i} data-slot={`visit.${i + 1}.hours`} data-today={rowDays(h.day).includes(today) ? "" : undefined}><dt>{x.t(h.day)}</dt><dd>{x.t(h.time)}</dd></div>)}
@@ -240,9 +246,9 @@ function Desk({ s }: { s: S }) {
             </div>
           )}
           <div className="cr-desk-book">
-            {hours.length ? <h3 className="cr-h3" data-ui="">{s.book}</h3> : <h2 className="cr-h2" data-slot="desk.title">{s.book}</h2>}
+            {hours.length ? <CrHead part="book" as="h3" title={s.book} /> : <CrHead part="desk" title={s.book} />}
             <div className="cr-desk-acts">{acts.map((a, i) => <span key={i} data-slot={`desk.${i + 1}.action`}>{a}</span>)}</div>
-            {notes.length > 0 && <ul className="cr-notes">{notes.map((n, i) => <li key={i} data-slot={`trust.${i + 1}.item`}><Icon name="check" size={16} strokeWidth={2.2} />{x.t(n.replace(/^[^\p{L}\p{N}]+/u, ""))}</li>)}</ul>}
+            {notes.length > 0 && <ul className="cr-notes">{notes.map((v) => <li key={v.n}><Icon name="check" size={16} strokeWidth={2.2} /><span data-slot={`about.${v.n}.point`}>{x.t(v.t)}</span></li>)}</ul>}
           </div>
         </div>
       </div>
@@ -274,8 +280,7 @@ function Treatments({ s, look }: { s: S; look?: string }) {
   return (
     <section data-sec="services" className="cr-sec cr-treat" data-look={look}>
       <div className="cr-wrap cr-narrow">
-        <p className="cr-eyebrow" data-ui="">{s.beauty ? x.ui("What we do", "हम क्या करते हैं") : x.ui("What we treat", "हम क्या इलाज करते हैं")}</p>
-        <h2 className="cr-h2" data-slot="services.title">{title}</h2>
+        <CrHead part="services" kicker={s.beauty ? x.ui("What we do", "हम क्या करते हैं") : x.ui("What we treat", "हम क्या इलाज करते हैं")} title={title} />
         <ul className="cr-rows">
           {shown.map((it) => {
             const n = s.no(it); const line = pattern.has(bare(it)) ? "" : oneLine(it.item.desc);
@@ -314,13 +319,10 @@ function About({ s }: { s: S }) {
       <div className="cr-wrap cr-about-in" data-pic={portrait ? "" : undefined}>
         {portrait && <div className="cr-about-pic"><div className="cr-arch cr-arch-tall"><Photo src={portrait} alt={x.t(s.isPerson ? s.person : c.name)} slot={portrait === c.about?.image ? "about.photo" : "owner.photo"} sizes="(min-width:900px) 420px, 100vw" /></div></div>}
         <div>
-          <p className="cr-eyebrow" data-ui="">{eyebrow}</p>
-          {s.isPerson
-            ? <h2 className="cr-h2" data-slot="owner.name">{x.t(s.person)}</h2>
-            : <h2 className="cr-h2" data-slot="about.title">{x.t(c.about?.title || x.ui(`About ${c.name}`, `${c.name} के बारे में`))}</h2>}
+          <CrHead part="about" kicker={eyebrow} titleSlot={s.isPerson ? "owner.name" : undefined} title={s.isPerson ? x.t(s.person) : x.t(c.about?.title || x.ui(`About ${c.name}`, `${c.name} के बारे में`))} />
           {s.isPerson && s.role && <p className="cr-role" data-slot="owner.role">{x.t(s.role)}</p>}
-          {paras.slice(0, 2).map((p, i) => <p key={i} className="cr-about-p" data-slot={i === 0 ? "about.body" : `about.${i + 1}.body`}>{x.t(p)}</p>)}
-          {facts.length > 0 && <div className="cr-facts">{facts.map((f, i) => <div key={i} data-slot={`about.${i + 1}.fact`}><b>{x.t(f.value)}</b><span>{x.t(f.label)}</span></div>)}</div>}
+          {paras.slice(0, 2).map((p, i) => <p key={i} className="cr-about-p" data-slot={`about.${i + 1}.text`}>{x.t(p)}</p>)}
+          {facts.length > 0 && <div className="cr-facts">{facts.map((f, i) => <div key={i} data-slot={`trust.${i + 1}.item`}><b>{x.t(f.value)}</b><span>{x.t(f.label)}</span></div>)}</div>}
           <div className="cr-about-btns" data-slot="cta.action"><Book s={s} cls="cr-btn cr-btn-acc" label={s.isPerson ? x.ui(`Book with ${s.person}`, `${s.person} से मिलने का समय लें`) : s.book} track="cr-about-book" /></div>
         </div>
       </div>
@@ -330,15 +332,15 @@ function About({ s }: { s: S }) {
 
 /** The place: tall arched photographs in a row (swiped on a phone). */
 function Photos({ s }: { s: S }) {
-  const { x, shots } = s;
+  const { c, x, shots } = s;
   if (shots.length < 3) return null;
   const list = shots.slice(0, Math.min(6, x.galleryMax ?? 6));
   const urls = list.map((g) => g.url);
   return (
     <section data-sec="gallery" className="cr-sec">
-      <div className="cr-wrap"><CrHead part="gallery" slot="gallery.title" title={s.beauty ? x.ui("A look inside", "अंदर की एक झलक") : x.ui("Inside the clinic", "क्लिनिक के अंदर")} /></div>
+      <div className="cr-wrap"><CrHead part="gallery" title={s.beauty ? x.ui("A look inside", "अंदर की एक झलक") : x.ui("Inside the clinic", "क्लिनिक के अंदर")} /></div>
       <div className="cr-strip-pics">
-        {list.map((g, i) => <button key={g.url} type="button" className="cr-shot" onClick={() => x.zoom(urls, i, g.label)} aria-label={g.label || `${x.ui("Photo", "फ़ोटो")} ${i + 1}`}><Photo src={g.url} alt={g.label || x.ui("Photo", "फ़ोटो")} slot={`gallery.${i + 1}.photo`} sizes="(min-width:900px) 300px, 70vw" /></button>)}
+        {list.map((g, i) => <button key={g.url} type="button" className="cr-shot" onClick={() => x.zoom(urls, i, g.label)} aria-label={g.label || `${x.ui("Photo", "फ़ोटो")} ${i + 1}`}><Photo src={g.url} alt={g.label || x.ui("Photo", "फ़ोटो")} slot={gallerySlot(c, g.url)} sizes="(min-width:900px) 300px, 70vw" /></button>)}
       </div>
     </section>
   );
@@ -355,7 +357,7 @@ function Reviews({ s }: { s: S }) {
   return (
     <section data-sec="proof" className="cr-sec cr-tint">
       <div className="cr-wrap">
-        <CrHead part="proof" slot="proof.title" title={c.reviews.total >= 3 && !avgOff ? x.ui(`Rated ${c.reviews.avg.toFixed(1)} by ${c.reviews.total} ${who}`, `${c.reviews.total} ${who} ने दी ${c.reviews.avg.toFixed(1)} रेटिंग`) : x.ui(`What ${who} say`, `${who} की राय`)} />
+        <CrHead part="proof" title={c.reviews.total >= 3 && !avgOff ? x.ui(`Rated ${c.reviews.avg.toFixed(1)} by ${c.reviews.total} ${who}`, `${c.reviews.total} ${who} ने दी ${c.reviews.avg.toFixed(1)} रेटिंग`) : x.ui(`What ${who} say`, `${who} की राय`)} />
         <div className="cr-revs">
           <figure className="cr-rev cr-rev-big">{first.rating ? stars(first.rating) : null}<blockquote data-slot="review.1.text">{x.t(first.text)}</blockquote><figcaption data-slot="review.1.name">{first.name}</figcaption></figure>
           <div className="cr-rev-side">{rest.map((r, i) => <figure key={i} className="cr-rev">{r.rating ? stars(r.rating) : null}<blockquote data-slot={`review.${i + 2}.text`}>{x.t(r.text)}</blockquote><figcaption data-slot={`review.${i + 2}.name`}>{r.name}</figcaption></figure>)}</div>
@@ -371,7 +373,7 @@ function Faq({ s }: { s: S }) {
   return (
     <section data-sec="faq" className="cr-sec">
       <div className="cr-wrap cr-narrow">
-        <CrHead part="faq" slot="faq.title" title={x.ui("Before your visit", "आने से पहले")} />
+        <CrHead part="faq" title={x.ui("Before your visit", "आने से पहले")} />
         <div className="cr-faq">{c.faq.slice(0, 6).map((f, i) => <details key={i}><summary data-slot={`faq.${i + 1}.q`}>{x.t(f.q)}</summary><p data-slot={`faq.${i + 1}.a`}>{x.t(f.a)}</p></details>)}</div>
       </div>
     </section>
@@ -389,7 +391,7 @@ function Visit({ s }: { s: S }) {
         <div className="cr-visit">
           <span className="cr-visit-ic" aria-hidden="true"><Icon name="pin" size={26} /></span>
           <div className="cr-visit-txt">
-            <CrHead part="visit" slot="visit.title" title={x.ui("How to reach us", "हम तक कैसे पहुँचें")} />
+            <CrHead part="visit" title={x.ui("How to reach us", "हम तक कैसे पहुँचें")} />
             <p className="cr-visit-line" data-slot="visit.address">{x.t(v.address)}</p>
           </div>
           <div className="cr-visit-btns">
@@ -404,14 +406,14 @@ function Visit({ s }: { s: S }) {
 
 function Talk({ s }: { s: S }) {
   const { x } = s;
-  const own = useContext(HeadsCtx)?.cta;
+  const h = useHeadWords("cta", { title: x.ui("Book your visit", "अपनी विज़िट बुक करें"), line: s.call ? x.ui("Pick a day and a free time, or call us.", "दिन और खाली समय चुनें, या हमें कॉल करें।") : x.ui("Pick a day and a free time.", "दिन और खाली समय चुनें।") });
   return (
     <section data-sec="cta" className="cr-sec">
       <div className="cr-wrap">
         <div className="cr-talk">
-          {own?.kicker && <p className="cr-talk-k">{own.kicker}</p>}
-          <h2 data-slot="cta.title">{own?.title || x.ui("Book your visit", "अपनी विज़िट बुक करें")}</h2>
-          <p data-slot="cta.lede">{own?.line || (s.call ? x.ui("Pick a day and a free time, or call us.", "दिन और खाली समय चुनें, या हमें कॉल करें।") : x.ui("Pick a day and a free time.", "दिन और खाली समय चुनें।"))}</p>
+          {h.kicker && <p className="cr-talk-k" data-slot="cta.kicker">{h.kicker}</p>}
+          <h2 data-slot="cta.title">{h.title}</h2>
+          <p data-slot="cta.lede">{h.line}</p>
           <div className="cr-talk-btns" data-slot="cta.action">
             <Book s={s} cls="cr-btn cr-btn-white" track="cr-talk-book" />
             {s.call ? <a className="cr-btn cr-btn-ghost" data-slot="contact.phone" href={s.call} onClick={() => x.track("cr-talk-call")}><Icon name="phone" size={18} />{x.ui("Call now", "अभी कॉल करें")}</a>
@@ -426,12 +428,11 @@ function Talk({ s }: { s: S }) {
 /** The home page: the banner, then the sections in the owner's order without the hidden ones (editor → Sections). Each is wrapped
  *  in data-wsec (its key) so the on-page bar moves and hides it. */
 function Home({ s, parts }: { s: S; parts: ShowroomParts }) {
-  const hide = new Set(parts.hide ?? []);
   const draw: Partial<Record<ShowroomSection, ReactNode>> = {
     "care-desk": <Desk s={s} />, "care-treat": <Treatments s={s} look={partAttr("care", parts, "care-treat")} />, about: <About s={s} />, "care-photos": <Photos s={s} />,
     reviews: <Reviews s={s} />, faq: <Faq s={s} />, visit: <Visit s={s} />, talk: <Talk s={s} />,
   };
-  return (<><Hero s={s} look={partAttr("care", parts, "hero")} />{showroomOrder(parts, CARE_SECTIONS).filter((k) => !hide.has(k)).map((k) => <Fragment key={k}><div data-wsec={k} style={{ display: "contents" }}>{draw[k]}</div></Fragment>)}</>);
+  return (<><WholeHero c={s.c} x={s.x} photo={s.hero} draw={(c, hero) => <Hero s={{ ...s, c, hero }} look={partAttr("care", parts, "hero")} />} /><HomeParts list={CARE_SECTIONS} parts={parts} draw={draw} inner="cr-inner" /></>);
 }
 
 export function CareSite(props: Props) {
@@ -472,12 +473,12 @@ export const CARE_CSS = `
 .cr-nav a{padding:10px 0;border-bottom:1.5px solid transparent}
 .cr-nav a[data-on],.cr-nav a:hover{color:var(--ink);border-color:var(--acc)}
 .cr-hd-r{display:flex;align-items:center;gap:8px;margin-left:auto}
-.cr-round{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;border:1px solid var(--ln);background:#fff}
+.cr-round{width:44px;height:44px;border-radius:calc(14px*var(--rk,1));display:grid;place-items:center;border:1px solid var(--ln);background:#fff}
 .cr-menu{border-top:1px solid var(--ln);padding:8px 20px 16px;display:grid;background:#fff}
 .cr-menu a{padding:12px 4px;border-bottom:1px solid var(--ln)}
 .cr-menu-lang{padding-top:12px}
 @media(min-width:900px){.cr-nav{display:flex}.cr-hd-r{margin-left:18px}}
-.cr-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 22px;border-radius:14px;font-weight:600;font-size:16px;white-space:nowrap;transition:background .15s,border-color .15s,transform .15s}
+.cr-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 22px;border-radius:calc(14px*var(--rk,1));font-weight:600;font-size:16px;white-space:nowrap;transition:background .15s,border-color .15s,transform .15s}
 .cr-btn:active{transform:scale(.98)}
 .cr-btn-sm{min-height:44px;padding:0 16px;font-size:15px}
 .cr-btn-acc{background:var(--acc);color:#fff}.cr-btn-acc:hover{background:var(--acc-d)}
@@ -506,7 +507,7 @@ export const CARE_CSS = `
 .cr-arch{position:relative;overflow:hidden;border-radius:999px 999px var(--r) var(--r);aspect-ratio:4/5;background:var(--tint2);max-height:560px}
 .cr-arch img{width:100%;height:100%;object-fit:cover}
 .cr-hero-pic .cr-arch{margin-left:auto;max-width:460px}
-.cr-rate{position:absolute;left:0;bottom:28px;display:flex;align-items:center;gap:8px;margin:0;padding:12px 18px;border-radius:16px;background:#fff;box-shadow:0 12px 30px -12px rgba(0,0,0,.25);font-size:15px}
+.cr-rate{position:absolute;left:0;bottom:28px;display:flex;align-items:center;gap:8px;margin:0;padding:12px 18px;border-radius:calc(16px*var(--rk,1));background:#fff;box-shadow:0 12px 30px -12px rgba(0,0,0,.25);font-size:15px}
 .cr-rate svg{color:#e0a526}
 .cr-rate b{font-size:18px}
 .cr-rate span{color:var(--mu)}
@@ -527,7 +528,7 @@ export const CARE_CSS = `
 .cr-desk-book{padding:28px 22px}
 @media(min-width:700px){.cr-desk-hours,.cr-desk-book{padding:36px 40px}}
 .cr-hours{margin:18px 0 0;display:grid}
-.cr-hours div{display:flex;justify-content:space-between;gap:16px;padding:12px 12px;border-bottom:1px solid var(--ln);border-radius:10px}
+.cr-hours div{display:flex;justify-content:space-between;gap:16px;padding:12px 12px;border-bottom:1px solid var(--ln);border-radius:calc(10px*var(--rk,1))}
 .cr-hours div:last-child{border-bottom:0}
 .cr-hours div[data-today]{background:#fff;border-color:transparent;box-shadow:inset 3px 0 0 var(--acc)}
 .cr-hours dt{font-weight:600}
@@ -541,7 +542,7 @@ export const CARE_CSS = `
 .cr-rows{list-style:none;margin:0;padding:0;border-top:1px solid var(--ln)}
 .cr-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 16px;padding:18px 0;border-bottom:1px solid var(--ln)}
 .cr-row[data-pic]{grid-template-columns:72px minmax(0,1fr) auto}
-.cr-row-pic{display:block;width:72px;height:72px;border-radius:16px;overflow:hidden;background:var(--tint2)}
+.cr-row-pic{display:block;width:72px;height:72px;border-radius:calc(16px*var(--rk,1));overflow:hidden;background:var(--tint2)}
 .cr-row-pic img{width:100%;height:100%;object-fit:cover}
 .cr-row-main{display:grid;gap:2px;min-width:0}
 .cr-row-name{font-size:18px;font-weight:600;overflow-wrap:anywhere}
@@ -550,7 +551,7 @@ export const CARE_CSS = `
 .cr-row-end>span{display:contents}
 .cr-row-price{font-weight:600;font-size:17px;white-space:nowrap}
 .cr-row-price s{color:var(--mu);font-weight:400;font-size:15px;margin-left:6px}
-.cr-row-book{min-height:44px;padding:0 16px;border-radius:12px;background:var(--tint);color:var(--acc-d);font-weight:600;font-size:15px;white-space:nowrap}
+.cr-row-book{min-height:44px;padding:0 16px;border-radius:calc(12px*var(--rk,1));background:var(--tint);color:var(--acc-d);font-weight:600;font-size:15px;white-space:nowrap}
 .cr-row-book:hover{background:var(--tint2)}
 @media(max-width:600px){.cr-row,.cr-row[data-pic]{grid-template-columns:minmax(0,1fr)}.cr-row[data-pic]{grid-template-columns:64px minmax(0,1fr)}.cr-row-pic{width:64px;height:64px;grid-row:span 2}.cr-row-end{justify-content:space-between}}
 .cr-more{margin:24px 0 0}
@@ -561,7 +562,7 @@ export const CARE_CSS = `
 .cr-role{margin:-14px 0 18px;color:var(--mu);font-size:17px}
 .cr-about-p{margin:0 0 14px;font-size:17px;max-width:60ch}
 .cr-facts{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}
-.cr-facts div{display:grid;padding:14px 18px;border-radius:16px;background:#fff;border:1px solid var(--ln);min-width:120px}
+.cr-facts div{display:grid;padding:14px 18px;border-radius:calc(16px*var(--rk,1));background:#fff;border:1px solid var(--ln);min-width:120px}
 .cr-facts b{font-family:var(--font-display);font-weight:400;font-size:26px;color:var(--acc-d);line-height:1.15}
 .cr-facts span{color:var(--mu);font-size:15px}
 .cr-about-btns{margin-top:26px;display:flex}
@@ -583,7 +584,7 @@ export const CARE_CSS = `
 .cr-rev-big blockquote{font-family:var(--font-display);font-size:clamp(22px,2.6vw,28px);line-height:1.35}
 .cr-rev-side{display:grid;gap:14px}
 .cr-stars{color:#e0a526;letter-spacing:2px;font-size:16px}
-.cr-faq details{border:1px solid var(--ln);border-radius:16px;margin-bottom:10px;padding:0 20px;background:#fff}
+.cr-faq details{border:1px solid var(--ln);border-radius:calc(16px*var(--rk,1));margin-bottom:10px;padding:0 20px;background:#fff}
 .cr-faq details[open]{background:var(--tint)}
 .cr-faq summary{cursor:pointer;list-style:none;padding:16px 40px 16px 0;font-weight:600;font-size:17px;position:relative;min-height:44px}
 .cr-faq summary::-webkit-details-marker{display:none}
@@ -680,7 +681,7 @@ export const CARE_CSS = `
 .cr[data-tone=night] .cr-hero[data-look=cover] .cr-who-bar{background:#dfb560}
 .cr[data-tone=night] .cr-talk{background:#4a1026;color:#f9ecd2}
 .cr[data-tone=night] .cr-btn-white{background:#dfb560;color:#1b1406}
-.cr[data-tone=night] .cr-logo img{background:#fff;border-radius:8px;padding:3px}
+.cr[data-tone=night] .cr-logo img{background:#fff;border-radius:calc(8px*var(--rk,1));padding:3px}
 @media(max-width:520px){.cr-sec{padding:48px 0}.cr-hd-cta{display:none}.cr-hero-btns .cr-btn{flex:1 1 auto}.cr-visit-btns .cr-btn{flex:1 1 auto}}
 @media (prefers-reduced-motion:reduce){.cr-shot img,.cr-btn{transition:none}}
 `;

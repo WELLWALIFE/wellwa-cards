@@ -14,18 +14,21 @@
 // which shares data-sec "cta" with the closing band and so keeps its own key (`quick.title`, `quick.<n>.action`). Models are
 // `item.<n>.*` with n the item's place in all the items (the same on every page), banner slides `hero.<n>.title / .sub / .photo` (plain `hero.*` with one slide).
 import { HomeDrafts } from "@/components/site-adv/draft-host";
-import { Fragment, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { HomeParts } from "@/components/site-adv/home-parts";
+import { useContext, useMemo, useState, type ReactNode } from "react";
+import { BannerBox, useSlideAt } from "@/components/site-adv/hero-slides";
+import { bannerOf, slideMs } from "@/lib/site-banner";
 import type { Card } from "@/lib/types";
-import { showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
+import { isWorkshop, sellsMotors } from "@/lib/motor-trade";
+import { SHOWROOM_SECTIONS, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
 import type { SiteContent } from "@/components/site-adv/content";
 import type { AdvCtxPlus, AdvPageEntry } from "@/components/site-adv/nav";
-import { MenuLinks } from "@/components/site-adv/nav";
+import { HeadCta, MenuLinks } from "@/components/site-adv/nav";
 import type { AdvRoute } from "@/components/site-adv/pages";
-import { FootLine, HeadsCtx, Photo } from "@/components/site-adv/shared";
+import { BannerPic, FootLine, HeadsCtx, HeroBadge, HeroBtns, Photo, gallerySlot, pointsOf, useHeadWords } from "@/components/site-adv/shared";
 import { itemButtonLabel } from "@/lib/site-catalog";
 import { Icon } from "@/components/site-icons";
 import { linkHref } from "@/components/link-icon";
-import { cleanPoints } from "@/lib/site-points";
 import { BookTime } from "@/components/site-adv/book-time";
 import { bannerSlides, cleanBannerPhoto } from "@/lib/site-quality";
 import { SiteLegalLinks } from "@/components/site-legal-links";
@@ -37,8 +40,6 @@ type Props = { card: Card; c: SiteContent; x: AdvCtxPlus; items: AdvItem[]; rout
   /** The owner's pick per part (editor → Section designs); a part left out wears its first, original look. */
   parts?: ShowroomParts };
 
-const WORKSHOP = /\b(service|servicing|repairs?|denting|painting|washing?|alignment|balancing|batter(y|ies)|gas top-?up|puncture|replacement|overhaul|detailing|foam wash|oil change)\b/i;
-const MOTORS = /^(auto|bike|car|ev(?!ent)|showroom|garage|tyre|transport|motors?)/;
 /** "+919024088376" → "+91 90240 88376"; anything else as written. */
 const phoneText = (v?: string) => {
   const d = (v ?? "").replace(/[^\d+]/g, "");
@@ -64,9 +65,9 @@ function useShowroom(p: Props) {
     const k = (i.item.name ?? "").trim().toLowerCase(); if (!k || seen.has(k)) return false; seen.add(k); return true;
   });
   // A garage repairs vehicles, it does not sell them: no "test ride" when most of its list is work (28 Dec 2026).
-  const works = models.filter((i) => WORKSHOP.test(i.item.name ?? "")).length;
-  const garage = models.length > 0 && works * 2 > models.length;
-  const motors = MOTORS.test(card.seo?.categoryKey ?? "") && !garage;
+  const names = models.map((i) => i.item.name ?? "");
+  const garage = isWorkshop(names);
+  const motors = sellsMotors(card.seo?.categoryKey ?? "", names);
   /** A shop, not a showroom: its photographs are "A look inside" (28 Dec 2026). */
   const shop = /^(kirana|medical|dairy|grocery|gift|optical|water|wellness|mlm|sales|cleanprod|pharma|travel|photography|event|tailor|printing|distributor|agri|manufacturer|wholesale|hardware)/.test(card.seo?.categoryKey ?? "") || garage;
   const call = x.phone ? linkHref(x.phone.type, x.phone.value) : "";
@@ -82,12 +83,12 @@ function useShowroom(p: Props) {
 type S = ReturnType<typeof useShowroom>;
 
 /** A section's heading: the owner's own small label / heading / line for that section (site.heads) first, else the design's. */
-function SrHead({ part, title, slot, center = false }: { part: "gallery" | "proof" | "faq" | "visit"; title: string; slot: string; center?: boolean }) {
-  const own = useContext(HeadsCtx)?.[part];
+function SrHead({ part, center = false, ...d }: { part: string; kicker?: string; title: string; line?: string; center?: boolean }) {
+  const h = useHeadWords(part, d);
   return (<>
-    {own?.kicker && <p className={`sr-kick${center ? " sr-c" : ""}`}>{own.kicker}</p>}
-    <h2 className={`sr-h2${center ? " sr-c" : ""}`} data-slot={slot}>{own?.title || title}</h2>
-    {own?.line && <p className={`sr-head-line${center ? " sr-c" : ""}`}>{own.line}</p>}
+    {h.kicker && <p className={`sr-kick${center ? " sr-c" : ""}`} data-slot={`${part}.kicker`}>{h.kicker}</p>}
+    <h2 className={`sr-h2${center ? " sr-c" : ""}`} data-slot={`${part}.title`}>{h.title}</h2>
+    {h.line && <p className={`sr-head-line${center ? " sr-c" : ""}`} data-slot={`${part}.lede`}>{h.line}</p>}
   </>);
 }
 /** A model's button words: the owner's own (the item's, else the website's, site.catalog), else the design's; words that name
@@ -111,7 +112,8 @@ function Header({ s, logo, lang }: { s: S; logo: ReactNode; lang: ReactNode }) {
         <a className="sr-logo" href={x.hrefFor(x.pages.home)} onClick={go(x.pages.home)} data-slot="header.logo">{logo}</a>
         <nav className="sr-nav"><MenuLinks x={x} max={5} link={link} go={go} /></nav>
         <div className="sr-hd-r">
-          {x.wa && <a className="sr-pill sr-pill-dark sr-hd-cta" data-slot="header.cta" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("sr-enquire")}>{x.ui("Enquire now", "अभी पूछें")}</a>}
+          <HeadCta x={x} go={go} base="whatsapp" cls="sr-pill sr-pill-dark sr-hd-cta" cls2="sr-pill sr-pill-light sr-hd-cta">
+            {x.wa && <a className="sr-pill sr-pill-dark sr-hd-cta" data-slot="header.cta" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("sr-enquire")}>{x.ui("Enquire now", "अभी पूछें")}</a>}</HeadCta>
           {s.map && <a className="sr-round sr-hide-sm" data-slot="visit.map" href={s.map} target="_blank" rel="noreferrer" aria-label={x.ui("Directions", "रास्ता")} onClick={() => x.track("sr-map")}><Icon name="pin" size={18} /></a>}
           <button type="button" className="sr-round" onClick={() => setOpen(!openMenu)} aria-expanded={openMenu} aria-label={x.ui("Menu", "मेनू")}><Icon name="menu" size={18} /></button>
         </div>
@@ -156,37 +158,36 @@ function Hero({ s, look }: { s: S; look?: ShowroomParts["hero"] }) {
     // on every slide.
     const kinds = card.site?.photoKinds ?? {};
     const clean = cleanBannerPhoto(card, [c.hm.photo?.src, ...c.photos].filter((u) => !(u && kinds[u] === "poster")));
-    const own = (card.site?.hero?.slides ?? []).filter((sl) => sl && (sl.imageUrl || sl.headline)).slice(0, 4)
-      .map((sl) => ({ img: sl.imageUrl || c.hm.photo?.src, title: (sl.headline ?? "").trim() || c.hm.headline, sub: (sl.sub ?? "").trim() }));
+    const own = (card.site?.hero?.slides ?? []).map((sl, i) => ({ sl, no: i + 1 })).filter(({ sl }) => sl && (sl.imageUrl || sl.headline)).slice(0, 4)
+      .map(({ sl, no }) => ({ img: sl.imageUrl || c.hm.photo?.src, title: (sl.headline ?? "").trim() || c.hm.headline, sub: (sl.sub ?? "").trim(), no, own: { title: !!(sl.headline ?? "").trim(), photo: !!sl.imageUrl } }));
     if (own.length) return bannerSlides(card, own, clean);
-    return bannerSlides(card, [{ img: c.hm.photo?.src ?? c.photos[0], title: c.hm.headline, sub: "" }], clean);
+    return bannerSlides(card, [{ img: c.hm.photo?.src ?? c.photos[0], title: c.hm.headline, sub: "", no: 0, own: { title: false, photo: false } }], clean);
   }, [card, c]);
-  const [at, setAt] = useState(0);
+  const bn = bannerOf(card), every = slideMs(bn, 6000);
   const n = slides.length;
-  useEffect(() => {
-    let reduce = false; try { reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { /* old browser */ }
-    if (reduce || n < 2) return;
-    const t = setInterval(() => setAt((i) => (i + 1) % n), 6000); return () => clearInterval(t);
-  }, [n]);
+  const [at, setAt] = useSlideAt(n, every);
   const sl = slides[at] ?? slides[0];
-  const on = slides[at] ? at : 0;
-  /** A banner slot: `hero.<n>.<field>` when there are several slides, else `hero.<field>`. */
-  const hs = (i: number, f: string) => (n > 1 ? `hero.${i + 1}.${f}` : `hero.${f}`);
+  /** A banner slot: `hero.<n>.<field>` for what the owner's n-th banner says itself, else the main banner's `hero.<field>`. */
+  const hs = (v: (typeof slides)[number], f: "title" | "sub" | "photo") => (v.no && (f === "sub" || v.own[f]) ? `hero.${v.no}.${f}` : `hero.${f}`);
+  /** The part of an own banner's photo the owner chose to keep in view. */
+  const keepOf = (v: (typeof slides)[number]) => { const o = card.site?.hero?.slides?.[v.no - 1]; return o?.focusOwn && o.imageUrl === v.img ? o.focus : undefined; };
   // ONE line of proof under the headline: the slide's own line, else the owner's strongest fact ("Authorised Chitraka dealer",
   // "Since 2012"), else the hero's line. Never a list.
   const fact = c.facts[0] ? `${x.t(c.facts[0].value)} ${x.t(c.facts[0].label)}` : "";
-  const proof = sl.sub || c.highlights.find((h) => /dealer|authori[sz]ed|official|since|से/i.test(h)) || fact || c.hm.sub;
-  const pics = slides.map((x0, i) => <div key={i} className="sr-hero-slide" data-on={i === at ? "" : undefined} aria-hidden={i !== at}>{x0.img ? <Photo src={x0.img} alt="" slot={hs(i, "photo")} eager={i === 0} priority={i === 0} sizes={look === "split" ? "(min-width:900px) 700px, 100vw" : look === "cover" ? "100vw" : "(min-width:1200px) 1160px, 100vw"} /> : null}</div>);
+  const said = c.highlights.findIndex((h) => /dealer|authori[sz]ed|official|since|से/i.test(h));
+  const proof = sl.sub ? { t: sl.sub, slot: hs(sl, "sub") } : said >= 0 ? { t: c.highlights[said], slot: `about.${said + 1}.point` } : fact ? { t: fact, slot: "trust.1.item" } : c.hm.sub ? { t: c.hm.sub, slot: "hero.sub" } : null;
+  const pics = slides.map((x0, i) => <div key={i} className="sr-hero-slide" data-on={i === at ? "" : undefined} aria-hidden={i !== at}>{x0.img ? <BannerPic c={c} plain={x0.img !== c.hm.photo?.src} keep={keepOf(x0)} src={x0.img} alt="" slot={hs(x0, "photo")} eager={i === 0} priority={i === 0} sizes={look === "split" ? "(min-width:900px) 700px, 100vw" : look === "cover" ? "100vw" : "(min-width:1200px) 1160px, 100vw"} /> : null}</div>);
   const words = (<>
-    <h1 key={`h${at}`} className="sr-h1" data-slot={hs(on, "title")}>{x.t(sl.title)}</h1>
-    {proof && <p className="sr-proof" data-slot={hs(on, "sub")}>{x.t(proof.replace(/^[^\p{L}\p{N}]+/u, ""))}</p>}
+    <HeroBadge c={c} x={x} />
+    {bn?.kicker && <p className="sr-kick" data-slot="hero.kicker">{x.t(bn.kicker)}</p>}
+    <h1 key={`h${at}`} className="sr-h1" data-slot={hs(sl, "title")}>{x.t(sl.title)}</h1>
+    {proof && <p className="sr-proof" data-slot={proof.slot}>{x.t(proof.t.replace(/^[^\p{L}\p{N}]+/u, ""))}</p>}
   </>);
   const btns = (
-    <div className="sr-hero-btns" data-slot="hero.cta">
-      {s.motors ? <BookTime username={s.card.username} x={x} service={x.ui("Test ride", "टेस्ट राइड")} label={s.primary} className="sr-pill sr-pill-dark" icon={false} onOpen={() => x.track("sr-hero-primary")} />
-        : x.wa && <a className="sr-pill sr-pill-dark" data-slot="hero.cta" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("sr-hero-primary")}>{s.primary}</a>}
-      {cat && s.models.length > 0 && <a className="sr-pill sr-pill-light" data-slot="hero.cta2" href={cat.href} onClick={go(cat.slug)}>{s.motors ? x.ui("Explore models", "मॉडल देखें") : x.ui("See all", "सब देखें")}</a>}
-    </div>
+    <HeroBtns c={c} x={x} className="sr-hero-btns" cls={["sr-pill sr-pill-dark", "sr-pill sr-pill-light"]}
+      one={s.motors ? (l) => <BookTime key="1" username={s.card.username} x={x} service={x.ui("Test ride", "टेस्ट राइड")} label={l ?? s.primary} className="sr-pill sr-pill-dark" icon={false} onOpen={() => x.track("sr-hero-primary")} />
+        : x.wa ? (l) => <a key="1" className="sr-pill sr-pill-dark" data-slot="hero.cta" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("sr-hero-primary")}>{l ?? s.primary}</a> : null}
+      two={cat && s.models.length > 0 ? (l) => <a key="2" className="sr-pill sr-pill-light" data-slot="hero.cta2" href={cat.href} onClick={go(cat.slug)}>{l ?? (s.motors ? x.ui("Explore models", "मॉडल देखें") : x.ui("See all", "सब देखें"))}</a> : null} />
   );
   const dots = n > 1 ? <div className="sr-dots">{slides.map((_, i) => <button key={i} type="button" data-on={i === at ? "" : undefined} onClick={() => setAt(i)} aria-label={`${i + 1} / ${n}`} />)}</div> : null;
   // Words on a full-width photo, at its foot (the floating header floats over its top).
@@ -233,7 +234,7 @@ function QuickActions({ s }: { s: S }) {
   return (
     <section data-sec="cta" className="sr-sec sr-qa-sec">
       <div className="sr-wrap">
-        <h2 className="sr-h2 sr-c" data-slot="quick.title">{x.ui("Quick actions", "जल्दी करें")}</h2>
+        <SrHead center part="quick" title={x.ui("Quick actions", "जल्दी करें")} />
         <div className="sr-qa" data-n={acts.length}>
           {acts.map((a, i) => <a key={a.key} className="sr-qa-tile" data-slot={`quick.${i + 1}.action`} href={a.href} {...(a.ext ? { target: "_blank", rel: "noreferrer" } : {})} onClick={(e) => { x.track(`sr-qa-${a.key}`); a.onClick?.(e); }}><Icon name={a.icon} size={20} /><span>{a.label}</span></a>)}
         </div>
@@ -285,6 +286,8 @@ function Models({ s, look }: { s: S; look?: ShowroomParts["models"] }) {
   const lines = models.map((m) => oneLine(m.item.desc).toLowerCase()).filter(Boolean);
   const shared = new Set(lines.filter((l, i) => lines.indexOf(l) !== i));
   const title = s.motors ? x.ui(`The ${c.name} range`, `${c.name} के मॉडल`) : x.t(c.offerings?.title || x.ui("What we offer", "हमारे प्रोडक्ट"));
+  // (a vehicle showroom's heading is its own, "The Chitraka range": the owner's words for it are kept apart from the list's title)
+  const head = <SrHead part={s.motors ? "best" : "services"} title={title} />;
   const more = cat && models.length > max ? <p className="sr-c sr-more" data-ui=""><a className="sr-pill sr-pill-light" href={cat.href} onClick={go(cat.slug)}>{x.ui(`See all ${models.length}`, `सभी ${models.length} देखें`)}</a></p> : null;
   const all = [first, ...rest];
   // A sliding row: cards side by side, swiped on a phone, the arrows on a computer.
@@ -293,7 +296,7 @@ function Models({ s, look }: { s: S; look?: ShowroomParts["models"] }) {
     return (
       <section data-sec="services" className="sr-sec" id="sr-models">
         <div className="sr-wrap sr-rail-head">
-          <h2 className="sr-h2" data-slot="services.title">{title}</h2>
+          <div>{head}</div>
           {all.length > 2 && <div className="sr-rail-arrows"><button type="button" className="sr-round sr-flip" onClick={slide(-1)} aria-label={x.ui("Previous", "पिछला")}><Icon name="arrow-right" size={18} /></button><button type="button" className="sr-round" onClick={slide(1)} aria-label={x.ui("Next", "अगला")}><Icon name="arrow-right" size={18} /></button></div>}
         </div>
         <div className="sr-rail">{all.map((it) => <ModelCard key={it.slug} s={s} it={it} shared={shared} />)}</div>
@@ -304,7 +307,7 @@ function Models({ s, look }: { s: S; look?: ShowroomParts["models"] }) {
   return (
     <section data-sec="services" className="sr-sec" id="sr-models">
       <div className="sr-wrap">
-        <h2 className="sr-h2" data-slot="services.title">{title}</h2>
+        {head}
         {look === "grid" ? <div className="sr-models sr-models-3">{all.map((it) => <ModelCard key={it.slug} s={s} it={it} shared={shared} />)}</div> : (<>
           <ModelCard s={s} it={first} big shared={shared} />
           {rest.length > 0 && <div className="sr-models">{rest.map((it) => <ModelCard key={it.slug} s={s} it={it} shared={shared} />)}</div>}
@@ -319,15 +322,15 @@ function Models({ s, look }: { s: S; look?: ShowroomParts["models"] }) {
 function Advantage({ s }: { s: S }) {
   const { c, x } = s;
   const facts = c.facts.slice(0, 4);
-  const points = cleanPoints(c.highlights).slice(0, 4);
+  const points = pointsOf(c, 4);
   if (facts.length + points.length < 2) return null;
   return (
     <section data-sec="trust" className="sr-sec sr-adv">
       <div className="sr-wrap">
-        <h2 className="sr-h2" data-slot="trust.title">{x.ui(`Why ${c.name}`, `${c.name} ही क्यों`)}</h2>
+        <SrHead part="trust" title={x.ui(`Why ${c.name}`, `${c.name} ही क्यों`)} />
         <div className="sr-adv-grid">
           {facts.map((f, i) => <div key={`f${i}`} className="sr-adv-tile" data-slot={`trust.${i + 1}.item`}><b>{x.t(f.value)}</b><span>{x.t(f.label)}</span></div>)}
-          {points.map((p, i) => <div key={`p${i}`} className="sr-adv-tile sr-adv-pt" data-slot={`trust.${facts.length + i + 1}.item`}><Icon name="check" size={18} strokeWidth={2} /><span>{x.t(p.replace(/^[^\p{L}\p{N}]+/u, ""))}</span></div>)}
+          {points.map((p) => <div key={`p${p.n}`} className="sr-adv-tile sr-adv-pt"><Icon name="check" size={18} strokeWidth={2} /><span data-slot={`about.${p.n}.point`}>{x.t(p.t)}</span></div>)}
         </div>
       </div>
     </section>
@@ -341,9 +344,9 @@ function Gallery({ s }: { s: S }) {
   const urls = shots.map((g) => g.url);
   return (
     <section data-sec="gallery" className="sr-sec">
-      <div className="sr-wrap"><SrHead part="gallery" slot="gallery.title" title={s.shop ? x.ui("A look inside", "अंदर की एक झलक") : x.ui("At the showroom", "शोरूम से")} /></div>
+      <div className="sr-wrap"><SrHead part="gallery" title={s.shop ? x.ui("A look inside", "अंदर की एक झलक") : x.ui("At the showroom", "शोरूम से")} /></div>
       <div className="sr-strip" role="list">
-        {shots.slice(0, Math.min(9, x.galleryMax ?? 9)).map((g, i) => <button key={g.url} type="button" role="listitem" className="sr-strip-pic" onClick={() => x.zoom(urls, i, g.label)} aria-label={g.label || `${x.ui("Photo", "फ़ोटो")} ${i + 1}`}><Photo src={g.url} alt={g.label} slot={`gallery.${i + 1}.photo`} sizes="(min-width:900px) 380px, 80vw" /></button>)}
+        {shots.slice(0, Math.min(9, x.galleryMax ?? 9)).map((g, i) => <button key={g.url} type="button" role="listitem" className="sr-strip-pic" onClick={() => x.zoom(urls, i, g.label)} aria-label={g.label || `${x.ui("Photo", "फ़ोटो")} ${i + 1}`}><Photo src={g.url} alt={g.label} slot={gallerySlot(c, g.url)} sizes="(min-width:900px) 380px, 80vw" /></button>)}
       </div>
     </section>
   );
@@ -357,7 +360,7 @@ function Reviews({ s }: { s: S }) {
   return (
     <section data-sec="proof" className="sr-sec">
       <div className="sr-wrap">
-        <SrHead part="proof" slot="proof.title" title={c.reviews.total >= 3 && !avgOff ? x.ui(`${c.reviews.avg.toFixed(1)}★ from ${c.reviews.total} customers`, `${c.reviews.total} ग्राहकों से ${c.reviews.avg.toFixed(1)}★`) : x.ui("What customers say", "ग्राहक क्या कहते हैं")} />
+        <SrHead part="proof" title={c.reviews.total >= 3 && !avgOff ? x.ui(`${c.reviews.avg.toFixed(1)}★ from ${c.reviews.total} customers`, `${c.reviews.total} ग्राहकों से ${c.reviews.avg.toFixed(1)}★`) : x.ui("What customers say", "ग्राहक क्या कहते हैं")} />
         <div className="sr-revs">{revs.slice(0, 3).map((r, i) => <figure key={i} className="sr-rev"><blockquote data-slot={`review.${i + 1}.text`}>{x.t(r.text)}</blockquote><figcaption data-slot={`review.${i + 1}.name`}>{r.name}</figcaption></figure>)}</div>
       </div>
     </section>
@@ -373,7 +376,7 @@ function Visit({ s }: { s: S }) {
       <div className="sr-wrap">
         <div className="sr-visit">
           <div>
-            <SrHead part="visit" slot="visit.title" title={s.motors ? x.ui("Visit the showroom", "शोरूम आइए") : x.ui("Visit us", "हमसे मिलिए")} />
+            <SrHead part="visit" title={s.motors ? x.ui("Visit the showroom", "शोरूम आइए") : x.ui("Visit us", "हमसे मिलिए")} />
             {v?.address && <p className="sr-visit-line" data-slot="visit.address"><Icon name="pin" size={18} />{x.t(v.address)}</p>}
             {(v?.hours ?? []).slice(0, 4).map((h, i) => <p key={i} className="sr-visit-line sr-muted" data-slot={`visit.${i + 1}.hours`}><Icon name="clock" size={18} />{x.t(h.day)} · {x.t(h.time)}</p>)}
           </div>
@@ -393,7 +396,7 @@ function Faq({ s }: { s: S }) {
   return (
     <section data-sec="faq" className="sr-sec">
       <div className="sr-wrap sr-narrow">
-        <SrHead center part="faq" slot="faq.title" title={x.ui("Frequently asked questions", "अक्सर पूछे जाने वाले सवाल")} />
+        <SrHead center part="faq" title={x.ui("Frequently asked questions", "अक्सर पूछे जाने वाले सवाल")} />
         <div className="sr-faq">{c.faq.slice(0, 6).map((f, i) => <details key={i}><summary data-slot={`faq.${i + 1}.q`}>{x.t(f.q)}</summary><p data-slot={`faq.${i + 1}.a`}>{x.t(f.a)}</p></details>)}</div>
       </div>
     </section>
@@ -402,15 +405,15 @@ function Faq({ s }: { s: S }) {
 
 function Talk({ s }: { s: S }) {
   const { c, x } = s;
-  const own = useContext(HeadsCtx)?.cta;
+  const h = useHeadWords("cta", { title: s.motors ? x.ui("Ready for a ride?", "राइड के लिए तैयार?") : x.ui("Let's talk", "बात करें"), line: x.ui(`${c.name} answers on WhatsApp and phone.`, `${c.name} WhatsApp और फ़ोन पर जवाब देते हैं।`) });
   if (!x.wa && !s.call) return null;
   return (
     <section data-sec="cta" className="sr-sec">
       <div className="sr-wrap">
         <div className="sr-talk">
-          {own?.kicker && <p className="sr-talk-k">{own.kicker}</p>}
-          <h2 data-slot="cta.title">{own?.title || (s.motors ? x.ui("Ready for a ride?", "राइड के लिए तैयार?") : x.ui("Let's talk", "बात करें"))}</h2>
-          <p data-slot="cta.lede">{own?.line || x.ui(`${c.name} answers on WhatsApp and phone.`, `${c.name} WhatsApp और फ़ोन पर जवाब देते हैं।`)}</p>
+          {h.kicker && <p className="sr-talk-k" data-slot="cta.kicker">{h.kicker}</p>}
+          <h2 data-slot="cta.title">{h.title}</h2>
+          <p data-slot="cta.lede">{h.line}</p>
           <div className="sr-talk-btns" data-slot="cta.action">
             {s.motors ? <BookTime username={s.card.username} x={x} service={x.ui("Test ride", "टेस्ट राइड")} label={s.primary} className="sr-pill sr-pill-white" onOpen={() => x.track("sr-talk-wa")} />
               : x.wa && <a className="sr-pill sr-pill-white" data-slot="cta.action" href={s.ask()} target="_blank" rel="noreferrer" onClick={() => x.track("sr-talk-wa")}><Icon name="whatsapp" size={18} />{s.primary}</a>}
@@ -425,12 +428,11 @@ function Talk({ s }: { s: S }) {
 
 /** The home page: the banner, then the sections in the owner's order without the hidden ones (editor → Sections). */
 function Home({ s, parts }: { s: S; parts: ShowroomParts }) {
-  const hide = new Set(parts.hide ?? []);
   const draw: Partial<Record<ShowroomSection, ReactNode>> = {
     quick: <QuickActions s={s} />, models: <Models s={s} look={parts.models} />, why: <Advantage s={s} />, gallery: <Gallery s={s} />,
     reviews: <Reviews s={s} />, visit: <Visit s={s} />, faq: <Faq s={s} />, talk: <Talk s={s} />,
   };
-  return (<><Hero s={s} look={parts.hero} />{showroomOrder(parts).filter((k) => !hide.has(k)).map((k) => <Fragment key={k}>{draw[k]}</Fragment>)}</>);
+  return (<><BannerBox x={s.x}><Hero s={s} look={parts.hero} /></BannerBox><HomeParts list={SHOWROOM_SECTIONS} parts={parts} draw={draw} inner="sr-inner" /></>);
 }
 
 export function Showroom(props: Props) {
@@ -457,7 +459,7 @@ export const SHOWROOM_CSS = `
 .sr-c{text-align:center}
 .sr-muted{color:var(--mu)}
 .sr-hd{position:sticky;top:0;z-index:40;padding:12px 12px 0}
-.sr-hd-bar{max-width:1200px;margin:0 auto;display:flex;align-items:center;gap:16px;height:60px;padding:0 10px 0 20px;background:rgba(255,255,255,.92);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-radius:16px;box-shadow:0 1px 2px rgba(0,0,0,.05),0 8px 24px rgba(0,0,0,.06)}
+.sr-hd-bar{max-width:1200px;margin:0 auto;display:flex;align-items:center;gap:16px;height:60px;padding:0 10px 0 20px;background:rgba(255,255,255,.92);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-radius:calc(16px*var(--rk,1));box-shadow:0 1px 2px rgba(0,0,0,.05),0 8px 24px rgba(0,0,0,.06)}
 .sr-logo{display:flex;align-items:center;min-width:0}
 .sr-logo img{max-height:36px;width:auto}
 .sr-logo .hero-wordmark b{font:600 18px/1.1 var(--font-display);letter-spacing:.02em}
@@ -466,12 +468,12 @@ export const SHOWROOM_CSS = `
 .sr-hd-r{display:flex;align-items:center;gap:8px;margin-left:auto}
 .sr-nav+.sr-hd-r{margin-left:20px}
 .sr-round{width:44px;height:44px;border-radius:999px;display:grid;place-items:center;border:1px solid var(--ln);background:#fff}
-.sr-menu{max-width:1200px;margin:8px auto 0;background:#fff;border-radius:16px;box-shadow:0 12px 32px rgba(0,0,0,.1);padding:10px 20px 16px;display:flex;flex-direction:column}
+.sr-menu{max-width:1200px;margin:8px auto 0;background:#fff;border-radius:calc(16px*var(--rk,1));box-shadow:0 12px 32px rgba(0,0,0,.1);padding:10px 20px 16px;display:flex;flex-direction:column}
 .sr-menu a{padding:12px 0;border-bottom:1px solid var(--ln);font-size:16px}
 .sr-menu-lang{padding-top:12px}
-.sr-pill{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 24px;border-radius:999px;font-size:15px;font-weight:500;white-space:nowrap;transition:transform .15s,background .15s}
+.sr-pill{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 24px;border-radius:var(--rb,999px);font-size:15px;font-weight:500;white-space:nowrap;transition:transform .15s,background .15s}
 .sr-pill:active{transform:scale(.98)}
-.sr-pill-dark{background:var(--ink);color:#fff}.sr-pill-dark:hover{background:#333}
+.sr-pill-dark{background:var(--acc,var(--ink));color:#fff}.sr-pill-dark:hover{background:var(--acc-d,#333)}
 .sr-pill-light{background:#fff;color:var(--ink);border:1px solid var(--ln)}.sr-pill-light:hover{border-color:#bbb}
 .sr-pill-white{background:#fff;color:var(--ink)}
 .sr-pill-ghost{border:1px solid rgba(255,255,255,.45);color:#fff}
@@ -501,7 +503,7 @@ export const SHOWROOM_CSS = `
 .sr-hero-bare .sr-hero-btns{position:static;margin-top:24px;padding:0}
 .sr-qa{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
 .sr-qa[data-n="2"]{grid-template-columns:repeat(2,1fr)}.sr-qa[data-n="3"]{grid-template-columns:repeat(3,1fr)}
-.sr-qa-tile{display:flex;align-items:center;justify-content:center;gap:10px;height:64px;background:#fff;border:1px solid var(--ln);border-radius:16px;font-size:15px;transition:border-color .15s}
+.sr-qa-tile{display:flex;align-items:center;justify-content:center;gap:10px;height:64px;background:#fff;border:1px solid var(--ln);border-radius:calc(16px*var(--rk,1));font-size:15px;transition:border-color .15s}
 .sr-qa-tile:hover{border-color:#aaa}
 .sr-model{position:relative;background:var(--card);border-radius:var(--r);overflow:hidden;display:flex;flex-direction:column}
 .sr-model-pic{position:relative;display:block;aspect-ratio:4/3;background:#e9e9e6}
@@ -519,24 +521,24 @@ export const SHOWROOM_CSS = `
 .sr-sws small{margin-left:4px;font-size:14px;color:var(--mu)}
 .sr-model-line{margin:6px 0 0;color:var(--mu);font-size:15px}
 .sr-model-price{margin:10px 0 0;font-size:15px;color:var(--mu)}
-.sr-model-price b{color:var(--ink);font-size:20px;font-weight:600;margin-left:4px}
+.sr-model-price b{color:var(--acc,var(--ink));font-size:20px;font-weight:600;margin-left:4px}
 .sr-model-price s{margin-left:8px;font-size:14px}
 .sr-model-btns{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
 .sr-model-big .sr-model-btns{margin-top:0;align-self:center}
 .sr-models{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
 .sr-more{margin-top:24px}
 .sr-adv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
-.sr-adv-tile{background:#fff;border-radius:18px;padding:24px;display:flex;flex-direction:column;gap:6px;min-height:132px;justify-content:flex-end}
+.sr-adv-tile{background:#fff;border-radius:calc(18px*var(--rk,1));padding:24px;display:flex;flex-direction:column;gap:6px;min-height:132px;justify-content:flex-end}
 .sr-adv-tile b{font:500 clamp(28px,3vw,38px)/1 var(--font-display);letter-spacing:-.02em}
 .sr-adv-tile span{color:var(--mu);font-size:15px}
 .sr-adv-pt{justify-content:space-between}
 .sr-adv-pt span{color:var(--ink);font-size:17px;line-height:1.3}
 .sr-strip{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:0 max(20px,calc((100vw - 1160px)/2)) 4px;scrollbar-width:none}
 .sr-strip::-webkit-scrollbar{display:none}
-.sr-strip-pic{flex:0 0 min(380px,80vw);aspect-ratio:4/3;border-radius:18px;overflow:hidden;position:relative;scroll-snap-align:start;background:#e6e6e3}
+.sr-strip-pic{flex:0 0 min(380px,80vw);aspect-ratio:4/3;border-radius:calc(18px*var(--rk,1));overflow:hidden;position:relative;scroll-snap-align:start;background:#e6e6e3}
 .sr-strip-pic .adv-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .sr-revs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-.sr-rev{background:#fff;border-radius:18px;padding:24px;margin:0;display:flex;flex-direction:column;justify-content:space-between;gap:16px}
+.sr-rev{background:#fff;border-radius:calc(18px*var(--rk,1));padding:24px;margin:0;display:flex;flex-direction:column;justify-content:space-between;gap:16px}
 .sr-rev blockquote{margin:0;font-size:17px;line-height:1.45}
 .sr-rev figcaption{color:var(--mu);font-size:14px}
 .sr-visit{background:#fff;border-radius:var(--r);padding:32px;display:grid;grid-template-columns:1fr auto;gap:24px;align-items:end}
@@ -544,13 +546,13 @@ export const SHOWROOM_CSS = `
 .sr-visit-line{display:flex;gap:10px;align-items:flex-start;margin:6px 0 0;font-size:16px}
 .sr-visit-line svg{flex:none;margin-top:3px}
 .sr-visit-btns{display:flex;gap:8px;flex-wrap:wrap}
-.sr-faq details{background:#fff;border-radius:16px;margin-bottom:8px;padding:0 22px}
+.sr-faq details{background:#fff;border-radius:calc(16px*var(--rk,1));margin-bottom:8px;padding:0 22px}
 .sr-faq summary{list-style:none;cursor:pointer;padding:20px 0;font-size:17px;display:flex;justify-content:space-between;gap:16px}
 .sr-faq summary::-webkit-details-marker{display:none}
 .sr-faq summary:after{content:"+";font-size:22px;line-height:1;color:var(--mu)}
 .sr-faq details[open] summary:after{content:"–"}
 .sr-faq details p{margin:0 0 20px;color:var(--mu)}
-.sr-talk{background:var(--ink);color:#fff;border-radius:var(--r);padding:56px 24px;text-align:center}
+.sr-talk{background:var(--band,var(--ink));color:#fff;border-radius:var(--r);padding:56px 24px;text-align:center}
 .sr-talk h2{font:500 clamp(28px,4vw,44px)/1.1 var(--font-display);margin:0;letter-spacing:-.02em}
 .sr-talk p{margin:12px 0 0;color:rgba(255,255,255,.7)}
 .sr-talk .sr-talk-k{margin:0 0 10px;font-size:15px;font-weight:600;color:rgba(255,255,255,.85)}
@@ -627,7 +629,7 @@ export const SHOWROOM_CSS = `
   .sr-hero-btns{position:static;grid-area:2/1;flex-direction:column;align-items:stretch;padding:0;margin-top:14px}
   .sr-hero .sr-dots{position:relative;grid-area:1/1;align-self:end;bottom:auto;padding-bottom:2px}
   .sr-qa,.sr-qa[data-n="2"],.sr-qa[data-n="3"]{grid-template-columns:repeat(auto-fit,minmax(72px,1fr));gap:8px}
-  .sr-qa-tile{flex-direction:column;gap:6px;min-height:76px;height:auto;font-size:14px;border-radius:14px;text-align:center;padding:8px 4px}
+  .sr-qa-tile{flex-direction:column;gap:6px;min-height:76px;height:auto;font-size:14px;border-radius:calc(14px*var(--rk,1));text-align:center;padding:8px 4px}
   .sr-models,.sr-revs{grid-template-columns:1fr}
   .sr-adv-grid{grid-template-columns:repeat(2,1fr)}
   .sr-adv-grid>:last-child:nth-child(odd){grid-column:1/-1}

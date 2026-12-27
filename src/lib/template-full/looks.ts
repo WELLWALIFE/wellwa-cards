@@ -4,6 +4,19 @@
 // `looks`: three digits, the look of each part of the design (design-parts.ts DESIGN_PARTS, in that order), then an optional colour.
 export type FullLook = { trade: string; name: string; design: string; looks: number[]; tone?: string; palette: string; kicker: string; headline: string; sub: string };
 
+/** The part of each trade's banner photograph that stays in view when a design cuts it (28 Dec 2026): these photographs keep their left side
+ *  free for words, so the people stand on the right, and a tall frame or a phone cut at the middle lost them. Seen photo by photo in four
+ *  cuts (a phone's screen, a frame, a circle, a wide band): left-right in percent, then top-bottom. A new photograph needs a new line here. */
+export const FULL_FOCUS: Record<string, string> = Object.fromEntries(`agent 80 18;agri 83 13;anchor 78 8;army 80 21;artist 80 23;auto 58 28;ayurveda 93 23;builder 80 21;ca 95 38;cafe 91 0;catering 83 28;cleaning 83 38;
+cleanprod 78 18;club 70 21;coach 70 26;coaching 95 13;college 83 38;computer 70 5;courier 78 26;craftartist 72 31;dairy 70 21;dance 67 0;
+distributor 71 38;electrician 62 0;employee 83 8;event 80 31;finance 62 54;footwear 56 13;freelancer 90 38;furniture 90 0;garments 64 13;gift 83 13;
+govt 90 51;grocery-online 93 0;gym 76 18;hardware 80 18;honoured 80 5;hospital 70 21;hotel 83 31;housing 93 44;influencer 73 18;insurance 74 26;
+interior 76 60;it 52 38;jewellery 72 0;journalist 83 0;kirana 80 31;lawyer 62 38;manufacturer 67 13;medical 70 8;mehndi 81 0;mla 52 46;mlm 54 21;
+optical 70 5;other 80 13;personal 75 13;pharma 75 33;photography 70 26;playschool 73 33;printing 83 13;realestate 82 21;restaurant 80 0;sales 68 18;
+salon 76 0;samaj 80 31;school 90 0;security 81 31;singer 78 5;spa 81 0;speaker 83 13;sports 80 13;student 81 18;sweets 90 0;tailor 90 3;teacher 90 3;
+temple 73 0;textile 52 33;tiffin 90 0;transport 90 0;travel 90 38;water 70 0;wellness 78 38;wholesale 81 21;writer 78 21`
+  .split(";").map((l) => { const [k, x, y] = l.trim().split(" "); return [k, `${x}% ${y}%`]; }));
+
 const LINES = `
 garments|Wardrobe|showroom|2 1 1|rose|Family clothing|Dressed well, the whole family|Sarees, suits, shirts and kids' wear, picked with care and shown with patience.
 jewellery|Heirloom|showroom|2 1 2|ivory|Jewellery|Made to be handed down|Gold, diamond and silver for weddings, gifts and every day.

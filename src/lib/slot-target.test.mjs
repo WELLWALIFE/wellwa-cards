@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createJiti } from "jiti";
 const jiti = createJiti(import.meta.url, { alias: { "@": new URL("..", import.meta.url).pathname } });
-const { textSlotTarget } = await jiti.import("./slot-target.ts");
+const { textSlotTarget, withPhotos, withTyped } = await jiti.import("./slot-target.ts");
 
 const card = () => ({
   id: "c", username: "test", name: "Test", company: "TEST Clinic", about: "Card about", links: [],
@@ -91,7 +91,87 @@ test("photo slots: banner, logo, About, gallery n-th, an own block's photo; a pr
   assert.equal(photoSlotTarget(c, "block.3.1.photo", "more", "im").write(c, "/i1-new.jpg").pages[1].blocks[2].images[0].url, "/i1-new.jpg");
   assert.equal(photoSlotTarget(c, "page.photo", "more").write(c, "/head.jpg").pages[1].head.photo, "/head.jpg");
   assert.equal(photoSlotTarget(c, "item.1.photo"), null);
-  assert.equal(photoSlotTarget(c, "hero.inset"), null, "a borrowed picture has no place of its own");
+});
+
+test("a picture a design borrows keeps the owner's pick under its own place; the phone's banner photo and the owner's photo too", () => {
+  const c = card();
+  const inset = photoSlotTarget(c, "hero.inset");
+  assert.equal(inset.value, "", "nothing picked: the design borrows one, as before");
+  const one = inset.write(c, "https://a.b/one.jpg");
+  assert.deepEqual(one.site.pics, { "hero.inset": "https://a.b/one.jpg" });
+  const two = photoSlotTarget(one, "about.3.photo").write(one, "https://a.b/two.jpg");
+  assert.deepEqual(two.site.pics, { "hero.inset": "https://a.b/one.jpg", "about.3.photo": "https://a.b/two.jpg" });
+  assert.equal(photoSlotTarget(two, "hero.inset").write(two, "").site.pics["hero.inset"], undefined, "taken away = borrowed again");
+  assert.equal(photoSlotTarget(c, "hero.phone").write(c, "https://a.b/p.jpg").site.banner.phone, "https://a.b/p.jpg");
+  assert.equal(photoSlotTarget(c, "owner.photo").write(c, "https://a.b/me.jpg").avatarUrl, "https://a.b/me.jpg");
+});
+
+test("the small line over the banner and the offer tag are the Banner panel's own fields; emptied, the design's own line is back", () => {
+  const c = card();
+  const k = textSlotTarget(c, "hero.kicker");
+  assert.equal(k.value, "", "nothing of the owner's yet");
+  const typed = k.write(c, " Fresh  every day ");
+  assert.equal(typed.site.banner.kicker, "Fresh every day");
+  assert.equal(typed.site.hero.kicker, "Clinic", "the word the build wrote stays under it");
+  assert.equal(textSlotTarget(typed, "hero.kicker").write(typed, "").site.banner, undefined);
+  const both = textSlotTarget(typed, "hero.badge").write(typed, "20% off");
+  assert.deepEqual(both.site.banner, { kicker: "Fresh every day", badge: "20% off" });
+  assert.deepEqual(textSlotTarget(both, "hero.badge").write(both, " ").site.banner, { kicker: "Fresh every day" });
+});
+
+test("the top of another page: its name and the line under it; Home's top is the banner", () => {
+  const c = card();
+  const t = textSlotTarget(c, "page.title", "more");
+  assert.equal(t.value, "More");
+  assert.equal(t.write(c, "Our price list").pages[1].label, "Our price list");
+  assert.equal(t.write(c, "  ").pages[1].label, "More", "a page is never left without a name");
+  const l = textSlotTarget(c, "page.lede", "more");
+  const out = l.write(c, "Every price, in one place");
+  assert.equal(out.pages[1].head.line, "Every price, in one place");
+  assert.deepEqual(textSlotTarget(out, "page.lede", "more").write(out, "").pages[1].head, {});
+  assert.equal(textSlotTarget(c, "page.title", "home"), null);
+  assert.equal(textSlotTarget(c, "page.title"), null);
+});
+
+test("inside the n-th sliding banner the words and the photo are that banner's own", async () => {
+  const { slideSlot } = await jiti.import("./site-slots.ts");
+  assert.equal(slideSlot("hero.title", 2), "hero.2.title");
+  assert.equal(slideSlot("hero.photo", 3), "hero.3.photo");
+  assert.equal(slideSlot("hero.title", 0), "hero.title");
+  assert.equal(slideSlot("hero.kicker", 2), "hero.kicker", "the small line is one for all banners");
+  assert.equal(slideSlot("hero.2.title", 2), "hero.2.title");
+  assert.equal(slideSlot("about.title", 2), "about.title");
+});
+
+test("a point of the owner's list is found as the website shows it: filler and near repeats are not counted, its mark stays", () => {
+  const c = card();
+  c.pages[0].blocks.push({ id: "hp", kind: "highlights", title: "Good to know", items: ["", "🎓 Ten years of teaching", "Notes in Hindi and English"] });
+  const one = textSlotTarget(c, "about.1.point");
+  assert.equal(one.value, "Ten years of teaching");
+  assert.equal(one.write(c, "Twelve years of teaching").pages[0].blocks[3].items[1], "🎓 Twelve years of teaching");
+  assert.equal(textSlotTarget(c, "about.2.point").value, "Notes in Hindi and English");
+  assert.equal(textSlotTarget(c, "about.3.point"), null);
+});
+
+test("one paragraph of the About by itself; emptied, only that paragraph goes", () => {
+  const c = card();
+  const t = textSlotTarget(c, "about.2.text");
+  assert.equal(t.value, "Second.");
+  assert.equal(t.write(c, "The second one.").pages[0].blocks[0].body, "First.\n\nThe second one.");
+  assert.equal(t.write(c, "").pages[0].blocks[0].body, "First.");
+  assert.equal(textSlotTarget(c, "about.3.text"), null);
+});
+
+test("every other heading of Home is the owner's own words for that section; emptied, the design's words are back", () => {
+  const c = card();
+  const t = textSlotTarget(c, "quick.title");
+  assert.equal(t.value, "");
+  const out = t.write(c, "Reach us fast");
+  assert.deepEqual(out.site.heads, { quick: { title: "Reach us fast" } });
+  assert.equal(textSlotTarget(out, "quick.title").write(out, "").site.heads, undefined);
+  assert.deepEqual(textSlotTarget(c, "faq.lede").write(c, "Ask us anything").site.heads, { faq: { line: "Ask us anything" } });
+  assert.equal(textSlotTarget(c, "quick.title", "more"), null, "another page keeps the design's words");
+  assert.deepEqual(textSlotTarget(c, "services.kicker").write(c, "Our work").site.catalog, { kicker: "Our work" });
 });
 
 test("the owner's own banners: hero.<n>.title / .sub / .photo write that banner; a design-made banner has no place", () => {
@@ -103,6 +183,10 @@ test("the owner's own banners: hero.<n>.title / .sub / .photo write that banner;
   assert.equal(out.site.hero.slides[1].sub, "New line");
   assert.equal(out.site.hero.slides[0].sub, "a");
   assert.equal(photoSlotTarget(c, "hero.1.photo").write(c, "/n.jpg").site.hero.slides[0].imageUrl, "/n.jpg");
+  // The part to keep in view was chosen on the photo that goes; the other banner's stays.
+  c.site.hero.slides = c.site.hero.slides.map((s) => ({ ...s, focus: "80% 10%", focusOwn: true }));
+  const two = photoSlotTarget(c, "hero.1.photo").write(c, "/n.jpg").site.hero.slides;
+  assert.deepEqual([two[0].focus, two[0].focusOwn, two[1].focus, two[1].focusOwn], [undefined, undefined, "80% 10%", true]);
 });
 
 // 15 Dec 2026: a service's name and line, the offerings heading and a list's lines are typed in place too.
@@ -145,4 +229,26 @@ test("the business name, the footer line and the About's opening line are typed 
   assert.equal(textSlotTarget(c, "footer.lede").write(c, "Our line").tagline, "Our line");
   const a = textSlotTarget(c, "about.lede");
   assert.equal(a?.value, textSlotTarget(c, "about.text")?.value);
+});
+test("a design that shows the banner's line in its footer: typing there gives the footer a line of its own, the banner keeps its words", () => {
+  const c = card(), t = textSlotTarget(c, "footer.line"); assert.equal(t.value, "Old line");
+  const n = t.write(c, " Since   1990 "); assert.equal(n.site.heads.footer.line, "Since 1990"); assert.equal(n.site.hero.sub, "Old line"); assert.equal(n.tagline, c.tagline); assert.equal(textSlotTarget(n, "footer.line").value, "Since 1990");
+  assert.equal(textSlotTarget(textSlotTarget(n, "footer.line").write(n, ""), "footer.line").value, "Old line", "emptied: the design's own again");
+});
+
+const shots = (...urls) => ({ ...card(), pages: [{ id: "h", slug: "home", label: "Home", blocks: [{ id: "g1", kind: "gallery", images: urls.map((url) => ({ url })) }, { id: "ab", kind: "about", title: "Us", body: "First.", imageUrl: "https://m/about.jpg" }] }] });
+const list = (c) => c.pages[0].blocks.find((b) => b.id === "g1").images.map((i) => i.url);
+test("a photo of the gallery changed by a tap: the one that stood there is the one that goes, also when the photos changed places since", () => {
+  const c = shots("https://m/1.jpg", "https://m/2.jpg", "https://m/3.jpg"), tap = [{ slot: "gallery.2.photo", url: "https://m/new.jpg", was: "https://m/2.jpg" }];
+  assert.deepEqual(list(withPhotos(c, tap)), ["https://m/1.jpg", "https://m/new.jpg", "https://m/3.jpg"]);
+  assert.deepEqual(list(withPhotos(shots("https://m/2.jpg", "https://m/1.jpg", "https://m/3.jpg"), tap)), ["https://m/new.jpg", "https://m/1.jpg", "https://m/3.jpg"]);
+  assert.deepEqual(list(withPhotos(shots("https://m/1.jpg", "https://m/3.jpg"), tap)), ["https://m/1.jpg", "https://m/3.jpg"], "taken away meanwhile: nothing else is changed for it");
+  assert.deepEqual(withPhotos(withPhotos(c, tap), tap), withPhotos(c, tap), "twice is the same as once");
+});
+test("words and photos not saved yet stay on a card that came back from another screen's Save; what that screen changed is newer", () => {
+  const c = shots("https://m/1.jpg", "https://m/2.jpg", "https://m/3.jpg");
+  const words = [{ slot: "header.name", text: "New Clinic", was: "TEST Clinic" }], photos = [{ slot: "about.photo", url: "https://m/mine.jpg", was: "https://m/about.jpg" }];
+  const back = withTyped(c, words, photos); assert.equal(back.company, "New Clinic"); assert.equal(photoSlotTarget(back, "about.photo").value, "https://m/mine.jpg");
+  const theirs = structuredClone(c); theirs.company = "Changed There"; theirs.pages[0].blocks[1].imageUrl = "https://m/theirs.jpg";
+  const kept = withTyped(theirs, words, photos); assert.equal(kept.company, "Changed There"); assert.equal(photoSlotTarget(kept, "about.photo").value, "https://m/theirs.jpg");
 });
