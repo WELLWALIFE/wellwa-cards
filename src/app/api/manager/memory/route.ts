@@ -2,12 +2,13 @@
 // OWNER's own notes only: a staff login never sees or deletes them.
 //   GET               → { missing: true } before migration 0136 · else { notes: [{ id, text, created_at }] } (oldest first)
 //   DELETE ?id=<id>   → forgets that one note
-//   DELETE ?all=1     → forgets everything
+//   DELETE ?all=1     → forgets everything, the kept conversation too (src/lib/mgr-talk.ts)
 //   Every DELETE answers with the notes that are left.
 import { NextResponse } from "next/server";
 import { userFromRequest } from "@/lib/poster-server";
 import { rateLimited } from "@/lib/api-security";
 import { forgetMemory, memoryOf } from "@/lib/partner-talk";
+import { forgetTalk } from "@/lib/mgr-talk";
 
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 const isId = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v);
@@ -30,6 +31,6 @@ export async function DELETE(request: Request) {
   const q = new URL(request.url).searchParams, id = q.get("id");
   if (!id && q.get("all") !== "1") return bad("Say which one.");
   if (id && !isId(id)) return bad("Not found.", 404);
-  if (!(await forgetMemory(me.id, id ?? undefined))) return bad("Could not forget it just now. Try again.", 502);
+  if (!(await forgetMemory(me.id, id ?? undefined)) || (!id && !(await forgetTalk(me.id)))) return bad("Could not forget it just now. Try again.", 502);
   return NextResponse.json({ ok: true, ...(await state(me.id)) });
 }

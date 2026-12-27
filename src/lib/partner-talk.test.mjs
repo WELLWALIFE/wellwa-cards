@@ -71,7 +71,7 @@ test("what to call the owner comes from the notes, the newest one", () => {
   assert.equal(P.callName([{ text: "Call them: Raju" }, { text: "Likes tea" }, { text: "call me: Raju bhai." }]), "Raju bhai");
 });
 
-test("memory: no note twice, forgetting, one name only, never more than 60", () => {
+test("memory: no note twice, forgetting, one name only, never more than its limit", () => {
   const have = [note(1, "Call them: Raju", "name"), note(2, "Likes tea"), note(3, "Walks every morning at 6")];
   assert.deepEqual(P.memoryPlan(have, ["likes TEA.", "Wants to open a second shop"], []), { add: [{ text: "Wants to open a second shop", kind: "fact" }], del: [] });
   assert.deepEqual(P.memoryPlan(have, [], ["Likes tea"]), { add: [], del: [have[1].id] });
@@ -81,7 +81,7 @@ test("memory: no note twice, forgetting, one name only, never more than 60", () 
   // forgotten and said again in one message: it is kept, once
   assert.deepEqual(P.memoryPlan(have, ["Likes tea"], ["Likes tea"]), { add: [{ text: "Likes tea", kind: "fact" }], del: [have[1].id] });
   assert.deepEqual(P.memoryPlan(have, ["Password is 1234abc", "ok"], []), { add: [], del: [] });
-  const full = [note(0, "Call them: Raju", "name"), ...Array.from({ length: 59 }, (_, i) => note(i + 1, `Fact number ${i + 1}`))];
+  const full = [note(0, "Call them: Raju", "name"), ...Array.from({ length: P.MEMORY_MAX - 1 }, (_, i) => note(i + 1, `Fact number ${i + 1}`))];
   const p = P.memoryPlan(full, ["New one", "New two"], []);
   assert.equal(p.add.length, 2);
   assert.deepEqual(p.del, [full[1].id, full[2].id]);                                           // the oldest go, the name stays

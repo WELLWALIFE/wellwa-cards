@@ -19,8 +19,12 @@ export function SettingsSection({ onChanged }: { onChanged: () => void }) {
   const { L, ws, ctx, as } = useShell();
   const router = useRouter();
   // Back from the Facebook lead-forms login (?fbleads=pick or a reason): Lead sources opens at its Facebook card.
-  const fbReturn = useSearchParams().get("fbleads") ?? "";
-  const [sheet, setSheet] = useState<"" | "tpl" | "team" | "import" | "flow" | "integrations" | "dups" | "sources">(() => (fbReturn ? "sources" : ""));
+  const q = useSearchParams(), fbReturn = q.get("fbleads") ?? "";
+  // ?open=sources | integrations: from Home's set-up box; closing it takes the word off the address, so a reload does not open it again.
+  const want = q.get("open") === "sources" ? "sources" as const : q.get("open") === "integrations" ? "integrations" as const : "" as const;
+  const [picked, setSheet] = useState<"" | "tpl" | "team" | "import" | "flow" | "integrations" | "dups" | "sources">(() => (fbReturn ? "sources" : ""));
+  const sheet = picked || want;
+  const closeOpened = () => { setSheet(""); if (want) router.replace("/poster/crm?s=settings", { scroll: false }); };
   const [p, setP] = useState<Prefs>(ws.prefs);
   const [busy, setBusy] = useState(false); const [ok, setOk] = useState(false); const [err, setErr] = useState("");
   const owner = ctx.role === "owner";
@@ -123,8 +127,8 @@ export function SettingsSection({ onChanged }: { onChanged: () => void }) {
       {sheet === "team" && <TeamSheet ctx={ctx} onClose={() => setSheet("")} onChanged={onChanged} />}
       {sheet === "import" && <ImportSheet ctx={ctx} onClose={() => setSheet("")} onDone={() => { setSheet(""); onChanged(); }} />}
       {sheet === "flow" && <FlowSheet onClose={() => setSheet("")} />}
-      {sheet === "integrations" && <IntegrationsSheet onClose={() => setSheet("")} />}
-      {sheet === "sources" && <LeadSourcesSheet onClose={() => setSheet("")} onImport={() => setSheet("import")} fbReturn={fbReturn || undefined} />}
+      {sheet === "integrations" && <IntegrationsSheet onClose={closeOpened} />}
+      {sheet === "sources" && <LeadSourcesSheet onClose={closeOpened} onImport={() => setSheet("import")} fbReturn={fbReturn || undefined} />}
       {sheet === "dups" && <DuplicatesSheet onClose={() => setSheet("")} onChanged={onChanged} />}
     </div>
   );

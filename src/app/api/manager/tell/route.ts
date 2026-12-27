@@ -3,7 +3,9 @@
 //   GET                                          → { ready: false } before migration 0129 · else { ready: true, rows }
 //   POST { action: "say", text, lang, prev? }    → { reply }: a line of text, a question back, or the cards that wait for a yes
 //   POST { action: "yes" | "no" | "undo" | "keep" | "drop", id, lang } → { row }: the card as it now stands
-//   Nothing is done on "say": a card is only shown. The work happens on "yes", through the app's own API, as the owner.
+//   On "say" a card is only shown; the work happens on "yes", through the app's own API, as the owner. Only small work the owner has
+//   switched on (src/lib/gm-own-calc.ts) is done at once: its card comes back as done.
+//   The talk is kept (src/lib/mgr-talk.ts), so the next sentence is read together with what was said before.
 import { NextResponse } from "next/server";
 import { loadCardInputs } from "@/lib/card-inputs";
 import { patchBusinessMeta } from "@/lib/card-inputs";
@@ -15,6 +17,9 @@ import { answerOwner, loadAll } from "@/lib/ai-manager";
 import { itemsOf, msSetup, shopOpen } from "@/lib/mobile-server";
 import { prefsOf } from "@/lib/crm-pro";
 import { cleanStageNames, cleanStageRules } from "@/lib/crm-forecast";
+import { pickModel } from "@/lib/ai-usage";
+import { memoryOf } from "@/lib/partner-talk";
+import { cardLine, keepTalk, replyLine, talkOf, talkText } from "@/lib/mgr-talk";
 import { ctxOf, ownApi, tellKeep, tellList, tellNo, tellReady, tellSay, tellUndo, tellYes, type Hands } from "@/lib/gm-tell-server";
 
 // A poster takes a minute or two to be drawn.
@@ -27,14 +32,16 @@ const S = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g
 function handsFor(me: { id: string; token: string }): Hands {
   return {
     api: ownApi(me.token),
-    route: async (system, input) => {
-      const r = await geminiComplete({ apiKey: process.env.GEMINI_API_KEY ?? "", system, contents: [{ role: "user", parts: [{ text: input }] }], json: true, temperature: 0, tag: "gm-tell" }).catch(() => null);
+    // It thinks a little before it reads the sentence; what it could not place goes once to the strong model (inside the account's day limit).
+    route: async (system, input, hard) => {
+      const mind = hard ? { ...(await pickModel(me.id, "deep")), owner: me.id } : { think: "low" as const };
+      const r = await geminiComplete({ apiKey: process.env.GEMINI_API_KEY ?? "", system, contents: [{ role: "user", parts: [{ text: input }] }], json: true, temperature: 0, tag: "gm-tell", ...mind }).catch(() => null);
       if (!r || r.blocked || !r.text) return null;
       const text = r.text.replace(/^```(?:json)?|```$/g, "").trim();
       try { return JSON.parse(text); } catch { const a = text.indexOf("{"), z = text.lastIndexOf("}"); if (a >= 0 && z > a) { try { return JSON.parse(text.slice(a, z + 1)); } catch { return null; } } return null; }
     },
     siteOps: (card, words, lang) => editOpsFor(card, words, lang, `gm-tell-site:${me.id.slice(0, 8)}`),
-    answer: async (question) => (await answerOwner(await loadAll(me.id), question)).replace(/^🤖 \*AI Manager\*\n/, ""),
+    answer: async (question, mem) => (await answerOwner(await loadAll(me.id), question, mem ? { talk: talkText(mem.talk), notes: (mem.notes ?? []).map((n) => n.text) } : null)).replace(/^🤖 \*AI Manager\*\n/, ""),
     team: async () => {
       const r = await restAsService<{ id: string; name: string }[]>(`mgr_people?owner_id=eq.${me.id}&active=is.true&select=id,name&order=created_at.asc&limit=200`).catch(() => null);
       return { people: Array.isArray(r?.data) ? r.data.filter((p) => p.name) : [] };
@@ -101,12 +108,17 @@ export async function POST(request: Request) {
     if (rateLimited(`gm-tell:${me.id}`, 40, 60 * 60_000) || rateLimited(`gm-tell-day:${me.id}`, 200, 24 * 60 * 60_000)) return bad(hi ? "बहुत सारे काम एक साथ आ गए। थोड़ी देर बाद बोलें।" : "Too many at once. Tell me again in a little while.", 429);
     const p = b.prev && typeof b.prev === "object" ? (b.prev as Record<string, unknown>) : null;
     const prev = p && S(p.said, 600) && S(p.asked, 300) ? { said: S(p.said, 600), asked: S(p.asked, 300) } : null;
-    return NextResponse.json({ reply: await tellSay(ctx, text, prev) });
+    const at = Date.now(), [talk, notes] = await Promise.all([talkOf(me.id), memoryOf(me.id)]);
+    const reply = await tellSay(ctx, text, prev, { talk, notes });
+    await keepTalk(me.id, [{ from: "owner", text }, { from: "you", text: replyLine(reply) }], at);
+    return NextResponse.json({ reply });
   }
   if (!isId(b.id)) return bad("Not found.", 404);
   if (rateLimited(`gm-tell-do:${me.id}`, 120, 60 * 60_000)) return bad(hi ? "थोड़ी देर बाद कोशिश करें।" : "Try again in a little while.", 429);
   const row = b.action === "yes" ? await tellYes(ctx, b.id) : b.action === "no" ? await tellNo(ctx, b.id) : b.action === "undo" ? await tellUndo(ctx, b.id)
     : b.action === "keep" ? await tellKeep(ctx, b.id, true) : b.action === "drop" ? await tellKeep(ctx, b.id, false) : undefined;
   if (row === undefined) return bad("Unknown action.");
+  // What became of the card is part of the talk: "वापस कर दो", "now make it 900".
+  if (row) await keepTalk(me.id, [{ from: "you", text: cardLine(row) }]);
   return row ? NextResponse.json({ row }) : bad("Not found.", 404);
 }

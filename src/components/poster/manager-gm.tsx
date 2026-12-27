@@ -73,7 +73,7 @@ function MemoryFold() {
   return (
     <>
       <Fold title={T("What I remember about you", "मुझे आपके बारे में क्या याद है")} note={notes.length ? T(`${notes.length} ${notes.length === 1 ? "thing" : "things"}. You can remove any of them.`, `${notes.length} बातें। कोई भी हटा सकते हैं।`) : T("Nothing yet.", "अभी कुछ नहीं।")}>
-        <p className="text-xs text-muted">{T("I use this only when I talk to you, never with your customers.", "ये बातें मैं सिर्फ़ आपसे बात करते समय काम में लेता हूँ, आपके ग्राहकों के साथ कभी नहीं।")}</p>
+        <p className="text-xs text-muted">{T("I also remember our talk of the last 30 days. I use all this only when I talk to you, never with your customers.", "पिछले 30 दिन की हमारी बातचीत भी याद रहती है। ये सब मैं सिर्फ़ आपसे बात करते समय काम में लेता हूँ, आपके ग्राहकों के साथ कभी नहीं।")}</p>
         {err && <p role="alert" className="mt-2 text-xs font-semibold text-red-600">{err}</p>}
         {notes.length === 0 ? (
           <p className="mt-3 text-sm">{T("When you talk to me and tell me something about yourself, such as what to call you or your daily routine, I keep it here.", "जब आप मुझसे बात करते हुए अपने बारे में कुछ बताएँगे, जैसे आपको क्या कहकर बुलाऊँ या आपका रोज़ का routine, तो वह यहाँ दिखेगा।")}</p>
@@ -87,15 +87,15 @@ function MemoryFold() {
                 </li>
               ))}
             </ul>
-            <button type="button" disabled={!!busy} onClick={() => setSure(true)} className="mt-3 inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-red-600 disabled:opacity-50"><Trash2 className="h-3.5 w-3.5" />{T("Forget everything", "सब कुछ भूल जाओ")}</button>
           </>
         )}
+            <button type="button" disabled={!!busy} onClick={() => setSure(true)} className="mt-3 inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-red-600 disabled:opacity-50"><Trash2 className="h-3.5 w-3.5" />{T("Forget everything", "सब कुछ भूल जाओ")}</button>
       </Fold>
       {sure && (
         <div role="dialog" aria-modal="true" aria-label={T("Forget everything?", "सब कुछ भूल जाऊँ?")} className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" onClick={() => !busy && setSure(false)}>
           <div className="w-full max-w-md rounded-t-2xl bg-surface p-4 pb-6 sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-base font-bold">{T("Forget everything?", "सब कुछ भूल जाऊँ?")}</h3>
-            <p className="mt-1 text-sm text-muted">{T(`I will forget all ${notes.length} things I know about you. This cannot be brought back. Your business records are not touched.`, `आपके बारे में याद सभी ${notes.length} बातें मैं भूल जाऊँगा। ये वापस नहीं आएँगी। आपके बिज़नेस का हिसाब जस का तस रहेगा।`)}</p>
+            <p className="mt-1 text-sm text-muted">{T(`I will forget our talk${notes.length ? ` and all ${notes.length} things I know about you` : ""}. This cannot be brought back. Your business records are not touched.`, `हमारी बातचीत${notes.length ? ` और आपके बारे में याद सभी ${notes.length} बातें` : ""} मैं भूल जाऊँगा। ये वापस नहीं आएँगी। आपके बिज़नेस का हिसाब जस का तस रहेगा।`)}</p>
             <div className="mt-4 grid grid-cols-2 gap-2">
               <button type="button" disabled={!!busy} onClick={() => setSure(false)} className="min-h-11 rounded-xl border border-border px-3 text-sm font-semibold disabled:opacity-50">{T("Keep them", "रहने दो")}</button>
               <button type="button" disabled={!!busy} onClick={() => void forget()} className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-red-600 px-3 text-sm font-semibold text-white disabled:opacity-50">{busy === "all" && <Loader2 className="h-4 w-4 animate-spin" />}{T("Yes, forget", "हाँ, भूल जाओ")}</button>
@@ -304,7 +304,7 @@ export function ManagerGm({ onChange }: { onChange?: () => void }) {
         : T("Advice on WhatsApp is off: turn it on here. Money and messages to customers always wait for your yes.", "WhatsApp पर सलाह अभी बंद है, यहाँ से चालू करें। पैसा और ग्राहकों को message हमेशा आपकी हाँ पर ही।")}>
         <div className="space-y-3">
           <div className="flex items-center gap-3"><p className="min-w-0 flex-1 text-sm">{T("Write my advice to me on WhatsApp too", "मेरी सलाह मुझे WhatsApp पर भी लिखो")}<span className="block text-xs text-muted">{T("Once a day at most. Off = only on this screen.", "दिन में ज़्यादा से ज़्यादा एक बार। बंद = सिर्फ़ इस screen पर।")}</span></p><Toggle on={d.limits.brief} busy={busy === "limits"} label={T("Advice on WhatsApp", "सलाह WhatsApp पर")} onClick={() => saveLimits({ brief: !d.limits.brief })} /></div>
-          <div className="flex items-center gap-3"><p className="min-w-0 flex-1 text-sm">{T("Give work to the team without asking me first", "टीम को काम मुझसे पूछे बिना दे दो")}<span className="block text-xs text-muted">{T("Only work inside the business, such as asking a supplier's rate or calling a buyer. I am told what was given.", "सिर्फ़ अंदर का काम, जैसे supplier से rate पूछना या ग्राहक को call करना। क्या दिया, ये मुझे बताया जाएगा।")}</span></p><Toggle on={d.limits.auto_team} busy={busy === "limits"} label={T("Work without asking", "बिना पूछे काम")} onClick={() => saveLimits({ auto_team: !d.limits.auto_team })} /></div>
+          <Link href="/poster/manager/setup#own" className="flex min-h-11 items-center gap-3 text-sm"><span className="min-w-0 flex-1">{T("Small work without asking", "छोटे काम बिना पूछे")}<span className="block text-xs text-muted">{T("Which work I may do at once, and how much", "कौन सा काम मैं तुरंत कर दूँ, और कितना")}</span></span><span className="shrink-0 text-xs font-semibold text-brand-ink">Setup →</span></Link>
           <div className="flex items-center gap-3"><p className="min-w-0 flex-1 text-sm">{T("Send a customer's complaint to customer care, not to me", "ग्राहक की शिकायत मुझे नहीं, customer care को भेजो")}<span className="block text-xs text-muted">{careWho.length
             ? T(`A complaint, or "I want to talk to a person", on WhatsApp goes to ${careWho.join(", ")}; a complaint is also written down and followed up. Orders and bookings still come to you. If it cannot be sent, it comes to you.`, `WhatsApp पर शिकायत, या "किसी से बात करनी है", ${careWho.join(", ")} को जाएगी; शिकायत लिख भी ली जाएगी और उसका पीछा होगा। Order और booking आपको ही आएँगे। भेजी न जा सके तो आपको आएगी।`)
             : T("Nobody is in a Customer Support department yet (People → departments). Until someone is, these keep coming to you even with this on.", "Customer Support विभाग में अभी कोई नहीं है (People → विभाग)। जब तक कोई नहीं है, यह चालू होने पर भी ये आपको ही आएँगे।")}</span></p><Toggle on={d.limits.care} busy={busy === "limits"} label={T("Complaints to customer care", "शिकायतें customer care को")} onClick={() => saveLimits({ care: !d.limits.care })} /></div>

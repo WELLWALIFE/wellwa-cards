@@ -19,6 +19,7 @@ const item = (id, name, left, cost = 0, age = 90) => ({ id, name, left, low: 0, 
 const lead = (n, source, more = {}) => ({ id: `l${(seq += 1)}`, source, status: "contacted", created_at: at(back(n)), tags: [], ...more });
 const raw = (x) => ({ ...G.NO_RAW, ...x });
 
+const OWN = { notes: false, stock: false, pieces: 20, price: false, pct: 5, day: 10 };   // small work without asking: all off
 test("a lead's source: an ad first, a form's finer origin, else what was saved", () => {
   assert.equal(G.sourceKey({ source: "whatsapp", ad_title: "Diwali offer" }), "ad");
   assert.equal(G.sourceKey({ source: "whatsapp", tags: ["ad:diwali"] }), "ad");
@@ -190,9 +191,9 @@ test("what the owner types for a goal and for the limits is made safe", () => {
   assert.deepEqual(G.cleanGoal({ kind: "other", title: " Two more delivery boys ", target: 9, from_day: "2026-12-01", to_day: "2027-01-31" }, DAY).goal, { kind: "other", title: "Two more delivery boys", target: 0, from_day: "2026-12-01", to_day: "2027-01-31" });
   assert.equal(G.cleanGoal({ kind: "nonsense", target: 5, from_day: "2026-12-01", to_day: "2026-12-31" }, DAY).goal.kind, "sale");
   // Anything that sends starts off: only a plain true turns it on.
-  assert.deepEqual(G.cleanLimits(null), { quiet_from: 21, quiet_to: 8, brief: false, auto_team: false, care: false, mgr_name: "", speak: "less" });
-  assert.deepEqual(G.cleanLimits({ quiet_from: 0, quiet_to: "6", brief: true, auto_team: true, x: 1 }), { quiet_from: 0, quiet_to: 6, brief: true, auto_team: true, care: false, mgr_name: "", speak: "less" });
-  assert.deepEqual(G.cleanLimits({ quiet_from: 99, quiet_to: "", brief: "yes", auto_team: 1 }), { quiet_from: 21, quiet_to: 8, brief: false, auto_team: false, care: false, mgr_name: "", speak: "less" });
+  assert.deepEqual(G.cleanLimits(null), { quiet_from: 21, quiet_to: 8, brief: false, auto_team: false, care: false, mgr_name: "", speak: "less", own: OWN });
+  assert.deepEqual(G.cleanLimits({ quiet_from: 0, quiet_to: "6", brief: true, auto_team: true, x: 1 }), { quiet_from: 0, quiet_to: 6, brief: true, auto_team: true, care: false, mgr_name: "", speak: "less", own: OWN });
+  assert.deepEqual(G.cleanLimits({ quiet_from: 99, quiet_to: "", brief: "yes", auto_team: 1 }), { quiet_from: 21, quiet_to: 8, brief: false, auto_team: false, care: false, mgr_name: "", speak: "less", own: OWN });
   // its name and how much it speaks (26 Dec 2026)
   assert.equal(G.cleanLimits({ mgr_name: "  मीरा  " }).mgr_name, "मीरा");
   assert.equal(G.cleanLimits({ mgr_name: "*Riya*<b>" }).mgr_name, "Riya b");

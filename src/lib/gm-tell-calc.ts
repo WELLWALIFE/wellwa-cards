@@ -193,6 +193,9 @@ export const SCREENS: Record<string, { href: string; en: string; hi: string; abo
   complaints: { href: "/poster/biz/ticket", en: "Complaints", hi: "शिकायतें", about: "reading a complaint, giving it to a staff member, closing it, the customer's rating" },
   blog: { href: "/poster/biz/blog", en: "Blog", hi: "ब्लॉग", about: "reading, changing or publishing a blog post, its photo" },
   crm: { href: "/poster/crm", en: "Customers (CRM)", hi: "ग्राहक (CRM)", about: "deleting or merging leads, importing a list, sending WhatsApp to customers, quotations, giving a lead to a team member" },
+  sources: { href: "/poster/crm?s=settings&open=sources", en: "Lead sources", hi: "Lead कहाँ से आएँ", about: "bringing leads in by themselves from Google Forms, IndiaMART, JustDial, a website form, Facebook lead ads, Excel" },
+  integrations: { href: "/poster/crm?s=settings&open=integrations", en: "Integrations", hi: "Integrations", about: "Google Sheets, Zapier, Make, webhook" },
+  training: { href: "/poster/ai", en: "AI Training", hi: "AI Training", about: "what the AI that answers customers knows and says, and to whom it answers" },
   bill: { href: "/poster/mobile/bill", en: "New bill", hi: "नया बिल", about: "a bill with an IMEI / serial number, an exchange, a branch, part payment" },
   bills: { href: "/poster/mobile/bills", en: "Bills", hi: "बिल", about: "returns, cancelling a bill, sending a bill to the customer, payment reminders, printing" },
   items: { href: "/poster/mobile/items", en: "Items and stock", hi: "सामान और स्टॉक", about: "IMEI items, barcodes, the GST rate, the low-stock level, branch stock" },
@@ -221,7 +224,9 @@ Return exactly one of:
 {"kind":"ask","question":"..."}      something you need was not said (a price, a number, a name, a date, which stage): ONE short question, in the owner's language
 {"kind":"cannot","screen":"<key>"}   none of the actions can do it: the key of the screen in SCREENS where the owner can
 {"kind":"open","screen":"<key>"}     the owner only wants a screen opened, or wants to work on something themself without saying what to change ("open the website editor", "website edit karni hai", "bill kholo", "CRM dikhao"): the key of that screen in SCREENS. If they said what to change, it is "do" or "cannot"
-{"kind":"hello"}                     talk, not work: a greeting, thanks, how the owner feels (tired, worried, sad, happy, unwell), or a small question that is neither about their business nor a request to do something ("how are you", "what is your name")
+{"kind":"hello"}                     talk, not work: a greeting, thanks, how the owner feels (tired, worried, sad, happy, unwell), or a small question that is neither about their business nor a request to do something ("how are you", "what is your name"), or they tell you something to keep in mind that needs no time and no work ("याद रखना, राजू डिलीवरी करता है")
+
+With "do" or "answer" you may add "remember":["..."]: a LASTING fact the owner said in THIS message that will help you later (who does which work, the weekly closed day, a regular supplier, how they like something done). One short plain English sentence each, at most 2, usually none. Never a password, a PIN, a card, bank or ID number, a phone number, a price, a sale or a stock figure, a customer's private matter, or anything already in NOTES.
 
 ACTIONS
 {"do":"site_edit","words":"..."}   any change of words, sections, pages, colours, the look, or a notice / offer bar / pop-up on the WEBSITE or digital card. Put the whole request in "words", in the owner's own words. NOT for: a product's price (price), adding a product (product_add), taking a product off (product_off), a photo or logo (cannot: website), the business name, city or phone number (cannot: setup), the address, timings or another business detail (biz_set).
@@ -253,6 +258,14 @@ ACTIONS
 {"do":"catalogue"}   the owner wants their product catalogue: the link to send to customers, or a PDF / print of all products with photos and prices ("catalogue bhejo", "product list ka PDF", "rate list").
 {"do":"biz_set","field":"","value":""}   the owner TELLS you a detail of their business, to keep (it also goes on the website where the website shows it). "field" is one of: address (the full address), hours (opening timings, as the owner said them, e.g. "Mon-Sat 10 am - 8 pm, Sunday closed"), about (what the business is and does, in the owner's own words, at least two sentences: write down what they said, add nothing), map (a Google Maps link), gstin (the 15-character GST number), upi (the UPI ID, like name@bank), whatsapp (a separate WhatsApp number for customers, 10 digits), instagram, facebook, youtube (the link or the handle), since (the year the business started), areas (the areas or cities it serves). One action per detail. Only what the owner said: never make up or improve a value.
 
+THE TALK BEFORE
+- EARLIER lines (if given) are the talk before this sentence, oldest first, with their times. Read OWNER together with them, the way a person does: "it", "that one", "उसका", "वही", "same", "and last month?", "नहीं, 900 करो", "कल नहीं परसों", a bare name or number take what is missing from the EARLIER lines. Then return the WHOLE action, with everything it needs.
+- If your last line offered or asked something and the owner now says yes ("हाँ", "कर दो", "theek hai"), that is what they want.
+- Only OWNER asks for something now. What stands in EARLIER is over: never do an earlier piece of work again, and never add one, unless OWNER asks for it now. Lines marked [done] are done.
+- A sentence that is complete by itself is read by itself. If two earlier things fit equally well, "ask" which one.
+- Do not ask for what the owner has already said in EARLIER or what stands in NOTES.
+- NOTES are what you know about the owner and the business. Use them to understand a name or a habit; they are never a request.
+
 RULES
 - "name", "who", "to": the name as the owner said it. If PRODUCTS, ITEMS or TEAM has the same thing, copy that name exactly as it stands there. "alt": the same name in the other script (Hindi letters ↔ English letters), else "".
 - The same thing standing in both PRODUCTS and ITEMS is ONE thing: never ask which of the two; write the PRODUCTS name (the app changes both). Ask "which one" only between two different things.
@@ -265,7 +278,7 @@ RULES
 export type RouterFacts = { now: string; business: string; products: string[]; items: string[]; itemsLeft: number; team: string[]; stages: Record<string, string> };
 const names = (list: string[], max: number) => list.slice(0, max).map((x) => x.replace(/[;\s]+/g, " ").trim().slice(0, 60)).filter(Boolean).join("; ");
 /** What the AI reads for one sentence of the owner's: the clock, the names it may copy, and the sentence. */
-export function routerInput(f: RouterFacts, said: string, prev?: { said: string; asked: string } | null): string {
+export function routerInput(f: RouterFacts, said: string, prev?: { said: string; asked: string } | null, mem?: { talk: string[]; notes: string[] } | null): string {
   return [
     `NOW: ${f.now}`,
     `BUSINESS: ${f.business || "-"}`,
@@ -274,6 +287,8 @@ export function routerInput(f: RouterFacts, said: string, prev?: { said: string;
     `TEAM: ${names(f.team, 60) || "none"}`,
     `STAGES: ${STAGES.map((k) => `${k} = ${f.stages[k] || STAGE_NAMES[k].en}`).join("; ")}`,
     `SCREENS: ${Object.entries(SCREENS).map(([k, s]) => `${k} = ${s.about}`).join("; ")}`,
+    ...(mem?.notes.length ? [`NOTES: ${mem.notes.map((n) => n.slice(0, 160)).join(" | ").slice(0, 8000)}`] : []),
+    ...(mem?.talk.length ? [`EARLIER in this talk:\n${mem.talk.join("\n")}`] : []),
     ...(prev?.said && prev.asked ? [`EARLIER the owner said: "${prev.said.slice(0, 600)}"`, `You asked: "${prev.asked.slice(0, 300)}"`, "The owner now answers that question: put both together. If the new sentence is plainly a different request, read it alone."] : []),
     `OWNER: "${said.slice(0, 600)}"`,
   ].join("\n");
@@ -364,7 +379,7 @@ export type TellCard = { title: string; lines: string[]; cost?: string; warn?: s
 export type Status = "waiting" | "doing" | "done" | "refused" | "failed" | "undone" | "expired";
 /** What the owner sees after a yes. `sync`: the screen runs the products → website step (the same one the Products screen runs).
  *  `keep`: a changed poster waits for "keep this" / "keep the old one". */
-export type Result = { text?: string; link?: Link; image?: string; caption?: string; sync?: "products" | "setup"; /** with sync "setup": the detail that changed, for the screen's website step */ set?: { field: BizField; value: string; was: string }; keep?: "wait" | "kept" | "dropped" };
+export type Result = { text?: string; /** done by itself, inside the owner's limits (gm-own-calc.ts) */ auto?: true; link?: Link; image?: string; caption?: string; sync?: "products" | "setup"; /** with sync "setup": the detail that changed, for the screen's website step */ set?: { field: BizField; value: string; was: string }; keep?: "wait" | "kept" | "dropped" };
 /** One thing it was told, as the screen shows it. */
 export type Shown = { id: string; said: string; kind: string; status: Status; card: TellCard; result: Result; can_undo: boolean; at: string };
 /** Its answer to one sentence: a line of text, a question back, or the cards that wait for a yes. */

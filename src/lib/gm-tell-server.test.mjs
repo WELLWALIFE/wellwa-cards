@@ -1243,3 +1243,49 @@ test("a reminder that repeats: the card says every time, the yes saves them; wit
   assert.deepEqual(w.selfs.at(-1), { action: "self_add", title: "Gym", repeat: "daily", times: ["07:00"], days: [1, 4], until: "2027-01-31" });
   assert.match(await ask1(w, { do: "remind", title: "दवा", repeat: "daily" }), /At what time/);
 });
+
+/* ---------------- it follows the talk, and does small work by itself (27 Dec 2026) ---------------- */
+test("the talk before and the notes go to the AI with the sentence, to the answer and to the friend", async () => {
+  const w = world(), mem = { talk: [{ from: "owner", text: "Fan ka daam batao", at: new Date(NOW - MIN).toISOString() }, { from: "you", text: "₹900", at: new Date(NOW - MIN).toISOString() }], notes: [{ id: uuid(), text: "Closed on Sunday", kind: "fact" }] };
+  const seen = [];
+  w.hands.answer = async (q, m) => { seen.push(m); return "ok"; };
+  w.routed = { kind: "answer" };
+  await S.tellSay(w.ctx(), "aur kitna stock hai?", null, mem);
+  assert.match(w.heard[0], /NOTES: Closed on Sunday\nEARLIER in this talk:\nOwner \(today \d\d:\d\d\): Fan ka daam batao\nYou \(today \d\d:\d\d\): ₹900\nOWNER: "aur kitna stock hai\?"/);
+  assert.equal(seen[0], mem);
+  await w.say("bina yaad ke");
+  assert.doesNotMatch(w.heard[1], /EARLIER in|NOTES:/);
+});
+test("what the light AI could not place goes once to the strong one", async () => {
+  const w = world(), hard = [];
+  w.hands.route = async (s, i, h) => { hard.push(!!h); return h ? { kind: "answer" } : { kind: "none" }; };
+  assert.equal((await w.say("hmm wahi wala")).text, "This month: ₹12,000");
+  assert.deepEqual(hard, [false, true]);
+});
+test("small work inside the owner's limits is done at once, once, and can be taken back; outside them it asks", async () => {
+  const w = world(), it = w.item({ name: "Ceiling fan", qty: 10, price_paise: 100000 });
+  const limits = (own, more = {}) => { db.gm_settings = [{ id: uuid(), owner_id: w.owner, limits: { own, ...more } }]; };
+  const count = (qty) => card1(w, { do: "stock", name: "Ceiling fan", mode: "set", qty });
+  assert.equal((await count(12)).status, "waiting"); assert.equal(it.qty, 10);          // no settings row: everything asks
+  limits({ stock: false }); assert.equal((await count(12)).status, "waiting");
+  limits({ stock: true, pieces: 5, day: 2 });
+  const done = await count(12);
+  assert.equal(done.status, "done"); assert.equal(done.result.auto, true); assert.equal(done.can_undo, true); assert.equal(it.qty, 12);
+  assert.equal((await count(40)).status, "waiting"); assert.equal(it.qty, 12);          // 28 pieces: over the limit
+  const back = await w.undo(done.id);
+  assert.equal(back.status, "undone"); assert.equal(it.qty, 10);
+  assert.equal((await count(11)).status, "done");                                       // the second of the day
+  assert.equal((await count(12)).status, "waiting"); assert.equal(it.qty, 11);          // the day's two are used, the one taken back counts too
+  later(24 * HOUR);
+  assert.equal((await count(12)).status, "done");
+  delete db.gm_settings;
+});
+test("a bill, a new lead and a stage wait for the yes with every switch on", async () => {
+  const w = world(); w.item({ name: "Fan", qty: 5, price_paise: 100000 }); w.lead({ name: "Raju", phone: "+919812234567" });
+  db.gm_settings = [{ id: uuid(), owner_id: w.owner, limits: { auto_team: true, own: { notes: true, stock: true, price: true, pct: 20, pieces: 500, day: 50 } } }];
+  assert.equal((await card1(w, { do: "bill", type: "sale", customer: "Raju", lines: [{ name: "Fan", qty: 1 }] })).status, "waiting");
+  assert.equal((await card1(w, { do: "lead_add", name: "Mohan", phone: "9812299999" })).status, "waiting");
+  assert.equal((await card1(w, { do: "lead_stage", who: "Raju", stage: "interested" })).status, "waiting");
+  assert.equal((await card1(w, { do: "remind", title: "Bank", at: "2026-12-30T10:00" })).status, "done");
+  delete db.gm_settings;
+});

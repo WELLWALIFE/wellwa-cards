@@ -2,12 +2,16 @@
 // picks from the list in src/lib/gm-tell-calc.ts) → the real record found by the app itself → a card that says exactly what will
 // change → the owner's yes → the work, done by the SAME path the screen uses (the app's own API, called as the owner, so every check,
 // plan lock and side effect is the screen's own) → a line in gm_commands, with what is needed to take it back.
-// Nothing is done without the owner's tap; the AI never sees an id and its words are never written to a record unchecked.
+// Nothing is done without the owner's tap, except the small kinds the owner has switched on, inside their limits (gm-own-calc.ts; all off
+// at the start): those are done at once and shown as done, with "take it back" where the work has one. The AI never sees an id and its words are never written to a record unchecked.
 // Before migration 0129 runs, tellReady() is false and nothing here is reached. Server only.
 import { createHash } from "node:crypto";
 import { kindOf, sayTime } from "@/lib/partner-calc";
 import { svc as rest } from "@/lib/service";
-import { friendReply } from "@/lib/partner-talk";
+import { cleanNote, friendReply, rememberNotes, type Note } from "@/lib/partner-talk";
+import { cleanLimits } from "@/lib/gm-calc";
+import { mayDo } from "@/lib/gm-own-calc";
+import { talkText, type Said } from "@/lib/mgr-talk";
 import { applyEdits, type EditOp } from "@/lib/card-edits";
 import type { EditLang } from "@/lib/card-edit-ai";
 import { ITEM_COLS, billTotals, cleanLine, comboOff, itemTitle, lowToOrder, type ItemRow, type MsCombo } from "@/lib/mobile";
@@ -28,12 +32,13 @@ export type Api = <T = Record<string, unknown>>(path: string, init?: { method?: 
 export type Shop = { open: boolean; items: ItemRow[]; multi: boolean; gstOn: boolean; stateCode: string; combos: MsCombo[] };
 export type Hands = {
   api: Api;
-  /** The AI that reads the owner's sentence: the parsed JSON it answered with, or null. */
-  route: (system: string, input: string) => Promise<unknown>;
+  /** The AI that reads the owner's sentence: the parsed JSON it answered with, or null. `hard`: the light one could not place it, the
+   *  strong one thinks about it. */
+  route: (system: string, input: string, hard?: boolean) => Promise<unknown>;
   /** The owner's words about the website → checked operations (src/lib/card-edit-ai.ts). */
   siteOps: (card: Card, words: string, lang: EditLang) => Promise<{ ops: EditOp[]; summary: string } | null>;
   /** A question about the business, answered from the records (answerOwner, src/lib/ai-manager.ts). */
-  answer: (question: string) => Promise<string>;
+  answer: (question: string, mem?: Mem | null) => Promise<string>;
   /** Talk, not work (a greeting, tiredness, worry, thanks) and what could not be placed: the manager answers as a friend. `fallback` is
    *  what to say when its AI gives no answer. Left out: friendReply (src/lib/partner-talk.ts) is used. */
   talk?: (said: string, fallback: string) => Promise<string>;
@@ -57,6 +62,9 @@ export type Hands = {
   /** The title and the description Google shows, written from the facts only (the AI writes; nothing is saved). The raw answer, or null. */
   seoWords: (f: SeoFacts & { about: string; products: string[] }, lang: string) => Promise<unknown>;
 };
+/** What it knows when a sentence comes: the talk before (src/lib/mgr-talk.ts) and its notes about the owner (partner-talk.ts; null = that
+ *  table is not there yet). */
+export type Mem = { talk: Said[]; notes: Note[] | null };
 export type Ctx = { ownerId: string; hi: boolean; hands: Hands };
 /** One request's context: what is read once is not read again. */
 export function ctxOf(ownerId: string, hi: boolean, hands: Hands): Ctx {
@@ -668,22 +676,29 @@ function billSum(lines: { itemId: string; qty: number; price: number }[], discou
 }
 
 /** One sentence of the owner's: an answer, a question back, where to do it, or the cards that wait for a yes. */
-export async function tellSay(ctx: Ctx, said: string, prev?: { said: string; asked: string } | null): Promise<Reply> {
+export async function tellSay(ctx: Ctx, said: string, prev?: { said: string; asked: string } | null, mem?: Mem | null): Promise<Reply> {
   const { ownerId, hi, hands } = ctx;
   const [card, products, shop, team, crm] = await Promise.all([cardRow(ownerId), productsOf(ownerId), hands.shop(), hands.team(), hands.crm()]);
   const items = shop.open ? shop.items.map(itemTitle) : [];
   const input = routerInput({ now: nowLine(), business: String(card?.data?.company || card?.data?.name || "").slice(0, 80), products: products.filter((p) => p.active !== false).map((p) => p.name),
-    items, itemsLeft: Math.max(0, items.length - 150), team: team.people.map((p) => p.name), stages: crm.names }, said, prev);
+    items, itemsLeft: Math.max(0, items.length - 150), team: team.people.map((p) => p.name), stages: crm.names }, said, prev, mem ? { talk: talkText(mem.talk), notes: (mem.notes ?? []).map((n) => n.text) } : null);
   // No answer from the AI at all (it is down, or its account has no balance) is not "I did not follow": the owner would say it again and again.
-  const heard = await hands.route(ROUTER_SYSTEM, input).catch(() => null);
+  let heard = await hands.route(ROUTER_SYSTEM, input).catch(() => null);
   if (heard === null || heard === undefined) return { kind: "text", text: T(hi, "मेरा AI अभी जवाब नहीं दे रहा, इसलिए मैं यह बात समझ नहीं पाया। थोड़ी देर में फिर बोलें। बार-बार ऐसा हो तो Shubhora की टीम को बताएँ।", "My AI is not answering right now, so I could not read this. Tell me again in a little while. If it keeps happening, tell the Shubhora team.") };
-  const routed = cleanRouted(heard);
+  let routed = cleanRouted(heard);
+  // Not placed: the stronger AI thinks about it once before the owner is told that it was not understood.
+  if (routed.kind === "none") { const again = await hands.route(ROUTER_SYSTEM, input, true).catch(() => null); if (again) { heard = again; routed = cleanRouted(again); } }
+  // A lasting fact said along with work or a question is kept (talk goes to the friend, who keeps its own).
+  if (mem?.notes && (routed.kind === "do" || routed.kind === "answer")) {
+    const said2 = (heard as { remember?: unknown }).remember, notes = (Array.isArray(said2) ? said2 : []).map(cleanNote).filter(Boolean).slice(0, 2);
+    if (notes.length) await rememberNotes(ownerId, mem.notes, notes).catch(() => []);
+  }
   // Talk and what it could not place go to the friend; its own old line is what is said if that AI gives no answer.
-  const talk = async (fallback: string): Promise<Reply> => ({ kind: "text", text: (await (hands.talk ? hands.talk(said, fallback) : friendReply(ownerId, said, { lang: hi ? "hi" : "en", fallback }).then((r) => r.reply)).catch(() => "")).trim() || fallback });
+  const talk = async (fallback: string): Promise<Reply> => ({ kind: "text", text: (await (hands.talk ? hands.talk(said, fallback) : friendReply(ownerId, said, { lang: hi ? "hi" : "en", fallback, ...(mem ? { history: mem.talk } : {}) }).then((r) => r.reply)).catch(() => "")).trim() || fallback });
   switch (routed.kind) {
     case "none": return talk(T(hi, "मैं ठीक से समझ नहीं पाया। एक बार दूसरे शब्दों में बताएँ कि क्या करना है।", "I did not follow. Tell me once more, in other words, what to do."));
     case "hello": return talk(T(hi, "जी, बताइए — क्या करना है, या क्या जानना है?", "Yes, tell me: what should I do, or what do you want to know?"));
-    case "answer": { const a = (await hands.answer(said).catch(() => "")).trim(); return { kind: "text", text: a || T(hi, "जवाब नहीं आया, फिर से पूछें।", "No answer came. Ask again.") }; }
+    case "answer": { const a = (await hands.answer(said, mem).catch(() => "")).trim(); return { kind: "text", text: a || T(hi, "जवाब नहीं आया, फिर से पूछें।", "No answer came. Ask again.") }; }
     case "ask": return { kind: "ask", text: routed.question };
     // The screen where the owner does it: it opens under the AI Manager by itself (components/poster/manager-dock.tsx says that it did).
     case "cannot": return { kind: "text", text: T(hi, "यह काम मैं अभी ख़ुद नहीं कर सकता।", "I cannot do this myself yet."), link: screenLink(routed.screen, hi), open: true };
@@ -696,11 +711,16 @@ export async function tellSay(ctx: Ctx, said: string, prev?: { said: string; ask
         if ("no" in p) notes.push({ text: p.no, ...(p.link ? { link: p.link } : {}) });
         else made.push(p);
       }
-      const rows: Shown[] = [];
+      const rows: Shown[] = [], own = made.length ? await ownOf(ownerId) : null;
+      let today = own?.today ?? null;
       for (const m of made) {
         const r = await rest<Row[]>(`gm_commands?select=${COLS}`, { method: "POST", headers: back, body: JSON.stringify({ owner_id: ownerId, said: (prev ? `${prev.said} | ${said}` : said).slice(0, 600), kind: m.plan.do, plan: m.plan, card: m.card }) }).catch(() => null);
         const row = list(r)[0];
-        if (row) rows.push(shown(row));
+        if (!row) continue;
+        // Small work inside the owner's limits: done now, by the same path as the owner's yes.
+        const done = own && mayDo(m.plan, m.card, own.limits.own, own.limits.auto_team, today) ? await doIt(ctx, row.id, true) : null;
+        if (done) today = (today ?? 0) + 1;
+        rows.push(done ?? shown(row));
       }
       if (!rows.length && !notes.length) return { kind: "text", text: T(hi, "अभी यह दर्ज नहीं हो पाया। थोड़ी देर में फिर बोलें।", "I could not keep this just now. Try again in a little while.") };
       return { kind: "cards", rows, notes };
@@ -937,14 +957,23 @@ function posterFail(hi: boolean, r: ApiAnswer<{ error?: string }>, h: string, e:
   return fail(why(hi, r, h, e), code === "plan" ? screenLink("plan", hi) : undefined);
 }
 
+/** The owner's limits, and how many cards were done by themselves today (null = it cannot be counted: then everything asks). Nothing is
+ *  counted while every switch is off. */
+async function ownOf(ownerId: string): Promise<{ limits: ReturnType<typeof cleanLimits>; today: number | null }> {
+  const limits = cleanLimits(list(await rest<{ limits?: unknown }[]>(`gm_settings?owner_id=eq.${ownerId}&select=limits&limit=1`).catch(() => null))[0]?.limits);
+  if (!limits.own.notes && !limits.own.stock && !limits.own.price && !limits.auto_team) return { limits, today: null };
+  const r = await rest<{ result: Result | null }[]>(`gm_commands?owner_id=eq.${ownerId}&status=neq.waiting&decided_at=gte.${enc(new Date(`${istDay()}T00:00:00+05:30`).toISOString())}&select=result&limit=500`).catch(() => null);
+  return { limits, today: r?.ok && Array.isArray(r.data) ? r.data.filter((x) => x.result?.auto).length : null };
+}
 /** The owner's yes on a card: done once, however many times it is tapped. */
-export async function tellYes(ctx: Ctx, id: string): Promise<Shown | null> {
+export const tellYes = (ctx: Ctx, id: string): Promise<Shown | null> => doIt(ctx, id);
+async function doIt(ctx: Ctx, id: string, auto = false): Promise<Shown | null> {
   const { ownerId, hi } = ctx;
   const row = await claim(ownerId, id, "waiting", "doing", `&created_at=gte.${enc(new Date(Date.now() - WAIT).toISOString())}`);
   if (!row) { const now = await rowOf(ownerId, id); return now ? shown(now) : null; }      // already answered, or too old: shown as it stands
   let done: Done;
   try { done = await run(ctx, row); } catch (e) { console.error("[gm-tell] run", row.kind, e instanceof Error ? e.message : e); done = fail(T(hi, "यह काम पूरा नहीं हो पाया। स्क्रीन पर देख लें कि क्या हुआ, फिर दोबारा बोलें।", "This could not be finished. Look at the screen to see what happened, then tell me again.")); }
-  return finish(row, { status: done.ok ? "done" : "failed", result: done.result, undo: done.undo ?? null, can_undo: done.ok && !!done.undo });
+  return finish(row, { status: done.ok ? "done" : "failed", result: { ...done.result, ...(auto ? { auto: true as const } : {}) }, undo: done.undo ?? null, can_undo: done.ok && !!done.undo });
 }
 export async function tellNo(ctx: Ctx, id: string): Promise<Shown | null> {
   const row = await claim(ctx.ownerId, id, "waiting", "refused");
@@ -1042,7 +1071,7 @@ export async function tellUndo(ctx: Ctx, id: string): Promise<Shown | null> {
   let out: Awaited<ReturnType<typeof unrun>>;
   try { out = await unrun(ctx, row); } catch (e) { console.error("[gm-tell] undo", row.kind, e instanceof Error ? e.message : e); out = { ok: false, text: T(hi, "वापस नहीं हो पाया। स्क्रीन पर देख लें।", "It could not be taken back. Look at the screen.") }; }
   // Taken back: the row says so and keeps nothing to undo. Not taken back: it stays done, with why, and is not offered again.
-  return finish(row, out.ok ? { status: "undone", undo: null, can_undo: false, result: { text: out.text, ...(out.sync ? { sync: out.sync } : {}), ...(out.set ? { set: out.set } : {}) } }
+  return finish(row, out.ok ? { status: "undone", undo: null, can_undo: false, result: { text: out.text, ...(row.result?.auto ? { auto: true as const } : {}), ...(out.sync ? { sync: out.sync } : {}), ...(out.set ? { set: out.set } : {}) } }
     : { status: "done", can_undo: false, undo: null, result: { ...row.result, text: [row.result?.text, out.text].filter(Boolean).join(" "), ...(out.link ? { link: out.link } : {}) } });
 }
 

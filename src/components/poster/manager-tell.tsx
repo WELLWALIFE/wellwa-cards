@@ -184,11 +184,11 @@ export function ManagerTalk({ active, onShrink, onOpen, onTalk, needs = 0, top }
     // It did not do it itself: the screen where the owner does it opens under the popup.
     const href = underHref(rep), to = rep.kind === "text" ? rep.link : rep.kind === "cards" ? rep.notes[0]?.link : undefined;
     const under = href && to ? { how: onOpen(href), label: to.label } : undefined;
-    const aloud = [rep.kind === "cards" ? cardsAloud(rep.rows.map((x) => x.card), rep.notes.map((n) => n.text), inHi) : rep.text, under ? underSay(under, inHi) : ""].filter(Boolean).join("\n");
+    const aloud = [rep.kind === "cards" ? [...rep.rows.filter((x) => x.status !== "waiting").map((x) => x.result?.text ?? ""), cardsAloud(rep.rows.filter((x) => x.status === "waiting").map((x) => x.card), rep.notes.map((n) => n.text), inHi)].filter(Boolean).join("\n") : rep.text, under ? underSay(under, inHi) : ""].filter(Boolean).join("\n");
     const done = (patch: Partial<Turn>) => setTurns((t) => t.map((x) => (x.key === key ? { ...x, busy: false, aloud, under, ...patch } : x)));
     if (rep.kind === "text") done({ text: rep.text, ...(rep.link ? { link: rep.link } : {}) });
     else if (rep.kind === "ask") done({ ask: rep.text });
-    else { setRows((m) => ({ ...m, ...Object.fromEntries(rep.rows.map((x) => [x.id, x])) })); done({ ids: rep.rows.map((x) => x.id), notes: rep.notes }); }
+    else { setRows((m) => ({ ...m, ...Object.fromEntries(rep.rows.map((x) => [x.id, x])) })); done({ ids: rep.rows.map((x) => x.id), notes: rep.notes }); rep.rows.forEach(follow); }
     if (live.current) out.say(aloud, String(key));
   }
 
@@ -240,6 +240,12 @@ export function ManagerTalk({ active, onShrink, onOpen, onTalk, needs = 0, top }
     } catch { ok = false; }
     setSite((s) => { const next = { ...s }; if (ok) delete next[id]; else next[id] = "bad2"; return next; });
   }
+  /** Done or taken back: the website's copy follows (also after work it did by itself). */
+  function follow(row: Shown) {
+    if (row.status !== "done" && row.status !== "undone") return;
+    if (row.result?.sync === "products") void toSite(row.id);
+    if (row.result?.sync === "setup" && row.result.set) void toSetup(row.id, row.result.set);
+  }
   async function act(id: string, action: Act) {
     if (busy) return;
     setBusy(`${action}:${id}`); setCardErr(null); clear(); out.stop();
@@ -254,8 +260,7 @@ export function ManagerTalk({ active, onShrink, onOpen, onTalk, needs = 0, top }
       return;
     }
     setRows((m) => ({ ...m, [id]: row }));
-    if (row.result?.sync === "products" && (row.status === "done" || row.status === "undone") && (action === "yes" || action === "undo")) void toSite(id);
-    if (row.result?.sync === "setup" && row.result.set && (row.status === "done" || row.status === "undone") && (action === "yes" || action === "undo")) void toSetup(id, row.result.set);
+    if (action === "yes" || action === "undo") follow(row);
     if (live.current && (action === "yes" || action === "undo")) out.say(row.result?.text || (row.status === "failed" ? (inHi ? "यह काम पूरा नहीं हो पाया।" : "This could not be finished.") : row.status === "undone" ? (inHi ? "वापस ले लिया।" : "Taken back.") : inHi ? "हो गया।" : "Done."), `row:${id}`);
   }
 
@@ -323,6 +328,7 @@ export function ManagerTalk({ active, onShrink, onOpen, onTalk, needs = 0, top }
           {bad ? "✕ " : back ? "↩ " : <span className="font-semibold text-good">✓ </span>}
           {res.text || (bad ? T("This could not be finished, or it stopped half-way. Look at the screen to see what happened, then tell me again.", "यह काम पूरा नहीं हो पाया या बीच में रुक गया। स्क्रीन पर देख लें कि क्या हुआ, फिर दोबारा बोलें।") : back ? T("Taken back.", "वापस ले लिया।") : T("Done.", "हो गया।"))}
         </p>
+        {res.auto && !back && <p className="text-[11px] text-muted">{T("Done without asking, inside the limits you set.", "बिना पूछे किया, आपकी दी हुई सीमा में।")} <Link href="/poster/manager/setup#own" className="font-semibold text-brand-ink">{T("Change", "बदलें")}</Link></p>}
         {res.image && !back && (
           // eslint-disable-next-line @next/next/no-img-element -- a made poster, straight from storage
           <img src={res.image} alt={T("The poster", "पोस्टर")} onError={(e) => { e.currentTarget.style.display = "none"; }} className="w-full max-w-[260px] rounded-lg border border-border" />
@@ -401,7 +407,7 @@ export function ManagerTalk({ active, onShrink, onOpen, onTalk, needs = 0, top }
               <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-[#7c3aed] to-[#a78bfa] text-white"><Sparkles className="h-7 w-7" /></span>
               <div>
                 <p className="text-xl font-bold">{T("Tell me, what shall I do?", "बताइए, क्या करना है?")}</p>
-                <p className="mx-auto mt-1 max-w-sm text-sm text-muted">{T("You can ask questions too. Before I do anything I show you what will change, and do it only on your yes.", "सवाल भी पूछ सकते हैं। कुछ करने से पहले दिखाऊँगा कि क्या बदलेगा, और आपकी हाँ पर ही करूँगा।")}</p>
+                <p className="mx-auto mt-1 max-w-sm text-sm text-muted">{T("You can ask questions too. Before I do anything I show you what will change and wait for your yes. Only the small work you allowed in Setup is done at once.", "सवाल भी पूछ सकते हैं। कुछ करने से पहले दिखाऊँगा कि क्या बदलेगा और आपकी हाँ लूँगा। सिर्फ़ वे छोटे काम तुरंत होंगे जिनकी छूट आपने Setup में दी है।")}</p>
               </div>
               <div className="flex flex-wrap justify-center gap-2">
                 {EXAMPLES.map((e) => <button key={e} type="button" disabled={!!busy} onClick={() => { out.ready(); void say(e); }} className="min-h-10 rounded-full border border-border bg-surface px-3.5 py-2 text-left text-[13px] hover:border-brand/50">{e}</button>)}

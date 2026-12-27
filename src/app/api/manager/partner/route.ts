@@ -5,11 +5,13 @@
 //                            order with their state), ringing (rings that wait for an answer), week, has_phone, wa (WhatsApp can carry a ring now) }
 //   POST { action, ... } → add { title, kind, repeat, times, days, on_day, until, due } | edit { id, …the same } | pause { id } | resume { id } |
 //                          delete { id } | done / skip { id, ring: true (the ring that waits) or hm: "HH:MM" | "" (one of today's rows) } |
-//                          later { id } (the ring that waits: again in 10 minutes) | speak { speak: off|less|normal|more } | name { name }
+//                          later { id } (the ring that waits: again in 10 minutes) | speak { speak: off|less|normal|more } | name { name } |
+//                          own { notes, stock, pieces, price, pct, day, team } (small work without asking; only what is sent changes)
 //   Every POST answers with the fresh state. Before migration 0132: add, delete and done work the old way; the rest says so plainly.
 import { NextResponse } from "next/server";
 import { userFromRequest, restAsService } from "@/lib/poster-server";
-import { SPEAKS, managerName, type Speak } from "@/lib/gm-calc";
+import { SPEAKS, managerName, type Limits, type Speak } from "@/lib/gm-calc";
+import { cleanOwn } from "@/lib/gm-own-calc";
 import { saveLimits } from "@/lib/gm-server";
 import { cleanTime, istDayOf, type RingAnswer } from "@/lib/partner-calc";
 import { addSelf, answerRing, editSelf, partnerOwner, partnerReady, partnerRow, partnerState, pauseSelf, waCarries } from "@/lib/partner-server";
@@ -18,7 +20,9 @@ export const maxDuration = 30;
 
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 const isId = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v);
-const state = async (ownerId: string) => { const [s, o] = await Promise.all([partnerState(ownerId), partnerOwner(ownerId)]); return { ...s, wa: await waCarries(o) }; };
+/** Small work without asking: the limits, and the older switch for the team's work beside them. */
+const ownPart = (l: Limits) => ({ own: l.own, team: l.auto_team });
+const state = async (ownerId: string) => { const [s, o] = await Promise.all([partnerState(ownerId), partnerOwner(ownerId)]); return { ...s, wa: await waCarries(o), ...ownPart(o.limits) }; };
 
 export async function GET(request: Request) {
   const me = await userFromRequest(request);
@@ -84,8 +88,14 @@ export async function POST(request: Request) {
       if (!(await saveLimits(me.id, b.action === "speak" ? { ...o.limits, speak: b.speak } : { ...o.limits, mgr_name: b.name }))) return bad("Could not save. Try again.", 502);
       break;
     }
+    case "own": {
+      const o = await partnerOwner(me.id), sent = Object.fromEntries(["notes", "stock", "pieces", "price", "pct", "day"].filter((k) => k in b).map((k) => [k, b[k]]));
+      if (!(await saveLimits(me.id, { ...o.limits, own: cleanOwn({ ...o.limits.own, ...sent }), ...(typeof b.team === "boolean" ? { auto_team: b.team } : {}) }))) return bad("Could not save. Try again.", 502);
+      break;
+    }
     default: return bad("Unknown action.");
   }
   // (Without "wa": asking the WhatsApp line takes a moment, and a tap must answer at once. The screen keeps what GET told it.)
-  return NextResponse.json({ ...(await partnerState(me.id)), ok: true });
+  const [fresh, o] = await Promise.all([partnerState(me.id), partnerOwner(me.id)]);
+  return NextResponse.json({ ...fresh, ...ownPart(o.limits), ok: true });
 }

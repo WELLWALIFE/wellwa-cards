@@ -7,7 +7,7 @@
 export type SetupKey =
   | "business" | "logo" | "profiles" | "hours" | "website" | "address" | "products" | "bills"
   | "mobile" | "whatsapp" | "line"
-  | "who" | "training" | "followups" | "crm" | "staff" | "manager"
+  | "who" | "training" | "sources" | "integrations" | "followups" | "crm" | "staff" | "manager"
   | "posts" | "google" | "facebook" | "instagram" | "auto"
   | "push" | "language" | "plan" | "password" | "delete";
 export type GroupKey = "business" | "numbers" | "customers" | "posts" | "you";
@@ -146,10 +146,14 @@ const DEFS: Def[] = [
     note: (f) => (f.aiPlan === false || !f.card?.real ? null
       : f.card.taught && f.products === 0 ? { en: "Add your products with prices.", hi: "अपने products दाम के साथ जोड़ें।" }
       : !f.card.taught && (f.products ?? 0) > 0 ? { en: "Prices are there. Tell the AI more about your business.", hi: "दाम हैं। AI को अपने कारोबार के बारे में और बताएँ।" } : null) },
+  { key: "sources", group: "customers", emoji: "📥", en: "Where leads come from", hi: "Lead कहाँ से आएँ", subEn: "Your website, Google Forms, IndiaMART, JustDial, Facebook, Excel", subHi: "आपकी website, Google Forms, IndiaMART, JustDial, Facebook, Excel", kind: "plain", owner: true,
+    href: () => "/poster/crm?s=settings&open=sources", state: () => "none" },
+  { key: "integrations", group: "customers", emoji: "🔌", en: "Integrations", hi: "Integrations", subEn: "Google Sheets, Zapier and other apps", subHi: "Google Sheets, Zapier और दूसरे app", kind: "plain", owner: true,
+    href: () => "/poster/crm?s=settings&open=integrations", state: () => "none" },
   { key: "followups", group: "customers", emoji: "🔔", en: "Follow-ups", hi: "Follow-up", subEn: "Customers who went quiet are reminded by themselves", subHi: "जो ग्राहक चुप हो गए, उन्हें अपने-आप याद दिलाया जाता है", kind: "switch", owner: true,
     href: () => "/poster/crm?s=settings",
     state: (f) => (f.followups === null ? "unknown" : f.followups ? "on" : "off") },
-  { key: "crm", group: "customers", emoji: "⚙️", en: "Customer list", hi: "ग्राहकों की list", subEn: "Where leads come from, stages and your own fields", subHi: "Lead कहाँ से आएँ, stage और अपने field", kind: "plain", owner: true,
+  { key: "crm", group: "customers", emoji: "⚙️", en: "Customer list", hi: "ग्राहकों की list", subEn: "Stages, your own fields, who gets a new lead", subHi: "Stage, अपने field, नया lead किसे मिले", kind: "plain", owner: true,
     href: () => "/poster/crm?s=settings", state: () => "none" },
   { key: "staff", group: "customers", emoji: "👷", en: "Staff", hi: "Staff", subEn: "Your people, their work and their login", subHi: "आपके लोग, उनका काम और उनका login", kind: "task", owner: true,
     href: () => "/poster/staff",
