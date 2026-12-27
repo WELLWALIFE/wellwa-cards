@@ -1867,7 +1867,7 @@ karna ho to kar sake, taaki poori screen par CRM achhe se open ho".
   stood on the website, because its records held sales and stock only. The website's products and the bill book's items now stand first in the data of `answerOwner`.
 
 ## 27 Dec 2026 (night): second security review closed before the launch
-- **Migration 0141** (`0141_owner_guards.sql`; run it AFTER the app of the same commit is live, because `/api/domains` now writes `verified` with the server's
+- **DEPLOYED** (9fef35c6). **Migration 0141 has RUN on live, 27 Dec 2026** (`0141_owner_guards.sql`; on another database run it AFTER the app of the same commit is live, because `/api/domains` now writes `verified` with the server's
   key). Every signed-in account can write to its tables past the app; now the database itself refuses: the end of the free trial, package note, ID and
   referral code (`profiles`), a domain on somebody else's website or marked as checked by its owner (`card_domains`), a card or product under a foreign
   brand, a customer moved to another account or work hung on another account's customer. A changed password ends the logins of ChatGPT and Claude.

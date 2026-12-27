@@ -174,9 +174,13 @@ export async function getProfile(token: string, locationName: string): Promise<G
 
 /** Google's category list, searched by name ("water", "jewel"). */
 export async function searchCategories(token: string, q: string, lang: "en" | "hi" = "en"): Promise<{ name: string; displayName: string }[]> {
-  const f = encodeURIComponent(`displayName=${q.replace(/["\\]/g, "").slice(0, 40)}`);
-  const r = await gget<{ categories?: { name: string; displayName: string }[] }>(`${INFO}/categories?regionCode=IN&languageCode=${lang}&view=BASIC&pageSize=100&filter=${f}`, token);
-  return (r.categories ?? []).map((c) => ({ name: c.name, displayName: c.displayName }));
+  // Google refuses this filter with more than one word in it ("invalid argument"), so each word is asked for by itself (three at most)
+  // and the kinds that hold the most of the words come first.
+  const words = [...new Set(q.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim().split(" ").filter((w) => w.length > 1))].sort((x, y) => y.length - x.length).slice(0, 3);
+  const one = async (w: string) => (await gget<{ categories?: { name: string; displayName: string }[] }>(`${INFO}/categories?regionCode=IN&languageCode=${lang}&view=BASIC&pageSize=100&filter=${encodeURIComponent(`displayName=${w.slice(0, 40)}`)}`, token)).categories ?? [];
+  const all = new Map((await Promise.all(words.map(one))).flat().map((c) => [c.name, { name: c.name, displayName: c.displayName }]));
+  const hits = (c: { displayName: string }) => words.filter((w) => c.displayName.toLowerCase().includes(w)).length;
+  return [...all.values()].sort((x, y) => hits(y) - hits(x));
 }
 
 export type ProfilePatch = {
