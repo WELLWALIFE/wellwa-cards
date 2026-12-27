@@ -150,7 +150,7 @@ export function GalleryBrowser({ items, albums = [], oldFirst = false, hi, t = (
         <label className="gbx-search">
           <Find />
           <input type="search" value={q} onChange={(e) => { setQ(e.target.value); setNAlbums(FIRST_ALBUMS); }} enterKeyHint="search"
-            placeholder={ui("Search program, place, state", "Program, जगह, State खोजें")} aria-label={ui("Search the gallery", "Gallery में खोजें")} />
+            placeholder={programs.some((p) => p.place || p.state) ? ui("Search program, place, state", "Program, जगह, State खोजें") : ui("Search photos", "Photos खोजें")} aria-label={ui("Search the gallery", "Gallery में खोजें")} />
         </label>
         {facets.states.length > 0 && <div className="gbx-row" role="group" aria-label={ui("State", "State")}>
           {chip(!state, ui("All states", "सभी State"), null, () => setState(""), "all")}

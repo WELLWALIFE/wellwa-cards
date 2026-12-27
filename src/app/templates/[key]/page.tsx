@@ -1,13 +1,14 @@
 import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowLeft, Sparkles } from "lucide-react";
+import { ArrowLeft, Globe, Sparkles } from "lucide-react";
 import { NOT_PUBLIC_TEMPLATES, type CardTemplateDef } from "@/lib/templates";
 import { findTemplate, TRADE_TEMPLATES } from "@/lib/template-catalog";
 import { getPublicSupabase } from "@/lib/supabase/public";
 import { qrDataUrl } from "@/lib/qr";
 import { CardView } from "@/components/card-view";
 import type { Card } from "@/lib/types";
+import { demoCard } from "@/lib/template-demo";
 
 const SITE = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
 
@@ -61,15 +62,7 @@ export default async function TemplatePreview({
   }
 
   // A template isn't a card — fill in the identity fields so it can render.
-  const card: Card = {
-    ...tpl.data,
-    id: `tpl-${tpl.key}`,
-    username: `preview-${tpl.key}`,
-    plan: "pro",
-    active: true,
-    views: 0,
-    createdAt: new Date().toISOString().slice(0, 10),
-  };
+  const card: Card = demoCard(tpl);
   const qr = await qrDataUrl(`${SITE}/templates/${tpl.key}`, card.themeColor);
 
   return (
@@ -85,8 +78,14 @@ export default async function TemplatePreview({
               <p className="text-sm text-muted mt-1.5">{tpl.description}</p>
             </div>
           </div>
-          <div className="mt-4 flex gap-2">
-            <Link href={`/cards/new?template=${tpl.key}`}
+          {!!tpl.data.site?.enabled && !tpl.brand && (
+            <Link href={`/templates/${tpl.key}/site`}
+              className="mt-4 flex items-center justify-center gap-1.5 rounded-lg border border-brand px-4 py-2.5 text-sm font-semibold text-brand-ink hover:bg-brand-soft/40">
+              <Globe className="h-4 w-4" /> See the full website
+            </Link>
+          )}
+          <div className="mt-2 flex gap-2">
+            <Link href={tpl.full ? `/poster/template?key=${tpl.key}` : `/cards/new?template=${tpl.key}`}
               className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg grad-brand px-4 py-2.5 text-sm font-semibold text-white shadow-card">
               <Sparkles className="h-4 w-4" /> Use this template
             </Link>

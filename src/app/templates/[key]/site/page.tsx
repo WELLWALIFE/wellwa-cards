@@ -9,8 +9,13 @@ import type { SiteStyle } from "@/lib/types";
 import { SiteView } from "@/components/site-view";
 import { PlanProvider } from "@/lib/plan";
 import type { Card } from "@/lib/types";
+import { demoCard } from "@/lib/template-demo";
+import { TemplateDemo } from "@/components/template-demo";
 
-export const metadata: Metadata = { title: "Template website preview", robots: { index: false, follow: false } };
+export async function generateMetadata({ params }: { params: Promise<{ key: string }> }): Promise<Metadata> {
+  const tpl = findTemplate((await params).key);
+  return { title: tpl?.full ? `${tpl.full} website — sample | Shubhora` : "Template website preview", ...(tpl?.full ? { description: tpl.description } : {}), robots: { index: false, follow: false } };
+}
 
 export default async function TemplateSitePreview({ params, searchParams }: { params: Promise<{ key: string }>; searchParams: Promise<{ lang?: string; bp?: string; page?: string }> }) {
   const { key } = await params;
@@ -21,9 +26,7 @@ export default async function TemplateSitePreview({ params, searchParams }: { pa
   const tpl = findTemplate(key);
   if (!tpl || tpl.brand) notFound();
   const card: Card = {
-    ...tpl.data,
-    id: `tpl-${tpl.key}`, username: `preview-${tpl.key}`, plan: "pro", active: true, views: 0,
-    createdAt: new Date().toISOString().slice(0, 10),
+    ...demoCard(tpl),
     site: {
       ...(tpl.data.site ?? {}),
       enabled: true,
@@ -32,5 +35,6 @@ export default async function TemplateSitePreview({ params, searchParams }: { pa
     },
   };
   const initialPage = page ? (card.pages.find((p) => p.slug === page) ?? card.pages[Number(page) - 1])?.slug : undefined;
-  return <PlanProvider><SiteView card={card} qr="" initialPage={initialPage} initialLang={lang === "hi" || lang === "en" ? lang : undefined} /></PlanProvider>;
+  const site = <PlanProvider><SiteView card={card} qr="" initialPage={initialPage} initialLang={lang === "hi" || lang === "en" ? lang : undefined} /></PlanProvider>;
+  return tpl.full ? <TemplateDemo templateKey={tpl.key} name={tpl.full} hi={lang === "hi"}>{site}</TemplateDemo> : site;
 }

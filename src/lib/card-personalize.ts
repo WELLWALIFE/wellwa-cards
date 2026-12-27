@@ -112,11 +112,14 @@ function withoutSamples(d: Partial<Card>, own: OwnDetails | null): Partial<Card>
   const neutral = own && who ? `${who}${own.type ? ` — ${own.type}` : ""}${own.city ? `, ${own.city}` : ""}.` : "";
   const about = own?.about || neutral;
   d.about = about;
+  // The sample's face is an invented person's: an owner with no photo of their own yet starts with none, not with a stranger.
+  if (isOurArt(d.avatarUrl)) { d.avatarUrl = ""; }
   d.pages = (d.pages ?? [])
     .map((pg) => ({
       ...pg,
       blocks: pg.blocks
-        .filter((b) => b.kind !== "faq" && b.kind !== "offer")
+        // "-demo" = only true of the sample (office bearers by name, a price list): lib/template-sites.ts.
+        .filter((b) => b.kind !== "faq" && b.kind !== "offer" && !/-demo$/.test(b.id ?? ""))
         .map((b): CardBlock => {
           switch (b.kind) {
             case "testimonials": return { ...b, items: [] };
@@ -238,7 +241,8 @@ export function applySetup(c: Card, s: SetupApply): Card {
     setLink("youtube", "YouTube", f.youtube === undefined ? undefined : socialUrl("youtube", f.youtube));
     if (changed(f.banner, f.oldBanner)) {
       next.coverUrl = f.banner!.trim();
-      if (next.site) next.site = { ...next.site, hero: { ...(next.site.hero ?? { headline: next.company || next.name, sub: "" }), imageUrl: f.banner!.trim() } };
+      // The part to keep in view was chosen on the photo that is gone.
+      if (next.site) next.site = { ...next.site, hero: { ...(next.site.hero ?? { headline: next.company || next.name, sub: "" }), imageUrl: f.banner!.trim(), ...(next.site.hero?.focusOwn ? { focus: undefined, focusOwn: undefined } : {}) } };
     }
     const fresh = (f.photos ?? []).filter((u) => u && !(f.oldPhotos ?? []).includes(u));
     if (fresh.length) {

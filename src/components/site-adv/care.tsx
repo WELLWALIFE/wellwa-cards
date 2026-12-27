@@ -19,13 +19,13 @@
 import { HomeDrafts } from "@/components/site-adv/draft-host";
 import { Fragment, useContext, useState, type ReactNode } from "react";
 import type { Card } from "@/lib/types";
-import { partAttr } from "@/lib/design-parts";
+import { partAttr, partTone } from "@/lib/design-parts";
 import { CARE_SECTIONS, showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
 import type { SiteContent } from "@/components/site-adv/content";
 import type { AdvCtxPlus, AdvPageEntry } from "@/components/site-adv/nav";
 import { MenuLinks } from "@/components/site-adv/nav";
 import type { AdvRoute } from "@/components/site-adv/pages";
-import { FootLine, HeadsCtx, Photo } from "@/components/site-adv/shared";
+import { FootLine, HeadsCtx, ownFocus, Photo } from "@/components/site-adv/shared";
 import { itemButtonLabel } from "@/lib/site-catalog";
 import { BookTime } from "@/components/site-adv/book-time";
 import { Icon } from "@/components/site-icons";
@@ -44,6 +44,8 @@ type Props = { card: Card; c: SiteContent; x: AdvCtxPlus; items: AdvItem[]; rout
 
 /** The beauty trades (salon, spa, mehndi, makeup): "clients" and "services" instead of "patients" and "treatments". */
 const BEAUTY = /^(salon|spa|mehndi|beauty|makeup|parlou?r|nail|bridal-?makeup|unisex)/;
+/** An astrologer's or a pandit's page: people come for advice — "clients" and "services" too, never "patients". */
+const ADVICE = /^(astro|vastu|pandit|guru|numerolog|tarot|consult)/;
 /** "+919024088376" → "+91 90240 88376"; anything else as written. */
 const phoneText = (v?: string) => {
   const d = (v ?? "").replace(/[^\d+]/g, "");
@@ -67,7 +69,8 @@ function useCare(p: Props) {
   const { card, c, x, items, open } = p;
   const go = (slug?: string) => (e: React.MouseEvent) => { if (!slug) return; e.preventDefault(); open(slug); };
   const cat = x.pages.byRole("catalogue");
-  const beauty = BEAUTY.test((card.seo?.categoryKey ?? "").toLowerCase());
+  const trade = (card.seo?.categoryKey ?? "").toLowerCase();
+  const beauty = BEAUTY.test(trade) || ADVICE.test(trade);
   // Services first (a clinic's consultations, a salon's haircuts), else the products; each name once, the owner's own only.
   const services = items.filter((i) => i.kind === "service");
   const seen = new Set<string>();
@@ -201,7 +204,7 @@ function Hero({ s, look }: { s: S; look?: string }) {
   );
   if (!hero) return <section data-sec="hero" className="cr-hero cr-hero-plain" data-flat={look}><div className="cr-wrap">{words}</div></section>;
   return (
-    <section data-sec="hero" className="cr-hero" data-look={look}>
+    <section data-sec="hero" className="cr-hero" data-look={look} style={look === "cover" ? ownFocus(s.card) : undefined}>
       <div className="cr-wrap cr-hero-in">
         {words}
         <div className="cr-hero-pic">
@@ -438,7 +441,7 @@ export function CareSite(props: Props) {
   const body: ReactNode = route.kind === "home" ? <Home s={s} parts={parts} /> : fallback;
   const reach = s.x.wa ? { href: s.ask(), ext: true, icon: "whatsapp" as const, label: "WhatsApp" } : s.call ? { href: s.call, ext: false, icon: "phone" as const, label: s.x.ui("Call", "कॉल") } : null;
   return (
-    <div className="cr" data-kind={s.beauty ? "beauty" : "clinic"}>
+    <div className="cr" data-kind={s.beauty ? "beauty" : "clinic"} data-tone={partTone("care", parts)}>
       <Header s={s} logo={props.logo} lang={props.lang} />
       <main id="adv-main" tabIndex={-1} key={route.kind === "item" ? route.item.slug : route.kind === "page" ? route.entry.slug : "home"} className={route.kind === "home" ? "" : "cr-inner"}>{body}<HomeDrafts /></main>
       <Footer s={s} />
@@ -563,6 +566,8 @@ export const CARE_CSS = `
 .cr-facts span{color:var(--mu);font-size:15px}
 .cr-about-btns{margin-top:26px;display:flex}
 .cr-about-btns .cr-btn{white-space:normal;text-align:center}
+/* A phone: the hours and the number on one line. */
+@media(max-width:420px){.cr-strip,.cr-strip .cr-open{font-size:13px}.cr-strip-in{gap:0 8px}}
 .cr-strip-pics{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding:0 max(20px,calc((100vw - 1100px)/2)) 6px;scrollbar-width:none}
 .cr-strip-pics::-webkit-scrollbar{display:none}
 .cr-shot{flex:0 0 min(300px,68vw);aspect-ratio:3/4;padding:0;border-radius:999px 999px var(--r) var(--r);overflow:hidden;scroll-snap-align:start;background:var(--tint2)}
@@ -616,6 +621,9 @@ export const CARE_CSS = `
 .site:has(> .shadow-float) .cr-dock{bottom:84px}
 @media(max-width:899px){.site:has(> .shadow-float) .cr-dock{bottom:0}}
 .cr-inner{padding:28px 0 40px}
+/* An inner page: no white strips between its tinted sections, and air under the small line over a heading. */
+.cr:not([data-tone=night]):has(>.cr-inner){background:transparent}
+.cr-inner .kicker+h2{margin-top:10px}
 /* The owner's looks (lib/design-parts.ts): the banner "cover" / "type", the treatments "cards" / "rail". No attribute = the first look. */
 .cr-hero[data-look=cover]{position:relative;display:flex;align-items:flex-end;min-height:min(80vh,680px);padding:120px 0 44px;background:var(--acc-d);color:#fff;overflow:hidden}
 .cr-hero[data-look=cover] .cr-wrap{width:100%}
@@ -649,6 +657,30 @@ export const CARE_CSS = `
 @media(min-width:1000px){.cr-treat[data-look=cards] .cr-rows{grid-template-columns:repeat(3,1fr)}}
 .cr-treat[data-look=rail] .cr-rows{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -20px;padding:4px 20px 14px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
 .cr-treat[data-look=rail] .cr-row{flex:0 0 min(78vw,290px);scroll-snap-align:start;scroll-margin-left:20px}
+/* 27 Dec 2026: the space under the headings. The shared base (.site[data-adv] h2{margin:0}) is stronger than a single class, so the
+   margins written above never held: a heading sat on its list and the doctor's name on the degrees. */
+.site .cr .cr-h2{margin-bottom:24px}.site .cr .cr-h3{margin-bottom:16px}
+.site .cr :is(.cr-desk-hours,.cr-visit) .cr-h2{margin-bottom:8px}
+/* The owner's colours "night" (design-parts.ts DESIGN_TONES): deep indigo and gold. No attribute = the light page above. The shared
+   tokens (--paper, --accent …) are set as well, so the inner pages, drawn by the library, stand on the same night. */
+.cr[data-tone=night]{--bg:#0d0f2b;--tint:#12153a;--tint2:#1d2153;--ink:#f6f0e0;--mu:#bdb9cf;--ln:#2d3166;--card:#161a45;--acc:#dfb560;--acc-d:#f0cd86;
+  --paper:#0d0f2b;--paper-2:#12153a;--paper-3:#1d2153;--alt:#161a45;--muted:#bdb9cf;--line:#2d3166;--accent:#dfb560;--accent-soft:#2a2550;--accent-deep:#f0cd86;--on-accent:#1b1406;--hero-ink:#080a20;--hero-text:#f6f0e0;--hero-muted:#c9c4d6;--gold:#dfb560;--star:#dfb560;--ring:#dfb560;color-scheme:dark}
+.cr[data-tone=night] .cr-hd,.cr[data-tone=night] .cr-dock{background:rgba(13,15,43,.94)}
+.cr[data-tone=night] :is(.cr-round,.cr-menu,.cr-btn-line,.cr-rate,.cr-desk,.cr-facts div,.cr-rev,.cr-faq details,.cr-visit,.cr-hours div[data-today]){background:var(--card)}
+.cr[data-tone=night] .cr-treat[data-look] .cr-row{background:var(--card)}
+.cr[data-tone=night] .cr-faq details[open]{background:var(--tint2)}
+.cr[data-tone=night] .cr-faq details[open] summary::after{background:var(--bg)}
+.cr[data-tone=night] .cr-btn-acc{color:#1b1406}
+.cr[data-tone=night] .cr-row-book{background:rgba(223,181,96,.14)}
+.cr[data-tone=night] .cr-row-book:hover{background:rgba(223,181,96,.24)}
+.cr[data-tone=night] .cr-hero{background:linear-gradient(180deg,var(--tint) 0%,var(--bg) 100%)}
+.cr[data-tone=night] .cr-hero[data-look=cover]{background:#080a20}
+.cr[data-tone=night] .cr-hero[data-look=cover] .cr-hero-pic::after{background:linear-gradient(180deg,rgba(13,15,43,.15) 0%,rgba(9,11,33,.92) 100%)}
+.cr[data-tone=night] .cr-hero[data-look=cover] .cr-kicker{color:#f0cd86}
+.cr[data-tone=night] .cr-hero[data-look=cover] .cr-who-bar{background:#dfb560}
+.cr[data-tone=night] .cr-talk{background:#4a1026;color:#f9ecd2}
+.cr[data-tone=night] .cr-btn-white{background:#dfb560;color:#1b1406}
+.cr[data-tone=night] .cr-logo img{background:#fff;border-radius:8px;padding:3px}
 @media(max-width:520px){.cr-sec{padding:48px 0}.cr-hd-cta{display:none}.cr-hero-btns .cr-btn{flex:1 1 auto}.cr-visit-btns .cr-btn{flex:1 1 auto}}
 @media (prefers-reduced-motion:reduce){.cr-shot img,.cr-btn{transition:none}}
 `;

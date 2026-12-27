@@ -245,11 +245,11 @@ export function CardEditor({ id }: { id: string }) {
     const key = new URLSearchParams(window.location.search).get("template");
     if (!key) return;
     templated.current = true;
-    authHeaders().then((headers) => fetch("/api/templates", { headers }))
-      .then((r) => r.json())
-      .then((d: { templates: CardTemplateDef[] }) => {
+    // The owner's own details first: the template must open with their name and number, not with the sample's.
+    Promise.all([authHeaders().then((headers) => fetch("/api/templates", { headers })).then((r) => r.json()), loadOwnDetails().catch(() => null)])
+      .then(([d, mine]: [{ templates: CardTemplateDef[] }, OwnDetails | null]) => {
         const tpl = d.templates?.find((x) => x.key === key);
-        if (tpl) { applyTemplate(tpl, id !== "new"); setPendingDraft(null); }
+        if (tpl) { applyTemplate(tpl, id !== "new", mine ?? undefined); setPendingDraft(null); }
       })
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -278,9 +278,9 @@ export function CardEditor({ id }: { id: string }) {
     if (id !== "new" && typeof window !== "undefined" && new URLSearchParams(window.location.search).get("pick") === "1") setPicking(true);
   }, [id]);
 
-  function applyTemplate(tpl: CardTemplateDef, silent = false) {
+  function applyTemplate(tpl: CardTemplateDef, silent = false, details = own) {
     if (id !== "new" && !silent && !confirm("Use this design? Your card's pages will be replaced by this design's pages, filled with your details. Tap Save only when you are happy.")) return;
-    const data = tpl.key === "ai" ? tpl.data : personalize(tpl.data, own, { keepSamples: !!tpl.brand || !!tpl.keepContent, identityOnly: !!tpl.keepContent });
+    const data = tpl.key === "ai" ? tpl.data : personalize(tpl.data, details, { keepSamples: !!tpl.brand || !!tpl.keepContent, identityOnly: !!tpl.keepContent });
     setCard((c) => ({
       ...c,
       ...data,

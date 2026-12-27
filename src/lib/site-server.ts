@@ -18,7 +18,7 @@ import { syncCardDomain } from "@/lib/own-domain";
 import type { SavedProduct } from "@/lib/card-facts";
 import type { Card, CardBlock, CardPage, ProductItem } from "@/lib/types";
 import { specFromRef } from "@/lib/site-reference";
-import { homeSlugOf } from "@/lib/site-advanced";
+import { cleanSeed, homeSlugOf } from "@/lib/site-advanced";
 import { bannerFocus } from "@/lib/media/photo-focus";
 import { draftsForSave } from "@/lib/site-drafts";
 import { cleanTaste } from "@/lib/site-taste";
@@ -333,7 +333,10 @@ export async function applySiteTemplate(userId: string, key: string, cardId?: st
         // the owner's words, photos and numbers stay.
         ...(tpl.site?.style ? { style: tpl.site.style } : {}),
         ...(tpl.site?.home ? { home: tpl.site.home } : {}),
-      },
+        // A complete website (template-sites.ts) wears a whole-page design: the finished designs are open to every website package
+        // (owner, 15 and 20 Nov 2026). The words, photos and prices stay the owner's.
+        ...(t.full && tpl.site?.advanced ? { advanced: { ...tpl.site.advanced, seed: cleanSeed(`${cur.company || cur.name}|${cur.username ?? ""}|${tpl.site.advanced.seed.replace(/^.*\|(?=fix:)/, "")}`) }, advancedOn: true } : {}),
+      } as Card["site"],
     };
   const r = await restAsService(`cards?id=eq.${row.id}&owner_id=eq.${userId}`, { method: "PATCH", body: JSON.stringify({ data: next, about: next.about, tagline: next.tagline }) });
   if (!r.ok) throw new Error(r.text.slice(0, 200) || "save failed");

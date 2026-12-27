@@ -13,6 +13,7 @@ import type { Card, CardBlock } from "@/lib/types";
 import { headerOf } from "@/lib/site-header";
 import { headsOf } from "@/lib/site-heads";
 import { catalogOf } from "@/lib/site-catalog";
+import { previewCardOf } from "@/lib/template-demo";
 
 export const LANGS: Record<string, string> = {
   en: "English",
@@ -118,6 +119,8 @@ ${JSON.stringify(numbered)}` }],
 /** Every human-readable string on a card, in render order. */
 function collect(card: Card): string[] {
   const out: string[] = [card.jobTitle, card.company, card.tagline, card.about];
+  // The banner's own words and the word for the work (27 Dec 2026: the website's first line stayed English in Hindi).
+  out.push(card.site?.hero?.headline ?? "", card.site?.hero?.sub ?? "", card.site?.hero?.kicker ?? "", card.site?.tradeWord ?? "");
   // The owner's own words for the sections' headings and the products section (site.heads, site.catalog): translated like the rest.
   for (const h of Object.values(headsOf(card) ?? {})) out.push(h?.kicker ?? "", h?.title ?? "", h?.line ?? "");
   const cat = catalogOf(card); if (cat) out.push(cat.kicker ?? "", cat.line ?? "", cat.btnLabel ?? "");
@@ -167,6 +170,11 @@ function blockStrings(block: CardBlock): string[] {
     case "offer": s.push(b.text, b.expires); break;
     case "cta": s.push(b.body ?? "", b.joinLabel); break;
     case "contact": if (b.note) s.push(b.note); break;
+    // 27 Dec 2026: these four were drawn with the visitor's words (x.t) but never sent for translation, so they stayed English.
+    case "table": s.push(...arr(b.columns)); arr(b.rows).forEach((r) => s.push(...arr(r).filter((c) => /[A-Za-z]{2}/.test(String(c ?? ""))))); if (b.note) s.push(b.note); break;
+    case "story": s.push(b.lede ?? ""); arr(b.items).forEach((i) => s.push(i?.title, i?.text ?? "", i?.tag ?? "")); break;
+    case "showcase": arr(b.items).forEach((i) => s.push(i?.label, i?.sub ?? "")); break;
+    case "form": arr(b.fields).forEach((q) => { s.push(q?.label); s.push(...arr(q?.options)); }); s.push(b.button ?? "", b.note ?? ""); break;
     case "compare": s.push(b.leftLabel, b.rightLabel); arr(b.rows).forEach((r) => s.push(r?.feature, r?.left, r?.right)); break;
   }
   return s;
@@ -187,7 +195,8 @@ export async function POST(
   if (!target) return Response.json({ error: "unsupported language" }, { status: 400 });
   if (lang === "en") return Response.json({ strings: {} }); // originals are the baseline
 
-  const card = (await fetchCloudCard(username)) ?? getCardByUsername(username);
+  // A template's public preview (/templates/<key>/site) speaks Hindi too: translated once, kept like any card's.
+  const card = (await fetchCloudCard(username)) ?? getCardByUsername(username) ?? previewCardOf(username);
   if (!card) return Response.json({ error: "card not found" }, { status: 404 });
   // Every live card translates, free ones too (owner's report, 28 Sep 2026: the language switch did nothing on a free
   // card — this answered 402 for any card without a paid plan, while the switch is shown on all of them). Only a
@@ -219,11 +228,16 @@ export async function POST(
     // the whole translation with "Unexpected end of JSON input"). Translate in
     // small parallel chunks and merge, so one bad chunk costs a few strings,
     // not the language.
+    // Words translated before are kept as they are; only the ones that are new are sent (27 Dec 2026: one added line used to have
+    // the whole website translated again, in other words).
+    const kept: Record<string, string> = {};
+    if (stored) for (const s of strings) if (stored[s]) kept[s] = stored[s];
+    const todo = strings.filter((s) => !kept[s]);
     const chunks: string[][] = [];
-    for (let i = 0; i < strings.length; i += CHUNK) chunks.push(strings.slice(i, i + CHUNK));
+    for (let i = 0; i < todo.length; i += CHUNK) chunks.push(todo.slice(i, i + CHUNK));
     const results = await Promise.all(chunks.map((part) => translateChunk(apiKey, target, part)));
 
-    const map: Record<string, string> = {};
+    const map: Record<string, string> = { ...kept };
     chunks.forEach((part, ci) => part.forEach((s, i) => { const v = results[ci]?.[i]; if (v) map[s] = String(v); }));
     if (!Object.keys(map).length) return Response.json({ strings: {}, error: "empty translation" });
 

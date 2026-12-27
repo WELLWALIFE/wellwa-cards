@@ -561,6 +561,9 @@ export const SHOWROOM_CSS = `
 .sr-ft-bottom{margin-top:28px;font-size:14px;color:var(--mu)}
 .sr-wa-float{position:fixed;right:18px;bottom:18px;z-index:45;width:56px;height:56px;border-radius:999px;display:grid;place-items:center;background:#25d366;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.18)}
 .sr-inner{padding-top:16px}
+/* An inner page: the footer and the gaps wear the page's own tint, and air under the small line over a heading. */
+.sr:has(>.sr-inner){background:transparent}
+.sr-inner .kicker+h2{margin-top:10px}
 /* ---- header looks (data-hd): float = the bar floating over the page (above); bar = full width, flat; center = logo in the middle, the pages under it ---- */
 .sr[data-hd=bar] .sr-hd,.sr[data-hd=center] .sr-hd{padding:0;background:rgba(255,255,255,.95);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--ln)}
 .sr[data-hd=bar] .sr-hd-bar,.sr[data-hd=center] .sr-hd-bar{background:none;box-shadow:none;border-radius:0;backdrop-filter:none;-webkit-backdrop-filter:none;height:68px;padding:0 20px}
@@ -594,6 +597,8 @@ export const SHOWROOM_CSS = `
 .sr-models-3{grid-template-columns:repeat(3,1fr)}
 .sr-models-3 .sr-model-txt{padding:20px}
 .sr-models-3 .sr-model h3{font-size:21px}
+/* The space under the headings: see care.tsx, 27 Dec 2026 (the shared base was stronger than a single class). */
+.site .sr .sr-h2{margin-bottom:24px}.site .sr .sr-visit .sr-h2{margin-bottom:14px}
 .sr-rail-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
 .sr-rail-arrows{display:flex;gap:8px;margin-bottom:24px}
 .sr-flip svg{transform:scaleX(-1)}

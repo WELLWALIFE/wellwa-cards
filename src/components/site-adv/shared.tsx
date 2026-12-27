@@ -6,7 +6,7 @@
 // Tokens come from the root (`advancedVars`, src/lib/site-advanced.ts): --r-ctl/--r-card/--r-tile/--r-img (shape),
 // --section-pad/--gap (density), --font-display/--font-text, and the OKLCH colour tokens (--paper, --paper-2, --ink,
 // --muted, --line, --accent, --accent-soft, --hero-ink, ...). A variant never hard-codes a colour, radius or font.
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode, type CSSProperties } from "react";
 import type { SiteHeads } from "@/lib/site-heads";
 import type { Card, CardLink } from "@/lib/types";
 import type { CardBrand } from "@/components/card-view";
@@ -153,6 +153,13 @@ export function Photo({ src, alt = "", className = "", eager = false, priority =
 }) {
   if (!src) return <div className={`adv-tile ${className}`} aria-hidden="true" data-slot={slot}><span>{Array.from(fallback ?? "")[0] ?? ""}</span></div>;
   return <Pic src={src} alt={alt} className={`adv-photo ${className}`} eager={eager} priority={priority} sizes={sizes ?? "(min-width: 1024px) 50vw, 100vw"} onClick={onClick} slot={slot} />;
+}
+
+/** The part of the banner photo the owner chose to keep in view (site.hero.focus with focusOwn), as the variable .adv-photo crops by.
+ *  A point nobody chose is not used here: the whole-page designs crop as they always did. */
+export function ownFocus(card: { coverUrl?: string; site?: { hero?: { imageUrl?: string; focus?: string; focusOwn?: boolean } } }): CSSProperties | undefined {
+  const h = card.site?.hero;
+  return h?.focusOwn && (!h.imageUrl || h.imageUrl === card.coverUrl) && /^\d{1,3}% \d{1,3}%$/.test(h.focus ?? "") ? ({ "--focus": h.focus } as CSSProperties) : undefined;
 }
 
 /** The page's photos other than the banner's own, in page order (products, gallery, about). */

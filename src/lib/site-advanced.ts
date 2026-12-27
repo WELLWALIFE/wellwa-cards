@@ -361,6 +361,8 @@ export function wholeSections(seed: unknown): readonly ShowroomSection[] | null 
   return null;
 }
 export type ShowroomParts = { [K in ShowroomPartKey]?: (typeof SHOWROOM_PARTS)[K][number] } & {
+  /** The colours of a design that draws in fixed ones (lib/design-parts.ts DESIGN_TONES). */
+  tone?: string;
   /** Sections taken off the home page. */
   hide?: ShowroomSection[];
   /** The owner's order of the sections (each once); a section it leaves out keeps its first place. */

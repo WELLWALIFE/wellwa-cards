@@ -18,7 +18,8 @@ export function RequireAuth() {
     let cancelled = false;
     sb.auth.getUser().then(({ data }) => {
       if (!cancelled && !data.user) {
-        router.replace(`/login?next=${encodeURIComponent(pathname || "/dashboard")}`);
+        // The question part too: /cards/new?template=… must still know its template after the login.
+        router.replace(`/login?next=${encodeURIComponent((pathname || "/dashboard") + window.location.search)}`);
       }
     });
     return () => { cancelled = true; };

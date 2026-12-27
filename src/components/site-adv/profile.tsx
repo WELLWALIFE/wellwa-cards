@@ -16,16 +16,16 @@
 // steps `step.*`), work → services (`item.<n>.*`), news → gallery (`update.*`), moments → gallery, about, points → trust
 // (`about.<n>.point`), reviews → proof, visit, faq, talk → cta.
 import { HomeDrafts } from "@/components/site-adv/draft-host";
-import { Fragment, useContext, useState, type ReactNode } from "react";
+import { Fragment, useContext, useEffect, useState, type ReactNode } from "react";
 import type { Card } from "@/lib/types";
-import { partAttr } from "@/lib/design-parts";
+import { partAttr, partTone } from "@/lib/design-parts";
 import { PROFILE_SECTIONS, showroomOrder, type AdvItem, type AdvancedSpec, type ShowroomParts, type ShowroomSection } from "@/lib/site-advanced";
 import type { SiteContent } from "@/components/site-adv/content";
 import type { AdvCtxPlus, AdvPageEntry } from "@/components/site-adv/nav";
 import { MenuLinks } from "@/components/site-adv/nav";
 import type { AdvRoute } from "@/components/site-adv/pages";
 import type { SiteUpdate } from "@/components/site-view";
-import { FootLine, HeadsCtx, Photo } from "@/components/site-adv/shared";
+import { FootLine, HeadsCtx, ownFocus, Photo } from "@/components/site-adv/shared";
 import { itemButtonLabel } from "@/lib/site-catalog";
 import { Icon } from "@/components/site-icons";
 import { linkHref } from "@/components/link-icon";
@@ -48,8 +48,12 @@ const whoOf = (card: Card): Who => {
   if (isOrgTrade(k) || /^(housing|community)$/.test(k)) return "org";
   return "person";
 };
+/** The deep colour of each tone (the CSS below: --deep). */
+const DEEP: Record<string, string> = { blue: "#13295e", saffron: "#a8430c", green: "#1c5a34", maroon: "#6d1526", teal: "#0c4a55" };
+/** The page's colours: the ones the owner chose (parts.tone), else blue for a person and saffron for an organisation. */
+const toneOf = (card: Card, parts?: ShowroomParts | null): string => partTone("profile", parts) ?? (whoOf(card) === "leader" || whoOf(card) === "person" ? "blue" : "saffron");
 /** The deep colour of the page for a card (index.tsx: the install button's accent). */
-export const profileAccent = (card: Card): string => (whoOf(card) === "leader" || whoOf(card) === "person" ? "#13295e" : "#a8430c");
+export const profileAccent = (card: Card): string => DEEP[toneOf(card, (card.site as { advanced?: { parts?: ShowroomParts } } | undefined)?.advanced?.parts)];
 
 type Props = { card: Card; c: SiteContent; x: AdvCtxPlus; items: AdvItem[]; route: AdvRoute; open: (slug: string) => void; logo: ReactNode; lang: ReactNode; fallback: ReactNode;
   /** The owner's order of the home sections and the hidden ones (editor → Sections; site-advanced.ts PROFILE_SECTIONS). */
@@ -180,7 +184,7 @@ function Footer({ s }: { s: S }) {
 function OpenNow({ s }: { s: S }) {
   const o = s.c.hm.trust.open;
   if (!o) return null;
-  return <span className="pf-open" data-state={o.state} data-ui=""><i aria-hidden="true" />{o.state === "open" ? s.x.ui("Office open now", "दफ़्तर अभी खुला है") : s.x.ui("Office closed now", "दफ़्तर अभी बंद है")}{o.until ? ` · ${o.until}` : ""}</span>;
+  return <span className="pf-open" data-state={o.state} data-ui=""><i aria-hidden="true" />{s.card.seo?.categoryKey === "guru" ? (o.state === "open" ? s.x.ui("Open now", "अभी खुला है") : s.x.ui("Closed now", "अभी बंद है")) : o.state === "open" ? s.x.ui("Office open now", "दफ़्तर अभी खुला है") : s.x.ui("Office closed now", "दफ़्तर अभी बंद है")}{o.until ? ` · ${o.until}` : ""}</span>;
 }
 
 /** The banner: the photograph, then the name large on the deep plate, the portrait over the seam, one line, the next step. */
@@ -192,7 +196,7 @@ function Hero({ s, look: chosen }: { s: S; look?: string }) {
   // photo (needs one: without a photo the first look stays); "type" = light and centred, the photo a low band on top.
   const look = chosen === "cover" && !hero ? undefined : chosen;
   return (
-    <section data-sec="hero" className="pf-hero" data-pic={hero ? "" : undefined} data-look={look}>
+    <section data-sec="hero" className="pf-hero" data-pic={hero ? "" : undefined} data-look={look} style={look === "cover" ? ownFocus(s.card) : undefined}>
       {hero && <div className="pf-hero-pic"><Photo src={hero} alt={x.t(c.name)} slot="hero.photo" eager priority sizes={look ? "100vw" : "(min-width:900px) 55vw, 100vw"} /></div>}
       <div className="pf-plate">
         <div className="pf-plate-in" data-face={portrait ? "" : undefined}>
@@ -489,13 +493,22 @@ export function ProfileSite(props: Props) {
   const { route, fallback } = props;
   const parts = props.parts ?? {};
   const body: ReactNode = route.kind === "home" ? <Home s={s} parts={parts} /> : fallback;
-  const tone = s.who === "leader" || s.who === "person" ? "blue" : "saffron";
+  const tone = toneOf(props.card, parts);
+  // On a phone the floating button waits until the banner, which has the same button, is scrolled away (it lay over the banner's own two).
+  const home = route.kind === "home";
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const see = () => setScrolled(window.scrollY > 420);
+    see(); window.addEventListener("scroll", see, { passive: true });
+    return () => window.removeEventListener("scroll", see);
+  }, []);
+  const atTop = home && !scrolled;
   return (
     <div className="pf" data-tone={tone}>
       <Header s={s} logo={props.logo} lang={props.lang} />
       <main id="adv-main" tabIndex={-1} key={route.kind === "item" ? route.item.slug : route.kind === "page" ? route.entry.slug : "home"} className={route.kind === "home" ? "" : "pf-inner"}>{body}<HomeDrafts /></main>
       <Footer s={s} />
-      {(s.x.wa || s.call) && <a className="pf-float" href={s.x.wa ? s.ask() : s.call} {...(s.x.wa ? { target: "_blank", rel: "noreferrer" } : {})} aria-label={s.x.wa ? s.main : s.x.ui("Call", "कॉल करें")} onClick={() => s.x.track("pf-float")}><Icon name={s.x.wa ? "whatsapp" : "phone"} size={22} /><span>{s.x.wa ? s.main : s.x.ui("Call", "कॉल करें")}</span></a>}
+      {(s.x.wa || s.call) && <a className="pf-float" data-top={atTop || undefined} href={s.x.wa ? s.ask() : s.call} {...(s.x.wa ? { target: "_blank", rel: "noreferrer" } : {})} aria-label={s.x.wa ? s.main : s.x.ui("Call", "कॉल करें")} onClick={() => s.x.track("pf-float")}><Icon name={s.x.wa ? "whatsapp" : "phone"} size={22} /><span>{s.x.wa ? s.main : s.x.ui("Call", "कॉल करें")}</span></a>}
     </div>
   );
 }
@@ -503,6 +516,9 @@ export function ProfileSite(props: Props) {
 export const PROFILE_CSS = `
 .pf{--bg:#fff;--soft:#f2f5fb;--ink:#0f172a;--mu:#4c5873;--ln:#dbe2ef;--deep:#13295e;--deep2:#0a1a40;--acc:#f0a81c;--acc-ink:#1b1305;background:var(--bg);color:var(--ink);font-family:var(--font-text);font-size:16px;line-height:1.6;overflow-x:clip}
 .pf[data-tone=saffron]{--soft:#fcf5ee;--ink:#26150a;--mu:#6b5444;--ln:#efdccb;--deep:#a8430c;--deep2:#5c1d07;--acc:#f6b232;--acc-ink:#2a1606}
+.pf[data-tone=green]{--soft:#f1f6f0;--ink:#122015;--mu:#4b5e4f;--ln:#d6e3d6;--deep:#1c5a34;--deep2:#0f3820;--acc:#f2b632;--acc-ink:#1d1704}
+.pf[data-tone=maroon]{--soft:#fbf3f1;--ink:#260e12;--mu:#6b4c50;--ln:#edd9d6;--deep:#6d1526;--deep2:#440b17;--acc:#eab04a;--acc-ink:#2a1405}
+.pf[data-tone=teal]{--soft:#eff6f6;--ink:#0d2024;--mu:#486065;--ln:#d2e3e4;--deep:#0c4a55;--deep2:#072e36;--acc:#f3a83b;--acc-ink:#241503}
 :where(.pf) a{color:inherit;text-decoration:none}
 :where(.pf) button{font:inherit;background:none;border:0;cursor:pointer;color:inherit}
 .pf-wrap{max-width:1160px;margin:0 auto;padding:0 20px}
@@ -591,7 +607,9 @@ export const PROFILE_CSS = `
 .pf-step-n{width:52px;height:44px;display:grid;place-items:center;background:var(--acc);color:var(--acc-ink);font-family:var(--font-display);font-weight:700;font-size:18px;border-radius:4px}
 .pf-steps b{font-size:18px;display:block;padding-top:8px}
 .pf-steps p{margin:4px 0 0;color:var(--mu)}
-@media(min-width:900px){.pf-steps{grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:24px}.pf-steps li{grid-template-columns:1fr;padding:0}.pf-steps li:not(:last-child)::before{left:64px;right:-16px;top:21px;bottom:auto;width:auto;height:2px}}
+/* The space under these headings and the steps' names on one line: see care.tsx, 27 Dec 2026. */
+.site .pf .pf-h3{margin-bottom:18px}.site .pf .pf-visit .pf-h2{margin-bottom:18px}
+@media(min-width:900px){.pf-steps{grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:24px}.pf-steps li{grid-template-columns:1fr;align-content:start;padding:0}.pf-steps li:not(:last-child)::before{left:64px;right:-16px;top:21px;bottom:auto;width:auto;height:2px}}
 .pf-work{list-style:none;margin:0;padding:0;display:grid;gap:14px}
 @media(min-width:900px){.pf-work{grid-template-columns:1fr 1fr;gap:18px}}
 .pf-work-row{display:grid;grid-template-columns:auto 1fr;gap:18px;padding:24px 22px;background:#fff;border:1px solid var(--ln);border-radius:4px;align-items:start}
@@ -684,12 +702,19 @@ export const PROFILE_CSS = `
 .pf-ft-bottom{margin-top:30px;padding-top:18px;border-top:1px solid rgba(255,255,255,.14);font-size:15px;opacity:.75}
 .pf-float{position:fixed;right:16px;bottom:16px;z-index:45;display:inline-flex;align-items:center;gap:8px;min-height:54px;padding:0 20px 0 16px;border-radius:6px;background:var(--acc);color:var(--acc-ink);font-weight:700;box-shadow:0 10px 26px rgba(0,0,0,.28),0 3px 0 rgba(0,0,0,.16)}
 /* Above the chat button (card-chat.tsx), which sits bottom right on a wide screen. */
+@media(max-width:899px){.pf-float{transition:opacity .2s}.pf-float[data-top]{opacity:0;visibility:hidden}}
 @media(min-width:1100px){.site:has(> .shadow-float) .pf-float{bottom:84px}}
 .pf-inner{padding:28px 0 40px}
+/* An inner page: no white strips between its tinted sections, and air under the small line over a heading. */
+.pf:has(>.pf-inner){background:transparent}
+.pf-inner .kicker+h2{margin-top:10px}
 /* The owner's looks (lib/design-parts.ts): the banner "cover" / "type", the work "lines" / "rail". No attribute = the first look. */
 .pf-hero[data-look=cover]{display:flex;align-items:flex-end;min-height:min(84vh,720px);overflow:hidden}
 .pf-hero[data-look=cover] .pf-hero-pic{position:absolute;inset:0;order:0;aspect-ratio:auto;max-height:none;height:100%}
 .pf-hero[data-look=cover] .pf-hero-pic::after{inset:0;width:auto;height:auto;background:linear-gradient(180deg,rgba(10,26,64,.25) 0%,rgba(10,26,64,.9) 100%)}
+.pf[data-tone=green] .pf-hero[data-look=cover] .pf-hero-pic::after{background:linear-gradient(180deg,rgba(15,56,32,.2) 0%,rgba(12,44,25,.92) 100%)}
+.pf[data-tone=maroon] .pf-hero[data-look=cover] .pf-hero-pic::after{background:linear-gradient(180deg,rgba(68,11,23,.16) 0%,rgba(58,9,19,.92) 100%)}
+.pf[data-tone=teal] .pf-hero[data-look=cover] .pf-hero-pic::after{background:linear-gradient(180deg,rgba(7,46,54,.2) 0%,rgba(6,38,45,.92) 100%)}
 .pf-hero[data-look=cover] .pf-plate{display:block;width:100%;background:none}
 .pf-hero[data-look=cover] .pf-plate-in{max-width:1160px;margin:0 auto;padding:140px 20px 44px}
 .pf-hero[data-look=cover] .pf-face{margin:0 0 20px}

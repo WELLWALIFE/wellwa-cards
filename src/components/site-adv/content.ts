@@ -167,7 +167,7 @@ export function buildContent(card: Card, lang: string): SiteContent {
   ].filter((u) => !!u && !/\/(shubhora-)?plan-[\w-]+\.(jpe?g|png|webp)/i.test(u)))];
 
   const content: SiteContent = {
-    hm, name: hm.name, trade: tradeLabel(card, hi), city: (card.seo?.city ?? "").trim(),
+    hm, name: hm.name, trade: card.site?.tradeWord?.trim() || tradeLabel(card, hi), city: (card.seo?.city ?? "").trim(),
     facts: trustFacts(card), highlights: highlights0, about, offerings, steps, gallery, reviews, faq, visit, offer, photos,
   };
   // The about's ticks are the page's first list: the point lists drawn after it (page-more Block) do not say them again.

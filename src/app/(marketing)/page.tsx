@@ -16,6 +16,7 @@ import { SERVICES } from "@/lib/services";
 import { ALL_TEMPLATES } from "@/lib/template-catalog";
 import { NOT_PUBLIC_TEMPLATES } from "@/lib/templates";
 import { countBy, toLite } from "@/lib/template-lite";
+import { FullSites } from "@/components/full-sites";
 import { GST_PCT, PRO_CUSTOM } from "@/lib/billing";
 
 const SOLUTION_ICONS: Record<string, typeof Bot> = {
@@ -74,7 +75,8 @@ export default function Home() {
   const FIRST = ["salon", "doctor", "gym", "restaurant", "real estate", "clothing", "coaching", "dentist", "grocery", "photograph", "mobile", "jewel", "electric", "cafe", "ca /", "spa"];
   const rank = (n: string) => { const i = FIRST.findIndex((f) => n.toLowerCase().includes(f)); return i < 0 ? 99 : i; };
   const tplCats = countBy(tplAll, "trade").sort((a, b) => rank(a.name) - rank(b.name));
-  const tplShow = tplCats.slice(0, 8).map((c) => tplAll.find((t) => t.trade === c.name)!);
+  // The complete websites (lib/template-sites.ts), as pictures of real pages; every other line of work is one tap away above them.
+  const tplShow = tplAll.filter((t) => t.full).slice(0, 8);
   return (
     <div>
       {/* ---------------- Hero ---------------- */}
@@ -146,22 +148,7 @@ export default function Home() {
             {tplCats.slice(0, 16).map((c) => <Link key={c.name} href={`/templates?c=${encodeURIComponent(c.name)}`} className="rounded-full border border-border bg-surface px-3.5 py-1.5 text-sm font-medium text-muted hover:text-ink hover:shadow-card">{c.name}</Link>)}
             <Link href="/templates" className="rounded-full bg-brand px-3.5 py-1.5 text-sm font-semibold text-white">All {tplAll.length} →</Link>
           </div>
-          <div className="mt-8 grid grid-cols-2 gap-4 md:grid-cols-4">
-            {tplShow.map((t) => (
-              <Link key={t.key} href={`/templates/${t.key}/site`} className="group overflow-hidden rounded-2xl border border-border bg-surface shadow-card transition-all hover:-translate-y-0.5 hover:shadow-float">
-                <div className="relative h-24 overflow-hidden md:h-28" style={{ background: `linear-gradient(135deg, ${t.accent}, ${t.accent}bb)` }}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {t.cover && <img src={t.cover} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />}
-                  <span className="absolute left-3 top-3 grid h-9 w-9 place-items-center rounded-lg bg-surface text-xl shadow-card">{t.emoji}</span>
-                </div>
-                <div className="p-3.5">
-                  <p className="truncate text-sm font-semibold">{t.trade}</p>
-                  <p className="truncate text-xs text-muted">{t.group}</p>
-                  <span className="mt-2 inline-flex items-center gap-1 text-xs font-semibold" style={{ color: t.accent }}>See website <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" /></span>
-                </div>
-              </Link>
-            ))}
-          </div>
+          <div className="mt-8"><FullSites items={tplShow} /></div>
         </div>
       </section>
 

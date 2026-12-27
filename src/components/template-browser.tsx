@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ArrowRight, Eye, Search } from "lucide-react";
 import { countBy, type TemplateLite } from "@/lib/template-lite";
+import { FullSites } from "@/components/full-sites";
 
 const PAGE = 24;
 
@@ -14,10 +15,12 @@ export function TemplateBrowser({ items, initial = "" }: { items: TemplateLite[]
   const trades = useMemo(() => countBy(items.filter((t) => t.group === group), "trade"), [items, group]);
   const [q, setQ] = useState("");
   const [more, setMore] = useState(PAGE);
+  // The complete websites stand first, as a wall of their own; once something is chosen or searched they are in the list with the rest.
+  const wall = !group && !trade && !q.trim() && items.some((t) => t.full);
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
-    return items.filter((t) => (!group || t.group === group) && (!trade || t.trade === trade) && (!s || `${t.name} ${t.category} ${t.description}`.toLowerCase().includes(s)));
-  }, [items, group, trade, q]);
+    return items.filter((t) => !(wall && t.full)).filter((t) => (!group || t.group === group) && (!trade || t.trade === trade) && (!s || `${t.name} ${t.category} ${t.description}`.toLowerCase().includes(s)));
+  }, [items, group, trade, q, wall]);
   const chip = (on: boolean) => `shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-medium transition ${on ? "border-brand bg-brand text-white" : "border-border bg-surface text-muted hover:text-ink"}`;
   return (
     <div>
@@ -38,10 +41,18 @@ export function TemplateBrowser({ items, initial = "" }: { items: TemplateLite[]
           {trades.map((c) => <button key={c.name} type="button" onClick={() => { setTrade(c.name); setMore(PAGE); }} className={chip(trade === c.name)}>{c.name}</button>)}
         </div>
       )}
-      <p className="mt-6 text-center text-xs text-faint">{list.length} template{list.length === 1 ? "" : "s"}</p>
+      {wall && (
+        <section className="mt-9">
+          <h2 className="text-xl font-semibold tracking-tight">Complete websites</h2>
+          <p className="mb-4 mt-1 text-sm text-muted">Every page written, every photo in place. Open one and walk through it.</p>
+          <FullSites items={items.filter((t) => t.full)} />
+          <h2 className="mt-12 text-xl font-semibold tracking-tight">More designs</h2>
+        </section>
+      )}
+      <p className={wall ? "mt-1 text-xs text-faint" : "mt-6 text-center text-xs text-faint"}>{list.length} template{list.length === 1 ? "" : "s"}</p>
       <div className="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {list.slice(0, more).map((t) => (
-          <Link key={t.key} href={`/templates/${t.key}`} className="group overflow-hidden rounded-2xl border border-border bg-surface shadow-card transition-all hover:-translate-y-0.5 hover:shadow-float">
+          <Link key={t.key} href={t.full ? `/templates/${t.key}/site` : `/templates/${t.key}`} className="group overflow-hidden rounded-2xl border border-border bg-surface shadow-card transition-all hover:-translate-y-0.5 hover:shadow-float">
             <div className="relative h-28 overflow-hidden" style={{ background: `linear-gradient(135deg, ${t.accent}, ${t.accent}bb)` }}>
               {t.cover && (
                 // eslint-disable-next-line @next/next/no-img-element

@@ -20,6 +20,20 @@ export const DESIGN_PARTS = {
   profile: { hero: ["plate", "cover", "type"], "profile-work": ["record", "lines", "rail"] },
 } as const;
 export type DesignKey = keyof typeof DESIGN_PARTS;
+
+/** The COLOURS of the two designs that draw in fixed ones (27 Dec 2026, the eight full templates): saved beside the looks as
+ *  `site.advanced.parts.tone`. The first id is the colour the design had before it got a choice (the Practice: a light page in the
+ *  palette's hue; the Profile: blue for a person, saffron for an organisation) — a card that names none keeps exactly that. */
+export const DESIGN_TONES: Partial<Record<DesignKey, readonly string[]>> = {
+  care: ["auto", "night"],
+  profile: ["auto", "blue", "saffron", "green", "maroon", "teal"],
+};
+/** The colour a design wears, or undefined for its own first one (no attribute, no change). */
+export function partTone(design: DesignKey, parts: unknown): string | undefined {
+  const list = DESIGN_TONES[design] ?? [];
+  const v = parts && typeof parts === "object" ? (parts as Record<string, unknown>).tone : undefined;
+  return typeof v === "string" && list.includes(v) && v !== list[0] ? v : undefined;
+}
 export const DESIGN_KEYS = Object.keys(DESIGN_PARTS) as DesignKey[];
 type PartMap = Record<string, readonly string[]>;
 const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
@@ -50,6 +64,8 @@ export function cleanPartLooks(o: Record<string, unknown>, seed?: unknown): Reco
   const design = designKey(seed);
   const maps: PartMap[] = typeof seed === "string" && seed ? (design ? [DESIGN_PARTS[design]] : []) : DESIGN_KEYS.map((k) => DESIGN_PARTS[k]);
   for (const map of maps) for (const k of Object.keys(map)) { const v = o[k]; if (typeof v === "string" && map[k].includes(v) && own(o, k)) out[k] = v; }
+  const tones = typeof seed === "string" && seed ? (design ? DESIGN_TONES[design] ?? [] : []) : Object.values(DESIGN_TONES).flat();
+  if (typeof o.tone === "string" && own(o, "tone") && tones.includes(o.tone)) out.tone = o.tone;
   return out;
 }
 
@@ -63,6 +79,16 @@ export function knownPartLook(section: string, variant: string): boolean {
 }
 
 type Words = [string, string];
+/** Each colour's name [English, Hindi] and the two dots that show it. */
+export const DESIGN_TONE_LABELS: Record<string, { name: Words; dots: [string, string] }> = {
+  auto: { name: ["As now", "अभी जैसा"], dots: ["#e5e7eb", "#94a3b8"] },
+  night: { name: ["Night and gold", "रात और सुनहरा"], dots: ["#141633", "#dcb25a"] },
+  blue: { name: ["Blue", "नीला"], dots: ["#13295e", "#f0a81c"] },
+  saffron: { name: ["Saffron", "केसरिया"], dots: ["#a8430c", "#f6b232"] },
+  green: { name: ["Green", "हरा"], dots: ["#1c5a34", "#f2b632"] },
+  maroon: { name: ["Maroon", "मरून"], dots: ["#6d1526", "#eab04a"] },
+  teal: { name: ["Teal", "फ़िरोज़ी"], dots: ["#0c4a55", "#f3a83b"] },
+};
 type PartWords = { name: Words; opts: Record<string, Words> };
 const RAIL: Words = ["Sliding row", "खिसकने वाली लाइन"];
 const COVER: Words = ["Words on a full photo", "पूरी फ़ोटो पर लाइन"];

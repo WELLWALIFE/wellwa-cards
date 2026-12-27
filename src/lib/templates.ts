@@ -24,6 +24,11 @@ export type CardTemplateDef = {
   /** Not yet released: in the review board and the admin only — never in the public gallery or the pickers
    *  (owner reviews the Oct 2026 trade templates first, then releases them). */
   draft?: boolean;
+  /** A complete website written by hand with its own photographs (lib/template-sites.ts): the plain name of the work ("Dental clinic"),
+   *  shown on the public pages as a full website, before the rest. */
+  full?: string;
+  /** What only the public preview shows (lib/template-demo.ts): the sample's city and phone. Never part of an owner's card. */
+  demo?: { city: string; phone: string };
 };
 
 const uid = (p: string, n: number) => `${p}${n}`;

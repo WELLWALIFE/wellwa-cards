@@ -372,6 +372,9 @@ export interface Card {
    *  /api/site/generate from the Shubhora profile/products/reviews. */
   site?: {
     enabled: boolean;
+    /** The word for the work on the inner pages, where the category's own first word does not fit ("Mobile" over an electronics showroom).
+     *  Unset = the category's word (site-hero.ts tradeLabel). */
+    tradeWord?: string;
     hero?: {
       headline: string; sub: string; imageUrl?: string; ctaLabel?: string;
       /** Where the banner's subject is, as CSS object-position ("62% 38%"), read from the photo at build time

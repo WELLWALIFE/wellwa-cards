@@ -103,3 +103,20 @@ test("knownPartLook / partSection: the look-event names", () => {
   assert.ok(!p.knownPartLook(".hero", "cover"));
   assert.ok(!p.knownPartLook("toString.hero", "cover"));
 });
+
+// ---- the colours of a design that draws in fixed ones (27 Dec 2026)
+test("tones: only designs that have them, the first is 'as before' (no attribute), and labels in both languages", () => {
+  assert.deepEqual(Object.keys(p.DESIGN_TONES).sort(), ["care", "profile"]);
+  for (const [d, ids] of Object.entries(p.DESIGN_TONES)) {
+    assert.equal(ids[0], "auto"); assert.equal(new Set(ids).size, ids.length);
+    assert.equal(p.partTone(d, undefined), undefined); assert.equal(p.partTone(d, { tone: "auto" }), undefined); assert.equal(p.partTone(d, { tone: "nope" }), undefined);
+    for (const id of ids) { const L = p.DESIGN_TONE_LABELS[id]; assert.ok(L.name[0] && L.name[1] && L.dots.length === 2, id); if (id !== "auto") assert.equal(p.partTone(d, { tone: id }), id); }
+  }
+  assert.equal(p.partTone("care", { tone: "green" }), undefined, "the Desk of a leader has green, a clinic has not");
+});
+
+test("tones: kept when saved for the design that has them, dropped for the others", () => {
+  assert.equal(p.cleanPartLooks({ tone: "night" }, SEED.care).tone, "night");
+  assert.equal(p.cleanPartLooks({ tone: "green" }, SEED.profile).tone, "green");
+  for (const [parts, seed] of [[{ tone: "green" }, SEED.care], [{ tone: "night" }, SEED.kitchen], [{ tone: "<b>" }, SEED.care], [{ tone: 4 }, SEED.profile]]) assert.equal((p.cleanPartLooks(parts, seed) ?? {}).tone, undefined);
+});

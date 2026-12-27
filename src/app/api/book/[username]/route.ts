@@ -19,6 +19,7 @@ import { fmtWhen } from "@/lib/bookings";
 import { bookingRules, type BookingRules } from "@/lib/site-booking";
 import { bookingConfirmText } from "@/lib/customer-confirm";
 import { confirmToCustomer } from "@/lib/customer-confirm-server";
+import { previewCardOf } from "@/lib/template-demo";
 
 type CardRow = { id: string; owner_id: string; active: boolean; data: { name?: string; company?: string; language?: string } & BookOwnerFacts };
 
@@ -55,10 +56,20 @@ function daysFor(card: CardRow, rules: BookingRules): string[] | null {
 /** The owner's booking hours (card.site.booking, lib/site-booking.ts); no setting = 9 am – 8 pm, every day, hourly, seven days ahead. */
 const rulesOf = (card: CardRow) => bookingRules(card.data?.site?.booking);
 
+/** The free hours of a template's sample website: every hour of the next days, from no diary at all. */
+function sampleSlots(req: Request) {
+  const rules = bookingRules(undefined), now = Date.now();
+  const days = bookDays(now, rules);
+  const want = new URL(req.url).searchParams.get("day") ?? "";
+  const day = days.includes(want) ? want : firstFreeDay(days, [], now, rules);
+  return NextResponse.json({ ok: true, open: true, days, day, free: freeSlots(day, [], now, rules) }, { headers: { "cache-control": "no-store" } });
+}
+
 export async function GET(req: Request, { params }: { params: Promise<{ username: string }> }) {
   const { username } = await params;
   if (rateLimited(clientKey(req, "book-get"), 60, 10 * 60_000)) return NextResponse.json({ error: "Please try again later." }, { status: 429 });
   const card = await cardOf(username);
+  if (!card && previewCardOf(username)) return sampleSlots(req);
   if (!card) return NextResponse.json({ error: "not found" }, { status: 404 });
   // `ok: false` (`why`: "off" the owner does not take bookings · "setup" the bookings table cannot be read · "full" no hour left in
   // the days offered) tells the page's button to open WhatsApp / a call instead of the sheet (lib/book-action.ts).
@@ -91,6 +102,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ usernam
   const note = String(b.note ?? "").trim().slice(0, 300);
   if (!name || !phone) return NextResponse.json({ ok: false, error: "name_phone" }, { status: 400 });
   const card = await cardOf(username);
+  if (!card && previewCardOf(username)) {
+    // A template's sample website: the sheet is shown to the end and says plainly that nothing was booked.
+    const at = /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(hour) && hour >= 0 && hour < 24 ? fmtWhen(slotInstant(day, hour).toISOString(), false) : "";
+    return NextResponse.json({ ok: true, sample: true, when: `${at ? `${at} · ` : ""}sample website, nothing was booked`, waText: "" });
+  }
   if (!card) return NextResponse.json({ ok: false, error: "not found" }, { status: 404 });
   // The owner's "no bookings" / leave days hold for a posted booking too (only with the switch on; without it every offered day passes).
   // The owner's hours hold for a posted booking too (someone posting by hand): bookings switched off → closed; a day, hour or

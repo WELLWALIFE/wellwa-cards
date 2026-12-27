@@ -18,6 +18,23 @@ src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY 
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is NOT deployed yet (next deploy
 fixes it; the 500 serves nothing and nothing links to it).
 
+## 27 Dec 2026: eight complete template websites (owner: "app sath me ye sabhi web site banao, as a templete … सारे फ़ोटो एआई से बनाना"; "पहले आप टेम्पलेट लाइव करो")
+- **The eight** (`lib/template-sites.ts`, 5 pages each, invented people and names): dentist-smile-studio, doctor-family-clinic, political-jan-sevak, astro-tara-jyotish,
+  guru-prem-dham, union-vyapar-mandal, ngo-saathi-seva, mobile-electronics-showroom. Look: `/templates/<key>/site` (`?page=2..5`). Photos are AI made, `public/art/tpl/<folder>/`
+  (`hero.jpg`, `card.jpg` = the wall's 3:4 picture). A new one = one more `Site` in that file, its photos, and `template-sites.test.mjs` says what is missing.
+- They wear the finished designs: clinic (care.tsx, new tone `night`), leader (profile.tsx, tones green, maroon, teal), showroom. Tones = `DESIGN_TONES` in design-parts.ts, picked in the
+  website editor under the looks ("Colours"). Unset = as before.
+- Shown first on `/templates` ("Complete websites") and on the marketing home (`components/full-sites.tsx`). `CardTemplateDef.full` marks them.
+- **The sample is safe**: `components/template-demo.tsx` stops calls, WhatsApp, maps and forms with a line; booking answers with sample hours and books nothing (username `preview-<key>`,
+  `lib/template-demo.ts`); Hindi is translated once per site and kept.
+- **"Use this website" → `/poster/template?key=…`**: works through login and sign-up (the template was lost there before; `require-auth.tsx` now keeps the question part too). No website
+  package → the packages; no card → business name and work, then the editor filled in; a card → "only the design" (`POST /api/site/template`) or "the whole website" in the editor, live only on Save.
+  The editor now waits for the owner's own details before it fills a template (the sample's name could stay before).
+- `card-personalize.ts`: nothing of the sample (names, reviews, prices, "-demo" blocks, our /art/ face) goes into a customer's site.
+- Also changed on customers' sites with these three designs: headings have their space again (a stronger rule had set it to 0), and inner pages have no white strips between tinted sections.
+  The leader design's floating button waits on a phone until the banner is scrolled away; with many categories the first filter ("All") can be reached again on a computer.
+  The campus design has the same lost heading space, not touched.
+
 ## 27 Dec 2026: work outside the app, round 2: Google Forms, and Shubhora inside ChatGPT and Claude
 - **Google Form made by AI**: `/poster/google/forms` (`lib/gform-calc.ts` rules, `gform-server.ts`, `/api/google/forms`). The AI writes the questions, the owner looks at
   them, one press makes the form on the owner's own Google account and opens it for answers. Every 15 minutes (cron lead-pull) and on "New answers" each answer with

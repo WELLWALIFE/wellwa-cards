@@ -18,7 +18,7 @@ import { goBack } from "@/lib/nav-back";
 import { SITE_PHOTO_CREDITS } from "@/lib/site-pricing";
 import { CreditPrice, UnlockDialog, useAiAccess } from "@/lib/ai-access";
 import { SITE_PALETTES, FONT_PAIRS, HERO_LAYOUTS, RADII, brandPalette, type SitePalette } from "@/lib/site-style";
-import { DESIGN_PARTS, DESIGN_PART_LABELS, designKey, partLook } from "@/lib/design-parts";
+import { DESIGN_PARTS, DESIGN_PART_LABELS, DESIGN_TONES, DESIGN_TONE_LABELS, designKey, partLook, partTone } from "@/lib/design-parts";
 import { LookSketch } from "@/components/site-adv/look-sketch";
 import { orderHomeLike, refPlanOf, specFromRef } from "@/lib/site-reference";
 import { drawnAs, isRetired, pageRole } from "@/lib/site-advanced";
@@ -995,6 +995,23 @@ export default function WebsiteEditPage() {
           </div>
         );
       })}
+      {/* The colours of a design that draws in fixed ones (design-parts.ts DESIGN_TONES); the first = as it was before there was a choice. */}
+      {lookDesign && DESIGN_TONES[lookDesign] && (
+        <div>
+          <p className="text-sm font-semibold">{hi ? "रंग" : "Colours"}</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {DESIGN_TONES[lookDesign]!.map((id) => {
+              const on = (partTone(lookDesign, adv?.parts) ?? DESIGN_TONES[lookDesign]![0]) === id, L = DESIGN_TONE_LABELS[id];
+              return (
+                <button key={id} type="button" onClick={() => setSr({ tone: id })} aria-pressed={on}
+                  className={`flex min-h-11 items-center gap-2 rounded-xl border px-3 text-[13px] font-semibold transition ${on ? "border-brand bg-brand-soft/50 ring-2 ring-brand/30" : "border-border bg-surface hover:border-brand/50"}`}>
+                  <span className="flex -space-x-1.5" aria-hidden="true">{L.dots.map((c) => <i key={c} className="h-5 w-5 rounded-full border-2 border-surface" style={{ background: c }} />)}</span>{hi ? L.name[1] : L.name[0]}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
   /** One part of the home page takes another layout; the window moves to that part so the change is seen. */

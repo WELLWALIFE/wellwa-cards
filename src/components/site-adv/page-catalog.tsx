@@ -71,7 +71,7 @@ export function CataloguePage({ c, spec, x, chrome, entry, items, bare = false }
         <div className="adv-wrap adv-wide">
           {(tools.search || tools.cats || tools.sort) && (
             <div className="cg-tools">
-              {tools.search && <SearchBox value={q} onChange={setQ} label={x.ui("Search", "खोजें")} placeholder={x.ui(`Search ${main.length} ${word.toLowerCase()}`, `${main.length} ${word} में खोजें`)} />}
+              {tools.search && <SearchBox value={q} onChange={setQ} label={x.ui("Search", "खोजें")} placeholder={/\s\S+\s/.test(word.trim()) ? x.ui("Search", "खोजें") : x.ui(`Search ${main.length} ${word.toLowerCase()}`, `${main.length} ${word} में खोजें`)} />}
               {tools.sort && (
                 <label className="cg-sort"><span className="sr-only">{x.ui("Sort", "क्रम")}</span>
                   <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
@@ -251,7 +251,7 @@ export const CATALOG_PAGE_CSS = `
 .cg-extra{padding-top:0}.cg-extra .adv-h2{margin-bottom:var(--s5)}
 .cg-tools{display:grid;gap:var(--s3);margin-bottom:var(--s5);background:var(--paper);padding-block:var(--s3);margin-inline:calc(var(--gutter) * -1);padding-inline:var(--gutter)}
 /* Sticky only on a laptop: on a phone search + sort + chips stacked to 190 px that rode over every product (16 Oct 2026 QA) */
-@media (min-width:900px){.cg-tools{position:sticky;z-index:5;grid-template-columns:minmax(0,320px) auto 1fr;align-items:center;top:58px}.cg-chips{justify-content:flex-end}}
+@media (min-width:900px){.cg-tools{position:sticky;z-index:5;grid-template-columns:minmax(0,320px) auto 1fr;align-items:center;top:58px}.cg-chips button:first-child{margin-inline-start:auto}}
 .cg-sort select{min-height:48px;padding:0 2.2em 0 1em;border:1px solid var(--line);border-radius:var(--r-pill);background:var(--paper);color:var(--ink);font:inherit;font-size:14.5px;font-weight:500}
 .cg-chips{display:flex;gap:var(--s2);overflow-x:auto;scrollbar-width:none;padding-block:2px}
 .cg-chips::-webkit-scrollbar{display:none}
