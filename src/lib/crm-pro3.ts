@@ -1,5 +1,6 @@
 // CRM Pro phase 3 (docs/crm-pro.md 3.9–3.11, 3.14): duplicates + merge, sales, quotations (PDF), the products a
 // customer can buy, and the team leaderboard. Scoped like phases 1–2: owner id + role from resolveScope.
+import { joinSales, type BillLite, type CrmSaleLite, type SoldRow } from "@/lib/crm-billed";
 import { randomBytes } from "node:crypto";
 import { restAsService } from "@/lib/poster-server";
 import { serviceHeaders, SUPA_URL } from "@/lib/admin-guard";
@@ -208,19 +209,29 @@ export async function patchQuote(scope: Scope, id: string, status: QuoteRow["sta
   return { quote, sale };
 }
 
+/** Every sale since then, the CRM's and the bills', each once (lib/crm-billed.ts). Bills that cannot be read count as none. */
+export async function soldSince(ownerId: string, since: string): Promise<SoldRow[]> {
+  const [sales, bills, team] = await Promise.all([
+    restAsService<CrmSaleLite[]>(`crm_sales?owner_id=eq.${ownerId}&status=neq.refunded&sold_at=gte.${enc(since)}&select=agent_id,amount_paise,lead:leads(name,phone)&order=sold_at.desc&limit=5000`),
+    restAsService<BillLite[]>(`ms_bills?owner_id=eq.${ownerId}&kind=in.(sale,return)&status=neq.cancelled&created_at=gte.${enc(since)}&select=kind,total_paise,customer_name,customer_phone,created_by&order=created_at.desc&limit=5000`),
+    restAsService<{ agent_user_id: string | null }[]>(`crm_agents?owner_id=eq.${ownerId}&select=agent_user_id`),
+  ]);
+  return joinSales(list(sales), list(bills), new Set(list(team).map((t) => t.agent_user_id).filter((x): x is string => !!x)));
+}
+
 /* ---------------- leaderboard ---------------- */
 export type Board = { id: string; calls: number; connected: number; won: number; revenue: number; tasksDone: number }[];
 export async function leaderboard(scope: Scope, days: number): Promise<Board> {
   const since = new Date(Date.now() - days * 86400000).toISOString();
-  const [calls, sales, tasks] = await Promise.all([
+  const [calls, sold, tasks] = await Promise.all([
     restAsService<{ agent_id: string | null; outcome: string }[]>(`crm_calls?owner_id=eq.${scope.ownerId}&status=eq.done&started_at=gte.${enc(since)}&select=agent_id,outcome&limit=10000`),
-    restAsService<{ agent_id: string | null; amount_paise: number; status: string }[]>(`crm_sales?owner_id=eq.${scope.ownerId}&sold_at=gte.${enc(since)}&select=agent_id,amount_paise,status&limit=5000`),
+    soldSince(scope.ownerId, since),
     restAsService<{ assigned_to: string | null; created_by: string | null }[]>(`crm_tasks?owner_id=eq.${scope.ownerId}&done_at=gte.${enc(since)}&select=assigned_to,created_by&limit=10000`),
   ]);
   const m = new Map<string, Board[number]>();
   const at = (id: string | null) => { const k = id ?? scope.ownerId; let v = m.get(k); if (!v) { v = { id: k, calls: 0, connected: 0, won: 0, revenue: 0, tasksDone: 0 }; m.set(k, v); } return v; };
   for (const c of list(calls)) { const v = at(c.agent_id); v.calls += 1; if (c.outcome === "connected") v.connected += 1; }
-  for (const s of list(sales)) { if (s.status === "refunded") continue; const v = at(s.agent_id); v.won += 1; v.revenue += s.amount_paise; }
+  for (const s of sold) { const v = at(s.agent_id); v.won += s.count; v.revenue += s.paise; }
   for (const t of list(tasks)) at(t.assigned_to ?? t.created_by).tasksDone += 1;
   return [...m.values()].sort((a, b) => b.revenue - a.revenue || b.won - a.won || b.connected - a.connected);
 }

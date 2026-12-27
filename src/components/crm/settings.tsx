@@ -330,7 +330,7 @@ export function AssignRules() {
 }
 
 /** This month: sales against the target, per person, and the expected sales in the pipeline (owner, 23 Oct 2026). */
-type Targets = { month: string; target_paise: number; sold_paise: number; sales: number; byAgent: { id: string; sold_paise: number; sales: number }[]; pipeline: { paise: number; leads: number; likely_paise?: number }; closing?: { paise: number; likely_paise: number; deals: number; late: number } };
+type Targets = { month: string; target_paise: number; sold_paise: number; billed_paise?: number; sales: number; byAgent: { id: string; sold_paise: number; sales: number }[]; pipeline: { paise: number; leads: number; likely_paise?: number }; closing?: { paise: number; likely_paise: number; deals: number; late: number } };
 function TargetCard({ agentName }: { agentName: (id: string) => string }) {
   const { L, ctx, as } = useShell();
   const T = (en: string, hi: string) => (L.hi ? hi : en);
@@ -357,7 +357,7 @@ function TargetCard({ agentName }: { agentName: (id: string) => string }) {
         <h3 className="font-bold text-ink">🎯 {T("This month's sales", "इस महीने की बिक्री")}</h3>
         {ctx.role === "owner" && <button type="button" onClick={() => { setEdit((v) => !v); setVal(t.target_paise ? String(t.target_paise / 100) : ""); }} className="text-xs font-semibold text-brand-ink">{t.target_paise ? T("Change target", "Target बदलें") : T("Set target", "Target लगाएँ")}</button>}
       </div>
-      <p className="text-xl font-bold text-ink">{rs(t.sold_paise)}{t.target_paise > 0 && <span className="text-sm font-semibold text-muted"> / {rs(t.target_paise)}</span>} <span className="text-xs font-normal text-muted">· {t.sales} {T("sales", "बिक्री")}</span></p>
+      <p className="text-xl font-bold text-ink">{rs(t.sold_paise)}{t.target_paise > 0 && <span className="text-sm font-semibold text-muted"> / {rs(t.target_paise)}</span>} <span className="text-xs font-normal text-muted">· {t.sales} {T("sales", "बिक्री")}{t.billed_paise ? ` · ${T("bills included", "बिल भी जुड़े हैं")}: ${rs(t.billed_paise)}` : ""}</span></p>
       {t.target_paise > 0 && (
         <div>
           <div className="h-2.5 overflow-hidden rounded-full bg-surface2"><div className="h-full rounded-full bg-good" style={{ width: `${pct}%` }} /></div>
