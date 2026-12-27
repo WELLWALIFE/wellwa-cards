@@ -383,6 +383,8 @@ export default function WebsiteEditPage() {
   const [undo, setUndo] = useState<Card | null>(null);
   const lastSaved = useRef<Card | null>(null);
   const [saveTick, setSaveTick] = useState(0);
+  /** An earlier version brought back: the part's own screen is opened afresh, else it still held the later words. */
+  const [embedN, setEmbedN] = useState(0);
   /** This page's own changes wait for the editor's Save (it writes the whole card): they go right after it, on top. */
   const ownAfter = useRef(false);
   /** Which parts of the website this page changed and has not saved: kept when a tab's own Save brings the card back fresh. */
@@ -562,6 +564,10 @@ export default function WebsiteEditPage() {
       if (!r.ok || !r.data.hasCard || !r.data.card) return;
       setS(r.data);
       const fresh = r.data.card;
+      // What the server answers is what is saved. With nothing of this page's own waiting, ↶ starts afresh too: it used to light up after
+      // a tab's Save and take back nothing (final test, 27 Dec 2026).
+      lastSaved.current = fresh;
+      if (!touched.current.size) setHistReset((n) => n + 1);
       setCard((cur) => (cur ? keepTouched(fresh, cur, touched.current) : fresh));
     } catch { /* offline: the window keeps what it shows */ }
   }, [s]);
@@ -1655,7 +1661,7 @@ export default function WebsiteEditPage() {
   const embedPane = isStaff && embedSrc?.startsWith("/poster/onboard") ? (
     <p className="rounded-xl bg-surface2 p-4 text-sm text-muted">{hi ? "ये जानकारी सिर्फ़ मालिक अपने login से बदल सकते हैं।" : "Only the owner can change this, from their own login."}</p>
   ) : embedSrc ? (
-    <EmbedPane src={embedSrc} title={TABS.find((t) => t.key === tab)?.label ?? ""} saveTick={saveTick} onSync={onEmbedSync}
+    <EmbedPane key={embedN} src={embedSrc} title={TABS.find((t) => t.key === tab)?.label ?? ""} saveTick={saveTick} onSync={onEmbedSync}
           // The full editor inside ("All pages & text", "Contact buttons") posts its card from its first moment — a blank "Your Name /
           // Good work, done properly" card while it is still loading — and "not saved" with it: the window showed that blank site and the
           // bar said "Unsaved changes" every time the screen opened (owner, 25 Nov 2026: "ye page beech beech me kaise aa jata hai?").
@@ -1838,7 +1844,7 @@ export default function WebsiteEditPage() {
           <button type="button" onClick={() => { lookUse.mark("redo"); history.redo(); }} disabled={!history.canRedo} aria-label="Redo" title="Redo" className={TB}><Redo2 className="h-4 w-4" /></button>
           <span className={`hidden whitespace-nowrap text-[12px] font-medium xl:inline ${unsaved ? "text-[#b45309]" : "text-muted"}`}>{busy === "save" ? "Saving…" : unsaved ? (hi ? "Draft · अभी website पर नहीं" : "Draft · not on the website yet") : (hi ? "Website पर live ✓" : "Live on the website ✓")}</span>
           {/* Every earlier version of the card and website, kept by the database (0102) — the undo that outlives this page. */}
-          {s.hasCard && <VersionHistory cardId={s.cardId} hi={hi} disabled={unsaved || busy === "save"} onRestored={() => { setUndo(null); void load(s.cardId).then(() => say("save", hi ? "✅ पुराना version वापस आ गया — आज वाला भी “पुराने versions” में रखा है।" : "✅ The earlier version is back — today's is kept under Earlier versions.", false)); }} className={TB} />}
+          {s.hasCard && <VersionHistory cardId={s.cardId} hi={hi} disabled={unsaved || busy === "save"} onRestored={() => { setUndo(null); setEmbedView(null); setEmbedDirty(false); setHistReset((n) => n + 1); setEmbedN((n) => n + 1); void load(s.cardId).then(() => say("save", hi ? "✅ पुराना version वापस आ गया — आज वाला भी “पुराने versions” में रखा है।" : "✅ The earlier version is back — today's is kept under Earlier versions.", false)); }} className={TB} />}
           {undo && !unsaved && <button type="button" onClick={() => void save(undo)} className={TBW.replace("inline-flex", "hidden sm:inline-flex")} title="Put back the website as it was before the last Save"><RotateCcw className="h-3.5 w-3.5" /> <span className="hidden 2xl:inline">Undo save</span></button>}
           <a href={unsaved ? `/preview/site?k=${PREVIEW_KEY}` : liveUrl} target="_blank" rel="noreferrer" className={TBW.replace("inline-flex", "hidden sm:inline-flex")} title="View site"><ExternalLink className="h-3.5 w-3.5" /> <span className="hidden 2xl:inline">View site</span></a>
           <button type="button" onClick={doSave} disabled={!unsaved || busy === "save"} className="h-9 shrink-0 rounded-lg bg-brand px-4 text-sm font-bold text-white shadow-sm transition hover:brightness-110 shadow-[0_2px_6px_rgba(16,24,40,0.25)] disabled:opacity-40 disabled:shadow-none">{busy === "save" ? "Saving…" : "Save"}</button>

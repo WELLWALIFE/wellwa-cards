@@ -1878,3 +1878,9 @@ karna ho to kar sake, taaki poori screen par CRM achhe se open ho".
   owner coming from there no longer lands on Home. A rule that looks on the internet counts in the same thirty a day.
 - Website languages: product groups, service groups and the city are translated too; one card may ask the AI 12 times a day, 900 lines at a time.
 - Known and left: visits can be counted by a script (`card_events` takes them from everybody); 0134b (narrow staff rules) waits for its own test list.
+
+## 27 Dec 2026 (late): the final test signed in, in @Next_Level (the owner allowed it)
+- Results are in `docs/FINAL-TEST.md`. Three faults repaired: an accepted quotation makes its sale at the quotation's own total (discount and GST; it took only
+  the items' sum) — `createSale(…, agreed)`; after a part's own Save the editor's ↶ no longer lights up for nothing (`refresh()` starts the history afresh and
+  keeps what the server has as "saved"); an earlier version brought back also puts "About your business" back in the set-up form (`api/card/versions`).
+- Left behind on purpose, bills are never deleted: estimate ME/2026-27/3 and the cancelled bill MB/2026-27/2, both for "TEST Claude A".

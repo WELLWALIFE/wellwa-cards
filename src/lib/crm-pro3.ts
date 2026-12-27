@@ -86,10 +86,11 @@ export async function salesOf(scope: Scope, leadId?: string): Promise<SaleRow[]>
   const f = leadId ? `lead_id=eq.${leadId}` : `owner_id=eq.${scope.ownerId}`;
   return list(await restAsService<SaleRow[]>(`crm_sales?${f}&owner_id=eq.${scope.ownerId}&select=${SALE_COLS}&order=sold_at.desc&limit=200`));
 }
-export async function createSale(scope: Scope, b: { lead_id: string; items: unknown; amount_paise?: number; paid_paise?: number; method?: string; note?: string; sold_at?: string; quote_id?: string | null; mark_won?: boolean; service_months?: number }): Promise<SaleRow | { error: string }> {
+export async function createSale(scope: Scope, b: { lead_id: string; items: unknown; amount_paise?: number; paid_paise?: number; method?: string; note?: string; sold_at?: string; quote_id?: string | null; mark_won?: boolean; service_months?: number }, agreed?: number): Promise<SaleRow | { error: string }> {
   const lead = await leadIn(scope, b.lead_id); if (!lead) return { error: "Lead not found." };
   const items = cleanItems(b.items);
-  const amount = items.length ? itemsTotal(items) : Math.max(0, Math.round(Number(b.amount_paise) || 0));
+  // `agreed`: the total of an accepted quotation, with its discount and GST (27 Dec 2026: the sale used to take the items' sum only).
+  const amount = agreed && agreed > 0 ? agreed : items.length ? itemsTotal(items) : Math.max(0, Math.round(Number(b.amount_paise) || 0));
   if (amount <= 0) return { error: "Add what was sold, or the amount." };
   const paid = Math.max(0, Math.min(amount, Math.round(Number(b.paid_paise ?? amount) || 0)));
   const row = { owner_id: scope.ownerId, lead_id: lead.id, agent_id: scope.userId, items, amount_paise: amount, paid_paise: paid, status: paid >= amount ? "paid" : paid > 0 ? "partial" : "open", method: String(b.method ?? "").slice(0, 20), note: String(b.note ?? "").slice(0, 500), sold_at: b.sold_at && !Number.isNaN(Date.parse(b.sold_at)) ? new Date(b.sold_at).toISOString() : new Date().toISOString(), quote_id: isUuid(b.quote_id) ? b.quote_id : null };
@@ -196,7 +197,7 @@ export async function patchQuote(scope: Scope, id: string, status: QuoteRow["sta
     // Claim the quote first so a double tap (or two people) cannot make two sales from one quotation.
     const claim = await restAsService<{ id: string }[]>(`crm_quotes?id=eq.${id}&sale_id=is.null&status=neq.accepted&select=id`, { method: "PATCH", body: JSON.stringify({ status: "accepted" }), headers: { Prefer: "return=representation" } });
     if (Array.isArray(claim.data) && claim.data.length) {
-      const s = await createSale(scope, { lead_id: q.lead_id, items: q.items, paid_paise: 0, note: q.number, quote_id: q.id });
+      const s = await createSale(scope, { lead_id: q.lead_id, items: q.items, paid_paise: 0, note: q.number, quote_id: q.id }, q.total_paise);
       if ("id" in s) { sale_id = s.id; sale = s; }
       else { await restAsService(`crm_quotes?id=eq.${id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: q.status }) }); return { quote: q, sale: s }; }
     }

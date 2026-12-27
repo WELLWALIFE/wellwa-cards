@@ -137,3 +137,11 @@ Owner's decisions, do not offer again: AI poster as the default, slide words ove
 | 4 | All 341 addresses of the sitemap, 40 template pages, 113 photos | PASS | all 200, 2.1 s on average, the school site slowest (7.5 s) | |
 | 4 | Website in Hindi over many pages | repaired | went back to English after eight pages | dc5bc3ca |
 | 11 | 95 of 100 signed-in screens on a computer | PASS | no error, no blank, no sideways scroll; the last five were not reached by the loop | |
+| 5 | CRM, signed in (@Next_Level, TEST customer): add, same number twice, import, change, task, call, merge, find | PASS | one row per number; the task and the next call were made | |
+| 5 | Quotation → accepted → sale | repaired | quotation 2,065 (discount + 18% GST), but the sale was written as 1,800 | 27 Dec, final test |
+| 9 | Bill, signed in: estimate, same one sent again, to bill, part pay, too much, link for the customer, cancel | PASS | tax of two rates and discount right on the printed bill; money due went up and came back to the start | |
+| 4 | Website: change → draft → Save → live | PASS | nothing live before Save, live within seconds after it | |
+| 4 | Undo after saving "About us" | repaired | the arrow lit up and took back nothing | 27 Dec, final test |
+| 4 | Earlier version brought back | repaired | the website came back exactly; the form kept the later words, and its next Save would have put them on again | 27 Dec, final test |
+| 4 | Products: add, change one field, no name, remove | PASS | the other fields stay | |
+| 4 | Booking from the website: book, same hour again, night hour, remove; enquiry form | PASS | second one refused; the customer stays one row; no message to the customer | |

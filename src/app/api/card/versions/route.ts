@@ -12,6 +12,7 @@ import { restAsService, userFromRequest } from "@/lib/poster-server";
 import { myCard } from "@/lib/site-server";
 import { isDemoAccount } from "@/lib/site-ready-server";
 import { describeChanges, restoreData, versionSummary } from "@/lib/card-versions";
+import { patchBusinessMeta } from "@/lib/card-inputs";
 import type { Card } from "@/lib/types";
 
 type Row = { id: number; saved_at: string; data: Card };
@@ -50,5 +51,9 @@ export async function POST(req: Request) {
   };
   const w = await restAsService(`cards?id=eq.${card.id}&owner_id=eq.${user.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ ...cols, data }) });
   if (!w.ok) return NextResponse.json({ error: "Could not restore — try again." }, { status: 502 });
+  // The set-up form keeps its own copy of "About your business": left as it was, the next Save there put the taken-back words on the
+  // website again (final test, 27 Dec 2026).
+  const about = String(data.about ?? "").trim();
+  if (about && about !== String((card.data as Card).about ?? "").trim()) await patchBusinessMeta(user.id, { about });
   return NextResponse.json({ ok: true, restoredFrom: row.saved_at });
 }
