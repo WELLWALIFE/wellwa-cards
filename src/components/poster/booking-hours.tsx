@@ -8,7 +8,7 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 import { CalendarCheck, ChevronRight, Plus, X } from "lucide-react";
 import type { SiteBooking } from "@/lib/types";
-import { BOOK_CLOSED_MAX, bookingRules, bookingSetting, type BookingRules } from "@/lib/site-booking";
+import { BOOK_CLOSED_MAX, bookingFromHours, bookingRules, bookingSetting, type BookingRules } from "@/lib/site-booking";
 import { WEEK_ORDER, bookingSummary, dayName, hourLabel, istDay } from "@/lib/booking-slots";
 
 const AHEAD = [3, 7, 14, 30] as const;
@@ -20,8 +20,8 @@ const SELECT = "min-h-[48px] w-full rounded-xl border border-border bg-surface p
 
 const dateLabel = (day: string, hi: boolean) => new Date(`${day}T12:00:00+05:30`).toLocaleDateString(hi ? "hi-IN" : "en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
 
-export function BookingHours({ hi, value, onChange }: { hi: boolean; value: SiteBooking | undefined; onChange: (next: SiteBooking | undefined) => void }) {
-  const [open, setOpen] = useState(false);
+export function BookingHours({ hi, value, shop, onChange }: { hi: boolean; value: SiteBooking | undefined; /** the website's opening hours */ shop?: { day?: string; time?: string }[]; onChange: (next: SiteBooking | undefined) => void }) {
+  const [open, setOpen] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("open") === "booking");
   const [pick, setPick] = useState("");
   const [today] = useState(() => istDay(Date.now()));
   const T = (en: string, h: string) => (hi ? h : en);
@@ -29,6 +29,7 @@ export function BookingHours({ hi, value, onChange }: { hi: boolean; value: Site
   const closed = r.closed.filter((d) => d >= today);
   const put = (patch: Partial<BookingRules>) => onChange(bookingSetting({ ...r, closed, ...patch }));
 
+  const same = bookingFromHours(shop), asShop = !!same && same.from === r.from && same.to === r.to && same.days.join() === [...r.days].sort((a, b) => a - b).join();
   const toggleDay = (d: number) => {
     const days = r.days.includes(d) ? r.days.filter((x) => x !== d) : [...r.days, d];
     if (days.length) put({ days });   // the last day stays on: the switch is what turns bookings off
@@ -55,6 +56,7 @@ export function BookingHours({ hi, value, onChange }: { hi: boolean; value: Site
         {!r.on && <p className="mt-2 text-[15px] text-muted">{T("Off: the Book button opens WhatsApp, or a call, instead of the time sheet.", "बंद: Book बटन समय की सूची की जगह WhatsApp या call खोलेगा।")}</p>}
 
         {r.on && (<>
+          {same && !asShop && <button type="button" onClick={() => put(same)} className="mt-3 min-h-[48px] w-full rounded-xl border border-brand/40 bg-brand-soft px-3 text-left text-[15px] font-semibold text-brand-ink">{T("Same as my shop's opening hours", "दुकान खुलने के समय जैसा रखें")}<span className="block text-[13px] font-normal">{bookingSummary({ ...same }, hi)}</span></button>}
           <p className={LABEL}>{T("Days", "किन दिनों में")}</p>
           <div className="grid grid-cols-4 gap-2" role="group" aria-label={T("Days", "किन दिनों में")}>
             {WEEK_ORDER.map((d) => <button key={d} type="button" aria-pressed={r.days.includes(d)} onClick={() => toggleDay(d)} className={chip(r.days.includes(d))}>{dayName(d, hi)}</button>)}

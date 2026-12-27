@@ -32,11 +32,15 @@ async function remember<T>(key: string, ttl: number, get: () => Promise<T>): Pro
   return v;
 }
 
+import { accountFacts } from "@/lib/account-facts";
 /** The shop's Jewellery settings (owner_prefs.crm.jewelSetup), or the defaults. */
 export async function jwSetup(ownerId: string): Promise<JwSetup> {
   return remember(`jw:setup:${ownerId}`, 60_000, async () => {
     const r = list(await restAsService<{ crm: Record<string, unknown> | null }[]>(`owner_prefs?owner_id=eq.${ownerId}&select=crm`))[0];
-    return r?.crm?.jewelSetup ? cleanJwSetup(r.crm.jewelSetup) : DEFAULT_JW_SETUP;
+    if (r?.crm?.jewelSetup) return cleanJwSetup(r.crm.jewelSetup);
+    // Never saved: the number and address of the business's public card, as in the bill book (27 Dec 2026).
+    const { pub } = await accountFacts(ownerId);
+    return { ...DEFAULT_JW_SETUP, phone: pub.phone, address: pub.address };
   });
 }
 export async function saveJwSetup(ownerId: string, setup: JwSetup): Promise<boolean> {

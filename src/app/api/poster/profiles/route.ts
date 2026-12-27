@@ -1,5 +1,6 @@
 // GET  → my poster profiles       POST → create / update one
 import { NextResponse } from "next/server";
+import { followInBusiness } from "@/lib/account-facts";
 import { isTone } from "@/lib/brand-plan";
 import { userFromRequest, restAsUser, restAsService, type PosterProfile } from "@/lib/poster-server";
 
@@ -85,13 +86,15 @@ export async function POST(request: Request) {
     party: persona === "community" ? cleanParty(b.party) : null,
   };
   if (!row.name) return NextResponse.json({ error: "Name is required." }, { status: 400 });
+  const id = typeof b.id === "string" && /^[0-9a-f-]{36}$/i.test(b.id) ? b.id : null;
+  // As it stood before this save (read before the default is moved): the business details follow what changed.
+  const was = id ? (await restAsUser<(PosterProfile & { layout: Record<string, unknown> | null })[]>(me.token, `poster_profiles?id=eq.${id}&user_id=eq.${me.id}&select=*`)).data?.[0] ?? null : null;
   // Only one default per user.
   if (row.is_default) await restAsUser(me.token, `poster_profiles?user_id=eq.${me.id}`, { method: "PATCH", body: JSON.stringify({ is_default: false }) });
-  const id = typeof b.id === "string" && /^[0-9a-f-]{36}$/i.test(b.id) ? b.id : null;
   // The brand's own choices (tone, who buys, colours — /poster/brand/setup) are kept when a screen saves the profile from an older
   // copy that does not carry them (the set-up's Save sent its stale layout and wiped them).
   if (id) {
-    const cur = (await restAsUser<{ layout: Record<string, unknown> | null }[]>(me.token, `poster_profiles?id=eq.${id}&user_id=eq.${me.id}&select=layout`)).data?.[0]?.layout ?? {};
+    const cur = was?.layout ?? {};
     const L = row.layout as Record<string, unknown>;
     for (const k of ["tone", "audience", "palette", "planNotes"]) if (L[k] === undefined && cur[k] !== undefined) L[k] = cur[k];
   }
@@ -102,6 +105,7 @@ export async function POST(request: Request) {
   // instead of failing the save.
   if (id && r.ok && !r.data?.[0]) r = await restAsUser<PosterProfile[]>(me.token, "poster_profiles", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(row) });
   if (!r.ok || !r.data?.[0]) return NextResponse.json({ error: "Could not save the profile.", detail: r.text.slice(0, 200) }, { status: 400 });
+  if (was) await followInBusiness(me.id, was, r.data[0]);
   // Referral (first profile only): who invited this account is noted. No free days (owner, 26 Dec 2026).
   if (typeof b.ref === "string" && /^[A-Z0-9]{4,10}$/i.test(b.ref)) await applyReferral(me.id, b.ref.toUpperCase()).catch(() => {});
   // First profile becomes the default automatically.

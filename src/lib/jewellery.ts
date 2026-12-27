@@ -127,6 +127,15 @@ const int = (v: unknown, min: number, max: number, d: number) => {
 };
 const txt = (v: unknown, n: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 
+/** The settings form with its empty boxes filled from the account (27 Dec 2026), as in the bill book: a typed box is never touched and
+ *  nothing is saved until Save. A GSTIN brings its state code; the UPI ID stands in the bank box, where the bill prints it. */
+export function fillJwSetup(setup: JwSetup, acc: { phone?: string; address?: string; gstin?: string; upi?: string } | null | undefined): { setup: JwSetup; filled: ("phone" | "address" | "gstin" | "bank")[] } {
+  const next = { ...setup }, filled: ("phone" | "address" | "gstin" | "bank")[] = [];
+  for (const k of ["phone", "address"] as const) if (!next[k].trim() && acc?.[k]) { next[k] = acc[k]!; filled.push(k); }
+  if (!next.gstin.trim() && /^\d{2}[0-9A-Z]{13}$/.test(acc?.gstin ?? "")) { next.gstin = acc!.gstin!; next.stateCode = next.gstin.slice(0, 2); filled.push("gstin"); }
+  if (!next.bank.trim() && acc?.upi) { next.bank = `UPI: ${acc.upi}`; filled.push("bank"); }
+  return { setup: next, filled };
+}
 /** A saved setup made safe: unknown keys dropped, numbers in range, the defaults for anything missing. */
 export function cleanJwSetup(v: unknown): JwSetup {
   const s = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;

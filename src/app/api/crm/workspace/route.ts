@@ -1,6 +1,7 @@
 // GET (bearer) ?as=<ownerId> → who the caller is in this workspace and what is connected: role, team roster, WhatsApp
 // state, UPI for payment links. The same facts /api/crm/inbox sends with the 500 leads — here without the leads, for the
 // CRM Pro screens that page their own lists.
+import { shopUpi } from "@/lib/mobile-server";
 import { NextResponse } from "next/server";
 import { userFromRequest, restAsService } from "@/lib/poster-server";
 import { waPlanExpiry, ownerPlanExpiry, bridge, resolveScope, memberships, agentsFor } from "@/lib/crm-server";
@@ -31,7 +32,7 @@ export async function GET(request: Request) {
   ]);
   const st = cloud?.enabled ? null : exp ? await bridge(scope.ownerId, exp, "status") : null;
   const c = card.data?.[0]?.data;
-  const upi = c?.links?.find((l) => l.type === "upi" && /@/.test(l.value))?.value ?? "";
+  const upi = c?.links?.find((l) => l.type === "upi" && /@/.test(l.value))?.value || await shopUpi(scope.ownerId);
   const wa = cloud?.enabled ? "connected" : !exp ? "plan" : !st?.ok ? "offline" : st.data.state === "connected" ? "connected" : "disconnected";
   return NextResponse.json({ wa, channel: cloud?.enabled ? "cloud" : "qr", role: scope.role, ownerId: scope.ownerId, me: me.id, teams, upi, payee: c?.company || c?.name || "", business: c?.company || c?.name || "", prefs, line: line && exotelReady() ? { number: line.number, caller_id: line.caller_id || line.number, label: line.label } : null,
     agents: agents.filter((a) => !a.tasks || a.tasks.includes("crm")).map((a) => ({ id: a.agent_user_id, name: a.name || a.phone, role: a.role, joined: !!a.agent_user_id })).filter((a) => a.id) });

@@ -11,6 +11,7 @@ const NEW = {
   billsOpen: true, card: { id: "", real: false, site: false, hours: false, taught: false }, products: 0, staff: 0, followups: false,
   social: { facebook: "none", instagram: "none", autoPost: false }, google: { conn: "none", autoPost: false }, bills: { shop: false, pay: false },
   manager: { name: "AI Manager", named: false, speak: "less", line: false },
+  apps: { orders: false, jewellery: false, ordersSet: false, jewelSet: false, items: 0, payOn: false, repeat: 0, booking: false, links: false },
   aiPlan: true, postsPlan: true, business: { name: false, kind: false }, mobile: false, wa: { linked: false, broken: false }, aiOn: null, who: null, push: "off",
 };
 /** The same account with every line done. */
@@ -18,6 +19,7 @@ const FULL = {
   ...NEW, card: { id: "c1", real: true, site: true, hours: true, taught: true }, products: 4, staff: 2, followups: true,
   social: { facebook: "ok", instagram: "ok", autoPost: true }, google: { conn: "ok", autoPost: true }, bills: { shop: true, pay: true },
   manager: { name: "Munim ji", named: true, speak: "normal", line: true },
+  apps: { orders: true, jewellery: true, ordersSet: true, jewelSet: true, items: 1, payOn: true, repeat: 2, booking: true, links: true },
   business: { name: true, kind: true }, mobile: true, wa: { linked: true, broken: false }, aiOn: true, who: "ai", push: "on",
 };
 const line = (v, key) => v.lines.find((l) => l.key === key);
@@ -32,7 +34,7 @@ test("every line has its words in both languages, a group, and a place to open",
     if (l.key !== "language" && l.key !== "push") assert.match(l.href, /^\/poster\//, l.key);
     for (const w of [l.en, l.subEn, l.note?.en ?? ""]) assert.doesNotMatch(w, /\b(API|webhook|config|token)\b/i, `${l.key}: ${w}`);
   }
-  assert.ok(v.groups.length >= 4 && v.groups.length <= 5);
+  assert.ok(v.groups.length >= 4 && v.groups.length <= 6);
   assert.equal(v.groups.reduce((n, g) => n + g.lines.length, 0), v.lines.length);
   assert.deepEqual(v.groups.map((g) => g.key), S.SETUP_GROUPS.map((g) => g.key));
 });
@@ -67,7 +69,7 @@ test("everything done: 10 of 10, green pills, every button says Change", () => {
     assert.equal(line(v, k).state, "on", k); assert.equal(line(v, k).pill.tone, "good", k); assert.equal(line(v, k).button.en, "Change", k);
   }
   assert.equal(line(v, "who").pill.en, "On"); assert.equal(line(v, "business").pill.en, "Done");
-  assert.equal(line(v, "hours").href, "/poster/d/editor?id=c1&focus=hours");
+  assert.equal(line(v, "hours").href, "/poster/onboard?step=where&back=/poster/setup/all");
   assert.match(line(v, "manager").note.en, /Munim ji.*Normal/);
   for (const k of ["language", "password", "delete"]) { assert.equal(line(v, k).state, "none"); assert.equal(line(v, k).pill, null); assert.equal(line(v, k).counted, false); }
 });
@@ -144,4 +146,16 @@ test("the pills: green On / Done, grey Off / Not done, amber Not finished", () =
   assert.equal(S.pillOf("on", "task").en, "Done"); assert.equal(S.pillOf("off", "task").en, "Not done");
   assert.deepEqual(S.pillOf("unfinished", "task"), { tone: "amber", en: "Not finished", hi: "अधूरा" });
   assert.equal(S.pillOf("none"), null);
+});
+
+test("every app's settings: a shop sees jewellery and orders only where they are switched on; done ones are green; a small thing never holds up Ready", () => {
+  const none = S.setupView(NEW), all = S.setupView(FULL);
+  for (const k of ["orders", "jewel", "rate"]) { assert.equal(line(none, k), undefined, k); assert.ok(line(all, k), k); }
+  for (const k of ["items", "pay", "repeat", "links", "booking", "orders", "jewel"]) { assert.equal(line(all, k).state, "on", k); assert.equal(line(all, k).counted, false, k); }
+  for (const k of ["items", "pay", "repeat", "links", "booking"]) assert.equal(line(none, k).state, "off", k);
+  const free = S.setupView({ ...NEW, billsOpen: false });
+  for (const k of ["items", "pay", "repeat"]) assert.equal(line(free, k).href, "/poster/plan", k);
+  const blind = S.setupView({ ...NEW, apps: null });
+  for (const k of ["items", "pay", "repeat", "links", "booking"]) assert.equal(line(blind, k).state, "unknown", k);
+  assert.match(line(S.setupView({ ...NEW, products: 3 }), "items").note.en, /one tap/);
 });

@@ -2,8 +2,9 @@
 import { NextResponse } from "next/server";
 import { restAsService } from "@/lib/poster-server";
 import { cleanMsSetup } from "@/lib/mobile";
+import { keepInAccount } from "@/lib/account-facts";
 import { billRights } from "@/lib/staff";
-import { accountCard, msCtx, msDenied, msHas, msSetup, saveMsSetup } from "@/lib/mobile-server";
+import { accountCard, msCtx, msDenied, msHas, msSetup, msSetupForm, saveMsSetup } from "@/lib/mobile-server";
 
 export async function GET(request: Request) {
   const c = await msCtx(request, new URL(request.url).searchParams.get("as"));
@@ -13,7 +14,7 @@ export async function GET(request: Request) {
     : [];
   // The account's own facts, for the form's empty boxes (the page fills them; nothing is saved until Save).
   const a = msHas(c.access, "setup") ? await accountCard(c.scope.ownerId) : null;
-  return NextResponse.json({ setup: c.setup, access: c.access, staff, account: a ? { phone: a.phone, address: a.address, gstin: a.gstin, upi: a.upi } : null });
+  return NextResponse.json({ setup: a ? await msSetupForm(c.scope.ownerId) : c.setup, access: c.access, staff, account: a ? { phone: a.phone, address: a.address, gstin: a.gstin, upi: a.upi } : null });
 }
 
 export async function PUT(request: Request) {
@@ -27,5 +28,6 @@ export async function PUT(request: Request) {
   if (raw.gstOn === true && !next.gstOn) return NextResponse.json({ error: "To charge GST, type your 15-character GSTIN." }, { status: 400 });
   if (!c.access.owner) next.staff = c.setup.staff;   // only the owner gives staff rights
   if (!(await saveMsSetup(c.scope.ownerId, next))) return NextResponse.json({ error: "Could not save. Please try again." }, { status: 500 });
+  await keepInAccount(c.scope.ownerId, { upi: next.upi, address: next.address, gstin: next.gstin });
   return NextResponse.json({ ok: true, setup: await msSetup(c.scope.ownerId) });
 }

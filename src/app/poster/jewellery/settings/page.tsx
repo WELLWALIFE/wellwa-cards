@@ -8,12 +8,12 @@ import { ArrowLeft, Check, LoaderCircle, Plus, Trash2 } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { useWorkspace } from "@/components/orders/orders-common";
-import { JW_RIGHTS, METALS, paiseOf, type JwRight, type JwSetup, type MakingKind, type Metal } from "@/lib/jewellery";
+import { fillJwSetup, JW_RIGHTS, METALS, paiseOf, type JwRight, type JwSetup, type MakingKind, type Metal } from "@/lib/jewellery";
 import type { JwAccess } from "@/lib/jewellery-types";
 import { JwTip } from "@/components/jewellery/jw-tip";
 import { PageHelp } from "@/components/jewellery/page-help";
 
-type Ans = { setup: JwSetup; access: JwAccess; staff: { id: string; name: string; phone: string; role: string }[]; error?: string };
+type Ans = { setup: JwSetup; access: JwAccess; staff: { id: string; name: string; phone: string; role: string }[]; account?: { phone: string; address: string; gstin: string; upi: string } | null; error?: string };
 
 export default function JewellerySettings() {
   const router = useRouter();
@@ -23,11 +23,13 @@ export default function JewellerySettings() {
   const [d, setD] = useState<Ans | null>(null);
   const [s, setS] = useState<JwSetup | null>(null);
   const [busy, setBusy] = useState(false);
+  const [filled, setFilled] = useState<string[]>([]);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const load = useCallback(async () => {
     const r = await api<Ans>(`/api/jewellery/setup${ws.q ? `?${ws.q}` : ""}`, { fresh: true });
     if (!r.ok) { setMsg({ ok: false, t: r.data?.error || "Could not load." }); return; }
-    setD(r.data); setS(r.data.setup);
+    const f = fillJwSetup(r.data.setup, r.data.account);
+    setD(r.data); setS(f.setup); setFilled(f.filled);
   }, [ws.q]);
   useEffect(() => { (async () => { if (!(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } void load(); })(); }, [router, load]);
 
@@ -38,6 +40,7 @@ export default function JewellerySettings() {
     setBusy(false);
     if (!r.ok) { setMsg({ ok: false, t: r.data.error || T("Could not save.", "Save नहीं हुआ।") }); return; }
     if (r.data.setup) setS(r.data.setup);
+    setFilled([]);
     setMsg({ ok: true, t: T("✅ Saved.", "✅ Save हो गया।") });
   }
 
@@ -56,6 +59,7 @@ export default function JewellerySettings() {
 
       <section className={box}>
         <h2 className="text-sm font-bold">{T("Your shop on the bill", "बिल पर आपकी दुकान")}</h2>
+        {filled.length > 0 && <p className="rounded-xl border border-brand/30 bg-brand-soft px-3 py-2 text-[13px] text-brand-ink">{T(`Filled from your account: ${filled.map((k) => ({ phone: "phone", address: "address", gstin: "GSTIN", bank: "UPI" })[k]).join(", ")}. Check it and press Save.`, `आपके account से भरा: ${filled.map((k) => ({ phone: "फ़ोन", address: "पता", gstin: "GSTIN", bank: "UPI" })[k]).join(", ")}। देखकर Save दबाएँ।`)}</p>}
         <div className="grid grid-cols-2 gap-2">
           <label className="col-span-2"><span className={lab}>{T("Shop name (empty = your business name)", "दुकान का नाम (खाली = आपका business नाम)")}<JwTip k="Shop name (empty = your business name)" /></span><input className={inp} value={s.shopName} onChange={(e) => set({ shopName: e.target.value })} /></label>
           <label className="col-span-2"><span className={lab}>{T("Address", "पता")}<JwTip k="Address" /></span><textarea className={inp} rows={2} value={s.address} onChange={(e) => set({ address: e.target.value })} /></label>

@@ -7,19 +7,20 @@ import { restAsService, userFromRequest } from "@/lib/poster-server";
 import { addonOn } from "@/lib/addons-server";
 import { ownerPlanExpiry, resolveScope, type Scope } from "@/lib/crm-server";
 import { shopName, shopSend } from "@/lib/jobs-server";
+import { accountFacts } from "@/lib/account-facts";
 import { autoStopFor } from "@/lib/customer-send";
 import { SITE_URL } from "@/lib/site-url";
 import { finYear } from "@/lib/jewellery";
 import { istDay, isUuid, linkCustomerPhone } from "@/lib/jewellery-server";
 import {
-  BILL_COLS, DEFAULT_MS_SETUP, cardLogo, type AccountFacts, ITEM_COLS, MS_ALL_RIGHTS, UNIT_COLS, billInputOf, billMessage, billTotals, cleanCode, cleanMsSetup, pointsBalance, pointsEarned, remindMessage,
+  BILL_COLS, DEFAULT_MS_SETUP, cardLogo, type AccountFacts, ITEM_COLS, MS_ALL_RIGHTS, UNIT_COLS, billInputOf, billMessage, billTotals, cleanCode, cleanMsSetup, pointsBalance, pointsEarned, remindMessage, validUpi,
   type BillKind, type BillLine, type BillRow, type ItemRow, type MsRight, type MsSetup, type UnitRow,
 } from "@/lib/mobile";
 import type { MsAccess } from "@/lib/mobile-types";
 import { billRights } from "@/lib/staff";
 
 const list = <T,>(r: { data: T[] | null }) => (Array.isArray(r.data) ? r.data : []);
-const setupMemo = new Map<string, { v: MsSetup; until: number }>();
+const setupMemo = new Map<string, { v: MsSetup; until: number; saved: boolean }>();
 
 export async function msSetup(ownerId: string): Promise<MsSetup> {
   const hit = setupMemo.get(ownerId);
@@ -27,16 +28,25 @@ export async function msSetup(ownerId: string): Promise<MsSetup> {
   const r = list(await restAsService<{ crm: Record<string, unknown> | null }[]>(`owner_prefs?owner_id=eq.${ownerId}&select=crm`))[0];
   const saved = r?.crm?.mobileSetup ? cleanMsSetup(r.crm.mobileSetup) : DEFAULT_MS_SETUP;
   // The logo is the account's own (its card), read here so every bill — the print, the customer's link — carries the same one.
-  const v = { ...saved, logo: saved.showLogo ? (await accountCard(ownerId)).logo : "" };
-  setupMemo.set(ownerId, { v, until: Date.now() + 60_000 });
+  const isSaved = !!r?.crm?.mobileSetup, acc = await accountFacts(ownerId);
+  // Settings never saved: the bill carries the number, address and UPI that already stand on the business's public card (27 Dec 2026),
+  // instead of a name alone. Once the owner has saved them, an empty box stays empty. GSTIN and tax are never filled in by this.
+  const v = { ...saved, ...(isSaved ? {} : { phone: acc.pub.phone, address: acc.pub.address, upi: acc.pub.upi }), logo: saved.showLogo ? cardLogo(acc.card) : "" };
+  setupMemo.set(ownerId, { v, until: Date.now() + 60_000, saved: isSaved });
   return v;
 }
-/** What the account's card says about the business: its logo for the bill, and the facts that fill the settings' empty boxes. */
-export async function accountCard(ownerId: string): Promise<AccountFacts & { logo: string }> {
-  const d = (list(await restAsService<{ data: Record<string, unknown> | null }[]>(`cards?owner_id=eq.${ownerId}&order=created_at&limit=1&select=data`).catch(() => ({ data: null })))[0]?.data ?? {}) as Record<string, unknown>;
-  const str = (x: unknown, n: number) => (typeof x === "string" ? x.trim().slice(0, n) : "");
-  return { phone: str(d.phone, 30), address: str(d.address, 300), gstin: str(d.gstin, 15).toUpperCase(), upi: str(d.upi, 330), logo: cardLogo(d) };
+/** The settings as the form shows them: what was filled in from the account is empty again, so that the form can say so. */
+export async function msSetupForm(ownerId: string): Promise<MsSetup> {
+  const v = await msSetup(ownerId);
+  return setupMemo.get(ownerId)?.saved === false ? { ...v, phone: "", address: "", upi: "" } : v;
 }
+/** What the account says about the business: its logo for the bill, and the facts that fill the settings' empty boxes. */
+export async function accountCard(ownerId: string): Promise<AccountFacts & { logo: string }> {
+  const { all, card } = await accountFacts(ownerId);
+  return { phone: all.phone, address: all.address, gstin: all.gstin, upi: all.upi, logo: cardLogo(card) };
+}
+/** The UPI ID of the bill settings, for the screens whose card has none. */
+export const shopUpi = async (ownerId: string): Promise<string> => { const u = (await msSetup(ownerId).catch(() => null))?.upi.trim() ?? ""; return validUpi(u) ? u : ""; };
 export async function saveMsSetup(ownerId: string, setup: MsSetup): Promise<boolean> {
   const crm = list(await restAsService<{ crm: Record<string, unknown> | null }[]>(`owner_prefs?owner_id=eq.${ownerId}&select=crm`))[0]?.crm ?? {};
   const clean = cleanMsSetup(setup);

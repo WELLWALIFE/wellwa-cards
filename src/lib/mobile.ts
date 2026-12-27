@@ -235,7 +235,8 @@ export function cleanMsSetup(v: unknown): MsSetup {
     logo: "", showLogo: s.showLogo !== false, creditLimit: int(s.creditLimit, 0, 1e11, 0),
     // Tax lines only with a GSTIN typed: an unregistered shop must not charge GST.
     gstOn: s.gstOn === true && gstin.length === 15, gstin,
-    stateCode: /^\d{2}$/.test(String(s.stateCode ?? "")) ? String(s.stateCode) : /^\d{2}/.test(gstin) ? gstin.slice(0, 2) : "",
+    // A whole GSTIN names its state: after a corrected GSTIN the old state's code stayed, and with it the wrong split of the tax (27 Dec 2026).
+    stateCode: /^\d{2}[0-9A-Z]{13}$/.test(gstin) ? gstin.slice(0, 2) : /^\d{2}$/.test(String(s.stateCode ?? "")) ? String(s.stateCode) : /^\d{2}/.test(gstin) ? gstin.slice(0, 2) : "",
     billPrefix: String(s.billPrefix ?? "").replace(/[^A-Za-z0-9/-]/g, "").slice(0, 8) || "MB",
     estimatePrefix: String(s.estimatePrefix ?? "").replace(/[^A-Za-z0-9/-]/g, "").slice(0, 8) || "ME",
     paper: s.paper === "58" || s.paper === "a5" || s.paper === "a4" ? s.paper : "80",

@@ -3,7 +3,8 @@
 // every setting and says how far it is (owner, 27 Dec 2026); then Connections (asked for on Home by the owner), how complete the
 // website is, and the first seven steps. Everything done = thin lines.
 // AI Training, where leads come from and the integrations stand here too (owner, 27 Dec 2026: "ye bhi to setup ka hi part hai … pehle
-// short mein dikhe, more dabaye to poori list"): five lines are seen, the rest open under "More".
+// short mein dikhe, more dabaye to poori list"): five lines are seen, the rest open under "More", with the set-up of every app ("sabhi app
+// ke set-up ka link Home par dalo"): the Set-up page's own lines as small tiles, with a green dot once done.
 // Connections: four doors with what is true right now: connected, connect again, or not connected yet; each opens the exact screen that
 // links it. The rule is lib/conn-state.ts; the data is the same as the reminders and Automations (useChannels), so they cannot disagree.
 import { useState } from "react";
@@ -15,6 +16,7 @@ import { FinishBar } from "@/components/poster/site-finish";
 import { StepsCard, type StepsData } from "@/components/poster/first-steps";
 import { SetupRow } from "@/components/poster/setup-row";
 import type { SetupData } from "@/lib/use-setup";
+import type { SetupKey } from "@/lib/setup-all";
 import { connStates, type ConnKey, type ConnState } from "@/lib/conn-state";
 
 const NAME: Record<ConnKey, string> = { whatsapp: "WhatsApp", facebook: "Facebook", instagram: "Instagram", google: "Google" };
@@ -77,6 +79,25 @@ function Line({ href, icon: Icon, label, sub, tone = "text-muted" }: { href: str
   );
 }
 
+/** Lines that already stand in this box, or belong to the person and not to an app. */
+const ELSEWHERE: SetupKey[] = ["address", "profiles", "website", "whatsapp", "google", "facebook", "instagram", "training", "sources", "integrations", "auto", "posts", "mobile", "language", "plan", "password", "delete"];
+function AppTiles({ hi, setup }: { hi: boolean; setup: SetupData }) {
+  const lines = setup.view.lines.filter((l) => !ELSEWHERE.includes(l.key) && l.href);
+  return (
+    <div className="px-3 py-3">
+      <p className="px-1 text-sm font-semibold">{hi ? "हर app की settings" : "Settings of each app"}</p>
+      <div className="mt-2 grid grid-cols-2 gap-1.5">
+        {lines.map((l) => (
+          <Link key={l.key} href={l.href} className="flex min-h-11 min-w-0 items-center gap-2 rounded-xl border border-border bg-bg px-2.5 py-1.5 text-[13px] font-semibold leading-tight">
+            <span aria-hidden>{l.emoji}</span><span className="min-w-0 flex-1">{(hi ? l.hi : l.en).split(":")[0]}</span>
+            {l.pill && l.state !== "unknown" && <span title={hi ? l.pill.hi : l.pill.en} aria-label={hi ? l.pill.hi : l.pill.en} role="img" className={`h-2 w-2 shrink-0 rounded-full ${l.state === "on" ? "bg-good" : l.state === "unfinished" ? "bg-amber" : "bg-faint/50"}`} />}
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function HomeSetup({ hi, ch, steps, setup }: { hi: boolean; ch: ReturnType<typeof useChannels>; steps: StepsData; setup: SetupData }) {
   const [more, setMore] = useState(false);
   // How far the AI's training is: the Set-up page's own word for it, only once it is known.
@@ -92,6 +113,7 @@ export function HomeSetup({ hi, ch, steps, setup }: { hi: boolean; ch: ReturnTyp
         {more && <>
           <Line href="/poster/automations" icon={Zap} label="Automations" sub={hi ? "अपने-आप के काम: चालू / बंद" : "What runs by itself: on / off"} />
           <Line href="/poster/crm?s=settings&open=integrations" icon={Plug} label="Integrations" sub="Google Sheets, Zapier…" />
+          <AppTiles hi={hi} setup={setup} />
           <StepsCard s={steps} hi={hi} place="setup" />
           <Line href="/poster/guide" icon={LifeBuoy} label={hi ? "मदद" : "Help"} sub={hi ? "कैसे करें, support, app install" : "How to do it, support, install"} />
         </>}

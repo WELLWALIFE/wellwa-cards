@@ -1796,3 +1796,19 @@ karna ho to kar sake, taaki poori screen par CRM achhe se open ho".
 - **deploy.sh**: the new release is put together in `.next.new` and changes places with the live one at the restart; `npm ci` only when the packages changed;
   when the new release does not answer in two minutes the one before comes back by itself (the bad one stays as `.next.bad`).
 - Not tested: a real hand-over on the API number (no customer has one yet), an empty Gemini balance for real, a staff login's menu button.
+
+## 27 Dec 2026 (evening): it remembers the talk, small work without asking, every app's set-up on Home, typed once = filled everywhere
+- **The talk is kept** (`lib/mgr-talk.ts`, table `mgr_talk`, migration 0137): the last 20 lines of 30 days go to the AI with each new sentence, in the
+  app; on WhatsApp the last 10 messages of 24 hours. A line with a password, PIN, code or card number is never kept. "Forget everything" clears it too.
+- **Small work without asking** (`lib/gm-own-calc.ts` mayDo; AI Manager → Setup): reminders and notes, a stock count up to N pieces, a price up to N %,
+  work for the team; at most N a day. Every switch is OFF until the owner turns it on. Everything else (money, bills, discounts, supplier orders,
+  ads, messages to customers, posts, the website) asks as before. What it did shows on a card with "take back".
+- **Set-up box on Home**: AI Training and Lead sources are seen; "More" opens Automations, Integrations and small tiles for the settings of every app.
+  They are the lines of `lib/setup-all.ts` (new group "apps"), so a new app's settings are added there once. Deep links: `/poster/crm?s=settings&open=sources`,
+  `&open=integrations`, `/poster/website/edit?open=booking`, `/poster/mobile/settings#online-pay`.
+- **Typed once** (`lib/account-facts.ts`, `account-facts-calc.ts`): one reader of what the account knows (card links and blocks, business details, default
+  profile). Bill and jewellery settings fill their empty boxes from it (the bill settings read fields the card never had, so this had never worked);
+  a shop that never saved them prints the number, address and UPI of its PUBLIC card; the CRM quotation has them too. An address, GSTIN or UPI typed first in the bill
+  book is kept with the account. A new name, logo or city on "Logo and brand" / "Name and photo" goes to the website and business details where the OLD value
+  stood. Never by itself: GST on/off, bill numbers, branches, other profiles, the login number. A whole GSTIN now decides its state code.
+- Booking hours offer "Same as my shop's opening hours" when those are plain.

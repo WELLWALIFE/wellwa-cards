@@ -8,6 +8,7 @@ import { api, isLoggedIn, setCurrentProfileId, PERSONAS, type Profile } from "@/
 import { ProfileForm, emptyDraft, fromProfile, type ProfileDraft } from "@/components/poster/profile-form";
 import { useT } from "@/lib/poster-i18n";
 import { Guide } from "@/components/poster/guide";
+import { syncCardFromProfile } from "@/lib/card-personalize";
 import { goBack } from "@/lib/nav-back";
 
 
@@ -48,6 +49,8 @@ export default function ProfilesPage() {
     try {
       const r = await api<{ profile?: Profile; error?: string }>("/api/poster/profiles", { method: "POST", json: editing });
       if (!r.ok) { showErr(r.data.error || t.saveFail); return; }
+      const was = list?.find((p) => p.id === editing.id);
+      if (was && r.data.profile) await syncCardFromProfile(was, r.data.profile).catch(() => undefined);
       setEditing(null); load();
     } catch { showErr(noNet); } finally { setBusy(false); }
   }

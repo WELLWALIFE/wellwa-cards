@@ -456,7 +456,7 @@ export default function WebsiteEditPage() {
   // One part of the home page, tapped in the window (or reached by "check my website"): its own sheet with everything that can be
   // changed about it — layout, words, photo — in one place (owner, 24 Nov 2026: "kuch chhupa na rahe"; master list #6, #11).
   const [sheet, setSheet] = useState<{ id: string } | null>(null);
-  const [rtab, setRtab] = useState<RTab>("sections");
+  const [rtab, setRtab] = useState<RTab>(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("open") === "booking" ? "settings" : "sections"));
   /** The first screen: six big names (false), or everything — the four tabs and their lists (true). Kept while this browser tab lives,
    *  so somebody who works in the lists is not sent back to the short screen each time. */
   const [more, setMoreRaw] = useState(() => { try { return typeof window !== "undefined" && sessionStorage.getItem("ed-more") === "1"; } catch { return false; } });
@@ -2167,7 +2167,7 @@ export default function WebsiteEditPage() {
             return <EdRow key={k} Icon={t?.Icon} title={lab(k)[0]} sub={lab(k)[1]} onClick={() => openPart(k)} badge={partState(card, k) === "empty" ? <span className="rounded-full bg-[#fff7ed] px-2 py-0.5 text-[11px] font-semibold text-[#b45309]">{hi ? "खाली" : "Empty"}</span> : undefined} />;
           })}
           {/* The owner's own booking hours (components/poster/booking-hours.tsx): through set(), so Undo / Draft / Save work as always. */}
-          {rtab === "settings" && <BookingHours hi={hi} value={site.booking} onChange={(booking) => set({ booking })} />}
+          {rtab === "settings" && <BookingHours hi={hi} value={site.booking} shop={card?.pages.flatMap((p) => p.blocks).find((b) => b.kind === "hours")?.rows} onChange={(booking) => set({ booking })} />}
           {/* Sync from Google (components/poster/google-sync.tsx): shows what would change and saves only on the owner's yes. */}
           {rtab === "settings" && <GoogleSync hi={hi} card={card} onChanged={(c) => setCard((cur) => (cur ? keepTouched(c, cur, touched.current) : c))} />}
           {/* Website modules B (components/poster/site-modules.tsx): cart, quote, packages, team — through set(), like Booking hours. */}

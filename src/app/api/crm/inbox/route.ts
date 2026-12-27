@@ -1,4 +1,5 @@
 // GET (bearer) ?as=<ownerId> → leads for the CRM inbox + workspace info.
+import { shopUpi } from "@/lib/mobile-server";
 import { NextResponse } from "next/server";
 import { userFromRequest, restAsService } from "@/lib/poster-server";
 import { inbox, waPlanExpiry, ownerPlanExpiry, bridge, resolveScope, memberships, agentsFor } from "@/lib/crm-server";
@@ -23,7 +24,7 @@ export async function GET(request: Request) {
   const st = cloud?.enabled ? null : exp ? await bridge(scope.ownerId, exp, "status") : null;
   // UPI id + payee name from the owner's card (for "Payment request" links in chat).
   const card = (await restAsService<{ data: { links?: { type: string; value: string }[]; company?: string; name?: string } }[]>(`cards?owner_id=eq.${scope.ownerId}&order=created_at.desc&limit=1&select=data`)).data?.[0]?.data;
-  const upi = card?.links?.find((l) => l.type === "upi" && /@/.test(l.value))?.value ?? "";
+  const upi = card?.links?.find((l) => l.type === "upi" && /@/.test(l.value))?.value || await shopUpi(scope.ownerId);
   const payee = card?.company || card?.name || "";
   const wa = cloud?.enabled ? "connected" : !exp ? "plan" : !st?.ok ? "offline" : st.data.state === "connected" ? "connected" : "disconnected";
   const channel = cloud?.enabled ? "cloud" : "qr";

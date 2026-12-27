@@ -9,6 +9,7 @@ import { api, isLoggedIn, currentProfileId, uploadImage, LANGS, type Profile } f
 import { CATEGORIES, CATEGORY_GROUPS, categoryOf } from "@/lib/poster-categories";
 import { TONES, PALETTE_PRESETS, HEX6, type BrandSnapshot } from "@/lib/brand-plan";
 import { useT } from "@/lib/poster-i18n";
+import { syncCardFromProfile } from "@/lib/card-personalize";
 import { goBack } from "@/lib/nav-back";
 
 type Suggest = { accent: string; tone: string[]; audience: string; usps: string[]; tagline: string };
@@ -106,6 +107,9 @@ export default function BrandSetupPage() {
         accent: b.accent, palette: b.palette, tone: b.tone, audience: b.audience, usps: b.usps, photos: b.photos,
       } });
       if (!r.ok || !r.data.brand) { setSaveMsg(r.data.error || (hi ? "Save नहीं हुआ। फिर से कोशिश करें।" : "Could not save. Please try again.")); return; }
+      const now = { ...profile, name: r.data.brand.name, city: r.data.brand.city, category: r.data.brand.category, logo_url: r.data.brand.logo_url };
+      await syncCardFromProfile(profile, now).catch(() => undefined);
+      setProfile(now);
       setB(r.data.brand); setSaved(true);
       if (thenPlan) router.push("/poster/calendar?plan=1");
     } catch { setSaveMsg(NET); }

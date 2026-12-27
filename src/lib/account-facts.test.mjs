@@ -1,0 +1,72 @@
+// Run: node --test src/lib/account-facts.test.mjs
+// One thing typed once: which of the account's facts fills a form, which may be printed without asking, and what follows a changed profile.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createJiti } from "jiti";
+const jiti = createJiti(import.meta.url, { alias: { "@": new URL("../", import.meta.url).pathname } });
+const F = await jiti.import("./account-facts-calc.ts");
+const { applyProfile, applySetup } = await jiti.import("./card-personalize.ts");
+const { bookingFromHours } = await jiti.import("./site-booking.ts");
+const { fillJwSetup, DEFAULT_JW_SETUP } = await jiti.import("./jewellery.ts");
+const M = await jiti.import("./mobile.ts");
+const card = (more = {}) => ({ id: "c1", company: "Asha Silk", name: "Asha", gstin: "06ABCDE1234F1Z5", avatarUrl: "https://x.in/logo.png", site: { enabled: true, logoUrl: "https://x.in/logo.png" },
+  links: [{ type: "phone", value: "+919812234567" }, { type: "whatsapp", value: "+919800000001" }, { type: "email", value: "asha@x.in" }, { type: "upi", value: "asha@okaxis" }],
+  pages: [{ blocks: [{ kind: "location", address: "12 MG Road, Rewari" }] }], ...more });
+
+test("the card's links and address are read; a form also gets what only the account knows", () => {
+  const { all, pub } = F.factsOf({ cards: [{ id: "c1", data: card() }], business: { address: "Old address", gstin: "06ABCDE1234F1Z5" }, profile: { phone: "+919999999999", card_facts: { upi: "old@ybl" } } });
+  assert.deepEqual(pub, { phone: "9812234567", address: "12 MG Road, Rewari", gstin: "06ABCDE1234F1Z5", upi: "asha@okaxis", email: "asha@x.in" });
+  assert.deepEqual(all, pub);
+});
+test("what does not stand on the public card is offered in a form, never printed by itself", () => {
+  const { all, pub } = F.factsOf({ cards: [{ id: "c1", data: { links: [], pages: [{ hidden: true, blocks: [{ kind: "location", address: "Home 5" }] }] } }], business: { address: "Home 5, Rewari", gstin: "bad" }, contactEmail: "a@b.in", profile: { phone: "09812234567", card_facts: { upi: "me@ybl" } } });
+  assert.deepEqual(pub, { phone: "", address: "", gstin: "", upi: "", email: "" });
+  assert.deepEqual(all, { phone: "9812234567", address: "Home 5, Rewari", gstin: "", upi: "me@ybl", email: "a@b.in" });
+  assert.deepEqual(F.factsOf({ cards: [] }).all, { phone: "", address: "", gstin: "", upi: "", email: "" });
+});
+test("of several cards the owner's main one speaks, else the oldest", () => {
+  const cards = [{ id: "a", data: card({ links: [{ type: "phone", value: "9800000011" }] }) }, { id: "b", data: card({ links: [{ type: "phone", value: "9800000022" }] }) }];
+  assert.equal(F.factsOf({ cards }).pub.phone, "9800000011");
+  assert.equal(F.factsOf({ cards, profile: { card_facts: { primaryCardId: "b" } } }).pub.phone, "9800000022");
+});
+test("numbers, UPI and GSTIN are cleaned; rubbish is empty", () => {
+  assert.deepEqual(["+91 98122 34567", "0731-222333", "abc", ""].map(F.plainPhone), ["9812234567", "0731-222333", "", ""]);
+  assert.deepEqual(["ab@okaxis", "upi://pay?pa=shop%40ybl&pn=X", "a@b.com", "x"].map(F.plainUpi), ["ab@okaxis", "shop@ybl", "", ""]);
+  assert.deepEqual(["06abcde1234f1z5", "ABC"].map(F.plainGstin), ["06ABCDE1234F1Z5", ""]);
+});
+test("a new name and logo go where the old ones stood; what is different there on purpose stays; other profiles touch nothing", () => {
+  const was = { name: "Asha Silk", logo_url: "https://x.in/logo.png", city: "Rewari", persona: "business", is_default: true }, now = { ...was, name: "Asha Silk House", logo_url: "https://x.in/new.png" };
+  const c = card(), n = applyProfile(c, was, now);
+  assert.equal(n.company, "Asha Silk House"); assert.equal(n.site.logoUrl, "https://x.in/new.png"); assert.equal(n.avatarUrl, "https://x.in/new.png"); assert.equal(n.site.enabled, true);
+  assert.equal(c.company, "Asha Silk");
+  const own = applyProfile(card({ company: "Asha Silk Pvt Ltd", avatarUrl: "https://x.in/face.jpg" }), was, now);
+  assert.equal(own.company, "Asha Silk Pvt Ltd"); assert.equal(own.avatarUrl, "https://x.in/face.jpg");
+  assert.equal(applyProfile(c, { ...was, is_default: false }, now), c);
+  assert.equal(applyProfile(c, was, { ...was }), c);
+  assert.equal(applyProfile(c, { ...was, persona: "personal" }, { ...was, persona: "personal", name: "Asha D" }), c);
+  assert.deepEqual(F.followers(was, { ...was, city: "Gurgaon" }, { city: "" }), { city: "Gurgaon" });
+  assert.deepEqual(F.followers(was, { ...was, city: "" }, { city: "Rewari" }), {});            // emptied there: not emptied here
+});
+test("the GST number of the set-up reaches the card; without one the card keeps its own", () => {
+  const s = { name: "", business: "", photo: null, logo: null, phone: "" };
+  assert.equal(applySetup(card(), { ...s, gstin: "07ABCDE1234F1Z5" }).gstin, "07ABCDE1234F1Z5");
+  assert.equal(applySetup(card(), s).gstin, "06ABCDE1234F1Z5");
+});
+test("jewellery settings take the account's facts into empty boxes, with the GSTIN's state", () => {
+  const f = fillJwSetup(DEFAULT_JW_SETUP, { phone: "9812234567", address: "12 MG Road", gstin: "06ABCDE1234F1Z5", upi: "a@okaxis" });
+  assert.deepEqual(f.filled, ["phone", "address", "gstin", "bank"]); assert.equal(f.setup.stateCode, "06"); assert.equal(f.setup.bank, "UPI: a@okaxis");
+  assert.deepEqual(fillJwSetup({ ...f.setup, phone: "1" }, { phone: "2" }).filled, []); assert.deepEqual(fillJwSetup(DEFAULT_JW_SETUP, null).filled, []);
+});
+test("a corrected GSTIN brings its own state; a half-typed one leaves it", () => {
+  assert.equal(M.cleanMsSetup({ gstin: "27ABCDE1234F1Z5", stateCode: "06" }).stateCode, "27");
+  assert.equal(M.cleanMsSetup({ gstin: "27ABC", stateCode: "06" }).stateCode, "06");
+  assert.equal(M.cleanMsSetup({ stateCode: "06" }).stateCode, "06");
+});
+test("the shop's hours as booking hours, only when they are plain", () => {
+  const all = [0, 1, 2, 3, 4, 5, 6];
+  assert.deepEqual(bookingFromHours([{ day: "Mon–Sat", time: "10 AM – 8 PM" }, { day: "Sunday", time: "Closed" }]), { days: [1, 2, 3, 4, 5, 6], from: 10, to: 19 });
+  assert.deepEqual(bookingFromHours([{ day: "10 AM – 8 PM", time: "" }]), { days: all, from: 10, to: 19 });
+  assert.deepEqual(bookingFromHours([{ day: "सोम से शनि", time: "9:30 am - 7 pm" }]), { days: [1, 2, 3, 4, 5, 6], from: 10, to: 18 });
+  assert.deepEqual(bookingFromHours([{ day: "Sat - Mon", time: "9am-5pm" }]), { days: [0, 1, 6], from: 9, to: 16 });
+  for (const bad of [[], undefined, [{ day: "Mon–Sat", time: "10 AM – 1 PM, 4 PM – 8 PM" }], [{ day: "Mon", time: "10 AM – 8 PM" }, { day: "Tue", time: "11 AM – 8 PM" }], [{ day: "On call", time: "" }], [{ day: "Festival days", time: "10 AM – 8 PM" }]]) assert.equal(bookingFromHours(bad), null);
+});

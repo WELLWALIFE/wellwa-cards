@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import { restAsService } from "@/lib/poster-server";
 import { serviceHeaders, SUPA_URL } from "@/lib/admin-guard";
 import { addEvent, type Scope } from "@/lib/crm-server";
+import { accountFacts } from "@/lib/account-facts";
 import { cardOf, businessOf, hindiCard } from "@/lib/customer-send";
 import { htmlToPdf } from "@/lib/render-page";
 import { isUuid, scopeFilter, createServiceTask } from "@/lib/crm-pro";
@@ -173,8 +174,8 @@ export async function createQuote(scope: Scope, b: { lead_id: string; items: unk
   if (!q) return { error: /does not exist/.test(r.text) ? "Run migration 0070 first." : "Could not save the quotation." };
   // PDF: the card's business details, Hindi when the card is Hindi.
   const card = await cardOf(scope.ownerId);
-  const d = (card?.data ?? {}) as unknown as { phone?: string; email?: string; address?: string; gstin?: string; avatarUrl?: string; site?: { logoUrl?: string } };
-  const html = quoteHtml(q, lead, { name: businessOf(card), phone: d.phone ?? "", email: d.email ?? "", address: d.address ?? "", gstin: d.gstin ?? "", logo: d.site?.logoUrl ?? "" }, hindiCard(card));
+  const d = (card?.data ?? {}) as unknown as { site?: { logoUrl?: string } }, { pub, all } = await accountFacts(scope.ownerId);
+  const html = quoteHtml(q, lead, { name: businessOf(card), phone: pub.phone, email: pub.email, address: pub.address, gstin: all.gstin, logo: d.site?.logoUrl ?? "" }, hindiCard(card));
   const pdf = await htmlToPdf(html);
   if (pdf) {
     // The bucket is public, so the name is the lock: 128 random bits after the id (26 Dec 2026). Older PDFs keep their address.

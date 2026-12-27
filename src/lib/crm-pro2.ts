@@ -1,4 +1,5 @@
 // CRM Pro phase 2 (docs/crm-pro.md 3.7, 3.12, 3.2 bulk): Exotel click-to-call, reports, bulk actions.
+import { accountFacts } from "@/lib/account-facts";
 import { restAsService } from "@/lib/poster-server";
 import { STAGES, addEvent, type Scope } from "@/lib/crm-server";
 import { sendCustomer } from "@/lib/customer-send";
@@ -38,8 +39,8 @@ export async function callerMobile(scope: Scope): Promise<string> {
     const a = (await restAsService<{ phone: string }[]>(`crm_agents?owner_id=eq.${scope.ownerId}&agent_user_id=eq.${scope.userId}&select=phone&limit=1`)).data?.[0];
     if (a?.phone) return a.phone;
   }
-  const card = (await restAsService<{ data: { phone?: string; whatsapp?: string } }[]>(`cards?owner_id=eq.${scope.ownerId}&order=created_at.asc&limit=1&select=data`)).data?.[0]?.data;
-  return card?.phone || card?.whatsapp || "";
+  const { phone } = (await accountFacts(scope.ownerId)).all;
+  return /^\d{10}$/.test(phone) ? `+91${phone}` : phone;
 }
 
 /** Exotel's status callback → the call row (by Sid). Fields differ a little between accounts; read generously. */

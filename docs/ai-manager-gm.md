@@ -378,3 +378,8 @@ What phases 3 to 8 left out on purpose, built on the owner's word. A new ad by t
 | Catalogue | catalogue.ts, /c/[username]/catalogue, tell kind `catalogue` | The website's own products and its own rules (no sample items, prices hidden when the owner hid them); nothing stored |
 | Papers from a photo | paper-read.ts, /api/biz/paper, bucket biz-docs (0130) | Private bucket, service role only, path under the owner's id; five-minute links; only what is printed is kept; Aadhaar masked |
 | Sign-up as a chat | setup-chat.ts, /api/setup/chat, /poster/hello | Nothing saved before the yes; the kind of business is the owner's pick; no phone, email or password asked; the form stays |
+
+## Small work without asking, and the talk before (27 Dec 2026)
+The owner's word: "सीमा में खुद काम". `lib/gm-own-calc.ts` is the only place that says what may be done at once; a kind of work it does not name always
+asks. The limits are `gm_settings.limits.own` plus the older `auto_team`. Kinds that could lead to a message to a customer (a new lead, a stage) are left out on purpose.
+The talk is `lib/mgr-talk.ts`; it is the owner's own, never used in an answer to a customer. What the light AI cannot place is asked once of the strong one.

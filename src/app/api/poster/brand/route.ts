@@ -13,6 +13,7 @@ import { HEX6, clampStr, isTone } from "@/lib/brand-plan";
 const LANG_KEYS = new Set(["hi", "en", "hinglish", "mr", "gu", "pa", "bn", "ta", "te", "kn", "ml", "or"]);
 import { categoryOf } from "@/lib/poster-categories";
 import { loadSavedFacts, saveFacts, ownMediaFacts } from "@/lib/card-inputs";
+import { followInBusiness } from "@/lib/account-facts";
 import { mergeFacts } from "@/lib/card-facts";
 
 const OWN_MEDIA = (u: string, uid: string) => u.includes(`/media/poster/${uid}/`) || u.startsWith("/");
@@ -58,6 +59,7 @@ export async function POST(request: Request) {
   row.layout = layout;
   const r = await restAsUser(me.token, `poster_profiles?id=eq.${profile.id}&user_id=eq.${me.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify(row) });
   if (!r.ok) return NextResponse.json({ error: "Could not save. Please try again." }, { status: 502 });
+  await followInBusiness(me.id, profile, { name: row.name as string | undefined, city: row.city as string | undefined, category: row.category as string | undefined, persona: profile.persona });
   // Business photos: the card's own (banner + photos), only the owner's own uploads.
   if (Array.isArray(b.photos)) {
     const photos = b.photos.map(String).filter((u) => /^https?:\/\//.test(u) && OWN_MEDIA(u, me.id)).slice(0, 12);

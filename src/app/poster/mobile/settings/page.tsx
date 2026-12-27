@@ -45,6 +45,10 @@ export default function MobileSettings() {
   }, [asQ]);
   useEffect(() => { (async () => { if (navigator.onLine && !(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } void load(); })(); }, [router, load]);
 
+  // /poster/mobile/settings#online-pay (the set-up page's own line): the form is drawn after the answer, so the browser cannot jump by itself.
+  const ready = !!d;
+  useEffect(() => { if (ready && location.hash === "#online-pay") document.getElementById("online-pay")?.scrollIntoView({ block: "start" }); }, [ready]);
+
   async function save() {
     if (!s) return;
     setBusy(true); setNote(null);
@@ -107,7 +111,7 @@ export default function MobileSettings() {
         </div>
       </section>
 
-      <OnlinePayCard hi={hi} asParam={ws.as || ""} />
+      <div id="online-pay" className="scroll-mt-24"><OnlinePayCard hi={hi} asParam={ws.as || ""} /></div>
 
       <section className={card}>
         <h2 className="text-sm font-bold">GST</h2>

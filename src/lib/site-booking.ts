@@ -24,6 +24,33 @@ export type BookingRules = {
 };
 
 const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
+const DAY_WORDS: [RegExp, number][] = [[/^(sun|रवि|इतवार|संडे)/i, 0], [/^(mon|सोम|मंडे)/i, 1], [/^(tue|मंगल)/i, 2], [/^(wed|बुध)/i, 3], [/^(thu|गुरु|वीर|बृह)/i, 4], [/^(fri|शुक्र)/i, 5], [/^(sat|शनि)/i, 6]];
+const dayOf = (w: string) => DAY_WORDS.find(([re]) => re.test(w.trim()))?.[1];
+/** The shop's opening hours as booking hours, so they are not typed twice (27 Dec 2026). null when the lines are not plain enough to be
+ *  sure: a lunch break, two different timings, words instead of times. Half hours go inwards (9:30 → 10); the last booking starts an
+ *  hour before closing. */
+export function bookingFromHours(rows: { day?: string; time?: string }[] | undefined): { days: number[]; from: number; to: number } | null {
+  const days = new Set<number>(); let span: { from: number; to: number } | null = null;
+  for (const r of rows ?? []) {
+    const line = `${r.day ?? ""} ${r.time ?? ""}`.trim();
+    if (!line) continue;
+    const at = line.search(/\d/), word = (at < 0 ? line : line.slice(0, at)).replace(/closed|बंद/gi, "").trim();
+    const shut = /closed|बंद/i.test(line);
+    if (shut && at < 0) continue;
+    const times = [...line.matchAll(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)/gi)].map((m) => ({ h: (Number(m[1]) % 12) + (/pm/i.test(m[3]) ? 12 : 0), half: Number(m[2] ?? 0) > 0 }));
+    if (shut || times.length !== 2) return null;
+    const from = times[0].h + (times[0].half ? 1 : 0), to = times[1].h - 1;
+    if (from >= to || (span && (span.from !== from || span.to !== to))) return null;
+    span = { from, to };
+    if (!word || /every|all|daily|रोज|हर दिन|सभी/i.test(word)) { ALL_DAYS.forEach((d) => days.add(d)); continue; }
+    for (const part of word.split(/,|&|और|\band\b/i).map((x) => x.trim()).filter(Boolean)) {
+      const [a, b] = part.split(/–|—|-|\bto\b|से/i).map((x) => x.trim()).filter(Boolean), s = dayOf(a ?? ""), e = b ? dayOf(b) : s;
+      if (s === undefined || e === undefined) return null;
+      for (let d = s; ; d = (d + 1) % 7) { days.add(d); if (d === e) break; }
+    }
+  }
+  return span && days.size ? { days: [...days].sort((a, b) => a - b), ...span } : null;
+}
 const hourOf = (v: unknown): number | undefined => (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 23 ? v : undefined);
 /** A real calendar date written YYYY-MM-DD ("2026-02-30" is not one). */
 const isDate = (v: unknown): v is string => {

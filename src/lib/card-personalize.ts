@@ -2,6 +2,7 @@
 
 // A template is a design with sample content. When the owner picks one, their own details from the setup (name,
 // photo, business, phone, city, address, "about") replace the sample ones, so the first thing they see is their card.
+import { followers, type Look } from "@/lib/account-facts-calc";
 import { SHUBHORA_PAGE_SLUG, isShubhoraSellerCard } from "@/lib/shubhora-page";
 import { api, type Profile } from "@/lib/poster-client";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
@@ -153,11 +154,12 @@ function hoursRows(text: string): { day: string; time: string }[] {
 
 /** What the setup's answers make of the card, without saving: the same change Save publishes, so a live window can show it while
  *  the owner types (owner, 24 Oct 2026: "jo change kar raha hai usko sath ke sath dikhana chahiye"). */
-export type SetupApply = { name: string; business: string; photo: string | null; logo: string | null; phone: string; /** A separate WhatsApp number and an optional second number (undefined = leave the card as it is). */ whatsapp?: string; phone2?: string; /** The contact email, when one was typed: the card's Email button follows it. */ email?: string; oldPhoto?: string | null; oldLogo?: string | null; facts?: SetupSync };
+export type SetupApply = { name: string; business: string; photo: string | null; logo: string | null; phone: string; /** The GST number (undefined = leave the card as it is). */ gstin?: string; /** A separate WhatsApp number and an optional second number (undefined = leave the card as it is). */ whatsapp?: string; phone2?: string; /** The contact email, when one was typed: the card's Email button follows it. */ email?: string; oldPhoto?: string | null; oldLogo?: string | null; facts?: SetupSync };
 export function applySetup(c: Card, s: SetupApply): Card {
   const next = structuredClone(c);
   if (s.name) next.name = s.name;
   if (s.business) next.company = s.business;
+  if (s.gstin) next.gstin = s.gstin;
   const photoChanged = !!s.photo && s.photo !== s.oldPhoto;
   const logoChanged = !!s.logo && s.logo !== s.oldLogo;
   const showsOld = !c.avatarUrl || c.avatarUrl === s.oldPhoto || c.avatarUrl === s.oldLogo;
@@ -268,6 +270,29 @@ export async function syncCardFromSetup(s: SetupApply) {
   if (!c) return;
   const next = applySetup(c, s);
   if (JSON.stringify(next) !== JSON.stringify(c)) await publishCard(next);
+}
+
+/** The card after the default profile was changed on "Logo and brand" or "Name and photo" (27 Dec 2026): it takes the new name and logo
+ *  where it showed the old ones; what the owner had made different there stays. */
+export function applyProfile(c: Card, was: Look, now: Look): Card {
+  const f = followers(was, now, { name: c.company, logo: c.site?.logoUrl });
+  if (!f.name && !f.logo) return c;
+  const next = structuredClone(c);
+  if (f.name) next.company = f.name;
+  if (f.logo) {
+    next.site = { enabled: next.site?.enabled ?? false, ...next.site, logoUrl: f.logo };
+    if (was.logo_url && next.avatarUrl === was.logo_url) next.avatarUrl = f.logo;
+  }
+  return next;
+}
+export async function syncCardFromProfile(was: Look, now: Look): Promise<void> {
+  if (!was.is_default) return;
+  const c = await setupCard();
+  if (!c) return;
+  const next = applyProfile(c, was, now);
+  if (next === c) return;
+  const { publishCard } = await import("@/lib/cloud");
+  await publishCard(next);
 }
 
 /** A product row as the Products page keeps it (the fields the live card shows). */

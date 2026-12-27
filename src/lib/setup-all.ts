@@ -9,8 +9,9 @@ export type SetupKey =
   | "mobile" | "whatsapp" | "line"
   | "who" | "training" | "sources" | "integrations" | "followups" | "crm" | "staff" | "manager"
   | "posts" | "google" | "facebook" | "instagram" | "auto"
+  | "items" | "pay" | "repeat" | "links" | "booking" | "calls" | "ads" | "seo" | "orders" | "jewel" | "rate"
   | "push" | "language" | "plan" | "password" | "delete";
-export type GroupKey = "business" | "numbers" | "customers" | "posts" | "you";
+export type GroupKey = "business" | "numbers" | "customers" | "posts" | "apps" | "you";
 /** on / off / unfinished are the three pills. unknown = could not be read. plan = not in this account's plan. none = a line with no state. */
 export type SetupState = "on" | "off" | "unfinished" | "unknown" | "plan" | "none";
 export type Speak = "off" | "less" | "normal" | "more";
@@ -29,8 +30,10 @@ export type ServerFacts = {
   google: { conn: Conn; autoPost: boolean } | null;
   bills: { shop: boolean; pay: boolean } | null;
   manager: { name: string; named: boolean; speak: Speak; line: boolean } | null;
+  /** The apps with a set-up of their own; orders and jewellery only where the add-on is switched on. */
+  apps: { orders: boolean; jewellery: boolean; ordersSet: boolean; jewelSet: boolean; items: number | null; payOn: boolean | null; repeat: number; booking: boolean; links: boolean } | null;
 };
-export const NO_SERVER_FACTS: ServerFacts = { billsOpen: null, card: null, products: null, staff: null, followups: null, social: null, google: null, bills: null, manager: null };
+export const NO_SERVER_FACTS: ServerFacts = { billsOpen: null, card: null, products: null, staff: null, followups: null, social: null, google: null, bills: null, manager: null, apps: null };
 
 /** Everything the page knows: the records above and what the phone itself can tell. */
 export type SetupFacts = ServerFacts & {
@@ -61,6 +64,8 @@ type Def = {
   kind: "switch" | "task" | "plain";
   /** The business's own: a staff login never sees it. */
   owner: boolean;
+  /** false = this account does not have the app: no line at all. */
+  show?: (f: SetupFacts) => boolean;
   href: (f: SetupFacts) => string;
   state: (f: SetupFacts) => SetupState;
   /** One more line under the name, from the facts (which name, who answers). */
@@ -72,6 +77,7 @@ export const SETUP_GROUPS: { key: GroupKey; en: string; hi: string }[] = [
   { key: "numbers", en: "Your numbers", hi: "आपके नंबर" },
   { key: "customers", en: "Customers and team", hi: "ग्राहक और team" },
   { key: "posts", en: "Posts and connections", hi: "Post और जुड़े हुए account" },
+  { key: "apps", en: "Settings of each app", hi: "हर app की settings" },
   { key: "you", en: "This phone and your account", hi: "यह phone और आपका account" },
 ];
 
@@ -101,8 +107,9 @@ const DEFS: Def[] = [
   { key: "products", group: "business", emoji: "🛍️", en: "Products and prices", hi: "Products और दाम", subEn: "What you sell: on your website, posters and in the AI's answers", subHi: "आप क्या बेचते हैं: website, poster और AI के जवाब में", kind: "task", owner: true,
     href: () => "/poster/products",
     state: (f) => (f.products === null ? "unknown" : f.products > 0 ? "on" : "off") },
-  { key: "hours", group: "business", emoji: "🕘", en: "Opening hours", hi: "खुलने का समय", subEn: "When your shop is open, shown to customers", subHi: "दुकान कब खुली है, ग्राहकों को दिखता है", step: 7, kind: "task", owner: true,
-    href: (f) => (f.card?.real && f.card.id ? `/poster/d/editor?id=${f.card.id}&focus=hours` : "/poster/site"),
+  { key: "hours", group: "business", emoji: "🕘", en: "Opening hours", hi: "खुलने का समय", subEn: "With your address and map, shown to customers", subHi: "पता और map के साथ, ग्राहकों को दिखता है", step: 7, kind: "task", owner: true,
+    // The set-up's own screen: it keeps the hours with the account AND on the website; the card editor changed only that one card.
+    href: (f) => (f.card?.real ? `/poster/onboard?step=where&back=${HERE}` : "/poster/site"),
     state: (f) => (!f.card ? "unknown" : f.card.hours ? "on" : "off"),
     note: (f) => (f.card && !f.card.real ? { en: "Make your card first. The hours go on it.", hi: "पहले card बनाएँ। समय उसी पर लिखा जाता है।" } : null) },
   { key: "bills", group: "business", emoji: "🧾", en: "Bills and payments", hi: "बिल और payment", subEn: "Shop name on the bill and how customers pay you", subHi: "बिल पर दुकान का नाम और ग्राहक पैसा कैसे दें", step: 10, kind: "task", owner: true,
@@ -166,13 +173,13 @@ const DEFS: Def[] = [
 
   /* ---- posts and connections ---- */
   { key: "google", group: "posts", emoji: "🔎", en: "Google", hi: "Google", subEn: "Your shop on Google Search and Maps", subHi: "Google Search और Maps पर आपकी दुकान", step: 8, kind: "task", owner: true,
-    href: () => "/poster/connect", state: (f) => conn(f.google?.conn),
+    href: () => "/poster/social?tab=google", state: (f) => conn(f.google?.conn),
     note: (f) => (f.google?.conn === "reconnect" ? { en: "It stopped working. Connect it again.", hi: "यह रुक गया है। फिर से जोड़ें।" } : null) },
   { key: "facebook", group: "posts", emoji: "📘", en: "Facebook", hi: "Facebook", subEn: "Your Facebook Page", subHi: "आपका Facebook Page", kind: "task", owner: true,
-    href: () => "/poster/connect", state: (f) => conn(f.social?.facebook),
+    href: () => "/poster/social?tab=facebook", state: (f) => conn(f.social?.facebook),
     note: (f) => (f.social?.facebook === "reconnect" ? { en: "It stopped working. Connect it again.", hi: "यह रुक गया है। फिर से जोड़ें।" } : null) },
   { key: "instagram", group: "posts", emoji: "📸", en: "Instagram", hi: "Instagram", subEn: "Your Instagram account", subHi: "आपका Instagram account", kind: "task", owner: true,
-    href: () => "/poster/connect", state: (f) => conn(f.social?.instagram),
+    href: () => "/poster/social?tab=instagram", state: (f) => conn(f.social?.instagram),
     note: (f) => (f.social?.instagram === "reconnect" ? { en: "It stopped working. Connect it again.", hi: "यह रुक गया है। फिर से जोड़ें।" } : null) },
   { key: "posts", group: "posts", emoji: "📣", en: "Daily posts by themselves", hi: "रोज़ के post अपने-आप", subEn: "A new post goes out every morning", subHi: "हर सुबह नया post अपने-आप जाता है", step: 9, kind: "switch", owner: true,
     href: () => "/poster/automations",
@@ -187,6 +194,33 @@ const DEFS: Def[] = [
 
   { key: "auto", group: "posts", emoji: "⚡", en: "Automations", hi: "Automations", subEn: "Everything the app does by itself: posts, replies, reviews, festival wishes", subHi: "App अपने-आप क्या-क्या करे: post, जवाब, review, त्योहार की शुभकामना", kind: "plain", owner: true,
     href: () => "/poster/automations", state: () => "none" },
+
+  /* ---- every app that has settings of its own (owner, 27 Dec 2026: "sabhi app ke set-up ka link") ---- */
+  { key: "items", group: "apps", emoji: "📦", en: "Items and stock", hi: "सामान और स्टॉक", subEn: "What you bill: price, GST and how many are left", subHi: "जिसका बिल बनता है: दाम, GST और कितना बचा", kind: "task", owner: true,
+    href: () => "/poster/mobile/items",
+    state: (f) => (f.billsOpen === false ? "plan" : !f.apps || f.apps.items === null ? "unknown" : f.apps.items > 0 ? "on" : "off"),
+    note: (f) => (f.billsOpen && f.apps?.items === 0 && (f.products ?? 0) > 0 ? { en: "Your website's products can be brought in with one tap.", hi: "Website के products एक tap में यहाँ आ सकते हैं।" } : null) },
+  { key: "pay", group: "apps", emoji: "💳", en: "Online payment", hi: "Online payment", subEn: "Card and UPI payment on the bill's link, into your own account", subHi: "बिल के link पर card और UPI से payment, सीधे आपके खाते में", kind: "task", owner: true,
+    href: () => "/poster/mobile/settings#online-pay",
+    state: (f) => (f.billsOpen === false ? "plan" : !f.apps || f.apps.payOn === null ? "unknown" : f.apps.payOn ? "on" : "off") },
+  { key: "repeat", group: "apps", emoji: "🔁", en: "Monthly bills", hi: "हर महीने के बिल", subEn: "Bills that are made again every month", subHi: "जो बिल हर महीने अपने-आप बनें", kind: "switch", owner: true,
+    href: () => "/poster/mobile/recurring",
+    state: (f) => (f.billsOpen === false ? "plan" : !f.apps ? "unknown" : f.apps.repeat > 0 ? "on" : "off") },
+  { key: "links", group: "apps", emoji: "🔗", en: "UPI and social links", hi: "UPI और social links", subEn: "Your UPI ID, Instagram, Facebook and YouTube on the website", subHi: "Website पर आपकी UPI ID, Instagram, Facebook और YouTube", kind: "task", owner: true,
+    href: () => `/poster/onboard?step=extras&part=links&back=${HERE}`,
+    state: (f) => (!f.apps ? "unknown" : f.apps.links ? "on" : "off") },
+  { key: "booking", group: "apps", emoji: "📅", en: "Booking hours", hi: "Booking का समय", subEn: "Which days and times customers may book on your website", subHi: "Website पर ग्राहक किस दिन और समय book कर सकें", kind: "task", owner: true,
+    href: () => "/poster/website/edit?open=booking",
+    state: (f) => (!f.apps ? "unknown" : f.apps.booking ? "on" : "off") },
+  { key: "orders", group: "apps", emoji: "🧵", en: "Orders and job cards", hi: "Order और job card", subEn: "The steps of the work, items and measurements", subHi: "काम के step, सामान और नाप", kind: "task", owner: true, show: (f) => f.apps?.orders === true,
+    href: () => "/poster/orders/setup", state: (f) => (f.apps?.ordersSet ? "on" : "off") },
+  { key: "jewel", group: "apps", emoji: "💍", en: "Jewellery settings", hi: "ज्वेलरी की settings", subEn: "The shop on the bill, making, purities and GST", subHi: "बिल पर दुकान, मेकिंग, purity और GST", kind: "task", owner: true, show: (f) => f.apps?.jewellery === true,
+    href: () => "/poster/jewellery/settings", state: (f) => (f.apps?.jewelSet ? "on" : "off") },
+  { key: "rate", group: "apps", emoji: "🪙", en: "Gold and silver rate", hi: "सोने-चाँदी का rate", subEn: "Today's rate, used in every jewellery bill", subHi: "आज का rate, जो हर ज्वेलरी बिल में लगता है", kind: "plain", owner: true, show: (f) => f.apps?.jewellery === true,
+    href: () => "/poster/jewellery/rate", state: () => "none" },
+  { key: "calls", group: "apps", emoji: "☎️", en: "AI phone calls", hi: "AI phone calls", subEn: "The AI that answers your phone", subHi: "AI जो आपका phone उठाता है", kind: "plain", owner: true, href: () => "/poster/leads?tab=phone", state: () => "none" },
+  { key: "ads", group: "apps", emoji: "📢", en: "Ads", hi: "विज्ञापन", subEn: "Your ad account, budget and running ads", subHi: "आपका ad account, budget और चल रहे विज्ञापन", kind: "plain", owner: true, href: () => "/poster/ads", state: () => "none" },
+  { key: "seo", group: "apps", emoji: "🔍", en: "Google search words (SEO)", hi: "Google search के शब्द (SEO)", subEn: "The words your website is found by", subHi: "किन शब्दों से आपकी website मिले", kind: "plain", owner: true, href: () => "/poster/seo", state: () => "none" },
 
   /* ---- this phone and your account ---- */
   { key: "push", group: "you", emoji: "🔔", en: "Notifications on this phone", hi: "इस phone पर notification", subEn: "A new customer or payment rings here", subHi: "नया ग्राहक या payment आते ही यहाँ घंटी बजती है", kind: "switch", owner: false,
@@ -237,7 +271,7 @@ const isDone = (d: Def, state: SetupState, f: SetupFacts) => state === "on" || (
 
 /** The whole page from the facts. `staff`: a staff login sees only what is its own (this phone), never the business's lines. */
 export function setupView(f: SetupFacts, opts: { staff?: boolean } = {}): SetupView {
-  const lines: SetupLine[] = DEFS.filter((d) => !opts.staff || !d.owner).map((d) => {
+  const lines: SetupLine[] = DEFS.filter((d) => (!opts.staff || !d.owner) && (!d.show || d.show(f))).map((d) => {
     const state = d.state(f);
     return {
       key: d.key, group: d.group, emoji: d.emoji, en: d.en, hi: d.hi, subEn: d.subEn, subHi: d.subHi,

@@ -1687,7 +1687,7 @@ function Onboard() {
       // synced now, never the new site's about / address ahead of the owner's answer.
       const rebuilds = siteChanged && hadLiveCard.current;
       await syncCardFromSetup({
-        name: you.name.trim(), business: bizName, photo: you.photo || null, logo: biz.logo || null, phone, ...(factsLoaded.current ? { whatsapp: youFacts().whatsapp, phone2: youFacts().phone2 } : {}),
+        name: you.name.trim(), business: bizName, gstin: /^\d{2}[0-9A-Z]{13}$/.test(gst) ? gst : undefined, photo: you.photo || null, logo: biz.logo || null, phone, ...(factsLoaded.current ? { whatsapp: youFacts().whatsapp, phone2: youFacts().phone2 } : {}),
         oldPhoto: before?.photo_url ?? null, oldLogo: before?.logo_url ?? null,
         ...(rebuilds ? {} : { facts: { about: (biz.about ?? "").trim(), oldAbout: atLoad.current.about, hours: facts.hours, oldHours: atLoad.current.hours, address: [(biz.address ?? "").trim(), city].filter(Boolean).join(", "), oldAddress: atLoad.current.address, map: (biz.map ?? "").trim(), ...linksSync(), banner: facts.bannerUrl, oldBanner: atLoad.current.banner, photos: facts.photos, oldPhotos: atLoad.current.photos, designation: facts.designation, oldDesignation: atLoad.current.designation ?? "" } }),
       }).catch(() => undefined);
