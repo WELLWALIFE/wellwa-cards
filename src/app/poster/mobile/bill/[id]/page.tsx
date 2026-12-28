@@ -62,7 +62,7 @@ function BillView() {
 
   async function act(action: string, extra: Record<string, unknown> = {}) {
     setBusy(action); setNote(null);
-    let r: { ok: boolean; data: { bill?: BillRow; paper?: string; sent?: boolean; link?: string; error?: string; hi?: string } };
+    let r: { ok: boolean; data: { bill?: BillRow; paper?: string; sent?: boolean; link?: string; error?: string; hi?: string; note?: { en: string; hi: string } } };
     try { r = await api(`/api/mobile/bills/${id}`, { method: "PATCH", json: { as: ws.as || undefined, action, ...extra } }); }
     catch { setBusy(""); setNote({ ok: false, t: T("No internet. Try again when the network is back.", "इंटरनेट नहीं है। नेटवर्क आने पर फिर करें।") }); return; }
     setBusy("");
@@ -78,7 +78,7 @@ function BillView() {
     if (action === "advance") void load();
     if (action === "convert" && r.data.bill) { router.push(`/poster/mobile/bill/${r.data.bill.id}${asQ ? `${asQ}&` : "?"}new=1`); return; }
     if (r.data.bill) setD((x) => (x ? { ...x, bill: r.data.bill! } : x));
-    setNote({ ok: true, t: T("✅ Saved.", "✅ Save हो गया।") });
+    setNote({ ok: true, t: r.data.note ? `✅ ${T(r.data.note.en, r.data.note.hi)}` : T("✅ Saved.", "✅ Save हो गया।") });
     if (action === "pay") payKey.current = newClientId();
     setPay({ mode: "cash", amount: "" }); setCancelling(false);
   }
@@ -135,7 +135,7 @@ function BillView() {
 
       {cancelling && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-danger/40 bg-danger/5 p-3 print:hidden">
-          <p className="w-full text-[12px] text-muted">{T("Cancel is for a bill made by mistake.", "रद्द करना गलती से बने बिल के लिए है।")}<FieldTip lang={lang} en="The whole bill is cancelled, all its stock comes back, and it leaves today's sale. The bill stays in the list marked Cancelled, with your reason and name." hi="पूरा बिल रद्द होता है, उसका सारा स्टॉक वापस आता है, और वो आज की बिक्री से हट जाता है। बिल list में 'रद्द' लिखा रहता है, आपकी वजह और नाम के साथ।" /></p>
+          <p className="w-full text-[12px] text-muted">{T("Cancel is for a bill made by mistake.", "रद्द करना गलती से बने बिल के लिए है।")}<FieldTip lang={lang} en="The whole bill is cancelled, all its stock comes back, and it leaves today's sale. The bill stays in the list marked Cancelled, with your reason and name. An old phone taken in exchange on it leaves your stock again: give it back to the customer." hi="पूरा बिल रद्द होता है, उसका सारा स्टॉक वापस आता है, और वो आज की बिक्री से हट जाता है। बिल list में 'रद्द' लिखा रहता है, आपकी वजह और नाम के साथ। इस पर exchange में लिया पुराना फ़ोन आपके stock से हट जाता है: उसे ग्राहक को लौटा दें।" /></p>
           <input className={`${inp} flex-1`} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={T("Why is it cancelled?", "क्यों रद्द कर रहे हैं?")} />
           <button type="button" disabled={!reason.trim() || !!busy} onClick={() => void act("cancel", { reason })} className="rounded-lg bg-danger px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{T("Cancel this bill", "ये बिल रद्द करें")}</button>
         </div>
