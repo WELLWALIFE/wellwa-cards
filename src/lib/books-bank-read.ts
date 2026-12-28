@@ -9,13 +9,14 @@ export type SheetIn = { name: string; rows: Cell[][] };
 
 /* ---------------- a date, an amount ---------------- */
 
-export type DayWay = "dmy" | "mdy";
+/** "turned": an American Excel had the bank's file open. It takes "01/12/2026" for 12 January and leaves "13/12/2026" as a text. */
+export type DayWay = "dmy" | "mdy" | "turned";
 const MONTH: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
 /** "01/04/2026", "1-Apr-26", "01 APR 2026", "2026-04-01 10:05:00" → "2026-04-01"; "" when it is no date. `serial`: a bare number is Excel's day number. */
 export function dayIn(c: Cell | undefined, way: DayWay = "dmy", serial = false): string {
   if (typeof c === "number") return serial && c > 36_000 && c < 61_000 ? addDays("1899-12-30", Math.floor(c)) : "";
   const s = (c ?? "").trim(), make = (y: string, m: number | string, d: string) => { const day = `${y.length === 2 ? `20${y}` : y}-${String(m).padStart(2, "0")}-${d.padStart(2, "0")}`; return isDay(day) ? day : ""; };
-  let m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?!\d)/.exec(s); if (m) return make(m[1], m[2], m[3]);
+  let m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?!\d)/.exec(s); if (m) return way === "turned" ? make(m[1], m[3], m[2]) : make(m[1], m[2], m[3]);
   m = /^(\d{1,2})[-/. ](\d{1,2})[-/. ](\d{4}|\d{2})(?!\d)/.exec(s); if (m) return way === "mdy" ? make(m[3], m[1], m[2]) : make(m[3], m[2], m[1]);
   m = /^(\d{1,2})(?:st|nd|rd|th)?[-/., ]*([a-z]{3,9})[-/., ']*(\d{4}|\d{2})(?!\d)/i.exec(s); if (m) return make(m[3], MONTH[m[2].slice(0, 3).toLowerCase()] ?? 0, m[1]);
   m = /^([a-z]{3,9})[-/. ]*(\d{1,2})(?:st|nd|rd|th)?[-/., ]+(\d{4}|\d{2})(?!\d)/i.exec(s); if (m) return make(m[3], MONTH[m[1].slice(0, 3).toLowerCase()] ?? 0, m[2]);
@@ -74,6 +75,7 @@ export type Statement = {
   /** before the first line and after the last one */ open: number | null; close: number | null;
   /** lines whose balance follows from the line before, and where it does not */ checked: number; holes: Hole[];
   /** last digits of the account number printed above */ no: string; /** rows with a date whose amount could not be read */ odd: number;
+  /** day and month stood the wrong way round and were put right, or it looks so and nothing in the file proves it */ turned?: "fixed" | "maybe";
 };
 export type NoStatement = { ok: false; /** columns: no heading was found that names a date and an amount · none: it was found, but no line stands under it */ why: "columns" | "none"; sample: { sheet: number; name: string; at: number; rows: string[][] }[] };
 /** What the owner says about the columns, when they were not found. */
@@ -101,7 +103,15 @@ function fromRows(rows: Cell[][], { sheet, head, cols }: Told, today: string): S
   /* day first, or month first (a file saved by an Excel set to America) */
   const cells = under.map((r) => r[dayCol]).filter((c) => c !== undefined && c !== ""), serial = !cells.some((c) => typeof c === "string" && dayIn(c));
   const wayScore = (way: DayWay) => { const ds = cells.map((c) => dayIn(c, way, serial)).filter(Boolean); let up = 0, down = 0, late = 0; ds.forEach((d, i) => { if (d > today) late++; if (i && d < ds[i - 1]) down++; if (i && d > ds[i - 1]) up++; }); return ds.length * 4 - Math.min(up, down) - late * 4; };
-  const way: DayWay = wayScore("mdy") > wayScore("dmy") ? "mdy" : "dmy";
+  // Dates that are all up to the 12th beside texts that all are from the 13th on: the American Excel took what it could read its own way.
+  const paid = under.filter((r) => (amountIn(at(r, "out"))?.p ?? 0) !== 0 || (amountIn(at(r, "in"))?.p ?? 0) !== 0 || (amountIn(at(r, "amount"))?.p ?? 0) !== 0).map((r) => r[dayCol]);
+  const cut = (re: RegExp) => paid.flatMap((c) => { const m = typeof c === "string" ? re.exec(c.trim()) : null; return m ? [[Number(m[1]), Number(m[2])]] : []; }), whole = cut(/^\d{4}-(\d\d)-(\d\d)(?!\d)/), typed = cut(/^(\d{1,2})[-/. ](\d{1,2})[-/. ](?:\d{4}|\d{2})(?!\d)/);
+  const turned = whole.length > 0 && typed.length > 0 && whole.every(([, d]) => d <= 12) && typed.every(([d, m]) => d > 12 && m <= 12);
+  // No text beside them, and every date on the same day of another month: perhaps the first days of one month.
+  const maybe = !typed.length && new Set(whole.map(([m]) => m)).size > 2 && new Set(whole.map(([, d]) => d)).size === 1 && whole[0][1] <= 12;
+  const way: DayWay = turned ? "turned" : wayScore("mdy") > wayScore("dmy") ? "mdy" : "dmy";
+  /* a bank that prints withdrawals with a minus does it on all of them; one minus among the others is money that came back */
+  const minus = (k: "out" | "in") => { let n = 0; for (const r of under) if (dayIn(r[dayCol], way, serial)) n += Math.sign(amountIn(at(r, k))?.p ?? 0); return n < 0 ? -1 : 1; }, outWay = minus("out"), inWay = minus("in");
   /* lines */
   const raw: Raw[] = []; let odd = 0, open: number | null = null, joined = false;
   for (const r of under) {
@@ -115,7 +125,7 @@ function fromRows(rows: Cell[][], { sheet, head, cols }: Told, today: string): S
     if (!moved) { if (bal !== null && open === null && !raw.length && (BROUGHT.test(text) || r.some((c) => BROUGHT.test(cellText(c))))) open = bal; else if (day <= today && !(bal !== null && (BROUGHT.test(text) || /closing balance/i.test(text)))) odd++; joined = false; continue; }
     if (day > today) { odd++; joined = false; continue; }
     let p: number, side: -1 | 0 | 1;
-    if (out || came) { p = Math.abs(came?.p ?? 0) - Math.abs(out?.p ?? 0); side = p < 0 ? -1 : 1; p = Math.abs(p); }
+    if (out || came) { p = inWay * (came?.p ?? 0) - outWay * (out?.p ?? 0); side = p < 0 ? -1 : 1; p = Math.abs(p); }
     else { const o = one as { p: number; side: -1 | 0 | 1 }; side = o.side || markOf(at(r, "side")) || (o.p < 0 ? -1 : 0); p = Math.abs(o.p); }
     if (!p) { joined = false; continue; }
     raw.push({ day, text, ref: ref === text ? "" : ref, p, side, bal }); joined = true;
@@ -140,7 +150,7 @@ function fromRows(rows: Cell[][], { sheet, head, cols }: Told, today: string): S
   let checked = 0; const holes: Hole[] = [];
   for (let i = 1; i < lines.length; i++) { const a = lines[i - 1], z = lines[i]; if (a.bal === null || z.bal === null) continue; const gap = z.bal - z.paise - a.bal; if (gap) holes.push({ after: a.day, before: z.day, paise: gap }); else checked++; }
   const days = lines.map((l) => l.day).sort(), first = lines[0];
-  return { ok: true, sheet, head, cols, way, rows: lines, from: days[0], to: days[days.length - 1], open: first.bal === null ? open : first.bal - first.paise, close: lines[lines.length - 1].bal, checked, holes, no: numberIn(rows.slice(0, head)), odd };
+  return { ok: true, sheet, head, cols, way, rows: lines, from: days[0], to: days[days.length - 1], open: first.bal === null ? open : first.bal - first.paise, close: lines[lines.length - 1].bal, checked, holes, no: numberIn(rows.slice(0, head)), odd, ...(turned ? { turned: "fixed" as const } : maybe ? { turned: "maybe" as const } : {}) };
 }
 const markOf = (c: Cell | undefined): -1 | 0 | 1 => { const s = cellText(c).toLowerCase().replace(/[^a-z]/g, ""); return /^(d|dr|debit|debited|w|wdl|withdrawal)$/.test(s) ? -1 : /^(c|cr|credit|credited|dep|deposit)$/.test(s) ? 1 : 0; };
 /** The account number printed above the lines: only its last four digits are used. */
@@ -168,8 +178,10 @@ export function whatIsNew(kept: Kept[], rows: BankRow[]): { fresh: Fresh[]; same
   pass((k, r) => k.day === r.day && bal(k, r));
   // One file shows the day of the payment, another the day it was booked.
   pass((k, r) => near(k.day, r.day) && bal(k, r) && words(k) === words(r) && words(r).length > 9);
-  // Two numbers that are both there and differ are two payments; else the count of the day decides.
-  pass((k, r) => k.day === r.day && !(letters(k.ref).length > 5 && letters(r.ref).length > 5 && letters(k.ref) !== letters(r.ref)));
+  // Two numbers that are both there and differ are two payments; else the count of the day decides. Not on the file's first day: it may
+  // begin in the middle of it, and then a line with another balance and other words is another payment.
+  const first = rows.reduce((a, r) => (!a || r.day < a ? r.day : a), "");
+  pass((k, r) => k.day === r.day && !(letters(k.ref).length > 5 && letters(r.ref).length > 5 && letters(k.ref) !== letters(r.ref)) && !(r.day === first && k.bal !== null && r.bal !== null));
   const top = new Map<string, number>(); for (const k of kept) { const key = `${k.day}:${k.paise}`; top.set(key, Math.max(top.get(key) ?? 0, k.n)); }
   const fresh: Fresh[] = [], same: (Kept & { seq: number; now: BankRow })[] = [];
   rows.forEach((r, seq) => { const k = of[seq]; if (k) { same.push({ ...k, seq, now: r }); return; } const key = `${r.day}:${r.paise}`, n = (top.get(key) ?? 0) + 1; top.set(key, n); fresh.push({ ...r, n, seq }); });

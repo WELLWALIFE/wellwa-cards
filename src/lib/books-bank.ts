@@ -99,13 +99,20 @@ export function ruleFor(paise: number, s: Said, rules: Rule[]): Rule | null {
 
 /* ---------------- what the words alone tell ---------------- */
 
+/** Words a bank uses for its own charges. Any other word beside them ("labour charges", a name) may mean a payment to somebody. */
+const FEES = new Set(("charge charges chrg chrgs chg chgs fee fees amc maint maintenance annual yearly half quarter quarterly qtr month monthly sms alert alerts insta instant instaalert atm card visa rupay mastercard cash book issue issued issuance stop statement stmt passbook duplicate min bal minimum balance average avg mab amb aqb qab nmc non "
+  + "nonmaint locker processing markup folio handling counting excess limit return returned rtn ret bounce bounced dishonour unpaid inward outward mandate registration standing instruction pos edc rental terminal service services srv consolidated misc penal penalty renewal gst cgst sgst igst ugst cess tax incl including inclusive nfs reversal reversed refund").split(" "));
+/** Money sent to or by somebody: what stands there may be that person's words, not the bank's. */
+const SENT = /\b(UPI|BHIM|NEFT|RTGS|IMPS|MMT|TPT|INFT?|ACH|NACH|ECS)\b/i;
 /** Bank charges, interest, cash and the like. `sure` only where the words leave no doubt. */
-export function wordsGuess(text: string, paise: number): { acc: string; sure: boolean } | null {
-  const t = ` ${text.toLowerCase().replace(/[^a-z0-9]+/g, " ")} `, out = paise < 0, big = Math.abs(paise), is = (re: RegExp) => re.test(t);
+export function wordsGuess(text: string, paise: number, s: Said = saidIn(text)): { acc: string; sure: boolean } | null {
+  const t = ` ${text.toLowerCase().replace(/[^a-z0-9]+/g, " ")} `, out = paise < 0, big = Math.abs(paise), is = (re: RegExp) => re.test(t), sent = SENT.test(text) || !!s.vpa;
+  const fee = is(/ (chrgs?|chgs?|charges?|amc|sms alert|min bal|minimum balance|non maint\w*|annual fee|processing fee|markup fee|folio) /) && !is(/ (school|college|parking|hospital|courier|freight) /), own = !s.vpa && !(sent && s.digits.length) && s.words.every((w) => /^\d+$/.test(w) || FEES.has(w));
   if (out) {
-    if (is(/ (atm|atw|nwd|eaw|atl|atm wdl|cash wdl|cash withdrawal|csh wdl|cash paid) /)) return { acc: "cash", sure: true };
-    if (is(/ int(erest)? (coll|collected|debit|charged|recovered|on od|on cc) | (od|cc) int(erest)? /)) return { acc: "interest", sure: true };
-    if (is(/ (chrgs?|chgs?|charges?|amc|sms alert|min bal|minimum balance|non maint\w*|annual fee|processing fee|markup fee|folio) /) && !is(/ (school|college|parking|hospital|courier|freight) /)) return { acc: "charges", sure: big <= 2000_00 };
+    if (is(/ int(erest)? (coll|collected|debit|charged|recovered|on od|on cc) | (od|cc) int(erest)? /)) return { acc: "interest", sure: !sent };
+    // Cash from the machine with its charge in one sum, or the charge of it alone: the words are the same.
+    const drawn = is(/ (atw|nwd|eaw|atl|atm wdl|cash wdl|cash withdrawal|csh wdl|cash paid) /); if (fee) return drawn && big > 300_00 ? { acc: "cash", sure: false } : { acc: "charges", sure: own && !drawn && big <= 2000_00 };
+    if (drawn || is(/ atm /)) return { acc: "cash", sure: !sent && !(is(/ cash paid /) && !is(/ self /)) };
     if (is(/ (gst|gstn|cbic|cpin|pmt 06) /)) return { acc: "gst_paid", sure: false };
     if (is(/ (income ?tax|itax|cbdt|direct tax|advance tax|tin ?2 0) /)) return { acc: "advance_tax", sure: false };
     if (is(/ (epfo?|esic?) /)) return { acc: "pf_pay", sure: false };
@@ -118,8 +125,9 @@ export function wordsGuess(text: string, paise: number): { acc: string; sure: bo
     if (is(/ rent /)) return { acc: "rent", sure: false };
     return null;
   }
-  if (is(/ (cash dep|cash deposit|by cash|cdm|csh dep|cash recd|cash received|cash dept) /)) return { acc: "cash", sure: true };
-  if (is(/ int(erest)? (pd|paid|credit|credited|cap|capitalised) | credit interest | sb int | int pd /)) return { acc: "interest_in", sure: true };
+  if (fee) return own ? { acc: "charges", sure: false } : null;
+  if (is(/ (cash dep|cash deposit|by cash|cdm|csh dep|cash recd|cash received|cash dept) /)) return { acc: "cash", sure: !sent };
+  if (is(/ int(erest)? (pd|paid|credit|credited|cap|capitalised) | credit interest | sb int | int pd /)) return { acc: "interest_in", sure: !sent };
   return null;
 }
 
@@ -203,7 +211,7 @@ export function ideasFor(lines: BankLine[], c: Ctx): Map<string, Idea> {
     };
     if (r && c.ok(r.acc) && r.acc !== bankKey(l.account)) { make(r.acc, true, "rule", r); continue; }
     const loan = l.paise < 0 ? c.loans.find((x) => (x.emi > 0 && Math.abs(-l.paise - x.emi) <= 200) || (nameFit(x.name, s) >= 0.99 && /\b(emi|ach|nach|ecs|loan)\b/i.test(l.text))) : undefined; if (loan) { make(loan.key, false, "loan"); continue; }
-    const g = wordsGuess(l.text, l.paise); if (g?.sure) { make(g.acc, true, "words"); continue; }
+    const g = wordsGuess(l.text, l.paise, s); if (g?.sure) { make(g.acc, true, "words"); continue; }
     const owing = (l.paise > 0 ? c.customers : c.suppliers).map((o) => ({ o, x: (o.phone && s.phones.includes(o.phone) ? 50 : 0) + Math.round(40 * nameFit(o.name, s)) + (o.bills.some((x) => x.left === amount) ? 30 : o.total === amount ? 25 : 0) })).filter((o) => o.x >= 30).sort((a, b) => b.x - a.x);
     // Only the amount fits: good for a proposal when nobody else owes just that, and it is no round sum.
     if (owing[0] && (owing[0].x > 30 || (amount % 500_00 !== 0 && !owing[1])) && !(owing[1] && owing[1].x === owing[0].x)) { make(l.paise > 0 ? "customers" : "suppliers", false, "due", owing[0].o); continue; }
@@ -219,9 +227,9 @@ export function isHeld(locked: string, day: string, i: Idea, money: Map<string, 
   return (day <= locked && (i.gap !== 0 || ms.some((m) => m.how === "way"))) || ms.some((m) => m.day <= locked && (m.how === "other" || m.how === "guess"));
 }
 
-/** An EMI the owner pays by hand: a month's interest on what is left, the rest lowers the loan. When the EMIs come by themselves, anything else that goes to the loan is a part payment. */
-export function loanSplit(l: Pick<LoanData, "bp" | "auto">, left: number, paise: number): { interest: number; principal: number } {
-  const month = l.auto ? 0 : Math.min(paise, Math.round((Math.max(0, left) * l.bp) / 120000)), principal = Math.min(paise - month, Math.max(0, left)); return { interest: paise - principal, principal };
+/** An EMI the owner pays by hand: a month's interest on what is left, the rest lowers the loan. `had`: what of this month's interest is written already (somebody who pays a little every day owes it once). When the EMIs come by themselves, anything else that goes to the loan is a part payment. */
+export function loanSplit(l: Pick<LoanData, "bp" | "auto">, left: number, paise: number, had = 0): { interest: number; principal: number } {
+  const month = l.auto ? 0 : Math.min(paise, Math.max(0, Math.round((Math.max(0, left) * l.bp) / 120000) - had)), principal = Math.min(paise - month, Math.max(0, left)); return { interest: paise - principal, principal };
 }
 
 /** For choosing by hand: payments of the same direction, the likely ones first. */

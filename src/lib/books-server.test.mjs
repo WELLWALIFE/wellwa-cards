@@ -53,6 +53,16 @@ test("an expense goes into Expenses, and its bank and its head can be put right"
   bad(await post({ action: "move", what: "money", id: r.id, to: "rent" })); bad(await post({ action: "move", what: "head", id: r.id, to: "cash" })); await sound();
 });
 
+test("an expense typed in the books is written once, however often one tap comes", async () => {
+  const { post, db, bank, close } = open(), was = await close("insurance"), one = { action: "spend", acc: "insurance", from: bank, paise: 432100, day: TODAY, note: "TEST policy", client_id: "spend-1" }, mine = () => db.ms_expenses.filter((e) => e.note === "TEST policy"), lost = deaf("POST", "ms_expenses", 1, true); await post(one); lost(); assert.equal(mine().length, 1, "written, but nobody heard it");
+  const a = good(await post(one)), b = good(await post(one)); assert.equal(a.id, b.id); assert.equal(mine().length, 1); assert.equal(await close("insurance"), was + 432100); good(await post({ ...one, client_id: "spend-2" })); assert.equal(mine().length, 2, "another tap is another expense");
+  const old = { ...one }; delete old.client_id; good(await post(old)); good(await post(old)); assert.equal(mine().length, 4, "a page from before sends no name: as it was");
+});
+test("the first morning's GST could not be read: no books rather than books without it", async () => {
+  const { get, put, off } = open(), month = made.facts.setup.begin.slice(0, 7); put("ms_gst_months", [{ owner_id: OWNER, month, opening: { igst: 100000_00, cgst: 0, sgst: 0 } }]); const real = globalThis.fetch, was = good(await get("view=trial"));
+  globalThis.fetch = async (u, init) => (String(u).includes("/rest/v1/ms_gst_months?") ? new Response("{}", { status: 503 }) : real(u, init)); bad(await get("view=trial"), 502); globalThis.fetch = real; assert.deepEqual(good(await get("view=trial")).trial, was.trial);
+  off.add("ms_gst_months"); good(await get("view=trial")); off.delete("ms_gst_months");
+});
 test("paying a supplier: the oldest bill first, once per tap, the rest is an advance with them", async () => {
   const { post, get, sound, bank, db } = open(), sup = async (p) => good(await get("", OWNER, RD)).suppliers.find((s) => !p || s.party === p), was = good(await get("", OWNER, RD)).suppliers.find((s) => s.open.length > 1), pay = { action: "give", party: was.party, name: was.name.en, phone: was.phone, paise: was.open[0].left + 100, day: TODAY, acc: bank, mode: "upi", ref: "UTR TEST 1", client_id: "g1" };
   assert.equal(good(await post(pay, OWNER, RD)).ids.length, 2); await post(pay, OWNER, RD); let now = await sup(was.party); assert.equal(now.paise, was.paise - pay.paise, "the same tap twice pays once"); assert.ok(!now.open.some((o) => o.id === was.open[0].id)); assert.equal(db.ms_purchases.find((p) => p.id === was.open[0].id).paid_paise, db.ms_purchases.find((p) => p.id === was.open[0].id).total_paise); await sound();

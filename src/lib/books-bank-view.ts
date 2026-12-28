@@ -1,6 +1,6 @@
 // The bank page (/poster/mobile/books/bank) as it is drawn: every line with its proposal in words, what a settled line is, and the bank
 // against the books. Pure; the proposals are lib/books-bank.ts, the names lib/books-words.ts. Tested in books-bank-server.test.mjs.
-import { accOf, balancesOn, balOf, COUNTER, type BankData, type BookAccount, type Books, type Entry, type Facts, type Say, type Src } from "@/lib/books";
+import { accOf, balancesOn, balOf, COUNTER, type BankData, type BookAccount, type Books, type Entry, type Facts, type Say, type Src, type VoucherRow } from "@/lib/books";
 import { addDays, type LoanData } from "@/lib/books-assets";
 import { bankKey, byLine, ideasFor, isOpen, loanSplit, moneyFor, reconcile, ruleWords, saidIn, takenBy, wordsGuess, type BankLine, type ChequeIn, type Ctx, type Idea, type Link, type Money, type Owing, type Recon, type Rule } from "@/lib/books-bank";
 import type { Hole } from "@/lib/books-bank-read";
@@ -32,6 +32,19 @@ export function ctxOf(b: Books, f: Pick<Facts, "bills" | "purchases">, accounts:
 }
 /** What is left of a loan on the evening before `day`, as plus. */
 export const loanLeft = (b: Books, key: string, day: string) => Math.max(0, -balOf(balancesOn(b, day), key));
+/** Interest on a loan that is written in this month (YYYY-MM) already. An entry that is nothing but interest names the loan as its `party`. */
+const interestHad = (vouchers: VoucherRow[], key: string, month: string) => vouchers.reduce((a, v) => a + (!v.cancelled && v.day.startsWith(month) && v.lines.some((l) => l.acc === key || l.party === key) ? v.lines.reduce((x, l) => x + (l.acc === "interest" ? l.p : 0), 0) : 0), 0);
+/** Payments to loans, one after the other: what the ones before paid off, and the interest of a month they took, counts for the next. */
+export function loanCuts(b: Books, vouchers: VoucherRow[], accounts: BookAccount[]) {
+  const paid = new Map<string, number>(), had = new Map<string, number>(), at = (acc: string, day: string) => `${acc} ${day.slice(0, 7)}`;
+  return {
+    of(acc: string, day: string, paise: number): { interest: number; principal: number } | null {
+      const loan = accounts.find((a) => a.kind === "loan" && `loan:${a.id}` === acc), k = at(acc, day); if (!loan) return null;
+      if (!had.has(k)) had.set(k, interestHad(vouchers, acc, day.slice(0, 7))); return loanSplit(loan.data as unknown as LoanData, loanLeft(b, acc, day) - (paid.get(acc) ?? 0), paise, had.get(k));
+    },
+    keep(acc: string, day: string, cut: { interest: number; principal: number }) { const k = at(acc, day); paid.set(acc, (paid.get(acc) ?? 0) + cut.principal); had.set(k, (had.get(k) ?? 0) + cut.interest); },
+  };
+}
 
 /* ---------------- words ---------------- */
 
@@ -51,15 +64,17 @@ export function moneyView(b: Books, get: (id: string) => Entry | undefined, m: P
 }
 export type OpenList = { total: number; /** how many are clear, by what they are */ sure: { same: number; new: number; pair: number; cheque: number }; ask: number; rows: OpenView[] };
 export type Show = "all" | "sure" | "ask";
-export function openView(b: Books, all: KeptLine[], account: string, c: Ctx, accounts: BookAccount[], show: Show, most: number): OpenList {
+export function openView(b: Books, all: KeptLine[], account: string, c: Ctx, accounts: BookAccount[], vouchers: VoucherRow[], show: Show, most: number): OpenList {
   const lines = all.filter((l) => l.account === account && isOpen(l)).sort(byLine), ideas = ideasFor(lines, c), get = entriesOf(b), by = new Map(c.money.map((m) => [m.id, m])), line = new Map(all.map((l) => [l.id, l])), chq = new Map(c.cheques.map((q) => [q.id, q]));
   const sure = { same: 0, new: 0, pair: 0, cheque: 0 }; for (const l of lines) { const i = ideas.get(l.id); if (i?.sure) sure[i.k]++; } const n = sure.same + sure.new + sure.pair + sure.cheque;
+  const interest = new Map<string, number>(), cuts = loanCuts(b, vouchers, accounts);
+  for (const l of lines) { const i = ideas.get(l.id), cut = l.paise < 0 && i?.k === "new" ? cuts.of(i.acc, l.day, -l.paise) : null; if (cut && i?.k === "new") { interest.set(l.id, cut.interest); cuts.keep(i.acc, l.day, cut); } }
   const view = (l: KeptLine): IdeaView | null => {
     const i = ideas.get(l.id); if (!i) return null;
     if (i.k === "same") return { ...i, rows: i.ids.slice(0, 30).map((id) => moneyView(b, get, by.get(id) ?? { id, p: 0 })) };
     if (i.k === "cheque") { const q = chq.get(i.id); return { ...i, no: q?.no ?? "", name: q?.name ?? "", day: q?.day ?? "" }; }
     if (i.k === "pair") { const o = line.get(i.id); return { ...i, day: o?.day ?? "", text: o?.text ?? "" }; }
-    const loan = l.paise < 0 && i.acc.startsWith("loan:") ? accounts.find((a) => `loan:${a.id}` === i.acc) : undefined; return loan ? { ...i, interest: loanSplit(loan.data as unknown as LoanData, loanLeft(b, i.acc, l.day), -l.paise).interest } : i;
+    return interest.has(l.id) ? { ...i, interest: interest.get(l.id) } : i;
   };
   const pick = lines.filter((l) => show === "all" || !!ideas.get(l.id)?.sure === (show === "sure"));
   return { total: lines.length, sure, ask: lines.length - n, rows: pick.slice(0, most).map((l) => ({ id: l.id, day: l.day, paise: l.paise, text: l.text, ref: l.ref, ...(l.lost ? { lost: true as const } : {}), ...(c.locked && l.day <= c.locked ? { held: true as const } : {}), mem: !!ruleWords(saidIn(l.text, l.ref)), idea: view(l) })) };
@@ -85,7 +100,7 @@ export function reconView(b: Books, all: KeptLine[], account: string, day: strin
 /* ---------------- reading a statement in ---------------- */
 
 /** What the owner sees of a file before saying yes. `other`: the file names another account than the one chosen. */
-export type Look = { from: string; to: string; lines: number; fresh: number; same: number; before: number; open: number | null; close: number | null; /** the printed balances were checked line by line */ checked: boolean; holes: Hole[]; odd: number; other: string; rows: { day: string; text: string; paise: number }[] };
+export type Look = { from: string; to: string; lines: number; fresh: number; same: number; before: number; open: number | null; close: number | null; /** the printed balances were checked line by line */ checked: boolean; holes: Hole[]; odd: number; other: string; /** day and month stood the wrong way round (lib/books-bank-read.ts) */ turned?: "fixed" | "maybe"; rows: { day: string; text: string; paise: number }[] };
 /** A statement that was read in. */
 export type FileView = { id: string; account: string; name: string; from_day: string; to_day: string; open_paise: number | null; close_paise: number | null; lines: number; added: number; created_by_name: string; created_at: string };
 
@@ -95,5 +110,5 @@ export type Make = { acc: string; party: string; name: string; phone: string; no
 export type Do = { line: string; /** entries it is */ same?: string[]; /** the account for a difference, or "more": the rest comes in another line */ rest?: string; cheque?: string; /** not for the books; with `pair` the line that takes it back */ skip?: boolean; pair?: string; make?: Make; /** the next line of this kind is proposed the same way */ remember?: boolean };
 export const doOf = (line: string, i: Idea): Do => (i.k === "same" ? { line, same: i.ids } : i.k === "cheque" ? { line, cheque: i.id } : i.k === "pair" ? { line, skip: true, pair: i.id } : { line, make: { acc: i.acc, party: i.party, name: i.name, phone: i.phone, note: "", bill: i.bill?.id ?? "" } });
 /** Is the bank's own wording enough, so that nothing has to be remembered? */
-export const plainWords = (l: Pick<BankLine, "text" | "paise">, acc: string) => { const g = wordsGuess(l.text, l.paise); return !!g?.sure && g.acc === acc; };
+export const plainWords = (l: Pick<BankLine, "text" | "ref" | "paise">, acc: string) => { const g = wordsGuess(l.text, l.paise, saidIn(l.text, l.ref)); return !!g?.sure && g.acc === acc; };
 export type { Link };

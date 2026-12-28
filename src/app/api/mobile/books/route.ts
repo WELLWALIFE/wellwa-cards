@@ -59,7 +59,7 @@ export async function POST(request: Request) {
       const acc = String(b.acc ?? ""), from = String(b.from ?? ""), paise = Math.round(Number(b.paise) || 0), day = b.day;
       if (!isSpend(accs, acc)) return fail("Choose what the money was spent on.", "चुनें कि पैसा किस पर ख़र्च हुआ।"); if (!isMoneyAcc(from) || !accs.has(from)) return fail("Choose where the money went from: cash or a bank account.", "चुनें कि पैसा कहाँ से गया: नक़द या bank।");
       if (paise <= 0 || paise > 1e11) return fail("Type the amount.", "रकम लिखें।"); if (!isDay(day) || day > today || day < begin) return fail(`Choose a date from ${begin} to today.`, `${begin} से आज तक की कोई तारीख़ चुनें।`); const stop = stopDay(head, day); if (stop) return stop;
-      const id = await saveSpend(o, { day, acc, from, paise, note: String(b.note ?? "").replace(/\s+/g, " ").trim(), store: access.store }, by); return id ? NextResponse.json({ ok: true, id: `expense:${id}` }) : noSave();
+      const id = await saveSpend(o, { day, acc, from, paise, note: String(b.note ?? "").replace(/\s+/g, " ").trim(), store: access.store }, by, typeof b.client_id === "string" ? b.client_id.slice(0, 60) : ""); return id ? NextResponse.json({ ok: true, id: `expense:${id}` }) : noSave();
     }
     case "move": {
       if (only) return owners();

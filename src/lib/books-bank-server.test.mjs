@@ -96,6 +96,35 @@ test("a supplier, a cheque with a date, cash from the machine, the owner's own m
     good(await x.post({ action: "undo", id: rows[1].id })); assert.deepEqual(await x.sums(), was2);
   }
 });
+test("a loan paid back a little every day: the interest of a month is taken once, in what is proposed and in what is written", async () => {
+  const x = open(), loan = uid(501, 9), key = `loan:${loan}`, two = (n) => String(n).padStart(2, "0"); x.put("ms_book_accounts", [{ id: loan, owner_id: OWNER, kind: "loan", name: "TEST Daily", opening_paise: -100000_00, data: { lender: "TEST Daily", day: "", principal: 100000_00, bp: 1200, emi: 500_00, first: "", from: "", auto: false, secured: false }, active: true }]); const was = await x.sums(), d = async (k) => ((await x.sums())[k] ?? 0) - (was[k] ?? 0);
+  const rows = x.lines([...Array.from({ length: 20 }, (_, i) => ({ day: `2026-11-${two(i + 1)}`, paise: -500_00, text: `ACH D- COLL ${i}` })), { day: "2026-12-01", paise: -500_00, text: "ACH D- COLL X" }, { day: "2026-12-02", paise: -500_00, text: "ACH D- COLL Y" }]), ideas = good(await x.get("tab=open&n=100")).open.rows.map((r) => r.idea); assert.ok(ideas.every((i) => i.acc === key));
+  assert.equal(ideas.slice(0, 20).reduce((a, i) => a + i.interest, 0), 1000_00, "20 payments, one month"); assert.equal(ideas[2].interest, 0); assert.equal(ideas[20].interest + ideas[21].interest, 910_00, "the next month on what is left");
+  const put = (some) => x.post({ action: "do", items: some.map((l) => ({ line: l.id, make: { acc: key, party: "", name: "", phone: "", note: "", bill: "" } })) }); assert.deepEqual(good(await put(rows.slice(0, 1))).failed, []); assert.equal(await d("interest"), 500_00);
+  // The second round knows what the first one wrote, also the entry that is nothing but interest.
+  assert.deepEqual(good(await put(rows.slice(1, 9))).failed, []); assert.deepEqual(good(await put(rows.slice(9))).failed, []); assert.equal(await d("interest"), 1000_00 + 910_00); assert.equal(await d(key), 22 * 500_00 - 1910_00);
+  good(await x.post({ action: "undo", id: rows[0].id })); assert.equal(await d("interest"), 1410_00); good(await put(rows.slice(0, 1))); assert.equal(await d("interest"), 1910_00, "taken back, its interest is open again");
+});
+test("an expense whose answer got lost is written once, with what was chosen last", async () => {
+  const x = open(), was = await x.sums(), [l] = x.lines([{ paise: -640_00, text: "POS 416000XXXXXX1234 TEST PUMP" }]), make = (acc) => ({ action: "do", items: [{ line: l.id, make: { acc, party: "", name: "", phone: "", note: "", bill: "" } }] }), mine = () => x.db.ms_expenses.filter((e) => e.amount_paise === 640_00);
+  const real = globalThis.fetch, deaf = (kind, part) => { let n = 0; globalThis.fetch = async (u, init = {}) => { const r = await real(u, init); return (init.method ?? "GET") === kind && String(u).includes(part) && ++n === 1 ? new Response("{}", { status: 503 }) : r; }; };
+  deaf("POST", "/rest/v1/ms_expenses?"); assert.notEqual((await x.post(make("insurance"))).status, 200); globalThis.fetch = real; assert.equal(mine().length, 1, "it stands there, only nobody heard it"); assert.equal(x.line(l.id).state, "open");
+  assert.deepEqual(good(await x.post(make("travel"))).failed, []); assert.equal(mine().length, 1); const s = await x.sums(); assert.equal((s.travel ?? 0) - (was.travel ?? 0), 640_00); assert.equal(s.insurance ?? 0, was.insurance ?? 0); assert.equal(s[KEY] - was[KEY], -640_00); assert.equal(good(await x.get("tab=open")).open.total, 0);
+  // Taken back and written again: a new one, and the old one is gone.
+  good(await x.post({ action: "undo", id: l.id })); assert.equal(mine().length, 0); assert.deepEqual(await x.sums(), was);
+  // The account beside it was not kept: the line stays open instead of standing on another bank, and the next tap finishes it.
+  let n = 0; globalThis.fetch = async (u, init = {}) => ((init.method ?? "GET") === "POST" && String(u).includes("/rest/v1/ms_book_moves") && ++n === 1 ? new Response("{}", { status: 503 }) : real(u, init)); assert.notEqual((await x.post(make("insurance"))).status, 200); globalThis.fetch = real; assert.equal(x.line(l.id).state, "open");
+  assert.deepEqual(good(await x.post(make("insurance"))).failed, []); assert.equal(mine().length, 1); assert.equal((await x.sums()).insurance - (was.insurance ?? 0), 640_00); assert.equal((await x.sums())[KEY] - was[KEY], -640_00);
+});
+test("many payments in one go: the books are read once, and every bill and purchase gets its part", async () => {
+  const x = open(), dues = good(await x.call(RD, "GET", "?", OWNER)), sup = dues.suppliers.find((s) => s.open.length && s.paise > 3000_00), was = await x.sums(), left0 = sup.open.reduce((a, p) => a + p.left, 0), each = Math.ceil(left0 / 5 / 100) * 100;
+  const owe = new Map(x.db.ms_bills.filter((b) => b.kind === "sale" && b.status === "open" && b.balance_paise > 200_00 && b.customer_phone).map((b) => [b.customer_phone.slice(-10), b.customer_name])), cus = [...owe].slice(0, 6).map(([tel, name]) => ({ party: `t:${tel}`, name: { en: name }, phone: tel })); assert.ok(cus.length > 2);
+  const rows = x.lines([...Array.from({ length: 6 }, (_, i) => ({ paise: -each, n: i + 1, text: `NEFT DR TEST ${i}` })), ...cus.map((c, i) => ({ paise: 100_00 + i, text: `UPI/CR/${i}/SOMEBODY` }))]);
+  const who = (s, acc) => ({ acc, party: s.party, name: s.name.en, phone: s.phone, note: "", bill: "" }), from = x.seen.length, r = good(await x.post({ action: "do", items: rows.map((l, i) => ({ line: l.id, make: i < 6 ? who(sup, "suppliers") : who(cus[i - 6], "customers") })) })); assert.deepEqual(r.failed, []); assert.equal(r.done.length, rows.length);
+  const asked = x.seen.length - from; assert.ok(asked < 60 + rows.length * 18, `${asked} questions to the database for ${rows.length} lines`); assert.equal(x.seen.slice(from).filter((s) => s.startsWith("GET ms_purchases") && s.includes("order=created_at,id")).length, 1, "the books are read once");
+  // Five of the six fill the purchases, the rest is an advance with the supplier.
+  const now = await x.sums(); assert.equal(now.suppliers - (was.suppliers ?? 0), 6 * each); assert.equal(good(await x.call(RD, "GET", "?", OWNER)).suppliers.find((s) => s.party === sup.party)?.open.length ?? 0, 0); assert.equal(now[KEY] - was[KEY], rows.reduce((a, l) => a + l.paise, 0)); assert.equal((now.customers ?? 0) - (was.customers ?? 0), -rows.slice(6).reduce((a, l) => a + l.paise, 0));
+});
 test("part of a payment, a line left out, one that came back, and a bill cancelled afterwards", async () => {
   const x = open(), b = await x.sound(), big = b.entries.find((e) => e.src === "supplier" && e.day >= "2026-08-01" && e.lines.some((l) => l.acc === KEY && l.p < -100_00)), p = big.lines.find((l) => l.acc === KEY).p, half = Math.round(p / 2);
   const rows = x.lines([{ day: big.day, paise: half, text: "UPI/DR/1/PART ONE" }, { day: big.day, paise: p - half + 1, text: "UPI/DR/2/PART TWO" }, { day: big.day, paise: -333_33, text: "UPI/DR/3/WRONG" }, { day: big.day, paise: 333_33, text: "UPI REV/3/WRONG" }]);

@@ -4,11 +4,11 @@ import "server-only";
 // else as an entry of the books. What a line did is kept with it, so it can be taken back as a whole. Proposals: lib/books-bank.ts.
 import { restAsService } from "@/lib/poster-server";
 import { buildBooks, COUNTER, isMoneyAcc, MOVABLE, OWN_ACCS, sideOf, type Acc, type BankData, type Say, type VoucherKind, type VoucherLine } from "@/lib/books";
-import { addDays, type LoanData } from "@/lib/books-assets";
-import { bankKey, checkLinks, isOpen, loanSplit, moneyFor, ruleWords, saidIn, takenBy, type ChequeIn, type LineData, type LineState, type Link, type Money, type Rule } from "@/lib/books-bank";
+import { addDays } from "@/lib/books-assets";
+import { bankKey, checkLinks, isOpen, moneyFor, ruleWords, saidIn, takenBy, type ChequeIn, type LineData, type LineState, type Link, type Money, type Rule } from "@/lib/books-bank";
 import { whatIsNew, type BankRow, type Statement } from "@/lib/books-bank-read";
-import { loanLeft, plainWords, type Do, type FileView, type KeptLine, type Make } from "@/lib/books-bank-view";
-import { C_COLS, chequeById, clearCheque, giveTo, setCheque, takeFrom, type Cheque, type Desk } from "@/lib/books-dues";
+import { loanCuts, plainWords, type Do, type FileView, type KeptLine, type Make } from "@/lib/books-bank-view";
+import { C_COLS, chequeById, clearCheque, giveTo, setCheque, takeFrom, type Cheque, type Desk, type Once } from "@/lib/books-dues";
 import { allRows, cancelVoucher, list, loadBooks, nowIso, saveSpend, saveVoucher, setMoves, type By, type Head, type Loaded } from "@/lib/books-server";
 import { lockedPaper } from "@/lib/books-locks";
 import { sameUpTo } from "@/lib/books-months";
@@ -90,10 +90,13 @@ export type Result = { done: string[]; failed: { line: string; why: Say }[] };
 /** One round of settling: what the books have, what is used up in this round, and the small writes every kind of line needs. */
 class Round {
   readonly done: string[] = []; /** lines that are only tied to an entry: written together at the end */ readonly plain: { l: KeptLine; money: Link[]; moved: Record<string, string | null> }[] = [];
-  readonly by: By; readonly byId: Map<string, KeptLine>; readonly moves: Map<string, string>; /** principal paid in this round, by loan */ readonly paidOff = new Map<string, number>();
-  private readonly taken: ReturnType<typeof takenBy>; private readonly pools = new Map<string, Map<string, Money>>();
-  constructor(readonly d: Desk, readonly bank: Bank) { this.by = { id: d.scope.userId, name: d.access.name, ca: false }; this.byId = new Map(bank.lines.map((l) => [l.id, l])); this.moves = new Map(Object.entries(d.head.moves)); this.taken = takenBy(bank.lines); }
+  readonly by: By; readonly byId: Map<string, KeptLine>; readonly moves: Map<string, string>; readonly loans: ReturnType<typeof loanCuts>;
+  private readonly taken: ReturnType<typeof takenBy>; private readonly pools = new Map<string, Map<string, Money>>(); private once: Once | null;
+  constructor(readonly d: Desk, readonly bank: Bank) { this.by = { id: d.scope.userId, name: d.access.name, ca: false }; this.byId = new Map(bank.lines.map((l) => [l.id, l])); this.moves = new Map(Object.entries(d.head.moves)); this.taken = takenBy(bank.lines); this.loans = loanCuts(bank.x.b, bank.x.facts.vouchers, d.head.accounts); this.once = { all: bank.x, open: new Map() }; }
   get b() { return this.bank.x.b; }
+  /** The books for a payment on bills or purchases, read once for the whole round; after something was taken back they are read again. */
+  async books(): Promise<Once | null> { if (!this.once) { const all = await loadBooks(this.d.o, this.d.setup, this.d.today, this.d.head); this.once = all && all !== "off" ? { all, open: new Map() } : null; } return this.once; }
+  changed() { this.once = null; }
   /** In a locked month nothing is written any more, and no payment gets another account. */
   shut(day: string): Say | null { const to = this.d.head.locks.to; return to && day <= to ? lockedPaper(day) : null; }
   stamp() { return { done_by_name: this.d.access.name, done_at: nowIso() }; }
@@ -120,7 +123,7 @@ async function one(r: Round, item: Do): Promise<Say | null> {
   let l = r.byId.get(item.line); if (!l) return say("This line was not found.", "यह line नहीं मिली।");
   if (!isOpen(l) || r.done.includes(l.id) || r.plain.some((p) => p.l.id === item.line)) return say("This line is settled already.", "यह line पहले ही तय हो चुकी है।");
   // Its entry was cancelled or changed: what the line had written besides it goes first.
-  if (l.lost) { const why = await takeBack(r.d, l, r.bank.x); if (why) return why; l = { ...l, state: "open", money: [], data: { tries: (l.data.tries ?? 0) + 1 }, lost: undefined }; r.byId.set(l.id, l); }
+  if (l.lost) { const why = await takeBack(r.d, l, r.bank.x); if (why) return why; r.changed(); l = { ...l, state: "open", money: [], data: { tries: (l.data.tries ?? 0) + 1 }, lost: undefined }; r.byId.set(l.id, l); }
   if (item.skip) return leaveOut(r, l, item.pair); if (item.same) return tie(r, l, item.same, item.rest ?? ""); if (item.cheque) return pass(r, l, item.cheque); return item.make ? write(r, l, item.make, !!item.remember) : PICK;
 }
 
@@ -171,7 +174,7 @@ async function tieAll(r: Round): Promise<Result["failed"]> {
 async function pass(r: Round, l: KeptLine, id: string): Promise<Say | null> {
   const stop = r.shut(l.day); if (stop) return stop;
   const q = await chequeById(r.d.o, id); if (!q || (q.side === "in" ? q.paise : -q.paise) !== l.paise || !(await r.claim(l))) return CHANGED;
-  const x = await clearCheque(r.d, q, l.day, bankKey(l.account)); if (!x || isSay(x)) { await r.free(l, false); return x ?? NOT_SAVED; }
+  const now = await r.books(), x = now && (await clearCheque(r.d, q, l.day, bankKey(l.account), now)); if (!x || isSay(x)) { await r.free(l, false); return x ?? NOT_SAVED; }
   return r.finish(l, x.parts.map((m) => ({ id: m.id, p: m.paise * Math.sign(l.paise) })), { made: x.ids, cheque: q.id });
 }
 
@@ -190,11 +193,11 @@ async function write(r: Round, l: KeptLine, m: Make, remember: boolean): Promise
 type Parts = { id: string; paise: number }[];
 async function put(r: Round, l: KeptLine, m: Make, a: Acc, who: { party: string; name: string; phone: string } | null): Promise<Parts | Say | null> {
   const { d, b } = r, key = bankKey(l.account), out = l.paise < 0, paise = Math.abs(l.paise), said = saidIn(l.text, l.ref), note = m.note.replace(/\s+/g, " ").trim().slice(0, 200);
-  if (who && ((a.key === "customers" && !out) || (a.key === "suppliers" && out))) { const x = await (out ? giveTo : takeFrom)(d, who, { day: l.day, acc: key, mode: WAY_MODE[said.way], paise, ref: refOf(l), client: clientOf(l), first: m.bill || null }); return !x || isSay(x) ? x : x.parts; }
-  if (out && isSpend(b.accs, a.key)) { const id = await saveSpend(d.o, { day: l.day, acc: a.key, from: key, paise, note: note || (a.key === "charges" || a.key === "interest" ? a.en : said.words.slice(0, 4).join(" ").toUpperCase()), store: d.access.store }, r.by); return id ? [{ id: `expense:${id}`, paise }] : null; }
-  const loan = out && a.key.startsWith("loan:") ? d.head.accounts.find((x) => `loan:${x.id}` === a.key) : undefined, before = r.paidOff.get(a.key) ?? 0, cut = loan ? loanSplit(loan.data as unknown as LoanData, loanLeft(b, a.key, l.day) - before, paise) : null;
-  const other: VoucherLine[] = cut ? [{ acc: a.key, p: cut.principal }, { acc: "interest", p: cut.interest }].filter((x) => x.p) : [{ acc: a.key, ...(who ? { party: who.party, ...(who.name ? { name: who.name } : {}) } : {}), p: -l.paise }];
-  const v = await r.voucher(l, isMoneyAcc(a.key) ? "contra" : out ? "payment" : "receipt", [...other, { acc: key, p: l.paise }], who?.name ?? "", note); if (!v) return null; if (cut) r.paidOff.set(a.key, before + cut.principal); return [{ id: `voucher:${v.id}`, paise }];
+  if (who && ((a.key === "customers" && !out) || (a.key === "suppliers" && out))) { const now = await r.books(), x = now && (await (out ? giveTo : takeFrom)(d, who, { day: l.day, acc: key, mode: WAY_MODE[said.way], paise, ref: refOf(l), client: clientOf(l), first: m.bill || null }, now)); return !x || isSay(x) ? x : x.parts; }
+  if (out && isSpend(b.accs, a.key)) { const id = await saveSpend(d.o, { day: l.day, acc: a.key, from: key, paise, note: note || (a.key === "charges" || a.key === "interest" ? a.en : said.words.slice(0, 4).join(" ").toUpperCase()), store: d.access.store }, r.by, clientOf(l)); return id ? [{ id: `expense:${id}`, paise }] : null; }
+  const cut = out ? r.loans.of(a.key, l.day, paise) : null;
+  const other: VoucherLine[] = cut ? [{ acc: a.key, p: cut.principal }, { acc: "interest", party: a.key, p: cut.interest }].filter((x) => x.p) : [{ acc: a.key, ...(who ? { party: who.party, ...(who.name ? { name: who.name } : {}) } : {}), p: -l.paise }];
+  const v = await r.voucher(l, isMoneyAcc(a.key) ? "contra" : out ? "payment" : "receipt", [...other, { acc: key, p: l.paise }], who?.name ?? "", note); if (!v) return null; if (cut) r.loans.keep(a.key, l.day, cut); return [{ id: `voucher:${v.id}`, paise }];
 }
 
 /* ---------------- taking a line back ---------------- */

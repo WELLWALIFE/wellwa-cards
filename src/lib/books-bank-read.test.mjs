@@ -70,6 +70,30 @@ test("equal amounts on one day are counted, not swallowed", () => {
   // Another shape, without balances and with other words: the count of the day still holds.
   const other = all.map((r) => ({ ...r, bal: null, text: "BY TRANSFER", ref: "" })); assert.equal(whatIsNew(keep(night.fresh, kept), other).fresh.length, 0); assert.equal(whatIsNew(kept, other).fresh.length, 2);
 });
+test("a file that an American Excel had open: 1 December is not 12 January", () => {
+  const L = withBal(10_000_00, [["2026-11-30", "A", "", 100_00], ["2026-12-01", "B", "", -50_00], ["2026-12-02", "C", "", 70_00], ["2026-12-12", "D", "", 5_00], ["2026-12-13", "E", "", -7_00], ["2026-12-27", "F", "", 9_00]]), two = (n) => String(n).padStart(2, "0");
+  // It takes 01/12/2026 for 12 January and keeps 13/12/2026 as a text; both stand in one column.
+  const seen = (day) => { const [y, m, d] = day.split("-"); return Number(d) <= 12 ? `${y}-${two(Number(d))}-${two(Number(m))}` : `${d}/${m}/${y}`; }, sheet = (rows, more = []) => readStatement([{ name: "", rows: [["Date", "Narration", "Debit", "Credit", "Balance"], ...rows.map((r) => [seen(r.day), r.text, r.paise < 0 ? -r.paise / 100 : "", r.paise > 0 ? r.paise / 100 : "", r.bal / 100]), ...more] }], TODAY);
+  const s = sheet(L); assert.deepEqual(core(s.rows), core(L)); assert.equal(s.turned, "fixed"); assert.equal(s.odd, 0);
+  // The bank's own dates, cells or words, stay as they are.
+  const own = readStatement([{ name: "", rows: [["Date", "Narration", "Debit", "Credit", "Balance"], ...L.map((r) => [r.day, r.text, r.paise < 0 ? -r.paise / 100 : "", r.paise > 0 ? r.paise / 100 : "", r.bal / 100])] }], TODAY); assert.deepEqual(core(own.rows), core(L)); assert.equal(own.turned, undefined);
+  // Only the first days of a month: all became dates on the 12th. Nothing in the file proves it, so it is said.
+  const few = L.filter((r) => r.day >= "2026-12-01" && r.day <= "2026-12-12").concat(withBal(0, [["2026-12-05", "G", "", 3_00], ["2026-12-08", "H", "", 3_00]])).sort((a, b) => (a.day < b.day ? -1 : 1)), t = sheet(few); assert.equal(t.turned, "maybe"); assert.ok(t.rows.every((r) => r.day.endsWith("-12")));
+  for (const [name, make] of Object.entries(SHAPES)) assert.equal(readStatement([{ name: "", rows: cells(make(LINES)) }], TODAY).turned, undefined, name);
+});
+test("a minus in the column of withdrawals is money that came back; a column of only minuses is money that went", () => {
+  const L = withBal(1000_00, [["2026-11-01", "A", "", -500_00], ["2026-11-02", "REVERSAL A", "", 500_00], ["2026-11-03", "B", "", -200_00], ["2026-11-04", "C", "", 900_00], ["2026-11-05", "CHQ RETURN C", "", -900_00]]);
+  const rows = [["Date", "Narration", "Withdrawal", "Deposit", "Balance"], ["01/11/2026", "A", 500, "", 500], ["02/11/2026", "REVERSAL A", -500, "", 1000], ["03/11/2026", "B", 200, "", 800], ["04/11/2026", "C", "", 900, 1700], ["05/11/2026", "CHQ RETURN C", "", -900, 800]], s = readStatement([{ name: "", rows }], TODAY); assert.deepEqual(core(s.rows), core(L)); assert.deepEqual(s.holes, []);
+  const bare0 = readStatement([{ name: "", rows: rows.map((r) => r.slice(0, 4)) }], TODAY); assert.deepEqual(core(bare0.rows), core(L), "also when no balance is printed");
+  const all = readStatement([{ name: "", rows: [["Date", "Narration", "Withdrawal", "Deposit", "Balance"], ["01/11/2026", "A", -500, "", 500], ["03/11/2026", "B", -200, "", 300], ["04/11/2026", "C", "", 900, 1200], ["", "Total", 700, 900, ""]] }], TODAY); assert.deepEqual(core(all.rows), [["2026-11-01", -500_00], ["2026-11-03", -200_00], ["2026-11-04", 900_00]]);
+});
+test("a file that begins in the middle of a day: its line of the same amount is another payment", () => {
+  const day = withBal(1000_00, [["2026-11-05", "UPI/TEST RAM", "", 500_00], ["2026-11-05", "UPI/TEST SHYAM", "", 500_00], ["2026-11-06", "UPI/TEST SITA", "", 500_00]]), kept = [{ id: "k1", day: day[0].day, paise: 500_00, n: 1, text: day[0].text, ref: "", bal: day[0].bal }];
+  const got = whatIsNew(kept, day.slice(1)); assert.deepEqual(got.fresh.map((f) => [f.text, f.n]), [["UPI/TEST SHYAM", 2], ["UPI/TEST SITA", 1]]); assert.equal(got.same.length, 0);
+  // The whole day in other words, balances printed: one by one the same. Without a balance the count of the day decides, as before.
+  const both = day.slice(0, 2).map((r, i) => ({ id: `k${i}`, day: r.day, paise: r.paise, n: i + 1, text: r.text, ref: "", bal: r.bal })); assert.equal(whatIsNew(both, day.slice(0, 2).map((r) => ({ ...r, text: "BY TRANSFER" }))).fresh.length, 0);
+  assert.equal(whatIsNew(kept, [{ ...day[1], bal: null }]).fresh.length, 0);
+});
 test("money back on the next day with the same balance is a line of its own", () => {
   const all = withBal(1000_00, [["2026-11-05", "UPI/TEST A/633400000001", "", -500_00], ["2026-11-06", "REV UPI/TEST A/633400000001", "", 500_00], ["2026-11-06", "UPI/TEST A/633400000009", "", -500_00]]), kept = keep(whatIsNew([], all.slice(0, 1)).fresh), next = whatIsNew(kept, all.slice(1));
   assert.equal(next.fresh.length, 2); assert.equal(next.same.length, 0);

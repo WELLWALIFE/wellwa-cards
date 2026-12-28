@@ -36,7 +36,7 @@ export async function GET(request: Request) {
   if (tab === "check") { const last = banks.find((x) => x.id === acc)?.day ?? "", ask = sp.get("day"), day = isDay(ask) ? ask : last; return NextResponse.json({ ...base, check: last ? reconView(b, k.lines, acc, day) : null, day }); }
   if (tab === "files") return NextResponse.json({ ...base, files: list(await restAsService<FileRow[]>(`ms_bank_files?owner_id=eq.${o}&account=eq.${acc}&select=${F_COLS}&order=to_day.desc,created_at.desc&limit=200`)) });
   const show = (["sure", "ask"] as const).find((s) => s === sp.get("show")) ?? "all";
-  return NextResponse.json({ ...base, open: openView(b, k.lines, acc, await ctx(o, k, acc), head.accounts, show as Show, most), show });
+  return NextResponse.json({ ...base, open: openView(b, k.lines, acc, await ctx(o, k, acc), head.accounts, k.x.facts.vouchers, show as Show, most), show });
 }
 
 function cleanDo(v: unknown): Do | null {

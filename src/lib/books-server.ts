@@ -2,6 +2,7 @@ import "server-only";
 // The books of Bills & accounts — the database side (docs/ca-books.md). The engine is lib/books.ts; here its papers are read, and the
 // few things that only the books know are kept (migration 0144). Every read and write goes through the service role and always by
 // owner_id; who may do what is checked in the routes (/api/mobile/books/…) with booksCtx.
+import { createHash, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { restAsService } from "@/lib/poster-server";
 import type { Scope } from "@/lib/crm-server";
@@ -127,6 +128,8 @@ export async function loadBooks(o: string, ms: MsSetup, today: string, had?: Hea
     head.setup.entity === "company" ? companyRows(o) : [],
   ]);
   if (!bills || !purchases || !adv || !vou || !deb || !cha || !expenses || !jobs || !slips || !items || !units || !vouchers || !tds || !co) return null;
+  // Without the GST credit of the first morning every balance would be another one.
+  if (!gst.ok && !isOff(gst)) return null;
   const papers = [...adv, ...vou, ...deb, ...cha], st = stockBook({ bills, purchases, papers, goods: items, units, openJobs: jobs.filter((j) => !j.bill_id) });
   // The value the owner confirmed for 31 March wins over the one worked out from the stock list.
   const said = new Map(head.years.filter((y) => y.stock_paise !== null).map((y) => [fyEnd(y.year), y.stock_paise as number])), stockAt = (day: string) => said.get(day) ?? st.on(day).total;
@@ -192,12 +195,16 @@ export async function setMoves(o: string, rows: { money: string; acc: string | n
   return true;
 }
 
-/** Money spent on an expense is written where every expense is (Expenses), once; the books keep only the finer account and the bank. */
-export async function saveSpend(o: string, x: { day: string; acc: string; from: string; paise: number; note: string; store: string }, by: By): Promise<string | null> {
-  const category = Object.keys(HEAD_OF).find((k) => HEAD_OF[k] === x.acc) ?? "other";
-  const e = list(await restAsService<{ id: string }[]>("ms_expenses?select=id", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ owner_id: o, day: x.day, category, amount_paise: x.paise, mode: x.from === "cash" ? "cash" : "bank", note: x.note.slice(0, 200), store: x.store, created_by: by.id, created_by_name: by.name }) }))[0]; if (!e) return null;
-  const moves = [...(headOf(category) === x.acc ? [] : [{ money: `head:${e.id}`, acc: x.acc }]), ...(x.from === "cash" ? [] : [{ money: `expense:${e.id}`, acc: x.from }])];
-  if (moves.length) await setMoves(o, moves, by.name);
-  return e.id;
+/** The same name gives the same id, in the form the database wants. */
+const idOf = (name: string) => { const h = createHash("sha256").update(name).digest("hex"); return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`; };
+/** Money spent on an expense is written where every expense is (Expenses), once; the books keep only the finer account and the bank.
+ *  `client`: the name of this tap. The same one again (its answer was lost, or the account beside it was not kept) finds the expense it
+ *  wrote, and that gets what was chosen last. */
+export async function saveSpend(o: string, x: { day: string; acc: string; from: string; paise: number; note: string; store: string }, by: By, client: string): Promise<string | null> {
+  const category = Object.keys(HEAD_OF).find((k) => HEAD_OF[k] === x.acc) ?? "other", id = client ? idOf(`${o} ${client}`) : randomUUID(), row = { day: x.day, category, amount_paise: x.paise, mode: x.from === "cash" ? "cash" : "bank", note: x.note.slice(0, 200), store: x.store };
+  const r = await restAsService("ms_expenses?select=id", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ id, owner_id: o, ...row, created_by: by.id, created_by_name: by.name }) }), again = !r.ok && (r.status === 409 || /duplicate key/i.test(r.text));
+  if (!r.ok && !again) return null; if (again && !list(await restAsService<{ id: string }[]>(`ms_expenses?id=eq.${id}&owner_id=eq.${o}&select=id`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(row) })).length) return null;
+  const moves = [{ money: `head:${id}`, acc: headOf(category) === x.acc ? null : x.acc }, { money: `expense:${id}`, acc: x.from === "cash" ? null : x.from }].filter((m) => m.acc || again);
+  return !moves.length || (await setMoves(o, moves, by.name)) ? id : null;
 }
 export const moneyAccs = (accs: Map<string, Acc>) => [...accs.values()].filter((a) => isMoneyAcc(a.key));

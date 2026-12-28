@@ -118,7 +118,7 @@ function NewEntry({ kind }: { kind: VoucherKind }) {
     // Where the app already keeps such money, it is written there.
     if (what === "customers" && !out) return void go("/dues", { action: "take", ...whoOf(who), paise, tds, day: when, acc: place, mode, ref, client_id: client });
     if (what === "suppliers" && out) return void go("/dues", { action: "give", ...whoOf(who), paise, day: when, acc: place, mode, ref, client_id: client });
-    if (out && isSpend(by, what)) return void go("", { action: "spend", acc: what, from: place, paise, day: when, note: about });
+    if (out && isSpend(by, what)) return void go("", { action: "spend", acc: what, from: place, paise, day: when, note: about, client_id: client });
     void go("", { action: "entry", entry: { ...common, kind, who: side ? who.name : "", lines: [{ acc: place, p: out ? -paise : paise }, { acc: what, ...(side ? whoOf(who) : {}), p: out ? paise : -paise }] } });
   };
   const dateBox = <label className="block"><span className={lab}>{T("Date", "तारीख़")}</span><input type="date" value={when} min={d?.free} max={d?.today} onChange={(e) => setDay(e.target.value)} className={`${small} min-h-11 w-full`} /></label>;

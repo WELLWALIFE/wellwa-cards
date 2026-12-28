@@ -81,7 +81,7 @@ export async function keptBack(m: Money, who: Who, bills: string[], tds: number,
   const v = await saveVoucher(o, { kind: "journal", day: m.day, lines: [{ acc: "tds_rec", p: left }, { acc: "customers", party: who.party, ...(who.name ? { name: who.name } : {}), p: -left }], who: who.name, about: "TDS", ref: "", client_id: was.name("tds") }, { id: m.scope.userId, name: m.access.name, ca: false }); return v ? null : late;
 }
 
-/** To a supplier. `purchases`: the open ones it is for. */
+/** To a supplier. `purchases`: the open ones it is for; `left` goes down in them with what they get. */
 export async function moneyOut(m: Money, who: Who, purchases: { id: string; left: number }[]): Promise<Done | Say> {
   const o = m.scope.ownerId; if (m.paise <= 0 || !isMoneyAcc(m.acc)) return { en: "Type the amount.", hi: "रकम लिखें।" };
   const was = await earlier(o, m.client, "money"); if (!was) return busy; const ids = [...was.parts]; let left = m.paise - sumOf(ids); if (left < 0) return paidAlready(sumOf(ids));
@@ -89,7 +89,7 @@ export async function moneyOut(m: Money, who: Who, purchases: { id: string; left
     const paise = Math.min(left, p.left); if (paise <= 0) continue;
     const r = await payOut(m.scope, m.setup, m.access, { party_name: who.name, party_phone: who.phone, client_id: was.name(p.id), store: "", notes: "", paise, meta: { mode: m.mode, ref: m.ref.slice(0, 40) }, purchase_id: p.id, category: "other" });
     if ("error" in r) { if (ids.length) return settle(m, ids); return r.status === 403 ? { en: r.error, hi: "आपके login को सप्लायर को पैसा देने की इजाज़त नहीं है।" } : busy; }
-    await dated(o, r.paper.id, m); ids.push({ id: `paper:${r.paper.id}`, paise }); left -= paise;
+    await dated(o, r.paper.id, m); ids.push({ id: `paper:${r.paper.id}`, paise }); left -= paise; p.left -= paise;
   }
   if (left > 0) {
     const v = await saveVoucher(o, { kind: "payment", day: m.day, lines: [{ acc: "suppliers", party: who.party, ...(who.name ? { name: who.name } : {}), p: left }, { acc: m.acc, p: -left }], who: who.name, about: "", ref: m.ref, client_id: was.name("rest") }, { id: m.scope.userId, name: m.access.name, ca: false });
