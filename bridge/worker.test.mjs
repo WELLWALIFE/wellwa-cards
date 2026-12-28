@@ -241,7 +241,8 @@ test("started again while the database is silent: no word in a chat that was the
   off.lead.tags = ["ai-off"]; taken.lead.tags = ["ai-off"];            // "I answer this chat myself", tapped in the CRM
   db.away = true;
   await again();
-  assert.notEqual(await writes("menu"), "", "a customer who writes for the first time is answered");
+  const fresh = "919822000009@s.whatsapp.net";                          // never seen: right after a start it waits too (the lists of the owner's own people are not read yet)
+  assert.equal(await writes("menu", { jid: fresh, wait: QUIET }), "");
   const silent = await Promise.all([said(off, "price?", QUIET), said(taken, "menu", QUIET), said(free, "kitne ka hai?", QUIET)]);
   assert.deepEqual(silent, ["", "", ""]);
   assert.equal(await said(free, "menu", QUIET), "");
@@ -249,6 +250,7 @@ test("started again while the database is silent: no word in a chat that was the
   await beat(60_000, 1500);
   assert.match((await sent(free.to.jid)).join("|"), HELLO);            // one answer, with the card and the menu as they are now
   assert.equal((await sent(free.to.jid)).length, 1);
+  assert.equal((await sent(fresh)).length, 1);
   assert.deepEqual([await sent(off.to.jid), await sent(taken.to.jid)], [[], []]);
   assert.deepEqual([inCrm(off), inCrm(taken), inCrm(free)], [["price?"], ["menu"], ["kitne ka hai?", "menu"]]);   // and the CRM has what came meanwhile
   assert.match(await said(free, "menu"), HELLO);
@@ -332,4 +334,24 @@ test("a follow-up while the database is silent: neither sent nor ended; a stop s
   db.crm = {}; db.no.clear();
   await beat(10 * MIN, 1500);
   assert.deepEqual([await got(), await list()], [[0, 1, 0], ["over", "waits", "stop"]]);
+});
+
+test("a message that waited while the database was silent is not answered a second time after a newer one was", async () => {
+  await calm(); const c = chat();
+  assert.match(await said(c, "menu"), /^Hello from/);
+  await again(); db.no.add("leads");
+  assert.equal(await said(c, "menu", QUIET), "");
+  db.no.clear();
+  assert.match(await said(c, "menu"), /^Hello from/);
+  await beat(60_000, 1500);
+  assert.equal((await sent(c.to.jid)).length, 1);
+  assert.equal(inCrm(c).filter((t) => t === "menu").length >= 3, true);   // the one that waited is in the CRM all the same
+});
+
+test("after a start with a silent database a number never seen waits too: it may be one of the owner's own people", async () => {
+  await calm(); await again(); db.away = true;
+  const jid = "919822000001@s.whatsapp.net";
+  assert.equal(await writes("menu", { jid, wait: QUIET }), "");
+  db.away = false; await beat(60_000, 1500);
+  assert.match((await sent(jid)).at(-1) ?? "", /^Hello from/);
 });

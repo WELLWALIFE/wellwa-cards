@@ -2481,10 +2481,10 @@ async function startWhatsApp() {
         learnPn(jid, m.key);
         // WhatsApp settings → "Never auto-reply to these numbers": no reply, no follow-up, not a lead.
         const never = await isNeverReply(jid).catch(() => false);
+        const log = (x) => logWaMessage({ jid, waId: x.key?.id, fromMe: !!x.key?.fromMe, msg: x.message, name: x.key?.fromMe ? "" : (x.pushName ?? ""), ts: Number(x.messageTimestamp ?? 0) }).catch(() => {});
         {
           // CRM log — live messages and anything from the last 3 min only (no history dumps on reconnect).
           const mts = Number(m.messageTimestamp ?? 0);
-          const log = (x) => logWaMessage({ jid, waId: x.key?.id, fromMe: !!x.key?.fromMe, msg: x.message, name: x.key?.fromMe ? "" : (x.pushName ?? ""), ts: Number(x.messageTimestamp ?? 0) }).catch(() => {});
           if (!replay && !never && (type === "notify" || (mts && nowSec - mts <= 180))) log(m);
           // These came while the database was silent, so the CRM may not have them (it takes the same message only once).
           if (replay?.unsure && !never) for (const x of [...replay.earlier, m]) await log(x);
@@ -2502,7 +2502,9 @@ async function startWhatsApp() {
         // Marked "Not interested" in the CRM: the message is in the CRM already (logged above); no AI reply, no follow-up.
         let flags = await leadFlags(jid).catch(() => null);
         const pjMet = phoneJidOf(jid);
-        if (!flags && !metBefore && !(pjMet && pjMet !== jid && seenBefore(pjMet))) flags = keepMarks(jid, noMarks());   // their very first message: nobody can have marked this chat
+        // Their very first message: nobody can have marked this chat. (Only once the personal numbers and the team have been read: the owner's
+        // own people may never have written here before.)
+        if (!flags && !metBefore && !(pjMet && pjMet !== jid && seenBefore(pjMet)) && crmBlocked.read && mgrTeam.read) flags = keepMarks(jid, noMarks());
         if (flags?.stop) { stopFollowups(jid); if ((!replay || replay.unsure) && flags.aiOff) noteNobody(jid, m).catch(() => {}); console.log(`[wa] ${jid}: the AI is off for this chat in the CRM (not interested, personal, or "I answer myself") — no reply`); continue; }
         // No marks known (null): nobody can say whose chat this is. The AI stands aside as if the holder were in it, and the message waits.
         const aside = () => !flags || humanMuted(jid);
@@ -2533,7 +2535,7 @@ async function startWhatsApp() {
             m.message?.ephemeralMessage?.message ??
             m.message?.viewOnceMessage?.message ??
             m.message ?? {};
-          if (!replay && aside() && !personalContact && (inner.audioMessage || inner.imageMessage || inner.videoMessage || inner.documentMessage)) letWait(jid, m, !flags);
+          if ((!replay || !flags) && aside() && !personalContact && (inner.audioMessage || inner.imageMessage || inner.videoMessage || inner.documentMessage)) letWait(jid, m, !flags, replay);
           if (inner.audioMessage && canAutoReply(jid) && !aside() && !personalContact) {
             const name = m.pushName ?? "";
             console.log(`[wa] voice note from ${name} (${jid})`);
@@ -2612,6 +2614,10 @@ async function startWhatsApp() {
           if (!personalContact && (!replay || !flags)) { saveLead(jid, name, text); letWait(jid, m, !flags, replay); }
           continue;
         }
+        // This message goes the usual way now. What waited before it because nobody knew whose chat it was is not answered a second time,
+        // after the newer one; the CRM still gets it.
+        const older = replay ? null : waitingAfterHuman.get(jid);
+        if (older?.unsure) { waitingAfterHuman.delete(jid); for (const x of [...older.earlier, older.m]) log(x); }
 
         // AI Training → "Sirf naye number": a chat from before WhatsApp was linked (family, friends, old customers) is the owner's own to
         // answer — no AI, no lead. Someone who came from an ad is always a customer.

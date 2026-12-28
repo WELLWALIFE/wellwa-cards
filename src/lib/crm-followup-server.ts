@@ -12,7 +12,7 @@ import "server-only";
 // sent or ended on it, the row stays as it is and the next run (15 minutes) looks again. Before, one read without an answer ended running
 // follow-ups for good: the customers ("lead_gone"), and just as much the plan, the official number or the WhatsApp service ("bridge_ai").
 import { restAsService } from "@/lib/poster-server";
-import { cardLink, planEndOf } from "@/lib/crm-server";
+import { planEndOf } from "@/lib/crm-server";
 import { cardOf, hindiCard, siteOf, type OwnerCard } from "@/lib/customer-send";
 import { sendCloud, logCloud, friendlyGraphError, type CloudAccount } from "@/lib/wa-cloud";
 import { lastLine } from "@/lib/wa-way";
@@ -24,7 +24,7 @@ import { notify } from "@/lib/notify";
 import { checkLinkFor } from "@/lib/check-link";
 import { SG_PLANS } from "@/lib/sales-guide";
 import { isShubhoraSellerCard } from "@/lib/shubhora-page";
-import { businessContext } from "@/lib/reviews-server";
+import { publicCardUrl } from "@/lib/own-domain";
 import {
   FU_LIMITS, CONNECTED_OUTCOMES, cleanFollowup, stepsOf, fillFollowup, inSendWindow, istDayStart, dueAt, firstDue, intoWindow,
   cloudWindowOpen, blockReason, startReason, inboundVerdict, isStopText, afterStep, afterFailure, sendBudget,
@@ -151,12 +151,19 @@ async function contextOf(ownerId: string, prefs: FollowupPrefs): Promise<Ctx | n
   const cards = await read<OwnerCard>(`cards?owner_id=eq.${ownerId}&order=created_at.asc&limit=1&select=id,username,company,name,data`);   // cardOf()'s card
   if (!cards) return null;
   const card = cards[0] ?? null;
-  const [teams, accounts, word, paid, biz, cardUrl] = await Promise.all([
+  const [teams, accounts, word, paid, profs, newest, google] = await Promise.all([
     sellerCard(card) ? [] : read<{ id: string }>(`sales_teams?crm_owner_id=eq.${ownerId}&select=id&limit=1`),
     read<CloudAccount>(`wa_cloud_accounts?owner_id=eq.${ownerId}&select=*`), wordOf(ownerId), paidOf(ownerId),
-    businessContext(ownerId).catch(() => null), cardLink(ownerId).catch(() => ""),
+    // The name, the phone and the card's link that stand in the words (businessContext() and cardLink(), read so that "no answer" is known:
+    // a line without its name or link is left out, and a step of one such line ended the follow-up as "no text").
+    read<{ name: string; tagline: string | null; phone: string | null }>(`poster_profiles?user_id=eq.${ownerId}&order=is_default.desc,created_at&limit=1&select=name,tagline,phone`),
+    read<{ id: string; username: string; data: { company?: string } | null }>(`cards?owner_id=eq.${ownerId}&order=created_at.desc&limit=1&select=id,username,data`),
+    read<{ phone: string | null }>(`google_accounts?user_id=eq.${ownerId}&status=eq.ok&select=phone`),
   ]);
-  if (!teams || !accounts || !word || !paid) return null;
+  if (!teams || !accounts || !word || !paid || !profs || !newest || !google) return null;
+  const biz = { name: profs[0]?.tagline || newest[0]?.data?.company || profs[0]?.name || "our business", phone: google[0]?.phone || profs[0]?.phone || "" };
+  const cardUrl = newest[0]?.username ? await publicCardUrl(newest[0].username, newest[0].id).catch(() => null) : "";
+  if (cardUrl === null) return null;   // the card's own domain could not be asked
   const kind: FollowupKind = sellerCard(card) || teams.length ? "sales" : "shop", blocked = word.blocked;
   const api = accounts[0]?.enabled ? accounts[0] : null;
   const qr = api ? await qrOn(ownerId, paid.line) : false;

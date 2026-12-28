@@ -165,3 +165,11 @@ test("the line on the lead page: a follow-up that could not be read is not \"not
     quiet = () => null; assert.deepEqual(await tap("restart"), [200, "done"]); assert.deepEqual([row().stopped_at, row().step, row().started_by], [null, 0, "manual"]);
   }
 });
+test("the name, the phone or the card's link of the words cannot be read: a step of one such line neither goes out cut nor ends the follow-up", async () => {
+  for (const how of HOWS) for (const table of ["poster_profiles", "google_accounts", "cards"]) {
+    shop(); db.owner_prefs[0].crm.followup = { on: true, steps: [{ day: 1, text: "Card: {card}" }, { day: 5, text: "Again: {card}" }] };
+    quiet = (m, t, q) => (t === table && (t !== "cards" || q.includes("created_at.desc")) ? how : null); await runFollowupCron();
+    assert.deepEqual([sent.length, row().stopped_at, row().step], [0, null, 0], `${how} ${table}`);
+    quiet = () => null; later(21 * 60_000); await runFollowupCron();     assert.equal(sent.length, 1, `${how} ${table}`);
+  }
+});
