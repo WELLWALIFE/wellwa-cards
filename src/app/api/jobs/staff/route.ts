@@ -45,7 +45,7 @@ export async function POST(request: Request) {
   const row = list(r)[0];
   if (!row) return NextResponse.json({ error: "Could not add. Please try again." }, { status: 502 });
   const next = { ...setup, staff: { ...setup.staff, [row.id]: { title: txt(b.title, 40), rights: rightsOf(b.rights) } } };
-  if (!(await saveJobSetup(scope.ownerId, next))) return NextResponse.json({ error: "Added, but what they may do could not be saved. Open them in the list and save it again." }, { status: 502 });
+  if (!(await saveJobSetup(scope.ownerId, next))) return NextResponse.json({ error: "Added, but what they may do could not be saved. Open them in the list and save it again.", member: view(row, setup) }, { status: 502 });
   return NextResponse.json({ member: view(row, next) });
 }
 
@@ -83,9 +83,12 @@ export async function DELETE(request: Request) {
   if (!isUuid(id)) return NextResponse.json({ error: "Bad id." }, { status: 400 });
   const row = list(await restAsService<Row[]>(`crm_agents?id=eq.${id}&owner_id=eq.${scope.ownerId}&select=${COLS}`))[0];
   if (row?.agent_user_id === scope.userId) return NextResponse.json({ error: "You cannot remove yourself." }, { status: 400 });
-  await restAsService(`crm_agents?id=eq.${id}&owner_id=eq.${scope.ownerId}`, { method: "DELETE", headers: { Prefer: "return=minimal" } });
   const staff = { ...setup.staff }; delete staff[id];
   const steps = setup.steps.map((s) => (s.who === `a:${id}` ? { ...s, who: "" } : s));
-  await saveJobSetup(scope.ownerId, { ...setup, staff, steps });
+  // The steps and the rights first, the list last: whoever still stands in the list can be removed once more. The other way round a save that
+  // failed left their name in the steps, with nobody in the list to remove.
+  const gone = (await saveJobSetup(scope.ownerId, { ...setup, staff, steps }))
+    && (await restAsService(`crm_agents?id=eq.${id}&owner_id=eq.${scope.ownerId}`, { method: "DELETE", headers: { Prefer: "return=minimal" } }).catch(() => null))?.ok;
+  if (!gone) return NextResponse.json({ error: "Could not remove. Please try again." }, { status: 502 });
   return NextResponse.json({ ok: true });
 }

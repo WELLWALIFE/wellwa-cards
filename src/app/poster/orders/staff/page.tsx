@@ -60,10 +60,12 @@ export default function StaffPage() {
     setErr(""); setBusy("add");
     const r = await api<{ member?: Member; error?: string }>("/api/jobs/staff", { method: "POST", json: { ...asJson, ...add } });
     setBusy("");
-    if (!r.ok || !r.data.member) { setErr(r.data.error || T("Could not add.", "नहीं जुड़ा।")); return; }
+    if (!r.data.member) { setErr(r.data.error || T("Could not add.", "नहीं जुड़ा।")); return; }
     setAdding(false); setAdd({ name: "", phone: "", title: ROLE_PRESETS[4].title, rights: ROLE_PRESETS[4].rights });
     setOpenId(r.data.member.id);
     await load();
+    // Added, but what they may do is not saved: they stand open in the list with what was picked, one tap on "Save rights" is left.
+    if (!r.ok) { setErr(r.data.error ?? ""); setEdits({ ...edits, [r.data.member.id]: { title: add.title, rights: add.rights } }); }
   }
   async function patch(m: Member, body: Record<string, unknown>) {
     setBusy(m.id); setErr("");
@@ -84,6 +86,8 @@ export default function StaffPage() {
 
   const field = "w-full rounded-xl border border-border bg-bg px-3 py-2.5 text-sm outline-none focus:border-brand";
   if (!list) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
+  // What did not work stands beside the buttons of the open card; above the list only when none is open (on a phone nobody saw it up there).
+  const inCard = !adding && list.some((m) => m.id === openId), problem = err && <p role="alert" className="text-sm font-semibold text-danger">{err}</p>;
   return (
     <div className="space-y-4 pb-12">
       <div className="flex items-center gap-2">
@@ -96,7 +100,7 @@ export default function StaffPage() {
         <p className="flex items-center gap-1.5 font-semibold text-ink"><ShieldCheck className="h-4 w-4 text-brand" /> {T("You (owner) — full rights", "आप (owner) — पूरे rights")}</p>
         <p className="mt-1">{T("How it works: add the person → send the invite on WhatsApp → they open the link and log in with their mobile → their work shows up in their app. Put them on a step in Setup · Flow so new work reaches them by itself.", "कैसे चलता है: व्यक्ति जोड़ें → WhatsApp पर invite भेजें → वे link खोलकर अपने mobile से login करें → उनका काम उनके app में दिखेगा। Setup · Flow में उन्हें किसी step पर लगाएँ, तो नया काम अपने-आप उन तक पहुँचेगा।")}</p>
       </div>
-      {err && <p className="text-sm font-semibold text-danger">{err}</p>}
+      {!inCard && problem}
 
       {adding && (
         <section className="space-y-3 rounded-2xl border border-brand/40 bg-surface p-4 shadow-card">
@@ -132,6 +136,7 @@ export default function StaffPage() {
               </div>
             )}
             <RightsPicker hi={hi} title={e.title} rights={e.rights} onChange={(title, rights) => setEdits({ ...edits, [m.id]: { title, rights } })} />
+            {inCard && problem}
             <div className="flex flex-wrap gap-2">
               <button type="button" disabled={!changed || busy === m.id} onClick={async () => { if (await patch(m, e)) { const n = { ...edits }; delete n[m.id]; setEdits(n); } }} className="inline-flex items-center gap-1.5 rounded-xl grad-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">{busy === m.id && <LoaderCircle className="h-4 w-4 animate-spin" />}{T("Save rights", "Rights सेव करें")}</button>
               <button type="button" disabled={busy === m.id} onClick={() => void patch(m, { active: !m.active })} className="rounded-xl border border-border px-3 py-2 text-sm">{m.active ? T("Stop login", "Login बंद करें") : T("Start again", "फिर चालू")}</button>

@@ -22,7 +22,7 @@ export default function OrdersSetupPage() {
   const [newField, setNewField] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState("");
   const [dirty, setDirty] = useState(false);
-  useEffect(() => { if (!dirty && api.loaded) setS(api.setup); }, [api.setup, api.loaded, dirty]);
+  useEffect(() => { if (!dirty && api.loaded && !api.error) setS(api.setup); }, [api.setup, api.loaded, api.error, dirty]);
 
   if (!s) return api.error ? <p className="py-16 text-center text-sm text-danger">{api.error}</p> : <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   const change = (next: JobSetup) => { setS(next); setDirty(true); setMsg(""); };

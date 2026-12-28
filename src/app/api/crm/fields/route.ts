@@ -6,7 +6,8 @@
 import { NextResponse } from "next/server";
 import { userFromRequest, restAsService } from "@/lib/poster-server";
 import { leadById, resolveScope, addEvent } from "@/lib/crm-server";
-import { prefsOf, cleanFieldValue } from "@/lib/crm-pro";
+import { prefsOf, readPrefs, cleanFieldValue } from "@/lib/crm-pro";
+import { NOT_READ } from "@/lib/shop-settings";
 
 type Extra = Record<string, string>;
 const readExtra = async (id: string, ownerId: string) => {
@@ -34,7 +35,9 @@ export async function PATCH(request: Request) {
   if (!scope) return NextResponse.json({ error: "Not allowed." }, { status: 403 });
   const lead = await leadById(me.token, String(b.lead_id ?? ""), scope.ownerId);
   if (!lead) return NextResponse.json({ error: "Lead not found." }, { status: 404 });
-  const [prefs, extra] = await Promise.all([prefsOf(scope.ownerId), readExtra(lead.id, scope.ownerId)]);
+  const [prefs, extra] = await Promise.all([readPrefs(scope.ownerId), readExtra(lead.id, scope.ownerId)]);
+  // Without the list of fields nothing of what was typed would be kept, and the screen would call it saved.
+  if (!prefs) return NextResponse.json({ error: NOT_READ }, { status: 503 });
   if (!extra.ready) return NextResponse.json({ error: "Your own fields are not switched on yet. Please ask support." }, { status: 503 });
   const next: Extra = { ...extra.values }; const changed: string[] = [];
   for (const f of prefs.fields ?? []) {
