@@ -61,6 +61,35 @@ const HELP: Record<string, Help> = {
     ["Give the file to your CA and let the figures be checked.", "File अपने CA को दें और आँकड़े जँचवा लें।"],
     ["File return: first GSTR-1, then GSTR-3B. The page says what stops it and what comes next. Only the owner can file, with an OTP.", "Return भरें: पहले GSTR-1, फिर GSTR-3B। क्या रोक रहा है और आगे क्या करना है, page बताता है। Return सिर्फ़ मालिक, OTP से भर सकते हैं।"],
   ] },
+  books: { en: "Books for your CA", hi: "बही-खाता (CA के लिए)", steps: [
+    ["The books make themselves from your bills, purchases, expenses and salaries. Correct a bill and the books are corrected too.", "बही-खाता आपके बिल, ख़रीद, ख़र्चे और salary से अपने आप बनता है। बिल ठीक करेंगे तो यहाँ भी ठीक हो जाएगा।"],
+    ["First fill in Settings: cash and bank balance on the first day.", "पहले Settings भरें: पहले दिन का नक़द और bank balance।"],
+    ["“To put right” shows what is missing. Tap a line and fill it in.", "“ठीक करना है” में दिखता है कि क्या छूटा है। Line दबाएँ और भरें।"],
+    ["Tap any figure to see every entry behind it.", "किसी भी आँकड़े को दबाएँ तो उसके पीछे की हर entry दिखेगी।"],
+    ["Your CA checks the figures and signs. The app only prepares them.", "आँकड़े जाँचना और sign करना आपके CA का काम है। App सिर्फ़ तैयारी करता है।"],
+  ] },
+  booksLedger: { en: "An account", hi: "एक खाता", steps: [
+    ["Choose the days on top: this month, this year or your own dates.", "ऊपर दिन चुनें: इस महीने, इस साल या अपनी तारीख़ें।"],
+    ["Every line shows what moved and what was left after it.", "हर line में दिखता है कि कितना आया-गया और उसके बाद कितना बचा।"],
+    ["Tap a line to open the entry and the paper it comes from.", "Line दबाएँ तो entry और उसका काग़ज़ खुलता है।"],
+  ] },
+  booksEntry: { en: "An entry", hi: "एक entry", steps: [
+    ["Money in or out: amount, what it was for, and cash or which bank.", "पैसा आया या गया: रकम, किस बात का, और नक़द या कौन सा bank।"],
+    ["A bill's payment, a purchase or an expense is not written here a second time. It comes by itself.", "बिल का पैसा, ख़रीद या ख़र्चा यहाँ दोबारा नहीं लिखना। वह अपने आप आता है।"],
+    ["Paid from another bank account? Open the entry and choose the right one.", "किसी और bank खाते से गया? Entry खोलकर सही खाता चुनें।"],
+    ["An entry made by hand can be cancelled with a reason. It is never wiped out.", "हाथ से लिखी entry वजह लिखकर रद्द होती है। मिटाई कभी नहीं जाती।"],
+  ] },
+  booksDues: { en: "Still to pay", hi: "देना बाक़ी", steps: [
+    ["Tap a supplier to see the open bills. Write the payment there and the oldest bill is paid first.", "सप्लायर दबाएँ तो बाक़ी बिल दिखेंगे। Payment वहीं लिखें, पुराना बिल पहले चुकेगा।"],
+    ["Write the days of credit once: the page then says by when to pay.", "उधार के दिन एक बार लिखें: फिर page बताएगा कि कब तक देना है।"],
+    ["A cheque with a later date: write it down. When the bank passes it, tap “Passed”.", "आगे की तारीख़ का cheque: लिख लें। Bank पास करे तब “पास हुआ” दबाएँ।"],
+  ] },
+  booksSetup: { en: "Settings of the books", hi: "बही-खाता की settings", steps: [
+    ["Choose the first day, mostly 1 April, and write the cash and bank balance of that day.", "पहला दिन चुनें, ज़्यादातर 1 अप्रैल, और उस दिन का नक़द और bank balance लिखें।"],
+    ["What customers owed and what you owed suppliers comes from your bills by itself.", "ग्राहकों से लेना और सप्लायर को देना आपके बिलों से अपने आप आता है।"],
+    ["Add bank accounts, loans, machines and furniture under their own names above.", "Bank खाते, loan, मशीन और furniture ऊपर अपनी-अपनी list में जोड़ें।"],
+    ["Last year's balance sheet from your CA has all these figures.", "ये सारे आँकड़े CA की पिछले साल की balance sheet में होते हैं।"],
+  ] },
   gstFile: { en: "E-way bill and e-invoice", hi: "E-way bill और e-invoice", steps: [
     ["Fill in what is marked as missing. The app remembers your own address.", "जो बाकी दिखे वह भरें। आपका अपना पता app याद रखता है।"],
     ["Download the file and upload it yourself on the government site.", "File download करें और सरकारी site पर ख़ुद upload करें।"],

@@ -1,0 +1,144 @@
+-- The books, and the CA's part of Bills & accounts (owner, 28 Dec 2026: "क्या हमारा software CA वाला काम भी कर सकता है?";
+-- docs/ca-books.md). Double entry is worked out each time it is read, from the bills, purchases, expenses, papers, repair jobs and
+-- salary slips that are already there (lib/books.ts): no entry of theirs is copied here, so a changed bill always agrees.
+-- These need a place, because the app cannot know them:
+--  · how the books begin (first day, kind of business, balances of that day), and which account the money of each way goes to;
+--  · bank accounts, loans, machines, partners, accounts of the owner's own;
+--  · entries by hand (money in, money out, cash to bank, journal), also those of the CA; cheques with a date on them;
+--  · tax details of a supplier or a worker; the count of goods the owner confirmed for 31 March.
+-- Read and written only by the server (service key) after checking the workspace, like the rest of Bills & accounts. Safe to run more
+-- than once. Until it is run, everything else works as before and the pages of the books only say that they are not switched on yet.
+
+create table if not exists public.ms_books (
+  owner_id uuid primary key references public.profiles(id) on delete cascade,
+  -- the first day of the books: what was before it comes in as opening balances
+  begin_day date not null,
+  entity text not null default 'prop' check (entity in ('prop', 'firm', 'llp', 'company', 'huf')),
+  -- lib/books-setup.ts, BookPrefs: { modes { upi, card, bank, cheque }, main, unknown, legal, pan, tan … }
+  setup jsonb not null default '{}'::jsonb,
+  -- balances of the first day: [{ acc, party, name, p }] in paise, plus = debit
+  opening jsonb not null default '[]'::jsonb,
+  updated_by_name text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- A bank account, a loan with its EMI, a machine with its wear, a partner, or an account of the owner's own.
+create table if not exists public.ms_book_accounts (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references public.profiles(id) on delete cascade,
+  kind text not null check (kind in ('bank', 'loan', 'asset', 'partner', 'ledger')),
+  name text not null check (length(name) between 1 and 120),
+  -- on the first day of the books, plus = debit; null = it came later
+  opening_paise bigint,
+  -- lib/books-assets.ts (AssetData, LoanData), lib/books.ts (BankData, PartnerData, { g } for an own account)
+  data jsonb not null default '{}'::jsonb,
+  active boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists ms_book_accounts_owner_idx on public.ms_book_accounts (owner_id, kind);
+
+-- An entry made by hand. It is never deleted or rewritten: a wrong one is cancelled, with the reason, and made again.
+create table if not exists public.ms_book_vouchers (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references public.profiles(id) on delete cascade,
+  kind text not null check (kind in ('receipt', 'payment', 'contra', 'journal')),
+  number integer not null,
+  fin_year text not null,
+  code text not null,
+  day date not null,
+  -- [{ acc, party, name, p }] in paise, plus = debit; adds up to zero (checked by the server)
+  lines jsonb not null,
+  who text not null default '',
+  about text not null default '',
+  ref text not null default '',
+  -- where it was made: hand, bank (a line of the statement), cheque, tds, tax
+  src text not null default 'hand',
+  -- made by the CA's login
+  ca boolean not null default false,
+  client_id text,
+  cancelled_at timestamptz,
+  cancelled_by_name text not null default '',
+  cancel_reason text not null default '',
+  created_by uuid references public.profiles(id) on delete set null,
+  created_by_name text not null default '',
+  created_at timestamptz not null default now(),
+  unique (owner_id, kind, fin_year, number)
+);
+create index if not exists ms_book_vouchers_day_idx on public.ms_book_vouchers (owner_id, day);
+create unique index if not exists ms_book_vouchers_client_idx on public.ms_book_vouchers (owner_id, client_id) where client_id is not null;
+
+-- Which account a payment really went to or came from, when that is not what its mode says. `money` is the engine's own name of the
+-- payment (bill:<id>:0, purchase:<id>:first, expense:<id> …), `acc` an account of the books.
+create table if not exists public.ms_book_moves (
+  owner_id uuid not null references public.profiles(id) on delete cascade,
+  money text not null check (length(money) <= 160),
+  acc text not null check (length(acc) <= 60),
+  by_name text not null default '',
+  updated_at timestamptz not null default now(),
+  primary key (owner_id, money)
+);
+
+-- What is known of a supplier, a customer or a worker besides the name on the bill. `key` = lib/books.ts, partyBook.
+create table if not exists public.ms_book_parties (
+  owner_id uuid not null references public.profiles(id) on delete cascade,
+  side text not null check (side in ('c', 's', 'e')),
+  key text not null check (length(key) <= 100),
+  name text not null default '',
+  phone text not null default '',
+  gstin text not null default '',
+  pan text not null default '',
+  data jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now(),
+  primary key (owner_id, side, key)
+);
+
+-- A cheque with a later date. It is money only when it is cleared: then it goes on its bill, its purchase, or into an entry.
+create table if not exists public.ms_book_cheques (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references public.profiles(id) on delete cascade,
+  side text not null check (side in ('in', 'out')),
+  party text not null default '',
+  name text not null default '',
+  phone text not null default '',
+  -- an expense it pays (rent …); empty = the account of the person
+  acc text not null default '',
+  paise bigint not null check (paise > 0),
+  no text not null default '',
+  bank text not null default '',
+  day date not null,
+  -- our bank account it goes into or out of
+  account uuid references public.ms_book_accounts(id) on delete set null,
+  bill_id uuid references public.ms_bills(id) on delete set null,
+  purchase_id uuid references public.ms_purchases(id) on delete set null,
+  state text not null default 'waiting' check (state in ('waiting', 'clearing', 'cleared', 'bounced', 'cancelled')),
+  done_day date,
+  note text not null default '',
+  voucher_id uuid references public.ms_book_vouchers(id) on delete set null,
+  created_by_name text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists ms_book_cheques_owner_idx on public.ms_book_cheques (owner_id, state, day);
+
+-- One financial year (2026 = April 2026 to March 2027): the value of the goods the owner confirmed for 31 March.
+create table if not exists public.ms_book_years (
+  owner_id uuid not null references public.profiles(id) on delete cascade,
+  year integer not null check (year between 2000 and 2100),
+  stock_paise bigint check (stock_paise >= 0),
+  stock_by_name text not null default '',
+  stock_at timestamptz,
+  data jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now(),
+  primary key (owner_id, year)
+);
+
+alter table public.ms_books enable row level security;
+alter table public.ms_book_accounts enable row level security;
+alter table public.ms_book_vouchers enable row level security;
+alter table public.ms_book_moves enable row level security;
+alter table public.ms_book_parties enable row level security;
+alter table public.ms_book_cheques enable row level security;
+alter table public.ms_book_years enable row level security;
+revoke all on public.ms_books, public.ms_book_accounts, public.ms_book_vouchers, public.ms_book_moves, public.ms_book_parties, public.ms_book_cheques, public.ms_book_years from anon, authenticated;
