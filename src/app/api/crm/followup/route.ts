@@ -6,12 +6,16 @@ import { NextResponse } from "next/server";
 import { userFromRequest, restAsService } from "@/lib/poster-server";
 import { resolveScope, type Scope } from "@/lib/crm-server";
 import { isUuid } from "@/lib/crm-pro";
-import { followupState, stopFollowup, restartFollowup } from "@/lib/crm-followup-server";
+import { followupState, stopFollowup, restartFollowup, FU_TRY_AGAIN } from "@/lib/crm-followup-server";
 
-async function visible(scope: Scope, leadId: unknown): Promise<string | null> {
+const tryAgain = () => NextResponse.json({ error: FU_TRY_AGAIN }, { status: 503 });
+/** The lead's id when the caller may see it; null = there is no such lead for them; undefined = the database gave no answer (that is
+ *  not "Lead not found"). */
+async function visible(scope: Scope, leadId: unknown): Promise<string | null | undefined> {
   if (!isUuid(leadId)) return null;
-  const r = await restAsService<{ id: string }[]>(`leads?id=eq.${leadId}&owner_id=eq.${scope.ownerId}${scope.role === "agent" ? `&assigned_to=eq.${scope.userId}` : ""}&select=id&limit=1`);
-  return Array.isArray(r.data) && r.data[0] ? r.data[0].id : null;
+  const r = await restAsService<{ id: string }[]>(`leads?id=eq.${leadId}&owner_id=eq.${scope.ownerId}${scope.role === "agent" ? `&assigned_to=eq.${scope.userId}` : ""}&select=id&limit=1`).catch(() => null);
+  if (!r?.ok || !Array.isArray(r.data)) return undefined;
+  return r.data[0]?.id ?? null;
 }
 
 export async function GET(request: Request) {
@@ -21,8 +25,11 @@ export async function GET(request: Request) {
   const scope = await resolveScope(me, p.get("as"));
   if (!scope) return NextResponse.json({ error: "Not allowed." }, { status: 403 });
   const id = await visible(scope, p.get("lead"));
+  if (id === undefined) return tryAgain();
   if (!id) return NextResponse.json({ error: "Lead not found." }, { status: 404 });
-  return NextResponse.json(await followupState(scope.ownerId, id));
+  // Not read = no view: the page keeps what it shows (a follow-up that could not be read is not "not started").
+  const view = await followupState(scope.ownerId, id);
+  return view ? NextResponse.json(view) : tryAgain();
 }
 
 export async function POST(request: Request) {
@@ -32,8 +39,9 @@ export async function POST(request: Request) {
   const scope = await resolveScope(me, typeof b.as === "string" ? b.as : null);
   if (!scope) return NextResponse.json({ error: "Not allowed." }, { status: 403 });
   const id = await visible(scope, b.lead_id);
+  if (id === undefined) return tryAgain();
   if (!id) return NextResponse.json({ error: "Lead not found." }, { status: 404 });
-  if (b.action === "stop") return NextResponse.json({ ok: await stopFollowup(scope.ownerId, id) });
+  if (b.action === "stop") return (await stopFollowup(scope.ownerId, id)) ? NextResponse.json({ ok: true }) : tryAgain();
   if (b.action === "restart") {
     const r = await restartFollowup(scope.ownerId, id);
     return r.ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: r.error }, { status: 400 });

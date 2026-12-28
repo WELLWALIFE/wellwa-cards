@@ -77,14 +77,18 @@ export async function waPlanExpiry(token: string): Promise<string | null> {
   return null;
 }
 
-/** Same check for an owner the caller works for (agent view) — service-role read of the owner's plan. */
-export async function ownerPlanExpiry(ownerId: string): Promise<string | null> {
-  const p = (await restAsService<{ plan: string; plan_expires_at: string | null; saas_expires_at: string | null }[]>(`profiles?id=eq.${ownerId}&select=plan,plan_expires_at,saas_expires_at`)).data?.[0];
-  if (!p) return null;
+/** The rule on a plan row that was read: until when it lets the owner use WhatsApp and the CRM, or null. (Whoever must tell "no plan"
+ *  from "the plan could not be read" reads the row itself and asks here: src/lib/crm-followup-server.ts.) */
+export function planEndOf(p: { plan: string; plan_expires_at: string | null; saas_expires_at: string | null }): string | null {
   const cardOk = ["pro", "team"].includes(p.plan) && !(p.plan_expires_at && new Date(p.plan_expires_at).getTime() < Date.now());
   if (cardOk) return p.plan_expires_at || FAR_EXPIRY;
   if (p.saas_expires_at && new Date(p.saas_expires_at).getTime() > Date.now()) return p.saas_expires_at;
   return null;
+}
+/** Same check for an owner the caller works for (agent view) — service-role read of the owner's plan. */
+export async function ownerPlanExpiry(ownerId: string): Promise<string | null> {
+  const p = (await restAsService<{ plan: string; plan_expires_at: string | null; saas_expires_at: string | null }[]>(`profiles?id=eq.${ownerId}&select=plan,plan_expires_at,saas_expires_at`)).data?.[0];
+  return p ? planEndOf(p) : null;
 }
 
 /* ---------------- team / scope ----------------
