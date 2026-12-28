@@ -90,6 +90,11 @@ test("a supplier, a cheque with a date, cash from the machine, the owner's own m
   const make = (acc, more = {}) => ({ acc, party: "", name: "", phone: "", note: "", bill: "", ...more }), r = good(await x.post({ action: "do", items: [{ line: rows[0].id, make: make("suppliers", { party: due.party, name: due.name.en, bill: o0.id }) }, { line: rows[1].id, cheque: ideas[rows[1].id].id }, { line: rows[2].id, make: make("cash") }, { line: rows[3].id, make: make("drawings", { note: "TEST home" }) }, { line: rows[4].id, make: make(`loan:${loan}`) }, { line: rows[5].id, make: make("capital") }] })); assert.deepEqual(r.failed, []); assert.equal(r.done.length, 6);
   const now = await x.sums(), d = (k) => (now[k] ?? 0) - (was2[k] ?? 0); assert.equal(d("suppliers"), o0.left + 700_00); assert.equal(d("cash"), 5000_00); assert.equal(d("drawings"), 2500_00); assert.equal(d(`loan:${loan}`), 8000_00); assert.equal(d("interest"), 1000_00); assert.equal(d("capital"), -1234_00); assert.equal(d(KEY), rows.reduce((a, l) => a + l.paise, 0)); assert.equal(x.db.ms_book_cheques[0].state, "cleared"); assert.equal(x.db.ms_book_cheques[0].done_day, "2026-12-14");
   const c = good(await x.get("tab=check")).check; assert.equal(c.missing.n, 0); for (const l of rows) good(await x.post({ action: "undo", id: l.id })); assert.deepEqual(await x.sums(), was2); assert.equal(x.db.ms_book_cheques[0].state, "waiting"); void was;
+  // The same cheque once more on the same day: what was taken back with it is no payment any more.
+  for (const round of [1, 2]) {
+    const again = good(await x.post({ action: "do", items: [{ line: rows[1].id, cheque: x.db.ms_book_cheques[0].id }] })); assert.deepEqual(again.failed, []); assert.equal((await x.sums()).suppliers - (was2.suppliers ?? 0), 700_00, `round ${round}`); assert.equal(x.db.ms_book_cheques[0].state, "cleared");
+    good(await x.post({ action: "undo", id: rows[1].id })); assert.deepEqual(await x.sums(), was2);
+  }
 });
 test("part of a payment, a line left out, one that came back, and a bill cancelled afterwards", async () => {
   const x = open(), b = await x.sound(), big = b.entries.find((e) => e.src === "supplier" && e.day >= "2026-08-01" && e.lines.some((l) => l.acc === KEY && l.p < -100_00)), p = big.lines.find((l) => l.acc === KEY).p, half = Math.round(p / 2);

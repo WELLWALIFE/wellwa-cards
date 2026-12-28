@@ -227,7 +227,7 @@ export type BillLine = {
   huid: string; hsn: string; tag: string;
 };
 export type OldGoldLine = { desc: string; metal: Metal; grossMg: number; lessMg: number; touchBp: number; rate: number };
-export type Payment = { mode: "cash" | "upi" | "card" | "bank" | "cheque" | "other"; paise: number; ref: string; at: string };
+export type Payment = { mode: "cash" | "upi" | "card" | "bank" | "cheque" | "other"; paise: number; ref: string; at: string; /** the tap that wrote it, from the books: the same one never pays twice */ key?: string };
 
 export type LineAmounts = { netMg: number; fineMg: number; metal: number; wastage: number; making: number; stone: number; other: number; goods: number; total: number };
 /** One line: net = gross − stones (unless typed), metal = rate × net, wastage on the metal, making by its rule. */

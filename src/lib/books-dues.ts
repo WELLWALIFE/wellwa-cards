@@ -6,7 +6,7 @@ import type { Scope } from "@/lib/crm-server";
 import type { Books, Facts } from "@/lib/books";
 import type { Say } from "@/lib/books-accounts";
 import { isSmall, msmeDays, type MsmeMark } from "@/lib/books-disallow";
-import { keptBack, moneyIn, moneyOut, type Done, type Money, type Who } from "@/lib/books-money";
+import { keptBack, moneyIn, moneyOut, partly, type Done, type Money, type Who } from "@/lib/books-money";
 import { list, loadBooks, nowIso, saveSpend, type Head, type Loaded } from "@/lib/books-server";
 import { isSay } from "@/lib/books-setup";
 import { supplierDues } from "@/lib/books-view";
@@ -31,7 +31,8 @@ export async function giveTo(d: Desk, who: Who, x: Pay): Promise<Done | Say | nu
 export async function takeFrom(d: Desk, who: Who, x: Pay): Promise<Done | Say | null> {
   const all = await loadBooks(d.o, d.setup, d.today, d.head); if (!all || all === "off") return null;
   const p = all.b.parties.c.get(who.party), open = openBills(all, who.party).map((r) => r.id), ids = x.first ? [x.first, ...open.filter((i) => i !== x.first)] : open, m: Money = { scope: d.scope, setup: d.setup, access: d.access, day: x.day, acc: x.acc, mode: x.mode, paise: x.paise, ref: x.ref, client: x.client }, one = { ...who, name: who.name || p?.name || "", phone: who.phone || p?.phone || "" };
-  const got = x.paise > 0 || !x.tds ? await moneyIn(m, one, ids) : { ids: [], parts: [] }; if (isSay(got) || !x.tds) return got; return (await keptBack(m, one, ids, x.tds)) ?? got;
+  const had = (key: string): Done["parts"] => all.facts.bills.flatMap((r) => (r.payments ?? []).flatMap((q, n) => (q.key === key ? [{ id: `bill:${r.id}:${n}`, paise: q.paise }] : [])));
+  const got = x.paise > 0 || !x.tds ? await moneyIn(m, one, ids, had(x.client)) : { ids: [], parts: [] }; if (isSay(got) || !x.tds) return got; return (await keptBack(m, one, ids, x.tds, had(`${x.client}-tds`))) ?? got;
 }
 
 /* ---------------- cheques with a date ---------------- */
@@ -48,5 +49,6 @@ export async function clearCheque(d: Desk, q: Cheque, day: string, acc: string):
   const who: Who = { party: q.party, name: q.name, phone: q.phone }, ref = ["Cheque", q.no].filter(Boolean).join(" "), m: Pay = { day, acc, mode: "cheque", paise: q.paise, ref, client: `chq-${q.id}-${day}` }; let r: Done | Say | null;
   if (q.acc) { const id = await saveSpend(d.o, { day, acc: q.acc, from: acc, paise: q.paise, note: [q.name, ref].filter(Boolean).join(" · "), store: "" }, { id: d.scope.userId, name: d.access.name, ca: false }); r = id ? { ids: [`expense:${id}`], parts: [{ id: `expense:${id}`, paise: q.paise }] } : null; }
   else r = q.side === "in" ? await takeFrom(d, who, { ...m, first: q.bill_id }) : await giveTo(d, who, { ...m, first: q.purchase_id });
+  const half = r && !isSay(r) ? partly(r, q.paise) : null; if (half) r = half;
   await setCheque(d.o, q.id, "clearing", r && !isSay(r) ? { state: "cleared", done_day: day } : { state: "waiting" }); return r;
 }

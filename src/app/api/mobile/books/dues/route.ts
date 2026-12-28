@@ -6,6 +6,7 @@ import { NextResponse } from "next/server";
 import { COUNTER, duesOf, isMoneyAcc, type Books } from "@/lib/books";
 import { addDays, emisOf, isDay, type LoanData } from "@/lib/books-assets";
 import { cleanMark, marksOf } from "@/lib/books-disallow";
+import { partly } from "@/lib/books-money";
 import { C_COLS, chequeById, clearCheque, daysOf, giveTo, keysOf, setCheque, takeFrom, type Cheque } from "@/lib/books-dues";
 import { accsOf, baseOf, booksCtx, headOf0, list, loadBooks, nowIso, stopDay } from "@/lib/books-server";
 import { cleanWho, isSay, isSpend } from "@/lib/books-setup";
@@ -35,10 +36,10 @@ export async function POST(request: Request) {
   const desk = { scope, setup, access, o, today, head };
   switch (b?.action) {
     case "take": case "give": {
-      const who = cleanWho(b), paise = Math.round(Number(b.paise) || 0), acc = String(b.acc ?? "cash"), client = txt(b.client_id, 40), out = b.action === "give"; if (!who || who.party === COUNTER) return out ? fail("Choose the supplier.", "सप्लायर चुनें।") : fail("Choose the customer.", "ग्राहक चुनें।");
+      const who = cleanWho(b), paise = Math.round(Number(b.paise) || 0), acc = String(b.acc ?? "cash"), client = txt(b.client_id, 40).replace(/[^\w.-]/g, ""), out = b.action === "give"; if (!who || who.party === COUNTER) return out ? fail("Choose the supplier.", "सप्लायर चुनें।") : fail("Choose the customer.", "ग्राहक चुनें।");
       const tds = out ? 0 : Math.max(0, Math.round(Number(b.tds) || 0)); if ((paise <= 0 && !tds) || paise < 0 || paise > 1e13 || tds > 1e13) return fail("Type the amount.", "रकम लिखें।"); if (!isMoneyAcc(acc) || !accs.has(acc)) return fail("Choose cash or a bank account.", "नक़द या bank खाता चुनें।"); if (!okDay(b.day)) return badDay(); const stop = stopDay(head, b.day); if (stop) return stop;
       const mode = acc === "cash" ? "cash" : (["upi", "bank", "cheque"] as const).find((k) => k === b.mode) ?? "bank", r = await (out ? giveTo : takeFrom)(desk, { ...who, phone: txt(b.phone, 15) }, { day: b.day, acc, mode, paise, ref: txt(b.ref, 40), client: client || `${b.action}-${Date.now()}`, ...(tds ? { tds } : {}) });
-      return !r ? noSave() : isSay(r) ? fail(r.en, r.hi, 409) : NextResponse.json({ ok: true, ids: r.ids });
+      const half = r && !isSay(r) ? partly(r, paise) : r; return !r ? noSave() : half ? fail(half.en, half.hi, 409) : NextResponse.json({ ok: true, ids: isSay(r) ? [] : r.ids });
     }
     case "days": {
       const who = cleanWho(b), m = cleanMark(b); if (!who) return fail("Choose the supplier.", "सप्लायर चुनें।");

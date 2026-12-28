@@ -64,6 +64,29 @@ test("money from a customer lowers the udhaar of the app and the account in the 
   good(await post({ action: "take", party: who.party, name: who.name.en, paise, day: TODAY, acc: bank, mode: "upi", client_id: "t1" }, OWNER, RD)); assert.equal(udhaar(), before - paise); assert.equal(await close("customers", who.party), who.close - paise); await sound();
 });
 
+/** The database gives no answer to the n-th write of a kind; before it, the write itself goes through or not. */
+function deaf(method, table, nth, kept) { const real = globalThis.fetch; let n = 0; globalThis.fetch = async (u, init = {}) => { if ((init.method ?? "GET") !== method || !String(u).includes(`/rest/v1/${table}?`) || ++n !== nth) return real(u, init); if (kept) await real(u, init); return new Response("{}", { status: 503 }); }; return () => { globalThis.fetch = real; }; }
+
+test("a supplier's payment whose answer got lost, or of which half was written: the same tap again writes only what is missing", async () => {
+  const { post, close, sound, db, put } = open(), P = (n, total) => ({ id: uid(600 + n, 9), owner_id: OWNER, supplier_name: "TEST Three Bills", supplier_phone: "9100000077", bill_no: `T${n}`, bill_date: `2026-12-0${n}`, lines: [], total_paise: total, paid_paise: 0, status: "received", created_at: `2026-12-0${n}T06:00:00Z` }); put("ms_purchases", [P(1, 1000000), P(2, 50000), P(3, 800000)]);
+  const mine = () => db.ms_purchases.filter((p) => p.supplier_name === "TEST Three Bills").sort((a, b) => (a.bill_no < b.bill_no ? -1 : 1)).map((p) => p.paid_paise), owe = () => close("suppliers", "t:9100000077"), papers = () => db.ms_papers.filter((p) => p.party_phone === "9100000077" && p.status !== "cancelled").reduce((a, p) => a + p.total_paise, 0), give = { action: "give", name: "TEST Three Bills", phone: "9100000077", paise: 1010000, day: TODAY, acc: "cash", client_id: "lost-1" };
+  assert.equal(await owe(), -1850000); good(await post(give, OWNER, RD)); assert.deepEqual(mine(), [1000000, 10000, 0]); good(await post(give, OWNER, RD)); assert.deepEqual(mine(), [1000000, 10000, 0], "nothing is paid a second time"); assert.equal(papers(), 1010000); assert.equal(await owe(), -840000);
+  // The rest by another way of payment is another payment.
+  good(await post({ ...give, paise: 40000, client_id: "lost-2" }, OWNER, RD)); assert.deepEqual(mine(), [1000000, 50000, 0]);
+  put("ms_purchases", [P(4, 30000), P(5, 20000)]); const back = deaf("PATCH", "ms_purchases", 2, false), all = { ...give, paise: 870000, client_id: "half-1" }; const r = await post(all, OWNER, RD); bad(r, 409); assert.match(r.d.error, /8,000 of ₹8,700/); back(); assert.deepEqual(mine(), [1000000, 50000, 800000, 0, 0]);
+  good(await post(all, OWNER, RD)); assert.deepEqual(mine(), [1000000, 50000, 800000, 30000, 20000]); assert.equal(await owe(), 20000, "what is over is an advance with them"); await sound();
+});
+
+test("a customer's payment and the TDS they kept back: the same tap again credits them once, and half of it goes on", async () => {
+  const { post, close, sound, db, put } = open(), like = db.ms_bills.filter((b) => b.kind === "sale" && b.status === "open" && b.total_paise > 200000).slice(0, 3), T = like.map((b, i) => ({ ...b, id: uid(700 + i, 9), number: 90001 + i, code: `T-${i}`, client_id: null, customer_name: "TEST Udhaar", customer_phone: "9100000078", customer_gstin: "", payments: [], balance_paise: b.total_paise, created_at: `2026-12-0${i + 1}T06:00:00Z`, updated_at: `2026-12-0${i + 1}T06:00:00Z` })); assert.equal(T.length, 3); put("ms_bills", T);
+  const [a, b, c] = T.map((x) => x.total_paise), left = () => db.ms_bills.filter((x) => x.customer_phone === "9100000078").sort((x, y) => (x.code < y.code ? -1 : 1)).map((x) => x.balance_paise), owe = () => close("customers", "t:9100000078"), take = { action: "take", name: "TEST Udhaar", phone: "9100000078", day: TODAY, acc: "cash", paise: a + 100, client_id: "in-1" };
+  assert.equal(await owe(), a + b + c); good(await post(take, OWNER, RD)); assert.deepEqual(left(), [0, b - 100, c]); good(await post(take, OWNER, RD)); assert.deepEqual(left(), [0, b - 100, c], "credited once"); assert.equal(await owe(), b + c - 100);
+  // Half of it: the second bill cannot be written just now.
+  const back = deaf("PATCH", "ms_bills", 2, false), more = { ...take, paise: b + 400, tds: 700, client_id: "in-2" }, r = await post(more, OWNER, RD); bad(r, 409); back(); assert.equal(left()[1], 0); assert.ok(left()[2] > c - 1100); good(await post(more, OWNER, RD)); good(await post(more, OWNER, RD)); assert.deepEqual(left(), [0, 0, c - 1200]); assert.equal(await owe(), c - 1200); await sound();
+  // The write went through and only its answer was lost: the last bill is paid and there is an advance, both once.
+  const lost = deaf("PATCH", "ms_bills", 1, true), end = { ...take, paise: c - 1200 + 5000, client_id: "in-3" }; await post(end, OWNER, RD); lost(); good(await post(end, OWNER, RD)); good(await post(end, OWNER, RD)); assert.deepEqual(left(), [0, 0, 0]); assert.equal(await owe(), -5000); await sound();
+});
+
 test("a cheque with a date is money only on the day the bank passes it, and only once", async () => {
   const { post, get, close, sound, bank, db } = open(), before = await close(bank); good(await post({ action: "cheque", side: "in", name: "TEST Buyer", paise: 90000, day: "2026-12-20", no: "000123", bank: "TEST Bank" }, OWNER, RD)); const c = good(await get("", OWNER, RD)).cheques[0]; assert.equal(c.state, "waiting"); assert.equal(await close(bank), before);
   good(await post({ action: "chequeDone", id: c.id, state: "cleared", day: TODAY }, OWNER, RD)); assert.equal(await close(bank), before + 90000); bad(await post({ action: "chequeDone", id: c.id, state: "cleared", day: TODAY }, OWNER, RD)); assert.equal(await close(bank), before + 90000);
