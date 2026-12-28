@@ -7,12 +7,15 @@ import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const A = "11111111-1111-4111-8111-111111111111", B = "22222222-2222-4222-8222-222222222222";
+/** A port nobody uses: two windows may run the tests at the same time. */
+const freePort = () => new Promise((r) => { const s = createServer(); s.listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => r(port)); }); });
 const FAR = "2099-01-01T00:00:00.000Z";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -45,7 +48,8 @@ function setUp(tenants) {
   }
   return dir;
 }
-async function startManager(dir, port, extra = {}) {
+async function startManager(dir, extra = {}) {
+  const port = await freePort();
   const proc = spawn(process.execPath, [path.join(dir, "manager.mjs")], {
     cwd: dir, stdio: ["ignore", "pipe", "pipe"],
     env: { ...process.env, WA_MANAGER_PORT: String(port), WA_WORKER_PORT_START: String(port + 10), WA_WAIT_SEND_MS: "500", WA_WAIT_STATUS_MS: "900", WA_LATE_MS: "6000", WA_MIN_FREE_MB: "0", ...extra },
@@ -62,7 +66,7 @@ const status = (m) => fetch(`http://127.0.0.1:${m.port}/manager-status`).then((r
 const sentLines = (dir, id) => { try { return fs.readFileSync(path.join(dir, "tenants", id, "sent.log"), "utf8").trim().split("\n").filter(Boolean); } catch { return []; } };
 
 let dir, m;
-before(async () => { dir = setUp([A]); m = await startManager(dir, 18787); });
+before(async () => { dir = setUp([A]); m = await startManager(dir); });
 after(async () => { if (process.env.SHOW) console.log(m.log()); m?.proc.kill("SIGTERM"); await sleep(300); fs.rmSync(dir, { recursive: true, force: true }); });
 
 test("a quick send: the worker's own answer, as before", async () => {
@@ -124,7 +128,7 @@ test("the worker dies in the middle of a send: 'unsure', never an invitation to 
 
 test("no room: a new worker is refused with the 'busy' answer, the running one stays, the linked number waits", async () => {
   const d2 = setUp([A, B]);
-  const m2 = await startManager(d2, 18887, { WA_MAX_WORKERS: "1" });
+  const m2 = await startManager(d2, { WA_MAX_WORKERS: "1" });
   try {
     await sleep(2600);   // the manager brings linked numbers back one per second: the first gets the only place
     const s = await status(m2);
@@ -143,7 +147,7 @@ test("no room: a new worker is refused with the 'busy' answer, the running one s
 
 test("no room by memory: the floor of free memory refuses a new worker", async () => {
   const d3 = setUp([A]);
-  const m3 = await startManager(d3, 18987, { WA_MIN_FREE_MB: "99999999" });
+  const m3 = await startManager(d3, { WA_MIN_FREE_MB: "99999999" });
   try {
     await sleep(1500);
     const s = await status(m3);

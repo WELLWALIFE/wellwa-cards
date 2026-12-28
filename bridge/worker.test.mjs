@@ -13,7 +13,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const OWNER = "11111111-1111-4111-8111-111111111111", WA = 18790, CTL = 18791, DB = 18792;
+/** A port nobody uses: two windows may run the tests at the same time. */
+const freePort = () => new Promise((r) => { const s = createServer(); s.listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => r(port)); }); });
+const OWNER = "11111111-1111-4111-8111-111111111111", WA = await freePort(), CTL = await freePort(), DB = await freePort();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const MIN = 60_000;
 
