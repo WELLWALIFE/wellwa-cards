@@ -5,6 +5,7 @@ import "server-only";
 import { restAsService } from "@/lib/poster-server";
 import type { Scope } from "@/lib/crm-server";
 import { isMoneyAcc, type Say, type VoucherLine } from "@/lib/books-accounts";
+import { paidAlready } from "@/lib/jewellery";
 import { fyName, fyOf } from "@/lib/books-assets";
 import { enc, list, nowIso, saveVoucher, setMoves } from "@/lib/books-server";
 import { istDay } from "@/lib/jewellery-server";
@@ -59,7 +60,7 @@ async function ontoBills(m: Money, bills: string[], paise0: number, pay: Pick<Pa
 /** From a customer. `bills`: the open ones it is for; `had`: what this tap has on bills already. */
 export async function moneyIn(m: Money, who: Who, bills: string[], had: Done["parts"] = []): Promise<Done | Say> {
   const o = m.scope.ownerId; if (m.paise <= 0 || !isMoneyAcc(m.acc)) return { en: "Type the amount.", hi: "रकम लिखें।" };
-  const was = await earlier(o, m.client, "money"); if (!was) return busy; const ids = [...had, ...was.parts]; let left = m.paise - sumOf(ids);
+  const was = await earlier(o, m.client, "money"); if (!was) return busy; const ids = [...had, ...was.parts]; let left = m.paise - sumOf(ids); if (left < 0) return paidAlready(sumOf(ids));
   if (left > 0) { const on = await ontoBills(m, bills, left, { mode: m.mode, ref: m.ref.slice(0, 40), key: m.client }, had); ids.push(...on.ids); left = on.left; if (!on.ok) return ids.length ? settle(m, ids) : busy; }
   if (left > 0 && who.phone) {
     const r = await takeMoney(m.scope, m.setup, m.access, { party_name: who.name, party_phone: who.phone, client_id: was.name("rest"), store: "", notes: "", paise: left, meta: { mode: m.mode, ref: m.ref.slice(0, 40) }, bill_id: "", from: "" });
@@ -83,7 +84,7 @@ export async function keptBack(m: Money, who: Who, bills: string[], tds: number,
 /** To a supplier. `purchases`: the open ones it is for. */
 export async function moneyOut(m: Money, who: Who, purchases: { id: string; left: number }[]): Promise<Done | Say> {
   const o = m.scope.ownerId; if (m.paise <= 0 || !isMoneyAcc(m.acc)) return { en: "Type the amount.", hi: "रकम लिखें।" };
-  const was = await earlier(o, m.client, "money"); if (!was) return busy; const ids = [...was.parts]; let left = m.paise - sumOf(ids);
+  const was = await earlier(o, m.client, "money"); if (!was) return busy; const ids = [...was.parts]; let left = m.paise - sumOf(ids); if (left < 0) return paidAlready(sumOf(ids));
   for (const p of purchases) {
     const paise = Math.min(left, p.left); if (paise <= 0) continue;
     const r = await payOut(m.scope, m.setup, m.access, { party_name: who.name, party_phone: who.phone, client_id: was.name(p.id), store: "", notes: "", paise, meta: { mode: m.mode, ref: m.ref.slice(0, 40) }, purchase_id: p.id, category: "other" });

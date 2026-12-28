@@ -2,7 +2,7 @@
 // into a bill, or ask the customer for a review (only when the counter taps it). A bill is never deleted.
 import { NextResponse } from "next/server";
 import { restAsService } from "@/lib/poster-server";
-import { cleanPayment } from "@/lib/jewellery";
+import { cleanPayment, paidAlready, paidBefore } from "@/lib/jewellery";
 import { BILL_COLS, billTotals, buyerState, returnLines, returnedQty, type BillRow } from "@/lib/mobile";
 import { askForReview, prefsOf } from "@/lib/customer-send";
 import { advanceOnBill, billCancelled, openAdvances, receiptOf } from "@/lib/papers-server";
@@ -60,6 +60,8 @@ export async function PATCH(request: Request, { params }: Ctx) {
       if (bill.kind !== "sale" || bill.status === "cancelled") return NextResponse.json({ error: "Payments go on an open bill." }, { status: 400 });
       const p = cleanPayment(b.payment);
       if (!p) return NextResponse.json({ error: "Type the amount." }, { status: 400 });
+      const was = paidBefore(bill.payments, p), said = was && was.paise !== p.paise ? paidAlready(was.paise) : null;
+      if (was) return said ? NextResponse.json({ error: said.en, hi: said.hi }, { status: 409 }) : out(bill);
       if (p.paise > bill.balance_paise) return NextResponse.json({ error: `Only ₹${Math.round(bill.balance_paise / 100).toLocaleString("en-IN")} is due.` }, { status: 400 });
       return out(await save({ payments: [...(bill.payments ?? []), { ...p, at: new Date().toISOString() }] }));
     }

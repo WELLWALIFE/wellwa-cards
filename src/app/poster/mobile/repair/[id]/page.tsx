@@ -14,6 +14,7 @@ import { MsHelp } from "@/components/mobile/page-help";
 import { JobSlip } from "@/components/mobile/job-slip";
 import { inr, paiseOf, type Payment } from "@/lib/jewellery";
 import { itemMatches, itemTitle, type ItemRow, type MsSetup } from "@/lib/mobile";
+import { newClientId } from "@/lib/mobile-offline";
 import type { MsAccess } from "@/lib/mobile-types";
 import { PhotoPicker, SignPad, uploadSignature } from "@/components/mobile/job-proof";
 import { JOB_PHOTOS, JOB_STATUSES, conditionText, jobLate, jobOpen, jobStatus, jobTotals, problemText, type JobRow, type JobStatus } from "@/lib/mobile-repair";
@@ -21,7 +22,7 @@ import { estimateAnswer } from "@/lib/mobile-repair";
 
 type Item = ItemRow & { stock: number };
 type Ans = { job: JobRow; setup: MsSetup; access: MsAccess; shop: string; link: string; staff: { id: string; name: string }[]; today: string; error?: string };
-type Res = { job?: JobRow; sent?: boolean | { sent?: boolean; link?: string; error?: string } | null; link?: string; billId?: string; error?: string };
+type Res = { job?: JobRow; sent?: boolean | { sent?: boolean; link?: string; error?: string } | null; link?: string; billId?: string; error?: string; hi?: string };
 
 function JobView() {
   const router = useRouter();
@@ -43,6 +44,8 @@ function JobView() {
   const [q, setQ] = useState("");
   const [labour, setLabour] = useState("");
   const [adv, setAdv] = useState({ amount: "", mode: "cash" as Payment["mode"] });
+  /** The name of this advance: tapped again when no answer came, it is written once. */
+  const advKey = useRef(newClientId());
   const [tell, setTell] = useState(true);
   const [give, setGive] = useState({ open: false, amount: "", mode: "cash" as Payment["mode"] });
   const [closing, setClosing] = useState<"" | "return" | "cancel">("");
@@ -73,7 +76,7 @@ function JobView() {
       setNote(r.data.sent === true ? { ok: true, t: T("✅ Sent on WhatsApp.", "✅ WhatsApp पर भेज दिया।") } : { ok: false, t: r.data.error || T("Not sent.", "नहीं गया।"), link: r.data.link });
       return r.data;
     }
-    if (!r.ok) { setNote({ ok: false, t: r.data.error || T("Could not save.", "Save नहीं हुआ।") }); return null; }
+    if (!r.ok) { setNote({ ok: false, t: (hi && r.data.hi) || r.data.error || T("Could not save.", "Save नहीं हुआ।") }); return null; }
     if (r.data.job) setD((x) => (x ? { ...x, job: r.data.job! } : x));
     const s = r.data.sent && typeof r.data.sent === "object" ? r.data.sent : null;
     setNote(s ? (s.sent ? { ok: true, t: T("✅ Saved and the customer was told on WhatsApp.", "✅ Save हुआ और ग्राहक को WhatsApp पर बता दिया।") } : { ok: false, t: T("Saved. The WhatsApp did not go —", "Save हो गया। WhatsApp नहीं गया —"), link: s.link }) : { ok: true, t: T("✅ Saved.", "✅ Save हो गया।") });
@@ -176,7 +179,7 @@ function JobView() {
           <span className="text-muted">{T("More advance", "और advance")}<FieldTip lang={lang} en="If the customer gives more money before the phone is ready. All advances come off the final bill." hi="अगर ग्राहक फ़ोन तैयार होने से पहले और पैसा दे। सारे advance आख़िरी बिल से घट जाते हैं।" />:</span>
           <input className={`${inp} w-24`} inputMode="decimal" placeholder="₹" value={adv.amount} onChange={(e) => setAdv({ ...adv, amount: e.target.value })} />
           <select className={inp} value={adv.mode} onChange={(e) => setAdv({ ...adv, mode: e.target.value as Payment["mode"] })}><option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option></select>
-          <button type="button" disabled={!paiseOf(adv.amount) || !!busy} onClick={async () => { if (await act("advance", { payment: { mode: adv.mode, paise: paiseOf(adv.amount), ref: "" } })) setAdv({ amount: "", mode: "cash" }); }} className="rounded-lg border border-border px-2 py-2 text-xs font-semibold disabled:opacity-50">{T("Take", "लें")}</button>
+          <button type="button" disabled={!paiseOf(adv.amount) || !!busy} onClick={async () => { if (await act("advance", { payment: { mode: adv.mode, paise: paiseOf(adv.amount), ref: "", key: advKey.current } })) { advKey.current = newClientId(); setAdv({ amount: "", mode: "cash" }); } }} className="rounded-lg border border-border px-2 py-2 text-xs font-semibold disabled:opacity-50">{T("Take", "लें")}</button>
         </div>}
         {!open && job.status !== "delivered" && t.paid > 0 && <div className="rounded-xl bg-amber-50 p-2 text-[13px] text-amber-900">{T(`An advance of ${inr(t.paid)} was taken. Give it back to the customer, then tap:`, `${inr(t.paid)} advance लिया था। ग्राहक को लौटाकर ये दबाएँ:`)} <button type="button" disabled={!!busy} onClick={() => void act("refund")} className="ml-1 rounded-lg border border-amber-400 bg-white px-2 py-1 text-xs font-semibold">{T("Advance returned", "Advance लौटा दिया")}</button></div>}
       </section>

@@ -13,8 +13,8 @@ import { makeShop, shopRows, uid } from "./books-sample.mjs";
 const TODAY = "2026-12-28", NOW = Date.parse(`${TODAY}T06:00:00Z`); mock.timers.enable({ apis: ["Date"], now: NOW });
 process.env.NEXT_PUBLIC_SUPABASE_URL = "http://db.test"; process.env.SUPABASE_SERVICE_ROLE_KEY = "test"; process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon";
 const here = (p) => new URL(p, import.meta.url).pathname, jiti = createJiti(import.meta.url, { alias: { "@/lib/render-page": here("./books-pdf-stand.mjs"), "@": here("../"), "server-only": here("../../node_modules/next/dist/compiled/server-only/empty.js") } }), api = (p) => jiti.import(`../app/api/${p}/route.ts`);
-const [M, G, B, SV, BZ, MO, RX, SR, R, RC, RP, RK, RS, RD, RB, RR, BILL, PAPER, EXP, JOB, GST, BIZ] = await Promise.all([jiti.import("./mobile.ts"), jiti.import("./gst.ts"), jiti.import("./books.ts"), jiti.import("./books-server.ts"), jiti.import("./biz.ts"), jiti.import("./books-months.ts"), jiti.import("./books-ca.ts"), jiti.import("./sheet-read.ts"),
-  api("mobile/books"), api("mobile/books/ca"), api("mobile/books/papers"), api("mobile/books/pack"), api("mobile/books/setup"), api("mobile/books/dues"), api("mobile/books/bank"), api("mobile/books/reports"), api("mobile/bills/[id]"), api("mobile/papers/[id]"), api("mobile/expenses"), api("mobile/jobs/[id]"), api("mobile/gst"), api("biz")]);
+const [M, G, B, SV, BZ, MO, RX, SR, R, RC, RP, RK, RS, RD, RB, RR, BILL, PAPER, EXP, JOB, GST, BIZ, PUR] = await Promise.all([jiti.import("./mobile.ts"), jiti.import("./gst.ts"), jiti.import("./books.ts"), jiti.import("./books-server.ts"), jiti.import("./biz.ts"), jiti.import("./books-months.ts"), jiti.import("./books-ca.ts"), jiti.import("./sheet-read.ts"),
+  api("mobile/books"), api("mobile/books/ca"), api("mobile/books/papers"), api("mobile/books/pack"), api("mobile/books/setup"), api("mobile/books/dues"), api("mobile/books/bank"), api("mobile/books/reports"), api("mobile/bills/[id]"), api("mobile/papers/[id]"), api("mobile/expenses"), api("mobile/jobs/[id]"), api("mobile/gst"), api("biz"), api("mobile/purchases")]);
 
 const OWNER = uid(1, 9), CA = uid(2, 9), STAFF = uid(3, 9), LOGIN = uid(6, 9), MS = { ...M.DEFAULT_MS_SETUP, shopName: "TEST Mobile House", gstOn: true, stateCode: "07", staff: { [uid(31, 9)]: { title: "CA", rights: ["books"], store: "", commissionBp: 0, repairBp: 0, target: 0 }, [uid(32, 9)]: { title: "Store", rights: ["bill", "stock"], store: "", commissionBp: 0, repairBp: 0, target: 0 } } };
 const made = shopRows(makeShop({ M, G }, 7, { to: "2026-12-20" }), OWNER, MS), MAIN = made.facts.setup.main, PIC = Buffer.from("/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAAA//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AN//Z", "base64");
@@ -32,6 +32,17 @@ function open(rows = made.rows) {
 }
 const good = (r) => { assert.equal(r.status, 200, JSON.stringify(r.d)); return r.d; }, bad = (r, status = 400, words) => { assert.equal(r.status, status, JSON.stringify(r.d)); assert.ok(r.d.error, "says why"); if (words) assert.match(r.d.error, words); };
 const JOURNAL = (day, p = 100_00) => ({ kind: "journal", day, about: "TEST provision", lines: [{ acc: "fees", p }, { acc: "exp_pay", p: -p }] });
+
+test("money on a bill, an advance on a repair, money to a supplier: tapped again because the answer was lost, it is written once", async () => {
+  const x = open(), row = (t, id) => x.db[t].find((r) => r.id === id), bill = x.db.ms_bills.find((b) => b.kind === "sale" && b.status === "open" && b.balance_paise > 500_00), n = bill.payments.length, left = bill.balance_paise;
+  const pay = (paise, key) => x.one(BILL, "PATCH", bill.id, { action: "pay", payment: { mode: "cash", paise, ref: "", ...(key ? { key } : {}) } }), now = () => { const b = row("ms_bills", bill.id); return [b.payments.length - n, left - b.balance_paise]; };
+  good(await pay(100_00, "tap-1")); assert.deepEqual(now(), [1, 100_00]); assert.equal(good(await pay(100_00, "tap-1")).bill.id, bill.id); assert.deepEqual(now(), [1, 100_00], "once");
+  bad(await pay(200_00, "tap-1"), 409, /₹100 is written already/); good(await pay(100_00, "tap-2")); good(await pay(50_00)); good(await pay(50_00)); assert.deepEqual(now(), [4, 300_00], "two payments are two, with a name or without");
+  x.put("ms_jobs", [{ ...x.db.ms_jobs[0], id: uid(810, 9), number: 90010, code: "TJ-1", token: "tj1", status: "repairing", bill_id: null, payments: [], events: [] }]); const adv = (paise, key) => x.one(JOB, "PATCH", uid(810, 9), { action: "advance", payment: { mode: "upi", paise, ref: "", key } }), got = () => row("ms_jobs", uid(810, 9)).payments.map((p) => p.paise);
+  good(await adv(300_00, "a-1")); good(await adv(300_00, "a-1")); assert.deepEqual(got(), [300_00]); bad(await adv(400_00, "a-1"), 409); good(await adv(300_00, "a-2")); assert.deepEqual(got(), [300_00, 300_00]);
+  const p = x.db.ms_purchases.find((r) => r.status === "received" && r.total_paise - r.paid_paise > 500_00), had = p.paid_paise, give = (paise, seen) => x.call(PUR, "PATCH", "", OWNER, { id: p.id, paise, ...(seen === undefined ? {} : { had: seen }) }), paid = () => row("ms_purchases", p.id).paid_paise - had;
+  good(await give(100_00, had)); assert.equal(paid(), 100_00); bad(await give(100_00, had), 409, /is noted as paid/); assert.equal(paid(), 100_00); good(await give(100_00, had + 100_00)); good(await give(100_00)); assert.equal(paid(), 300_00);
+});
 
 test("the CA sees everything and writes only what is the CA's; both ways of having the login", async () => {
   for (const who of [CA, LOGIN]) {

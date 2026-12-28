@@ -98,9 +98,10 @@ export default function PurchasePage() {
   async function paySupplier() {
     setBusy(true); setNote(null);
     try {
-      const r = await api<{ ok?: boolean; error?: string }>("/api/mobile/purchases", { method: "PATCH", json: { as: ws.as || undefined, id: pay.id, paise: paiseOf(pay.amount) } });
+      // `had` = what this list shows as paid: the same tap again, after its answer was lost on the way, writes nothing a second time.
+      const r = await api<{ ok?: boolean; error?: string; hi?: string }>("/api/mobile/purchases", { method: "PATCH", json: { as: ws.as || undefined, id: pay.id, paise: paiseOf(pay.amount), had: past.find((p) => p.id === pay.id)?.paid_paise } });
       setBusy(false);
-      if (!r.ok) { setNote({ ok: false, t: r.data?.error || T("Could not save.", "Save नहीं हुआ।") }); return; }
+      if (!r.ok) { setNote({ ok: false, t: (hi && r.data?.hi) || r.data?.error || T("Could not save.", "Save नहीं हुआ।") }); if (r.status === 409) { setPay({ id: "", amount: "" }); void load(); } return; }
       setPay({ id: "", amount: "" }); setNote({ ok: true, t: T("✅ Payment noted.", "✅ पेमेंट दर्ज हो गया।") }); void load();
     } catch { setBusy(false); setNote({ ok: false, t: T("No internet.", "इंटरनेट नहीं है।") }); }
   }

@@ -227,7 +227,7 @@ export type BillLine = {
   huid: string; hsn: string; tag: string;
 };
 export type OldGoldLine = { desc: string; metal: Metal; grossMg: number; lessMg: number; touchBp: number; rate: number };
-export type Payment = { mode: "cash" | "upi" | "card" | "bank" | "cheque" | "other"; paise: number; ref: string; at: string; /** the tap that wrote it, from the books: the same one never pays twice */ key?: string };
+export type Payment = { mode: "cash" | "upi" | "card" | "bank" | "cheque" | "other"; paise: number; ref: string; at: string; /** the tap that wrote it: the same one never pays twice */ key?: string };
 
 export type LineAmounts = { netMg: number; fineMg: number; metal: number; wastage: number; making: number; stone: number; other: number; goods: number; total: number };
 /** One line: net = gross − stones (unless typed), metal = rate × net, wastage on the metal, making by its rule. */
@@ -350,8 +350,13 @@ export function cleanPayment(v: unknown): Payment | null {
   const paise = int(x.paise, 0, 1e12, 0);
   if (!paise) return null;
   const mode = (["cash", "upi", "card", "bank", "cheque", "other"] as const).find((m) => m === x.mode) ?? "cash";
-  return { mode, paise, ref: txt(x.ref, 40), at: typeof x.at === "string" && !Number.isNaN(Date.parse(x.at)) ? x.at : new Date().toISOString() };
+  const key = txt(x.key, 40);
+  return { mode, paise, ref: txt(x.ref, 40), at: typeof x.at === "string" && !Number.isNaN(Date.parse(x.at)) ? x.at : new Date().toISOString(), ...(key ? { key } : {}) };
 }
+/** The same tap again, because its answer was lost on the way: the payment that stands there already. */
+export const paidBefore = (had: Payment[] | null | undefined, p: Payment): Payment | undefined => (p.key ? (had ?? []).find((x) => x.key === p.key) : undefined);
+/** What is said when it comes again with another amount: nothing more is written. */
+export const paidAlready = (paise: number): { en: string; hi: string } => ({ en: `${inr(paise)} is written already: the tap before went through. Open this page again and look.`, hi: `${inr(paise)} पहले ही लिखा जा चुका है: पिछली बार दबाया हुआ चला गया था। यह पेज दोबारा खोलकर देखें।` });
 
 /* ---------------- formatting ---------------- */
 

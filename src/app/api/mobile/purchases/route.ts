@@ -29,7 +29,8 @@ export async function GET(request: Request) {
   return NextResponse.json({ purchases: list(r).map((p) => ({ ...p, has_gst: filled.has(String(p.id)) })), gst_ready: g.ok });
 }
 
-/** Money paid to a supplier against one purchase: { id, paise }. */
+/** Money paid to a supplier against one purchase: { id, paise }. `had`: what the screen showed as paid; the same tap again, after its answer
+ *  was lost on the way, finds more there and writes nothing. */
 export async function PATCH(request: Request) {
   const b = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   if (!b) return NextResponse.json({ error: "Bad request." }, { status: 400 });
@@ -47,6 +48,7 @@ export async function PATCH(request: Request) {
   if (!row) return NextResponse.json({ error: "Purchase not found." }, { status: 404 });
   const paise = Math.round(Number(b.paise) || 0);
   const due = row.total_paise - row.paid_paise;
+  if (typeof b.had === "number" && b.had !== row.paid_paise) { const p = `₹${Math.round(row.paid_paise / 100).toLocaleString("en-IN")}`; return NextResponse.json({ error: `${p} is noted as paid on this purchase by now. Look at the list again.`, hi: `इस खरीद पर अब तक ${p} दिया हुआ लिखा है। सूची दोबारा देखें।` }, { status: 409 }); }
   if (paise <= 0 || paise > due) return NextResponse.json({ error: `Type an amount up to ₹${Math.round(due / 100).toLocaleString("en-IN")}.` }, { status: 400 });
   const day = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
   const r = await restAsService(`ms_purchases?id=eq.${row.id}&owner_id=eq.${o}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ paid_paise: row.paid_paise + paise, notes: `${row.notes ? `${row.notes} · ` : ""}Paid ₹${Math.round(paise / 100)} on ${day} (${c.access.name})`.slice(-2000) }) });

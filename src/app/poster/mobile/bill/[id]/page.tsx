@@ -2,7 +2,7 @@
 // One bill or estimate: the slip itself, and what the counter does next — print, WhatsApp, take the udhaar payment, turn an
 // estimate into a bill, or cancel it with a reason (its stock comes back; a bill is never deleted).
 import { shopLabel, useGeneral } from "@/components/mobile/general";
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, ArrowRight, Ban, Check, Undo2, FileCheck2, Link2, LoaderCircle, MessageCircle, Plus, Printer, Star, Truck, Users, Wallet } from "lucide-react";
@@ -15,6 +15,7 @@ import { MsHelp } from "@/components/mobile/page-help";
 import { FieldTip } from "@/components/field-tip";
 import { inr, paiseOf, type Payment } from "@/lib/jewellery";
 import { validUpi, type BillRow, type MsSetup } from "@/lib/mobile";
+import { newClientId } from "@/lib/mobile-offline";
 import { UpiQr } from "@/components/mobile/upi-qr";
 import type { MsAccess } from "@/lib/mobile-types";
 import type { GovNum } from "@/lib/gst-files";
@@ -41,6 +42,8 @@ function BillView() {
       : made ? { ok: true, t: T("✅ Saved.", "✅ Save हो गया।") } : null);
   const [busy, setBusy] = useState("");
   const [pay, setPay] = useState({ mode: "cash" as Payment["mode"], amount: "" });
+  /** The name of this payment: tapped again when no answer came, it is written once. */
+  const payKey = useRef(newClientId());
   const [cancelling, setCancelling] = useState(false);
   const [paid, setPaid] = useState(false);       // the udhaar was cleared on this screen just now
   const [asked, setAsked] = useState(false);     // the review was asked from this screen: the button does not ask twice
@@ -76,6 +79,7 @@ function BillView() {
     if (action === "convert" && r.data.bill) { router.push(`/poster/mobile/bill/${r.data.bill.id}${asQ ? `${asQ}&` : "?"}new=1`); return; }
     if (r.data.bill) setD((x) => (x ? { ...x, bill: r.data.bill! } : x));
     setNote({ ok: true, t: T("✅ Saved.", "✅ Save हो गया।") });
+    if (action === "pay") payKey.current = newClientId();
     setPay({ mode: "cash", amount: "" }); setCancelling(false);
   }
 
@@ -163,7 +167,7 @@ function BillView() {
             <select className={inp} value={pay.mode} onChange={(e) => setPay({ ...pay, mode: e.target.value as Payment["mode"] })}><option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option><option value="bank">Bank</option></select>
             <input className={`${inp} w-32`} inputMode="decimal" placeholder="₹" value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} />
             <button type="button" onClick={() => setPay({ ...pay, amount: String(bill.balance_paise / 100) })} className="text-xs font-semibold text-brand-ink">{T("Full", "पूरा")}</button>
-            <button type="button" disabled={!paiseOf(pay.amount) || !!busy} onClick={() => void act("pay", { payment: { mode: pay.mode, paise: paiseOf(pay.amount), ref: "" } })} className="inline-flex items-center gap-1 rounded-lg grad-brand px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"><Check className="h-4 w-4" /> {T("Take payment", "पेमेंट लें")}</button>
+            <button type="button" disabled={!paiseOf(pay.amount) || !!busy} onClick={() => void act("pay", { payment: { mode: pay.mode, paise: paiseOf(pay.amount), ref: "", key: payKey.current } })} className="inline-flex items-center gap-1 rounded-lg grad-brand px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"><Check className="h-4 w-4" /> {T("Take payment", "पेमेंट लें")}</button>
           </div>
           {bill.customer_phone && <p className="flex flex-wrap items-center gap-2 text-[12px]"><button type="button" disabled={!!busy} onClick={() => void act("remind")} className="min-h-10 inline-flex items-center gap-1 rounded-lg border border-[#25D366] bg-surface px-3 py-1.5 text-sm font-semibold text-[#128C7E] disabled:opacity-50">{busy === "remind" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <MessageCircle className="h-4 w-4" />} {T("Remind on WhatsApp", "WhatsApp पर याद दिलाएँ")}</button>
             <FieldTip lang={lang} en="Sends the customer one polite message with everything they owe you (all their bills) and the bill link, which has a UPI QR to pay." hi="ग्राहक को एक विनम्र message जाता है जिसमें उनका सारा बाकी (सारे बिल) और बिल का लिंक होता है, जिस पर पेमेंट के लिए UPI QR है।" />

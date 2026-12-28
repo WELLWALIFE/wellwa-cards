@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { restAsService } from "@/lib/poster-server";
 import { locksFor, notSavedNow } from "@/lib/books-lock-server";
 import { isShut } from "@/lib/books-locks";
-import { cleanPayment, type Payment } from "@/lib/jewellery";
+import { cleanPayment, paidAlready, paidBefore, type Payment } from "@/lib/jewellery";
 import { istDate } from "@/lib/jewellery-reports";
 import { istDay, isUuid } from "@/lib/jewellery-server";
 import { billTotals } from "@/lib/mobile";
@@ -106,6 +106,8 @@ export async function PATCH(request: Request, { params }: Ctx) {
       if (!open) return closed();
       const p = cleanPayment(b.payment);
       if (!p) return NextResponse.json({ error: "Type the amount." }, { status: 400 });
+      const was = paidBefore(job.payments, p), said = was && was.paise !== p.paise ? paidAlready(was.paise) : null;
+      if (was) return said ? NextResponse.json({ error: said.en, hi: said.hi }, { status: 409 }) : out(job);
       return out(await saveJob(o, job.id, { payments: [...(job.payments ?? []), { ...p, at: new Date().toISOString() }], events: ev(`Advance ${rs(p.paise)} (${p.mode})`) }));
     }
     case "refund": {
