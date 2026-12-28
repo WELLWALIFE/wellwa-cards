@@ -6,6 +6,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LoaderCircle, Copy, Check, RefreshCw, Send, Plus, Trash2, BadgeCheck, Megaphone, FileText, Plug, X } from "lucide-react";
 import { api } from "@/lib/poster-client";
 import { readSignup, RUPEE_MARK, SIGNUP_EXTRAS, signupErrorText, type SignupEvent } from "@/lib/wa-api-calc";
+import { libraryFor, libraryForm, KIND_WORDS, type LibKind, type LibLang } from "@/lib/wa-template-library";
+import type { Report } from "@/lib/wa-segment";
 
 type Account = { phone_number_id: string; waba_id: string; access_token: string; app_secret: string; verify_token: string; display_phone: string; verified_name: string; quality_rating: string; messaging_limit: string; official: boolean; enabled: boolean; ai_enabled: boolean; last_error: string; connected_at: string; ours?: boolean };
 type Tpl = { id: string; name: string; status: string; category: string; language: string; components: { type: string; format?: string; text?: string; buttons?: { type: string; text: string; url?: string }[] }[]; rejected_reason?: string };
@@ -263,11 +265,41 @@ function Templates({ acc }: { acc: Account }) {
     load();
   }
   const vars = (f.body.match(/\{\{\d+\}\}/g) ?? []).length;
+  // The ready library (src/lib/wa-template-library.ts): pick one, the form fills itself, the owner edits and submits as before.
+  const [lib, setLib] = useState<{ open: boolean; lang: LibLang; kind: LibKind | "" }>({ open: false, lang: "hi", kind: "" });
+  const have = new Set((tpls ?? []).map((t) => t.name));
+  const libRows = libraryFor(lib.lang).filter((t) => !lib.kind || t.kind === lib.kind);
   return (
     <div className="space-y-3">
       <p className="text-xs text-muted">Templates are pre-approved messages (Meta reviews them, usually within minutes to a few hours). You need one to message a customer <b>after 24 h</b> of silence and for broadcasts. Use <code>{"{{1}}"}</code>, <code>{"{{2}}"}</code> for variables (name, city, offer…).</p>
       {!acc.waba_id && <p className="rounded-xl bg-lead/10 px-3 py-2 text-xs text-lead">Add your WABA ID in Connect → Edit to manage templates.</p>}
       {err && <p className="text-xs text-danger">{err}</p>}
+      {!creating && (
+        <section className="rounded-2xl border border-border bg-surface p-3 text-sm shadow-card">
+          <button type="button" onClick={() => setLib({ ...lib, open: !lib.open })} className="flex w-full items-center gap-2 text-left"><FileText className="h-4 w-4 text-brand" /><b className="text-ink">Ready templates</b><span className="text-xs text-muted">festival · offer · new stock · payment · booking · thanks, in Hindi and English</span><span className="ml-auto text-xs text-muted">{lib.open ? "Hide" : "Show"}</span></button>
+          {lib.open && (
+            <div className="mt-3 space-y-2">
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                {(["hi", "en"] as const).map((l) => <button key={l} type="button" onClick={() => setLib({ ...lib, lang: l })} className={`rounded-full border px-2.5 py-0.5 font-semibold ${lib.lang === l ? "border-brand bg-brand-soft text-brand-ink" : "border-border text-muted"}`}>{l === "hi" ? "हिंदी" : "English"}</button>)}
+                <span className="mx-1 text-faint">|</span>
+                <button type="button" onClick={() => setLib({ ...lib, kind: "" })} className={`rounded-full border px-2 py-0.5 ${!lib.kind ? "border-brand bg-brand-soft text-brand-ink" : "border-border text-muted"}`}>All</button>
+                {(Object.keys(KIND_WORDS) as LibKind[]).map((k) => <button key={k} type="button" onClick={() => setLib({ ...lib, kind: k })} className={`rounded-full border px-2 py-0.5 ${lib.kind === k ? "border-brand bg-brand-soft text-brand-ink" : "border-border text-muted"}`}>{KIND_WORDS[k][lib.lang]}</button>)}
+              </div>
+              <div className="grid gap-2 md:grid-cols-2">
+                {libRows.map((t) => (
+                  <div key={t.key} className="rounded-xl border border-border bg-surface2/40 p-3">
+                    <div className="flex items-center gap-2"><b className="text-ink">{t.title}</b><span className="text-[10px] text-faint">{t.category === "UTILITY" ? "utility · cheaper" : "marketing"}</span>{have.has(t.key) && <span className="ml-auto rounded-full bg-good/15 px-1.5 py-0.5 text-[10px] font-semibold text-good">in Meta ✓</span>}</div>
+                    <p className="mt-1 whitespace-pre-wrap text-xs text-muted">{t.body}</p>
+                    <div className="mt-2 flex items-center gap-2 text-[11px] text-faint"><span>{t.vars.map((v, i) => `{{${i + 1}}} = ${v.replace("custom:", "")}`).join(" · ")}</span>
+                      <button type="button" disabled={!acc.waba_id} onClick={() => { setF(libraryForm(t)); setCreating(true); setCreateErr(""); }} className="ml-auto rounded-lg border border-brand/40 px-2.5 py-1 text-xs font-semibold text-brand-ink disabled:opacity-50">{have.has(t.key) ? "Use again" : "Use this"}</button></div>
+                  </div>
+                ))}
+              </div>
+              <p className="text-[11px] text-faint">Pressing “Use this” only fills the form below — nothing goes to Meta until you press “Submit for approval”.</p>
+            </div>
+          )}
+        </section>
+      )}
       {creating ? (
         <div className="space-y-2 rounded-2xl border border-border bg-surface p-4 text-sm shadow-card">
           <div className="grid grid-cols-2 gap-2">
@@ -320,12 +352,14 @@ const STAGES = ["new", "contacted", "interested", "follow_up", "visit_fixed", "v
 function Broadcast({ acc }: { acc: Account }) {
   const [list, setList] = useState<Bc[] | null>(null);
   const [tpls, setTpls] = useState<Tpl[]>([]);
-  const [f, setF] = useState({ name: "", template: "", all: true, stages: [] as string[], tags: "", params: [] as { source: string; value: string }[], header_image: "", scheduled_at: "" });
+  const [f, setF] = useState({ name: "", template: "", all: true, stages: [] as string[], tags: "", city: "", bought: "" as "" | "30" | "90" | "180" | "never", udhaar: false, params: [] as { source: string; value: string }[], header_image: "", scheduled_at: "" });
   const [count, setCount] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [listErr, setListErr] = useState("");
   const [cancelErr, setCancelErr] = useState<{ id: string; text: string } | null>(null); // Cancel campaign — inside that campaign's card
+  const [report, setReport] = useState<{ id: string; data: Report | null; err: string; note: string } | null>(null); // one campaign's report, open under its card
+  const audience = useMemo(() => ({ all: f.all, stages: f.stages, tags: f.tags.split(",").map((s) => s.trim()).filter(Boolean), city: f.city.trim(), bought: f.bought, udhaar: f.udhaar }), [f.all, f.stages, f.tags, f.city, f.bought, f.udhaar]);
   const load = useCallback(async () => { const r = await api<{ broadcasts: Bc[] }>("/api/wa-cloud/broadcast"); if (r.ok) { setListErr(""); setList(r.data.broadcasts); } else { setListErr("Could not load your campaigns. Check your internet and try again."); setList((l) => l ?? []); } }, []);
   useEffect(() => { load(); (async () => { const r = await api<{ templates: Tpl[] }>("/api/wa-cloud/templates"); if (r.ok) setTpls(r.data.templates.filter((t) => t.status === "APPROVED")); })(); }, [load]);
   useEffect(() => { const t = setInterval(load, 15000); return () => clearInterval(t); }, [load]);
@@ -333,11 +367,11 @@ function Broadcast({ acc }: { acc: Account }) {
   const nVars = tpl ? varsOf(tpl) : 0;
   const hasImageHeader = !!tpl?.components.find((c) => c.type === "HEADER" && c.format === "IMAGE");
   useEffect(() => { setF((x) => ({ ...x, params: Array.from({ length: nVars }, (_, i) => x.params[i] ?? { source: i === 0 ? "name" : "custom", value: "" }) })); }, [nVars]);
-  useEffect(() => { (async () => { const q = new URLSearchParams({ preview: "1", all: f.all ? "1" : "0", stages: f.stages.join(","), tags: f.tags.split(",").map((s) => s.trim()).filter(Boolean).join(",") }); const r = await api<{ count: number }>(`/api/wa-cloud/broadcast?${q}`); setCount(r.ok ? r.data.count : null); })(); }, [f.all, f.stages, f.tags]);
+  useEffect(() => { (async () => { setCount(null); const q = new URLSearchParams({ preview: "1", all: audience.all ? "1" : "0", stages: audience.stages.join(","), tags: audience.tags.join(","), city: audience.city, bought: audience.bought, udhaar: audience.udhaar ? "1" : "0" }); const r = await api<{ count: number }>(`/api/wa-cloud/broadcast?${q}`); setCount(r.ok ? r.data.count : null); })(); }, [audience]);
   async function send() {
     if (!tpl) return; if (!confirm(`Send "${tpl.name}" to ${count} customers${f.scheduled_at ? " at the scheduled time" : " now"}?`)) return;
     setBusy(true); setMsg("");
-    const r = await api<{ ok: boolean; total: number; error?: string }>("/api/wa-cloud/broadcast", { method: "POST", json: { name: f.name || tpl.name, template_name: tpl.name, template_lang: tpl.language, params: f.params, header_image: hasImageHeader ? f.header_image : "", audience: { all: f.all, stages: f.stages, tags: f.tags.split(",").map((s) => s.trim()).filter(Boolean) }, scheduled_at: f.scheduled_at ? new Date(f.scheduled_at).toISOString() : undefined } });
+    const r = await api<{ ok: boolean; total: number; error?: string }>("/api/wa-cloud/broadcast", { method: "POST", json: { name: f.name || tpl.name, template_name: tpl.name, template_lang: tpl.language, params: f.params, header_image: hasImageHeader ? f.header_image : "", audience, scheduled_at: f.scheduled_at ? new Date(f.scheduled_at).toISOString() : undefined } });
     setBusy(false); setMsg(r.ok ? `Queued for ${r.data.total} customers — sending starts within a minute.` : r.data.error || "Failed."); if (r.ok) { setF({ ...f, name: "" }); load(); }
   }
   async function cancel(id: string) {
@@ -345,6 +379,19 @@ function Broadcast({ acc }: { acc: Account }) {
     const r = await api<{ error?: string }>("/api/wa-cloud/broadcast", { method: "PATCH", json: { id, action: "cancel" } });
     if (!r.ok) { setCancelErr({ id, text: r.data?.error || "Could not cancel this campaign. Please try again." }); return; }
     load();
+  }
+  async function openReport(id: string) {
+    if (report?.id === id) { setReport(null); return; }
+    setReport({ id, data: null, err: "", note: "" });
+    const r = await api<{ report: Report; error?: string }>(`/api/wa-cloud/broadcast?report=${id}`);
+    setReport(r.ok ? { id, data: r.data.report, err: "", note: "" } : { id, data: null, err: r.data?.error || "Could not load the report. Please try again.", note: "" });
+  }
+  /** Only on the owner's press, per campaign: the numbers Meta did not take go again tomorrow at 10:00 IST. */
+  async function retry(id: string, n: number) {
+    if (!confirm(`Send again to the ${n} numbers that failed, tomorrow at 10:00 am? Customers who said no are never included.`)) return;
+    const r = await api<{ ok?: boolean; retry?: number; error?: string }>("/api/wa-cloud/broadcast", { method: "PATCH", json: { id, action: "retry" } });
+    setReport((x) => (x && x.id === id ? { ...x, note: r.ok ? `✓ ${r.data.retry} numbers queued for tomorrow 10:00 am.` : "", err: r.ok ? "" : r.data?.error || "Could not queue the retry." } : x));
+    if (r.ok) load();
   }
   return (
     <div className="space-y-4">
@@ -371,6 +418,13 @@ function Broadcast({ acc }: { acc: Account }) {
               {!f.all && STAGES.map((s) => <button key={s} type="button" onClick={() => setF({ ...f, stages: f.stages.includes(s) ? f.stages.filter((x) => x !== s) : [...f.stages, s] })} className={`rounded-full border px-2 py-0.5 ${f.stages.includes(s) ? "border-brand bg-brand-soft text-brand-ink" : "border-border text-muted"}`}>{s.replace("_", " ")}</button>)}
               {!f.all && <input value={f.tags} onChange={(e) => setF({ ...f, tags: e.target.value })} placeholder="tags, comma separated" className={inputCls + " max-w-48 py-1"} />}
             </div>
+            {/* Segments from the shop's own books (29 Dec 2026): city, last purchase, udhaar. They narrow "All leads" too. */}
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="text-muted">Narrow:</span>
+              <input value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} placeholder="City (e.g. Jaipur)" className={inputCls + " max-w-40 py-1"} />
+              <select value={f.bought} onChange={(e) => setF({ ...f, bought: e.target.value as typeof f.bought })} className="rounded-lg border border-border bg-surface px-2 py-1"><option value="">Any purchase history</option><option value="30">Bought in last 30 days</option><option value="90">Bought in last 90 days</option><option value="180">Bought in last 6 months</option><option value="never">Never bought (enquiries only)</option></select>
+              <label className="inline-flex items-center gap-1"><input type="checkbox" checked={f.udhaar} onChange={(e) => setF({ ...f, udhaar: e.target.checked })} /> Only customers with udhaar (pending bill)</label>
+            </div>
             <div className="flex flex-wrap items-center gap-2 text-xs"><span className="text-muted">Schedule (optional)</span><input type="datetime-local" value={f.scheduled_at} onChange={(e) => setF({ ...f, scheduled_at: e.target.value })} className={inputCls + " max-w-56 py-1"} /><span className="ml-auto font-semibold text-ink">{count === null ? "…" : `${count} customers`}</span></div>
             <button type="button" disabled={busy || !tpl || !count} onClick={send} className="grad-brand inline-flex w-full items-center justify-center gap-1 rounded-xl py-2.5 text-sm font-semibold text-white disabled:opacity-50"><Megaphone className="h-4 w-4" /> {f.scheduled_at ? "Schedule broadcast" : "Send broadcast"}</button>
             {msg && <p className={`text-xs ${/Queued/.test(msg) ? "text-good" : "text-danger"}`}>{msg}</p>}
@@ -387,7 +441,27 @@ function Broadcast({ acc }: { acc: Account }) {
               <div className="flex items-center gap-2"><b className="truncate text-ink">{b.name}</b><span className="text-[10px] text-faint">{b.template_name}</span><span className={`ml-auto rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${b.status === "done" ? "bg-good/15 text-good" : b.status === "sending" ? "bg-ai/10 text-ai" : b.status === "scheduled" ? "bg-lead/15 text-lead" : "bg-surface2 text-muted"}`}>{b.status}</span>{["scheduled", "sending"].includes(b.status) && <button type="button" onClick={() => cancel(b.id)} className="text-[11px] text-danger">Cancel</button>}</div>
               {cancelErr?.id === b.id && <p role="alert" className="mt-1 text-[11px] text-danger">{cancelErr.text}</p>}
               <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface2"><div className="h-full bg-brand" style={{ width: `${pct}%` }} /></div>
-              <div className="mt-1 flex flex-wrap gap-3 text-[11px] text-muted"><span>Total <b className="text-ink">{b.total}</b></span><span>Sent <b className="text-ink">{b.sent}</b></span><span>Delivered <b className="text-ink">{b.delivered}</b></span><span>Read <b className="text-good">{b.read}</b></span><span>Failed <b className={b.failed ? "text-danger" : "text-ink"}>{b.failed}</b></span>{b.scheduled_at && b.status === "scheduled" && <span>⏰ {new Date(b.scheduled_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}</span>}</div>
+              <div className="mt-1 flex flex-wrap gap-3 text-[11px] text-muted"><span>Total <b className="text-ink">{b.total}</b></span><span>Sent <b className="text-ink">{b.sent}</b></span><span>Delivered <b className="text-ink">{b.delivered}</b></span><span>Read <b className="text-good">{b.read}</b></span><span>Failed <b className={b.failed ? "text-danger" : "text-ink"}>{b.failed}</b></span>{b.scheduled_at && b.status === "scheduled" && <span>⏰ {new Date(b.scheduled_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}</span>}
+                {b.status !== "scheduled" && <button type="button" onClick={() => openReport(b.id)} className="ml-auto font-semibold text-brand-ink underline">{report?.id === b.id ? "Hide report" : "Report"}</button>}</div>
+              {report?.id === b.id && (
+                <div className="mt-2 rounded-lg border border-border bg-surface2/40 p-2 text-[11px]">
+                  {report.err && <p role="alert" className="text-danger">{report.err}</p>}
+                  {report.note && <p className="text-good">{report.note}</p>}
+                  {!report.data && !report.err ? <LoaderCircle className="h-4 w-4 animate-spin text-muted" /> : report.data && (
+                    <>
+                      <div className="flex flex-wrap gap-3 text-muted"><span>Delivered <b className="text-ink">{report.data.delivered}</b>/{report.data.sent}</span><span>Read <b className="text-good">{report.data.read}</b></span><span>Replied <b className="text-brand-ink">{report.data.replied}</b></span><span>Failed <b className={report.data.failed ? "text-danger" : "text-ink"}>{report.data.failed}</b>{report.data.retryable > 0 && <> ({report.data.retryable} can be retried)</>}</span></div>
+                      {report.data.failedItems.length > 0 && (
+                        <ul className="mt-1.5 max-h-40 space-y-0.5 overflow-auto text-muted">
+                          {report.data.failedItems.map((i) => <li key={i.phone} className="flex gap-2"><span className="font-mono text-ink">{i.phone}</span><span className="truncate">{i.name}</span><span className={`ml-auto truncate ${i.retryable ? "text-lead" : "text-faint"}`}>{i.error || "failed"}</span></li>)}
+                        </ul>
+                      )}
+                      {report.data.retryable > 0 && ["done", "failed", "cancelled"].includes(b.status) && (
+                        <button type="button" onClick={() => retry(b.id, report.data!.retryable)} className="mt-2 rounded-lg border border-brand/40 px-2.5 py-1 text-xs font-semibold text-brand-ink">Retry {report.data.retryable} failed tomorrow at 10:00 am</button>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           );
         })}
