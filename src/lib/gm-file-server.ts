@@ -26,7 +26,8 @@ export async function fileFacts(me: { id: string; token?: string }): Promise<Fil
   const id = me.id, today = istDay(), soon = istDay(Date.now() + 30 * 86400_000);
   const [inputs, cardRows, products, shop, google, social, pay, team, goals, docs, due] = await Promise.all([
     loadCardInputs(me),
-    soft(rest<{ id: string; username: string; active: boolean | null; data: Card }[]>(`cards?owner_id=eq.${id}&order=created_at.desc&limit=5&select=id,username,active,data`)),
+    // "*": cart_pay is read when it exists (migration 0146), and a database without it still answers.
+    soft(rest<{ id: string; username: string; active: boolean | null; data: Card; cart_pay?: boolean }[]>(`cards?owner_id=eq.${id}&order=created_at.desc&limit=5&select=*`)),
     count(`poster_products?user_id=eq.${id}&brand_id=is.null&active=eq.true&select=id`),
     soft(shopOpen(id)),
     soft(googleRow(id)).then((g) => (g === null ? "none" as const : g.refresh_token ? (g.status === "ok" ? "ok" as const : "reconnect" as const) : "none" as const)),
@@ -50,7 +51,9 @@ export async function fileFacts(me: { id: string; token?: string }): Promise<Fil
     person: s.person, business: s.business, trade: s.categoryLabel || s.category, phone: s.phone, city: s.city, address: s.address, map: s.map, hours: f.hours ?? "",
     about: s.about, aboutGuessed: !!s.aboutGuessed, logo: s.logo, photo: s.photo, gstin: s.gstin, upi: f.upi ?? "", since: f.since ?? "", areas: f.areas ?? "",
     instagram: f.social?.instagram ?? "", facebook: f.social?.facebook ?? "", photos: Array.isArray(f.photos) ? f.photos.length : 0,
-    reviews: inputs.reviewStats.count, products, site: cards ? !!live : null, domain, shop: open, items, bills, google, social, onlinePay: pay, team, goals, docs,
+    reviews: inputs.reviewStats.count, products, site: cards ? !!live : null, domain, shop: open, items, bills, google, social,
+    // Paid for on the website: the account is connected and "Pay online" is on in a website's cart (lib/shop-pay-server.ts); the keys alone are for bills.
+    onlinePay: pay === null || !cards ? null : pay && cards.some((c) => c.active !== false && c.cart_pay === true), team, goals, docs,
     docsDue: due?.ok && Array.isArray(due.data) ? due.data.filter((d) => d.day).map((d) => ({ title: String(d.title ?? "").slice(0, 80), day: String(d.day) })) : [],
   };
 }

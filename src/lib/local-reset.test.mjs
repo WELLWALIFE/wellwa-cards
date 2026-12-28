@@ -122,7 +122,7 @@ const PHONE = new Set(["akp-ui-lang", "ne-card-lang", "sg-lang", "wellwa-theme",
   "ne-admin-key", "ne-admin-scope", "ne-admin-who", "ne-admin-slot", "ne-admin-last-slot", "ne-admin-view-as", "ne-superadmin-ok", "shubhora.admin.return"]);
 /** Written with an id: of a card, a product, a finished video, a login, a business profile, or the visitor of one website. */
 const WITH_ID = ["adv-tries:", "site-finish-skip:", "plan-strip:", "fb:", "pro.usage.", "ms.stocktake.", "shubhora.cleared:", "shubhora.site-cleared:", "shubhora.franchise:", "tpl-asked:", "reel.endcard",
-  "sh-chat:", "sh-chat-id:", "site-cart:", "site-bar:", "ne-popup-done:", "ne-popup-snooze:", "ne-popup-shown:", "ne-notice-seen:", "shtag:", "bench-"];
+  "sh-chat:", "sh-chat-id:", "site-cart:", "site-order:", "site-bar:", "ne-popup-done:", "ne-popup-snooze:", "ne-popup-shown:", "ne-notice-seen:", "shtag:", "bench-"];
 /** Small helpers that are handed the whole key: what is handed to them stands in the file itself and is read below. */
 const HELPERS = { "app/poster/products/page.tsx": ["key"], "app/poster/site/advanced/page.tsx": ["key"], "app/poster/card/build/page.tsx": ["key"], "components/poster/banner-panel.tsx": ["guideKey"], "components/poster/home-reminders.tsx": ["k"],
   "components/poster/live-window.tsx": ["k"], "components/poster/plan-strip.tsx": ["k"], "components/editor/card-editor.tsx": ["draftKey", "key"], "app/poster/site/choose/page.tsx": ["key"], "lib/local-reset.ts": ["its"],

@@ -9,6 +9,7 @@ import { serviceConfigured } from "@/lib/admin-guard";
 import { ringDue } from "@/lib/partner-server";
 import { watched } from "@/lib/job-runs";
 import { rulesDue } from "@/lib/gm-rules-server";
+import { ordersDue } from "@/lib/shop-pay-server";
 
 export const maxDuration = 55;
 
@@ -17,6 +18,9 @@ let running = false;
 async function run(request: Request) {
   if (!process.env.CRON_KEY || request.headers.get("x-cron-key") !== process.env.CRON_KEY) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   if (!serviceConfigured()) return NextResponse.json({ error: "service key missing" }, { status: 503 });
+  // Orders of a website's cart that a visitor began to pay: a phone closed right after paying (src/lib/shop-pay-server.ts). A minute with
+  // none waiting asks the database nothing. It has its own lock, so slow reminders of the last minute do not hold it up.
+  void ordersDue().catch((e) => console.error("[shop-pay]", (e as Error)?.message));
   if (running) return NextResponse.json({ ok: true, busy: true, due: 0, rung: 0, nudged: 0, missed: 0, words: 0 });
   running = true;
   // The owner's standing rules (src/lib/gm-rules-server.ts) start in the same minute but are not waited for: each asks the AI, which takes

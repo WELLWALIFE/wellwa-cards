@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { crmPlace, crmHref, openTab, daysLate, SECTIONS } from "./crm-place.ts";
+import { crmPlace, crmHref, openTab, daysLate, opensOn, orderHref, SECTIONS } from "./crm-place.ts";
 const at = (q) => crmPlace(new URLSearchParams(q));
 const none = { first: 0, due: 0, unread: 0, fresh: 0, callbacks: 0, bookings: 0, cold: 0 };
 
@@ -22,6 +22,11 @@ test("an address made here is read back the same", () => {
   assert.equal(crmHref("today", { tag: "order" }), "/poster/crm?s=today");
   const t = at(crmHref("today", { tab: "due", lead: "ab-1" }).split("?")[1]); assert.equal(t.tab, "due"); assert.equal(t.lead, "ab-1");
   assert.equal(crmHref("customers", { tab: "due" }), "/poster/crm?s=customers");
+});
+test("a paid order's notification opens that customer on their Activity, with the list of orders behind", () => {
+  const q = orderHref("3f1c-9").split("?")[1]; assert.deepEqual(at(q), { section: "customers", lead: "3f1c-9", tag: "order", tab: null }); assert.equal(opensOn(new URLSearchParams(q)), "activity");
+  assert.equal(orderHref(null), "/poster/crm?tag=order");
+  for (const other of ["", "lead=3f1c-9", "v=junk", crmHref("customers", { lead: "ab-1", tag: "order" }).split("?")[1]]) assert.equal(opensOn(new URLSearchParams(other)), "chat");
 });
 test("Today opens on people to call first, chats after", () => {
   assert.equal(openTab(none, null), "first");

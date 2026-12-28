@@ -218,7 +218,7 @@ function Activity({ items, openTasks, onChanged }: { items: TimelineItem[]; open
           {shown.map((x) => (
             <li key={x.id} className="relative">
               <span className={`absolute -left-[15px] top-1.5 h-2 w-2 rounded-full ${x.kind === "call" ? "bg-brand" : x.kind === "message" ? "bg-good" : x.kind === "task" || x.kind === "task_done" ? "bg-lead" : "bg-border"}`} />
-              <p className="text-ink">{x.icon} {x.kind === "call" ? (OUTCOME_LABEL[x.text]?.[L.lang] ?? x.text) : x.kind === "message" ? L.messages(parseInt(x.text, 10) || 0) : x.text}{x.kind === "task" && x.data?.due_at ? ` · ${fmtWhen(String(x.data.due_at), L.hi)}` : ""}</p>
+              <p className={`text-ink${x.data?.lines ? " whitespace-pre-line break-words" : ""}`}>{x.icon} {x.kind === "call" ? (OUTCOME_LABEL[x.text]?.[L.lang] ?? x.text) : x.kind === "message" ? L.messages(parseInt(x.text, 10) || 0) : x.text}{x.kind === "task" && x.data?.due_at ? ` · ${fmtWhen(String(x.data.due_at), L.hi)}` : ""}</p>
               {x.sub && x.kind !== "task" && <p className="text-muted">{x.sub}</p>}
               {x.kind === "call" && typeof x.data?.recording_url === "string" && x.data.recording_url && <audio controls src={x.data.recording_url} className="mt-1 h-8 w-full" />}
               <p className="text-xs text-faint">{ago(x.at, L.hi)}</p>

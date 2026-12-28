@@ -92,7 +92,9 @@ export function SiteModulesRow({ hi, card, value, onChange }: { hi: boolean; car
         <div className="mt-4 space-y-3">
           <Switch on={!!m.cart?.on} disabled={!hasWa && !m.cart?.on} onClick={() => put({ cart: { on: !m.cart?.on } })}
             label={T("Order cart", "ऑर्डर कार्ट")}
-            sub={hasWa ? T("A “+” on every item with a price; the order comes to your WhatsApp. No online payment.", "दाम वाले हर आइटम पर “+”; ऑर्डर आपके WhatsApp पर आता है। Online पेमेंट नहीं।") : T("Needs your WhatsApp number: Business info → Name, number, photo.", "इसके लिए जानकारी → नाम, number, photo में WhatsApp नंबर डालें।")} />
+            sub={hasWa ? T("A “+” on every item with a price; the order comes to your WhatsApp.", "दाम वाले हर आइटम पर “+”; ऑर्डर आपके WhatsApp पर आता है।") : T("Needs your WhatsApp number: Business info → Name, number, photo.", "इसके लिए जानकारी → नाम, number, photo में WhatsApp नंबर डालें।")} />
+          {/* Set up in one place only, where the bills' payment is (Bills & accounts → Settings). A tab of its own: what is not saved here stays. */}
+          {m.cart?.on && <p className="text-[15px] text-muted">{T("Customers can also pay in the cart. ", "ग्राहक cart में ही पैसा भी दे सकते हैं। ")}<a href="/poster/mobile/settings#online-pay" target="_blank" rel="noreferrer" className="font-semibold text-brand underline">{T("Set up online payment", "Online payment चालू करें")}</a></p>}
           <Switch on={!!m.quote?.on} onClick={() => put({ quote: { on: !m.quote?.on } })}
             label={T("Quote request", "कोटेशन फ़ॉर्म")}
             sub={T("A short form: what, where, when, budget. Comes to your Leads and WhatsApp.", "छोटा फ़ॉर्म: क्या, कहाँ, कब, बजट। आपके Leads और WhatsApp पर आता है।")} />

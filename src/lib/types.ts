@@ -479,6 +479,8 @@ export interface Card {
     modules?: import("@/lib/site-modules").SiteModules;
     /** Never stored: the public read sets it from the cards.site_paused column (Super Admin → Websites → Pause; migration 0085). */
     paused?: boolean;
+    /** Never stored either: "Pay online" in the order cart, from the cards.cart_pay column (the owner's switch; migration 0146). */
+    cartPay?: boolean;
     /** Kept out of search engines whatever the plan: a demo account's websites (set by the builder) are shown to people, never listed. */
     noindex?: boolean;
   };

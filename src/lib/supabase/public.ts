@@ -53,7 +53,7 @@ function visitorClient(limit: () => number = () => patience(FULL)): SupabaseClie
   return createClient(url, key, { auth: { persistSession: false }, global: { fetch: visitorFetch(limit) } });
 }
 
-type Row = { id: string; views: number; paused: boolean; card: Card };
+type Row = { id: string; views: number; paused: boolean; /** kept copies from before 28 Dec 2026 have none */ pay?: boolean; card: Card };
 /** The published card as the database has it; while the database gives no answer, as it was last read (lib/last-good.ts). */
 const cardRow = cache(async (username: string): Promise<Good<Row>> => {
   const sb = visitorClient(() => FULL);   // always its full time: when no copy is kept yet, only the answer will do
@@ -68,8 +68,8 @@ const cardRow = cache(async (username: string): Promise<Good<Row>> => {
     if (error) return { ok: false, value: null };
     const card = data?.data as Card | null | undefined;
     if (!data || data.active === false || !card || !card.username) return { ok: true, value: null };
-    return { ok: true, value: { id: data.id, views: data.views ?? 0, paused: (data as { site_paused?: boolean }).site_paused === true, card } };
-  }, { same: (r) => [r.id, r.paused, r.card] });
+    return { ok: true, value: { id: data.id, views: data.views ?? 0, paused: (data as { site_paused?: boolean }).site_paused === true, pay: (data as { cart_pay?: boolean }).cart_pay === true, card } };
+  }, { same: (r) => [r.id, r.paused, r.pay === true, r.card] });
 });
 
 /** Cloud-published card by username; null if none. Deduped per request. */
@@ -80,8 +80,10 @@ export const fetchCloudCard = cache(async (username: string): Promise<Card | nul
   // inside the JSON can be a stale pre-publish draft id.
   // Super Admin paused the website (lib/site-ready.ts sitePaused): publicCard shows the card instead.
   const paused = row.paused && !!row.card.site;
+  // Online payment in the cart (migration 0146): the column alone says it is on, never a word inside the card's own JSON.
+  const site0 = row.card.site, pay = row.pay === true && !!site0, own = !!site0 && (pay || site0.cartPay !== undefined);
   // A photo or file that is no longer in the storage is not shown and not offered by the chat (lib/gone-files.ts).
-  return withoutGoneFiles({ ...row.card, id: row.id, views: row.views, ...(paused ? { site: { ...row.card.site!, paused: true } } : {}) });
+  return withoutGoneFiles({ ...row.card, id: row.id, views: row.views, ...(paused || own ? { site: { ...site0!, ...(paused ? { paused: true } : {}), ...(own ? { cartPay: pay } : {}) } } : {}) });
 });
 
 /** Nobody knows whether this card exists: the database gave no answer and no earlier one is kept. Never to be told as "there is no such card". */

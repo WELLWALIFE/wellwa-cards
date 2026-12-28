@@ -200,7 +200,7 @@ const DEFS: Def[] = [
     href: () => "/poster/mobile/items",
     state: (f) => (f.billsOpen === false ? "plan" : !f.apps || f.apps.items === null ? "unknown" : f.apps.items > 0 ? "on" : "off"),
     note: (f) => (f.billsOpen && f.apps?.items === 0 && (f.products ?? 0) > 0 ? { en: "Your website's products can be brought in with one tap.", hi: "Website के products एक tap में यहाँ आ सकते हैं।" } : null) },
-  { key: "pay", group: "apps", emoji: "💳", en: "Online payment", hi: "Online payment", subEn: "Card and UPI payment on the bill's link, into your own account", subHi: "बिल के link पर card और UPI से payment, सीधे आपके खाते में", kind: "task", owner: true,
+  { key: "pay", group: "apps", emoji: "💳", en: "Online payment", hi: "Online payment", subEn: "Card and UPI payment on bills and in your website's cart, into your own account", subHi: "बिल पर और website के cart में card और UPI से payment, सीधे आपके खाते में", kind: "task", owner: true,
     href: () => "/poster/mobile/settings#online-pay",
     state: (f) => (f.billsOpen === false ? "plan" : !f.apps || f.apps.payOn === null ? "unknown" : f.apps.payOn ? "on" : "off") },
   { key: "repeat", group: "apps", emoji: "🔁", en: "Monthly bills", hi: "हर महीने के बिल", subEn: "Bills that are made again every month", subHi: "जो बिल हर महीने अपने-आप बनें", kind: "switch", owner: true,

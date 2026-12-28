@@ -35,15 +35,17 @@ export function leadPhone(v: unknown): string {
   return "+" + (d.length === 10 ? "91" + d : d);
 }
 
+/** `tag`: the mark (or marks) the row gets; `drop`: one that goes, because it belonged to what came before. */
+type More = { value_paise?: number; tag?: string | string[]; drop?: string };
 /** The same person writing again (a form, a popup, a website order) goes into the lead they already have, so the owner's list
  *  holds one row per mobile number, not one per enquiry (owner, 23 Dec 2026). Matches the last ten digits, whatever way the
  *  number was typed before. The new words are put on top of the old ones, with the day; the row counts as unread again.
  *  Returns true when an old lead took it (the caller then inserts nothing); false = no such lead, or no usable number. */
-export async function mergeIntoLead(ownerId: string, phone: unknown, message: string, more: { value_paise?: number; tag?: string } = {}): Promise<boolean> {
+export async function mergeIntoLead(ownerId: string, phone: unknown, message: string, more: More = {}): Promise<boolean> {
   return !!(await mergeLeadId(ownerId, phone, message, more));
 }
 /** The same, answering with the old lead's id (a booking or a follow-up task then points at it); null = nothing merged. */
-export async function mergeLeadId(ownerId: string, phone: unknown, message: string, more: { value_paise?: number; tag?: string } = {}): Promise<string | null> {
+export async function mergeLeadId(ownerId: string, phone: unknown, message: string, more: More = {}): Promise<string | null> {
   const ten = leadPhone(phone).slice(-10);
   if (ten.length !== 10) return null;
   const old = (await restAsService<{ id: string; message: string | null; tags: string[] | null; value_paise: number | null }[]>(
@@ -51,7 +53,7 @@ export async function mergeLeadId(ownerId: string, phone: unknown, message: stri
   if (!old) return null;
   const day = new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
   const text = [message.trim() && `${day}: ${message.trim()}`, (old.message ?? "").trim()].filter(Boolean).join("\n— ").slice(0, 2000);
-  const tags = more.tag && !(old.tags ?? []).includes(more.tag) ? [...(old.tags ?? []), more.tag] : old.tags ?? [];
+  const kept = (old.tags ?? []).filter((t) => t !== more.drop), tags = [...kept, ...[more.tag ?? []].flat().filter((t) => !kept.includes(t))];
   const r = await restAsService(`leads?id=eq.${old.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
     message: text, tags, unread: 1, ...(more.value_paise ? { value_paise: more.value_paise } : {}), updated_at: new Date().toISOString() }) }).catch(() => null);
   return r?.ok ? old.id : null;

@@ -103,7 +103,7 @@ async function sendPush(userId: string, msg: { title: string; body: string; url:
   await Promise.all(subs.map(async (s) => {
     try {
       await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-        JSON.stringify({ ...msg, icon: "/icon.png", badge: "/icon.png" }), { TTL: 60 * 60 * 12 });
+        JSON.stringify({ ...msg, icon: "/icon.png", badge: "/icon.png" }), { TTL: 60 * 60 * 12, timeout: 10_000 });   // without it web-push waits for ever, and so does the job that sends
       delivered++;
     } catch (e) {
       const code = (e as { statusCode?: number }).statusCode;

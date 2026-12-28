@@ -6,6 +6,7 @@ import { notify } from "@/lib/notify";
 import { clientKey, rateLimited, sameOrigin } from "@/lib/api-security";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { mergeIntoLead } from "@/lib/lead-in";
+import { PAID_TAG } from "@/lib/shop-pay";
 
 const clean = (v: unknown, max: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 
@@ -26,7 +27,7 @@ export async function POST(request: Request) {
   const { data: card } = await admin.from("cards").select("id,owner_id,active").eq("username", username).maybeSingle();
   if (!card?.active) return Response.json({ ok: false }, { status: 404 });
   const name = clean(b.name, 100) || "Website order";
-  const merged = phone ? await mergeIntoLead(card.owner_id, phone, text, { value_paise: total * 100, tag: "order" }) : false;
+  const merged = phone ? await mergeIntoLead(card.owner_id, phone, text, { value_paise: total * 100, tag: "order", drop: PAID_TAG }) : false;   // this one is not paid, whatever the last one was
   const { error } = merged ? { error: null } : await admin.from("leads").insert({
     card_id: card.id, owner_id: card.owner_id, name, phone, email: "", message: text, source: "form", src: "website-order",
     tags: ["order"], value_paise: total * 100, address: clean(b.address, 300),

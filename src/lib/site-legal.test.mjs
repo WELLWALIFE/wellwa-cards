@@ -72,6 +72,19 @@ test("bookings, UPI and tracking appear only when the card has them", () => {
   assert.match(text(L.legalDoc("refund", f, "hi")), /UPI/);
 });
 
+test("online payment in the cart: said on all three pages, and only where the owner switched it on", () => {
+  const on = card({ site: { enabled: true, cartPay: true } }), off = card({ site: { enabled: true, cartPay: false } }), none = card();
+  for (const kind of L.LEGAL_KINDS) for (const lang of ["en", "hi"]) {
+    const t = (c) => text(L.legalDoc(kind, L.legalFacts(c), lang));
+    assert.equal(t(off), t(none)); assert.doesNotMatch(t(none), /Razorpay|online/i);
+    assert.match(t(on), kind === "refund" ? /UPI/ : /Razorpay/, `${kind} ${lang}`);
+    assert.doesNotMatch(t(on).replace(/9876543210|06ABCDE1234F1Z5|12 Main Bazaar/g, ""), /\d/, "no number, no time limit of ours");
+  }
+  // Beside a UPI id both are said, each once.
+  const both = L.legalDoc("terms", L.legalFacts(card({ site: { enabled: true, cartPay: true }, links: [...card().links, { id: "u", type: "upi", label: "", value: "shop@upi" }] })), "en").sections.filter((s) => s.h === "Payments");
+  assert.equal(both.length, 1); assert.equal(both[0].p.length, 2);
+});
+
 test("no contact on the card: the form is the way, nothing made up", () => {
   const f = L.legalFacts(card({ links: [], gstin: "", pages: [] }));
   const t = text(L.legalDoc("privacy", f, "en"));
