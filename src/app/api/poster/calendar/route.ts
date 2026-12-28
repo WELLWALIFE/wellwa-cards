@@ -50,7 +50,8 @@ export async function GET(request: Request) {
   const [r0, offers, postersRes, prods, channels, strategy] = await Promise.all([
     restAsUser<Entry[]>(me.token, `${q0},brief`),
     restAsUser<Offer[]>(me.token, "poster_offers?select=id,text,starts,ends,scope,product_ids,categories,active&order=starts.desc&limit=50"),
-    restAsService<{ id: string; for_date: string; url: string }[]>(`posters?profile_id=eq.${profile}&for_date=gte.${month}-01&for_date=lte.${last}&select=id,for_date,url`),
+    // With the login's own key: only its own posters. (The server's key gave those of any profile whose id was sent, and a poster's file name carries it.)
+    restAsUser<{ id: string; for_date: string; url: string }[]>(me.token, `posters?profile_id=eq.${profile}&for_date=gte.${month}-01&for_date=lte.${last}&select=id,for_date,url`),
     products(me.id), autoChannels(me.id), monthNote(me.token, profile, month),
   ]);
   const planReady = r0.ok; // false until migration 0083 adds `brief`

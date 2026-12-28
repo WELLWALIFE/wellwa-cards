@@ -8,25 +8,17 @@ import { NextResponse } from "next/server";
 import { OWNER_EMAILS } from "@/lib/owner-emails";
 import { sendMail } from "@/lib/mailer";
 import { notify } from "@/lib/notify";
-import { getAdminSupabase } from "@/lib/supabase/admin";
+import { svc } from "@/lib/service";
 
 const ok = (r: Request) => !!process.env.CRON_KEY && r.headers.get("x-cron-key") === process.env.CRON_KEY;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 // One alarm per key per hour, however many jobs trip it (a Gemini balance at zero fails every video in the queue).
 const recent = new Map<string, number>();
 
-/** The owners' own user ids, for WhatsApp/push — found once by email and remembered for the process. */
-let ownerIds: string[] | null = null;
+/** The owners' own user ids, for WhatsApp/push: the active Super Admins. Not by e-mail, which anybody can sign up with (lib/admin-v2.ts). */
 async function ownerUserIds(): Promise<string[]> {
-  if (ownerIds) return ownerIds;
-  const admin = getAdminSupabase();
-  if (!admin) return [];
-  try {
-    const { data } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
-    const set = new Set(OWNER_EMAILS.map((e) => e.toLowerCase()));
-    ownerIds = (data?.users ?? []).filter((u) => set.has(String(u.email ?? "").toLowerCase())).map((u) => u.id);
-  } catch { ownerIds = []; }
-  return ownerIds;
+  const r = await svc<{ id: string }[]>("admin_users?role=eq.super_admin&active=is.true&select=id&limit=20").catch(() => null);
+  return r?.ok && Array.isArray(r.data) ? r.data.map((x) => x.id) : [];
 }
 
 export async function POST(request: Request) {

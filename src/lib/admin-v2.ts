@@ -5,8 +5,8 @@ import "server-only";
 //   audit(me, action, …)  → one line in audit_log (never throws)
 //   getSettings()         → platform settings with defaults (admin_settings)
 // A login is the app's own Supabase session (Bearer / x-owner-token). Its JWT says whether 2-step was done this
-// session (aal2). The owner's own e-mails are Super Admin even before a row exists (seeded on first use), so the
-// panel never locks the owner out. Two more ways in, both logged as such: a v1 handoff token from the partner panel
+// session (aal2). Only an active admin_users row opens the panel; an owner's e-mail makes that row by itself once, for
+// the very first Super Admin (mayBeFirst). Two more ways in, both logged as such: a v1 handoff token from the partner panel
 // (the owner = Super Admin; a staff member = Live help only) and the emergency password (SUPER_ADMIN_PASSWORD).
 import crypto from "node:crypto";
 import { SUPA_URL, serviceHeaders, svc } from "@/lib/service";
@@ -49,7 +49,14 @@ export async function franchiseById(id: string | null): Promise<Fr | null> {
   if (!id) return null;
   return list(await svc<Fr[]>(`franchises?id=eq.${id}&select=id,code,name,can_activate,status,parent_id&limit=1`))[0] ?? null;
 }
-/** The owner's e-mail opens the panel as Super Admin even before Admin v2 was set up: the row is made on first use. */
+/** An address is no proof of who somebody is: the login service lets anybody sign up with any address, unconfirmed, and one of the
+ *  owner's two addresses had no account, so a stranger who signed up with it would have been Super Admin (found 28 Dec 2026).
+ *  An owner's address therefore opens nothing by itself. It only makes the first Super Admin, on an installation that has none.
+ *  No answer from the database = no. */
+async function mayBeFirst(): Promise<boolean> {
+  const r = await svc<{ id: string }[]>("admin_users?role=eq.super_admin&active=is.true&select=id&limit=1");
+  return r.ok && Array.isArray(r.data) && !r.data.length;
+}
 async function seedOwner(u: AuthUser): Promise<AdminRow | null> {
   const md = u.user_metadata ?? {};
   const row = { id: u.id, email: u.email ?? "", name: String(md.display_name ?? md.full_name ?? md.name ?? "Owner").slice(0, 80), role: "super_admin", rights: ALL_RIGHTS, active: true };
@@ -107,7 +114,8 @@ async function identifyReal(request: Request): Promise<Identity | null> {
       const u = await sessionUser(token);
       let me: Identity | null = null;
       if (u) {
-        const row = (await adminRow(u.id)) ?? (isOwnerEmail(u.email) ? await seedOwner(u) : null);
+        // (adminRow once more for an owner's address: a read that failed must not shut the owner out.)
+        const row = (await adminRow(u.id)) ?? (!isOwnerEmail(u.email) ? null : (await mayBeFirst()) ? await seedOwner(u) : await adminRow(u.id));
         if (row && row.active) {
           const fr = await franchiseById(row.franchise_id);
           const enrolled = (u.factors ?? []).some((f) => f.status === "verified");
@@ -144,6 +152,12 @@ async function identifyReal(request: Request): Promise<Identity | null> {
     return { id: "", email: "", name: "Emergency password", role: "super_admin", rights: ALL_RIGHTS, franchise: null, franchiseId: null, franchiseIds: null, mfaEnrolled: true, mfaRequired: false, aal: "aal2", mustChangePassword: false, via: "key" };
   }
   return null;
+}
+/** The platform owner's own login: an active Super Admin row AND an owner's address. The older routes also ask this one, so they go on
+ *  working while the owner looks at the panel as a franchise (x-admin-view-as changes identify(), not this). */
+export async function ownerSession(request: Request): Promise<boolean> {
+  const me = await identifyReal(request).catch(() => null);
+  return !!me && me.via === "session" && me.role === "super_admin" && isOwnerEmail(me.email);
 }
 /** Forget a cached identity (after the row changed: rights, active, franchise). */
 export function forgetIdentity(userId: string) { for (const [k, v] of cache) if (v.v?.id === userId) cache.delete(k); }

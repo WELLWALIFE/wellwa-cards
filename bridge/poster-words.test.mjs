@@ -44,6 +44,8 @@ test("how a reader writes it is no mistake: the dot below, ँ or ं, capitals,
   assert.equal(wrongWord("रोज़् का एक पन्ना कहाँ ले जाता है", "रोज़ का एक पन्ना कहाँ ले जाता है"), "", "a half sign with no letter after it");
   assert.equal(wrongWord("ताज़्ा मिठाई", "ताज़ा मिठाई"), ""); assert.equal(wrongWord("कढ़ाई की ऑँच और सुबह", "कढ़ाई की आँच और सुबह"), ""); assert.equal(wrongWord("डाक्टर", "डॉक्टर"), "डॉक्टर"); assert.equal(wrongWord("पोसटर", "पोस्टर"), "पोस्टर", "a half letter that became a whole one is a mistake");
   assert.equal(bare("फ़ोटो"), bare("फोटो"));
+  assert.equal(wrongWord("भागती दुनिया रूकता पानी", "भागती दुनिया, रुकता पानी"), "", "both models spelled a rightly painted रु as रू (18 Dec)");
+  assert.notEqual(bare("फूल"), bare("फुल"), "with any other letter the long sign is another word");
   assert.notEqual(bare("कॉल"), bare("कोल"));
 });
 

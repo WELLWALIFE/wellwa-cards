@@ -1,15 +1,15 @@
 // Shared guard for the /api/admin/* routes. A call is allowed when it carries
-// EITHER the super-admin password (x-admin-key) OR a Supabase access token
-// belonging to one of the platform-owner emails (x-owner-token) — the panel
-// unlocks both ways, so the APIs must accept both.
+// EITHER the super-admin password (x-admin-key) OR the Supabase access token of a
+// login with an active Super Admin / Admin row (x-owner-token) — the panel
+// unlocks both ways, so the APIs must accept both. An owner's e-mail address alone
+// opens nothing: see mayBeFirst() in admin-v2.ts.
 
 import { timingSafeEqual } from "node:crypto";
-import { isOwnerEmail } from "./owner-emails";
 import { verifyAdminToken, type AdminScope } from "./admin-token";
 
 export type { AdminScope };
 
-import { identify as identifyV2 } from "./admin-v2";
+import { identify as identifyV2, ownerSession } from "./admin-v2";
 import { SUPA_URL, serviceHeaders, serviceConfigured } from "./service";
 export { SUPA_URL, serviceHeaders, serviceConfigured };
 
@@ -31,22 +31,7 @@ function passwordOk(request: Request): boolean {
 }
 
 async function ownerTokenOk(request: Request): Promise<boolean> {
-  const token = request.headers.get("x-owner-token") ?? "";
-  if (!token || !SUPA_URL) return false;
-  try {
-    const r = await fetch(`${SUPA_URL}/auth/v1/user`, {
-      headers: {
-        apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
-        Authorization: `Bearer ${token}`,
-      },
-      cache: "no-store",
-    });
-    if (!r.ok) return false;
-    const u = await r.json();
-    return isOwnerEmail(u?.email);
-  } catch {
-    return false;
-  }
+  return !!(request.headers.get("x-owner-token") ?? "") && (await ownerSession(request));
 }
 
 /** Synchronous password-only check (kept for simple routes). */

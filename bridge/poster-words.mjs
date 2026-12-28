@@ -14,10 +14,10 @@ import sharp from "sharp";
 
 const HI_DIGITS = "०१२३४५६७८९";
 /** A word as a reader sees it: capitals, the dot below (फ़ / फ), ँ against ं, a half nasal written as ं, a half sign that no letter
- *  follows ("रोज़्") and "ऑँ" for "आँ" are no difference. */
+ *  follows ("रोज़्"), "ऑँ" for "आँ" and रु / रू are no difference (both models write रू for a painted रु, and few readers can tell them apart). */
 export const bare = (s) => String(s ?? "").toLowerCase().normalize("NFD").replace(/[\u200C\u200D]/g, "")
   .replace(/\u093C/g, "").replace(/\u0901/g, "\u0902").replace(/\u094D(?![\u0915-\u0939])/g, "")
-  .replace(/\u0911(?=\u0902)/g, "\u0906").replace(/\u0949(?=\u0902)/g, "\u093E")
+  .replace(/\u0911(?=\u0902)/g, "\u0906").replace(/\u0949(?=\u0902)/g, "\u093E").replace(/\u0930\u0942/g, "\u0930\u0941")
   .replace(/[ङञणनम]\u094D(?=[क-घच-झट-ढत-धप-भ])/g, "\u0902")
   .replace(/[०-९]/g, (d) => String(HI_DIGITS.indexOf(d)))
   .replace(/[^\p{L}\p{N}\p{M}]/gu, "");

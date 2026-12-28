@@ -3,7 +3,6 @@ import "server-only";
 // opening of a product video). ONE list, so "who may try it" cannot differ from feature to feature.
 import { restAsService } from "@/lib/poster-server";
 import { adminRow } from "@/lib/admin-v2";
-import { isOwnerEmail } from "@/lib/owner-emails";
 
 /** The owner's own test accounts (owner, 20 Dec 2026). The login handle (@JS_Yadav, @Next_Level) is profiles.username,
  *  not the card's address. */
@@ -21,9 +20,9 @@ const usernamesOf = async (id: string): Promise<string[]> => {
 };
 export const metaReviewer = async (user: { id: string }): Promise<boolean> => (await usernamesOf(user.id)).some(isReviewerUsername);
 
-/** A platform owner's login, an active Super Admin, or one of the owner's test accounts. */
+/** An active Super Admin (the platform owner's login is one), or one of the owner's test accounts. Never by the address: anybody can
+ *  sign up with any address (lib/admin-v2.ts). */
 export async function ownerOwnAccount(user: { id: string; email?: string }): Promise<boolean> {
-  if (isOwnerEmail(user.email)) return true;
   const row = await adminRow(user.id).catch(() => null);
   if (row && row.active && row.role === "super_admin") return true;
   return (await usernamesOf(user.id)).some(isTestUsername);

@@ -118,7 +118,7 @@ Owner's decisions, do not offer again: AI poster as the default, slide words ove
 | 2 | Prices agree everywhere | FAIL | /pricing: Website Standard 2,999 a year, Premium 5,999 a year, Growth 2,999 a month. My plan, /poster/start-plan, Terms and Refund still say "Standard" 2,999 a month with website and "Premium" 5,999 first month then monthly. Owner to decide. Home page FAQ (1st month free) corrected 26 Dec | next deploy (FAQ only) |
 | 2 | Server sets the amount, one payment given once, false signature | PASS by reading + false signature refused live | no real payment made | |
 | 2 | Real payment, renewal, webhook ticks at Razorpay | NOT TESTED | owner | |
-| 3 | A normal login reading 140 tables with the public key | PASS (read only) | only public cards, prices, own rows; writes and deletes NOT TESTED. cards.data.botKnowledge is readable by everybody (known) | |
+| 3 | A normal login reading 140 tables with the public key | PASS | only public cards, prices, own rows. cards.data.botKnowledge is readable by everybody (known) | |
 | 3 | Webhooks and cron without the key | PASS | 400 / 401 | |
 | 4 | All 341 addresses of the sitemap | PASS | all 200 | |
 | 4 | Editor opens signed in | PASS (look only) | Save, undo, orders NOT TESTED | |
@@ -185,3 +185,7 @@ Owner's decisions, do not offer again: AI poster as the default, slide words ove
 | 9 | Public links of the small tools: complaint, event, feedback, course, offer, job, leave, table QR, blog | repaired | "not found" for nearly every account since 23 Dec; links already sent open too | 28 Dec, last round |
 | 9 | WhatsApp's preview of a bill, quotation, repair, review or form link | repaired | the shop's name and picture, no amount, no customer's name | 28 Dec, last round |
 | 1 | Log out with a large login: the partner panel stayed logged in | repaired | the panel answered 431; the app throws its cookie away itself | 28 Dec, last round |
+| 1 | Who may open the admin panel | repaired | an owner's e-mail address alone was enough, and addresses are not confirmed at sign-up; now only an active row of admin_users. Nobody had used it | 28 Dec, evening |
+| 3 | Changing and adding rows in another account, past the app (live: @Next_Level's login against the owner's test account) | PASS | 123 tables: changing did nothing on 82 and was refused on 41, adding refused on all. Deleting NOT TRIED | |
+| 3 | The live database's rules, guards and functions against our files | PASS | 157 tables, all with rules on; 111 rules, each tied to the account; 85 functions | |
+| 3 | Routes that read a row by its id with the server's key (read in the code, 234 places) | repaired | one did not ask whose it is: the month plan's posters | 28 Dec, evening |
