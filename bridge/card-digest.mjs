@@ -102,6 +102,48 @@ export function offerPriceLines(card, today) {
 }
 const q2 = (base) => [1, 2, 3].map((q) => `${q} = ${inr(base * q)}`).join(" · ");
 
+/* ---------------- the owner's notes, with the products of today ----------------
+ * The build writes every product with its price into the assistant's notes ("Products: Kent Grand — ₹15,000 — offer: … — (a; b; c) | …",
+ * src/lib/card-compose.ts factsText), and the assistants are told that the notes win over everything else. That line never changed again: after a
+ * new price the assistant read both, the old one with the higher rank, and it went on offering a product that was switched off (28 Dec 2026).
+ * So in that line each product takes the price and the offer the card shows today, one that is no longer on the card goes and a new one joins.
+ * Words the owner added there stay, and so does everything else in the notes, also a "Products:" line typed by hand.
+ * `renamed`: Map(old name in small letters → new name, "" = the product has just been taken off). */
+const BUILT_PRODUCTS = /^Products: .*(?: \| | — (?:₹|offer: |\())/;
+const nameKey = (n) => clean(n).toLowerCase();
+const AMOUNT = /^(?:₹|rs\.?|inr)?\s*\d(?:[\d,.]*\d)?/i;
+const digits = (s) => String(s).replace(/[^\d.]/g, "").replace(/^\.+/, "");
+export function currentNotes(card, renamed) {
+  const notes = String(card?.botKnowledge ?? "").trim();
+  if (!/^Products: /m.test(notes)) return notes;
+  const items = new Map();
+  for (const pg of card?.pages ?? []) {
+    if (!pg || pg.hidden || pg.slug === "shubhora") continue;
+    for (const b of pg.blocks ?? []) if (b?.kind === "product") for (const p of b.items ?? []) { const k = nameKey(p?.name); if (k && !p.sample && !items.has(k)) items.set(k, p); }
+  }
+  let theirs = false;   // what was read from the owner's own website is kept as it says it
+  return notes.split("\n").flatMap((l) => {
+    if (/^--- From my website: /.test(l)) theirs = true;
+    if (theirs || !BUILT_PRODUCTS.test(l)) return [l];
+    const said = new Set();
+    const parts = l.slice("Products: ".length).split(" | ").flatMap((seg) => {
+      const [name0, ...more] = seg.split(" — "), name = renamed?.get(nameKey(name0)) ?? name0, p = items.get(nameKey(name));
+      if (!p) return !name || /^(?:₹|offer: |\()/.test(more[0] ?? "") ? [] : [seg];
+      said.add(nameKey(name));
+      const had = more.length && (AMOUNT.test(more[0]) || more[0].startsWith("₹")) ? more.shift() : "", now = price(p.price);
+      // The amount alone is changed: "₹15,000 (dealers ₹14,000)" keeps its second half.
+      const cost = !now ? "" : had && digits(AMOUNT.exec(had)?.[0] ?? had) === digits(now) ? had : AMOUNT.test(had) ? had.replace(AMOUNT, () => now) : now;
+      const rest = more.filter((x) => !x.startsWith("offer: "));
+      return [[clean(name), cost, p.badge && `offer: ${more.find((x) => x.startsWith("offer: ") && x.slice(7).startsWith(clean(p.badge)))?.slice(7) ?? clean(p.badge)}`, ...rest].filter(Boolean).join(" — ")];
+    });
+    for (const [k, p] of items) if (!said.has(k) && parts.length < 40) {
+      const points = (Array.isArray(p.features) ? p.features : []).map(clean).filter(Boolean).slice(0, 3);
+      parts.push([clean(p.name), price(p.price), p.badge && `offer: ${clean(p.badge)}`, points.length && `(${points.join("; ")})`].filter(Boolean).join(" — "));
+    }
+    return parts.length ? [`Products: ${parts.join(" | ")}`] : [];
+  }).join("\n").trim();
+}
+
 export function cardDigest(card, { maxChars = 9000, pages } = {}) {
   if (!card) return "";
   const out = [];

@@ -130,6 +130,9 @@ export interface ProductItem {
    *  dikhni chahiye"): the trade's usual item with a stock photo of it and no price. It goes the moment the owner adds a product of their
    *  own (card-personalize.ts syncProductsToCard), and is never listed as a product for Google (lib/seo.ts). */
   sample?: boolean;
+  /** Which product of the owner's list this is, and what the list said when it was last written here: a short mark, read and written only by
+   *  lib/card-products.ts, never sent to visitors. */
+  from?: string;
 }
 
 export type CardBlock =
@@ -441,6 +444,10 @@ export interface Card {
     /** The designs this website wore before, as the owner left each of them (lib/card-designs.ts): putting one on again finds its colours,
      *  letters and order as they were. */
     worn?: AdvancedSpec[];
+    /** Products switched off on the Products page, as they stood on the website (b = the list, i = the place in it), `with` what went along:
+     *  the row of a price list, the picture in a strip, the offer line. Switched on again they come back there with their words
+     *  (lib/card-products.ts). Never sent to visitors. */
+    shelved?: { b: string; i: number; it: ProductItem; with?: { b: string; i: number; row?: string[]; im?: CardImage; offer?: Extract<CardBlock, { kind: "offer" }> }[] }[];
     /** A clothes shop that said wedding wear in its own words when the website was made from the template (lib/template-fill.ts): it is
      *  offered the wedding designs. The template's sample products do not count (lib/site-advanced-archetypes.ts groupOfCard). */
     wedding?: boolean;

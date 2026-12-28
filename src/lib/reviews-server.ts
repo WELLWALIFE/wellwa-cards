@@ -10,6 +10,7 @@
 // to reconnect; nothing is faked.
 import { graph, type AccountRow } from "@/lib/social-server";
 import { restAsService } from "@/lib/poster-server";
+import { currentNotes } from "../../bridge/card-digest.mjs";
 
 export type ReviewItem = {
   provider: "facebook" | "instagram" | "google";
@@ -97,7 +98,7 @@ export async function businessContext(userId: string): Promise<{ name: string; t
     tagline: card?.tagline ?? "",
     phone: gPhone || prof?.phone || "",
     lang: prof?.lang ?? "hinglish",
-    knowledge: [card?.about, card?.botKnowledge].filter(Boolean).join("\n").slice(0, 2000),
+    knowledge: [card?.about, currentNotes(card)].filter(Boolean).join("\n").slice(0, 2000),
   };
 }
 

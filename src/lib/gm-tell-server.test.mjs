@@ -335,6 +335,41 @@ test("a new product, and a product taken off the website: neither is ever delete
   assert.match(await ask1(w, { do: "product_off", name: "aloe" }), /could not find "aloe"/);        // already off
 });
 
+test("the website follows the list by itself (told on WhatsApp, no screen is open to do it), and the list follows the website", async () => {
+  const w = world(), it = (name, x = {}) => ({ name, features: [], specs: [], ...x });
+  const p = w.product({ name: "Face Wash", price: "249", mrp: "299" });
+  const c = w.site({ botKnowledge: "Asha Store.\nProducts: Face Wash — ₹249 | Soap — ₹40", pages: [{ id: "h", slug: "home", label: "Home", blocks: [{ id: "a", kind: "about", title: "", body: "The Face Wash is ₹249 only." }] },
+    { id: "p", slug: "products", label: "Products", blocks: [{ id: "b", kind: "product", title: "", items: [it("Face Wash", { price: "₹249", mrp: "₹299" }), it("Soap", { price: "₹40" })] }] }] });
+  const shown = () => c.data.pages.find((x) => x.slug === "products").blocks[0].items.map((x) => `${x.name} ${x.price ?? ""}`.trim());
+  const a = await card1(w, { do: "price", name: "face wash", price: 275 });
+  await w.yes(a.id);
+  assert.deepEqual([p.price, shown()], ["275", ["Face Wash ₹275", "Soap ₹40"]]);
+  assert.match(c.data.pages[0].blocks[0].body, /₹275 only/); assert.match(c.data.botKnowledge, /Face Wash — ₹275 \| Soap — ₹40/);
+  await w.undo(a.id);
+  assert.deepEqual([p.price, shown()], ["249", ["Face Wash ₹249", "Soap ₹40"]]);
+
+  const add = await card1(w, { do: "product_add", name: "Aloe Gel", price: 199 });
+  await w.yes(add.id);
+  assert.deepEqual(shown(), ["Face Wash ₹249", "Soap ₹40", "Aloe Gel ₹199"]);
+  const off = await card1(w, { do: "product_off", name: "aloe" });
+  await w.yes(off.id);
+  assert.deepEqual(shown(), ["Face Wash ₹249", "Soap ₹40"]);
+  await w.undo(off.id);
+  assert.deepEqual(shown(), ["Face Wash ₹249", "Soap ₹40", "Aloe Gel ₹199"]);
+
+  // The website changed by telling: the price list of the owner takes the price; taken back, it takes the old one again.
+  w.siteOps = { ops: [{ op: "set_item", id: "b", index: 0, price: "₹260" }], summary: "Price changed" };
+  const e = await card1(w, { do: "site_edit", words: "face wash 260 on the website" });
+  await w.yes(e.id);
+  assert.deepEqual([shown()[0], p.price], ["Face Wash ₹260", "260"]);
+  assert.match(c.data.pages[0].blocks[0].body, /₹260 only/);
+  await w.undo(e.id);
+  assert.deepEqual([shown()[0], p.price], ["Face Wash ₹249", "249"]);
+  // Two websites and none chosen as the main one: neither is touched.
+  w.site(); const b = await card1(w, { do: "price", name: "face wash", price: 280 }); await w.yes(b.id);
+  assert.deepEqual([p.price, shown()[0]], ["280", "Face Wash ₹249"]);
+});
+
 test("a new bill-book item, and the stock count: more pieces are added to what stands at the yes, not at the card", async () => {
   const w = world();
   assert.match(await ask1(w, { do: "item_add", name: "LED Bulb 9W", price: null }), /selling price/);

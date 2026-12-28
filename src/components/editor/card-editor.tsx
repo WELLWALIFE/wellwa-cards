@@ -29,7 +29,8 @@ import { ImageUpload } from "./image-upload";
 import { TrainAiPanel, AiTextarea } from "./ai-fields";
 import { TemplatePicker } from "./template-picker";
 import { LOOKS } from "@/lib/looks";
-import { loadOwnDetails, personalize, SEED_KEY, type OwnDetails } from "@/lib/card-personalize";
+import { loadOwnDetails, personalize, productsFollow, SEED_KEY, type OwnDetails } from "@/lib/card-personalize";
+import { evenOut } from "@/lib/card-products";
 import { DomainConnect } from "@/components/domain-connect";
 import { ShareKit } from "@/components/share-kit";
 import { SeoPanel } from "./seo-panel";
@@ -502,11 +503,13 @@ export function CardEditor({ id }: { id: string }) {
               const wasLive = liveBase !== null;
               // Only what was changed HERE goes over the card as it is now on the server (owner, 25 Oct 2026): a design, a product or a
               // photo saved meanwhile in another tab or phone is kept, not rolled back by this whole-card Save.
+              let before: Card | null = null;   // the website as it stands, for what this Save changes about a product
               if (wasLive && serverBase.current) {
                 try {
                   const me = await getSessionUser();
                   const now = me ? await fetchMyCardStrict(card.id, me.id) : null;
-                  if (now) toPublish = mergeCard(now, serverBase.current, toPublish);
+                  // …and a price changed on a product is changed wherever the website repeats it (price list, photo strip, questions).
+                  if (now) { toPublish = evenOut(now, mergeCard(now, serverBase.current, toPublish)); before = now; }
                 } catch { /* offline: publish fails below with its own message */ }
               }
               const res = await publishCard(toPublish);
@@ -517,6 +520,7 @@ export function CardEditor({ id }: { id: string }) {
                 if (saved.username !== card.username) patch({ username: saved.username });
                 setLiveBase(fingerprint(saved));
                 setSavedUser(saved.username);
+                if (before) void productsFollow(before, saved);   // a price typed here, a product taken off: the owner's list too
                 // the draft is now a real card — don't offer it as "unsaved" again
                 if (draftKey) { try { localStorage.removeItem(draftKey); } catch { /* ignore */ } }
                 if (wasLive) {

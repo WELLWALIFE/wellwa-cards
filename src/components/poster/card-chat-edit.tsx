@@ -8,6 +8,8 @@ import { useEffect, useRef, useState } from "react";
 import { LoaderCircle, Sparkles, Undo2, Check, X, Mic, MicOff, Globe } from "lucide-react";
 import { api } from "@/lib/poster-client";
 import { fetchMyCardsStrict, publishCard } from "@/lib/cloud";
+import { evenOut } from "@/lib/card-products";
+import { productsFollow } from "@/lib/card-personalize";
 import { applyEdits, type EditOp } from "@/lib/card-edits";
 import { useT } from "@/lib/poster-i18n";
 import type { Card } from "@/lib/types";
@@ -85,7 +87,8 @@ export function CardChatEdit({ card, onChanged, locked = false, url, autoFocus }
       const ops = r.data.ops ?? [];
       const { card: next, notes, applied } = applyEdits(card, ops, lang);
       if (!applied) { setErr(r.data.summary || T("Could not do that from here — try saying it differently, or open Advanced → Edit text & photos yourself.", "ये यहाँ से नहीं हो पाया — दूसरे शब्दों में कहें, या Advanced → शब्द और photos खुद बदलें से करें।")); return; }
-      setPlan({ next, notes, summary: r.data.summary ?? "" });
+      // A price changed on the product is changed wherever the website repeats it (price list, photo strip, questions).
+      setPlan({ next: evenOut(card, next), notes, summary: r.data.summary ?? "" });
     } catch { setErr(T("No internet — please try again.", "internet नहीं — दोबारा try करें।")); }
     finally { setBusy(""); }
   }
@@ -99,6 +102,7 @@ export function CardChatEdit({ card, onChanged, locked = false, url, autoFocus }
       setDone(T("Changed and live.", "बदल गया, live है।"));
       setPlan(null); setText("");
       onChanged?.(plan.next);
+      void productsFollow(card, plan.next);
     } catch { setApplyErr(T("Could not publish. Please try again.", "publish नहीं हुआ। दोबारा try करें।")); }
     finally { setBusy(""); }
   }
@@ -113,6 +117,7 @@ export function CardChatEdit({ card, onChanged, locked = false, url, autoFocus }
       localStorage.removeItem(undoKey(card.id)); setCanUndo(false);
       setDone(T("Previous version is back.", "पिछला version वापस आ गया।"));
       onChanged?.(prev);
+      void productsFollow(card, prev);
     } catch { setUndoErr(T("Could not undo.", "undo नहीं हुआ।")); }
     finally { setBusy(""); }
   }

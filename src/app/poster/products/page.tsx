@@ -5,7 +5,7 @@
 // shows it struck out next to the offer price, with "% OFF" and "You save ₹…" (card-compose / card-view).
 import { FinishNext } from "@/components/poster/site-finish";
 import { confirmSheet } from "@/components/poster/confirm-sheet";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { showPlace, useEmbedForm } from "@/components/poster/embed-mode";
 import Link from "next/link";
@@ -13,10 +13,12 @@ import { ClipboardList, LoaderCircle, Plus, Search, Trash2, Camera, Images, Chev
 import { api, authHeaders, isLoggedIn, uploadImage } from "@/lib/poster-client";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { dropStaleLocal } from "@/lib/local-reset";
-import { fetchMyCardsStrict } from "@/lib/cloud";
+import { fetchMyCardsStrict, publishCard } from "@/lib/cloud";
 import { syncProductsToCard, setupCard } from "@/lib/card-personalize";
+import { rowOfItem, siteOnly, takeOff, takenOver, type ProductSync } from "@/lib/card-products";
+import { isShubhoraSellerCard } from "@/lib/shubhora-page";
 import { LiveWindow, type LiveFocus } from "@/components/poster/live-window";
-import type { Card as LiveCard, CardBlock as LiveBlock } from "@/lib/types";
+import type { Card as LiveCard, CardBlock as LiveBlock, ProductItem } from "@/lib/types";
 import { compressToFile } from "@/lib/image-utils";
 import { useT } from "@/lib/poster-i18n";
 import { Guide } from "@/components/poster/guide";
@@ -35,7 +37,10 @@ import { goBack } from "@/lib/nav-back";
 
 type Product = { id: string; name: string; brand_id?: string | null; photo_url: string | null; benefits: string[]; offer: string; active: boolean; category?: string; price?: string; mrp?: string | null; brand?: string; photos?: ProductPhoto[]; facts_confirmed_at?: string | null; cta_label?: string | null; variants?: string[] | null };
 type Draft = { id?: string; name: string; photo_url: string | null; benefits: string; offer: string; category: string; price: string; mrp?: string; brand: string; photos: ProductPhoto[];
-  /** The product's own button words and its colours / sizes, comma separated (migration 0114; the fields show only once it has run). */ cta_label?: string; variantText?: string };
+  /** The product's own button words and its colours / sizes, comma separated (migration 0114; the fields show only once it has run). */ cta_label?: string; variantText?: string;
+  /** "Add to my list": the product as it stands on the website, and the form as it was filled from it. Never sent. */ site?: { it: ProductItem; filled: ProductSync } };
+/** The form as a row of the list, to compare it with what it was filled with. */
+const rowOf = (d: Omit<Draft, "site">): ProductSync => ({ name: d.name, brand: d.brand, price: d.price, mrp: d.mrp, offer: d.offer, benefits: d.benefits.split("\n"), photo_url: d.photo_url, photos: d.photos, cta_label: d.cta_label, variants: (d.variantText ?? "").split(/[,،\n]/) });
 
 /** A detail (size, material…) is one benefit line written "Label: value" (no new column: the poster and the website both read the same lines). */
 const SPEC_RE = /^([^:\n]{1,24}):\s*(\S.{0,54})$/;
@@ -89,8 +94,8 @@ export default function ProductsPage() {
   // The live window (owner, 24 Oct 2026): the website as it is after each save, opened at the products.
   const [live, setLive] = useState<LiveCard | null>(null);
   const [liveFocus, setLiveFocus] = useState<LiveFocus>(null);
-  async function refreshLive(name?: string) {
-    const c = await setupCard().catch(() => null);
+  async function refreshLive(name?: string, now?: LiveCard | null) {
+    const c = now ?? await setupCard().catch(() => null);
     if (!c) return;
     const title = (c.pages.flatMap((pg) => pg.blocks).find((b: LiveBlock) => b.kind === "product") as { title?: string } | undefined)?.title?.trim();
     setLive(c);
@@ -122,8 +127,8 @@ export default function ProductsPage() {
   const [fill, setFill] = useState<{ busy: boolean; msg: string; tone: "good" | "amber" | "bad" }>({ busy: false, msg: "", tone: "good" });
   const [unmatched, setUnmatched] = useState<string[]>([]);   // products the last try found no clear picture for (not offered again until the page is opened anew)
   const [noPicId, setNoPicId] = useState("");                // the product just saved without a picture (the note under the form is about it)
-  /** A new, empty product form (the group and brand can be kept for a run of similar things). */
-  function newDraft(keep?: Pick<Draft, "category" | "brand">) { setNewSeq((n) => n + 1); setDraft({ ...EMPTY, ...keep }); }
+  /** A new product form: empty (the group and brand can be kept for a run of similar things), or filled from a product of the website. */
+  function newDraft(keep?: Partial<Draft>) { setNewSeq((n) => n + 1); setDraft({ ...EMPTY, ...keep }); }
   useEffect(() => { setStudio({ busy: false, note: "", orig: null }); }, [draftKey]);
   const draftKeyRef = useRef("");
   // A message belongs to the product it was shown for: another product opened (or the form closed) → no stale error, note or "added" line is left behind.
@@ -339,9 +344,10 @@ export default function ProductsPage() {
       return;
     }
     setBusy(true); setErr(""); setPriceErr("");
+    const { site: from, ...sent } = draft;
     try {
       const r = await api<{ product?: Product; error?: string }>("/api/poster/products", { method: "POST", json: {
-        ...draft, benefits: draft.benefits.split("\n"), ...(brandAdmin ? { for_brand: forBrand } : {}),
+        ...sent, benefits: draft.benefits.split("\n"), ...(brandAdmin ? { for_brand: forBrand } : {}),
         ...(draft.variantText !== undefined ? { variants: draft.variantText.split(/[,،\n]/).map((v) => v.trim()).filter(Boolean) } : {}),
       } });
       if (!r.ok) { setErr(replyText(r.status, (r.data as { code?: string }).code, r.data.error, "other", t.saveFail)); return; }
@@ -351,8 +357,10 @@ export default function ProductsPage() {
       lastSaved.current = draft.name;
       if (again) newDraft({ category: draft.category, brand: draft.brand }); else setDraft(null);
       setSavedN((n) => n + 1);
+      // The product as it stood before this save: a new name is then the same product, and a price typed here stands on the website too.
+      const was = draft.id ? list?.find((p) => p.id === draft.id) : from && r.data.product?.id ? takenOver(from.it, from.filled, rowOf(sent), r.data.product.id) : null;
       await load();
-      void liveSync();
+      void liveSync(was);
     } catch {
       setErr(t.saveFail);
     } finally {
@@ -459,15 +467,48 @@ export default function ProductsPage() {
   /** The product just saved: the live window goes to it. */
   const lastSaved = useRef("");
   useEffect(() => { if (!healed.current && hasLive && list && list.length) { healed.current = true; void liveSync(); } }, [hasLive, list]); // eslint-disable-line react-hooks/exhaustive-deps
-  async function liveSync() {
+  /** One change of the website after the other: two quick saves must not lay an older copy over a newer one. */
+  const line = useRef<Promise<unknown>>(Promise.resolve());
+  const inLine = <T,>(go: () => Promise<T>): Promise<T> => { const p = line.current.then(go, go); line.current = p.catch(() => undefined); return p; };
+  /** `was`: the product just saved, as it stood before. `gone`: one just deleted from the list. */
+  async function liveSync(was?: ProductSync | null, gone?: ProductSync) {
     if (!hasLive) return;
     try {
-      const r = await api<{ products?: Product[] }>("/api/poster/products");
-      const rows = r.ok ? (r.data.products ?? []) : [];
-      if (rows.length) await syncProductsToCard(rows);
-      void refreshLive(lastSaved.current);
-      lastSaved.current = "";
+      await inLine(async () => {
+        const r = await api<{ products?: Product[] }>("/api/poster/products");
+        const rows: ProductSync[] = [...(r.ok ? r.data.products ?? [] : []), ...(gone ? [{ ...gone, active: false, gone: true }] : [])];
+        const now = rows.length ? await syncProductsToCard(rows, was) : null;
+        void refreshLive(lastSaved.current, now);
+        lastSaved.current = "";
+      });
     } catch { /* the Products page saved; the website follows next time */ }
+  }
+  /** What stands on the website and is in no list: products that came with the design, or were typed on the page. They could not be changed
+   *  here at all (28 Dec 2026). A Shubhora seller card's plans are the company's own. */
+  const extra = useMemo(() => (live && list && !setupMode && live.kb !== "shubhora" && !isShubhoraSellerCard(live) ? siteOnly(live, list) : []), [live, list, setupMode]);
+  const [allExtra, setAllExtra] = useState(false);
+  const [siteBusy, setSiteBusy] = useState("");   // the name being removed, "*" = all of them
+  const [siteErr, setSiteErr] = useState("");
+  function intoList(it: ProductItem) {
+    const f = rowOfItem(it);
+    const filled = { ...EMPTY, name: f.name, price: f.price, mrp: f.mrp, offer: f.offer, category: f.category, benefits: f.benefits.join("\n"), photo_url: f.photos[0] ?? null, photos: f.photos.map((url, i): ProductPhoto => ({ url, view: i ? "other" : "front", role: "identity" })) };
+    setForBrand(false); setSiteErr(""); newDraft({ ...filled, site: { it, filled: rowOf(filled) } });
+  }
+  async function offSite(items: ProductItem[]) {
+    const one = items.length === 1 ? items[0].name : "", names = items.slice(0, 6).map((x) => x.name).join(", ");
+    const bare = items.length === extra.length && !(list ?? []).some((p) => p.active !== false);
+    if (!(await confirmSheet({
+      title: one ? C(`Remove "${one}" from the website?`, `"${one}" को website से हटाएँ?`) : C(`Remove these ${items.length} from the website?`, `ये ${items.length} website से हटाएँ?`),
+      body: [one ? "" : `${names}${items.length > 6 ? "…" : ""}`, bare ? C("Your website will then show no products until you add your own.", "फिर website पर कोई product नहीं दिखेगा, जब तक आप अपने न जोड़ें।") : "", C("The website as it is now stays in “Earlier versions”.", "अभी वाली website “पुराने versions” में रहेगी।")].filter(Boolean).join(" · "),
+      ok: C("Remove", "हटाएँ"), danger: true, hi: !en }))) return;
+    setSiteBusy(one || "*"); setSiteErr("");
+    try {
+      const now = await inLine(async () => {
+        const c = await setupCard(), next = c ? takeOff(c, items) : null;
+        return next && (next === c || (await publishCard(next)).ok) ? next : null;
+      });
+      if (now) { setSavedN((n) => n + 1); void refreshLive("", now); } else setSiteErr(C("The website could not be changed. Please try again.", "Website नहीं बदल पाई। दोबारा try करें।"));
+    } catch { setSiteErr(t.error); } finally { setSiteBusy(""); }
   }
   /** "Add pictures to products without one": free, name-matched stock photos for up to 15 products a tap (the server never touches a
    *  product that has a photo). Then the list is read again and what changed goes onto the live website like any other save.
@@ -520,8 +561,7 @@ export default function ProductsPage() {
       if (!r.ok) { setRowErr({ id: p.id, msg: r.data?.error || t.error }); load(); return; }   // a refused delete says so under this product's row (it used to look like nothing happened); the list still refreshes (a stale row, e.g. already deleted elsewhere, goes away)
     } catch { setRowErr({ id: p.id, msg: t.error }); load(); return; }
     load();
-    // Deleted → off the website: sync with the row marked off (it is no longer in the list).
-    if (hasLive) void syncProductsToCard([{ name: p.name, active: false }]).then(() => refreshLive());
+    void liveSync(null, p);   // deleted → off the website (it is no longer in the list, so it goes along marked as gone)
   }
 
   if (list === null) return err ? (
@@ -807,11 +847,41 @@ export default function ProductsPage() {
               className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${p.active === false ? "border-border text-muted" : "border-good/40 bg-good/10 text-good"}`}>
               {p.active === false ? (en ? "Hidden" : "छिपा है") : (en ? "On card" : "Card पर")}
             </button>
-            <button type="button" onClick={() => remove(p)} className="p-2 text-muted"><Trash2 className="h-4 w-4" /></button>
+            <button type="button" onClick={() => remove(p)} aria-label={C("Delete", "हटाएँ")} className="p-2 text-muted"><Trash2 className="h-4 w-4" /></button>
           </div>
           {rowErr?.id === p.id && <p role="alert" className="mt-1 rounded-lg border border-danger/40 bg-danger/10 px-2.5 py-1.5 text-xs font-semibold text-danger">{rowErr.msg}</p>}
           </div>
         ))}
+        {!draft && !bulk && extra.length > 0 && (
+          <section className="space-y-2 pt-3">
+            <div>
+              <h2 className="text-base font-bold">{C("On your website, not in this list", "Website पर हैं, इस list में नहीं")} <span className="font-semibold text-muted">({extra.length})</span></h2>
+              <p className="mt-0.5 text-xs text-muted">{C("They came with the design or were written on the page. Add one to your list to change its price or photo. Remove what you do not sell.", "ये design के साथ आए हैं या page पर लिखे गए थे। दाम या photo बदलनी हो तो अपनी list में जोड़ें। जो आप नहीं बेचते, उसे हटा दें।")}</p>
+            </div>
+            {(allExtra || extra.length <= 7 ? extra : extra.slice(0, 6)).map((it) => {
+              const pic = it.images?.[0] ?? it.imageUrl;
+              return (
+                <div key={it.name} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-dashed border-border bg-surface p-3 sm:flex-nowrap">
+                  <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-xl bg-surface2">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    {pic ? <img src={pic} alt="" loading="lazy" className="h-full w-full object-contain" /> : "📦"}
+                  </div>
+                  <div className="min-w-0 flex-1 basis-[calc(100%-4.5rem)] sm:basis-0">
+                    <p className="truncate text-sm font-semibold">{it.name}</p>
+                    <p className="truncate text-xs text-muted">{it.price ? <b className="text-ink">{rs(it.price)}</b> : C("No price", "दाम नहीं लिखा")}</p>
+                  </div>
+                  <button type="button" disabled={locked || working || !!siteBusy} onClick={() => intoList(it)} className="inline-flex items-center gap-1 rounded-full border border-brand px-3 py-1.5 text-xs font-semibold text-brand-ink disabled:opacity-60"><Plus className="h-3.5 w-3.5" /> {C("Add to my list", "मेरी list में जोड़ें")}</button>
+                  <button type="button" disabled={locked || !!siteBusy} onClick={() => void offSite([it])} className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold text-muted disabled:opacity-60">{siteBusy === it.name ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />} {C("Remove", "हटाएँ")}</button>
+                </div>
+              );
+            })}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              {extra.length > 7 && <button type="button" onClick={() => setAllExtra((x) => !x)} className="py-1.5 text-sm font-semibold text-brand-ink">{allExtra ? C("Show fewer", "कम दिखाएँ") : C(`Show all ${extra.length}`, `सभी ${extra.length} दिखाएँ`)}</button>}
+              {extra.length > 1 && <button type="button" disabled={locked || !!siteBusy} onClick={() => void offSite(extra)} className="inline-flex items-center gap-1 py-1.5 text-sm font-semibold text-danger disabled:opacity-60">{siteBusy === "*" && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />} {C(`Remove all ${extra.length} from the website`, `सभी ${extra.length} website से हटाएँ`)}</button>}
+            </div>
+            {siteErr && <p role="alert" className="rounded-lg border border-danger/40 bg-danger/10 px-2.5 py-1.5 text-xs font-semibold text-danger">{siteErr}</p>}
+          </section>
+        )}
         {/* Setup journey: the person just chose "my own business" — selling Shubhora is not offered here. */}
         {!draft && !hasShubhora && !setupMode && (
           <details className="rounded-xl border border-border p-3">

@@ -11,6 +11,7 @@ import { uploadImage, uploadPdf } from "@/lib/poster-client";
 import { readyQuestions } from "@/components/poster/ai-setup";
 import { useT } from "@/lib/poster-i18n";
 import type { Card } from "@/lib/types";
+import { currentNotes } from "../../../bridge/card-digest.mjs";
 
 type BotFile = NonNullable<Card["botFiles"]>[number];
 
@@ -77,9 +78,11 @@ export function BotSiteBox({ card, onChanged, siteOnly = false, trainOnly = fals
   }
 
   /* ---- the owner's own notes for the AI (prices, specifications, business plan, FAQs) — owner, 28 Oct 2026: "AI ko train karo" ---- */
-  const [notes, setNotes] = useState(ownNotes(card.botKnowledge));
+  // The products' line shows the prices of today, as the AI reads it.
+  const notesNow = ownNotes(currentNotes(card));
+  const [notes, setNotes] = useState(notesNow);
   const [nBusy, setNBusy] = useState(false); const [nMsg, setNMsg] = useState(""); const [nErr, setNErr] = useState("");
-  useEffect(() => { setNotes(ownNotes(card.botKnowledge)); }, [card.botKnowledge]);
+  useEffect(() => { setNotes(notesNow); }, [notesNow]);
   async function saveNotes() {
     setNBusy(true); setNMsg(""); setNErr("");
     const site = siteNotes(card.botKnowledge);
@@ -196,7 +199,7 @@ export function BotSiteBox({ card, onChanged, siteOnly = false, trainOnly = fals
           <button type="button" disabled={!qa.q.trim() || !qa.a.trim()} onClick={() => { setNotes((n) => `${n.trim()}${n.trim() ? "\n\n" : ""}Q: ${qa.q.trim()}\nA: ${qa.a.trim()}`.slice(0, 20000)); setQa({ q: "", a: "" }); }} className="mt-1.5 rounded-lg border border-brand/50 px-3 py-1.5 text-xs font-semibold text-brand-ink disabled:opacity-50">+ {T("ऊपर जोड़ें, फिर Save दबाएँ", "Add it above, then press Save")}</button>
         </div>
         <div className="mt-1.5 flex items-center gap-2">
-          <button type="button" onClick={() => void saveNotes()} disabled={nBusy || notes.trim() === ownNotes(card.botKnowledge)} className="rounded-xl grad-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{nBusy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : T("सेव करें", "Save")}</button>
+          <button type="button" onClick={() => void saveNotes()} disabled={nBusy || notes.trim() === notesNow} className="rounded-xl grad-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{nBusy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : T("सेव करें", "Save")}</button>
           <span className="text-[11px] text-muted">{notes.length.toLocaleString("en-IN")} / 20,000</span>
         </div>
         {nMsg && <p className="mt-2 text-xs font-medium text-good">{nMsg}</p>}

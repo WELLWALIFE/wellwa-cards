@@ -5,6 +5,7 @@ import "server-only";
 // Used by GET/PATCH /api/card/facts and POST /api/card/build.
 import { SUPA_URL, serviceHeaders } from "@/lib/admin-guard";
 import { restAsService } from "@/lib/poster-server";
+import { listMark, type ProductSync } from "@/lib/card-products";
 import { categoryOf } from "@/lib/poster-categories";
 import { noClaims } from "@/lib/product-lookup";
 import { normalizeFacts, type CardFacts, type SavedProduct, type SetupInfo } from "@/lib/card-facts";
@@ -142,6 +143,7 @@ export function toSavedProduct(row: ProductRow, brand = false): SavedProduct {
     offer: S(row.offer, 60),
     benefits,
     category: S(row.category, 40),
+    from: listMark(row as unknown as ProductSync),
   };
 }
 

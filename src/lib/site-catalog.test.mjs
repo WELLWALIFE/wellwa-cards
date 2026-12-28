@@ -68,7 +68,7 @@ test("the home section's items: all of them with no count, the first n with one"
   const same = { ...o, home: 8 }; assert.equal(homeItems(same), same);
 });
 
-const { syncExtras } = await jiti.import("./card-personalize.ts");
+const { syncExtras } = await jiti.import("./card-products.ts");
 test("Products list → website item: button words and colours only when the product has them; a colour keeps what it had", () => {
   assert.deepEqual(syncExtras({}, {}), {});
   assert.deepEqual(syncExtras({ cta_label: "", variants: [] }, { variants: [{ name: "Red", color: "#f00" }] }), {});

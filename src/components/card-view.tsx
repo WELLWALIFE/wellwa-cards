@@ -297,7 +297,9 @@ export function CardView({ card: rawCard, qr, brand, expired = false, shareUrl, 
   // A hidden page (the Shubhora page on a `kb: "both"` card) is a standalone address: it is kept out of the
   // tab row, and while a visitor is ON it the owner's own pages are kept out of sight as well. So the two
   // sides of a "both" card never show each other — each link opens only what it is for.
-  const navPages = page?.hidden ? [] : card.pages.filter((p) => !p.hidden);
+  // …and a page whose only list of products is empty (all taken off) is not in the row: the website leaves such a page out too.
+  const bare = (p: CardPage) => p !== card.pages[0] && p.blocks.length > 0 && p.blocks.every((b) => b.kind === "product" && !b.items.some((x) => x.name || x.imageUrl));
+  const navPages = page?.hidden ? [] : card.pages.filter((p) => !p.hidden && (!bare(p) || p.slug === active));
   const theme = card.themeColor;
   // view + ?src= source. The owner's own preview ("__preview") is never counted as a visit.
   useEffect(() => { if (!(card.username ?? "").startsWith("__")) trackView(card.username, "card"); }, [card.username]);
@@ -852,6 +854,7 @@ export function Block({ block, card, theme }: { block: CardBlock; card: Card; th
     }
 
     case "product":
+      if (!block.items.some((p) => p.name || p.imageUrl)) return null;   // all taken off: no heading over nothing (as on the website)
       return (
         <section>
           <BlockTitle>{t(block.title)}</BlockTitle>
@@ -864,6 +867,7 @@ export function Block({ block, card, theme }: { block: CardBlock; card: Card; th
       );
 
     case "table": {
+      if (!block.rows.some((r) => r.some(Boolean))) return null;
       const hl = block.highlight ?? 1;
       return (
         <section>
@@ -987,6 +991,7 @@ export function Block({ block, card, theme }: { block: CardBlock; card: Card; th
       );
 
     case "carousel":
+      if (!block.images.length) return null;
       return (
         <section>
           <BlockTitle>{t(block.title)}</BlockTitle>

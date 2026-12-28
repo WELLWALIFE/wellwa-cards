@@ -9,7 +9,7 @@ import Link from "next/link";
 import { ArrowDown, AudioLines, Check, ChevronDown, ClipboardList, Copy, Download, LoaderCircle, Mic, Pencil, RefreshCw, Send, Settings, Share2, Sparkles, Square, TriangleAlert, Undo2, Volume2, VolumeX, X } from "lucide-react";
 import { api, downloadPoster, shareFile } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
-import type { ProductSync } from "@/lib/card-personalize";
+import type { ProductSync } from "@/lib/card-products";
 import type { Link as GoTo, Reply, Result, Shown } from "@/lib/gm-tell-calc";
 import type { Draft } from "@/lib/gm-help-calc";
 import { TellDraft } from "@/components/poster/tell-draft";

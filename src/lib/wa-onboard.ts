@@ -28,6 +28,8 @@ import { categoryOf } from "@/lib/poster-categories";
 import { mergeBuiltCard, type BuildResponse } from "@/lib/card-facts";
 import { threeLooks, applyLook, fitLooks, type Look, type LookPlan } from "@/lib/site-looks";
 import { applyEdits } from "@/lib/card-edits";
+import { evenOut } from "@/lib/card-products";
+import { listFollows } from "@/lib/products-follow";
 import { editOpsFor, type EditLang } from "@/lib/card-edit-ai";
 import { pinSiteColour } from "@/lib/site-style";
 import { screenshotCard } from "@/lib/render-page";
@@ -500,7 +502,10 @@ async function editLive(acc: CloudAccount, row: Row, text: string, lang: Lang): 
   }
   const ed = applyEdits(card, r.ops, lang);
   if (!ed.applied) { await say(acc, row.phone, r.summary || T(lang, "कुछ बदला नहीं।", "Kuch badla nahi.", "Nothing changed.")); return; }
-  if (await publish(uid, ed.card)) {
+  // A price changed on a product is changed wherever the website repeats it, and in the owner's list of products.
+  const next = evenOut(card, ed.card);
+  if (await publish(uid, next)) {
+    void listFollows(uid, card, next);
     row.data.edits = (row.data.edits ?? 0) + 1; await saveRow(row);
     await say(acc, row.phone, `✅ ${r.summary || T(lang, "हो गया।", "Ho gaya.", "Done.")}\n${url}`);
   } else await say(acc, row.phone, T(lang, "सेव नहीं हो पाया — फिर से try करें।", "Save nahi ho paaya — phir se try karein.", "Could not save — please try again."));

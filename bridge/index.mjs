@@ -31,7 +31,7 @@ import { createServer } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as baileys from "@whiskeysockets/baileys";
-import { cardDigest } from "./card-digest.mjs";
+import { cardDigest, currentNotes } from "./card-digest.mjs";
 import { guardedFetch, originOf } from "./url-guard.mjs";
 import { rulesBlock, alertBlock, ownLanguage } from "./ai-rules.mjs";
 import {
@@ -1473,7 +1473,7 @@ async function aiReply(jid, text, opts = {}) {
     ? `\n\nDEMO VIDEO (owner's call): ${demo.label}: ${demo.url}\nWhenever the customer asks for a demo, wants to see it working, asks how it works or how to use it, compares, or hesitates before buying — share this link with one short line ("ये रहा demo video 👇", the URL on its own line, NOT as [MEDIA]), then offer the next step (a live demo on a video call, or the order — never a home visit). Once per chat unless they ask again; never in a bare greeting.`
     : "");
   // A Shubhora partner's notes lose the old frozen copy of Shubhora's facts (the current ones are above).
-  const notes = shubhora ? ownNotes(card?.botKnowledge) : (card?.botKnowledge?.trim() || "");
+  const notes = shubhora ? ownNotes(card?.botKnowledge) : currentNotes(card);
   const knowledge = notes
     ? `\n\nTHIS SELLER'S OWN NOTES (highest priority — these win over anything above${shubhora ? ", except Shubhora's official prices, plans and rules" : ""}):\n${notes.slice(0, 20000)}`
     : "";
@@ -1584,7 +1584,7 @@ async function followupMessage(entry, jid) {
   const card = cardContext?.data;
   const shubhora = isShubhoraCard(card);
   const knowledge = [
-    shubhora ? ownNotes(card?.botKnowledge) : (card?.botKnowledge?.trim() || ""),
+    shubhora ? ownNotes(card?.botKnowledge) : currentNotes(card),
     shubhora ? shubhoraTraining(shubhoraOverride).brand_knowledge.slice(0, 5000) : "",
     platformKnowledge.knowledge || "",
     card ? `On the card / website:\n${cardDigest(ownCard(card), { maxChars: 4000 })}` : "",

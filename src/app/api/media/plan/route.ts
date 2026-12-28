@@ -13,6 +13,7 @@ import { clientKey, rateLimited, requireUser, sameOrigin } from "@/lib/api-secur
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { geminiComplete } from "@/lib/gemini";
 import type { Card } from "@/lib/types";
+import { currentNotes } from "../../../../../bridge/card-digest.mjs";
 
 type Scene = { beat: string; visual: string };
 type Plan = {
@@ -46,7 +47,7 @@ function businessFacts(card: Card | null): string {
     `THE OWNER: ${card.name}, ${card.jobTitle} at ${card.company}. Tagline: ${card.tagline}`,
     card.about ? `About them: ${card.about}` : "",
     products ? `THEIR REAL PRODUCTS AND PRICES:\n${products}` : "",
-    card.botKnowledge?.trim() ? `THEIR OWN NOTES:\n${card.botKnowledge.trim().slice(0, 4000)}` : "",
+    card.botKnowledge?.trim() ? `THEIR OWN NOTES:\n${currentNotes(card).slice(0, 4000)}` : "",
   ].filter(Boolean).join("\n\n");
 }
 

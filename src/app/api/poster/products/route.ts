@@ -28,6 +28,8 @@ export async function GET(request: Request) {
   const me = await userFromRequest(request);
   if (!me) return NextResponse.json({ error: "Please log in." }, { status: 401 });
   const r = await restAsUser<unknown[]>(me.token, `poster_products?user_id=eq.${me.id}&order=sort,created_at&select=*`);
+  // A list that could not be read is not an empty shop: said so (the page then offers "Try again", not "No products yet").
+  if (!r.ok) return NextResponse.json({ error: "Your products could not be loaded. Please try again." }, { status: 503 });
   const admin = (await restAsService<{ brand_id: string }[]>(`brand_admins?user_id=eq.${me.id}&select=brand_id`)).data?.[0]?.brand_id ?? null;
   return NextResponse.json({ products: r.data ?? [], brand_admin_of: admin });
 }

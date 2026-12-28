@@ -8,6 +8,7 @@ import { AD_LENGTHS, REALISTIC_MAX_LENGTH } from "@/lib/media/ad-pricing";
 import type { Card } from "@/lib/types";
 import { planScripts } from "@/lib/media/ad-planner";
 import type { ProductFacts } from "@/lib/media/product-facts";
+import { currentNotes } from "../../../../../bridge/card-digest.mjs";
 
 export const maxDuration = 90;
 const S = (v: unknown, n: number) => String(v ?? "").trim().slice(0, n);
@@ -84,7 +85,7 @@ export async function POST(request: Request) {
   if (admin) {
     const { data } = await admin.from("cards").select("data").eq("owner_id", session.user.id).order("updated_at", { ascending: false }).limit(1).maybeSingle();
     const c = (data?.data as Card | null) ?? null;
-    if (c) facts = `\nOWNER'S BUSINESS (from their digital card): ${c.company || ""} — ${c.tagline || ""}. ${c.about || ""}\n${c.botKnowledge ? "Their own notes/prices/FAQ (use these facts, never invent): " + c.botKnowledge.slice(0, 2500) : ""}`;
+    if (c) facts = `\nOWNER'S BUSINESS (from their digital card): ${c.company || ""} — ${c.tagline || ""}. ${c.about || ""}\n${c.botKnowledge ? "Their own notes/prices/FAQ (use these facts, never invent): " + currentNotes(c).slice(0, 2500) : ""}`;
   }
   const prompt = `You are an award-winning Indian ad director. Plan a ${brief.length}-second vertical ${brief.tier === "realistic" ? "live-action" : "motion-graphics"} ad. Return ONLY JSON.
 

@@ -19,6 +19,8 @@ import type { Card } from "@/lib/types";
 import { applySeo, cleanSeoWords, seoGaps, seoLeftLines, seoLines, type SeoFacts } from "@/lib/seo-fix";
 import { catalogueOf } from "@/lib/catalogue";
 import { cardProducts } from "@/lib/product-page";
+import { evenOut } from "@/lib/card-products";
+import { listFollows, siteFollows } from "@/lib/products-follow";
 import { cleanRule, ruleRoom, ruleWhen } from "@/lib/gm-rules-calc";
 import { addRule, pauseRule, removeRule, rulesOf, rulesReady } from "@/lib/gm-rules-server";
 import { partnerSpeak } from "@/lib/partner-server";
@@ -160,6 +162,9 @@ async function saveCard(ownerId: string, id: string, card: Card): Promise<Card |
   const r = await rest<{ data: Card }[]>(`cards?id=eq.${id}&owner_id=eq.${ownerId}&select=data`, { method: "PATCH", headers: back, body: JSON.stringify(row) }).catch(() => null);
   return r?.ok ? list(r)[0]?.data ?? null : null;
 }
+/** A product changed in the list: the website follows here, so it does on WhatsApp too, where no screen is open to do it. (In the app the
+ *  screen looks once more, `sync: "products"`, and then finds nothing left to do.) */
+const siteToo = (ownerId: string) => siteFollows(ownerId, (card) => saveCard(ownerId, card.id, card));
 type Product = { id: string; name: string; price: string | null; mrp: string | null; active: boolean | null };
 const productsOf = async (ownerId: string) => list(await rest<Product[]>(`poster_products?user_id=eq.${ownerId}&order=sort,created_at&select=id,name,price,mrp,active&limit=300`).catch(() => null));
 const itemById = async (ownerId: string, id: string) => list(await rest<ItemRow[]>(`ms_items?id=eq.${id}&owner_id=eq.${ownerId}&select=${ITEM_COLS}&limit=1`).catch(() => null))[0] ?? null;
@@ -817,8 +822,10 @@ async function run(ctx: Ctx, row: Row): Promise<Done> {
       if (!cur) return fail(T(hi, "वेबसाइट नहीं मिली।", "The website was not found."));
       const done = applyEdits(liveOf(cur), p.ops, hi ? "hi" : "en");
       if (!done.applied) return fail(T(hi, "वेबसाइट इस बीच बदल गई है, इसलिए यह बदलाव नहीं लगा। एक बार फिर बोलें।", "The website changed meanwhile, so this change was not made. Say it once more."));
-      const saved = await saveCard(ownerId, cur.id, done.card);
+      // A price changed on a product is changed wherever the website repeats it, and in the owner's list of products.
+      const next = evenOut(liveOf(cur), done.card), saved = await saveCard(ownerId, cur.id, next);
       if (!saved) return fail(T(hi, "वेबसाइट save नहीं हुई। फिर से कोशिश करें।", "The website could not be saved. Try again."));
+      await listFollows(ownerId, liveOf(cur), next);
       // One website is kept to go back to: the one before the latest change.
       await rest(`gm_commands?owner_id=eq.${ownerId}&kind=eq.site_edit&can_undo=is.true&id=neq.${row.id}`, { method: "PATCH", headers: quiet, body: JSON.stringify({ undo: null, can_undo: false }) }).catch(() => null);
       return { ok: true, undo: { before: cur.data, hash: sha(saved) }, result: { text: T(hi, "वेबसाइट बदल गई।", "The website is changed."), link: { href: `/c/${p.username}`, label: T(hi, "वेबसाइट देखें", "See the website") } } };
@@ -837,17 +844,20 @@ async function run(ctx: Ctx, row: Row): Promise<Done> {
         else said.push(r ? why(hi, r, "बिल बुक में दाम नहीं बदला", "The price in the bill book did not change") : T(hi, "बिल बुक में वह सामान नहीं मिला।", "That item was not found in the bill book."));
       }
       const any = Object.keys(undo).length > 0;
+      if (undo.site) await siteToo(ownerId);
       return { ok: any, undo: any ? { ...undo, price: p.price, mrp: p.mrp } : null, result: { text: said.join(" "), ...(undo.site ? { sync: "products" as const } : {}) } };
     }
     case "product_add": {
       const r = await api<{ product?: { id?: string } }>("/api/poster/products", { json: { name: p.name, ...(p.price ? { price: p.price } : {}), ...(p.mrp ? { mrp: p.mrp } : {}), benefits: p.benefits } });
       const id = r.data?.product?.id;
       if (!r.ok || !isId(id)) return fail(why(hi, r, "प्रोडक्ट नहीं जुड़ा", "The product was not added"));
+      await siteToo(ownerId);
       return { ok: true, undo: { id }, result: { text: T(hi, `“${p.name}” प्रोडक्ट में जुड़ गया।`, `"${p.name}" is added to your products.`), sync: "products", link: { href: "/poster/products", label: T(hi, "फ़ोटो लगाएँ", "Add its photo") } } };
     }
     case "product_off": {
       const r = await api("/api/poster/products", { json: { id: p.id, active: false } });
       if (!r.ok) return fail(why(hi, r, "प्रोडक्ट बंद नहीं हुआ", "The product was not switched off"));
+      await siteToo(ownerId);
       return { ok: true, undo: { id: p.id }, result: { text: T(hi, `“${p.name}” बंद कर दिया।`, `"${p.name}" is switched off.`), sync: "products" } };
     }
     case "item_add": {
@@ -1079,7 +1089,8 @@ async function unrun(ctx: Ctx, row: Row): Promise<{ ok: boolean; text: string; s
       const cur = await cardRow(ownerId, p.cardId);
       if (!cur || !u.before) return { ok: false, text: T(hi, "वेबसाइट नहीं मिली।", "The website was not found.") };
       if (sha(cur.data) !== u.hash) return { ...changed("वेबसाइट को", "The website"), link: screenLink("website", hi) };
-      const saved = await saveCard(ownerId, cur.id, liveOf({ ...cur, data: u.before as Card }));
+      const before = liveOf({ ...cur, data: u.before as Card }), saved = await saveCard(ownerId, cur.id, before);
+      if (saved) await listFollows(ownerId, liveOf(cur), before);
       return saved ? { ok: true, text: T(hi, "वेबसाइट पहले जैसी कर दी।", "The website is back as it was.") } : { ok: false, text: T(hi, "वेबसाइट वापस नहीं हो पाई। फिर से कोशिश करें।", "The website could not be put back. Try again.") };
     }
     case "price": {
@@ -1096,6 +1107,7 @@ async function unrun(ctx: Ctx, row: Row): Promise<{ ok: boolean; text: string; s
         if (!i || i.price_paise !== paiseOf(p.price)) said.push(changed("बिल बुक का दाम", "The bill-book price").text);
         else { const r = await api("/api/mobile/items", { json: { ...itemBody(i), price_paise: bill.was, ...(p.mrp !== null ? { mrp_paise: bill.wasMrp } : {}) } }); if (r.ok) { any = true; said.push(T(hi, `बिल बुक में दाम वापस ${rs(bill.was)} कर दिया।`, `The bill-book price is back to ${rs(bill.was)}.`)); } else said.push(why(hi, r, "बिल बुक का दाम वापस नहीं हुआ", "The bill-book price was not put back")); }
       }
+      if (sync) await siteToo(ownerId);
       return { ok: any, text: said.join(" "), ...(sync ? { sync: "products" as const } : {}) };
     }
     case "product_add": case "product_off": {
@@ -1103,6 +1115,7 @@ async function unrun(ctx: Ctx, row: Row): Promise<{ ok: boolean; text: string; s
       const id = isId(u.id) ? u.id : "", on = p.do === "product_off";
       const r = id ? await api("/api/poster/products", { json: { id, active: on } }) : null;
       if (!r?.ok) return { ok: false, text: r ? why(hi, r, "वापस नहीं हो पाया", "It could not be taken back") : T(hi, "वह प्रोडक्ट नहीं मिला।", "That product was not found.") };
+      await siteToo(ownerId);
       return { ok: true, sync: "products", text: on ? T(hi, `“${p.name}” फिर चालू कर दिया।`, `"${p.name}" is switched on again.`) : T(hi, `“${p.name}” बंद कर दिया (मिटाया नहीं: ‘प्रोडक्ट’ की स्क्रीन से मिटा सकते हैं)।`, `"${p.name}" is switched off (not deleted: you can delete it on the Products screen).`) };
     }
     case "item_add": {

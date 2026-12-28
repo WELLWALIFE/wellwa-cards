@@ -9,6 +9,7 @@ import { chosenParts, partsLabel } from "@/lib/trade-parts";
 import type { CardBlock, CardImage, CardLink, CardPage, FaqItem, ProductItem, ServiceItem, SiteStyle, TestimonialItem } from "@/lib/types";
 import type { TemplateCard } from "@/lib/templates";
 import { styleFromReference, styleFromLook, homeOrderFromLook, cleanStyle, SITE_PALETTES, type ReferenceStyle, type MeasuredLook } from "@/lib/site-style";
+import { productName } from "@/lib/card-products";
 import type { CardCopy } from "@/lib/card-ai";
 import type { ProductInfo } from "@/lib/product-lookup";
 import { categoryOf } from "@/lib/poster-categories";
@@ -114,7 +115,7 @@ export function plain(s: string): string {
 /** "900/kg" → "₹900/kg"; "₹900" stays; "" → "". */
 export function rupee(v: string): string {
   const s = (v ?? "").trim();
-  return !s ? "" : s.startsWith("₹") ? s : `₹${s}`;
+  return /^[\d.,]/.test(s) ? `₹${s}` : s;   // words as they are: "On request" (it was "₹On request" on the website, 28 Dec 2026)
 }
 
 /** The first number in a price ("1,200/kg" → 1200), or NaN. */
@@ -123,11 +124,7 @@ function amount(v: string): number {
   return m ? Number(m[0].replace(/,/g, "")) : NaN;
 }
 
-/** "Kent" + "Grand Plus" → "Kent Grand Plus"; the brand is not repeated when the name already has it. */
-export function productName(p: Pick<SavedProduct, "name" | "brand">): string {
-  const name = (p.name ?? "").trim(), brand = (p.brand ?? "").trim();
-  return brand && !name.toLowerCase().includes(brand.toLowerCase()) ? `${brand} ${name}` : name;
-}
+export { productName };
 
 const infoKey = (p: Pick<SavedProduct, "name" | "brand">) => `${p.brand}|${p.name}`.toLowerCase();
 
@@ -476,7 +473,7 @@ export function composeCard(input: ComposeInput): { card: TemplateCard; checks: 
     const ownLines = p.benefits.map((x) => x.trim()).filter(Boolean);
     const ownSpecs = ownLines.flatMap((l) => { const m = l.match(SPEC); return m ? [{ label: m[1].trim(), value: m[2].trim() }] : []; });
     const ownFeatures = ownLines.filter((l) => !SPEC.test(l));
-    const features = (ownFeatures.length ? ownFeatures : web?.features ?? []).slice(0, 5);
+    const features = ownFeatures.length ? ownFeatures.slice(0, 6) : (web?.features ?? []).slice(0, 5);
     const specs = (ownSpecs.length ? ownSpecs : web?.specs ?? []).slice(0, 6);
     // The one-line description must not just repeat the price (the AI sometimes writes "₹900 per kg" as the line).
     const bare = (x: string) => x.replace(/[^a-z0-9]/gi, "").toLowerCase();
@@ -495,12 +492,13 @@ export function composeCard(input: ComposeInput): { card: TemplateCard; checks: 
       ...(images.length ? { imageUrl: images[0], images } : {}),
       ...(price ? { price } : {}),
       ...(mrp ? { mrp } : {}),
-      ...(p.offer ? { badge: p.offer.slice(0, 20) } : {}),
+      ...(p.offer ? { badge: p.offer.slice(0, 30) } : {}),
       ...(desc ? { desc } : {}),
       ...(groupOf(display, p.name, p.category) ? { category: groupOf(display, p.name, p.category) } : {}),
       features,
       specs,
       ctaLabel: ctaText,
+      ...(p.from ? { from: p.from } : {}),
     };
   });
 

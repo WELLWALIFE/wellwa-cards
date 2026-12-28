@@ -532,6 +532,8 @@ export type SavedProduct = {
   benefits: string[];
   /** The owner's own grouping ("Starters", "Sarees", "Class 6–8") — the catalogue page is split by it. */
   category?: string;
+  /** The mark its item on the website carries (lib/card-products.ts listMark). */
+  from?: string;
 };
 
 /** GET /api/card/facts */

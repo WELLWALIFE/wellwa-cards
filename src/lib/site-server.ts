@@ -17,6 +17,7 @@ import { restAsService } from "@/lib/poster-server";
 import { SITE_URL } from "@/lib/social-server";
 import { syncCardDomain } from "@/lib/own-domain";
 import type { SavedProduct } from "@/lib/card-facts";
+import { currentNotes } from "../../bridge/card-digest.mjs";
 import type { Card, CardBlock, CardPage, ProductItem } from "@/lib/types";
 import { specFromRef } from "@/lib/site-reference";
 import { cleanSeed, homeSlugOf } from "@/lib/site-advanced";
@@ -74,7 +75,7 @@ async function writeCopy(card: Card, g: Awaited<ReturnType<typeof gather>>, lang
 BUSINESS
 Name: ${card.name || p?.name || ""} | Business/brand: ${biz} | Role/tagline: ${card.jobTitle || p?.tagline || ""} | City: ${p?.city || ""}
 Existing about text: ${card.about || "(none)"}
-Facts / FAQ / prices the owner wrote (use ONLY these facts, never invent prices, claims or numbers): ${card.botKnowledge?.slice(0, 2500) || "(none)"}
+Facts / FAQ / prices the owner wrote (use ONLY these facts, never invent prices, claims or numbers): ${currentNotes(card).slice(0, 2500) || "(none)"}
 Products: ${g.products.length ? g.products.map((x) => `${x.name}${x.price ? ` (₹${x.price})` : ""}${x.offer ? ` (offer: ${x.offer})` : ""} — ${x.benefits.slice(0, 5).join("; ")}`).join("\n") : "(none)"}
 Customer reviews: ${g.reviews.length ? g.reviews.map((r) => `${r.customer_name} (${r.rating}★): ${r.text}`).join("\n") : "(none)"}
 ${ref ? `
@@ -98,7 +99,7 @@ Rules: exactly one products entry per listed product (same name). services ONLY 
   // The same number check the free V-Card uses: a year, a count, a price or a "since" the owner never gave is
   // an invented fact, and this is a real business's public website. Sentences carrying one are dropped.
   const { backed, keep } = numberCheck([
-    card.name, p?.name, biz, card.jobTitle, p?.tagline, p?.city, card.about, card.botKnowledge,
+    card.name, p?.name, biz, card.jobTitle, p?.tagline, p?.city, card.about, currentNotes(card),
     ...g.products.map((x) => [x.name, x.price, x.mrp, x.offer, x.benefits.join(" ")].filter(Boolean).join(" ")),
     ...g.reviews.map((r) => `${r.customer_name} ${r.rating} ${r.text}`),
   ].filter(Boolean).join(" "));
@@ -174,6 +175,7 @@ function toItem(pr: SavedProduct, c: Copy["products"][number] | undefined, lang:
     specs: pr.brand ? [{ label: "Brand", value: pr.brand }] : [],
     badge: pr.offer ? pr.offer.slice(0, 20) : undefined,
     ctaLabel: lang === "en" ? "Order on WhatsApp" : lang === "hi" ? "WhatsApp पर ऑर्डर करें" : "WhatsApp par order karein",
+    ...(pr.from ? { from: pr.from } : {}),
   };
 }
 

@@ -35,13 +35,37 @@ NEXT_PUBLIC_DEPLOY_ID="$(date +%s)" NEXT_PUBLIC_SITE_URL="$SITE_URL" npm run bui
 # Open the shared connection on its own, right before the uploads (owner moved to Windows/WSL, 27 Nov 2026): with the newer OpenSSH there, a
 # master started by rsync's own ssh cut rsync off ("connection unexpectedly closed … code 255"). Every ssh / rsync below
 # then rides this one connection, as before.
-$SSH -fN "$SERVER"
+#
+# The hosting company takes no new connections for some minutes after it has seen many (28 Dec 2026: two finished builds were thrown away,
+# because the one try made here timed out). So the line is tried again for up to about ten minutes, an upload that breaks off goes on from
+# where it stopped, and the later steps look first whether the line still stands. Nothing here touches the live app.
+# (ssh takes the FIRST value it is given for an option: the 20 s stand in front of the 60 s inside $SSH.)
+line() {
+  local i
+  for i in $(seq 1 20); do
+    ssh -o ConnectTimeout=20 ${SSH#ssh } -fN "$SERVER" && return 0
+    echo "   the server did not take the connection (try $i of 20)…"; sleep "${LINE_WAIT:-15}"
+  done
+  return 1
+}
+still() { ssh -o ControlPath="$CTL" -O check "$SERVER" >/dev/null 2>&1 || line; }
+up() { # up <rsync arguments>
+  local n
+  for n in 1 2 3 4 5; do
+    rsync "$@" && return 0
+    echo "   the upload broke off (try $n of 5), going on from there…"
+    ssh -o ControlPath="$CTL" -O exit "$SERVER" >/dev/null 2>&1 || true
+    sleep "${LINE_WAIT:-15}"; line || true
+  done
+  return 1
+}
+line || { echo "✗ no connection to the server: nothing was uploaded, the live app is as it was. Run the deploy again in a while."; exit 1; }
 echo "→ uploading source (env + runtime state preserved)…"
 # Only what the server runs goes up: not the Mac's own work folders (work/ = old Wellwa deck and video files,
 # ~25 MB; docs/; git history; editor files) — the server never uses them (owner's call, 27 Sep 2026).
 # --chmod: from a Windows drive (WSL, /mnt/d) every file looks rwxrwxrwx; without it the server copy would be world-writable.
 # Every server script is run as "bash script.sh", so no file needs the execute bit (owner moved to Windows, 27 Nov 2026).
-rsync -az --chmod=D755,F644 --partial --timeout=120 -e "$SSH" \
+up -az --chmod=D755,F644 --partial --timeout=120 -e "$SSH" \
   --exclude node_modules \
   --exclude .next \
   --exclude .env.local \
@@ -59,6 +83,7 @@ rsync -az --chmod=D755,F644 --partial --timeout=120 -e "$SSH" \
 
 # Next.js 16 renamed middleware.ts to proxy.ts. rsync intentionally does not
 # delete server-only state, so remove this one known retired source file.
+still
 $SSH "$SERVER" "rm -f $APP/src/middleware.ts"
 
 echo "→ uploading compiled release (beside the running one)…"
@@ -69,12 +94,13 @@ echo "→ uploading compiled release (beside the running one)…"
 $SSH "$SERVER" "cd $APP && rm -rf .next.bad && { [ -d .next.new ] || cp -al .next .next.new; }"
 # NOTE: the two excludes below match a folder named "cache" or "dev" ANYWHERE in .next, not only .next/cache and .next/dev:
 # never name a route folder dev or cache (src/app/api/dev/bench went live without its file and answered 500, 30 Nov 2026).
-rsync -az --chmod=D755,F644 --delete --partial --timeout=120 \
+up -az --chmod=D755,F644 --delete --partial --timeout=120 \
   --exclude cache \
   --exclude dev \
   -e "$SSH" .next/ "$SERVER:$APP/.next.new/"
 
 echo "→ verifying production env…"
+still
 $SSH "$SERVER" "grep -q 'NEXT_PUBLIC_SITE_URL=$SITE_URL' $APP/.env.local \
   || { echo '!! production SITE_URL is wrong'; exit 1; }"
 
@@ -91,6 +117,7 @@ $SSH "$SERVER" "mkdir -p /usr/local/share/fonts && ln -sfn $APP/bridge/fonts /us
 echo "→ switching to the new release…"
 # The folders change places and the app starts again: a second or two instead of minutes. The release before stays as .next.old. When the
 # new one does not answer within about two minutes, the old one comes back by itself and the deploy says so.
+still
 $SSH "$SERVER" "APP='$APP' bash -s" <<'SWAP'
 cd "$APP" || exit 1
 code() { curl -s -o /dev/null -w '%{http_code}' --max-time 10 "http://127.0.0.1:3001$1" </dev/null; }
@@ -107,6 +134,7 @@ if answers; then echo "   the release before is live again"; else echo "   !! it
 exit 1
 SWAP
 
+still || echo "   !! the line to the server is lost: the new release is live, the workers and the cron files below may not be. Run the deploy again."
 # The media worker and WhatsApp manager are long-running bridge processes: restart them only when
 # their code changed. On boot the worker gives an interrupted job ONE more try and then fails and
 # refunds it — there is no clip cache on that path, so it never silently re-pays for the same clips.

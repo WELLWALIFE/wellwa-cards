@@ -10,7 +10,7 @@ import { getPlatformKnowledge, type PlatformKnowledge } from "@/lib/platform";
 import type { Card, CardPage } from "@/lib/types";
 // Shubhora's own facts for Shubhora partners' assistants — one file shared with the WhatsApp bridge.
 import { isShubhoraCard, ownNotes, shubhoraTraining } from "../../bridge/shubhora-kb.mjs";
-import { cardDigest } from "../../bridge/card-digest.mjs";
+import { cardDigest, currentNotes } from "../../bridge/card-digest.mjs";
 
 const SITE = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
 
@@ -107,7 +107,7 @@ export function buildSystem(
     platformRules: null,
     brandName: brand?.brand_name, brandPersona: brand?.brand_persona, brandKnowledge: brand?.brand_knowledge, brandFaq: brand?.brand_faq,
     cardPersona: sideBySide ? "" : card.botPersona,
-    cardKnowledge: sideBySide ? "" : shubhora ? ownNotes(card.botKnowledge) : card.botKnowledge,
+    cardKnowledge: sideBySide ? "" : shubhora ? ownNotes(card.botKnowledge) : currentNotes(card),
   };
   const trade = guessTrade([card.company, card.tagline, card.jobTitle, card.about].filter(Boolean).join(" "));
   const adminK = platform?.knowledge?.trim() ? `\n\nPLATFORM-WIDE INFO (applies to every card):\n${platform.knowledge.trim().slice(0, 3000)}` : "";

@@ -3,13 +3,14 @@
 // A template is a design with sample content. When the owner picks one, their own details from the setup (name,
 // photo, business, phone, city, address, "about") replace the sample ones, so the first thing they see is their card.
 import { followers, type Look } from "@/lib/account-facts-calc";
-import { SHUBHORA_PAGE_SLUG, isShubhoraSellerCard } from "@/lib/shubhora-page";
+import { isShubhoraSellerCard } from "@/lib/shubhora-page";
 import { api, type Profile } from "@/lib/poster-client";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { categoryOf } from "@/lib/poster-categories";
 import type { Business } from "@/lib/journey";
 import type { FactsResponse } from "@/lib/card-facts";
 import type { Card, CardBlock, CardLink } from "@/lib/types";
+import { applyProducts, productEdits, sameProducts, type ProductSync } from "@/lib/card-products";
 import { mapLink, socialUrl } from "@/lib/card-compose";
 
 export { isThinCard } from "@/lib/card-facts";
@@ -335,36 +336,13 @@ export async function syncCardFromProfile(was: Look, now: Look): Promise<void> {
   await publishCard(next);
 }
 
-/** A product row as the Products page keeps it (the fields the live card shows). */
-export type ProductSync = { name: string; price?: string | null; mrp?: string | null; photo_url?: string | null; photos?: { url: string }[] | null; benefits?: unknown; offer?: string | null; active?: boolean; category?: string | null; cta_label?: string | null; variants?: unknown };
-
-/** The Products page's rows onto the live website (audit, 7 Oct 2026: a changed price or photo waited for "Write
- *  again"). Every product block on the card: an item whose product still exists takes its current price, MRP, photos
- *  and points; an item whose product was switched off or deleted goes; an active product on no block yet joins the
- *  first product block. Words the AI wrote (desc) stay. Nothing happens without a live card. */
-/** The product's own button words and the colours / sizes it comes in (Products screen, migration 0114): written onto the website's
- *  item only when the product has them — an item whose product has none keeps what it had. A variant already on the item keeps its
- *  colour, price and photo (set in the pages editor); only the list of names follows the product. */
-export function syncExtras(r: Pick<ProductSync, "cta_label" | "variants">, it: { variants?: { name: string }[] }): { ctaLabel?: string; variants?: { name: string }[] } {
-  const cta = (r.cta_label ?? "").trim().slice(0, 24);
-  const names = Array.isArray(r.variants) ? [...new Set((r.variants as unknown[]).map((x) => String(x ?? "").trim()).filter(Boolean))].slice(0, 8) : [];
-  const key = (n: string) => n.trim().toLowerCase();
-  return { ...(cta ? { ctaLabel: cta } : {}), ...(names.length ? { variants: names.map((n) => (it.variants ?? []).find((v) => key(v.name) === key(n)) ?? { name: n }) } : {}) };
-}
-
-export async function syncProductsToCard(rows: ProductSync[]) {
-  const { fetchMyCardsStrict, publishCard } = await import("@/lib/cloud");
-  let cards: Card[];
-  try { cards = await fetchMyCardsStrict(); } catch { return; }
-  if (!cards.length) return;
-  let c: Card | undefined;
-  if (cards.length > 1) {
-    const fr = await api<Partial<FactsResponse>>("/api/card/facts").catch(() => null);
-    const primary = fr?.ok ? fr.data.facts?.primaryCardId : "";
-    c = primary ? cards.find((x) => x.id === primary) : undefined;
-  } else c = cards[0];
-  if (!c || /\byour name\b/i.test(c.name ?? "")) return;
-  const imagesOf = (r: ProductSync) => { const list = [...(r.photos ?? []).map((p) => p?.url).filter((u): u is string => !!u), ...(r.photo_url ? [r.photo_url] : [])]; return [...new Set(list)].slice(0, 6); };
+/** The Products page's rows onto the live website (audit, 7 Oct 2026: a changed price or photo waited for "Write again"): what goes over, and
+ *  what the website keeps, is decided in lib/card-products.ts. `was`: the product just saved, as it stood before. Nothing happens without a
+ *  live card. Answers with the website as it stands afterwards (null: there is none, or it could not be read or saved). */
+export async function syncProductsToCard(rows: ProductSync[], was?: ProductSync | null): Promise<Card | null> {
+  const { publishCard } = await import("@/lib/cloud");
+  let c = await setupCard();
+  if (!c) return null;
   // A partner's own Shubhora card (owner, 19 Oct 2026: "product photos AI se banwaye, site par update nahi hue"): its "Plans and prices"
   // items are the company's — words and prices stay as written — but the PHOTOS the partner put on the Shubhora products follow.
   // Plans and products are matched by plan name (Free / Standard / Premium / Custom), the two are never named alike.
@@ -374,75 +352,30 @@ export async function syncProductsToCard(rows: ProductSync[]) {
     const shots = new Map<string, string[]>();
     for (const r of rows) {
       if (r.active === false || !/shubhora/i.test(`${r.name} ${r.category ?? ""}`)) continue;
-      const k = plan(r.name ?? ""), imgs = imagesOf(r).filter((u) => /^https?:\/\//.test(u));   // only the partner's own uploads / AI photos, never our stock art back
+      const k = plan(r.name ?? ""), imgs = [...new Set([...(r.photos ?? []).map((p) => p?.url), r.photo_url].filter((u): u is string => !!u && /^https?:\/\//.test(u)))].slice(0, 6);   // only the partner's own uploads / AI photos, never our stock art back
       if (k && imgs.length && !shots.has(k)) shots.set(k, imgs);
     }
     if (shots.size) {
       const next = structuredClone(c);
       for (const pg of next.pages) for (const b of pg.blocks) if (b.kind === "product") b.items = b.items.map((it) => { const imgs = shots.get(plan(it.name)); return imgs ? { ...it, images: imgs, imageUrl: imgs[0] } : it; });
-      if (JSON.stringify(next) !== JSON.stringify(c)) { await publishCard(next); c = next; }   // the own-products pass below builds on this, not on the stale card
+      if (JSON.stringify(next) !== JSON.stringify(c)) { if (!(await publishCard(next)).ok) return null; c = next; }   // the own-products pass below builds on this, not on the stale card
     }
   }
-  const own = rows.filter((r) => (r.name ?? "").trim() && !/shubhora/i.test(`${r.name} ${r.category ?? ""}`));
-  if (!own.length) return;
-  const key = (n: string) => n.trim().toLowerCase().replace(/\s+/g, " ");
-  const byName = new Map(own.map((r) => [key(r.name), r]));
-  const price = (v?: string | null) => (v ?? "").trim() ? ((/^(₹|rs)/i.test(v!.trim()) ? v!.trim() : `₹${v!.trim()}`)) : "";
-  const next = structuredClone(c);
-  const seen = new Set<string>();
-  let firstBlock: Extract<CardBlock, { kind: "product" }> | null = null;
-  for (const pg of next.pages) {
-    for (let i = 0; i < pg.blocks.length; i++) {
-      const b = pg.blocks[i];
-      if (b.kind !== "product") continue;
-      // The hidden Shubhora page holds Shubhora's own plans only: owner products that an earlier sync put there are taken off it (they were never shown),
-      // and nothing of the owner's is matched or added on it.
-      if (pg.hidden || pg.slug === SHUBHORA_PAGE_SLUG) {
-        if (pg.slug === SHUBHORA_PAGE_SLUG) b.items = b.items.filter((it) => !byName.has(key(it.name)));
-        continue;
-      }
-      // New products go on a page the visitor can see: never on the hidden Shubhora page (it carries Shubhora's own plans) or any other hidden page
-      // (owner, 16 Oct 2026: 12 bulk-added products "did not come on the site" - they had landed on that hidden page).
-      if (!pg.hidden && pg.slug !== SHUBHORA_PAGE_SLUG && (!firstBlock || pg.slug === "products")) firstBlock = firstBlock && pg.slug !== "products" ? firstBlock : b;
-      b.items = b.items.flatMap((it) => {
-        const r = byName.get(key(it.name));
-        // A sample item (the build's stand-in while the owner had no products) goes now that there is a product of their own.
-        if (!r) return it.sample ? [] : [it];      // not from the Products page (the AI's own or a service) — untouched
-        if (r.active === false) return [];          // switched off / deleted → off the website
-        seen.add(key(it.name));
-        const imgs = imagesOf(r);
-        const benefits = Array.isArray(r.benefits) ? (r.benefits as unknown[]).map((x) => String(x ?? "").trim()).filter(Boolean).slice(0, 6) : it.features;
-        return [{ ...it, ...(price(r.price) ? { price: price(r.price) } : {}), ...(price(r.mrp) ? { mrp: price(r.mrp) } : {}), ...(imgs.length ? { images: imgs, imageUrl: imgs[0] } : {}), ...(r.offer?.trim() ? { badge: r.offer.trim().slice(0, 30) } : {}), ...syncExtras(r, it), features: benefits.length ? benefits : it.features }];
-      });
-    }
-  }
-  const fresh = own.filter((r) => r.active !== false && !seen.has(key(r.name)));
-  // A card written without any product block (services only) still gets its first product on the website: a block is made.
-  if (fresh.length && !firstBlock) {
-    const host = next.pages.find((pg) => pg.slug === "products") ?? next.pages[0];
-    if (host) {
-      const nb: Extract<CardBlock, { kind: "product" }> = { id: Math.random().toString(36).slice(2, 10), kind: "product", title: "Products", items: [] };
-      host.blocks.push(nb);
-      firstBlock = nb;
-    }
-  }
-  if (fresh.length && firstBlock) {
-    for (const r of fresh.slice(0, 12)) {
-      const imgs = imagesOf(r);
-      firstBlock.items.push({ name: r.name.trim().slice(0, 60), ...(price(r.price) ? { price: price(r.price) } : {}), ...(price(r.mrp) ? { mrp: price(r.mrp) } : {}), ...(imgs.length ? { images: imgs, imageUrl: imgs[0] } : {}), ...(r.offer?.trim() ? { badge: r.offer.trim().slice(0, 30) } : {}), features: Array.isArray(r.benefits) ? (r.benefits as unknown[]).map((x) => String(x ?? "").trim()).filter(Boolean).slice(0, 6) : [], specs: [] });
-    }
-  }
-  // The products have a page of their own, as they did when the card was built with products (owner, 14 Oct 2026): a card
-  // written without any gets a "Products" page in the menu the first time products are added, and the block moves there.
-  if (!next.pages.some((pg) => pg.slug === "products")) {
-    // The block may sit on the home page or on the Services page (a trade whose catalogue is services lists its products there).
-    const from = next.pages.find((pg) => !pg.hidden && (pg.slug === "home" || pg.slug === "services" || pg === next.pages[0]) && pg.blocks.some((b) => b.kind === "product" && b.items.length));
-    const bi = from ? from.blocks.findIndex((b) => b.kind === "product" && b.items.length) : -1;
-    if (from && bi >= 0) {
-      const block = from.blocks[bi] as Extract<CardBlock, { kind: "product" }>;
-      from.blocks.splice(bi, 1);
-      next.pages.splice(1, 0, { id: Math.random().toString(36).slice(2, 10), slug: "products", label: next.language === "hi" ? "प्रोडक्ट" : "Products", blocks: [{ ...block, title: block.title || (next.language === "hi" ? "हमारे प्रोडक्ट" : "Products") }] });
-    }
-  }
-  if (JSON.stringify(next) !== JSON.stringify(c)) await publishCard(next);
+  const next = applyProducts(c, rows, was);
+  if (next === c) return c;
+  return (await publishCard(next)).ok ? next : null;
+}
+
+/** The website itself was saved ("Text & pages", the AI edit): a price typed there and a product taken off it, or put back, go into the owner's
+ *  list too, so posters, the WhatsApp AI and the next visit to the Products page say the same. `before`: the website as it stood. Only the
+ *  list is written, never the website again. Best effort. */
+export async function productsFollow(before: Card, after: Card): Promise<void> {
+  if (sameProducts(before, after)) return;
+  try {
+    // Of several websites only the main one is tied to the list.
+    if ((await setupCard())?.id !== after.id) return;
+    const r = await api<{ products?: ProductSync[] }>("/api/poster/products", { fresh: true });
+    if (!r.ok) return;
+    for (const { id, ...patch } of productEdits(before, after, r.data.products ?? []).slice(0, 40)) await api("/api/poster/products", { method: "POST", json: { id, ...patch } });
+  } catch { /* the website is saved; the list keeps what it had */ }
 }
