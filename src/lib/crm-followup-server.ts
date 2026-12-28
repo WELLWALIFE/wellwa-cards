@@ -136,11 +136,13 @@ async function bridgeCall(ownerId: string, expiry: string, path: string, body?: 
 }
 
 /* ---------------- incoming messages ---------------- */
-/** Each phone's incoming messages (newest first) since `since`. */
-async function inboundOf(ownerId: string, phones: string[], since: number | null): Promise<Map<string, Inbound[]>> {
+/** Each phone's incoming messages (newest first) since `since`. null = they could not be read. That is never "nobody wrote": somebody may
+ *  have answered or written STOP, so nothing is started and nothing goes out until they can be read again (15 minutes later). */
+async function inboundOf(ownerId: string, phones: string[], since: number | null): Promise<Map<string, Inbound[]> | null> {
   const out = new Map<string, Inbound[]>();
   for (const part of chunk([...new Set(phones.filter(Boolean))], 60)) {
     const r = await restAsService<{ phone: string; sent_at: string; text: string | null }[]>(`wa_messages?owner_id=eq.${ownerId}&direction=eq.in&phone=in.${enc(inList(part))}${since ? `&sent_at=gte.${enc(iso(since))}` : ""}&select=phone,sent_at,text&order=sent_at.desc&limit=3000`).catch(() => null);
+    if (!r?.ok) return null;
     for (const x of list(r)) { const a = out.get(x.phone) ?? []; a.push({ at: x.sent_at, text: x.text ?? "" }); out.set(x.phone, a); }
   }
   return out;
@@ -153,9 +155,9 @@ async function markOptedOut(ownerId: string, lead: Pick<Lead, "id" | "opted_out"
 
 /* ---------------- start ---------------- */
 type Evidence = { lastIn: Map<string, Inbound>; lastCall: Map<string, string> };
-async function evidenceFor(ownerId: string, leads: Lead[]): Promise<Evidence> {
+async function evidenceFor(ownerId: string, leads: Lead[]): Promise<Evidence | null> {
   const lastIn = new Map<string, Inbound>(), lastCall = new Map<string, string>();
-  const inb = await inboundOf(ownerId, leads.map((l) => l.phone), null);
+  const inb = await inboundOf(ownerId, leads.map((l) => l.phone), null); if (!inb) return null;
   for (const [p, a] of inb) if (a[0]) lastIn.set(p, a[0]);
   for (const part of chunk(leads, 60)) {
     const c = await restAsService<{ lead_id: string; started_at: string }[]>(`crm_calls?owner_id=eq.${ownerId}&lead_id=in.(${part.map((l) => l.id).join(",")})&outcome=in.(${CONNECTED_OUTCOMES.join(",")})&select=lead_id,started_at&order=started_at.desc&limit=3000`).catch(() => null);
@@ -205,7 +207,7 @@ async function pickUp(ctx: Ctx, now: number): Promise<number> {
   for (const part of chunk(leads, 100)) for (const x of list(await restAsService<{ lead_id: string }[]>(`crm_followups?lead_id=in.(${part.map((l) => l.id).join(",")})&select=lead_id`).catch(() => null))) have.add(x.lead_id);
   const fresh = leads.filter((l) => !have.has(l.id));
   if (!fresh.length) return 0;
-  return insertStarts(ctx, plan(ctx, fresh, await evidenceFor(ctx.ownerId, fresh), since));
+  const ev = await evidenceFor(ctx.ownerId, fresh); return ev ? insertStarts(ctx, plan(ctx, fresh, ev, since)) : 0;
 }
 
 /** A connected call was just logged (or a message came in): start this lead's sequence if the rules allow. Never throws. */
@@ -218,7 +220,7 @@ export async function maybeStartFollowup(ownerId: string, leadId: string): Promi
     if (!lead) return;
     const ctx = await contextOf(ownerId, prefs);
     if (blockReason(lead, ctx.blocked.includes(tail10(lead.phone)))) return;
-    await insertStarts(ctx, plan(ctx, [lead], await evidenceFor(ownerId, [lead]), Date.now() - FU_LIMITS.lookbackDays * DAY));
+    const ev = await evidenceFor(ownerId, [lead]); if (ev) await insertStarts(ctx, plan(ctx, [lead], ev, Date.now() - FU_LIMITS.lookbackDays * DAY));
   } catch (e) { console.error("[crm-followup] start", (e as Error).message); }
 }
 
@@ -326,10 +328,14 @@ async function prepare(ownerId: string, prefs: FollowupPrefs, now: number, out: 
   const rows = list(await restAsService<FollowupRow[]>(`crm_followups?owner_id=eq.${ownerId}&stopped_at=is.null&select=${ROW_SEL}&order=next_at.asc.nullslast&limit=1000`));
   if (!rows.length) return null;
   const leads = new Map<string, Lead>();
-  for (const part of chunk(rows, 100)) for (const l of list(await restAsService<Lead[]>(`leads?owner_id=eq.${ownerId}&id=in.(${part.map((r) => r.lead_id).join(",")})&select=${LEAD_SEL}`))) leads.set(l.id, l);
+  for (const part of chunk(rows, 100)) {
+    const r = await restAsService<Lead[]>(`leads?owner_id=eq.${ownerId}&id=in.(${part.map((x) => x.lead_id).join(",")})&select=${LEAD_SEL}`).catch(() => null);
+    if (!r?.ok) return null;   // the customers could not be read: that is not "deleted" (until 28 Dec 2026 every running follow-up of the shop ended here for good)
+    for (const l of list(r)) leads.set(l.id, l);
+  }
   const oldest = rows.reduce((m, r) => (r.started_at < m ? r.started_at : m), rows[0].started_at);
   // From a day before the oldest start: the last message before a start is read too (a STOP there still counts).
-  const inbound = await inboundOf(ownerId, [...leads.values()].map((l) => l.phone), Date.parse(oldest) - 7 * DAY);
+  const inbound = await inboundOf(ownerId, [...leads.values()].map((l) => l.phone), Date.parse(oldest) - 7 * DAY); if (!inbound) return null;
   const live: FollowupRow[] = [];
   for (const row of rows) {
     const lead = leads.get(row.lead_id);
@@ -367,12 +373,15 @@ async function sendFor(p: Prep, deadline: number, out: Record<string, number>) {
     if (!first) await sleep(20_000 + Math.floor(Math.random() * 20_000));   // a human's pace between two sends from one number
     if (!first && (await stopAllOn(ownerId))) break;                          // switched on during the pause: this step waits (its claim holds it for 20 minutes)
     // Re-read right before sending: anything may have changed since phase 1 (or during the pause).
-    const lead = list(await restAsService<Lead[]>(`leads?id=eq.${row.lead_id}&owner_id=eq.${ownerId}&select=${LEAD_SEL}&limit=1`).catch(() => null))[0];
+    const again = await restAsService<Lead[]>(`leads?id=eq.${row.lead_id}&owner_id=eq.${ownerId}&select=${LEAD_SEL}&limit=1`).catch(() => null);
+    if (!again?.ok) continue;   // not readable: this step waits (its claim holds it for 20 minutes)
+    const lead = list(again)[0];
     if (!lead) { await stopRow(row.lead_id, "lead_gone"); continue; }
     const blocked = (await blockedOf(ownerId).catch(() => ctx.blocked)).includes(tail10(lead.phone));
     const why = blockReason(lead, blocked);
     if (why) { await stopRow(lead.id, why); out.stopped += 1; continue; }
-    const fresh = (await inboundOf(ownerId, [lead.phone], Date.parse(row.started_at) - 7 * DAY)).get(lead.phone) ?? [];
+    const wrote = await inboundOf(ownerId, [lead.phone], Date.parse(row.started_at) - 7 * DAY); if (!wrote) continue;
+    const fresh = wrote.get(lead.phone) ?? [];
     if (await applyVerdict(ctx, row, lead, fresh, out)) continue;
     const words = textFor(ctx, lead, row.step);
     const text = fillFollowup(words, { name: lead.name, ...ctx.vars, checklink: /\{checklink\}/i.test(words) ? checkLinkFor(lead.id) : "" });
@@ -464,6 +473,7 @@ export async function restartFollowup(ownerId: string, leadId: string): Promise<
   const why = blockReason(lead, ctx.blocked.includes(tail10(lead.phone)));
   if (why) return { ok: false, error: `Not allowed for this customer (${why.replace("_", " ")}).` };
   const ev = await evidenceFor(ownerId, [lead]);
+  if (!ev) return { ok: false, error: "Their messages could not be read just now. Please try again." };
   const pl = plan(ctx, [lead], ev, 0);
   if (pl.stops.length) { await markOptedOut(ownerId, lead); return { ok: false, error: "They asked to stop messages (STOP)." }; }
   const p = pl.starts[0];
